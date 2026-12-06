@@ -1,0 +1,242 @@
+#include <catch2/catch_approx.hpp>
+#include <catch2/catch_test_macros.hpp>
+
+#include <cstring>
+
+#include "ctrlboard/core/BasicLibrary.h"
+#include "ctrlboard/core/Model3d.h"
+#include "ctrlboard/io/BoardFile.h"
+#include "ctrlboard/io/Stl.h"
+#include "ctrlboard/io/View3d.h"
+
+using namespace ctrlboard::core;
+using namespace ctrlboard;
+using Catch::Approx;
+
+namespace {
+
+Board smallBoard() {
+    Board board;
+    board.setRectangularOutline(fromMm(40), fromMm(30));
+    const auto library = basicFootprints();
+    Footprint r = library.at("R_0603");
+    r.reference = "R1";
+    r.position = {fromMm(10), fromMm(10)};
+    board.footprints.push_back(r);
+    Footprint u = library.at("SOIC-8_3.9mm_P1.27mm");
+    u.reference = "U1";
+    u.position = {fromMm(25), fromMm(15)};
+    board.footprints.push_back(u);
+    return board;
+}
+
+DimAnchor boardEdge(const char* edge) { return {DimAnchor::Kind::Board, "", edge}; }
+DimAnchor part(const char* name, const char* edge) { return {DimAnchor::Kind::Footprint, name, edge}; }
+
+// A binary STL of one triangle.
+std::string oneTriangleStl() {
+    std::string bytes(80, ' ');
+    const std::uint32_t count = 1;
+    bytes.append(reinterpret_cast<const char*>(&count), 4);
+    const float numbers[12] = {0, 0, 1, 0, 0, 0, 10, 0, 0, 0, 10, 0};
+    bytes.append(reinterpret_cast<const char*>(numbers), 48);
+    bytes.append(2, '\0');
+    return bytes;
+}
+
+}  // namespace
+
+TEST_CASE("A component has a body standing on its side of the board", "[3d]") {
+    Board board = smallBoard();
+    Box3 box;
+    REQUIRE(bodyBox(board, board.footprints[0], box));
+    CHECK(box.centre.x == Approx(10));
+    CHECK(box.centre.z - box.half.z == Approx(1.6));
+    board.footprints[0].side = Side::Back;
+    REQUIRE(bodyBox(board, board.footprints[0], box));
+    CHECK(box.centre.z + box.half.z == Approx(0));
+
+    board.footprints[1].height = fromMm(3.2);
+    CHECK(bodyHeight(board.footprints[1]) == fromMm(3.2));
+    board.footprints[1].height = 0;
+    board.footprints[1].fields["height"] = "1.75";
+    CHECK(bodyHeight(board.footprints[1]) == fromMm(1.75));
+}
+
+TEST_CASE("A dimension measures, and setting it moves the part", "[3d]") {
+    Board board = smallBoard();
+    Dimension d{"D1", boardEdge("min"), part("U1", "centre"), 'x'};
+    CHECK(measure(board, d) == Approx(25));
+    setDimension(board, d, 12.5);
+    CHECK(board.footprints[1].position.x == fromMm(12.5));
+    CHECK(measure(board, d) == Approx(12.5));
+
+    // Edge to edge: the body of U1 ends 2 mm before the right board edge.
+    Dimension gap{"D2", part("U1", "max"), boardEdge("max"), 'x'};
+    setDimension(board, gap, 2.0);
+    Box3 box;
+    REQUIRE(bodyBox(board, board.footprints[1], box));
+    CHECK(boxBounds(box).max.x == Approx(38.0));
+
+    // Between two parts the one at the 'to' end moves.
+    Dimension between{"D3", part("R1", "centre"), part("U1", "centre"), 'y'};
+    setDimension(board, between, 8);
+    CHECK(board.footprints[0].position.y == fromMm(10));
+    CHECK(board.footprints[1].position.y == fromMm(18));
+
+    CHECK_THROWS(setDimension(board, {"D4", boardEdge("min"), boardEdge("max"), 'x'}, 5));
+    CHECK_THROWS(measure(board, {"D5", boardEdge("min"), part("X9", "centre"), 'x'}));
+    CHECK_THROWS(setDimension(board, {"D6", boardEdge("max"), part("U1", "max"), 'z'}, 5));
+}
+
+TEST_CASE("An enclosure is made around the board and takes dimensions to its walls", "[3d]") {
+    Board board = smallBoard();
+    board.parts.push_back(makeEnclosure(board, "box", fromMm(0.5), fromMm(2), fromMm(20), fromMm(3)));
+    const MechPart& box = board.parts[0];
+    CHECK(box.sizeX == fromMm(45));
+    CHECK(box.z == fromMm(-5));
+    CHECK(partBoxes(box).size() == 5);
+    CHECK(findCollisions(board).empty());
+
+    // Board edge to the inside of the wall.
+    Dimension wall{"D1", {DimAnchor::Kind::Part, "box", "inner_min"}, boardEdge("min"), 'x'};
+    CHECK(measure(board, wall) == Approx(0.5));
+    // Room above the tallest part to the rim of the enclosure.
+    Dimension rim{"D2", part("U1", "max"), {DimAnchor::Kind::Part, "box", "max"}, 'z'};
+    CHECK(measure(board, rim) == Approx(15 - 1.6 - 1.0));
+    // Moving the enclosure by a dimension.
+    setDimension(board, {"D3", boardEdge("min"), {DimAnchor::Kind::Part, "box", "inner_min"}, 'x'}, -1.0);
+    CHECK(measure(board, wall) == Approx(1.0));
+}
+
+TEST_CASE("Collisions are found between bodies, parts and the board", "[3d]") {
+    Board board = smallBoard();
+    CHECK(findCollisions(board).empty());
+
+    SECTION("two components on each other") {
+        board.footprints[0].position = board.footprints[1].position;
+        const auto found = findCollisions(board);
+        REQUIRE(found.size() == 1);
+        CHECK(found[0].first == "R1");
+        CHECK(found[0].second == "U1");
+        board.footprints[0].side = Side::Back;  // on the other side there is room
+        CHECK(findCollisions(board).empty());
+    }
+    SECTION("a component too tall for the lid") {
+        MechPart lid;
+        lid.name = "lid";
+        lid.position = {fromMm(20), fromMm(15)};
+        lid.sizeX = fromMm(40), lid.sizeY = fromMm(30), lid.sizeZ = fromMm(1);
+        lid.z = fromMm(1.6 + 2.0);
+        board.parts.push_back(lid);
+        CHECK(findCollisions(board).empty());
+        board.footprints[1].height = fromMm(2.5);
+        const auto found = findCollisions(board);
+        REQUIRE(found.size() == 1);
+        CHECK(found[0].first == "U1");
+        CHECK(found[0].second == "lid");
+    }
+    SECTION("a board that does not fit its enclosure") {
+        board.parts.push_back(makeEnclosure(board, "box", fromMm(0.5), fromMm(2), fromMm(20), fromMm(3)));
+        board.parts[0].position.x += fromMm(1.0);
+        const auto found = findCollisions(board);
+        REQUIRE(found.size() == 1);
+        CHECK(found[0].first == "board");
+    }
+    SECTION("a mesh through a component") {
+        MechPart mesh;
+        mesh.name = "fin";
+        mesh.kind = MechPart::Kind::Mesh;
+        // An upright triangle through U1.
+        mesh.mesh = std::make_shared<std::vector<float>>(std::vector<float>{-5, 0, 0, 5, 0, 0, 0, 0, 8});
+        mesh.position = {fromMm(25), fromMm(15)};
+        board.parts.push_back(mesh);
+        const auto found = findCollisions(board);
+        REQUIRE(found.size() == 2);  // the board and U1
+        board.parts[0].z = fromMm(10);
+        CHECK(findCollisions(board).empty());
+    }
+}
+
+TEST_CASE("STL files are read, binary and text", "[3d]") {
+    const std::vector<float> binary = io::readStl(oneTriangleStl(), 2.0);
+    REQUIRE(binary.size() == 9);
+    CHECK(binary[3] == Approx(20));
+    const std::vector<float> text = io::readStl(
+        "solid t\n facet normal 0 0 1\n outer loop\n vertex 0 0 0\n vertex 1.5 0 0\n vertex 0 2 0\n endloop\n endfacet\nendsolid t\n");
+    REQUIRE(text.size() == 9);
+    CHECK(text[3] == Approx(1.5));
+    CHECK_THROWS(io::readStl("hello"));
+    CHECK(io::fromBase64(io::toBase64(std::string("a\0bcd", 5))) == std::string("a\0bcd", 5));
+}
+
+TEST_CASE("Mechanical parts and dimensions are kept in the board file", "[3d]") {
+    Board board = smallBoard();
+    board.thickness = fromMm(1.0);
+    board.footprints[1].height = fromMm(2.2);
+    board.parts.push_back(makeEnclosure(board, "box", fromMm(0.5), fromMm(2), fromMm(20), fromMm(3)));
+    MechPart mesh;
+    mesh.name = "fin";
+    mesh.kind = MechPart::Kind::Mesh;
+    mesh.mesh = std::make_shared<std::vector<float>>(std::vector<float>{0, 0, 0, 1.25f, 0, 0, 0, 2, 3});
+    board.parts.push_back(mesh);
+    board.dimensions.push_back({"D1", boardEdge("min"), part("U1", "centre"), 'y'});
+
+    const Board read = io::readBoard(io::writeBoard(board));
+    CHECK(read.thickness == fromMm(1.0));
+    CHECK(read.footprints[1].height == fromMm(2.2));
+    REQUIRE(read.parts.size() == 2);
+    CHECK(read.parts[0].wall == fromMm(2));
+    CHECK(read.parts[0].opacity == Approx(0.45));
+    REQUIRE(read.parts[1].mesh);
+    CHECK(*read.parts[1].mesh == *mesh.mesh);
+    REQUIRE(read.dimensions.size() == 1);
+    CHECK(read.dimensions[0].axis == 'y');
+    CHECK(measure(read, read.dimensions[0]) == Approx(15));
+
+    Board without = read;
+    without.footprints.pop_back();
+    dropBrokenDimensions(without);
+    CHECK(without.dimensions.empty());
+}
+
+TEST_CASE("The 3D picture shows the board, and a point of it tells what is there", "[3d]") {
+    Board board = smallBoard();
+    board.parts.push_back(makeEnclosure(board, "box", fromMm(0.5), fromMm(2), fromMm(20), fromMm(3)));
+    board.dimensions.push_back({"D1", boardEdge("min"), part("U1", "centre"), 'x'});
+    const io::Scene scene = io::buildScene(board);
+    io::Camera camera = io::fitCamera(scene, 400, 300, 0, 90);
+
+    // From straight above the picture is the 2D view: X to the right, Y up.
+    const Vec3 left = camera.project({0, 15, 1.6}), right = camera.project({40, 15, 1.6});
+    CHECK(left.y == Approx(right.y));
+    CHECK(right.x > left.x);
+    const Vec3 back = camera.unproject(right.x, right.y, 1.6);
+    CHECK(back.x == Approx(40));
+    CHECK(back.y == Approx(15));
+
+    const io::Frame frame = io::render(scene, camera, 0x101010, 1);
+    REQUIRE(frame.rgb.size() == 400u * 300u * 3u);
+    const auto idAt = [&](Vec3 world) {
+        const Vec3 p = camera.project(world);
+        return frame.ids[static_cast<std::size_t>(p.y) * frame.width + static_cast<std::size_t>(p.x)];
+    };
+    CHECK(io::pickKind(idAt({25.8, 16, 2.6})) == io::Pick::Footprint);
+    CHECK(io::pickIndex(idAt({25.8, 16, 2.6})) == 1);
+    CHECK(io::pickKind(idAt({3, 3, 1.6})) == io::Pick::Board);
+    CHECK(io::pickKind(idAt({-1.5, 15, 1.6})) == io::Pick::Part);  // the wall of the enclosure
+
+    // Tilted, the same point is still found, and the picture is a valid PNG.
+    camera = io::fitCamera(scene, 400, 300, -30, 45);
+    const io::Frame tilted = io::render(scene, camera, 0x101010);
+    const Vec3 p = camera.project({25, 15, 2.6});
+    CHECK(io::pickKind(tilted.ids[static_cast<std::size_t>(p.y) * tilted.width + static_cast<std::size_t>(p.x)]) == io::Pick::Footprint);
+    const std::string png = io::encodePng(tilted);
+    CHECK(png.substr(1, 3) == "PNG");
+    CHECK(png.size() < tilted.rgb.size());
+
+    const io::DimensionDrawing drawing = io::dimensionDrawing(board, 0);
+    REQUIRE(drawing.valid);
+    CHECK(drawing.text == "25.00");
+    CHECK(drawing.to.x - drawing.from.x == Approx(25));
+}

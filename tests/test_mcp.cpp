@@ -423,3 +423,65 @@ TEST_CASE("Parts carry their parameters from the library to the bill of material
     REQUIRE(session.library.count("R_Demo") == 1);
     REQUIRE(session.loadLibraries(folder.file("no such folder")) == 0);
 }
+
+TEST_CASE("An agent builds the board into an enclosure with dimensions") {
+    Server server;
+    call(server, "board_new", {{"width", 40}, {"height", 30}, {"thickness", 1.0}});
+    call(server, "footprint_place", {{"footprint", "R_0603"}, {"reference", "R1"}, {"x", 10}, {"y", 10}});
+    call(server, "footprint_place", {{"footprint", "PinHeader_1x04_P2.54mm"}, {"reference", "J1"}, {"x", 30}, {"y", 15}});
+
+    // A tray made to fit: 0.5 mm around the board, the board 3 mm above its floor.
+    const json box = call(server, "mech_add", {{"name", "box"}, {"kind", "enclosure"}, {"size_z", 12}});
+    REQUIRE(box["size"] == json::array({45.0, 35.0, 12.0}));
+    REQUIRE(box["at"][2] == -5.0);
+    REQUIRE(callExpectingToolError(server, "mech_add", {{"name", "box"}, {"kind", "box"}, {"size_x", 1}, {"size_y", 1}, {"size_z", 1}})
+                .find("already used") != std::string::npos);
+
+    // A dimension with a value moves the part at its 'to' end.
+    const json d = call(server, "dimension_add", {{"from", "board"}, {"from_edge", "min"}, {"to", "R1"}, {"to_edge", "centre"},
+                                                  {"axis", "x"}, {"value", 6.5}});
+    REQUIRE(d["name"] == "D1");
+    REQUIRE(d["value"] == 6.5);
+    REQUIRE(call(server, "footprint_list")["footprints"][0]["at"] == json::array({6.5, 10.0}));
+    call(server, "dimension_set", {{"name", "D1"}, {"value", 8}});
+    REQUIRE(call(server, "footprint_list")["footprints"][0]["at"][0] == 8.0);
+
+    // The header is 8.5 mm tall: the rim of a 12 mm tray is below its top.
+    const json rim = call(server, "dimension_add", {{"name", "rim"}, {"from", "J1"}, {"from_edge", "max"}, {"to", "box"},
+                                                    {"to_edge", "max"}, {"axis", "z"}});
+    REQUIRE(rim["value"] == -2.5);
+    REQUIRE(call(server, "collisions_check")["count"] == 0);
+
+    // A lid on the rim runs into the header; a lower header fits.
+    call(server, "mech_add", {{"name", "lid"}, {"kind", "box"}, {"x", 20}, {"y", 15}, {"z", 7}, {"size_x", 45}, {"size_y", 35}, {"size_z", 2}});
+    const json hit = call(server, "collisions_check");
+    REQUIRE(hit["count"] == 1);
+    REQUIRE(hit["collisions"][0]["first"] == "J1");
+    REQUIRE(hit["collisions"][0]["second"] == "lid");
+    call(server, "footprint_update", {{"reference", "J1"}, {"height", 5}});
+    REQUIRE(call(server, "collisions_check")["count"] == 0);
+
+    // The picture comes back as a picture.
+    const json response = rpc(server, "tools/call", {{"name", "render_3d"}, {"arguments", {{"width", 320}, {"height", 200}}}});
+    const json content = response["result"]["content"];
+    REQUIRE(content.size() == 2);
+    REQUIRE(content[1]["type"] == "image");
+    REQUIRE(content[1]["mimeType"] == "image/png");
+    REQUIRE(content[1]["data"].get<std::string>().substr(0, 8) == "iVBORw0K");
+    REQUIRE(response["result"]["structuredContent"]["dimensions"].size() == 2);
+
+    // Removing a thing takes its dimensions along; the file keeps the rest.
+    call(server, "footprint_remove", {{"reference", "J1"}});
+    REQUIRE(call(server, "dimension_list")["dimensions"].size() == 1);
+    TempFolder folder;
+    const std::string path = (folder.path / "solid.ctrlboard").string();
+    call(server, "board_save", {{"path", path}});
+    call(server, "board_new", {{"width", 10}, {"height", 10}});
+    REQUIRE(call(server, "mech_list")["parts"].empty());
+    call(server, "board_open", {{"path", path}});
+    REQUIRE(call(server, "mech_list")["parts"].size() == 2);
+    REQUIRE(call(server, "mech_list")["board_thickness"] == 1.0);
+    REQUIRE(call(server, "dimension_list")["dimensions"][0]["value"] == 8.0);
+    call(server, "mech_remove", {{"name", "lid"}});
+    REQUIRE(call(server, "mech_list")["parts"].size() == 1);
+}

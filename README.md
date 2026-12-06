@@ -11,8 +11,8 @@ Stav: **prvé okno aplikácie nad hotovým jadrom**. Funguje schéma (súčiastk
 | Priečinok | Čo obsahuje | Závisí od |
 | --- | --- | --- |
 | `libraries/` | Knižnice pribalené k programu: Espressif a Würth Elektronik prevedené do formátu ctrlBOARD. | – |
-| `core/` | Model dosky (vrstvy, siete, puzdrá, cesty, prekovy, rozliata meď, pravidlá), presné obrysy medi, prepojenosť; model schémy a výpočet jej sietí. Čisté C++20. | nič |
-| `io/` | Súbory `.ctrlboard` a `.ctrllib` (JSON), import puzdier a netlistu z KiCadu, obrázok SVG, Gerber, Excellon, BOM, osadzovacie súbory. | `core` |
+| `core/` | Model dosky (vrstvy, siete, puzdrá, cesty, prekovy, rozliata meď, pravidlá), presné obrysy medi, prepojenosť; telesá, mechanické diely, kóty a kolízie; model schémy a výpočet jej sietí. Čisté C++20. | nič |
+| `io/` | Súbory `.ctrlboard` a `.ctrllib` (JSON), import puzdier a netlistu z KiCadu, obrázok SVG, 3D obraz a PNG, čítanie STL, Gerber, Excellon, BOM, osadzovacie súbory. | `core` |
 | `drc/` | Kontrola návrhových pravidiel. | `core` |
 | `route/` | Autorouter. | `core` |
 | `mcp/` | Server Model Context Protocol nad doskou. | všetko vyššie |
@@ -64,6 +64,13 @@ Hotový balík pre Windows (priečinok aj inštalátor) vyrába CI pri každom p
 | Autorouter | F9 |
 | Kontrola pravidiel | F10 |
 | Späť, znova | Ctrl+Z, Ctrl+Y |
+| 3D a späť do 2D | 3 a 2, alebo tlačidlo 3D |
+| 3D: otáčanie pohľadu | ťahanie ľavým tlačidlom mimo súčiastok |
+| 3D: presun súčiastky alebo dielu | ťahanie ľavým tlačidlom |
+| Kóta | D; dvojklik na kótu jej dá hodnotu a presunie súčiastku |
+| Kontrola kolízií | F11 |
+
+**3D** je tá istá doska, nie zvláštny prehliadač: tlačidlo prepne plátno, pohľad ostane na mieste. V ponuke 3D sa vkladá krabička na mieru doske alebo model STL (v 2D sa nezobrazujú a do výroby nejdú), pridávajú sa kóty medzi doskou, súčiastkami a dielmi a spúšťa sa kontrola kolízií. Výška telesa súčiastky sa nastavuje vo Vlastnostiach.
 
 Záložka **Schéma** ukazuje schému otvorenej dosky (posun ťahaním, zoom kolieskom). Kreslí sa zatiaľ cez MCP; F8 prenesie schému na dosku.
 
@@ -111,6 +118,10 @@ Dĺžky sú v milimetroch, X ide doprava, Y hore, uhly proti smeru hodinových r
 | `autoroute` | Automatické prepojenie otvorených spojov. |
 | `drc_check`, `airwires` | Kontrola pravidiel a zoznam chýbajúcich spojov. |
 | `render_svg` | Obrázok dosky. |
+| `mech_add`, `mech_update`, `mech_remove`, `mech_list` | Mechanické diely viditeľné len v 3D: kváder, krabička na mieru doske, model STL. |
+| `dimension_add`, `dimension_set`, `dimension_remove`, `dimension_list` | Kóty medzi doskou, súčiastkami a dielmi; hodnota kóty presunie vec na jej konci. |
+| `collisions_check` | Kolízie telies súčiastok, krabičky, modelov a dosky. |
+| `render_3d` | 3D obrázok dosky v PNG, z ľubovoľného uhla. |
 | `export_fabrication` | Všetko pre výrobu do jedného priečinka: Gerber, Excellon, kusovník, osadzovacie súbory. |
 | `export_bom`, `export_placement` | Kusovník (CSV) a osadzovací súbor (CSV alebo formát `.pos` pre OpenPnP) jednotlivo. |
 | `undo`, `redo` | Krok späť a dopredu. |
