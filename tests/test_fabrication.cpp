@@ -1,0 +1,216 @@
+#include <catch2/catch_test_macros.hpp>
+
+#include <map>
+#include <string>
+
+#include "ctrlboard/io/Fabrication.h"
+#include "ctrlboard/io/KicadImport.h"
+#include "ctrlboard/io/Outputs.h"
+#include "helpers.h"
+
+using namespace ctrlboard::core;
+using namespace ctrlboard;
+
+namespace {
+
+bool has(const std::string& text, const std::string& part) { return text.find(part) != std::string::npos; }
+
+int count(const std::string& text, const std::string& part) {
+    int found = 0;
+    for (std::size_t at = text.find(part); at != std::string::npos; at = text.find(part, at + 1)) {
+        ++found;
+    }
+    return found;
+}
+
+// A board with one of everything the fabrication files have to show.
+Board sample() {
+    Board board;
+    board.name = "sample";
+    board.setRectangularOutline(fromMm(30), fromMm(20));
+    board.footprints = {test::chip("R1", 5, 5), test::chip("R2", 15, 5, 90), test::chip("R3", 25, 5, 30)};
+    board.footprints[1].side = Side::Back;
+    board.footprints[1].value = "4k7 1%";
+
+    Footprint connector;
+    connector.reference = "J1";
+    connector.name = "PIN";
+    connector.position = {fromMm(10), fromMm(15)};
+    Pad pin;
+    pin.name = "1";
+    pin.type = PadType::ThroughHole;
+    pin.shape = PadShape::Oval;
+    pin.width = fromMm(1.7);
+    pin.height = fromMm(2.2);
+    pin.drill = fromMm(1.0);
+    connector.pads.push_back(pin);
+    Pad hole;
+    hole.type = PadType::Mechanical;
+    hole.shape = PadShape::Circle;
+    hole.offset = {fromMm(10), 0};
+    hole.width = hole.height = hole.drill = fromMm(3.2);
+    connector.pads.push_back(hole);
+    board.footprints.push_back(connector);
+
+    const int net = board.addNet("A");
+    board.tracks.push_back({net, 0, {fromMm(5.8), fromMm(5)}, {fromMm(8), fromMm(7.2)}, fromMm(0.25)});
+    board.tracks.push_back({net, 1, {fromMm(8), fromMm(7.2)}, {fromMm(10), fromMm(15)}, fromMm(0.4)});
+    board.vias.push_back({net, {fromMm(8), fromMm(7.2)}, fromMm(0.6), fromMm(0.3)});
+    return board;
+}
+
+}  // namespace
+
+TEST_CASE("Fabrication files cover copper, mask, paste, outline and both kinds of holes") {
+    const std::map<std::string, std::string> files = io::fabricationFiles(sample(), "sample");
+    for (const char* name : {"sample-F_Cu.gbr", "sample-B_Cu.gbr", "sample-F_Mask.gbr", "sample-B_Mask.gbr",
+                             "sample-F_Paste.gbr", "sample-B_Paste.gbr", "sample-Edge_Cuts.gbr", "sample-PTH.drl",
+                             "sample-NPTH.drl"}) {
+        INFO(name);
+        REQUIRE(files.count(name) == 1);
+    }
+    REQUIRE(files.size() == 9);
+
+    const std::string& front = files.at("sample-F_Cu.gbr");
+    REQUIRE(has(front, "%TF.FileFunction,Copper,L1,Top*%"));
+    REQUIRE(has(front, "%FSLAX46Y46*%"));
+    REQUIRE(has(front, "%MOMM*%"));
+    REQUIRE(front.substr(front.size() - 5) == "M02*\n");
+    // R1's pads: 0.8 x 0.9 rectangles flashed at their centres, in nanometres.
+    REQUIRE(has(front, "R,0.800000X0.900000*%"));
+    REQUIRE(has(front, "X4200000Y5000000D03*"));
+    // The track on the front and the via; the track on the back is not here.
+    REQUIRE(has(front, "C,0.250000*%"));
+    REQUIRE(has(front, "X5800000Y5000000D02*\nX8000000Y7200000D01*"));
+    REQUIRE(has(front, "C,0.600000*%"));
+    REQUIRE_FALSE(has(front, "C,0.400000*%"));
+    // R3 is turned by 30 degrees: its pads are drawn as filled outlines.
+    REQUIRE(count(front, "G36*") == 2);
+    // The oval through-hole pad is a stroke with a round aperture; the mounting hole has no copper.
+    REQUIRE(has(front, "C,1.700000*%"));
+    REQUIRE_FALSE(has(front, "C,3.200000*%"));
+
+    const std::string& back = files.at("sample-B_Cu.gbr");
+    REQUIRE(has(back, "%TF.FileFunction,Copper,L2,Bot*%"));
+    // R2 is on the back, turned a quarter: its pads are 0.9 x 0.8 there.
+    REQUIRE(has(back, "R,0.900000X0.800000*%"));
+    REQUIRE(has(back, "C,0.400000*%"));
+    REQUIRE(has(back, "C,1.700000*%"));
+
+    // Mask openings are 0.05 mm larger on every side; vias stay covered.
+    const std::string& mask = files.at("sample-F_Mask.gbr");
+    REQUIRE(has(mask, "%TF.FileFunction,Soldermask,Top*%"));
+    REQUIRE(has(mask, "%TF.FilePolarity,Negative*%"));
+    REQUIRE(has(mask, "R,0.900000X1.000000*%"));
+    REQUIRE_FALSE(has(mask, "C,0.600000*%"));
+
+    // Paste only where surface-mount parts are: R2 alone on the back.
+    REQUIRE(count(files.at("sample-B_Paste.gbr"), "D03*") == 2);
+    REQUIRE_FALSE(has(files.at("sample-F_Paste.gbr"), "C,1.700000"));
+
+    const std::string& outline = files.at("sample-Edge_Cuts.gbr");
+    REQUIRE(has(outline, "%TF.FileFunction,Profile,NP*%"));
+    REQUIRE(count(outline, "D01*") == 4);
+
+    const std::string& plated = files.at("sample-PTH.drl");
+    REQUIRE(plated.rfind("M48\n", 0) == 0);
+    REQUIRE(has(plated, "METRIC\n"));
+    REQUIRE(has(plated, "T1C0.300\nT2C1.000\n"));
+    REQUIRE(has(plated, "T1\nX8.0000Y7.2000\nT2\nX10.0000Y15.0000\nM30\n"));
+    const std::string& nonPlated = files.at("sample-NPTH.drl");
+    REQUIRE(has(nonPlated, "T1C3.200\n"));
+    REQUIRE(has(nonPlated, "X20.0000Y15.0000\n"));
+}
+
+TEST_CASE("A four-layer board gets a file for every copper layer") {
+    Board board = sample();
+    board.copperLayers = 4;
+    const std::map<std::string, std::string> files = io::fabricationFiles(board, "b");
+    REQUIRE(has(files.at("b-In1_Cu.gbr"), "Copper,L2,Inr"));
+    REQUIRE(has(files.at("b-In2_Cu.gbr"), "Copper,L3,Inr"));
+    REQUIRE(has(files.at("b-B_Cu.gbr"), "Copper,L4,Bot"));
+    // Through-hole pads and vias are on the inner layers too.
+    REQUIRE(has(files.at("b-In2_Cu.gbr"), "C,0.600000*%"));
+    REQUIRE(has(files.at("b-In2_Cu.gbr"), "C,1.700000*%"));
+}
+
+TEST_CASE("The OpenPnP placement file has one side per file and no spaces in a column") {
+    const Board board = sample();
+    const std::string top = io::placementPos(board, Side::Front);
+    REQUIRE(has(top, "## Side : top\n"));
+    REQUIRE(has(top, "R1        -         R_0603                     5.0000     5.0000    0.0000 top\n"));
+    REQUIRE(has(top, "R3        -         R_0603                    25.0000     5.0000   30.0000 top\n"));
+    REQUIRE_FALSE(has(top, "R2 "));
+    REQUIRE_FALSE(has(top, "J1 "));  // through-hole: not placed by the machine
+
+    // Parts on the back: X negated, as in the files OpenPnP expects for that side.
+    const std::string bottom = io::placementPos(board, Side::Back);
+    REQUIRE(has(bottom, "R2        4k7_1%    R_0603                   -15.0000     5.0000   90.0000 bottom\n"));
+    REQUIRE_FALSE(has(bottom, "R1 "));
+}
+
+TEST_CASE("A KiCad netlist places new parts, updates the ones on the board and sets the nets") {
+    const std::string text = R"((export (version "E")
+      (design (source "demo.kicad_sch"))
+      (components
+        (comp (ref "R1") (value "10k") (footprint "Resistor_SMD:R_0603")
+          (fields (field (name "MPN") "RC0603FR-0710KL"))
+          (property (name "Sheetname") (value "Root")))
+        (comp (ref "R2") (value "1k") (footprint "Resistor_SMD:R_0603")
+          (property (name "Manufacturer") (value "Yageo"))
+          (property (name "LCSC") (value "C21190"))
+          (property (name "dnp")))
+        (comp (ref "U1") (value "MCU") (footprint "Package_QFP:LQFP-999")))
+      (nets
+        (net (code "1") (name "GND") (node (ref "R1") (pin "1") (pintype "passive")) (node (ref "R2") (pin "1")))
+        (net (code "2") (name "/SIG") (node (ref "R1") (pin "2")) (node (ref "R2") (pin "7")) (node (ref "U1") (pin "1"))))
+    ))";
+    const io::Netlist netlist = io::readKicadNetlist(text);
+    REQUIRE(netlist.components.size() == 3);
+    REQUIRE(netlist.components[0].footprint == "R_0603");
+    REQUIRE(netlist.components[0].fields.at("mpn") == "RC0603FR-0710KL");
+    REQUIRE(netlist.components[0].fields.count("sheetname") == 0);
+    REQUIRE(netlist.components[1].fields.at("supplier_pn") == "C21190");
+    REQUIRE(netlist.components[1].doNotPlace);
+    REQUIRE(netlist.nets[1].pins.size() == 3);
+
+    Board board;
+    board.setRectangularOutline(fromMm(30), fromMm(20));
+    board.footprints = {test::chip("R1", 12, 8, 90), test::chip("R9", 20, 8)};
+    test::connect(board, "OLD", "R1", "1");
+    Footprint entry = test::chip("", 0, 0);
+    const std::map<std::string, Footprint> library = {{"R_0603", entry}};
+
+    const io::NetlistReport report = io::applyNetlist(board, netlist, library);
+    REQUIRE(report.updated == std::vector<std::string>{"R1"});
+    REQUIRE(report.added == std::vector<std::string>{"R2"});
+    REQUIRE(report.missing.size() == 1);
+    REQUIRE(has(report.missing[0], "U1"));
+    REQUIRE(has(report.missing[0], "LQFP-999"));
+    REQUIRE(report.unknownPins == std::vector<std::string>{"R2.7"});
+    REQUIRE(report.notInNetlist == std::vector<std::string>{"R9"});
+    REQUIRE(report.nets == 2);
+
+    // R1 stayed where it was; its old net is gone, the new ones are set.
+    const Footprint& r1 = board.footprints[board.findFootprint("R1")];
+    REQUIRE(r1.position == Point{fromMm(12), fromMm(8)});
+    REQUIRE(r1.rotation == 90);
+    REQUIRE(r1.value == "10k");
+    REQUIRE(board.nets[r1.pads[0].net].name == "GND");
+    REQUIRE(board.nets[r1.pads[1].net].name == "/SIG");
+
+    // R2 is new: parked below the board, with its fields.
+    const Footprint& r2 = board.footprints[board.findFootprint("R2")];
+    REQUIRE(r2.position.y < 0);
+    REQUIRE(r2.doNotPlace);
+    REQUIRE(r2.fields.at("manufacturer") == "Yageo");
+    REQUIRE(board.nets[r2.pads[0].net].name == "GND");
+    REQUIRE(r2.pads[1].net == 0);
+
+    // A second import changes nothing more.
+    const io::NetlistReport again = io::applyNetlist(board, netlist, library);
+    REQUIRE(again.added.empty());
+    REQUIRE(board.footprints.size() == 3);
+
+    REQUIRE_THROWS(io::readKicadNetlist("(footprint \"x\")"));
+}

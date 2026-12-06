@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <map>
@@ -237,7 +238,10 @@ std::string bomCsv(const Board& board) {
     return out.str();
 }
 
-std::string placementCsv(const Board& board) {
+namespace {
+
+// Parts a machine places: surface-mount, not marked "do not place".
+std::vector<const Footprint*> placedParts(const Board& board) {
     std::vector<const Footprint*> parts;
     for (const Footprint& footprint : board.footprints) {
         const bool surfaceMount = std::any_of(footprint.pads.begin(), footprint.pads.end(),
@@ -249,6 +253,48 @@ std::string placementCsv(const Board& board) {
     std::sort(parts.begin(), parts.end(), [](const Footprint* a, const Footprint* b) {
         return splitReference(a->reference) < splitReference(b->reference);
     });
+    return parts;
+}
+
+// One word for a column of a .pos file: no spaces, never empty.
+std::string word(const std::string& text) {
+    std::string out;
+    for (char c : text) {
+        out += std::isspace(static_cast<unsigned char>(c)) ? '_' : c;
+    }
+    return out.empty() ? "-" : out;
+}
+
+}  // namespace
+
+std::string placementPos(const Board& board, Side side) {
+    std::ostringstream out;
+    out << "### Footprint positions - created by ctrlBOARD " << CTRLBOARD_VERSION << " ###\n"
+        << "## Unit = mm, Angle = deg.\n"
+        << "## Side : " << (side == Side::Front ? "top" : "bottom") << "\n"
+        << "# Ref     Val       Package                PosX       PosY       Rot  Side\n";
+    for (const Footprint* part : placedParts(board)) {
+        if (part->side != side) {
+            continue;
+        }
+        double rotation = std::fmod(part->rotation, 360.0);
+        if (rotation < 0) {
+            rotation += 360.0;
+        }
+        const double x = toMm(part->position.x) * (side == Side::Back ? -1.0 : 1.0);
+        char line[512];
+        // The numbers always carry a decimal point: OpenPnP expects one.
+        std::snprintf(line, sizeof line, "%-9s %-9s %-22s %10.4f %10.4f %9.4f %s\n", word(part->reference).c_str(),
+                      word(part->value).c_str(), word(part->name).c_str(), x == 0 ? 0.0 : x, toMm(part->position.y),
+                      rotation, side == Side::Front ? "top" : "bottom");
+        out << line;
+    }
+    out << "## End\n";
+    return out.str();
+}
+
+std::string placementCsv(const Board& board) {
+    const std::vector<const Footprint*> parts = placedParts(board);
     std::ostringstream out;
     out << "Reference,Value,Footprint,X (mm),Y (mm),Rotation,Side\n";
     for (const Footprint* part : parts) {

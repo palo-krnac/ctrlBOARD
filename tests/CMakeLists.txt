@@ -14,6 +14,7 @@ add_executable(ctrlboard_tests
   test_board.cpp
   test_io.cpp
   test_drc.cpp
+  test_fabrication.cpp
   test_router.cpp
   test_mcp.cpp
 )
