@@ -1,0 +1,219 @@
+#include "ctrlboard/core/BasicLibrary.h"
+
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+#include <cstdlib>
+#include <vector>
+
+namespace ctrlboard::core {
+namespace {
+
+const std::map<std::string, std::string> kFields = {
+    {"license", "CC0-1.0"},
+    {"source", "ctrlBOARD basic library"},
+    {"note", "Typical land pattern; check it against the datasheet of the part"},
+};
+
+Pad smd(const std::string& name, double x, double y, double w, double h) {
+    Pad pad;
+    pad.name = name;
+    pad.offset = {fromMm(x), fromMm(y)};
+    pad.width = fromMm(w);
+    pad.height = fromMm(h);
+    return pad;
+}
+
+Pad hole(const std::string& name, double x, double y, double diameter, double drill, bool square = false) {
+    Pad pad;
+    pad.name = name;
+    pad.type = PadType::ThroughHole;
+    pad.shape = square ? PadShape::Rect : PadShape::Circle;
+    pad.offset = {fromMm(x), fromMm(y)};
+    pad.width = pad.height = fromMm(diameter);
+    pad.drill = fromMm(drill);
+    return pad;
+}
+
+Footprint named(const std::string& name) {
+    Footprint footprint;
+    footprint.name = name;
+    footprint.fields = kFields;
+    return footprint;
+}
+
+std::string two(int n) {
+    char buffer[8];
+    std::snprintf(buffer, sizeof buffer, "%02d", n);
+    return buffer;
+}
+
+// Two rows of pads, numbered down the left side and up the right one.
+Footprint dualRow(const std::string& name, int pins, double pitch, double rowX, double padLength, double padWidth) {
+    Footprint footprint = named(name);
+    const int perSide = pins / 2;
+    for (int i = 0; i < perSide; ++i) {
+        const double y = (perSide - 1) / 2.0 * pitch - i * pitch;
+        footprint.pads.push_back(smd(std::to_string(i + 1), -rowX, y, padLength, padWidth));
+    }
+    for (int i = 0; i < perSide; ++i) {
+        const double y = -(perSide - 1) / 2.0 * pitch + i * pitch;
+        footprint.pads.push_back(smd(std::to_string(perSide + i + 1), rowX, y, padLength, padWidth));
+    }
+    return footprint;
+}
+
+}  // namespace
+
+bool makeQfnFootprint(const std::string& name, Footprint& footprint) {
+    int pins = 0;
+    double a = 0, b = 0, pitch = 0, epA = 0, epB = 0;
+    const std::size_t start = name.find("QFN-");
+    if (start == std::string::npos ||
+        std::sscanf(name.c_str() + start, "QFN-%d-1EP_%lfx%lfmm_P%lfmm_EP%lfx%lfmm", &pins, &a, &b, &pitch, &epA, &epB) != 6 ||
+        pins < 4 || pins % 4 != 0 || pitch <= 0 || a <= 0 || b <= 0) {
+        return false;
+    }
+    footprint = named(name);
+    const int perSide = pins / 4;
+    const double width = pitch <= 0.4 ? 0.2 : pitch <= 0.5 ? 0.25 : 0.3;
+    const double span = (perSide - 1) / 2.0 * pitch;
+    // Pads reach 0.35 mm beyond the body and stop short of the neighbouring side's pads.
+    const auto row = [&](double body) {
+        const double inner = std::max(body / 2 - 0.5, span + width / 2 + 0.15);
+        const double outer = body / 2 + 0.35;
+        return std::pair<double, double>{(inner + outer) / 2, outer - inner};
+    };
+    const auto [centreA, lengthA] = row(a);
+    const auto [centreB, lengthB] = row(b);
+    int number = 1;
+    for (int i = 0; i < perSide; ++i) {  // left side, top to bottom
+        footprint.pads.push_back(smd(std::to_string(number++), -centreA, span - i * pitch, lengthA, width));
+    }
+    for (int i = 0; i < perSide; ++i) {  // bottom, left to right
+        footprint.pads.push_back(smd(std::to_string(number++), -span + i * pitch, -centreB, width, lengthB));
+    }
+    for (int i = 0; i < perSide; ++i) {  // right side, bottom to top
+        footprint.pads.push_back(smd(std::to_string(number++), centreA, -span + i * pitch, lengthA, width));
+    }
+    for (int i = 0; i < perSide; ++i) {  // top, right to left
+        footprint.pads.push_back(smd(std::to_string(number++), span - i * pitch, centreB, width, lengthB));
+    }
+    footprint.pads.push_back(smd(std::to_string(number), 0, 0, epA, epB));  // thermal pad
+    return true;
+}
+
+std::map<std::string, Footprint> basicFootprints() {
+    std::map<std::string, Footprint> library;
+    const auto add = [&](Footprint footprint) { library[footprint.name] = std::move(footprint); };
+
+    // Chip parts: pad width (along the part), pad height, distance of the pad centres from the middle.
+    struct Chip {
+        const char* size;
+        double padWidth, padHeight, centre;
+    };
+    for (const Chip& chip : {Chip{"0402", 0.55, 0.6, 0.5}, Chip{"0603", 0.8, 0.9, 0.8}, Chip{"0805", 1.0, 1.3, 0.95},
+                             Chip{"1206", 1.15, 1.7, 1.475}, Chip{"1210", 1.15, 2.6, 1.475}, Chip{"2010", 1.2, 2.6, 2.4},
+                             Chip{"2512", 1.4, 3.3, 3.0}}) {
+        for (const char* kind : {"R", "C", "L", "LED", "D"}) {
+            Footprint footprint = named(std::string(kind) + "_" + chip.size);
+            footprint.pads = {smd("1", -chip.centre, 0, chip.padWidth, chip.padHeight),
+                              smd("2", chip.centre, 0, chip.padWidth, chip.padHeight)};
+            add(footprint);
+        }
+    }
+
+    Footprint sot23 = named("SOT-23");
+    sot23.pads = {smd("1", -1.0, 0.95, 1.3, 0.6), smd("2", -1.0, -0.95, 1.3, 0.6), smd("3", 1.0, 0, 1.3, 0.6)};
+    add(sot23);
+    Footprint sot235 = named("SOT-23-5");
+    sot235.pads = {smd("1", -1.1, 0.95, 1.1, 0.6), smd("2", -1.1, 0, 1.1, 0.6), smd("3", -1.1, -0.95, 1.1, 0.6),
+                   smd("4", 1.1, -0.95, 1.1, 0.6), smd("5", 1.1, 0.95, 1.1, 0.6)};
+    add(sot235);
+    add(dualRow("SOT-23-6", 6, 0.95, 1.1, 1.1, 0.6));
+    Footprint sot223 = named("SOT-223");
+    sot223.pads = {smd("1", -2.3, -3.15, 0.95, 2.15), smd("2", 0, -3.15, 0.95, 2.15), smd("3", 2.3, -3.15, 0.95, 2.15),
+                   smd("4", 0, 3.15, 3.25, 2.15)};
+    add(sot223);
+
+    for (int pins : {8, 14, 16}) {
+        add(dualRow("SOIC-" + std::to_string(pins) + "_3.9mm_P1.27mm", pins, 1.27, 2.7, 1.55, 0.6));
+    }
+    for (int pins : {8, 14, 16, 20, 24, 28}) {
+        add(dualRow("TSSOP-" + std::to_string(pins) + "_4.4mm_P0.65mm", pins, 0.65, 2.85, 1.45, 0.4));
+    }
+
+    for (const char* name : {"QFN-16-1EP_3x3mm_P0.5mm_EP1.7x1.7mm", "QFN-20-1EP_4x4mm_P0.5mm_EP2.6x2.6mm",
+                             "QFN-24-1EP_4x4mm_P0.5mm_EP2.8x2.8mm", "WQFN-28-1EP_4x4mm_P0.4mm_EP2.7x2.7mm",
+                             "QFN-32-1EP_5x5mm_P0.5mm_EP3.45x3.45mm", "QFN-32-1EP_5x5mm_P0.5mm_EP3.6x3.6mm",
+                             "QFN-40-1EP_5x5mm_P0.4mm_EP3.6x3.6mm", "QFN-48-1EP_6x6mm_P0.4mm_EP4.3x4.3mm",
+                             "QFN-48-1EP_6x6mm_P0.4mm_EP4.6x4.6mm", "QFN-48-1EP_7x7mm_P0.5mm_EP5.15x5.15mm",
+                             "QFN-56-1EP_7x7mm_P0.4mm_EP5.6x5.6mm", "QFN-64-1EP_9x9mm_P0.5mm_EP7.15x7.15mm"}) {
+        Footprint footprint;
+        if (makeQfnFootprint(name, footprint)) {
+            add(footprint);
+        }
+    }
+
+    // Pin headers, 2.54 mm: pin 1 at the origin with a square pad, the others below it.
+    for (int pins = 1; pins <= 20; ++pins) {
+        Footprint single = named("PinHeader_1x" + two(pins) + "_P2.54mm");
+        Footprint dual = named("PinHeader_2x" + two(pins) + "_P2.54mm");
+        for (int i = 0; i < pins; ++i) {
+            single.pads.push_back(hole(std::to_string(i + 1), 0, -2.54 * i, 1.7, 1.0, i == 0));
+            dual.pads.push_back(hole(std::to_string(2 * i + 1), 0, -2.54 * i, 1.7, 1.0, i == 0));
+            dual.pads.push_back(hole(std::to_string(2 * i + 2), 2.54, -2.54 * i, 1.7, 1.0));
+        }
+        add(single);
+        add(dual);
+    }
+
+    struct Hole {
+        const char* name;
+        double drill;
+    };
+    for (const Hole& entry : {Hole{"MountingHole_2.2mm_M2", 2.2}, Hole{"MountingHole_2.7mm_M2.5", 2.7},
+                              Hole{"MountingHole_3.2mm_M3", 3.2}, Hole{"MountingHole_4.3mm_M4", 4.3}}) {
+        Footprint footprint = named(entry.name);
+        Pad pad;
+        pad.type = PadType::Mechanical;
+        pad.shape = PadShape::Circle;
+        pad.width = pad.height = pad.drill = fromMm(entry.drill);
+        footprint.pads.push_back(pad);
+        add(footprint);
+    }
+
+    Footprint testPoint = named("TestPoint_Pad_D1.0mm");
+    Pad pad = smd("1", 0, 0, 1.0, 1.0);
+    pad.shape = PadShape::Circle;
+    testPoint.pads.push_back(pad);
+    add(testPoint);
+    return library;
+}
+
+std::map<std::string, SymbolDef> basicSymbols() {
+    std::map<std::string, SymbolDef> symbols = builtinSymbols();
+    const auto add = [&](SymbolDef symbol, const std::string& footprint) {
+        symbol.footprint = footprint;
+        symbol.fields = kFields;
+        symbol.fields.erase("note");
+        symbols[symbol.name] = std::move(symbol);
+    };
+    for (int pins = 1; pins <= 20; ++pins) {
+        std::vector<BoxPin> single;
+        std::vector<BoxPin> dual;
+        for (int i = 0; i < pins; ++i) {
+            single.push_back({std::to_string(i + 1), "", "right"});
+            dual.push_back({std::to_string(2 * i + 1), "", "left"});
+        }
+        for (int i = 0; i < pins; ++i) {
+            dual.push_back({std::to_string(2 * i + 2), "", "right"});
+        }
+        add(makeBoxSymbol("Conn_01x" + two(pins), "J", single), "PinHeader_1x" + two(pins) + "_P2.54mm");
+        add(makeBoxSymbol("Conn_02x" + two(pins), "J", dual), "PinHeader_2x" + two(pins) + "_P2.54mm");
+    }
+    add(makeBoxSymbol("TestPoint", "TP", {{"1", "", "right"}}), "TestPoint_Pad_D1.0mm");
+    return symbols;
+}
+
+}  // namespace ctrlboard::core

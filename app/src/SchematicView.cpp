@@ -7,6 +7,7 @@
 #include <QPainter>
 #include <QWheelEvent>
 
+#include "Appearance.h"
 #include "ctrlboard/io/Outputs.h"
 
 SchematicView::SchematicView(ctrlboard::mcp::Session& session, QWidget* parent) : QWidget(parent), m_session(session) {
@@ -15,7 +16,7 @@ SchematicView::SchematicView(ctrlboard::mcp::Session& session, QWidget* parent) 
 }
 
 void SchematicView::refresh() {
-    const std::string svg = ctrlboard::io::renderSchematicSvg(m_session.board.schematic);
+    const std::string svg = ctrlboard::io::renderSchematicSvg(m_session.board.schematic, Appearance::style());
     if (svg != m_svg) {
         m_svg = svg;
         m_renderer.load(QByteArray::fromStdString(svg));
@@ -31,7 +32,7 @@ void SchematicView::fit() {
 
 void SchematicView::paintEvent(QPaintEvent*) {
     QPainter painter(this);
-    painter.fillRect(rect(), QColor(0xfb, 0xfa, 0xf5));
+    painter.fillRect(rect(), Appearance::colour(Appearance::style().paper));
     if (!m_renderer.isValid() || m_session.board.schematic.empty()) {
         painter.setPen(QColor(0x88, 0x88, 0x88));
         painter.drawText(rect(), Qt::AlignCenter, tr("The schematic is empty."));

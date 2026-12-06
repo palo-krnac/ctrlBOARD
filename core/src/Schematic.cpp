@@ -282,6 +282,36 @@ SchConnectivity findSchematicNets(const Schematic& schematic) {
     return result;
 }
 
+std::vector<std::string> expandPinNumber(const std::string& number) {
+    if (number.size() < 3 || number.front() != '[' || number.back() != ']') {
+        return {number};
+    }
+    std::vector<std::string> pads;
+    std::size_t start = 1;
+    while (start < number.size() - 1) {
+        std::size_t end = number.find(',', start);
+        if (end == std::string::npos) {
+            end = number.size() - 1;
+        }
+        const std::string part = number.substr(start, end - start);
+        const std::size_t dash = part.find('-');
+        const bool range = dash != std::string::npos && dash > 0 && dash + 1 < part.size() &&
+                           std::all_of(part.begin(), part.begin() + static_cast<std::ptrdiff_t>(dash), [](unsigned char c) { return std::isdigit(c); }) &&
+                           std::all_of(part.begin() + static_cast<std::ptrdiff_t>(dash) + 1, part.end(), [](unsigned char c) { return std::isdigit(c); });
+        if (range) {
+            const long from = std::atol(part.substr(0, dash).c_str());
+            const long to = std::atol(part.substr(dash + 1).c_str());
+            for (long pad = from; pad <= to && to - from < 10000; ++pad) {
+                pads.push_back(std::to_string(pad));
+            }
+        } else if (!part.empty()) {
+            pads.push_back(part);
+        }
+        start = end + 1;
+    }
+    return pads.empty() ? std::vector<std::string>{number} : pads;
+}
+
 std::map<std::string, SymbolDef> builtinSymbols() {
     std::map<std::string, SymbolDef> symbols;
 

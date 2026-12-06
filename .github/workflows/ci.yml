@@ -74,6 +74,8 @@ jobs:
           New-Item -ItemType Directory dist | Out-Null
           Copy-Item build/qt/app/Release/ctrlBOARD.exe dist
           Copy-Item build/qt/cli/Release/ctrlboard-cli.exe dist
+          Copy-Item libraries dist -Recurse
+          New-Item -ItemType Directory dist/fonts | Out-Null
           windeployqt --release dist/ctrlBOARD.exe
 
           # Bundle the Visual C++ runtime so the build runs on a clean Windows.
