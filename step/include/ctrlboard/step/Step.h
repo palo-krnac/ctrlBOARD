@@ -1,0 +1,52 @@
+#pragma once
+
+#include <map>
+#include <memory>
+#include <string>
+
+#include "ctrlboard/core/Mechanical.h"
+
+// Reading STEP files: the 3D models of components and enclosures. The work
+// is done by Open CASCADE; a build without it still reads boards and
+// libraries whose models were read before, it only cannot read new STEP files.
+
+namespace ctrlboard::step {
+
+// How a model sits on its footprint, as KiCad footprints give it:
+// turned around X, Y and Z (degrees), scaled, then moved (mm).
+struct Placement {
+    double offset[3] = {0, 0, 0};
+    double rotate[3] = {0, 0, 0};
+    double scale[3] = {1, 1, 1};
+};
+
+// True when this build can read STEP files.
+bool available();
+
+// Reads a STEP file into coloured triangles, in millimetres. Faces keep the
+// colours of the file. Throws std::runtime_error with a message for the user.
+std::shared_ptr<const core::Mesh3> readStep(const std::string& path, const Placement& placement = {});
+
+// Finds the STEP files that footprints name. A footprint says something like
+// "${KICAD8_3DMODEL_DIR}/Package_SO.3dshapes/SOIC-8.wrl"; the file is looked
+// up by its name, with the ending .step or .stp, anywhere below the folder.
+class ModelFinder {
+public:
+    explicit ModelFinder(const std::string& folder);
+    // The model, or nothing when there is no such STEP file or it cannot be
+    // read. A model read once is shared by every footprint that names it.
+    std::shared_ptr<const core::Mesh3> find(const std::string& named, const Placement& placement = {});
+    // The name of the first file whose name starts like this, or "".
+    std::string nameStartingWith(const std::string& start) const;
+    int filesFound() const { return static_cast<int>(m_files.size()); }
+    int missing() const { return m_missing; }
+    int unreadable() const { return m_unreadable; }
+
+private:
+    std::map<std::string, std::string> m_files;  // lower-case name without ending -> path
+    std::map<std::string, std::shared_ptr<const core::Mesh3>> m_read;
+    int m_missing = 0;
+    int m_unreadable = 0;
+};
+
+}  // namespace ctrlboard::step

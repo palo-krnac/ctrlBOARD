@@ -21,6 +21,7 @@
 #include <QTableWidget>
 #include <QTimer>
 #include <QFormLayout>
+#include <QHBoxLayout>
 #include <QHeaderView>
 #include <QInputDialog>
 #include <QLabel>
@@ -28,6 +29,7 @@
 #include <QListWidget>
 #include <QMenuBar>
 #include <QMessageBox>
+#include <QPushButton>
 #include <QSpinBox>
 #include <QStatusBar>
 #include <QTabWidget>
@@ -46,6 +48,7 @@
 #include "ctrlboard/core/Copper.h"
 #include "ctrlboard/core/Model3d.h"
 #include "ctrlboard/io/Stl.h"
+#include "ctrlboard/step/Step.h"
 #include "ctrlboard/core/Zones.h"
 #include "ctrlboard/io/BoardFile.h"
 #include "ctrlboard/io/Fabrication.h"
@@ -382,8 +385,21 @@ void MainWindow::buildActions() {
 
     QMenu* solid = menuBar()->addMenu(tr("3D"));
     add(solid, nullptr, "box", tr("Insert Enclosure..."), {}, [this] { insertEnclosure(); });
-    add(solid, nullptr, "", tr("Insert STL Model..."), {}, [this] { insertStl(); });
+    add(solid, nullptr, "", tr("Insert Model (STEP, STL)..."), {}, [this] { insertStl(); });
     add(solid, bar, "dimensions", tr("Dimension"), QKeySequence(Qt::Key_D), [this] { addDimension(); });
+    add(solid, nullptr, "", tr("3D Models from the Library"), {}, [this] {
+        m_session.checkpoint();
+        const int given = m_session.modelsFromLibrary();
+        int without = 0;
+        for (const core::Footprint& footprint : m_session.board.footprints) {
+            without += footprint.model ? 0 : 1;
+        }
+        if (given == 0) {
+            m_session.undoStack.pop_back();
+        }
+        m_session.notify();
+        statusBar()->showMessage(tr("Models added: %1. Parts still without a model: %2.").arg(given).arg(without), 10000);
+    });
     solid->addSeparator();
     add(solid, nullptr, "", tr("Check Collisions"), QKeySequence(Qt::Key_F11), [this] { checkCollisions(); });
     add(solid, nullptr, "", tr("Board Thickness..."), {}, [this] { editThickness(); });
@@ -450,8 +466,10 @@ void MainWindow::buildPanels() {
     m_rotation->setSingleStep(45);
     m_rotation->setSuffix(QStringLiteral(" °"));
     m_z = lengthBox(0, -1000, 1000);
-    m_height = lengthBox(0, 0, 500);
-    m_height->setSpecialValueText(tr("automatic"));
+    m_model = new QLabel(properties);
+    m_model->setWordWrap(true);
+    m_modelPick = new QPushButton(tr("3D Model (STEP)..."), properties);
+    m_modelDrop = new QPushButton(tr("Remove Model"), properties);
     m_side = new QComboBox(properties);
     m_side->addItems({tr("Front"), tr("Back")});
     m_doNotPlace = new QCheckBox(tr("Do not place"), properties);
@@ -469,7 +487,20 @@ void MainWindow::buildPanels() {
     form->addRow(tr("Y"), m_y);
     form->addRow(tr("Z"), m_z);
     form->addRow(tr("Rotation"), m_rotation);
-    form->addRow(tr("Body height"), m_height);
+    form->addRow(tr("3D model"), m_model);
+    auto* modelButtons = new QHBoxLayout;
+    modelButtons->addWidget(m_modelPick);
+    modelButtons->addWidget(m_modelDrop);
+    form->addRow(modelButtons);
+    connect(m_modelPick, &QPushButton::clicked, this, &MainWindow::pickModel);
+    connect(m_modelDrop, &QPushButton::clicked, this, [this] {
+        const BoardView::Selection selection = m_view->selection();
+        if (selection.kind == BoardView::Selection::Kind::Footprint && m_session.board.footprints[selection.index].model) {
+            m_session.checkpoint();
+            m_session.board.footprints[selection.index].model.reset();
+            m_session.notify();
+        }
+    });
     form->addRow(tr("Side"), m_side);
     form->addRow(m_doNotPlace);
     form->addRow(m_fields);
@@ -480,7 +511,7 @@ void MainWindow::buildPanels() {
             applyProperties();
         }
     });
-    for (QDoubleSpinBox* field : {m_x, m_y, m_z, m_height, m_rotation}) {
+    for (QDoubleSpinBox* field : {m_x, m_y, m_z, m_rotation}) {
         connect(field, &QDoubleSpinBox::editingFinished, this, &MainWindow::applyProperties);
     }
     connect(m_side, &QComboBox::activated, this, &MainWindow::applyProperties);
@@ -576,7 +607,7 @@ void MainWindow::refreshProperties() {
     m_refreshing = true;
     const bool solid = selection.kind == BoardView::Selection::Kind::Part &&
                        selection.index < static_cast<int>(board.parts.size());
-    for (QWidget* field : std::initializer_list<QWidget*>{m_value, m_height, m_side, m_doNotPlace, m_fields}) {
+    for (QWidget* field : std::initializer_list<QWidget*>{m_value, m_modelPick, m_modelDrop, m_side, m_doNotPlace, m_fields}) {
         field->setEnabled(part);
     }
     for (QWidget* field : std::initializer_list<QWidget*>{m_x, m_y, m_rotation}) {
@@ -584,6 +615,7 @@ void MainWindow::refreshProperties() {
     }
     m_z->setEnabled(solid);
     m_z->setValue(0);
+    m_model->setText(QString());
     m_fields->setRowCount(0);
     if (part) {
         const core::Footprint& footprint = board.footprints[selection.index];
@@ -593,8 +625,9 @@ void MainWindow::refreshProperties() {
         m_x->setValue(toMm(footprint.position.x));
         m_y->setValue(toMm(footprint.position.y));
         m_rotation->setValue(footprint.rotation);
-        m_height->setValue(toMm(footprint.height));
-        m_height->setToolTip(tr("Used now: %1 mm").arg(toMm(core::bodyHeight(footprint)), 0, 'f', 2));
+        m_model->setText(footprint.model ? tr("%1, %2 mm tall").arg(QString::fromStdString(footprint.model->source)).arg(footprint.model->max[2], 0, 'f', 2)
+                                         : tr("None: the part is not drawn in 3D"));
+        m_modelDrop->setEnabled(footprint.model != nullptr);
         m_side->setCurrentIndex(footprint.side == core::Side::Front ? 0 : 1);
         m_doNotPlace->setChecked(footprint.doNotPlace);
         m_fields->setRowCount(static_cast<int>(footprint.fields.size()) + 1);
@@ -667,7 +700,6 @@ void MainWindow::applyProperties() {
         return;
     }
     core::Footprint changed = board.footprints[selection.index];
-    changed.height = fromMm(m_height->value());
     changed.value = m_value->text().toStdString();
     changed.position = {fromMm(m_x->value()), fromMm(m_y->value())};
     changed.rotation = m_rotation->value();
@@ -684,8 +716,7 @@ void MainWindow::applyProperties() {
 
     const core::Footprint& current = board.footprints[selection.index];
     if (changed.value == current.value && changed.position == current.position && changed.rotation == current.rotation &&
-        changed.side == current.side && changed.doNotPlace == current.doNotPlace && changed.fields == current.fields &&
-        changed.height == current.height) {
+        changed.side == current.side && changed.doNotPlace == current.doNotPlace && changed.fields == current.fields) {
         return;
     }
     m_session.checkpoint();
@@ -1349,8 +1380,32 @@ void MainWindow::insertEnclosure() {
 }
 
 void MainWindow::insertStl() {
-    const QString path = QFileDialog::getOpenFileName(this, tr("Insert STL Model"), QString(), tr("STL models (*.stl)"));
+    const QString path = QFileDialog::getOpenFileName(this, tr("Insert Model"), QString(), tr("3D models (*.step *.stp *.stl)"));
     if (path.isEmpty()) {
+        return;
+    }
+    if (!path.endsWith(QStringLiteral(".stl"), Qt::CaseInsensitive)) {
+        // A STEP file: millimetres and colours are in the file.
+        core::Board& target = m_session.board;
+        core::MechPart solid;
+        solid.kind = core::MechPart::Kind::Mesh;
+        try {
+            QApplication::setOverrideCursor(Qt::WaitCursor);
+            const std::shared_ptr<const core::Mesh3> model = step::readStep(path.toStdString());
+            QApplication::restoreOverrideCursor();
+            solid.mesh = std::make_shared<std::vector<float>>(model->vertices);
+            solid.meshColours = std::make_shared<std::vector<std::uint32_t>>(model->colours);
+        } catch (const std::exception& error) {
+            QApplication::restoreOverrideCursor();
+            QMessageBox::warning(this, tr("Insert Model"), QString::fromUtf8(error.what()));
+            return;
+        }
+        solid.name = freeName(target, QFileInfo(path).completeBaseName());
+        m_session.checkpoint();
+        target.parts.push_back(solid);
+        m_session.notify();
+        m_view->set3d(true);
+        m_view->select({BoardView::Selection::Kind::Part, static_cast<int>(target.parts.size()) - 1});
         return;
     }
     // An STL file does not say what its numbers mean.
@@ -1383,6 +1438,30 @@ void MainWindow::insertStl() {
     m_view->select({BoardView::Selection::Kind::Part, static_cast<int>(board.parts.size()) - 1});
     statusBar()->showMessage(tr("%1: %2 triangles. Move it with the mouse or in Properties.")
                                  .arg(QString::fromStdString(part.name)).arg(part.mesh->size() / 9), 10000);
+}
+
+void MainWindow::pickModel() {
+    const BoardView::Selection selection = m_view->selection();
+    if (selection.kind != BoardView::Selection::Kind::Footprint) {
+        return;
+    }
+    const QString path = QFileDialog::getOpenFileName(this, tr("3D Model"), QString(), tr("STEP models (*.step *.stp)"));
+    if (path.isEmpty()) {
+        return;
+    }
+    std::shared_ptr<const core::Mesh3> model;
+    try {
+        QApplication::setOverrideCursor(Qt::WaitCursor);
+        model = step::readStep(path.toStdString());
+        QApplication::restoreOverrideCursor();
+    } catch (const std::exception& error) {
+        QApplication::restoreOverrideCursor();
+        QMessageBox::warning(this, tr("3D Model"), QString::fromUtf8(error.what()));
+        return;
+    }
+    m_session.checkpoint();
+    m_session.board.footprints[selection.index].model = model;
+    m_session.notify();
 }
 
 void MainWindow::addDimension() {

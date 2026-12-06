@@ -6,8 +6,11 @@
 #include "ctrlboard/core/BasicLibrary.h"
 #include "ctrlboard/core/Model3d.h"
 #include "ctrlboard/io/BoardFile.h"
+#include "ctrlboard/io/KicadImport.h"
 #include "ctrlboard/io/Stl.h"
 #include "ctrlboard/io/View3d.h"
+#include "ctrlboard/step/Step.h"
+#include "helpers.h"
 
 using namespace ctrlboard::core;
 using namespace ctrlboard;
@@ -22,10 +25,12 @@ Board smallBoard() {
     Footprint r = library.at("R_0603");
     r.reference = "R1";
     r.position = {fromMm(10), fromMm(10)};
+    r.model = test::blockModel(1.6, 0.8, 0.45);
     board.footprints.push_back(r);
     Footprint u = library.at("SOIC-8_3.9mm_P1.27mm");
     u.reference = "U1";
     u.position = {fromMm(25), fromMm(15)};
+    u.model = test::blockModel(5, 4, 1.0);
     board.footprints.push_back(u);
     return board;
 }
@@ -46,7 +51,7 @@ std::string oneTriangleStl() {
 
 }  // namespace
 
-TEST_CASE("A component has a body standing on its side of the board", "[3d]") {
+TEST_CASE("A component is its 3D model, standing on its side of the board", "[3d]") {
     Board board = smallBoard();
     Box3 box;
     REQUIRE(bodyBox(board, board.footprints[0], box));
@@ -56,11 +61,20 @@ TEST_CASE("A component has a body standing on its side of the board", "[3d]") {
     REQUIRE(bodyBox(board, board.footprints[0], box));
     CHECK(box.centre.z + box.half.z == Approx(0));
 
-    board.footprints[1].height = fromMm(3.2);
-    CHECK(bodyHeight(board.footprints[1]) == fromMm(3.2));
-    board.footprints[1].height = 0;
-    board.footprints[1].fields["height"] = "1.75";
-    CHECK(bodyHeight(board.footprints[1]) == fromMm(1.75));
+    // Nothing is made up: a part without a model has no body, is not drawn and cannot collide.
+    board.footprints[0].side = Side::Front;
+    board.footprints[1].position = board.footprints[0].position;
+    CHECK(findCollisions(board).size() == 1);
+    board.footprints[1].model.reset();
+    CHECK_FALSE(bodyBox(board, board.footprints[1], box));
+    CHECK(findCollisions(board).empty());
+    const io::Scene scene = io::buildScene(board);
+    bool drawn = false;
+    for (const io::Triangle& triangle : scene.triangles) {
+        // Its pads are still there, on the board; nothing stands above them.
+        drawn = drawn || (triangle.id == io::pickId(io::Pick::Footprint, 1) && triangle.a.z > 1.7);
+    }
+    CHECK_FALSE(drawn);
 }
 
 TEST_CASE("A dimension measures, and setting it moves the part", "[3d]") {
@@ -130,7 +144,7 @@ TEST_CASE("Collisions are found between bodies, parts and the board", "[3d]") {
         lid.z = fromMm(1.6 + 2.0);
         board.parts.push_back(lid);
         CHECK(findCollisions(board).empty());
-        board.footprints[1].height = fromMm(2.5);
+        board.footprints[1].model = test::blockModel(5, 4, 2.5);
         const auto found = findCollisions(board);
         REQUIRE(found.size() == 1);
         CHECK(found[0].first == "U1");
@@ -173,7 +187,7 @@ TEST_CASE("STL files are read, binary and text", "[3d]") {
 TEST_CASE("Mechanical parts and dimensions are kept in the board file", "[3d]") {
     Board board = smallBoard();
     board.thickness = fromMm(1.0);
-    board.footprints[1].height = fromMm(2.2);
+    board.footprints[1].model = test::blockModel(5, 4, 2.2, 0xc8ccd0);
     board.parts.push_back(makeEnclosure(board, "box", fromMm(0.5), fromMm(2), fromMm(20), fromMm(3)));
     MechPart mesh;
     mesh.name = "fin";
@@ -184,7 +198,19 @@ TEST_CASE("Mechanical parts and dimensions are kept in the board file", "[3d]") 
 
     const Board read = io::readBoard(io::writeBoard(board));
     CHECK(read.thickness == fromMm(1.0));
-    CHECK(read.footprints[1].height == fromMm(2.2));
+    REQUIRE(read.footprints[1].model);
+    CHECK(read.footprints[1].model->vertices == board.footprints[1].model->vertices);
+    CHECK(read.footprints[1].model->colours[0] == 0xc8ccd0u);
+    CHECK(read.footprints[1].model->max[2] == Approx(2.2));
+    CHECK(read.footprints[1].model->source == "block.step");
+    CHECK(read.footprints[0].model != read.footprints[1].model);  // two models, not one
+    // A library keeps the models of its footprints too, each written once.
+    Footprint twin = board.footprints[1];
+    twin.name = "twin";
+    const std::vector<Footprint> again = io::readLibrary(io::writeLibrary({board.footprints[1], twin}));
+    REQUIRE(again.size() == 2);
+    REQUIRE(again[0].model);
+    CHECK(again[0].model == again[1].model);
     REQUIRE(read.parts.size() == 2);
     CHECK(read.parts[0].wall == fromMm(2));
     CHECK(read.parts[0].opacity == Approx(0.45));
@@ -239,4 +265,53 @@ TEST_CASE("The 3D picture shows the board, and a point of it tells what is there
     REQUIRE(drawing.valid);
     CHECK(drawing.text == "25.00");
     CHECK(drawing.to.x - drawing.from.x == Approx(25));
+}
+
+TEST_CASE("A STEP file becomes a model with the colours of the file", "[3d][step]") {
+    if (!step::available()) {
+        SKIP("This build has no Open CASCADE");
+    }
+    const std::string file = std::string(CTRLBOARD_TEST_DATA) + "/R_0603.step";
+    const std::shared_ptr<const Mesh3> model = step::readStep(file);
+    // A chip resistor: three blocks, twelve triangles each.
+    CHECK(model->triangles() == 36);
+    CHECK(model->min[0] == Approx(-0.8));
+    CHECK(model->max[0] == Approx(0.8));
+    CHECK(model->max[1] == Approx(0.4));
+    CHECK(model->min[2] == Approx(0).margin(1e-6));
+    CHECK(model->max[2] == Approx(0.45));
+    CHECK(model->source == "R_0603.step");
+    int dark = 0, bright = 0;
+    for (std::uint32_t colour : model->colours) {
+        dark += (colour & 0xff) < 0x40;
+        bright += (colour & 0xff) > 0xb0;
+    }
+    CHECK(dark == 12);    // the body
+    CHECK(bright == 24);  // the two tinned ends
+
+    // Turned a quarter and lifted, as a footprint may ask.
+    step::Placement placement;
+    placement.rotate[2] = 90;
+    placement.offset[2] = 0.1;
+    const std::shared_ptr<const Mesh3> turned = step::readStep(file, placement);
+    CHECK(turned->max[1] == Approx(0.8));
+    CHECK(turned->max[0] == Approx(0.4));
+    CHECK(turned->max[2] == Approx(0.55));
+
+    // Footprints name their models the KiCad way; the file is found by its name.
+    step::ModelFinder finder(CTRLBOARD_TEST_DATA);
+    CHECK(finder.find("${KICAD8_3DMODEL_DIR}/Resistor_SMD.3dshapes/R_0603.wrl"));
+    CHECK(finder.find("${KICAD8_3DMODEL_DIR}/Resistor_SMD.3dshapes/R_0603.wrl") == finder.find("r_0603.STEP"));
+    CHECK_FALSE(finder.find("${KICAD8_3DMODEL_DIR}/nothing.step"));
+    CHECK(finder.nameStartingWith("R_06") == "r_0603");
+    CHECK_FALSE(finder.find("R_0603.54mm_Vertical"));  // dots in a name are not an ending
+    CHECK(finder.missing() == 2);
+    CHECK_THROWS(step::readStep(std::string(CTRLBOARD_TEST_DATA) + "/missing.step"));
+
+    const io::KicadModel named = io::kicadFootprintModel(
+        "(footprint \"R\" (pad \"1\" smd rect (at 0 0) (size 1 1) (layers \"F.Cu\"))"
+        " (model \"${KICAD8_3DMODEL_DIR}/Resistor_SMD.3dshapes/R_0603.wrl\" (offset (xyz 0 0 0.2)) (scale (xyz 1 1 1)) (rotate (xyz 0 0 -90))))");
+    CHECK(named.file == "${KICAD8_3DMODEL_DIR}/Resistor_SMD.3dshapes/R_0603.wrl");
+    CHECK(named.offset[2] == Approx(0.2));
+    CHECK(named.rotate[2] == Approx(-90));
 }

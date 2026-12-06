@@ -22,35 +22,6 @@ Vec3 turned(Vec3 p, double degrees) {
     return {p.x * c - p.y * s, p.x * s + p.y * c, p.z};
 }
 
-bool hasCopper(const Footprint& footprint) {
-    for (const Pad& pad : footprint.pads) {
-        if (pad.type != PadType::Mechanical) {
-            return true;
-        }
-    }
-    return false;
-}
-
-// Size of the pads of a footprint in its own frame, in mm.
-bool padExtent(const Footprint& footprint, double& minX, double& minY, double& maxX, double& maxY) {
-    bool any = false;
-    for (const Pad& pad : footprint.pads) {
-        const double a = pad.rotation * kPi / 180.0;
-        const double c = std::abs(std::cos(a)), s = std::abs(std::sin(a));
-        const double w = toMm(pad.width), h = toMm(pad.height);
-        const double ex = (c * w + s * h) / 2, ey = (s * w + c * h) / 2;
-        const double x = toMm(pad.offset.x), y = toMm(pad.offset.y);
-        if (!any) {
-            minX = x - ex, maxX = x + ex, minY = y - ey, maxY = y + ey;
-            any = true;
-        } else {
-            minX = std::min(minX, x - ex), maxX = std::max(maxX, x + ex);
-            minY = std::min(minY, y - ey), maxY = std::max(maxY, y + ey);
-        }
-    }
-    return any;
-}
-
 // Do two blocks share room? Both are turned around the vertical axis only,
 // so it is a test of two rectangles and of two height ranges.
 bool overlap(const Box3& a, const Box3& b) {
@@ -162,50 +133,36 @@ bool moveAnchor(Board& board, const DimAnchor& anchor, char axis, double mm) {
 
 }  // namespace
 
-Coord bodyHeight(const Footprint& footprint) {
-    if (footprint.height > 0) {
-        return footprint.height;
-    }
-    const auto field = footprint.fields.find("height");
-    if (field != footprint.fields.end()) {
-        const double mm = std::strtod(field->second.c_str(), nullptr);
-        if (mm > 0) {
-            return fromMm(mm);
+std::shared_ptr<const Mesh3> finishMesh(Mesh3 mesh) {
+    mesh.vertices.resize(mesh.vertices.size() / 9 * 9);
+    mesh.colours.resize(mesh.triangles(), 0x8d99a8);
+    for (std::size_t i = 0; i < mesh.vertices.size(); ++i) {
+        const int axis = static_cast<int>(i % 3);
+        if (i < 3) {
+            mesh.min[axis] = mesh.max[axis] = mesh.vertices[i];
         }
+        mesh.min[axis] = std::min(mesh.min[axis], mesh.vertices[i]);
+        mesh.max[axis] = std::max(mesh.max[axis], mesh.vertices[i]);
     }
-    if (!hasCopper(footprint)) {
-        return 0;
-    }
-    bool through = false;
-    for (const Pad& pad : footprint.pads) {
-        through = through || pad.type == PadType::ThroughHole;
-    }
-    if (through) {
-        return fromMm(footprint.name.find("Header") != std::string::npos ? 8.5 : 5.0);
-    }
-    double minX = 0, minY = 0, maxX = 0, maxY = 0;
-    padExtent(footprint, minX, minY, maxX, maxY);
-    const double longest = std::max(maxX - minX, maxY - minY);
-    if (footprint.pads.size() == 2) {
-        // Chip parts grow taller with their length.
-        return fromMm(longest < 1.4 ? 0.35 : longest < 2.0 ? 0.45 : longest < 2.6 ? 0.55 : longest < 4 ? 0.65 : 1.2);
-    }
-    return fromMm(1.0);
+    return std::make_shared<const Mesh3>(std::move(mesh));
+}
+
+Vec3 modelPoint(const Board& board, const Footprint& footprint, Vec3 local) {
+    // On the back the model is turned over: left and right swap, and it hangs below the board.
+    const bool front = footprint.side == Side::Front;
+    const Vec3 t = turned({front ? local.x : -local.x, local.y, 0}, footprint.rotation);
+    return {t.x + toMm(footprint.position.x), t.y + toMm(footprint.position.y),
+            front ? toMm(board.thickness) + local.z : -local.z};
 }
 
 bool bodyBox(const Board& board, const Footprint& footprint, Box3& box) {
-    const double height = toMm(bodyHeight(footprint));
-    double minX = 0, minY = 0, maxX = 0, maxY = 0;
-    if (height <= 0 || !padExtent(footprint, minX, minY, maxX, maxY)) {
+    if (!footprint.model || footprint.model->vertices.empty()) {
         return false;
     }
-    Pad middle;
-    middle.offset = {fromMm((minX + maxX) / 2), fromMm((minY + maxY) / 2)};
-    const Point centre = padPosition(footprint, middle);
-    const double top = toMm(board.thickness);
-    box.centre = {toMm(centre.x), toMm(centre.y),
-                  footprint.side == Side::Front ? top + height / 2 : -height / 2};
-    box.half = {(maxX - minX) / 2, (maxY - minY) / 2, height / 2};
+    const Mesh3& m = *footprint.model;
+    const Vec3 middle = modelPoint(board, footprint, {(m.min[0] + m.max[0]) / 2.0, (m.min[1] + m.max[1]) / 2.0, (m.min[2] + m.max[2]) / 2.0});
+    box.centre = middle;
+    box.half = {(m.max[0] - m.min[0]) / 2.0, (m.max[1] - m.min[1]) / 2.0, (m.max[2] - m.min[2]) / 2.0};
     box.rotation = footprint.rotation;
     return true;
 }

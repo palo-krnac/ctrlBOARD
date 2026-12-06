@@ -24,3 +24,7 @@ Pri prevode sa prenesú vývody a plôšky, kresba symbolov a parametre súčias
 ```
 tools/import_vendor_libraries.sh <ctrlboard-cli> <priečinok espressif/kicad-libraries> <priečinok WurthElektronik/KiCad-Library>
 ```
+
+## Basic
+
+`Basic/Basic_3D.ctrllib` sú puzdrá základnej knižnice ctrlBOARD s 3D modelmi. Modely sú prevedené zo súborov STEP knižnice KiCad (kicad-packages3D), licencia CC-BY-SA 4.0 s výnimkou pre návrhy, text je v `Basic/LICENSE_KiCad_models.md`. Súbor vyrába `ctrlboard-cli basic-models <priečinok so STEP> -o Basic_3D.ctrllib`.

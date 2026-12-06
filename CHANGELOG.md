@@ -4,6 +4,15 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ## Nevydané
 
+### 3D modely súčiastok
+- Súčiastka je v 3D jej skutočný model zo súboru STEP, s farbami zo súboru. Súčiastka bez modelu sa v 3D nekreslí a nevstupuje do kontroly kolízií: nič sa nevymýšľa.
+- Čítanie STEP cez Open CASCADE; model sa uloží do dosky aj do knižnice, takže na otvorenie už STEP netreba.
+- Základná knižnica má modely z knižnice KiCadu (96 puzdier): čipové súčiastky, SOT, SOIC, TSSOP, QFN, kolíkové lišty.
+- Model sa priradí v editore knižníc, vo Vlastnostiach súčiastky na doske a cez MCP (`footprint_update` s `model`, `footprint_define`, `models_from_library`, `mech_add` druhu `step`).
+- Import z KiCadu berie modely, ktoré puzdrá menujú, z priečinka so súbormi STEP (`convert-kicad --models`, `library_import_kicad` s `models`).
+- Krabička a iné diely sa dajú vložiť aj zo STEP.
+- Odstránené: vymyslené telesá súčiastok a nastavovanie ich výšky.
+
 ### Editor knižníc
 - Záložka Knižnica: editor puzdier (plôšky v tabuľke aj ťahaním, vzory: rad, dva rady, štyri strany) a symbolov (vývody, kresba, obdĺžnik zo zoznamu vývodov), polia súčiastky.
 - Vlastná knižnica používateľa v samostatnom súbore; pribalené knižnice sa nemenia, úprava ich súčiastky uloží vlastnú verziu.

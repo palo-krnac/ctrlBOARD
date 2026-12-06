@@ -104,6 +104,29 @@ private:
 
 }  // namespace
 
+KicadModel kicadFootprintModel(const std::string& text) {
+    KicadModel model;
+    const Node root = Parser(text).parse("footprint");
+    const Node* node = root.child("model");
+    if (!node) {
+        return model;
+    }
+    model.file = node->value(0);
+    const auto read = [&](const char* name, double* into) {
+        const Node* part = node->child(name);
+        const Node* xyz = part ? part->child("xyz") : nullptr;
+        if (xyz) {
+            for (int i = 0; i < 3; ++i) {
+                into[i] = xyz->number(static_cast<std::size_t>(i));
+            }
+        }
+    };
+    read("offset", model.offset);
+    read("rotate", model.rotate);
+    read("scale", model.scale);
+    return model;
+}
+
 Footprint importKicadFootprint(const std::string& text) {
     const Node root = Parser(text).parse("footprint");
     if (root.head() != "footprint" && root.head() != "module") {
