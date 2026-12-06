@@ -200,7 +200,7 @@ std::string renderSvg(const Board& board, const SvgOptions& options) {
     return svg.str();
 }
 
-std::string renderSchematicSvg(const Schematic& schematic, const DrawingStyle& style) {
+SchematicFrame schematicFrame(const Schematic& schematic) {
     double minX = 1e300, minY = 1e300, maxX = -1e300, maxY = -1e300;
     const auto include = [&](Point p) {
         minX = std::min(minX, static_cast<double>(p.x));
@@ -227,6 +227,12 @@ std::string renderSchematicSvg(const Schematic& schematic, const DrawingStyle& s
     }
     const double margin = 8e6;
     minX -= margin; minY -= margin; maxX += margin; maxY += margin;
+    return {minX, minY, maxX, maxY};
+}
+
+std::string renderSchematicSvg(const Schematic& schematic, const DrawingStyle& style) {
+    const SchematicFrame frame = schematicFrame(schematic);
+    const double minX = frame.minX, minY = frame.minY, maxX = frame.maxX, maxY = frame.maxY;
     const auto X = [&](Coord x) { return number((static_cast<double>(x) - minX) / 1e6); };
     const auto Y = [&](Coord y) { return number((maxY - static_cast<double>(y)) / 1e6); };
     const double width = (maxX - minX) / 1e6;

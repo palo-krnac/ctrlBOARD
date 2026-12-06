@@ -280,6 +280,93 @@ private slots:
         QVERIFY(window.openFile(path));
     }
 
+    void theSchematicIsDrawnWithTheMouse() {
+        ctrlboard::mcp::Session session;
+        Schematic& schematic = session.board.schematic;
+        SchematicView view(session);
+        view.resize(900, 600);
+        view.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&view));
+        const auto at = [&](Point p) { return view.toScreen(p).toPoint(); };
+        const auto joined = [&](const char* first, const char* second) {
+            for (const SchNet& net : findSchematicNets(schematic).nets) {
+                int found = 0;
+                for (const auto& [reference, pin] : net.pins) {
+                    found += (reference + "." + pin == first) + (reference + "." + pin == second);
+                }
+                if (found == 2) {
+                    return QString::fromStdString(net.name);
+                }
+            }
+            return QString();
+        };
+
+        // Two resistors from the library, one click each; the second one turned.
+        view.startPlacing(builtinSymbols().at("R"));
+        QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at({fromMm(25.4), fromMm(50.8)}));
+        view.rotateSelected();
+        QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at({fromMm(50.8), fromMm(40.64)}));
+        QTest::keyClick(&view, Qt::Key_Escape);
+        QCOMPARE(view.tool(), SchematicView::Tool::Select);
+        QCOMPARE(schematic.symbols.size(), std::size_t{2});
+        QCOMPARE(QString::fromStdString(schematic.symbols[1].reference), QString("R2"));
+        QCOMPARE(schematic.symbols[0].position, (Point{fromMm(25.4), fromMm(50.8)}));
+        QCOMPARE(schematic.symbols[1].rotation, 90);
+        QVERIFY(joined("R1.2", "R2.1").isEmpty());
+
+        // A wire from pin to pin: two clicks, the corner is made by itself and the wire ends on the pin.
+        const Point from = pinPosition(schematic.symbols[0], schematic.symbols[0].symbol.pins[1]);
+        const Point to = pinPosition(schematic.symbols[1], schematic.symbols[1].symbol.pins[0]);
+        QVERIFY(from.x != to.x && from.y != to.y);
+        view.setTool(SchematicView::Tool::Wire);
+        QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at(from));
+        QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at(to));
+        QCOMPARE(schematic.wires.size(), std::size_t{2});
+        QVERIFY(joined("R1.2", "R2.1").startsWith("Net-("));
+        const std::size_t steps = session.undoStack.size();
+        QCOMPARE(steps, std::size_t{3});  // two parts and one wire
+
+        // A net name, asked for where the Label tool is clicked.
+        QSignalSpy asked(&view, &SchematicView::labelRequested);
+        view.setTool(SchematicView::Tool::Label);
+        QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at(from));
+        QCOMPARE(asked.count(), 1);
+        view.addLabel(from, "MID");
+        QCOMPARE(joined("R1.2", "R2.1"), QString("MID"));
+
+        // A part is dragged and its wire comes along.
+        view.setTool(SchematicView::Tool::Select);
+        const Point start = schematic.symbols[1].position;
+        const Point target = {start.x + fromMm(7.62), start.y - fromMm(5.08)};
+        const QPoint press = at(start), release = at(target);
+        QTest::mousePress(&view, Qt::LeftButton, Qt::NoModifier, press);
+        QTest::mouseMove(&view, (press + release) / 2);
+        QTest::mouseMove(&view, release);
+        QTest::mouseRelease(&view, Qt::LeftButton, Qt::NoModifier, release);
+        QCOMPARE(view.selection().kind, SchematicView::Selection::Kind::Symbol);
+        QCOMPARE(schematic.symbols[1].position, target);
+        QCOMPARE(joined("R1.2", "R2.1"), QString("MID"));
+        view.rotateSelected();
+        view.mirrorSelected();
+        QCOMPARE(joined("R1.2", "R2.1"), QString("MID"));
+
+        // A double-click on a part asks to edit it.
+        QSignalSpy edit(&view, &SchematicView::symbolActivated);
+        QTest::mouseDClick(&view, Qt::LeftButton, Qt::NoModifier, at(schematic.symbols[0].position));
+        QCOMPARE(edit.count(), 1);
+        QCOMPARE(edit.first().first().toInt(), 0);
+
+        // A wire is selected and deleted; undo brings it back.
+        const SchWire first = schematic.wires[0];
+        QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at({(first.a.x + first.b.x) / 2, (first.a.y + first.b.y) / 2}));
+        QCOMPARE(view.selection().kind, SchematicView::Selection::Kind::Wire);
+        view.deleteSelected();
+        QCOMPARE(schematic.wires.size(), std::size_t{1});
+        QVERIFY(joined("R1.2", "R2.1").isEmpty());
+        QVERIFY(session.undo());
+        QCOMPARE(session.board.schematic.wires.size(), std::size_t{2});
+    }
+
     void theSchematicTabShowsTheSchematicAndFeedsTheBoard() {
         // A schematic of two resistors in a row between +5V and GND.
         Board board = sample();
