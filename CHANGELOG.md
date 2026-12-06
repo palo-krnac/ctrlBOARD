@@ -4,6 +4,15 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ## Nevydané
 
+### Schéma
+- Model schémy uložený spolu s doskou: súčiastky so symbolmi, vodiče, návestia, napájacie symboly.
+- Výpočet sietí: koniec vodiča na vodiči je spoj, kríženie nie; rovnaké návestia a napájacie symboly spájajú na diaľku.
+- Kontrola schémy: nepripojené vývody, dve mená jednej siete, vodič končiaci v prázdne, stratené návestie, zdvojené označenie, chýbajúce puzdro.
+- Zabudované symboly R, C, L, D, LED, GND, PWR; obdĺžnikový symbol zo zoznamu vývodov; import symbolov z KiCadu (`.kicad_sym`).
+- Prenos schémy na dosku, opakovateľný: súčiastky na doske ostanú na mieste.
+- Obrázok schémy v SVG; záložka Schéma v okne.
+- MCP: 13 nástrojov pre schému (spolu 42).
+
 ### Aplikácia
 - Okno v Qt 6: plátno dosky s posunom a zoomom, panely Vrstvy, Siete, Vlastnosti a Problémy, farebné schémy, slovenčina.
 - Výber, presun, otočenie, preklopenie a zmazanie súčiastok; ručné kreslenie ciest v uhloch po 45° s prekovmi.

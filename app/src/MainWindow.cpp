@@ -26,10 +26,12 @@
 #include <QMessageBox>
 #include <QSpinBox>
 #include <QStatusBar>
+#include <QTabWidget>
 #include <QToolBar>
 #include <QTreeWidget>
 
 #include "BoardView.h"
+#include "SchematicView.h"
 #include "Icons.h"
 #include "McpHttpServer.h"
 #include "Settings.h"
@@ -67,7 +69,12 @@ MainWindow::MainWindow() {
     m_saved = io::writeBoard(m_session.board);
 
     m_view = new BoardView(m_session, this);
-    setCentralWidget(m_view);
+    m_schematic = new SchematicView(m_session, this);
+    m_tabs = new QTabWidget(this);
+    m_tabs->setDocumentMode(true);
+    m_tabs->addTab(m_view, tr("Board"));
+    m_tabs->addTab(m_schematic, tr("Schematic"));
+    setCentralWidget(m_tabs);
     buildActions();
     buildPanels();
 
@@ -108,6 +115,8 @@ MainWindow::MainWindow() {
     sessionChanged();
 }
 
+void MainWindow::showSchematic() { m_tabs->setCurrentWidget(m_schematic); }
+
 // ---- actions ------------------------------------------------------------------
 
 void MainWindow::buildActions() {
@@ -135,6 +144,7 @@ void MainWindow::buildActions() {
     add(file, nullptr, "", tr("Save As..."), QKeySequence::SaveAs, [this] { saveAs(); });
     file->addSeparator();
     add(file, nullptr, "", tr("Import KiCad Footprints..."), {}, [this] { importFootprints(); });
+    add(file, nullptr, "", tr("Import KiCad Symbols..."), {}, [this] { importSymbols(); });
     add(file, nullptr, "", tr("Import KiCad Netlist..."), {}, [this] { importNetlist(); });
     file->addSeparator();
     QAction* fabrication = add(file, nullptr, "file-export", tr("Fabrication Files..."), {}, [this] { exportFabrication(); });
@@ -171,6 +181,7 @@ void MainWindow::buildActions() {
     bar->addSeparator();
 
     QMenu* board = menuBar()->addMenu(tr("Board"));
+    add(board, nullptr, "refresh", tr("Update from Schematic"), QKeySequence(Qt::Key_F8), [this] { updateBoardFromSchematic(); });
     add(board, nullptr, "square-rounded", tr("Place Footprint..."), QKeySequence(Qt::Key_A), [this] { placeFootprint(); });
     add(board, nullptr, "layout-grid", tr("Add Copper Pour..."), {}, [this] { addPour(); });
     add(board, nullptr, "ruler-measure", tr("Design Rules..."), {}, [this] { editRules(); });
@@ -182,7 +193,13 @@ void MainWindow::buildActions() {
     bar->addSeparator();
 
     QMenu* view = menuBar()->addMenu(tr("View"));
-    add(view, bar, "maximize", tr("Fit"), QKeySequence(Qt::Key_F), [this] { m_view->fit(); });
+    add(view, bar, "maximize", tr("Fit"), QKeySequence(Qt::Key_F), [this] {
+        if (m_tabs->currentWidget() == m_schematic) {
+            m_schematic->fit();
+        } else {
+            m_view->fit();
+        }
+    });
     QMenu* schemes = view->addMenu(tr("Colour Scheme"));
     for (const QString& id : Theme::schemeIds()) {
         connect(schemes->addAction(Theme::schemeName(id)), &QAction::triggered, this, [id] {
@@ -301,6 +318,7 @@ void MainWindow::buildPanels() {
 
 void MainWindow::sessionChanged() {
     m_view->boardChanged();
+    m_schematic->refresh();
     refreshLayers();
     refreshNets();
     refreshProperties();
@@ -618,7 +636,53 @@ void MainWindow::importNetlist() {
                                  .arg(report.added.size()).arg(report.updated.size()).arg(report.nets), 8000);
 }
 
+void MainWindow::importSymbols() {
+    const QString path = QFileDialog::getOpenFileName(this, tr("Import KiCad Symbols"), QString(), tr("KiCad symbol libraries (*.kicad_sym)"));
+    if (path.isEmpty()) {
+        return;
+    }
+    try {
+        const std::vector<core::SymbolDef> symbols = io::importKicadSymbols(io::readTextFile(path.toStdString()));
+        for (const core::SymbolDef& symbol : symbols) {
+            m_session.symbols[symbol.name] = symbol;
+        }
+        statusBar()->showMessage(tr("Symbols imported: %1. The library now has %2.").arg(symbols.size()).arg(m_session.symbols.size()), 8000);
+    } catch (const std::exception& error) {
+        QMessageBox::warning(this, tr("Import KiCad Symbols"), QString::fromUtf8(error.what()));
+    }
+}
+
 // ---- board --------------------------------------------------------------------
+
+void MainWindow::updateBoardFromSchematic() {
+    if (m_session.board.schematic.empty()) {
+        QMessageBox::information(this, tr("Update from Schematic"), tr("The schematic is empty."));
+        return;
+    }
+    core::Board board = m_session.board;
+    const io::NetlistReport report = io::applyNetlist(board, io::schematicNetlist(board.schematic), m_session.library);
+    m_session.checkpoint();
+    m_session.board = board;
+    if (!m_session.board.zones.empty()) {
+        core::fillZones(m_session.board);
+    }
+    m_session.notify();
+    m_tabs->setCurrentWidget(m_view);
+    m_view->fit();
+    QStringList lines;
+    for (const std::string& line : report.missing) {
+        lines << QString::fromStdString(line);
+    }
+    for (const std::string& pin : report.unknownPins) {
+        lines << tr("%1: the footprint has no such pad").arg(QString::fromStdString(pin));
+    }
+    for (const core::SchProblem& problem : core::findSchematicNets(board.schematic).problems) {
+        lines << QString::fromStdString(problem.message);
+    }
+    showProblems(lines, {});
+    statusBar()->showMessage(tr("Schematic: %1 parts added below the board, %2 updated, %3 nets.")
+                                 .arg(report.added.size()).arg(report.updated.size()).arg(report.nets), 8000);
+}
 
 void MainWindow::placeFootprint() {
     if (m_session.library.empty()) {
