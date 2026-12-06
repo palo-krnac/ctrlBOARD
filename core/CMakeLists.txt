@@ -2,6 +2,7 @@ add_library(ctrlboard_core STATIC
   src/Geometry.cpp
   src/Board.cpp
   src/Copper.cpp
+  src/Zones.cpp
 )
 add_library(ctrlboard::core ALIAS ctrlboard_core)
 

@@ -8,8 +8,8 @@
 namespace ctrlboard::drc {
 
 struct Violation {
-    // "clearance", "short", "edge_clearance", "outside_board", "track_width",
-    // "via_drill", "unconnected"
+    // "clearance", "short", "edge_clearance", "outside_board", "hole_clearance",
+    // "track_width", "via_drill", "unconnected"
     std::string type;
     std::string message;
     core::Point at;
@@ -26,8 +26,5 @@ struct Report {
 
 // Checks the whole board against its rules.
 Report check(const core::Board& board);
-
-// True when `point` is inside the closed polygon.
-bool insidePolygon(core::Vec2 point, const std::vector<core::Point>& polygon);
 
 }  // namespace ctrlboard::drc

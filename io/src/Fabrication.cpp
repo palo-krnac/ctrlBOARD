@@ -208,6 +208,13 @@ std::map<std::string, std::string> fabricationFiles(const Board& board, const st
         for (const Via& via : board.vias) {
             gerber.circle(via.position, via.diameter);
         }
+        for (const Zone& zone : board.zones) {
+            if (zone.layer == layer) {
+                for (const auto& [from, to] : zone.fill) {
+                    gerber.line(from, to, zone.minWidth);
+                }
+            }
+        }
         files[name + "-" + fileLayer(board.layerName(layer)) + ".gbr"] = gerber.text();
     }
 
