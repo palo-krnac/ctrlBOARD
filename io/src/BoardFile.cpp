@@ -101,8 +101,10 @@ Footprint footprintFrom(const json& j, Board* board) {
 json symbolDefJson(const SymbolDef& symbol) {
     json pins = json::array();
     for (const SymbolPin& pin : symbol.pins) {
-        pins.push_back({{"number", pin.number}, {"name", pin.name}, {"at", point(pin.at)}, {"angle", pin.angle},
-                        {"length", pin.length}});
+        json entry = {{"number", pin.number}, {"name", pin.name}, {"at", point(pin.at)}, {"angle", pin.angle},
+                      {"length", pin.length}};
+        if (pin.hidden) entry["hidden"] = true;
+        pins.push_back(entry);
     }
     json graphics = json::array();
     for (const SymbolGraphic& graphic : symbol.graphics) {
@@ -122,6 +124,8 @@ json symbolDefJson(const SymbolDef& symbol) {
     }
     json result = {{"name", symbol.name}, {"prefix", symbol.prefix}, {"pins", pins}, {"graphics", graphics}};
     if (!symbol.footprint.empty()) result["footprint"] = symbol.footprint;
+    if (!symbol.value.empty()) result["value"] = symbol.value;
+    if (!symbol.fields.empty()) result["fields"] = symbol.fields;
     if (symbol.power) result["power"] = true;
     return result;
 }
@@ -132,6 +136,8 @@ SymbolDef symbolDefFrom(const json& j) {
     symbol.prefix = j.value("prefix", "U");
     symbol.footprint = j.value("footprint", "");
     symbol.power = j.value("power", false);
+    symbol.value = j.value("value", "");
+    if (j.contains("fields")) symbol.fields = j["fields"].get<std::map<std::string, std::string>>();
     for (const json& entry : j.value("pins", json::array())) {
         SymbolPin pin;
         pin.number = entry.value("number", "");
@@ -139,6 +145,7 @@ SymbolDef symbolDefFrom(const json& j) {
         pin.at = toPoint(entry.at("at"));
         pin.angle = entry.value("angle", 0);
         pin.length = entry.value("length", kSchematicGrid);
+        pin.hidden = entry.value("hidden", false);
         symbol.pins.push_back(pin);
     }
     for (const json& entry : j.value("graphics", json::array())) {
@@ -335,11 +342,19 @@ Board readBoard(const std::string& text) {
 }
 
 std::string writeLibrary(const std::vector<Footprint>& footprints, const std::vector<SymbolDef>& symbols) {
-    json j = {{"format", "ctrlboard-library"}, {"version", kFormatVersion}, {"units", "nm"},
-              {"footprints", json::array()}, {"symbols", json::array()}};
-    for (const Footprint& footprint : footprints) j["footprints"].push_back(footprintJson(footprint, nullptr));
-    for (const SymbolDef& symbol : symbols) j["symbols"].push_back(symbolDefJson(symbol));
-    return j.dump(1) + "\n";
+    // One footprint or symbol per line: compact, and a change to one part is
+    // one changed line for version control.
+    std::string text = "{\n \"format\": \"ctrlboard-library\",\n \"version\": " + std::to_string(kFormatVersion) +
+                       ",\n \"units\": \"nm\",\n \"footprints\": [";
+    for (std::size_t i = 0; i < footprints.size(); ++i) {
+        text += (i ? ",\n  " : "\n  ") + footprintJson(footprints[i], nullptr).dump();
+    }
+    text += footprints.empty() ? "],\n \"symbols\": [" : "\n ],\n \"symbols\": [";
+    for (std::size_t i = 0; i < symbols.size(); ++i) {
+        text += (i ? ",\n  " : "\n  ") + symbolDefJson(symbols[i]).dump();
+    }
+    text += symbols.empty() ? "]\n}\n" : "\n ]\n}\n";
+    return text;
 }
 
 std::vector<Footprint> readLibrary(const std::string& text) {

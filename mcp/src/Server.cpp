@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cctype>
 #include <cmath>
 #include <filesystem>
 #include <functional>
@@ -95,10 +96,59 @@ Coord length(const json& args, const char* key) {
     return fromMm(mm);
 }
 
+std::string lowerCase(std::string value) {
+    std::transform(value.begin(), value.end(), value.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    return value;
+}
+
+// True when every word of `words` (separated by spaces) is in `text`.
+bool containsWords(const std::string& text, const std::string& words) {
+    std::size_t start = 0;
+    while (start < words.size()) {
+        std::size_t end = words.find(' ', start);
+        if (end == std::string::npos) {
+            end = words.size();
+        }
+        if (end > start && text.find(words.substr(start, end - start)) == std::string::npos) {
+            return false;
+        }
+        start = end + 1;
+    }
+    return true;
+}
+
 double round3(double value) { return std::round(value * 1000) / 1000; }
 json mmPoint(Point p) { return json::array({round3(toMm(p.x)), round3(toMm(p.y))}); }
 
 }  // namespace
+
+int Session::loadLibraries(const std::string& folder) {
+    namespace fs = std::filesystem;
+    std::error_code error;
+    std::vector<fs::path> files;
+    for (const fs::directory_entry& entry : fs::recursive_directory_iterator(folder, error)) {
+        if (entry.is_regular_file(error) && entry.path().extension() == ".ctrllib") {
+            files.push_back(entry.path());
+        }
+    }
+    std::sort(files.begin(), files.end());
+    int read = 0;
+    for (const fs::path& file : files) {
+        try {
+            const std::string content = io::readTextFile(file.string());
+            for (Footprint& footprint : io::readLibrary(content)) {
+                library[footprint.name] = std::move(footprint);
+            }
+            for (SymbolDef& symbol : io::readLibrarySymbols(content)) {
+                symbols[symbol.name] = std::move(symbol);
+            }
+            ++read;
+        } catch (const std::exception&) {
+            // A damaged library file does not stop the others from loading.
+        }
+    }
+    return read;
+}
 
 void Session::checkpoint() {
     undoStack.push_back(board);
@@ -404,12 +454,20 @@ struct Server::Impl {
                 return json{{"path", path}, {"footprints", footprints.size()}, {"symbols", allSymbols.size()}};
             }});
 
-        add("library_list", {"The footprints in the session library, with their pads.",
-            {{"filter", str("Only names that contain this text")}}, {}, false, [this](const json& args) {
-                const std::string filter = text(args, "filter", "");
+        add("library_list", {"The footprints in the session library, with their pads. Libraries can hold "
+                             "thousands: give a filter. At most `limit` are returned; `total` says how many match.",
+            {{"filter", str("Only names that contain this text, upper and lower case alike")},
+             {"limit", num("Most footprints to return. Default 50.")}},
+            {}, false, [this](const json& args) {
+                const std::string filter = lowerCase(text(args, "filter", ""));
+                const std::size_t limit = static_cast<std::size_t>(std::max(1.0, number(args, "limit", 50)));
                 json result = json::array();
+                std::size_t total = 0;
                 for (const auto& [name, footprint] : library) {
-                    if (name.find(filter) == std::string::npos) {
+                    if (!containsWords(lowerCase(name), filter)) {
+                        continue;
+                    }
+                    if (++total > limit) {
                         continue;
                     }
                     json pads = json::array();
@@ -418,9 +476,13 @@ struct Server::Impl {
                                         {"size", json::array({toMm(pad.width), toMm(pad.height)})},
                                         {"through_hole", pad.type != PadType::Smd}});
                     }
-                    result.push_back({{"name", name}, {"pads", pads}});
+                    json entry = {{"name", name}, {"pads", pads}};
+                    if (!footprint.fields.empty()) {
+                        entry["fields"] = footprint.fields;
+                    }
+                    result.push_back(entry);
                 }
-                return json{{"footprints", result}};
+                return json{{"footprints", result}, {"total", total}};
             }});
 
         add("footprint_place", {"Place a footprint from the session library on the board.",
@@ -793,23 +855,40 @@ struct Server::Impl {
 
         // ---- schematic ---------------------------------------------------------
 
-        add("symbol_list", {"The schematic symbols in the session library, with their pins. R, C, L, D, LED, GND "
-                            "and PWR (a power symbol whose value names its net) are built in.",
-            {{"filter", str("Only names that contain this text")}}, {}, false, [this](const json& args) {
-                const std::string filter = text(args, "filter", "");
+        add("symbol_list", {"The schematic symbols in the session library, with their pins and what is known "
+                            "about the part (manufacturer, datasheet, parameters). R, C, L, D, LED, GND and PWR "
+                            "(a power symbol whose value names its net) are built in. Libraries can hold "
+                            "thousands: give a filter; it is looked for in the name and in the fields, so a "
+                            "series, a value or a manufacturer finds parts too. At most `limit` are returned; "
+                            "`total` says how many match.",
+            {{"filter", str("Only symbols whose name or fields contain this text, upper and lower case alike")},
+             {"limit", num("Most symbols to return. Default 50.")}},
+            {}, false, [this](const json& args) {
+                const std::string filter = lowerCase(text(args, "filter", ""));
+                const std::size_t limit = static_cast<std::size_t>(std::max(1.0, number(args, "limit", 50)));
                 json result = json::array();
+                std::size_t total = 0;
                 for (const auto& [name, symbol] : symbols) {
-                    if (name.find(filter) == std::string::npos) {
+                    // Every word of the filter must be in the name or in a field.
+                    std::string haystack = lowerCase(name);
+                    for (const auto& [key, value] : symbol.fields) {
+                        haystack += '\n' + lowerCase(value);
+                    }
+                    if (!containsWords(haystack, filter) || ++total > limit) {
                         continue;
                     }
                     json pins = json::array();
                     for (const SymbolPin& pin : symbol.pins) {
                         pins.push_back({{"number", pin.number}, {"name", pin.name}, {"at", mmPoint(pin.at)}});
                     }
-                    result.push_back({{"name", name}, {"prefix", symbol.prefix}, {"footprint", symbol.footprint},
-                                      {"power", symbol.power}, {"pins", pins}});
+                    json entry = {{"name", name}, {"prefix", symbol.prefix}, {"footprint", symbol.footprint},
+                                  {"power", symbol.power}, {"pins", pins}};
+                    if (!symbol.fields.empty()) {
+                        entry["fields"] = symbol.fields;
+                    }
+                    result.push_back(entry);
                 }
-                return json{{"symbols", result}};
+                return json{{"symbols", result}, {"total", total}};
             }});
 
         add("symbol_define", {"Make a rectangular schematic symbol from a list of pins, for a part that has no "
@@ -869,7 +948,8 @@ struct Server::Impl {
              {"footprint", str("Footprint of the part. Left out: the footprint of the symbol.")},
              {"rotation", num("0, 90, 180 or 270 degrees counter-clockwise. Default 0.")},
              {"mirror", boolean("Mirror left to right")},
-             {"fields", {{"type", "object"}, {"description", "Fields for the bill of materials: mpn, manufacturer, supplier, supplier_pn"}}},
+             {"fields", {{"type", "object"}, {"description", "Fields of the part, added to those of the symbol: mpn, manufacturer, "
+                                                             "supplier, supplier_pn, datasheet, license or any name of your own"}}},
              {"do_not_place", boolean("The part is not assembled")}},
             {"symbol", "x", "y"}, true, [this](const json& args) {
                 const auto found = symbols.find(text(args, "symbol"));
@@ -884,6 +964,8 @@ struct Server::Impl {
                     throw ToolError("The reference '" + symbol.reference + "' is empty or already used");
                 }
                 symbol.footprint = symbol.symbol.footprint;
+                symbol.value = symbol.symbol.value;
+                symbol.fields = symbol.symbol.fields;  // manufacturer, datasheet, parameters: the part starts with them
                 symbol.position = schPoint(number(args, "x"), number(args, "y"));
                 if (symbol.symbol.power) {
                     symbol.value = symbol.symbol.name == "GND" ? "GND" : "";
@@ -988,7 +1070,9 @@ struct Server::Impl {
                     const SchSymbol& symbol = schSymbolOf(full.substr(0, dot));
                     bool found = false;
                     for (const SymbolPin& pin : symbol.symbol.pins) {
-                        if (pin.number == full.substr(dot + 1)) {
+                        // A pin that stands for several pads answers to each of them.
+                        const std::vector<std::string> pads = expandPinNumber(pin.number);
+                        if (pin.number == full.substr(dot + 1) || std::find(pads.begin(), pads.end(), full.substr(dot + 1)) != pads.end()) {
                             places.push_back(pinPosition(symbol, pin));
                             found = true;
                         }

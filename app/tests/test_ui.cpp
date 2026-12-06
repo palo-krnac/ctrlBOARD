@@ -13,6 +13,7 @@
 #include <QTemporaryDir>
 #include <QtTest>
 
+#include "Appearance.h"
 #include "BoardView.h"
 #include "MainWindow.h"
 #include "McpHttpServer.h"
@@ -302,6 +303,7 @@ int main(int argc, char* argv[]) {
     QApplication::setOrganizationName("ctrl32-tests");
     QApplication::setApplicationName("ctrlBOARD-tests");
     Theme::apply(app, "dark");
+    Appearance::apply("ctrlboard", "");
     UiTest test;
     return QTest::qExec(&test, argc, argv);
 }

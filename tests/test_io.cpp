@@ -84,9 +84,9 @@ TEST_CASE("Bill of materials groups equal parts and placement lists surface-moun
     board.footprints[2].rotation = 90;      // R3
 
     const std::string bom = io::bomCsv(board);
-    REQUIRE(bom.find("1,9,R1 R3 R4 R5 R6 R7 R8 R9 R10,10k,R_0603,,,,,\n") != std::string::npos);
-    REQUIRE(bom.find("2,1,R11,\"4k7, 1%\",R_0603,,,,,\n") != std::string::npos);
-    REQUIRE(bom.find("3,1,R2,10k,R_0603,,,,,DNP\n") != std::string::npos);
+    REQUIRE(bom.find("1,9,R1 R3 R4 R5 R6 R7 R8 R9 R10,10k,R_0603,,,,,,,\n") != std::string::npos);
+    REQUIRE(bom.find("2,1,R11,\"4k7, 1%\",R_0603,,,,,,,\n") != std::string::npos);
+    REQUIRE(bom.find("3,1,R2,10k,R_0603,,,,,,,DNP\n") != std::string::npos);
 
     const std::string placement = io::placementCsv(board);
     REQUIRE(placement.find("R3,10k,R_0603,9,5,90,front\n") != std::string::npos);

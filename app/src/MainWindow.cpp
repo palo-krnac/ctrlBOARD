@@ -16,6 +16,9 @@
 #include <QDoubleSpinBox>
 #include <QFileDialog>
 #include <QFileInfo>
+#include <QFontComboBox>
+#include <QTableWidget>
+#include <QTimer>
 #include <QFormLayout>
 #include <QHeaderView>
 #include <QInputDialog>
@@ -30,6 +33,7 @@
 #include <QToolBar>
 #include <QTreeWidget>
 
+#include "Appearance.h"
 #include "BoardView.h"
 #include "SchematicView.h"
 #include "Icons.h"
@@ -113,6 +117,91 @@ MainWindow::MainWindow() {
         }
     }
     sessionChanged();
+
+    // The libraries that come with the program. Thousands of parts take a
+    // moment to read, so the window is shown first.
+    QTimer::singleShot(0, this, [this] {
+        const QString folder = qEnvironmentVariableIsSet("CTRLBOARD_LIBRARIES")
+                                   ? qEnvironmentVariable("CTRLBOARD_LIBRARIES")
+                                   : QCoreApplication::applicationDirPath() + QStringLiteral("/libraries");
+        if (!QDir(folder).exists()) {
+            return;
+        }
+        statusBar()->showMessage(tr("Reading the libraries..."));
+        QApplication::setOverrideCursor(Qt::WaitCursor);
+        QApplication::processEvents();
+        m_session.loadLibraries(folder.toStdString());
+        QApplication::restoreOverrideCursor();
+        statusBar()->showMessage(tr("Libraries: %1 footprints, %2 symbols.").arg(m_session.library.size()).arg(m_session.symbols.size()), 8000);
+    });
+}
+
+void MainWindow::editAppearance() {
+    Settings settings = Settings::load();
+    QDialog dialog(this);
+    dialog.setWindowTitle(tr("Appearance"));
+    auto* form = new QFormLayout(&dialog);
+    auto* scheme = new QComboBox(&dialog);
+    for (const QString& id : Theme::schemeIds()) {
+        scheme->addItem(Theme::schemeName(id), id);
+    }
+    scheme->setCurrentIndex(std::max(0, scheme->findData(settings.scheme)));
+    auto* colours = new QComboBox(&dialog);
+    for (const std::string& id : io::drawingStyleIds()) {
+        colours->addItem(QString::fromStdString(io::drawingStyle(id).name), QString::fromStdString(id));
+    }
+    colours->setCurrentIndex(std::max(0, colours->findData(settings.drawingColours)));
+    auto* font = new QFontComboBox(&dialog);
+    font->setEditable(true);
+    font->setCurrentText(settings.drawingFont);
+    auto* language = new QComboBox(&dialog);
+    language->addItem(tr("Language of the system"), QStringLiteral("auto"));
+    for (const QString& code : TableTranslator::available()) {
+        language->addItem(TableTranslator::nativeName(code), code);
+    }
+    language->setCurrentIndex(std::max(0, language->findData(settings.language)));
+    auto* note = new QLabel(&dialog);
+    note->setWordWrap(true);
+    form->addRow(tr("Window colours"), scheme);
+    form->addRow(tr("Drawing colours"), colours);
+    form->addRow(tr("Drawing font"), font);
+    form->addRow(note);
+    form->addRow(tr("Language"), language);
+    auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
+    form->addRow(buttons);
+    connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
+    connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+    // What is chosen shows at once; Cancel puts it back.
+    const auto preview = [&] {
+        Theme::apply(*qApp, scheme->currentData().toString());
+        Appearance::apply(colours->currentData().toString(), font->currentText());
+        note->setText(Appearance::fontAvailable() ? QString()
+                                                  : tr("The font %1 is not installed. Until it is, another font stands in for it.").arg(font->currentText()));
+        m_schematic->refresh();
+        m_view->update();
+        refreshLayers(true);
+    };
+    connect(scheme, &QComboBox::activated, &dialog, preview);
+    connect(colours, &QComboBox::activated, &dialog, preview);
+    connect(font, &QFontComboBox::currentTextChanged, &dialog, preview);
+    preview();
+    if (dialog.exec() != QDialog::Accepted) {
+        Theme::apply(*qApp, settings.scheme);
+        Appearance::apply(settings.drawingColours, settings.drawingFont);
+        m_schematic->refresh();
+        m_view->update();
+        refreshLayers(true);
+        return;
+    }
+    const bool languageChanged = language->currentData().toString() != settings.language;
+    settings.scheme = scheme->currentData().toString();
+    settings.drawingColours = colours->currentData().toString();
+    settings.drawingFont = font->currentText();
+    settings.language = language->currentData().toString();
+    settings.save();
+    if (languageChanged) {
+        QMessageBox::information(this, tr("Language"), tr("The language changes when ctrlBOARD is started again."));
+    }
 }
 
 void MainWindow::showSchematic() { m_tabs->setCurrentWidget(m_schematic); }
@@ -200,24 +289,7 @@ void MainWindow::buildActions() {
             m_view->fit();
         }
     });
-    QMenu* schemes = view->addMenu(tr("Colour Scheme"));
-    for (const QString& id : Theme::schemeIds()) {
-        connect(schemes->addAction(Theme::schemeName(id)), &QAction::triggered, this, [id] {
-            Settings settings = Settings::load();
-            settings.scheme = id;
-            settings.save();
-            Theme::apply(*qApp, id);
-        });
-    }
-    QMenu* languages = view->addMenu(tr("Language"));
-    for (const QString& code : TableTranslator::available()) {
-        connect(languages->addAction(TableTranslator::nativeName(code)), &QAction::triggered, this, [this, code] {
-            Settings settings = Settings::load();
-            settings.language = code;
-            settings.save();
-            QMessageBox::information(this, tr("Language"), tr("The language changes when ctrlBOARD is started again."));
-        });
-    }
+    add(view, nullptr, "settings", tr("Appearance..."), {}, [this] { editAppearance(); });
 
     QMenu* help = menuBar()->addMenu(tr("Help"));
     add(help, nullptr, "", tr("About ctrlBOARD"), {}, [this] { about(); });
@@ -283,21 +355,29 @@ void MainWindow::buildPanels() {
     m_side = new QComboBox(properties);
     m_side->addItems({tr("Front"), tr("Back")});
     m_doNotPlace = new QCheckBox(tr("Do not place"), properties);
-    m_manufacturer = new QLineEdit(properties);
-    m_partNumber = new QLineEdit(properties);
+    // Every parameter of the part: manufacturer, mpn, datasheet, license...
+    // The empty last row adds a new one; an empty value removes one.
+    m_fields = new QTableWidget(0, 2, properties);
+    m_fields->setHorizontalHeaderLabels({tr("Field"), tr("Content")});
+    m_fields->horizontalHeader()->setSectionResizeMode(0, QHeaderView::ResizeToContents);
+    m_fields->horizontalHeader()->setStretchLastSection(true);
+    m_fields->verticalHeader()->hide();
+    m_fields->setMinimumHeight(160);
     form->addRow(m_propertyTitle);
     form->addRow(tr("Value"), m_value);
     form->addRow(tr("X"), m_x);
     form->addRow(tr("Y"), m_y);
     form->addRow(tr("Rotation"), m_rotation);
     form->addRow(tr("Side"), m_side);
-    form->addRow(tr("Manufacturer"), m_manufacturer);
-    form->addRow(tr("Part number"), m_partNumber);
     form->addRow(m_doNotPlace);
+    form->addRow(m_fields);
     dock(tr("Properties"), properties, Qt::RightDockWidgetArea);
-    for (QLineEdit* field : {m_value, m_manufacturer, m_partNumber}) {
-        connect(field, &QLineEdit::editingFinished, this, &MainWindow::applyProperties);
-    }
+    connect(m_value, &QLineEdit::editingFinished, this, &MainWindow::applyProperties);
+    connect(m_fields, &QTableWidget::itemChanged, this, [this] {
+        if (!m_refreshing) {
+            applyProperties();
+        }
+    });
     for (QDoubleSpinBox* field : {m_x, m_y, m_rotation}) {
         connect(field, &QDoubleSpinBox::editingFinished, this, &MainWindow::applyProperties);
     }
@@ -333,10 +413,10 @@ void MainWindow::sessionChanged() {
     }
 }
 
-void MainWindow::refreshLayers() {
+void MainWindow::refreshLayers(bool rebuild) {
     const core::Board& board = m_session.board;
     m_refreshing = true;
-    if (m_layers->topLevelItemCount() != board.copperLayers) {
+    if (rebuild || m_layers->topLevelItemCount() != board.copperLayers) {
         m_layers->clear();
         for (int layer = 0; layer < board.copperLayers; ++layer) {
             auto* item = new QTreeWidgetItem(m_layers);
@@ -391,16 +471,12 @@ void MainWindow::refreshProperties() {
     const bool part = selection.kind == BoardView::Selection::Kind::Footprint &&
                       selection.index < static_cast<int>(board.footprints.size());
     m_refreshing = true;
-    for (QWidget* field : std::initializer_list<QWidget*>{m_value, m_x, m_y, m_rotation, m_side, m_doNotPlace,
-                                                         m_manufacturer, m_partNumber}) {
+    for (QWidget* field : std::initializer_list<QWidget*>{m_value, m_x, m_y, m_rotation, m_side, m_doNotPlace, m_fields}) {
         field->setEnabled(part);
     }
+    m_fields->setRowCount(0);
     if (part) {
         const core::Footprint& footprint = board.footprints[selection.index];
-        const auto field = [&](const char* key) {
-            const auto it = footprint.fields.find(key);
-            return it == footprint.fields.end() ? QString() : QString::fromStdString(it->second);
-        };
         m_propertyTitle->setText(QStringLiteral("<b>%1</b>  %2").arg(QString::fromStdString(footprint.reference).toHtmlEscaped(),
                                                                     QString::fromStdString(footprint.name).toHtmlEscaped()));
         m_value->setText(QString::fromStdString(footprint.value));
@@ -409,8 +485,16 @@ void MainWindow::refreshProperties() {
         m_rotation->setValue(footprint.rotation);
         m_side->setCurrentIndex(footprint.side == core::Side::Front ? 0 : 1);
         m_doNotPlace->setChecked(footprint.doNotPlace);
-        m_manufacturer->setText(field("manufacturer"));
-        m_partNumber->setText(field("mpn"));
+        m_fields->setRowCount(static_cast<int>(footprint.fields.size()) + 1);
+        int row = 0;
+        for (const auto& [key, content] : footprint.fields) {
+            m_fields->setItem(row, 0, new QTableWidgetItem(QString::fromStdString(key)));
+            m_fields->setItem(row, 1, new QTableWidgetItem(QString::fromStdString(content)));
+            m_fields->item(row, 1)->setToolTip(QString::fromStdString(content));
+            ++row;
+        }
+        m_fields->setItem(row, 0, new QTableWidgetItem);
+        m_fields->setItem(row, 1, new QTableWidgetItem);
     } else if (selection.kind == BoardView::Selection::Kind::Track && selection.index < static_cast<int>(board.tracks.size())) {
         const core::Track& track = board.tracks[selection.index];
         m_propertyTitle->setText(tr("Track, net %1, %2, %3 mm wide")
@@ -438,15 +522,14 @@ void MainWindow::applyProperties() {
     changed.rotation = m_rotation->value();
     changed.side = m_side->currentIndex() == 0 ? core::Side::Front : core::Side::Back;
     changed.doNotPlace = m_doNotPlace->isChecked();
-    const auto setField = [&](const char* key, const QString& text) {
-        if (text.trimmed().isEmpty()) {
-            changed.fields.erase(key);
-        } else {
-            changed.fields[key] = text.trimmed().toStdString();
+    changed.fields.clear();
+    for (int row = 0; row < m_fields->rowCount(); ++row) {
+        const QString key = m_fields->item(row, 0) ? m_fields->item(row, 0)->text().trimmed() : QString();
+        const QString content = m_fields->item(row, 1) ? m_fields->item(row, 1)->text().trimmed() : QString();
+        if (!key.isEmpty() && !content.isEmpty()) {
+            changed.fields[key.toStdString()] = content.toStdString();
         }
-    };
-    setField("manufacturer", m_manufacturer->text());
-    setField("mpn", m_partNumber->text());
+    }
 
     const core::Footprint& current = board.footprints[selection.index];
     if (changed.value == current.value && changed.position == current.position && changed.rotation == current.rotation &&

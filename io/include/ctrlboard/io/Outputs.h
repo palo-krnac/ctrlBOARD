@@ -23,7 +23,8 @@ std::string renderSvg(const core::Board& board, const SvgOptions& options = {});
 std::string renderSchematicSvg(const core::Schematic& schematic, const DrawingStyle& style = drawingStyle());
 
 // Bill of materials as CSV: one row per group of equal parts (same value,
-// footprint and part number). Parts marked "do not place" come last, in
+// footprint and part number), with manufacturer, part number, supplier,
+// description and a link to the datasheet where the parts carry them. Parts marked "do not place" come last, in
 // their own rows, with DNP set.
 std::string bomCsv(const core::Board& board);
 

@@ -1,5 +1,6 @@
 #include <catch2/catch_test_macros.hpp>
 
+#include <algorithm>
 #include <filesystem>
 #include <fstream>
 #include <map>
@@ -9,6 +10,7 @@
 #include <nlohmann/json.hpp>
 
 #include "ctrlboard/mcp/Server.h"
+#include "ctrlboard/mcp/Session.h"
 
 using json = nlohmann::json;
 using ctrlboard::mcp::Server;
@@ -189,7 +191,7 @@ TEST_CASE("Moving a part, hand-drawn copper and the outputs for manufacturing") 
 
     const std::string bom = call(server, "export_bom")["csv"].get<std::string>();
     REQUIRE(bom.find("R3,1k,R_Demo,,RC0603FR-071KL") != std::string::npos);
-    REQUIRE(bom.find("R1,10k,R_Demo,,,,,DNP") != std::string::npos);
+    REQUIRE(bom.find("R1,10k,R_Demo,,,,,,,DNP") != std::string::npos);
 
     call(server, "export_placement", {{"path", folder.file("placement.csv")}});
     std::ifstream file(folder.file("placement.csv"));
@@ -201,8 +203,9 @@ TEST_CASE("Moving a part, hand-drawn copper and the outputs for manufacturing") 
     // The library goes to ctrlBOARD's own format and back.
     call(server, "library_save", {{"path", folder.file("demo.ctrllib")}});
     Server other;
-    REQUIRE(call(other, "library_open", {{"path", folder.file("demo.ctrllib")}})["footprints"][0] == "R_Demo");
-    REQUIRE(call(other, "library_list")["footprints"][0]["pads"].size() == 2);
+    const json opened = call(other, "library_open", {{"path", folder.file("demo.ctrllib")}});
+    REQUIRE(std::find(opened["footprints"].begin(), opened["footprints"].end(), "R_Demo") != opened["footprints"].end());
+    REQUIRE(call(other, "library_list", {{"filter", "r_demo"}})["footprints"][0]["pads"].size() == 2);
 }
 
 TEST_CASE("From a KiCad netlist to manufacturing files in one session") {
@@ -369,4 +372,54 @@ TEST_CASE("From a schematic to a routed board through the MCP tools") {
     call(server, "sch_remove", {{"reference", "J1"}});
     REQUIRE(call(server, "sch_info")["parts"].size() == 4);
     REQUIRE(call(server, "undo")["footprints"] == 3);
+}
+
+TEST_CASE("Parts carry their parameters from the library to the bill of materials") {
+    Server server;
+    TempFolder folder;
+    // A library of one part, as a manufacturer's library would be.
+    std::ofstream(folder.file("R_Demo.kicad_mod")) << kResistor;
+    std::ofstream(folder.file("parts.kicad_sym")) << R"((kicad_symbol_lib
+      (symbol "LED_150060" (property "Reference" "D") (property "Value" "150060GS75000") (property "Footprint" "Lib:R_Demo")
+        (property "Datasheet" "https://example.com/150060.pdf") (property "Manufacturer" "Example LEDs")
+        (property "Part Number" "150060GS75000") (property "Color" "green") (property "ki_description" "Chip LED 0603")
+        (symbol "LED_150060_1_1"
+          (pin passive line (at 0 2.54 270) (length 1.27) (name "K") (number "1"))
+          (pin passive line (at 0 -2.54 90) (length 1.27) (name "A") (number "2"))))))";
+    call(server, "board_new", {{"width", 20}, {"height", 15}});
+    call(server, "library_import_kicad", {{"path", folder.path.string()}});
+    REQUIRE(call(server, "symbol_import_kicad", {{"path", folder.file("parts.kicad_sym")}})["imported"].size() == 1);
+
+    // Found by any word of its parameters, upper and lower case alike.
+    const json found = call(server, "symbol_list", {{"filter", "GREEN chip"}});
+    REQUIRE(found["total"] == 1);
+    REQUIRE(found["symbols"][0]["fields"]["manufacturer"] == "Example LEDs");
+    REQUIRE(call(server, "symbol_list", {{"filter", "blue chip"}})["total"] == 0);
+    // The built-in library is large: a list without a filter is cut short and says so.
+    const json all = call(server, "symbol_list", {{"limit", 5}});
+    REQUIRE(all["symbols"].size() == 5);
+    REQUIRE(all["total"].get<int>() > 40);
+
+    // The part starts with the value and the parameters of its symbol; more can be added.
+    const json placed = call(server, "sch_place", {{"symbol", "LED_150060"}, {"x", 0}, {"y", 0},
+                                                   {"fields", {{"license", "example terms"}, {"supplier", "TME"}}}});
+    REQUIRE(placed["value"] == "150060GS75000");
+    REQUIRE(placed["fields"]["mpn"] == "150060GS75000");
+    REQUIRE(placed["fields"]["Color"] == "green");
+    REQUIRE(placed["fields"]["license"] == "example terms");
+
+    call(server, "sch_to_board");
+    const std::string bom = call(server, "export_bom")["csv"].get<std::string>();
+    REQUIRE(bom.find("Description,Datasheet,DNP") != std::string::npos);
+    REQUIRE(bom.find("1,1,D1,150060GS75000,R_Demo,Example LEDs,150060GS75000,TME,,Chip LED 0603,https://example.com/150060.pdf,") != std::string::npos);
+
+    // The same parts come back from a library file read as a whole folder.
+    call(server, "library_save", {{"path", folder.file("all.ctrllib")}});
+    ctrlboard::mcp::Session session;
+    session.symbols.clear();
+    session.library.clear();
+    REQUIRE(session.loadLibraries(folder.path.string()) == 1);
+    REQUIRE(session.symbols.at("LED_150060").fields.at("Color") == "green");
+    REQUIRE(session.library.count("R_Demo") == 1);
+    REQUIRE(session.loadLibraries(folder.file("no such folder")) == 0);
 }

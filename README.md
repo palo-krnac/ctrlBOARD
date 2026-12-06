@@ -10,6 +10,7 @@ Stav: **prvé okno aplikácie nad hotovým jadrom**. Funguje schéma (súčiastk
 
 | Priečinok | Čo obsahuje | Závisí od |
 | --- | --- | --- |
+| `libraries/` | Knižnice pribalené k programu: Espressif a Würth Elektronik prevedené do formátu ctrlBOARD. | – |
 | `core/` | Model dosky (vrstvy, siete, puzdrá, cesty, prekovy, rozliata meď, pravidlá), presné obrysy medi, prepojenosť; model schémy a výpočet jej sietí. Čisté C++20. | nič |
 | `io/` | Súbory `.ctrlboard` a `.ctrllib` (JSON), import puzdier a netlistu z KiCadu, obrázok SVG, Gerber, Excellon, BOM, osadzovacie súbory. | `core` |
 | `drc/` | Kontrola návrhových pravidiel. | `core` |
@@ -59,6 +60,7 @@ Hotový balík pre Windows (priečinok aj inštalátor) vyrába CI pri každom p
 | Zmazať | Delete |
 | Kresliť cestu | X, potom klik na vývod, prekov alebo koniec cesty; V vloží prekov a prepne vrstvu; Esc alebo pravé tlačidlo ukončí |
 | Vložiť puzdro z knižnice | A |
+| Polia súčiastky | tabuľka v paneli Vlastnosti; posledný prázdny riadok pridá pole, prázdny obsah ho zmaže |
 | Autorouter | F9 |
 | Kontrola pravidiel | F10 |
 | Späť, znova | Ctrl+Z, Ctrl+Y |
@@ -114,6 +116,19 @@ Dĺžky sú v milimetroch, X ide doprava, Y hore, uhly proti smeru hodinových r
 | `undo`, `redo` | Krok späť a dopredu. |
 
 Obvyklý postup agenta: `board_new` → `library_import_kicad` → schéma (`sch_place`, `sch_connect`, `sch_info`, `sch_to_board`) alebo `netlist_import_kicad` (alebo `footprint_place` a `net_connect`) → `footprint_update` → `zone_add` pre GND a napájanie → `autoroute` → `drc_check` → `render_svg` → `export_fabrication`.
+
+## Knižnice
+
+ctrlBOARD má vlastný formát knižníc (`.ctrllib`: puzdrá aj symboly, jeden riadok na súčiastku). Každá súčiastka má polia, ktoré sa dajú pridávať: výrobca, objednávacie číslo, datasheet, parametre, licencia.
+
+- **Základná knižnica** je priamo v programe: čipové súčiastky, SOT, SOIC, TSSOP, QFN, kolíkové lišty, montážne otvory.
+- **Espressif** (65 symbolov, 68 puzdier) a **Würth Elektronik** (približne 18 000 symbolov a 7 500 puzdier) sú pribalené v priečinku `libraries/`, prevedené z knižníc výrobcov pre KiCad. Licencie a pôvod: [libraries/README.md](libraries/README.md).
+- Ďalšie knižnice z KiCadu prevedie `ctrlboard-cli convert-kicad <priečinok> -o knižnica.ctrllib`.
+- Hľadanie: `symbol_list` a `library_list` berú viac slov a hľadajú aj v parametroch (napríklad „0603 green“ alebo „WE-PD 10uH“).
+
+## Vzhľad
+
+Výkresy majú vlastné farby (medeno-oranžová a tyrkysová meď na bridlicovej doske, schéma v grafitovej a modrej) a technické písmo TGL 0-17. V okne sa oboje mení v Zobrazenie → Vzhľad, v obrázkoch cez MCP voľbami `colours` a `font`. Pôvodné farby sú dostupné ako „Classic“. Súbory písma patria do `app/resources/fonts/` alebo do priečinka `fonts` vedľa programu.
 
 ## Výstupy pre výrobu
 
