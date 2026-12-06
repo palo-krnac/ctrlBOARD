@@ -6,7 +6,11 @@
 #include <QPointF>
 #include <QWidget>
 
+#include <QImage>
+#include <QTimer>
+
 #include "ctrlboard/core/Board.h"
+#include "ctrlboard/io/View3d.h"
 #include "ctrlboard/mcp/Session.h"
 
 // The picture of the board: pan, zoom, select, move parts, draw tracks.
@@ -19,7 +23,7 @@ public:
     enum class Tool { Select, Route };
 
     struct Selection {
-        enum class Kind { None, Footprint, Track, Via };
+        enum class Kind { None, Footprint, Track, Via, Part, Dimension };
         Kind kind = Kind::None;
         int index = -1;
     };
@@ -27,6 +31,19 @@ public:
     explicit BoardView(ctrlboard::mcp::Session& session, QWidget* parent = nullptr);
 
     void fit();
+
+    // The same board as a solid thing: bodies, enclosure, dimensions.
+    // Straight from above it is the 2D picture; the view keeps its place
+    // and zoom when it is switched.
+    bool is3d() const { return m_3d; }
+    void set3d(bool on);
+    void setViewAngle(double yaw, double pitch);
+    // Gives a dimension a value: the thing at its end moves. False with a
+    // message in `error` when nothing can move.
+    bool setDimensionValue(int index, double mm, QString* error = nullptr);
+    // What is at a point of the widget in the 3D view.
+    Selection pick3d(QPoint point);
+    ctrlboard::io::Camera camera() const;
     void zoomTo(ctrlboard::core::Point point);
 
     Tool tool() const { return m_tool; }
@@ -63,6 +80,9 @@ signals:
     void toolChanged();
     void activeLayerChanged();
     void hint(const QString& text);
+    void view3dChanged();
+    // A dimension was double-clicked: ask for its value.
+    void dimensionActivated(int index);
 
 protected:
     void paintEvent(QPaintEvent* event) override;
@@ -95,7 +115,27 @@ private:
     void routeVia();
     void routeFinish();
 
+    void paint3d();
+    void renderFrame(int samples);
+    void press3d(QMouseEvent* event);
+    void move3d(QMouseEvent* event);
+
     ctrlboard::mcp::Session& m_session;
+
+    bool m_3d = false;
+    double m_yaw = -30, m_pitch = 50;
+    ctrlboard::io::Frame m_frame;
+    QImage m_image;
+    bool m_frameStale = true;
+    int m_frameSamples = 0;
+    bool m_orbiting = false;
+    bool m_fast = false;                  // the view is moving: draw quickly, smooth later
+    ctrlboard::io::Scene m_scene;
+    bool m_sceneStale = true;
+    std::vector<QRect> m_dimensionLabels; // where the values of the dimensions are written
+    QTimer m_sharpen;                     // draws the smooth picture once the view rests
+    ctrlboard::core::Vec3 m_dragStart3d;  // where on the board plane the drag began
+    ctrlboard::core::Coord m_dragOriginZ = 0;
     double m_scale = 10;            // pixels per millimetre
     double m_centreX = 0, m_centreY = 0;  // board point at the middle of the widget, in mm
     bool m_autoFit = true;          // keep the whole board in view until the user pans or zooms

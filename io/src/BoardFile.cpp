@@ -6,7 +6,10 @@
 
 #include <nlohmann/json.hpp>
 
+#include <cstring>
+
 #include "ctrlboard/core/Zones.h"
+#include "ctrlboard/io/Stl.h"
 
 namespace ctrlboard::io {
 namespace {
@@ -68,6 +71,7 @@ json footprintJson(const Footprint& footprint, const Board* board) {
     }
     if (!footprint.value.empty()) result["value"] = footprint.value;
     if (footprint.doNotPlace) result["do_not_place"] = true;
+    if (footprint.height > 0) result["height"] = footprint.height;
     if (!footprint.fields.empty()) result["fields"] = footprint.fields;
     return result;
 }
@@ -81,6 +85,7 @@ Footprint footprintFrom(const json& j, Board* board) {
     footprint.rotation = j.value("rotation", 0.0);
     footprint.side = j.value("side", "front") == "back" ? Side::Back : Side::Front;
     footprint.doNotPlace = j.value("do_not_place", false);
+    footprint.height = j.value("height", Coord{0});
     if (j.contains("fields")) footprint.fields = j["fields"].get<std::map<std::string, std::string>>();
     for (const json& entry : j.at("pads")) {
         Pad pad;
@@ -217,6 +222,79 @@ Schematic schematicFrom(const json& j) {
     return schematic;
 }
 
+json anchorJson(const DimAnchor& anchor) {
+    json j = {{"edge", anchor.edge}};
+    switch (anchor.kind) {
+        case DimAnchor::Kind::Board: j["board"] = true; break;
+        case DimAnchor::Kind::Footprint: j["footprint"] = anchor.name; break;
+        case DimAnchor::Kind::Part: j["part"] = anchor.name; break;
+    }
+    return j;
+}
+
+DimAnchor anchorFrom(const json& j) {
+    DimAnchor anchor;
+    anchor.edge = j.value("edge", "centre");
+    if (j.contains("footprint")) {
+        anchor.kind = DimAnchor::Kind::Footprint;
+        anchor.name = j["footprint"].get<std::string>();
+    } else if (j.contains("part")) {
+        anchor.kind = DimAnchor::Kind::Part;
+        anchor.name = j["part"].get<std::string>();
+    }
+    return anchor;
+}
+
+// A mesh is saved as its numbers (32-bit, low byte first) in base64.
+json partJson(const MechPart& part) {
+    json j = {{"name", part.name}, {"at", json::array({part.position.x, part.position.y, part.z})},
+              {"rotation", part.rotation}, {"colour", part.colour}, {"opacity", part.opacity}};
+    if (part.kind == MechPart::Kind::Mesh) {
+        std::string bytes;
+        if (part.mesh) {
+            bytes.resize(part.mesh->size() * 4);
+            for (std::size_t i = 0; i < part.mesh->size(); ++i) {
+                std::uint32_t bits;
+                std::memcpy(&bits, &(*part.mesh)[i], 4);
+                for (int k = 0; k < 4; ++k) bytes[i * 4 + k] = static_cast<char>((bits >> (8 * k)) & 0xff);
+            }
+        }
+        j["mesh"] = toBase64(bytes);
+    } else {
+        j["size"] = json::array({part.sizeX, part.sizeY, part.sizeZ});
+        if (part.wall > 0) j["wall"] = part.wall;
+    }
+    return j;
+}
+
+MechPart partFrom(const json& j) {
+    MechPart part;
+    part.name = j.value("name", "");
+    part.position = {j.at("at").at(0).get<Coord>(), j.at("at").at(1).get<Coord>()};
+    part.z = j.at("at").at(2).get<Coord>();
+    part.rotation = j.value("rotation", 0.0);
+    part.colour = j.value("colour", part.colour);
+    part.opacity = j.value("opacity", 1.0);
+    if (j.contains("mesh")) {
+        part.kind = MechPart::Kind::Mesh;
+        const std::string bytes = fromBase64(j["mesh"].get<std::string>());
+        auto mesh = std::make_shared<std::vector<float>>(bytes.size() / 4);
+        for (std::size_t i = 0; i < mesh->size(); ++i) {
+            std::uint32_t bits = 0;
+            for (int k = 3; k >= 0; --k) bits = (bits << 8) | static_cast<unsigned char>(bytes[i * 4 + k]);
+            std::memcpy(&(*mesh)[i], &bits, 4);
+        }
+        mesh->resize(mesh->size() / 9 * 9);
+        part.mesh = mesh;
+    } else {
+        part.sizeX = j.at("size").at(0).get<Coord>();
+        part.sizeY = j.at("size").at(1).get<Coord>();
+        part.sizeZ = j.at("size").at(2).get<Coord>();
+        part.wall = j.value("wall", Coord{0});
+    }
+    return part;
+}
+
 }  // namespace
 
 std::string writeBoard(const Board& board) {
@@ -226,6 +304,7 @@ std::string writeBoard(const Board& board) {
     j["units"] = "nm";
     j["name"] = board.name;
     j["copper_layers"] = board.copperLayers;
+    j["thickness"] = board.thickness;
     j["outline"] = json::array();
     for (Point p : board.outline) j["outline"].push_back(point(p));
     j["rules"] = {{"clearance", board.rules.clearance}, {"track_width", board.rules.trackWidth},
@@ -263,6 +342,17 @@ std::string writeBoard(const Board& board) {
             j["zones"].push_back(entry);
         }
     }
+    if (!board.parts.empty()) {
+        j["mechanical"] = json::array();
+        for (const MechPart& part : board.parts) j["mechanical"].push_back(partJson(part));
+    }
+    if (!board.dimensions.empty()) {
+        j["dimensions"] = json::array();
+        for (const Dimension& dimension : board.dimensions) {
+            j["dimensions"].push_back({{"name", dimension.name}, {"axis", std::string(1, dimension.axis)},
+                                       {"from", anchorJson(dimension.from)}, {"to", anchorJson(dimension.to)}});
+        }
+    }
     return j.dump(1) + "\n";
 }
 
@@ -278,6 +368,7 @@ Board readBoard(const std::string& text) {
         Board board;
         board.name = j.value("name", "");
         board.copperLayers = j.value("copper_layers", 2);
+        board.thickness = j.value("thickness", board.thickness);
         if (board.copperLayers < 1 || board.copperLayers > 32) {
             throw std::runtime_error("A board has 1 to 32 copper layers");
         }
@@ -333,6 +424,16 @@ Board readBoard(const std::string& text) {
         }
         if (j.contains("schematic")) {
             board.schematic = schematicFrom(j["schematic"]);
+        }
+        for (const json& part : j.value("mechanical", json::array())) board.parts.push_back(partFrom(part));
+        for (const json& d : j.value("dimensions", json::array())) {
+            Dimension dimension;
+            dimension.name = d.value("name", "");
+            const std::string axis = d.value("axis", "x");
+            dimension.axis = axis.empty() ? 'x' : axis[0];
+            dimension.from = anchorFrom(d.at("from"));
+            dimension.to = anchorFrom(d.at("to"));
+            board.dimensions.push_back(dimension);
         }
         fillZones(board);
         return board;

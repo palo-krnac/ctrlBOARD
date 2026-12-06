@@ -33,6 +33,24 @@ int Board::findFootprint(const std::string& reference) const {
     return -1;
 }
 
+int Board::findPart(const std::string& partName) const {
+    for (std::size_t i = 0; i < parts.size(); ++i) {
+        if (parts[i].name == partName) {
+            return static_cast<int>(i);
+        }
+    }
+    return -1;
+}
+
+int Board::findDimension(const std::string& dimensionName) const {
+    for (std::size_t i = 0; i < dimensions.size(); ++i) {
+        if (dimensions[i].name == dimensionName) {
+            return static_cast<int>(i);
+        }
+    }
+    return -1;
+}
+
 Coord Board::trackWidthOf(int net) const {
     if (net > 0 && net < static_cast<int>(nets.size()) && nets[net].trackWidth > 0) {
         return nets[net].trackWidth;

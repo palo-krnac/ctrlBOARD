@@ -11,6 +11,7 @@
 
 #include "Appearance.h"
 #include "ctrlboard/core/Copper.h"
+#include "ctrlboard/core/Model3d.h"
 #include "ctrlboard/core/Zones.h"
 
 using namespace ctrlboard::core;
@@ -56,6 +57,13 @@ QRectF padBox(const Footprint& footprint) {
 }  // namespace
 
 BoardView::BoardView(ctrlboard::mcp::Session& session, QWidget* parent) : QWidget(parent), m_session(session) {
+    m_sharpen.setSingleShot(true);
+    m_sharpen.setInterval(160);
+    connect(&m_sharpen, &QTimer::timeout, this, [this] {
+        m_fast = false;
+        m_frameStale = true;
+        update();
+    });
     setMouseTracking(true);
     setFocusPolicy(Qt::StrongFocus);
     setMinimumSize(320, 240);
@@ -80,6 +88,23 @@ double BoardView::pixelsToNm(double pixels) const { return pixels / m_scale * 1e
 
 void BoardView::fit() {
     const Board& board = m_session.board;
+    if (m_3d) {
+        ctrlboard::io::SceneOptions options;
+        options.labels = false;
+        const ctrlboard::io::Scene scene = ctrlboard::io::buildScene(board, options);
+        if (!scene.triangles.empty()) {
+            const ctrlboard::io::Camera fitted = ctrlboard::io::fitCamera(scene, width(), height(), m_yaw, m_pitch);
+            // The view turns around a point of the board, so the middle of the picture is moved onto it.
+            const Vec3 middle = fitted.unproject(width() / 2.0, height() / 2.0, toMm(board.thickness) / 2);
+            m_centreX = middle.x;
+            m_centreY = middle.y;
+            m_scale = fitted.scale;
+            m_autoFit = true;
+            m_frameStale = true;
+            update();
+            return;
+        }
+    }
     double minX = 1e300, minY = 1e300, maxX = -1e300, maxY = -1e300;
     const auto include = [&](Vec2 lo, Vec2 hi) {
         minX = std::min(minX, lo.x);
@@ -117,6 +142,7 @@ void BoardView::zoomTo(Point point) {
 
 void BoardView::resizeEvent(QResizeEvent* event) {
     QWidget::resizeEvent(event);
+    m_frameStale = true;
     if (m_autoFit) {
         fit();
     }
@@ -125,6 +151,18 @@ void BoardView::resizeEvent(QResizeEvent* event) {
 void BoardView::wheelEvent(QWheelEvent* event) {
     // The point under the cursor stays where it is.
     m_autoFit = false;
+    if (m_3d) {
+        const double top = toMm(m_session.board.thickness);
+        const Vec3 before = camera().unproject(event->position().x(), event->position().y(), top);
+        m_scale = std::clamp(m_scale * std::pow(1.0015, event->angleDelta().y()), 0.5, 2000.0);
+        const Vec3 after = camera().unproject(event->position().x(), event->position().y(), top);
+        m_centreX += before.x - after.x;
+        m_centreY += before.y - after.y;
+        m_fast = m_frameStale = true;
+        m_sharpen.start();
+        update();
+        return;
+    }
     const Point before = toBoard(event->position());
     m_scale = std::clamp(m_scale * std::pow(1.0015, event->angleDelta().y()), 0.5, 2000.0);
     const Point after = toBoard(event->position());
@@ -170,6 +208,9 @@ void BoardView::setActiveLayer(int layer) {
 }
 
 void BoardView::select(Selection selection) {
+    if (selection.kind != m_selection.kind || selection.index != m_selection.index) {
+        m_sceneStale = m_frameStale = true;
+    }
     m_selection = selection;
     emit selectionChanged();
     update();
@@ -190,7 +231,10 @@ void BoardView::boardChanged() {
     const int count = m_selection.kind == Selection::Kind::Footprint ? static_cast<int>(board.footprints.size())
                       : m_selection.kind == Selection::Kind::Track   ? static_cast<int>(board.tracks.size())
                       : m_selection.kind == Selection::Kind::Via     ? static_cast<int>(board.vias.size())
+                      : m_selection.kind == Selection::Kind::Part    ? static_cast<int>(board.parts.size())
+                      : m_selection.kind == Selection::Kind::Dimension ? static_cast<int>(board.dimensions.size())
                                                                      : 0;
+    m_sceneStale = m_frameStale = true;
     if (m_selection.index >= count) {
         m_selection = {};
         emit selectionChanged();
@@ -209,6 +253,7 @@ void BoardView::boardChanged() {
 }
 
 void BoardView::finishEdit() {
+    dropBrokenDimensions(m_session.board);
     if (!m_session.board.zones.empty()) {
         fillZones(m_session.board);
     }
@@ -312,6 +357,10 @@ Point BoardView::routeEnd(Point cursor) const {
 
 void BoardView::mousePressEvent(QMouseEvent* event) {
     setFocus();
+    if (m_3d) {
+        press3d(event);
+        return;
+    }
     if (event->button() == Qt::MiddleButton || event->button() == Qt::RightButton) {
         if (event->button() == Qt::RightButton && m_routing) {
             routeFinish();
@@ -339,6 +388,10 @@ void BoardView::mousePressEvent(QMouseEvent* event) {
 }
 
 void BoardView::mouseMoveEvent(QMouseEvent* event) {
+    if (m_3d) {
+        move3d(event);
+        return;
+    }
     m_cursor = toBoard(event->position());
     emit cursorMoved(toMm(m_cursor.x), toMm(m_cursor.y));
     if (m_panning) {
@@ -375,6 +428,9 @@ void BoardView::mouseReleaseEvent(QMouseEvent* event) {
     if (event->button() == Qt::MiddleButton || event->button() == Qt::RightButton) {
         m_panning = false;
     }
+    if (event->button() == Qt::LeftButton) {
+        m_orbiting = false;
+    }
     if (event->button() == Qt::LeftButton && m_dragging) {
         m_dragging = false;
         if (m_dragMoved) {
@@ -384,6 +440,14 @@ void BoardView::mouseReleaseEvent(QMouseEvent* event) {
 }
 
 void BoardView::mouseDoubleClickEvent(QMouseEvent* event) {
+    if (m_3d) {
+        const Selection found = pick3d(event->pos());
+        if (event->button() == Qt::LeftButton && found.kind == Selection::Kind::Dimension) {
+            m_dragging = m_orbiting = false;
+            emit dimensionActivated(found.index);
+        }
+        return;
+    }
     if (event->button() == Qt::LeftButton && m_routing) {
         routeFinish();
     }
@@ -410,6 +474,14 @@ void BoardView::keyPressEvent(QKeyEvent* event) {
 // ---- editing ------------------------------------------------------------------
 
 void BoardView::rotateSelected() {
+    if (m_selection.kind == Selection::Kind::Part) {
+        m_session.checkpoint();
+        MechPart& part = m_session.board.parts[m_selection.index];
+        part.rotation = std::fmod(part.rotation + 90.0, 360.0);
+        emit selectionChanged();
+        finishEdit();
+        return;
+    }
     if (m_selection.kind != Selection::Kind::Footprint) {
         return;
     }
@@ -441,6 +513,10 @@ void BoardView::deleteSelected() {
         board.footprints.erase(board.footprints.begin() + m_selection.index);
     } else if (m_selection.kind == Selection::Kind::Track) {
         board.tracks.erase(board.tracks.begin() + m_selection.index);
+    } else if (m_selection.kind == Selection::Kind::Part) {
+        board.parts.erase(board.parts.begin() + m_selection.index);
+    } else if (m_selection.kind == Selection::Kind::Dimension) {
+        board.dimensions.erase(board.dimensions.begin() + m_selection.index);
     } else {
         board.vias.erase(board.vias.begin() + m_selection.index);
     }
@@ -517,6 +593,10 @@ void BoardView::routeFinish() {
 // ---- painting -----------------------------------------------------------------
 
 void BoardView::paintEvent(QPaintEvent*) {
+    if (m_3d) {
+        paint3d();
+        return;
+    }
     const Board& board = m_session.board;
     const ctrlboard::io::DrawingStyle& style = Appearance::style();
     const QColor canvas = Appearance::colour(style.canvas);
@@ -655,4 +735,255 @@ void BoardView::paintEvent(QPaintEvent*) {
     for (Point point : m_markers) {
         painter.drawEllipse(toScreen(point), 9, 9);
     }
+}
+
+// ---- the 3D view ----------------------------------------------------------------
+
+void BoardView::set3d(bool on) {
+    if (m_3d == on) {
+        return;
+    }
+    routeFinish();
+    setTool(Tool::Select);
+    m_3d = on;
+    if (!on && (m_selection.kind == Selection::Kind::Part || m_selection.kind == Selection::Kind::Dimension)) {
+        select({});
+    }
+    m_sceneStale = m_frameStale = true;
+    if (m_autoFit) {
+        fit();
+    }
+    emit view3dChanged();
+    emit hint(on ? tr("3D: drag to turn the view, right button to move it, wheel to zoom. Drag a part to move it, "
+                      "double-click a dimension to give it a value.")
+                 : QString());
+    update();
+}
+
+void BoardView::setViewAngle(double yaw, double pitch) {
+    m_yaw = yaw;
+    m_pitch = std::clamp(pitch, 5.0, 90.0);
+    m_frameStale = true;
+    if (m_autoFit) {
+        fit();
+    }
+    update();
+}
+
+ctrlboard::io::Camera BoardView::camera() const {
+    ctrlboard::io::Camera camera;
+    camera.target = {m_centreX, m_centreY, toMm(m_session.board.thickness) / 2};
+    camera.yaw = m_yaw;
+    camera.pitch = m_pitch;
+    camera.scale = m_scale;
+    camera.width = std::max(1, width());
+    camera.height = std::max(1, height());
+    return camera;
+}
+
+void BoardView::renderFrame(int samples) {
+    using namespace ctrlboard::io;
+    if (m_sceneStale) {
+        SceneOptions options;
+        options.style = Appearance::style();
+        options.labels = false;  // written below in the drawing font
+        options.selected = m_selection.kind == Selection::Kind::Footprint   ? pickId(Pick::Footprint, m_selection.index)
+                           : m_selection.kind == Selection::Kind::Part      ? pickId(Pick::Part, m_selection.index)
+                           : m_selection.kind == Selection::Kind::Dimension ? pickId(Pick::Dimension, m_selection.index)
+                                                                            : 0;
+        m_scene = buildScene(m_session.board, options);
+        m_sceneStale = false;
+    }
+    m_frame = ctrlboard::io::render(m_scene, camera(), colourOf(Appearance::style().canvas), samples);
+    m_frameSamples = samples;
+    m_image = QImage(m_frame.rgb.data(), m_frame.width, m_frame.height, m_frame.width * 3, QImage::Format_RGB888);
+    m_frameStale = false;
+}
+
+void BoardView::paint3d() {
+    const Board& board = m_session.board;
+    if (m_frameStale || m_frame.width != width() || m_frame.height != height()) {
+        renderFrame(m_fast ? 1 : 2);
+    }
+    QPainter painter(this);
+    painter.drawImage(0, 0, m_image);
+    painter.setRenderHint(QPainter::Antialiasing);
+    const ctrlboard::io::Camera view = camera();
+    const ctrlboard::io::DrawingStyle& style = Appearance::style();
+
+    // References above the bodies.
+    const QFont font = Appearance::font(static_cast<int>(std::clamp(m_scale * 0.9, 9.0, 16.0)));
+    painter.setFont(font);
+    painter.setPen(Appearance::colour(style.boardText));
+    if (m_scale > 6) {
+        for (const Footprint& footprint : board.footprints) {
+            Box3 box;
+            if (!bodyBox(board, footprint, box)) {
+                continue;
+            }
+            const Vec3 p = view.project({box.centre.x, box.centre.y, box.centre.z + box.half.z});
+            painter.drawText(QRectF(p.x - 100, p.y - font.pixelSize() / 2.0 - 2, 200, font.pixelSize() + 4), Qt::AlignCenter,
+                             QString::fromStdString(footprint.reference));
+        }
+    }
+
+    // Values of the dimensions.
+    m_dimensionLabels.assign(board.dimensions.size(), QRect());
+    const QFont valueFont = Appearance::font(13);
+    painter.setFont(valueFont);
+    const QFontMetrics metrics(valueFont);
+    for (std::size_t i = 0; i < board.dimensions.size(); ++i) {
+        const ctrlboard::io::DimensionDrawing d = ctrlboard::io::dimensionDrawing(board, static_cast<int>(i));
+        if (!d.valid) {
+            continue;
+        }
+        const Vec3 p = view.project({(d.from.x + d.to.x) / 2, (d.from.y + d.to.y) / 2, (d.from.z + d.to.z) / 2});
+        const QString text = QString::fromStdString(d.text);
+        QRect plate(0, 0, metrics.horizontalAdvance(text) + 12, metrics.height() + 4);
+        plate.moveCenter(QPoint(static_cast<int>(p.x), static_cast<int>(p.y)));
+        const bool selected = m_selection.kind == Selection::Kind::Dimension && m_selection.index == static_cast<int>(i);
+        const QColor colour = selected ? QColor(0xff, 0x9d, 0x3c) : QColor(0xff, 0xd8, 0x66);
+        painter.setPen(QPen(colour, 1));
+        painter.setBrush(Appearance::colour(style.canvas));
+        painter.drawRoundedRect(plate, 3, 3);
+        painter.drawText(plate, Qt::AlignCenter, text);
+        m_dimensionLabels[i] = plate;
+    }
+
+    QPen ring(QColor(0xff, 0x45, 0x45), 2);
+    painter.setPen(ring);
+    painter.setBrush(Qt::NoBrush);
+    for (Point point : m_markers) {
+        const Vec3 p = view.project({toMm(point.x), toMm(point.y), toMm(board.thickness)});
+        painter.drawEllipse(QPointF(p.x, p.y), 9, 9);
+    }
+}
+
+BoardView::Selection BoardView::pick3d(QPoint point) {
+    using namespace ctrlboard::io;
+    if (m_frameStale || m_frame.width != width() || m_frame.height != height()) {
+        renderFrame(m_fast ? 1 : 2);
+    }
+    for (std::size_t i = 0; i < m_dimensionLabels.size(); ++i) {
+        if (m_dimensionLabels[i].contains(point)) {
+            return {Selection::Kind::Dimension, static_cast<int>(i)};
+        }
+    }
+    if (point.x() < 0 || point.y() < 0 || point.x() >= m_frame.width || point.y() >= m_frame.height) {
+        return {};
+    }
+    // A thin line is easy to miss: look around the point too.
+    std::uint32_t id = m_frame.ids[static_cast<std::size_t>(point.y()) * m_frame.width + point.x()];
+    for (int dy = -3; dy <= 3 && pickKind(id) != Pick::Dimension; ++dy) {
+        for (int dx = -3; dx <= 3; ++dx) {
+            const int x = point.x() + dx, y = point.y() + dy;
+            if (x >= 0 && y >= 0 && x < m_frame.width && y < m_frame.height &&
+                pickKind(m_frame.ids[static_cast<std::size_t>(y) * m_frame.width + x]) == Pick::Dimension) {
+                id = m_frame.ids[static_cast<std::size_t>(y) * m_frame.width + x];
+            }
+        }
+    }
+    switch (pickKind(id)) {
+        case Pick::Footprint: return {Selection::Kind::Footprint, pickIndex(id)};
+        case Pick::Part: return {Selection::Kind::Part, pickIndex(id)};
+        case Pick::Dimension: return {Selection::Kind::Dimension, pickIndex(id)};
+        default: return {};
+    }
+}
+
+void BoardView::press3d(QMouseEvent* event) {
+    if (event->button() == Qt::MiddleButton || event->button() == Qt::RightButton) {
+        m_panning = true;
+        m_panFrom = event->pos();
+        return;
+    }
+    if (event->button() != Qt::LeftButton) {
+        return;
+    }
+    const Board& board = m_session.board;
+    const Selection found = pick3d(event->pos());
+    select(found);
+    m_dragFrom = m_panFrom = event->pos();
+    if (found.kind == Selection::Kind::Footprint || found.kind == Selection::Kind::Part) {
+        m_dragging = true;
+        m_dragMoved = false;
+        m_dragOrigin = found.kind == Selection::Kind::Footprint ? board.footprints[found.index].position
+                                                                : board.parts[found.index].position;
+        m_dragStart3d = camera().unproject(event->position().x(), event->position().y(), toMm(board.thickness));
+    } else if (found.kind == Selection::Kind::None) {
+        m_orbiting = true;
+    }
+}
+
+void BoardView::move3d(QMouseEvent* event) {
+    Board& board = m_session.board;
+    const double top = toMm(board.thickness);
+    const Vec3 here = camera().unproject(event->position().x(), event->position().y(), top);
+    m_cursor = {fromMm(here.x), fromMm(here.y)};
+    emit cursorMoved(here.x, here.y);
+    const auto moving = [this] {
+        m_autoFit = false;
+        m_fast = m_frameStale = true;
+        m_sharpen.start();
+        update();
+    };
+    if (m_panning) {
+        const Vec3 before = camera().unproject(m_panFrom.x(), m_panFrom.y(), top);
+        m_panFrom = event->pos();
+        m_centreX += before.x - here.x;
+        m_centreY += before.y - here.y;
+        moving();
+        return;
+    }
+    if (m_orbiting) {
+        const QPoint delta = event->pos() - m_panFrom;
+        m_panFrom = event->pos();
+        m_yaw = std::fmod(m_yaw + delta.x() * 0.4, 360.0);
+        m_pitch = std::clamp(m_pitch + delta.y() * 0.4, 5.0, 90.0);
+        const bool keep = m_autoFit;
+        moving();
+        m_autoFit = keep;
+        return;
+    }
+    if (!m_dragging) {
+        return;
+    }
+    if (!m_dragMoved && (event->pos() - m_dragFrom).manhattanLength() < 4) {
+        return;
+    }
+    if (!m_dragMoved) {
+        m_session.checkpoint();
+        m_dragMoved = true;
+    }
+    const Point target = snapped({m_dragOrigin.x + fromMm(here.x - m_dragStart3d.x), m_dragOrigin.y + fromMm(here.y - m_dragStart3d.y)});
+    if (m_selection.kind == Selection::Kind::Footprint && m_selection.index < static_cast<int>(board.footprints.size())) {
+        board.footprints[m_selection.index].position = target;
+    } else if (m_selection.kind == Selection::Kind::Part && m_selection.index < static_cast<int>(board.parts.size())) {
+        board.parts[m_selection.index].position = target;
+    }
+    m_sceneStale = true;
+    const bool keep = m_autoFit;
+    moving();
+    m_autoFit = keep;
+    emit selectionChanged();
+}
+
+bool BoardView::setDimensionValue(int index, double mm, QString* error) {
+    Board& board = m_session.board;
+    if (index < 0 || index >= static_cast<int>(board.dimensions.size())) {
+        return false;
+    }
+    m_session.checkpoint();
+    try {
+        setDimension(board, board.dimensions[index], mm);
+    } catch (const std::exception& problem) {
+        m_session.undoStack.pop_back();
+        if (error) {
+            *error = QString::fromUtf8(problem.what());
+        }
+        return false;
+    }
+    emit selectionChanged();
+    finishEdit();
+    return true;
 }

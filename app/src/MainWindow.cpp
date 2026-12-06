@@ -14,6 +14,7 @@
 #include <QDir>
 #include <QDockWidget>
 #include <QDoubleSpinBox>
+#include <QFile>
 #include <QFileDialog>
 #include <QFileInfo>
 #include <QFontComboBox>
@@ -42,6 +43,8 @@
 #include "Theme.h"
 #include "Translator.h"
 #include "ctrlboard/core/Copper.h"
+#include "ctrlboard/core/Model3d.h"
+#include "ctrlboard/io/Stl.h"
 #include "ctrlboard/core/Zones.h"
 #include "ctrlboard/io/BoardFile.h"
 #include "ctrlboard/io/Fabrication.h"
@@ -94,6 +97,11 @@ MainWindow::MainWindow() {
     });
     connect(m_view, &BoardView::hint, this, [this](const QString& text) { statusBar()->showMessage(text); });
     connect(m_view, &BoardView::selectionChanged, this, &MainWindow::refreshProperties);
+    connect(m_view, &BoardView::view3dChanged, this, [this] {
+        m_view3d->setChecked(m_view->is3d());
+        m_routeTool->setEnabled(!m_view->is3d());
+    });
+    connect(m_view, &BoardView::dimensionActivated, this, &MainWindow::editDimension);
     connect(m_view, &BoardView::toolChanged, this, [this] {
         (m_view->tool() == BoardView::Tool::Route ? m_routeTool : m_selectTool)->setChecked(true);
     });
@@ -178,7 +186,7 @@ void MainWindow::editAppearance() {
         note->setText(Appearance::fontAvailable() ? QString()
                                                   : tr("The font %1 is not installed. Until it is, another font stands in for it.").arg(font->currentText()));
         m_schematic->refresh();
-        m_view->update();
+        m_view->boardChanged();
         refreshLayers(true);
     };
     connect(scheme, &QComboBox::activated, &dialog, preview);
@@ -189,7 +197,7 @@ void MainWindow::editAppearance() {
         Theme::apply(*qApp, settings.scheme);
         Appearance::apply(settings.drawingColours, settings.drawingFont);
         m_schematic->refresh();
-        m_view->update();
+        m_view->boardChanged();
         refreshLayers(true);
         return;
     }
@@ -289,7 +297,25 @@ void MainWindow::buildActions() {
             m_view->fit();
         }
     });
+    // One button turns the board into a solid thing and back.
+    m_view3d = add(view, bar, "cube", tr("3D"), QKeySequence(Qt::Key_3), [this] {
+        m_tabs->setCurrentWidget(m_view);
+        m_view->set3d(m_view3d->isChecked());
+    });
+    m_view3d->setCheckable(true);
+    add(view, nullptr, "", tr("2D"), QKeySequence(Qt::Key_2), [this] {
+        m_tabs->setCurrentWidget(m_view);
+        m_view->set3d(false);
+    });
     add(view, nullptr, "settings", tr("Appearance..."), {}, [this] { editAppearance(); });
+
+    QMenu* solid = menuBar()->addMenu(tr("3D"));
+    add(solid, nullptr, "box", tr("Insert Enclosure..."), {}, [this] { insertEnclosure(); });
+    add(solid, nullptr, "", tr("Insert STL Model..."), {}, [this] { insertStl(); });
+    add(solid, bar, "dimensions", tr("Dimension"), QKeySequence(Qt::Key_D), [this] { addDimension(); });
+    solid->addSeparator();
+    add(solid, nullptr, "", tr("Check Collisions"), QKeySequence(Qt::Key_F11), [this] { checkCollisions(); });
+    add(solid, nullptr, "", tr("Board Thickness..."), {}, [this] { editThickness(); });
 
     QMenu* help = menuBar()->addMenu(tr("Help"));
     add(help, nullptr, "", tr("About ctrlBOARD"), {}, [this] { about(); });
@@ -352,6 +378,9 @@ void MainWindow::buildPanels() {
     m_rotation->setRange(-360, 360);
     m_rotation->setSingleStep(45);
     m_rotation->setSuffix(QStringLiteral(" °"));
+    m_z = lengthBox(0, -1000, 1000);
+    m_height = lengthBox(0, 0, 500);
+    m_height->setSpecialValueText(tr("automatic"));
     m_side = new QComboBox(properties);
     m_side->addItems({tr("Front"), tr("Back")});
     m_doNotPlace = new QCheckBox(tr("Do not place"), properties);
@@ -367,7 +396,9 @@ void MainWindow::buildPanels() {
     form->addRow(tr("Value"), m_value);
     form->addRow(tr("X"), m_x);
     form->addRow(tr("Y"), m_y);
+    form->addRow(tr("Z"), m_z);
     form->addRow(tr("Rotation"), m_rotation);
+    form->addRow(tr("Body height"), m_height);
     form->addRow(tr("Side"), m_side);
     form->addRow(m_doNotPlace);
     form->addRow(m_fields);
@@ -378,7 +409,7 @@ void MainWindow::buildPanels() {
             applyProperties();
         }
     });
-    for (QDoubleSpinBox* field : {m_x, m_y, m_rotation}) {
+    for (QDoubleSpinBox* field : {m_x, m_y, m_z, m_height, m_rotation}) {
         connect(field, &QDoubleSpinBox::editingFinished, this, &MainWindow::applyProperties);
     }
     connect(m_side, &QComboBox::activated, this, &MainWindow::applyProperties);
@@ -471,9 +502,16 @@ void MainWindow::refreshProperties() {
     const bool part = selection.kind == BoardView::Selection::Kind::Footprint &&
                       selection.index < static_cast<int>(board.footprints.size());
     m_refreshing = true;
-    for (QWidget* field : std::initializer_list<QWidget*>{m_value, m_x, m_y, m_rotation, m_side, m_doNotPlace, m_fields}) {
+    const bool solid = selection.kind == BoardView::Selection::Kind::Part &&
+                       selection.index < static_cast<int>(board.parts.size());
+    for (QWidget* field : std::initializer_list<QWidget*>{m_value, m_height, m_side, m_doNotPlace, m_fields}) {
         field->setEnabled(part);
     }
+    for (QWidget* field : std::initializer_list<QWidget*>{m_x, m_y, m_rotation}) {
+        field->setEnabled(part || solid);
+    }
+    m_z->setEnabled(solid);
+    m_z->setValue(0);
     m_fields->setRowCount(0);
     if (part) {
         const core::Footprint& footprint = board.footprints[selection.index];
@@ -483,6 +521,8 @@ void MainWindow::refreshProperties() {
         m_x->setValue(toMm(footprint.position.x));
         m_y->setValue(toMm(footprint.position.y));
         m_rotation->setValue(footprint.rotation);
+        m_height->setValue(toMm(footprint.height));
+        m_height->setToolTip(tr("Used now: %1 mm").arg(toMm(core::bodyHeight(footprint)), 0, 'f', 2));
         m_side->setCurrentIndex(footprint.side == core::Side::Front ? 0 : 1);
         m_doNotPlace->setChecked(footprint.doNotPlace);
         m_fields->setRowCount(static_cast<int>(footprint.fields.size()) + 1);
@@ -495,6 +535,29 @@ void MainWindow::refreshProperties() {
         }
         m_fields->setItem(row, 0, new QTableWidgetItem);
         m_fields->setItem(row, 1, new QTableWidgetItem);
+    } else if (solid) {
+        const core::MechPart& item = board.parts[selection.index];
+        const core::Bounds3 room = core::partBounds(item);
+        m_propertyTitle->setText(tr("<b>%1</b>  %2 × %3 × %4 mm")
+                                     .arg(QString::fromStdString(item.name).toHtmlEscaped())
+                                     .arg(room.max.x - room.min.x, 0, 'f', 1)
+                                     .arg(room.max.y - room.min.y, 0, 'f', 1)
+                                     .arg(room.max.z - room.min.z, 0, 'f', 1));
+        m_x->setValue(toMm(item.position.x));
+        m_y->setValue(toMm(item.position.y));
+        m_z->setValue(toMm(item.z));
+        m_rotation->setValue(item.rotation);
+    } else if (selection.kind == BoardView::Selection::Kind::Dimension &&
+               selection.index < static_cast<int>(board.dimensions.size())) {
+        const core::Dimension& dimension = board.dimensions[selection.index];
+        QString value = QStringLiteral("?");
+        try {
+            value = QString::number(core::measure(board, dimension), 'f', 2);
+        } catch (const std::exception&) {
+        }
+        m_propertyTitle->setText(tr("Dimension <b>%1</b>: %2 mm along %3. Double-click it to give it a value.")
+                                     .arg(QString::fromStdString(dimension.name).toHtmlEscaped(), value,
+                                          QString(QChar::fromLatin1(dimension.axis)).toUpper()));
     } else if (selection.kind == BoardView::Selection::Kind::Track && selection.index < static_cast<int>(board.tracks.size())) {
         const core::Track& track = board.tracks[selection.index];
         m_propertyTitle->setText(tr("Track, net %1, %2, %3 mm wide")
@@ -512,11 +575,27 @@ void MainWindow::refreshProperties() {
 void MainWindow::applyProperties() {
     core::Board& board = m_session.board;
     const BoardView::Selection selection = m_view->selection();
+    if (!m_refreshing && selection.kind == BoardView::Selection::Kind::Part &&
+        selection.index < static_cast<int>(board.parts.size())) {
+        core::MechPart moved = board.parts[selection.index];
+        moved.position = {fromMm(m_x->value()), fromMm(m_y->value())};
+        moved.z = fromMm(m_z->value());
+        moved.rotation = m_rotation->value();
+        const core::MechPart& now = board.parts[selection.index];
+        if (moved.position == now.position && moved.z == now.z && moved.rotation == now.rotation) {
+            return;
+        }
+        m_session.checkpoint();
+        board.parts[selection.index] = moved;
+        m_session.notify();
+        return;
+    }
     if (m_refreshing || selection.kind != BoardView::Selection::Kind::Footprint ||
         selection.index >= static_cast<int>(board.footprints.size())) {
         return;
     }
     core::Footprint changed = board.footprints[selection.index];
+    changed.height = fromMm(m_height->value());
     changed.value = m_value->text().toStdString();
     changed.position = {fromMm(m_x->value()), fromMm(m_y->value())};
     changed.rotation = m_rotation->value();
@@ -533,7 +612,8 @@ void MainWindow::applyProperties() {
 
     const core::Footprint& current = board.footprints[selection.index];
     if (changed.value == current.value && changed.position == current.position && changed.rotation == current.rotation &&
-        changed.side == current.side && changed.doNotPlace == current.doNotPlace && changed.fields == current.fields) {
+        changed.side == current.side && changed.doNotPlace == current.doNotPlace && changed.fields == current.fields &&
+        changed.height == current.height) {
         return;
     }
     m_session.checkpoint();
@@ -994,6 +1074,242 @@ void MainWindow::exportFabrication() {
         QMessageBox::warning(this, tr("Fabrication Files"),
                              tr("%1 files were written, but the board has %2 problems. Run Check Rules before ordering.")
                                  .arg(files.size()).arg(report.violations.size()));
+    }
+}
+
+// ---- 3D: enclosure, models, dimensions, collisions -------------------------------
+
+namespace {
+
+std::string freeName(const core::Board& board, const QString& wanted) {
+    QString base = wanted.trimmed().isEmpty() ? QStringLiteral("part") : wanted.trimmed();
+    QString name = base;
+    for (int n = 2; name == QStringLiteral("board") || board.findPart(name.toStdString()) >= 0 ||
+                    board.findFootprint(name.toStdString()) >= 0; ++n) {
+        name = base + QString::number(n);
+    }
+    return name.toStdString();
+}
+
+}  // namespace
+
+void MainWindow::insertEnclosure() {
+    core::Board& board = m_session.board;
+    if (board.outline.size() < 3) {
+        QMessageBox::information(this, tr("Insert Enclosure"), tr("The board needs an outline first."));
+        return;
+    }
+    QDialog dialog(this);
+    dialog.setWindowTitle(tr("Insert Enclosure"));
+    auto* form = new QFormLayout(&dialog);
+    auto* gap = lengthBox(0.5, 0, 100);
+    auto* wall = lengthBox(2, 0.2, 50);
+    auto* height = lengthBox(25, 1, 1000, 1);
+    auto* standoff = lengthBox(3, 0, 200, 0.5);
+    form->addRow(tr("Room around the board"), gap);
+    form->addRow(tr("Wall thickness"), wall);
+    form->addRow(tr("Outer height"), height);
+    form->addRow(tr("Board above the floor"), standoff);
+    form->addRow(new QLabel(tr("A tray open at the top, made to fit the board. It is seen in the 3D view only\n"
+                               "and never reaches the manufacturing files."), &dialog));
+    auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
+    form->addRow(buttons);
+    connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
+    connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+    if (dialog.exec() != QDialog::Accepted) {
+        return;
+    }
+    m_session.checkpoint();
+    board.parts.push_back(core::makeEnclosure(board, freeName(board, tr("enclosure")), fromMm(gap->value()),
+                                              fromMm(wall->value()), fromMm(height->value()), fromMm(standoff->value())));
+    m_session.notify();
+    m_view->set3d(true);
+    m_view->select({BoardView::Selection::Kind::Part, static_cast<int>(board.parts.size()) - 1});
+}
+
+void MainWindow::insertStl() {
+    const QString path = QFileDialog::getOpenFileName(this, tr("Insert STL Model"), QString(), tr("STL models (*.stl)"));
+    if (path.isEmpty()) {
+        return;
+    }
+    // An STL file does not say what its numbers mean.
+    const QStringList units = {tr("millimetres"), tr("inches"), tr("metres")};
+    bool ok = false;
+    const QString unit = QInputDialog::getItem(this, tr("Insert STL Model"), tr("The numbers in the file are"), units, 0, false, &ok);
+    if (!ok) {
+        return;
+    }
+    const double scale = unit == units[1] ? 25.4 : unit == units[2] ? 1000.0 : 1.0;
+    core::Board& board = m_session.board;
+    core::MechPart part;
+    part.kind = core::MechPart::Kind::Mesh;
+    try {
+        QFile file(path);
+        if (!file.open(QIODevice::ReadOnly)) {
+            throw std::runtime_error(tr("Cannot open %1").arg(path).toStdString());
+        }
+        part.mesh = std::make_shared<std::vector<float>>(io::readStl(file.readAll().toStdString(), scale));
+    } catch (const std::exception& error) {
+        QMessageBox::warning(this, tr("Insert STL Model"), QString::fromUtf8(error.what()));
+        return;
+    }
+    part.name = freeName(board, QFileInfo(path).completeBaseName());
+    part.opacity = 0.6;
+    m_session.checkpoint();
+    board.parts.push_back(part);
+    m_session.notify();
+    m_view->set3d(true);
+    m_view->select({BoardView::Selection::Kind::Part, static_cast<int>(board.parts.size()) - 1});
+    statusBar()->showMessage(tr("%1: %2 triangles. Move it with the mouse or in Properties.")
+                                 .arg(QString::fromStdString(part.name)).arg(part.mesh->size() / 9), 10000);
+}
+
+void MainWindow::addDimension() {
+    core::Board& board = m_session.board;
+    QDialog dialog(this);
+    dialog.setWindowTitle(tr("Dimension"));
+    auto* form = new QFormLayout(&dialog);
+    const auto things = [&](QComboBox* box) {
+        box->addItem(tr("Board"), QStringLiteral("board"));
+        for (const core::Footprint& footprint : board.footprints) {
+            box->addItem(QString::fromStdString(footprint.reference), QStringLiteral("footprint"));
+        }
+        for (const core::MechPart& part : board.parts) {
+            box->addItem(QString::fromStdString(part.name), QStringLiteral("part"));
+        }
+    };
+    const auto edges = [&](QComboBox* box) {
+        box->addItem(tr("Centre"), QStringLiteral("centre"));
+        box->addItem(tr("Low side (left, bottom)"), QStringLiteral("min"));
+        box->addItem(tr("High side (right, top)"), QStringLiteral("max"));
+        box->addItem(tr("Inside of the low wall"), QStringLiteral("inner_min"));
+        box->addItem(tr("Inside of the high wall"), QStringLiteral("inner_max"));
+    };
+    auto* from = new QComboBox(&dialog);
+    auto* fromEdge = new QComboBox(&dialog);
+    auto* to = new QComboBox(&dialog);
+    auto* toEdge = new QComboBox(&dialog);
+    things(from), things(to), edges(fromEdge), edges(toEdge);
+    fromEdge->setCurrentIndex(1);
+    // The selected thing is the one to be placed.
+    const BoardView::Selection selection = m_view->selection();
+    if (selection.kind == BoardView::Selection::Kind::Footprint) {
+        to->setCurrentIndex(1 + selection.index);
+    } else if (selection.kind == BoardView::Selection::Kind::Part) {
+        to->setCurrentIndex(1 + static_cast<int>(board.footprints.size()) + selection.index);
+    } else if (to->count() > 1) {
+        to->setCurrentIndex(1);
+    }
+    auto* axis = new QComboBox(&dialog);
+    axis->addItems({QStringLiteral("X"), QStringLiteral("Y"), tr("Z (height)")});
+    auto* fixed = new QCheckBox(tr("Set the distance now"), &dialog);
+    auto* value = lengthBox(0, -10000, 10000);
+    value->setEnabled(false);
+    connect(fixed, &QCheckBox::toggled, value, &QWidget::setEnabled);
+    form->addRow(tr("From"), from);
+    form->addRow(QString(), fromEdge);
+    form->addRow(tr("To"), to);
+    form->addRow(QString(), toEdge);
+    form->addRow(tr("Along"), axis);
+    form->addRow(fixed, value);
+    form->addRow(new QLabel(tr("A dimension always shows the real distance. Giving it a value moves\n"
+                               "the thing at its To end; the board itself never moves."), &dialog));
+    auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
+    form->addRow(buttons);
+    connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
+    connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+    if (dialog.exec() != QDialog::Accepted) {
+        return;
+    }
+    const auto anchor = [&](QComboBox* thing, QComboBox* edge) {
+        core::DimAnchor result;
+        const QString kind = thing->currentData().toString();
+        result.kind = kind == QStringLiteral("footprint") ? core::DimAnchor::Kind::Footprint
+                      : kind == QStringLiteral("part")    ? core::DimAnchor::Kind::Part
+                                                          : core::DimAnchor::Kind::Board;
+        if (result.kind != core::DimAnchor::Kind::Board) {
+            result.name = thing->currentText().toStdString();
+        }
+        result.edge = edge->currentData().toString().toStdString();
+        return result;
+    };
+    core::Dimension dimension;
+    dimension.from = anchor(from, fromEdge);
+    dimension.to = anchor(to, toEdge);
+    dimension.axis = "xyz"[axis->currentIndex()];
+    for (int n = 1;; ++n) {
+        dimension.name = "D" + std::to_string(n);
+        if (board.findDimension(dimension.name) < 0) {
+            break;
+        }
+    }
+    const core::Board before = board;
+    try {
+        if (fixed->isChecked()) {
+            core::setDimension(board, dimension, value->value());
+        }
+        core::measure(board, dimension);
+    } catch (const std::exception& error) {
+        board = before;
+        QMessageBox::warning(this, tr("Dimension"), QString::fromUtf8(error.what()));
+        return;
+    }
+    board.dimensions.push_back(dimension);
+    m_session.undoStack.push_back(before);
+    m_session.redoStack.clear();
+    if (!board.zones.empty()) {
+        core::fillZones(board);
+    }
+    m_session.notify();
+    m_view->set3d(true);
+    m_view->select({BoardView::Selection::Kind::Dimension, static_cast<int>(board.dimensions.size()) - 1});
+}
+
+void MainWindow::editDimension(int index) {
+    const core::Board& board = m_session.board;
+    if (index < 0 || index >= static_cast<int>(board.dimensions.size())) {
+        return;
+    }
+    double now = 0;
+    try {
+        now = core::measure(board, board.dimensions[index]);
+    } catch (const std::exception&) {
+        return;
+    }
+    bool ok = false;
+    const double wanted = QInputDialog::getDouble(this, tr("Dimension"),
+                                                  tr("%1, distance in mm:").arg(QString::fromStdString(board.dimensions[index].name)),
+                                                  now, -10000, 10000, 3, &ok);
+    if (!ok || wanted == now) {
+        return;
+    }
+    QString error;
+    if (!m_view->setDimensionValue(index, wanted, &error)) {
+        QMessageBox::warning(this, tr("Dimension"), error);
+    }
+}
+
+void MainWindow::checkCollisions() {
+    QStringList lines;
+    std::vector<core::Point> places;
+    for (const core::Collision& collision : core::findCollisions(m_session.board)) {
+        const QString first = collision.first == "board" ? tr("The board") : QString::fromStdString(collision.first);
+        const QString second = collision.second == "board" ? tr("the board") : QString::fromStdString(collision.second);
+        lines << tr("%1 runs into %2").arg(first, second);
+        places.push_back({fromMm(collision.at.x), fromMm(collision.at.y)});
+    }
+    showProblems(lines, places);
+    statusBar()->showMessage(lines.isEmpty() ? tr("Nothing collides.") : tr("Collisions found: %1").arg(lines.size()), 10000);
+}
+
+void MainWindow::editThickness() {
+    bool ok = false;
+    const double mm = QInputDialog::getDouble(this, tr("Board Thickness"), tr("Thickness in mm:"),
+                                              toMm(m_session.board.thickness), 0.1, 10, 2, &ok);
+    if (ok && fromMm(mm) != m_session.board.thickness) {
+        m_session.checkpoint();
+        m_session.board.thickness = fromMm(mm);
+        m_session.notify();
     }
 }
 
