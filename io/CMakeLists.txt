@@ -3,6 +3,7 @@ add_library(ctrlboard_io STATIC
   src/Fabrication.cpp
   src/KicadImport.cpp
   src/Outputs.cpp
+  src/Style.cpp
 )
 add_library(ctrlboard::io ALIAS ctrlboard_io)
 

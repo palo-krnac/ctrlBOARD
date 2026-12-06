@@ -697,12 +697,15 @@ struct Server::Impl {
                 return json{{"airwires", wires}};
             }});
 
-        add("render_svg", {"A picture of the board as SVG: front copper red, back copper blue, missing "
+        add("render_svg", {"A picture of the board as SVG: front copper orange, back copper teal, missing "
                            "connections as dashed lines. Returns the SVG text, or writes it to a file.",
             {{"path", str("File to write. Leave out to get the SVG text back.")},
-             {"airwires", boolean("Draw the missing connections. Default true.")}},
+             {"airwires", boolean("Draw the missing connections. Default true.")},
+             {"colours", {{"type", "string"}, {"enum", {"ctrlboard", "classic"}}, {"description", "Colours of the picture. Default ctrlboard."}}},
+             {"font", str("Font of the texts. Default TGL 0-17.")}},
             {}, false, [this](const json& args) {
                 io::SvgOptions options;
+                options.style = styleOf(args);
                 if (args.contains("airwires")) options.airwires = args["airwires"].get<bool>();
                 return deliver(args, "svg", io::renderSvg(board, options));
             }});
@@ -1086,8 +1089,11 @@ struct Server::Impl {
             }});
 
         add("render_schematic_svg", {"A picture of the schematic as SVG. Returns the SVG text, or writes it to a file.",
-            {{"path", str("File to write. Leave out to get the SVG text back.")}}, {}, false,
-            [this](const json& args) { return deliver(args, "svg", io::renderSchematicSvg(board.schematic)); }});
+            {{"path", str("File to write. Leave out to get the SVG text back.")},
+             {"colours", {{"type", "string"}, {"enum", {"ctrlboard", "classic"}}, {"description", "Colours of the picture. Default ctrlboard."}}},
+             {"font", str("Font of the texts. Default TGL 0-17.")}},
+            {}, false,
+            [this](const json& args) { return deliver(args, "svg", io::renderSchematicSvg(board.schematic, styleOf(args))); }});
 
         add("undo", {"Undo the last edit.", json::object(), {}, false, [this](const json&) {
                 if (!session.undo()) {
@@ -1102,6 +1108,15 @@ struct Server::Impl {
                 }
                 return summary();
             }});
+    }
+
+    // The colours and the font a picture is asked for in.
+    io::DrawingStyle styleOf(const json& args) const {
+        io::DrawingStyle style = io::drawingStyle(text(args, "colours", "ctrlboard"));
+        if (args.contains("font") && !text(args, "font").empty()) {
+            style.font = text(args, "font");
+        }
+        return style;
     }
 
     // Schematic positions land on a 1.27 mm grid, so pins, wires and labels meet exactly.
