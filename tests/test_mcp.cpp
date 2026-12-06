@@ -248,3 +248,37 @@ TEST_CASE("From a KiCad netlist to manufacturing files in one session") {
     REQUIRE(rpc(server, "tools/call", {{"name", "export_placement"}, {"arguments", {{"format", "xml"}}}})["error"]["code"] == -32602);
     callExpectingToolError(server, "netlist_import_kicad", {{"path", folder.file("R_Demo.kicad_mod")}});
 }
+
+TEST_CASE("Poured copper through the MCP tools") {
+    Server server;
+    TempFolder folder;
+    setUp(server, folder);
+
+    const json zones = call(server, "zone_add", {{"net", "GND"}, {"layer", "B.Cu"}});
+    REQUIRE(zones.size() == 1);
+    REQUIRE(zones[0]["net"] == "GND");
+    // R4 is on the back and its ground pad holds the pour from the start.
+    REQUIRE(zones[0]["filled"] == true);
+
+    REQUIRE(call(server, "autoroute")["failed"] == 0);
+    json info = call(server, "board_info");
+    REQUIRE(info["open_connections"] == 0);
+    REQUIRE(info["zones"][0]["filled"] == true);
+    const json check = call(server, "drc_check");
+    INFO(check.dump(1));
+    REQUIRE(check["clean"] == true);
+
+    // Moving a part pours the copper again around its new place; the board
+    // then has open connections but no clearance problem from the pour.
+    call(server, "footprint_update", {{"reference", "R4"}, {"x", 20}, {"y", 12}});
+    for (const json& violation : call(server, "drc_check")["violations"]) {
+        INFO(violation.dump());
+        REQUIRE(violation["message"].get<std::string>().find("zone") == std::string::npos);
+    }
+
+    // A zone on a layer the board does not have, and a missing zone.
+    callExpectingToolError(server, "zone_add", {{"net", "GND"}, {"layer", "In1.Cu"}});
+    callExpectingToolError(server, "zone_remove", {{"index", 3}});
+    REQUIRE(call(server, "zone_remove", {{"index", 0}}).empty());
+    REQUIRE(call(server, "undo")["zones"].size() == 1);
+}

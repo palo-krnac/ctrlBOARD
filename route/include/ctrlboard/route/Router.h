@@ -15,6 +15,8 @@ struct Options {
     // How many times a routed net may be taken out again to let another one
     // through. -1 = ten times the number of nets.
     int maxRipups = -1;
+    // How many times every finished net is routed once more to shorten it.
+    int optimizePasses = 2;
     // Nets to route, by index. Empty = every net that is not complete.
     std::vector<int> nets;
 };
@@ -36,7 +38,8 @@ struct Result {
 };
 
 // Routes the open connections of the board. Tracks and vias that are already
-// there are kept and never moved. Everything the router adds keeps the
+// there are kept and never moved. Poured copper (zones) is poured again
+// around the new tracks, and the pads of its net are joined to it. Everything the router adds keeps the
 // clearance, width and edge rules of the board, so a design rule check of
 // its work comes out clean. Throws std::runtime_error when the board is too
 // large for the chosen grid.

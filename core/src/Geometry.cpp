@@ -53,6 +53,19 @@ Vec2 Shape::max() const {
     return {std::max(a.x, b.x) + r, std::max(a.y, b.y) + r};
 }
 
+bool insidePolygon(Vec2 point, const std::vector<Point>& polygon) {
+    bool inside = false;
+    for (std::size_t i = 0, j = polygon.size() - 1; i < polygon.size(); j = i++) {
+        const Vec2 a = toVec(polygon[i]);
+        const Vec2 b = toVec(polygon[j]);
+        if ((a.y > point.y) != (b.y > point.y) &&
+            point.x < (b.x - a.x) * (point.y - a.y) / (b.y - a.y) + a.x) {
+            inside = !inside;
+        }
+    }
+    return inside;
+}
+
 double pointSegmentDistance(Vec2 p, Vec2 a, Vec2 b) {
     const double dx = b.x - a.x;
     const double dy = b.y - a.y;
