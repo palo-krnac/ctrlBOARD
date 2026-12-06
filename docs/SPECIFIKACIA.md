@@ -140,7 +140,8 @@ Doska je v 3D tá istá doska ako v 2D, nie zvláštny prehliadač: jedno tlači
 
 Teraz:
 
-- Telesá súčiastok: kváder nad plôškami s výškou súčiastky. Výška je z poľa súčiastky, inak odhad podľa druhu puzdra.
+- Doska a súčiastky vyzerajú ako v skutočnosti: zelená maska, pocínované plôšky, biela potlač, farby súčiastok podľa druhu (odhadnuté z označenia, názvu puzdra a tvaru plôšok).
+- Telesá súčiastok pre kolízie: kváder nad plôškami s výškou súčiastky. Výška je z poľa súčiastky, inak odhad podľa druhu puzdra.
 - Mechanické diely, ktoré sa v 2D nezobrazujú a nejdú do výrobných podkladov: kváder, krabička na mieru doske (vanička otvorená zhora) a model zo súboru STL. Dajú sa spriehľadniť.
 - Kóty medzi doskou, súčiastkami a dielmi v osiach X, Y a Z, od stredu, od hrany alebo od vnútra steny krabičky. Kóta vždy ukazuje skutočnú vzdialenosť; keď dostane hodnotu, presunie vec na svojom konci. Doska sa nehýbe nikdy.
 - Kontrola kolízií: telesá súčiastok navzájom, so stenami a dnom krabičky, s trojuholníkmi modelu STL; doska, ktorá sa do krabičky nezmestí.

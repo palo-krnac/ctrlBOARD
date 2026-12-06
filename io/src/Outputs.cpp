@@ -225,12 +225,40 @@ SchematicFrame schematicFrame(const Schematic& schematic) {
         minX = minY = 0;
         maxX = maxY = 50e6;
     }
-    const double margin = 8e6;
-    minX -= margin; minY -= margin; maxX += margin; maxY += margin;
+    // Room for the border of the sheet, and below for its title block.
+    const double margin = 10e6;
+    minX -= margin; minY -= margin + 12e6; maxX += margin; maxY += margin;
+    // A sheet is never narrower than its title block.
+    if (maxX - minX < 90e6) {
+        const double grow = (90e6 - (maxX - minX)) / 2;
+        minX -= grow; maxX += grow;
+    }
     return {minX, minY, maxX, maxY};
 }
 
-std::string renderSchematicSvg(const Schematic& schematic, const DrawingStyle& style) {
+namespace {
+
+// Tint of a symbol body by the kind of part its reference names.
+std::string bodyTint(const SchSymbol& symbol, const DrawingStyle& style) {
+    if (!style.tintByKind) {
+        return style.symbolFill;
+    }
+    std::string prefix;
+    for (char c : symbol.reference) {
+        if (!std::isalpha(static_cast<unsigned char>(c))) break;
+        prefix += static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
+    }
+    if (prefix == "R" || prefix == "C" || prefix == "L" || prefix == "FB" || prefix == "F") return "#fde8c2";  // passives: amber
+    if (prefix == "D" || prefix == "LED") return "#ffd6cf";                                                    // diodes: red
+    if (prefix == "Q" || prefix == "T") return "#e6dcff";                                                      // transistors: violet
+    if (prefix == "J" || prefix == "P" || prefix == "X" || prefix == "CN" || prefix == "TP") return "#d3f2dc";  // connectors: green
+    if (prefix == "SW" || prefix == "S" || prefix == "K" || prefix == "Y") return "#fff3a8";                    // switches, crystals: yellow
+    return style.symbolFill;                                                                                   // chips: blue
+}
+
+}  // namespace
+
+std::string renderSchematicSvg(const Schematic& schematic, const DrawingStyle& style, const std::string& title) {
     const SchematicFrame frame = schematicFrame(schematic);
     const double minX = frame.minX, minY = frame.minY, maxX = frame.maxX, maxY = frame.maxY;
     const auto X = [&](Coord x) { return number((static_cast<double>(x) - minX) / 1e6); };
@@ -243,7 +271,19 @@ std::string renderSchematicSvg(const Schematic& schematic, const DrawingStyle& s
         << "\" viewBox=\"0 0 " << number(width) << ' ' << number(height) << "\" font-family=\"" << style.fontFamily() << "\">\n"
         << "<rect width=\"100%\" height=\"100%\" fill=\"" << style.paper << "\"/>\n";
 
-    svg << "<g id=\"wires\" stroke=\"" << style.wire << "\" stroke-width=\"0.25\" stroke-linecap=\"round\">\n";
+    // The sheet: a border, and a title block in the lower right corner.
+    svg << "<g id=\"sheet\" fill=\"none\" stroke=\"" << style.frame << "\">\n"
+        << "<rect x=\"2\" y=\"2\" width=\"" << number(width - 4) << "\" height=\"" << number(height - 4) << "\" stroke-width=\"0.5\"/>\n"
+        << "<rect x=\"3\" y=\"3\" width=\"" << number(width - 6) << "\" height=\"" << number(height - 6) << "\" stroke-width=\"0.15\"/>\n"
+        << "<rect x=\"" << number(width - 73) << "\" y=\"" << number(height - 13) << "\" width=\"70\" height=\"10\" stroke-width=\"0.3\" fill=\"" << style.paper << "\"/>\n"
+        << "<line x1=\"" << number(width - 25) << "\" y1=\"" << number(height - 13) << "\" x2=\"" << number(width - 25) << "\" y2=\"" << number(height - 3) << "\" stroke-width=\"0.15\"/>\n"
+        << "</g>\n"
+        << "<g id=\"title\" fill=\"" << style.frame << "\">\n"
+        << "<text x=\"" << number(width - 71) << "\" y=\"" << number(height - 6.2) << "\" font-size=\"3.2\" font-weight=\"bold\">" << xml(title) << "</text>\n"
+        << "<text x=\"" << number(width - 23) << "\" y=\"" << number(height - 7.1) << "\" font-size=\"2.6\" font-weight=\"bold\" fill=\"" << style.pin << "\">ctrlBOARD</text>\n"
+        << "</g>\n";
+
+    svg << "<g id=\"wires\" stroke=\"" << style.wire << "\" stroke-width=\"0.3\" stroke-linecap=\"round\">\n";
     for (const SchWire& wire : schematic.wires) {
         svg << "<line x1=\"" << X(wire.a.x) << "\" y1=\"" << Y(wire.a.y) << "\" x2=\"" << X(wire.b.x) << "\" y2=\"" << Y(wire.b.y) << "\"/>\n";
     }
@@ -269,21 +309,25 @@ std::string renderSchematicSvg(const Schematic& schematic, const DrawingStyle& s
     svg << "<g id=\"junctions\" fill=\"" << style.wire << "\">\n";
     for (const auto& [at, count] : ends) {
         if (count >= 3) {
-            svg << "<circle cx=\"" << X(at.first) << "\" cy=\"" << Y(at.second) << "\" r=\"0.45\"/>\n";
+            svg << "<circle cx=\"" << X(at.first) << "\" cy=\"" << Y(at.second) << "\" r=\"0.55\"/>\n";
         }
     }
     svg << "</g>\n";
 
-    svg << "<g id=\"symbols\" stroke=\"" << style.symbol << "\" stroke-width=\"0.25\" fill=\"none\" stroke-linecap=\"round\">\n";
+    svg << "<g id=\"symbols\" stroke=\"" << style.symbol << "\" stroke-width=\"0.3\" fill=\"none\" stroke-linecap=\"round\" stroke-linejoin=\"round\">\n";
     for (const SchSymbol& symbol : schematic.symbols) {
+        const std::string tint = bodyTint(symbol, style);
+        if (symbol.symbol.power) {
+            svg << "<g stroke=\"" << style.power << "\" stroke-width=\"0.4\">\n";
+        }
         for (const SymbolGraphic& graphic : symbol.symbol.graphics) {
             const Point a = symbolPoint(symbol, graphic.a);
             const Point b = symbolPoint(symbol, graphic.b);
-            const std::string fill = graphic.filled ? " fill=\"" + style.symbol + "\"" : std::string();
+            const std::string fill = graphic.filled ? " fill=\"" + (symbol.symbol.power ? style.power : style.symbol) + "\"" : std::string();
             if (graphic.kind == SymbolGraphic::Kind::Line) {
                 svg << "<line x1=\"" << X(a.x) << "\" y1=\"" << Y(a.y) << "\" x2=\"" << X(b.x) << "\" y2=\"" << Y(b.y) << "\"/>\n";
             } else if (graphic.kind == SymbolGraphic::Kind::Rect) {
-                svg << "<rect" << (graphic.filled ? fill : " fill=\"" + style.symbolFill + "\"") << " x=\"" << X(std::min(a.x, b.x)) << "\" y=\""
+                svg << "<rect" << (graphic.filled ? fill : " fill=\"" + tint + "\"") << " rx=\"0.4\" x=\"" << X(std::min(a.x, b.x)) << "\" y=\""
                     << Y(std::max(a.y, b.y)) << "\" width=\"" << number(toMm(std::abs(b.x - a.x))) << "\" height=\""
                     << number(toMm(std::abs(b.y - a.y))) << "\"/>\n";
             } else {
@@ -304,7 +348,13 @@ std::string renderSchematicSvg(const Schematic& schematic, const DrawingStyle& s
                 default: local.y -= pin.length; break;
             }
             const Point to = symbolPoint(symbol, local);
-            svg << "<line x1=\"" << X(from.x) << "\" y1=\"" << Y(from.y) << "\" x2=\"" << X(to.x) << "\" y2=\"" << Y(to.y) << "\"/>\n";
+            const std::string& colour = symbol.symbol.power ? style.power : style.pin;
+            svg << "<line stroke=\"" << colour << "\" x1=\"" << X(from.x) << "\" y1=\"" << Y(from.y) << "\" x2=\"" << X(to.x) << "\" y2=\"" << Y(to.y) << "\"/>\n";
+            // The end a wire joins.
+            svg << "<circle stroke=\"none\" fill=\"" << colour << "\" cx=\"" << X(from.x) << "\" cy=\"" << Y(from.y) << "\" r=\"0.32\"/>\n";
+        }
+        if (symbol.symbol.power) {
+            svg << "</g>\n";
         }
     }
     svg << "</g>\n";
@@ -325,16 +375,16 @@ std::string renderSchematicSvg(const Schematic& schematic, const DrawingStyle& s
         // two-pin parts (resistors, capacitors, diodes) do not need them.
         const bool box = symbol.symbol.pins.size() > 2 || right - left > 6'000'000;
         if (symbol.symbol.power) {
-            svg << "<text text-anchor=\"middle\" x=\"" << X(symbol.position.x) << "\" y=\""
+            svg << "<text font-weight=\"bold\" fill=\"" << style.power << "\" text-anchor=\"middle\" x=\"" << X(symbol.position.x) << "\" y=\""
                 << (symbol.symbol.name == "GND" ? number((maxY - static_cast<double>(bottom)) / 1e6 + 1.6) : number((maxY - static_cast<double>(top)) / 1e6 - 0.5))
                 << "\">" << xml(symbol.value) << "</text>\n";
         } else if (box) {
-            svg << "<text x=\"" << X(left) << "\" y=\"" << number((maxY - static_cast<double>(top)) / 1e6 - 0.6) << "\" font-weight=\"bold\">"
+            svg << "<text x=\"" << X(left) << "\" y=\"" << number((maxY - static_cast<double>(top)) / 1e6 - 0.6) << "\" font-size=\"1.8\" font-weight=\"bold\" fill=\"" << style.reference << "\">"
                 << xml(symbol.reference) << "</text>\n";
             svg << "<text x=\"" << X(left) << "\" y=\"" << number((maxY - static_cast<double>(bottom)) / 1e6 + 1.8) << "\">" << xml(symbol.value) << "</text>\n";
         } else {
             svg << "<text x=\"" << number((static_cast<double>(right) - minX) / 1e6 + 0.8) << "\" y=\"" << number((maxY - static_cast<double>(symbol.position.y)) / 1e6 - 0.3)
-                << "\" font-weight=\"bold\">" << xml(symbol.reference) << "</text>\n";
+                << "\" font-size=\"1.8\" font-weight=\"bold\" fill=\"" << style.reference << "\">" << xml(symbol.reference) << "</text>\n";
             svg << "<text x=\"" << number((static_cast<double>(right) - minX) / 1e6 + 0.8) << "\" y=\"" << number((maxY - static_cast<double>(symbol.position.y)) / 1e6 + 1.5)
                 << "\">" << xml(symbol.value) << "</text>\n";
         }
@@ -390,17 +440,27 @@ std::string renderSchematicSvg(const Schematic& schematic, const DrawingStyle& s
         }
         const double x = (static_cast<double>(label.at.x) - minX) / 1e6;
         const double y = (maxY - static_cast<double>(label.at.y)) / 1e6;
-        svg << "<circle cx=\"" << number(x) << "\" cy=\"" << number(y) << "\" r=\"0.3\"/>\n";
+        // The name sits on a flag that points at the place it names.
+        const double w = static_cast<double>(label.net.size()) * 0.95 + 1.4, h = 1.15;
+        const auto flag = [&](double tip, double from, double to) {  // level flag: tip at x, body between from and to
+            svg << "<polygon points=\"" << number(tip) << ',' << number(y) << ' ' << number(from) << ',' << number(y - h) << ' '
+                << number(to) << ',' << number(y - h) << ' ' << number(to) << ',' << number(y + h) << ' ' << number(from) << ','
+                << number(y + h) << "\"/>\n"
+                << "<text fill=\"" << style.labelText << "\" font-weight=\"bold\" text-anchor=\"middle\" x=\"" << number((from + to) / 2)
+                << "\" y=\"" << number(y + 0.5) << "\">";
+        };
         if (away == 180) {
-            svg << "<text text-anchor=\"end\" x=\"" << number(x - 0.6) << "\" y=\"" << number(y + 0.5) << "\">";
-        } else if (away == 0) {
-            svg << "<text x=\"" << number(x + 0.6) << "\" y=\"" << number(y + 0.5) << "\">";
-        } else if (away == 90) {
-            svg << "<text text-anchor=\"middle\" x=\"" << number(x) << "\" y=\"" << number(y - 0.7) << "\">";
-        } else if (away == 270) {
-            svg << "<text text-anchor=\"middle\" x=\"" << number(x) << "\" y=\"" << number(y + 1.8) << "\">";
+            flag(x, x - 1.0, x - 1.0 - w);
+        } else if (away == 90 || away == 270) {
+            const double middle = away == 90 ? y - 2.6 : y + 2.6;
+            svg << "<line stroke=\"" << style.label << "\" stroke-width=\"0.3\" x1=\"" << number(x) << "\" y1=\"" << number(y) << "\" x2=\""
+                << number(x) << "\" y2=\"" << number(middle) << "\"/>\n"
+                << "<rect rx=\"0.4\" x=\"" << number(x - w / 2) << "\" y=\"" << number(middle - h) << "\" width=\"" << number(w)
+                << "\" height=\"" << number(2 * h) << "\"/>\n"
+                << "<text fill=\"" << style.labelText << "\" font-weight=\"bold\" text-anchor=\"middle\" x=\"" << number(x) << "\" y=\""
+                << number(middle + 0.5) << "\">";
         } else {
-            svg << "<text x=\"" << number(x + 0.5) << "\" y=\"" << number(y - 0.5) << "\">";
+            flag(x, x + 1.0, x + 1.0 + w);
         }
         svg << xml(label.net) << "</text>\n";
     }
