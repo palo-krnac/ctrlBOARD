@@ -1,0 +1,142 @@
+# ctrlBOARD: špecifikácia
+
+Verzia dokumentu: 0.1 (december 2026). Dokument sa mení spolu s programom.
+
+## 1. Cieľ
+
+ctrlBOARD je bezplatný open-source program na návrh plošných spojov pre Windows, Linux a macOS. Od podobných programov sa líši dvoma vecami, ktoré sú v jadre od prvého dňa:
+
+1. **Autorouter**, ktorý prepojí všetko, čo sa pri daných vrstvách a pravidlách prepojiť dá, a jeho výsledok vždy prejde kontrolou pravidiel.
+2. **Server MCP**, cez ktorý AI agent ovláda program úplne: čo sa dá urobiť myšou, dá sa urobiť aj nástrojom MCP.
+
+Program patrí do rodiny s ctrl3D (strojársky CAD) a zdieľa s ním technológiu, vzhľad a spôsob ovládania.
+
+### Čo znamená „stopercentný“ autorouter
+
+Žiadny router nevie prepojiť dosku, ktorá sa pri daných vrstvách, rozmiestnení a pravidlách fyzicky prepojiť nedá. Záväzok ctrlBOARD je preto tento:
+
+- prepojí každý spoj, pre ktorý cesta existuje, aj za cenu vytrhnutia a nového ťahania iných spojov;
+- nikdy nevyrobí chybu DRC;
+- pri každom spoji, ktorý ostal, povie, ktorý vývod sa nepodarilo dosiahnuť a prečo, aby agent alebo človek vedel, čo zmeniť (posunúť súčiastku, pridať vrstvu, zúžiť cestu) a spustiť router znova.
+
+## 2. Zásady
+
+- **Open source, zadarmo.** Licencia GPL-3.0.
+- **C++20, Qt 6, CMake**, rovnako ako ctrl3D. Jadro (model, router, DRC, MCP) Qt nepoužíva, takže beží aj bez okna a dá sa testovať samostatne.
+- **Vrstvy.** Vyššia vrstva volá len vrstvy pod sebou: `core` → `io`, `drc`, `route` → `mcp` → `cli`, `app`.
+- **Presnosť.** Všetky dĺžky sú celé nanometre. V rozhraní MCP a v okne sú milimetre (neskôr aj palce a mily).
+- **Súradnice.** X doprava, Y hore, uhly proti smeru hodinových ručičiek. Zhoduje sa to s výrobnými súbormi aj s ctrl3D.
+- **Jeden zdroj pravdy o medi.** DRC, prepojenosť aj router počítajú s tým istým zoznamom presných obrysov medi (`core/Copper.h`), takže sa nemôžu rozísť v tom, kde meď je.
+- **Čitateľné súbory.** Doska aj knižnica sú textový JSON: dá sa porovnávať v Gite a číta ho aj iný program.
+- **Jazyk.** Zdrojový kód a texty okna po anglicky; slovenčina a ďalšie európske jazyky ako preklady (rovnaký systém ako ctrl3D).
+- **Ikony.** Tabler, čiernobiele.
+
+## 3. Model dosky
+
+| Objekt | Vlastnosti |
+| --- | --- |
+| Doska | názov, počet medených vrstiev (1 až 32), obrys (uzavretý mnohouholník), pravidlá |
+| Sieť | názov, voliteľná vlastná šírka cesty |
+| Puzdro (súčiastka) | označenie, hodnota, názov v knižnici, poloha, otočenie, strana, „neosadzovať“, polia pre kusovník, vývody |
+| Vývod | názov, typ (SMD, s otvorom, montážny otvor), tvar (kruh, obdĺžnik, ovál), poloha v puzdre, rozmer, otočenie, vŕtanie, sieť |
+| Cesta | sieť, vrstva, začiatok, koniec, šírka |
+| Prekov | sieť, poloha, priemer, vŕtanie; spája všetky vrstvy |
+| Pravidlá | izolačná vzdialenosť, šírka cesty, priemer a vŕtanie prekovu, odstup od okraja, najmenšia šírka a vŕtanie |
+
+Pribudne (pozri plán): rozliata meď, slepé a pochované prekovy, triedy sietí, diferenciálne páry, nespájkovacia maska, pasta, potlač, zakázané oblasti, 3D modely.
+
+## 4. Knižnice
+
+- ctrlBOARD má **vlastný formát knižníc** (`.ctrllib`). Knižnice KiCadu sa **raz naimportujú** a ďalej žijú vo vlastnom formáte.
+- Importuje sa: puzdrá (`.kicad_mod`, priečinky `.pretty`) — hotové pre vývody; pribudne potlač, obrys súčiastky, symboly (`.kicad_sym`) a 3D modely (STEP, WRL) s posunom a otočením.
+- Editor puzdier a symbolov sa bude ovládať podobne, ako sú používatelia zvyknutí z KiCadu.
+- Súčiastka v knižnici nesie aj údaje pre kusovník: výrobca, MPN, dodávateľ a jeho objednávacie číslo.
+
+## 5. Autorouter
+
+### Teraz (M0)
+
+- Mriežka (predvolene 0,1 mm), osem smerov, všetky medené vrstvy, prekovy cez celú dosku.
+- Pre každú sieť sa do mriežky zapíšu prekážky zväčšené o izolačnú vzdialenosť a polovicu šírky cesty. Zväčšenie počíta aj s tým, že cesta medzi dvoma bodmi mriežky môže byť k prekážke o kúsok bližšie než v bodoch samotných, preto výsledok dodrží pravidlo presne.
+- Hľadanie cesty A* od celého už prepojeného stromu siete k najbližšiemu neprepojenému ostrovu; cena zahŕňa dĺžku, zákruty a prekovy.
+- Vývody a konce ručných ciest mimo mriežky sa pripoja krátkym úsekom, ktorý sa overí presným výpočtom.
+- Prekov sa nedáva do SMD vývodu.
+- Ručne nakreslené cesty a prekovy sa nemenia a router na ne nadväzuje.
+- Poradie: najprv krátke spoje. Keď spoj neprejde, pretiahne sa cez hotové spoje tohto behu, tie sa vytrhnú a zaradia znova.
+- Neprepojený spoj sa vráti s dôvodom.
+
+### Ďalej
+
+1. **Vyjednávané preťaženie** (všetky siete sa ťahajú naraz a o sporné miesta „licitujú“): podstatne vyššia úspešnosť na hustých doskách než vytrhávanie po jednom.
+2. **Rozliata meď** pre GND a napájanie, aby sa tieto siete neťahali cestami.
+3. **Uhladenie**: skrátenie, odstránenie zbytočných zákrut a prekovov, striktné uhly 45°.
+4. **Triedy sietí**: šírka, izolácia a prekov podľa triedy; napájanie hrubšie.
+5. **Vyvedenie z BGA a jemných puzdier** (fanout), slepé a pochované prekovy.
+6. **Diferenciálne páry**, dorovnanie dĺžok, riadená impedancia.
+7. **Rýchlosť**: priebežná aktualizácia mriežky namiesto prepočtu pre každú sieť, viac vlákien.
+8. **Interaktívny router** v okne: cesta pri ťahaní odtláča alebo obchádza ostatné.
+9. Voliteľne externý router cez súbory DSN/SES.
+
+## 6. Kontrola pravidiel (DRC)
+
+Teraz: izolačná vzdialenosť, skrat, odstup medi od okraja, meď mimo dosky, najmenšia šírka cesty, najmenšie vŕtanie prekovu, chýbajúce spoje.
+
+Ďalej: otvor k otvoru, otvor k medi, prstenec prekovu, maska a pasta, potlač cez vývody, kolízie obrysov súčiastok, pravidlá podľa triedy siete a oblasti, hotové profily výrobcov dosiek.
+
+## 7. MCP
+
+- Server beží v `ctrlboard-cli mcp` (stdio, JSON-RPC 2.0) a neskôr aj priamo v otvorenej aplikácii, takže agent a človek pracujú na tej istej doske.
+- Každá úprava ide cez tie isté vratné príkazy ako v okne. Úprava, ktorá zlyhá, nezmení nič.
+- Chyby sú písané pre agenta: čo je zle a čo urobiť inak.
+- Agent dosku aj vidí: `render_svg` vráti obrázok, `drc_check` a `airwires` štruktúrovaný stav.
+- Zoznam nástrojov je v README. Pribudnú: import netlistu, rozliata meď, triedy sietí, automatické rozmiestnenie, výrobné výstupy, obrázok PNG.
+
+## 8. Výstupy
+
+### Kusovník (BOM)
+
+Teraz: CSV, rovnaké súčiastky zoskupené (hodnota, puzdro, výrobca, MPN, dodávateľ, objednávacie číslo), označenia zoradené prirodzene (R2 pred R10), neosadzované súčiastky zvlášť s príznakom DNP.
+
+Ďalej: varianty osadenia, kontrola chýbajúcich MPN, export XLSX, šablóny pre výrobcov a dodávateľov, ceny a dostupnosť od dodávateľov.
+
+### Osadzovací automat
+
+Teraz: CSV so stredom súčiastky v mm, otočením a stranou; len osadzované SMD súčiastky.
+
+Ďalej: formát dohodnutý s riadiacim softvérom osadzovacieho automatu (samostatný program), korekcia otočenia podľa puzdra, referenčné značky (fiducials), panel.
+
+### Výroba dosky
+
+Ďalej (M1): Gerber X2 pre všetky vrstvy (meď, maska, pasta, potlač, obrys), vŕtanie Excellon, netlist IPC-D-356 na elektrický test, ZIP pripravený pre výrobcu.
+
+### 3D
+
+STEP osadenej dosky pre ctrl3D; opačným smerom obrys dosky a montážne otvory z ctrl3D.
+
+## 9. Aplikácia (Qt 6)
+
+- Jedno okno: plátno dosky, po stranách ukotviteľné panely (vlastnosti vybraného objektu, vrstvy, siete, chyby DRC).
+- Vlastnosti sa menia priamo v paneli, bez dialógov.
+- Prepínanie 2D a 3D v tom istom okne.
+- Plátno kreslené grafickou kartou; 3D náhľad, nastavenia, farebné schémy, skratky a preklady spoločné s ctrl3D.
+- Klávesové skratky nastaviteľné, s hotovými predvoľbami pre ľudí zvyknutých na iné programy.
+- Inštalátory pre Windows, Linux a macOS.
+
+## 10. Plán
+
+| Míľnik | Obsah |
+| --- | --- |
+| **M0** (hotové) | Jadro, súbory, import puzdier z KiCadu, autorouter s vytrhávaním, DRC, MCP, SVG, BOM, osadzovací súbor, testy, CI. |
+| **M1** | Výrobné výstupy (Gerber, Excellon), import netlistu, rozliata meď, triedy sietí, vyjednávaný router a uhladenie ciest, maska, pasta, potlač. |
+| **M2** | Aplikácia: plátno, panely, výber, ručné a interaktívne ťahanie ciest, MCP nad otvorenou doskou, inštalátor pre Windows. |
+| **M3** | Editor puzdier, import symbolov a 3D modelov, 3D náhľad, STEP pre ctrl3D. |
+| **M4** | Editor schém, diferenciálne páry, dĺžky, BGA, automatické rozmiestnenie. |
+
+## 11. Známe obmedzenia M0
+
+- Prekovy sú len cez celú dosku a majú jeden rozmer z pravidiel.
+- Obdĺžnikový vývod otočený inak než o násobok 90° sa počíta ako kruh okolo neho (bezpečné, ale zaberá viac miesta). Zaoblený obdĺžnik sa počíta ako obdĺžnik.
+- Bez rozliatej medi sa GND a napájanie ťahajú cestami.
+- Router prepočíta mriežku pre každú sieť, takže na veľkých doskách je pomalý.
+- Z KiCadu sa zatiaľ importujú len vývody puzdier.
+- Aplikácia s oknom ešte nie je; dosku ukáže `render_svg`.

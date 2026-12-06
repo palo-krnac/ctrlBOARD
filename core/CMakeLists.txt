@@ -1,0 +1,11 @@
+add_library(ctrlboard_core STATIC
+  src/Geometry.cpp
+  src/Board.cpp
+  src/Copper.cpp
+)
+add_library(ctrlboard::core ALIAS ctrlboard_core)
+
+target_include_directories(ctrlboard_core PUBLIC include)
+target_compile_definitions(ctrlboard_core PUBLIC
+  CTRLBOARD_VERSION="${PROJECT_VERSION}"
+)
