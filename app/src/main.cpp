@@ -39,6 +39,8 @@ int main(int argc, char* argv[]) {
     parser.addOption(screenshot);
     QCommandLineOption schematic("schematic", "Start on the schematic tab.");
     parser.addOption(schematic);
+    QCommandLineOption library("library", "Start in the library editor on the part <name>.", "name");
+    parser.addOption(library);
     QCommandLineOption solid("3d", "Start in the 3D view.");
     parser.addOption(solid);
     parser.process(app);
@@ -56,6 +58,9 @@ int main(int argc, char* argv[]) {
         window.showSchematic();
     }
     window.show();
+    if (parser.isSet(library)) {
+        window.showLibrary(parser.value(library));
+    }
     if (parser.isSet(solid)) {
         window.boardView()->set3d(true);
     }

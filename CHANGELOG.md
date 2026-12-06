@@ -4,6 +4,11 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ## Nevydané
 
+### Editor knižníc
+- Záložka Knižnica: editor puzdier (plôšky v tabuľke aj ťahaním, vzory: rad, dva rady, štyri strany) a symbolov (vývody, kresba, obdĺžnik zo zoznamu vývodov), polia súčiastky.
+- Vlastná knižnica používateľa v samostatnom súbore; pribalené knižnice sa nemenia, úprava ich súčiastky uloží vlastnú verziu.
+- MCP: `footprint_define`, `library_save` s voľbou `own_only`.
+
 ### Vzhľad
 - 3D ako naozaj: zelená doska s béžovou hranou, meď pod maskou, pocínované plôšky, biela potlač okolo súčiastok.
 - Súčiastky vo farbách ako v skutočnosti: čierne rezistory s pocínovanými koncami, béžové keramické a žlté tantalové kondenzátory, čierne puzdrá čipov s vývodmi a značkou vývodu 1, moduly s kovovým krytom, lišty so zlatými kolíkmi, farebné LED.

@@ -485,3 +485,36 @@ TEST_CASE("An agent builds the board into an enclosure with dimensions") {
     call(server, "mech_remove", {{"name", "lid"}});
     REQUIRE(call(server, "mech_list")["parts"].size() == 1);
 }
+
+TEST_CASE("An agent makes its own footprint and keeps it in a library file") {
+    Server server;
+    json pads = json::array();
+    for (int i = 0; i < 3; ++i) {
+        pads.push_back({{"name", i + 1}, {"x", -0.95 + 0.95 * i}, {"y", -1.1}, {"width", 0.6}, {"height", 1.0}});
+    }
+    pads.push_back({{"name", "4"}, {"x", 0}, {"y", 1.1}, {"width", 0.6}, {"height", 1.0}});
+    pads.push_back({{"name", "MH"}, {"type", "mechanical"}, {"shape", "circle"}, {"x", 3}, {"y", 0}, {"width", 1.2}, {"height", 1.2}, {"drill", 1.2}});
+    const json made = call(server, "footprint_define", {{"name", "MY_SOT"}, {"pads", pads}, {"height", 1.1},
+                                                        {"fields", {{"manufacturer", "ACME"}}}});
+    REQUIRE(made["pads"] == 5);
+    REQUIRE(callExpectingToolError(server, "footprint_define",
+                                   {{"name", "BAD"}, {"pads", json::array({{{"type", "through_hole"}, {"x", 0}, {"y", 0}, {"width", 1}, {"height", 1}}})}})
+                .find("drill") != std::string::npos);
+
+    call(server, "board_new", {{"width", 20}, {"height", 20}});
+    const json placed = call(server, "footprint_place", {{"footprint", "MY_SOT"}, {"reference", "Q1"}, {"x", 10}, {"y", 10}});
+    REQUIRE(placed["pads"].size() == 5);
+    REQUIRE(placed["fields"]["manufacturer"] == "ACME");
+
+    // Only the user's own parts go into the user's file.
+    call(server, "symbol_define", {{"name", "MY_SYM"}, {"pins", json::array({{{"number", "1"}, {"name", "A"}}})}});
+    TempFolder folder;
+    const std::string path = (folder.path / "own.ctrllib").string();
+    const json saved = call(server, "library_save", {{"path", path}, {"own_only", true}});
+    REQUIRE(saved["footprints"] == 1);
+    REQUIRE(saved["symbols"] == 1);
+    ctrlboard::mcp::Session other;
+    REQUIRE(other.loadOwnLibrary(path));
+    REQUIRE(other.ownFootprints.count("MY_SOT") == 1);
+    REQUIRE(other.library.at("MY_SOT").height == ctrlboard::core::fromMm(1.1));
+}
