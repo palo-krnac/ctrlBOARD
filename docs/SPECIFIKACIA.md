@@ -1,6 +1,6 @@
 # ctrlBOARD: špecifikácia
 
-Verzia dokumentu: 0.1 (december 2026). Dokument sa mení spolu s programom.
+Verzia dokumentu: 0.2 (december 2026). Dokument sa mení spolu s programom.
 
 ## 1. Cieľ
 
@@ -43,7 +43,7 @@ Program patrí do rodiny s ctrl3D (strojársky CAD) a zdieľa s ním technológi
 | Prekov | sieť, poloha, priemer, vŕtanie; spája všetky vrstvy |
 | Pravidlá | izolačná vzdialenosť, šírka cesty, priemer a vŕtanie prekovu, odstup od okraja, najmenšia šírka a vŕtanie |
 
-Pribudne (pozri plán): rozliata meď, slepé a pochované prekovy, triedy sietí, diferenciálne páry, nespájkovacia maska, pasta, potlač, zakázané oblasti, 3D modely.
+Pribudne (pozri plán): schéma, rozliata meď, slepé a pochované prekovy, triedy sietí, diferenciálne páry, nespájkovacia maska, pasta, potlač, zakázané oblasti, 3D modely.
 
 ## 4. Knižnice
 
@@ -89,7 +89,7 @@ Teraz: izolačná vzdialenosť, skrat, odstup medi od okraja, meď mimo dosky, n
 - Každá úprava ide cez tie isté vratné príkazy ako v okne. Úprava, ktorá zlyhá, nezmení nič.
 - Chyby sú písané pre agenta: čo je zle a čo urobiť inak.
 - Agent dosku aj vidí: `render_svg` vráti obrázok, `drc_check` a `airwires` štruktúrovaný stav.
-- Zoznam nástrojov je v README. Pribudnú: import netlistu, rozliata meď, triedy sietí, automatické rozmiestnenie, výrobné výstupy, obrázok PNG.
+- Zoznam nástrojov je v README. Pribudnú: rozliata meď, triedy sietí, automatické rozmiestnenie, schéma, obrázok PNG.
 
 ## 8. Výstupy
 
@@ -101,13 +101,15 @@ Teraz: CSV, rovnaké súčiastky zoskupené (hodnota, puzdro, výrobca, MPN, dod
 
 ### Osadzovací automat
 
-Teraz: CSV so stredom súčiastky v mm, otočením a stranou; len osadzované SMD súčiastky.
+Teraz: CSV so stredom súčiastky v mm, otočením a stranou; a súbor `.pos` pre OpenPnP (File → Import Board → KiCAD .pos), horná a dolná strana zvlášť. Len osadzované SMD súčiastky.
 
-Ďalej: formát dohodnutý s riadiacim softvérom osadzovacieho automatu (samostatný program), korekcia otočenia podľa puzdra, referenčné značky (fiducials), panel.
+Ďalej: korekcia otočenia podľa puzdra, referenčné značky (fiducials), panel, priamy formát pre vlastný riadiaci softvér osadzovacieho automatu.
 
 ### Výroba dosky
 
-Ďalej (M1): Gerber X2 pre všetky vrstvy (meď, maska, pasta, potlač, obrys), vŕtanie Excellon, netlist IPC-D-356 na elektrický test, ZIP pripravený pre výrobcu.
+Teraz: Gerber (RS-274X s atribútmi X2) pre medené vrstvy, nespájkovaciu masku, pastu a obrys; vŕtanie Excellon, pokovené a nepokovené otvory zvlášť. Súbory sú overené nezávislým čítačom formátu Gerber.
+
+Ďalej: potlač, netlist IPC-D-356 na elektrický test, ZIP pripravený pre výrobcu, nastaviteľné zväčšenie masky a zmenšenie pasty.
 
 ### 3D
 
@@ -127,16 +129,18 @@ STEP osadenej dosky pre ctrl3D; opačným smerom obrys dosky a montážne otvory
 | Míľnik | Obsah |
 | --- | --- |
 | **M0** (hotové) | Jadro, súbory, import puzdier z KiCadu, autorouter s vytrhávaním, DRC, MCP, SVG, BOM, osadzovací súbor, testy, CI. |
-| **M1** | Výrobné výstupy (Gerber, Excellon), import netlistu, rozliata meď, triedy sietí, vyjednávaný router a uhladenie ciest, maska, pasta, potlač. |
+| **M1** (rozpracované) | Hotové: Gerber, Excellon, import netlistu z KiCadu, výstup pre OpenPnP. Ostáva: rozliata meď, triedy sietí, vyjednávaný router a uhladenie ciest, potlač. |
 | **M2** | Aplikácia: plátno, panely, výber, ručné a interaktívne ťahanie ciest, MCP nad otvorenou doskou, inštalátor pre Windows. |
-| **M3** | Editor puzdier, import symbolov a 3D modelov, 3D náhľad, STEP pre ctrl3D. |
-| **M4** | Editor schém, diferenciálne páry, dĺžky, BGA, automatické rozmiestnenie. |
+| **M3** | Editor schém: vlastné symboly, prepojenie so súčiastkami a sieťami dosky v oboch smeroch, celý ovládateľný cez MCP. Import symbolov z KiCadu. |
+| **M4** | Editor puzdier, import 3D modelov, 3D náhľad, STEP pre ctrl3D. |
+| **M5** | Diferenciálne páry, dĺžky, BGA, automatické rozmiestnenie. |
 
-## 11. Známe obmedzenia M0
+## 11. Známe obmedzenia
 
 - Prekovy sú len cez celú dosku a majú jeden rozmer z pravidiel.
 - Obdĺžnikový vývod otočený inak než o násobok 90° sa počíta ako kruh okolo neho (bezpečné, ale zaberá viac miesta). Zaoblený obdĺžnik sa počíta ako obdĺžnik.
 - Bez rozliatej medi sa GND a napájanie ťahajú cestami.
 - Router prepočíta mriežku pre každú sieť, takže na veľkých doskách je pomalý.
-- Z KiCadu sa zatiaľ importujú len vývody puzdier.
+- Z KiCadu sa zatiaľ importujú len vývody puzdier a netlist; potlač, symboly a 3D modely nie.
+- Výrobné súbory nemajú potlač a prekovy sú vždy zakryté maskou.
 - Aplikácia s oknom ešte nie je; dosku ukáže `render_svg`.

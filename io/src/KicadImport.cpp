@@ -1,5 +1,6 @@
 #include "ctrlboard/io/KicadImport.h"
 
+#include <algorithm>
 #include <cctype>
 #include <cstdlib>
 #include <stdexcept>
@@ -40,12 +41,12 @@ class Parser {
 public:
     explicit Parser(const std::string& text) : m_text(text) {}
 
-    Node parse() {
+    Node parse(const char* what) {
         skipSpace();
         if (m_at >= m_text.size() || m_text[m_at] != '(') {
-            throw std::runtime_error("This is not a KiCad footprint");
+            throw std::runtime_error(std::string("This is not a KiCad ") + what);
         }
-        return list();
+        return list(what);
     }
 
 private:
@@ -55,14 +56,14 @@ private:
         }
     }
 
-    Node list() {
+    Node list(const char* what) {
         Node node;
         node.isList = true;
         ++m_at;  // (
         for (;;) {
             skipSpace();
             if (m_at >= m_text.size()) {
-                throw std::runtime_error("The KiCad footprint ends too early");
+                throw std::runtime_error(std::string("The KiCad ") + what + " ends too early");
             }
             const char c = m_text[m_at];
             if (c == ')') {
@@ -70,7 +71,7 @@ private:
                 return node;
             }
             if (c == '(') {
-                node.items.push_back(list());
+                node.items.push_back(list(what));
             } else {
                 node.items.push_back(atom());
             }
@@ -104,7 +105,7 @@ private:
 }  // namespace
 
 Footprint importKicadFootprint(const std::string& text) {
-    const Node root = Parser(text).parse();
+    const Node root = Parser(text).parse("footprint");
     if (root.head() != "footprint" && root.head() != "module") {
         throw std::runtime_error("This is not a KiCad footprint");
     }
@@ -159,6 +160,199 @@ Footprint importKicadFootprint(const std::string& text) {
         footprint.pads.push_back(pad);
     }
     return footprint;
+}
+
+namespace {
+
+std::string lower(std::string text) {
+    std::transform(text.begin(), text.end(), text.begin(),
+                   [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    return text;
+}
+
+// The names people give the same bill-of-materials field.
+std::string fieldName(const std::string& name) {
+    const std::string key = lower(name);
+    if (key == "mpn" || key == "mfr part" || key == "manufacturer part number" || key == "part number") return "mpn";
+    if (key == "manufacturer" || key == "mfr" || key == "mfg") return "manufacturer";
+    if (key == "supplier" || key == "vendor" || key == "distributor") return "supplier";
+    if (key == "supplier_pn" || key == "supplier pn" || key == "supplier part number" || key == "lcsc" ||
+        key == "lcsc part" || key == "sku") return "supplier_pn";
+    return key;
+}
+
+}  // namespace
+
+Netlist readKicadNetlist(const std::string& text) {
+    const Node root = Parser(text).parse("netlist");
+    if (root.head() != "export") {
+        throw std::runtime_error("This is not a KiCad netlist");
+    }
+    Netlist netlist;
+    if (const Node* components = root.child("components")) {
+        for (const Node& comp : components->items) {
+            if (comp.head() != "comp") {
+                continue;
+            }
+            NetlistComponent component;
+            if (const Node* ref = comp.child("ref")) component.reference = ref->value(0);
+            if (const Node* value = comp.child("value")) component.value = value->value(0);
+            if (const Node* footprint = comp.child("footprint")) {
+                const std::string& full = footprint->value(0);
+                component.footprint = full.substr(full.find(':') == std::string::npos ? 0 : full.find(':') + 1);
+            }
+            // (property (name "MPN") (value "...")) and, in older files,
+            // (fields (field (name "MPN") "...")).
+            for (const Node& item : comp.items) {
+                if (item.head() != "property") {
+                    continue;
+                }
+                const Node* name = item.child("name");
+                const Node* value = item.child("value");
+                if (!name) {
+                    continue;
+                }
+                const std::string key = lower(name->value(0));
+                if (key == "dnp") {
+                    component.doNotPlace = true;
+                } else if (value && !value->value(0).empty() && key != "sheetname" && key != "sheetfile" &&
+                           key != "exclude_from_bom" && key != "exclude_from_board") {
+                    component.fields[fieldName(name->value(0))] = value->value(0);
+                }
+            }
+            if (const Node* fields = comp.child("fields")) {
+                for (const Node& field : fields->items) {
+                    const Node* name = field.child("name");
+                    if (field.head() == "field" && name && !field.items.back().isList && !field.items.back().text.empty()) {
+                        component.fields[fieldName(name->value(0))] = field.items.back().text;
+                    }
+                }
+            }
+            if (!component.reference.empty()) {
+                netlist.components.push_back(component);
+            }
+        }
+    }
+    if (const Node* nets = root.child("nets")) {
+        for (const Node& item : nets->items) {
+            if (item.head() != "net") {
+                continue;
+            }
+            NetlistNet net;
+            if (const Node* name = item.child("name")) net.name = name->value(0);
+            for (const Node& node : item.items) {
+                const Node* ref = node.child("ref");
+                const Node* pin = node.child("pin");
+                if (node.head() == "node" && ref && pin) {
+                    net.pins.emplace_back(ref->value(0), pin->value(0));
+                }
+            }
+            if (!net.name.empty()) {
+                netlist.nets.push_back(net);
+            }
+        }
+    }
+    return netlist;
+}
+
+NetlistReport applyNetlist(Board& board, const Netlist& netlist, const std::map<std::string, Footprint>& library) {
+    NetlistReport report;
+
+    // New parts are parked in rows below the board (or below the origin).
+    Coord left = 0, bottom = 0, right = fromMm(100);
+    if (!board.outline.empty()) {
+        left = right = board.outline[0].x;
+        bottom = board.outline[0].y;
+        for (Point p : board.outline) {
+            left = std::min(left, p.x);
+            right = std::max(right, p.x);
+            bottom = std::min(bottom, p.y);
+        }
+    }
+    const Coord gap = fromMm(2);
+    Coord cursorX = left;
+    Coord rowTop = bottom - fromMm(5);
+    Coord rowHeight = 0;
+
+    std::map<std::string, bool> inNetlist;
+    for (const NetlistComponent& component : netlist.components) {
+        inNetlist[component.reference] = true;
+        int index = board.findFootprint(component.reference);
+        if (index < 0) {
+            const auto found = library.find(component.footprint);
+            if (found == library.end()) {
+                report.missing.push_back(component.reference + ": footprint " +
+                                         (component.footprint.empty() ? "(none)" : component.footprint) +
+                                         " is not in the library");
+                continue;
+            }
+            Footprint footprint = found->second;
+            footprint.reference = component.reference;
+            // The box around the pads decides how much room the part takes.
+            Coord minX = 0, maxX = 0, minY = 0, maxY = 0;
+            for (const Pad& pad : footprint.pads) {
+                const Coord reach = std::max(pad.width, pad.height) / 2;
+                minX = std::min(minX, pad.offset.x - reach);
+                maxX = std::max(maxX, pad.offset.x + reach);
+                minY = std::min(minY, pad.offset.y - reach);
+                maxY = std::max(maxY, pad.offset.y + reach);
+            }
+            if (cursorX > left && cursorX + (maxX - minX) > right) {
+                cursorX = left;
+                rowTop -= rowHeight + gap;
+                rowHeight = 0;
+            }
+            footprint.position = {cursorX - minX, rowTop - maxY};
+            cursorX += (maxX - minX) + gap;
+            rowHeight = std::max(rowHeight, maxY - minY);
+            board.footprints.push_back(footprint);
+            index = static_cast<int>(board.footprints.size()) - 1;
+            report.added.push_back(component.reference);
+        } else {
+            report.updated.push_back(component.reference);
+        }
+        Footprint& footprint = board.footprints[index];
+        footprint.value = component.value;
+        footprint.doNotPlace = component.doNotPlace;
+        for (const auto& [key, value] : component.fields) {
+            footprint.fields[key] = value;
+        }
+        // The netlist decides the nets of this part.
+        for (Pad& pad : footprint.pads) {
+            pad.net = 0;
+        }
+    }
+
+    for (const NetlistNet& net : netlist.nets) {
+        bool used = false;
+        for (const auto& [reference, pin] : net.pins) {
+            const int index = board.findFootprint(reference);
+            if (index < 0) {
+                continue;  // reported as missing above
+            }
+            bool found = false;
+            for (Pad& pad : board.footprints[index].pads) {
+                if (pad.name == pin) {
+                    if (!used) {
+                        used = true;
+                        ++report.nets;
+                    }
+                    pad.net = board.addNet(net.name);
+                    found = true;
+                }
+            }
+            if (!found) {
+                report.unknownPins.push_back(reference + "." + pin);
+            }
+        }
+    }
+
+    for (const Footprint& footprint : board.footprints) {
+        if (!inNetlist.count(footprint.reference)) {
+            report.notInNetlist.push_back(footprint.reference);
+        }
+    }
+    return report;
 }
 
 }  // namespace ctrlboard::io
