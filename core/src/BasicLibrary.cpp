@@ -65,6 +65,48 @@ Footprint dualRow(const std::string& name, int pins, double pitch, double rowX, 
 
 }  // namespace
 
+std::vector<Pad> makePads(const PadPattern& pattern) {
+    std::vector<Pad> pads;
+    const bool through = pattern.type != PadType::Smd;
+    int number = pattern.firstNumber;
+    // `acrossX`: the lead points along X (pads of a left or right row).
+    const auto add = [&](double x, double y, bool acrossX) {
+        Pad pad;
+        pad.name = std::to_string(number++);
+        pad.type = pattern.type;
+        pad.offset = {static_cast<Coord>(std::llround(x)), static_cast<Coord>(std::llround(y))};
+        if (through) {
+            // Round pads; the first one square, so pin 1 is found on the board.
+            pad.shape = pads.empty() ? PadShape::Rect : PadShape::Circle;
+            pad.width = pad.height = pattern.padWidth;
+            pad.drill = pattern.drill;
+        } else {
+            pad.width = acrossX ? pattern.padLength : pattern.padWidth;
+            pad.height = acrossX ? pattern.padWidth : pattern.padLength;
+        }
+        pads.push_back(pad);
+    };
+    const double pitch = static_cast<double>(pattern.pitch), half = static_cast<double>(pattern.span) / 2;
+    if (pattern.kind == PadPattern::Kind::Row) {
+        for (int i = 0; i < pattern.pins; ++i) {
+            add((i - (pattern.pins - 1) / 2.0) * pitch, 0, false);
+        }
+    } else if (pattern.kind == PadPattern::Kind::TwoRows) {
+        const int side = pattern.pins / 2;
+        const double reach = (side - 1) / 2.0 * pitch;
+        for (int i = 0; i < side; ++i) add(-half, reach - i * pitch, true);
+        for (int i = 0; i < side; ++i) add(half, -reach + i * pitch, true);
+    } else {
+        const int side = pattern.pins / 4;
+        const double reach = (side - 1) / 2.0 * pitch;
+        for (int i = 0; i < side; ++i) add(-half, reach - i * pitch, true);    // left, top to bottom
+        for (int i = 0; i < side; ++i) add(-reach + i * pitch, -half, false);  // bottom, left to right
+        for (int i = 0; i < side; ++i) add(half, -reach + i * pitch, true);    // right, bottom to top
+        for (int i = 0; i < side; ++i) add(reach - i * pitch, half, false);    // top, right to left
+    }
+    return pads;
+}
+
 bool makeQfnFootprint(const std::string& name, Footprint& footprint) {
     int pins = 0;
     double a = 0, b = 0, pitch = 0, epA = 0, epB = 0;
