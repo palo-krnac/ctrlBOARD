@@ -83,6 +83,11 @@ struct Schematic {
     std::string nextReference(const std::string& prefix) const;
 };
 
+// A new part for the schematic from a library symbol: the next free
+// reference, and the footprint, value and fields of the symbol. A GND power
+// symbol names its net itself; any other power symbol needs a value.
+SchSymbol makeSchSymbol(const Schematic& schematic, const SymbolDef& symbol);
+
 // Where a pin of a placed symbol is in the schematic.
 Point pinPosition(const SchSymbol& symbol, const SymbolPin& pin);
 // A point of the symbol drawing in the schematic.

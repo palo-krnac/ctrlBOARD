@@ -72,7 +72,19 @@ Hotový balík pre Windows (priečinok aj inštalátor) vyrába CI pri každom p
 
 **3D** je tá istá doska, nie zvláštny prehliadač: tlačidlo prepne plátno, pohľad ostane na mieste. V ponuke 3D sa vkladá krabička na mieru doske alebo model STL (v 2D sa nezobrazujú a do výroby nejdú), pridávajú sa kóty medzi doskou, súčiastkami a dielmi a spúšťa sa kontrola kolízií. Výška telesa súčiastky sa nastavuje vo Vlastnostiach.
 
-Záložka **Schéma** ukazuje schému otvorenej dosky (posun ťahaním, zoom kolieskom). Kreslí sa zatiaľ cez MCP; F8 prenesie schému na dosku.
+Záložka **Schéma** je editor schémy. Platia v nej tie isté klávesy ako na doske:
+
+| Akcia | Ovládanie |
+| --- | --- |
+| Vložiť súčiastku | A, vyhľadanie v knižnici, potom klik pre každý kus; R otočí, Esc ukončí |
+| Vodič | W alebo X; klik začne, ďalší klik urobí roh; skončí na vývode alebo vodiči, dvojklikom alebo Esc |
+| Meno siete | L, potom klik na vodič alebo vývod |
+| Presun | ťahanie; vodiče na vývodoch idú so súčiastkou |
+| Otočiť, zrkadliť, zmazať | R, B, Delete |
+| Upraviť súčiastku | dvojklik: označenie, hodnota, puzdro |
+| Kontrola schémy | F10 |
+| Preniesť na dosku | F8 |
+
 
 Panely: Vrstvy (oko zobrazí alebo skryje vrstvu, vybraný riadok je vrstva, na ktorú sa kreslí), Siete (klik sieť zvýrazní), Vlastnosti vybranej súčiastky, Problémy (klik na problém ho ukáže na doske). Jazyk a farebná schéma sú v ponuke Zobrazenie.
 
