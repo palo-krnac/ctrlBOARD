@@ -98,6 +98,118 @@ Footprint footprintFrom(const json& j, Board* board) {
     return footprint;
 }
 
+json symbolDefJson(const SymbolDef& symbol) {
+    json pins = json::array();
+    for (const SymbolPin& pin : symbol.pins) {
+        pins.push_back({{"number", pin.number}, {"name", pin.name}, {"at", point(pin.at)}, {"angle", pin.angle},
+                        {"length", pin.length}});
+    }
+    json graphics = json::array();
+    for (const SymbolGraphic& graphic : symbol.graphics) {
+        switch (graphic.kind) {
+            case SymbolGraphic::Kind::Line:
+                graphics.push_back({{"line", json::array({graphic.a.x, graphic.a.y, graphic.b.x, graphic.b.y})}});
+                break;
+            case SymbolGraphic::Kind::Rect:
+                graphics.push_back({{"rect", json::array({graphic.a.x, graphic.a.y, graphic.b.x, graphic.b.y})},
+                                    {"filled", graphic.filled}});
+                break;
+            case SymbolGraphic::Kind::Circle:
+                graphics.push_back({{"circle", json::array({graphic.a.x, graphic.a.y, graphic.radius})},
+                                    {"filled", graphic.filled}});
+                break;
+        }
+    }
+    json result = {{"name", symbol.name}, {"prefix", symbol.prefix}, {"pins", pins}, {"graphics", graphics}};
+    if (!symbol.footprint.empty()) result["footprint"] = symbol.footprint;
+    if (symbol.power) result["power"] = true;
+    return result;
+}
+
+SymbolDef symbolDefFrom(const json& j) {
+    SymbolDef symbol;
+    symbol.name = j.value("name", "");
+    symbol.prefix = j.value("prefix", "U");
+    symbol.footprint = j.value("footprint", "");
+    symbol.power = j.value("power", false);
+    for (const json& entry : j.value("pins", json::array())) {
+        SymbolPin pin;
+        pin.number = entry.value("number", "");
+        pin.name = entry.value("name", "");
+        pin.at = toPoint(entry.at("at"));
+        pin.angle = entry.value("angle", 0);
+        pin.length = entry.value("length", kSchematicGrid);
+        symbol.pins.push_back(pin);
+    }
+    for (const json& entry : j.value("graphics", json::array())) {
+        SymbolGraphic graphic;
+        graphic.filled = entry.value("filled", false);
+        if (entry.contains("line")) {
+            graphic.kind = SymbolGraphic::Kind::Line;
+            graphic.a = {entry["line"].at(0).get<Coord>(), entry["line"].at(1).get<Coord>()};
+            graphic.b = {entry["line"].at(2).get<Coord>(), entry["line"].at(3).get<Coord>()};
+        } else if (entry.contains("rect")) {
+            graphic.kind = SymbolGraphic::Kind::Rect;
+            graphic.a = {entry["rect"].at(0).get<Coord>(), entry["rect"].at(1).get<Coord>()};
+            graphic.b = {entry["rect"].at(2).get<Coord>(), entry["rect"].at(3).get<Coord>()};
+        } else if (entry.contains("circle")) {
+            graphic.kind = SymbolGraphic::Kind::Circle;
+            graphic.a = {entry["circle"].at(0).get<Coord>(), entry["circle"].at(1).get<Coord>()};
+            graphic.radius = entry["circle"].at(2).get<Coord>();
+        } else {
+            continue;
+        }
+        symbol.graphics.push_back(graphic);
+    }
+    return symbol;
+}
+
+json schematicJson(const Schematic& schematic) {
+    json symbols = json::array();
+    for (const SchSymbol& symbol : schematic.symbols) {
+        json entry = {{"reference", symbol.reference}, {"value", symbol.value}, {"at", point(symbol.position)},
+                      {"rotation", symbol.rotation}, {"symbol", symbolDefJson(symbol.symbol)}};
+        if (!symbol.footprint.empty()) entry["footprint"] = symbol.footprint;
+        if (symbol.mirror) entry["mirror"] = true;
+        if (symbol.doNotPlace) entry["do_not_place"] = true;
+        if (!symbol.fields.empty()) entry["fields"] = symbol.fields;
+        symbols.push_back(entry);
+    }
+    json wires = json::array();
+    for (const SchWire& wire : schematic.wires) {
+        wires.push_back(json::array({wire.a.x, wire.a.y, wire.b.x, wire.b.y}));
+    }
+    json labels = json::array();
+    for (const SchLabel& label : schematic.labels) {
+        labels.push_back({{"net", label.net}, {"at", point(label.at)}});
+    }
+    return {{"symbols", symbols}, {"wires", wires}, {"labels", labels}};
+}
+
+Schematic schematicFrom(const json& j) {
+    Schematic schematic;
+    for (const json& entry : j.value("symbols", json::array())) {
+        SchSymbol symbol;
+        symbol.reference = entry.value("reference", "");
+        symbol.value = entry.value("value", "");
+        symbol.footprint = entry.value("footprint", "");
+        symbol.position = toPoint(entry.at("at"));
+        symbol.rotation = entry.value("rotation", 0);
+        symbol.mirror = entry.value("mirror", false);
+        symbol.doNotPlace = entry.value("do_not_place", false);
+        if (entry.contains("fields")) symbol.fields = entry["fields"].get<std::map<std::string, std::string>>();
+        symbol.symbol = symbolDefFrom(entry.at("symbol"));
+        schematic.symbols.push_back(symbol);
+    }
+    for (const json& wire : j.value("wires", json::array())) {
+        schematic.wires.push_back({{wire.at(0).get<Coord>(), wire.at(1).get<Coord>()}, {wire.at(2).get<Coord>(), wire.at(3).get<Coord>()}});
+    }
+    for (const json& label : j.value("labels", json::array())) {
+        schematic.labels.push_back({label.at("net").get<std::string>(), toPoint(label.at("at"))});
+    }
+    return schematic;
+}
+
 }  // namespace
 
 std::string writeBoard(const Board& board) {
@@ -130,6 +242,9 @@ std::string writeBoard(const Board& board) {
     for (const Via& via : board.vias) {
         j["vias"].push_back({{"net", board.nets[via.net].name}, {"at", point(via.position)},
                              {"diameter", via.diameter}, {"drill", via.drill}});
+    }
+    if (!board.schematic.empty()) {
+        j["schematic"] = schematicJson(board.schematic);
     }
     // The fill of a zone is not saved: it is worked out again when the board is read.
     if (!board.zones.empty()) {
@@ -209,6 +324,9 @@ Board readBoard(const std::string& text) {
             for (const json& p : z.value("outline", json::array())) zone.outline.push_back(toPoint(p));
             board.zones.push_back(zone);
         }
+        if (j.contains("schematic")) {
+            board.schematic = schematicFrom(j["schematic"]);
+        }
         fillZones(board);
         return board;
     } catch (const json::exception& error) {
@@ -216,10 +334,11 @@ Board readBoard(const std::string& text) {
     }
 }
 
-std::string writeLibrary(const std::vector<Footprint>& footprints) {
+std::string writeLibrary(const std::vector<Footprint>& footprints, const std::vector<SymbolDef>& symbols) {
     json j = {{"format", "ctrlboard-library"}, {"version", kFormatVersion}, {"units", "nm"},
-              {"footprints", json::array()}};
+              {"footprints", json::array()}, {"symbols", json::array()}};
     for (const Footprint& footprint : footprints) j["footprints"].push_back(footprintJson(footprint, nullptr));
+    for (const SymbolDef& symbol : symbols) j["symbols"].push_back(symbolDefJson(symbol));
     return j.dump(1) + "\n";
 }
 
@@ -230,8 +349,22 @@ std::vector<Footprint> readLibrary(const std::string& text) {
             throw std::runtime_error("This is not a ctrlBOARD library file");
         }
         std::vector<Footprint> footprints;
-        for (const json& footprint : j.at("footprints")) footprints.push_back(footprintFrom(footprint, nullptr));
+        for (const json& footprint : j.value("footprints", json::array())) footprints.push_back(footprintFrom(footprint, nullptr));
         return footprints;
+    } catch (const json::exception& error) {
+        throw std::runtime_error(std::string("The library file is damaged: ") + error.what());
+    }
+}
+
+std::vector<SymbolDef> readLibrarySymbols(const std::string& text) {
+    try {
+        const json j = json::parse(text);
+        if (j.value("format", "") != "ctrlboard-library") {
+            throw std::runtime_error("This is not a ctrlBOARD library file");
+        }
+        std::vector<SymbolDef> symbols;
+        for (const json& symbol : j.value("symbols", json::array())) symbols.push_back(symbolDefFrom(symbol));
+        return symbols;
     } catch (const json::exception& error) {
         throw std::runtime_error(std::string("The library file is damaged: ") + error.what());
     }

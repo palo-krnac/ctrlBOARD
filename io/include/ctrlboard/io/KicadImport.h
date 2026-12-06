@@ -16,6 +16,13 @@ namespace ctrlboard::io {
 // Throws std::runtime_error when the text is not a footprint.
 core::Footprint importKicadFootprint(const std::string& text);
 
+// Reads the symbols of a KiCad symbol library (the text of a .kicad_sym
+// file) into ctrlBOARD symbols. One-way, like the footprints. Pins, lines,
+// rectangles, circles and arcs (as short lines) come over; texts do not.
+// The units of a part with several units are drawn together as one symbol.
+// Throws std::runtime_error when the text is not a symbol library.
+std::vector<core::SymbolDef> importKicadSymbols(const std::string& text);
+
 // What a schematic says about the board: the parts and how their pins are joined.
 struct NetlistComponent {
     std::string reference;
@@ -47,6 +54,9 @@ struct NetlistReport {
     std::vector<std::string> notInNetlist;  // parts on the board the netlist does not have
     int nets = 0;
 };
+
+// The netlist of the board's own schematic. Power symbols are not parts.
+Netlist schematicNetlist(const core::Schematic& schematic);
 
 // Brings the board in line with the netlist. New parts are placed from the
 // library in a row below the board, ready to be moved into place. Parts that

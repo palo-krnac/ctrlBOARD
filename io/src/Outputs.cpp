@@ -206,6 +206,172 @@ std::string renderSvg(const Board& board, const SvgOptions& options) {
     return svg.str();
 }
 
+std::string renderSchematicSvg(const Schematic& schematic) {
+    double minX = 1e300, minY = 1e300, maxX = -1e300, maxY = -1e300;
+    const auto include = [&](Point p) {
+        minX = std::min(minX, static_cast<double>(p.x));
+        minY = std::min(minY, static_cast<double>(p.y));
+        maxX = std::max(maxX, static_cast<double>(p.x));
+        maxY = std::max(maxY, static_cast<double>(p.y));
+    };
+    for (const SchSymbol& symbol : schematic.symbols) {
+        include(symbol.position);
+        for (const SymbolPin& pin : symbol.symbol.pins) include(pinPosition(symbol, pin));
+        for (const SymbolGraphic& graphic : symbol.symbol.graphics) {
+            include(symbolPoint(symbol, graphic.a));
+            if (graphic.kind != SymbolGraphic::Kind::Circle) include(symbolPoint(symbol, graphic.b));
+        }
+    }
+    for (const SchWire& wire : schematic.wires) {
+        include(wire.a);
+        include(wire.b);
+    }
+    for (const SchLabel& label : schematic.labels) include(label.at);
+    if (minX > maxX) {
+        minX = minY = 0;
+        maxX = maxY = 50e6;
+    }
+    const double margin = 8e6;
+    minX -= margin; minY -= margin; maxX += margin; maxY += margin;
+    const auto X = [&](Coord x) { return number((static_cast<double>(x) - minX) / 1e6); };
+    const auto Y = [&](Coord y) { return number((maxY - static_cast<double>(y)) / 1e6); };
+    const double width = (maxX - minX) / 1e6;
+    const double height = (maxY - minY) / 1e6;
+
+    std::ostringstream svg;
+    svg << "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"" << number(width * 8) << "\" height=\"" << number(height * 8)
+        << "\" viewBox=\"0 0 " << number(width) << ' ' << number(height) << "\" font-family=\"sans-serif\">\n"
+        << "<rect width=\"100%\" height=\"100%\" fill=\"#fbfaf5\"/>\n";
+
+    svg << "<g id=\"wires\" stroke=\"#1a7f37\" stroke-width=\"0.25\" stroke-linecap=\"round\">\n";
+    for (const SchWire& wire : schematic.wires) {
+        svg << "<line x1=\"" << X(wire.a.x) << "\" y1=\"" << Y(wire.a.y) << "\" x2=\"" << X(wire.b.x) << "\" y2=\"" << Y(wire.b.y) << "\"/>\n";
+    }
+    svg << "</g>\n";
+    // A dot where three or more wire ends or pins meet.
+    std::map<std::pair<Coord, Coord>, int> ends;
+    for (const SchWire& wire : schematic.wires) {
+        ++ends[{wire.a.x, wire.a.y}];
+        ++ends[{wire.b.x, wire.b.y}];
+    }
+    for (const SchWire& wire : schematic.wires) {
+        for (auto& [at, count] : ends) {
+            const Point p = {at.first, at.second};
+            const bool inside = !(p == wire.a) && !(p == wire.b) &&
+                                (wire.b.x - wire.a.x) * (p.y - wire.a.y) == (wire.b.y - wire.a.y) * (p.x - wire.a.x) &&
+                                p.x >= std::min(wire.a.x, wire.b.x) && p.x <= std::max(wire.a.x, wire.b.x) &&
+                                p.y >= std::min(wire.a.y, wire.b.y) && p.y <= std::max(wire.a.y, wire.b.y);
+            if (inside) {
+                count += 2;
+            }
+        }
+    }
+    svg << "<g id=\"junctions\" fill=\"#1a7f37\">\n";
+    for (const auto& [at, count] : ends) {
+        if (count >= 3) {
+            svg << "<circle cx=\"" << X(at.first) << "\" cy=\"" << Y(at.second) << "\" r=\"0.45\"/>\n";
+        }
+    }
+    svg << "</g>\n";
+
+    svg << "<g id=\"symbols\" stroke=\"#8a1c1c\" stroke-width=\"0.25\" fill=\"none\" stroke-linecap=\"round\">\n";
+    for (const SchSymbol& symbol : schematic.symbols) {
+        for (const SymbolGraphic& graphic : symbol.symbol.graphics) {
+            const Point a = symbolPoint(symbol, graphic.a);
+            const Point b = symbolPoint(symbol, graphic.b);
+            const char* fill = graphic.filled ? " fill=\"#8a1c1c\"" : "";
+            if (graphic.kind == SymbolGraphic::Kind::Line) {
+                svg << "<line x1=\"" << X(a.x) << "\" y1=\"" << Y(a.y) << "\" x2=\"" << X(b.x) << "\" y2=\"" << Y(b.y) << "\"/>\n";
+            } else if (graphic.kind == SymbolGraphic::Kind::Rect) {
+                svg << "<rect" << (graphic.filled ? fill : " fill=\"#fff8dc\"") << " x=\"" << X(std::min(a.x, b.x)) << "\" y=\""
+                    << Y(std::max(a.y, b.y)) << "\" width=\"" << number(toMm(std::abs(b.x - a.x))) << "\" height=\""
+                    << number(toMm(std::abs(b.y - a.y))) << "\"/>\n";
+            } else {
+                svg << "<circle" << fill << " cx=\"" << X(a.x) << "\" cy=\"" << Y(a.y) << "\" r=\"" << number(toMm(graphic.radius)) << "\"/>\n";
+            }
+        }
+        for (const SymbolPin& pin : symbol.symbol.pins) {
+            // The pin line runs from where the wire joins towards the body.
+            const Point from = pinPosition(symbol, pin);
+            Point local = pin.at;
+            switch (((pin.angle % 360) + 360) % 360) {
+                case 0: local.x += pin.length; break;
+                case 90: local.y += pin.length; break;
+                case 180: local.x -= pin.length; break;
+                default: local.y -= pin.length; break;
+            }
+            const Point to = symbolPoint(symbol, local);
+            svg << "<line x1=\"" << X(from.x) << "\" y1=\"" << Y(from.y) << "\" x2=\"" << X(to.x) << "\" y2=\"" << Y(to.y) << "\"/>\n";
+        }
+    }
+    svg << "</g>\n";
+
+    svg << "<g id=\"texts\" fill=\"#222\" font-size=\"1.5\">\n";
+    for (const SchSymbol& symbol : schematic.symbols) {
+        // The box around the drawing decides where the texts go.
+        Coord left = symbol.position.x, right = symbol.position.x, top = symbol.position.y, bottom = symbol.position.y;
+        for (const SymbolGraphic& graphic : symbol.symbol.graphics) {
+            for (Point p : {symbolPoint(symbol, graphic.a), symbolPoint(symbol, graphic.kind == SymbolGraphic::Kind::Circle ? graphic.a : graphic.b)}) {
+                left = std::min(left, p.x);
+                right = std::max(right, p.x);
+                top = std::max(top, p.y);
+                bottom = std::min(bottom, p.y);
+            }
+        }
+        // A part drawn as a box shows its pin names and numbers; small
+        // two-pin parts (resistors, capacitors, diodes) do not need them.
+        const bool box = symbol.symbol.pins.size() > 2 || right - left > 6'000'000;
+        if (symbol.symbol.power) {
+            svg << "<text text-anchor=\"middle\" x=\"" << X(symbol.position.x) << "\" y=\""
+                << (symbol.symbol.name == "GND" ? number((maxY - static_cast<double>(bottom)) / 1e6 + 1.6) : number((maxY - static_cast<double>(top)) / 1e6 - 0.5))
+                << "\">" << xml(symbol.value) << "</text>\n";
+        } else if (box) {
+            svg << "<text x=\"" << X(left) << "\" y=\"" << number((maxY - static_cast<double>(top)) / 1e6 - 0.6) << "\" font-weight=\"bold\">"
+                << xml(symbol.reference) << "</text>\n";
+            svg << "<text x=\"" << X(left) << "\" y=\"" << number((maxY - static_cast<double>(bottom)) / 1e6 + 1.8) << "\">" << xml(symbol.value) << "</text>\n";
+        } else {
+            svg << "<text x=\"" << number((static_cast<double>(right) - minX) / 1e6 + 0.8) << "\" y=\"" << number((maxY - static_cast<double>(symbol.position.y)) / 1e6 - 0.3)
+                << "\" font-weight=\"bold\">" << xml(symbol.reference) << "</text>\n";
+            svg << "<text x=\"" << number((static_cast<double>(right) - minX) / 1e6 + 0.8) << "\" y=\"" << number((maxY - static_cast<double>(symbol.position.y)) / 1e6 + 1.5)
+                << "\">" << xml(symbol.value) << "</text>\n";
+        }
+        if (box) {
+            for (const SymbolPin& pin : symbol.symbol.pins) {
+                // Name inside the body, number above the pin line.
+                Point inner = pin.at;
+                Point middle = pin.at;
+                switch (((pin.angle % 360) + 360) % 360) {
+                    case 0: inner.x += pin.length + 600'000; middle.x += pin.length / 2; break;
+                    case 90: inner.y += pin.length + 600'000; middle.y += pin.length / 2; break;
+                    case 180: inner.x -= pin.length + 600'000; middle.x -= pin.length / 2; break;
+                    default: inner.y -= pin.length + 600'000; middle.y -= pin.length / 2; break;
+                }
+                const Point namePoint = symbolPoint(symbol, inner);
+                const Point numberPoint = symbolPoint(symbol, middle);
+                const Point joint = pinPosition(symbol, pin);
+                const char* anchor = namePoint.x > joint.x ? "start" : namePoint.x < joint.x ? "end" : "middle";
+                svg << "<text font-size=\"1.2\" text-anchor=\"" << anchor << "\" x=\"" << X(namePoint.x) << "\" y=\""
+                    << number((maxY - static_cast<double>(namePoint.y)) / 1e6 + 0.4) << "\">" << xml(pin.name) << "</text>\n";
+                // Above a pin that lies flat, beside one that stands.
+                const bool flat = numberPoint.y == joint.y;
+                svg << "<text font-size=\"1\" fill=\"#777\" text-anchor=\"" << (flat ? "middle" : "end") << "\" x=\""
+                    << number((static_cast<double>(numberPoint.x) - minX) / 1e6 - (flat ? 0.0 : 0.4)) << "\" y=\""
+                    << number((maxY - static_cast<double>(numberPoint.y)) / 1e6 + (flat ? -0.3 : 0.35)) << "\">" << xml(pin.number) << "</text>\n";
+            }
+        }
+    }
+    svg << "</g>\n";
+
+    svg << "<g id=\"labels\" fill=\"#0b5cad\" font-size=\"1.4\">\n";
+    for (const SchLabel& label : schematic.labels) {
+        svg << "<circle cx=\"" << X(label.at.x) << "\" cy=\"" << Y(label.at.y) << "\" r=\"0.3\"/>\n"
+            << "<text x=\"" << number((static_cast<double>(label.at.x) - minX) / 1e6 + 0.5) << "\" y=\""
+            << number((maxY - static_cast<double>(label.at.y)) / 1e6 - 0.5) << "\">" << xml(label.net) << "</text>\n";
+    }
+    svg << "</g>\n</svg>\n";
+    return svg.str();
+}
+
 std::string bomCsv(const Board& board) {
     // Parts are equal when everything a buyer cares about is equal.
     using Key = std::tuple<bool, std::string, std::string, std::string, std::string, std::string, std::string>;

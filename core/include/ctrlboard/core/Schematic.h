@@ -1,0 +1,125 @@
+#pragma once
+
+#include <map>
+#include <string>
+#include <utility>
+#include <vector>
+
+#include "ctrlboard/core/Geometry.h"
+
+namespace ctrlboard::core {
+
+// Lengths in a schematic are nanometres like everywhere else, Y goes up.
+// Pins sit on a 2.54 mm grid.
+constexpr Coord kSchematicGrid = 2'540'000;
+
+struct SymbolPin {
+    std::string number;  // matches the pad name of the footprint
+    std::string name;    // "VCC", "GPIO4"; may be empty
+    Point at;            // where a wire connects, relative to the symbol origin
+    int angle = 0;       // direction from that point towards the body: 0, 90, 180 or 270
+    Coord length = kSchematicGrid;
+};
+
+struct SymbolGraphic {
+    enum class Kind { Line, Rect, Circle };
+    Kind kind = Kind::Line;
+    Point a;           // line start, rectangle corner, circle centre
+    Point b;           // line end, opposite rectangle corner
+    Coord radius = 0;  // circle only
+    bool filled = false;
+};
+
+// A symbol of a library: the drawing of one kind of part and its pins.
+struct SymbolDef {
+    std::string name;             // "R", "ESP32-C6-MINI-1"
+    std::string prefix = "U";     // references start with this: R, C, U, J
+    std::string footprint;        // footprint new parts get, may be empty
+    bool power = false;           // a power symbol: its value is the name of the net it joins
+    std::vector<SymbolPin> pins;
+    std::vector<SymbolGraphic> graphics;
+};
+
+// A part placed in the schematic. It carries its own copy of the symbol, so
+// a schematic does not change when a library does.
+struct SchSymbol {
+    std::string reference;  // "R1"; power symbols have "#PWR1"
+    std::string value;
+    std::string footprint;
+    SymbolDef symbol;
+    Point position;
+    int rotation = 0;     // degrees counter-clockwise: 0, 90, 180 or 270
+    bool mirror = false;  // mirrored left to right before turning
+    bool doNotPlace = false;
+    std::map<std::string, std::string> fields;
+};
+
+struct SchWire {
+    Point a;
+    Point b;
+};
+
+// A name given to whatever it sits on. Wires with the same label are one net
+// even when no line joins them.
+struct SchLabel {
+    std::string net;
+    Point at;
+};
+
+struct Schematic {
+    std::vector<SchSymbol> symbols;
+    std::vector<SchWire> wires;
+    std::vector<SchLabel> labels;
+
+    bool empty() const { return symbols.empty() && wires.empty() && labels.empty(); }
+    // Index of the symbol with this reference, or -1.
+    int findSymbol(const std::string& reference) const;
+    // The next free reference for a prefix: "R" gives "R1", then "R2".
+    std::string nextReference(const std::string& prefix) const;
+};
+
+// Where a pin of a placed symbol is in the schematic.
+Point pinPosition(const SchSymbol& symbol, const SymbolPin& pin);
+// A point of the symbol drawing in the schematic.
+Point symbolPoint(const SchSymbol& symbol, Point local);
+
+// What the schematic says electrically.
+struct SchNet {
+    std::string name;
+    std::vector<std::pair<std::string, std::string>> pins;  // reference, pin number
+};
+
+struct SchProblem {
+    // "unconnected_pin", "duplicate_reference", "two_names", "dangling_wire",
+    // "loose_label", "no_footprint"
+    std::string type;
+    std::string message;
+    Point at;
+};
+
+struct SchConnectivity {
+    std::vector<SchNet> nets;
+    std::vector<SchProblem> problems;
+};
+
+// Works out the nets. Pins, wire ends and labels join where they touch: a
+// wire end on another wire makes a junction, wires that only cross do not
+// join. Labels and power symbols with the same name join everything they
+// sit on. A net is named after its label or power symbol, otherwise after
+// one of its pins ("Net-(R1-2)").
+SchConnectivity findSchematicNets(const Schematic& schematic);
+
+// Symbols that are always there: R, C, L, D, LED, GND and PWR (a power
+// symbol whose value names the net: +3V3, +5V, VBUS).
+std::map<std::string, SymbolDef> builtinSymbols();
+
+// A rectangular symbol made from a list of pins, for parts that have no
+// drawn symbol. `side` of each pin is "left", "right", "top" or "bottom".
+struct BoxPin {
+    std::string number;
+    std::string name;
+    std::string side = "left";
+};
+SymbolDef makeBoxSymbol(const std::string& name, const std::string& prefix, const std::vector<BoxPin>& pins);
+
+}  // namespace ctrlboard::core

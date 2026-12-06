@@ -133,13 +133,14 @@ struct Server::Impl {
     Session& session;
     Board& board;
     std::map<std::string, Footprint>& library;
+    std::map<std::string, SymbolDef>& symbols;
     std::map<std::string, Tool> tools;
     std::vector<std::string> toolOrder;
 
-    Impl() : owned(std::make_unique<Session>()), session(*owned), board(session.board), library(session.library) {
+    Impl() : owned(std::make_unique<Session>()), session(*owned), board(session.board), library(session.library), symbols(session.symbols) {
         registerTools();
     }
-    explicit Impl(Session& shared) : session(shared), board(session.board), library(session.library) {
+    explicit Impl(Session& shared) : session(shared), board(session.board), library(session.library), symbols(session.symbols) {
         registerTools();
     }
 
@@ -364,33 +365,43 @@ struct Server::Impl {
                 return json{{"imported", imported}, {"skipped", skipped}};
             }});
 
-        add("library_open", {"Add the footprints of a .ctrllib library file to the session library.",
+        add("library_open", {"Add the footprints and symbols of a .ctrllib library file to the session library.",
             {{"path", str("Path of the file")}}, {"path"}, false, [this](const json& args) {
                 json names = json::array();
+                json symbolNames = json::array();
                 try {
-                    for (Footprint& footprint : io::readLibrary(io::readTextFile(text(args, "path")))) {
+                    const std::string content = io::readTextFile(text(args, "path"));
+                    for (Footprint& footprint : io::readLibrary(content)) {
                         names.push_back(footprint.name);
                         library[footprint.name] = std::move(footprint);
+                    }
+                    for (SymbolDef& symbol : io::readLibrarySymbols(content)) {
+                        symbolNames.push_back(symbol.name);
+                        symbols[symbol.name] = std::move(symbol);
                     }
                 } catch (const std::exception& error) {
                     throw ToolError(error.what());
                 }
-                return json{{"footprints", names}};
+                return json{{"footprints", names}, {"symbols", symbolNames}};
             }});
 
-        add("library_save", {"Save the session library to a .ctrllib file.",
+        add("library_save", {"Save the session library, footprints and symbols, to a .ctrllib file.",
             {{"path", str("Path of the file")}}, {"path"}, false, [this](const json& args) {
                 std::vector<Footprint> footprints;
                 for (const auto& [name, footprint] : library) {
                     footprints.push_back(footprint);
                 }
+                std::vector<SymbolDef> allSymbols;
+                for (const auto& [name, symbol] : symbols) {
+                    allSymbols.push_back(symbol);
+                }
                 const std::string path = text(args, "path");
                 try {
-                    io::writeTextFile(path, io::writeLibrary(footprints));
+                    io::writeTextFile(path, io::writeLibrary(footprints, allSymbols));
                 } catch (const std::exception& error) {
                     throw ToolError(error.what());
                 }
-                return json{{"path", path}, {"footprints", footprints.size()}};
+                return json{{"path", path}, {"footprints", footprints.size()}, {"symbols", allSymbols.size()}};
             }});
 
         add("library_list", {"The footprints in the session library, with their pads.",
@@ -777,6 +788,307 @@ struct Server::Impl {
                             {"not_in_netlist", report.notInNetlist}};
             }});
 
+        // ---- schematic ---------------------------------------------------------
+
+        add("symbol_list", {"The schematic symbols in the session library, with their pins. R, C, L, D, LED, GND "
+                            "and PWR (a power symbol whose value names its net) are built in.",
+            {{"filter", str("Only names that contain this text")}}, {}, false, [this](const json& args) {
+                const std::string filter = text(args, "filter", "");
+                json result = json::array();
+                for (const auto& [name, symbol] : symbols) {
+                    if (name.find(filter) == std::string::npos) {
+                        continue;
+                    }
+                    json pins = json::array();
+                    for (const SymbolPin& pin : symbol.pins) {
+                        pins.push_back({{"number", pin.number}, {"name", pin.name}, {"at", mmPoint(pin.at)}});
+                    }
+                    result.push_back({{"name", name}, {"prefix", symbol.prefix}, {"footprint", symbol.footprint},
+                                      {"power", symbol.power}, {"pins", pins}});
+                }
+                return json{{"symbols", result}};
+            }});
+
+        add("symbol_define", {"Make a rectangular schematic symbol from a list of pins, for a part that has no "
+                              "drawn symbol: an IC, a module, a connector. It is added to the session library.",
+            {{"name", str("Name of the symbol, for example ESP32-C6-MINI-1")},
+             {"prefix", str("Start of the references: U, J, Q... Default U.")},
+             {"footprint", str("Footprint that parts with this symbol get")},
+             {"pins", {{"type", "array"}, {"description", "The pins, in the order they appear on their side from the top or from the left"},
+                       {"items", {{"type", "object"},
+                                  {"properties", {{"number", str("Pin number: the pad name of the footprint")},
+                                                  {"name", str("Pin name, for example VCC")},
+                                                  {"side", {{"type", "string"}, {"enum", {"left", "right", "top", "bottom"}}}}}},
+                                  {"required", {"number"}}}}}}},
+            {"name", "pins"}, false, [this](const json& args) {
+                const std::string name = text(args, "name");
+                if (name.empty() || !args["pins"].is_array() || args["pins"].empty()) {
+                    throw ParamError("'name' must not be empty and 'pins' must list at least one pin");
+                }
+                std::vector<BoxPin> pins;
+                for (const json& entry : args["pins"]) {
+                    if (!entry.is_object() || !entry.contains("number")) {
+                        throw ParamError("Every pin must be an object with a 'number'");
+                    }
+                    BoxPin pin;
+                    pin.number = entry["number"].is_string() ? entry["number"].get<std::string>() : entry["number"].dump();
+                    pin.name = entry.value("name", "");
+                    pin.side = entry.value("side", "left");
+                    pins.push_back(pin);
+                }
+                SymbolDef symbol = makeBoxSymbol(name, text(args, "prefix", "U"), pins);
+                symbol.footprint = text(args, "footprint", "");
+                symbols[name] = symbol;
+                return json{{"name", name}, {"pins", symbol.pins.size()}};
+            }});
+
+        add("symbol_import_kicad", {"Import the symbols of a KiCad symbol library (.kicad_sym) into the session "
+                                    "library. They are converted to ctrlBOARD's own format.",
+            {{"path", str("Path of the .kicad_sym file")}}, {"path"}, false, [this](const json& args) {
+                json names = json::array();
+                try {
+                    for (SymbolDef& symbol : io::importKicadSymbols(io::readTextFile(text(args, "path")))) {
+                        names.push_back(symbol.name);
+                        symbols[symbol.name] = std::move(symbol);
+                    }
+                } catch (const std::exception& error) {
+                    throw ToolError(error.what());
+                }
+                return json{{"imported", names}};
+            }});
+
+        add("sch_place", {"Place a part in the schematic. Positions snap to a 1.27 mm grid; X goes right, Y up. "
+                          "Returns the part with the positions of its pins, to wire or label them. For a power "
+                          "symbol (GND, PWR) the value is the name of the net, for example +3V3.",
+            {{"symbol", str("Name of the symbol in the library")}, {"x", num("X in mm")}, {"y", num("Y in mm")},
+             {"reference", str("Reference, for example R1. Left out: the next free one for the symbol's prefix.")},
+             {"value", str("Value, for example 10k")},
+             {"footprint", str("Footprint of the part. Left out: the footprint of the symbol.")},
+             {"rotation", num("0, 90, 180 or 270 degrees counter-clockwise. Default 0.")},
+             {"mirror", boolean("Mirror left to right")},
+             {"fields", {{"type", "object"}, {"description", "Fields for the bill of materials: mpn, manufacturer, supplier, supplier_pn"}}},
+             {"do_not_place", boolean("The part is not assembled")}},
+            {"symbol", "x", "y"}, true, [this](const json& args) {
+                const auto found = symbols.find(text(args, "symbol"));
+                if (found == symbols.end()) {
+                    throw ToolError("There is no symbol '" + text(args, "symbol") + "'. Use symbol_list, symbol_define or symbol_import_kicad.");
+                }
+                Schematic& schematic = board.schematic;
+                SchSymbol symbol;
+                symbol.symbol = found->second;
+                symbol.reference = text(args, "reference", schematic.nextReference(symbol.symbol.prefix));
+                if (symbol.reference.empty() || (!symbol.symbol.power && schematic.findSymbol(symbol.reference) >= 0)) {
+                    throw ToolError("The reference '" + symbol.reference + "' is empty or already used");
+                }
+                symbol.footprint = symbol.symbol.footprint;
+                symbol.position = schPoint(number(args, "x"), number(args, "y"));
+                if (symbol.symbol.power) {
+                    symbol.value = symbol.symbol.name == "GND" ? "GND" : "";
+                }
+                applySymbolFields(symbol, args);
+                if (symbol.symbol.power && symbol.value.empty()) {
+                    throw ToolError("A power symbol needs a 'value': the name of its net, for example +3V3");
+                }
+                schematic.symbols.push_back(symbol);
+                return symbolJson(schematic.symbols.back());
+            }});
+
+        add("sch_update", {"Move, turn or mirror a part of the schematic, or change its value, footprint and "
+                           "fields. Only the given values change. Wires are not moved with it.",
+            {{"reference", str("Reference of the part")}, {"x", num("New X in mm")}, {"y", num("New Y in mm")},
+             {"rotation", num("0, 90, 180 or 270")}, {"mirror", boolean("Mirror left to right")},
+             {"value", str("New value")}, {"footprint", str("New footprint")},
+             {"new_reference", str("New reference")},
+             {"fields", {{"type", "object"}, {"description", "Fields to set; an empty text removes a field"}}},
+             {"do_not_place", boolean("The part is not assembled")}},
+            {"reference"}, true, [this](const json& args) {
+                SchSymbol& symbol = schSymbolOf(text(args, "reference"));
+                if (args.contains("x")) symbol.position.x = schPoint(number(args, "x"), 0).x;
+                if (args.contains("y")) symbol.position.y = schPoint(0, number(args, "y")).y;
+                if (args.contains("new_reference")) {
+                    const std::string name = text(args, "new_reference");
+                    if (name.empty() || (name != symbol.reference && board.schematic.findSymbol(name) >= 0)) {
+                        throw ToolError("The reference '" + name + "' is empty or already used");
+                    }
+                    symbol.reference = name;
+                }
+                applySymbolFields(symbol, args);
+                return symbolJson(symbol);
+            }});
+
+        add("sch_remove", {"Remove a part from the schematic.",
+            {{"reference", str("Reference of the part")}}, {"reference"}, true, [this](const json& args) {
+                const std::string reference = text(args, "reference");
+                schSymbolOf(reference);
+                board.schematic.symbols.erase(board.schematic.symbols.begin() + board.schematic.findSymbol(reference));
+                return json{{"removed", reference}};
+            }});
+
+        add("sch_wire", {"Draw a wire through the given points. A wire end on a pin, on another wire or on a "
+                         "label joins them; wires that only cross do not join.",
+            {{"points", {{"type", "array"}, {"description", "Points [x, y] in mm, at least two"},
+                         {"items", {{"type", "array"}, {"items", {{"type", "number"}}}}}}}},
+            {"points"}, true, [this](const json& args) {
+                const json& points = args["points"];
+                if (!points.is_array() || points.size() < 2) {
+                    throw ParamError("'points' must hold at least two points");
+                }
+                std::vector<Point> path;
+                for (const json& p : points) {
+                    if (!p.is_array() || p.size() != 2 || !p[0].is_number() || !p[1].is_number()) {
+                        throw ParamError("Every point must be [x, y]");
+                    }
+                    path.push_back(schPoint(p[0].get<double>(), p[1].get<double>()));
+                }
+                int added = 0;
+                for (std::size_t i = 1; i < path.size(); ++i) {
+                    if (!(path[i - 1] == path[i])) {
+                        board.schematic.wires.push_back({path[i - 1], path[i]});
+                        ++added;
+                    }
+                }
+                return json{{"wires_added", added}};
+            }});
+
+        add("sch_label", {"Put a net name on a wire or a pin. Everything with the same name is one net, even "
+                          "without a line between.",
+            {{"net", str("Name of the net")}, {"x", num("X in mm")}, {"y", num("Y in mm")}},
+            {"net", "x", "y"}, true, [this](const json& args) {
+                const std::string net = text(args, "net");
+                if (net.empty()) {
+                    throw ParamError("'net' must not be empty");
+                }
+                board.schematic.labels.push_back({net, schPoint(number(args, "x"), number(args, "y"))});
+                return json{{"labels", board.schematic.labels.size()}};
+            }});
+
+        add("sch_connect", {"Join pins into a net by name, without drawing wires: every pin gets a label with "
+                            "the net name. A pin is written as reference.pin number, for example U1.3. The "
+                            "quickest way to enter a circuit; wires can be drawn later for the look.",
+            {{"net", str("Name of the net, for example SDA")},
+             {"pins", strings("Pins to join, for example [\"R1.1\", \"U1.3\"]")}},
+            {"net", "pins"}, true, [this](const json& args) {
+                const std::string net = text(args, "net");
+                if (net.empty() || !args["pins"].is_array()) {
+                    throw ParamError("'net' must not be empty and 'pins' must be a list of texts such as \"R1.1\"");
+                }
+                std::vector<Point> places;
+                for (const json& entry : args["pins"]) {
+                    if (!entry.is_string()) {
+                        throw ParamError("'pins' must be a list of texts such as \"R1.1\"");
+                    }
+                    const std::string full = entry.get<std::string>();
+                    const std::size_t dot = full.rfind('.');
+                    if (dot == std::string::npos) {
+                        throw ToolError("'" + full + "' is not a pin. Write reference.pin, for example R1.1");
+                    }
+                    const SchSymbol& symbol = schSymbolOf(full.substr(0, dot));
+                    bool found = false;
+                    for (const SymbolPin& pin : symbol.symbol.pins) {
+                        if (pin.number == full.substr(dot + 1)) {
+                            places.push_back(pinPosition(symbol, pin));
+                            found = true;
+                        }
+                    }
+                    if (!found) {
+                        throw ToolError(symbol.reference + " has no pin '" + full.substr(dot + 1) + "'");
+                    }
+                }
+                int added = 0;
+                for (Point at : places) {
+                    const bool there = std::any_of(board.schematic.labels.begin(), board.schematic.labels.end(),
+                                                   [&](const SchLabel& label) { return label.net == net && label.at == at; });
+                    if (!there) {
+                        board.schematic.labels.push_back({net, at});
+                        ++added;
+                    }
+                }
+                return json{{"net", net}, {"labels_added", added}};
+            }});
+
+        add("sch_erase", {"Remove wires and labels from the schematic, by their index in sch_info, or all of them.",
+            {{"wires", {{"type", "array"}, {"items", {{"type", "number"}}}, {"description", "Indices of wires"}}},
+             {"labels", {{"type", "array"}, {"items", {{"type", "number"}}}, {"description", "Indices of labels"}}},
+             {"all", boolean("Remove every wire and label")}},
+            {}, true, [this](const json& args) {
+                Schematic& schematic = board.schematic;
+                const std::size_t before = schematic.wires.size() + schematic.labels.size();
+                if (args.value("all", false)) {
+                    schematic.wires.clear();
+                    schematic.labels.clear();
+                } else {
+                    const auto erase = [&](const char* key, auto& list) {
+                        if (!args.contains(key)) {
+                            return;
+                        }
+                        std::set<std::size_t, std::greater<>> indices;
+                        for (const json& index : args[key]) {
+                            if (!index.is_number_unsigned() || index.get<std::size_t>() >= list.size()) {
+                                throw ToolError(std::string("There is no entry with that index in '") + key + "'. sch_info lists them.");
+                            }
+                            indices.insert(index.get<std::size_t>());
+                        }
+                        for (std::size_t index : indices) {
+                            list.erase(list.begin() + static_cast<std::ptrdiff_t>(index));
+                        }
+                    };
+                    erase("wires", schematic.wires);
+                    erase("labels", schematic.labels);
+                }
+                return json{{"removed", before - schematic.wires.size() - schematic.labels.size()}};
+            }});
+
+        add("sch_info", {"The schematic: parts with their pin positions, wires, labels, the nets worked out "
+                         "from them and the problems found (unconnected pins, parts without a footprint...).",
+            json::object(), {}, false, [this](const json&) {
+                const Schematic& schematic = board.schematic;
+                json parts = json::array();
+                for (const SchSymbol& symbol : schematic.symbols) {
+                    parts.push_back(symbolJson(symbol));
+                }
+                json wires = json::array();
+                for (const SchWire& wire : schematic.wires) {
+                    wires.push_back({{"from", mmPoint(wire.a)}, {"to", mmPoint(wire.b)}});
+                }
+                json labels = json::array();
+                for (const SchLabel& label : schematic.labels) {
+                    labels.push_back({{"net", label.net}, {"at", mmPoint(label.at)}});
+                }
+                const SchConnectivity connectivity = findSchematicNets(schematic);
+                json nets = json::array();
+                for (const SchNet& net : connectivity.nets) {
+                    json pins = json::array();
+                    for (const auto& [reference, pin] : net.pins) {
+                        pins.push_back(reference + "." + pin);
+                    }
+                    nets.push_back({{"name", net.name}, {"pins", pins}});
+                }
+                json problems = json::array();
+                for (const SchProblem& problem : connectivity.problems) {
+                    problems.push_back({{"type", problem.type}, {"message", problem.message}, {"at", mmPoint(problem.at)}});
+                }
+                return json{{"parts", parts}, {"wires", wires}, {"labels", labels}, {"nets", nets}, {"problems", problems}};
+            }});
+
+        add("sch_to_board", {"Bring the board in line with the schematic. New parts get their footprint from the "
+                             "session library and are parked in a row below the board: move them with "
+                             "footprint_update. Parts already on the board keep their place; value, fields and "
+                             "nets are updated. Nothing is removed from the board.",
+            json::object(), {}, true, [this](const json&) {
+                const io::NetlistReport report = io::applyNetlist(board, io::schematicNetlist(board.schematic), library);
+                json problems = json::array();
+                for (const SchProblem& problem : findSchematicNets(board.schematic).problems) {
+                    problems.push_back({{"type", problem.type}, {"message", problem.message}});
+                }
+                return json{{"added", report.added}, {"updated", report.updated}, {"nets", report.nets},
+                            {"missing_footprints", report.missing}, {"unknown_pins", report.unknownPins},
+                            {"not_in_schematic", report.notInNetlist}, {"schematic_problems", problems}};
+            }});
+
+        add("render_schematic_svg", {"A picture of the schematic as SVG. Returns the SVG text, or writes it to a file.",
+            {{"path", str("File to write. Leave out to get the SVG text back.")}}, {}, false,
+            [this](const json& args) { return deliver(args, "svg", io::renderSchematicSvg(board.schematic)); }});
+
         add("undo", {"Undo the last edit.", json::object(), {}, false, [this](const json&) {
                 if (!session.undo()) {
                     throw ToolError("There is nothing to undo");
@@ -790,6 +1102,67 @@ struct Server::Impl {
                 }
                 return summary();
             }});
+    }
+
+    // Schematic positions land on a 1.27 mm grid, so pins, wires and labels meet exactly.
+    static Point schPoint(double xMm, double yMm) {
+        const Coord grid = kSchematicGrid / 2;
+        const auto snap = [&](double mm) { return static_cast<Coord>(std::llround(mm * 1e6 / static_cast<double>(grid))) * grid; };
+        return {snap(xMm), snap(yMm)};
+    }
+
+    SchSymbol& schSymbolOf(const std::string& reference) {
+        const int index = board.schematic.findSymbol(reference);
+        if (index < 0) {
+            throw ToolError("There is no part with the reference '" + reference + "' in the schematic");
+        }
+        return board.schematic.symbols[index];
+    }
+
+    json symbolJson(const SchSymbol& symbol) const {
+        json pins = json::array();
+        for (const SymbolPin& pin : symbol.symbol.pins) {
+            pins.push_back({{"number", pin.number}, {"name", pin.name}, {"at", mmPoint(pinPosition(symbol, pin))}});
+        }
+        json result = {{"reference", symbol.reference}, {"value", symbol.value}, {"symbol", symbol.symbol.name},
+                       {"footprint", symbol.footprint}, {"at", mmPoint(symbol.position)},
+                       {"rotation", symbol.rotation}, {"mirror", symbol.mirror}, {"pins", pins}};
+        if (symbol.doNotPlace) {
+            result["do_not_place"] = true;
+        }
+        if (!symbol.fields.empty()) {
+            result["fields"] = symbol.fields;
+        }
+        return result;
+    }
+
+    void applySymbolFields(SchSymbol& symbol, const json& args) {
+        if (args.contains("rotation")) {
+            const double rotation = number(args, "rotation");
+            if (rotation != 0 && rotation != 90 && rotation != 180 && rotation != 270) {
+                throw ParamError("'rotation' must be 0, 90, 180 or 270");
+            }
+            symbol.rotation = static_cast<int>(rotation);
+        }
+        if (args.contains("mirror")) symbol.mirror = args["mirror"].get<bool>();
+        if (args.contains("value")) symbol.value = text(args, "value");
+        if (args.contains("footprint")) symbol.footprint = text(args, "footprint");
+        if (args.contains("do_not_place")) symbol.doNotPlace = args["do_not_place"].get<bool>();
+        if (args.contains("fields")) {
+            if (!args["fields"].is_object()) {
+                throw ParamError("'fields' must be an object of texts");
+            }
+            for (const auto& [key, value] : args["fields"].items()) {
+                if (!value.is_string()) {
+                    throw ParamError("'fields' must be an object of texts");
+                }
+                if (value.get<std::string>().empty()) {
+                    symbol.fields.erase(key);
+                } else {
+                    symbol.fields[key] = value.get<std::string>();
+                }
+            }
+        }
     }
 
     void applyFootprintFields(Footprint& footprint, const json& args) {
@@ -898,7 +1271,9 @@ struct Server::Impl {
                 {"serverInfo", {{"name", "ctrlboard"}, {"version", CTRLBOARD_VERSION}}},
                 {"instructions",
                  "ctrlBOARD is a printed circuit board design program. Lengths are in millimetres, X goes "
-                 "right and Y goes up, angles are counter-clockwise. Usual order of work: board_new, "
+                 "right and Y goes up, angles are counter-clockwise. A design can start from a "
+                 "schematic: sch_place the parts, sch_connect their pins (or sch_wire and sch_label), "
+                 "check sch_info, then sch_to_board. Usual order of work on the board: board_new, "
                  "library_import_kicad or library_open, footprint_place and net_connect (or "
                  "netlist_import_kicad), zone_add for ground and power, autoroute, "
                  "drc_check, render_svg to look at the result, export_fabrication for the "

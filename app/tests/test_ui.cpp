@@ -8,6 +8,7 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QLabel>
+#include <QTabWidget>
 #include <QTcpSocket>
 #include <QTemporaryDir>
 #include <QtTest>
@@ -15,6 +16,7 @@
 #include "BoardView.h"
 #include "MainWindow.h"
 #include "McpHttpServer.h"
+#include "SchematicView.h"
 #include "Theme.h"
 #include "ctrlboard/core/Copper.h"
 #include "ctrlboard/io/BoardFile.h"
@@ -203,6 +205,52 @@ private slots:
         // Leave without the "unsaved changes" question.
         view->deleteSelected();
         QVERIFY(window.openFile(path));
+    }
+
+    void theSchematicTabShowsTheSchematicAndFeedsTheBoard() {
+        // A schematic of two resistors in a row between +5V and GND.
+        Board board = sample();
+        board.footprints.clear();
+        board.nets.resize(1);
+        const std::map<std::string, SymbolDef> symbols = builtinSymbols();
+        for (int i = 0; i < 2; ++i) {
+            SchSymbol part;
+            part.symbol = symbols.at("R");
+            part.reference = "R" + std::to_string(i + 1);
+            part.value = "10k";
+            part.footprint = "R_0603";
+            part.position = {fromMm(25.4), fromMm(50.8 - 7.62 * i)};
+            board.schematic.symbols.push_back(part);
+        }
+        QTemporaryDir folder;
+        const QString path = folder.filePath("divider.ctrlboard");
+        ctrlboard::io::saveBoard(board, path.toStdString());
+
+        MainWindow window;
+        window.resize(1280, 800);
+        QVERIFY(window.openFile(path));
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        auto* tabs = window.findChild<QTabWidget*>();
+        auto* schematic = window.findChild<SchematicView*>();
+        QVERIFY(tabs && schematic);
+        tabs->setCurrentWidget(schematic);
+        QTest::qWait(50);
+
+        // The schematic is drawn: the picture of the tab is not one flat colour.
+        const QImage picture = schematic->grab().toImage();
+        bool drawn = false;
+        const QRgb paper = picture.pixel(2, 2);
+        for (int y = 0; y < picture.height() && !drawn; y += 3) {
+            for (int x = 0; x < picture.width() && !drawn; x += 3) {
+                drawn = picture.pixel(x, y) != paper;
+            }
+        }
+        QVERIFY(drawn);
+        const QByteArray shot = qgetenv("CTRLBOARD_TEST_SHOT_SCHEMATIC");
+        if (!shot.isEmpty()) {
+            window.grab().save(QString::fromLocal8Bit(shot));
+        }
     }
 
     void anAgentWorksOnTheOpenBoardOverHttp() {
