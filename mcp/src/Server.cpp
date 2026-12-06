@@ -1266,7 +1266,7 @@ struct Server::Impl {
              {"colours", {{"type", "string"}, {"enum", {"ctrlboard", "classic"}}, {"description", "Colours of the picture. Default ctrlboard."}}},
              {"font", str("Font of the texts. Default TGL 0-17.")}},
             {}, false,
-            [this](const json& args) { return deliver(args, "svg", io::renderSchematicSvg(board.schematic, styleOf(args))); }});
+            [this](const json& args) { return deliver(args, "svg", io::renderSchematicSvg(board.schematic, styleOf(args), board.name)); }});
 
         // ---- 3D: mechanical parts, dimensions, collisions ----
 

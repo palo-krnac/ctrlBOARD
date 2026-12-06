@@ -4,6 +4,11 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ## Nevydané
 
+### Vzhľad
+- 3D ako naozaj: zelená doska s béžovou hranou, meď pod maskou, pocínované plôšky, biela potlač okolo súčiastok.
+- Súčiastky vo farbách ako v skutočnosti: čierne rezistory s pocínovanými koncami, béžové keramické a žlté tantalové kondenzátory, čierne puzdrá čipov s vývodmi a značkou vývodu 1, moduly s kovovým krytom, lišty so zlatými kolíkmi, farebné LED.
+- Živšia schéma: telesá symbolov podfarbené podľa druhu súčiastky, oranžové vývody a označenia, mená sietí na farebných vlajkách, červené napájanie, rám výkresu s rohovou pečiatkou.
+
 ### Editor schémy
 - Schéma sa kreslí myšou: vloženie súčiastky z knižnice s vyhľadávaním, vodiče s automatickým rohom, mená sietí.
 - Výber, presun (vodiče na vývodoch idú so súčiastkou), otočenie, zrkadlenie, mazanie, úprava označenia, hodnoty a puzdra.
