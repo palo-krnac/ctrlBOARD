@@ -42,19 +42,6 @@ bool boxesNear(const Shape& a, const Shape& b, double gap) {
 
 }  // namespace
 
-bool insidePolygon(Vec2 point, const std::vector<Point>& polygon) {
-    bool inside = false;
-    for (std::size_t i = 0, j = polygon.size() - 1; i < polygon.size(); j = i++) {
-        const Vec2 a = core::toVec(polygon[i]);
-        const Vec2 b = core::toVec(polygon[j]);
-        if ((a.y > point.y) != (b.y > point.y) &&
-            point.x < (b.x - a.x) * (point.y - a.y) / (b.y - a.y) + a.x) {
-            inside = !inside;
-        }
-    }
-    return inside;
-}
-
 Report check(const core::Board& board) {
     Report report;
     const std::vector<CopperItem> items = core::collectCopper(board);
@@ -100,7 +87,7 @@ Report check(const core::Board& board) {
         const double edge = static_cast<double>(board.rules.edgeClearance);
         for (const CopperItem& item : items) {
             const Point centre = centreOf(item.shape);
-            if (!insidePolygon(core::toVec(centre), board.outline)) {
+            if (!core::insidePolygon(core::toVec(centre), board.outline)) {
                 report.violations.push_back({"outside_board",
                     core::describe(board, item) + " is outside the board outline", centre, item.layer, 0, 0});
                 continue;
@@ -115,6 +102,22 @@ Report check(const core::Board& board) {
                 report.violations.push_back({"edge_clearance",
                     core::describe(board, item) + " is " + mm(gap) + " from the board edge, rule is " + mm(edge),
                     centre, item.layer, gap / 1e6, edge / 1e6});
+            }
+        }
+    }
+
+    // Copper against holes without copper (mounting holes).
+    const double holeGap = static_cast<double>(board.rules.edgeClearance);
+    for (const Shape& hole : core::mechanicalHoles(board)) {
+        for (const CopperItem& item : items) {
+            if (!boxesNear(item.shape, hole, holeGap)) {
+                continue;
+            }
+            const double gap = core::distance(item.shape, hole);
+            if (gap + kTolerance < holeGap) {
+                report.violations.push_back({"hole_clearance",
+                    core::describe(board, item) + " is " + mm(gap) + " from a hole without copper, rule is " + mm(holeGap),
+                    centreOf(hole), item.layer, gap / 1e6, holeGap / 1e6});
             }
         }
     }

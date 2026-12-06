@@ -15,6 +15,7 @@
 #include <unordered_map>
 
 #include "ctrlboard/core/Copper.h"
+#include "ctrlboard/core/Zones.h"
 
 namespace ctrlboard::route {
 namespace {
@@ -32,6 +33,9 @@ constexpr std::uint8_t kSoft = 1;  // blocked by a track or via this run made: i
 constexpr std::uint8_t kHard = 2;  // blocked by a pad, the board edge or the user's own copper
 
 constexpr float kSoftPenalty = 40.0f;  // cost of pushing through a cell another routed net uses
+constexpr float kPourLayerCost = 2.5f;  // a track on a layer with another net's pour costs this much more
+constexpr float kHistoryStep = 3.0f;   // added to a cell each time nets fight over it
+constexpr float kHistoryMax = 30.0f;
 constexpr float kTurn45 = 0.3f;
 constexpr float kTurn90 = 1.0f;
 constexpr double kSlack = 2.0;  // nanometres kept beyond every rule, against rounding
@@ -46,6 +50,14 @@ struct Attach {
     bool isPad = false;
     Shape pad;
     std::string name;
+};
+
+// One conductor of a net: copper that is already joined together.
+struct Island {
+    std::vector<int> members;  // indices into the copper list
+    std::vector<Attach> points;
+    bool hasPad = false;
+    bool hasZone = false;
 };
 
 // A grid node a search may start from or end at.
@@ -65,7 +77,14 @@ public:
         m_layers = board.copperLayers;
         m_madeTrack.assign(board.tracks.size(), 0);
         m_madeVia.assign(board.vias.size(), 0);
+        for (const core::Zone& zone : board.zones) {
+            m_zoneNets.insert(zone.net);
+        }
+        // Poured copper gives way to tracks: it is taken out while the signal
+        // nets are routed and poured again around them afterwards.
+        core::clearZoneFills(board);
         setExtent();
+        m_history.assign(static_cast<std::size_t>(m_cells) * m_layers, 0.0f);
     }
 
     Result run() {
@@ -83,40 +102,31 @@ public:
         std::erase_if(nets, [&](int net) { return !span.count(net); });
         std::stable_sort(nets.begin(), nets.end(), [&](int a, int b) { return span[a] < span[b]; });
 
-        const int budget = m_options.maxRipups >= 0 ? m_options.maxRipups
-                                                    : std::max(50, 10 * static_cast<int>(nets.size()));
-        std::deque<int> queue(nets.begin(), nets.end());
-        std::map<int, std::string> failed;
-
-        while (!queue.empty()) {
-            const int net = queue.front();
-            queue.pop_front();
-            std::string reason;
-            if (routeNet(net, false, reason)) {
-                failed.erase(net);
-                continue;
+        // Nets with poured copper are joined to their pour after the signal nets.
+        std::vector<int> signals;
+        for (int net : nets) {
+            if (!m_zoneNets.count(net)) {
+                signals.push_back(net);
             }
-            if (result.ripups < budget) {
-                // Route it through other nets' tracks, then take those nets
-                // out and route them again around the new copper.
-                const std::size_t firstTrack = m_board.tracks.size();
-                const std::size_t firstVia = m_board.vias.size();
-                std::string softReason;
-                if (routeNet(net, true, softReason)) {
-                    for (int victim : victimsOf(net, firstTrack, firstVia)) {
-                        removeMade(victim);
-                        ++result.ripups;
-                        if (std::find(queue.begin(), queue.end(), victim) == queue.end()) {
-                            queue.push_back(victim);
-                        }
-                    }
-                    failed.erase(net);
-                    continue;
-                }
-                reason = softReason;
-            }
-            failed[net] = reason;
         }
+
+        // Power pins first: every pad of a net with a pour gets its short track
+        // and via into the pour while there is still room next to it.
+        if (!m_zoneNets.empty()) {
+            for (int net : m_zoneNets) {
+                core::fillZones(m_board, true);
+                std::string ignored;
+                joinPadsToPour(net, ignored);
+            }
+            core::clearZoneFills(m_board);
+        }
+
+        const int budget = m_options.maxRipups >= 0 ? m_options.maxRipups
+                                                    : std::max(50, 10 * static_cast<int>(signals.size()));
+        m_budget = budget;
+        std::deque<int> queue(signals.begin(), signals.end());
+        std::map<int, std::string> failed;
+        routeQueue(queue, failed, result);
 
         // Nets that failed get one more try: the board may have changed since.
         for (auto it = failed.begin(); it != failed.end();) {
@@ -127,6 +137,9 @@ public:
                 ++it;
             }
         }
+
+        optimize(signals, failed);
+        routeZoneNets(failed, result);
 
         std::set<int> open;
         for (const core::Airwire& wire : core::findAirwires(m_board)) {
@@ -159,6 +172,38 @@ public:
     }
 
 private:
+    // Routes the nets in the queue. A net that finds no way is routed through
+    // other nets' tracks; those nets are taken out and queued again.
+    void routeQueue(std::deque<int>& queue, std::map<int, std::string>& failed, Result& result) {
+        while (!queue.empty()) {
+            const int net = queue.front();
+            queue.pop_front();
+            std::string reason;
+            if (routeNet(net, false, reason)) {
+                failed.erase(net);
+                continue;
+            }
+            if (result.ripups < m_budget) {
+                const std::size_t firstTrack = m_board.tracks.size();
+                const std::size_t firstVia = m_board.vias.size();
+                std::string softReason;
+                if (routeNet(net, true, softReason)) {
+                    for (int victim : victimsOf(net, firstTrack, firstVia)) {
+                        removeMade(victim);
+                        ++result.ripups;
+                        if (std::find(queue.begin(), queue.end(), victim) == queue.end()) {
+                            queue.push_back(victim);
+                        }
+                    }
+                    failed.erase(net);
+                    continue;
+                }
+                reason = softReason;
+            }
+            failed[net] = reason;
+        }
+    }
+
     // ---- grid ------------------------------------------------------------
 
     void setExtent() {
@@ -241,6 +286,11 @@ private:
         return false;
     }
 
+    // Copper this run made may be taken out again to let another net through.
+    // The copper of nets with a pour is the exception: their short tracks and
+    // vias into the pour are placed first and stay.
+    bool isSoft(const CopperItem& item) const { return isMade(item) && !m_zoneNets.count(item.net); }
+
     // Raises every cell of `grid` whose centre is closer than `reach` to the shape.
     void mark(std::uint8_t* grid, const Shape& shape, double reach, std::uint8_t level) {
         const double g = static_cast<double>(m_grid);
@@ -271,6 +321,15 @@ private:
         // by at most this much, so the reach is widened to make up for it.
         const auto widened = [&](double reach) { return std::sqrt(reach * reach + g * g / 2) + kSlack; };
 
+        // A track across another net's pour cuts the pour apart, so it costs
+        // more there: signals keep to the other layers where they can.
+        m_layerCost.assign(m_layers, 1.0f);
+        for (const core::Zone& zone : m_board.zones) {
+            if (zone.net != net && zone.layer >= 0 && zone.layer < m_layers) {
+                m_layerCost[zone.layer] = kPourLayerCost;
+            }
+        }
+
         m_track.assign(static_cast<std::size_t>(m_cells) * m_layers, kFree);
         m_via.assign(m_cells, kFree);
         for (int cell = 0; cell < m_cells; ++cell) {
@@ -289,7 +348,16 @@ private:
             }
             mark(m_via.data(), side, edge + halfVia + kSlack, kHard);
         }
+        for (const Shape& hole : core::mechanicalHoles(m_board)) {
+            for (int layer = 0; layer < m_layers; ++layer) {
+                mark(&m_track[static_cast<std::size_t>(layer) * m_cells], hole, widened(edge + halfTrack), kHard);
+            }
+            mark(m_via.data(), hole, edge + halfVia + kSlack, kHard);
+        }
         for (const CopperItem& item : m_copper) {
+            if (item.kind == CopperItem::Kind::Zone) {
+                continue;  // poured copper gives way: it is poured again around the tracks
+            }
             if (item.net == net) {
                 // No via inside a surface-mount pad, not even of the same net:
                 // solder would run into the hole.
@@ -298,7 +366,7 @@ private:
                 }
                 continue;
             }
-            const std::uint8_t level = isMade(item) ? kSoft : kHard;
+            const std::uint8_t level = isSoft(item) ? kSoft : kHard;
             for (int layer = 0; layer < m_layers; ++layer) {
                 if (item.onLayer(layer)) {
                     mark(&m_track[static_cast<std::size_t>(layer) * m_cells], item.shape,
@@ -316,10 +384,16 @@ private:
         const double clearance = static_cast<double>(m_board.rules.clearance);
         const Shape stub = Shape::capsule(a, b, static_cast<double>(m_board.trackWidthOf(net)) / 2);
         for (const CopperItem& item : m_copper) {
-            if (item.net == net || !item.onLayer(layer) || (soft && isMade(item))) {
+            if (item.net == net || !item.onLayer(layer) || (soft && isSoft(item)) ||
+                item.kind == CopperItem::Kind::Zone) {
                 continue;
             }
             if (core::distance(stub, item.shape) < clearance + kSlack) {
+                return false;
+            }
+        }
+        for (const Shape& hole : core::mechanicalHoles(m_board)) {
+            if (core::distance(stub, hole) < static_cast<double>(m_board.rules.edgeClearance) + kSlack) {
                 return false;
             }
         }
@@ -346,6 +420,8 @@ private:
                 const core::Pad& pad = footprint.pads[item.padIndex];
                 points.push_back({core::padPosition(footprint, pad), item.layer, true, item.shape,
                                   footprint.reference + "." + pad.name});
+            } else if (item.kind == CopperItem::Kind::Zone) {
+                continue;  // poured copper is joined anywhere on it, see zoneSeeds
             } else if (item.kind == CopperItem::Kind::Track) {
                 const core::Track& track = m_board.tracks[item.index];
                 points.push_back({track.a, track.layer, false, {}, "track"});
@@ -489,10 +565,11 @@ private:
                 if (level > allowed) {
                     continue;
                 }
-                float step = (d & 1) ? 1.41421356f : 1.0f;
+                float step = ((d & 1) ? 1.41421356f : 1.0f) * m_layerCost[layer];
                 if (level == kSoft) {
                     step += kSoftPenalty;
                 }
+                step += m_history[next];
                 if (came >= 0 && came != d) {
                     const int turn = std::min(std::abs(came - d), 8 - std::abs(came - d));
                     step += turn == 1 ? kTurn45 : kTurn90;
@@ -610,7 +687,7 @@ private:
         }
         std::set<int> victims;
         for (const CopperItem& item : copper) {
-            if (item.net == net || !isMade(item) || victims.count(item.net)) {
+            if (item.net == net || !isSoft(item) || victims.count(item.net)) {
                 continue;
             }
             for (const CopperItem* fresh : added) {
@@ -625,27 +702,110 @@ private:
 
     // ---- one net -----------------------------------------------------------
 
-    bool routeNet(int net, bool soft, std::string& reason) {
+    // The conductors of a net as the board is now. Also refreshes m_copper.
+    std::vector<Island> islandsOf(int net) {
         const core::Connectivity connectivity = core::findConnectivity(m_board);
         m_copper = connectivity.items;
-
-        // The separate conductors of the net that hold at least one pad.
-        std::map<int, std::vector<int>> groups;
-        std::set<int> withPad;
+        std::map<int, Island> groups;
         for (std::size_t i = 0; i < m_copper.size(); ++i) {
-            if (m_copper[i].net == net) {
-                groups[connectivity.group[i]].push_back(static_cast<int>(i));
-                if (m_copper[i].kind == CopperItem::Kind::Pad) {
-                    withPad.insert(connectivity.group[i]);
+            if (m_copper[i].net != net) {
+                continue;
+            }
+            Island& island = groups[connectivity.group[i]];
+            island.members.push_back(static_cast<int>(i));
+            island.hasPad = island.hasPad || m_copper[i].kind == CopperItem::Kind::Pad;
+            island.hasZone = island.hasZone || m_copper[i].kind == CopperItem::Kind::Zone;
+        }
+        std::vector<Island> islands;
+        for (auto& [group, island] : groups) {
+            island.points = attachPoints(island.members);
+            islands.push_back(std::move(island));
+        }
+        return islands;
+    }
+
+    // Grid nodes on the poured copper of an island: a track may join it anywhere.
+    void zoneSeeds(const Island& island, bool soft, std::vector<Seed>& seeds) const {
+        const double g = static_cast<double>(m_grid);
+        const std::uint8_t allowed = soft ? kSoft : kFree;
+        std::vector<std::uint8_t> seen(static_cast<std::size_t>(m_cells) * m_layers, 0);
+        for (int index : island.members) {
+            const CopperItem& item = m_copper[index];
+            if (item.kind != CopperItem::Kind::Zone) {
+                continue;
+            }
+            const Shape& shape = item.shape;
+            const int x0 = std::max(0, static_cast<int>(std::ceil((shape.min().x - static_cast<double>(m_originX)) / g)));
+            const int x1 = std::min(m_width - 1, static_cast<int>(std::floor((shape.max().x - static_cast<double>(m_originX)) / g)));
+            const int y0 = std::max(0, static_cast<int>(std::ceil((shape.min().y - static_cast<double>(m_originY)) / g)));
+            const int y1 = std::min(m_height - 1, static_cast<int>(std::floor((shape.max().y - static_cast<double>(m_originY)) / g)));
+            for (int y = y0; y <= y1; ++y) {
+                for (int x = x0; x <= x1; ++x) {
+                    const int node = item.layer * m_cells + y * m_width + x;
+                    if (!seen[node] && m_track[node] <= allowed && core::distance({cellX(x), cellY(y)}, shape) <= 0) {
+                        seen[node] = 1;
+                        seeds.push_back({node, -1, 0});
+                    }
                 }
             }
         }
-        std::vector<std::vector<Attach>> islands;
-        for (const auto& [group, members] : groups) {
-            if (withPad.count(group)) {
-                islands.push_back(attachPoints(members));
+    }
+
+    // Adds the island's attach points to m_attach and returns its seeds.
+    std::vector<Seed> seedsOfIsland(int net, const Island& island, bool soft) {
+        const int first = static_cast<int>(m_attach.size());
+        m_attach.insert(m_attach.end(), island.points.begin(), island.points.end());
+        std::vector<Seed> seeds = seedsOf(net, island.points, first, soft);
+        if (island.hasZone) {
+            zoneSeeds(island, soft, seeds);
+        }
+        return seeds;
+    }
+
+    // Searches from the sources to the targets and writes the copper.
+    // Returns the path, empty when there is none.
+    std::vector<int> connect(int net, const std::vector<Seed>& sources, const std::vector<Seed>& targets, bool soft) {
+        const std::vector<int> path = search(sources, targets, soft);
+        if (path.empty()) {
+            return path;
+        }
+        // Cells where this net pushed through another: every net pays more to
+        // use them from now on, so the nets settle on different ways.
+        for (int node : path) {
+            if (m_track[node] == kSoft) {
+                m_history[node] = std::min(kHistoryMax, m_history[node] + kHistoryStep);
             }
         }
+        // Short tracks from the attach points to the grid, then the path itself.
+        const auto stub = [&](const std::vector<Seed>& seeds, int node) {
+            const Seed* cheapest = nullptr;
+            for (const Seed& seed : seeds) {
+                if (seed.node == node && (!cheapest || seed.cost < cheapest->cost)) {
+                    cheapest = &seed;
+                }
+            }
+            if (cheapest && cheapest->attach >= 0) {
+                addTrack(net, node / m_cells, m_attach[cheapest->attach].point, cellPoint(node % m_cells));
+            }
+        };
+        stub(sources, path.front());
+        stub(targets, path.back());
+        emitPath(net, path);
+        return path;
+    }
+
+    std::string unreachable(int net, const Island& island) const {
+        const std::string name = island.points.empty() ? "the poured copper" : island.points.front().name;
+        return name + " cannot be reached: there is no room for a " + widthText(net) +
+               " track with the clearance rule";
+    }
+
+    // Joins the conductors of the net that hold a pad into one. With
+    // `keepPartial` a pad that cannot be reached is skipped and the rest is
+    // kept; without it a failure leaves the board as it was.
+    bool routeNet(int net, bool soft, std::string& reason, bool keepPartial = false) {
+        std::vector<Island> islands = islandsOf(net);
+        std::erase_if(islands, [](const Island& island) { return !island.hasPad; });
         if (islands.size() < 2) {
             return true;
         }
@@ -653,26 +813,35 @@ private:
         buildGrids(net);
         const std::size_t firstTrack = m_board.tracks.size();
         const std::size_t firstVia = m_board.vias.size();
+        bool complete = true;
 
-        m_attach = islands.front();
-        std::vector<Seed> tree = seedsOf(net, islands.front(), 0, soft);
+        // Grow from the largest conductor: with poured copper that is the pour.
+        std::size_t largest = 0;
+        for (std::size_t i = 1; i < islands.size(); ++i) {
+            if (islands[i].members.size() > islands[largest].members.size()) {
+                largest = i;
+            }
+        }
+        std::swap(islands[0], islands[largest]);
+
+        m_attach.clear();
+        std::vector<Seed> tree = seedsOfIsland(net, islands.front(), soft);
         std::vector<Point> joined;
-        for (const Attach& attach : islands.front()) {
+        for (const Attach& attach : islands.front().points) {
             joined.push_back(attach.point);
         }
-        islands.erase(islands.begin());
         if (tree.empty()) {
-            reason = m_attach.front().name + " cannot be reached: there is no room for a " +
-                     widthText(net) + " track with the clearance rule";
+            reason = unreachable(net, islands.front());
             return false;
         }
+        islands.erase(islands.begin());
 
         while (!islands.empty()) {
             // Nearest island next.
             std::size_t nearest = 0;
             double best = 1e300;
             for (std::size_t i = 0; i < islands.size(); ++i) {
-                for (const Attach& attach : islands[i]) {
+                for (const Attach& attach : islands[i].points) {
                     for (Point p : joined) {
                         const double d = std::hypot(static_cast<double>(attach.point.x - p.x),
                                                     static_cast<double>(attach.point.y - p.y));
@@ -683,50 +852,188 @@ private:
                     }
                 }
             }
-            const std::vector<Attach> island = islands[nearest];
+            const Island island = islands[nearest];
             islands.erase(islands.begin() + static_cast<std::ptrdiff_t>(nearest));
 
-            const int first = static_cast<int>(m_attach.size());
-            m_attach.insert(m_attach.end(), island.begin(), island.end());
-            const std::vector<Seed> targets = seedsOf(net, island, first, soft);
+            const std::vector<Seed> targets = seedsOfIsland(net, island, soft);
+            std::vector<int> path;
             if (targets.empty()) {
-                reason = island.front().name + " cannot be reached: there is no room for a " +
-                         widthText(net) + " track with the clearance rule";
-                truncate(firstTrack, firstVia);
-                return false;
+                reason = unreachable(net, island);
+            } else {
+                path = connect(net, tree, targets, soft);
+                if (path.empty()) {
+                    reason = "no free path to " + (island.points.empty() ? std::string("the poured copper") : island.points.front().name);
+                }
             }
-            const std::vector<int> path = search(tree, targets, soft);
             if (path.empty()) {
-                reason = "no free path to " + island.front().name;
-                truncate(firstTrack, firstVia);
-                return false;
+                if (!keepPartial) {
+                    truncate(firstTrack, firstVia);
+                    return false;
+                }
+                complete = false;
+                continue;
             }
-
-            // Short tracks from the attach points to the grid, then the path itself.
-            const auto stub = [&](const std::vector<Seed>& seeds, int node) {
-                const Seed* cheapest = nullptr;
-                for (const Seed& seed : seeds) {
-                    if (seed.node == node && (!cheapest || seed.cost < cheapest->cost)) {
-                        cheapest = &seed;
-                    }
-                }
-                if (cheapest && cheapest->attach >= 0) {
-                    addTrack(net, node / m_cells, m_attach[cheapest->attach].point, cellPoint(node % m_cells));
-                }
-            };
-            stub(tree, path.front());
-            stub(targets, path.back());
-            emitPath(net, path);
-
             for (int node : path) {
                 tree.push_back({node, -1, 0});
             }
             tree.insert(tree.end(), targets.begin(), targets.end());
-            for (const Attach& attach : island) {
+            for (const Attach& attach : island.points) {
                 joined.push_back(attach.point);
             }
         }
-        return true;
+        return complete;
+    }
+
+    // ---- poured copper -------------------------------------------------------
+
+    // Joins every pad of the net that is not on its poured copper to the
+    // nearest copper of the net: usually a short track and a via into the pour.
+    void joinPadsToPour(int net, std::string& reason) {
+        const std::vector<Island> islands = islandsOf(net);
+        if (std::none_of(islands.begin(), islands.end(), [](const Island& island) { return island.hasZone; })) {
+            return;
+        }
+        buildGrids(net);
+        m_attach.clear();
+        std::vector<std::vector<Seed>> seeds;
+        for (const Island& island : islands) {
+            seeds.push_back(seedsOfIsland(net, island, false));
+        }
+        for (std::size_t i = 0; i < islands.size(); ++i) {
+            if (!islands[i].hasPad || islands[i].hasZone) {
+                continue;
+            }
+            if (seeds[i].empty()) {
+                reason = unreachable(net, islands[i]);
+                continue;
+            }
+            std::vector<Seed> targets;
+            for (std::size_t j = 0; j < islands.size(); ++j) {
+                if (j != i) {
+                    targets.insert(targets.end(), seeds[j].begin(), seeds[j].end());
+                }
+            }
+            if (connect(net, seeds[i], targets, false).empty()) {
+                reason = "no free path from " + islands[i].points.front().name + " to the poured copper";
+            }
+        }
+    }
+
+    // Pours the zones and joins the pads of their nets to them. Where a pad
+    // or a piece of the pour is walled in by signal tracks, the way is forced
+    // through them and those signals are routed again around it.
+    void routeZoneNets(std::map<int, std::string>& failed, Result& result) {
+        if (m_zoneNets.empty()) {
+            return;
+        }
+        for (int pass = 0; pass < 4; ++pass) {
+            bool added = false;
+            std::deque<int> again;
+            for (int net : m_zoneNets) {
+                // Pour with the loose pieces kept: they are what the pads join to.
+                core::fillZones(m_board, true);
+                const std::size_t tracks = m_board.tracks.size();
+                const std::size_t vias = m_board.vias.size();
+                std::string reason;
+                joinPadsToPour(net, reason);
+                bool complete = routeNet(net, false, reason, true);
+                if (!complete && result.ripups < m_budget) {
+                    const std::size_t firstTrack = m_board.tracks.size();
+                    const std::size_t firstVia = m_board.vias.size();
+                    std::string softReason;
+                    complete = routeNet(net, true, softReason, true);
+                    for (int victim : victimsOf(net, firstTrack, firstVia)) {
+                        removeMade(victim);
+                        ++result.ripups;
+                        again.push_back(victim);
+                    }
+                    if (!complete) {
+                        reason = softReason;
+                    }
+                }
+                if (complete) {
+                    failed.erase(net);
+                } else {
+                    failed[net] = reason;
+                }
+                added = added || tracks != m_board.tracks.size() || vias != m_board.vias.size();
+            }
+            core::clearZoneFills(m_board);
+            const bool rerouted = !again.empty();
+            routeQueue(again, failed, result);
+            core::fillZones(m_board);
+            if (!added && !rerouted) {
+                break;
+            }
+        }
+    }
+
+    // ---- tidying up -----------------------------------------------------------
+
+    // Length of the copper this run made for the net, a via counted as its cost.
+    double costOf(int net) const {
+        double cost = 0;
+        for (std::size_t t = 0; t < m_board.tracks.size(); ++t) {
+            if (m_madeTrack[t] && m_board.tracks[t].net == net) {
+                cost += std::hypot(static_cast<double>(m_board.tracks[t].a.x - m_board.tracks[t].b.x),
+                                   static_cast<double>(m_board.tracks[t].a.y - m_board.tracks[t].b.y)) / 1e6;
+            }
+        }
+        for (std::size_t v = 0; v < m_board.vias.size(); ++v) {
+            if (m_madeVia[v] && m_board.vias[v].net == net) {
+                cost += m_options.viaCostMm;
+            }
+        }
+        return cost;
+    }
+
+    // Routes every finished net once more with all the others in place. Nets
+    // routed early went around nets that have since moved; now they take the
+    // shorter way. A net keeps its old copper unless the new one is better.
+    void optimize(const std::vector<int>& nets, const std::map<int, std::string>& failed) {
+        std::fill(m_history.begin(), m_history.end(), 0.0f);
+        for (int pass = 0; pass < m_options.optimizePasses; ++pass) {
+            bool improved = false;
+            for (int net : nets) {
+                if (failed.count(net)) {
+                    continue;
+                }
+                std::vector<core::Track> tracks;
+                std::vector<core::Via> vias;
+                for (std::size_t t = 0; t < m_board.tracks.size(); ++t) {
+                    if (m_madeTrack[t] && m_board.tracks[t].net == net) {
+                        tracks.push_back(m_board.tracks[t]);
+                    }
+                }
+                for (std::size_t v = 0; v < m_board.vias.size(); ++v) {
+                    if (m_madeVia[v] && m_board.vias[v].net == net) {
+                        vias.push_back(m_board.vias[v]);
+                    }
+                }
+                if (tracks.empty() && vias.empty()) {
+                    continue;
+                }
+                const double before = costOf(net);
+                removeMade(net);
+                std::string reason;
+                if (routeNet(net, false, reason) && costOf(net) < before - 0.05) {
+                    improved = true;
+                    continue;
+                }
+                removeMade(net);
+                for (const core::Track& track : tracks) {
+                    m_board.tracks.push_back(track);
+                    m_madeTrack.push_back(1);
+                }
+                for (const core::Via& via : vias) {
+                    m_board.vias.push_back(via);
+                    m_madeVia.push_back(1);
+                }
+            }
+            if (!improved) {
+                break;
+            }
+        }
     }
 
     std::string widthText(int net) const {
@@ -767,6 +1074,10 @@ private:
     std::vector<std::uint8_t> m_via;    // per cell: may a via centre be here
     std::vector<CopperItem> m_copper;   // the copper of the board when the current net started
     std::vector<Attach> m_attach;
+    int m_budget = 0;                // how many more times a net may be taken out
+    std::vector<float> m_layerCost;  // per layer: how much dearer a track is there for the current net
+    std::set<int> m_zoneNets;        // nets with poured copper
+    std::vector<float> m_history;    // per node: extra cost of cells nets have fought over
 
     std::vector<float> m_cost;
     std::vector<int> m_parent;
