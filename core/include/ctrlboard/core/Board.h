@@ -6,6 +6,7 @@
 #include <vector>
 
 #include "ctrlboard/core/Geometry.h"
+#include "ctrlboard/core/Schematic.h"
 
 namespace ctrlboard::core {
 
@@ -101,6 +102,9 @@ public:
     std::vector<Track> tracks;
     std::vector<Via> vias;
     std::vector<Zone> zones;
+    // The schematic the board is made from. It is kept with the board, so
+    // one file holds the whole design and one undo history covers both.
+    Schematic schematic;
 
     // Returns the index of the net with this name, adding it when missing.
     int addNet(const std::string& netName);

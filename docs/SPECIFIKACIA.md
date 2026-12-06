@@ -1,6 +1,6 @@
 # ctrlBOARD: špecifikácia
 
-Verzia dokumentu: 0.4 (december 2026). Dokument sa mení spolu s programom.
+Verzia dokumentu: 0.5 (december 2026). Dokument sa mení spolu s programom.
 
 ## 1. Cieľ
 
@@ -83,6 +83,18 @@ Meranie na skúšobnej doske (dve puzdrá QFP-32 s rozstupom 0,8 mm, 20 súčias
 8. **Interaktívny router** v okne: cesta pri ťahaní odtláča alebo obchádza ostatné.
 9. Voliteľne externý router cez súbory DSN/SES.
 
+## 5a. Schéma
+
+- Schéma je súčasťou súboru dosky, takže jeden súbor drží celý návrh a jedna história krokov platí pre schému aj dosku.
+- Súčiastka v schéme nesie vlastnú kópiu symbolu: schéma sa nezmení, keď sa zmení knižnica.
+- Vývody sú na mriežke 2,54 mm; polohy sa prichytávajú na 1,27 mm, aby sa vývody, vodiče a návestia stretli presne.
+- Siete: vývody, konce vodičov a návestia sa spájajú tam, kde sa dotýkajú. Koniec vodiča na inom vodiči je spoj, samotné kríženie nie. Rovnaké návestia a napájacie symboly s rovnakou hodnotou sú jedna sieť. Sieť sa volá podľa návestia alebo napájacieho symbolu, inak podľa vývodu („Net-(R1-2)“).
+- Kontrola schémy: nepripojený vývod, dve mená na jednej sieti, vodič končiaci v prázdne, návestie mimo vodiča, zdvojené označenie, súčiastka bez puzdra.
+- Prenos na dosku používa ten istý mechanizmus ako import netlistu: nové súčiastky sa odložia pod dosku, existujúce ostanú na mieste, z dosky sa nič nemaže.
+- Agent nemusí kresliť vodiče: `sch_connect` spojí vývody menom siete. Vodiče sa dajú dokresliť pre čitateľnosť.
+
+Známe obmedzenia: jeden list, žiadne zbernice ani hierarchia; súčiastka s viacerými jednotkami sa pri importe z KiCadu nakreslí ako jeden symbol; oblúky sa kreslia ako úsečky; schéma sa v okne zatiaľ len zobrazuje.
+
 ## 6. Kontrola pravidiel (DRC)
 
 Teraz: izolačná vzdialenosť, skrat, odstup medi od okraja a od montážnych otvorov, meď mimo dosky, najmenšia šírka cesty, najmenšie vŕtanie prekovu, chýbajúce spoje.
@@ -137,7 +149,7 @@ STEP osadenej dosky pre ctrl3D; opačným smerom obrys dosky a montážne otvory
 | **M0** (hotové) | Jadro, súbory, import puzdier z KiCadu, autorouter s vytrhávaním, DRC, MCP, SVG, BOM, osadzovací súbor, testy, CI. |
 | **M1** (rozpracované) | Hotové: Gerber, Excellon, import netlistu z KiCadu, výstup pre OpenPnP, rozliata meď, pamäť sporných miest a uhladenie v routeri. Ostáva: triedy sietí, tepelné mostíky, potlač. |
 | **M2** (rozpracované) | Hotové: okno s plátnom a panelmi, výber a presun súčiastok, ručné kreslenie ciest, MCP nad otvorenou doskou, balík a inštalátor pre Windows. Ostáva: plátno kreslené grafickou kartou, interaktívny router, autorouter na pozadí, okno nastavení so skratkami, ostatné jazyky. |
-| **M3** | Editor schém: vlastné symboly, prepojenie so súčiastkami a sieťami dosky v oboch smeroch, celý ovládateľný cez MCP. Import symbolov z KiCadu. |
+| **M3** (rozpracované) | Hotové: model schémy, výpočet sietí a kontrola, zabudované symboly a symbol zo zoznamu vývodov, import symbolov z KiCadu, prenos na dosku, celé cez MCP, zobrazenie v okne. Ostáva: kreslenie schémy myšou, viac listov, zbernice, prenos zmien z dosky späť do schémy, súčiastky s viacerými jednotkami. |
 | **M4** | Editor puzdier, import 3D modelov, 3D náhľad, STEP pre ctrl3D. |
 | **M5** | Diferenciálne páry, dĺžky, BGA, automatické rozmiestnenie. |
 

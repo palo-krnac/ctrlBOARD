@@ -2,7 +2,7 @@
 
 Bezplatný open-source program na návrh plošných spojov pre Windows, Linux a macOS. Dve veci má od prvého dňa v jadre: **autorouter** a **server MCP**, cez ktorý dosku kompletne ovláda AI agent (rozmiestnenie, siete, routing, kontrola pravidiel, výstupy).
 
-Stav: **prvé okno aplikácie nad hotovým jadrom**. Funguje model dosky, vlastný formát súborov a knižníc, jednorazový import puzdier a netlistu z KiCadu, autorouter na ľubovoľný počet vrstiev s prekovmi, rozliata meď, kontrola návrhových pravidiel (DRC) a výstupy pre výrobu: Gerber, Excellon, kusovník (BOM) a osadzovací súbor (CSV aj formát pre OpenPnP). Všetko je dostupné cez MCP. V okne sa dá doska prezerať, presúvať a otáčať súčiastky, kresliť cesty a spúšťať autorouter, kontrolu a export; AI agent pritom pracuje na tej istej otvorenej doske.
+Stav: **prvé okno aplikácie nad hotovým jadrom**. Funguje schéma (súčiastky, vodiče, návestia, výpočet sietí, kontrola) a jej prenos na dosku, model dosky, vlastný formát súborov a knižníc, jednorazový import puzdier a netlistu z KiCadu, autorouter na ľubovoľný počet vrstiev s prekovmi, rozliata meď, kontrola návrhových pravidiel (DRC) a výstupy pre výrobu: Gerber, Excellon, kusovník (BOM) a osadzovací súbor (CSV aj formát pre OpenPnP). Všetko je dostupné cez MCP. V okne sa dá doska prezerať, presúvať a otáčať súčiastky, kresliť cesty a spúšťať autorouter, kontrolu a export; AI agent pritom pracuje na tej istej otvorenej doske.
 
 Špecifikácia a plán: [docs/SPECIFIKACIA.md](docs/SPECIFIKACIA.md)
 
@@ -10,7 +10,7 @@ Stav: **prvé okno aplikácie nad hotovým jadrom**. Funguje model dosky, vlastn
 
 | Priečinok | Čo obsahuje | Závisí od |
 | --- | --- | --- |
-| `core/` | Model dosky (vrstvy, siete, puzdrá, cesty, prekovy, rozliata meď, pravidlá), presné obrysy medi, prepojenosť. Čisté C++20. | nič |
+| `core/` | Model dosky (vrstvy, siete, puzdrá, cesty, prekovy, rozliata meď, pravidlá), presné obrysy medi, prepojenosť; model schémy a výpočet jej sietí. Čisté C++20. | nič |
 | `io/` | Súbory `.ctrlboard` a `.ctrllib` (JSON), import puzdier a netlistu z KiCadu, obrázok SVG, Gerber, Excellon, BOM, osadzovacie súbory. | `core` |
 | `drc/` | Kontrola návrhových pravidiel. | `core` |
 | `route/` | Autorouter. | `core` |
@@ -63,6 +63,8 @@ Hotový balík pre Windows (priečinok aj inštalátor) vyrába CI pri každom p
 | Kontrola pravidiel | F10 |
 | Späť, znova | Ctrl+Z, Ctrl+Y |
 
+Záložka **Schéma** ukazuje schému otvorenej dosky (posun ťahaním, zoom kolieskom). Kreslí sa zatiaľ cez MCP; F8 prenesie schému na dosku.
+
 Panely: Vrstvy (oko zobrazí alebo skryje vrstvu, vybraný riadok je vrstva, na ktorú sa kreslí), Siete (klik sieť zvýrazní), Vlastnosti vybranej súčiastky, Problémy (klik na problém ho ukáže na doske). Jazyk a farebná schéma sú v ponuke Zobrazenie.
 
 ### AI agent nad otvorenou doskou
@@ -96,6 +98,11 @@ Dĺžky sú v milimetroch, X ide doprava, Y hore, uhly proti smeru hodinových r
 | `rules_set` | Návrhové pravidlá: izolačná vzdialenosť, šírka cesty, prekov, okraj dosky. |
 | `library_import_kicad`, `library_open`, `library_save`, `library_list` | Knižnica puzdier: import z KiCadu, vlastný formát `.ctrllib`. |
 | `footprint_place`, `footprint_update`, `footprint_remove`, `footprint_list` | Súčiastky na doske, vrátane hodnoty a polí pre kusovník. |
+| `symbol_list`, `symbol_define`, `symbol_import_kicad` | Symboly schémy: zabudované (R, C, L, D, LED, GND, PWR), obdĺžnikový symbol zo zoznamu vývodov, import z KiCadu. |
+| `sch_place`, `sch_update`, `sch_remove` | Súčiastky v schéme. |
+| `sch_wire`, `sch_label`, `sch_connect`, `sch_erase` | Vodiče, návestia, spojenie vývodov menom siete, mazanie. |
+| `sch_info`, `render_schematic_svg` | Stav schémy (súčiastky, siete, problémy) a jej obrázok. |
+| `sch_to_board` | Prenos schémy na dosku: nové súčiastky pod dosku, existujúce ostanú na mieste. |
 | `net_connect`, `netlist_import_kicad` | Priradenie vývodov k sieti ručne, alebo súčiastky a siete naraz z netlistu KiCadu. |
 | `zone_add`, `zone_remove` | Rozliata meď jednej siete na vrstve; po každej úprave sa rozleje znova. |
 | `track_add`, `via_add`, `unroute` | Ručné cesty a prekovy, zmazanie ciest. |
@@ -106,7 +113,7 @@ Dĺžky sú v milimetroch, X ide doprava, Y hore, uhly proti smeru hodinových r
 | `export_bom`, `export_placement` | Kusovník (CSV) a osadzovací súbor (CSV alebo formát `.pos` pre OpenPnP) jednotlivo. |
 | `undo`, `redo` | Krok späť a dopredu. |
 
-Obvyklý postup agenta: `board_new` → `library_import_kicad` → `netlist_import_kicad` (alebo `footprint_place` a `net_connect`) → `footprint_update` → `zone_add` pre GND a napájanie → `autoroute` → `drc_check` → `render_svg` → `export_fabrication`.
+Obvyklý postup agenta: `board_new` → `library_import_kicad` → schéma (`sch_place`, `sch_connect`, `sch_info`, `sch_to_board`) alebo `netlist_import_kicad` (alebo `footprint_place` a `net_connect`) → `footprint_update` → `zone_add` pre GND a napájanie → `autoroute` → `drc_check` → `render_svg` → `export_fabrication`.
 
 ## Výstupy pre výrobu
 

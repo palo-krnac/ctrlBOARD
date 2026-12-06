@@ -3,6 +3,7 @@ add_library(ctrlboard_core STATIC
   src/Board.cpp
   src/Copper.cpp
   src/Zones.cpp
+  src/Schematic.cpp
 )
 add_library(ctrlboard::core ALIAS ctrlboard_core)
 

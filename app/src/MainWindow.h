@@ -7,6 +7,8 @@
 #include "ctrlboard/mcp/Session.h"
 
 class BoardView;
+class SchematicView;
+class QTabWidget;
 class McpHttpServer;
 class QAction;
 class QCheckBox;
@@ -24,6 +26,7 @@ public:
     MainWindow();
 
     bool openFile(const QString& path);
+    void showSchematic();
 
 protected:
     void closeEvent(QCloseEvent* event) override;
@@ -47,6 +50,8 @@ private:
     bool confirmDiscard();
     void importFootprints();
     void importNetlist();
+    void importSymbols();
+    void updateBoardFromSchematic();
     void placeFootprint();
     void addPour();
     void editRules();
@@ -59,6 +64,8 @@ private:
 
     ctrlboard::mcp::Session m_session;
     BoardView* m_view = nullptr;
+    SchematicView* m_schematic = nullptr;
+    QTabWidget* m_tabs = nullptr;
     McpHttpServer* m_mcp = nullptr;
     QString m_path;
     std::string m_saved;   // the board as it was last saved, to tell whether it changed

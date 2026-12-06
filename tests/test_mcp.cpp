@@ -2,6 +2,7 @@
 
 #include <filesystem>
 #include <fstream>
+#include <map>
 #include <sstream>
 #include <string>
 
@@ -152,7 +153,8 @@ TEST_CASE("Edits can be undone and a failed edit changes nothing") {
     // One wrong pad in the list: no pad is moved to the net.
     const std::string error = callExpectingToolError(server, "net_connect", {{"net", "NEW"}, {"pads", {"R1.1", "R9.1"}}});
     REQUIRE(error.find("R9") != std::string::npos);
-    for (const json& net : call(server, "board_info")["nets"]) {
+    const json netsList1 = call(server, "board_info")["nets"];
+    for (const json& net : netsList1) {
         REQUIRE(net["name"] != "NEW");
     }
 
@@ -271,7 +273,8 @@ TEST_CASE("Poured copper through the MCP tools") {
     // Moving a part pours the copper again around its new place; the board
     // then has open connections but no clearance problem from the pour.
     call(server, "footprint_update", {{"reference", "R4"}, {"x", 20}, {"y", 12}});
-    for (const json& violation : call(server, "drc_check")["violations"]) {
+    const json violationsList2 = call(server, "drc_check")["violations"];
+    for (const json& violation : violationsList2) {
         INFO(violation.dump());
         REQUIRE(violation["message"].get<std::string>().find("zone") == std::string::npos);
     }
@@ -281,4 +284,89 @@ TEST_CASE("Poured copper through the MCP tools") {
     callExpectingToolError(server, "zone_remove", {{"index", 3}});
     REQUIRE(call(server, "zone_remove", {{"index", 0}}).empty());
     REQUIRE(call(server, "undo")["zones"].size() == 1);
+}
+
+TEST_CASE("From a schematic to a routed board through the MCP tools") {
+    Server server;
+    TempFolder folder;
+    std::ofstream(folder.file("R_Demo.kicad_mod")) << kResistor;
+    call(server, "board_new", {{"name", "divider"}, {"width", 20}, {"height", 15}});
+    call(server, "library_import_kicad", {{"path", folder.path.string()}});
+
+    // The built-in symbols are there; a box symbol is made from a list of pins.
+    bool hasResistor = false;
+    const json symbolsList3 = call(server, "symbol_list")["symbols"];
+    for (const json& symbol : symbolsList3) {
+        hasResistor = hasResistor || symbol["name"] == "R";
+    }
+    REQUIRE(hasResistor);
+    REQUIRE(call(server, "symbol_define", {{"name", "CONN_3"}, {"prefix", "J"}, {"footprint", "R_Demo"},
+                                            {"pins", {{{"number", "1"}, {"name", "IN"}, {"side", "right"}},
+                                                      {{"number", "2"}, {"name", "OUT"}, {"side", "right"}}}}})["pins"] == 2);
+
+    // Two resistors in a row; references are numbered by themselves.
+    const json r1 = call(server, "sch_place", {{"symbol", "R"}, {"x", 25.4}, {"y", 50.8}, {"value", "10k"}, {"footprint", "R_Demo"}});
+    REQUIRE(r1["reference"] == "R1");
+    REQUIRE(r1["pins"][0]["at"] == json::array({25.4, 54.61}));
+    const json r2 = call(server, "sch_place", {{"symbol", "R"}, {"x", 25.4}, {"y", 38.1}, {"value", "4k7"}, {"footprint", "R_Demo"}});
+    REQUIRE(r2["reference"] == "R2");
+    call(server, "sch_place", {{"symbol", "CONN_3"}, {"x", 5.08}, {"y", 45.72}, {"value", "IO"}});
+    call(server, "sch_place", {{"symbol", "GND"}, {"x", 25.4}, {"y", 34.29}});
+    call(server, "sch_place", {{"symbol", "PWR"}, {"x", 25.4}, {"y", 54.61}, {"value", "+5V"}});
+    callExpectingToolError(server, "sch_place", {{"symbol", "PWR"}, {"x", 0}, {"y", 0}});  // no net name
+    callExpectingToolError(server, "sch_place", {{"symbol", "nothing"}, {"x", 0}, {"y", 0}});
+    callExpectingToolError(server, "sch_place", {{"symbol", "R"}, {"reference", "R1"}, {"x", 0}, {"y", 0}});
+
+    // R1.2 to R2.1 by a wire, the middle of it named, the connector by names.
+    call(server, "sch_wire", {{"points", {{25.4, 46.99}, {25.4, 41.91}}}});
+    call(server, "sch_label", {{"net", "MID"}, {"x", 25.4}, {"y", 44.45}});
+    call(server, "sch_connect", {{"net", "MID"}, {"pins", {"J1.2"}}});
+    call(server, "sch_connect", {{"net", "+5V"}, {"pins", {"J1.1"}}});
+    callExpectingToolError(server, "sch_connect", {{"net", "X"}, {"pins", {"J1.9"}}});
+
+    json info = call(server, "sch_info");
+    REQUIRE(info["parts"].size() == 5);
+    REQUIRE(info["problems"].empty());
+    std::map<std::string, json> nets;
+    for (const json& net : info["nets"]) {
+        nets[net["name"].get<std::string>()] = net["pins"];
+    }
+    REQUIRE(nets.at("MID") == json::array({"J1.2", "R1.2", "R2.1"}));
+    REQUIRE(nets.at("+5V") == json::array({"J1.1", "R1.1"}));
+    REQUIRE(nets.at("GND") == json::array({"R2.2"}));
+
+    REQUIRE(call(server, "render_schematic_svg")["svg"].get<std::string>().find(">R2<") != std::string::npos);
+
+    // To the board, into place, routed, checked.
+    const json synced = call(server, "sch_to_board");
+    REQUIRE(synced["added"].size() == 3);
+    REQUIRE(synced["missing_footprints"].empty());
+    call(server, "footprint_update", {{"reference", "R1"}, {"x", 6}, {"y", 10}});
+    call(server, "footprint_update", {{"reference", "R2"}, {"x", 14}, {"y", 10}});
+    call(server, "footprint_update", {{"reference", "J1"}, {"x", 10}, {"y", 4}});
+    REQUIRE(call(server, "autoroute")["failed"] == 0);
+    REQUIRE(call(server, "drc_check")["clean"] == true);
+
+    // A change in the schematic reaches the board on the next update, and the part stays where it is.
+    call(server, "sch_update", {{"reference", "R2"}, {"value", "2k2"}});
+    REQUIRE(call(server, "sch_to_board")["updated"].size() == 3);
+    const json footprintsList4 = call(server, "footprint_list")["footprints"];
+    for (const json& footprint : footprintsList4) {
+        if (footprint["reference"] == "R2") {
+            REQUIRE(footprint["value"] == "2k2");
+            REQUIRE(footprint["at"] == json::array({14.0, 10.0}));
+        }
+    }
+
+    // The schematic is saved with the board.
+    call(server, "board_save", {{"path", folder.file("divider.ctrlboard")}});
+    Server other;
+    call(other, "board_open", {{"path", folder.file("divider.ctrlboard")}});
+    REQUIRE(call(other, "sch_info")["parts"].size() == 5);
+
+    REQUIRE(call(server, "sch_erase", {{"labels", {0}}})["removed"] == 1);
+    REQUIRE(call(server, "sch_erase", {{"all", true}})["removed"].get<int>() >= 1);
+    call(server, "sch_remove", {{"reference", "J1"}});
+    REQUIRE(call(server, "sch_info")["parts"].size() == 4);
+    REQUIRE(call(server, "undo")["footprints"] == 3);
 }

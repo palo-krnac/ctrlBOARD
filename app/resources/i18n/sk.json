@@ -108,5 +108,13 @@
  "Graphite": "Grafit",
  "Steel": "Oceľ",
  "Midnight": "Polnoc",
- "Sand": "Piesok"
+ "Sand": "Piesok",
+ "The schematic is empty.": "Schéma je prázdna.",
+ "Schematic": "Schéma",
+ "Import KiCad Symbols...": "Importovať symboly z KiCadu...",
+ "Update from Schematic": "Aktualizovať zo schémy",
+ "Import KiCad Symbols": "Importovať symboly z KiCadu",
+ "KiCad symbol libraries (*.kicad_sym)": "Knižnice symbolov KiCadu (*.kicad_sym)",
+ "Symbols imported: %1. The library now has %2.": "Importované symboly: %1. Knižnica má teraz %2.",
+ "Schematic: %1 parts added below the board, %2 updated, %3 nets.": "Schéma: %1 súčiastok pridaných pod dosku, %2 aktualizovaných, %3 sietí."
 }

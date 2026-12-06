@@ -1,0 +1,374 @@
+#include "ctrlboard/core/Schematic.h"
+
+#include <algorithm>
+#include <cctype>
+#include <cstdlib>
+#include <numeric>
+#include <set>
+
+namespace ctrlboard::core {
+namespace {
+
+int findRoot(std::vector<int>& parent, int i) {
+    while (parent[i] != i) {
+        parent[i] = parent[parent[i]];
+        i = parent[i];
+    }
+    return i;
+}
+
+// True when `p` lies on the segment a-b, ends included.
+bool onSegment(Point p, Point a, Point b) {
+    // Whole numbers, so the test is exact. A sheet is far smaller than the
+    // two metres at which these products would no longer fit.
+    const Coord cross = (b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x);
+    if (cross != 0) {
+        return false;
+    }
+    return p.x >= std::min(a.x, b.x) && p.x <= std::max(a.x, b.x) && p.y >= std::min(a.y, b.y) && p.y <= std::max(a.y, b.y);
+}
+
+// "R12" sorts after "R2".
+std::pair<std::string, long> splitReference(const std::string& reference) {
+    std::size_t digits = reference.size();
+    while (digits > 0 && std::isdigit(static_cast<unsigned char>(reference[digits - 1]))) {
+        --digits;
+    }
+    return {reference.substr(0, digits), digits < reference.size() ? std::atol(reference.c_str() + digits) : 0};
+}
+
+SymbolGraphic line(double x1, double y1, double x2, double y2) {
+    return {SymbolGraphic::Kind::Line, {fromMm(x1), fromMm(y1)}, {fromMm(x2), fromMm(y2)}, 0, false};
+}
+
+SymbolGraphic rect(double x1, double y1, double x2, double y2, bool filled = false) {
+    return {SymbolGraphic::Kind::Rect, {fromMm(x1), fromMm(y1)}, {fromMm(x2), fromMm(y2)}, 0, filled};
+}
+
+SymbolPin pin(const std::string& number, const std::string& name, double x, double y, int angle, double length = 2.54) {
+    return {number, name, {fromMm(x), fromMm(y)}, angle, fromMm(length)};
+}
+
+// A two-pin part drawn upright: pin 1 on top, pin 2 at the bottom.
+SymbolDef twoPin(const std::string& name, const std::string& prefix, std::vector<SymbolGraphic> graphics) {
+    SymbolDef symbol;
+    symbol.name = name;
+    symbol.prefix = prefix;
+    symbol.pins = {pin("1", "", 0, 3.81, 270, 1.27), pin("2", "", 0, -3.81, 90, 1.27)};
+    symbol.graphics = std::move(graphics);
+    return symbol;
+}
+
+}  // namespace
+
+int Schematic::findSymbol(const std::string& reference) const {
+    for (std::size_t i = 0; i < symbols.size(); ++i) {
+        if (symbols[i].reference == reference) {
+            return static_cast<int>(i);
+        }
+    }
+    return -1;
+}
+
+std::string Schematic::nextReference(const std::string& prefix) const {
+    long highest = 0;
+    for (const SchSymbol& symbol : symbols) {
+        const auto [text, number] = splitReference(symbol.reference);
+        if (text == prefix) {
+            highest = std::max(highest, number);
+        }
+    }
+    return prefix + std::to_string(highest + 1);
+}
+
+Point symbolPoint(const SchSymbol& symbol, Point local) {
+    const Coord x = symbol.mirror ? -local.x : local.x;
+    const Coord y = local.y;
+    switch (((symbol.rotation % 360) + 360) % 360) {
+        case 90: return {symbol.position.x - y, symbol.position.y + x};
+        case 180: return {symbol.position.x - x, symbol.position.y - y};
+        case 270: return {symbol.position.x + y, symbol.position.y - x};
+        default: return {symbol.position.x + x, symbol.position.y + y};
+    }
+}
+
+Point pinPosition(const SchSymbol& symbol, const SymbolPin& pin) { return symbolPoint(symbol, pin.at); }
+
+SchConnectivity findSchematicNets(const Schematic& schematic) {
+    SchConnectivity result;
+
+    // Everything that can be part of a net gets a number: pins, then wires, then labels.
+    struct PinRef {
+        int symbol;
+        int pin;
+        Point at;
+    };
+    std::vector<PinRef> pins;
+    for (std::size_t s = 0; s < schematic.symbols.size(); ++s) {
+        for (std::size_t p = 0; p < schematic.symbols[s].symbol.pins.size(); ++p) {
+            pins.push_back({static_cast<int>(s), static_cast<int>(p),
+                            pinPosition(schematic.symbols[s], schematic.symbols[s].symbol.pins[p])});
+        }
+    }
+    const int pinCount = static_cast<int>(pins.size());
+    const int wireCount = static_cast<int>(schematic.wires.size());
+    const int labelCount = static_cast<int>(schematic.labels.size());
+    std::vector<int> parent(pinCount + wireCount + labelCount);
+    std::iota(parent.begin(), parent.end(), 0);
+    const auto join = [&](int a, int b) { parent[findRoot(parent, a)] = findRoot(parent, b); };
+    const auto wireAt = [&](int w) { return pinCount + w; };
+    const auto labelAt = [&](int l) { return pinCount + wireCount + l; };
+
+    for (int a = 0; a < pinCount; ++a) {
+        for (int b = a + 1; b < pinCount; ++b) {
+            if (pins[a].at == pins[b].at) {
+                join(a, b);
+            }
+        }
+        for (int w = 0; w < wireCount; ++w) {
+            if (onSegment(pins[a].at, schematic.wires[w].a, schematic.wires[w].b)) {
+                join(a, wireAt(w));
+            }
+        }
+    }
+    for (int a = 0; a < wireCount; ++a) {
+        for (int b = a + 1; b < wireCount; ++b) {
+            const SchWire& first = schematic.wires[a];
+            const SchWire& second = schematic.wires[b];
+            if (onSegment(first.a, second.a, second.b) || onSegment(first.b, second.a, second.b) ||
+                onSegment(second.a, first.a, first.b) || onSegment(second.b, first.a, first.b)) {
+                join(wireAt(a), wireAt(b));
+            }
+        }
+    }
+    std::vector<char> labelPlaced(labelCount, 0);
+    for (int l = 0; l < labelCount; ++l) {
+        const Point at = schematic.labels[l].at;
+        for (int p = 0; p < pinCount; ++p) {
+            if (pins[p].at == at) {
+                join(labelAt(l), p);
+                labelPlaced[l] = 1;
+            }
+        }
+        for (int w = 0; w < wireCount; ++w) {
+            if (onSegment(at, schematic.wires[w].a, schematic.wires[w].b)) {
+                join(labelAt(l), wireAt(w));
+                labelPlaced[l] = 1;
+            }
+        }
+        if (!labelPlaced[l]) {
+            result.problems.push_back({"loose_label", "label " + schematic.labels[l].net + " is not on a wire or a pin", at});
+        }
+    }
+
+    // Names join what carries them: labels and the pins of power symbols.
+    std::map<std::string, int> named;
+    const auto joinName = [&](const std::string& name, int element) {
+        const auto [it, isNew] = named.try_emplace(name, element);
+        if (!isNew) {
+            join(element, it->second);
+        }
+    };
+    for (int l = 0; l < labelCount; ++l) {
+        joinName(schematic.labels[l].net, labelAt(l));
+    }
+    for (int p = 0; p < pinCount; ++p) {
+        const SchSymbol& symbol = schematic.symbols[pins[p].symbol];
+        if (symbol.symbol.power && !symbol.value.empty()) {
+            joinName(symbol.value, p);
+        }
+    }
+
+    // Gather each group.
+    struct Group {
+        std::set<std::string> names;
+        std::vector<int> realPins;
+        bool wired = false;  // more than a lone pin: a wire, a label or a power symbol
+    };
+    std::map<int, Group> groups;
+    for (int p = 0; p < pinCount; ++p) {
+        const SchSymbol& symbol = schematic.symbols[pins[p].symbol];
+        Group& group = groups[findRoot(parent, p)];
+        if (symbol.symbol.power) {
+            if (!symbol.value.empty()) {
+                group.names.insert(symbol.value);
+            }
+            group.wired = true;
+        } else {
+            group.realPins.push_back(p);
+        }
+    }
+    for (int w = 0; w < wireCount; ++w) {
+        groups[findRoot(parent, wireAt(w))].wired = true;
+    }
+    for (int l = 0; l < labelCount; ++l) {
+        Group& group = groups[findRoot(parent, labelAt(l))];
+        group.names.insert(schematic.labels[l].net);
+        group.wired = true;
+    }
+
+    const auto pinLess = [&](int a, int b) {
+        const SchSymbol& sa = schematic.symbols[pins[a].symbol];
+        const SchSymbol& sb = schematic.symbols[pins[b].symbol];
+        const auto ka = std::make_pair(splitReference(sa.reference), splitReference(sa.symbol.pins[pins[a].pin].number));
+        const auto kb = std::make_pair(splitReference(sb.reference), splitReference(sb.symbol.pins[pins[b].pin].number));
+        return ka < kb;
+    };
+    for (auto& [root, group] : groups) {
+        if (group.realPins.empty()) {
+            continue;
+        }
+        std::sort(group.realPins.begin(), group.realPins.end(), pinLess);
+        const PinRef& first = pins[group.realPins.front()];
+        const SchSymbol& firstSymbol = schematic.symbols[first.symbol];
+        if (group.realPins.size() == 1 && group.names.empty()) {
+            // A pin joined to nothing, or to a wire that leads nowhere.
+            result.problems.push_back({"unconnected_pin",
+                "pin " + firstSymbol.reference + "." + firstSymbol.symbol.pins[first.pin].number + " is not connected", first.at});
+            continue;
+        }
+        SchNet net;
+        if (!group.names.empty()) {
+            net.name = *group.names.begin();
+            if (group.names.size() > 1) {
+                std::string all;
+                for (const std::string& name : group.names) {
+                    all += (all.empty() ? "" : ", ") + name;
+                }
+                result.problems.push_back({"two_names", "one net has several names: " + all + "; it is called " + net.name, first.at});
+            }
+        } else {
+            net.name = "Net-(" + firstSymbol.reference + "-" + firstSymbol.symbol.pins[first.pin].number + ")";
+        }
+        for (int p : group.realPins) {
+            const SchSymbol& symbol = schematic.symbols[pins[p].symbol];
+            net.pins.emplace_back(symbol.reference, symbol.symbol.pins[pins[p].pin].number);
+        }
+        result.nets.push_back(net);
+    }
+    std::sort(result.nets.begin(), result.nets.end(), [](const SchNet& a, const SchNet& b) { return a.name < b.name; });
+
+    // Wire ends that touch nothing.
+    for (int w = 0; w < wireCount; ++w) {
+        for (Point end : {schematic.wires[w].a, schematic.wires[w].b}) {
+            bool touches = false;
+            for (int p = 0; p < pinCount && !touches; ++p) {
+                touches = pins[p].at == end;
+            }
+            for (int other = 0; other < wireCount && !touches; ++other) {
+                touches = other != w && onSegment(end, schematic.wires[other].a, schematic.wires[other].b);
+            }
+            for (int l = 0; l < labelCount && !touches; ++l) {
+                touches = schematic.labels[l].at == end;
+            }
+            if (!touches) {
+                result.problems.push_back({"dangling_wire", "a wire ends on nothing", end});
+            }
+        }
+    }
+
+    std::map<std::string, int> seen;
+    for (const SchSymbol& symbol : schematic.symbols) {
+        if (symbol.symbol.power) {
+            continue;
+        }
+        if (++seen[symbol.reference] == 2) {
+            result.problems.push_back({"duplicate_reference", "the reference " + symbol.reference + " is used more than once", symbol.position});
+        }
+        if (symbol.footprint.empty()) {
+            result.problems.push_back({"no_footprint", symbol.reference + " has no footprint", symbol.position});
+        }
+    }
+    return result;
+}
+
+std::map<std::string, SymbolDef> builtinSymbols() {
+    std::map<std::string, SymbolDef> symbols;
+
+    symbols["R"] = twoPin("R", "R", {rect(-1.016, -2.54, 1.016, 2.54)});
+    symbols["C"] = twoPin("C", "C", {line(-2.032, 0.762, 2.032, 0.762), line(-2.032, -0.762, 2.032, -0.762),
+                                     line(0, 2.54, 0, 0.762), line(0, -2.54, 0, -0.762)});
+    symbols["L"] = twoPin("L", "L", {rect(-0.762, -2.54, 0.762, 2.54, true)});
+    // Diodes: pin 1 is the cathode (K) on top, pin 2 the anode (A) below; current flows upwards.
+    const std::vector<SymbolGraphic> diode = {line(-1.27, -1.27, 1.27, -1.27), line(-1.27, -1.27, 0, 1.27), line(1.27, -1.27, 0, 1.27),
+                                              line(-1.27, 1.27, 1.27, 1.27), line(0, 2.54, 0, 1.27), line(0, -2.54, 0, -1.27)};
+    symbols["D"] = twoPin("D", "D", diode);
+    symbols["D"].pins[0].name = "K";
+    symbols["D"].pins[1].name = "A";
+    std::vector<SymbolGraphic> led = diode;
+    led.push_back(line(1.778, 0, 3.048, 1.27));
+    led.push_back(line(1.778, -1.016, 3.048, 0.254));
+    symbols["LED"] = twoPin("LED", "D", led);
+    symbols["LED"].pins[0].name = "K";
+    symbols["LED"].pins[1].name = "A";
+
+    SymbolDef ground;
+    ground.name = "GND";
+    ground.prefix = "#PWR";
+    ground.power = true;
+    ground.pins = {pin("1", "", 0, 0, 270, 0)};
+    ground.graphics = {line(0, 0, 0, -1.27), line(-1.27, -1.27, 1.27, -1.27), line(-0.762, -1.778, 0.762, -1.778),
+                       line(-0.254, -2.286, 0.254, -2.286)};
+    symbols["GND"] = ground;
+
+    SymbolDef power;
+    power.name = "PWR";
+    power.prefix = "#PWR";
+    power.power = true;
+    power.pins = {pin("1", "", 0, 0, 90, 0)};
+    power.graphics = {line(0, 0, 0, 1.27), line(-1.27, 1.27, 1.27, 1.27)};
+    symbols["PWR"] = power;
+    return symbols;
+}
+
+SymbolDef makeBoxSymbol(const std::string& name, const std::string& prefix, const std::vector<BoxPin>& pins) {
+    SymbolDef symbol;
+    symbol.name = name;
+    symbol.prefix = prefix.empty() ? "U" : prefix;
+
+    std::map<std::string, std::vector<const BoxPin*>> sides;
+    std::size_t longest = 1;
+    for (const BoxPin& boxPin : pins) {
+        const std::string side = (boxPin.side == "right" || boxPin.side == "top" || boxPin.side == "bottom") ? boxPin.side : "left";
+        sides[side].push_back(&boxPin);
+        longest = std::max(longest, boxPin.name.size());
+    }
+    const Coord grid = kSchematicGrid;
+    // Room for the pin names of both sides, in whole grid steps.
+    const Coord acrossPins = static_cast<Coord>(std::max(sides["top"].size(), sides["bottom"].size()) + 1) * grid;
+    const Coord forNames = static_cast<Coord>((2 * longest * 1'300'000 + 5'000'000) / grid + 1) * grid;
+    Coord halfWidth = std::max<Coord>({2 * grid, acrossPins / 2, forNames / 2});
+    halfWidth = (halfWidth / grid + (halfWidth % grid ? 1 : 0)) * grid;
+    const Coord rows = static_cast<Coord>(std::max<std::size_t>({sides["left"].size(), sides["right"].size(), 1}));
+    Coord halfHeight = ((rows + 1) * grid) / 2;
+    halfHeight = (halfHeight / grid + (halfHeight % grid ? 1 : 0)) * grid;
+
+    symbol.graphics.push_back({SymbolGraphic::Kind::Rect, {-halfWidth, -halfHeight}, {halfWidth, halfHeight}, 0, false});
+    const auto place = [&](const std::vector<const BoxPin*>& list, bool vertical, int sign) {
+        const Coord count = static_cast<Coord>(list.size());
+        for (Coord i = 0; i < count; ++i) {
+            // Centred on the side, first pin at the top or at the left.
+            const Coord along = ((count - 1) * grid) / 2 - i * grid;
+            const Coord snapped = (along >= 0 ? (along / grid) : -((-along + grid - 1) / grid)) * grid;
+            SymbolPin symbolPin;
+            symbolPin.number = list[static_cast<std::size_t>(i)]->number;
+            symbolPin.name = list[static_cast<std::size_t>(i)]->name;
+            symbolPin.length = grid;
+            if (vertical) {  // left or right side
+                symbolPin.at = {sign * (halfWidth + grid), snapped};
+                symbolPin.angle = sign < 0 ? 0 : 180;
+            } else {  // top or bottom
+                symbolPin.at = {-snapped, sign * (halfHeight + grid)};
+                symbolPin.angle = sign < 0 ? 90 : 270;
+            }
+            symbol.pins.push_back(symbolPin);
+        }
+    };
+    place(sides["left"], true, -1);
+    place(sides["right"], true, 1);
+    place(sides["top"], false, 1);
+    place(sides["bottom"], false, -1);
+    return symbol;
+}
+
+}  // namespace ctrlboard::core

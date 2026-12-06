@@ -15,6 +15,8 @@ namespace ctrlboard::mcp {
 struct Session {
     core::Board board;
     std::map<std::string, core::Footprint> library;
+    // Schematic symbols by name. The built-in ones are there from the start.
+    std::map<std::string, core::SymbolDef> symbols = core::builtinSymbols();
     std::vector<core::Board> undoStack;
     std::vector<core::Board> redoStack;
 
