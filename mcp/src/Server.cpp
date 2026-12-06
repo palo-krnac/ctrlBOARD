@@ -29,6 +29,7 @@
 #include "ctrlboard/io/KicadImport.h"
 #include "ctrlboard/io/Outputs.h"
 #include "ctrlboard/route/Router.h"
+#include "ctrlboard/step/Step.h"
 
 namespace ctrlboard::mcp {
 namespace {
@@ -188,6 +189,18 @@ void Session::saveOwnLibrary(const std::string& path) const {
     io::writeTextFile(path, io::writeLibrary(footprints, own));
 }
 
+int Session::modelsFromLibrary() {
+    int given = 0;
+    for (Footprint& footprint : board.footprints) {
+        const auto found = library.find(footprint.name);
+        if (!footprint.model && found != library.end() && found->second.model) {
+            footprint.model = found->second.model;
+            ++given;
+        }
+    }
+    return given;
+}
+
 void Session::checkpoint() {
     undoStack.push_back(board);
     if (undoStack.size() > kUndoLevels) {
@@ -286,8 +299,38 @@ struct Server::Impl {
         if (!footprint.fields.empty()) {
             result["fields"] = footprint.fields;
         }
-        result["height"] = round3(toMm(bodyHeight(footprint)));
+        // The 3D model: without one the part is not drawn in 3D and is left out of the collision check.
+        if (footprint.model) {
+            const Mesh3& m = *footprint.model;
+            result["model"] = {{"source", m.source}, {"triangles", m.triangles()},
+                               {"size", json::array({round3(m.max[0] - m.min[0]), round3(m.max[1] - m.min[1]), round3(m.max[2] - m.min[2])})},
+                               {"height", round3(m.max[2])}};
+        } else {
+            result["model"] = nullptr;
+        }
         return result;
+    }
+
+    // Reads a STEP file as the model of a part; an empty path means no model.
+    std::shared_ptr<const Mesh3> stepModel(const std::string& path, const json& args) const {
+        if (path.empty()) {
+            return nullptr;
+        }
+        step::Placement placement;
+        const auto read = [&](const char* key, double* into) {
+            if (args.contains(key) && args[key].is_array() && args[key].size() == 3) {
+                for (int i = 0; i < 3; ++i) {
+                    into[i] = args[key][static_cast<std::size_t>(i)].get<double>();
+                }
+            }
+        };
+        read("model_offset", placement.offset);
+        read("model_rotate", placement.rotate);
+        try {
+            return step::readStep(path, placement);
+        } catch (const std::exception& error) {
+            throw ToolError(error.what());
+        }
     }
 
     MechPart& partOf(const std::string& name) {
@@ -500,10 +543,21 @@ struct Server::Impl {
 
         add("library_import_kicad", {"Import KiCad footprints into the session library: one .kicad_mod file "
                                      "or a whole .pretty folder. They are converted to ctrlBOARD's own format.",
-            {{"path", str("Path of a .kicad_mod file or a .pretty folder")}}, {"path"}, false,
+            {{"path", str("Path of a .kicad_mod file or a .pretty folder")},
+             {"models", str("Folder with the STEP files of the 3D models the footprints name. Left out: the "
+                            "footprints come without models and are not drawn in the 3D view.")}},
+            {"path"}, false,
             [this](const json& args) {
                 namespace fs = std::filesystem;
                 const fs::path path = text(args, "path");
+                std::unique_ptr<step::ModelFinder> finder;
+                if (args.contains("models")) {
+                    if (!step::available()) {
+                        throw ToolError("This build of ctrlBOARD cannot read STEP files (it was made without Open CASCADE)");
+                    }
+                    finder = std::make_unique<step::ModelFinder>(text(args, "models"));
+                }
+                int withModel = 0;
                 std::vector<fs::path> files;
                 std::error_code ignored;
                 if (fs::is_directory(path, ignored)) {
@@ -520,9 +574,19 @@ struct Server::Impl {
                 json skipped = json::array();
                 for (const fs::path& file : files) {
                     try {
-                        Footprint footprint = io::importKicadFootprint(io::readTextFile(file.string()));
+                        const std::string content = io::readTextFile(file.string());
+                        Footprint footprint = io::importKicadFootprint(content);
                         if (footprint.name.empty()) {
                             footprint.name = file.stem().string();
+                        }
+                        if (finder) {
+                            const io::KicadModel named = io::kicadFootprintModel(content);
+                            step::Placement placement;
+                            std::copy(named.offset, named.offset + 3, placement.offset);
+                            std::copy(named.rotate, named.rotate + 3, placement.rotate);
+                            std::copy(named.scale, named.scale + 3, placement.scale);
+                            footprint.model = finder->find(named.file, placement);
+                            withModel += footprint.model ? 1 : 0;
                         }
                         imported.push_back(footprint.name);
                         library[footprint.name] = std::move(footprint);
@@ -533,7 +597,13 @@ struct Server::Impl {
                 if (imported.empty() && skipped.size() == 1) {
                     throw ToolError(skipped[0]["reason"].get<std::string>());
                 }
-                return json{{"imported", imported}, {"skipped", skipped}};
+                json result = {{"imported", imported}, {"skipped", skipped}};
+                if (finder) {
+                    result["with_model"] = withModel;
+                    result["models_not_found"] = finder->missing();
+                    result["models_unreadable"] = finder->unreadable();
+                }
+                return result;
             }});
 
         add("library_open", {"Add the footprints and symbols of a .ctrllib library file to the session library.",
@@ -571,7 +641,7 @@ struct Server::Impl {
                                                   {"rotation", num("Degrees")},
                                                   {"drill", num("Hole diameter in mm, for through_hole and mechanical")}}},
                                   {"required", {"x", "y", "width", "height"}}}}}},
-             {"height", num("Height of the body above the board in mm")},
+             {"model", str("STEP file of the 3D model. Without a model the part is not drawn in the 3D view.")},
              {"fields", {{"type", "object"}, {"description", "Fields of the part: manufacturer, mpn, datasheet, license..."}}}},
             {"name", "pads"}, false, [this](const json& args) {
                 Footprint footprint;
@@ -598,7 +668,7 @@ struct Server::Impl {
                     }
                     footprint.pads.push_back(pad);
                 }
-                if (args.contains("height")) footprint.height = fromMm(std::max(0.0, number(args, "height")));
+                if (args.contains("model")) footprint.model = stepModel(text(args, "model"), args);
                 if (args.contains("fields") && args["fields"].is_object()) {
                     for (const auto& [key, content] : args["fields"].items()) {
                         if (content.is_string() && !content.get<std::string>().empty()) footprint.fields[key] = content.get<std::string>();
@@ -704,11 +774,13 @@ struct Server::Impl {
              {"side", {{"type", "string"}, {"enum", {"front", "back"}}}}, {"value", str("New value")},
              {"fields", {{"type", "object"}, {"description", "Fields to set; an empty text removes a field"}}},
              {"do_not_place", boolean("The part is not assembled")},
-             {"height", num("Height of the body above the board in mm, for the 3D view and the collision "
-                            "check. 0 = a likely height for this kind of footprint.")}},
+             {"model", str("STEP file of the 3D model of this part; an empty text removes the model. A part "
+                           "without a model is not drawn in the 3D view and is left out of the collision check.")},
+             {"model_offset", {{"type", "array"}, {"items", {{"type", "number"}}}, {"description", "Move the model: [x, y, z] in mm"}}},
+             {"model_rotate", {{"type", "array"}, {"items", {{"type", "number"}}}, {"description", "Turn the model around X, Y, Z: degrees"}}}},
             {"reference"}, true, [this](const json& args) {
                 Footprint& footprint = footprintOf(text(args, "reference"));
-                if (args.contains("height")) footprint.height = fromMm(std::max(0.0, number(args, "height")));
+                if (args.contains("model")) footprint.model = stepModel(text(args, "model"), args);
                 if (args.contains("x")) footprint.position.x = fromMm(number(args, "x"));
                 if (args.contains("y")) footprint.position.y = fromMm(number(args, "y"));
                 applyFootprintFields(footprint, args);
@@ -1372,10 +1444,10 @@ struct Server::Impl {
         add("mech_add", {"Add a mechanical part around the board: it is seen in the 3D view only and never "
                          "reaches the manufacturing files. Kind box: a solid block. Kind enclosure: a tray open "
                          "at the top; without sizes it is made to fit the board (gap between board edge and "
-                         "walls, board resting on standoffs above the floor). Kind stl: triangles from an STL "
-                         "file. Heights are measured from the bottom face of the board (z = 0).",
+                         "walls, board resting on standoffs above the floor). Kind step: an enclosure or another part "
+                         "from a STEP file, with its colours. Kind stl: triangles from an STL file. Heights are measured from the bottom face of the board (z = 0).",
             {{"name", str("Name of the part, for example enclosure")},
-             {"kind", {{"type", "string"}, {"enum", {"box", "enclosure", "stl"}}}},
+             {"kind", {{"type", "string"}, {"enum", {"box", "enclosure", "step", "stl"}}}},
              {"x", num("X of the middle of the base (box, enclosure) or of the file's origin (stl), mm")},
              {"y", num("Y in mm")}, {"z", num("Height of the base in mm; negative = below the board")},
              {"rotation", num("Degrees around the vertical axis")},
@@ -1383,7 +1455,7 @@ struct Server::Impl {
              {"size_z", num("Outer height in mm")}, {"wall", num("Wall and floor thickness of an enclosure in mm. Default 2.")},
              {"gap", num("Enclosure made to fit: room between board edge and walls in mm. Default 0.5.")},
              {"standoff", num("Enclosure made to fit: height of the board above the floor in mm. Default 3.")},
-             {"path", str("STL file (kind stl)")}, {"scale", num("STL: multiply the file's numbers to get mm. Default 1.")},
+             {"path", str("The STEP or STL file")}, {"scale", num("STL: multiply the file's numbers to get mm. Default 1.")},
              {"colour", str("Colour as #rrggbb")}, {"opacity", num("1 = solid, 0.1 to 1. Default 0.45 for an enclosure.")}},
             {"name", "kind"}, true, [this](const json& args) {
                 const std::string name = text(args, "name");
@@ -1409,6 +1481,14 @@ struct Server::Impl {
                         part.wall = fromMm(number(args, "wall", 2.0));
                         part.opacity = 0.45;
                     }
+                } else if (kind == "step") {
+                    part.kind = MechPart::Kind::Mesh;
+                    const std::shared_ptr<const Mesh3> model = stepModel(text(args, "path"), args);
+                    if (!model) {
+                        throw ParamError("'path' must name a STEP file");
+                    }
+                    part.mesh = std::make_shared<std::vector<float>>(model->vertices);
+                    part.meshColours = std::make_shared<std::vector<std::uint32_t>>(model->colours);
                 } else if (kind == "stl") {
                     part.kind = MechPart::Kind::Mesh;
                     try {
@@ -1418,7 +1498,7 @@ struct Server::Impl {
                         throw ToolError(error.what());
                     }
                 } else {
-                    throw ParamError("'kind' must be box, enclosure or stl");
+                    throw ParamError("'kind' must be box, enclosure, step or stl");
                 }
                 part.name = name;
                 applyPartValues(part, args);
@@ -1530,6 +1610,17 @@ struct Server::Impl {
                     result.push_back(dimensionJson(dimension));
                 }
                 return json{{"dimensions", result}};
+            }});
+
+        add("models_from_library", {"Give every part of the board that has no 3D model the model of the footprint of "
+                                    "the same name in the library. For boards made before the library had models.",
+            json::object(), {}, true, [this](const json&) {
+                const int given = session.modelsFromLibrary();
+                int without = 0;
+                for (const Footprint& footprint : board.footprints) {
+                    without += footprint.model ? 0 : 1;
+                }
+                return json{{"given", given}, {"without_model", without}};
             }});
 
         add("collisions_check", {"Check the board as a solid thing: bodies of components that run into each "

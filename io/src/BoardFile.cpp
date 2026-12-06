@@ -51,8 +51,69 @@ PadShape padShapeOf(const std::string& text) {
     throw std::runtime_error("Unknown pad shape: " + text);
 }
 
+// The 3D models of a file. Many footprints share one model, so models are
+// written once, under a name, and footprints name theirs.
+struct ModelTable {
+    std::map<const Mesh3*, std::string> names;       // writing
+    std::map<std::string, std::shared_ptr<const Mesh3>> models;
+
+    std::string nameOf(const std::shared_ptr<const Mesh3>& model) {
+        const auto known = names.find(model.get());
+        if (known != names.end()) {
+            return known->second;
+        }
+        const std::string base = model->source.empty() ? "model" : model->source;
+        std::string name = base;
+        for (int n = 2; models.count(name); ++n) {
+            name = base + " (" + std::to_string(n) + ")";
+        }
+        names[model.get()] = name;
+        models[name] = model;
+        return name;
+    }
+
+    template <typename T>
+    static std::string pack(const std::vector<T>& values) {  // 32-bit values, low byte first, in base64
+        std::string bytes(values.size() * 4, '\0');
+        for (std::size_t i = 0; i < values.size(); ++i) {
+            std::uint32_t bits;
+            std::memcpy(&bits, &values[i], 4);
+            for (int k = 0; k < 4; ++k) bytes[i * 4 + k] = static_cast<char>((bits >> (8 * k)) & 0xff);
+        }
+        return toBase64(bytes);
+    }
+    template <typename T>
+    static std::vector<T> unpack(const std::string& text) {
+        const std::string bytes = fromBase64(text);
+        std::vector<T> values(bytes.size() / 4);
+        for (std::size_t i = 0; i < values.size(); ++i) {
+            std::uint32_t bits = 0;
+            for (int k = 3; k >= 0; --k) bits = (bits << 8) | static_cast<unsigned char>(bytes[i * 4 + k]);
+            std::memcpy(&values[i], &bits, 4);
+        }
+        return values;
+    }
+
+    // One model as a line of JSON text.
+    static std::string line(const std::string& name, const Mesh3& mesh) {
+        return json(name).dump() + ": " + json{{"source", mesh.source}, {"triangles", pack(mesh.vertices)}, {"colours", pack(mesh.colours)}}.dump();
+    }
+    void read(const json& j) {
+        if (!j.contains("models")) {
+            return;
+        }
+        for (const auto& [name, entry] : j["models"].items()) {
+            Mesh3 mesh;
+            mesh.source = entry.value("source", name);
+            mesh.vertices = unpack<float>(entry.value("triangles", ""));
+            mesh.colours = unpack<std::uint32_t>(entry.value("colours", ""));
+            models[name] = finishMesh(std::move(mesh));
+        }
+    }
+};
+
 // Pads name their net, so a file stays right when nets are added or removed by hand.
-json footprintJson(const Footprint& footprint, const Board* board) {
+json footprintJson(const Footprint& footprint, const Board* board, ModelTable* table = nullptr) {
     json pads = json::array();
     for (const Pad& pad : footprint.pads) {
         json entry = {{"name", pad.name}, {"type", name(pad.type)}, {"shape", name(pad.shape)},
@@ -71,12 +132,12 @@ json footprintJson(const Footprint& footprint, const Board* board) {
     }
     if (!footprint.value.empty()) result["value"] = footprint.value;
     if (footprint.doNotPlace) result["do_not_place"] = true;
-    if (footprint.height > 0) result["height"] = footprint.height;
     if (!footprint.fields.empty()) result["fields"] = footprint.fields;
+    if (table && footprint.model) result["model"] = table->nameOf(footprint.model);
     return result;
 }
 
-Footprint footprintFrom(const json& j, Board* board) {
+Footprint footprintFrom(const json& j, Board* board, const ModelTable* table = nullptr) {
     Footprint footprint;
     footprint.name = j.value("name", "");
     footprint.reference = j.value("reference", "");
@@ -85,8 +146,11 @@ Footprint footprintFrom(const json& j, Board* board) {
     footprint.rotation = j.value("rotation", 0.0);
     footprint.side = j.value("side", "front") == "back" ? Side::Back : Side::Front;
     footprint.doNotPlace = j.value("do_not_place", false);
-    footprint.height = j.value("height", Coord{0});
     if (j.contains("fields")) footprint.fields = j["fields"].get<std::map<std::string, std::string>>();
+    if (table && j.contains("model")) {
+        const auto found = table->models.find(j["model"].get<std::string>());
+        if (found != table->models.end()) footprint.model = found->second;
+    }
     for (const json& entry : j.at("pads")) {
         Pad pad;
         pad.name = entry.value("name", "");
@@ -260,6 +324,7 @@ json partJson(const MechPart& part) {
             }
         }
         j["mesh"] = toBase64(bytes);
+        if (part.meshColours) j["mesh_colours"] = ModelTable::pack(*part.meshColours);
     } else {
         j["size"] = json::array({part.sizeX, part.sizeY, part.sizeZ});
         if (part.wall > 0) j["wall"] = part.wall;
@@ -286,6 +351,9 @@ MechPart partFrom(const json& j) {
         }
         mesh->resize(mesh->size() / 9 * 9);
         part.mesh = mesh;
+        if (j.contains("mesh_colours")) {
+            part.meshColours = std::make_shared<std::vector<std::uint32_t>>(ModelTable::unpack<std::uint32_t>(j["mesh_colours"].get<std::string>()));
+        }
     } else {
         part.sizeX = j.at("size").at(0).get<Coord>();
         part.sizeY = j.at("size").at(1).get<Coord>();
@@ -318,7 +386,8 @@ std::string writeBoard(const Board& board) {
         j["nets"].push_back(net);
     }
     j["footprints"] = json::array();
-    for (const Footprint& footprint : board.footprints) j["footprints"].push_back(footprintJson(footprint, &board));
+    ModelTable table;
+    for (const Footprint& footprint : board.footprints) j["footprints"].push_back(footprintJson(footprint, &board, &table));
     j["tracks"] = json::array();
     for (const Track& track : board.tracks) {
         j["tracks"].push_back({{"net", board.nets[track.net].name}, {"layer", board.layerName(track.layer)},
@@ -353,7 +422,20 @@ std::string writeBoard(const Board& board) {
                                        {"from", anchorJson(dimension.from)}, {"to", anchorJson(dimension.to)}});
         }
     }
-    return j.dump(1) + "\n";
+    std::string text = j.dump(1);
+    if (!table.models.empty()) {
+        // The models go last, one long line each, so the rest of the file stays readable.
+        text.erase(text.rfind('}'));
+        while (!text.empty() && (text.back() == '\n' || text.back() == ' ')) text.pop_back();
+        text += ",\n \"models\": {";
+        bool first = true;
+        for (const auto& [name, mesh] : table.models) {
+            text += (first ? "\n  " : ",\n  ") + ModelTable::line(name, *mesh);
+            first = false;
+        }
+        text += "\n }\n}";
+    }
+    return text + "\n";
 }
 
 Board readBoard(const std::string& text) {
@@ -366,6 +448,8 @@ Board readBoard(const std::string& text) {
             throw std::runtime_error("The file was made by a newer ctrlBOARD");
         }
         Board board;
+        ModelTable table;
+        table.read(j);
         board.name = j.value("name", "");
         board.copperLayers = j.value("copper_layers", 2);
         board.thickness = j.value("thickness", board.thickness);
@@ -389,7 +473,7 @@ Board readBoard(const std::string& text) {
             board.nets[index].trackWidth = net.value("track_width", Coord{0});
         }
         for (const json& footprint : j.value("footprints", json::array())) {
-            board.footprints.push_back(footprintFrom(footprint, &board));
+            board.footprints.push_back(footprintFrom(footprint, &board, &table));
         }
         for (const json& t : j.value("tracks", json::array())) {
             Track track;
@@ -447,14 +531,25 @@ std::string writeLibrary(const std::vector<Footprint>& footprints, const std::ve
     // one changed line for version control.
     std::string text = "{\n \"format\": \"ctrlboard-library\",\n \"version\": " + std::to_string(kFormatVersion) +
                        ",\n \"units\": \"nm\",\n \"footprints\": [";
+    ModelTable table;
     for (std::size_t i = 0; i < footprints.size(); ++i) {
-        text += (i ? ",\n  " : "\n  ") + footprintJson(footprints[i], nullptr).dump();
+        text += (i ? ",\n  " : "\n  ") + footprintJson(footprints[i], nullptr, &table).dump();
     }
     text += footprints.empty() ? "],\n \"symbols\": [" : "\n ],\n \"symbols\": [";
     for (std::size_t i = 0; i < symbols.size(); ++i) {
         text += (i ? ",\n  " : "\n  ") + symbolDefJson(symbols[i]).dump();
     }
-    text += symbols.empty() ? "]\n}\n" : "\n ]\n}\n";
+    text += symbols.empty() ? "]" : "\n ]";
+    if (!table.models.empty()) {
+        text += ",\n \"models\": {";
+        bool first = true;
+        for (const auto& [name, mesh] : table.models) {
+            text += (first ? "\n  " : ",\n  ") + ModelTable::line(name, *mesh);
+            first = false;
+        }
+        text += "\n }";
+    }
+    text += "\n}\n";
     return text;
 }
 
@@ -465,7 +560,9 @@ std::vector<Footprint> readLibrary(const std::string& text) {
             throw std::runtime_error("This is not a ctrlBOARD library file");
         }
         std::vector<Footprint> footprints;
-        for (const json& footprint : j.value("footprints", json::array())) footprints.push_back(footprintFrom(footprint, nullptr));
+        ModelTable table;
+        table.read(j);
+        for (const json& footprint : j.value("footprints", json::array())) footprints.push_back(footprintFrom(footprint, nullptr, &table));
         return footprints;
     } catch (const json::exception& error) {
         throw std::runtime_error(std::string("The library file is damaged: ") + error.what());

@@ -18,6 +18,7 @@ class QDoubleSpinBox;
 class QLabel;
 class QLineEdit;
 class QListWidget;
+class QPushButton;
 class QTableWidget;
 class QTreeWidget;
 
@@ -73,6 +74,7 @@ private:
     void checkSchematic();
     void insertEnclosure();
     void insertStl();
+    void pickModel();
     void addDimension();
     void editDimension(int index);
     void checkCollisions();
@@ -97,7 +99,9 @@ private:
     QAction* m_view3d = nullptr;
     QAction* m_labelTool = nullptr;
     QDoubleSpinBox* m_z = nullptr;
-    QDoubleSpinBox* m_height = nullptr;
+    QLabel* m_model = nullptr;
+    QPushButton* m_modelPick = nullptr;
+    QPushButton* m_modelDrop = nullptr;
 
     QTreeWidget* m_layers = nullptr;
     QTreeWidget* m_nets = nullptr;

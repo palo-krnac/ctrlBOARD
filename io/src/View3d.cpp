@@ -22,9 +22,6 @@ constexpr std::uint32_t kMaskCopper = 0x2f9150;  // copper seen through the mask
 constexpr std::uint32_t kMaskPour = 0x257d44;
 constexpr std::uint32_t kLaminate = 0xc8b47c;    // the cut edge of the board
 constexpr std::uint32_t kTin = 0xc9cdd2;         // pads, leads, shields
-constexpr std::uint32_t kGold = 0xd6ad3c;        // pins of connectors
-constexpr std::uint32_t kSilk = 0xf2f4f1;        // white print
-constexpr std::uint32_t kPlastic = 0x1b1c1f;     // chips, headers
 constexpr std::uint32_t kHole = 0x0c0f14;
 constexpr std::uint32_t kDimension = 0xffd866;
 
@@ -121,199 +118,6 @@ struct Builder {
         }
     }
 };
-
-std::string upper(std::string text) {
-    for (char& c : text) {
-        c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
-    }
-    return text;
-}
-
-// Size of a pad along the axes of its footprint, in mm.
-void padSize(const Pad& pad, double& w, double& h) {
-    const double a = pad.rotation * kPi / 180.0;
-    const double c = std::abs(std::cos(a)), s = std::abs(std::sin(a));
-    w = c * toMm(pad.width) + s * toMm(pad.height);
-    h = s * toMm(pad.width) + c * toMm(pad.height);
-}
-
-// A component the way it looks in real life: a chip resistor is black with
-// tinned ends, a ceramic capacitor tan, a chip black with leads, a header
-// black with gold pins. Worked out from the reference, the name of the
-// footprint and the shape of its pads; real models come later.
-void component(Builder& build, const Board& board, const Footprint& footprint, std::uint32_t id, bool selected) {
-    const double height = toMm(bodyHeight(footprint));
-    if (height <= 0) {
-        return;
-    }
-    double minX = 1e300, minY = 1e300, maxX = -1e300, maxY = -1e300;
-    bool through = false;
-    int copper = 0;
-    for (const Pad& pad : footprint.pads) {
-        if (pad.type == PadType::Mechanical) {
-            continue;
-        }
-        double w, h;
-        padSize(pad, w, h);
-        const double x = toMm(pad.offset.x), y = toMm(pad.offset.y);
-        minX = std::min(minX, x - w / 2), maxX = std::max(maxX, x + w / 2);
-        minY = std::min(minY, y - h / 2), maxY = std::max(maxY, y + h / 2);
-        through = through || pad.type == PadType::ThroughHole;
-        ++copper;
-    }
-    if (copper == 0) {
-        return;
-    }
-    const double top = toMm(board.thickness);
-    const bool front = footprint.side == Side::Front;
-    // A block given in the frame of the footprint, heights above its side of the board.
-    const auto block = [&](double x0, double y0, double x1, double y1, double z0, double z1, std::uint32_t colour,
-                           std::uint32_t edge = 0) {
-        if (x1 - x0 <= 0 || y1 - y0 <= 0 || z1 - z0 <= 0) {
-            return;
-        }
-        Pad middle;
-        middle.offset = {fromMm((x0 + x1) / 2), fromMm((y0 + y1) / 2)};
-        const Point centre = padPosition(footprint, middle);
-        const double zc = front ? top + (z0 + z1) / 2 : -(z0 + z1) / 2;
-        build.box({{toMm(centre.x), toMm(centre.y), zc}, {(x1 - x0) / 2, (y1 - y0) / 2, (z1 - z0) / 2}, footprint.rotation},
-                  selected ? kAccent : colour, id, 1, edge);
-    };
-
-    std::string prefix;
-    for (char c : footprint.reference) {
-        if (!std::isalpha(static_cast<unsigned char>(c))) break;
-        prefix += static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
-    }
-    const std::string name = upper(footprint.name), value = upper(footprint.value);
-    const auto has = [](const std::string& text, const char* word) { return text.find(word) != std::string::npos; };
-
-    // White print around the part, as on a real board.
-    {
-        const double g = 0.2, z = 0.035, t = 0.12;
-        const std::uint32_t silk = kSilk;
-        const auto print = [&](double x0, double y0, double x1, double y1) {
-            Pad middle;
-            middle.offset = {fromMm((x0 + x1) / 2), fromMm((y0 + y1) / 2)};
-            const Point centre = padPosition(footprint, middle);
-            build.box({{toMm(centre.x), toMm(centre.y), front ? top + z : -z}, {(x1 - x0) / 2, (y1 - y0) / 2, 0.004}, footprint.rotation},
-                      silk, id, 1, 0);
-        };
-        print(minX - g - t, maxY + g, maxX + g + t, maxY + g + t);
-        print(minX - g - t, minY - g - t, maxX + g + t, minY - g);
-        if (copper > 2 || through) {
-            print(minX - g - t, minY - g, minX - g, maxY + g);
-            print(maxX + g, minY - g, maxX + g + t, maxY + g);
-        }
-    }
-
-    if (through) {
-        // Pin header or another part with legs: a plastic base, a post on each pad.
-        const bool header = has(name, "HEADER") || prefix == "J" || prefix == "P";
-        const double base = header ? 2.5 : height;
-        block(minX, minY, maxX, maxY, 0, base, header ? kPlastic : 0x26486b, header ? 0x4a4c52 : 0x4f7399);
-        for (const Pad& pad : footprint.pads) {
-            if (pad.type != PadType::ThroughHole) {
-                continue;
-            }
-            const double x = toMm(pad.offset.x), y = toMm(pad.offset.y);
-            const double post = std::clamp(toMm(pad.drill) * 0.32, 0.2, 0.4);
-            if (header) {
-                block(x - post, y - post, x + post, y + post, base, height, kGold);
-            }
-            // The leg comes out on the other side.
-            block(x - post, y - post, x + post, y + post, -top - 1.4, -top, header ? kGold : kTin);
-        }
-        return;
-    }
-
-    if (copper == 2) {
-        // A chip part: two tinned ends and the body between them.
-        const Pad* ends[2] = {nullptr, nullptr};
-        for (const Pad& pad : footprint.pads) {
-            if (pad.type != PadType::Mechanical) {
-                (ends[0] ? ends[1] : ends[0]) = &pad;
-            }
-        }
-        const bool alongX = std::abs(ends[0]->offset.x - ends[1]->offset.x) >= std::abs(ends[0]->offset.y - ends[1]->offset.y);
-        const bool led = prefix == "LED" || has(name, "LED") || has(value, "LED");
-        std::uint32_t body = 0x232326;                                   // resistor: black
-        if (prefix == "C") body = (maxX - minX) > 3.4 || (maxY - minY) > 3.4 ? 0xd9a23c : 0xb89a6c;  // tantalum yellow, ceramic tan
-        else if (prefix == "L" || prefix == "FB") body = 0x4b4d52;
-        else if (led) {
-            body = has(value, "RED") || has(name, "RED") ? 0xff5a4f
-                   : has(value, "GREEN") || has(name, "GREEN") ? 0x54e07a
-                   : has(value, "BLUE") || has(name, "BLUE") ? 0x4f8dff
-                   : has(value, "YELLOW") || has(name, "YELLOW") ? 0xffd84a
-                                                                 : 0xf4f1df;
-        } else if (prefix == "D") body = 0x1b1c1f;
-        else if (prefix == "F") body = 0x3d7a55;
-        else if (prefix == "Y" || prefix == "X") body = kTin;
-        // The ends take a fifth of the length each; the body is a bit narrower than the pads.
-        const double inset = 0.08;
-        if (alongX) {
-            const double cap = (maxX - minX) * 0.2, y0 = minY + inset, y1 = maxY - inset;
-            block(minX, y0, minX + cap, y1, 0, height, kTin);
-            block(maxX - cap, y0, maxX, y1, 0, height, kTin);
-            block(minX + cap, y0, maxX - cap, y1, 0, height, body, scaled(body, 1.35));
-            if (prefix == "D" && !led) {
-                block(minX + cap, y0, minX + cap + (maxX - minX) * 0.1, y1, height, height + 0.01, kSilk);  // cathode mark
-            }
-        } else {
-            const double cap = (maxY - minY) * 0.2, x0 = minX + inset, x1 = maxX - inset;
-            block(x0, minY, x1, minY + cap, 0, height, kTin);
-            block(x0, maxY - cap, x1, maxY, 0, height, kTin);
-            block(x0, minY + cap, x1, maxY - cap, 0, height, body, scaled(body, 1.35));
-        }
-        return;
-    }
-
-    // A chip or a module. Pads that point outwards carry leads; the body sits between them.
-    double bx0 = minX, by0 = minY, bx1 = maxX, by1 = maxY;
-    const bool module = has(name, "ESP32") || has(name, "ESP8266") || has(name, "WROOM") || has(name, "MODULE");
-    const bool connector = prefix == "J" || prefix == "P" || has(name, "USB");
-    const double lead = std::min(height * 0.45, 0.6);
-    if (!module && !connector) {
-        for (const Pad& pad : footprint.pads) {
-            if (pad.type != PadType::Smd) {
-                continue;
-            }
-            double w, h;
-            padSize(pad, w, h);
-            const double x = toMm(pad.offset.x), y = toMm(pad.offset.y);
-            // A pad on the outer row, longer across the edge than along it.
-            const bool left = x - w / 2 <= minX + 1e-6 && w > h, right = x + w / 2 >= maxX - 1e-6 && w > h;
-            const bool low = y - h / 2 <= minY + 1e-6 && h > w, high = y + h / 2 >= maxY - 1e-6 && h > w;
-            if (left) bx0 = std::max(bx0, minX + w * 0.75);
-            if (right) bx1 = std::min(bx1, maxX - w * 0.75);
-            if (low) by0 = std::max(by0, minY + h * 0.75);
-            if (high) by1 = std::min(by1, maxY - h * 0.75);
-            if (left || right || low || high) {
-                block(x - w / 2, y - h / 2, x + w / 2, y + h / 2, 0, lead, kTin);
-            }
-        }
-    }
-    if (bx1 - bx0 < 0.3 || by1 - by0 < 0.3) {
-        bx0 = minX, by0 = minY, bx1 = maxX, by1 = maxY;
-    }
-    if (module) {
-        // A radio module: its own small board with a metal shield on it.
-        block(bx0, by0, bx1, by1, 0, 0.8, 0x1d2f2a, 0x35524a);
-        block(bx0 + 0.6, by0 + 0.6, bx1 - 0.6, by1 - (by1 - by0) * 0.28, 0.8, height, kTin, 0xe6e9ec);
-    } else if (connector || prefix == "SW" || prefix == "Y" || prefix == "X") {
-        block(bx0, by0, bx1, by1, 0, height, kTin, 0xe6e9ec);
-    } else {
-        block(bx0, by0, bx1, by1, 0, height, kPlastic, 0x4a4c52);
-        // The mark of pin 1.
-        const Pad& first = footprint.pads.front();
-        const double x = std::clamp(toMm(first.offset.x), bx0 + 0.45, bx1 - 0.45), y = std::clamp(toMm(first.offset.y), by0 + 0.45, by1 - 0.45);
-        Pad mark;
-        mark.offset = {fromMm(x), fromMm(y)};
-        const Point at = padPosition(footprint, mark);
-        build.disc({toMm(at.x), toMm(at.y)}, std::min(0.25, (bx1 - bx0) * 0.08), front ? top + height + 0.01 : -height - 0.01,
-                   selected ? kAccent : 0x8c9096, id, 10);
-    }
-}
 
 double area2(const std::vector<Vec2>& p) {
     double sum = 0;
@@ -612,16 +416,18 @@ Scene buildScene(const Board& board, const SceneOptions& options) {
         hole({toMm(via.position.x), toMm(via.position.y)}, toMm(via.drill) / 2);
     }
 
-    // The components.
+    // The components: each one that has a 3D model, as its model. One without a model is not drawn.
     for (std::size_t i = 0; i < board.footprints.size(); ++i) {
-        const std::uint32_t id = pickId(Pick::Footprint, static_cast<int>(i));
-        if (options.realistic) {
-            component(build, board, board.footprints[i], id, id == options.selected);
+        const Footprint& footprint = board.footprints[i];
+        if (!footprint.model) {
             continue;
         }
-        Box3 box;
-        if (bodyBox(board, board.footprints[i], box)) {
-            build.box(box, tint(0x39414d, id), id, 1, 0x77818f);
+        const std::uint32_t id = pickId(Pick::Footprint, static_cast<int>(i));
+        const Mesh3& m = *footprint.model;
+        for (std::size_t t = 0; t < m.triangles(); ++t) {
+            const float* v = &m.vertices[t * 9];
+            build.triangle(modelPoint(board, footprint, {v[0], v[1], v[2]}), modelPoint(board, footprint, {v[3], v[4], v[5]}),
+                           modelPoint(board, footprint, {v[6], v[7], v[8]}), tint(m.colours[t], id), id);
         }
     }
 
@@ -634,9 +440,11 @@ Scene buildScene(const Board& board, const SceneOptions& options) {
             const float opacity = static_cast<float>(std::clamp(part.opacity, 0.1, 1.0));
             if (part.kind == MechPart::Kind::Mesh && part.mesh) {
                 const std::vector<float>& m = *part.mesh;
+                const bool coloured = part.meshColours && part.meshColours->size() >= m.size() / 9;
                 for (std::size_t k = 0; k + 8 < m.size(); k += 9) {
                     build.triangle(partPoint(part, {m[k], m[k + 1], m[k + 2]}), partPoint(part, {m[k + 3], m[k + 4], m[k + 5]}),
-                                   partPoint(part, {m[k + 6], m[k + 7], m[k + 8]}), colour, id, opacity);
+                                   partPoint(part, {m[k + 6], m[k + 7], m[k + 8]}),
+                                   coloured ? tint((*part.meshColours)[k / 9], id) : colour, id, opacity);
                 }
             } else {
                 for (const Box3& box : partBoxes(part)) {

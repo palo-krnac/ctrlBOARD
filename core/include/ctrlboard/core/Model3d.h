@@ -26,13 +26,11 @@ struct Bounds3 {
     Vec3 min, max;
 };
 
-// Height of the body of a component in nm: Footprint::height, else the field
-// "height" (mm), else a likely value for the kind of footprint. 0 = no body
-// (mounting holes, test points without pads).
-Coord bodyHeight(const Footprint& footprint);
-
-// The body of a placed component as a block over its pads. False when it has none.
+// The room the 3D model of a placed component takes, as a block. False when
+// the component has no model.
 bool bodyBox(const Board& board, const Footprint& footprint, Box3& box);
+// A point of the model of a placed component (footprint frame, mm) on the board.
+Vec3 modelPoint(const Board& board, const Footprint& footprint, Vec3 local);
 
 // The blocks a Box part is made of: one, or a floor and four walls.
 std::vector<Box3> partBoxes(const MechPart& part);
