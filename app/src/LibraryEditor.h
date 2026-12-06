@@ -1,0 +1,147 @@
+#pragma once
+
+#include <QString>
+#include <QWidget>
+
+#include "ctrlboard/core/BasicLibrary.h"
+#include "ctrlboard/core/Board.h"
+#include "ctrlboard/core/Schematic.h"
+#include "ctrlboard/mcp/Session.h"
+
+class QComboBox;
+class QDoubleSpinBox;
+class QLabel;
+class QLineEdit;
+class QListWidget;
+class QPushButton;
+class QTableWidget;
+class PartCanvas;
+
+// The library editor: footprints and schematic symbols are made and changed
+// here. What is saved becomes one of the user's own parts and is written to
+// the user's library file; the libraries that come with the program are
+// never changed, saving one of their parts makes a copy of it.
+class LibraryEditor : public QWidget {
+    Q_OBJECT
+
+public:
+    enum class Kind { Footprint, Symbol };
+
+    explicit LibraryEditor(ctrlboard::mcp::Session& session, QWidget* parent = nullptr);
+
+    // Where the user's own parts are kept.
+    static QString ownLibraryPath();
+
+    Kind kind() const { return m_kind; }
+    void setKind(Kind kind);
+    // The list follows the libraries of the session.
+    void refreshList();
+    void fit();
+
+    bool open(const QString& name);       // a part of the current kind from the library
+    void startNew(const QString& name);   // an empty part of the current kind
+    const ctrlboard::core::Footprint& footprint() const { return m_footprint; }
+    const ctrlboard::core::SymbolDef& symbol() const { return m_symbol; }
+    bool changed() const { return m_changed; }
+
+    // Footprint: adds pads in a pattern. Symbol: replaces it by a box with these pins.
+    void addPads(const ctrlboard::core::PadPattern& pattern);
+    void makeBox(const std::vector<ctrlboard::core::BoxPin>& pins);
+    void addRow();              // one more pad or pin
+    void removeSelectedRow();
+    void addGraphic(ctrlboard::core::SymbolGraphic::Kind kind);
+
+    // Puts the part into the library as the user's own and writes the
+    // user's library file. False with a message when it cannot be saved.
+    bool save(QString* error = nullptr);
+    // Removes one of the user's own parts from the library.
+    bool removeOwn(const QString& name);
+
+    PartCanvas* canvas() const { return m_canvas; }
+    QTableWidget* table() const { return m_rows; }
+
+signals:
+    void saved(const QString& name);
+
+private:
+    void loadPart();     // working copy -> the fields and tables
+    void readTables();   // the fields and tables -> working copy
+    void fillRows();
+    void fillGraphics();
+    void fillFields();
+    void markChanged();
+    void askPattern();
+    void askBox();
+
+    ctrlboard::mcp::Session& m_session;
+    Kind m_kind = Kind::Footprint;
+    ctrlboard::core::Footprint m_footprint;
+    ctrlboard::core::SymbolDef m_symbol;
+    bool m_changed = false;
+    bool m_loading = false;
+    std::size_t m_listedFootprints = 0, m_listedSymbols = 0;
+
+    QComboBox* m_kindBox = nullptr;
+    QLineEdit* m_filter = nullptr;
+    QListWidget* m_list = nullptr;
+    QLabel* m_count = nullptr;
+    PartCanvas* m_canvas = nullptr;
+    QLineEdit* m_name = nullptr;
+    QDoubleSpinBox* m_height = nullptr;
+    QLineEdit* m_prefix = nullptr;
+    QLineEdit* m_symbolFootprint = nullptr;
+    QLineEdit* m_value = nullptr;
+    QLabel* m_heightLabel = nullptr;
+    QLabel* m_prefixLabel = nullptr;
+    QLabel* m_footprintLabel = nullptr;
+    QLabel* m_valueLabel = nullptr;
+    QTableWidget* m_rows = nullptr;
+    QTableWidget* m_graphics = nullptr;
+    QLabel* m_graphicsLabel = nullptr;
+    QWidget* m_graphicsButtons = nullptr;
+    QTableWidget* m_fields = nullptr;
+    QPushButton* m_pattern = nullptr;
+    QLabel* m_state = nullptr;
+};
+
+// The drawing of the part being edited: pads of a footprint or pins and
+// lines of a symbol. A pad or pin is picked with a click and moved by dragging.
+class PartCanvas : public QWidget {
+    Q_OBJECT
+
+public:
+    PartCanvas(ctrlboard::core::Footprint& footprint, ctrlboard::core::SymbolDef& symbol, QWidget* parent = nullptr);
+
+    void setSymbolMode(bool symbol);
+    void fit();
+    int selected() const { return m_selected; }
+    void setSelected(int index);
+    QPointF toScreen(ctrlboard::core::Point point) const;
+    ctrlboard::core::Point toPart(QPointF screen) const;
+
+signals:
+    void picked(int index);
+    void moved();
+
+protected:
+    void paintEvent(QPaintEvent* event) override;
+    void resizeEvent(QResizeEvent* event) override;
+    void wheelEvent(QWheelEvent* event) override;
+    void mousePressEvent(QMouseEvent* event) override;
+    void mouseMoveEvent(QMouseEvent* event) override;
+    void mouseReleaseEvent(QMouseEvent* event) override;
+
+private:
+    int hit(ctrlboard::core::Point point) const;
+
+    ctrlboard::core::Footprint& m_footprint;
+    ctrlboard::core::SymbolDef& m_symbol;
+    bool m_symbolMode = false;
+    double m_scale = 30;
+    double m_centreX = 0, m_centreY = 0;
+    bool m_autoFit = true;
+    int m_selected = -1;
+    bool m_panning = false, m_dragging = false, m_dragMoved = false;
+    QPoint m_from;
+    ctrlboard::core::Point m_origin;
+};

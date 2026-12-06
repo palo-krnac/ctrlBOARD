@@ -9,6 +9,8 @@ add_library(ctrlboard_ui STATIC
   src/BoardView.cpp
   src/SchematicView.h
   src/SchematicView.cpp
+  src/LibraryEditor.h
+  src/LibraryEditor.cpp
   src/McpHttpServer.h
   src/McpHttpServer.cpp
   src/Theme.h
@@ -76,6 +78,6 @@ if(CTRLBOARD_BUILD_TESTS)
     add_test(NAME ctrlboard_ui_tests COMMAND ctrlboard_ui_tests)
     # No screen is needed: Qt draws into memory.
     # The tests work with the built-in library only: the big ones take seconds to read.
-    set_tests_properties(ctrlboard_ui_tests PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen;CTRLBOARD_LIBRARIES=none")
+    set_tests_properties(ctrlboard_ui_tests PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen;CTRLBOARD_LIBRARIES=none;CTRLBOARD_USER_LIBRARY=${CMAKE_CURRENT_BINARY_DIR}/test_own.ctrllib")
   endif()
 endif()

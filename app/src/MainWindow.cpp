@@ -37,6 +37,7 @@
 #include "Appearance.h"
 #include "BoardView.h"
 #include "SchematicView.h"
+#include "LibraryEditor.h"
 #include "Icons.h"
 #include "McpHttpServer.h"
 #include "Settings.h"
@@ -81,6 +82,8 @@ MainWindow::MainWindow() {
     m_tabs->setDocumentMode(true);
     m_tabs->addTab(m_view, tr("Board"));
     m_tabs->addTab(m_schematic, tr("Schematic"));
+    m_library = new LibraryEditor(m_session, this);
+    m_tabs->addTab(m_library, tr("Library"));
     setCentralWidget(m_tabs);
     buildActions();
     buildPanels();
@@ -115,6 +118,12 @@ MainWindow::MainWindow() {
     connect(m_view, &BoardView::toolChanged, this, showTool);
     connect(m_schematic, &SchematicView::toolChanged, this, showTool);
     connect(m_tabs, &QTabWidget::currentChanged, this, showTool);
+    // The library editor has its own lists and tables: the panels of the board make room for it.
+    connect(m_tabs, &QTabWidget::currentChanged, this, [this] {
+        for (QDockWidget* panel : findChildren<QDockWidget*>()) {
+            panel->setVisible(!onLibrary());
+        }
+    });
     showTool();
     connect(m_schematic, &SchematicView::hint, this, [this](const QString& text) { statusBar()->showMessage(text); });
     connect(m_schematic, &SchematicView::cursorMoved, this, [this](double x, double y) {
@@ -141,6 +150,8 @@ MainWindow::MainWindow() {
             m_agent->setText(tr("MCP: no free port"));
         }
     }
+    // The user's own parts, made in the library editor.
+    m_session.loadOwnLibrary(LibraryEditor::ownLibraryPath().toStdString());
     sessionChanged();
 
     // The libraries that come with the program. Thousands of parts take a
@@ -156,6 +167,8 @@ MainWindow::MainWindow() {
         QApplication::setOverrideCursor(Qt::WaitCursor);
         QApplication::processEvents();
         m_session.loadLibraries(folder.toStdString());
+        m_session.loadOwnLibrary(LibraryEditor::ownLibraryPath().toStdString());  // again: the user's parts win over bundled ones
+        m_library->refreshList();
         QApplication::restoreOverrideCursor();
         statusBar()->showMessage(tr("Libraries: %1 footprints, %2 symbols.").arg(m_session.library.size()).arg(m_session.symbols.size()), 8000);
     });
@@ -231,6 +244,14 @@ void MainWindow::editAppearance() {
 
 void MainWindow::showSchematic() { m_tabs->setCurrentWidget(m_schematic); }
 
+void MainWindow::showLibrary(const QString& name) {
+    m_tabs->setCurrentWidget(m_library);
+    if (!m_library->open(name)) {
+        m_library->setKind(LibraryEditor::Kind::Symbol);
+        m_library->open(name);
+    }
+}
+
 // ---- actions ------------------------------------------------------------------
 
 void MainWindow::buildActions() {
@@ -280,13 +301,21 @@ void MainWindow::buildActions() {
     edit->addSeparator();
     // The same keys work on the board and in the schematic.
     add(edit, nullptr, "rotate-360", tr("Rotate"), QKeySequence(Qt::Key_R), [this] {
-        onSchematic() ? m_schematic->rotateSelected() : m_view->rotateSelected();
+        if (!onLibrary()) {
+            onSchematic() ? m_schematic->rotateSelected() : m_view->rotateSelected();
+        }
     });
     add(edit, nullptr, "flip-vertical", tr("Flip / Mirror"), QKeySequence(Qt::Key_B), [this] {
-        onSchematic() ? m_schematic->mirrorSelected() : m_view->flipSelected();
+        if (!onLibrary()) {
+            onSchematic() ? m_schematic->mirrorSelected() : m_view->flipSelected();
+        }
     });
     add(edit, nullptr, "x", tr("Delete"), QKeySequence::Delete, [this] {
-        onSchematic() ? m_schematic->deleteSelected() : m_view->deleteSelected();
+        if (onLibrary()) {
+            m_library->removeSelectedRow();
+        } else {
+            onSchematic() ? m_schematic->deleteSelected() : m_view->deleteSelected();
+        }
     });
     bar->addSeparator();
 
@@ -314,7 +343,9 @@ void MainWindow::buildActions() {
     QMenu* board = menuBar()->addMenu(tr("Board"));
     add(board, nullptr, "refresh", tr("Update from Schematic"), QKeySequence(Qt::Key_F8), [this] { updateBoardFromSchematic(); });
     add(board, nullptr, "square-rounded", tr("Place Part..."), QKeySequence(Qt::Key_A), [this] {
-        onSchematic() ? placeSymbol() : placeFootprint();
+        if (!onLibrary()) {
+            onSchematic() ? placeSymbol() : placeFootprint();
+        }
     });
     add(board, nullptr, "layout-grid", tr("Add Copper Pour..."), {}, [this] { addPour(); });
     add(board, nullptr, "ruler-measure", tr("Design Rules..."), {}, [this] { editRules(); });
@@ -329,7 +360,9 @@ void MainWindow::buildActions() {
 
     QMenu* view = menuBar()->addMenu(tr("View"));
     add(view, bar, "maximize", tr("Fit"), QKeySequence(Qt::Key_F), [this] {
-        if (m_tabs->currentWidget() == m_schematic) {
+        if (onLibrary()) {
+            m_library->fit();
+        } else if (m_tabs->currentWidget() == m_schematic) {
             m_schematic->fit();
         } else {
             m_view->fit();
@@ -468,6 +501,7 @@ void MainWindow::buildPanels() {
 void MainWindow::sessionChanged() {
     m_view->boardChanged();
     m_schematic->refresh();
+    m_library->refreshList();
     refreshLayers();
     refreshNets();
     refreshProperties();
@@ -1118,6 +1152,7 @@ void MainWindow::exportFabrication() {
 // ---- drawing the schematic --------------------------------------------------------
 
 bool MainWindow::onSchematic() const { return m_tabs->currentWidget() == m_schematic; }
+bool MainWindow::onLibrary() const { return m_tabs->currentWidget() == m_library; }
 
 void MainWindow::placeSymbol() {
     QDialog dialog(this);

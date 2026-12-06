@@ -88,6 +88,8 @@ Záložka **Schéma** je editor schémy. Platia v nej tie isté klávesy ako na 
 
 Panely: Vrstvy (oko zobrazí alebo skryje vrstvu, vybraný riadok je vrstva, na ktorú sa kreslí), Siete (klik sieť zvýrazní), Vlastnosti vybranej súčiastky, Problémy (klik na problém ho ukáže na doske). Jazyk a farebná schéma sú v ponuke Zobrazenie.
 
+Záložka **Knižnica** je editor puzdier a symbolov. Vľavo je zoznam s hľadaním (vlastné súčiastky sú tučné a prvé), v strede kresba, vpravo tabuľka plôšok alebo vývodov. Plôšku alebo vývod presunieš ťahaním alebo prepíšeš v tabuľke; „Plôšky vo vzore“ pridá rad, dva rady alebo štyri strany naraz, „Obdĺžnik zo zoznamu vývodov“ urobí symbol z textu. Uložené súčiastky idú do tvojej vlastnej knižnice (súbor `own.ctrllib` v údajoch programu); pribalené knižnice sa nemenia.
+
 ### AI agent nad otvorenou doskou
 
 Aplikácia po spustení počúva na adrese zobrazenej v stavovom riadku, predvolene `http://127.0.0.1:8765/mcp` (len tento počítač). Agent, ktorý sa tam pripojí, pracuje priamo na doske otvorenej v okne: jeho úpravy sú hneď vidieť a dajú sa vrátiť cez Ctrl+Z. Do Claude Code sa pridá takto:
@@ -118,6 +120,7 @@ Dĺžky sú v milimetroch, X ide doprava, Y hore, uhly proti smeru hodinových r
 | `board_new`, `board_open`, `board_save`, `board_info` | Nová doska, otvorenie, uloženie, prehľad dosky a sietí. |
 | `rules_set` | Návrhové pravidlá: izolačná vzdialenosť, šírka cesty, prekov, okraj dosky. |
 | `library_import_kicad`, `library_open`, `library_save`, `library_list` | Knižnica puzdier: import z KiCadu, vlastný formát `.ctrllib`. |
+| `footprint_define` | Vlastné puzdro zo zoznamu plôšok. |
 | `footprint_place`, `footprint_update`, `footprint_remove`, `footprint_list` | Súčiastky na doske, vrátane hodnoty a polí pre kusovník. |
 | `symbol_list`, `symbol_define`, `symbol_import_kicad` | Symboly schémy: zabudované (R, C, L, D, LED, GND, PWR), obdĺžnikový symbol zo zoznamu vývodov, import z KiCadu. |
 | `sch_place`, `sch_update`, `sch_remove` | Súčiastky v schéme. |
