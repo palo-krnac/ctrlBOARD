@@ -39,6 +39,16 @@ struct DrawingStyle {
     std::string airwire;
     std::string boardText;
 
+    // More of the schematic.
+    std::string pin;          // pin lines and the dots where wires join them
+    std::string reference;    // R1, U3
+    std::string power;        // power symbols and the names of their nets
+    std::string labelText;    // text on the flag of a net name
+    std::string frame;        // border of the sheet and its title block
+    // Bodies are tinted by the kind of part (passives, chips, connectors,
+    // diodes, transistors), so a sheet reads at a glance.
+    bool tintByKind = false;
+
     const std::string& layer(int layer, int layers) const {
         return layer == 0 ? front : layer == layers - 1 ? back : inner[(layer - 1) % 4];
     }

@@ -71,6 +71,9 @@ struct Scene {
 
 struct SceneOptions {
     DrawingStyle style = drawingStyle();
+    // Green board, tinned pads, white print and components in the colours
+    // they have in real life. Off: the colours of the 2D drawing and plain blocks.
+    bool realistic = true;
     bool parts = true;         // mechanical parts
     bool dimensions = true;
     bool labels = true;        // write the values of the dimensions into the picture
