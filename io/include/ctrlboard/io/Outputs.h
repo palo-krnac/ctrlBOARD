@@ -15,6 +15,10 @@ struct SvgOptions {
 // A picture of the board as SVG text: copper by layer, vias, outline.
 std::string renderSvg(const core::Board& board, const SvgOptions& options = {});
 
+// A picture of the schematic as SVG: symbols with their references, values
+// and pin names, wires, junctions and labels.
+std::string renderSchematicSvg(const core::Schematic& schematic);
+
 // Bill of materials as CSV: one row per group of equal parts (same value,
 // footprint and part number). Parts marked "do not place" come last, in
 // their own rows, with DNP set.

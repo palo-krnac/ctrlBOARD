@@ -355,4 +355,123 @@ NetlistReport applyNetlist(Board& board, const Netlist& netlist, const std::map<
     return report;
 }
 
+namespace {
+
+// Adds the drawing and the pins found directly inside `node` to the symbol.
+void readSymbolBody(const Node& node, SymbolDef& symbol) {
+    const auto xy = [](const Node& n, std::size_t first = 0) {
+        return Point{fromMm(n.number(first)), fromMm(n.number(first + 1))};
+    };
+    for (const Node& item : node.items) {
+        const std::string& kind = item.head();
+        const Node* fill = item.child("fill");
+        const bool filled = fill && fill->child("type") && fill->child("type")->value(0) != "none";
+        if (kind == "rectangle" && item.child("start") && item.child("end")) {
+            symbol.graphics.push_back({SymbolGraphic::Kind::Rect, xy(*item.child("start")), xy(*item.child("end")), 0, filled});
+        } else if (kind == "circle" && item.child("center") && item.child("radius")) {
+            symbol.graphics.push_back({SymbolGraphic::Kind::Circle, xy(*item.child("center")), {},
+                                       fromMm(item.child("radius")->number(0)), filled});
+        } else if (kind == "polyline" && item.child("pts")) {
+            std::vector<Point> points;
+            for (const Node& point : item.child("pts")->items) {
+                if (point.head() == "xy") {
+                    points.push_back(xy(point));
+                }
+            }
+            for (std::size_t i = 1; i < points.size(); ++i) {
+                symbol.graphics.push_back({SymbolGraphic::Kind::Line, points[i - 1], points[i], 0, false});
+            }
+        } else if (kind == "arc" && item.child("start") && item.child("mid") && item.child("end")) {
+            // An arc through three points, drawn as two chords.
+            symbol.graphics.push_back({SymbolGraphic::Kind::Line, xy(*item.child("start")), xy(*item.child("mid")), 0, false});
+            symbol.graphics.push_back({SymbolGraphic::Kind::Line, xy(*item.child("mid")), xy(*item.child("end")), 0, false});
+        } else if (kind == "pin") {
+            SymbolPin pin;
+            if (const Node* at = item.child("at")) {
+                pin.at = xy(*at);
+                pin.angle = ((static_cast<int>(at->number(2)) % 360) + 360) % 360;
+            }
+            if (const Node* length = item.child("length")) pin.length = fromMm(length->number(0));
+            if (const Node* name = item.child("name")) pin.name = name->value(0) == "~" ? "" : name->value(0);
+            if (const Node* number = item.child("number")) pin.number = number->value(0);
+            symbol.pins.push_back(pin);
+        }
+    }
+}
+
+}  // namespace
+
+std::vector<SymbolDef> importKicadSymbols(const std::string& text) {
+    const Node root = Parser(text).parse("symbol library");
+    if (root.head() != "kicad_symbol_lib") {
+        throw std::runtime_error("This is not a KiCad symbol library");
+    }
+    std::vector<SymbolDef> symbols;
+    std::map<std::string, std::size_t> byName;
+    std::vector<std::pair<std::size_t, std::string>> derived;  // symbol index, name of its parent
+    for (const Node& item : root.items) {
+        if (item.head() != "symbol") {
+            continue;
+        }
+        SymbolDef symbol;
+        symbol.name = item.value(0);
+        symbol.power = item.child("power") != nullptr;
+        for (const Node& property : item.items) {
+            if (property.head() != "property") {
+                continue;
+            }
+            if (property.value(0) == "Reference") {
+                symbol.prefix = property.value(1);
+            } else if (property.value(0) == "Footprint") {
+                const std::string& full = property.value(1);
+                symbol.footprint = full.substr(full.find(':') == std::string::npos ? 0 : full.find(':') + 1);
+            }
+        }
+        // The drawing sits in nested symbols named "<name>_<unit>_<style>".
+        readSymbolBody(item, symbol);
+        for (const Node& part : item.items) {
+            if (part.head() == "symbol") {
+                readSymbolBody(part, symbol);
+            }
+        }
+        if (const Node* parent = item.child("extends")) {
+            derived.emplace_back(symbols.size(), parent->value(0));
+        }
+        byName[symbol.name] = symbols.size();
+        symbols.push_back(symbol);
+    }
+    // A derived symbol has its parent's drawing and pins.
+    for (const auto& [index, parent] : derived) {
+        const auto found = byName.find(parent);
+        if (found != byName.end()) {
+            symbols[index].pins = symbols[found->second].pins;
+            symbols[index].graphics = symbols[found->second].graphics;
+            if (symbols[index].footprint.empty()) {
+                symbols[index].footprint = symbols[found->second].footprint;
+            }
+        }
+    }
+    return symbols;
+}
+
+Netlist schematicNetlist(const Schematic& schematic) {
+    Netlist netlist;
+    for (const SchSymbol& symbol : schematic.symbols) {
+        if (symbol.symbol.power) {
+            continue;
+        }
+        NetlistComponent component;
+        component.reference = symbol.reference;
+        component.value = symbol.value;
+        component.footprint = symbol.footprint;
+        component.doNotPlace = symbol.doNotPlace;
+        component.fields = symbol.fields;
+        netlist.components.push_back(component);
+    }
+    for (const SchNet& net : findSchematicNets(schematic).nets) {
+        netlist.nets.push_back({net.name, net.pins});
+    }
+    return netlist;
+}
+
 }  // namespace ctrlboard::io

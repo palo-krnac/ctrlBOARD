@@ -35,6 +35,8 @@ int main(int argc, char* argv[]) {
     // For checking the window without a person in front of it.
     QCommandLineOption screenshot("screenshot", "Save a picture of the window to <file> and quit.", "file");
     parser.addOption(screenshot);
+    QCommandLineOption schematic("schematic", "Start on the schematic tab.");
+    parser.addOption(schematic);
     parser.process(app);
 
     Theme::apply(app, settings.scheme);
@@ -43,6 +45,9 @@ int main(int argc, char* argv[]) {
     window.resize(1440, 900);
     if (!parser.positionalArguments().isEmpty()) {
         window.openFile(parser.positionalArguments().first());
+    }
+    if (parser.isSet(schematic)) {
+        window.showSchematic();
     }
     window.show();
 
