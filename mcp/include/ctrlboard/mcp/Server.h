@@ -6,6 +6,8 @@
 
 namespace ctrlboard::mcp {
 
+struct Session;
+
 // Model Context Protocol server for one ctrlBOARD session.
 //
 // It speaks JSON-RPC 2.0 and exposes the board as tools, so an AI agent can
@@ -15,7 +17,11 @@ namespace ctrlboard::mcp {
 // attached to the running application.
 class Server {
 public:
+    // A server with a session of its own.
     Server();
+    // A server working on a session someone else owns, such as the open
+    // window of the application. The session must outlive the server.
+    explicit Server(Session& session);
     ~Server();
     Server(const Server&) = delete;
     Server& operator=(const Server&) = delete;

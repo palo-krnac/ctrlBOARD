@@ -6,7 +6,17 @@
       "displayName": "Core, router, MCP server and tests (no Qt)",
       "binaryDir": "${sourceDir}/build/dev",
       "cacheVariables": {
-        "CMAKE_BUILD_TYPE": "Release"
+        "CMAKE_BUILD_TYPE": "Release",
+        "CTRLBOARD_BUILD_APP": "OFF"
+      }
+    },
+    {
+      "name": "qt",
+      "displayName": "Desktop application with Qt 6, and everything else",
+      "binaryDir": "${sourceDir}/build/qt",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release",
+        "CTRLBOARD_BUILD_APP": "ON"
       }
     }
   ],
@@ -15,12 +25,25 @@
       "name": "dev",
       "configurePreset": "dev",
       "configuration": "Release"
+    },
+    {
+      "name": "qt",
+      "configurePreset": "qt",
+      "configuration": "Release"
     }
   ],
   "testPresets": [
     {
       "name": "dev",
       "configurePreset": "dev",
+      "configuration": "Release",
+      "output": {
+        "outputOnFailure": true
+      }
+    },
+    {
+      "name": "qt",
+      "configurePreset": "qt",
       "configuration": "Release",
       "output": {
         "outputOnFailure": true

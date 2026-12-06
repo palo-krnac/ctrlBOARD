@@ -4,6 +4,13 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ## Nevydané
 
+### Aplikácia
+- Okno v Qt 6: plátno dosky s posunom a zoomom, panely Vrstvy, Siete, Vlastnosti a Problémy, farebné schémy, slovenčina.
+- Výber, presun, otočenie, preklopenie a zmazanie súčiastok; ručné kreslenie ciest v uhloch po 45° s prekovmi.
+- Nová doska, otvorenie a uloženie, import puzdier a netlistu z KiCadu, vloženie puzdra z knižnice, rozliata meď, návrhové pravidlá, autorouter, kontrola pravidiel, výrobné súbory.
+- MCP server nad otvorenou doskou (HTTP na 127.0.0.1): agent a človek pracujú na tej istej doske a vracajú si kroky navzájom.
+- Balík a inštalátor pre Windows z CI.
+
 ### Jadro
 - Model dosky: medené vrstvy, obrys, siete, puzdrá s vývodmi (SMD, s otvorom, montážny otvor), cesty, prekovy, návrhové pravidlá. Dĺžky sú celé nanometre.
 - Súbory `.ctrlboard` (doska) a `.ctrllib` (knižnica puzdier) ako čitateľný JSON.

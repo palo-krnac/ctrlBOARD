@@ -7,6 +7,8 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 set(CMAKE_POSITION_INDEPENDENT_CODE ON)
 
+# AUTO = build the application when Qt 6 is found, ON = require it, OFF = skip it.
+set(CTRLBOARD_BUILD_APP "AUTO" CACHE STRING "Build the Qt 6 desktop application (AUTO, ON, OFF)")
 option(CTRLBOARD_BUILD_TESTS "Build the unit tests" ON)
 
 if(MSVC)
@@ -28,8 +30,12 @@ if(NOT nlohmann_json_FOUND)
   FetchContent_MakeAvailable(nlohmann_json)
 endif()
 
+if(CTRLBOARD_BUILD_TESTS)
+  enable_testing()
+endif()
+
 # Layers, bottom up. A layer may only use the layers listed before it.
-# None of them uses Qt: the desktop application will sit on top of them.
+# None of them uses Qt: the desktop application sits on top of them.
 add_subdirectory(core)   # board model, copper outlines, connectivity
 add_subdirectory(io)     # .ctrlboard and .ctrllib files, KiCad import, pictures, BOM, placement
 add_subdirectory(drc)    # design rule check
@@ -37,7 +43,19 @@ add_subdirectory(route)  # autorouter
 add_subdirectory(mcp)    # Model Context Protocol server: lets AI agents drive a session
 add_subdirectory(cli)    # headless command line tool, hosts the MCP server
 
+if(NOT CTRLBOARD_BUILD_APP STREQUAL "OFF")
+  if(CTRLBOARD_BUILD_APP STREQUAL "ON")
+    find_package(Qt6 REQUIRED COMPONENTS Widgets Svg Network)
+  else()
+    find_package(Qt6 QUIET COMPONENTS Widgets Svg Network)
+  endif()
+  if(Qt6_FOUND)
+    add_subdirectory(app)   # desktop application, also serves MCP on the open board
+  else()
+    message(STATUS "ctrlBOARD: Qt 6 not found, the desktop application is not built")
+  endif()
+endif()
+
 if(CTRLBOARD_BUILD_TESTS)
-  enable_testing()
   add_subdirectory(tests)
 endif()

@@ -1,4 +1,6 @@
 build/
+dist/
+installer-out/
 out/
 vcpkg_installed/
 .vcpkg-cache/
