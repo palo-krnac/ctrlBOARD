@@ -56,14 +56,6 @@ std::string csv(const std::string& text) {
     return out + "\"";
 }
 
-// Front copper red, back copper blue, inner layers in between.
-const char* layerColour(int layer, int layers) {
-    static const char* inner[] = {"#c2a000", "#2e9e4f", "#b05cc8", "#d97a1e"};
-    if (layer == 0) return "#d0312d";
-    if (layer == layers - 1) return "#2f6fd6";
-    return inner[(layer - 1) % 4];
-}
-
 // "R12" sorts after "R2".
 std::pair<std::string, long> splitReference(const std::string& reference) {
     std::size_t digits = reference.size();
@@ -108,18 +100,19 @@ std::string renderSvg(const Board& board, const SvgOptions& options) {
     svg << "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"" << number(width * options.pixelsPerMm)
         << "\" height=\"" << number(height * options.pixelsPerMm) << "\" viewBox=\"0 0 " << number(width) << ' '
         << number(height) << "\">\n";
-    svg << "<rect width=\"100%\" height=\"100%\" fill=\"#10141a\"/>\n";
+    const DrawingStyle& style = options.style;
+    svg << "<rect width=\"100%\" height=\"100%\" fill=\"" << style.canvas << "\"/>\n";
 
     if (board.outline.size() >= 3) {
-        svg << "<polygon fill=\"#16301f\" stroke=\"#e8d44d\" stroke-width=\"0.1\" points=\"";
+        svg << "<polygon fill=\"" << style.board << "\" stroke=\"" << style.outline << "\" stroke-width=\"0.1\" points=\"";
         for (Point p : board.outline) svg << X(static_cast<double>(p.x)) << ',' << Y(static_cast<double>(p.y)) << ' ';
         svg << "\"/>\n";
     }
 
     // Back layer first, so the front is drawn on top.
     for (int layer = board.copperLayers - 1; layer >= 0; --layer) {
-        svg << "<g id=\"" << board.layerName(layer) << "\" fill=\"" << layerColour(layer, board.copperLayers)
-            << "\" stroke=\"" << layerColour(layer, board.copperLayers) << "\" opacity=\"0.85\">\n";
+        svg << "<g id=\"" << board.layerName(layer) << "\" fill=\"" << style.layer(layer, board.copperLayers)
+            << "\" stroke=\"" << style.layer(layer, board.copperLayers) << "\" opacity=\"0.85\">\n";
         // Poured copper first and fainter, so pads and tracks stand out on it.
         svg << "<g opacity=\"0.45\" fill=\"none\" stroke-linecap=\"round\">\n";
         for (const CopperItem& item : copper) {
@@ -154,7 +147,7 @@ std::string renderSvg(const Board& board, const SvgOptions& options) {
             continue;
         }
         const Shape& s = item.shape;
-        const char* colour = item.kind == CopperItem::Kind::Via ? "#c8c8c8" : "#d9a520";
+        const std::string& colour = item.kind == CopperItem::Kind::Via ? style.via : style.throughPad;
         double drill = 0;
         Vec2 centre = {(s.min().x + s.max().x) / 2, (s.min().y + s.max().y) / 2};
         if (item.kind == CopperItem::Kind::Via) {
@@ -171,14 +164,14 @@ std::string renderSvg(const Board& board, const SvgOptions& options) {
                 << "\"/>\n";
         }
         if (drill > 0) {
-            svg << "<circle fill=\"#10141a\" cx=\"" << X(centre.x) << "\" cy=\"" << Y(centre.y) << "\" r=\""
+            svg << "<circle fill=\"" << style.canvas << "\" cx=\"" << X(centre.x) << "\" cy=\"" << Y(centre.y) << "\" r=\""
                 << number(drill / 2e6) << "\"/>\n";
         }
     }
     svg << "</g>\n";
 
     if (options.airwires) {
-        svg << "<g id=\"airwires\" stroke=\"#ffffff\" stroke-width=\"0.06\" stroke-dasharray=\"0.3 0.2\">\n";
+        svg << "<g id=\"airwires\" stroke=\"" << style.airwire << "\" stroke-width=\"0.06\" stroke-dasharray=\"0.3 0.2\">\n";
         for (const Airwire& wire : findAirwires(board)) {
             svg << "<line x1=\"" << X(static_cast<double>(wire.from.x)) << "\" y1=\"" << Y(static_cast<double>(wire.from.y))
                 << "\" x2=\"" << X(static_cast<double>(wire.to.x)) << "\" y2=\"" << Y(static_cast<double>(wire.to.y))
@@ -188,7 +181,8 @@ std::string renderSvg(const Board& board, const SvgOptions& options) {
     }
 
     if (options.references) {
-        svg << "<g id=\"references\" fill=\"#f2f2f2\" font-family=\"sans-serif\" font-size=\"0.9\" text-anchor=\"middle\">\n";
+        svg << "<g id=\"references\" fill=\"" << style.boardText << "\" font-family=\"" << style.fontFamily()
+            << "\" font-size=\"0.9\" text-anchor=\"middle\">\n";
         for (const Footprint& footprint : board.footprints) {
             double top = -1e300;
             for (const Pad& pad : footprint.pads) {
@@ -206,7 +200,7 @@ std::string renderSvg(const Board& board, const SvgOptions& options) {
     return svg.str();
 }
 
-std::string renderSchematicSvg(const Schematic& schematic) {
+std::string renderSchematicSvg(const Schematic& schematic, const DrawingStyle& style) {
     double minX = 1e300, minY = 1e300, maxX = -1e300, maxY = -1e300;
     const auto include = [&](Point p) {
         minX = std::min(minX, static_cast<double>(p.x));
@@ -240,10 +234,10 @@ std::string renderSchematicSvg(const Schematic& schematic) {
 
     std::ostringstream svg;
     svg << "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"" << number(width * 8) << "\" height=\"" << number(height * 8)
-        << "\" viewBox=\"0 0 " << number(width) << ' ' << number(height) << "\" font-family=\"sans-serif\">\n"
-        << "<rect width=\"100%\" height=\"100%\" fill=\"#fbfaf5\"/>\n";
+        << "\" viewBox=\"0 0 " << number(width) << ' ' << number(height) << "\" font-family=\"" << style.fontFamily() << "\">\n"
+        << "<rect width=\"100%\" height=\"100%\" fill=\"" << style.paper << "\"/>\n";
 
-    svg << "<g id=\"wires\" stroke=\"#1a7f37\" stroke-width=\"0.25\" stroke-linecap=\"round\">\n";
+    svg << "<g id=\"wires\" stroke=\"" << style.wire << "\" stroke-width=\"0.25\" stroke-linecap=\"round\">\n";
     for (const SchWire& wire : schematic.wires) {
         svg << "<line x1=\"" << X(wire.a.x) << "\" y1=\"" << Y(wire.a.y) << "\" x2=\"" << X(wire.b.x) << "\" y2=\"" << Y(wire.b.y) << "\"/>\n";
     }
@@ -266,7 +260,7 @@ std::string renderSchematicSvg(const Schematic& schematic) {
             }
         }
     }
-    svg << "<g id=\"junctions\" fill=\"#1a7f37\">\n";
+    svg << "<g id=\"junctions\" fill=\"" << style.wire << "\">\n";
     for (const auto& [at, count] : ends) {
         if (count >= 3) {
             svg << "<circle cx=\"" << X(at.first) << "\" cy=\"" << Y(at.second) << "\" r=\"0.45\"/>\n";
@@ -274,16 +268,16 @@ std::string renderSchematicSvg(const Schematic& schematic) {
     }
     svg << "</g>\n";
 
-    svg << "<g id=\"symbols\" stroke=\"#8a1c1c\" stroke-width=\"0.25\" fill=\"none\" stroke-linecap=\"round\">\n";
+    svg << "<g id=\"symbols\" stroke=\"" << style.symbol << "\" stroke-width=\"0.25\" fill=\"none\" stroke-linecap=\"round\">\n";
     for (const SchSymbol& symbol : schematic.symbols) {
         for (const SymbolGraphic& graphic : symbol.symbol.graphics) {
             const Point a = symbolPoint(symbol, graphic.a);
             const Point b = symbolPoint(symbol, graphic.b);
-            const char* fill = graphic.filled ? " fill=\"#8a1c1c\"" : "";
+            const std::string fill = graphic.filled ? " fill=\"" + style.symbol + "\"" : std::string();
             if (graphic.kind == SymbolGraphic::Kind::Line) {
                 svg << "<line x1=\"" << X(a.x) << "\" y1=\"" << Y(a.y) << "\" x2=\"" << X(b.x) << "\" y2=\"" << Y(b.y) << "\"/>\n";
             } else if (graphic.kind == SymbolGraphic::Kind::Rect) {
-                svg << "<rect" << (graphic.filled ? fill : " fill=\"#fff8dc\"") << " x=\"" << X(std::min(a.x, b.x)) << "\" y=\""
+                svg << "<rect" << (graphic.filled ? fill : " fill=\"" + style.symbolFill + "\"") << " x=\"" << X(std::min(a.x, b.x)) << "\" y=\""
                     << Y(std::max(a.y, b.y)) << "\" width=\"" << number(toMm(std::abs(b.x - a.x))) << "\" height=\""
                     << number(toMm(std::abs(b.y - a.y))) << "\"/>\n";
             } else {
@@ -291,6 +285,9 @@ std::string renderSchematicSvg(const Schematic& schematic) {
             }
         }
         for (const SymbolPin& pin : symbol.symbol.pins) {
+            if (pin.hidden) {
+                continue;
+            }
             // The pin line runs from where the wire joins towards the body.
             const Point from = pinPosition(symbol, pin);
             Point local = pin.at;
@@ -306,7 +303,7 @@ std::string renderSchematicSvg(const Schematic& schematic) {
     }
     svg << "</g>\n";
 
-    svg << "<g id=\"texts\" fill=\"#222\" font-size=\"1.5\">\n";
+    svg << "<g id=\"texts\" fill=\"" << style.text << "\" font-size=\"1.5\">\n";
     for (const SchSymbol& symbol : schematic.symbols) {
         // The box around the drawing decides where the texts go.
         Coord left = symbol.position.x, right = symbol.position.x, top = symbol.position.y, bottom = symbol.position.y;
@@ -337,6 +334,9 @@ std::string renderSchematicSvg(const Schematic& schematic) {
         }
         if (box) {
             for (const SymbolPin& pin : symbol.symbol.pins) {
+                if (pin.hidden) {
+                    continue;
+                }
                 // Name inside the body, number above the pin line.
                 Point inner = pin.at;
                 Point middle = pin.at;
@@ -354,7 +354,7 @@ std::string renderSchematicSvg(const Schematic& schematic) {
                     << number((maxY - static_cast<double>(namePoint.y)) / 1e6 + 0.4) << "\">" << xml(pin.name) << "</text>\n";
                 // Above a pin that lies flat, beside one that stands.
                 const bool flat = numberPoint.y == joint.y;
-                svg << "<text font-size=\"1\" fill=\"#777\" text-anchor=\"" << (flat ? "middle" : "end") << "\" x=\""
+                svg << "<text font-size=\"1\" fill=\"" << style.pinNumber << "\" text-anchor=\"" << (flat ? "middle" : "end") << "\" x=\""
                     << number((static_cast<double>(numberPoint.x) - minX) / 1e6 - (flat ? 0.0 : 0.4)) << "\" y=\""
                     << number((maxY - static_cast<double>(numberPoint.y)) / 1e6 + (flat ? -0.3 : 0.35)) << "\">" << xml(pin.number) << "</text>\n";
             }
@@ -362,11 +362,41 @@ std::string renderSchematicSvg(const Schematic& schematic) {
     }
     svg << "</g>\n";
 
-    svg << "<g id=\"labels\" fill=\"#0b5cad\" font-size=\"1.4\">\n";
+    svg << "<g id=\"labels\" fill=\"" << style.label << "\" font-size=\"1.4\">\n";
     for (const SchLabel& label : schematic.labels) {
-        svg << "<circle cx=\"" << X(label.at.x) << "\" cy=\"" << Y(label.at.y) << "\" r=\"0.3\"/>\n"
-            << "<text x=\"" << number((static_cast<double>(label.at.x) - minX) / 1e6 + 0.5) << "\" y=\""
-            << number((maxY - static_cast<double>(label.at.y)) / 1e6 - 0.5) << "\">" << xml(label.net) << "</text>\n";
+        // A label on the end of a pin is written away from the symbol, so it
+        // does not run into the pin's own texts.
+        int away = -1;  // direction the text goes: 0 right, 90 up, 180 left, 270 down
+        for (const SchSymbol& symbol : schematic.symbols) {
+            for (const SymbolPin& pin : symbol.symbol.pins) {
+                if (pinPosition(symbol, pin) == label.at) {
+                    Point inner = pin.at;
+                    switch (((pin.angle % 360) + 360) % 360) {
+                        case 0: inner.x += kSchematicGrid; break;
+                        case 90: inner.y += kSchematicGrid; break;
+                        case 180: inner.x -= kSchematicGrid; break;
+                        default: inner.y -= kSchematicGrid; break;
+                    }
+                    const Point towards = symbolPoint(symbol, inner);
+                    away = towards.x > label.at.x ? 180 : towards.x < label.at.x ? 0 : towards.y > label.at.y ? 270 : 90;
+                }
+            }
+        }
+        const double x = (static_cast<double>(label.at.x) - minX) / 1e6;
+        const double y = (maxY - static_cast<double>(label.at.y)) / 1e6;
+        svg << "<circle cx=\"" << number(x) << "\" cy=\"" << number(y) << "\" r=\"0.3\"/>\n";
+        if (away == 180) {
+            svg << "<text text-anchor=\"end\" x=\"" << number(x - 0.6) << "\" y=\"" << number(y + 0.5) << "\">";
+        } else if (away == 0) {
+            svg << "<text x=\"" << number(x + 0.6) << "\" y=\"" << number(y + 0.5) << "\">";
+        } else if (away == 90) {
+            svg << "<text text-anchor=\"middle\" x=\"" << number(x) << "\" y=\"" << number(y - 0.7) << "\">";
+        } else if (away == 270) {
+            svg << "<text text-anchor=\"middle\" x=\"" << number(x) << "\" y=\"" << number(y + 1.8) << "\">";
+        } else {
+            svg << "<text x=\"" << number(x + 0.5) << "\" y=\"" << number(y - 0.5) << "\">";
+        }
+        svg << xml(label.net) << "</text>\n";
     }
     svg << "</g>\n</svg>\n";
     return svg.str();
@@ -399,17 +429,19 @@ std::string bomCsv(const Board& board) {
     });
 
     std::ostringstream out;
-    out << "Item,Quantity,References,Value,Footprint,Manufacturer,MPN,Supplier,Supplier PN,DNP\n";
+    out << "Item,Quantity,References,Value,Footprint,Manufacturer,MPN,Supplier,Supplier PN,Description,Datasheet,DNP\n";
     int item = 0;
     for (const Row& row : rows) {
         std::string references;
         for (const std::string& reference : row.references) {
             references += (references.empty() ? "" : " ") + reference;
         }
+        // Description and datasheet come from the first part of the group.
+        const Footprint& first = board.footprints[board.findFootprint(row.references.front())];
         out << ++item << ',' << row.references.size() << ',' << csv(references) << ',' << csv(std::get<1>(row.key)) << ','
             << csv(std::get<2>(row.key)) << ',' << csv(std::get<3>(row.key)) << ',' << csv(std::get<4>(row.key)) << ','
-            << csv(std::get<5>(row.key)) << ',' << csv(std::get<6>(row.key)) << ',' << (std::get<0>(row.key) ? "DNP" : "")
-            << '\n';
+            << csv(std::get<5>(row.key)) << ',' << csv(std::get<6>(row.key)) << ',' << csv(field(first, "description")) << ','
+            << csv(field(first, "datasheet")) << ',' << (std::get<0>(row.key) ? "DNP" : "") << '\n';
     }
     return out.str();
 }

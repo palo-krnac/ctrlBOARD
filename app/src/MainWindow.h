@@ -17,6 +17,7 @@ class QDoubleSpinBox;
 class QLabel;
 class QLineEdit;
 class QListWidget;
+class QTableWidget;
 class QTreeWidget;
 
 class MainWindow : public QMainWindow {
@@ -37,7 +38,7 @@ private:
 
     // The session changed (from the window or from an agent over MCP).
     void sessionChanged();
-    void refreshLayers();
+    void refreshLayers(bool rebuild = false);
     void refreshNets();
     void refreshProperties();
     void refreshTitle();
@@ -55,6 +56,7 @@ private:
     void placeFootprint();
     void addPour();
     void editRules();
+    void editAppearance();
     void autoroute();
     void unrouteAll();
     void checkRules();
@@ -88,8 +90,7 @@ private:
     QDoubleSpinBox* m_rotation = nullptr;
     QComboBox* m_side = nullptr;
     QCheckBox* m_doNotPlace = nullptr;
-    QLineEdit* m_manufacturer = nullptr;
-    QLineEdit* m_partNumber = nullptr;
+    QTableWidget* m_fields = nullptr;
 
     QLabel* m_position = nullptr;
     QLabel* m_open = nullptr;

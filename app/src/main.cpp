@@ -4,6 +4,7 @@
 #include <QTimer>
 #include <QTranslator>
 
+#include "Appearance.h"
 #include "MainWindow.h"
 #include "Settings.h"
 #include "Theme.h"
@@ -40,6 +41,8 @@ int main(int argc, char* argv[]) {
     parser.process(app);
 
     Theme::apply(app, settings.scheme);
+    Appearance::loadFonts();
+    Appearance::apply(settings.drawingColours, settings.drawingFont);
 
     MainWindow window;
     window.resize(1440, 900);

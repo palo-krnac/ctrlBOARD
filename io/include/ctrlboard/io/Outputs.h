@@ -3,6 +3,7 @@
 #include <string>
 
 #include "ctrlboard/core/Board.h"
+#include "ctrlboard/io/Style.h"
 
 namespace ctrlboard::io {
 
@@ -10,17 +11,20 @@ struct SvgOptions {
     bool airwires = true;    // draw the missing connections
     bool references = true;  // draw the reference of every footprint
     double pixelsPerMm = 20;
+    DrawingStyle style = drawingStyle();
 };
 
-// A picture of the board as SVG text: copper by layer, vias, outline.
+// A picture of the board as SVG text: copper by layer, vias, outline, in the
+// colours and the font of the style.
 std::string renderSvg(const core::Board& board, const SvgOptions& options = {});
 
 // A picture of the schematic as SVG: symbols with their references, values
 // and pin names, wires, junctions and labels.
-std::string renderSchematicSvg(const core::Schematic& schematic);
+std::string renderSchematicSvg(const core::Schematic& schematic, const DrawingStyle& style = drawingStyle());
 
 // Bill of materials as CSV: one row per group of equal parts (same value,
-// footprint and part number). Parts marked "do not place" come last, in
+// footprint and part number), with manufacturer, part number, supplier,
+// description and a link to the datasheet where the parts carry them. Parts marked "do not place" come last, in
 // their own rows, with DNP set.
 std::string bomCsv(const core::Board& board);
 

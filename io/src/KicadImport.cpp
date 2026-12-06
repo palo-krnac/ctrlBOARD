@@ -357,6 +357,20 @@ NetlistReport applyNetlist(Board& board, const Netlist& netlist, const std::map<
 
 namespace {
 
+// Parameters every program knows get one name; the rest keep the name the
+// library gives them ("L (uH)", "Series").
+std::string symbolFieldName(const std::string& name) {
+    const std::string key = lower(name);
+    if (key == "datasheet") return "datasheet";
+    if (key == "description" || key == "ki_description") return "description";
+    if (key == "ki_keywords" || key == "keywords") return "keywords";
+    const std::string known = fieldName(name);
+    if (known == "mpn" || known == "manufacturer" || known == "supplier" || known == "supplier_pn") {
+        return known;
+    }
+    return name;
+}
+
 // Adds the drawing and the pins found directly inside `node` to the symbol.
 void readSymbolBody(const Node& node, SymbolDef& symbol) {
     const auto xy = [](const Node& n, std::size_t first = 0) {
@@ -365,7 +379,9 @@ void readSymbolBody(const Node& node, SymbolDef& symbol) {
     for (const Node& item : node.items) {
         const std::string& kind = item.head();
         const Node* fill = item.child("fill");
-        const bool filled = fill && fill->child("type") && fill->child("type")->value(0) != "none";
+        // "outline" fills a shape with the line colour. "background" is the
+        // pale inside of a symbol body, which every body gets here anyway.
+        const bool filled = fill && fill->child("type") && fill->child("type")->value(0) == "outline";
         if (kind == "rectangle" && item.child("start") && item.child("end")) {
             symbol.graphics.push_back({SymbolGraphic::Kind::Rect, xy(*item.child("start")), xy(*item.child("end")), 0, filled});
         } else if (kind == "circle" && item.child("center") && item.child("radius")) {
@@ -394,6 +410,10 @@ void readSymbolBody(const Node& node, SymbolDef& symbol) {
             if (const Node* length = item.child("length")) pin.length = fromMm(length->number(0));
             if (const Node* name = item.child("name")) pin.name = name->value(0) == "~" ? "" : name->value(0);
             if (const Node* number = item.child("number")) pin.number = number->value(0);
+            // Older files write a bare "hide", newer ones "(hide yes)".
+            const Node* hide = item.child("hide");
+            pin.hidden = (hide && hide->value(0) != "no") ||
+                         std::any_of(item.items.begin(), item.items.end(), [](const Node& n) { return !n.isList && n.text == "hide"; });
             symbol.pins.push_back(pin);
         }
     }
@@ -420,11 +440,19 @@ std::vector<SymbolDef> importKicadSymbols(const std::string& text) {
             if (property.head() != "property") {
                 continue;
             }
-            if (property.value(0) == "Reference") {
-                symbol.prefix = property.value(1);
-            } else if (property.value(0) == "Footprint") {
-                const std::string& full = property.value(1);
-                symbol.footprint = full.substr(full.find(':') == std::string::npos ? 0 : full.find(':') + 1);
+            const std::string& key = property.value(0);
+            const std::string& content = property.value(1);
+            if (key == "Reference") {
+                symbol.prefix = content;
+            } else if (key == "Footprint") {
+                symbol.footprint = content.substr(content.find(':') == std::string::npos ? 0 : content.find(':') + 1);
+            } else if (key == "Value") {
+                symbol.value = content;
+            } else if (key == "ki_fp_filters" || key == "ki_locked" || content.empty() || content == "~" || content == "-" ||
+                       content == "\xE2\x80\x93") {
+                // Not a parameter of the part, or no value given.
+            } else {
+                symbol.fields[symbolFieldName(key)] = content;
             }
         }
         // The drawing sits in nested symbols named "<name>_<unit>_<style>".
@@ -469,7 +497,15 @@ Netlist schematicNetlist(const Schematic& schematic) {
         netlist.components.push_back(component);
     }
     for (const SchNet& net : findSchematicNets(schematic).nets) {
-        netlist.nets.push_back({net.name, net.pins});
+        NetlistNet entry;
+        entry.name = net.name;
+        for (const auto& [reference, pin] : net.pins) {
+            // One pin of a symbol can stand for several pads of the footprint.
+            for (const std::string& pad : expandPinNumber(pin)) {
+                entry.pins.emplace_back(reference, pad);
+            }
+        }
+        netlist.nets.push_back(entry);
     }
     return netlist;
 }
