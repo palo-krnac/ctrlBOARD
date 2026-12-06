@@ -25,4 +25,11 @@ std::string bomCsv(const core::Board& board);
 // Parts marked "do not place" and parts without surface-mount pads are left out.
 std::string placementCsv(const core::Board& board);
 
+// Placement file in the KiCad .pos text format, which OpenPnP reads
+// (File > Import Board > KiCAD .pos). OpenPnP takes the two sides as two
+// files, so this writes one side. As in KiCad's own files for OpenPnP, parts
+// on the back have their X negated and their rotation as seen from the front.
+// Values and footprint names are written without spaces.
+std::string placementPos(const core::Board& board, core::Side side);
+
 }  // namespace ctrlboard::io

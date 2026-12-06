@@ -19,6 +19,7 @@
 #include "ctrlboard/core/Copper.h"
 #include "ctrlboard/drc/Drc.h"
 #include "ctrlboard/io/BoardFile.h"
+#include "ctrlboard/io/Fabrication.h"
 #include "ctrlboard/io/KicadImport.h"
 #include "ctrlboard/io/Outputs.h"
 #include "ctrlboard/route/Router.h"
@@ -603,10 +604,82 @@ struct Server::Impl {
             {{"path", str("File to write. Leave out to get the CSV text back.")}}, {}, false,
             [this](const json& args) { return deliver(args, "csv", io::bomCsv(board)); }});
 
-        add("export_placement", {"Placement file for a pick-and-place machine as CSV: reference, value, "
-                                 "footprint, X, Y, rotation, side. Returns the text, or writes a file.",
-            {{"path", str("File to write. Leave out to get the CSV text back.")}}, {}, false,
-            [this](const json& args) { return deliver(args, "csv", io::placementCsv(board)); }});
+        add("export_placement", {"Placement file for a pick-and-place machine. Format csv: reference, value, "
+                                 "footprint, X, Y, rotation, side, both sides in one file. Format openpnp: the "
+                                 "KiCad .pos text file that OpenPnP imports (File > Import Board > KiCAD .pos), "
+                                 "one side per file. Returns the text, or writes a file.",
+            {{"path", str("File to write. Leave out to get the text back.")},
+             {"format", {{"type", "string"}, {"enum", {"csv", "openpnp"}}, {"description", "Default csv."}}},
+             {"side", {{"type", "string"}, {"enum", {"front", "back"}},
+                       {"description", "Board side for the openpnp format. Default front."}}}},
+            {}, false, [this](const json& args) {
+                const std::string format = text(args, "format", "csv");
+                if (format == "csv") {
+                    return deliver(args, "csv", io::placementCsv(board));
+                }
+                if (format != "openpnp") {
+                    throw ParamError("'format' must be csv or openpnp");
+                }
+                const std::string side = text(args, "side", "front");
+                if (side != "front" && side != "back") {
+                    throw ParamError("'side' must be front or back");
+                }
+                return deliver(args, "pos", io::placementPos(board, side == "front" ? Side::Front : Side::Back));
+            }});
+
+        add("export_fabrication", {"Write everything needed to have the board made and assembled into a "
+                                   "folder: Gerber files for copper, solder mask, paste and outline, Excellon "
+                                   "drill files, the bill of materials and the placement files (CSV and "
+                                   "OpenPnP). Run drc_check first: the files are written as the board is.",
+            {{"folder", str("Folder to write into. It is made when missing.")},
+             {"name", str("Start of every file name. Default: the board name, or board.")}},
+            {"folder"}, false, [this](const json& args) {
+                namespace fs = std::filesystem;
+                std::string name = text(args, "name", board.name.empty() ? "board" : board.name);
+                for (char& c : name) {
+                    if (c == '/' || c == '\\' || c == ':' || c == ' ') {
+                        c = '_';
+                    }
+                }
+                std::map<std::string, std::string> files = io::fabricationFiles(board, name);
+                files[name + "-bom.csv"] = io::bomCsv(board);
+                files[name + "-placement.csv"] = io::placementCsv(board);
+                files[name + "-top.pos"] = io::placementPos(board, Side::Front);
+                files[name + "-bottom.pos"] = io::placementPos(board, Side::Back);
+
+                const fs::path folder = text(args, "folder");
+                std::error_code error;
+                fs::create_directories(folder, error);
+                json written = json::array();
+                try {
+                    for (const auto& [file, content] : files) {
+                        io::writeTextFile((folder / file).string(), content);
+                        written.push_back(file);
+                    }
+                } catch (const std::exception& failure) {
+                    throw ToolError(failure.what());
+                }
+                const drc::Report report = drc::check(board);
+                return json{{"folder", folder.string()}, {"files", written},
+                            {"drc_clean", report.clean()}, {"drc_violations", report.violations.size()}};
+            }});
+
+        add("netlist_import_kicad", {"Bring the board in line with a netlist exported from the KiCad schematic "
+                                     "editor (.net). New parts come from the session library and are parked in "
+                                     "a row below the board: move them with footprint_update. Parts already on "
+                                     "the board keep their place; value, fields and nets are updated. Import "
+                                     "the footprints first with library_import_kicad.",
+            {{"path", str("Path of the .net file")}}, {"path"}, true, [this](const json& args) {
+                io::NetlistReport report;
+                try {
+                    report = io::applyNetlist(board, io::readKicadNetlist(io::readTextFile(text(args, "path"))), library);
+                } catch (const std::exception& error) {
+                    throw ToolError(error.what());
+                }
+                return json{{"added", report.added}, {"updated", report.updated}, {"nets", report.nets},
+                            {"missing_footprints", report.missing}, {"unknown_pins", report.unknownPins},
+                            {"not_in_netlist", report.notInNetlist}};
+            }});
 
         add("undo", {"Undo the last edit.", json::object(), {}, false, [this](const json&) {
                 if (undoStack.empty()) {
@@ -731,9 +804,10 @@ struct Server::Impl {
                 {"instructions",
                  "ctrlBOARD is a printed circuit board design program. Lengths are in millimetres, X goes "
                  "right and Y goes up, angles are counter-clockwise. Usual order of work: board_new, "
-                 "library_import_kicad or library_open, footprint_place, net_connect, autoroute, "
-                 "drc_check, render_svg to look at the result. Call board_info to see where things "
-                 "stand. Edits are undoable."}};
+                 "library_import_kicad or library_open, footprint_place and net_connect (or "
+                 "netlist_import_kicad), autoroute, "
+                 "drc_check, render_svg to look at the result, export_fabrication for the "
+                 "manufacturing files. Call board_info to see where things stand. Edits are undoable."}};
     }
 };
 

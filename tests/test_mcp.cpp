@@ -202,3 +202,49 @@ TEST_CASE("Moving a part, hand-drawn copper and the outputs for manufacturing") 
     REQUIRE(call(other, "library_open", {{"path", folder.file("demo.ctrllib")}})["footprints"][0] == "R_Demo");
     REQUIRE(call(other, "library_list")["footprints"][0]["pads"].size() == 2);
 }
+
+TEST_CASE("From a KiCad netlist to manufacturing files in one session") {
+    Server server;
+    TempFolder folder;
+    std::ofstream(folder.file("R_Demo.kicad_mod")) << kResistor;
+    std::ofstream(folder.file("demo.net")) << R"((export (version "E")
+      (components
+        (comp (ref "R1") (value "10k") (footprint "Lib:R_Demo"))
+        (comp (ref "R2") (value "10k") (footprint "Lib:R_Demo"))
+        (comp (ref "R3") (value "1k") (footprint "Lib:R_Demo")))
+      (nets
+        (net (code "1") (name "A") (node (ref "R1") (pin "2")) (node (ref "R2") (pin "1")))
+        (net (code "2") (name "B") (node (ref "R2") (pin "2")) (node (ref "R3") (pin "1")))
+        (net (code "3") (name "C") (node (ref "R3") (pin "2")) (node (ref "R1") (pin "1"))))))";
+
+    call(server, "board_new", {{"name", "net demo"}, {"width", 20}, {"height", 15}});
+    call(server, "library_import_kicad", {{"path", folder.path.string()}});
+    const json imported = call(server, "netlist_import_kicad", {{"path", folder.file("demo.net")}});
+    REQUIRE(imported["added"].size() == 3);
+    REQUIRE(imported["nets"] == 3);
+    REQUIRE(imported["missing_footprints"].empty());
+
+    // The parts wait below the board until they are moved onto it.
+    REQUIRE(call(server, "footprint_list")["footprints"][0]["at"][1].get<double>() < 0);
+    call(server, "footprint_update", {{"reference", "R1"}, {"x", 5}, {"y", 10}});
+    call(server, "footprint_update", {{"reference", "R2"}, {"x", 15}, {"y", 10}});
+    call(server, "footprint_update", {{"reference", "R3"}, {"x", 10}, {"y", 4}, {"side", "back"}});
+
+    REQUIRE(call(server, "autoroute")["failed"] == 0);
+    REQUIRE(call(server, "drc_check")["clean"] == true);
+
+    const json fabrication = call(server, "export_fabrication", {{"folder", folder.file("fab")}});
+    REQUIRE(fabrication["drc_clean"] == true);
+    REQUIRE(fabrication["files"].size() == 13);
+    for (const char* name : {"net_demo-F_Cu.gbr", "net_demo-PTH.drl", "net_demo-bom.csv", "net_demo-top.pos",
+                             "net_demo-bottom.pos"}) {
+        INFO(name);
+        REQUIRE(std::filesystem::exists(folder.path / "fab" / name));
+    }
+
+    const std::string pos = call(server, "export_placement", {{"format", "openpnp"}, {"side", "back"}})["pos"].get<std::string>();
+    REQUIRE(pos.find("R3 ") != std::string::npos);
+    REQUIRE(pos.find("R1 ") == std::string::npos);
+    REQUIRE(rpc(server, "tools/call", {{"name", "export_placement"}, {"arguments", {{"format", "xml"}}}})["error"]["code"] == -32602);
+    callExpectingToolError(server, "netlist_import_kicad", {{"path", folder.file("R_Demo.kicad_mod")}});
+}
