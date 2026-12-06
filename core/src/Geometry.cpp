@@ -1,0 +1,99 @@
+#include "ctrlboard/core/Geometry.h"
+
+#include <algorithm>
+
+namespace ctrlboard::core {
+namespace {
+
+double cross(Vec2 o, Vec2 a, Vec2 b) { return (a.x - o.x) * (b.y - o.y) - (a.y - o.y) * (b.x - o.x); }
+
+bool segmentsCross(Vec2 a, Vec2 b, Vec2 c, Vec2 d) {
+    const double d1 = cross(c, d, a);
+    const double d2 = cross(c, d, b);
+    const double d3 = cross(a, b, c);
+    const double d4 = cross(a, b, d);
+    return ((d1 > 0 && d2 < 0) || (d1 < 0 && d2 > 0)) && ((d3 > 0 && d4 < 0) || (d3 < 0 && d4 > 0));
+}
+
+bool inside(Vec2 p, const Shape& rect) {
+    return p.x >= rect.a.x && p.x <= rect.b.x && p.y >= rect.a.y && p.y <= rect.b.y;
+}
+
+double pointRect(Vec2 p, const Shape& rect) {
+    const double dx = std::max({rect.a.x - p.x, 0.0, p.x - rect.b.x});
+    const double dy = std::max({rect.a.y - p.y, 0.0, p.y - rect.b.y});
+    return std::hypot(dx, dy);
+}
+
+double segmentRect(Vec2 a, Vec2 b, const Shape& rect) {
+    if (inside(a, rect) || inside(b, rect)) {
+        return 0;
+    }
+    const Vec2 corners[4] = {rect.a, {rect.b.x, rect.a.y}, rect.b, {rect.a.x, rect.b.y}};
+    double best = 1e300;
+    for (int i = 0; i < 4; ++i) {
+        best = std::min(best, segmentDistance(a, b, corners[i], corners[(i + 1) % 4]));
+    }
+    return best;
+}
+
+}  // namespace
+
+Vec2 Shape::min() const {
+    if (kind == Kind::Rect) {
+        return a;
+    }
+    return {std::min(a.x, b.x) - r, std::min(a.y, b.y) - r};
+}
+
+Vec2 Shape::max() const {
+    if (kind == Kind::Rect) {
+        return b;
+    }
+    return {std::max(a.x, b.x) + r, std::max(a.y, b.y) + r};
+}
+
+double pointSegmentDistance(Vec2 p, Vec2 a, Vec2 b) {
+    const double dx = b.x - a.x;
+    const double dy = b.y - a.y;
+    const double length2 = dx * dx + dy * dy;
+    double t = 0;
+    if (length2 > 0) {
+        t = std::clamp(((p.x - a.x) * dx + (p.y - a.y) * dy) / length2, 0.0, 1.0);
+    }
+    return std::hypot(p.x - (a.x + t * dx), p.y - (a.y + t * dy));
+}
+
+double segmentDistance(Vec2 a, Vec2 b, Vec2 c, Vec2 d) {
+    if (segmentsCross(a, b, c, d)) {
+        return 0;
+    }
+    return std::min({pointSegmentDistance(a, c, d), pointSegmentDistance(b, c, d),
+                     pointSegmentDistance(c, a, b), pointSegmentDistance(d, a, b)});
+}
+
+double distance(Vec2 point, const Shape& shape) {
+    if (shape.kind == Shape::Kind::Rect) {
+        return pointRect(point, shape);
+    }
+    return std::max(0.0, pointSegmentDistance(point, shape.a, shape.b) - shape.r);
+}
+
+double distance(const Shape& first, const Shape& second) {
+    const bool firstRect = first.kind == Shape::Kind::Rect;
+    const bool secondRect = second.kind == Shape::Kind::Rect;
+    if (firstRect && secondRect) {
+        const double dx = std::max({second.a.x - first.b.x, 0.0, first.a.x - second.b.x});
+        const double dy = std::max({second.a.y - first.b.y, 0.0, first.a.y - second.b.y});
+        return std::hypot(dx, dy);
+    }
+    if (firstRect) {
+        return std::max(0.0, segmentRect(second.a, second.b, first) - second.r);
+    }
+    if (secondRect) {
+        return std::max(0.0, segmentRect(first.a, first.b, second) - first.r);
+    }
+    return std::max(0.0, segmentDistance(first.a, first.b, second.a, second.b) - first.r - second.r);
+}
+
+}  // namespace ctrlboard::core
