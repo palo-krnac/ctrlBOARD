@@ -8,6 +8,7 @@
 
 class BoardView;
 class SchematicView;
+class LibraryEditor;
 class QTabWidget;
 class McpHttpServer;
 class QAction;
@@ -28,6 +29,8 @@ public:
 
     bool openFile(const QString& path);
     void showSchematic();
+    // Opens the library tab on a footprint (or, failing that, a symbol) of this name.
+    void showLibrary(const QString& name);
     BoardView* boardView() const { return m_view; }
 
 protected:
@@ -63,6 +66,7 @@ private:
     void checkRules();
     void exportFabrication();
     bool onSchematic() const;
+    bool onLibrary() const;
     void placeSymbol();
     void askLabel(ctrlboard::core::Point at);
     void editSymbol(int index);
@@ -79,6 +83,7 @@ private:
     ctrlboard::mcp::Session m_session;
     BoardView* m_view = nullptr;
     SchematicView* m_schematic = nullptr;
+    LibraryEditor* m_library = nullptr;
     QTabWidget* m_tabs = nullptr;
     McpHttpServer* m_mcp = nullptr;
     QString m_path;

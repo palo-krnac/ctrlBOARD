@@ -2,6 +2,7 @@
 
 #include <functional>
 #include <map>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -19,6 +20,16 @@ struct Session {
     // library is there from the start.
     std::map<std::string, core::Footprint> library = core::basicFootprints();
     std::map<std::string, core::SymbolDef> symbols = core::basicSymbols();
+    // The user's own parts: the footprints and symbols made or changed in
+    // the library editor or by an agent. Only these go into the user's
+    // library file; the libraries that come with the program stay as they are.
+    std::set<std::string> ownFootprints;
+    std::set<std::string> ownSymbols;
+    // Reads the user's library file into the library; false when it cannot be read.
+    bool loadOwnLibrary(const std::string& path);
+    // Writes the user's own parts to the file. Throws std::runtime_error.
+    void saveOwnLibrary(const std::string& path) const;
+
     std::vector<core::Board> undoStack;
     std::vector<core::Board> redoStack;
 

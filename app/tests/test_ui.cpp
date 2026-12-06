@@ -9,12 +9,14 @@
 #include <QJsonObject>
 #include <QLabel>
 #include <QTabWidget>
+#include <QTableWidget>
 #include <QTcpSocket>
 #include <QTemporaryDir>
 #include <QtTest>
 
 #include "Appearance.h"
 #include "BoardView.h"
+#include "LibraryEditor.h"
 #include "MainWindow.h"
 #include "McpHttpServer.h"
 #include "SchematicView.h"
@@ -278,6 +280,85 @@ private slots:
         // Leave without the "unsaved changes" question.
         view->deleteSelected();
         QVERIFY(window.openFile(path));
+    }
+
+    void footprintsAndSymbolsAreMadeInTheLibraryEditor() {
+        QTemporaryDir folder;
+        const QString file = folder.filePath("own.ctrllib");
+        qputenv("CTRLBOARD_USER_LIBRARY", file.toLocal8Bit());
+        ctrlboard::mcp::Session session;
+        LibraryEditor editor(session);
+        editor.resize(1300, 700);
+        editor.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&editor));
+
+        // A footprint: eight pads in two rows, as for an SOIC.
+        editor.startNew("MY_SOIC-8");
+        PadPattern pattern;
+        pattern.kind = PadPattern::Kind::TwoRows;
+        pattern.pins = 8;
+        editor.addPads(pattern);
+        QCOMPARE(editor.footprint().pads.size(), std::size_t{8});
+        QCOMPARE(editor.footprint().pads[0].offset, (Point{fromMm(-2.7), fromMm(1.905)}));
+        QCOMPARE(editor.footprint().pads[4].offset, (Point{fromMm(2.7), fromMm(-1.905)}));  // pin 5 is opposite pin 4
+        QCOMPARE(editor.table()->rowCount(), 8);
+
+        // A value typed into the table changes the pad.
+        editor.table()->item(0, 5)->setText("2,0");
+        QCOMPARE(editor.footprint().pads[0].width, fromMm(2.0));
+
+        // A pad is dragged in the drawing; it lands on the 0.05 mm grid and the table follows.
+        PartCanvas* canvas = editor.canvas();
+        const QPoint from = canvas->toScreen(editor.footprint().pads[7].offset).toPoint();
+        const QPoint to = canvas->toScreen({fromMm(2.7), fromMm(3.0)}).toPoint();
+        QTest::mousePress(canvas, Qt::LeftButton, Qt::NoModifier, from);
+        QTest::mouseMove(canvas, (from + to) / 2);
+        QTest::mouseMove(canvas, to);
+        QTest::mouseRelease(canvas, Qt::LeftButton, Qt::NoModifier, to);
+        QCOMPARE(canvas->selected(), 7);
+        QVERIFY(std::abs(toMm(editor.footprint().pads[7].offset.y) - 3.0) < 0.06);
+        QCOMPARE(editor.footprint().pads[7].offset.y % 50'000, Coord{0});
+        QCOMPARE(editor.table()->currentRow(), 7);
+
+        editor.addRow();
+        QCOMPARE(QString::fromStdString(editor.footprint().pads[8].name), QString("9"));
+        editor.removeSelectedRow();
+        QCOMPARE(editor.footprint().pads.size(), std::size_t{8});
+
+        // Saved, it is the user's own part and is in the user's library file.
+        QVERIFY(editor.changed());
+        QVERIFY(editor.save());
+        QVERIFY(!editor.changed());
+        QVERIFY(session.library.count("MY_SOIC-8"));
+        QVERIFY(session.ownFootprints.count("MY_SOIC-8"));
+
+        // A symbol as a box from a list of pins.
+        editor.setKind(LibraryEditor::Kind::Symbol);
+        editor.startNew("MY_CHIP");
+        editor.makeBox({{"1", "VCC", "left"}, {"2", "IN", "left"}, {"3", "OUT", "right"}, {"4", "GND", "bottom"}});
+        QCOMPARE(editor.symbol().pins.size(), std::size_t{4});
+        QVERIFY(!editor.symbol().graphics.empty());
+        editor.addGraphic(SymbolGraphic::Kind::Circle);
+        QVERIFY(editor.save());
+        QVERIFY(session.ownSymbols.count("MY_CHIP"));
+
+        // A part that comes with the program is not changed: saving an edit of it makes the user's version.
+        editor.setKind(LibraryEditor::Kind::Footprint);
+        QVERIFY(editor.open("R_0603"));
+        QVERIFY(!editor.removeOwn("R_0603"));
+        editor.table()->item(0, 5)->setText("0.95");
+        QVERIFY(editor.save());
+        QVERIFY(session.ownFootprints.count("R_0603"));
+
+        // A new session finds the user's parts in the file.
+        ctrlboard::mcp::Session later;
+        QVERIFY(later.loadOwnLibrary(file.toStdString()));
+        QCOMPARE(later.library.at("MY_SOIC-8").pads.size(), std::size_t{8});
+        QCOMPARE(later.library.at("R_0603").pads[0].width, fromMm(0.95));
+        QCOMPARE(later.symbols.at("MY_CHIP").pins.size(), std::size_t{4});
+        QVERIFY(editor.removeOwn("MY_SOIC-8"));
+        QVERIFY(!session.library.count("MY_SOIC-8"));
+        qunsetenv("CTRLBOARD_USER_LIBRARY");
     }
 
     void theSchematicIsDrawnWithTheMouse() {

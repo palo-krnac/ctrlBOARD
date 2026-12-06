@@ -153,6 +153,41 @@ int Session::loadLibraries(const std::string& folder) {
     return read;
 }
 
+bool Session::loadOwnLibrary(const std::string& path) {
+    try {
+        const std::string content = io::readTextFile(path);
+        for (Footprint& footprint : io::readLibrary(content)) {
+            ownFootprints.insert(footprint.name);
+            library[footprint.name] = std::move(footprint);
+        }
+        for (SymbolDef& symbol : io::readLibrarySymbols(content)) {
+            ownSymbols.insert(symbol.name);
+            symbols[symbol.name] = std::move(symbol);
+        }
+        return true;
+    } catch (const std::exception&) {
+        return false;
+    }
+}
+
+void Session::saveOwnLibrary(const std::string& path) const {
+    std::vector<Footprint> footprints;
+    for (const std::string& name : ownFootprints) {
+        const auto found = library.find(name);
+        if (found != library.end()) {
+            footprints.push_back(found->second);
+        }
+    }
+    std::vector<SymbolDef> own;
+    for (const std::string& name : ownSymbols) {
+        const auto found = symbols.find(name);
+        if (found != symbols.end()) {
+            own.push_back(found->second);
+        }
+    }
+    io::writeTextFile(path, io::writeLibrary(footprints, own));
+}
+
 void Session::checkpoint() {
     undoStack.push_back(board);
     if (undoStack.size() > kUndoLevels) {
@@ -521,8 +556,71 @@ struct Server::Impl {
                 return json{{"footprints", names}, {"symbols", symbolNames}};
             }});
 
+        add("footprint_define", {"Make a footprint from a list of pads and add it to the session library as one of "
+                                 "the user's own parts. An existing footprint of that name is replaced; parts already "
+                                 "on a board keep the footprint they were placed with. Positions are relative to the "
+                                 "origin of the footprint (usually its middle), X right, Y up, in mm.",
+            {{"name", str("Name of the footprint, for example SOT-23-5")},
+             {"pads", {{"type", "array"},
+                       {"items", {{"type", "object"},
+                                  {"properties", {{"name", str("Pad name: the pin number, for example 1")},
+                                                  {"type", {{"type", "string"}, {"enum", {"smd", "through_hole", "mechanical"}}}},
+                                                  {"shape", {{"type", "string"}, {"enum", {"rect", "circle", "oval"}}}},
+                                                  {"x", num("mm")}, {"y", num("mm")},
+                                                  {"width", num("mm")}, {"height", num("mm")},
+                                                  {"rotation", num("Degrees")},
+                                                  {"drill", num("Hole diameter in mm, for through_hole and mechanical")}}},
+                                  {"required", {"x", "y", "width", "height"}}}}}},
+             {"height", num("Height of the body above the board in mm")},
+             {"fields", {{"type", "object"}, {"description", "Fields of the part: manufacturer, mpn, datasheet, license..."}}}},
+            {"name", "pads"}, false, [this](const json& args) {
+                Footprint footprint;
+                footprint.name = text(args, "name");
+                if (footprint.name.empty() || !args["pads"].is_array() || args["pads"].empty()) {
+                    throw ParamError("'name' must not be empty and 'pads' must list at least one pad");
+                }
+                for (const json& entry : args["pads"]) {
+                    if (!entry.is_object()) {
+                        throw ParamError("Every pad must be an object");
+                    }
+                    Pad pad;
+                    pad.name = entry.contains("name") ? (entry["name"].is_string() ? entry["name"].get<std::string>() : entry["name"].dump()) : "";
+                    const std::string type = entry.value("type", "smd"), shape = entry.value("shape", "rect");
+                    pad.type = type == "through_hole" ? PadType::ThroughHole : type == "mechanical" ? PadType::Mechanical : PadType::Smd;
+                    pad.shape = shape == "circle" ? PadShape::Circle : shape == "oval" ? PadShape::Oval : PadShape::Rect;
+                    pad.offset = {fromMm(number(entry, "x")), fromMm(number(entry, "y"))};
+                    pad.width = length(entry, "width");
+                    pad.height = length(entry, "height");
+                    pad.rotation = number(entry, "rotation", 0);
+                    pad.drill = fromMm(std::max(0.0, number(entry, "drill", 0)));
+                    if (pad.type != PadType::Smd && pad.drill <= 0) {
+                        throw ToolError("Pad '" + pad.name + "' needs a 'drill'");
+                    }
+                    footprint.pads.push_back(pad);
+                }
+                if (args.contains("height")) footprint.height = fromMm(std::max(0.0, number(args, "height")));
+                if (args.contains("fields") && args["fields"].is_object()) {
+                    for (const auto& [key, content] : args["fields"].items()) {
+                        if (content.is_string() && !content.get<std::string>().empty()) footprint.fields[key] = content.get<std::string>();
+                    }
+                }
+                library[footprint.name] = footprint;
+                session.ownFootprints.insert(footprint.name);
+                return json{{"name", footprint.name}, {"pads", footprint.pads.size()}};
+            }});
+
         add("library_save", {"Save the session library, footprints and symbols, to a .ctrllib file.",
-            {{"path", str("Path of the file")}}, {"path"}, false, [this](const json& args) {
+            {{"path", str("Path of the file")},
+             {"own_only", boolean("Only the user's own parts (footprint_define, symbol_define, the library editor). Default false.")}},
+            {"path"}, false, [this](const json& args) {
+                if (args.contains("own_only") && args["own_only"].get<bool>()) {
+                    try {
+                        session.saveOwnLibrary(text(args, "path"));
+                    } catch (const std::exception& error) {
+                        throw ToolError(error.what());
+                    }
+                    return json{{"path", text(args, "path")}, {"footprints", session.ownFootprints.size()}, {"symbols", session.ownSymbols.size()}};
+                }
                 std::vector<Footprint> footprints;
                 for (const auto& [name, footprint] : library) {
                     footprints.push_back(footprint);
@@ -1010,6 +1108,7 @@ struct Server::Impl {
                 SymbolDef symbol = makeBoxSymbol(name, text(args, "prefix", "U"), pins);
                 symbol.footprint = text(args, "footprint", "");
                 symbols[name] = symbol;
+                session.ownSymbols.insert(name);
                 return json{{"name", name}, {"pins", symbol.pins.size()}};
             }});
 

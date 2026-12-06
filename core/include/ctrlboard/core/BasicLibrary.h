@@ -2,6 +2,7 @@
 
 #include <map>
 #include <string>
+#include <vector>
 
 #include "ctrlboard/core/Board.h"
 #include "ctrlboard/core/Schematic.h"
@@ -22,5 +23,25 @@ std::map<std::string, SymbolDef> basicSymbols();
 // "QFN-32-1EP_5x5mm_P0.5mm_EP3.45x3.45mm" (also WQFN, VQFN, UQFN, DFN is
 // not covered). Returns false when the name is not of that form.
 bool makeQfnFootprint(const std::string& name, Footprint& footprint);
+
+// Pads laid out in one of the usual patterns and numbered the usual way,
+// for the footprint editor.
+struct PadPattern {
+    enum class Kind {
+        Row,        // one row along X, numbered left to right
+        TwoRows,    // SOIC, DIP: down the left side, up the right one
+        FourSides,  // QFP, QFN: counter-clockwise from the top left corner
+    };
+    Kind kind = Kind::Row;
+    int pins = 2;                    // all pads of the pattern
+    Coord pitch = fromMm(1.27);
+    Coord span = fromMm(5.4);        // TwoRows, FourSides: distance between the centres of opposite rows
+    Coord padLength = fromMm(1.5);   // across the row, the way the lead points
+    Coord padWidth = fromMm(0.6);    // along the row
+    PadType type = PadType::Smd;
+    Coord drill = 0;                 // for through-hole pads
+    int firstNumber = 1;
+};
+std::vector<Pad> makePads(const PadPattern& pattern);
 
 }  // namespace ctrlboard::core
