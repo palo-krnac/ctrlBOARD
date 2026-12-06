@@ -184,7 +184,6 @@ Teraz:
 - Ručne kreslená cesta nekontroluje pravidlá počas kreslenia; chyby ukáže až Kontrola pravidiel.
 - Kontrola kolízií berie súčiastku ako kváder okolo jej modelu, nie presný tvar.
 - Pribalené knižnice Würth a Espressif ešte nemajú 3D modely: ich súbory STEP majú spolu stovky MB až GB a treba rozhodnúť, ako ich dodávať. Dovtedy sa ich súčiastky v 3D nekreslia, kým im nepriradíš STEP.
-- Vydanie pre Windows zatiaľ STEP nečíta (modely z knižníc a dosiek zobrazí); čítanie STEP je na Linuxe a macOS.
 - Doska sa pri kontrole kolízií berie ako obdĺžnik okolo obrysu.
 - Kóta sa pridáva cez dialóg, nie kliknutím na hrany, a hodnotu nedrží: po ďalšom presune ukáže novú vzdialenosť.
 - 3D obraz počíta procesor: pri veľkých modeloch STL (státisíce trojuholníkov) bude otáčanie pomalé.
