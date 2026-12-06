@@ -20,6 +20,7 @@
 #include "SchematicView.h"
 #include "Theme.h"
 #include "ctrlboard/core/Copper.h"
+#include "ctrlboard/core/Model3d.h"
 #include "ctrlboard/io/BoardFile.h"
 #include "ctrlboard/mcp/Session.h"
 
@@ -155,6 +156,77 @@ private slots:
         QVERIFY(session.undo());
         QVERIFY(session.board.tracks.empty());
         QVERIFY(session.board.vias.empty());
+    }
+
+    void oneButtonTurnsTheBoardInto3dWhereDimensionsMoveParts() {
+        ctrlboard::mcp::Session session;
+        session.board = sample();
+        Board& board = session.board;
+        board.parts.push_back(makeEnclosure(board, "box", fromMm(0.5), fromMm(2), fromMm(15), fromMm(3)));
+        board.dimensions.push_back({"D1", {DimAnchor::Kind::Board, "", "min"}, {DimAnchor::Kind::Footprint, "R2", "centre"}, 'x'});
+        BoardView view(session);
+        view.resize(900, 600);
+        view.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&view));
+
+        // Straight from above the 3D picture lies exactly on the 2D one.
+        const QPoint flat = at(view, 22, 10);
+        view.set3d(true);
+        QVERIFY(view.is3d());
+        view.setViewAngle(0, 90);
+        const auto on3d = [&](double x, double y, double z) {
+            const Vec3 p = view.camera().project({x, y, z});
+            return QPoint(static_cast<int>(p.x), static_cast<int>(p.y));
+        };
+        view.setViewAngle(-30, 50);
+
+        // What is under the mouse: a part, the enclosure, nothing.
+        const double top = toMm(board.thickness) + 0.45;
+        QCOMPARE(view.pick3d(on3d(22.1, 10.2, top)).kind, BoardView::Selection::Kind::Footprint);
+        QCOMPARE(view.pick3d(on3d(22.1, 10.2, top)).index, 1);
+        QCOMPARE(view.pick3d(on3d(-1.5, 10, 10)).kind, BoardView::Selection::Kind::Part);
+        QCOMPARE(view.pick3d(QPoint(3, 3)).kind, BoardView::Selection::Kind::None);
+
+        // A part is dragged along the board, by the same distance the mouse shows.
+        const QPoint from = on3d(8.1, 10.2, top), to = on3d(12.1, 14.2, top);
+        QTest::mousePress(&view, Qt::LeftButton, Qt::NoModifier, from);
+        QTest::mouseMove(&view, (from + to) / 2);
+        QTest::mouseMove(&view, to);
+        QTest::mouseRelease(&view, Qt::LeftButton, Qt::NoModifier, to);
+        QCOMPARE(view.selection().index, 0);
+        QVERIFY(std::abs(toMm(board.footprints[0].position.x) - 12.0) < 0.15);
+        QVERIFY(std::abs(toMm(board.footprints[0].position.y) - 14.0) < 0.15);
+        QCOMPARE(session.undoStack.size(), std::size_t{1});
+
+        // Dragging the empty background turns the view, the board stays as it is.
+        const std::string before = ctrlboard::io::writeBoard(board);
+        const double yaw = view.camera().yaw;
+        QTest::mousePress(&view, Qt::LeftButton, Qt::NoModifier, QPoint(5, 5));
+        QTest::mouseMove(&view, QPoint(45, 5));
+        QTest::mouseMove(&view, QPoint(85, 5));
+        QTest::mouseRelease(&view, Qt::LeftButton, Qt::NoModifier, QPoint(85, 5));
+        QVERIFY(std::abs(view.camera().yaw - yaw) > 10);
+        QCOMPARE(ctrlboard::io::writeBoard(board), before);
+
+        // A dimension is given a value and the part goes there.
+        QSignalSpy asked(&view, &BoardView::dimensionActivated);
+        view.repaint();
+        const ctrlboard::io::DimensionDrawing drawing = ctrlboard::io::dimensionDrawing(board, 0);
+        const Vec3 label = view.camera().project({(drawing.from.x + drawing.to.x) / 2, drawing.from.y, drawing.from.z});
+        QTest::mouseDClick(&view, Qt::LeftButton, Qt::NoModifier, QPoint(static_cast<int>(label.x), static_cast<int>(label.y)));
+        QCOMPARE(asked.count(), 1);
+        QCOMPARE(asked.first().first().toInt(), 0);
+        QVERIFY(view.setDimensionValue(0, 17.25));
+        QCOMPARE(board.footprints[1].position.x, fromMm(17.25));
+        QVERIFY(session.undo());
+        QCOMPARE(session.board.footprints[1].position.x, fromMm(22));
+
+        // Back in 2D the enclosure cannot be selected: it is not there.
+        view.set3d(false);
+        QVERIFY(!view.is3d());
+        QCOMPARE(at(view, 22, 10), flat);
+        QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at(view, -1.5, 10));
+        QCOMPARE(view.selection().kind, BoardView::Selection::Kind::None);
     }
 
     void theWindowShowsTheBoardAndTheSelectedPart() {

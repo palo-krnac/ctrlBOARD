@@ -19,6 +19,9 @@
 #include "ctrlboard/core/Board.h"
 #include "ctrlboard/mcp/Session.h"
 #include "ctrlboard/core/Copper.h"
+#include "ctrlboard/core/Model3d.h"
+#include "ctrlboard/io/Stl.h"
+#include "ctrlboard/io/View3d.h"
 #include "ctrlboard/core/Zones.h"
 #include "ctrlboard/drc/Drc.h"
 #include "ctrlboard/io/BoardFile.h"
@@ -248,7 +251,88 @@ struct Server::Impl {
         if (!footprint.fields.empty()) {
             result["fields"] = footprint.fields;
         }
+        result["height"] = round3(toMm(bodyHeight(footprint)));
         return result;
+    }
+
+    MechPart& partOf(const std::string& name) {
+        const int index = board.findPart(name);
+        if (index < 0) {
+            throw ToolError("There is no mechanical part '" + name + "'. Use mech_list to see the names.");
+        }
+        return board.parts[index];
+    }
+
+    json partJson(const MechPart& part) const {
+        const Bounds3 b = partBounds(part);
+        json result = {{"name", part.name}, {"kind", part.kind == MechPart::Kind::Mesh ? "stl" : part.wall > 0 ? "enclosure" : "box"},
+                       {"at", json::array({round3(toMm(part.position.x)), round3(toMm(part.position.y)), round3(toMm(part.z))})},
+                       {"rotation", part.rotation}, {"colour", part.colour}, {"opacity", part.opacity},
+                       {"min", json::array({round3(b.min.x), round3(b.min.y), round3(b.min.z)})},
+                       {"max", json::array({round3(b.max.x), round3(b.max.y), round3(b.max.z)})}};
+        if (part.kind == MechPart::Kind::Mesh) {
+            result["triangles"] = part.mesh ? part.mesh->size() / 9 : 0;
+        } else {
+            result["size"] = json::array({round3(toMm(part.sizeX)), round3(toMm(part.sizeY)), round3(toMm(part.sizeZ))});
+            if (part.wall > 0) result["wall"] = round3(toMm(part.wall));
+        }
+        return result;
+    }
+
+    // "board", the reference of a footprint or the name of a mechanical part.
+    DimAnchor anchorOf(const std::string& thing, const std::string& edge) const {
+        DimAnchor anchor;
+        anchor.edge = edge;
+        anchor.name = thing;
+        if (thing == "board") {
+            anchor.kind = DimAnchor::Kind::Board;
+            anchor.name.clear();
+        } else if (board.findFootprint(thing) >= 0) {
+            anchor.kind = DimAnchor::Kind::Footprint;
+        } else if (board.findPart(thing) >= 0) {
+            anchor.kind = DimAnchor::Kind::Part;
+        } else {
+            throw ToolError("'" + thing + "' is neither \"board\", a footprint on the board nor a mechanical part");
+        }
+        return anchor;
+    }
+
+    static std::string anchorText(const DimAnchor& anchor) {
+        return (anchor.kind == DimAnchor::Kind::Board ? std::string("board") : anchor.name) + " " + anchor.edge;
+    }
+
+    json dimensionJson(const Dimension& dimension) const {
+        json result = {{"name", dimension.name}, {"axis", std::string(1, dimension.axis)},
+                       {"from", anchorText(dimension.from)}, {"to", anchorText(dimension.to)}};
+        try {
+            result["value"] = round3(measure(board, dimension));
+        } catch (const std::exception& error) {
+            result["broken"] = error.what();
+        }
+        return result;
+    }
+
+    Dimension& dimensionOf(const std::string& name) {
+        const int index = board.findDimension(name);
+        if (index < 0) {
+            throw ToolError("There is no dimension '" + name + "'. Use dimension_list to see the names.");
+        }
+        return board.dimensions[index];
+    }
+
+    void applyPartValues(MechPart& part, const json& args) {
+        if (args.contains("x")) part.position.x = fromMm(number(args, "x"));
+        if (args.contains("y")) part.position.y = fromMm(number(args, "y"));
+        if (args.contains("z")) part.z = fromMm(number(args, "z"));
+        if (args.contains("rotation")) part.rotation = number(args, "rotation");
+        if (args.contains("colour")) part.colour = text(args, "colour");
+        if (args.contains("opacity")) part.opacity = std::clamp(number(args, "opacity"), 0.1, 1.0);
+        if (part.kind == MechPart::Kind::Box) {
+            if (args.contains("size_x")) part.sizeX = length(args, "size_x");
+            if (args.contains("size_y")) part.sizeY = length(args, "size_y");
+            if (args.contains("size_z")) part.sizeZ = length(args, "size_z");
+            if (args.contains("wall")) part.wall = fromMm(std::max(0.0, number(args, "wall")));
+        }
     }
 
     json summary() const {
@@ -320,7 +404,8 @@ struct Server::Impl {
                           "(0, 0), X goes right and Y goes up. Replaces the current board.",
             {{"name", str("Name of the board")}, {"width", num("Board width in mm")},
              {"height", num("Board height in mm")},
-             {"layers", num("Number of copper layers, 1 to 32. Default 2.")}},
+             {"layers", num("Number of copper layers, 1 to 32. Default 2.")},
+             {"thickness", num("Board thickness in mm. Default 1.6.")}},
             {"width", "height"}, true, [this](const json& args) {
                 const int layers = static_cast<int>(number(args, "layers", 2));
                 if (layers < 1 || layers > 32) {
@@ -330,6 +415,7 @@ struct Server::Impl {
                 fresh.name = text(args, "name", "");
                 fresh.copperLayers = layers;
                 fresh.setRectangularOutline(length(args, "width"), length(args, "height"));
+                if (args.contains("thickness")) fresh.thickness = length(args, "thickness");
                 board = fresh;
                 return summary();
             }});
@@ -519,9 +605,12 @@ struct Server::Impl {
              {"y", num("New Y in mm")}, {"rotation", num("New rotation in degrees")},
              {"side", {{"type", "string"}, {"enum", {"front", "back"}}}}, {"value", str("New value")},
              {"fields", {{"type", "object"}, {"description", "Fields to set; an empty text removes a field"}}},
-             {"do_not_place", boolean("The part is not assembled")}},
+             {"do_not_place", boolean("The part is not assembled")},
+             {"height", num("Height of the body above the board in mm, for the 3D view and the collision "
+                            "check. 0 = a likely height for this kind of footprint.")}},
             {"reference"}, true, [this](const json& args) {
                 Footprint& footprint = footprintOf(text(args, "reference"));
+                if (args.contains("height")) footprint.height = fromMm(std::max(0.0, number(args, "height")));
                 if (args.contains("x")) footprint.position.x = fromMm(number(args, "x"));
                 if (args.contains("y")) footprint.position.y = fromMm(number(args, "y"));
                 applyFootprintFields(footprint, args);
@@ -1179,6 +1268,213 @@ struct Server::Impl {
             {}, false,
             [this](const json& args) { return deliver(args, "svg", io::renderSchematicSvg(board.schematic, styleOf(args))); }});
 
+        // ---- 3D: mechanical parts, dimensions, collisions ----
+
+        add("mech_add", {"Add a mechanical part around the board: it is seen in the 3D view only and never "
+                         "reaches the manufacturing files. Kind box: a solid block. Kind enclosure: a tray open "
+                         "at the top; without sizes it is made to fit the board (gap between board edge and "
+                         "walls, board resting on standoffs above the floor). Kind stl: triangles from an STL "
+                         "file. Heights are measured from the bottom face of the board (z = 0).",
+            {{"name", str("Name of the part, for example enclosure")},
+             {"kind", {{"type", "string"}, {"enum", {"box", "enclosure", "stl"}}}},
+             {"x", num("X of the middle of the base (box, enclosure) or of the file's origin (stl), mm")},
+             {"y", num("Y in mm")}, {"z", num("Height of the base in mm; negative = below the board")},
+             {"rotation", num("Degrees around the vertical axis")},
+             {"size_x", num("Outer size along X in mm")}, {"size_y", num("Outer size along Y in mm")},
+             {"size_z", num("Outer height in mm")}, {"wall", num("Wall and floor thickness of an enclosure in mm. Default 2.")},
+             {"gap", num("Enclosure made to fit: room between board edge and walls in mm. Default 0.5.")},
+             {"standoff", num("Enclosure made to fit: height of the board above the floor in mm. Default 3.")},
+             {"path", str("STL file (kind stl)")}, {"scale", num("STL: multiply the file's numbers to get mm. Default 1.")},
+             {"colour", str("Colour as #rrggbb")}, {"opacity", num("1 = solid, 0.1 to 1. Default 0.45 for an enclosure.")}},
+            {"name", "kind"}, true, [this](const json& args) {
+                const std::string name = text(args, "name");
+                const std::string kind = text(args, "kind");
+                if (name.empty() || name == "board" || board.findPart(name) >= 0 || board.findFootprint(name) >= 0) {
+                    throw ToolError("The name '" + name + "' is empty or already used");
+                }
+                MechPart part;
+                if (kind == "enclosure" && !args.contains("size_x")) {
+                    const Coord wall = fromMm(number(args, "wall", 2.0));
+                    try {
+                        part = makeEnclosure(board, name, fromMm(number(args, "gap", 0.5)), wall,
+                                             args.contains("size_z") ? length(args, "size_z") : fromMm(25.0),
+                                             fromMm(number(args, "standoff", 3.0)));
+                    } catch (const std::exception& error) {
+                        throw ToolError(error.what());
+                    }
+                } else if (kind == "box" || kind == "enclosure") {
+                    part.sizeX = length(args, "size_x");
+                    part.sizeY = length(args, "size_y");
+                    part.sizeZ = length(args, "size_z");
+                    if (kind == "enclosure") {
+                        part.wall = fromMm(number(args, "wall", 2.0));
+                        part.opacity = 0.45;
+                    }
+                } else if (kind == "stl") {
+                    part.kind = MechPart::Kind::Mesh;
+                    try {
+                        part.mesh = std::make_shared<std::vector<float>>(
+                            io::readStl(io::readTextFile(text(args, "path")), number(args, "scale", 1.0)));
+                    } catch (const std::exception& error) {
+                        throw ToolError(error.what());
+                    }
+                } else {
+                    throw ParamError("'kind' must be box, enclosure or stl");
+                }
+                part.name = name;
+                applyPartValues(part, args);
+                board.parts.push_back(part);
+                return partJson(board.parts.back());
+            }});
+
+        add("mech_update", {"Move, turn, resize or recolour a mechanical part. Only the given values change.",
+            {{"name", str("Name of the part")}, {"x", num("mm")}, {"y", num("mm")}, {"z", num("mm")},
+             {"rotation", num("Degrees")}, {"size_x", num("mm")}, {"size_y", num("mm")}, {"size_z", num("mm")},
+             {"wall", num("mm; 0 = solid")}, {"colour", str("#rrggbb")}, {"opacity", num("0.1 to 1")}},
+            {"name"}, true, [this](const json& args) {
+                MechPart& part = partOf(text(args, "name"));
+                applyPartValues(part, args);
+                return partJson(part);
+            }});
+
+        add("mech_remove", {"Remove a mechanical part. Dimensions to it are removed too.",
+            {{"name", str("Name of the part")}}, {"name"}, true, [this](const json& args) {
+                const std::string name = text(args, "name");
+                partOf(name);
+                board.parts.erase(board.parts.begin() + board.findPart(name));
+                std::erase_if(board.dimensions, [&](const Dimension& d) {
+                    return (d.from.kind == DimAnchor::Kind::Part && d.from.name == name) ||
+                           (d.to.kind == DimAnchor::Kind::Part && d.to.name == name);
+                });
+                return json{{"removed", name}};
+            }});
+
+        add("mech_list", {"Every mechanical part with its position and the room it takes (min and max corner, mm).",
+            json::object(), {}, false, [this](const json&) {
+                json result = json::array();
+                for (const MechPart& part : board.parts) {
+                    result.push_back(partJson(part));
+                }
+                return json{{"parts", result}, {"board_thickness", round3(toMm(board.thickness))}};
+            }});
+
+        add("dimension_add", {"Add a dimension between two things along one axis. A thing is \"board\", the "
+                              "reference of a footprint or the name of a mechanical part. The edge is centre "
+                              "(of a footprint: its origin), min or max (the low or high side of the thing along "
+                              "the axis), or inner_min / inner_max (inside of the walls of an enclosure). The "
+                              "dimension shows position of 'to' minus position of 'from'. With 'value' the thing "
+                              "at 'to' is moved at once so the dimension shows it. Example: U1 5 mm from the left "
+                              "board edge: from board, from_edge min, to U1, to_edge min, axis x, value 5.",
+            {{"name", str("Name of the dimension. Left out: D1, D2, ...")},
+             {"from", str("board, a footprint reference or a part name")},
+             {"from_edge", {{"type", "string"}, {"enum", {"centre", "min", "max", "inner_min", "inner_max"}}}},
+             {"to", str("board, a footprint reference or a part name")},
+             {"to_edge", {{"type", "string"}, {"enum", {"centre", "min", "max", "inner_min", "inner_max"}}}},
+             {"axis", {{"type", "string"}, {"enum", {"x", "y", "z"}}}},
+             {"value", num("Distance in mm to set at once")}},
+            {"from", "to", "axis"}, true, [this](const json& args) {
+                Dimension dimension;
+                dimension.name = text(args, "name", "");
+                if (dimension.name.empty()) {
+                    for (int n = 1;; ++n) {
+                        dimension.name = "D" + std::to_string(n);
+                        if (board.findDimension(dimension.name) < 0) break;
+                    }
+                } else if (board.findDimension(dimension.name) >= 0) {
+                    throw ToolError("There already is a dimension '" + dimension.name + "'");
+                }
+                const std::string axis = text(args, "axis");
+                if (axis != "x" && axis != "y" && axis != "z") {
+                    throw ParamError("'axis' must be x, y or z");
+                }
+                dimension.axis = axis[0];
+                dimension.from = anchorOf(text(args, "from"), text(args, "from_edge", "centre"));
+                dimension.to = anchorOf(text(args, "to"), text(args, "to_edge", "centre"));
+                try {
+                    if (args.contains("value")) {
+                        setDimension(board, dimension, number(args, "value"));
+                    }
+                    measure(board, dimension);
+                } catch (const std::exception& error) {
+                    throw ToolError(error.what());
+                }
+                board.dimensions.push_back(dimension);
+                return dimensionJson(dimension);
+            }});
+
+        add("dimension_set", {"Give a dimension a value: the thing at its 'to' end moves (or the one at 'from' "
+                              "when 'to' is the board) until the dimension shows the value. Tracks do not move "
+                              "with a footprint.",
+            {{"name", str("Name of the dimension")}, {"value", num("Distance in mm")}}, {"name", "value"}, true,
+            [this](const json& args) {
+                const Dimension dimension = dimensionOf(text(args, "name"));
+                try {
+                    setDimension(board, dimension, number(args, "value"));
+                } catch (const std::exception& error) {
+                    throw ToolError(error.what());
+                }
+                return dimensionJson(dimension);
+            }});
+
+        add("dimension_remove", {"Remove a dimension. Nothing moves.",
+            {{"name", str("Name of the dimension")}}, {"name"}, true, [this](const json& args) {
+                const std::string name = text(args, "name");
+                dimensionOf(name);
+                board.dimensions.erase(board.dimensions.begin() + board.findDimension(name));
+                return json{{"removed", name}};
+            }});
+
+        add("dimension_list", {"Every dimension with the distance it shows now, in mm.",
+            json::object(), {}, false, [this](const json&) {
+                json result = json::array();
+                for (const Dimension& dimension : board.dimensions) {
+                    result.push_back(dimensionJson(dimension));
+                }
+                return json{{"dimensions", result}};
+            }});
+
+        add("collisions_check", {"Check the board as a solid thing: bodies of components that run into each "
+                                 "other, into a mechanical part, or a board that does not fit its enclosure. A "
+                                 "body is a block over the pads with the height of the component.",
+            json::object(), {}, false, [this](const json&) {
+                json result = json::array();
+                for (const Collision& c : findCollisions(board)) {
+                    result.push_back({{"first", c.first}, {"second", c.second},
+                                      {"at", json::array({round3(c.at.x), round3(c.at.y), round3(c.at.z)})}});
+                }
+                return json{{"collisions", result}, {"count", result.size()}};
+            }});
+
+        add("render_3d", {"A 3D picture of the board as PNG: board, copper, bodies of the components, "
+                          "mechanical parts and dimension lines. Returns the picture, or writes it to a file. "
+                          "pitch 90 looks straight from above, yaw turns around the board.",
+            {{"path", str("File to write. Leave out to get the picture back.")},
+             {"yaw", num("Degrees around the vertical axis. Default -30.")},
+             {"pitch", num("Degrees above the board, 5 to 90. Default 50.")},
+             {"width", num("Pixels. Default 800.")}, {"height", num("Pixels. Default 500.")},
+             {"parts", boolean("Draw the mechanical parts. Default true.")},
+             {"colours", {{"type", "string"}, {"enum", {"ctrlboard", "classic"}}}}},
+            {}, false, [this](const json& args) {
+                io::SceneOptions options;
+                options.style = styleOf(args);
+                if (args.contains("parts")) options.parts = args["parts"].get<bool>();
+                const int width = std::clamp(static_cast<int>(number(args, "width", 800)), 64, 4000);
+                const int height = std::clamp(static_cast<int>(number(args, "height", 500)), 64, 4000);
+                const io::Scene scene = io::buildScene(board, options);
+                const io::Camera camera = io::fitCamera(scene, width, height, number(args, "yaw", -30), number(args, "pitch", 50));
+                const std::string png = io::encodePng(io::render(scene, camera, io::colourOf(options.style.canvas)));
+                json dimensions = json::array();
+                for (const Dimension& dimension : board.dimensions) {
+                    dimensions.push_back(dimensionJson(dimension));
+                }
+                if (args.contains("path")) {
+                    json result = deliver(args, "png", png);
+                    result["dimensions"] = dimensions;
+                    return result;
+                }
+                return json{{"width", width}, {"height", height}, {"dimensions", dimensions}, {"_png", io::toBase64(png)}};
+            }});
+
         add("undo", {"Undo the last edit.", json::object(), {}, false, [this](const json&) {
                 if (!session.undo()) {
                     throw ToolError("There is nothing to undo");
@@ -1326,8 +1622,15 @@ struct Server::Impl {
         // An edit that fails leaves the board exactly as it was.
         const Board before = it->second.edits ? board : Board();
         try {
-            const json result = it->second.call(args);
+            json result = it->second.call(args);
+            // A picture goes back as a picture, not as text.
+            json picture;
+            if (result.contains("_png")) {
+                picture = {{"type", "image"}, {"data", result["_png"]}, {"mimeType", "image/png"}};
+                result.erase("_png");
+            }
             if (it->second.edits) {
+                dropBrokenDimensions(board);
                 // Poured copper follows every edit. autoroute and board_open pour it themselves.
                 if (!board.zones.empty() && it->first != "autoroute" && it->first != "board_open") {
                     fillZones(board);
@@ -1339,9 +1642,11 @@ struct Server::Impl {
                 session.redoStack.clear();
             }
             session.notify();
-            return {{"content", {{{"type", "text"}, {"text", result.dump()}}}},
-                    {"structuredContent", result},
-                    {"isError", false}};
+            json content = {{{"type", "text"}, {"text", result.dump()}}};
+            if (!picture.is_null()) {
+                content.push_back(picture);
+            }
+            return {{"content", content}, {"structuredContent", result}, {"isError", false}};
         } catch (const ToolError& error) {
             if (it->second.edits) {
                 board = before;

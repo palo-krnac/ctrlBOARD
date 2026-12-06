@@ -18,6 +18,7 @@ add_executable(ctrlboard_tests
   test_router.cpp
   test_schematic.cpp
   test_zones.cpp
+  test_3d.cpp
   test_mcp.cpp
 )
 target_link_libraries(ctrlboard_tests PRIVATE ctrlboard::core ctrlboard::io ctrlboard::drc ctrlboard::route
