@@ -50,6 +50,8 @@ public:
     void addRow();              // one more pad or pin
     void removeSelectedRow();
     void addGraphic(ctrlboard::core::SymbolGraphic::Kind kind);
+    // The 3D model of the footprint; nothing removes it.
+    void setModel(std::shared_ptr<const ctrlboard::core::Mesh3> model);
 
     // Puts the part into the library as the user's own and writes the
     // user's library file. False with a message when it cannot be saved.
@@ -87,7 +89,8 @@ private:
     QLabel* m_count = nullptr;
     PartCanvas* m_canvas = nullptr;
     QLineEdit* m_name = nullptr;
-    QDoubleSpinBox* m_height = nullptr;
+    QLabel* m_model = nullptr;
+    QWidget* m_modelButtons = nullptr;
     QLineEdit* m_prefix = nullptr;
     QLineEdit* m_symbolFootprint = nullptr;
     QLineEdit* m_value = nullptr;

@@ -16,6 +16,18 @@ namespace ctrlboard::io {
 // Throws std::runtime_error when the text is not a footprint.
 core::Footprint importKicadFootprint(const std::string& text);
 
+// The 3D model a KiCad footprint names: the file (as written in the
+// footprint, usually with a variable such as ${KICAD8_3DMODEL_DIR} in
+// front) and how the model sits on the footprint. `file` is empty when the
+// footprint names none.
+struct KicadModel {
+    std::string file;
+    double offset[3] = {0, 0, 0};  // mm
+    double rotate[3] = {0, 0, 0};  // degrees
+    double scale[3] = {1, 1, 1};
+};
+KicadModel kicadFootprintModel(const std::string& text);
+
 // Reads the symbols of a KiCad symbol library (the text of a .kicad_sym
 // file) into ctrlBOARD symbols. One-way, like the footprints. Pins, lines,
 // rectangles, circles and arcs (as short lines) come over; texts do not.

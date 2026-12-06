@@ -1,6 +1,6 @@
 # ctrlBOARD: špecifikácia
 
-Verzia dokumentu: 0.8 (december 2026). Dokument sa mení spolu s programom.
+Verzia dokumentu: 0.9 (december 2026). Dokument sa mení spolu s programom.
 
 ## 1. Cieľ
 
@@ -140,14 +140,16 @@ Doska je v 3D tá istá doska ako v 2D, nie zvláštny prehliadač: jedno tlači
 
 Teraz:
 
-- Doska a súčiastky vyzerajú ako v skutočnosti: zelená maska, pocínované plôšky, biela potlač, farby súčiastok podľa druhu (odhadnuté z označenia, názvu puzdra a tvaru plôšok).
-- Telesá súčiastok pre kolízie: kváder nad plôškami s výškou súčiastky. Výška je z poľa súčiastky, inak odhad podľa druhu puzdra.
-- Mechanické diely, ktoré sa v 2D nezobrazujú a nejdú do výrobných podkladov: kváder, krabička na mieru doske (vanička otvorená zhora) a model zo súboru STL. Dajú sa spriehľadniť.
+- Doska vyzerá ako v skutočnosti: zelená maska, béžová hrana, pocínované plôšky.
+- Súčiastka je jej 3D model zo súboru STEP, s farbami zo súboru. **Súčiastka bez modelu sa v 3D nekreslí** a nevstupuje do kontroly kolízií; nič sa nevymýšľa. Iné formáty modelov (WRL) sa nepoužívajú.
+- STEP číta Open CASCADE. Model sa prevedie na trojuholníky a uloží do knižnice aj do dosky, takže doska sa otvorí aj tam, kde STEP súbor nie je.
+- Základná knižnica má modely z knižnice KiCadu. Würth a Espressif modely zatiaľ nemajú (pozri obmedzenia).
+- Mechanické diely, ktoré sa v 2D nezobrazujú a nejdú do výrobných podkladov: kváder, krabička na mieru doske (vanička otvorená zhora) a model zo súboru STEP alebo STL. Dajú sa spriehľadniť.
 - Kóty medzi doskou, súčiastkami a dielmi v osiach X, Y a Z, od stredu, od hrany alebo od vnútra steny krabičky. Kóta vždy ukazuje skutočnú vzdialenosť; keď dostane hodnotu, presunie vec na svojom konci. Doska sa nehýbe nikdy.
 - Kontrola kolízií: telesá súčiastok navzájom, so stenami a dnom krabičky, s trojuholníkmi modelu STL; doska, ktorá sa do krabičky nezmestí.
 - Obraz kreslí program sám, bod po bode, bez grafickej karty: okno, MCP a testy dostanú rovnaký obraz na každom počítači. Agent dostane obrázok PNG.
 
-Ďalej: skutočné modely súčiastok (STEP, z knižníc), import krabičky zo STEP cez OpenCascade ako v ctrl3D, kóty kliknutím na dve hrany, kóty, ktoré držia hodnotu aj pri ďalších zmenách, veko krabičky a otvory v stenách, STEP osadenej dosky pre ctrl3D, obrys dosky a montážne otvory z ctrl3D.
+Ďalej: modely pre knižnice Würth a Espressif, kóty kliknutím na dve hrany, kóty, ktoré držia hodnotu aj pri ďalších zmenách, veko krabičky a otvory v stenách, STEP osadenej dosky pre ctrl3D, obrys dosky a montážne otvory z ctrl3D.
 
 ## 9. Aplikácia (Qt 6)
 
@@ -180,7 +182,9 @@ Teraz:
 - Okno kreslí dosku procesorom, nie grafickou kartou; na veľmi veľkých doskách bude pomalé.
 - Autorouter spustený z okna alebo cez MCP beží v hlavnom vlákne: okno počas neho nereaguje.
 - Ručne kreslená cesta nekontroluje pravidlá počas kreslenia; chyby ukáže až Kontrola pravidiel.
-- Teleso súčiastky je kváder nad plôškami; skutočný tvar a presah puzdra cez plôšky kontrola kolízií nevidí.
+- Kontrola kolízií berie súčiastku ako kváder okolo jej modelu, nie presný tvar.
+- Pribalené knižnice Würth a Espressif ešte nemajú 3D modely: ich súbory STEP majú spolu stovky MB až GB a treba rozhodnúť, ako ich dodávať. Dovtedy sa ich súčiastky v 3D nekreslia, kým im nepriradíš STEP.
+- Vydanie pre Windows zatiaľ STEP nečíta (modely z knižníc a dosiek zobrazí); čítanie STEP je na Linuxe a macOS.
 - Doska sa pri kontrole kolízií berie ako obdĺžnik okolo obrysu.
 - Kóta sa pridáva cez dialóg, nie kliknutím na hrany, a hodnotu nedrží: po ďalšom presune ukáže novú vzdialenosť.
 - 3D obraz počíta procesor: pri veľkých modeloch STL (státisíce trojuholníkov) bude otáčanie pomalé.

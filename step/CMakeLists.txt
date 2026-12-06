@@ -1,0 +1,27 @@
+add_library(ctrlboard_step STATIC src/Step.cpp)
+add_library(ctrlboard::step ALIAS ctrlboard_step)
+target_include_directories(ctrlboard_step PUBLIC include)
+target_link_libraries(ctrlboard_step PUBLIC ctrlboard::core)
+
+# Open CASCADE reads the STEP files. Without it the program still shows the
+# models that are already in libraries and boards.
+set(CTRLBOARD_WITH_OCCT "AUTO" CACHE STRING "Read STEP files with Open CASCADE (AUTO, ON, OFF)")
+if(NOT CTRLBOARD_WITH_OCCT STREQUAL "OFF")
+  find_package(OpenCASCADE CONFIG QUIET)
+  if(OpenCASCADE_FOUND)
+    # The STEP toolkits were renamed in Open CASCADE 7.8.
+    if(TARGET TKDESTEP)
+      set(step_toolkits TKDESTEP)
+    else()
+      set(step_toolkits TKXDESTEP TKSTEP)
+    endif()
+    target_include_directories(ctrlboard_step SYSTEM PRIVATE ${OpenCASCADE_INCLUDE_DIR})
+    target_link_libraries(ctrlboard_step PRIVATE ${step_toolkits} TKXCAF TKLCAF TKXSBase TKMesh TKTopAlgo TKBRep TKG3d TKMath TKernel)
+    target_compile_definitions(ctrlboard_step PRIVATE CTRLBOARD_HAVE_OCCT)
+    message(STATUS "ctrlBOARD: STEP files are read with Open CASCADE ${OpenCASCADE_VERSION}")
+  elseif(CTRLBOARD_WITH_OCCT STREQUAL "ON")
+    message(FATAL_ERROR "CTRLBOARD_WITH_OCCT is ON but Open CASCADE was not found")
+  else()
+    message(STATUS "ctrlBOARD: Open CASCADE not found, STEP files cannot be read")
+  endif()
+endif()

@@ -37,6 +37,10 @@ struct Session {
     // Returns how many files were read; files that cannot be read are skipped.
     int loadLibraries(const std::string& folder);
 
+    // Gives every part of the board that has no 3D model the model of the
+    // footprint of the same name in the library. Returns how many got one.
+    int modelsFromLibrary();
+
     // Called after the board, the library or the undo history changed.
     std::function<void()> onChange;
 

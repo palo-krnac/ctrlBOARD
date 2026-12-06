@@ -43,6 +43,19 @@ Footprint chip(const std::string& reference, double x, double y) {
         pad.height = fromMm(0.9);
         footprint.pads.push_back(pad);
     }
+    // Its 3D model: a block over the pads, 0.45 mm tall.
+    Mesh3 mesh;
+    mesh.source = "chip.step";
+    const float c[8][3] = {{-1.2f, -0.45f, 0}, {1.2f, -0.45f, 0}, {1.2f, 0.45f, 0}, {-1.2f, 0.45f, 0},
+                           {-1.2f, -0.45f, 0.45f}, {1.2f, -0.45f, 0.45f}, {1.2f, 0.45f, 0.45f}, {-1.2f, 0.45f, 0.45f}};
+    const int faces[12][3] = {{0, 1, 2}, {0, 2, 3}, {4, 5, 6}, {4, 6, 7}, {0, 1, 5}, {0, 5, 4},
+                              {1, 2, 6}, {1, 6, 5}, {2, 3, 7}, {2, 7, 6}, {3, 0, 4}, {3, 4, 7}};
+    for (const auto& face : faces) {
+        for (int corner : face) {
+            mesh.vertices.insert(mesh.vertices.end(), {c[corner][0], c[corner][1], c[corner][2]});
+        }
+    }
+    footprint.model = finishMesh(std::move(mesh));
     return footprint;
 }
 

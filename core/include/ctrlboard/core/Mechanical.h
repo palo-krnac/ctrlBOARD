@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstdint>
 #include <memory>
 #include <string>
 #include <vector>
@@ -7,6 +8,21 @@
 #include "ctrlboard/core/Geometry.h"
 
 namespace ctrlboard::core {
+
+// A solid as coloured triangles: the 3D model of a component, read from a
+// STEP file. Millimetres, in the frame of the footprint: X to the right, Y
+// up as on the board, Z away from the board, z = 0 on the board surface.
+struct Mesh3 {
+    std::vector<float> vertices;         // nine numbers per triangle
+    std::vector<std::uint32_t> colours;  // 0xrrggbb for each triangle
+    float min[3] = {0, 0, 0};            // the room the model takes
+    float max[3] = {0, 0, 0};
+    std::string source;                  // name of the file it was read from
+
+    std::size_t triangles() const { return vertices.size() / 9; }
+};
+// Works out `min` and `max` and gives every triangle a colour.
+std::shared_ptr<const Mesh3> finishMesh(Mesh3 mesh);
 
 // A mechanical part around the board: an enclosure, a heat sink, a display.
 // It is seen in the 3D view only and never reaches the manufacturing files.
@@ -29,6 +45,8 @@ struct MechPart {
     // Mesh only: nine numbers per triangle (three corners, x y z), in mm.
     // Shared, so the undo history does not copy it.
     std::shared_ptr<const std::vector<float>> mesh;
+    // Mesh only: a colour for each triangle, when the file had colours (STEP).
+    std::shared_ptr<const std::vector<std::uint32_t>> meshColours;
     std::string colour = "#8d99a8";
     double opacity = 1.0;  // 1 = solid, less = the board shows through
 };
