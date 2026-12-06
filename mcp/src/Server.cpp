@@ -16,6 +16,7 @@
 #include <nlohmann/json.hpp>
 
 #include "ctrlboard/core/Board.h"
+#include "ctrlboard/mcp/Session.h"
 #include "ctrlboard/core/Copper.h"
 #include "ctrlboard/core/Zones.h"
 #include "ctrlboard/drc/Drc.h"
@@ -99,15 +100,48 @@ json mmPoint(Point p) { return json::array({round3(toMm(p.x)), round3(toMm(p.y))
 
 }  // namespace
 
+void Session::checkpoint() {
+    undoStack.push_back(board);
+    if (undoStack.size() > kUndoLevels) {
+        undoStack.erase(undoStack.begin());
+    }
+    redoStack.clear();
+}
+
+bool Session::undo() {
+    if (undoStack.empty()) {
+        return false;
+    }
+    redoStack.push_back(std::move(board));
+    board = std::move(undoStack.back());
+    undoStack.pop_back();
+    return true;
+}
+
+bool Session::redo() {
+    if (redoStack.empty()) {
+        return false;
+    }
+    undoStack.push_back(std::move(board));
+    board = std::move(redoStack.back());
+    redoStack.pop_back();
+    return true;
+}
+
 struct Server::Impl {
-    Board board;
-    std::map<std::string, Footprint> library;
-    std::vector<Board> undoStack;
-    std::vector<Board> redoStack;
+    std::unique_ptr<Session> owned;
+    Session& session;
+    Board& board;
+    std::map<std::string, Footprint>& library;
     std::map<std::string, Tool> tools;
     std::vector<std::string> toolOrder;
 
-    Impl() { registerTools(); }
+    Impl() : owned(std::make_unique<Session>()), session(*owned), board(session.board), library(session.library) {
+        registerTools();
+    }
+    explicit Impl(Session& shared) : session(shared), board(session.board), library(session.library) {
+        registerTools();
+    }
 
     void add(const std::string& name, Tool tool) {
         tools[name] = std::move(tool);
@@ -744,22 +778,16 @@ struct Server::Impl {
             }});
 
         add("undo", {"Undo the last edit.", json::object(), {}, false, [this](const json&) {
-                if (undoStack.empty()) {
+                if (!session.undo()) {
                     throw ToolError("There is nothing to undo");
                 }
-                redoStack.push_back(std::move(board));
-                board = std::move(undoStack.back());
-                undoStack.pop_back();
                 return summary();
             }});
 
         add("redo", {"Redo the edit that was undone last.", json::object(), {}, false, [this](const json&) {
-                if (redoStack.empty()) {
+                if (!session.redo()) {
                     throw ToolError("There is nothing to redo");
                 }
-                undoStack.push_back(std::move(board));
-                board = std::move(redoStack.back());
-                redoStack.pop_back();
                 return summary();
             }});
     }
@@ -832,12 +860,13 @@ struct Server::Impl {
                 if (!board.zones.empty() && it->first != "autoroute" && it->first != "board_open") {
                     fillZones(board);
                 }
-                undoStack.push_back(before);
-                if (undoStack.size() > kUndoLevels) {
-                    undoStack.erase(undoStack.begin());
+                session.undoStack.push_back(before);
+                if (session.undoStack.size() > kUndoLevels) {
+                    session.undoStack.erase(session.undoStack.begin());
                 }
-                redoStack.clear();
+                session.redoStack.clear();
             }
+            session.notify();
             return {{"content", {{{"type", "text"}, {"text", result.dump()}}}},
                     {"structuredContent", result},
                     {"isError", false}};
@@ -886,6 +915,7 @@ json errorResponse(const json& id, int code, const std::string& message) {
 }  // namespace
 
 Server::Server() : m_impl(std::make_unique<Impl>()) {}
+Server::Server(Session& session) : m_impl(std::make_unique<Impl>(session)) {}
 Server::~Server() = default;
 
 std::string Server::handleMessage(const std::string& message) {

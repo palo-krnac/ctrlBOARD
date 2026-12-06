@@ -1,0 +1,90 @@
+#pragma once
+
+#include <QMainWindow>
+#include <QString>
+
+#include "ctrlboard/drc/Drc.h"
+#include "ctrlboard/mcp/Session.h"
+
+class BoardView;
+class McpHttpServer;
+class QAction;
+class QCheckBox;
+class QComboBox;
+class QDoubleSpinBox;
+class QLabel;
+class QLineEdit;
+class QListWidget;
+class QTreeWidget;
+
+class MainWindow : public QMainWindow {
+    Q_OBJECT
+
+public:
+    MainWindow();
+
+    bool openFile(const QString& path);
+
+protected:
+    void closeEvent(QCloseEvent* event) override;
+
+private:
+    void buildActions();
+    void buildPanels();
+
+    // The session changed (from the window or from an agent over MCP).
+    void sessionChanged();
+    void refreshLayers();
+    void refreshNets();
+    void refreshProperties();
+    void refreshTitle();
+    void applyProperties();
+
+    void newBoard();
+    void open();
+    bool save();
+    bool saveAs();
+    bool confirmDiscard();
+    void importFootprints();
+    void importNetlist();
+    void placeFootprint();
+    void addPour();
+    void editRules();
+    void autoroute();
+    void unrouteAll();
+    void checkRules();
+    void exportFabrication();
+    void about();
+    void showProblems(const QStringList& lines, const std::vector<ctrlboard::core::Point>& places);
+
+    ctrlboard::mcp::Session m_session;
+    BoardView* m_view = nullptr;
+    McpHttpServer* m_mcp = nullptr;
+    QString m_path;
+    std::string m_saved;   // the board as it was last saved, to tell whether it changed
+    bool m_refreshing = false;
+
+    QAction* m_undo = nullptr;
+    QAction* m_redo = nullptr;
+    QAction* m_selectTool = nullptr;
+    QAction* m_routeTool = nullptr;
+
+    QTreeWidget* m_layers = nullptr;
+    QTreeWidget* m_nets = nullptr;
+    QListWidget* m_problems = nullptr;
+    std::vector<ctrlboard::core::Point> m_problemPlaces;
+
+    QLabel* m_propertyTitle = nullptr;
+    QLineEdit* m_value = nullptr;
+    QDoubleSpinBox* m_x = nullptr;
+    QDoubleSpinBox* m_y = nullptr;
+    QDoubleSpinBox* m_rotation = nullptr;
+    QComboBox* m_side = nullptr;
+    QCheckBox* m_doNotPlace = nullptr;
+    QLineEdit* m_manufacturer = nullptr;
+    QLineEdit* m_partNumber = nullptr;
+
+    QLabel* m_position = nullptr;
+    QLabel* m_open = nullptr;
+    QLabel* m_agent = nullptr;
+};
