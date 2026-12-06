@@ -1,6 +1,6 @@
 # ctrlBOARD: špecifikácia
 
-Verzia dokumentu: 0.3 (december 2026). Dokument sa mení spolu s programom.
+Verzia dokumentu: 0.4 (december 2026). Dokument sa mení spolu s programom.
 
 ## 1. Cieľ
 
@@ -91,7 +91,7 @@ Teraz: izolačná vzdialenosť, skrat, odstup medi od okraja a od montážnych o
 
 ## 7. MCP
 
-- Server beží v `ctrlboard-cli mcp` (stdio, JSON-RPC 2.0) a neskôr aj priamo v otvorenej aplikácii, takže agent a človek pracujú na tej istej doske.
+- Server beží v `ctrlboard-cli mcp` (stdio, JSON-RPC 2.0) a priamo v otvorenej aplikácii (HTTP na 127.0.0.1, transport „streamable HTTP“), takže agent a človek pracujú na tej istej doske a majú spoločnú históriu krokov. Požiadavky z webových stránok aplikácia odmieta.
 - Každá úprava ide cez tie isté vratné príkazy ako v okne. Úprava, ktorá zlyhá, nezmení nič.
 - Chyby sú písané pre agenta: čo je zle a čo urobiť inak.
 - Agent dosku aj vidí: `render_svg` vráti obrázok, `drc_check` a `airwires` štruktúrovaný stav.
@@ -136,7 +136,7 @@ STEP osadenej dosky pre ctrl3D; opačným smerom obrys dosky a montážne otvory
 | --- | --- |
 | **M0** (hotové) | Jadro, súbory, import puzdier z KiCadu, autorouter s vytrhávaním, DRC, MCP, SVG, BOM, osadzovací súbor, testy, CI. |
 | **M1** (rozpracované) | Hotové: Gerber, Excellon, import netlistu z KiCadu, výstup pre OpenPnP, rozliata meď, pamäť sporných miest a uhladenie v routeri. Ostáva: triedy sietí, tepelné mostíky, potlač. |
-| **M2** | Aplikácia: plátno, panely, výber, ručné a interaktívne ťahanie ciest, MCP nad otvorenou doskou, inštalátor pre Windows. |
+| **M2** (rozpracované) | Hotové: okno s plátnom a panelmi, výber a presun súčiastok, ručné kreslenie ciest, MCP nad otvorenou doskou, balík a inštalátor pre Windows. Ostáva: plátno kreslené grafickou kartou, interaktívny router, autorouter na pozadí, okno nastavení so skratkami, ostatné jazyky. |
 | **M3** | Editor schém: vlastné symboly, prepojenie so súčiastkami a sieťami dosky v oboch smeroch, celý ovládateľný cez MCP. Import symbolov z KiCadu. |
 | **M4** | Editor puzdier, import 3D modelov, 3D náhľad, STEP pre ctrl3D. |
 | **M5** | Diferenciálne páry, dĺžky, BGA, automatické rozmiestnenie. |
@@ -149,4 +149,7 @@ STEP osadenej dosky pre ctrl3D; opačným smerom obrys dosky a montážne otvory
 - Router prepočíta mriežku pre každú sieť, takže na veľkých doskách je pomalý.
 - Z KiCadu sa zatiaľ importujú len vývody puzdier a netlist; potlač, symboly a 3D modely nie.
 - Výrobné súbory nemajú potlač a prekovy sú vždy zakryté maskou.
-- Aplikácia s oknom ešte nie je; dosku ukáže `render_svg`.
+- Okno kreslí dosku procesorom, nie grafickou kartou; na veľmi veľkých doskách bude pomalé.
+- Autorouter spustený z okna alebo cez MCP beží v hlavnom vlákne: okno počas neho nereaguje.
+- Ručne kreslená cesta nekontroluje pravidlá počas kreslenia; chyby ukáže až Kontrola pravidiel.
+- Preložená je len slovenčina.

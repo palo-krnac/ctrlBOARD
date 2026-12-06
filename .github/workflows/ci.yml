@@ -3,6 +3,8 @@ name: CI
 on:
   push:
     branches: [main]
+    # A tag such as v0.1.0 builds the same way and publishes a release.
+    tags: ['v*']
   pull_request:
 
 # A newer push replaces a running check of the same pull request.
@@ -10,11 +12,12 @@ concurrency:
   group: ci-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
+# Publishing a release needs to write to the repository.
 permissions:
-  contents: read
+  contents: write
 
 jobs:
-  # Core, router, MCP server and tests. No Qt is needed.
+  # Fast job: core, router, MCP server and their tests. No Qt is needed.
   core:
     strategy:
       fail-fast: false
@@ -30,11 +33,113 @@ jobs:
       - name: Test
         run: ctest --preset dev
 
-      # The MCP server for Windows, to try with an AI client.
-      - name: Upload ctrlboard-cli (Windows)
+  # The desktop application with Qt 6, its tests, and the Windows package.
+  app:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2022, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Linux packages
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libgl1-mesa-dev libxkbcommon-dev
+
+      - name: Install Qt
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: '6.10.*'
+          cache: true
+
+      - name: Translations are complete
+        if: runner.os == 'Linux'
+        run: python3 tools/i18n.py check --strict
+
+      - name: Configure
+        run: cmake --preset qt
+      - name: Build
+        run: cmake --build --preset qt
+      - name: Test
+        run: ctest --preset qt
+
+      # Portable build for Windows: unzip and run ctrlBOARD.exe.
+      - name: Package (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory dist | Out-Null
+          Copy-Item build/qt/app/Release/ctrlBOARD.exe dist
+          Copy-Item build/qt/cli/Release/ctrlboard-cli.exe dist
+          windeployqt --release dist/ctrlBOARD.exe
+
+          # Bundle the Visual C++ runtime so the build runs on a clean Windows.
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          $vs = & $vswhere -latest -products * -property installationPath
+          $crt = Get-ChildItem "$vs\VC\Redist\MSVC" -Recurse -Directory -Filter "Microsoft.VC*.CRT" |
+            Where-Object { $_.FullName -match '\\x64\\' -and $_.FullName -notmatch 'onecore' } |
+            Sort-Object FullName | Select-Object -Last 1
+          if (-not $crt) { throw "Visual C++ runtime folder not found" }
+          Copy-Item "$($crt.FullName)\*.dll" dist
+          foreach ($dll in 'vcruntime140.dll', 'vcruntime140_1.dll', 'msvcp140.dll') {
+            if (-not (Test-Path "dist/$dll")) { throw "$dll was not bundled" }
+          }
+
+      - name: Upload Windows build
         if: runner.os == 'Windows'
         uses: actions/upload-artifact@v4
         with:
-          name: ctrlboard-cli-windows-x64
-          path: build/dev/cli/Release/ctrlboard-cli.exe
+          name: ctrlBOARD-windows-x64
+          path: dist
           retention-days: 30
+
+      # The same files as an installer: Start menu entry, uninstaller.
+      - name: Installer (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $version = (Select-String -Path CMakeLists.txt -Pattern 'project\(ctrlBOARD VERSION ([0-9.]+)').Matches[0].Groups[1].Value
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) {
+            choco install innosetup -y --no-progress
+            if ($LASTEXITCODE -ne 0) { throw "Inno Setup could not be installed" }
+          }
+          $env:CTRLBOARD_VERSION = $version
+          & $iscc tools\installer\ctrlBOARD.iss
+          if ($LASTEXITCODE -ne 0) { throw "The installer could not be built" }
+          $setup = "installer-out/ctrlBOARD-$version-windows-x64-setup.exe"
+          if (-not (Test-Path $setup)) { throw "$setup was not made" }
+
+      - name: Upload Windows installer
+        if: runner.os == 'Windows'
+        uses: actions/upload-artifact@v4
+        with:
+          name: ctrlBOARD-windows-x64-setup
+          path: installer-out
+          retention-days: 30
+
+      # A version tag publishes the Windows build as a release. The tag must
+      # be the version in CMakeLists.txt, and the notes come from CHANGELOG.md.
+      - name: Publish release (Windows, version tags)
+        if: runner.os == 'Windows' && startsWith(github.ref, 'refs/tags/v')
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $tag = "${{ github.ref_name }}"
+          $version = (Select-String -Path CMakeLists.txt -Pattern 'project\(ctrlBOARD VERSION ([0-9.]+)').Matches[0].Groups[1].Value
+          if ($tag -ne "v$version") { throw "Tag $tag does not match version $version in CMakeLists.txt" }
+          $notes = @(); $inside = $false
+          foreach ($line in Get-Content CHANGELOG.md -Encoding UTF8) {
+            if ($line -match '^## ') { $inside = $line -match "^## \[?$([regex]::Escape($version))\b" }
+            elseif ($inside) { $notes += $line }
+          }
+          if (-not ($notes -join '').Trim()) { throw "CHANGELOG.md has no section for $version" }
+          Set-Content release-notes.md $notes -Encoding UTF8
+          $zip = "ctrlBOARD-$version-windows-x64.zip"
+          Compress-Archive -Path dist/* -DestinationPath $zip
+          $setup = "installer-out/ctrlBOARD-$version-windows-x64-setup.exe"
+          gh release create $tag $setup $zip --title "ctrlBOARD $version" --notes-file release-notes.md --prerelease
