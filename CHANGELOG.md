@@ -11,13 +11,22 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 - Import netlistu zo schémy v KiCade (`.net`): nové súčiastky sa odložia pod dosku, súčiastky na doske ostanú na mieste; hodnoty, polia pre kusovník a siete sa aktualizujú.
 - Prepojenosť: ktoré vývody sú spojené a ktoré spoje ešte chýbajú.
 
+### Rozliata meď
+- Zóna jednej siete na vrstve, cez celú dosku alebo s vlastným obrysom; dodrží izoláciu od ostatných sietí, odstup od okraja a od montážnych otvorov, cez meď vlastnej siete ide naplno.
+- Kus medi, ktorý sa nedotýka žiadneho vývodu, cesty ani prekovu svojej siete, sa vynechá.
+- Výplň sa prepočíta po každej úprave a pri otvorení dosky; je v obrázku SVG aj v súboroch Gerber.
+
 ### Autorouter
+- Sieť s rozliatou meďou sa pripojí krátkou cestou a prekovom do medi pri každom vývode; signály sa vrstve s cudzou rozliatou meďou vyhýbajú.
+- Pamäť sporných miest: cely, o ktoré sa spoje pobili, zdražejú.
+- Uhladenie: každý hotový spoj sa potiahne ešte raz a nechá sa kratšia cesta.
+- Montážne otvory sú prekážka.
 - Routing na mriežke v ôsmich smeroch cez všetky vrstvy, s prekovmi; siete s viacerými vývodmi, vlastná šírka cesty pre sieť.
 - Vytrhnutie a nové ťahanie spojov, ktoré prekážajú inému.
 - Výsledok vždy dodrží návrhové pravidlá; neprepojený spoj sa vráti s dôvodom.
 
 ### Kontrola pravidiel (DRC)
-- Izolačná vzdialenosť, skrat, odstup od okraja dosky, meď mimo dosky, šírka cesty, vŕtanie prekovu, chýbajúce spoje.
+- Izolačná vzdialenosť, skrat, odstup od okraja dosky, meď mimo dosky, odstup od montážnych otvorov, šírka cesty, vŕtanie prekovu, chýbajúce spoje.
 
 ### Výstupy
 - Obrázok dosky v SVG.
@@ -27,4 +36,4 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 - Vŕtanie Excellon: pokovené a nepokovené otvory zvlášť.
 
 ### MCP
-- Server MCP v `ctrlboard-cli mcp` s 27 nástrojmi: doska, pravidlá, knižnica, súčiastky, siete, netlist, ručné cesty, autorouter, DRC, obrázok, výstupy pre výrobu, krok späť.
+- Server MCP v `ctrlboard-cli mcp` s 29 nástrojmi: doska, pravidlá, knižnica, súčiastky, siete, netlist, rozliata meď, ručné cesty, autorouter, DRC, obrázok, výstupy pre výrobu, krok späť.

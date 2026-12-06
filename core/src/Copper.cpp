@@ -86,7 +86,33 @@ std::vector<CopperItem> collectCopper(const Board& board) {
         item.index = static_cast<int>(v);
         items.push_back(item);
     }
+    for (std::size_t z = 0; z < board.zones.size(); ++z) {
+        const Zone& zone = board.zones[z];
+        for (std::size_t f = 0; f < zone.fill.size(); ++f) {
+            CopperItem item;
+            item.kind = CopperItem::Kind::Zone;
+            item.net = zone.net;
+            item.layer = zone.layer;
+            item.shape = Shape::capsule(toVec(zone.fill[f].first), toVec(zone.fill[f].second),
+                                        static_cast<double>(zone.minWidth) / 2);
+            item.index = static_cast<int>(z);
+            item.padIndex = static_cast<int>(f);
+            items.push_back(item);
+        }
+    }
     return items;
+}
+
+std::vector<Shape> mechanicalHoles(const Board& board) {
+    std::vector<Shape> holes;
+    for (const Footprint& footprint : board.footprints) {
+        for (const Pad& pad : footprint.pads) {
+            if (pad.type == PadType::Mechanical && pad.drill > 0) {
+                holes.push_back(Shape::circle(toVec(padPosition(footprint, pad)), static_cast<double>(pad.drill) / 2));
+            }
+        }
+    }
+    return holes;
 }
 
 std::string describe(const Board& board, const CopperItem& item) {
@@ -99,6 +125,8 @@ std::string describe(const Board& board, const CopperItem& item) {
             return "track " + std::to_string(item.index);
         case CopperItem::Kind::Via:
             return "via " + std::to_string(item.index);
+        case CopperItem::Kind::Zone:
+            return "zone " + std::to_string(item.index);
     }
     return {};
 }
@@ -123,7 +151,12 @@ Connectivity findConnectivity(const Board& board) {
             const CopperItem& first = result.items[members[a]];
             for (std::size_t b = a + 1; b < members.size(); ++b) {
                 const CopperItem& second = result.items[members[b]];
-                if (first.sharesLayer(second) && distance(first.shape, second.shape) <= 1.0) {
+                // Comparing the boxes first skips nearly every pair of a large pour.
+                if (first.sharesLayer(second) && first.shape.min().x <= second.shape.max().x + 1 &&
+                    second.shape.min().x <= first.shape.max().x + 1 &&
+                    first.shape.min().y <= second.shape.max().y + 1 &&
+                    second.shape.min().y <= first.shape.max().y + 1 &&
+                    distance(first.shape, second.shape) <= 1.0) {
                     parent[findRoot(parent, members[a])] = findRoot(parent, members[b]);
                 }
             }

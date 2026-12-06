@@ -1,6 +1,6 @@
 # ctrlBOARD: špecifikácia
 
-Verzia dokumentu: 0.2 (december 2026). Dokument sa mení spolu s programom.
+Verzia dokumentu: 0.3 (december 2026). Dokument sa mení spolu s programom.
 
 ## 1. Cieľ
 
@@ -41,9 +41,10 @@ Program patrí do rodiny s ctrl3D (strojársky CAD) a zdieľa s ním technológi
 | Vývod | názov, typ (SMD, s otvorom, montážny otvor), tvar (kruh, obdĺžnik, ovál), poloha v puzdre, rozmer, otočenie, vŕtanie, sieť |
 | Cesta | sieť, vrstva, začiatok, koniec, šírka |
 | Prekov | sieť, poloha, priemer, vŕtanie; spája všetky vrstvy |
+| Rozliata meď | sieť, vrstva, obrys (prázdny = celá doska), najmenšia šírka medi; výplň sa počíta |
 | Pravidlá | izolačná vzdialenosť, šírka cesty, priemer a vŕtanie prekovu, odstup od okraja, najmenšia šírka a vŕtanie |
 
-Pribudne (pozri plán): schéma, rozliata meď, slepé a pochované prekovy, triedy sietí, diferenciálne páry, nespájkovacia maska, pasta, potlač, zakázané oblasti, 3D modely.
+Pribudne (pozri plán): schéma, slepé a pochované prekovy, triedy sietí, diferenciálne páry, nespájkovacia maska, pasta, potlač, zakázané oblasti, 3D modely.
 
 ## 4. Knižnice
 
@@ -54,23 +55,28 @@ Pribudne (pozri plán): schéma, rozliata meď, slepé a pochované prekovy, tri
 
 ## 5. Autorouter
 
-### Teraz (M0)
+### Teraz
 
 - Mriežka (predvolene 0,1 mm), osem smerov, všetky medené vrstvy, prekovy cez celú dosku.
 - Pre každú sieť sa do mriežky zapíšu prekážky zväčšené o izolačnú vzdialenosť a polovicu šírky cesty. Zväčšenie počíta aj s tým, že cesta medzi dvoma bodmi mriežky môže byť k prekážke o kúsok bližšie než v bodoch samotných, preto výsledok dodrží pravidlo presne.
 - Hľadanie cesty A* od celého už prepojeného stromu siete k najbližšiemu neprepojenému ostrovu; cena zahŕňa dĺžku, zákruty a prekovy.
 - Vývody a konce ručných ciest mimo mriežky sa pripoja krátkym úsekom, ktorý sa overí presným výpočtom.
-- Prekov sa nedáva do SMD vývodu.
+- Prekov sa nedáva do SMD vývodu. Montážne otvory sú prekážka.
 - Ručne nakreslené cesty a prekovy sa nemenia a router na ne nadväzuje.
 - Poradie: najprv krátke spoje. Keď spoj neprejde, pretiahne sa cez hotové spoje tohto behu, tie sa vytrhnú a zaradia znova.
+- **Pamäť sporných miest:** cela, cez ktorú sa jeden spoj pretlačil cez druhý, je odvtedy drahšia pre všetkých, takže sa spoje rozdelia na rôzne cesty.
+- **Uhladenie:** po prepojení sa každý hotový spoj potiahne ešte raz so všetkými ostatnými na mieste; nová cesta sa nechá, len ak je kratšia alebo má menej prekovov.
+- **Rozliata meď:** pred signálmi dostane každý vývod siete so zónou krátku cestu a prekov do medi. Signály sa ťahajú bez výplne a vrstva s cudzou zónou je pre ne drahšia. Potom sa meď rozleje okolo ciest a kusy medi aj zvyšné vývody sa pospájajú; ak sú zamurované signálmi, cesta sa pretlačí a tie signály sa potiahnu znova.
 - Neprepojený spoj sa vráti s dôvodom.
+
+Meranie na skúšobnej doske (dve puzdrá QFP-32 s rozstupom 0,8 mm, 20 súčiastok 0603, dva konektory, 44 sietí, 45 × 35 mm, 16 náhodných zapojení): na 2 vrstvách bez rozliatej medi aj s GND rozliatou na spodnej strane 16 zo 16 dosiek prepojených úplne, DRC čisté, 3 až 19 sekúnd. Na 4 vrstvách s GND a VCC na vnútorných vrstvách 4 zo 4.
 
 ### Ďalej
 
-1. **Vyjednávané preťaženie** (všetky siete sa ťahajú naraz a o sporné miesta „licitujú“): podstatne vyššia úspešnosť na hustých doskách než vytrhávanie po jednom.
-2. **Rozliata meď** pre GND a napájanie, aby sa tieto siete neťahali cestami.
-3. **Uhladenie**: skrátenie, odstránenie zbytočných zákrut a prekovov, striktné uhly 45°.
-4. **Triedy sietí**: šírka, izolácia a prekov podľa triedy; napájanie hrubšie.
+1. **Vyjednávané preťaženie naplno** (všetky siete sa ťahajú naraz a o sporné miesta „licitujú“). Pamäť sporných miest je prvý krok; na veľmi hustých doskách bude treba celú metódu.
+2. **Tepelné mostíky** pri pripojení vývodov do rozliatej medi a hladký okraj výplne.
+3. **Striktné uhly 45°** a odstránenie drobných zalomení pri vývodoch.
+4. **Triedy sietí**: šírka, izolácia a prekov podľa triedy.
 5. **Vyvedenie z BGA a jemných puzdier** (fanout), slepé a pochované prekovy.
 6. **Diferenciálne páry**, dorovnanie dĺžok, riadená impedancia.
 7. **Rýchlosť**: priebežná aktualizácia mriežky namiesto prepočtu pre každú sieť, viac vlákien.
@@ -79,9 +85,9 @@ Pribudne (pozri plán): schéma, rozliata meď, slepé a pochované prekovy, tri
 
 ## 6. Kontrola pravidiel (DRC)
 
-Teraz: izolačná vzdialenosť, skrat, odstup medi od okraja, meď mimo dosky, najmenšia šírka cesty, najmenšie vŕtanie prekovu, chýbajúce spoje.
+Teraz: izolačná vzdialenosť, skrat, odstup medi od okraja a od montážnych otvorov, meď mimo dosky, najmenšia šírka cesty, najmenšie vŕtanie prekovu, chýbajúce spoje.
 
-Ďalej: otvor k otvoru, otvor k medi, prstenec prekovu, maska a pasta, potlač cez vývody, kolízie obrysov súčiastok, pravidlá podľa triedy siete a oblasti, hotové profily výrobcov dosiek.
+Ďalej: otvor k otvoru, pokovený otvor k medi, prstenec prekovu, maska a pasta, potlač cez vývody, kolízie obrysov súčiastok, pravidlá podľa triedy siete a oblasti, hotové profily výrobcov dosiek.
 
 ## 7. MCP
 
@@ -89,7 +95,7 @@ Teraz: izolačná vzdialenosť, skrat, odstup medi od okraja, meď mimo dosky, n
 - Každá úprava ide cez tie isté vratné príkazy ako v okne. Úprava, ktorá zlyhá, nezmení nič.
 - Chyby sú písané pre agenta: čo je zle a čo urobiť inak.
 - Agent dosku aj vidí: `render_svg` vráti obrázok, `drc_check` a `airwires` štruktúrovaný stav.
-- Zoznam nástrojov je v README. Pribudnú: rozliata meď, triedy sietí, automatické rozmiestnenie, schéma, obrázok PNG.
+- Zoznam nástrojov je v README. Pribudnú: triedy sietí, automatické rozmiestnenie, schéma, obrázok PNG.
 
 ## 8. Výstupy
 
@@ -129,7 +135,7 @@ STEP osadenej dosky pre ctrl3D; opačným smerom obrys dosky a montážne otvory
 | Míľnik | Obsah |
 | --- | --- |
 | **M0** (hotové) | Jadro, súbory, import puzdier z KiCadu, autorouter s vytrhávaním, DRC, MCP, SVG, BOM, osadzovací súbor, testy, CI. |
-| **M1** (rozpracované) | Hotové: Gerber, Excellon, import netlistu z KiCadu, výstup pre OpenPnP. Ostáva: rozliata meď, triedy sietí, vyjednávaný router a uhladenie ciest, potlač. |
+| **M1** (rozpracované) | Hotové: Gerber, Excellon, import netlistu z KiCadu, výstup pre OpenPnP, rozliata meď, pamäť sporných miest a uhladenie v routeri. Ostáva: triedy sietí, tepelné mostíky, potlač. |
 | **M2** | Aplikácia: plátno, panely, výber, ručné a interaktívne ťahanie ciest, MCP nad otvorenou doskou, inštalátor pre Windows. |
 | **M3** | Editor schém: vlastné symboly, prepojenie so súčiastkami a sieťami dosky v oboch smeroch, celý ovládateľný cez MCP. Import symbolov z KiCadu. |
 | **M4** | Editor puzdier, import 3D modelov, 3D náhľad, STEP pre ctrl3D. |
@@ -139,7 +145,7 @@ STEP osadenej dosky pre ctrl3D; opačným smerom obrys dosky a montážne otvory
 
 - Prekovy sú len cez celú dosku a majú jeden rozmer z pravidiel.
 - Obdĺžnikový vývod otočený inak než o násobok 90° sa počíta ako kruh okolo neho (bezpečné, ale zaberá viac miesta). Zaoblený obdĺžnik sa počíta ako obdĺžnik.
-- Bez rozliatej medi sa GND a napájanie ťahajú cestami.
+- Rozliata meď sa na vývody pripája naplno, bez tepelných mostíkov, a jej okraj je jemne zúbkovaný (skladá sa z vodorovných pásov).
 - Router prepočíta mriežku pre každú sieť, takže na veľkých doskách je pomalý.
 - Z KiCadu sa zatiaľ importujú len vývody puzdier a netlist; potlač, symboly a 3D modely nie.
 - Výrobné súbory nemajú potlač a prekovy sú vždy zakryté maskou.

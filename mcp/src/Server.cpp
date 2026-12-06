@@ -17,6 +17,7 @@
 
 #include "ctrlboard/core/Board.h"
 #include "ctrlboard/core/Copper.h"
+#include "ctrlboard/core/Zones.h"
 #include "ctrlboard/drc/Drc.h"
 #include "ctrlboard/io/BoardFile.h"
 #include "ctrlboard/io/Fabrication.h"
@@ -193,8 +194,19 @@ struct Server::Impl {
         for (int i = 0; i < board.copperLayers; ++i) {
             layers.push_back(board.layerName(i));
         }
+        json zones = json::array();
+        for (std::size_t i = 0; i < board.zones.size(); ++i) {
+            const Zone& zone = board.zones[i];
+            json area = json::array();
+            for (Point p : zone.outline) {
+                area.push_back(mmPoint(p));
+            }
+            zones.push_back({{"index", i}, {"net", board.nets[zone.net].name}, {"layer", board.layerName(zone.layer)},
+                             {"min_width", toMm(zone.minWidth)}, {"outline", area},
+                             {"filled", !zone.fill.empty()}});
+        }
         const Rules& r = board.rules;
-        return {{"name", board.name}, {"layers", layers}, {"outline", outline},
+        return {{"name", board.name}, {"layers", layers}, {"outline", outline}, {"zones", zones},
                 {"rules", {{"clearance", toMm(r.clearance)}, {"track_width", toMm(r.trackWidth)},
                            {"via_diameter", toMm(r.viaDiameter)}, {"via_drill", toMm(r.viaDrill)},
                            {"edge_clearance", toMm(r.edgeClearance)}}},
@@ -507,6 +519,56 @@ struct Server::Impl {
                 return json{{"vias", board.vias.size()}};
             }});
 
+        add("zone_add", {"Pour copper of one net over an area of one layer, for example GND over the whole "
+                         "back. The copper keeps the clearance from everything else and is poured again "
+                         "after every edit. autoroute joins the pads of the net to it with short tracks "
+                         "and vias. A piece that touches no pad, track or via of the net is left out, so "
+                         "a new zone may show as not filled until autoroute has run.",
+            {{"net", str("Name of the net. It is made when it does not exist yet.")},
+             {"layer", str("Copper layer, for example B.Cu")},
+             {"outline", {{"type", "array"}, {"description", "Corners [x, y] in mm, at least three. Leave out for the whole board."},
+                          {"items", {{"type", "array"}, {"items", {{"type", "number"}}}}}}},
+             {"min_width", num("Narrowest copper the pour may have, in mm. Default 0.25.")}},
+            {"net", "layer"}, true, [this](const json& args) {
+                Zone zone;
+                zone.layer = layerOf(text(args, "layer"));
+                if (args.contains("min_width")) {
+                    zone.minWidth = length(args, "min_width");
+                }
+                if (args.contains("outline")) {
+                    const json& points = args["outline"];
+                    if (!points.is_array() || points.size() < 3) {
+                        throw ParamError("'outline' must hold at least three points");
+                    }
+                    for (const json& p : points) {
+                        if (!p.is_array() || p.size() != 2 || !p[0].is_number() || !p[1].is_number()) {
+                            throw ParamError("Every point must be [x, y]");
+                        }
+                        zone.outline.push_back({fromMm(p[0].get<double>()), fromMm(p[1].get<double>())});
+                    }
+                } else if (board.outline.size() < 3) {
+                    throw ToolError("The board has no outline, so the zone needs its own 'outline'");
+                }
+                const std::string name = text(args, "net");
+                if (name.empty()) {
+                    throw ParamError("'net' must not be empty");
+                }
+                zone.net = board.addNet(name);
+                board.zones.push_back(zone);
+                fillZones(board);
+                return summary()["zones"];
+            }});
+
+        add("zone_remove", {"Remove a zone of poured copper, by its index in board_info.",
+            {{"index", num("Index of the zone")}}, {"index"}, true, [this](const json& args) {
+                const double index = number(args, "index");
+                if (index < 0 || index >= static_cast<double>(board.zones.size()) || index != std::floor(index)) {
+                    throw ToolError("There is no zone with that index. board_info lists the zones.");
+                }
+                board.zones.erase(board.zones.begin() + static_cast<std::ptrdiff_t>(index));
+                return summary()["zones"];
+            }});
+
         add("unroute", {"Remove the tracks and vias of the given nets, or of the whole board.",
             {{"nets", strings("Names of the nets. Leave out to remove every track and via.")}}, {}, true,
             [this](const json& args) {
@@ -766,6 +828,10 @@ struct Server::Impl {
         try {
             const json result = it->second.call(args);
             if (it->second.edits) {
+                // Poured copper follows every edit. autoroute and board_open pour it themselves.
+                if (!board.zones.empty() && it->first != "autoroute" && it->first != "board_open") {
+                    fillZones(board);
+                }
                 undoStack.push_back(before);
                 if (undoStack.size() > kUndoLevels) {
                     undoStack.erase(undoStack.begin());
@@ -805,7 +871,7 @@ struct Server::Impl {
                  "ctrlBOARD is a printed circuit board design program. Lengths are in millimetres, X goes "
                  "right and Y goes up, angles are counter-clockwise. Usual order of work: board_new, "
                  "library_import_kicad or library_open, footprint_place and net_connect (or "
-                 "netlist_import_kicad), autoroute, "
+                 "netlist_import_kicad), zone_add for ground and power, autoroute, "
                  "drc_check, render_svg to look at the result, export_fabrication for the "
                  "manufacturing files. Call board_info to see where things stand. Edits are undoable."}};
     }

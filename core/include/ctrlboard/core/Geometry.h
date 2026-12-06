@@ -2,6 +2,7 @@
 
 #include <cmath>
 #include <cstdint>
+#include <vector>
 
 namespace ctrlboard::core {
 
@@ -58,5 +59,8 @@ double distance(const Shape& first, const Shape& second);
 double segmentDistance(Vec2 a, Vec2 b, Vec2 c, Vec2 d);
 
 double pointSegmentDistance(Vec2 p, Vec2 a, Vec2 b);
+
+// True when `point` is inside the closed polygon.
+bool insidePolygon(Vec2 point, const std::vector<Point>& polygon);
 
 }  // namespace ctrlboard::core

@@ -2,6 +2,7 @@
 
 #include <map>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "ctrlboard/core/Geometry.h"
@@ -64,6 +65,19 @@ struct Via {
     Coord drill = 0;
 };
 
+// Poured copper: an area of one layer filled with copper of one net, kept
+// clear of everything else. The fill is worked out by fillZones (Zones.h)
+// and is made of overlapping horizontal strokes with round ends, so the
+// design rule check, connectivity and the manufacturing files treat it like
+// any other copper.
+struct Zone {
+    int net = 0;
+    int layer = 0;
+    std::vector<Point> outline;        // closed polygon; empty = the whole board
+    Coord minWidth = fromMm(0.25);     // narrowest copper the fill may have; also the stroke width
+    std::vector<std::pair<Point, Point>> fill;  // worked out, not edited by hand
+};
+
 struct Rules {
     Coord clearance = fromMm(0.2);      // copper to copper of another net
     Coord trackWidth = fromMm(0.25);    // default width of a new track
@@ -86,6 +100,7 @@ public:
     std::vector<Footprint> footprints;
     std::vector<Track> tracks;
     std::vector<Via> vias;
+    std::vector<Zone> zones;
 
     // Returns the index of the net with this name, adding it when missing.
     int addNet(const std::string& netName);

@@ -120,8 +120,18 @@ std::string renderSvg(const Board& board, const SvgOptions& options) {
     for (int layer = board.copperLayers - 1; layer >= 0; --layer) {
         svg << "<g id=\"" << board.layerName(layer) << "\" fill=\"" << layerColour(layer, board.copperLayers)
             << "\" stroke=\"" << layerColour(layer, board.copperLayers) << "\" opacity=\"0.85\">\n";
+        // Poured copper first and fainter, so pads and tracks stand out on it.
+        svg << "<g opacity=\"0.45\" fill=\"none\" stroke-linecap=\"round\">\n";
         for (const CopperItem& item : copper) {
-            if (item.kind == CopperItem::Kind::Via || item.layer != layer) {
+            if (item.kind == CopperItem::Kind::Zone && item.layer == layer) {
+                const Shape& s = item.shape;
+                svg << "<line stroke-width=\"" << number(2 * s.r / 1e6) << "\" x1=\"" << X(s.a.x) << "\" y1=\""
+                    << Y(s.a.y) << "\" x2=\"" << X(s.b.x) << "\" y2=\"" << Y(s.b.y) << "\"/>\n";
+            }
+        }
+        svg << "</g>\n";
+        for (const CopperItem& item : copper) {
+            if (item.kind == CopperItem::Kind::Via || item.kind == CopperItem::Kind::Zone || item.layer != layer) {
                 continue;  // through-hole pads and vias are drawn after the layers
             }
             const Shape& s = item.shape;

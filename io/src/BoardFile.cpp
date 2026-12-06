@@ -6,6 +6,8 @@
 
 #include <nlohmann/json.hpp>
 
+#include "ctrlboard/core/Zones.h"
+
 namespace ctrlboard::io {
 namespace {
 
@@ -129,6 +131,16 @@ std::string writeBoard(const Board& board) {
         j["vias"].push_back({{"net", board.nets[via.net].name}, {"at", point(via.position)},
                              {"diameter", via.diameter}, {"drill", via.drill}});
     }
+    // The fill of a zone is not saved: it is worked out again when the board is read.
+    if (!board.zones.empty()) {
+        j["zones"] = json::array();
+        for (const Zone& zone : board.zones) {
+            json entry = {{"net", board.nets[zone.net].name}, {"layer", board.layerName(zone.layer)},
+                          {"min_width", zone.minWidth}, {"outline", json::array()}};
+            for (Point p : zone.outline) entry["outline"].push_back(point(p));
+            j["zones"].push_back(entry);
+        }
+    }
     return j.dump(1) + "\n";
 }
 
@@ -186,6 +198,18 @@ Board readBoard(const std::string& text) {
             via.drill = v.at("drill").get<Coord>();
             board.vias.push_back(via);
         }
+        for (const json& z : j.value("zones", json::array())) {
+            Zone zone;
+            zone.net = board.addNet(z.at("net").get<std::string>());
+            zone.layer = board.findLayer(z.at("layer").get<std::string>());
+            if (zone.layer < 0) {
+                throw std::runtime_error("Unknown layer: " + z.at("layer").get<std::string>());
+            }
+            zone.minWidth = z.value("min_width", zone.minWidth);
+            for (const json& p : z.value("outline", json::array())) zone.outline.push_back(toPoint(p));
+            board.zones.push_back(zone);
+        }
+        fillZones(board);
         return board;
     } catch (const json::exception& error) {
         throw std::runtime_error(std::string("The board file is damaged: ") + error.what());

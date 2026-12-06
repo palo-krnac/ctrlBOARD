@@ -11,13 +11,13 @@ namespace ctrlboard::core {
 // checks, connectivity and the router all work on this list, so they agree
 // on what the copper looks like.
 struct CopperItem {
-    enum class Kind { Pad, Track, Via };
+    enum class Kind { Pad, Track, Via, Zone };
     Kind kind = Kind::Pad;
     int net = 0;
     int layer = 0;  // -1 = every copper layer
     Shape shape;
-    int index = 0;     // footprint, track or via index in the board
-    int padIndex = 0;  // pad index in the footprint (pads only)
+    int index = 0;     // footprint, track, via or zone index in the board
+    int padIndex = 0;  // pad index in the footprint, or stroke index in the zone fill
 
     bool onLayer(int other) const { return layer < 0 || other < 0 || layer == other; }
     bool sharesLayer(const CopperItem& other) const { return onLayer(other.layer); }
@@ -26,6 +26,10 @@ struct CopperItem {
 Shape padShape(const Footprint& footprint, const Pad& pad);
 
 std::vector<CopperItem> collectCopper(const Board& board);
+
+// Holes without copper (mounting holes), as circles. Copper keeps the edge
+// clearance from them.
+std::vector<Shape> mechanicalHoles(const Board& board);
 
 // "pad R1.2", "track 14", "via 3".
 std::string describe(const Board& board, const CopperItem& item);
