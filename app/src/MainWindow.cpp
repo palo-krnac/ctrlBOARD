@@ -99,12 +99,29 @@ MainWindow::MainWindow() {
     connect(m_view, &BoardView::selectionChanged, this, &MainWindow::refreshProperties);
     connect(m_view, &BoardView::view3dChanged, this, [this] {
         m_view3d->setChecked(m_view->is3d());
-        m_routeTool->setEnabled(!m_view->is3d());
+        m_routeTool->setEnabled(onSchematic() || !m_view->is3d());
     });
     connect(m_view, &BoardView::dimensionActivated, this, &MainWindow::editDimension);
-    connect(m_view, &BoardView::toolChanged, this, [this] {
-        (m_view->tool() == BoardView::Tool::Route ? m_routeTool : m_selectTool)->setChecked(true);
+    const auto showTool = [this] {
+        if (onSchematic()) {
+            const SchematicView::Tool tool = m_schematic->tool();
+            (tool == SchematicView::Tool::Wire ? m_routeTool : tool == SchematicView::Tool::Label ? m_labelTool : m_selectTool)->setChecked(true);
+        } else {
+            (m_view->tool() == BoardView::Tool::Route ? m_routeTool : m_selectTool)->setChecked(true);
+        }
+        m_labelTool->setEnabled(onSchematic());
+        m_routeTool->setEnabled(onSchematic() || !m_view->is3d());
+    };
+    connect(m_view, &BoardView::toolChanged, this, showTool);
+    connect(m_schematic, &SchematicView::toolChanged, this, showTool);
+    connect(m_tabs, &QTabWidget::currentChanged, this, showTool);
+    showTool();
+    connect(m_schematic, &SchematicView::hint, this, [this](const QString& text) { statusBar()->showMessage(text); });
+    connect(m_schematic, &SchematicView::cursorMoved, this, [this](double x, double y) {
+        m_position->setText(QStringLiteral("X %1  Y %2 mm").arg(x, 0, 'f', 2).arg(y, 0, 'f', 2));
     });
+    connect(m_schematic, &SchematicView::labelRequested, this, &MainWindow::askLabel);
+    connect(m_schematic, &SchematicView::symbolActivated, this, &MainWindow::editSymbol);
     connect(m_view, &BoardView::activeLayerChanged, this, [this] {
         if (!m_refreshing) {
             refreshLayers();
@@ -261,16 +278,33 @@ void MainWindow::buildActions() {
         }
     });
     edit->addSeparator();
-    add(edit, nullptr, "rotate-360", tr("Rotate"), QKeySequence(Qt::Key_R), [this] { m_view->rotateSelected(); });
-    add(edit, nullptr, "flip-vertical", tr("Flip to Other Side"), QKeySequence(Qt::Key_B), [this] { m_view->flipSelected(); });
-    add(edit, nullptr, "x", tr("Delete"), QKeySequence::Delete, [this] { m_view->deleteSelected(); });
+    // The same keys work on the board and in the schematic.
+    add(edit, nullptr, "rotate-360", tr("Rotate"), QKeySequence(Qt::Key_R), [this] {
+        onSchematic() ? m_schematic->rotateSelected() : m_view->rotateSelected();
+    });
+    add(edit, nullptr, "flip-vertical", tr("Flip / Mirror"), QKeySequence(Qt::Key_B), [this] {
+        onSchematic() ? m_schematic->mirrorSelected() : m_view->flipSelected();
+    });
+    add(edit, nullptr, "x", tr("Delete"), QKeySequence::Delete, [this] {
+        onSchematic() ? m_schematic->deleteSelected() : m_view->deleteSelected();
+    });
     bar->addSeparator();
 
     QMenu* tools = menuBar()->addMenu(tr("Tools"));
     auto* toolGroup = new QActionGroup(this);
-    m_selectTool = add(tools, bar, "pointer", tr("Select"), QKeySequence(Qt::Key_S), [this] { m_view->setTool(BoardView::Tool::Select); });
-    m_routeTool = add(tools, bar, "line", tr("Track"), QKeySequence(Qt::Key_X), [this] { m_view->setTool(BoardView::Tool::Route); });
-    for (QAction* action : {m_selectTool, m_routeTool}) {
+    m_selectTool = add(tools, bar, "pointer", tr("Select"), QKeySequence(Qt::Key_S), [this] {
+        onSchematic() ? m_schematic->setTool(SchematicView::Tool::Select) : m_view->setTool(BoardView::Tool::Select);
+    });
+    m_routeTool = add(tools, bar, "line", tr("Track / Wire"), {}, [this] {
+        onSchematic() ? m_schematic->setTool(SchematicView::Tool::Wire) : m_view->setTool(BoardView::Tool::Route);
+    });
+    m_routeTool->setShortcuts({QKeySequence(Qt::Key_X), QKeySequence(Qt::Key_W)});
+    m_labelTool = add(tools, nullptr, "", tr("Net Name"), QKeySequence(Qt::Key_L), [this] {
+        if (onSchematic()) {
+            m_schematic->setTool(SchematicView::Tool::Label);
+        }
+    });
+    for (QAction* action : {m_selectTool, m_routeTool, m_labelTool}) {
         action->setCheckable(true);
         toolGroup->addAction(action);
     }
@@ -279,13 +313,17 @@ void MainWindow::buildActions() {
 
     QMenu* board = menuBar()->addMenu(tr("Board"));
     add(board, nullptr, "refresh", tr("Update from Schematic"), QKeySequence(Qt::Key_F8), [this] { updateBoardFromSchematic(); });
-    add(board, nullptr, "square-rounded", tr("Place Footprint..."), QKeySequence(Qt::Key_A), [this] { placeFootprint(); });
+    add(board, nullptr, "square-rounded", tr("Place Part..."), QKeySequence(Qt::Key_A), [this] {
+        onSchematic() ? placeSymbol() : placeFootprint();
+    });
     add(board, nullptr, "layout-grid", tr("Add Copper Pour..."), {}, [this] { addPour(); });
     add(board, nullptr, "ruler-measure", tr("Design Rules..."), {}, [this] { editRules(); });
     board->addSeparator();
     add(board, bar, "binary-tree", tr("Autoroute"), QKeySequence(Qt::Key_F9), [this] { autoroute(); });
     add(board, nullptr, "", tr("Remove All Tracks"), {}, [this] { unrouteAll(); });
-    add(board, bar, "check", tr("Check Rules"), QKeySequence(Qt::Key_F10), [this] { checkRules(); });
+    add(board, bar, "check", tr("Check Rules"), QKeySequence(Qt::Key_F10), [this] {
+        onSchematic() ? checkSchematic() : checkRules();
+    });
     bar->addAction(fabrication);
     bar->addSeparator();
 
@@ -1075,6 +1113,154 @@ void MainWindow::exportFabrication() {
                              tr("%1 files were written, but the board has %2 problems. Run Check Rules before ordering.")
                                  .arg(files.size()).arg(report.violations.size()));
     }
+}
+
+// ---- drawing the schematic --------------------------------------------------------
+
+bool MainWindow::onSchematic() const { return m_tabs->currentWidget() == m_schematic; }
+
+void MainWindow::placeSymbol() {
+    QDialog dialog(this);
+    dialog.setWindowTitle(tr("Place Part"));
+    dialog.resize(520, 520);
+    auto* form = new QFormLayout(&dialog);
+    auto* filter = new QLineEdit(&dialog);
+    filter->setPlaceholderText(tr("Search: name, value, manufacturer, parameters"));
+    auto* list = new QListWidget(&dialog);
+    auto* value = new QLineEdit(&dialog);
+    auto* note = new QLabel(&dialog);
+    form->addRow(filter);
+    form->addRow(list);
+    form->addRow(tr("Value"), value);
+    form->addRow(note);
+    auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
+    form->addRow(buttons);
+    connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
+    connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+    connect(list, &QListWidget::itemDoubleClicked, &dialog, &QDialog::accept);
+
+    // Thousands of parts: the list shows the first matches only.
+    const int limit = 300;
+    const auto fill = [&] {
+        const QStringList words = filter->text().toLower().split(' ', Qt::SkipEmptyParts);
+        list->clear();
+        int matches = 0;
+        for (const auto& [name, symbol] : m_session.symbols) {
+            QString haystack = QString::fromStdString(name + " " + symbol.value + " " + symbol.footprint);
+            for (const auto& [key, content] : symbol.fields) {
+                haystack += ' ' + QString::fromStdString(content);
+            }
+            haystack = haystack.toLower();
+            const bool match = std::all_of(words.begin(), words.end(), [&](const QString& word) { return haystack.contains(word); });
+            if (match && ++matches <= limit) {
+                list->addItem(QString::fromStdString(name));
+            }
+        }
+        note->setText(matches > limit ? tr("%1 parts match; the first %2 are shown. Type more to narrow it down.").arg(matches).arg(limit)
+                                      : tr("%1 parts match.").arg(matches));
+        list->setCurrentRow(0);
+    };
+    connect(filter, &QLineEdit::textChanged, &dialog, fill);
+    connect(list, &QListWidget::currentTextChanged, &dialog, [&](const QString& name) {
+        const auto found = m_session.symbols.find(name.toStdString());
+        if (found != m_session.symbols.end()) {
+            value->setText(QString::fromStdString(found->second.power && found->second.name != "GND" ? std::string("+3V3") : found->second.value));
+            value->setPlaceholderText(found->second.power ? tr("Name of the net, for example +3V3") : QString());
+        }
+    });
+    fill();
+    filter->setFocus();
+    if (dialog.exec() != QDialog::Accepted || !list->currentItem()) {
+        return;
+    }
+    const auto found = m_session.symbols.find(list->currentItem()->text().toStdString());
+    if (found == m_session.symbols.end()) {
+        return;
+    }
+    if (found->second.power && found->second.name != "GND" && value->text().trimmed().isEmpty()) {
+        QMessageBox::warning(this, tr("Place Part"), tr("A power symbol needs the name of its net as its value, for example +3V3."));
+        return;
+    }
+    m_schematic->startPlacing(found->second, found->second.power && found->second.name == "GND" ? std::string() : value->text().trimmed().toStdString());
+    m_schematic->setFocus();
+}
+
+void MainWindow::askLabel(core::Point at) {
+    // Names already in the schematic come first: joining a net is the usual case.
+    QStringList names;
+    for (const core::SchNet& net : core::findSchematicNets(m_session.board.schematic).nets) {
+        const QString name = QString::fromStdString(net.name);
+        if (!name.startsWith(QStringLiteral("Net-(")) && !names.contains(name)) {
+            names << name;
+        }
+    }
+    bool ok = false;
+    const QString name = QInputDialog::getItem(this, tr("Net Name"), tr("Name of the net:"), names, -1, true, &ok).trimmed();
+    if (ok && !name.isEmpty()) {
+        m_schematic->addLabel(at, name.toStdString());
+    }
+}
+
+void MainWindow::editSymbol(int index) {
+    core::Schematic& schematic = m_session.board.schematic;
+    if (index < 0 || index >= static_cast<int>(schematic.symbols.size())) {
+        return;
+    }
+    const core::SchSymbol& part = schematic.symbols[index];
+    QDialog dialog(this);
+    dialog.setWindowTitle(tr("Part %1").arg(QString::fromStdString(part.reference)));
+    auto* form = new QFormLayout(&dialog);
+    auto* reference = new QLineEdit(QString::fromStdString(part.reference), &dialog);
+    auto* value = new QLineEdit(QString::fromStdString(part.value), &dialog);
+    auto* footprint = new QComboBox(&dialog);
+    footprint->setEditable(true);
+    footprint->setInsertPolicy(QComboBox::NoInsert);
+    footprint->setMinimumWidth(320);
+    for (const auto& [name, entry] : m_session.library) {
+        footprint->addItem(QString::fromStdString(name));
+    }
+    footprint->setCurrentText(QString::fromStdString(part.footprint));
+    auto* skip = new QCheckBox(tr("Do not place"), &dialog);
+    skip->setChecked(part.doNotPlace);
+    form->addRow(tr("Reference"), reference);
+    form->addRow(part.symbol.power ? tr("Net") : tr("Value"), value);
+    if (!part.symbol.power) {
+        form->addRow(tr("Footprint"), footprint);
+        form->addRow(skip);
+    }
+    auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
+    form->addRow(buttons);
+    connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
+    connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+    if (dialog.exec() != QDialog::Accepted) {
+        return;
+    }
+    const std::string name = reference->text().trimmed().toStdString();
+    const int other = schematic.findSymbol(name);
+    if (name.empty() || (!part.symbol.power && other >= 0 && other != index)) {
+        QMessageBox::warning(this, dialog.windowTitle(), tr("The reference is empty or already used."));
+        return;
+    }
+    m_session.checkpoint();
+    core::SchSymbol& changed = schematic.symbols[index];
+    changed.reference = name;
+    changed.value = value->text().trimmed().toStdString();
+    if (!changed.symbol.power) {
+        changed.footprint = footprint->currentText().trimmed().toStdString();
+        changed.doNotPlace = skip->isChecked();
+    }
+    m_session.notify();
+}
+
+void MainWindow::checkSchematic() {
+    const core::SchConnectivity result = core::findSchematicNets(m_session.board.schematic);
+    QStringList lines;
+    for (const core::SchProblem& problem : result.problems) {
+        lines << QString::fromStdString(problem.message);
+    }
+    showProblems(lines, {});
+    statusBar()->showMessage(lines.isEmpty() ? tr("The schematic has no problems: %1 nets.").arg(result.nets.size())
+                                             : tr("Problems found: %1").arg(lines.size()), 10000);
 }
 
 // ---- 3D: enclosure, models, dimensions, collisions -------------------------------

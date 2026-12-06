@@ -1,6 +1,6 @@
 # ctrlBOARD: špecifikácia
 
-Verzia dokumentu: 0.7 (december 2026). Dokument sa mení spolu s programom.
+Verzia dokumentu: 0.8 (december 2026). Dokument sa mení spolu s programom.
 
 ## 1. Cieľ
 
@@ -164,7 +164,7 @@ Teraz:
 | **M0** (hotové) | Jadro, súbory, import puzdier z KiCadu, autorouter s vytrhávaním, DRC, MCP, SVG, BOM, osadzovací súbor, testy, CI. |
 | **M1** (rozpracované) | Hotové: Gerber, Excellon, import netlistu z KiCadu, výstup pre OpenPnP, rozliata meď, pamäť sporných miest a uhladenie v routeri. Ostáva: triedy sietí, tepelné mostíky, potlač. |
 | **M2** (rozpracované) | Hotové: okno s plátnom a panelmi, výber a presun súčiastok, ručné kreslenie ciest, MCP nad otvorenou doskou, balík a inštalátor pre Windows. Ostáva: plátno kreslené grafickou kartou, interaktívny router, autorouter na pozadí, okno nastavení so skratkami, ostatné jazyky. |
-| **M3** (rozpracované) | Hotové: model schémy, výpočet sietí a kontrola, zabudované symboly a symbol zo zoznamu vývodov, import symbolov z KiCadu, prenos na dosku, celé cez MCP, zobrazenie v okne. Ostáva: kreslenie schémy myšou, viac listov, zbernice, prenos zmien z dosky späť do schémy, súčiastky s viacerými jednotkami. |
+| **M3** (rozpracované) | Hotové: model schémy, výpočet sietí a kontrola, zabudované symboly a symbol zo zoznamu vývodov, import symbolov z KiCadu, prenos na dosku, celé cez MCP, kreslenie myšou v okne. Ostáva: viac listov, zbernice, prenos zmien z dosky späť do schémy, súčiastky s viacerými jednotkami. |
 | **M4** (rozpracované) | Hotové: 3D pohľad v tom istom plátne, telesá súčiastok, krabička a modely STL, kóty, ktoré presúvajú súčiastky, kontrola kolízií, celé cez MCP. Ostáva: editor puzdier, skutočné modely súčiastok, STEP, kóty kliknutím na hrany. |
 | **M5** | Diferenciálne páry, dĺžky, BGA, automatické rozmiestnenie. |
 
@@ -183,4 +183,5 @@ Teraz:
 - Doska sa pri kontrole kolízií berie ako obdĺžnik okolo obrysu.
 - Kóta sa pridáva cez dialóg, nie kliknutím na hrany, a hodnotu nedrží: po ďalšom presune ukáže novú vzdialenosť.
 - 3D obraz počíta procesor: pri veľkých modeloch STL (státisíce trojuholníkov) bude otáčanie pomalé.
+- Pri presune súčiastky v schéme sa vodiče natiahnu šikmo, neprekreslia sa do pravých uhlov. Výber je po jednom kuse, bez výberu oknom a bez kopírovania.
 - Preložená je len slovenčina.
