@@ -36,7 +36,7 @@ ctest --preset dev
 
 ### Aplikácia
 
-Navyše treba Qt 6 (moduly Widgets, Svg, Network).
+Navyše treba Qt 6 (moduly Widgets, Svg, Network). Na čítanie súborov STEP (3D modely súčiastok) treba Open CASCADE; keď ho CMake nenájde, program sa zostaví bez neho a modely už uložené v knižniciach a doskách zobrazuje ďalej.
 
 ```
 cmake --preset qt -DCMAKE_PREFIX_PATH=<cesta k Qt, napr. C:/Qt/6.10.0/msvc2022_64>
@@ -70,7 +70,7 @@ Hotový balík pre Windows (priečinok aj inštalátor) vyrába CI pri každom p
 | Kóta | D; dvojklik na kótu jej dá hodnotu a presunie súčiastku |
 | Kontrola kolízií | F11 |
 
-**3D** je tá istá doska, nie zvláštny prehliadač: tlačidlo prepne plátno, pohľad ostane na mieste. V ponuke 3D sa vkladá krabička na mieru doske alebo model STL (v 2D sa nezobrazujú a do výroby nejdú), pridávajú sa kóty medzi doskou, súčiastkami a dielmi a spúšťa sa kontrola kolízií. Výška telesa súčiastky sa nastavuje vo Vlastnostiach.
+**3D** je tá istá doska, nie zvláštny prehliadač: tlačidlo prepne plátno, pohľad ostane na mieste. V ponuke 3D sa vkladá krabička na mieru doske alebo model STL (v 2D sa nezobrazujú a do výroby nejdú), pridávajú sa kóty medzi doskou, súčiastkami a dielmi a spúšťa sa kontrola kolízií. Súčiastka je v 3D jej model zo súboru STEP; priradíš ho vo Vlastnostiach alebo v editore knižníc. Súčiastka bez modelu sa v 3D nekreslí. „3D modely z knižnice“ doplní modely súčiastkam na starších doskách.
 
 Záložka **Schéma** je editor schémy. Platia v nej tie isté klávesy ako na doske:
 
@@ -135,6 +135,7 @@ Dĺžky sú v milimetroch, X ide doprava, Y hore, uhly proti smeru hodinových r
 | `render_svg` | Obrázok dosky. |
 | `mech_add`, `mech_update`, `mech_remove`, `mech_list` | Mechanické diely viditeľné len v 3D: kváder, krabička na mieru doske, model STL. |
 | `dimension_add`, `dimension_set`, `dimension_remove`, `dimension_list` | Kóty medzi doskou, súčiastkami a dielmi; hodnota kóty presunie vec na jej konci. |
+| `models_from_library` | Doplní 3D modely súčiastkam na doske z puzdier v knižnici. |
 | `collisions_check` | Kolízie telies súčiastok, krabičky, modelov a dosky. |
 | `render_3d` | 3D obrázok dosky v PNG, z ľubovoľného uhla. |
 | `export_fabrication` | Všetko pre výrobu do jedného priečinka: Gerber, Excellon, kusovník, osadzovacie súbory. |

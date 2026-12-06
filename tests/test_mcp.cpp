@@ -11,6 +11,8 @@
 
 #include "ctrlboard/mcp/Server.h"
 #include "ctrlboard/mcp/Session.h"
+#include "ctrlboard/step/Step.h"
+#include "helpers.h"
 
 using json = nlohmann::json;
 using ctrlboard::mcp::Server;
@@ -425,7 +427,11 @@ TEST_CASE("Parts carry their parameters from the library to the bill of material
 }
 
 TEST_CASE("An agent builds the board into an enclosure with dimensions") {
-    Server server;
+    // The parts of the library have 3D models: only such parts are solid things.
+    ctrlboard::mcp::Session session;
+    session.library.at("R_0603").model = test::blockModel(1.6, 0.8, 0.45);
+    session.library.at("PinHeader_1x04_P2.54mm").model = test::blockModel(2.5, 10.2, 8.5);
+    Server server(session);
     call(server, "board_new", {{"width", 40}, {"height", 30}, {"thickness", 1.0}});
     call(server, "footprint_place", {{"footprint", "R_0603"}, {"reference", "R1"}, {"x", 10}, {"y", 10}});
     call(server, "footprint_place", {{"footprint", "PinHeader_1x04_P2.54mm"}, {"reference", "J1"}, {"x", 30}, {"y", 15}});
@@ -458,7 +464,17 @@ TEST_CASE("An agent builds the board into an enclosure with dimensions") {
     REQUIRE(hit["count"] == 1);
     REQUIRE(hit["collisions"][0]["first"] == "J1");
     REQUIRE(hit["collisions"][0]["second"] == "lid");
-    call(server, "footprint_update", {{"reference", "J1"}, {"height", 5}});
+    REQUIRE(call(server, "footprint_list")["footprints"][1]["model"]["height"] == 8.5);
+    // Without its model the header is not a solid thing any more.
+    REQUIRE(call(server, "footprint_update", {{"reference", "J1"}, {"model", ""}})["model"].is_null());
+    REQUIRE(call(server, "collisions_check")["count"] == 0);
+    call(server, "undo");
+    REQUIRE(call(server, "collisions_check")["count"] == 1);
+    // A part that lost its model gets the one of its library footprint back.
+    call(server, "footprint_update", {{"reference", "J1"}, {"model", ""}});
+    REQUIRE(call(server, "models_from_library")["given"] == 1);
+    REQUIRE(call(server, "models_from_library")["without_model"] == 0);
+    call(server, "mech_update", {{"name", "lid"}, {"z", 12}});
     REQUIRE(call(server, "collisions_check")["count"] == 0);
 
     // The picture comes back as a picture.
@@ -494,7 +510,7 @@ TEST_CASE("An agent makes its own footprint and keeps it in a library file") {
     }
     pads.push_back({{"name", "4"}, {"x", 0}, {"y", 1.1}, {"width", 0.6}, {"height", 1.0}});
     pads.push_back({{"name", "MH"}, {"type", "mechanical"}, {"shape", "circle"}, {"x", 3}, {"y", 0}, {"width", 1.2}, {"height", 1.2}, {"drill", 1.2}});
-    const json made = call(server, "footprint_define", {{"name", "MY_SOT"}, {"pads", pads}, {"height", 1.1},
+    const json made = call(server, "footprint_define", {{"name", "MY_SOT"}, {"pads", pads},
                                                         {"fields", {{"manufacturer", "ACME"}}}});
     REQUIRE(made["pads"] == 5);
     REQUIRE(callExpectingToolError(server, "footprint_define",
@@ -516,5 +532,33 @@ TEST_CASE("An agent makes its own footprint and keeps it in a library file") {
     ctrlboard::mcp::Session other;
     REQUIRE(other.loadOwnLibrary(path));
     REQUIRE(other.ownFootprints.count("MY_SOT") == 1);
-    REQUIRE(other.library.at("MY_SOT").height == ctrlboard::core::fromMm(1.1));
+    REQUIRE(other.library.at("MY_SOT").pads.size() == 5);
+}
+
+TEST_CASE("A part gets its 3D model from a STEP file") {
+    if (!ctrlboard::step::available()) {
+        SUCCEED("This build has no Open CASCADE: nothing to check");
+        return;
+    }
+    Server server;
+    const std::string file = std::string(CTRLBOARD_TEST_DATA) + "/R_0603.step";
+    call(server, "board_new", {{"width", 20}, {"height", 20}});
+    REQUIRE(call(server, "footprint_place", {{"footprint", "R_0603"}, {"reference", "R1"}, {"x", 10}, {"y", 10}})["model"].is_null());
+    const json part = call(server, "footprint_update", {{"reference", "R1"}, {"model", file}, {"model_rotate", json::array({0, 0, 90})}});
+    REQUIRE(part["model"]["source"] == "R_0603.step");
+    REQUIRE(part["model"]["triangles"] == 36);
+    REQUIRE(part["model"]["size"] == json::array({0.8, 1.6, 0.45}));
+    REQUIRE(callExpectingToolError(server, "footprint_update", {{"reference", "R1"}, {"model", "/nowhere/part.step"}}).find("STEP") != std::string::npos);
+
+    // An enclosure can come from a STEP file too.
+    const json box = call(server, "mech_add", {{"name", "cover"}, {"kind", "step"}, {"path", file}, {"z", 5}});
+    REQUIRE(box["triangles"] == 36);
+
+    // The board file carries the model; no STEP file is needed to open it again.
+    TempFolder folder;
+    const std::string path = (folder.path / "model.ctrlboard").string();
+    call(server, "board_save", {{"path", path}});
+    call(server, "board_new", {{"width", 5}, {"height", 5}});
+    call(server, "board_open", {{"path", path}});
+    REQUIRE(call(server, "footprint_list")["footprints"][0]["model"]["triangles"] == 36);
 }

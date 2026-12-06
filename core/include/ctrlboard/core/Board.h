@@ -40,9 +40,10 @@ struct Footprint {
     double rotation = 0;  // degrees, counter-clockwise
     Side side = Side::Front;
     bool doNotPlace = false;
-    // Height of the body above the board, for the 3D view and the collision
-    // check. 0 = not known: a likely height is used (Model3d.h).
-    Coord height = 0;
+    // The 3D model of the component, read from a STEP file. A component
+    // without a model is not drawn in the 3D view and takes no part in the
+    // collision check: nothing is made up. Shared between copies.
+    std::shared_ptr<const Mesh3> model;
     // Free fields for the bill of materials: "mpn", "manufacturer",
     // "supplier", "supplier_pn" and anything else the user adds.
     std::map<std::string, std::string> fields;

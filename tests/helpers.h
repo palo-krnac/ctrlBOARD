@@ -1,5 +1,7 @@
 #pragma once
 
+#include <cstdint>
+#include <memory>
 #include <string>
 
 #include "ctrlboard/core/Board.h"
@@ -7,6 +9,24 @@
 namespace test {
 
 using namespace ctrlboard::core;
+
+// A 3D model for tests: a block standing on the board, centred on the footprint.
+inline std::shared_ptr<const Mesh3> blockModel(double x, double y, double z, std::uint32_t colour = 0x202020) {
+    Mesh3 mesh;
+    mesh.source = "block.step";
+    const float c[8][3] = {{-1, -1, 0}, {1, -1, 0}, {1, 1, 0}, {-1, 1, 0}, {-1, -1, 1}, {1, -1, 1}, {1, 1, 1}, {-1, 1, 1}};
+    const int faces[12][3] = {{0, 1, 2}, {0, 2, 3}, {4, 5, 6}, {4, 6, 7}, {0, 1, 5}, {0, 5, 4},
+                              {1, 2, 6}, {1, 6, 5}, {2, 3, 7}, {2, 7, 6}, {3, 0, 4}, {3, 4, 7}};
+    for (const auto& face : faces) {
+        for (int corner : face) {
+            mesh.vertices.push_back(static_cast<float>(c[corner][0] * x / 2));
+            mesh.vertices.push_back(static_cast<float>(c[corner][1] * y / 2));
+            mesh.vertices.push_back(static_cast<float>(c[corner][2] * z));
+        }
+        mesh.colours.push_back(colour);
+    }
+    return finishMesh(std::move(mesh));
+}
 
 // A two-pad surface-mount part, about the size of an 0603 resistor.
 inline Footprint chip(const std::string& reference, double x, double y, double rotation = 0) {

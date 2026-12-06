@@ -3,11 +3,13 @@
 #include <algorithm>
 #include <cmath>
 
+#include <QApplication>
 #include <QComboBox>
 #include <QDialog>
 #include <QDialogButtonBox>
 #include <QDir>
 #include <QDoubleSpinBox>
+#include <QFileDialog>
 #include <QFileInfo>
 #include <QFormLayout>
 #include <QHBoxLayout>
@@ -31,6 +33,7 @@
 
 #include "Appearance.h"
 #include "ctrlboard/core/Copper.h"
+#include "ctrlboard/step/Step.h"
 
 using namespace ctrlboard::core;
 
@@ -143,16 +146,35 @@ LibraryEditor::LibraryEditor(ctrlboard::mcp::Session& session, QWidget* parent) 
     auto* right = new QWidget(split);
     auto* form = new QFormLayout(right);
     m_name = new QLineEdit(right);
-    m_height = new QDoubleSpinBox(right);
-    m_height->setRange(0, 500);
-    m_height->setDecimals(2);
-    m_height->setSingleStep(0.1);
-    m_height->setSuffix(QStringLiteral(" mm"));
-    m_height->setSpecialValueText(tr("automatic"));
+    m_model = new QLabel(right);
+    m_model->setWordWrap(true);
+    m_modelButtons = new QWidget(right);
+    auto* modelLayout = new QHBoxLayout(m_modelButtons);
+    modelLayout->setContentsMargins(0, 0, 0, 0);
+    auto* pickModel = new QPushButton(tr("3D Model (STEP)..."), m_modelButtons);
+    auto* dropModel = new QPushButton(tr("Remove Model"), m_modelButtons);
+    modelLayout->addWidget(pickModel);
+    modelLayout->addWidget(dropModel);
+    connect(pickModel, &QPushButton::clicked, this, [this] {
+        const QString path = QFileDialog::getOpenFileName(this, tr("3D Model"), QString(), tr("STEP models (*.step *.stp)"));
+        if (path.isEmpty()) {
+            return;
+        }
+        try {
+            QApplication::setOverrideCursor(Qt::WaitCursor);
+            const std::shared_ptr<const Mesh3> model = ctrlboard::step::readStep(path.toStdString());
+            QApplication::restoreOverrideCursor();
+            setModel(model);
+        } catch (const std::exception& error) {
+            QApplication::restoreOverrideCursor();
+            QMessageBox::warning(this, tr("3D Model"), QString::fromUtf8(error.what()));
+        }
+    });
+    connect(dropModel, &QPushButton::clicked, this, [this] { setModel(nullptr); });
     m_prefix = new QLineEdit(right);
     m_symbolFootprint = new QLineEdit(right);
     m_value = new QLineEdit(right);
-    m_heightLabel = new QLabel(tr("Body height"), right);
+    m_heightLabel = new QLabel(tr("3D model"), right);
     m_prefixLabel = new QLabel(tr("Reference starts with"), right);
     m_footprintLabel = new QLabel(tr("Footprint"), right);
     m_valueLabel = new QLabel(tr("Value"), right);
@@ -192,7 +214,8 @@ LibraryEditor::LibraryEditor(ctrlboard::mcp::Session& session, QWidget* parent) 
     m_state = new QLabel(right);
     m_state->setWordWrap(true);
     form->addRow(tr("Name"), m_name);
-    form->addRow(m_heightLabel, m_height);
+    form->addRow(m_heightLabel, m_model);
+    form->addRow(m_modelButtons);
     form->addRow(m_prefixLabel, m_prefix);
     form->addRow(m_footprintLabel, m_symbolFootprint);
     form->addRow(m_valueLabel, m_value);
@@ -259,7 +282,6 @@ LibraryEditor::LibraryEditor(ctrlboard::mcp::Session& session, QWidget* parent) 
     for (QLineEdit* field : {m_name, m_prefix, m_symbolFootprint, m_value}) {
         connect(field, &QLineEdit::textEdited, this, edited);
     }
-    connect(m_height, &QDoubleSpinBox::valueChanged, this, edited);
     connect(m_rows, &QTableWidget::itemChanged, this, edited);
     connect(m_graphics, &QTableWidget::itemChanged, this, edited);
     connect(m_fields, &QTableWidget::itemChanged, this, [this, edited] {
@@ -304,7 +326,7 @@ void LibraryEditor::setKind(Kind kind) {
     m_kindBox->setCurrentIndex(symbol ? 1 : 0);
     m_loading = false;
     m_canvas->setSymbolMode(symbol);
-    for (QWidget* widget : std::initializer_list<QWidget*>{m_heightLabel, m_height}) {
+    for (QWidget* widget : std::initializer_list<QWidget*>{m_heightLabel, m_model, m_modelButtons}) {
         widget->setVisible(!symbol);
     }
     for (QWidget* widget : std::initializer_list<QWidget*>{m_prefixLabel, m_prefix, m_footprintLabel, m_symbolFootprint, m_valueLabel,
@@ -436,7 +458,8 @@ void LibraryEditor::loadPart() {
     m_loading = true;
     if (m_kind == Kind::Footprint) {
         m_name->setText(QString::fromStdString(m_footprint.name));
-        m_height->setValue(toMm(m_footprint.height));
+        m_model->setText(m_footprint.model ? tr("%1, %2 mm tall").arg(QString::fromStdString(m_footprint.model->source)).arg(m_footprint.model->max[2], 0, 'f', 2)
+                                           : tr("None: the part is not drawn in 3D"));
     } else {
         m_name->setText(QString::fromStdString(m_symbol.name));
         m_prefix->setText(QString::fromStdString(m_symbol.prefix));
@@ -524,7 +547,6 @@ void LibraryEditor::readTables() {
     }
     if (m_kind == Kind::Footprint) {
         m_footprint.name = m_name->text().trimmed().toStdString();
-        m_footprint.height = fromMm(m_height->value());
         m_footprint.fields = fields;
         m_footprint.pads.resize(static_cast<std::size_t>(m_rows->rowCount()));
         for (int row = 0; row < m_rows->rowCount(); ++row) {
@@ -627,6 +649,13 @@ void LibraryEditor::addGraphic(SymbolGraphic::Kind kind) {
     fillGraphics();
     markChanged();
     m_canvas->fit();
+}
+
+void LibraryEditor::setModel(std::shared_ptr<const Mesh3> model) {
+    m_footprint.model = std::move(model);
+    m_model->setText(m_footprint.model ? tr("%1, %2 mm tall").arg(QString::fromStdString(m_footprint.model->source)).arg(m_footprint.model->max[2], 0, 'f', 2)
+                                       : tr("None: the part is not drawn in 3D"));
+    markChanged();
 }
 
 void LibraryEditor::addPads(const PadPattern& pattern) {
