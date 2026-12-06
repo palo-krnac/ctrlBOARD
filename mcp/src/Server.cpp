@@ -1,0 +1,808 @@
+#include "ctrlboard/mcp/Server.h"
+
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <filesystem>
+#include <functional>
+#include <istream>
+#include <map>
+#include <ostream>
+#include <set>
+#include <stdexcept>
+#include <string_view>
+#include <vector>
+
+#include <nlohmann/json.hpp>
+
+#include "ctrlboard/core/Board.h"
+#include "ctrlboard/core/Copper.h"
+#include "ctrlboard/drc/Drc.h"
+#include "ctrlboard/io/BoardFile.h"
+#include "ctrlboard/io/KicadImport.h"
+#include "ctrlboard/io/Outputs.h"
+#include "ctrlboard/route/Router.h"
+
+namespace ctrlboard::mcp {
+namespace {
+
+using json = nlohmann::json;
+using namespace ctrlboard::core;
+
+constexpr std::array<std::string_view, 3> kProtocolVersions = {
+    "2025-06-18", "2025-03-26", "2024-11-05"};
+
+// JSON-RPC error codes.
+constexpr int kParseError = -32700;
+constexpr int kInvalidRequest = -32600;
+constexpr int kMethodNotFound = -32601;
+constexpr int kInvalidParams = -32602;
+
+constexpr std::size_t kUndoLevels = 50;
+
+// Thrown by a tool when the request is well formed but cannot be done.
+// It becomes a tool result with isError set, which the agent can read.
+struct ToolError : std::runtime_error {
+    using std::runtime_error::runtime_error;
+};
+
+// Thrown when the arguments do not match the tool's input schema.
+struct ParamError : std::runtime_error {
+    using std::runtime_error::runtime_error;
+};
+
+struct Tool {
+    std::string description;
+    json properties;                    // JSON Schema of each argument
+    std::vector<std::string> required;
+    bool edits = false;                 // changes the board: an undo step is recorded
+    std::function<json(const json&)> call;
+};
+
+json num(const std::string& description) { return {{"type", "number"}, {"description", description}}; }
+json str(const std::string& description) { return {{"type", "string"}, {"description", description}}; }
+json boolean(const std::string& description) { return {{"type", "boolean"}, {"description", description}}; }
+json strings(const std::string& description) {
+    return {{"type", "array"}, {"items", {{"type", "string"}}}, {"description", description}};
+}
+
+double number(const json& args, const char* key) {
+    if (!args.contains(key) || !args[key].is_number()) {
+        throw ParamError(std::string("'") + key + "' must be a number");
+    }
+    return args[key].get<double>();
+}
+double number(const json& args, const char* key, double fallback) {
+    return args.contains(key) ? number(args, key) : fallback;
+}
+std::string text(const json& args, const char* key) {
+    if (!args.contains(key) || !args[key].is_string()) {
+        throw ParamError(std::string("'") + key + "' must be a string");
+    }
+    return args[key].get<std::string>();
+}
+std::string text(const json& args, const char* key, const std::string& fallback) {
+    return args.contains(key) ? text(args, key) : fallback;
+}
+Coord length(const json& args, const char* key) {
+    const double mm = number(args, key);
+    if (!(mm > 0)) {
+        throw ParamError(std::string("'") + key + "' must be greater than zero");
+    }
+    return fromMm(mm);
+}
+
+double round3(double value) { return std::round(value * 1000) / 1000; }
+json mmPoint(Point p) { return json::array({round3(toMm(p.x)), round3(toMm(p.y))}); }
+
+}  // namespace
+
+struct Server::Impl {
+    Board board;
+    std::map<std::string, Footprint> library;
+    std::vector<Board> undoStack;
+    std::vector<Board> redoStack;
+    std::map<std::string, Tool> tools;
+    std::vector<std::string> toolOrder;
+
+    Impl() { registerTools(); }
+
+    void add(const std::string& name, Tool tool) {
+        tools[name] = std::move(tool);
+        toolOrder.push_back(name);
+    }
+
+    // ---- lookups -----------------------------------------------------------
+
+    int netOf(const std::string& name) const {
+        const int net = board.findNet(name);
+        if (net < 0) {
+            throw ToolError("There is no net named '" + name + "'. Use net_connect to make it.");
+        }
+        return net;
+    }
+
+    Footprint& footprintOf(const std::string& reference) {
+        const int index = board.findFootprint(reference);
+        if (index < 0) {
+            throw ToolError("There is no footprint with the reference '" + reference + "'");
+        }
+        return board.footprints[index];
+    }
+
+    int layerOf(const std::string& name) const {
+        const int layer = board.findLayer(name);
+        if (layer < 0) {
+            std::string known;
+            for (int i = 0; i < board.copperLayers; ++i) {
+                known += (i ? ", " : "") + board.layerName(i);
+            }
+            throw ToolError("There is no layer '" + name + "'. The copper layers are: " + known);
+        }
+        return layer;
+    }
+
+    json footprintJson(const Footprint& footprint) const {
+        json pads = json::array();
+        for (const Pad& pad : footprint.pads) {
+            const int layer = padLayer(board, footprint, pad);
+            pads.push_back({{"name", pad.name},
+                            {"at", mmPoint(padPosition(footprint, pad))},
+                            {"layer", layer < 0 ? "all" : board.layerName(layer)},
+                            {"net", board.nets[pad.net].name}});
+        }
+        json result = {{"reference", footprint.reference}, {"value", footprint.value},
+                       {"footprint", footprint.name}, {"at", mmPoint(footprint.position)},
+                       {"rotation", footprint.rotation},
+                       {"side", footprint.side == Side::Front ? "front" : "back"}, {"pads", pads}};
+        if (footprint.doNotPlace) {
+            result["do_not_place"] = true;
+        }
+        if (!footprint.fields.empty()) {
+            result["fields"] = footprint.fields;
+        }
+        return result;
+    }
+
+    json summary() const {
+        std::map<int, int> padCount;
+        for (const Footprint& footprint : board.footprints) {
+            for (const Pad& pad : footprint.pads) {
+                ++padCount[pad.net];
+            }
+        }
+        std::map<int, int> open;
+        for (const Airwire& wire : findAirwires(board)) {
+            ++open[wire.net];
+        }
+        json nets = json::array();
+        int openTotal = 0;
+        for (std::size_t i = 1; i < board.nets.size(); ++i) {
+            const int net = static_cast<int>(i);
+            nets.push_back({{"name", board.nets[i].name}, {"pads", padCount[net]},
+                            {"track_width", round3(toMm(board.trackWidthOf(net)))},
+                            {"open_connections", open[net]}});
+            openTotal += open[net];
+        }
+        json outline = json::array();
+        for (Point p : board.outline) {
+            outline.push_back(mmPoint(p));
+        }
+        json layers = json::array();
+        for (int i = 0; i < board.copperLayers; ++i) {
+            layers.push_back(board.layerName(i));
+        }
+        const Rules& r = board.rules;
+        return {{"name", board.name}, {"layers", layers}, {"outline", outline},
+                {"rules", {{"clearance", toMm(r.clearance)}, {"track_width", toMm(r.trackWidth)},
+                           {"via_diameter", toMm(r.viaDiameter)}, {"via_drill", toMm(r.viaDrill)},
+                           {"edge_clearance", toMm(r.edgeClearance)}}},
+                {"footprints", board.footprints.size()}, {"tracks", board.tracks.size()},
+                {"vias", board.vias.size()}, {"open_connections", openTotal}, {"nets", nets}};
+    }
+
+    // Writes `content` to the file when a path was given, otherwise returns it.
+    json deliver(const json& args, const char* key, const std::string& content) const {
+        if (args.contains("path")) {
+            const std::string path = text(args, "path");
+            try {
+                io::writeTextFile(path, content);
+            } catch (const std::exception& error) {
+                throw ToolError(error.what());
+            }
+            return {{"path", path}, {"bytes", content.size()}};
+        }
+        return {{key, content}};
+    }
+
+    // ---- tools -------------------------------------------------------------
+
+    void registerTools() {
+        add("board_new", {"Start a new, empty board with a rectangular outline. The lower left corner is at "
+                          "(0, 0), X goes right and Y goes up. Replaces the current board.",
+            {{"name", str("Name of the board")}, {"width", num("Board width in mm")},
+             {"height", num("Board height in mm")},
+             {"layers", num("Number of copper layers, 1 to 32. Default 2.")}},
+            {"width", "height"}, true, [this](const json& args) {
+                const int layers = static_cast<int>(number(args, "layers", 2));
+                if (layers < 1 || layers > 32) {
+                    throw ParamError("'layers' must be 1 to 32");
+                }
+                Board fresh;
+                fresh.name = text(args, "name", "");
+                fresh.copperLayers = layers;
+                fresh.setRectangularOutline(length(args, "width"), length(args, "height"));
+                board = fresh;
+                return summary();
+            }});
+
+        add("board_open", {"Open a .ctrlboard file. Replaces the current board.",
+            {{"path", str("Path of the file")}}, {"path"}, true, [this](const json& args) {
+                try {
+                    board = io::loadBoard(text(args, "path"));
+                } catch (const std::exception& error) {
+                    throw ToolError(error.what());
+                }
+                return summary();
+            }});
+
+        add("board_save", {"Save the board to a .ctrlboard file.",
+            {{"path", str("Path of the file")}}, {"path"}, false, [this](const json& args) {
+                const std::string path = text(args, "path");
+                try {
+                    io::saveBoard(board, path);
+                } catch (const std::exception& error) {
+                    throw ToolError(error.what());
+                }
+                return json{{"path", path}};
+            }});
+
+        add("board_info", {"Summary of the board: layers, outline, rules, counts and every net with the "
+                           "number of connections that are still open.",
+            json::object(), {}, false, [this](const json&) { return summary(); }});
+
+        add("rules_set", {"Change design rules. Only the given values change. All in mm.",
+            {{"clearance", num("Smallest gap between copper of different nets")},
+             {"track_width", num("Width of new tracks")},
+             {"via_diameter", num("Outer diameter of new vias")}, {"via_drill", num("Drill of new vias")},
+             {"edge_clearance", num("Smallest gap between copper and the board edge")}},
+            {}, true, [this](const json& args) {
+                Rules& r = board.rules;
+                if (args.contains("clearance")) r.clearance = length(args, "clearance");
+                if (args.contains("track_width")) r.trackWidth = length(args, "track_width");
+                if (args.contains("via_diameter")) r.viaDiameter = length(args, "via_diameter");
+                if (args.contains("via_drill")) r.viaDrill = length(args, "via_drill");
+                if (args.contains("edge_clearance")) r.edgeClearance = length(args, "edge_clearance");
+                if (r.viaDrill >= r.viaDiameter) {
+                    throw ToolError("The via drill must be smaller than the via diameter");
+                }
+                return summary()["rules"];
+            }});
+
+        add("library_import_kicad", {"Import KiCad footprints into the session library: one .kicad_mod file "
+                                     "or a whole .pretty folder. They are converted to ctrlBOARD's own format.",
+            {{"path", str("Path of a .kicad_mod file or a .pretty folder")}}, {"path"}, false,
+            [this](const json& args) {
+                namespace fs = std::filesystem;
+                const fs::path path = text(args, "path");
+                std::vector<fs::path> files;
+                std::error_code ignored;
+                if (fs::is_directory(path, ignored)) {
+                    for (const fs::directory_entry& entry : fs::directory_iterator(path, ignored)) {
+                        if (entry.path().extension() == ".kicad_mod") {
+                            files.push_back(entry.path());
+                        }
+                    }
+                    std::sort(files.begin(), files.end());
+                } else {
+                    files.push_back(path);
+                }
+                json imported = json::array();
+                json skipped = json::array();
+                for (const fs::path& file : files) {
+                    try {
+                        Footprint footprint = io::importKicadFootprint(io::readTextFile(file.string()));
+                        if (footprint.name.empty()) {
+                            footprint.name = file.stem().string();
+                        }
+                        imported.push_back(footprint.name);
+                        library[footprint.name] = std::move(footprint);
+                    } catch (const std::exception& error) {
+                        skipped.push_back({{"file", file.string()}, {"reason", error.what()}});
+                    }
+                }
+                if (imported.empty() && skipped.size() == 1) {
+                    throw ToolError(skipped[0]["reason"].get<std::string>());
+                }
+                return json{{"imported", imported}, {"skipped", skipped}};
+            }});
+
+        add("library_open", {"Add the footprints of a .ctrllib library file to the session library.",
+            {{"path", str("Path of the file")}}, {"path"}, false, [this](const json& args) {
+                json names = json::array();
+                try {
+                    for (Footprint& footprint : io::readLibrary(io::readTextFile(text(args, "path")))) {
+                        names.push_back(footprint.name);
+                        library[footprint.name] = std::move(footprint);
+                    }
+                } catch (const std::exception& error) {
+                    throw ToolError(error.what());
+                }
+                return json{{"footprints", names}};
+            }});
+
+        add("library_save", {"Save the session library to a .ctrllib file.",
+            {{"path", str("Path of the file")}}, {"path"}, false, [this](const json& args) {
+                std::vector<Footprint> footprints;
+                for (const auto& [name, footprint] : library) {
+                    footprints.push_back(footprint);
+                }
+                const std::string path = text(args, "path");
+                try {
+                    io::writeTextFile(path, io::writeLibrary(footprints));
+                } catch (const std::exception& error) {
+                    throw ToolError(error.what());
+                }
+                return json{{"path", path}, {"footprints", footprints.size()}};
+            }});
+
+        add("library_list", {"The footprints in the session library, with their pads.",
+            {{"filter", str("Only names that contain this text")}}, {}, false, [this](const json& args) {
+                const std::string filter = text(args, "filter", "");
+                json result = json::array();
+                for (const auto& [name, footprint] : library) {
+                    if (name.find(filter) == std::string::npos) {
+                        continue;
+                    }
+                    json pads = json::array();
+                    for (const Pad& pad : footprint.pads) {
+                        pads.push_back({{"name", pad.name}, {"at", mmPoint(pad.offset)},
+                                        {"size", json::array({toMm(pad.width), toMm(pad.height)})},
+                                        {"through_hole", pad.type != PadType::Smd}});
+                    }
+                    result.push_back({{"name", name}, {"pads", pads}});
+                }
+                return json{{"footprints", result}};
+            }});
+
+        add("footprint_place", {"Place a footprint from the session library on the board.",
+            {{"reference", str("Reference on the board, for example R1. Must be new.")},
+             {"footprint", str("Name of the footprint in the library")},
+             {"x", num("X of the footprint origin in mm")}, {"y", num("Y of the footprint origin in mm")},
+             {"rotation", num("Rotation in degrees, counter-clockwise. Default 0.")},
+             {"side", {{"type", "string"}, {"enum", {"front", "back"}}, {"description", "Board side. Default front."}}},
+             {"value", str("Value, for example 10k")},
+             {"fields", {{"type", "object"}, {"description",
+                 "Fields for the bill of materials: mpn, manufacturer, supplier, supplier_pn or your own"}}},
+             {"do_not_place", boolean("The part is not assembled")}},
+            {"reference", "footprint", "x", "y"}, true, [this](const json& args) {
+                const std::string reference = text(args, "reference");
+                if (reference.empty() || board.findFootprint(reference) >= 0) {
+                    throw ToolError("The reference '" + reference + "' is empty or already used");
+                }
+                const auto found = library.find(text(args, "footprint"));
+                if (found == library.end()) {
+                    throw ToolError("There is no footprint '" + text(args, "footprint") +
+                                    "' in the library. Use library_list to see the names.");
+                }
+                Footprint footprint = found->second;
+                footprint.reference = reference;
+                footprint.position = {fromMm(number(args, "x")), fromMm(number(args, "y"))};
+                applyFootprintFields(footprint, args);
+                board.footprints.push_back(footprint);
+                return footprintJson(board.footprints.back());
+            }});
+
+        add("footprint_update", {"Move, turn or flip a placed footprint, or change its value and fields. "
+                                 "Only the given values change. Tracks are not moved with it.",
+            {{"reference", str("Reference of the footprint")}, {"x", num("New X in mm")},
+             {"y", num("New Y in mm")}, {"rotation", num("New rotation in degrees")},
+             {"side", {{"type", "string"}, {"enum", {"front", "back"}}}}, {"value", str("New value")},
+             {"fields", {{"type", "object"}, {"description", "Fields to set; an empty text removes a field"}}},
+             {"do_not_place", boolean("The part is not assembled")}},
+            {"reference"}, true, [this](const json& args) {
+                Footprint& footprint = footprintOf(text(args, "reference"));
+                if (args.contains("x")) footprint.position.x = fromMm(number(args, "x"));
+                if (args.contains("y")) footprint.position.y = fromMm(number(args, "y"));
+                applyFootprintFields(footprint, args);
+                return footprintJson(footprint);
+            }});
+
+        add("footprint_remove", {"Remove a footprint from the board.",
+            {{"reference", str("Reference of the footprint")}}, {"reference"}, true, [this](const json& args) {
+                const std::string reference = text(args, "reference");
+                footprintOf(reference);
+                board.footprints.erase(board.footprints.begin() + board.findFootprint(reference));
+                return json{{"removed", reference}};
+            }});
+
+        add("footprint_list", {"Every footprint on the board with its position and its pads: board "
+                               "position, layer and net of each pad.",
+            json::object(), {}, false, [this](const json&) {
+                json result = json::array();
+                for (const Footprint& footprint : board.footprints) {
+                    result.push_back(footprintJson(footprint));
+                }
+                return json{{"footprints", result}};
+            }});
+
+        add("net_connect", {"Put pads on a net. The net is made when it does not exist yet. A pad is "
+                            "written as reference.pad, for example U1.3.",
+            {{"net", str("Name of the net, for example GND")},
+             {"pads", strings("Pads to put on the net, for example [\"R1.1\", \"U1.3\"]")},
+             {"track_width", num("Track width for this net in mm, when it differs from the rule")}},
+            {"net", "pads"}, true, [this](const json& args) {
+                const std::string name = text(args, "net");
+                if (name.empty()) {
+                    throw ParamError("'net' must not be empty");
+                }
+                if (!args["pads"].is_array()) {
+                    throw ParamError("'pads' must be a list of texts such as \"R1.1\"");
+                }
+                // Look everything up before changing anything.
+                std::vector<Pad*> pads;
+                for (const json& entry : args["pads"]) {
+                    if (!entry.is_string()) {
+                        throw ParamError("'pads' must be a list of texts such as \"R1.1\"");
+                    }
+                    const std::string full = entry.get<std::string>();
+                    const std::size_t dot = full.rfind('.');
+                    if (dot == std::string::npos) {
+                        throw ToolError("'" + full + "' is not a pad. Write reference.pad, for example R1.1");
+                    }
+                    Footprint& footprint = footprintOf(full.substr(0, dot));
+                    bool found = false;
+                    for (Pad& pad : footprint.pads) {
+                        if (pad.name == full.substr(dot + 1)) {
+                            pads.push_back(&pad);
+                            found = true;
+                        }
+                    }
+                    if (!found) {
+                        throw ToolError("Footprint " + footprint.reference + " has no pad '" + full.substr(dot + 1) + "'");
+                    }
+                }
+                const int net = board.addNet(name);
+                if (args.contains("track_width")) {
+                    board.nets[net].trackWidth = length(args, "track_width");
+                }
+                for (Pad* pad : pads) {
+                    pad->net = net;
+                }
+                return json{{"net", name}, {"pads", pads.size()}};
+            }});
+
+        add("track_add", {"Draw a track by hand through the given points. The autorouter keeps it.",
+            {{"net", str("Name of the net")}, {"layer", str("Copper layer, for example F.Cu or B.Cu")},
+             {"points", {{"type", "array"}, {"description", "Points [x, y] in mm, at least two"},
+                         {"items", {{"type", "array"}, {"items", {{"type", "number"}}}}}}},
+             {"width", num("Width in mm. Default: the width of the net.")}},
+            {"net", "layer", "points"}, true, [this](const json& args) {
+                const int net = netOf(text(args, "net"));
+                const int layer = layerOf(text(args, "layer"));
+                const Coord width = args.contains("width") ? length(args, "width") : board.trackWidthOf(net);
+                const json& points = args["points"];
+                if (!points.is_array() || points.size() < 2) {
+                    throw ParamError("'points' must hold at least two points");
+                }
+                std::vector<Point> path;
+                for (const json& p : points) {
+                    if (!p.is_array() || p.size() != 2 || !p[0].is_number() || !p[1].is_number()) {
+                        throw ParamError("Every point must be [x, y]");
+                    }
+                    path.push_back({fromMm(p[0].get<double>()), fromMm(p[1].get<double>())});
+                }
+                for (std::size_t i = 1; i < path.size(); ++i) {
+                    board.tracks.push_back({net, layer, path[i - 1], path[i], width});
+                }
+                return json{{"tracks_added", path.size() - 1}};
+            }});
+
+        add("via_add", {"Place a via by hand. It joins all copper layers.",
+            {{"net", str("Name of the net")}, {"x", num("X in mm")}, {"y", num("Y in mm")}},
+            {"net", "x", "y"}, true, [this](const json& args) {
+                board.vias.push_back({netOf(text(args, "net")), {fromMm(number(args, "x")), fromMm(number(args, "y"))},
+                                      board.rules.viaDiameter, board.rules.viaDrill});
+                return json{{"vias", board.vias.size()}};
+            }});
+
+        add("unroute", {"Remove the tracks and vias of the given nets, or of the whole board.",
+            {{"nets", strings("Names of the nets. Leave out to remove every track and via.")}}, {}, true,
+            [this](const json& args) {
+                std::set<int> nets;
+                const bool all = !args.contains("nets");
+                if (!all) {
+                    for (const std::string& name : args["nets"].get<std::vector<std::string>>()) {
+                        nets.insert(netOf(name));
+                    }
+                }
+                const std::size_t before = board.tracks.size() + board.vias.size();
+                std::erase_if(board.tracks, [&](const Track& track) { return all || nets.count(track.net); });
+                std::erase_if(board.vias, [&](const Via& via) { return all || nets.count(via.net); });
+                return json{{"removed", before - board.tracks.size() - board.vias.size()}};
+            }});
+
+        add("autoroute", {"Route the open connections automatically. Tracks and vias already on the board "
+                          "are kept. Everything it adds keeps the design rules. The result lists every net: "
+                          "routed or not, and for a net that failed, the reason. When nets fail, move parts "
+                          "apart, add layers or loosen the rules, then run it again.",
+            {{"nets", strings("Names of the nets to route. Leave out to route everything that is open.")},
+             {"grid", num("Routing grid in mm. Default 0.1. Smaller reaches finer pads and is slower.")},
+             {"via_cost", num("What a via costs, as track length in mm. Default 3. Higher gives fewer vias.")},
+             {"max_ripups", num("How many times a routed net may be taken out to let another through")}},
+            {}, true, [this](const json& args) {
+                route::Options options;
+                if (args.contains("grid")) options.grid = length(args, "grid");
+                if (args.contains("via_cost")) options.viaCostMm = number(args, "via_cost");
+                if (args.contains("max_ripups")) options.maxRipups = static_cast<int>(number(args, "max_ripups"));
+                if (args.contains("nets")) {
+                    for (const std::string& name : args["nets"].get<std::vector<std::string>>()) {
+                        options.nets.push_back(netOf(name));
+                    }
+                }
+                route::Result result;
+                try {
+                    result = route::autoroute(board, options);
+                } catch (const std::runtime_error& error) {
+                    throw ToolError(error.what());
+                }
+                json nets = json::array();
+                for (const route::NetResult& net : result.nets) {
+                    json entry = {{"net", board.nets[net.net].name}, {"routed", net.routed},
+                                  {"length", round3(net.lengthMm)}, {"vias", net.vias}};
+                    if (!net.routed) {
+                        entry["reason"] = net.reason;
+                    }
+                    nets.push_back(entry);
+                }
+                return json{{"routed", result.routed}, {"failed", result.failed}, {"ripups", result.ripups},
+                            {"seconds", round3(result.seconds)}, {"nets", nets}};
+            }});
+
+        add("drc_check", {"Run the design rule check: clearance, short circuits, board edge, widths, "
+                          "drills and missing connections. An empty list means the board is clean.",
+            json::object(), {}, false, [this](const json&) {
+                const drc::Report report = drc::check(board);
+                json violations = json::array();
+                for (const drc::Violation& v : report.violations) {
+                    json entry = {{"type", v.type}, {"message", v.message}, {"at", mmPoint(v.at)}};
+                    if (v.layer >= 0) {
+                        entry["layer"] = board.layerName(v.layer);
+                    }
+                    violations.push_back(entry);
+                }
+                return json{{"clean", report.clean()}, {"unconnected", report.unconnected},
+                            {"violations", violations}};
+            }});
+
+        add("airwires", {"The connections that are still missing, as pairs of pads with their positions.",
+            json::object(), {}, false, [this](const json&) {
+                json wires = json::array();
+                for (const Airwire& wire : findAirwires(board)) {
+                    const Footprint& from = board.footprints[wire.fromFootprint];
+                    const Footprint& to = board.footprints[wire.toFootprint];
+                    wires.push_back({{"net", board.nets[wire.net].name},
+                                     {"from", from.reference + "." + from.pads[wire.fromPad].name},
+                                     {"to", to.reference + "." + to.pads[wire.toPad].name},
+                                     {"from_at", mmPoint(wire.from)}, {"to_at", mmPoint(wire.to)}});
+                }
+                return json{{"airwires", wires}};
+            }});
+
+        add("render_svg", {"A picture of the board as SVG: front copper red, back copper blue, missing "
+                           "connections as dashed lines. Returns the SVG text, or writes it to a file.",
+            {{"path", str("File to write. Leave out to get the SVG text back.")},
+             {"airwires", boolean("Draw the missing connections. Default true.")}},
+            {}, false, [this](const json& args) {
+                io::SvgOptions options;
+                if (args.contains("airwires")) options.airwires = args["airwires"].get<bool>();
+                return deliver(args, "svg", io::renderSvg(board, options));
+            }});
+
+        add("export_bom", {"Bill of materials as CSV, equal parts grouped. Returns the text, or writes a file.",
+            {{"path", str("File to write. Leave out to get the CSV text back.")}}, {}, false,
+            [this](const json& args) { return deliver(args, "csv", io::bomCsv(board)); }});
+
+        add("export_placement", {"Placement file for a pick-and-place machine as CSV: reference, value, "
+                                 "footprint, X, Y, rotation, side. Returns the text, or writes a file.",
+            {{"path", str("File to write. Leave out to get the CSV text back.")}}, {}, false,
+            [this](const json& args) { return deliver(args, "csv", io::placementCsv(board)); }});
+
+        add("undo", {"Undo the last edit.", json::object(), {}, false, [this](const json&) {
+                if (undoStack.empty()) {
+                    throw ToolError("There is nothing to undo");
+                }
+                redoStack.push_back(std::move(board));
+                board = std::move(undoStack.back());
+                undoStack.pop_back();
+                return summary();
+            }});
+
+        add("redo", {"Redo the edit that was undone last.", json::object(), {}, false, [this](const json&) {
+                if (redoStack.empty()) {
+                    throw ToolError("There is nothing to redo");
+                }
+                undoStack.push_back(std::move(board));
+                board = std::move(redoStack.back());
+                redoStack.pop_back();
+                return summary();
+            }});
+    }
+
+    void applyFootprintFields(Footprint& footprint, const json& args) {
+        if (args.contains("rotation")) footprint.rotation = number(args, "rotation");
+        if (args.contains("side")) {
+            const std::string side = text(args, "side");
+            if (side != "front" && side != "back") {
+                throw ParamError("'side' must be front or back");
+            }
+            footprint.side = side == "front" ? Side::Front : Side::Back;
+        }
+        if (args.contains("value")) footprint.value = text(args, "value");
+        if (args.contains("do_not_place")) footprint.doNotPlace = args["do_not_place"].get<bool>();
+        if (args.contains("fields")) {
+            if (!args["fields"].is_object()) {
+                throw ParamError("'fields' must be an object of texts");
+            }
+            for (const auto& [key, value] : args["fields"].items()) {
+                if (!value.is_string()) {
+                    throw ParamError("'fields' must be an object of texts");
+                }
+                if (value.get<std::string>().empty()) {
+                    footprint.fields.erase(key);
+                } else {
+                    footprint.fields[key] = value.get<std::string>();
+                }
+            }
+        }
+    }
+
+    // ---- protocol ----------------------------------------------------------
+
+    json toolsList() const {
+        json list = json::array();
+        for (const std::string& name : toolOrder) {
+            const Tool& tool = tools.at(name);
+            list.push_back({{"name", name}, {"description", tool.description},
+                            {"inputSchema", {{"type", "object"},
+                                             {"properties", tool.properties.is_null() ? json::object() : tool.properties},
+                                             {"required", tool.required}}}});
+        }
+        return {{"tools", list}};
+    }
+
+    json callTool(const json& params) {
+        if (!params.is_object() || !params.contains("name") || !params["name"].is_string()) {
+            throw ParamError("'name' must be the name of a tool");
+        }
+        const auto it = tools.find(params["name"].get<std::string>());
+        if (it == tools.end()) {
+            throw ParamError("Unknown tool: " + params["name"].get<std::string>());
+        }
+        const json args = params.contains("arguments") ? params["arguments"] : json::object();
+        if (!args.is_object()) {
+            throw ParamError("'arguments' must be an object");
+        }
+        for (const std::string& key : it->second.required) {
+            if (!args.contains(key)) {
+                throw ParamError("'" + key + "' is required");
+            }
+        }
+        // An edit that fails leaves the board exactly as it was.
+        const Board before = it->second.edits ? board : Board();
+        try {
+            const json result = it->second.call(args);
+            if (it->second.edits) {
+                undoStack.push_back(before);
+                if (undoStack.size() > kUndoLevels) {
+                    undoStack.erase(undoStack.begin());
+                }
+                redoStack.clear();
+            }
+            return {{"content", {{{"type", "text"}, {"text", result.dump()}}}},
+                    {"structuredContent", result},
+                    {"isError", false}};
+        } catch (const ToolError& error) {
+            if (it->second.edits) {
+                board = before;
+            }
+            return {{"content", {{{"type", "text"}, {"text", error.what()}}}}, {"isError", true}};
+        } catch (...) {
+            if (it->second.edits) {
+                board = before;
+            }
+            throw;
+        }
+    }
+
+    json initialize(const json& params) const {
+        std::string version(kProtocolVersions.front());
+        if (params.is_object() && params.contains("protocolVersion") &&
+            params["protocolVersion"].is_string()) {
+            const std::string requested = params["protocolVersion"].get<std::string>();
+            if (std::find(kProtocolVersions.begin(), kProtocolVersions.end(), requested) !=
+                kProtocolVersions.end()) {
+                version = requested;
+            }
+        }
+        return {{"protocolVersion", version},
+                {"capabilities", {{"tools", {{"listChanged", false}}}}},
+                {"serverInfo", {{"name", "ctrlboard"}, {"version", CTRLBOARD_VERSION}}},
+                {"instructions",
+                 "ctrlBOARD is a printed circuit board design program. Lengths are in millimetres, X goes "
+                 "right and Y goes up, angles are counter-clockwise. Usual order of work: board_new, "
+                 "library_import_kicad or library_open, footprint_place, net_connect, autoroute, "
+                 "drc_check, render_svg to look at the result. Call board_info to see where things "
+                 "stand. Edits are undoable."}};
+    }
+};
+
+namespace {
+
+json errorResponse(const json& id, int code, const std::string& message) {
+    return {{"jsonrpc", "2.0"}, {"id", id}, {"error", {{"code", code}, {"message", message}}}};
+}
+
+}  // namespace
+
+Server::Server() : m_impl(std::make_unique<Impl>()) {}
+Server::~Server() = default;
+
+std::string Server::handleMessage(const std::string& message) {
+    const json request = json::parse(message, nullptr, false);
+    if (request.is_discarded()) {
+        return errorResponse(nullptr, kParseError, "Parse error").dump();
+    }
+    if (!request.is_object() || request.value("jsonrpc", "") != "2.0" ||
+        !request.contains("method") || !request["method"].is_string()) {
+        const json id = request.is_object() && request.contains("id") ? request["id"] : json();
+        return errorResponse(id, kInvalidRequest, "Invalid request").dump();
+    }
+
+    const std::string method = request["method"].get<std::string>();
+    const bool isNotification = !request.contains("id");
+    const json id = isNotification ? json() : request["id"];
+    const json params = request.contains("params") ? request["params"] : json::object();
+
+    if (isNotification) {
+        return {};  // notifications/initialized, notifications/cancelled, ...
+    }
+
+    try {
+        json result;
+        if (method == "initialize") {
+            result = m_impl->initialize(params);
+        } else if (method == "ping") {
+            result = json::object();
+        } else if (method == "tools/list") {
+            result = m_impl->toolsList();
+        } else if (method == "tools/call") {
+            result = m_impl->callTool(params);
+        } else {
+            return errorResponse(id, kMethodNotFound, "Method not found: " + method).dump();
+        }
+        return json{{"jsonrpc", "2.0"}, {"id", id}, {"result", std::move(result)}}.dump();
+    } catch (const ParamError& error) {
+        return errorResponse(id, kInvalidParams, error.what()).dump();
+    } catch (const json::exception& error) {
+        return errorResponse(id, kInvalidParams, error.what()).dump();
+    }
+}
+
+void Server::run(std::istream& in, std::ostream& out) {
+    std::string line;
+    while (std::getline(in, line)) {
+        if (!line.empty() && line.back() == '\r') {
+            line.pop_back();
+        }
+        if (line.empty()) {
+            continue;
+        }
+        const std::string response = handleMessage(line);
+        if (!response.empty()) {
+            out << response << '\n' << std::flush;
+        }
+    }
+}
+
+}  // namespace ctrlboard::mcp

@@ -1,0 +1,208 @@
+#include <catch2/catch_test_macros.hpp>
+
+#include <algorithm>
+#include <string>
+
+#include "ctrlboard/core/Copper.h"
+#include "ctrlboard/drc/Drc.h"
+#include "ctrlboard/route/Router.h"
+#include "helpers.h"
+
+using namespace ctrlboard::core;
+using namespace ctrlboard;
+
+namespace {
+
+// Everything the router leaves behind must pass the design rule check.
+void requireClean(const Board& board) {
+    const drc::Report report = drc::check(board);
+    for (const drc::Violation& violation : report.violations) {
+        INFO(violation.type << ": " << violation.message);
+        REQUIRE(false);
+    }
+}
+
+std::string firstProblem(const Board& board) {
+    const drc::Report report = drc::check(board);
+    for (const drc::Violation& violation : report.violations) {
+        if (violation.type != "unconnected") {
+            return violation.message;
+        }
+    }
+    return {};
+}
+
+}  // namespace
+
+TEST_CASE("Two pads are joined by a straight track") {
+    Board board;
+    board.setRectangularOutline(fromMm(30), fromMm(20));
+    board.footprints = {test::chip("R1", 5, 10), test::chip("R2", 25, 10)};
+    test::connect(board, "A", "R1", "2");
+    test::connect(board, "A", "R2", "1");
+
+    const route::Result result = route::autoroute(board);
+    REQUIRE(result.routed == 1);
+    REQUIRE(result.failed == 0);
+    REQUIRE(board.vias.empty());
+    // Pad to pad is 18.4 mm centre to centre; the track is no longer than that.
+    REQUIRE(result.nets[0].lengthMm <= 18.41);
+    requireClean(board);
+}
+
+TEST_CASE("Nothing is added to a board that is already complete") {
+    Board board;
+    board.setRectangularOutline(fromMm(30), fromMm(20));
+    board.footprints = {test::chip("R1", 5, 10), test::chip("R2", 25, 10)};
+    test::connect(board, "A", "R1", "2");
+    test::connect(board, "A", "R2", "1");
+    route::autoroute(board);
+    const std::size_t tracks = board.tracks.size();
+    const route::Result again = route::autoroute(board);
+    REQUIRE(board.tracks.size() == tracks);
+    REQUIRE(again.failed == 0);
+}
+
+TEST_CASE("A net with several pads becomes one conductor") {
+    Board board;
+    board.setRectangularOutline(fromMm(40), fromMm(30));
+    board.footprints = {test::chip("R1", 5, 5), test::chip("R2", 35, 5), test::chip("R3", 20, 25),
+                        test::chip("R4", 5, 25, 90), test::chip("R5", 33.33, 17.77, 90)};
+    for (const char* reference : {"R1", "R2", "R3", "R4", "R5"}) {
+        test::connect(board, "GND", reference, "1");
+        test::connect(board, std::string("N") + reference, reference, "2");
+    }
+    const route::Result result = route::autoroute(board);
+    REQUIRE(result.routed == 1);  // only GND has more than one pad
+    REQUIRE(findAirwires(board).empty());
+    requireClean(board);
+}
+
+TEST_CASE("Crossing nets on two layers use vias and keep the rules") {
+    Board board;
+    board.setRectangularOutline(fromMm(30), fromMm(30));
+    // Four nets through the middle of the board, two of them crossing the other two.
+    board.footprints = {test::testPoint("A1", 3, 14), test::testPoint("A2", 27, 14),
+                        test::testPoint("B1", 3, 16), test::testPoint("B2", 27, 16),
+                        test::testPoint("C1", 14, 3), test::testPoint("C2", 14, 27),
+                        test::testPoint("D1", 16, 3), test::testPoint("D2", 16, 27)};
+    for (const char* net : {"A", "B", "C", "D"}) {
+        test::connect(board, net, std::string(net) + "1", "1");
+        test::connect(board, net, std::string(net) + "2", "1");
+    }
+    const route::Result result = route::autoroute(board);
+    REQUIRE(result.failed == 0);
+    REQUIRE(result.routed == 4);
+    REQUIRE_FALSE(board.vias.empty());
+    requireClean(board);
+}
+
+TEST_CASE("On one layer a net walled in by another fails, says why and leaves nothing behind") {
+    Board board;
+    board.copperLayers = 1;
+    board.setRectangularOutline(fromMm(30), fromMm(20));
+    board.footprints = {test::testPoint("A1", 5, 10), test::testPoint("A2", 25, 10)};
+    test::connect(board, "A", "A1", "1");
+    test::connect(board, "A", "A2", "1");
+    test::wall(board, 15, 0.5, 15, 19.5);  // from edge to edge
+
+    const route::Result result = route::autoroute(board);
+    REQUIRE(result.failed == 1);
+    REQUIRE_FALSE(result.nets[0].routed);
+    REQUIRE(result.nets[0].reason.find("A2.1") != std::string::npos);
+    REQUIRE(board.tracks.size() == 1);  // the wall only
+    REQUIRE(firstProblem(board).empty());
+
+    // With a second layer the same net goes under the wall.
+    board.copperLayers = 2;
+    const route::Result twoLayers = route::autoroute(board);
+    REQUIRE(twoLayers.failed == 0);
+    REQUIRE(board.vias.size() == 2);
+    requireClean(board);
+}
+
+TEST_CASE("A routed net is taken out and routed again when it blocks another") {
+    Board board;
+    board.copperLayers = 1;
+    board.setRectangularOutline(fromMm(40), fromMm(30));
+    // A corridor one track wide along y = 10, with a pocket off its middle.
+    test::wall(board, 10, 9.4, 30, 9.4);
+    test::wall(board, 10, 10.6, 19, 10.6);
+    test::wall(board, 21, 10.6, 30, 10.6);
+    test::wall(board, 19, 10.6, 19, 13);
+    test::wall(board, 21, 10.6, 21, 13);
+    test::wall(board, 19, 13, 21, 13);
+    // Net B is short and is routed first, straight through the corridor.
+    // Net A starts in the pocket: the corridor is its only way out.
+    board.footprints = {test::testPoint("B1", 8, 10), test::testPoint("B2", 32, 10),
+                        test::testPoint("A1", 20, 12), test::testPoint("A2", 38, 28)};
+    test::connect(board, "B", "B1", "1");
+    test::connect(board, "B", "B2", "1");
+    test::connect(board, "A", "A1", "1");
+    test::connect(board, "A", "A2", "1");
+
+    const route::Result result = route::autoroute(board);
+    REQUIRE(result.failed == 0);
+    REQUIRE(result.ripups >= 1);
+    requireClean(board);
+}
+
+TEST_CASE("Tracks drawn by hand are kept and used") {
+    Board board;
+    board.setRectangularOutline(fromMm(30), fromMm(20));
+    board.footprints = {test::testPoint("A1", 5, 10), test::testPoint("A2", 25, 10)};
+    test::connect(board, "A", "A1", "1");
+    test::connect(board, "A", "A2", "1");
+    const Track byHand = {board.findNet("A"), 0, {fromMm(5), fromMm(10)}, {fromMm(15.03), fromMm(12.07)}, fromMm(0.4)};
+    board.tracks.push_back(byHand);
+
+    const route::Result result = route::autoroute(board);
+    REQUIRE(result.failed == 0);
+    REQUIRE(board.tracks[0].b == byHand.b);
+    REQUIRE(board.tracks[0].width == byHand.width);
+    // The router carried on from the end of the hand-drawn track: about 10 mm more.
+    REQUIRE(result.nets[0].lengthMm < 12);
+    requireClean(board);
+}
+
+TEST_CASE("Wider nets and fine-pitch pads keep their clearance") {
+    Board board;
+    board.setRectangularOutline(fromMm(30), fromMm(20));
+    // Eight pads 0.3 mm wide at 0.65 mm pitch, fanned out to test points.
+    Footprint chip;
+    chip.reference = "U1";
+    chip.name = "FINE";
+    chip.position = {fromMm(15), fromMm(6)};
+    for (int i = 0; i < 8; ++i) {
+        Pad pad;
+        pad.name = std::to_string(i + 1);
+        pad.offset = {fromMm(-2.275 + 0.65 * i), 0};
+        pad.width = fromMm(0.3);
+        pad.height = fromMm(1.2);
+        chip.pads.push_back(pad);
+    }
+    board.footprints.push_back(chip);
+    for (int i = 0; i < 8; ++i) {
+        const std::string name = "T" + std::to_string(i + 1);
+        board.footprints.push_back(test::testPoint(name, 4 + 3.1 * i, 15, 1.0));
+        test::connect(board, "N" + std::to_string(i + 1), "U1", std::to_string(i + 1));
+        test::connect(board, "N" + std::to_string(i + 1), name, "1");
+    }
+    board.nets[board.findNet("N1")].trackWidth = fromMm(0.5);
+
+    const route::Result result = route::autoroute(board);
+    for (const route::NetResult& net : result.nets) {
+        INFO(board.nets[net.net].name << ": " << net.reason);
+        REQUIRE(net.routed);
+    }
+    REQUIRE(std::any_of(board.tracks.begin(), board.tracks.end(), [](const Track& t) { return t.width == fromMm(0.5); }));
+    requireClean(board);
+}
+
+TEST_CASE("A grid too fine for the board is refused") {
+    Board board;
+    board.setRectangularOutline(fromMm(400), fromMm(400));
+    route::Options options;
+    options.grid = fromMm(0.02);
+    REQUIRE_THROWS(route::autoroute(board, options));
+}
