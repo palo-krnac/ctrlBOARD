@@ -27,7 +27,9 @@ struct SchematicFrame {
 };
 SchematicFrame schematicFrame(const core::Schematic& schematic);
 
-std::string renderSchematicSvg(const core::Schematic& schematic, const DrawingStyle& style = drawingStyle());
+// `title` is written into the title block of the sheet.
+std::string renderSchematicSvg(const core::Schematic& schematic, const DrawingStyle& style = drawingStyle(),
+                               const std::string& title = {});
 
 // Bill of materials as CSV: one row per group of equal parts (same value,
 // footprint and part number), with manufacturer, part number, supplier,

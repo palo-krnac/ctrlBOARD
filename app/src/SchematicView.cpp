@@ -80,7 +80,7 @@ Point SchematicView::toSchematic(QPointF screen) const {
 
 void SchematicView::refresh() {
     const Schematic& schematic = m_session.board.schematic;
-    const std::string svg = ctrlboard::io::renderSchematicSvg(schematic, Appearance::style());
+    const std::string svg = ctrlboard::io::renderSchematicSvg(schematic, Appearance::style(), m_session.board.name);
     if (svg != m_svg) {
         m_svg = svg;
         m_renderer.load(QByteArray::fromStdString(svg));
