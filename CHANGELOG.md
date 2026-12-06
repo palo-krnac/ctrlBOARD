@@ -4,6 +4,15 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ## Nevydané
 
+### 3D
+- Jedno tlačidlo (klávesy 3 a 2) prepne plátno dosky do 3D a späť; pohľad ostane na mieste a v mierke.
+- Telesá súčiastok s výškou z poľa súčiastky alebo z odhadu podľa puzdra; hrúbka dosky.
+- Mechanické diely viditeľné len v 3D: kváder, krabička na mieru doske, model STL.
+- Kóty v osiach X, Y a Z medzi doskou, súčiastkami a dielmi; hodnota kóty presunie súčiastku alebo diel.
+- Kontrola kolízií súčiastok, krabičky, modelov a dosky.
+- Súčiastky a diely sa v 3D presúvajú myšou; dvojklik na kótu jej dá hodnotu.
+- MCP: `mech_add`, `mech_update`, `mech_remove`, `mech_list`, `dimension_add`, `dimension_set`, `dimension_remove`, `dimension_list`, `collisions_check`, `render_3d` (obrázok PNG); spolu 52 nástrojov.
+
 ### Knižnice
 - Polia pri každej súčiastke (výrobca, objednávacie číslo, datasheet, parametre, licencia), dajú sa pridávať; nová súčiastka ich preberie zo symbolu.
 - Základná knižnica priamo v programe: čipové súčiastky, SOT, SOIC, TSSOP, QFN podľa názvu, kolíkové lišty, montážne otvory, konektory.

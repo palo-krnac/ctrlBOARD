@@ -1,6 +1,9 @@
 <RCC>
   <qresource prefix="/icons">
     <file alias="arrow-back-up.svg">icons/arrow-back-up.svg</file>
+    <file alias="dimensions.svg">icons/dimensions.svg</file>
+    <file alias="box.svg">icons/box.svg</file>
+    <file alias="cube.svg">icons/cube.svg</file>
     <file alias="arrow-forward-up.svg">icons/arrow-forward-up.svg</file>
     <file alias="binary-tree.svg">icons/binary-tree.svg</file>
     <file alias="check.svg">icons/check.svg</file>

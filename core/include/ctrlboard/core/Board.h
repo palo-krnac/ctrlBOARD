@@ -6,6 +6,7 @@
 #include <vector>
 
 #include "ctrlboard/core/Geometry.h"
+#include "ctrlboard/core/Mechanical.h"
 #include "ctrlboard/core/Schematic.h"
 
 namespace ctrlboard::core {
@@ -39,6 +40,9 @@ struct Footprint {
     double rotation = 0;  // degrees, counter-clockwise
     Side side = Side::Front;
     bool doNotPlace = false;
+    // Height of the body above the board, for the 3D view and the collision
+    // check. 0 = not known: a likely height is used (Model3d.h).
+    Coord height = 0;
     // Free fields for the bill of materials: "mpn", "manufacturer",
     // "supplier", "supplier_pn" and anything else the user adds.
     std::map<std::string, std::string> fields;
@@ -102,6 +106,11 @@ public:
     std::vector<Track> tracks;
     std::vector<Via> vias;
     std::vector<Zone> zones;
+    Coord thickness = fromMm(1.6);
+    // What is seen in the 3D view only: enclosures and other mechanical
+    // parts, and the dimensions between things.
+    std::vector<MechPart> parts;
+    std::vector<Dimension> dimensions;
     // The schematic the board is made from. It is kept with the board, so
     // one file holds the whole design and one undo history covers both.
     Schematic schematic;
@@ -112,6 +121,9 @@ public:
     int findNet(const std::string& netName) const;
     // Index of the footprint with this reference, or -1.
     int findFootprint(const std::string& reference) const;
+    // Index of the mechanical part or the dimension with this name, or -1.
+    int findPart(const std::string& partName) const;
+    int findDimension(const std::string& dimensionName) const;
 
     Coord trackWidthOf(int net) const;
 

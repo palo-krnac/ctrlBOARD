@@ -5,6 +5,7 @@
 #include <QTranslator>
 
 #include "Appearance.h"
+#include "BoardView.h"
 #include "MainWindow.h"
 #include "Settings.h"
 #include "Theme.h"
@@ -38,6 +39,8 @@ int main(int argc, char* argv[]) {
     parser.addOption(screenshot);
     QCommandLineOption schematic("schematic", "Start on the schematic tab.");
     parser.addOption(schematic);
+    QCommandLineOption solid("3d", "Start in the 3D view.");
+    parser.addOption(solid);
     parser.process(app);
 
     Theme::apply(app, settings.scheme);
@@ -53,6 +56,9 @@ int main(int argc, char* argv[]) {
         window.showSchematic();
     }
     window.show();
+    if (parser.isSet(solid)) {
+        window.boardView()->set3d(true);
+    }
 
     if (parser.isSet(screenshot)) {
         const QString file = parser.value(screenshot);

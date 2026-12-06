@@ -1,6 +1,6 @@
 # ctrlBOARD: špecifikácia
 
-Verzia dokumentu: 0.6 (december 2026). Dokument sa mení spolu s programom.
+Verzia dokumentu: 0.7 (december 2026). Dokument sa mení spolu s programom.
 
 ## 1. Cieľ
 
@@ -112,7 +112,7 @@ Teraz: izolačná vzdialenosť, skrat, odstup medi od okraja a od montážnych o
 - Každá úprava ide cez tie isté vratné príkazy ako v okne. Úprava, ktorá zlyhá, nezmení nič.
 - Chyby sú písané pre agenta: čo je zle a čo urobiť inak.
 - Agent dosku aj vidí: `render_svg` vráti obrázok, `drc_check` a `airwires` štruktúrovaný stav.
-- Zoznam nástrojov je v README. Pribudnú: triedy sietí, automatické rozmiestnenie, schéma, obrázok PNG.
+- Zoznam nástrojov je v README. Pribudnú: triedy sietí, automatické rozmiestnenie.
 
 ## 8. Výstupy
 
@@ -136,7 +136,17 @@ Teraz: Gerber (RS-274X s atribútmi X2) pre medené vrstvy, nespájkovaciu masku
 
 ### 3D
 
-STEP osadenej dosky pre ctrl3D; opačným smerom obrys dosky a montážne otvory z ctrl3D.
+Doska je v 3D tá istá doska ako v 2D, nie zvláštny prehliadač: jedno tlačidlo (klávesy 3 a 2) prepne plátno, pohľad ostane na tom istom mieste a v tej istej mierke. Pri pohľade presne zhora sa 3D obraz kryje s 2D.
+
+Teraz:
+
+- Telesá súčiastok: kváder nad plôškami s výškou súčiastky. Výška je z poľa súčiastky, inak odhad podľa druhu puzdra.
+- Mechanické diely, ktoré sa v 2D nezobrazujú a nejdú do výrobných podkladov: kváder, krabička na mieru doske (vanička otvorená zhora) a model zo súboru STL. Dajú sa spriehľadniť.
+- Kóty medzi doskou, súčiastkami a dielmi v osiach X, Y a Z, od stredu, od hrany alebo od vnútra steny krabičky. Kóta vždy ukazuje skutočnú vzdialenosť; keď dostane hodnotu, presunie vec na svojom konci. Doska sa nehýbe nikdy.
+- Kontrola kolízií: telesá súčiastok navzájom, so stenami a dnom krabičky, s trojuholníkmi modelu STL; doska, ktorá sa do krabičky nezmestí.
+- Obraz kreslí program sám, bod po bode, bez grafickej karty: okno, MCP a testy dostanú rovnaký obraz na každom počítači. Agent dostane obrázok PNG.
+
+Ďalej: skutočné modely súčiastok (STEP, z knižníc), import krabičky zo STEP cez OpenCascade ako v ctrl3D, kóty kliknutím na dve hrany, kóty, ktoré držia hodnotu aj pri ďalších zmenách, veko krabičky a otvory v stenách, STEP osadenej dosky pre ctrl3D, obrys dosky a montážne otvory z ctrl3D.
 
 ## 9. Aplikácia (Qt 6)
 
@@ -155,7 +165,7 @@ STEP osadenej dosky pre ctrl3D; opačným smerom obrys dosky a montážne otvory
 | **M1** (rozpracované) | Hotové: Gerber, Excellon, import netlistu z KiCadu, výstup pre OpenPnP, rozliata meď, pamäť sporných miest a uhladenie v routeri. Ostáva: triedy sietí, tepelné mostíky, potlač. |
 | **M2** (rozpracované) | Hotové: okno s plátnom a panelmi, výber a presun súčiastok, ručné kreslenie ciest, MCP nad otvorenou doskou, balík a inštalátor pre Windows. Ostáva: plátno kreslené grafickou kartou, interaktívny router, autorouter na pozadí, okno nastavení so skratkami, ostatné jazyky. |
 | **M3** (rozpracované) | Hotové: model schémy, výpočet sietí a kontrola, zabudované symboly a symbol zo zoznamu vývodov, import symbolov z KiCadu, prenos na dosku, celé cez MCP, zobrazenie v okne. Ostáva: kreslenie schémy myšou, viac listov, zbernice, prenos zmien z dosky späť do schémy, súčiastky s viacerými jednotkami. |
-| **M4** | Editor puzdier, import 3D modelov, 3D náhľad, STEP pre ctrl3D. |
+| **M4** (rozpracované) | Hotové: 3D pohľad v tom istom plátne, telesá súčiastok, krabička a modely STL, kóty, ktoré presúvajú súčiastky, kontrola kolízií, celé cez MCP. Ostáva: editor puzdier, skutočné modely súčiastok, STEP, kóty kliknutím na hrany. |
 | **M5** | Diferenciálne páry, dĺžky, BGA, automatické rozmiestnenie. |
 
 ## 11. Známe obmedzenia
@@ -169,4 +179,8 @@ STEP osadenej dosky pre ctrl3D; opačným smerom obrys dosky a montážne otvory
 - Okno kreslí dosku procesorom, nie grafickou kartou; na veľmi veľkých doskách bude pomalé.
 - Autorouter spustený z okna alebo cez MCP beží v hlavnom vlákne: okno počas neho nereaguje.
 - Ručne kreslená cesta nekontroluje pravidlá počas kreslenia; chyby ukáže až Kontrola pravidiel.
+- Teleso súčiastky je kváder nad plôškami; skutočný tvar a presah puzdra cez plôšky kontrola kolízií nevidí.
+- Doska sa pri kontrole kolízií berie ako obdĺžnik okolo obrysu.
+- Kóta sa pridáva cez dialóg, nie kliknutím na hrany, a hodnotu nedrží: po ďalšom presune ukáže novú vzdialenosť.
+- 3D obraz počíta procesor: pri veľkých modeloch STL (státisíce trojuholníkov) bude otáčanie pomalé.
 - Preložená je len slovenčina.

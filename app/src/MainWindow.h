@@ -28,6 +28,7 @@ public:
 
     bool openFile(const QString& path);
     void showSchematic();
+    BoardView* boardView() const { return m_view; }
 
 protected:
     void closeEvent(QCloseEvent* event) override;
@@ -61,6 +62,12 @@ private:
     void unrouteAll();
     void checkRules();
     void exportFabrication();
+    void insertEnclosure();
+    void insertStl();
+    void addDimension();
+    void editDimension(int index);
+    void checkCollisions();
+    void editThickness();
     void about();
     void showProblems(const QStringList& lines, const std::vector<ctrlboard::core::Point>& places);
 
@@ -77,6 +84,9 @@ private:
     QAction* m_redo = nullptr;
     QAction* m_selectTool = nullptr;
     QAction* m_routeTool = nullptr;
+    QAction* m_view3d = nullptr;
+    QDoubleSpinBox* m_z = nullptr;
+    QDoubleSpinBox* m_height = nullptr;
 
     QTreeWidget* m_layers = nullptr;
     QTreeWidget* m_nets = nullptr;
