@@ -1,0 +1,857 @@
+#include "MainWindow.h"
+
+#include <algorithm>
+#include <map>
+
+#include <QAction>
+#include <QActionGroup>
+#include <QApplication>
+#include <QCheckBox>
+#include <QCloseEvent>
+#include <QComboBox>
+#include <QDialog>
+#include <QDialogButtonBox>
+#include <QDir>
+#include <QDockWidget>
+#include <QDoubleSpinBox>
+#include <QFileDialog>
+#include <QFileInfo>
+#include <QFormLayout>
+#include <QHeaderView>
+#include <QInputDialog>
+#include <QLabel>
+#include <QLineEdit>
+#include <QListWidget>
+#include <QMenuBar>
+#include <QMessageBox>
+#include <QSpinBox>
+#include <QStatusBar>
+#include <QToolBar>
+#include <QTreeWidget>
+
+#include "BoardView.h"
+#include "Icons.h"
+#include "McpHttpServer.h"
+#include "Settings.h"
+#include "Theme.h"
+#include "Translator.h"
+#include "ctrlboard/core/Copper.h"
+#include "ctrlboard/core/Zones.h"
+#include "ctrlboard/io/BoardFile.h"
+#include "ctrlboard/io/Fabrication.h"
+#include "ctrlboard/io/KicadImport.h"
+#include "ctrlboard/io/Outputs.h"
+#include "ctrlboard/route/Router.h"
+
+using namespace ctrlboard;
+using core::fromMm;
+using core::toMm;
+
+namespace {
+
+QDoubleSpinBox* lengthBox(double value, double low, double high, double step = 0.05) {
+    auto* box = new QDoubleSpinBox;
+    box->setDecimals(3);
+    box->setRange(low, high);
+    box->setSingleStep(step);
+    box->setSuffix(QStringLiteral(" mm"));
+    box->setValue(value);
+    return box;
+}
+
+}  // namespace
+
+MainWindow::MainWindow() {
+    m_session.board.name = tr("Untitled").toStdString();
+    m_session.board.setRectangularOutline(fromMm(100), fromMm(80));
+    m_saved = io::writeBoard(m_session.board);
+
+    m_view = new BoardView(m_session, this);
+    setCentralWidget(m_view);
+    buildActions();
+    buildPanels();
+
+    m_position = new QLabel(this);
+    m_open = new QLabel(this);
+    m_agent = new QLabel(this);
+    statusBar()->addPermanentWidget(m_agent);
+    statusBar()->addPermanentWidget(m_open);
+    statusBar()->addPermanentWidget(m_position);
+
+    connect(m_view, &BoardView::cursorMoved, this, [this](double x, double y) {
+        m_position->setText(QStringLiteral("X %1  Y %2 mm").arg(x, 0, 'f', 2).arg(y, 0, 'f', 2));
+    });
+    connect(m_view, &BoardView::hint, this, [this](const QString& text) { statusBar()->showMessage(text); });
+    connect(m_view, &BoardView::selectionChanged, this, &MainWindow::refreshProperties);
+    connect(m_view, &BoardView::toolChanged, this, [this] {
+        (m_view->tool() == BoardView::Tool::Route ? m_routeTool : m_selectTool)->setChecked(true);
+    });
+    connect(m_view, &BoardView::activeLayerChanged, this, [this] {
+        if (!m_refreshing) {
+            refreshLayers();
+        }
+    });
+
+    m_session.onChange = [this] { sessionChanged(); };
+
+    // AI agents reach the open board through this.
+    const Settings settings = Settings::load();
+    if (settings.mcpEnabled) {
+        m_mcp = new McpHttpServer(m_session, this);
+        if (m_mcp->start(static_cast<quint16>(settings.mcpPort))) {
+            m_agent->setText(tr("MCP: %1").arg(m_mcp->address()));
+            m_agent->setToolTip(tr("Address for AI agents. They work on the board that is open here."));
+        } else {
+            m_agent->setText(tr("MCP: no free port"));
+        }
+    }
+    sessionChanged();
+}
+
+// ---- actions ------------------------------------------------------------------
+
+void MainWindow::buildActions() {
+    const auto add = [this](QMenu* menu, QToolBar* bar, const QString& icon, const QString& text,
+                            const QKeySequence& shortcut, auto slot) {
+        QAction* action = new QAction(icon.isEmpty() ? QIcon() : Icons::get(icon), text, this);
+        action->setShortcut(shortcut);
+        connect(action, &QAction::triggered, this, slot);
+        menu->addAction(action);
+        if (bar && !icon.isEmpty()) {
+            bar->addAction(action);
+        }
+        return action;
+    };
+
+    QToolBar* bar = addToolBar(tr("Main"));
+    bar->setMovable(false);
+    bar->setIconSize(QSize(22, 22));
+    bar->setToolButtonStyle(Qt::ToolButtonTextUnderIcon);
+
+    QMenu* file = menuBar()->addMenu(tr("File"));
+    add(file, bar, "file-plus", tr("New"), QKeySequence::New, [this] { newBoard(); });
+    add(file, bar, "folder-open", tr("Open"), QKeySequence::Open, [this] { open(); });
+    add(file, bar, "device-floppy", tr("Save"), QKeySequence::Save, [this] { save(); });
+    add(file, nullptr, "", tr("Save As..."), QKeySequence::SaveAs, [this] { saveAs(); });
+    file->addSeparator();
+    add(file, nullptr, "", tr("Import KiCad Footprints..."), {}, [this] { importFootprints(); });
+    add(file, nullptr, "", tr("Import KiCad Netlist..."), {}, [this] { importNetlist(); });
+    file->addSeparator();
+    QAction* fabrication = add(file, nullptr, "file-export", tr("Fabrication Files..."), {}, [this] { exportFabrication(); });
+    file->addSeparator();
+    add(file, nullptr, "", tr("Quit"), QKeySequence::Quit, [this] { close(); });
+    bar->addSeparator();
+
+    QMenu* edit = menuBar()->addMenu(tr("Edit"));
+    m_undo = add(edit, bar, "arrow-back-up", tr("Undo"), QKeySequence::Undo, [this] {
+        if (m_session.undo()) {
+            m_session.notify();
+        }
+    });
+    m_redo = add(edit, bar, "arrow-forward-up", tr("Redo"), QKeySequence::Redo, [this] {
+        if (m_session.redo()) {
+            m_session.notify();
+        }
+    });
+    edit->addSeparator();
+    add(edit, nullptr, "rotate-360", tr("Rotate"), QKeySequence(Qt::Key_R), [this] { m_view->rotateSelected(); });
+    add(edit, nullptr, "flip-vertical", tr("Flip to Other Side"), QKeySequence(Qt::Key_B), [this] { m_view->flipSelected(); });
+    add(edit, nullptr, "x", tr("Delete"), QKeySequence::Delete, [this] { m_view->deleteSelected(); });
+    bar->addSeparator();
+
+    QMenu* tools = menuBar()->addMenu(tr("Tools"));
+    auto* toolGroup = new QActionGroup(this);
+    m_selectTool = add(tools, bar, "pointer", tr("Select"), QKeySequence(Qt::Key_S), [this] { m_view->setTool(BoardView::Tool::Select); });
+    m_routeTool = add(tools, bar, "line", tr("Track"), QKeySequence(Qt::Key_X), [this] { m_view->setTool(BoardView::Tool::Route); });
+    for (QAction* action : {m_selectTool, m_routeTool}) {
+        action->setCheckable(true);
+        toolGroup->addAction(action);
+    }
+    m_selectTool->setChecked(true);
+    bar->addSeparator();
+
+    QMenu* board = menuBar()->addMenu(tr("Board"));
+    add(board, nullptr, "square-rounded", tr("Place Footprint..."), QKeySequence(Qt::Key_A), [this] { placeFootprint(); });
+    add(board, nullptr, "layout-grid", tr("Add Copper Pour..."), {}, [this] { addPour(); });
+    add(board, nullptr, "ruler-measure", tr("Design Rules..."), {}, [this] { editRules(); });
+    board->addSeparator();
+    add(board, bar, "binary-tree", tr("Autoroute"), QKeySequence(Qt::Key_F9), [this] { autoroute(); });
+    add(board, nullptr, "", tr("Remove All Tracks"), {}, [this] { unrouteAll(); });
+    add(board, bar, "check", tr("Check Rules"), QKeySequence(Qt::Key_F10), [this] { checkRules(); });
+    bar->addAction(fabrication);
+    bar->addSeparator();
+
+    QMenu* view = menuBar()->addMenu(tr("View"));
+    add(view, bar, "maximize", tr("Fit"), QKeySequence(Qt::Key_F), [this] { m_view->fit(); });
+    QMenu* schemes = view->addMenu(tr("Colour Scheme"));
+    for (const QString& id : Theme::schemeIds()) {
+        connect(schemes->addAction(Theme::schemeName(id)), &QAction::triggered, this, [id] {
+            Settings settings = Settings::load();
+            settings.scheme = id;
+            settings.save();
+            Theme::apply(*qApp, id);
+        });
+    }
+    QMenu* languages = view->addMenu(tr("Language"));
+    for (const QString& code : TableTranslator::available()) {
+        connect(languages->addAction(TableTranslator::nativeName(code)), &QAction::triggered, this, [this, code] {
+            Settings settings = Settings::load();
+            settings.language = code;
+            settings.save();
+            QMessageBox::information(this, tr("Language"), tr("The language changes when ctrlBOARD is started again."));
+        });
+    }
+
+    QMenu* help = menuBar()->addMenu(tr("Help"));
+    add(help, nullptr, "", tr("About ctrlBOARD"), {}, [this] { about(); });
+}
+
+void MainWindow::buildPanels() {
+    const auto dock = [this](const QString& title, QWidget* widget, Qt::DockWidgetArea area) {
+        auto* panel = new QDockWidget(title, this);
+        panel->setObjectName(title);
+        panel->setWidget(widget);
+        panel->setFeatures(QDockWidget::DockWidgetMovable | QDockWidget::DockWidgetFloatable);
+        addDockWidget(area, panel);
+        return panel;
+    };
+
+    // First column: the eye shows or hides the layer. The selected row is
+    // the layer new tracks are drawn on.
+    m_layers = new QTreeWidget(this);
+    m_layers->setColumnCount(2);
+    m_layers->setHeaderHidden(true);
+    m_layers->setRootIsDecorated(false);
+    m_layers->header()->setSectionResizeMode(0, QHeaderView::ResizeToContents);
+    m_layers->header()->setSectionResizeMode(1, QHeaderView::Stretch);
+    dock(tr("Layers"), m_layers, Qt::LeftDockWidgetArea);
+    connect(m_layers, &QTreeWidget::itemClicked, this, [this](QTreeWidgetItem* item, int column) {
+        if (column == 0) {
+            const int layer = m_layers->indexOfTopLevelItem(item);
+            m_view->setLayerVisible(layer, !m_view->layerVisible(layer));
+            refreshLayers();
+        }
+    });
+    connect(m_layers, &QTreeWidget::currentItemChanged, this, [this](QTreeWidgetItem* item) {
+        if (!m_refreshing && item) {
+            m_view->setActiveLayer(m_layers->indexOfTopLevelItem(item));
+        }
+    });
+
+    m_nets = new QTreeWidget(this);
+    m_nets->setColumnCount(3);
+    m_nets->setHeaderLabels({tr("Net"), tr("Pads"), tr("To route")});
+    m_nets->setRootIsDecorated(false);
+    m_nets->header()->setSectionResizeMode(0, QHeaderView::Stretch);
+    m_nets->header()->setSectionResizeMode(1, QHeaderView::ResizeToContents);
+    m_nets->header()->setSectionResizeMode(2, QHeaderView::ResizeToContents);
+    dock(tr("Nets"), m_nets, Qt::LeftDockWidgetArea);
+    connect(m_nets, &QTreeWidget::currentItemChanged, this, [this](QTreeWidgetItem* item) {
+        if (!m_refreshing) {
+            m_view->setHighlightedNet(item ? item->data(0, Qt::UserRole).toInt() : 0);
+        }
+    });
+
+    // Properties of the selected part.
+    auto* properties = new QWidget(this);
+    auto* form = new QFormLayout(properties);
+    m_propertyTitle = new QLabel(properties);
+    m_value = new QLineEdit(properties);
+    m_x = lengthBox(0, -10000, 10000);
+    m_y = lengthBox(0, -10000, 10000);
+    m_rotation = new QDoubleSpinBox(properties);
+    m_rotation->setRange(-360, 360);
+    m_rotation->setSingleStep(45);
+    m_rotation->setSuffix(QStringLiteral(" °"));
+    m_side = new QComboBox(properties);
+    m_side->addItems({tr("Front"), tr("Back")});
+    m_doNotPlace = new QCheckBox(tr("Do not place"), properties);
+    m_manufacturer = new QLineEdit(properties);
+    m_partNumber = new QLineEdit(properties);
+    form->addRow(m_propertyTitle);
+    form->addRow(tr("Value"), m_value);
+    form->addRow(tr("X"), m_x);
+    form->addRow(tr("Y"), m_y);
+    form->addRow(tr("Rotation"), m_rotation);
+    form->addRow(tr("Side"), m_side);
+    form->addRow(tr("Manufacturer"), m_manufacturer);
+    form->addRow(tr("Part number"), m_partNumber);
+    form->addRow(m_doNotPlace);
+    dock(tr("Properties"), properties, Qt::RightDockWidgetArea);
+    for (QLineEdit* field : {m_value, m_manufacturer, m_partNumber}) {
+        connect(field, &QLineEdit::editingFinished, this, &MainWindow::applyProperties);
+    }
+    for (QDoubleSpinBox* field : {m_x, m_y, m_rotation}) {
+        connect(field, &QDoubleSpinBox::editingFinished, this, &MainWindow::applyProperties);
+    }
+    connect(m_side, &QComboBox::activated, this, &MainWindow::applyProperties);
+    connect(m_doNotPlace, &QCheckBox::clicked, this, &MainWindow::applyProperties);
+
+    m_problems = new QListWidget(this);
+    m_problems->setWordWrap(true);
+    dock(tr("Problems"), m_problems, Qt::RightDockWidgetArea);
+    connect(m_problems, &QListWidget::currentRowChanged, this, [this](int row) {
+        if (row >= 0 && row < static_cast<int>(m_problemPlaces.size())) {
+            m_view->zoomTo(m_problemPlaces[row]);
+        }
+    });
+}
+
+// ---- keeping the window in step with the board ---------------------------------
+
+void MainWindow::sessionChanged() {
+    m_view->boardChanged();
+    refreshLayers();
+    refreshNets();
+    refreshProperties();
+    refreshTitle();
+    m_undo->setEnabled(!m_session.undoStack.empty());
+    m_redo->setEnabled(!m_session.redoStack.empty());
+    // Findings of the last check may no longer hold.
+    if (m_problems->count() > 0) {
+        m_problems->clear();
+        m_problemPlaces.clear();
+        m_view->setMarkers({});
+    }
+}
+
+void MainWindow::refreshLayers() {
+    const core::Board& board = m_session.board;
+    m_refreshing = true;
+    if (m_layers->topLevelItemCount() != board.copperLayers) {
+        m_layers->clear();
+        for (int layer = 0; layer < board.copperLayers; ++layer) {
+            auto* item = new QTreeWidgetItem(m_layers);
+            item->setText(1, QString::fromStdString(board.layerName(layer)));
+            QPixmap swatch(14, 14);
+            swatch.fill(BoardView::layerColour(layer, board.copperLayers));
+            item->setIcon(1, QIcon(swatch));
+            item->setToolTip(0, tr("Show or hide the layer"));
+        }
+    }
+    for (int layer = 0; layer < board.copperLayers; ++layer) {
+        m_layers->topLevelItem(layer)->setIcon(0, Icons::forTree(m_view->layerVisible(layer) ? "eye" : "circle"));
+    }
+    m_layers->setCurrentItem(m_layers->topLevelItem(m_view->activeLayer()));
+    m_refreshing = false;
+}
+
+void MainWindow::refreshNets() {
+    const core::Board& board = m_session.board;
+    std::map<int, int> pads;
+    for (const core::Footprint& footprint : board.footprints) {
+        for (const core::Pad& pad : footprint.pads) {
+            ++pads[pad.net];
+        }
+    }
+    std::map<int, int> open;
+    int total = 0;
+    for (const core::Airwire& wire : core::findAirwires(board)) {
+        ++open[wire.net];
+        ++total;
+    }
+    m_refreshing = true;
+    const int selected = m_nets->currentItem() ? m_nets->currentItem()->data(0, Qt::UserRole).toInt() : 0;
+    m_nets->clear();
+    for (std::size_t net = 1; net < board.nets.size(); ++net) {
+        auto* item = new QTreeWidgetItem(m_nets);
+        item->setText(0, QString::fromStdString(board.nets[net].name));
+        item->setText(1, QString::number(pads[static_cast<int>(net)]));
+        item->setText(2, open[static_cast<int>(net)] ? QString::number(open[static_cast<int>(net)]) : QString());
+        item->setData(0, Qt::UserRole, static_cast<int>(net));
+        if (static_cast<int>(net) == selected) {
+            m_nets->setCurrentItem(item);
+        }
+    }
+    m_refreshing = false;
+    m_open->setText(total == 0 ? tr("All connected") : tr("Open connections: %1").arg(total));
+}
+
+void MainWindow::refreshProperties() {
+    const core::Board& board = m_session.board;
+    const BoardView::Selection selection = m_view->selection();
+    const bool part = selection.kind == BoardView::Selection::Kind::Footprint &&
+                      selection.index < static_cast<int>(board.footprints.size());
+    m_refreshing = true;
+    for (QWidget* field : std::initializer_list<QWidget*>{m_value, m_x, m_y, m_rotation, m_side, m_doNotPlace,
+                                                         m_manufacturer, m_partNumber}) {
+        field->setEnabled(part);
+    }
+    if (part) {
+        const core::Footprint& footprint = board.footprints[selection.index];
+        const auto field = [&](const char* key) {
+            const auto it = footprint.fields.find(key);
+            return it == footprint.fields.end() ? QString() : QString::fromStdString(it->second);
+        };
+        m_propertyTitle->setText(QStringLiteral("<b>%1</b>  %2").arg(QString::fromStdString(footprint.reference).toHtmlEscaped(),
+                                                                    QString::fromStdString(footprint.name).toHtmlEscaped()));
+        m_value->setText(QString::fromStdString(footprint.value));
+        m_x->setValue(toMm(footprint.position.x));
+        m_y->setValue(toMm(footprint.position.y));
+        m_rotation->setValue(footprint.rotation);
+        m_side->setCurrentIndex(footprint.side == core::Side::Front ? 0 : 1);
+        m_doNotPlace->setChecked(footprint.doNotPlace);
+        m_manufacturer->setText(field("manufacturer"));
+        m_partNumber->setText(field("mpn"));
+    } else if (selection.kind == BoardView::Selection::Kind::Track && selection.index < static_cast<int>(board.tracks.size())) {
+        const core::Track& track = board.tracks[selection.index];
+        m_propertyTitle->setText(tr("Track, net %1, %2, %3 mm wide")
+                                     .arg(QString::fromStdString(board.nets[track.net].name).toHtmlEscaped(),
+                                          QString::fromStdString(board.layerName(track.layer)))
+                                     .arg(toMm(track.width), 0, 'f', 2));
+    } else if (selection.kind == BoardView::Selection::Kind::Via && selection.index < static_cast<int>(board.vias.size())) {
+        m_propertyTitle->setText(tr("Via, net %1").arg(QString::fromStdString(board.nets[board.vias[selection.index].net].name).toHtmlEscaped()));
+    } else {
+        m_propertyTitle->setText(tr("Nothing selected"));
+    }
+    m_refreshing = false;
+}
+
+void MainWindow::applyProperties() {
+    core::Board& board = m_session.board;
+    const BoardView::Selection selection = m_view->selection();
+    if (m_refreshing || selection.kind != BoardView::Selection::Kind::Footprint ||
+        selection.index >= static_cast<int>(board.footprints.size())) {
+        return;
+    }
+    core::Footprint changed = board.footprints[selection.index];
+    changed.value = m_value->text().toStdString();
+    changed.position = {fromMm(m_x->value()), fromMm(m_y->value())};
+    changed.rotation = m_rotation->value();
+    changed.side = m_side->currentIndex() == 0 ? core::Side::Front : core::Side::Back;
+    changed.doNotPlace = m_doNotPlace->isChecked();
+    const auto setField = [&](const char* key, const QString& text) {
+        if (text.trimmed().isEmpty()) {
+            changed.fields.erase(key);
+        } else {
+            changed.fields[key] = text.trimmed().toStdString();
+        }
+    };
+    setField("manufacturer", m_manufacturer->text());
+    setField("mpn", m_partNumber->text());
+
+    const core::Footprint& current = board.footprints[selection.index];
+    if (changed.value == current.value && changed.position == current.position && changed.rotation == current.rotation &&
+        changed.side == current.side && changed.doNotPlace == current.doNotPlace && changed.fields == current.fields) {
+        return;
+    }
+    m_session.checkpoint();
+    board.footprints[selection.index] = changed;
+    if (!board.zones.empty()) {
+        core::fillZones(board);
+    }
+    m_session.notify();
+}
+
+void MainWindow::refreshTitle() {
+    const bool changed = io::writeBoard(m_session.board) != m_saved;
+    const QString name = m_path.isEmpty() ? QString::fromStdString(m_session.board.name) : QFileInfo(m_path).fileName();
+    setWindowTitle(QStringLiteral("%1%2 - ctrlBOARD").arg(name, changed ? QStringLiteral(" *") : QString()));
+}
+
+// ---- files --------------------------------------------------------------------
+
+bool MainWindow::confirmDiscard() {
+    if (io::writeBoard(m_session.board) == m_saved) {
+        return true;
+    }
+    const auto answer = QMessageBox::question(this, tr("Unsaved Changes"), tr("The board has changes that are not saved. Save them?"),
+                                              QMessageBox::Save | QMessageBox::Discard | QMessageBox::Cancel);
+    if (answer == QMessageBox::Save) {
+        return save();
+    }
+    return answer == QMessageBox::Discard;
+}
+
+void MainWindow::newBoard() {
+    if (!confirmDiscard()) {
+        return;
+    }
+    QDialog dialog(this);
+    dialog.setWindowTitle(tr("New Board"));
+    auto* form = new QFormLayout(&dialog);
+    auto* name = new QLineEdit(tr("Untitled"), &dialog);
+    QDoubleSpinBox* width = lengthBox(100, 1, 2000, 1);
+    QDoubleSpinBox* height = lengthBox(80, 1, 2000, 1);
+    auto* layers = new QSpinBox(&dialog);
+    layers->setRange(1, 32);
+    layers->setValue(2);
+    form->addRow(tr("Name"), name);
+    form->addRow(tr("Width"), width);
+    form->addRow(tr("Height"), height);
+    form->addRow(tr("Copper layers"), layers);
+    auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
+    form->addRow(buttons);
+    connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
+    connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+    if (dialog.exec() != QDialog::Accepted) {
+        return;
+    }
+    core::Board board;
+    board.name = name->text().toStdString();
+    board.copperLayers = layers->value();
+    board.setRectangularOutline(fromMm(width->value()), fromMm(height->value()));
+    m_session.board = board;
+    m_session.undoStack.clear();
+    m_session.redoStack.clear();
+    m_path.clear();
+    m_saved = io::writeBoard(board);
+    m_view->select({});
+    m_session.notify();
+    m_view->fit();
+}
+
+void MainWindow::open() {
+    if (!confirmDiscard()) {
+        return;
+    }
+    const QString path = QFileDialog::getOpenFileName(this, tr("Open Board"), QString(), tr("ctrlBOARD boards (*.ctrlboard)"));
+    if (!path.isEmpty()) {
+        openFile(path);
+    }
+}
+
+bool MainWindow::openFile(const QString& path) {
+    try {
+        m_session.board = io::loadBoard(path.toStdString());
+    } catch (const std::exception& error) {
+        QMessageBox::warning(this, tr("Open Board"), QString::fromUtf8(error.what()));
+        return false;
+    }
+    m_session.undoStack.clear();
+    m_session.redoStack.clear();
+    m_path = path;
+    m_saved = io::writeBoard(m_session.board);
+    m_view->select({});
+    m_session.notify();
+    m_view->fit();
+    return true;
+}
+
+bool MainWindow::save() {
+    if (m_path.isEmpty()) {
+        return saveAs();
+    }
+    try {
+        io::saveBoard(m_session.board, m_path.toStdString());
+    } catch (const std::exception& error) {
+        QMessageBox::warning(this, tr("Save Board"), QString::fromUtf8(error.what()));
+        return false;
+    }
+    m_saved = io::writeBoard(m_session.board);
+    refreshTitle();
+    return true;
+}
+
+bool MainWindow::saveAs() {
+    QString path = QFileDialog::getSaveFileName(this, tr("Save Board"), m_path, tr("ctrlBOARD boards (*.ctrlboard)"));
+    if (path.isEmpty()) {
+        return false;
+    }
+    if (!path.endsWith(QStringLiteral(".ctrlboard"), Qt::CaseInsensitive)) {
+        path += QStringLiteral(".ctrlboard");
+    }
+    m_path = path;
+    return save();
+}
+
+void MainWindow::closeEvent(QCloseEvent* event) {
+    if (confirmDiscard()) {
+        event->accept();
+    } else {
+        event->ignore();
+    }
+}
+
+void MainWindow::importFootprints() {
+    const QString folder = QFileDialog::getExistingDirectory(this, tr("Folder with KiCad Footprints (.pretty)"));
+    if (folder.isEmpty()) {
+        return;
+    }
+    int imported = 0;
+    int skipped = 0;
+    for (const QString& name : QDir(folder).entryList({QStringLiteral("*.kicad_mod")}, QDir::Files, QDir::Name)) {
+        try {
+            core::Footprint footprint = io::importKicadFootprint(io::readTextFile(QDir(folder).filePath(name).toStdString()));
+            if (footprint.name.empty()) {
+                footprint.name = QFileInfo(name).completeBaseName().toStdString();
+            }
+            m_session.library[footprint.name] = footprint;
+            ++imported;
+        } catch (const std::exception&) {
+            ++skipped;
+        }
+    }
+    statusBar()->showMessage(tr("Footprints imported: %1, skipped: %2. The library now has %3.")
+                                 .arg(imported).arg(skipped).arg(m_session.library.size()), 8000);
+}
+
+void MainWindow::importNetlist() {
+    const QString path = QFileDialog::getOpenFileName(this, tr("Import KiCad Netlist"), QString(), tr("KiCad netlists (*.net)"));
+    if (path.isEmpty()) {
+        return;
+    }
+    io::NetlistReport report;
+    core::Board board = m_session.board;
+    try {
+        report = io::applyNetlist(board, io::readKicadNetlist(io::readTextFile(path.toStdString())), m_session.library);
+    } catch (const std::exception& error) {
+        QMessageBox::warning(this, tr("Import KiCad Netlist"), QString::fromUtf8(error.what()));
+        return;
+    }
+    m_session.checkpoint();
+    m_session.board = board;
+    if (!m_session.board.zones.empty()) {
+        core::fillZones(m_session.board);
+    }
+    m_session.notify();
+    m_view->fit();
+    QStringList lines;
+    for (const std::string& line : report.missing) {
+        lines << QString::fromStdString(line);
+    }
+    for (const std::string& pin : report.unknownPins) {
+        lines << tr("%1: the footprint has no such pad").arg(QString::fromStdString(pin));
+    }
+    showProblems(lines, {});
+    statusBar()->showMessage(tr("Netlist: %1 parts added below the board, %2 updated, %3 nets.")
+                                 .arg(report.added.size()).arg(report.updated.size()).arg(report.nets), 8000);
+}
+
+// ---- board --------------------------------------------------------------------
+
+void MainWindow::placeFootprint() {
+    if (m_session.library.empty()) {
+        QMessageBox::information(this, tr("Place Footprint"), tr("The library is empty. Import KiCad footprints first (File menu)."));
+        return;
+    }
+    QDialog dialog(this);
+    dialog.setWindowTitle(tr("Place Footprint"));
+    auto* form = new QFormLayout(&dialog);
+    auto* footprint = new QComboBox(&dialog);
+    for (const auto& [name, entry] : m_session.library) {
+        footprint->addItem(QString::fromStdString(name));
+    }
+    footprint->setEditable(true);
+    footprint->setInsertPolicy(QComboBox::NoInsert);
+    auto* reference = new QLineEdit(&dialog);
+    auto* value = new QLineEdit(&dialog);
+    form->addRow(tr("Footprint"), footprint);
+    form->addRow(tr("Reference"), reference);
+    form->addRow(tr("Value"), value);
+    auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
+    form->addRow(buttons);
+    connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
+    connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+    if (dialog.exec() != QDialog::Accepted) {
+        return;
+    }
+    const auto found = m_session.library.find(footprint->currentText().toStdString());
+    const std::string name = reference->text().trimmed().toStdString();
+    if (found == m_session.library.end() || name.empty() || m_session.board.findFootprint(name) >= 0) {
+        QMessageBox::warning(this, tr("Place Footprint"), tr("Choose a footprint from the library and a reference that is not used yet."));
+        return;
+    }
+    core::Footprint part = found->second;
+    part.reference = name;
+    part.value = value->text().toStdString();
+    // In the middle of the board; it is selected, ready to be dragged into place.
+    core::Coord x = 0, y = 0;
+    for (core::Point p : m_session.board.outline) {
+        x += p.x / static_cast<core::Coord>(m_session.board.outline.size());
+        y += p.y / static_cast<core::Coord>(m_session.board.outline.size());
+    }
+    part.position = {x, y};
+    m_session.checkpoint();
+    m_session.board.footprints.push_back(part);
+    m_view->select({BoardView::Selection::Kind::Footprint, static_cast<int>(m_session.board.footprints.size()) - 1});
+    if (!m_session.board.zones.empty()) {
+        core::fillZones(m_session.board);
+    }
+    m_session.notify();
+}
+
+void MainWindow::addPour() {
+    core::Board& board = m_session.board;
+    if (board.nets.size() < 2 || board.outline.size() < 3) {
+        QMessageBox::information(this, tr("Add Copper Pour"), tr("The board needs an outline and at least one net."));
+        return;
+    }
+    QDialog dialog(this);
+    dialog.setWindowTitle(tr("Add Copper Pour"));
+    auto* form = new QFormLayout(&dialog);
+    auto* net = new QComboBox(&dialog);
+    for (std::size_t i = 1; i < board.nets.size(); ++i) {
+        net->addItem(QString::fromStdString(board.nets[i].name), static_cast<int>(i));
+    }
+    const int ground = net->findText(QStringLiteral("GND"));
+    if (ground >= 0) {
+        net->setCurrentIndex(ground);
+    }
+    auto* layer = new QComboBox(&dialog);
+    for (int i = 0; i < board.copperLayers; ++i) {
+        layer->addItem(QString::fromStdString(board.layerName(i)));
+    }
+    layer->setCurrentIndex(board.copperLayers - 1);
+    form->addRow(tr("Net"), net);
+    form->addRow(tr("Layer"), layer);
+    form->addRow(new QLabel(tr("The copper covers the whole board. Autoroute joins the pads of the net to it."), &dialog));
+    auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
+    form->addRow(buttons);
+    connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
+    connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+    if (dialog.exec() != QDialog::Accepted) {
+        return;
+    }
+    m_session.checkpoint();
+    core::Zone zone;
+    zone.net = net->currentData().toInt();
+    zone.layer = layer->currentIndex();
+    board.zones.push_back(zone);
+    core::fillZones(board);
+    m_session.notify();
+}
+
+void MainWindow::editRules() {
+    core::Rules& rules = m_session.board.rules;
+    QDialog dialog(this);
+    dialog.setWindowTitle(tr("Design Rules"));
+    auto* form = new QFormLayout(&dialog);
+    QDoubleSpinBox* clearance = lengthBox(toMm(rules.clearance), 0.05, 10);
+    QDoubleSpinBox* track = lengthBox(toMm(rules.trackWidth), 0.05, 10);
+    QDoubleSpinBox* viaDiameter = lengthBox(toMm(rules.viaDiameter), 0.2, 10);
+    QDoubleSpinBox* viaDrill = lengthBox(toMm(rules.viaDrill), 0.1, 10);
+    QDoubleSpinBox* edge = lengthBox(toMm(rules.edgeClearance), 0, 10);
+    form->addRow(tr("Clearance"), clearance);
+    form->addRow(tr("Track width"), track);
+    form->addRow(tr("Via diameter"), viaDiameter);
+    form->addRow(tr("Via drill"), viaDrill);
+    form->addRow(tr("Edge clearance"), edge);
+    auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
+    form->addRow(buttons);
+    connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
+    connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+    if (dialog.exec() != QDialog::Accepted) {
+        return;
+    }
+    if (viaDrill->value() >= viaDiameter->value()) {
+        QMessageBox::warning(this, tr("Design Rules"), tr("The via drill must be smaller than the via diameter."));
+        return;
+    }
+    m_session.checkpoint();
+    rules.clearance = fromMm(clearance->value());
+    rules.trackWidth = fromMm(track->value());
+    rules.viaDiameter = fromMm(viaDiameter->value());
+    rules.viaDrill = fromMm(viaDrill->value());
+    rules.edgeClearance = fromMm(edge->value());
+    if (!m_session.board.zones.empty()) {
+        core::fillZones(m_session.board);
+    }
+    m_session.notify();
+}
+
+void MainWindow::autoroute() {
+    QApplication::setOverrideCursor(Qt::WaitCursor);
+    statusBar()->showMessage(tr("Routing..."));
+    QApplication::processEvents();
+    core::Board board = m_session.board;
+    route::Result result;
+    QString failure;
+    try {
+        result = route::autoroute(board);
+    } catch (const std::exception& error) {
+        failure = QString::fromUtf8(error.what());
+    }
+    QApplication::restoreOverrideCursor();
+    if (!failure.isEmpty()) {
+        statusBar()->clearMessage();
+        QMessageBox::warning(this, tr("Autoroute"), failure);
+        return;
+    }
+    m_session.checkpoint();
+    m_session.board = board;
+    m_session.notify();
+
+    QStringList lines;
+    for (const route::NetResult& net : result.nets) {
+        if (!net.routed) {
+            lines << tr("Net %1 is not routed: %2").arg(QString::fromStdString(board.nets[net.net].name), QString::fromStdString(net.reason));
+        }
+    }
+    showProblems(lines, {});
+    statusBar()->showMessage(tr("Routed %1 nets, %2 failed, in %3 s.").arg(result.routed).arg(result.failed).arg(result.seconds, 0, 'f', 1), 10000);
+}
+
+void MainWindow::unrouteAll() {
+    if (m_session.board.tracks.empty() && m_session.board.vias.empty()) {
+        return;
+    }
+    m_session.checkpoint();
+    m_session.board.tracks.clear();
+    m_session.board.vias.clear();
+    m_view->select({});
+    if (!m_session.board.zones.empty()) {
+        core::fillZones(m_session.board);
+    }
+    m_session.notify();
+}
+
+void MainWindow::checkRules() {
+    const drc::Report report = drc::check(m_session.board);
+    QStringList lines;
+    std::vector<core::Point> places;
+    for (const drc::Violation& violation : report.violations) {
+        lines << QString::fromStdString(violation.message);
+        places.push_back(violation.at);
+    }
+    showProblems(lines, places);
+    statusBar()->showMessage(report.clean() ? tr("The board passes the rule check.") : tr("Problems found: %1").arg(lines.size()), 10000);
+}
+
+void MainWindow::showProblems(const QStringList& lines, const std::vector<core::Point>& places) {
+    m_problems->clear();
+    m_problems->addItems(lines);
+    m_problemPlaces = places;
+    m_view->setMarkers(places);
+}
+
+void MainWindow::exportFabrication() {
+    const QString folder = QFileDialog::getExistingDirectory(this, tr("Folder for the Fabrication Files"));
+    if (folder.isEmpty()) {
+        return;
+    }
+    const core::Board& board = m_session.board;
+    std::string name = board.name.empty() ? "board" : board.name;
+    for (char& c : name) {
+        if (c == '/' || c == '\\' || c == ':' || c == ' ') {
+            c = '_';
+        }
+    }
+    std::map<std::string, std::string> files = io::fabricationFiles(board, name);
+    files[name + "-bom.csv"] = io::bomCsv(board);
+    files[name + "-placement.csv"] = io::placementCsv(board);
+    files[name + "-top.pos"] = io::placementPos(board, core::Side::Front);
+    files[name + "-bottom.pos"] = io::placementPos(board, core::Side::Back);
+    try {
+        for (const auto& [file, content] : files) {
+            io::writeTextFile(QDir(folder).filePath(QString::fromStdString(file)).toStdString(), content);
+        }
+    } catch (const std::exception& error) {
+        QMessageBox::warning(this, tr("Fabrication Files"), QString::fromUtf8(error.what()));
+        return;
+    }
+    const drc::Report report = drc::check(board);
+    if (report.clean()) {
+        statusBar()->showMessage(tr("Files written: %1.").arg(files.size()), 10000);
+    } else {
+        QMessageBox::warning(this, tr("Fabrication Files"),
+                             tr("%1 files were written, but the board has %2 problems. Run Check Rules before ordering.")
+                                 .arg(files.size()).arg(report.violations.size()));
+    }
+}
+
+void MainWindow::about() {
+    QMessageBox::about(this, tr("About ctrlBOARD"),
+                       tr("ctrlBOARD %1\n\nFree, open-source printed circuit board design with an autorouter and an MCP "
+                          "server for AI agents.\n\nLicence: GPL-3.0").arg(QStringLiteral(CTRLBOARD_VERSION)));
+}

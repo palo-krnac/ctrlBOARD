@@ -2,7 +2,7 @@
 
 Bezplatný open-source program na návrh plošných spojov pre Windows, Linux a macOS. Dve veci má od prvého dňa v jadre: **autorouter** a **server MCP**, cez ktorý dosku kompletne ovláda AI agent (rozmiestnenie, siete, routing, kontrola pravidiel, výstupy).
 
-Stav: **M0, jadro bez okna**. Funguje model dosky, vlastný formát súborov a knižníc, jednorazový import puzdier z KiCadu, autorouter na ľubovoľný počet vrstiev s prekovmi a s vytrhnutím a novým ťahaním prekážajúcich spojov, rozliata meď (napríklad GND na celej vrstve), kontrola návrhových pravidiel (DRC), import netlistu zo schémy v KiCade, obrázok dosky v SVG a výstupy pre výrobu: Gerber, Excellon, kusovník (BOM) a osadzovací súbor (CSV aj formát pre OpenPnP). Všetko je dostupné cez MCP. Desktopová aplikácia v Qt 6 príde nad týmto jadrom.
+Stav: **prvé okno aplikácie nad hotovým jadrom**. Funguje model dosky, vlastný formát súborov a knižníc, jednorazový import puzdier a netlistu z KiCadu, autorouter na ľubovoľný počet vrstiev s prekovmi, rozliata meď, kontrola návrhových pravidiel (DRC) a výstupy pre výrobu: Gerber, Excellon, kusovník (BOM) a osadzovací súbor (CSV aj formát pre OpenPnP). Všetko je dostupné cez MCP. V okne sa dá doska prezerať, presúvať a otáčať súčiastky, kresliť cesty a spúšťať autorouter, kontrolu a export; AI agent pritom pracuje na tej istej otvorenej doske.
 
 Špecifikácia a plán: [docs/SPECIFIKACIA.md](docs/SPECIFIKACIA.md)
 
@@ -16,11 +16,14 @@ Stav: **M0, jadro bez okna**. Funguje model dosky, vlastný formát súborov a k
 | `route/` | Autorouter. | `core` |
 | `mcp/` | Server Model Context Protocol nad doskou. | všetko vyššie |
 | `cli/` | `ctrlboard-cli`, nástroj bez okna, v ktorom beží MCP server. | `mcp` |
+| `app/` | Desktopová aplikácia v Qt 6: plátno dosky, panely, MCP server nad otvorenou doskou. | všetko vyššie, Qt 6 |
 | `tests/` | Jednotkové testy (Catch2). | všetko vyššie |
 
-Vyššia vrstva volá len vrstvy pod sebou. Žiadna z nich nepoužíva Qt.
+Vyššia vrstva volá len vrstvy pod sebou. Qt používa len `app/`.
 
 ## Zostavenie
+
+### Jadro, MCP server a testy (bez Qt)
 
 Stačí CMake 3.24+ a prekladač C++20 (Visual Studio 2022, GCC 13+, Clang 16+, Xcode 15+).
 
@@ -30,9 +33,49 @@ cmake --build --preset dev
 ctest --preset dev
 ```
 
+### Aplikácia
+
+Navyše treba Qt 6 (moduly Widgets, Svg, Network).
+
+```
+cmake --preset qt -DCMAKE_PREFIX_PATH=<cesta k Qt, napr. C:/Qt/6.10.0/msvc2022_64>
+cmake --build --preset qt
+ctest --preset qt
+```
+
+Hotový balík pre Windows (priečinok aj inštalátor) vyrába CI pri každom pull requeste; je medzi artefaktmi behu.
+
+## Okno aplikácie
+
+| Akcia | Ovládanie |
+| --- | --- |
+| Posun | pravé alebo stredné tlačidlo myši |
+| Zoom | koliesko, bod pod kurzorom ostáva na mieste |
+| Celá doska | F |
+| Výber | klik; S prepne na nástroj Výber |
+| Presun súčiastky | ťahanie ľavým tlačidlom (mriežka 0,05 mm) |
+| Otočiť o 90° | R |
+| Preklopiť na druhú stranu | B |
+| Zmazať | Delete |
+| Kresliť cestu | X, potom klik na vývod, prekov alebo koniec cesty; V vloží prekov a prepne vrstvu; Esc alebo pravé tlačidlo ukončí |
+| Vložiť puzdro z knižnice | A |
+| Autorouter | F9 |
+| Kontrola pravidiel | F10 |
+| Späť, znova | Ctrl+Z, Ctrl+Y |
+
+Panely: Vrstvy (oko zobrazí alebo skryje vrstvu, vybraný riadok je vrstva, na ktorú sa kreslí), Siete (klik sieť zvýrazní), Vlastnosti vybranej súčiastky, Problémy (klik na problém ho ukáže na doske). Jazyk a farebná schéma sú v ponuke Zobrazenie.
+
+### AI agent nad otvorenou doskou
+
+Aplikácia po spustení počúva na adrese zobrazenej v stavovom riadku, predvolene `http://127.0.0.1:8765/mcp` (len tento počítač). Agent, ktorý sa tam pripojí, pracuje priamo na doske otvorenej v okne: jeho úpravy sú hneď vidieť a dajú sa vrátiť cez Ctrl+Z. Do Claude Code sa pridá takto:
+
+```
+claude mcp add --transport http ctrlboard http://127.0.0.1:8765/mcp
+```
+
 ## Ovládanie cez MCP
 
-`ctrlboard-cli mcp` spustí MCP server na štandardnom vstupe a výstupe. Do klienta (napríklad Claude Desktop) sa pridá takto:
+Bez okna: `ctrlboard-cli mcp` spustí MCP server na štandardnom vstupe a výstupe, s vlastnou doskou v pamäti. Do klienta, ktorý spúšťa lokálne programy (napríklad Claude Desktop), sa pridá takto:
 
 ```json
 {

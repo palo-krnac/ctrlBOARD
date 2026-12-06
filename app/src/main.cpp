@@ -1,0 +1,57 @@
+#include <QApplication>
+#include <QCommandLineParser>
+#include <QLibraryInfo>
+#include <QTimer>
+#include <QTranslator>
+
+#include "MainWindow.h"
+#include "Settings.h"
+#include "Theme.h"
+#include "Translator.h"
+
+int main(int argc, char* argv[]) {
+    QApplication app(argc, argv);
+    QApplication::setApplicationName("ctrlBOARD");
+    QApplication::setOrganizationName("ctrl32");
+    QApplication::setApplicationVersion(CTRLBOARD_VERSION);
+
+    // The window is written in English; any other language comes from a table.
+    const Settings settings = Settings::load();
+    const QString language = TableTranslator::resolve(settings.language);
+    TableTranslator translator;
+    if (translator.loadLanguage(language)) {
+        QApplication::installTranslator(&translator);
+    }
+    // Qt's own texts (OK, Cancel, the file dialogs), where they are installed.
+    QTranslator qtTexts;
+    if (qtTexts.load(QStringLiteral("qtbase_") + language, QLibraryInfo::path(QLibraryInfo::TranslationsPath))) {
+        QApplication::installTranslator(&qtTexts);
+    }
+
+    QCommandLineParser parser;
+    parser.addHelpOption();
+    parser.addVersionOption();
+    parser.addPositionalArgument("board", "A .ctrlboard file to open.");
+    // For checking the window without a person in front of it.
+    QCommandLineOption screenshot("screenshot", "Save a picture of the window to <file> and quit.", "file");
+    parser.addOption(screenshot);
+    parser.process(app);
+
+    Theme::apply(app, settings.scheme);
+
+    MainWindow window;
+    window.resize(1440, 900);
+    if (!parser.positionalArguments().isEmpty()) {
+        window.openFile(parser.positionalArguments().first());
+    }
+    window.show();
+
+    if (parser.isSet(screenshot)) {
+        const QString file = parser.value(screenshot);
+        QTimer::singleShot(400, &window, [&window, file] {
+            window.grab().save(file);
+            QApplication::quit();
+        });
+    }
+    return QApplication::exec();
+}
