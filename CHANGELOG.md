@@ -4,6 +4,12 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ## Nevydané
 
+### Editor schémy
+- Schéma sa kreslí myšou: vloženie súčiastky z knižnice s vyhľadávaním, vodiče s automatickým rohom, mená sietí.
+- Výber, presun (vodiče na vývodoch idú so súčiastkou), otočenie, zrkadlenie, mazanie, úprava označenia, hodnoty a puzdra.
+- Kontrola schémy z okna (F10 na záložke Schéma); mriežka na plátne.
+- Tie isté klávesy a tlačidlá ako na doske.
+
 ### 3D
 - Jedno tlačidlo (klávesy 3 a 2) prepne plátno dosky do 3D a späť; pohľad ostane na mieste a v mierke.
 - Telesá súčiastok s výškou z poľa súčiastky alebo z odhadu podľa puzdra; hrúbka dosky.

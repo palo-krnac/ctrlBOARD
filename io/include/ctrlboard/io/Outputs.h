@@ -20,6 +20,13 @@ std::string renderSvg(const core::Board& board, const SvgOptions& options = {});
 
 // A picture of the schematic as SVG: symbols with their references, values
 // and pin names, wires, junctions and labels.
+// The part of the schematic sheet the picture shows, in nanometres: the
+// drawing with a margin around it. One unit of the picture is one millimetre.
+struct SchematicFrame {
+    double minX = 0, minY = 0, maxX = 0, maxY = 0;
+};
+SchematicFrame schematicFrame(const core::Schematic& schematic);
+
 std::string renderSchematicSvg(const core::Schematic& schematic, const DrawingStyle& style = drawingStyle());
 
 // Bill of materials as CSV: one row per group of equal parts (same value,

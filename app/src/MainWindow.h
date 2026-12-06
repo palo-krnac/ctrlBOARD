@@ -62,6 +62,11 @@ private:
     void unrouteAll();
     void checkRules();
     void exportFabrication();
+    bool onSchematic() const;
+    void placeSymbol();
+    void askLabel(ctrlboard::core::Point at);
+    void editSymbol(int index);
+    void checkSchematic();
     void insertEnclosure();
     void insertStl();
     void addDimension();
@@ -85,6 +90,7 @@ private:
     QAction* m_selectTool = nullptr;
     QAction* m_routeTool = nullptr;
     QAction* m_view3d = nullptr;
+    QAction* m_labelTool = nullptr;
     QDoubleSpinBox* m_z = nullptr;
     QDoubleSpinBox* m_height = nullptr;
 

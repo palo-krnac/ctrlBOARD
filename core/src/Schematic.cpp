@@ -92,6 +92,19 @@ Point symbolPoint(const SchSymbol& symbol, Point local) {
     }
 }
 
+SchSymbol makeSchSymbol(const Schematic& schematic, const SymbolDef& symbol) {
+    SchSymbol part;
+    part.symbol = symbol;
+    part.reference = schematic.nextReference(symbol.prefix);
+    part.footprint = symbol.footprint;
+    part.value = symbol.value;
+    part.fields = symbol.fields;
+    if (symbol.power) {
+        part.value = symbol.name == "GND" ? "GND" : "";
+    }
+    return part;
+}
+
 Point pinPosition(const SchSymbol& symbol, const SymbolPin& pin) { return symbolPoint(symbol, pin.at); }
 
 SchConnectivity findSchematicNets(const Schematic& schematic) {
