@@ -6,6 +6,7 @@
 //   ctrlboard-cli --version  print the version
 
 #include <algorithm>
+#include <cstdlib>
 #include <filesystem>
 #include <iostream>
 #include <map>
@@ -15,6 +16,7 @@
 
 #include "ctrlboard/io/BoardFile.h"
 #include "ctrlboard/io/KicadImport.h"
+#include "ctrlboard/mcp/Session.h"
 
 #include "ctrlboard/mcp/Server.h"
 
@@ -26,12 +28,15 @@ void printUsage(std::ostream& out) {
         << "  ctrlboard-cli mcp        Run the MCP server on stdin/stdout (for AI agents)\n"
         << "  ctrlboard-cli convert-kicad <folder or file>... -o <library.ctrllib>\n"
         << "                            Convert KiCad footprints (.kicad_mod) and symbols (.kicad_sym),\n"
-        << "                            found in the folders and below them, to one ctrlBOARD library\n"
+        << "                            found in the folders and below them, to one ctrlBOARD library.\n"
+        << "                            --field name=value        add a field to every part (repeatable)\n"
+        << "                            --only-used-footprints    leave out footprints no symbol uses\n"
         << "  ctrlboard-cli --version  Print the version\n";
 }
 
 // Converts every KiCad footprint and symbol under the given paths into one library file.
-int convertKicad(const std::vector<std::string>& inputs, const std::string& output) {
+int convertKicad(const std::vector<std::string>& inputs, const std::string& output,
+                 const std::map<std::string, std::string>& fields, bool onlyUsedFootprints) {
     namespace fs = std::filesystem;
     using namespace ctrlboard;
     std::vector<fs::path> files;
@@ -76,11 +81,8 @@ int convertKicad(const std::vector<std::string>& inputs, const std::string& outp
             ++failed;
         }
     }
-    std::vector<core::Footprint> footprintList;
-    for (auto& [name, footprint] : footprints) {
-        footprintList.push_back(std::move(footprint));
-    }
     std::vector<core::SymbolDef> symbolList;
+    std::map<std::string, bool> used;
     int withoutFootprint = 0;
     int unknownFootprint = 0;
     for (auto& [name, symbol] : symbols) {
@@ -88,7 +90,22 @@ int convertKicad(const std::vector<std::string>& inputs, const std::string& outp
             withoutFootprint += symbol.footprint.empty();
             unknownFootprint += !symbol.footprint.empty() && !footprints.count(symbol.footprint);
         }
+        used[symbol.footprint] = true;
+        // Fields given on the command line mark where the part comes from.
+        for (const auto& [key, value] : fields) {
+            symbol.fields.try_emplace(key, value);
+        }
         symbolList.push_back(std::move(symbol));
+    }
+    std::vector<core::Footprint> footprintList;
+    for (auto& [name, footprint] : footprints) {
+        if (onlyUsedFootprints && !used.count(name)) {
+            continue;
+        }
+        for (const auto& [key, value] : fields) {
+            footprint.fields.try_emplace(key, value);
+        }
+        footprintList.push_back(std::move(footprint));
     }
     try {
         io::writeTextFile(output, io::writeLibrary(footprintList, symbolList));
@@ -111,17 +128,36 @@ int main(int argc, char* argv[]) {
     if (command == "mcp") {
         // stdout carries protocol messages only; diagnostics go to stderr.
         std::ios::sync_with_stdio(false);
-        ctrlboard::mcp::Server server;
+        // The libraries that come with the program sit next to it.
+        ctrlboard::mcp::Session session;
+        std::error_code error;
+        const std::filesystem::path beside = std::filesystem::weakly_canonical(std::filesystem::path(argv[0]), error).parent_path() / "libraries";
+        if (const char* folder = std::getenv("CTRLBOARD_LIBRARIES")) {
+            session.loadLibraries(folder);
+        } else if (std::filesystem::is_directory(beside, error)) {
+            session.loadLibraries(beside.string());
+        }
+        ctrlboard::mcp::Server server(session);
         server.run(std::cin, std::cout);
         return 0;
     }
     if (command == "convert-kicad") {
         std::vector<std::string> inputs;
         std::string output;
+        std::map<std::string, std::string> fields;
+        bool onlyUsedFootprints = false;
         for (int i = 2; i < argc; ++i) {
             const std::string_view argument = argv[i];
             if (argument == "-o" && i + 1 < argc) {
                 output = argv[++i];
+            } else if (argument == "--field" && i + 1 < argc) {
+                const std::string pair = argv[++i];
+                const std::size_t equals = pair.find('=');
+                if (equals != std::string::npos) {
+                    fields[pair.substr(0, equals)] = pair.substr(equals + 1);
+                }
+            } else if (argument == "--only-used-footprints") {
+                onlyUsedFootprints = true;
             } else {
                 inputs.emplace_back(argument);
             }
@@ -130,7 +166,7 @@ int main(int argc, char* argv[]) {
             printUsage(std::cerr);
             return 2;
         }
-        return convertKicad(inputs, output);
+        return convertKicad(inputs, output, fields, onlyUsedFootprints);
     }
     if (command == "--version" || command == "-v") {
         std::cout << CTRLBOARD_VERSION << '\n';

@@ -19,6 +19,7 @@ struct SymbolPin {
     Point at;            // where a wire connects, relative to the symbol origin
     int angle = 0;       // direction from that point towards the body: 0, 90, 180 or 270
     Coord length = kSchematicGrid;
+    bool hidden = false;  // connects like any pin, but is not drawn (pins that must stay unconnected, extra ground pins)
 };
 
 struct SymbolGraphic {
@@ -35,6 +36,10 @@ struct SymbolDef {
     std::string name;             // "R", "ESP32-C6-MINI-1"
     std::string prefix = "U";     // references start with this: R, C, U, J
     std::string footprint;        // footprint new parts get, may be empty
+    std::string value;            // value new parts get, may be empty
+    // What is known about the part: manufacturer, mpn, datasheet, license
+    // and any other parameter. New parts start with a copy.
+    std::map<std::string, std::string> fields;
     bool power = false;           // a power symbol: its value is the name of the net it joins
     std::vector<SymbolPin> pins;
     std::vector<SymbolGraphic> graphics;
@@ -112,6 +117,10 @@ SchConnectivity findSchematicNets(const Schematic& schematic);
 // Symbols that are always there: R, C, L, D, LED, GND and PWR (a power
 // symbol whose value names the net: +3V3, +5V, VBUS).
 std::map<std::string, SymbolDef> builtinSymbols();
+
+// The pads a pin number stands for. KiCad writes one pin for several pads as
+// "[1,2,11,36-53]"; any other number stands for itself.
+std::vector<std::string> expandPinNumber(const std::string& number);
 
 // A rectangular symbol made from a list of pins, for parts that have no
 // drawn symbol. `side` of each pin is "left", "right", "top" or "bottom".

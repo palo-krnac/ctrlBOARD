@@ -4,7 +4,9 @@
 #include <map>
 #include <string>
 
+#include "ctrlboard/core/BasicLibrary.h"
 #include "ctrlboard/core/Board.h"
+#include "ctrlboard/core/Copper.h"
 #include "ctrlboard/core/Schematic.h"
 #include "ctrlboard/io/BoardFile.h"
 #include "ctrlboard/io/KicadImport.h"
@@ -191,19 +193,25 @@ TEST_CASE("The schematic is saved with the board, and symbols with the library")
 }
 
 TEST_CASE("KiCad symbols are imported with their pins and drawing") {
-    const std::string kicad = R"((kicad_symbol_lib (version 20231120) (generator "test")
+    const std::string kicad = R"kicad((kicad_symbol_lib (version 20231120) (generator "test")
       (symbol "Regulator" (pin_names (offset 0.254)) (exclude_from_sim no) (in_bom yes) (on_board yes)
         (property "Reference" "U" (at -3.81 3.175 0) (effects (font (size 1.27 1.27))))
         (property "Value" "Regulator" (at 0 3.175 0))
         (property "Footprint" "Package_TO_SOT_SMD:SOT-23" (at 0 5.715 0))
+        (property "Datasheet" "https://example.com/reg.pdf" (at 0 0 0))
+        (property "Manufacturer" "Example Semi" (at 0 0 0))
+        (property "Part Number" "REG1117" (at 0 0 0))
+        (property "Iout (A)" "0.8" (at 0 0 0))
+        (property "Automotive" "~" (at 0 0 0))
+        (property "ki_fp_filters" "SOT*" (at 0 0 0))
         (symbol "Regulator_0_1"
           (rectangle (start -5.08 1.905) (end 5.08 -5.08) (stroke (width 0.254) (type default)) (fill (type background)))
           (polyline (pts (xy -1 -1) (xy 0 -2) (xy 1 -1)) (stroke (width 0)) (fill (type none)))
-          (circle (center 0 0) (radius 0.5) (stroke (width 0)) (fill (type none))))
+          (circle (center 0 0) (radius 0.5) (stroke (width 0)) (fill (type outline))))
         (symbol "Regulator_1_1"
           (pin power_in line (at -7.62 0 0) (length 2.54) (name "VI" (effects (font (size 1.27 1.27)))) (number "3" (effects (font (size 1.27 1.27)))))
           (pin power_in line (at 0 -7.62 90) (length 2.54) (name "GND") (number "1"))
-          (pin power_out line (at 7.62 0 180) (length 2.54) (name "~") (number "2"))))
+          (pin power_out line (at 7.62 0 180) (length 2.54) hide (name "~") (number "2"))))
       (symbol "Regulator_3V3" (extends "Regulator")
         (property "Reference" "U" (at 0 0 0))
         (property "Footprint" "" (at 0 0 0)))
@@ -211,7 +219,7 @@ TEST_CASE("KiCad symbols are imported with their pins and drawing") {
         (property "Reference" "#PWR" (at 0 -6.35 0))
         (symbol "GND_0_1" (polyline (pts (xy 0 0) (xy 0 -1.27) (xy 1.27 -1.27)) (stroke (width 0)) (fill (type none))))
         (symbol "GND_1_1" (pin power_in line (at 0 0 270) (length 0) (name "GND") (number "1"))))
-    ))";
+    ))kicad";
     const std::vector<SymbolDef> symbols = io::importKicadSymbols(kicad);
     REQUIRE(symbols.size() == 3);
     const SymbolDef& regulator = symbols[0];
@@ -225,7 +233,19 @@ TEST_CASE("KiCad symbols are imported with their pins and drawing") {
     REQUIRE(regulator.pins[1].angle == 90);
     REQUIRE(regulator.pins[2].name.empty());  // "~" means no name
     REQUIRE(regulator.graphics.size() == 4);  // rectangle, two lines, circle
-    REQUIRE(regulator.graphics[0].filled);
+    // A body filled with the "background" colour is an ordinary body here;
+    // only a shape filled with the line colour is a filled one.
+    REQUIRE_FALSE(regulator.graphics[0].filled);
+    REQUIRE(regulator.graphics[3].filled);
+    REQUIRE(regulator.pins[0].hidden == false);
+    REQUIRE(regulator.pins[2].hidden);
+    // What the library says about the part comes along as fields.
+    REQUIRE(regulator.value == "Regulator");
+    REQUIRE(regulator.fields.at("datasheet") == "https://example.com/reg.pdf");
+    REQUIRE(regulator.fields.at("manufacturer") == "Example Semi");
+    REQUIRE(regulator.fields.at("mpn") == "REG1117");
+    REQUIRE(regulator.fields.at("Iout (A)") == "0.8");
+    REQUIRE(regulator.fields.count("ki_fp_filters") == 0);
 
     // A derived symbol has the drawing and the pins of its parent.
     REQUIRE(symbols[1].name == "Regulator_3V3");
@@ -266,4 +286,106 @@ TEST_CASE("The schematic becomes parts and nets on the board") {
     REQUIRE(svg.rfind("<svg", 0) == 0);
     REQUIRE(svg.find(">R1<") != std::string::npos);
     REQUIRE(svg.find(">+5V<") != std::string::npos);
+}
+
+TEST_CASE("One pin of a symbol can stand for several pads") {
+    REQUIRE(expandPinNumber("7") == std::vector<std::string>{"7"});
+    REQUIRE(expandPinNumber("A12") == std::vector<std::string>{"A12"});
+    REQUIRE(expandPinNumber("[1,2,11,36-39]") == std::vector<std::string>{"1", "2", "11", "36", "37", "38", "39"});
+    REQUIRE(expandPinNumber("[A1,B1]") == std::vector<std::string>{"A1", "B1"});
+
+    // A module with one ground pin drawn for three pads: all three get the net.
+    Schematic schematic;
+    SchSymbol module;
+    module.symbol = makeBoxSymbol("MOD", "U", {{"1", "IO", "left"}, {"[2,5-6]", "GND", "bottom"}});
+    module.reference = "U1";
+    module.footprint = "MOD";
+    schematic.symbols = {module};
+    schematic.labels = {{"GND", pinPosition(module, module.symbol.pins[1])}, {"IO", pinPosition(module, module.symbol.pins[0])}};
+    const io::Netlist netlist = io::schematicNetlist(schematic);
+    for (const io::NetlistNet& net : netlist.nets) {
+        if (net.name == "GND") {
+            REQUIRE(net.pins.size() == 3);
+            REQUIRE(net.pins[2].second == "6");
+        }
+    }
+}
+
+TEST_CASE("The basic library is there without any file") {
+    const std::map<std::string, Footprint> footprints = basicFootprints();
+    const std::map<std::string, SymbolDef> symbols = basicSymbols();
+    for (const char* name : {"R_0603", "C_0805", "LED_1206", "SOT-23", "SOT-223", "SOIC-8_3.9mm_P1.27mm", "TSSOP-20_4.4mm_P0.65mm",
+                             "QFN-32-1EP_5x5mm_P0.5mm_EP3.45x3.45mm", "PinHeader_1x04_P2.54mm", "PinHeader_2x05_P2.54mm",
+                             "MountingHole_3.2mm_M3", "TestPoint_Pad_D1.0mm"}) {
+        INFO(name);
+        REQUIRE(footprints.count(name) == 1);
+        REQUIRE(footprints.at(name).fields.at("license") == "CC0-1.0");
+    }
+    REQUIRE(footprints.at("SOIC-8_3.9mm_P1.27mm").pads.size() == 8);
+    // Pins run down the left side and up the right one: 1 top left, 8 top right.
+    const Footprint& soic = footprints.at("SOIC-8_3.9mm_P1.27mm");
+    REQUIRE(soic.pads[0].offset.x < 0);
+    REQUIRE(soic.pads[0].offset.y > 0);
+    REQUIRE(soic.pads[7].offset.x > 0);
+    REQUIRE(soic.pads[7].offset.y == soic.pads[0].offset.y);
+    REQUIRE(footprints.at("PinHeader_2x05_P2.54mm").pads.size() == 10);
+    REQUIRE(footprints.at("MountingHole_3.2mm_M3").pads[0].type == PadType::Mechanical);
+
+    // Every connector symbol has its footprint, with a pad for every pin.
+    for (const auto& [name, symbol] : symbols) {
+        if (symbol.power || symbol.footprint.empty()) {
+            continue;
+        }
+        INFO(name);
+        REQUIRE(footprints.count(symbol.footprint) == 1);
+        for (const SymbolPin& pin : symbol.pins) {
+            const auto& pads = footprints.at(symbol.footprint).pads;
+            REQUIRE(std::any_of(pads.begin(), pads.end(), [&](const Pad& pad) { return pad.name == pin.number; }));
+        }
+    }
+    REQUIRE(symbols.count("R") == 1);
+    REQUIRE(symbols.count("Conn_02x10") == 1);
+}
+
+TEST_CASE("A QFN footprint is worked out from its name and keeps its pads apart") {
+    Footprint qfn;
+    REQUIRE(makeQfnFootprint("QFN-32-1EP_5x5mm_P0.5mm_EP3.45x3.45mm", qfn));
+    REQUIRE(qfn.pads.size() == 33);
+    REQUIRE(qfn.pads[32].width == fromMm(3.45));
+    // Pad 1 is at the top of the left side, pad 9 at the left of the bottom side.
+    REQUIRE(qfn.pads[0].offset.x < 0);
+    REQUIRE(qfn.pads[0].offset.y == fromMm(1.75));
+    REQUIRE(qfn.pads[8].offset.y < 0);
+    REQUIRE(qfn.pads[8].offset.x == fromMm(-1.75));
+    // No two pads closer than 0.2 mm, the corners included.
+    for (std::size_t a = 0; a < qfn.pads.size(); ++a) {
+        for (std::size_t b = a + 1; b < qfn.pads.size(); ++b) {
+            INFO(qfn.pads[a].name << " and " << qfn.pads[b].name);
+            REQUIRE(distance(padShape(qfn, qfn.pads[a]), padShape(qfn, qfn.pads[b])) >= fromMm(0.2) - 1);
+        }
+    }
+    REQUIRE(makeQfnFootprint("WQFN-28-1EP_4x4mm_P0.4mm_EP2.7x2.7mm", qfn));
+    REQUIRE(qfn.pads.size() == 29);
+    REQUIRE_FALSE(makeQfnFootprint("SOIC-8", qfn));
+    REQUIRE_FALSE(makeQfnFootprint("QFN-30-1EP_5x5mm_P0.5mm_EP3x3mm", qfn));  // 30 pins do not go on four sides
+}
+
+TEST_CASE("Pictures follow the chosen colours and font") {
+    Schematic schematic;
+    schematic.symbols = {part("R", "R1", 0, 0)};
+    const std::string own = io::renderSchematicSvg(schematic);
+    REQUIRE(own.find("TGL 0-17") != std::string::npos);
+    REQUIRE(own.find(io::drawingStyle("ctrlboard").wire) != std::string::npos);
+
+    io::DrawingStyle classic = io::drawingStyle("classic");
+    classic.font = "Osifont";
+    const std::string other = io::renderSchematicSvg(schematic, classic);
+    REQUIRE(other.find("'Osifont'") != std::string::npos);
+    REQUIRE(other.find(classic.paper) != std::string::npos);
+    REQUIRE(other != own);
+
+    // An unknown id gives ctrlBOARD's own style; the two styles differ.
+    REQUIRE(io::drawingStyle("nothing").id == "ctrlboard");
+    REQUIRE(io::drawingStyle("classic").front != io::drawingStyle("ctrlboard").front);
+    REQUIRE(io::drawingStyleIds().size() == 2);
 }

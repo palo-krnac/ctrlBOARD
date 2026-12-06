@@ -9,6 +9,7 @@
 #include <QPainterPath>
 #include <QWheelEvent>
 
+#include "Appearance.h"
 #include "ctrlboard/core/Copper.h"
 #include "ctrlboard/core/Zones.h"
 
@@ -17,9 +18,6 @@ using namespace ctrlboard::core;
 namespace {
 
 constexpr double kSnapNm = 50'000;  // parts and track corners land on a 0.05 mm grid
-const QColor kCanvas(0x10, 0x14, 0x1a);
-const QColor kBoard(0x16, 0x30, 0x1f);
-const QColor kOutline(0xe8, 0xd4, 0x4d);
 
 QPointF mm(Vec2 p) { return {p.x / 1e6, p.y / 1e6}; }
 QPointF mm(Point p) { return {toMm(p.x), toMm(p.y)}; }
@@ -64,15 +62,7 @@ BoardView::BoardView(ctrlboard::mcp::Session& session, QWidget* parent) : QWidge
 }
 
 QColor BoardView::layerColour(int layer, int layers) {
-    static const QColor inner[] = {QColor(0xc2, 0xa0, 0x00), QColor(0x2e, 0x9e, 0x4f), QColor(0xb0, 0x5c, 0xc8),
-                                   QColor(0xd9, 0x7a, 0x1e)};
-    if (layer == 0) {
-        return QColor(0xd0, 0x31, 0x2d);
-    }
-    if (layer == layers - 1) {
-        return QColor(0x2f, 0x6f, 0xd6);
-    }
-    return inner[(layer - 1) % 4];
+    return Appearance::colour(Appearance::style().layer(layer, layers));
 }
 
 // ---- view ---------------------------------------------------------------------
@@ -528,8 +518,10 @@ void BoardView::routeFinish() {
 
 void BoardView::paintEvent(QPaintEvent*) {
     const Board& board = m_session.board;
+    const ctrlboard::io::DrawingStyle& style = Appearance::style();
+    const QColor canvas = Appearance::colour(style.canvas);
     QPainter painter(this);
-    painter.fillRect(rect(), kCanvas);
+    painter.fillRect(rect(), canvas);
     painter.setRenderHint(QPainter::Antialiasing);
 
     // Board coordinates: millimetres, Y up.
@@ -543,8 +535,8 @@ void BoardView::paintEvent(QPaintEvent*) {
         for (Point p : board.outline) {
             outline << mm(p);
         }
-        painter.setBrush(kBoard);
-        QPen pen(kOutline, 0);
+        painter.setBrush(Appearance::colour(style.board));
+        QPen pen(Appearance::colour(style.outline), 0);
         painter.setPen(pen);
         painter.drawPolygon(outline);
     }
@@ -590,7 +582,7 @@ void BoardView::paintEvent(QPaintEvent*) {
             continue;
         }
         const bool via = item.kind == CopperItem::Kind::Via;
-        QColor colour = via ? QColor(0xc8, 0xc8, 0xc8) : QColor(0xd9, 0xa5, 0x20);
+        QColor colour = Appearance::colour(via ? style.via : style.throughPad);
         if (m_highlightedNet > 0 && item.net != m_highlightedNet) {
             colour.setAlpha(120);
         }
@@ -599,15 +591,17 @@ void BoardView::paintEvent(QPaintEvent*) {
                                  : static_cast<double>(board.footprints[item.index].pads[item.padIndex].drill);
         if (drill > 0) {
             const Vec2 centre = {(item.shape.min().x + item.shape.max().x) / 2, (item.shape.min().y + item.shape.max().y) / 2};
-            drawShape(painter, Shape::circle(centre, drill / 2), kCanvas);
+            drawShape(painter, Shape::circle(centre, drill / 2), canvas);
         }
     }
     for (const Shape& hole : mechanicalHoles(board)) {
-        drawShape(painter, hole, kCanvas);
+        drawShape(painter, hole, canvas);
     }
 
     // Missing connections.
-    QPen airwire(QColor(255, 255, 255, 170), 0, Qt::DashLine);
+    QColor airwireColour = Appearance::colour(style.airwire);
+    airwireColour.setAlpha(170);
+    QPen airwire(airwireColour, 0, Qt::DashLine);
     painter.setPen(airwire);
     for (const Airwire& wire : findAirwires(board)) {
         painter.drawLine(mm(wire.from), mm(wire.to));
@@ -644,9 +638,8 @@ void BoardView::paintEvent(QPaintEvent*) {
     painter.restore();
 
     // Texts and marks are drawn in pixels, so they keep their size.
-    painter.setPen(QColor(0xf2, 0xf2, 0xf2));
-    QFont font = painter.font();
-    font.setPixelSize(static_cast<int>(std::clamp(m_scale * 0.9, 9.0, 16.0)));
+    painter.setPen(Appearance::colour(style.boardText));
+    const QFont font = Appearance::font(static_cast<int>(std::clamp(m_scale * 0.9, 9.0, 16.0)));
     painter.setFont(font);
     if (m_scale > 6) {
         for (const Footprint& footprint : board.footprints) {

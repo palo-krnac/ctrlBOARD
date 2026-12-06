@@ -17,6 +17,8 @@ add_library(ctrlboard_ui STATIC
   src/Icons.cpp
   src/Settings.h
   src/Settings.cpp
+  src/Appearance.h
+  src/Appearance.cpp
   src/Translator.h
   src/Translator.cpp
 )
@@ -32,11 +34,29 @@ target_link_libraries(ctrlboard_ui PUBLIC
   Qt6::Network
 )
 
+# Fonts dropped into resources/fonts are built into the program.
+file(GLOB CTRLBOARD_FONTS CONFIGURE_DEPENDS resources/fonts/*.ttf resources/fonts/*.otf)
+set(CTRLBOARD_FONTS_QRC "")
+if(CTRLBOARD_FONTS)
+  set(CTRLBOARD_FONTS_QRC ${CMAKE_CURRENT_BINARY_DIR}/fonts.qrc)
+  set(entries "")
+  foreach(font ${CTRLBOARD_FONTS})
+    get_filename_component(name ${font} NAME)
+    string(APPEND entries "    <file alias=\"${name}\">${font}</file>\n")
+  endforeach()
+  file(WRITE ${CTRLBOARD_FONTS_QRC} "<RCC>\n  <qresource prefix=\"/fonts\">\n${entries}  </qresource>\n</RCC>\n")
+endif()
+
 qt_add_executable(ctrlboard
   src/main.cpp
   resources/resources.qrc
+  ${CTRLBOARD_FONTS_QRC}
 )
 target_link_libraries(ctrlboard PRIVATE ctrlboard_ui)
+
+# The libraries that come with the program sit in a folder beside it.
+add_custom_command(TARGET ctrlboard POST_BUILD
+  COMMAND ${CMAKE_COMMAND} -E copy_directory ${CMAKE_SOURCE_DIR}/libraries $<TARGET_FILE_DIR:ctrlboard>/libraries)
 
 set_target_properties(ctrlboard PROPERTIES
   OUTPUT_NAME "ctrlBOARD"
@@ -55,6 +75,7 @@ if(CTRLBOARD_BUILD_TESTS)
     target_link_libraries(ctrlboard_ui_tests PRIVATE ctrlboard_ui Qt6::Test)
     add_test(NAME ctrlboard_ui_tests COMMAND ctrlboard_ui_tests)
     # No screen is needed: Qt draws into memory.
-    set_tests_properties(ctrlboard_ui_tests PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+    # The tests work with the built-in library only: the big ones take seconds to read.
+    set_tests_properties(ctrlboard_ui_tests PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen;CTRLBOARD_LIBRARIES=none")
   endif()
 endif()

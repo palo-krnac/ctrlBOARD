@@ -285,6 +285,9 @@ std::string renderSchematicSvg(const Schematic& schematic, const DrawingStyle& s
             }
         }
         for (const SymbolPin& pin : symbol.symbol.pins) {
+            if (pin.hidden) {
+                continue;
+            }
             // The pin line runs from where the wire joins towards the body.
             const Point from = pinPosition(symbol, pin);
             Point local = pin.at;
@@ -331,6 +334,9 @@ std::string renderSchematicSvg(const Schematic& schematic, const DrawingStyle& s
         }
         if (box) {
             for (const SymbolPin& pin : symbol.symbol.pins) {
+                if (pin.hidden) {
+                    continue;
+                }
                 // Name inside the body, number above the pin line.
                 Point inner = pin.at;
                 Point middle = pin.at;
@@ -358,9 +364,39 @@ std::string renderSchematicSvg(const Schematic& schematic, const DrawingStyle& s
 
     svg << "<g id=\"labels\" fill=\"" << style.label << "\" font-size=\"1.4\">\n";
     for (const SchLabel& label : schematic.labels) {
-        svg << "<circle cx=\"" << X(label.at.x) << "\" cy=\"" << Y(label.at.y) << "\" r=\"0.3\"/>\n"
-            << "<text x=\"" << number((static_cast<double>(label.at.x) - minX) / 1e6 + 0.5) << "\" y=\""
-            << number((maxY - static_cast<double>(label.at.y)) / 1e6 - 0.5) << "\">" << xml(label.net) << "</text>\n";
+        // A label on the end of a pin is written away from the symbol, so it
+        // does not run into the pin's own texts.
+        int away = -1;  // direction the text goes: 0 right, 90 up, 180 left, 270 down
+        for (const SchSymbol& symbol : schematic.symbols) {
+            for (const SymbolPin& pin : symbol.symbol.pins) {
+                if (pinPosition(symbol, pin) == label.at) {
+                    Point inner = pin.at;
+                    switch (((pin.angle % 360) + 360) % 360) {
+                        case 0: inner.x += kSchematicGrid; break;
+                        case 90: inner.y += kSchematicGrid; break;
+                        case 180: inner.x -= kSchematicGrid; break;
+                        default: inner.y -= kSchematicGrid; break;
+                    }
+                    const Point towards = symbolPoint(symbol, inner);
+                    away = towards.x > label.at.x ? 180 : towards.x < label.at.x ? 0 : towards.y > label.at.y ? 270 : 90;
+                }
+            }
+        }
+        const double x = (static_cast<double>(label.at.x) - minX) / 1e6;
+        const double y = (maxY - static_cast<double>(label.at.y)) / 1e6;
+        svg << "<circle cx=\"" << number(x) << "\" cy=\"" << number(y) << "\" r=\"0.3\"/>\n";
+        if (away == 180) {
+            svg << "<text text-anchor=\"end\" x=\"" << number(x - 0.6) << "\" y=\"" << number(y + 0.5) << "\">";
+        } else if (away == 0) {
+            svg << "<text x=\"" << number(x + 0.6) << "\" y=\"" << number(y + 0.5) << "\">";
+        } else if (away == 90) {
+            svg << "<text text-anchor=\"middle\" x=\"" << number(x) << "\" y=\"" << number(y - 0.7) << "\">";
+        } else if (away == 270) {
+            svg << "<text text-anchor=\"middle\" x=\"" << number(x) << "\" y=\"" << number(y + 1.8) << "\">";
+        } else {
+            svg << "<text x=\"" << number(x + 0.5) << "\" y=\"" << number(y - 0.5) << "\">";
+        }
+        svg << xml(label.net) << "</text>\n";
     }
     svg << "</g>\n</svg>\n";
     return svg.str();
@@ -393,17 +429,19 @@ std::string bomCsv(const Board& board) {
     });
 
     std::ostringstream out;
-    out << "Item,Quantity,References,Value,Footprint,Manufacturer,MPN,Supplier,Supplier PN,DNP\n";
+    out << "Item,Quantity,References,Value,Footprint,Manufacturer,MPN,Supplier,Supplier PN,Description,Datasheet,DNP\n";
     int item = 0;
     for (const Row& row : rows) {
         std::string references;
         for (const std::string& reference : row.references) {
             references += (references.empty() ? "" : " ") + reference;
         }
+        // Description and datasheet come from the first part of the group.
+        const Footprint& first = board.footprints[board.findFootprint(row.references.front())];
         out << ++item << ',' << row.references.size() << ',' << csv(references) << ',' << csv(std::get<1>(row.key)) << ','
             << csv(std::get<2>(row.key)) << ',' << csv(std::get<3>(row.key)) << ',' << csv(std::get<4>(row.key)) << ','
-            << csv(std::get<5>(row.key)) << ',' << csv(std::get<6>(row.key)) << ',' << (std::get<0>(row.key) ? "DNP" : "")
-            << '\n';
+            << csv(std::get<5>(row.key)) << ',' << csv(std::get<6>(row.key)) << ',' << csv(field(first, "description")) << ','
+            << csv(field(first, "datasheet")) << ',' << (std::get<0>(row.key) ? "DNP" : "") << '\n';
     }
     return out.str();
 }

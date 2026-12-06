@@ -4,6 +4,19 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ## Nevydané
 
+### Knižnice
+- Polia pri každej súčiastke (výrobca, objednávacie číslo, datasheet, parametre, licencia), dajú sa pridávať; nová súčiastka ich preberie zo symbolu.
+- Základná knižnica priamo v programe: čipové súčiastky, SOT, SOIC, TSSOP, QFN podľa názvu, kolíkové lišty, montážne otvory, konektory.
+- Pribalené knižnice Espressif a Würth Elektronik, prevedené z ich knižníc pre KiCad, s vyznačeným pôvodom, úpravou a licenciou.
+- `ctrlboard-cli convert-kicad` prevedie puzdrá a symboly z KiCadu do `.ctrllib`.
+- Import symbolov z KiCadu berie parametre súčiastky, skryté vývody a jeden vývod pre viac plôšok.
+- Hľadanie v knižniciach viacerými slovami, aj v parametroch.
+- Kusovník má stĺpce Popis a Datasheet.
+
+### Vzhľad
+- Vlastné farby výkresov, odlišné od iných programov; pôvodné ako voľba Classic.
+- Nastaviteľné písmo výkresov, predvolené TGL 0-17; okno Vzhľad.
+
 ### Schéma
 - Model schémy uložený spolu s doskou: súčiastky so symbolmi, vodiče, návestia, napájacie symboly.
 - Výpočet sietí: koniec vodiča na vodiči je spoj, kríženie nie; rovnaké návestia a napájacie symboly spájajú na diaľku.

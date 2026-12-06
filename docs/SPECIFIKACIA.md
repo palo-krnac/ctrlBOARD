@@ -1,6 +1,6 @@
 # ctrlBOARD: špecifikácia
 
-Verzia dokumentu: 0.5 (december 2026). Dokument sa mení spolu s programom.
+Verzia dokumentu: 0.6 (december 2026). Dokument sa mení spolu s programom.
 
 ## 1. Cieľ
 
@@ -30,6 +30,7 @@ Program patrí do rodiny s ctrl3D (strojársky CAD) a zdieľa s ním technológi
 - **Čitateľné súbory.** Doska aj knižnica sú textový JSON: dá sa porovnávať v Gite a číta ho aj iný program.
 - **Jazyk.** Zdrojový kód a texty okna po anglicky; slovenčina a ďalšie európske jazyky ako preklady (rovnaký systém ako ctrl3D).
 - **Ikony.** Tabler, čiernobiele.
+- **Vzhľad výkresov.** Vlastná paleta, ktorou sa program odlišuje od iných, a technické písmo TGL 0-17 ako predvolené; farby aj písmo sú nastaviteľné.
 
 ## 3. Model dosky
 
@@ -48,10 +49,14 @@ Pribudne (pozri plán): schéma, slepé a pochované prekovy, triedy sietí, dif
 
 ## 4. Knižnice
 
-- ctrlBOARD má **vlastný formát knižníc** (`.ctrllib`). Knižnice KiCadu sa **raz naimportujú** a ďalej žijú vo vlastnom formáte.
-- Importuje sa: puzdrá (`.kicad_mod`, priečinky `.pretty`) — hotové pre vývody; pribudne potlač, obrys súčiastky, symboly (`.kicad_sym`) a 3D modely (STEP, WRL) s posunom a otočením.
+- ctrlBOARD má **vlastný formát knižníc** (`.ctrllib`): puzdrá aj symboly v jednom súbore, jedna súčiastka na riadok.
+- **Polia súčiastky** sú voľné dvojice názov a obsah: výrobca, objednávacie číslo (mpn), dodávateľ, datasheet, popis, parametre, licencia, zdroj. Dajú sa pridávať v okne aj cez MCP. Nová súčiastka v schéme preberie polia svojho symbolu a nesie ich až do kusovníka.
+- **Základná knižnica** vzniká v programe výpočtom a je vždy k dispozícii. Rozmery plôšok sú typické; treba ich overiť podľa datasheetu.
+- **Knižnice výrobcov** sa prevádzajú z ich knižníc pre KiCad nástrojom `convert-kicad` a pribaľujú sa s vyznačeným pôvodom, úpravou a licenciou v poliach každej súčiastky. Teraz: Espressif a Würth Elektronik.
+- Z KiCadu sa prenesú vývody a plôšky, kresba symbolov, parametre, skryté vývody a zápis jedného vývodu pre viac plôšok. Pribudne potlač a obrys puzdier a 3D modely.
 - Editor puzdier a symbolov sa bude ovládať podobne, ako sú používatelia zvyknutí z KiCadu.
-- Súčiastka v knižnici nesie aj údaje pre kusovník: výrobca, MPN, dodávateľ a jeho objednávacie číslo.
+
+Známe obmedzenia: pribalené knižnice sa pri štarte čítajú celé (asi 3 sekundy); zaoblené a vlastné tvary plôšok sa berú ako obdĺžniky.
 
 ## 5. Autorouter
 

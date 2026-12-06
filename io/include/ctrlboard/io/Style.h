@@ -14,6 +14,9 @@ struct DrawingStyle {
     // Lettering of the drawings. When the font is not installed, the next
     // one a system has is used.
     std::string font = "TGL 0-17";
+    // Write only the font itself into pictures, without fallbacks. For
+    // renderers that do not understand a list of fonts.
+    bool singleFont = false;
 
     // Schematic.
     std::string paper;
