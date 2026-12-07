@@ -33,6 +33,7 @@
 
 #include "Appearance.h"
 #include "ctrlboard/core/Copper.h"
+#include "ctrlboard/core/StrokeFont.h"
 #include "ctrlboard/step/Step.h"
 
 using namespace ctrlboard::core;
@@ -66,6 +67,20 @@ QStringList padTypes() { return {LibraryEditor::tr("SMD"), LibraryEditor::tr("Th
 QStringList padShapes() { return {LibraryEditor::tr("Rectangle"), LibraryEditor::tr("Circle"), LibraryEditor::tr("Oval")}; }
 QStringList directions() { return {LibraryEditor::tr("Body to the right"), LibraryEditor::tr("Body above"), LibraryEditor::tr("Body to the left"), LibraryEditor::tr("Body below")}; }
 QStringList graphicKinds() { return {LibraryEditor::tr("Line"), LibraryEditor::tr("Rectangle"), LibraryEditor::tr("Circle")}; }
+// The drawing layers of a footprint, front and back: "F.SilkS", "B.SilkS", "F.Fab"...
+QStringList drawLayerChoices() {
+    QStringList names;
+    for (int layer = 0; layer <= static_cast<int>(DrawLayer::Margin); ++layer) {
+        for (bool back : {false, true}) {
+            names << QString::fromStdString(drawLayerName(static_cast<DrawLayer>(layer), back));
+        }
+    }
+    return names;
+}
+QStringList drawingKinds() {
+    return {LibraryEditor::tr("Line"), LibraryEditor::tr("Circle"), LibraryEditor::tr("Polygon"), LibraryEditor::tr("Text")};
+}
+
 QStringList yesNo() { return {LibraryEditor::tr("No"), LibraryEditor::tr("Yes")}; }
 
 QString mmText(Coord value) {
@@ -206,8 +221,21 @@ LibraryEditor::LibraryEditor(ctrlboard::mcp::Session& session, QWidget* parent) 
     for (int i = 0; i < 3; ++i) {
         auto* button = new QPushButton(QStringLiteral("+ ") + kinds[i], m_graphicsButtons);
         graphicButtons->addWidget(button);
-        connect(button, &QPushButton::clicked, this, [this, i] { addGraphic(static_cast<SymbolGraphic::Kind>(i)); });
+        connect(button, &QPushButton::clicked, this, [this, i] {
+            if (m_kind == Kind::Symbol) {
+                addGraphic(static_cast<SymbolGraphic::Kind>(i));
+            } else {
+                addDrawing(static_cast<Drawing>(i));  // the same order: line, rectangle, circle
+            }
+        });
     }
+    m_addText = new QPushButton(QStringLiteral("+ ") + tr("Text"), m_graphicsButtons);
+    m_addCourtyard = new QPushButton(tr("Courtyard"), m_graphicsButtons);
+    m_addCourtyard->setToolTip(tr("Draws the courtyard around the pads and the body, with 0.25 mm to spare"));
+    graphicButtons->addWidget(m_addText);
+    graphicButtons->addWidget(m_addCourtyard);
+    connect(m_addText, &QPushButton::clicked, this, [this] { addDrawing(Drawing::Text); });
+    connect(m_addCourtyard, &QPushButton::clicked, this, &LibraryEditor::makeCourtyard);
     auto* dropGraphic = new QPushButton(tr("Remove"), m_graphicsButtons);
     graphicButtons->addWidget(dropGraphic);
     m_fields = new QTableWidget(0, 2, right);
@@ -296,8 +324,12 @@ LibraryEditor::LibraryEditor(ctrlboard::mcp::Session& session, QWidget* parent) 
     connect(m_pattern, &QPushButton::clicked, this, [this] { m_kind == Kind::Footprint ? askPattern() : askBox(); });
     connect(dropGraphic, &QPushButton::clicked, this, [this] {
         const int row = m_graphics->currentRow();
-        if (row >= 0 && row < static_cast<int>(m_symbol.graphics.size())) {
+        if (m_kind == Kind::Symbol && row >= 0 && row < static_cast<int>(m_symbol.graphics.size())) {
             m_symbol.graphics.erase(m_symbol.graphics.begin() + row);
+            fillGraphics();
+            markChanged();
+        } else if (m_kind == Kind::Footprint && row >= 0 && row < static_cast<int>(m_footprint.graphics.size())) {
+            m_footprint.graphics.erase(m_footprint.graphics.begin() + row);
             fillGraphics();
             markChanged();
         }
@@ -331,6 +363,9 @@ LibraryEditor::LibraryEditor(ctrlboard::mcp::Session& session, QWidget* parent) 
             m_fields->insertRow(m_fields->rowCount());
             m_loading = false;
         }
+    });
+    connect(m_graphics, &QTableWidget::currentCellChanged, this, [this](int row) {
+        m_canvas->setSelectedGraphic(m_kind == Kind::Footprint ? row : -1);
     });
     connect(m_rows, &QTableWidget::currentCellChanged, this, [this](int row) {
         if (!m_loading) {
@@ -366,10 +401,12 @@ void LibraryEditor::setKind(Kind kind) {
         widget->setVisible(!symbol);
     }
     for (QWidget* widget : std::initializer_list<QWidget*>{m_prefixLabel, m_prefix, m_footprintLabel, m_symbolFootprint, m_chooseFootprint,
-                                                           m_partState, m_valueLabel,
-                                                           m_value, m_graphicsLabel, m_graphics, m_graphicsButtons}) {
+                                                           m_partState, m_valueLabel, m_value}) {
         widget->setVisible(symbol);
     }
+    m_addText->setVisible(!symbol);
+    m_addCourtyard->setVisible(!symbol);
+    m_graphicsLabel->setText(symbol ? tr("Drawing") : tr("Drawing on the layers: silkscreen, fabrication, courtyard..."));
     m_pattern->setText(symbol ? tr("Box from a pin list...") : tr("Pads in a pattern..."));
 
     m_loading = true;
@@ -394,6 +431,13 @@ void LibraryEditor::setKind(Kind kind) {
         m_rows->setItemDelegateForColumn(2, new ChoiceDelegate(padShapes(), m_rows));
         m_rows->setItemDelegateForColumn(4, new QStyledItemDelegate(m_rows));
         m_rows->setItemDelegateForColumn(6, new QStyledItemDelegate(m_rows));
+        m_graphics->setColumnCount(10);
+        m_graphics->setHorizontalHeaderLabels({tr("Layer"), tr("Kind"), QStringLiteral("X1"), QStringLiteral("Y1"), QStringLiteral("X2"), QStringLiteral("Y2"),
+                                               tr("Radius"), tr("Width"), tr("Text"), tr("Size")});
+        m_graphics->setItemDelegateForColumn(0, new ChoiceDelegate(drawLayerChoices(), m_graphics));
+        m_graphics->setItemDelegateForColumn(1, new ChoiceDelegate(drawingKinds(), m_graphics));
+        m_graphics->setItemDelegateForColumn(6, new QStyledItemDelegate(m_graphics));
+        m_graphics->horizontalHeader()->setSectionResizeMode(QHeaderView::ResizeToContents);
     }
     m_rows->horizontalHeader()->setSectionResizeMode(QHeaderView::ResizeToContents);
     m_loading = false;
@@ -687,13 +731,37 @@ void LibraryEditor::fillRows() {
 
 void LibraryEditor::fillGraphics() {
     m_loading = true;
-    m_graphics->setRowCount(m_kind == Kind::Symbol ? static_cast<int>(m_symbol.graphics.size()) : 0);
-    for (int row = 0; row < m_graphics->rowCount(); ++row) {
-        const SymbolGraphic& graphic = m_symbol.graphics[row];
-        const QString values[7] = {graphicKinds()[static_cast<int>(graphic.kind)], mmText(graphic.a.x), mmText(graphic.a.y), mmText(graphic.b.x),
-                                   mmText(graphic.b.y), mmText(graphic.radius), yesNo()[graphic.filled ? 1 : 0]};
-        for (int column = 0; column < 7; ++column) {
-            m_graphics->setItem(row, column, new QTableWidgetItem(values[column]));
+    if (m_kind == Kind::Symbol) {
+        m_graphics->setRowCount(static_cast<int>(m_symbol.graphics.size()));
+        for (int row = 0; row < m_graphics->rowCount(); ++row) {
+            const SymbolGraphic& graphic = m_symbol.graphics[row];
+            const QString values[7] = {graphicKinds()[static_cast<int>(graphic.kind)], mmText(graphic.a.x), mmText(graphic.a.y), mmText(graphic.b.x),
+                                       mmText(graphic.b.y), mmText(graphic.radius), yesNo()[graphic.filled ? 1 : 0]};
+            for (int column = 0; column < 7; ++column) {
+                m_graphics->setItem(row, column, new QTableWidgetItem(values[column]));
+            }
+        }
+    } else {
+        // What is drawn on the layers of the footprint. The corners of a polygon are kept as they are.
+        m_graphics->setRowCount(static_cast<int>(m_footprint.graphics.size()));
+        for (int row = 0; row < m_graphics->rowCount(); ++row) {
+            const FootprintGraphic& graphic = m_footprint.graphics[row];
+            const bool line = graphic.kind == FootprintGraphic::Kind::Line;
+            const bool polygon = graphic.kind == FootprintGraphic::Kind::Polygon;
+            const bool text = graphic.kind == FootprintGraphic::Kind::Text;
+            const QString values[10] = {QString::fromStdString(drawLayerName(graphic.layer, graphic.back)),
+                                        drawingKinds()[static_cast<int>(graphic.kind)],
+                                        polygon ? QString() : mmText(graphic.a.x),
+                                        polygon ? QString() : mmText(graphic.a.y),
+                                        line ? mmText(graphic.b.x) : QString(),
+                                        line ? mmText(graphic.b.y) : QString(),
+                                        graphic.kind == FootprintGraphic::Kind::Circle ? mmText(graphic.radius) : QString(),
+                                        mmText(graphic.width),
+                                        text ? QString::fromStdString(graphic.text) : polygon ? tr("%1 corners").arg(graphic.points.size()) : QString(),
+                                        text ? mmText(graphic.size) : QString()};
+            for (int column = 0; column < 10; ++column) {
+                m_graphics->setItem(row, column, new QTableWidgetItem(values[column]));
+            }
         }
     }
     m_loading = false;
@@ -737,6 +805,29 @@ void LibraryEditor::readTables() {
             pad.height = std::max<Coord>(0, mmValue(m_rows, row, 6));
             pad.rotation = cell(m_rows, row, 7).replace(',', '.').toDouble();
             pad.drill = std::max<Coord>(0, mmValue(m_rows, row, 8));
+        }
+        // The drawings: what the table does not show of one (the corners of a polygon, a filled circle) stays.
+        m_footprint.graphics.resize(static_cast<std::size_t>(m_graphics->rowCount()));
+        for (int row = 0; row < m_graphics->rowCount(); ++row) {
+            FootprintGraphic& graphic = m_footprint.graphics[row];
+            parseDrawLayer(cell(m_graphics, row, 0).toStdString(), graphic.layer, graphic.back);
+            const auto kind = static_cast<FootprintGraphic::Kind>(choice(m_graphics, row, 1, drawingKinds()));
+            if (kind == FootprintGraphic::Kind::Polygon && graphic.kind != FootprintGraphic::Kind::Polygon && graphic.points.size() < 3) {
+                continue;  // a line or a circle cannot be turned into a polygon here: it has no corners
+            }
+            graphic.kind = kind;
+            graphic.width = std::max<Coord>(0, mmValue(m_graphics, row, 7));
+            if (kind != FootprintGraphic::Kind::Polygon) {
+                graphic.a = {mmValue(m_graphics, row, 2), mmValue(m_graphics, row, 3)};
+            }
+            if (kind == FootprintGraphic::Kind::Line) {
+                graphic.b = {mmValue(m_graphics, row, 4), mmValue(m_graphics, row, 5)};
+            } else if (kind == FootprintGraphic::Kind::Circle) {
+                graphic.radius = std::max<Coord>(0, mmValue(m_graphics, row, 6));
+            } else if (kind == FootprintGraphic::Kind::Text) {
+                graphic.text = cell(m_graphics, row, 8).toStdString();
+                graphic.size = std::max<Coord>(fromMm(0.3), mmValue(m_graphics, row, 9));
+            }
         }
     } else {
         m_symbol.name = m_name->text().trimmed().toStdString();
@@ -823,6 +914,106 @@ void LibraryEditor::addGraphic(SymbolGraphic::Kind kind) {
         graphic.b = {kSchematicGrid, kSchematicGrid};
     }
     m_symbol.graphics.push_back(graphic);
+    fillGraphics();
+    markChanged();
+    m_canvas->fit();
+}
+
+void LibraryEditor::addDrawing(Drawing drawing) {
+    // On the layer of the row that is marked; the silkscreen of the front when none is.
+    FootprintGraphic graphic;
+    const int row = m_graphics->currentRow();
+    if (row >= 0 && row < static_cast<int>(m_footprint.graphics.size())) {
+        graphic.layer = m_footprint.graphics[row].layer;
+        graphic.back = m_footprint.graphics[row].back;
+    }
+    graphic.width = fromMm(graphic.layer == DrawLayer::Courtyard ? 0.05 : graphic.layer == DrawLayer::Fabrication ? 0.1 : 0.12);
+    // As large as the pads, so it is seen at once.
+    double reach = 1e6;
+    for (const Pad& pad : m_footprint.pads) {
+        const Shape shape = padShape(m_footprint, pad);
+        reach = std::max({reach, std::abs(shape.min().x), std::abs(shape.max().x), std::abs(shape.min().y), std::abs(shape.max().y)});
+    }
+    const Coord r = static_cast<Coord>(std::llround(reach / 50'000)) * 50'000 + fromMm(0.3);
+    switch (drawing) {
+        case Drawing::Line:
+            graphic.a = {-r, r};
+            graphic.b = {r, r};
+            m_footprint.graphics.push_back(graphic);
+            break;
+        case Drawing::Rectangle: {
+            const Point corners[5] = {{-r, -r}, {r, -r}, {r, r}, {-r, r}, {-r, -r}};
+            for (int i = 0; i < 4; ++i) {
+                graphic.a = corners[i];
+                graphic.b = corners[i + 1];
+                m_footprint.graphics.push_back(graphic);
+            }
+            break;
+        }
+        case Drawing::Circle:
+            graphic.kind = FootprintGraphic::Kind::Circle;
+            graphic.radius = r;
+            m_footprint.graphics.push_back(graphic);
+            break;
+        case Drawing::Text:
+            graphic.kind = FootprintGraphic::Kind::Text;
+            graphic.text = "${REFERENCE}";
+            graphic.size = fromMm(1.0);
+            graphic.width = fromMm(0.15);
+            graphic.a = {0, r + fromMm(1.0)};
+            m_footprint.graphics.push_back(graphic);
+            break;
+    }
+    fillGraphics();
+    m_graphics->setCurrentCell(m_graphics->rowCount() - 1, 0);
+    markChanged();
+    m_canvas->fit();
+}
+
+void LibraryEditor::makeCourtyard() {
+    // Around the pads and the body drawn on the fabrication layer, rounded up to 0.05 mm.
+    double minX = 1e300, minY = 1e300, maxX = -1e300, maxY = -1e300;
+    const auto include = [&](double x, double y) {
+        minX = std::min(minX, x), maxX = std::max(maxX, x);
+        minY = std::min(minY, y), maxY = std::max(maxY, y);
+    };
+    for (const Pad& pad : m_footprint.pads) {
+        const Shape shape = padShape(m_footprint, pad);
+        include(shape.min().x, shape.min().y);
+        include(shape.max().x, shape.max().y);
+    }
+    for (const FootprintGraphic& graphic : m_footprint.graphics) {
+        if (graphic.layer != DrawLayer::Fabrication || graphic.back || graphic.kind == FootprintGraphic::Kind::Text) {
+            continue;
+        }
+        const double r = static_cast<double>(graphic.kind == FootprintGraphic::Kind::Circle ? graphic.radius : 0);
+        if (graphic.kind == FootprintGraphic::Kind::Polygon) {
+            for (Point p : graphic.points) include(static_cast<double>(p.x), static_cast<double>(p.y));
+        } else {
+            include(static_cast<double>(graphic.a.x) - r, static_cast<double>(graphic.a.y) - r);
+            include(static_cast<double>(graphic.a.x) + r, static_cast<double>(graphic.a.y) + r);
+            if (graphic.kind == FootprintGraphic::Kind::Line) include(static_cast<double>(graphic.b.x), static_cast<double>(graphic.b.y));
+        }
+    }
+    if (minX > maxX) {
+        return;
+    }
+    const double room = 250'000, step = 50'000;
+    const Coord left = static_cast<Coord>(std::floor((minX - room) / step) * step), right = static_cast<Coord>(std::ceil((maxX + room) / step) * step);
+    const Coord bottom = static_cast<Coord>(std::floor((minY - room) / step) * step), top = static_cast<Coord>(std::ceil((maxY + room) / step) * step);
+    // The courtyard there was is replaced.
+    m_footprint.graphics.erase(std::remove_if(m_footprint.graphics.begin(), m_footprint.graphics.end(),
+                                              [](const FootprintGraphic& graphic) { return graphic.layer == DrawLayer::Courtyard && !graphic.back; }),
+                               m_footprint.graphics.end());
+    const Point corners[5] = {{left, bottom}, {right, bottom}, {right, top}, {left, top}, {left, bottom}};
+    for (int i = 0; i < 4; ++i) {
+        FootprintGraphic line;
+        line.layer = DrawLayer::Courtyard;
+        line.a = corners[i];
+        line.b = corners[i + 1];
+        line.width = fromMm(0.05);
+        m_footprint.graphics.push_back(line);
+    }
     fillGraphics();
     markChanged();
     m_canvas->fit();
@@ -1029,6 +1220,11 @@ void PartCanvas::setSymbolMode(bool symbol) {
     fit();
 }
 
+void PartCanvas::setSelectedGraphic(int index) {
+    m_selectedGraphic = index;
+    update();
+}
+
 void PartCanvas::setSelected(int index) {
     m_selected = index;
     update();
@@ -1067,6 +1263,17 @@ void PartCanvas::fit() {
             const Shape shape = padShape(m_footprint, pad);
             include(shape.min().x, shape.min().y);
             include(shape.max().x, shape.max().y);
+        }
+        for (const FootprintGraphic& graphic : m_footprint.graphics) {
+            if (graphic.kind == FootprintGraphic::Kind::Polygon) {
+                for (Point p : graphic.points) include(static_cast<double>(p.x), static_cast<double>(p.y));
+                continue;
+            }
+            const double r = static_cast<double>(graphic.kind == FootprintGraphic::Kind::Circle ? graphic.radius
+                                                 : graphic.kind == FootprintGraphic::Kind::Text ? graphic.size : 0);
+            include(static_cast<double>(graphic.a.x) - r, static_cast<double>(graphic.a.y) - r);
+            include(static_cast<double>(graphic.a.x) + r, static_cast<double>(graphic.a.y) + r);
+            if (graphic.kind == FootprintGraphic::Kind::Line) include(static_cast<double>(graphic.b.x), static_cast<double>(graphic.b.y));
         }
     }
     m_centreX = (minX + maxX) / 2e6;
@@ -1227,6 +1434,47 @@ void PartCanvas::paintEvent(QPaintEvent*) {
     painter.translate(width() / 2.0, height() / 2.0);
     painter.scale(m_scale, -m_scale);
     painter.translate(-m_centreX, -m_centreY);
+    // What is drawn on the layers, under the pads; the drawing marked in the table stands out.
+    for (std::size_t i = 0; i < m_footprint.graphics.size(); ++i) {
+        const FootprintGraphic& graphic = m_footprint.graphics[i];
+        QColor colour = Appearance::colour(graphic.layer == DrawLayer::Silkscreen ? (graphic.back ? style.silkBack : style.silk)
+                                           : graphic.layer == DrawLayer::Fabrication ? style.fab
+                                           : graphic.layer == DrawLayer::Courtyard ? style.courtyard : style.drawing);
+        if (graphic.back) {
+            colour.setAlpha(150);
+        }
+        if (static_cast<int>(i) == m_selectedGraphic) {
+            colour = kAccent;
+        }
+        const QPen pen(colour, std::max(toMm(graphic.width), 0.04), Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin);
+        const auto at = [](Point p) { return QPointF(toMm(p.x), toMm(p.y)); };
+        painter.setPen(pen);
+        painter.setBrush(Qt::NoBrush);
+        switch (graphic.kind) {
+            case FootprintGraphic::Kind::Line: painter.drawLine(at(graphic.a), at(graphic.b)); break;
+            case FootprintGraphic::Kind::Circle:
+                painter.setBrush(graphic.filled ? QBrush(colour) : QBrush(Qt::NoBrush));
+                painter.drawEllipse(at(graphic.a), toMm(graphic.radius), toMm(graphic.radius));
+                break;
+            case FootprintGraphic::Kind::Polygon: {
+                QPolygonF polygon;
+                for (Point p : graphic.points) polygon << at(p);
+                painter.setBrush(graphic.filled ? QBrush(colour) : QBrush(Qt::NoBrush));
+                painter.drawPolygon(polygon);
+                break;
+            }
+            case FootprintGraphic::Kind::Text: {
+                // As it will be printed: with strokes. The reference and the value stand for themselves.
+                const std::string text = graphic.text == "${REFERENCE}" ? "REF" : graphic.text == "${VALUE}" ? "VALUE" : graphic.text;
+                const Coord size = graphic.size > 0 ? graphic.size : fromMm(1.0);
+                painter.setPen(QPen(colour, toMm(textPenWidth(graphic)), Qt::SolidLine, Qt::RoundCap));
+                for (const auto& [from, to] : textStrokes(text, graphic.a, size, graphic.rotation)) {
+                    from == to ? painter.drawPoint(at(from)) : painter.drawLine(at(from), at(to));
+                }
+                break;
+            }
+        }
+    }
     for (std::size_t i = 0; i < m_footprint.pads.size(); ++i) {
         const Pad& pad = m_footprint.pads[i];
         const Shape shape = padShape(m_footprint, pad);
