@@ -9,7 +9,7 @@ doska má Ethernet (CH390H), CAN, RS-485, FRAM, RTC, ADS1115 a napájanie 6 – 
 | Súbor | Obsah |
 |---|---|
 | [SPECIFIKACIA.md](SPECIFIKACIA.md) | špecifikácia: vývody líšt, priradenie GPIO, súčiastky, nosná doska |
-| `ctrl32-eval-s3.ctrlboard` | doska S3: kreslená schéma (96 súčiastok, 86 spojov) a rozmiestnenie všetkých súčiastok |
+| `ctrl32-eval-s3.ctrlboard` | doska S3: kreslená schéma (96 súčiastok, 86 spojov) a rozmiestnenie všetkých súčiastok na hornej strane |
 | [ctrl32-eval-s3-schema.svg](ctrl32-eval-s3-schema.svg) | schéma dosky S3 |
 | [ctrl32-eval-s3-bom.csv](ctrl32-eval-s3-bom.csv) | zoznam súčiastok |
 | `ctrl32-eval-s3-3d.png`, `ctrl32-eval-s3-top.png` | obrázky z 3D pohľadu |
@@ -29,15 +29,24 @@ Stav dosky S3 (7. 12. 2026):
   plôšky na doske. Model RTC je puzdro C7 výrobcu Micro Crystal (z knižnice KiCad),
   model Qwiic je od výrobcu JST
 - puzdrá majú potlač, obrys súčiastky a dvor; budiče, FRAM, tlačidlá a prepojky sú puzdrá z knižnice KiCad
-- všetkých 96 súčiastok je na doske a dvory sa neprekrývajú. Hore ostalo to, na čo treba dosiahnuť
-  alebo čo treba vidieť: USB-C, tlačidlá RESET a BOOT, obe LED, anténny konektor s prispôsobením, Qwiic,
-  procesor, Ethernet, zdroj a budič CAN. Dole, medzi lištami, je 75 súčiastok: ADS1115, budič RS-485,
-  FRAM, RTC a drobné súčiastky, každá čo najbližšie k vývodom, ku ktorým patrí
-- spoje na doske ešte nie sú. Autorouter programu na tejto hustote zatiaľ prepojí 56 z 86 sietí
-  (215 z 278 spojení) pri pravidlách 0,1/0,127 mm a prekove 0,4/0,2 mm, takže polovičatý výsledok
+- doska je jednostranná: všetkých 96 súčiastok je hore, medzi lištami; spodná strana je voľná (sú na nej len
+  kolíkové lišty). Aby sa to zmestilo, sedem súčiastok má menšie puzdro: budič RS-485 THVD1420DRLR (SOT-583),
+  ADS1115IRUGR (X2QFN-10), USBLC6-2P6 (SOT-666), diódy PMEG6010CEJ (SOD-323F) a oba kryštály 2,0 × 1,6 mm.
+  Odpory a kondenzátory ostali 0402
+- súčiastky sú natesno: okolo plôšok a tela každej je 0,075 mm, teda medzi dvoma susedmi najmenej 0,15 mm.
+  Plôšky sa nedotýkajú a pravidlo izolačnej vzdialenosti 0,1 mm sedí, ale dvory puzdier sa prekrývajú
+  (kontrola hlási 199 prekrytí dvorov a 105 potlačí cez plôšku) – pri osadzovaní to treba prebrať s výrobcom
+- rozmiestnenie robí skript: veľké súčiastky majú miesto dané, ostatné si jedna po druhej hľadajú miesto
+  s najkratšími spojmi k vývodom, ku ktorým patria
+- spoje na doske ešte nie sú. Autorouter programu na tejto hustote prepojí 39 z 86 sietí
+  (183 z 278 spojení) pri pravidlách 0,1/0,127 mm a prekove 0,4/0,2 mm, takže polovičatý výsledok
   v súbore nie je
+- čo treba pred výrobou overiť: THVD1420 znesie na zbernici ±16 V (pôvodný THVD2410 ±70 V), ochranu drží
+  len TVS D11; kryštál 40 MHz musí mať toleranciu, akú žiada ESP32-S3 (±10 ppm), a záťažovú kapacitu
+  kryštálu 25 MHz (C20885028) som neoveril; ADS1115IRUGR nemá doplnené číslo LCSC
 
-Skripty v `mcp/`: `python3 s3draw.py` nakreslí schému a zostaví dosku, `python3 s3place.py` rozmiestni súčiastky. Potrebuje
+Skripty v `mcp/`: `python3 s3draw.py` nakreslí schému a zostaví dosku, `python3 s3small.py` vymení sedem súčiastok za menšie puzdrá
+(priečinok s puzdrami a modelmi STEP v premennej `SMALL_PARTS`), `python3 s3place.py` rozmiestni súčiastky. Potrebuje
 `ctrlboard-cli` (premenná `CTRLBOARD_CLI`), puzdrá KiCad (`KICAD_FOOTPRINTS`), modely KiCad packages3D (`KICAD_3D`)
 a knižnicu KiCad-Library (`CTRL_LIBRARY`).
 
