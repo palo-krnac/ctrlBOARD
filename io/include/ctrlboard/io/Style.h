@@ -48,6 +48,7 @@ struct DrawingStyle {
     // Bodies are tinted by the kind of part (passives, chips, connectors,
     // diodes, transistors), so a sheet reads at a glance.
     bool tintByKind = false;
+    std::string bus = "#0a6cf0";  // a group of wires drawn as one thick line
 
     const std::string& layer(int layer, int layers) const {
         return layer == 0 ? front : layer == layers - 1 ? back : inner[(layer - 1) % 4];

@@ -1,10 +1,11 @@
 def block_power(ox,oy):
     o=lambda x,y:(ox+x,oy+y)
     G='GND'; V='+3V3'
+    glevel(oy-8)
     lab(o(0,0),'VIN'); seg(o(0,0),o(3,0))
     vpart('SMF28A','SMF33A',o(3,0),'VIN',G,'SOD-123FL',prefix='D',rot=90); gnd(o(3,-3))
     seg(o(3,0),o(8,0)); _,k=hpart('D','SS16 60V 1A',o(8,0),'VIN','VSYS',rot=180)
-    lab(o(0,-7),'VBUS'); seg(o(0,-7),o(8,-7)); _,k2=hpart('D','SS16 60V 1A',o(8,-7),'VBUS','VSYS',rot=180)
+    lab(o(0,-11),'VBUS'); seg(o(0,-11),o(8,-11)); _,k2=hpart('D','SS16 60V 1A',o(8,-11),'VBUS','VSYS',rot=180)
     seg(k2,k)
     rail(oy,[k[0],ox+16,ox+22,ox+28,ox+35])
     shunt('C','2.2uF 100V',o(16,0),'VSYS','C_1206'); shunt('C','100nF 100V',o(22,0),'VSYS','C_0603')
