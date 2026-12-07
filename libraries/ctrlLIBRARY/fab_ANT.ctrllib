@@ -1,0 +1,13 @@
+{
+ "format": "ctrlboard-library",
+ "version": 1,
+ "units": "nm",
+ "footprints": [
+  {"fields":{"source":"ctrlLIBRARY, fab_ANT"},"name":"ANT_0603","pads":[{"at":[610000,0],"name":"1","rotation":90.0,"shape":"rect","size":[650000,230000],"type":"smd"},{"at":[0,-200000],"name":"2","shape":"rect","size":[550000,250000],"type":"smd"},{"at":[0,200000],"name":"3","shape":"rect","size":[550000,250000],"type":"smd"},{"at":[-610000,0],"name":"4","rotation":90.0,"shape":"rect","size":[650000,230000],"type":"smd"}]},
+  {"fields":{"source":"ctrlLIBRARY, fab_ANT"},"model":"U.FL_Hirose_U.FL-R-SMT-1_Vertical.step","name":"U.FL_Hirose_U.FL-R-SMT-1_Vertical","pads":[{"at":[-1530000,0],"name":"1","shape":"rect","size":[1050000,1000000],"type":"smd"},{"at":[-5000,1475000],"name":"2","shape":"rect","size":[2200000,1050000],"type":"smd"},{"at":[-5000,-1475000],"name":"2","shape":"rect","size":[2200000,1050000],"type":"smd"}]}
+ ],
+ "symbols": [
+  {"fields":{"Mouser":"810-ANT016008LCS2442MA2","Type":"ANT016008LCS2442MA2","datasheet":"https://jlcpcb.com/api/file/downloadByFileSystemAccessId/8588910097313771520","description":"3 Chip Antenna 2.5dBi 2.4GHz 0603 Antennas ROHS","keywords":"ANT016008LCS2442MA2","manufacturer":"TDK","source":"ctrlLIBRARY, fab_ANT","supplier_pn":"C209892"},"footprint":"ANT_0603","graphics":[{"filled":false,"rect":[-8636000,6857900,6350000,-8889900]}],"name":"ANT","pins":[{"angle":180,"at":[8890000,5080000],"length":2540000,"name":"Radiator","number":"1"},{"angle":180,"at":[8890000,1270000],"length":2540000,"name":"Dummy_pad_1","number":""},{"angle":180,"at":[8890000,-2540000],"length":2540000,"name":"Dummy_pad_1","number":""},{"angle":180,"at":[8890000,-6350000],"length":2540000,"name":"Feedpoint","number":"4"}],"prefix":"ANT","value":"ANT016008LCS2442MA2"},
+  {"fields":{"Mouser":"798-U.FL-R-SMT-110","Type":"U.FL-R-SMT-1(80)","datasheet":"https://jlcpcb.com/api/file/downloadByFileSystemAccessId/8588893499974963200","description":"1 Inner pin IPEX Board-End 1.25mm -40℃~+90℃ 6GHz 50Ω 2mm SMD Coaxial Connectors (RF) ROHS","keywords":"U.FL-R-SMT-1(80)","manufacturer":"HRS(Hirose)","source":"ctrlLIBRARY, fab_ANT","supplier_pn":"C88374"},"footprint":"U.FL_Hirose_U.FL-R-SMT-1_Vertical","graphics":[{"line":[-2540000,0,-508000,0]},{"line":[1778000,0,222000,-1807900]},{"line":[222000,-1807900,-1778000,-508000]},{"line":[-1778000,508000,222100,1808400]},{"line":[222100,1808400,1778000,0]},{"circle":[0,0,508000],"filled":false},{"line":[0,-2540000,0,-1778000]}],"name":"Connector_coaxial","pins":[{"angle":0,"at":[-5080000,0],"length":2540000,"name":"In","number":"1"},{"angle":90,"at":[0,-5080000],"length":2540000,"name":"Ext","number":"2"}],"prefix":"U","value":"U.FL-R-SMT-1(80)"}
+ ]
+}

@@ -1,0 +1,11 @@
+{
+ "format": "ctrlboard-library",
+ "version": 1,
+ "units": "nm",
+ "footprints": [
+  {"fields":{"source":"ctrlLIBRARY, fab_PS"},"model":"AMEM5-277HAVZ.step","name":"AMEM5-5S277HAVZ","pads":[{"at":[-10160000,10160000],"drill":1300000,"name":"1","shape":"circle","size":[2600000,2600000],"type":"through_hole"},{"at":[-10160000,5080000],"drill":1300000,"name":"2","shape":"circle","size":[2600000,2600000],"type":"through_hole"},{"at":[10160000,0],"drill":1300000,"name":"4","shape":"circle","size":[2600000,2600000],"type":"through_hole"},{"at":[10160000,10160000],"drill":1300000,"name":"5","shape":"circle","size":[2600000,2600000],"type":"through_hole"}]}
+ ],
+ "symbols": [
+  {"fields":{"datasheet":"https://www.tme.eu/Document/9c42fdddb467e5046661a926e42863dd/amem5-277havz.pdf","description":"5V AIMTEC 5W ACDC Converters","keywords":"5V 5W AC-DC module power supply","source":"ctrlLIBRARY, fab_PS"},"footprint":"AMEM5-5S277HAVZ","graphics":[{"filled":false,"rect":[-7620000,5080000,7620000,-5080000]},{"line":[-5334000,-635000,-2794000,-635000]},{"line":[-4064000,635000,-4699000,249500]},{"line":[-4699000,249500,-5334000,635000]},{"line":[-4064000,635000,-3429000,1007200]},{"line":[-3429000,1007200,-2794000,635000]},{"line":[2794000,635000,3302000,635000]},{"line":[2794000,-635000,5334000,-635000]},{"line":[3810000,635000,4318000,635000]},{"line":[4826000,635000,5334000,635000]},{"line":[0,5080000,0,3810000]},{"line":[0,2540000,0,1270000]},{"line":[0,0,0,-1270000]},{"line":[0,-2540000,0,-3810000]}],"name":"AMEM5-5S277HAVZ","pins":[{"angle":0,"at":[-10160000,-2540000],"length":2540000,"name":"N","number":"1"},{"angle":0,"at":[-10160000,2540000],"length":2540000,"name":"L","number":"2"},{"angle":180,"at":[10160000,-2540000],"length":2540000,"name":"DC-","number":"4"},{"angle":180,"at":[10160000,2540000],"length":2540000,"name":"DC+","number":"5"}],"prefix":"PS","value":"AMEM5-5S277HAVZ"}
+ ]
+}

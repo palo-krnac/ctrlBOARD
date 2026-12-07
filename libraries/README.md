@@ -12,7 +12,10 @@ Program načíta všetky súbory `.ctrllib` z priečinka `libraries` vedľa seba
 | --- | --- | --- |
 | základná (v programe, bez súboru) | čipové súčiastky 0402 až 2512, SOT, SOIC, TSSOP, QFN, kolíkové lišty, montážne otvory, testovací bod; symboly R, C, L, D, LED, GND, napájanie, konektory | CC0-1.0, vlastná práca ctrlBOARD |
 | `Basic/` | puzdrá základnej knižnice s 3D modelmi z knižnice KiCadu | modely CC-BY-SA 4.0 s výnimkou pre návrhy, pozri `Basic/LICENSE_KiCad_models.md` |
+| `ctrlLIBRARY/` | vlastná knižnica autora programu: 809 puzdier a 1 156 symbolov podľa druhu (`fab_C`, `fab_CON`, `fab_ESP`, `fab_U`, `fab_WE`, `fab_ENCLOSURE`...), 665 puzdier s 3D modelom | pozri poznámku pod tabuľkou |
 | `Espressif/` | moduly, čipy a vývojové dosky Espressif s 3D modelmi | CC-BY-SA 4.0 s výnimkou pre návrhy, pozri `Espressif/LICENSE.md` |
+
+**ctrlLIBRARY** je pracovná knižnica zozbieraná pri vlastných projektoch a prevedená z formátu KiCad. Obsahuje aj súčiastky a 3D modely prevzaté od výrobcov (napríklad Würth Elektronik v `fab_WE` a `fab_CON`, Espressif v `fab_ESP`), ktoré ostávajú vlastníctvom výrobcov a platia pre ne ich licenčné podmienky. Polia licencie a pôvodu pri jednotlivých súčiastkach ešte nie sú doplnené; knižnica sa bude upravovať.
 
 ## Balíky knižníc
 
