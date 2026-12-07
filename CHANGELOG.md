@@ -5,6 +5,8 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 ## Nevydané
 
 ### Knižnice a balíky knižníc
+- Pribalená knižnica ctrlLIBRARY: 809 puzdier a 1 156 symbolov, 665 puzdier s 3D modelom.
+- `convert-kicad` hľadá modely vo viacerých priečinkoch (`--models` viackrát).
 - K programu je pribalených len zopár knižníc: základná s 3D modelmi a Espressif (teraz tiež s 3D modelmi). Inštalátor sa zmenšil.
 - Würth Elektronik je samostatný balík knižníc s 3D modelmi: inštalátor pre Windows a zip, vyrába ich postup „Library packs“.
 - Program číta aj priečinok knižníc používateľa (Súbor → Priečinok mojich knižníc), kam sa balíky inštalujú.
