@@ -42,6 +42,7 @@
 #include "Appearance.h"
 #include "BoardView.h"
 #include "SchematicView.h"
+#include "BoardSetup.h"
 #include "FrameEditor.h"
 #include "LibraryEditor.h"
 #include "Icons.h"
@@ -410,7 +411,7 @@ void MainWindow::buildActions() {
         }
     });
     add(board, nullptr, "layout-grid", tr("Add Copper Pour..."), {}, [this] { addPour(); });
-    add(board, nullptr, "ruler-measure", tr("Design Rules..."), {}, [this] { editRules(); });
+    add(board, nullptr, "ruler-measure", tr("Board Setup..."), {}, [this] { editRules(); });
     board->addSeparator();
     add(board, bar, "binary-tree", tr("Autoroute"), QKeySequence(Qt::Key_F9), [this] { autoroute(); });
     add(board, nullptr, "", tr("Remove All Tracks"), {}, [this] { unrouteAll(); });
@@ -1184,37 +1185,16 @@ void MainWindow::addPour() {
 }
 
 void MainWindow::editRules() {
-    core::Rules& rules = m_session.board.rules;
-    QDialog dialog(this);
-    dialog.setWindowTitle(tr("Design Rules"));
-    auto* form = new QFormLayout(&dialog);
-    QDoubleSpinBox* clearance = lengthBox(toMm(rules.clearance), 0.05, 10);
-    QDoubleSpinBox* track = lengthBox(toMm(rules.trackWidth), 0.05, 10);
-    QDoubleSpinBox* viaDiameter = lengthBox(toMm(rules.viaDiameter), 0.2, 10);
-    QDoubleSpinBox* viaDrill = lengthBox(toMm(rules.viaDrill), 0.1, 10);
-    QDoubleSpinBox* edge = lengthBox(toMm(rules.edgeClearance), 0, 10);
-    form->addRow(tr("Clearance"), clearance);
-    form->addRow(tr("Track width"), track);
-    form->addRow(tr("Via diameter"), viaDiameter);
-    form->addRow(tr("Via drill"), viaDrill);
-    form->addRow(tr("Edge clearance"), edge);
-    auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
-    form->addRow(buttons);
-    connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
-    connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
-    if (dialog.exec() != QDialog::Accepted) {
+    BoardSetup setup(m_session.board, this);
+    if (setup.exec() != QDialog::Accepted) {
         return;
     }
-    if (viaDrill->value() >= viaDiameter->value()) {
-        QMessageBox::warning(this, tr("Design Rules"), tr("The via drill must be smaller than the via diameter."));
+    const core::Rules rules = setup.rules();
+    if (rules == m_session.board.rules) {
         return;
     }
     m_session.checkpoint();
-    rules.clearance = fromMm(clearance->value());
-    rules.trackWidth = fromMm(track->value());
-    rules.viaDiameter = fromMm(viaDiameter->value());
-    rules.viaDrill = fromMm(viaDrill->value());
-    rules.edgeClearance = fromMm(edge->value());
+    m_session.board.rules = rules;
     if (!m_session.board.zones.empty()) {
         core::fillZones(m_session.board);
     }
@@ -1272,11 +1252,18 @@ void MainWindow::checkRules() {
     QStringList lines;
     std::vector<core::Point> places;
     for (const drc::Violation& violation : report.violations) {
-        lines << QString::fromStdString(violation.message);
+        lines << (violation.severity == core::Severity::Warning ? tr("Warning: %1") : tr("Error: %1")).arg(QString::fromStdString(violation.message));
         places.push_back(violation.at);
     }
     showProblems(lines, places);
-    statusBar()->showMessage(report.clean() ? tr("The board passes the rule check.") : tr("Problems found: %1").arg(lines.size()), 10000);
+    // Warnings are told apart by their colour.
+    for (int row = 0; row < m_problems->count() && row < static_cast<int>(report.violations.size()); ++row) {
+        if (report.violations[static_cast<std::size_t>(row)].severity == core::Severity::Warning) {
+            m_problems->item(row)->setForeground(QColor(0xd9, 0x8a, 0x00));
+        }
+    }
+    statusBar()->showMessage(report.clean() ? tr("The board passes the rule check.")
+                                            : tr("Rule check: %1 errors, %2 warnings.").arg(report.errors()).arg(report.warnings()), 10000);
 }
 
 void MainWindow::showProblems(const QStringList& lines, const std::vector<core::Point>& places) {
@@ -1316,8 +1303,8 @@ void MainWindow::exportFabrication() {
         statusBar()->showMessage(tr("Files written: %1.").arg(files.size()), 10000);
     } else {
         QMessageBox::warning(this, tr("Fabrication Files"),
-                             tr("%1 files were written, but the board has %2 problems. Run Check Rules before ordering.")
-                                 .arg(files.size()).arg(report.violations.size()));
+                             tr("%1 files were written, but the rule check has %2 errors and %3 warnings. Run Check Rules before ordering.")
+                                 .arg(files.size()).arg(report.errors()).arg(report.warnings()));
     }
 }
 
