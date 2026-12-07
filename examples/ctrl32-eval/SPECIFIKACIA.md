@@ -166,7 +166,8 @@ Na lištu ide 22 samostatných I/O, štyri presné analógové vstupy a spoločn
 
 ### Rozmiestnenie
 
-Rozhodnuté 7. 12. 2026: dosky S3 a PICO sa osádzajú len zvrchu. Poradie od USB-C:
+Hlavné súčiastky dosiek S3 a PICO sú zvrchu; drobné pasívne súčiastky sa na vrch
+nezmestili a sú naspodku. Poradie od USB-C:
 menič, CH390H, procesor, budiče CAN a RS-485 s ADS1115, na konci dosky konektor
 antény a Qwiic.
 

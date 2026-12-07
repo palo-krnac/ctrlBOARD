@@ -13,11 +13,11 @@ def tworows(n,pitch,span,w,h):
         pads.append(dict(name=str(half+i+1),x=span/2,y=y,width=w,height=h))
     return pads
 m.call('footprint_define',name='SOT-23-8_DDF',pads=tworows(8,0.65,2.6,1.05,0.45),fields={'note':'TI DDF, SOT-23-THIN 8'})
-m.call('footprint_define',name='VSSOP-8_3x3mm_P0.65mm',pads=tworows(8,0.65,4.4,1.45,0.45))
+m.call('footprint_define',name='VSSOP-8_3x3mm_P0.65mm',pads=tworows(8,0.65,4.4,1.4,0.45))
 m.call('footprint_define',name='SON-8_2x3mm_P0.5mm',pads=tworows(8,0.5,2.8,0.7,0.28))
-rv=[dict(name=str(i+1),x=-1.35+0.9*i,y=-0.55,width=0.5,height=0.7) for i in range(4)]+[dict(name=str(5+i),x=1.35-0.9*i,y=0.55,width=0.5,height=0.7) for i in range(4)]
+rv=[dict(name=str(i+1),x=-1.35+0.9*i,y=-0.6,width=0.5,height=0.8) for i in range(4)]+[dict(name=str(5+i),x=1.35-0.9*i,y=0.6,width=0.5,height=0.8) for i in range(4)]
 m.call('footprint_define',name='RV-3028-C7_3.2x1.5mm',pads=rv,fields={'manufacturer':'Micro Crystal','mpn':'RV-3028-C7'})
-m.call('footprint_define',name='SW_SMD_3x4mm',pads=[dict(name='1',x=-2.1,y=0,width=1.0,height=1.6),dict(name='2',x=2.1,y=0,width=1.0,height=1.6)])
+m.call('footprint_define',name='SW_SMD_2.6x1.6mm',pads=[dict(name='1',x=-1.2,y=0,width=0.7,height=1.0),dict(name='2',x=1.2,y=0,width=0.7,height=1.0)])
 m.call('footprint_define',name='SolderJumper_2_Open',pads=[dict(name='1',x=-0.45,y=0,width=0.6,height=0.9),dict(name='2',x=0.45,y=0,width=0.6,height=0.9)])
 # ---- symbols ----------------------------------------------------------
 def S(name,fp,pins,prefix='U'):
@@ -35,7 +35,7 @@ S('ADS1115','VSSOP-10_3x3mm',[(9,'SDA','left'),(10,'SCL','left'),(1,'ADDR','left
 S('USB_C_16','TYPE-C16PIN',[('A4','VBUS','right'),('A9','VBUS','right'),('B4','VBUS','right'),('B9','VBUS','right'),('A5','CC1','right'),('B5','CC2','right'),('A6','D+','right'),('B6','D+','right'),('A7','D-','right'),('B7','D-','right'),('A8','SBU1','right'),('B8','SBU2','right'),('A1','GND','bottom'),('A12','GND','bottom'),('B1','GND','bottom'),('B12','GND','bottom'),('S1','SHIELD','bottom')],'J')
 S('UFL','U.FL_Hirose_U.FL-R-SMT-1_Vertical',[(1,'RF','left'),(2,'GND','bottom')],'J')
 S('QWIIC','JST_SH_BM04B-SRSS-TB_1x04-1MP_P1.00mm_Vertical',[(1,'GND','left'),(2,'3V3','left'),(3,'SDA','left'),(4,'SCL','left'),('MP','MP','bottom')],'J')
-S('SW_PUSH','SW_SMD_3x4mm',[(1,'1','left'),(2,'2','right')],'SW')
+S('SW_PUSH','SW_SMD_2.6x1.6mm',[(1,'1','left'),(2,'2','right')],'SW')
 S('JP2','SolderJumper_2_Open',[(1,'1','left'),(2,'2','right')],'JP')
 # ---- parts ------------------------------------------------------------
 nets={}
