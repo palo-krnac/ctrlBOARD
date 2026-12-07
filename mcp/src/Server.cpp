@@ -490,13 +490,37 @@ struct Server::Impl {
                              {"min_width", toMm(zone.minWidth)}, {"outline", area},
                              {"filled", !zone.fill.empty()}});
         }
-        const Rules& r = board.rules;
         return {{"name", board.name}, {"layers", layers}, {"outline", outline}, {"zones", zones},
-                {"rules", {{"clearance", toMm(r.clearance)}, {"track_width", toMm(r.trackWidth)},
-                           {"via_diameter", toMm(r.viaDiameter)}, {"via_drill", toMm(r.viaDrill)},
-                           {"edge_clearance", toMm(r.edgeClearance)}}},
+                {"rules", rulesJson()},
                 {"footprints", board.footprints.size()}, {"tracks", board.tracks.size()},
                 {"vias", board.vias.size()}, {"open_connections", openTotal}, {"nets", nets}};
+    }
+
+    json rulesJson() const {
+        const Rules& r = board.rules;
+        json rules = {{"clearance", toMm(r.clearance)}, {"track_width", toMm(r.trackWidth)},
+                      {"via_diameter", toMm(r.viaDiameter)}, {"via_drill", toMm(r.viaDrill)},
+                      {"edge_clearance", toMm(r.edgeClearance)}, {"hole_clearance", toMm(r.holeClearance)},
+                      {"min_track_width", toMm(r.minTrackWidth)}, {"min_via_drill", toMm(r.minViaDrill)},
+                      {"min_via_diameter", toMm(r.minViaDiameter)}, {"min_annular_ring", toMm(r.minAnnularRing)},
+                      {"min_hole", toMm(r.minHole)}, {"hole_to_hole", toMm(r.holeToHole)},
+                      {"silk_clearance", toMm(r.silkClearance)}, {"courtyard_clearance", toMm(r.courtyardClearance)}};
+        json classes = json::array();
+        for (const NetClass& netClass : r.classes) {
+            json entry = {{"name", netClass.name}, {"nets", netClass.patterns}};
+            if (netClass.clearance > 0) entry["clearance"] = toMm(netClass.clearance);
+            if (netClass.trackWidth > 0) entry["track_width"] = toMm(netClass.trackWidth);
+            if (netClass.viaDiameter > 0) entry["via_diameter"] = toMm(netClass.viaDiameter);
+            if (netClass.viaDrill > 0) entry["via_drill"] = toMm(netClass.viaDrill);
+            classes.push_back(entry);
+        }
+        rules["classes"] = classes;
+        json checks = json::object();
+        for (const drc::CheckType& known : drc::checkTypes()) {
+            checks[known.type] = severityName(drc::severityOf(board, known.type));
+        }
+        rules["checks"] = checks;
+        return rules;
     }
 
     // Writes `content` to the file when a path was given, otherwise returns it.
@@ -563,22 +587,148 @@ struct Server::Impl {
                            "number of connections that are still open.",
             json::object(), {}, false, [this](const json&) { return summary(); }});
 
-        add("rules_set", {"Change design rules. Only the given values change. All in mm.",
+        add("rules_set", {"Change design rules. Only the given values change. All lengths in mm. 'checks' sets how much "
+                          "a kind of finding of drc_check weighs: error, warning or ignore; board_info lists the kinds.",
             {{"clearance", num("Smallest gap between copper of different nets")},
              {"track_width", num("Width of new tracks")},
              {"via_diameter", num("Outer diameter of new vias")}, {"via_drill", num("Drill of new vias")},
-             {"edge_clearance", num("Smallest gap between copper and the board edge")}},
+             {"edge_clearance", num("Smallest gap between copper and the board edge")},
+             {"hole_clearance", num("Smallest gap between copper and a hole without copper")},
+             {"min_track_width", num("Narrowest track the manufacturer makes")},
+             {"min_via_drill", num("Smallest via drill")}, {"min_via_diameter", num("Smallest via")},
+             {"min_annular_ring", num("Least copper left around a drilled hole")},
+             {"min_hole", num("Smallest hole of a pad")}, {"hole_to_hole", num("Thinnest wall between two drilled holes")},
+             {"silk_clearance", num("Smallest gap between silkscreen and a pad of another part")},
+             {"courtyard_clearance", num("Room between the courtyards of two parts; 0 = they may touch")},
+             {"checks", {{"type", "object"}, {"description", "Kind of finding to error, warning or ignore, for example {\"silk_over_pad\": \"ignore\"}"}}}},
             {}, true, [this](const json& args) {
-                Rules& r = board.rules;
-                if (args.contains("clearance")) r.clearance = length(args, "clearance");
-                if (args.contains("track_width")) r.trackWidth = length(args, "track_width");
-                if (args.contains("via_diameter")) r.viaDiameter = length(args, "via_diameter");
-                if (args.contains("via_drill")) r.viaDrill = length(args, "via_drill");
-                if (args.contains("edge_clearance")) r.edgeClearance = length(args, "edge_clearance");
+                Rules r = board.rules;
+                const auto set = [&](const char* key, Coord& value, bool zeroAllowed = false) {
+                    if (!args.contains(key)) {
+                        return;
+                    }
+                    const double mm = number(args, key);
+                    if (mm < 0 || (mm == 0 && !zeroAllowed)) {
+                        throw ParamError(std::string("'") + key + "' must be greater than zero");
+                    }
+                    value = fromMm(mm);
+                };
+                set("clearance", r.clearance);
+                set("track_width", r.trackWidth);
+                set("via_diameter", r.viaDiameter);
+                set("via_drill", r.viaDrill);
+                set("edge_clearance", r.edgeClearance, true);
+                set("hole_clearance", r.holeClearance, true);
+                set("min_track_width", r.minTrackWidth);
+                set("min_via_drill", r.minViaDrill);
+                set("min_via_diameter", r.minViaDiameter);
+                set("min_annular_ring", r.minAnnularRing, true);
+                set("min_hole", r.minHole);
+                set("hole_to_hole", r.holeToHole, true);
+                set("silk_clearance", r.silkClearance, true);
+                set("courtyard_clearance", r.courtyardClearance, true);
                 if (r.viaDrill >= r.viaDiameter) {
                     throw ToolError("The via drill must be smaller than the via diameter");
                 }
-                return summary()["rules"];
+                if (args.contains("checks")) {
+                    if (!args["checks"].is_object()) {
+                        throw ParamError("'checks' must be an object");
+                    }
+                    for (const auto& [type, weight] : args["checks"].items()) {
+                        const auto& known = drc::checkTypes();
+                        const auto found = std::find_if(known.begin(), known.end(), [&](const drc::CheckType& c) { return type == c.type; });
+                        const std::string name = weight.is_string() ? weight.get<std::string>() : std::string();
+                        if (found == known.end() || (name != "error" && name != "warning" && name != "ignore")) {
+                            throw ToolError("'" + type + "' is not a kind of finding, or its weight is not error, warning or ignore");
+                        }
+                        if (parseSeverity(name) == found->severity) {
+                            r.severity.erase(type);
+                        } else {
+                            r.severity[type] = parseSeverity(name);
+                        }
+                    }
+                }
+                board.rules = r;
+                if (!board.zones.empty()) {
+                    fillZones(board);
+                }
+                return rulesJson();
+            }});
+
+        add("net_class_set", {"Make or change a class of nets with rules of their own: wider tracks for power, more clearance "
+                              "for high voltage. A net belongs to the first class one of whose patterns fits its name; "
+                              "'*' stands for any run of letters. Values left out, or 0, mean: as the board rules.",
+            {{"name", str("Name of the class, for example Power")},
+             {"nets", strings("Net names or patterns, for example [\"+24V\", \"VIN\", \"GND*\"]")},
+             {"clearance", num("Clearance in mm")}, {"track_width", num("Track width in mm")},
+             {"via_diameter", num("Via diameter in mm")}, {"via_drill", num("Via drill in mm")}},
+            {"name"}, true, [this](const json& args) {
+                const std::string name = text(args, "name");
+                if (name.empty()) {
+                    throw ParamError("'name' must not be empty");
+                }
+                std::vector<NetClass>& classes = board.rules.classes;
+                auto found = std::find_if(classes.begin(), classes.end(), [&](const NetClass& c) { return c.name == name; });
+                NetClass netClass = found == classes.end() ? NetClass{} : *found;
+                netClass.name = name;
+                if (args.contains("nets")) {
+                    if (!args["nets"].is_array()) {
+                        throw ParamError("'nets' must be a list of texts");
+                    }
+                    netClass.patterns.clear();
+                    for (const json& pattern : args["nets"]) {
+                        if (pattern.is_string() && !pattern.get<std::string>().empty()) {
+                            netClass.patterns.push_back(pattern.get<std::string>());
+                        }
+                    }
+                }
+                const auto set = [&](const char* key, Coord& value) {
+                    if (args.contains(key)) {
+                        const double mm = number(args, key);
+                        if (mm < 0) {
+                            throw ParamError(std::string("'") + key + "' must not be negative");
+                        }
+                        value = fromMm(mm);
+                    }
+                };
+                set("clearance", netClass.clearance);
+                set("track_width", netClass.trackWidth);
+                set("via_diameter", netClass.viaDiameter);
+                set("via_drill", netClass.viaDrill);
+                const Coord diameter = netClass.viaDiameter > 0 ? netClass.viaDiameter : board.rules.viaDiameter;
+                const Coord drill = netClass.viaDrill > 0 ? netClass.viaDrill : board.rules.viaDrill;
+                if (drill >= diameter) {
+                    throw ToolError("The via drill must be smaller than the via diameter");
+                }
+                if (found == classes.end()) {
+                    classes.push_back(netClass);
+                } else {
+                    *found = netClass;
+                }
+                json members = json::array();
+                for (std::size_t net = 1; net < board.nets.size(); ++net) {
+                    const NetClass* of = board.classOf(static_cast<int>(net));
+                    if (of && of->name == name) {
+                        members.push_back(board.nets[net].name);
+                    }
+                }
+                if (!board.zones.empty()) {
+                    fillZones(board);
+                }
+                return json{{"class", name}, {"nets_now_in_it", members}};
+            }});
+
+        add("net_class_remove", {"Remove a class of nets; its nets follow the board rules again.",
+            {{"name", str("Name of the class")}},
+            {"name"}, true, [this](const json& args) {
+                const std::string name = text(args, "name");
+                std::vector<NetClass>& classes = board.rules.classes;
+                const auto found = std::find_if(classes.begin(), classes.end(), [&](const NetClass& c) { return c.name == name; });
+                if (found == classes.end()) {
+                    throw ToolError("There is no class '" + name + "'");
+                }
+                classes.erase(found);
+                return json{{"classes", classes.size()}};
             }});
 
         add("library_import_kicad", {"Import KiCad footprints into the session library: one .kicad_mod file "
@@ -972,8 +1122,8 @@ struct Server::Impl {
         add("via_add", {"Place a via by hand. It joins all copper layers.",
             {{"net", str("Name of the net")}, {"x", num("X in mm")}, {"y", num("Y in mm")}},
             {"net", "x", "y"}, true, [this](const json& args) {
-                board.vias.push_back({netOf(text(args, "net")), {fromMm(number(args, "x")), fromMm(number(args, "y"))},
-                                      board.rules.viaDiameter, board.rules.viaDrill});
+                const int net = netOf(text(args, "net"));
+                board.vias.push_back({net, {fromMm(number(args, "x")), fromMm(number(args, "y"))}, board.viaDiameterOf(net), board.viaDrillOf(net)});
                 return json{{"vias", board.vias.size()}};
             }});
 
@@ -1080,20 +1230,22 @@ struct Server::Impl {
                             {"seconds", round3(result.seconds)}, {"nets", nets}};
             }});
 
-        add("drc_check", {"Run the design rule check: clearance, short circuits, board edge, widths, "
-                          "drills and missing connections. An empty list means the board is clean.",
+        add("drc_check", {"Run the design rule check: clearance (by net class), short circuits, board edge, holes, widths, "
+                          "drills, annular rings, parts in each other's room, silkscreen over pads, loose track ends "
+                          "and missing connections. Each finding is an error or a warning; an empty list means the "
+                          "board is clean. rules_set changes the limits and what counts as what.",
             json::object(), {}, false, [this](const json&) {
                 const drc::Report report = drc::check(board);
                 json violations = json::array();
                 for (const drc::Violation& v : report.violations) {
-                    json entry = {{"type", v.type}, {"message", v.message}, {"at", mmPoint(v.at)}};
+                    json entry = {{"type", v.type}, {"severity", severityName(v.severity)}, {"message", v.message}, {"at", mmPoint(v.at)}};
                     if (v.layer >= 0) {
                         entry["layer"] = board.layerName(v.layer);
                     }
                     violations.push_back(entry);
                 }
-                return json{{"clean", report.clean()}, {"unconnected", report.unconnected},
-                            {"violations", violations}};
+                return json{{"clean", report.clean()}, {"errors", report.errors()}, {"warnings", report.warnings()},
+                            {"unconnected", report.unconnected}, {"violations", violations}};
             }});
 
         add("airwires", {"The connections that are still missing, as pairs of pads with their positions.",

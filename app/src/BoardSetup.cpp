@@ -1,0 +1,240 @@
+#include "BoardSetup.h"
+
+#include <QComboBox>
+#include <QDialogButtonBox>
+#include <QDoubleSpinBox>
+#include <QFormLayout>
+#include <QGroupBox>
+#include <QHBoxLayout>
+#include <QHeaderView>
+#include <QLabel>
+#include <QMessageBox>
+#include <QPushButton>
+#include <QRegularExpression>
+#include <QTabWidget>
+#include <QTableWidget>
+#include <QVBoxLayout>
+
+#include "ctrlboard/drc/Drc.h"
+
+using namespace ctrlboard::core;
+
+namespace {
+
+// A length of a net class in a cell: empty or 0 means "as the board rules".
+QString cellLength(Coord value) { return value > 0 ? QString::number(toMm(value), 'g', 6) : QString(); }
+
+Coord lengthIn(const QTableWidget* table, int row, int column) {
+    const QTableWidgetItem* item = table->item(row, column);
+    bool ok = false;
+    const double mm = item ? item->text().trimmed().replace(',', '.').toDouble(&ok) : 0;
+    return ok && mm > 0 ? fromMm(mm) : 0;
+}
+
+}  // namespace
+
+BoardSetup::BoardSetup(const Board& board, QWidget* parent) : QDialog(parent), m_before(board.rules) {
+    setWindowTitle(tr("Board Setup"));
+    resize(760, 560);
+    const Rules& rules = board.rules;
+    auto* outer = new QVBoxLayout(this);
+    auto* tabs = new QTabWidget(this);
+    outer->addWidget(tabs, 1);
+
+    // ---- rules ------------------------------------------------------------------
+    auto* rulesPage = new QWidget(tabs);
+    auto* rulesRow = new QHBoxLayout(rulesPage);
+    const auto group = [&](const QString& title) {
+        auto* box = new QGroupBox(title, rulesPage);
+        rulesRow->addWidget(box, 1, Qt::AlignTop);
+        return new QFormLayout(box);
+    };
+    const auto row = [&](QFormLayout* form, const QString& label, const char* name, Coord value, double low) {
+        auto* box = new QDoubleSpinBox(rulesPage);
+        box->setObjectName(QString::fromLatin1(name));
+        box->setDecimals(3);
+        box->setRange(low, 20);
+        box->setSingleStep(0.05);
+        box->setSuffix(QStringLiteral(" mm"));
+        box->setValue(toMm(value));
+        form->addRow(label, box);
+    };
+    QFormLayout* drawing = group(tr("New copper"));
+    row(drawing, tr("Track width"), "track_width", rules.trackWidth, 0.05);
+    row(drawing, tr("Via diameter"), "via_diameter", rules.viaDiameter, 0.2);
+    row(drawing, tr("Via drill"), "via_drill", rules.viaDrill, 0.1);
+    QFormLayout* gaps = group(tr("Clearances"));
+    row(gaps, tr("Copper to copper"), "clearance", rules.clearance, 0.05);
+    row(gaps, tr("Copper to board edge"), "edge_clearance", rules.edgeClearance, 0);
+    row(gaps, tr("Copper to hole without copper"), "hole_clearance", rules.holeClearance, 0);
+    row(gaps, tr("Silkscreen to pad"), "silk_clearance", rules.silkClearance, 0);
+    row(gaps, tr("Between parts (courtyards)"), "courtyard_clearance", rules.courtyardClearance, 0);
+    QFormLayout* maker = group(tr("What the manufacturer makes"));
+    row(maker, tr("Narrowest track"), "min_track_width", rules.minTrackWidth, 0.05);
+    row(maker, tr("Smallest via"), "min_via_diameter", rules.minViaDiameter, 0.1);
+    row(maker, tr("Smallest via drill"), "min_via_drill", rules.minViaDrill, 0.05);
+    row(maker, tr("Smallest pad hole"), "min_hole", rules.minHole, 0.05);
+    row(maker, tr("Copper ring around a hole"), "min_annular_ring", rules.minAnnularRing, 0);
+    row(maker, tr("Wall between holes"), "hole_to_hole", rules.holeToHole, 0);
+    tabs->addTab(rulesPage, tr("Rules"));
+
+    // ---- net classes ------------------------------------------------------------
+    auto* classesPage = new QWidget(tabs);
+    auto* classesLayout = new QVBoxLayout(classesPage);
+    auto* note = new QLabel(tr("A net belongs to the first class one of whose names fits it; * stands for any run of letters "
+                               "(GND*, +24V, ETH_*). An empty cell means: as the board rules."), classesPage);
+    note->setWordWrap(true);
+    classesLayout->addWidget(note);
+    m_classes = new QTableWidget(0, 6, classesPage);
+    m_classes->setHorizontalHeaderLabels({tr("Class"), tr("Nets"), tr("Clearance"), tr("Track width"), tr("Via diameter"), tr("Via drill")});
+    m_classes->verticalHeader()->setVisible(false);
+    m_classes->horizontalHeader()->setSectionResizeMode(QHeaderView::ResizeToContents);
+    m_classes->horizontalHeader()->setSectionResizeMode(1, QHeaderView::Stretch);
+    m_classes->setSelectionBehavior(QAbstractItemView::SelectRows);
+    classesLayout->addWidget(m_classes, 1);
+    for (const NetClass& netClass : rules.classes) {
+        const int at = m_classes->rowCount();
+        m_classes->insertRow(at);
+        QStringList nets;
+        for (const std::string& pattern : netClass.patterns) {
+            nets << QString::fromStdString(pattern);
+        }
+        m_classes->setItem(at, 0, new QTableWidgetItem(QString::fromStdString(netClass.name)));
+        m_classes->setItem(at, 1, new QTableWidgetItem(nets.join(QStringLiteral(", "))));
+        m_classes->setItem(at, 2, new QTableWidgetItem(cellLength(netClass.clearance)));
+        m_classes->setItem(at, 3, new QTableWidgetItem(cellLength(netClass.trackWidth)));
+        m_classes->setItem(at, 4, new QTableWidgetItem(cellLength(netClass.viaDiameter)));
+        m_classes->setItem(at, 5, new QTableWidgetItem(cellLength(netClass.viaDrill)));
+    }
+    auto* classButtons = new QHBoxLayout;
+    auto* addButton = new QPushButton(tr("Add Class"), classesPage);
+    auto* removeButton = new QPushButton(tr("Remove Class"), classesPage);
+    classButtons->addWidget(addButton);
+    classButtons->addWidget(removeButton);
+    classButtons->addStretch(1);
+    // The nets of the board, to see what there is to put into classes.
+    QStringList names;
+    for (std::size_t net = 1; net < board.nets.size(); ++net) {
+        names << QString::fromStdString(board.nets[net].name);
+    }
+    auto* nets = new QLabel(names.isEmpty() ? QString() : tr("Nets of the board: %1").arg(names.join(QStringLiteral(", "))), classesPage);
+    nets->setWordWrap(true);
+    nets->setTextInteractionFlags(Qt::TextSelectableByMouse);
+    classesLayout->addLayout(classButtons);
+    classesLayout->addWidget(nets);
+    connect(addButton, &QPushButton::clicked, this, &BoardSetup::addClass);
+    connect(removeButton, &QPushButton::clicked, this, [this] {
+        if (m_classes->currentRow() >= 0) {
+            m_classes->removeRow(m_classes->currentRow());
+        }
+    });
+    tabs->addTab(classesPage, tr("Net Classes"));
+
+    // ---- what the check reports ---------------------------------------------------
+    auto* checksPage = new QWidget(tabs);
+    auto* checksLayout = new QVBoxLayout(checksPage);
+    m_checks = new QTableWidget(0, 2, checksPage);
+    m_checks->setHorizontalHeaderLabels({tr("Finding"), tr("Counts as")});
+    m_checks->verticalHeader()->setVisible(false);
+    m_checks->horizontalHeader()->setSectionResizeMode(0, QHeaderView::Stretch);
+    m_checks->horizontalHeader()->setSectionResizeMode(1, QHeaderView::ResizeToContents);
+    m_checks->setEditTriggers(QAbstractItemView::NoEditTriggers);
+    m_checks->setSelectionMode(QAbstractItemView::NoSelection);
+    for (const ctrlboard::drc::CheckType& known : ctrlboard::drc::checkTypes()) {
+        const int at = m_checks->rowCount();
+        m_checks->insertRow(at);
+        auto* meaning = new QTableWidgetItem(tr(known.meaning));
+        meaning->setData(Qt::UserRole, QString::fromLatin1(known.type));
+        m_checks->setItem(at, 0, meaning);
+        auto* weight = new QComboBox(m_checks);
+        weight->setObjectName(QStringLiteral("weight_") + QString::fromLatin1(known.type));
+        weight->addItems({tr("Error"), tr("Warning"), tr("Ignore")});
+        weight->setCurrentIndex(static_cast<int>(ctrlboard::drc::severityOf(board, known.type)));
+        m_checks->setCellWidget(at, 1, weight);
+    }
+    checksLayout->addWidget(m_checks);
+    tabs->addTab(checksPage, tr("Rule Check"));
+
+    auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, this);
+    outer->addWidget(buttons);
+    connect(buttons, &QDialogButtonBox::accepted, this, [this] {
+        QString problem;
+        this->rules(&problem);
+        if (problem.isEmpty()) {
+            accept();
+        } else {
+            QMessageBox::warning(this, tr("Board Setup"), problem);
+        }
+    });
+    connect(buttons, &QDialogButtonBox::rejected, this, &QDialog::reject);
+}
+
+QDoubleSpinBox* BoardSetup::length(const QString& name) const { return findChild<QDoubleSpinBox*>(name); }
+
+QComboBox* BoardSetup::weightOf(const QString& type) const { return findChild<QComboBox*>(QStringLiteral("weight_") + type); }
+
+void BoardSetup::addClass() {
+    const int at = m_classes->rowCount();
+    m_classes->insertRow(at);
+    m_classes->setItem(at, 0, new QTableWidgetItem(tr("Class %1").arg(at + 1)));
+    for (int column = 1; column < 6; ++column) {
+        m_classes->setItem(at, column, new QTableWidgetItem);
+    }
+    m_classes->setCurrentCell(at, 0);
+}
+
+Rules BoardSetup::rules(QString* problem) const {
+    Rules rules = m_before;
+    const auto value = [&](const char* name) { return fromMm(length(QString::fromLatin1(name))->value()); };
+    rules.trackWidth = value("track_width");
+    rules.viaDiameter = value("via_diameter");
+    rules.viaDrill = value("via_drill");
+    rules.clearance = value("clearance");
+    rules.edgeClearance = value("edge_clearance");
+    rules.holeClearance = value("hole_clearance");
+    rules.silkClearance = value("silk_clearance");
+    rules.courtyardClearance = value("courtyard_clearance");
+    rules.minTrackWidth = value("min_track_width");
+    rules.minViaDiameter = value("min_via_diameter");
+    rules.minViaDrill = value("min_via_drill");
+    rules.minHole = value("min_hole");
+    rules.minAnnularRing = value("min_annular_ring");
+    rules.holeToHole = value("hole_to_hole");
+    if (problem && rules.viaDrill >= rules.viaDiameter) {
+        *problem = tr("The via drill must be smaller than the via diameter.");
+    }
+
+    rules.classes.clear();
+    for (int at = 0; at < m_classes->rowCount(); ++at) {
+        NetClass netClass;
+        netClass.name = m_classes->item(at, 0) ? m_classes->item(at, 0)->text().trimmed().toStdString() : std::string();
+        const QString nets = m_classes->item(at, 1) ? m_classes->item(at, 1)->text() : QString();
+        for (const QString& pattern : nets.split(QRegularExpression(QStringLiteral("[,;\\s]+")), Qt::SkipEmptyParts)) {
+            netClass.patterns.push_back(pattern.toStdString());
+        }
+        netClass.clearance = lengthIn(m_classes, at, 2);
+        netClass.trackWidth = lengthIn(m_classes, at, 3);
+        netClass.viaDiameter = lengthIn(m_classes, at, 4);
+        netClass.viaDrill = lengthIn(m_classes, at, 5);
+        if (netClass.name.empty()) {
+            if (problem) *problem = tr("A class of nets needs a name.");
+            continue;
+        }
+        const Coord diameter = netClass.viaDiameter > 0 ? netClass.viaDiameter : rules.viaDiameter;
+        const Coord drill = netClass.viaDrill > 0 ? netClass.viaDrill : rules.viaDrill;
+        if (problem && drill >= diameter) {
+            *problem = tr("Class %1: the via drill must be smaller than the via diameter.").arg(QString::fromStdString(netClass.name));
+        }
+        rules.classes.push_back(netClass);
+    }
+
+    rules.severity.clear();
+    for (const ctrlboard::drc::CheckType& known : ctrlboard::drc::checkTypes()) {
+        const QComboBox* weight = weightOf(QString::fromLatin1(known.type));
+        const Severity chosen = static_cast<Severity>(weight ? weight->currentIndex() : static_cast<int>(known.severity));
+        if (chosen != known.severity) {
+            rules.severity[known.type] = chosen;
+        }
+    }
+    return rules;
+}

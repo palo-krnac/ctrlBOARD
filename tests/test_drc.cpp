@@ -3,6 +3,7 @@
 #include <algorithm>
 
 #include "ctrlboard/drc/Drc.h"
+#include "ctrlboard/io/BoardFile.h"
 #include "helpers.h"
 
 using namespace ctrlboard::core;
@@ -78,4 +79,150 @@ TEST_CASE("Copper near or beyond the board edge, thin tracks and small drills ar
     REQUIRE(count(report, "outside_board") == 1);
     REQUIRE(count(report, "track_width") == 1);
     REQUIRE(count(report, "via_drill") == 1);
+}
+
+TEST_CASE("A class of nets has rules of its own") {
+    REQUIRE(matchesPattern("+24V", "+24v"));
+    REQUIRE(matchesPattern("GND_ISO", "GND*"));
+    REQUIRE(matchesPattern("ETH_TX_P", "ETH_*_?"));
+    REQUIRE_FALSE(matchesPattern("ETH_TX", "ETH_*_?"));
+    REQUIRE_FALSE(matchesPattern("VIN", "V"));
+
+    // Two tracks 0.3 mm apart, edge to edge: fine by the board rules.
+    Board board;
+    board.setRectangularOutline(fromMm(30), fromMm(20));
+    const int high = board.addNet("HV_BUS"), signal = board.addNet("SIG");
+    board.tracks.push_back({high, 0, {fromMm(5), fromMm(10)}, {fromMm(25), fromMm(10)}, fromMm(0.25)});
+    board.tracks.push_back({signal, 0, {fromMm(5), fromMm(10.55)}, {fromMm(25), fromMm(10.55)}, fromMm(0.25)});
+    board.rules.severity["dangling_track"] = Severity::Ignore;
+    REQUIRE(drc::check(board).clean());
+
+    // The high voltage class asks for more, of itself and of what comes near it.
+    NetClass netClass;
+    netClass.name = "High voltage";
+    netClass.patterns = {"HV*"};
+    netClass.clearance = fromMm(0.5);
+    netClass.trackWidth = fromMm(0.8);
+    netClass.viaDiameter = fromMm(1.0);
+    netClass.viaDrill = fromMm(0.5);
+    board.rules.classes = {netClass};
+    REQUIRE(board.classOf(high) == &board.rules.classes[0]);
+    REQUIRE(board.classOf(signal) == nullptr);
+    REQUIRE(board.clearanceBetween(high, signal) == fromMm(0.5));
+    REQUIRE(board.clearanceBetween(signal, signal) == fromMm(0.2));
+    REQUIRE(board.trackWidthOf(high) == fromMm(0.8));
+    REQUIRE(board.trackWidthOf(signal) == fromMm(0.25));
+    REQUIRE(board.viaDiameterOf(high) == fromMm(1.0));
+    const drc::Report report = drc::check(board);
+    REQUIRE(count(report, "clearance") == 1);
+    REQUIRE(report.violations[0].requiredMm == 0.5);
+    REQUIRE(report.errors() == 1);
+
+    // The rules, the class and the weights are kept in the file.
+    board.rules.minAnnularRing = fromMm(0.15);
+    board.rules.severity["silk_over_pad"] = Severity::Error;
+    const Board loaded = io::readBoard(io::writeBoard(board));
+    REQUIRE(loaded.rules == board.rules);
+}
+
+TEST_CASE("What the manufacturer cannot drill is reported") {
+    Board board;
+    board.setRectangularOutline(fromMm(30), fromMm(20));
+    board.rules.severity["dangling_track"] = Severity::Ignore;
+    const int net = board.addNet("A");
+    board.vias.push_back({net, {fromMm(5), fromMm(5)}, fromMm(0.6), fromMm(0.3)});     // fine
+    REQUIRE(drc::check(board).clean());
+    board.vias.push_back({net, {fromMm(10), fromMm(5)}, fromMm(0.35), fromMm(0.25)});  // too small, ring 0.05
+    board.vias.push_back({net, {fromMm(5.5), fromMm(5)}, fromMm(0.6), fromMm(0.3)});   // 0.2 of wall to the first
+    Footprint header = test::testPoint("J1", 20, 10, 1.0);
+    header.pads[0].type = PadType::ThroughHole;
+    header.pads[0].drill = fromMm(0.9);  // a ring of 0.05
+    Footprint pin = test::testPoint("J2", 24, 10, 1.0);
+    pin.pads[0].type = PadType::ThroughHole;
+    pin.pads[0].drill = fromMm(0.15);    // too thin a drill
+    board.footprints = {header, pin};
+    const drc::Report report = drc::check(board);
+    REQUIRE(count(report, "via_diameter") == 1);
+    REQUIRE(count(report, "annular_ring") == 2);  // the small via and J1
+    REQUIRE(count(report, "hole_size") == 1);
+    REQUIRE(count(report, "hole_to_hole") == 1);
+    REQUIRE(count(report, "via_drill") == 0);
+}
+
+TEST_CASE("Parts in each other's room, silkscreen over pads and loose track ends") {
+    const auto withCourtyard = [](Footprint footprint) {
+        // A courtyard 3.2 x 1.6 mm around the part, and a silkscreen line above it.
+        const double x = 1.6, y = 0.8;
+        const double corners[5][2] = {{-x, -y}, {x, -y}, {x, y}, {-x, y}, {-x, -y}};
+        for (int i = 0; i < 4; ++i) {
+            FootprintGraphic line;
+            line.layer = DrawLayer::Courtyard;
+            line.a = {fromMm(corners[i][0]), fromMm(corners[i][1])};
+            line.b = {fromMm(corners[i + 1][0]), fromMm(corners[i + 1][1])};
+            line.width = fromMm(0.05);
+            footprint.graphics.push_back(line);
+        }
+        FootprintGraphic silk;
+        silk.layer = DrawLayer::Silkscreen;
+        silk.a = {fromMm(-0.4), fromMm(0.7)};
+        silk.b = {fromMm(0.4), fromMm(0.7)};
+        silk.width = fromMm(0.12);
+        footprint.graphics.push_back(silk);
+        return footprint;
+    };
+    Board board;
+    board.setRectangularOutline(fromMm(30), fromMm(20));
+    board.footprints = {withCourtyard(test::chip("R1", 10, 10)), withCourtyard(test::chip("R2", 14, 10))};
+    REQUIRE(drc::check(board).clean());  // 0.8 mm between the courtyards
+
+    // Side by side with the courtyards touching: fine. A little closer: not.
+    board.footprints[1].position.x = fromMm(13.2);
+    REQUIRE(count(drc::check(board), "courtyard_overlap") == 0);
+    board.footprints[1].position.x = fromMm(13.0);
+    REQUIRE(count(drc::check(board), "courtyard_overlap") == 1);
+    // Parts on opposite sides do not take each other's room.
+    board.footprints[1].side = Side::Back;
+    REQUIRE(count(drc::check(board), "courtyard_overlap") == 0);
+    board.footprints[1].side = Side::Front;
+    // A part turned by 45 degrees is measured as it stands.
+    board.footprints[1].position = {fromMm(12.8), fromMm(11.9)};
+    board.footprints[1].rotation = 45;
+    REQUIRE(count(drc::check(board), "courtyard_overlap") == 0);
+    board.footprints[1].position.y = fromMm(11.3);
+    REQUIRE(count(drc::check(board), "courtyard_overlap") == 1);
+    // Room asked for between parts.
+    board.footprints[1].rotation = 0;
+    board.footprints[1].position = {fromMm(13.4), fromMm(10)};
+    REQUIRE(drc::check(board).clean());
+    board.rules.courtyardClearance = fromMm(0.5);
+    REQUIRE(count(drc::check(board), "courtyard_overlap") == 1);
+    board.rules.courtyardClearance = 0;
+
+    // R2 below R1 so that the silkscreen line of R2 lies over the pads of... nothing yet.
+    board.footprints[1].position = {fromMm(10), fromMm(7)};
+    REQUIRE(drc::check(board).clean());
+    // A test point pushed under the silkscreen line of R1: a warning, not an error.
+    board.footprints.push_back(test::testPoint("TP1", 10, 10.9, 0.5));
+    drc::Report report = drc::check(board);
+    REQUIRE(count(report, "silk_over_pad") == 1);
+    REQUIRE(report.warnings() == 1);
+    REQUIRE(report.errors() == 0);
+    // The weight of a kind of finding is set by the rules of the board.
+    board.rules.severity["silk_over_pad"] = Severity::Error;
+    REQUIRE(drc::check(board).errors() == 1);
+    board.rules.severity["silk_over_pad"] = Severity::Ignore;
+    REQUIRE(drc::check(board).clean());
+    REQUIRE(drc::severityOf(board, "silk_over_pad") == Severity::Ignore);
+    REQUIRE(drc::severityOf(board, "short") == Severity::Error);
+
+    // A track from a pad into the open; one that ends on the other pad of its net does not dangle.
+    test::connect(board, "A", "R1", "1");
+    test::connect(board, "A", "R2", "1");
+    const int net = board.findNet("A");
+    board.tracks.push_back({net, 0, {fromMm(9.2), fromMm(10)}, {fromMm(6), fromMm(10)}, fromMm(0.25)});
+    report = drc::check(board);
+    REQUIRE(count(report, "dangling_track") == 1);
+    board.tracks[0].b = {fromMm(9.2), fromMm(7)};
+    REQUIRE(count(drc::check(board), "dangling_track") == 0);
+    REQUIRE(drc::checkTypes().size() == 15);
 }

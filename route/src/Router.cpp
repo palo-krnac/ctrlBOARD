@@ -311,10 +311,10 @@ private:
     // Fills the grids with everything the tracks and vias of `net` must keep away from.
     void buildGrids(int net) {
         const double g = static_cast<double>(m_grid);
-        const double clearance = static_cast<double>(m_board.rules.clearance);
         const double halfTrack = static_cast<double>(m_board.trackWidthOf(net)) / 2;
-        const double halfVia = static_cast<double>(m_board.rules.viaDiameter) / 2;
+        const double halfVia = static_cast<double>(m_board.viaDiameterOf(net)) / 2;
         const double edge = static_cast<double>(m_board.rules.edgeClearance);
+        const double holeGap = static_cast<double>(m_board.rules.holeClearance);
 
         // A track is checked at cell centres only. Between two neighbouring
         // centres it can come closer to an obstacle than at either of them,
@@ -350,9 +350,9 @@ private:
         }
         for (const Shape& hole : core::mechanicalHoles(m_board)) {
             for (int layer = 0; layer < m_layers; ++layer) {
-                mark(&m_track[static_cast<std::size_t>(layer) * m_cells], hole, widened(edge + halfTrack), kHard);
+                mark(&m_track[static_cast<std::size_t>(layer) * m_cells], hole, widened(holeGap + halfTrack), kHard);
             }
-            mark(m_via.data(), hole, edge + halfVia + kSlack, kHard);
+            mark(m_via.data(), hole, holeGap + halfVia + kSlack, kHard);
         }
         for (const CopperItem& item : m_copper) {
             if (item.kind == CopperItem::Kind::Zone) {
@@ -367,6 +367,8 @@ private:
                 continue;
             }
             const std::uint8_t level = isSoft(item) ? kSoft : kHard;
+            // Between two nets the larger clearance of their classes counts.
+            const double clearance = static_cast<double>(m_board.clearanceBetween(net, item.net));
             for (int layer = 0; layer < m_layers; ++layer) {
                 if (item.onLayer(layer)) {
                     mark(&m_track[static_cast<std::size_t>(layer) * m_cells], item.shape,
@@ -381,14 +383,13 @@ private:
 
     // True when a short track from an attach point to a cell centre keeps the rules.
     bool stubClear(int net, int layer, Vec2 a, Vec2 b, bool soft) const {
-        const double clearance = static_cast<double>(m_board.rules.clearance);
         const Shape stub = Shape::capsule(a, b, static_cast<double>(m_board.trackWidthOf(net)) / 2);
         for (const CopperItem& item : m_copper) {
             if (item.net == net || !item.onLayer(layer) || (soft && isSoft(item)) ||
                 item.kind == CopperItem::Kind::Zone) {
                 continue;
             }
-            if (core::distance(stub, item.shape) < clearance + kSlack) {
+            if (core::distance(stub, item.shape) < static_cast<double>(m_board.clearanceBetween(net, item.net)) + kSlack) {
                 return false;
             }
         }
@@ -638,7 +639,7 @@ private:
                 start = i - 1;
             }
             if (layerChange) {
-                m_board.vias.push_back({net, cellPoint(path[i] % m_cells), m_board.rules.viaDiameter, m_board.rules.viaDrill});
+                m_board.vias.push_back({net, cellPoint(path[i] % m_cells), m_board.viaDiameterOf(net), m_board.viaDrillOf(net)});
                 m_madeVia.push_back(1);
                 start = i;
             }
@@ -676,7 +677,6 @@ private:
 
     // Routed nets whose copper is now too close to the copper just added for `net`.
     std::set<int> victimsOf(int net, std::size_t firstTrack, std::size_t firstVia) const {
-        const double clearance = static_cast<double>(m_board.rules.clearance);
         const std::vector<CopperItem> copper = core::collectCopper(m_board);
         std::vector<const CopperItem*> added;
         for (const CopperItem& item : copper) {
@@ -691,7 +691,8 @@ private:
                 continue;
             }
             for (const CopperItem* fresh : added) {
-                if (fresh->sharesLayer(item) && core::distance(fresh->shape, item.shape) < clearance + kSlack) {
+                if (fresh->sharesLayer(item) &&
+                    core::distance(fresh->shape, item.shape) < static_cast<double>(m_board.clearanceBetween(net, item.net)) + kSlack) {
                     victims.insert(item.net);
                     break;
                 }
