@@ -300,6 +300,12 @@ Vec3 Camera::project(Vec3 point) const {
     return {width / 2.0 + dot(d, b.right) * scale, height / 2.0 - dot(d, b.up) * scale, dot(d, b.forward)};
 }
 
+Vec3 Camera::pointAt(double x, double y, double depth) const {
+    const Basis b = basisOf(*this);
+    const double across = (x - width / 2.0) / scale, along = (height / 2.0 - y) / scale;
+    return add(target, add(add(mul(b.right, across), mul(b.up, along)), mul(b.forward, depth)));
+}
+
 Vec3 Camera::unproject(double x, double y, double z) const {
     const Basis b = basisOf(*this);
     const double across = (x - width / 2.0) / scale, along = (height / 2.0 - y) / scale;
@@ -626,6 +632,7 @@ Frame render(const Scene& scene, const Camera& camera, std::uint32_t background,
     frame.width = std::max(1, camera.width), frame.height = std::max(1, camera.height);
     frame.rgb.resize(static_cast<std::size_t>(frame.width) * frame.height * 3);
     frame.ids.resize(static_cast<std::size_t>(frame.width) * frame.height);
+    frame.depth.resize(static_cast<std::size_t>(frame.width) * frame.height);
     for (int y = 0; y < frame.height; ++y) {
         for (int x = 0; x < frame.width; ++x) {
             int sum[3] = {0, 0, 0};
@@ -645,6 +652,7 @@ Frame render(const Scene& scene, const Camera& camera, std::uint32_t background,
                 frame.rgb[at * 3 + k] = static_cast<unsigned char>(sum[k] / (ss * ss));
             }
             frame.ids[at] = id;
+            frame.depth[at] = depth[static_cast<std::size_t>(y * ss) * w + (x * ss)];
         }
     }
 

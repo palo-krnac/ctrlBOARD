@@ -150,7 +150,7 @@ Teraz:
 - Kontrola kolízií: telesá súčiastok navzájom, so stenami a dnom krabičky, s trojuholníkmi modelu STL; doska, ktorá sa do krabičky nezmestí.
 - Obraz kreslí program sám, bod po bode, bez grafickej karty: okno, MCP a testy dostanú rovnaký obraz na každom počítači. Agent dostane obrázok PNG.
 
-Ďalej: kóty kliknutím na dve hrany, kóty, ktoré držia hodnotu aj pri ďalších zmenách, veko krabičky a otvory v stenách, STEP osadenej dosky pre ctrl3D, obrys dosky a montážne otvory z ctrl3D.
+Ďalej: kóty, ktoré držia hodnotu aj pri ďalších zmenách, veko krabičky a otvory v stenách, STEP osadenej dosky pre ctrl3D, obrys dosky a montážne otvory z ctrl3D.
 
 ## 9. Aplikácia (Qt 6)
 
@@ -186,7 +186,7 @@ Teraz:
 - Kontrola kolízií berie súčiastku ako kváder okolo jej modelu, nie presný tvar.
 - Balík knižníc sa načíta pri štarte programu; inštalácia balíka priamo z programu (stiahnutie a rozbalenie) zatiaľ nie je.
 - Doska sa pri kontrole kolízií berie ako obdĺžnik okolo obrysu.
-- Kóta sa pridáva cez dialóg, nie kliknutím na hrany, a hodnotu nedrží: po ďalšom presune ukáže novú vzdialenosť.
+- Kóta hodnotu nedrží: po ďalšom presune ukáže novú vzdialenosť. Kótuje sa k hranám a stredom vecí, nie k jednotlivým plôškam, otvorom či hranám modelu.
 - 3D obraz počíta procesor: pri veľkých modeloch STL (státisíce trojuholníkov) bude otáčanie pomalé.
 - Pri presune súčiastky v schéme sa vodiče natiahnu šikmo, neprekreslia sa do pravých uhlov. Výber je po jednom kuse, bez výberu oknom a bez kopírovania.
 - Preložená je len slovenčina.

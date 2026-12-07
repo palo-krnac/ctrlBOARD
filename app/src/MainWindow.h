@@ -33,6 +33,7 @@ public:
     // Opens the library tab on a footprint (or, failing that, a symbol) of this name.
     void showLibrary(const QString& name);
     BoardView* boardView() const { return m_view; }
+    ctrlboard::mcp::Session& session() { return m_session; }
 
 protected:
     void closeEvent(QCloseEvent* event) override;
