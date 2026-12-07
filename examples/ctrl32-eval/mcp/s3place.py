@@ -14,7 +14,8 @@ PASSES = 8
 W, H = 43.18, 22.82
 Y0, Y1 = 4.75, 18.1          # between the header rows
 X0, X1 = 0.4, W - 0.4
-RES = 0.05
+RES = 0.025
+LATTICE = int(sys.argv[4]) if len(sys.argv) > 4 else 17   # parts stand on a lattice of this many cells, so that they line up in rows
 POWER = {'GND', '+3V3', 'VBUS', 'VIN', 'VBAT'}
 WEIGHT = collections.defaultdict(lambda: 1.0)
 WEIGHT.update({'Net-(C19-1)': 4, 'Net-(C20-1)': 4, 'Net-(C23-1)': 4, 'Net-(C24-1)': 4, 'Net-(C17-1)': 6, 'Net-(C18-1)': 6,
@@ -156,6 +157,12 @@ def best_place(p, seed=None):
             c = c + 0.4 * (np.abs(GX - seed[0])[None, :] + np.abs(GY - seed[1])[:, None])
         c = c + 0.01 * rot / 90
         c[~ok] = np.inf
+        if LATTICE > 1 and len(p.pads) == 2:
+            keep = np.zeros_like(ok); keep[::LATTICE, ::LATTICE] = True
+            if np.isfinite(c[keep]).any():
+                c[~keep] = np.inf
+            else:
+                c = c + 1000          # off the lattice only when nothing on it is free
         i = np.unravel_index(np.argmin(c), c.shape)
         if best is None or c[i] < best[0]:
             best = (float(c[i]), float(GX[i[1]]), float(GY[i[0]]), rot)
@@ -220,6 +227,14 @@ for ref, p in parts.items():
     if p.on:
         m.call('footprint_update', reference=ref, x=round(p.x, 3), y=round(p.y, 3), rotation=p.rot, side='front')
 m.call('board_save', path=OUT)
+# The board is too dense for names beside the parts: they stay on the assembly drawing (F.Fab),
+# and the two short lines of the small two-pad footprints go as well.
+board = json.load(open(OUT))
+for f in board['footprints']:
+    small = len(f['pads']) == 2
+    f['graphics'] = [g for g in f['graphics'] if not (g.get('layer') == 'F.SilkS' and ('text' in g or small))]
+json.dump(board, open(OUT, 'w'))
+m.call('board_open', path=OUT); m.call('board_save', path=OUT)
 drc = m.call('drc_check')
 kinds = collections.Counter(v['type'] for v in drc['violations'])
 print(dict(kinds))

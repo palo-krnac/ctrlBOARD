@@ -232,7 +232,7 @@ Zatiaľ nič z tohto nie je hotové, pokiaľ to nie je výslovne napísané.
 ## Čo ukázala doska ctrl32 eval S3 (7. 12. 2026)
 
 Hustá štvorvrstvová doska 43 × 23 mm s 96 súčiastkami je pre autorouter zatiaľ priveľa: pri súčiastkach
-na oboch stranách prepojí 215 z 278 spojení, pri jednostrannej doske (všetko hore, natesno) 183 z 278.
+na oboch stranách prepojí 215 z 278 spojení, pri jednostrannej doske (všetko hore, natesno) 195 z 278.
 Treba doplniť:
 
 - prekov sa nesmie položiť tak blízko iného, že stena medzi otvormi je tenšia ako pravidlo (kontrola to už hlási)
