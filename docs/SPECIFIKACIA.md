@@ -186,7 +186,8 @@ Zatiaľ nič z tohto nie je hotové, pokiaľ to nie je výslovne napísané.
    čiarové písmo), kontrola prekrytia dvorov, kresby v balíku Würth (treba ho znovu zostaviť).
 2. **Plnohodnotný editor schémy** – zvislý panel nástrojov vľavo ako v KiCade (výber, súčiastka,
    napájacia značka, vodič, zbernica, menovka, spoj, text, nezapojený vývod), výber oknom, kopírovanie,
-   pravouhlé vodiče pri posune.
+   pravouhlé vodiče pri posune. **Hotové.** Zbernica je zatiaľ len kresba: signály sa do nej nezapájajú
+   menom `D[0..7]`, to príde s hierarchickými listami.
 3. **Rámik schémy a editor rámika** – rohová pečiatka s poliami (názov, číslo, revízia, dátum, autor),
    vlastné rámiky.
 4. **Hierarchické listy** – list v liste, vývody listu, viac listov v projekte.
@@ -194,7 +195,7 @@ Zatiaľ nič z tohto nie je hotové, pokiaľ to nie je výslovne napísané.
    okraj, triedy spojov), úplná kontrola DRC so zoznamom hlásení a ich závažnosťou.
 6. **Knižnica súčiastok** – súčiastka = schematická značka + puzdro + 3D model; kategórie súčiastok,
    kategórie puzdier a kategórie 3D modelov; cesty ku knižniciam v nastavení relatívne k inštalácii.
-7. Vzhľad schémy: vodič zelený (hotové), skupina vodičov modrá (farba vyhradená, zbernice ešte nie sú),
+7. Vzhľad schémy: vodič zelený (hotové), skupina vodičov modrá (hotové),
    značky GND v jednej rovine, rezistory európske, cievky oblúčikmi (hotové).
 8. Inštalátory sa nezostavujú pri každej zmene, len na vyžiadanie alebo pri značke verzie (hotové).
 

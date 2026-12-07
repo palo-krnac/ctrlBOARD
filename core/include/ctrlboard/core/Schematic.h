@@ -62,6 +62,17 @@ struct SchSymbol {
 struct SchWire {
     Point a;
     Point b;
+    // A bus: a group of wires drawn as one thick line. It carries no net
+    // itself; the signals that belong to it are named with labels.
+    bool bus = false;
+};
+
+// A note written on the sheet. It has no part in the nets.
+struct SchText {
+    std::string text;
+    Point at;
+    Coord size = 1'800'000;  // height of the letters
+    int rotation = 0;        // 0 or 90 degrees
 };
 
 // A name given to whatever it sits on. Wires with the same label are one net
@@ -75,8 +86,11 @@ struct Schematic {
     std::vector<SchSymbol> symbols;
     std::vector<SchWire> wires;
     std::vector<SchLabel> labels;
+    std::vector<SchText> texts;
+    // Pins that are left open on purpose: the check does not report them.
+    std::vector<Point> noConnects;
 
-    bool empty() const { return symbols.empty() && wires.empty() && labels.empty(); }
+    bool empty() const { return symbols.empty() && wires.empty() && labels.empty() && texts.empty() && noConnects.empty(); }
     // Index of the symbol with this reference, or -1.
     int findSymbol(const std::string& reference) const;
     // The next free reference for a prefix: "R" gives "R1", then "R2".

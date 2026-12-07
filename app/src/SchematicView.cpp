@@ -86,14 +86,7 @@ void SchematicView::refresh() {
         m_renderer.load(QByteArray::fromStdString(svg));
         m_frame = ctrlboard::io::schematicFrame(schematic);
     }
-    const int count = m_selection.kind == Selection::Kind::Symbol  ? static_cast<int>(schematic.symbols.size())
-                      : m_selection.kind == Selection::Kind::Wire  ? static_cast<int>(schematic.wires.size())
-                      : m_selection.kind == Selection::Kind::Label ? static_cast<int>(schematic.labels.size())
-                                                                   : 0;
-    if (m_selection.index >= count) {
-        m_selection = {};
-        emit selectionChanged();
-    }
+    pruneSelection();
     if (m_autoFit) {
         fit();
     }
@@ -126,10 +119,13 @@ void SchematicView::setTool(Tool tool) {
     m_tool = tool;
     setCursor(tool == Tool::Select ? Qt::ArrowCursor : Qt::CrossCursor);
     emit toolChanged();
-    emit hint(tool == Tool::Wire    ? tr("Wire: click to start, click for each corner. It ends on a pin or a wire, or with a double-click or Esc.")
-              : tool == Tool::Label ? tr("Net name: click a wire or a pin.")
-              : tool == Tool::Place ? tr("Click to place the part, R turns it, Esc ends.")
-                                    : QString());
+    emit hint(tool == Tool::Wire        ? tr("Wire: click to start, click for each corner. It ends on a pin or a wire, or with a double-click or Esc.")
+              : tool == Tool::Bus       ? tr("Bus: click to start, click for each corner, double-click or Esc ends.")
+              : tool == Tool::Label     ? tr("Net name: click a wire or a pin.")
+              : tool == Tool::Place     ? tr("Click to place the part, R turns it, Esc ends.")
+              : tool == Tool::Text      ? tr("Text: click where the note goes.")
+              : tool == Tool::NoConnect ? tr("Not connected: click a pin that stays open; click again to take the mark away.")
+                                        : QString());
     update();
 }
 
@@ -141,23 +137,83 @@ void SchematicView::startPlacing(const SymbolDef& symbol, const std::string& val
 }
 
 void SchematicView::select(Selection selection) {
-    m_selection = selection;
+    m_selected.clear();
+    if (selection.kind != Selection::Kind::None) {
+        m_selected.push_back(selection);
+    }
     emit selectionChanged();
     update();
+}
+
+bool SchematicView::isSelected(Selection item) const {
+    return std::find(m_selected.begin(), m_selected.end(), item) != m_selected.end();
+}
+
+void SchematicView::selectAll() {
+    const Schematic& schematic = m_session.board.schematic;
+    m_selected.clear();
+    for (std::size_t i = 0; i < schematic.symbols.size(); ++i) m_selected.push_back({Selection::Kind::Symbol, static_cast<int>(i)});
+    for (std::size_t i = 0; i < schematic.wires.size(); ++i) m_selected.push_back({Selection::Kind::Wire, static_cast<int>(i)});
+    for (std::size_t i = 0; i < schematic.labels.size(); ++i) m_selected.push_back({Selection::Kind::Label, static_cast<int>(i)});
+    for (std::size_t i = 0; i < schematic.texts.size(); ++i) m_selected.push_back({Selection::Kind::Text, static_cast<int>(i)});
+    for (std::size_t i = 0; i < schematic.noConnects.size(); ++i) m_selected.push_back({Selection::Kind::NoConnect, static_cast<int>(i)});
+    emit selectionChanged();
+    update();
+}
+
+// Takes out of the selection what is no longer in the schematic.
+void SchematicView::pruneSelection() {
+    const Schematic& schematic = m_session.board.schematic;
+    const auto count = [&](Selection::Kind kind) {
+        switch (kind) {
+            case Selection::Kind::Symbol: return schematic.symbols.size();
+            case Selection::Kind::Wire: return schematic.wires.size();
+            case Selection::Kind::Label: return schematic.labels.size();
+            case Selection::Kind::Text: return schematic.texts.size();
+            case Selection::Kind::NoConnect: return schematic.noConnects.size();
+            default: return std::size_t{0};
+        }
+    };
+    const std::size_t before = m_selected.size();
+    m_selected.erase(std::remove_if(m_selected.begin(), m_selected.end(),
+                                    [&](const Selection& item) { return item.index < 0 || static_cast<std::size_t>(item.index) >= count(item.kind); }),
+                     m_selected.end());
+    if (m_selected.size() != before) {
+        emit selectionChanged();
+    }
+}
+
+// The room a note takes, in nanometres.
+static QRectF textBox(const SchText& text) {
+    const double length = static_cast<double>(text.size) * 0.62 * static_cast<double>(std::max<std::size_t>(1, text.text.size()));
+    const double x = static_cast<double>(text.at.x), y = static_cast<double>(text.at.y), h = static_cast<double>(text.size);
+    return text.rotation == 90 ? QRectF(x - h, y, h, length) : QRectF(x, y, length, h);
 }
 
 SchematicView::Selection SchematicView::hit(Point point) const {
     const Schematic& schematic = m_session.board.schematic;
     const double reach = 5 / m_scale * 1e6;
+    const QPointF where(static_cast<double>(point.x), static_cast<double>(point.y));
     for (std::size_t i = 0; i < schematic.labels.size(); ++i) {
         const Point at = schematic.labels[i].at;
         if (std::hypot(static_cast<double>(point.x - at.x), static_cast<double>(point.y - at.y)) <= reach + 0.6e6) {
             return {Selection::Kind::Label, static_cast<int>(i)};
         }
     }
+    for (std::size_t i = 0; i < schematic.noConnects.size(); ++i) {
+        const Point at = schematic.noConnects[i];
+        if (std::hypot(static_cast<double>(point.x - at.x), static_cast<double>(point.y - at.y)) <= reach + 0.5e6) {
+            return {Selection::Kind::NoConnect, static_cast<int>(i)};
+        }
+    }
+    for (std::size_t i = 0; i < schematic.texts.size(); ++i) {
+        if (textBox(schematic.texts[i]).adjusted(-0.3e6, -0.3e6, 0.3e6, 0.3e6).contains(where)) {
+            return {Selection::Kind::Text, static_cast<int>(i)};
+        }
+    }
     for (std::size_t i = 0; i < schematic.symbols.size(); ++i) {
         const QRectF box = symbolBox(schematic.symbols[i]).adjusted(-0.5e6, -0.5e6, 0.5e6, 0.5e6);
-        if (box.contains(QPointF(static_cast<double>(point.x), static_cast<double>(point.y)))) {
+        if (box.contains(where)) {
             return {Selection::Kind::Symbol, static_cast<int>(i)};
         }
     }
@@ -167,6 +223,35 @@ SchematicView::Selection SchematicView::hit(Point point) const {
         }
     }
     return {};
+}
+
+// Everything that lies wholly inside the frame.
+void SchematicView::selectInside(QRectF box, bool add) {
+    const Schematic& schematic = m_session.board.schematic;
+    if (!add) {
+        m_selected.clear();
+    }
+    const auto take = [&](Selection item) {
+        if (!isSelected(item)) m_selected.push_back(item);
+    };
+    const auto inside = [&](Point p) { return box.contains(QPointF(static_cast<double>(p.x), static_cast<double>(p.y))); };
+    for (std::size_t i = 0; i < schematic.symbols.size(); ++i) {
+        if (box.contains(symbolBox(schematic.symbols[i]))) take({Selection::Kind::Symbol, static_cast<int>(i)});
+    }
+    for (std::size_t i = 0; i < schematic.wires.size(); ++i) {
+        if (inside(schematic.wires[i].a) && inside(schematic.wires[i].b)) take({Selection::Kind::Wire, static_cast<int>(i)});
+    }
+    for (std::size_t i = 0; i < schematic.labels.size(); ++i) {
+        if (inside(schematic.labels[i].at)) take({Selection::Kind::Label, static_cast<int>(i)});
+    }
+    for (std::size_t i = 0; i < schematic.texts.size(); ++i) {
+        if (inside(schematic.texts[i].at)) take({Selection::Kind::Text, static_cast<int>(i)});
+    }
+    for (std::size_t i = 0; i < schematic.noConnects.size(); ++i) {
+        if (inside(schematic.noConnects[i])) take({Selection::Kind::NoConnect, static_cast<int>(i)});
+    }
+    emit selectionChanged();
+    update();
 }
 
 // Is there a pin or a wire at this point for a new wire to end on?
@@ -180,7 +265,7 @@ bool SchematicView::connectsAt(Point point) const {
         }
     }
     for (const SchWire& wire : schematic.wires) {
-        if (onSegment(point, wire.a, wire.b)) {
+        if (!wire.bus && onSegment(point, wire.a, wire.b)) {
             return true;
         }
     }
@@ -194,19 +279,80 @@ std::vector<SchematicView::Attached> SchematicView::attachedTo(int symbol) const
     for (std::size_t p = 0; p < part.symbol.pins.size(); ++p) {
         const Point at = pinPosition(part, part.symbol.pins[p]);
         for (std::size_t w = 0; w < schematic.wires.size(); ++w) {
-            if (schematic.wires[w].a == at) attached.push_back({static_cast<int>(w), false, static_cast<int>(p)});
-            if (schematic.wires[w].b == at) attached.push_back({static_cast<int>(w), true, static_cast<int>(p)});
+            const SchWire& wire = schematic.wires[w];
+            if (wire.bus) continue;
+            for (const bool second : {false, true}) {
+                if ((second ? wire.b : wire.a) == at) {
+                    Attached end;
+                    end.wire = static_cast<int>(w);
+                    end.second = second;
+                    end.symbol = symbol;
+                    end.pin = static_cast<int>(p);
+                    end.level = wire.a.y == wire.b.y;
+                    end.fixed = second ? wire.a : wire.b;
+                    attached.push_back(end);
+                }
+            }
         }
     }
     return attached;
 }
 
-void SchematicView::follow(int symbol, const std::vector<Attached>& attached) {
+// The wire ends go where their pins are now.
+void SchematicView::follow(const std::vector<Attached>& attached) {
     Schematic& schematic = m_session.board.schematic;
-    const SchSymbol& part = schematic.symbols[symbol];
     for (const Attached& end : attached) {
+        const SchSymbol& part = schematic.symbols[end.symbol];
         const Point at = pinPosition(part, part.symbol.pins[end.pin]);
         (end.second ? schematic.wires[end.wire].b : schematic.wires[end.wire].a) = at;
+    }
+}
+
+// As follow(), and the wires keep their right angles: where a moved end no
+// longer lines up with the end that stays, a corner wire joins the two.
+void SchematicView::followSquare(std::vector<Attached>& attached) {
+    Schematic& schematic = m_session.board.schematic;
+    for (Attached& end : attached) {
+        const SchSymbol& part = schematic.symbols[end.symbol];
+        const Point at = pinPosition(part, part.symbol.pins[end.pin]);
+        Point& moved = end.second ? schematic.wires[end.wire].b : schematic.wires[end.wire].a;
+        Point& other = end.second ? schematic.wires[end.wire].a : schematic.wires[end.wire].b;
+        moved = at;
+        if (end.otherMoves) {
+            continue;
+        }
+        const bool straight = at.x == end.fixed.x || at.y == end.fixed.y;
+        if (end.corner < 0 && straight) {
+            other = end.fixed;
+            continue;
+        }
+        const Point corner = straight ? end.fixed : end.level ? Point{end.fixed.x, at.y} : Point{at.x, end.fixed.y};
+        if (end.corner < 0) {
+            schematic.wires.push_back({corner, end.fixed});
+            end.corner = static_cast<int>(schematic.wires.size()) - 1;
+        }
+        other = corner;
+        schematic.wires[end.corner].a = corner;
+        schematic.wires[end.corner].b = end.fixed;
+    }
+}
+
+// Wires of no length, left over where a corner closed again, go away.
+void SchematicView::dropEmptyWires() {
+    Schematic& schematic = m_session.board.schematic;
+    for (int w = static_cast<int>(schematic.wires.size()) - 1; w >= 0; --w) {
+        if (!(schematic.wires[w].a == schematic.wires[w].b)) {
+            continue;
+        }
+        schematic.wires.erase(schematic.wires.begin() + w);
+        for (auto it = m_selected.begin(); it != m_selected.end();) {
+            if (it->kind == Selection::Kind::Wire && it->index == w) {
+                it = m_selected.erase(it);
+                continue;
+            }
+            if (it->kind == Selection::Kind::Wire && it->index > w) --it->index;
+            ++it;
+        }
     }
 }
 
@@ -218,44 +364,160 @@ void SchematicView::rotateSelected() {
         update();
         return;
     }
-    if (m_selection.kind != Selection::Kind::Symbol) {
+    Schematic& schematic = m_session.board.schematic;
+    bool any = false;
+    for (const Selection& item : m_selected) {
+        any = any || item.kind == Selection::Kind::Symbol || item.kind == Selection::Kind::Text;
+    }
+    if (!any) {
         return;
     }
     m_session.checkpoint();
-    const std::vector<Attached> attached = attachedTo(m_selection.index);
-    SchSymbol& symbol = m_session.board.schematic.symbols[m_selection.index];
-    symbol.rotation = (symbol.rotation + 90) % 360;
-    follow(m_selection.index, attached);
+    for (const Selection& item : m_selected) {
+        if (item.kind == Selection::Kind::Symbol) {
+            const std::vector<Attached> attached = attachedTo(item.index);
+            SchSymbol& symbol = schematic.symbols[item.index];
+            symbol.rotation = (symbol.rotation + 90) % 360;
+            follow(attached);
+        } else if (item.kind == Selection::Kind::Text) {
+            schematic.texts[item.index].rotation = schematic.texts[item.index].rotation == 90 ? 0 : 90;
+        }
+    }
     finishEdit();
 }
 
 void SchematicView::mirrorSelected() {
-    if (m_selection.kind != Selection::Kind::Symbol) {
+    Schematic& schematic = m_session.board.schematic;
+    bool any = false;
+    for (const Selection& item : m_selected) {
+        any = any || item.kind == Selection::Kind::Symbol;
+    }
+    if (!any) {
         return;
     }
     m_session.checkpoint();
-    const std::vector<Attached> attached = attachedTo(m_selection.index);
-    SchSymbol& symbol = m_session.board.schematic.symbols[m_selection.index];
-    symbol.mirror = !symbol.mirror;
-    follow(m_selection.index, attached);
+    for (const Selection& item : m_selected) {
+        if (item.kind != Selection::Kind::Symbol) continue;
+        const std::vector<Attached> attached = attachedTo(item.index);
+        schematic.symbols[item.index].mirror = !schematic.symbols[item.index].mirror;
+        follow(attached);
+    }
     finishEdit();
 }
 
 void SchematicView::deleteSelected() {
     Schematic& schematic = m_session.board.schematic;
-    if (m_selection.kind == Selection::Kind::None) {
+    if (m_selected.empty()) {
         return;
     }
     m_session.checkpoint();
-    if (m_selection.kind == Selection::Kind::Symbol) {
-        schematic.symbols.erase(schematic.symbols.begin() + m_selection.index);
-    } else if (m_selection.kind == Selection::Kind::Wire) {
-        schematic.wires.erase(schematic.wires.begin() + m_selection.index);
-    } else {
-        schematic.labels.erase(schematic.labels.begin() + m_selection.index);
+    // From the highest index down, so the others keep their place.
+    std::vector<Selection> items = m_selected;
+    std::sort(items.begin(), items.end(), [](const Selection& a, const Selection& b) { return a.index > b.index; });
+    for (const Selection& item : items) {
+        switch (item.kind) {
+            case Selection::Kind::Symbol: schematic.symbols.erase(schematic.symbols.begin() + item.index); break;
+            case Selection::Kind::Wire: schematic.wires.erase(schematic.wires.begin() + item.index); break;
+            case Selection::Kind::Label: schematic.labels.erase(schematic.labels.begin() + item.index); break;
+            case Selection::Kind::Text: schematic.texts.erase(schematic.texts.begin() + item.index); break;
+            case Selection::Kind::NoConnect: schematic.noConnects.erase(schematic.noConnects.begin() + item.index); break;
+            default: break;
+        }
     }
-    m_selection = {};
+    m_selected.clear();
     emit selectionChanged();
+    finishEdit();
+}
+
+void SchematicView::copySelected() {
+    const Schematic& schematic = m_session.board.schematic;
+    if (m_selected.empty()) {
+        return;
+    }
+    m_clipboard = {};
+    Coord minX = 0, maxY = 0;
+    bool first = true;
+    const auto note = [&](Point p) {
+        minX = first ? p.x : std::min(minX, p.x);
+        maxY = first ? p.y : std::max(maxY, p.y);
+        first = false;
+    };
+    for (const Selection& item : m_selected) {
+        switch (item.kind) {
+            case Selection::Kind::Symbol: m_clipboard.symbols.push_back(schematic.symbols[item.index]); note(schematic.symbols[item.index].position); break;
+            case Selection::Kind::Wire: m_clipboard.wires.push_back(schematic.wires[item.index]); note(schematic.wires[item.index].a); note(schematic.wires[item.index].b); break;
+            case Selection::Kind::Label: m_clipboard.labels.push_back(schematic.labels[item.index]); note(schematic.labels[item.index].at); break;
+            case Selection::Kind::Text: m_clipboard.texts.push_back(schematic.texts[item.index]); note(schematic.texts[item.index].at); break;
+            case Selection::Kind::NoConnect: m_clipboard.noConnects.push_back(schematic.noConnects[item.index]); note(schematic.noConnects[item.index]); break;
+            default: break;
+        }
+    }
+    m_clipboard.origin = snapped({minX, maxY});
+    emit hint(tr("Copied. Ctrl+V puts the copy at the cursor."));
+}
+
+// The copy goes where the cursor is; parts get the next free references.
+void SchematicView::paste() {
+    if (m_clipboard.empty()) {
+        return;
+    }
+    Schematic& schematic = m_session.board.schematic;
+    m_session.checkpoint();
+    const Point shift = {m_cursor.x - m_clipboard.origin.x, m_cursor.y - m_clipboard.origin.y};
+    const auto moved = [&](Point p) { return Point{p.x + shift.x, p.y + shift.y}; };
+    m_selected.clear();
+    for (SchSymbol symbol : m_clipboard.symbols) {
+        symbol.position = moved(symbol.position);
+        symbol.reference = schematic.nextReference(symbol.symbol.prefix);
+        schematic.symbols.push_back(symbol);
+        m_selected.push_back({Selection::Kind::Symbol, static_cast<int>(schematic.symbols.size()) - 1});
+    }
+    for (SchWire wire : m_clipboard.wires) {
+        wire.a = moved(wire.a);
+        wire.b = moved(wire.b);
+        schematic.wires.push_back(wire);
+        m_selected.push_back({Selection::Kind::Wire, static_cast<int>(schematic.wires.size()) - 1});
+    }
+    for (SchLabel label : m_clipboard.labels) {
+        label.at = moved(label.at);
+        schematic.labels.push_back(label);
+        m_selected.push_back({Selection::Kind::Label, static_cast<int>(schematic.labels.size()) - 1});
+    }
+    for (SchText text : m_clipboard.texts) {
+        text.at = moved(text.at);
+        schematic.texts.push_back(text);
+        m_selected.push_back({Selection::Kind::Text, static_cast<int>(schematic.texts.size()) - 1});
+    }
+    for (Point at : m_clipboard.noConnects) {
+        schematic.noConnects.push_back(moved(at));
+        m_selected.push_back({Selection::Kind::NoConnect, static_cast<int>(schematic.noConnects.size()) - 1});
+    }
+    emit selectionChanged();
+    finishEdit();
+}
+
+void SchematicView::duplicateSelected() {
+    if (m_selected.empty()) {
+        return;
+    }
+    const Clipboard kept = m_clipboard;
+    const Point cursor = m_cursor;
+    copySelected();
+    m_cursor = {m_clipboard.origin.x + 4 * kGrid, m_clipboard.origin.y - 4 * kGrid};
+    paste();
+    m_cursor = cursor;
+    m_clipboard = kept;
+}
+
+void SchematicView::addText(Point at, const std::string& text) {
+    if (text.empty()) {
+        return;
+    }
+    m_session.checkpoint();
+    SchText note;
+    note.text = text;
+    note.at = snapped(at);
+    m_session.board.schematic.texts.push_back(note);
     finishEdit();
 }
 
@@ -280,7 +542,8 @@ void SchematicView::wireClick(Point point) {
         return;
     }
     // Looked up before the new wire exists: its own end is not a place to land on.
-    const bool lands = connectsAt(point);
+    // A bus lands on nothing: it is ended with a double-click or Esc.
+    const bool lands = !m_wireBus && connectsAt(point);
     if (!m_wireChanged) {
         m_session.checkpoint();
         m_wireChanged = true;
@@ -288,10 +551,10 @@ void SchematicView::wireClick(Point point) {
     // Wires run level and upright: a slanted step becomes a corner.
     if (point.x != m_wireLast.x && point.y != m_wireLast.y) {
         const Point corner = {point.x, m_wireLast.y};
-        schematic.wires.push_back({m_wireLast, corner});
+        schematic.wires.push_back({m_wireLast, corner, m_wireBus});
         m_wireLast = corner;
     }
-    schematic.wires.push_back({m_wireLast, point});
+    schematic.wires.push_back({m_wireLast, point, m_wireBus});
     m_wireLast = point;
     if (lands) {
         wireFinish();
@@ -347,11 +610,38 @@ void SchematicView::mousePressEvent(QMouseEvent* event) {
     const Point point = snapped(raw);
     switch (m_tool) {
         case Tool::Wire:
+        case Tool::Bus:
+            m_wireBus = m_tool == Tool::Bus;
             wireClick(point);
             return;
         case Tool::Label:
             emit labelRequested(point);
             return;
+        case Tool::Text:
+            emit textRequested(point);
+            return;
+        case Tool::NoConnect: {
+            // On a pin: the mark is put there, or taken away when it is there already.
+            bool onPin = false;
+            for (const SchSymbol& symbol : schematic.symbols) {
+                for (const SymbolPin& pin : symbol.symbol.pins) {
+                    onPin = onPin || pinPosition(symbol, pin) == point;
+                }
+            }
+            const auto found = std::find(schematic.noConnects.begin(), schematic.noConnects.end(), point);
+            if (found == schematic.noConnects.end() && !onPin) {
+                emit hint(tr("There is no pin here."));
+                return;
+            }
+            m_session.checkpoint();
+            if (found != schematic.noConnects.end()) {
+                schematic.noConnects.erase(found);
+            } else {
+                schematic.noConnects.push_back(point);
+            }
+            finishEdit();
+            return;
+        }
         case Tool::Place: {
             SchSymbol part = makeSchSymbol(schematic, m_placing);
             if (!m_placingValue.empty()) {
@@ -361,7 +651,7 @@ void SchematicView::mousePressEvent(QMouseEvent* event) {
             part.rotation = m_placingRotation;
             m_session.checkpoint();
             schematic.symbols.push_back(part);
-            m_selection = {Selection::Kind::Symbol, static_cast<int>(schematic.symbols.size()) - 1};
+            m_selected = {{Selection::Kind::Symbol, static_cast<int>(schematic.symbols.size()) - 1}};
             emit selectionChanged();
             finishEdit();
             return;
@@ -369,24 +659,91 @@ void SchematicView::mousePressEvent(QMouseEvent* event) {
         case Tool::Select:
             break;
     }
-    select(hit(raw));
-    // An empty place: the sheet is moved, as with the right button.
-    if (m_selection.kind == Selection::Kind::None) {
-        m_panning = true;
-        m_panFrom = event->pos();
+    const Selection found = hit(raw);
+    const bool adds = event->modifiers() & (Qt::ShiftModifier | Qt::ControlModifier);
+    if (found.kind == Selection::Kind::None) {
+        // An empty place: a frame is drawn to select what lies inside it.
+        m_banding = true;
+        m_bandAdds = adds;
+        m_bandFrom = m_bandTo = event->pos();
+        if (!adds) {
+            select({});
+        }
         return;
+    }
+    if (adds) {
+        // Shift or Ctrl adds to the selection, or takes away what is in it.
+        const auto at = std::find(m_selected.begin(), m_selected.end(), found);
+        if (at != m_selected.end()) {
+            m_selected.erase(at);
+        } else {
+            m_selected.push_back(found);
+        }
+        emit selectionChanged();
+        update();
+        return;
+    }
+    if (!isSelected(found)) {
+        select(found);
     }
     m_dragging = true;
     m_dragMoved = false;
     m_dragFrom = event->pos();
-    if (m_selection.kind == Selection::Kind::Symbol) {
-        m_dragOrigin = schematic.symbols[m_selection.index].position;
-        m_dragAttached = attachedTo(m_selection.index);
-    } else if (m_selection.kind == Selection::Kind::Label) {
-        m_dragOrigin = schematic.labels[m_selection.index].at;
-    } else {
-        m_dragging = false;
+    beginDrag();
+}
+
+// Notes where everything selected is, and which wire ends hang on the parts.
+void SchematicView::beginDrag() {
+    const Schematic& schematic = m_session.board.schematic;
+    m_dragMovedItems.clear();
+    m_dragAttached.clear();
+    for (const Selection& item : m_selected) {
+        Moved moved;
+        moved.item = item;
+        switch (item.kind) {
+            case Selection::Kind::Symbol: moved.a = schematic.symbols[item.index].position; break;
+            case Selection::Kind::Wire: moved.a = schematic.wires[item.index].a; moved.b = schematic.wires[item.index].b; break;
+            case Selection::Kind::Label: moved.a = schematic.labels[item.index].at; break;
+            case Selection::Kind::Text: moved.a = schematic.texts[item.index].at; break;
+            case Selection::Kind::NoConnect: moved.a = schematic.noConnects[item.index]; break;
+            default: break;
+        }
+        m_dragMovedItems.push_back(moved);
     }
+    for (const Selection& item : m_selected) {
+        if (item.kind != Selection::Kind::Symbol) continue;
+        for (Attached end : attachedTo(item.index)) {
+            if (isSelected({Selection::Kind::Wire, end.wire})) {
+                continue;  // the wire is moved as a whole
+            }
+            m_dragAttached.push_back(end);
+        }
+    }
+    // A wire between two moved parts is carried along at both ends.
+    for (Attached& end : m_dragAttached) {
+        for (const Attached& other : m_dragAttached) {
+            end.otherMoves = end.otherMoves || (other.wire == end.wire && other.second != end.second);
+        }
+    }
+}
+
+void SchematicView::dragBy(Point delta) {
+    Schematic& schematic = m_session.board.schematic;
+    const auto shifted = [&](Point p) { return Point{p.x + delta.x, p.y + delta.y}; };
+    for (const Moved& moved : m_dragMovedItems) {
+        switch (moved.item.kind) {
+            case Selection::Kind::Symbol: schematic.symbols[moved.item.index].position = shifted(moved.a); break;
+            case Selection::Kind::Wire:
+                schematic.wires[moved.item.index].a = shifted(moved.a);
+                schematic.wires[moved.item.index].b = shifted(moved.b);
+                break;
+            case Selection::Kind::Label: schematic.labels[moved.item.index].at = shifted(moved.a); break;
+            case Selection::Kind::Text: schematic.texts[moved.item.index].at = shifted(moved.a); break;
+            case Selection::Kind::NoConnect: schematic.noConnects[moved.item.index] = shifted(moved.a); break;
+            default: break;
+        }
+    }
+    followSquare(m_dragAttached);
 }
 
 void SchematicView::mouseMoveEvent(QMouseEvent* event) {
@@ -401,6 +758,11 @@ void SchematicView::mouseMoveEvent(QMouseEvent* event) {
         update();
         return;
     }
+    if (m_banding) {
+        m_bandTo = event->pos();
+        update();
+        return;
+    }
     if (m_dragging) {
         const QPoint delta = event->pos() - m_dragFrom;
         if (!m_dragMoved && delta.manhattanLength() < 4) {
@@ -409,16 +771,9 @@ void SchematicView::mouseMoveEvent(QMouseEvent* event) {
         if (!m_dragMoved) {
             m_session.checkpoint();
             m_dragMoved = true;
-            m_autoFit = false;  // the sheet stays put while a part is moved
+            m_autoFit = false;  // the sheet stays put while things are moved
         }
-        Schematic& schematic = m_session.board.schematic;
-        const Point target = snapped({m_dragOrigin.x + fromMm(delta.x() / m_scale), m_dragOrigin.y - fromMm(delta.y() / m_scale)});
-        if (m_selection.kind == Selection::Kind::Symbol) {
-            schematic.symbols[m_selection.index].position = target;
-            follow(m_selection.index, m_dragAttached);
-        } else {
-            schematic.labels[m_selection.index].at = target;
-        }
+        dragBy(snapped({fromMm(delta.x() / m_scale), -fromMm(delta.y() / m_scale)}));
         refresh();
         return;
     }
@@ -429,9 +784,19 @@ void SchematicView::mouseMoveEvent(QMouseEvent* event) {
 
 void SchematicView::mouseReleaseEvent(QMouseEvent* event) {
     m_panning = false;
+    if (event->button() == Qt::LeftButton && m_banding) {
+        m_banding = false;
+        const Point a = toSchematic(m_bandFrom), b = toSchematic(m_bandTo);
+        if ((m_bandTo - m_bandFrom).manhattanLength() >= 4) {
+            selectInside(QRectF(QPointF(static_cast<double>(a.x), static_cast<double>(a.y)), QPointF(static_cast<double>(b.x), static_cast<double>(b.y))).normalized(),
+                         m_bandAdds);
+        }
+        update();
+    }
     if (event->button() == Qt::LeftButton && m_dragging) {
         m_dragging = false;
         if (m_dragMoved) {
+            dropEmptyWires();
             finishEdit();
         }
     }
@@ -463,6 +828,22 @@ void SchematicView::keyPressEvent(QKeyEvent* event) {
         } else {
             select({});
         }
+        return;
+    }
+    if (event->matches(QKeySequence::Copy)) {
+        copySelected();
+        return;
+    }
+    if (event->matches(QKeySequence::Paste)) {
+        paste();
+        return;
+    }
+    if (event->matches(QKeySequence::SelectAll)) {
+        selectAll();
+        return;
+    }
+    if (event->key() == Qt::Key_D && (event->modifiers() & Qt::ControlModifier)) {
+        duplicateSelected();
         return;
     }
     QWidget::keyPressEvent(event);
@@ -500,28 +881,48 @@ void SchematicView::paintEvent(QPaintEvent*) {
 
     // What is selected.
     painter.setBrush(Qt::NoBrush);
-    if (m_selection.kind == Selection::Kind::Symbol && m_selection.index < static_cast<int>(schematic.symbols.size())) {
-        const QRectF box = symbolBox(schematic.symbols[m_selection.index]);
-        const QPointF a = toScreen({static_cast<Coord>(box.left()), static_cast<Coord>(box.bottom())});
-        const QPointF b = toScreen({static_cast<Coord>(box.right()), static_cast<Coord>(box.top())});
-        painter.setPen(QPen(kAccent, 1.5, Qt::DashLine));
-        painter.drawRect(QRectF(a, b).normalized().adjusted(-5, -5, 5, 5));
-    } else if (m_selection.kind == Selection::Kind::Wire && m_selection.index < static_cast<int>(schematic.wires.size())) {
-        painter.setPen(QPen(kAccent, 3, Qt::SolidLine, Qt::RoundCap));
-        painter.drawLine(toScreen(schematic.wires[m_selection.index].a), toScreen(schematic.wires[m_selection.index].b));
-    } else if (m_selection.kind == Selection::Kind::Label && m_selection.index < static_cast<int>(schematic.labels.size())) {
-        painter.setPen(QPen(kAccent, 1.5));
-        painter.drawEllipse(toScreen(schematic.labels[m_selection.index].at), 7, 7);
+    for (const Selection& item : m_selected) {
+        if (item.kind == Selection::Kind::Symbol && item.index < static_cast<int>(schematic.symbols.size())) {
+            const QRectF box = symbolBox(schematic.symbols[item.index]);
+            const QPointF a = toScreen({static_cast<Coord>(box.left()), static_cast<Coord>(box.bottom())});
+            const QPointF b = toScreen({static_cast<Coord>(box.right()), static_cast<Coord>(box.top())});
+            painter.setPen(QPen(kAccent, 1.5, Qt::DashLine));
+            painter.drawRect(QRectF(a, b).normalized().adjusted(-5, -5, 5, 5));
+        } else if (item.kind == Selection::Kind::Wire && item.index < static_cast<int>(schematic.wires.size())) {
+            painter.setPen(QPen(kAccent, 3, Qt::SolidLine, Qt::RoundCap));
+            painter.drawLine(toScreen(schematic.wires[item.index].a), toScreen(schematic.wires[item.index].b));
+        } else if (item.kind == Selection::Kind::Label && item.index < static_cast<int>(schematic.labels.size())) {
+            painter.setPen(QPen(kAccent, 1.5));
+            painter.drawEllipse(toScreen(schematic.labels[item.index].at), 7, 7);
+        } else if (item.kind == Selection::Kind::NoConnect && item.index < static_cast<int>(schematic.noConnects.size())) {
+            painter.setPen(QPen(kAccent, 1.5));
+            painter.drawEllipse(toScreen(schematic.noConnects[item.index]), 7, 7);
+        } else if (item.kind == Selection::Kind::Text && item.index < static_cast<int>(schematic.texts.size())) {
+            const QRectF box = textBox(schematic.texts[item.index]);
+            const QPointF a = toScreen({static_cast<Coord>(box.left()), static_cast<Coord>(box.bottom())});
+            const QPointF b = toScreen({static_cast<Coord>(box.right()), static_cast<Coord>(box.top())});
+            painter.setPen(QPen(kAccent, 1.5, Qt::DashLine));
+            painter.drawRect(QRectF(a, b).normalized().adjusted(-3, -3, 3, 3));
+        }
+    }
+    // The frame being drawn to select with.
+    if (m_banding) {
+        QColor fill = kAccent;
+        fill.setAlpha(30);
+        painter.setPen(QPen(kAccent, 1, Qt::DashLine));
+        painter.setBrush(fill);
+        painter.drawRect(QRect(m_bandFrom, m_bandTo).normalized());
+        painter.setBrush(Qt::NoBrush);
     }
 
     // The wire being drawn: from the last corner to the cursor.
     if (m_wiring) {
-        painter.setPen(QPen(Appearance::colour(Appearance::style().wire), 1.5, Qt::DashLine));
+        painter.setPen(QPen(Appearance::colour(m_wireBus ? Appearance::style().bus : Appearance::style().wire), m_wireBus ? 3 : 1.5, Qt::DashLine));
         const Point corner = {m_cursor.x, m_wireLast.y};
         painter.drawLine(toScreen(m_wireLast), toScreen(corner));
         painter.drawLine(toScreen(corner), toScreen(m_cursor));
     }
-    if (m_tool == Tool::Wire || m_tool == Tool::Label) {
+    if (m_tool == Tool::Wire || m_tool == Tool::Bus || m_tool == Tool::Label || m_tool == Tool::Text || m_tool == Tool::NoConnect) {
         painter.setPen(QPen(kAccent, 1.5));
         painter.drawEllipse(toScreen(m_cursor), 4, 4);
     }

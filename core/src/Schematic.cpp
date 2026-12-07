@@ -140,7 +140,7 @@ SchConnectivity findSchematicNets(const Schematic& schematic) {
             }
         }
         for (int w = 0; w < wireCount; ++w) {
-            if (onSegment(pins[a].at, schematic.wires[w].a, schematic.wires[w].b)) {
+            if (!schematic.wires[w].bus && onSegment(pins[a].at, schematic.wires[w].a, schematic.wires[w].b)) {
                 join(a, wireAt(w));
             }
         }
@@ -149,6 +149,9 @@ SchConnectivity findSchematicNets(const Schematic& schematic) {
         for (int b = a + 1; b < wireCount; ++b) {
             const SchWire& first = schematic.wires[a];
             const SchWire& second = schematic.wires[b];
+            if (first.bus != second.bus) {
+                continue;  // a wire does not join a bus by touching it
+            }
             if (onSegment(first.a, second.a, second.b) || onSegment(first.b, second.a, second.b) ||
                 onSegment(second.a, first.a, first.b) || onSegment(second.b, first.a, first.b)) {
                 join(wireAt(a), wireAt(b));
@@ -237,6 +240,9 @@ SchConnectivity findSchematicNets(const Schematic& schematic) {
         const SchSymbol& firstSymbol = schematic.symbols[first.symbol];
         if (group.realPins.size() == 1 && group.names.empty()) {
             // A pin joined to nothing, or to a wire that leads nowhere.
+            if (std::find(schematic.noConnects.begin(), schematic.noConnects.end(), first.at) != schematic.noConnects.end()) {
+                continue;  // left open on purpose
+            }
             result.problems.push_back({"unconnected_pin",
                 "pin " + firstSymbol.reference + "." + firstSymbol.symbol.pins[first.pin].number + " is not connected", first.at});
             continue;
@@ -264,6 +270,9 @@ SchConnectivity findSchematicNets(const Schematic& schematic) {
 
     // Wire ends that touch nothing.
     for (int w = 0; w < wireCount; ++w) {
+        if (schematic.wires[w].bus) {
+            continue;
+        }
         for (Point end : {schematic.wires[w].a, schematic.wires[w].b}) {
             bool touches = false;
             for (int p = 0; p < pinCount && !touches; ++p) {

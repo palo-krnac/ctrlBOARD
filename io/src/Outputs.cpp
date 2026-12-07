@@ -277,6 +277,13 @@ SchematicFrame schematicFrame(const Schematic& schematic) {
         include(wire.b);
     }
     for (const SchLabel& label : schematic.labels) include(label.at);
+    for (const SchText& text : schematic.texts) {
+        // Room for the note itself: about 0.6 of its height per letter.
+        const Coord length = static_cast<Coord>(static_cast<double>(text.size) * 0.62 * static_cast<double>(text.text.size()));
+        include(text.at);
+        include(text.rotation == 90 ? Point{text.at.x, text.at.y + length} : Point{text.at.x + length, text.at.y + text.size});
+    }
+    for (Point at : schematic.noConnects) include(at);
     if (minX > maxX) {
         minX = minY = 0;
         maxX = maxY = 50e6;
@@ -341,16 +348,25 @@ std::string renderSchematicSvg(const Schematic& schematic, const DrawingStyle& s
 
     svg << "<g id=\"wires\" stroke=\"" << style.wire << "\" stroke-width=\"0.3\" stroke-linecap=\"round\">\n";
     for (const SchWire& wire : schematic.wires) {
+        if (wire.bus) continue;
+        svg << "<line x1=\"" << X(wire.a.x) << "\" y1=\"" << Y(wire.a.y) << "\" x2=\"" << X(wire.b.x) << "\" y2=\"" << Y(wire.b.y) << "\"/>\n";
+    }
+    svg << "</g>\n";
+    svg << "<g id=\"buses\" stroke=\"" << style.bus << "\" stroke-width=\"0.9\" stroke-linecap=\"round\">\n";
+    for (const SchWire& wire : schematic.wires) {
+        if (!wire.bus) continue;
         svg << "<line x1=\"" << X(wire.a.x) << "\" y1=\"" << Y(wire.a.y) << "\" x2=\"" << X(wire.b.x) << "\" y2=\"" << Y(wire.b.y) << "\"/>\n";
     }
     svg << "</g>\n";
     // A dot where three or more wire ends or pins meet.
     std::map<std::pair<Coord, Coord>, int> ends;
     for (const SchWire& wire : schematic.wires) {
+        if (wire.bus) continue;
         ++ends[{wire.a.x, wire.a.y}];
         ++ends[{wire.b.x, wire.b.y}];
     }
     for (const SchWire& wire : schematic.wires) {
+        if (wire.bus) continue;
         for (auto& [at, count] : ends) {
             const Point p = {at.first, at.second};
             const bool inside = !(p == wire.a) && !(p == wire.b) &&
@@ -474,6 +490,23 @@ std::string renderSchematicSvg(const Schematic& schematic, const DrawingStyle& s
     }
     svg << "</g>\n";
 
+    // Pins left open on purpose: a small cross.
+    svg << "<g id=\"no-connects\" stroke=\"" << style.pin << "\" stroke-width=\"0.25\" stroke-linecap=\"round\">\n";
+    for (Point at : schematic.noConnects) {
+        const double x = (static_cast<double>(at.x) - minX) / 1e6, y = (maxY - static_cast<double>(at.y)) / 1e6;
+        svg << "<path d=\"M" << number(x - 0.7) << " " << number(y - 0.7) << " L" << number(x + 0.7) << " " << number(y + 0.7) << " M"
+            << number(x - 0.7) << " " << number(y + 0.7) << " L" << number(x + 0.7) << " " << number(y - 0.7) << "\"/>\n";
+    }
+    svg << "</g>\n";
+    // Notes.
+    svg << "<g id=\"texts\" fill=\"" << style.text << "\">\n";
+    for (const SchText& text : schematic.texts) {
+        const double x = (static_cast<double>(text.at.x) - minX) / 1e6, y = (maxY - static_cast<double>(text.at.y)) / 1e6;
+        svg << "<text x=\"" << number(x) << "\" y=\"" << number(y) << "\" font-size=\"" << number(static_cast<double>(text.size) / 1e6) << "\"";
+        if (text.rotation == 90) svg << " transform=\"rotate(-90 " << number(x) << " " << number(y) << ")\"";
+        svg << ">" << xml(text.text) << "</text>\n";
+    }
+    svg << "</g>\n";
     svg << "<g id=\"labels\" fill=\"" << style.label << "\" font-size=\"1.4\">\n";
     for (const SchLabel& label : schematic.labels) {
         // A label on the end of a pin is written away from the symbol, so it

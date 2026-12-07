@@ -126,7 +126,8 @@ Dĺžky sú v milimetroch, X ide doprava, Y hore, uhly proti smeru hodinových r
 | `footprint_place`, `footprint_update`, `footprint_remove`, `footprint_list` | Súčiastky na doske, vrátane hodnoty a polí pre kusovník. |
 | `symbol_list`, `symbol_define`, `symbol_import_kicad` | Symboly schémy: zabudované (R, C, L, D, LED, GND, PWR), obdĺžnikový symbol zo zoznamu vývodov, import z KiCadu. |
 | `sch_place`, `sch_update`, `sch_remove` | Súčiastky v schéme. |
-| `sch_wire`, `sch_label`, `sch_connect`, `sch_erase` | Vodiče, návestia, spojenie vývodov menom siete, mazanie. |
+| `sch_wire`, `sch_label`, `sch_connect`, `sch_erase` | Vodiče a zbernice (`bus`), návestia, spojenie vývodov menom siete, mazanie. |
+| `sch_text`, `sch_no_connect` | Poznámka na liste, značka nezapojeného vývodu. |
 | `sch_info`, `render_schematic_svg` | Stav schémy (súčiastky, siete, problémy) a jej obrázok. |
 | `sch_to_board` | Prenos schémy na dosku: nové súčiastky pod dosku, existujúce ostanú na mieste. |
 | `net_connect`, `netlist_import_kicad` | Priradenie vývodov k sieti ručne, alebo súčiastky a siete naraz z netlistu KiCadu. |

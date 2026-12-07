@@ -4,6 +4,11 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ## Nevydané
 
+- Editor schémy: zvislý panel nástrojov vľavo (výber, súčiastka, napájacia značka, vodič, zbernica, meno
+  spoja, nezapojený vývod, text, otočiť, zrkadliť, kopírovať, vložiť, zmazať, kontrola, prenos na dosku).
+- Schéma: zbernice (modré, bez signálu), poznámky na liste, značky nezapojeného vývodu; výber oknom,
+  výber viacerých vecí, kopírovanie a vkladanie, pri posune ostávajú vodiče pravouhlé.
+  MCP: `sch_wire` s `bus`, nové `sch_text` a `sch_no_connect`.
 - Puzdrá majú vrstvy ako v KiCade: potlač, obrys súčiastky, dvor a ďalšie; načítanie z `.kicad_mod`,
   kreslenie v 2D aj 3D, potlač v Gerberi. Pribalené knižnice kresby dostali.
 - Cievky sa kreslia oblúčikmi, vodiče v schéme sú zelené.

@@ -1,11 +1,14 @@
 #pragma once
 
+#include <utility>
+#include <vector>
 #include <QMainWindow>
 #include <QString>
 
 #include "ctrlboard/drc/Drc.h"
 #include "ctrlboard/mcp/Session.h"
 
+class QToolBar;
 class BoardView;
 class SchematicView;
 class LibraryEditor;
@@ -71,6 +74,9 @@ private:
     bool onLibrary() const;
     void placeSymbol();
     void askLabel(ctrlboard::core::Point at);
+    void askText(ctrlboard::core::Point at);
+    void placePower();
+    void buildSchematicTools(QToolBar* bar);
     void editSymbol(int index);
     void checkSchematic();
     void insertEnclosure();
@@ -86,6 +92,8 @@ private:
     ctrlboard::mcp::Session m_session;
     BoardView* m_view = nullptr;
     SchematicView* m_schematic = nullptr;
+    QWidget* m_schematicPage = nullptr;      // the schematic with its tools on the left
+    std::vector<std::pair<int, QAction*>> m_schematicTools;  // tool of the view and its button
     LibraryEditor* m_library = nullptr;
     QTabWidget* m_tabs = nullptr;
     McpHttpServer* m_mcp = nullptr;
