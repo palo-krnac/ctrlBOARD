@@ -107,6 +107,181 @@ private:
 
 }  // namespace
 
+namespace {
+
+// The chords of the arc through three points. Points on one line give the two straight pieces.
+std::vector<std::pair<Point, Point>> arcChords(Point start, Point mid, Point end) {
+    const double ax = static_cast<double>(start.x), ay = static_cast<double>(start.y);
+    const double bx = static_cast<double>(mid.x), by = static_cast<double>(mid.y);
+    const double cx = static_cast<double>(end.x), cy = static_cast<double>(end.y);
+    const double d = 2.0 * (ax * (by - cy) + bx * (cy - ay) + cx * (ay - by));
+    const double scale = std::max({std::abs(ax - cx), std::abs(ay - cy), std::abs(ax - bx), std::abs(ay - by), 1.0});
+    if (std::abs(d) < scale * scale * 1e-6) {
+        return {{start, mid}, {mid, end}};
+    }
+    const double ux = ((ax * ax + ay * ay) * (by - cy) + (bx * bx + by * by) * (cy - ay) + (cx * cx + cy * cy) * (ay - by)) / d;
+    const double uy = ((ax * ax + ay * ay) * (cx - bx) + (bx * bx + by * by) * (ax - cx) + (cx * cx + cy * cy) * (bx - ax)) / d;
+    const double radius = std::hypot(ax - ux, ay - uy);
+    const double pi = 3.14159265358979323846;
+    const double a0 = std::atan2(ay - uy, ax - ux);
+    double a1 = std::atan2(by - uy, bx - ux) - a0;
+    double a2 = std::atan2(cy - uy, cx - ux) - a0;
+    // Turn the same way from the start through the middle to the end.
+    while (a1 < 0) a1 += 2 * pi;
+    while (a2 < 0) a2 += 2 * pi;
+    if (a1 > a2) {
+        a1 -= 2 * pi;
+        a2 -= 2 * pi;
+    }
+    const int pieces = std::max(4, static_cast<int>(std::ceil(std::abs(a2) / (pi / 8))));
+    std::vector<std::pair<Point, Point>> chords;
+    Point previous = start;
+    for (int i = 1; i <= pieces; ++i) {
+        const double angle = a0 + a2 * i / pieces;
+        const Point next = i == pieces ? end
+                                       : Point{static_cast<Coord>(std::llround(ux + radius * std::cos(angle))),
+                                               static_cast<Coord>(std::llround(uy + radius * std::sin(angle)))};
+        chords.emplace_back(previous, next);
+        previous = next;
+    }
+    return chords;
+}
+
+}  // namespace
+
+namespace {
+
+// Line width of a KiCad graphic: (width 0.12) in old files, (stroke (width 0.12) ...) in new ones.
+Coord strokeWidth(const Node& item) {
+    if (const Node* stroke = item.child("stroke")) {
+        if (const Node* width = stroke->child("width")) return fromMm(width->number(0));
+    }
+    if (const Node* width = item.child("width")) return fromMm(width->number(0));
+    return 0;
+}
+
+bool isFilled(const Node& item, bool byDefault) {
+    if (const Node* fill = item.child("fill")) {
+        // (fill solid), (fill yes), (fill (type solid)); "none" and "no" mean an outline.
+        std::string kind = fill->value(0);
+        if (const Node* type = fill->child("type")) kind = type->value(0);
+        return kind != "none" && kind != "no";
+    }
+    return byDefault;
+}
+
+bool isHidden(const Node& item) {
+    const auto hides = [](const Node& node) {
+        if (const Node* hide = node.child("hide")) {
+            if (hide->value(0) != "no") return true;
+        }
+        return std::any_of(node.items.begin(), node.items.end(), [](const Node& n) { return !n.isList && n.text == "hide"; });
+    };
+    if (hides(item)) return true;
+    if (const Node* effects = item.child("effects")) return hides(*effects);
+    return false;
+}
+
+// KiCad's Y axis points down, ctrlBOARD's points up.
+Point flipped(const Node& node) {
+    return {fromMm(node.number(0)), -fromMm(node.number(1))};
+}
+
+// The drawings of a footprint: everything that is not a pad.
+void readFootprintGraphics(const Node& root, Footprint& footprint) {
+    for (const Node& item : root.items) {
+        const std::string& kind = item.head();
+        const bool text = kind == "fp_text" || kind == "property";
+        if (kind != "fp_line" && kind != "fp_rect" && kind != "fp_circle" && kind != "fp_arc" && kind != "fp_poly" && !text) {
+            continue;
+        }
+        const Node* layerNode = item.child("layer");
+        FootprintGraphic graphic;
+        if (!layerNode || !parseDrawLayer(layerNode->value(0), graphic.layer, graphic.back)) {
+            continue;  // copper drawings and layers this program does not have
+        }
+        graphic.width = strokeWidth(item);
+
+        if (kind == "fp_line" && item.child("start") && item.child("end")) {
+            graphic.a = flipped(*item.child("start"));
+            graphic.b = flipped(*item.child("end"));
+            footprint.graphics.push_back(graphic);
+        } else if (kind == "fp_rect" && item.child("start") && item.child("end")) {
+            const Point a = flipped(*item.child("start")), b = flipped(*item.child("end"));
+            graphic.kind = FootprintGraphic::Kind::Polygon;
+            graphic.filled = isFilled(item, false);
+            graphic.points = {a, {b.x, a.y}, b, {a.x, b.y}};
+            footprint.graphics.push_back(graphic);
+        } else if (kind == "fp_circle" && item.child("center") && item.child("end")) {
+            graphic.kind = FootprintGraphic::Kind::Circle;
+            graphic.a = flipped(*item.child("center"));
+            const Point rim = flipped(*item.child("end"));
+            graphic.radius = static_cast<Coord>(std::llround(std::hypot(static_cast<double>(rim.x - graphic.a.x),
+                                                                        static_cast<double>(rim.y - graphic.a.y))));
+            graphic.filled = isFilled(item, false);
+            footprint.graphics.push_back(graphic);
+        } else if (kind == "fp_arc" && item.child("start") && item.child("end")) {
+            std::vector<std::pair<Point, Point>> chords;
+            if (item.child("mid")) {
+                chords = arcChords(flipped(*item.child("start")), flipped(*item.child("mid")), flipped(*item.child("end")));
+            } else if (const Node* angle = item.child("angle")) {
+                // The old form: (start) is the centre, (end) the first point, turned by the angle.
+                const Node& centre = *item.child("start");
+                const Node& first = *item.child("end");
+                const double cx = centre.number(0), cy = centre.number(1);
+                const double dx = first.number(0) - cx, dy = first.number(1) - cy;
+                const double sweep = angle->number(0) * 3.14159265358979323846 / 180.0;
+                const int pieces = std::max(4, static_cast<int>(std::ceil(std::abs(sweep) / (3.14159265358979323846 / 8))));
+                Point previous = flipped(first);
+                for (int i = 1; i <= pieces; ++i) {
+                    const double a = sweep * i / pieces;
+                    const Point next = {fromMm(cx + dx * std::cos(a) - dy * std::sin(a)), -fromMm(cy + dx * std::sin(a) + dy * std::cos(a))};
+                    chords.emplace_back(previous, next);
+                    previous = next;
+                }
+            }
+            for (const auto& [from, to] : chords) {
+                graphic.a = from;
+                graphic.b = to;
+                footprint.graphics.push_back(graphic);
+            }
+        } else if (kind == "fp_poly" && item.child("pts")) {
+            graphic.kind = FootprintGraphic::Kind::Polygon;
+            graphic.filled = isFilled(item, true);
+            for (const Node& point : item.child("pts")->items) {
+                if (point.head() == "xy") graphic.points.push_back(flipped(point));
+            }
+            if (graphic.points.size() >= 3) footprint.graphics.push_back(graphic);
+        } else if (text) {
+            // (fp_text reference "REF**" ...), (fp_text user "${REFERENCE}" ...),
+            // (property "Reference" "REF**" ...). Hidden texts are left out.
+            if (isHidden(item)) continue;
+            const std::string& what = item.value(0);
+            std::string content = item.value(1);
+            if (kind == "property" && what != "Reference" && what != "Value") continue;
+            if (what == "reference" || what == "Reference") content = "${REFERENCE}";
+            if (what == "value" || what == "Value") content = "${VALUE}";
+            if (content.empty()) continue;
+            graphic.kind = FootprintGraphic::Kind::Text;
+            graphic.text = content;
+            if (const Node* at = item.child("at")) {
+                graphic.a = flipped(*at);
+                graphic.rotation = at->number(2);
+            }
+            graphic.size = fromMm(1.0);
+            if (const Node* effects = item.child("effects")) {
+                if (const Node* font = effects->child("font")) {
+                    if (const Node* size = font->child("size")) graphic.size = fromMm(size->number(0));
+                    if (const Node* thickness = font->child("thickness")) graphic.width = fromMm(thickness->number(0));
+                }
+            }
+            footprint.graphics.push_back(graphic);
+        }
+    }
+}
+
+}  // namespace
+
 KicadModel kicadFootprintModel(const std::string& text) {
     KicadModel model;
     const Node root = Parser(text).parse("footprint");
@@ -185,6 +360,7 @@ Footprint importKicadFootprint(const std::string& text) {
         }
         footprint.pads.push_back(pad);
     }
+    readFootprintGraphics(root, footprint);
     return footprint;
 }
 
@@ -399,43 +575,6 @@ std::string symbolFieldName(const std::string& name) {
 
 // Adds the drawing and the pins found directly inside `node` to the symbol.
 
-// The chords of the arc through three points. Points on one line give the two straight pieces.
-std::vector<std::pair<Point, Point>> arcChords(Point start, Point mid, Point end) {
-    const double ax = static_cast<double>(start.x), ay = static_cast<double>(start.y);
-    const double bx = static_cast<double>(mid.x), by = static_cast<double>(mid.y);
-    const double cx = static_cast<double>(end.x), cy = static_cast<double>(end.y);
-    const double d = 2.0 * (ax * (by - cy) + bx * (cy - ay) + cx * (ay - by));
-    const double scale = std::max({std::abs(ax - cx), std::abs(ay - cy), std::abs(ax - bx), std::abs(ay - by), 1.0});
-    if (std::abs(d) < scale * scale * 1e-6) {
-        return {{start, mid}, {mid, end}};
-    }
-    const double ux = ((ax * ax + ay * ay) * (by - cy) + (bx * bx + by * by) * (cy - ay) + (cx * cx + cy * cy) * (ay - by)) / d;
-    const double uy = ((ax * ax + ay * ay) * (cx - bx) + (bx * bx + by * by) * (ax - cx) + (cx * cx + cy * cy) * (bx - ax)) / d;
-    const double radius = std::hypot(ax - ux, ay - uy);
-    const double pi = 3.14159265358979323846;
-    const double a0 = std::atan2(ay - uy, ax - ux);
-    double a1 = std::atan2(by - uy, bx - ux) - a0;
-    double a2 = std::atan2(cy - uy, cx - ux) - a0;
-    // Turn the same way from the start through the middle to the end.
-    while (a1 < 0) a1 += 2 * pi;
-    while (a2 < 0) a2 += 2 * pi;
-    if (a1 > a2) {
-        a1 -= 2 * pi;
-        a2 -= 2 * pi;
-    }
-    const int pieces = std::max(4, static_cast<int>(std::ceil(std::abs(a2) / (pi / 8))));
-    std::vector<std::pair<Point, Point>> chords;
-    Point previous = start;
-    for (int i = 1; i <= pieces; ++i) {
-        const double angle = a0 + a2 * i / pieces;
-        const Point next = i == pieces ? end
-                                       : Point{static_cast<Coord>(std::llround(ux + radius * std::cos(angle))),
-                                               static_cast<Coord>(std::llround(uy + radius * std::sin(angle)))};
-        chords.emplace_back(previous, next);
-        previous = next;
-    }
-    return chords;
-}
 
 void readSymbolBody(const Node& node, SymbolDef& symbol) {
     const auto xy = [](const Node& n, std::size_t first = 0) {

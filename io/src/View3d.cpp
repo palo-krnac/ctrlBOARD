@@ -422,6 +422,41 @@ Scene buildScene(const Board& board, const SceneOptions& options) {
         hole({toMm(via.position.x), toMm(via.position.y)}, toMm(via.drill) / 2);
     }
 
+    // The silkscreen, printed on the board: lines, circles and outlines of
+    // polygons as flat ribbons. Texts are not drawn yet.
+    {
+        const std::uint32_t ink = options.realistic ? 0xf1f1ea : colourOf(style.silk);
+        const auto ribbon = [&](Point from, Point to, Coord width, bool back) {
+            const double ax = toMm(from.x), ay = toMm(from.y), bx = toMm(to.x), by = toMm(to.y);
+            const double length = std::hypot(bx - ax, by - ay);
+            if (length < 1e-6) return;
+            const double half = std::max(toMm(width), 0.1) / 2;
+            const double nx = -(by - ay) / length * half, ny = (bx - ax) / length * half;
+            const double z = back ? -0.025 : top + 0.025;
+            build.quad({ax + nx, ay + ny, z}, {bx + nx, by + ny, z}, {bx - nx, by - ny, z}, {ax - nx, ay - ny, z}, ink, 0);
+        };
+        for (const PlacedGraphic& placed : placedGraphics(board)) {
+            const FootprintGraphic& g = *placed.graphic;
+            if (g.layer != DrawLayer::Silkscreen) continue;
+            if (g.kind == FootprintGraphic::Kind::Line) {
+                ribbon(placed.points[0], placed.points[1], g.width, placed.back);
+            } else if (g.kind == FootprintGraphic::Kind::Circle) {
+                Point previous = {placed.points[0].x + g.radius, placed.points[0].y};
+                for (int i = 1; i <= 24; ++i) {
+                    const double a = 2 * 3.14159265358979323846 * i / 24;
+                    const Point next = {placed.points[0].x + static_cast<Coord>(std::llround(g.radius * std::cos(a))),
+                                        placed.points[0].y + static_cast<Coord>(std::llround(g.radius * std::sin(a)))};
+                    ribbon(previous, next, g.width, placed.back);
+                    previous = next;
+                }
+            } else if (g.kind == FootprintGraphic::Kind::Polygon) {
+                for (std::size_t i = 0; i < placed.points.size(); ++i) {
+                    ribbon(placed.points[i], placed.points[(i + 1) % placed.points.size()], g.width, placed.back);
+                }
+            }
+        }
+    }
+
     // The components: each one that has a 3D model, as its model. One without a model is not drawn.
     for (std::size_t i = 0; i < board.footprints.size(); ++i) {
         const Footprint& footprint = board.footprints[i];

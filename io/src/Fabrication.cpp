@@ -240,6 +240,47 @@ std::map<std::string, std::string> fabricationFiles(const Board& board, const st
         files[name + (front ? "-F_Paste.gbr" : "-B_Paste.gbr")] = paste.text();
     }
 
+    // Silkscreen, front and back: lines, circles and polygons of the footprints.
+    // Texts are not written yet: the program has no stroke font.
+    const std::vector<PlacedGraphic> drawings = placedGraphics(board);
+    for (const bool front : {true, false}) {
+        Gerber silk(front ? "Legend,Top" : "Legend,Bot", false);
+        bool any = false;
+        for (const PlacedGraphic& placed : drawings) {
+            const FootprintGraphic& g = *placed.graphic;
+            if (g.layer != DrawLayer::Silkscreen || placed.back == front) continue;
+            const Coord width = std::max<Coord>(g.width, 100'000);
+            if (g.kind == FootprintGraphic::Kind::Line) {
+                silk.line(placed.points[0], placed.points[1], width);
+                any = true;
+            } else if (g.kind == FootprintGraphic::Kind::Circle) {
+                if (g.filled) {
+                    silk.circle(placed.points[0], 2 * g.radius);
+                } else {
+                    Point previous = {placed.points[0].x + g.radius, placed.points[0].y};
+                    for (int i = 1; i <= 32; ++i) {
+                        const double a = 2 * 3.14159265358979323846 * i / 32;
+                        const Point next = {placed.points[0].x + static_cast<Coord>(std::llround(g.radius * std::cos(a))),
+                                            placed.points[0].y + static_cast<Coord>(std::llround(g.radius * std::sin(a)))};
+                        silk.line(previous, next, width);
+                        previous = next;
+                    }
+                }
+                any = true;
+            } else if (g.kind == FootprintGraphic::Kind::Polygon) {
+                if (g.filled) {
+                    silk.region(placed.points);
+                } else {
+                    for (std::size_t i = 0; i < placed.points.size(); ++i) {
+                        silk.line(placed.points[i], placed.points[(i + 1) % placed.points.size()], width);
+                    }
+                }
+                any = true;
+            }
+        }
+        if (any) files[name + (front ? "-F_SilkS.gbr" : "-B_SilkS.gbr")] = silk.text();
+    }
+
     Gerber outline("Profile,NP", false);
     for (std::size_t i = 0; i < board.outline.size() && board.outline.size() >= 3; ++i) {
         outline.line(board.outline[i], board.outline[(i + 1) % board.outline.size()], kOutlineWidth);
