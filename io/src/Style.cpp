@@ -6,13 +6,13 @@ namespace {
 const DrawingStyle kStyles[] = {
     // ctrlBOARD's own look: a drawing-office schematic in graphite and blue,
     // copper-orange and teal layers on a slate board.
-    {"ctrlboard", "ctrlBOARD", "TGL 0-17", false,
+    {"ctrlboard", "ctrlBOARD", "TGL 31034-1", false,
      "#fbfcfe", "#1f9d55", "#16324f", "#d9e9ff", "#16324f", "#0d8a7a", "#7a8594",
      "#12161d", "#202a36", "#c9d2dc", "#e8872b", "#22a6b3", {"#9b6bdf", "#5fb04c", "#e0589b", "#d9c23a"},
      "#dfe5ec", "#f0c94a", "#ffffff", "#f2f4f7",
      "#e8872b", "#c2410c", "#d9363e", "#ffffff", "#1c2430", true},
     // The colours many people know from other programs.
-    {"classic", "Classic", "TGL 0-17", false,
+    {"classic", "Classic", "TGL 31034-1", false,
      "#fbfaf5", "#1a7f37", "#8a1c1c", "#fff8dc", "#222222", "#0b5cad", "#777777",
      "#10141a", "#16301f", "#e8d44d", "#d0312d", "#2f6fd6", {"#c2a000", "#2e9e4f", "#b05cc8", "#d97a1e"},
      "#c8c8c8", "#d9a520", "#ffffff", "#f2f2f2",

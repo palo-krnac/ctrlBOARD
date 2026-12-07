@@ -9,6 +9,10 @@ Settings Settings::load() {
     settings.language = stored.value(QStringLiteral("language"), settings.language).toString();
     settings.drawingColours = stored.value(QStringLiteral("drawing/colours"), settings.drawingColours).toString();
     settings.drawingFont = stored.value(QStringLiteral("drawing/font"), settings.drawingFont).toString();
+    // The font that was the default before the program had one of its own built in.
+    if (settings.drawingFont == QStringLiteral("TGL 0-17")) {
+        settings.drawingFont = Settings{}.drawingFont;
+    }
     settings.mcpPort = stored.value(QStringLiteral("mcp/port"), settings.mcpPort).toInt();
     settings.mcpEnabled = stored.value(QStringLiteral("mcp/enabled"), settings.mcpEnabled).toBool();
     return settings;

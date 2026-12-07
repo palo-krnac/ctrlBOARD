@@ -593,6 +593,12 @@ private slots:
         }
     }
 
+    void theFontOfTheDrawingsComesWithTheProgram() {
+        // No installation: the font is built in, and the drawings are written with it.
+        QVERIFY(Appearance::fontAvailable());
+        QCOMPARE(QString::fromStdString(Appearance::style().font), QString("TGL 31034-1"));
+    }
+
     void theSheetAndItsFrameAreEdited() {
         QTemporaryDir folder;
         qputenv("CTRLBOARD_USER_LIBRARY", folder.filePath("own.ctrllib").toLocal8Bit());
@@ -695,6 +701,7 @@ int main(int argc, char* argv[]) {
     QApplication::setOrganizationName("ctrl32-tests");
     QApplication::setApplicationName("ctrlBOARD-tests");
     Theme::apply(app, "dark");
+    Appearance::loadFonts();
     Appearance::apply("ctrlboard", "");
     UiTest test;
     return QTest::qExec(&test, argc, argv);
