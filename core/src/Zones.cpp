@@ -122,7 +122,6 @@ void fillZone(Board& board, std::size_t index, bool keepLoosePieces) {
     const double pitch = static_cast<double>(raster.pitch);
     const auto widened = [&](double reach) { return std::sqrt(reach * reach + pitch * pitch / 4) + kSlack; };
 
-    const double clearance = static_cast<double>(board.rules.clearance);
     const double edge = static_cast<double>(board.rules.edgeClearance);
     for (std::size_t i = 0; i < area.size(); ++i) {
         // The copper reaches the zone outline but does not go over it.
@@ -136,12 +135,12 @@ void fillZone(Board& board, std::size_t index, bool keepLoosePieces) {
         }
     }
     for (const Shape& hole : mechanicalHoles(board)) {
-        raster.block(hole, widened(edge + radius));
+        raster.block(hole, widened(static_cast<double>(board.rules.holeClearance) + radius));
     }
     const std::vector<CopperItem> copper = collectCopper(board);
     for (const CopperItem& item : copper) {
         if (item.net != zone.net && item.onLayer(zone.layer)) {
-            raster.block(item.shape, widened(clearance + radius));
+            raster.block(item.shape, widened(static_cast<double>(board.clearanceBetween(zone.net, item.net)) + radius));
         }
     }
 

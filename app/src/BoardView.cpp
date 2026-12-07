@@ -578,7 +578,7 @@ void BoardView::routeVia() {
         m_session.checkpoint();
         m_routeChanged = true;
     }
-    board.vias.push_back({m_routeNet, m_routeLast, board.rules.viaDiameter, board.rules.viaDrill});
+    board.vias.push_back({m_routeNet, m_routeLast, board.viaDiameterOf(m_routeNet), board.viaDrillOf(m_routeNet)});
     // Front and back swap; from an inner layer the track goes to the front.
     setActiveLayer(m_activeLayer == 0 ? board.copperLayers - 1 : 0);
     update();

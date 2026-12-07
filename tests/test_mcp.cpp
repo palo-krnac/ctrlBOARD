@@ -317,6 +317,46 @@ TEST_CASE("The sheet, its frame, notes and buses through the MCP tools") {
     REQUIRE(svg.find(">Divider<") != std::string::npos);
 }
 
+TEST_CASE("Rules, net classes and the weight of findings through the MCP tools") {
+    Server server;
+    call(server, "board_new", {{"name", "rules"}, {"width", 30}, {"height", 20}});
+    json rules = call(server, "rules_set", {{"min_annular_ring", 0.13}, {"hole_to_hole", 0.3}, {"checks", {{"dangling_track", "ignore"}}}});
+    REQUIRE(rules["min_annular_ring"] == 0.13);
+    REQUIRE(rules["checks"]["dangling_track"] == "ignore");
+    REQUIRE(rules["checks"]["silk_over_pad"] == "warning");
+    callExpectingToolError(server, "rules_set", {{"checks", {{"nothing", "ignore"}}}});
+    callExpectingToolError(server, "rules_set", {{"via_drill", 5}});
+    const auto found = [&](const std::string& type) {
+        int count = 0;
+        const json report = call(server, "drc_check");
+        for (const json& violation : report["violations"]) {
+            count += violation["type"] == type;
+        }
+        return count;
+    };
+
+    // Two resistors far apart; a track of each net runs between them, 0.3 mm from the other.
+    call(server, "footprint_place", {{"reference", "R1"}, {"footprint", "R_0603"}, {"x", 3}, {"y", 10}});
+    call(server, "footprint_place", {{"reference", "R2"}, {"footprint", "R_0603"}, {"x", 27}, {"y", 10}});
+    call(server, "net_connect", {{"net", "+24V"}, {"pads", {"R1.1"}}});
+    call(server, "net_connect", {{"net", "SIG"}, {"pads", {"R2.2"}}});
+    const json made = call(server, "net_class_set", {{"name", "Power"}, {"nets", {"+24*"}}, {"clearance", 0.5}, {"track_width", 0.8}});
+    REQUIRE(made["nets_now_in_it"] == json::array({"+24V"}));
+    callExpectingToolError(server, "net_class_set", {{"name", "Power"}, {"via_drill", 3}});
+    REQUIRE(call(server, "board_info")["rules"]["classes"][0]["clearance"] == 0.5);
+    call(server, "track_add", {{"net", "+24V"}, {"layer", "F.Cu"}, {"points", {{8, 10}, {22, 10}}}});  // 0.8 wide by its class
+    call(server, "track_add", {{"net", "SIG"}, {"layer", "F.Cu"}, {"points", {{8, 10.825}, {22, 10.825}}}});
+    REQUIRE(found("clearance") == 1);
+    REQUIRE(found("dangling_track") == 0);
+    call(server, "net_class_remove", {{"name", "Power"}});
+    REQUIRE(found("clearance") == 0);
+    // The loose ends are warnings again when the check is told to report them.
+    call(server, "rules_set", {{"checks", {{"dangling_track", "warning"}}}});
+    const json report = call(server, "drc_check");
+    REQUIRE(report["warnings"] == 4);
+    REQUIRE(found("dangling_track") == 4);
+}
+
 TEST_CASE("Sheets in sheets through the MCP tools") {
     Server server;
     call(server, "board_new", {{"name", "amp"}, {"width", 20}, {"height", 15}});
