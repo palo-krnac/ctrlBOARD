@@ -19,12 +19,12 @@ programu ctrlBOARD.
 | FRAM | I²C, na spoločnej zbernici s RTC a konektorom Qwiic |
 | RTC | RV-3028-C7 (I²C, kryštál v puzdre), záloha cez vývod VBAT |
 | Presný prevodník | ADS1115 (16 bitov, 4 vstupy, I²C) na každej doske; vstupy na A0 – A3 (návrh) |
-| Napájanie | VIN 6 – 60 V (24 V DC aj napätie PoE) → 3,3 V meničom TI LMR51610; alebo 5 V z USB-C |
+| Napájanie | VIN 6 – 30 V (24 V DC) → 3,3 V meničom TI LMR51610; alebo 5 V z USB-C |
 | USB | USB-C na krátkej hrane, programovanie a sériová linka |
-| Ostatné | tlačidlo RESET, tlačidlo BOOT, RGB LED, LED napájania, Qwiic (JST SH 4) |
+| Ostatné | tlačidlo RESET, tlačidlo BOOT, používateľská LED, LED napájania, Qwiic (JST SH 4) |
 
-Arduino udáva VIN 7 – 24 V. Naše dosky znesú až 60 V, aby sa dali napájať aj z PoE
-(37 – 57 V). V nosnej doske Arduina budú fungovať tiež. Menič dáva 1 A, takže
+Arduino udáva VIN 7 – 24 V. Menič znesie 65 V, ale ochranná dióda na VIN (SMF33A)
+obmedzuje trvalé napätie na 30 V. PoE ide cez izolovaný menič na nosnej doske, ktorý dáva 24 V. V nosnej doske Arduina budú fungovať tiež. Menič dáva 1 A, takže
 výstup +3V3 na lište je pre vonkajšie obvody obmedzený na asi 0,3 A.
 
 ### Mechanika (z výrobných podkladov Arduina, súbor NC Drill)
@@ -104,7 +104,7 @@ Rozdiely oproti Arduinu:
 | CAN: TX, RX | 2 |
 | RS-485: TX, RX, DE (RE spojené s DE) | 3 |
 | I²C: SDA, SCL (FRAM, RTC, Qwiic) | 2 |
-| RGB LED (jedna adresovateľná) | 1 |
+| používateľská LED | 1 |
 | **Spolu** | **13** |
 
 Lišta ponúka 34 pozícií I/O (D0–D13, A0–A7, D22–D33).
@@ -147,7 +147,7 @@ GPIO 26–32 zaberá flash a PSRAM v puzdre, GPIO 19/20 je USB, GPIO 0 tlačidlo
 | CAN TX / RX | 47 / 48 |
 | RS-485 TX / RX / DE | 17 / 18 / 21 |
 | I²C SDA / SCL (FRAM, RTC, Qwiic) | 41 / 42 |
-| RGB LED | 38 |
+| používateľská LED | 38 |
 
 | Lišta | GPIO | Poznámka |
 |---|---|---|
