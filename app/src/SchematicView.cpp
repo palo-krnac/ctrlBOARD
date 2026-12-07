@@ -78,9 +78,111 @@ Point SchematicView::toSchematic(QPointF screen) const {
     return {fromMm(m_centreX + (screen.x() - width() / 2.0) / m_scale), fromMm(m_centreY - (screen.y() - height() / 2.0) / m_scale)};
 }
 
+Schematic& SchematicView::sheet() {
+    if (Schematic* found = m_session.board.schematic.sheetAt(m_path)) {
+        return *found;
+    }
+    return m_session.board.schematic;
+}
+
+const Schematic& SchematicView::sheet() const {
+    const Schematic* found = m_session.board.schematic.sheetAt(m_path);
+    return found ? *found : m_session.board.schematic;
+}
+
+QString SchematicView::sheetName() const { return QString::fromStdString(sheetPathName(m_session.board.schematic, m_path)); }
+
+void SchematicView::openSheet(const std::vector<int>& path) {
+    if (!m_session.board.schematic.sheetAt(path) || path == m_path) {
+        return;
+    }
+    wireFinish();
+    m_path = path;
+    m_selected.clear();
+    m_autoFit = true;
+    m_svg.clear();
+    refresh();
+    emit selectionChanged();
+    emit sheetChanged();
+}
+
+void SchematicView::enterSheet(int box) {
+    std::vector<int> path = m_path;
+    path.push_back(box);
+    openSheet(path);
+}
+
+void SchematicView::leaveSheet() {
+    if (!m_path.empty()) {
+        openSheet(std::vector<int>(m_path.begin(), m_path.end() - 1));
+    }
+}
+
+bool SchematicView::addSheet(Point at, const std::string& name) {
+    Schematic& schematic = sheet();
+    if (name.empty() || name.find('/') != std::string::npos) {
+        return false;
+    }
+    for (const SchSheetBox& box : schematic.boxes) {
+        if (box.name == name) {
+            return false;
+        }
+    }
+    m_session.checkpoint();
+    SchSheetBox box;
+    box.name = name;
+    box.position = at;
+    const int index = schematic.addSheet(box);
+    m_selected = {{Selection::Kind::Sheet, index}};
+    emit selectionChanged();
+    finishEdit();
+    return true;
+}
+
+bool SchematicView::addSheetPin(int index, Point at, const std::string& name) {
+    Schematic& schematic = sheet();
+    if (index < 0 || index >= static_cast<int>(schematic.boxes.size()) || name.empty()) {
+        return false;
+    }
+    SchSheetBox& box = schematic.boxes[static_cast<std::size_t>(index)];
+    for (const SheetPin& pin : box.pins) {
+        if (pin.name == name || pin.at == at) {
+            return false;
+        }
+    }
+    m_session.checkpoint();
+    box.pins.push_back({name, at});
+    finishEdit();
+    return true;
+}
+
+// The box whose edge this grid point lies on, or -1.
+int SchematicView::boxEdgeAt(Point point) const {
+    const Schematic& schematic = sheet();
+    for (std::size_t i = 0; i < schematic.boxes.size(); ++i) {
+        const SchSheetBox& box = schematic.boxes[i];
+        const Coord left = box.position.x, right = left + box.width, bottom = box.position.y, top = bottom + box.height;
+        const bool onUpright = (point.x == left || point.x == right) && point.y > bottom && point.y < top;
+        const bool onLevel = (point.y == bottom || point.y == top) && point.x > left && point.x < right;
+        if (onUpright || onLevel) {
+            return static_cast<int>(i);
+        }
+    }
+    return -1;
+}
+
 void SchematicView::refresh() {
-    const Schematic& schematic = m_session.board.schematic;
-    const std::string svg = ctrlboard::io::renderSchematicSvg(schematic, Appearance::style(), m_session.board.name);
+    // The sheet that was shown may be gone, for example after an undo.
+    if (!m_session.board.schematic.sheetAt(m_path)) {
+        m_path.clear();
+        m_selected.clear();
+        m_autoFit = true;
+        emit sheetChanged();
+    }
+    const Schematic& schematic = sheet();
+    const std::vector<std::vector<int>> paths = sheetPaths(m_session.board.schematic);
+    const int number = static_cast<int>(std::find(paths.begin(), paths.end(), m_path) - paths.begin()) + 1;
+    const std::string svg = ctrlboard::io::renderSchematicSvg(schematic, Appearance::style(), m_session.board.name, number, static_cast<int>(paths.size()));
     if (svg != m_svg) {
         m_svg = svg;
         m_renderer.load(QByteArray::fromStdString(svg));
@@ -124,6 +226,8 @@ void SchematicView::setTool(Tool tool) {
               : tool == Tool::Label     ? tr("Net name: click a wire or a pin.")
               : tool == Tool::Place     ? tr("Click to place the part, R turns it, Esc ends.")
               : tool == Tool::Text      ? tr("Text: click where the note goes.")
+              : tool == Tool::Sheet     ? tr("Sheet: click where the lower left corner of its box goes.")
+              : tool == Tool::SheetPin  ? tr("Sheet pin: click the edge of a sheet box.")
               : tool == Tool::NoConnect ? tr("Not connected: click a pin that stays open; click again to take the mark away.")
                                         : QString());
     update();
@@ -150,7 +254,7 @@ bool SchematicView::isSelected(Selection item) const {
 }
 
 void SchematicView::selectAll() {
-    const Schematic& schematic = m_session.board.schematic;
+    const Schematic& schematic = sheet();
     m_selected.clear();
     for (std::size_t i = 0; i < schematic.symbols.size(); ++i) m_selected.push_back({Selection::Kind::Symbol, static_cast<int>(i)});
     for (std::size_t i = 0; i < schematic.wires.size(); ++i) m_selected.push_back({Selection::Kind::Wire, static_cast<int>(i)});
@@ -163,7 +267,7 @@ void SchematicView::selectAll() {
 
 // Takes out of the selection what is no longer in the schematic.
 void SchematicView::pruneSelection() {
-    const Schematic& schematic = m_session.board.schematic;
+    const Schematic& schematic = sheet();
     const auto count = [&](Selection::Kind kind) {
         switch (kind) {
             case Selection::Kind::Symbol: return schematic.symbols.size();
@@ -171,6 +275,7 @@ void SchematicView::pruneSelection() {
             case Selection::Kind::Label: return schematic.labels.size();
             case Selection::Kind::Text: return schematic.texts.size();
             case Selection::Kind::NoConnect: return schematic.noConnects.size();
+            case Selection::Kind::Sheet: return schematic.boxes.size();
             default: return std::size_t{0};
         }
     };
@@ -191,7 +296,7 @@ static QRectF textBox(const SchText& text) {
 }
 
 SchematicView::Selection SchematicView::hit(Point point) const {
-    const Schematic& schematic = m_session.board.schematic;
+    const Schematic& schematic = sheet();
     const double reach = 5 / m_scale * 1e6;
     const QPointF where(static_cast<double>(point.x), static_cast<double>(point.y));
     for (std::size_t i = 0; i < schematic.labels.size(); ++i) {
@@ -222,12 +327,19 @@ SchematicView::Selection SchematicView::hit(Point point) const {
             return {Selection::Kind::Wire, static_cast<int>(i)};
         }
     }
+    for (std::size_t i = 0; i < schematic.boxes.size(); ++i) {
+        const SchSheetBox& box = schematic.boxes[i];
+        if (QRectF(static_cast<double>(box.position.x), static_cast<double>(box.position.y), static_cast<double>(box.width),
+                   static_cast<double>(box.height)).contains(where)) {
+            return {Selection::Kind::Sheet, static_cast<int>(i)};
+        }
+    }
     return {};
 }
 
 // Everything that lies wholly inside the frame.
 void SchematicView::selectInside(QRectF box, bool add) {
-    const Schematic& schematic = m_session.board.schematic;
+    const Schematic& schematic = sheet();
     if (!add) {
         m_selected.clear();
     }
@@ -250,13 +362,26 @@ void SchematicView::selectInside(QRectF box, bool add) {
     for (std::size_t i = 0; i < schematic.noConnects.size(); ++i) {
         if (inside(schematic.noConnects[i])) take({Selection::Kind::NoConnect, static_cast<int>(i)});
     }
+    for (std::size_t i = 0; i < schematic.boxes.size(); ++i) {
+        const SchSheetBox& sheetBox = schematic.boxes[i];
+        if (inside(sheetBox.position) && inside({sheetBox.position.x + sheetBox.width, sheetBox.position.y + sheetBox.height})) {
+            take({Selection::Kind::Sheet, static_cast<int>(i)});
+        }
+    }
     emit selectionChanged();
     update();
 }
 
 // Is there a pin or a wire at this point for a new wire to end on?
 bool SchematicView::connectsAt(Point point) const {
-    const Schematic& schematic = m_session.board.schematic;
+    const Schematic& schematic = sheet();
+    for (const SchSheetBox& box : schematic.boxes) {
+        for (const SheetPin& pin : box.pins) {
+            if (pin.at == point) {
+                return true;
+            }
+        }
+    }
     for (const SchSymbol& symbol : schematic.symbols) {
         for (const SymbolPin& pin : symbol.symbol.pins) {
             if (pinPosition(symbol, pin) == point) {
@@ -273,7 +398,7 @@ bool SchematicView::connectsAt(Point point) const {
 }
 
 std::vector<SchematicView::Attached> SchematicView::attachedTo(int symbol) const {
-    const Schematic& schematic = m_session.board.schematic;
+    const Schematic& schematic = sheet();
     const SchSymbol& part = schematic.symbols[symbol];
     std::vector<Attached> attached;
     for (std::size_t p = 0; p < part.symbol.pins.size(); ++p) {
@@ -300,7 +425,7 @@ std::vector<SchematicView::Attached> SchematicView::attachedTo(int symbol) const
 
 // The wire ends go where their pins are now.
 void SchematicView::follow(const std::vector<Attached>& attached) {
-    Schematic& schematic = m_session.board.schematic;
+    Schematic& schematic = sheet();
     for (const Attached& end : attached) {
         const SchSymbol& part = schematic.symbols[end.symbol];
         const Point at = pinPosition(part, part.symbol.pins[end.pin]);
@@ -311,7 +436,7 @@ void SchematicView::follow(const std::vector<Attached>& attached) {
 // As follow(), and the wires keep their right angles: where a moved end no
 // longer lines up with the end that stays, a corner wire joins the two.
 void SchematicView::followSquare(std::vector<Attached>& attached) {
-    Schematic& schematic = m_session.board.schematic;
+    Schematic& schematic = sheet();
     for (Attached& end : attached) {
         const SchSymbol& part = schematic.symbols[end.symbol];
         const Point at = pinPosition(part, part.symbol.pins[end.pin]);
@@ -339,7 +464,7 @@ void SchematicView::followSquare(std::vector<Attached>& attached) {
 
 // Wires of no length, left over where a corner closed again, go away.
 void SchematicView::dropEmptyWires() {
-    Schematic& schematic = m_session.board.schematic;
+    Schematic& schematic = sheet();
     for (int w = static_cast<int>(schematic.wires.size()) - 1; w >= 0; --w) {
         if (!(schematic.wires[w].a == schematic.wires[w].b)) {
             continue;
@@ -364,7 +489,7 @@ void SchematicView::rotateSelected() {
         update();
         return;
     }
-    Schematic& schematic = m_session.board.schematic;
+    Schematic& schematic = sheet();
     bool any = false;
     for (const Selection& item : m_selected) {
         any = any || item.kind == Selection::Kind::Symbol || item.kind == Selection::Kind::Text;
@@ -387,7 +512,7 @@ void SchematicView::rotateSelected() {
 }
 
 void SchematicView::mirrorSelected() {
-    Schematic& schematic = m_session.board.schematic;
+    Schematic& schematic = sheet();
     bool any = false;
     for (const Selection& item : m_selected) {
         any = any || item.kind == Selection::Kind::Symbol;
@@ -406,7 +531,7 @@ void SchematicView::mirrorSelected() {
 }
 
 void SchematicView::deleteSelected() {
-    Schematic& schematic = m_session.board.schematic;
+    Schematic& schematic = sheet();
     if (m_selected.empty()) {
         return;
     }
@@ -421,6 +546,7 @@ void SchematicView::deleteSelected() {
             case Selection::Kind::Label: schematic.labels.erase(schematic.labels.begin() + item.index); break;
             case Selection::Kind::Text: schematic.texts.erase(schematic.texts.begin() + item.index); break;
             case Selection::Kind::NoConnect: schematic.noConnects.erase(schematic.noConnects.begin() + item.index); break;
+            case Selection::Kind::Sheet: schematic.removeSheet(item.index); break;  // with everything drawn on it
             default: break;
         }
     }
@@ -430,7 +556,7 @@ void SchematicView::deleteSelected() {
 }
 
 void SchematicView::copySelected() {
-    const Schematic& schematic = m_session.board.schematic;
+    const Schematic& schematic = sheet();
     if (m_selected.empty()) {
         return;
     }
@@ -461,14 +587,14 @@ void SchematicView::paste() {
     if (m_clipboard.empty()) {
         return;
     }
-    Schematic& schematic = m_session.board.schematic;
+    Schematic& schematic = sheet();
     m_session.checkpoint();
     const Point shift = {m_cursor.x - m_clipboard.origin.x, m_cursor.y - m_clipboard.origin.y};
     const auto moved = [&](Point p) { return Point{p.x + shift.x, p.y + shift.y}; };
     m_selected.clear();
     for (SchSymbol symbol : m_clipboard.symbols) {
         symbol.position = moved(symbol.position);
-        symbol.reference = schematic.nextReference(symbol.symbol.prefix);
+        symbol.reference = flattenSchematic(m_session.board.schematic).nextReference(symbol.symbol.prefix);
         schematic.symbols.push_back(symbol);
         m_selected.push_back({Selection::Kind::Symbol, static_cast<int>(schematic.symbols.size()) - 1});
     }
@@ -517,7 +643,7 @@ void SchematicView::addText(Point at, const std::string& text) {
     SchText note;
     note.text = text;
     note.at = snapped(at);
-    m_session.board.schematic.texts.push_back(note);
+    sheet().texts.push_back(note);
     finishEdit();
 }
 
@@ -526,12 +652,12 @@ void SchematicView::addLabel(Point at, const std::string& net) {
         return;
     }
     m_session.checkpoint();
-    m_session.board.schematic.labels.push_back({net, snapped(at)});
+    sheet().labels.push_back({net, snapped(at)});
     finishEdit();
 }
 
 void SchematicView::wireClick(Point point) {
-    Schematic& schematic = m_session.board.schematic;
+    Schematic& schematic = sheet();
     if (!m_wiring) {
         m_wiring = true;
         m_wireChanged = false;
@@ -605,7 +731,7 @@ void SchematicView::mousePressEvent(QMouseEvent* event) {
     if (event->button() != Qt::LeftButton) {
         return;
     }
-    Schematic& schematic = m_session.board.schematic;
+    Schematic& schematic = sheet();
     const Point raw = toSchematic(event->position());
     const Point point = snapped(raw);
     switch (m_tool) {
@@ -620,6 +746,18 @@ void SchematicView::mousePressEvent(QMouseEvent* event) {
         case Tool::Text:
             emit textRequested(point);
             return;
+        case Tool::Sheet:
+            emit sheetRequested(point);
+            return;
+        case Tool::SheetPin: {
+            const int box = boxEdgeAt(point);
+            if (box < 0) {
+                emit hint(tr("A sheet pin goes on the edge of a sheet box."));
+            } else {
+                emit sheetPinRequested(box, point);
+            }
+            return;
+        }
         case Tool::NoConnect: {
             // On a pin: the mark is put there, or taken away when it is there already.
             bool onPin = false;
@@ -643,7 +781,7 @@ void SchematicView::mousePressEvent(QMouseEvent* event) {
             return;
         }
         case Tool::Place: {
-            SchSymbol part = makeSchSymbol(schematic, m_placing);
+            SchSymbol part = makeSchSymbol(flattenSchematic(m_session.board.schematic), m_placing);  // references count over all sheets
             if (!m_placingValue.empty()) {
                 part.value = m_placingValue;
             }
@@ -694,7 +832,7 @@ void SchematicView::mousePressEvent(QMouseEvent* event) {
 
 // Notes where everything selected is, and which wire ends hang on the parts.
 void SchematicView::beginDrag() {
-    const Schematic& schematic = m_session.board.schematic;
+    const Schematic& schematic = sheet();
     m_dragMovedItems.clear();
     m_dragAttached.clear();
     for (const Selection& item : m_selected) {
@@ -706,6 +844,10 @@ void SchematicView::beginDrag() {
             case Selection::Kind::Label: moved.a = schematic.labels[item.index].at; break;
             case Selection::Kind::Text: moved.a = schematic.texts[item.index].at; break;
             case Selection::Kind::NoConnect: moved.a = schematic.noConnects[item.index]; break;
+            case Selection::Kind::Sheet:
+                moved.a = schematic.boxes[item.index].position;
+                for (const SheetPin& pin : schematic.boxes[item.index].pins) moved.pins.push_back(pin.at);
+                break;
             default: break;
         }
         m_dragMovedItems.push_back(moved);
@@ -728,7 +870,7 @@ void SchematicView::beginDrag() {
 }
 
 void SchematicView::dragBy(Point delta) {
-    Schematic& schematic = m_session.board.schematic;
+    Schematic& schematic = sheet();
     const auto shifted = [&](Point p) { return Point{p.x + delta.x, p.y + delta.y}; };
     for (const Moved& moved : m_dragMovedItems) {
         switch (moved.item.kind) {
@@ -740,6 +882,12 @@ void SchematicView::dragBy(Point delta) {
             case Selection::Kind::Label: schematic.labels[moved.item.index].at = shifted(moved.a); break;
             case Selection::Kind::Text: schematic.texts[moved.item.index].at = shifted(moved.a); break;
             case Selection::Kind::NoConnect: schematic.noConnects[moved.item.index] = shifted(moved.a); break;
+            case Selection::Kind::Sheet: {
+                SchSheetBox& box = schematic.boxes[moved.item.index];
+                box.position = shifted(moved.a);
+                for (std::size_t i = 0; i < box.pins.size() && i < moved.pins.size(); ++i) box.pins[i].at = shifted(moved.pins[i]);
+                break;
+            }
             default: break;
         }
     }
@@ -815,6 +963,10 @@ void SchematicView::mouseDoubleClickEvent(QMouseEvent* event) {
         if (found.kind == Selection::Kind::Symbol) {
             m_dragging = m_panning = false;
             emit symbolActivated(found.index);
+        } else if (found.kind == Selection::Kind::Sheet) {
+            // Into the sheet the box stands for.
+            m_dragging = m_panning = m_banding = false;
+            enterSheet(found.index);
         }
     }
 }
@@ -852,7 +1004,7 @@ void SchematicView::keyPressEvent(QKeyEvent* event) {
 // ---- painting -----------------------------------------------------------------
 
 void SchematicView::paintEvent(QPaintEvent*) {
-    const Schematic& schematic = m_session.board.schematic;
+    const Schematic& schematic = sheet();
     QPainter painter(this);
     painter.fillRect(rect(), Appearance::colour(Appearance::style().paper));
     painter.setRenderHint(QPainter::Antialiasing);
@@ -897,6 +1049,10 @@ void SchematicView::paintEvent(QPaintEvent*) {
         } else if (item.kind == Selection::Kind::NoConnect && item.index < static_cast<int>(schematic.noConnects.size())) {
             painter.setPen(QPen(kAccent, 1.5));
             painter.drawEllipse(toScreen(schematic.noConnects[item.index]), 7, 7);
+        } else if (item.kind == Selection::Kind::Sheet && item.index < static_cast<int>(schematic.boxes.size())) {
+            const SchSheetBox& box = schematic.boxes[item.index];
+            painter.setPen(QPen(kAccent, 1.5, Qt::DashLine));
+            painter.drawRect(QRectF(toScreen(box.position), toScreen({box.position.x + box.width, box.position.y + box.height})).normalized().adjusted(-5, -5, 5, 5));
         } else if (item.kind == Selection::Kind::Text && item.index < static_cast<int>(schematic.texts.size())) {
             const QRectF box = textBox(schematic.texts[item.index]);
             const QPointF a = toScreen({static_cast<Coord>(box.left()), static_cast<Coord>(box.bottom())});
@@ -922,7 +1078,7 @@ void SchematicView::paintEvent(QPaintEvent*) {
         painter.drawLine(toScreen(m_wireLast), toScreen(corner));
         painter.drawLine(toScreen(corner), toScreen(m_cursor));
     }
-    if (m_tool == Tool::Wire || m_tool == Tool::Bus || m_tool == Tool::Label || m_tool == Tool::Text || m_tool == Tool::NoConnect) {
+    if (m_tool != Tool::Select && m_tool != Tool::Place) {
         painter.setPen(QPen(kAccent, 1.5));
         painter.drawEllipse(toScreen(m_cursor), 4, 4);
     }

@@ -19,10 +19,10 @@ class SchematicView : public QWidget {
     Q_OBJECT
 
 public:
-    enum class Tool { Select, Wire, Bus, Label, Place, Text, NoConnect };
+    enum class Tool { Select, Wire, Bus, Label, Place, Text, NoConnect, Sheet, SheetPin };
 
     struct Selection {
-        enum class Kind { None, Symbol, Wire, Label, Text, NoConnect };
+        enum class Kind { None, Symbol, Wire, Label, Text, NoConnect, Sheet };
         Kind kind = Kind::None;
         int index = -1;
         bool operator==(const Selection& other) const { return kind == other.kind && index == other.index; }
@@ -33,6 +33,18 @@ public:
     // The schematic may have changed: draw it again when it did.
     void refresh();
     void fit();
+
+    // The sheet that is shown and edited: the top one, or a sheet inside it.
+    ctrlboard::core::Schematic& sheet();
+    const ctrlboard::core::Schematic& sheet() const;
+    const std::vector<int>& sheetPath() const { return m_path; }
+    QString sheetName() const;
+    void openSheet(const std::vector<int>& path);
+    void enterSheet(int box);
+    void leaveSheet();
+    // A box for a new sheet with its lower left corner here; false when the name is taken.
+    bool addSheet(ctrlboard::core::Point at, const std::string& name);
+    bool addSheetPin(int box, ctrlboard::core::Point at, const std::string& name);
 
     Tool tool() const { return m_tool; }
     void setTool(Tool tool);
@@ -69,6 +81,12 @@ signals:
     void labelRequested(ctrlboard::core::Point at);
     // The Text tool was clicked here: ask for the note.
     void textRequested(ctrlboard::core::Point at);
+    // The Sheet tool was clicked here: ask for the name of the new sheet.
+    void sheetRequested(ctrlboard::core::Point at);
+    // The Sheet Pin tool was clicked on the edge of this box: ask for the name of the pin.
+    void sheetPinRequested(int box, ctrlboard::core::Point at);
+    // Another sheet is shown.
+    void sheetChanged();
     // A part was double-clicked: edit it.
     void symbolActivated(int index);
 
@@ -100,6 +118,7 @@ private:
     struct Moved {
         Selection item;
         ctrlboard::core::Point a, b;
+        std::vector<ctrlboard::core::Point> pins;  // of a sheet box
     };
     struct Clipboard {
         std::vector<ctrlboard::core::SchSymbol> symbols;
@@ -112,6 +131,7 @@ private:
     };
 
     Selection hit(ctrlboard::core::Point point) const;
+    int boxEdgeAt(ctrlboard::core::Point point) const;
     bool isSelected(Selection item) const;
     bool connectsAt(ctrlboard::core::Point point) const;
     std::vector<Attached> attachedTo(int symbol) const;
@@ -127,6 +147,7 @@ private:
     void finishEdit();
 
     ctrlboard::mcp::Session& m_session;
+    std::vector<int> m_path;  // the boxes to go through from the top sheet to the one shown
     std::string m_svg;
     QSvgRenderer m_renderer;
     ctrlboard::io::SchematicFrame m_frame;

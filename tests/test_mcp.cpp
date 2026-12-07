@@ -317,6 +317,48 @@ TEST_CASE("The sheet, its frame, notes and buses through the MCP tools") {
     REQUIRE(svg.find(">Divider<") != std::string::npos);
 }
 
+TEST_CASE("Sheets in sheets through the MCP tools") {
+    Server server;
+    call(server, "board_new", {{"name", "amp"}, {"width", 20}, {"height", 15}});
+    call(server, "sch_place", {{"symbol", "R"}, {"x", 0}, {"y", 0}, {"footprint", "R_0603"}});
+    call(server, "sch_place", {{"symbol", "PWR"}, {"x", 0}, {"y", 3.81}, {"value", "+5V"}});
+    const json box = call(server, "sch_sheet_add", {{"name", "filter"}, {"x", 10.16}, {"y", -25.4},
+                                                    {"pins", {{{"name", "IN"}}, {{"name", "OUT"}, {"side", "right"}}}}});
+    REQUIRE(box["sheet"] == "filter");
+    REQUIRE(box["pins"][0]["at"] == json::array({10.16, -2.54}));
+    REQUIRE(box["pins"][1]["at"] == json::array({50.8, -2.54}));
+    callExpectingToolError(server, "sch_sheet_add", {{"name", "filter"}, {"x", 100}, {"y", 0}});
+    call(server, "sch_wire", {{"points", {{0, -3.81}, {0, -2.54}, {10.16, -2.54}}}});
+
+    // Inside the sheet: the next resistor is R2, between the net names IN and OUT.
+    callExpectingToolError(server, "sch_sheet_enter", {{"sheet", "nothing"}});
+    call(server, "sch_sheet_enter", {{"sheet", "filter"}});
+    const json r2 = call(server, "sch_place", {{"symbol", "R"}, {"x", 0}, {"y", 0}, {"footprint", "R_0603"}});
+    REQUIRE(r2["reference"] == "R2");
+    callExpectingToolError(server, "sch_place", {{"symbol", "R"}, {"x", 20}, {"y", 0}, {"reference", "R1"}});
+    call(server, "sch_label", {{"net", "IN"}, {"x", 0}, {"y", 3.81}});
+    call(server, "sch_label", {{"net", "OUT"}, {"x", 0}, {"y", -3.81}});
+    json info = call(server, "sch_info");
+    REQUIRE(info["sheet"] == "filter");
+    REQUIRE(info["all_sheets"] == json::array({"", "filter"}));
+    REQUIRE(info["parts"].size() == 1);
+    bool joined = false;
+    for (const json& net : info["nets"]) {
+        joined = joined || (net["name"] == "filter/IN" && net["pins"] == json::array({"R1.2", "R2.1"}));
+    }
+    REQUIRE(joined);
+    REQUIRE(call(server, "render_schematic_svg")["svg"].get<std::string>().find(">R2<") != std::string::npos);
+
+    // Back on top: the box is listed, the board gets both resistors.
+    call(server, "sch_sheet_enter", {{"sheet", ""}});
+    info = call(server, "sch_info");
+    REQUIRE(info["sheets"][0]["name"] == "filter");
+    REQUIRE(call(server, "render_schematic_svg")["svg"].get<std::string>().find(">filter<") != std::string::npos);
+    REQUIRE(call(server, "sch_to_board")["added"].size() == 2);
+    call(server, "sch_sheet_remove", {{"name", "filter"}});
+    REQUIRE(call(server, "sch_info")["all_sheets"].size() == 1);
+}
+
 TEST_CASE("From a schematic to a routed board through the MCP tools") {
     Server server;
     TempFolder folder;
