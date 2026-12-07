@@ -67,7 +67,7 @@ Hotový balík pre Windows (priečinok aj inštalátor) vyrába CI pri každom p
 | 3D a späť do 2D | 3 a 2, alebo tlačidlo 3D |
 | 3D: otáčanie pohľadu | ťahanie ľavým tlačidlom mimo súčiastok |
 | 3D: presun súčiastky alebo dielu | ťahanie ľavým tlačidlom |
-| Kóta | D; dvojklik na kótu jej dá hodnotu a presunie súčiastku |
+| Kóta | D, potom klik na prvú a na druhú vec (súčiastka, krabička, doska) pri hrane, od ktorej sa meria; so Shiftom výška. Dvojklik na kótu jej dá hodnotu a presunie súčiastku |
 | Kontrola kolízií | F11 |
 
 **3D** je tá istá doska, nie zvláštny prehliadač: tlačidlo prepne plátno, pohľad ostane na mieste. V ponuke 3D sa vkladá krabička na mieru doske alebo model STL (v 2D sa nezobrazujú a do výroby nejdú), pridávajú sa kóty medzi doskou, súčiastkami a dielmi a spúšťa sa kontrola kolízií. Súčiastka je v 3D jej model zo súboru STEP; priradíš ho vo Vlastnostiach alebo v editore knižníc. Súčiastka bez modelu sa v 3D nekreslí. „3D modely z knižnice“ doplní modely súčiastkam na starších doskách.
