@@ -9,30 +9,27 @@ doska má Ethernet (CH390H), CAN, RS-485, FRAM, RTC, ADS1115 a napájanie 6 – 
 | Súbor | Obsah |
 |---|---|
 | [SPECIFIKACIA.md](SPECIFIKACIA.md) | špecifikácia: vývody líšt, priradenie GPIO, súčiastky, nosná doska |
-| `ctrl32-eval-s3.ctrlboard` | doska S3: schéma (64 súčiastok, 74 spojov), rozmiestnenie a rozpracované spoje |
+| `ctrl32-eval-s3.ctrlboard` | doska S3: úplná schéma (96 súčiastok, 86 spojov) a rozmiestnenie hlavných súčiastok |
 | [ctrl32-eval-s3-schema.svg](ctrl32-eval-s3-schema.svg) | schéma dosky S3 |
-| `ctrl32-eval-s3-spoje.png` | doska so spojmi; prerušované čiary sú spoje, ktoré ešte chýbajú |
+| [ctrl32-eval-s3-bom.csv](ctrl32-eval-s3-bom.csv) | zoznam súčiastok |
 | `ctrl32-eval-s3.png`, `ctrl32-eval-s3-top.png` | obrázky z 3D pohľadu |
 | `mcp/` | skripty, ktorými bola doska zadaná cez MCP – ukážka ovládania programu agentom |
 
-![Doska S3 so spojmi](ctrl32-eval-s3-spoje.png)
-
 Stav dosky S3 (7. 12. 2026):
 
-- schéma je zadaná menami spojov, bez kreslených vodičov; vývody všetkých obvodov sú
-  overené podľa datasheetov
-- hlavné súčiastky sú zvrchu, 38 drobných (kondenzátory, odpory, diódy, jedno tlačidlo,
-  prepojky) je naspodku – na vrch sa nezmestili
-- štyri vrstvy: vrch signály, GND, +3V3, spodok signály a GND; spoj 0,127 mm, medzera
-  0,1 mm, prekov 0,4 / 0,2 mm
-- autorouter spojil 60 zo 74 spojov; 14 ostáva otvorených
-- kontrola pravidiel: žiadny skrat; ostáva 8 hlásení o plôškach USB-C blízko otvoru
-  (vec puzdra konektora v knižnici) a chýbajúce spoje
+- schéma je úplná a rozdelená do blokov: napájanie, USB-C, procesor, Ethernet, CAN,
+  RS-485, I²C (RTC, FRAM, ADS1115, Qwiic) a lišty; je zadaná menami spojov, bez kreslených vodičov
+- vývody všetkých obvodov sú overené podľa datasheetov
+- v schéme sú ochrany: TVS na VIN, USBLC6-2SC6 na USB, PESD1CAN na CAN, SM712 na RS-485,
+  filtre na vstupoch ADS1115, delené zakončenie CAN
+- hlavné súčiastky sú na doske rozmiestnené; 80 drobných čaká pod doskou
+- spoje na doske ešte nie sú (prvý pokus s autorouterom na neúplnej schéme spojil 60 zo 74
+  spojov a bol zahodený)
 
-Skripty v `mcp/` sa spúšťajú v poradí `1_schema.py`, `2_rozmiestnenie.py`, `3_spoje.py`,
-s cestou k `ctrlboard-cli` v premennej `CTRLBOARD_CLI`.
+Skripty v `mcp/` sa spúšťajú v poradí `1_schema.py`, `2_rozmiestnenie.py`, s cestou
+k `ctrlboard-cli` v premennej `CTRLBOARD_CLI`.
 
-Čo ešte chýba: ochrany USB a zberníc, hodnoty prispôsobenia antény, 3D modely budičov
-CAN a RS-485, RTC, FRAM, tlačidiel a Qwiic.
+Hodnoty, ktoré treba ešte určiť meraním alebo výpočtom: prispôsobenie antény (C21, L4, C22),
+záťažové kondenzátory kryštálu 40 MHz (C19, C20), tlmivka L3.
 
 Doska ešte nebola vyrobená a v tomto stave sa vyrobiť nedá.
