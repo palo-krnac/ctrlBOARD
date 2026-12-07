@@ -3,7 +3,7 @@
 Päť procesorových dosiek vo formáte **Arduino Nano XL Link** a jedna spoločná
 **nosná doska ctrl32**. Dosky sa kreslia v programe ctrlBOARD.
 
-Stav: návrh na pripomienky. Schémy sa ešte nekreslili. Projekt je uložený ako príklad
+Stav: návrh na pripomienky. Doska S3 má zadanú schému (zoznam spojov), spoje na doske ešte nie. Projekt je uložený ako príklad
 programu ctrlBOARD.
 
 ## 1. Čo je spoločné pre všetkých päť dosiek
@@ -151,16 +151,18 @@ GPIO 26–32 zaberá flash a PSRAM v puzdre, GPIO 19/20 je USB, GPIO 0 tlačidlo
 
 | Lišta | GPIO | Poznámka |
 |---|---|---|
-| A0 – A7 | 1 – 8 | ADC1 kanály 0 – 7 |
+| A0 – A3 | – | vstupy AIN0 – AIN3 prevodníka ADS1115 (16 bitov) |
+| A4 – A7 | 1 – 4 | ADC1 kanály 0 – 3 procesora |
 | D0 (RX) / D1 (TX) | 44 / 43 | UART0, výpisy pri štarte |
 | D2 / D3 / D4 / D5 | 9 / 14 / 15 / 16 | |
 | D6 / D7 | 39 / 40 | |
 | D8 / D9 | 45 / 46 | štartovacie vývody – zvonka neťahať k 3,3 V |
 | D10 / D11 / D12 / D13 | 10 / 11 / 13 / 12 | SPI: CS / MOSI / MISO / SCK |
-| D26 / D27 | 41 / 42 | I²C spoločná s FRAM a RTC, pull-upy na doske |
-| D22 – D25, D28 – D33 | – | nezapojené |
+| D22 / D23 / D24 / D25 | 5 / 6 / 7 / 8 | SPI1: MOSI / MISO / SCK / CS |
+| D26 / D27 | 41 / 42 | I²C spoločná s FRAM, RTC a ADS1115, pull-upy na doske |
+| D28 – D33 | – | nezapojené |
 
-Na lištu ide 22 samostatných I/O a spoločná I²C.
+Na lištu ide 22 samostatných I/O, štyri presné analógové vstupy a spoločná I²C.
 
 ### Rozmiestnenie
 
