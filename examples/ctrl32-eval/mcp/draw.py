@@ -20,7 +20,12 @@ def seg(a,b):
 def path(*pts):
     for a,b in zip(pts,pts[1:]): seg(a,b)
 def lab(pt,net): m.call('sch_label',net=net,x=pt[0]*U,y=pt[1]*U)
-def gnd(pt): place('GND',newref('#G'),pt[0],pt[1]); 
+GL=[None]
+def glevel(y): GL[0]=y
+def gnd(pt):
+    if GL[0] is not None and pt[1]>GL[0]:
+        seg(pt,(pt[0],GL[0])); pt=(pt[0],GL[0])
+    place('GND',newref('#G'),pt[0],pt[1])
 def pwr(pt,net='+3V3'): place('PWR',newref('#P'),pt[0],pt[1],value=net)
 FP={'R':'R_0402','C':'C_0402','L':'L_0402','D':'SOD-123','LED':'LED_0402'}
 def vpart(sym,value,top,nettop,netbot,fp=None,prefix=None,rot=0):

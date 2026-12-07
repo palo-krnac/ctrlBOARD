@@ -172,6 +172,27 @@ Teraz:
 | **M4** (rozpracované) | Hotové: 3D pohľad v tom istom plátne, telesá súčiastok, krabička a modely STL, kóty, ktoré presúvajú súčiastky, kontrola kolízií, celé cez MCP. Ostáva: editor puzdier, skutočné modely súčiastok, STEP, kóty kliknutím na hrany. |
 | **M5** | Diferenciálne páry, dĺžky, BGA, automatické rozmiestnenie. |
 
+### Požiadavky zo 7. 12. 2026 (poradie práce)
+
+Zatiaľ nič z tohto nie je hotové, pokiaľ to nie je výslovne napísané.
+
+1. **Puzdrá so všetkými vrstvami ako v KiCade** – potlač, obrys súčiastky, dvor, lepidlo/pasta,
+   maska, texty; nie len plôšky. Načítanie z `.kicad_mod`, uloženie v knižnici, kreslenie v 2D aj 3D,
+   úprava v editore puzdier.
+2. **Plnohodnotný editor schémy** – zvislý panel nástrojov vľavo ako v KiCade (výber, súčiastka,
+   napájacia značka, vodič, zbernica, menovka, spoj, text, nezapojený vývod), výber oknom, kopírovanie,
+   pravouhlé vodiče pri posune.
+3. **Rámik schémy a editor rámika** – rohová pečiatka s poliami (názov, číslo, revízia, dátum, autor),
+   vlastné rámiky.
+4. **Hierarchické listy** – list v liste, vývody listu, viac listov v projekte.
+5. **Nastavenie dosky a pravidlá** – všetky pravidlá na jednom mieste (medzery, šírky, prekovy, otvory,
+   okraj, triedy spojov), úplná kontrola DRC so zoznamom hlásení a ich závažnosťou.
+6. **Knižnica súčiastok** – súčiastka = schematická značka + puzdro + 3D model; kategórie súčiastok,
+   kategórie puzdier a kategórie 3D modelov; cesty ku knižniciam v nastavení relatívne k inštalácii.
+7. Vzhľad schémy: vodič zelený (hotové), skupina vodičov modrá (farba vyhradená, zbernice ešte nie sú),
+   značky GND v jednej rovine, rezistory európske, cievky oblúčikmi (hotové).
+8. Inštalátory sa nezostavujú pri každej zmene, len na vyžiadanie alebo pri značke verzie (hotové).
+
 ## 11. Známe obmedzenia
 
 - Prekovy sú len cez celú dosku a majú jeden rozmer z pravidiel.
