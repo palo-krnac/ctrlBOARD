@@ -463,7 +463,7 @@ TEST_CASE("Pictures follow the chosen colours and font") {
     Schematic schematic;
     schematic.symbols = {part("R", "R1", 0, 0)};
     const std::string own = io::renderSchematicSvg(schematic);
-    REQUIRE(own.find("TGL 0-17") != std::string::npos);
+    REQUIRE(own.find("TGL 31034-1") != std::string::npos);
     REQUIRE(own.find(io::drawingStyle("ctrlboard").wire) != std::string::npos);
 
     io::DrawingStyle classic = io::drawingStyle("classic");

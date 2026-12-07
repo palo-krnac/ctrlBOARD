@@ -161,7 +161,7 @@ ctrlBOARD má vlastný formát knižníc (`.ctrllib`: puzdrá aj symboly, jeden 
 
 ## Vzhľad
 
-Výkresy majú vlastné farby (medeno-oranžová a tyrkysová meď na bridlicovej doske, schéma v grafitovej a modrej) a technické písmo TGL 0-17. V okne sa oboje mení v Zobrazenie → Vzhľad, v obrázkoch cez MCP voľbami `colours` a `font`. Pôvodné farby sú dostupné ako „Classic“. Súbory písma patria do `app/resources/fonts/` alebo do priečinka `fonts` vedľa programu.
+Výkresy majú vlastné farby (medeno-oranžová a tyrkysová meď na bridlicovej doske, schéma v grafitovej a modrej) a technické písmo TGL 31034-1. V okne sa oboje mení v Zobrazenie → Vzhľad, v obrázkoch cez MCP voľbami `colours` a `font`. Pôvodné farby sú dostupné ako „Classic“. Súbory písma patria do `app/resources/fonts/` alebo do priečinka `fonts` vedľa programu.
 
 ## Výstupy pre výrobu
 

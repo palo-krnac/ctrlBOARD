@@ -4,6 +4,7 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ## Nevydané
 
+- Písmo výkresov TGL 31034-1 (Peter Wiegel, CC BY 3.0 DE) je pribalené k programu a je predvolené; pribalený je aj rez TGL 31034-2.
 - Rámik schémy a editor rámika: list má rohovú pečiatku s poľami (názov, číslo, revízia, dátum, autor, firma),
   papier A5 až A0 alebo podľa kresby, na šírku aj na výšku, zóny po obvode. Rámiky „ctrlBOARD“,
   „ctrlBOARD full“ a „None“; vlastné rámiky sa kreslia v okne List a rámik (čiary a texty pečiatky
