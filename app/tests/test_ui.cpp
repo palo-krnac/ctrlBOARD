@@ -730,6 +730,133 @@ private slots:
         }
     }
 
+    void drawingLayersOfTheBoardAreSwitchedOnAndOff() {
+        ctrlboard::mcp::Session session;
+        session.board = sample();
+        FootprintGraphic line;
+        line.layer = DrawLayer::Courtyard;
+        line.a = {fromMm(-2), fromMm(-1.2)};
+        line.b = {fromMm(2), fromMm(-1.2)};
+        line.width = fromMm(0.3);
+        session.board.footprints[0].graphics.push_back(line);
+        BoardView view(session);
+        view.resize(800, 600);
+        view.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&view));
+        const QRgb wanted = Appearance::colour(Appearance::style().courtyard).rgb();
+        const auto seen = [&] {
+            const QImage picture = view.grab().toImage();
+            for (int y = 0; y < picture.height(); ++y) {
+                for (int x = 0; x < picture.width(); ++x) {
+                    if (picture.pixel(x, y) == wanted) return true;
+                }
+            }
+            return false;
+        };
+        QVERIFY(seen());
+        // The row of the front courtyard hides it; the others leave it alone.
+        const std::vector<BoardView::DrawRow>& rows = BoardView::drawRows();
+        int courtyard = -1;
+        for (std::size_t row = 0; row < rows.size(); ++row) {
+            if (!rows[row].other && rows[row].layer == DrawLayer::Courtyard && !rows[row].back) courtyard = static_cast<int>(row);
+        }
+        QVERIFY(courtyard >= 0);
+        QCOMPARE(BoardView::drawRowName(rows[static_cast<std::size_t>(courtyard)]), QString("F.CrtYd"));
+        view.setDrawRowVisible(0, false);  // the silkscreen
+        QVERIFY(seen());
+        view.setDrawRowVisible(courtyard, false);
+        QVERIFY(!view.drawRowVisible(courtyard));
+        QVERIFY(!seen());
+        view.setDrawRowVisible(courtyard, true);
+        QVERIFY(seen());
+    }
+
+    void theLayersOfAFootprintAreDrawnInTheEditor() {
+        QTemporaryDir folder;
+        qputenv("CTRLBOARD_USER_LIBRARY", folder.filePath("own.ctrllib").toLocal8Bit());
+        ctrlboard::mcp::Session session;
+        LibraryEditor editor(session);
+        editor.resize(1400, 760);
+        editor.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&editor));
+        editor.startNew("MY_0805");
+        PadPattern pattern;
+        pattern.kind = PadPattern::Kind::Row;
+        pattern.pins = 2;
+        pattern.pitch = fromMm(1.9);
+        pattern.padLength = fromMm(1.3);
+        pattern.padWidth = fromMm(1.0);
+        editor.addPads(pattern);
+        QTableWidget* table = editor.graphicsTable();
+        QCOMPARE(table->rowCount(), 0);
+
+        // A line on the silkscreen, then a rectangle (four lines) and a circle on the layer that is marked.
+        editor.addDrawing(LibraryEditor::Drawing::Line);
+        QCOMPARE(editor.footprint().graphics.size(), std::size_t{1});
+        QCOMPARE(table->item(0, 0)->text(), QString("F.SilkS"));
+        table->item(0, 0)->setText("F.Fab");
+        QCOMPARE(editor.footprint().graphics[0].layer, DrawLayer::Fabrication);
+        table->setCurrentCell(0, 0);
+        editor.addDrawing(LibraryEditor::Drawing::Rectangle);
+        QCOMPARE(editor.footprint().graphics.size(), std::size_t{5});
+        QCOMPARE(editor.footprint().graphics[4].layer, DrawLayer::Fabrication);
+        // A value typed into the table is the drawing.
+        table->item(0, 4)->setText("2,5");
+        QCOMPARE(editor.footprint().graphics[0].b.x, fromMm(2.5));
+        table->item(0, 7)->setText("0.2");
+        QCOMPARE(editor.footprint().graphics[0].width, fromMm(0.2));
+
+        // The reference as a text on the silkscreen; on the back when its layer says so.
+        table->setCurrentCell(-1, -1);
+        editor.addDrawing(LibraryEditor::Drawing::Text);
+        const int text = table->rowCount() - 1;
+        QCOMPARE(editor.footprint().graphics[text].kind, FootprintGraphic::Kind::Text);
+        QCOMPARE(table->item(text, 8)->text(), QString("${REFERENCE}"));
+        table->item(text, 9)->setText("0.8");
+        QCOMPARE(editor.footprint().graphics[text].size, fromMm(0.8));
+        table->item(text, 0)->setText("B.SilkS");
+        QVERIFY(editor.footprint().graphics[text].back);
+        table->item(text, 0)->setText("F.SilkS");
+
+        // The courtyard is drawn around pads and body by itself, and drawn anew when asked again.
+        editor.makeCourtyard();
+        const auto courtyard = [&] {
+            int lines = 0;
+            for (const FootprintGraphic& graphic : editor.footprint().graphics) {
+                lines += graphic.layer == DrawLayer::Courtyard;
+            }
+            return lines;
+        };
+        QCOMPARE(courtyard(), 4);
+        editor.makeCourtyard();
+        QCOMPARE(courtyard(), 4);
+        Coord right = 0;
+        for (const FootprintGraphic& graphic : editor.footprint().graphics) {
+            if (graphic.layer == DrawLayer::Courtyard) right = std::max({right, graphic.a.x, graphic.b.x});
+        }
+        QVERIFY(right >= fromMm(2.5) + fromMm(0.25));  // beyond the line that was made longer
+        QCOMPARE(right % 50'000, Coord{0});
+
+        // The drawing is seen: the picture has the colour of the courtyard in it.
+        QVERIFY(editor.save());
+        const Footprint& saved = session.library.at("MY_0805");
+        QCOMPARE(saved.graphics.size(), editor.footprint().graphics.size());
+        const QImage picture = editor.canvas()->grab().toImage();
+        const QRgb wanted = Appearance::colour(Appearance::style().courtyard).rgb();
+        bool seen = false;
+        for (int y = 0; y < picture.height() && !seen; ++y) {
+            for (int x = 0; x < picture.width() && !seen; ++x) {
+                seen = picture.pixel(x, y) == wanted;
+            }
+        }
+        QVERIFY(seen);
+        const QByteArray shot = qgetenv("CTRLBOARD_TEST_SHOT_FOOTPRINT");
+        if (!shot.isEmpty()) {
+            editor.grab().save(QString::fromLocal8Bit(shot));
+        }
+        qunsetenv("CTRLBOARD_USER_LIBRARY");
+    }
+
     void theLibraryIsLookedThroughByCategory() {
         ctrlboard::mcp::Session session;
         LibraryEditor editor(session);

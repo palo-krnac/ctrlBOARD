@@ -578,13 +578,20 @@ void MainWindow::buildPanels() {
     dock(tr("Layers"), m_layers, Qt::LeftDockWidgetArea);
     connect(m_layers, &QTreeWidget::itemClicked, this, [this](QTreeWidgetItem* item, int column) {
         if (column == 0) {
-            const int layer = m_layers->indexOfTopLevelItem(item);
-            m_view->setLayerVisible(layer, !m_view->layerVisible(layer));
+            // The copper layers come first, the drawing layers of the footprints after them.
+            const int row = m_layers->indexOfTopLevelItem(item);
+            const int copper = m_session.board.copperLayers;
+            if (row < copper) {
+                m_view->setLayerVisible(row, !m_view->layerVisible(row));
+            } else {
+                m_view->setDrawRowVisible(row - copper, !m_view->drawRowVisible(row - copper));
+            }
             refreshLayers();
         }
     });
     connect(m_layers, &QTreeWidget::currentItemChanged, this, [this](QTreeWidgetItem* item) {
-        if (!m_refreshing && item) {
+        // Tracks are drawn on copper only: a drawing layer does not become the active one.
+        if (!m_refreshing && item && m_layers->indexOfTopLevelItem(item) < m_session.board.copperLayers) {
             m_view->setActiveLayer(m_layers->indexOfTopLevelItem(item));
         }
     });
@@ -699,20 +706,24 @@ void MainWindow::sessionChanged() {
 
 void MainWindow::refreshLayers(bool rebuild) {
     const core::Board& board = m_session.board;
+    const std::vector<BoardView::DrawRow>& drawRows = BoardView::drawRows();
+    const int rows = board.copperLayers + static_cast<int>(drawRows.size());
     m_refreshing = true;
-    if (rebuild || m_layers->topLevelItemCount() != board.copperLayers) {
+    if (rebuild || m_layers->topLevelItemCount() != rows) {
         m_layers->clear();
-        for (int layer = 0; layer < board.copperLayers; ++layer) {
+        for (int row = 0; row < rows; ++row) {
+            const bool copper = row < board.copperLayers;
             auto* item = new QTreeWidgetItem(m_layers);
-            item->setText(1, QString::fromStdString(board.layerName(layer)));
+            item->setText(1, copper ? QString::fromStdString(board.layerName(row)) : BoardView::drawRowName(drawRows[static_cast<std::size_t>(row - board.copperLayers)]));
             QPixmap swatch(14, 14);
-            swatch.fill(BoardView::layerColour(layer, board.copperLayers));
+            swatch.fill(copper ? BoardView::layerColour(row, board.copperLayers) : BoardView::drawRowColour(drawRows[static_cast<std::size_t>(row - board.copperLayers)]));
             item->setIcon(1, QIcon(swatch));
             item->setToolTip(0, tr("Show or hide the layer"));
         }
     }
-    for (int layer = 0; layer < board.copperLayers; ++layer) {
-        m_layers->topLevelItem(layer)->setIcon(0, Icons::forTree(m_view->layerVisible(layer) ? "eye" : "circle"));
+    for (int row = 0; row < rows; ++row) {
+        const bool visible = row < board.copperLayers ? m_view->layerVisible(row) : m_view->drawRowVisible(row - board.copperLayers);
+        m_layers->topLevelItem(row)->setIcon(0, Icons::forTree(visible ? "eye" : "circle"));
     }
     m_layers->setCurrentItem(m_layers->topLevelItem(m_view->activeLayer()));
     m_refreshing = false;

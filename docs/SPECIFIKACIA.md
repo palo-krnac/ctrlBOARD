@@ -182,8 +182,10 @@ Zatiaľ nič z tohto nie je hotové, pokiaľ to nie je výslovne napísané.
    z `.kicad_mod`, ukladajú do knižnice aj do dosky, kreslia sa v okne dosky, v obrázku SVG a potlač aj v 3D;
    potlač ide do Gerberu (`F_SilkS`, `B_SilkS`); pribalené knižnice Basic, Espressif a ctrlLIBRARY kresby majú
    (príkaz `ctrlboard-cli footprint-graphics`); cez MCP sa dajú zadať v `footprint_define`.
-   Chýba: úprava kresieb v editore puzdier, zapínanie a vypínanie vrstiev, texty v 3D a v Gerberi (program nemá
-   čiarové písmo), kontrola prekrytia dvorov, kresby v balíku Würth (treba ho znovu zostaviť).
+   Doplnené: úprava kresieb v editore puzdier (tabuľka + kresba, tlačidlo Dvor), zapínanie vrstiev v paneli
+   Vrstvy, texty potlače v 3D a v Gerberi (vlastné čiarové písmo), kontrola dvorov v DRC.
+   Chýba: kreslenie myšou priamo v kresbe puzdra, úprava rohov mnohouholníka, kresby v balíku Würth
+   (treba ho znovu zostaviť).
 2. **Plnohodnotný editor schémy** – zvislý panel nástrojov vľavo ako v KiCade (výber, súčiastka,
    napájacia značka, vodič, zbernica, menovka, spoj, text, nezapojený vývod), výber oknom, kopírovanie,
    pravouhlé vodiče pri posune. **Hotové.** Zbernica je zatiaľ len kresba: signály sa do nej nezapájajú

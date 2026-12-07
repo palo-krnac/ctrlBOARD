@@ -422,15 +422,20 @@ Scene buildScene(const Board& board, const SceneOptions& options) {
         hole({toMm(via.position.x), toMm(via.position.y)}, toMm(via.drill) / 2);
     }
 
-    // The silkscreen, printed on the board: lines, circles and outlines of
-    // polygons as flat ribbons. Texts are not drawn yet.
+    // The silkscreen, printed on the board: lines, circles, outlines of
+    // polygons and texts as flat ribbons.
     {
         const std::uint32_t ink = options.realistic ? 0xf1f1ea : colourOf(style.silk);
         const auto ribbon = [&](Point from, Point to, Coord width, bool back) {
             const double ax = toMm(from.x), ay = toMm(from.y), bx = toMm(to.x), by = toMm(to.y);
             const double length = std::hypot(bx - ax, by - ay);
-            if (length < 1e-6) return;
             const double half = std::max(toMm(width), 0.1) / 2;
+            if (length < 1e-6) {
+                // A dot: of an i, of a full stop.
+                const double z = back ? -0.025 : top + 0.025;
+                build.quad({ax - half, ay - half, z}, {ax + half, ay - half, z}, {ax + half, ay + half, z}, {ax - half, ay + half, z}, ink, 0);
+                return;
+            }
             const double nx = -(by - ay) / length * half, ny = (bx - ax) / length * half;
             const double z = back ? -0.025 : top + 0.025;
             build.quad({ax + nx, ay + ny, z}, {bx + nx, by + ny, z}, {bx - nx, by - ny, z}, {ax - nx, ay - ny, z}, ink, 0);
@@ -452,6 +457,10 @@ Scene buildScene(const Board& board, const SceneOptions& options) {
             } else if (g.kind == FootprintGraphic::Kind::Polygon) {
                 for (std::size_t i = 0; i < placed.points.size(); ++i) {
                     ribbon(placed.points[i], placed.points[(i + 1) % placed.points.size()], g.width, placed.back);
+                }
+            } else if (g.kind == FootprintGraphic::Kind::Text) {
+                for (const auto& [from, to] : placedTextStrokes(placed)) {
+                    ribbon(from, to, textPenWidth(g), placed.back);
                 }
             }
         }

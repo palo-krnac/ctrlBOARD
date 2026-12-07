@@ -240,8 +240,8 @@ std::map<std::string, std::string> fabricationFiles(const Board& board, const st
         files[name + (front ? "-F_Paste.gbr" : "-B_Paste.gbr")] = paste.text();
     }
 
-    // Silkscreen, front and back: lines, circles and polygons of the footprints.
-    // Texts are not written yet: the program has no stroke font.
+    // Silkscreen, front and back: lines, circles, polygons and texts of the footprints.
+    // Texts are drawn with strokes of a pen (StrokeFont.h).
     const std::vector<PlacedGraphic> drawings = placedGraphics(board);
     for (const bool front : {true, false}) {
         Gerber silk(front ? "Legend,Top" : "Legend,Bot", false);
@@ -276,6 +276,11 @@ std::map<std::string, std::string> fabricationFiles(const Board& board, const st
                     }
                 }
                 any = true;
+            } else if (g.kind == FootprintGraphic::Kind::Text) {
+                for (const auto& [from, to] : placedTextStrokes(placed)) {
+                    silk.line(from, to, textPenWidth(g));
+                    any = true;
+                }
             }
         }
         if (any) files[name + (front ? "-F_SilkS.gbr" : "-B_SilkS.gbr")] = silk.text();
