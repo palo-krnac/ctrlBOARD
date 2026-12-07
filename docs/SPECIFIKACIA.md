@@ -203,7 +203,7 @@ Zatiaľ nič z tohto nie je hotové, pokiaľ to nie je výslovne napísané.
    kategórie puzdier a kategórie 3D modelov; cesty ku knižniciam v nastavení relatívne k inštalácii.
    **Hotové**: strom kategórií pre značky, puzdrá a 3D modely, zoskupenie aj podľa knižnice, kontrola
    súčiastky ako celku, priečinky knižníc relatívne k inštalácii. Chýba: náhľad 3D modelu priamo v knižnici,
-   presun súčiastky medzi kategóriami ťahaním, kategórie v okne Vložiť súčiastku.
+   presun súčiastky medzi kategóriami ťahaním.
 7. Vzhľad schémy: vodič zelený (hotové), skupina vodičov modrá (hotové),
    značky GND v jednej rovine, rezistory európske, cievky oblúčikmi (hotové).
 8. Inštalátory sa nezostavujú pri každej zmene, len na vyžiadanie alebo pri značke verzie (hotové).
