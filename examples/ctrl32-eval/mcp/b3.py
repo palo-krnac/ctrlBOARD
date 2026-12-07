@@ -8,7 +8,8 @@ def block_mcu(cx=140,cy=-25):
     for g in (1,2,3,4,5,6,7,8,9,10,11,12,13,14): right[g]=f'IO{g}'
     for g,net in left.items(): stub('U1',p,GP[g],-2,net)
     for g,net in right.items(): stub('U1',p,GP[g],2,net)
-    stub('U1',p,4,-2,'RESET'); gnd(p['57']); N(G,'U1.57')
+    glevel(None); stub('U1',p,4,-2,'RESET'); gnd(p['57']); N(G,'U1.57')
+    glevel(cy+17)
     # supply pins
     N(V,'U1.20','U1.46','U1.55','U1.56'); N('VDD3P3_RF','U1.2','U1.3'); N('VDD_SPI','U1.29')
     ya=cy+22
@@ -23,7 +24,7 @@ def block_mcu(cx=140,cy=-25):
     _,r=hpart('L','2.0nH',(cx-20,yb),V,'VDD3P3_RF'); assert r==(cx-17,yb),r
     pwr((cx-20,yb))
     yc=cy+30; x29=p['29'][0]
-    path(p['29'],(x29,yc),(cx-27,yc)); shunt('C','1uF',(cx-27,yc),'VDD_SPI')
+    path(p['29'],(x29,yc),(cx-44,yc)); shunt('C','1uF',(cx-44,yc),'VDD_SPI')
     # antenna
     N('RF_CHIP','U1.1')
     path(p['1'],o(-15,14),o(-15,20),o(-19,20)); shunt('C','NC (pF)',o(-19,20),'RF_CHIP')
@@ -32,6 +33,7 @@ def block_mcu(cx=140,cy=-25):
     j=place('UFL','J5',cx-36,cy+20,value='U.FL',mirror=True); assert j['1']==o(-32,20),j
     N('RF_ANT','J5.1'); N(G,'J5.2'); gnd(j['2'])
     # crystal
+    glevel(cy+2)
     N('XTAL_P_CHIP','U1.54'); N('XTAL_N','U1.53')
     seg(p['54'],o(-23,5)); _,r=hpart('L','24nH',o(-26,5),'XTAL_P','XTAL_P_CHIP'); assert r==o(-23,5)
     seg(o(-26,5),o(-29,5)); shunt('C','10pF',o(-29,5),'XTAL_P'); seg(o(-29,5),o(-33,5))
@@ -41,15 +43,17 @@ def block_mcu(cx=140,cy=-25):
     N('XTAL_P',f'Y1.{bot}'); N('XTAL_N',f'Y1.{top}'); N(G,'Y1.2','Y1.4'); gnd(y['2'])
     path(p['53'],o(-24,6),o(-24,8),o(-33,8)); seg(o(-33,8),o(-38,8)); shunt('C','10pF',o(-38,8),'XTAL_N')
     # serial output and user LED
+    glevel(None)
     N('U0TXD','U1.49'); seg(p['49'],o(15,14)); _,r=hpart('R','499R',o(15,14),'U0TXD','IO43'); seg(r,o(20,14)); lab(o(20,14),'IO43')
     N('LED_USER','U1.43'); q=p['43']; seg(q,(q[0]+2,q[1])); _,r=hpart('R','470R',(q[0]+2,q[1]),'LED_USER','LED_USER_A')
     seg(r,(r[0]+5,r[1])); _,k=hpart('LED','oranzova',(r[0]+5,r[1]),'LED_USER_A',G,rot=180); seg(k,(k[0]+3,k[1])); gnd((k[0]+3,k[1]))
     # reset and boot buttons
     bx,by=cx-30,cy-24
+    glevel(by-3)
     lab((bx,by),'RESET'); rail(by,[bx,bx+4,bx+10,bx+14])
     vpart('R','10k',(bx+4,by+3),V,'RESET'); pwr((bx+4,by+3)); shunt('C','1uF',(bx+10,by),'RESET')
     s=place('SW_PUSH','SW1',bx+17,by,value='RESET'); assert s['1']==(bx+14,by),s
     N('RESET','SW1.1'); N(G,'SW1.2'); seg(s['2'],(bx+22,by)); gnd((bx+22,by))
-    by-=10
+    by-=10; glevel(by-3)
     lab((bx,by),'BOOT'); rail(by,[bx,bx+10,bx+14]); shunt('C','NC',(bx+10,by),'BOOT')
     s=place('SW_PUSH','SW2',bx+17,by,value='BOOT'); N('BOOT','SW2.1'); N(G,'SW2.2'); seg(s['2'],(bx+22,by)); gnd((bx+22,by))

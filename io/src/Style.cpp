@@ -7,7 +7,7 @@ const DrawingStyle kStyles[] = {
     // ctrlBOARD's own look: a drawing-office schematic in graphite and blue,
     // copper-orange and teal layers on a slate board.
     {"ctrlboard", "ctrlBOARD", "TGL 0-17", false,
-     "#fbfcfe", "#0a6cf0", "#16324f", "#d9e9ff", "#16324f", "#0d8a7a", "#7a8594",
+     "#fbfcfe", "#1f9d55", "#16324f", "#d9e9ff", "#16324f", "#0d8a7a", "#7a8594",
      "#12161d", "#202a36", "#c9d2dc", "#e8872b", "#22a6b3", {"#9b6bdf", "#5fb04c", "#e0589b", "#d9c23a"},
      "#dfe5ec", "#f0c94a", "#ffffff", "#f2f4f7",
      "#e8872b", "#c2410c", "#d9363e", "#ffffff", "#1c2430", true},

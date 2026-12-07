@@ -1,10 +1,12 @@
 def block_i2c(cx=125,cy=-74):
     G='GND'; V='+3V3'
     def supply(ref,p,pin,cap=True,extra=None):
+        glevel(cy+2)
         v=p[pin]; N(V,f'{ref}.{pin}'); seg(v,(v[0],v[1]+2)); pwr((v[0],v[1]+2))
         xs=[v[0],v[0]+5]+([v[0]+11] if extra else [])
         rail(v[1]+2,xs); shunt('C','100nF',(v[0]+5,v[1]+2),V)
         if extra: shunt('C',extra,(v[0]+11,v[1]+2),V)
+        glevel(cy-6)
     def tie_gnd(ref,p,pins,side):
         pts=[p[n] for n in pins]; x=pts[0][0]+side*2
         for n,q in zip(pins,pts): seg(q,(x,q[1])); N(G,f'{ref}.{n}')
@@ -12,6 +14,7 @@ def block_i2c(cx=125,cy=-74):
         for a,b in zip(ys,ys[1:]): seg((x,a),(x,b))
         seg((x,ys[0]),(x,ys[0]-2)); gnd((x,ys[0]-2))
     # RTC
+    glevel(cy-6)
     p=place('RV-3028-C7','U6',cx,cy,value='RV-3028-C7',manufacturer='Micro Crystal',mpn='RV-3028-C7 32.768kHz 1ppm TA QC',supplier='LCSC',supplier_pn='C3019759')
     stub('U6',p,4,-2,'SDA'); stub('U6',p,3,-2,'SCL'); tie_gnd('U6',p,['8'],-1); N(G,'U6.5'); gnd(p['5']); supply('U6',p,'7')
     N('VBACKUP','U6.6'); b=p['6']; rail(b[1],[b[0],b[0]+4,b[0]+7]); shunt('C','100nF',(b[0]+4,b[1]),'VBACKUP')
@@ -32,7 +35,7 @@ def block_i2c(cx=125,cy=-74):
     g=p['1']; seg(g,(g[0]-7,g[1])); gnd((g[0]-7,g[1]))
     v=p['2']; path(v,(v[0]-4,v[1]),(v[0]-4,v[1]+4)); pwr((v[0]-4,v[1]+4))
     # pull-ups and input filters
-    y=cy-18
+    y=cy-18; glevel(y-3)
     for i,net in enumerate(['SDA','SCL']):
         x=cx-4+8*i; pwr((x,y+3)); _,b=vpart('R','4.7k',(x,y+3),V,net); seg(b,(x,b[1]-1)); lab((x,b[1]-1),net)
     for i in range(4):
@@ -41,6 +44,7 @@ def block_i2c(cx=125,cy=-74):
         rail(y,[r[0],r[0]+3,r[0]+6]); shunt('C','10nF',(r[0]+3,y),f'ADC{i}'); lab((r[0]+6,y),f'ADC{i}')
 
 def block_headers(cx=215,cy=-44):
+    glevel(None)
     G='GND'; V='+3V3'
     j3={1:'IO12',3:V,7:'AIN0',9:'AIN1',11:'AIN2',13:'AIN3',15:'IO1',17:'IO2',19:'IO3',21:'IO4',23:'VBUS',27:G,29:'VIN',
         6:'IO5',8:'IO6',10:'IO7',12:'IO8',14:'SDA',16:'SCL'}

@@ -1,5 +1,7 @@
 #include "ctrlboard/io/KicadImport.h"
 
+#include <utility>
+#include <cmath>
 #include <algorithm>
 #include <cctype>
 #include <cstdlib>
@@ -8,6 +10,7 @@
 
 namespace ctrlboard::io {
 namespace {
+
 
 using namespace ctrlboard::core;
 
@@ -395,6 +398,45 @@ std::string symbolFieldName(const std::string& name) {
 }
 
 // Adds the drawing and the pins found directly inside `node` to the symbol.
+
+// The chords of the arc through three points. Points on one line give the two straight pieces.
+std::vector<std::pair<Point, Point>> arcChords(Point start, Point mid, Point end) {
+    const double ax = static_cast<double>(start.x), ay = static_cast<double>(start.y);
+    const double bx = static_cast<double>(mid.x), by = static_cast<double>(mid.y);
+    const double cx = static_cast<double>(end.x), cy = static_cast<double>(end.y);
+    const double d = 2.0 * (ax * (by - cy) + bx * (cy - ay) + cx * (ay - by));
+    const double scale = std::max({std::abs(ax - cx), std::abs(ay - cy), std::abs(ax - bx), std::abs(ay - by), 1.0});
+    if (std::abs(d) < scale * scale * 1e-6) {
+        return {{start, mid}, {mid, end}};
+    }
+    const double ux = ((ax * ax + ay * ay) * (by - cy) + (bx * bx + by * by) * (cy - ay) + (cx * cx + cy * cy) * (ay - by)) / d;
+    const double uy = ((ax * ax + ay * ay) * (cx - bx) + (bx * bx + by * by) * (ax - cx) + (cx * cx + cy * cy) * (bx - ax)) / d;
+    const double radius = std::hypot(ax - ux, ay - uy);
+    const double pi = 3.14159265358979323846;
+    const double a0 = std::atan2(ay - uy, ax - ux);
+    double a1 = std::atan2(by - uy, bx - ux) - a0;
+    double a2 = std::atan2(cy - uy, cx - ux) - a0;
+    // Turn the same way from the start through the middle to the end.
+    while (a1 < 0) a1 += 2 * pi;
+    while (a2 < 0) a2 += 2 * pi;
+    if (a1 > a2) {
+        a1 -= 2 * pi;
+        a2 -= 2 * pi;
+    }
+    const int pieces = std::max(4, static_cast<int>(std::ceil(std::abs(a2) / (pi / 8))));
+    std::vector<std::pair<Point, Point>> chords;
+    Point previous = start;
+    for (int i = 1; i <= pieces; ++i) {
+        const double angle = a0 + a2 * i / pieces;
+        const Point next = i == pieces ? end
+                                       : Point{static_cast<Coord>(std::llround(ux + radius * std::cos(angle))),
+                                               static_cast<Coord>(std::llround(uy + radius * std::sin(angle)))};
+        chords.emplace_back(previous, next);
+        previous = next;
+    }
+    return chords;
+}
+
 void readSymbolBody(const Node& node, SymbolDef& symbol) {
     const auto xy = [](const Node& n, std::size_t first = 0) {
         return Point{fromMm(n.number(first)), fromMm(n.number(first + 1))};
@@ -421,9 +463,10 @@ void readSymbolBody(const Node& node, SymbolDef& symbol) {
                 symbol.graphics.push_back({SymbolGraphic::Kind::Line, points[i - 1], points[i], 0, false});
             }
         } else if (kind == "arc" && item.child("start") && item.child("mid") && item.child("end")) {
-            // An arc through three points, drawn as two chords.
-            symbol.graphics.push_back({SymbolGraphic::Kind::Line, xy(*item.child("start")), xy(*item.child("mid")), 0, false});
-            symbol.graphics.push_back({SymbolGraphic::Kind::Line, xy(*item.child("mid")), xy(*item.child("end")), 0, false});
+            // An arc through three points, drawn as short chords so that it reads as a curve.
+            for (const auto& [from, to] : arcChords(xy(*item.child("start")), xy(*item.child("mid")), xy(*item.child("end")))) {
+                symbol.graphics.push_back({SymbolGraphic::Kind::Line, from, to, 0, false});
+            }
         } else if (kind == "pin") {
             SymbolPin pin;
             if (const Node* at = item.child("at")) {
