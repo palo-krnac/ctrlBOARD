@@ -4,6 +4,12 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ## Nevydané
 
+- Hierarchické listy: rámček na liste zastupuje ďalší list (aj list v liste v liste). Vývody rámčeka
+  vedú signály dnu a von: vnútri sa k vývodu pripojí meno spoja s rovnakým textom. Mená spojov platia
+  len na svojom liste, napájacie značky všade; označenia súčiastok sa číslujú cez všetky listy.
+  V okne: nástroje Pridať list, Vývod listu, O list vyššie; dvojklik na rámček otvorí list.
+  Kontrola schémy hlási aj list, na ktorom je chyba. Pečiatka píše číslo listu a počet listov.
+  MCP: `sch_sheet_add`, `sch_sheet_enter`, `sch_sheet_remove`; `sch_info` vypíše listy.
 - Písmo výkresov TGL 31034-1 (Peter Wiegel, CC BY 3.0 DE) je pribalené k programu a je predvolené; pribalený je aj rez TGL 31034-2.
 - Rámik schémy a editor rámika: list má rohovú pečiatku s poľami (názov, číslo, revízia, dátum, autor, firma),
   papier A5 až A0 alebo podľa kresby, na šírku aj na výšku, zóny po obvode. Rámiky „ctrlBOARD“,

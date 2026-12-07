@@ -238,6 +238,98 @@ TEST_CASE("The sheet has a frame with a title block that is filled in") {
     REQUIRE(io::renderSchematicSvg(schematic, io::drawingStyle(), "divider").find(">divider<") == std::string::npos);
 }
 
+TEST_CASE("Sheets in sheets are one circuit") {
+    // Top sheet: R1 from +5V down to the pin IN of the sheet "filter"; its pin OUT goes to R3.
+    Schematic top;
+    top.symbols = {part("R", "R1", 0, 0), part("PWR", "#PWR1", 0, 3.81), part("R", "R3", 60.96, -8.89), part("GND", "#PWR2", 60.96, -12.7)};
+    SchSheetBox box;
+    box.name = "filter";
+    box.position = at(10.16, -12.7);
+    box.pins = {{"IN", at(10.16, -5.08)}, {"OUT", at(50.8, -5.08)}, {"SPARE", at(50.8, -10.16)}};
+    const int index = top.addSheet(box);
+    REQUIRE(index == 0);
+    top.wires = {{at(0, -3.81), at(0, -5.08)}, {at(0, -5.08), at(10.16, -5.08)},          // R1.2 to IN
+                 {at(50.8, -5.08), at(60.96, -5.08)}};                                    // OUT to R3.1
+    // Inside: R2 between the net names IN and OUT, a capacitor from OUT to ground, a name of its own.
+    Schematic& inside = top.children[0];
+    REQUIRE(inside.sheet.title == "filter");
+    inside.symbols = {part("R", "R2", 0, 0), part("C", "C1", 20.32, 0), part("GND", "#PWR3", 20.32, -3.81)};
+    inside.labels = {{"IN", at(0, 3.81)}, {"OUT", at(0, -3.81)}, {"MID", at(20.32, 3.81)}};
+    inside.wires = {{at(0, -3.81), at(0, -7.62)}, {at(0, -7.62), at(20.32, -7.62)}};  // leads nowhere near C1: a wire into the open
+
+    SchConnectivity connectivity = findSchematicNets(top);
+    const auto pinsOf = [&](const std::string& name) {
+        std::vector<std::string> pins;
+        for (const SchNet& net : connectivity.nets) {
+            if (net.name == name) {
+                for (const auto& [reference, pin] : net.pins) pins.push_back(reference + "." + pin);
+            }
+        }
+        return pins;
+    };
+    // The pin IN carries R1.2 to R2.1; OUT carries R2.2 to R3.1. Unnamed nets take the name of the sheet pin.
+    REQUIRE(pinsOf("filter/IN") == std::vector<std::string>{"R1.2", "R2.1"});
+    REQUIRE(pinsOf("filter/OUT") == std::vector<std::string>{"R2.2", "R3.1"});
+    // A net name inside a sheet is known there only; ground is known everywhere.
+    REQUIRE(pinsOf("filter/MID") == std::vector<std::string>{"C1.1"});
+    REQUIRE(pinsOf("GND") == std::vector<std::string>{"C1.2", "R3.2"});
+    // What is wrong is told with the sheet it is on.
+    REQUIRE(count(connectivity, "sheet_pin_open") == 1);    // SPARE has no wire
+    REQUIRE(count(connectivity, "sheet_pin_unused") == 1);  // and no net name inside
+    REQUIRE(count(connectivity, "dangling_wire") == 1);
+    for (const SchProblem& problem : connectivity.problems) {
+        if (problem.type == "dangling_wire") {
+            REQUIRE(problem.sheet == "filter");
+            REQUIRE(problem.at == at(20.32, -7.62));
+        }
+        if (problem.type == "sheet_pin_open") {
+            REQUIRE(problem.sheet.empty());
+            REQUIRE(problem.at == at(50.8, -10.16));
+        }
+    }
+    REQUIRE(count(connectivity, "unconnected_pin") == 0);
+
+    // The same reference on two sheets is found; the next free one counts all sheets.
+    REQUIRE(count(connectivity, "duplicate_reference") == 0);
+    REQUIRE(flattenSchematic(top).nextReference("R") == "R4");
+    REQUIRE(countSheets(top) == 2);
+    REQUIRE(sheetPathName(top, {0}) == "filter");
+    REQUIRE(top.sheetAt({0}) == &top.children[0]);
+    REQUIRE(top.sheetAt({3}) == nullptr);
+    inside.symbols[0].reference = "R1";
+    REQUIRE(count(findSchematicNets(top), "duplicate_reference") == 1);
+    inside.symbols[0].reference = "R2";
+
+    // The board gets the parts of all sheets.
+    const io::Netlist netlist = io::schematicNetlist(top);
+    REQUIRE(netlist.components.size() == 4);
+
+    // A sheet in a sheet in a sheet, kept in the file; the picture of a sheet shows its boxes and its number.
+    SchSheetBox deeper;
+    deeper.name = "stage";
+    deeper.position = at(40.64, 0);
+    inside.addSheet(deeper);
+    inside.children[0].symbols = {part("R", "R9", 0, 0)};
+    REQUIRE(countSheets(top) == 3);
+    REQUIRE(sheetPathName(top, {0, 0}) == "filter/stage");
+    Board board;
+    board.setRectangularOutline(fromMm(30), fromMm(20));
+    board.schematic = top;
+    const Board loaded = io::readBoard(io::writeBoard(board));
+    REQUIRE(loaded.schematic.boxes == top.boxes);
+    REQUIRE(loaded.schematic.children.size() == 1);
+    REQUIRE(loaded.schematic.children[0].children[0].symbols[0].reference == "R9");
+    const std::string svg = io::renderSchematicSvg(top, io::drawingStyle(), "amp");
+    REQUIRE(svg.find(">filter<") != std::string::npos);
+    REQUIRE(svg.find(">SPARE<") != std::string::npos);
+    top.frame = builtinFrame("ctrlBOARD full");
+    REQUIRE(io::renderSchematicSvg(top, io::drawingStyle(), "amp", 2, 3).find(">2 / 3<") != std::string::npos);
+
+    top.removeSheet(0);
+    REQUIRE(top.children.empty());
+    REQUIRE(countSheets(top) == 1);
+}
+
 TEST_CASE("References are numbered per prefix") {
     Schematic schematic;
     REQUIRE(schematic.nextReference("R") == "R1");

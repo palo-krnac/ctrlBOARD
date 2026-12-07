@@ -593,6 +593,98 @@ private slots:
         }
     }
 
+    void sheetsAreDrawnInSheets() {
+        ctrlboard::mcp::Session session;
+        Schematic& top = session.board.schematic;
+        SchematicView view(session);
+        view.resize(900, 600);
+        view.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&view));
+        const auto at = [&](Point p) { return view.toScreen(p).toPoint(); };
+        QSignalSpy changed(&view, &SchematicView::sheetChanged);
+
+        // A resistor on the top sheet, and a box for the sheet "filter" beside it.
+        view.startPlacing(session.symbols.at("R"));
+        QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at({0, 0}));
+        QTest::keyClick(&view, Qt::Key_Escape);
+        QSignalSpy asked(&view, &SchematicView::sheetRequested);
+        view.setTool(SchematicView::Tool::Sheet);
+        QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at({fromMm(10.16), fromMm(-12.7)}));
+        QCOMPARE(asked.count(), 1);
+        QVERIFY(view.addSheet({fromMm(10.16), fromMm(-12.7)}, "filter"));
+        QVERIFY(!view.addSheet({fromMm(100), 0}, "filter"));  // the name is taken
+        QCOMPARE(top.boxes.size(), std::size_t{1});
+        QCOMPARE(top.children.size(), std::size_t{1});
+
+        // A pin goes on the edge of the box, nowhere else.
+        QSignalSpy pinAsked(&view, &SchematicView::sheetPinRequested);
+        view.setTool(SchematicView::Tool::SheetPin);
+        QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at({fromMm(20.32), fromMm(0)}));  // inside the box
+        QCOMPARE(pinAsked.count(), 0);
+        const Point pin = {fromMm(10.16), fromMm(-5.08)};
+        QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at(pin));
+        QCOMPARE(pinAsked.count(), 1);
+        QCOMPARE(pinAsked.first().first().toInt(), 0);
+        QVERIFY(view.addSheetPin(0, pin, "IN"));
+        QVERIFY(!view.addSheetPin(0, pin, "OTHER"));
+
+        // A wire from the resistor ends on the pin by itself.
+        view.setTool(SchematicView::Tool::Wire);
+        QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at({0, fromMm(-3.81)}));
+        QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at({0, fromMm(-5.08)}));
+        QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at(pin));
+        view.setTool(SchematicView::Tool::Select);
+        QCOMPARE(top.wires.size(), std::size_t{2});
+
+        // The box is dragged and its pin goes along.
+        view.select({SchematicView::Selection::Kind::Sheet, 0});
+        const Point grab = {fromMm(30.48), fromMm(5.08)};
+        const QPoint press = at(grab), release = at({grab.x, grab.y + fromMm(2.54)});
+        QTest::mousePress(&view, Qt::LeftButton, Qt::NoModifier, press);
+        QTest::mouseMove(&view, (press + release) / 2);
+        QTest::mouseMove(&view, release);
+        QTest::mouseRelease(&view, Qt::LeftButton, Qt::NoModifier, release);
+        QCOMPARE(top.boxes[0].position, (Point{fromMm(10.16), fromMm(-10.16)}));
+        QCOMPARE(top.boxes[0].pins[0].at, (Point{pin.x, pin.y + fromMm(2.54)}));
+        QVERIFY(session.undo());
+        view.refresh();
+
+        // A double-click goes into the sheet; a part placed there is numbered after those above.
+        QTest::mouseDClick(&view, Qt::LeftButton, Qt::NoModifier, at({fromMm(30.48), fromMm(5.08)}));
+        QCOMPARE(view.sheetPath(), std::vector<int>{0});
+        QCOMPARE(view.sheetName(), QString("filter"));
+        QCOMPARE(changed.count(), 1);
+        view.startPlacing(session.symbols.at("R"));
+        QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at({0, 0}));
+        QTest::keyClick(&view, Qt::Key_Escape);
+        QCOMPARE(top.symbols.size(), std::size_t{1});
+        QCOMPARE(session.board.schematic.children[0].symbols.size(), std::size_t{1});
+        QCOMPARE(QString::fromStdString(session.board.schematic.children[0].symbols[0].reference), QString("R2"));
+        view.addLabel({0, fromMm(3.81)}, "IN");
+        bool joined = false;
+        for (const SchNet& net : findSchematicNets(session.board.schematic).nets) {
+            joined = joined || (net.name == "filter/IN" && net.pins.size() == 2);
+        }
+        QVERIFY(joined);
+
+        // Back up; the box is deleted with its sheet, and undo brings both back.
+        view.leaveSheet();
+        QVERIFY(view.sheetPath().empty());
+        view.select({SchematicView::Selection::Kind::Sheet, 0});
+        view.deleteSelected();
+        QVERIFY(session.board.schematic.children.empty());
+        QVERIFY(session.undo());
+        QCOMPARE(session.board.schematic.children.size(), std::size_t{1});
+
+        // When the sheet that is shown goes away, the view is back on the top sheet.
+        view.refresh();
+        view.enterSheet(0);
+        QCOMPARE(view.sheetName(), QString("filter"));
+        session.board.schematic.removeSheet(0);
+        view.refresh();
+        QVERIFY(view.sheetPath().empty());
+    }
+
     void theFontOfTheDrawingsComesWithTheProgram() {
         // No installation: the font is built in, and the drawings are written with it.
         QVERIFY(Appearance::fontAvailable());
