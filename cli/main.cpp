@@ -76,6 +76,7 @@ int convertKicad(const std::vector<std::string>& inputs, const std::string& outp
     }
     namespace fs = std::filesystem;
     using namespace ctrlboard;
+    std::map<std::string, io::KicadModel> named;  // the model each footprint names
     std::vector<fs::path> files;
     for (const std::string& input : inputs) {
         std::error_code error;
@@ -108,12 +109,7 @@ int convertKicad(const std::vector<std::string>& inputs, const std::string& outp
                     footprint.name = file.stem().string();
                 }
                 if (finder) {
-                    const io::KicadModel named = io::kicadFootprintModel(text);
-                    step::Placement placement;
-                    std::copy(named.offset, named.offset + 3, placement.offset);
-                    std::copy(named.rotate, named.rotate + 3, placement.rotate);
-                    std::copy(named.scale, named.scale + 3, placement.scale);
-                    footprint.model = finder->find(named.file, placement);
+                    named[footprint.name] = io::kicadFootprintModel(text);  // read later, for the footprints that are kept
                 }
                 footprints[footprint.name] = std::move(footprint);
             } else {
@@ -149,6 +145,14 @@ int convertKicad(const std::vector<std::string>& inputs, const std::string& outp
         }
         for (const auto& [key, value] : fields) {
             footprint.fields.try_emplace(key, value);
+        }
+        if (finder) {
+            const io::KicadModel& model = named[name];
+            step::Placement placement;
+            std::copy(model.offset, model.offset + 3, placement.offset);
+            std::copy(model.rotate, model.rotate + 3, placement.rotate);
+            std::copy(model.scale, model.scale + 3, placement.scale);
+            footprint.model = finder->find(model.file, placement);
         }
         footprintList.push_back(std::move(footprint));
     }
