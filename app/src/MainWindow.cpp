@@ -1544,9 +1544,23 @@ void MainWindow::placeSymbol() {
     auto* form = new QFormLayout(&dialog);
     auto* filter = new QLineEdit(&dialog);
     filter->setPlaceholderText(tr("Search: name, value, manufacturer, parameters"));
+    // The categories of the library narrow the list down.
+    auto* category = new QComboBox(&dialog);
+    category->setObjectName(QStringLiteral("partCategory"));
+    category->addItem(tr("All categories"), QString());
+    {
+        std::map<std::string, int> counts;
+        for (const auto& [name, symbol] : m_session.symbols) {
+            ++counts[core::symbolCategory(symbol)];
+        }
+        for (const auto& [name, count] : counts) {
+            category->addItem(QStringLiteral("%1  (%2)").arg(tr(name.c_str())).arg(count), QString::fromStdString(name));
+        }
+    }
     auto* list = new QListWidget(&dialog);
     auto* value = new QLineEdit(&dialog);
     auto* note = new QLabel(&dialog);
+    form->addRow(category);
     form->addRow(filter);
     form->addRow(list);
     form->addRow(tr("Value"), value);
@@ -1563,7 +1577,11 @@ void MainWindow::placeSymbol() {
         const QStringList words = filter->text().toLower().split(' ', Qt::SkipEmptyParts);
         list->clear();
         int matches = 0;
+        const std::string wanted = category->currentData().toString().toStdString();
         for (const auto& [name, symbol] : m_session.symbols) {
+            if (!wanted.empty() && core::symbolCategory(symbol) != wanted) {
+                continue;
+            }
             QString haystack = QString::fromStdString(name + " " + symbol.value + " " + symbol.footprint);
             for (const auto& [key, content] : symbol.fields) {
                 haystack += ' ' + QString::fromStdString(content);
@@ -1579,6 +1597,7 @@ void MainWindow::placeSymbol() {
         list->setCurrentRow(0);
     };
     connect(filter, &QLineEdit::textChanged, &dialog, fill);
+    connect(category, &QComboBox::currentIndexChanged, &dialog, fill);
     connect(list, &QListWidget::currentTextChanged, &dialog, [&](const QString& name) {
         const auto found = m_session.symbols.find(name.toStdString());
         if (found != m_session.symbols.end()) {
