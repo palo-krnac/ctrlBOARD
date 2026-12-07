@@ -33,6 +33,8 @@ std::shared_ptr<const core::Mesh3> readStep(const std::string& path, const Place
 class ModelFinder {
 public:
     explicit ModelFinder(const std::string& folder);
+    // More places to look in; a file found earlier keeps its place.
+    void addFolder(const std::string& folder);
     // The model, or nothing when there is no such STEP file or it cannot be
     // read. A model read once is shared by every footprint that names it.
     std::shared_ptr<const core::Mesh3> find(const std::string& named, const Placement& placement = {});

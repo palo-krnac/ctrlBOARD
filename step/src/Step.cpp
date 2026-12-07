@@ -212,13 +212,15 @@ std::string lower(std::string text) {
 
 }  // namespace
 
-ModelFinder::ModelFinder(const std::string& folder) {
+ModelFinder::ModelFinder(const std::string& folder) { addFolder(folder); }
+
+void ModelFinder::addFolder(const std::string& folder) {
     namespace fs = std::filesystem;
     std::error_code error;
     for (const fs::directory_entry& entry : fs::recursive_directory_iterator(folder, error)) {
         const std::string ending = lower(entry.path().extension().string());
         if (entry.is_regular_file(error) && (ending == ".step" || ending == ".stp")) {
-            m_files[lower(entry.path().stem().string())] = entry.path().string();
+            m_files.emplace(lower(entry.path().stem().string()), entry.path().string());
         }
     }
 }
