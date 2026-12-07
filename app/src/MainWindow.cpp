@@ -42,6 +42,7 @@
 #include "Appearance.h"
 #include "BoardView.h"
 #include "SchematicView.h"
+#include "FrameEditor.h"
 #include "LibraryEditor.h"
 #include "Icons.h"
 #include "McpHttpServer.h"
@@ -1345,8 +1346,35 @@ void MainWindow::buildSchematicTools(QToolBar* bar) {
     button("sch-paste", tr("Paste (Ctrl+V)"), [this] { m_schematic->paste(); });
     button("trash", tr("Delete (Del)"), [this] { m_schematic->deleteSelected(); });
     bar->addSeparator();
+    button("sch-frame", tr("Sheet and Frame"), [this] { editSheet(); });
     button("check", tr("Check the Schematic (F10)"), [this] { checkSchematic(); });
     button("refresh", tr("Update the Board from the Schematic (F8)"), [this] { updateBoardFromSchematic(); });
+}
+
+// The title block, the paper and the frame of the schematic sheet.
+void MainWindow::editSheet() {
+    core::Schematic& schematic = m_session.board.schematic;
+    FrameEditor editor(schematic.sheet, schematic.frame, QString::fromStdString(m_session.board.name), this);
+    if (editor.exec() != QDialog::Accepted) {
+        return;
+    }
+    const core::SheetInfo sheet = editor.sheet();
+    const core::FrameTemplate frame = editor.frame();
+    if (sheet == schematic.sheet && frame == schematic.frame) {
+        return;
+    }
+    m_session.checkpoint();
+    const bool moved = sheet.paper != schematic.sheet.paper || sheet.landscape != schematic.sheet.landscape;
+    schematic.sheet = sheet;
+    schematic.frame = frame;
+    if (moved) {
+        io::centreSheet(schematic);
+    }
+    m_session.notify();
+    m_schematic->fit();
+    if (!io::drawingFitsSheet(schematic)) {
+        statusBar()->showMessage(tr("The drawing is larger than the sheet: choose a larger paper."), 15000);
+    }
 }
 
 // A power symbol: ground, or a supply named by its net.
