@@ -1,0 +1,8 @@
+{
+  "name": "ctrlboard",
+  "version-string": "0.1.0",
+  "description": "ctrlBOARD PCB design: Open CASCADE reads the STEP files of 3D models",
+  "dependencies": [
+    "opencascade"
+  ]
+}
