@@ -1,5 +1,7 @@
 #include "ctrlboard/core/Board.h"
 
+#include <cctype>
+
 #include <cmath>
 
 namespace ctrlboard::core {
@@ -55,7 +57,71 @@ Coord Board::trackWidthOf(int net) const {
     if (net > 0 && net < static_cast<int>(nets.size()) && nets[net].trackWidth > 0) {
         return nets[net].trackWidth;
     }
-    return rules.trackWidth;
+    const NetClass* netClass = classOf(net);
+    return netClass && netClass->trackWidth > 0 ? netClass->trackWidth : rules.trackWidth;
+}
+
+const NetClass* Board::classOf(int net) const {
+    if (net <= 0 || net >= static_cast<int>(nets.size())) {
+        return nullptr;
+    }
+    for (const NetClass& netClass : rules.classes) {
+        for (const std::string& pattern : netClass.patterns) {
+            if (matchesPattern(nets[net].name, pattern)) {
+                return &netClass;
+            }
+        }
+    }
+    return nullptr;
+}
+
+Coord Board::clearanceOf(int net) const {
+    const NetClass* netClass = classOf(net);
+    return netClass && netClass->clearance > 0 ? netClass->clearance : rules.clearance;
+}
+
+Coord Board::viaDiameterOf(int net) const {
+    const NetClass* netClass = classOf(net);
+    return netClass && netClass->viaDiameter > 0 ? netClass->viaDiameter : rules.viaDiameter;
+}
+
+Coord Board::viaDrillOf(int net) const {
+    const NetClass* netClass = classOf(net);
+    return netClass && netClass->viaDrill > 0 ? netClass->viaDrill : rules.viaDrill;
+}
+
+bool matchesPattern(const std::string& name, const std::string& pattern) {
+    // The usual two-pointer match with a way back to the last '*'.
+    const auto same = [](char a, char b) {
+        return std::tolower(static_cast<unsigned char>(a)) == std::tolower(static_cast<unsigned char>(b));
+    };
+    std::size_t n = 0, p = 0, star = std::string::npos, mark = 0;
+    while (n < name.size()) {
+        if (p < pattern.size() && (pattern[p] == '?' || same(pattern[p], name[n]))) {
+            ++n;
+            ++p;
+        } else if (p < pattern.size() && pattern[p] == '*') {
+            star = p++;
+            mark = n;
+        } else if (star != std::string::npos) {
+            p = star + 1;
+            n = ++mark;
+        } else {
+            return false;
+        }
+    }
+    while (p < pattern.size() && pattern[p] == '*') {
+        ++p;
+    }
+    return p == pattern.size();
+}
+
+const char* severityName(Severity severity) {
+    return severity == Severity::Error ? "error" : severity == Severity::Warning ? "warning" : "ignore";
+}
+
+Severity parseSeverity(const std::string& name) {
+    return name == "warning" ? Severity::Warning : name == "ignore" ? Severity::Ignore : Severity::Error;
 }
 
 std::string Board::layerName(int layer) const {

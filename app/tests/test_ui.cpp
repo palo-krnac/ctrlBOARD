@@ -18,6 +18,7 @@
 #include <QtTest>
 
 #include "Appearance.h"
+#include "BoardSetup.h"
 #include "BoardView.h"
 #include "FrameEditor.h"
 #include "LibraryEditor.h"
@@ -683,6 +684,48 @@ private slots:
         session.board.schematic.removeSheet(0);
         view.refresh();
         QVERIFY(view.sheetPath().empty());
+    }
+
+    void theRulesOfTheBoardAreSetInOnePlace() {
+        Board board = sample();
+        board.addNet("+24V");
+        BoardSetup setup(board);
+        setup.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&setup));
+        QCOMPARE(setup.rules(), board.rules);  // nothing touched, nothing changed
+
+        setup.length("clearance")->setValue(0.15);
+        setup.length("min_annular_ring")->setValue(0.13);
+        setup.addClass();
+        QTableWidget* classes = setup.classesTable();
+        classes->item(0, 0)->setText("Power");
+        classes->item(0, 1)->setText("+24V, GND*");
+        classes->item(0, 3)->setText("0,8");
+        setup.weightOf("silk_over_pad")->setCurrentIndex(2);   // ignore
+        setup.weightOf("dangling_track")->setCurrentIndex(0);  // error
+        QString problem;
+        const Rules rules = setup.rules(&problem);
+        QVERIFY(problem.isEmpty());
+        QCOMPARE(rules.clearance, fromMm(0.15));
+        QCOMPARE(rules.minAnnularRing, fromMm(0.13));
+        QCOMPARE(rules.classes.size(), std::size_t{1});
+        QCOMPARE(rules.classes[0].patterns, (std::vector<std::string>{"+24V", "GND*"}));
+        QCOMPARE(rules.classes[0].trackWidth, fromMm(0.8));
+        QCOMPARE(rules.classes[0].clearance, Coord{0});
+        QCOMPARE(rules.severity.at("silk_over_pad"), Severity::Ignore);
+        QCOMPARE(rules.severity.at("dangling_track"), Severity::Error);
+        QCOMPARE(rules.severity.size(), std::size_t{2});
+        board.rules = rules;
+        QCOMPARE(board.trackWidthOf(board.findNet("+24V")), fromMm(0.8));
+
+        // What cannot be is said.
+        setup.length("via_drill")->setValue(2.0);
+        setup.rules(&problem);
+        QVERIFY(!problem.isEmpty());
+        const QByteArray shot = qgetenv("CTRLBOARD_TEST_SHOT_SETUP");
+        if (!shot.isEmpty()) {
+            setup.grab().save(QString::fromLocal8Bit(shot));
+        }
     }
 
     void theFontOfTheDrawingsComesWithTheProgram() {

@@ -120,7 +120,8 @@ Dĺžky sú v milimetroch, X ide doprava, Y hore, uhly proti smeru hodinových r
 | Nástroj | Čo robí |
 | --- | --- |
 | `board_new`, `board_open`, `board_save`, `board_info` | Nová doska, otvorenie, uloženie, prehľad dosky a sietí. |
-| `rules_set` | Návrhové pravidlá: izolačná vzdialenosť, šírka cesty, prekov, okraj dosky. |
+| `rules_set` | Pravidlá dosky: izolačné vzdialenosti, šírky, prekovy, limity výrobcu a váhy nálezov kontroly. |
+| `net_class_set`, `net_class_remove` | Triedy sietí s vlastnou izolačnou vzdialenosťou, šírkou cesty a prekovom. |
 | `library_import_kicad`, `library_open`, `library_save`, `library_list` | Knižnica puzdier: import z KiCadu, vlastný formát `.ctrllib`. |
 | `footprint_define` | Vlastné puzdro zo zoznamu plôšok. |
 | `footprint_place`, `footprint_update`, `footprint_remove`, `footprint_list` | Súčiastky na doske, vrátane hodnoty a polí pre kusovník. |

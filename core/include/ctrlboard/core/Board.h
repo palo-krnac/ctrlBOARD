@@ -1,5 +1,6 @@
 #pragma once
 
+#include <algorithm>
 #include <map>
 #include <string>
 #include <utility>
@@ -113,6 +114,22 @@ struct Zone {
     std::vector<std::pair<Point, Point>> fill;  // worked out, not edited by hand
 };
 
+// How much a finding of the design rule check weighs.
+enum class Severity { Error, Warning, Ignore };
+
+// A group of nets with rules of their own: power, high voltage, a fast pair.
+// A net belongs to the first class one of whose patterns matches its name
+// ('*' stands for any run of letters, '?' for one). 0 = as the board rules say.
+struct NetClass {
+    std::string name;
+    std::vector<std::string> patterns;
+    Coord clearance = 0;
+    Coord trackWidth = 0;
+    Coord viaDiameter = 0;
+    Coord viaDrill = 0;
+    bool operator==(const NetClass&) const = default;
+};
+
 struct Rules {
     Coord clearance = fromMm(0.2);      // copper to copper of another net
     Coord trackWidth = fromMm(0.25);    // default width of a new track
@@ -121,7 +138,24 @@ struct Rules {
     Coord edgeClearance = fromMm(0.3);  // copper to the board edge
     Coord minTrackWidth = fromMm(0.1);
     Coord minViaDrill = fromMm(0.2);
+    // What the manufacturer can make.
+    Coord holeClearance = fromMm(0.3);    // copper to a hole without copper
+    Coord minViaDiameter = fromMm(0.4);
+    Coord minAnnularRing = fromMm(0.1);   // copper left around a drilled hole
+    Coord minHole = fromMm(0.2);          // smallest drill of a pad
+    Coord holeToHole = fromMm(0.25);      // wall between two drilled holes
+    Coord silkClearance = fromMm(0.1);    // silkscreen to a pad that is soldered
+    Coord courtyardClearance = 0;         // room between the courtyards of two parts
+    std::vector<NetClass> classes;
+    // Findings whose weight differs from the usual one, by the type of finding.
+    std::map<std::string, Severity> severity;
+    bool operator==(const Rules&) const = default;
 };
+
+// True when `name` fits the pattern: '*' any run of letters, '?' one letter. Letter case does not count.
+bool matchesPattern(const std::string& name, const std::string& pattern);
+const char* severityName(Severity severity);
+Severity parseSeverity(const std::string& name);
 
 class Board {
 public:
@@ -156,6 +190,13 @@ public:
     int findDimension(const std::string& dimensionName) const;
 
     Coord trackWidthOf(int net) const;
+    // The class of a net, or nullptr when it is in none.
+    const NetClass* classOf(int net) const;
+    // The gap copper of this net keeps from other copper; between two nets the larger one counts.
+    Coord clearanceOf(int net) const;
+    Coord clearanceBetween(int a, int b) const { return std::max(clearanceOf(a), clearanceOf(b)); }
+    Coord viaDiameterOf(int net) const;
+    Coord viaDrillOf(int net) const;
 
     // "F.Cu", "In1.Cu", ..., "B.Cu".
     std::string layerName(int layer) const;

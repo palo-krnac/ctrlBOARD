@@ -608,7 +608,30 @@ std::string writeBoard(const Board& board) {
     j["rules"] = {{"clearance", board.rules.clearance}, {"track_width", board.rules.trackWidth},
                   {"via_diameter", board.rules.viaDiameter}, {"via_drill", board.rules.viaDrill},
                   {"edge_clearance", board.rules.edgeClearance},
-                  {"min_track_width", board.rules.minTrackWidth}, {"min_via_drill", board.rules.minViaDrill}};
+                  {"min_track_width", board.rules.minTrackWidth}, {"min_via_drill", board.rules.minViaDrill},
+                  {"hole_clearance", board.rules.holeClearance}, {"min_via_diameter", board.rules.minViaDiameter},
+                  {"min_annular_ring", board.rules.minAnnularRing}, {"min_hole", board.rules.minHole},
+                  {"hole_to_hole", board.rules.holeToHole}, {"silk_clearance", board.rules.silkClearance},
+                  {"courtyard_clearance", board.rules.courtyardClearance}};
+    if (!board.rules.classes.empty()) {
+        json classes = json::array();
+        for (const NetClass& netClass : board.rules.classes) {
+            json entry = {{"name", netClass.name}, {"nets", netClass.patterns}};
+            if (netClass.clearance > 0) entry["clearance"] = netClass.clearance;
+            if (netClass.trackWidth > 0) entry["track_width"] = netClass.trackWidth;
+            if (netClass.viaDiameter > 0) entry["via_diameter"] = netClass.viaDiameter;
+            if (netClass.viaDrill > 0) entry["via_drill"] = netClass.viaDrill;
+            classes.push_back(entry);
+        }
+        j["rules"]["classes"] = classes;
+    }
+    if (!board.rules.severity.empty()) {
+        json severity = json::object();
+        for (const auto& [type, weight] : board.rules.severity) {
+            severity[type] = severityName(weight);
+        }
+        j["rules"]["severity"] = severity;
+    }
     j["nets"] = json::array();
     for (std::size_t i = 1; i < board.nets.size(); ++i) {
         json net = {{"name", board.nets[i].name}};
@@ -697,6 +720,29 @@ Board readBoard(const std::string& text) {
             rules.edgeClearance = r.value("edge_clearance", rules.edgeClearance);
             rules.minTrackWidth = r.value("min_track_width", rules.minTrackWidth);
             rules.minViaDrill = r.value("min_via_drill", rules.minViaDrill);
+            // A file from before holes had a rule of their own: they kept the distance of the board edge.
+            rules.holeClearance = r.value("hole_clearance", rules.edgeClearance);
+            rules.minViaDiameter = r.value("min_via_diameter", rules.minViaDiameter);
+            rules.minAnnularRing = r.value("min_annular_ring", rules.minAnnularRing);
+            rules.minHole = r.value("min_hole", rules.minHole);
+            rules.holeToHole = r.value("hole_to_hole", rules.holeToHole);
+            rules.silkClearance = r.value("silk_clearance", rules.silkClearance);
+            rules.courtyardClearance = r.value("courtyard_clearance", rules.courtyardClearance);
+            for (const json& entry : r.value("classes", json::array())) {
+                NetClass netClass;
+                netClass.name = entry.value("name", "");
+                netClass.patterns = entry.value("nets", std::vector<std::string>{});
+                netClass.clearance = entry.value("clearance", Coord{0});
+                netClass.trackWidth = entry.value("track_width", Coord{0});
+                netClass.viaDiameter = entry.value("via_diameter", Coord{0});
+                netClass.viaDrill = entry.value("via_drill", Coord{0});
+                rules.classes.push_back(netClass);
+            }
+            if (r.contains("severity") && r["severity"].is_object()) {
+                for (const auto& [type, weight] : r["severity"].items()) {
+                    if (weight.is_string()) rules.severity[type] = parseSeverity(weight.get<std::string>());
+                }
+            }
         }
         for (const json& net : j.value("nets", json::array())) {
             const int index = board.addNet(net.at("name").get<std::string>());

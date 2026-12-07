@@ -196,6 +196,9 @@ Zatiaľ nič z tohto nie je hotové, pokiaľ to nie je výslovne napísané.
    myšou, ten istý list použitý viackrát, zbernice cez vývody listu, kopírovanie rámčekov.
 5. **Nastavenie dosky a pravidlá** – všetky pravidlá na jednom mieste (medzery, šírky, prekovy, otvory,
    okraj, triedy spojov), úplná kontrola DRC so zoznamom hlásení a ich závažnosťou.
+   **Hotové**: okno Nastavenie dosky (pravidlá, triedy sietí, váhy nálezov), 15 druhov nálezov so závažnosťou.
+   Chýba: pravidlá pre dvojice (diferenčné páry, dĺžky), zoznam vylúčených nálezov, kontrola dvora presným
+   obrysom (teraz obdĺžnik okolo dvora), texty potlače cez vývody.
 6. **Knižnica súčiastok** – súčiastka = schematická značka + puzdro + 3D model; kategórie súčiastok,
    kategórie puzdier a kategórie 3D modelov; cesty ku knižniciam v nastavení relatívne k inštalácii.
 7. Vzhľad schémy: vodič zelený (hotové), skupina vodičov modrá (hotové),
