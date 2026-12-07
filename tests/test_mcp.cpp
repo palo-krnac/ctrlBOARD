@@ -291,6 +291,32 @@ TEST_CASE("Poured copper through the MCP tools") {
     REQUIRE(call(server, "undo")["zones"].size() == 1);
 }
 
+TEST_CASE("The sheet, its frame, notes and buses through the MCP tools") {
+    Server server;
+    call(server, "board_new", {{"name", "divider"}, {"width", 20}, {"height", 15}});
+    call(server, "sch_place", {{"symbol", "R"}, {"x", 25.4}, {"y", 50.8}, {"value", "10k"}});
+    call(server, "sch_wire", {{"points", {{10.16, 60.96}, {40.64, 60.96}}}, {"bus", true}});
+    call(server, "sch_text", {{"text", "Divider"}, {"x", 10.16}, {"y", 66.04}});
+    REQUIRE(call(server, "sch_no_connect", {{"pins", {"R1.1", "R1.2"}}})["marked"] == 2);
+    callExpectingToolError(server, "sch_no_connect", {{"pins", {"R9.1"}}});
+
+    const json sheet = call(server, "sch_sheet", {{"title", "Voltage divider"}, {"revision", "C"}, {"paper", "A3"}, {"frame", "ctrlBOARD full"}});
+    REQUIRE(sheet["width_mm"] == 420);
+    REQUIRE(sheet["drawing_fits"] == true);
+    REQUIRE(call(server, "sch_sheet", {{"paper", "A5"}, {"landscape", false}})["drawing_fits"] == true);
+    call(server, "sch_place", {{"symbol", "R"}, {"x", 400}, {"y", 50.8}});
+    REQUIRE(call(server, "sch_sheet", {{"title", "Voltage divider"}})["drawing_fits"] == false);
+    call(server, "sch_sheet", {{"paper", "A3"}, {"landscape", true}});
+    REQUIRE(sheet["frame"] == "ctrlBOARD full");
+    callExpectingToolError(server, "sch_sheet", {{"paper", "B7"}});
+    callExpectingToolError(server, "sch_sheet", {{"frame", "nothing"}});
+    // A frame of one's own.
+    call(server, "sch_sheet", {{"frame", {{"name", "Small"}, {"block", {50, 8}}, {"texts", {{{"at", {2, 5.5}}, {"text", "${TITLE} rev. ${REV}"}, {"size", 3}}}}}}});
+    const std::string svg = call(server, "render_schematic_svg")["svg"].get<std::string>();
+    REQUIRE(svg.find(">Voltage divider rev. C<") != std::string::npos);
+    REQUIRE(svg.find(">Divider<") != std::string::npos);
+}
+
 TEST_CASE("From a schematic to a routed board through the MCP tools") {
     Server server;
     TempFolder folder;

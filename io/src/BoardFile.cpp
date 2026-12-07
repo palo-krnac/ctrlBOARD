@@ -1,5 +1,6 @@
 #include "ctrlboard/io/BoardFile.h"
 
+#include <algorithm>
 #include <fstream>
 #include <sstream>
 #include <stdexcept>
@@ -306,6 +307,109 @@ SymbolDef symbolDefFrom(const json& j) {
     return symbol;
 }
 
+}  // namespace
+
+json frameJson(const FrameTemplate& frame) {
+    json lines = json::array(), texts = json::array();
+    for (const FrameLine& line : frame.lines) {
+        lines.push_back(json::array({line.x1, line.y1, line.x2, line.y2, line.width}));
+    }
+    for (const FrameText& text : frame.texts) {
+        json entry = {{"at", json::array({text.x, text.y})}, {"text", text.text}, {"size", text.size}};
+        if (text.bold) entry["bold"] = true;
+        if (text.accent) entry["accent"] = true;
+        texts.push_back(entry);
+    }
+    return {{"name", frame.name}, {"margin", frame.margin}, {"gap", frame.gap}, {"zones", frame.zones},
+            {"zone_size", frame.zoneSize}, {"block", json::array({frame.blockWidth, frame.blockHeight})},
+            {"lines", lines}, {"texts", texts}};
+}
+
+FrameTemplate frameFrom(const json& j) {
+    FrameTemplate frame;
+    frame.name = j.value("name", std::string("Frame"));
+    frame.margin = std::clamp(j.value("margin", 2.0), 0.0, 50.0);
+    frame.gap = std::clamp(j.value("gap", 1.0), 0.0, 20.0);
+    frame.zones = j.value("zones", false);
+    frame.zoneSize = std::clamp(j.value("zone_size", 50.0), 10.0, 500.0);
+    if (j.contains("block") && j["block"].is_array() && j["block"].size() == 2) {
+        frame.blockWidth = std::clamp(j["block"][0].get<double>(), 0.0, 400.0);
+        frame.blockHeight = std::clamp(j["block"][1].get<double>(), 0.0, 200.0);
+    }
+    for (const json& entry : j.value("lines", json::array())) {
+        if (!entry.is_array() || entry.size() < 4) continue;
+        FrameLine line{entry[0].get<double>(), entry[1].get<double>(), entry[2].get<double>(), entry[3].get<double>()};
+        if (entry.size() > 4) line.width = entry[4].get<double>();
+        frame.lines.push_back(line);
+    }
+    for (const json& entry : j.value("texts", json::array())) {
+        FrameText text;
+        if (entry.contains("at") && entry["at"].is_array() && entry["at"].size() == 2) {
+            text.x = entry["at"][0].get<double>();
+            text.y = entry["at"][1].get<double>();
+        }
+        text.text = entry.value("text", "");
+        text.size = std::clamp(entry.value("size", 2.5), 0.5, 50.0);
+        text.bold = entry.value("bold", false);
+        text.accent = entry.value("accent", false);
+        frame.texts.push_back(text);
+    }
+    return frame;
+}
+
+std::string writeFrame(const FrameTemplate& frame) {
+    json j = frameJson(frame);
+    j["format"] = "ctrlframe";
+    return j.dump(1) + "\n";
+}
+
+FrameTemplate readFrame(const std::string& text) {
+    try {
+        const json j = json::parse(text);
+        if (j.value("format", "") != "ctrlframe") {
+            throw std::runtime_error("This is not a frame file of ctrlBOARD.");
+        }
+        return frameFrom(j);
+    } catch (const json::exception& error) {
+        throw std::runtime_error(std::string("The frame file cannot be read: ") + error.what());
+    }
+}
+
+namespace {
+
+json sheetJson(const SheetInfo& sheet) {
+    json j = json::object();
+    const auto put = [&](const char* key, const std::string& value) {
+        if (!value.empty()) j[key] = value;
+    };
+    put("title", sheet.title);
+    put("number", sheet.number);
+    put("revision", sheet.revision);
+    put("date", sheet.date);
+    put("author", sheet.author);
+    put("company", sheet.company);
+    if (sheet.paper != "auto") {
+        j["paper"] = sheet.paper;
+        j["landscape"] = sheet.landscape;
+        j["origin"] = point(sheet.origin);
+    }
+    return j;
+}
+
+SheetInfo sheetFrom(const json& j) {
+    SheetInfo sheet;
+    sheet.title = j.value("title", "");
+    sheet.number = j.value("number", "");
+    sheet.revision = j.value("revision", "");
+    sheet.date = j.value("date", "");
+    sheet.author = j.value("author", "");
+    sheet.company = j.value("company", "");
+    sheet.paper = j.value("paper", std::string("auto"));
+    sheet.landscape = j.value("landscape", true);
+    if (j.contains("origin")) sheet.origin = toPoint(j["origin"]);
+    return sheet;
+}
+
 json schematicJson(const Schematic& schematic) {
     json symbols = json::array();
     for (const SchSymbol& symbol : schematic.symbols) {
@@ -341,6 +445,8 @@ json schematicJson(const Schematic& schematic) {
     if (!buses.empty()) result["buses"] = buses;
     if (!texts.empty()) result["texts"] = texts;
     if (!noConnects.empty()) result["no_connects"] = noConnects;
+    if (!(schematic.sheet == SheetInfo{})) result["sheet"] = sheetJson(schematic.sheet);
+    if (!(schematic.frame == builtinFrame("ctrlBOARD"))) result["frame"] = frameJson(schematic.frame);
     return result;
 }
 
@@ -379,6 +485,8 @@ Schematic schematicFrom(const json& j) {
     for (const json& at : j.value("no_connects", json::array())) {
         schematic.noConnects.push_back(toPoint(at));
     }
+    if (j.contains("sheet")) schematic.sheet = sheetFrom(j["sheet"]);
+    if (j.contains("frame")) schematic.frame = frameFrom(j["frame"]);
     return schematic;
 }
 
