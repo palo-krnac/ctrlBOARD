@@ -3,6 +3,8 @@
 #include <catch2/matchers/catch_matchers_string.hpp>
 
 #include "ctrlboard/io/BoardFile.h"
+#include <algorithm>
+#include "ctrlboard/io/Fabrication.h"
 #include "ctrlboard/io/KicadImport.h"
 #include "ctrlboard/io/Outputs.h"
 #include "helpers.h"
@@ -104,4 +106,60 @@ TEST_CASE("The picture of a board is an SVG with its layers") {
     REQUIRE(svg.find("id=\"F.Cu\"") != std::string::npos);
     REQUIRE(svg.find("id=\"airwires\"") != std::string::npos);
     REQUIRE(svg.find(">R1<") != std::string::npos);
+}
+
+TEST_CASE("A KiCad footprint brings its silkscreen, outline, courtyard and texts", "[io][layers]") {
+    const std::string kicad = R"((footprint "R_0603_1608Metric" (layer "F.Cu")
+      (property "Reference" "REF**" (at 0 -1.43) (layer "F.SilkS") (effects (font (size 1 1) (thickness 0.15))))
+      (property "Value" "R_0603" (at 0 1.43) (layer "F.Fab") (effects (font (size 1 1) (thickness 0.15))))
+      (property "Datasheet" "" (at 0 0) (layer "F.Fab") (hide yes) (effects (font (size 1 1))))
+      (fp_line (start -0.237258 -0.5225) (end 0.237258 -0.5225) (stroke (width 0.12) (type solid)) (layer "F.SilkS"))
+      (fp_rect (start -1.48 -0.73) (end 1.48 0.73) (stroke (width 0.05) (type solid)) (fill none) (layer "F.CrtYd"))
+      (fp_circle (center 0 0) (end 0.5 0) (stroke (width 0.1) (type solid)) (fill none) (layer "F.Fab"))
+      (fp_arc (start -1 0) (mid 0 -1) (end 1 0) (stroke (width 0.1) (type solid)) (layer "B.SilkS"))
+      (fp_poly (pts (xy 0 0) (xy 1 0) (xy 1 1)) (stroke (width 0) (type solid)) (fill solid) (layer "F.Fab"))
+      (fp_line (start 0 0) (end 1 1) (stroke (width 0.2) (type solid)) (layer "F.Cu"))
+      (fp_text user "${REFERENCE}" (at 0 0) (layer "F.Fab") (effects (font (size 0.4 0.4) (thickness 0.06))))
+      (pad "1" smd roundrect (at -0.825 0) (size 0.8 0.95) (layers "F.Cu" "F.Paste" "F.Mask"))
+      (pad "2" smd roundrect (at 0.825 0) (size 0.8 0.95) (layers "F.Cu" "F.Paste" "F.Mask"))))";
+    const Footprint footprint = io::importKicadFootprint(kicad);
+    REQUIRE(footprint.pads.size() == 2);
+    int lines = 0, circles = 0, polygons = 0, texts = 0, back = 0, courtyard = 0;
+    for (const FootprintGraphic& g : footprint.graphics) {
+        lines += g.kind == FootprintGraphic::Kind::Line;
+        circles += g.kind == FootprintGraphic::Kind::Circle;
+        polygons += g.kind == FootprintGraphic::Kind::Polygon;
+        texts += g.kind == FootprintGraphic::Kind::Text;
+        back += g.back;
+        courtyard += g.layer == DrawLayer::Courtyard;
+    }
+    REQUIRE(circles == 1);
+    REQUIRE(polygons == 2);   // the courtyard rectangle and the filled polygon
+    REQUIRE(texts == 3);      // reference, value and the user text; the hidden datasheet is left out
+    REQUIRE(courtyard == 1);
+    REQUIRE(lines >= 1 + 4);  // one silkscreen line and the arc as chords; the copper line is left out
+    REQUIRE(back >= 4);       // the arc is on the back silkscreen
+    REQUIRE(hasSilkReference(footprint));
+    // Y points up here: the reference above the part in KiCad stays above it.
+    const auto reference = std::find_if(footprint.graphics.begin(), footprint.graphics.end(),
+                                        [](const FootprintGraphic& g) { return g.text == "${REFERENCE}" && g.layer == DrawLayer::Silkscreen; });
+    REQUIRE(reference != footprint.graphics.end());
+    REQUIRE(reference->a.y == fromMm(1.43));
+
+    // The drawings survive a board file, show in the picture and go to the silkscreen Gerber.
+    Board board;
+    board.setRectangularOutline(fromMm(10), fromMm(10));
+    Footprint placed = footprint;
+    placed.reference = "R7";
+    placed.position = {fromMm(5), fromMm(5)};
+    board.footprints.push_back(placed);
+    const Board again = io::readBoard(io::writeBoard(board));
+    REQUIRE(again.footprints[0].graphics.size() == footprint.graphics.size());
+    const std::string svg = io::renderSvg(again);
+    REQUIRE(svg.find("class=\"F.SilkS\"") != std::string::npos);
+    REQUIRE(svg.find("class=\"F.CrtYd\"") != std::string::npos);
+    REQUIRE(svg.find(">R7</text>") != std::string::npos);
+    const auto files = io::fabricationFiles(again, "t");
+    REQUIRE(files.count("t-F_SilkS.gbr") == 1);
+    REQUIRE(files.count("t-B_SilkS.gbr") == 1);
 }

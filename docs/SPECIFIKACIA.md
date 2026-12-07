@@ -176,9 +176,14 @@ Teraz:
 
 Zatiaľ nič z tohto nie je hotové, pokiaľ to nie je výslovne napísané.
 
-1. **Puzdrá so všetkými vrstvami ako v KiCade** – potlač, obrys súčiastky, dvor, lepidlo/pasta,
-   maska, texty; nie len plôšky. Načítanie z `.kicad_mod`, uloženie v knižnici, kreslenie v 2D aj 3D,
-   úprava v editore puzdier.
+1. **Puzdrá so všetkými vrstvami ako v KiCade** – rozpracované.
+   Hotové: puzdro nesie kresby na vrstvách F/B SilkS, Fab, CrtYd, Adhes, Paste, Mask a Dwgs, Cmts, Eco1, Eco2,
+   Edge.Cuts, Margin (čiary, kružnice, oblúky, mnohouholníky, texty s `${REFERENCE}` a `${VALUE}`); načítajú sa
+   z `.kicad_mod`, ukladajú do knižnice aj do dosky, kreslia sa v okne dosky, v obrázku SVG a potlač aj v 3D;
+   potlač ide do Gerberu (`F_SilkS`, `B_SilkS`); pribalené knižnice Basic, Espressif a ctrlLIBRARY kresby majú
+   (príkaz `ctrlboard-cli footprint-graphics`); cez MCP sa dajú zadať v `footprint_define`.
+   Chýba: úprava kresieb v editore puzdier, zapínanie a vypínanie vrstiev, texty v 3D a v Gerberi (program nemá
+   čiarové písmo), kontrola prekrytia dvorov, kresby v balíku Würth (treba ho znovu zostaviť).
 2. **Plnohodnotný editor schémy** – zvislý panel nástrojov vľavo ako v KiCade (výber, súčiastka,
    napájacia značka, vodič, zbernica, menovka, spoj, text, nezapojený vývod), výber oknom, kopírovanie,
    pravouhlé vodiče pri posune.

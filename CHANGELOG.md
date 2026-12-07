@@ -4,6 +4,14 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ## Nevydané
 
+- Puzdrá majú vrstvy ako v KiCade: potlač, obrys súčiastky, dvor a ďalšie; načítanie z `.kicad_mod`,
+  kreslenie v 2D aj 3D, potlač v Gerberi. Pribalené knižnice kresby dostali.
+- Cievky sa kreslia oblúčikmi, vodiče v schéme sú zelené.
+- Balík a inštalátor pre Windows sa zostavujú len na vyžiadanie alebo pri značke verzie.
+- Príklad `examples/ctrl32-eval`: kreslená schéma dosky S3, všetky súčiastky s 3D modelom.
+
+## Nevydané
+
 ### Kótovanie a schéma
 - Kóta dvoma kliknutiami priamo v 3D (kláves D): prvé kliknutie odkiaľ, druhé kam. Os sa určí podľa smeru, hrana podľa miesta kliknutia (kraj, stred, vnútro steny krabičky); so Shiftom výšková kóta. Dialóg ostal ako „Kóta podľa mien“.
 - Panel Vlastnosti funguje aj pre schému: hodnota, poloha, otočenie, neosádzať a polia súčiastky (výrobca, objednávacie číslo, datasheet...).

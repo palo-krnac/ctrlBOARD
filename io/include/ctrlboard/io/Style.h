@@ -50,6 +50,13 @@ struct DrawingStyle {
     bool tintByKind = false;
     std::string bus = "#0a6cf0";  // a group of wires drawn as one thick line
 
+    // Drawing layers of the board.
+    std::string silk = "#eef1f5";        // silkscreen on the front
+    std::string silkBack = "#8e9bb0";    // silkscreen on the back
+    std::string fab = "#7d8794";         // fabrication outline of the parts
+    std::string courtyard = "#d946a8";   // the room a part needs
+    std::string drawing = "#9aa5b3";     // user drawings and comments
+
     const std::string& layer(int layer, int layers) const {
         return layer == 0 ? front : layer == layers - 1 ? back : inner[(layer - 1) % 4];
     }

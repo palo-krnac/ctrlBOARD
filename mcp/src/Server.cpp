@@ -670,6 +670,23 @@ struct Server::Impl {
                                                   {"rotation", num("Degrees")},
                                                   {"drill", num("Hole diameter in mm, for through_hole and mechanical")}}},
                                   {"required", {"x", "y", "width", "height"}}}}}},
+             {"graphics", {{"type", "array"},
+                           {"description", "Drawings on the other layers, in mm: silkscreen outline, fabrication outline, courtyard, texts. "
+                                           "Each has a layer (F.SilkS, F.Fab, F.CrtYd, B.SilkS...) and one of: line [x1, y1, x2, y2], "
+                                           "circle [x, y, radius], polygon [[x, y], ...], or text with at [x, y] and size. "
+                                           "A text of ${REFERENCE} or ${VALUE} shows the reference or value of the placed part."},
+                           {"items", {{"type", "object"},
+                                      {"properties", {{"layer", str("Layer name, for example F.SilkS")},
+                                                      {"line", {{"type", "array"}, {"items", {{"type", "number"}}}}},
+                                                      {"circle", {{"type", "array"}, {"items", {{"type", "number"}}}}},
+                                                      {"polygon", {{"type", "array"}, {"items", {{"type", "array"}, {"items", {{"type", "number"}}}}}}},
+                                                      {"text", str("Text")},
+                                                      {"at", {{"type", "array"}, {"items", {{"type", "number"}}}}},
+                                                      {"size", num("Height of the text in mm")},
+                                                      {"width", num("Line width in mm")},
+                                                      {"filled", boolean("Fill a circle or polygon")},
+                                                      {"rotation", num("Rotation of the text in degrees")}}},
+                                      {"required", {"layer"}}}}}},
              {"model", str("STEP file of the 3D model. Without a model the part is not drawn in the 3D view.")},
              {"fields", {{"type", "object"}, {"description", "Fields of the part: manufacturer, mpn, datasheet, license..."}}}},
             {"name", "pads"}, false, [this](const json& args) {
@@ -696,6 +713,37 @@ struct Server::Impl {
                         throw ToolError("Pad '" + pad.name + "' needs a 'drill'");
                     }
                     footprint.pads.push_back(pad);
+                }
+                if (args.contains("graphics") && args["graphics"].is_array()) {
+                    for (const json& entry : args["graphics"]) {
+                        FootprintGraphic g;
+                        if (!entry.is_object() || !parseDrawLayer(entry.value("layer", ""), g.layer, g.back)) {
+                            throw ParamError("Every drawing needs a 'layer' such as F.SilkS, F.Fab or F.CrtYd");
+                        }
+                        g.width = fromMm(entry.value("width", 0.12));
+                        g.filled = entry.value("filled", false);
+                        const auto at = [](const json& pair) { return Point{fromMm(pair.at(0).get<double>()), fromMm(pair.at(1).get<double>())}; };
+                        if (entry.contains("line") && entry["line"].size() == 4) {
+                            g.a = {fromMm(entry["line"][0].get<double>()), fromMm(entry["line"][1].get<double>())};
+                            g.b = {fromMm(entry["line"][2].get<double>()), fromMm(entry["line"][3].get<double>())};
+                        } else if (entry.contains("circle") && entry["circle"].size() == 3) {
+                            g.kind = FootprintGraphic::Kind::Circle;
+                            g.a = at(entry["circle"]);
+                            g.radius = fromMm(entry["circle"][2].get<double>());
+                        } else if (entry.contains("polygon") && entry["polygon"].size() >= 3) {
+                            g.kind = FootprintGraphic::Kind::Polygon;
+                            for (const json& corner : entry["polygon"]) g.points.push_back(at(corner));
+                        } else if (entry.contains("text") && entry.contains("at")) {
+                            g.kind = FootprintGraphic::Kind::Text;
+                            g.text = entry["text"].get<std::string>();
+                            g.a = at(entry["at"]);
+                            g.size = fromMm(entry.value("size", 1.0));
+                            g.rotation = entry.value("rotation", 0.0);
+                        } else {
+                            throw ParamError("A drawing needs a line, a circle, a polygon or a text with 'at'");
+                        }
+                        footprint.graphics.push_back(g);
+                    }
                 }
                 if (args.contains("model")) footprint.model = stepModel(text(args, "model"), args);
                 if (args.contains("fields") && args["fields"].is_object()) {

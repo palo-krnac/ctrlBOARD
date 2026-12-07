@@ -10,6 +10,7 @@ namespace ctrlboard::io {
 struct SvgOptions {
     bool airwires = true;    // draw the missing connections
     bool references = true;  // draw the reference of every footprint
+    bool graphics = true;    // draw silkscreen, fabrication outlines and courtyards
     double pixelsPerMm = 20;
     DrawingStyle style = drawingStyle();
 };

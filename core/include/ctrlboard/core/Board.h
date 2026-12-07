@@ -32,6 +32,28 @@ struct Pad {
 // A footprint: the copper pattern of one component. The same structure is an
 // entry of a library (no reference, position at the origin) and a component
 // placed on a board.
+// The drawing layers of a footprint and of the board, as KiCad has them.
+// Each exists on the front and on the back of the board.
+enum class DrawLayer { Silkscreen, Fabrication, Courtyard, Adhesive, Paste, Mask, Drawings, Comments, Eco1, Eco2, Edge, Margin };
+
+// A line, circle, polygon or text drawn on a layer of a footprint:
+// the silkscreen outline, the body on the fabrication layer, the courtyard.
+struct FootprintGraphic {
+    enum class Kind { Line, Circle, Polygon, Text };
+    Kind kind = Kind::Line;
+    DrawLayer layer = DrawLayer::Silkscreen;
+    bool back = false;          // on the far side of the footprint's own side
+    Point a;                    // start of a line, centre of a circle, place of a text
+    Point b;                    // end of a line
+    Coord radius = 0;           // circle
+    Coord width = 0;            // width of the stroke
+    bool filled = false;        // circle and polygon
+    std::vector<Point> points;  // corners of a polygon
+    std::string text;           // "${REFERENCE}", "${VALUE}" or any text
+    Coord size = 0;             // height of the text
+    double rotation = 0;        // of the text, degrees
+};
+
 struct Footprint {
     std::string reference;  // "R1", "U3"
     std::string value;      // "10k", "ESP32-C6-MINI-1"
@@ -52,6 +74,9 @@ struct Footprint {
     // "supplier", "supplier_pn" and anything else the user adds.
     std::map<std::string, std::string> fields;
     std::vector<Pad> pads;
+    // Everything that is not copper: silkscreen, fabrication outline,
+    // courtyard, texts. In the footprint's own coordinates, as the pads.
+    std::vector<FootprintGraphic> graphics;
 };
 
 struct Net {
@@ -142,6 +167,31 @@ public:
 
 // Board position of a pad.
 Point padPosition(const Footprint& footprint, const Pad& pad);
+// A point of the footprint's own coordinates on the board.
+Point footprintPoint(const Footprint& footprint, Point local);
+// "F.SilkS", "B.Fab": the name of a drawing layer on one side, and back from the name.
+std::string drawLayerName(DrawLayer layer, bool back);
+bool parseDrawLayer(const std::string& name, DrawLayer& layer, bool& back);
+// The text of a graphic with the reference and value of its footprint filled in.
+std::string graphicText(const Footprint& footprint, const FootprintGraphic& graphic);
+// A drawing of a placed footprint in board coordinates. A line has two
+// points, a polygon its corners, a circle and a text one point.
+struct PlacedGraphic {
+    const FootprintGraphic* graphic = nullptr;
+    int footprint = -1;
+    bool back = false;       // on the back of the board
+    std::vector<Point> points;
+    double rotation = 0;     // of a text, on the board
+    std::string text;
+};
+struct Board;
+std::vector<PlacedGraphic> placedGraphics(const Board& board);
+// Whether a footprint writes its own reference on the silkscreen.
+bool hasSilkReference(const Footprint& footprint);
+// Whether a graphic of a placed footprint lies on the back of the board.
+inline bool onBack(const Footprint& footprint, const FootprintGraphic& graphic) {
+    return (footprint.side == Side::Back) != graphic.back;
+}
 // Rotation of a pad on the board, degrees in [0, 360).
 double padRotation(const Footprint& footprint, const Pad& pad);
 // Copper layer of a pad, or -1 when it is on every layer (through-hole).
