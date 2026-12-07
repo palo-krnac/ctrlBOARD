@@ -140,10 +140,13 @@ int Session::loadLibraries(const std::string& folder) {
     for (const fs::path& file : files) {
         try {
             const std::string content = io::readTextFile(file.string());
+            const std::string from = file.stem().string();
             for (Footprint& footprint : io::readLibrary(content)) {
+                footprintLibrary[footprint.name] = from;
                 library[footprint.name] = std::move(footprint);
             }
             for (SymbolDef& symbol : io::readLibrarySymbols(content)) {
+                symbolLibrary[symbol.name] = from;
                 symbols[symbol.name] = std::move(symbol);
             }
             // The 3D models of the library are in a file of the same name beside it.
@@ -158,6 +161,32 @@ int Session::loadLibraries(const std::string& folder) {
         }
     }
     return read;
+}
+
+std::string Session::libraryOfFootprint(const std::string& name) const {
+    if (ownFootprints.count(name)) {
+        return "My parts";
+    }
+    const auto found = footprintLibrary.find(name);
+    return found == footprintLibrary.end() ? "ctrlBOARD" : found->second;
+}
+
+std::string Session::libraryOfSymbol(const std::string& name) const {
+    if (ownSymbols.count(name)) {
+        return "My parts";
+    }
+    const auto found = symbolLibrary.find(name);
+    return found == symbolLibrary.end() ? "ctrlBOARD" : found->second;
+}
+
+void Session::resetLibraries() {
+    library = core::basicFootprints();
+    symbols = core::basicSymbols();
+    ownFootprints.clear();
+    ownSymbols.clear();
+    footprintLibrary.clear();
+    symbolLibrary.clear();
+    modelFiles.clear();
 }
 
 bool Session::loadOwnLibrary(const std::string& path) {
@@ -949,14 +978,19 @@ struct Server::Impl {
         add("library_list", {"The footprints in the session library, with their pads. Libraries can hold "
                              "thousands: give a filter. At most `limit` are returned; `total` says how many match.",
             {{"filter", str("Only names that contain this text, upper and lower case alike")},
+             {"category", str("Only footprints of this category, for example Connectors; library_categories lists them")},
+             {"with_model", boolean("Only footprints that have a 3D model")},
              {"limit", num("Most footprints to return. Default 50.")}},
             {}, false, [this](const json& args) {
                 const std::string filter = lowerCase(text(args, "filter", ""));
                 const std::size_t limit = static_cast<std::size_t>(std::max(1.0, number(args, "limit", 50)));
                 json result = json::array();
                 std::size_t total = 0;
+                const std::string category = text(args, "category", "");
+                const bool withModel = args.value("with_model", false);
                 for (const auto& [name, footprint] : library) {
-                    if (!containsWords(lowerCase(name), filter)) {
+                    if (!containsWords(lowerCase(name), filter) || (!category.empty() && footprintCategory(footprint) != category) ||
+                        (withModel && !hasModel(footprint))) {
                         continue;
                     }
                     if (++total > limit) {
@@ -968,13 +1002,73 @@ struct Server::Impl {
                                         {"size", json::array({toMm(pad.width), toMm(pad.height)})},
                                         {"through_hole", pad.type != PadType::Smd}});
                     }
-                    json entry = {{"name", name}, {"pads", pads}};
+                    json entry = {{"name", name}, {"category", footprintCategory(footprint)}, {"library", session.libraryOfFootprint(name)},
+                                  {"model", hasModel(footprint)}, {"pads", pads}};
                     if (!footprint.fields.empty()) {
                         entry["fields"] = footprint.fields;
                     }
                     result.push_back(entry);
                 }
                 return json{{"footprints", result}, {"total", total}};
+            }});
+
+        add("library_categories", {"What the session library holds, by category: parts (schematic symbols), footprints "
+                                   "and 3D models, each with how many there are. A part of the library is a symbol "
+                                   "with its footprint and the 3D model of that footprint. Use the category names "
+                                   "with library_list and symbol_list; set a part's own with the field \"category\".",
+            json::object(), {}, false, [this](const json&) {
+                std::map<std::string, int> parts, footprints, models, libraries;
+                for (const auto& [name, symbol] : symbols) {
+                    ++parts[symbolCategory(symbol)];
+                    ++libraries[session.libraryOfSymbol(name)];
+                }
+                for (const auto& [name, footprint] : library) {
+                    ++footprints[footprintCategory(footprint)];
+                    ++libraries[session.libraryOfFootprint(name)];
+                    if (hasModel(footprint)) {
+                        ++models[footprintCategory(footprint)];
+                    }
+                }
+                return json{{"parts", parts}, {"footprints", footprints}, {"models", models}, {"libraries", libraries}};
+            }});
+
+        add("part_info", {"A part of the library as a whole: its symbol, the footprint the symbol names and the 3D "
+                          "model of that footprint, and whether they fit (every pin of the symbol needs a pad of its number).",
+            {{"symbol", str("Name of the symbol")}},
+            {"symbol"}, false, [this](const json& args) {
+                const auto found = symbols.find(text(args, "symbol"));
+                if (found == symbols.end()) {
+                    throw ToolError("There is no symbol '" + text(args, "symbol") + "'. Use symbol_list.");
+                }
+                const SymbolDef& symbol = found->second;
+                json info = {{"symbol", symbol.name}, {"category", symbolCategory(symbol)}, {"library", session.libraryOfSymbol(symbol.name)},
+                             {"pins", symbol.pins.size()}, {"footprint", symbol.footprint}};
+                if (!symbol.fields.empty()) {
+                    info["fields"] = symbol.fields;
+                }
+                const auto footprint = library.find(symbol.footprint);
+                if (symbol.footprint.empty()) {
+                    info["complete"] = false;
+                    info["missing"] = "the symbol names no footprint";
+                } else if (footprint == library.end()) {
+                    info["complete"] = false;
+                    info["missing"] = "the footprint '" + symbol.footprint + "' is not in the library";
+                } else {
+                    const PartFit fit = partFit(symbol, footprint->second);
+                    info["footprint_category"] = footprintCategory(footprint->second);
+                    info["footprint_library"] = session.libraryOfFootprint(symbol.footprint);
+                    info["pads"] = footprint->second.pads.size();
+                    info["model"] = hasModel(footprint->second);
+                    info["pins_without_pad"] = fit.pinsWithoutPad;
+                    info["pads_without_pin"] = fit.padsWithoutPin;
+                    info["complete"] = fit.fits() && hasModel(footprint->second);
+                    if (!fit.fits()) {
+                        info["missing"] = "pins of the symbol have no pad of their number";
+                    } else if (!hasModel(footprint->second)) {
+                        info["missing"] = "the footprint has no 3D model";
+                    }
+                }
+                return info;
             }});
 
         add("footprint_place", {"Place a footprint from the session library on the board.",
@@ -1365,6 +1459,7 @@ struct Server::Impl {
                             "series, a value or a manufacturer finds parts too. At most `limit` are returned; "
                             "`total` says how many match.",
             {{"filter", str("Only symbols whose name or fields contain this text, upper and lower case alike")},
+             {"category", str("Only symbols of this category, for example Integrated circuits; library_categories lists them")},
              {"limit", num("Most symbols to return. Default 50.")}},
             {}, false, [this](const json& args) {
                 const std::string filter = lowerCase(text(args, "filter", ""));
@@ -1377,7 +1472,8 @@ struct Server::Impl {
                     for (const auto& [key, value] : symbol.fields) {
                         haystack += '\n' + lowerCase(value);
                     }
-                    if (!containsWords(haystack, filter) || ++total > limit) {
+                    if (!containsWords(haystack, filter) || (args.contains("category") && symbolCategory(symbol) != text(args, "category")) ||
+                        ++total > limit) {
                         continue;
                     }
                     json pins = json::array();
@@ -1385,6 +1481,7 @@ struct Server::Impl {
                         pins.push_back({{"number", pin.number}, {"name", pin.name}, {"at", mmPoint(pin.at)}});
                     }
                     json entry = {{"name", name}, {"prefix", symbol.prefix}, {"footprint", symbol.footprint},
+                                  {"category", symbolCategory(symbol)}, {"library", session.libraryOfSymbol(name)},
                                   {"power", symbol.power}, {"pins", pins}};
                     if (!symbol.fields.empty()) {
                         entry["fields"] = symbol.fields;
@@ -1399,6 +1496,7 @@ struct Server::Impl {
             {{"name", str("Name of the symbol, for example ESP32-C6-MINI-1")},
              {"prefix", str("Start of the references: U, J, Q... Default U.")},
              {"footprint", str("Footprint that parts with this symbol get")},
+             {"fields", {{"type", "object"}, {"description", "What is known about the part: category, manufacturer, mpn, datasheet..."}}},
              {"pins", {{"type", "array"}, {"description", "The pins, in the order they appear on their side from the top or from the left"},
                        {"items", {{"type", "object"},
                                   {"properties", {{"number", str("Pin number: the pad name of the footprint")},
@@ -1423,6 +1521,13 @@ struct Server::Impl {
                 }
                 SymbolDef symbol = makeBoxSymbol(name, text(args, "prefix", "U"), pins);
                 symbol.footprint = text(args, "footprint", "");
+                if (args.contains("fields") && args["fields"].is_object()) {
+                    for (const auto& [key, value] : args["fields"].items()) {
+                        if (value.is_string() && !value.get<std::string>().empty()) {
+                            symbol.fields[key] = value.get<std::string>();
+                        }
+                    }
+                }
                 symbols[name] = symbol;
                 session.ownSymbols.insert(name);
                 return json{{"name", name}, {"pins", symbol.pins.size()}};

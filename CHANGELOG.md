@@ -4,6 +4,13 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ## Nevydané
 
+- Knižnica podľa kategórií: súčiastky (značky), puzdrá aj 3D modely sa prezerajú v strome podľa kategórie
+  alebo podľa knižnice; kategória sa určí z typu súčiastky, vlastná sa zadá poľom `category`.
+- Súčiastka ako celok: značka + puzdro + 3D model. Editor značky ukáže, či puzdro existuje, či má každý
+  vývod plôšku a či má puzdro 3D model; puzdro sa vyberá zo stromu kategórií.
+- Priečinky knižníc v nastavení (Súbor → Priečinky knižníc): cesta vnútri priečinka programu sa ukladá
+  relatívne, takže inštalácia kdekoľvek nájde svoje súčiastky.
+  MCP: `library_categories`, `part_info`, filter `category` v `library_list` a `symbol_list`.
 - Hierarchické listy: rámček na liste zastupuje ďalší list (aj list v liste v liste). Vývody rámčeka
   vedú signály dnu a von: vnútri sa k vývodu pripojí meno spoja s rovnakým textom. Mená spojov platia
   len na svojom liste, napájacie značky všade; označenia súčiastok sa číslujú cez všetky listy.

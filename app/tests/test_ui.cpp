@@ -14,6 +14,7 @@
 #include <QTableWidget>
 #include <QTcpSocket>
 #include <QToolBar>
+#include <QTreeWidget>
 #include <QTemporaryDir>
 #include <QtTest>
 
@@ -25,6 +26,7 @@
 #include "MainWindow.h"
 #include "McpHttpServer.h"
 #include "SchematicView.h"
+#include "Settings.h"
 #include "Theme.h"
 #include "ctrlboard/core/Copper.h"
 #include "ctrlboard/core/Model3d.h"
@@ -726,6 +728,101 @@ private slots:
         if (!shot.isEmpty()) {
             setup.grab().save(QString::fromLocal8Bit(shot));
         }
+    }
+
+    void theLibraryIsLookedThroughByCategory() {
+        ctrlboard::mcp::Session session;
+        LibraryEditor editor(session);
+        editor.resize(1300, 700);
+        editor.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&editor));
+        QTreeWidget* tree = editor.tree();
+        const auto group = [&](const QString& name) -> QTreeWidgetItem* {
+            for (int i = 0; i < tree->topLevelItemCount(); ++i) {
+                if (tree->topLevelItem(i)->data(0, Qt::UserRole + 1).toString() == name) {
+                    return tree->topLevelItem(i);
+                }
+            }
+            return nullptr;
+        };
+
+        // Footprints by category: the resistor packages are together, each a part to open.
+        QCOMPARE(editor.grouping(), LibraryEditor::Grouping::Category);
+        QTreeWidgetItem* resistors = group("Resistors");
+        QVERIFY(resistors && resistors->childCount() >= 3);
+        QVERIFY(group("IC packages"));
+        QVERIFY(group("Connectors"));
+        bool found = false;
+        for (int i = 0; i < resistors->childCount(); ++i) {
+            found = found || resistors->child(i)->data(0, Qt::UserRole).toString() == "R_0603";
+        }
+        QVERIFY(found);
+        // By library: what comes with the program is under its name.
+        editor.setGrouping(LibraryEditor::Grouping::Library);
+        QVERIFY(group("ctrlBOARD"));
+        QVERIFY(!group("Resistors"));
+        editor.setGrouping(LibraryEditor::Grouping::None);
+        QCOMPARE(tree->topLevelItemCount(), static_cast<int>(session.library.size()));
+        editor.setGrouping(LibraryEditor::Grouping::Category);
+
+        // The 3D models: only footprints that have one are listed.
+        Footprint withModel = session.library.at("R_0603");
+        withModel.name = "R_WITH_MODEL";
+        withModel.modelName = "R_0603.step";
+        session.library["R_WITH_MODEL"] = withModel;
+        editor.setModelsOnly(true);
+        int listed = 0;
+        for (int i = 0; i < tree->topLevelItemCount(); ++i) {
+            listed += tree->topLevelItem(i)->childCount();
+        }
+        int withModels = 0;
+        for (const auto& [name, part] : session.library) {
+            withModels += hasModel(part);
+        }
+        QCOMPARE(listed, withModels);
+        QVERIFY(withModels >= 1);
+        editor.setModelsOnly(false);
+
+        // Symbols by category, and a symbol seen as a whole part: footprint, fit, 3D model.
+        editor.setKind(LibraryEditor::Kind::Symbol);
+        QVERIFY(group("Resistors"));
+        QVERIFY(group("Power symbols"));
+        editor.startNew("AMP");
+        editor.makeBox({{"1", "IN", "left"}, {"2", "OUT", "right"}, {"9", "NC", "bottom"}});
+        QVERIFY(editor.partState().contains("no footprint"));
+        SymbolDef amp = editor.symbol();
+        amp.footprint = "R_WITH_MODEL";
+        amp.fields["category"] = "Amplifiers";
+        session.symbols["AMP"] = amp;
+        QVERIFY(editor.open("AMP"));
+        QVERIFY(editor.partState().contains("Amplifiers"));
+        QVERIFY(editor.partState().contains("Pins without a pad: 9"));
+        QVERIFY(editor.partState().contains("3D model: yes"));
+        editor.refreshList();
+        QVERIFY(group("Amplifiers"));
+        const QByteArray shot = qgetenv("CTRLBOARD_TEST_SHOT_LIBRARY");
+        if (!shot.isEmpty()) {
+            // With the libraries that come with the program, when the test is told where they are.
+            if (qEnvironmentVariableIsSet("CTRLBOARD_TEST_LIBRARIES")) {
+                session.loadLibraries(qgetenv("CTRLBOARD_TEST_LIBRARIES").toStdString());
+                editor.refreshList();
+                editor.open("AMP");
+            }
+            editor.grab().save(QString::fromLocal8Bit(shot));
+        }
+    }
+
+    void libraryFoldersAreKeptRelativeToTheProgram() {
+        const QString program = QCoreApplication::applicationDirPath();
+        // A folder inside the program's own folder is kept relative and found again from there.
+        QCOMPARE(Settings::libraryFolderEntry(program + "/libraries"), QString("libraries"));
+        QCOMPARE(Settings::libraryFolderEntry(program + "/packs/wurth/"), QString("packs/wurth"));
+        QCOMPARE(Settings::libraryFolderPath("libraries"), QDir::cleanPath(program + "/libraries"));
+        // A folder elsewhere keeps its full path.
+        const QString elsewhere = QDir::cleanPath(QDir::tempPath() + "/my-parts");
+        QCOMPARE(Settings::libraryFolderEntry(elsewhere), elsewhere);
+        QCOMPARE(Settings::libraryFolderPath(elsewhere), elsewhere);
+        QCOMPARE(Settings{}.libraryFolders, QStringList{"libraries"});
     }
 
     void theFontOfTheDrawingsComesWithTheProgram() {
