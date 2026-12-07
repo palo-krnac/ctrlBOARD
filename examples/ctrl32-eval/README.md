@@ -35,11 +35,12 @@ Stav dosky S3 (7. 12. 2026):
   Odpory a kondenzátory ostali 0402
 - súčiastky sú natesno: okolo plôšok a tela každej je 0,075 mm, teda medzi dvoma susedmi najmenej 0,15 mm.
   Plôšky sa nedotýkajú a pravidlo izolačnej vzdialenosti 0,1 mm sedí, ale dvory puzdier sa prekrývajú
-  (kontrola hlási 199 prekrytí dvorov a 105 potlačí cez plôšku) – pri osadzovaní to treba prebrať s výrobcom
+  (kontrola hlási 171 prekrytí dvorov a 19 potlačí cez plôšku) – pri osadzovaní to treba prebrať s výrobcom
 - rozmiestnenie robí skript: veľké súčiastky majú miesto dané, ostatné si jedna po druhej hľadajú miesto
-  s najkratšími spojmi k vývodom, ku ktorým patria
+  s najkratšími spojmi k vývodom, ku ktorým patria. Drobné súčiastky stoja na mriežke 0,425 mm, takže sú
+  v radoch; označenia nie sú na potlači (doska je na ne prihustá), ostali na osadzovacom výkrese
 - spoje na doske ešte nie sú. Autorouter programu na tejto hustote prepojí 39 z 86 sietí
-  (183 z 278 spojení) pri pravidlách 0,1/0,127 mm a prekove 0,4/0,2 mm, takže polovičatý výsledok
+  (195 z 278 spojení) pri pravidlách 0,1/0,127 mm a prekove 0,4/0,2 mm, takže polovičatý výsledok
   v súbore nie je
 - čo treba pred výrobou overiť: THVD1420 znesie na zbernici ±16 V (pôvodný THVD2410 ±70 V), ochranu drží
   len TVS D11; kryštál 40 MHz musí mať toleranciu, akú žiada ESP32-S3 (±10 ppm), a záťažovú kapacitu

@@ -3,8 +3,8 @@
  "footprints": [
   {
    "at": [
-    36250000,
-    5650000
+    36525000,
+    6025000
    ],
    "fields": {
     "Type": "SMF28A",
@@ -19,52 +19,12 @@
     {
      "at": [
       0,
-      1850000
-     ],
-     "layer": "F.SilkS",
-     "size": 500000,
-     "text": "${REFERENCE}",
-     "width": 100000
-    },
-    {
-     "at": [
-      0,
       -2100000
      ],
      "layer": "F.Fab",
      "size": 1000000,
      "text": "${VALUE}",
      "width": 150000
-    },
-    {
-     "layer": "F.SilkS",
-     "line": [
-      -2400000,
-      1000000,
-      -2400000,
-      -1000000
-     ],
-     "width": 120000
-    },
-    {
-     "layer": "F.SilkS",
-     "line": [
-      -2400000,
-      1000000,
-      1650000,
-      1000000
-     ],
-     "width": 120000
-    },
-    {
-     "layer": "F.SilkS",
-     "line": [
-      -2400000,
-      -1000000,
-      1650000,
-      -1000000
-     ],
-     "width": 120000
     },
     {
      "layer": "F.CrtYd",
@@ -266,8 +226,8 @@
   },
   {
    "at": [
-    14550000,
-    7000000
+    14850000,
+    6875000
    ],
    "fields": {
     "description": "Unpolarized capacitor",
@@ -278,42 +238,12 @@
     {
      "at": [
       0,
-      1400000
-     ],
-     "layer": "F.SilkS",
-     "size": 500000,
-     "text": "${REFERENCE}",
-     "width": 100000
-    },
-    {
-     "at": [
-      0,
       -1850000
      ],
      "layer": "F.Fab",
      "size": 1000000,
      "text": "${VALUE}",
      "width": 150000
-    },
-    {
-     "layer": "F.SilkS",
-     "line": [
-      -711252,
-      910000,
-      711252,
-      910000
-     ],
-     "width": 120000
-    },
-    {
-     "layer": "F.SilkS",
-     "line": [
-      -711252,
-      -910000,
-      711252,
-      -910000
-     ],
-     "width": 120000
     },
     {
      "layer": "F.CrtYd",
@@ -445,8 +375,8 @@
   },
   {
    "at": [
-    13700000,
-    5450000
+    8475000,
+    9850000
    ],
    "fields": {
     "description": "Unpolarized capacitor",
@@ -457,42 +387,12 @@
     {
      "at": [
       0,
-      1000000
-     ],
-     "layer": "F.SilkS",
-     "size": 500000,
-     "text": "${REFERENCE}",
-     "width": 100000
-    },
-    {
-     "at": [
-      0,
       -1430000
      ],
      "layer": "F.Fab",
      "size": 1000000,
      "text": "${VALUE}",
      "width": 150000
-    },
-    {
-     "layer": "F.SilkS",
-     "line": [
-      -140580,
-      510000,
-      140580,
-      510000
-     ],
-     "width": 120000
-    },
-    {
-     "layer": "F.SilkS",
-     "line": [
-      -140580,
-      -510000,
-      140580,
-      -510000
-     ],
-     "width": 120000
     },
     {
      "layer": "F.CrtYd",
@@ -600,14 +500,14 @@
     }
    ],
    "reference": "C2",
-   "rotation": 0.0,
+   "rotation": 90.0,
    "side": "front",
    "value": "100nF 100V"
   },
   {
    "at": [
-    15850000,
-    5600000
+    13575000,
+    5175000
    ],
    "fields": {
     "description": "Resistor",
@@ -618,42 +518,12 @@
     {
      "at": [
       0,
-      800000
-     ],
-     "layer": "F.SilkS",
-     "size": 500000,
-     "text": "${REFERENCE}",
-     "width": 100000
-    },
-    {
-     "at": [
-      0,
       -1160000
      ],
      "layer": "F.Fab",
      "size": 1000000,
      "text": "${VALUE}",
      "width": 150000
-    },
-    {
-     "layer": "F.SilkS",
-     "line": [
-      -107836,
-      360000,
-      107836,
-      360000
-     ],
-     "width": 120000
-    },
-    {
-     "layer": "F.SilkS",
-     "line": [
-      -107836,
-      -360000,
-      107836,
-      -360000
-     ],
-     "width": 120000
     },
     {
      "layer": "F.CrtYd",
@@ -767,8 +637,8 @@
   },
   {
    "at": [
-    17550000,
-    6050000
+    15275000,
+    5175000
    ],
    "fields": {
     "description": "Resistor",
@@ -779,42 +649,12 @@
     {
      "at": [
       0,
-      800000
-     ],
-     "layer": "F.SilkS",
-     "size": 500000,
-     "text": "${REFERENCE}",
-     "width": 100000
-    },
-    {
-     "at": [
-      0,
       -1160000
      ],
      "layer": "F.Fab",
      "size": 1000000,
      "text": "${VALUE}",
      "width": 150000
-    },
-    {
-     "layer": "F.SilkS",
-     "line": [
-      -107836,
-      360000,
-      107836,
-      360000
-     ],
-     "width": 120000
-    },
-    {
-     "layer": "F.SilkS",
-     "line": [
-      -107836,
-      -360000,
-      107836,
-      -360000
-     ],
-     "width": 120000
     },
     {
      "layer": "F.CrtYd",
@@ -929,7 +769,7 @@
   {
    "at": [
     10500000,
-    7000000
+    7025000
    ],
    "fields": {
     "manufacturer": "Texas Instruments",
@@ -937,16 +777,6 @@
     "source": "ctrlLIBRARY, KiCAD"
    },
    "graphics": [
-    {
-     "at": [
-      100000,
-      2200000
-     ],
-     "layer": "F.SilkS",
-     "size": 500000,
-     "text": "${REFERENCE}",
-     "width": 100000
-    },
     {
      "at": [
       350000,
@@ -1203,8 +1033,8 @@
   },
   {
    "at": [
-    9050000,
-    9400000
+    8475000,
+    12400000
    ],
    "fields": {
     "description": "Unpolarized capacitor",
@@ -1215,42 +1045,12 @@
     {
      "at": [
       0,
-      800000
-     ],
-     "layer": "F.SilkS",
-     "size": 500000,
-     "text": "${REFERENCE}",
-     "width": 100000
-    },
-    {
-     "at": [
-      0,
       -1160000
      ],
      "layer": "F.Fab",
      "size": 1000000,
      "text": "${VALUE}",
      "width": 150000
-    },
-    {
-     "layer": "F.SilkS",
-     "line": [
-      -107836,
-      360000,
-      107836,
-      360000
-     ],
-     "width": 120000
-    },
-    {
-     "layer": "F.SilkS",
-     "line": [
-      -107836,
-      -360000,
-      107836,
-      -360000
-     ],
-     "width": 120000
     },
     {
      "layer": "F.CrtYd",
@@ -1364,8 +1164,8 @@
   },
   {
    "at": [
-    11650000,
-    11250000
+    11450000,
+    11550000
    ],
    "fields": {
     "description": "Inductor",
@@ -1376,82 +1176,12 @@
     {
      "at": [
       0,
-      3100000
-     ],
-     "layer": "F.SilkS",
-     "size": 500000,
-     "text": "${REFERENCE}",
-     "width": 100000
-    },
-    {
-     "at": [
-      0,
       -3100000
      ],
      "layer": "F.Fab",
      "size": 1000000,
      "text": "${VALUE}",
      "width": 150000
-    },
-    {
-     "layer": "F.SilkS",
-     "line": [
-      -2460000,
-      2360000,
-      -2460000,
-      1510000
-     ],
-     "width": 120000
-    },
-    {
-     "layer": "F.SilkS",
-     "line": [
-      -2460000,
-      2360000,
-      2460000,
-      2360000
-     ],
-     "width": 120000
-    },
-    {
-     "layer": "F.SilkS",
-     "line": [
-      -2460000,
-      -2360000,
-      -2460000,
-      -1510000
-     ],
-     "width": 120000
-    },
-    {
-     "layer": "F.SilkS",
-     "line": [
-      -2460000,
-      -2360000,
-      2460000,
-      -2360000
-     ],
-     "width": 120000
-    },
-    {
-     "layer": "F.SilkS",
-     "line": [
-      2460000,
-      2360000,
-      2460000,
-      1510000
-     ],
-     "width": 120000
-    },
-    {
-     "layer": "F.SilkS",
-     "line": [
-      2460000,
-      -2360000,
-      2460000,
-      -1510000
-     ],
-     "width": 120000
     },
     {
      "layer": "F.CrtYd",
@@ -1583,8 +1313,8 @@
   },
   {
    "at": [
-    8250000,
-    9400000
+    4650000,
+    6025000
    ],
    "fields": {
     "description": "Resistor",
@@ -1595,42 +1325,12 @@
     {
      "at": [
       0,
-      800000
-     ],
-     "layer": "F.SilkS",
-     "size": 500000,
-     "text": "${REFERENCE}",
-     "width": 100000
-    },
-    {
-     "at": [
-      0,
       -1160000
      ],
      "layer": "F.Fab",
      "size": 1000000,
      "text": "${VALUE}",
      "width": 150000
-    },
-    {
-     "layer": "F.SilkS",
-     "line": [
-      -107836,
-      360000,
-      107836,
-      360000
-     ],
-     "width": 120000
-    },
-    {
-     "layer": "F.SilkS",
-     "line": [
-      -107836,
-      -360000,
-      107836,
-      -360000
-     ],
-     "width": 120000
     },
     {
      "layer": "F.CrtYd",
@@ -1738,14 +1438,14 @@
     }
    ],
    "reference": "R3",
-   "rotation": 270.0,
+   "rotation": 0.0,
    "side": "front",
    "value": "69.8k 1%"
   },
   {
    "at": [
-    4850000,
-    6050000
+    4650000,
+    5175000
    ],
    "fields": {
     "description": "Resistor",
@@ -1756,42 +1456,12 @@
     {
      "at": [
       0,
-      800000
-     ],
-     "layer": "F.SilkS",
-     "size": 500000,
-     "text": "${REFERENCE}",
-     "width": 100000
-    },
-    {
-     "at": [
-      0,
       -1160000
      ],
      "layer": "F.Fab",
      "size": 1000000,
      "text": "${VALUE}",
      "width": 150000
-    },
-    {
-     "layer": "F.SilkS",
-     "line": [
-      -107836,
-      360000,
-      107836,
-      360000
-     ],
-     "width": 120000
-    },
-    {
-     "layer": "F.SilkS",
-     "line": [
-      -107836,
-      -360000,
-      107836,
-      -360000
-     ],
-     "width": 120000
     },
     {
      "layer": "F.CrtYd",
@@ -1905,8 +1575,8 @@
   },
   {
    "at": [
-    4850000,
-    5250000
+    2950000,
+    6025000
    ],
    "fields": {
     "description": "Unpolarized capacitor",
@@ -1917,42 +1587,12 @@
     {
      "at": [
       0,
-      800000
-     ],
-     "layer": "F.SilkS",
-     "size": 500000,
-     "text": "${REFERENCE}",
-     "width": 100000
-    },
-    {
-     "at": [
-      0,
       -1160000
      ],
      "layer": "F.Fab",
      "size": 1000000,
      "text": "${VALUE}",
      "width": 150000
-    },
-    {
-     "layer": "F.SilkS",
-     "line": [
-      -107836,
-      360000,
-      107836,
-      360000
-     ],
-     "width": 120000
-    },
-    {
-     "layer": "F.SilkS",
-     "line": [
-      -107836,
-      -360000,
-      107836,
-      -360000
-     ],
-     "width": 120000
     },
     {
      "layer": "F.CrtYd",
@@ -2066,8 +1706,8 @@
   },
   {
    "at": [
-    21950000,
-    16850000
+    22500000,
+    15800000
    ],
    "fields": {
     "description": "Unpolarized capacitor",
@@ -2078,42 +1718,12 @@
     {
      "at": [
       0,
-      1200000
-     ],
-     "layer": "F.SilkS",
-     "size": 500000,
-     "text": "${REFERENCE}",
-     "width": 100000
-    },
-    {
-     "at": [
-      0,
       -1680000
      ],
      "layer": "F.Fab",
      "size": 1000000,
      "text": "${VALUE}",
      "width": 150000
-    },
-    {
-     "layer": "F.SilkS",
-     "line": [
-      -261252,
-      735000,
-      261252,
-      735000
-     ],
-     "width": 120000
-    },
-    {
-     "layer": "F.SilkS",
-     "line": [
-      -261252,
-      -735000,
-      261252,
-      -735000
-     ],
-     "width": 120000
     },
     {
      "layer": "F.CrtYd",
@@ -2221,14 +1831,14 @@
     }
    ],
    "reference": "C5",
-   "rotation": 180.0,
+   "rotation": 270.0,
    "side": "front",
    "value": "10uF 16V"
   },
   {
    "at": [
-    22700000,
-    14500000
+    19950000,
+    17075000
    ],
    "fields": {
     "description": "Unpolarized capacitor",
@@ -2239,42 +1849,12 @@
     {
      "at": [
       0,
-      1200000
-     ],
-     "layer": "F.SilkS",
-     "size": 500000,
-     "text": "${REFERENCE}",
-     "width": 100000
-    },
-    {
-     "at": [
-      0,
       -1680000
      ],
      "layer": "F.Fab",
      "size": 1000000,
      "text": "${VALUE}",
      "width": 150000
-    },
-    {
-     "layer": "F.SilkS",
-     "line": [
-      -261252,
-      735000,
-      261252,
-      735000
-     ],
-     "width": 120000
-    },
-    {
-     "layer": "F.SilkS",
-     "line": [
-      -261252,
-      -735000,
-      261252,
-      -735000
-     ],
-     "width": 120000
     },
     {
      "layer": "F.CrtYd",
@@ -2382,14 +1962,14 @@
     }
    ],
    "reference": "C6",
-   "rotation": 270.0,
+   "rotation": 180.0,
    "side": "front",
    "value": "10uF 16V"
   },
   {
    "at": [
-    8700000,
-    15200000
+    38175000,
+    16175000
    ],
    "fields": {
     "description": "Resistor",
@@ -2400,42 +1980,12 @@
     {
      "at": [
       0,
-      800000
-     ],
-     "layer": "F.SilkS",
-     "size": 500000,
-     "text": "${REFERENCE}",
-     "width": 100000
-    },
-    {
-     "at": [
-      0,
       -1160000
      ],
      "layer": "F.Fab",
      "size": 1000000,
      "text": "${VALUE}",
      "width": 150000
-    },
-    {
-     "layer": "F.SilkS",
-     "line": [
-      -107836,
-      360000,
-      107836,
-      360000
-     ],
-     "width": 120000
-    },
-    {
-     "layer": "F.SilkS",
-     "line": [
-      -107836,
-      -360000,
-      107836,
-      -360000
-     ],
-     "width": 120000
     },
     {
      "layer": "F.CrtYd",
@@ -2543,14 +2093,14 @@
     }
    ],
    "reference": "R5",
-   "rotation": 0.0,
+   "rotation": 270.0,
    "side": "front",
    "value": "1k"
   },
   {
    "at": [
-    8700000,
-    14400000
+    35675000,
+    14525000
    ],
    "fields": {
     "description": "Light emitting diode",
@@ -2565,31 +2115,12 @@
     {
      "at": [
       0,
-      1170000
-     ],
-     "layer": "F.SilkS",
-     "size": 1000000,
-     "text": "${REFERENCE}",
-     "width": 150000
-    },
-    {
-     "at": [
-      0,
       -1170000
      ],
      "layer": "F.Fab",
      "size": 1000000,
      "text": "${VALUE}",
      "width": 150000
-    },
-    {
-     "circle": [
-      -1090000,
-      0,
-      50000
-     ],
-     "layer": "F.SilkS",
-     "width": 100000
     },
     {
      "layer": "F.Fab",
@@ -2748,16 +2279,6 @@
     "source": "ctrlLIBRARY, fab_CON"
    },
    "graphics": [
-    {
-     "at": [
-      0,
-      5500000
-     ],
-     "layer": "F.SilkS",
-     "size": 500000,
-     "text": "${REFERENCE}",
-     "width": 100000
-    },
     {
      "at": [
       0,
@@ -3184,8 +2705,8 @@
   },
   {
    "at": [
-    36850000,
-    14900000
+    22075000,
+    13250000
    ],
    "fields": {
     "description": "Unpolarized capacitor",
@@ -3196,42 +2717,12 @@
     {
      "at": [
       0,
-      1200000
-     ],
-     "layer": "F.SilkS",
-     "size": 500000,
-     "text": "${REFERENCE}",
-     "width": 100000
-    },
-    {
-     "at": [
-      0,
       -1680000
      ],
      "layer": "F.Fab",
      "size": 1000000,
      "text": "${VALUE}",
      "width": 150000
-    },
-    {
-     "layer": "F.SilkS",
-     "line": [
-      -261252,
-      735000,
-      261252,
-      735000
-     ],
-     "width": 120000
-    },
-    {
-     "layer": "F.SilkS",
-     "line": [
-      -261252,
-      -735000,
-      261252,
-      -735000
-     ],
-     "width": 120000
     },
     {
      "layer": "F.CrtYd",
@@ -3339,14 +2830,14 @@
     }
    ],
    "reference": "C7",
-   "rotation": 270.0,
+   "rotation": 180.0,
    "side": "front",
    "value": "10uF 16V"
   },
   {
    "at": [
-    8250000,
-    13150000
+    8475000,
+    14100000
    ],
    "fields": {
     "description": "Resistor",
@@ -3357,42 +2848,12 @@
     {
      "at": [
       0,
-      800000
-     ],
-     "layer": "F.SilkS",
-     "size": 500000,
-     "text": "${REFERENCE}",
-     "width": 100000
-    },
-    {
-     "at": [
-      0,
       -1160000
      ],
      "layer": "F.Fab",
      "size": 1000000,
      "text": "${VALUE}",
      "width": 150000
-    },
-    {
-     "layer": "F.SilkS",
-     "line": [
-      -107836,
-      360000,
-      107836,
-      360000
-     ],
-     "width": 120000
-    },
-    {
-     "layer": "F.SilkS",
-     "line": [
-      -107836,
-      -360000,
-      107836,
-      -360000
-     ],
-     "width": 120000
     },
     {
      "layer": "F.CrtYd",
@@ -3506,8 +2967,8 @@
   },
   {
    "at": [
-    8250000,
-    11100000
+    8900000,
+    15375000
    ],
    "fields": {
     "description": "Resistor",
@@ -3518,42 +2979,12 @@
     {
      "at": [
       0,
-      800000
-     ],
-     "layer": "F.SilkS",
-     "size": 500000,
-     "text": "${REFERENCE}",
-     "width": 100000
-    },
-    {
-     "at": [
-      0,
       -1160000
      ],
      "layer": "F.Fab",
      "size": 1000000,
      "text": "${VALUE}",
      "width": 150000
-    },
-    {
-     "layer": "F.SilkS",
-     "line": [
-      -107836,
-      360000,
-      107836,
-      360000
-     ],
-     "width": 120000
-    },
-    {
-     "layer": "F.SilkS",
-     "line": [
-      -107836,
-      -360000,
-      107836,
-      -360000
-     ],
-     "width": 120000
     },
     {
      "layer": "F.CrtYd",
@@ -3661,14 +3092,14 @@
     }
    ],
    "reference": "R7",
-   "rotation": 90.0,
+   "rotation": 0.0,
    "side": "front",
    "value": "5.1k"
   },
   {
    "at": [
-    2450000,
-    5650000
+    2950000,
+    17075000
    ],
    "fields": {
     "description": "Resistor",
@@ -3679,42 +3110,12 @@
     {
      "at": [
       0,
-      800000
-     ],
-     "layer": "F.SilkS",
-     "size": 500000,
-     "text": "${REFERENCE}",
-     "width": 100000
-    },
-    {
-     "at": [
-      0,
       -1160000
      ],
      "layer": "F.Fab",
      "size": 1000000,
      "text": "${VALUE}",
      "width": 150000
-    },
-    {
-     "layer": "F.SilkS",
-     "line": [
-      -107836,
-      360000,
-      107836,
-      360000
-     ],
-     "width": 120000
-    },
-    {
-     "layer": "F.SilkS",
-     "line": [
-      -107836,
-      -360000,
-      107836,
-      -360000
-     ],
-     "width": 120000
     },
     {
      "layer": "F.CrtYd",
@@ -3822,14 +3223,14 @@
     }
    ],
    "reference": "R8",
-   "rotation": 270.0,
+   "rotation": 0.0,
    "side": "front",
    "value": "1M"
   },
   {
    "at": [
-    3250000,
-    5650000
+    4650000,
+    17075000
    ],
    "fields": {
     "description": "Unpolarized capacitor",
@@ -3840,42 +3241,12 @@
     {
      "at": [
       0,
-      800000
-     ],
-     "layer": "F.SilkS",
-     "size": 500000,
-     "text": "${REFERENCE}",
-     "width": 100000
-    },
-    {
-     "at": [
-      0,
       -1160000
      ],
      "layer": "F.Fab",
      "size": 1000000,
      "text": "${VALUE}",
      "width": 150000
-    },
-    {
-     "layer": "F.SilkS",
-     "line": [
-      -107836,
-      360000,
-      107836,
-      360000
-     ],
-     "width": 120000
-    },
-    {
-     "layer": "F.SilkS",
-     "line": [
-      -107836,
-      -360000,
-      107836,
-      -360000
-     ],
-     "width": 120000
     },
     {
      "layer": "F.CrtYd",
@@ -3983,7 +3354,7 @@
     }
    ],
    "reference": "C8",
-   "rotation": 270.0,
+   "rotation": 0.0,
    "side": "front",
    "value": "4.7nF 50V"
   },
@@ -4007,16 +3378,6 @@
     "supplier_pn": "C3013940"
    },
    "graphics": [
-    {
-     "at": [
-      0,
-      4820000
-     ],
-     "layer": "F.SilkS",
-     "size": 1000000,
-     "text": "${REFERENCE}",
-     "width": 150000
-    },
     {
      "at": [
       0,
@@ -5000,8 +4361,8 @@
   },
   {
    "at": [
-    34100000,
-    14050000
+    19950000,
+    9000000
    ],
    "fields": {
     "description": "Unpolarized capacitor",
@@ -5012,42 +4373,12 @@
     {
      "at": [
       0,
-      800000
-     ],
-     "layer": "F.SilkS",
-     "size": 500000,
-     "text": "${REFERENCE}",
-     "width": 100000
-    },
-    {
-     "at": [
-      0,
       -1160000
      ],
      "layer": "F.Fab",
      "size": 1000000,
      "text": "${VALUE}",
      "width": 150000
-    },
-    {
-     "layer": "F.SilkS",
-     "line": [
-      -107836,
-      360000,
-      107836,
-      360000
-     ],
-     "width": 120000
-    },
-    {
-     "layer": "F.SilkS",
-     "line": [
-      -107836,
-      -360000,
-      107836,
-      -360000
-     ],
-     "width": 120000
     },
     {
      "layer": "F.CrtYd",
@@ -5155,14 +4486,14 @@
     }
    ],
    "reference": "C9",
-   "rotation": 0.0,
+   "rotation": 90.0,
    "side": "front",
    "value": "100nF"
   },
   {
    "at": [
-    21500000,
-    14900000
+    18675000,
+    9425000
    ],
    "fields": {
     "description": "Unpolarized capacitor",
@@ -5173,42 +4504,12 @@
     {
      "at": [
       0,
-      800000
-     ],
-     "layer": "F.SilkS",
-     "size": 500000,
-     "text": "${REFERENCE}",
-     "width": 100000
-    },
-    {
-     "at": [
-      0,
       -1160000
      ],
      "layer": "F.Fab",
      "size": 1000000,
      "text": "${VALUE}",
      "width": 150000
-    },
-    {
-     "layer": "F.SilkS",
-     "line": [
-      -107836,
-      360000,
-      107836,
-      360000
-     ],
-     "width": 120000
-    },
-    {
-     "layer": "F.SilkS",
-     "line": [
-      -107836,
-      -360000,
-      107836,
-      -360000
-     ],
-     "width": 120000
     },
     {
      "layer": "F.CrtYd",
@@ -5316,14 +4617,14 @@
     }
    ],
    "reference": "C10",
-   "rotation": 90.0,
+   "rotation": 180.0,
    "side": "front",
    "value": "100nF"
   },
   {
    "at": [
-    19450000,
-    8900000
+    18250000,
+    8150000
    ],
    "fields": {
     "description": "Unpolarized capacitor",
@@ -5334,42 +4635,12 @@
     {
      "at": [
       0,
-      800000
-     ],
-     "layer": "F.SilkS",
-     "size": 500000,
-     "text": "${REFERENCE}",
-     "width": 100000
-    },
-    {
-     "at": [
-      0,
       -1160000
      ],
      "layer": "F.Fab",
      "size": 1000000,
      "text": "${VALUE}",
      "width": 150000
-    },
-    {
-     "layer": "F.SilkS",
-     "line": [
-      -107836,
-      360000,
-      107836,
-      360000
-     ],
-     "width": 120000
-    },
-    {
-     "layer": "F.SilkS",
-     "line": [
-      -107836,
-      -360000,
-      107836,
-      -360000
-     ],
-     "width": 120000
     },
     {
      "layer": "F.CrtYd",
@@ -5483,8 +4754,8 @@
   },
   {
    "at": [
-    22800000,
-    12450000
+    17400000,
+    8150000
    ],
    "fields": {
     "description": "Unpolarized capacitor",
@@ -5495,42 +4766,12 @@
     {
      "at": [
       0,
-      800000
-     ],
-     "layer": "F.SilkS",
-     "size": 500000,
-     "text": "${REFERENCE}",
-     "width": 100000
-    },
-    {
-     "at": [
-      0,
       -1160000
      ],
      "layer": "F.Fab",
      "size": 1000000,
      "text": "${VALUE}",
      "width": 150000
-    },
-    {
-     "layer": "F.SilkS",
-     "line": [
-      -107836,
-      360000,
-      107836,
-      360000
-     ],
-     "width": 120000
-    },
-    {
-     "layer": "F.SilkS",
-     "line": [
-      -107836,
-      -360000,
-      107836,
-      -360000
-     ],
-     "width": 120000
     },
     {
      "layer": "F.CrtYd",
@@ -5638,14 +4879,14 @@
     }
    ],
    "reference": "C12",
-   "rotation": 180.0,
+   "rotation": 90.0,
    "side": "front",
    "value": "1uF"
   },
   {
    "at": [
-    18200000,
-    9650000
+    10600000,
+    15375000
    ],
    "fields": {
     "description": "Unpolarized capacitor",
@@ -5656,42 +4897,12 @@
     {
      "at": [
       0,
-      800000
-     ],
-     "layer": "F.SilkS",
-     "size": 500000,
-     "text": "${REFERENCE}",
-     "width": 100000
-    },
-    {
-     "at": [
-      0,
       -1160000
      ],
      "layer": "F.Fab",
      "size": 1000000,
      "text": "${VALUE}",
      "width": 150000
-    },
-    {
-     "layer": "F.SilkS",
-     "line": [
-      -107836,
-      360000,
-      107836,
-      360000
-     ],
-     "width": 120000
-    },
-    {
-     "layer": "F.SilkS",
-     "line": [
-      -107836,
-      -360000,
-      107836,
-      -360000
-     ],
-     "width": 120000
     },
     {
      "layer": "F.CrtYd",
@@ -5799,14 +5010,14 @@
     }
    ],
    "reference": "C13",
-   "rotation": 180.0,
+   "rotation": 90.0,
    "side": "front",
    "value": "10uF"
   },
   {
    "at": [
-    34000000,
-    7850000
+    33550000,
+    6025000
    ],
    "fields": {
     "description": "Unpolarized capacitor",
@@ -5817,42 +5028,12 @@
     {
      "at": [
       0,
-      800000
-     ],
-     "layer": "F.SilkS",
-     "size": 500000,
-     "text": "${REFERENCE}",
-     "width": 100000
-    },
-    {
-     "at": [
-      0,
       -1160000
      ],
      "layer": "F.Fab",
      "size": 1000000,
      "text": "${VALUE}",
      "width": 150000
-    },
-    {
-     "layer": "F.SilkS",
-     "line": [
-      -107836,
-      360000,
-      107836,
-      360000
-     ],
-     "width": 120000
-    },
-    {
-     "layer": "F.SilkS",
-     "line": [
-      -107836,
-      -360000,
-      107836,
-      -360000
-     ],
-     "width": 120000
     },
     {
      "layer": "F.CrtYd",
@@ -5960,14 +5141,14 @@
     }
    ],
    "reference": "C14",
-   "rotation": 0.0,
+   "rotation": 270.0,
    "side": "front",
    "value": "100nF"
   },
   {
    "at": [
-    32000000,
-    5350000
+    36100000,
+    7725000
    ],
    "fields": {
     "description": "Unpolarized capacitor",
@@ -5978,42 +5159,12 @@
     {
      "at": [
       0,
-      800000
-     ],
-     "layer": "F.SilkS",
-     "size": 500000,
-     "text": "${REFERENCE}",
-     "width": 100000
-    },
-    {
-     "at": [
-      0,
       -1160000
      ],
      "layer": "F.Fab",
      "size": 1000000,
      "text": "${VALUE}",
      "width": 150000
-    },
-    {
-     "layer": "F.SilkS",
-     "line": [
-      -107836,
-      360000,
-      107836,
-      360000
-     ],
-     "width": 120000
-    },
-    {
-     "layer": "F.SilkS",
-     "line": [
-      -107836,
-      -360000,
-      107836,
-      -360000
-     ],
-     "width": 120000
     },
     {
      "layer": "F.CrtYd",
@@ -6127,8 +5278,8 @@
   },
   {
    "at": [
-    31950000,
-    7400000
+    32700000,
+    8150000
    ],
    "fields": {
     "description": "Inductor",
@@ -6140,16 +5291,6 @@
     "source": "ctrlLIBRARY, KiCAD"
    },
    "graphics": [
-    {
-     "at": [
-      0,
-      1170000
-     ],
-     "layer": "F.SilkS",
-     "size": 1000000,
-     "text": "${REFERENCE}",
-     "width": 150000
-    },
     {
      "at": [
       0,
@@ -6284,14 +5425,14 @@
     }
    ],
    "reference": "L2",
-   "rotation": 90.0,
+   "rotation": 180.0,
    "side": "front",
    "value": "2.0nH"
   },
   {
    "at": [
-    21500000,
-    13100000
+    10600000,
+    17075000
    ],
    "fields": {
     "description": "Unpolarized capacitor",
@@ -6302,42 +5443,12 @@
     {
      "at": [
       0,
-      800000
-     ],
-     "layer": "F.SilkS",
-     "size": 500000,
-     "text": "${REFERENCE}",
-     "width": 100000
-    },
-    {
-     "at": [
-      0,
       -1160000
      ],
      "layer": "F.Fab",
      "size": 1000000,
      "text": "${VALUE}",
      "width": 150000
-    },
-    {
-     "layer": "F.SilkS",
-     "line": [
-      -107836,
-      360000,
-      107836,
-      360000
-     ],
-     "width": 120000
-    },
-    {
-     "layer": "F.SilkS",
-     "line": [
-      -107836,
-      -360000,
-      107836,
-      -360000
-     ],
-     "width": 120000
     },
     {
      "layer": "F.CrtYd",
@@ -6445,14 +5556,14 @@
     }
    ],
    "reference": "C16",
-   "rotation": 270.0,
+   "rotation": 90.0,
    "side": "front",
    "value": "1uF"
   },
   {
    "at": [
-    33550000,
-    6600000
+    37375000,
+    8575000
    ],
    "fields": {
     "description": "Unpolarized capacitor",
@@ -6463,42 +5574,12 @@
     {
      "at": [
       0,
-      800000
-     ],
-     "layer": "F.SilkS",
-     "size": 500000,
-     "text": "${REFERENCE}",
-     "width": 100000
-    },
-    {
-     "at": [
-      0,
       -1160000
      ],
      "layer": "F.Fab",
      "size": 1000000,
      "text": "${VALUE}",
      "width": 150000
-    },
-    {
-     "layer": "F.SilkS",
-     "line": [
-      -107836,
-      360000,
-      107836,
-      360000
-     ],
-     "width": 120000
-    },
-    {
-     "layer": "F.SilkS",
-     "line": [
-      -107836,
-      -360000,
-      107836,
-      -360000
-     ],
-     "width": 120000
     },
     {
      "layer": "F.CrtYd",
@@ -6606,14 +5687,14 @@
     }
    ],
    "reference": "C17",
-   "rotation": 270.0,
+   "rotation": 0.0,
    "side": "front",
    "value": "NC (pF)"
   },
   {
    "at": [
-    38150000,
-    7500000
+    32700000,
+    7300000
    ],
    "fields": {
     "description": "Inductor",
@@ -6625,16 +5706,6 @@
     "source": "ctrlLIBRARY, KiCAD"
    },
    "graphics": [
-    {
-     "at": [
-      0,
-      1170000
-     ],
-     "layer": "F.SilkS",
-     "size": 1000000,
-     "text": "${REFERENCE}",
-     "width": 150000
-    },
     {
      "at": [
       0,
@@ -6769,14 +5840,14 @@
     }
    ],
    "reference": "L3",
-   "rotation": 90.0,
+   "rotation": 180.0,
    "side": "front",
    "value": "0R (nH)"
   },
   {
    "at": [
-    36900000,
-    7000000
+    37800000,
+    7300000
    ],
    "fields": {
     "description": "Unpolarized capacitor",
@@ -6787,42 +5858,12 @@
     {
      "at": [
       0,
-      800000
-     ],
-     "layer": "F.SilkS",
-     "size": 500000,
-     "text": "${REFERENCE}",
-     "width": 100000
-    },
-    {
-     "at": [
-      0,
       -1160000
      ],
      "layer": "F.Fab",
      "size": 1000000,
      "text": "${VALUE}",
      "width": 150000
-    },
-    {
-     "layer": "F.SilkS",
-     "line": [
-      -107836,
-      360000,
-      107836,
-      360000
-     ],
-     "width": 120000
-    },
-    {
-     "layer": "F.SilkS",
-     "line": [
-      -107836,
-      -360000,
-      107836,
-      -360000
-     ],
-     "width": 120000
     },
     {
      "layer": "F.CrtYd",
@@ -6943,16 +5984,6 @@
     "source": "ctrlLIBRARY, fab_ANT"
    },
    "graphics": [
-    {
-     "at": [
-      200000,
-      3010000
-     ],
-     "layer": "F.SilkS",
-     "size": 500000,
-     "text": "${REFERENCE}",
-     "width": 100000
-    },
     {
      "filled": true,
      "layer": "F.Mask",
@@ -7399,8 +6430,8 @@
   },
   {
    "at": [
-    29950000,
-    5950000
+    30150000,
+    6025000
    ],
    "fields": {
     "description": "Inductor",
@@ -7412,16 +6443,6 @@
     "source": "ctrlLIBRARY, KiCAD"
    },
    "graphics": [
-    {
-     "at": [
-      0,
-      1170000
-     ],
-     "layer": "F.SilkS",
-     "size": 1000000,
-     "text": "${REFERENCE}",
-     "width": 150000
-    },
     {
      "at": [
       0,
@@ -7562,8 +6583,8 @@
   },
   {
    "at": [
-    20600000,
-    5450000
+    20800000,
+    6025000
    ],
    "fields": {
     "description": "Unpolarized capacitor",
@@ -7574,42 +6595,12 @@
     {
      "at": [
       0,
-      800000
-     ],
-     "layer": "F.SilkS",
-     "size": 500000,
-     "text": "${REFERENCE}",
-     "width": 100000
-    },
-    {
-     "at": [
-      0,
       -1160000
      ],
      "layer": "F.Fab",
      "size": 1000000,
      "text": "${VALUE}",
      "width": 150000
-    },
-    {
-     "layer": "F.SilkS",
-     "line": [
-      -107836,
-      360000,
-      107836,
-      360000
-     ],
-     "width": 120000
-    },
-    {
-     "layer": "F.SilkS",
-     "line": [
-      -107836,
-      -360000,
-      107836,
-      -360000
-     ],
-     "width": 120000
     },
     {
      "layer": "F.CrtYd",
@@ -7717,14 +6708,14 @@
     }
    ],
    "reference": "C19",
-   "rotation": 180.0,
+   "rotation": 90.0,
    "side": "front",
    "value": "10pF"
   },
   {
    "at": [
-    20600000,
-    7550000
+    20800000,
+    8150000
    ],
    "fields": {
     "description": "Unpolarized capacitor",
@@ -7735,42 +6726,12 @@
     {
      "at": [
       0,
-      800000
-     ],
-     "layer": "F.SilkS",
-     "size": 500000,
-     "text": "${REFERENCE}",
-     "width": 100000
-    },
-    {
-     "at": [
-      0,
       -1160000
      ],
      "layer": "F.Fab",
      "size": 1000000,
      "text": "${VALUE}",
      "width": 150000
-    },
-    {
-     "layer": "F.SilkS",
-     "line": [
-      -107836,
-      360000,
-      107836,
-      360000
-     ],
-     "width": 120000
-    },
-    {
-     "layer": "F.SilkS",
-     "line": [
-      -107836,
-      -360000,
-      107836,
-      -360000
-     ],
-     "width": 120000
     },
     {
      "layer": "F.CrtYd",
@@ -7878,14 +6839,14 @@
     }
    ],
    "reference": "C20",
-   "rotation": 180.0,
+   "rotation": 90.0,
    "side": "front",
    "value": "10pF"
   },
   {
    "at": [
-    38600000,
-    10300000
+    37375000,
+    9425000
    ],
    "fields": {
     "description": "Resistor",
@@ -7896,42 +6857,12 @@
     {
      "at": [
       0,
-      800000
-     ],
-     "layer": "F.SilkS",
-     "size": 500000,
-     "text": "${REFERENCE}",
-     "width": 100000
-    },
-    {
-     "at": [
-      0,
       -1160000
      ],
      "layer": "F.Fab",
      "size": 1000000,
      "text": "${VALUE}",
      "width": 150000
-    },
-    {
-     "layer": "F.SilkS",
-     "line": [
-      -107836,
-      360000,
-      107836,
-      360000
-     ],
-     "width": 120000
-    },
-    {
-     "layer": "F.SilkS",
-     "line": [
-      -107836,
-      -360000,
-      107836,
-      -360000
-     ],
-     "width": 120000
     },
     {
      "layer": "F.CrtYd",
@@ -8045,8 +6976,8 @@
   },
   {
    "at": [
-    17150000,
-    8100000
+    40775000,
+    10700000
    ],
    "fields": {
     "description": "Resistor",
@@ -8057,42 +6988,12 @@
     {
      "at": [
       0,
-      800000
-     ],
-     "layer": "F.SilkS",
-     "size": 500000,
-     "text": "${REFERENCE}",
-     "width": 100000
-    },
-    {
-     "at": [
-      0,
       -1160000
      ],
      "layer": "F.Fab",
      "size": 1000000,
      "text": "${VALUE}",
      "width": 150000
-    },
-    {
-     "layer": "F.SilkS",
-     "line": [
-      -107836,
-      360000,
-      107836,
-      360000
-     ],
-     "width": 120000
-    },
-    {
-     "layer": "F.SilkS",
-     "line": [
-      -107836,
-      -360000,
-      107836,
-      -360000
-     ],
-     "width": 120000
     },
     {
      "layer": "F.CrtYd",
@@ -8200,14 +7101,14 @@
     }
    ],
    "reference": "R10",
-   "rotation": 90.0,
+   "rotation": 0.0,
    "side": "front",
    "value": "470R"
   },
   {
    "at": [
-    14250000,
-    10250000
+    42050000,
+    10275000
    ],
    "fields": {
     "description": "Light emitting diode",
@@ -8222,31 +7123,12 @@
     {
      "at": [
       0,
-      1170000
-     ],
-     "layer": "F.SilkS",
-     "size": 1000000,
-     "text": "${REFERENCE}",
-     "width": 150000
-    },
-    {
-     "at": [
-      0,
       -1170000
      ],
      "layer": "F.Fab",
      "size": 1000000,
      "text": "${VALUE}",
      "width": 150000
-    },
-    {
-     "circle": [
-      -1090000,
-      0,
-      50000
-     ],
-     "layer": "F.SilkS",
-     "width": 100000
     },
     {
      "layer": "F.Fab",
@@ -8392,14 +7274,14 @@
     }
    ],
    "reference": "LED2",
-   "rotation": 270.0,
+   "rotation": 90.0,
    "side": "front",
    "value": "oranzova"
   },
   {
    "at": [
-    32750000,
-    7400000
+    32700000,
+    6025000
    ],
    "fields": {
     "description": "Resistor",
@@ -8410,42 +7292,12 @@
     {
      "at": [
       0,
-      800000
-     ],
-     "layer": "F.SilkS",
-     "size": 500000,
-     "text": "${REFERENCE}",
-     "width": 100000
-    },
-    {
-     "at": [
-      0,
       -1160000
      ],
      "layer": "F.Fab",
      "size": 1000000,
      "text": "${VALUE}",
      "width": 150000
-    },
-    {
-     "layer": "F.SilkS",
-     "line": [
-      -107836,
-      360000,
-      107836,
-      360000
-     ],
-     "width": 120000
-    },
-    {
-     "layer": "F.SilkS",
-     "line": [
-      -107836,
-      -360000,
-      107836,
-      -360000
-     ],
-     "width": 120000
     },
     {
      "layer": "F.CrtYd",
@@ -8559,8 +7411,8 @@
   },
   {
    "at": [
-    32000000,
-    6150000
+    34400000,
+    7725000
    ],
    "fields": {
     "description": "Unpolarized capacitor",
@@ -8571,42 +7423,12 @@
     {
      "at": [
       0,
-      800000
-     ],
-     "layer": "F.SilkS",
-     "size": 500000,
-     "text": "${REFERENCE}",
-     "width": 100000
-    },
-    {
-     "at": [
-      0,
       -1160000
      ],
      "layer": "F.Fab",
      "size": 1000000,
      "text": "${VALUE}",
      "width": 150000
-    },
-    {
-     "layer": "F.SilkS",
-     "line": [
-      -107836,
-      360000,
-      107836,
-      360000
-     ],
-     "width": 120000
-    },
-    {
-     "layer": "F.SilkS",
-     "line": [
-      -107836,
-      -360000,
-      107836,
-      -360000
-     ],
-     "width": 120000
     },
     {
      "layer": "F.CrtYd",
@@ -8720,20 +7542,10 @@
   },
   {
    "at": [
-    33800000,
-    9600000
+    33975000,
+    9850000
    ],
    "graphics": [
-    {
-     "at": [
-      0,
-      2500000
-     ],
-     "layer": "F.SilkS",
-     "size": 1000000,
-     "text": "${REFERENCE}",
-     "width": 150000
-    },
     {
      "at": [
       0,
@@ -8793,66 +7605,6 @@
       -1650000
      ],
      "width": 50000
-    },
-    {
-     "layer": "F.SilkS",
-     "line": [
-      -1650000,
-      -1100000,
-      -1650000,
-      -1400000
-     ],
-     "width": 120000
-    },
-    {
-     "layer": "F.SilkS",
-     "line": [
-      -1650000,
-      -1400000,
-      1650000,
-      -1400000
-     ],
-     "width": 120000
-    },
-    {
-     "layer": "F.SilkS",
-     "line": [
-      1650000,
-      -1400000,
-      1650000,
-      -1100000
-     ],
-     "width": 120000
-    },
-    {
-     "layer": "F.SilkS",
-     "line": [
-      -1650000,
-      1100000,
-      -1650000,
-      1400000
-     ],
-     "width": 120000
-    },
-    {
-     "layer": "F.SilkS",
-     "line": [
-      -1650000,
-      1400000,
-      1650000,
-      1400000
-     ],
-     "width": 120000
-    },
-    {
-     "layer": "F.SilkS",
-     "line": [
-      1650000,
-      1400000,
-      1650000,
-      1100000
-     ],
-     "width": 120000
     },
     {
      "layer": "F.Fab",
@@ -8943,8 +7695,8 @@
   },
   {
    "at": [
-    32400000,
-    14050000
+    38225000,
+    10275000
    ],
    "fields": {
     "description": "Unpolarized capacitor",
@@ -8955,42 +7707,12 @@
     {
      "at": [
       0,
-      800000
-     ],
-     "layer": "F.SilkS",
-     "size": 500000,
-     "text": "${REFERENCE}",
-     "width": 100000
-    },
-    {
-     "at": [
-      0,
       -1160000
      ],
      "layer": "F.Fab",
      "size": 1000000,
      "text": "${VALUE}",
      "width": 150000
-    },
-    {
-     "layer": "F.SilkS",
-     "line": [
-      -107836,
-      360000,
-      107836,
-      360000
-     ],
-     "width": 120000
-    },
-    {
-     "layer": "F.SilkS",
-     "line": [
-      -107836,
-      -360000,
-      107836,
-      -360000
-     ],
-     "width": 120000
     },
     {
      "layer": "F.CrtYd",
@@ -9104,20 +7826,10 @@
   },
   {
    "at": [
-    33800000,
-    12300000
+    33975000,
+    12825000
    ],
    "graphics": [
-    {
-     "at": [
-      0,
-      2500000
-     ],
-     "layer": "F.SilkS",
-     "size": 1000000,
-     "text": "${REFERENCE}",
-     "width": 150000
-    },
     {
      "at": [
       0,
@@ -9177,66 +7889,6 @@
       -1650000
      ],
      "width": 50000
-    },
-    {
-     "layer": "F.SilkS",
-     "line": [
-      -1650000,
-      -1100000,
-      -1650000,
-      -1400000
-     ],
-     "width": 120000
-    },
-    {
-     "layer": "F.SilkS",
-     "line": [
-      -1650000,
-      -1400000,
-      1650000,
-      -1400000
-     ],
-     "width": 120000
-    },
-    {
-     "layer": "F.SilkS",
-     "line": [
-      1650000,
-      -1400000,
-      1650000,
-      -1100000
-     ],
-     "width": 120000
-    },
-    {
-     "layer": "F.SilkS",
-     "line": [
-      -1650000,
-      1100000,
-      -1650000,
-      1400000
-     ],
-     "width": 120000
-    },
-    {
-     "layer": "F.SilkS",
-     "line": [
-      -1650000,
-      1400000,
-      1650000,
-      1400000
-     ],
-     "width": 120000
-    },
-    {
-     "layer": "F.SilkS",
-     "line": [
-      1650000,
-      1400000,
-      1650000,
-      1100000
-     ],
-     "width": 120000
     },
     {
      "layer": "F.Fab",
@@ -9342,16 +7994,6 @@
     "supplier_pn": "C7498452"
    },
    "graphics": [
-    {
-     "at": [
-      0,
-      3800000
-     ],
-     "layer": "F.SilkS",
-     "size": 1000000,
-     "text": "${REFERENCE}",
-     "width": 150000
-    },
     {
      "at": [
       0,
@@ -9994,8 +8636,8 @@
   },
   {
    "at": [
-    15350000,
-    16800000
+    15275000,
+    17075000
    ],
    "fields": {
     "description": "Unpolarized capacitor",
@@ -10006,42 +8648,12 @@
     {
      "at": [
       0,
-      800000
-     ],
-     "layer": "F.SilkS",
-     "size": 500000,
-     "text": "${REFERENCE}",
-     "width": 100000
-    },
-    {
-     "at": [
-      0,
       -1160000
      ],
      "layer": "F.Fab",
      "size": 1000000,
      "text": "${VALUE}",
      "width": 150000
-    },
-    {
-     "layer": "F.SilkS",
-     "line": [
-      -107836,
-      360000,
-      107836,
-      360000
-     ],
-     "width": 120000
-    },
-    {
-     "layer": "F.SilkS",
-     "line": [
-      -107836,
-      -360000,
-      107836,
-      -360000
-     ],
-     "width": 120000
     },
     {
      "layer": "F.CrtYd",
@@ -10155,8 +8767,8 @@
   },
   {
    "at": [
-    13800000,
-    14450000
+    21225000,
+    14950000
    ],
    "fields": {
     "description": "Unpolarized capacitor",
@@ -10167,42 +8779,12 @@
     {
      "at": [
       0,
-      800000
-     ],
-     "layer": "F.SilkS",
-     "size": 500000,
-     "text": "${REFERENCE}",
-     "width": 100000
-    },
-    {
-     "at": [
-      0,
       -1160000
      ],
      "layer": "F.Fab",
      "size": 1000000,
      "text": "${VALUE}",
      "width": 150000
-    },
-    {
-     "layer": "F.SilkS",
-     "line": [
-      -107836,
-      360000,
-      107836,
-      360000
-     ],
-     "width": 120000
-    },
-    {
-     "layer": "F.SilkS",
-     "line": [
-      -107836,
-      -360000,
-      107836,
-      -360000
-     ],
-     "width": 120000
     },
     {
      "layer": "F.CrtYd",
@@ -10310,14 +8892,14 @@
     }
    ],
    "reference": "C24",
-   "rotation": 180.0,
+   "rotation": 270.0,
    "side": "front",
    "value": "NC"
   },
   {
    "at": [
-    14250000,
-    13200000
+    9750000,
+    16650000
    ],
    "fields": {
     "description": "Unpolarized capacitor",
@@ -10328,42 +8910,12 @@
     {
      "at": [
       0,
-      800000
-     ],
-     "layer": "F.SilkS",
-     "size": 500000,
-     "text": "${REFERENCE}",
-     "width": 100000
-    },
-    {
-     "at": [
-      0,
       -1160000
      ],
      "layer": "F.Fab",
      "size": 1000000,
      "text": "${VALUE}",
      "width": 150000
-    },
-    {
-     "layer": "F.SilkS",
-     "line": [
-      -107836,
-      360000,
-      107836,
-      360000
-     ],
-     "width": 120000
-    },
-    {
-     "layer": "F.SilkS",
-     "line": [
-      -107836,
-      -360000,
-      107836,
-      -360000
-     ],
-     "width": 120000
     },
     {
      "layer": "F.CrtYd",
@@ -10471,14 +9023,14 @@
     }
    ],
    "reference": "C25",
-   "rotation": 270.0,
+   "rotation": 90.0,
    "side": "front",
    "value": "1uF"
   },
   {
    "at": [
-    20000000,
-    16800000
+    8900000,
+    16650000
    ],
    "fields": {
     "description": "Unpolarized capacitor",
@@ -10489,42 +9041,12 @@
     {
      "at": [
       0,
-      800000
-     ],
-     "layer": "F.SilkS",
-     "size": 500000,
-     "text": "${REFERENCE}",
-     "width": 100000
-    },
-    {
-     "at": [
-      0,
       -1160000
      ],
      "layer": "F.Fab",
      "size": 1000000,
      "text": "${VALUE}",
      "width": 150000
-    },
-    {
-     "layer": "F.SilkS",
-     "line": [
-      -107836,
-      360000,
-      107836,
-      360000
-     ],
-     "width": 120000
-    },
-    {
-     "layer": "F.SilkS",
-     "line": [
-      -107836,
-      -360000,
-      107836,
-      -360000
-     ],
-     "width": 120000
     },
     {
      "layer": "F.CrtYd",
@@ -10638,8 +9160,8 @@
   },
   {
    "at": [
-    18650000,
-    16800000
+    7625000,
+    17075000
    ],
    "fields": {
     "description": "Unpolarized capacitor",
@@ -10650,42 +9172,12 @@
     {
      "at": [
       0,
-      800000
-     ],
-     "layer": "F.SilkS",
-     "size": 500000,
-     "text": "${REFERENCE}",
-     "width": 100000
-    },
-    {
-     "at": [
-      0,
       -1160000
      ],
      "layer": "F.Fab",
      "size": 1000000,
      "text": "${VALUE}",
      "width": 150000
-    },
-    {
-     "layer": "F.SilkS",
-     "line": [
-      -107836,
-      360000,
-      107836,
-      360000
-     ],
-     "width": 120000
-    },
-    {
-     "layer": "F.SilkS",
-     "line": [
-      -107836,
-      -360000,
-      107836,
-      -360000
-     ],
-     "width": 120000
     },
     {
      "layer": "F.CrtYd",
@@ -10793,14 +9285,14 @@
     }
    ],
    "reference": "C27",
-   "rotation": 90.0,
+   "rotation": 180.0,
    "side": "front",
    "value": "100nF"
   },
   {
    "at": [
-    9050000,
-    11100000
+    2950000,
+    5175000
    ],
    "fields": {
     "description": "Unpolarized capacitor",
@@ -10811,42 +9303,12 @@
     {
      "at": [
       0,
-      800000
-     ],
-     "layer": "F.SilkS",
-     "size": 500000,
-     "text": "${REFERENCE}",
-     "width": 100000
-    },
-    {
-     "at": [
-      0,
       -1160000
      ],
      "layer": "F.Fab",
      "size": 1000000,
      "text": "${VALUE}",
      "width": 150000
-    },
-    {
-     "layer": "F.SilkS",
-     "line": [
-      -107836,
-      360000,
-      107836,
-      360000
-     ],
-     "width": 120000
-    },
-    {
-     "layer": "F.SilkS",
-     "line": [
-      -107836,
-      -360000,
-      107836,
-      -360000
-     ],
-     "width": 120000
     },
     {
      "layer": "F.CrtYd",
@@ -10954,14 +9416,14 @@
     }
    ],
    "reference": "C28",
-   "rotation": 90.0,
+   "rotation": 180.0,
    "side": "front",
    "value": "100nF"
   },
   {
    "at": [
-    12100000,
-    14350000
+    1250000,
+    17075000
    ],
    "fields": {
     "description": "Unpolarized capacitor",
@@ -10972,42 +9434,12 @@
     {
      "at": [
       0,
-      800000
-     ],
-     "layer": "F.SilkS",
-     "size": 500000,
-     "text": "${REFERENCE}",
-     "width": 100000
-    },
-    {
-     "at": [
-      0,
       -1160000
      ],
      "layer": "F.Fab",
      "size": 1000000,
      "text": "${VALUE}",
      "width": 150000
-    },
-    {
-     "layer": "F.SilkS",
-     "line": [
-      -107836,
-      360000,
-      107836,
-      360000
-     ],
-     "width": 120000
-    },
-    {
-     "layer": "F.SilkS",
-     "line": [
-      -107836,
-      -360000,
-      107836,
-      -360000
-     ],
-     "width": 120000
     },
     {
      "layer": "F.CrtYd",
@@ -11121,24 +9553,14 @@
   },
   {
    "at": [
-    30450000,
-    16500000
+    30375000,
+    16450000
    ],
    "fields": {
     "manufacturer": "Texas Instruments",
     "mpn": "TCAN3414DDFR"
    },
    "graphics": [
-    {
-     "at": [
-      0,
-      2400000
-     ],
-     "layer": "F.SilkS",
-     "size": 1000000,
-     "text": "${REFERENCE}",
-     "width": 150000
-    },
     {
      "at": [
       0,
@@ -11413,8 +9835,8 @@
   },
   {
    "at": [
-    38050000,
-    14700000
+    1250000,
+    6025000
    ],
    "fields": {
     "description": "Unpolarized capacitor",
@@ -11425,42 +9847,12 @@
     {
      "at": [
       0,
-      800000
-     ],
-     "layer": "F.SilkS",
-     "size": 500000,
-     "text": "${REFERENCE}",
-     "width": 100000
-    },
-    {
-     "at": [
-      0,
       -1160000
      ],
      "layer": "F.Fab",
      "size": 1000000,
      "text": "${VALUE}",
      "width": 150000
-    },
-    {
-     "layer": "F.SilkS",
-     "line": [
-      -107836,
-      360000,
-      107836,
-      360000
-     ],
-     "width": 120000
-    },
-    {
-     "layer": "F.SilkS",
-     "line": [
-      -107836,
-      -360000,
-      107836,
-      -360000
-     ],
-     "width": 120000
     },
     {
      "layer": "F.CrtYd",
@@ -11568,14 +9960,14 @@
     }
    ],
    "reference": "C30",
-   "rotation": 270.0,
+   "rotation": 180.0,
    "side": "front",
    "value": "100nF"
   },
   {
    "at": [
-    38150000,
-    13000000
+    1250000,
+    5175000
    ],
    "fields": {
     "description": "Unpolarized capacitor",
@@ -11586,42 +9978,12 @@
     {
      "at": [
       0,
-      800000
-     ],
-     "layer": "F.SilkS",
-     "size": 500000,
-     "text": "${REFERENCE}",
-     "width": 100000
-    },
-    {
-     "at": [
-      0,
       -1160000
      ],
      "layer": "F.Fab",
      "size": 1000000,
      "text": "${VALUE}",
      "width": 150000
-    },
-    {
-     "layer": "F.SilkS",
-     "line": [
-      -107836,
-      360000,
-      107836,
-      360000
-     ],
-     "width": 120000
-    },
-    {
-     "layer": "F.SilkS",
-     "line": [
-      -107836,
-      -360000,
-      107836,
-      -360000
-     ],
-     "width": 120000
     },
     {
      "layer": "F.CrtYd",
@@ -11729,14 +10091,14 @@
     }
    ],
    "reference": "C31",
-   "rotation": 270.0,
+   "rotation": 180.0,
    "side": "front",
    "value": "1uF"
   },
   {
    "at": [
     34100000,
-    16450000
+    16500000
    ],
    "fields": {
     "datasheet": "http://www.onsemi.com/pub_link/Collateral/NUP2105L-D.PDF",
@@ -11746,16 +10108,6 @@
     "supplier_pn": "C907838"
    },
    "graphics": [
-    {
-     "at": [
-      0,
-      2000000
-     ],
-     "layer": "F.SilkS",
-     "size": 500000,
-     "text": "${REFERENCE}",
-     "width": 100000
-    },
     {
      "at": [
       0,
@@ -11960,20 +10312,10 @@
   },
   {
    "at": [
-    36900000,
-    12100000
+    36950000,
+    16650000
    ],
    "graphics": [
-    {
-     "at": [
-      0,
-      1800000
-     ],
-     "layer": "F.SilkS",
-     "size": 1000000,
-     "text": "${REFERENCE}",
-     "width": 150000
-    },
     {
      "at": [
       0,
@@ -11983,46 +10325,6 @@
      "size": 1000000,
      "text": "${VALUE}",
      "width": 150000
-    },
-    {
-     "layer": "F.SilkS",
-     "line": [
-      -1400000,
-      -1000000,
-      -1400000,
-      1000000
-     ],
-     "width": 120000
-    },
-    {
-     "layer": "F.SilkS",
-     "line": [
-      1400000,
-      -1000000,
-      -1400000,
-      -1000000
-     ],
-     "width": 120000
-    },
-    {
-     "layer": "F.SilkS",
-     "line": [
-      1400000,
-      1000000,
-      1400000,
-      -1000000
-     ],
-     "width": 120000
-    },
-    {
-     "layer": "F.SilkS",
-     "line": [
-      -1400000,
-      1000000,
-      1400000,
-      1000000
-     ],
-     "width": 120000
     },
     {
      "layer": "F.CrtYd",
@@ -12103,8 +10405,8 @@
   },
   {
    "at": [
-    36850000,
-    16850000
+    39500000,
+    10275000
    ],
    "fields": {
     "description": "Resistor",
@@ -12115,42 +10417,12 @@
     {
      "at": [
       0,
-      800000
-     ],
-     "layer": "F.SilkS",
-     "size": 500000,
-     "text": "${REFERENCE}",
-     "width": 100000
-    },
-    {
-     "at": [
-      0,
       -1160000
      ],
      "layer": "F.Fab",
      "size": 1000000,
      "text": "${VALUE}",
      "width": 150000
-    },
-    {
-     "layer": "F.SilkS",
-     "line": [
-      -107836,
-      360000,
-      107836,
-      360000
-     ],
-     "width": 120000
-    },
-    {
-     "layer": "F.SilkS",
-     "line": [
-      -107836,
-      -360000,
-      107836,
-      -360000
-     ],
-     "width": 120000
     },
     {
      "layer": "F.CrtYd",
@@ -12258,14 +10530,14 @@
     }
    ],
    "reference": "R12",
-   "rotation": 0.0,
+   "rotation": 270.0,
    "side": "front",
    "value": "60.4R"
   },
   {
    "at": [
-    36700000,
-    17650000
+    36950000,
+    10700000
    ],
    "fields": {
     "description": "Resistor",
@@ -12276,42 +10548,12 @@
     {
      "at": [
       0,
-      800000
-     ],
-     "layer": "F.SilkS",
-     "size": 500000,
-     "text": "${REFERENCE}",
-     "width": 100000
-    },
-    {
-     "at": [
-      0,
       -1160000
      ],
      "layer": "F.Fab",
      "size": 1000000,
      "text": "${VALUE}",
      "width": 150000
-    },
-    {
-     "layer": "F.SilkS",
-     "line": [
-      -107836,
-      360000,
-      107836,
-      360000
-     ],
-     "width": 120000
-    },
-    {
-     "layer": "F.SilkS",
-     "line": [
-      -107836,
-      -360000,
-      107836,
-      -360000
-     ],
-     "width": 120000
     },
     {
      "layer": "F.CrtYd",
@@ -12419,14 +10661,14 @@
     }
    ],
    "reference": "R13",
-   "rotation": 180.0,
+   "rotation": 90.0,
    "side": "front",
    "value": "60.4R"
   },
   {
    "at": [
-    38100000,
-    16400000
+    40775000,
+    9850000
    ],
    "fields": {
     "description": "Unpolarized capacitor",
@@ -12437,42 +10679,12 @@
     {
      "at": [
       0,
-      800000
-     ],
-     "layer": "F.SilkS",
-     "size": 500000,
-     "text": "${REFERENCE}",
-     "width": 100000
-    },
-    {
-     "at": [
-      0,
       -1160000
      ],
      "layer": "F.Fab",
      "size": 1000000,
      "text": "${VALUE}",
      "width": 150000
-    },
-    {
-     "layer": "F.SilkS",
-     "line": [
-      -107836,
-      360000,
-      107836,
-      360000
-     ],
-     "width": 120000
-    },
-    {
-     "layer": "F.SilkS",
-     "line": [
-      -107836,
-      -360000,
-      107836,
-      -360000
-     ],
-     "width": 120000
     },
     {
      "layer": "F.CrtYd",
@@ -12580,14 +10792,14 @@
     }
    ],
    "reference": "C32",
-   "rotation": 270.0,
+   "rotation": 0.0,
    "side": "front",
    "value": "4.7nF"
   },
   {
    "at": [
-    24900000,
-    17150000
+    25050000,
+    17075000
    ],
    "fields": {
     "description": "Resistor",
@@ -12598,42 +10810,12 @@
     {
      "at": [
       0,
-      800000
-     ],
-     "layer": "F.SilkS",
-     "size": 500000,
-     "text": "${REFERENCE}",
-     "width": 100000
-    },
-    {
-     "at": [
-      0,
       -1160000
      ],
      "layer": "F.Fab",
      "size": 1000000,
      "text": "${VALUE}",
      "width": 150000
-    },
-    {
-     "layer": "F.SilkS",
-     "line": [
-      -107836,
-      360000,
-      107836,
-      360000
-     ],
-     "width": 120000
-    },
-    {
-     "layer": "F.SilkS",
-     "line": [
-      -107836,
-      -360000,
-      107836,
-      -360000
-     ],
-     "width": 120000
     },
     {
      "layer": "F.CrtYd",
@@ -12747,8 +10929,8 @@
   },
   {
    "at": [
-    10300000,
-    16850000
+    27075000,
+    17625000
    ],
    "fields": {
     "description": "Unpolarized capacitor",
@@ -12759,42 +10941,12 @@
     {
      "at": [
       0,
-      800000
-     ],
-     "layer": "F.SilkS",
-     "size": 500000,
-     "text": "${REFERENCE}",
-     "width": 100000
-    },
-    {
-     "at": [
-      0,
       -1160000
      ],
      "layer": "F.Fab",
      "size": 1000000,
      "text": "${VALUE}",
      "width": 150000
-    },
-    {
-     "layer": "F.SilkS",
-     "line": [
-      -107836,
-      360000,
-      107836,
-      360000
-     ],
-     "width": 120000
-    },
-    {
-     "layer": "F.SilkS",
-     "line": [
-      -107836,
-      -360000,
-      107836,
-      -360000
-     ],
-     "width": 120000
     },
     {
      "layer": "F.CrtYd",
@@ -12902,14 +11054,14 @@
     }
    ],
    "reference": "C33",
-   "rotation": 180.0,
+   "rotation": 0.0,
    "side": "front",
    "value": "100nF"
   },
   {
    "at": [
-    12900000,
-    16450000
+    12925000,
+    16500000
    ],
    "fields": {
     "Typ výrobcu": "PSM712-LF-T7",
@@ -12921,16 +11073,6 @@
     "supplier_pn": "C32677"
    },
    "graphics": [
-    {
-     "at": [
-      0,
-      2000000
-     ],
-     "layer": "F.SilkS",
-     "size": 500000,
-     "text": "${REFERENCE}",
-     "width": 100000
-    },
     {
      "at": [
       0,
@@ -13135,20 +11277,10 @@
   },
   {
    "at": [
-    36900000,
-    9600000
+    37375000,
+    14100000
    ],
    "graphics": [
-    {
-     "at": [
-      0,
-      1800000
-     ],
-     "layer": "F.SilkS",
-     "size": 1000000,
-     "text": "${REFERENCE}",
-     "width": 150000
-    },
     {
      "at": [
       0,
@@ -13158,46 +11290,6 @@
      "size": 1000000,
      "text": "${VALUE}",
      "width": 150000
-    },
-    {
-     "layer": "F.SilkS",
-     "line": [
-      -1400000,
-      -1000000,
-      -1400000,
-      1000000
-     ],
-     "width": 120000
-    },
-    {
-     "layer": "F.SilkS",
-     "line": [
-      1400000,
-      -1000000,
-      -1400000,
-      -1000000
-     ],
-     "width": 120000
-    },
-    {
-     "layer": "F.SilkS",
-     "line": [
-      1400000,
-      1000000,
-      1400000,
-      -1000000
-     ],
-     "width": 120000
-    },
-    {
-     "layer": "F.SilkS",
-     "line": [
-      -1400000,
-      1000000,
-      1400000,
-      1000000
-     ],
-     "width": 120000
     },
     {
      "layer": "F.CrtYd",
@@ -13278,8 +11370,8 @@
   },
   {
    "at": [
-    38600000,
-    9500000
+    37375000,
+    12400000
    ],
    "fields": {
     "description": "Resistor",
@@ -13290,42 +11382,12 @@
     {
      "at": [
       0,
-      800000
-     ],
-     "layer": "F.SilkS",
-     "size": 500000,
-     "text": "${REFERENCE}",
-     "width": 100000
-    },
-    {
-     "at": [
-      0,
       -1160000
      ],
      "layer": "F.Fab",
      "size": 1000000,
      "text": "${VALUE}",
      "width": 150000
-    },
-    {
-     "layer": "F.SilkS",
-     "line": [
-      -107836,
-      360000,
-      107836,
-      360000
-     ],
-     "width": 120000
-    },
-    {
-     "layer": "F.SilkS",
-     "line": [
-      -107836,
-      -360000,
-      107836,
-      -360000
-     ],
-     "width": 120000
     },
     {
      "layer": "F.CrtYd",
@@ -13439,8 +11501,8 @@
   },
   {
    "at": [
-    27100000,
-    17650000
+    21225000,
+    11550000
    ],
    "fields": {
     "description": "Resistor",
@@ -13451,42 +11513,12 @@
     {
      "at": [
       0,
-      800000
-     ],
-     "layer": "F.SilkS",
-     "size": 500000,
-     "text": "${REFERENCE}",
-     "width": 100000
-    },
-    {
-     "at": [
-      0,
       -1160000
      ],
      "layer": "F.Fab",
      "size": 1000000,
      "text": "${VALUE}",
      "width": 150000
-    },
-    {
-     "layer": "F.SilkS",
-     "line": [
-      -107836,
-      360000,
-      107836,
-      360000
-     ],
-     "width": 120000
-    },
-    {
-     "layer": "F.SilkS",
-     "line": [
-      -107836,
-      -360000,
-      107836,
-      -360000
-     ],
-     "width": 120000
     },
     {
      "layer": "F.CrtYd",
@@ -13594,14 +11626,14 @@
     }
    ],
    "reference": "R16",
-   "rotation": 180.0,
+   "rotation": 90.0,
    "side": "front",
    "value": "10k"
   },
   {
    "at": [
-    22550000,
-    6500000
+    22600000,
+    6475000
    ],
    "fields": {
     "manufacturer": "Micro Crystal",
@@ -13662,16 +11694,6 @@
       -1950000,
       -300000
      ],
-     "width": 120000
-    },
-    {
-     "at": [
-      0,
-      2000000
-     ],
-     "layer": "F.SilkS",
-     "size": 800000,
-     "text": "${REFERENCE}",
      "width": 120000
     },
     {
@@ -13806,8 +11828,8 @@
   },
   {
    "at": [
-    34800000,
-    6950000
+    24075000,
+    5600000
    ],
    "fields": {
     "description": "Unpolarized capacitor",
@@ -13818,42 +11840,12 @@
     {
      "at": [
       0,
-      800000
-     ],
-     "layer": "F.SilkS",
-     "size": 500000,
-     "text": "${REFERENCE}",
-     "width": 100000
-    },
-    {
-     "at": [
-      0,
       -1160000
      ],
      "layer": "F.Fab",
      "size": 1000000,
      "text": "${VALUE}",
      "width": 150000
-    },
-    {
-     "layer": "F.SilkS",
-     "line": [
-      -107836,
-      360000,
-      107836,
-      360000
-     ],
-     "width": 120000
-    },
-    {
-     "layer": "F.SilkS",
-     "line": [
-      -107836,
-      -360000,
-      107836,
-      -360000
-     ],
-     "width": 120000
     },
     {
      "layer": "F.CrtYd",
@@ -13961,14 +11953,14 @@
     }
    ],
    "reference": "C34",
-   "rotation": 0.0,
+   "rotation": 270.0,
    "side": "front",
    "value": "100nF"
   },
   {
    "at": [
-    9050000,
-    12800000
+    16975000,
+    9675000
    ],
    "fields": {
     "description": "Unpolarized capacitor",
@@ -13979,42 +11971,12 @@
     {
      "at": [
       0,
-      800000
-     ],
-     "layer": "F.SilkS",
-     "size": 500000,
-     "text": "${REFERENCE}",
-     "width": 100000
-    },
-    {
-     "at": [
-      0,
       -1160000
      ],
      "layer": "F.Fab",
      "size": 1000000,
      "text": "${VALUE}",
      "width": 150000
-    },
-    {
-     "layer": "F.SilkS",
-     "line": [
-      -107836,
-      360000,
-      107836,
-      360000
-     ],
-     "width": 120000
-    },
-    {
-     "layer": "F.SilkS",
-     "line": [
-      -107836,
-      -360000,
-      107836,
-      -360000
-     ],
-     "width": 120000
     },
     {
      "layer": "F.CrtYd",
@@ -14122,14 +12084,14 @@
     }
    ],
    "reference": "C35",
-   "rotation": 90.0,
+   "rotation": 180.0,
    "side": "front",
    "value": "100nF"
   },
   {
    "at": [
-    10400000,
-    14350000
+    15275000,
+    9675000
    ],
    "fields": {
     "description": "Resistor",
@@ -14140,42 +12102,12 @@
     {
      "at": [
       0,
-      800000
-     ],
-     "layer": "F.SilkS",
-     "size": 500000,
-     "text": "${REFERENCE}",
-     "width": 100000
-    },
-    {
-     "at": [
-      0,
       -1160000
      ],
      "layer": "F.Fab",
      "size": 1000000,
      "text": "${VALUE}",
      "width": 150000
-    },
-    {
-     "layer": "F.SilkS",
-     "line": [
-      -107836,
-      360000,
-      107836,
-      360000
-     ],
-     "width": 120000
-    },
-    {
-     "layer": "F.SilkS",
-     "line": [
-      -107836,
-      -360000,
-      107836,
-      -360000
-     ],
-     "width": 120000
     },
     {
      "layer": "F.CrtYd",
@@ -14289,24 +12221,14 @@
   },
   {
    "at": [
-    22600000,
-    10150000
+    22650000,
+    10100000
    ],
    "fields": {
     "manufacturer": "RAMXEED",
     "mpn": "MB85RC64TAPN-G-AMEWE1"
    },
    "graphics": [
-    {
-     "at": [
-      0,
-      2050000
-     ],
-     "layer": "F.SilkS",
-     "size": 1000000,
-     "text": "${REFERENCE}",
-     "width": 150000
-    },
     {
      "at": [
       0,
@@ -14626,8 +12548,8 @@
   },
   {
    "at": [
-    40300000,
-    9500000
+    14025000,
+    10125000
    ],
    "fields": {
     "description": "Unpolarized capacitor",
@@ -14638,42 +12560,12 @@
     {
      "at": [
       0,
-      800000
-     ],
-     "layer": "F.SilkS",
-     "size": 500000,
-     "text": "${REFERENCE}",
-     "width": 100000
-    },
-    {
-     "at": [
-      0,
       -1160000
      ],
      "layer": "F.Fab",
      "size": 1000000,
      "text": "${VALUE}",
      "width": 150000
-    },
-    {
-     "layer": "F.SilkS",
-     "line": [
-      -107836,
-      360000,
-      107836,
-      360000
-     ],
-     "width": 120000
-    },
-    {
-     "layer": "F.SilkS",
-     "line": [
-      -107836,
-      -360000,
-      107836,
-      -360000
-     ],
-     "width": 120000
     },
     {
      "layer": "F.CrtYd",
@@ -14781,14 +12673,14 @@
     }
    ],
    "reference": "C36",
-   "rotation": 0.0,
+   "rotation": 90.0,
    "side": "front",
    "value": "100nF"
   },
   {
    "at": [
-    40300000,
-    10300000
+    14275000,
+    11825000
    ],
    "fields": {
     "description": "Unpolarized capacitor",
@@ -14799,42 +12691,12 @@
     {
      "at": [
       0,
-      800000
-     ],
-     "layer": "F.SilkS",
-     "size": 500000,
-     "text": "${REFERENCE}",
-     "width": 100000
-    },
-    {
-     "at": [
-      0,
       -1160000
      ],
      "layer": "F.Fab",
      "size": 1000000,
      "text": "${VALUE}",
      "width": 150000
-    },
-    {
-     "layer": "F.SilkS",
-     "line": [
-      -107836,
-      360000,
-      107836,
-      360000
-     ],
-     "width": 120000
-    },
-    {
-     "layer": "F.SilkS",
-     "line": [
-      -107836,
-      -360000,
-      107836,
-      -360000
-     ],
-     "width": 120000
     },
     {
      "layer": "F.CrtYd",
@@ -14942,14 +12804,14 @@
     }
    ],
    "reference": "C37",
-   "rotation": 0.0,
+   "rotation": 90.0,
    "side": "front",
    "value": "100nF"
   },
   {
    "at": [
-    35700000,
-    7800000
+    14275000,
+    13525000
    ],
    "fields": {
     "description": "Unpolarized capacitor",
@@ -14960,42 +12822,12 @@
     {
      "at": [
       0,
-      800000
-     ],
-     "layer": "F.SilkS",
-     "size": 500000,
-     "text": "${REFERENCE}",
-     "width": 100000
-    },
-    {
-     "at": [
-      0,
       -1160000
      ],
      "layer": "F.Fab",
      "size": 1000000,
      "text": "${VALUE}",
      "width": 150000
-    },
-    {
-     "layer": "F.SilkS",
-     "line": [
-      -107836,
-      360000,
-      107836,
-      360000
-     ],
-     "width": 120000
-    },
-    {
-     "layer": "F.SilkS",
-     "line": [
-      -107836,
-      -360000,
-      107836,
-      -360000
-     ],
-     "width": 120000
     },
     {
      "layer": "F.CrtYd",
@@ -15103,7 +12935,7 @@
     }
    ],
    "reference": "C38",
-   "rotation": 0.0,
+   "rotation": 90.0,
    "side": "front",
    "value": "1uF"
   },
@@ -15116,16 +12948,6 @@
     "source": "ctrlLIBRARY, fab_CON"
    },
    "graphics": [
-    {
-     "at": [
-      0,
-      3300000
-     ],
-     "layer": "F.SilkS",
-     "size": 500000,
-     "text": "${REFERENCE}",
-     "width": 100000
-    },
     {
      "at": [
       0,
@@ -15610,8 +13432,8 @@
   },
   {
    "at": [
-    24150000,
-    6200000
+    31000000,
+    6025000
    ],
    "fields": {
     "description": "Resistor",
@@ -15622,42 +13444,12 @@
     {
      "at": [
       0,
-      800000
-     ],
-     "layer": "F.SilkS",
-     "size": 500000,
-     "text": "${REFERENCE}",
-     "width": 100000
-    },
-    {
-     "at": [
-      0,
       -1160000
      ],
      "layer": "F.Fab",
      "size": 1000000,
      "text": "${VALUE}",
      "width": 150000
-    },
-    {
-     "layer": "F.SilkS",
-     "line": [
-      -107836,
-      360000,
-      107836,
-      360000
-     ],
-     "width": 120000
-    },
-    {
-     "layer": "F.SilkS",
-     "line": [
-      -107836,
-      -360000,
-      107836,
-      -360000
-     ],
-     "width": 120000
     },
     {
      "layer": "F.CrtYd",
@@ -15771,8 +13563,8 @@
   },
   {
    "at": [
-    30750000,
-    6200000
+    31850000,
+    6025000
    ],
    "fields": {
     "description": "Resistor",
@@ -15783,42 +13575,12 @@
     {
      "at": [
       0,
-      800000
-     ],
-     "layer": "F.SilkS",
-     "size": 500000,
-     "text": "${REFERENCE}",
-     "width": 100000
-    },
-    {
-     "at": [
-      0,
       -1160000
      ],
      "layer": "F.Fab",
      "size": 1000000,
      "text": "${VALUE}",
      "width": 150000
-    },
-    {
-     "layer": "F.SilkS",
-     "line": [
-      -107836,
-      360000,
-      107836,
-      360000
-     ],
-     "width": 120000
-    },
-    {
-     "layer": "F.SilkS",
-     "line": [
-      -107836,
-      -360000,
-      107836,
-      -360000
-     ],
-     "width": 120000
     },
     {
      "layer": "F.CrtYd",
@@ -15932,8 +13694,8 @@
   },
   {
    "at": [
-    17550000,
-    5150000
+    18675000,
+    5175000
    ],
    "fields": {
     "description": "Resistor",
@@ -15944,42 +13706,12 @@
     {
      "at": [
       0,
-      800000
-     ],
-     "layer": "F.SilkS",
-     "size": 500000,
-     "text": "${REFERENCE}",
-     "width": 100000
-    },
-    {
-     "at": [
-      0,
       -1160000
      ],
      "layer": "F.Fab",
      "size": 1000000,
      "text": "${VALUE}",
      "width": 150000
-    },
-    {
-     "layer": "F.SilkS",
-     "line": [
-      -107836,
-      360000,
-      107836,
-      360000
-     ],
-     "width": 120000
-    },
-    {
-     "layer": "F.SilkS",
-     "line": [
-      -107836,
-      -360000,
-      107836,
-      -360000
-     ],
-     "width": 120000
     },
     {
      "layer": "F.CrtYd",
@@ -16093,8 +13825,8 @@
   },
   {
    "at": [
-    20600000,
-    6700000
+    19950000,
+    7300000
    ],
    "fields": {
     "description": "Unpolarized capacitor",
@@ -16105,42 +13837,12 @@
     {
      "at": [
       0,
-      800000
-     ],
-     "layer": "F.SilkS",
-     "size": 500000,
-     "text": "${REFERENCE}",
-     "width": 100000
-    },
-    {
-     "at": [
-      0,
       -1160000
      ],
      "layer": "F.Fab",
      "size": 1000000,
      "text": "${VALUE}",
      "width": 150000
-    },
-    {
-     "layer": "F.SilkS",
-     "line": [
-      -107836,
-      360000,
-      107836,
-      360000
-     ],
-     "width": 120000
-    },
-    {
-     "layer": "F.SilkS",
-     "line": [
-      -107836,
-      -360000,
-      107836,
-      -360000
-     ],
-     "width": 120000
     },
     {
      "layer": "F.CrtYd",
@@ -16248,14 +13950,14 @@
     }
    ],
    "reference": "C39",
-   "rotation": 180.0,
+   "rotation": 90.0,
    "side": "front",
    "value": "10nF"
   },
   {
    "at": [
-    18800000,
-    5600000
+    16975000,
+    5175000
    ],
    "fields": {
     "description": "Resistor",
@@ -16266,42 +13968,12 @@
     {
      "at": [
       0,
-      800000
-     ],
-     "layer": "F.SilkS",
-     "size": 500000,
-     "text": "${REFERENCE}",
-     "width": 100000
-    },
-    {
-     "at": [
-      0,
       -1160000
      ],
      "layer": "F.Fab",
      "size": 1000000,
      "text": "${VALUE}",
      "width": 150000
-    },
-    {
-     "layer": "F.SilkS",
-     "line": [
-      -107836,
-      360000,
-      107836,
-      360000
-     ],
-     "width": 120000
-    },
-    {
-     "layer": "F.SilkS",
-     "line": [
-      -107836,
-      -360000,
-      107836,
-      -360000
-     ],
-     "width": 120000
     },
     {
      "layer": "F.CrtYd",
@@ -16409,14 +14081,14 @@
     }
    ],
    "reference": "R21",
-   "rotation": 90.0,
+   "rotation": 0.0,
    "side": "front",
    "value": "100R"
   },
   {
    "at": [
-    21050000,
-    8800000
+    19525000,
+    6025000
    ],
    "fields": {
     "description": "Unpolarized capacitor",
@@ -16427,42 +14099,12 @@
     {
      "at": [
       0,
-      800000
-     ],
-     "layer": "F.SilkS",
-     "size": 500000,
-     "text": "${REFERENCE}",
-     "width": 100000
-    },
-    {
-     "at": [
-      0,
       -1160000
      ],
      "layer": "F.Fab",
      "size": 1000000,
      "text": "${VALUE}",
      "width": 150000
-    },
-    {
-     "layer": "F.SilkS",
-     "line": [
-      -107836,
-      360000,
-      107836,
-      360000
-     ],
-     "width": 120000
-    },
-    {
-     "layer": "F.SilkS",
-     "line": [
-      -107836,
-      -360000,
-      107836,
-      -360000
-     ],
-     "width": 120000
     },
     {
      "layer": "F.CrtYd",
@@ -16570,14 +14212,14 @@
     }
    ],
    "reference": "C40",
-   "rotation": 90.0,
+   "rotation": 180.0,
    "side": "front",
    "value": "10nF"
   },
   {
    "at": [
-    18150000,
-    6850000
+    17825000,
+    6025000
    ],
    "fields": {
     "description": "Resistor",
@@ -16588,42 +14230,12 @@
     {
      "at": [
       0,
-      800000
-     ],
-     "layer": "F.SilkS",
-     "size": 500000,
-     "text": "${REFERENCE}",
-     "width": 100000
-    },
-    {
-     "at": [
-      0,
       -1160000
      ],
      "layer": "F.Fab",
      "size": 1000000,
      "text": "${VALUE}",
      "width": 150000
-    },
-    {
-     "layer": "F.SilkS",
-     "line": [
-      -107836,
-      360000,
-      107836,
-      360000
-     ],
-     "width": 120000
-    },
-    {
-     "layer": "F.SilkS",
-     "line": [
-      -107836,
-      -360000,
-      107836,
-      -360000
-     ],
-     "width": 120000
     },
     {
      "layer": "F.CrtYd",
@@ -16737,8 +14349,8 @@
   },
   {
    "at": [
-    20250000,
-    8800000
+    19100000,
+    7300000
    ],
    "fields": {
     "description": "Unpolarized capacitor",
@@ -16749,42 +14361,12 @@
     {
      "at": [
       0,
-      800000
-     ],
-     "layer": "F.SilkS",
-     "size": 500000,
-     "text": "${REFERENCE}",
-     "width": 100000
-    },
-    {
-     "at": [
-      0,
       -1160000
      ],
      "layer": "F.Fab",
      "size": 1000000,
      "text": "${VALUE}",
      "width": 150000
-    },
-    {
-     "layer": "F.SilkS",
-     "line": [
-      -107836,
-      360000,
-      107836,
-      360000
-     ],
-     "width": 120000
-    },
-    {
-     "layer": "F.SilkS",
-     "line": [
-      -107836,
-      -360000,
-      107836,
-      -360000
-     ],
-     "width": 120000
     },
     {
      "layer": "F.CrtYd",
@@ -16898,8 +14480,8 @@
   },
   {
    "at": [
-    18900000,
-    7650000
+    17825000,
+    6875000
    ],
    "fields": {
     "description": "Resistor",
@@ -16910,42 +14492,12 @@
     {
      "at": [
       0,
-      800000
-     ],
-     "layer": "F.SilkS",
-     "size": 500000,
-     "text": "${REFERENCE}",
-     "width": 100000
-    },
-    {
-     "at": [
-      0,
       -1160000
      ],
      "layer": "F.Fab",
      "size": 1000000,
      "text": "${VALUE}",
      "width": 150000
-    },
-    {
-     "layer": "F.SilkS",
-     "line": [
-      -107836,
-      360000,
-      107836,
-      360000
-     ],
-     "width": 120000
-    },
-    {
-     "layer": "F.SilkS",
-     "line": [
-      -107836,
-      -360000,
-      107836,
-      -360000
-     ],
-     "width": 120000
     },
     {
      "layer": "F.CrtYd",
@@ -17059,8 +14611,8 @@
   },
   {
    "at": [
-    21150000,
-    10500000
+    21225000,
+    9850000
    ],
    "fields": {
     "description": "Unpolarized capacitor",
@@ -17071,42 +14623,12 @@
     {
      "at": [
       0,
-      800000
-     ],
-     "layer": "F.SilkS",
-     "size": 500000,
-     "text": "${REFERENCE}",
-     "width": 100000
-    },
-    {
-     "at": [
-      0,
       -1160000
      ],
      "layer": "F.Fab",
      "size": 1000000,
      "text": "${VALUE}",
      "width": 150000
-    },
-    {
-     "layer": "F.SilkS",
-     "line": [
-      -107836,
-      360000,
-      107836,
-      360000
-     ],
-     "width": 120000
-    },
-    {
-     "layer": "F.SilkS",
-     "line": [
-      -107836,
-      -360000,
-      107836,
-      -360000
-     ],
-     "width": 120000
     },
     {
      "layer": "F.CrtYd",
@@ -17231,16 +14753,6 @@
     "source": "ctrlBOARD basic library"
    },
    "graphics": [
-    {
-     "at": [
-      1270000,
-      2330000
-     ],
-     "layer": "F.SilkS",
-     "size": 1000000,
-     "text": "${REFERENCE}",
-     "width": 150000
-    },
     {
      "at": [
       1270000,
@@ -17897,16 +15409,6 @@
     {
      "at": [
       1270000,
-      2330000
-     ],
-     "layer": "F.SilkS",
-     "size": 1000000,
-     "text": "${REFERENCE}",
-     "width": 150000
-    },
-    {
-     "at": [
-      1270000,
       -37890000
      ],
      "layer": "F.Fab",
@@ -18557,8 +16059,8 @@
   },
   {
    "at": [
-    15300000,
-    8700000
+    15275000,
+    8575000
    ],
    "fields": {
     "manufacturer": "Nexperia",
@@ -18567,16 +16069,6 @@
     "supplier_pn": "C406049"
    },
    "graphics": [
-    {
-     "at": [
-      0,
-      1850000
-     ],
-     "layer": "F.SilkS",
-     "size": 1000000,
-     "text": "${REFERENCE}",
-     "width": 150000
-    },
     {
      "at": [
       100000,
@@ -18596,16 +16088,6 @@
      "size": 1000000,
      "text": "%R",
      "width": 150000
-    },
-    {
-     "layer": "F.SilkS",
-     "line": [
-      -1500000,
-      850000,
-      -1500000,
-      -850000
-     ],
-     "width": 120000
     },
     {
      "layer": "F.Fab",
@@ -18746,26 +16228,6 @@
       -950000
      ],
      "width": 50000
-    },
-    {
-     "layer": "F.SilkS",
-     "line": [
-      -1500000,
-      -850000,
-      1050000,
-      -850000
-     ],
-     "width": 120000
-    },
-    {
-     "layer": "F.SilkS",
-     "line": [
-      -1500000,
-      850000,
-      1050000,
-      850000
-     ],
-     "width": 120000
     }
    ],
    "model": "D_SOD-323F.step",
@@ -18807,8 +16269,8 @@
   },
   {
    "at": [
-    7150000,
-    5800000
+    7200000,
+    5600000
    ],
    "fields": {
     "manufacturer": "Nexperia",
@@ -18817,16 +16279,6 @@
     "supplier_pn": "C406049"
    },
    "graphics": [
-    {
-     "at": [
-      0,
-      1850000
-     ],
-     "layer": "F.SilkS",
-     "size": 1000000,
-     "text": "${REFERENCE}",
-     "width": 150000
-    },
     {
      "at": [
       100000,
@@ -18846,16 +16298,6 @@
      "size": 1000000,
      "text": "%R",
      "width": 150000
-    },
-    {
-     "layer": "F.SilkS",
-     "line": [
-      -1500000,
-      850000,
-      -1500000,
-      -850000
-     ],
-     "width": 120000
     },
     {
      "layer": "F.Fab",
@@ -18996,26 +16438,6 @@
       -950000
      ],
      "width": 50000
-    },
-    {
-     "layer": "F.SilkS",
-     "line": [
-      -1500000,
-      -850000,
-      1050000,
-      -850000
-     ],
-     "width": 120000
-    },
-    {
-     "layer": "F.SilkS",
-     "line": [
-      -1500000,
-      850000,
-      1050000,
-      850000
-     ],
-     "width": 120000
     }
    ],
    "model": "D_SOD-323F.step",
@@ -19057,8 +16479,8 @@
   },
   {
    "at": [
-    24850000,
-    15850000
+    24900000,
+    15800000
    ],
    "fields": {
     "manufacturer": "STMicroelectronics",
@@ -19066,16 +16488,6 @@
     "supplier_pn": "C15999"
    },
    "graphics": [
-    {
-     "at": [
-      0,
-      1750000
-     ],
-     "layer": "F.SilkS",
-     "size": 1000000,
-     "text": "${REFERENCE}",
-     "width": 150000
-    },
     {
      "at": [
       0,
@@ -19305,7 +16717,7 @@
   {
    "at": [
     28300000,
-    6000000
+    6050000
    ],
    "fields": {
     "description": "40MHz 10pF SMD2016-4P",
@@ -19316,16 +16728,6 @@
     "supplier_pn": "C1669679"
    },
    "graphics": [
-    {
-     "at": [
-      0,
-      2000000
-     ],
-     "layer": "F.SilkS",
-     "size": 500000,
-     "text": "${REFERENCE}",
-     "width": 125000
-    },
     {
      "at": [
       0,
@@ -19482,8 +16884,8 @@
   },
   {
    "at": [
-    17000000,
-    17000000
+    16900000,
+    16950000
    ],
    "fields": {
     "description": "25MHz SMD2016-4P",
@@ -19494,16 +16896,6 @@
     "supplier_pn": "C20885028"
    },
    "graphics": [
-    {
-     "at": [
-      0,
-      2000000
-     ],
-     "layer": "F.SilkS",
-     "size": 500000,
-     "text": "${REFERENCE}",
-     "width": 125000
-    },
     {
      "at": [
       0,
@@ -19661,7 +17053,7 @@
   {
    "at": [
     27350000,
-    16100000
+    16075000
    ],
    "fields": {
     "manufacturer": "Texas Instruments",
@@ -19669,16 +17061,6 @@
     "supplier_pn": "C3235555"
    },
    "graphics": [
-    {
-     "at": [
-      0,
-      2200000
-     ],
-     "layer": "F.SilkS",
-     "size": 1000000,
-     "text": "${REFERENCE}",
-     "width": 150000
-    },
     {
      "at": [
       0,
@@ -19957,24 +17339,14 @@
   },
   {
    "at": [
-    25800000,
-    6050000
+    25725000,
+    6075000
    ],
    "fields": {
     "manufacturer": "Texas Instruments",
     "mpn": "ADS1115IRUGR"
    },
    "graphics": [
-    {
-     "at": [
-      0,
-      2300000
-     ],
-     "layer": "F.SilkS",
-     "size": 1000000,
-     "text": "${REFERENCE}",
-     "width": 150000
-    },
     {
      "at": [
       0,
