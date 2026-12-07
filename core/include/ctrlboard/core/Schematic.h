@@ -82,7 +82,73 @@ struct SchLabel {
     Point at;
 };
 
+// ---- the sheet and its frame --------------------------------------------------
+// A frame is a drawing template: the border of the sheet and the title block
+// in its lower right corner. Its measures are millimetres on the paper. Lines
+// and texts of the title block are placed from the upper left corner of the
+// block, X to the right and Y down.
+struct FrameLine {
+    double x1 = 0, y1 = 0, x2 = 0, y2 = 0;
+    double width = 0.15;
+    bool operator==(const FrameLine&) const = default;
+};
+
+// A text of the title block. ${TITLE}, ${NUMBER}, ${REV}, ${DATE}, ${AUTHOR},
+// ${COMPANY}, ${FILE}, ${PAPER}, ${SHEET} and ${SHEETS} are replaced with what
+// the sheet says.
+struct FrameText {
+    double x = 0, y = 0;  // start of the base line
+    std::string text;
+    double size = 2.5;
+    bool bold = false;
+    bool accent = false;  // drawn in the accent colour, for a name or a logo
+    bool operator==(const FrameText&) const = default;
+};
+
+struct FrameTemplate {
+    std::string name = "ctrlBOARD";
+    double margin = 2;   // from the edge of the paper to the outer border
+    double gap = 1;      // between the outer and the inner border
+    bool zones = false;  // numbers along the top and bottom, letters along the sides
+    double zoneSize = 50;
+    double blockWidth = 70, blockHeight = 10;
+    std::vector<FrameLine> lines;
+    std::vector<FrameText> texts;
+    bool operator==(const FrameTemplate&) const = default;
+};
+
+// The frames that come with the program: "ctrlBOARD" (a title and the name of
+// the program), "ctrlBOARD full" (a title block with all fields and zones) and
+// "None" (a border only).
+std::vector<FrameTemplate> builtinFrames();
+FrameTemplate builtinFrame(const std::string& name);
+
+struct PaperSize {
+    std::string name;
+    double width = 0, height = 0;  // landscape, in mm
+};
+const std::vector<PaperSize>& paperSizes();
+
+// What is written into the title block, and the paper.
+struct SheetInfo {
+    std::string title, number, revision, date, author, company;
+    // "auto": the sheet grows with the drawing. Else a name from paperSizes().
+    std::string paper = "auto";
+    bool landscape = true;
+    Point origin;  // lower left corner of a sheet of a fixed size
+    bool operator==(const SheetInfo&) const = default;
+};
+
+// Width and height of the sheet in mm; {0, 0} for "auto" or an unknown paper.
+std::pair<double, double> sheetSize(const SheetInfo& sheet);
+
+// A text of the title block with its ${...} replaced. `file` is the name of
+// the project; it is also the title when the sheet has none.
+std::string frameText(const std::string& text, const SheetInfo& sheet, const std::string& file);
+
 struct Schematic {
+    SheetInfo sheet;
+    FrameTemplate frame = builtinFrame("ctrlBOARD");
     std::vector<SchSymbol> symbols;
     std::vector<SchWire> wires;
     std::vector<SchLabel> labels;

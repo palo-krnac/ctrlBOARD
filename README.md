@@ -128,6 +128,7 @@ Dĺžky sú v milimetroch, X ide doprava, Y hore, uhly proti smeru hodinových r
 | `sch_place`, `sch_update`, `sch_remove` | Súčiastky v schéme. |
 | `sch_wire`, `sch_label`, `sch_connect`, `sch_erase` | Vodiče a zbernice (`bus`), návestia, spojenie vývodov menom siete, mazanie. |
 | `sch_text`, `sch_no_connect` | Poznámka na liste, značka nezapojeného vývodu. |
+| `sch_sheet` | Pečiatka listu (názov, číslo, revízia, dátum, autor, firma), papier a rámik. |
 | `sch_info`, `render_schematic_svg` | Stav schémy (súčiastky, siete, problémy) a jej obrázok. |
 | `sch_to_board` | Prenos schémy na dosku: nové súčiastky pod dosku, existujúce ostanú na mieste. |
 | `net_connect`, `netlist_import_kicad` | Priradenie vývodov k sieti ručne, alebo súčiastky a siete naraz z netlistu KiCadu. |

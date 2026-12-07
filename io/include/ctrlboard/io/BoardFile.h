@@ -26,6 +26,11 @@ std::string writeLibrary(const std::vector<core::Footprint>& footprints,
 std::vector<core::Footprint> readLibrary(const std::string& text);
 std::vector<core::SymbolDef> readLibrarySymbols(const std::string& text);
 
+// A .ctrlframe file: a frame of a schematic sheet (border and title block), to
+// keep and to pass on.
+std::string writeFrame(const core::FrameTemplate& frame);
+core::FrameTemplate readFrame(const std::string& text);
+
 std::string readTextFile(const std::string& path);
 void writeTextFile(const std::string& path, const std::string& text);
 
