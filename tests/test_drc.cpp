@@ -226,3 +226,20 @@ TEST_CASE("Parts in each other's room, silkscreen over pads and loose track ends
     REQUIRE(count(drc::check(board), "dangling_track") == 0);
     REQUIRE(drc::checkTypes().size() == 15);
 }
+
+TEST_CASE("A pad beside a hole of its own footprint is the footprint's matter") {
+    Board board;
+    board.setRectangularOutline(fromMm(30), fromMm(20));
+    // A socket: a pad 0.1 mm from its own locating hole.
+    Footprint socket = test::testPoint("J1", 10, 10, 0.6);
+    Pad hole;
+    hole.type = PadType::Mechanical;
+    hole.drill = fromMm(0.6);
+    hole.offset = {fromMm(0.7), 0};
+    socket.pads.push_back(hole);
+    board.footprints = {socket};
+    REQUIRE(count(drc::check(board), "hole_clearance") == 0);
+    // The pad of another part that near is reported.
+    board.footprints.push_back(test::testPoint("TP1", 11.4, 10, 0.6));
+    REQUIRE(count(drc::check(board), "hole_clearance") == 1);
+}

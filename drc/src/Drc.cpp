@@ -260,18 +260,25 @@ Report check(const core::Board& board) {
         }
     }
 
-    // Copper against holes without copper (mounting holes).
+    // Copper against holes without copper (mounting holes). The pads of the footprint a hole
+    // belongs to are left alone: how near they are to it belongs to the footprint, not to the layout.
     const double holeGap = static_cast<double>(board.rules.holeClearance);
-    for (const Shape& hole : core::mechanicalHoles(board)) {
-        for (const CopperItem& item : items) {
-            if (!boxesNear(item.shape, hole, holeGap)) {
+    for (std::size_t f = 0; f < board.footprints.size(); ++f) {
+        for (const core::Pad& pad : board.footprints[f].pads) {
+            if (pad.type != core::PadType::Mechanical || pad.drill <= 0) {
                 continue;
             }
-            const double gap = core::distance(item.shape, hole);
-            if (gap + kTolerance < holeGap) {
-                add("hole_clearance",
-                    core::describe(board, item) + " is " + mm(gap) + " from a hole without copper, rule is " + mm(holeGap),
-                    centreOf(hole), item.layer, gap / 1e6, holeGap / 1e6);
+            const Shape hole = Shape::circle(core::toVec(core::padPosition(board.footprints[f], pad)), static_cast<double>(pad.drill) / 2);
+            for (const CopperItem& item : items) {
+                if ((item.kind == CopperItem::Kind::Pad && item.index == static_cast<int>(f)) || !boxesNear(item.shape, hole, holeGap)) {
+                    continue;
+                }
+                const double gap = core::distance(item.shape, hole);
+                if (gap + kTolerance < holeGap) {
+                    add("hole_clearance",
+                        core::describe(board, item) + " is " + mm(gap) + " from a hole without copper, rule is " + mm(holeGap),
+                        centreOf(hole), item.layer, gap / 1e6, holeGap / 1e6);
+                }
             }
         }
     }
