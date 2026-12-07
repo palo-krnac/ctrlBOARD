@@ -17,7 +17,7 @@
 #include <QInputDialog>
 #include <QLabel>
 #include <QLineEdit>
-#include <QListWidget>
+#include <QTreeWidget>
 #include <QMessageBox>
 #include <QMouseEvent>
 #include <QPainter>
@@ -124,10 +124,14 @@ LibraryEditor::LibraryEditor(ctrlboard::mcp::Session& session, QWidget* parent) 
     auto* left = new QWidget(split);
     auto* leftLayout = new QVBoxLayout(left);
     m_kindBox = new QComboBox(left);
-    m_kindBox->addItems({tr("Footprints"), tr("Symbols")});
+    m_kindBox->addItems({tr("Footprints"), tr("Symbols"), tr("3D Models")});
+    m_groupBox = new QComboBox(left);
+    m_groupBox->addItems({tr("By category"), tr("By library"), tr("One list")});
     m_filter = new QLineEdit(left);
     m_filter->setPlaceholderText(tr("Search"));
-    m_list = new QListWidget(left);
+    m_tree = new QTreeWidget(left);
+    m_tree->setHeaderHidden(true);
+    m_tree->setRootIsDecorated(true);
     m_count = new QLabel(left);
     auto* fresh = new QPushButton(tr("New..."), left);
     auto* remove = new QPushButton(tr("Delete"), left);
@@ -135,8 +139,9 @@ LibraryEditor::LibraryEditor(ctrlboard::mcp::Session& session, QWidget* parent) 
     listButtons->addWidget(fresh);
     listButtons->addWidget(remove);
     leftLayout->addWidget(m_kindBox);
+    leftLayout->addWidget(m_groupBox);
     leftLayout->addWidget(m_filter);
-    leftLayout->addWidget(m_list, 1);
+    leftLayout->addWidget(m_tree, 1);
     leftLayout->addWidget(m_count);
     leftLayout->addLayout(listButtons);
 
@@ -217,7 +222,26 @@ LibraryEditor::LibraryEditor(ctrlboard::mcp::Session& session, QWidget* parent) 
     form->addRow(m_heightLabel, m_model);
     form->addRow(m_modelButtons);
     form->addRow(m_prefixLabel, m_prefix);
-    form->addRow(m_footprintLabel, m_symbolFootprint);
+    m_chooseFootprint = new QPushButton(tr("Choose..."), right);
+    auto* footprintRow = new QHBoxLayout;
+    footprintRow->addWidget(m_symbolFootprint, 1);
+    footprintRow->addWidget(m_chooseFootprint);
+    form->addRow(m_footprintLabel, footprintRow);
+    m_partState = new QLabel(right);
+    m_partState->setWordWrap(true);
+    m_partState->setMinimumHeight(m_partState->fontMetrics().lineSpacing() * 3);
+    m_partState->setAlignment(Qt::AlignTop | Qt::AlignLeft);
+    form->addRow(m_partState);
+    connect(m_chooseFootprint, &QPushButton::clicked, this, [this] {
+        const QString chosen = chooseFootprint(m_symbolFootprint->text().trimmed());
+        if (!chosen.isEmpty() && chosen != m_symbolFootprint->text()) {
+            m_symbolFootprint->setText(chosen);
+            readTables();
+            markChanged();
+            showPartState();
+        }
+    });
+    connect(m_symbolFootprint, &QLineEdit::textEdited, this, [this] { showPartState(); });
     form->addRow(m_valueLabel, m_value);
     form->addRow(m_rows);
     form->addRow(rowButtons);
@@ -233,13 +257,24 @@ LibraryEditor::LibraryEditor(ctrlboard::mcp::Session& session, QWidget* parent) 
     split->setStretchFactor(2, 0);
     split->setSizes({240, 600, 460});
 
-    connect(m_kindBox, &QComboBox::activated, this, [this](int index) { setKind(index == 0 ? Kind::Footprint : Kind::Symbol); });
+    connect(m_kindBox, &QComboBox::activated, this, [this](int index) {
+        m_modelsOnly = index == 2;
+        setKind(index == 1 ? Kind::Symbol : Kind::Footprint);
+    });
+    connect(m_groupBox, &QComboBox::activated, this, [this](int index) { setGrouping(static_cast<Grouping>(index)); });
     connect(m_filter, &QLineEdit::textChanged, this, [this] {
         m_listedFootprints = m_listedSymbols = 0;
         refreshList();
     });
-    connect(m_list, &QListWidget::itemActivated, this, [this](QListWidgetItem* item) { open(item->data(Qt::UserRole).toString()); });
-    connect(m_list, &QListWidget::itemClicked, this, [this](QListWidgetItem* item) { open(item->data(Qt::UserRole).toString()); });
+    // A click on a part opens it; a click on a group only folds it.
+    const auto openItem = [this](QTreeWidgetItem* item) {
+        const QString name = item->data(0, Qt::UserRole).toString();
+        if (!name.isEmpty()) {
+            open(name);
+        }
+    };
+    connect(m_tree, &QTreeWidget::itemActivated, this, openItem);
+    connect(m_tree, &QTreeWidget::itemClicked, this, openItem);
     connect(fresh, &QPushButton::clicked, this, [this] {
         bool ok = false;
         const QString name = QInputDialog::getText(this, tr("New Part"), tr("Name:"), QLineEdit::Normal, QString(), &ok).trimmed();
@@ -248,10 +283,10 @@ LibraryEditor::LibraryEditor(ctrlboard::mcp::Session& session, QWidget* parent) 
         }
     });
     connect(remove, &QPushButton::clicked, this, [this] {
-        if (!m_list->currentItem()) {
+        const QString name = m_tree->currentItem() ? m_tree->currentItem()->data(0, Qt::UserRole).toString() : QString();
+        if (name.isEmpty()) {
             return;
         }
-        const QString name = m_list->currentItem()->data(Qt::UserRole).toString();
         if (!removeOwn(name)) {
             QMessageBox::information(this, tr("Delete"), tr("%1 comes with the program and cannot be deleted. Only your own parts can.").arg(name));
         }
@@ -323,13 +358,15 @@ void LibraryEditor::setKind(Kind kind) {
     m_kind = kind;
     const bool symbol = kind == Kind::Symbol;
     m_loading = true;
-    m_kindBox->setCurrentIndex(symbol ? 1 : 0);
+    m_modelsOnly = m_modelsOnly && !symbol;
+    m_kindBox->setCurrentIndex(symbol ? 1 : m_modelsOnly ? 2 : 0);
     m_loading = false;
     m_canvas->setSymbolMode(symbol);
     for (QWidget* widget : std::initializer_list<QWidget*>{m_heightLabel, m_model, m_modelButtons}) {
         widget->setVisible(!symbol);
     }
-    for (QWidget* widget : std::initializer_list<QWidget*>{m_prefixLabel, m_prefix, m_footprintLabel, m_symbolFootprint, m_valueLabel,
+    for (QWidget* widget : std::initializer_list<QWidget*>{m_prefixLabel, m_prefix, m_footprintLabel, m_symbolFootprint, m_chooseFootprint,
+                                                           m_partState, m_valueLabel,
                                                            m_value, m_graphicsLabel, m_graphics, m_graphicsButtons}) {
         widget->setVisible(symbol);
     }
@@ -369,6 +406,18 @@ void LibraryEditor::setKind(Kind kind) {
     refreshList();
 }
 
+void LibraryEditor::setGrouping(Grouping grouping) {
+    m_grouping = grouping;
+    m_groupBox->setCurrentIndex(static_cast<int>(grouping));
+    m_listedFootprints = m_listedSymbols = 0;
+    refreshList();
+}
+
+void LibraryEditor::setModelsOnly(bool only) {
+    m_modelsOnly = only;
+    setKind(Kind::Footprint);
+}
+
 void LibraryEditor::refreshList() {
     // Nothing to do while the libraries are what the list shows.
     if (m_listedFootprints == m_session.library.size() && m_listedSymbols == m_session.symbols.size()) {
@@ -377,42 +426,166 @@ void LibraryEditor::refreshList() {
     m_listedFootprints = m_session.library.size();
     m_listedSymbols = m_session.symbols.size();
     const QStringList words = m_filter->text().toLower().split(' ', Qt::SkipEmptyParts);
-    const auto matches = [&](const std::string& name) {
-        const QString lower = QString::fromStdString(name).toLower();
+    const auto matches = [&](const std::string& name, const std::string& group) {
+        const QString lower = QString::fromStdString(name + " " + group).toLower();
         return std::all_of(words.begin(), words.end(), [&](const QString& word) { return lower.contains(word); });
     };
-    m_list->clear();
+    // The parts that match, group by group; the user's own parts come first in each.
+    struct Entry {
+        std::string name;
+        bool own = false;
+    };
+    std::map<std::string, std::vector<Entry>> groups;
     int total = 0;
-    QFont bold = m_list->font();
-    bold.setBold(true);
-    const auto list = [&](const std::string& name, bool own) {
-        if (!matches(name)) {
+    const auto list = [&](const std::string& name, const std::string& category, const std::string& library, bool own) {
+        const std::string group = m_grouping == Grouping::Category ? category : m_grouping == Grouping::Library ? library : std::string();
+        if (!matches(name, group)) {
             return;
         }
-        if (++total <= kListLimit) {
-            auto* item = new QListWidgetItem(QString::fromStdString(name), m_list);
-            item->setData(Qt::UserRole, QString::fromStdString(name));
-            if (own) {
-                item->setFont(bold);  // the user's own parts stand out and come first
-            }
-        }
+        ++total;
+        std::vector<Entry>& entries = groups[group];
+        entries.insert(own ? std::find_if(entries.begin(), entries.end(), [](const Entry& entry) { return !entry.own; }) : entries.end(), {name, own});
     };
     if (m_kind == Kind::Footprint) {
-        for (const std::string& name : m_session.ownFootprints) {
-            if (m_session.library.count(name)) list(name, true);
-        }
         for (const auto& [name, part] : m_session.library) {
-            if (!m_session.ownFootprints.count(name)) list(name, false);
+            if (!m_modelsOnly || ctrlboard::core::hasModel(part)) {
+                list(name, ctrlboard::core::footprintCategory(part), m_session.libraryOfFootprint(name), m_session.ownFootprints.count(name) > 0);
+            }
         }
     } else {
-        for (const std::string& name : m_session.ownSymbols) {
-            if (m_session.symbols.count(name)) list(name, true);
-        }
         for (const auto& [name, part] : m_session.symbols) {
-            if (!m_session.ownSymbols.count(name)) list(name, false);
+            list(name, ctrlboard::core::symbolCategory(part), m_session.libraryOfSymbol(name), m_session.ownSymbols.count(name) > 0);
         }
     }
-    m_count->setText(total > kListLimit ? tr("%1 parts, the first %2 shown").arg(total).arg(kListLimit) : tr("%1 parts").arg(total));
+
+    m_tree->clear();
+    QFont bold = m_tree->font();
+    bold.setBold(true);
+    int shown = 0;
+    for (const auto& [group, entries] : groups) {
+        QTreeWidgetItem* parent = nullptr;
+        if (m_grouping != Grouping::None) {
+            // The categories the program knows are named in the language of the window.
+            const QString name = m_grouping == Grouping::Category ? tr(group.c_str()) : QString::fromStdString(group);
+            parent = new QTreeWidgetItem(m_tree, {QStringLiteral("%1  (%2)").arg(name).arg(entries.size())});
+            parent->setFlags(Qt::ItemIsEnabled);
+            parent->setData(0, Qt::UserRole + 1, QString::fromStdString(group));
+        }
+        for (const Entry& entry : entries) {
+            // Folded groups hold all their parts; one long list is cut short.
+            if (++shown > kListLimit && !parent) {
+                break;
+            }
+            auto* item = parent ? new QTreeWidgetItem(parent) : new QTreeWidgetItem(m_tree);
+            item->setText(0, QString::fromStdString(entry.name));
+            item->setData(0, Qt::UserRole, QString::fromStdString(entry.name));
+            if (entry.own) {
+                item->setFont(0, bold);  // the user's own parts stand out
+            }
+        }
+    }
+    // A search opens the groups it found something in; a few groups are open anyway.
+    if (!words.isEmpty() || total <= 60) {
+        m_tree->expandAll();
+    }
+    const QString what = m_modelsOnly ? tr("%1 footprints with a 3D model") : tr("%1 parts");
+    m_count->setText(total > kListLimit && m_grouping == Grouping::None ? tr("%1 parts, the first %2 shown").arg(total).arg(kListLimit)
+                     : m_grouping == Grouping::None ? what.arg(total) : what.arg(total) + QStringLiteral(" · ") + tr("%1 groups").arg(groups.size()));
+}
+
+// The symbol as a whole part: is its footprint there, do pins and pads fit, is there a 3D model.
+QString LibraryEditor::partState() const { return m_partState->text(); }
+
+void LibraryEditor::showPartState() {
+    if (m_kind != Kind::Symbol) {
+        m_partState->clear();
+        return;
+    }
+    const std::string name = m_symbolFootprint->text().trimmed().toStdString();
+    const auto found = m_session.library.find(name);
+    const QString category = QString::fromStdString(ctrlboard::core::symbolCategory(m_symbol));
+    if (name.empty()) {
+        m_partState->setText(tr("Category: %1. The part has no footprint yet: choose one, so it can go on a board.").arg(category));
+        return;
+    }
+    if (found == m_session.library.end()) {
+        m_partState->setText(tr("Category: %1. The footprint %2 is not in the libraries.").arg(category, QString::fromStdString(name)));
+        return;
+    }
+    const ctrlboard::core::PartFit fit = ctrlboard::core::partFit(m_symbol, found->second);
+    QStringList lines = {tr("Category: %1. Footprint: %2 pads, %3.")
+                             .arg(category)
+                             .arg(found->second.pads.size())
+                             .arg(QString::fromStdString(ctrlboard::core::footprintCategory(found->second)))};
+    if (!fit.fits()) {
+        QStringList pins;
+        for (const std::string& pin : fit.pinsWithoutPad) {
+            pins << QString::fromStdString(pin);
+        }
+        lines << tr("Pins without a pad: %1.").arg(pins.join(QStringLiteral(", ")));
+    } else {
+        lines << tr("Every pin has its pad.");
+    }
+    lines << (ctrlboard::core::hasModel(found->second) ? tr("3D model: yes.") : tr("3D model: none, the part will not be drawn in 3D."));
+    m_partState->setText(lines.join(QStringLiteral(" ")));
+}
+
+QString LibraryEditor::chooseFootprint(const QString& current) {
+    QDialog dialog(this);
+    dialog.setWindowTitle(tr("Choose a Footprint"));
+    dialog.resize(460, 600);
+    auto* layout = new QVBoxLayout(&dialog);
+    auto* filter = new QLineEdit(&dialog);
+    filter->setPlaceholderText(tr("Search"));
+    auto* tree = new QTreeWidget(&dialog);
+    tree->setHeaderLabels({tr("Footprint"), tr("Pads"), tr("3D")});
+    tree->header()->setSectionResizeMode(0, QHeaderView::Stretch);
+    auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
+    layout->addWidget(filter);
+    layout->addWidget(tree, 1);
+    layout->addWidget(buttons);
+    const auto fill = [&] {
+        const QStringList words = filter->text().toLower().split(' ', Qt::SkipEmptyParts);
+        tree->clear();
+        std::map<std::string, QTreeWidgetItem*> groups;
+        int shown = 0;
+        for (const auto& [name, part] : m_session.library) {
+            const std::string category = ctrlboard::core::footprintCategory(part);
+            const QString lower = QString::fromStdString(name + " " + category).toLower();
+            if (!std::all_of(words.begin(), words.end(), [&](const QString& word) { return lower.contains(word); }) || ++shown > kListLimit) {
+                continue;
+            }
+            QTreeWidgetItem*& group = groups[category];
+            if (!group) {
+                group = new QTreeWidgetItem(tree, {tr(category.c_str())});
+                group->setFlags(Qt::ItemIsEnabled);
+            }
+            auto* item = new QTreeWidgetItem(group, {QString::fromStdString(name), QString::number(part.pads.size()),
+                                                     ctrlboard::core::hasModel(part) ? tr("yes") : QString()});
+            item->setData(0, Qt::UserRole, QString::fromStdString(name));
+            if (QString::fromStdString(name) == current) {
+                tree->setCurrentItem(item);
+            }
+        }
+        if (!words.isEmpty() || shown <= 60) {
+            tree->expandAll();
+        } else if (tree->currentItem()) {
+            tree->currentItem()->parent()->setExpanded(true);
+        }
+    };
+    fill();
+    connect(filter, &QLineEdit::textChanged, &dialog, fill);
+    connect(tree, &QTreeWidget::itemDoubleClicked, &dialog, [&](QTreeWidgetItem* item) {
+        if (!item->data(0, Qt::UserRole).toString().isEmpty()) {
+            dialog.accept();
+        }
+    });
+    connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
+    connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+    if (dialog.exec() != QDialog::Accepted || !tree->currentItem()) {
+        return {};
+    }
+    return tree->currentItem()->data(0, Qt::UserRole).toString();
 }
 
 void LibraryEditor::fit() { m_canvas->fit(); }
@@ -470,6 +643,7 @@ void LibraryEditor::loadPart() {
         m_value->setText(QString::fromStdString(m_symbol.value));
     }
     m_loading = false;
+    showPartState();
     fillRows();
     fillGraphics();
     fillFields();

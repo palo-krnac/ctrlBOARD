@@ -19,6 +19,29 @@ std::map<std::string, Footprint> basicFootprints();
 // point, each with its footprint from basicFootprints.
 std::map<std::string, SymbolDef> basicSymbols();
 
+// ---- categories ---------------------------------------------------------------
+// Every part of a library belongs to a category, so thousands of them can be
+// looked through: the field "category" of the part when it has one, otherwise
+// worked out from what the part is.
+//
+// Of a symbol, by the letters its references start with: "Resistors",
+// "Capacitors", "Integrated circuits", "Connectors"...
+std::string symbolCategory(const SymbolDef& symbol);
+// Of a footprint, by its name: "Resistors", "IC packages", "Connectors",
+// "Modules"... The same category holds its 3D model.
+std::string footprintCategory(const Footprint& footprint);
+// Whether a footprint has a 3D model, in the part itself or in a model file.
+inline bool hasModel(const Footprint& footprint) { return footprint.model != nullptr || !footprint.modelName.empty(); }
+
+// How a symbol and a footprint fit as one part: pins of the symbol that have
+// no pad of that number, and pads no pin stands for.
+struct PartFit {
+    std::vector<std::string> pinsWithoutPad;
+    std::vector<std::string> padsWithoutPin;
+    bool fits() const { return pinsWithoutPad.empty(); }
+};
+PartFit partFit(const SymbolDef& symbol, const Footprint& footprint);
+
 // A QFN footprint worked out from its name in the usual form
 // "QFN-32-1EP_5x5mm_P0.5mm_EP3.45x3.45mm" (also WQFN, VQFN, UQFN, DFN is
 // not covered). Returns false when the name is not of that form.

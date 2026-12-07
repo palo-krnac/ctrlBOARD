@@ -12,7 +12,7 @@ class QComboBox;
 class QDoubleSpinBox;
 class QLabel;
 class QLineEdit;
-class QListWidget;
+class QTreeWidget;
 class QPushButton;
 class QTableWidget;
 class PartCanvas;
@@ -31,6 +31,19 @@ public:
 
     // Where the user's own parts are kept.
     static QString ownLibraryPath();
+
+    // How the list is grouped, and what it lists.
+    enum class Grouping { Category, Library, None };
+    Grouping grouping() const { return m_grouping; }
+    void setGrouping(Grouping grouping);
+    // Footprints only: list those with a 3D model, to look through the models by category.
+    void setModelsOnly(bool only);
+    bool modelsOnly() const { return m_modelsOnly; }
+    QTreeWidget* tree() const { return m_tree; }
+    // What the symbol being edited is as a part: its footprint, the fit of pins and pads, the 3D model.
+    QString partState() const;
+    // Asks for a footprint from the libraries, listed by category. Empty when none was chosen.
+    QString chooseFootprint(const QString& current);
 
     Kind kind() const { return m_kind; }
     void setKind(Kind kind);
@@ -72,6 +85,7 @@ private:
     void fillGraphics();
     void fillFields();
     void markChanged();
+    void showPartState();
     void askPattern();
     void askBox();
 
@@ -85,7 +99,12 @@ private:
 
     QComboBox* m_kindBox = nullptr;
     QLineEdit* m_filter = nullptr;
-    QListWidget* m_list = nullptr;
+    QTreeWidget* m_tree = nullptr;
+    QComboBox* m_groupBox = nullptr;
+    QLabel* m_partState = nullptr;
+    QPushButton* m_chooseFootprint = nullptr;
+    Grouping m_grouping = Grouping::Category;
+    bool m_modelsOnly = false;
     QLabel* m_count = nullptr;
     PartCanvas* m_canvas = nullptr;
     QLineEdit* m_name = nullptr;

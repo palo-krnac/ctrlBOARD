@@ -1,5 +1,9 @@
 #include "ctrlboard/core/BasicLibrary.h"
 
+#include <set>
+
+#include <cctype>
+
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -256,6 +260,115 @@ std::map<std::string, SymbolDef> basicSymbols() {
     }
     add(makeBoxSymbol("TestPoint", "TP", {{"1", "", "right"}}), "TestPoint_Pad_D1.0mm");
     return symbols;
+}
+
+// ---- categories ---------------------------------------------------------------
+
+namespace {
+
+std::string upperCase(std::string text) {
+    for (char& c : text) {
+        c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
+    }
+    return text;
+}
+
+bool startsWith(const std::string& text, const char* start) { return text.rfind(start, 0) == 0; }
+
+std::string ownCategory(const std::map<std::string, std::string>& fields) {
+    const auto found = fields.find("category");
+    return found == fields.end() ? std::string() : found->second;
+}
+
+}  // namespace
+
+std::string symbolCategory(const SymbolDef& symbol) {
+    const std::string own = ownCategory(symbol.fields);
+    if (!own.empty()) {
+        return own;
+    }
+    if (symbol.power) {
+        return "Power symbols";
+    }
+    const std::string prefix = upperCase(symbol.prefix);
+    static const std::pair<const char*, const char*> known[] = {
+        {"R", "Resistors"},       {"RV", "Resistors"},     {"RN", "Resistors"},   {"C", "Capacitors"},
+        {"L", "Inductors"},       {"FB", "Inductors"},     {"T", "Transformers"}, {"TR", "Transformers"},
+        {"D", "Diodes"},          {"LED", "Diodes"},       {"V", "Diodes"},       {"GDT", "Diodes"},
+        {"Q", "Transistors"},     {"U", "Integrated circuits"}, {"IC", "Integrated circuits"},
+        {"J", "Connectors"},      {"P", "Connectors"},     {"CON", "Connectors"}, {"X", "Connectors"},
+        {"SW", "Switches and relays"}, {"S", "Switches and relays"}, {"K", "Switches and relays"}, {"RE", "Switches and relays"},
+        {"Y", "Crystals"},        {"F", "Fuses"},          {"BT", "Power"},       {"PS", "Power"},
+        {"MODULE", "Modules"},    {"M", "Modules"},        {"ANT", "Antennas"},   {"AE", "Antennas"},
+        {"TP", "Test points and marks"}, {"JP", "Test points and marks"}, {"H", "Test points and marks"},
+        {"#G", "Test points and marks"}, {"MK", "Test points and marks"}};
+    for (const auto& [letters, category] : known) {
+        if (prefix == letters) {
+            return category;
+        }
+    }
+    return "Other";
+}
+
+std::string footprintCategory(const Footprint& footprint) {
+    const std::string own = ownCategory(footprint.fields);
+    if (!own.empty()) {
+        return own;
+    }
+    const std::string name = upperCase(footprint.name);
+    // The first that fits; the longer and rarer starts come before the short ones.
+    static const std::pair<const char*, const char*> known[] = {
+        {"PINHEADER", "Connectors"}, {"PINSOCKET", "Connectors"}, {"CONN", "Connectors"}, {"USB", "Connectors"},
+        {"JST", "Connectors"},       {"HIROSE", "Connectors"},    {"FPC", "Connectors"},  {"RJ", "Connectors"},
+        {"SMA", "Connectors"},       {"SMB", "Connectors"},       {"MOLEX", "Connectors"}, {"TERMINAL", "Connectors"},
+        {"J_", "Connectors"},        {"ESP", "Modules"},          {"RPI", "Modules"},     {"RASPI", "Modules"},
+        {"CM", "Modules"},           {"MODULE", "Modules"},       {"CRYSTAL", "Crystals"}, {"OSC", "Crystals"},
+        {"LED", "Diodes"},           {"SOD", "Diodes"},           {"D_", "Diodes"},       {"DIODE", "Diodes"},
+        {"FUSE", "Fuses"},           {"TESTPOINT", "Test points and marks"}, {"TP", "Test points and marks"},
+        {"MOUNTINGHOLE", "Test points and marks"}, {"LOGO", "Test points and marks"}, {"FIDUCIAL", "Test points and marks"},
+        {"SW_", "Switches and relays"}, {"TS", "Switches and relays"}, {"RELAY", "Switches and relays"},
+        {"SOT", "Transistor packages"}, {"TSOT", "Transistor packages"}, {"TO-", "Transistor packages"}, {"TO_", "Transistor packages"},
+        {"DPAK", "Transistor packages"},
+        {"QFN", "IC packages"},      {"VQFN", "IC packages"},     {"WQFN", "IC packages"}, {"UQFN", "IC packages"},
+        {"DFN", "IC packages"},      {"WSON", "IC packages"},     {"SOIC", "IC packages"}, {"ESOIC", "IC packages"},
+        {"SOP", "IC packages"},      {"SSOP", "IC packages"},     {"TSSOP", "IC packages"}, {"MSOP", "IC packages"},
+        {"HSOP", "IC packages"},     {"HTSSOP", "IC packages"},   {"SO-", "IC packages"}, {"SO_", "IC packages"},
+        {"QFP", "IC packages"},      {"LQFP", "IC packages"},     {"TQFP", "IC packages"}, {"BGA", "IC packages"},
+        {"LGA", "IC packages"},      {"DIP", "IC packages"},      {"TEXAS", "IC packages"}, {"INFINEON", "IC packages"},
+        {"CP_", "Capacitors"},       {"C_", "Capacitors"},        {"R_", "Resistors"},    {"L_", "Inductors"},
+        {"T_", "Transformers"},      {"WE-", "Inductors"},        {"WE_", "Inductors"}};
+    for (const auto& [start, category] : known) {
+        if (startsWith(name, start)) {
+            return category;
+        }
+    }
+    return "Other";
+}
+
+PartFit partFit(const SymbolDef& symbol, const Footprint& footprint) {
+    PartFit fit;
+    std::set<std::string> pads, stoodFor;
+    for (const Pad& pad : footprint.pads) {
+        if (pad.type != PadType::Mechanical && !pad.name.empty()) {
+            pads.insert(pad.name);
+        }
+    }
+    for (const SymbolPin& pin : symbol.pins) {
+        // One pin can stand for several pads: "[1-3,7]".
+        for (const std::string& pad : expandPinNumber(pin.number)) {
+            if (pads.count(pad)) {
+                stoodFor.insert(pad);
+            } else {
+                fit.pinsWithoutPad.push_back(pad);
+            }
+        }
+    }
+    for (const std::string& pad : pads) {
+        if (!stoodFor.count(pad)) {
+            fit.padsWithoutPin.push_back(pad);
+        }
+    }
+    return fit;
 }
 
 }  // namespace ctrlboard::core

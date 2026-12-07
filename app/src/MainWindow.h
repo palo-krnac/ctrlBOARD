@@ -77,6 +77,8 @@ private:
     void askText(ctrlboard::core::Point at);
     void placePower();
     void editSheet();
+    void readLibraries();
+    void editLibraryFolders();
     void askSheet(ctrlboard::core::Point at);
     void askSheetPin(int box, ctrlboard::core::Point at);
     void buildSchematicTools(QToolBar* bar);

@@ -317,6 +317,36 @@ TEST_CASE("The sheet, its frame, notes and buses through the MCP tools") {
     REQUIRE(svg.find(">Divider<") != std::string::npos);
 }
 
+TEST_CASE("The library is looked through by category, and a part is a symbol with its footprint and model") {
+    Server server;
+    const json categories = call(server, "library_categories");
+    REQUIRE(categories["parts"]["Resistors"].get<int>() >= 1);
+    REQUIRE(categories["footprints"]["Resistors"].get<int>() >= 1);
+    REQUIRE(categories["footprints"]["IC packages"].get<int>() >= 1);
+    REQUIRE(categories["libraries"]["ctrlBOARD"].get<int>() >= 2);
+
+    const json resistors = call(server, "library_list", {{"category", "Resistors"}, {"limit", 500}});
+    REQUIRE(resistors["total"].get<int>() == categories["footprints"]["Resistors"].get<int>());
+    for (const json& footprint : resistors["footprints"]) {
+        REQUIRE(footprint["category"] == "Resistors");
+        REQUIRE(footprint["name"].get<std::string>().rfind("R_", 0) == 0);
+    }
+    REQUIRE(call(server, "symbol_list", {{"category", "Capacitors"}})["symbols"][0]["category"] == "Capacitors");
+
+    // The built-in resistor names no footprint; with one it fits, though that footprint has no 3D model.
+    json part = call(server, "part_info", {{"symbol", "R"}});
+    REQUIRE(part["category"] == "Resistors");
+    REQUIRE(part["complete"] == false);
+    call(server, "symbol_define", {{"name", "AMP"}, {"footprint", "SOT-23"}, {"fields", {{"category", "Amplifiers"}}},
+                                    {"pins", {{{"number", "1"}, {"name", "IN"}}, {{"number", "2"}, {"name", "OUT"}},
+                                              {{"number", "3"}, {"name", "GND"}}, {{"number", "9"}, {"name", "NC"}}}}});
+    part = call(server, "part_info", {{"symbol", "AMP"}});
+    REQUIRE(part["category"] == "Amplifiers");
+    REQUIRE(part["pins_without_pad"] == json::array({"9"}));
+    REQUIRE(part["complete"] == false);
+    callExpectingToolError(server, "part_info", {{"symbol", "nothing"}});
+}
+
 TEST_CASE("Rules, net classes and the weight of findings through the MCP tools") {
     Server server;
     call(server, "board_new", {{"name", "rules"}, {"width", 30}, {"height", 20}});
