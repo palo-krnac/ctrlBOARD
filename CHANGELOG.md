@@ -4,6 +4,10 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ## Nevydané
 
+- Rámik schémy a editor rámika: list má rohovú pečiatku s poľami (názov, číslo, revízia, dátum, autor, firma),
+  papier A5 až A0 alebo podľa kresby, na šírku aj na výšku, zóny po obvode. Rámiky „ctrlBOARD“,
+  „ctrlBOARD full“ a „None“; vlastné rámiky sa kreslia v okne List a rámik (čiary a texty pečiatky
+  s náhľadom), ukladajú medzi moje alebo do súboru `.ctrlframe`. MCP: `sch_sheet`.
 - Editor schémy: zvislý panel nástrojov vľavo (výber, súčiastka, napájacia značka, vodič, zbernica, meno
   spoja, nezapojený vývod, text, otočiť, zrkadliť, kopírovať, vložiť, zmazať, kontrola, prenos na dosku).
 - Schéma: zbernice (modré, bez signálu), poznámky na liste, značky nezapojeného vývodu; výber oknom,

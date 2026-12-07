@@ -189,7 +189,8 @@ Zatiaľ nič z tohto nie je hotové, pokiaľ to nie je výslovne napísané.
    pravouhlé vodiče pri posune. **Hotové.** Zbernica je zatiaľ len kresba: signály sa do nej nezapájajú
    menom `D[0..7]`, to príde s hierarchickými listami.
 3. **Rámik schémy a editor rámika** – rohová pečiatka s poliami (názov, číslo, revízia, dátum, autor),
-   vlastné rámiky.
+   vlastné rámiky. **Hotové**: okno List a rámik (tlačidlo v paneli schémy), rámiky ako súbory `.ctrlframe`
+   v priečinku používateľa, papier A5–A0, zóny. Chýba: logo ako obrázok, číslovanie listov (príde s bodom 4).
 4. **Hierarchické listy** – list v liste, vývody listu, viac listov v projekte.
 5. **Nastavenie dosky a pravidlá** – všetky pravidlá na jednom mieste (medzery, šírky, prekovy, otvory,
    okraj, triedy spojov), úplná kontrola DRC so zoznamom hlásení a ich závažnosťou.
