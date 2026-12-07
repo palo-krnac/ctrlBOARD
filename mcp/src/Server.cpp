@@ -262,6 +262,15 @@ struct Server::Impl {
     std::unique_ptr<Session> owned;
     Session& session;
     Board& board;
+    // The sheet the sch_ tools work on: the boxes to go through from the top sheet.
+    std::vector<int> sheetPath;
+    Schematic& sch() {
+        if (Schematic* sheet = board.schematic.sheetAt(sheetPath)) {
+            return *sheet;
+        }
+        sheetPath.clear();  // the sheet is gone, for example after an undo
+        return board.schematic;
+    }
     std::map<std::string, Footprint>& library;
     std::map<std::string, SymbolDef>& symbols;
     std::map<std::string, Tool> tools;
@@ -524,6 +533,7 @@ struct Server::Impl {
                 fresh.setRectangularOutline(length(args, "width"), length(args, "height"));
                 if (args.contains("thickness")) fresh.thickness = length(args, "thickness");
                 board = fresh;
+                sheetPath.clear();
                 return summary();
             }});
 
@@ -531,6 +541,7 @@ struct Server::Impl {
             {{"path", str("Path of the file")}}, {"path"}, true, [this](const json& args) {
                 try {
                     board = io::loadBoard(text(args, "path"));
+                    sheetPath.clear();
                 } catch (const std::exception& error) {
                     throw ToolError(error.what());
                 }
@@ -1297,11 +1308,13 @@ struct Server::Impl {
                 if (found == symbols.end()) {
                     throw ToolError("There is no symbol '" + text(args, "symbol") + "'. Use symbol_list, symbol_define or symbol_import_kicad.");
                 }
-                Schematic& schematic = board.schematic;
+                Schematic& schematic = sch();
                 SchSymbol symbol;
                 symbol.symbol = found->second;
-                symbol.reference = text(args, "reference", schematic.nextReference(symbol.symbol.prefix));
-                if (symbol.reference.empty() || (!symbol.symbol.power && schematic.findSymbol(symbol.reference) >= 0)) {
+                // References are counted over all sheets.
+                const Schematic all = flattenSchematic(board.schematic);
+                symbol.reference = text(args, "reference", all.nextReference(symbol.symbol.prefix));
+                if (symbol.reference.empty() || (!symbol.symbol.power && all.findSymbol(symbol.reference) >= 0)) {
                     throw ToolError("The reference '" + symbol.reference + "' is empty or already used");
                 }
                 symbol.footprint = symbol.symbol.footprint;
@@ -1333,7 +1346,7 @@ struct Server::Impl {
                 if (args.contains("y")) symbol.position.y = schPoint(0, number(args, "y")).y;
                 if (args.contains("new_reference")) {
                     const std::string name = text(args, "new_reference");
-                    if (name.empty() || (name != symbol.reference && board.schematic.findSymbol(name) >= 0)) {
+                    if (name.empty() || (name != symbol.reference && flattenSchematic(board.schematic).findSymbol(name) >= 0)) {
                         throw ToolError("The reference '" + name + "' is empty or already used");
                     }
                     symbol.reference = name;
@@ -1346,7 +1359,7 @@ struct Server::Impl {
             {{"reference", str("Reference of the part")}}, {"reference"}, true, [this](const json& args) {
                 const std::string reference = text(args, "reference");
                 schSymbolOf(reference);
-                board.schematic.symbols.erase(board.schematic.symbols.begin() + board.schematic.findSymbol(reference));
+                sch().symbols.erase(sch().symbols.begin() + sch().findSymbol(reference));
                 return json{{"removed", reference}};
             }});
 
@@ -1371,7 +1384,7 @@ struct Server::Impl {
                 int added = 0;
                 for (std::size_t i = 1; i < path.size(); ++i) {
                     if (!(path[i - 1] == path[i])) {
-                        board.schematic.wires.push_back({path[i - 1], path[i], bus});
+                        sch().wires.push_back({path[i - 1], path[i], bus});
                         ++added;
                     }
                 }
@@ -1386,8 +1399,8 @@ struct Server::Impl {
                 if (net.empty()) {
                     throw ParamError("'net' must not be empty");
                 }
-                board.schematic.labels.push_back({net, schPoint(number(args, "x"), number(args, "y"))});
-                return json{{"labels", board.schematic.labels.size()}};
+                sch().labels.push_back({net, schPoint(number(args, "x"), number(args, "y"))});
+                return json{{"labels", sch().labels.size()}};
             }});
 
         add("sch_text", {"Write a note on the sheet: a title of a block, a remark. It has no part in the nets.",
@@ -1403,8 +1416,8 @@ struct Server::Impl {
                 note.at = schPoint(number(args, "x"), number(args, "y"));
                 note.size = fromMm(std::clamp(number(args, "size", 1.8), 0.5, 20.0));
                 note.rotation = static_cast<int>(number(args, "rotation", 0)) == 90 ? 90 : 0;
-                board.schematic.texts.push_back(note);
-                return json{{"texts", board.schematic.texts.size()}};
+                sch().texts.push_back(note);
+                return json{{"texts", sch().texts.size()}};
             }});
 
         add("sch_no_connect", {"Mark pins that are left open on purpose, so the check does not report them. "
@@ -1414,7 +1427,7 @@ struct Server::Impl {
                 if (!args["pins"].is_array()) {
                     throw ParamError("'pins' must be a list of texts such as \"U1.28\"");
                 }
-                Schematic& schematic = board.schematic;
+                Schematic& schematic = sch();
                 int marked = 0;
                 for (const json& entry : args["pins"]) {
                     const std::string full = entry.is_string() ? entry.get<std::string>() : std::string();
@@ -1441,6 +1454,104 @@ struct Server::Impl {
                 return json{{"marked", marked}, {"no_connects", schematic.noConnects.size()}};
             }});
 
+        add("sch_sheet_add", {"Put a box on the current sheet that stands for another sheet drawn on a page of its own "
+                              "(a sheet in a sheet). Its pins carry signals in and out: outside, wire to the pin; inside "
+                              "the new sheet, put a net name (sch_label) with the same text as the pin. Net names are "
+                              "known on their own sheet only, power symbols everywhere. Go into the sheet with sch_sheet_enter.",
+            {{"name", str("Name of the sheet, for example power")},
+             {"x", num("X of the lower left corner of the box in mm")}, {"y", num("Y of the lower left corner in mm")},
+             {"width", num("Width of the box in mm. Default 40.64.")}, {"height", num("Height in mm. Default: room for the pins, at least 25.4.")},
+             {"pins", {{"type", "array"}, {"description", "Pins: [{name, side}] with side left (default), right, top or bottom. "
+                                                         "They are spread along their side 2.54 mm apart, from the top or from the left; "
+                                                         "'at' gives the distance in mm from the top or left corner instead."},
+                       {"items", {{"type", "object"}}}}}},
+            {"name", "x", "y"}, true, [this](const json& args) {
+                Schematic& schematic = sch();
+                SchSheetBox box;
+                box.name = text(args, "name");
+                if (box.name.empty() || box.name.find('/') != std::string::npos) {
+                    throw ToolError("The name of a sheet must not be empty or hold '/'");
+                }
+                for (const SchSheetBox& other : schematic.boxes) {
+                    if (other.name == box.name) {
+                        throw ToolError("This sheet already has a sheet '" + box.name + "'");
+                    }
+                }
+                box.position = schPoint(number(args, "x"), number(args, "y"));
+                const json pins = args.value("pins", json::array());
+                int perSide[4] = {0, 0, 0, 0};
+                const auto sideOf = [](const json& pin) {
+                    const std::string side = pin.value("side", std::string("left"));
+                    return side == "right" ? 1 : side == "top" ? 2 : side == "bottom" ? 3 : 0;
+                };
+                for (const json& pin : pins) {
+                    ++perSide[sideOf(pin)];
+                }
+                const Coord grid = kSchematicGrid;
+                box.width = std::max(args.contains("width") ? schPoint(number(args, "width"), 0).x : 16 * grid,
+                                     (std::max(perSide[2], perSide[3]) + 1) * grid);
+                box.height = std::max(args.contains("height") ? schPoint(number(args, "height"), 0).x : 10 * grid,
+                                      (std::max(perSide[0], perSide[1]) + 1) * grid);
+                int next[4] = {1, 1, 1, 1};
+                for (const json& pin : pins) {
+                    if (!pin.is_object() || !pin.contains("name") || !pin["name"].is_string() || pin["name"].get<std::string>().empty()) {
+                        throw ParamError("each pin needs a 'name'");
+                    }
+                    const int side = sideOf(pin);
+                    const Coord along = pin.contains("at") && pin["at"].is_number() ? schPoint(pin["at"].get<double>(), 0).x : next[side]++ * grid;
+                    SheetPin made;
+                    made.name = pin["name"].get<std::string>();
+                    made.at = side == 0   ? Point{box.position.x, box.position.y + box.height - along}
+                              : side == 1 ? Point{box.position.x + box.width, box.position.y + box.height - along}
+                              : side == 2 ? Point{box.position.x + along, box.position.y + box.height}
+                                          : Point{box.position.x + along, box.position.y};
+                    for (const SheetPin& other : box.pins) {
+                        if (other.name == made.name) {
+                            throw ToolError("The pin '" + made.name + "' is there twice");
+                        }
+                    }
+                    box.pins.push_back(made);
+                }
+                schematic.addSheet(box);
+                json made = json::array();
+                for (const SheetPin& pin : box.pins) {
+                    made.push_back({{"name", pin.name}, {"at", mmPoint(pin.at)}});
+                }
+                const std::string here = sheetPathName(board.schematic, sheetPath);
+                return json{{"sheet", (here.empty() ? "" : here + "/") + box.name}, {"pins", made},
+                            {"width", toMm(box.width)}, {"height", toMm(box.height)}};
+            }});
+
+        add("sch_sheet_enter", {"Choose the sheet the sch_ tools work on. The top sheet is \"\"; a sheet inside is named by "
+                                "the boxes on the way to it, joined with '/', for example power or power/usb. sch_info "
+                                "tells where you are and lists all sheets.",
+            {{"sheet", str("\"\" for the top sheet, or a path such as power/usb")}},
+            {"sheet"}, false, [this](const json& args) {
+                const std::string wanted = text(args, "sheet");
+                for (const std::vector<int>& path : sheetPaths(board.schematic)) {
+                    if (sheetPathName(board.schematic, path) == (wanted == "/" ? std::string() : wanted)) {
+                        sheetPath = path;
+                        const Schematic& sheet = sch();
+                        return json{{"sheet", wanted == "/" ? std::string() : wanted}, {"parts", sheet.symbols.size()}, {"sheets", sheet.boxes.size()}};
+                    }
+                }
+                throw ToolError("There is no sheet '" + wanted + "'. sch_info lists all sheets.");
+            }});
+
+        add("sch_sheet_remove", {"Remove a box from the current sheet together with the sheet it stands for and everything on it.",
+            {{"name", str("Name of the sheet")}},
+            {"name"}, true, [this](const json& args) {
+                Schematic& schematic = sch();
+                const std::string name = text(args, "name");
+                for (std::size_t i = 0; i < schematic.boxes.size(); ++i) {
+                    if (schematic.boxes[i].name == name) {
+                        schematic.removeSheet(static_cast<int>(i));
+                        return json{{"sheets", schematic.boxes.size()}};
+                    }
+                }
+                throw ToolError("This sheet has no sheet '" + name + "'");
+            }});
+
         add("sch_sheet", {"Fill in the title block of the schematic sheet, choose the paper and the frame. Only what is "
                           "given changes. A frame is a name of a frame that comes with the program (\"ctrlBOARD\", "
                           "\"ctrlBOARD full\", \"None\") or an object that describes one: name, margin, gap, zones, "
@@ -1454,7 +1565,7 @@ struct Server::Impl {
              {"landscape", boolean("Wide (true, default) or tall sheet")},
              {"frame", json{{"description", "Name of a frame, or an object that describes one"}}}},
             {}, true, [this](const json& args) {
-                Schematic& schematic = board.schematic;
+                Schematic& schematic = sch();
                 SheetInfo sheet = schematic.sheet;
                 sheet.title = text(args, "title", sheet.title);
                 sheet.number = text(args, "number", sheet.number);
@@ -1535,10 +1646,10 @@ struct Server::Impl {
                 }
                 int added = 0;
                 for (Point at : places) {
-                    const bool there = std::any_of(board.schematic.labels.begin(), board.schematic.labels.end(),
+                    const bool there = std::any_of(sch().labels.begin(), sch().labels.end(),
                                                    [&](const SchLabel& label) { return label.net == net && label.at == at; });
                     if (!there) {
-                        board.schematic.labels.push_back({net, at});
+                        sch().labels.push_back({net, at});
                         ++added;
                     }
                 }
@@ -1550,7 +1661,7 @@ struct Server::Impl {
              {"labels", {{"type", "array"}, {"items", {{"type", "number"}}}, {"description", "Indices of labels"}}},
              {"all", boolean("Remove every wire and label")}},
             {}, true, [this](const json& args) {
-                Schematic& schematic = board.schematic;
+                Schematic& schematic = sch();
                 const std::size_t before = schematic.wires.size() + schematic.labels.size();
                 if (args.value("all", false)) {
                     schematic.wires.clear();
@@ -1582,7 +1693,7 @@ struct Server::Impl {
         add("sch_info", {"The schematic: parts with their pin positions, wires, labels, the nets worked out "
                          "from them and the problems found (unconnected pins, parts without a footprint...).",
             json::object(), {}, false, [this](const json&) {
-                const Schematic& schematic = board.schematic;
+                const Schematic& schematic = sch();
                 json parts = json::array();
                 for (const SchSymbol& symbol : schematic.symbols) {
                     parts.push_back(symbolJson(symbol));
@@ -1595,7 +1706,8 @@ struct Server::Impl {
                 for (const SchLabel& label : schematic.labels) {
                     labels.push_back({{"net", label.net}, {"at", mmPoint(label.at)}});
                 }
-                const SchConnectivity connectivity = findSchematicNets(schematic);
+                // Nets and problems are those of the whole drawing, all sheets together.
+                const SchConnectivity connectivity = findSchematicNets(board.schematic);
                 json nets = json::array();
                 for (const SchNet& net : connectivity.nets) {
                     json pins = json::array();
@@ -1606,9 +1718,25 @@ struct Server::Impl {
                 }
                 json problems = json::array();
                 for (const SchProblem& problem : connectivity.problems) {
-                    problems.push_back({{"type", problem.type}, {"message", problem.message}, {"at", mmPoint(problem.at)}});
+                    json entry = {{"type", problem.type}, {"message", problem.message}, {"at", mmPoint(problem.at)}};
+                    if (!problem.sheet.empty()) entry["sheet"] = problem.sheet;
+                    problems.push_back(entry);
                 }
-                return json{{"parts", parts}, {"wires", wires}, {"labels", labels}, {"nets", nets}, {"problems", problems}};
+                json sheets = json::array();
+                for (const SchSheetBox& box : schematic.boxes) {
+                    json pins = json::array();
+                    for (const SheetPin& pin : box.pins) {
+                        pins.push_back({{"name", pin.name}, {"at", mmPoint(pin.at)}});
+                    }
+                    sheets.push_back({{"name", box.name}, {"at", mmPoint(box.position)}, {"width", toMm(box.width)},
+                                      {"height", toMm(box.height)}, {"pins", pins}});
+                }
+                json all = json::array();
+                for (const std::vector<int>& path : sheetPaths(board.schematic)) {
+                    all.push_back(sheetPathName(board.schematic, path));
+                }
+                return json{{"sheet", sheetPathName(board.schematic, sheetPath)}, {"all_sheets", all}, {"sheets", sheets},
+                            {"parts", parts}, {"wires", wires}, {"labels", labels}, {"nets", nets}, {"problems", problems}};
             }});
 
         add("sch_to_board", {"Bring the board in line with the schematic. New parts get their footprint from the "
@@ -1631,7 +1759,13 @@ struct Server::Impl {
              {"colours", {{"type", "string"}, {"enum", {"ctrlboard", "classic"}}, {"description", "Colours of the picture. Default ctrlboard."}}},
              {"font", str("Font of the texts. Default TGL 31034-1.")}},
             {}, false,
-            [this](const json& args) { return deliver(args, "svg", io::renderSchematicSvg(board.schematic, styleOf(args), board.name)); }});
+            [this](const json& args) {
+                // The sheet the sch_ tools are on, with its number among all sheets.
+                const Schematic& sheet = sch();
+                const std::vector<std::vector<int>> paths = sheetPaths(board.schematic);
+                const int number = static_cast<int>(std::find(paths.begin(), paths.end(), sheetPath) - paths.begin()) + 1;
+                return deliver(args, "svg", io::renderSchematicSvg(sheet, styleOf(args), board.name, number, static_cast<int>(paths.size())));
+            }});
 
         // ---- 3D: mechanical parts, dimensions, collisions ----
 
@@ -1891,11 +2025,11 @@ struct Server::Impl {
     }
 
     SchSymbol& schSymbolOf(const std::string& reference) {
-        const int index = board.schematic.findSymbol(reference);
+        const int index = sch().findSymbol(reference);
         if (index < 0) {
             throw ToolError("There is no part with the reference '" + reference + "' in the schematic");
         }
-        return board.schematic.symbols[index];
+        return sch().symbols[index];
     }
 
     json symbolJson(const SchSymbol& symbol) const {

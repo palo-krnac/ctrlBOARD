@@ -330,5 +330,18 @@
  "Frame from File": "Rámik zo súboru",
  "Frames (*.ctrlframe)": "Rámiky (*.ctrlframe)",
  "Frame to File": "Rámik do súboru",
- "The drawing is larger than the sheet: choose a larger paper.": "Kresba je väčšia ako list: zvoľ väčší papier."
+ "The drawing is larger than the sheet: choose a larger paper.": "Kresba je väčšia ako list: zvoľ väčší papier.",
+ "Add Sheet": "Pridať list",
+ "Sheet Pin": "Vývod listu",
+ "Up One Sheet": "O list vyššie",
+ "Sheet: <b>%1</b>": "List: <b>%1</b>",
+ "Name of the sheet:": "Názov listu:",
+ "Double-click the box to draw on the sheet %1.": "Dvojklikom na rámček sa dostaneš na list %1.",
+ "This sheet already has a sheet of that name, or the name holds a slash.": "Na tomto liste už list s takým názvom je, alebo názov obsahuje lomku.",
+ "Name of the pin:": "Názov vývodu:",
+ "Inside the sheet, a net name %1 is joined to this pin.": "Vnútri listu sa k tomuto vývodu pripojí meno spoja %1.",
+ "The box already has a pin of that name or a pin at this place.": "Rámček už má vývod s takým názvom alebo vývod na tomto mieste.",
+ "A sheet pin goes on the edge of a sheet box.": "Vývod listu patrí na okraj rámčeka listu.",
+ "Sheet: click where the lower left corner of its box goes.": "List: klikni tam, kde má byť ľavý dolný roh jeho rámčeka.",
+ "Sheet pin: click the edge of a sheet box.": "Vývod listu: klikni na okraj rámčeka listu."
 }

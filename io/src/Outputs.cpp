@@ -284,6 +284,10 @@ SchematicFrame schematicFrame(const Schematic& schematic) {
         include(text.rotation == 90 ? Point{text.at.x, text.at.y + length} : Point{text.at.x + length, text.at.y + text.size});
     }
     for (Point at : schematic.noConnects) include(at);
+    for (const SchSheetBox& box : schematic.boxes) {
+        include(box.position);
+        include({box.position.x + box.width, box.position.y + box.height + 3'000'000});  // and its name above
+    }
     if (minX > maxX) {
         minX = minY = 0;
         maxX = maxY = 50e6;
@@ -363,7 +367,7 @@ std::string bodyTint(const SchSymbol& symbol, const DrawingStyle& style) {
 
 }  // namespace
 
-std::string renderSchematicSvg(const Schematic& schematic, const DrawingStyle& style, const std::string& title) {
+std::string renderSchematicSvg(const Schematic& schematic, const DrawingStyle& style, const std::string& title, int sheetNumber, int sheetCount) {
     const SchematicFrame frame = schematicFrame(schematic);
     const double minX = frame.minX, minY = frame.minY, maxX = frame.maxX, maxY = frame.maxY;
     const auto X = [&](Coord x) { return number((static_cast<double>(x) - minX) / 1e6); };
@@ -431,7 +435,7 @@ std::string renderSchematicSvg(const Schematic& schematic, const DrawingStyle& s
         << zoneNames.str();
     if (sheet.blockWidth > 0 && sheet.blockHeight > 0) {
         for (const FrameText& text : sheet.texts) {
-            const std::string written = frameText(text.text, schematic.sheet, title);
+            const std::string written = frameText(text.text, schematic.sheet, title, sheetNumber, sheetCount);
             if (written.empty()) {
                 continue;
             }
@@ -441,6 +445,28 @@ std::string renderSchematicSvg(const Schematic& schematic, const DrawingStyle& s
         }
     }
     svg << "</g>\n";
+
+    // The sheets inside this one: a box with its name above and its pins named inside.
+    if (!schematic.boxes.empty()) {
+        svg << "<g id=\"sheets\" stroke=\"" << style.symbol << "\" stroke-width=\"0.35\" fill=\"" << style.symbolFill << "\" font-size=\"1.6\">\n";
+        for (const SchSheetBox& box : schematic.boxes) {
+            svg << "<rect rx=\"0.6\" x=\"" << X(box.position.x) << "\" y=\"" << Y(box.position.y + box.height) << "\" width=\"" << number(toMm(box.width))
+                << "\" height=\"" << number(toMm(box.height)) << "\"/>\n"
+                << "<text stroke=\"none\" fill=\"" << style.text << "\" font-size=\"2.2\" font-weight=\"bold\" x=\"" << X(box.position.x) << "\" y=\""
+                << Y(box.position.y + box.height + 800'000) << "\">" << xml(box.name) << "</text>\n";
+            for (const SheetPin& pin : box.pins) {
+                // The name is written inside the box, away from the edge the pin is on.
+                const bool right = pin.at.x >= box.position.x + box.width, left = pin.at.x <= box.position.x;
+                const bool top = !left && !right && pin.at.y >= box.position.y + box.height;
+                const Coord dx = left ? 1'200'000 : right ? -1'200'000 : 0;
+                const Coord dy = left || right ? -550'000 : top ? -2'200'000 : 1'000'000;
+                svg << "<circle stroke=\"none\" fill=\"" << style.pin << "\" cx=\"" << X(pin.at.x) << "\" cy=\"" << Y(pin.at.y) << "\" r=\"0.45\"/>\n"
+                    << "<text stroke=\"none\" fill=\"" << style.label << "\" text-anchor=\"" << (left ? "start" : right ? "end" : "middle") << "\" x=\""
+                    << X(pin.at.x + dx) << "\" y=\"" << Y(pin.at.y + dy) << "\">" << xml(pin.name) << "</text>\n";
+            }
+        }
+        svg << "</g>\n";
+    }
 
     svg << "<g id=\"wires\" stroke=\"" << style.wire << "\" stroke-width=\"0.3\" stroke-linecap=\"round\">\n";
     for (const SchWire& wire : schematic.wires) {

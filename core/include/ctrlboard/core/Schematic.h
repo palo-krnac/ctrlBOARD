@@ -144,7 +144,25 @@ std::pair<double, double> sheetSize(const SheetInfo& sheet);
 
 // A text of the title block with its ${...} replaced. `file` is the name of
 // the project; it is also the title when the sheet has none.
-std::string frameText(const std::string& text, const SheetInfo& sheet, const std::string& file);
+std::string frameText(const std::string& text, const SheetInfo& sheet, const std::string& file, int sheetNumber = 1, int sheetCount = 1);
+
+// ---- sheets in sheets ---------------------------------------------------------
+// A box on a sheet stands for another sheet drawn on its own page. Its pins
+// carry signals in and out: a pin is joined to what touches it on this sheet,
+// and to the net name with the same text inside the sheet of the box.
+struct SheetPin {
+    std::string name;
+    Point at;  // on the edge of the box, where a wire connects
+    bool operator==(const SheetPin&) const = default;
+};
+
+struct SchSheetBox {
+    std::string name;  // of the sheet; unique among the boxes of one sheet
+    Point position;    // lower left corner
+    Coord width = 16 * kSchematicGrid, height = 10 * kSchematicGrid;
+    std::vector<SheetPin> pins;
+    bool operator==(const SchSheetBox&) const = default;
+};
 
 struct Schematic {
     SheetInfo sheet;
@@ -156,7 +174,19 @@ struct Schematic {
     // Pins that are left open on purpose: the check does not report them.
     std::vector<Point> noConnects;
 
-    bool empty() const { return symbols.empty() && wires.empty() && labels.empty() && texts.empty() && noConnects.empty(); }
+    // Sheets drawn inside this one: children[i] is the drawing of boxes[i].
+    std::vector<SchSheetBox> boxes;
+    std::vector<Schematic> children;
+
+    bool empty() const {
+        return symbols.empty() && wires.empty() && labels.empty() && texts.empty() && noConnects.empty() && boxes.empty();
+    }
+    // A sheet below this one by the indices of its boxes, level by level; nullptr when there is none.
+    const Schematic* sheetAt(const std::vector<int>& path) const;
+    Schematic* sheetAt(const std::vector<int>& path);
+    // Adds a box and the empty sheet that belongs to it, with the frame of this sheet. Returns its index.
+    int addSheet(const SchSheetBox& box);
+    void removeSheet(int index);
     // Index of the symbol with this reference, or -1.
     int findSymbol(const std::string& reference) const;
     // The next free reference for a prefix: "R" gives "R1", then "R2".
@@ -181,10 +211,11 @@ struct SchNet {
 
 struct SchProblem {
     // "unconnected_pin", "duplicate_reference", "two_names", "dangling_wire",
-    // "loose_label", "no_footprint"
+    // "loose_label", "no_footprint", "sheet_pin_open", "sheet_pin_unused"
     std::string type;
     std::string message;
     Point at;
+    std::string sheet = {};  // the sheet it is on: "" for the top one, else names joined with '/'
 };
 
 struct SchConnectivity {
@@ -197,7 +228,20 @@ struct SchConnectivity {
 // join. Labels and power symbols with the same name join everything they
 // sit on. A net is named after its label or power symbol, otherwise after
 // one of its pins ("Net-(R1-2)").
+// Sheets in sheets count as one drawing: a net name is known on its own sheet
+// only ("power/EN" seen from outside), power symbols are known everywhere, and
+// the pins of a sheet box carry nets between a sheet and the one above it.
 SchConnectivity findSchematicNets(const Schematic& schematic);
+
+// All sheets as one flat drawing, each moved to a place of its own: every
+// part of the design, for lists and for numbering references.
+Schematic flattenSchematic(const Schematic& schematic);
+// How many sheets the drawing has, itself included.
+int countSheets(const Schematic& schematic);
+// The sheets in reading order, each as the path sheetAt() takes; the first is {} for the top sheet.
+std::vector<std::vector<int>> sheetPaths(const Schematic& schematic);
+// The name of a sheet for people: "" for the top one, else the names of the boxes joined with '/'.
+std::string sheetPathName(const Schematic& schematic, const std::vector<int>& path);
 
 // Symbols that are always there: R, C, L, D, LED, GND and PWR (a power
 // symbol whose value names the net: +3V3, +5V, VBUS).
