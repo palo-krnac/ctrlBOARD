@@ -433,4 +433,79 @@ SymbolDef makeBoxSymbol(const std::string& name, const std::string& prefix, cons
     return symbol;
 }
 
+// ---- the sheet and its frame --------------------------------------------------
+
+std::vector<FrameTemplate> builtinFrames() {
+    FrameTemplate simple;
+    simple.lines = {{48, 0, 48, 10, 0.15}};
+    simple.texts = {{2, 6.8, "${TITLE}", 3.2, true, false}, {50, 5.9, "ctrlBOARD", 2.6, true, true}};
+
+    FrameTemplate full;
+    full.name = "ctrlBOARD full";
+    full.margin = 5;
+    full.gap = 5;
+    full.zones = true;
+    full.blockWidth = 120;
+    full.blockHeight = 32;
+    full.lines = {{0, 8, 120, 8, 0.15},  {0, 18, 120, 18, 0.15}, {0, 25, 120, 25, 0.15}, {84, 0, 84, 8, 0.15},
+                  {40, 18, 40, 32, 0.15}, {80, 18, 80, 32, 0.15}};
+    const auto caption = [](double x, double y, const char* text) { return FrameText{x, y, text, 1.5, false, false}; };
+    full.texts = {caption(1, 2.3, "Company"),  {1, 6.6, "${COMPANY}", 3.0, false, false},
+                  {86, 5.6, "ctrlBOARD", 3.0, true, true},
+                  caption(1, 10.3, "Title"),   {1, 16.2, "${TITLE}", 4.2, true, false},
+                  caption(1, 20.3, "Number"),  {12, 23.4, "${NUMBER}", 2.6, false, false},
+                  caption(41, 20.3, "Rev."),   {52, 23.4, "${REV}", 2.6, true, false},
+                  caption(81, 20.3, "Date"),   {92, 23.4, "${DATE}", 2.6, false, false},
+                  caption(1, 27.3, "Author"),  {12, 30.4, "${AUTHOR}", 2.6, false, false},
+                  caption(41, 27.3, "File"),   {52, 30.4, "${FILE}", 2.6, false, false},
+                  caption(81, 27.3, "Sheet"),  {92, 30.4, "${SHEET} / ${SHEETS}", 2.6, false, false},
+                  caption(105, 27.3, "${PAPER}")};
+
+    FrameTemplate none;
+    none.name = "None";
+    none.blockWidth = none.blockHeight = 0;
+    return {simple, full, none};
+}
+
+FrameTemplate builtinFrame(const std::string& name) {
+    std::vector<FrameTemplate> frames = builtinFrames();
+    for (FrameTemplate& frame : frames) {
+        if (frame.name == name) {
+            return frame;
+        }
+    }
+    return frames.front();
+}
+
+const std::vector<PaperSize>& paperSizes() {
+    static const std::vector<PaperSize> sizes = {{"A5", 210, 148},   {"A4", 297, 210},     {"A3", 420, 297},  {"A2", 594, 420},
+                                                 {"A1", 841, 594},   {"A0", 1189, 841},    {"Letter", 279.4, 215.9},
+                                                 {"Legal", 355.6, 215.9}, {"Tabloid", 431.8, 279.4}};
+    return sizes;
+}
+
+std::pair<double, double> sheetSize(const SheetInfo& sheet) {
+    for (const PaperSize& size : paperSizes()) {
+        if (size.name == sheet.paper) {
+            return sheet.landscape ? std::pair{size.width, size.height} : std::pair{size.height, size.width};
+        }
+    }
+    return {0, 0};
+}
+
+std::string frameText(const std::string& text, const SheetInfo& sheet, const std::string& file) {
+    const std::pair<const char*, std::string> fields[] = {
+        {"${TITLE}", sheet.title.empty() ? file : sheet.title}, {"${NUMBER}", sheet.number}, {"${REV}", sheet.revision},
+        {"${DATE}", sheet.date},  {"${AUTHOR}", sheet.author},  {"${COMPANY}", sheet.company}, {"${FILE}", file},
+        {"${PAPER}", sheet.paper == "auto" ? std::string() : sheet.paper}, {"${SHEET}", "1"}, {"${SHEETS}", "1"}};
+    std::string result = text;
+    for (const auto& [key, value] : fields) {
+        const std::string name = key;
+        for (std::size_t at = result.find(name); at != std::string::npos; at = result.find(name, at + value.size())) {
+            result.replace(at, name.size(), value);
+        }
+    }
+    return result;
+}
+
 }  // namespace ctrlboard::core

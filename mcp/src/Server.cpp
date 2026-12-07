@@ -1441,6 +1441,64 @@ struct Server::Impl {
                 return json{{"marked", marked}, {"no_connects", schematic.noConnects.size()}};
             }});
 
+        add("sch_sheet", {"Fill in the title block of the schematic sheet, choose the paper and the frame. Only what is "
+                          "given changes. A frame is a name of a frame that comes with the program (\"ctrlBOARD\", "
+                          "\"ctrlBOARD full\", \"None\") or an object that describes one: name, margin, gap, zones, "
+                          "zone_size, block [width, height], lines [[x1, y1, x2, y2, width]], texts [{at [x, y], text, "
+                          "size, bold, accent}] in mm from the upper left corner of the title block, Y down. Texts may "
+                          "hold ${TITLE}, ${NUMBER}, ${REV}, ${DATE}, ${AUTHOR}, ${COMPANY}, ${FILE}, ${PAPER}, ${SHEET}, ${SHEETS}.",
+            {{"title", str("Title of the sheet. Empty: the name of the project.")},
+             {"number", str("Drawing number")}, {"revision", str("Revision")}, {"date", str("Date")},
+             {"author", str("Who drew it")}, {"company", str("Company")},
+             {"paper", str("auto (the sheet grows with the drawing), A5, A4, A3, A2, A1, A0, Letter, Legal or Tabloid")},
+             {"landscape", boolean("Wide (true, default) or tall sheet")},
+             {"frame", json{{"description", "Name of a frame, or an object that describes one"}}}},
+            {}, true, [this](const json& args) {
+                Schematic& schematic = board.schematic;
+                SheetInfo sheet = schematic.sheet;
+                sheet.title = text(args, "title", sheet.title);
+                sheet.number = text(args, "number", sheet.number);
+                sheet.revision = text(args, "revision", sheet.revision);
+                sheet.date = text(args, "date", sheet.date);
+                sheet.author = text(args, "author", sheet.author);
+                sheet.company = text(args, "company", sheet.company);
+                sheet.paper = text(args, "paper", sheet.paper);
+                if (args.contains("landscape") && args["landscape"].is_boolean()) {
+                    sheet.landscape = args["landscape"].get<bool>();
+                }
+                if (sheet.paper != "auto" && sheetSize(sheet).first <= 0) {
+                    throw ToolError("'paper' must be auto, A5, A4, A3, A2, A1, A0, Letter, Legal or Tabloid");
+                }
+                if (args.contains("frame")) {
+                    if (args["frame"].is_string()) {
+                        const std::string name = args["frame"].get<std::string>();
+                        const FrameTemplate frame = builtinFrame(name);
+                        if (frame.name != name) {
+                            throw ToolError("There is no frame '" + name + "'. Frames: ctrlBOARD, ctrlBOARD full, None");
+                        }
+                        schematic.frame = frame;
+                    } else if (args["frame"].is_object()) {
+                        json described = args["frame"];
+                        described["format"] = "ctrlframe";
+                        try {
+                            schematic.frame = io::readFrame(described.dump());
+                        } catch (const std::exception& error) {
+                            throw ToolError(error.what());
+                        }
+                    } else {
+                        throw ParamError("'frame' must be a name or an object");
+                    }
+                }
+                const bool moved = sheet.paper != schematic.sheet.paper || sheet.landscape != schematic.sheet.landscape;
+                schematic.sheet = sheet;
+                if (moved) {
+                    io::centreSheet(schematic);
+                }
+                const io::SchematicFrame bounds = io::schematicFrame(schematic);
+                return json{{"paper", sheet.paper}, {"frame", schematic.frame.name}, {"drawing_fits", io::drawingFitsSheet(schematic)},
+                            {"width_mm", (bounds.maxX - bounds.minX) / 1e6}, {"height_mm", (bounds.maxY - bounds.minY) / 1e6}};
+            }});
+
         add("sch_connect", {"Join pins into a net by name, without drawing wires: every pin gets a label with "
                             "the net name. A pin is written as reference.pin number, for example U1.3. The "
                             "quickest way to enter a circuit; wires can be drawn later for the look.",

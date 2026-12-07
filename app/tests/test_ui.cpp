@@ -4,6 +4,8 @@
 #include <cmath>
 
 #include <QApplication>
+#include <QComboBox>
+#include <QLineEdit>
 #include <QDoubleSpinBox>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -17,6 +19,7 @@
 
 #include "Appearance.h"
 #include "BoardView.h"
+#include "FrameEditor.h"
 #include "LibraryEditor.h"
 #include "MainWindow.h"
 #include "McpHttpServer.h"
@@ -588,6 +591,59 @@ private slots:
         if (!shot.isEmpty()) {
             window.grab().save(QString::fromLocal8Bit(shot));
         }
+    }
+
+    void theSheetAndItsFrameAreEdited() {
+        QTemporaryDir folder;
+        qputenv("CTRLBOARD_USER_LIBRARY", folder.filePath("own.ctrllib").toLocal8Bit());
+        SheetInfo sheet;
+        sheet.title = "Divider";
+        FrameEditor editor(sheet, builtinFrame("ctrlBOARD"), "project");
+        editor.resize(1080, 720);
+        editor.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&editor));
+        QVERIFY(editor.preview().contains(">Divider<"));
+        QCOMPARE(editor.frame(), builtinFrame("ctrlBOARD"));
+
+        // The fields of the title block and the paper.
+        editor.field("number")->setText("E-7");
+        editor.field("revision")->setText("B");
+        editor.paperChoice()->setCurrentIndex(editor.paperChoice()->findData("A4"));
+        QCOMPARE(QString::fromStdString(editor.sheet().paper), QString("A4"));
+        QVERIFY(editor.preview().contains("viewBox=\"0 0 297 210\""));
+
+        // The full frame is chosen and a text of one's own is added to it.
+        const int full = editor.frameChoice()->findText("ctrlBOARD full");
+        QVERIFY(full >= 0);
+        editor.frameChoice()->setCurrentIndex(full);
+        emit editor.frameChoice()->activated(full);
+        QCOMPARE(editor.frame(), builtinFrame("ctrlBOARD full"));
+        QVERIFY(editor.preview().contains(">E-7<"));
+        const int rows = editor.textsTable()->rowCount();
+        editor.textsTable()->insertRow(rows);
+        editor.textsTable()->setItem(rows, 0, new QTableWidgetItem("90"));
+        editor.textsTable()->setItem(rows, 1, new QTableWidgetItem("3"));
+        editor.textsTable()->setItem(rows, 3, new QTableWidgetItem("2"));
+        editor.textsTable()->setItem(rows, 2, new QTableWidgetItem("Checked ${REV}"));
+        QVERIFY(editor.preview().contains(">Checked B<"));
+        editor.linesTable()->item(0, 4)->setText("0.5");
+        QCOMPARE(editor.frame().lines[0].width, 0.5);
+
+        // It is kept as a frame of the user and found again; then removed.
+        QVERIFY(editor.saveOwn("Mine"));
+        QVERIFY(QFile::exists(folder.filePath("frames/Mine.ctrlframe")));
+        const std::vector<FrameTemplate> own = FrameEditor::ownFrames();
+        QCOMPARE(own.size(), std::size_t{1});
+        QCOMPARE(own[0], editor.frame());
+        QVERIFY(editor.frameChoice()->findText("Mine") >= 0);
+        const QByteArray shot = qgetenv("CTRLBOARD_TEST_SHOT_FRAME");
+        if (!shot.isEmpty()) {
+            editor.grab().save(QString::fromLocal8Bit(shot));
+        }
+        QVERIFY(!editor.removeOwn("ctrlBOARD"));
+        QVERIFY(editor.removeOwn("Mine"));
+        QVERIFY(FrameEditor::ownFrames().empty());
+        qunsetenv("CTRLBOARD_USER_LIBRARY");
     }
 
     void anAgentWorksOnTheOpenBoardOverHttp() {

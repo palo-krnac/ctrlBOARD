@@ -186,6 +186,58 @@ TEST_CASE("Buses, notes and not-connected marks are drawn but carry no signal") 
     REQUIRE(svg.find("Divider") != std::string::npos);
 }
 
+TEST_CASE("The sheet has a frame with a title block that is filled in") {
+    Schematic schematic;
+    schematic.symbols = {part("R", "R1", 0, 0)};
+    // As it comes: the name of the project is the title.
+    std::string svg = io::renderSchematicSvg(schematic, io::drawingStyle(), "divider");
+    REQUIRE(svg.find(">divider</text>") != std::string::npos);
+    REQUIRE(svg.find(">ctrlBOARD</text>") != std::string::npos);
+
+    // The full frame on A4: zones, and every field in its place.
+    schematic.frame = builtinFrame("ctrlBOARD full");
+    schematic.sheet.title = "Voltage divider";
+    schematic.sheet.number = "E-0042";
+    schematic.sheet.revision = "B";
+    schematic.sheet.author = "Palo <K>";
+    schematic.sheet.paper = "A4";
+    io::centreSheet(schematic);
+    const io::SchematicFrame bounds = io::schematicFrame(schematic);
+    REQUIRE(bounds.maxX - bounds.minX == 297e6);
+    REQUIRE(bounds.maxY - bounds.minY == 210e6);
+    REQUIRE(schematic.sheet.origin.x % kSchematicGrid == 0);
+    // The part lies on the sheet.
+    REQUIRE((bounds.minX < 0 && bounds.maxX > 0 && bounds.minY < 0 && bounds.maxY > 0));
+    svg = io::renderSchematicSvg(schematic, io::drawingStyle(), "divider");
+    for (const char* written : {">Voltage divider<", ">E-0042<", ">B<", ">Palo &lt;K&gt;<", ">divider<", ">1 / 1<", ">A4<", ">A</text>", ">6</text>"}) {
+        INFO(written);
+        REQUIRE(svg.find(written) != std::string::npos);
+    }
+    schematic.sheet.landscape = false;
+    REQUIRE(sheetSize(schematic.sheet) == std::pair<double, double>{210, 297});
+
+    // The sheet and a frame of one's own are kept in the file; a frame file is read back as it was.
+    FrameTemplate own = schematic.frame;
+    own.name = "Mine";
+    own.texts.push_back({3, 3, "Checked: ${AUTHOR}", 2, true, false});
+    own.lines.push_back({0, 4, 20, 4, 0.3});
+    schematic.frame = own;
+    REQUIRE(io::readFrame(io::writeFrame(own)) == own);
+    REQUIRE_THROWS(io::readFrame("{}"));
+    Board board;
+    board.setRectangularOutline(fromMm(30), fromMm(20));
+    board.schematic = schematic;
+    const Board loaded = io::readBoard(io::writeBoard(board));
+    REQUIRE(loaded.schematic.sheet == schematic.sheet);
+    REQUIRE(loaded.schematic.frame == own);
+    // A board without a sheet of its own says nothing about it in the file.
+    REQUIRE(io::writeBoard(Board{}).find("\"frame\"") == std::string::npos);
+
+    // No frame: a border only.
+    schematic.frame = builtinFrame("None");
+    REQUIRE(io::renderSchematicSvg(schematic, io::drawingStyle(), "divider").find(">divider<") == std::string::npos);
+}
+
 TEST_CASE("References are numbered per prefix") {
     Schematic schematic;
     REQUIRE(schematic.nextReference("R") == "R1");

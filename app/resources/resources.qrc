@@ -33,6 +33,7 @@
     <file alias="sch-bus.svg">icons/sch-bus.svg</file>
     <file alias="sch-label.svg">icons/sch-label.svg</file>
     <file alias="sch-text.svg">icons/sch-text.svg</file>
+    <file alias="sch-frame.svg">icons/sch-frame.svg</file>
     <file alias="sch-noconnect.svg">icons/sch-noconnect.svg</file>
     <file alias="sch-paste.svg">icons/sch-paste.svg</file>
     <file alias="trash.svg">icons/trash.svg</file>
