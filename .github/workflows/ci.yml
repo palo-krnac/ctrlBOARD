@@ -146,6 +146,8 @@ jobs:
           Copy-Item build/qt/app/Release/*.dll dist
           if (-not (Test-Path dist/TKernel.dll)) { throw "Open CASCADE was not bundled" }
           Copy-Item libraries dist -Recurse
+          # The example projects, to open from the program folder.
+          Copy-Item examples dist -Recurse
           New-Item -ItemType Directory dist/fonts | Out-Null
           windeployqt --release dist/ctrlBOARD.exe
 
