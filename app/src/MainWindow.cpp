@@ -1555,23 +1555,12 @@ void MainWindow::placeSymbol() {
     auto* form = new QFormLayout(&dialog);
     auto* filter = new QLineEdit(&dialog);
     filter->setPlaceholderText(tr("Search: name, value, manufacturer, parameters"));
-    // The categories of the library narrow the list down.
-    auto* category = new QComboBox(&dialog);
-    category->setObjectName(QStringLiteral("partCategory"));
-    category->addItem(tr("All categories"), QString());
-    {
-        std::map<std::string, int> counts;
-        for (const auto& [name, symbol] : m_session.symbols) {
-            ++counts[core::symbolCategory(symbol)];
-        }
-        for (const auto& [name, count] : counts) {
-            category->addItem(QStringLiteral("%1  (%2)").arg(tr(name.c_str())).arg(count), QString::fromStdString(name));
-        }
-    }
-    auto* list = new QListWidget(&dialog);
+    // The parts are listed under the categories of the library, as in the library editor.
+    auto* list = new QTreeWidget(&dialog);
+    list->setObjectName(QStringLiteral("partTree"));
+    list->setHeaderHidden(true);
     auto* value = new QLineEdit(&dialog);
     auto* note = new QLabel(&dialog);
-    form->addRow(category);
     form->addRow(filter);
     form->addRow(list);
     form->addRow(tr("Value"), value);
@@ -1580,37 +1569,66 @@ void MainWindow::placeSymbol() {
     form->addRow(buttons);
     connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
     connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
-    connect(list, &QListWidget::itemDoubleClicked, &dialog, &QDialog::accept);
+    connect(list, &QTreeWidget::itemDoubleClicked, &dialog, [&](QTreeWidgetItem* item) {
+        if (item->parent()) {
+            dialog.accept();
+        }
+    });
 
-    // Thousands of parts: the list shows the first matches only.
+    // Thousands of parts: a category shows its first matches only.
     const int limit = 300;
     const auto fill = [&] {
         const QStringList words = filter->text().toLower().split(' ', Qt::SkipEmptyParts);
         list->clear();
         int matches = 0;
-        const std::string wanted = category->currentData().toString().toStdString();
+        bool cut = false;
+        std::map<std::string, QTreeWidgetItem*> groups;
+        std::map<std::string, int> counts;
         for (const auto& [name, symbol] : m_session.symbols) {
-            if (!wanted.empty() && core::symbolCategory(symbol) != wanted) {
-                continue;
-            }
             QString haystack = QString::fromStdString(name + " " + symbol.value + " " + symbol.footprint);
             for (const auto& [key, content] : symbol.fields) {
                 haystack += ' ' + QString::fromStdString(content);
             }
             haystack = haystack.toLower();
-            const bool match = std::all_of(words.begin(), words.end(), [&](const QString& word) { return haystack.contains(word); });
-            if (match && ++matches <= limit) {
-                list->addItem(QString::fromStdString(name));
+            if (!std::all_of(words.begin(), words.end(), [&](const QString& word) { return haystack.contains(word); })) {
+                continue;
+            }
+            ++matches;
+            const std::string category = core::symbolCategory(symbol);
+            QTreeWidgetItem*& group = groups[category];
+            if (!group) {
+                group = new QTreeWidgetItem(list);
+                group->setFlags(Qt::ItemIsEnabled);
+            }
+            if (++counts[category] <= limit) {
+                auto* item = new QTreeWidgetItem(group);
+                item->setText(0, QString::fromStdString(name));
+            } else {
+                cut = true;
             }
         }
-        note->setText(matches > limit ? tr("%1 parts match; the first %2 are shown. Type more to narrow it down.").arg(matches).arg(limit)
-                                      : tr("%1 parts match.").arg(matches));
-        list->setCurrentRow(0);
+        QTreeWidgetItem* first = nullptr;
+        for (const auto& [category, group] : groups) {
+            group->setText(0, QStringLiteral("%1  (%2)").arg(tr(category.c_str())).arg(counts[category]));
+            // With something typed, or little to show, the categories stand open.
+            group->setExpanded(!words.isEmpty() || matches <= 40 || groups.size() == 1);
+            if (!first && group->isExpanded()) {
+                first = group->child(0);
+            }
+        }
+        list->sortItems(0, Qt::AscendingOrder);
+        note->setText(cut ? tr("%1 parts match; a category shows its first %2. Type more to narrow it down.").arg(matches).arg(limit)
+                          : tr("%1 parts match.").arg(matches));
+        if (first) {
+            list->setCurrentItem(first);
+        }
     };
     connect(filter, &QLineEdit::textChanged, &dialog, fill);
-    connect(category, &QComboBox::currentIndexChanged, &dialog, fill);
-    connect(list, &QListWidget::currentTextChanged, &dialog, [&](const QString& name) {
-        const auto found = m_session.symbols.find(name.toStdString());
+    connect(list, &QTreeWidget::currentItemChanged, &dialog, [&](QTreeWidgetItem* item) {
+        if (!item || !item->parent()) {
+            return;
+        }
+        const auto found = m_session.symbols.find(item->text(0).toStdString());
         if (found != m_session.symbols.end()) {
             value->setText(QString::fromStdString(found->second.power && found->second.name != "GND" ? std::string("+3V3") : found->second.value));
             value->setPlaceholderText(found->second.power ? tr("Name of the net, for example +3V3") : QString());
@@ -1618,10 +1636,10 @@ void MainWindow::placeSymbol() {
     });
     fill();
     filter->setFocus();
-    if (dialog.exec() != QDialog::Accepted || !list->currentItem()) {
+    if (dialog.exec() != QDialog::Accepted || !list->currentItem() || !list->currentItem()->parent()) {
         return;
     }
-    const auto found = m_session.symbols.find(list->currentItem()->text().toStdString());
+    const auto found = m_session.symbols.find(list->currentItem()->text(0).toStdString());
     if (found == m_session.symbols.end()) {
         return;
     }

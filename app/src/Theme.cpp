@@ -124,6 +124,8 @@ void Theme::apply(QApplication& app, const QString& schemeId) {
                                padding: 4px 6px; }
         QSplitter::handle { background: %4; }
         QSplitter::handle:horizontal { width: 1px; }
+        QMainWindow::separator { background: %4; width: 5px; height: 5px; }
+        QMainWindow::separator:hover { background: %6; }
         QStatusBar { border-top: 1px solid %4; }
         QLineEdit, QAbstractSpinBox, QComboBox, QKeySequenceEdit {
             background: %8; color: %3; border: 1px solid %4; border-radius: 4px; padding: 3px 6px;

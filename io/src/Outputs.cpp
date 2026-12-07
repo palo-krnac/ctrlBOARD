@@ -544,8 +544,6 @@ std::string renderSchematicSvg(const Schematic& schematic, const DrawingStyle& s
             const Point to = symbolPoint(symbol, local);
             const std::string& colour = symbol.symbol.power ? style.power : style.pin;
             svg << "<line stroke=\"" << colour << "\" x1=\"" << X(from.x) << "\" y1=\"" << Y(from.y) << "\" x2=\"" << X(to.x) << "\" y2=\"" << Y(to.y) << "\"/>\n";
-            // The end a wire joins.
-            svg << "<circle stroke=\"none\" fill=\"" << colour << "\" cx=\"" << X(from.x) << "\" cy=\"" << Y(from.y) << "\" r=\"0.32\"/>\n";
         }
         if (symbol.symbol.power) {
             svg << "</g>\n";

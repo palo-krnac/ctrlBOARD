@@ -172,7 +172,7 @@
  "Place Part...": "Vložiť súčiastku...",
  "Place Part": "Vložiť súčiastku",
  "Search: name, value, manufacturer, parameters": "Hľadať: názov, hodnota, výrobca, parametre",
- "%1 parts match; the first %2 are shown. Type more to narrow it down.": "Vyhovuje %1 súčiastok; zobrazených je prvých %2. Napíš viac a výber sa zúži.",
+ "%1 parts match; a category shows its first %2. Type more to narrow it down.": "Vyhovuje %1 súčiastok; kategória ukazuje prvých %2. Napíš viac a výber sa zúži.",
  "%1 parts match.": "Vyhovuje %1 súčiastok.",
  "Name of the net, for example +3V3": "Meno siete, napríklad +3V3",
  "A power symbol needs the name of its net as its value, for example +3V3.": "Napájací symbol potrebuje ako hodnotu meno svojej siete, napríklad +3V3.",

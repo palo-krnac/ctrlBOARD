@@ -4,6 +4,11 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ## Nevydané
 
+- Schéma: vývody súčiastok už nemajú na konci guličku; bodka je len tam, kde sa spájajú vodiče.
+- Vloženie súčiastky do schémy: súčiastky sú v strome podľa kategórií knižnice, hľadanie strom zúži.
+- Hranica medzi bočnými panelmi a kresbou je širšia a pri ukázaní myšou sa zvýrazní, dá sa za ňu ťahať.
+- Príklad `examples/ctrl32-eval`: drobné súčiastky dosky S3 stoja v radoch na mriežke 0,425 mm, označenia
+  nie sú na potlači.
 - Kontrola pravidiel nehlási vývod, ktorý je blízko otvoru bez medi vlastného puzdra (konektory s kolíkmi).
 - Príklad `examples/ctrl32-eval`: doska S3 je jednostranná – všetkých 96 súčiastok je hore. Sedem súčiastok
   má menšie puzdro (SOT-583, X2QFN-10, SOT-666, SOD-323F, kryštály 2016), odpory a kondenzátory ostali 0402;
