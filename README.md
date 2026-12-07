@@ -123,6 +123,7 @@ Dĺžky sú v milimetroch, X ide doprava, Y hore, uhly proti smeru hodinových r
 | `rules_set` | Pravidlá dosky: izolačné vzdialenosti, šírky, prekovy, limity výrobcu a váhy nálezov kontroly. |
 | `net_class_set`, `net_class_remove` | Triedy sietí s vlastnou izolačnou vzdialenosťou, šírkou cesty a prekovom. |
 | `library_import_kicad`, `library_open`, `library_save`, `library_list` | Knižnica puzdier: import z KiCadu, vlastný formát `.ctrllib`. |
+| `library_categories`, `part_info` | Kategórie súčiastok, puzdier a 3D modelov; súčiastka ako celok (značka + puzdro + 3D model). |
 | `footprint_define` | Vlastné puzdro zo zoznamu plôšok. |
 | `footprint_place`, `footprint_update`, `footprint_remove`, `footprint_list` | Súčiastky na doske, vrátane hodnoty a polí pre kusovník. |
 | `symbol_list`, `symbol_define`, `symbol_import_kicad` | Symboly schémy: zabudované (R, C, L, D, LED, GND, PWR), obdĺžnikový symbol zo zoznamu vývodov, import z KiCadu. |
