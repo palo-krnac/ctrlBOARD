@@ -685,6 +685,43 @@ void BoardView::paintEvent(QPaintEvent*) {
     }
 
     // Missing connections.
+    // Silkscreen, fabrication outlines and courtyards of the footprints.
+    const std::vector<PlacedGraphic> drawings = placedGraphics(board);
+    {
+        const auto colourFor = [&](const PlacedGraphic& placed) {
+            QColor colour;
+            switch (placed.graphic->layer) {
+                case DrawLayer::Silkscreen: colour = Appearance::colour(placed.back ? style.silkBack : style.silk); break;
+                case DrawLayer::Fabrication: colour = Appearance::colour(style.fab); break;
+                case DrawLayer::Courtyard: colour = Appearance::colour(style.courtyard); break;
+                default: colour = Appearance::colour(style.drawing); break;
+            }
+            if (placed.back) colour.setAlpha(150);
+            return colour;
+        };
+        for (const PlacedGraphic& placed : drawings) {
+            const FootprintGraphic& g = *placed.graphic;
+            if (g.kind == FootprintGraphic::Kind::Text || g.layer == DrawLayer::Paste || g.layer == DrawLayer::Mask) continue;
+            const QColor colour = colourFor(placed);
+            const QPen pen(colour, std::max(toMm(g.width), 0.05), Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin);
+            if (g.kind == FootprintGraphic::Kind::Line) {
+                painter.setPen(pen);
+                painter.drawLine(mm(placed.points[0]), mm(placed.points[1]));
+            } else if (g.kind == FootprintGraphic::Kind::Circle) {
+                painter.setPen(g.filled ? Qt::NoPen : pen);
+                painter.setBrush(g.filled ? QBrush(colour) : QBrush(Qt::NoBrush));
+                painter.drawEllipse(mm(placed.points[0]), toMm(g.radius), toMm(g.radius));
+            } else {
+                QPolygonF polygon;
+                for (Point p : placed.points) polygon << mm(p);
+                painter.setPen(g.filled ? Qt::NoPen : pen);
+                painter.setBrush(g.filled ? QBrush(colour) : QBrush(Qt::NoBrush));
+                painter.drawPolygon(polygon);
+            }
+        }
+        painter.setBrush(Qt::NoBrush);
+    }
+
     QColor airwireColour = Appearance::colour(style.airwire);
     airwireColour.setAlpha(170);
     QPen airwire(airwireColour, 0, Qt::DashLine);
@@ -727,8 +764,28 @@ void BoardView::paintEvent(QPaintEvent*) {
     painter.setPen(Appearance::colour(style.boardText));
     const QFont font = Appearance::font(static_cast<int>(std::clamp(m_scale * 0.9, 9.0, 16.0)));
     painter.setFont(font);
+    // Texts of the footprints: reference, value and notes, at their own size.
+    for (const PlacedGraphic& placed : drawings) {
+        const FootprintGraphic& g = *placed.graphic;
+        if (g.kind != FootprintGraphic::Kind::Text || placed.text.empty()) continue;
+        const double pixels = toMm(g.size) * m_scale;
+        if (pixels < 5) continue;  // too small to read
+        QColor colour = Appearance::colour(g.layer == DrawLayer::Silkscreen ? (placed.back ? style.silkBack : style.silk)
+                                           : g.layer == DrawLayer::Fabrication ? style.fab : style.drawing);
+        QFont textFont = Appearance::font(static_cast<int>(pixels));
+        painter.save();
+        painter.setPen(colour);
+        painter.setFont(textFont);
+        painter.translate(toScreen(placed.points[0]));
+        painter.rotate(-placed.rotation);
+        painter.drawText(QRectF(-500, -pixels, 1000, 2 * pixels), Qt::AlignCenter, QString::fromStdString(placed.text));
+        painter.restore();
+    }
+    painter.setPen(Appearance::colour(style.boardText));
+    painter.setFont(font);
     if (m_scale > 6) {
         for (const Footprint& footprint : board.footprints) {
+            if (hasSilkReference(footprint)) continue;  // the footprint writes its reference itself
             const QRectF box = padBox(footprint);
             const QPointF top = toScreen({static_cast<Coord>((box.left() + box.right()) / 2), static_cast<Coord>(box.bottom())});
             painter.drawText(QRectF(top.x() - 100, top.y() - font.pixelSize() - 6, 200, font.pixelSize() + 4),
