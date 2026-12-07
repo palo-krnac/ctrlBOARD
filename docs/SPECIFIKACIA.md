@@ -228,3 +228,14 @@ Zatiaľ nič z tohto nie je hotové, pokiaľ to nie je výslovne napísané.
 - 3D obraz počíta procesor: pri veľkých modeloch STL (státisíce trojuholníkov) bude otáčanie pomalé.
 - Pri presune súčiastky v schéme sa vodiče natiahnu šikmo, neprekreslia sa do pravých uhlov. Výber je po jednom kuse, bez výberu oknom a bez kopírovania.
 - Preložená je len slovenčina.
+
+## Čo ukázala doska ctrl32 eval S3 (7. 12. 2026)
+
+Hustá štvorvrstvová doska 43 × 23 mm s 96 súčiastkami na oboch stranách je pre autorouter zatiaľ priveľa:
+prepojí 215 z 278 spojení. Treba doplniť:
+
+- prekov sa nesmie položiť tak blízko iného, že stena medzi otvormi je tenšia ako pravidlo (kontrola to už hlási)
+- únik z puzdier QFN s rozstupom 0,4 mm krátkymi úsekmi a prekovmi mimo plôšok
+- lepšie využitie vnútorných vrstiev pre signály tam, kde je rozlievaná meď
+- rozmiestnenie, ktoré necháva kanály pre spoje (teraz ide len po dvoroch)
+

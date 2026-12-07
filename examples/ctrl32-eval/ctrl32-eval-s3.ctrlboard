@@ -3,8 +3,8 @@
  "footprints": [
   {
    "at": [
-    2200000,
-    -5600000
+    3500000,
+    11410000
    ],
    "fields": {
     "Type": "SMF28A",
@@ -261,13 +261,13 @@
    ],
    "reference": "D1",
    "rotation": 0.0,
-   "side": "front",
+   "side": "back",
    "value": "SMF33A"
   },
   {
    "at": [
-    8650000,
-    -5600000
+    14540000,
+    8000000
    ],
    "fields": {
     "source": "ctrlLIBRARY, KiCAD"
@@ -517,14 +517,14 @@
     }
    ],
    "reference": "D2",
-   "rotation": 0.0,
-   "side": "front",
+   "rotation": 90.0,
+   "side": "back",
    "value": "SS16 60V 1A"
   },
   {
    "at": [
-    15150000,
-    -5600000
+    12140000,
+    10680000
    ],
    "fields": {
     "source": "ctrlLIBRARY, KiCAD"
@@ -774,14 +774,14 @@
     }
    ],
    "reference": "D3",
-   "rotation": 0.0,
-   "side": "front",
+   "rotation": 90.0,
+   "side": "back",
    "value": "SS16 60V 1A"
   },
   {
    "at": [
-    21775000,
-    -5900000
+    15640000,
+    11560000
    ],
    "fields": {
     "description": "Unpolarized capacitor",
@@ -954,13 +954,13 @@
    ],
    "reference": "C1",
    "rotation": 0.0,
-   "side": "front",
+   "side": "back",
    "value": "2.2uF 100V"
   },
   {
    "at": [
-    27400000,
-    -5475000
+    16530000,
+    8910000
    ],
    "fields": {
     "description": "Unpolarized capacitor",
@@ -1114,14 +1114,14 @@
     }
    ],
    "reference": "C2",
-   "rotation": 0.0,
-   "side": "front",
+   "rotation": 90.0,
+   "side": "back",
    "value": "100nF 100V"
   },
   {
    "at": [
-    31440000,
-    -5310000
+    17800000,
+    9480000
    ],
    "fields": {
     "description": "Resistor",
@@ -1275,14 +1275,14 @@
     }
    ],
    "reference": "R1",
-   "rotation": 0.0,
-   "side": "front",
+   "rotation": 90.0,
+   "side": "back",
    "value": "100k"
   },
   {
    "at": [
-    35020000,
-    -5310000
+    16670000,
+    6880000
    ],
    "fields": {
     "description": "Resistor",
@@ -1437,7 +1437,7 @@
    ],
    "reference": "R2",
    "rotation": 0.0,
-   "side": "front",
+   "side": "back",
    "value": "NC"
   },
   {
@@ -1717,8 +1717,8 @@
   },
   {
    "at": [
-    790000,
-    -10535000
+    10500000,
+    9420000
    ],
    "fields": {
     "description": "Unpolarized capacitor",
@@ -1872,8 +1872,8 @@
     }
    ],
    "reference": "C3",
-   "rotation": 0.0,
-   "side": "front",
+   "rotation": 90.0,
+   "side": "back",
    "value": "100nF"
   },
   {
@@ -2097,8 +2097,8 @@
   },
   {
    "at": [
-    12570000,
-    -10535000
+    9360000,
+    6650000
    ],
    "fields": {
     "description": "Resistor",
@@ -2252,14 +2252,14 @@
     }
    ],
    "reference": "R3",
-   "rotation": 0.0,
-   "side": "front",
+   "rotation": 90.0,
+   "side": "back",
    "value": "69.8k 1%"
   },
   {
    "at": [
-    16150000,
-    -10535000
+    8410000,
+    6660000
    ],
    "fields": {
     "description": "Resistor",
@@ -2413,14 +2413,14 @@
     }
    ],
    "reference": "R4",
-   "rotation": 0.0,
-   "side": "front",
+   "rotation": 90.0,
+   "side": "back",
    "value": "22.1k 1%"
   },
   {
    "at": [
-    19730000,
-    -10535000
+    8910000,
+    8050000
    ],
    "fields": {
     "description": "Unpolarized capacitor",
@@ -2575,13 +2575,13 @@
    ],
    "reference": "C4",
    "rotation": 0.0,
-   "side": "front",
+   "side": "back",
    "value": "NC"
   },
   {
    "at": [
-    24195000,
-    -10950000
+    14600000,
+    16200000
    ],
    "fields": {
     "description": "Unpolarized capacitor",
@@ -2736,13 +2736,13 @@
    ],
    "reference": "C5",
    "rotation": 0.0,
-   "side": "front",
+   "side": "back",
    "value": "10uF 16V"
   },
   {
    "at": [
-    29545000,
-    -10950000
+    14600000,
+    14200000
    ],
    "fields": {
     "description": "Unpolarized capacitor",
@@ -2897,13 +2897,13 @@
    ],
    "reference": "C6",
    "rotation": 0.0,
-   "side": "front",
+   "side": "back",
    "value": "10uF 16V"
   },
   {
    "at": [
-    34010000,
-    -10535000
+    14800000,
+    15000000
    ],
    "fields": {
     "description": "Resistor",
@@ -3057,14 +3057,14 @@
     }
    ],
    "reference": "R5",
-   "rotation": 0.0,
+   "rotation": 90.0,
    "side": "front",
    "value": "1k"
   },
   {
    "at": [
-    37600000,
-    -10525000
+    14600000,
+    17000000
    ],
    "fields": {
     "description": "Light emitting diode",
@@ -3698,8 +3698,8 @@
   },
   {
    "at": [
-    14415000,
-    -15450000
+    11600000,
+    7300000
    ],
    "fields": {
     "description": "Unpolarized capacitor",
@@ -3854,13 +3854,13 @@
    ],
    "reference": "C7",
    "rotation": 0.0,
-   "side": "front",
+   "side": "back",
    "value": "10uF 16V"
   },
   {
    "at": [
-    18880000,
-    -15035000
+    7180000,
+    12660000
    ],
    "fields": {
     "description": "Resistor",
@@ -4015,13 +4015,13 @@
    ],
    "reference": "R6",
    "rotation": 0.0,
-   "side": "front",
+   "side": "back",
    "value": "5.1k"
   },
   {
    "at": [
-    22460000,
-    -15035000
+    7180000,
+    9660000
    ],
    "fields": {
     "description": "Resistor",
@@ -4176,13 +4176,13 @@
    ],
    "reference": "R7",
    "rotation": 0.0,
-   "side": "front",
+   "side": "back",
    "value": "5.1k"
   },
   {
    "at": [
-    26040000,
-    -15035000
+    4520000,
+    9710000
    ],
    "fields": {
     "description": "Resistor",
@@ -4337,13 +4337,13 @@
    ],
    "reference": "R8",
    "rotation": 0.0,
-   "side": "front",
+   "side": "back",
    "value": "1M"
   },
   {
    "at": [
-    29620000,
-    -15035000
+    6410000,
+    11070000
    ],
    "fields": {
     "description": "Unpolarized capacitor",
@@ -4497,14 +4497,14 @@
     }
    ],
    "reference": "C8",
-   "rotation": 0.0,
-   "side": "front",
+   "rotation": 90.0,
+   "side": "back",
    "value": "4.7nF 50V"
   },
   {
    "at": [
-    34210000,
-    -16337500
+    10760000,
+    14900000
    ],
    "fields": {
     "manufacturer": "STMicroelectronics",
@@ -4773,7 +4773,7 @@
    ],
    "reference": "U9",
    "rotation": 0.0,
-   "side": "front",
+   "side": "back",
    "value": "USBLC6-2SC6"
   },
   {
@@ -5789,8 +5789,8 @@
   },
   {
    "at": [
-    10490000,
-    -23265000
+    28200000,
+    13030000
    ],
    "fields": {
     "description": "Unpolarized capacitor",
@@ -5945,13 +5945,13 @@
    ],
    "reference": "C9",
    "rotation": 0.0,
-   "side": "front",
+   "side": "back",
    "value": "100nF"
   },
   {
    "at": [
-    14070000,
-    -23265000
+    33000000,
+    10400000
    ],
    "fields": {
     "description": "Unpolarized capacitor",
@@ -6106,13 +6106,13 @@
    ],
    "reference": "C10",
    "rotation": 0.0,
-   "side": "front",
+   "side": "back",
    "value": "100nF"
   },
   {
    "at": [
-    17650000,
-    -23265000
+    33000000,
+    11400000
    ],
    "fields": {
     "description": "Unpolarized capacitor",
@@ -6267,13 +6267,13 @@
    ],
    "reference": "C11",
    "rotation": 0.0,
-   "side": "front",
+   "side": "back",
    "value": "100nF"
   },
   {
    "at": [
-    21230000,
-    -23265000
+    18600000,
+    6600000
    ],
    "fields": {
     "description": "Unpolarized capacitor",
@@ -6428,13 +6428,13 @@
    ],
    "reference": "C12",
    "rotation": 0.0,
-   "side": "front",
+   "side": "back",
    "value": "1uF"
   },
   {
    "at": [
-    24810000,
-    -23265000
+    18600000,
+    7600000
    ],
    "fields": {
     "description": "Unpolarized capacitor",
@@ -6589,13 +6589,13 @@
    ],
    "reference": "C13",
    "rotation": 0.0,
-   "side": "front",
+   "side": "back",
    "value": "10uF"
   },
   {
    "at": [
-    28390000,
-    -23265000
+    33420000,
+    6730000
    ],
    "fields": {
     "description": "Unpolarized capacitor",
@@ -6749,14 +6749,14 @@
     }
    ],
    "reference": "C14",
-   "rotation": 0.0,
-   "side": "front",
+   "rotation": 90.0,
+   "side": "back",
    "value": "100nF"
   },
   {
    "at": [
-    31970000,
-    -23265000
+    34420000,
+    8130000
    ],
    "fields": {
     "description": "Unpolarized capacitor",
@@ -6910,14 +6910,14 @@
     }
    ],
    "reference": "C15",
-   "rotation": 0.0,
-   "side": "front",
+   "rotation": 90.0,
+   "side": "back",
    "value": "1uF"
   },
   {
    "at": [
-    35560000,
-    -23255000
+    33420000,
+    8600000
    ],
    "fields": {
     "description": "Inductor",
@@ -7073,14 +7073,14 @@
     }
    ],
    "reference": "L2",
-   "rotation": 0.0,
-   "side": "front",
+   "rotation": 90.0,
+   "side": "back",
    "value": "2.0nH"
   },
   {
    "at": [
-    39150000,
-    -23265000
+    24180000,
+    13200000
    ],
    "fields": {
     "description": "Unpolarized capacitor",
@@ -7235,13 +7235,13 @@
    ],
    "reference": "C16",
    "rotation": 0.0,
-   "side": "front",
+   "side": "back",
    "value": "1uF"
   },
   {
    "at": [
-    790000,
-    -32965000
+    32730000,
+    9100000
    ],
    "fields": {
     "description": "Unpolarized capacitor",
@@ -7401,8 +7401,8 @@
   },
   {
    "at": [
-    4380000,
-    -32955000
+    35400000,
+    9500000
    ],
    "fields": {
     "description": "Inductor",
@@ -7564,8 +7564,8 @@
   },
   {
    "at": [
-    7970000,
-    -32965000
+    38170000,
+    8600000
    ],
    "fields": {
     "description": "Unpolarized capacitor",
@@ -7719,7 +7719,7 @@
     }
    ],
    "reference": "C18",
-   "rotation": 0.0,
+   "rotation": 90.0,
    "side": "front",
    "value": "NC (pF)"
   },
@@ -8188,8 +8188,8 @@
   },
   {
    "at": [
-    16710000,
-    -32955000
+    30120000,
+    12840000
    ],
    "fields": {
     "description": "Inductor",
@@ -8346,13 +8346,13 @@
    ],
    "reference": "L4",
    "rotation": 0.0,
-   "side": "front",
+   "side": "back",
    "value": "24nH"
   },
   {
    "at": [
-    20300000,
-    -32965000
+    26130000,
+    14270000
    ],
    "fields": {
     "description": "Unpolarized capacitor",
@@ -8506,14 +8506,14 @@
     }
    ],
    "reference": "C19",
-   "rotation": 0.0,
-   "side": "front",
+   "rotation": 90.0,
+   "side": "back",
    "value": "10pF"
   },
   {
    "at": [
-    26200000,
-    16400000
+    25750000,
+    16450000
    ],
    "fields": {
     "Typ výrobcu": "X322540MPB4SI",
@@ -8733,8 +8733,8 @@
   },
   {
    "at": [
-    29480000,
-    -32965000
+    25120000,
+    11990000
    ],
    "fields": {
     "description": "Unpolarized capacitor",
@@ -8889,13 +8889,13 @@
    ],
    "reference": "C20",
    "rotation": 0.0,
-   "side": "front",
+   "side": "back",
    "value": "10pF"
   },
   {
    "at": [
-    33060000,
-    -32965000
+    32980000,
+    13090000
    ],
    "fields": {
     "description": "Resistor",
@@ -9050,13 +9050,13 @@
    ],
    "reference": "R9",
    "rotation": 0.0,
-   "side": "front",
+   "side": "back",
    "value": "499R"
   },
   {
    "at": [
-    36640000,
-    -32965000
+    35000000,
+    10500000
    ],
    "fields": {
     "description": "Resistor",
@@ -9216,8 +9216,8 @@
   },
   {
    "at": [
-    40230000,
-    -32955000
+    33000000,
+    10400000
    ],
    "fields": {
     "description": "Light emitting diode",
@@ -9408,8 +9408,8 @@
   },
   {
    "at": [
-    790000,
-    -40115000
+    25140000,
+    14910000
    ],
    "fields": {
     "description": "Resistor",
@@ -9563,14 +9563,14 @@
     }
    ],
    "reference": "R11",
-   "rotation": 0.0,
-   "side": "front",
+   "rotation": 90.0,
+   "side": "back",
    "value": "10k"
   },
   {
    "at": [
-    4370000,
-    -40115000
+    24700000,
+    16320000
    ],
    "fields": {
     "description": "Unpolarized capacitor",
@@ -9725,13 +9725,13 @@
    ],
    "reference": "C21",
    "rotation": 0.0,
-   "side": "front",
+   "side": "back",
    "value": "1uF"
   },
   {
    "at": [
-    9710000,
-    -40655000
+    30400000,
+    16400000
    ],
    "graphics": [
     {
@@ -9953,8 +9953,8 @@
   },
   {
    "at": [
-    15050000,
-    -40115000
+    34860000,
+    6650000
    ],
    "fields": {
     "description": "Unpolarized capacitor",
@@ -10109,13 +10109,13 @@
    ],
    "reference": "C22",
    "rotation": 0.0,
-   "side": "front",
+   "side": "back",
    "value": "NC"
   },
   {
    "at": [
-    20390000,
-    -40655000
+    35000000,
+    6900000
    ],
    "graphics": [
     {
@@ -11225,8 +11225,8 @@
   },
   {
    "at": [
-    39030000,
-    -40115000
+    18480000,
+    11590000
    ],
    "fields": {
     "description": "Unpolarized capacitor",
@@ -11380,14 +11380,14 @@
     }
    ],
    "reference": "C23",
-   "rotation": 0.0,
-   "side": "front",
+   "rotation": 90.0,
+   "side": "back",
    "value": "NC"
   },
   {
    "at": [
-    790000,
-    -47815000
+    19420000,
+    11640000
    ],
    "fields": {
     "description": "Unpolarized capacitor",
@@ -11541,14 +11541,14 @@
     }
    ],
    "reference": "C24",
-   "rotation": 0.0,
-   "side": "front",
+   "rotation": 90.0,
+   "side": "back",
    "value": "NC"
   },
   {
    "at": [
-    4370000,
-    -47815000
+    16860000,
+    14100000
    ],
    "fields": {
     "description": "Unpolarized capacitor",
@@ -11702,14 +11702,14 @@
     }
    ],
    "reference": "C25",
-   "rotation": 0.0,
-   "side": "front",
+   "rotation": 90.0,
+   "side": "back",
    "value": "1uF"
   },
   {
    "at": [
-    7950000,
-    -47815000
+    19850000,
+    10160000
    ],
    "fields": {
     "description": "Unpolarized capacitor",
@@ -11864,13 +11864,13 @@
    ],
    "reference": "C26",
    "rotation": 0.0,
-   "side": "front",
+   "side": "back",
    "value": "10uF"
   },
   {
    "at": [
-    11530000,
-    -47815000
+    21040000,
+    12850000
    ],
    "fields": {
     "description": "Unpolarized capacitor",
@@ -12025,13 +12025,13 @@
    ],
    "reference": "C27",
    "rotation": 0.0,
-   "side": "front",
+   "side": "back",
    "value": "100nF"
   },
   {
    "at": [
-    15110000,
-    -47815000
+    18350000,
+    15040000
    ],
    "fields": {
     "description": "Unpolarized capacitor",
@@ -12186,13 +12186,13 @@
    ],
    "reference": "C28",
    "rotation": 0.0,
-   "side": "front",
+   "side": "back",
    "value": "100nF"
   },
   {
    "at": [
-    18690000,
-    -47815000
+    19850000,
+    9160000
    ],
    "fields": {
     "description": "Unpolarized capacitor",
@@ -12347,7 +12347,7 @@
    ],
    "reference": "C29",
    "rotation": 0.0,
-   "side": "front",
+   "side": "back",
    "value": "100nF"
   },
   {
@@ -12644,8 +12644,8 @@
   },
   {
    "at": [
-    27870000,
-    -47815000
+    34260000,
+    15680000
    ],
    "fields": {
     "description": "Unpolarized capacitor",
@@ -12799,14 +12799,14 @@
     }
    ],
    "reference": "C30",
-   "rotation": 0.0,
-   "side": "front",
+   "rotation": 90.0,
+   "side": "back",
    "value": "100nF"
   },
   {
    "at": [
-    31450000,
-    -47815000
+    35260000,
+    15680000
    ],
    "fields": {
     "description": "Unpolarized capacitor",
@@ -12960,14 +12960,14 @@
     }
    ],
    "reference": "C31",
-   "rotation": 0.0,
-   "side": "front",
+   "rotation": 90.0,
+   "side": "back",
    "value": "1uF"
   },
   {
    "at": [
-    35915000,
-    -49192500
+    37480000,
+    15150000
    ],
    "fields": {
     "datasheet": "http://www.onsemi.com/pub_link/Collateral/NUP2105L-D.PDF",
@@ -13185,14 +13185,14 @@
     }
    ],
    "reference": "D10",
-   "rotation": 0.0,
-   "side": "front",
+   "rotation": 90.0,
+   "side": "back",
    "value": "PESD1CAN"
   },
   {
    "at": [
-    40990000,
-    -48255000
+    40540000,
+    15450000
    ],
    "graphics": [
     {
@@ -13328,14 +13328,14 @@
     }
    ],
    "reference": "JP1",
-   "rotation": 0.0,
-   "side": "front",
+   "rotation": 90.0,
+   "side": "back",
    "value": "CAN 120R"
   },
   {
    "at": [
-    790000,
-    -53190000
+    41340000,
+    13300000
    ],
    "fields": {
     "description": "Resistor",
@@ -13490,13 +13490,13 @@
    ],
    "reference": "R12",
    "rotation": 0.0,
-   "side": "front",
+   "side": "back",
    "value": "60.4R"
   },
   {
    "at": [
-    4370000,
-    -53190000
+    34830000,
+    14250000
    ],
    "fields": {
     "description": "Resistor",
@@ -13651,13 +13651,13 @@
    ],
    "reference": "R13",
    "rotation": 0.0,
-   "side": "front",
+   "side": "back",
    "value": "60.4R"
   },
   {
    "at": [
-    7950000,
-    -53190000
+    40980000,
+    11880000
    ],
    "fields": {
     "description": "Unpolarized capacitor",
@@ -13811,14 +13811,14 @@
     }
    ],
    "reference": "C32",
-   "rotation": 0.0,
-   "side": "front",
+   "rotation": 90.0,
+   "side": "back",
    "value": "4.7nF"
   },
   {
    "at": [
-    35400000,
-    12400000
+    30100000,
+    15330000
    ],
    "fields": {
     "manufacturer": "Texas Instruments",
@@ -14092,13 +14092,13 @@
    ],
    "reference": "U5",
    "rotation": 0.0,
-   "side": "front",
+   "side": "back",
    "value": "THVD2410"
   },
   {
    "at": [
-    19380000,
-    -53190000
+    24200000,
+    14900000
    ],
    "fields": {
     "description": "Resistor",
@@ -14252,14 +14252,14 @@
     }
    ],
    "reference": "R14",
-   "rotation": 0.0,
-   "side": "front",
+   "rotation": 90.0,
+   "side": "back",
    "value": "10k"
   },
   {
    "at": [
-    22960000,
-    -53190000
+    26100000,
+    16200000
    ],
    "fields": {
     "description": "Unpolarized capacitor",
@@ -14413,14 +14413,14 @@
     }
    ],
    "reference": "C33",
-   "rotation": 0.0,
-   "side": "front",
+   "rotation": 90.0,
+   "side": "back",
    "value": "100nF"
   },
   {
    "at": [
-    27425000,
-    -54567500
+    35900000,
+    11450000
    ],
    "fields": {
     "Typ výrobcu": "PSM712-LF-T7",
@@ -14641,13 +14641,13 @@
    ],
    "reference": "D11",
    "rotation": 0.0,
-   "side": "front",
+   "side": "back",
    "value": "SM712"
   },
   {
    "at": [
-    32500000,
-    -53630000
+    39160000,
+    11520000
    ],
    "graphics": [
     {
@@ -14783,14 +14783,14 @@
     }
    ],
    "reference": "JP2",
-   "rotation": 0.0,
-   "side": "front",
+   "rotation": 90.0,
+   "side": "back",
    "value": "RS485 120R"
   },
   {
    "at": [
-    36690000,
-    -53190000
+    35820000,
+    9270000
    ],
    "fields": {
     "description": "Resistor",
@@ -14945,13 +14945,13 @@
    ],
    "reference": "R15",
    "rotation": 0.0,
-   "side": "front",
+   "side": "back",
    "value": "120R"
   },
   {
    "at": [
-    40270000,
-    -53190000
+    23250000,
+    15160000
    ],
    "fields": {
     "description": "Resistor",
@@ -15105,14 +15105,14 @@
     }
    ],
    "reference": "R16",
-   "rotation": 0.0,
-   "side": "front",
+   "rotation": 90.0,
+   "side": "back",
    "value": "10k"
   },
   {
    "at": [
-    30600000,
-    16600000
+    25210000,
+    8580000
    ],
    "fields": {
     "manufacturer": "Micro Crystal",
@@ -15311,14 +15311,14 @@
     }
    ],
    "reference": "U6",
-   "rotation": 0.0,
-   "side": "front",
+   "rotation": 90.0,
+   "side": "back",
    "value": "RV-3028-C7"
   },
   {
    "at": [
-    6290000,
-    -58590000
+    23410000,
+    9030000
    ],
    "fields": {
     "description": "Unpolarized capacitor",
@@ -15472,14 +15472,14 @@
     }
    ],
    "reference": "C34",
-   "rotation": 0.0,
-   "side": "front",
+   "rotation": 90.0,
+   "side": "back",
    "value": "100nF"
   },
   {
    "at": [
-    9870000,
-    -58590000
+    23410000,
+    7130000
    ],
    "fields": {
     "description": "Unpolarized capacitor",
@@ -15633,14 +15633,14 @@
     }
    ],
    "reference": "C35",
-   "rotation": 0.0,
-   "side": "front",
+   "rotation": 90.0,
+   "side": "back",
    "value": "100nF"
   },
   {
    "at": [
-    13450000,
-    -58590000
+    22410000,
+    7870000
    ],
    "fields": {
     "description": "Resistor",
@@ -15794,14 +15794,14 @@
     }
    ],
    "reference": "R17",
-   "rotation": 0.0,
-   "side": "front",
+   "rotation": 90.0,
+   "side": "back",
    "value": "1k"
   },
   {
    "at": [
-    22400000,
-    16650000
+    29200000,
+    11000000
    ],
    "fields": {
     "manufacturer": "RAMXEED",
@@ -16132,13 +16132,13 @@
    ],
    "reference": "U7",
    "rotation": 0.0,
-   "side": "front",
+   "side": "back",
    "value": "MB85RC64TA"
   },
   {
    "at": [
-    22680000,
-    -58590000
+    26550000,
+    11750000
    ],
    "fields": {
     "description": "Unpolarized capacitor",
@@ -16292,14 +16292,14 @@
     }
    ],
    "reference": "C36",
-   "rotation": 0.0,
-   "side": "front",
+   "rotation": 90.0,
+   "side": "back",
    "value": "100nF"
   },
   {
    "at": [
-    35000000,
-    6900000
+    29750000,
+    7920000
    ],
    "fields": {
     "manufacturer": "Texas Instruments",
@@ -16636,13 +16636,13 @@
    ],
    "reference": "U8",
    "rotation": 0.0,
-   "side": "front",
+   "side": "back",
    "value": "ADS1115"
   },
   {
    "at": [
-    34110000,
-    -58590000
+    25550000,
+    6120000
    ],
    "fields": {
     "description": "Unpolarized capacitor",
@@ -16797,13 +16797,13 @@
    ],
    "reference": "C37",
    "rotation": 0.0,
-   "side": "front",
+   "side": "back",
    "value": "100nF"
   },
   {
    "at": [
-    37690000,
-    -58590000
+    25150000,
+    11020000
    ],
    "fields": {
     "description": "Unpolarized capacitor",
@@ -16958,7 +16958,7 @@
    ],
    "reference": "C38",
    "rotation": 0.0,
-   "side": "front",
+   "side": "back",
    "value": "1uF"
   },
   {
@@ -17464,8 +17464,8 @@
   },
   {
    "at": [
-    10190000,
-    -64040000
+    23450000,
+    10890000
    ],
    "fields": {
     "description": "Resistor",
@@ -17619,14 +17619,14 @@
     }
    ],
    "reference": "R18",
-   "rotation": 0.0,
-   "side": "front",
+   "rotation": 90.0,
+   "side": "back",
    "value": "4.7k"
   },
   {
    "at": [
-    13770000,
-    -64040000
+    22440000,
+    9770000
    ],
    "fields": {
     "description": "Resistor",
@@ -17780,14 +17780,14 @@
     }
    ],
    "reference": "R19",
-   "rotation": 0.0,
-   "side": "front",
+   "rotation": 90.0,
+   "side": "back",
    "value": "4.7k"
   },
   {
    "at": [
-    17350000,
-    -64040000
+    21690000,
+    6150000
    ],
    "fields": {
     "description": "Resistor",
@@ -17942,13 +17942,13 @@
    ],
    "reference": "R20",
    "rotation": 0.0,
-   "side": "front",
+   "side": "back",
    "value": "100R"
   },
   {
    "at": [
-    20930000,
-    -64040000
+    21380000,
+    7580000
    ],
    "fields": {
     "description": "Unpolarized capacitor",
@@ -18102,14 +18102,14 @@
     }
    ],
    "reference": "C39",
-   "rotation": 0.0,
-   "side": "front",
+   "rotation": 90.0,
+   "side": "back",
    "value": "10nF"
   },
   {
    "at": [
-    24510000,
-    -64040000
+    20260000,
+    6650000
    ],
    "fields": {
     "description": "Resistor",
@@ -18263,14 +18263,14 @@
     }
    ],
    "reference": "R21",
-   "rotation": 0.0,
-   "side": "front",
+   "rotation": 90.0,
+   "side": "back",
    "value": "100R"
   },
   {
    "at": [
-    28090000,
-    -64040000
+    21410000,
+    9450000
    ],
    "fields": {
     "description": "Unpolarized capacitor",
@@ -18424,14 +18424,14 @@
     }
    ],
    "reference": "C40",
-   "rotation": 0.0,
-   "side": "front",
+   "rotation": 90.0,
+   "side": "back",
    "value": "10nF"
   },
   {
    "at": [
-    31670000,
-    -64040000
+    21030000,
+    11150000
    ],
    "fields": {
     "description": "Resistor",
@@ -18586,13 +18586,13 @@
    ],
    "reference": "R22",
    "rotation": 0.0,
-   "side": "front",
+   "side": "back",
    "value": "100R"
   },
   {
    "at": [
-    35250000,
-    -64040000
+    22450000,
+    11630000
    ],
    "fields": {
     "description": "Unpolarized capacitor",
@@ -18746,14 +18746,14 @@
     }
    ],
    "reference": "C41",
-   "rotation": 0.0,
-   "side": "front",
+   "rotation": 90.0,
+   "side": "back",
    "value": "10nF"
   },
   {
    "at": [
-    38830000,
-    -64040000
+    21800000,
+    13850000
    ],
    "fields": {
     "description": "Resistor",
@@ -18908,13 +18908,13 @@
    ],
    "reference": "R23",
    "rotation": 0.0,
-   "side": "front",
+   "side": "back",
    "value": "100R"
   },
   {
    "at": [
-    790000,
-    -70240000
+    21840000,
+    14840000
    ],
    "fields": {
     "description": "Unpolarized capacitor",
@@ -19069,7 +19069,7 @@
    ],
    "reference": "C42",
    "rotation": 0.0,
-   "side": "front",
+   "side": "back",
    "value": "10nF"
   },
   {
@@ -20692,9 +20692,16 @@
  ],
  "rules": {
   "clearance": 100000,
+  "courtyard_clearance": 0,
   "edge_clearance": 200000,
+  "hole_clearance": 200000,
+  "hole_to_hole": 250000,
+  "min_annular_ring": 100000,
+  "min_hole": 200000,
   "min_track_width": 100000,
+  "min_via_diameter": 400000,
   "min_via_drill": 200000,
+  "silk_clearance": 100000,
   "track_width": 127000,
   "via_diameter": 400000,
   "via_drill": 200000
