@@ -1419,12 +1419,28 @@ void PartCanvas::paintEvent(QPaintEvent*) {
             }
             painter.setPen(QPen(colour, selected ? 3 : 2));
             painter.drawLine(from, to);
-            painter.setBrush(colour);
-            painter.drawEllipse(from, 3, 3);
             painter.setPen(Appearance::colour(style.text));
-            const QString label = QString::fromStdString(pin.number) + (pin.name.empty() ? QString() : QStringLiteral("  ") + QString::fromStdString(pin.name));
+            // The number sits on the pin line, the name inside the body; on a pin that stands both are written upwards.
+            const QString number = QString::fromStdString(pin.number), name = QString::fromStdString(pin.name);
             const QPointF middle = (from + to) / 2;
-            painter.drawText(QRectF(middle.x() - 100, middle.y() - 18, 200, 16), Qt::AlignCenter, label);
+            const bool stands = std::abs(from.x() - to.x()) < 0.5;
+            if (stands) {
+                const bool down = to.y() > from.y();      // the body is below the joint
+                painter.save();
+                painter.translate(middle.x() - 3, middle.y());
+                painter.rotate(-90);
+                painter.drawText(QRectF(-100, -16, 200, 14), Qt::AlignCenter, number);
+                painter.restore();
+                painter.save();
+                painter.translate(to.x() + 4, to.y() + (down ? 6 : -6));
+                painter.rotate(-90);
+                painter.drawText(QRectF(down ? -300 : 0, -14, 300, 14), (down ? Qt::AlignRight : Qt::AlignLeft) | Qt::AlignVCenter, name);
+                painter.restore();
+            } else {
+                const bool right = to.x() > from.x();     // the body is to the right of the joint
+                painter.drawText(QRectF(middle.x() - 100, middle.y() - 18, 200, 16), Qt::AlignCenter, number);
+                painter.drawText(QRectF(right ? to.x() + 6 : to.x() - 306, to.y() - 8, 300, 16), (right ? Qt::AlignLeft : Qt::AlignRight) | Qt::AlignVCenter, name);
+            }
         }
         return;
     }

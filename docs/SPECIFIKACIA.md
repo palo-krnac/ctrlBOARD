@@ -210,6 +210,49 @@ Zatiaľ nič z tohto nie je hotové, pokiaľ to nie je výslovne napísané.
    značky GND v jednej rovine, rezistory európske, cievky oblúčikmi (hotové).
 8. Inštalátory sa nezostavujú pri každej zmene, len na vyžiadanie alebo pri značke verzie (hotové).
 
+## 10a. Porovnanie s funkciami KiCadu (7. 12. 2026)
+
+Zoznam toho, čo má KiCad (editor schém, editor dosiek, knižnice, výstupy), a stav v ctrlBOARDe. Chýbajúce veci sa
+dopĺňajú v poradí uvedenom pod tabuľkou. Stav je odhad podľa toho, čo je v programe k tomuto dňu; nie je to výsledok
+testu funkciu po funkcii.
+
+| Oblasť | Funkcia KiCadu | ctrlBOARD |
+| --- | --- | --- |
+| Schéma | vodiče, menovky, napájacie značky, značky nezapojené, poznámky | má |
+| Schéma | hierarchické listy, rám listu s rohovou pečiatkou, editor rámov | má |
+| Schéma | zbernice | kreslenie má; rozklad zbernice na siete chýba |
+| Schéma | kontrola elektrických pravidiel (ERC) s typmi vývodov | len základná kontrola spojov |
+| Schéma | súčiastky s viacerými jednotkami (hradlá, operačné zosilňovače) | chýba |
+| Schéma | automatické číslovanie označení, hľadanie a nahrádzanie | chýba |
+| Schéma | prenos zmien z dosky späť do schémy | chýba |
+| Schéma | simulácia SPICE | chýba |
+| Schéma | tlač a PDF | len SVG |
+| Doska | ručné kreslenie spojov, prekovy, rozliata meď | má |
+| Doska | interaktívny router, ktorý odtláča spoje (push and shove) | chýba |
+| Doska | autorouter | má (KiCad nemá) |
+| Doska | diferenciálne páry, ladenie dĺžok | chýba |
+| Doska | tepelné mostíky, slzy pri plôškach (teardrops) | chýba |
+| Doska | zakázané oblasti a oblasti s vlastnými pravidlami | chýba |
+| Doska | triedy sietí, nastavenie dosky, kontrola pravidiel | má (15 druhov kontrol); vlastné pravidlá textom chýbajú |
+| Doska | skladba vrstiev, slepé a zapustené prekovy, mikroprekovy | len hrúbka dosky a priechodné prekovy |
+| Doska | zarovnanie, rozmiestnenie do radu, pole, zamknutie, skupiny | chýba |
+| Doska | kóty a kresby na vrstvách dosky | čiastočne (kóty v 3D, kresby v puzdrách) |
+| Knižnice | editor značiek a puzdier, kategórie, 3D modely STEP | má |
+| Knižnice | sprievodca puzdrami (generátor z rozmerov) | chýba |
+| 3D | pohľad s modelmi, kontrola kolízií | má |
+| 3D | export dosky do STEP | chýba |
+| Výstupy | Gerber, vŕtanie, osadzovací súbor, zoznam súčiastok | má |
+| Výstupy | IPC-2581, ODB++, PDF, DXF | chýba |
+| Import | puzdrá, značky a netlist z KiCadu | má |
+| Import | celé projekty KiCadu (.kicad_sch, .kicad_pcb), Eagle, Altium | chýba |
+| Nástroje | prehliadač Gerberov, kalkulačky, správca doplnkov | chýba |
+| Automatizácia | skripty v Pythone | namiesto nich MCP |
+
+Poradie dopĺňania: 1. zarovnanie, pole a zamknutie súčiastok; 2. PDF schémy a dosky; 3. tepelné mostíky a slzy;
+4. zakázané oblasti; 5. ERC s typmi vývodov a automatické číslovanie; 6. súčiastky s viacerými jednotkami;
+7. import projektov KiCadu; 8. interaktívny router; 9. diferenciálne páry a dĺžky; 10. skladba vrstiev a slepé prekovy;
+11. export STEP; 12. IPC-2581 a ODB++; 13. simulácia.
+
 ## 11. Známe obmedzenia
 
 - Prekovy sú len cez celú dosku a majú jeden rozmer z pravidiel.
