@@ -49,6 +49,12 @@ jobs:
       matrix:
         os: [ubuntu-24.04, windows-2022, macos-latest]
     runs-on: ${{ matrix.os }}
+    env:
+      VCPKG_ROOT: ${{ github.workspace }}/.vcpkg
+      # A fixed vcpkg commit: with a moving one the package hashes change and
+      # the cached Open CASCADE build stops matching.
+      VCPKG_COMMIT: aa51188912cc6622d21fef9663697914f94e2855
+      VCPKG_BINARY_SOURCES: clear;files,${{ github.workspace }}/.vcpkg-cache,readwrite
     steps:
       - uses: actions/checkout@v4
 
@@ -76,8 +82,53 @@ jobs:
         if: runner.os == 'Linux'
         run: python3 tools/i18n.py check --strict
 
+      # Windows gets Open CASCADE through vcpkg. The first run builds it and
+      # is slow; later runs take it from the cache.
+      - name: Get vcpkg (Windows)
+        if: runner.os == 'Windows'
+        shell: bash
+        run: |
+          git init -q "$VCPKG_ROOT"
+          git -C "$VCPKG_ROOT" fetch -q --depth 1 https://github.com/microsoft/vcpkg.git "$VCPKG_COMMIT"
+          git -C "$VCPKG_ROOT" checkout -q FETCH_HEAD
+          mkdir -p "${{ github.workspace }}/.vcpkg-cache"
+      - name: Bootstrap vcpkg (Windows)
+        if: runner.os == 'Windows'
+        run: .\.vcpkg\bootstrap-vcpkg.bat -disableMetrics
+      - name: Restore vcpkg packages (Windows)
+        if: runner.os == 'Windows'
+        id: vcpkg-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: .vcpkg-cache
+          # Never an exact hit: the newest cache is taken, and a new one is
+          # saved below whenever its content changed.
+          key: vcpkg-${{ matrix.os }}-none
+          restore-keys: vcpkg-${{ matrix.os }}-
+
       - name: Configure
+        if: runner.os != 'Windows'
         run: cmake --preset qt
+      - name: Configure (Windows, with Open CASCADE)
+        if: runner.os == 'Windows'
+        run: cmake --preset qt-occt
+
+      # Saved right after configure and even when a later step fails, so an
+      # error in our code never costs another build of Open CASCADE.
+      - name: Name the vcpkg packages (Windows)
+        id: vcpkg-content
+        if: always() && runner.os == 'Windows'
+        shell: bash
+        run: |
+          hash=$(cd .vcpkg-cache && find . -type f | LC_ALL=C sort | git hash-object --stdin | cut -c1-16)
+          echo "key=vcpkg-${{ matrix.os }}-$hash" >> "$GITHUB_OUTPUT"
+      - name: Save vcpkg packages (Windows)
+        if: always() && runner.os == 'Windows' && steps.vcpkg-content.outputs.key != '' && steps.vcpkg-content.outputs.key != steps.vcpkg-cache.outputs.cache-matched-key
+        uses: actions/cache/save@v4
+        with:
+          path: .vcpkg-cache
+          key: ${{ steps.vcpkg-content.outputs.key }}
+
       - name: Build
         run: cmake --build --preset qt
       - name: Test
@@ -91,6 +142,9 @@ jobs:
           New-Item -ItemType Directory dist | Out-Null
           Copy-Item build/qt/app/Release/ctrlBOARD.exe dist
           Copy-Item build/qt/cli/Release/ctrlboard-cli.exe dist
+          # Open CASCADE and what it needs: vcpkg puts the DLLs beside the program.
+          Copy-Item build/qt/app/Release/*.dll dist
+          if (-not (Test-Path dist/TKernel.dll)) { throw "Open CASCADE was not bundled" }
           Copy-Item libraries dist -Recurse
           New-Item -ItemType Directory dist/fonts | Out-Null
           windeployqt --release dist/ctrlBOARD.exe

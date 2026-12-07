@@ -18,6 +18,15 @@
         "CMAKE_BUILD_TYPE": "Release",
         "CTRLBOARD_BUILD_APP": "ON"
       }
+    },
+    {
+      "name": "qt-occt",
+      "displayName": "Application with Qt 6 and Open CASCADE from vcpkg (needs VCPKG_ROOT)",
+      "inherits": "qt",
+      "toolchainFile": "$env{VCPKG_ROOT}/scripts/buildsystems/vcpkg.cmake",
+      "cacheVariables": {
+        "CTRLBOARD_WITH_OCCT": "ON"
+      }
     }
   ],
   "buildPresets": [
