@@ -50,6 +50,14 @@ case "$which" in
       ) &
     done
     wait
+    # A kind that failed to convert must not go unnoticed.
+    for kind in $(ls "$source/symbols" | sed 's/_Wurth.*//; s/\.kicad_sym//' | tr '[:lower:]' '[:upper:]' | sort -u); do
+      pretty=$(echo "${kind:0:1}$(echo "${kind:1}" | tr '[:upper:]' '[:lower:]')")
+      if [ ! -s "$out/Wurth_$pretty.ctrllib" ]; then
+        echo "Wurth_$pretty was not converted" >&2
+        exit 1
+      fi
+    done
     ;;
   *)
     echo "The library is espressif or wurth" >&2
