@@ -184,10 +184,10 @@ antény a Qwiic.
 | Procesor RP | RP2350B | C42415655 ✔ |
 | Wi-Fi modul pre RP | ESP32-C6-MINI-1U-N4 | doplním |
 | Ethernet | CH390H (QFN-32 5×5) | C7498452 ✔ |
-| RS-485 | THVD2410DR (ako Arduino) alebo SP3485EN / SIT3485ESA | C1849398 ✔ / C8963 ✔ / C313015 ✔ |
+| RS-485 | doska S3: THVD1420DRLR (SOT-583, 2,1 × 1,2 mm, zbernica ±16 V); inde THVD2410DR (ako Arduino) alebo SP3485EN / SIT3485ESA | C3235555 / C1849398 ✔ / C8963 ✔ / C313015 ✔ |
 | CAN | budič napájaný z 3,3 V: TCAN3414 (ako Arduino) alebo SN65HVD230 | doplním |
 | RTC | RV-3028-C7 | C3019759 ✔ |
-| Prevodník A/D | ADS1115IDGSR (VSSOP-10) | doplním |
+| Prevodník A/D | doska S3: ADS1115IRUGR (X2QFN-10, 2 × 1,5 mm); inde ADS1115IDGSR (VSSOP-10) | doplním |
 | FRAM | FM24CL64B alebo MB85RC256V | doplním |
 | Menič VIN → 3,3 V | TI LMR51610 (4 – 65 V, 1 A, SOT-23-6) | C20539658 ✔ (verzia X) |
 | PoE na nosnej doske | radič PD TI (napr. TPS2378) + izolovaný menič | doplním |
