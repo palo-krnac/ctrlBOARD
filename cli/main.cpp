@@ -36,7 +36,7 @@ void printUsage(std::ostream& out) {
         << "                            found in the folders and below them, to one ctrlBOARD library.\n"
         << "                            --field name=value        add a field to every part (repeatable)\n"
         << "                            --only-used-footprints    leave out footprints no symbol uses\n"
-        << "                            --models <folder>         STEP files of the 3D models the footprints name\n"
+        << "                            --models <folder>         STEP files of the 3D models the footprints name; may be given more than once\n"
         << "  ctrlboard-cli basic-models <folder> -o <file.ctrllib>   the basic library with 3D models from KiCad's STEP files\n"
         << "  ctrlboard-cli basic-models --names                      the model files that command looks for\n"
         << "  ctrlboard-cli --version  Print the version\n";
@@ -65,14 +65,18 @@ std::filesystem::path userLibraryFolder() {
 }
 
 int convertKicad(const std::vector<std::string>& inputs, const std::string& output,
-                 const std::map<std::string, std::string>& fields, bool onlyUsedFootprints, const std::string& models) {
+                 const std::map<std::string, std::string>& fields, bool onlyUsedFootprints,
+                 const std::vector<std::string>& models) {
     std::unique_ptr<ctrlboard::step::ModelFinder> finder;
     if (!models.empty()) {
         if (!ctrlboard::step::available()) {
             std::cerr << "This build of ctrlBOARD cannot read STEP files (it was made without Open CASCADE)\n";
             return 1;
         }
-        finder = std::make_unique<ctrlboard::step::ModelFinder>(models);
+        finder = std::make_unique<ctrlboard::step::ModelFinder>(models.front());
+        for (std::size_t i = 1; i < models.size(); ++i) {
+            finder->addFolder(models[i]);
+        }
     }
     namespace fs = std::filesystem;
     using namespace ctrlboard;
@@ -363,7 +367,7 @@ int main(int argc, char* argv[]) {
         std::string output;
         std::map<std::string, std::string> fields;
         bool onlyUsedFootprints = false;
-        std::string models;
+        std::vector<std::string> models;
         for (int i = 2; i < argc; ++i) {
             const std::string_view argument = argv[i];
             if (argument == "-o" && i + 1 < argc) {
@@ -375,7 +379,7 @@ int main(int argc, char* argv[]) {
                     fields[pair.substr(0, equals)] = pair.substr(equals + 1);
                 }
             } else if (argument == "--models" && i + 1 < argc) {
-                models = argv[++i];
+                models.push_back(argv[++i]);
             } else if (argument == "--only-used-footprints") {
                 onlyUsedFootprints = true;
             } else {
