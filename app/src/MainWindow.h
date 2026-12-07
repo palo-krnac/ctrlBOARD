@@ -76,6 +76,7 @@ private:
     void askLabel(ctrlboard::core::Point at);
     void askText(ctrlboard::core::Point at);
     void placePower();
+    void editSheet();
     void buildSchematicTools(QToolBar* bar);
     void editSymbol(int index);
     void checkSchematic();

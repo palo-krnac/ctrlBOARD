@@ -27,6 +27,10 @@ struct SchematicFrame {
     double minX = 0, minY = 0, maxX = 0, maxY = 0;
 };
 SchematicFrame schematicFrame(const core::Schematic& schematic);
+// Puts a sheet of a fixed paper size around the drawing as it is now, on the grid.
+void centreSheet(core::Schematic& schematic);
+// Whether the drawing lies on its sheet. A sheet that grows with the drawing always fits.
+bool drawingFitsSheet(const core::Schematic& schematic);
 
 // `title` is written into the title block of the sheet.
 std::string renderSchematicSvg(const core::Schematic& schematic, const DrawingStyle& style = drawingStyle(),

@@ -288,15 +288,57 @@ SchematicFrame schematicFrame(const Schematic& schematic) {
         minX = minY = 0;
         maxX = maxY = 50e6;
     }
-    // Room for the border of the sheet, and below for its title block.
-    const double margin = 10e6;
-    minX -= margin; minY -= margin + 12e6; maxX += margin; maxY += margin;
+    // A sheet of a fixed size lies where it was put.
+    const auto [paperWidth, paperHeight] = sheetSize(schematic.sheet);
+    if (paperWidth > 0) {
+        const double x = static_cast<double>(schematic.sheet.origin.x), y = static_cast<double>(schematic.sheet.origin.y);
+        return {x, y, x + paperWidth * 1e6, y + paperHeight * 1e6};
+    }
+    // Else it grows with the drawing: room for the border, and below for the title block.
+    const FrameTemplate& frame = schematic.frame;
+    const double border = (frame.margin + frame.gap) * 1e6;
+    const double margin = 7e6 + border;
+    minX -= margin; minY -= margin + (frame.blockHeight > 0 ? frame.blockHeight * 1e6 + 2e6 : 0); maxX += margin; maxY += margin;
     // A sheet is never narrower than its title block.
-    if (maxX - minX < 90e6) {
-        const double grow = (90e6 - (maxX - minX)) / 2;
+    const double least = std::max(60e6, frame.blockWidth * 1e6 + 14e6 + 2 * border);
+    if (maxX - minX < least) {
+        const double grow = (least - (maxX - minX)) / 2;
         minX -= grow; maxX += grow;
     }
     return {minX, minY, maxX, maxY};
+}
+
+bool drawingFitsSheet(const Schematic& schematic) {
+    if (sheetSize(schematic.sheet).first <= 0) {
+        return true;
+    }
+    Schematic drawing = schematic;
+    drawing.sheet.paper = "auto";
+    drawing.frame = builtinFrame("None");
+    const SchematicFrame need = schematicFrame(drawing), have = schematicFrame(schematic);
+    // The drawing with its margin, less the room an empty frame takes.
+    const double slack = 7e6;
+    return need.minX + slack >= have.minX && need.maxX - slack <= have.maxX && need.minY + slack >= have.minY && need.maxY - slack <= have.maxY;
+}
+
+void centreSheet(Schematic& schematic) {
+    const auto [paperWidth, paperHeight] = sheetSize(schematic.sheet);
+    if (paperWidth <= 0) {
+        return;
+    }
+    // Where the drawing is now, without the room the frame takes below it.
+    Schematic drawing = schematic;
+    drawing.sheet.paper = "auto";
+    drawing.frame = builtinFrame("None");
+    const SchematicFrame bounds = schematicFrame(drawing);
+    const auto snap = [](double value) {
+        return static_cast<Coord>(std::llround(value / static_cast<double>(kSchematicGrid))) * kSchematicGrid;
+    };
+    const double inner = schematic.frame.margin + schematic.frame.gap;
+    // The drawing is centred in the room above the title block.
+    const double roomBottom = inner + (schematic.frame.blockHeight > 0 ? schematic.frame.blockHeight + 2 : 0);
+    schematic.sheet.origin = {snap((bounds.minX + bounds.maxX) / 2 - paperWidth * 1e6 / 2),
+                              snap((bounds.minY + bounds.maxY) / 2 - (paperHeight + roomBottom - inner) * 1e6 / 2)};
 }
 
 namespace {
@@ -334,17 +376,71 @@ std::string renderSchematicSvg(const Schematic& schematic, const DrawingStyle& s
         << "\" viewBox=\"0 0 " << number(width) << ' ' << number(height) << "\" font-family=\"" << style.fontFamily() << "\">\n"
         << "<rect width=\"100%\" height=\"100%\" fill=\"" << style.paper << "\"/>\n";
 
-    // The sheet: a border, and a title block in the lower right corner.
+    // The sheet: its border, zones, and the title block in the lower right corner.
+    const FrameTemplate& sheet = schematic.frame;
+    const double outer = sheet.margin, inner = sheet.margin + sheet.gap;
     svg << "<g id=\"sheet\" fill=\"none\" stroke=\"" << style.frame << "\">\n"
-        << "<rect x=\"2\" y=\"2\" width=\"" << number(width - 4) << "\" height=\"" << number(height - 4) << "\" stroke-width=\"0.5\"/>\n"
-        << "<rect x=\"3\" y=\"3\" width=\"" << number(width - 6) << "\" height=\"" << number(height - 6) << "\" stroke-width=\"0.15\"/>\n"
-        << "<rect x=\"" << number(width - 73) << "\" y=\"" << number(height - 13) << "\" width=\"70\" height=\"10\" stroke-width=\"0.3\" fill=\"" << style.paper << "\"/>\n"
-        << "<line x1=\"" << number(width - 25) << "\" y1=\"" << number(height - 13) << "\" x2=\"" << number(width - 25) << "\" y2=\"" << number(height - 3) << "\" stroke-width=\"0.15\"/>\n"
-        << "</g>\n"
+        << "<rect x=\"" << number(outer) << "\" y=\"" << number(outer) << "\" width=\"" << number(width - 2 * outer) << "\" height=\""
+        << number(height - 2 * outer) << "\" stroke-width=\"0.5\"/>\n";
+    if (sheet.gap > 0) {
+        svg << "<rect x=\"" << number(inner) << "\" y=\"" << number(inner) << "\" width=\"" << number(width - 2 * inner) << "\" height=\""
+            << number(height - 2 * inner) << "\" stroke-width=\"0.15\"/>\n";
+    }
+    std::ostringstream zoneNames;
+    if (sheet.zones && sheet.gap >= 2) {
+        // Numbers along the top and bottom, letters down the sides, as on drawings.
+        const double innerWidth = width - 2 * inner, innerHeight = height - 2 * inner;
+        const int columns = std::max(1, static_cast<int>(std::lround(innerWidth / sheet.zoneSize)));
+        const int rows = std::max(1, static_cast<int>(std::lround(innerHeight / sheet.zoneSize)));
+        const double letter = std::min(3.0, sheet.gap * 0.6);
+        for (int i = 0; i < columns; ++i) {
+            const double x = inner + innerWidth * i / columns;
+            if (i > 0) {
+                svg << "<line x1=\"" << number(x) << "\" y1=\"" << number(outer) << "\" x2=\"" << number(x) << "\" y2=\"" << number(inner) << "\" stroke-width=\"0.15\"/>\n"
+                    << "<line x1=\"" << number(x) << "\" y1=\"" << number(height - inner) << "\" x2=\"" << number(x) << "\" y2=\"" << number(height - outer) << "\" stroke-width=\"0.15\"/>\n";
+            }
+            const double middle = x + innerWidth / columns / 2;
+            for (double y : {outer + sheet.gap / 2 + letter * 0.36, height - outer - sheet.gap / 2 + letter * 0.36}) {
+                zoneNames << "<text x=\"" << number(middle) << "\" y=\"" << number(y) << "\" font-size=\"" << number(letter) << "\" text-anchor=\"middle\">" << i + 1 << "</text>\n";
+            }
+        }
+        for (int i = 0; i < rows; ++i) {
+            const double y = inner + innerHeight * i / rows;
+            if (i > 0) {
+                svg << "<line x1=\"" << number(outer) << "\" y1=\"" << number(y) << "\" x2=\"" << number(inner) << "\" y2=\"" << number(y) << "\" stroke-width=\"0.15\"/>\n"
+                    << "<line x1=\"" << number(width - inner) << "\" y1=\"" << number(y) << "\" x2=\"" << number(width - outer) << "\" y2=\"" << number(y) << "\" stroke-width=\"0.15\"/>\n";
+            }
+            const double middle = y + innerHeight / rows / 2 + letter * 0.36;
+            const char name = static_cast<char>('A' + i % 26);
+            for (double x : {outer + sheet.gap / 2, width - outer - sheet.gap / 2}) {
+                zoneNames << "<text x=\"" << number(x) << "\" y=\"" << number(middle) << "\" font-size=\"" << number(letter) << "\" text-anchor=\"middle\">" << name << "</text>\n";
+            }
+        }
+    }
+    const double blockX = width - inner - sheet.blockWidth, blockY = height - inner - sheet.blockHeight;
+    if (sheet.blockWidth > 0 && sheet.blockHeight > 0) {
+        svg << "<rect x=\"" << number(blockX) << "\" y=\"" << number(blockY) << "\" width=\"" << number(sheet.blockWidth) << "\" height=\""
+            << number(sheet.blockHeight) << "\" stroke-width=\"0.3\" fill=\"" << style.paper << "\"/>\n";
+        for (const FrameLine& line : sheet.lines) {
+            svg << "<line x1=\"" << number(blockX + line.x1) << "\" y1=\"" << number(blockY + line.y1) << "\" x2=\"" << number(blockX + line.x2)
+                << "\" y2=\"" << number(blockY + line.y2) << "\" stroke-width=\"" << number(line.width) << "\"/>\n";
+        }
+    }
+    svg << "</g>\n"
         << "<g id=\"title\" fill=\"" << style.frame << "\">\n"
-        << "<text x=\"" << number(width - 71) << "\" y=\"" << number(height - 6.2) << "\" font-size=\"3.2\" font-weight=\"bold\">" << xml(title) << "</text>\n"
-        << "<text x=\"" << number(width - 23) << "\" y=\"" << number(height - 7.1) << "\" font-size=\"2.6\" font-weight=\"bold\" fill=\"" << style.pin << "\">ctrlBOARD</text>\n"
-        << "</g>\n";
+        << zoneNames.str();
+    if (sheet.blockWidth > 0 && sheet.blockHeight > 0) {
+        for (const FrameText& text : sheet.texts) {
+            const std::string written = frameText(text.text, schematic.sheet, title);
+            if (written.empty()) {
+                continue;
+            }
+            svg << "<text x=\"" << number(blockX + text.x) << "\" y=\"" << number(blockY + text.y) << "\" font-size=\"" << number(text.size) << "\""
+                << (text.bold ? " font-weight=\"bold\"" : "") << (text.accent ? " fill=\"" + style.pin + "\"" : std::string()) << ">"
+                << xml(written) << "</text>\n";
+        }
+    }
+    svg << "</g>\n";
 
     svg << "<g id=\"wires\" stroke=\"" << style.wire << "\" stroke-width=\"0.3\" stroke-linecap=\"round\">\n";
     for (const SchWire& wire : schematic.wires) {
