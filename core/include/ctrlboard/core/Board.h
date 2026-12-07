@@ -227,6 +227,10 @@ struct PlacedGraphic {
 };
 struct Board;
 std::vector<PlacedGraphic> placedGraphics(const Board& board);
+// A text of a placed footprint as strokes of a pen (see StrokeFont.h), mirrored on the back of the
+// board, and the width of that pen: the one the text names, or 15 % of its height.
+std::vector<std::pair<Point, Point>> placedTextStrokes(const PlacedGraphic& placed);
+Coord textPenWidth(const FootprintGraphic& graphic);
 // Whether a footprint writes its own reference on the silkscreen.
 bool hasSilkReference(const Footprint& footprint);
 // Whether a graphic of a placed footprint lies on the back of the board.

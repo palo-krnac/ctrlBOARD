@@ -63,6 +63,12 @@ public:
     void addRow();              // one more pad or pin
     void removeSelectedRow();
     void addGraphic(ctrlboard::core::SymbolGraphic::Kind kind);
+    // Footprint: a drawing on one of its layers. A rectangle is four lines.
+    enum class Drawing { Line, Rectangle, Circle, Text };
+    void addDrawing(Drawing drawing);
+    // Footprint: a courtyard around the pads and what is drawn on the fabrication layer, with room to spare.
+    void makeCourtyard();
+    QTableWidget* graphicsTable() const { return m_graphics; }
     // The 3D model of the footprint; nothing removes it.
     void setModel(std::shared_ptr<const ctrlboard::core::Mesh3> model);
 
@@ -123,6 +129,8 @@ private:
     QWidget* m_graphicsButtons = nullptr;
     QTableWidget* m_fields = nullptr;
     QPushButton* m_pattern = nullptr;
+    QPushButton* m_addText = nullptr;
+    QPushButton* m_addCourtyard = nullptr;
     QLabel* m_state = nullptr;
 };
 
@@ -137,6 +145,8 @@ public:
     void setSymbolMode(bool symbol);
     void fit();
     int selected() const { return m_selected; }
+    // The drawing of a footprint that is marked, by its row in the table; -1 for none.
+    void setSelectedGraphic(int index);
     void setSelected(int index);
     QPointF toScreen(ctrlboard::core::Point point) const;
     ctrlboard::core::Point toPart(QPointF screen) const;
@@ -163,6 +173,7 @@ private:
     double m_centreX = 0, m_centreY = 0;
     bool m_autoFit = true;
     int m_selected = -1;
+    int m_selectedGraphic = -1;
     bool m_panning = false, m_dragging = false, m_dragMoved = false;
     QPoint m_from;
     ctrlboard::core::Point m_origin;

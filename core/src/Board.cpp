@@ -1,4 +1,5 @@
 #include "ctrlboard/core/Board.h"
+#include "ctrlboard/core/StrokeFont.h"
 
 #include <cctype>
 
@@ -255,6 +256,21 @@ std::vector<PlacedGraphic> placedGraphics(const Board& board) {
         }
     }
     return result;
+}
+
+std::vector<std::pair<Point, Point>> placedTextStrokes(const PlacedGraphic& placed) {
+    if (!placed.graphic || placed.graphic->kind != FootprintGraphic::Kind::Text || placed.points.empty() || placed.text.empty()) {
+        return {};
+    }
+    // On the back the text reads right when the board is turned over: seen from the front it is
+    // flipped, along the same line it is written on.
+    return textStrokes(placed.text, placed.points[0], placed.graphic->size > 0 ? placed.graphic->size : fromMm(1.0),
+                       placed.rotation, placed.back);
+}
+
+Coord textPenWidth(const FootprintGraphic& graphic) {
+    const Coord height = graphic.size > 0 ? graphic.size : fromMm(1.0);
+    return graphic.width > 0 ? graphic.width : std::max<Coord>(height * 15 / 100, 80'000);
 }
 
 bool hasSilkReference(const Footprint& footprint) {

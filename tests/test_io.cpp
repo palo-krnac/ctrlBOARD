@@ -1,4 +1,6 @@
 #include <catch2/catch_test_macros.hpp>
+
+#include "ctrlboard/core/StrokeFont.h"
 #include <catch2/matchers/catch_matchers.hpp>
 #include <catch2/matchers/catch_matchers_string.hpp>
 
@@ -162,4 +164,68 @@ TEST_CASE("A KiCad footprint brings its silkscreen, outline, courtyard and texts
     const auto files = io::fabricationFiles(again, "t");
     REQUIRE(files.count("t-F_SilkS.gbr") == 1);
     REQUIRE(files.count("t-B_SilkS.gbr") == 1);
+}
+
+TEST_CASE("Texts are drawn with strokes of a pen") {
+    // One capital I: three strokes, as tall as asked for, centred where asked.
+    const std::vector<std::pair<Point, Point>> letter = textStrokes("I", {fromMm(10), fromMm(5)}, fromMm(3));
+    REQUIRE(letter.size() == 3);
+    Coord minY = letter[0].first.y, maxY = minY, minX = letter[0].first.x, maxX = minX;
+    const auto bounds = [&](const std::vector<std::pair<Point, Point>>& strokes) {
+        minY = minX = std::numeric_limits<Coord>::max();
+        maxY = maxX = std::numeric_limits<Coord>::min();
+        for (const auto& [a, b] : strokes) {
+            for (Point p : {a, b}) {
+                minX = std::min(minX, p.x); maxX = std::max(maxX, p.x);
+                minY = std::min(minY, p.y); maxY = std::max(maxY, p.y);
+            }
+        }
+    };
+    bounds(letter);
+    REQUIRE(maxY - minY == fromMm(3));
+    REQUIRE((minY + maxY) / 2 == fromMm(5));
+    REQUIRE((minX + maxX) / 2 == fromMm(10));
+
+    // The width grows with the letters; a text turned by 90 degrees stands upright.
+    REQUIRE(textWidth("R1", fromMm(1)) < textWidth("R10", fromMm(1)));
+    REQUIRE(textWidth("", fromMm(1)) == 0);
+    bounds(textStrokes("R10", {0, 0}, fromMm(1), 90));
+    REQUIRE(std::abs((maxX - minX) - fromMm(1)) <= 2);
+    REQUIRE(std::abs((maxY - minY) - textWidth("R10", fromMm(1))) <= 2);  // rounded to whole nanometres
+    // Mirrored, the L has its foot on the left.
+    const auto foot = [&](bool mirrored) {
+        Coord low = 0;
+        for (const auto& [a, b] : textStrokes("L", {0, 0}, fromMm(6), 0, mirrored)) {
+            if (a.y == b.y) low = a.x + b.x;  // the level stroke
+        }
+        return low;
+    };
+    REQUIRE(foot(false) == -foot(true));
+    // Accented letters and signs are there; an unknown letter is a box, not a hole.
+    REQUIRE(textStrokes("\xC4\x8D", {0, 0}, fromMm(1)).size() > textStrokes("c", {0, 0}, fromMm(1)).size());
+    REQUIRE(textStrokes("\xCE\xA9", {0, 0}, fromMm(1)).size() > 5);
+    REQUIRE(textStrokes("\xE4\xB8\xAD", {0, 0}, fromMm(1)).size() == 4);
+
+    // The reference of a part is written on the silkscreen layer of the Gerber files and in the 3D view.
+    Board board;
+    board.setRectangularOutline(fromMm(20), fromMm(10));
+    Footprint part = test::chip("R7", 10, 5);
+    FootprintGraphic reference;
+    reference.kind = FootprintGraphic::Kind::Text;
+    reference.layer = DrawLayer::Silkscreen;
+    reference.text = "${REFERENCE}";
+    reference.a = {0, fromMm(1.5)};
+    reference.size = fromMm(1);
+    part.graphics.push_back(reference);
+    board.footprints.push_back(part);
+    const std::vector<PlacedGraphic> placed = placedGraphics(board);
+    REQUIRE(placed.size() == 1);
+    REQUIRE(placedTextStrokes(placed[0]).size() == textStrokes("R7", {0, 0}, fromMm(1)).size());
+    REQUIRE(textPenWidth(reference) == fromMm(0.15));
+    const std::map<std::string, std::string> files = io::fabricationFiles(board, "t");
+    REQUIRE(files.count("t-F_SilkS.gbr") == 1);
+    REQUIRE(files.count("t-B_SilkS.gbr") == 0);
+    // On the back it goes to the other file.
+    board.footprints[0].side = Side::Back;
+    REQUIRE(io::fabricationFiles(board, "t").count("t-B_SilkS.gbr") == 1);
 }
