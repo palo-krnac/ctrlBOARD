@@ -99,7 +99,17 @@ MainWindow::MainWindow() {
     schematicBar->setMovable(false);
     schematicBar->setObjectName(QStringLiteral("schematicTools"));
     schematicRow->addWidget(schematicBar);
-    schematicRow->addWidget(m_schematic, 1);
+    // Above the drawing: which sheet is shown, when it is not the top one.
+    auto* schematicColumn = new QVBoxLayout;
+    schematicColumn->setContentsMargins(0, 0, 0, 0);
+    schematicColumn->setSpacing(0);
+    m_sheetPath = new QLabel(m_schematicPage);
+    m_sheetPath->setObjectName(QStringLiteral("sheetPath"));
+    m_sheetPath->setContentsMargins(8, 4, 8, 4);
+    m_sheetPath->hide();
+    schematicColumn->addWidget(m_sheetPath);
+    schematicColumn->addWidget(m_schematic, 1);
+    schematicRow->addLayout(schematicColumn, 1);
     buildSchematicTools(schematicBar);
     m_tabs->addTab(m_schematicPage, tr("Schematic"));
     m_library = new LibraryEditor(m_session, this);
@@ -156,6 +166,16 @@ MainWindow::MainWindow() {
     });
     connect(m_schematic, &SchematicView::labelRequested, this, &MainWindow::askLabel);
     connect(m_schematic, &SchematicView::textRequested, this, &MainWindow::askText);
+    connect(m_schematic, &SchematicView::sheetRequested, this, &MainWindow::askSheet);
+    connect(m_schematic, &SchematicView::sheetPinRequested, this, &MainWindow::askSheetPin);
+    connect(m_schematic, &SchematicView::sheetChanged, this, [this] {
+        const QString name = m_schematic->sheetName();
+        m_sheetPath->setVisible(!name.isEmpty());
+        m_sheetPath->setText(tr("Sheet: <b>%1</b>").arg(name.toHtmlEscaped().replace(QStringLiteral("/"), QStringLiteral(" / "))));
+        if (m_sheetUp) {
+            m_sheetUp->setEnabled(!name.isEmpty());
+        }
+    });
     connect(m_schematic, &SchematicView::symbolActivated, this, &MainWindow::editSymbol);
     connect(m_view, &BoardView::activeLayerChanged, this, [this] {
         if (!m_refreshing) {
@@ -651,7 +671,7 @@ void MainWindow::refreshProperties() {
         // The part selected in the schematic: what it is, its value and its fields.
         const SchematicView::Selection picked = m_schematic->selection();
         const bool symbol = picked.kind == SchematicView::Selection::Kind::Symbol &&
-                            picked.index < static_cast<int>(board.schematic.symbols.size());
+                            picked.index < static_cast<int>(m_schematic->sheet().symbols.size());
         m_refreshing = true;
         for (QWidget* field : std::initializer_list<QWidget*>{m_modelPick, m_modelDrop, m_side, m_z}) {
             field->setEnabled(false);
@@ -663,7 +683,7 @@ void MainWindow::refreshProperties() {
         m_z->setValue(0);
         m_fields->setRowCount(0);
         if (symbol) {
-            const core::SchSymbol& part = board.schematic.symbols[picked.index];
+            const core::SchSymbol& part = m_schematic->sheet().symbols[picked.index];
             m_propertyTitle->setText(QStringLiteral("<b>%1</b>  %2 → %3")
                                          .arg(QString::fromStdString(part.reference).toHtmlEscaped(),
                                               QString::fromStdString(part.symbol.name).toHtmlEscaped(),
@@ -683,8 +703,8 @@ void MainWindow::refreshProperties() {
             }
             m_fields->setItem(row, 0, new QTableWidgetItem);
             m_fields->setItem(row, 1, new QTableWidgetItem);
-        } else if (picked.kind == SchematicView::Selection::Kind::Label && picked.index < static_cast<int>(board.schematic.labels.size())) {
-            m_propertyTitle->setText(tr("Net name <b>%1</b>").arg(QString::fromStdString(board.schematic.labels[picked.index].net).toHtmlEscaped()));
+        } else if (picked.kind == SchematicView::Selection::Kind::Label && picked.index < static_cast<int>(m_schematic->sheet().labels.size())) {
+            m_propertyTitle->setText(tr("Net name <b>%1</b>").arg(QString::fromStdString(m_schematic->sheet().labels[picked.index].net).toHtmlEscaped()));
         } else if (picked.kind == SchematicView::Selection::Kind::Wire) {
             m_propertyTitle->setText(tr("Wire"));
         } else {
@@ -774,10 +794,10 @@ void MainWindow::applyProperties() {
     if (onSchematic()) {
         const SchematicView::Selection picked = m_schematic->selection();
         if (m_refreshing || picked.kind != SchematicView::Selection::Kind::Symbol ||
-            picked.index >= static_cast<int>(board.schematic.symbols.size())) {
+            picked.index >= static_cast<int>(m_schematic->sheet().symbols.size())) {
             return;
         }
-        core::SchSymbol changed = board.schematic.symbols[picked.index];
+        core::SchSymbol changed = m_schematic->sheet().symbols[picked.index];
         changed.value = m_value->text().toStdString();
         changed.position = SchematicView::snapped({fromMm(m_x->value()), fromMm(m_y->value())});
         changed.rotation = ((static_cast<int>(std::lround(m_rotation->value() / 90.0)) * 90) % 360 + 360) % 360;
@@ -790,13 +810,13 @@ void MainWindow::applyProperties() {
                 changed.fields[key.toStdString()] = content.toStdString();
             }
         }
-        const core::SchSymbol& current = board.schematic.symbols[picked.index];
+        const core::SchSymbol& current = m_schematic->sheet().symbols[picked.index];
         if (changed.value == current.value && changed.position == current.position && changed.rotation == current.rotation &&
             changed.doNotPlace == current.doNotPlace && changed.fields == current.fields) {
             return;
         }
         m_session.checkpoint();
-        board.schematic.symbols[picked.index] = changed;
+        m_schematic->sheet().symbols[picked.index] = changed;
         m_session.notify();
         return;
     }
@@ -1340,6 +1360,12 @@ void MainWindow::buildSchematicTools(QToolBar* bar) {
     tool("sch-noconnect", tr("Not Connected (Q)"), SchematicView::Tool::NoConnect)->setShortcut(QKeySequence(Qt::Key_Q));
     tool("sch-text", tr("Text (T)"), SchematicView::Tool::Text)->setShortcut(QKeySequence(Qt::Key_T));
     bar->addSeparator();
+    // Sheets in sheets: a box for a new sheet, pins on its edge, and the way back up.
+    tool("sch-sheet", tr("Add Sheet"), SchematicView::Tool::Sheet);
+    tool("sch-sheet-pin", tr("Sheet Pin"), SchematicView::Tool::SheetPin);
+    m_sheetUp = button("sch-sheet-up", tr("Up One Sheet"), [this] { m_schematic->leaveSheet(); });
+    m_sheetUp->setEnabled(false);
+    bar->addSeparator();
     button("rotate-360", tr("Rotate (R)"), [this] { m_schematic->rotateSelected(); });
     button("flip-vertical", tr("Mirror"), [this] { m_schematic->mirrorSelected(); });
     button("copy", tr("Copy (Ctrl+C)"), [this] { m_schematic->copySelected(); });
@@ -1353,7 +1379,7 @@ void MainWindow::buildSchematicTools(QToolBar* bar) {
 
 // The title block, the paper and the frame of the schematic sheet.
 void MainWindow::editSheet() {
-    core::Schematic& schematic = m_session.board.schematic;
+    core::Schematic& schematic = m_schematic->sheet();
     FrameEditor editor(schematic.sheet, schematic.frame, QString::fromStdString(m_session.board.name), this);
     if (editor.exec() != QDialog::Accepted) {
         return;
@@ -1401,6 +1427,35 @@ void MainWindow::placePower() {
     }
     m_schematic->startPlacing(found->second, ground ? std::string() : name.toStdString());
     m_schematic->setFocus();
+}
+
+// A new sheet: a box here, and an empty page behind it.
+void MainWindow::askSheet(core::Point at) {
+    bool ok = false;
+    const QString name = QInputDialog::getText(this, tr("Add Sheet"), tr("Name of the sheet:"), QLineEdit::Normal, QString(), &ok).trimmed();
+    if (!ok || name.isEmpty()) {
+        return;
+    }
+    if (m_schematic->addSheet(at, name.toStdString())) {
+        m_schematic->setTool(SchematicView::Tool::Select);
+        statusBar()->showMessage(tr("Double-click the box to draw on the sheet %1.").arg(name), 10000);
+    } else {
+        QMessageBox::information(this, tr("Add Sheet"), tr("This sheet already has a sheet of that name, or the name holds a slash."));
+    }
+}
+
+// A pin on the edge of a sheet box: inside the sheet, a net name with the same text is joined to it.
+void MainWindow::askSheetPin(int box, core::Point at) {
+    bool ok = false;
+    const QString name = QInputDialog::getText(this, tr("Sheet Pin"), tr("Name of the pin:"), QLineEdit::Normal, QString(), &ok).trimmed();
+    if (!ok || name.isEmpty()) {
+        return;
+    }
+    if (m_schematic->addSheetPin(box, at, name.toStdString())) {
+        statusBar()->showMessage(tr("Inside the sheet, a net name %1 is joined to this pin.").arg(name), 10000);
+    } else {
+        QMessageBox::information(this, tr("Sheet Pin"), tr("The box already has a pin of that name or a pin at this place."));
+    }
 }
 
 void MainWindow::askText(core::Point at) {
@@ -1481,10 +1536,28 @@ void MainWindow::placeSymbol() {
 void MainWindow::askLabel(core::Point at) {
     // Names already in the schematic come first: joining a net is the usual case.
     QStringList names;
-    for (const core::SchNet& net : core::findSchematicNets(m_session.board.schematic).nets) {
-        const QString name = QString::fromStdString(net.name);
-        if (!name.startsWith(QStringLiteral("Net-(")) && !names.contains(name)) {
+    const auto offer = [&](const std::string& text) {
+        const QString name = QString::fromStdString(text);
+        if (!name.isEmpty() && !names.contains(name)) {
             names << name;
+        }
+    };
+    // On a sheet inside another, the pins of its box are the names that lead out.
+    const std::vector<int>& path = m_schematic->sheetPath();
+    if (!path.empty()) {
+        const core::Schematic* above = m_session.board.schematic.sheetAt(std::vector<int>(path.begin(), path.end() - 1));
+        if (above && path.back() < static_cast<int>(above->boxes.size())) {
+            for (const core::SheetPin& pin : above->boxes[static_cast<std::size_t>(path.back())].pins) {
+                offer(pin.name);
+            }
+        }
+    }
+    for (const core::SchLabel& label : m_schematic->sheet().labels) {
+        offer(label.net);
+    }
+    for (const core::SchSymbol& symbol : m_schematic->sheet().symbols) {
+        if (symbol.symbol.power) {
+            offer(symbol.value);
         }
     }
     bool ok = false;
@@ -1495,7 +1568,7 @@ void MainWindow::askLabel(core::Point at) {
 }
 
 void MainWindow::editSymbol(int index) {
-    core::Schematic& schematic = m_session.board.schematic;
+    core::Schematic& schematic = m_schematic->sheet();
     if (index < 0 || index >= static_cast<int>(schematic.symbols.size())) {
         return;
     }
@@ -1549,7 +1622,9 @@ void MainWindow::checkSchematic() {
     const core::SchConnectivity result = core::findSchematicNets(m_session.board.schematic);
     QStringList lines;
     for (const core::SchProblem& problem : result.problems) {
-        lines << QString::fromStdString(problem.message);
+        // With the sheet it is on, when that is not the top one.
+        lines << (problem.sheet.empty() ? QString() : QStringLiteral("[%1] ").arg(QString::fromStdString(problem.sheet))) +
+                     QString::fromStdString(problem.message);
     }
     showProblems(lines, {});
     statusBar()->showMessage(lines.isEmpty() ? tr("The schematic has no problems: %1 nets.").arg(result.nets.size())

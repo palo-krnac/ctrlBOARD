@@ -191,7 +191,9 @@ Zatiaľ nič z tohto nie je hotové, pokiaľ to nie je výslovne napísané.
 3. **Rámik schémy a editor rámika** – rohová pečiatka s poliami (názov, číslo, revízia, dátum, autor),
    vlastné rámiky. **Hotové**: okno List a rámik (tlačidlo v paneli schémy), rámiky ako súbory `.ctrlframe`
    v priečinku používateľa, papier A5–A0, zóny. Chýba: logo ako obrázok, číslovanie listov (príde s bodom 4).
-4. **Hierarchické listy** – list v liste, vývody listu, viac listov v projekte.
+4. **Hierarchické listy** – list v liste, vývody listu, viac listov v projekte. **Hotové**: rámček listu
+   s vývodmi, ľubovoľná hĺbka, siete cez listy, číslovanie listov v pečiatke. Chýba: zmena veľkosti rámčeka
+   myšou, ten istý list použitý viackrát, zbernice cez vývody listu, kopírovanie rámčekov.
 5. **Nastavenie dosky a pravidlá** – všetky pravidlá na jednom mieste (medzery, šírky, prekovy, otvory,
    okraj, triedy spojov), úplná kontrola DRC so zoznamom hlásení a ich závažnosťou.
 6. **Knižnica súčiastok** – súčiastka = schematická značka + puzdro + 3D model; kategórie súčiastok,

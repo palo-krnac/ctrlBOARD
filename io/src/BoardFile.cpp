@@ -447,6 +447,18 @@ json schematicJson(const Schematic& schematic) {
     if (!noConnects.empty()) result["no_connects"] = noConnects;
     if (!(schematic.sheet == SheetInfo{})) result["sheet"] = sheetJson(schematic.sheet);
     if (!(schematic.frame == builtinFrame("ctrlBOARD"))) result["frame"] = frameJson(schematic.frame);
+    // Sheets drawn inside this one, each with its box.
+    json sheets = json::array();
+    for (std::size_t i = 0; i < std::min(schematic.boxes.size(), schematic.children.size()); ++i) {
+        const SchSheetBox& box = schematic.boxes[i];
+        json pins = json::array();
+        for (const SheetPin& pin : box.pins) {
+            pins.push_back({{"name", pin.name}, {"at", point(pin.at)}});
+        }
+        sheets.push_back({{"name", box.name}, {"at", point(box.position)}, {"size", json::array({box.width, box.height})},
+                          {"pins", pins}, {"schematic", schematicJson(schematic.children[i])}});
+    }
+    if (!sheets.empty()) result["sheets"] = sheets;
     return result;
 }
 
@@ -487,6 +499,20 @@ Schematic schematicFrom(const json& j) {
     }
     if (j.contains("sheet")) schematic.sheet = sheetFrom(j["sheet"]);
     if (j.contains("frame")) schematic.frame = frameFrom(j["frame"]);
+    for (const json& entry : j.value("sheets", json::array())) {
+        SchSheetBox box;
+        box.name = entry.value("name", "");
+        if (entry.contains("at")) box.position = toPoint(entry["at"]);
+        if (entry.contains("size") && entry["size"].is_array() && entry["size"].size() == 2) {
+            box.width = entry["size"][0].get<Coord>();
+            box.height = entry["size"][1].get<Coord>();
+        }
+        for (const json& pin : entry.value("pins", json::array())) {
+            box.pins.push_back({pin.value("name", ""), toPoint(pin.at("at"))});
+        }
+        schematic.boxes.push_back(box);
+        schematic.children.push_back(entry.contains("schematic") ? schematicFrom(entry["schematic"]) : Schematic{});
+    }
     return schematic;
 }
 

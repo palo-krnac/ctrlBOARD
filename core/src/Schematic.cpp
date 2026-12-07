@@ -108,7 +108,14 @@ SchSymbol makeSchSymbol(const Schematic& schematic, const SymbolDef& symbol) {
 
 Point pinPosition(const SchSymbol& symbol, const SymbolPin& pin) { return symbolPoint(symbol, pin.at); }
 
-SchConnectivity findSchematicNets(const Schematic& schematic) {
+namespace {
+
+// A label whose name starts with this mark ties places together without naming the net: the pins of sheet boxes.
+constexpr char kTie = '\x01';
+// Each sheet of a flattened drawing lies this far from the one before it.
+constexpr Coord kSheetPitch = 100'000'000'000;  // 100 m
+
+SchConnectivity flatNets(const Schematic& schematic) {
     SchConnectivity result;
 
     // Everything that can be part of a net gets a number: pins, then wires, then labels.
@@ -159,6 +166,13 @@ SchConnectivity findSchematicNets(const Schematic& schematic) {
         }
     }
     std::vector<char> labelPlaced(labelCount, 0);
+    // Of the ties with one name the first is the pin on the box, the others are net names inside its sheet.
+    std::vector<char> outerEnd(labelCount, 0);
+    std::set<std::string> seenTies;
+    for (int l = 0; l < labelCount; ++l) {
+        const std::string& name = schematic.labels[l].net;
+        outerEnd[l] = !name.empty() && name.front() == kTie && seenTies.insert(name).second;
+    }
     for (int l = 0; l < labelCount; ++l) {
         const Point at = schematic.labels[l].at;
         for (int p = 0; p < pinCount; ++p) {
@@ -174,7 +188,15 @@ SchConnectivity findSchematicNets(const Schematic& schematic) {
             }
         }
         if (!labelPlaced[l]) {
-            result.problems.push_back({"loose_label", "label " + schematic.labels[l].net + " is not on a wire or a pin", at});
+            const std::string& name = schematic.labels[l].net;
+            if (name.empty() || name.front() != kTie) {
+                result.problems.push_back({"loose_label", "label " + name + " is not on a wire or a pin", at});
+            } else if (outerEnd[l]) {
+                result.problems.push_back({"sheet_pin_open", "pin " + name.substr(name.rfind('/') + 1) + " of the sheet " +
+                                           name.substr(1, name.rfind('/') - 1) + " is not connected", at});
+            } else {
+                result.problems.push_back({"loose_label", "label " + name.substr(name.rfind('/') + 1) + " is not on a wire or a pin", at});
+            }
         }
     }
 
@@ -199,6 +221,7 @@ SchConnectivity findSchematicNets(const Schematic& schematic) {
     // Gather each group.
     struct Group {
         std::set<std::string> names;
+        std::set<std::string> ties;  // names of sheet pins: a name of last resort
         std::vector<int> realPins;
         bool wired = false;  // more than a lone pin: a wire, a label or a power symbol
     };
@@ -220,7 +243,12 @@ SchConnectivity findSchematicNets(const Schematic& schematic) {
     }
     for (int l = 0; l < labelCount; ++l) {
         Group& group = groups[findRoot(parent, labelAt(l))];
-        group.names.insert(schematic.labels[l].net);
+        const std::string& name = schematic.labels[l].net;
+        if (!name.empty() && name.front() == kTie) {
+            group.ties.insert(name.substr(1));
+        } else {
+            group.names.insert(name);
+        }
         group.wired = true;
     }
 
@@ -238,7 +266,7 @@ SchConnectivity findSchematicNets(const Schematic& schematic) {
         std::sort(group.realPins.begin(), group.realPins.end(), pinLess);
         const PinRef& first = pins[group.realPins.front()];
         const SchSymbol& firstSymbol = schematic.symbols[first.symbol];
-        if (group.realPins.size() == 1 && group.names.empty()) {
+        if (group.realPins.size() == 1 && group.names.empty() && group.ties.empty()) {
             // A pin joined to nothing, or to a wire that leads nowhere.
             if (std::find(schematic.noConnects.begin(), schematic.noConnects.end(), first.at) != schematic.noConnects.end()) {
                 continue;  // left open on purpose
@@ -257,6 +285,8 @@ SchConnectivity findSchematicNets(const Schematic& schematic) {
                 }
                 result.problems.push_back({"two_names", "one net has several names: " + all + "; it is called " + net.name, first.at});
             }
+        } else if (!group.ties.empty()) {
+            net.name = *group.ties.begin();
         } else {
             net.name = "Net-(" + firstSymbol.reference + "-" + firstSymbol.symbol.pins[first.pin].number + ")";
         }
@@ -303,6 +333,167 @@ SchConnectivity findSchematicNets(const Schematic& schematic) {
         }
     }
     return result;
+}
+
+// Puts one sheet and those below it into the flat drawing.
+void flattenInto(const Schematic& sheet, const std::string& path, Schematic& flat, int& counter, std::vector<SchProblem>& problems) {
+    const Coord shift = counter * kSheetPitch;
+    const auto moved = [&](Point p) { return Point{p.x + shift, p.y}; };
+    for (SchSymbol symbol : sheet.symbols) {
+        symbol.position = moved(symbol.position);
+        flat.symbols.push_back(symbol);
+    }
+    for (SchWire wire : sheet.wires) {
+        wire.a = moved(wire.a);
+        wire.b = moved(wire.b);
+        flat.wires.push_back(wire);
+    }
+    for (Point at : sheet.noConnects) {
+        flat.noConnects.push_back(moved(at));
+    }
+    // The pins by which this sheet is seen from above are in flat.labels already, as ties named path/pin.
+    std::set<std::string> ownPins;
+    for (const SchLabel& tie : flat.labels) {
+        if (!path.empty() && tie.net.size() > path.size() + 2 && tie.net.front() == kTie &&
+            tie.net.compare(1, path.size() + 1, path + "/") == 0 && tie.net.find('/', path.size() + 2) == std::string::npos) {
+            ownPins.insert(tie.net.substr(path.size() + 2));
+        }
+    }
+    std::set<std::string> used;
+    for (SchLabel label : sheet.labels) {
+        label.at = moved(label.at);
+        if (ownPins.count(label.net)) {
+            used.insert(label.net);
+            // The inner end of a pin: joined to the outer end by the same tie name.
+            flat.labels.push_back({std::string(1, kTie) + path + "/" + label.net, label.at});
+        } else {
+            label.net = path.empty() ? label.net : path + "/" + label.net;
+            flat.labels.push_back(label);
+        }
+    }
+    for (const std::string& pin : ownPins) {
+        if (!used.count(pin)) {
+            problems.push_back({"sheet_pin_unused", "the sheet " + path + " has no net name " + pin + " for its pin", {}, path});
+        }
+    }
+    const std::size_t count = std::min(sheet.boxes.size(), sheet.children.size());
+    // First the outer ends of all pins of this sheet's boxes, then the sheets themselves.
+    for (std::size_t i = 0; i < count; ++i) {
+        const std::string below = path.empty() ? sheet.boxes[i].name : path + "/" + sheet.boxes[i].name;
+        for (const SheetPin& pin : sheet.boxes[i].pins) {
+            flat.labels.push_back({std::string(1, kTie) + below + "/" + pin.name, moved(pin.at)});
+        }
+    }
+    for (std::size_t i = 0; i < count; ++i) {
+        const std::string below = path.empty() ? sheet.boxes[i].name : path + "/" + sheet.boxes[i].name;
+        ++counter;
+        flattenInto(sheet.children[i], below, flat, counter, problems);
+    }
+}
+
+void collectPaths(const Schematic& sheet, std::vector<int>& path, std::vector<std::vector<int>>& paths) {
+    paths.push_back(path);
+    for (std::size_t i = 0; i < std::min(sheet.boxes.size(), sheet.children.size()); ++i) {
+        path.push_back(static_cast<int>(i));
+        collectPaths(sheet.children[i], path, paths);
+        path.pop_back();
+    }
+}
+
+}  // namespace
+
+Schematic flattenSchematic(const Schematic& schematic) {
+    if (schematic.children.empty()) {
+        return schematic;
+    }
+    Schematic flat;
+    flat.sheet = schematic.sheet;
+    flat.frame = schematic.frame;
+    int counter = 0;
+    std::vector<SchProblem> ignored;
+    flattenInto(schematic, "", flat, counter, ignored);
+    return flat;
+}
+
+SchConnectivity findSchematicNets(const Schematic& schematic) {
+    if (schematic.children.empty()) {
+        return flatNets(schematic);
+    }
+    Schematic flat;
+    int counter = 0;
+    std::vector<SchProblem> ownProblems;
+    flattenInto(schematic, "", flat, counter, ownProblems);
+    SchConnectivity result = flatNets(flat);
+    // Each finding goes back to the sheet it is on.
+    const std::vector<std::vector<int>> paths = sheetPaths(schematic);
+    for (SchProblem& problem : result.problems) {
+        const Coord index = (problem.at.x + kSheetPitch / 2) / kSheetPitch - (problem.at.x + kSheetPitch / 2 < 0 ? 1 : 0);
+        if (index > 0 && index < static_cast<Coord>(paths.size())) {
+            problem.at.x -= index * kSheetPitch;
+            problem.sheet = sheetPathName(schematic, paths[static_cast<std::size_t>(index)]);
+        }
+    }
+    result.problems.insert(result.problems.end(), ownProblems.begin(), ownProblems.end());
+    return result;
+}
+
+int countSheets(const Schematic& schematic) { return static_cast<int>(sheetPaths(schematic).size()); }
+
+std::vector<std::vector<int>> sheetPaths(const Schematic& schematic) {
+    std::vector<std::vector<int>> paths;
+    std::vector<int> path;
+    collectPaths(schematic, path, paths);
+    return paths;
+}
+
+std::string sheetPathName(const Schematic& schematic, const std::vector<int>& path) {
+    std::string name;
+    const Schematic* sheet = &schematic;
+    for (int index : path) {
+        if (index < 0 || index >= static_cast<int>(std::min(sheet->boxes.size(), sheet->children.size()))) {
+            break;
+        }
+        name += (name.empty() ? "" : "/") + sheet->boxes[static_cast<std::size_t>(index)].name;
+        sheet = &sheet->children[static_cast<std::size_t>(index)];
+    }
+    return name;
+}
+
+const Schematic* Schematic::sheetAt(const std::vector<int>& path) const {
+    const Schematic* sheet = this;
+    for (int index : path) {
+        if (index < 0 || index >= static_cast<int>(std::min(sheet->boxes.size(), sheet->children.size()))) {
+            return nullptr;
+        }
+        sheet = &sheet->children[static_cast<std::size_t>(index)];
+    }
+    return sheet;
+}
+
+Schematic* Schematic::sheetAt(const std::vector<int>& path) {
+    return const_cast<Schematic*>(static_cast<const Schematic*>(this)->sheetAt(path));
+}
+
+int Schematic::addSheet(const SchSheetBox& box) {
+    boxes.push_back(box);
+    children.resize(boxes.size());
+    Schematic& child = children.back();
+    child = Schematic{};
+    child.frame = frame;
+    child.sheet = sheet;
+    child.sheet.title = box.name;
+    child.sheet.origin = {};
+    return static_cast<int>(boxes.size()) - 1;
+}
+
+void Schematic::removeSheet(int index) {
+    if (index < 0 || index >= static_cast<int>(boxes.size())) {
+        return;
+    }
+    boxes.erase(boxes.begin() + index);
+    if (index < static_cast<int>(children.size())) {
+        children.erase(children.begin() + index);
+    }
 }
 
 std::vector<std::string> expandPinNumber(const std::string& number) {
@@ -493,11 +684,11 @@ std::pair<double, double> sheetSize(const SheetInfo& sheet) {
     return {0, 0};
 }
 
-std::string frameText(const std::string& text, const SheetInfo& sheet, const std::string& file) {
+std::string frameText(const std::string& text, const SheetInfo& sheet, const std::string& file, int sheetNumber, int sheetCount) {
     const std::pair<const char*, std::string> fields[] = {
         {"${TITLE}", sheet.title.empty() ? file : sheet.title}, {"${NUMBER}", sheet.number}, {"${REV}", sheet.revision},
         {"${DATE}", sheet.date},  {"${AUTHOR}", sheet.author},  {"${COMPANY}", sheet.company}, {"${FILE}", file},
-        {"${PAPER}", sheet.paper == "auto" ? std::string() : sheet.paper}, {"${SHEET}", "1"}, {"${SHEETS}", "1"}};
+        {"${PAPER}", sheet.paper == "auto" ? std::string() : sheet.paper}, {"${SHEET}", std::to_string(sheetNumber)}, {"${SHEETS}", std::to_string(sheetCount)}};
     std::string result = text;
     for (const auto& [key, value] : fields) {
         const std::string name = key;

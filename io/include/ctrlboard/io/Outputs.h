@@ -33,8 +33,10 @@ void centreSheet(core::Schematic& schematic);
 bool drawingFitsSheet(const core::Schematic& schematic);
 
 // `title` is written into the title block of the sheet.
+// The picture shows one sheet; the sheets inside it are drawn as boxes.
+// `sheetNumber` of `sheetCount` is written where the frame asks for it.
 std::string renderSchematicSvg(const core::Schematic& schematic, const DrawingStyle& style = drawingStyle(),
-                               const std::string& title = {});
+                               const std::string& title = {}, int sheetNumber = 1, int sheetCount = 1);
 
 // Bill of materials as CSV: one row per group of equal parts (same value,
 // footprint and part number), with manufacturer, part number, supplier,

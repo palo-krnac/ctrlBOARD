@@ -689,7 +689,9 @@ std::vector<SymbolDef> importKicadSymbols(const std::string& text) {
 
 Netlist schematicNetlist(const Schematic& schematic) {
     Netlist netlist;
-    for (const SchSymbol& symbol : schematic.symbols) {
+    // The parts of all sheets.
+    const Schematic all = flattenSchematic(schematic);
+    for (const SchSymbol& symbol : all.symbols) {
         if (symbol.symbol.power) {
             continue;
         }

@@ -77,6 +77,8 @@ private:
     void askText(ctrlboard::core::Point at);
     void placePower();
     void editSheet();
+    void askSheet(ctrlboard::core::Point at);
+    void askSheetPin(int box, ctrlboard::core::Point at);
     void buildSchematicTools(QToolBar* bar);
     void editSymbol(int index);
     void checkSchematic();
@@ -108,6 +110,8 @@ private:
     QAction* m_routeTool = nullptr;
     QAction* m_view3d = nullptr;
     QAction* m_labelTool = nullptr;
+    QAction* m_sheetUp = nullptr;
+    QLabel* m_sheetPath = nullptr;           // which sheet of the schematic is shown
     QDoubleSpinBox* m_z = nullptr;
     QLabel* m_model = nullptr;
     QPushButton* m_modelPick = nullptr;
