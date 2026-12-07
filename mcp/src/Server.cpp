@@ -1353,8 +1353,10 @@ struct Server::Impl {
         add("sch_wire", {"Draw a wire through the given points. A wire end on a pin, on another wire or on a "
                          "label joins them; wires that only cross do not join.",
             {{"points", {{"type", "array"}, {"description", "Points [x, y] in mm, at least two"},
-                         {"items", {{"type", "array"}, {"items", {{"type", "number"}}}}}}}},
+                         {"items", {{"type", "array"}, {"items", {{"type", "number"}}}}}}},
+             {"bus", boolean("Draw a bus: a thick line for a group of wires. It joins no pins; the signals are named with labels.")}},
             {"points"}, true, [this](const json& args) {
+                const bool bus = args.value("bus", false);
                 const json& points = args["points"];
                 if (!points.is_array() || points.size() < 2) {
                     throw ParamError("'points' must hold at least two points");
@@ -1369,7 +1371,7 @@ struct Server::Impl {
                 int added = 0;
                 for (std::size_t i = 1; i < path.size(); ++i) {
                     if (!(path[i - 1] == path[i])) {
-                        board.schematic.wires.push_back({path[i - 1], path[i]});
+                        board.schematic.wires.push_back({path[i - 1], path[i], bus});
                         ++added;
                     }
                 }
@@ -1386,6 +1388,57 @@ struct Server::Impl {
                 }
                 board.schematic.labels.push_back({net, schPoint(number(args, "x"), number(args, "y"))});
                 return json{{"labels", board.schematic.labels.size()}};
+            }});
+
+        add("sch_text", {"Write a note on the sheet: a title of a block, a remark. It has no part in the nets.",
+            {{"text", str("The note")}, {"x", num("X in mm")}, {"y", num("Y in mm")},
+             {"size", num("Height of the letters in mm. Default 1.8.")},
+             {"rotation", num("0 or 90 degrees. Default 0.")}},
+            {"text", "x", "y"}, true, [this](const json& args) {
+                SchText note;
+                note.text = text(args, "text");
+                if (note.text.empty()) {
+                    throw ParamError("'text' must not be empty");
+                }
+                note.at = schPoint(number(args, "x"), number(args, "y"));
+                note.size = fromMm(std::clamp(number(args, "size", 1.8), 0.5, 20.0));
+                note.rotation = static_cast<int>(number(args, "rotation", 0)) == 90 ? 90 : 0;
+                board.schematic.texts.push_back(note);
+                return json{{"texts", board.schematic.texts.size()}};
+            }});
+
+        add("sch_no_connect", {"Mark pins that are left open on purpose, so the check does not report them. "
+                               "A pin is written as reference.pin number, for example U1.28.",
+            {{"pins", strings("Pins to mark, for example [\"U1.28\", \"J3.5\"]")}},
+            {"pins"}, true, [this](const json& args) {
+                if (!args["pins"].is_array()) {
+                    throw ParamError("'pins' must be a list of texts such as \"U1.28\"");
+                }
+                Schematic& schematic = board.schematic;
+                int marked = 0;
+                for (const json& entry : args["pins"]) {
+                    const std::string full = entry.is_string() ? entry.get<std::string>() : std::string();
+                    const std::size_t dot = full.find('.');
+                    const int index = dot == std::string::npos ? -1 : schematic.findSymbol(full.substr(0, dot));
+                    if (index < 0) {
+                        throw ToolError("'" + full + "' is not a pin. Write reference.pin, for example U1.28");
+                    }
+                    const SchSymbol& symbol = schematic.symbols[index];
+                    bool found = false;
+                    for (const SymbolPin& pin : symbol.symbol.pins) {
+                        if (pin.number != full.substr(dot + 1)) continue;
+                        found = true;
+                        const Point at = pinPosition(symbol, pin);
+                        if (std::find(schematic.noConnects.begin(), schematic.noConnects.end(), at) == schematic.noConnects.end()) {
+                            schematic.noConnects.push_back(at);
+                            ++marked;
+                        }
+                    }
+                    if (!found) {
+                        throw ToolError(symbol.reference + " has no pin '" + full.substr(dot + 1) + "'");
+                    }
+                }
+                return json{{"marked", marked}, {"no_connects", schematic.noConnects.size()}};
             }});
 
         add("sch_connect", {"Join pins into a net by name, without drawing wires: every pin gets a label with "
@@ -1444,6 +1497,8 @@ struct Server::Impl {
                 if (args.value("all", false)) {
                     schematic.wires.clear();
                     schematic.labels.clear();
+                    schematic.texts.clear();
+                    schematic.noConnects.clear();
                 } else {
                     const auto erase = [&](const char* key, auto& list) {
                         if (!args.contains(key)) {

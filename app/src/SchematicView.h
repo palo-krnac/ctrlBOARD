@@ -19,12 +19,13 @@ class SchematicView : public QWidget {
     Q_OBJECT
 
 public:
-    enum class Tool { Select, Wire, Label, Place };
+    enum class Tool { Select, Wire, Bus, Label, Place, Text, NoConnect };
 
     struct Selection {
-        enum class Kind { None, Symbol, Wire, Label };
+        enum class Kind { None, Symbol, Wire, Label, Text, NoConnect };
         Kind kind = Kind::None;
         int index = -1;
+        bool operator==(const Selection& other) const { return kind == other.kind && index == other.index; }
     };
 
     explicit SchematicView(ctrlboard::mcp::Session& session, QWidget* parent = nullptr);
@@ -39,8 +40,15 @@ public:
     // symbol gets `value` as the name of its net.
     void startPlacing(const ctrlboard::core::SymbolDef& symbol, const std::string& value = {});
 
-    Selection selection() const { return m_selection; }
+    // The one selected thing; nothing when several are selected.
+    Selection selection() const { return m_selected.size() == 1 ? m_selected.front() : Selection{}; }
+    const std::vector<Selection>& selected() const { return m_selected; }
     void select(Selection selection);
+    void selectAll();
+    void copySelected();
+    void paste();
+    void duplicateSelected();
+    void addText(ctrlboard::core::Point at, const std::string& text);
     void rotateSelected();
     void mirrorSelected();
     void deleteSelected();
@@ -59,6 +67,8 @@ signals:
     void cursorMoved(double xMm, double yMm);
     // The Label tool was clicked here: ask for the name of the net.
     void labelRequested(ctrlboard::core::Point at);
+    // The Text tool was clicked here: ask for the note.
+    void textRequested(ctrlboard::core::Point at);
     // A part was double-clicked: edit it.
     void symbolActivated(int index);
 
@@ -73,17 +83,45 @@ protected:
     void keyPressEvent(QKeyEvent* event) override;
 
 private:
-    // A wire end that sits on a pin of a part and follows it.
+    // A wire end that sits on a pin of a part and follows it. While the part
+    // is dragged the wire keeps its right angles: a corner wire is added
+    // between the moved end and the end that stays.
     struct Attached {
         int wire = 0;
         bool second = false;  // the b end
+        int symbol = 0;
         int pin = 0;
+        bool level = true;                 // the wire ran left to right
+        ctrlboard::core::Point fixed;      // where its other end stays
+        bool otherMoves = false;           // the other end is carried along too
+        int corner = -1;                   // the wire added for the corner
+    };
+    // What is moved by a drag, with where it started.
+    struct Moved {
+        Selection item;
+        ctrlboard::core::Point a, b;
+    };
+    struct Clipboard {
+        std::vector<ctrlboard::core::SchSymbol> symbols;
+        std::vector<ctrlboard::core::SchWire> wires;
+        std::vector<ctrlboard::core::SchLabel> labels;
+        std::vector<ctrlboard::core::SchText> texts;
+        std::vector<ctrlboard::core::Point> noConnects;
+        ctrlboard::core::Point origin;
+        bool empty() const { return symbols.empty() && wires.empty() && labels.empty() && texts.empty() && noConnects.empty(); }
     };
 
     Selection hit(ctrlboard::core::Point point) const;
+    bool isSelected(Selection item) const;
     bool connectsAt(ctrlboard::core::Point point) const;
     std::vector<Attached> attachedTo(int symbol) const;
-    void follow(int symbol, const std::vector<Attached>& attached);
+    void follow(const std::vector<Attached>& attached);
+    void followSquare(std::vector<Attached>& attached);
+    void dropEmptyWires();
+    void beginDrag();
+    void dragBy(ctrlboard::core::Point delta);
+    void selectInside(QRectF box, bool add);
+    void pruneSelection();
     void wireClick(ctrlboard::core::Point point);
     void wireFinish();
     void finishEdit();
@@ -97,19 +135,26 @@ private:
     bool m_autoFit = true;
 
     Tool m_tool = Tool::Select;
-    Selection m_selection;
+    std::vector<Selection> m_selected;
     ctrlboard::core::Point m_cursor;
+    Clipboard m_clipboard;
+
+    // Selecting with a frame.
+    bool m_banding = false;
+    bool m_bandAdds = false;
+    QPoint m_bandFrom, m_bandTo;
 
     bool m_panning = false;
     QPoint m_panFrom;
     bool m_dragging = false;
     bool m_dragMoved = false;
     QPoint m_dragFrom;
-    ctrlboard::core::Point m_dragOrigin;
+    std::vector<Moved> m_dragMovedItems;
     std::vector<Attached> m_dragAttached;
 
     bool m_wiring = false;
     bool m_wireChanged = false;
+    bool m_wireBus = false;
     ctrlboard::core::Point m_wireLast;
 
     ctrlboard::core::SymbolDef m_placing;
