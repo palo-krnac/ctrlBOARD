@@ -30,7 +30,7 @@ Program patrí do rodiny s ctrl3D (strojársky CAD) a zdieľa s ním technológi
 - **Čitateľné súbory.** Doska aj knižnica sú textový JSON: dá sa porovnávať v Gite a číta ho aj iný program.
 - **Jazyk.** Zdrojový kód a texty okna po anglicky; slovenčina a ďalšie európske jazyky ako preklady (rovnaký systém ako ctrl3D).
 - **Ikony.** Tabler, čiernobiele.
-- **Vzhľad výkresov.** Vlastná paleta, ktorou sa program odlišuje od iných, a technické písmo TGL 0-17 ako predvolené; farby aj písmo sú nastaviteľné.
+- **Vzhľad výkresov.** Vlastná paleta, ktorou sa program odlišuje od iných, a technické písmo TGL 31034-1 ako predvolené; farby aj písmo sú nastaviteľné.
 
 ## 3. Model dosky
 
