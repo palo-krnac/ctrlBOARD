@@ -2,7 +2,7 @@ from mcp import M
 import json,os,sys
 m=M()
 K='' + os.environ.get('KICAD_3D','kicad-packages3D') + ''
-m.call('board_new',name='ctrl32 eval S3',width=43.18,height=22.82,layers=4)
+m.call('board_new',name=globals().get('BOARD_NAME','ctrl32 eval S3'),width=43.18,height=22.82,layers=4)
 # ---- footprints -------------------------------------------------------
 def tworows(n,pitch,span,w,h):
     pads=[];half=n//2

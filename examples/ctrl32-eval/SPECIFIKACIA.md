@@ -3,7 +3,7 @@
 Päť procesorových dosiek vo formáte **Arduino Nano XL Link** a jedna spoločná
 **nosná doska ctrl32**. Dosky sa kreslia v programe ctrlBOARD.
 
-Stav: návrh na pripomienky. Doska S3 má zadanú schému (zoznam spojov), spoje na doske ešte nie. Projekt je uložený ako príklad
+Stav: návrh na pripomienky. Všetkých päť dosiek má nakreslenú schému; doska S3 má aj rozmiestnené súčiastky (jednostranne), spoje na doske ešte nie. Projekt je uložený ako príklad
 programu ctrlBOARD.
 
 ## 1. Čo je spoločné pre všetkých päť dosiek
@@ -163,6 +163,28 @@ GPIO 26–32 zaberá flash a PSRAM v puzdre, GPIO 19/20 je USB, GPIO 0 tlačidlo
 | D28 – D33 | – | nezapojené |
 
 Na lištu ide 22 samostatných I/O, štyri presné analógové vstupy a spoločná I²C.
+
+### Priradenie GPIO – ostatné dosky (návrh, 7. 12. 2026)
+
+| Funkcia | PICO | RP2350B | S31 | P4 |
+|---|---|---|---|---|
+| CH390H SCK / MOSI / MISO / CS / INT | 14 / 13 / 19 / 5 / 35 | 18 / 19 / 16 / 17 / 20 | 12 / 13 / 14 / 15 / 16 | 39 / 40 / 41 / 42 / 43 |
+| CAN TX / RX | 25 / 26 | 24 / 25 (PIO) | 17 / 18 | 44 / 45 |
+| RS-485 TX / RX / DE | 27 / 34 / 12 | 8 / 9 / 10 | 19 / 35 / 38 | 46 / 47 / 48 |
+| I²C SDA / SCL | 21 / 22 | 4 / 5 | 39 / 40 | 7 / 8 |
+| používateľská LED | 2 | 47 | MTMS | 28 |
+| BOOT | 0 | QSPI_SS cez 1 kΩ | 61 | 35 |
+| D0 (RX) / D1 (TX) | 3 / 1 (aj CH343P) | 1 / 0 | 59 / 58 | 38 / 37 |
+| D2 – D9 | 4, 15, 20, 7, 8, 32, 33, – | 2, 3, 6, 7, 11, 12, 13, 14 | 2 – 9 | 20, 21, 22, 23, 26, 27, 32, 33 |
+| D10 – D13 (SPI) | – | 29, 27, 28, 26 | 46 – 49 | 50 – 53 |
+| D22 – D25 | – | 30 – 33 | 50 – 53 | 2 – 5 |
+| D28 – D33 | – | 34 – 39 | vývody SDIO | 9 – 14 |
+| A4 – A7 | 36 – 39 (len vstupy) | 40 – 43 (ADC0 – 3) | 42 – 45 | 16 – 19 |
+| USB-C | CH343P | USB procesora | USB Serial/JTAG (33/34) | USB Serial/JTAG (24/25) |
+| J4-1 / J4-3 | – | USB procesora | USB OTG | USB HS |
+
+Doska RP: modul ESP32-C6-MINI-1U má CS na GPIO21, handshake GPIO22, EN GPIO23, sériový port GPIO44/45 a BOOT GPIO46
+procesora, takže RP2350 vie do modulu nahrať firmvér.
 
 ### Rozmiestnenie
 

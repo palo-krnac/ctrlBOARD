@@ -597,9 +597,16 @@ std::string renderSchematicSvg(const Schematic& schematic, const DrawingStyle& s
                 const Point namePoint = symbolPoint(symbol, inner);
                 const Point numberPoint = symbolPoint(symbol, middle);
                 const Point joint = pinPosition(symbol, pin);
-                const char* anchor = namePoint.x > joint.x ? "start" : namePoint.x < joint.x ? "end" : "middle";
-                svg << "<text font-size=\"1.2\" text-anchor=\"" << anchor << "\" x=\"" << X(namePoint.x) << "\" y=\""
-                    << number((maxY - static_cast<double>(namePoint.y)) / 1e6 + 0.4) << "\">" << xml(pin.name) << "</text>\n";
+                if (namePoint.x == joint.x) {
+                    // A pin that stands has its name written upwards, so that neighbours do not run into each other.
+                    const double tx = (static_cast<double>(namePoint.x) - minX) / 1e6 + 0.4, ty = (maxY - static_cast<double>(namePoint.y)) / 1e6;
+                    svg << "<text font-size=\"1.2\" text-anchor=\"" << (namePoint.y < joint.y ? "end" : "start") << "\" transform=\"rotate(-90 "
+                        << number(tx) << " " << number(ty) << ")\" x=\"" << number(tx) << "\" y=\"" << number(ty) << "\">" << xml(pin.name) << "</text>\n";
+                } else {
+                    const char* anchor = namePoint.x > joint.x ? "start" : "end";
+                    svg << "<text font-size=\"1.2\" text-anchor=\"" << anchor << "\" x=\"" << X(namePoint.x) << "\" y=\""
+                        << number((maxY - static_cast<double>(namePoint.y)) / 1e6 + 0.4) << "\">" << xml(pin.name) << "</text>\n";
+                }
                 // Above a pin that lies flat, beside one that stands.
                 const bool flat = numberPoint.y == joint.y;
                 svg << "<text font-size=\"1\" fill=\"" << style.pinNumber << "\" text-anchor=\"" << (flat ? "middle" : "end") << "\" x=\""

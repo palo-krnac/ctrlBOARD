@@ -14,6 +14,7 @@
 #include <QDialog>
 #include <QDialogButtonBox>
 #include <QDir>
+#include <QDirIterator>
 #include <QDockWidget>
 #include <QDoubleSpinBox>
 #include <QFile>
@@ -415,6 +416,27 @@ void MainWindow::buildActions() {
     add(file, bar, "folder-open", tr("Open"), QKeySequence::Open, [this] { open(); });
     add(file, bar, "device-floppy", tr("Save"), QKeySequence::Save, [this] { save(); });
     add(file, nullptr, "", tr("Save As..."), QKeySequence::SaveAs, [this] { saveAs(); });
+    // The example projects that come with the program, from the folder beside it.
+    {
+        QMenu* examples = file->addMenu(tr("Examples"));
+        const QDir folder(QCoreApplication::applicationDirPath() + QStringLiteral("/examples"));
+        QDirIterator walk(folder.path(), {QStringLiteral("*.ctrlboard")}, QDir::Files, QDirIterator::Subdirectories);
+        QStringList found;
+        while (walk.hasNext()) {
+            found << walk.next();
+        }
+        found.sort();
+        for (const QString& path : found) {
+            examples->addAction(folder.relativeFilePath(path).chopped(10), this, [this, path] {
+                // An example opens as a new, unsaved board: the program folder is not a place to write to.
+                if (confirmDiscard() && openFile(path)) {
+                    m_path.clear();
+                    m_session.notify();
+                }
+            });
+        }
+        examples->setEnabled(!found.isEmpty());
+    }
     file->addSeparator();
     add(file, nullptr, "", tr("Import KiCad Footprints..."), {}, [this] { importFootprints(); });
     add(file, nullptr, "", tr("Import KiCad Symbols..."), {}, [this] { importSymbols(); });

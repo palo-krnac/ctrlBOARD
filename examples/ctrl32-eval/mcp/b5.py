@@ -50,6 +50,7 @@ def block_headers(cx=215,cy=-44):
         6:'IO5',8:'IO6',10:'IO7',12:'IO8',14:'SDA',16:'SCL'}
     j4={1:'USB_DP',3:'USB_DM',5:G,7:'ETH_TX_P',9:'ETH_TX_N',11:G,13:'ETH_RX_P',15:'ETH_RX_N',17:G,19:'LED_ACT',21:'VBAT',23:'CANH',25:'CANL',27:'RS485_A',29:'RS485_B',
         2:'IO13',4:'IO11',6:'IO10',8:'IO46',10:'IO45',12:'IO40',14:'IO39',16:'IO16',18:'IO15',20:'IO14',22:'IO9',24:G,26:'RESET',28:'IO44',30:'IO43'}
+    j3=globals().get('J3MAP',j3); j4=globals().get('J4MAP',j4)      # another board brings its own tables
     for ref,x,table in (('J3',cx,j3),('J4',cx+34,j4)):
         p=place('Conn_02x15',ref,x,cy,value=ref)
         for n,net in table.items(): stub(ref,p,n,-2 if n%2 else 2,net)
