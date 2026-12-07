@@ -26,6 +26,16 @@ struct Session {
     // library file; the libraries that come with the program stay as they are.
     std::set<std::string> ownFootprints;
     std::set<std::string> ownSymbols;
+    // The library each part came from, by its name: the name of the library
+    // file without its ending. The program's own parts and parts made in
+    // this session are in none.
+    std::map<std::string, std::string> footprintLibrary;
+    std::map<std::string, std::string> symbolLibrary;
+    // The library of a part for people: its file, "My parts" or "ctrlBOARD".
+    std::string libraryOfFootprint(const std::string& name) const;
+    std::string libraryOfSymbol(const std::string& name) const;
+    // Forgets every part but the program's own and the model files, to read the libraries anew.
+    void resetLibraries();
     // Reads the user's library file into the library; false when it cannot be read.
     bool loadOwnLibrary(const std::string& path);
     // Writes the user's own parts to the file. Throws std::runtime_error.

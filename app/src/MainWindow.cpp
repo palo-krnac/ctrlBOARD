@@ -201,33 +201,8 @@ MainWindow::MainWindow() {
     m_session.loadOwnLibrary(LibraryEditor::ownLibraryPath().toStdString());
     sessionChanged();
 
-    // The libraries that come with the program. Thousands of parts take a
-    // moment to read, so the window is shown first.
-    QTimer::singleShot(0, this, [this] {
-        const QString folder = qEnvironmentVariableIsSet("CTRLBOARD_LIBRARIES")
-                                   ? qEnvironmentVariable("CTRLBOARD_LIBRARIES")
-                                   : QCoreApplication::applicationDirPath() + QStringLiteral("/libraries");
-        // Library packs the user installed sit beside the user's own parts.
-        const QString packs = qEnvironmentVariableIsSet("CTRLBOARD_LIBRARIES") || qEnvironmentVariableIsSet("CTRLBOARD_USER_LIBRARY")
-                                  ? QString()
-                                  : QFileInfo(LibraryEditor::ownLibraryPath()).absolutePath();
-        if (!QDir(folder).exists() && (packs.isEmpty() || !QDir(packs).exists())) {
-            return;
-        }
-        statusBar()->showMessage(tr("Reading the libraries..."));
-        QApplication::setOverrideCursor(Qt::WaitCursor);
-        QApplication::processEvents();
-        if (QDir(folder).exists()) {
-            m_session.loadLibraries(folder.toStdString());
-        }
-        if (!packs.isEmpty() && QDir(packs).exists()) {
-            m_session.loadLibraries(packs.toStdString());
-        }
-        m_session.loadOwnLibrary(LibraryEditor::ownLibraryPath().toStdString());  // again: the user's parts win over bundled ones
-        m_library->refreshList();
-        QApplication::restoreOverrideCursor();
-        statusBar()->showMessage(tr("Libraries: %1 footprints, %2 symbols.").arg(m_session.library.size()).arg(m_session.symbols.size()), 8000);
-    });
+    // The libraries. Thousands of parts take a moment to read, so the window is shown first.
+    QTimer::singleShot(0, this, [this] { readLibraries(); });
 }
 
 void MainWindow::editAppearance() {
@@ -298,6 +273,113 @@ void MainWindow::editAppearance() {
     }
 }
 
+// Reads the libraries anew: the folders of the settings, the library packs the user installed, the user's own parts.
+void MainWindow::readLibraries() {
+    QStringList folders;
+    if (qEnvironmentVariableIsSet("CTRLBOARD_LIBRARIES")) {
+        folders << qEnvironmentVariable("CTRLBOARD_LIBRARIES");  // "none" for the tests: no folder of that name
+    } else {
+        for (const QString& folder : Settings::load().libraryFolders) {
+            folders << Settings::libraryFolderPath(folder);
+        }
+        // Library packs the user installed sit beside the user's own parts.
+        if (!qEnvironmentVariableIsSet("CTRLBOARD_USER_LIBRARY")) {
+            folders << QFileInfo(LibraryEditor::ownLibraryPath()).absolutePath();
+        }
+    }
+    folders.removeDuplicates();
+    statusBar()->showMessage(tr("Reading the libraries..."));
+    QApplication::setOverrideCursor(Qt::WaitCursor);
+    QApplication::processEvents();
+    m_session.resetLibraries();
+    QStringList missing;
+    for (const QString& folder : folders) {
+        if (QDir(folder).exists()) {
+            m_session.loadLibraries(folder.toStdString());
+        } else if (folder != QStringLiteral("none")) {
+            missing << QDir::toNativeSeparators(folder);
+        }
+    }
+    m_session.loadOwnLibrary(LibraryEditor::ownLibraryPath().toStdString());  // last: the user's parts win over bundled ones
+    m_session.resolveModels();
+    m_library->refreshList();
+    QApplication::restoreOverrideCursor();
+    statusBar()->showMessage(tr("Libraries: %1 footprints, %2 symbols.").arg(m_session.library.size()).arg(m_session.symbols.size()) +
+                                 (missing.isEmpty() || qEnvironmentVariableIsSet("CTRLBOARD_USER_LIBRARY") ? QString()
+                                      : QStringLiteral(" ") + tr("Not found: %1").arg(missing.join(QStringLiteral(", ")))),
+                             8000);
+}
+
+// The folders the libraries are read from, kept in the settings.
+void MainWindow::editLibraryFolders() {
+    Settings settings = Settings::load();
+    QDialog dialog(this);
+    dialog.setWindowTitle(tr("Library Folders"));
+    dialog.resize(620, 380);
+    auto* layout = new QVBoxLayout(&dialog);
+    auto* note = new QLabel(tr("Every library file (.ctrllib) in these folders and below them is read when the program starts. "
+                               "A folder inside the program's own folder is kept as a relative path, so it is found wherever the "
+                               "program is installed. Program folder: %1").arg(QDir::toNativeSeparators(QCoreApplication::applicationDirPath())), &dialog);
+    note->setWordWrap(true);
+    note->setTextInteractionFlags(Qt::TextSelectableByMouse);
+    auto* list = new QListWidget(&dialog);
+    list->setObjectName(QStringLiteral("libraryFolders"));
+    const auto show = [&] {
+        list->clear();
+        for (const QString& folder : settings.libraryFolders) {
+            const QString path = Settings::libraryFolderPath(folder);
+            auto* item = new QListWidgetItem(QDir::isAbsolutePath(folder) ? QDir::toNativeSeparators(folder)
+                                                                         : tr("%1   (in the program folder)").arg(QDir::toNativeSeparators(folder)), list);
+            item->setToolTip(QDir::toNativeSeparators(path));
+            if (!QDir(path).exists()) {
+                item->setForeground(QColor(0xd9, 0x8a, 0x00));
+                item->setText(item->text() + QStringLiteral("   — ") + tr("not found"));
+            }
+        }
+    };
+    show();
+    auto* row = new QHBoxLayout;
+    auto* add = new QPushButton(tr("Add Folder..."), &dialog);
+    auto* remove = new QPushButton(tr("Remove"), &dialog);
+    auto* usual = new QPushButton(tr("As Installed"), &dialog);
+    row->addWidget(add);
+    row->addWidget(remove);
+    row->addWidget(usual);
+    row->addStretch(1);
+    auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
+    layout->addWidget(note);
+    layout->addWidget(list, 1);
+    layout->addLayout(row);
+    layout->addWidget(buttons);
+    connect(add, &QPushButton::clicked, &dialog, [&] {
+        const QString folder = QFileDialog::getExistingDirectory(&dialog, tr("Folder with Libraries"), QCoreApplication::applicationDirPath());
+        if (!folder.isEmpty()) {
+            const QString entry = Settings::libraryFolderEntry(folder);
+            if (!settings.libraryFolders.contains(entry)) {
+                settings.libraryFolders << entry;
+            }
+            show();
+        }
+    });
+    connect(remove, &QPushButton::clicked, &dialog, [&] {
+        if (list->currentRow() >= 0) {
+            settings.libraryFolders.removeAt(list->currentRow());
+            show();
+        }
+    });
+    connect(usual, &QPushButton::clicked, &dialog, [&] {
+        settings.libraryFolders = Settings{}.libraryFolders;
+        show();
+    });
+    connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
+    connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+    if (dialog.exec() != QDialog::Accepted) {
+        return;
+    }
+    settings.save();
+    readLibraries();
+}
+
 void MainWindow::showSchematic() { m_tabs->setCurrentWidget(m_schematicPage); }
 
 void MainWindow::showLibrary(const QString& name) {
@@ -343,6 +425,7 @@ void MainWindow::buildActions() {
         QDesktopServices::openUrl(QUrl::fromLocalFile(folder));
         statusBar()->showMessage(tr("Library packs go into %1; they are read when the program starts.").arg(QDir::toNativeSeparators(folder)), 15000);
     });
+    add(file, nullptr, "", tr("Library Folders..."), {}, [this] { editLibraryFolders(); });
     add(file, nullptr, "", tr("Import KiCad Netlist..."), {}, [this] { importNetlist(); });
     file->addSeparator();
     QAction* fabrication = add(file, nullptr, "file-export", tr("Fabrication Files..."), {}, [this] { exportFabrication(); });
