@@ -14,7 +14,7 @@ def tworows(n,pitch,span,w,h):
         pads.append(dict(name=str(half+i+1),x=span/2,y=y,width=w,height=h))
     return pads
 for lib,nm in (('Package_TO_SOT_SMD','SOT-23-8'),('Package_SO','VSSOP-8_3.0x3.0mm_P0.65mm'),('Package_DFN_QFN','DFN-8-1EP_3x2mm_P0.5mm_EP1.3x1.5mm'),('Button_Switch_SMD','SW_SPST_B3U-1000P'),('Jumper','SolderJumper-2_P1.3mm_Open_Pad1.0x1.5mm')):
-    m.call('library_import_kicad',path=f'' + os.environ.get('KICAD_FOOTPRINTS','kicad-footprints') + '/{lib}.pretty/{nm}.kicad_mod',models=K)
+    m.call('library_import_kicad',path=os.environ.get('KICAD_FOOTPRINTS','kicad-footprints') + f'/{lib}.pretty/{nm}.kicad_mod',models=K)
 rv=[dict(name=str(i+1),x=-1.35+0.9*i,y=-0.6,width=0.5,height=0.8) for i in range(4)]+[dict(name=str(5+i),x=1.35-0.9*i,y=0.6,width=0.5,height=0.8) for i in range(4)]
 m.call('footprint_define',name='RV-3028-C7_3.2x1.5mm',pads=rv,graphics=[dict(layer='F.Fab',polygon=[[-1.6,-0.75],[1.6,-0.75],[1.6,0.75],[-1.6,0.75]],width=0.1),dict(layer='F.CrtYd',polygon=[[-1.95,-1.25],[1.95,-1.25],[1.95,1.25],[-1.95,1.25]],width=0.05),dict(layer='F.SilkS',line=[-1.95,-1.3,-1.95,-0.3],width=0.12),dict(layer='F.SilkS',text='${REFERENCE}',at=[0,2.0],size=0.8),dict(layer='F.Fab',text='${VALUE}',at=[0,-2.0],size=0.6)],model=K+'/Crystal.3dshapes/Crystal_SMD_MicroCrystal_CC7V-T1A-2Pin_3.2x1.5mm.step',fields={'manufacturer':'Micro Crystal','mpn':'RV-3028-C7'})
 # ---- symbols ----------------------------------------------------------
