@@ -87,7 +87,20 @@ MainWindow::MainWindow() {
     m_tabs = new QTabWidget(this);
     m_tabs->setDocumentMode(true);
     m_tabs->addTab(m_view, tr("Board"));
-    m_tabs->addTab(m_schematic, tr("Schematic"));
+    // The schematic has its tools down its left side, as schematic editors do.
+    m_schematicPage = new QWidget(this);
+    auto* schematicRow = new QHBoxLayout(m_schematicPage);
+    schematicRow->setContentsMargins(0, 0, 0, 0);
+    schematicRow->setSpacing(0);
+    auto* schematicBar = new QToolBar(m_schematicPage);
+    schematicBar->setOrientation(Qt::Vertical);
+    schematicBar->setIconSize(QSize(22, 22));
+    schematicBar->setMovable(false);
+    schematicBar->setObjectName(QStringLiteral("schematicTools"));
+    schematicRow->addWidget(schematicBar);
+    schematicRow->addWidget(m_schematic, 1);
+    buildSchematicTools(schematicBar);
+    m_tabs->addTab(m_schematicPage, tr("Schematic"));
     m_library = new LibraryEditor(m_session, this);
     m_tabs->addTab(m_library, tr("Library"));
     setCentralWidget(m_tabs);
@@ -117,6 +130,9 @@ MainWindow::MainWindow() {
         if (onSchematic()) {
             const SchematicView::Tool tool = m_schematic->tool();
             (tool == SchematicView::Tool::Wire ? m_routeTool : tool == SchematicView::Tool::Label ? m_labelTool : m_selectTool)->setChecked(true);
+            for (const auto& [which, action] : m_schematicTools) {
+                action->setChecked(which == static_cast<int>(tool));
+            }
         } else {
             (m_view->tool() == BoardView::Tool::Route ? m_routeTool : m_selectTool)->setChecked(true);
         }
@@ -138,6 +154,7 @@ MainWindow::MainWindow() {
         m_position->setText(QStringLiteral("X %1  Y %2 mm").arg(x, 0, 'f', 2).arg(y, 0, 'f', 2));
     });
     connect(m_schematic, &SchematicView::labelRequested, this, &MainWindow::askLabel);
+    connect(m_schematic, &SchematicView::textRequested, this, &MainWindow::askText);
     connect(m_schematic, &SchematicView::symbolActivated, this, &MainWindow::editSymbol);
     connect(m_view, &BoardView::activeLayerChanged, this, [this] {
         if (!m_refreshing) {
@@ -259,7 +276,7 @@ void MainWindow::editAppearance() {
     }
 }
 
-void MainWindow::showSchematic() { m_tabs->setCurrentWidget(m_schematic); }
+void MainWindow::showSchematic() { m_tabs->setCurrentWidget(m_schematicPage); }
 
 void MainWindow::showLibrary(const QString& name) {
     m_tabs->setCurrentWidget(m_library);
@@ -386,7 +403,7 @@ void MainWindow::buildActions() {
     add(view, bar, "maximize", tr("Fit"), QKeySequence(Qt::Key_F), [this] {
         if (onLibrary()) {
             m_library->fit();
-        } else if (m_tabs->currentWidget() == m_schematic) {
+        } else if (onSchematic()) {
             m_schematic->fit();
         } else {
             m_view->fit();
@@ -1285,7 +1302,86 @@ void MainWindow::exportFabrication() {
 
 // ---- drawing the schematic --------------------------------------------------------
 
-bool MainWindow::onSchematic() const { return m_tabs->currentWidget() == m_schematic; }
+bool MainWindow::onSchematic() const { return m_tabs->currentWidget() == m_schematicPage; }
+
+// The buttons down the left side of the schematic: one for each thing that
+// can be put on the sheet, then what is done with the selection.
+void MainWindow::buildSchematicTools(QToolBar* bar) {
+    auto* group = new QActionGroup(bar);
+    const auto tool = [&](const QString& icon, const QString& text, SchematicView::Tool which) {
+        QAction* action = bar->addAction(Icons::get(icon), text, this, [this, which] {
+            m_schematic->setTool(which);
+            m_schematic->setFocus();
+        });
+        action->setCheckable(true);
+        action->setToolTip(text);
+        group->addAction(action);
+        m_schematicTools.emplace_back(static_cast<int>(which), action);
+        return action;
+    };
+    const auto button = [&](const QString& icon, const QString& text, auto slot) {
+        QAction* action = bar->addAction(Icons::get(icon), text, this, slot);
+        action->setToolTip(text);
+        return action;
+    };
+    tool("pointer", tr("Select (S)"), SchematicView::Tool::Select)->setChecked(true);
+    bar->addSeparator();
+    QAction* part = button("sch-part", tr("Add Part (A)"), [this] { placeSymbol(); });
+    QAction* power = button("sch-power", tr("Add Power Symbol (P)"), [this] { placePower(); });
+    power->setShortcut(QKeySequence(Qt::Key_P));
+    // Placing a part is a tool of the view too: its button shows while it lasts.
+    part->setCheckable(true);
+    group->addAction(part);
+    m_schematicTools.emplace_back(static_cast<int>(SchematicView::Tool::Place), part);
+    tool("sch-wire", tr("Wire (W)"), SchematicView::Tool::Wire);
+    tool("sch-bus", tr("Bus (B)"), SchematicView::Tool::Bus)->setShortcut(QKeySequence(Qt::SHIFT | Qt::Key_B));
+    tool("sch-label", tr("Net Name (L)"), SchematicView::Tool::Label);
+    tool("sch-noconnect", tr("Not Connected (Q)"), SchematicView::Tool::NoConnect)->setShortcut(QKeySequence(Qt::Key_Q));
+    tool("sch-text", tr("Text (T)"), SchematicView::Tool::Text)->setShortcut(QKeySequence(Qt::Key_T));
+    bar->addSeparator();
+    button("rotate-360", tr("Rotate (R)"), [this] { m_schematic->rotateSelected(); });
+    button("flip-vertical", tr("Mirror"), [this] { m_schematic->mirrorSelected(); });
+    button("copy", tr("Copy (Ctrl+C)"), [this] { m_schematic->copySelected(); });
+    button("sch-paste", tr("Paste (Ctrl+V)"), [this] { m_schematic->paste(); });
+    button("trash", tr("Delete (Del)"), [this] { m_schematic->deleteSelected(); });
+    bar->addSeparator();
+    button("check", tr("Check the Schematic (F10)"), [this] { checkSchematic(); });
+    button("refresh", tr("Update the Board from the Schematic (F8)"), [this] { updateBoardFromSchematic(); });
+}
+
+// A power symbol: ground, or a supply named by its net.
+void MainWindow::placePower() {
+    if (!onSchematic()) {
+        return;
+    }
+    QStringList names = {QStringLiteral("GND"), QStringLiteral("+3V3"), QStringLiteral("+5V"), QStringLiteral("+12V"), QStringLiteral("+24V"), QStringLiteral("VBUS"), QStringLiteral("VIN")};
+    for (const core::SchSymbol& symbol : m_session.board.schematic.symbols) {
+        const QString name = QString::fromStdString(symbol.value);
+        if (symbol.symbol.power && !name.isEmpty() && !names.contains(name)) {
+            names << name;
+        }
+    }
+    bool ok = false;
+    const QString name = QInputDialog::getItem(this, tr("Power Symbol"), tr("Net of the symbol:"), names, 0, true, &ok).trimmed();
+    if (!ok || name.isEmpty()) {
+        return;
+    }
+    const bool ground = name == QStringLiteral("GND");
+    const auto found = m_session.symbols.find(ground ? "GND" : "PWR");
+    if (found == m_session.symbols.end()) {
+        return;
+    }
+    m_schematic->startPlacing(found->second, ground ? std::string() : name.toStdString());
+    m_schematic->setFocus();
+}
+
+void MainWindow::askText(core::Point at) {
+    bool ok = false;
+    const QString text = QInputDialog::getText(this, tr("Text"), tr("Note on the sheet:"), QLineEdit::Normal, QString(), &ok).trimmed();
+    if (ok && !text.isEmpty()) {
+        m_schematic->addText(at, text.toStdString());
+    }
+}
 bool MainWindow::onLibrary() const { return m_tabs->currentWidget() == m_library; }
 
 void MainWindow::placeSymbol() {
