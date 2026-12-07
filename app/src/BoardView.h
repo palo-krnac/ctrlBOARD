@@ -51,6 +51,18 @@ public:
 
     bool layerVisible(int layer) const;
     void setLayerVisible(int layer, bool visible);
+    // The drawing layers of the footprints: silkscreen, fabrication outline, courtyard, each on
+    // the front and on the back. The rest (drawings, comments...) is switched as one, with `other`.
+    struct DrawRow {
+        ctrlboard::core::DrawLayer layer;
+        bool back;
+        bool other;  // every layer that has no row of its own
+    };
+    static const std::vector<DrawRow>& drawRows();
+    static QString drawRowName(const DrawRow& row);
+    static QColor drawRowColour(const DrawRow& row);
+    bool drawRowVisible(int row) const;
+    void setDrawRowVisible(int row, bool visible);
     int activeLayer() const { return m_activeLayer; }
     void setActiveLayer(int layer);
 
@@ -147,6 +159,8 @@ private:
 
     Tool m_tool = Tool::Select;
     std::vector<bool> m_hidden;
+    std::vector<bool> m_hiddenDrawRows;
+    bool graphicVisible(const ctrlboard::core::PlacedGraphic& placed) const;
     int m_activeLayer = 0;
     Selection m_selection;
     int m_highlightedNet = 0;

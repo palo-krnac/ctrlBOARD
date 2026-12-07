@@ -439,5 +439,11 @@
  "Other": "Ostatné",
  "Transistor packages": "Puzdrá tranzistorov",
  "IC packages": "Puzdrá integrovaných obvodov",
- "All categories": "Všetky kategórie"
+ "All categories": "Všetky kategórie",
+ "Other drawings": "Ostatné kresby",
+ "Polygon": "Mnohouholník",
+ "Courtyard": "Dvor",
+ "Draws the courtyard around the pads and the body, with 0.25 mm to spare": "Nakreslí dvor okolo vývodov a tela s rezervou 0,25 mm",
+ "Drawing on the layers: silkscreen, fabrication, courtyard...": "Kresba na vrstvách: potlač, obrys súčiastky, dvor...",
+ "%1 corners": "rohov: %1"
 }

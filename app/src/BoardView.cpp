@@ -196,6 +196,52 @@ bool BoardView::layerVisible(int layer) const {
     return layer < 0 || layer >= static_cast<int>(m_hidden.size()) || !m_hidden[layer];
 }
 
+const std::vector<BoardView::DrawRow>& BoardView::drawRows() {
+    static const std::vector<DrawRow> rows = {
+        {DrawLayer::Silkscreen, false, false},  {DrawLayer::Silkscreen, true, false}, {DrawLayer::Fabrication, false, false},
+        {DrawLayer::Fabrication, true, false},  {DrawLayer::Courtyard, false, false}, {DrawLayer::Courtyard, true, false},
+        {DrawLayer::Drawings, false, true}};
+    return rows;
+}
+
+QString BoardView::drawRowName(const DrawRow& row) {
+    return row.other ? tr("Other drawings") : QString::fromStdString(drawLayerName(row.layer, row.back));
+}
+
+QColor BoardView::drawRowColour(const DrawRow& row) {
+    const ctrlboard::io::DrawingStyle& style = Appearance::style();
+    return Appearance::colour(row.other ? style.drawing
+                              : row.layer == DrawLayer::Silkscreen ? (row.back ? style.silkBack : style.silk)
+                              : row.layer == DrawLayer::Fabrication ? style.fab : style.courtyard);
+}
+
+bool BoardView::drawRowVisible(int row) const {
+    return row < 0 || row >= static_cast<int>(m_hiddenDrawRows.size()) || !m_hiddenDrawRows[static_cast<std::size_t>(row)];
+}
+
+void BoardView::setDrawRowVisible(int row, bool visible) {
+    if (row < 0 || row >= static_cast<int>(drawRows().size())) {
+        return;
+    }
+    m_hiddenDrawRows.resize(drawRows().size(), false);
+    m_hiddenDrawRows[static_cast<std::size_t>(row)] = !visible;
+    update();
+}
+
+// Whether the layer a drawing of a footprint is on is switched on.
+bool BoardView::graphicVisible(const PlacedGraphic& placed) const {
+    const std::vector<DrawRow>& rows = drawRows();
+    int other = -1;
+    for (std::size_t row = 0; row < rows.size(); ++row) {
+        if (rows[row].other) {
+            other = static_cast<int>(row);
+        } else if (rows[row].layer == placed.graphic->layer && rows[row].back == placed.back) {
+            return drawRowVisible(static_cast<int>(row));
+        }
+    }
+    return drawRowVisible(other);
+}
+
 void BoardView::setLayerVisible(int layer, bool visible) {
     if (layer >= static_cast<int>(m_hidden.size())) {
         m_hidden.resize(layer + 1, false);
@@ -702,6 +748,7 @@ void BoardView::paintEvent(QPaintEvent*) {
         for (const PlacedGraphic& placed : drawings) {
             const FootprintGraphic& g = *placed.graphic;
             if (g.kind == FootprintGraphic::Kind::Text || g.layer == DrawLayer::Paste || g.layer == DrawLayer::Mask) continue;
+            if (!graphicVisible(placed)) continue;
             const QColor colour = colourFor(placed);
             const QPen pen(colour, std::max(toMm(g.width), 0.05), Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin);
             if (g.kind == FootprintGraphic::Kind::Line) {
@@ -767,7 +814,7 @@ void BoardView::paintEvent(QPaintEvent*) {
     // Texts of the footprints: reference, value and notes, at their own size.
     for (const PlacedGraphic& placed : drawings) {
         const FootprintGraphic& g = *placed.graphic;
-        if (g.kind != FootprintGraphic::Kind::Text || placed.text.empty()) continue;
+        if (g.kind != FootprintGraphic::Kind::Text || placed.text.empty() || !graphicVisible(placed)) continue;
         const double pixels = toMm(g.size) * m_scale;
         if (pixels < 5) continue;  // too small to read
         QColor colour = Appearance::colour(g.layer == DrawLayer::Silkscreen ? (placed.back ? style.silkBack : style.silk)

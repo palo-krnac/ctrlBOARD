@@ -4,6 +4,12 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ## Nevydané
 
+- Editor puzdier kreslí všetky vrstvy: čiary, obdĺžniky, kružnice a texty na potlači, obryse súčiastky, dvore
+  a ďalších vrstvách sa pridávajú a upravujú v tabuľke a vidno ich v kresbe; tlačidlo Dvor nakreslí dvor
+  okolo vývodov a tela.
+- Texty potlače (označenie, hodnota, poznámky) sú v súboroch Gerber aj v 3D pohľade, kreslené čiarovým
+  písmom s diakritikou; na spodnej strane zrkadlovo.
+- Panel Vrstvy zapína a vypína aj potlač, obrys súčiastky a dvor, zvlášť hore a dole.
 - Knižnica podľa kategórií: súčiastky (značky), puzdrá aj 3D modely sa prezerajú v strome podľa kategórie
   alebo podľa knižnice; kategória sa určí z typu súčiastky, vlastná sa zadá poľom `category`.
 - Súčiastka ako celok: značka + puzdro + 3D model. Editor značky ukáže, či puzdro existuje, či má každý
