@@ -10,7 +10,7 @@ Stav: **prvé okno aplikácie nad hotovým jadrom**. Funguje schéma (súčiastk
 
 | Priečinok | Čo obsahuje | Závisí od |
 | --- | --- | --- |
-| `libraries/` | Knižnice pribalené k programu: Espressif a Würth Elektronik prevedené do formátu ctrlBOARD. | – |
+| `libraries/` | Knižnice pribalené k programu: základná s 3D modelmi a Espressif. Würth Elektronik je samostatný balík knižníc. | – |
 | `core/` | Model dosky (vrstvy, siete, puzdrá, cesty, prekovy, rozliata meď, pravidlá), presné obrysy medi, prepojenosť; telesá, mechanické diely, kóty a kolízie; model schémy a výpočet jej sietí. Čisté C++20. | nič |
 | `io/` | Súbory `.ctrlboard` a `.ctrllib` (JSON), import puzdier a netlistu z KiCadu, obrázok SVG, 3D obraz a PNG, čítanie STL, Gerber, Excellon, BOM, osadzovacie súbory. | `core` |
 | `drc/` | Kontrola návrhových pravidiel. | `core` |
@@ -149,7 +149,9 @@ Obvyklý postup agenta: `board_new` → `library_import_kicad` → schéma (`sch
 ctrlBOARD má vlastný formát knižníc (`.ctrllib`: puzdrá aj symboly, jeden riadok na súčiastku). Každá súčiastka má polia, ktoré sa dajú pridávať: výrobca, objednávacie číslo, datasheet, parametre, licencia.
 
 - **Základná knižnica** je priamo v programe: čipové súčiastky, SOT, SOIC, TSSOP, QFN, kolíkové lišty, montážne otvory.
-- **Espressif** (65 symbolov, 68 puzdier) a **Würth Elektronik** (približne 18 000 symbolov a 7 500 puzdier) sú pribalené v priečinku `libraries/`, prevedené z knižníc výrobcov pre KiCad. Licencie a pôvod: [libraries/README.md](libraries/README.md).
+- K programu je pribalená základná knižnica s 3D modelmi a **Espressif** (65 symbolov, 68 puzdier, 42 s 3D modelom).
+- **Würth Elektronik** (približne 18 000 symbolov a 7 500 puzdier s 3D modelmi) je **balík knižníc**: inštaluje sa samostatne, inštalátorom pre Windows alebo rozbalením zipu do priečinka mojich knižníc (Súbor → Priečinok mojich knižníc). Balík vyrába postup „Library packs“ v GitHub Actions.
+- Licencie a pôvod: [libraries/README.md](libraries/README.md).
 - Ďalšie knižnice z KiCadu prevedie `ctrlboard-cli convert-kicad <priečinok> -o knižnica.ctrllib`.
 - Hľadanie: `symbol_list` a `library_list` berú viac slov a hľadajú aj v parametroch (napríklad „0603 green“ alebo „WE-PD 10uH“).
 

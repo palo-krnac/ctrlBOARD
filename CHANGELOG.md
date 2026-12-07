@@ -4,6 +4,12 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ## Nevydané
 
+### Knižnice a balíky knižníc
+- K programu je pribalených len zopár knižníc: základná s 3D modelmi a Espressif (teraz tiež s 3D modelmi). Inštalátor sa zmenšil.
+- Würth Elektronik je samostatný balík knižníc s 3D modelmi: inštalátor pre Windows a zip, vyrába ich postup „Library packs“.
+- Program číta aj priečinok knižníc používateľa (Súbor → Priečinok mojich knižníc), kam sa balíky inštalujú.
+- 3D modely knižníc sú v úspornom súbore `.ctrlmodels` a čítajú sa až pri položení súčiastky na dosku.
+
 ### 3D modely súčiastok
 - Súčiastka je v 3D jej skutočný model zo súboru STEP, s farbami zo súboru. Súčiastka bez modelu sa v 3D nekreslí a nevstupuje do kontroly kolízií: nič sa nevymýšľa.
 - Čítanie STEP cez Open CASCADE; model sa uloží do dosky aj do knižnice, takže na otvorenie už STEP netreba.

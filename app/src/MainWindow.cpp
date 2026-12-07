@@ -9,6 +9,7 @@
 #include <QCheckBox>
 #include <QCloseEvent>
 #include <QComboBox>
+#include <QDesktopServices>
 #include <QDialog>
 #include <QDialogButtonBox>
 #include <QDir>
@@ -20,6 +21,7 @@
 #include <QFontComboBox>
 #include <QTableWidget>
 #include <QTimer>
+#include <QUrl>
 #include <QFormLayout>
 #include <QHBoxLayout>
 #include <QHeaderView>
@@ -163,13 +165,22 @@ MainWindow::MainWindow() {
         const QString folder = qEnvironmentVariableIsSet("CTRLBOARD_LIBRARIES")
                                    ? qEnvironmentVariable("CTRLBOARD_LIBRARIES")
                                    : QCoreApplication::applicationDirPath() + QStringLiteral("/libraries");
-        if (!QDir(folder).exists()) {
+        // Library packs the user installed sit beside the user's own parts.
+        const QString packs = qEnvironmentVariableIsSet("CTRLBOARD_LIBRARIES") || qEnvironmentVariableIsSet("CTRLBOARD_USER_LIBRARY")
+                                  ? QString()
+                                  : QFileInfo(LibraryEditor::ownLibraryPath()).absolutePath();
+        if (!QDir(folder).exists() && (packs.isEmpty() || !QDir(packs).exists())) {
             return;
         }
         statusBar()->showMessage(tr("Reading the libraries..."));
         QApplication::setOverrideCursor(Qt::WaitCursor);
         QApplication::processEvents();
-        m_session.loadLibraries(folder.toStdString());
+        if (QDir(folder).exists()) {
+            m_session.loadLibraries(folder.toStdString());
+        }
+        if (!packs.isEmpty() && QDir(packs).exists()) {
+            m_session.loadLibraries(packs.toStdString());
+        }
         m_session.loadOwnLibrary(LibraryEditor::ownLibraryPath().toStdString());  // again: the user's parts win over bundled ones
         m_library->refreshList();
         QApplication::restoreOverrideCursor();
@@ -283,6 +294,13 @@ void MainWindow::buildActions() {
     file->addSeparator();
     add(file, nullptr, "", tr("Import KiCad Footprints..."), {}, [this] { importFootprints(); });
     add(file, nullptr, "", tr("Import KiCad Symbols..."), {}, [this] { importSymbols(); });
+    // Library packs are unpacked into this folder; the program reads them at the next start.
+    add(file, nullptr, "", tr("My Libraries Folder"), {}, [this] {
+        const QString folder = QFileInfo(LibraryEditor::ownLibraryPath()).absolutePath();
+        QDir().mkpath(folder);
+        QDesktopServices::openUrl(QUrl::fromLocalFile(folder));
+        statusBar()->showMessage(tr("Library packs go into %1; they are read when the program starts.").arg(QDir::toNativeSeparators(folder)), 15000);
+    });
     add(file, nullptr, "", tr("Import KiCad Netlist..."), {}, [this] { importNetlist(); });
     file->addSeparator();
     QAction* fabrication = add(file, nullptr, "file-export", tr("Fabrication Files..."), {}, [this] { exportFabrication(); });
@@ -498,6 +516,7 @@ void MainWindow::buildPanels() {
         if (selection.kind == BoardView::Selection::Kind::Footprint && m_session.board.footprints[selection.index].model) {
             m_session.checkpoint();
             m_session.board.footprints[selection.index].model.reset();
+            m_session.board.footprints[selection.index].modelName.clear();
             m_session.notify();
         }
     });
@@ -1461,6 +1480,7 @@ void MainWindow::pickModel() {
     }
     m_session.checkpoint();
     m_session.board.footprints[selection.index].model = model;
+    m_session.board.footprints[selection.index].modelName.clear();
     m_session.notify();
 }
 

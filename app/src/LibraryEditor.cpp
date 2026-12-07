@@ -424,6 +424,9 @@ bool LibraryEditor::open(const QString& name) {
             return false;
         }
         m_footprint = found->second;
+        if (!m_footprint.model && !m_footprint.modelName.empty()) {
+            m_footprint.model = m_session.findModel(m_footprint.modelName);
+        }
     } else {
         const auto found = m_session.symbols.find(name.toStdString());
         if (found == m_session.symbols.end()) {
@@ -653,6 +656,7 @@ void LibraryEditor::addGraphic(SymbolGraphic::Kind kind) {
 
 void LibraryEditor::setModel(std::shared_ptr<const Mesh3> model) {
     m_footprint.model = std::move(model);
+    m_footprint.modelName.clear();
     m_model->setText(m_footprint.model ? tr("%1, %2 mm tall").arg(QString::fromStdString(m_footprint.model->source)).arg(m_footprint.model->max[2], 0, 'f', 2)
                                        : tr("None: the part is not drawn in 3D"));
     markChanged();

@@ -2,11 +2,14 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <cstring>
+#include <filesystem>
 
 #include "ctrlboard/core/BasicLibrary.h"
 #include "ctrlboard/core/Model3d.h"
 #include "ctrlboard/io/BoardFile.h"
 #include "ctrlboard/io/KicadImport.h"
+#include "ctrlboard/io/ModelFile.h"
+#include "ctrlboard/mcp/Session.h"
 #include "ctrlboard/io/Stl.h"
 #include "ctrlboard/io/View3d.h"
 #include "ctrlboard/step/Step.h"
@@ -315,4 +318,61 @@ TEST_CASE("A STEP file becomes a model with the colours of the file", "[3d][step
     CHECK(named.file == "${KICAD8_3DMODEL_DIR}/Resistor_SMD.3dshapes/R_0603.wrl");
     CHECK(named.offset[2] == Approx(0.2));
     CHECK(named.rotate[2] == Approx(-90));
+}
+
+TEST_CASE("The models of a library live in a file beside it and are read when a part needs one", "[3d]") {
+    struct Folder {
+        std::filesystem::path path = std::filesystem::temp_directory_path() / "ctrlboard_test_models";
+        Folder() {
+            std::filesystem::remove_all(path);
+            std::filesystem::create_directories(path);
+        }
+        ~Folder() {
+            std::error_code ignored;
+            std::filesystem::remove_all(path, ignored);
+        }
+    } folder;
+    const std::string models = (folder.path / "Parts.ctrlmodels").string();
+    const std::shared_ptr<const Mesh3> small = test::blockModel(1.6, 0.8, 0.45, 0x202020);
+    const std::shared_ptr<const Mesh3> tall = test::blockModel(5, 4, 8.5, 0xd6ad3c);
+    io::writeModelFile(models, {{"R_0603.step", small}, {"header.step", tall}});
+
+    io::ModelFile file(models);
+    CHECK(file.size() == 2);
+    CHECK(file.has("header.step"));
+    CHECK_FALSE(file.load("missing.step"));
+    const std::shared_ptr<const Mesh3> read = file.load("header.step");
+    REQUIRE(read);
+    CHECK(read->triangles() == 12);
+    CHECK(read->colours[0] == 0xd6ad3cu);
+    CHECK(read->max[2] == Approx(8.5));
+    CHECK(read->min[0] == Approx(-2.5));
+    // Corners come back to a thousandth of a millimetre or better.
+    for (std::size_t i = 0; i < read->vertices.size(); ++i) {
+        CHECK(read->vertices[i] == Approx(tall->vertices[i]).margin(0.001));
+    }
+    CHECK(file.load("header.step") == read);  // read once while it is in use
+    CHECK_THROWS(io::ModelFile((folder.path / "nothing.ctrlmodels").string()));
+
+    // A library beside it: its footprints only name their models.
+    Footprint part = basicFootprints().at("R_0603");
+    part.name = "MY_R";
+    part.modelName = "R_0603.step";
+    io::writeTextFile((folder.path / "Parts.ctrllib").string(), io::writeLibrary({part}, {}, false));
+
+    mcp::Session session;
+    REQUIRE(session.loadLibraries(folder.path.string()) == 1);
+    REQUIRE(session.modelFiles.size() == 1);
+    CHECK_FALSE(session.library.at("MY_R").model);  // nothing is read yet
+    session.board.setRectangularOutline(fromMm(20), fromMm(20));
+    session.board.footprints.push_back(session.library.at("MY_R"));
+    session.board.footprints.back().reference = "R1";
+    session.notify();
+    REQUIRE(session.board.footprints[0].model);     // read when the part is on a board
+    CHECK(session.board.footprints[0].model->max[2] == Approx(0.45));
+
+    // The board file carries the model; it opens without the library.
+    const Board alone = io::readBoard(io::writeBoard(session.board));
+    REQUIRE(alone.footprints[0].model);
+    CHECK(alone.footprints[0].model->triangles() == 12);
 }
