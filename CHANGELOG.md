@@ -4,6 +4,9 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ## Nevydané
 
+- Kontrola pravidiel nehlási vývod, ktorý je blízko otvoru bez medi vlastného puzdra (konektory s kolíkmi).
+- Príklad `examples/ctrl32-eval`: všetkých 96 súčiastok dosky S3 je rozmiestnených, hore aj dole, bez
+  prekrytia dvorov; skript `s3place.py`.
 - Editor puzdier kreslí všetky vrstvy: čiary, obdĺžniky, kružnice a texty na potlači, obryse súčiastky, dvore
   a ďalších vrstvách sa pridávajú a upravujú v tabuľke a vidno ich v kresbe; tlačidlo Dvor nakreslí dvor
   okolo vývodov a tela.
