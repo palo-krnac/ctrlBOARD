@@ -37,6 +37,9 @@ void printUsage(std::ostream& out) {
         << "                            --field name=value        add a field to every part (repeatable)\n"
         << "                            --only-used-footprints    leave out footprints no symbol uses\n"
         << "                            --models <folder>         STEP files of the 3D models the footprints name; may be given more than once\n"
+        << "  ctrlboard-cli footprint-graphics <folder or file>... --into <library.ctrllib>\n"
+        << "                            Give the footprints of a library their silkscreen, fabrication outline,\n"
+        << "                            courtyard and texts from KiCad footprints of the same name.\n"
         << "  ctrlboard-cli basic-models <folder> -o <file.ctrllib>   the basic library with 3D models from KiCad's STEP files\n"
         << "  ctrlboard-cli basic-models --names                      the model files that command looks for\n"
         << "  ctrlboard-cli --version  Print the version\n";
@@ -247,6 +250,73 @@ std::string basicModelName(const std::string& name) {
     return {};
 }
 
+// Gives the footprints of a library file their drawings (silkscreen,
+// fabrication outline, courtyard, texts) from KiCad footprints of the same
+// name. Pads, models and symbols of the library stay as they are.
+int footprintGraphics(const std::vector<std::string>& inputs, const std::string& library,
+                      const std::map<std::string, std::string>& aliases) {
+    namespace fs = std::filesystem;
+    using namespace ctrlboard;
+    std::map<std::string, fs::path> byName;
+    for (const std::string& input : inputs) {
+        std::error_code error;
+        if (fs::is_directory(input, error)) {
+            for (const fs::directory_entry& entry : fs::recursive_directory_iterator(input, error)) {
+                if (entry.is_regular_file(error) && entry.path().extension() == ".kicad_mod") {
+                    byName[entry.path().stem().string()] = entry.path();
+                }
+            }
+        } else if (fs::path(input).extension() == ".kicad_mod") {
+            byName[fs::path(input).stem().string()] = input;
+        }
+    }
+    try {
+        const std::string text = io::readTextFile(library);
+        if (text.find("\"models\"") != std::string::npos) {
+            std::cerr << library << " holds its 3D models itself; this command is for libraries with a .ctrlmodels file\n";
+            return 1;
+        }
+        std::vector<core::Footprint> footprints = io::readLibrary(text);
+        const std::vector<core::SymbolDef> symbols = io::readLibrarySymbols(text);
+        int drawn = 0, missing = 0;
+        for (core::Footprint& footprint : footprints) {
+            auto found = byName.find(footprint.name);
+            if (const auto alias = aliases.find(footprint.name); alias != aliases.end()) {
+                found = byName.find(alias->second);
+            }
+            if (found == byName.end()) {
+                found = byName.find(footprint.name + "_Vertical");  // pin headers of the basic library
+            }
+            if (found == byName.end()) {
+                // The basic library shortens KiCad's names: R_0402 is R_0402_1005Metric there.
+                // Of the names that go on with "_", the shortest is the plain footprint.
+                const std::string prefix = footprint.name + "_";
+                for (auto next = byName.lower_bound(prefix); next != byName.end() && next->first.rfind(prefix, 0) == 0; ++next) {
+                    if (found == byName.end() || next->first.size() < found->first.size()) found = next;
+                }
+            }
+            if (found == byName.end()) {
+                ++missing;
+                continue;
+            }
+            try {
+                footprint.graphics = io::importKicadFootprint(io::readTextFile(found->second.string())).graphics;
+                drawn += footprint.graphics.empty() ? 0 : 1;
+            } catch (const std::exception& error) {
+                std::cerr << found->second.string() << ": " << error.what() << '\n';
+                ++missing;
+            }
+        }
+        io::writeTextFile(library, io::writeLibrary(footprints, symbols, false));
+        std::cout << "footprints: " << footprints.size() << "\nwith drawings now: " << drawn << "\nno KiCad footprint of that name: " << missing << '\n';
+    } catch (const std::exception& error) {
+        std::cerr << error.what() << '\n';
+        return 1;
+    }
+    return 0;
+}
+
+
 // Gives the footprints of the basic library their 3D models from a folder of
 // KiCad's STEP models and writes them as a library. A model that does not
 // sit on the pads of its footprint is left out and named.
@@ -361,6 +431,29 @@ int main(int argc, char* argv[]) {
             return 2;
         }
         return basicModels(folder, output, names);
+    }
+    if (command == "footprint-graphics") {
+        std::vector<std::string> inputs;
+        std::string library;
+        std::map<std::string, std::string> aliases;
+        for (int i = 2; i < argc; ++i) {
+            const std::string_view argument = argv[i];
+            if (argument == "--into" && i + 1 < argc) {
+                library = argv[++i];
+            } else if (argument == "--alias" && i + 1 < argc) {
+                // --alias SOIC-8_3.9mm_P1.27mm=SOIC-8_3.9x4.9mm_P1.27mm: the KiCad name of a footprint
+                const std::string pair = argv[++i];
+                const std::size_t equals = pair.find('=');
+                if (equals != std::string::npos) aliases[pair.substr(0, equals)] = pair.substr(equals + 1);
+            } else {
+                inputs.emplace_back(argument);
+            }
+        }
+        if (inputs.empty() || library.empty()) {
+            std::cerr << "footprint-graphics needs KiCad footprint folders and --into <library.ctrllib>\n";
+            return 2;
+        }
+        return footprintGraphics(inputs, library, aliases);
     }
     if (command == "convert-kicad") {
         std::vector<std::string> inputs;

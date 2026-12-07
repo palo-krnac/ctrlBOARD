@@ -83,6 +83,11 @@ std::string renderSvg(const Board& board, const SvgOptions& options) {
     };
     for (Point p : board.outline) include(toVec(p), toVec(p));
     for (const CopperItem& item : copper) include(item.shape.min(), item.shape.max());
+    const std::vector<PlacedGraphic> drawings = options.graphics ? placedGraphics(board) : std::vector<PlacedGraphic>{};
+    for (const PlacedGraphic& placed : drawings) {
+        const double grow = static_cast<double>(placed.graphic->radius);
+        for (Point p : placed.points) include({toVec(p).x - grow, toVec(p).y - grow}, {toVec(p).x + grow, toVec(p).y + grow});
+    }
     if (minX > maxX) {
         minX = minY = 0;
         maxX = maxY = 10e6;
@@ -170,6 +175,54 @@ std::string renderSvg(const Board& board, const SvgOptions& options) {
     }
     svg << "</g>\n";
 
+    if (options.graphics && !drawings.empty()) {
+        // From the least to the most important: fabrication, courtyard, the rest, silkscreen.
+        const auto colourOf = [&](const PlacedGraphic& placed) -> const std::string& {
+            switch (placed.graphic->layer) {
+                case DrawLayer::Silkscreen: return placed.back ? style.silkBack : style.silk;
+                case DrawLayer::Fabrication: return style.fab;
+                case DrawLayer::Courtyard: return style.courtyard;
+                default: return style.drawing;
+            }
+        };
+        const auto rank = [](DrawLayer layer) {
+            return layer == DrawLayer::Silkscreen ? 3 : layer == DrawLayer::Courtyard ? 1 : layer == DrawLayer::Fabrication ? 0 : 2;
+        };
+        svg << "<g id=\"drawings\" fill=\"none\" stroke-linecap=\"round\" stroke-linejoin=\"round\">\n";
+        for (int pass = 0; pass < 4; ++pass) {
+            for (const PlacedGraphic& placed : drawings) {
+                const FootprintGraphic& g = *placed.graphic;
+                if (rank(g.layer) != pass || g.layer == DrawLayer::Paste || g.layer == DrawLayer::Mask) continue;
+                const std::string& colour = colourOf(placed);
+                const std::string layer = drawLayerName(g.layer, placed.back);
+                const double width = std::max(static_cast<double>(g.width), 50'000.0) / 1e6;
+                const std::string opacity = placed.back ? " opacity=\"0.6\"" : "";
+                if (g.kind == FootprintGraphic::Kind::Line) {
+                    svg << "<line class=\"" << layer << "\" stroke=\"" << colour << "\" stroke-width=\"" << number(width) << "\"" << opacity
+                        << " x1=\"" << X(toVec(placed.points[0]).x) << "\" y1=\"" << Y(toVec(placed.points[0]).y) << "\" x2=\""
+                        << X(toVec(placed.points[1]).x) << "\" y2=\"" << Y(toVec(placed.points[1]).y) << "\"/>\n";
+                } else if (g.kind == FootprintGraphic::Kind::Circle) {
+                    svg << "<circle class=\"" << layer << "\" " << (g.filled ? "fill" : "stroke") << "=\"" << colour << "\" stroke-width=\""
+                        << number(width) << "\"" << opacity << " cx=\"" << X(toVec(placed.points[0]).x) << "\" cy=\""
+                        << Y(toVec(placed.points[0]).y) << "\" r=\"" << number(static_cast<double>(g.radius) / 1e6) << "\"/>\n";
+                } else if (g.kind == FootprintGraphic::Kind::Polygon) {
+                    svg << "<polygon class=\"" << layer << "\" " << (g.filled ? "fill" : "stroke") << "=\"" << colour << "\" stroke-width=\""
+                        << number(width) << "\"" << opacity << " points=\"";
+                    for (Point p : placed.points) svg << X(toVec(p).x) << "," << Y(toVec(p).y) << " ";
+                    svg << "\"/>\n";
+                } else if (!placed.text.empty()) {
+                    const std::string x = X(toVec(placed.points[0]).x), y = Y(toVec(placed.points[0]).y);
+                    svg << "<text class=\"" << layer << "\" fill=\"" << colour << "\" stroke=\"none\" font-family=\"" << style.fontFamily()
+                        << "\" font-size=\"" << number(static_cast<double>(g.size) / 1e6) << "\" text-anchor=\"middle\" dominant-baseline=\"central\""
+                        << opacity << " x=\"" << x << "\" y=\"" << y << "\"";
+                    if (placed.rotation != 0) svg << " transform=\"rotate(" << number(-placed.rotation) << " " << x << " " << y << ")\"";
+                    svg << ">" << xml(placed.text) << "</text>\n";
+                }
+            }
+        }
+        svg << "</g>\n";
+    }
+
     if (options.airwires) {
         svg << "<g id=\"airwires\" stroke=\"" << style.airwire << "\" stroke-width=\"0.06\" stroke-dasharray=\"0.3 0.2\">\n";
         for (const Airwire& wire : findAirwires(board)) {
@@ -184,6 +237,9 @@ std::string renderSvg(const Board& board, const SvgOptions& options) {
         svg << "<g id=\"references\" fill=\"" << style.boardText << "\" font-family=\"" << style.fontFamily()
             << "\" font-size=\"0.9\" text-anchor=\"middle\">\n";
         for (const Footprint& footprint : board.footprints) {
+            if (options.graphics && hasSilkReference(footprint)) {
+                continue;  // the footprint writes its reference itself
+            }
             double top = -1e300;
             for (const Pad& pad : footprint.pads) {
                 top = std::max(top, padShape(footprint, pad).max().y);

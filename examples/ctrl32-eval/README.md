@@ -28,11 +28,12 @@ Stav dosky S3 (7. 12. 2026):
 - každá súčiastka má 3D model STEP; výnimkou sú dve spájkovacie prepojky, ktoré sú len
   plôšky na doske. Model RTC je puzdro C7 výrobcu Micro Crystal (z knižnice KiCad),
   model Qwiic je od výrobcu JST
+- puzdrá majú potlač, obrys súčiastky a dvor; budiče, FRAM, tlačidlá a prepojky sú puzdrá z knižnice KiCad
 - hlavné súčiastky sú na doske rozmiestnené; 80 drobných čaká pod doskou
 - spoje na doske ešte nie sú
 
 Skripty v `mcp/`: `python3 s3draw.py` nakreslí schému a zostaví dosku. Potrebuje
-`ctrlboard-cli` (premenná `CTRLBOARD_CLI`), modely KiCad packages3D (`KICAD_3D`)
+`ctrlboard-cli` (premenná `CTRLBOARD_CLI`), puzdrá KiCad (`KICAD_FOOTPRINTS`), modely KiCad packages3D (`KICAD_3D`)
 a knižnicu KiCad-Library (`CTRL_LIBRARY`).
 
 Hodnoty, ktoré treba ešte určiť meraním alebo výpočtom: prispôsobenie antény (C17, L3, C18),

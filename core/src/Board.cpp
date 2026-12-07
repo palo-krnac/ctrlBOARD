@@ -92,6 +92,115 @@ Point padPosition(const Footprint& footprint, const Pad& pad) {
             footprint.position.y + static_cast<Coord>(std::llround(x * s + y * c))};
 }
 
+Point footprintPoint(const Footprint& footprint, Point local) {
+    const double x = static_cast<double>(footprint.side == Side::Back ? -local.x : local.x);
+    const double y = static_cast<double>(local.y);
+    const double angle = footprint.rotation * 3.14159265358979323846 / 180.0;
+    const double c = std::cos(angle);
+    const double s = std::sin(angle);
+    return {footprint.position.x + static_cast<Coord>(std::llround(x * c - y * s)),
+            footprint.position.y + static_cast<Coord>(std::llround(x * s + y * c))};
+}
+
+namespace {
+const char* const kDrawLayerNames[] = {"SilkS", "Fab", "CrtYd", "Adhes", "Paste", "Mask",
+                                       "Dwgs.User", "Cmts.User", "Eco1.User", "Eco2.User", "Edge.Cuts", "Margin"};
+constexpr int kSidedLayers = 6;  // the first six exist as F.* and B.*
+}  // namespace
+
+std::string drawLayerName(DrawLayer layer, bool back) {
+    const int index = static_cast<int>(layer);
+    if (index < kSidedLayers) {
+        return std::string(back ? "B." : "F.") + kDrawLayerNames[index];
+    }
+    return kDrawLayerNames[index];
+}
+
+bool parseDrawLayer(const std::string& name, DrawLayer& layer, bool& back) {
+    for (int index = 0; index < 12; ++index) {
+        const std::string plain = kDrawLayerNames[index];
+        if (index < kSidedLayers) {
+            if (name == "F." + plain || name == "B." + plain) {
+                layer = static_cast<DrawLayer>(index);
+                back = name[0] == 'B';
+                return true;
+            }
+        } else if (name == plain) {
+            layer = static_cast<DrawLayer>(index);
+            back = false;
+            return true;
+        }
+    }
+    // Older KiCad files: F.SilkS was F.Silkscreen in some versions, F.CrtYd F.Courtyard.
+    if (name == "F.Silkscreen" || name == "B.Silkscreen") {
+        layer = DrawLayer::Silkscreen;
+        back = name[0] == 'B';
+        return true;
+    }
+    if (name == "F.Courtyard" || name == "B.Courtyard") {
+        layer = DrawLayer::Courtyard;
+        back = name[0] == 'B';
+        return true;
+    }
+    return false;
+}
+
+std::string graphicText(const Footprint& footprint, const FootprintGraphic& graphic) {
+    if (graphic.text == "${REFERENCE}" || graphic.text == "REF**" || graphic.text == "%R") {
+        return footprint.reference.empty() ? "REF**" : footprint.reference;
+    }
+    if (graphic.text == "${VALUE}" || graphic.text == "%V") {
+        return footprint.value.empty() ? footprint.name : footprint.value;
+    }
+    return graphic.text;
+}
+
+std::vector<PlacedGraphic> placedGraphics(const Board& board) {
+    std::vector<PlacedGraphic> result;
+    for (std::size_t index = 0; index < board.footprints.size(); ++index) {
+        const Footprint& footprint = board.footprints[index];
+        for (const FootprintGraphic& graphic : footprint.graphics) {
+            PlacedGraphic placed;
+            placed.graphic = &graphic;
+            placed.footprint = static_cast<int>(index);
+            placed.back = onBack(footprint, graphic);
+            switch (graphic.kind) {
+                case FootprintGraphic::Kind::Line:
+                    placed.points = {footprintPoint(footprint, graphic.a), footprintPoint(footprint, graphic.b)};
+                    break;
+                case FootprintGraphic::Kind::Circle:
+                    placed.points = {footprintPoint(footprint, graphic.a)};
+                    break;
+                case FootprintGraphic::Kind::Polygon:
+                    for (Point p : graphic.points) placed.points.push_back(footprintPoint(footprint, p));
+                    break;
+                case FootprintGraphic::Kind::Text: {
+                    placed.points = {footprintPoint(footprint, graphic.a)};
+                    placed.text = graphicText(footprint, graphic);
+                    // A text stays readable: never upside down.
+                    double angle = std::fmod(footprint.rotation + (footprint.side == Side::Back ? -graphic.rotation : graphic.rotation), 360.0);
+                    if (angle < 0) angle += 360.0;
+                    if (angle > 90.0 && angle <= 270.0) angle -= 180.0;
+                    placed.rotation = angle;
+                    break;
+                }
+            }
+            result.push_back(std::move(placed));
+        }
+    }
+    return result;
+}
+
+bool hasSilkReference(const Footprint& footprint) {
+    for (const FootprintGraphic& graphic : footprint.graphics) {
+        if (graphic.kind == FootprintGraphic::Kind::Text && graphic.layer == DrawLayer::Silkscreen &&
+            (graphic.text == "${REFERENCE}" || graphic.text == "REF**" || graphic.text == "%R")) {
+            return true;
+        }
+    }
+    return false;
+}
+
 double padRotation(const Footprint& footprint, const Pad& pad) {
     const double own = footprint.side == Side::Back ? -pad.rotation : pad.rotation;
     double angle = std::fmod(footprint.rotation + own, 360.0);
