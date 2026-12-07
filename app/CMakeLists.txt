@@ -75,6 +75,7 @@ if(CTRLBOARD_BUILD_TESTS)
     qt_add_executable(ctrlboard_ui_tests
       tests/test_ui.cpp
       resources/resources.qrc
+      ${CTRLBOARD_FONTS_QRC}
     )
     target_link_libraries(ctrlboard_ui_tests PRIVATE ctrlboard_ui Qt6::Test)
     add_test(NAME ctrlboard_ui_tests COMMAND ctrlboard_ui_tests)
