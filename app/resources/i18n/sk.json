@@ -254,5 +254,7 @@
  "Insert Model": "Vložiť model",
  "3D models (*.step *.stp *.stl)": "3D modely (*.step *.stp *.stl)",
  "3D Models from the Library": "3D modely z knižnice",
- "Models added: %1. Parts still without a model: %2.": "Pridané modely: %1. Súčiastky stále bez modelu: %2."
+ "Models added: %1. Parts still without a model: %2.": "Pridané modely: %1. Súčiastky stále bez modelu: %2.",
+ "My Libraries Folder": "Priečinok mojich knižníc",
+ "Library packs go into %1; they are read when the program starts.": "Balíky knižníc patria do %1; program ich načíta pri štarte."
 }

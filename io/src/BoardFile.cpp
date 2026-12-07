@@ -134,6 +134,8 @@ json footprintJson(const Footprint& footprint, const Board* board, ModelTable* t
     if (footprint.doNotPlace) result["do_not_place"] = true;
     if (!footprint.fields.empty()) result["fields"] = footprint.fields;
     if (table && footprint.model) result["model"] = table->nameOf(footprint.model);
+    else if (!footprint.modelName.empty()) result["model"] = footprint.modelName;  // read from a model file when needed
+    else if (footprint.model) result["model"] = footprint.model->source;
     return result;
 }
 
@@ -147,9 +149,12 @@ Footprint footprintFrom(const json& j, Board* board, const ModelTable* table = n
     footprint.side = j.value("side", "front") == "back" ? Side::Back : Side::Front;
     footprint.doNotPlace = j.value("do_not_place", false);
     if (j.contains("fields")) footprint.fields = j["fields"].get<std::map<std::string, std::string>>();
-    if (table && j.contains("model")) {
-        const auto found = table->models.find(j["model"].get<std::string>());
-        if (found != table->models.end()) footprint.model = found->second;
+    if (j.contains("model")) {
+        footprint.modelName = j["model"].get<std::string>();
+        if (table) {
+            const auto found = table->models.find(footprint.modelName);
+            if (found != table->models.end()) footprint.model = found->second;
+        }
     }
     for (const json& entry : j.at("pads")) {
         Pad pad;
@@ -526,14 +531,14 @@ Board readBoard(const std::string& text) {
     }
 }
 
-std::string writeLibrary(const std::vector<Footprint>& footprints, const std::vector<SymbolDef>& symbols) {
+std::string writeLibrary(const std::vector<Footprint>& footprints, const std::vector<SymbolDef>& symbols, bool withModels) {
     // One footprint or symbol per line: compact, and a change to one part is
     // one changed line for version control.
     std::string text = "{\n \"format\": \"ctrlboard-library\",\n \"version\": " + std::to_string(kFormatVersion) +
                        ",\n \"units\": \"nm\",\n \"footprints\": [";
     ModelTable table;
     for (std::size_t i = 0; i < footprints.size(); ++i) {
-        text += (i ? ",\n  " : "\n  ") + footprintJson(footprints[i], nullptr, &table).dump();
+        text += (i ? ",\n  " : "\n  ") + footprintJson(footprints[i], nullptr, withModels ? &table : nullptr).dump();
     }
     text += footprints.empty() ? "],\n \"symbols\": [" : "\n ],\n \"symbols\": [";
     for (std::size_t i = 0; i < symbols.size(); ++i) {

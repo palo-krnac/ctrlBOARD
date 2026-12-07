@@ -18,8 +18,11 @@ void saveBoard(const core::Board& board, const std::string& path);
 core::Board loadBoard(const std::string& path);
 
 // A .ctrllib file: a library of footprints and schematic symbols in the same JSON form.
+// With `withModels` the 3D models are written into the file; without, the
+// footprints only name them and the models go to a .ctrlmodels file beside
+// it (ModelFile.h), which suits large libraries.
 std::string writeLibrary(const std::vector<core::Footprint>& footprints,
-                         const std::vector<core::SymbolDef>& symbols = {});
+                         const std::vector<core::SymbolDef>& symbols = {}, bool withModels = true);
 std::vector<core::Footprint> readLibrary(const std::string& text);
 std::vector<core::SymbolDef> readLibrarySymbols(const std::string& text);
 

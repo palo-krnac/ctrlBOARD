@@ -18,6 +18,7 @@
 
 #include "ctrlboard/core/BasicLibrary.h"
 #include "ctrlboard/io/BoardFile.h"
+#include "ctrlboard/io/ModelFile.h"
 #include "ctrlboard/io/KicadImport.h"
 #include "ctrlboard/mcp/Session.h"
 
@@ -42,6 +43,27 @@ void printUsage(std::ostream& out) {
 }
 
 // Converts every KiCad footprint and symbol under the given paths into one library file.
+void writeLibraryWithModels(const std::string& output, std::vector<ctrlboard::core::Footprint> footprints,
+                            const std::vector<ctrlboard::core::SymbolDef>& symbols);
+
+// Where the desktop program keeps the user's libraries: installed library
+// packs and the user's own parts. Empty when the home folder is not known.
+std::filesystem::path userLibraryFolder() {
+#if defined(_WIN32)
+    const char* base = std::getenv("LOCALAPPDATA");
+    return base ? std::filesystem::path(base) / "ctrl32" / "ctrlBOARD" / "libraries" : std::filesystem::path();
+#elif defined(__APPLE__)
+    const char* home = std::getenv("HOME");
+    return home ? std::filesystem::path(home) / "Library" / "Application Support" / "ctrl32" / "ctrlBOARD" / "libraries" : std::filesystem::path();
+#else
+    if (const char* data = std::getenv("XDG_DATA_HOME")) {
+        return std::filesystem::path(data) / "ctrl32" / "ctrlBOARD" / "libraries";
+    }
+    const char* home = std::getenv("HOME");
+    return home ? std::filesystem::path(home) / ".local" / "share" / "ctrl32" / "ctrlBOARD" / "libraries" : std::filesystem::path();
+#endif
+}
+
 int convertKicad(const std::vector<std::string>& inputs, const std::string& output,
                  const std::map<std::string, std::string>& fields, bool onlyUsedFootprints, const std::string& models) {
     std::unique_ptr<ctrlboard::step::ModelFinder> finder;
@@ -54,6 +76,7 @@ int convertKicad(const std::vector<std::string>& inputs, const std::string& outp
     }
     namespace fs = std::filesystem;
     using namespace ctrlboard;
+    std::map<std::string, io::KicadModel> named;  // the model each footprint names
     std::vector<fs::path> files;
     for (const std::string& input : inputs) {
         std::error_code error;
@@ -86,12 +109,7 @@ int convertKicad(const std::vector<std::string>& inputs, const std::string& outp
                     footprint.name = file.stem().string();
                 }
                 if (finder) {
-                    const io::KicadModel named = io::kicadFootprintModel(text);
-                    step::Placement placement;
-                    std::copy(named.offset, named.offset + 3, placement.offset);
-                    std::copy(named.rotate, named.rotate + 3, placement.rotate);
-                    std::copy(named.scale, named.scale + 3, placement.scale);
-                    footprint.model = finder->find(named.file, placement);
+                    named[footprint.name] = io::kicadFootprintModel(text);  // read later, for the footprints that are kept
                 }
                 footprints[footprint.name] = std::move(footprint);
             } else {
@@ -128,10 +146,18 @@ int convertKicad(const std::vector<std::string>& inputs, const std::string& outp
         for (const auto& [key, value] : fields) {
             footprint.fields.try_emplace(key, value);
         }
+        if (finder) {
+            const io::KicadModel& model = named[name];
+            step::Placement placement;
+            std::copy(model.offset, model.offset + 3, placement.offset);
+            std::copy(model.rotate, model.rotate + 3, placement.rotate);
+            std::copy(model.scale, model.scale + 3, placement.scale);
+            footprint.model = finder->find(model.file, placement);
+        }
         footprintList.push_back(std::move(footprint));
     }
     try {
-        io::writeTextFile(output, io::writeLibrary(footprintList, symbolList));
+        writeLibraryWithModels(output, footprintList, symbolList);
     } catch (const std::exception& error) {
         std::cerr << error.what() << '\n';
         return 1;
@@ -149,6 +175,40 @@ int convertKicad(const std::vector<std::string>& inputs, const std::string& outp
               << "\nsymbols whose footprint is not in this library: " << unknownFootprint
               << "\nfiles that could not be read: " << failed << '\n';
     return failed == 0 ? 0 : 3;
+}
+
+// Writes a library and, beside it, the file with the 3D models of its
+// footprints. In the library the footprints only name their models.
+void writeLibraryWithModels(const std::string& output, std::vector<ctrlboard::core::Footprint> footprints,
+                            const std::vector<ctrlboard::core::SymbolDef>& symbols) {
+    using namespace ctrlboard;
+    std::map<std::string, std::shared_ptr<const core::Mesh3>> models;
+    std::map<const core::Mesh3*, std::string> names;
+    for (core::Footprint& footprint : footprints) {
+        if (!footprint.model) {
+            continue;
+        }
+        auto known = names.find(footprint.model.get());
+        if (known == names.end()) {
+            // The same STEP file placed two ways is two models.
+            std::string name = footprint.model->source;
+            for (int n = 2; models.count(name); ++n) {
+                name = footprint.model->source + " (" + std::to_string(n) + ")";
+            }
+            models[name] = footprint.model;
+            known = names.emplace(footprint.model.get(), name).first;
+        }
+        footprint.modelName = known->second;
+    }
+    io::writeTextFile(output, io::writeLibrary(footprints, symbols, false));
+    std::filesystem::path beside = output;
+    beside.replace_extension(".ctrlmodels");
+    if (models.empty()) {
+        std::error_code error;
+        std::filesystem::remove(beside, error);
+    } else {
+        io::writeModelFile(beside.string(), models);
+    }
 }
 
 // The name of the 3D model in KiCad's model library for a footprint of
@@ -240,7 +300,7 @@ int basicModels(const std::string& folder, const std::string& output, bool names
         footprints.push_back(std::move(footprint));
     }
     try {
-        io::writeTextFile(output, io::writeLibrary(footprints, {}));
+        writeLibraryWithModels(output, footprints, {});
     } catch (const std::exception& error) {
         std::cerr << error.what() << '\n';
         return 1;
@@ -264,8 +324,16 @@ int main(int argc, char* argv[]) {
         const std::filesystem::path beside = std::filesystem::weakly_canonical(std::filesystem::path(argv[0]), error).parent_path() / "libraries";
         if (const char* folder = std::getenv("CTRLBOARD_LIBRARIES")) {
             session.loadLibraries(folder);
-        } else if (std::filesystem::is_directory(beside, error)) {
-            session.loadLibraries(beside.string());
+        } else {
+            if (std::filesystem::is_directory(beside, error)) {
+                session.loadLibraries(beside.string());
+            }
+            // Library packs the user installed, and the user's own parts.
+            const std::filesystem::path mine = userLibraryFolder();
+            if (!mine.empty() && std::filesystem::is_directory(mine, error)) {
+                session.loadLibraries(mine.string());
+                session.loadOwnLibrary((mine / "own.ctrllib").string());
+            }
         }
         ctrlboard::mcp::Server server(session);
         server.run(std::cin, std::cout);
