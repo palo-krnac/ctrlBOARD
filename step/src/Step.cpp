@@ -15,6 +15,7 @@
 #include <Poly_Triangulation.hxx>
 #include <Quantity_Color.hxx>
 #include <STEPCAFControl_Reader.hxx>
+#include <Standard_Failure.hxx>
 #include <TDF_ChildIterator.hxx>
 #include <TDF_LabelSequence.hxx>
 #include <TDocStd_Document.hxx>
@@ -134,7 +135,22 @@ struct Reader {
 
 bool available() { return true; }
 
+namespace {
+std::shared_ptr<const core::Mesh3> readStepFile(const std::string& path, const Placement& placement);
+}  // namespace
+
 std::shared_ptr<const core::Mesh3> readStep(const std::string& path, const Placement& placement) {
+    // The kernel reports a file it cannot cope with by an error of its own kind.
+    try {
+        return readStepFile(path, placement);
+    } catch (const Standard_Failure& failure) {
+        throw std::runtime_error("Cannot read the STEP file " + path + ": " + failure.GetMessageString());
+    }
+}
+
+namespace {
+
+std::shared_ptr<const core::Mesh3> readStepFile(const std::string& path, const Placement& placement) {
     Handle(TDocStd_Document) document = new TDocStd_Document("ctrlboard");
     STEPCAFControl_Reader reader;
     reader.SetColorMode(true);
@@ -172,6 +188,8 @@ std::shared_ptr<const core::Mesh3> readStep(const std::string& path, const Place
     work.mesh.source = std::filesystem::path(path).filename().string();
     return core::finishMesh(std::move(work.mesh));
 }
+
+}  // namespace
 
 #else
 
