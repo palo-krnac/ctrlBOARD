@@ -146,6 +146,12 @@ int Session::loadLibraries(const std::string& folder) {
             for (SymbolDef& symbol : io::readLibrarySymbols(content)) {
                 symbols[symbol.name] = std::move(symbol);
             }
+            // The 3D models of the library are in a file of the same name beside it.
+            fs::path models = file;
+            models.replace_extension(".ctrlmodels");
+            if (fs::exists(models, error)) {
+                modelFiles.push_back(std::make_shared<io::ModelFile>(models.string()));
+            }
             ++read;
         } catch (const std::exception&) {
             // A damaged library file does not stop the others from loading.
@@ -189,14 +195,37 @@ void Session::saveOwnLibrary(const std::string& path) const {
     io::writeTextFile(path, io::writeLibrary(footprints, own));
 }
 
+std::shared_ptr<const Mesh3> Session::findModel(const std::string& name) const {
+    // Later libraries win, as with footprints of the same name.
+    for (auto file = modelFiles.rbegin(); file != modelFiles.rend(); ++file) {
+        if ((*file)->has(name)) {
+            return (*file)->load(name);
+        }
+    }
+    return nullptr;
+}
+
+void Session::resolveModels() {
+    for (Footprint& footprint : board.footprints) {
+        if (!footprint.model && !footprint.modelName.empty()) {
+            footprint.model = findModel(footprint.modelName);
+        }
+    }
+}
+
 int Session::modelsFromLibrary() {
     int given = 0;
     for (Footprint& footprint : board.footprints) {
         const auto found = library.find(footprint.name);
-        if (!footprint.model && found != library.end() && found->second.model) {
-            footprint.model = found->second.model;
-            ++given;
+        if (footprint.model || found == library.end()) {
+            continue;
         }
+        footprint.model = found->second.model;
+        footprint.modelName = found->second.modelName;
+        if (!footprint.model && !footprint.modelName.empty()) {
+            footprint.model = findModel(footprint.modelName);
+        }
+        given += footprint.model ? 1 : 0;
     }
     return given;
 }
@@ -764,6 +793,7 @@ struct Server::Impl {
                 footprint.position = {fromMm(number(args, "x")), fromMm(number(args, "y"))};
                 applyFootprintFields(footprint, args);
                 board.footprints.push_back(footprint);
+                session.resolveModels();  // so the answer tells whether the part has a 3D model
                 return footprintJson(board.footprints.back());
             }});
 
@@ -780,7 +810,10 @@ struct Server::Impl {
              {"model_rotate", {{"type", "array"}, {"items", {{"type", "number"}}}, {"description", "Turn the model around X, Y, Z: degrees"}}}},
             {"reference"}, true, [this](const json& args) {
                 Footprint& footprint = footprintOf(text(args, "reference"));
-                if (args.contains("model")) footprint.model = stepModel(text(args, "model"), args);
+                if (args.contains("model")) {
+                    footprint.model = stepModel(text(args, "model"), args);
+                    footprint.modelName.clear();
+                }
                 if (args.contains("x")) footprint.position.x = fromMm(number(args, "x"));
                 if (args.contains("y")) footprint.position.y = fromMm(number(args, "y"));
                 applyFootprintFields(footprint, args);

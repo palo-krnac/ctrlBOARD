@@ -44,6 +44,10 @@ struct Footprint {
     // without a model is not drawn in the 3D view and takes no part in the
     // collision check: nothing is made up. Shared between copies.
     std::shared_ptr<const Mesh3> model;
+    // The name of the model in the model file of its library. A model is
+    // read from there only when the part is placed on a board; an empty
+    // name with no model means the part has none.
+    std::string modelName;
     // Free fields for the bill of materials: "mpn", "manufacturer",
     // "supplier", "supplier_pn" and anything else the user adds.
     std::map<std::string, std::string> fields;
