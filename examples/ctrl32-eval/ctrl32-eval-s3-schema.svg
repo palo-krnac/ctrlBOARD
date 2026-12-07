@@ -1861,7 +1861,7 @@
 <text font-size="1" fill="#7a8594" text-anchor="middle" x="127.49" y="30.67">6</text>
 <text font-size="1.2" text-anchor="end" x="125.62" y="33.91">FB</text>
 <text font-size="1" fill="#7a8594" text-anchor="middle" x="127.49" y="33.21">3</text>
-<text font-size="1.2" text-anchor="middle" x="118.6" y="35.85">GND</text>
+<text font-size="1.2" text-anchor="start" transform="rotate(-90 119 35.45)" x="119" y="35.45">GND</text>
 <text font-size="1" fill="#7a8594" text-anchor="end" x="118.2" y="37.67">2</text>
 <text font-weight="bold" fill="#d9363e" text-anchor="middle" x="118.6" y="55.176">GND</text>
 <text x="141.752" y="20.51" font-size="1.8" font-weight="bold" fill="#c2410c">C3</text>
@@ -1913,15 +1913,15 @@
 <text font-size="1" fill="#7a8594" text-anchor="middle" x="43.67" y="119.57">A8</text>
 <text font-size="1.2" text-anchor="end" x="41.8" y="122.81">SBU2</text>
 <text font-size="1" fill="#7a8594" text-anchor="middle" x="43.67" y="122.11">B8</text>
-<text font-size="1.2" text-anchor="middle" x="24.62" y="124.75">GND</text>
+<text font-size="1.2" text-anchor="start" transform="rotate(-90 25.02 124.35)" x="25.02" y="124.35">GND</text>
 <text font-size="1" fill="#7a8594" text-anchor="end" x="24.22" y="126.57">A1</text>
-<text font-size="1.2" text-anchor="middle" x="27.16" y="124.75">GND</text>
+<text font-size="1.2" text-anchor="start" transform="rotate(-90 27.56 124.35)" x="27.56" y="124.35">GND</text>
 <text font-size="1" fill="#7a8594" text-anchor="end" x="26.76" y="126.57">A12</text>
-<text font-size="1.2" text-anchor="middle" x="29.7" y="124.75">GND</text>
+<text font-size="1.2" text-anchor="start" transform="rotate(-90 30.1 124.35)" x="30.1" y="124.35">GND</text>
 <text font-size="1" fill="#7a8594" text-anchor="end" x="29.3" y="126.57">B1</text>
-<text font-size="1.2" text-anchor="middle" x="32.24" y="124.75">GND</text>
+<text font-size="1.2" text-anchor="start" transform="rotate(-90 32.64 124.35)" x="32.64" y="124.35">GND</text>
 <text font-size="1" fill="#7a8594" text-anchor="end" x="31.84" y="126.57">B12</text>
-<text font-size="1.2" text-anchor="middle" x="34.78" y="124.75">SHIELD</text>
+<text font-size="1.2" text-anchor="start" transform="rotate(-90 35.18 124.35)" x="35.18" y="124.35">SHIELD</text>
 <text font-size="1" fill="#7a8594" text-anchor="end" x="34.38" y="126.57">S1</text>
 <text x="134.132" y="97.98" font-size="1.8" font-weight="bold" fill="#c2410c">C7</text>
 <text x="134.132" y="99.78">10uF 16V</text>
@@ -1949,9 +1949,9 @@
 <text font-size="1" fill="#7a8594" text-anchor="middle" x="185.91" y="106.87">3</text>
 <text font-size="1.2" text-anchor="start" x="187.78" y="110.11">IO2</text>
 <text font-size="1" fill="#7a8594" text-anchor="middle" x="185.91" y="109.41">4</text>
-<text font-size="1.2" text-anchor="middle" x="197.34" y="98.01">VBUS</text>
+<text font-size="1.2" text-anchor="end" transform="rotate(-90 197.74 97.61)" x="197.74" y="97.61">VBUS</text>
 <text font-size="1" fill="#7a8594" text-anchor="end" x="196.94" y="96.09">5</text>
-<text font-size="1.2" text-anchor="middle" x="197.34" y="112.05">GND</text>
+<text font-size="1.2" text-anchor="start" transform="rotate(-90 197.74 111.65)" x="197.74" y="111.65">GND</text>
 <text font-size="1" fill="#7a8594" text-anchor="end" x="196.94" y="113.87">2</text>
 <text font-weight="bold" fill="#d9363e" text-anchor="middle" x="197.34" y="149.156">GND</text>
 <text x="344.66" y="55.77" font-size="1.8" font-weight="bold" fill="#c2410c">U1</text>
@@ -1962,7 +1962,7 @@
 <text font-size="1" fill="#7a8594" text-anchor="middle" x="406.89" y="127.19">37</text>
 <text font-size="1.2" text-anchor="start" x="345.26" y="59.31">LNA_IN/RF</text>
 <text font-size="1" fill="#7a8594" text-anchor="middle" x="343.39" y="58.61">1</text>
-<text font-size="1.2" text-anchor="middle" x="370.06" y="57.37">VDD3P3</text>
+<text font-size="1.2" text-anchor="end" transform="rotate(-90 370.46 56.97)" x="370.46" y="56.97">VDD3P3</text>
 <text font-size="1" fill="#7a8594" text-anchor="end" x="369.66" y="55.45">2</text>
 <text font-size="1.2" text-anchor="start" x="345.26" y="66.93">CHIP_PU/RESET</text>
 <text font-size="1" fill="#7a8594" text-anchor="middle" x="343.39" y="66.23">4</text>
@@ -1996,7 +1996,7 @@
 <text font-size="1" fill="#7a8594" text-anchor="middle" x="406.89" y="106.87">18</text>
 <text font-size="1.2" text-anchor="end" x="405.02" y="110.11">GPIO14/ADC2_CH3</text>
 <text font-size="1" fill="#7a8594" text-anchor="middle" x="406.89" y="109.41">19</text>
-<text font-size="1.2" text-anchor="middle" x="372.6" y="57.37">VDD3P3_RTC</text>
+<text font-size="1.2" text-anchor="end" transform="rotate(-90 373 56.97)" x="373" y="56.97">VDD3P3_RTC</text>
 <text font-size="1" fill="#7a8594" text-anchor="end" x="372.2" y="55.45">20</text>
 <text font-size="1.2" text-anchor="start" x="345.26" y="72.01">GPIO15/ADC2_CH4/XTAL_32K_P</text>
 <text font-size="1" fill="#7a8594" text-anchor="middle" x="343.39" y="71.31">21</text>
@@ -2014,7 +2014,7 @@
 <text font-size="1" fill="#7a8594" text-anchor="middle" x="406.89" y="117.03">27</text>
 <text font-size="1.2" text-anchor="start" x="345.26" y="102.49">SPI_CS1/GPIO26</text>
 <text font-size="1" fill="#7a8594" text-anchor="middle" x="343.39" y="101.79">28</text>
-<text font-size="1.2" text-anchor="middle" x="367.52" y="57.37">VDD_SPI</text>
+<text font-size="1.2" text-anchor="end" transform="rotate(-90 367.92 56.97)" x="367.92" y="56.97">VDD_SPI</text>
 <text font-size="1" fill="#7a8594" text-anchor="end" x="367.12" y="55.45">29</text>
 <text font-size="1.2" text-anchor="start" x="345.26" y="105.03">SPIHD/GPIO27</text>
 <text font-size="1" fill="#7a8594" text-anchor="middle" x="343.39" y="104.33">30</text>
@@ -2044,7 +2044,7 @@
 <text font-size="1" fill="#7a8594" text-anchor="middle" x="343.39" y="89.09">44</text>
 <text font-size="1.2" text-anchor="start" x="345.26" y="92.33">MTDO/JTAG/GPIO40</text>
 <text font-size="1" fill="#7a8594" text-anchor="middle" x="343.39" y="91.63">45</text>
-<text font-size="1.2" text-anchor="middle" x="375.14" y="57.37">VDD3P3_CPU</text>
+<text font-size="1.2" text-anchor="end" transform="rotate(-90 375.54 56.97)" x="375.54" y="56.97">VDD3P3_CPU</text>
 <text font-size="1" fill="#7a8594" text-anchor="end" x="374.74" y="55.45">46</text>
 <text font-size="1.2" text-anchor="start" x="345.26" y="94.87">MTDI/JTAG/GPIO41</text>
 <text font-size="1" fill="#7a8594" text-anchor="middle" x="343.39" y="94.17">47</text>
@@ -2062,9 +2062,9 @@
 <text font-size="1" fill="#7a8594" text-anchor="middle" x="343.39" y="78.93">53</text>
 <text font-size="1.2" text-anchor="start" x="345.26" y="82.17">XTAL_P</text>
 <text font-size="1" fill="#7a8594" text-anchor="middle" x="343.39" y="81.47">54</text>
-<text font-size="1.2" text-anchor="middle" x="377.68" y="57.37">VDDA</text>
+<text font-size="1.2" text-anchor="end" transform="rotate(-90 378.08 56.97)" x="378.08" y="56.97">VDDA</text>
 <text font-size="1" fill="#7a8594" text-anchor="end" x="377.28" y="55.45">55</text>
-<text font-size="1.2" text-anchor="middle" x="375.14" y="132.37">GND</text>
+<text font-size="1.2" text-anchor="start" transform="rotate(-90 375.54 131.97)" x="375.54" y="131.97">GND</text>
 <text font-size="1" fill="#7a8594" text-anchor="end" x="374.74" y="134.19">57</text>
 <text font-weight="bold" fill="#d9363e" text-anchor="middle" x="375.14" y="138.996">GND</text>
 <text x="421.152" y="42.1" font-size="1.8" font-weight="bold" fill="#c2410c">C9</text>
@@ -2107,7 +2107,7 @@
 <text x="276.08" y="48.01">U.FL</text>
 <text font-size="1.2" text-anchor="end" x="290.72" y="44.07">RF</text>
 <text font-size="1" fill="#7a8594" text-anchor="middle" x="292.59" y="43.37">1</text>
-<text font-size="1.2" text-anchor="middle" x="283.7" y="46.01">GND</text>
+<text font-size="1.2" text-anchor="start" transform="rotate(-90 284.1 45.61)" x="284.1" y="45.61">GND</text>
 <text font-size="1" fill="#7a8594" text-anchor="end" x="283.3" y="47.83">2</text>
 <text font-weight="bold" fill="#d9363e" text-anchor="middle" x="283.7" y="55.176">GND</text>
 <text x="316.25" y="81.47" font-size="1.8" font-weight="bold" fill="#c2410c">L4</text>
@@ -2117,11 +2117,11 @@
 <text font-weight="bold" fill="#d9363e" text-anchor="middle" x="301.48" y="93.276">GND</text>
 <text x="288.78" y="74.82" font-size="1.8" font-weight="bold" fill="#c2410c">Y1</text>
 <text x="288.78" y="82.3">40MHz 10pF</text>
-<text font-size="1.2" text-anchor="middle" x="291.32" y="76.42">1</text>
+<text font-size="1.2" text-anchor="end" transform="rotate(-90 291.72 76.02)" x="291.72" y="76.02">1</text>
 <text font-size="1" fill="#7a8594" text-anchor="end" x="290.92" y="75.135">1</text>
 <text font-size="1.2" text-anchor="start" x="289.38" y="78.36">GND</text>
 <text font-size="1" fill="#7a8594" text-anchor="middle" x="288.145" y="77.66">2</text>
-<text font-size="1.2" text-anchor="middle" x="291.32" y="80.3">3</text>
+<text font-size="1.2" text-anchor="start" transform="rotate(-90 291.72 79.9)" x="291.72" y="79.9">3</text>
 <text font-size="1" fill="#7a8594" text-anchor="end" x="290.92" y="81.485">3</text>
 <text font-weight="bold" fill="#d9363e" text-anchor="middle" x="287.51" y="93.276">GND</text>
 <text x="281.452" y="77.66" font-size="1.8" font-weight="bold" fill="#c2410c">C20</text>
@@ -2213,17 +2213,17 @@
 <text font-size="1" fill="#7a8594" text-anchor="middle" x="597.39" y="63.69">16</text>
 <text font-size="1.2" text-anchor="end" x="595.52" y="66.93">NC</text>
 <text font-size="1" fill="#7a8594" text-anchor="middle" x="597.39" y="66.23">22</text>
-<text font-size="1.2" text-anchor="middle" x="580.88" y="31.97">AVDD33</text>
+<text font-size="1.2" text-anchor="end" transform="rotate(-90 581.28 31.57)" x="581.28" y="31.57">AVDD33</text>
 <text font-size="1" fill="#7a8594" text-anchor="end" x="580.48" y="30.05">29</text>
-<text font-size="1.2" text-anchor="middle" x="583.42" y="31.97">AVDD33</text>
+<text font-size="1.2" text-anchor="end" transform="rotate(-90 583.82 31.57)" x="583.82" y="31.57">AVDD33</text>
 <text font-size="1" fill="#7a8594" text-anchor="end" x="583.02" y="30.05">15</text>
-<text font-size="1.2" text-anchor="middle" x="585.96" y="31.97">VDDIO</text>
+<text font-size="1.2" text-anchor="end" transform="rotate(-90 586.36 31.57)" x="586.36" y="31.57">VDDIO</text>
 <text font-size="1" fill="#7a8594" text-anchor="end" x="585.56" y="30.05">21</text>
-<text font-size="1.2" text-anchor="middle" x="580.88" y="71.41">GND</text>
+<text font-size="1.2" text-anchor="start" transform="rotate(-90 581.28 71.01)" x="581.28" y="71.01">GND</text>
 <text font-size="1" fill="#7a8594" text-anchor="end" x="580.48" y="73.23">5</text>
-<text font-size="1.2" text-anchor="middle" x="583.42" y="71.41">GND</text>
+<text font-size="1.2" text-anchor="start" transform="rotate(-90 583.82 71.01)" x="583.82" y="71.01">GND</text>
 <text font-size="1" fill="#7a8594" text-anchor="end" x="583.02" y="73.23">32</text>
-<text font-size="1.2" text-anchor="middle" x="585.96" y="71.41">GND</text>
+<text font-size="1.2" text-anchor="start" transform="rotate(-90 586.36 71.01)" x="586.36" y="71.01">GND</text>
 <text font-size="1" fill="#7a8594" text-anchor="end" x="585.56" y="73.23">33</text>
 <text x="538.97" y="60.85" font-size="1.8" font-weight="bold" fill="#c2410c">Y2</text>
 <text x="538.97" y="68.33">25MHz 12pF</text>
@@ -2231,7 +2231,7 @@
 <text font-size="1" fill="#7a8594" text-anchor="middle" x="538.335" y="63.69">1</text>
 <text font-size="1.2" text-anchor="end" x="543.45" y="64.39">3</text>
 <text font-size="1" fill="#7a8594" text-anchor="middle" x="544.685" y="63.69">3</text>
-<text font-size="1.2" text-anchor="middle" x="541.51" y="66.33">GND</text>
+<text font-size="1.2" text-anchor="start" transform="rotate(-90 541.91 65.93)" x="541.91" y="65.93">GND</text>
 <text font-size="1" fill="#7a8594" text-anchor="end" x="541.11" y="68.15">4</text>
 <text font-weight="bold" fill="#d9363e" text-anchor="middle" x="541.51" y="83.116">GND</text>
 <text x="527.832" y="67.5" font-size="1.8" font-weight="bold" fill="#c2410c">C23</text>
@@ -2271,9 +2271,9 @@
 <text font-size="1" fill="#7a8594" text-anchor="middle" x="56.37" y="198.31">7</text>
 <text font-size="1.2" text-anchor="end" x="54.5" y="201.55">CANL</text>
 <text font-size="1" fill="#7a8594" text-anchor="middle" x="56.37" y="200.85">6</text>
-<text font-size="1.2" text-anchor="middle" x="44.94" y="191.99">VCC</text>
+<text font-size="1.2" text-anchor="end" transform="rotate(-90 45.34 191.59)" x="45.34" y="191.59">VCC</text>
 <text font-size="1" fill="#7a8594" text-anchor="end" x="44.54" y="190.07">3</text>
-<text font-size="1.2" text-anchor="middle" x="44.94" y="206.03">GND</text>
+<text font-size="1.2" text-anchor="start" transform="rotate(-90 45.34 205.63)" x="45.34" y="205.63">GND</text>
 <text font-size="1" fill="#7a8594" text-anchor="end" x="44.54" y="207.85">2</text>
 <text font-weight="bold" fill="#d9363e" text-anchor="middle" x="27.16" y="235.516">GND</text>
 <text font-weight="bold" fill="#d9363e" text-anchor="middle" x="44.94" y="235.516">GND</text>
@@ -2286,11 +2286,11 @@
 <text font-weight="bold" fill="#d9363e" text-anchor="middle" x="72.88" y="194.876">GND</text>
 <text x="68.435" y="213.25" font-size="1.8" font-weight="bold" fill="#c2410c">D10</text>
 <text x="68.435" y="220.73">PESD1CAN</text>
-<text font-size="1.2" text-anchor="middle" x="72.88" y="218.73">A</text>
+<text font-size="1.2" text-anchor="start" transform="rotate(-90 73.28 218.33)" x="73.28" y="218.33">A</text>
 <text font-size="1" fill="#7a8594" text-anchor="end" x="72.48" y="220.55">3</text>
-<text font-size="1.2" text-anchor="middle" x="70.34" y="214.85">K</text>
+<text font-size="1.2" text-anchor="end" transform="rotate(-90 70.74 214.45)" x="70.74" y="214.45">K</text>
 <text font-size="1" fill="#7a8594" text-anchor="end" x="69.94" y="212.93">1</text>
-<text font-size="1.2" text-anchor="middle" x="75.42" y="214.85">K</text>
+<text font-size="1.2" text-anchor="end" transform="rotate(-90 75.82 214.45)" x="75.82" y="214.45">K</text>
 <text font-size="1" fill="#7a8594" text-anchor="end" x="75.02" y="212.93">2</text>
 <text font-weight="bold" fill="#d9363e" text-anchor="middle" x="72.88" y="235.516">GND</text>
 <text x="116.86" y="205.93" font-size="1.8" font-weight="bold" fill="#c2410c">JP1</text>
@@ -2316,9 +2316,9 @@
 <text font-size="1" fill="#7a8594" text-anchor="middle" x="206.23" y="198.31">6</text>
 <text font-size="1.2" text-anchor="end" x="204.36" y="201.55">B</text>
 <text font-size="1" fill="#7a8594" text-anchor="middle" x="206.23" y="200.85">7</text>
-<text font-size="1.2" text-anchor="middle" x="197.34" y="191.99">VCC</text>
+<text font-size="1.2" text-anchor="end" transform="rotate(-90 197.74 191.59)" x="197.74" y="191.59">VCC</text>
 <text font-size="1" fill="#7a8594" text-anchor="end" x="196.94" y="190.07">8</text>
-<text font-size="1.2" text-anchor="middle" x="197.34" y="206.03">GND</text>
+<text font-size="1.2" text-anchor="start" transform="rotate(-90 197.74 205.63)" x="197.74" y="205.63">GND</text>
 <text font-size="1" fill="#7a8594" text-anchor="end" x="196.94" y="207.85">5</text>
 <text x="183.916" y="207.2" font-size="1.8" font-weight="bold" fill="#c2410c">R14</text>
 <text x="183.916" y="209">10k</text>
@@ -2330,11 +2330,11 @@
 <text font-weight="bold" fill="#d9363e" text-anchor="middle" x="210.04" y="194.876">GND</text>
 <text x="218.295" y="213.25" font-size="1.8" font-weight="bold" fill="#c2410c">D11</text>
 <text x="218.295" y="220.73">SM712</text>
-<text font-size="1.2" text-anchor="middle" x="222.74" y="218.73">A</text>
+<text font-size="1.2" text-anchor="start" transform="rotate(-90 223.14 218.33)" x="223.14" y="218.33">A</text>
 <text font-size="1" fill="#7a8594" text-anchor="end" x="222.34" y="220.55">3</text>
-<text font-size="1.2" text-anchor="middle" x="220.2" y="214.85">K</text>
+<text font-size="1.2" text-anchor="end" transform="rotate(-90 220.6 214.45)" x="220.6" y="214.45">K</text>
 <text font-size="1" fill="#7a8594" text-anchor="end" x="219.8" y="212.93">1</text>
-<text font-size="1.2" text-anchor="middle" x="225.28" y="214.85">K</text>
+<text font-size="1.2" text-anchor="end" transform="rotate(-90 225.68 214.45)" x="225.68" y="214.45">K</text>
 <text font-size="1" fill="#7a8594" text-anchor="end" x="224.88" y="212.93">2</text>
 <text font-weight="bold" fill="#d9363e" text-anchor="middle" x="222.74" y="235.516">GND</text>
 <text x="266.72" y="205.93" font-size="1.8" font-weight="bold" fill="#c2410c">JP2</text>
@@ -2358,9 +2358,9 @@
 <text font-size="1" fill="#7a8594" text-anchor="middle" x="351.01" y="218.63">1</text>
 <text font-size="1.2" text-anchor="end" x="349.14" y="221.87">VBACKUP</text>
 <text font-size="1" fill="#7a8594" text-anchor="middle" x="351.01" y="221.17">6</text>
-<text font-size="1.2" text-anchor="middle" x="337.04" y="212.31">VDD</text>
+<text font-size="1.2" text-anchor="end" transform="rotate(-90 337.44 211.91)" x="337.44" y="211.91">VDD</text>
 <text font-size="1" fill="#7a8594" text-anchor="end" x="336.64" y="210.39">7</text>
-<text font-size="1.2" text-anchor="middle" x="337.04" y="226.35">VSS</text>
+<text font-size="1.2" text-anchor="start" transform="rotate(-90 337.44 225.95)" x="337.44" y="225.95">VSS</text>
 <text font-size="1" fill="#7a8594" text-anchor="end" x="336.64" y="228.17">5</text>
 <text font-weight="bold" fill="#d9363e" text-anchor="middle" x="316.72" y="238.056">GND</text>
 <text font-weight="bold" fill="#d9363e" text-anchor="middle" x="337.04" y="238.056">GND</text>
@@ -2387,9 +2387,9 @@
 <text font-size="1" fill="#7a8594" text-anchor="middle" x="437.37" y="218.63">2</text>
 <text font-size="1.2" text-anchor="end" x="435.5" y="221.87">A2</text>
 <text font-size="1" fill="#7a8594" text-anchor="middle" x="437.37" y="221.17">3</text>
-<text font-size="1.2" text-anchor="middle" x="428.48" y="214.85">VDD</text>
+<text font-size="1.2" text-anchor="end" transform="rotate(-90 428.88 214.45)" x="428.88" y="214.45">VDD</text>
 <text font-size="1" fill="#7a8594" text-anchor="end" x="428.08" y="212.93">8</text>
-<text font-size="1.2" text-anchor="middle" x="428.48" y="223.81">VSS</text>
+<text font-size="1.2" text-anchor="start" transform="rotate(-90 428.88 223.41)" x="428.88" y="223.41">VSS</text>
 <text font-size="1" fill="#7a8594" text-anchor="end" x="428.08" y="225.63">4</text>
 <text font-weight="bold" fill="#d9363e" text-anchor="middle" x="413.24" y="238.056">GND</text>
 <text font-weight="bold" fill="#d9363e" text-anchor="middle" x="443.72" y="238.056">GND</text>
@@ -2416,9 +2416,9 @@
 <text font-size="1" fill="#7a8594" text-anchor="middle" x="521.19" y="221.17">6</text>
 <text font-size="1.2" text-anchor="end" x="519.32" y="224.41">AIN3</text>
 <text font-size="1" fill="#7a8594" text-anchor="middle" x="521.19" y="223.71">7</text>
-<text font-size="1.2" text-anchor="middle" x="509.76" y="212.31">VDD</text>
+<text font-size="1.2" text-anchor="end" transform="rotate(-90 510.16 211.91)" x="510.16" y="211.91">VDD</text>
 <text font-size="1" fill="#7a8594" text-anchor="end" x="509.36" y="210.39">8</text>
-<text font-size="1.2" text-anchor="middle" x="509.76" y="226.35">GND</text>
+<text font-size="1.2" text-anchor="start" transform="rotate(-90 510.16 225.95)" x="510.16" y="225.95">GND</text>
 <text font-size="1" fill="#7a8594" text-anchor="end" x="509.36" y="228.17">3</text>
 <text font-weight="bold" fill="#d9363e" text-anchor="middle" x="491.98" y="238.056">GND</text>
 <text font-weight="bold" fill="#d9363e" text-anchor="middle" x="509.76" y="238.056">GND</text>
@@ -2439,7 +2439,7 @@
 <text font-size="1" fill="#7a8594" text-anchor="middle" x="592.31" y="221.17">3</text>
 <text font-size="1.2" text-anchor="start" x="594.18" y="224.41">SCL</text>
 <text font-size="1" fill="#7a8594" text-anchor="middle" x="592.31" y="223.71">4</text>
-<text font-size="1.2" text-anchor="middle" x="601.2" y="226.35">MP</text>
+<text font-size="1.2" text-anchor="start" transform="rotate(-90 601.6 225.95)" x="601.6" y="225.95">MP</text>
 <text font-size="1" fill="#7a8594" text-anchor="end" x="600.8" y="228.17">MP</text>
 <text font-weight="bold" fill="#d9363e" text-anchor="middle" x="601.2" y="238.056">GND</text>
 <text font-weight="bold" fill="#d9363e" text-anchor="middle" x="573.26" y="238.056">GND</text>
