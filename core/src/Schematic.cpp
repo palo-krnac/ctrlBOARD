@@ -1,5 +1,6 @@
 #include "ctrlboard/core/Schematic.h"
 
+#include <cmath>
 #include <algorithm>
 #include <cctype>
 #include <cstdlib>
@@ -331,7 +332,16 @@ std::map<std::string, SymbolDef> builtinSymbols() {
     symbols["R"] = twoPin("R", "R", {rect(-1.016, -2.54, 1.016, 2.54)});
     symbols["C"] = twoPin("C", "C", {line(-2.032, 0.762, 2.032, 0.762), line(-2.032, -0.762, 2.032, -0.762),
                                      line(0, 2.54, 0, 0.762), line(0, -2.54, 0, -0.762)});
-    symbols["L"] = twoPin("L", "L", {rect(-0.762, -2.54, 0.762, 2.54, true)});
+    // Inductor: four half circles, as in IEC 60617.
+    std::vector<SymbolGraphic> coil;
+    for (int hump = 0; hump < 4; ++hump) {
+        const double centre = 1.905 - 1.27 * hump;
+        for (int piece = 0; piece < 8; ++piece) {
+            const double a = 3.14159265358979323846 * piece / 8, b = 3.14159265358979323846 * (piece + 1) / 8;
+            coil.push_back(line(0.635 * std::sin(a), centre + 0.635 * std::cos(a), 0.635 * std::sin(b), centre + 0.635 * std::cos(b)));
+        }
+    }
+    symbols["L"] = twoPin("L", "L", coil);
     // Diodes: pin 1 is the cathode (K) on top, pin 2 the anode (A) below; current flows upwards.
     const std::vector<SymbolGraphic> diode = {line(-1.27, -1.27, 1.27, -1.27), line(-1.27, -1.27, 0, 1.27), line(1.27, -1.27, 0, 1.27),
                                               line(-1.27, 1.27, 1.27, 1.27), line(0, 2.54, 0, 1.27), line(0, -2.54, 0, -1.27)};
