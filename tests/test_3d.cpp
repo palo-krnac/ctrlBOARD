@@ -376,3 +376,48 @@ TEST_CASE("The models of a library live in a file beside it and are read when a 
     REQUIRE(alone.footprints[0].model);
     CHECK(alone.footprints[0].model->triangles() == 12);
 }
+
+TEST_CASE("Two clicks make a dimension: the nearest edges, along the wider way", "[3d]") {
+    Board board = smallBoard();  // R1 at 10,10 (1.6 x 0.8), U1 at 25,15 (5 x 4), board 40 x 30
+    board.parts.push_back(makeEnclosure(board, "box", fromMm(0.5), fromMm(2), fromMm(20), fromMm(3)));
+    const DimAnchor edge{DimAnchor::Kind::Board, "", ""};
+    const DimAnchor u1{DimAnchor::Kind::Footprint, "U1", ""};
+    const DimAnchor r1{DimAnchor::Kind::Footprint, "R1", ""};
+    const DimAnchor box{DimAnchor::Kind::Part, "box", ""};
+
+    // Near the left board edge, then on the left side of U1: across, edge to edge.
+    Dimension d = dimensionBetween(board, edge, {0.5, 14, 1.6}, u1, {22.8, 15, 2.6});
+    CHECK(d.axis == 'x');
+    CHECK(d.from.edge == "min");
+    CHECK(d.to.edge == "min");
+    CHECK(measure(board, d) == Approx(22.5));
+
+    // Middle of R1 to the middle of U1, mostly upwards on the screen... still wider across.
+    d = dimensionBetween(board, r1, {10, 10, 2}, u1, {25.1, 15.2, 2.6});
+    CHECK(d.axis == 'x');
+    CHECK(d.from.edge == "centre");
+    CHECK(d.to.edge == "centre");
+    CHECK(measure(board, d) == Approx(15));
+
+    // Top edge of the board down to the top side of U1: along Y.
+    d = dimensionBetween(board, edge, {24, 29.6, 1.6}, u1, {25, 16.8, 2.6});
+    CHECK(d.axis == 'y');
+    CHECK(d.from.edge == "max");
+    CHECK(d.to.edge == "max");
+    CHECK(measure(board, d) == Approx(-13));
+
+    // The inside of the enclosure wall to the board edge beside it.
+    d = dimensionBetween(board, box, {-0.6, 15, 1.6}, edge, {0.2, 15, 1.6});
+    CHECK(d.from.edge == "inner_min");
+    CHECK(d.to.edge == "min");
+    CHECK(measure(board, d) == Approx(0.5));
+
+    // With Shift: a height, from the top of U1 to the rim of the enclosure.
+    d = dimensionBetween(board, u1, {25, 15, 2.6}, box, {25, 33, 14.5}, true);
+    CHECK(d.axis == 'z');
+    CHECK(d.from.edge == "max");
+    CHECK(d.to.edge == "max");
+    CHECK(measure(board, d) == Approx(15 - 2.6));
+
+    CHECK_THROWS(dimensionBetween(board, edge, {0, 0, 0}, DimAnchor{DimAnchor::Kind::Footprint, "X9", ""}, {5, 5, 0}));
+}

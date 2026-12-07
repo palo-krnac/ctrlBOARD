@@ -28,6 +28,8 @@ struct Camera {
 
     // Screen position (pixels) and depth (mm, larger = farther) of a point.
     Vec3 project(Vec3 point) const;
+    // The point seen at a screen position at this depth (Frame::depth).
+    Vec3 pointAt(double x, double y, double depth) const;
     // The point of the level plane at height `z` that is seen at a screen position.
     Vec3 unproject(double x, double y, double z) const;
 };
@@ -99,6 +101,7 @@ struct Frame {
     int width = 0, height = 0;
     std::vector<unsigned char> rgb;    // three bytes per point
     std::vector<std::uint32_t> ids;    // what each point belongs to (pickId)
+    std::vector<float> depth;          // how far each point is (Camera::project), infinite where nothing is
 };
 
 // `samples` 2 smooths the edges (four times the work), 1 is for while the view moves.

@@ -4,6 +4,11 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ## Nevydané
 
+### Kótovanie a schéma
+- Kóta dvoma kliknutiami priamo v 3D (kláves D): prvé kliknutie odkiaľ, druhé kam. Os sa určí podľa smeru, hrana podľa miesta kliknutia (kraj, stred, vnútro steny krabičky); so Shiftom výšková kóta. Dialóg ostal ako „Kóta podľa mien“.
+- Panel Vlastnosti funguje aj pre schému: hodnota, poloha, otočenie, neosádzať a polia súčiastky (výrobca, objednávacie číslo, datasheet...).
+- Štartovacia voľba `--library` otvorí súčiastku až po načítaní knižníc.
+
 ### Knižnice a balíky knižníc
 - Pribalená knižnica ctrlLIBRARY: 809 puzdier a 1 156 symbolov, 665 puzdier s 3D modelom.
 - `convert-kicad` hľadá modely vo viacerých priečinkoch (`--models` viackrát).

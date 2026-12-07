@@ -338,6 +338,38 @@ void setDimension(Board& board, const Dimension& dimension, double mm) {
                                  : "Neither end of this dimension can move");
 }
 
+Dimension dimensionBetween(const Board& board, DimAnchor first, Vec3 firstClick, DimAnchor second, Vec3 secondClick,
+                           bool height) {
+    Dimension dimension;
+    dimension.axis = height ? 'z' : std::abs(secondClick.x - firstClick.x) >= std::abs(secondClick.y - firstClick.y) ? 'x' : 'y';
+    const auto nearest = [&](DimAnchor anchor, Vec3 click) {
+        const double wanted = axisOf(click, dimension.axis);
+        double best = 0;
+        std::string edge;
+        for (const char* candidate : {"min", "centre", "max", "inner_min", "inner_max"}) {
+            anchor.edge = candidate;
+            double at;
+            try {
+                at = anchorPosition(board, anchor, dimension.axis);
+            } catch (const std::exception&) {
+                if (edge.empty() && std::string(candidate) == "max") {
+                    throw;  // the thing itself is missing
+                }
+                continue;  // no walls: no inner edges
+            }
+            if (edge.empty() || std::abs(at - wanted) < best) {
+                best = std::abs(at - wanted);
+                edge = candidate;
+            }
+        }
+        anchor.edge = edge;
+        return anchor;
+    };
+    dimension.from = nearest(first, firstClick);
+    dimension.to = nearest(second, secondClick);
+    return dimension;
+}
+
 void dropBrokenDimensions(Board& board) {
     const auto gone = [&](const DimAnchor& anchor) {
         return (anchor.kind == DimAnchor::Kind::Footprint && board.findFootprint(anchor.name) < 0) ||

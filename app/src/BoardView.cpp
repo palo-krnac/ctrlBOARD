@@ -178,11 +178,17 @@ void BoardView::setTool(Tool tool) {
         return;
     }
     routeFinish();
+    if (tool == Tool::Dimension && !m_3d) {
+        set3d(true);  // dimensions live in the 3D view
+    }
     m_tool = tool;
-    setCursor(tool == Tool::Route ? Qt::CrossCursor : Qt::ArrowCursor);
+    m_dimensionStarted = false;
+    setCursor(tool == Tool::Select ? Qt::ArrowCursor : Qt::CrossCursor);
     emit toolChanged();
-    emit hint(tool == Tool::Route ? tr("Track: click a pad, a via or the end of a track to start. V places a via, Esc ends.")
-                                  : QString());
+    emit hint(tool == Tool::Route       ? tr("Track: click a pad, a via or the end of a track to start. V places a via, Esc ends.")
+              : tool == Tool::Dimension ? tr("Dimension: click the first thing (a part, the enclosure or the board) near the edge to measure from. "
+                                             "Hold Shift for a height.")
+                                        : QString());
     update();
 }
 
@@ -457,7 +463,7 @@ void BoardView::keyPressEvent(QKeyEvent* event) {
     if (event->key() == Qt::Key_Escape) {
         if (m_routing) {
             routeFinish();
-        } else if (m_tool == Tool::Route) {
+        } else if (m_tool != Tool::Select) {
             setTool(Tool::Select);
         } else {
             select({});
@@ -744,7 +750,9 @@ void BoardView::set3d(bool on) {
         return;
     }
     routeFinish();
-    setTool(Tool::Select);
+    if (m_tool != Tool::Dimension || !on) {
+        setTool(Tool::Select);
+    }
     m_3d = on;
     if (!on && (m_selection.kind == Selection::Kind::Part || m_selection.kind == Selection::Kind::Dimension)) {
         select({});
@@ -900,6 +908,10 @@ void BoardView::press3d(QMouseEvent* event) {
     if (event->button() != Qt::LeftButton) {
         return;
     }
+    if (m_tool == Tool::Dimension) {
+        dimensionClick(event->pos(), event->modifiers().testFlag(Qt::ShiftModifier));
+        return;
+    }
     const Board& board = m_session.board;
     const Selection found = pick3d(event->pos());
     select(found);
@@ -966,6 +978,73 @@ void BoardView::move3d(QMouseEvent* event) {
     moving();
     m_autoFit = keep;
     emit selectionChanged();
+}
+
+// One click of the Dimension tool: the first names where the dimension
+// starts, the second where it ends, and the dimension is made.
+void BoardView::dimensionClick(QPoint point, bool height) {
+    using namespace ctrlboard::io;
+    Board& board = m_session.board;
+    if (m_frameStale || m_frame.width != width() || m_frame.height != this->height()) {
+        renderFrame(2);
+    }
+    if (point.x() < 0 || point.y() < 0 || point.x() >= m_frame.width || point.y() >= m_frame.height) {
+        return;
+    }
+    const std::size_t at = static_cast<std::size_t>(point.y()) * m_frame.width + point.x();
+    const std::uint32_t id = m_frame.ids[at];
+    DimAnchor anchor;
+    switch (pickKind(id)) {
+        case Pick::Footprint:
+            anchor.kind = DimAnchor::Kind::Footprint;
+            anchor.name = board.footprints[pickIndex(id)].reference;
+            break;
+        case Pick::Part:
+            anchor.kind = DimAnchor::Kind::Part;
+            anchor.name = board.parts[pickIndex(id)].name;
+            break;
+        case Pick::Board:
+            anchor.kind = DimAnchor::Kind::Board;
+            break;
+        default:
+            emit hint(tr("Dimension: click a part, the enclosure or the board."));
+            return;
+    }
+    // Where the click landed: on what is drawn there, or on the board plane when it went through glass.
+    const float depth = m_frame.depth[at];
+    const Vec3 where = std::isfinite(depth) && pickKind(id) != Pick::Part ? camera().pointAt(point.x(), point.y(), depth)
+                                                                           : camera().unproject(point.x(), point.y(), toMm(board.thickness));
+    if (!m_dimensionStarted) {
+        m_dimensionStarted = true;
+        m_dimensionFrom = anchor;
+        m_dimensionFromPoint = where;
+        emit hint(tr("Dimension: now click the second thing. It is the one that moves when the dimension gets a value."));
+        return;
+    }
+    Dimension dimension;
+    try {
+        dimension = dimensionBetween(board, m_dimensionFrom, m_dimensionFromPoint, anchor, where, height);
+    } catch (const std::exception& problem) {
+        emit hint(QString::fromUtf8(problem.what()));
+        return;
+    }
+    if (dimension.from.kind == dimension.to.kind && dimension.from.name == dimension.to.name && dimension.from.edge == dimension.to.edge) {
+        emit hint(tr("Dimension: the two ends are the same place. Click another thing or another edge."));
+        return;
+    }
+    for (int n = 1;; ++n) {
+        dimension.name = "D" + std::to_string(n);
+        if (board.findDimension(dimension.name) < 0) {
+            break;
+        }
+    }
+    m_session.checkpoint();
+    board.dimensions.push_back(dimension);
+    setTool(Tool::Select);
+    m_selection = {Selection::Kind::Dimension, static_cast<int>(board.dimensions.size()) - 1};
+    emit selectionChanged();
+    finishEdit();
+    emit hint(tr("Dimension %1 added. Double-click it to give it a value.").arg(QString::fromStdString(dimension.name)));
 }
 
 bool BoardView::setDimensionValue(int index, double mm, QString* error) {

@@ -53,6 +53,15 @@ double measure(const Board& board, const Dimension& dimension);
 // board) so the dimension shows `mm`. Throws when nothing can move.
 void setDimension(Board& board, const Dimension& dimension, double mm);
 
+// The dimension two clicks ask for: from the thing clicked first to the one
+// clicked second. It runs along X or Y, whichever the two clicked points
+// are farther apart in, or along Z when `height` is set. At each thing it
+// takes the edge nearest to where it was clicked: its low side, its middle
+// or its high side, for an enclosure also the inside of a wall. The name of
+// the dimension is left empty. Throws when a thing does not exist.
+Dimension dimensionBetween(const Board& board, DimAnchor first, Vec3 firstClick, DimAnchor second, Vec3 secondClick,
+                           bool height = false);
+
 // Removes the dimensions whose footprint or part is gone.
 void dropBrokenDimensions(Board& board);
 
