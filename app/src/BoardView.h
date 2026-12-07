@@ -20,7 +20,7 @@ class BoardView : public QWidget {
     Q_OBJECT
 
 public:
-    enum class Tool { Select, Route };
+    enum class Tool { Select, Route, Dimension };
 
     struct Selection {
         enum class Kind { None, Footprint, Track, Via, Part, Dimension };
@@ -118,6 +118,7 @@ private:
     void paint3d();
     void renderFrame(int samples);
     void press3d(QMouseEvent* event);
+    void dimensionClick(QPoint point, bool height);
     void move3d(QMouseEvent* event);
 
     ctrlboard::mcp::Session& m_session;
@@ -129,6 +130,10 @@ private:
     bool m_frameStale = true;
     int m_frameSamples = 0;
     bool m_orbiting = false;
+    // The Dimension tool: the thing clicked first and where.
+    bool m_dimensionStarted = false;
+    ctrlboard::core::DimAnchor m_dimensionFrom;
+    ctrlboard::core::Vec3 m_dimensionFromPoint;
     bool m_fast = false;                  // the view is moving: draw quickly, smooth later
     ctrlboard::io::Scene m_scene;
     bool m_sceneStale = true;

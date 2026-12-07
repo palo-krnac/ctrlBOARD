@@ -236,6 +236,29 @@ private slots:
         QVERIFY(session.undo());
         QCOMPARE(session.board.footprints[1].position.x, fromMm(22));
 
+        // The Dimension tool: a click near the left board edge, a click on R1, and the dimension is there.
+        view.setViewAngle(0, 90);
+        const std::size_t before2 = board.dimensions.size();
+        view.setTool(BoardView::Tool::Dimension);
+        QVERIFY(view.is3d());
+        const Point r1 = board.footprints[0].position;
+        QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, on3d(0.6, toMm(r1.y) + 3, toMm(board.thickness)));
+        QCOMPARE(board.dimensions.size(), before2);  // one click is only the start
+        QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, on3d(toMm(r1.x), toMm(r1.y), top));
+        QCOMPARE(board.dimensions.size(), before2 + 1);
+        QCOMPARE(view.tool(), BoardView::Tool::Select);
+        QCOMPARE(view.selection().kind, BoardView::Selection::Kind::Dimension);
+        const Dimension& made = board.dimensions.back();
+        QCOMPARE(made.axis, 'x');
+        QCOMPARE(QString::fromStdString(made.from.edge), QString("min"));
+        QCOMPARE(made.from.kind, DimAnchor::Kind::Board);
+        QCOMPARE(QString::fromStdString(made.to.name), QString("R1"));
+        QCOMPARE(QString::fromStdString(made.to.edge), QString("centre"));
+        QVERIFY(std::abs(measure(board, made) - toMm(r1.x)) < 1e-6);
+        QVERIFY(view.setDimensionValue(static_cast<int>(board.dimensions.size()) - 1, 6.0));
+        QCOMPARE(board.footprints[0].position.x, fromMm(6.0));
+        view.setViewAngle(-30, 50);
+
         // Back in 2D the enclosure cannot be selected: it is not there.
         view.set3d(false);
         QVERIFY(!view.is3d());
@@ -501,6 +524,25 @@ private slots:
             }
         }
         QVERIFY(drawn);
+
+        // A part selected in the schematic is shown in the Properties panel, and a field typed there is its field.
+        const Schematic& drawing = window.session().board.schematic;
+        QVERIFY(!drawing.symbols.empty());
+        schematic->select({SchematicView::Selection::Kind::Symbol, 0});
+        QTableWidget* fields = nullptr;
+        for (QTableWidget* table : window.findChildren<QTableWidget*>()) {
+            if (table->columnCount() == 2 && table->isEnabled() && table->rowCount() >= 1) {
+                fields = table;
+            }
+        }
+        QVERIFY(fields);
+        const int last = fields->rowCount() - 1;
+        fields->item(last, 0)->setText("mpn");
+        fields->item(last, 1)->setText("RC0603FR-0710KL");
+        QCOMPARE(QString::fromStdString(drawing.symbols[0].fields.at("mpn")), QString("RC0603FR-0710KL"));
+        QVERIFY(window.session().undo());
+        QVERIFY(!window.session().board.schematic.symbols[0].fields.count("mpn"));
+
         const QByteArray shot = qgetenv("CTRLBOARD_TEST_SHOT_SCHEMATIC");
         if (!shot.isEmpty()) {
             window.grab().save(QString::fromLocal8Bit(shot));

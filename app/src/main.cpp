@@ -59,7 +59,9 @@ int main(int argc, char* argv[]) {
     }
     window.show();
     if (parser.isSet(library)) {
-        window.showLibrary(parser.value(library));
+        // After the libraries are read, which the window does once it is shown.
+        const QString part = parser.value(library);
+        QTimer::singleShot(900, &window, [&window, part] { window.showLibrary(part); });
     }
     if (parser.isSet(solid)) {
         window.boardView()->set3d(true);
@@ -67,7 +69,7 @@ int main(int argc, char* argv[]) {
 
     if (parser.isSet(screenshot)) {
         const QString file = parser.value(screenshot);
-        QTimer::singleShot(400, &window, [&window, file] {
+        QTimer::singleShot(2500, &window, [&window, file] {
             window.grab().save(file);
             QApplication::quit();
         });

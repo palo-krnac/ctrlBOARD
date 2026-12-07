@@ -1,6 +1,7 @@
 #include "MainWindow.h"
 
 #include <algorithm>
+#include <cmath>
 #include <map>
 
 #include <QAction>
@@ -105,6 +106,8 @@ MainWindow::MainWindow() {
     });
     connect(m_view, &BoardView::hint, this, [this](const QString& text) { statusBar()->showMessage(text); });
     connect(m_view, &BoardView::selectionChanged, this, &MainWindow::refreshProperties);
+    connect(m_schematic, &SchematicView::selectionChanged, this, &MainWindow::refreshProperties);
+    connect(m_tabs, &QTabWidget::currentChanged, this, &MainWindow::refreshProperties);
     connect(m_view, &BoardView::view3dChanged, this, [this] {
         m_view3d->setChecked(m_view->is3d());
         m_routeTool->setEnabled(onSchematic() || !m_view->is3d());
@@ -404,7 +407,13 @@ void MainWindow::buildActions() {
     QMenu* solid = menuBar()->addMenu(tr("3D"));
     add(solid, nullptr, "box", tr("Insert Enclosure..."), {}, [this] { insertEnclosure(); });
     add(solid, nullptr, "", tr("Insert Model (STEP, STL)..."), {}, [this] { insertStl(); });
-    add(solid, bar, "dimensions", tr("Dimension"), QKeySequence(Qt::Key_D), [this] { addDimension(); });
+    // Two clicks in the 3D view: from what, to what.
+    add(solid, bar, "dimensions", tr("Dimension"), QKeySequence(Qt::Key_D), [this] {
+        m_tabs->setCurrentWidget(m_view);
+        m_view->setTool(BoardView::Tool::Dimension);
+        m_view->setFocus();
+    });
+    add(solid, nullptr, "", tr("Dimension by Names..."), {}, [this] { addDimension(); });
     add(solid, nullptr, "", tr("3D Models from the Library"), {}, [this] {
         m_session.checkpoint();
         const int given = m_session.modelsFromLibrary();
@@ -620,6 +629,52 @@ void MainWindow::refreshNets() {
 
 void MainWindow::refreshProperties() {
     const core::Board& board = m_session.board;
+    if (onSchematic()) {
+        // The part selected in the schematic: what it is, its value and its fields.
+        const SchematicView::Selection picked = m_schematic->selection();
+        const bool symbol = picked.kind == SchematicView::Selection::Kind::Symbol &&
+                            picked.index < static_cast<int>(board.schematic.symbols.size());
+        m_refreshing = true;
+        for (QWidget* field : std::initializer_list<QWidget*>{m_modelPick, m_modelDrop, m_side, m_z}) {
+            field->setEnabled(false);
+        }
+        for (QWidget* field : std::initializer_list<QWidget*>{m_value, m_x, m_y, m_rotation, m_doNotPlace, m_fields}) {
+            field->setEnabled(symbol);
+        }
+        m_model->setText(QString());
+        m_z->setValue(0);
+        m_fields->setRowCount(0);
+        if (symbol) {
+            const core::SchSymbol& part = board.schematic.symbols[picked.index];
+            m_propertyTitle->setText(QStringLiteral("<b>%1</b>  %2 → %3")
+                                         .arg(QString::fromStdString(part.reference).toHtmlEscaped(),
+                                              QString::fromStdString(part.symbol.name).toHtmlEscaped(),
+                                              part.footprint.empty() ? tr("no footprint") : QString::fromStdString(part.footprint).toHtmlEscaped()));
+            m_value->setText(QString::fromStdString(part.value));
+            m_x->setValue(toMm(part.position.x));
+            m_y->setValue(toMm(part.position.y));
+            m_rotation->setValue(part.rotation);
+            m_doNotPlace->setChecked(part.doNotPlace);
+            m_fields->setRowCount(static_cast<int>(part.fields.size()) + 1);
+            int row = 0;
+            for (const auto& [key, content] : part.fields) {
+                m_fields->setItem(row, 0, new QTableWidgetItem(QString::fromStdString(key)));
+                m_fields->setItem(row, 1, new QTableWidgetItem(QString::fromStdString(content)));
+                m_fields->item(row, 1)->setToolTip(QString::fromStdString(content));
+                ++row;
+            }
+            m_fields->setItem(row, 0, new QTableWidgetItem);
+            m_fields->setItem(row, 1, new QTableWidgetItem);
+        } else if (picked.kind == SchematicView::Selection::Kind::Label && picked.index < static_cast<int>(board.schematic.labels.size())) {
+            m_propertyTitle->setText(tr("Net name <b>%1</b>").arg(QString::fromStdString(board.schematic.labels[picked.index].net).toHtmlEscaped()));
+        } else if (picked.kind == SchematicView::Selection::Kind::Wire) {
+            m_propertyTitle->setText(tr("Wire"));
+        } else {
+            m_propertyTitle->setText(tr("Nothing selected"));
+        }
+        m_refreshing = false;
+        return;
+    }
     const BoardView::Selection selection = m_view->selection();
     const bool part = selection.kind == BoardView::Selection::Kind::Footprint &&
                       selection.index < static_cast<int>(board.footprints.size());
@@ -698,6 +753,35 @@ void MainWindow::refreshProperties() {
 
 void MainWindow::applyProperties() {
     core::Board& board = m_session.board;
+    if (onSchematic()) {
+        const SchematicView::Selection picked = m_schematic->selection();
+        if (m_refreshing || picked.kind != SchematicView::Selection::Kind::Symbol ||
+            picked.index >= static_cast<int>(board.schematic.symbols.size())) {
+            return;
+        }
+        core::SchSymbol changed = board.schematic.symbols[picked.index];
+        changed.value = m_value->text().toStdString();
+        changed.position = SchematicView::snapped({fromMm(m_x->value()), fromMm(m_y->value())});
+        changed.rotation = ((static_cast<int>(std::lround(m_rotation->value() / 90.0)) * 90) % 360 + 360) % 360;
+        changed.doNotPlace = m_doNotPlace->isChecked();
+        changed.fields.clear();
+        for (int row = 0; row < m_fields->rowCount(); ++row) {
+            const QString key = m_fields->item(row, 0) ? m_fields->item(row, 0)->text().trimmed() : QString();
+            const QString content = m_fields->item(row, 1) ? m_fields->item(row, 1)->text().trimmed() : QString();
+            if (!key.isEmpty() && !content.isEmpty()) {
+                changed.fields[key.toStdString()] = content.toStdString();
+            }
+        }
+        const core::SchSymbol& current = board.schematic.symbols[picked.index];
+        if (changed.value == current.value && changed.position == current.position && changed.rotation == current.rotation &&
+            changed.doNotPlace == current.doNotPlace && changed.fields == current.fields) {
+            return;
+        }
+        m_session.checkpoint();
+        board.schematic.symbols[picked.index] = changed;
+        m_session.notify();
+        return;
+    }
     const BoardView::Selection selection = m_view->selection();
     if (!m_refreshing && selection.kind == BoardView::Selection::Kind::Part &&
         selection.index < static_cast<int>(board.parts.size())) {
