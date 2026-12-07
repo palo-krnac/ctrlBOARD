@@ -1,6 +1,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <algorithm>
+#include <filesystem>
 #include <map>
 #include <string>
 
@@ -147,6 +148,42 @@ TEST_CASE("The schematic check finds what is wrong") {
     Schematic clean;
     clean.symbols = {part("R", "R1", 0, 0), part("GND", "#PWR1", 0, -3.81), part("PWR", "#PWR2", 0, 3.81)};
     REQUIRE(findSchematicNets(clean).problems.empty());
+}
+
+TEST_CASE("Buses, notes and not-connected marks are drawn but carry no signal") {
+    Schematic schematic;
+    schematic.symbols = {part("R", "R1", 0, 0), part("R", "R2", 20.32, 0)};
+    // A bus drawn across both upper pins joins nothing.
+    SchWire bus{at(0, 3.81), at(20.32, 3.81)};
+    bus.bus = true;
+    schematic.wires.push_back(bus);
+    schematic.texts.push_back({"Divider", at(5, 20)});
+    SchConnectivity connectivity = findSchematicNets(schematic);
+    REQUIRE(count(connectivity, "dangling_wire") == 0);
+    REQUIRE(count(connectivity, "unconnected_pin") == 4);
+    for (const SchNet& net : connectivity.nets) {
+        REQUIRE(net.pins.size() <= 1);
+    }
+    // A pin marked as not connected is no longer reported.
+    schematic.noConnects = {at(0, 3.81), at(0, -3.81)};
+    connectivity = findSchematicNets(schematic);
+    REQUIRE(count(connectivity, "unconnected_pin") == 2);
+
+    // All of it is kept in the file and drawn in the picture.
+    Board board;
+    board.setRectangularOutline(fromMm(30), fromMm(20));
+    board.schematic = schematic;
+    const std::string path = (std::filesystem::temp_directory_path() / "ctrlboard-sch-extras.ctrlboard").string();
+    io::saveBoard(board, path);
+    const Board loaded = io::loadBoard(path);
+    REQUIRE(loaded.schematic.wires.size() == 1);
+    REQUIRE(loaded.schematic.wires[0].bus);
+    REQUIRE(loaded.schematic.texts.size() == 1);
+    REQUIRE(loaded.schematic.texts[0].text == "Divider");
+    REQUIRE(loaded.schematic.noConnects.size() == 2);
+    const std::string svg = io::renderSchematicSvg(loaded.schematic);
+    REQUIRE(svg.find("#0a6cf0") != std::string::npos);
+    REQUIRE(svg.find("Divider") != std::string::npos);
 }
 
 TEST_CASE("References are numbered per prefix") {

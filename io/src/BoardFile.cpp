@@ -319,13 +319,29 @@ json schematicJson(const Schematic& schematic) {
     }
     json wires = json::array();
     for (const SchWire& wire : schematic.wires) {
-        wires.push_back(json::array({wire.a.x, wire.a.y, wire.b.x, wire.b.y}));
+        if (!wire.bus) wires.push_back(json::array({wire.a.x, wire.a.y, wire.b.x, wire.b.y}));
     }
+    json buses = json::array();
+    for (const SchWire& wire : schematic.wires) {
+        if (wire.bus) buses.push_back(json::array({wire.a.x, wire.a.y, wire.b.x, wire.b.y}));
+    }
+    json texts = json::array();
+    for (const SchText& text : schematic.texts) {
+        json entry = {{"text", text.text}, {"at", point(text.at)}, {"size", text.size}};
+        if (text.rotation != 0) entry["rotation"] = text.rotation;
+        texts.push_back(entry);
+    }
+    json noConnects = json::array();
+    for (Point at : schematic.noConnects) noConnects.push_back(point(at));
     json labels = json::array();
     for (const SchLabel& label : schematic.labels) {
         labels.push_back({{"net", label.net}, {"at", point(label.at)}});
     }
-    return {{"symbols", symbols}, {"wires", wires}, {"labels", labels}};
+    json result = {{"symbols", symbols}, {"wires", wires}, {"labels", labels}};
+    if (!buses.empty()) result["buses"] = buses;
+    if (!texts.empty()) result["texts"] = texts;
+    if (!noConnects.empty()) result["no_connects"] = noConnects;
+    return result;
 }
 
 Schematic schematicFrom(const json& j) {
@@ -348,6 +364,20 @@ Schematic schematicFrom(const json& j) {
     }
     for (const json& label : j.value("labels", json::array())) {
         schematic.labels.push_back({label.at("net").get<std::string>(), toPoint(label.at("at"))});
+    }
+    for (const json& wire : j.value("buses", json::array())) {
+        schematic.wires.push_back({{wire.at(0).get<Coord>(), wire.at(1).get<Coord>()}, {wire.at(2).get<Coord>(), wire.at(3).get<Coord>()}, true});
+    }
+    for (const json& text : j.value("texts", json::array())) {
+        SchText note;
+        note.text = text.value("text", "");
+        note.at = toPoint(text.at("at"));
+        note.size = text.value("size", note.size);
+        note.rotation = text.value("rotation", 0);
+        schematic.texts.push_back(note);
+    }
+    for (const json& at : j.value("no_connects", json::array())) {
+        schematic.noConnects.push_back(toPoint(at));
     }
     return schematic;
 }

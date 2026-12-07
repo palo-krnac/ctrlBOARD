@@ -11,6 +11,7 @@
 #include <QTabWidget>
 #include <QTableWidget>
 #include <QTcpSocket>
+#include <QToolBar>
 #include <QTemporaryDir>
 #include <QtTest>
 
@@ -477,11 +478,48 @@ private slots:
         const SchWire first = schematic.wires[0];
         QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at({(first.a.x + first.b.x) / 2, (first.a.y + first.b.y) / 2}));
         QCOMPARE(view.selection().kind, SchematicView::Selection::Kind::Wire);
+        const std::size_t wiresBefore = schematic.wires.size();
         view.deleteSelected();
-        QCOMPARE(schematic.wires.size(), std::size_t{1});
+        QCOMPARE(schematic.wires.size(), wiresBefore - 1);
         QVERIFY(joined("R1.2", "R2.1").isEmpty());
         QVERIFY(session.undo());
-        QCOMPARE(session.board.schematic.wires.size(), std::size_t{2});
+        QCOMPARE(session.board.schematic.wires.size(), wiresBefore);
+
+        // A frame drawn over empty space selects what lies inside it; all of it is copied and pasted.
+        view.selectAll();
+        const std::size_t everything = view.selected().size();
+        QVERIFY(everything >= 4);  // two parts, the wires and the net name
+        view.select({});
+        QTest::mousePress(&view, Qt::LeftButton, Qt::NoModifier, QPoint(5, 5));
+        QTest::mouseMove(&view, QPoint(400, 300));
+        QTest::mouseMove(&view, QPoint(895, 595));
+        QTest::mouseRelease(&view, Qt::LeftButton, Qt::NoModifier, QPoint(895, 595));
+        QCOMPARE(view.selected().size(), everything);
+        const std::size_t parts = schematic.symbols.size(), wires = schematic.wires.size();
+        view.copySelected();
+        view.paste();
+        QCOMPARE(schematic.symbols.size(), parts * 2);
+        QCOMPARE(schematic.wires.size(), wires * 2);
+        QCOMPARE(QString::fromStdString(schematic.symbols[2].reference), QString("R3"));
+        QCOMPARE(view.selected().size(), everything);
+        QVERIFY(session.undo());
+        QCOMPARE(session.board.schematic.symbols.size(), parts);
+
+        // A note, a bus and a mark on a pin that stays free.
+        view.select({});
+        view.addText({fromMm(10.16), fromMm(10.16)}, "Divider");
+        QCOMPARE(schematic.texts.size(), std::size_t{1});
+        view.setTool(SchematicView::Tool::Bus);
+        QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at({fromMm(10.16), fromMm(20.32)}));
+        QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at({fromMm(20.32), fromMm(20.32)}));
+        QTest::keyClick(&view, Qt::Key_Escape);  // ends the bus; the tool stays
+        QVERIFY(std::any_of(schematic.wires.begin(), schematic.wires.end(), [](const SchWire& wire) { return wire.bus; }));
+        const Point freePin = pinPosition(schematic.symbols[0], schematic.symbols[0].symbol.pins[0]);
+        view.setTool(SchematicView::Tool::NoConnect);
+        QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at(freePin));
+        QCOMPARE(schematic.noConnects.size(), std::size_t{1});
+        QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at(freePin));
+        QVERIFY(schematic.noConnects.empty());
     }
 
     void theSchematicTabShowsTheSchematicAndFeedsTheBoard() {
@@ -511,7 +549,10 @@ private slots:
         auto* tabs = window.findChild<QTabWidget*>();
         auto* schematic = window.findChild<SchematicView*>();
         QVERIFY(tabs && schematic);
-        tabs->setCurrentWidget(schematic);
+        // The tab holds the schematic with its column of tools on the left.
+        tabs->setCurrentWidget(schematic->parentWidget());
+        QCOMPARE(tabs->currentWidget(), schematic->parentWidget());
+        QVERIFY(window.findChild<QToolBar*>("schematicTools"));
         QTest::qWait(50);
 
         // The schematic is drawn: the picture of the tab is not one flat colour.
