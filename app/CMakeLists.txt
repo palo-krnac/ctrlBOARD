@@ -62,7 +62,8 @@ target_link_libraries(ctrlboard PRIVATE ctrlboard_ui)
 
 # The libraries that come with the program sit in a folder beside it.
 add_custom_command(TARGET ctrlboard POST_BUILD
-  COMMAND ${CMAKE_COMMAND} -E copy_directory ${CMAKE_SOURCE_DIR}/libraries $<TARGET_FILE_DIR:ctrlboard>/libraries)
+  COMMAND ${CMAKE_COMMAND} -E copy_directory ${CMAKE_SOURCE_DIR}/libraries $<TARGET_FILE_DIR:ctrlboard>/libraries
+  COMMAND ${CMAKE_COMMAND} -E copy_directory ${CMAKE_SOURCE_DIR}/examples $<TARGET_FILE_DIR:ctrlboard>/examples)
 
 set_target_properties(ctrlboard PROPERTIES
   OUTPUT_NAME "ctrlBOARD"

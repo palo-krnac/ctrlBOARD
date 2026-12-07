@@ -4,6 +4,10 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ## Nevydané
 
+- Príklad `examples/ctrl32-eval`: schémy dosiek PICO, RP2350, S31 a P4 so skriptmi, ktoré ich kreslia.
+- Ponuka Súbor → Príklady otvorí príklad z priečinka programu ako novú, neuloženú dosku.
+- Schéma a editor značiek: názvy vývodov, ktoré stoja (hore a dole na značke), sú písané zvislo a neprekrývajú sa;
+  editor značiek už nekreslí guličky na vývodoch a píše názov dnu do tela.
 - Schéma: vývody súčiastok už nemajú na konci guličku; bodka je len tam, kde sa spájajú vodiče.
 - Vloženie súčiastky do schémy: súčiastky sú v strome podľa kategórií knižnice, hľadanie strom zúži.
 - Hranica medzi bočnými panelmi a kresbou je širšia a pri ukázaní myšou sa zvýrazní, dá sa za ňu ťahať.
