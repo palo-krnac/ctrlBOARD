@@ -1,12 +1,35 @@
-# Knižnice pribalené k ctrlBOARD
+# Knižnice ctrlBOARD
 
-Program načíta všetky súbory `.ctrllib` z priečinka `libraries` vedľa seba (alebo z priečinka v premennej `CTRLBOARD_LIBRARIES`). Každá súčiastka nesie polia: výrobca, objednávacie číslo, odkaz na datasheet, parametre, licencia, zdroj. Polia sa dajú pridávať a meniť.
+K programu je pribalených len zopár knižníc, aby ostal malý. Väčšie knižnice výrobcov sú **balíky knižníc**: sťahujú a inštalujú sa samostatne.
+
+Každá súčiastka nesie polia: výrobca, objednávacie číslo, odkaz na datasheet, parametre, licencia, zdroj. Polia sa dajú pridávať a meniť.
+
+## Pribalené k programu
+
+Program načíta všetky súbory `.ctrllib` z priečinka `libraries` vedľa seba (alebo z priečinka v premennej `CTRLBOARD_LIBRARIES`).
 
 | Knižnica | Obsah | Licencia |
 | --- | --- | --- |
 | základná (v programe, bez súboru) | čipové súčiastky 0402 až 2512, SOT, SOIC, TSSOP, QFN, kolíkové lišty, montážne otvory, testovací bod; symboly R, C, L, D, LED, GND, napájanie, konektory | CC0-1.0, vlastná práca ctrlBOARD |
-| `Espressif/` | moduly, čipy a vývojové dosky Espressif | CC-BY-SA 4.0 s výnimkou pre návrhy, pozri `Espressif/LICENSE.md` |
-| `Wurth_Elektronik/` | súčiastky Würth Elektronik podľa druhu (kondenzátory, cievky, konektory, LED, transformátory...) | licenčné podmienky Würth Elektronik eiSos, pozri `Wurth_Elektronik/License_Terms_WE_KiCad_library.pdf` |
+| `Basic/` | puzdrá základnej knižnice s 3D modelmi z knižnice KiCadu | modely CC-BY-SA 4.0 s výnimkou pre návrhy, pozri `Basic/LICENSE_KiCad_models.md` |
+| `Espressif/` | moduly, čipy a vývojové dosky Espressif s 3D modelmi | CC-BY-SA 4.0 s výnimkou pre návrhy, pozri `Espressif/LICENSE.md` |
+
+## Balíky knižníc
+
+| Balík | Obsah | Licencia |
+| --- | --- | --- |
+| Würth Elektronik | súčiastky Würth Elektronik podľa druhu (kondenzátory, cievky, konektory, LED, transformátory...) s 3D modelmi | licenčné podmienky Würth Elektronik eiSos, súbor `License_Terms_WE_KiCad_library.pdf` v balíku |
+
+Balík vyrába postup „Library packs“ v GitHub Actions z knižnice výrobcu pre KiCad. Výsledkom sú dva súbory:
+
+- **inštalátor pre Windows** `ctrlBOARD-library-<balík>-setup.exe`: nainštaluje knižnicu tam, kde ju program hľadá;
+- **zip** `ctrlBOARD-library-<balík>.zip` pre Linux a macOS: rozbaľ ho do priečinka mojich knižníc.
+
+Priečinok mojich knižníc otvorí v programe Súbor → Priečinok mojich knižníc. Sú v ňom nainštalované balíky aj tvoja vlastná knižnica `own.ctrllib`. Program ho číta pri štarte, po pribalených knižniciach.
+
+## 3D modely
+
+Modely knižnice sú v súbore `.ctrlmodels` vedľa jej súboru `.ctrllib`. Súbor je úsporný a model sa z neho číta, až keď súčiastku položíš na dosku, takže ani knižnica s tisíckami súčiastok nespomaľuje štart. Doska si použité modely nesie v sebe a otvorí sa aj bez knižnice.
 
 ## Pôvod a úpravy
 
@@ -15,16 +38,16 @@ Knižnice Espressif a Würth Elektronik **nie sú pôvodné súbory výrobcov**.
 - Espressif: https://github.com/espressif/kicad-libraries
 - Würth Elektronik: https://github.com/WurthElektronik/KiCad-Library — pôvodné modely poskytla Würth Elektronik eiSos GmbH & Co. KG a ostávajú jej vlastníctvom.
 
-Pri prevode sa prenesú vývody a plôšky, kresba symbolov a parametre súčiastok. Neprenesie sa potlač puzdier ani 3D modely. Každá prevedená súčiastka má v poli `modified` poznámku, že ide o prevedený, nie pôvodný model, a v poliach `license` a `source` licenciu a zdroj.
+Pri prevode sa prenesú vývody a plôšky, kresba symbolov, parametre súčiastok a 3D modely zo súborov STEP (prevedené na trojuholníky). Neprenesie sa potlač puzdier. Každá prevedená súčiastka má v poli `modified` poznámku, že ide o prevedený, nie pôvodný model, a v poliach `license` a `source` licenciu a zdroj.
 
 Údaje overuj podľa datasheetu výrobcu. Knižnice sú poskytované bez záruky.
 
 ## Obnovenie
 
-```
-tools/import_vendor_libraries.sh <ctrlboard-cli> <priečinok espressif/kicad-libraries> <priečinok WurthElektronik/KiCad-Library>
-```
+Treba `ctrlboard-cli` zostavený s Open CASCADE.
 
-## Basic
-
-`Basic/Basic_3D.ctrllib` sú puzdrá základnej knižnice ctrlBOARD s 3D modelmi. Modely sú prevedené zo súborov STEP knižnice KiCad (kicad-packages3D), licencia CC-BY-SA 4.0 s výnimkou pre návrhy, text je v `Basic/LICENSE_KiCad_models.md`. Súbor vyrába `ctrlboard-cli basic-models <priečinok so STEP> -o Basic_3D.ctrllib`.
+```
+tools/import_vendor_libraries.sh <ctrlboard-cli> espressif <priečinok espressif/kicad-libraries> libraries/Espressif
+tools/import_vendor_libraries.sh <ctrlboard-cli> wurth <priečinok WurthElektronik/KiCad-Library> <výstupný priečinok balíka>
+ctrlboard-cli basic-models <priečinok so STEP z kicad-packages3D> -o libraries/Basic/Basic_3D.ctrllib
+```

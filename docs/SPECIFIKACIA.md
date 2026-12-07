@@ -1,6 +1,6 @@
 # ctrlBOARD: špecifikácia
 
-Verzia dokumentu: 0.9 (december 2026). Dokument sa mení spolu s programom.
+Verzia dokumentu: 0.10 (december 2026). Dokument sa mení spolu s programom.
 
 ## 1. Cieľ
 
@@ -52,7 +52,8 @@ Pribudne (pozri plán): schéma, slepé a pochované prekovy, triedy sietí, dif
 - ctrlBOARD má **vlastný formát knižníc** (`.ctrllib`): puzdrá aj symboly v jednom súbore, jedna súčiastka na riadok.
 - **Polia súčiastky** sú voľné dvojice názov a obsah: výrobca, objednávacie číslo (mpn), dodávateľ, datasheet, popis, parametre, licencia, zdroj. Dajú sa pridávať v okne aj cez MCP. Nová súčiastka v schéme preberie polia svojho symbolu a nesie ich až do kusovníka.
 - **Základná knižnica** vzniká v programe výpočtom a je vždy k dispozícii. Rozmery plôšok sú typické; treba ich overiť podľa datasheetu.
-- **Knižnice výrobcov** sa prevádzajú z ich knižníc pre KiCad nástrojom `convert-kicad` a pribaľujú sa s vyznačeným pôvodom, úpravou a licenciou v poliach každej súčiastky. Teraz: Espressif a Würth Elektronik.
+- **Knižnice výrobcov** sa prevádzajú z ich knižníc pre KiCad nástrojom `convert-kicad` s vyznačeným pôvodom, úpravou a licenciou v poliach každej súčiastky. K programu je pribalených len zopár knižníc (základná, Espressif), aby ostal malý; veľké knižnice sú **balíky knižníc**, ktoré sa sťahujú a inštalujú samostatne (inštalátor pre Windows, zip pre ostatné) do priečinka knižníc používateľa. Prvý balík: Würth Elektronik.
+- **3D modely knižnice** sú v súbore `.ctrlmodels` vedľa knižnice: spoločné vrcholy, 16-bitové súradnice, farby po úsekoch. Model sa číta, až keď sa súčiastka položí na dosku.
 - Z KiCadu sa prenesú vývody a plôšky, kresba symbolov, parametre, skryté vývody a zápis jedného vývodu pre viac plôšok. Pribudne potlač a obrys puzdier a 3D modely.
 - Editor puzdier a symbolov sa bude ovládať podobne, ako sú používatelia zvyknutí z KiCadu.
 
@@ -143,13 +144,13 @@ Teraz:
 - Doska vyzerá ako v skutočnosti: zelená maska, béžová hrana, pocínované plôšky.
 - Súčiastka je jej 3D model zo súboru STEP, s farbami zo súboru. **Súčiastka bez modelu sa v 3D nekreslí** a nevstupuje do kontroly kolízií; nič sa nevymýšľa. Iné formáty modelov (WRL) sa nepoužívajú.
 - STEP číta Open CASCADE. Model sa prevedie na trojuholníky a uloží do knižnice aj do dosky, takže doska sa otvorí aj tam, kde STEP súbor nie je.
-- Základná knižnica má modely z knižnice KiCadu. Würth a Espressif modely zatiaľ nemajú (pozri obmedzenia).
+- Modely majú základná knižnica (z knižnice KiCadu), Espressif a balík Würth Elektronik (zo súborov STEP výrobcov).
 - Mechanické diely, ktoré sa v 2D nezobrazujú a nejdú do výrobných podkladov: kváder, krabička na mieru doske (vanička otvorená zhora) a model zo súboru STEP alebo STL. Dajú sa spriehľadniť.
 - Kóty medzi doskou, súčiastkami a dielmi v osiach X, Y a Z, od stredu, od hrany alebo od vnútra steny krabičky. Kóta vždy ukazuje skutočnú vzdialenosť; keď dostane hodnotu, presunie vec na svojom konci. Doska sa nehýbe nikdy.
 - Kontrola kolízií: telesá súčiastok navzájom, so stenami a dnom krabičky, s trojuholníkmi modelu STL; doska, ktorá sa do krabičky nezmestí.
 - Obraz kreslí program sám, bod po bode, bez grafickej karty: okno, MCP a testy dostanú rovnaký obraz na každom počítači. Agent dostane obrázok PNG.
 
-Ďalej: modely pre knižnice Würth a Espressif, kóty kliknutím na dve hrany, kóty, ktoré držia hodnotu aj pri ďalších zmenách, veko krabičky a otvory v stenách, STEP osadenej dosky pre ctrl3D, obrys dosky a montážne otvory z ctrl3D.
+Ďalej: kóty kliknutím na dve hrany, kóty, ktoré držia hodnotu aj pri ďalších zmenách, veko krabičky a otvory v stenách, STEP osadenej dosky pre ctrl3D, obrys dosky a montážne otvory z ctrl3D.
 
 ## 9. Aplikácia (Qt 6)
 
@@ -183,7 +184,7 @@ Teraz:
 - Autorouter spustený z okna alebo cez MCP beží v hlavnom vlákne: okno počas neho nereaguje.
 - Ručne kreslená cesta nekontroluje pravidlá počas kreslenia; chyby ukáže až Kontrola pravidiel.
 - Kontrola kolízií berie súčiastku ako kváder okolo jej modelu, nie presný tvar.
-- Pribalené knižnice Würth a Espressif ešte nemajú 3D modely: ich súbory STEP majú spolu stovky MB až GB a treba rozhodnúť, ako ich dodávať. Dovtedy sa ich súčiastky v 3D nekreslia, kým im nepriradíš STEP.
+- Balík knižníc sa načíta pri štarte programu; inštalácia balíka priamo z programu (stiahnutie a rozbalenie) zatiaľ nie je.
 - Doska sa pri kontrole kolízií berie ako obdĺžnik okolo obrysu.
 - Kóta sa pridáva cez dialóg, nie kliknutím na hrany, a hodnotu nedrží: po ďalšom presune ukáže novú vzdialenosť.
 - 3D obraz počíta procesor: pri veľkých modeloch STL (státisíce trojuholníkov) bude otáčanie pomalé.

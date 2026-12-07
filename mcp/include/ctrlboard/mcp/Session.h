@@ -8,6 +8,7 @@
 
 #include "ctrlboard/core/BasicLibrary.h"
 #include "ctrlboard/core/Board.h"
+#include "ctrlboard/io/ModelFile.h"
 
 namespace ctrlboard::mcp {
 
@@ -37,6 +38,15 @@ struct Session {
     // Returns how many files were read; files that cannot be read are skipped.
     int loadLibraries(const std::string& folder);
 
+    // The model files (.ctrlmodels) of the loaded libraries. Models are read
+    // from them when a part that names one is placed.
+    std::vector<std::shared_ptr<io::ModelFile>> modelFiles;
+    // The model of this name from the model files, or nothing.
+    std::shared_ptr<const core::Mesh3> findModel(const std::string& name) const;
+    // Reads the model of every part of the board that names one and has
+    // none yet. Called after every edit.
+    void resolveModels();
+
     // Gives every part of the board that has no 3D model the model of the
     // footprint of the same name in the library. Returns how many got one.
     int modelsFromLibrary();
@@ -49,7 +59,8 @@ struct Session {
     // Both return false when there is nothing to undo or redo.
     bool undo();
     bool redo();
-    void notify() const {
+    void notify() {
+        resolveModels();
         if (onChange) {
             onChange();
         }
