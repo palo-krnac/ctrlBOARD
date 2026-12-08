@@ -4,6 +4,10 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ## Nevydané
 
+- Plôšky môžu byť zaoblený obdĺžnik (KiCad `roundrect`): tvar a polomer rohov v editore puzdier (stĺpec Rohy %),
+  v súbore (`shape: roundrect`, `corner_ratio`), v `footprint_define`, pri dovoze z KiCadu (`roundrect_rratio`),
+  v kontrole pravidiel, v kresbe aj v Gerberoch. V dodaných knižniciach má zaoblené rohy 2 143 plôšok podľa
+  zdrojových puzdier KiCadu.
 - Viac monitorov: Zobraziť → Schéma / Doska / Knižnica vo vlastnom okne a 3D vo vlastnom okne (Shift+3). Okno sa
   otvorí na ďalšom voľnom monitore, príkazy a skratky v ňom fungujú, 3D okno sleduje každú zmenu dosky.
   Zavretím sa stránka vráti medzi záložky; Všetky okná späť do jedného.

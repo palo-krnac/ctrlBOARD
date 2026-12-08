@@ -26,7 +26,14 @@ QPointF mm(Point p) { return {toMm(p.x), toMm(p.y)}; }
 
 void drawShape(QPainter& painter, const Shape& shape, const QColor& colour) {
     if (shape.kind == Shape::Kind::Rect) {
-        painter.fillRect(QRectF(mm(shape.a), mm(shape.b)), colour);
+        if (shape.r > 0) {
+            painter.setPen(Qt::NoPen);
+            painter.setBrush(colour);
+            painter.drawRoundedRect(QRectF(mm(shape.a), mm(shape.b)).normalized(), shape.r / 1e6, shape.r / 1e6);
+            painter.setBrush(Qt::NoBrush);
+        } else {
+            painter.fillRect(QRectF(mm(shape.a), mm(shape.b)), colour);
+        }
         return;
     }
     QPen pen(colour, 2 * shape.r / 1e6, Qt::SolidLine, Qt::RoundCap);

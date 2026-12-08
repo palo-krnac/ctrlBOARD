@@ -36,6 +36,7 @@ const char* name(PadShape shape) {
         case PadShape::Circle: return "circle";
         case PadShape::Rect: return "rect";
         case PadShape::Oval: return "oval";
+        case PadShape::RoundRect: return "roundrect";
     }
     return "rect";
 }
@@ -49,6 +50,7 @@ PadShape padShapeOf(const std::string& text) {
     if (text == "circle") return PadShape::Circle;
     if (text == "rect") return PadShape::Rect;
     if (text == "oval") return PadShape::Oval;
+    if (text == "roundrect") return PadShape::RoundRect;
     throw std::runtime_error("Unknown pad shape: " + text);
 }
 
@@ -121,6 +123,7 @@ json footprintJson(const Footprint& footprint, const Board* board, ModelTable* t
                       {"at", point(pad.offset)}, {"size", json::array({pad.width, pad.height})}};
         if (pad.rotation != 0) entry["rotation"] = pad.rotation;
         if (pad.drill != 0) entry["drill"] = pad.drill;
+        if (pad.shape == PadShape::RoundRect) entry["corner_ratio"] = pad.cornerRatio;
         if (board && pad.net > 0) entry["net"] = board->nets[pad.net].name;
         pads.push_back(entry);
     }
@@ -200,6 +203,7 @@ Footprint footprintFrom(const json& j, Board* board, const ModelTable* table = n
         pad.height = entry.at("size").at(1).get<Coord>();
         pad.rotation = entry.value("rotation", 0.0);
         pad.drill = entry.value("drill", Coord{0});
+        pad.cornerRatio = entry.value("corner_ratio", 0.25);
         if (board && entry.contains("net")) pad.net = board->addNet(entry["net"].get<std::string>());
         footprint.pads.push_back(pad);
     }
