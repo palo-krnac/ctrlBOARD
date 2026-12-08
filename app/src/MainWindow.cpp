@@ -14,6 +14,8 @@
 #include <QDialog>
 #include <QDialogButtonBox>
 #include <QDir>
+#include <functional>
+
 #include <QDirIterator>
 #include <QScreen>
 #include <QSettings>
@@ -181,6 +183,7 @@ MainWindow::MainWindow() {
     connect(m_schematic, &SchematicView::sheetRequested, this, &MainWindow::askSheet);
     connect(m_schematic, &SchematicView::sheetPinRequested, this, &MainWindow::askSheetPin);
     connect(m_schematic, &SchematicView::sheetChanged, this, [this] {
+        refreshSheets();
         const QString name = m_schematic->sheetName();
         m_sheetPath->setVisible(!name.isEmpty());
         m_sheetPath->setText(tr("Sheet: <b>%1</b>").arg(name.toHtmlEscaped().replace(QStringLiteral("/"), QStringLiteral(" / "))));
@@ -706,6 +709,21 @@ void MainWindow::buildPanels() {
         return panel;
     };
 
+    // On the left, the sheets of the schematic as a tree: a click opens the sheet.
+    m_sheets = new QTreeWidget(this);
+    m_sheets->setObjectName(QStringLiteral("sheetTree"));
+    m_sheets->setHeaderHidden(true);
+    m_sheets->setMinimumWidth(170);
+    dock(tr("Sheets"), m_sheets, Qt::LeftDockWidgetArea);
+    connect(m_sheets, &QTreeWidget::itemClicked, this, [this](QTreeWidgetItem* item) {
+        std::vector<int> path;
+        for (const QVariant& step : item->data(0, Qt::UserRole).toList()) {
+            path.push_back(step.toInt());
+        }
+        showSchematic();
+        m_schematic->openSheet(path);
+    });
+
     // First column: the eye shows or hides the layer. The selected row is
     // the layer new tracks are drawn on.
     m_layers = new QTreeWidget(this);
@@ -714,7 +732,7 @@ void MainWindow::buildPanels() {
     m_layers->setRootIsDecorated(false);
     m_layers->header()->setSectionResizeMode(0, QHeaderView::ResizeToContents);
     m_layers->header()->setSectionResizeMode(1, QHeaderView::Stretch);
-    dock(tr("Layers"), m_layers, Qt::LeftDockWidgetArea);
+    dock(tr("Layers"), m_layers, Qt::RightDockWidgetArea);
     connect(m_layers, &QTreeWidget::itemClicked, this, [this](QTreeWidgetItem* item, int column) {
         if (column == 0) {
             // The copper layers come first, the drawing layers of the footprints after them.
@@ -830,6 +848,7 @@ void MainWindow::sessionChanged() {
     m_schematic->refresh();
     m_library->refreshList();
     refreshLayers();
+    refreshSheets();
     refreshNets();
     refreshProperties();
     refreshTitle();
@@ -840,6 +859,41 @@ void MainWindow::sessionChanged() {
         m_problems->clear();
         m_problemPlaces.clear();
         m_view->setMarkers({});
+    }
+}
+
+void MainWindow::refreshSheets() {
+    if (!m_sheets) {
+        return;
+    }
+    // The whole tree anew: sheets are few. The one shown is selected.
+    const std::vector<int> shown = m_schematic->sheetPath();
+    m_sheets->clear();
+    QTreeWidgetItem* current = nullptr;
+    const std::function<void(const core::Schematic&, QTreeWidgetItem*, std::vector<int>)> fill =
+        [&](const core::Schematic& sheet, QTreeWidgetItem* item, std::vector<int> path) {
+            QVariantList steps;
+            for (int step : path) {
+                steps << step;
+            }
+            item->setData(0, Qt::UserRole, steps);
+            if (path == shown) {
+                current = item;
+            }
+            for (std::size_t i = 0; i < sheet.boxes.size() && i < sheet.children.size(); ++i) {
+                auto* child = new QTreeWidgetItem(item);
+                child->setText(0, QString::fromStdString(sheet.boxes[i].name));
+                std::vector<int> deeper = path;
+                deeper.push_back(static_cast<int>(i));
+                fill(sheet.children[i], child, deeper);
+            }
+        };
+    auto* top = new QTreeWidgetItem(m_sheets);
+    top->setText(0, QString::fromStdString(m_session.board.name));
+    fill(m_session.board.schematic, top, {});
+    m_sheets->expandAll();
+    if (current) {
+        m_sheets->setCurrentItem(current);
     }
 }
 
@@ -1224,7 +1278,7 @@ void MainWindow::restoreWindow() {
         resize(std::min(1440, room.width() * 9 / 10), std::min(900, room.height() * 9 / 10));
         move(room.center() - rect().center());
     }
-    restoreState(settings.value(QStringLiteral("window/state")).toByteArray(), 1);
+    restoreState(settings.value(QStringLiteral("window/state")).toByteArray(), 2);
 }
 
 void MainWindow::closeEvent(QCloseEvent* event) {
@@ -1232,7 +1286,7 @@ void MainWindow::closeEvent(QCloseEvent* event) {
         // The size of the window and where the panels are, for the next start.
         QSettings settings;
         settings.setValue(QStringLiteral("window/geometry"), saveGeometry());
-        settings.setValue(QStringLiteral("window/state"), saveState(1));
+        settings.setValue(QStringLiteral("window/state"), saveState(2));
         event->accept();
     } else {
         event->ignore();
