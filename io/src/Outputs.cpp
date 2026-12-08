@@ -1,5 +1,7 @@
 #include "ctrlboard/io/Outputs.h"
 
+#include "ctrlboard/core/SchEdit.h"
+
 #include <algorithm>
 #include <cctype>
 #include <cmath>
@@ -572,20 +574,15 @@ std::string renderSchematicSvg(const Schematic& schematic, const DrawingStyle& s
         }
         // A part drawn as a box shows its pin names and numbers; small
         // two-pin parts (resistors, capacitors, diodes) do not need them.
-        const bool box = symbol.symbol.pins.size() > 2 || right - left > 6'000'000;
-        if (symbol.symbol.power) {
-            svg << "<text font-weight=\"bold\" fill=\"" << style.power << "\" text-anchor=\"middle\" x=\"" << X(symbol.position.x) << "\" y=\""
-                << (symbol.symbol.name == "GND" ? number((maxY - static_cast<double>(bottom)) / 1e6 + 1.6) : number((maxY - static_cast<double>(top)) / 1e6 - 0.5))
-                << "\">" << xml(symbol.value) << "</text>\n";
-        } else if (box) {
-            svg << "<text x=\"" << X(left) << "\" y=\"" << number((maxY - static_cast<double>(top)) / 1e6 - 0.6) << "\" font-size=\"1.8\" font-weight=\"bold\" fill=\"" << style.reference << "\">"
-                << xml(symbol.reference) << "</text>\n";
-            svg << "<text x=\"" << X(left) << "\" y=\"" << number((maxY - static_cast<double>(bottom)) / 1e6 + 1.8) << "\">" << xml(symbol.value) << "</text>\n";
+        const SymbolTexts places = symbolTexts(symbol);
+        const bool box = places.box || (!symbol.symbol.power && (symbol.symbol.pins.size() > 2 || right - left > 6'000'000));
+        if (places.hasReference) {
+            svg << "<text x=\"" << X(places.reference.x) << "\" y=\"" << Y(places.reference.y) << "\" font-size=\"1.8\" font-weight=\"bold\" fill=\""
+                << style.reference << "\">" << xml(symbol.reference) << "</text>\n";
+            svg << "<text x=\"" << X(places.value.x) << "\" y=\"" << Y(places.value.y) << "\">" << xml(symbol.value) << "</text>\n";
         } else {
-            svg << "<text x=\"" << number((static_cast<double>(right) - minX) / 1e6 + 0.8) << "\" y=\"" << number((maxY - static_cast<double>(symbol.position.y)) / 1e6 - 0.3)
-                << "\" font-size=\"1.8\" font-weight=\"bold\" fill=\"" << style.reference << "\">" << xml(symbol.reference) << "</text>\n";
-            svg << "<text x=\"" << number((static_cast<double>(right) - minX) / 1e6 + 0.8) << "\" y=\"" << number((maxY - static_cast<double>(symbol.position.y)) / 1e6 + 1.5)
-                << "\">" << xml(symbol.value) << "</text>\n";
+            svg << "<text font-weight=\"bold\" fill=\"" << style.power << "\" text-anchor=\"middle\" x=\"" << X(places.value.x) << "\" y=\""
+                << Y(places.value.y) << "\">" << xml(symbol.value) << "</text>\n";
         }
         if (box) {
             for (const SymbolPin& pin : symbol.symbol.pins) {
@@ -645,22 +642,7 @@ std::string renderSchematicSvg(const Schematic& schematic, const DrawingStyle& s
     for (const SchLabel& label : schematic.labels) {
         // A label on the end of a pin is written away from the symbol, so it
         // does not run into the pin's own texts.
-        int away = -1;  // direction the text goes: 0 right, 90 up, 180 left, 270 down
-        for (const SchSymbol& symbol : schematic.symbols) {
-            for (const SymbolPin& pin : symbol.symbol.pins) {
-                if (pinPosition(symbol, pin) == label.at) {
-                    Point inner = pin.at;
-                    switch (((pin.angle % 360) + 360) % 360) {
-                        case 0: inner.x += kSchematicGrid; break;
-                        case 90: inner.y += kSchematicGrid; break;
-                        case 180: inner.x -= kSchematicGrid; break;
-                        default: inner.y -= kSchematicGrid; break;
-                    }
-                    const Point towards = symbolPoint(symbol, inner);
-                    away = towards.x > label.at.x ? 180 : towards.x < label.at.x ? 0 : towards.y > label.at.y ? 270 : 90;
-                }
-            }
-        }
+        const int away = labelDirection(schematic, label);
         const double x = (static_cast<double>(label.at.x) - minX) / 1e6;
         const double y = (maxY - static_cast<double>(label.at.y)) / 1e6;
         // The name sits on a flag that points at the place it names.

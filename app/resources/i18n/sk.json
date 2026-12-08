@@ -242,7 +242,7 @@
  "Part %1": "Súčiastka %1",
  "The reference is empty or already used.": "Označenie je prázdne alebo už použité.",
  "The schematic has no problems: %1 nets.": "Schéma je bez problémov: %1 sietí.",
- "Wire: click to start, click for each corner. It ends on a pin or a wire, or with a double-click or Esc.": "Vodič: klik začne, ďalší klik urobí roh. Skončí na vývode alebo vodiči, dvojklikom alebo Esc.",
+ "Wire: click to start, click for each corner. It ends on a pin or a wire, or with a double-click or Esc. Space turns the corner, Backspace takes a piece back.": "Vodič: klik začne, ďalší klik urobí roh. Skončí na vývode alebo vodiči, dvojklikom alebo Esc. Medzerník otočí roh, Backspace vráti kus späť.",
  "Net name: click a wire or a pin.": "Meno siete: klikni na vodič alebo vývod.",
  "Click to place the part, R turns it, Esc ends.": "Klik vloží súčiastku, R ju otočí, Esc ukončí.",
  "The schematic is empty. A places a part, W draws a wire, L names a net.": "Schéma je prázdna. A vloží súčiastku, W kreslí vodič, L pomenuje sieť.",

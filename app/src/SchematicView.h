@@ -22,7 +22,8 @@ public:
     enum class Tool { Select, Wire, Bus, Label, Place, Text, NoConnect, Sheet, SheetPin };
 
     struct Selection {
-        enum class Kind { None, Symbol, Wire, Label, Text, NoConnect, Sheet };
+        // Reference and Value are the two texts of a part; their index is the part's.
+        enum class Kind { None, Symbol, Wire, Label, Text, NoConnect, Sheet, Reference, Value };
         Kind kind = Kind::None;
         int index = -1;
         bool operator==(const Selection& other) const { return kind == other.kind && index == other.index; }
@@ -101,19 +102,6 @@ protected:
     void keyPressEvent(QKeyEvent* event) override;
 
 private:
-    // A wire end that sits on a pin of a part and follows it. While the part
-    // is dragged the wire keeps its right angles: a corner wire is added
-    // between the moved end and the end that stays.
-    struct Attached {
-        int wire = 0;
-        bool second = false;  // the b end
-        int symbol = 0;
-        int pin = 0;
-        bool level = true;                 // the wire ran left to right
-        ctrlboard::core::Point fixed;      // where its other end stays
-        bool otherMoves = false;           // the other end is carried along too
-        int corner = -1;                   // the wire added for the corner
-    };
     // What is moved by a drag, with where it started.
     struct Moved {
         Selection item;
@@ -134,10 +122,13 @@ private:
     int boxEdgeAt(ctrlboard::core::Point point) const;
     bool isSelected(Selection item) const;
     bool connectsAt(ctrlboard::core::Point point) const;
-    std::vector<Attached> attachedTo(int symbol) const;
-    void follow(const std::vector<Attached>& attached);
-    void followSquare(std::vector<Attached>& attached);
-    void dropEmptyWires();
+    bool pinUprightAt(ctrlboard::core::Point point) const;
+    std::vector<ctrlboard::core::Point> pinsOf(int symbol) const;
+    // The pins of a part went elsewhere (it was turned or mirrored): what sat on them follows.
+    void repin(int symbol, const std::vector<ctrlboard::core::Point>& before);
+    QRectF labelBox(int label) const;
+    QRectF symbolTextBox(int symbol, bool value) const;
+    void tidy();
     void beginDrag();
     void dragBy(ctrlboard::core::Point delta);
     void selectInside(QRectF box, bool add);
@@ -171,12 +162,22 @@ private:
     bool m_dragMoved = false;
     QPoint m_dragFrom;
     std::vector<Moved> m_dragMovedItems;
-    std::vector<Attached> m_dragAttached;
+    // The wires as they were when the drag began, and what of them goes along.
+    std::vector<ctrlboard::core::SchWire> m_dragWires;
+    std::vector<char> m_dragWhole;
+    std::vector<ctrlboard::core::Point> m_dragAnchors, m_dragFixed;
 
     bool m_wiring = false;
     bool m_wireChanged = false;
     bool m_wireBus = false;
     ctrlboard::core::Point m_wireLast;
+    bool m_wireLevelFirst = true;  // the piece from the last point runs level, then upright
+    struct WireStep {
+        ctrlboard::core::Point from;
+        std::size_t wires = 0;
+        bool levelFirst = true;
+    };
+    std::vector<WireStep> m_wireSteps;  // one for each click, for Backspace
 
     ctrlboard::core::SymbolDef m_placing;
     std::string m_placingValue;

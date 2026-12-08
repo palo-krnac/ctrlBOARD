@@ -64,6 +64,8 @@ struct SchSymbol {
     bool mirror = false;  // mirrored left to right before turning
     bool doNotPlace = false;
     std::map<std::string, std::string> fields;
+    // The reference and the value moved by hand, from where they are written otherwise.
+    Point referenceShift, valueShift;
 };
 
 struct SchWire {
