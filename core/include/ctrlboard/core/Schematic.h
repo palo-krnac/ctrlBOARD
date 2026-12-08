@@ -66,6 +66,7 @@ struct SchSymbol {
     std::map<std::string, std::string> fields;
     // The reference and the value moved by hand, from where they are written otherwise.
     Point referenceShift, valueShift;
+    bool hideReference = false, hideValue = false;  // not written on the sheet
 };
 
 struct SchWire {

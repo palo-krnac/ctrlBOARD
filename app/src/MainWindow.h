@@ -90,6 +90,10 @@ private:
     void askSheetPin(int box, ctrlboard::core::Point at);
     void buildSchematicTools(QToolBar* bar);
     void editSymbol(int index);
+    void editProperties();
+    QWidget* m_boardPage = nullptr;
+    QToolBar* m_boardBar = nullptr;
+    QStringList netNamesOffered() const;
     void checkSchematic();
     void insertEnclosure();
     void insertStl();

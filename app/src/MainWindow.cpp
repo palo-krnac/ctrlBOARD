@@ -55,6 +55,7 @@
 #include "BoardSetup.h"
 #include "FrameEditor.h"
 #include "PartPreview.h"
+#include "Properties.h"
 #include "LibraryEditor.h"
 #include "Icons.h"
 #include "McpHttpServer.h"
@@ -101,7 +102,19 @@ MainWindow::MainWindow() {
     m_schematic = new SchematicView(m_session, this);
     m_tabs = new QTabWidget(this);
     m_tabs->setDocumentMode(true);
-    m_tabs->addTab(m_view, tr("Board"));
+    // The board has its tools down its left side too; they are filled in once the menus exist.
+    m_boardPage = new QWidget(this);
+    auto* boardRow = new QHBoxLayout(m_boardPage);
+    boardRow->setContentsMargins(0, 0, 0, 0);
+    boardRow->setSpacing(0);
+    m_boardBar = new QToolBar(m_boardPage);
+    m_boardBar->setOrientation(Qt::Vertical);
+    m_boardBar->setIconSize(QSize(22, 22));
+    m_boardBar->setMovable(false);
+    m_boardBar->setObjectName(QStringLiteral("boardTools"));
+    boardRow->addWidget(m_boardBar);
+    boardRow->addWidget(m_view, 1);
+    m_tabs->addTab(m_boardPage, tr("Board"));
     // The schematic has its tools down its left side, as schematic editors do.
     m_schematicPage = new QWidget(this);
     auto* schematicRow = new QHBoxLayout(m_schematicPage);
@@ -151,6 +164,7 @@ MainWindow::MainWindow() {
         m_routeTool->setEnabled(onSchematic() || !m_view->is3d());
     });
     connect(m_view, &BoardView::dimensionActivated, this, &MainWindow::editDimension);
+    connect(m_view, &BoardView::itemActivated, this, &MainWindow::editProperties);
     const auto showTool = [this] {
         if (onSchematic()) {
             const SchematicView::Tool tool = m_schematic->tool();
@@ -192,6 +206,7 @@ MainWindow::MainWindow() {
         }
     });
     connect(m_schematic, &SchematicView::symbolActivated, this, &MainWindow::editSymbol);
+    connect(m_schematic, &SchematicView::itemActivated, this, [this](SchematicView::Selection) { editProperties(); });
     connect(m_view, &BoardView::activeLayerChanged, this, [this] {
         if (!m_refreshing) {
             refreshLayers();
@@ -483,6 +498,7 @@ void MainWindow::buildActions() {
     });
     edit->addSeparator();
     // The same keys work on the board and in the schematic.
+    add(edit, nullptr, "brd-properties", tr("Properties..."), QKeySequence(Qt::Key_E), [this] { editProperties(); });
     add(edit, nullptr, "rotate-360", tr("Rotate"), QKeySequence(Qt::Key_R), [this] {
         if (!onLibrary()) {
             onSchematic() ? m_schematic->rotateSelected() : m_view->rotateSelected();
@@ -518,12 +534,12 @@ void MainWindow::buildActions() {
         QMenu* spread = edit->addMenu(tr("Distribute"));
         spread->addAction(tr("Evenly Left to Right"), this, [this, onBoard] { if (onBoard()) m_view->distributeSelected(true); });
         spread->addAction(tr("Evenly Top to Bottom"), this, [this, onBoard] { if (onBoard()) m_view->distributeSelected(false); });
-        add(edit, nullptr, "", tr("Lock / Unlock"), QKeySequence(Qt::Key_L), [this, onBoard] {
+        add(edit, nullptr, "lock", tr("Lock / Unlock"), QKeySequence(Qt::Key_L), [this, onBoard] {
             if (onBoard()) {
                 m_view->toggleLockSelected();
             }
         });
-        add(edit, nullptr, "", tr("Create Array..."), {}, [this, onBoard] {
+        add(edit, nullptr, "brd-array", tr("Create Array..."), {}, [this, onBoard] {
             if (!onBoard() || m_view->selection().kind != BoardView::Selection::Kind::Footprint) {
                 statusBar()->showMessage(tr("Select one footprint on the board first."), 5000);
                 return;
@@ -607,7 +623,7 @@ void MainWindow::buildActions() {
         }
     });
     add(board, nullptr, "layout-grid", tr("Add Copper Pour..."), {}, [this] { addPour(); });
-    add(board, nullptr, "", tr("Add Keepout Area..."), {}, [this] { addKeepout(); });
+    add(board, nullptr, "brd-keepout", tr("Add Keepout Area..."), {}, [this] { addKeepout(); });
     add(board, nullptr, "", tr("Remove Keepout Areas"), {}, [this] {
         if (m_session.board.keepouts.empty()) {
             return;
@@ -619,7 +635,7 @@ void MainWindow::buildActions() {
         }
         m_session.notify();
     });
-    add(board, nullptr, "", tr("Add Teardrops"), {}, [this] {
+    add(board, nullptr, "brd-teardrop", tr("Add Teardrops"), {}, [this] {
         m_session.checkpoint();
         const int ends = core::addTeardrops(m_session.board);
         if (!m_session.board.zones.empty()) {
@@ -658,12 +674,12 @@ void MainWindow::buildActions() {
     });
     // One button turns the board into a solid thing and back.
     m_view3d = add(view, bar, "cube", tr("3D"), QKeySequence(Qt::Key_3), [this] {
-        m_tabs->setCurrentWidget(m_view);
+        m_tabs->setCurrentWidget(m_boardPage);
         m_view->set3d(m_view3d->isChecked());
     });
     m_view3d->setCheckable(true);
     add(view, nullptr, "", tr("2D"), QKeySequence(Qt::Key_2), [this] {
-        m_tabs->setCurrentWidget(m_view);
+        m_tabs->setCurrentWidget(m_boardPage);
         m_view->set3d(false);
     });
     add(view, nullptr, "settings", tr("Appearance..."), {}, [this] { editAppearance(); });
@@ -673,7 +689,7 @@ void MainWindow::buildActions() {
     add(solid, nullptr, "", tr("Insert Model (STEP, STL)..."), {}, [this] { insertStl(); });
     // Two clicks in the 3D view: from what, to what.
     add(solid, bar, "dimensions", tr("Dimension"), QKeySequence(Qt::Key_D), [this] {
-        m_tabs->setCurrentWidget(m_view);
+        m_tabs->setCurrentWidget(m_boardPage);
         m_view->setTool(BoardView::Tool::Dimension);
         m_view->setFocus();
     });
@@ -697,6 +713,22 @@ void MainWindow::buildActions() {
 
     QMenu* help = menuBar()->addMenu(tr("Help"));
     add(help, nullptr, "", tr("About ctrlBOARD"), {}, [this] { about(); });
+
+    // The tools of the board down its left side: the same actions as in the menus.
+    const auto put = [this](std::initializer_list<QString> texts) {
+        for (const QString& text : texts) {
+            for (QAction* action : findChildren<QAction*>()) {
+                if (action->text() == text && !action->icon().isNull()) {
+                    m_boardBar->addAction(action);
+                    break;
+                }
+            }
+        }
+        m_boardBar->addSeparator();
+    };
+    put({tr("Select"), tr("Track / Wire"), tr("Place Part..."), tr("Add Copper Pour..."), tr("Add Keepout Area..."), tr("Add Teardrops"), tr("Dimension")});
+    put({tr("Properties..."), tr("Rotate"), tr("Flip / Mirror"), tr("Lock / Unlock"), tr("Create Array..."), tr("Delete")});
+    put({tr("Update from Schematic"), tr("Autoroute"), tr("Check Rules"), tr("Board Setup..."), tr("3D")});
 }
 
 void MainWindow::buildPanels() {
@@ -1272,11 +1304,13 @@ bool MainWindow::saveAs() {
 void MainWindow::restoreWindow() {
     // As it was left; the first time, most of the screen it opens on.
     QSettings settings;
-    const QByteArray geometry = settings.value(QStringLiteral("window/geometry")).toByteArray();
+    const QByteArray geometry = settings.value(QStringLiteral("window/geometry2")).toByteArray();
     if (geometry.isEmpty() || !restoreGeometry(geometry)) {
+        // The first time it fills the screen; made smaller, it comes back that size.
         const QRect room = screen() ? screen()->availableGeometry() : QRect(0, 0, 1440, 900);
         resize(std::min(1440, room.width() * 9 / 10), std::min(900, room.height() * 9 / 10));
         move(room.center() - rect().center());
+        setWindowState(windowState() | Qt::WindowMaximized);
     }
     restoreState(settings.value(QStringLiteral("window/state")).toByteArray(), 2);
 }
@@ -1285,7 +1319,7 @@ void MainWindow::closeEvent(QCloseEvent* event) {
     if (confirmDiscard()) {
         // The size of the window and where the panels are, for the next start.
         QSettings settings;
-        settings.setValue(QStringLiteral("window/geometry"), saveGeometry());
+        settings.setValue(QStringLiteral("window/geometry2"), saveGeometry());
         settings.setValue(QStringLiteral("window/state"), saveState(2));
         event->accept();
     } else {
@@ -1379,7 +1413,7 @@ void MainWindow::updateBoardFromSchematic() {
         core::fillZones(m_session.board);
     }
     m_session.notify();
-    m_tabs->setCurrentWidget(m_view);
+    m_tabs->setCurrentWidget(m_boardPage);
     m_view->fit();
     QStringList lines;
     for (const std::string& line : report.missing) {
@@ -2013,7 +2047,7 @@ void MainWindow::placeSymbol() {
     m_schematic->setFocus();
 }
 
-void MainWindow::askLabel(core::Point at) {
+QStringList MainWindow::netNamesOffered() const {
     // Names already in the schematic come first: joining a net is the usual case.
     QStringList names;
     const auto offer = [&](const std::string& text) {
@@ -2040,6 +2074,11 @@ void MainWindow::askLabel(core::Point at) {
             offer(symbol.value);
         }
     }
+    return names;
+}
+
+void MainWindow::askLabel(core::Point at) {
+    const QStringList names = netNamesOffered();
     bool ok = false;
     const QString name = QInputDialog::getItem(this, tr("Net Name"), tr("Name of the net:"), names, -1, true, &ok).trimmed();
     if (ok && !name.isEmpty()) {
@@ -2048,54 +2087,35 @@ void MainWindow::askLabel(core::Point at) {
 }
 
 void MainWindow::editSymbol(int index) {
-    core::Schematic& schematic = m_schematic->sheet();
-    if (index < 0 || index >= static_cast<int>(schematic.symbols.size())) {
+    properties::editSymbol(this, m_session, m_schematic->sheet(), index);
+}
+
+// The window with everything about the one thing that is selected.
+void MainWindow::editProperties() {
+    if (onSchematic()) {
+        const SchematicView::Selection picked = m_schematic->selection();
+        core::Schematic& sheet = m_schematic->sheet();
+        switch (picked.kind) {
+            case SchematicView::Selection::Kind::Symbol: properties::editSymbol(this, m_session, sheet, picked.index); break;
+            case SchematicView::Selection::Kind::Reference:
+            case SchematicView::Selection::Kind::Value: properties::editSymbol(this, m_session, sheet, picked.index, properties::Texts); break;
+            case SchematicView::Selection::Kind::Label: properties::editLabel(this, m_session, sheet, picked.index, netNamesOffered()); break;
+            case SchematicView::Selection::Kind::Text: properties::editText(this, m_session, sheet, picked.index); break;
+            case SchematicView::Selection::Kind::Wire: properties::editWire(this, m_session, sheet, picked.index); break;
+            default: statusBar()->showMessage(tr("Select one thing to see its properties."), 4000); break;
+        }
         return;
     }
-    const core::SchSymbol& part = schematic.symbols[index];
-    QDialog dialog(this);
-    dialog.setWindowTitle(tr("Part %1").arg(QString::fromStdString(part.reference)));
-    auto* form = new QFormLayout(&dialog);
-    auto* reference = new QLineEdit(QString::fromStdString(part.reference), &dialog);
-    auto* value = new QLineEdit(QString::fromStdString(part.value), &dialog);
-    auto* footprint = new QComboBox(&dialog);
-    footprint->setEditable(true);
-    footprint->setInsertPolicy(QComboBox::NoInsert);
-    footprint->setMinimumWidth(320);
-    for (const auto& [name, entry] : m_session.library) {
-        footprint->addItem(QString::fromStdString(name));
-    }
-    footprint->setCurrentText(QString::fromStdString(part.footprint));
-    auto* skip = new QCheckBox(tr("Do not place"), &dialog);
-    skip->setChecked(part.doNotPlace);
-    form->addRow(tr("Reference"), reference);
-    form->addRow(part.symbol.power ? tr("Net") : tr("Value"), value);
-    if (!part.symbol.power) {
-        form->addRow(tr("Footprint"), footprint);
-        form->addRow(skip);
-    }
-    auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
-    form->addRow(buttons);
-    connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
-    connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
-    if (dialog.exec() != QDialog::Accepted) {
+    if (onLibrary()) {
         return;
     }
-    const std::string name = reference->text().trimmed().toStdString();
-    const int other = schematic.findSymbol(name);
-    if (name.empty() || (!part.symbol.power && other >= 0 && other != index)) {
-        QMessageBox::warning(this, dialog.windowTitle(), tr("The reference is empty or already used."));
-        return;
+    const BoardView::Selection picked = m_view->selection();
+    switch (picked.kind) {
+        case BoardView::Selection::Kind::Footprint: properties::editFootprint(this, m_session, picked.index); break;
+        case BoardView::Selection::Kind::Track: properties::editTrack(this, m_session, picked.index); break;
+        case BoardView::Selection::Kind::Via: properties::editVia(this, m_session, picked.index); break;
+        default: statusBar()->showMessage(tr("Select one thing to see its properties."), 4000); break;
     }
-    m_session.checkpoint();
-    core::SchSymbol& changed = schematic.symbols[index];
-    changed.reference = name;
-    changed.value = value->text().trimmed().toStdString();
-    if (!changed.symbol.power) {
-        changed.footprint = footprint->currentText().trimmed().toStdString();
-        changed.doNotPlace = skip->isChecked();
-    }
-    m_session.notify();
 }
 
 void MainWindow::checkSchematic() {
