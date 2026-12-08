@@ -195,9 +195,10 @@
       -1600000,
       0
      ],
+     "corner_ratio": 0.2272727273,
      "name": "1",
      "net": "GND",
-     "shape": "rect",
+     "shape": "roundrect",
      "size": [
       1200000,
       1200000
@@ -209,9 +210,10 @@
       1600000,
       0
      ],
+     "corner_ratio": 0.2272727273,
      "name": "2",
      "net": "VIN",
-     "shape": "rect",
+     "shape": "roundrect",
      "size": [
       1200000,
       1200000
@@ -344,9 +346,10 @@
       -1475000,
       0
      ],
+     "corner_ratio": 0.217391,
      "name": "1",
      "net": "Net-(C1-1)",
-     "shape": "rect",
+     "shape": "roundrect",
      "size": [
       1150000,
       1800000
@@ -358,9 +361,10 @@
       1475000,
       0
      ],
+     "corner_ratio": 0.217391,
      "name": "2",
      "net": "GND",
-     "shape": "rect",
+     "shape": "roundrect",
      "size": [
       1150000,
       1800000
@@ -475,9 +479,10 @@
       -775000,
       0
      ],
+     "corner_ratio": 0.25,
      "name": "1",
      "net": "Net-(C1-1)",
-     "shape": "rect",
+     "shape": "roundrect",
      "size": [
       900000,
       950000
@@ -489,9 +494,10 @@
       775000,
       0
      ],
+     "corner_ratio": 0.25,
      "name": "2",
      "net": "GND",
-     "shape": "rect",
+     "shape": "roundrect",
      "size": [
       900000,
       950000
@@ -606,9 +612,10 @@
       -480000,
       0
      ],
+     "corner_ratio": 0.25,
      "name": "1",
      "net": "Net-(C1-1)",
-     "shape": "rect",
+     "shape": "roundrect",
      "size": [
       560000,
       620000
@@ -620,9 +627,10 @@
       480000,
       0
      ],
+     "corner_ratio": 0.25,
      "name": "2",
      "net": "Net-(R1-2)",
-     "shape": "rect",
+     "shape": "roundrect",
      "size": [
       560000,
       620000
@@ -737,9 +745,10 @@
       -480000,
       0
      ],
+     "corner_ratio": 0.25,
      "name": "1",
      "net": "Net-(R1-2)",
-     "shape": "rect",
+     "shape": "roundrect",
      "size": [
       560000,
       620000
@@ -751,9 +760,10 @@
       480000,
       0
      ],
+     "corner_ratio": 0.25,
      "name": "2",
      "net": "GND",
-     "shape": "rect",
+     "shape": "roundrect",
      "size": [
       560000,
       620000
@@ -946,9 +956,10 @@
       -1137500,
       950000
      ],
+     "corner_ratio": 0.25,
      "name": "1",
      "net": "Net-(C3-1)",
-     "shape": "rect",
+     "shape": "roundrect",
      "size": [
       1325000,
       600000
@@ -960,9 +971,10 @@
       -1137500,
       0
      ],
+     "corner_ratio": 0.25,
      "name": "2",
      "net": "GND",
-     "shape": "rect",
+     "shape": "roundrect",
      "size": [
       1325000,
       600000
@@ -974,9 +986,10 @@
       -1137500,
       -950000
      ],
+     "corner_ratio": 0.25,
      "name": "3",
      "net": "Net-(C4-2)",
-     "shape": "rect",
+     "shape": "roundrect",
      "size": [
       1325000,
       600000
@@ -988,9 +1001,10 @@
       1137500,
       -950000
      ],
+     "corner_ratio": 0.25,
      "name": "4",
      "net": "Net-(R1-2)",
-     "shape": "rect",
+     "shape": "roundrect",
      "size": [
       1325000,
       600000
@@ -1002,9 +1016,10 @@
       1137500,
       0
      ],
+     "corner_ratio": 0.25,
      "name": "5",
      "net": "Net-(C1-1)",
-     "shape": "rect",
+     "shape": "roundrect",
      "size": [
       1325000,
       600000
@@ -1016,9 +1031,10 @@
       1137500,
       950000
      ],
+     "corner_ratio": 0.25,
      "name": "6",
      "net": "Net-(C3-2)",
-     "shape": "rect",
+     "shape": "roundrect",
      "size": [
       1325000,
       600000
@@ -1133,9 +1149,10 @@
       -480000,
       0
      ],
+     "corner_ratio": 0.25,
      "name": "1",
      "net": "Net-(C3-1)",
-     "shape": "rect",
+     "shape": "roundrect",
      "size": [
       560000,
       620000
@@ -1147,9 +1164,10 @@
       480000,
       0
      ],
+     "corner_ratio": 0.25,
      "name": "2",
      "net": "Net-(C3-2)",
-     "shape": "rect",
+     "shape": "roundrect",
      "size": [
       560000,
       620000
@@ -1282,9 +1300,10 @@
       -1850000,
       0
      ],
+     "corner_ratio": 0.166667,
      "name": "1",
      "net": "Net-(C3-2)",
-     "shape": "rect",
+     "shape": "roundrect",
      "size": [
       1500000,
       2500000
@@ -1296,9 +1315,10 @@
       1850000,
       0
      ],
+     "corner_ratio": 0.166667,
      "name": "2",
      "net": "+3V3",
-     "shape": "rect",
+     "shape": "roundrect",
      "size": [
       1500000,
       2500000
@@ -1413,9 +1433,10 @@
       -480000,
       0
      ],
+     "corner_ratio": 0.25,
      "name": "1",
      "net": "+3V3",
-     "shape": "rect",
+     "shape": "roundrect",
      "size": [
       560000,
       620000
@@ -1427,9 +1448,10 @@
       480000,
       0
      ],
+     "corner_ratio": 0.25,
      "name": "2",
      "net": "Net-(C4-2)",
-     "shape": "rect",
+     "shape": "roundrect",
      "size": [
       560000,
       620000
@@ -1544,9 +1566,10 @@
       -480000,
       0
      ],
+     "corner_ratio": 0.25,
      "name": "1",
      "net": "Net-(C4-2)",
-     "shape": "rect",
+     "shape": "roundrect",
      "size": [
       560000,
       620000
@@ -1558,9 +1581,10 @@
       480000,
       0
      ],
+     "corner_ratio": 0.25,
      "name": "2",
      "net": "GND",
-     "shape": "rect",
+     "shape": "roundrect",
      "size": [
       560000,
       620000
@@ -1675,9 +1699,10 @@
       -480000,
       0
      ],
+     "corner_ratio": 0.25,
      "name": "1",
      "net": "+3V3",
-     "shape": "rect",
+     "shape": "roundrect",
      "size": [
       560000,
       620000
@@ -1689,9 +1714,10 @@
       480000,
       0
      ],
+     "corner_ratio": 0.25,
      "name": "2",
      "net": "Net-(C4-2)",
-     "shape": "rect",
+     "shape": "roundrect",
      "size": [
       560000,
       620000
@@ -1806,9 +1832,10 @@
       -950000,
       0
      ],
+     "corner_ratio": 0.25,
      "name": "1",
      "net": "+3V3",
-     "shape": "rect",
+     "shape": "roundrect",
      "size": [
       1000000,
       1450000
@@ -1820,9 +1847,10 @@
       950000,
       0
      ],
+     "corner_ratio": 0.25,
      "name": "2",
      "net": "GND",
-     "shape": "rect",
+     "shape": "roundrect",
      "size": [
       1000000,
       1450000
@@ -1937,9 +1965,10 @@
       -950000,
       0
      ],
+     "corner_ratio": 0.25,
      "name": "1",
      "net": "+3V3",
-     "shape": "rect",
+     "shape": "roundrect",
      "size": [
       1000000,
       1450000
@@ -1951,9 +1980,10 @@
       950000,
       0
      ],
+     "corner_ratio": 0.25,
      "name": "2",
      "net": "GND",
-     "shape": "rect",
+     "shape": "roundrect",
      "size": [
       1000000,
       1450000
@@ -2068,9 +2098,10 @@
       -480000,
       0
      ],
+     "corner_ratio": 0.25,
      "name": "1",
      "net": "+3V3",
-     "shape": "rect",
+     "shape": "roundrect",
      "size": [
       560000,
       620000
@@ -2082,9 +2113,10 @@
       480000,
       0
      ],
+     "corner_ratio": 0.25,
      "name": "2",
      "net": "Net-(LED1-2)",
-     "shape": "rect",
+     "shape": "roundrect",
      "size": [
       560000,
       620000
@@ -2420,9 +2452,10 @@
       -3200000,
       3680000
      ],
+     "corner_ratio": 0.25,
      "name": "A1",
      "net": "GND",
-     "shape": "rect",
+     "shape": "roundrect",
      "size": [
       600000,
       1150000
@@ -2434,9 +2467,10 @@
       -2400000,
       3680000
      ],
+     "corner_ratio": 0.25,
      "name": "A4",
      "net": "VBUS",
-     "shape": "rect",
+     "shape": "roundrect",
      "size": [
       600000,
       1150000
@@ -2448,9 +2482,10 @@
       -1250000,
       3680000
      ],
+     "corner_ratio": 0.25,
      "name": "A5",
      "net": "Net-(J1-A5)",
-     "shape": "rect",
+     "shape": "roundrect",
      "size": [
       300000,
       1150000
@@ -2462,9 +2497,10 @@
       -250000,
       3680000
      ],
+     "corner_ratio": 0.25,
      "name": "A6",
      "net": "USB_DP",
-     "shape": "rect",
+     "shape": "roundrect",
      "size": [
       300000,
       1150000
@@ -2476,9 +2512,10 @@
       250000,
       3680000
      ],
+     "corner_ratio": 0.25,
      "name": "A7",
      "net": "USB_DM",
-     "shape": "rect",
+     "shape": "roundrect",
      "size": [
       300000,
       1150000
@@ -2490,8 +2527,9 @@
       1250000,
       3680000
      ],
+     "corner_ratio": 0.25,
      "name": "A8",
-     "shape": "rect",
+     "shape": "roundrect",
      "size": [
       300000,
       1150000
@@ -2503,9 +2541,10 @@
       2400000,
       3680000
      ],
+     "corner_ratio": 0.25,
      "name": "A9",
      "net": "VBUS",
-     "shape": "rect",
+     "shape": "roundrect",
      "size": [
       600000,
       1150000
@@ -2517,9 +2556,10 @@
       3200000,
       3680000
      ],
+     "corner_ratio": 0.25,
      "name": "A12",
      "net": "GND",
-     "shape": "rect",
+     "shape": "roundrect",
      "size": [
       600000,
       1150000
@@ -2531,9 +2571,10 @@
       3200000,
       3680000
      ],
+     "corner_ratio": 0.25,
      "name": "B1",
      "net": "GND",
-     "shape": "rect",
+     "shape": "roundrect",
      "size": [
       600000,
       1150000
@@ -2545,9 +2586,10 @@
       2400000,
       3680000
      ],
+     "corner_ratio": 0.25,
      "name": "B4",
      "net": "VBUS",
-     "shape": "rect",
+     "shape": "roundrect",
      "size": [
       600000,
       1150000
@@ -2559,9 +2601,10 @@
       1750000,
       3680000
      ],
+     "corner_ratio": 0.25,
      "name": "B5",
      "net": "Net-(J1-B5)",
-     "shape": "rect",
+     "shape": "roundrect",
      "size": [
       300000,
       1150000
@@ -2573,9 +2616,10 @@
       750000,
       3680000
      ],
+     "corner_ratio": 0.25,
      "name": "B6",
      "net": "USB_DP",
-     "shape": "rect",
+     "shape": "roundrect",
      "size": [
       300000,
       1150000
@@ -2587,9 +2631,10 @@
       -750000,
       3680000
      ],
+     "corner_ratio": 0.25,
      "name": "B7",
      "net": "USB_DM",
-     "shape": "rect",
+     "shape": "roundrect",
      "size": [
       300000,
       1150000
@@ -2601,8 +2646,9 @@
       -1750000,
       3680000
      ],
+     "corner_ratio": 0.25,
      "name": "B8",
-     "shape": "rect",
+     "shape": "roundrect",
      "size": [
       300000,
       1150000
@@ -2614,9 +2660,10 @@
       -2400000,
       3680000
      ],
+     "corner_ratio": 0.25,
      "name": "B9",
      "net": "VBUS",
-     "shape": "rect",
+     "shape": "roundrect",
      "size": [
       600000,
       1150000
@@ -2628,9 +2675,10 @@
       -3200000,
       3680000
      ],
+     "corner_ratio": 0.25,
      "name": "B12",
      "net": "GND",
-     "shape": "rect",
+     "shape": "roundrect",
      "size": [
       600000,
       1150000
@@ -2805,9 +2853,10 @@
       -950000,
       0
      ],
+     "corner_ratio": 0.25,
      "name": "1",
      "net": "VBUS",
-     "shape": "rect",
+     "shape": "roundrect",
      "size": [
       1000000,
       1450000
@@ -2819,9 +2868,10 @@
       950000,
       0
      ],
+     "corner_ratio": 0.25,
      "name": "2",
      "net": "GND",
-     "shape": "rect",
+     "shape": "roundrect",
      "size": [
       1000000,
       1450000
@@ -2936,9 +2986,10 @@
       -480000,
       0
      ],
+     "corner_ratio": 0.25,
      "name": "1",
      "net": "Net-(J1-A5)",
-     "shape": "rect",
+     "shape": "roundrect",
      "size": [
       560000,
       620000
@@ -2950,9 +3001,10 @@
       480000,
       0
      ],
+     "corner_ratio": 0.25,
      "name": "2",
      "net": "GND",
-     "shape": "rect",
+     "shape": "roundrect",
      "size": [
       560000,
       620000
@@ -3067,9 +3119,10 @@
       -480000,
       0
      ],
+     "corner_ratio": 0.25,
      "name": "1",
      "net": "Net-(J1-B5)",
-     "shape": "rect",
+     "shape": "roundrect",
      "size": [
       560000,
       620000
@@ -3081,9 +3134,10 @@
       480000,
       0
      ],
+     "corner_ratio": 0.25,
      "name": "2",
      "net": "GND",
-     "shape": "rect",
+     "shape": "roundrect",
      "size": [
       560000,
       620000
@@ -3198,9 +3252,10 @@
       -480000,
       0
      ],
+     "corner_ratio": 0.25,
      "name": "1",
      "net": "Net-(C8-1)",
-     "shape": "rect",
+     "shape": "roundrect",
      "size": [
       560000,
       620000
@@ -3212,9 +3267,10 @@
       480000,
       0
      ],
+     "corner_ratio": 0.25,
      "name": "2",
      "net": "GND",
-     "shape": "rect",
+     "shape": "roundrect",
      "size": [
       560000,
       620000
@@ -3329,9 +3385,10 @@
       -480000,
       0
      ],
+     "corner_ratio": 0.25,
      "name": "1",
      "net": "Net-(C8-1)",
-     "shape": "rect",
+     "shape": "roundrect",
      "size": [
       560000,
       620000
@@ -3343,9 +3400,10 @@
       480000,
       0
      ],
+     "corner_ratio": 0.25,
      "name": "2",
      "net": "GND",
-     "shape": "rect",
+     "shape": "roundrect",
      "size": [
       560000,
       620000
@@ -4461,9 +4519,10 @@
       -480000,
       0
      ],
+     "corner_ratio": 0.25,
      "name": "1",
      "net": "+3V3",
-     "shape": "rect",
+     "shape": "roundrect",
      "size": [
       560000,
       620000
@@ -4475,9 +4534,10 @@
       480000,
       0
      ],
+     "corner_ratio": 0.25,
      "name": "2",
      "net": "GND",
-     "shape": "rect",
+     "shape": "roundrect",
      "size": [
       560000,
       620000
@@ -4592,9 +4652,10 @@
       -480000,
       0
      ],
+     "corner_ratio": 0.25,
      "name": "1",
      "net": "+3V3",
-     "shape": "rect",
+     "shape": "roundrect",
      "size": [
       560000,
       620000
@@ -4606,9 +4667,10 @@
       480000,
       0
      ],
+     "corner_ratio": 0.25,
      "name": "2",
      "net": "GND",
-     "shape": "rect",
+     "shape": "roundrect",
      "size": [
       560000,
       620000
@@ -4723,9 +4785,10 @@
       -480000,
       0
      ],
+     "corner_ratio": 0.25,
      "name": "1",
      "net": "+3V3",
-     "shape": "rect",
+     "shape": "roundrect",
      "size": [
       560000,
       620000
@@ -4737,9 +4800,10 @@
       480000,
       0
      ],
+     "corner_ratio": 0.25,
      "name": "2",
      "net": "GND",
-     "shape": "rect",
+     "shape": "roundrect",
      "size": [
       560000,
       620000
@@ -4854,9 +4918,10 @@
       -480000,
       0
      ],
+     "corner_ratio": 0.25,
      "name": "1",
      "net": "+3V3",
-     "shape": "rect",
+     "shape": "roundrect",
      "size": [
       560000,
       620000
@@ -4868,9 +4933,10 @@
       480000,
       0
      ],
+     "corner_ratio": 0.25,
      "name": "2",
      "net": "GND",
-     "shape": "rect",
+     "shape": "roundrect",
      "size": [
       560000,
       620000
@@ -4985,9 +5051,10 @@
       -480000,
       0
      ],
+     "corner_ratio": 0.25,
      "name": "1",
      "net": "+3V3",
-     "shape": "rect",
+     "shape": "roundrect",
      "size": [
       560000,
       620000
@@ -4999,9 +5066,10 @@
       480000,
       0
      ],
+     "corner_ratio": 0.25,
      "name": "2",
      "net": "GND",
-     "shape": "rect",
+     "shape": "roundrect",
      "size": [
       560000,
       620000
@@ -5116,9 +5184,10 @@
       -480000,
       0
      ],
+     "corner_ratio": 0.25,
      "name": "1",
      "net": "Net-(C14-1)",
-     "shape": "rect",
+     "shape": "roundrect",
      "size": [
       560000,
       620000
@@ -5130,9 +5199,10 @@
       480000,
       0
      ],
+     "corner_ratio": 0.25,
      "name": "2",
      "net": "GND",
-     "shape": "rect",
+     "shape": "roundrect",
      "size": [
       560000,
       620000
@@ -5247,9 +5317,10 @@
       -480000,
       0
      ],
+     "corner_ratio": 0.25,
      "name": "1",
      "net": "Net-(C14-1)",
-     "shape": "rect",
+     "shape": "roundrect",
      "size": [
       560000,
       620000
@@ -5261,9 +5332,10 @@
       480000,
       0
      ],
+     "corner_ratio": 0.25,
      "name": "2",
      "net": "GND",
-     "shape": "rect",
+     "shape": "roundrect",
      "size": [
       560000,
       620000
@@ -5531,9 +5603,10 @@
       -480000,
       0
      ],
+     "corner_ratio": 0.25,
      "name": "1",
      "net": "Net-(C16-1)",
-     "shape": "rect",
+     "shape": "roundrect",
      "size": [
       560000,
       620000
@@ -5545,9 +5618,10 @@
       480000,
       0
      ],
+     "corner_ratio": 0.25,
      "name": "2",
      "net": "GND",
-     "shape": "rect",
+     "shape": "roundrect",
      "size": [
       560000,
       620000
@@ -5662,9 +5736,10 @@
       -480000,
       0
      ],
+     "corner_ratio": 0.25,
      "name": "1",
      "net": "Net-(C17-1)",
-     "shape": "rect",
+     "shape": "roundrect",
      "size": [
       560000,
       620000
@@ -5676,9 +5751,10 @@
       480000,
       0
      ],
+     "corner_ratio": 0.25,
      "name": "2",
      "net": "GND",
-     "shape": "rect",
+     "shape": "roundrect",
      "size": [
       560000,
       620000
@@ -5946,9 +6022,10 @@
       -480000,
       0
      ],
+     "corner_ratio": 0.25,
      "name": "1",
      "net": "Net-(C18-1)",
-     "shape": "rect",
+     "shape": "roundrect",
      "size": [
       560000,
       620000
@@ -5960,9 +6037,10 @@
       480000,
       0
      ],
+     "corner_ratio": 0.25,
      "name": "2",
      "net": "GND",
-     "shape": "rect",
+     "shape": "roundrect",
      "size": [
       560000,
       620000
@@ -6385,9 +6463,10 @@
       -1530000,
       0
      ],
+     "corner_ratio": 0.25,
      "name": "1",
      "net": "Net-(C18-1)",
-     "shape": "rect",
+     "shape": "roundrect",
      "size": [
       1050000,
       1000000
@@ -6399,9 +6478,10 @@
       -5000,
       1475000
      ],
+     "corner_ratio": 0.2380952381,
      "name": "2",
      "net": "GND",
-     "shape": "rect",
+     "shape": "roundrect",
      "size": [
       2200000,
       1050000
@@ -6413,9 +6493,10 @@
       -5000,
       -1475000
      ],
+     "corner_ratio": 0.2380952381,
      "name": "2",
      "net": "GND",
-     "shape": "rect",
+     "shape": "roundrect",
      "size": [
       2200000,
       1050000
@@ -6683,9 +6764,10 @@
       -480000,
       0
      ],
+     "corner_ratio": 0.25,
      "name": "1",
      "net": "Net-(C19-1)",
-     "shape": "rect",
+     "shape": "roundrect",
      "size": [
       560000,
       620000
@@ -6697,9 +6779,10 @@
       480000,
       0
      ],
+     "corner_ratio": 0.25,
      "name": "2",
      "net": "GND",
-     "shape": "rect",
+     "shape": "roundrect",
      "size": [
       560000,
       620000
@@ -6814,9 +6897,10 @@
       -480000,
       0
      ],
+     "corner_ratio": 0.25,
      "name": "1",
      "net": "Net-(C20-1)",
-     "shape": "rect",
+     "shape": "roundrect",
      "size": [
       560000,
       620000
@@ -6828,9 +6912,10 @@
       480000,
       0
      ],
+     "corner_ratio": 0.25,
      "name": "2",
      "net": "GND",
-     "shape": "rect",
+     "shape": "roundrect",
      "size": [
       560000,
       620000
@@ -6945,9 +7030,10 @@
       -480000,
       0
      ],
+     "corner_ratio": 0.25,
      "name": "1",
      "net": "Net-(R9-1)",
-     "shape": "rect",
+     "shape": "roundrect",
      "size": [
       560000,
       620000
@@ -6959,9 +7045,10 @@
       480000,
       0
      ],
+     "corner_ratio": 0.25,
      "name": "2",
      "net": "IO43",
-     "shape": "rect",
+     "shape": "roundrect",
      "size": [
       560000,
       620000
@@ -7076,9 +7163,10 @@
       -480000,
       0
      ],
+     "corner_ratio": 0.25,
      "name": "1",
      "net": "Net-(R10-1)",
-     "shape": "rect",
+     "shape": "roundrect",
      "size": [
       560000,
       620000
@@ -7090,9 +7178,10 @@
       480000,
       0
      ],
+     "corner_ratio": 0.25,
      "name": "2",
      "net": "Net-(LED2-2)",
-     "shape": "rect",
+     "shape": "roundrect",
      "size": [
       560000,
       620000
@@ -7380,9 +7469,10 @@
       -480000,
       0
      ],
+     "corner_ratio": 0.25,
      "name": "1",
      "net": "+3V3",
-     "shape": "rect",
+     "shape": "roundrect",
      "size": [
       560000,
       620000
@@ -7394,9 +7484,10 @@
       480000,
       0
      ],
+     "corner_ratio": 0.25,
      "name": "2",
      "net": "RESET",
-     "shape": "rect",
+     "shape": "roundrect",
      "size": [
       560000,
       620000
@@ -7511,9 +7602,10 @@
       -480000,
       0
      ],
+     "corner_ratio": 0.25,
      "name": "1",
      "net": "RESET",
-     "shape": "rect",
+     "shape": "roundrect",
      "size": [
       560000,
       620000
@@ -7525,9 +7617,10 @@
       480000,
       0
      ],
+     "corner_ratio": 0.25,
      "name": "2",
      "net": "GND",
-     "shape": "rect",
+     "shape": "roundrect",
      "size": [
       560000,
       620000
@@ -7795,9 +7888,10 @@
       -480000,
       0
      ],
+     "corner_ratio": 0.25,
      "name": "1",
      "net": "BOOT",
-     "shape": "rect",
+     "shape": "roundrect",
      "size": [
       560000,
       620000
@@ -7809,9 +7903,10 @@
       480000,
       0
      ],
+     "corner_ratio": 0.25,
      "name": "2",
      "net": "GND",
-     "shape": "rect",
+     "shape": "roundrect",
      "size": [
       560000,
       620000
@@ -8736,9 +8831,10 @@
       -480000,
       0
      ],
+     "corner_ratio": 0.25,
      "name": "1",
      "net": "Net-(C23-1)",
-     "shape": "rect",
+     "shape": "roundrect",
      "size": [
       560000,
       620000
@@ -8750,9 +8846,10 @@
       480000,
       0
      ],
+     "corner_ratio": 0.25,
      "name": "2",
      "net": "GND",
-     "shape": "rect",
+     "shape": "roundrect",
      "size": [
       560000,
       620000
@@ -8867,9 +8964,10 @@
       -480000,
       0
      ],
+     "corner_ratio": 0.25,
      "name": "1",
      "net": "Net-(C24-1)",
-     "shape": "rect",
+     "shape": "roundrect",
      "size": [
       560000,
       620000
@@ -8881,9 +8979,10 @@
       480000,
       0
      ],
+     "corner_ratio": 0.25,
      "name": "2",
      "net": "GND",
-     "shape": "rect",
+     "shape": "roundrect",
      "size": [
       560000,
       620000
@@ -8998,9 +9097,10 @@
       -480000,
       0
      ],
+     "corner_ratio": 0.25,
      "name": "1",
      "net": "Net-(C25-1)",
-     "shape": "rect",
+     "shape": "roundrect",
      "size": [
       560000,
       620000
@@ -9012,9 +9112,10 @@
       480000,
       0
      ],
+     "corner_ratio": 0.25,
      "name": "2",
      "net": "GND",
-     "shape": "rect",
+     "shape": "roundrect",
      "size": [
       560000,
       620000
@@ -9129,9 +9230,10 @@
       -480000,
       0
      ],
+     "corner_ratio": 0.25,
      "name": "1",
      "net": "+3V3",
-     "shape": "rect",
+     "shape": "roundrect",
      "size": [
       560000,
       620000
@@ -9143,9 +9245,10 @@
       480000,
       0
      ],
+     "corner_ratio": 0.25,
      "name": "2",
      "net": "GND",
-     "shape": "rect",
+     "shape": "roundrect",
      "size": [
       560000,
       620000
@@ -9260,9 +9363,10 @@
       -480000,
       0
      ],
+     "corner_ratio": 0.25,
      "name": "1",
      "net": "+3V3",
-     "shape": "rect",
+     "shape": "roundrect",
      "size": [
       560000,
       620000
@@ -9274,9 +9378,10 @@
       480000,
       0
      ],
+     "corner_ratio": 0.25,
      "name": "2",
      "net": "GND",
-     "shape": "rect",
+     "shape": "roundrect",
      "size": [
       560000,
       620000
@@ -9391,9 +9496,10 @@
       -480000,
       0
      ],
+     "corner_ratio": 0.25,
      "name": "1",
      "net": "+3V3",
-     "shape": "rect",
+     "shape": "roundrect",
      "size": [
       560000,
       620000
@@ -9405,9 +9511,10 @@
       480000,
       0
      ],
+     "corner_ratio": 0.25,
      "name": "2",
      "net": "GND",
-     "shape": "rect",
+     "shape": "roundrect",
      "size": [
       560000,
       620000
@@ -9522,9 +9629,10 @@
       -480000,
       0
      ],
+     "corner_ratio": 0.25,
      "name": "1",
      "net": "+3V3",
-     "shape": "rect",
+     "shape": "roundrect",
      "size": [
       560000,
       620000
@@ -9536,9 +9644,10 @@
       480000,
       0
      ],
+     "corner_ratio": 0.25,
      "name": "2",
      "net": "GND",
-     "shape": "rect",
+     "shape": "roundrect",
      "size": [
       560000,
       620000
@@ -9935,9 +10044,10 @@
       -480000,
       0
      ],
+     "corner_ratio": 0.25,
      "name": "1",
      "net": "+3V3",
-     "shape": "rect",
+     "shape": "roundrect",
      "size": [
       560000,
       620000
@@ -9949,9 +10059,10 @@
       480000,
       0
      ],
+     "corner_ratio": 0.25,
      "name": "2",
      "net": "GND",
-     "shape": "rect",
+     "shape": "roundrect",
      "size": [
       560000,
       620000
@@ -10066,9 +10177,10 @@
       -480000,
       0
      ],
+     "corner_ratio": 0.25,
      "name": "1",
      "net": "+3V3",
-     "shape": "rect",
+     "shape": "roundrect",
      "size": [
       560000,
       620000
@@ -10080,9 +10192,10 @@
       480000,
       0
      ],
+     "corner_ratio": 0.25,
      "name": "2",
      "net": "GND",
-     "shape": "rect",
+     "shape": "roundrect",
      "size": [
       560000,
       620000
@@ -10267,9 +10380,10 @@
       -937500,
       950000
      ],
+     "corner_ratio": 0.25,
      "name": "1",
      "net": "CANH",
-     "shape": "rect",
+     "shape": "roundrect",
      "size": [
       1475000,
       600000
@@ -10281,9 +10395,10 @@
       -937500,
       -950000
      ],
+     "corner_ratio": 0.25,
      "name": "2",
      "net": "CANL",
-     "shape": "rect",
+     "shape": "roundrect",
      "size": [
       1475000,
       600000
@@ -10295,9 +10410,10 @@
       937500,
       0
      ],
+     "corner_ratio": 0.25,
      "name": "3",
      "net": "GND",
-     "shape": "rect",
+     "shape": "roundrect",
      "size": [
       1475000,
       600000
@@ -10505,9 +10621,10 @@
       -480000,
       0
      ],
+     "corner_ratio": 0.25,
      "name": "1",
      "net": "Net-(JP1-1)",
-     "shape": "rect",
+     "shape": "roundrect",
      "size": [
       560000,
       620000
@@ -10519,9 +10636,10 @@
       480000,
       0
      ],
+     "corner_ratio": 0.25,
      "name": "2",
      "net": "Net-(C32-1)",
-     "shape": "rect",
+     "shape": "roundrect",
      "size": [
       560000,
       620000
@@ -10636,9 +10754,10 @@
       -480000,
       0
      ],
+     "corner_ratio": 0.25,
      "name": "1",
      "net": "Net-(C32-1)",
-     "shape": "rect",
+     "shape": "roundrect",
      "size": [
       560000,
       620000
@@ -10650,9 +10769,10 @@
       480000,
       0
      ],
+     "corner_ratio": 0.25,
      "name": "2",
      "net": "CANL",
-     "shape": "rect",
+     "shape": "roundrect",
      "size": [
       560000,
       620000
@@ -10767,9 +10887,10 @@
       -480000,
       0
      ],
+     "corner_ratio": 0.25,
      "name": "1",
      "net": "Net-(C32-1)",
-     "shape": "rect",
+     "shape": "roundrect",
      "size": [
       560000,
       620000
@@ -10781,9 +10902,10 @@
       480000,
       0
      ],
+     "corner_ratio": 0.25,
      "name": "2",
      "net": "GND",
-     "shape": "rect",
+     "shape": "roundrect",
      "size": [
       560000,
       620000
@@ -10898,9 +11020,10 @@
       -480000,
       0
      ],
+     "corner_ratio": 0.25,
      "name": "1",
      "net": "RS485_DE",
-     "shape": "rect",
+     "shape": "roundrect",
      "size": [
       560000,
       620000
@@ -10912,9 +11035,10 @@
       480000,
       0
      ],
+     "corner_ratio": 0.25,
      "name": "2",
      "net": "GND",
-     "shape": "rect",
+     "shape": "roundrect",
      "size": [
       560000,
       620000
@@ -11029,9 +11153,10 @@
       -480000,
       0
      ],
+     "corner_ratio": 0.25,
      "name": "1",
      "net": "+3V3",
-     "shape": "rect",
+     "shape": "roundrect",
      "size": [
       560000,
       620000
@@ -11043,9 +11168,10 @@
       480000,
       0
      ],
+     "corner_ratio": 0.25,
      "name": "2",
      "net": "GND",
-     "shape": "rect",
+     "shape": "roundrect",
      "size": [
       560000,
       620000
@@ -11232,9 +11358,10 @@
       -937500,
       950000
      ],
+     "corner_ratio": 0.25,
      "name": "1",
      "net": "RS485_A",
-     "shape": "rect",
+     "shape": "roundrect",
      "size": [
       1475000,
       600000
@@ -11246,9 +11373,10 @@
       -937500,
       -950000
      ],
+     "corner_ratio": 0.25,
      "name": "2",
      "net": "RS485_B",
-     "shape": "rect",
+     "shape": "roundrect",
      "size": [
       1475000,
       600000
@@ -11260,9 +11388,10 @@
       937500,
       0
      ],
+     "corner_ratio": 0.25,
      "name": "3",
      "net": "GND",
-     "shape": "rect",
+     "shape": "roundrect",
      "size": [
       1475000,
       600000
@@ -11470,9 +11599,10 @@
       -480000,
       0
      ],
+     "corner_ratio": 0.25,
      "name": "1",
      "net": "Net-(JP2-1)",
-     "shape": "rect",
+     "shape": "roundrect",
      "size": [
       560000,
       620000
@@ -11484,9 +11614,10 @@
       480000,
       0
      ],
+     "corner_ratio": 0.25,
      "name": "2",
      "net": "RS485_B",
-     "shape": "rect",
+     "shape": "roundrect",
      "size": [
       560000,
       620000
@@ -11601,9 +11732,10 @@
       -480000,
       0
      ],
+     "corner_ratio": 0.25,
      "name": "1",
      "net": "+3V3",
-     "shape": "rect",
+     "shape": "roundrect",
      "size": [
       560000,
       620000
@@ -11615,9 +11747,10 @@
       480000,
       0
      ],
+     "corner_ratio": 0.25,
      "name": "2",
      "net": "RS485_RX",
-     "shape": "rect",
+     "shape": "roundrect",
      "size": [
       560000,
       620000
@@ -11928,9 +12061,10 @@
       -480000,
       0
      ],
+     "corner_ratio": 0.25,
      "name": "1",
      "net": "+3V3",
-     "shape": "rect",
+     "shape": "roundrect",
      "size": [
       560000,
       620000
@@ -11942,9 +12076,10 @@
       480000,
       0
      ],
+     "corner_ratio": 0.25,
      "name": "2",
      "net": "GND",
-     "shape": "rect",
+     "shape": "roundrect",
      "size": [
       560000,
       620000
@@ -12059,9 +12194,10 @@
       -480000,
       0
      ],
+     "corner_ratio": 0.25,
      "name": "1",
      "net": "Net-(C35-1)",
-     "shape": "rect",
+     "shape": "roundrect",
      "size": [
       560000,
       620000
@@ -12073,9 +12209,10 @@
       480000,
       0
      ],
+     "corner_ratio": 0.25,
      "name": "2",
      "net": "GND",
-     "shape": "rect",
+     "shape": "roundrect",
      "size": [
       560000,
       620000
@@ -12190,9 +12327,10 @@
       -480000,
       0
      ],
+     "corner_ratio": 0.25,
      "name": "1",
      "net": "Net-(C35-1)",
-     "shape": "rect",
+     "shape": "roundrect",
      "size": [
       560000,
       620000
@@ -12204,9 +12342,10 @@
       480000,
       0
      ],
+     "corner_ratio": 0.25,
      "name": "2",
      "net": "VBAT",
-     "shape": "rect",
+     "shape": "roundrect",
      "size": [
       560000,
       620000
@@ -12648,9 +12787,10 @@
       -480000,
       0
      ],
+     "corner_ratio": 0.25,
      "name": "1",
      "net": "+3V3",
-     "shape": "rect",
+     "shape": "roundrect",
      "size": [
       560000,
       620000
@@ -12662,9 +12802,10 @@
       480000,
       0
      ],
+     "corner_ratio": 0.25,
      "name": "2",
      "net": "GND",
-     "shape": "rect",
+     "shape": "roundrect",
      "size": [
       560000,
       620000
@@ -12779,9 +12920,10 @@
       -480000,
       0
      ],
+     "corner_ratio": 0.25,
      "name": "1",
      "net": "+3V3",
-     "shape": "rect",
+     "shape": "roundrect",
      "size": [
       560000,
       620000
@@ -12793,9 +12935,10 @@
       480000,
       0
      ],
+     "corner_ratio": 0.25,
      "name": "2",
      "net": "GND",
-     "shape": "rect",
+     "shape": "roundrect",
      "size": [
       560000,
       620000
@@ -12910,9 +13053,10 @@
       -480000,
       0
      ],
+     "corner_ratio": 0.25,
      "name": "1",
      "net": "+3V3",
-     "shape": "rect",
+     "shape": "roundrect",
      "size": [
       560000,
       620000
@@ -12924,9 +13068,10 @@
       480000,
       0
      ],
+     "corner_ratio": 0.25,
      "name": "2",
      "net": "GND",
-     "shape": "rect",
+     "shape": "roundrect",
      "size": [
       560000,
       620000
@@ -13345,9 +13490,10 @@
       -1500000,
       -1325000
      ],
+     "corner_ratio": 0.25,
      "name": "1",
      "net": "GND",
-     "shape": "rect",
+     "shape": "roundrect",
      "size": [
       600000,
       1550000
@@ -13359,9 +13505,10 @@
       -500000,
       -1325000
      ],
+     "corner_ratio": 0.25,
      "name": "2",
      "net": "+3V3",
-     "shape": "rect",
+     "shape": "roundrect",
      "size": [
       600000,
       1550000
@@ -13373,9 +13520,10 @@
       500000,
       -1325000
      ],
+     "corner_ratio": 0.25,
      "name": "3",
      "net": "SDA",
-     "shape": "rect",
+     "shape": "roundrect",
      "size": [
       600000,
       1550000
@@ -13387,9 +13535,10 @@
       1500000,
       -1325000
      ],
+     "corner_ratio": 0.25,
      "name": "4",
      "net": "SCL",
-     "shape": "rect",
+     "shape": "roundrect",
      "size": [
       600000,
       1550000
@@ -13401,9 +13550,10 @@
       -2800000,
       1200000
      ],
+     "corner_ratio": 0.208333,
      "name": "MP",
      "net": "GND",
-     "shape": "rect",
+     "shape": "roundrect",
      "size": [
       1200000,
       1800000
@@ -13415,9 +13565,10 @@
       2800000,
       1200000
      ],
+     "corner_ratio": 0.208333,
      "name": "MP",
      "net": "GND",
-     "shape": "rect",
+     "shape": "roundrect",
      "size": [
       1200000,
       1800000
@@ -13532,9 +13683,10 @@
       -480000,
       0
      ],
+     "corner_ratio": 0.25,
      "name": "1",
      "net": "+3V3",
-     "shape": "rect",
+     "shape": "roundrect",
      "size": [
       560000,
       620000
@@ -13546,9 +13698,10 @@
       480000,
       0
      ],
+     "corner_ratio": 0.25,
      "name": "2",
      "net": "SDA",
-     "shape": "rect",
+     "shape": "roundrect",
      "size": [
       560000,
       620000
@@ -13663,9 +13816,10 @@
       -480000,
       0
      ],
+     "corner_ratio": 0.25,
      "name": "1",
      "net": "+3V3",
-     "shape": "rect",
+     "shape": "roundrect",
      "size": [
       560000,
       620000
@@ -13677,9 +13831,10 @@
       480000,
       0
      ],
+     "corner_ratio": 0.25,
      "name": "2",
      "net": "SCL",
-     "shape": "rect",
+     "shape": "roundrect",
      "size": [
       560000,
       620000
@@ -13794,9 +13949,10 @@
       -480000,
       0
      ],
+     "corner_ratio": 0.25,
      "name": "1",
      "net": "AIN0",
-     "shape": "rect",
+     "shape": "roundrect",
      "size": [
       560000,
       620000
@@ -13808,9 +13964,10 @@
       480000,
       0
      ],
+     "corner_ratio": 0.25,
      "name": "2",
      "net": "ADC0",
-     "shape": "rect",
+     "shape": "roundrect",
      "size": [
       560000,
       620000
@@ -13925,9 +14082,10 @@
       -480000,
       0
      ],
+     "corner_ratio": 0.25,
      "name": "1",
      "net": "ADC0",
-     "shape": "rect",
+     "shape": "roundrect",
      "size": [
       560000,
       620000
@@ -13939,9 +14097,10 @@
       480000,
       0
      ],
+     "corner_ratio": 0.25,
      "name": "2",
      "net": "GND",
-     "shape": "rect",
+     "shape": "roundrect",
      "size": [
       560000,
       620000
@@ -14056,9 +14215,10 @@
       -480000,
       0
      ],
+     "corner_ratio": 0.25,
      "name": "1",
      "net": "AIN1",
-     "shape": "rect",
+     "shape": "roundrect",
      "size": [
       560000,
       620000
@@ -14070,9 +14230,10 @@
       480000,
       0
      ],
+     "corner_ratio": 0.25,
      "name": "2",
      "net": "ADC1",
-     "shape": "rect",
+     "shape": "roundrect",
      "size": [
       560000,
       620000
@@ -14187,9 +14348,10 @@
       -480000,
       0
      ],
+     "corner_ratio": 0.25,
      "name": "1",
      "net": "ADC1",
-     "shape": "rect",
+     "shape": "roundrect",
      "size": [
       560000,
       620000
@@ -14201,9 +14363,10 @@
       480000,
       0
      ],
+     "corner_ratio": 0.25,
      "name": "2",
      "net": "GND",
-     "shape": "rect",
+     "shape": "roundrect",
      "size": [
       560000,
       620000
@@ -14318,9 +14481,10 @@
       -480000,
       0
      ],
+     "corner_ratio": 0.25,
      "name": "1",
      "net": "AIN2",
-     "shape": "rect",
+     "shape": "roundrect",
      "size": [
       560000,
       620000
@@ -14332,9 +14496,10 @@
       480000,
       0
      ],
+     "corner_ratio": 0.25,
      "name": "2",
      "net": "ADC2",
-     "shape": "rect",
+     "shape": "roundrect",
      "size": [
       560000,
       620000
@@ -14449,9 +14614,10 @@
       -480000,
       0
      ],
+     "corner_ratio": 0.25,
      "name": "1",
      "net": "ADC2",
-     "shape": "rect",
+     "shape": "roundrect",
      "size": [
       560000,
       620000
@@ -14463,9 +14629,10 @@
       480000,
       0
      ],
+     "corner_ratio": 0.25,
      "name": "2",
      "net": "GND",
-     "shape": "rect",
+     "shape": "roundrect",
      "size": [
       560000,
       620000
@@ -14580,9 +14747,10 @@
       -480000,
       0
      ],
+     "corner_ratio": 0.25,
      "name": "1",
      "net": "AIN3",
-     "shape": "rect",
+     "shape": "roundrect",
      "size": [
       560000,
       620000
@@ -14594,9 +14762,10 @@
       480000,
       0
      ],
+     "corner_ratio": 0.25,
      "name": "2",
      "net": "ADC3",
-     "shape": "rect",
+     "shape": "roundrect",
      "size": [
       560000,
       620000
@@ -14711,9 +14880,10 @@
       -480000,
       0
      ],
+     "corner_ratio": 0.25,
      "name": "1",
      "net": "ADC3",
-     "shape": "rect",
+     "shape": "roundrect",
      "size": [
       560000,
       620000
@@ -14725,9 +14895,10 @@
       480000,
       0
      ],
+     "corner_ratio": 0.25,
      "name": "2",
      "net": "GND",
-     "shape": "rect",
+     "shape": "roundrect",
      "size": [
       560000,
       620000
@@ -16825,9 +16996,10 @@
       -700000,
       -550000
      ],
+     "corner_ratio": 0.25,
      "name": "1",
      "net": "Net-(C20-1)",
-     "shape": "rect",
+     "shape": "roundrect",
      "size": [
       900000,
       800000
@@ -16839,9 +17011,10 @@
       700000,
       -550000
      ],
+     "corner_ratio": 0.25,
      "name": "2",
      "net": "GND",
-     "shape": "rect",
+     "shape": "roundrect",
      "size": [
       900000,
       800000
@@ -16853,9 +17026,10 @@
       700000,
       550000
      ],
+     "corner_ratio": 0.25,
      "name": "3",
      "net": "Net-(C19-1)",
-     "shape": "rect",
+     "shape": "roundrect",
      "size": [
       900000,
       800000
@@ -16867,9 +17041,10 @@
       -700000,
       550000
      ],
+     "corner_ratio": 0.25,
      "name": "4",
      "net": "GND",
-     "shape": "rect",
+     "shape": "roundrect",
      "size": [
       900000,
       800000
@@ -16993,9 +17168,10 @@
       -700000,
       -550000
      ],
+     "corner_ratio": 0.25,
      "name": "1",
      "net": "Net-(C23-1)",
-     "shape": "rect",
+     "shape": "roundrect",
      "size": [
       900000,
       800000
@@ -17007,9 +17183,10 @@
       700000,
       -550000
      ],
+     "corner_ratio": 0.25,
      "name": "2",
      "net": "GND",
-     "shape": "rect",
+     "shape": "roundrect",
      "size": [
       900000,
       800000
@@ -17021,9 +17198,10 @@
       700000,
       550000
      ],
+     "corner_ratio": 0.25,
      "name": "3",
      "net": "Net-(C24-1)",
-     "shape": "rect",
+     "shape": "roundrect",
      "size": [
       900000,
       800000
@@ -17035,9 +17213,10 @@
       -700000,
       550000
      ],
+     "corner_ratio": 0.25,
      "name": "4",
      "net": "GND",
-     "shape": "rect",
+     "shape": "roundrect",
      "size": [
       900000,
       800000
