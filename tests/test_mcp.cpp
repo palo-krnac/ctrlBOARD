@@ -741,7 +741,8 @@ TEST_CASE("Thermal reliefs, keepout areas and teardrops are set through the serv
     // A track across the area is reported.
     call(server, "track_add", {{"net", "N1"}, {"layer", "F.Cu"}, {"points", {{5.5, 5}, {20, 5}}}, {"width", 0.25}});
     bool reported = false;
-    for (const json& violation : call(server, "drc_check")["violations"]) {
+    const json report = call(server, "drc_check");
+    for (const json& violation : report["violations"]) {
         reported = reported || violation["type"] == "keepout";
     }
     REQUIRE(reported);
