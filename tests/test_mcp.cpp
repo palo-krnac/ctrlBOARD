@@ -478,6 +478,12 @@ TEST_CASE("Sheets in sheets through the MCP tools") {
     REQUIRE(info["sheets"][0]["name"] == "filter");
     REQUIRE(call(server, "render_schematic_svg")["svg"].get<std::string>().find(">filter<") != std::string::npos);
     REQUIRE(call(server, "sch_to_board")["added"].size() == 2);
+    // A value changed on the board goes back into the schematic, into the sheet the part is on.
+    call(server, "footprint_update", {{"reference", "R2"}, {"value", "33k"}});
+    REQUIRE(call(server, "board_to_sch")["values"].size() == 1);
+    call(server, "sch_sheet_enter", {{"sheet", "filter"}});
+    REQUIRE(call(server, "sch_info")["parts"][0]["value"] == "33k");
+    call(server, "sch_sheet_enter", {{"sheet", ""}});
     call(server, "sch_sheet_remove", {{"name", "filter"}});
     REQUIRE(call(server, "sch_info")["all_sheets"].size() == 1);
 }

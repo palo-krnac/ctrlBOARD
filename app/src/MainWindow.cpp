@@ -672,6 +672,7 @@ void MainWindow::buildActions() {
 
     QMenu* board = menuBar()->addMenu(tr("Board"));
     add(board, nullptr, "refresh", QT_TR_NOOP("Update from Schematic"), QKeySequence(Qt::Key_F8), [this] { updateBoardFromSchematic(); });
+    add(board, nullptr, "arrow-back-up", QT_TR_NOOP("Update the Schematic from the Board"), {}, [this] { updateSchematicFromBoard(); });
     // Numbering the parts of the schematic; the footprints on the board follow their parts.
     const auto number = [this](bool all) {
         m_session.checkpoint();
@@ -1662,6 +1663,31 @@ void MainWindow::updateBoardFromSchematic() {
     showProblems(lines, {});
     statusBar()->showMessage(tr("Schematic: %1 parts added below the board, %2 updated, %3 nets.")
                                  .arg(report.added.size()).arg(report.updated.size()).arg(report.nets), 8000);
+}
+
+// Values, footprints and references changed on the board go back into the schematic.
+void MainWindow::updateSchematicFromBoard() {
+    if (m_session.board.schematic.empty()) {
+        QMessageBox::information(this, tr("Update the Schematic from the Board"), tr("The schematic is empty."));
+        return;
+    }
+    core::Board board = m_session.board;
+    const io::SchematicUpdateReport report = io::updateSchematicFromBoard(board);
+    if (report.changes() > 0) {
+        m_session.checkpoint();
+        m_session.board = board;
+        m_session.notify();
+    }
+    QStringList lines;
+    for (const auto* list : {&report.references, &report.values, &report.footprints}) {
+        for (const std::string& line : *list) lines << QString::fromStdString(line);
+    }
+    for (const std::string& reference : report.unknown) {
+        lines << tr("%1 is on the board but not in the schematic").arg(QString::fromStdString(reference));
+    }
+    showProblems(lines, {});
+    statusBar()->showMessage(tr("Schematic: %1 references, %2 values and %3 footprints taken from the board.")
+                                 .arg(report.references.size()).arg(report.values.size()).arg(report.footprints.size()), 8000);
 }
 
 void MainWindow::placeFootprint() {
