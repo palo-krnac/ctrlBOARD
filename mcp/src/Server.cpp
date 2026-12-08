@@ -1957,6 +1957,30 @@ struct Server::Impl {
                 return json{{"labels", sch().labels.size()}};
             }});
 
+        add("sch_draw", {"Draw on the sheet something that is no part of the circuit: a line, a frame around a block, a circle.",
+            {{"kind", {{"type", "string"}, {"enum", {"line", "rect", "circle"}}}},
+             {"x1", num("X of the start, of one corner or of the middle of the circle, in mm")}, {"y1", num("Y of it")},
+             {"x2", num("X of the end or of the opposite corner (line, rect)")}, {"y2", num("Y of it")},
+             {"radius", num("Radius of the circle in mm")}},
+            {"kind", "x1", "y1"}, true, [this](const json& args) {
+                const std::string kind = text(args, "kind");
+                SymbolGraphic drawing;
+                drawing.a = schPoint(number(args, "x1"), number(args, "y1"));
+                if (kind == "circle") {
+                    drawing.kind = SymbolGraphic::Kind::Circle;
+                    drawing.radius = length(args, "radius");
+                    if (drawing.radius <= 0) throw ParamError("'radius' must be more than 0");
+                } else if (kind == "line" || kind == "rect") {
+                    drawing.kind = kind == "line" ? SymbolGraphic::Kind::Line : SymbolGraphic::Kind::Rect;
+                    drawing.b = schPoint(number(args, "x2"), number(args, "y2"));
+                    if (drawing.a == drawing.b) throw ToolError("The two points are the same: nothing to draw");
+                } else {
+                    throw ParamError("'kind' must be line, rect or circle");
+                }
+                sch().drawings.push_back(drawing);
+                return json{{"drawings", sch().drawings.size()}};
+            }});
+
         add("sch_text", {"Write a note on the sheet: a title of a block, a remark. It has no part in the nets.",
             {{"text", str("The note")}, {"x", num("X in mm")}, {"y", num("Y in mm")},
              {"size", num("Height of the letters in mm. Default 1.8.")},

@@ -2173,6 +2173,8 @@ void MainWindow::buildSchematicTools(QToolBar* bar) {
     tool("sch-label", tr("Net Name (L)"), SchematicView::Tool::Label);
     tool("sch-noconnect", tr("Not Connected (Q)"), SchematicView::Tool::NoConnect)->setShortcut(QKeySequence(Qt::Key_Q));
     tool("sch-text", tr("Text (T)"), SchematicView::Tool::Text)->setShortcut(QKeySequence(Qt::Key_T));
+    tool("sch-line", tr("Line (no part of the circuit)"), SchematicView::Tool::Line);
+    tool("sch-rect", tr("Frame (no part of the circuit)"), SchematicView::Tool::Rect);
     bar->addSeparator();
     // Sheets in sheets: a box for a new sheet, pins on its edge, and the way back up.
     tool("sch-sheet", tr("Add Sheet"), SchematicView::Tool::Sheet);
