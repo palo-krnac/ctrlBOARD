@@ -302,6 +302,9 @@ SchConnectivity flatNets(const Schematic& schematic) {
             if (std::find(schematic.noConnects.begin(), schematic.noConnects.end(), first.at) != schematic.noConnects.end()) {
                 continue;  // left open on purpose
             }
+            if (firstSymbol.symbol.pins[first.pin].type == PinType::NoConnect) {
+                continue;  // a pin that must stay open (NC) is right as it is
+            }
             result.problems.push_back({"unconnected_pin",
                 "pin " + firstSymbol.reference + "." + firstSymbol.symbol.pins[first.pin].number + " is not connected", first.at});
             continue;

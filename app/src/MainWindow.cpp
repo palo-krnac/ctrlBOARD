@@ -73,6 +73,8 @@
 #include "ctrlboard/io/BoardFile.h"
 #include "ctrlboard/io/Fabrication.h"
 #include "ctrlboard/io/KicadImport.h"
+#include "ctrlboard/route/Tune.h"
+#include "ctrlboard/core/Length.h"
 #include "ctrlboard/io/Outputs.h"
 #include "ctrlboard/route/Router.h"
 
@@ -702,6 +704,7 @@ void MainWindow::buildActions() {
         }
         m_session.notify();
     });
+    add(board, nullptr, "", QT_TR_NOOP("Tune Length of the Selected Track..."), {}, [this] { tuneSelectedTrack(); });
     add(board, nullptr, "brd-teardrop", QT_TR_NOOP("Add Teardrops"), {}, [this] {
         m_session.checkpoint();
         const int ends = core::addTeardrops(m_session.board);
@@ -897,8 +900,8 @@ void MainWindow::buildPanels() {
     });
 
     m_nets = new QTreeWidget(this);
-    m_nets->setColumnCount(3);
-    m_nets->setHeaderLabels({tr("Net"), tr("Pads"), tr("To route")});
+    m_nets->setColumnCount(4);
+    m_nets->setHeaderLabels({tr("Net"), tr("Pads"), tr("To route"), tr("Length")});
     m_nets->setRootIsDecorated(false);
     m_nets->header()->setSectionResizeMode(0, QHeaderView::Stretch);
     m_nets->header()->setSectionResizeMode(1, QHeaderView::ResizeToContents);
@@ -1082,6 +1085,11 @@ void MainWindow::refreshNets() {
         ++open[wire.net];
         ++total;
     }
+    std::map<int, int> pairOf;
+    for (const core::DiffPair& pair : core::findDiffPairs(board)) {
+        pairOf[pair.positive] = pair.negative;
+        pairOf[pair.negative] = pair.positive;
+    }
     m_refreshing = true;
     const int selected = m_nets->currentItem() ? m_nets->currentItem()->data(0, Qt::UserRole).toInt() : 0;
     m_nets->clear();
@@ -1090,6 +1098,13 @@ void MainWindow::refreshNets() {
         item->setText(0, QString::fromStdString(board.nets[net].name));
         item->setText(1, QString::number(pads[static_cast<int>(net)]));
         item->setText(2, open[static_cast<int>(net)] ? QString::number(open[static_cast<int>(net)]) : QString());
+        const double length = core::netLength(board, static_cast<int>(net));
+        item->setText(3, length > 0 ? QStringLiteral("%1 mm").arg(length / 1e6, 0, 'f', 2) : QString());
+        const auto pair = pairOf.find(static_cast<int>(net));
+        if (pair != pairOf.end()) {
+            item->setToolTip(0, tr("Differential pair with %1").arg(QString::fromStdString(board.nets[static_cast<std::size_t>(pair->second)].name)));
+            item->setToolTip(3, item->toolTip(0));
+        }
         item->setData(0, Qt::UserRole, static_cast<int>(net));
         if (static_cast<int>(net) == selected) {
             m_nets->setCurrentItem(item);
@@ -1462,6 +1477,71 @@ void MainWindow::importFootprints() {
     }
     statusBar()->showMessage(tr("Footprints imported: %1, skipped: %2. The library now has %3.")
                                  .arg(imported).arg(skipped).arg(m_session.library.size()), 8000);
+}
+
+// Folds the selected track into a meander, so that its net gets the length asked for.
+void MainWindow::tuneSelectedTrack() {
+    core::Board& board = m_session.board;
+    const BoardView::Selection picked = m_view->selection();
+    if (onSchematic() || onLibrary() || picked.kind != BoardView::Selection::Kind::Track || picked.index >= static_cast<int>(board.tracks.size())) {
+        statusBar()->showMessage(tr("Select a straight track of the net that should be longer."), 6000);
+        return;
+    }
+    const int net = board.tracks[static_cast<std::size_t>(picked.index)].net;
+    const double now = core::netLength(board, net) / 1e6;
+    // The other half of a pair says how long this one should be.
+    double wanted = now;
+    QString partner;
+    for (const core::DiffPair& pair : core::findDiffPairs(board)) {
+        if (pair.positive == net || pair.negative == net) {
+            const int other = pair.positive == net ? pair.negative : pair.positive;
+            partner = QString::fromStdString(board.nets[static_cast<std::size_t>(other)].name);
+            wanted = std::max(now, core::netLength(board, other) / 1e6);
+        }
+    }
+    QDialog dialog(this);
+    dialog.setObjectName(QStringLiteral("tuneLength"));
+    dialog.setWindowTitle(tr("Tune Length"));
+    auto* form = new QFormLayout(&dialog);
+    form->addRow(tr("Net"), new QLabel(QString::fromStdString(net > 0 ? board.nets[static_cast<std::size_t>(net)].name : std::string()), &dialog));
+    form->addRow(tr("Length now"), new QLabel(QStringLiteral("%1 mm").arg(now, 0, 'f', 3), &dialog));
+    if (!partner.isEmpty()) {
+        form->addRow(tr("Other half of the pair"), new QLabel(QStringLiteral("%1: %2 mm").arg(partner).arg(wanted, 0, 'f', 3), &dialog));
+    }
+    const auto spin = [&](const char* name, double value, double low, double high) {
+        auto* box = new QDoubleSpinBox(&dialog);
+        box->setObjectName(QString::fromLatin1(name));
+        box->setRange(low, high);
+        box->setDecimals(3);
+        box->setSuffix(QStringLiteral(" mm"));
+        box->setValue(value);
+        return box;
+    };
+    auto* target = spin("target", wanted, 0, 5000);
+    auto* amplitude = spin("amplitude", 1.5, 0.2, 20);
+    form->addRow(tr("Length wanted"), target);
+    form->addRow(tr("Height of the bumps, at most"), amplitude);
+    auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
+    form->addRow(buttons);
+    connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
+    connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+    if (dialog.exec() != QDialog::Accepted) {
+        return;
+    }
+    core::Board changed = board;
+    const route::TuneResult result = route::tuneLength(changed, picked.index, fromMm(target->value()), fromMm(amplitude->value()));
+    if (!result.done) {
+        QMessageBox::information(this, dialog.windowTitle(), tr("The track was not changed: %1.").arg(QString::fromStdString(result.reason)));
+        return;
+    }
+    m_session.checkpoint();
+    board = changed;
+    if (!board.zones.empty()) {
+        core::fillZones(board);
+    }
+    m_view->select({});
+    m_session.notify();
+    statusBar()->showMessage(tr("The net is %1 mm long now, with %2 bumps.").arg(result.lengthMm, 0, 'f', 3).arg(result.bumps), 8000);
 }
 
 // A whole KiCad project becomes a new, unsaved board with its schematic.

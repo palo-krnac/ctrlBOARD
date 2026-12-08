@@ -69,6 +69,7 @@ BoardSetup::BoardSetup(const Board& board, QWidget* parent) : QDialog(parent), m
     row(gaps, tr("Copper to hole without copper"), "hole_clearance", rules.holeClearance, 0);
     row(gaps, tr("Silkscreen to pad"), "silk_clearance", rules.silkClearance, 0);
     row(gaps, tr("Between parts (courtyards)"), "courtyard_clearance", rules.courtyardClearance, 0);
+    row(gaps, tr("Differential pair: difference in length"), "diff_pair_skew", rules.diffPairSkew, 0);
     QFormLayout* maker = group(tr("What the manufacturer makes"));
     row(maker, tr("Narrowest track"), "min_track_width", rules.minTrackWidth, 0.05);
     row(maker, tr("Smallest via"), "min_via_diameter", rules.minViaDiameter, 0.1);
@@ -194,6 +195,7 @@ Rules BoardSetup::rules(QString* problem) const {
     rules.holeClearance = value("hole_clearance");
     rules.silkClearance = value("silk_clearance");
     rules.courtyardClearance = value("courtyard_clearance");
+    rules.diffPairSkew = value("diff_pair_skew");
     rules.minTrackWidth = value("min_track_width");
     rules.minViaDiameter = value("min_via_diameter");
     rules.minViaDrill = value("min_via_drill");

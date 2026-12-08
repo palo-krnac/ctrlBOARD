@@ -170,6 +170,8 @@ struct Rules {
     Coord holeToHole = fromMm(0.25);      // wall between two drilled holes
     Coord silkClearance = fromMm(0.1);    // silkscreen to a pad that is soldered
     Coord courtyardClearance = 0;         // room between the courtyards of two parts
+    // By how much the two nets of a differential pair may differ in length; 0 = not checked.
+    Coord diffPairSkew = fromMm(0.5);
     std::vector<NetClass> classes;
     // Findings whose weight differs from the usual one, by the type of finding.
     std::map<std::string, Severity> severity;

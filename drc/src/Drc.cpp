@@ -1,5 +1,7 @@
 #include "ctrlboard/drc/Drc.h"
 
+#include "ctrlboard/core/Length.h"
+
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -182,6 +184,7 @@ const std::vector<CheckType>& checkTypes() {
         {"silk_over_pad", "Silkscreen runs over a pad", Severity::Warning},
         {"dangling_track", "A track ends on nothing", Severity::Warning},
         {"keepout", "A track or via is in an area where copper is not allowed", Severity::Error},
+        {"diff_pair_skew", "The two nets of a differential pair differ too much in length", Severity::Warning},
     };
     return types;
 }
@@ -376,6 +379,28 @@ Report check(const core::Board& board) {
             if (gap + kTolerance < wall) {
                 add("hole_to_hole", a.name + " and " + b.name + " are " + (gap <= 0 ? std::string("drilled into each other") : mm(gap) + " apart") +
                     ", rule is " + mm(wall), {(a.at.x + b.at.x) / 2, (a.at.y + b.at.y) / 2}, -1, gap / 1e6, wall / 1e6);
+            }
+        }
+    }
+
+    // Differential pairs: both halves routed, and one much longer than the other.
+    if (rules.diffPairSkew > 0) {
+        for (const core::DiffPair& pair : core::findDiffPairs(board)) {
+            const double plus = core::netLength(board, pair.positive), minus = core::netLength(board, pair.negative);
+            if (plus <= 0 || minus <= 0) continue;
+            const double skew = std::abs(plus - minus);
+            if (skew > static_cast<double>(rules.diffPairSkew) + kTolerance) {
+                Point at{};
+                const int shorter = plus < minus ? pair.positive : pair.negative;
+                for (const core::Track& track : board.tracks) {
+                    if (track.net == shorter) {
+                        at = {(track.a.x + track.b.x) / 2, (track.a.y + track.b.y) / 2};
+                        break;
+                    }
+                }
+                add("diff_pair_skew", "the pair " + pair.name + ": " + board.nets[pair.positive].name + " is " + mm(plus) + ", " + board.nets[pair.negative].name +
+                    " is " + mm(minus) + "; they differ by " + mm(skew) + ", rule is " + mm(static_cast<double>(rules.diffPairSkew)),
+                    at, -1, skew / 1e6, static_cast<double>(rules.diffPairSkew) / 1e6);
             }
         }
     }

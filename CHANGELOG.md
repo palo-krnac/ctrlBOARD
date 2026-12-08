@@ -4,6 +4,14 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ## Nevydané
 
+- Kontrola schémy: vývod typu „nezapojený“ (NC) sa nehlási ako nezapojený.
+- Dĺžky sietí: panel Siete má stĺpec Dĺžka; `net_lengths` cez MCP.
+- Diferenciálne páry sa rozpoznajú podľa mien sietí (X_P / X_N, X+ / X-, XDP / XDM). Kontrola pravidiel má nový
+  druh `diff_pair_skew`: polovice páru sa líšia v dĺžke o viac, než dovoľuje pravidlo (Nastavenie dosky, 0,5 mm).
+- Dorovnanie dĺžky: Doska → Dorovnať dĺžku vybraného spoja – rovný spoj sa poskladá do meandra, aby sieť mala
+  požadovanú dĺžku; pri páre ponúkne dĺžku druhej polovice. Vlny idú na stranu, kde je miesto, a držia pravidlá
+  dosky. `track_tune_length` cez MCP.
+- `docs/OTVORENE.md`: jeden zoznam všetkého, čo je rozrobené, obmedzené alebo neoverené.
 - Kreslenie spoja rukou obchádza prekážky: keď by priamy kus ku kurzoru porušil pravidlo dosky, program nájde
   cestu okolo plôšok, spojov, prekovov a otvorov iných sietí (rovné a 45° úseky) a jedným klikom ju položí.
   Kde cesty niet, náhľad je červený. Nástroje → Obchádzať prekážky pri kreslení spoja to vypne.

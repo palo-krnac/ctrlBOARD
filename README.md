@@ -6,6 +6,8 @@ Stav: **prvé okno aplikácie nad hotovým jadrom**. Funguje schéma (súčiastk
 
 Špecifikácia a plán: [docs/SPECIFIKACIA.md](docs/SPECIFIKACIA.md)
 
+Čo ešte treba spraviť: [docs/OTVORENE.md](docs/OTVORENE.md)
+
 Príklady skutočných projektov: [examples/](examples/README.md) – sú aj v priečinku `examples` vedľa nainštalovaného programu.
 
 ## Štruktúra

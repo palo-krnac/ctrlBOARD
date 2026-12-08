@@ -29,6 +29,8 @@
 #include "ctrlboard/io/BoardFile.h"
 #include "ctrlboard/io/Fabrication.h"
 #include "ctrlboard/io/KicadImport.h"
+#include "ctrlboard/route/Tune.h"
+#include "ctrlboard/core/Length.h"
 #include "ctrlboard/io/Outputs.h"
 #include "ctrlboard/route/Router.h"
 #include "ctrlboard/step/Step.h"
@@ -549,7 +551,8 @@ struct Server::Impl {
                       {"min_track_width", toMm(r.minTrackWidth)}, {"min_via_drill", toMm(r.minViaDrill)},
                       {"min_via_diameter", toMm(r.minViaDiameter)}, {"min_annular_ring", toMm(r.minAnnularRing)},
                       {"min_hole", toMm(r.minHole)}, {"hole_to_hole", toMm(r.holeToHole)},
-                      {"silk_clearance", toMm(r.silkClearance)}, {"courtyard_clearance", toMm(r.courtyardClearance)}};
+                      {"silk_clearance", toMm(r.silkClearance)}, {"courtyard_clearance", toMm(r.courtyardClearance)},
+                      {"diff_pair_skew", toMm(r.diffPairSkew)}};
         json classes = json::array();
         for (const NetClass& netClass : r.classes) {
             json entry = {{"name", netClass.name}, {"nets", netClass.patterns}};
@@ -663,6 +666,7 @@ struct Server::Impl {
              {"min_hole", num("Smallest hole of a pad")}, {"hole_to_hole", num("Thinnest wall between two drilled holes")},
              {"silk_clearance", num("Smallest gap between silkscreen and a pad of another part")},
              {"courtyard_clearance", num("Room between the courtyards of two parts; 0 = they may touch")},
+             {"diff_pair_skew", num("By how much the two nets of a differential pair may differ in length; 0 = not checked")},
              {"checks", {{"type", "object"}, {"description", "Kind of finding to error, warning or ignore, for example {\"silk_over_pad\": \"ignore\"}"}}}},
             {}, true, [this](const json& args) {
                 Rules r = board.rules;
@@ -690,6 +694,7 @@ struct Server::Impl {
                 set("hole_to_hole", r.holeToHole, true);
                 set("silk_clearance", r.silkClearance, true);
                 set("courtyard_clearance", r.courtyardClearance, true);
+                set("diff_pair_skew", r.diffPairSkew, true);
                 if (r.viaDrill >= r.viaDiameter) {
                     throw ToolError("The via drill must be smaller than the via diameter");
                 }
@@ -1301,6 +1306,53 @@ struct Server::Impl {
                     board.tracks.push_back({net, layer, path[i - 1], path[i], width});
                 }
                 return json{{"tracks_added", path.size() - 1}};
+            }});
+
+        add("net_lengths", {"How long the tracks of each net are, and the differential pairs found by the names of the nets "
+                            "(X_P / X_N, X+ / X-, XDP / XDM) with the difference in length of their two halves.",
+            json::object(), {}, false, [this](const json&) {
+                json nets = json::array();
+                for (std::size_t net = 1; net < board.nets.size(); ++net) {
+                    const double length = netLength(board, static_cast<int>(net));
+                    if (length > 0) nets.push_back({{"net", board.nets[net].name}, {"length", toMm(length)}});
+                }
+                json pairs = json::array();
+                for (const DiffPair& pair : findDiffPairs(board)) {
+                    const double plus = netLength(board, pair.positive), minus = netLength(board, pair.negative);
+                    pairs.push_back({{"name", pair.name}, {"positive", board.nets[pair.positive].name}, {"negative", board.nets[pair.negative].name},
+                                     {"positive_length", toMm(plus)}, {"negative_length", toMm(minus)}, {"skew", toMm(std::abs(plus - minus))},
+                                     {"allowed_skew", toMm(board.rules.diffPairSkew)}});
+                }
+                return json{{"nets", nets}, {"differential_pairs", pairs}};
+            }});
+
+        add("track_tune_length", {"Make a net longer by folding one of its tracks into a meander, so that its tracks add up to the "
+                                  "target length: for matching the two halves of a differential pair or a group of signals. "
+                                  "The track is named by a point on it. The bumps keep the rules of the board.",
+            {{"net", str("Name of the net")}, {"x", num("X of a point on the track to fold, in mm")}, {"y", num("Y of that point, in mm")},
+             {"target", num("Length the net should have, in mm")},
+             {"amplitude", num("Greatest height of a bump in mm. Default 1.5.")},
+             {"spacing", num("Width of a bump and the room between two, in mm. Default: three track widths.")}},
+            {"net", "x", "y", "target"}, true, [this](const json& args) {
+                const int net = netOf(text(args, "net"));
+                const Vec2 at = {number(args, "x") * 1e6, number(args, "y") * 1e6};
+                int best = -1;
+                double nearest = 1e300;
+                for (std::size_t i = 0; i < board.tracks.size(); ++i) {
+                    if (board.tracks[i].net != net || board.tracks[i].teardrop) continue;
+                    const double away = pointSegmentDistance(at, toVec(board.tracks[i].a), toVec(board.tracks[i].b));
+                    if (away < nearest) nearest = away, best = static_cast<int>(i);
+                }
+                if (best < 0 || nearest > static_cast<double>(board.tracks[static_cast<std::size_t>(best)].width) + 200'000) {
+                    throw ToolError("There is no track of the net " + text(args, "net") + " at that point");
+                }
+                const route::TuneResult result = route::tuneLength(board, best, length(args, "target"),
+                                                                   args.contains("amplitude") ? length(args, "amplitude") : fromMm(1.5),
+                                                                   args.contains("spacing") ? length(args, "spacing") : 0);
+                if (!result.done) {
+                    throw ToolError("The track was not changed: " + result.reason);
+                }
+                return json{{"length", result.lengthMm}, {"bumps", result.bumps}};
             }});
 
         add("via_add", {"Place a via by hand. It joins all copper layers.",
