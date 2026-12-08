@@ -41,6 +41,7 @@ public:
     const std::vector<int>& sheetPath() const { return m_path; }
     QString sheetName() const;
     void openSheet(const std::vector<int>& path);
+    void showAt(ctrlboard::core::Point point);  // brings the point to the middle of the window
     void enterSheet(int box);
     void leaveSheet();
     // A box for a new sheet with its lower left corner here; false when the name is taken.

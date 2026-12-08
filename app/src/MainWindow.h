@@ -92,6 +92,7 @@ private:
     void buildSchematicTools(QToolBar* bar);
     void editSymbol(int index);
     void editProperties();
+    void findInSchematic();
     void tuneSelectedTrack();
     bool importKicadProject(const QString& path);
     void editSettings();

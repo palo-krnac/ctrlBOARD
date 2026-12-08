@@ -96,6 +96,13 @@ const Schematic& SchematicView::sheet() const {
 
 QString SchematicView::sheetName() const { return QString::fromStdString(sheetPathName(m_session.board.schematic, m_path)); }
 
+void SchematicView::showAt(Point point) {
+    m_autoFit = false;
+    m_centreX = static_cast<double>(point.x) / 1e6;
+    m_centreY = static_cast<double>(point.y) / 1e6;
+    update();
+}
+
 void SchematicView::openSheet(const std::vector<int>& path) {
     if (!m_session.board.schematic.sheetAt(path) || path == m_path) {
         return;
