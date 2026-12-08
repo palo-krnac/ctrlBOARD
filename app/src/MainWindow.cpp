@@ -50,6 +50,7 @@
 #include "SchematicView.h"
 #include "BoardSetup.h"
 #include "FrameEditor.h"
+#include "PartPreview.h"
 #include "LibraryEditor.h"
 #include "Icons.h"
 #include "McpHttpServer.h"
@@ -89,6 +90,7 @@ QDoubleSpinBox* lengthBox(double value, double low, double high, double step = 0
 MainWindow::MainWindow() {
     m_session.board.name = tr("Untitled").toStdString();
     m_session.board.setRectangularOutline(fromMm(100), fromMm(80));
+    m_session.board.schematic.sheet.paper = "A4";
     m_saved = io::writeBoard(m_session.board);
 
     m_view = new BoardView(m_session, this);
@@ -1128,6 +1130,7 @@ void MainWindow::newBoard() {
     board.name = name->text().toStdString();
     board.copperLayers = layers->value();
     board.setRectangularOutline(fromMm(width->value()), fromMm(height->value()));
+    board.schematic.sheet.paper = "A4";   // a new schematic starts on an A4 sheet; Sheet and Frame changes it
     m_session.board = board;
     m_session.undoStack.clear();
     m_session.redoStack.clear();
@@ -1810,7 +1813,7 @@ bool MainWindow::onLibrary() const { return m_tabs->currentWidget() == m_library
 void MainWindow::placeSymbol() {
     QDialog dialog(this);
     dialog.setWindowTitle(tr("Place Part"));
-    dialog.resize(520, 520);
+    dialog.resize(760, 780);
     auto* form = new QFormLayout(&dialog);
     auto* filter = new QLineEdit(&dialog);
     filter->setPlaceholderText(tr("Search: name, value, manufacturer, parameters"));
@@ -1820,8 +1823,10 @@ void MainWindow::placeSymbol() {
     list->setHeaderHidden(true);
     auto* value = new QLineEdit(&dialog);
     auto* note = new QLabel(&dialog);
+    auto* preview = new PartPreview(&dialog);
     form->addRow(filter);
     form->addRow(list);
+    form->addRow(preview);
     form->addRow(tr("Value"), value);
     form->addRow(note);
     auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
@@ -1885,10 +1890,18 @@ void MainWindow::placeSymbol() {
     connect(filter, &QLineEdit::textChanged, &dialog, fill);
     connect(list, &QTreeWidget::currentItemChanged, &dialog, [&](QTreeWidgetItem* item) {
         if (!item || !item->parent()) {
+            preview->show(nullptr, nullptr);
             return;
         }
         const auto found = m_session.symbols.find(item->text(0).toStdString());
         if (found != m_session.symbols.end()) {
+            // The symbol, and the footprint it names with its 3D model.
+            const auto footprint = m_session.library.find(found->second.footprint);
+            std::shared_ptr<const core::Mesh3> model;
+            if (footprint != m_session.library.end() && !footprint->second.model && !footprint->second.modelName.empty()) {
+                model = m_session.findModel(footprint->second.modelName);
+            }
+            preview->show(&found->second, footprint != m_session.library.end() ? &footprint->second : nullptr, model);
             value->setText(QString::fromStdString(found->second.power && found->second.name != "GND" ? std::string("+3V3") : found->second.value));
             value->setPlaceholderText(found->second.power ? tr("Name of the net, for example +3V3") : QString());
         }
