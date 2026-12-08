@@ -92,6 +92,7 @@ private:
     void buildSchematicTools(QToolBar* bar);
     void editSymbol(int index);
     void editProperties();
+    bool importKicadProject(const QString& path);
     void editSettings();
     bool pageActive(const QWidget* page) const;
     void showPage(QWidget* page);
