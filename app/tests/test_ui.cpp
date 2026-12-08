@@ -25,6 +25,7 @@
 #include "FrameEditor.h"
 #include "LibraryEditor.h"
 #include "MainWindow.h"
+#include "PartPreview.h"
 #include "McpHttpServer.h"
 #include "SchematicView.h"
 #include "Settings.h"
@@ -758,6 +759,48 @@ private slots:
         const QByteArray content = file.readAll();
         QVERIFY(content.startsWith("%PDF"));
         QVERIFY(content.size() > 2000);
+    }
+
+    void aPartIsShownAsSymbolFootprintAnd3dBeforeItIsPlaced() {
+        ctrlboard::mcp::Session session;
+        if (qEnvironmentVariableIsSet("CTRLBOARD_PREVIEW_LIBRARIES")) {
+            session.loadLibraries(qEnvironmentVariable("CTRLBOARD_PREVIEW_LIBRARIES").toStdString());
+        }
+        // A symbol whose footprint is in the library: the one asked for, or the first there is.
+        std::string name = qEnvironmentVariable("CTRLBOARD_PREVIEW_PART").toStdString();
+        for (const auto& [candidate, definition] : session.symbols) {
+            if (name.empty() && session.library.count(definition.footprint)) {
+                name = candidate;
+            }
+        }
+        QVERIFY(session.symbols.count(name));
+        const ctrlboard::core::SymbolDef& symbol = session.symbols.at(name);
+        const auto footprint = session.library.find(symbol.footprint);
+        QVERIFY(footprint != session.library.end());
+
+        PartPreview preview;
+        preview.resize(720, 240);
+        const auto model = footprint->second.model ? footprint->second.model : session.findModel(footprint->second.modelName);
+        preview.show(&symbol, &footprint->second, model);
+        preview.QWidget::show();
+        QVERIFY(QTest::qWaitForWindowExposed(&preview));
+        QVERIFY(preview.hasSymbol());
+        QVERIFY(preview.hasFootprint());
+        QCOMPARE(preview.has3d(), model != nullptr);
+        if (qEnvironmentVariableIsSet("CTRLBOARD_PREVIEW_SHOT")) {
+            preview.grab().save(qEnvironmentVariable("CTRLBOARD_PREVIEW_SHOT"));
+        }
+
+        // Nothing chosen: the three panes say so instead of showing a stale picture.
+        preview.show(nullptr, nullptr);
+        QVERIFY(!preview.hasSymbol() && !preview.hasFootprint() && !preview.has3d());
+    }
+
+    void aNewSchematicStartsOnAnA4Sheet() {
+        MainWindow window;
+        QCOMPARE(QString::fromStdString(window.session().board.schematic.sheet.paper), QStringLiteral("A4"));
+        // A file written before sheets had a paper keeps growing with its drawing.
+        QCOMPARE(QString::fromStdString(ctrlboard::io::readBoard(ctrlboard::io::writeBoard(sample())).schematic.sheet.paper), QStringLiteral("auto"));
     }
 
     void theRulesOfTheBoardAreSetInOnePlace() {
