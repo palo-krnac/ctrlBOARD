@@ -1,5 +1,7 @@
 #include "MainWindow.h"
 
+#include "ctrlboard/core/SchEdit.h"
+
 #include <algorithm>
 #include <cmath>
 #include <map>
@@ -556,6 +558,7 @@ void MainWindow::buildActions() {
     });
     edit->addSeparator();
     // The same keys work on the board and in the schematic.
+    add(edit, nullptr, "search", QT_TR_NOOP("Find and Replace in the Schematic..."), QKeySequence::Find, [this] { findInSchematic(); });
     add(edit, nullptr, "brd-properties", QT_TR_NOOP("Properties..."), QKeySequence(Qt::Key_E), [this] { editProperties(); });
     add(edit, nullptr, "rotate-360", QT_TR_NOOP("Rotate"), QKeySequence(Qt::Key_R), [this] {
         if (!onLibrary()) {
@@ -2458,6 +2461,120 @@ void MainWindow::editSymbol(int index) {
 }
 
 // The window with everything about the one thing that is selected.
+// Find and replace on all sheets of the schematic. The window stays open beside the drawing; a row of
+// the list shows the thing on its sheet.
+void MainWindow::findInSchematic() {
+    if (auto* open = findChild<QDialog*>(QStringLiteral("find"))) {
+        open->raise();
+        open->activateWindow();
+        return;
+    }
+    auto* dialog = new QDialog(this);
+    dialog->setObjectName(QStringLiteral("find"));
+    dialog->setAttribute(Qt::WA_DeleteOnClose);
+    dialog->setWindowTitle(tr("Find and Replace in the Schematic"));
+    dialog->resize(520, 480);
+    auto* form = new QFormLayout(dialog);
+    auto* what = new QLineEdit(dialog);
+    what->setObjectName(QStringLiteral("what"));
+    auto* with = new QLineEdit(dialog);
+    with->setObjectName(QStringLiteral("with"));
+    form->addRow(tr("Find"), what);
+    form->addRow(tr("Replace with"), with);
+    auto* where = new QHBoxLayout;
+    const auto tick = [&](const char* name, const QString& label, bool on) {
+        auto* box = new QCheckBox(label, dialog);
+        box->setObjectName(QString::fromLatin1(name));
+        box->setChecked(on);
+        where->addWidget(box);
+        return box;
+    };
+    QCheckBox* references = tick("references", tr("References"), true);
+    QCheckBox* values = tick("values", tr("Values"), true);
+    QCheckBox* netNames = tick("netNames", tr("Net names"), true);
+    QCheckBox* texts = tick("texts", tr("Notes"), true);
+    form->addRow(where);
+    where = new QHBoxLayout;
+    QCheckBox* matchCase = tick("matchCase", tr("Match case"), false);
+    QCheckBox* whole = tick("whole", tr("Whole text only"), false);
+    where->addStretch(1);
+    form->addRow(where);
+    auto* results = new QTreeWidget(dialog);
+    results->setObjectName(QStringLiteral("results"));
+    results->setRootIsDecorated(false);
+    results->setHeaderLabels({tr("Sheet"), tr("What"), tr("Text")});
+    form->addRow(results);
+    auto* count = new QLabel(dialog);
+    count->setObjectName(QStringLiteral("count"));
+    auto* replaceAll = new QPushButton(tr("Replace All"), dialog);
+    replaceAll->setObjectName(QStringLiteral("replaceAll"));
+    auto* bottom = new QHBoxLayout;
+    bottom->addWidget(count, 1);
+    bottom->addWidget(replaceAll);
+    form->addRow(bottom);
+
+    const auto options = [=] {
+        core::SchFindOptions chosen;
+        chosen.references = references->isChecked();
+        chosen.values = values->isChecked();
+        chosen.netNames = netNames->isChecked();
+        chosen.texts = texts->isChecked();
+        chosen.matchCase = matchCase->isChecked();
+        chosen.whole = whole->isChecked();
+        return chosen;
+    };
+    const auto search = [=, this] {
+        results->clear();
+        const std::vector<core::SchFound> found = core::findInSchematic(m_session.board.schematic, what->text().toStdString(), options());
+        for (const core::SchFound& item : found) {
+            const QString sheet = QString::fromStdString(core::sheetPathName(m_session.board.schematic, item.sheet));
+            auto* row = new QTreeWidgetItem(results, {sheet.isEmpty() ? tr("Top sheet") : sheet,
+                                                      item.kind == core::SchFound::Kind::Reference ? tr("Reference") : item.kind == core::SchFound::Kind::Value ? tr("Value")
+                                                      : item.kind == core::SchFound::Kind::NetName ? tr("Net name") : tr("Note"),
+                                                      QString::fromStdString(item.text)});
+            QVariantList path;
+            for (int step : item.sheet) path << step;
+            row->setData(0, Qt::UserRole, path);
+            row->setData(1, Qt::UserRole, static_cast<int>(item.kind));
+            row->setData(2, Qt::UserRole, item.index);
+            row->setData(0, Qt::UserRole + 1, QPointF(static_cast<double>(item.at.x), static_cast<double>(item.at.y)));
+        }
+        count->setText(what->text().isEmpty() ? QString() : tr("Found: %1").arg(found.size()));
+        replaceAll->setEnabled(!found.empty());
+    };
+    connect(what, &QLineEdit::textChanged, dialog, search);
+    for (QCheckBox* box : {references, values, netNames, texts, matchCase, whole}) {
+        connect(box, &QCheckBox::toggled, dialog, search);
+    }
+    // A row is shown on its sheet: selected, in the middle of the window.
+    connect(results, &QTreeWidget::currentItemChanged, dialog, [this](QTreeWidgetItem* row) {
+        if (!row) return;
+        std::vector<int> path;
+        for (const QVariant& step : row->data(0, Qt::UserRole).toList()) path.push_back(step.toInt());
+        if (!m_session.board.schematic.sheetAt(path)) return;
+        showPage(m_schematic);
+        m_schematic->openSheet(path);
+        const auto kind = static_cast<core::SchFound::Kind>(row->data(1, Qt::UserRole).toInt());
+        const core::Schematic& sheet = *m_session.board.schematic.sheetAt(path);
+        const int index = row->data(2, Qt::UserRole).toInt();
+        const bool label = kind == core::SchFound::Kind::NetName && index < static_cast<int>(sheet.labels.size()) &&
+                           sheet.labels[static_cast<std::size_t>(index)].net == row->text(2).toStdString();
+        m_schematic->select({kind == core::SchFound::Kind::Text ? SchematicView::Selection::Kind::Text
+                             : label ? SchematicView::Selection::Kind::Label : SchematicView::Selection::Kind::Symbol, index});
+        const QPointF at = row->data(0, Qt::UserRole + 1).toPointF();
+        m_schematic->showAt({static_cast<core::Coord>(at.x()), static_cast<core::Coord>(at.y())});
+    });
+    connect(replaceAll, &QPushButton::clicked, dialog, [=, this] {
+        m_session.checkpoint();
+        const int changed = core::replaceInSchematic(m_session.board.schematic, what->text().toStdString(), with->text().toStdString(), options());
+        m_session.notify();
+        search();
+        count->setText(tr("Replaced: %1").arg(changed));
+    });
+    search();
+    dialog->show();
+}
+
 void MainWindow::editProperties() {
     if (onSchematic()) {
         const SchematicView::Selection picked = m_schematic->selection();

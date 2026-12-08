@@ -638,5 +638,22 @@
  "Pictures of the title block (a logo)": "Obrázky rohovej pečiatky (logo)",
  "Picture for the Title Block": "Obrázok do rohovej pečiatky",
  "Pictures (*.png *.jpg *.jpeg *.svg)": "Obrázky (*.png *.jpg *.jpeg *.svg)",
- "The picture cannot be read, or it is larger than 2 MB.": "Obrázok sa nedá načítať alebo je väčší ako 2 MB."
+ "The picture cannot be read, or it is larger than 2 MB.": "Obrázok sa nedá načítať alebo je väčší ako 2 MB.",
+ "Find and Replace in the Schematic...": "Hľadať a nahradiť v schéme...",
+ "Find and Replace in the Schematic": "Hľadať a nahradiť v schéme",
+ "Find": "Hľadať",
+ "Replace with": "Nahradiť čím",
+ "References": "Označenia",
+ "Values": "Hodnoty",
+ "Net names": "Názvy sietí",
+ "Notes": "Poznámky",
+ "Match case": "Rozlišovať veľkosť písmen",
+ "Whole text only": "Len celý text",
+ "What": "Čo",
+ "Replace All": "Nahradiť všetko",
+ "Top sheet": "Hlavný list",
+ "Net name": "Názov siete",
+ "Note": "Poznámka",
+ "Found: %1": "Nájdené: %1",
+ "Replaced: %1": "Nahradené: %1"
 }

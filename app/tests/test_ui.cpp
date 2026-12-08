@@ -3,6 +3,7 @@
 
 #include <cmath>
 
+#include <QPushButton>
 #include <QImage>
 #include <QPainter>
 #include <QSvgRenderer>
@@ -1759,6 +1760,48 @@ private slots:
         QVERIFY(editor.removeOwn("Mine"));
         QVERIFY(FrameEditor::ownFrames().empty());
         qunsetenv("CTRLBOARD_USER_LIBRARY");
+    }
+
+    void textsAreFoundAndReplacedInTheSchematic() {
+        MainWindow window;
+        window.resize(1200, 800);
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        Schematic& schematic = window.session().board.schematic;
+        schematic.symbols.push_back(makeSchSymbol(schematic, window.session().symbols.at("R")));
+        schematic.symbols[0].value = "10k";
+        schematic.labels.push_back({"SENSE", {0, fromMm(3.81)}});
+        SchSheetBox box;
+        box.name = "amp";
+        box.position = {fromMm(50.8), 0};
+        schematic.addSheet(box);
+        schematic.children[0].texts.push_back({"sense amplifier", {0, 0}});
+        window.session().notify();
+
+        QAction* find = window.findChild<QAction*>("cmd:Find and Replace in the Schematic...");
+        QVERIFY(find);
+        find->trigger();
+        auto* dialog = window.findChild<QDialog*>("find");
+        QVERIFY(dialog);
+        auto* results = dialog->findChild<QTreeWidget*>("results");
+        dialog->findChild<QLineEdit*>("what")->setText("sense");
+        QCOMPARE(results->topLevelItemCount(), 2);
+        // The row of the note shows it on its sheet.
+        results->setCurrentItem(results->topLevelItem(1));
+        auto* view = window.findChild<SchematicView*>();
+        QVERIFY(view);
+        QCOMPARE(view->sheetPath(), std::vector<int>{0});
+        QCOMPARE(view->selection().kind, SchematicView::Selection::Kind::Text);
+        dialog->findChild<QCheckBox*>("texts")->setChecked(false);
+        QCOMPARE(results->topLevelItemCount(), 1);
+        dialog->findChild<QLineEdit*>("with")->setText("MEAS");
+        dialog->findChild<QPushButton*>("replaceAll")->click();
+        QCOMPARE(QString::fromStdString(schematic.labels[0].net), QString("MEAS"));
+        QCOMPARE(QString::fromStdString(schematic.children[0].texts[0].text), QString("sense amplifier"));
+        QCOMPARE(results->topLevelItemCount(), 0);
+        QVERIFY(window.session().undo());
+        QCOMPARE(QString::fromStdString(schematic.labels[0].net), QString("SENSE"));
+        dialog->close();
     }
 
     void anAgentWorksOnTheOpenBoardOverHttp() {
