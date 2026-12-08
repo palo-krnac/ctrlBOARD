@@ -4,6 +4,11 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ## Nevydané
 
+- 3D pohľad sa ovláda ako v ctrl3D: stredné tlačidlo otáča, s Ctrl posúva, so Shift približuje, pravé tlačidlo
+  posúva, koliesko približuje na miesto pod kurzorom, dvojklik stredným tlačidlom ukáže celú dosku.
+- Súbor → Nastavenia (Ctrl+,): okno s kapitolami vľavo – Myš (tlačidlá a klávesy pre otáčanie, posun a
+  priblíženie, rýchlosť otáčania, krok a smer kolieska) a Klávesové skratky (každý príkaz z ponúk, hľadanie,
+  upozornenie na rovnaké klávesy, návrat k pôvodným).
 - Doska má mriežku: Zobraziť → Mriežka – kroky ako v KiCade (5,08 mm až 0,01 mm), súčiastky a rohy spojov
   na ňu dosadajú; dá sa skryť. Voľba sa pamätá.
 - Plôšky na doske sú popísané číslom a názvom siete, keď sú dosť veľké na čítanie.

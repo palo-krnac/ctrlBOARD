@@ -749,9 +749,11 @@ void SchematicView::wireFinish() {
 void SchematicView::wheelEvent(QWheelEvent* event) {
     // The point under the cursor stays where it is.
     m_autoFit = false;
-    const Point before = toSchematic(event->position());
-    m_scale = std::clamp(m_scale * std::pow(1.0015, event->angleDelta().y()), 0.5, 200.0);
-    const Point after = toSchematic(event->position());
+    const QPointF anchor = m_wheelToCursor ? event->position() : QPointF(width() / 2.0, height() / 2.0);
+    const Point before = toSchematic(anchor);
+    const double notches = event->angleDelta().y() / 120.0 * (m_wheelInvert ? -1 : 1);
+    m_scale = std::clamp(m_scale * std::pow(1.0 + std::clamp(m_wheelStep, 1, 100) / 100.0, notches), 0.5, 200.0);
+    const Point after = toSchematic(anchor);
     m_centreX += toMm(before.x - after.x);
     m_centreY += toMm(before.y - after.y);
     update();

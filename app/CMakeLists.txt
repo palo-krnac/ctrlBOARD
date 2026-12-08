@@ -17,6 +17,8 @@ add_library(ctrlboard_ui STATIC
   src/LibraryEditor.cpp
   src/PartPreview.cpp
   src/Properties.h
+  src/SettingsDialog.h
+  src/SettingsDialog.cpp
   src/Properties.cpp
   src/McpHttpServer.h
   src/McpHttpServer.cpp

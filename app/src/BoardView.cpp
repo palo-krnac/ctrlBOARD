@@ -149,14 +149,36 @@ void BoardView::resizeEvent(QResizeEvent* event) {
     }
 }
 
+void BoardView::setNavigation(const Settings& settings) { m_nav = settings; }
+
+BoardView::Nav BoardView::navigationFor(Qt::MouseButtons buttons, Qt::KeyboardModifiers modifiers) const {
+    const Qt::KeyboardModifiers held = modifiers & (Qt::ControlModifier | Qt::ShiftModifier | Qt::AltModifier);
+    const auto matches = [&](const MouseBinding& binding) {
+        return buttons.testFlag(binding.button) && held == Qt::KeyboardModifiers(binding.modifier);
+    };
+    if (matches(m_nav.rotate)) return Nav::Rotate;
+    if (matches(m_nav.pan)) return Nav::Pan;
+    if (matches(m_nav.zoom)) return Nav::Zoom;
+    // The right button alone slides the picture, unless the settings gave it another job.
+    if (buttons == Qt::RightButton && held == Qt::NoModifier) return Nav::Pan;
+    return Nav::None;
+}
+
+// By how much one turn of the wheel zooms.
+double BoardView::wheelFactor(int angle) const {
+    const double notches = angle / 120.0 * (m_nav.invertWheel ? -1 : 1);
+    return std::pow(1.0 + std::clamp(m_nav.wheelStep, 1, 100) / 100.0, notches);
+}
+
 void BoardView::wheelEvent(QWheelEvent* event) {
-    // The point under the cursor stays where it is.
+    // The point under the cursor stays where it is, or the middle of the view.
     m_autoFit = false;
+    const QPointF anchor = m_nav.zoomToCursor ? event->position() : QPointF(width() / 2.0, height() / 2.0);
     if (m_3d) {
         const double top = toMm(m_session.board.thickness);
-        const Vec3 before = camera().unproject(event->position().x(), event->position().y(), top);
-        m_scale = std::clamp(m_scale * std::pow(1.0015, event->angleDelta().y()), 0.5, 2000.0);
-        const Vec3 after = camera().unproject(event->position().x(), event->position().y(), top);
+        const Vec3 before = camera().unproject(anchor.x(), anchor.y(), top);
+        m_scale = std::clamp(m_scale * wheelFactor(event->angleDelta().y()), 0.5, 2000.0);
+        const Vec3 after = camera().unproject(anchor.x(), anchor.y(), top);
         m_centreX += before.x - after.x;
         m_centreY += before.y - after.y;
         m_fast = m_frameStale = true;
@@ -164,9 +186,9 @@ void BoardView::wheelEvent(QWheelEvent* event) {
         update();
         return;
     }
-    const Point before = toBoard(event->position());
-    m_scale = std::clamp(m_scale * std::pow(1.0015, event->angleDelta().y()), 0.5, 2000.0);
-    const Point after = toBoard(event->position());
+    const Point before = toBoard(anchor);
+    m_scale = std::clamp(m_scale * wheelFactor(event->angleDelta().y()), 0.5, 2000.0);
+    const Point after = toBoard(anchor);
     m_centreX += toMm(before.x - after.x);
     m_centreY += toMm(before.y - after.y);
     update();
@@ -651,6 +673,12 @@ void BoardView::mouseReleaseEvent(QMouseEvent* event) {
 }
 
 void BoardView::mouseDoubleClickEvent(QMouseEvent* event) {
+    if (event->button() == Qt::MiddleButton) {
+        m_panning = false;
+        m_autoFit = true;
+        fit();  // the whole board, as in ctrl3D
+        return;
+    }
     if (m_3d) {
         const Selection found = pick3d(event->pos());
         if (event->button() == Qt::LeftButton && found.kind == Selection::Kind::Dimension) {
@@ -1153,8 +1181,8 @@ void BoardView::set3d(bool on) {
         fit();
     }
     emit view3dChanged();
-    emit hint(on ? tr("3D: drag to turn the view, right button to move it, wheel to zoom. Drag a part to move it, "
-                      "double-click a dimension to give it a value.")
+    emit hint(on ? tr("3D: the middle button turns the view, with Ctrl or the right button it slides, with Shift it zooms; the wheel zooms. "
+                      "Drag a part to move it, double-click a dimension to give it a value.")
                  : QString());
     update();
 }
@@ -1292,7 +1320,7 @@ BoardView::Selection BoardView::pick3d(QPoint point) {
 
 void BoardView::press3d(QMouseEvent* event) {
     if (event->button() == Qt::MiddleButton || event->button() == Qt::RightButton) {
-        m_panning = true;
+        m_panning = true;  // what the drag does is decided while it goes: by the buttons and keys held
         m_panFrom = event->pos();
         return;
     }
@@ -1330,7 +1358,8 @@ void BoardView::move3d(QMouseEvent* event) {
         m_sharpen.start();
         update();
     };
-    if (m_panning) {
+    const Nav navigation = m_panning ? navigationFor(event->buttons(), event->modifiers()) : Nav::None;
+    if (navigation == Nav::Pan) {
         const Vec3 before = camera().unproject(m_panFrom.x(), m_panFrom.y(), top);
         m_panFrom = event->pos();
         m_centreX += before.x - here.x;
@@ -1338,11 +1367,22 @@ void BoardView::move3d(QMouseEvent* event) {
         moving();
         return;
     }
-    if (m_orbiting) {
+    if (navigation == Nav::Zoom) {
         const QPoint delta = event->pos() - m_panFrom;
         m_panFrom = event->pos();
-        m_yaw = std::fmod(m_yaw + delta.x() * 0.4, 360.0);
-        m_pitch = std::clamp(m_pitch + delta.y() * 0.4, 5.0, 90.0);
+        m_scale = std::clamp(m_scale * std::pow(1.01, -delta.y()), 0.5, 2000.0);
+        moving();
+        return;
+    }
+    if (m_panning && navigation == Nav::None) {
+        m_panFrom = event->pos();
+        return;
+    }
+    if (m_orbiting || navigation == Nav::Rotate) {
+        const QPoint delta = event->pos() - m_panFrom;
+        m_panFrom = event->pos();
+        m_yaw = std::fmod(m_yaw + delta.x() * m_nav.rotateSpeed, 360.0);
+        m_pitch = std::clamp(m_pitch + delta.y() * m_nav.rotateSpeed, 5.0, 90.0);
         const bool keep = m_autoFit;
         moving();
         m_autoFit = keep;
