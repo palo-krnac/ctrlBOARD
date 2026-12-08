@@ -29,6 +29,8 @@ class MainWindow : public QMainWindow {
     Q_OBJECT
 
 public:
+    // Every sheet of the schematic and then the board, one page each, as a PDF file.
+    bool writePdf(const QString& path, QString* error = nullptr) const;
     MainWindow();
 
     bool openFile(const QString& path);
@@ -70,6 +72,7 @@ private:
     void unrouteAll();
     void checkRules();
     void exportFabrication();
+    void exportPdf();
     bool onSchematic() const;
     bool onLibrary() const;
     void placeSymbol();

@@ -4,6 +4,11 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ## Nevydané
 
+- Doska: výber viacerých súčiastok (Shift + klik alebo rám ťahaný myšou), spoločný presun, otočenie a zmazanie.
+- Doska: Úpravy → Zarovnať (okraje, stredy), Rozmiestniť rovnomerne, Zamknúť / odomknúť (L), Vytvoriť pole.
+  Zamknutá súčiastka sa nepohne, neotočí ani nezmaže; v súbore je ako `locked`.
+- MCP: `footprint_align`, `footprint_distribute`, `footprint_array`; `footprint_update` má `locked`.
+- Súbor → Exportovať PDF: všetky listy schémy a doska v jednom súbore; z príkazového riadka `ctrlBOARD --pdf súbor.pdf doska.ctrlboard`.
 - Príklad `examples/ctrl32-eval`: schémy dosiek PICO, RP2350, S31 a P4 so skriptmi, ktoré ich kreslia.
 - Ponuka Súbor → Príklady otvorí príklad z priečinka programu ako novú, neuloženú dosku.
 - Schéma a editor značiek: názvy vývodov, ktoré stoja (hore a dole na značke), sú písané zvislo a neprekrývajú sa;

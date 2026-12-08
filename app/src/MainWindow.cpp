@@ -15,6 +15,11 @@
 #include <QDialogButtonBox>
 #include <QDir>
 #include <QDirIterator>
+#include <QPainter>
+#include <QPageSize>
+#include <QPageLayout>
+#include <QSvgRenderer>
+#include <QPdfWriter>
 #include <QDockWidget>
 #include <QDoubleSpinBox>
 #include <QFile>
@@ -451,6 +456,7 @@ void MainWindow::buildActions() {
     add(file, nullptr, "", tr("Import KiCad Netlist..."), {}, [this] { importNetlist(); });
     file->addSeparator();
     QAction* fabrication = add(file, nullptr, "file-export", tr("Fabrication Files..."), {}, [this] { exportFabrication(); });
+    add(file, nullptr, "", tr("Export PDF..."), {}, [this] { exportPdf(); });
     file->addSeparator();
     add(file, nullptr, "", tr("Quit"), QKeySequence::Quit, [this] { close(); });
     bar->addSeparator();
@@ -485,6 +491,65 @@ void MainWindow::buildActions() {
             onSchematic() ? m_schematic->deleteSelected() : m_view->deleteSelected();
         }
     });
+    edit->addSeparator();
+    // Putting footprints on the board in order. Several are selected with Shift or with a frame.
+    {
+        using ctrlboard::core::Align;
+        const auto onBoard = [this] { return !onLibrary() && !onSchematic(); };
+        QMenu* align = edit->addMenu(tr("Align"));
+        const std::pair<QString, Align> edges[] = {{tr("Left Edges"), Align::Left}, {tr("Right Edges"), Align::Right}, {tr("Top Edges"), Align::Top},
+            {tr("Bottom Edges"), Align::Bottom}, {tr("Middles in a Column"), Align::CentreX}, {tr("Middles in a Row"), Align::CentreY}};
+        for (const auto& [name, edge] : edges) {
+            align->addAction(name, this, [this, onBoard, edge = edge] {
+                if (onBoard()) {
+                    m_view->alignSelected(edge);
+                }
+            });
+        }
+        QMenu* spread = edit->addMenu(tr("Distribute"));
+        spread->addAction(tr("Evenly Left to Right"), this, [this, onBoard] { if (onBoard()) m_view->distributeSelected(true); });
+        spread->addAction(tr("Evenly Top to Bottom"), this, [this, onBoard] { if (onBoard()) m_view->distributeSelected(false); });
+        add(edit, nullptr, "", tr("Lock / Unlock"), QKeySequence(Qt::Key_L), [this, onBoard] {
+            if (onBoard()) {
+                m_view->toggleLockSelected();
+            }
+        });
+        add(edit, nullptr, "", tr("Create Array..."), {}, [this, onBoard] {
+            if (!onBoard() || m_view->selection().kind != BoardView::Selection::Kind::Footprint) {
+                statusBar()->showMessage(tr("Select one footprint on the board first."), 5000);
+                return;
+            }
+            QDialog dialog(this);
+            dialog.setWindowTitle(tr("Create Array"));
+            auto* form = new QFormLayout(&dialog);
+            auto* columns = new QSpinBox(&dialog);
+            auto* rows = new QSpinBox(&dialog);
+            columns->setRange(1, 100);
+            rows->setRange(1, 100);
+            columns->setValue(2);
+            auto* dx = new QDoubleSpinBox(&dialog);
+            auto* dy = new QDoubleSpinBox(&dialog);
+            for (QDoubleSpinBox* step : {dx, dy}) {
+                step->setRange(-500, 500);
+                step->setDecimals(3);
+                step->setSuffix(QStringLiteral(" mm"));
+            }
+            dx->setValue(2.54);
+            dy->setValue(-2.54);
+            form->addRow(tr("Columns"), columns);
+            form->addRow(tr("Rows"), rows);
+            form->addRow(tr("Step along X"), dx);
+            form->addRow(tr("Step along Y"), dy);
+            form->addRow(new QLabel(tr("The copies get the next free references and belong to no net."), &dialog));
+            auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
+            connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
+            connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+            form->addRow(buttons);
+            if (dialog.exec() == QDialog::Accepted) {
+                m_view->arraySelected(columns->value(), rows->value(), dx->value(), dy->value());
+            }
+        });
+    }
     bar->addSeparator();
 
     QMenu* tools = menuBar()->addMenu(tr("Tools"));
@@ -1387,6 +1452,74 @@ void MainWindow::showProblems(const QStringList& lines, const std::vector<core::
     m_problems->addItems(lines);
     m_problemPlaces = places;
     m_view->setMarkers(places);
+}
+
+bool MainWindow::writePdf(const QString& path, QString* error) const {
+    // The pages: the sheets of the schematic in their order, then the board.
+    std::vector<std::string> pages;   // pictures whose view box is in millimetres: a page is as large as its picture
+    const ctrlboard::core::Schematic& root = m_session.board.schematic;
+    const std::vector<std::vector<int>> paths = ctrlboard::core::sheetPaths(root);
+    int number = 0;
+    for (const std::vector<int>& sheetPath : paths) {
+        const ctrlboard::core::Schematic* sheet = root.sheetAt(sheetPath);
+        ++number;
+        if (sheet && !(sheet->symbols.empty() && sheet->wires.empty() && paths.size() == 1)) {
+            pages.push_back(ctrlboard::io::renderSchematicSvg(*sheet, Appearance::style(), m_session.board.name, number, static_cast<int>(paths.size())));
+        }
+    }
+    ctrlboard::io::SvgOptions options;
+    options.style = Appearance::style();
+    options.airwires = false;
+    pages.push_back(ctrlboard::io::renderSvg(m_session.board, options));
+
+    QPdfWriter writer(path);
+    writer.setTitle(QString::fromStdString(m_session.board.name));
+    writer.setCreator(QStringLiteral("ctrlBOARD"));
+    writer.setResolution(600);
+    QPainter painter;
+    bool first = true;
+    for (const std::string& svg : pages) {
+        QSvgRenderer renderer(QByteArray::fromStdString(svg));
+        if (!renderer.isValid()) {
+            continue;
+        }
+        const QSizeF size = (renderer.viewBoxF().isValid() ? renderer.viewBoxF().size() : QSizeF(renderer.defaultSize()));
+        writer.setPageLayout(QPageLayout(QPageSize(size, QPageSize::Millimeter), QPageLayout::Portrait, QMarginsF(0, 0, 0, 0), QPageLayout::Millimeter));
+        if (first) {
+            if (!painter.begin(&writer)) {
+                if (error) {
+                    *error = tr("The file cannot be written: %1").arg(path);
+                }
+                return false;
+            }
+            first = false;
+        } else {
+            writer.newPage();
+        }
+        renderer.render(&painter, QRectF(0, 0, writer.width(), writer.height()));
+    }
+    if (first) {
+        if (error) {
+            *error = tr("There is nothing to put on a page.");
+        }
+        return false;
+    }
+    painter.end();
+    return true;
+}
+
+void MainWindow::exportPdf() {
+    QString suggested = m_path.isEmpty() ? QString::fromStdString(m_session.board.name) : QFileInfo(m_path).completeBaseName();
+    const QString path = QFileDialog::getSaveFileName(this, tr("Export PDF"), suggested + QStringLiteral(".pdf"), tr("PDF (*.pdf)"));
+    if (path.isEmpty()) {
+        return;
+    }
+    QString error;
+    if (!writePdf(path, &error)) {
+        QMessageBox::warning(this, tr("Export PDF"), error);
+        return;
+    }
+    statusBar()->showMessage(tr("PDF written: %1").arg(QDir::toNativeSeparators(path)), 8000);
 }
 
 void MainWindow::exportFabrication() {
