@@ -647,7 +647,8 @@ std::string writeBoard(const Board& board) {
                   {"hole_clearance", board.rules.holeClearance}, {"min_via_diameter", board.rules.minViaDiameter},
                   {"min_annular_ring", board.rules.minAnnularRing}, {"min_hole", board.rules.minHole},
                   {"hole_to_hole", board.rules.holeToHole}, {"silk_clearance", board.rules.silkClearance},
-                  {"courtyard_clearance", board.rules.courtyardClearance}};
+                  {"courtyard_clearance", board.rules.courtyardClearance},
+                  {"diff_pair_skew", board.rules.diffPairSkew}};
     if (!board.rules.classes.empty()) {
         json classes = json::array();
         for (const NetClass& netClass : board.rules.classes) {
@@ -780,6 +781,7 @@ Board readBoard(const std::string& text) {
             rules.holeToHole = r.value("hole_to_hole", rules.holeToHole);
             rules.silkClearance = r.value("silk_clearance", rules.silkClearance);
             rules.courtyardClearance = r.value("courtyard_clearance", rules.courtyardClearance);
+            rules.diffPairSkew = r.value("diff_pair_skew", rules.diffPairSkew);
             for (const json& entry : r.value("classes", json::array())) {
                 NetClass netClass;
                 netClass.name = entry.value("name", "");
