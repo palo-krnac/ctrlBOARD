@@ -368,6 +368,45 @@ SchConnectivity flatNets(const Schematic& schematic) {
     }
     std::sort(result.nets.begin(), result.nets.end(), [](const SchNet& a, const SchNet& b) { return a.name < b.name; });
 
+    // A wire that enters a named bus must carry the name of one of the nets of that bus.
+    for (int w = 0; w < wireCount; ++w) {
+        if (schematic.wires[w].bus) {
+            continue;
+        }
+        for (Point end : {schematic.wires[w].a, schematic.wires[w].b}) {
+            for (int bus = 0; bus < wireCount; ++bus) {
+                if (!schematic.wires[bus].bus || !onSegment(end, schematic.wires[bus].a, schematic.wires[bus].b)) {
+                    continue;
+                }
+                std::set<std::string> members;
+                std::string busName;
+                const int busRoot = findRoot(parent, wireAt(bus)), wireRoot = findRoot(parent, wireAt(w));
+                bool named = false, member = false;
+                for (int l = 0; l < labelCount; ++l) {
+                    if (findRoot(parent, labelAt(l)) != busRoot) continue;
+                    const std::string& full = schematic.labels[l].net;
+                    const std::string own = full.substr(full.rfind('/') == std::string::npos ? (!full.empty() && full.front() == kTie ? 1 : 0) : full.rfind('/') + 1);
+                    for (const std::string& name : busMembers(own)) members.insert(name);
+                    if (!busMembers(own).empty()) busName = own;
+                }
+                if (members.empty()) {
+                    continue;  // a bus without a name is a drawing only
+                }
+                for (int l = 0; l < labelCount; ++l) {
+                    if (findRoot(parent, labelAt(l)) != wireRoot) continue;
+                    const std::string& full = schematic.labels[l].net;
+                    named = true;
+                    member = member || members.count(full.substr(full.rfind('/') == std::string::npos ? 0 : full.rfind('/') + 1)) > 0;
+                }
+                if (!member) {
+                    result.problems.push_back({"bus_member", named ? "the wire enters the bus " + busName + " but its net name is not one of the bus"
+                                                                   : "the wire enters the bus " + busName + " without a net name", end});
+                }
+                break;
+            }
+        }
+    }
+
     // Wire ends that touch nothing.
     for (int w = 0; w < wireCount; ++w) {
         if (schematic.wires[w].bus) {
@@ -439,6 +478,14 @@ void flattenInto(const Schematic& sheet, const std::string& path, Schematic& fla
             ownPins.insert(tie.net.substr(path.size() + 2));
         }
     }
+    // A pin that carries a bus brings every net of the bus into the sheet.
+    std::set<std::string> busPins;
+    for (const std::string& pin : std::set<std::string>(ownPins)) {
+        for (const std::string& member : busMembers(pin)) {
+            ownPins.insert(member);
+            busPins.insert(member);
+        }
+    }
     std::set<std::string> used;
     for (SchLabel label : sheet.labels) {
         label.at = moved(label.at);
@@ -454,7 +501,7 @@ void flattenInto(const Schematic& sheet, const std::string& path, Schematic& fla
         }
     }
     for (const std::string& pin : ownPins) {
-        if (!used.count(pin)) {
+        if (!used.count(pin) && !busPins.count(pin)) {
             problems.push_back({"sheet_pin_unused", "the sheet " + path + " has no net name " + pin + " for its pin", {}, path});
         }
     }
@@ -464,6 +511,15 @@ void flattenInto(const Schematic& sheet, const std::string& path, Schematic& fla
         const std::string below = path.empty() ? sheet.boxes[i].name : path + "/" + sheet.boxes[i].name;
         for (const SheetPin& pin : sheet.boxes[i].pins) {
             flat.labels.push_back({std::string(1, kTie) + below + "/" + pin.name, moved(pin.at)});
+            // A bus on the pin: each of its nets goes in by its name, from where that name is on this sheet.
+            for (const std::string& member : busMembers(pin.name)) {
+                for (const SchLabel& label : sheet.labels) {
+                    if (label.net == member) {
+                        flat.labels.push_back({std::string(1, kTie) + below + "/" + member, moved(label.at)});
+                        break;
+                    }
+                }
+            }
         }
     }
     for (std::size_t i = 0; i < count; ++i) {
@@ -483,6 +539,26 @@ void collectPaths(const Schematic& sheet, std::vector<int>& path, std::vector<st
 }
 
 }  // namespace
+
+std::vector<std::string> busMembers(const std::string& name) {
+    const std::size_t open = name.find('['), dots = name.find("..", open == std::string::npos ? 0 : open), close = name.find(']', open == std::string::npos ? 0 : open);
+    if (open == std::string::npos || dots == std::string::npos || close == std::string::npos || dots > close || open == 0) {
+        return {};
+    }
+    const std::string from = name.substr(open + 1, dots - open - 1), to = name.substr(dots + 2, close - dots - 2);
+    const auto digits = [](const std::string& text) {
+        return !text.empty() && text.size() <= 4 && std::all_of(text.begin(), text.end(), [](unsigned char c) { return std::isdigit(c) != 0; });
+    };
+    if (!digits(from) || !digits(to)) {
+        return {};
+    }
+    const int first = std::stoi(from), last = std::stoi(to);
+    std::vector<std::string> members;
+    for (int i = first; first <= last ? i <= last : i >= last; i += first <= last ? 1 : -1) {
+        members.push_back(name.substr(0, open) + std::to_string(i) + name.substr(close + 1));
+    }
+    return members;
+}
 
 Schematic flattenSchematic(const Schematic& schematic) {
     if (schematic.children.empty()) {

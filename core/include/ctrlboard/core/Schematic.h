@@ -243,7 +243,8 @@ struct SchProblem {
     // and by the types of the pins: "output_conflict" (two outputs on one net),
     // "power_not_driven" (supply pins with nothing that supplies them),
     // "input_not_driven" (inputs with nothing that drives them),
-    // "no_connect_connected" (a pin that must stay open is wired)
+    // "no_connect_connected" (a pin that must stay open is wired),
+    // "bus_member" (a wire enters a named bus without the name of one of its nets)
     std::string type;
     std::string message;
     Point at;
@@ -264,6 +265,10 @@ struct SchConnectivity {
 // only ("power/EN" seen from outside), power symbols are known everywhere, and
 // the pins of a sheet box carry nets between a sheet and the one above it.
 SchConnectivity findSchematicNets(const Schematic& schematic);
+
+// The nets a bus name stands for: "D[0..7]" gives D0 … D7, "A[3..0]" gives A3 … A0.
+// Empty when the name is no bus name.
+std::vector<std::string> busMembers(const std::string& name);
 
 // Numbers the parts: every reference that ends in "?" gets the next free
 // number of its letters. With `all`, every part is numbered anew, sheet by
