@@ -656,9 +656,13 @@ std::string renderSchematicSvg(const Schematic& schematic, const DrawingStyle& s
         const double y = (maxY - static_cast<double>(label.at.y)) / 1e6;
         // The name sits on a flag that points at the place it names.
         const double w = static_cast<double>(label.net.size()) * 0.95 + 1.4, h = 1.15;
+        // A global name has a point at both ends and a light edge: it is known on every sheet.
+        const std::string edge = label.global ? " stroke=\"" + style.labelText + "\" stroke-width=\"0.25\"" : std::string();
         const auto flag = [&](double tip, double from, double to) {  // level flag: tip at x, body between from and to
-            svg << "<polygon points=\"" << number(tip) << ',' << number(y) << ' ' << number(from) << ',' << number(y - h) << ' '
-                << number(to) << ',' << number(y - h) << ' ' << number(to) << ',' << number(y + h) << ' ' << number(from) << ','
+            svg << "<polygon" << edge << " points=\"" << number(tip) << ',' << number(y) << ' ' << number(from) << ',' << number(y - h) << ' '
+                << number(to) << ',' << number(y - h) << ' ';
+            if (label.global) svg << number(to + (to > from ? 1.0 : -1.0)) << ',' << number(y) << ' ';
+            svg << number(to) << ',' << number(y + h) << ' ' << number(from) << ','
                 << number(y + h) << "\"/>\n"
                 << "<text fill=\"" << style.labelText << "\" font-weight=\"bold\" text-anchor=\"middle\" x=\"" << number((from + to) / 2)
                 << "\" y=\"" << number(y + 0.5) << "\">";
@@ -669,7 +673,7 @@ std::string renderSchematicSvg(const Schematic& schematic, const DrawingStyle& s
             const double middle = away == 90 ? y - 2.6 : y + 2.6;
             svg << "<line stroke=\"" << style.label << "\" stroke-width=\"0.3\" x1=\"" << number(x) << "\" y1=\"" << number(y) << "\" x2=\""
                 << number(x) << "\" y2=\"" << number(middle) << "\"/>\n"
-                << "<rect rx=\"0.4\" x=\"" << number(x - w / 2) << "\" y=\"" << number(middle - h) << "\" width=\"" << number(w)
+                << "<rect" << edge << " rx=\"0.4\" x=\"" << number(x - w / 2) << "\" y=\"" << number(middle - h) << "\" width=\"" << number(w)
                 << "\" height=\"" << number(2 * h) << "\"/>\n"
                 << "<text fill=\"" << style.labelText << "\" font-weight=\"bold\" text-anchor=\"middle\" x=\"" << number(x) << "\" y=\""
                 << number(middle + 0.5) << "\">";

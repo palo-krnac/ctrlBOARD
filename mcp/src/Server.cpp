@@ -1710,7 +1710,9 @@ struct Server::Impl {
                                                   {"name", str("Pin name, for example VCC")},
                                                   {"side", {{"type", "string"}, {"enum", {"left", "right", "top", "bottom"}}}},
                                                   {"type", {{"type", "string"}, {"description", "What the pin is, for the check of the schematic: input, output, bidirectional, "
-                                                            "tri_state, passive, power_in, power_out, open_collector, no_connect. Left out: not checked."}}}}},
+                                                            "tri_state, passive, power_in, power_out, open_collector, no_connect. Left out: not checked."}}},
+                                                  {"unit", {{"type", "integer"}, {"description", "For a part of several units (gates, halves of a dual op-amp): the unit this pin "
+                                                            "belongs to, from 1. Each unit is drawn as a box of its own pins. Left out or 0: a pin of every unit."}}}}},
                                   {"required", {"number"}}}}}}},
             {"name", "pins"}, false, [this](const json& args) {
                 const std::string name = text(args, "name");
@@ -1728,7 +1730,66 @@ struct Server::Impl {
                     pin.side = entry.value("side", "left");
                     pins.push_back(pin);
                 }
-                SymbolDef symbol = makeBoxSymbol(name, text(args, "prefix", "U"), pins);
+                // A part of several units: one box for the pins of each unit (those of every unit are in each box).
+                int units = 1;
+                std::vector<int> unitOf;
+                for (const json& entry : args["pins"]) {
+                    const int unit = entry.contains("unit") && entry["unit"].is_number_integer() ? entry["unit"].get<int>() : 0;
+                    if (unit < 0 || unit > 64) {
+                        throw ParamError("'unit' of a pin must be 1 to 64, or left out");
+                    }
+                    unitOf.push_back(unit);
+                    units = std::max(units, unit);
+                }
+                SymbolDef symbol;
+                if (units == 1) {
+                    symbol = makeBoxSymbol(name, text(args, "prefix", "U"), pins);
+                } else {
+                    symbol.name = name;
+                    symbol.prefix = text(args, "prefix", "U");
+                    symbol.units = units;
+                    for (int unit = 1; unit <= units; ++unit) {
+                        std::vector<BoxPin> own;
+                        for (std::size_t i = 0; i < pins.size(); ++i) {
+                            if (unitOf[i] == unit) own.push_back(pins[i]);
+                        }
+                        if (own.empty()) {
+                            throw ParamError("Unit " + std::to_string(unit) + " has no pins; number the units 1, 2, 3 without a gap");
+                        }
+                        const SymbolDef box = makeBoxSymbol(name, symbol.prefix, own);
+                        for (SymbolPin pin : box.pins) {
+                            pin.unit = unit;
+                            symbol.pins.push_back(pin);
+                        }
+                        for (SymbolGraphic graphic : box.graphics) {
+                            graphic.unit = unit;
+                            symbol.graphics.push_back(graphic);
+                        }
+                    }
+                    // Pins of every unit (a shared supply) hang under the box, hidden: they join by their net name.
+                    for (std::size_t i = 0; i < pins.size(); ++i) {
+                        if (unitOf[i] != 0) continue;
+                        SymbolPin pin;
+                        pin.number = pins[i].number;
+                        pin.name = pins[i].name;
+                        pin.unit = units;  // drawn with the last unit, so that it is on the sheet once
+                        pin.at = {0, 0};
+                        symbol.pins.push_back(pin);
+                    }
+                    for (SymbolPin& pin : symbol.pins) {
+                        if (pin.at == Point{0, 0} && pin.length == SymbolPin{}.length && pin.unit == units) {
+                            // Below the box of the last unit, one grid step apart.
+                            Coord lowest = 0;
+                            int shared = 0;
+                            for (const SymbolPin& other : symbol.pins) {
+                                if (other.unit == units && &other != &pin) lowest = std::min(lowest, other.at.y);
+                                if (&other < &pin && other.unit == units && other.angle == 90) ++shared;
+                            }
+                            pin.angle = 90;
+                            pin.at = {static_cast<Coord>(shared) * kSchematicGrid, lowest - 3 * kSchematicGrid};
+                        }
+                    }
+                }
                 for (const json& entry : args["pins"]) {
                     if (!entry.contains("type") || !entry["type"].is_string()) {
                         continue;
@@ -1750,7 +1811,7 @@ struct Server::Impl {
                 }
                 symbols[name] = symbol;
                 session.ownSymbols.insert(name);
-                return json{{"name", name}, {"pins", symbol.pins.size()}};
+                return json{{"name", name}, {"pins", symbol.pins.size()}, {"units", symbol.units}};
             }});
 
         add("symbol_import_kicad", {"Import the symbols of a KiCad symbol library (.kicad_sym) into the session "
@@ -1885,13 +1946,14 @@ struct Server::Impl {
 
         add("sch_label", {"Put a net name on a wire or a pin. Everything with the same name is one net, even "
                           "without a line between.",
-            {{"net", str("Name of the net")}, {"x", num("X in mm")}, {"y", num("Y in mm")}},
+            {{"net", str("Name of the net")}, {"x", num("X in mm")}, {"y", num("Y in mm")},
+             {"global", boolean("A global name is the same net on every sheet; without it the name is known on its own sheet only. Default false.")}},
             {"net", "x", "y"}, true, [this](const json& args) {
                 const std::string net = text(args, "net");
                 if (net.empty()) {
                     throw ParamError("'net' must not be empty");
                 }
-                sch().labels.push_back({net, schPoint(number(args, "x"), number(args, "y"))});
+                sch().labels.push_back({net, schPoint(number(args, "x"), number(args, "y")), args.value("global", false)});
                 return json{{"labels", sch().labels.size()}};
             }});
 
@@ -2218,6 +2280,7 @@ struct Server::Impl {
                 json labels = json::array();
                 for (const SchLabel& label : schematic.labels) {
                     labels.push_back({{"net", label.net}, {"at", mmPoint(label.at)}});
+                    if (label.global) labels.back()["global"] = true;
                 }
                 // Nets and problems are those of the whole drawing, all sheets together.
                 const SchConnectivity connectivity = findSchematicNets(board.schematic);

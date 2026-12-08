@@ -771,3 +771,34 @@ TEST_CASE("Pin types are given to symbol_define and parts are numbered through t
     }
     REQUIRE(unsupplied == 0);   // lone pins are reported as unconnected, not as unsupplied
 }
+
+TEST_CASE("A part of several units is defined and placed through the server") {
+    Server server;
+    call(server, "board_new", {{"name", "t"}, {"width", 20}, {"height", 20}});
+    const json made = call(server, "symbol_define",
+                           {{"name", "DUAL"},
+                            {"pins", {{{"number", "1"}, {"name", "OUT"}, {"side", "right"}, {"unit", 1}}, {{"number", "2"}, {"name", "IN-"}, {"unit", 1}},
+                                      {{"number", "3"}, {"name", "IN+"}, {"unit", 1}}, {{"number", "5"}, {"name", "IN+"}, {"unit", 2}},
+                                      {{"number", "6"}, {"name", "IN-"}, {"unit", 2}}, {{"number", "7"}, {"name", "OUT"}, {"side", "right"}, {"unit", 2}},
+                                      {{"number", "4"}, {"name", "V-"}, {"type", "power_in"}}, {{"number", "8"}, {"name", "V+"}, {"type", "power_in"}}}}});
+    REQUIRE(made["units"] == 2);
+    REQUIRE(made["pins"] == 8);
+    call(server, "sch_place", {{"symbol", "DUAL"}, {"x", 0}, {"y", 0}, {"reference", "U1"}, {"unit", 1}});
+    call(server, "sch_place", {{"symbol", "DUAL"}, {"x", 40}, {"y", 0}, {"reference", "U1"}, {"unit", 2}});
+    const json info = call(server, "sch_info");
+    REQUIRE(info["parts"].size() == 2);
+    CHECK(info["parts"][0]["unit"] == 1);
+    CHECK(info["parts"][1]["unit"] == 2);
+    CHECK(info["parts"][1]["units"] == 2);
+    CHECK(info["parts"][0]["reference"] == "U1");
+    CHECK(info["parts"][1]["reference"] == "U1");
+    // The check of the schematic takes them for one part: no doubled reference.
+    for (const json& problem : info["problems"]) {
+        CHECK(problem["type"] != "duplicate_reference");
+    }
+    // The same unit twice under one reference is refused.
+    CHECK(callExpectingToolError(server, "sch_place", {{"symbol", "DUAL"}, {"x", 80}, {"y", 0}, {"reference", "U1"}, {"unit", 2}}).find("already used") != std::string::npos);
+    // A gap in the numbers of the units is told.
+    const json bad = rpc(server, "tools/call", {{"name", "symbol_define"}, {"arguments", {{"name", "BAD"}, {"pins", {{{"number", "1"}, {"unit", 1}}, {{"number", "2"}, {"unit", 3}}}}}}});
+    CHECK((bad.contains("error") || bad["result"].value("isError", false)));
+}
