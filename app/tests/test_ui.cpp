@@ -877,6 +877,26 @@ private slots:
         // Back up; the box is deleted with its sheet, and undo brings both back.
         view.leaveSheet();
         QVERIFY(view.sheetPath().empty());
+
+        // The same drawing used once more: the new box has the pins of the first, its sheet the same parts
+        // with references of their own, and what is drawn on it later is on the first too.
+        QCOMPARE(view.sheetBoxNames(), QStringList{"filter"});
+        QVERIFY(view.addSheet({fromMm(101.6), fromMm(-12.7)}, "filter 2", "filter"));
+        {
+            const Schematic& drawing = session.board.schematic;
+            QCOMPARE(drawing.boxes[1].pins.size(), std::size_t{1});
+            QCOMPARE(drawing.children[1].symbols.size(), std::size_t{1});
+            QCOMPARE(QString::fromStdString(drawing.children[1].symbols[0].reference), QString("R3"));
+        }
+        view.openSheet({1});
+        view.addLabel({0, fromMm(-3.81)}, "OUT");
+        QCOMPARE(session.board.schematic.children[0].labels.size(), std::size_t{2});
+        QCOMPARE(QString::fromStdString(session.board.schematic.children[0].symbols[0].reference), QString("R2"));
+        view.leaveSheet();
+        QVERIFY(session.undo());
+        QVERIFY(session.undo());
+        view.refresh();
+        QCOMPARE(session.board.schematic.boxes.size(), std::size_t{1});
         view.select({SchematicView::Selection::Kind::Sheet, 0});
         view.deleteSelected();
         QVERIFY(session.board.schematic.children.empty());

@@ -4,6 +4,9 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ## Nevydané
 
+- Jeden výkres použitý ako viac listov: pri vkladaní listu sa dá zvoliť „Ten istý výkres ako …“ (`repeats`
+  v `sch_sheet_add`). Čo sa nakreslí na jednom, je na všetkých; súčiastky majú na každom vlastné označenia.
+  Import z KiCadu takto načíta súbor použitý viackrát na jednom liste (S-09).
 - Zbernica pomenovaná `D[0..7]` nesie siete D0 až D7: vývod listu s takým menom prenesie do listu každú
   z nich podľa mena. Kontrola schémy hlási vodič, ktorý vchádza do pomenovanej zbernice bez mena jej siete
   (`bus_member`) (S-08).

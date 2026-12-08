@@ -451,6 +451,7 @@ json schematicJson(const Schematic& schematic) {
         if (symbol.referenceUpright) entry["reference_upright"] = true;
         if (symbol.valueUpright) entry["value_upright"] = true;
         if (symbol.unit != 1) entry["unit"] = symbol.unit;
+        if (symbol.id != 0) entry["id"] = symbol.id;
         symbols.push_back(entry);
     }
     json wires = json::array();
@@ -504,6 +505,7 @@ json schematicJson(const Schematic& schematic) {
         }
         sheets.push_back({{"name", box.name}, {"at", point(box.position)}, {"size", json::array({box.width, box.height})},
                           {"pins", pins}, {"schematic", schematicJson(schematic.children[i])}});
+        if (!box.copyOf.empty()) sheets.back()["copy_of"] = box.copyOf;
     }
     if (!sheets.empty()) result["sheets"] = sheets;
     return result;
@@ -527,6 +529,7 @@ Schematic schematicFrom(const json& j) {
         symbol.referenceUpright = entry.value("reference_upright", false);
         symbol.valueUpright = entry.value("value_upright", false);
         symbol.unit = std::max(1, entry.value("unit", 1));
+        symbol.id = entry.value("id", 0);
         if (entry.contains("fields")) symbol.fields = entry["fields"].get<std::map<std::string, std::string>>();
         symbol.symbol = symbolDefFrom(entry.at("symbol"));
         schematic.symbols.push_back(symbol);
@@ -565,6 +568,7 @@ Schematic schematicFrom(const json& j) {
     for (const json& entry : j.value("sheets", json::array())) {
         SchSheetBox box;
         box.name = entry.value("name", "");
+        box.copyOf = entry.value("copy_of", "");
         if (entry.contains("at")) box.position = toPoint(entry["at"]);
         if (entry.contains("size") && entry["size"].is_array() && entry["size"].size() == 2) {
             box.width = entry["size"][0].get<Coord>();

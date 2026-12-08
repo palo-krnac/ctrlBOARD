@@ -948,6 +948,7 @@ struct SchReader {
         }
 
         // The sheets inside this one.
+        std::map<std::string, int> usedFiles;
         for (const Node& item : root.items) {
             if (item.head() != "sheet" || !item.child("at") || !item.child("size")) continue;
             SchSheetBox box;
@@ -980,6 +981,14 @@ struct SchReader {
             const FrameTemplate frame = schematic.children[static_cast<std::size_t>(index)].frame;
             schematic.children[static_cast<std::size_t>(index)] = read(path.parent_path() / file, below, depth + 1);
             schematic.children[static_cast<std::size_t>(index)].frame = frame;
+            // One file used by more boxes of this sheet is one drawing: the later boxes repeat the first.
+            // The parts are paired by their order in the file; each use keeps its own references.
+            const auto first = usedFiles.find(file);
+            if (first == usedFiles.end()) {
+                usedFiles[file] = index;
+            } else {
+                schematic.boxes[static_cast<std::size_t>(index)].copyOf = schematic.boxes[static_cast<std::size_t>(first->second)].name;
+            }
         }
         return schematic;
     }
@@ -1108,6 +1117,7 @@ Schematic importKicadSchematic(const std::string& path, KicadProjectReport* repo
     if (reader.implicit) {
         reader.note("Hidden supply pins (VCC, GND of logic chips) are joined to the net of their name, as KiCad does, by power symbols that are not shown.");
     }
+    repeatSheets(schematic);  // one file used by more boxes: one drawing, the parts paired
     return schematic;
 }
 

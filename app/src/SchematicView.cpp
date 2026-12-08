@@ -100,6 +100,7 @@ void SchematicView::openSheet(const std::vector<int>& path) {
     }
     wireFinish();
     m_path = path;
+    m_session.editedSheet = m_path;
     m_selected.clear();
     m_autoFit = true;
     m_svg.clear();
@@ -120,7 +121,13 @@ void SchematicView::leaveSheet() {
     }
 }
 
-bool SchematicView::addSheet(Point at, const std::string& name) {
+QStringList SchematicView::sheetBoxNames() const {
+    QStringList names;
+    for (const SchSheetBox& box : sheet().boxes) names << QString::fromStdString(box.name);
+    return names;
+}
+
+bool SchematicView::addSheet(Point at, const std::string& name, const std::string& repeats) {
     Schematic& schematic = sheet();
     if (name.empty() || name.find('/') != std::string::npos) {
         return false;
@@ -134,6 +141,17 @@ bool SchematicView::addSheet(Point at, const std::string& name) {
     SchSheetBox box;
     box.name = name;
     box.position = at;
+    for (const SchSheetBox& other : schematic.boxes) {
+        if (!repeats.empty() && other.name == repeats) {
+            box.copyOf = other.name;
+            box.width = other.width;
+            box.height = other.height;
+            for (SheetPin pin : other.pins) {
+                pin.at = {pin.at.x - other.position.x + at.x, pin.at.y - other.position.y + at.y};
+                box.pins.push_back(pin);
+            }
+        }
+    }
     const int index = schematic.addSheet(box);
     m_selected = {{Selection::Kind::Sheet, index}};
     emit selectionChanged();
@@ -177,6 +195,7 @@ void SchematicView::refresh() {
     // The sheet that was shown may be gone, for example after an undo.
     if (!m_session.board.schematic.sheetAt(m_path)) {
         m_path.clear();
+        m_session.editedSheet.clear();
         m_selected.clear();
         m_autoFit = true;
         emit sheetChanged();
@@ -214,7 +233,10 @@ void SchematicView::resizeEvent(QResizeEvent* event) {
     }
 }
 
-void SchematicView::finishEdit() { m_session.notify(); }
+void SchematicView::finishEdit() {
+    m_session.editedSheet = m_path;
+    m_session.notify();
+}
 
 // ---- state --------------------------------------------------------------------
 

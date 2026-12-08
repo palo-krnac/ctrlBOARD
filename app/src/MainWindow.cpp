@@ -2247,12 +2247,30 @@ void MainWindow::placePower() {
 
 // A new sheet: a box here, and an empty page behind it.
 void MainWindow::askSheet(core::Point at) {
-    bool ok = false;
-    const QString name = QInputDialog::getText(this, tr("Add Sheet"), tr("Name of the sheet:"), QLineEdit::Normal, QString(), &ok).trimmed();
-    if (!ok || name.isEmpty()) {
+    QDialog dialog(this);
+    dialog.setObjectName(QStringLiteral("addSheet"));
+    dialog.setWindowTitle(tr("Add Sheet"));
+    auto* form = new QFormLayout(&dialog);
+    auto* nameEdit = new QLineEdit(&dialog);
+    nameEdit->setObjectName(QStringLiteral("name"));
+    // One drawing used more than once: the new sheet repeats a sheet that is here already.
+    auto* repeats = new QComboBox(&dialog);
+    repeats->setObjectName(QStringLiteral("repeats"));
+    repeats->addItem(tr("A sheet of its own"), QString());
+    for (const QString& other : m_schematic->sheetBoxNames()) {
+        repeats->addItem(tr("The same drawing as %1").arg(other), other);
+    }
+    form->addRow(tr("Name of the sheet:"), nameEdit);
+    form->addRow(tr("Drawing"), repeats);
+    auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
+    form->addRow(buttons);
+    connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
+    connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+    const QString name = dialog.exec() == QDialog::Accepted ? nameEdit->text().trimmed() : QString();
+    if (name.isEmpty()) {
         return;
     }
-    if (m_schematic->addSheet(at, name.toStdString())) {
+    if (m_schematic->addSheet(at, name.toStdString(), repeats->currentData().toString().toStdString())) {
         m_schematic->setTool(SchematicView::Tool::Select);
         statusBar()->showMessage(tr("Double-click the box to draw on the sheet %1.").arg(name), 10000);
     } else {

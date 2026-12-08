@@ -44,7 +44,9 @@ public:
     void enterSheet(int box);
     void leaveSheet();
     // A box for a new sheet with its lower left corner here; false when the name is taken.
-    bool addSheet(ctrlboard::core::Point at, const std::string& name);
+    // `repeats`: the name of a box of this sheet whose drawing the new sheet uses once more; empty for a sheet of its own.
+    QStringList sheetBoxNames() const;  // the boxes of the sheet that is shown
+    bool addSheet(ctrlboard::core::Point at, const std::string& name, const std::string& repeats = {});
     bool addSheetPin(int box, ctrlboard::core::Point at, const std::string& name);
 
     // The wheel: percent of zoom per notch, turned round or not, about the cursor or the middle.

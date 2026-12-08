@@ -632,5 +632,7 @@
  "Frame: click one corner, then the opposite one. It is no part of the circuit.": "Rám: klikni jeden roh, potom protiľahlý. Nie je súčasťou zapojenia.",
  "Line (no part of the circuit)": "Čiara (mimo zapojenia)",
  "Frame (no part of the circuit)": "Rám (mimo zapojenia)",
- "Pictures, tables and directives on the sheet are left out.": "Obrázky, tabuľky a direktívy na liste sa nepreniesli."
+ "Pictures, tables and directives on the sheet are left out.": "Obrázky, tabuľky a direktívy na liste sa nepreniesli.",
+ "A sheet of its own": "Vlastný list",
+ "The same drawing as %1": "Ten istý výkres ako %1"
 }
