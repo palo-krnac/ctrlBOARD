@@ -64,7 +64,7 @@ private:
 };
 
 QStringList padTypes() { return {LibraryEditor::tr("SMD"), LibraryEditor::tr("Through hole"), LibraryEditor::tr("Hole without copper")}; }
-QStringList padShapes() { return {LibraryEditor::tr("Rectangle"), LibraryEditor::tr("Circle"), LibraryEditor::tr("Oval")}; }
+QStringList padShapes() { return {LibraryEditor::tr("Rectangle"), LibraryEditor::tr("Circle"), LibraryEditor::tr("Oval"), LibraryEditor::tr("Rounded rectangle")}; }
 QStringList directions() { return {LibraryEditor::tr("Body to the right"), LibraryEditor::tr("Body above"), LibraryEditor::tr("Body to the left"), LibraryEditor::tr("Body below")}; }
 QStringList graphicKinds() { return {LibraryEditor::tr("Line"), LibraryEditor::tr("Rectangle"), LibraryEditor::tr("Circle")}; }
 // The drawing layers of a footprint, front and back: "F.SilkS", "B.SilkS", "F.Fab"...
@@ -431,9 +431,9 @@ void LibraryEditor::setKind(Kind kind) {
         m_graphics->setItemDelegateForColumn(6, new ChoiceDelegate(yesNo(), m_graphics));
         m_graphics->horizontalHeader()->setSectionResizeMode(QHeaderView::ResizeToContents);
     } else {
-        m_rows->setColumnCount(9);
+        m_rows->setColumnCount(10);
         m_rows->setHorizontalHeaderLabels({tr("Pad"), tr("Type"), tr("Shape"), QStringLiteral("X"), QStringLiteral("Y"), tr("Width"), tr("Height"),
-                                           tr("Rotation"), tr("Drill")});
+                                           tr("Rotation"), tr("Drill"), tr("Corners %")});
         m_rows->setItemDelegateForColumn(1, new ChoiceDelegate(padTypes(), m_rows));
         m_rows->setItemDelegateForColumn(2, new ChoiceDelegate(padShapes(), m_rows));
         m_rows->setItemDelegateForColumn(4, new QStyledItemDelegate(m_rows));
@@ -712,13 +712,14 @@ void LibraryEditor::fillRows() {
             const Pad& pad = m_footprint.pads[row];
             put(row, 0, QString::fromStdString(pad.name));
             put(row, 1, padTypes()[static_cast<int>(pad.type)]);
-            put(row, 2, padShapes()[pad.shape == PadShape::Rect ? 0 : pad.shape == PadShape::Circle ? 1 : 2]);
+            put(row, 2, padShapes()[pad.shape == PadShape::Rect ? 0 : pad.shape == PadShape::Circle ? 1 : pad.shape == PadShape::Oval ? 2 : 3]);
             put(row, 3, mmText(pad.offset.x));
             put(row, 4, mmText(pad.offset.y));
             put(row, 5, mmText(pad.width));
             put(row, 6, mmText(pad.height));
             put(row, 7, QString::number(pad.rotation));
             put(row, 8, mmText(pad.drill));
+            put(row, 9, pad.shape == PadShape::RoundRect ? QString::number(pad.cornerRatio * 100, 'g', 4) : QString());
         }
     } else {
         m_rows->setRowCount(static_cast<int>(m_symbol.pins.size()));
@@ -807,7 +808,10 @@ void LibraryEditor::readTables() {
             pad.name = cell(m_rows, row, 0).toStdString();
             pad.type = static_cast<PadType>(choice(m_rows, row, 1, padTypes()));
             const int shape = choice(m_rows, row, 2, padShapes());
-            pad.shape = shape == 0 ? PadShape::Rect : shape == 1 ? PadShape::Circle : PadShape::Oval;
+            pad.shape = shape == 0 ? PadShape::Rect : shape == 1 ? PadShape::Circle : shape == 2 ? PadShape::Oval : PadShape::RoundRect;
+            // The corners of a rounded rectangle: a quarter of the short side unless the table says otherwise.
+            const QString corners = cell(m_rows, row, 9).replace(',', '.').trimmed();
+            pad.cornerRatio = corners.isEmpty() ? 0.25 : std::clamp(corners.toDouble() / 100.0, 0.0, 0.5);
             pad.offset = {mmValue(m_rows, row, 3), mmValue(m_rows, row, 4)};
             pad.width = std::max<Coord>(0, mmValue(m_rows, row, 5));
             pad.height = std::max<Coord>(0, mmValue(m_rows, row, 6));
@@ -1505,7 +1509,12 @@ void PartCanvas::paintEvent(QPaintEvent*) {
         const Shape shape = padShape(m_footprint, pad);
         const QColor colour = Appearance::colour(pad.type == PadType::Smd ? style.front : style.throughPad);
         if (pad.type != PadType::Mechanical) {
-            if (shape.kind == Shape::Kind::Rect) {
+            if (shape.kind == Shape::Kind::Rect && shape.r > 0) {
+                painter.setPen(Qt::NoPen);
+                painter.setBrush(colour);
+                painter.drawRoundedRect(QRectF(QPointF(shape.a.x / 1e6, shape.a.y / 1e6), QPointF(shape.b.x / 1e6, shape.b.y / 1e6)).normalized(), shape.r / 1e6, shape.r / 1e6);
+                painter.setBrush(Qt::NoBrush);
+            } else if (shape.kind == Shape::Kind::Rect) {
                 painter.fillRect(QRectF(QPointF(shape.a.x / 1e6, shape.a.y / 1e6), QPointF(shape.b.x / 1e6, shape.b.y / 1e6)), colour);
             } else {
                 painter.setPen(QPen(colour, 2 * shape.r / 1e6, Qt::SolidLine, Qt::RoundCap));

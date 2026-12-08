@@ -43,6 +43,8 @@ struct Shape {
     static Shape capsule(Vec2 a, Vec2 b, double r) { return {Kind::Capsule, a, b, r}; }
     static Shape circle(Vec2 centre, double r) { return {Kind::Capsule, centre, centre, r}; }
     static Shape rect(Vec2 min, Vec2 max) { return {Kind::Rect, min, max, 0}; }
+    // A rectangle with round corners: a and b are its outer box, r the radius of the corners.
+    static Shape roundRect(Vec2 min, Vec2 max, double radius) { return {Kind::Rect, min, max, radius}; }
 
     // Bounding box.
     Vec2 min() const;

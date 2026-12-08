@@ -85,9 +85,28 @@ public:
             return;
         }
         const double quarter = std::fmod(angle, 180.0);
-        if (std::abs(quarter) < 1e-6) {
+        const bool level = std::abs(quarter) < 1e-6, upright = std::abs(quarter - 90.0) < 1e-6;
+        // Round corners: the radius of the pad itself, grown with the pad.
+        const Coord corner = pad.shape == PadShape::RoundRect
+                                 ? static_cast<Coord>(std::llround(std::clamp(pad.cornerRatio, 0.0, 0.5) * static_cast<double>(std::min(pad.width, pad.height)))) + grow
+                                 : 0;
+        if ((level || upright) && corner > 0 && 2 * corner < std::min(w, h)) {
+            // Two rectangles that cross and a circle in each corner.
+            const Coord across = level ? w : h, along = level ? h : w;
+            rect(centre, across, along - 2 * corner);
+            rect(centre, across - 2 * corner, along);
+            for (const auto& [sx, sy] : {std::pair{-1, -1}, std::pair{1, -1}, std::pair{1, 1}, std::pair{-1, 1}}) {
+                circle({centre.x + sx * (across / 2 - corner), centre.y + sy * (along / 2 - corner)}, 2 * corner);
+            }
+        } else if ((level || upright) && corner > 0) {
+            // Corners as large as half the short side: a stadium.
+            const Coord across = level ? w : h, along = level ? h : w;
+            const Coord half = (std::max(across, along) - std::min(across, along)) / 2;
+            const Point d = across >= along ? Point{half, 0} : Point{0, half};
+            line({centre.x - d.x, centre.y - d.y}, {centre.x + d.x, centre.y + d.y}, std::min(across, along));
+        } else if (level) {
             rect(centre, w, h);
-        } else if (std::abs(quarter - 90.0) < 1e-6) {
+        } else if (upright) {
             rect(centre, h, w);
         } else {
             std::vector<Point> corners;
