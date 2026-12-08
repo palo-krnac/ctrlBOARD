@@ -878,6 +878,46 @@ private slots:
         view.leaveSheet();
         QVERIFY(view.sheetPath().empty());
 
+        // A corner of the selected box is dragged: the box grows; the other way it stops at its pin,
+        // and the pin on the edge that moves takes its wire along.
+        {
+            const auto pull = [&](Point from, Point to) {
+                const QPoint press = at(from), release = at(to);
+                QTest::mousePress(&view, Qt::LeftButton, Qt::NoModifier, press);
+                QTest::mouseMove(&view, (press + release) / 2);
+                QTest::mouseMove(&view, release);
+                QTest::mouseRelease(&view, Qt::LeftButton, Qt::NoModifier, release);
+            };
+            Schematic& drawing = session.board.schematic;
+            view.select({SchematicView::Selection::Kind::Sheet, 0});
+            const SchSheetBox before = drawing.boxes[0];
+            pull({before.position.x + before.width, before.position.y + before.height},
+                 {before.position.x + before.width + fromMm(5.08), before.position.y + before.height + fromMm(2.54)});
+            QCOMPARE(drawing.boxes[0].width, before.width + fromMm(5.08));
+            QCOMPARE(drawing.boxes[0].height, before.height + fromMm(2.54));
+            QCOMPARE(drawing.boxes[0].position, before.position);
+            QCOMPARE(drawing.boxes[0].pins[0].at, before.pins[0].at);
+            pull(before.position, {before.position.x - fromMm(2.54), before.pins[0].at.y + fromMm(2.54)});
+            QCOMPARE(drawing.boxes[0].position, (Point{before.position.x - fromMm(2.54), before.pins[0].at.y - kSchematicGrid}));
+            QCOMPARE(drawing.boxes[0].pins[0].at, (Point{before.pins[0].at.x - fromMm(2.54), before.pins[0].at.y}));
+            bool held = false;
+            for (const SchWire& wire : drawing.wires) held = held || wire.a == drawing.boxes[0].pins[0].at || wire.b == drawing.boxes[0].pins[0].at;
+            QVERIFY(held);
+            // The box is copied with its sheet: a sheet of its own, the parts numbered anew.
+            view.copySelected();
+            view.paste();
+            QCOMPARE(drawing.boxes.size(), std::size_t{2});
+            QCOMPARE(QString::fromStdString(drawing.boxes[1].name), QString("filter 2"));
+            QCOMPARE(drawing.children[1].symbols.size(), std::size_t{1});
+            QCOMPARE(QString::fromStdString(drawing.children[1].symbols[0].reference), QString("R3"));
+            QVERIFY(session.undo());
+            QVERIFY(session.undo());
+            QVERIFY(session.undo());
+            view.refresh();
+            QCOMPARE(drawing.boxes.size(), std::size_t{1});
+            QCOMPARE(drawing.boxes[0], before);
+        }
+
         // The same drawing used once more: the new box has the pins of the first, its sheet the same parts
         // with references of their own, and what is drawn on it later is on the first too.
         QCOMPARE(view.sheetBoxNames(), QStringList{"filter"});

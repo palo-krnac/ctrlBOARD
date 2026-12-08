@@ -4,6 +4,8 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ## Nevydané
 
+- Rámček listu: ťahaním za roh vybraného rámčeka sa mení jeho veľkosť (vývody na posúvanej hrane idú s ňou
+  aj s vodičmi); kopírovanie a vloženie rámčeka vloží aj kópiu jeho listu s novými označeniami (S-10).
 - Jeden výkres použitý ako viac listov: pri vkladaní listu sa dá zvoliť „Ten istý výkres ako …“ (`repeats`
   v `sch_sheet_add`). Čo sa nakreslí na jednom, je na všetkých; súčiastky majú na každom vlastné označenia.
   Import z KiCadu takto načíta súbor použitý viackrát na jednom liste (S-09).
