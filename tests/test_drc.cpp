@@ -243,3 +243,28 @@ TEST_CASE("A pad beside a hole of its own footprint is the footprint's matter") 
     board.footprints.push_back(test::testPoint("TP1", 11.4, 10, 0.6));
     REQUIRE(count(drc::check(board), "hole_clearance") == 1);
 }
+
+TEST_CASE("Parts that stand in each other's room are found for showing") {
+    core::Board board;
+    board.setRectangularOutline(core::fromMm(40), core::fromMm(20));
+    core::Footprint part;
+    part.name = "BOX";
+    core::FootprintGraphic yard;
+    yard.kind = core::FootprintGraphic::Kind::Polygon;
+    yard.layer = core::DrawLayer::Courtyard;
+    yard.points = {{-core::fromMm(2), -core::fromMm(1)}, {core::fromMm(2), -core::fromMm(1)}, {core::fromMm(2), core::fromMm(1)}, {-core::fromMm(2), core::fromMm(1)}};
+    part.graphics.push_back(yard);
+    for (int i = 0; i < 3; ++i) {
+        part.reference = "U" + std::to_string(i + 1);
+        part.position = {core::fromMm(10 + (i == 2 ? 20 : 3 * i)), core::fromMm(10)};
+        board.footprints.push_back(part);
+    }
+    // U1 and U2 overlap by a millimetre, U3 stands apart.
+    const auto clashes = drc::courtyardClashes(board);
+    REQUIRE(clashes.size() == 2);
+    CHECK(clashes[0].footprint == 0);
+    CHECK(clashes[1].footprint == 1);
+    // On the other side of the board a part is in nobody's way.
+    board.footprints[1].side = core::Side::Back;
+    CHECK(drc::courtyardClashes(board).empty());
+}
