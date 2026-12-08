@@ -522,6 +522,16 @@ void MainWindow::buildActions() {
     });
     add(file, nullptr, "", QT_TR_NOOP("Library Folders..."), {}, [this] { editLibraryFolders(); });
     add(file, nullptr, "", QT_TR_NOOP("Import KiCad Netlist..."), {}, [this] { importNetlist(); });
+    add(file, nullptr, "", QT_TR_NOOP("Import KiCad Project..."), {}, [this] {
+        if (!confirmDiscard()) {
+            return;
+        }
+        const QString path = QFileDialog::getOpenFileName(this, tr("Import KiCad Project"), QString(),
+                                                          tr("KiCad projects (*.kicad_pro *.kicad_sch *.kicad_pcb)"));
+        if (!path.isEmpty()) {
+            importKicadProject(path);
+        }
+    });
     file->addSeparator();
     QAction* fabrication = add(file, nullptr, "file-export", QT_TR_NOOP("Fabrication Files..."), {}, [this] { exportFabrication(); });
     add(file, nullptr, "", QT_TR_NOOP("Export PDF..."), {}, [this] { exportPdf(); });
@@ -1442,6 +1452,43 @@ void MainWindow::importFootprints() {
     }
     statusBar()->showMessage(tr("Footprints imported: %1, skipped: %2. The library now has %3.")
                                  .arg(imported).arg(skipped).arg(m_session.library.size()), 8000);
+}
+
+// A whole KiCad project becomes a new, unsaved board with its schematic.
+bool MainWindow::importKicadProject(const QString& path) {
+    io::KicadProjectReport report;
+    core::Board board;
+    QApplication::setOverrideCursor(Qt::WaitCursor);
+    try {
+        board = io::importKicadProject(path.toStdString(), &report);
+    } catch (const std::exception& error) {
+        QApplication::restoreOverrideCursor();
+        QMessageBox::warning(this, tr("Import KiCad Project"), QString::fromUtf8(error.what()));
+        return false;
+    }
+    QApplication::restoreOverrideCursor();
+    m_session.board = board;
+    m_session.undoStack.clear();
+    m_session.redoStack.clear();
+    m_path.clear();
+    m_saved = io::writeBoard(board);
+    m_view->select({});
+    m_schematic->openSheet({});
+    m_session.notify();
+    m_view->fit();
+    m_schematic->fit();
+    QString text = tr("Schematic: %1 sheets, %2 parts, %3 wires.\nBoard: %4 footprints, %5 tracks, %6 vias, %7 zones.")
+                       .arg(report.sheets).arg(report.symbols).arg(report.wires).arg(report.footprints).arg(report.tracks).arg(report.vias).arg(report.zones);
+    QStringList notes;
+    for (const std::string& note : report.notes) {
+        notes << QStringLiteral("• ") + tr(note.c_str());
+    }
+    QMessageBox box(QMessageBox::Information, tr("Import KiCad Project"), text, QMessageBox::Ok, this);
+    if (!notes.isEmpty()) {
+        box.setInformativeText(notes.join(QStringLiteral("\n")));
+    }
+    box.exec();
+    return true;
 }
 
 void MainWindow::importNetlist() {

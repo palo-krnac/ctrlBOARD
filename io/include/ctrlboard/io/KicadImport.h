@@ -77,4 +77,29 @@ Netlist schematicNetlist(const core::Schematic& schematic);
 NetlistReport applyNetlist(core::Board& board, const Netlist& netlist,
                            const std::map<std::string, core::Footprint>& library);
 
+// What an import of a KiCad project brought over, and what it left behind.
+struct KicadProjectReport {
+    int sheets = 0, symbols = 0, wires = 0, labels = 0;
+    int footprints = 0, tracks = 0, vias = 0, zones = 0;
+    std::vector<std::string> notes;  // things that were not taken over, in words
+};
+
+// Reads the schematic of a KiCad project (a .kicad_sch file, KiCad 6 and later) with the sheets
+// below it. One-way, like the libraries. Parts come with their symbols as the schematic holds
+// them, their units, values, footprints and fields; wires, buses, net names, marks for open
+// pins, texts, the sheets in sheets with their pins, the paper and the title block.
+// A global label becomes a small power symbol of its name, which is known on every sheet.
+// Throws std::runtime_error when a file cannot be read or is not a schematic.
+core::Schematic importKicadSchematic(const std::string& path, KicadProjectReport* report = nullptr);
+
+// Reads a KiCad board (the text of a .kicad_pcb file) into `board`: the outline, the copper
+// layers, the footprints as they are placed with their pads and nets, tracks, vias, zones
+// (filled anew) and areas kept free of copper. The board is moved so that its lower left
+// corner is the origin. Throws std::runtime_error when the text is not a board.
+void importKicadBoard(const std::string& text, core::Board& board, KicadProjectReport* report = nullptr);
+
+// A whole KiCad project: `path` is its .kicad_pro, .kicad_sch or .kicad_pcb; the schematic and
+// the board of the same name next to it are read, whichever are there.
+core::Board importKicadProject(const std::string& path, KicadProjectReport* report = nullptr);
+
 }  // namespace ctrlboard::io

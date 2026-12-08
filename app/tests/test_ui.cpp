@@ -1156,6 +1156,25 @@ private slots:
         }
     }
 
+    void everyDrawingLayerHasARowOfItsOwn() {
+        const std::vector<BoardView::DrawRow>& rows = BoardView::drawRows();
+        QStringList names;
+        for (const BoardView::DrawRow& row : rows) names << BoardView::drawRowName(row);
+        for (const char* name : {"F.SilkS", "B.SilkS", "F.Fab", "B.Fab", "F.CrtYd", "B.CrtYd", "F.Adhes", "B.Adhes", "F.Paste", "B.Paste",
+                                 "F.Mask", "B.Mask", "Dwgs.User", "Cmts.User", "Eco1.User", "Eco2.User", "Edge.Cuts", "Margin"}) {
+            QVERIFY2(names.contains(QString::fromLatin1(name)), name);
+        }
+        ctrlboard::mcp::Session session;
+        BoardView view(session);
+        // Paste and mask openings would cover the pads: off until asked for; the rest is shown.
+        QVERIFY(!view.drawRowVisible(names.indexOf(QStringLiteral("F.Paste"))));
+        QVERIFY(!view.drawRowVisible(names.indexOf(QStringLiteral("B.Mask"))));
+        QVERIFY(view.drawRowVisible(names.indexOf(QStringLiteral("Cmts.User"))));
+        view.setDrawRowVisible(names.indexOf(QStringLiteral("F.Paste")), true);
+        QVERIFY(view.drawRowVisible(names.indexOf(QStringLiteral("F.Paste"))));
+        QVERIFY(!view.drawRowVisible(names.indexOf(QStringLiteral("B.Paste"))));
+    }
+
     void theBoardHasItsToolsDownTheLeftSide() {
         MainWindow window;
         auto* bar = window.findChild<QToolBar*>(QStringLiteral("boardTools"));

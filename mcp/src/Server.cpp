@@ -617,6 +617,24 @@ struct Server::Impl {
                 return summary();
             }});
 
+        add("kicad_project_import", {"Bring a whole KiCad project over (KiCad 6 and later): its schematic with all sheets and its board "
+                                     "with outline, footprints, pads and nets, tracks, vias and zones. Replaces the current board. "
+                                     "Returns what came over and notes on what was left behind.",
+            {{"path", str("Path of the project's .kicad_pro, .kicad_sch or .kicad_pcb file")}}, {"path"}, true, [this](const json& args) {
+                io::KicadProjectReport report;
+                try {
+                    board = io::importKicadProject(text(args, "path"), &report);
+                    sheetPath.clear();
+                } catch (const std::exception& error) {
+                    throw ToolError(error.what());
+                }
+                json result = summary();
+                result["imported"] = {{"sheets", report.sheets}, {"parts", report.symbols}, {"wires", report.wires}, {"net_names", report.labels},
+                                      {"footprints", report.footprints}, {"tracks", report.tracks}, {"vias", report.vias}, {"zones", report.zones}};
+                result["notes"] = report.notes;
+                return result;
+            }});
+
         add("board_save", {"Save the board to a .ctrlboard file.",
             {{"path", str("Path of the file")}}, {"path"}, false, [this](const json& args) {
                 const std::string path = text(args, "path");
