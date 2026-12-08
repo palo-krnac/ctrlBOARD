@@ -663,6 +663,36 @@ void MainWindow::buildActions() {
         m_tabs->setCurrentWidget(m_view);
         m_view->set3d(false);
     });
+    // The grid of the board: its step, as KiCad offers them, and whether it is drawn.
+    {
+        QSettings settings;
+        m_view->setGrid(settings.value(QStringLiteral("board/grid"), 50'000).toLongLong());
+        m_view->setGridVisible(settings.value(QStringLiteral("board/gridVisible"), true).toBool());
+        QMenu* grid = view->addMenu(tr("Grid"));
+        grid->setObjectName(QStringLiteral("gridMenu"));
+        QAction* shown = grid->addAction(tr("Show Grid"));
+        shown->setCheckable(true);
+        shown->setChecked(m_view->gridVisible());
+        connect(shown, &QAction::toggled, this, [this](bool on) {
+            m_view->setGridVisible(on);
+            QSettings().setValue(QStringLiteral("board/gridVisible"), on);
+        });
+        grid->addSeparator();
+        auto* steps = new QActionGroup(grid);
+        for (core::Coord step : BoardView::grids()) {
+            const double mils = toMm(step) / 0.0254;
+            QAction* action = grid->addAction(QStringLiteral("%1 mm  (%2 mil)").arg(toMm(step), 0, 'g', 6).arg(mils, 0, 'g', 4));
+            action->setCheckable(true);
+            action->setChecked(step == m_view->grid());
+            action->setData(static_cast<qlonglong>(step));
+            steps->addAction(action);
+            connect(action, &QAction::triggered, this, [this, step] {
+                m_view->setGrid(step);
+                QSettings().setValue(QStringLiteral("board/grid"), static_cast<qlonglong>(step));
+                statusBar()->showMessage(tr("Grid %1 mm").arg(toMm(step)), 4000);
+            });
+        }
+    }
     add(view, nullptr, "settings", tr("Appearance..."), {}, [this] { editAppearance(); });
 
     QMenu* solid = menuBar()->addMenu(tr("3D"));

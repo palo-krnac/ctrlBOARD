@@ -4,6 +4,27 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ## Nevydané
 
+- Doska má mriežku: Zobraziť → Mriežka – kroky ako v KiCade (5,08 mm až 0,01 mm), súčiastky a rohy spojov
+  na ňu dosadajú; dá sa skryť. Voľba sa pamätá.
+- Plôšky na doske sú popísané číslom a názvom siete, keď sú dosť veľké na čítanie.
+- Súčiastky, ktorých obrysy (courtyard) sa prekrývajú, sa vyfarbia priehľadne farbou vrstvy courtyard.
+- Okno vlastností so záložkami (dvojklik alebo E, Úpravy → Vlastnosti): súčiastka v schéme (Všeobecné, Parametre,
+  Vývody, Texty, Náhľad), názov siete, text, vodič, puzdro na doske (Všeobecné, Parametre, Plôšky, Náhľad), spoj
+  a prekov.
+- Označenie a hodnota súčiastky sa dajú skryť (`hide_reference`, `hide_value` v súbore).
+- Doska má nástroje v lište vľavo ako schéma.
+- Program sa prvýkrát otvorí na celú obrazovku.
+- Schéma, ťahanie: vodiče pri ťahaní súčiastky ostávajú vodorovné a zvislé – predĺžia sa, posunú po vodiči,
+  na ktorý sa napájajú, alebo dostanú schodík v strede; názvy sietí a značky „nezapojené“ na vývodoch idú so
+  súčiastkou. Ťahaný vodič berie so sebou konce susedov a ostane spojený s vývodom. Otočenie a zrkadlenie už
+  nerobí šikmé vodiče. Kusy vodiča v jednej priamke sa spoja do jedného.
+- Schéma, kreslenie vodiča: z vývodu vychádza v smere vývodu, medzerník alebo / preklopí roh, Backspace vráti
+  posledný kus, druhý klik na to isté miesto vodič ukončí; miesto, kde sa vodič pripojí, je vyznačené štvorčekom.
+- Názov siete sa dá chytiť a ťahať za celú vlajku, nielen za hrot.
+- Označenie a hodnota súčiastky sa dajú v schéme vybrať a posunúť samostatne (`reference_shift`, `value_shift`
+  v súbore).
+- Vľavo je panel Listy – strom hierarchických listov schémy; kliknutím sa list otvorí. Panel Vrstvy je vpravo
+  nad vlastnosťami.
 - Knižnice dodané s programom (Espressif, ctrlLIBRARY) majú typy vývodov zo zdrojových knižníc KiCadu – 1 119 značiek;
   základné značky (odpor, kondenzátor, cievka, dióda, konektor) majú vývody pasívne.
 - Vývody značiek majú typ (vstup, výstup, napájací vstup…); nastavuje sa v editore značiek, v `symbol_define`

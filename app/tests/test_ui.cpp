@@ -3,6 +3,10 @@
 
 #include <cmath>
 
+#include <QMenu>
+#include <QDialog>
+#include <QCheckBox>
+#include <functional>
 #include <QApplication>
 #include <QComboBox>
 #include <QLineEdit>
@@ -15,6 +19,7 @@
 #include <QTcpSocket>
 #include <QToolBar>
 #include <QTreeWidget>
+#include <QDockWidget>
 #include <QFile>
 #include <QTemporaryDir>
 #include <QtTest>
@@ -27,7 +32,9 @@
 #include "MainWindow.h"
 #include "PartPreview.h"
 #include "McpHttpServer.h"
+#include "Properties.h"
 #include "SchematicView.h"
+#include "ctrlboard/core/SchEdit.h"
 #include "Settings.h"
 #include "Theme.h"
 #include "ctrlboard/core/Copper.h"
@@ -462,6 +469,98 @@ private slots:
         qunsetenv("CTRLBOARD_USER_LIBRARY");
     }
 
+    void wiresNamesAndTextsOfPartsAreMovedWithTheMouse() {
+        ctrlboard::mcp::Session session;
+        Schematic& schematic = session.board.schematic;
+        for (int i = 0; i < 2; ++i) {
+            SchSymbol part = makeSchSymbol(schematic, builtinSymbols().at("R"));
+            part.position = {fromMm(25.4 + 25.4 * i), fromMm(50.8)};
+            schematic.symbols.push_back(part);
+        }
+        Point from = pinPosition(schematic.symbols[0], schematic.symbols[0].symbol.pins[0]);
+        Point to = pinPosition(schematic.symbols[1], schematic.symbols[1].symbol.pins[0]);
+        for (const SymbolPin& pin : schematic.symbols[0].symbol.pins) {
+            if (pinPosition(schematic.symbols[0], pin).x > from.x) from = pinPosition(schematic.symbols[0], pin);
+        }
+        for (const SymbolPin& pin : schematic.symbols[1].symbol.pins) {
+            if (pinPosition(schematic.symbols[1], pin).x < to.x) to = pinPosition(schematic.symbols[1], pin);
+        }
+        QCOMPARE(from.y, to.y);
+        schematic.wires.push_back({from, to});
+        schematic.labels.push_back({"MID", {(from.x + to.x) / 2 / kSchematicGrid * kSchematicGrid, from.y}});
+        SchematicView view(session);
+        view.resize(1000, 700);
+        view.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&view));
+        const auto at = [&](Point p) { return view.toScreen(p).toPoint(); };
+        const auto drag = [&](QPoint press, QPoint release) {
+            QTest::mousePress(&view, Qt::LeftButton, Qt::NoModifier, press);
+            QTest::mouseMove(&view, (press + release) / 2);
+            QTest::mouseMove(&view, release);
+            QTest::mouseRelease(&view, Qt::LeftButton, Qt::NoModifier, release);
+        };
+        const auto oneNet = [&] {
+            for (const SchNet& net : findSchematicNets(schematic).nets) {
+                if (net.name == "MID") return net.pins.size() == 2;
+            }
+            return false;
+        };
+        const auto square = [&] {
+            return std::all_of(schematic.wires.begin(), schematic.wires.end(), [](const SchWire& w) { return w.a.x == w.b.x || w.a.y == w.b.y; });
+        };
+        QVERIFY(oneNet());
+
+        // The part on the right goes up: the wire gets a step, stays square and joined.
+        const Point start = schematic.symbols[1].position;
+        drag(at(start), at({start.x, start.y + fromMm(7.62)}));
+        QCOMPARE(schematic.symbols[1].position, (Point{start.x, start.y + fromMm(7.62)}));
+        QCOMPARE(schematic.wires.size(), std::size_t{3});
+        QVERIFY(square());
+        QVERIFY(oneNet());
+        // Turned on the spot, its wire still ends on its pin.
+        view.rotateSelected();
+        QVERIFY(square());
+        QVERIFY(oneNet());
+        // Back down and the wire is one straight piece again.
+        session.undo();
+        session.undo();
+        view.refresh();
+        QCOMPARE(schematic.wires.size(), std::size_t{1});
+
+        // A net name is taken by its flag, not only by its tip.
+        const Point label = schematic.labels[0].at;
+        const QPoint flag = at({label.x + fromMm(2), label.y});
+        QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, flag);
+        QCOMPARE(view.selection().kind, SchematicView::Selection::Kind::Label);
+        drag(flag, flag + (at({label.x + kSchematicGrid, label.y}) - at(label)));
+        QCOMPARE(schematic.labels[0].at, (Point{label.x + kSchematicGrid, label.y}));
+
+        // The reference of a part is moved on its own; the part stays.
+        const SymbolTexts texts = symbolTexts(schematic.symbols[0]);
+        const Point where = schematic.symbols[0].position;
+        const QPoint text = at({texts.reference.x + fromMm(0.8), texts.reference.y + fromMm(0.8)});
+        QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, text);
+        QCOMPARE(view.selection().kind, SchematicView::Selection::Kind::Reference);
+        drag(text, text + (at({where.x + kSchematicGrid, where.y + kSchematicGrid}) - at(where)));
+        QCOMPARE(schematic.symbols[0].referenceShift, (Point{kSchematicGrid, kSchematicGrid}));
+        QCOMPARE(schematic.symbols[0].position, where);
+
+        // Drawing a wire: Backspace takes the last piece back, a click on the same place ends it.
+        view.setTool(SchematicView::Tool::Wire);
+        const Point free = {fromMm(25.4), fromMm(25.4)};
+        const std::size_t wires = schematic.wires.size();
+        QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at(free));
+        QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at({free.x + 4 * kSchematicGrid, free.y + 2 * kSchematicGrid}));
+        QCOMPARE(schematic.wires.size(), wires + 2);
+        QTest::keyClick(&view, Qt::Key_Backspace);
+        QCOMPARE(schematic.wires.size(), wires);
+        QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at({free.x + 4 * kSchematicGrid, free.y}));
+        QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at({free.x + 8 * kSchematicGrid, free.y}));
+        QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at({free.x + 8 * kSchematicGrid, free.y}));
+        QCOMPARE(schematic.wires.size(), wires + 1);  // two pieces in a line became one wire
+        QCOMPARE(view.tool(), SchematicView::Tool::Wire);
+    }
+
     void theSchematicIsDrawnWithTheMouse() {
         ctrlboard::mcp::Session session;
         Schematic& schematic = session.board.schematic;
@@ -801,6 +900,162 @@ private slots:
         QCOMPARE(QString::fromStdString(window.session().board.schematic.sheet.paper), QStringLiteral("A4"));
         // A file written before sheets had a paper keeps growing with its drawing.
         QCOMPARE(QString::fromStdString(ctrlboard::io::readBoard(ctrlboard::io::writeBoard(sample())).schematic.sheet.paper), QStringLiteral("auto"));
+    }
+
+    void everythingHasAWindowWithItsProperties() {
+        ctrlboard::mcp::Session session;
+        Schematic& schematic = session.board.schematic;
+        SchSymbol part = makeSchSymbol(schematic, builtinSymbols().at("R"));
+        part.position = {fromMm(25.4), fromMm(50.8)};
+        schematic.symbols.push_back(part);
+        schematic.labels.push_back({"OLD", {fromMm(50.8), fromMm(50.8)}});
+        schematic.texts.push_back({"note", {fromMm(50.8), fromMm(25.4)}});
+        schematic.wires.push_back({{0, 0}, {kSchematicGrid, 0}});
+        // The window is filled in and accepted as soon as it is up.
+        const auto fill = [](std::function<void(QDialog*)> edit) {
+            QTimer::singleShot(0, [edit] {
+                auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget());
+                QVERIFY(dialog);
+                QCOMPARE(dialog->objectName(), QStringLiteral("properties"));
+                edit(dialog);
+                dialog->accept();
+            });
+        };
+
+        fill([](QDialog* dialog) {
+            QCOMPARE(dialog->findChild<QTabWidget*>(QStringLiteral("propertyTabs"))->count(), 5);
+            QCOMPARE(dialog->findChild<QTabWidget*>(QStringLiteral("propertyTabs"))->currentIndex(), int(properties::Texts));
+            dialog->findChild<QLineEdit*>(QStringLiteral("value"))->setText(QStringLiteral("4k7"));
+            dialog->findChild<QComboBox*>(QStringLiteral("rotation"))->setCurrentIndex(1);
+            dialog->findChild<QCheckBox*>(QStringLiteral("showReference"))->setChecked(false);
+            dialog->findChild<QDoubleSpinBox*>(QStringLiteral("valueX"))->setValue(2.54);
+            auto* fields = dialog->findChild<QTableWidget*>(QStringLiteral("fields"));
+            const int last = fields->rowCount() - 1;
+            fields->item(last, 0)->setText(QStringLiteral("mpn"));
+            fields->item(last, 1)->setText(QStringLiteral("RC0402FR-074K7L"));
+            QCOMPARE(fields->rowCount(), last + 2);  // a new empty row to go on with
+            auto* pins = dialog->findChild<QTableWidget*>(QStringLiteral("pins"));
+            QCOMPARE(pins->rowCount(), 2);
+            qobject_cast<QComboBox*>(pins->cellWidget(0, 2))->setCurrentIndex(1);
+        });
+        QVERIFY(properties::editSymbol(nullptr, session, schematic, 0, properties::Texts));
+        QCOMPARE(QString::fromStdString(schematic.symbols[0].value), QStringLiteral("4k7"));
+        QCOMPARE(schematic.symbols[0].rotation, 90);
+        QVERIFY(schematic.symbols[0].hideReference);
+        QCOMPARE(schematic.symbols[0].valueShift, (Point{fromMm(2.54), 0}));
+        QCOMPARE(QString::fromStdString(schematic.symbols[0].fields.at("mpn")), QStringLiteral("RC0402FR-074K7L"));
+        QCOMPARE(schematic.symbols[0].symbol.pins[0].type, PinType::Input);
+        QCOMPARE(session.undoStack.size(), std::size_t{1});
+        // A hidden reference is not drawn.
+        QVERIFY(!QString::fromStdString(ctrlboard::io::renderSchematicSvg(schematic)).contains(QStringLiteral(">R1<")));
+
+        fill([](QDialog* dialog) { dialog->findChild<QComboBox*>(QStringLiteral("net"))->setCurrentText(QStringLiteral("NEW")); });
+        QVERIFY(properties::editLabel(nullptr, session, schematic, 0, {QStringLiteral("OLD")}));
+        QCOMPARE(QString::fromStdString(schematic.labels[0].net), QStringLiteral("NEW"));
+
+        fill([](QDialog* dialog) {
+            dialog->findChild<QLineEdit*>(QStringLiteral("text"))->setText(QStringLiteral("changed"));
+            dialog->findChild<QDoubleSpinBox*>(QStringLiteral("size"))->setValue(3);
+            dialog->findChild<QCheckBox*>(QStringLiteral("upright"))->setChecked(true);
+        });
+        QVERIFY(properties::editText(nullptr, session, schematic, 0));
+        QCOMPARE(QString::fromStdString(schematic.texts[0].text), QStringLiteral("changed"));
+        QCOMPARE(schematic.texts[0].size, fromMm(3));
+        QCOMPARE(schematic.texts[0].rotation, 90);
+
+        fill([](QDialog* dialog) { dialog->findChild<QDoubleSpinBox*>(QStringLiteral("bx"))->setValue(5.08); });
+        QVERIFY(properties::editWire(nullptr, session, schematic, 0));
+        QCOMPARE(schematic.wires[0].b, (Point{fromMm(5.08), 0}));
+
+        // On the board: a footprint, a track, a via.
+        Board& board = session.board;
+        Footprint footprint = session.library.at("R_0603");
+        footprint.reference = "R1";
+        board.footprints.push_back(footprint);
+        const int net = board.addNet("A");
+        board.tracks.push_back({net, 0, {0, 0}, {fromMm(5), 0}, fromMm(0.2)});
+        board.vias.push_back({net, {fromMm(5), 0}, fromMm(0.6), fromMm(0.3)});
+        fill([](QDialog* dialog) {
+            QCOMPARE(dialog->findChild<QTableWidget*>(QStringLiteral("pads"))->rowCount(), 2);
+            dialog->findChild<QDoubleSpinBox*>(QStringLiteral("x"))->setValue(12.5);
+            dialog->findChild<QCheckBox*>(QStringLiteral("locked"))->setChecked(true);
+        });
+        QVERIFY(properties::editFootprint(nullptr, session, 0));
+        QCOMPARE(board.footprints[0].position.x, fromMm(12.5));
+        QVERIFY(board.footprints[0].locked);
+        fill([](QDialog* dialog) { dialog->findChild<QDoubleSpinBox*>(QStringLiteral("width"))->setValue(0.35); });
+        QVERIFY(properties::editTrack(nullptr, session, 0));
+        QCOMPARE(board.tracks[0].width, fromMm(0.35));
+        fill([](QDialog* dialog) { dialog->findChild<QDoubleSpinBox*>(QStringLiteral("diameter"))->setValue(0.8); });
+        QVERIFY(properties::editVia(nullptr, session, 0));
+        QCOMPARE(board.vias[0].diameter, fromMm(0.8));
+    }
+
+    void theBoardHasAGridThatCanBeChosen() {
+        MainWindow window;
+        auto* menu = window.findChild<QMenu*>(QStringLiteral("gridMenu"));
+        QVERIFY(menu);
+        auto* view = window.findChild<BoardView*>();
+        QVERIFY(view);
+        // "Show Grid", a separator and one entry for each step.
+        QCOMPARE(menu->actions().size(), qsizetype(BoardView::grids().size() + 2));
+        for (QAction* action : menu->actions()) {
+            if (action->data().toLongLong() == 1'270'000) action->trigger();
+        }
+        QCOMPARE(view->grid(), Coord{1'270'000});
+        for (QAction* action : menu->actions()) {
+            if (action->data().toLongLong() == 50'000) action->trigger();  // back, for the tests that follow
+        }
+        QCOMPARE(view->grid(), Coord{50'000});
+    }
+
+    void theBoardHasItsToolsDownTheLeftSide() {
+        MainWindow window;
+        auto* bar = window.findChild<QToolBar*>(QStringLiteral("boardTools"));
+        QVERIFY(bar);
+        QCOMPARE(bar->orientation(), Qt::Vertical);
+        int tools = 0;
+        for (QAction* action : bar->actions()) tools += action->isSeparator() ? 0 : 1;
+        QCOMPARE(tools, 18);
+    }
+
+    void theSheetsAreATreeOnTheLeftAndTheLayersAreOnTheRight() {
+        MainWindow window;
+        window.resize(1280, 800);
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        ctrlboard::core::Schematic& top = window.session().board.schematic;
+        ctrlboard::core::SchSheetBox box;
+        box.name = "power";
+        const int power = top.addSheet(box);
+        box.name = "filter";
+        top.children[power].addSheet(box);
+        window.session().notify();
+
+        auto* tree = window.findChild<QTreeWidget*>(QStringLiteral("sheetTree"));
+        QVERIFY(tree);
+        QCOMPARE(tree->topLevelItemCount(), 1);
+        QTreeWidgetItem* powerItem = tree->topLevelItem(0)->child(0);
+        QCOMPARE(powerItem->text(0), QStringLiteral("power"));
+        QCOMPARE(powerItem->child(0)->text(0), QStringLiteral("filter"));
+
+        // A click opens the sheet, and the tree shows where one is.
+        QCoreApplication::processEvents();
+        QTest::mouseClick(tree->viewport(), Qt::LeftButton, Qt::NoModifier, tree->visualItemRect(powerItem->child(0)).center());
+        auto* schematic = window.findChild<SchematicView*>();
+        QCOMPARE(schematic->sheetPath(), (std::vector<int>{0, 0}));
+        QCOMPARE(tree->currentItem()->text(0), QStringLiteral("filter"));
+
+        // The panels: sheets on the left, layers on the right.
+        QCOMPARE(window.dockWidgetArea(qobject_cast<QDockWidget*>(tree->parentWidget())), Qt::LeftDockWidgetArea);
+        QDockWidget* layers = nullptr;
+        for (QDockWidget* dock : window.findChildren<QDockWidget*>()) {
+            if (dock->windowTitle() == QStringLiteral("Layers")) {
+                layers = dock;
+            }
+        }
+        QVERIFY(layers);
+        QCOMPARE(window.dockWidgetArea(layers), Qt::RightDockWidgetArea);
     }
 
     void theRulesOfTheBoardAreSetInOnePlace() {

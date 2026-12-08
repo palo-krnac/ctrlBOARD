@@ -138,6 +138,31 @@ double boxGap(const Courtyard& a, const Courtyard& b) {
 
 }  // namespace
 
+std::vector<CourtyardClash> courtyardClashes(const core::Board& board) {
+    const std::vector<Courtyard> yards = courtyards(board);
+    std::vector<char> clashes(yards.size(), 0);
+    for (std::size_t i = 0; i < yards.size(); ++i) {
+        for (std::size_t j = i + 1; j < yards.size(); ++j) {
+            if (yards[i].back != yards[j].back || yards[i].footprint == yards[j].footprint) {
+                continue;
+            }
+            if (boxGap(yards[i], yards[j]) < -1000) {  // more than a micrometre deep
+                clashes[i] = clashes[j] = 1;
+            }
+        }
+    }
+    std::vector<CourtyardClash> result;
+    for (std::size_t i = 0; i < yards.size(); ++i) {
+        if (!clashes[i]) continue;
+        CourtyardClash clash;
+        clash.footprint = yards[i].footprint;
+        clash.back = yards[i].back;
+        for (int k = 0; k < 4; ++k) clash.corners[k] = yards[i].corners[k];
+        result.push_back(clash);
+    }
+    return result;
+}
+
 const std::vector<CheckType>& checkTypes() {
     using core::Severity;
     static const std::vector<CheckType> types = {
