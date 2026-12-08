@@ -4,6 +4,9 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ## Nevydané
 
+- Vloženie súčiastky do schémy: pod zoznamom je náhľad vybranej súčiastky – značka, puzdro a puzdro v 3D.
+- Nová schéma začína na liste A4 (doteraz list rástol s kresbou); veľkosť sa mení v okne List a rám.
+  Staršie súbory ostávajú, ako boli.
 - Rozliata meď: tepelné mostíky – k plôškam svojej siete ide meď štyrmi lúčmi cez medzeru; voľba je v okne
   Pridať rozliatu meď a v `zone_add` (`pads`: `solid`, `thermal`, `none`, `thermal_gap`, `spoke_width`).
 - Zakázané oblasti pre meď (Doska → Pridať zakázanú oblasť, `keepout_add`, `keepout_remove`): rozliata meď sa im
