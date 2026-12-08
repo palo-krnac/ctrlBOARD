@@ -622,5 +622,9 @@
  "Differential pair: difference in length": "Diferenciálny pár: rozdiel dĺžok",
  "The library no longer has this symbol with all its units.": "Knižnica už túto značku so všetkými jednotkami nemá.",
  "Reference written upwards": "Označenie písané zvislo",
- "Value written upwards": "Hodnota písaná zvislo"
+ "Value written upwards": "Hodnota písaná zvislo",
+ "All units": "Všetky jednotky",
+ "Unit %1": "Jednotka %1",
+ "Drawn": "Kreslí sa",
+ "A symbol of several units (gates, halves of a dual op-amp): the column Unit of the pins and of the drawing says where each belongs.": "Značka s viacerými jednotkami (hradlá, polovice dvojitého operačného zosilňovača): stĺpec Jednotka pri vývodoch a kresbe hovorí, kam ktorý patrí."
 }

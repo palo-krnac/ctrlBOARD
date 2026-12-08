@@ -456,6 +456,25 @@ private slots:
         QVERIFY(editor.save());
         QVERIFY(session.ownSymbols.count("MY_CHIP"));
 
+        // A symbol of several units: the column Unit of the pins and of the drawing says where each belongs,
+        // and the drawing shows one unit at a time.
+        auto* rows = editor.findChild<QTableWidget*>(QStringLiteral("rows"));
+        auto* shown = editor.findChild<QComboBox*>(QStringLiteral("unitShown"));
+        QVERIFY(rows);
+        QVERIFY(shown);
+        QCOMPARE(shown->count(), 1);
+        rows->item(0, 8)->setText(QStringLiteral("1"));
+        rows->item(1, 8)->setText(QStringLiteral("1"));
+        rows->item(2, 8)->setText(QStringLiteral("2"));
+        QVERIFY(editor.save());
+        QCOMPARE(session.symbols.at("MY_CHIP").units, 2);
+        QCOMPARE(session.symbols.at("MY_CHIP").pins[2].unit, 2);
+        QCOMPARE(session.symbols.at("MY_CHIP").pins[3].unit, 0);
+        QVERIFY(editor.open("MY_CHIP"));
+        QCOMPARE(shown->count(), 3);  // all, unit 1, unit 2
+        shown->setCurrentIndex(2);
+        QCOMPARE(editor.canvas()->shownUnit(), 2);
+
         // A part that comes with the program is not changed: saving an edit of it makes the user's version.
         editor.setKind(LibraryEditor::Kind::Footprint);
         QVERIFY(editor.open("R_0603"));
