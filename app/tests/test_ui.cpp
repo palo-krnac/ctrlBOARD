@@ -39,6 +39,7 @@
 #include "McpHttpServer.h"
 #include "Properties.h"
 #include "SchematicView.h"
+#include "ctrlboard/drc/Drc.h"
 #include "ctrlboard/core/SchEdit.h"
 #include "Settings.h"
 #include "Theme.h"
@@ -1173,6 +1174,40 @@ private slots:
         view.setDrawRowVisible(names.indexOf(QStringLiteral("F.Paste")), true);
         QVERIFY(view.drawRowVisible(names.indexOf(QStringLiteral("F.Paste"))));
         QVERIFY(!view.drawRowVisible(names.indexOf(QStringLiteral("B.Paste"))));
+    }
+
+    void aTrackDrawnByHandGoesAroundWhatIsInItsWay() {
+        ctrlboard::mcp::Session session;
+        session.board = sample();
+        Board& board = session.board;
+        // A track of another net stands across the way from R1 pad 2 (8.8, 10) to R2 pad 1 (21.2, 10).
+        const int other = board.addNet("OTHER");
+        board.tracks.push_back({other, 0, {fromMm(15), fromMm(7)}, {fromMm(15), fromMm(13)}, fromMm(0.3)});
+        BoardView view(session);
+        view.resize(900, 600);
+        view.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&view));
+        view.setTool(BoardView::Tool::Route);
+        QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at(view, 8.8, 10));
+        QTest::mouseMove(&view, at(view, 21.2, 10));
+        // One click on the pad at the other side: the track is laid around the one in its way.
+        QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at(view, 21.2, 10));
+        QVERIFY(board.tracks.size() >= 4);
+        QCOMPARE(board.tracks.back().b, (Point{fromMm(21.2), fromMm(10)}));
+        QVERIFY(findAirwires(board).empty());
+        for (const ctrlboard::drc::Violation& violation : ctrlboard::drc::check(board).violations) {
+            QVERIFY2(violation.type != "clearance" && violation.type != "short", violation.message.c_str());
+        }
+        QCOMPARE(session.undoStack.size(), std::size_t{1});  // one step to take back
+
+        // Switched off, the track goes straight as it is drawn, rules or not.
+        session.undo();
+        view.boardChanged();
+        view.setWalkAround(false);
+        const std::size_t before = session.board.tracks.size();
+        QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at(view, 8.8, 10));
+        QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at(view, 21.2, 10));
+        QCOMPARE(session.board.tracks.size(), before + 1);
     }
 
     void theBoardHasItsToolsDownTheLeftSide() {

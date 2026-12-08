@@ -254,7 +254,7 @@ testu funkciu po funkcii.
 
 Poradie dopĺňania: ~~1. zarovnanie, pole a zamknutie súčiastok~~ (hotové); ~~2. PDF schémy a dosky~~ (hotové); ~~3. tepelné mostíky a slzy~~ (hotové);
 ~~4. zakázané oblasti~~ (hotové pre meď); ~~5. ERC s typmi vývodov a automatické číslovanie~~ (hotové); ~~6. súčiastky s viacerými jednotkami~~ (hotové);
-~~7. import projektov KiCadu~~ (hotové); 8. interaktívny router; 9. diferenciálne páry a dĺžky; 10. skladba vrstiev a slepé prekovy;
+~~7. import projektov KiCadu~~ (hotové); 8. interaktívny router (obchádzanie hotové, odtláčanie ostáva); 9. diferenciálne páry a dĺžky; 10. skladba vrstiev a slepé prekovy;
 11. export STEP; 12. IPC-2581 a ODB++; 13. simulácia.
 
 ## 11. Známe obmedzenia
