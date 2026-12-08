@@ -280,6 +280,59 @@ TEST_CASE("A bus carries its nets by their names, also into a sheet") {
     REQUIRE(count(found, "dangling_wire") == 0);
 }
 
+TEST_CASE("One drawing used as two sheets stays the same on both") {
+    Schematic top;
+    SchSheetBox left;
+    left.name = "left";
+    left.position = at(0, 0);
+    left.pins = {{"IN", at(0, 5.08)}};
+    top.addSheet(left);
+    top.children[0].symbols = {part("R", "R1", 0, 0), part("C", "C1", 10.16, 0)};
+    top.children[0].labels = {{"IN", at(0, 3.81)}};
+    SchSheetBox right = left;
+    right.name = "right";
+    right.position = at(50.8, 0);
+    right.pins = {{"IN", at(50.8, 5.08)}};
+    right.copyOf = "left";
+    top.addSheet(right);
+
+    repeatSheets(top);
+    REQUIRE(top.children[1].symbols.size() == 2);
+    CHECK(top.children[1].symbols[0].reference == "R2");  // references of its own
+    CHECK(top.children[1].symbols[1].reference == "C2");
+    CHECK(top.children[1].labels.size() == 1);
+    CHECK(top.children[0].symbols[0].id == top.children[1].symbols[0].id);
+    CHECK(top.children[0].symbols[0].id != 0);
+
+    // Drawn on the second: a part taken away, one added, a value changed. The first follows and keeps its references.
+    Schematic& second = top.children[1];
+    second.symbols.erase(second.symbols.begin());      // R2 goes
+    second.symbols[0].value = "100n";
+    second.symbols.push_back(part("R", "R9", 20.32, 0));
+    second.wires = {{at(10.16, 3.81), at(20.32, 3.81)}};
+    repeatSheets(top, {1});
+    const Schematic& first = top.children[0];
+    REQUIRE(first.symbols.size() == 2);
+    CHECK(first.symbols[0].reference == "C1");
+    CHECK(first.symbols[0].value == "100n");
+    CHECK(first.symbols[1].reference == "R10");        // the next free one of the whole drawing
+    CHECK(first.wires.size() == 1);
+    CHECK(second.symbols[1].reference == "R9");
+    CHECK(count(findSchematicNets(top), "duplicate_reference") == 0);
+
+    // The file keeps the tie; a sheet whose head is gone is a sheet of its own.
+    Board board;
+    board.setRectangularOutline(fromMm(30), fromMm(20));
+    board.schematic = top;
+    Schematic loaded = io::readBoard(io::writeBoard(board)).schematic;
+    REQUIRE(loaded.boxes[1].copyOf == "left");
+    REQUIRE(loaded.children[1].symbols[0].id == top.children[1].symbols[0].id);
+    loaded.removeSheet(0);
+    loaded.children[0].symbols.clear();
+    repeatSheets(loaded, {0});
+    REQUIRE(loaded.children[0].symbols.empty());
+}
+
 TEST_CASE("Sheets in sheets are one circuit") {
     // Top sheet: R1 from +5V down to the pin IN of the sheet "filter"; its pin OUT goes to R3.
     Schematic top;

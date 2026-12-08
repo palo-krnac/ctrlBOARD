@@ -291,6 +291,26 @@ TEST_CASE("Poured copper through the MCP tools") {
     REQUIRE(call(server, "undo")["zones"].size() == 1);
 }
 
+TEST_CASE("A sheet repeated through the MCP tools follows the sheet it repeats") {
+    Server server;
+    call(server, "board_new", {{"name", "stereo"}, {"width", 20}, {"height", 15}});
+    call(server, "sch_sheet_add", {{"name", "left"}, {"x", 0}, {"y", 0}, {"pins", {{{"name", "IN"}}}}});
+    const json right = call(server, "sch_sheet_add", {{"name", "right"}, {"x", 60.96}, {"y", 0}, {"repeats", "left"}});
+    REQUIRE(right["pins"].size() == 1);
+    callExpectingToolError(server, "sch_sheet_add", {{"name", "third"}, {"x", 0}, {"y", 50.8}, {"repeats", "nothing"}});
+    call(server, "sch_sheet_enter", {{"sheet", "right"}});
+    call(server, "sch_place", {{"symbol", "R"}, {"x", 25.4}, {"y", 50.8}, {"value", "10k"}});
+    call(server, "sch_sheet_enter", {{"sheet", "left"}});
+    const json left = call(server, "sch_info");
+    REQUIRE(left["parts"].size() == 1);
+    REQUIRE(left["parts"][0]["reference"] == "R2");
+    REQUIRE(left["parts"][0]["value"] == "10k");
+    call(server, "sch_update", {{"reference", "R2"}, {"value", "22k"}});
+    call(server, "sch_sheet_enter", {{"sheet", "right"}});
+    REQUIRE(call(server, "sch_info")["parts"][0]["value"] == "22k");
+    REQUIRE(call(server, "sch_info")["parts"][0]["reference"] == "R1");
+}
+
 TEST_CASE("The sheet, its frame, notes and buses through the MCP tools") {
     Server server;
     call(server, "board_new", {{"name", "divider"}, {"width", 20}, {"height", 15}});

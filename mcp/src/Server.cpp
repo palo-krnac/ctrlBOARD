@@ -2063,11 +2063,22 @@ struct Server::Impl {
              {"pins", {{"type", "array"}, {"description", "Pins: [{name, side}] with side left (default), right, top or bottom. "
                                                          "They are spread along their side 2.54 mm apart, from the top or from the left; "
                                                          "'at' gives the distance in mm from the top or left corner instead."},
-                       {"items", {{"type", "object"}}}}}},
+                       {"items", {{"type", "object"}}}}},
+             {"repeats", str("Name of another box of this sheet: the new sheet is the same drawing used once more. What is "
+                             "drawn on one is on both; the parts have references of their own. Without 'pins' the box "
+                             "gets the pins and the size of that box.")}},
             {"name", "x", "y"}, true, [this](const json& args) {
                 Schematic& schematic = sch();
                 SchSheetBox box;
                 box.name = text(args, "name");
+                const SchSheetBox* repeated = nullptr;
+                if (args.contains("repeats") && !text(args, "repeats").empty()) {
+                    for (const SchSheetBox& other : schematic.boxes) {
+                        if (other.name == text(args, "repeats")) repeated = &other;
+                    }
+                    if (!repeated) throw ToolError("This sheet has no sheet '" + text(args, "repeats") + "' to repeat");
+                    box.copyOf = repeated->name;
+                }
                 if (box.name.empty() || box.name.find('/') != std::string::npos) {
                     throw ToolError("The name of a sheet must not be empty or hold '/'");
                 }
@@ -2110,6 +2121,14 @@ struct Server::Impl {
                         }
                     }
                     box.pins.push_back(made);
+                }
+                if (repeated && pins.empty()) {
+                    if (!args.contains("width")) box.width = repeated->width;
+                    if (!args.contains("height")) box.height = repeated->height;
+                    for (SheetPin pin : repeated->pins) {
+                        pin.at = {pin.at.x - repeated->position.x + box.position.x, pin.at.y - repeated->position.y + box.position.y};
+                        box.pins.push_back(pin);
+                    }
                 }
                 schematic.addSheet(box);
                 json made = json::array();
@@ -2781,7 +2800,12 @@ struct Server::Impl {
                 }
                 session.redoStack.clear();
             }
-            session.notify();
+            {
+                const std::vector<int> shown = session.editedSheet;  // of the window, when the program is open
+                session.editedSheet = sheetPath;
+                session.notify();
+                session.editedSheet = shown;
+            }
             json content = {{{"type", "text"}, {"text", result.dump()}}};
             if (!picture.is_null()) {
                 content.push_back(picture);

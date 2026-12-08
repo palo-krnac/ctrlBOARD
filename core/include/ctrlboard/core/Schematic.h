@@ -60,6 +60,9 @@ struct SymbolDef {
 // A part placed in the schematic. It carries its own copy of the symbol, so
 // a schematic does not change when a library does.
 struct SchSymbol {
+    // Tells the part from the others on its sheet; a sheet that repeats another has the same parts with
+    // the same numbers and its own references. 0 until the sheet is repeated.
+    int id = 0;
     std::string reference;  // "R1"; power symbols have "#PWR1"
     std::string value;
     std::string footprint;
@@ -182,6 +185,9 @@ struct SchSheetBox {
     Point position;    // lower left corner
     Coord width = 16 * kSchematicGrid, height = 10 * kSchematicGrid;
     std::vector<SheetPin> pins;
+    // The name of another box of the same sheet whose drawing this one repeats: one drawing used more
+    // than once. The parts keep references of their own. Empty for a sheet of its own.
+    std::string copyOf;
     bool operator==(const SchSheetBox&) const = default;
 };
 
@@ -265,6 +271,11 @@ struct SchConnectivity {
 // only ("power/EN" seen from outside), power symbols are known everywhere, and
 // the pins of a sheet box carry nets between a sheet and the one above it.
 SchConnectivity findSchematicNets(const Schematic& schematic);
+
+// Keeps the sheets that repeat another one the same as it: what is drawn on one is on all of them,
+// each with its own references. `edited` is the sheet that was just changed (the boxes to go through
+// from the top); the others of its group follow it. Call after every edit of the schematic.
+void repeatSheets(Schematic& root, const std::vector<int>& edited = {});
 
 // The nets a bus name stands for: "D[0..7]" gives D0 … D7, "A[3..0]" gives A3 … A0.
 // Empty when the name is no bus name.
