@@ -17,6 +17,7 @@
 #include <vector>
 
 #include "ctrlboard/core/BasicLibrary.h"
+#include "ctrlboard/core/Schematic.h"
 #include "ctrlboard/io/BoardFile.h"
 #include "ctrlboard/io/ModelFile.h"
 #include "ctrlboard/io/KicadImport.h"
@@ -37,6 +38,8 @@ void printUsage(std::ostream& out) {
         << "                            --field name=value        add a field to every part (repeatable)\n"
         << "                            --only-used-footprints    leave out footprints no symbol uses\n"
         << "                            --models <folder>         STEP files of the 3D models the footprints name; may be given more than once\n"
+        << "  ctrlboard-cli import-kicad <project.kicad_pro | .kicad_sch | .kicad_pcb> -o <board.ctrlboard>\n"
+        << "                            Bring a whole KiCad project over: its schematic with all sheets and its board.\n"
         << "  ctrlboard-cli footprint-graphics <folder or file>... --into <library.ctrllib>\n"
         << "                            Give the footprints of a library their silkscreen, fabrication outline,\n"
         << "                            courtyard and texts from KiCad footprints of the same name.\n"
@@ -431,6 +434,64 @@ int main(int argc, char* argv[]) {
             return 2;
         }
         return basicModels(folder, output, names);
+    }
+    if (command == "import-kicad") {
+        std::string input, output;
+        for (int i = 2; i < argc; ++i) {
+            const std::string_view argument = argv[i];
+            if (argument == "-o" && i + 1 < argc) {
+                output = argv[++i];
+            } else {
+                input = argument;
+            }
+        }
+        if (input.empty() || output.empty()) {
+            std::cerr << "import-kicad needs a KiCad project and -o <board.ctrlboard>\n";
+            return 2;
+        }
+        try {
+            ctrlboard::io::KicadProjectReport report;
+            const ctrlboard::core::Board board = ctrlboard::io::importKicadProject(input, &report);
+            ctrlboard::io::saveBoard(board, output);
+            std::cout << "Schematic: " << report.sheets << " sheets, " << report.symbols << " parts, " << report.wires << " wires, " << report.labels
+                      << " net names\nBoard: " << report.footprints << " footprints, " << report.tracks << " tracks, " << report.vias << " vias, "
+                      << report.zones << " zones, " << board.copperLayers << " copper layers\n";
+            // How well the two agree: the pins of each net of the schematic should lie on one net of the board.
+            std::map<std::pair<std::string, std::string>, int> padNet;
+            for (const ctrlboard::core::Footprint& part : board.footprints) {
+                for (const ctrlboard::core::Pad& pad : part.pads) padNet[{part.reference, pad.name}] = pad.net;
+            }
+            const ctrlboard::core::SchConnectivity nets = ctrlboard::core::findSchematicNets(board.schematic);
+            int agree = 0, differ = 0, absent = 0;
+            for (const ctrlboard::core::SchNet& net : nets.nets) {
+                std::map<int, int> seen;
+                for (const auto& [reference, pin] : net.pins) {
+                    for (const std::string& pad : ctrlboard::core::expandPinNumber(pin)) {
+                        const auto found = padNet.find({reference, pad});
+                        if (found == padNet.end()) {
+                            ++absent;
+                        } else {
+                            ++seen[found->second];
+                        }
+                    }
+                }
+                int most = 0, all = 0;
+                for (const auto& [id, count] : seen) most = std::max(most, count), all += count;
+                agree += most;
+                differ += all - most;
+            }
+            std::map<std::string, int> problems;
+            for (const ctrlboard::core::SchProblem& problem : nets.problems) ++problems[problem.type];
+            if (!board.footprints.empty() && !nets.nets.empty()) {
+                std::cout << "Pins of the schematic on the net the board has them on: " << agree << ", on another: " << differ << ", not on the board: " << absent << "\n";
+            }
+            for (const auto& [type, count] : problems) std::cout << "  check of the schematic: " << type << " " << count << "\n";
+            for (const std::string& note : report.notes) std::cout << "Note: " << note << "\n";
+        } catch (const std::exception& error) {
+            std::cerr << error.what() << "\n";
+            return 1;
+        }
+        return 0;
     }
     if (command == "footprint-graphics") {
         std::vector<std::string> inputs;

@@ -4,6 +4,15 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ## Nevydané
 
+- Import celého projektu KiCadu (KiCad 6 a novší): Súbor → Importovať projekt KiCadu, `kicad_project_import`
+  cez MCP, `ctrlboard-cli import-kicad`. Schéma: súčiastky so značkami zo schémy, jednotky, hodnoty, puzdrá,
+  parametre, vodiče, zbernice, názvy sietí, značky nezapojených vývodov, texty, listy v listoch s vývodmi,
+  papier a rohová pečiatka. Doska: obrys, vrstvy medi, puzdrá s plôškami a sieťami (aj na zadnej strane), spoje,
+  oblúky, prekovy, rozliata meď (vyplní sa nanovo), zakázané oblasti. Globálny názov siete sa stane malou
+  napájacou značkou; skryté napájacie vývody sa pripoja na sieť svojho mena ako v KiCade. Neprenáša sa: kresby
+  a texty mimo puzdier, výrezy v doske, 3D modely, slepé prekovy (stanú sa priechodnými).
+- Kontrola schémy: vodič, ktorý nesie názov siete, môže voľne končiť; značka s označením začínajúcim `#`
+  (PWR_FLAG) nie je súčiastka dosky a nepotrebuje puzdro.
 - Súčiastky s viacerými jednotkami (hradlá, dvojité operačné zosilňovače, relé s cievkou a kontaktmi): značka má
   jednotky, každá sa vkladá samostatne a všetky nesú jedno označenie (U1A, U1B…). Pri vkladaní idú jednotky za
   sebou, po poslednej začne nová súčiastka. Kontrola schémy, číslovanie aj prenos na dosku berú jednotky ako

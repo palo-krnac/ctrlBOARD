@@ -588,5 +588,20 @@
  "Rounded rectangle": "Zaoblený obdĺžnik",
  "Corners %": "Rohy %",
  "Unit": "Jednotka",
- "%1 of %2 (written %3)": "%1 z %2 (píše sa %3)"
+ "%1 of %2 (written %3)": "%1 z %2 (píše sa %3)",
+ "Import KiCad Project...": "Importovať projekt KiCadu...",
+ "Import KiCad Project": "Import projektu KiCadu",
+ "KiCad projects (*.kicad_pro *.kicad_sch *.kicad_pcb)": "Projekty KiCadu (*.kicad_pro *.kicad_sch *.kicad_pcb)",
+ "Schematic: %1 sheets, %2 parts, %3 wires.\nBoard: %4 footprints, %5 tracks, %6 vias, %7 zones.": "Schéma: %1 listov, %2 súčiastok, %3 vodičov.\nDoska: %4 puzdier, %5 spojov, %6 prekovov, %7 rozliatych plôch.",
+ "Drawings and texts on the board outside the footprints are left out.": "Kresby a texty na doske mimo puzdier sa nepreniesli.",
+ "3D models named by the footprints are not read; give the parts models from the library.": "3D modely, na ktoré puzdrá odkazujú, sa nečítajú; súčiastkam treba dať modely z knižnice.",
+ "Drawings on the sheet that are not part of the circuit (lines, frames, pictures, text boxes, directives) are left out.": "Kresby na liste, ktoré nie sú súčasťou zapojenia (čiary, rámy, obrázky, textové polia, direktívy), sa nepreniesli.",
+ "Hidden supply pins (VCC, GND of logic chips) are joined to the net of their name, as KiCad does, by power symbols that are not shown.": "Skryté napájacie vývody (VCC, GND logických obvodov) sú pripojené na sieť svojho mena, ako to robí KiCad, neviditeľnými napájacími značkami.",
+ "Cut-outs inside the board outline are left out.": "Výrezy vnútri obrysu dosky sa nepreniesli.",
+ "A part of the board outline is not a closed line and was left out.": "Časť obrysu dosky nie je uzavretá čiara a nepreniesla sa.",
+ "The board has no outline on Edge.Cuts.": "Doska nemá obrys na vrstve Edge.Cuts.",
+ "Blind, buried and micro vias became vias through the whole board.": "Slepé, vnorené a mikro prekovy sa zmenili na prekovy cez celú dosku.",
+ "The project has no board file; the board is empty.": "Projekt nemá súbor dosky; doska je prázdna.",
+ "The project has no schematic file.": "Projekt nemá súbor schémy.",
+ "A sheet box without a file was left empty.": "List bez súboru ostal prázdny."
 }

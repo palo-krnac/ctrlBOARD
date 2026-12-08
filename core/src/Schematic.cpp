@@ -378,8 +378,9 @@ SchConnectivity flatNets(const Schematic& schematic) {
             for (int other = 0; other < wireCount && !touches; ++other) {
                 touches = other != w && onSegment(end, schematic.wires[other].a, schematic.wires[other].b);
             }
+            // A wire that carries a net name may end freely: the name is where it goes on.
             for (int l = 0; l < labelCount && !touches; ++l) {
-                touches = schematic.labels[l].at == end;
+                touches = onSegment(schematic.labels[l].at, schematic.wires[w].a, schematic.wires[w].b);
             }
             if (!touches) {
                 result.problems.push_back({"dangling_wire", "a wire ends on nothing", end});
@@ -403,7 +404,8 @@ SchConnectivity flatNets(const Schematic& schematic) {
                 result.problems.push_back({"duplicate_reference", "the reference " + symbol.reference + " is used more than once", symbol.position});
             }
         }
-        if (symbol.footprint.empty()) {
+        // A mark that is no part of the board (its reference begins with '#') needs no footprint.
+        if (symbol.footprint.empty() && !(!symbol.reference.empty() && symbol.reference.front() == '#')) {
             result.problems.push_back({"no_footprint", symbol.reference + " has no footprint", symbol.position});
         }
     }

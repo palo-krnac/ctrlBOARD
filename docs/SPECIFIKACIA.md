@@ -222,7 +222,7 @@ testu funkciu po funkcii.
 | Schéma | hierarchické listy, rám listu s rohovou pečiatkou, editor rámov | má |
 | Schéma | zbernice | kreslenie má; rozklad zbernice na siete chýba |
 | Schéma | kontrola elektrických pravidiel (ERC) s typmi vývodov | má (od 8. 12. 2026): dva výstupy na sieti, napájací vstup bez zdroja, vstupy bez budiča, zapojený vývod „nezapojený“. Typy majú značky dovezené z KiCadu aj knižnice dodané s programom (1 119 značiek) a základné značky R, C, L, D; značky v starších súboroch dosiek ich nemajú |
-| Schéma | súčiastky s viacerými jednotkami (hradlá, operačné zosilňovače) | chýba |
+| Schéma | súčiastky s viacerými jednotkami (hradlá, operačné zosilňovače) | má (od 8. 12. 2026) |
 | Schéma | automatické číslovanie označení | má (od 8. 12. 2026): nové súčiastky alebo všetky znova, puzdrá na doske idú s nimi |
 | Schéma | hľadanie a nahrádzanie | chýba |
 | Schéma | prenos zmien z dosky späť do schémy | chýba |
@@ -247,13 +247,14 @@ testu funkciu po funkcii.
 | Výstupy | Gerber, vŕtanie, osadzovací súbor, zoznam súčiastok | má |
 | Výstupy | IPC-2581, ODB++, DXF | chýba |
 | Import | puzdrá, značky a netlist z KiCadu | má |
-| Import | celé projekty KiCadu (.kicad_sch, .kicad_pcb), Eagle, Altium | chýba |
+| Import | celé projekty KiCadu (.kicad_sch, .kicad_pcb) | má (od 8. 12. 2026; bez kresieb mimo puzdier, výrezov v doske a 3D modelov) |
+| Import | Eagle, Altium | chýba |
 | Nástroje | prehliadač Gerberov, kalkulačky, správca doplnkov | chýba |
 | Automatizácia | skripty v Pythone | namiesto nich MCP |
 
 Poradie dopĺňania: ~~1. zarovnanie, pole a zamknutie súčiastok~~ (hotové); ~~2. PDF schémy a dosky~~ (hotové); ~~3. tepelné mostíky a slzy~~ (hotové);
-~~4. zakázané oblasti~~ (hotové pre meď); ~~5. ERC s typmi vývodov a automatické číslovanie~~ (hotové); 6. súčiastky s viacerými jednotkami;
-7. import projektov KiCadu; 8. interaktívny router; 9. diferenciálne páry a dĺžky; 10. skladba vrstiev a slepé prekovy;
+~~4. zakázané oblasti~~ (hotové pre meď); ~~5. ERC s typmi vývodov a automatické číslovanie~~ (hotové); ~~6. súčiastky s viacerými jednotkami~~ (hotové);
+~~7. import projektov KiCadu~~ (hotové); 8. interaktívny router; 9. diferenciálne páry a dĺžky; 10. skladba vrstiev a slepé prekovy;
 11. export STEP; 12. IPC-2581 a ODB++; 13. simulácia.
 
 ## 11. Známe obmedzenia
