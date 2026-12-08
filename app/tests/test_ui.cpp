@@ -3,6 +3,7 @@
 
 #include <cmath>
 
+#include <QMenu>
 #include <QDialog>
 #include <QCheckBox>
 #include <functional>
@@ -988,6 +989,24 @@ private slots:
         fill([](QDialog* dialog) { dialog->findChild<QDoubleSpinBox*>(QStringLiteral("diameter"))->setValue(0.8); });
         QVERIFY(properties::editVia(nullptr, session, 0));
         QCOMPARE(board.vias[0].diameter, fromMm(0.8));
+    }
+
+    void theBoardHasAGridThatCanBeChosen() {
+        MainWindow window;
+        auto* menu = window.findChild<QMenu*>(QStringLiteral("gridMenu"));
+        QVERIFY(menu);
+        auto* view = window.findChild<BoardView*>();
+        QVERIFY(view);
+        // "Show Grid", a separator and one entry for each step.
+        QCOMPARE(menu->actions().size(), qsizetype(BoardView::grids().size() + 2));
+        for (QAction* action : menu->actions()) {
+            if (action->data().toLongLong() == 1'270'000) action->trigger();
+        }
+        QCOMPARE(view->grid(), Coord{1'270'000});
+        for (QAction* action : menu->actions()) {
+            if (action->data().toLongLong() == 50'000) action->trigger();  // back, for the tests that follow
+        }
+        QCOMPARE(view->grid(), Coord{50'000});
     }
 
     void theBoardHasItsToolsDownTheLeftSide() {

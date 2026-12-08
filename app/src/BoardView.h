@@ -47,6 +47,14 @@ public:
     ctrlboard::io::Camera camera() const;
     void zoomTo(ctrlboard::core::Point point);
 
+    // The grid parts and track corners land on, in nanometres, and whether it is drawn.
+    ctrlboard::core::Coord grid() const { return m_grid; }
+    void setGrid(ctrlboard::core::Coord grid);
+    bool gridVisible() const { return m_gridVisible; }
+    void setGridVisible(bool visible);
+    // The grids offered, as KiCad has them, in nanometres.
+    static const std::vector<ctrlboard::core::Coord>& grids();
+
     Tool tool() const { return m_tool; }
     void setTool(Tool tool);
 
@@ -147,6 +155,8 @@ private:
     ctrlboard::mcp::Session& m_session;
 
     bool m_3d = false;
+    ctrlboard::core::Coord m_grid = 50'000;
+    bool m_gridVisible = true;
     double m_yaw = -30, m_pitch = 50;
     ctrlboard::io::Frame m_frame;
     QImage m_image;

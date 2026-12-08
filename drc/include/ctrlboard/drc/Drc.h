@@ -36,6 +36,16 @@ struct CheckType {
 const std::vector<CheckType>& checkTypes();
 core::Severity severityOf(const core::Board& board, const std::string& type);
 
+// The rooms of parts that stand in each other: the four corners of each
+// courtyard box that overlaps another one on its side of the board. For
+// showing where parts collide while they are placed.
+struct CourtyardClash {
+    int footprint = -1;
+    bool back = false;
+    core::Vec2 corners[4];
+};
+std::vector<CourtyardClash> courtyardClashes(const core::Board& board);
+
 // Checks the whole board against its rules. Findings the rules say to ignore are left out.
 Report check(const core::Board& board);
 
