@@ -1,5 +1,7 @@
 #include "BoardView.h"
 
+#include "ctrlboard/drc/Drc.h"
+
 #include <algorithm>
 #include <cmath>
 
@@ -18,7 +20,6 @@ using namespace ctrlboard::core;
 
 namespace {
 
-constexpr double kSnapNm = 50'000;  // parts and track corners land on a 0.05 mm grid
 
 QPointF mm(Vec2 p) { return {p.x / 1e6, p.y / 1e6}; }
 QPointF mm(Point p) { return {toMm(p.x), toMm(p.y)}; }
@@ -454,8 +455,27 @@ BoardView::Anchor BoardView::anchorAt(Point point) const {
 }
 
 Point BoardView::snapped(Point point) const {
-    return {static_cast<Coord>(std::llround(static_cast<double>(point.x) / kSnapNm) * kSnapNm),
-            static_cast<Coord>(std::llround(static_cast<double>(point.y) / kSnapNm) * kSnapNm)};
+    const double step = static_cast<double>(m_grid);
+    return {static_cast<Coord>(std::llround(static_cast<double>(point.x) / step) * step),
+            static_cast<Coord>(std::llround(static_cast<double>(point.y) / step) * step)};
+}
+
+const std::vector<Coord>& BoardView::grids() {
+    static const std::vector<Coord> list = {5'080'000, 2'540'000, 1'270'000, 1'000'000, 635'000, 500'000, 254'000, 250'000,
+                                            127'000,   100'000,   50'000,    25'000,    10'000};
+    return list;
+}
+
+void BoardView::setGrid(Coord grid) {
+    if (grid > 0) {
+        m_grid = grid;
+        update();
+    }
+}
+
+void BoardView::setGridVisible(bool visible) {
+    m_gridVisible = visible;
+    update();
 }
 
 // Where a track from the last corner ends for this cursor position: on a pad
@@ -470,7 +490,7 @@ Point BoardView::routeEnd(Point cursor) const {
     const double dy = static_cast<double>(cursor.y - m_routeLast.y);
     const double angle = std::round(std::atan2(dy, dx) / (3.14159265358979323846 / 4)) * (3.14159265358979323846 / 4);
     const double length = dx * std::cos(angle) + dy * std::sin(angle);
-    const double step = kSnapNm * ((std::abs(std::cos(angle)) > 0.01 && std::abs(std::sin(angle)) > 0.01) ? 1.41421356237 : 1.0);
+    const double step = static_cast<double>(m_grid) * ((std::abs(std::cos(angle)) > 0.01 && std::abs(std::sin(angle)) > 0.01) ? 1.41421356237 : 1.0);
     const double snappedLength = std::round(length / step) * step;
     return {m_routeLast.x + static_cast<Coord>(std::llround(std::cos(angle) * snappedLength)),
             m_routeLast.y + static_cast<Coord>(std::llround(std::sin(angle) * snappedLength))};
@@ -828,6 +848,31 @@ void BoardView::paintEvent(QPaintEvent*) {
         painter.drawPolygon(outline);
     }
 
+    // The grid: dots, thinned out until they stand far enough apart to be of use.
+    if (m_gridVisible) {
+        double step = toMm(m_grid);
+        for (const double factor : {2.0, 2.5, 2.0}) {
+            if (step * m_scale >= 12) break;
+            step *= factor;
+        }
+        while (step * m_scale < 12) step *= 10;
+        QColor dots = Appearance::colour(style.boardText);
+        dots.setAlpha(70);
+        QPen pen(dots, 0);
+        pen.setWidthF(1.5 / m_scale);
+        pen.setCapStyle(Qt::RoundCap);
+        painter.setPen(pen);
+        const double left = m_centreX - width() / 2.0 / m_scale, right = m_centreX + width() / 2.0 / m_scale;
+        const double low = m_centreY - height() / 2.0 / m_scale, high = m_centreY + height() / 2.0 / m_scale;
+        QVector<QPointF> points;
+        for (double x = std::floor(left / step) * step; x <= right; x += step) {
+            for (double y = std::floor(low / step) * step; y <= high; y += step) {
+                points << QPointF(x, y);
+            }
+        }
+        painter.drawPoints(points.constData(), static_cast<int>(points.size()));
+    }
+
     const std::vector<CopperItem> copper = collectCopper(board);
     const auto colourOf = [&](const CopperItem& item, int layer, int alpha) {
         QColor colour = layerColour(layer, board.copperLayers);
@@ -924,6 +969,20 @@ void BoardView::paintEvent(QPaintEvent*) {
         painter.setBrush(Qt::NoBrush);
     }
 
+    // Parts that stand in each other's room: both rooms are filled, see-through, in the colour of the courtyards.
+    {
+        QColor fill = Appearance::colour(style.courtyard);
+        fill.setAlpha(90);
+        painter.setPen(Qt::NoPen);
+        painter.setBrush(fill);
+        for (const ctrlboard::drc::CourtyardClash& clash : ctrlboard::drc::courtyardClashes(board)) {
+            QPolygonF room;
+            for (const Vec2& corner : clash.corners) room << QPointF(corner.x / 1e6, corner.y / 1e6);
+            painter.drawPolygon(room);
+        }
+        painter.setBrush(Qt::NoBrush);
+    }
+
     QColor airwireColour = Appearance::colour(style.airwire);
     airwireColour.setAlpha(170);
     QPen airwire(airwireColour, 0, Qt::DashLine);
@@ -987,6 +1046,43 @@ void BoardView::paintEvent(QPaintEvent*) {
         painter.drawEllipse(mm(via.position), toMm(via.diameter) / 2 + 0.1, toMm(via.diameter) / 2 + 0.1);
     }
     painter.restore();
+
+    // The pads say what they are: their number and the net they belong to, once they are large enough to read.
+    for (const Footprint& footprint : board.footprints) {
+        for (const Pad& pad : footprint.pads) {
+            const Shape shape = padShape(footprint, pad);
+            const double w = (shape.max().x - shape.min().x) / 1e6 * m_scale, h = (shape.max().y - shape.min().y) / 1e6 * m_scale;
+            const bool upright = h > w * 1.3;
+            const double along = upright ? h : w, across = upright ? w : h;
+            if (across < 11 || along < 16) continue;
+            if (pad.drill == 0 && !layerVisible(footprint.side == Side::Back ? board.copperLayers - 1 : 0)) continue;
+            const QString number = QString::fromStdString(pad.name);
+            const QString net = pad.net > 0 && pad.net < static_cast<int>(board.nets.size()) ? QString::fromStdString(board.nets[pad.net].name) : QString();
+            const QPointF centre = toScreen({static_cast<Coord>((shape.min().x + shape.max().x) / 2), static_cast<Coord>((shape.min().y + shape.max().y) / 2)});
+            painter.save();
+            painter.translate(centre);
+            if (upright) painter.rotate(-90);
+            const auto write = [&](const QString& words, QRectF room, QColor colour) {
+                if (words.isEmpty()) return;
+                // As large as fits: by the height of the room and by the length of the words.
+                const double size = std::min(room.height() * 0.8, room.width() / (0.62 * words.size()));
+                if (size < 5) return;
+                QFont font = Appearance::font(10);
+                font.setPixelSize(static_cast<int>(std::min(size, 28.0)));
+                painter.setFont(font);
+                painter.setPen(colour);
+                painter.drawText(room, Qt::AlignCenter, words);
+            };
+            const QColor ink = pad.drill > 0 ? QColor(255, 255, 255, 235) : QColor(0x10, 0x14, 0x1c, 230);  // over a hole: light
+            if (net.isEmpty()) {
+                write(number, QRectF(-along / 2 + 1, -across / 2, along - 2, across), ink);
+            } else {
+                write(number, QRectF(-along / 2 + 1, -across / 2, along - 2, across * 0.45), ink);
+                write(net, QRectF(-along / 2 + 1, -across * 0.08, along - 2, across * 0.55), ink);
+            }
+            painter.restore();
+        }
+    }
 
     // Texts and marks are drawn in pixels, so they keep their size.
     painter.setPen(Appearance::colour(style.boardText));
