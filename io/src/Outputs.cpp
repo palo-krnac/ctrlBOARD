@@ -579,7 +579,7 @@ std::string renderSchematicSvg(const Schematic& schematic, const DrawingStyle& s
         if (places.hasReference) {
             if (!symbol.hideReference) {
                 svg << "<text x=\"" << X(places.reference.x) << "\" y=\"" << Y(places.reference.y) << "\" font-size=\"1.8\" font-weight=\"bold\" fill=\""
-                    << style.reference << "\">" << xml(symbol.reference) << "</text>\n";
+                    << style.reference << "\">" << xml(referenceText(symbol)) << "</text>\n";
             }
             if (!symbol.hideValue) {
                 svg << "<text x=\"" << X(places.value.x) << "\" y=\"" << Y(places.value.y) << "\">" << xml(symbol.value) << "</text>\n";
