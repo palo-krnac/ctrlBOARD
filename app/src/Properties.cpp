@@ -196,8 +196,23 @@ bool editSymbol(QWidget* parent, ctrlboard::mcp::Session& session, Schematic& sh
     skip->setObjectName(QStringLiteral("doNotPlace"));
     skip->setChecked(part.doNotPlace);
     general->addRow(tr("Symbol"), new QLabel(text(part.symbol.name), &window.dialog));
+    // Another unit of the part can be chosen when the library still has the whole symbol.
+    auto* unit = new QComboBox(&window.dialog);
+    unit->setObjectName(QStringLiteral("unit"));
+    const auto whole = session.symbols.find(part.symbol.name);
+    const bool switchable = part.symbol.units > 1 && whole != session.symbols.end() && whole->second.units == part.symbol.units;
     if (part.symbol.units > 1) {
-        general->addRow(tr("Unit"), new QLabel(tr("%1 of %2 (written %3)").arg(part.unit).arg(part.symbol.units).arg(text(referenceText(part))), &window.dialog));
+        for (int u = 1; u <= part.symbol.units; ++u) {
+            SchSymbol named = part;
+            named.unit = u;
+            unit->addItem(text(referenceText(named)), u);
+        }
+        unit->setCurrentIndex(part.unit - 1);
+        unit->setEnabled(switchable);
+        if (!switchable) unit->setToolTip(tr("The library no longer has this symbol with all its units."));
+        general->addRow(tr("Unit"), unit);
+    } else {
+        unit->hide();
     }
     general->addRow(tr("Reference"), reference);
     general->addRow(power ? tr("Net") : tr("Value"), value);
@@ -249,6 +264,12 @@ bool editSymbol(QWidget* parent, ctrlboard::mcp::Session& session, Schematic& sh
     auto* showReference = new QCheckBox(tr("Show the reference"), &window.dialog);
     showReference->setObjectName(QStringLiteral("showReference"));
     showReference->setChecked(!part.hideReference);
+    auto* referenceUp = new QCheckBox(tr("Reference written upwards"), &window.dialog);
+    referenceUp->setObjectName(QStringLiteral("referenceUpright"));
+    referenceUp->setChecked(part.referenceUpright);
+    auto* valueUp = new QCheckBox(tr("Value written upwards"), &window.dialog);
+    valueUp->setObjectName(QStringLiteral("valueUpright"));
+    valueUp->setChecked(part.valueUpright);
     auto* referenceX = length(&window.dialog, "referenceX", part.referenceShift.x);
     auto* referenceY = length(&window.dialog, "referenceY", part.referenceShift.y);
     auto* showValue = new QCheckBox(tr("Show the value"), &window.dialog);
@@ -262,12 +283,14 @@ bool editSymbol(QWidget* parent, ctrlboard::mcp::Session& session, Schematic& sh
     });
     if (!power) {
         textPage->addRow(showReference);
+        textPage->addRow(referenceUp);
         textPage->addRow(tr("Reference moved by X"), referenceX);
         textPage->addRow(tr("Reference moved by Y"), referenceY);
     } else {
-        for (QWidget* widget : std::initializer_list<QWidget*>{showReference, referenceX, referenceY}) widget->hide();
+        for (QWidget* widget : std::initializer_list<QWidget*>{showReference, referenceUp, referenceX, referenceY}) widget->hide();
     }
     textPage->addRow(showValue);
+    textPage->addRow(valueUp);
     textPage->addRow(tr("Value moved by X"), valueX);
     textPage->addRow(tr("Value moved by Y"), valueY);
     textPage->addRow(reset);
@@ -293,12 +316,13 @@ bool editSymbol(QWidget* parent, ctrlboard::mcp::Session& session, Schematic& sh
         return false;
     }
     const std::string name = reference->text().trimmed().toStdString();
+    const int wantedUnit = switchable ? unit->currentData().toInt() : part.unit;
     // Units of the same part share a reference; anything else may not.
     bool taken = false;
     for (std::size_t i = 0; i < sheet.symbols.size(); ++i) {
         const SchSymbol& other = sheet.symbols[i];
         if (static_cast<int>(i) != index && other.reference == name && !other.symbol.power &&
-            !(part.symbol.units > 1 && other.symbol.name == part.symbol.name && other.unit != part.unit)) {
+            !(part.symbol.units > 1 && other.symbol.name == part.symbol.name && other.unit != wantedUnit)) {
             taken = true;
         }
     }
@@ -307,6 +331,11 @@ bool editSymbol(QWidget* parent, ctrlboard::mcp::Session& session, Schematic& sh
         return false;
     }
     SchSymbol changed = part;
+    if (wantedUnit != part.unit) {
+        // The pins and the drawing of the other unit, from the library; names and types set here go with the old unit.
+        changed.symbol = symbolUnit(whole->second, wantedUnit);
+        changed.unit = wantedUnit;
+    }
     changed.reference = name;
     changed.value = value->text().trimmed().toStdString();
     changed.position = {fromMm(x->value()), fromMm(y->value())};
@@ -316,12 +345,14 @@ bool editSymbol(QWidget* parent, ctrlboard::mcp::Session& session, Schematic& sh
         changed.footprint = footprint->currentText().trimmed().toStdString();
         changed.doNotPlace = skip->isChecked();
         changed.hideReference = !showReference->isChecked();
+        changed.referenceUpright = referenceUp->isChecked();
         changed.referenceShift = {fromMm(referenceX->value()), fromMm(referenceY->value())};
     }
     changed.hideValue = !showValue->isChecked();
+    changed.valueUpright = valueUp->isChecked();
     changed.valueShift = {fromMm(valueX->value()), fromMm(valueY->value())};
     changed.fields = fieldsOf(fields);
-    for (int row = 0; row < pins->rowCount(); ++row) {
+    for (int row = 0; row < pins->rowCount() && wantedUnit == part.unit; ++row) {
         SymbolPin& pin = changed.symbol.pins[static_cast<std::size_t>(row)];
         pin.name = pins->item(row, 1)->text().trimmed().toStdString();
         pin.type = static_cast<PinType>(qobject_cast<QComboBox*>(pins->cellWidget(row, 2))->currentData().toInt());

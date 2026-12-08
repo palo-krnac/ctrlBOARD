@@ -448,6 +448,8 @@ json schematicJson(const Schematic& schematic) {
         if (!(symbol.valueShift == Point{})) entry["value_shift"] = point(symbol.valueShift);
         if (symbol.hideReference) entry["hide_reference"] = true;
         if (symbol.hideValue) entry["hide_value"] = true;
+        if (symbol.referenceUpright) entry["reference_upright"] = true;
+        if (symbol.valueUpright) entry["value_upright"] = true;
         if (symbol.unit != 1) entry["unit"] = symbol.unit;
         symbols.push_back(entry);
     }
@@ -507,6 +509,8 @@ Schematic schematicFrom(const json& j) {
         if (entry.contains("value_shift")) symbol.valueShift = toPoint(entry["value_shift"]);
         symbol.hideReference = entry.value("hide_reference", false);
         symbol.hideValue = entry.value("hide_value", false);
+        symbol.referenceUpright = entry.value("reference_upright", false);
+        symbol.valueUpright = entry.value("value_upright", false);
         symbol.unit = std::max(1, entry.value("unit", 1));
         if (entry.contains("fields")) symbol.fields = entry["fields"].get<std::map<std::string, std::string>>();
         symbol.symbol = symbolDefFrom(entry.at("symbol"));

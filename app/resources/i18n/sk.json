@@ -619,5 +619,8 @@
  "Height of the bumps, at most": "Výška meandra, najviac",
  "The track was not changed: %1.": "Spoj sa nezmenil: %1.",
  "The net is %1 mm long now, with %2 bumps.": "Sieť má teraz %1 mm, pribudlo %2 vĺn.",
- "Differential pair: difference in length": "Diferenciálny pár: rozdiel dĺžok"
+ "Differential pair: difference in length": "Diferenciálny pár: rozdiel dĺžok",
+ "The library no longer has this symbol with all its units.": "Knižnica už túto značku so všetkými jednotkami nemá.",
+ "Reference written upwards": "Označenie písané zvislo",
+ "Value written upwards": "Hodnota písaná zvislo"
 }

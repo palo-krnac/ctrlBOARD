@@ -75,6 +75,7 @@ struct SchSymbol {
     // drawing of that unit only.
     int unit = 1;
     bool hideReference = false, hideValue = false;  // not written on the sheet
+    bool referenceUpright = false, valueUpright = false;  // written upwards, turned by 90 degrees
 };
 
 struct SchWire {
