@@ -17,6 +17,7 @@
 #include <nlohmann/json.hpp>
 
 #include "ctrlboard/core/Arrange.h"
+#include "ctrlboard/core/Teardrops.h"
 #include "ctrlboard/core/Board.h"
 #include "ctrlboard/mcp/Session.h"
 #include "ctrlboard/core/Copper.h"
@@ -522,9 +523,19 @@ struct Server::Impl {
             }
             zones.push_back({{"index", i}, {"net", board.nets[zone.net].name}, {"layer", board.layerName(zone.layer)},
                              {"min_width", toMm(zone.minWidth)}, {"outline", area},
+                             {"pads", zone.padConnection == Zone::PadConnection::Thermal ? "thermal" : zone.padConnection == Zone::PadConnection::None ? "none" : "solid"},
                              {"filled", !zone.fill.empty()}});
         }
-        return {{"name", board.name}, {"layers", layers}, {"outline", outline}, {"zones", zones},
+        json keepouts = json::array();
+        for (std::size_t i = 0; i < board.keepouts.size(); ++i) {
+            json area = json::array();
+            for (Point p : board.keepouts[i].outline) {
+                area.push_back(mmPoint(p));
+            }
+            keepouts.push_back({{"index", i}, {"layer", board.keepouts[i].layer < 0 ? std::string("all") : board.layerName(board.keepouts[i].layer)},
+                                {"outline", area}});
+        }
+        return {{"name", board.name}, {"layers", layers}, {"outline", outline}, {"zones", zones}, {"keepouts", keepouts},
                 {"rules", rulesJson()},
                 {"footprints", board.footprints.size()}, {"tracks", board.tracks.size()},
                 {"vias", board.vias.size()}, {"open_connections", openTotal}, {"nets", nets}};
@@ -1289,12 +1300,29 @@ struct Server::Impl {
              {"layer", str("Copper layer, for example B.Cu")},
              {"outline", {{"type", "array"}, {"description", "Corners [x, y] in mm, at least three. Leave out for the whole board."},
                           {"items", {{"type", "array"}, {"items", {{"type", "number"}}}}}}},
-             {"min_width", num("Narrowest copper the pour may have, in mm. Default 0.25.")}},
+             {"min_width", num("Narrowest copper the pour may have, in mm. Default 0.25.")},
+             {"pads", {{"type", "string"}, {"enum", {"solid", "thermal", "none"}},
+                       {"description", "How the pour meets pads of its net: solid over them (default), thermal = four spokes across a gap, none = keeps away"}}},
+             {"thermal_gap", num("Gap around a pad with thermal relief, in mm. Default 0.3.")},
+             {"spoke_width", num("Width of a thermal spoke, in mm. Default 0.3.")}},
             {"net", "layer"}, true, [this](const json& args) {
                 Zone zone;
                 zone.layer = layerOf(text(args, "layer"));
                 if (args.contains("min_width")) {
                     zone.minWidth = length(args, "min_width");
+                }
+                if (args.contains("pads")) {
+                    const std::string pads = text(args, "pads");
+                    if (pads != "solid" && pads != "thermal" && pads != "none") {
+                        throw ParamError("'pads' must be solid, thermal or none");
+                    }
+                    zone.padConnection = pads == "thermal" ? Zone::PadConnection::Thermal : pads == "none" ? Zone::PadConnection::None : Zone::PadConnection::Solid;
+                }
+                if (args.contains("thermal_gap")) {
+                    zone.thermalGap = length(args, "thermal_gap");
+                }
+                if (args.contains("spoke_width")) {
+                    zone.spokeWidth = length(args, "spoke_width");
                 }
                 if (args.contains("outline")) {
                     const json& points = args["outline"];
@@ -1328,6 +1356,51 @@ struct Server::Impl {
                 }
                 board.zones.erase(board.zones.begin() + static_cast<std::ptrdiff_t>(index));
                 return summary()["zones"];
+            }});
+
+        add("keepout_add", {"Mark an area where copper is not allowed: poured copper stays out, autoroute lays nothing there "
+                            "and drc_check reports tracks and vias that are in it.",
+            {{"outline", {{"type", "array"}, {"description", "Corners [x, y] in mm, at least three"},
+                          {"items", {{"type", "array"}, {"items", {{"type", "number"}}}}}}},
+             {"layer", str("Copper layer, for example F.Cu. Leave out for every copper layer.")}},
+            {"outline"}, true, [this](const json& args) {
+                Keepout keepout;
+                if (args.contains("layer") && text(args, "layer") != "all") {
+                    keepout.layer = layerOf(text(args, "layer"));
+                }
+                const json& points = args["outline"];
+                if (!points.is_array() || points.size() < 3) {
+                    throw ParamError("'outline' must hold at least three points");
+                }
+                for (const json& p : points) {
+                    if (!p.is_array() || p.size() != 2 || !p[0].is_number() || !p[1].is_number()) {
+                        throw ParamError("Every point must be [x, y]");
+                    }
+                    keepout.outline.push_back({fromMm(p[0].get<double>()), fromMm(p[1].get<double>())});
+                }
+                board.keepouts.push_back(keepout);
+                return summary()["keepouts"];
+            }});
+
+        add("keepout_remove", {"Remove a keepout area, by its index in board_info.",
+            {{"index", num("Index of the keepout area")}}, {"index"}, true, [this](const json& args) {
+                const double index = number(args, "index");
+                if (index < 0 || index >= static_cast<double>(board.keepouts.size()) || index != std::floor(index)) {
+                    throw ToolError("There is no keepout area with that index. board_info lists them.");
+                }
+                board.keepouts.erase(board.keepouts.begin() + static_cast<std::ptrdiff_t>(index));
+                return summary()["keepouts"];
+            }});
+
+        add("teardrops_add", {"Widen the copper where tracks end in pads and vias, so that a drill a little off does not cut "
+                              "a track from its pad. Lays short extra tracks; run it again after the tracks have changed.",
+            {}, {}, true, [this](const json&) {
+                const int ends = addTeardrops(board);
+                return json{{"track_ends", ends}, {"tracks", board.tracks.size()}};
+            }});
+
+        add("teardrops_remove", {"Take the teardrops out again.", {}, {}, true, [this](const json&) {
+                return json{{"removed", removeTeardrops(board)}};
             }});
 
         add("unroute", {"Remove the tracks and vias of the given nets, or of the whole board.",

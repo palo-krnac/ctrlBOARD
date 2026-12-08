@@ -60,6 +60,7 @@
 #include "ctrlboard/core/Model3d.h"
 #include "ctrlboard/io/Stl.h"
 #include "ctrlboard/step/Step.h"
+#include "ctrlboard/core/Teardrops.h"
 #include "ctrlboard/core/Zones.h"
 #include "ctrlboard/io/BoardFile.h"
 #include "ctrlboard/io/Fabrication.h"
@@ -581,6 +582,35 @@ void MainWindow::buildActions() {
         }
     });
     add(board, nullptr, "layout-grid", tr("Add Copper Pour..."), {}, [this] { addPour(); });
+    add(board, nullptr, "", tr("Add Keepout Area..."), {}, [this] { addKeepout(); });
+    add(board, nullptr, "", tr("Remove Keepout Areas"), {}, [this] {
+        if (m_session.board.keepouts.empty()) {
+            return;
+        }
+        m_session.checkpoint();
+        m_session.board.keepouts.clear();
+        if (!m_session.board.zones.empty()) {
+            core::fillZones(m_session.board);
+        }
+        m_session.notify();
+    });
+    add(board, nullptr, "", tr("Add Teardrops"), {}, [this] {
+        m_session.checkpoint();
+        const int ends = core::addTeardrops(m_session.board);
+        if (!m_session.board.zones.empty()) {
+            core::fillZones(m_session.board);
+        }
+        m_session.notify();
+        statusBar()->showMessage(tr("Teardrops at %1 track ends.").arg(ends), 8000);
+    });
+    add(board, nullptr, "", tr("Remove Teardrops"), {}, [this] {
+        m_session.checkpoint();
+        core::removeTeardrops(m_session.board);
+        if (!m_session.board.zones.empty()) {
+            core::fillZones(m_session.board);
+        }
+        m_session.notify();
+    });
     add(board, nullptr, "ruler-measure", tr("Board Setup..."), {}, [this] { editRules(); });
     board->addSeparator();
     add(board, bar, "binary-tree", tr("Autoroute"), QKeySequence(Qt::Key_F9), [this] { autoroute(); });
@@ -1346,8 +1376,30 @@ void MainWindow::addPour() {
         layer->addItem(QString::fromStdString(board.layerName(i)));
     }
     layer->setCurrentIndex(board.copperLayers - 1);
+    // How the copper meets the pads of its net.
+    auto* pads = new QComboBox(&dialog);
+    pads->addItem(tr("Solid over the pads"));
+    pads->addItem(tr("Thermal relief: four spokes"));
+    pads->addItem(tr("Keeps away from the pads"));
+    auto* gap = new QDoubleSpinBox(&dialog);
+    auto* spoke = new QDoubleSpinBox(&dialog);
+    for (QDoubleSpinBox* box : {gap, spoke}) {
+        box->setRange(0.1, 5.0);
+        box->setDecimals(2);
+        box->setSingleStep(0.05);
+        box->setSuffix(QStringLiteral(" mm"));
+        box->setValue(0.3);
+        box->setEnabled(false);
+    }
+    connect(pads, &QComboBox::currentIndexChanged, &dialog, [gap, spoke](int index) {
+        gap->setEnabled(index == 1);
+        spoke->setEnabled(index == 1);
+    });
     form->addRow(tr("Net"), net);
     form->addRow(tr("Layer"), layer);
+    form->addRow(tr("Pads of the net"), pads);
+    form->addRow(tr("Gap around a pad"), gap);
+    form->addRow(tr("Width of a spoke"), spoke);
     form->addRow(new QLabel(tr("The copper covers the whole board. Autoroute joins the pads of the net to it."), &dialog));
     auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
     form->addRow(buttons);
@@ -1360,8 +1412,60 @@ void MainWindow::addPour() {
     core::Zone zone;
     zone.net = net->currentData().toInt();
     zone.layer = layer->currentIndex();
+    zone.padConnection = pads->currentIndex() == 1 ? core::Zone::PadConnection::Thermal
+                         : pads->currentIndex() == 2 ? core::Zone::PadConnection::None : core::Zone::PadConnection::Solid;
+    zone.thermalGap = fromMm(gap->value());
+    zone.spokeWidth = fromMm(spoke->value());
     board.zones.push_back(zone);
     core::fillZones(board);
+    m_session.notify();
+}
+
+void MainWindow::addKeepout() {
+    core::Board& board = m_session.board;
+    QDialog dialog(this);
+    dialog.setWindowTitle(tr("Add Keepout Area"));
+    auto* form = new QFormLayout(&dialog);
+    auto* layer = new QComboBox(&dialog);
+    layer->addItem(tr("Every copper layer"));
+    for (int i = 0; i < board.copperLayers; ++i) {
+        layer->addItem(QString::fromStdString(board.layerName(i)));
+    }
+    QDoubleSpinBox* corner[4];
+    const double start[4] = {0, 0, 5, 5};
+    for (int i = 0; i < 4; ++i) {
+        corner[i] = new QDoubleSpinBox(&dialog);
+        corner[i]->setRange(-1000, 1000);
+        corner[i]->setDecimals(3);
+        corner[i]->setSuffix(QStringLiteral(" mm"));
+        corner[i]->setValue(start[i]);
+    }
+    form->addRow(tr("Layer"), layer);
+    form->addRow(tr("Left"), corner[0]);
+    form->addRow(tr("Bottom"), corner[1]);
+    form->addRow(tr("Right"), corner[2]);
+    form->addRow(tr("Top"), corner[3]);
+    form->addRow(new QLabel(tr("Poured copper stays out of the area, autoroute lays nothing there and the rule check reports tracks in it."), &dialog));
+    auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
+    form->addRow(buttons);
+    connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
+    connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+    if (dialog.exec() != QDialog::Accepted) {
+        return;
+    }
+    const core::Coord x0 = fromMm(std::min(corner[0]->value(), corner[2]->value())), x1 = fromMm(std::max(corner[0]->value(), corner[2]->value()));
+    const core::Coord y0 = fromMm(std::min(corner[1]->value(), corner[3]->value())), y1 = fromMm(std::max(corner[1]->value(), corner[3]->value()));
+    if (x0 == x1 || y0 == y1) {
+        return;
+    }
+    m_session.checkpoint();
+    core::Keepout keepout;
+    keepout.layer = layer->currentIndex() - 1;
+    keepout.outline = {{x0, y0}, {x1, y0}, {x1, y1}, {x0, y1}};
+    board.keepouts.push_back(keepout);
+    if (!board.zones.empty()) {
+        core::fillZones(board);
+    }
     m_session.notify();
 }
 
