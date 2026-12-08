@@ -814,3 +814,39 @@ TEST_CASE("A pin that must stay open is not reported as unconnected") {
     CHECK(open == 1);
     CHECK(which.find("U1.1") != std::string::npos);
 }
+
+TEST_CASE("A global net name is one net on every sheet, a plain one only on its own") {
+    Schematic top;
+    const SymbolDef r = builtinSymbols().at("R");
+    const auto place = [&](Schematic& sheet, const std::string& reference, const std::string& net, bool global) {
+        SchSymbol part = makeSchSymbol(sheet, r);
+        part.reference = reference;
+        part.footprint = "X";
+        part.position = {fromMm(25.4), fromMm(25.4)};
+        sheet.symbols.push_back(part);
+        sheet.labels.push_back({net, pinPosition(part, part.symbol.pins[0]), global});
+        sheet.labels.push_back({net + "_OTHER_" + reference, pinPosition(part, part.symbol.pins[1])});
+    };
+    place(top, "R1", "BUS", true);
+    SchSheetBox box;
+    box.name = "sub";
+    const int index = top.addSheet(box);
+    place(top.children[static_cast<std::size_t>(index)], "R2", "BUS", true);
+    const auto together = [](const Schematic& schematic) {
+        for (const SchNet& net : findSchematicNets(schematic).nets) {
+            if (net.pins.size() == 2 && net.pins[0].first != net.pins[1].first) return net.name;
+        }
+        return std::string();
+    };
+    CHECK(together(top) == "BUS");
+    // Without the mark the two names are two nets, one of them named after its sheet.
+    top.labels[0].global = false;
+    top.children[0].labels[0].global = false;
+    CHECK(together(top).empty());
+    // Kept in the file.
+    top.labels[0].global = true;
+    Board board;
+    board.schematic = top;
+    CHECK(io::readBoard(io::writeBoard(board)).schematic.labels[0].global);
+    CHECK_FALSE(io::readBoard(io::writeBoard(board)).schematic.labels[1].global);
+}

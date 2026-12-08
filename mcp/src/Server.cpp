@@ -1946,13 +1946,14 @@ struct Server::Impl {
 
         add("sch_label", {"Put a net name on a wire or a pin. Everything with the same name is one net, even "
                           "without a line between.",
-            {{"net", str("Name of the net")}, {"x", num("X in mm")}, {"y", num("Y in mm")}},
+            {{"net", str("Name of the net")}, {"x", num("X in mm")}, {"y", num("Y in mm")},
+             {"global", boolean("A global name is the same net on every sheet; without it the name is known on its own sheet only. Default false.")}},
             {"net", "x", "y"}, true, [this](const json& args) {
                 const std::string net = text(args, "net");
                 if (net.empty()) {
                     throw ParamError("'net' must not be empty");
                 }
-                sch().labels.push_back({net, schPoint(number(args, "x"), number(args, "y"))});
+                sch().labels.push_back({net, schPoint(number(args, "x"), number(args, "y")), args.value("global", false)});
                 return json{{"labels", sch().labels.size()}};
             }});
 
@@ -2279,6 +2280,7 @@ struct Server::Impl {
                 json labels = json::array();
                 for (const SchLabel& label : schematic.labels) {
                     labels.push_back({{"net", label.net}, {"at", mmPoint(label.at)}});
+                    if (label.global) labels.back()["global"] = true;
                 }
                 // Nets and problems are those of the whole drawing, all sheets together.
                 const SchConnectivity connectivity = findSchematicNets(board.schematic);

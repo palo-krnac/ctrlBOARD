@@ -99,6 +99,8 @@ struct SchText {
 struct SchLabel {
     std::string net;
     Point at;
+    // A global name is the same net on every sheet; a plain one is known on its own sheet only.
+    bool global = false;
 };
 
 // ---- the sheet and its frame --------------------------------------------------

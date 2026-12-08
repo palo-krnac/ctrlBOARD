@@ -88,7 +88,7 @@ struct KicadProjectReport {
 // below it. One-way, like the libraries. Parts come with their symbols as the schematic holds
 // them, their units, values, footprints and fields; wires, buses, net names, marks for open
 // pins, texts, the sheets in sheets with their pins, the paper and the title block.
-// A global label becomes a small power symbol of its name, which is known on every sheet.
+// A global label stays a global net name: the same net on every sheet.
 // Throws std::runtime_error when a file cannot be read or is not a schematic.
 core::Schematic importKicadSchematic(const std::string& path, KicadProjectReport* report = nullptr);
 

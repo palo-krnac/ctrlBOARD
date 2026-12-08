@@ -810,28 +810,8 @@ std::string afterColon(const std::string& name) {
 // A point of a schematic: millimetres with Y down become nanometres with Y up.
 Point schPoint(const Node& node, std::size_t first = 0) { return {fromMm(node.number(first)), -fromMm(node.number(first + 1))}; }
 
-// The mark a global label becomes: a power symbol with one pin and a small flag, so its name is known on every sheet.
-SymbolDef globalLabelSymbol() {
-    SymbolDef symbol;
-    symbol.name = "GLOBAL";
-    symbol.prefix = "#GL";
-    symbol.power = true;
-    SymbolPin pin;
-    pin.number = "1";
-    pin.length = 0;
-    pin.type = PinType::PowerIn;
-    symbol.pins.push_back(pin);
-    const Coord g = kSchematicGrid / 2;
-    const Point outline[] = {{0, 0}, {g / 2, g / 2}, {g * 2, g / 2}, {g * 2, -g / 2}, {g / 2, -g / 2}, {0, 0}};
-    for (std::size_t i = 1; i < std::size(outline); ++i) {
-        symbol.graphics.push_back({SymbolGraphic::Kind::Line, outline[i - 1], outline[i], 0, false});
-    }
-    return symbol;
-}
-
 struct SchReader {
     KicadProjectReport* report;
-    int globals = 0;
     std::set<std::string> skipped;
 
     void note(const std::string& text) {
@@ -902,14 +882,7 @@ struct SchReader {
                 // A hierarchical label is the name the pin of the sheet's box ties to.
                 schematic.labels.push_back({item.value(0), schPoint(*item.child("at"))});
             } else if (kind == "global_label" && item.child("at")) {
-                SchSymbol flag;
-                flag.symbol = globalLabelSymbol();
-                flag.reference = "#GL" + std::to_string(++globals);
-                flag.value = item.value(0);
-                flag.position = schPoint(*item.child("at"));
-                // The flag lies away from the wire: KiCad's angle says where the text goes.
-                flag.rotation = ((static_cast<int>(item.child("at")->number(2)) % 360) + 360) % 360;
-                schematic.symbols.push_back(flag);
+                schematic.labels.push_back({item.value(0), schPoint(*item.child("at")), true});
             } else if (kind == "text" && item.child("at")) {
                 SchText note;
                 note.text = item.value(0);

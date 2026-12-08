@@ -472,6 +472,7 @@ json schematicJson(const Schematic& schematic) {
     json labels = json::array();
     for (const SchLabel& label : schematic.labels) {
         labels.push_back({{"net", label.net}, {"at", point(label.at)}});
+        if (label.global) labels.back()["global"] = true;
     }
     json result = {{"symbols", symbols}, {"wires", wires}, {"labels", labels}};
     if (!buses.empty()) result["buses"] = buses;
@@ -520,7 +521,7 @@ Schematic schematicFrom(const json& j) {
         schematic.wires.push_back({{wire.at(0).get<Coord>(), wire.at(1).get<Coord>()}, {wire.at(2).get<Coord>(), wire.at(3).get<Coord>()}});
     }
     for (const json& label : j.value("labels", json::array())) {
-        schematic.labels.push_back({label.at("net").get<std::string>(), toPoint(label.at("at"))});
+        schematic.labels.push_back({label.at("net").get<std::string>(), toPoint(label.at("at")), label.value("global", false)});
     }
     for (const json& wire : j.value("buses", json::array())) {
         schematic.wires.push_back({{wire.at(0).get<Coord>(), wire.at(1).get<Coord>()}, {wire.at(2).get<Coord>(), wire.at(3).get<Coord>()}, true});
