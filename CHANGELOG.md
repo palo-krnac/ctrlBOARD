@@ -4,6 +4,8 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ## Nevydané
 
+- Knižnice dodané s programom (Espressif, ctrlLIBRARY) majú typy vývodov zo zdrojových knižníc KiCadu – 1 119 značiek;
+  základné značky (odpor, kondenzátor, cievka, dióda, konektor) majú vývody pasívne.
 - Vývody značiek majú typ (vstup, výstup, napájací vstup…); nastavuje sa v editore značiek, v `symbol_define`
   a číta sa pri dovoze z KiCadu. Kontrola schémy podľa neho hlási dva výstupy na jednej sieti, napájací vstup
   bez zdroja, vstupy bez budiča a zapojený vývod, ktorý má ostať voľný. Vývody bez typu kontrola nechá tak.
