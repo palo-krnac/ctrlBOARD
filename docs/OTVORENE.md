@@ -45,7 +45,6 @@ Stav k 8. 12. 2026.
 ## Import a výstupy
 
 - Import KiCadu: 3D modely sa nečítajú; vyplnené tvary v medi mimo puzdier sa vynechajú.
-- Import KiCadu: schéma ukážky `video` hlási po importe 98 nezapojených vývodov – príčina nie je dohľadaná.
 - Import KiCadu: vyskúšaný na štyroch ukážkových projektoch KiCadu, nie na vlastných projektoch.
 - Import z Eagle a Altium chýba.
 - IPC-2581 a ODB++ chýbajú. Simulácia chýba.

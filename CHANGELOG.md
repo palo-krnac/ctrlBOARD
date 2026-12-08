@@ -4,6 +4,7 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ## Nevydané
 
+- Kontrola schémy: vývod typu „nezapojený“ (NC) sa nehlási ako nezapojený.
 - Dĺžky sietí: panel Siete má stĺpec Dĺžka; `net_lengths` cez MCP.
 - Diferenciálne páry sa rozpoznajú podľa mien sietí (X_P / X_N, X+ / X-, XDP / XDM). Kontrola pravidiel má nový
   druh `diff_pair_skew`: polovice páru sa líšia v dĺžke o viac, než dovoľuje pravidlo (Nastavenie dosky, 0,5 mm).
