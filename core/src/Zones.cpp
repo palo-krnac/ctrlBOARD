@@ -59,8 +59,32 @@ struct Raster {
         }
     }
 
-    // Clears every cell whose centre is closer than `reach` to the shape.
-    void block(const Shape& shape, double reach) {
+    // Clears every cell inside the polygon.
+    void clearInside(const std::vector<Point>& polygon) {
+        for (int iy = 0; iy < height; ++iy) {
+            std::vector<double> crossings;
+            for (std::size_t i = 0; i < polygon.size(); ++i) {
+                const Vec2 a = toVec(polygon[i]);
+                const Vec2 b = toVec(polygon[(i + 1) % polygon.size()]);
+                if ((a.y > y(iy)) != (b.y > y(iy))) {
+                    crossings.push_back(a.x + (b.x - a.x) * (y(iy) - a.y) / (b.y - a.y));
+                }
+            }
+            std::sort(crossings.begin(), crossings.end());
+            for (std::size_t c = 0; c + 1 < crossings.size(); c += 2) {
+                const int from = std::max(0, static_cast<int>(std::ceil((crossings[c] - static_cast<double>(originX)) / static_cast<double>(pitch))));
+                const int to = std::min(width - 1, static_cast<int>(std::floor((crossings[c + 1] - static_cast<double>(originX)) / static_cast<double>(pitch))));
+                for (int ix = from; ix <= to; ++ix) {
+                    free[static_cast<std::size_t>(iy) * width + ix] = 0;
+                }
+            }
+        }
+    }
+
+    // Clears every cell whose centre is closer than `reach` to the shape. With
+    // `spokes`, cells within `spoke` of the upright or the level line through
+    // that point are left alone: the four spokes of a thermal relief.
+    void block(const Shape& shape, double reach, const Vec2* spokes = nullptr, double spoke = 0) {
         const double p = static_cast<double>(pitch);
         const int x0 = std::max(0, static_cast<int>(std::floor((shape.min().x - reach - static_cast<double>(originX)) / p)));
         const int x1 = std::min(width - 1, static_cast<int>(std::ceil((shape.max().x + reach - static_cast<double>(originX)) / p)));
@@ -70,6 +94,9 @@ struct Raster {
             for (int ix = x0; ix <= x1; ++ix) {
                 std::uint8_t& cell = free[static_cast<std::size_t>(iy) * width + ix];
                 if (cell && distance({x(ix), y(iy)}, shape) < reach) {
+                    if (spokes && (std::fabs(x(ix) - spokes->x) <= spoke || std::fabs(y(iy) - spokes->y) <= spoke)) {
+                        continue;
+                    }
                     cell = 0;
                 }
             }
@@ -137,10 +164,28 @@ void fillZone(Board& board, std::size_t index, bool keepLoosePieces) {
     for (const Shape& hole : mechanicalHoles(board)) {
         raster.block(hole, widened(static_cast<double>(board.rules.holeClearance) + radius));
     }
+    for (const Keepout& keepout : board.keepouts) {
+        if ((keepout.layer < 0 || keepout.layer == zone.layer) && keepout.outline.size() >= 3) {
+            raster.clearInside(keepout.outline);
+            for (std::size_t i = 0; i < keepout.outline.size(); ++i) {
+                raster.block(Shape::capsule(toVec(keepout.outline[i]), toVec(keepout.outline[(i + 1) % keepout.outline.size()]), 0), widened(radius));
+            }
+        }
+    }
     const std::vector<CopperItem> copper = collectCopper(board);
     for (const CopperItem& item : copper) {
         if (item.net != zone.net && item.onLayer(zone.layer)) {
             raster.block(item.shape, widened(static_cast<double>(board.clearanceBetween(zone.net, item.net)) + radius));
+        } else if (item.net == zone.net && item.onLayer(zone.layer) && item.kind == CopperItem::Kind::Pad &&
+                   zone.padConnection != Zone::PadConnection::Solid) {
+            if (zone.padConnection == Zone::PadConnection::None) {
+                raster.block(item.shape, widened(static_cast<double>(board.rules.clearance) + radius));
+            } else {
+                // Four spokes through the middle of the pad stay; the rest of a ring around it is cleared.
+                const Vec2 middle{(item.shape.min().x + item.shape.max().x) / 2, (item.shape.min().y + item.shape.max().y) / 2};
+                const double spoke = std::max(static_cast<double>(zone.spokeWidth) / 2 - radius, pitch * 0.51);
+                raster.block(item.shape, widened(static_cast<double>(zone.thermalGap) + radius), &middle, spoke);
+            }
         }
     }
 

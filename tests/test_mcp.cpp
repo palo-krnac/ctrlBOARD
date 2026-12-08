@@ -723,3 +723,31 @@ TEST_CASE("Footprints are locked, lined up, spread and repeated through the serv
     REQUIRE(call(server, "footprint_update", {{"reference", "R7"}})["at"] == json::array({8.0, 13.0}));
     REQUIRE(call(server, "board_info")["footprints"] == 7);
 }
+
+TEST_CASE("Thermal reliefs, keepout areas and teardrops are set through the server") {
+    Server server;
+    TempFolder folder;
+    setUp(server, folder);
+
+    const json zones = call(server, "zone_add", {{"net", "N1"}, {"layer", "B.Cu"}, {"pads", "thermal"}, {"thermal_gap", 0.4}});
+    REQUIRE(zones[0]["pads"] == "thermal");
+    REQUIRE(callExpectingToolError(server, "keepout_remove", {{"index", 0}}).find("keepout") != std::string::npos);
+
+    const json keepouts = call(server, "keepout_add", {{"outline", {{10, 2}, {14, 2}, {14, 8}, {10, 8}}}, {"layer", "F.Cu"}});
+    REQUIRE(keepouts.size() == 1);
+    REQUIRE(keepouts[0]["layer"] == "F.Cu");
+    REQUIRE(call(server, "board_info")["keepouts"].size() == 1);
+
+    // A track across the area is reported.
+    call(server, "track_add", {{"net", "N1"}, {"layer", "F.Cu"}, {"points", {{5.5, 5}, {20, 5}}}, {"width", 0.25}});
+    bool reported = false;
+    for (const json& violation : call(server, "drc_check")["violations"]) {
+        reported = reported || violation["type"] == "keepout";
+    }
+    REQUIRE(reported);
+    REQUIRE(call(server, "keepout_remove", {{"index", 0}}).empty());
+
+    const json drops = call(server, "teardrops_add", json::object());
+    REQUIRE(drops["track_ends"].get<int>() >= 0);
+    REQUIRE(call(server, "teardrops_remove", json::object())["removed"].get<int>() >= 0);
+}

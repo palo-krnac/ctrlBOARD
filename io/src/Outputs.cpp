@@ -252,6 +252,13 @@ std::string renderSvg(const Board& board, const SvgOptions& options) {
         }
         svg << "</g>\n";
     }
+    // Areas kept free of copper, as dashed frames.
+    for (const Keepout& keepout : board.keepouts) {
+        if (keepout.outline.size() < 3) continue;
+        svg << "<polygon fill=\"#e5484d\" fill-opacity=\"0.12\" stroke=\"#e5484d\" stroke-width=\"0.1\" stroke-dasharray=\"0.5 0.3\" points=\"";
+        for (Point p : keepout.outline) svg << X(static_cast<double>(p.x)) << ',' << Y(static_cast<double>(p.y)) << ' ';
+        svg << "\"/>\n";
+    }
     svg << "</svg>\n";
     return svg.str();
 }

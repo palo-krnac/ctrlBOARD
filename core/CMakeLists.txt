@@ -6,6 +6,7 @@ add_library(ctrlboard_core STATIC
   src/Schematic.cpp
   src/StrokeFont.cpp
   src/Arrange.cpp
+  src/Teardrops.cpp
   src/Model3d.cpp
   src/BasicLibrary.cpp
 )

@@ -231,8 +231,9 @@ testu funkciu po funkcii.
 | Doska | interaktívny router, ktorý odtláča spoje (push and shove) | chýba |
 | Doska | autorouter | má (KiCad nemá) |
 | Doska | diferenciálne páry, ladenie dĺžok | chýba |
-| Doska | tepelné mostíky, slzy pri plôškach (teardrops) | chýba |
-| Doska | zakázané oblasti a oblasti s vlastnými pravidlami | chýba |
+| Doska | tepelné mostíky, slzy pri plôškach (teardrops) | má (od 8. 12. 2026); slzy sa po zmene spojov pridávajú znova ručne |
+| Doska | zakázané oblasti | má pre meď (od 8. 12. 2026), zadané ako obdĺžnik alebo cez MCP mnohouholník; kreslenie myšou a zákaz súčiastok chýba |
+| Doska | oblasti s vlastnými pravidlami | chýba |
 | Doska | triedy sietí, nastavenie dosky, kontrola pravidiel | má (15 druhov kontrol); vlastné pravidlá textom chýbajú |
 | Doska | skladba vrstiev, slepé a zapustené prekovy, mikroprekovy | len hrúbka dosky a priechodné prekovy |
 | Doska | výber viacerých súčiastok, zarovnanie, rovnomerné rozmiestnenie, pole, zamknutie | má (od 8. 12. 2026) |
@@ -249,8 +250,8 @@ testu funkciu po funkcii.
 | Nástroje | prehliadač Gerberov, kalkulačky, správca doplnkov | chýba |
 | Automatizácia | skripty v Pythone | namiesto nich MCP |
 
-Poradie dopĺňania: ~~1. zarovnanie, pole a zamknutie súčiastok~~ (hotové); ~~2. PDF schémy a dosky~~ (hotové); 3. tepelné mostíky a slzy;
-4. zakázané oblasti; 5. ERC s typmi vývodov a automatické číslovanie; 6. súčiastky s viacerými jednotkami;
+Poradie dopĺňania: ~~1. zarovnanie, pole a zamknutie súčiastok~~ (hotové); ~~2. PDF schémy a dosky~~ (hotové); ~~3. tepelné mostíky a slzy~~ (hotové);
+~~4. zakázané oblasti~~ (hotové pre meď); 5. ERC s typmi vývodov a automatické číslovanie; 6. súčiastky s viacerými jednotkami;
 7. import projektov KiCadu; 8. interaktívny router; 9. diferenciálne páry a dĺžky; 10. skladba vrstiev a slepé prekovy;
 11. export STEP; 12. IPC-2581 a ODB++; 13. simulácia.
 
