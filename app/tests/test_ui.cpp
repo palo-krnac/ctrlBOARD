@@ -584,6 +584,28 @@ private slots:
         QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at({free.x + 8 * kSchematicGrid, free.y}));
         QCOMPARE(schematic.wires.size(), wires + 1);  // two pieces in a line became one wire
         QCOMPARE(view.tool(), SchematicView::Tool::Wire);
+
+        // A frame that is no part of the circuit: two corners; then it is taken by its line, moved and deleted.
+        view.setTool(SchematicView::Tool::Rect);
+        const Point corner = {fromMm(101.6), fromMm(25.4)};
+        const Point opposite = {corner.x + 8 * kSchematicGrid, corner.y + 4 * kSchematicGrid};
+        QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at(corner));
+        QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at(opposite));
+        QCOMPARE(schematic.drawings.size(), std::size_t{1});
+        QCOMPARE(schematic.wires.size(), wires + 1);
+        view.setTool(SchematicView::Tool::Select);
+        const QPoint edge = at({corner.x + 4 * kSchematicGrid, corner.y});
+        QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, edge);
+        QCOMPARE(view.selection().kind, SchematicView::Selection::Kind::Drawing);
+        drag(edge, edge + (at({corner.x + kSchematicGrid, corner.y}) - at(corner)));
+        QCOMPARE(schematic.drawings[0].a, (Point{corner.x + kSchematicGrid, corner.y}));
+        QCOMPARE(schematic.drawings[0].b, (Point{opposite.x + kSchematicGrid, opposite.y}));
+        view.copySelected();
+        view.paste();
+        QCOMPARE(schematic.drawings.size(), std::size_t{2});
+        view.selectAll();
+        view.deleteSelected();
+        QVERIFY(schematic.drawings.empty());
     }
 
     void theSchematicIsDrawnWithTheMouse() {
@@ -855,6 +877,26 @@ private slots:
         // Back up; the box is deleted with its sheet, and undo brings both back.
         view.leaveSheet();
         QVERIFY(view.sheetPath().empty());
+
+        // The same drawing used once more: the new box has the pins of the first, its sheet the same parts
+        // with references of their own, and what is drawn on it later is on the first too.
+        QCOMPARE(view.sheetBoxNames(), QStringList{"filter"});
+        QVERIFY(view.addSheet({fromMm(101.6), fromMm(-12.7)}, "filter 2", "filter"));
+        {
+            const Schematic& drawing = session.board.schematic;
+            QCOMPARE(drawing.boxes[1].pins.size(), std::size_t{1});
+            QCOMPARE(drawing.children[1].symbols.size(), std::size_t{1});
+            QCOMPARE(QString::fromStdString(drawing.children[1].symbols[0].reference), QString("R3"));
+        }
+        view.openSheet({1});
+        view.addLabel({0, fromMm(-3.81)}, "OUT");
+        QCOMPARE(session.board.schematic.children[0].labels.size(), std::size_t{2});
+        QCOMPARE(QString::fromStdString(session.board.schematic.children[0].symbols[0].reference), QString("R2"));
+        view.leaveSheet();
+        QVERIFY(session.undo());
+        QVERIFY(session.undo());
+        view.refresh();
+        QCOMPARE(session.board.schematic.boxes.size(), std::size_t{1});
         view.select({SchematicView::Selection::Kind::Sheet, 0});
         view.deleteSelected();
         QVERIFY(session.board.schematic.children.empty());

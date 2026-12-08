@@ -368,6 +368,45 @@ SchConnectivity flatNets(const Schematic& schematic) {
     }
     std::sort(result.nets.begin(), result.nets.end(), [](const SchNet& a, const SchNet& b) { return a.name < b.name; });
 
+    // A wire that enters a named bus must carry the name of one of the nets of that bus.
+    for (int w = 0; w < wireCount; ++w) {
+        if (schematic.wires[w].bus) {
+            continue;
+        }
+        for (Point end : {schematic.wires[w].a, schematic.wires[w].b}) {
+            for (int bus = 0; bus < wireCount; ++bus) {
+                if (!schematic.wires[bus].bus || !onSegment(end, schematic.wires[bus].a, schematic.wires[bus].b)) {
+                    continue;
+                }
+                std::set<std::string> members;
+                std::string busName;
+                const int busRoot = findRoot(parent, wireAt(bus)), wireRoot = findRoot(parent, wireAt(w));
+                bool named = false, member = false;
+                for (int l = 0; l < labelCount; ++l) {
+                    if (findRoot(parent, labelAt(l)) != busRoot) continue;
+                    const std::string& full = schematic.labels[l].net;
+                    const std::string own = full.substr(full.rfind('/') == std::string::npos ? (!full.empty() && full.front() == kTie ? 1 : 0) : full.rfind('/') + 1);
+                    for (const std::string& name : busMembers(own)) members.insert(name);
+                    if (!busMembers(own).empty()) busName = own;
+                }
+                if (members.empty()) {
+                    continue;  // a bus without a name is a drawing only
+                }
+                for (int l = 0; l < labelCount; ++l) {
+                    if (findRoot(parent, labelAt(l)) != wireRoot) continue;
+                    const std::string& full = schematic.labels[l].net;
+                    named = true;
+                    member = member || members.count(full.substr(full.rfind('/') == std::string::npos ? 0 : full.rfind('/') + 1)) > 0;
+                }
+                if (!member) {
+                    result.problems.push_back({"bus_member", named ? "the wire enters the bus " + busName + " but its net name is not one of the bus"
+                                                                   : "the wire enters the bus " + busName + " without a net name", end});
+                }
+                break;
+            }
+        }
+    }
+
     // Wire ends that touch nothing.
     for (int w = 0; w < wireCount; ++w) {
         if (schematic.wires[w].bus) {
@@ -439,6 +478,14 @@ void flattenInto(const Schematic& sheet, const std::string& path, Schematic& fla
             ownPins.insert(tie.net.substr(path.size() + 2));
         }
     }
+    // A pin that carries a bus brings every net of the bus into the sheet.
+    std::set<std::string> busPins;
+    for (const std::string& pin : std::set<std::string>(ownPins)) {
+        for (const std::string& member : busMembers(pin)) {
+            ownPins.insert(member);
+            busPins.insert(member);
+        }
+    }
     std::set<std::string> used;
     for (SchLabel label : sheet.labels) {
         label.at = moved(label.at);
@@ -454,7 +501,7 @@ void flattenInto(const Schematic& sheet, const std::string& path, Schematic& fla
         }
     }
     for (const std::string& pin : ownPins) {
-        if (!used.count(pin)) {
+        if (!used.count(pin) && !busPins.count(pin)) {
             problems.push_back({"sheet_pin_unused", "the sheet " + path + " has no net name " + pin + " for its pin", {}, path});
         }
     }
@@ -464,6 +511,15 @@ void flattenInto(const Schematic& sheet, const std::string& path, Schematic& fla
         const std::string below = path.empty() ? sheet.boxes[i].name : path + "/" + sheet.boxes[i].name;
         for (const SheetPin& pin : sheet.boxes[i].pins) {
             flat.labels.push_back({std::string(1, kTie) + below + "/" + pin.name, moved(pin.at)});
+            // A bus on the pin: each of its nets goes in by its name, from where that name is on this sheet.
+            for (const std::string& member : busMembers(pin.name)) {
+                for (const SchLabel& label : sheet.labels) {
+                    if (label.net == member) {
+                        flat.labels.push_back({std::string(1, kTie) + below + "/" + member, moved(label.at)});
+                        break;
+                    }
+                }
+            }
         }
     }
     for (std::size_t i = 0; i < count; ++i) {
@@ -483,6 +539,152 @@ void collectPaths(const Schematic& sheet, std::vector<int>& path, std::vector<st
 }
 
 }  // namespace
+
+namespace {
+
+// The box at the head of the group of sheets that repeat one another.
+int groupHead(const Schematic& sheet, int box) {
+    for (int guard = 0; guard < 64; ++guard) {
+        const std::string& of = sheet.boxes[static_cast<std::size_t>(box)].copyOf;
+        int next = -1;
+        for (std::size_t i = 0; i < sheet.boxes.size() && !of.empty(); ++i) {
+            if (sheet.boxes[i].name == of && static_cast<int>(i) != box) next = static_cast<int>(i);
+        }
+        if (next < 0) return box;
+        box = next;
+    }
+    return box;
+}
+
+// Every part of the sheet gets a number of its own.
+void numberParts(Schematic& sheet) {
+    std::set<int> seen;
+    int highest = 0;
+    for (const SchSymbol& symbol : sheet.symbols) highest = std::max(highest, symbol.id);
+    for (SchSymbol& symbol : sheet.symbols) {
+        if (symbol.id <= 0 || !seen.insert(symbol.id).second) {
+            symbol.id = ++highest;
+            seen.insert(symbol.id);
+        }
+    }
+}
+
+// Makes `target` the same drawing as `source`; parts known by their number keep the reference they have
+// on the target. Parts that are new there are left without a reference and gathered in `fresh`.
+void repeatInto(Schematic& source, Schematic& target) {
+    numberParts(source);
+    // A sheet that was never paired but has the same parts in the same order (two uses of one file,
+    // read one after the other) is paired by that order.
+    if (target.symbols.size() == source.symbols.size() &&
+        std::all_of(target.symbols.begin(), target.symbols.end(), [](const SchSymbol& symbol) { return symbol.id == 0; })) {
+        bool same = true;
+        for (std::size_t i = 0; i < source.symbols.size() && same; ++i) {
+            same = source.symbols[i].symbol.name == target.symbols[i].symbol.name;
+        }
+        for (std::size_t i = 0; i < source.symbols.size() && same; ++i) {
+            target.symbols[i].id = source.symbols[i].id;
+        }
+    }
+    std::map<int, std::string> references;
+    for (const SchSymbol& symbol : target.symbols) {
+        if (symbol.id > 0) references.emplace(symbol.id, symbol.reference);
+    }
+    Schematic made = source;
+    for (SchSymbol& symbol : made.symbols) {
+        const auto known = references.find(symbol.id);
+        symbol.reference = known != references.end() ? known->second : std::string();
+    }
+    // A part in more units has one reference: a new unit takes that of the units already there.
+    for (std::size_t i = 0; i < made.symbols.size(); ++i) {
+        if (!made.symbols[i].reference.empty()) continue;
+        for (std::size_t other = 0; other < made.symbols.size(); ++other) {
+            if (other != i && source.symbols[other].reference == source.symbols[i].reference && !made.symbols[other].reference.empty() &&
+                source.symbols[i].symbol.units > 1) {
+                made.symbols[i].reference = made.symbols[other].reference;
+                break;
+            }
+        }
+    }
+    // The sheets inside go the same way, each into the one of the same name.
+    for (std::size_t i = 0; i < std::min(made.boxes.size(), made.children.size()); ++i) {
+        Schematic inner;
+        for (std::size_t old = 0; old < std::min(target.boxes.size(), target.children.size()); ++old) {
+            if (target.boxes[old].name == made.boxes[i].name) inner = target.children[old];
+        }
+        repeatInto(source.children[i], inner);
+        made.children[i] = inner;
+    }
+    target = made;
+}
+
+bool anyRepeats(const Schematic& sheet) {
+    for (const SchSheetBox& box : sheet.boxes) {
+        if (!box.copyOf.empty()) return true;
+    }
+    return std::any_of(sheet.children.begin(), sheet.children.end(), anyRepeats);
+}
+
+// Parts left without a reference get the next free one of the whole drawing.
+void nameFresh(Schematic& root, Schematic& sheet) {
+    for (std::size_t i = 0; i < sheet.symbols.size(); ++i) {
+        if (!sheet.symbols[i].reference.empty()) continue;
+        const std::string prefix = sheet.symbols[i].symbol.prefix.empty() ? "U" : sheet.symbols[i].symbol.prefix;
+        const std::string reference = flattenSchematic(root).nextReference(prefix);
+        sheet.symbols[i].reference = reference;
+    }
+    for (Schematic& child : sheet.children) nameFresh(root, child);
+}
+
+void repeatAll(Schematic& sheet) {
+    const std::size_t count = std::min(sheet.boxes.size(), sheet.children.size());
+    for (std::size_t i = 0; i < count; ++i) {
+        const int head = groupHead(sheet, static_cast<int>(i));
+        if (head != static_cast<int>(i)) repeatInto(sheet.children[static_cast<std::size_t>(head)], sheet.children[i]);
+    }
+    for (Schematic& child : sheet.children) repeatAll(child);
+}
+
+}  // namespace
+
+void repeatSheets(Schematic& root, const std::vector<int>& edited) {
+    if (!anyRepeats(root)) {
+        return;
+    }
+    // From the sheet that was changed upwards: each one is carried to the others of its group.
+    for (std::size_t depth = edited.size(); depth > 0; --depth) {
+        Schematic* above = root.sheetAt(std::vector<int>(edited.begin(), edited.begin() + static_cast<std::ptrdiff_t>(depth) - 1));
+        const int index = edited[depth - 1];
+        if (!above || index < 0 || index >= static_cast<int>(std::min(above->boxes.size(), above->children.size()))) continue;
+        const int head = groupHead(*above, index);
+        for (std::size_t other = 0; other < std::min(above->boxes.size(), above->children.size()); ++other) {
+            if (static_cast<int>(other) != index && groupHead(*above, static_cast<int>(other)) == head) {
+                repeatInto(above->children[static_cast<std::size_t>(index)], above->children[other]);
+            }
+        }
+    }
+    repeatAll(root);
+    nameFresh(root, root);
+}
+
+std::vector<std::string> busMembers(const std::string& name) {
+    const std::size_t open = name.find('['), dots = name.find("..", open == std::string::npos ? 0 : open), close = name.find(']', open == std::string::npos ? 0 : open);
+    if (open == std::string::npos || dots == std::string::npos || close == std::string::npos || dots > close || open == 0) {
+        return {};
+    }
+    const std::string from = name.substr(open + 1, dots - open - 1), to = name.substr(dots + 2, close - dots - 2);
+    const auto digits = [](const std::string& text) {
+        return !text.empty() && text.size() <= 4 && std::all_of(text.begin(), text.end(), [](unsigned char c) { return std::isdigit(c) != 0; });
+    };
+    if (!digits(from) || !digits(to)) {
+        return {};
+    }
+    const int first = std::stoi(from), last = std::stoi(to);
+    std::vector<std::string> members;
+    for (int i = first; first <= last ? i <= last : i >= last; i += first <= last ? 1 : -1) {
+        members.push_back(name.substr(0, open) + std::to_string(i) + name.substr(close + 1));
+    }
+    return members;
+}
 
 Schematic flattenSchematic(const Schematic& schematic) {
     if (schematic.children.empty()) {

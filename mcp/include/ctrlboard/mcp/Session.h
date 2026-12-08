@@ -69,7 +69,10 @@ struct Session {
     // Both return false when there is nothing to undo or redo.
     bool undo();
     bool redo();
+    // The sheet of the schematic that is being drawn on: sheets that repeat it follow it after every edit.
+    std::vector<int> editedSheet;
     void notify() {
+        core::repeatSheets(board.schematic, editedSheet);
         resolveModels();
         if (onChange) {
             onChange();

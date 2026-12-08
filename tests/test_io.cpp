@@ -293,6 +293,10 @@ TEST_CASE("A whole KiCad project comes over: the schematic with its sheets and t
       (wire (pts (xy 85 97.46) (xy 92.38 97.46)))
       (hierarchical_label "VIN" (shape input) (at 85 97.46 180))
       (global_label "MID" (at 107.62 97.46 0))
+      (polyline (pts (xy 60 60) (xy 80 60) (xy 80 70)) (stroke (width 0) (type dash)))
+      (rectangle (start 70 80) (end 130 120) (stroke (width 0) (type default)) (fill (type none)))
+      (circle (center 50 50) (radius 5) (stroke (width 0) (type default)) (fill (type none)))
+      (text_box "Supply" (at 140 80 0) (size 20 10) (effects (font (size 1.27 1.27))))
     ))");
     write("demo.kicad_pcb", R"((kicad_pcb (version 20221018) (generator "pcbnew") (general (thickness 1.2))
       (layers (0 "F.Cu" signal) (1 "In1.Cu" signal) (2 "In2.Cu" signal) (31 "B.Cu" signal) (44 "Edge.Cuts" user))
@@ -348,6 +352,15 @@ TEST_CASE("A whole KiCad project comes over: the schematic with its sheets and t
     CHECK(top.symbols[r2].mirror);
     CHECK(top.symbols[r2].rotation == 180);
     CHECK(top.children[0].findSymbol("U7") >= 0);
+    // Drawings that are no part of the circuit come too: two lines, a frame, a circle, the frame of the text box.
+    const std::vector<SymbolGraphic>& drawings = top.children[0].drawings;
+    REQUIRE(drawings.size() == 5);
+    CHECK(drawings[0].a == Point{fromMm(60), -fromMm(60)});
+    CHECK(drawings[2].kind == SymbolGraphic::Kind::Rect);
+    CHECK(drawings[3].kind == SymbolGraphic::Kind::Circle);
+    CHECK(drawings[3].radius == fromMm(5));
+    REQUIRE(top.children[0].texts.size() == 1);
+    CHECK(top.children[0].texts[0].text == "Supply");
     CHECK(top.texts.size() == 1);
     CHECK(top.noConnects.size() == 1);
     CHECK(top.wires.size() == 8);  // both wires under the junction are cut in two
