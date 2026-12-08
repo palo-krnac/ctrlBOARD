@@ -113,6 +113,8 @@ private:
     bool m_modelsOnly = false;
     QLabel* m_count = nullptr;
     PartCanvas* m_canvas = nullptr;
+    QLabel* m_unitShownLabel = nullptr;
+    QComboBox* m_unitShown = nullptr;
     QLineEdit* m_name = nullptr;
     QLabel* m_model = nullptr;
     QWidget* m_modelButtons = nullptr;
@@ -143,6 +145,9 @@ public:
     PartCanvas(ctrlboard::core::Footprint& footprint, ctrlboard::core::SymbolDef& symbol, QWidget* parent = nullptr);
 
     void setSymbolMode(bool symbol);
+    // Of a symbol of several units: the one that is drawn and can be picked; 0 = all of them, over each other.
+    void setShownUnit(int unit) { m_shownUnit = unit; update(); }
+    int shownUnit() const { return m_shownUnit; }
     void fit();
     int selected() const { return m_selected; }
     // The drawing of a footprint that is marked, by its row in the table; -1 for none.
@@ -172,6 +177,8 @@ private:
     double m_scale = 30;
     double m_centreX = 0, m_centreY = 0;
     bool m_autoFit = true;
+    int m_shownUnit = 0;
+    bool shown(int unit) const { return m_shownUnit == 0 || unit == 0 || unit == m_shownUnit; }
     int m_selected = -1;
     int m_selectedGraphic = -1;
     bool m_panning = false, m_dragging = false, m_dragMoved = false;

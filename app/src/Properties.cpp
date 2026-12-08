@@ -379,7 +379,11 @@ bool editLabel(QWidget* parent, ctrlboard::mcp::Session& session, Schematic& she
     name->setMinimumWidth(260);
     auto* x = length(&window.dialog, "x", label.at.x);
     auto* y = length(&window.dialog, "y", label.at.y);
+    auto* global = new QCheckBox(tr("Global: the same net on every sheet"), &window.dialog);
+    global->setObjectName(QStringLiteral("global"));
+    global->setChecked(label.global);
     general->addRow(tr("Name of the net"), name);
+    general->addRow(global);
     general->addRow(tr("X"), x);
     general->addRow(tr("Y"), y);
     // What the name joins: the pins of its net.
@@ -406,7 +410,7 @@ bool editLabel(QWidget* parent, ctrlboard::mcp::Session& session, Schematic& she
         return false;
     }
     session.checkpoint();
-    sheet.labels[static_cast<std::size_t>(index)] = {net, {fromMm(x->value()), fromMm(y->value())}};
+    sheet.labels[static_cast<std::size_t>(index)] = {net, {fromMm(x->value()), fromMm(y->value())}, global->isChecked()};
     session.notify();
     return true;
 }
