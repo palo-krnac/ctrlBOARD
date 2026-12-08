@@ -345,9 +345,18 @@ json frameJson(const FrameTemplate& frame) {
         if (text.accent) entry["accent"] = true;
         texts.push_back(entry);
     }
-    return {{"name", frame.name}, {"margin", frame.margin}, {"gap", frame.gap}, {"zones", frame.zones},
-            {"zone_size", frame.zoneSize}, {"block", json::array({frame.blockWidth, frame.blockHeight})},
-            {"lines", lines}, {"texts", texts}};
+    json result = {{"name", frame.name}, {"margin", frame.margin}, {"gap", frame.gap}, {"zones", frame.zones},
+                   {"zone_size", frame.zoneSize}, {"block", json::array({frame.blockWidth, frame.blockHeight})},
+                   {"lines", lines}, {"texts", texts}};
+    if (!frame.images.empty()) {
+        json images = json::array();
+        for (const FrameImage& image : frame.images) {
+            images.push_back({{"at", json::array({image.x, image.y})}, {"size", json::array({image.width, image.height})},
+                              {"type", image.type}, {"name", image.name}, {"data", image.data}});
+        }
+        result["images"] = images;
+    }
+    return result;
 }
 
 FrameTemplate frameFrom(const json& j) {
@@ -378,6 +387,25 @@ FrameTemplate frameFrom(const json& j) {
         text.bold = entry.value("bold", false);
         text.accent = entry.value("accent", false);
         frame.texts.push_back(text);
+    }
+    for (const json& entry : j.value("images", json::array())) {
+        FrameImage image;
+        if (entry.contains("at") && entry["at"].is_array() && entry["at"].size() == 2) {
+            image.x = entry["at"][0].get<double>();
+            image.y = entry["at"][1].get<double>();
+        }
+        if (entry.contains("size") && entry["size"].is_array() && entry["size"].size() == 2) {
+            image.width = std::clamp(entry["size"][0].get<double>(), 0.5, 400.0);
+            image.height = std::clamp(entry["size"][1].get<double>(), 0.5, 200.0);
+        }
+        const std::string type = entry.value("type", "png");
+        image.type = type == "jpeg" || type == "svg" ? type : "png";
+        image.name = entry.value("name", "");
+        image.data = entry.value("data", "");
+        // Only what base64 is made of: the data goes into the drawing as it is.
+        if (!image.data.empty() && std::all_of(image.data.begin(), image.data.end(), [](unsigned char c) { return std::isalnum(c) || c == '+' || c == '/' || c == '='; })) {
+            frame.images.push_back(image);
+        }
     }
     return frame;
 }

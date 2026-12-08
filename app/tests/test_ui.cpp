@@ -3,6 +3,9 @@
 
 #include <cmath>
 
+#include <QImage>
+#include <QPainter>
+#include <QSvgRenderer>
 #include <QKeySequenceEdit>
 #include <QListWidget>
 #include <QSpinBox>
@@ -1709,6 +1712,37 @@ private slots:
         QVERIFY(editor.preview().contains(">Checked B<"));
         editor.linesTable()->item(0, 4)->setText("0.5");
         QCOMPARE(editor.frame().lines[0].width, 0.5);
+
+        // A logo: a picture from a file goes into the title block with its proportions, and into the drawing.
+        {
+            QImage logo(60, 20, QImage::Format_ARGB32);
+            logo.fill(QColor(200, 30, 30));
+            const QString logoPath = folder.filePath("logo.png");
+            QVERIFY(logo.save(logoPath));
+            QVERIFY(!editor.addImage(folder.filePath("missing.png")));
+            QVERIFY(editor.addImage(logoPath));
+            QCOMPARE(editor.imagesTable()->rowCount(), 1);
+            const FrameTemplate withLogo = editor.frame();
+            QCOMPARE(withLogo.images.size(), std::size_t{1});
+            QCOMPARE(withLogo.images[0].width, withLogo.images[0].height * 3);
+            QCOMPARE(QString::fromStdString(withLogo.images[0].name), QString("logo.png"));
+            QVERIFY(editor.preview().contains("data:image/png;base64,"));
+            QSvgRenderer drawn(editor.preview().toUtf8());
+            QVERIFY(drawn.isValid());
+            QImage page(1188, 840, QImage::Format_ARGB32);
+            page.fill(Qt::white);
+            QPainter painter(&page);
+            drawn.render(&painter);
+            painter.end();
+            bool red = false;
+            for (int y = 0; y < page.height() && !red; y += 2) {
+                for (int x = 0; x < page.width() && !red; x += 2) {
+                    const QColor c = page.pixelColor(x, y);
+                    red = c.red() > 180 && c.green() < 60 && c.blue() < 60;
+                }
+            }
+            QVERIFY(red);
+        }
 
         // It is kept as a frame of the user and found again; then removed.
         QVERIFY(editor.saveOwn("Mine"));

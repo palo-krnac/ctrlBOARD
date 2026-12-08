@@ -31,10 +31,13 @@ public:
     static std::vector<ctrlboard::core::FrameTemplate> ownFrames();
     bool saveOwn(const QString& name);
     bool removeOwn(const QString& name);
+    // Puts a picture (PNG, JPEG, SVG; a logo) into the title block. False when the file is no picture.
+    bool addImage(const QString& path);
 
     // For the tests.
     QTableWidget* linesTable() const { return m_lines; }
     QTableWidget* textsTable() const { return m_texts; }
+    QTableWidget* imagesTable() const { return m_images; }
     QComboBox* frameChoice() const { return m_frames; }
     QComboBox* paperChoice() const { return m_paper; }
     QLineEdit* field(const QString& name) const;
@@ -66,6 +69,7 @@ private:
     QDoubleSpinBox* m_blockHeight = nullptr;
     QTableWidget* m_lines = nullptr;
     QTableWidget* m_texts = nullptr;
+    QTableWidget* m_images = nullptr;
     FramePreview* m_preview = nullptr;
     QString m_previewSvg;
     ctrlboard::core::Point m_origin;

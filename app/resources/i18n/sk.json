@@ -634,5 +634,9 @@
  "Frame (no part of the circuit)": "Rám (mimo zapojenia)",
  "Pictures, tables and directives on the sheet are left out.": "Obrázky, tabuľky a direktívy na liste sa nepreniesli.",
  "A sheet of its own": "Vlastný list",
- "The same drawing as %1": "Ten istý výkres ako %1"
+ "The same drawing as %1": "Ten istý výkres ako %1",
+ "Pictures of the title block (a logo)": "Obrázky rohovej pečiatky (logo)",
+ "Picture for the Title Block": "Obrázok do rohovej pečiatky",
+ "Pictures (*.png *.jpg *.jpeg *.svg)": "Obrázky (*.png *.jpg *.jpeg *.svg)",
+ "The picture cannot be read, or it is larger than 2 MB.": "Obrázok sa nedá načítať alebo je väčší ako 2 MB."
 }
