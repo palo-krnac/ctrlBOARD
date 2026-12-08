@@ -4,6 +4,9 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ## Nevydané
 
+- Zbernica pomenovaná `D[0..7]` nesie siete D0 až D7: vývod listu s takým menom prenesie do listu každú
+  z nich podľa mena. Kontrola schémy hlási vodič, ktorý vchádza do pomenovanej zbernice bez mena jej siete
+  (`bus_member`) (S-08).
 - Kresby na liste, ktoré nie sú súčasťou zapojenia: čiara a rám (dva nové nástroje v schéme), kruh cez
   `sch_draw`. Dajú sa vybrať, posúvať, kopírovať a mazať; ukladajú sa do súboru. Import z KiCadu prenesie
   čiary, obdĺžniky, kruhy, oblúky a textové polia (S-07).

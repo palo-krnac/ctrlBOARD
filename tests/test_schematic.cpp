@@ -239,6 +239,47 @@ TEST_CASE("The sheet has a frame with a title block that is filled in") {
     REQUIRE(io::renderSchematicSvg(schematic, io::drawingStyle(), "divider").find(">divider<") == std::string::npos);
 }
 
+TEST_CASE("A bus carries its nets by their names, also into a sheet") {
+    REQUIRE(busMembers("D[0..3]") == std::vector<std::string>{"D0", "D1", "D2", "D3"});
+    REQUIRE(busMembers("A[2..0]_N") == std::vector<std::string>{"A2_N", "A1_N", "A0_N"});
+    REQUIRE(busMembers("D3").empty());
+    REQUIRE(busMembers("[0..3]").empty());
+
+    // Top: R1.2 goes into the bus D[0..3] as D1, R2.2 as X9 (no net of the bus), R3.2 with no name at all.
+    Schematic top;
+    top.symbols = {part("R", "R1", 0, 0), part("R", "R2", 10.16, 0), part("R", "R3", 15.24, 0)};
+    for (SchSymbol& symbol : top.symbols) symbol.footprint = "R_0402";
+    SchSheetBox box;
+    box.name = "mem";
+    box.position = at(20.32, -15.24);
+    box.pins = {{"D[0..3]", at(20.32, -10.16)}};
+    top.addSheet(box);
+    top.wires = {{at(-5.08, -10.16), at(20.32, -10.16), true},
+                 {at(0, -3.81), at(0, -10.16)}, {at(10.16, -3.81), at(10.16, -10.16)}, {at(15.24, -3.81), at(15.24, -10.16)}};
+    top.labels = {{"D[0..3]", at(5.08, -10.16)}, {"D1", at(0, -5.08)}, {"X9", at(10.16, -5.08)}};
+    Schematic& inside = top.children[0];
+    inside.symbols = {part("R", "R5", 0, 0)};
+    inside.symbols[0].footprint = "R_0402";
+    inside.wires = {{at(-5.08, 10.16), at(10.16, 10.16), true}, {at(0, 3.81), at(0, 10.16)}};
+    inside.labels = {{"D[0..3]", at(5.08, 10.16)}, {"D1", at(0, 5.08)}, {"D2", at(0, -3.81)}};
+
+    const SchConnectivity found = findSchematicNets(top);
+    bool together = false;
+    for (const SchNet& net : found.nets) {
+        const auto has = [&](const char* reference, const char* pin) {
+            return std::find(net.pins.begin(), net.pins.end(), std::make_pair(std::string(reference), std::string(pin))) != net.pins.end();
+        };
+        together = together || (has("R1", "2") && has("R5", "1"));
+        REQUIRE_FALSE((has("R1", "2") && has("R2", "2")));  // the bus itself joins nothing
+    }
+    REQUIRE(together);
+    REQUIRE(count(found, "bus_member") == 2);  // X9 and the wire with no name
+    REQUIRE(count(found, "sheet_pin_unused") == 0);
+    REQUIRE(count(found, "sheet_pin_open") == 0);
+    REQUIRE(count(found, "loose_label") == 0);
+    REQUIRE(count(found, "dangling_wire") == 0);
+}
+
 TEST_CASE("Sheets in sheets are one circuit") {
     // Top sheet: R1 from +5V down to the pin IN of the sheet "filter"; its pin OUT goes to R3.
     Schematic top;
