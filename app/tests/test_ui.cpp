@@ -1086,6 +1086,37 @@ private slots:
         QVERIFY(window.findChild<QAction*>(QStringLiteral("cmd:Settings...")));
     }
 
+    void pagesGoIntoWindowsOfTheirOwnAndBack() {
+        MainWindow window;
+        window.resize(1280, 800);
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        auto* tabs = window.findChild<QTabWidget*>();
+        QCOMPARE(tabs->count(), 3);
+        auto* schematic = window.findChild<SchematicView*>();
+        QWidget* page = schematic->parentWidget();
+        window.findChild<QAction*>(QStringLiteral("cmd:Schematic in Its Own Window"))->trigger();
+        QCOMPARE(tabs->count(), 2);
+        QVERIFY(page->isWindow());
+        QVERIFY(page->isVisible());
+        // The commands of the menus are there too, so their keys work in that window.
+        QVERIFY(page->actions().contains(window.findChild<QAction*>(QStringLiteral("cmd:Rotate"))));
+        // Closing the window puts the page back where it was, between the board and the library.
+        page->close();
+        QCOMPARE(tabs->count(), 3);
+        QCOMPARE(tabs->indexOf(page), 1);
+        QVERIFY(!page->isWindow());
+
+        // The 3D picture in a window of its own follows the board.
+        window.findChild<QAction*>(QStringLiteral("cmd:3D in Its Own Window"))->trigger();
+        auto* solid = window.findChild<BoardView*>(QStringLiteral("view3dWindow"));
+        QVERIFY(solid);
+        QVERIFY(solid->isWindow());
+        QVERIFY(solid->is3d());
+        window.findChild<QAction*>(QStringLiteral("cmd:All Windows Back into One"))->trigger();
+        QVERIFY(!solid->isVisible());
+    }
+
     void theBoardHasItsToolsDownTheLeftSide() {
         MainWindow window;
         auto* bar = window.findChild<QToolBar*>(QStringLiteral("boardTools"));

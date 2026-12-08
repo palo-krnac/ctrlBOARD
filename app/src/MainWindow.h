@@ -44,6 +44,7 @@ public:
 
 protected:
     void closeEvent(QCloseEvent* event) override;
+    bool eventFilter(QObject* watched, QEvent* event) override;
 
 private:
     void buildActions();
@@ -92,6 +93,12 @@ private:
     void editSymbol(int index);
     void editProperties();
     void editSettings();
+    bool pageActive(const QWidget* page) const;
+    void showPage(QWidget* page);
+    void detachPage(QWidget* page);
+    void attachPage(QWidget* page);
+    void open3dWindow();
+    BoardView* m_view3dWindow = nullptr;
     void applySettings();
     QWidget* m_boardPage = nullptr;
     QToolBar* m_boardBar = nullptr;
