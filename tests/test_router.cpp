@@ -7,6 +7,8 @@
 #include "ctrlboard/drc/Drc.h"
 #include "ctrlboard/route/Router.h"
 #include "ctrlboard/route/Walk.h"
+#include "ctrlboard/route/Tune.h"
+#include "ctrlboard/core/Length.h"
 #include "helpers.h"
 
 using namespace ctrlboard::core;
@@ -244,4 +246,58 @@ TEST_CASE("A track drawn by hand finds its way around what is in its way") {
     const int c = shut.addNet("C"), d = shut.addNet("D");
     shut.tracks.push_back({d, 0, {fromMm(15), fromMm(-5)}, {fromMm(15), fromMm(25)}, fromMm(0.3)});
     CHECK(route::walkAround(shut, c, 0, from, to).empty());
+}
+
+TEST_CASE("Differential pairs are known by their names and a track is folded to match lengths") {
+    Board board;
+    board.setRectangularOutline(fromMm(60), fromMm(30));
+    const int dp = board.addNet("USB_DP"), dm = board.addNet("USB_DM"), clkP = board.addNet("CLK_P"), clkN = board.addNet("CLK_N");
+    board.addNet("STOP");   // ends in P, but there is no STON: no pair
+    board.addNet("RX+");
+    board.addNet("RX-");
+    const std::vector<DiffPair> pairs = findDiffPairs(board);
+    REQUIRE(pairs.size() == 3);
+    CHECK(pairs[0].name == "USB");
+    CHECK(pairs[0].positive == dp);
+    CHECK(pairs[0].negative == dm);
+    CHECK(pairs[1].name == "CLK");
+    CHECK(pairs[1].positive == clkP);
+    CHECK(pairs[1].negative == clkN);
+    CHECK(pairs[2].name == "RX");
+
+    // One half 40 mm, the other 36 mm: more apart than the rule allows.
+    board.tracks.push_back({dp, 0, {fromMm(10), fromMm(10)}, {fromMm(50), fromMm(10)}, fromMm(0.2)});
+    board.tracks.push_back({dm, 0, {fromMm(10), fromMm(10.6)}, {fromMm(46), fromMm(10.6)}, fromMm(0.2)});
+    CHECK(netLength(board, dp) == 40e6);
+    CHECK(netLength(board, dm) == 36e6);
+    const auto skewed = [](const Board& b) {
+        int count = 0;
+        for (const drc::Violation& violation : drc::check(b).violations) count += violation.type == "diff_pair_skew";
+        return count;
+    };
+    CHECK(skewed(board) == 1);
+
+    // The shorter half is folded away from the longer one until both are 40 mm.
+    const route::TuneResult result = route::tuneLength(board, 1, fromMm(40), fromMm(1.0));
+    REQUIRE(result.done);
+    CHECK(result.bumps == 2);
+    CHECK(std::abs(netLength(board, dm) - 40e6) < 10);
+    CHECK(skewed(board) == 0);
+    // The bumps stand on the side that has room: away from the other track, within the rules.
+    for (const Track& track : board.tracks) {
+        if (track.net == dm) {
+            CHECK(track.a.y >= fromMm(10.6));
+            CHECK(track.b.y >= fromMm(10.6));
+        }
+    }
+    for (const drc::Violation& violation : drc::check(board).violations) {
+        CHECK(violation.type != "clearance");
+        CHECK(violation.type != "short");
+    }
+    // Asked for more than the track can hold, it says so and leaves the board alone.
+    const std::size_t before = board.tracks.size();
+    const route::TuneResult tooMuch = route::tuneLength(board, 0, fromMm(400), fromMm(1.0));
+    CHECK_FALSE(tooMuch.done);
+    CHECK(!tooMuch.reason.empty());
+    CHECK(board.tracks.size() == before);
 }
