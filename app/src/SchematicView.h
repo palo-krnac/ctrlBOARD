@@ -189,4 +189,6 @@ private:
     ctrlboard::core::SymbolDef m_placing;
     std::string m_placingValue;
     int m_placingRotation = 0;
+    int m_placingUnit = 1;            // of a part of several units: the one placed next
+    std::string m_placingReference;   // and the reference its units share
 };

@@ -27,6 +27,7 @@ struct SymbolPin {
     Coord length = kSchematicGrid;
     bool hidden = false;  // connects like any pin, but is not drawn (pins that must stay unconnected, extra ground pins)
     PinType type = PinType::Unspecified;
+    int unit = 0;  // of a part drawn in several units: the unit the pin belongs to, 0 = every unit
 };
 
 struct SymbolGraphic {
@@ -36,6 +37,7 @@ struct SymbolGraphic {
     Point b;           // line end, opposite rectangle corner
     Coord radius = 0;  // circle only
     bool filled = false;
+    int unit = 0;      // the unit it is drawn in, 0 = every unit
 };
 
 // A symbol of a library: the drawing of one kind of part and its pins.
@@ -48,6 +50,9 @@ struct SymbolDef {
     // and any other parameter. New parts start with a copy.
     std::map<std::string, std::string> fields;
     bool power = false;           // a power symbol: its value is the name of the net it joins
+    // A part drawn as several units (the four gates of a 7400, the two halves of a dual op-amp):
+    // how many. Each is placed on its own; all carry the same reference.
+    int units = 1;
     std::vector<SymbolPin> pins;
     std::vector<SymbolGraphic> graphics;
 };
@@ -66,6 +71,9 @@ struct SchSymbol {
     std::map<std::string, std::string> fields;
     // The reference and the value moved by hand, from where they are written otherwise.
     Point referenceShift, valueShift;
+    // Which unit of a part of several units this is, from 1. Its symbol holds the pins and the
+    // drawing of that unit only.
+    int unit = 1;
     bool hideReference = false, hideValue = false;  // not written on the sheet
 };
 
@@ -206,7 +214,11 @@ struct Schematic {
 // A new part for the schematic from a library symbol: the next free
 // reference, and the footprint, value and fields of the symbol. A GND power
 // symbol names its net itself; any other power symbol needs a value.
-SchSymbol makeSchSymbol(const Schematic& schematic, const SymbolDef& symbol);
+SchSymbol makeSchSymbol(const Schematic& schematic, const SymbolDef& symbol, int unit = 1);
+// One unit of a symbol of several units: its pins and its drawing, and what all units share.
+SymbolDef symbolUnit(const SymbolDef& symbol, int unit);
+// The reference as it is written: "U1", or "U1B" for the second unit of a part of several.
+std::string referenceText(const SchSymbol& symbol);
 
 // Where a pin of a placed symbol is in the schematic.
 Point pinPosition(const SchSymbol& symbol, const SymbolPin& pin);

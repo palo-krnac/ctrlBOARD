@@ -586,5 +586,7 @@
  "3D in Its Own Window": "3D vo vlastnom okne",
  "All Windows Back into One": "Všetky okná späť do jedného",
  "Rounded rectangle": "Zaoblený obdĺžnik",
- "Corners %": "Rohy %"
+ "Corners %": "Rohy %",
+ "Unit": "Jednotka",
+ "%1 of %2 (written %3)": "%1 z %2 (píše sa %3)"
 }

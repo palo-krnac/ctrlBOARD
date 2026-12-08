@@ -196,6 +196,9 @@ bool editSymbol(QWidget* parent, ctrlboard::mcp::Session& session, Schematic& sh
     skip->setObjectName(QStringLiteral("doNotPlace"));
     skip->setChecked(part.doNotPlace);
     general->addRow(tr("Symbol"), new QLabel(text(part.symbol.name), &window.dialog));
+    if (part.symbol.units > 1) {
+        general->addRow(tr("Unit"), new QLabel(tr("%1 of %2 (written %3)").arg(part.unit).arg(part.symbol.units).arg(text(referenceText(part))), &window.dialog));
+    }
     general->addRow(tr("Reference"), reference);
     general->addRow(power ? tr("Net") : tr("Value"), value);
     if (!power) {
@@ -290,8 +293,16 @@ bool editSymbol(QWidget* parent, ctrlboard::mcp::Session& session, Schematic& sh
         return false;
     }
     const std::string name = reference->text().trimmed().toStdString();
-    const int other = sheet.findSymbol(name);
-    if (name.empty() || (!power && other >= 0 && other != index)) {
+    // Units of the same part share a reference; anything else may not.
+    bool taken = false;
+    for (std::size_t i = 0; i < sheet.symbols.size(); ++i) {
+        const SchSymbol& other = sheet.symbols[i];
+        if (static_cast<int>(i) != index && other.reference == name && !other.symbol.power &&
+            !(part.symbol.units > 1 && other.symbol.name == part.symbol.name && other.unit != part.unit)) {
+            taken = true;
+        }
+    }
+    if (name.empty() || (!power && taken)) {
         QMessageBox::warning(parent, window.dialog.windowTitle(), tr("The reference is empty or already used."));
         return false;
     }
