@@ -21,9 +21,9 @@ Stav k 8. 12. 2026.
 | --- | --- | --- |
 | S-02 | M | Posúvať názvy a čísla vývodov. |
 | S-06 | M | Globálny názov siete: zvoliť „globálny“ už pri vkladaní (teraz v okne vlastností po vložení). |
-| S-07 | S | Kresby na liste mimo zapojenia: čiary, rámy, obrázky, textové polia (aj pri importe z KiCadu). |
-| S-08 | S | Zbernica: rozklad na siete menom `D[0..7]`, zbernice cez vývody listu. Teraz je zbernica len kresba. |
-| S-09 | S | Ten istý list použitý viackrát ako jeden list (import ho načíta ako dve kópie). |
+| S-07 | M | Kresby na liste: obrázky a tabuľky; kruh a oblúk myšou (kruh je zatiaľ len cez `sch_draw` a import); hrúbka, štýl a výplň čiary (všetko sa kreslí čiarkovane). |
+| S-08 | M | Zbernica: skupinové zbernice `MENO{A B C}` a aliasy zberníc z KiCadu; šikmý vstup do zbernice ako vlastný nástroj. |
+| S-09 | M | Opakovaný list: len medzi rámčekmi toho istého listu (ten istý súbor KiCadu pod rôznymi listami sú stále kópie); vývody rámčekov sa nesynchronizujú; v strome listov nie je vidno, ktorý list opakuje ktorý; premenovanie rámčeka zruší väzbu. |
 | S-10 | M | Rámček listu: zmena veľkosti myšou, kopírovanie rámčekov. |
 | S-11 | M | Rohová pečiatka: logo ako obrázok. |
 | S-12 | S | Hľadanie a nahrádzanie (označenia, hodnoty, siete). |

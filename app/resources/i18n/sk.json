@@ -627,5 +627,12 @@
  "Unit %1": "Jednotka %1",
  "Drawn": "Kreslí sa",
  "A symbol of several units (gates, halves of a dual op-amp): the column Unit of the pins and of the drawing says where each belongs.": "Značka s viacerými jednotkami (hradlá, polovice dvojitého operačného zosilňovača): stĺpec Jednotka pri vývodoch a kresbe hovorí, kam ktorý patrí.",
- "Global: the same net on every sheet": "Globálny: tá istá sieť na každom liste"
+ "Global: the same net on every sheet": "Globálny: tá istá sieť na každom liste",
+ "Line: click the start, then each corner; a double-click or Esc ends it. It is no part of the circuit.": "Čiara: klikni začiatok, potom každý roh; dvojklik alebo Esc ju ukončí. Nie je súčasťou zapojenia.",
+ "Frame: click one corner, then the opposite one. It is no part of the circuit.": "Rám: klikni jeden roh, potom protiľahlý. Nie je súčasťou zapojenia.",
+ "Line (no part of the circuit)": "Čiara (mimo zapojenia)",
+ "Frame (no part of the circuit)": "Rám (mimo zapojenia)",
+ "Pictures, tables and directives on the sheet are left out.": "Obrázky, tabuľky a direktívy na liste sa nepreniesli.",
+ "A sheet of its own": "Vlastný list",
+ "The same drawing as %1": "Ten istý výkres ako %1"
 }

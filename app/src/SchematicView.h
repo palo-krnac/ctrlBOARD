@@ -19,11 +19,11 @@ class SchematicView : public QWidget {
     Q_OBJECT
 
 public:
-    enum class Tool { Select, Wire, Bus, Label, Place, Text, NoConnect, Sheet, SheetPin };
+    enum class Tool { Select, Wire, Bus, Label, Place, Text, NoConnect, Sheet, SheetPin, Line, Rect };
 
     struct Selection {
         // Reference and Value are the two texts of a part; their index is the part's.
-        enum class Kind { None, Symbol, Wire, Label, Text, NoConnect, Sheet, Reference, Value };
+        enum class Kind { None, Symbol, Wire, Label, Text, NoConnect, Sheet, Reference, Value, Drawing };
         Kind kind = Kind::None;
         int index = -1;
         bool operator==(const Selection& other) const { return kind == other.kind && index == other.index; }
@@ -44,7 +44,9 @@ public:
     void enterSheet(int box);
     void leaveSheet();
     // A box for a new sheet with its lower left corner here; false when the name is taken.
-    bool addSheet(ctrlboard::core::Point at, const std::string& name);
+    // `repeats`: the name of a box of this sheet whose drawing the new sheet uses once more; empty for a sheet of its own.
+    QStringList sheetBoxNames() const;  // the boxes of the sheet that is shown
+    bool addSheet(ctrlboard::core::Point at, const std::string& name, const std::string& repeats = {});
     bool addSheetPin(int box, ctrlboard::core::Point at, const std::string& name);
 
     // The wheel: percent of zoom per notch, turned round or not, about the cursor or the middle.
@@ -119,8 +121,9 @@ private:
         std::vector<ctrlboard::core::SchLabel> labels;
         std::vector<ctrlboard::core::SchText> texts;
         std::vector<ctrlboard::core::Point> noConnects;
+        std::vector<ctrlboard::core::SymbolGraphic> drawings;
         ctrlboard::core::Point origin;
-        bool empty() const { return symbols.empty() && wires.empty() && labels.empty() && texts.empty() && noConnects.empty(); }
+        bool empty() const { return symbols.empty() && wires.empty() && labels.empty() && texts.empty() && noConnects.empty() && drawings.empty(); }
     };
 
     Selection hit(ctrlboard::core::Point point) const;
@@ -175,6 +178,8 @@ private:
     std::vector<ctrlboard::core::Point> m_dragAnchors, m_dragFixed;
 
     bool m_wiring = false;
+    bool m_drawing = false;                 // a line or a frame is being drawn: its first point is set
+    ctrlboard::core::Point m_drawFrom;
     bool m_wireChanged = false;
     bool m_wireBus = false;
     ctrlboard::core::Point m_wireLast;

@@ -451,6 +451,7 @@ json schematicJson(const Schematic& schematic) {
         if (symbol.referenceUpright) entry["reference_upright"] = true;
         if (symbol.valueUpright) entry["value_upright"] = true;
         if (symbol.unit != 1) entry["unit"] = symbol.unit;
+        if (symbol.id != 0) entry["id"] = symbol.id;
         symbols.push_back(entry);
     }
     json wires = json::array();
@@ -475,6 +476,20 @@ json schematicJson(const Schematic& schematic) {
         if (label.global) labels.back()["global"] = true;
     }
     json result = {{"symbols", symbols}, {"wires", wires}, {"labels", labels}};
+    if (!schematic.drawings.empty()) {
+        json drawings = json::array();
+        for (const SymbolGraphic& drawing : schematic.drawings) {
+            json entry = {{"kind", drawing.kind == SymbolGraphic::Kind::Line ? "line" : drawing.kind == SymbolGraphic::Kind::Rect ? "rect" : "circle"},
+                          {"a", point(drawing.a)}};
+            if (drawing.kind == SymbolGraphic::Kind::Circle) {
+                entry["radius"] = drawing.radius;
+            } else {
+                entry["b"] = point(drawing.b);
+            }
+            drawings.push_back(entry);
+        }
+        result["drawings"] = drawings;
+    }
     if (!buses.empty()) result["buses"] = buses;
     if (!texts.empty()) result["texts"] = texts;
     if (!noConnects.empty()) result["no_connects"] = noConnects;
@@ -490,6 +505,7 @@ json schematicJson(const Schematic& schematic) {
         }
         sheets.push_back({{"name", box.name}, {"at", point(box.position)}, {"size", json::array({box.width, box.height})},
                           {"pins", pins}, {"schematic", schematicJson(schematic.children[i])}});
+        if (!box.copyOf.empty()) sheets.back()["copy_of"] = box.copyOf;
     }
     if (!sheets.empty()) result["sheets"] = sheets;
     return result;
@@ -513,12 +529,22 @@ Schematic schematicFrom(const json& j) {
         symbol.referenceUpright = entry.value("reference_upright", false);
         symbol.valueUpright = entry.value("value_upright", false);
         symbol.unit = std::max(1, entry.value("unit", 1));
+        symbol.id = entry.value("id", 0);
         if (entry.contains("fields")) symbol.fields = entry["fields"].get<std::map<std::string, std::string>>();
         symbol.symbol = symbolDefFrom(entry.at("symbol"));
         schematic.symbols.push_back(symbol);
     }
     for (const json& wire : j.value("wires", json::array())) {
         schematic.wires.push_back({{wire.at(0).get<Coord>(), wire.at(1).get<Coord>()}, {wire.at(2).get<Coord>(), wire.at(3).get<Coord>()}});
+    }
+    for (const json& entry : j.value("drawings", json::array())) {
+        SymbolGraphic drawing;
+        const std::string kind = entry.value("kind", "line");
+        drawing.kind = kind == "rect" ? SymbolGraphic::Kind::Rect : kind == "circle" ? SymbolGraphic::Kind::Circle : SymbolGraphic::Kind::Line;
+        drawing.a = toPoint(entry.at("a"));
+        if (entry.contains("b")) drawing.b = toPoint(entry["b"]);
+        drawing.radius = entry.value("radius", Coord{0});
+        schematic.drawings.push_back(drawing);
     }
     for (const json& label : j.value("labels", json::array())) {
         schematic.labels.push_back({label.at("net").get<std::string>(), toPoint(label.at("at")), label.value("global", false)});
@@ -542,6 +568,7 @@ Schematic schematicFrom(const json& j) {
     for (const json& entry : j.value("sheets", json::array())) {
         SchSheetBox box;
         box.name = entry.value("name", "");
+        box.copyOf = entry.value("copy_of", "");
         if (entry.contains("at")) box.position = toPoint(entry["at"]);
         if (entry.contains("size") && entry["size"].is_array() && entry["size"].size() == 2) {
             box.width = entry["size"][0].get<Coord>();

@@ -60,6 +60,9 @@ struct SymbolDef {
 // A part placed in the schematic. It carries its own copy of the symbol, so
 // a schematic does not change when a library does.
 struct SchSymbol {
+    // Tells the part from the others on its sheet; a sheet that repeats another has the same parts with
+    // the same numbers and its own references. 0 until the sheet is repeated.
+    int id = 0;
     std::string reference;  // "R1"; power symbols have "#PWR1"
     std::string value;
     std::string footprint;
@@ -182,6 +185,9 @@ struct SchSheetBox {
     Point position;    // lower left corner
     Coord width = 16 * kSchematicGrid, height = 10 * kSchematicGrid;
     std::vector<SheetPin> pins;
+    // The name of another box of the same sheet whose drawing this one repeats: one drawing used more
+    // than once. The parts keep references of their own. Empty for a sheet of its own.
+    std::string copyOf;
     bool operator==(const SchSheetBox&) const = default;
 };
 
@@ -192,6 +198,9 @@ struct Schematic {
     std::vector<SchWire> wires;
     std::vector<SchLabel> labels;
     std::vector<SchText> texts;
+    // Drawings that are no part of the circuit: lines, frames and circles around blocks, tables.
+    // In sheet coordinates; a circle has its middle in `a`.
+    std::vector<SymbolGraphic> drawings;
     // Pins that are left open on purpose: the check does not report them.
     std::vector<Point> noConnects;
 
@@ -240,7 +249,8 @@ struct SchProblem {
     // and by the types of the pins: "output_conflict" (two outputs on one net),
     // "power_not_driven" (supply pins with nothing that supplies them),
     // "input_not_driven" (inputs with nothing that drives them),
-    // "no_connect_connected" (a pin that must stay open is wired)
+    // "no_connect_connected" (a pin that must stay open is wired),
+    // "bus_member" (a wire enters a named bus without the name of one of its nets)
     std::string type;
     std::string message;
     Point at;
@@ -261,6 +271,15 @@ struct SchConnectivity {
 // only ("power/EN" seen from outside), power symbols are known everywhere, and
 // the pins of a sheet box carry nets between a sheet and the one above it.
 SchConnectivity findSchematicNets(const Schematic& schematic);
+
+// Keeps the sheets that repeat another one the same as it: what is drawn on one is on all of them,
+// each with its own references. `edited` is the sheet that was just changed (the boxes to go through
+// from the top); the others of its group follow it. Call after every edit of the schematic.
+void repeatSheets(Schematic& root, const std::vector<int>& edited = {});
+
+// The nets a bus name stands for: "D[0..7]" gives D0 … D7, "A[3..0]" gives A3 … A0.
+// Empty when the name is no bus name.
+std::vector<std::string> busMembers(const std::string& name);
 
 // Numbers the parts: every reference that ends in "?" gets the next free
 // number of its letters. With `all`, every part is numbered anew, sheet by
