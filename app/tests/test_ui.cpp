@@ -15,6 +15,7 @@
 #include <QTcpSocket>
 #include <QToolBar>
 #include <QTreeWidget>
+#include <QDockWidget>
 #include <QFile>
 #include <QTemporaryDir>
 #include <QtTest>
@@ -801,6 +802,45 @@ private slots:
         QCOMPARE(QString::fromStdString(window.session().board.schematic.sheet.paper), QStringLiteral("A4"));
         // A file written before sheets had a paper keeps growing with its drawing.
         QCOMPARE(QString::fromStdString(ctrlboard::io::readBoard(ctrlboard::io::writeBoard(sample())).schematic.sheet.paper), QStringLiteral("auto"));
+    }
+
+    void theSheetsAreATreeOnTheLeftAndTheLayersAreOnTheRight() {
+        MainWindow window;
+        window.resize(1280, 800);
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        ctrlboard::core::Schematic& top = window.session().board.schematic;
+        ctrlboard::core::SchSheetBox box;
+        box.name = "power";
+        const int power = top.addSheet(box);
+        box.name = "filter";
+        top.children[power].addSheet(box);
+        window.session().notify();
+
+        auto* tree = window.findChild<QTreeWidget*>(QStringLiteral("sheetTree"));
+        QVERIFY(tree);
+        QCOMPARE(tree->topLevelItemCount(), 1);
+        QTreeWidgetItem* powerItem = tree->topLevelItem(0)->child(0);
+        QCOMPARE(powerItem->text(0), QStringLiteral("power"));
+        QCOMPARE(powerItem->child(0)->text(0), QStringLiteral("filter"));
+
+        // A click opens the sheet, and the tree shows where one is.
+        QCoreApplication::processEvents();
+        QTest::mouseClick(tree->viewport(), Qt::LeftButton, Qt::NoModifier, tree->visualItemRect(powerItem->child(0)).center());
+        auto* schematic = window.findChild<SchematicView*>();
+        QCOMPARE(schematic->sheetPath(), (std::vector<int>{0, 0}));
+        QCOMPARE(tree->currentItem()->text(0), QStringLiteral("filter"));
+
+        // The panels: sheets on the left, layers on the right.
+        QCOMPARE(window.dockWidgetArea(qobject_cast<QDockWidget*>(tree->parentWidget())), Qt::LeftDockWidgetArea);
+        QDockWidget* layers = nullptr;
+        for (QDockWidget* dock : window.findChildren<QDockWidget*>()) {
+            if (dock->windowTitle() == QStringLiteral("Layers")) {
+                layers = dock;
+            }
+        }
+        QVERIFY(layers);
+        QCOMPARE(window.dockWidgetArea(layers), Qt::RightDockWidgetArea);
     }
 
     void theRulesOfTheBoardAreSetInOnePlace() {
