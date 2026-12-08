@@ -340,7 +340,10 @@ Footprint importKicadFootprint(const std::string& text) {
                 continue;
             }
         }
-        pad.shape = shape == "circle" ? PadShape::Circle : shape == "oval" ? PadShape::Oval : PadShape::Rect;
+        pad.shape = shape == "circle" ? PadShape::Circle : shape == "oval" ? PadShape::Oval : shape == "roundrect" ? PadShape::RoundRect : PadShape::Rect;
+        if (const Node* ratio = item.child("roundrect_rratio")) {
+            pad.cornerRatio = std::clamp(ratio->number(0), 0.0, 0.5);
+        }
 
         if (const Node* at = item.child("at")) {
             // KiCad's Y axis points down, ctrlBOARD's points up.

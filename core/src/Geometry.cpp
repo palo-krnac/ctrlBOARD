@@ -85,9 +85,16 @@ double segmentDistance(Vec2 a, Vec2 b, Vec2 c, Vec2 d) {
                      pointSegmentDistance(c, a, b), pointSegmentDistance(d, a, b)});
 }
 
+namespace {
+// A rectangle with round corners is its inner rectangle grown by the radius of the corners.
+Shape inner(const Shape& rect) {
+    return Shape::rect({rect.a.x + rect.r, rect.a.y + rect.r}, {rect.b.x - rect.r, rect.b.y - rect.r});
+}
+}  // namespace
+
 double distance(Vec2 point, const Shape& shape) {
     if (shape.kind == Shape::Kind::Rect) {
-        return pointRect(point, shape);
+        return shape.r > 0 ? std::max(0.0, pointRect(point, inner(shape)) - shape.r) : pointRect(point, shape);
     }
     return std::max(0.0, pointSegmentDistance(point, shape.a, shape.b) - shape.r);
 }
@@ -96,15 +103,16 @@ double distance(const Shape& first, const Shape& second) {
     const bool firstRect = first.kind == Shape::Kind::Rect;
     const bool secondRect = second.kind == Shape::Kind::Rect;
     if (firstRect && secondRect) {
-        const double dx = std::max({second.a.x - first.b.x, 0.0, first.a.x - second.b.x});
-        const double dy = std::max({second.a.y - first.b.y, 0.0, first.a.y - second.b.y});
-        return std::hypot(dx, dy);
+        const Shape one = inner(first), two = inner(second);
+        const double dx = std::max({two.a.x - one.b.x, 0.0, one.a.x - two.b.x});
+        const double dy = std::max({two.a.y - one.b.y, 0.0, one.a.y - two.b.y});
+        return std::max(0.0, std::hypot(dx, dy) - first.r - second.r);
     }
     if (firstRect) {
-        return std::max(0.0, segmentRect(second.a, second.b, first) - second.r);
+        return std::max(0.0, segmentRect(second.a, second.b, inner(first)) - second.r - first.r);
     }
     if (secondRect) {
-        return std::max(0.0, segmentRect(first.a, first.b, second) - first.r);
+        return std::max(0.0, segmentRect(first.a, first.b, inner(second)) - first.r - second.r);
     }
     return std::max(0.0, segmentDistance(first.a, first.b, second.a, second.b) - first.r - second.r);
 }

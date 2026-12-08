@@ -137,7 +137,7 @@ std::string renderSvg(const Board& board, const SvgOptions& options) {
             const Shape& s = item.shape;
             if (s.kind == Shape::Kind::Rect) {
                 svg << "<rect stroke=\"none\" x=\"" << X(s.a.x) << "\" y=\"" << Y(s.b.y) << "\" width=\""
-                    << number((s.b.x - s.a.x) / 1e6) << "\" height=\"" << number((s.b.y - s.a.y) / 1e6) << "\"/>\n";
+                    << number((s.b.x - s.a.x) / 1e6) << "\" height=\"" << number((s.b.y - s.a.y) / 1e6) << "\" rx=\"" << number(s.r / 1e6) << "\"/>\n";
             } else {
                 svg << "<line fill=\"none\" stroke-linecap=\"round\" stroke-width=\"" << number(2 * s.r / 1e6)
                     << "\" x1=\"" << X(s.a.x) << "\" y1=\"" << Y(s.a.y) << "\" x2=\"" << X(s.b.x) << "\" y2=\""
@@ -164,7 +164,7 @@ std::string renderSvg(const Board& board, const SvgOptions& options) {
         }
         if (s.kind == Shape::Kind::Rect) {
             svg << "<rect fill=\"" << colour << "\" x=\"" << X(s.a.x) << "\" y=\"" << Y(s.b.y) << "\" width=\""
-                << number((s.b.x - s.a.x) / 1e6) << "\" height=\"" << number((s.b.y - s.a.y) / 1e6) << "\"/>\n";
+                << number((s.b.x - s.a.x) / 1e6) << "\" height=\"" << number((s.b.y - s.a.y) / 1e6) << "\" rx=\"" << number(s.r / 1e6) << "\"/>\n";
         } else {
             svg << "<line stroke=\"" << colour << "\" stroke-linecap=\"round\" stroke-width=\"" << number(2 * s.r / 1e6)
                 << "\" x1=\"" << X(s.a.x) << "\" y1=\"" << Y(s.a.y) << "\" x2=\"" << X(s.b.x) << "\" y2=\"" << Y(s.b.y)

@@ -38,11 +38,12 @@ Shape padShape(const Footprint& footprint, const Pad& pad) {
     // Rectangles are exact at multiples of 90 degrees. At any other angle the
     // circle around the pad is used, which is never smaller than the pad.
     const double quarter = std::fmod(angle, 180.0);
+    const double corner = pad.shape == PadShape::RoundRect ? std::clamp(pad.cornerRatio, 0.0, 0.5) * std::min(w, h) : 0.0;
     if (std::abs(quarter) < 1e-6 || std::abs(quarter - 180.0) < 1e-6) {
-        return Shape::rect({centre.x - w / 2, centre.y - h / 2}, {centre.x + w / 2, centre.y + h / 2});
+        return Shape::roundRect({centre.x - w / 2, centre.y - h / 2}, {centre.x + w / 2, centre.y + h / 2}, corner);
     }
     if (std::abs(quarter - 90.0) < 1e-6) {
-        return Shape::rect({centre.x - h / 2, centre.y - w / 2}, {centre.x + h / 2, centre.y + w / 2});
+        return Shape::roundRect({centre.x - h / 2, centre.y - w / 2}, {centre.x + h / 2, centre.y + w / 2}, corner);
     }
     return Shape::circle(centre, std::hypot(w, h) / 2);
 }

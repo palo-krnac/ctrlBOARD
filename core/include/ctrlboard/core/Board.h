@@ -14,7 +14,8 @@ namespace ctrlboard::core {
 
 enum class Side { Front, Back };
 enum class PadType { Smd, ThroughHole, Mechanical };  // Mechanical: a hole without copper
-enum class PadShape { Circle, Rect, Oval };
+// RoundRect: a rectangle with round corners, as most surface-mount pads of KiCad's libraries are.
+enum class PadShape { Circle, Rect, Oval, RoundRect };
 
 // A pad of a footprint. Position and rotation are relative to the footprint,
 // as seen from the front of the board with the footprint on the front side.
@@ -27,6 +28,8 @@ struct Pad {
     Coord height = 0;
     double rotation = 0;  // degrees, counter-clockwise
     Coord drill = 0;      // 0 for surface-mount pads
+    // RoundRect: the radius of the corners as a part of the shorter side, 0 to 0.5 (KiCad's roundrect_rratio).
+    double cornerRatio = 0.25;
     int net = 0;          // index into Board::nets, 0 = not connected
 };
 
