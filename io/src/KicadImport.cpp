@@ -684,10 +684,10 @@ void readSymbolBody(const Node& node, SymbolDef& symbol, int unit = 0) {
                 symbol.graphics.push_back({SymbolGraphic::Kind::Line, points[i - 1], points[i], 0, false});
             }
         } else if (kind == "arc" && item.child("start") && item.child("mid") && item.child("end")) {
-            // An arc through three points, drawn as short chords so that it reads as a curve.
-            for (const auto& [from, to] : arcChords(xy(*item.child("start")), xy(*item.child("mid")), xy(*item.child("end")))) {
-                symbol.graphics.push_back({SymbolGraphic::Kind::Line, from, to, 0, false});
-            }
+            // An arc through three points: kept as an arc.
+            const Point from = xy(*item.child("start")), to = xy(*item.child("end"));
+            const Coord bow = arcBow(from, to, xy(*item.child("mid")));
+            if (!(from == to) && bow != 0) symbol.graphics.push_back({SymbolGraphic::Kind::Arc, from, to, bow, false});
         } else if (kind == "pin") {
             SymbolPin pin;
             pin.type = pinTypeFromName(item.value(0));   // (pin input line ...): the first word is the electrical type
@@ -967,9 +967,9 @@ struct SchReader {
             } else if (kind == "circle" && item.child("center") && item.child("radius")) {
                 schematic.drawings.push_back({SymbolGraphic::Kind::Circle, schPoint(*item.child("center")), {}, fromMm(item.child("radius")->number(0)), false});
             } else if (kind == "arc" && item.child("start") && item.child("mid") && item.child("end")) {
-                for (const auto& [from, to] : arcChords(schPoint(*item.child("start")), schPoint(*item.child("mid")), schPoint(*item.child("end")))) {
-                    schematic.drawings.push_back({SymbolGraphic::Kind::Line, from, to, 0, false});
-                }
+                const Point from = schPoint(*item.child("start")), to = schPoint(*item.child("end"));
+                const Coord bow = arcBow(from, to, schPoint(*item.child("mid")));
+                if (!(from == to) && bow != 0) schematic.drawings.push_back({SymbolGraphic::Kind::Arc, from, to, bow, false});
             } else if (kind == "text_box" && item.child("at")) {
                 // The words of a text box are kept as a note; its frame as a drawing.
                 SchText words;

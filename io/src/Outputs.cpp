@@ -279,6 +279,7 @@ SchematicFrame schematicFrame(const Schematic& schematic) {
         for (const SymbolGraphic& graphic : symbol.symbol.graphics) {
             include(symbolPoint(symbol, graphic.a));
             if (graphic.kind != SymbolGraphic::Kind::Circle) include(symbolPoint(symbol, graphic.b));
+            if (graphic.kind == SymbolGraphic::Kind::Arc) include(symbolPoint(symbol, arcMiddle(graphic.a, graphic.b, graphic.radius)));
         }
     }
     for (const SchWire& wire : schematic.wires) {
@@ -287,6 +288,7 @@ SchematicFrame schematicFrame(const Schematic& schematic) {
     }
     for (const SchLabel& label : schematic.labels) include(label.at);
     for (const SymbolGraphic& drawing : schematic.drawings) {
+        if (drawing.kind == SymbolGraphic::Kind::Arc) include(arcMiddle(drawing.a, drawing.b, drawing.radius));
         if (drawing.kind == SymbolGraphic::Kind::Circle) {
             include({drawing.a.x - drawing.radius, drawing.a.y - drawing.radius});
             include({drawing.a.x + drawing.radius, drawing.a.y + drawing.radius});
@@ -390,6 +392,18 @@ std::string renderSchematicSvg(const Schematic& schematic, const DrawingStyle& s
     const double minX = frame.minX, minY = frame.minY, maxX = frame.maxX, maxY = frame.maxY;
     const auto X = [&](Coord x) { return number((static_cast<double>(x) - minX) / 1e6); };
     const auto Y = [&](Coord y) { return number((maxY - static_cast<double>(y)) / 1e6); };
+    // An arc from a to b through m, as the path of a true arc.
+    const auto arcPath = [&](Point a, Point m, Point b) {
+        const double length = std::hypot(static_cast<double>(b.x - a.x), static_cast<double>(b.y - a.y));
+        const Coord bow = arcBow(a, b, m);
+        const double height = std::abs(static_cast<double>(bow));
+        if (length <= 0 || height <= 0) {
+            return "M" + X(a.x) + " " + Y(a.y) + " L" + X(b.x) + " " + Y(b.y);
+        }
+        const std::string radius = number((length * length / 4 + height * height) / (2 * height) / 1e6);
+        return "M" + X(a.x) + " " + Y(a.y) + " A" + radius + " " + radius + " 0 " + (height > length / 2 ? "1 " : "0 ") + (bow > 0 ? "1 " : "0 ") +
+               X(b.x) + " " + Y(b.y);
+    };
     const double width = (maxX - minX) / 1e6;
     const double height = (maxY - minY) / 1e6;
 
@@ -502,6 +516,8 @@ std::string renderSchematicSvg(const Schematic& schematic, const DrawingStyle& s
                 svg << "<rect x=\"" << X(std::min(drawing.a.x, drawing.b.x)) << "\" y=\"" << Y(std::max(drawing.a.y, drawing.b.y)) << "\" width=\""
                     << number(std::abs(static_cast<double>(drawing.b.x - drawing.a.x)) / 1e6) << "\" height=\""
                     << number(std::abs(static_cast<double>(drawing.b.y - drawing.a.y)) / 1e6) << "\"/>\n";
+            } else if (drawing.kind == SymbolGraphic::Kind::Arc) {
+                svg << "<path d=\"" << arcPath(drawing.a, arcMiddle(drawing.a, drawing.b, drawing.radius), drawing.b) << "\"/>\n";
             } else {
                 svg << "<circle cx=\"" << X(drawing.a.x) << "\" cy=\"" << Y(drawing.a.y) << "\" r=\"" << number(static_cast<double>(drawing.radius) / 1e6) << "\"/>\n";
             }
@@ -564,6 +580,8 @@ std::string renderSchematicSvg(const Schematic& schematic, const DrawingStyle& s
                 svg << "<rect" << (graphic.filled ? fill : " fill=\"" + tint + "\"") << " rx=\"0.4\" x=\"" << X(std::min(a.x, b.x)) << "\" y=\""
                     << Y(std::max(a.y, b.y)) << "\" width=\"" << number(toMm(std::abs(b.x - a.x))) << "\" height=\""
                     << number(toMm(std::abs(b.y - a.y))) << "\"/>\n";
+            } else if (graphic.kind == SymbolGraphic::Kind::Arc) {
+                svg << "<path fill=\"none\" d=\"" << arcPath(a, symbolPoint(symbol, arcMiddle(graphic.a, graphic.b, graphic.radius)), b) << "\"/>\n";
             } else {
                 svg << "<circle" << fill << " cx=\"" << X(a.x) << "\" cy=\"" << Y(a.y) << "\" r=\"" << number(toMm(graphic.radius)) << "\"/>\n";
             }

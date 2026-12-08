@@ -31,14 +31,22 @@ struct SymbolPin {
 };
 
 struct SymbolGraphic {
-    enum class Kind { Line, Rect, Circle };
+    enum class Kind { Line, Rect, Circle, Arc };
     Kind kind = Kind::Line;
-    Point a;           // line start, rectangle corner, circle centre
-    Point b;           // line end, opposite rectangle corner
-    Coord radius = 0;  // circle only
+    Point a;           // line start, rectangle corner, circle centre, start of an arc
+    Point b;           // line end, opposite rectangle corner, end of an arc
+    // Circle: its radius. Arc: the height of the bow over the line from a to b, positive when the
+    // arc lies to the left of the way from a to b; more than half that line gives more than half a circle.
+    Coord radius = 0;
     bool filled = false;
     int unit = 0;      // the unit it is drawn in, 0 = every unit
 };
+
+// The middle point of an arc, and the arc as a row of points close enough to read as a curve.
+Point arcMiddle(Point a, Point b, Coord bow);
+std::vector<Point> arcPoints(Point a, Point b, Coord bow);
+// The bow of the arc from a to b that passes through `through`.
+Coord arcBow(Point a, Point b, Point through);
 
 // A symbol of a library: the drawing of one kind of part and its pins.
 struct SymbolDef {

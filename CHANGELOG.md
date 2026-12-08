@@ -4,6 +4,8 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ## Nevydané
 
+- Oblúk je vlastný prvok kresby značky aj kresby na liste (začiatok, koniec, vzopätie): import z KiCadu ho
+  už nedelí na úsečky, kreslí sa ako skutočný oblúk a dá sa pridať v editore knižnice (S-15).
 - Súbor → Tlačiť schému (Ctrl+P): každý list na vlastnú stranu, čierne na bielom, tak veľký, ako strana
   dovolí (S-14).
 - Doska → Aktualizovať schému z dosky (`board_to_sch`): hodnoty, púzdra a jednoznačne spoznané
