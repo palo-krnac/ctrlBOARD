@@ -423,6 +423,8 @@ json schematicJson(const Schematic& schematic) {
         if (symbol.mirror) entry["mirror"] = true;
         if (symbol.doNotPlace) entry["do_not_place"] = true;
         if (!symbol.fields.empty()) entry["fields"] = symbol.fields;
+        if (!(symbol.referenceShift == Point{})) entry["reference_shift"] = point(symbol.referenceShift);
+        if (!(symbol.valueShift == Point{})) entry["value_shift"] = point(symbol.valueShift);
         symbols.push_back(entry);
     }
     json wires = json::array();
@@ -477,6 +479,8 @@ Schematic schematicFrom(const json& j) {
         symbol.rotation = entry.value("rotation", 0);
         symbol.mirror = entry.value("mirror", false);
         symbol.doNotPlace = entry.value("do_not_place", false);
+        if (entry.contains("reference_shift")) symbol.referenceShift = toPoint(entry["reference_shift"]);
+        if (entry.contains("value_shift")) symbol.valueShift = toPoint(entry["value_shift"]);
         if (entry.contains("fields")) symbol.fields = entry["fields"].get<std::map<std::string, std::string>>();
         symbol.symbol = symbolDefFrom(entry.at("symbol"));
         schematic.symbols.push_back(symbol);

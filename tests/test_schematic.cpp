@@ -8,6 +8,7 @@
 #include "ctrlboard/core/BasicLibrary.h"
 #include "ctrlboard/core/Board.h"
 #include "ctrlboard/core/Copper.h"
+#include "ctrlboard/core/SchEdit.h"
 #include "ctrlboard/core/Schematic.h"
 #include "ctrlboard/io/BoardFile.h"
 #include "ctrlboard/io/KicadImport.h"
@@ -641,4 +642,70 @@ TEST_CASE("Parts are numbered: the new ones, or all of them from the top left") 
     changed = annotateSchematic(schematic, true);
     REQUIRE(changed == std::map<std::string, std::string>{{"R2", "R1"}, {"R1", "R2"}});
     REQUIRE(schematic.symbols[1].reference == "R1");
+}
+
+TEST_CASE("Wires stay level and upright when what they hang on is moved") {
+    const Coord g = kSchematicGrid;
+    const auto square = [](const std::vector<SchWire>& wires) {
+        return std::all_of(wires.begin(), wires.end(), [](const SchWire& w) { return w.a.x == w.b.x || w.a.y == w.b.y; });
+    };
+    // A level wire between two pins; the pin on the right goes up: a step in the middle.
+    {
+        const std::vector<SchWire> wires = {{{0, 0}, {4 * g, 0}}};
+        const auto moved = stretchWires(wires, {0}, {{4 * g, 0}}, {{0, 0}}, {0, 2 * g});
+        REQUIRE(moved.size() == 3);
+        CHECK(square(moved));
+        CHECK(moved[0].a == Point{2 * g, 2 * g});
+        CHECK(moved[0].b == Point{4 * g, 2 * g});
+        CHECK(moved[2].b == Point{0, 0});
+        // Along the wire it only gets longer.
+        const auto longer = stretchWires(wires, {0}, {{4 * g, 0}}, {{0, 0}}, {g, 0});
+        REQUIRE(longer.size() == 1);
+        CHECK(longer[0].b == Point{5 * g, 0});
+    }
+    // The far end meets an upright wire: it slides along it and no step is needed.
+    {
+        const std::vector<SchWire> wires = {{{0, 0}, {4 * g, 0}}, {{0, 0}, {0, -3 * g}}};
+        const auto moved = stretchWires(wires, {0, 0}, {{4 * g, 0}}, {{0, -3 * g}}, {0, g});
+        REQUIRE(moved.size() == 2);
+        CHECK(moved[0].a == Point{0, g});
+        CHECK(moved[1].a == Point{0, g});
+        CHECK(moved[1].b == Point{0, -3 * g});
+    }
+    // A wire moved whole takes the ends of its neighbours along and stays joined to a pin it sat on.
+    {
+        const std::vector<SchWire> wires = {{{0, 0}, {4 * g, 0}}, {{4 * g, 0}, {4 * g, 3 * g}}};
+        const auto moved = stretchWires(wires, {1, 0}, {}, {{0, 0}}, {0, -g});
+        CHECK(square(moved));
+        CHECK(moved[0].a == Point{0, -g});
+        CHECK(moved[1].a == Point{4 * g, -g});
+        CHECK(moved[1].b == Point{4 * g, 3 * g});
+        REQUIRE(moved.size() == 3);
+        CHECK(moved[2].a == Point{0, 0});
+        CHECK(moved[2].b == Point{0, -g});
+    }
+    // Tidying: pieces in a line become one wire, empty ones go, the nets stay.
+    Schematic schematic;
+    schematic.wires = {{{0, 0}, {2 * g, 0}}, {{2 * g, 0}, {5 * g, 0}}, {{g, 0}, {g, 0}}, {{5 * g, 0}, {5 * g, 2 * g}}, {{0, g}, {2 * g, g}}};
+    CHECK(tidyWires(schematic));
+    REQUIRE(schematic.wires.size() == 3);
+    CHECK(schematic.wires[0].a == Point{0, 0});
+    CHECK(schematic.wires[0].b == Point{5 * g, 0});
+    CHECK_FALSE(tidyWires(schematic));
+}
+
+TEST_CASE("The reference and the value of a part can be moved and are kept in the file") {
+    Schematic schematic;
+    SchSymbol part = makeSchSymbol(schematic, builtinSymbols().at("R"));
+    part.position = {fromMm(25.4), fromMm(25.4)};
+    const SymbolTexts before = symbolTexts(part);
+    part.referenceShift = {fromMm(2.54), fromMm(-1.27)};
+    const SymbolTexts after = symbolTexts(part);
+    CHECK(after.reference == Point{before.reference.x + fromMm(2.54), before.reference.y - fromMm(1.27)});
+    CHECK(after.value == before.value);
+    Board board;
+    board.schematic.symbols.push_back(part);
+    const Board back = io::readBoard(io::writeBoard(board));
+    CHECK(back.schematic.symbols[0].referenceShift == part.referenceShift);
+    CHECK(back.schematic.symbols[0].valueShift == Point{});
 }
