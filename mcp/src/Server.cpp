@@ -870,7 +870,8 @@ struct Server::Impl {
                        {"items", {{"type", "object"},
                                   {"properties", {{"name", str("Pad name: the pin number, for example 1")},
                                                   {"type", {{"type", "string"}, {"enum", {"smd", "through_hole", "mechanical"}}}},
-                                                  {"shape", {{"type", "string"}, {"enum", {"rect", "circle", "oval"}}}},
+                                                  {"shape", {{"type", "string"}, {"enum", {"rect", "circle", "oval", "roundrect"}}}},
+                                                  {"corner_ratio", {{"type", "number"}, {"description", "roundrect: corner radius as a part of the shorter side, 0 to 0.5 (default 0.25)"}}},
                                                   {"x", num("mm")}, {"y", num("mm")},
                                                   {"width", num("mm")}, {"height", num("mm")},
                                                   {"rotation", num("Degrees")},
@@ -909,7 +910,8 @@ struct Server::Impl {
                     pad.name = entry.contains("name") ? (entry["name"].is_string() ? entry["name"].get<std::string>() : entry["name"].dump()) : "";
                     const std::string type = entry.value("type", "smd"), shape = entry.value("shape", "rect");
                     pad.type = type == "through_hole" ? PadType::ThroughHole : type == "mechanical" ? PadType::Mechanical : PadType::Smd;
-                    pad.shape = shape == "circle" ? PadShape::Circle : shape == "oval" ? PadShape::Oval : PadShape::Rect;
+                    pad.shape = shape == "circle" ? PadShape::Circle : shape == "oval" ? PadShape::Oval : shape == "roundrect" ? PadShape::RoundRect : PadShape::Rect;
+                    pad.cornerRatio = std::clamp(number(entry, "corner_ratio", 0.25), 0.0, 0.5);
                     pad.offset = {fromMm(number(entry, "x")), fromMm(number(entry, "y"))};
                     pad.width = length(entry, "width");
                     pad.height = length(entry, "height");

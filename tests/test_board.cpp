@@ -2,6 +2,7 @@
 
 #include "ctrlboard/core/Arrange.h"
 #include "ctrlboard/core/Copper.h"
+#include "ctrlboard/io/BoardFile.h"
 #include "helpers.h"
 
 using namespace ctrlboard::core;
@@ -88,4 +89,33 @@ TEST_CASE("An array repeats a footprint with new references and no nets") {
     REQUIRE(board.footprints[made[4]].pads[0].net == 0);
     REQUIRE(board.footprints[0].pads[0].net == 1);
     REQUIRE_THROWS(arrayFootprint(board, 0, 0, 1, 0, 0));
+}
+
+TEST_CASE("A pad can be a rectangle with round corners") {
+    Footprint part;
+    Pad pad;
+    pad.name = "1";
+    pad.shape = PadShape::RoundRect;
+    pad.width = fromMm(2);
+    pad.height = fromMm(1);
+    pad.cornerRatio = 0.25;  // corners of 0.25 mm
+    part.pads.push_back(pad);
+    const Shape shape = padShape(part, part.pads[0]);
+    CHECK(shape.kind == Shape::Kind::Rect);
+    CHECK(shape.r == 250'000.0);
+    // Its box is that of the plain rectangle; the very corner is cut away.
+    CHECK(shape.max().x == 1'000'000.0);
+    const Vec2 corner = {1'000'000.0, 500'000.0};
+    CHECK(distance(corner, shape) > 100'000.0);
+    CHECK(distance(corner, Shape::rect(shape.a, shape.b)) == 0.0);
+    CHECK(distance(Vec2{1'000'000.0, 0.0}, shape) == 0.0);  // the middle of the side is copper
+    // Two such pads corner to corner are farther apart than their boxes.
+    const Shape other = Shape::roundRect({1'100'000.0, 600'000.0}, {3'100'000.0, 1'600'000.0}, 250'000.0);
+    CHECK(distance(shape, other) > distance(Shape::rect(shape.a, shape.b), Shape::rect(other.a, other.b)));
+    // Kept in the file.
+    Board board;
+    board.footprints.push_back(part);
+    const Board back = ctrlboard::io::readBoard(ctrlboard::io::writeBoard(board));
+    CHECK(back.footprints[0].pads[0].shape == PadShape::RoundRect);
+    CHECK(back.footprints[0].pads[0].cornerRatio == 0.25);
 }
