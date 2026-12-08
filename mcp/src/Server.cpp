@@ -2413,6 +2413,15 @@ struct Server::Impl {
                             {"not_in_schematic", report.notInNetlist}, {"schematic_problems", problems}};
             }});
 
+        add("board_to_sch", {"Take what was changed on the board back into the schematic: values and footprints of the parts, "
+                             "and a reference changed on the board when the part can be told for sure. Nothing is added "
+                             "to the schematic or removed from it.",
+            json::object(), {}, true, [this](const json&) {
+                const io::SchematicUpdateReport report = io::updateSchematicFromBoard(board);
+                return json{{"values", report.values}, {"footprints", report.footprints}, {"references", report.references},
+                            {"not_in_schematic", report.unknown}};
+            }});
+
         add("render_schematic_svg", {"A picture of the schematic as SVG. Returns the SVG text, or writes it to a file.",
             {{"path", str("File to write. Leave out to get the SVG text back.")},
              {"colours", {{"type", "string"}, {"enum", {"ctrlboard", "classic"}}, {"description", "Colours of the picture. Default ctrlboard."}}},

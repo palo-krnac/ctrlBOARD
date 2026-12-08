@@ -533,6 +533,36 @@ TEST_CASE("KiCad symbols are imported with their pins and drawing") {
     REQUIRE_THROWS(io::importKicadSymbols("(kicad_pcb)"));
 }
 
+TEST_CASE("What was changed on the board goes back into the schematic") {
+    Board board;
+    board.setRectangularOutline(fromMm(30), fromMm(20));
+    board.schematic.symbols = {part("R", "R1", 0, 0), part("R", "R2", 0, -7.62), part("R", "R3", 10.16, 0), part("GND", "#PWR1", 0, -11.43)};
+    board.schematic.symbols[0].value = "10k";
+    board.schematic.symbols[1].value = "4k7";
+    board.schematic.symbols[2].value = "1k";
+    const std::map<std::string, Footprint> library = {{"R_0603", test::chip("", 0, 0)}};
+    io::applyNetlist(board, io::schematicNetlist(board.schematic), library);
+    REQUIRE(board.footprints.size() == 3);
+    REQUIRE(io::updateSchematicFromBoard(board).changes() == 0);
+
+    board.footprints[board.findFootprint("R1")].value = "22k";
+    board.footprints[board.findFootprint("R2")].name = "R_0402";
+    board.footprints[board.findFootprint("R3")].reference = "R9";  // renumbered on the board
+    Footprint extra = board.footprints[0];
+    extra.reference = "J1";
+    extra.value = "header";
+    board.footprints.push_back(extra);
+    const io::SchematicUpdateReport report = io::updateSchematicFromBoard(board);
+    REQUIRE(report.values == std::vector<std::string>{"R1: value 10k -> 22k"});
+    REQUIRE(report.footprints.size() == 1);
+    REQUIRE(report.references == std::vector<std::string>{"R3 -> R9"});
+    REQUIRE(report.unknown == std::vector<std::string>{"J1"});
+    REQUIRE(board.schematic.symbols[0].value == "22k");
+    REQUIRE(board.schematic.symbols[1].footprint == "R_0402");
+    REQUIRE(board.schematic.symbols[2].reference == "R9");
+    REQUIRE(io::updateSchematicFromBoard(board).changes() == 0);
+}
+
 TEST_CASE("The schematic becomes parts and nets on the board") {
     Board board;
     board.setRectangularOutline(fromMm(30), fromMm(20));

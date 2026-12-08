@@ -4,6 +4,8 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ## Nevydané
 
+- Doska → Aktualizovať schému z dosky (`board_to_sch`): hodnoty, púzdra a jednoznačne spoznané
+  premenované označenia sa prenesú z dosky späť do schémy (S-13).
 - Hľadať a nahradiť v schéme (Úpravy, Ctrl+F): označenia, hodnoty, názvy sietí a poznámky na všetkých
   listoch; riadok zoznamu ukáže nájdené na jeho liste. Cez MCP `sch_find` (S-12).
 - Rohová pečiatka: obrázok (logo) zo súboru PNG, JPEG alebo SVG – tretia tabuľka v okne List a rám;

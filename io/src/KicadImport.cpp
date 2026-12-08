@@ -14,6 +14,7 @@
 #include <sstream>
 #include <fstream>
 #include <filesystem>
+#include <functional>
 #include <cctype>
 #include <cstdlib>
 #include <stdexcept>
@@ -478,6 +479,63 @@ Netlist readKicadNetlist(const std::string& text) {
         }
     }
     return netlist;
+}
+
+SchematicUpdateReport updateSchematicFromBoard(Board& board) {
+    SchematicUpdateReport report;
+    // Every part of the schematic, on whatever sheet; the units of one part share a reference.
+    std::map<std::string, std::vector<SchSymbol*>> parts;
+    const std::function<void(Schematic&)> gather = [&](Schematic& sheet) {
+        for (SchSymbol& symbol : sheet.symbols) {
+            if (!symbol.reference.empty() && symbol.reference.front() != '#' && !symbol.symbol.power) parts[symbol.reference].push_back(&symbol);
+        }
+        for (Schematic& child : sheet.children) gather(child);
+    };
+    gather(board.schematic);
+    std::map<std::string, const Footprint*> placed;
+    for (const Footprint& footprint : board.footprints) placed[footprint.reference] = &footprint;
+
+    // References changed on the board: a part of the board the schematic does not know, and exactly one
+    // part of the schematic that is not on the board and has the same value and footprint.
+    for (const Footprint& footprint : board.footprints) {
+        if (parts.count(footprint.reference)) continue;
+        std::string from;
+        int candidates = 0;
+        for (const auto& [reference, symbols] : parts) {
+            if (!placed.count(reference) && symbols.front()->value == footprint.value && symbols.front()->footprint == footprint.name) {
+                from = reference;
+                ++candidates;
+            }
+        }
+        int twins = 0;  // other unknown parts of the board that look the same: then nothing is sure
+        for (const Footprint& other : board.footprints) {
+            twins += !parts.count(other.reference) && other.value == footprint.value && other.name == footprint.name;
+        }
+        if (candidates == 1 && twins == 1) {
+            for (SchSymbol* symbol : parts[from]) symbol->reference = footprint.reference;
+            parts[footprint.reference] = parts[from];
+            parts.erase(from);
+            report.references.push_back(from + " -> " + footprint.reference);
+        } else {
+            report.unknown.push_back(footprint.reference);
+        }
+    }
+    for (const Footprint& footprint : board.footprints) {
+        const auto found = parts.find(footprint.reference);
+        if (found == parts.end()) continue;
+        const SchSymbol& first = *found->second.front();
+        if (first.value != footprint.value) {
+            report.values.push_back(footprint.reference + ": value " + first.value + " -> " + footprint.value);
+        }
+        if (first.footprint != footprint.name && !footprint.name.empty()) {
+            report.footprints.push_back(footprint.reference + ": footprint " + first.footprint + " -> " + footprint.name);
+        }
+        for (SchSymbol* symbol : found->second) {
+            symbol->value = footprint.value;
+            if (!footprint.name.empty()) symbol->footprint = footprint.name;
+        }
+    }
+    return report;
 }
 
 NetlistReport applyNetlist(Board& board, const Netlist& netlist, const std::map<std::string, Footprint>& library) {
