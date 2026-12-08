@@ -212,6 +212,8 @@ Zatiaľ nič z tohto nie je hotové, pokiaľ to nie je výslovne napísané.
 
 ## 10a. Porovnanie s funkciami KiCadu (7. 12. 2026)
 
+Všetko rozrobené, obmedzené a neoverené je v jednom zozname: [OTVORENE.md](OTVORENE.md).
+
 Zoznam toho, čo má KiCad (editor schém, editor dosiek, knižnice, výstupy), a stav v ctrlBOARDe. Chýbajúce veci sa
 dopĺňajú v poradí uvedenom pod tabuľkou. Stav je odhad podľa toho, čo je v programe k tomuto dňu; nie je to výsledok
 testu funkciu po funkcii.
@@ -254,7 +256,7 @@ testu funkciu po funkcii.
 
 Poradie dopĺňania: ~~1. zarovnanie, pole a zamknutie súčiastok~~ (hotové); ~~2. PDF schémy a dosky~~ (hotové); ~~3. tepelné mostíky a slzy~~ (hotové);
 ~~4. zakázané oblasti~~ (hotové pre meď); ~~5. ERC s typmi vývodov a automatické číslovanie~~ (hotové); ~~6. súčiastky s viacerými jednotkami~~ (hotové);
-~~7. import projektov KiCadu~~ (hotové); 8. interaktívny router (obchádzanie hotové, odtláčanie ostáva); 9. diferenciálne páry a dĺžky; 10. skladba vrstiev a slepé prekovy;
+~~7. import projektov KiCadu~~ (hotové); 8. interaktívny router (obchádzanie hotové, odtláčanie ostáva); 9. diferenciálne páry a dĺžky (dĺžky sietí, rozpoznanie párov, kontrola rozdielu a meander hotové; spoločné vedenie páru ostáva); 10. skladba vrstiev a slepé prekovy;
 11. export STEP; 12. IPC-2581 a ODB++; 13. simulácia.
 
 ## 11. Známe obmedzenia

@@ -798,3 +798,19 @@ TEST_CASE("A part of several units is placed unit by unit under one reference") 
     CHECK(back.schematic.symbols[1].symbol.pins[0].unit == 2);
     CHECK(io::renderSchematicSvg(schematic).find(">U1B<") != std::string::npos);
 }
+
+TEST_CASE("A pin that must stay open is not reported as unconnected") {
+    Schematic schematic;
+    SymbolDef chip = makeBoxSymbol("CHIP", "U", {{"1", "IN", "left"}, {"2", "NC", "right"}});
+    chip.pins[1].type = PinType::NoConnect;
+    SchSymbol part = makeSchSymbol(schematic, chip);
+    part.footprint = "X";
+    schematic.symbols.push_back(part);
+    int open = 0;
+    std::string which;
+    for (const SchProblem& problem : findSchematicNets(schematic).problems) {
+        if (problem.type == "unconnected_pin") ++open, which = problem.message;
+    }
+    CHECK(open == 1);
+    CHECK(which.find("U1.1") != std::string::npos);
+}

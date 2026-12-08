@@ -1,0 +1,89 @@
+#include "ctrlboard/route/Tune.h"
+
+#include <algorithm>
+#include <cmath>
+#include <vector>
+
+#include "ctrlboard/core/Length.h"
+#include "ctrlboard/route/Walk.h"
+
+namespace ctrlboard::route {
+
+using core::Coord;
+using core::Point;
+
+TuneResult tuneLength(core::Board& board, int index, Coord target, Coord amplitude, Coord spacing) {
+    TuneResult result;
+    if (index < 0 || index >= static_cast<int>(board.tracks.size())) {
+        result.reason = "there is no such track";
+        return result;
+    }
+    const core::Track track = board.tracks[static_cast<std::size_t>(index)];
+    const double now = core::netLength(board, track.net);
+    result.lengthMm = now / 1e6;
+    const double extra = static_cast<double>(target) - now;
+    if (extra < 1'000) {
+        result.reason = "the net is as long as asked for already";
+        return result;
+    }
+    const double dx = static_cast<double>(track.b.x - track.a.x), dy = static_cast<double>(track.b.y - track.a.y);
+    const double length = std::hypot(dx, dy);
+    const double gap = static_cast<double>(spacing > 0 ? spacing : std::max<Coord>(3 * track.width, track.width + 2 * board.clearanceOf(track.net)));
+    const double high = static_cast<double>(std::max<Coord>(amplitude, track.width));
+    // Each bump stands on a piece of the track one gap long, with a gap before the next, and adds twice its height.
+    const int bumps = static_cast<int>(std::ceil(extra / (2 * high)));
+    const double needed = (2 * bumps + 1) * gap;
+    if (length < needed) {
+        const int room = std::max(0, static_cast<int>((length / gap - 1) / 2));
+        result.reason = "the track is too short for the meander: it holds " + std::to_string(room) + " bumps, which adds " +
+                        std::to_string(room * 2 * high / 1e6).substr(0, 5) + " mm at most; pick a longer track or a larger height";
+        return result;
+    }
+    const double height = extra / (2 * bumps);
+    const double ux = dx / length, uy = dy / length;
+    const auto build = [&](double side) {
+        // side: +1 to the left of the direction of the track, -1 to the right.
+        const double nx = -uy * side, ny = ux * side;
+        const double first = (length - needed) / 2 + gap;
+        std::vector<Point> path = {track.a};
+        const auto put = [&](double along, double up) {
+            path.push_back({track.a.x + static_cast<Coord>(std::llround(ux * along + nx * up)), track.a.y + static_cast<Coord>(std::llround(uy * along + ny * up))});
+        };
+        for (int i = 0; i < bumps; ++i) {
+            const double start = first + i * 2 * gap;
+            put(start, 0);
+            put(start, height);
+            put(start + gap, height);
+            put(start + gap, 0);
+        }
+        path.push_back(track.b);
+        return path;
+    };
+    // The side that has room; the track itself is taken out while its replacement is looked at.
+    core::Board without = board;
+    without.tracks.erase(without.tracks.begin() + index);
+    for (const double side : {1.0, -1.0}) {
+        const std::vector<Point> path = build(side);
+        bool clear = true;
+        for (std::size_t i = 1; i < path.size() && clear; ++i) {
+            clear = path[i - 1] == path[i] || trackIsClear(without, track.net, track.layer, path[i - 1], path[i]);
+        }
+        if (!clear) continue;
+        core::Track piece = track;
+        board.tracks.erase(board.tracks.begin() + index);
+        for (std::size_t i = 1; i < path.size(); ++i) {
+            if (path[i - 1] == path[i]) continue;
+            piece.a = path[i - 1];
+            piece.b = path[i];
+            board.tracks.push_back(piece);
+        }
+        result.done = true;
+        result.bumps = bumps;
+        result.lengthMm = core::netLength(board, track.net) / 1e6;
+        return result;
+    }
+    result.reason = "there is no room for the meander on either side of the track";
+    return result;
+}
+
+}  // namespace ctrlboard::route
