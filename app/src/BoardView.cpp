@@ -264,8 +264,73 @@ void BoardView::select(Selection selection) {
         m_sceneStale = m_frameStale = true;
     }
     m_selection = selection;
+    m_group.clear();
+    if (selection.kind == Selection::Kind::Footprint) {
+        m_group.push_back(selection.index);
+    }
     emit selectionChanged();
     update();
+}
+
+void BoardView::selectFootprints(std::vector<int> indices) {
+    const int count = static_cast<int>(m_session.board.footprints.size());
+    std::vector<int> group;
+    for (int index : indices) {
+        if (index >= 0 && index < count && std::find(group.begin(), group.end(), index) == group.end()) {
+            group.push_back(index);
+        }
+    }
+    m_selection = group.empty() ? Selection{} : Selection{Selection::Kind::Footprint, group.front()};
+    m_group = std::move(group);
+    m_sceneStale = m_frameStale = true;
+    emit selectionChanged();
+    update();
+}
+
+void BoardView::alignSelected(Align align) {
+    if (m_group.size() < 2) {
+        return;
+    }
+    m_session.checkpoint();
+    alignFootprints(m_session.board, m_group, align);
+    emit selectionChanged();
+    finishEdit();
+}
+
+void BoardView::distributeSelected(bool horizontal) {
+    if (m_group.size() < 3) {
+        return;
+    }
+    m_session.checkpoint();
+    distributeFootprints(m_session.board, m_group, horizontal);
+    emit selectionChanged();
+    finishEdit();
+}
+
+void BoardView::toggleLockSelected() {
+    if (m_group.empty()) {
+        return;
+    }
+    Board& board = m_session.board;
+    // Anything unlocked among them: lock all. All locked: unlock all.
+    const bool lock = std::any_of(m_group.begin(), m_group.end(), [&](int index) { return !board.footprints[index].locked; });
+    m_session.checkpoint();
+    for (int index : m_group) {
+        board.footprints[index].locked = lock;
+    }
+    emit selectionChanged();
+    finishEdit();
+}
+
+void BoardView::arraySelected(int columns, int rows, double dxMm, double dyMm) {
+    if (m_selection.kind != Selection::Kind::Footprint) {
+        return;
+    }
+    m_session.checkpoint();
+    std::vector<int> made = arrayFootprint(m_session.board, m_selection.index, columns, rows, fromMm(dxMm), fromMm(dyMm));
+    made.insert(made.begin(), m_selection.index);
+    finishEdit();
+    selectFootprints(made);
 }
 
 void BoardView::setHighlightedNet(int net) {
@@ -287,8 +352,14 @@ void BoardView::boardChanged() {
                       : m_selection.kind == Selection::Kind::Dimension ? static_cast<int>(board.dimensions.size())
                                                                      : 0;
     m_sceneStale = m_frameStale = true;
+    const std::size_t before = m_group.size();
+    m_group.erase(std::remove_if(m_group.begin(), m_group.end(), [&](int index) { return index >= static_cast<int>(board.footprints.size()); }),
+                  m_group.end());
     if (m_selection.index >= count) {
         m_selection = {};
+        m_group.clear();
+        emit selectionChanged();
+    } else if (m_group.size() != before) {
         emit selectionChanged();
     }
     if (m_highlightedNet >= static_cast<int>(board.nets.size())) {
@@ -430,12 +501,49 @@ void BoardView::mousePressEvent(QMouseEvent* event) {
         routeClick(point);
         return;
     }
-    select(hit(point));
+    const Selection under = hit(point);
+    const bool shift = event->modifiers().testFlag(Qt::ShiftModifier);
+    if (under.kind == Selection::Kind::None) {
+        // On empty board a frame is drawn; with Shift it adds to what is selected.
+        if (!shift) {
+            select({});
+        }
+        m_banding = true;
+        m_bandAdds = shift;
+        m_bandFrom = m_bandTo = event->pos();
+        return;
+    }
+    if (under.kind == Selection::Kind::Footprint && shift) {
+        // Shift adds a footprint to the selection or takes it out.
+        std::vector<int> group = m_group;
+        const auto found = std::find(group.begin(), group.end(), under.index);
+        if (found == group.end()) {
+            group.insert(group.begin(), under.index);
+        } else {
+            group.erase(found);
+        }
+        selectFootprints(group);
+        return;
+    }
+    const bool inGroup = under.kind == Selection::Kind::Footprint && std::find(m_group.begin(), m_group.end(), under.index) != m_group.end();
+    if (inGroup && m_group.size() > 1) {
+        // One of several selected: it becomes the first, the others stay selected and move with it.
+        std::vector<int> group = m_group;
+        group.erase(std::find(group.begin(), group.end(), under.index));
+        group.insert(group.begin(), under.index);
+        selectFootprints(group);
+    } else {
+        select(under);
+    }
     if (m_selection.kind == Selection::Kind::Footprint) {
         m_dragging = true;
         m_dragMoved = false;
         m_dragFrom = event->pos();
         m_dragOrigin = m_session.board.footprints[m_selection.index].position;
+        m_groupOrigin.clear();
+        for (int index : m_group) {
+            m_groupOrigin.push_back(m_session.board.footprints[index].position);
+        }
     }
 }
 
@@ -465,9 +573,21 @@ void BoardView::mouseMoveEvent(QMouseEvent* event) {
             m_session.checkpoint();
             m_dragMoved = true;
         }
-        m_session.board.footprints[m_selection.index].position =
-            snapped({m_dragOrigin.x + fromMm(delta.x() / m_scale), m_dragOrigin.y - fromMm(delta.y() / m_scale)});
+        // The one under the mouse snaps to the grid; the others keep their place relative to it. Locked ones stay.
+        const Point to = snapped({m_dragOrigin.x + fromMm(delta.x() / m_scale), m_dragOrigin.y - fromMm(delta.y() / m_scale)});
+        const Point shift{to.x - m_dragOrigin.x, to.y - m_dragOrigin.y};
+        for (std::size_t i = 0; i < m_group.size() && i < m_groupOrigin.size(); ++i) {
+            Footprint& footprint = m_session.board.footprints[m_group[i]];
+            if (!footprint.locked) {
+                footprint.position = {m_groupOrigin[i].x + shift.x, m_groupOrigin[i].y + shift.y};
+            }
+        }
         emit selectionChanged();
+        update();
+        return;
+    }
+    if (m_banding) {
+        m_bandTo = event->pos();
         update();
         return;
     }
@@ -488,6 +608,25 @@ void BoardView::mouseReleaseEvent(QMouseEvent* event) {
         if (m_dragMoved) {
             finishEdit();
         }
+    }
+    if (event->button() == Qt::LeftButton && m_banding) {
+        m_banding = false;
+        const QRect frame = QRect(m_bandFrom, m_bandTo).normalized();
+        if (frame.width() > 3 || frame.height() > 3) {
+            // Every footprint whose pads the frame touches.
+            const Point a = toBoard(frame.topLeft()), b = toBoard(frame.bottomRight());
+            const QRectF area(QPointF(std::min(a.x, b.x), std::min(a.y, b.y)), QPointF(std::max(a.x, b.x), std::max(a.y, b.y)));
+            std::vector<int> group = m_bandAdds ? m_group : std::vector<int>{};
+            const Board& board = m_session.board;
+            for (int f = 0; f < static_cast<int>(board.footprints.size()); ++f) {
+                const bool front = board.footprints[f].side == Side::Front;
+                if (layerVisible(front ? 0 : board.copperLayers - 1) && padBox(board.footprints[f]).intersects(area)) {
+                    group.push_back(f);
+                }
+            }
+            selectFootprints(group);
+        }
+        update();
     }
 }
 
@@ -538,8 +677,12 @@ void BoardView::rotateSelected() {
         return;
     }
     m_session.checkpoint();
-    Footprint& footprint = m_session.board.footprints[m_selection.index];
-    footprint.rotation = std::fmod(footprint.rotation + 90.0, 360.0);
+    for (int index : m_group) {
+        Footprint& footprint = m_session.board.footprints[index];
+        if (!footprint.locked) {
+            footprint.rotation = std::fmod(footprint.rotation + 90.0, 360.0);
+        }
+    }
     emit selectionChanged();
     finishEdit();
 }
@@ -549,8 +692,12 @@ void BoardView::flipSelected() {
         return;
     }
     m_session.checkpoint();
-    Footprint& footprint = m_session.board.footprints[m_selection.index];
-    footprint.side = footprint.side == Side::Front ? Side::Back : Side::Front;
+    for (int index : m_group) {
+        Footprint& footprint = m_session.board.footprints[index];
+        if (!footprint.locked) {
+            footprint.side = footprint.side == Side::Front ? Side::Back : Side::Front;
+        }
+    }
     emit selectionChanged();
     finishEdit();
 }
@@ -562,7 +709,14 @@ void BoardView::deleteSelected() {
     }
     m_session.checkpoint();
     if (m_selection.kind == Selection::Kind::Footprint) {
-        board.footprints.erase(board.footprints.begin() + m_selection.index);
+        // From the highest index down, so that the others keep theirs. Locked ones stay.
+        std::vector<int> group = m_group;
+        std::sort(group.rbegin(), group.rend());
+        for (int index : group) {
+            if (!board.footprints[index].locked) {
+                board.footprints.erase(board.footprints.begin() + index);
+            }
+        }
     } else if (m_selection.kind == Selection::Kind::Track) {
         board.tracks.erase(board.tracks.begin() + m_selection.index);
     } else if (m_selection.kind == Selection::Kind::Part) {
@@ -573,6 +727,7 @@ void BoardView::deleteSelected() {
         board.vias.erase(board.vias.begin() + m_selection.index);
     }
     m_selection = {};
+    m_group.clear();
     emit selectionChanged();
     finishEdit();
 }
@@ -790,11 +945,22 @@ void BoardView::paintEvent(QPaintEvent*) {
     QPen marker(Qt::white, 0);
     painter.setBrush(Qt::NoBrush);
     if (m_selection.kind == Selection::Kind::Footprint && m_selection.index < static_cast<int>(board.footprints.size())) {
-        const QRectF box = padBox(board.footprints[m_selection.index]);
         const double grow = 0.25;
-        painter.setPen(marker);
-        painter.drawRect(QRectF(box.left() / 1e6 - grow, box.top() / 1e6 - grow, box.width() / 1e6 + 2 * grow,
-                                box.height() / 1e6 + 2 * grow));
+        for (int index : m_group) {
+            if (index >= static_cast<int>(board.footprints.size())) {
+                continue;
+            }
+            // A locked footprint has a dashed frame.
+            QPen pen = marker;
+            if (board.footprints[index].locked) {
+                pen.setStyle(Qt::DashLine);
+                pen.setColor(QColor(255, 190, 80));
+            }
+            const QRectF box = padBox(board.footprints[index]);
+            painter.setPen(pen);
+            painter.drawRect(QRectF(box.left() / 1e6 - grow, box.top() / 1e6 - grow, box.width() / 1e6 + 2 * grow,
+                                    box.height() / 1e6 + 2 * grow));
+        }
     } else if (m_selection.kind == Selection::Kind::Track && m_selection.index < static_cast<int>(board.tracks.size())) {
         const Track& track = board.tracks[m_selection.index];
         QPen pen(QColor(255, 255, 255, 200), toMm(track.width), Qt::SolidLine, Qt::RoundCap);
@@ -844,6 +1010,11 @@ void BoardView::paintEvent(QPaintEvent*) {
     painter.setBrush(Qt::NoBrush);
     for (Point point : m_markers) {
         painter.drawEllipse(toScreen(point), 9, 9);
+    }
+    if (m_banding) {
+        painter.setPen(QPen(QColor(255, 255, 255, 200), 1, Qt::DashLine));
+        painter.setBrush(QColor(255, 255, 255, 30));
+        painter.drawRect(QRect(m_bandFrom, m_bandTo).normalized());
     }
 }
 
