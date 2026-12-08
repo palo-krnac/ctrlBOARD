@@ -579,5 +579,10 @@
  "All As They Came": "Všetky pôvodné",
  "%1: %2 and %3": "%1: %2 a %3",
  "The same keys twice — ": "Rovnaké klávesy dvakrát — ",
- "3D: the middle button turns the view, with Ctrl or the right button it slides, with Shift it zooms; the wheel zooms. Drag a part to move it, double-click a dimension to give it a value.": "3D: stredné tlačidlo otáča pohľad, s Ctrl alebo pravým tlačidlom ho posúva, so Shift približuje; koliesko približuje. Ťahaním sa súčiastka posunie, dvojklik na kótu jej dá hodnotu."
+ "3D: the middle button turns the view, with Ctrl or the right button it slides, with Shift it zooms; the wheel zooms. Drag a part to move it, double-click a dimension to give it a value.": "3D: stredné tlačidlo otáča pohľad, s Ctrl alebo pravým tlačidlom ho posúva, so Shift približuje; koliesko približuje. Ťahaním sa súčiastka posunie, dvojklik na kótu jej dá hodnotu.",
+ "Schematic in Its Own Window": "Schéma vo vlastnom okne",
+ "Board in Its Own Window": "Doska vo vlastnom okne",
+ "Library in Its Own Window": "Knižnica vo vlastnom okne",
+ "3D in Its Own Window": "3D vo vlastnom okne",
+ "All Windows Back into One": "Všetky okná späť do jedného"
 }

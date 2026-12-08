@@ -18,6 +18,7 @@
 
 #include <QDirIterator>
 #include <QScreen>
+#include <QWindow>
 #include <QSettings>
 #include <QPainter>
 #include <QPageSize>
@@ -185,8 +186,13 @@ MainWindow::MainWindow() {
     // The library editor has its own lists and tables: the panels of the board make room for it.
     connect(m_tabs, &QTabWidget::currentChanged, this, [this] {
         for (QDockWidget* panel : findChildren<QDockWidget*>()) {
-            panel->setVisible(!onLibrary());
+            panel->setVisible(m_tabs->currentWidget() != m_library);
         }
+    });
+    // Another window of the program is worked in: the tools and the properties are those of its page.
+    connect(qApp, &QGuiApplication::focusWindowChanged, this, [this, showTool] {
+        showTool();
+        refreshProperties();
     });
     showTool();
     connect(m_schematic, &SchematicView::hint, this, [this](const QString& text) { statusBar()->showMessage(text); });
@@ -239,6 +245,7 @@ MainWindow::MainWindow() {
 void MainWindow::applySettings() {
     const Settings settings = Settings::load();
     m_view->setNavigation(settings);
+    if (m_view3dWindow) m_view3dWindow->setNavigation(settings);
     m_schematic->setWheel(settings.wheelStep, settings.invertWheel, settings.zoomToCursor);
     for (QAction* action : findChildren<QAction*>()) {
         if (!action->objectName().startsWith(QStringLiteral("cmd:"))) continue;
@@ -442,10 +449,10 @@ void MainWindow::editLibraryFolders() {
     readLibraries();
 }
 
-void MainWindow::showSchematic() { m_tabs->setCurrentWidget(m_schematicPage); }
+void MainWindow::showSchematic() { showPage(m_schematicPage); }
 
 void MainWindow::showLibrary(const QString& name) {
-    m_tabs->setCurrentWidget(m_library);
+    showPage(m_library);
     if (!m_library->open(name)) {
         m_library->setKind(LibraryEditor::Kind::Symbol);
         m_library->open(name);
@@ -714,12 +721,12 @@ void MainWindow::buildActions() {
     });
     // One button turns the board into a solid thing and back.
     m_view3d = add(view, bar, "cube", QT_TR_NOOP("3D"), QKeySequence(Qt::Key_3), [this] {
-        m_tabs->setCurrentWidget(m_boardPage);
+        showPage(m_boardPage);
         m_view->set3d(m_view3d->isChecked());
     });
     m_view3d->setCheckable(true);
     add(view, nullptr, "", QT_TR_NOOP("2D"), QKeySequence(Qt::Key_2), [this] {
-        m_tabs->setCurrentWidget(m_boardPage);
+        showPage(m_boardPage);
         m_view->set3d(false);
     });
     // The grid of the board: its step, as KiCad offers them, and whether it is drawn.
@@ -752,6 +759,18 @@ void MainWindow::buildActions() {
             });
         }
     }
+    view->addSeparator();
+    // For several monitors: the schematic on one, the board on another, the 3D picture on a third.
+    add(view, nullptr, "", QT_TR_NOOP("Schematic in Its Own Window"), {}, [this] { detachPage(m_schematicPage); });
+    add(view, nullptr, "", QT_TR_NOOP("Board in Its Own Window"), {}, [this] { detachPage(m_boardPage); });
+    add(view, nullptr, "", QT_TR_NOOP("Library in Its Own Window"), {}, [this] { detachPage(m_library); });
+    add(view, nullptr, "", QT_TR_NOOP("3D in Its Own Window"), QKeySequence(Qt::SHIFT | Qt::Key_3), [this] { open3dWindow(); });
+    add(view, nullptr, "", QT_TR_NOOP("All Windows Back into One"), {}, [this] {
+        for (QWidget* page : {m_boardPage, static_cast<QWidget*>(m_schematicPage), static_cast<QWidget*>(m_library)}) attachPage(page);
+        if (m_view3dWindow) m_view3dWindow->hide();
+        m_tabs->setCurrentWidget(m_boardPage);
+    });
+    view->addSeparator();
     add(view, nullptr, "settings", QT_TR_NOOP("Appearance..."), {}, [this] { editAppearance(); });
 
     QMenu* solid = menuBar()->addMenu(tr("3D"));
@@ -759,7 +778,7 @@ void MainWindow::buildActions() {
     add(solid, nullptr, "", QT_TR_NOOP("Insert Model (STEP, STL)..."), {}, [this] { insertStl(); });
     // Two clicks in the 3D view: from what, to what.
     add(solid, bar, "dimensions", QT_TR_NOOP("Dimension"), QKeySequence(Qt::Key_D), [this] {
-        m_tabs->setCurrentWidget(m_boardPage);
+        showPage(m_boardPage);
         m_view->setTool(BoardView::Tool::Dimension);
         m_view->setFocus();
     });
@@ -949,6 +968,9 @@ void MainWindow::buildPanels() {
 
 void MainWindow::sessionChanged() {
     m_view->boardChanged();
+    if (m_view3dWindow && m_view3dWindow->isVisible()) {
+        m_view3dWindow->boardChanged();
+    }
     m_schematic->refresh();
     m_library->refreshList();
     refreshLayers();
@@ -1485,7 +1507,7 @@ void MainWindow::updateBoardFromSchematic() {
         core::fillZones(m_session.board);
     }
     m_session.notify();
-    m_tabs->setCurrentWidget(m_boardPage);
+    showPage(m_boardPage);
     m_view->fit();
     QStringList lines;
     for (const std::string& line : report.missing) {
@@ -1862,7 +1884,123 @@ void MainWindow::exportFabrication() {
 
 // ---- drawing the schematic --------------------------------------------------------
 
-bool MainWindow::onSchematic() const { return m_tabs->currentWidget() == m_schematicPage; }
+// A page is "on" when it is the tab shown in the main window, or, taken out into a window of its own, when that window is the one worked in.
+bool MainWindow::pageActive(const QWidget* page) const {
+    if (m_tabs->indexOf(const_cast<QWidget*>(page)) < 0) {
+        return page->isActiveWindow();
+    }
+    return m_tabs->currentWidget() == page && !(m_schematicPage->isWindow() && m_schematicPage->isActiveWindow()) &&
+           !(m_library->isWindow() && m_library->isActiveWindow()) && !(m_boardPage->isWindow() && m_boardPage->isActiveWindow());
+}
+
+void MainWindow::showPage(QWidget* page) {
+    if (m_tabs->indexOf(page) >= 0) {
+        m_tabs->setCurrentWidget(page);
+    } else {
+        page->raise();
+        page->activateWindow();
+    }
+}
+
+// Takes a page out of the tabs into a window of its own, for another monitor. Closing that window puts it back.
+void MainWindow::detachPage(QWidget* page) {
+    const int index = m_tabs->indexOf(page);
+    if (index < 0) {
+        showPage(page);
+        return;
+    }
+    const QString title = m_tabs->tabText(index);
+    page->setProperty("tabTitle", title);
+    m_tabs->removeTab(index);
+    page->setParent(this, Qt::Window);
+    page->setWindowTitle(QStringLiteral("%1 — ctrlBOARD").arg(title));
+    // The commands of the menus work in that window too.
+    for (QAction* action : findChildren<QAction*>()) {
+        if (action->objectName().startsWith(QStringLiteral("cmd:"))) page->addAction(action);
+    }
+    page->installEventFilter(this);
+    // On the next screen that has no window of the program yet, if there is one.
+    const QList<QScreen*> screens = QGuiApplication::screens();
+    QScreen* target = nullptr;
+    for (QScreen* candidate : screens) {
+        bool taken = candidate == screen();
+        for (QWidget* other : {m_boardPage, static_cast<QWidget*>(m_schematicPage), static_cast<QWidget*>(m_library), static_cast<QWidget*>(m_view3dWindow)}) {
+            taken = taken || (other && other != page && other->isWindow() && other->isVisible() && other->screen() == candidate);
+        }
+        if (!taken) {
+            target = candidate;
+            break;
+        }
+    }
+    if (target) {
+        page->setGeometry(target->availableGeometry());
+        page->showMaximized();
+    } else {
+        page->resize(1100, 760);
+        page->show();
+    }
+    page->activateWindow();
+    refreshProperties();
+}
+
+void MainWindow::attachPage(QWidget* page) {
+    if (m_tabs->indexOf(page) >= 0) {
+        return;
+    }
+    page->removeEventFilter(this);
+    for (QAction* action : page->actions()) {
+        if (action->objectName().startsWith(QStringLiteral("cmd:"))) page->removeAction(action);
+    }
+    // Back at its old place: board, schematic, library.
+    const QWidget* order[] = {m_boardPage, m_schematicPage, m_library};
+    int at = 0;
+    for (const QWidget* other : order) {
+        if (other == page) break;
+        at += m_tabs->indexOf(const_cast<QWidget*>(other)) >= 0 ? 1 : 0;
+    }
+    page->setWindowFlags(Qt::Widget);
+    m_tabs->insertTab(at, page, page->property("tabTitle").toString());
+    m_tabs->setCurrentWidget(page);
+}
+
+// The 3D picture of the board in a window of its own: it follows every change, and parts can be moved in it.
+void MainWindow::open3dWindow() {
+    if (!m_view3dWindow) {
+        m_view3dWindow = new BoardView(m_session, this);
+        m_view3dWindow->setWindowFlags(Qt::Window);
+        m_view3dWindow->setObjectName(QStringLiteral("view3dWindow"));
+        m_view3dWindow->setWindowTitle(QStringLiteral("3D — ctrlBOARD"));
+        m_view3dWindow->setNavigation(Settings::load());
+        m_view3dWindow->set3d(true);
+        m_view3dWindow->resize(1100, 760);
+        const QList<QScreen*> screens = QGuiApplication::screens();
+        for (QScreen* candidate : screens) {
+            bool taken = candidate == screen();
+            for (QWidget* other : {m_boardPage, static_cast<QWidget*>(m_schematicPage), static_cast<QWidget*>(m_library)}) {
+                taken = taken || (other->isWindow() && other->isVisible() && other->screen() == candidate);
+            }
+            if (!taken) {
+                m_view3dWindow->setGeometry(candidate->availableGeometry());
+                break;
+            }
+        }
+    }
+    m_view3dWindow->boardChanged();
+    m_view3dWindow->show();
+    m_view3dWindow->raise();
+    m_view3dWindow->activateWindow();
+}
+
+bool MainWindow::eventFilter(QObject* watched, QEvent* event) {
+    if (event->type() == QEvent::Close && (watched == m_boardPage || watched == m_schematicPage || watched == m_library)) {
+        event->ignore();
+        attachPage(static_cast<QWidget*>(watched));
+        return true;
+    }
+    return QMainWindow::eventFilter(watched, event);
+}
+
+bool MainWindow::onSchematic() const { return pageActive(m_schematicPage); }
 
 // The buttons down the left side of the schematic: one for each thing that
 // can be put on the sheet, then what is done with the selection.
@@ -2004,7 +2142,7 @@ void MainWindow::askText(core::Point at) {
         m_schematic->addText(at, text.toStdString());
     }
 }
-bool MainWindow::onLibrary() const { return m_tabs->currentWidget() == m_library; }
+bool MainWindow::onLibrary() const { return pageActive(m_library); }
 
 void MainWindow::placeSymbol() {
     QDialog dialog(this);
