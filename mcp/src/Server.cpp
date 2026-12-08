@@ -1611,6 +1611,9 @@ struct Server::Impl {
                     json pins = json::array();
                     for (const SymbolPin& pin : symbol.pins) {
                         pins.push_back({{"number", pin.number}, {"name", pin.name}, {"at", mmPoint(pin.at)}});
+                        if (pin.type != PinType::Unspecified) {
+                            pins.back()["type"] = pinTypeName(pin.type);
+                        }
                     }
                     json entry = {{"name", name}, {"prefix", symbol.prefix}, {"footprint", symbol.footprint},
                                   {"category", symbolCategory(symbol)}, {"library", session.libraryOfSymbol(name)},
@@ -1633,7 +1636,9 @@ struct Server::Impl {
                        {"items", {{"type", "object"},
                                   {"properties", {{"number", str("Pin number: the pad name of the footprint")},
                                                   {"name", str("Pin name, for example VCC")},
-                                                  {"side", {{"type", "string"}, {"enum", {"left", "right", "top", "bottom"}}}}}},
+                                                  {"side", {{"type", "string"}, {"enum", {"left", "right", "top", "bottom"}}}},
+                                                  {"type", {{"type", "string"}, {"description", "What the pin is, for the check of the schematic: input, output, bidirectional, "
+                                                            "tri_state, passive, power_in, power_out, open_collector, no_connect. Left out: not checked."}}}}},
                                   {"required", {"number"}}}}}}},
             {"name", "pins"}, false, [this](const json& args) {
                 const std::string name = text(args, "name");
@@ -1652,6 +1657,17 @@ struct Server::Impl {
                     pins.push_back(pin);
                 }
                 SymbolDef symbol = makeBoxSymbol(name, text(args, "prefix", "U"), pins);
+                for (const json& entry : args["pins"]) {
+                    if (!entry.contains("type") || !entry["type"].is_string()) {
+                        continue;
+                    }
+                    const std::string number = entry["number"].is_string() ? entry["number"].get<std::string>() : entry["number"].dump();
+                    for (SymbolPin& pin : symbol.pins) {
+                        if (pin.number == number) {
+                            pin.type = pinTypeFromName(entry["type"].get<std::string>());
+                        }
+                    }
+                }
                 symbol.footprint = text(args, "footprint", "");
                 if (args.contains("fields") && args["fields"].is_object()) {
                     for (const auto& [key, value] : args["fields"].items()) {
@@ -1807,6 +1823,27 @@ struct Server::Impl {
                 note.rotation = static_cast<int>(number(args, "rotation", 0)) == 90 ? 90 : 0;
                 sch().texts.push_back(note);
                 return json{{"texts", sch().texts.size()}};
+            }});
+
+        add("sch_annotate", {"Number the parts of the schematic. Parts whose reference ends in '?' get the next free number. "
+                             "With all=true every part is numbered anew, sheet by sheet from the top left; the footprints "
+                             "on the board follow their parts.",
+            {{"all", boolean("Number every part anew, not only the unnumbered ones. Default false.")}}, {}, true, [this](const json& args) {
+                const std::map<std::string, std::string> changed = annotateSchematic(board.schematic, args.value("all", false));
+                // The footprints take the new references in one go, so that R1 -> R2 and R2 -> R1 do not collide.
+                std::vector<std::string> next;
+                for (const Footprint& footprint : board.footprints) {
+                    const auto found = changed.find(footprint.reference);
+                    next.push_back(found == changed.end() ? footprint.reference : found->second);
+                }
+                for (std::size_t i = 0; i < next.size(); ++i) {
+                    board.footprints[i].reference = next[i];
+                }
+                json list = json::object();
+                for (const auto& [from, to] : changed) {
+                    list[from] = to;
+                }
+                return json{{"changed", list}};
             }});
 
         add("sch_no_connect", {"Mark pins that are left open on purpose, so the check does not report them. "

@@ -608,6 +608,7 @@ void readSymbolBody(const Node& node, SymbolDef& symbol) {
             }
         } else if (kind == "pin") {
             SymbolPin pin;
+            pin.type = pinTypeFromName(item.value(0));   // (pin input line ...): the first word is the electrical type
             if (const Node* at = item.child("at")) {
                 pin.at = xy(*at);
                 pin.angle = ((static_cast<int>(at->number(2)) % 360) + 360) % 360;

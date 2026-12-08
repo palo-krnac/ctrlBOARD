@@ -752,3 +752,22 @@ TEST_CASE("Thermal reliefs, keepout areas and teardrops are set through the serv
     REQUIRE(drops["track_ends"].get<int>() >= 0);
     REQUIRE(call(server, "teardrops_remove", json::object())["removed"].get<int>() >= 0);
 }
+
+TEST_CASE("Pin types are given to symbol_define and parts are numbered through the server") {
+    Server server;
+    call(server, "board_new", {{"name", "t"}, {"width", 20}, {"height", 20}});
+    call(server, "symbol_define", {{"name", "REG"}, {"pins", {{{"number", "1"}, {"name", "IN"}, {"type", "power_in"}},
+                                                           {{"number", "2"}, {"name", "OUT"}, {"side", "right"}, {"type", "power_out"}}}}});
+    call(server, "sch_place", {{"symbol", "REG"}, {"x", 0}, {"y", 0}, {"reference", "U?"}});
+    call(server, "sch_place", {{"symbol", "REG"}, {"x", 40}, {"y", 0}, {"reference", "U1"}});
+    const json changed = call(server, "sch_annotate", json::object());
+    REQUIRE(changed["changed"] == json{{"U?", "U2"}});
+
+    // Each input pin stands alone on a named net with nothing to supply it.
+    const json report = call(server, "sch_info");
+    int unsupplied = 0;
+    for (const json& problem : report["problems"]) {
+        unsupplied += problem["type"] == "power_not_driven";
+    }
+    REQUIRE(unsupplied == 0);   // lone pins are reported as unconnected, not as unsupplied
+}

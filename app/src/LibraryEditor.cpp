@@ -82,6 +82,12 @@ QStringList drawingKinds() {
 }
 
 QStringList yesNo() { return {LibraryEditor::tr("No"), LibraryEditor::tr("Yes")}; }
+// In the order of ctrlboard::core::PinType.
+QStringList pinTypes() {
+    return {LibraryEditor::tr("Unspecified"), LibraryEditor::tr("Input"), LibraryEditor::tr("Output"), LibraryEditor::tr("Bidirectional"),
+            LibraryEditor::tr("Tri-state"), LibraryEditor::tr("Passive"), LibraryEditor::tr("Power input"), LibraryEditor::tr("Power output"),
+            LibraryEditor::tr("Open collector"), LibraryEditor::tr("Not connected")};
+}
 
 QString mmText(Coord value) {
     QString text = QString::number(toMm(value), 'f', 3);
@@ -411,8 +417,9 @@ void LibraryEditor::setKind(Kind kind) {
 
     m_loading = true;
     if (symbol) {
-        m_rows->setColumnCount(7);
-        m_rows->setHorizontalHeaderLabels({tr("Number"), tr("Name"), QStringLiteral("X"), QStringLiteral("Y"), tr("Direction"), tr("Length"), tr("Hidden")});
+        m_rows->setColumnCount(8);
+        m_rows->setHorizontalHeaderLabels({tr("Number"), tr("Name"), QStringLiteral("X"), QStringLiteral("Y"), tr("Direction"), tr("Length"), tr("Hidden"), tr("Type")});
+        m_rows->setItemDelegateForColumn(7, new ChoiceDelegate(pinTypes(), m_rows));
         m_rows->setItemDelegateForColumn(1, new QStyledItemDelegate(m_rows));
         m_rows->setItemDelegateForColumn(2, new QStyledItemDelegate(m_rows));
         m_rows->setItemDelegateForColumn(4, new ChoiceDelegate(directions(), m_rows));
@@ -724,6 +731,7 @@ void LibraryEditor::fillRows() {
             put(row, 4, directions()[(((pin.angle % 360) + 360) % 360) / 90]);
             put(row, 5, mmText(pin.length));
             put(row, 6, yesNo()[pin.hidden ? 1 : 0]);
+            put(row, 7, pinTypes()[static_cast<int>(pin.type)]);
         }
     }
     m_loading = false;
@@ -844,6 +852,7 @@ void LibraryEditor::readTables() {
             pin.angle = choice(m_rows, row, 4, directions()) * 90;
             pin.length = std::max<Coord>(0, mmValue(m_rows, row, 5));
             pin.hidden = choice(m_rows, row, 6, yesNo()) == 1;
+            pin.type = static_cast<PinType>(std::max(0, choice(m_rows, row, 7, pinTypes())));
         }
         m_symbol.graphics.resize(static_cast<std::size_t>(m_graphics->rowCount()));
         for (int row = 0; row < m_graphics->rowCount(); ++row) {
