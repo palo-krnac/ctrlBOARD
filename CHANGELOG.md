@@ -4,6 +4,8 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ## Nevydané
 
+- Rohová pečiatka: obrázok (logo) zo súboru PNG, JPEG alebo SVG – tretia tabuľka v okne List a rám;
+  ukladá sa do rámu aj do súboru dosky a ide do SVG a PDF schémy (S-11).
 - Rámček listu: ťahaním za roh vybraného rámčeka sa mení jeho veľkosť (vývody na posúvanej hrane idú s ňou
   aj s vodičmi); kopírovanie a vloženie rámčeka vloží aj kópiu jeho listu s novými označeniami (S-10).
 - Jeden výkres použitý ako viac listov: pri vkladaní listu sa dá zvoliť „Ten istý výkres ako …“ (`repeats`

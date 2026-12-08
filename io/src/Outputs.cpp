@@ -394,7 +394,7 @@ std::string renderSchematicSvg(const Schematic& schematic, const DrawingStyle& s
     const double height = (maxY - minY) / 1e6;
 
     std::ostringstream svg;
-    svg << "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"" << number(width * 8) << "\" height=\"" << number(height * 8)
+    svg << "<svg xmlns=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" width=\"" << number(width * 8) << "\" height=\"" << number(height * 8)
         << "\" viewBox=\"0 0 " << number(width) << ' ' << number(height) << "\" font-family=\"" << style.fontFamily() << "\">\n"
         << "<rect width=\"100%\" height=\"100%\" fill=\"" << style.paper << "\"/>\n";
 
@@ -452,6 +452,12 @@ std::string renderSchematicSvg(const Schematic& schematic, const DrawingStyle& s
         << "<g id=\"title\" fill=\"" << style.frame << "\">\n"
         << zoneNames.str();
     if (sheet.blockWidth > 0 && sheet.blockHeight > 0) {
+        for (const FrameImage& image : sheet.images) {
+            if (image.data.empty()) continue;
+            svg << "<image x=\"" << number(blockX + image.x) << "\" y=\"" << number(blockY + image.y) << "\" width=\"" << number(image.width)
+                << "\" height=\"" << number(image.height) << "\" preserveAspectRatio=\"xMidYMid meet\" xlink:href=\"data:image/"
+                << (image.type == "svg" ? "svg+xml" : image.type) << ";base64," << image.data << "\"/>\n";
+        }
         for (const FrameText& text : sheet.texts) {
             const std::string written = frameText(text.text, schematic.sheet, title, sheetNumber, sheetCount);
             if (written.empty()) {

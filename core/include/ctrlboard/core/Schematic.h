@@ -129,6 +129,16 @@ struct FrameText {
     bool operator==(const FrameText&) const = default;
 };
 
+// A picture in the title block: a logo. It keeps its proportions inside the given box.
+struct FrameImage {
+    double x = 2, y = 1;              // upper left corner of its box
+    double width = 20, height = 8;
+    std::string type = "png";         // "png", "jpeg" or "svg"
+    std::string data;                 // the file, in base64
+    std::string name;                 // of the file it came from, to tell the pictures apart
+    bool operator==(const FrameImage&) const = default;
+};
+
 struct FrameTemplate {
     std::string name = "ctrlBOARD";
     double margin = 2;   // from the edge of the paper to the outer border
@@ -138,6 +148,7 @@ struct FrameTemplate {
     double blockWidth = 70, blockHeight = 10;
     std::vector<FrameLine> lines;
     std::vector<FrameText> texts;
+    std::vector<FrameImage> images;
     bool operator==(const FrameTemplate&) const = default;
 };
 

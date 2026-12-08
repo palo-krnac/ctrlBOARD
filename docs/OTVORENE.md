@@ -24,7 +24,6 @@ Stav k 8. 12. 2026.
 | S-07 | M | Kresby na liste: obrázky a tabuľky; kruh a oblúk myšou (kruh je zatiaľ len cez `sch_draw` a import); hrúbka, štýl a výplň čiary (všetko sa kreslí čiarkovane). |
 | S-08 | M | Zbernica: skupinové zbernice `MENO{A B C}` a aliasy zberníc z KiCadu; šikmý vstup do zbernice ako vlastný nástroj. |
 | S-09 | M | Opakovaný list: len medzi rámčekmi toho istého listu (ten istý súbor KiCadu pod rôznymi listami sú stále kópie); vývody rámčekov sa nesynchronizujú; v strome listov nie je vidno, ktorý list opakuje ktorý; premenovanie rámčeka zruší väzbu. |
-| S-11 | M | Rohová pečiatka: logo ako obrázok. |
 | S-12 | S | Hľadanie a nahrádzanie (označenia, hodnoty, siete). |
 | S-13 | S | Prenos zmien z dosky späť do schémy. |
 | S-14 | M | Tlač schémy (PDF je). |

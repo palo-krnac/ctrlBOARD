@@ -17,6 +17,7 @@
 #include <QLineEdit>
 #include <QMessageBox>
 #include <QPainter>
+#include <QImage>
 #include <QPushButton>
 #include <QSvgRenderer>
 #include <QTableWidget>
@@ -231,6 +232,8 @@ FrameEditor::FrameEditor(const SheetInfo& sheet, const FrameTemplate& frame, con
     for (int column : {0, 1, 3, 4, 5}) {
         m_texts->horizontalHeader()->setSectionResizeMode(column, QHeaderView::ResizeToContents);
     }
+    m_images = table(tr("Pictures of the title block (a logo)"), {tr("X"), tr("Y"), tr("Width"), tr("Height"), tr("File")});
+    m_images->setObjectName(QStringLiteral("images"));
     auto* fields = new QLabel(tr("In a text: ${TITLE} ${NUMBER} ${REV} ${DATE} ${AUTHOR} ${COMPANY} ${FILE} ${PAPER} ${SHEET} ${SHEETS}"), this);
     fields->setWordWrap(true);
     fields->setTextInteractionFlags(Qt::TextSelectableByMouse);
@@ -349,6 +352,19 @@ void FrameEditor::setFrame(const FrameTemplate& frame) {
         m_texts->setItem(row, 4, tick(text.bold));
         m_texts->setItem(row, 5, tick(text.accent));
     }
+    m_images->setRowCount(static_cast<int>(frame.images.size()));
+    for (int row = 0; row < m_images->rowCount(); ++row) {
+        const FrameImage& image = frame.images[static_cast<std::size_t>(row)];
+        const double values[] = {image.x, image.y, image.width, image.height};
+        for (int column = 0; column < 4; ++column) {
+            m_images->setItem(row, column, number(values[column]));
+        }
+        auto* name = new QTableWidgetItem(QString::fromStdString(image.name));
+        name->setFlags(name->flags() & ~Qt::ItemIsEditable);
+        name->setData(Qt::UserRole, QString::fromStdString(image.data));
+        name->setData(Qt::UserRole + 1, QString::fromStdString(image.type));
+        m_images->setItem(row, 4, name);
+    }
     m_filling = false;
     refresh();
 }
@@ -390,10 +406,70 @@ FrameTemplate FrameEditor::frame() const {
         text.accent = m_texts->item(row, 5) && m_texts->item(row, 5)->checkState() == Qt::Checked;
         frame.texts.push_back(text);
     }
+    for (int row = 0; row < m_images->rowCount(); ++row) {
+        const QTableWidgetItem* file = m_images->item(row, 4);
+        if (!file) continue;
+        FrameImage image;
+        image.x = numberIn(m_images, row, 0);
+        image.y = numberIn(m_images, row, 1);
+        image.width = std::clamp(numberIn(m_images, row, 2, 20), 0.5, 400.0);
+        image.height = std::clamp(numberIn(m_images, row, 3, 8), 0.5, 200.0);
+        image.name = file->text().toStdString();
+        image.data = file->data(Qt::UserRole).toString().toStdString();
+        image.type = file->data(Qt::UserRole + 1).toString().toStdString();
+        frame.images.push_back(image);
+    }
     return frame;
 }
 
+// A picture for the title block from a PNG, JPEG or SVG file.
+bool FrameEditor::addImage(const QString& path) {
+    QFile file(path);
+    const QString suffix = QFileInfo(path).suffix().toLower();
+    if (!file.open(QIODevice::ReadOnly) || file.size() > 2 * 1024 * 1024) {
+        return false;
+    }
+    const QByteArray bytes = file.readAll();
+    const QString type = suffix == QLatin1String("svg") ? QStringLiteral("svg")
+                       : suffix == QLatin1String("jpg") || suffix == QLatin1String("jpeg") ? QStringLiteral("jpeg") : QStringLiteral("png");
+    // The box takes the proportions of the picture, 8 mm high.
+    double ratio = 2.5;
+    if (type == QLatin1String("svg")) {
+        const QSizeF size = QSvgRenderer(bytes).defaultSize();
+        if (size.isEmpty()) return false;
+        ratio = size.width() / size.height();
+    } else {
+        const QImage image = QImage::fromData(bytes);
+        if (image.isNull()) return false;
+        ratio = static_cast<double>(image.width()) / image.height();
+    }
+    m_filling = true;
+    const int row = m_images->rowCount();
+    m_images->insertRow(row);
+    const double height = std::min(8.0, std::max(2.0, m_blockHeight->value() - 2));
+    const QString values[] = {QStringLiteral("2"), QStringLiteral("1"), QString::number(height * ratio, 'g', 4), QString::number(height, 'g', 4)};
+    for (int column = 0; column < 4; ++column) {
+        m_images->setItem(row, column, new QTableWidgetItem(values[column]));
+    }
+    auto* name = new QTableWidgetItem(QFileInfo(path).fileName());
+    name->setFlags(name->flags() & ~Qt::ItemIsEditable);
+    name->setData(Qt::UserRole, QString::fromLatin1(bytes.toBase64()));
+    name->setData(Qt::UserRole + 1, type);
+    m_images->setItem(row, 4, name);
+    m_filling = false;
+    m_images->setCurrentCell(row, 0);
+    refresh();
+    return true;
+}
+
 void FrameEditor::addRow(QTableWidget* table) {
+    if (table == m_images) {
+        const QString path = QFileDialog::getOpenFileName(this, tr("Picture for the Title Block"), QString(), tr("Pictures (*.png *.jpg *.jpeg *.svg)"));
+        if (!path.isEmpty() && !addImage(path)) {
+            QMessageBox::information(this, tr("Picture for the Title Block"), tr("The picture cannot be read, or it is larger than 2 MB."));
+        }
+        return;
+    }
     m_filling = true;
     const int row = table->rowCount();
     table->insertRow(row);
