@@ -297,6 +297,14 @@ TEST_CASE("The sheet, its frame, notes and buses through the MCP tools") {
     call(server, "sch_place", {{"symbol", "R"}, {"x", 25.4}, {"y", 50.8}, {"value", "10k"}});
     call(server, "sch_wire", {{"points", {{10.16, 60.96}, {40.64, 60.96}}}, {"bus", true}});
     call(server, "sch_text", {{"text", "Divider"}, {"x", 10.16}, {"y", 66.04}});
+    // Drawings that are no part of the circuit.
+    call(server, "sch_draw", {{"kind", "rect"}, {"x1", 5.08}, {"y1", 40.64}, {"x2", 45.72}, {"y2", 71.12}});
+    call(server, "sch_draw", {{"kind", "line"}, {"x1", 5.08}, {"y1", 63.5}, {"x2", 45.72}, {"y2", 63.5}});
+    REQUIRE(call(server, "sch_draw", {{"kind", "circle"}, {"x1", 25.4}, {"y1", 50.8}, {"radius", 7.62}})["drawings"] == 3);
+    callExpectingToolError(server, "sch_draw", {{"kind", "line"}, {"x1", 1}, {"y1", 1}, {"x2", 1}, {"y2", 1}});
+    REQUIRE(call(server, "render_schematic_svg")["svg"].get<std::string>().find("<g id=\"drawings\"") != std::string::npos);
+    REQUIRE(call(server, "undo").is_object());
+    REQUIRE(call(server, "redo").is_object());
     REQUIRE(call(server, "sch_no_connect", {{"pins", {"R1.1", "R1.2"}}})["marked"] == 2);
     callExpectingToolError(server, "sch_no_connect", {{"pins", {"R9.1"}}});
 

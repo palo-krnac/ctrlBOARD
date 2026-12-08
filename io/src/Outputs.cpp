@@ -286,6 +286,15 @@ SchematicFrame schematicFrame(const Schematic& schematic) {
         include(wire.b);
     }
     for (const SchLabel& label : schematic.labels) include(label.at);
+    for (const SymbolGraphic& drawing : schematic.drawings) {
+        if (drawing.kind == SymbolGraphic::Kind::Circle) {
+            include({drawing.a.x - drawing.radius, drawing.a.y - drawing.radius});
+            include({drawing.a.x + drawing.radius, drawing.a.y + drawing.radius});
+        } else {
+            include(drawing.a);
+            include(drawing.b);
+        }
+    }
     for (const SchText& text : schematic.texts) {
         // Room for the note itself: about 0.6 of its height per letter.
         const Coord length = static_cast<Coord>(static_cast<double>(text.size) * 0.62 * static_cast<double>(text.text.size()));
@@ -477,6 +486,22 @@ std::string renderSchematicSvg(const Schematic& schematic, const DrawingStyle& s
         svg << "</g>\n";
     }
 
+    // Drawings that are no part of the circuit, under everything else: dashed, in the colour of the notes.
+    if (!schematic.drawings.empty()) {
+        svg << "<g id=\"drawings\" fill=\"none\" stroke=\"" << style.text << "\" stroke-width=\"0.2\" stroke-dasharray=\"1.2 0.8\">\n";
+        for (const SymbolGraphic& drawing : schematic.drawings) {
+            if (drawing.kind == SymbolGraphic::Kind::Line) {
+                svg << "<line x1=\"" << X(drawing.a.x) << "\" y1=\"" << Y(drawing.a.y) << "\" x2=\"" << X(drawing.b.x) << "\" y2=\"" << Y(drawing.b.y) << "\"/>\n";
+            } else if (drawing.kind == SymbolGraphic::Kind::Rect) {
+                svg << "<rect x=\"" << X(std::min(drawing.a.x, drawing.b.x)) << "\" y=\"" << Y(std::max(drawing.a.y, drawing.b.y)) << "\" width=\""
+                    << number(std::abs(static_cast<double>(drawing.b.x - drawing.a.x)) / 1e6) << "\" height=\""
+                    << number(std::abs(static_cast<double>(drawing.b.y - drawing.a.y)) / 1e6) << "\"/>\n";
+            } else {
+                svg << "<circle cx=\"" << X(drawing.a.x) << "\" cy=\"" << Y(drawing.a.y) << "\" r=\"" << number(static_cast<double>(drawing.radius) / 1e6) << "\"/>\n";
+            }
+        }
+        svg << "</g>\n";
+    }
     svg << "<g id=\"wires\" stroke=\"" << style.wire << "\" stroke-width=\"0.3\" stroke-linecap=\"round\">\n";
     for (const SchWire& wire : schematic.wires) {
         if (wire.bus) continue;

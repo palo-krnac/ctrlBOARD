@@ -4,6 +4,9 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ## Nevydané
 
+- Kresby na liste, ktoré nie sú súčasťou zapojenia: čiara a rám (dva nové nástroje v schéme), kruh cez
+  `sch_draw`. Dajú sa vybrať, posúvať, kopírovať a mazať; ukladajú sa do súboru. Import z KiCadu prenesie
+  čiary, obdĺžniky, kruhy, oblúky a textové polia (S-07).
 - Globálny názov siete je vlastný prvok: tá istá sieť na každom liste (okno vlastností názvu siete, `global`
   v `sch_label` a v súbore). Kreslí sa s hrotom na oboch koncoch. Import z KiCadu ho prenesie ako globálny názov,
   už nie ako napájaciu značku (S-06).

@@ -192,6 +192,9 @@ struct Schematic {
     std::vector<SchWire> wires;
     std::vector<SchLabel> labels;
     std::vector<SchText> texts;
+    // Drawings that are no part of the circuit: lines, frames and circles around blocks, tables.
+    // In sheet coordinates; a circle has its middle in `a`.
+    std::vector<SymbolGraphic> drawings;
     // Pins that are left open on purpose: the check does not report them.
     std::vector<Point> noConnects;
 

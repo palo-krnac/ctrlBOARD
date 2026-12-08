@@ -896,9 +896,34 @@ struct SchReader {
                 if (!note.text.empty()) schematic.texts.push_back(note);
             } else if (kind == "symbol" && item.child("lib_id")) {
                 readSymbol(item, library, here, schematic);
-            } else if (kind == "polyline" || kind == "rectangle" || kind == "circle" || kind == "arc" || kind == "image" ||
-                       kind == "text_box" || kind == "table" || kind == "rule_area" || kind == "netclass_flag" || kind == "directive_label") {
-                note("Drawings on the sheet that are not part of the circuit (lines, frames, pictures, text boxes, directives) are left out.");
+            } else if (kind == "polyline" && item.child("pts")) {
+                std::vector<Point> corners;
+                for (const Node& point : item.child("pts")->items) {
+                    if (point.head() == "xy") corners.push_back(schPoint(point));
+                }
+                for (std::size_t i = 1; i < corners.size(); ++i) {
+                    schematic.drawings.push_back({SymbolGraphic::Kind::Line, corners[i - 1], corners[i], 0, false});
+                }
+            } else if (kind == "rectangle" && item.child("start") && item.child("end")) {
+                schematic.drawings.push_back({SymbolGraphic::Kind::Rect, schPoint(*item.child("start")), schPoint(*item.child("end")), 0, false});
+            } else if (kind == "circle" && item.child("center") && item.child("radius")) {
+                schematic.drawings.push_back({SymbolGraphic::Kind::Circle, schPoint(*item.child("center")), {}, fromMm(item.child("radius")->number(0)), false});
+            } else if (kind == "arc" && item.child("start") && item.child("mid") && item.child("end")) {
+                for (const auto& [from, to] : arcChords(schPoint(*item.child("start")), schPoint(*item.child("mid")), schPoint(*item.child("end")))) {
+                    schematic.drawings.push_back({SymbolGraphic::Kind::Line, from, to, 0, false});
+                }
+            } else if (kind == "text_box" && item.child("at")) {
+                // The words of a text box are kept as a note; its frame as a drawing.
+                SchText words;
+                words.text = item.value(0);
+                const Point corner = schPoint(*item.child("at"));
+                words.at = {corner.x + fromMm(1), corner.y - fromMm(3)};
+                if (!words.text.empty()) schematic.texts.push_back(words);
+                if (const Node* size = item.child("size")) {
+                    schematic.drawings.push_back({SymbolGraphic::Kind::Rect, corner, {corner.x + fromMm(size->number(0)), corner.y - fromMm(size->number(1))}, 0, false});
+                }
+            } else if (kind == "image" || kind == "table" || kind == "rule_area" || kind == "netclass_flag" || kind == "directive_label") {
+                note("Pictures, tables and directives on the sheet are left out.");
             }
         }
         // KiCad joins crossing wires only where a junction dot sits; here a wire joins another

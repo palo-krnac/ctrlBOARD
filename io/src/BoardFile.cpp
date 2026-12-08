@@ -475,6 +475,20 @@ json schematicJson(const Schematic& schematic) {
         if (label.global) labels.back()["global"] = true;
     }
     json result = {{"symbols", symbols}, {"wires", wires}, {"labels", labels}};
+    if (!schematic.drawings.empty()) {
+        json drawings = json::array();
+        for (const SymbolGraphic& drawing : schematic.drawings) {
+            json entry = {{"kind", drawing.kind == SymbolGraphic::Kind::Line ? "line" : drawing.kind == SymbolGraphic::Kind::Rect ? "rect" : "circle"},
+                          {"a", point(drawing.a)}};
+            if (drawing.kind == SymbolGraphic::Kind::Circle) {
+                entry["radius"] = drawing.radius;
+            } else {
+                entry["b"] = point(drawing.b);
+            }
+            drawings.push_back(entry);
+        }
+        result["drawings"] = drawings;
+    }
     if (!buses.empty()) result["buses"] = buses;
     if (!texts.empty()) result["texts"] = texts;
     if (!noConnects.empty()) result["no_connects"] = noConnects;
@@ -519,6 +533,15 @@ Schematic schematicFrom(const json& j) {
     }
     for (const json& wire : j.value("wires", json::array())) {
         schematic.wires.push_back({{wire.at(0).get<Coord>(), wire.at(1).get<Coord>()}, {wire.at(2).get<Coord>(), wire.at(3).get<Coord>()}});
+    }
+    for (const json& entry : j.value("drawings", json::array())) {
+        SymbolGraphic drawing;
+        const std::string kind = entry.value("kind", "line");
+        drawing.kind = kind == "rect" ? SymbolGraphic::Kind::Rect : kind == "circle" ? SymbolGraphic::Kind::Circle : SymbolGraphic::Kind::Line;
+        drawing.a = toPoint(entry.at("a"));
+        if (entry.contains("b")) drawing.b = toPoint(entry["b"]);
+        drawing.radius = entry.value("radius", Coord{0});
+        schematic.drawings.push_back(drawing);
     }
     for (const json& label : j.value("labels", json::array())) {
         schematic.labels.push_back({label.at("net").get<std::string>(), toPoint(label.at("at")), label.value("global", false)});
