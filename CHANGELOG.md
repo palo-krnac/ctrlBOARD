@@ -4,6 +4,12 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ## Nevydané
 
+- Rozliata meď: tepelné mostíky – k plôškam svojej siete ide meď štyrmi lúčmi cez medzeru; voľba je v okne
+  Pridať rozliatu meď a v `zone_add` (`pads`: `solid`, `thermal`, `none`, `thermal_gap`, `spoke_width`).
+- Zakázané oblasti pre meď (Doska → Pridať zakázanú oblasť, `keepout_add`, `keepout_remove`): rozliata meď sa im
+  vyhne, autorouter tam nepoloží spoj ani prekov, kontrola pravidiel má nový druh `keepout`.
+- Slzy (Doska → Pridať slzy, `teardrops_add`, `teardrops_remove`): kde spoj končí v plôške alebo prekove, meď sa
+  k nim rozšíri. Slza, ktorá by porušila izolačnú vzdialenosť, sa vynechá.
 - Doska: výber viacerých súčiastok (Shift + klik alebo rám ťahaný myšou), spoločný presun, otočenie a zmazanie.
 - Doska: Úpravy → Zarovnať (okraje, stredy), Rozmiestniť rovnomerne, Zamknúť / odomknúť (L), Vytvoriť pole.
   Zamknutá súčiastka sa nepohne, neotočí ani nezmaže; v súbore je ako `locked`.

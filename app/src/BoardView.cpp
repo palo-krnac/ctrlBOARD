@@ -941,6 +941,21 @@ void BoardView::paintEvent(QPaintEvent*) {
         painter.drawLine(mm(m_routeLast), mm(routeEnd(m_cursor)));
     }
 
+    // Areas kept free of copper: dashed red frames, lightly filled.
+    for (const Keepout& keepout : board.keepouts) {
+        if (keepout.outline.size() < 3 || (keepout.layer >= 0 && !layerVisible(keepout.layer))) {
+            continue;
+        }
+        QPolygonF area;
+        for (Point p : keepout.outline) {
+            area << mm(p);
+        }
+        QPen pen(QColor(0xe5, 0x48, 0x4d), 0, Qt::DashLine);
+        painter.setPen(pen);
+        painter.setBrush(QColor(0xe5, 0x48, 0x4d, 36));
+        painter.drawPolygon(area);
+    }
+
     // What is selected, outlined in white.
     QPen marker(Qt::white, 0);
     painter.setBrush(Qt::NoBrush);

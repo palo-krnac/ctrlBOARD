@@ -156,6 +156,7 @@ const std::vector<CheckType>& checkTypes() {
         {"courtyard_overlap", "Two parts stand in each other's room", Severity::Error},
         {"silk_over_pad", "Silkscreen runs over a pad", Severity::Warning},
         {"dangling_track", "A track ends on nothing", Severity::Warning},
+        {"keepout", "A track or via is in an area where copper is not allowed", Severity::Error},
     };
     return types;
 }
@@ -451,6 +452,44 @@ Report check(const core::Board& board) {
             }
         }
     }
+
+    // Areas kept free of copper: no track and no via may be in them.
+    for (std::size_t k = 0; k < board.keepouts.size(); ++k) {
+        const core::Keepout& keepout = board.keepouts[k];
+        if (keepout.outline.size() < 3) {
+            continue;
+        }
+        const auto touches = [&](const Shape& shape, core::Point at) {
+            if (core::insidePolygon(core::toVec(at), keepout.outline)) {
+                return true;
+            }
+            for (std::size_t e = 0; e < keepout.outline.size(); ++e) {
+                const Shape side = Shape::capsule(core::toVec(keepout.outline[e]), core::toVec(keepout.outline[(e + 1) % keepout.outline.size()]), 0);
+                if (core::distance(shape, side) <= 0) {
+                    return true;
+                }
+            }
+            return false;
+        };
+        for (std::size_t t = 0; t < board.tracks.size(); ++t) {
+            const core::Track& track = board.tracks[t];
+            if (keepout.layer >= 0 && keepout.layer != track.layer) {
+                continue;
+            }
+            const Shape shape = Shape::capsule(core::toVec(track.a), core::toVec(track.b), static_cast<double>(track.width) / 2);
+            if (touches(shape, track.a) || touches(shape, track.b)) {
+                add("keepout", "track " + std::to_string(t) + " of " + board.nets[track.net].name + " is in a keepout area",
+                    {(track.a.x + track.b.x) / 2, (track.a.y + track.b.y) / 2}, track.layer, 0, 0);
+            }
+        }
+        for (std::size_t v = 0; v < board.vias.size(); ++v) {
+            const core::Via& via = board.vias[v];
+            if (touches(Shape::circle(core::toVec(via.position), static_cast<double>(via.diameter) / 2), via.position)) {
+                add("keepout", "via " + std::to_string(v) + " of " + board.nets[via.net].name + " is in a keepout area", via.position, -1, 0, 0);
+            }
+        }
+    }
+
 
     for (const core::Airwire& wire : core::findAirwires(board)) {
         const core::Footprint& from = board.footprints[wire.fromFootprint];

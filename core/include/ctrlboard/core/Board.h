@@ -94,6 +94,8 @@ struct Track {
     Point a;
     Point b;
     Coord width = 0;
+    // Part of a teardrop: laid by addTeardrops (Teardrops.h), not drawn by hand.
+    bool teardrop = false;
 };
 
 // A plated hole through all copper layers.
@@ -114,7 +116,23 @@ struct Zone {
     int layer = 0;
     std::vector<Point> outline;        // closed polygon; empty = the whole board
     Coord minWidth = fromMm(0.25);     // narrowest copper the fill may have; also the stroke width
+    // How the fill meets the pads of its own net: run over them, reach them
+    // only by four spokes across a gap (easier to solder), or stay away.
+    // Vias are always covered solid.
+    enum class PadConnection { Solid, Thermal, None };
+    PadConnection padConnection = PadConnection::Solid;
+    Coord thermalGap = fromMm(0.3);    // between the pad and the copper around it
+    Coord spokeWidth = fromMm(0.3);    // width of each of the four spokes
     std::vector<std::pair<Point, Point>> fill;  // worked out, not edited by hand
+};
+
+// An area where copper is not allowed: zone fills stay out of it, the
+// autorouter lays no track or via there and the design rule check reports
+// tracks and vias that are in it. layer -1 = every copper layer.
+struct Keepout {
+    int layer = -1;
+    std::vector<Point> outline;  // closed polygon, at least three corners
+    bool operator==(const Keepout&) const = default;
 };
 
 // How much a finding of the design rule check weighs.
@@ -173,6 +191,7 @@ public:
     std::vector<Track> tracks;
     std::vector<Via> vias;
     std::vector<Zone> zones;
+    std::vector<Keepout> keepouts;
     Coord thickness = fromMm(1.6);
     // What is seen in the 3D view only: enclosures and other mechanical
     // parts, and the dimensions between things.

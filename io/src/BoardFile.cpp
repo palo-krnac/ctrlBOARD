@@ -647,6 +647,7 @@ std::string writeBoard(const Board& board) {
     for (const Track& track : board.tracks) {
         j["tracks"].push_back({{"net", board.nets[track.net].name}, {"layer", board.layerName(track.layer)},
                                {"from", point(track.a)}, {"to", point(track.b)}, {"width", track.width}});
+        if (track.teardrop) j["tracks"].back()["teardrop"] = true;
     }
     j["vias"] = json::array();
     for (const Via& via : board.vias) {
@@ -662,8 +663,21 @@ std::string writeBoard(const Board& board) {
         for (const Zone& zone : board.zones) {
             json entry = {{"net", board.nets[zone.net].name}, {"layer", board.layerName(zone.layer)},
                           {"min_width", zone.minWidth}, {"outline", json::array()}};
+            if (zone.padConnection != Zone::PadConnection::Solid) {
+                entry["pads"] = zone.padConnection == Zone::PadConnection::Thermal ? "thermal" : "none";
+                entry["thermal_gap"] = zone.thermalGap;
+                entry["spoke_width"] = zone.spokeWidth;
+            }
             for (Point p : zone.outline) entry["outline"].push_back(point(p));
             j["zones"].push_back(entry);
+        }
+    }
+    if (!board.keepouts.empty()) {
+        j["keepouts"] = json::array();
+        for (const Keepout& keepout : board.keepouts) {
+            json entry = {{"layer", keepout.layer < 0 ? std::string("all") : board.layerName(keepout.layer)}, {"outline", json::array()}};
+            for (Point p : keepout.outline) entry["outline"].push_back(point(p));
+            j["keepouts"].push_back(entry);
         }
     }
     if (!board.parts.empty()) {
@@ -763,6 +777,7 @@ Board readBoard(const std::string& text) {
             track.a = toPoint(t.at("from"));
             track.b = toPoint(t.at("to"));
             track.width = t.at("width").get<Coord>();
+            track.teardrop = t.value("teardrop", false);
             board.tracks.push_back(track);
         }
         for (const json& v : j.value("vias", json::array())) {
@@ -781,8 +796,22 @@ Board readBoard(const std::string& text) {
                 throw std::runtime_error("Unknown layer: " + z.at("layer").get<std::string>());
             }
             zone.minWidth = z.value("min_width", zone.minWidth);
+            const std::string pads = z.value("pads", std::string("solid"));
+            zone.padConnection = pads == "thermal" ? Zone::PadConnection::Thermal : pads == "none" ? Zone::PadConnection::None : Zone::PadConnection::Solid;
+            zone.thermalGap = z.value("thermal_gap", zone.thermalGap);
+            zone.spokeWidth = z.value("spoke_width", zone.spokeWidth);
             for (const json& p : z.value("outline", json::array())) zone.outline.push_back(toPoint(p));
             board.zones.push_back(zone);
+        }
+        for (const json& k : j.value("keepouts", json::array())) {
+            Keepout keepout;
+            const std::string layer = k.value("layer", std::string("all"));
+            keepout.layer = layer == "all" ? -1 : board.findLayer(layer);
+            if (layer != "all" && keepout.layer < 0) {
+                throw std::runtime_error("Unknown layer: " + layer);
+            }
+            for (const json& p : k.value("outline", json::array())) keepout.outline.push_back(toPoint(p));
+            board.keepouts.push_back(keepout);
         }
         if (j.contains("schematic")) {
             board.schematic = schematicFrom(j["schematic"]);
