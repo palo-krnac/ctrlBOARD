@@ -4,6 +4,8 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ## Nevydané
 
+- Označenie a hodnota súčiastky sa dajú písať zvislo: R na vybranom texte alebo záložka Texty (S-01).
+- Jednotka súčiastky sa dá prepnúť v okne vlastností, kým má knižnica celú značku (S-03).
 - Kontrola schémy: vývod typu „nezapojený“ (NC) sa nehlási ako nezapojený.
 - Dĺžky sietí: panel Siete má stĺpec Dĺžka; `net_lengths` cez MCP.
 - Diferenciálne páry sa rozpoznajú podľa mien sietí (X_P / X_N, X+ / X-, XDP / XDM). Kontrola pravidiel má nový
@@ -11,7 +13,9 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 - Dorovnanie dĺžky: Doska → Dorovnať dĺžku vybraného spoja – rovný spoj sa poskladá do meandra, aby sieť mala
   požadovanú dĺžku; pri páre ponúkne dĺžku druhej polovice. Vlny idú na stranu, kde je miesto, a držia pravidlá
   dosky. `track_tune_length` cez MCP.
-- `docs/OTVORENE.md`: jeden zoznam všetkého, čo je rozrobené, obmedzené alebo neoverené.
+- `docs/OTVORENE.md`: jeden zoznam všetkého, čo chýba, je rozrobené, obmedzené alebo neoverené – aj spätne zo
+  špecifikácie a starších etáp; body majú značky a veľkosť. Špecifikácia na neho odkazuje a jej zastarané
+  zoznamy obmedzení sú opravené.
 - Kreslenie spoja rukou obchádza prekážky: keď by priamy kus ku kurzoru porušil pravidlo dosky, program nájde
   cestu okolo plôšok, spojov, prekovov a otvorov iných sietí (rovné a 45° úseky) a jedným klikom ju položí.
   Kde cesty niet, náhľad je červený. Nástroje → Obchádzať prekážky pri kreslení spoja to vypne.

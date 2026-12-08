@@ -514,6 +514,10 @@ QRectF SchematicView::symbolTextBox(int index, bool value) const {
     const double size = value ? 1.5e6 : 1.8e6;
     const double width = size * (value ? 0.6 : 0.66) * static_cast<double>(text.size());
     const Point at = value ? places.value : places.reference;
+    if (!places.centred && (value ? symbol.valueUpright : symbol.referenceUpright)) {
+        // Written upwards from its start.
+        return QRectF(static_cast<double>(at.x) - size, static_cast<double>(at.y) - 0.2 * size, 1.2 * size, width + 0.2 * size);
+    }
     const double x = static_cast<double>(at.x) - (places.centred ? width / 2 : 0);
     return QRectF(x, static_cast<double>(at.y) - 0.2 * size, width, 1.2 * size);
 }
@@ -529,7 +533,8 @@ void SchematicView::rotateSelected() {
     Schematic& schematic = sheet();
     bool any = false;
     for (const Selection& item : m_selected) {
-        any = any || item.kind == Selection::Kind::Symbol || item.kind == Selection::Kind::Text;
+        any = any || item.kind == Selection::Kind::Symbol || item.kind == Selection::Kind::Text || item.kind == Selection::Kind::Reference ||
+              item.kind == Selection::Kind::Value;
     }
     if (!any) {
         return;
@@ -543,6 +548,10 @@ void SchematicView::rotateSelected() {
             repin(item.index, before);
         } else if (item.kind == Selection::Kind::Text) {
             schematic.texts[item.index].rotation = schematic.texts[item.index].rotation == 90 ? 0 : 90;
+        } else if (item.kind == Selection::Kind::Reference) {
+            schematic.symbols[item.index].referenceUpright = !schematic.symbols[item.index].referenceUpright;
+        } else if (item.kind == Selection::Kind::Value) {
+            schematic.symbols[item.index].valueUpright = !schematic.symbols[item.index].valueUpright;
         }
     }
     finishEdit();

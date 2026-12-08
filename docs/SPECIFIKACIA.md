@@ -57,7 +57,7 @@ Pribudne (pozri plán): schéma, slepé a pochované prekovy, triedy sietí, dif
 - Z KiCadu sa prenesú vývody a plôšky, kresba symbolov, parametre, skryté vývody a zápis jedného vývodu pre viac plôšok. Pribudne potlač a obrys puzdier a 3D modely.
 - Editor puzdier a symbolov sa bude ovládať podobne, ako sú používatelia zvyknutí z KiCadu.
 
-Známe obmedzenia: pribalené knižnice sa pri štarte čítajú celé (asi 3 sekundy); zaoblené a vlastné tvary plôšok sa berú ako obdĺžniky.
+Známe obmedzenia: pribalené knižnice sa pri štarte čítajú celé (asi 3 sekundy); skosené a vlastné tvary plôšok sa berú ako obdĺžniky (zaoblený obdĺžnik program pozná). Ostatné v [OTVORENE.md](OTVORENE.md), časť Knižnice.
 
 ## 5. Autorouter
 
@@ -99,13 +99,13 @@ Meranie na skúšobnej doske (dve puzdrá QFP-32 s rozstupom 0,8 mm, 20 súčias
 - Prenos na dosku používa ten istý mechanizmus ako import netlistu: nové súčiastky sa odložia pod dosku, existujúce ostanú na mieste, z dosky sa nič nemaže.
 - Agent nemusí kresliť vodiče: `sch_connect` spojí vývody menom siete. Vodiče sa dajú dokresliť pre čitateľnosť.
 
-Známe obmedzenia: jeden list, žiadne zbernice ani hierarchia; súčiastka s viacerými jednotkami sa pri importe z KiCadu nakreslí ako jeden symbol; oblúky sa kreslia ako úsečky; schéma sa v okne zatiaľ len zobrazuje.
+Od prvej verzie pribudlo: kreslenie myšou v okne, listy v listoch, zbernice (ako kresba), súčiastky s viacerými jednotkami, typy vývodov a kontrola podľa nich, číslovanie, okná vlastností, import celej schémy z KiCadu. Čo ostáva, je v [OTVORENE.md](OTVORENE.md), časť Schéma.
 
 ## 6. Kontrola pravidiel (DRC)
 
-Teraz: izolačná vzdialenosť, skrat, odstup medi od okraja a od montážnych otvorov, meď mimo dosky, najmenšia šírka cesty, najmenšie vŕtanie prekovu, chýbajúce spoje.
+Teraz 17 druhov nálezov so závažnosťou: izolačná vzdialenosť, skrat, odstup medi od okraja a od otvorov bez medi, meď mimo dosky, najmenšia šírka cesty, vŕtanie a priemer prekovu, prstenec okolo otvoru, najmenší otvor, otvor k otvoru, prekrytie dvorov súčiastok, potlač cez plôšku, cesta končiaca v prázdne, zakázaná oblasť, rozdiel dĺžok v diferenciálnom páre, chýbajúce spoje. Pravidlá sa dajú líšiť podľa triedy siete.
 
-Ďalej: otvor k otvoru, pokovený otvor k medi, prstenec prekovu, maska a pasta, potlač cez vývody, kolízie obrysov súčiastok, pravidlá podľa triedy siete a oblasti, hotové profily výrobcov dosiek.
+Ďalej: pozri [OTVORENE.md](OTVORENE.md), časť Kontrola pravidiel (vylúčené nálezy, presný obrys dvora, maska a pasta, profily výrobcov) a bod D-10 (pravidlá podľa oblasti).
 
 ## 7. MCP
 
@@ -133,7 +133,7 @@ Teraz: CSV so stredom súčiastky v mm, otočením a stranou; a súbor `.pos` pr
 
 Teraz: Gerber (RS-274X s atribútmi X2) pre medené vrstvy, nespájkovaciu masku, pastu a obrys; vŕtanie Excellon, pokovené a nepokovené otvory zvlášť. Súbory sú overené nezávislým čítačom formátu Gerber.
 
-Ďalej: potlač, netlist IPC-D-356 na elektrický test, ZIP pripravený pre výrobcu, nastaviteľné zväčšenie masky a zmenšenie pasty.
+Potlač ide do Gerberu tiež (`F_SilkS`, `B_SilkS`). Ďalej: netlist IPC-D-356 na elektrický test, ZIP pripravený pre výrobcu, nastaviteľné zväčšenie masky a zmenšenie pasty (body V-05, V-06).
 
 ### 3D
 
@@ -166,11 +166,13 @@ Teraz:
 | Míľnik | Obsah |
 | --- | --- |
 | **M0** (hotové) | Jadro, súbory, import puzdier z KiCadu, autorouter s vytrhávaním, DRC, MCP, SVG, BOM, osadzovací súbor, testy, CI. |
-| **M1** (rozpracované) | Hotové: Gerber, Excellon, import netlistu z KiCadu, výstup pre OpenPnP, rozliata meď, pamäť sporných miest a uhladenie v routeri. Ostáva: triedy sietí, tepelné mostíky, potlač. |
-| **M2** (rozpracované) | Hotové: okno s plátnom a panelmi, výber a presun súčiastok, ručné kreslenie ciest, MCP nad otvorenou doskou, balík a inštalátor pre Windows. Ostáva: plátno kreslené grafickou kartou, interaktívny router, autorouter na pozadí, okno nastavení so skratkami, ostatné jazyky. |
-| **M3** (rozpracované) | Hotové: model schémy, výpočet sietí a kontrola, zabudované symboly a symbol zo zoznamu vývodov, import symbolov z KiCadu, prenos na dosku, celé cez MCP, kreslenie myšou v okne. Ostáva: viac listov, zbernice, prenos zmien z dosky späť do schémy, súčiastky s viacerými jednotkami. |
-| **M4** (rozpracované) | Hotové: 3D pohľad v tom istom plátne, telesá súčiastok, krabička a modely STL, kóty, ktoré presúvajú súčiastky, kontrola kolízií, celé cez MCP. Ostáva: editor puzdier, skutočné modely súčiastok, STEP, kóty kliknutím na hrany. |
-| **M5** | Diferenciálne páry, dĺžky, BGA, automatické rozmiestnenie. |
+| **M1** (hotové) | Gerber, Excellon, import netlistu z KiCadu, výstup pre OpenPnP, rozliata meď s tepelnými mostíkmi, triedy sietí, potlač, pamäť sporných miest a uhladenie v routeri. |
+| **M2** (rozpracované) | Hotové: okno s plátnom a panelmi, výber a presun súčiastok, ručné kreslenie ciest s obchádzaním prekážok, MCP nad otvorenou doskou, okno nastavení s myšou a skratkami, balík a inštalátor pre Windows. Ostáva: plátno kreslené grafickou kartou (T-07), odtláčanie v interaktívnom routeri (R-01), autorouter na pozadí (R-13), ostatné jazyky (O-05). |
+| **M3** (rozpracované) | Hotové: model schémy, výpočet sietí a kontrola, značky, import značiek a celých schém z KiCadu, prenos na dosku, celé cez MCP, kreslenie myšou, viac listov, súčiastky s viacerými jednotkami. Ostáva: rozklad zberníc (S-08), prenos zmien z dosky späť do schémy (S-13). |
+| **M4** (rozpracované) | Hotové: 3D pohľad v tom istom plátne, skutočné modely súčiastok zo STEP, krabička a modely STL, kóty, ktoré presúvajú súčiastky, kontrola kolízií, editor puzdier, celé cez MCP. Ostáva: export STEP (T-03), kóty kliknutím na hrany (T-04). |
+| **M5** (rozpracované) | Hotové: dĺžky sietí, rozpoznanie diferenciálnych párov, kontrola rozdielu dĺžok, meander. Ostáva: spoločné vedenie páru (R-04), BGA (R-09), automatické rozmiestnenie (D-16). |
+
+Čo presne ostáva v každej oblasti, je po bodoch v [OTVORENE.md](OTVORENE.md).
 
 ### Požiadavky zo 7. 12. 2026 (poradie práce)
 
@@ -231,17 +233,17 @@ testu funkciu po funkcii.
 | Schéma | simulácia SPICE | chýba |
 | Schéma | tlač a PDF | PDF má (všetky listy a doska v jednom súbore, od 8. 12. 2026); tlač chýba |
 | Doska | ručné kreslenie spojov, prekovy, rozliata meď | má |
-| Doska | interaktívny router, ktorý odtláča spoje (push and shove) | chýba |
+| Doska | interaktívny router, ktorý odtláča spoje (push and shove) | obchádzanie prekážok má (od 8. 12. 2026); odtláčanie chýba |
 | Doska | autorouter | má (KiCad nemá) |
-| Doska | diferenciálne páry, ladenie dĺžok | chýba |
+| Doska | diferenciálne páry, ladenie dĺžok | dĺžky sietí, rozpoznanie párov, kontrola rozdielu dĺžok a meander má (od 8. 12. 2026); spoločné vedenie páru chýba |
 | Doska | tepelné mostíky, slzy pri plôškach (teardrops) | má (od 8. 12. 2026); slzy sa po zmene spojov pridávajú znova ručne |
 | Doska | zakázané oblasti | má pre meď (od 8. 12. 2026), zadané ako obdĺžnik alebo cez MCP mnohouholník; kreslenie myšou a zákaz súčiastok chýba |
 | Doska | oblasti s vlastnými pravidlami | chýba |
-| Doska | triedy sietí, nastavenie dosky, kontrola pravidiel | má (15 druhov kontrol); vlastné pravidlá textom chýbajú |
+| Doska | triedy sietí, nastavenie dosky, kontrola pravidiel | má (17 druhov kontrol); vlastné pravidlá textom chýbajú |
 | Doska | skladba vrstiev, slepé a zapustené prekovy, mikroprekovy | len hrúbka dosky a priechodné prekovy |
 | Doska | výber viacerých súčiastok, zarovnanie, rovnomerné rozmiestnenie, pole, zamknutie | má (od 8. 12. 2026) |
 | Doska | skupiny, zamknutie spojov a prekovov | chýba |
-| Doska | kóty a kresby na vrstvách dosky | čiastočne (kóty v 3D, kresby v puzdrách) |
+| Doska | kóty a kresby na vrstvách dosky | čiastočne (kóty v 3D; kresby dosky sa dajú doviezť z KiCadu, kresliť v okne nie) |
 | Knižnice | editor značiek a puzdier, kategórie, 3D modely STEP | má |
 | Knižnice | sprievodca puzdrami (generátor z rozmerov) | chýba |
 | 3D | pohľad s modelmi, kontrola kolízií | má |
@@ -261,22 +263,10 @@ Poradie dopĺňania: ~~1. zarovnanie, pole a zamknutie súčiastok~~ (hotové); 
 
 ## 11. Známe obmedzenia
 
-- Prekovy sú len cez celú dosku a majú jeden rozmer z pravidiel.
-- Obdĺžnikový vývod otočený inak než o násobok 90° sa počíta ako kruh okolo neho (bezpečné, ale zaberá viac miesta). Zaoblený obdĺžnik sa počíta ako obdĺžnik.
-- Rozliata meď sa na vývody pripája naplno, bez tepelných mostíkov, a jej okraj je jemne zúbkovaný (skladá sa z vodorovných pásov).
-- Router prepočíta mriežku pre každú sieť, takže na veľkých doskách je pomalý.
-- Z KiCadu sa zatiaľ importujú len vývody puzdier a netlist; potlač, symboly a 3D modely nie.
-- Výrobné súbory nemajú potlač a prekovy sú vždy zakryté maskou.
-- Okno kreslí dosku procesorom, nie grafickou kartou; na veľmi veľkých doskách bude pomalé.
-- Autorouter spustený z okna alebo cez MCP beží v hlavnom vlákne: okno počas neho nereaguje.
-- Ručne kreslená cesta nekontroluje pravidlá počas kreslenia; chyby ukáže až Kontrola pravidiel.
-- Kontrola kolízií berie súčiastku ako kváder okolo jej modelu, nie presný tvar.
-- Balík knižníc sa načíta pri štarte programu; inštalácia balíka priamo z programu (stiahnutie a rozbalenie) zatiaľ nie je.
-- Doska sa pri kontrole kolízií berie ako obdĺžnik okolo obrysu.
-- Kóta hodnotu nedrží: po ďalšom presune ukáže novú vzdialenosť. Kótuje sa k hranám a stredom vecí, nie k jednotlivým plôškam, otvorom či hranám modelu.
-- 3D obraz počíta procesor: pri veľkých modeloch STL (státisíce trojuholníkov) bude otáčanie pomalé.
-- Pri presune súčiastky v schéme sa vodiče natiahnu šikmo, neprekreslia sa do pravých uhlov. Výber je po jednom kuse, bez výberu oknom a bez kopírovania.
-- Preložená je len slovenčina.
+Všetky známe obmedzenia sú po bodoch v [OTVORENE.md](OTVORENE.md), aby sa dali postupne odstraňovať. Tento zoznam
+sa tu už nevedie zvlášť; staršie body, ktoré medzičasom prestali platiť (šikmé vodiče pri posune v schéme,
+výber po jednom kuse, rozliata meď bez tepelných mostíkov, výrobné súbory bez potlače, ručná cesta bez kontroly
+pravidiel, import z KiCadu len pre plôšky a netlist), sú vyriešené a v zozname zmien.
 
 ## Čo ukázala doska ctrl32 eval S3 (7. 12. 2026)
 
