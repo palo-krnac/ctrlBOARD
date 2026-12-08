@@ -104,6 +104,8 @@ signals:
     void view3dChanged();
     // A dimension was double-clicked: ask for its value.
     void dimensionActivated(int index);
+    // A footprint, a track or a via was double-clicked: show what it is.
+    void itemActivated();
 
 protected:
     void paintEvent(QPaintEvent* event) override;

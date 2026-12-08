@@ -1,0 +1,602 @@
+#include "Properties.h"
+
+#include <QCheckBox>
+#include <QComboBox>
+#include <QCoreApplication>
+#include <QDialog>
+#include <QDialogButtonBox>
+#include <QDoubleSpinBox>
+#include <QFormLayout>
+#include <QHBoxLayout>
+#include <QHeaderView>
+#include <QLabel>
+#include <QLineEdit>
+#include <QMessageBox>
+#include <QPushButton>
+#include <QTabWidget>
+#include <QTableWidget>
+#include <QVBoxLayout>
+
+#include "PartPreview.h"
+#include "ctrlboard/core/Board.h"
+#include "ctrlboard/core/SchEdit.h"
+
+using namespace ctrlboard::core;
+
+namespace properties {
+namespace {
+
+QString tr(const char* text) { return QCoreApplication::translate("Properties", text); }
+QString text(const std::string& value) { return QString::fromStdString(value); }
+
+// A dialog with tabs and OK / Cancel under them.
+struct Window {
+    QDialog dialog;
+    QTabWidget* tabs;
+    explicit Window(QWidget* parent, const QString& title) : dialog(parent) {
+        dialog.setObjectName(QStringLiteral("properties"));
+        dialog.setWindowTitle(title);
+        auto* layout = new QVBoxLayout(&dialog);
+        tabs = new QTabWidget(&dialog);
+        tabs->setObjectName(QStringLiteral("propertyTabs"));
+        layout->addWidget(tabs);
+        auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
+        layout->addWidget(buttons);
+        QObject::connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
+        QObject::connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+    }
+    QFormLayout* page(const QString& title) {
+        auto* widget = new QWidget(tabs);
+        auto* form = new QFormLayout(widget);
+        tabs->addTab(widget, title);
+        return form;
+    }
+    bool run() { return dialog.exec() == QDialog::Accepted; }
+};
+
+QDoubleSpinBox* length(QWidget* parent, const char* name, Coord value, double low = -2000, double high = 2000) {
+    auto* box = new QDoubleSpinBox(parent);
+    box->setObjectName(QString::fromLatin1(name));
+    box->setRange(low, high);
+    box->setDecimals(3);
+    box->setSingleStep(1.27);
+    box->setSuffix(QStringLiteral(" mm"));
+    box->setValue(toMm(value));
+    return box;
+}
+
+QLineEdit* line(QWidget* parent, const char* name, const std::string& value) {
+    auto* edit = new QLineEdit(text(value), parent);
+    edit->setObjectName(QString::fromLatin1(name));
+    return edit;
+}
+
+// Name and content of free fields, with an empty row at the end to add one.
+QTableWidget* fieldTable(QWidget* parent, const std::map<std::string, std::string>& fields) {
+    auto* table = new QTableWidget(static_cast<int>(fields.size()) + 1, 2, parent);
+    table->setObjectName(QStringLiteral("fields"));
+    table->setHorizontalHeaderLabels({tr("Field"), tr("Content")});
+    table->horizontalHeader()->setStretchLastSection(true);
+    table->verticalHeader()->hide();
+    int row = 0;
+    for (const auto& [key, content] : fields) {
+        table->setItem(row, 0, new QTableWidgetItem(text(key)));
+        table->setItem(row, 1, new QTableWidgetItem(text(content)));
+        ++row;
+    }
+    table->setItem(row, 0, new QTableWidgetItem);
+    table->setItem(row, 1, new QTableWidgetItem);
+    // Typing into the last row makes a new empty one.
+    QObject::connect(table, &QTableWidget::itemChanged, table, [table](QTableWidgetItem* item) {
+        if (item->row() == table->rowCount() - 1 && !item->text().trimmed().isEmpty()) {
+            const int next = table->rowCount();
+            table->blockSignals(true);
+            table->setRowCount(next + 1);
+            table->setItem(next, 0, new QTableWidgetItem);
+            table->setItem(next, 1, new QTableWidgetItem);
+            table->blockSignals(false);
+        }
+    });
+    return table;
+}
+
+std::map<std::string, std::string> fieldsOf(const QTableWidget* table) {
+    std::map<std::string, std::string> fields;
+    for (int row = 0; row < table->rowCount(); ++row) {
+        const QString key = table->item(row, 0) ? table->item(row, 0)->text().trimmed() : QString();
+        if (!key.isEmpty()) {
+            fields[key.toStdString()] = table->item(row, 1) ? table->item(row, 1)->text().trimmed().toStdString() : std::string();
+        }
+    }
+    return fields;
+}
+
+QTableWidgetItem* fixedItem(const QString& content) {
+    auto* item = new QTableWidgetItem(content);
+    item->setFlags(item->flags() & ~Qt::ItemIsEditable);
+    return item;
+}
+
+const PinType kPinTypes[] = {PinType::Unspecified, PinType::Input, PinType::Output, PinType::Bidirectional, PinType::TriState,
+                             PinType::Passive, PinType::PowerIn, PinType::PowerOut, PinType::OpenCollector, PinType::NoConnect};
+
+QString pinTypeText(PinType type) {
+    switch (type) {
+        case PinType::Input: return tr("Input");
+        case PinType::Output: return tr("Output");
+        case PinType::Bidirectional: return tr("Bidirectional");
+        case PinType::TriState: return tr("Tri-state");
+        case PinType::Passive: return tr("Passive");
+        case PinType::PowerIn: return tr("Power input");
+        case PinType::PowerOut: return tr("Power output");
+        case PinType::OpenCollector: return tr("Open collector");
+        case PinType::NoConnect: return tr("Not connected");
+        default: return tr("Unspecified");
+    }
+}
+
+// The net a point of the sheet belongs to, for showing.
+QString netAt(const Schematic& sheet, Point at) {
+    // A label put on the point for a moment tells which net it falls into.
+    Schematic probe = sheet;
+    probe.children.clear();
+    probe.boxes.clear();
+    const std::string mark = "\x01probe";
+    for (const SchLabel& label : sheet.labels) {
+        if (label.at == at) return text(label.net);
+    }
+    const SchConnectivity before = findSchematicNets(probe);
+    for (const SchNet& net : before.nets) {
+        for (const auto& [reference, pin] : net.pins) {
+            const int index = probe.findSymbol(reference);
+            if (index < 0) continue;
+            for (const SymbolPin& symbolPin : probe.symbols[static_cast<std::size_t>(index)].symbol.pins) {
+                if (symbolPin.number == pin && pinPosition(probe.symbols[static_cast<std::size_t>(index)], symbolPin) == at) return text(net.name);
+            }
+        }
+    }
+    (void)mark;
+    return QString();
+}
+
+}  // namespace
+
+bool editSymbol(QWidget* parent, ctrlboard::mcp::Session& session, Schematic& sheet, int index, int tab) {
+    if (index < 0 || index >= static_cast<int>(sheet.symbols.size())) {
+        return false;
+    }
+    const SchSymbol part = sheet.symbols[static_cast<std::size_t>(index)];
+    const bool power = part.symbol.power;
+    Window window(parent, tr("Part %1").arg(text(part.reference)));
+    window.dialog.resize(720, 560);
+
+    // General
+    QFormLayout* general = window.page(tr("General"));
+    auto* reference = line(&window.dialog, "reference", part.reference);
+    auto* value = line(&window.dialog, "value", part.value);
+    auto* footprint = new QComboBox(&window.dialog);
+    footprint->setObjectName(QStringLiteral("footprint"));
+    footprint->setEditable(true);
+    footprint->setInsertPolicy(QComboBox::NoInsert);
+    footprint->setMinimumWidth(320);
+    for (const auto& [name, entry] : session.library) {
+        footprint->addItem(text(name));
+    }
+    footprint->setCurrentText(text(part.footprint));
+    auto* x = length(&window.dialog, "x", part.position.x);
+    auto* y = length(&window.dialog, "y", part.position.y);
+    auto* rotation = new QComboBox(&window.dialog);
+    rotation->setObjectName(QStringLiteral("rotation"));
+    for (int angle : {0, 90, 180, 270}) rotation->addItem(QStringLiteral("%1°").arg(angle), angle);
+    rotation->setCurrentIndex(((part.rotation % 360) + 360) % 360 / 90);
+    auto* mirror = new QCheckBox(tr("Mirrored"), &window.dialog);
+    mirror->setObjectName(QStringLiteral("mirror"));
+    mirror->setChecked(part.mirror);
+    auto* skip = new QCheckBox(tr("Do not place"), &window.dialog);
+    skip->setObjectName(QStringLiteral("doNotPlace"));
+    skip->setChecked(part.doNotPlace);
+    general->addRow(tr("Symbol"), new QLabel(text(part.symbol.name), &window.dialog));
+    general->addRow(tr("Reference"), reference);
+    general->addRow(power ? tr("Net") : tr("Value"), value);
+    if (!power) {
+        general->addRow(tr("Footprint"), footprint);
+    } else {
+        footprint->hide();
+    }
+    general->addRow(tr("X"), x);
+    general->addRow(tr("Y"), y);
+    general->addRow(tr("Rotation"), rotation);
+    general->addRow(mirror);
+    if (!power) {
+        general->addRow(skip);
+    } else {
+        skip->hide();
+    }
+
+    // Fields
+    QFormLayout* fieldPage = window.page(tr("Fields"));
+    auto* fields = fieldTable(&window.dialog, part.fields);
+    fieldPage->addRow(new QLabel(tr("Manufacturer, part number, datasheet, supplier and anything else. A new field is typed into the last row."), &window.dialog));
+    fieldPage->addRow(fields);
+
+    // Pins
+    QFormLayout* pinPage = window.page(tr("Pins"));
+    auto* pins = new QTableWidget(static_cast<int>(part.symbol.pins.size()), 4, &window.dialog);
+    pins->setObjectName(QStringLiteral("pins"));
+    pins->setHorizontalHeaderLabels({tr("Number"), tr("Name"), tr("Type"), tr("Hidden")});
+    pins->horizontalHeader()->setStretchLastSection(true);
+    pins->verticalHeader()->hide();
+    for (int row = 0; row < pins->rowCount(); ++row) {
+        const SymbolPin& pin = part.symbol.pins[static_cast<std::size_t>(row)];
+        pins->setItem(row, 0, fixedItem(text(pin.number)));
+        pins->setItem(row, 1, new QTableWidgetItem(text(pin.name)));
+        auto* type = new QComboBox(pins);
+        for (PinType kind : kPinTypes) type->addItem(pinTypeText(kind), static_cast<int>(kind));
+        type->setCurrentIndex(type->findData(static_cast<int>(pin.type)));
+        pins->setCellWidget(row, 2, type);
+        auto* hidden = new QTableWidgetItem;
+        hidden->setFlags((hidden->flags() | Qt::ItemIsUserCheckable) & ~Qt::ItemIsEditable);
+        hidden->setCheckState(pin.hidden ? Qt::Checked : Qt::Unchecked);
+        pins->setItem(row, 3, hidden);
+    }
+    pinPage->addRow(pins);
+
+    // Texts
+    QFormLayout* textPage = window.page(tr("Texts"));
+    auto* showReference = new QCheckBox(tr("Show the reference"), &window.dialog);
+    showReference->setObjectName(QStringLiteral("showReference"));
+    showReference->setChecked(!part.hideReference);
+    auto* referenceX = length(&window.dialog, "referenceX", part.referenceShift.x);
+    auto* referenceY = length(&window.dialog, "referenceY", part.referenceShift.y);
+    auto* showValue = new QCheckBox(tr("Show the value"), &window.dialog);
+    showValue->setObjectName(QStringLiteral("showValue"));
+    showValue->setChecked(!part.hideValue);
+    auto* valueX = length(&window.dialog, "valueX", part.valueShift.x);
+    auto* valueY = length(&window.dialog, "valueY", part.valueShift.y);
+    auto* reset = new QPushButton(tr("Back to Their Places"), &window.dialog);
+    QObject::connect(reset, &QPushButton::clicked, &window.dialog, [=] {
+        for (QDoubleSpinBox* box : {referenceX, referenceY, valueX, valueY}) box->setValue(0);
+    });
+    if (!power) {
+        textPage->addRow(showReference);
+        textPage->addRow(tr("Reference moved by X"), referenceX);
+        textPage->addRow(tr("Reference moved by Y"), referenceY);
+    } else {
+        for (QWidget* widget : std::initializer_list<QWidget*>{showReference, referenceX, referenceY}) widget->hide();
+    }
+    textPage->addRow(showValue);
+    textPage->addRow(tr("Value moved by X"), valueX);
+    textPage->addRow(tr("Value moved by Y"), valueY);
+    textPage->addRow(reset);
+
+    // Preview
+    QFormLayout* previewPage = window.page(tr("Preview"));
+    auto* preview = new PartPreview(&window.dialog);
+    const auto shown = [&, preview] {
+        const auto found = session.library.find(footprint->currentText().trimmed().toStdString());
+        const Footprint* pattern = found == session.library.end() ? nullptr : &found->second;
+        std::shared_ptr<const Mesh3> model;
+        if (pattern) {
+            model = pattern->model ? pattern->model : session.findModel(pattern->modelName);
+        }
+        preview->show(&part.symbol, pattern, model);
+    };
+    shown();
+    QObject::connect(footprint, &QComboBox::currentTextChanged, &window.dialog, [shown](const QString&) { shown(); });
+    previewPage->addRow(preview);
+
+    window.tabs->setCurrentIndex(tab);
+    if (!window.run()) {
+        return false;
+    }
+    const std::string name = reference->text().trimmed().toStdString();
+    const int other = sheet.findSymbol(name);
+    if (name.empty() || (!power && other >= 0 && other != index)) {
+        QMessageBox::warning(parent, window.dialog.windowTitle(), tr("The reference is empty or already used."));
+        return false;
+    }
+    SchSymbol changed = part;
+    changed.reference = name;
+    changed.value = value->text().trimmed().toStdString();
+    changed.position = {fromMm(x->value()), fromMm(y->value())};
+    changed.rotation = rotation->currentData().toInt();
+    changed.mirror = mirror->isChecked();
+    if (!power) {
+        changed.footprint = footprint->currentText().trimmed().toStdString();
+        changed.doNotPlace = skip->isChecked();
+        changed.hideReference = !showReference->isChecked();
+        changed.referenceShift = {fromMm(referenceX->value()), fromMm(referenceY->value())};
+    }
+    changed.hideValue = !showValue->isChecked();
+    changed.valueShift = {fromMm(valueX->value()), fromMm(valueY->value())};
+    changed.fields = fieldsOf(fields);
+    for (int row = 0; row < pins->rowCount(); ++row) {
+        SymbolPin& pin = changed.symbol.pins[static_cast<std::size_t>(row)];
+        pin.name = pins->item(row, 1)->text().trimmed().toStdString();
+        pin.type = static_cast<PinType>(qobject_cast<QComboBox*>(pins->cellWidget(row, 2))->currentData().toInt());
+        pin.hidden = pins->item(row, 3)->checkState() == Qt::Checked;
+    }
+    session.checkpoint();
+    sheet.symbols[static_cast<std::size_t>(index)] = changed;
+    session.notify();
+    return true;
+}
+
+bool editLabel(QWidget* parent, ctrlboard::mcp::Session& session, Schematic& sheet, int index, const QStringList& names) {
+    if (index < 0 || index >= static_cast<int>(sheet.labels.size())) {
+        return false;
+    }
+    const SchLabel label = sheet.labels[static_cast<std::size_t>(index)];
+    Window window(parent, tr("Net Name %1").arg(text(label.net)));
+    QFormLayout* general = window.page(tr("General"));
+    auto* name = new QComboBox(&window.dialog);
+    name->setObjectName(QStringLiteral("net"));
+    name->setEditable(true);
+    name->addItems(names);
+    name->setCurrentText(text(label.net));
+    name->setMinimumWidth(260);
+    auto* x = length(&window.dialog, "x", label.at.x);
+    auto* y = length(&window.dialog, "y", label.at.y);
+    general->addRow(tr("Name of the net"), name);
+    general->addRow(tr("X"), x);
+    general->addRow(tr("Y"), y);
+    // What the name joins: the pins of its net.
+    QFormLayout* joined = window.page(tr("Connected Pins"));
+    auto* list = new QTableWidget(0, 2, &window.dialog);
+    list->setHorizontalHeaderLabels({tr("Part"), tr("Pin")});
+    list->horizontalHeader()->setStretchLastSection(true);
+    list->verticalHeader()->hide();
+    for (const SchNet& net : findSchematicNets(session.board.schematic).nets) {
+        if (net.name != label.net && net.name.substr(net.name.rfind('/') + 1) != label.net) continue;
+        for (const auto& [reference, pin] : net.pins) {
+            const int row = list->rowCount();
+            list->setRowCount(row + 1);
+            list->setItem(row, 0, fixedItem(text(reference)));
+            list->setItem(row, 1, fixedItem(text(pin)));
+        }
+    }
+    joined->addRow(list);
+    if (!window.run()) {
+        return false;
+    }
+    const std::string net = name->currentText().trimmed().toStdString();
+    if (net.empty()) {
+        return false;
+    }
+    session.checkpoint();
+    sheet.labels[static_cast<std::size_t>(index)] = {net, {fromMm(x->value()), fromMm(y->value())}};
+    session.notify();
+    return true;
+}
+
+bool editText(QWidget* parent, ctrlboard::mcp::Session& session, Schematic& sheet, int index) {
+    if (index < 0 || index >= static_cast<int>(sheet.texts.size())) {
+        return false;
+    }
+    const SchText note = sheet.texts[static_cast<std::size_t>(index)];
+    Window window(parent, tr("Text"));
+    QFormLayout* general = window.page(tr("General"));
+    auto* content = line(&window.dialog, "text", note.text);
+    content->setMinimumWidth(320);
+    auto* size = length(&window.dialog, "size", note.size, 0.5, 50);
+    size->setSingleStep(0.1);
+    auto* upright = new QCheckBox(tr("Upright (turned by 90°)"), &window.dialog);
+    upright->setObjectName(QStringLiteral("upright"));
+    upright->setChecked(note.rotation == 90);
+    auto* x = length(&window.dialog, "x", note.at.x);
+    auto* y = length(&window.dialog, "y", note.at.y);
+    general->addRow(tr("Text"), content);
+    general->addRow(tr("Height of the letters"), size);
+    general->addRow(upright);
+    general->addRow(tr("X"), x);
+    general->addRow(tr("Y"), y);
+    if (!window.run() || content->text().trimmed().isEmpty()) {
+        return false;
+    }
+    session.checkpoint();
+    SchText& changed = sheet.texts[static_cast<std::size_t>(index)];
+    changed.text = content->text().trimmed().toStdString();
+    changed.size = fromMm(size->value());
+    changed.rotation = upright->isChecked() ? 90 : 0;
+    changed.at = {fromMm(x->value()), fromMm(y->value())};
+    session.notify();
+    return true;
+}
+
+bool editWire(QWidget* parent, ctrlboard::mcp::Session& session, Schematic& sheet, int index) {
+    if (index < 0 || index >= static_cast<int>(sheet.wires.size())) {
+        return false;
+    }
+    const SchWire wire = sheet.wires[static_cast<std::size_t>(index)];
+    Window window(parent, wire.bus ? tr("Bus") : tr("Wire"));
+    QFormLayout* general = window.page(tr("General"));
+    auto* bus = new QCheckBox(tr("Bus (a group of wires)"), &window.dialog);
+    bus->setObjectName(QStringLiteral("bus"));
+    bus->setChecked(wire.bus);
+    auto* ax = length(&window.dialog, "ax", wire.a.x);
+    auto* ay = length(&window.dialog, "ay", wire.a.y);
+    auto* bx = length(&window.dialog, "bx", wire.b.x);
+    auto* by = length(&window.dialog, "by", wire.b.y);
+    QString net = netAt(sheet, wire.a);
+    if (net.isEmpty()) net = netAt(sheet, wire.b);
+    if (!wire.bus) {
+        general->addRow(tr("Net"), new QLabel(net.isEmpty() ? tr("(named after one of its pins)") : net, &window.dialog));
+    }
+    general->addRow(tr("Start X"), ax);
+    general->addRow(tr("Start Y"), ay);
+    general->addRow(tr("End X"), bx);
+    general->addRow(tr("End Y"), by);
+    general->addRow(tr("Length"), new QLabel(QStringLiteral("%1 mm").arg(toMm(std::abs(wire.a.x - wire.b.x) + std::abs(wire.a.y - wire.b.y)), 0, 'f', 2), &window.dialog));
+    general->addRow(bus);
+    if (!window.run()) {
+        return false;
+    }
+    session.checkpoint();
+    sheet.wires[static_cast<std::size_t>(index)] = {{fromMm(ax->value()), fromMm(ay->value())}, {fromMm(bx->value()), fromMm(by->value())}, bus->isChecked()};
+    session.notify();
+    return true;
+}
+
+bool editFootprint(QWidget* parent, ctrlboard::mcp::Session& session, int index) {
+    Board& board = session.board;
+    if (index < 0 || index >= static_cast<int>(board.footprints.size())) {
+        return false;
+    }
+    const Footprint part = board.footprints[static_cast<std::size_t>(index)];
+    Window window(parent, tr("Footprint %1").arg(text(part.reference)));
+    window.dialog.resize(720, 560);
+
+    QFormLayout* general = window.page(tr("General"));
+    auto* reference = line(&window.dialog, "reference", part.reference);
+    auto* value = line(&window.dialog, "value", part.value);
+    auto* x = length(&window.dialog, "x", part.position.x);
+    auto* y = length(&window.dialog, "y", part.position.y);
+    x->setSingleStep(0.1);
+    y->setSingleStep(0.1);
+    auto* rotation = new QDoubleSpinBox(&window.dialog);
+    rotation->setObjectName(QStringLiteral("rotation"));
+    rotation->setRange(-360, 360);
+    rotation->setDecimals(2);
+    rotation->setSingleStep(90);
+    rotation->setSuffix(QStringLiteral(" °"));
+    rotation->setValue(part.rotation);
+    auto* side = new QComboBox(&window.dialog);
+    side->setObjectName(QStringLiteral("side"));
+    side->addItems({tr("Front"), tr("Back")});
+    side->setCurrentIndex(part.side == Side::Back ? 1 : 0);
+    side->setEnabled(false);  // turning a part over is done with Flip, which moves its pads and drawings too
+    auto* locked = new QCheckBox(tr("Locked"), &window.dialog);
+    locked->setObjectName(QStringLiteral("locked"));
+    locked->setChecked(part.locked);
+    auto* skip = new QCheckBox(tr("Do not place"), &window.dialog);
+    skip->setObjectName(QStringLiteral("doNotPlace"));
+    skip->setChecked(part.doNotPlace);
+    general->addRow(tr("Footprint"), new QLabel(text(part.name), &window.dialog));
+    general->addRow(tr("Reference"), reference);
+    general->addRow(tr("Value"), value);
+    general->addRow(tr("X"), x);
+    general->addRow(tr("Y"), y);
+    general->addRow(tr("Rotation"), rotation);
+    general->addRow(tr("Side"), side);
+    general->addRow(locked);
+    general->addRow(skip);
+
+    QFormLayout* fieldPage = window.page(tr("Fields"));
+    auto* fields = fieldTable(&window.dialog, part.fields);
+    fieldPage->addRow(fields);
+
+    QFormLayout* padPage = window.page(tr("Pads"));
+    auto* pads = new QTableWidget(static_cast<int>(part.pads.size()), 5, &window.dialog);
+    pads->setObjectName(QStringLiteral("pads"));
+    pads->setHorizontalHeaderLabels({tr("Pad"), tr("Net"), tr("Shape"), tr("Size"), tr("Drill")});
+    pads->horizontalHeader()->setStretchLastSection(true);
+    pads->verticalHeader()->hide();
+    for (int row = 0; row < pads->rowCount(); ++row) {
+        const Pad& pad = part.pads[static_cast<std::size_t>(row)];
+        pads->setItem(row, 0, fixedItem(text(pad.name)));
+        pads->setItem(row, 1, fixedItem(pad.net > 0 && pad.net < static_cast<int>(board.nets.size()) ? text(board.nets[static_cast<std::size_t>(pad.net)].name) : QString()));
+        pads->setItem(row, 2, fixedItem(pad.shape == PadShape::Circle ? tr("Round") : pad.shape == PadShape::Oval ? tr("Oval") : tr("Rectangle")));
+        pads->setItem(row, 3, fixedItem(QStringLiteral("%1 × %2 mm").arg(toMm(pad.width), 0, 'f', 3).arg(toMm(pad.height), 0, 'f', 3)));
+        pads->setItem(row, 4, fixedItem(pad.drill > 0 ? QStringLiteral("%1 mm").arg(toMm(pad.drill), 0, 'f', 3) : QString()));
+    }
+    padPage->addRow(pads);
+
+    QFormLayout* previewPage = window.page(tr("Preview"));
+    auto* preview = new PartPreview(&window.dialog);
+    preview->show(nullptr, &part, part.model ? part.model : session.findModel(part.modelName));
+    previewPage->addRow(tr("3D model"), new QLabel(part.model || !part.modelName.empty() ? (part.modelName.empty() ? tr("built in") : text(part.modelName)) : tr("none"), &window.dialog));
+    previewPage->addRow(preview);
+
+    if (!window.run()) {
+        return false;
+    }
+    const std::string name = reference->text().trimmed().toStdString();
+    const int other = board.findFootprint(name);
+    if (name.empty() || (other >= 0 && other != index)) {
+        QMessageBox::warning(parent, window.dialog.windowTitle(), tr("The reference is empty or already used."));
+        return false;
+    }
+    session.checkpoint();
+    Footprint& changed = board.footprints[static_cast<std::size_t>(index)];
+    changed.reference = name;
+    changed.value = value->text().trimmed().toStdString();
+    changed.position = {fromMm(x->value()), fromMm(y->value())};
+    changed.rotation = rotation->value();
+    changed.locked = locked->isChecked();
+    changed.doNotPlace = skip->isChecked();
+    changed.fields = fieldsOf(fields);
+    session.notify();
+    return true;
+}
+
+bool editTrack(QWidget* parent, ctrlboard::mcp::Session& session, int index) {
+    Board& board = session.board;
+    if (index < 0 || index >= static_cast<int>(board.tracks.size())) {
+        return false;
+    }
+    const Track track = board.tracks[static_cast<std::size_t>(index)];
+    Window window(parent, tr("Track"));
+    QFormLayout* general = window.page(tr("General"));
+    auto* width = length(&window.dialog, "width", track.width, 0.05, 20);
+    width->setSingleStep(0.05);
+    auto* layer = new QComboBox(&window.dialog);
+    layer->setObjectName(QStringLiteral("layer"));
+    for (int i = 0; i < board.copperLayers; ++i) layer->addItem(text(board.layerName(i)));
+    layer->setCurrentIndex(track.layer);
+    auto* ax = length(&window.dialog, "ax", track.a.x);
+    auto* ay = length(&window.dialog, "ay", track.a.y);
+    auto* bx = length(&window.dialog, "bx", track.b.x);
+    auto* by = length(&window.dialog, "by", track.b.y);
+    general->addRow(tr("Net"), new QLabel(track.net > 0 && track.net < static_cast<int>(board.nets.size()) ? text(board.nets[static_cast<std::size_t>(track.net)].name) : tr("none"), &window.dialog));
+    general->addRow(tr("Width"), width);
+    general->addRow(tr("Layer"), layer);
+    general->addRow(tr("Start X"), ax);
+    general->addRow(tr("Start Y"), ay);
+    general->addRow(tr("End X"), bx);
+    general->addRow(tr("End Y"), by);
+    general->addRow(tr("Length"), new QLabel(QStringLiteral("%1 mm").arg(std::hypot(toMm(track.a.x - track.b.x), toMm(track.a.y - track.b.y)), 0, 'f', 3), &window.dialog));
+    if (!window.run()) {
+        return false;
+    }
+    session.checkpoint();
+    Track& changed = board.tracks[static_cast<std::size_t>(index)];
+    changed.width = fromMm(width->value());
+    changed.layer = layer->currentIndex();
+    changed.a = {fromMm(ax->value()), fromMm(ay->value())};
+    changed.b = {fromMm(bx->value()), fromMm(by->value())};
+    session.notify();
+    return true;
+}
+
+bool editVia(QWidget* parent, ctrlboard::mcp::Session& session, int index) {
+    Board& board = session.board;
+    if (index < 0 || index >= static_cast<int>(board.vias.size())) {
+        return false;
+    }
+    const Via via = board.vias[static_cast<std::size_t>(index)];
+    Window window(parent, tr("Via"));
+    QFormLayout* general = window.page(tr("General"));
+    auto* diameter = length(&window.dialog, "diameter", via.diameter, 0.1, 20);
+    auto* drill = length(&window.dialog, "drill", via.drill, 0.05, 20);
+    diameter->setSingleStep(0.05);
+    drill->setSingleStep(0.05);
+    auto* x = length(&window.dialog, "x", via.position.x);
+    auto* y = length(&window.dialog, "y", via.position.y);
+    general->addRow(tr("Net"), new QLabel(via.net > 0 && via.net < static_cast<int>(board.nets.size()) ? text(board.nets[static_cast<std::size_t>(via.net)].name) : tr("none"), &window.dialog));
+    general->addRow(tr("Diameter"), diameter);
+    general->addRow(tr("Drill"), drill);
+    general->addRow(tr("X"), x);
+    general->addRow(tr("Y"), y);
+    if (!window.run() || drill->value() >= diameter->value()) {
+        return false;
+    }
+    session.checkpoint();
+    Via& changed = board.vias[static_cast<std::size_t>(index)];
+    changed.diameter = fromMm(diameter->value());
+    changed.drill = fromMm(drill->value());
+    changed.position = {fromMm(x->value()), fromMm(y->value())};
+    session.notify();
+    return true;
+}
+
+}  // namespace properties

@@ -4,6 +4,12 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ## Nevydané
 
+- Okno vlastností so záložkami (dvojklik alebo E, Úpravy → Vlastnosti): súčiastka v schéme (Všeobecné, Parametre,
+  Vývody, Texty, Náhľad), názov siete, text, vodič, puzdro na doske (Všeobecné, Parametre, Plôšky, Náhľad), spoj
+  a prekov.
+- Označenie a hodnota súčiastky sa dajú skryť (`hide_reference`, `hide_value` v súbore).
+- Doska má nástroje v lište vľavo ako schéma.
+- Program sa prvýkrát otvorí na celú obrazovku.
 - Schéma, ťahanie: vodiče pri ťahaní súčiastky ostávajú vodorovné a zvislé – predĺžia sa, posunú po vodiči,
   na ktorý sa napájajú, alebo dostanú schodík v strede; názvy sietí a značky „nezapojené“ na vývodoch idú so
   súčiastkou. Ťahaný vodič berie so sebou konce susedov a ostane spojený s vývodom. Otočenie a zrkadlenie už
