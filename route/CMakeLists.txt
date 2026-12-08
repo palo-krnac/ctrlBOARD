@@ -1,5 +1,6 @@
 add_library(ctrlboard_route STATIC
   src/Router.cpp
+  src/Walk.cpp
 )
 add_library(ctrlboard::route ALIAS ctrlboard_route)
 
