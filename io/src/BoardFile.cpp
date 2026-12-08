@@ -247,6 +247,7 @@ json symbolDefJson(const SymbolDef& symbol) {
                       {"length", pin.length}};
         if (pin.hidden) entry["hidden"] = true;
         if (pin.type != PinType::Unspecified) entry["type"] = pinTypeName(pin.type);
+        if (pin.unit != 0) entry["unit"] = pin.unit;
         pins.push_back(entry);
     }
     json graphics = json::array();
@@ -264,12 +265,14 @@ json symbolDefJson(const SymbolDef& symbol) {
                                     {"filled", graphic.filled}});
                 break;
         }
+        if (graphic.unit != 0) graphics.back()["unit"] = graphic.unit;
     }
     json result = {{"name", symbol.name}, {"prefix", symbol.prefix}, {"pins", pins}, {"graphics", graphics}};
     if (!symbol.footprint.empty()) result["footprint"] = symbol.footprint;
     if (!symbol.value.empty()) result["value"] = symbol.value;
     if (!symbol.fields.empty()) result["fields"] = symbol.fields;
     if (symbol.power) result["power"] = true;
+    if (symbol.units > 1) result["units"] = symbol.units;
     return result;
 }
 
@@ -280,6 +283,7 @@ SymbolDef symbolDefFrom(const json& j) {
     symbol.footprint = j.value("footprint", "");
     symbol.power = j.value("power", false);
     symbol.value = j.value("value", "");
+    symbol.units = std::max(1, j.value("units", 1));
     if (j.contains("fields")) symbol.fields = j["fields"].get<std::map<std::string, std::string>>();
     for (const json& entry : j.value("pins", json::array())) {
         SymbolPin pin;
@@ -290,11 +294,13 @@ SymbolDef symbolDefFrom(const json& j) {
         pin.length = entry.value("length", kSchematicGrid);
         pin.hidden = entry.value("hidden", false);
         pin.type = pinTypeFromName(entry.value("type", std::string()));
+        pin.unit = entry.value("unit", 0);
         symbol.pins.push_back(pin);
     }
     for (const json& entry : j.value("graphics", json::array())) {
         SymbolGraphic graphic;
         graphic.filled = entry.value("filled", false);
+        graphic.unit = entry.value("unit", 0);
         if (entry.contains("line")) {
             graphic.kind = SymbolGraphic::Kind::Line;
             graphic.a = {entry["line"].at(0).get<Coord>(), entry["line"].at(1).get<Coord>()};
@@ -431,6 +437,7 @@ json schematicJson(const Schematic& schematic) {
         if (!(symbol.valueShift == Point{})) entry["value_shift"] = point(symbol.valueShift);
         if (symbol.hideReference) entry["hide_reference"] = true;
         if (symbol.hideValue) entry["hide_value"] = true;
+        if (symbol.unit != 1) entry["unit"] = symbol.unit;
         symbols.push_back(entry);
     }
     json wires = json::array();
@@ -489,6 +496,7 @@ Schematic schematicFrom(const json& j) {
         if (entry.contains("value_shift")) symbol.valueShift = toPoint(entry["value_shift"]);
         symbol.hideReference = entry.value("hide_reference", false);
         symbol.hideValue = entry.value("hide_value", false);
+        symbol.unit = std::max(1, entry.value("unit", 1));
         if (entry.contains("fields")) symbol.fields = entry["fields"].get<std::map<std::string, std::string>>();
         symbol.symbol = symbolDefFrom(entry.at("symbol"));
         schematic.symbols.push_back(symbol);

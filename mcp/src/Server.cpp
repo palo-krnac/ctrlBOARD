@@ -1709,7 +1709,9 @@ struct Server::Impl {
              {"mirror", boolean("Mirror left to right")},
              {"fields", {{"type", "object"}, {"description", "Fields of the part, added to those of the symbol: mpn, manufacturer, "
                                                              "supplier, supplier_pn, datasheet, license or any name of your own"}}},
-             {"do_not_place", boolean("The part is not assembled")}},
+             {"do_not_place", boolean("The part is not assembled")},
+             {"unit", {{"type", "integer"}, {"description", "For a part drawn in several units (gates, halves of a dual op-amp): which one, from 1. "
+                                                            "The other units are placed with the same 'reference'."}}}},
             {"symbol", "x", "y"}, true, [this](const json& args) {
                 const auto found = symbols.find(text(args, "symbol"));
                 if (found == symbols.end()) {
@@ -1717,11 +1719,24 @@ struct Server::Impl {
                 }
                 Schematic& schematic = sch();
                 SchSymbol symbol;
-                symbol.symbol = found->second;
+                const int units = found->second.units;
+                symbol.unit = args.contains("unit") ? args["unit"].get<int>() : 1;
+                if (symbol.unit < 1 || symbol.unit > units) {
+                    throw ToolError("The symbol '" + found->first + "' has " + std::to_string(units) + " unit(s); 'unit' must be 1 to " + std::to_string(units));
+                }
+                symbol.symbol = symbolUnit(found->second, symbol.unit);
                 // References are counted over all sheets.
                 const Schematic all = flattenSchematic(board.schematic);
                 symbol.reference = text(args, "reference", all.nextReference(symbol.symbol.prefix));
-                if (symbol.reference.empty() || (!symbol.symbol.power && all.findSymbol(symbol.reference) >= 0)) {
+                // Another unit of a part that is there already shares its reference.
+                bool taken = false;
+                for (const SchSymbol& other : all.symbols) {
+                    if (other.reference == symbol.reference && !other.symbol.power &&
+                        !(units > 1 && other.symbol.name == symbol.symbol.name && other.unit != symbol.unit)) {
+                        taken = true;
+                    }
+                }
+                if (symbol.reference.empty() || (!symbol.symbol.power && taken)) {
                     throw ToolError("The reference '" + symbol.reference + "' is empty or already used");
                 }
                 symbol.footprint = symbol.symbol.footprint;
@@ -2468,6 +2483,10 @@ struct Server::Impl {
         json result = {{"reference", symbol.reference}, {"value", symbol.value}, {"symbol", symbol.symbol.name},
                        {"footprint", symbol.footprint}, {"at", mmPoint(symbol.position)},
                        {"rotation", symbol.rotation}, {"mirror", symbol.mirror}, {"pins", pins}};
+        if (symbol.symbol.units > 1) {
+            result["unit"] = symbol.unit;
+            result["units"] = symbol.symbol.units;
+        }
         if (symbol.doNotPlace) {
             result["do_not_place"] = true;
         }

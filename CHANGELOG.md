@@ -4,6 +4,11 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ## Nevydané
 
+- Súčiastky s viacerými jednotkami (hradlá, dvojité operačné zosilňovače, relé s cievkou a kontaktmi): značka má
+  jednotky, každá sa vkladá samostatne a všetky nesú jedno označenie (U1A, U1B…). Pri vkladaní idú jednotky za
+  sebou, po poslednej začne nová súčiastka. Kontrola schémy, číslovanie aj prenos na dosku berú jednotky ako
+  jednu súčiastku. Dovoz z KiCadu jednotky zachová (druhý spôsob kreslenia – De Morgan – vynechá);
+  `sch_place` má `unit`. V dodaných knižniciach má jednotky 25 značiek (LM358, 74HC04, SN74AHCT125PW…).
 - Plôšky môžu byť zaoblený obdĺžnik (KiCad `roundrect`): tvar a polomer rohov v editore puzdier (stĺpec Rohy %),
   v súbore (`shape: roundrect`, `corner_ratio`), v `footprint_define`, pri dovoze z KiCadu (`roundrect_rratio`),
   v kontrole pravidiel, v kresbe aj v Gerberoch. V dodaných knižniciach má zaoblené rohy 2 143 plôšok podľa

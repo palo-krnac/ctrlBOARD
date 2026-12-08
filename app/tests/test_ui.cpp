@@ -1117,6 +1117,45 @@ private slots:
         QVERIFY(!solid->isVisible());
     }
 
+    void theUnitsOfAPartArePlacedOneAfterTheOther() {
+        ctrlboard::mcp::Session session;
+        Schematic& schematic = session.board.schematic;
+        // Two gates in one package: pins 1, 2 and 3, 4.
+        SymbolDef gates;
+        gates.name = "GATES";
+        gates.units = 2;
+        for (int unit = 1; unit <= 2; ++unit) {
+            SymbolPin in, out;
+            in.number = std::to_string(2 * unit - 1);
+            in.at = {-2 * kSchematicGrid, 0};
+            in.unit = unit;
+            out.number = std::to_string(2 * unit);
+            out.at = {2 * kSchematicGrid, 0};
+            out.angle = 180;
+            out.unit = unit;
+            gates.pins.push_back(in);
+            gates.pins.push_back(out);
+        }
+        SchematicView view(session);
+        view.resize(900, 600);
+        view.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&view));
+        view.startPlacing(gates);
+        for (int i = 0; i < 3; ++i) {
+            QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, QPoint(200 + 200 * i, 300));
+        }
+        QCOMPARE(schematic.symbols.size(), std::size_t{3});
+        // U1A, U1B, and with the package full a new one: U2A.
+        QCOMPARE(QString::fromStdString(referenceText(schematic.symbols[0])), QStringLiteral("U1A"));
+        QCOMPARE(QString::fromStdString(referenceText(schematic.symbols[1])), QStringLiteral("U1B"));
+        QCOMPARE(QString::fromStdString(referenceText(schematic.symbols[2])), QStringLiteral("U2A"));
+        QCOMPARE(schematic.symbols[1].symbol.pins.size(), std::size_t{2});
+        QCOMPARE(QString::fromStdString(schematic.symbols[1].symbol.pins[0].number), QStringLiteral("3"));
+        for (const SchProblem& problem : findSchematicNets(schematic).problems) {
+            QVERIFY(problem.type != "duplicate_reference");
+        }
+    }
+
     void theBoardHasItsToolsDownTheLeftSide() {
         MainWindow window;
         auto* bar = window.findChild<QToolBar*>(QStringLiteral("boardTools"));

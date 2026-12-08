@@ -709,3 +709,92 @@ TEST_CASE("The reference and the value of a part can be moved and are kept in th
     CHECK(back.schematic.symbols[0].referenceShift == part.referenceShift);
     CHECK(back.schematic.symbols[0].valueShift == Point{});
 }
+
+TEST_CASE("A part of several units is placed unit by unit under one reference") {
+    // A dual op-amp as KiCad writes it: two units of three pins, and a third for the supply.
+    const std::string text = R"((kicad_symbol_lib (version 20231120)
+  (symbol "DUAL" (property "Reference" "U" (at 0 0 0)) (property "Value" "DUAL" (at 0 0 0)) (property "Footprint" "Package_SO:SOIC-8" (at 0 0 0))
+    (symbol "DUAL_1_1"
+      (polyline (pts (xy -5.08 5.08) (xy 5.08 0) (xy -5.08 -5.08) (xy -5.08 5.08)))
+      (pin output line (at 7.62 0 180) (length 2.54) (name "~") (number "1"))
+      (pin input line (at -7.62 -2.54 0) (length 2.54) (name "-") (number "2"))
+      (pin input line (at -7.62 2.54 0) (length 2.54) (name "+") (number "3")))
+    (symbol "DUAL_2_1"
+      (polyline (pts (xy -5.08 5.08) (xy 5.08 0) (xy -5.08 -5.08) (xy -5.08 5.08)))
+      (pin input line (at -7.62 2.54 0) (length 2.54) (name "+") (number "5"))
+      (pin input line (at -7.62 -2.54 0) (length 2.54) (name "-") (number "6"))
+      (pin output line (at 7.62 0 180) (length 2.54) (name "~") (number "7")))
+    (symbol "DUAL_3_1"
+      (pin power_in line (at -2.54 -7.62 90) (length 3.81) (name "V-") (number "4"))
+      (pin power_in line (at -2.54 7.62 270) (length 3.81) (name "V+") (number "8")))
+    (symbol "DUAL_1_2" (pin input line (at 0 0 0) (length 2.54) (name "x") (number "99"))))
+  (symbol "SINGLE" (property "Reference" "R" (at 0 0 0))
+    (symbol "SINGLE_0_1" (rectangle (start -1 -2) (end 1 2)))
+    (symbol "SINGLE_1_1" (pin passive line (at 0 3.81 270) (length 1.27) (name "~") (number "1")))))
+)";
+    const std::vector<SymbolDef> symbols = io::importKicadSymbols(text);
+    REQUIRE(symbols.size() == 2);
+    const SymbolDef& dual = symbols[0];
+    CHECK(dual.units == 3);
+    CHECK(dual.pins.size() == 8);  // the De Morgan drawing with its pin 99 is left out
+    CHECK(symbolUnit(dual, 1).pins.size() == 3);
+    CHECK(symbolUnit(dual, 3).pins.size() == 2);
+    CHECK(symbolUnit(dual, 3).graphics.empty());
+    // A part of one unit is as before.
+    CHECK(symbols[1].units == 1);
+    CHECK(symbols[1].pins[0].unit == 0);
+    CHECK(symbols[1].graphics[0].unit == 0);
+
+    Schematic schematic;
+    for (int unit = 1; unit <= 3; ++unit) {
+        SchSymbol part = makeSchSymbol(schematic, dual, unit);
+        part.reference = "U1";
+        part.position = {fromMm(50.8 * unit), fromMm(50.8)};
+        schematic.symbols.push_back(part);
+    }
+    CHECK(referenceText(schematic.symbols[0]) == "U1A");
+    CHECK(referenceText(schematic.symbols[2]) == "U1C");
+    CHECK(schematic.symbols[1].symbol.pins.size() == 3);
+    // The same reference three times is right here ...
+    const auto duplicates = [](const Schematic& s) {
+        int count = 0;
+        for (const SchProblem& problem : findSchematicNets(s).problems) count += problem.type == "duplicate_reference";
+        return count;
+    };
+    CHECK(duplicates(schematic) == 0);
+    // ... and one component for the board, with the pins of all its units.
+    schematic.labels.push_back({"OUT", pinPosition(schematic.symbols[0], schematic.symbols[0].symbol.pins[0])});
+    schematic.labels.push_back({"OUT", pinPosition(schematic.symbols[1], schematic.symbols[1].symbol.pins[1])});
+    const io::Netlist netlist = io::schematicNetlist(schematic);
+    CHECK(netlist.components.size() == 1);
+    bool joined = false;
+    for (const io::NetlistNet& net : netlist.nets) {
+        joined = joined || (net.name == "OUT" && net.pins.size() == 2 && net.pins[0].first == "U1" && net.pins[1].first == "U1");
+    }
+    CHECK(joined);
+    // The same unit twice is a mistake.
+    Schematic twice = schematic;
+    twice.symbols.push_back(twice.symbols[0]);
+    CHECK(duplicates(twice) == 1);
+
+    // Numbering keeps the units of a part together, and fills a part before it begins the next.
+    CHECK(annotateSchematic(schematic, true).empty());
+    for (SchSymbol& part : schematic.symbols) part.reference = "U?";
+    SchSymbol extra = makeSchSymbol(schematic, dual, 1);
+    extra.reference = "U?";
+    schematic.symbols.push_back(extra);
+    annotateSchematic(schematic, false);
+    CHECK(schematic.symbols[0].reference == "U1");
+    CHECK(schematic.symbols[1].reference == "U1");
+    CHECK(schematic.symbols[2].reference == "U1");
+    CHECK(schematic.symbols[3].reference == "U2");  // a second unit A begins a new part
+
+    // Kept in the file, and drawn with its letter.
+    Board board;
+    board.schematic = schematic;
+    const Board back = io::readBoard(io::writeBoard(board));
+    CHECK(back.schematic.symbols[1].unit == 2);
+    CHECK(back.schematic.symbols[1].symbol.units == 3);
+    CHECK(back.schematic.symbols[1].symbol.pins[0].unit == 2);
+    CHECK(io::renderSchematicSvg(schematic).find(">U1B<") != std::string::npos);
+}

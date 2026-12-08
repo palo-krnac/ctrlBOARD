@@ -93,9 +93,38 @@ Point symbolPoint(const SchSymbol& symbol, Point local) {
     }
 }
 
-SchSymbol makeSchSymbol(const Schematic& schematic, const SymbolDef& symbol) {
+SymbolDef symbolUnit(const SymbolDef& symbol, int unit) {
+    if (symbol.units <= 1) {
+        return symbol;
+    }
+    SymbolDef one = symbol;
+    one.pins.clear();
+    one.graphics.clear();
+    for (const SymbolPin& pin : symbol.pins) {
+        if (pin.unit == 0 || pin.unit == unit) one.pins.push_back(pin);
+    }
+    for (const SymbolGraphic& graphic : symbol.graphics) {
+        if (graphic.unit == 0 || graphic.unit == unit) one.graphics.push_back(graphic);
+    }
+    return one;
+}
+
+std::string referenceText(const SchSymbol& symbol) {
+    if (symbol.symbol.units <= 1 || symbol.symbol.power) {
+        return symbol.reference;
+    }
+    // A, B ... Z, then AA, AB.
+    std::string letters;
+    for (int n = symbol.unit; n > 0; n = (n - 1) / 26) {
+        letters.insert(letters.begin(), static_cast<char>('A' + (n - 1) % 26));
+    }
+    return symbol.reference + letters;
+}
+
+SchSymbol makeSchSymbol(const Schematic& schematic, const SymbolDef& symbol, int unit) {
     SchSymbol part;
-    part.symbol = symbol;
+    part.unit = symbol.units > 1 ? std::clamp(unit, 1, symbol.units) : 1;
+    part.symbol = symbolUnit(symbol, part.unit);
     part.reference = schematic.nextReference(symbol.prefix);
     part.footprint = symbol.footprint;
     part.value = symbol.value;
@@ -358,13 +387,21 @@ SchConnectivity flatNets(const Schematic& schematic) {
         }
     }
 
-    std::map<std::string, int> seen;
+    // The units of one part share its reference; anything else with the same reference is a mistake.
+    std::map<std::string, std::pair<std::string, std::set<int>>> seen;  // reference -> symbol name, units placed
+    std::set<std::string> reported;
     for (const SchSymbol& symbol : schematic.symbols) {
         if (symbol.symbol.power) {
             continue;
         }
-        if (++seen[symbol.reference] == 2) {
-            result.problems.push_back({"duplicate_reference", "the reference " + symbol.reference + " is used more than once", symbol.position});
+        const auto found = seen.find(symbol.reference);
+        if (found == seen.end()) {
+            seen[symbol.reference] = {symbol.symbol.name, {symbol.unit}};
+        } else {
+            const bool otherUnit = symbol.symbol.units > 1 && found->second.first == symbol.symbol.name && found->second.second.insert(symbol.unit).second;
+            if (!otherUnit && reported.insert(symbol.reference).second) {
+                result.problems.push_back({"duplicate_reference", "the reference " + symbol.reference + " is used more than once", symbol.position});
+            }
         }
         if (symbol.footprint.empty()) {
             result.problems.push_back({"no_footprint", symbol.reference + " has no footprint", symbol.position});
@@ -826,11 +863,35 @@ std::map<std::string, std::string> annotateSchematic(Schematic& schematic, bool 
         }
     }
     std::map<std::string, std::string> changed;
+    // The units of one part stay together: those that had one number get one number again, and
+    // units not numbered yet fill a part up before the next one is begun.
+    std::map<std::string, std::string> together;  // old reference -> new, for parts of several units
+    struct Open {
+        std::string reference;
+        std::set<int> units;
+    };
+    std::map<std::string, Open> open;  // by letters and symbol name
     for (SchSymbol* symbol : symbols) {
         const auto [letters, number] = lettersAndNumber(symbol->reference);
         if (!all && number >= 0) {
             continue;
         }
+        const bool several = symbol->symbol.units > 1 && !symbol->symbol.power;
+        if (several && number >= 0) {
+            const auto found = together.find(symbol->reference);
+            if (found != together.end()) {
+                symbol->reference = found->second;
+                continue;
+            }
+        }
+        if (several && number < 0) {
+            Open& part = open[letters + "\n" + symbol->symbol.name];
+            if (!part.reference.empty() && part.units.insert(symbol->unit).second) {
+                symbol->reference = part.reference;
+                continue;
+            }
+        }
+        const std::string old = symbol->reference;
         std::set<int>& taken = used[letters];
         int next = 1;
         while (taken.count(next)) {
@@ -842,6 +903,11 @@ std::map<std::string, std::string> annotateSchematic(Schematic& schematic, bool 
             // Two parts with the same old reference cannot both be followed onto the board; the first one is.
             changed.emplace(symbol->reference, reference);
             symbol->reference = reference;
+        }
+        if (several && number >= 0) {
+            together[old] = reference;
+        } else if (several) {
+            open[letters + "\n" + symbol->symbol.name] = {reference, {symbol->unit}};
         }
     }
     return changed;

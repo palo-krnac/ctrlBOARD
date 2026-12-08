@@ -579,7 +579,8 @@ std::string symbolFieldName(const std::string& name) {
 // Adds the drawing and the pins found directly inside `node` to the symbol.
 
 
-void readSymbolBody(const Node& node, SymbolDef& symbol) {
+void readSymbolBody(const Node& node, SymbolDef& symbol, int unit = 0) {
+    const std::size_t pinsBefore = symbol.pins.size(), graphicsBefore = symbol.graphics.size();
     const auto xy = [](const Node& n, std::size_t first = 0) {
         return Point{fromMm(n.number(first)), fromMm(n.number(first + 1))};
     };
@@ -626,6 +627,8 @@ void readSymbolBody(const Node& node, SymbolDef& symbol) {
             symbol.pins.push_back(pin);
         }
     }
+    for (std::size_t i = pinsBefore; i < symbol.pins.size(); ++i) symbol.pins[i].unit = unit;
+    for (std::size_t i = graphicsBefore; i < symbol.graphics.size(); ++i) symbol.graphics[i].unit = unit;
 }
 
 }  // namespace
@@ -665,11 +668,35 @@ std::vector<SymbolDef> importKicadSymbols(const std::string& text) {
             }
         }
         // The drawing sits in nested symbols named "<name>_<unit>_<style>".
+        // Unit 0 is what all units share; of the two ways to draw a unit (style 2 is the
+        // De Morgan form) the usual one is taken.
         readSymbolBody(item, symbol);
         for (const Node& part : item.items) {
-            if (part.head() == "symbol") {
-                readSymbolBody(part, symbol);
+            if (part.head() != "symbol") {
+                continue;
             }
+            int unit = 0, style = 1;
+            const std::string& nested = part.value(0);
+            const std::size_t last = nested.rfind('_');
+            const std::size_t before = last == std::string::npos || last == 0 ? std::string::npos : nested.rfind('_', last - 1);
+            if (before != std::string::npos) {
+                try {
+                    unit = std::stoi(nested.substr(before + 1, last - before - 1));
+                    style = std::stoi(nested.substr(last + 1));
+                } catch (const std::exception&) {
+                    unit = 0, style = 1;
+                }
+            }
+            if (style > 1) {
+                continue;
+            }
+            readSymbolBody(part, symbol, unit);
+            symbol.units = std::max(symbol.units, unit);
+        }
+        if (symbol.units <= 1) {
+            // One unit only: nothing to tell apart.
+            for (SymbolPin& pin : symbol.pins) pin.unit = 0;
+            for (SymbolGraphic& graphic : symbol.graphics) graphic.unit = 0;
         }
         if (const Node* parent = item.child("extends")) {
             derived.emplace_back(symbols.size(), parent->value(0));
@@ -683,6 +710,7 @@ std::vector<SymbolDef> importKicadSymbols(const std::string& text) {
         if (found != byName.end()) {
             symbols[index].pins = symbols[found->second].pins;
             symbols[index].graphics = symbols[found->second].graphics;
+            symbols[index].units = symbols[found->second].units;
             if (symbols[index].footprint.empty()) {
                 symbols[index].footprint = symbols[found->second].footprint;
             }
@@ -697,6 +725,10 @@ Netlist schematicNetlist(const Schematic& schematic) {
     const Schematic all = flattenSchematic(schematic);
     for (const SchSymbol& symbol : all.symbols) {
         if (symbol.symbol.power) {
+            continue;
+        }
+        // The units of one part are one component.
+        if (std::any_of(netlist.components.begin(), netlist.components.end(), [&](const NetlistComponent& c) { return c.reference == symbol.reference; })) {
             continue;
         }
         NetlistComponent component;
