@@ -6,6 +6,7 @@
 #include "ctrlboard/core/Copper.h"
 #include "ctrlboard/drc/Drc.h"
 #include "ctrlboard/route/Router.h"
+#include "ctrlboard/route/Walk.h"
 #include "helpers.h"
 
 using namespace ctrlboard::core;
@@ -208,4 +209,39 @@ TEST_CASE("A grid too fine for the board is refused") {
     route::Options options;
     options.grid = fromMm(0.02);
     REQUIRE_THROWS(route::autoroute(board, options));
+}
+
+TEST_CASE("A track drawn by hand finds its way around what is in its way") {
+    Board board;
+    board.setRectangularOutline(fromMm(30), fromMm(20));
+    const int a = board.addNet("A"), b = board.addNet("B");
+    // A track of another net stands across the straight way from left to right.
+    board.tracks.push_back({b, 0, {fromMm(15), fromMm(6)}, {fromMm(15), fromMm(14)}, fromMm(0.3)});
+    const Point from = {fromMm(5), fromMm(10)}, to = {fromMm(25), fromMm(10)};
+    CHECK_FALSE(route::trackIsClear(board, a, 0, from, to));
+    CHECK(route::trackIsClear(board, a, 1, from, to));        // nothing in the way on the back
+    CHECK(route::trackIsClear(board, b, 0, from, to));        // a track may cross copper of its own net
+
+    const std::vector<Point> path = route::walkAround(board, a, 0, from, to);
+    REQUIRE(path.size() >= 4);
+    CHECK(path.front() == from);
+    CHECK(path.back() == to);
+    for (std::size_t i = 1; i < path.size(); ++i) {
+        // Level, upright or at 45 degrees, and within the rules.
+        const Coord dx = std::abs(path[i].x - path[i - 1].x), dy = std::abs(path[i].y - path[i - 1].y);
+        CHECK((dx == 0 || dy == 0 || dx == dy));
+        CHECK(route::trackIsClear(board, a, 0, path[i - 1], path[i]));
+        board.tracks.push_back({a, 0, path[i - 1], path[i], board.trackWidthOf(a)});
+    }
+    // The design rule check agrees.
+    for (const drc::Violation& violation : drc::check(board).violations) {
+        CHECK(violation.type != "clearance");
+        CHECK(violation.type != "short");
+    }
+    // Walled in on every side there is no way.
+    Board shut;
+    shut.setRectangularOutline(fromMm(30), fromMm(20));
+    const int c = shut.addNet("C"), d = shut.addNet("D");
+    shut.tracks.push_back({d, 0, {fromMm(15), fromMm(-5)}, {fromMm(15), fromMm(25)}, fromMm(0.3)});
+    CHECK(route::walkAround(shut, c, 0, from, to).empty());
 }

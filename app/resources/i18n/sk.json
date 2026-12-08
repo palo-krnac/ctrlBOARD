@@ -606,5 +606,7 @@
  "A sheet box without a file was left empty.": "List bez súboru ostal prázdny.",
  "Cut-outs inside the board outline are drawn on Edge.Cuts, but the board is not cut there yet.": "Výrezy vnútri obrysu dosky sú nakreslené na vrstve Edge.Cuts, ale doska sa tam zatiaľ nevyreže.",
  "Drawings and texts on copper layers outside the footprints are left out.": "Kresby a texty na vrstvách medi mimo puzdier sa nepreniesli.",
- "Filled shapes drawn in copper outside the footprints are left out; a copper pour takes their place.": "Vyplnené tvary nakreslené v medi mimo puzdier sa nepreniesli; nahradí ich rozliata meď."
+ "Filled shapes drawn in copper outside the footprints are left out; a copper pour takes their place.": "Vyplnené tvary nakreslené v medi mimo puzdier sa nepreniesli; nahradí ich rozliata meď.",
+ "Route Around Obstacles": "Obchádzať prekážky pri kreslení spoja",
+ "This piece of track breaks a rule of the board: there is no way around here. Ctrl+Z takes it back.": "Tento kus spoja porušuje pravidlo dosky: tadiaľto sa obísť nedá. Ctrl+Z ho vráti späť."
 }

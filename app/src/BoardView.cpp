@@ -1,6 +1,7 @@
 #include "BoardView.h"
 
 #include "ctrlboard/drc/Drc.h"
+#include "ctrlboard/route/Walk.h"
 
 #include <algorithm>
 #include <cmath>
@@ -550,6 +551,26 @@ Point BoardView::routeEnd(Point cursor) const {
             m_routeLast.y + static_cast<Coord>(std::llround(std::sin(angle) * snappedLength))};
 }
 
+std::vector<Point> BoardView::routePath(Point cursor, bool* blocked) const {
+    const Board& board = m_session.board;
+    if (blocked) *blocked = false;
+    const Point straight = routeEnd(cursor);
+    if (ctrlboard::route::trackIsClear(board, m_routeNet, m_activeLayer, m_routeLast, straight)) {
+        return {m_routeLast, straight};
+    }
+    if (m_walk) {
+        // Around what is in the way, to the pad under the cursor or to the cursor itself.
+        const Anchor anchor = anchorAt(cursor);
+        const Point target = anchor.found && anchor.net == m_routeNet ? anchor.point : cursor;
+        const std::vector<Point> path = ctrlboard::route::walkAround(board, m_routeNet, m_activeLayer, m_routeLast, target);
+        if (path.size() >= 2) {
+            return path;
+        }
+    }
+    if (blocked) *blocked = true;
+    return {m_routeLast, straight};
+}
+
 // ---- mouse and keys -----------------------------------------------------------
 
 void BoardView::mousePressEvent(QMouseEvent* event) {
@@ -666,6 +687,7 @@ void BoardView::mouseMoveEvent(QMouseEvent* event) {
         return;
     }
     if (m_routing) {
+        m_routePreview = routePath(m_cursor, &m_routeBlocked);
         update();
     }
 }
@@ -837,7 +859,9 @@ void BoardView::routeClick(Point cursor) {
     }
     // Looked up before the new track exists: its own end is not a place to land on.
     const Anchor target = anchorAt(cursor);
-    const Point end = routeEnd(cursor);
+    bool blocked = false;
+    const std::vector<Point> path = routePath(cursor, &blocked);
+    const Point end = path.back();
     if (end == m_routeLast) {
         return;
     }
@@ -845,8 +869,16 @@ void BoardView::routeClick(Point cursor) {
         m_session.checkpoint();
         m_routeChanged = true;
     }
-    board.tracks.push_back({m_routeNet, m_activeLayer, m_routeLast, end, board.trackWidthOf(m_routeNet)});
+    for (std::size_t i = 1; i < path.size(); ++i) {
+        if (!(path[i - 1] == path[i])) {
+            board.tracks.push_back({m_routeNet, m_activeLayer, path[i - 1], path[i], board.trackWidthOf(m_routeNet)});
+        }
+    }
     m_routeLast = end;
+    m_routePreview.clear();
+    if (blocked) {
+        emit hint(tr("This piece of track breaks a rule of the board: there is no way around here. Ctrl+Z takes it back."));
+    }
     // Ending on a pad, via or track end of the net finishes the track.
     if (target.found && target.net == m_routeNet && target.point == end) {
         routeFinish();
@@ -1054,9 +1086,19 @@ void BoardView::paintEvent(QPaintEvent*) {
     if (m_routing) {
         QColor colour = layerColour(m_activeLayer, board.copperLayers);
         colour.setAlpha(170);
-        QPen pen(colour, toMm(board.trackWidthOf(m_routeNet)), Qt::SolidLine, Qt::RoundCap);
+        std::vector<Point> path = m_routePreview;
+        bool blocked = m_routeBlocked;
+        if (path.size() < 2 || !(path.front() == m_routeLast)) {
+            path = routePath(m_cursor, &blocked);
+        }
+        if (blocked) {
+            colour = QColor(0xe5, 0x48, 0x4d, 200);  // no way within the rules
+        }
+        QPen pen(colour, toMm(board.trackWidthOf(m_routeNet)), Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin);
         painter.setPen(pen);
-        painter.drawLine(mm(m_routeLast), mm(routeEnd(m_cursor)));
+        QPolygonF line;
+        for (Point p : path) line << mm(p);
+        painter.drawPolyline(line);
     }
 
     // Areas kept free of copper: dashed red frames, lightly filled.

@@ -648,6 +648,16 @@ void MainWindow::buildActions() {
             m_schematic->setTool(SchematicView::Tool::Label);
         }
     });
+    {
+        QAction* walk = add(tools, nullptr, "", QT_TR_NOOP("Route Around Obstacles"), {}, [] {});
+        walk->setCheckable(true);
+        walk->setChecked(QSettings().value(QStringLiteral("board/walkAround"), true).toBool());
+        m_view->setWalkAround(walk->isChecked());
+        connect(walk, &QAction::toggled, this, [this](bool on) {
+            m_view->setWalkAround(on);
+            QSettings().setValue(QStringLiteral("board/walkAround"), on);
+        });
+    }
     for (QAction* action : {m_selectTool, m_routeTool, m_labelTool}) {
         action->setCheckable(true);
         toolGroup->addAction(action);

@@ -4,6 +4,9 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ## Nevydané
 
+- Kreslenie spoja rukou obchádza prekážky: keď by priamy kus ku kurzoru porušil pravidlo dosky, program nájde
+  cestu okolo plôšok, spojov, prekovov a otvorov iných sietí (rovné a 45° úseky) a jedným klikom ju položí.
+  Kde cesty niet, náhľad je červený. Nástroje → Obchádzať prekážky pri kreslení spoja to vypne.
 - Doska môže niesť vlastné kresby a texty mimo puzdier na každej vrstve (`drawings` v súbore); sú v kresbe,
   v 3D aj vo výrobných súboroch.
 - Panel Vrstvy má riadok pre každú vrstvu ako KiCad: F/B.Adhes, F/B.Paste, F/B.Mask, Dwgs.User, Cmts.User,
