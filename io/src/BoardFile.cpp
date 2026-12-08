@@ -164,6 +164,7 @@ json footprintJson(const Footprint& footprint, const Board* board, ModelTable* t
     }
     if (!footprint.value.empty()) result["value"] = footprint.value;
     if (footprint.doNotPlace) result["do_not_place"] = true;
+    if (footprint.locked) result["locked"] = true;
     if (!footprint.fields.empty()) result["fields"] = footprint.fields;
     if (table && footprint.model) result["model"] = table->nameOf(footprint.model);
     else if (!footprint.modelName.empty()) result["model"] = footprint.modelName;  // read from a model file when needed
@@ -180,6 +181,7 @@ Footprint footprintFrom(const json& j, Board* board, const ModelTable* table = n
     footprint.rotation = j.value("rotation", 0.0);
     footprint.side = j.value("side", "front") == "back" ? Side::Back : Side::Front;
     footprint.doNotPlace = j.value("do_not_place", false);
+    footprint.locked = j.value("locked", false);
     if (j.contains("fields")) footprint.fields = j["fields"].get<std::map<std::string, std::string>>();
     if (j.contains("model")) {
         footprint.modelName = j["model"].get<std::string>();
