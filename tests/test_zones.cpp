@@ -4,6 +4,7 @@
 #include <string>
 
 #include "ctrlboard/core/Copper.h"
+#include "ctrlboard/core/Teardrops.h"
 #include "ctrlboard/core/Zones.h"
 #include "ctrlboard/drc/Drc.h"
 #include "ctrlboard/io/BoardFile.h"
@@ -233,4 +234,102 @@ TEST_CASE("Routing a finished board once more makes it shorter, never worse") {
     };
     REQUIRE(cost(after) <= cost(before) + 1e-6);
     requireClean(board);
+}
+
+namespace {
+
+// Is the point under poured copper of the first zone?
+bool poursOver(const Board& board, double x, double y) {
+    const double radius = static_cast<double>(board.zones[0].minWidth) / 2;
+    return std::any_of(board.zones[0].fill.begin(), board.zones[0].fill.end(), [&](const auto& stroke) {
+        return distance(Vec2{static_cast<double>(fromMm(x)), static_cast<double>(fromMm(y))},
+                        Shape::capsule(toVec(stroke.first), toVec(stroke.second), radius)) <= 0;
+    });
+}
+
+}  // namespace
+
+TEST_CASE("A pour with thermal relief reaches a pad of its net by four spokes only") {
+    Board board = poured();
+    board.footprints[0] = test::testPoint("G1", 5, 5, 2.0);
+    test::connect(board, "GND", "G1", "1");
+    board.zones[0].padConnection = Zone::PadConnection::Thermal;
+    board.zones[0].thermalGap = fromMm(0.4);
+    board.zones[0].spokeWidth = fromMm(0.4);
+    fillZones(board);
+
+    REQUIRE(board.zones[0].fill.size() > 100);
+    REQUIRE(poursOver(board, 6.2, 5.0));          // on a spoke, in the gap
+    REQUIRE(poursOver(board, 5.0, 3.8));
+    REQUIRE_FALSE(poursOver(board, 6.2, 6.2));    // between two spokes the gap is free of copper
+    REQUIRE_FALSE(poursOver(board, 3.8, 6.2));
+    REQUIRE(poursOver(board, 7.0, 7.0));          // beyond the gap the pour is solid
+    requireClean(board);
+
+    // Told to keep away from pads, the pour has nothing to hold on to here.
+    board.zones[0].padConnection = Zone::PadConnection::None;
+    fillZones(board);
+    REQUIRE(board.zones[0].fill.empty());
+
+    // The setting is kept in the file.
+    board.zones[0].padConnection = Zone::PadConnection::Thermal;
+    const Board again = io::readBoard(io::writeBoard(board));
+    REQUIRE(again.zones[0].padConnection == Zone::PadConnection::Thermal);
+    REQUIRE(again.zones[0].thermalGap == fromMm(0.4));
+}
+
+TEST_CASE("A keepout area stays free of poured copper and tracks in it are reported") {
+    Board board = poured();
+    Keepout keepout;
+    keepout.outline = {{fromMm(10), fromMm(10)}, {fromMm(15), fromMm(10)}, {fromMm(15), fromMm(15)}, {fromMm(10), fromMm(15)}};
+    board.keepouts.push_back(keepout);
+    fillZones(board);
+
+    REQUIRE(poursOver(board, 17, 17));
+    REQUIRE_FALSE(poursOver(board, 12.5, 12.5));
+    REQUIRE_FALSE(poursOver(board, 10.05, 12.5));
+    requireClean(board);
+
+    board.tracks.push_back({board.findNet("GND"), 0, {fromMm(5), fromMm(5)}, {fromMm(12), fromMm(12)}, fromMm(0.25)});
+    board.vias.push_back({board.findNet("GND"), {fromMm(14), fromMm(14)}, fromMm(0.6), fromMm(0.3)});
+    REQUIRE(count(drc::check(board), "keepout") == 2);
+    // On another layer only, the track on the front is allowed; the via still is not.
+    board.keepouts[0].layer = 1;
+    REQUIRE(count(drc::check(board), "keepout") == 1);
+
+    const Board again = io::readBoard(io::writeBoard(board));
+    REQUIRE(again.keepouts == board.keepouts);
+}
+
+TEST_CASE("Teardrops widen a track where it ends in a via and come out again") {
+    Board board;
+    board.setRectangularOutline(fromMm(20), fromMm(20));
+    const int net = board.addNet("SIG");
+    board.vias.push_back({net, {fromMm(10), fromMm(10)}, fromMm(0.8), fromMm(0.4)});
+    board.tracks.push_back({net, 0, {fromMm(10), fromMm(10)}, {fromMm(15), fromMm(10)}, fromMm(0.2)});
+
+    REQUIRE(addTeardrops(board) == 1);
+    REQUIRE(board.tracks.size() > 3);
+    Coord widest = 0;
+    for (std::size_t t = 1; t < board.tracks.size(); ++t) {
+        REQUIRE(board.tracks[t].teardrop);
+        REQUIRE(board.tracks[t].a == Point{fromMm(10.8), fromMm(10)});   // one via width back along the track
+        widest = std::max(widest, std::abs(board.tracks[t].b.y - fromMm(10)));
+    }
+    REQUIRE(widest == fromMm(0.3));   // the strands stay inside the via
+    REQUIRE(count(drc::check(board), "dangling_track") == 1);   // only the far end of the track itself
+
+    // Laying them again does not pile them up.
+    const std::size_t tracks = board.tracks.size();
+    REQUIRE(addTeardrops(board) == 1);
+    REQUIRE(board.tracks.size() == tracks);
+
+    // Copper of another net close by: the teardrop is left out there.
+    board.footprints.push_back(test::testPoint("X1", 10.4, 10.6, 0.3));
+    test::connect(board, "OTHER", "X1", "1");
+    REQUIRE(addTeardrops(board) == 0);
+
+    REQUIRE(removeTeardrops(board) == 0);
+    REQUIRE(board.tracks.size() == 1);
+    REQUIRE_FALSE(io::readBoard(io::writeBoard(board)).tracks[0].teardrop);
 }

@@ -73,6 +73,7 @@ private:
     void checkRules();
     void exportFabrication();
     void exportPdf();
+    void addKeepout();
     bool onSchematic() const;
     bool onLibrary() const;
     void placeSymbol();

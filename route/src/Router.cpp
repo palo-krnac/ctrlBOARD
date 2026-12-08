@@ -354,6 +354,31 @@ private:
             }
             mark(m_via.data(), hole, holeGap + halfVia + kSlack, kHard);
         }
+        // Areas the user keeps free of copper.
+        for (const core::Keepout& keepout : m_board.keepouts) {
+            if (keepout.outline.size() < 3) {
+                continue;
+            }
+            for (int cell = 0; cell < m_cells; ++cell) {
+                if (m_inside[cell] && core::insidePolygon({cellX(cell % m_width), cellY(cell / m_width)}, keepout.outline)) {
+                    m_via[cell] = kHard;
+                    for (int layer = 0; layer < m_layers; ++layer) {
+                        if (keepout.layer < 0 || keepout.layer == layer) {
+                            m_track[static_cast<std::size_t>(layer) * m_cells + cell] = kHard;
+                        }
+                    }
+                }
+            }
+            for (std::size_t i = 0; i < keepout.outline.size(); ++i) {
+                const Shape side = Shape::capsule(core::toVec(keepout.outline[i]), core::toVec(keepout.outline[(i + 1) % keepout.outline.size()]), 0);
+                for (int layer = 0; layer < m_layers; ++layer) {
+                    if (keepout.layer < 0 || keepout.layer == layer) {
+                        mark(&m_track[static_cast<std::size_t>(layer) * m_cells], side, widened(halfTrack), kHard);
+                    }
+                }
+                mark(m_via.data(), side, halfVia + kSlack, kHard);
+            }
+        }
         for (const CopperItem& item : m_copper) {
             if (item.kind == CopperItem::Kind::Zone) {
                 continue;  // poured copper gives way: it is poured again around the tracks
