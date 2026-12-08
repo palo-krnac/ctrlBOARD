@@ -3,6 +3,11 @@
 
 #include <cmath>
 
+#include <QKeySequenceEdit>
+#include <QListWidget>
+#include <QSpinBox>
+#include <QMouseEvent>
+#include "SettingsDialog.h"
 #include <QMenu>
 #include <QDialog>
 #include <QCheckBox>
@@ -1007,6 +1012,78 @@ private slots:
             if (action->data().toLongLong() == 50'000) action->trigger();  // back, for the tests that follow
         }
         QCOMPARE(view->grid(), Coord{50'000});
+    }
+
+    void the3dViewIsTurnedSlidAndZoomedAsInCtrl3d() {
+        ctrlboard::mcp::Session session;
+        session.board.setRectangularOutline(fromMm(40), fromMm(30));
+        BoardView view(session);
+        view.resize(800, 600);
+        view.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&view));
+        view.set3d(true);
+        const auto drag = [&](Qt::MouseButton button, Qt::KeyboardModifiers keys, QPoint by) {
+            const QPoint from(400, 300);
+            QTest::mousePress(&view, button, keys, from);
+            QMouseEvent move(QEvent::MouseMove, QPointF(from + by), QPointF(view.mapToGlobal(from + by)), Qt::NoButton, button, keys);
+            QCoreApplication::sendEvent(&view, &move);
+            QTest::mouseRelease(&view, button, keys, from + by);
+        };
+        // The middle button turns: half a degree for each pixel.
+        ctrlboard::io::Camera before = view.camera();
+        drag(Qt::MiddleButton, Qt::NoModifier, {40, 0});
+        QCOMPARE(view.camera().yaw, before.yaw + 20.0);
+        QCOMPARE(view.camera().target.x, before.target.x);
+        // With Ctrl it slides the picture, and so does the right button alone.
+        before = view.camera();
+        drag(Qt::MiddleButton, Qt::ControlModifier, {50, 0});
+        QCOMPARE(view.camera().yaw, before.yaw);
+        QVERIFY(view.camera().target.x != before.target.x || view.camera().target.y != before.target.y);
+        before = view.camera();
+        drag(Qt::RightButton, Qt::NoModifier, {0, 40});
+        QVERIFY(view.camera().target.x != before.target.x || view.camera().target.y != before.target.y);
+        // With Shift it zooms.
+        before = view.camera();
+        drag(Qt::MiddleButton, Qt::ShiftModifier, {0, -30});
+        QVERIFY(view.camera().scale > before.scale);
+        QCOMPARE(view.camera().yaw, before.yaw);
+        // The settings give the buttons other jobs and the turning another speed.
+        Settings settings;
+        settings.rotate = {Qt::RightButton, Qt::AltModifier};
+        settings.rotateSpeed = 1.0;
+        view.setNavigation(settings);
+        before = view.camera();
+        drag(Qt::RightButton, Qt::AltModifier, {10, 0});
+        QCOMPARE(view.camera().yaw, before.yaw + 10.0);
+    }
+
+    void theSettingsHaveChaptersForTheMouseAndTheShortcuts() {
+        Settings settings;
+        const std::vector<SettingsDialog::Command> commands = {{QStringLiteral("Rotate"), QStringLiteral("Rotate"), QKeySequence(Qt::Key_R)},
+                                                              {QStringLiteral("Delete"), QStringLiteral("Delete"), QKeySequence(Qt::Key_Delete)}};
+        SettingsDialog dialog(settings, commands);
+        QCOMPARE(dialog.findChild<QListWidget*>(QStringLiteral("chapters"))->count(), 2);
+        // Nothing touched: nothing to keep.
+        QVERIFY(dialog.settings().shortcuts.empty());
+        QVERIFY(dialog.settings().rotate == settings.rotate);
+        auto* keys = dialog.findChild<QTableWidget*>(QStringLiteral("shortcuts"));
+        qobject_cast<QKeySequenceEdit*>(keys->cellWidget(0, 1))->setKeySequence(QKeySequence(Qt::Key_Delete));
+        // The same keys twice are pointed out.
+        QVERIFY(!dialog.findChild<QLabel*>(QStringLiteral("clash"))->text().isEmpty());
+        dialog.findChild<QComboBox*>(QStringLiteral("modifier0"))->setCurrentIndex(3);
+        dialog.findChild<QSpinBox*>(QStringLiteral("wheelStep"))->setValue(25);
+        const Settings changed = dialog.settings();
+        QCOMPARE(changed.shortcuts.size(), std::size_t{1});
+        QCOMPARE(changed.shortcuts.at(QStringLiteral("Rotate")), QKeySequence(Qt::Key_Delete));
+        QCOMPARE(changed.rotate.modifier, Qt::AltModifier);
+        QCOMPARE(changed.wheelStep, 25);
+
+        // Every command of the menus can be given keys.
+        MainWindow window;
+        int named = 0;
+        for (QAction* action : window.findChildren<QAction*>()) named += action->objectName().startsWith(QStringLiteral("cmd:")) ? 1 : 0;
+        QVERIFY(named >= 45);
+        QVERIFY(window.findChild<QAction*>(QStringLiteral("cmd:Settings...")));
     }
 
     void theBoardHasItsToolsDownTheLeftSide() {

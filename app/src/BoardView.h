@@ -9,6 +9,7 @@
 #include <QImage>
 #include <QTimer>
 
+#include "Settings.h"
 #include "ctrlboard/core/Arrange.h"
 #include "ctrlboard/core/Board.h"
 #include "ctrlboard/io/View3d.h"
@@ -46,6 +47,9 @@ public:
     Selection pick3d(QPoint point);
     ctrlboard::io::Camera camera() const;
     void zoomTo(ctrlboard::core::Point point);
+
+    // How the mouse turns, slides and zooms the picture.
+    void setNavigation(const Settings& settings);
 
     // The grid parts and track corners land on, in nanometres, and whether it is drawn.
     ctrlboard::core::Coord grid() const { return m_grid; }
@@ -163,6 +167,10 @@ private:
     bool m_frameStale = true;
     int m_frameSamples = 0;
     bool m_orbiting = false;
+    enum class Nav { None, Rotate, Pan, Zoom };
+    Nav navigationFor(Qt::MouseButtons buttons, Qt::KeyboardModifiers modifiers) const;
+    double wheelFactor(int angle) const;
+    Settings m_nav;
     // The Dimension tool: the thing clicked first and where.
     bool m_dimensionStarted = false;
     ctrlboard::core::DimAnchor m_dimensionFrom;

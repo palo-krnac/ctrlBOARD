@@ -47,6 +47,9 @@ public:
     bool addSheet(ctrlboard::core::Point at, const std::string& name);
     bool addSheetPin(int box, ctrlboard::core::Point at, const std::string& name);
 
+    // The wheel: percent of zoom per notch, turned round or not, about the cursor or the middle.
+    void setWheel(int step, bool invert, bool toCursor) { m_wheelStep = step; m_wheelInvert = invert; m_wheelToCursor = toCursor; }
+
     Tool tool() const { return m_tool; }
     void setTool(Tool tool);
     // Parts of this symbol are placed with each click until Esc. A power
@@ -147,6 +150,8 @@ private:
     double m_scale = 6;                   // pixels per millimetre
     double m_centreX = 0, m_centreY = 0;  // schematic point at the middle of the widget, in mm
     bool m_autoFit = true;
+    int m_wheelStep = 15;
+    bool m_wheelInvert = false, m_wheelToCursor = true;
 
     Tool m_tool = Tool::Select;
     std::vector<Selection> m_selected;
