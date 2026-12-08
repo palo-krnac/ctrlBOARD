@@ -363,7 +363,10 @@ SchematicView::Selection SchematicView::hit(Point point) const {
         const SymbolGraphic& drawing = schematic.drawings[i];
         const Vec2 p = toVec(point);
         double away = 1e300;
-        if (drawing.kind == SymbolGraphic::Kind::Line) {
+        if (drawing.kind == SymbolGraphic::Kind::Arc) {
+            const std::vector<Point> curve = arcPoints(drawing.a, drawing.b, drawing.radius);
+            for (std::size_t k = 1; k < curve.size(); ++k) away = std::min(away, pointSegmentDistance(p, toVec(curve[k - 1]), toVec(curve[k])));
+        } else if (drawing.kind == SymbolGraphic::Kind::Line) {
             away = pointSegmentDistance(p, toVec(drawing.a), toVec(drawing.b));
         } else if (drawing.kind == SymbolGraphic::Kind::Rect) {
             const Point corners[4] = {drawing.a, {drawing.b.x, drawing.a.y}, drawing.b, {drawing.a.x, drawing.b.y}};
@@ -1411,7 +1414,11 @@ void SchematicView::paintEvent(QPaintEvent*) {
         } else if (item.kind == Selection::Kind::Drawing && item.index < static_cast<int>(schematic.drawings.size())) {
             const SymbolGraphic& drawing = schematic.drawings[item.index];
             painter.setPen(QPen(kAccent, 2.5));
-            if (drawing.kind == SymbolGraphic::Kind::Line) {
+            if (drawing.kind == SymbolGraphic::Kind::Arc) {
+                QPolygonF curve;
+                for (Point p : arcPoints(drawing.a, drawing.b, drawing.radius)) curve << toScreen(p);
+                painter.drawPolyline(curve);
+            } else if (drawing.kind == SymbolGraphic::Kind::Line) {
                 painter.drawLine(toScreen(drawing.a), toScreen(drawing.b));
             } else if (drawing.kind == SymbolGraphic::Kind::Rect) {
                 painter.drawRect(QRectF(toScreen(drawing.a), toScreen(drawing.b)).normalized());

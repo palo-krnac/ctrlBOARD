@@ -66,7 +66,7 @@ private:
 QStringList padTypes() { return {LibraryEditor::tr("SMD"), LibraryEditor::tr("Through hole"), LibraryEditor::tr("Hole without copper")}; }
 QStringList padShapes() { return {LibraryEditor::tr("Rectangle"), LibraryEditor::tr("Circle"), LibraryEditor::tr("Oval"), LibraryEditor::tr("Rounded rectangle")}; }
 QStringList directions() { return {LibraryEditor::tr("Body to the right"), LibraryEditor::tr("Body above"), LibraryEditor::tr("Body to the left"), LibraryEditor::tr("Body below")}; }
-QStringList graphicKinds() { return {LibraryEditor::tr("Line"), LibraryEditor::tr("Rectangle"), LibraryEditor::tr("Circle")}; }
+QStringList graphicKinds() { return {LibraryEditor::tr("Line"), LibraryEditor::tr("Rectangle"), LibraryEditor::tr("Circle"), LibraryEditor::tr("Arc")}; }
 // The drawing layers of a footprint, front and back: "F.SilkS", "B.SilkS", "F.Fab"...
 QStringList drawLayerChoices() {
     QStringList names;
@@ -434,7 +434,7 @@ void LibraryEditor::setKind(Kind kind) {
         m_rows->setItemDelegateForColumn(6, new ChoiceDelegate(yesNo(), m_rows));
         m_graphics->setColumnCount(8);
         m_graphics->setHorizontalHeaderLabels({tr("Kind"), QStringLiteral("X1"), QStringLiteral("Y1"), QStringLiteral("X2"), QStringLiteral("Y2"),
-                                               tr("Radius"), tr("Filled"), tr("Unit")});
+                                               tr("Radius / Bow"), tr("Filled"), tr("Unit")});
         m_graphics->setItemDelegateForColumn(0, new ChoiceDelegate(graphicKinds(), m_graphics));
         m_graphics->setItemDelegateForColumn(6, new ChoiceDelegate(yesNo(), m_graphics));
         m_graphics->horizontalHeader()->setSectionResizeMode(QHeaderView::ResizeToContents);
@@ -948,6 +948,10 @@ void LibraryEditor::addGraphic(SymbolGraphic::Kind kind) {
     graphic.kind = kind;
     if (kind == SymbolGraphic::Kind::Circle) {
         graphic.radius = kSchematicGrid;
+    } else if (kind == SymbolGraphic::Kind::Arc) {
+        graphic.a = {-kSchematicGrid, 0};
+        graphic.b = {kSchematicGrid, 0};
+        graphic.radius = kSchematicGrid;  // half a circle over the line
     } else {
         graphic.a = {-kSchematicGrid, -kSchematicGrid};
         graphic.b = {kSchematicGrid, kSchematicGrid};
@@ -1298,6 +1302,10 @@ void PartCanvas::fit() {
             if (graphic.kind != SymbolGraphic::Kind::Circle) {
                 include(static_cast<double>(graphic.b.x), static_cast<double>(graphic.b.y));
             }
+            if (graphic.kind == SymbolGraphic::Kind::Arc) {
+                const Point middle = arcMiddle(graphic.a, graphic.b, graphic.radius);
+                include(static_cast<double>(middle.x), static_cast<double>(middle.y));
+            }
         }
     } else {
         for (const Pad& pad : m_footprint.pads) {
@@ -1446,6 +1454,11 @@ void PartCanvas::paintEvent(QPaintEvent*) {
                 painter.drawLine(a, b);
             } else if (graphic.kind == SymbolGraphic::Kind::Rect) {
                 painter.drawRect(QRectF(a, b).normalized());
+            } else if (graphic.kind == SymbolGraphic::Kind::Arc) {
+                QPolygonF curve;
+                for (Point p : arcPoints(graphic.a, graphic.b, graphic.radius)) curve << toScreen(p);
+                painter.setBrush(Qt::NoBrush);
+                painter.drawPolyline(curve);
             } else {
                 painter.drawEllipse(a, toMm(graphic.radius) * m_scale, toMm(graphic.radius) * m_scale);
             }

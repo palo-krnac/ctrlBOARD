@@ -275,6 +275,9 @@ json symbolDefJson(const SymbolDef& symbol) {
                 graphics.push_back({{"circle", json::array({graphic.a.x, graphic.a.y, graphic.radius})},
                                     {"filled", graphic.filled}});
                 break;
+            case SymbolGraphic::Kind::Arc:  // start, end, the height of the bow
+                graphics.push_back({{"arc", json::array({graphic.a.x, graphic.a.y, graphic.b.x, graphic.b.y, graphic.radius})}});
+                break;
         }
         if (graphic.unit != 0) graphics.back()["unit"] = graphic.unit;
     }
@@ -320,6 +323,11 @@ SymbolDef symbolDefFrom(const json& j) {
             graphic.kind = SymbolGraphic::Kind::Rect;
             graphic.a = {entry["rect"].at(0).get<Coord>(), entry["rect"].at(1).get<Coord>()};
             graphic.b = {entry["rect"].at(2).get<Coord>(), entry["rect"].at(3).get<Coord>()};
+        } else if (entry.contains("arc") && entry["arc"].size() == 5) {
+            graphic.kind = SymbolGraphic::Kind::Arc;
+            graphic.a = {entry["arc"].at(0).get<Coord>(), entry["arc"].at(1).get<Coord>()};
+            graphic.b = {entry["arc"].at(2).get<Coord>(), entry["arc"].at(3).get<Coord>()};
+            graphic.radius = entry["arc"].at(4).get<Coord>();
         } else if (entry.contains("circle")) {
             graphic.kind = SymbolGraphic::Kind::Circle;
             graphic.a = {entry["circle"].at(0).get<Coord>(), entry["circle"].at(1).get<Coord>()};
@@ -507,13 +515,10 @@ json schematicJson(const Schematic& schematic) {
     if (!schematic.drawings.empty()) {
         json drawings = json::array();
         for (const SymbolGraphic& drawing : schematic.drawings) {
-            json entry = {{"kind", drawing.kind == SymbolGraphic::Kind::Line ? "line" : drawing.kind == SymbolGraphic::Kind::Rect ? "rect" : "circle"},
+            json entry = {{"kind", drawing.kind == SymbolGraphic::Kind::Line ? "line" : drawing.kind == SymbolGraphic::Kind::Rect ? "rect" : drawing.kind == SymbolGraphic::Kind::Arc ? "arc" : "circle"},
                           {"a", point(drawing.a)}};
-            if (drawing.kind == SymbolGraphic::Kind::Circle) {
-                entry["radius"] = drawing.radius;
-            } else {
-                entry["b"] = point(drawing.b);
-            }
+            if (drawing.kind != SymbolGraphic::Kind::Circle) entry["b"] = point(drawing.b);
+            if (drawing.kind == SymbolGraphic::Kind::Circle || drawing.kind == SymbolGraphic::Kind::Arc) entry["radius"] = drawing.radius;
             drawings.push_back(entry);
         }
         result["drawings"] = drawings;
@@ -568,7 +573,7 @@ Schematic schematicFrom(const json& j) {
     for (const json& entry : j.value("drawings", json::array())) {
         SymbolGraphic drawing;
         const std::string kind = entry.value("kind", "line");
-        drawing.kind = kind == "rect" ? SymbolGraphic::Kind::Rect : kind == "circle" ? SymbolGraphic::Kind::Circle : SymbolGraphic::Kind::Line;
+        drawing.kind = kind == "rect" ? SymbolGraphic::Kind::Rect : kind == "circle" ? SymbolGraphic::Kind::Circle : kind == "arc" ? SymbolGraphic::Kind::Arc : SymbolGraphic::Kind::Line;
         drawing.a = toPoint(entry.at("a"));
         if (entry.contains("b")) drawing.b = toPoint(entry["b"]);
         drawing.radius = entry.value("radius", Coord{0});
