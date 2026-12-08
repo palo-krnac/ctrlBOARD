@@ -641,6 +641,11 @@ void BoardView::mouseDoubleClickEvent(QMouseEvent* event) {
     }
     if (event->button() == Qt::LeftButton && m_routing) {
         routeFinish();
+        return;
+    }
+    if (event->button() == Qt::LeftButton && m_tool == Tool::Select && selection().kind != Selection::Kind::None) {
+        m_dragging = false;
+        emit itemActivated();
     }
 }
 

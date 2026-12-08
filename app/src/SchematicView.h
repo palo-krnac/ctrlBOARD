@@ -90,6 +90,8 @@ signals:
     void sheetChanged();
     // A part was double-clicked: edit it.
     void symbolActivated(int index);
+    // A net name, a text or a wire was double-clicked: show what it is.
+    void itemActivated(SchematicView::Selection item);
 
 protected:
     void paintEvent(QPaintEvent* event) override;

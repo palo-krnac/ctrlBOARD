@@ -502,7 +502,7 @@ QRectF SchematicView::labelBox(int index) const {
 QRectF SchematicView::symbolTextBox(int index, bool value) const {
     const SchSymbol& symbol = sheet().symbols[index];
     const SymbolTexts places = symbolTexts(symbol);
-    if (!value && !places.hasReference) {
+    if ((!value && !places.hasReference) || (value ? symbol.hideValue : symbol.hideReference)) {
         return {};
     }
     const std::string& text = value ? symbol.value : symbol.reference;
@@ -1031,9 +1031,13 @@ void SchematicView::mouseDoubleClickEvent(QMouseEvent* event) {
     }
     if (m_tool == Tool::Select) {
         const Selection found = hit(toSchematic(event->position()));
-        if (found.kind == Selection::Kind::Symbol || found.kind == Selection::Kind::Reference || found.kind == Selection::Kind::Value) {
+        if (found.kind == Selection::Kind::Symbol) {
             m_dragging = m_panning = false;
             emit symbolActivated(found.index);
+        } else if (found.kind == Selection::Kind::Label || found.kind == Selection::Kind::Text || found.kind == Selection::Kind::Wire ||
+                   found.kind == Selection::Kind::Reference || found.kind == Selection::Kind::Value) {
+            m_dragging = m_panning = false;
+            emit itemActivated(found);
         } else if (found.kind == Selection::Kind::Sheet) {
             // Into the sheet the box stands for.
             m_dragging = m_panning = m_banding = false;

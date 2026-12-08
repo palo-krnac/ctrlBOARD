@@ -1,5 +1,10 @@
 <RCC>
   <qresource prefix="/icons">
+    <file alias="lock.svg">icons/lock.svg</file>
+    <file alias="brd-keepout.svg">icons/brd-keepout.svg</file>
+    <file alias="brd-teardrop.svg">icons/brd-teardrop.svg</file>
+    <file alias="brd-properties.svg">icons/brd-properties.svg</file>
+    <file alias="brd-array.svg">icons/brd-array.svg</file>
     <file alias="arrow-back-up.svg">icons/arrow-back-up.svg</file>
     <file alias="dimensions.svg">icons/dimensions.svg</file>
     <file alias="box.svg">icons/box.svg</file>

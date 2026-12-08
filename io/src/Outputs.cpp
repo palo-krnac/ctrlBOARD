@@ -577,10 +577,14 @@ std::string renderSchematicSvg(const Schematic& schematic, const DrawingStyle& s
         const SymbolTexts places = symbolTexts(symbol);
         const bool box = places.box || (!symbol.symbol.power && (symbol.symbol.pins.size() > 2 || right - left > 6'000'000));
         if (places.hasReference) {
-            svg << "<text x=\"" << X(places.reference.x) << "\" y=\"" << Y(places.reference.y) << "\" font-size=\"1.8\" font-weight=\"bold\" fill=\""
-                << style.reference << "\">" << xml(symbol.reference) << "</text>\n";
-            svg << "<text x=\"" << X(places.value.x) << "\" y=\"" << Y(places.value.y) << "\">" << xml(symbol.value) << "</text>\n";
-        } else {
+            if (!symbol.hideReference) {
+                svg << "<text x=\"" << X(places.reference.x) << "\" y=\"" << Y(places.reference.y) << "\" font-size=\"1.8\" font-weight=\"bold\" fill=\""
+                    << style.reference << "\">" << xml(symbol.reference) << "</text>\n";
+            }
+            if (!symbol.hideValue) {
+                svg << "<text x=\"" << X(places.value.x) << "\" y=\"" << Y(places.value.y) << "\">" << xml(symbol.value) << "</text>\n";
+            }
+        } else if (!symbol.hideValue) {
             svg << "<text font-weight=\"bold\" fill=\"" << style.power << "\" text-anchor=\"middle\" x=\"" << X(places.value.x) << "\" y=\""
                 << Y(places.value.y) << "\">" << xml(symbol.value) << "</text>\n";
         }
