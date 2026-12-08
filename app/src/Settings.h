@@ -1,10 +1,33 @@
 #pragma once
 
+#include <map>
+
+#include <QKeySequence>
 #include <QString>
 #include <QStringList>
 
+// What a mouse drag in a view does, and with which button and key.
+struct MouseBinding {
+    Qt::MouseButton button = Qt::MiddleButton;
+    Qt::KeyboardModifier modifier = Qt::NoModifier;  // none, Ctrl, Shift or Alt
+    bool operator==(const MouseBinding&) const = default;
+};
+
 // User settings, kept between sessions with QSettings.
 struct Settings {
+    // The mouse in the views, as in ctrl3D: the middle button turns the 3D view, with Ctrl it
+    // slides the picture, with Shift it zooms. The right button alone always slides it.
+    MouseBinding rotate{Qt::MiddleButton, Qt::NoModifier};
+    MouseBinding pan{Qt::MiddleButton, Qt::ControlModifier};
+    MouseBinding zoom{Qt::MiddleButton, Qt::ShiftModifier};
+    double rotateSpeed = 0.5;  // degrees per pixel
+    int wheelStep = 15;        // percent of zoom per notch of the wheel
+    bool invertWheel = false;
+    bool zoomToCursor = true;  // the point under the cursor stays put while zooming
+    // Keyboard shortcuts the user changed, by the English name of the command. An empty
+    // sequence means the command has none. Commands not listed keep their own.
+    std::map<QString, QKeySequence> shortcuts;
+
     QString scheme = QStringLiteral("dark");    // colour scheme id, see Theme
     QString language = QStringLiteral("auto");  // "auto" or a language code such as "en"
     QString drawingColours = QStringLiteral("ctrlboard");  // colours of the schematic and the board, see io/Style.h

@@ -91,6 +91,8 @@ private:
     void buildSchematicTools(QToolBar* bar);
     void editSymbol(int index);
     void editProperties();
+    void editSettings();
+    void applySettings();
     QWidget* m_boardPage = nullptr;
     QToolBar* m_boardBar = nullptr;
     QStringList netNamesOffered() const;

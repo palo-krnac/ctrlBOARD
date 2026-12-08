@@ -56,6 +56,7 @@
 #include "FrameEditor.h"
 #include "PartPreview.h"
 #include "Properties.h"
+#include "SettingsDialog.h"
 #include "LibraryEditor.h"
 #include "Icons.h"
 #include "McpHttpServer.h"
@@ -232,6 +233,38 @@ MainWindow::MainWindow() {
 
     // The libraries. Thousands of parts take a moment to read, so the window is shown first.
     QTimer::singleShot(0, this, [this] { readLibraries(); });
+}
+
+// The mouse and the shortcuts as the settings say.
+void MainWindow::applySettings() {
+    const Settings settings = Settings::load();
+    m_view->setNavigation(settings);
+    m_schematic->setWheel(settings.wheelStep, settings.invertWheel, settings.zoomToCursor);
+    for (QAction* action : findChildren<QAction*>()) {
+        if (!action->objectName().startsWith(QStringLiteral("cmd:"))) continue;
+        const auto found = settings.shortcuts.find(action->objectName().mid(4));
+        if (found != settings.shortcuts.end()) {
+            action->setShortcut(found->second);
+        } else {
+            action->setShortcuts(action->property("defaultShortcuts").value<QList<QKeySequence>>());
+        }
+    }
+}
+
+void MainWindow::editSettings() {
+    std::vector<SettingsDialog::Command> commands;
+    for (QAction* action : findChildren<QAction*>()) {
+        if (!action->objectName().startsWith(QStringLiteral("cmd:"))) continue;
+        const QList<QKeySequence> usual = action->property("defaultShortcuts").value<QList<QKeySequence>>();
+        QString text = action->text();
+        text.remove(QStringLiteral("..."));
+        commands.push_back({action->objectName().mid(4), text, usual.isEmpty() ? QKeySequence() : usual.first()});
+    }
+    SettingsDialog dialog(Settings::load(), commands, this);
+    if (dialog.exec() == QDialog::Accepted) {
+        dialog.settings().save();
+        applySettings();
+    }
 }
 
 void MainWindow::editAppearance() {
@@ -422,9 +455,13 @@ void MainWindow::showLibrary(const QString& name) {
 // ---- actions ------------------------------------------------------------------
 
 void MainWindow::buildActions() {
-    const auto add = [this](QMenu* menu, QToolBar* bar, const QString& icon, const QString& text,
+    // `name` is the English name of the command: shown translated, and what its shortcut is kept under.
+    const auto add = [this](QMenu* menu, QToolBar* bar, const QString& icon, const char* name,
                             const QKeySequence& shortcut, auto slot) {
+        const QString text = tr(name);
         QAction* action = new QAction(icon.isEmpty() ? QIcon() : Icons::get(icon), text, this);
+        action->setObjectName(QStringLiteral("cmd:") + QString::fromUtf8(name));
+        action->setProperty("defaultShortcuts", QVariant::fromValue(QList<QKeySequence>{shortcut}));
         action->setShortcut(shortcut);
         connect(action, &QAction::triggered, this, slot);
         menu->addAction(action);
@@ -441,10 +478,10 @@ void MainWindow::buildActions() {
     bar->setToolButtonStyle(Qt::ToolButtonTextUnderIcon);
 
     QMenu* file = menuBar()->addMenu(tr("File"));
-    add(file, bar, "file-plus", tr("New"), QKeySequence::New, [this] { newBoard(); });
-    add(file, bar, "folder-open", tr("Open"), QKeySequence::Open, [this] { open(); });
-    add(file, bar, "device-floppy", tr("Save"), QKeySequence::Save, [this] { save(); });
-    add(file, nullptr, "", tr("Save As..."), QKeySequence::SaveAs, [this] { saveAs(); });
+    add(file, bar, "file-plus", QT_TR_NOOP("New"), QKeySequence::New, [this] { newBoard(); });
+    add(file, bar, "folder-open", QT_TR_NOOP("Open"), QKeySequence::Open, [this] { open(); });
+    add(file, bar, "device-floppy", QT_TR_NOOP("Save"), QKeySequence::Save, [this] { save(); });
+    add(file, nullptr, "", QT_TR_NOOP("Save As..."), QKeySequence::SaveAs, [this] { saveAs(); });
     // The example projects that come with the program, from the folder beside it.
     {
         QMenu* examples = file->addMenu(tr("Examples"));
@@ -467,49 +504,51 @@ void MainWindow::buildActions() {
         examples->setEnabled(!found.isEmpty());
     }
     file->addSeparator();
-    add(file, nullptr, "", tr("Import KiCad Footprints..."), {}, [this] { importFootprints(); });
-    add(file, nullptr, "", tr("Import KiCad Symbols..."), {}, [this] { importSymbols(); });
+    add(file, nullptr, "", QT_TR_NOOP("Import KiCad Footprints..."), {}, [this] { importFootprints(); });
+    add(file, nullptr, "", QT_TR_NOOP("Import KiCad Symbols..."), {}, [this] { importSymbols(); });
     // Library packs are unpacked into this folder; the program reads them at the next start.
-    add(file, nullptr, "", tr("My Libraries Folder"), {}, [this] {
+    add(file, nullptr, "", QT_TR_NOOP("My Libraries Folder"), {}, [this] {
         const QString folder = QFileInfo(LibraryEditor::ownLibraryPath()).absolutePath();
         QDir().mkpath(folder);
         QDesktopServices::openUrl(QUrl::fromLocalFile(folder));
         statusBar()->showMessage(tr("Library packs go into %1; they are read when the program starts.").arg(QDir::toNativeSeparators(folder)), 15000);
     });
-    add(file, nullptr, "", tr("Library Folders..."), {}, [this] { editLibraryFolders(); });
-    add(file, nullptr, "", tr("Import KiCad Netlist..."), {}, [this] { importNetlist(); });
+    add(file, nullptr, "", QT_TR_NOOP("Library Folders..."), {}, [this] { editLibraryFolders(); });
+    add(file, nullptr, "", QT_TR_NOOP("Import KiCad Netlist..."), {}, [this] { importNetlist(); });
     file->addSeparator();
-    QAction* fabrication = add(file, nullptr, "file-export", tr("Fabrication Files..."), {}, [this] { exportFabrication(); });
-    add(file, nullptr, "", tr("Export PDF..."), {}, [this] { exportPdf(); });
+    QAction* fabrication = add(file, nullptr, "file-export", QT_TR_NOOP("Fabrication Files..."), {}, [this] { exportFabrication(); });
+    add(file, nullptr, "", QT_TR_NOOP("Export PDF..."), {}, [this] { exportPdf(); });
     file->addSeparator();
-    add(file, nullptr, "", tr("Quit"), QKeySequence::Quit, [this] { close(); });
+    add(file, nullptr, "settings", QT_TR_NOOP("Settings..."), QKeySequence(Qt::CTRL | Qt::Key_Comma), [this] { editSettings(); });
+    file->addSeparator();
+    add(file, nullptr, "", QT_TR_NOOP("Quit"), QKeySequence::Quit, [this] { close(); });
     bar->addSeparator();
 
     QMenu* edit = menuBar()->addMenu(tr("Edit"));
-    m_undo = add(edit, bar, "arrow-back-up", tr("Undo"), QKeySequence::Undo, [this] {
+    m_undo = add(edit, bar, "arrow-back-up", QT_TR_NOOP("Undo"), QKeySequence::Undo, [this] {
         if (m_session.undo()) {
             m_session.notify();
         }
     });
-    m_redo = add(edit, bar, "arrow-forward-up", tr("Redo"), QKeySequence::Redo, [this] {
+    m_redo = add(edit, bar, "arrow-forward-up", QT_TR_NOOP("Redo"), QKeySequence::Redo, [this] {
         if (m_session.redo()) {
             m_session.notify();
         }
     });
     edit->addSeparator();
     // The same keys work on the board and in the schematic.
-    add(edit, nullptr, "brd-properties", tr("Properties..."), QKeySequence(Qt::Key_E), [this] { editProperties(); });
-    add(edit, nullptr, "rotate-360", tr("Rotate"), QKeySequence(Qt::Key_R), [this] {
+    add(edit, nullptr, "brd-properties", QT_TR_NOOP("Properties..."), QKeySequence(Qt::Key_E), [this] { editProperties(); });
+    add(edit, nullptr, "rotate-360", QT_TR_NOOP("Rotate"), QKeySequence(Qt::Key_R), [this] {
         if (!onLibrary()) {
             onSchematic() ? m_schematic->rotateSelected() : m_view->rotateSelected();
         }
     });
-    add(edit, nullptr, "flip-vertical", tr("Flip / Mirror"), QKeySequence(Qt::Key_B), [this] {
+    add(edit, nullptr, "flip-vertical", QT_TR_NOOP("Flip / Mirror"), QKeySequence(Qt::Key_B), [this] {
         if (!onLibrary()) {
             onSchematic() ? m_schematic->mirrorSelected() : m_view->flipSelected();
         }
     });
-    add(edit, nullptr, "x", tr("Delete"), QKeySequence::Delete, [this] {
+    add(edit, nullptr, "x", QT_TR_NOOP("Delete"), QKeySequence::Delete, [this] {
         if (onLibrary()) {
             m_library->removeSelectedRow();
         } else {
@@ -534,12 +573,12 @@ void MainWindow::buildActions() {
         QMenu* spread = edit->addMenu(tr("Distribute"));
         spread->addAction(tr("Evenly Left to Right"), this, [this, onBoard] { if (onBoard()) m_view->distributeSelected(true); });
         spread->addAction(tr("Evenly Top to Bottom"), this, [this, onBoard] { if (onBoard()) m_view->distributeSelected(false); });
-        add(edit, nullptr, "lock", tr("Lock / Unlock"), QKeySequence(Qt::Key_L), [this, onBoard] {
+        add(edit, nullptr, "lock", QT_TR_NOOP("Lock / Unlock"), QKeySequence(Qt::Key_L), [this, onBoard] {
             if (onBoard()) {
                 m_view->toggleLockSelected();
             }
         });
-        add(edit, nullptr, "brd-array", tr("Create Array..."), {}, [this, onBoard] {
+        add(edit, nullptr, "brd-array", QT_TR_NOOP("Create Array..."), {}, [this, onBoard] {
             if (!onBoard() || m_view->selection().kind != BoardView::Selection::Kind::Footprint) {
                 statusBar()->showMessage(tr("Select one footprint on the board first."), 5000);
                 return;
@@ -579,14 +618,15 @@ void MainWindow::buildActions() {
 
     QMenu* tools = menuBar()->addMenu(tr("Tools"));
     auto* toolGroup = new QActionGroup(this);
-    m_selectTool = add(tools, bar, "pointer", tr("Select"), QKeySequence(Qt::Key_S), [this] {
+    m_selectTool = add(tools, bar, "pointer", QT_TR_NOOP("Select"), QKeySequence(Qt::Key_S), [this] {
         onSchematic() ? m_schematic->setTool(SchematicView::Tool::Select) : m_view->setTool(BoardView::Tool::Select);
     });
-    m_routeTool = add(tools, bar, "line", tr("Track / Wire"), {}, [this] {
+    m_routeTool = add(tools, bar, "line", QT_TR_NOOP("Track / Wire"), {}, [this] {
         onSchematic() ? m_schematic->setTool(SchematicView::Tool::Wire) : m_view->setTool(BoardView::Tool::Route);
     });
     m_routeTool->setShortcuts({QKeySequence(Qt::Key_X), QKeySequence(Qt::Key_W)});
-    m_labelTool = add(tools, nullptr, "", tr("Net Name"), QKeySequence(Qt::Key_L), [this] {
+    m_routeTool->setProperty("defaultShortcuts", QVariant::fromValue(m_routeTool->shortcuts()));
+    m_labelTool = add(tools, nullptr, "", QT_TR_NOOP("Net Name"), QKeySequence(Qt::Key_L), [this] {
         if (onSchematic()) {
             m_schematic->setTool(SchematicView::Tool::Label);
         }
@@ -599,7 +639,7 @@ void MainWindow::buildActions() {
     bar->addSeparator();
 
     QMenu* board = menuBar()->addMenu(tr("Board"));
-    add(board, nullptr, "refresh", tr("Update from Schematic"), QKeySequence(Qt::Key_F8), [this] { updateBoardFromSchematic(); });
+    add(board, nullptr, "refresh", QT_TR_NOOP("Update from Schematic"), QKeySequence(Qt::Key_F8), [this] { updateBoardFromSchematic(); });
     // Numbering the parts of the schematic; the footprints on the board follow their parts.
     const auto number = [this](bool all) {
         m_session.checkpoint();
@@ -615,16 +655,16 @@ void MainWindow::buildActions() {
         m_session.notify();
         statusBar()->showMessage(tr("%1 parts got a new number.").arg(changed.size()), 8000);
     };
-    add(board, nullptr, "", tr("Number New Parts"), {}, [number] { number(false); });
-    add(board, nullptr, "", tr("Number All Parts Again"), {}, [number] { number(true); });
-    add(board, nullptr, "square-rounded", tr("Place Part..."), QKeySequence(Qt::Key_A), [this] {
+    add(board, nullptr, "", QT_TR_NOOP("Number New Parts"), {}, [number] { number(false); });
+    add(board, nullptr, "", QT_TR_NOOP("Number All Parts Again"), {}, [number] { number(true); });
+    add(board, nullptr, "square-rounded", QT_TR_NOOP("Place Part..."), QKeySequence(Qt::Key_A), [this] {
         if (!onLibrary()) {
             onSchematic() ? placeSymbol() : placeFootprint();
         }
     });
-    add(board, nullptr, "layout-grid", tr("Add Copper Pour..."), {}, [this] { addPour(); });
-    add(board, nullptr, "brd-keepout", tr("Add Keepout Area..."), {}, [this] { addKeepout(); });
-    add(board, nullptr, "", tr("Remove Keepout Areas"), {}, [this] {
+    add(board, nullptr, "layout-grid", QT_TR_NOOP("Add Copper Pour..."), {}, [this] { addPour(); });
+    add(board, nullptr, "brd-keepout", QT_TR_NOOP("Add Keepout Area..."), {}, [this] { addKeepout(); });
+    add(board, nullptr, "", QT_TR_NOOP("Remove Keepout Areas"), {}, [this] {
         if (m_session.board.keepouts.empty()) {
             return;
         }
@@ -635,7 +675,7 @@ void MainWindow::buildActions() {
         }
         m_session.notify();
     });
-    add(board, nullptr, "brd-teardrop", tr("Add Teardrops"), {}, [this] {
+    add(board, nullptr, "brd-teardrop", QT_TR_NOOP("Add Teardrops"), {}, [this] {
         m_session.checkpoint();
         const int ends = core::addTeardrops(m_session.board);
         if (!m_session.board.zones.empty()) {
@@ -644,7 +684,7 @@ void MainWindow::buildActions() {
         m_session.notify();
         statusBar()->showMessage(tr("Teardrops at %1 track ends.").arg(ends), 8000);
     });
-    add(board, nullptr, "", tr("Remove Teardrops"), {}, [this] {
+    add(board, nullptr, "", QT_TR_NOOP("Remove Teardrops"), {}, [this] {
         m_session.checkpoint();
         core::removeTeardrops(m_session.board);
         if (!m_session.board.zones.empty()) {
@@ -652,18 +692,18 @@ void MainWindow::buildActions() {
         }
         m_session.notify();
     });
-    add(board, nullptr, "ruler-measure", tr("Board Setup..."), {}, [this] { editRules(); });
+    add(board, nullptr, "ruler-measure", QT_TR_NOOP("Board Setup..."), {}, [this] { editRules(); });
     board->addSeparator();
-    add(board, bar, "binary-tree", tr("Autoroute"), QKeySequence(Qt::Key_F9), [this] { autoroute(); });
-    add(board, nullptr, "", tr("Remove All Tracks"), {}, [this] { unrouteAll(); });
-    add(board, bar, "check", tr("Check Rules"), QKeySequence(Qt::Key_F10), [this] {
+    add(board, bar, "binary-tree", QT_TR_NOOP("Autoroute"), QKeySequence(Qt::Key_F9), [this] { autoroute(); });
+    add(board, nullptr, "", QT_TR_NOOP("Remove All Tracks"), {}, [this] { unrouteAll(); });
+    add(board, bar, "check", QT_TR_NOOP("Check Rules"), QKeySequence(Qt::Key_F10), [this] {
         onSchematic() ? checkSchematic() : checkRules();
     });
     bar->addAction(fabrication);
     bar->addSeparator();
 
     QMenu* view = menuBar()->addMenu(tr("View"));
-    add(view, bar, "maximize", tr("Fit"), QKeySequence(Qt::Key_F), [this] {
+    add(view, bar, "maximize", QT_TR_NOOP("Fit"), QKeySequence(Qt::Key_F), [this] {
         if (onLibrary()) {
             m_library->fit();
         } else if (onSchematic()) {
@@ -673,12 +713,12 @@ void MainWindow::buildActions() {
         }
     });
     // One button turns the board into a solid thing and back.
-    m_view3d = add(view, bar, "cube", tr("3D"), QKeySequence(Qt::Key_3), [this] {
+    m_view3d = add(view, bar, "cube", QT_TR_NOOP("3D"), QKeySequence(Qt::Key_3), [this] {
         m_tabs->setCurrentWidget(m_boardPage);
         m_view->set3d(m_view3d->isChecked());
     });
     m_view3d->setCheckable(true);
-    add(view, nullptr, "", tr("2D"), QKeySequence(Qt::Key_2), [this] {
+    add(view, nullptr, "", QT_TR_NOOP("2D"), QKeySequence(Qt::Key_2), [this] {
         m_tabs->setCurrentWidget(m_boardPage);
         m_view->set3d(false);
     });
@@ -712,19 +752,19 @@ void MainWindow::buildActions() {
             });
         }
     }
-    add(view, nullptr, "settings", tr("Appearance..."), {}, [this] { editAppearance(); });
+    add(view, nullptr, "settings", QT_TR_NOOP("Appearance..."), {}, [this] { editAppearance(); });
 
     QMenu* solid = menuBar()->addMenu(tr("3D"));
-    add(solid, nullptr, "box", tr("Insert Enclosure..."), {}, [this] { insertEnclosure(); });
-    add(solid, nullptr, "", tr("Insert Model (STEP, STL)..."), {}, [this] { insertStl(); });
+    add(solid, nullptr, "box", QT_TR_NOOP("Insert Enclosure..."), {}, [this] { insertEnclosure(); });
+    add(solid, nullptr, "", QT_TR_NOOP("Insert Model (STEP, STL)..."), {}, [this] { insertStl(); });
     // Two clicks in the 3D view: from what, to what.
-    add(solid, bar, "dimensions", tr("Dimension"), QKeySequence(Qt::Key_D), [this] {
+    add(solid, bar, "dimensions", QT_TR_NOOP("Dimension"), QKeySequence(Qt::Key_D), [this] {
         m_tabs->setCurrentWidget(m_boardPage);
         m_view->setTool(BoardView::Tool::Dimension);
         m_view->setFocus();
     });
-    add(solid, nullptr, "", tr("Dimension by Names..."), {}, [this] { addDimension(); });
-    add(solid, nullptr, "", tr("3D Models from the Library"), {}, [this] {
+    add(solid, nullptr, "", QT_TR_NOOP("Dimension by Names..."), {}, [this] { addDimension(); });
+    add(solid, nullptr, "", QT_TR_NOOP("3D Models from the Library"), {}, [this] {
         m_session.checkpoint();
         const int given = m_session.modelsFromLibrary();
         int without = 0;
@@ -738,11 +778,13 @@ void MainWindow::buildActions() {
         statusBar()->showMessage(tr("Models added: %1. Parts still without a model: %2.").arg(given).arg(without), 10000);
     });
     solid->addSeparator();
-    add(solid, nullptr, "", tr("Check Collisions"), QKeySequence(Qt::Key_F11), [this] { checkCollisions(); });
-    add(solid, nullptr, "", tr("Board Thickness..."), {}, [this] { editThickness(); });
+    add(solid, nullptr, "", QT_TR_NOOP("Check Collisions"), QKeySequence(Qt::Key_F11), [this] { checkCollisions(); });
+    add(solid, nullptr, "", QT_TR_NOOP("Board Thickness..."), {}, [this] { editThickness(); });
 
     QMenu* help = menuBar()->addMenu(tr("Help"));
-    add(help, nullptr, "", tr("About ctrlBOARD"), {}, [this] { about(); });
+    add(help, nullptr, "", QT_TR_NOOP("About ctrlBOARD"), {}, [this] { about(); });
+
+    applySettings();
 
     // The tools of the board down its left side: the same actions as in the menus.
     const auto put = [this](std::initializer_list<QString> texts) {

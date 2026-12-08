@@ -18,6 +18,23 @@ Settings Settings::load() {
     settings.libraryFolders = stored.value(QStringLiteral("libraries/folders"), settings.libraryFolders).toStringList();
     settings.mcpPort = stored.value(QStringLiteral("mcp/port"), settings.mcpPort).toInt();
     settings.mcpEnabled = stored.value(QStringLiteral("mcp/enabled"), settings.mcpEnabled).toBool();
+    const auto binding = [&](const QString& key, MouseBinding fallback) {
+        MouseBinding result;
+        result.button = static_cast<Qt::MouseButton>(stored.value(key + QStringLiteral("/button"), static_cast<int>(fallback.button)).toInt());
+        result.modifier = static_cast<Qt::KeyboardModifier>(stored.value(key + QStringLiteral("/modifier"), static_cast<int>(fallback.modifier)).toInt());
+        return result;
+    };
+    settings.rotate = binding(QStringLiteral("mouse/rotate"), settings.rotate);
+    settings.pan = binding(QStringLiteral("mouse/pan"), settings.pan);
+    settings.zoom = binding(QStringLiteral("mouse/zoom"), settings.zoom);
+    settings.rotateSpeed = stored.value(QStringLiteral("mouse/rotateSpeed"), settings.rotateSpeed).toDouble();
+    settings.wheelStep = stored.value(QStringLiteral("mouse/wheelStep"), settings.wheelStep).toInt();
+    settings.invertWheel = stored.value(QStringLiteral("mouse/invertWheel"), settings.invertWheel).toBool();
+    settings.zoomToCursor = stored.value(QStringLiteral("mouse/zoomToCursor"), settings.zoomToCursor).toBool();
+    const QVariantMap keys = stored.value(QStringLiteral("shortcuts")).toMap();
+    for (auto it = keys.begin(); it != keys.end(); ++it) {
+        settings.shortcuts[it.key()] = QKeySequence(it.value().toString(), QKeySequence::PortableText);
+    }
     return settings;
 }
 
@@ -30,6 +47,22 @@ void Settings::save() const {
     stored.setValue(QStringLiteral("libraries/folders"), libraryFolders);
     stored.setValue(QStringLiteral("mcp/port"), mcpPort);
     stored.setValue(QStringLiteral("mcp/enabled"), mcpEnabled);
+    const auto binding = [&](const QString& key, MouseBinding value) {
+        stored.setValue(key + QStringLiteral("/button"), static_cast<int>(value.button));
+        stored.setValue(key + QStringLiteral("/modifier"), static_cast<int>(value.modifier));
+    };
+    binding(QStringLiteral("mouse/rotate"), rotate);
+    binding(QStringLiteral("mouse/pan"), pan);
+    binding(QStringLiteral("mouse/zoom"), zoom);
+    stored.setValue(QStringLiteral("mouse/rotateSpeed"), rotateSpeed);
+    stored.setValue(QStringLiteral("mouse/wheelStep"), wheelStep);
+    stored.setValue(QStringLiteral("mouse/invertWheel"), invertWheel);
+    stored.setValue(QStringLiteral("mouse/zoomToCursor"), zoomToCursor);
+    QVariantMap keys;
+    for (const auto& [command, sequence] : shortcuts) {
+        keys[command] = sequence.toString(QKeySequence::PortableText);
+    }
+    stored.setValue(QStringLiteral("shortcuts"), keys);
 }
 
 QString Settings::libraryFolderPath(const QString& folder) {
