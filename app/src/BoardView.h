@@ -51,6 +51,11 @@ public:
     // How the mouse turns, slides and zooms the picture.
     void setNavigation(const Settings& settings);
 
+    // Drawing a track: where the straight piece to the cursor would break a rule, the program
+    // looks for a way around what is in its way.
+    bool walkAround() const { return m_walk; }
+    void setWalkAround(bool on) { m_walk = on; }
+
     // The grid parts and track corners land on, in nanometres, and whether it is drawn.
     ctrlboard::core::Coord grid() const { return m_grid; }
     void setGrid(ctrlboard::core::Coord grid);
@@ -143,6 +148,8 @@ private:
     Selection hit(ctrlboard::core::Point point) const;
     Anchor anchorAt(ctrlboard::core::Point point) const;
     ctrlboard::core::Point snapped(ctrlboard::core::Point point) const;
+    // The corners of the track from the last corner to this cursor position, the last corner first.
+    std::vector<ctrlboard::core::Point> routePath(ctrlboard::core::Point cursor, bool* blocked = nullptr) const;
     ctrlboard::core::Point routeEnd(ctrlboard::core::Point cursor) const;
 
     void finishEdit();
@@ -161,6 +168,9 @@ private:
     bool m_3d = false;
     ctrlboard::core::Coord m_grid = 50'000;
     bool m_gridVisible = true;
+    bool m_walk = true;
+    std::vector<ctrlboard::core::Point> m_routePreview;  // what a click would lay now
+    bool m_routeBlocked = false;                         // no way within the rules: shown in red
     double m_yaw = -30, m_pitch = 50;
     ctrlboard::io::Frame m_frame;
     QImage m_image;
