@@ -1,5 +1,10 @@
 #include <catch2/catch_test_macros.hpp>
 
+#include <fstream>
+#include <map>
+
+#include <filesystem>
+
 #include "ctrlboard/core/StrokeFont.h"
 #include <catch2/matchers/catch_matchers.hpp>
 #include <catch2/matchers/catch_matchers_string.hpp>
@@ -228,4 +233,221 @@ TEST_CASE("Texts are drawn with strokes of a pen") {
     // On the back it goes to the other file.
     board.footprints[0].side = Side::Back;
     REQUIRE(io::fabricationFiles(board, "t").count("t-B_SilkS.gbr") == 1);
+}
+
+TEST_CASE("A whole KiCad project comes over: the schematic with its sheets and the board") {
+    namespace fs = std::filesystem;
+    const fs::path folder = fs::temp_directory_path() / "ctrlboard-kicad-project";
+    fs::remove_all(folder);
+    fs::create_directories(folder);
+    const auto write = [&](const char* name, const std::string& text) { std::ofstream(folder / name) << text; };
+    const std::string symbols = R"((lib_symbols
+      (symbol "Device:R" (property "Reference" "R" (at 0 0 0)) (property "Value" "R" (at 0 0 0))
+        (symbol "R_0_1" (rectangle (start -1.016 -2.54) (end 1.016 2.54)))
+        (symbol "R_1_1" (pin passive line (at 0 3.81 270) (length 1.27) (name "~") (number "1"))
+                        (pin passive line (at 0 -3.81 90) (length 1.27) (name "~") (number "2"))))
+      (symbol "Chip:REG" (property "Reference" "U" (at 0 0 0)) (property "Value" "REG" (at 0 0 0))
+        (symbol "REG_1_1" (rectangle (start -5.08 -5.08) (end 5.08 5.08))
+          (pin input line (at -7.62 2.54 0) (length 2.54) (name "IN") (number "1"))
+          (pin output line (at 7.62 2.54 180) (length 2.54) (name "OUT") (number "3"))
+          (pin power_in line (at 0 -7.62 90) (length 2.54) (hide yes) (name "GND") (number "2"))))
+      (symbol "power:GND" (power) (property "Reference" "#PWR" (at 0 0 0)) (property "Value" "GND" (at 0 0 0))
+        (symbol "GND_1_1" (pin power_in line (at 0 0 270) (length 0) (name "GND") (number "1"))))
+      (symbol "power:PWR_FLAG" (power) (property "Reference" "#FLG" (at 0 0 0)) (property "Value" "PWR_FLAG" (at 0 0 0))
+        (symbol "PWR_FLAG_1_1" (pin power_out line (at 0 0 90) (length 0) (name "pwr") (number "1")))))
+    )";
+    // The top sheet: R1 from the name IN down to a node, R2 mirrored from that node to ground,
+    // the regulator in a sheet of its own; a wire crosses another with a junction on the crossing.
+    write("demo.kicad_sch", R"((kicad_sch (version 20231120) (generator "eeschema") (uuid "root")
+      (paper "A4") (title_block (title "Demo") (rev "2")) )" + symbols + R"(
+      (symbol (lib_id "Device:R") (at 50.8 50.8 0) (unit 1) (dnp no) (uuid "r1")
+        (property "Reference" "R?" (at 53 50 0)) (property "Value" "10k" (at 53 52 0)) (property "Footprint" "Resistor_SMD:R_0603" (at 0 0 0) (hide yes))
+        (property "MPN" "RC0603" (at 0 0 0) (hide yes))
+        (instances (project "demo" (path "/root" (reference "R1") (unit 1)))))
+      (symbol (lib_id "Device:R") (at 50.8 63.5 0) (mirror x) (unit 1) (uuid "r2")
+        (property "Reference" "R2" (at 53 63 0)) (property "Value" "4k7" (at 53 65 0)) (property "Footprint" "Resistor_SMD:R_0603" (at 0 0 0)))
+      (symbol (lib_id "power:GND") (at 50.8 69.85 0) (unit 1) (uuid "g1") (property "Reference" "#PWR01" (at 0 0 0)) (property "Value" "GND" (at 0 0 0)))
+      (symbol (lib_id "power:PWR_FLAG") (at 40.64 45.72 0) (unit 1) (uuid "f1") (property "Reference" "#FLG01" (at 0 0 0)) (property "Value" "PWR_FLAG" (at 0 0 0)))
+      (symbol (lib_id "power:PWR_FLAG") (at 50.8 67.31 0) (unit 1) (uuid "f2") (property "Reference" "#FLG02" (at 0 0 0)) (property "Value" "PWR_FLAG" (at 0 0 0)))
+      (wire (pts (xy 40.64 45.72) (xy 50.8 45.72)))
+      (wire (pts (xy 50.8 45.72) (xy 50.8 46.99)))
+      (wire (pts (xy 50.8 54.61) (xy 50.8 59.69)))
+      (wire (pts (xy 45.72 57.15) (xy 60.96 57.15)))
+      (wire (pts (xy 50.8 67.31) (xy 50.8 69.85)))
+      (junction (at 50.8 57.15))
+      (label "IN" (at 45.72 45.72 0))
+      (global_label "MID" (at 60.96 57.15 0))
+      (global_label "MID" (at 45.72 57.15 180))
+      (no_connect (at 10 10))
+      (text "a note" (at 20 20 0) (effects (font (size 2 2))))
+      (sheet (at 100 40) (size 30 20) (uuid "s1")
+        (property "Sheetname" "regulator" (at 0 0 0)) (property "Sheetfile" "reg.kicad_sch" (at 0 0 0))
+        (pin "VIN" input (at 100 45.72 180)))
+      (wire (pts (xy 90 45.72) (xy 100 45.72)))
+      (label "IN" (at 90 45.72 0))
+    ))");
+    write("reg.kicad_sch", R"((kicad_sch (version 20231120) (generator "eeschema") (uuid "child") (paper "A4") )" + symbols + R"(
+      (symbol (lib_id "Chip:REG") (at 100 100 0) (unit 1) (uuid "u1")
+        (property "Reference" "U?" (at 0 0 0)) (property "Value" "REG" (at 0 0 0)) (property "Footprint" "Package:SOT-23" (at 0 0 0))
+        (instances (project "demo" (path "/root/s1" (reference "U7") (unit 1)))))
+      (wire (pts (xy 85 97.46) (xy 92.38 97.46)))
+      (hierarchical_label "VIN" (shape input) (at 85 97.46 180))
+      (global_label "MID" (at 107.62 97.46 0))
+    ))");
+    write("demo.kicad_pcb", R"((kicad_pcb (version 20221018) (generator "pcbnew") (general (thickness 1.2))
+      (layers (0 "F.Cu" signal) (1 "In1.Cu" signal) (2 "In2.Cu" signal) (31 "B.Cu" signal) (44 "Edge.Cuts" user))
+      (net 0 "") (net 1 "IN") (net 2 "MID") (net 3 "GND")
+      (gr_line (start 100 100) (end 130 100) (layer "Edge.Cuts"))
+      (gr_line (start 130 100) (end 130 120) (layer "Edge.Cuts"))
+      (gr_line (start 130 120) (end 100 120) (layer "Edge.Cuts"))
+      (gr_line (start 100 120) (end 100 100) (layer "Edge.Cuts"))
+      (footprint "Resistor_SMD:R_0603" (layer "F.Cu") (at 110 110 90)
+        (property "Reference" "R1" (at 0 -1.5 90) (layer "F.SilkS")) (property "Value" "10k" (at 0 1.5 90) (layer "F.Fab"))
+        (pad "1" smd roundrect (at -0.8 0 90) (size 0.8 0.95) (layers "F.Cu" "F.Paste" "F.Mask") (roundrect_rratio 0.25) (net 1 "IN"))
+        (pad "2" smd roundrect (at 0.8 0 90) (size 0.8 0.95) (layers "F.Cu" "F.Paste" "F.Mask") (roundrect_rratio 0.25) (net 2 "MID")))
+      (footprint "Resistor_SMD:R_0603" (layer "B.Cu") (at 120 110)
+        (property "Reference" "R2" (at 0 1.5 0) (layer "B.SilkS")) (property "Value" "4k7" (at 0 -1.5 0) (layer "B.Fab"))
+        (fp_line (start -1.5 -0.7) (end 1.5 -0.7) (layer "B.CrtYd") (stroke (width 0.05) (type solid)))
+        (pad "1" smd rect (at 0.8 0) (size 0.8 0.95) (layers "B.Cu" "B.Paste" "B.Mask") (net 3 "GND"))
+        (pad "2" smd rect (at -0.8 0) (size 0.8 0.95) (layers "B.Cu" "B.Paste" "B.Mask") (net 2 "MID")))
+      (gr_text "LOGO" (at 105 103 0) (layer "F.SilkS") (effects (font (size 1.5 1.5) (thickness 0.2))))
+      (gr_line (start 101 101) (end 129 101) (layer "Dwgs.User") (stroke (width 0.1) (type solid)))
+      (gr_rect (start 102 112) (end 106 116) (layer "User.1") (stroke (width 0.1) (type solid)))
+      (gr_circle (center 126 104) (end 127 104) (layer "Edge.Cuts") (stroke (width 0.1) (type solid)))
+      (gr_text "V1" (at 125 118 0) (layer "F.Cu") (effects (font (size 1 1) (thickness 0.2))))
+      (segment (start 110 109.2) (end 115 105) (width 0.3) (layer "F.Cu") (net 2))
+      (via (at 115 105) (size 0.8) (drill 0.4) (layers "F.Cu" "B.Cu") (net 2))
+      (segment (start 115 105) (end 119.2 110) (width 0.3) (layer "B.Cu") (net 2))
+      (zone (net 3) (net_name "GND") (layer "B.Cu") (connect_pads (clearance 0.3)) (min_thickness 0.2)
+        (fill yes (thermal_gap 0.4) (thermal_bridge_width 0.5))
+        (polygon (pts (xy 100 100) (xy 130 100) (xy 130 120) (xy 100 120))))
+      (zone (net 0) (net_name "") (layers "F&B.Cu") (keepout (tracks not_allowed) (vias not_allowed) (copperpour not_allowed))
+        (polygon (pts (xy 125 115) (xy 129 115) (xy 129 119) (xy 125 119))))
+    ))");
+
+    io::KicadProjectReport report;
+    Board board = io::importKicadProject((folder / "demo.kicad_pro").string(), &report);
+
+    // The schematic.
+    const Schematic& top = board.schematic;
+    CHECK(report.sheets == 2);
+    CHECK(top.sheet.paper == "A4");
+    CHECK(top.sheet.title == "Demo");
+    CHECK(top.sheet.revision == "2");
+    REQUIRE(top.boxes.size() == 1);
+    CHECK(top.boxes[0].name == "regulator");
+    CHECK(top.boxes[0].pins.size() == 1);
+    REQUIRE(top.children.size() == 1);
+    const int r1 = top.findSymbol("R1"), r2 = top.findSymbol("R2");
+    REQUIRE(r1 >= 0);  // the reference of this use of the sheet, not the "R?" of the symbol
+    REQUIRE(r2 >= 0);
+    CHECK(top.symbols[r1].value == "10k");
+    CHECK(top.symbols[r1].footprint == "R_0603");
+    CHECK(top.symbols[r1].fields.at("mpn") == "RC0603");
+    CHECK(top.symbols[r1].position == Point{fromMm(50.8), -fromMm(50.8)});
+    CHECK(top.symbols[r2].mirror);
+    CHECK(top.symbols[r2].rotation == 180);
+    CHECK(top.children[0].findSymbol("U7") >= 0);
+    CHECK(top.texts.size() == 1);
+    CHECK(top.noConnects.size() == 1);
+    CHECK(top.wires.size() == 8);  // both wires under the junction are cut in two
+
+    const SchConnectivity nets = findSchematicNets(top);
+    const auto netOf = [&](const std::string& reference, const std::string& pin) {
+        for (const SchNet& net : nets.nets) {
+            for (const auto& [r, p] : net.pins) {
+                if (r == reference && p == pin) return net.name;
+            }
+        }
+        return std::string("?");
+    };
+    CHECK(netOf("R1", "1") == "IN");
+    CHECK(netOf("R1", "2") == "MID");       // through the junction on the crossing, to the global label
+    CHECK(netOf("R2", "1") == "GND");       // mirrored top to bottom, the part has its pin 1 below
+    CHECK(netOf("R2", "2") == "MID");
+    CHECK(netOf("U7", "1") == "IN");        // into the sheet through its pin and the hierarchical label
+    CHECK(netOf("U7", "3") == "MID");       // a global label is known on every sheet
+    CHECK(netOf("U7", "2") == "GND");       // the hidden supply pin, by its name
+    // The two PWR_FLAGs mark their nets; they do not make IN and GND one net.
+    CHECK(netOf("R1", "1") != netOf("R2", "2"));
+    for (const SchProblem& problem : nets.problems) {
+        CHECK(problem.type != "no_footprint");
+        CHECK(problem.type != "dangling_wire");
+        CHECK(problem.type != "unconnected_pin");
+    }
+    // Only real parts go to the board.
+    const io::Netlist netlist = io::schematicNetlist(top);
+    CHECK(netlist.components.size() == 3);
+
+    // The board.
+    CHECK(board.thickness == fromMm(1.2));
+    CHECK(board.copperLayers == 4);
+    REQUIRE(board.outline.size() == 4);
+    Coord minX = board.outline[0].x, minY = board.outline[0].y, maxX = minX, maxY = minY;
+    for (Point p : board.outline) {
+        minX = std::min(minX, p.x), maxX = std::max(maxX, p.x), minY = std::min(minY, p.y), maxY = std::max(maxY, p.y);
+    }
+    CHECK(minX == 0);
+    CHECK(minY == 0);
+    CHECK(maxX == fromMm(30));
+    CHECK(maxY == fromMm(20));
+    REQUIRE(board.footprints.size() == 2);
+    const Footprint& front = board.footprints[0];
+    const Footprint& back = board.footprints[1];
+    CHECK(front.reference == "R1");
+    CHECK(front.name == "R_0603");
+    CHECK(front.position == Point{fromMm(10), fromMm(10)});
+    CHECK(front.rotation == 90.0);
+    CHECK(front.pads[0].shape == PadShape::RoundRect);
+    CHECK(board.nets[front.pads[0].net].name == "IN");
+    // Turned by 90 degrees, pad 1 lies below the middle of the part, as KiCad shows it.
+    CHECK(padPosition(front, front.pads[0]) == Point{fromMm(10), fromMm(9.2)});
+    CHECK(back.side == Side::Back);
+    CHECK(back.reference == "R2");
+    CHECK(board.nets[back.pads[0].net].name == "GND");
+    // On the back the pad stays where the file has it on the board.
+    CHECK(padPosition(back, back.pads[0]) == Point{fromMm(20.8), fromMm(10)});
+    CHECK(back.graphics.size() >= 1);
+    // Every layer comes over. What is drawn on the board itself: a text on the silkscreen, a
+    // line and a frame on user layers, and the hole in the outline as a ring on Edge.Cuts.
+    std::map<std::string, int> drawn;
+    for (const FootprintGraphic& graphic : board.drawings) ++drawn[drawLayerName(graphic.layer, graphic.back)];
+    CHECK(drawn["F.SilkS"] == 1);
+    CHECK(drawn["Dwgs.User"] == 2);  // KiCad's numbered user layers are drawings too
+    CHECK(drawn["Edge.Cuts"] == 1);
+    const auto logo = std::find_if(board.drawings.begin(), board.drawings.end(), [](const FootprintGraphic& g) { return g.kind == FootprintGraphic::Kind::Text; });
+    REQUIRE(logo != board.drawings.end());
+    CHECK(logo->text == "LOGO");
+    CHECK(logo->a == Point{fromMm(5), fromMm(17)});
+    CHECK(logo->size == fromMm(1.5));
+    // Letters written in copper are etched: they become tracks of no net.
+    REQUIRE(board.tracks.size() > 2);
+    for (std::size_t i = 0; i + 2 < board.tracks.size(); ++i) {
+        CHECK(board.tracks[i].net == 0);
+        CHECK(board.tracks[i].layer == 0);
+    }
+    board.tracks.erase(board.tracks.begin(), board.tracks.end() - 2);
+    // They are kept in the file with the rest.
+    CHECK(io::readBoard(io::writeBoard(board)).drawings.size() == board.drawings.size());
+    CHECK(board.tracks[0].layer == 0);
+    CHECK(board.tracks[1].layer == 3);
+    CHECK(board.nets[board.tracks[0].net].name == "MID");
+    CHECK(board.tracks[0].a == Point{fromMm(10), fromMm(10.8)});
+    REQUIRE(board.vias.size() == 1);
+    CHECK(board.vias[0].drill == fromMm(0.4));
+    REQUIRE(board.zones.size() == 1);
+    CHECK(board.zones[0].layer == 3);
+    CHECK(board.nets[board.zones[0].net].name == "GND");
+    CHECK(board.zones[0].padConnection == Zone::PadConnection::Thermal);
+    CHECK(board.zones[0].thermalGap == fromMm(0.4));
+    CHECK(!board.zones[0].fill.empty());
+    REQUIRE(board.keepouts.size() == 1);
+    CHECK(board.keepouts[0].layer == -1);
+    // The schematic and the board agree: every pin lies on the net the board has its pad on.
+    for (const Footprint& part : board.footprints) {
+        for (const Pad& pad : part.pads) {
+            CHECK(netOf(part.reference, pad.name) == board.nets[pad.net].name);
+        }
+    }
+    fs::remove_all(folder);
 }

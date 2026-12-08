@@ -404,7 +404,8 @@ Report check(const core::Board& board) {
     const double silkGap = static_cast<double>(rules.silkClearance);
     for (const core::PlacedGraphic& placed : core::placedGraphics(board)) {
         const core::FootprintGraphic& graphic = *placed.graphic;
-        if (graphic.layer != core::DrawLayer::Silkscreen || graphic.kind == core::FootprintGraphic::Kind::Text || placed.points.empty()) {
+        if (graphic.layer != core::DrawLayer::Silkscreen || graphic.kind == core::FootprintGraphic::Kind::Text || placed.points.empty() ||
+            placed.footprint < 0) {  // what is drawn on the board itself is not checked against the pads yet
             continue;
         }
         std::vector<Shape> strokes;
