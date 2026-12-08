@@ -4,6 +4,8 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ## Nevydané
 
+- Označenie a hodnota súčiastky sa dajú písať zvislo: R na vybranom texte alebo záložka Texty (S-01).
+- Jednotka súčiastky sa dá prepnúť v okne vlastností, kým má knižnica celú značku (S-03).
 - Kontrola schémy: vývod typu „nezapojený“ (NC) sa nehlási ako nezapojený.
 - Dĺžky sietí: panel Siete má stĺpec Dĺžka; `net_lengths` cez MCP.
 - Diferenciálne páry sa rozpoznajú podľa mien sietí (X_P / X_N, X+ / X-, XDP / XDM). Kontrola pravidiel má nový

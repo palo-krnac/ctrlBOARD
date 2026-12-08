@@ -19,9 +19,7 @@ Stav k 8. 12. 2026.
 
 | Značka | Veľ. | Čo treba |
 | --- | --- | --- |
-| S-01 | M | Texty súčiastky (označenie, hodnota) otáčať; teraz sa dajú len posunúť a skryť. |
 | S-02 | M | Posúvať názvy a čísla vývodov. |
-| S-03 | M | Prepnúť jednotku súčiastky v okne vlastností (teraz sa len ukazuje). |
 | S-04 | S | Editor knižnice: jednotky značky upravovať oddelene (teraz sa kreslia cez seba). |
 | S-05 | M | `symbol_define` cez MCP: značka s jednotkami. |
 | S-06 | S | Globálny názov siete ako vlastný prvok (teraz je to pri importe malá napájacia značka). |

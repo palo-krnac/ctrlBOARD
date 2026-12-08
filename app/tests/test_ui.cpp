@@ -1210,6 +1210,50 @@ private slots:
         QCOMPARE(session.board.tracks.size(), before + 1);
     }
 
+    void aUnitIsSwitchedAndTextsAreTurnedInTheProperties() {
+        ctrlboard::mcp::Session session;
+        Schematic& schematic = session.board.schematic;
+        SymbolDef gates;
+        gates.name = "GATES2";
+        gates.units = 2;
+        for (int unit = 1; unit <= 2; ++unit) {
+            SymbolPin pin;
+            pin.number = std::to_string(unit);
+            pin.unit = unit;
+            gates.pins.push_back(pin);
+        }
+        session.symbols["GATES2"] = gates;
+        SchSymbol part = makeSchSymbol(schematic, gates, 1);
+        part.position = {fromMm(25.4), fromMm(25.4)};
+        schematic.symbols.push_back(part);
+        QTimer::singleShot(0, [] {
+            auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget());
+            QVERIFY(dialog);
+            auto* unit = dialog->findChild<QComboBox*>(QStringLiteral("unit"));
+            QVERIFY(unit->isEnabled());
+            QCOMPARE(unit->count(), 2);
+            QCOMPARE(unit->itemText(1), QStringLiteral("U1B"));
+            unit->setCurrentIndex(1);
+            dialog->findChild<QCheckBox*>(QStringLiteral("valueUpright"))->setChecked(true);
+            dialog->accept();
+        });
+        QVERIFY(properties::editSymbol(nullptr, session, schematic, 0));
+        QCOMPARE(schematic.symbols[0].unit, 2);
+        QCOMPARE(QString::fromStdString(schematic.symbols[0].symbol.pins[0].number), QStringLiteral("2"));
+        QVERIFY(schematic.symbols[0].valueUpright);
+
+        // R turns a selected reference upwards; it is drawn turned and kept in the file.
+        schematic.symbols[0].value = "74HC00";
+        SchematicView view(session);
+        view.select({SchematicView::Selection::Kind::Reference, 0});
+        view.rotateSelected();
+        QVERIFY(schematic.symbols[0].referenceUpright);
+        QVERIFY(QString::fromStdString(ctrlboard::io::renderSchematicSvg(schematic)).contains(QStringLiteral("rotate(-90")));
+        const Board back = ctrlboard::io::readBoard(ctrlboard::io::writeBoard(session.board));
+        QVERIFY(back.schematic.symbols[0].referenceUpright);
+        QVERIFY(back.schematic.symbols[0].valueUpright);
+    }
+
     void theBoardHasItsToolsDownTheLeftSide() {
         MainWindow window;
         auto* bar = window.findChild<QToolBar*>(QStringLiteral("boardTools"));
