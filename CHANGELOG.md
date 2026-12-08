@@ -4,6 +4,9 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ## Nevydané
 
+- Viac monitorov: Zobraziť → Schéma / Doska / Knižnica vo vlastnom okne a 3D vo vlastnom okne (Shift+3). Okno sa
+  otvorí na ďalšom voľnom monitore, príkazy a skratky v ňom fungujú, 3D okno sleduje každú zmenu dosky.
+  Zavretím sa stránka vráti medzi záložky; Všetky okná späť do jedného.
 - 3D pohľad sa ovláda ako v ctrl3D: stredné tlačidlo otáča, s Ctrl posúva, so Shift približuje, pravé tlačidlo
   posúva, koliesko približuje na miesto pod kurzorom, dvojklik stredným tlačidlom ukáže celú dosku.
 - Súbor → Nastavenia (Ctrl+,): okno s kapitolami vľavo – Myš (tlačidlá a klávesy pre otáčanie, posun a
