@@ -4,6 +4,8 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ## Nevydané
 
+- Vľavo je panel Listy – strom hierarchických listov schémy; kliknutím sa list otvorí. Panel Vrstvy je vpravo
+  nad vlastnosťami.
 - Knižnice dodané s programom (Espressif, ctrlLIBRARY) majú typy vývodov zo zdrojových knižníc KiCadu – 1 119 značiek;
   základné značky (odpor, kondenzátor, cievka, dióda, konektor) majú vývody pasívne.
 - Vývody značiek majú typ (vstup, výstup, napájací vstup…); nastavuje sa v editore značiek, v `symbol_define`

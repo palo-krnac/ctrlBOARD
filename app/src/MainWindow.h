@@ -51,6 +51,7 @@ private:
 
     // The session changed (from the window or from an agent over MCP).
     void sessionChanged();
+    void refreshSheets();
     void refreshLayers(bool rebuild = false);
     void refreshNets();
     void refreshProperties();
@@ -126,6 +127,7 @@ private:
     QPushButton* m_modelDrop = nullptr;
 
     QTreeWidget* m_layers = nullptr;
+    QTreeWidget* m_sheets = nullptr;
     QTreeWidget* m_nets = nullptr;
     QListWidget* m_problems = nullptr;
     std::vector<ctrlboard::core::Point> m_problemPlaces;
