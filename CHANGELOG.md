@@ -4,6 +4,8 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ## Nevydané
 
+- Súbor → Tlačiť schému (Ctrl+P): každý list na vlastnú stranu, čierne na bielom, tak veľký, ako strana
+  dovolí (S-14).
 - Doska → Aktualizovať schému z dosky (`board_to_sch`): hodnoty, púzdra a jednoznačne spoznané
   premenované označenia sa prenesú z dosky späť do schémy (S-13).
 - Hľadať a nahradiť v schéme (Úpravy, Ctrl+F): označenia, hodnoty, názvy sietí a poznámky na všetkých

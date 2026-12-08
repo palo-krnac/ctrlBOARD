@@ -27,6 +27,8 @@
 #include <QPageLayout>
 #include <QSvgRenderer>
 #include <QPdfWriter>
+#include <QPrintDialog>
+#include <QPrinter>
 #include <QDockWidget>
 #include <QDoubleSpinBox>
 #include <QFile>
@@ -539,6 +541,20 @@ void MainWindow::buildActions() {
     file->addSeparator();
     QAction* fabrication = add(file, nullptr, "file-export", QT_TR_NOOP("Fabrication Files..."), {}, [this] { exportFabrication(); });
     add(file, nullptr, "", QT_TR_NOOP("Export PDF..."), {}, [this] { exportPdf(); });
+    add(file, nullptr, "printer", QT_TR_NOOP("Print the Schematic..."), QKeySequence::Print, [this] {
+        if (m_session.board.schematic.empty()) {
+            QMessageBox::information(this, tr("Print the Schematic"), tr("The schematic is empty."));
+            return;
+        }
+        QPrinter printer(QPrinter::HighResolution);
+        printer.setDocName(QString::fromStdString(m_session.board.name));
+        printer.setPageOrientation(QPageLayout::Landscape);
+        QPrintDialog dialog(&printer, this);
+        dialog.setWindowTitle(tr("Print the Schematic"));
+        if (dialog.exec() == QDialog::Accepted) {
+            statusBar()->showMessage(tr("Printed: %1 pages.").arg(printSchematic(printer)), 8000);
+        }
+    });
     file->addSeparator();
     add(file, nullptr, "settings", QT_TR_NOOP("Settings..."), QKeySequence(Qt::CTRL | Qt::Key_Comma), [this] { editSettings(); });
     file->addSeparator();
@@ -1943,6 +1959,38 @@ void MainWindow::showProblems(const QStringList& lines, const std::vector<core::
     m_problems->addItems(lines);
     m_problemPlaces = places;
     m_view->setMarkers(places);
+}
+
+int MainWindow::printSchematic(QPrinter& printer) const {
+    const ctrlboard::core::Schematic& root = m_session.board.schematic;
+    const std::vector<std::vector<int>> paths = ctrlboard::core::sheetPaths(root);
+    QPainter painter;
+    int printed = 0, number = 0;
+    // On paper the drawing is black on white whatever the colours of the screen.
+    ctrlboard::io::DrawingStyle style = ctrlboard::io::drawingStyle("classic");
+    style.paper = "#ffffff";
+    for (const std::vector<int>& sheetPath : paths) {
+        const ctrlboard::core::Schematic* sheet = root.sheetAt(sheetPath);
+        ++number;
+        if (!sheet) continue;
+        QSvgRenderer renderer(QByteArray::fromStdString(
+            ctrlboard::io::renderSchematicSvg(*sheet, style, m_session.board.name, number, static_cast<int>(paths.size()))));
+        if (!renderer.isValid()) continue;
+        if (printed == 0) {
+            if (!painter.begin(&printer)) return 0;
+        } else {
+            printer.newPage();
+        }
+        // As large as the page allows, in its proportions, in the middle.
+        const QSizeF size = renderer.viewBoxF().isValid() ? renderer.viewBoxF().size() : QSizeF(renderer.defaultSize());
+        const QRectF page = printer.pageRect(QPrinter::DevicePixel);
+        const double scale = std::min(page.width() / size.width(), page.height() / size.height());
+        const QSizeF drawn(size.width() * scale, size.height() * scale);
+        renderer.render(&painter, QRectF((page.width() - drawn.width()) / 2, (page.height() - drawn.height()) / 2, drawn.width(), drawn.height()));
+        ++printed;
+    }
+    if (printed > 0) painter.end();
+    return printed;
 }
 
 bool MainWindow::writePdf(const QString& path, QString* error) const {

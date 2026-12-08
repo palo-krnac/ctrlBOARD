@@ -3,6 +3,8 @@
 
 #include <cmath>
 
+#include <QFileInfo>
+#include <QPrinter>
 #include <QPushButton>
 #include <QImage>
 #include <QPainter>
@@ -969,6 +971,15 @@ private slots:
         const QByteArray content = file.readAll();
         QVERIFY(content.startsWith("%PDF"));
         QVERIFY(content.size() > 2000);
+
+        // The schematic is printed sheet by sheet; here into a file in place of a printer.
+        QPrinter printer(QPrinter::HighResolution);
+        printer.setOutputFormat(QPrinter::PdfFormat);
+        printer.setOutputFileName(folder.filePath(QStringLiteral("print.pdf")));
+        printer.setPageSize(QPageSize(QPageSize::A4));
+        printer.setPageOrientation(QPageLayout::Landscape);
+        QCOMPARE(window.printSchematic(printer), ctrlboard::core::countSheets(window.session().board.schematic));
+        QVERIFY(QFileInfo(folder.filePath(QStringLiteral("print.pdf"))).size() > 2000);
     }
 
     void aPartIsShownAsSymbolFootprintAnd3dBeforeItIsPlaced() {

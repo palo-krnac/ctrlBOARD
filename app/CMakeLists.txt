@@ -43,6 +43,7 @@ target_link_libraries(ctrlboard_ui PUBLIC
   Qt6::Widgets
   Qt6::Svg
   Qt6::Network
+  Qt6::PrintSupport
 )
 
 # Fonts dropped into resources/fonts are built into the program.
