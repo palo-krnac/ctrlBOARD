@@ -4,6 +4,10 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ## Nevydané
 
+- Doska má mriežku: Zobraziť → Mriežka – kroky ako v KiCade (5,08 mm až 0,01 mm), súčiastky a rohy spojov
+  na ňu dosadajú; dá sa skryť. Voľba sa pamätá.
+- Plôšky na doske sú popísané číslom a názvom siete, keď sú dosť veľké na čítanie.
+- Súčiastky, ktorých obrysy (courtyard) sa prekrývajú, sa vyfarbia priehľadne farbou vrstvy courtyard.
 - Okno vlastností so záložkami (dvojklik alebo E, Úpravy → Vlastnosti): súčiastka v schéme (Všeobecné, Parametre,
   Vývody, Texty, Náhľad), názov siete, text, vodič, puzdro na doske (Všeobecné, Parametre, Plôšky, Náhľad), spoj
   a prekov.
