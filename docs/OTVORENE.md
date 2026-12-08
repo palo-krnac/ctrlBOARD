@@ -20,8 +20,6 @@ Stav k 8. 12. 2026.
 | Značka | Veľ. | Čo treba |
 | --- | --- | --- |
 | S-02 | M | Posúvať názvy a čísla vývodov. |
-| S-04 | S | Editor knižnice: jednotky značky upravovať oddelene (teraz sa kreslia cez seba). |
-| S-05 | M | `symbol_define` cez MCP: značka s jednotkami. |
 | S-06 | S | Globálny názov siete ako vlastný prvok (teraz je to pri importe malá napájacia značka). |
 | S-07 | S | Kresby na liste mimo zapojenia: čiary, rámy, obrázky, textové polia (aj pri importe z KiCadu). |
 | S-08 | S | Zbernica: rozklad na siete menom `D[0..7]`, zbernice cez vývody listu. Teraz je zbernica len kresba. |

@@ -4,6 +4,9 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ## Nevydané
 
+- Editor knižnice: vývody aj kresba značky majú stĺpec Jednotka a kresba ukáže vybranú jednotku samostatne
+  (S-04).
+- `symbol_define` vie značku s jednotkami: vývod dostane `unit`, každá jednotka má vlastný rámček (S-05).
 - Označenie a hodnota súčiastky sa dajú písať zvislo: R na vybranom texte alebo záložka Texty (S-01).
 - Jednotka súčiastky sa dá prepnúť v okne vlastností, kým má knižnica celú značku (S-03).
 - Kontrola schémy: vývod typu „nezapojený“ (NC) sa nehlási ako nezapojený.

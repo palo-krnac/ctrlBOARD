@@ -205,6 +205,7 @@ LibraryEditor::LibraryEditor(ctrlboard::mcp::Session& session, QWidget* parent) 
     m_footprintLabel = new QLabel(tr("Footprint"), right);
     m_valueLabel = new QLabel(tr("Value"), right);
     m_rows = new QTableWidget(right);
+    m_rows->setObjectName(QStringLiteral("rows"));
     m_rows->setSelectionBehavior(QAbstractItemView::SelectRows);
     m_rows->setSelectionMode(QAbstractItemView::SingleSelection);
     m_rows->verticalHeader()->hide();
@@ -277,6 +278,12 @@ LibraryEditor::LibraryEditor(ctrlboard::mcp::Session& session, QWidget* parent) 
     });
     connect(m_symbolFootprint, &QLineEdit::textEdited, this, [this] { showPartState(); });
     form->addRow(m_valueLabel, m_value);
+    m_unitShownLabel = new QLabel(tr("Drawn"), right);
+    m_unitShown = new QComboBox(right);
+    m_unitShown->setObjectName(QStringLiteral("unitShown"));
+    m_unitShown->setToolTip(tr("A symbol of several units (gates, halves of a dual op-amp): the column Unit of the pins and of the drawing says where each belongs."));
+    form->addRow(m_unitShownLabel, m_unitShown);
+    connect(m_unitShown, &QComboBox::currentIndexChanged, this, [this] { m_canvas->setShownUnit(m_unitShown->currentData().toInt()); });
     form->addRow(m_rows);
     form->addRow(rowButtons);
     form->addRow(m_graphicsLabel);
@@ -407,7 +414,7 @@ void LibraryEditor::setKind(Kind kind) {
         widget->setVisible(!symbol);
     }
     for (QWidget* widget : std::initializer_list<QWidget*>{m_prefixLabel, m_prefix, m_footprintLabel, m_symbolFootprint, m_chooseFootprint,
-                                                           m_partState, m_valueLabel, m_value}) {
+                                                           m_partState, m_valueLabel, m_value, m_unitShownLabel, m_unitShown}) {
         widget->setVisible(symbol);
     }
     m_addText->setVisible(!symbol);
@@ -417,16 +424,17 @@ void LibraryEditor::setKind(Kind kind) {
 
     m_loading = true;
     if (symbol) {
-        m_rows->setColumnCount(8);
-        m_rows->setHorizontalHeaderLabels({tr("Number"), tr("Name"), QStringLiteral("X"), QStringLiteral("Y"), tr("Direction"), tr("Length"), tr("Hidden"), tr("Type")});
+        // The last column: the unit a pin belongs to in a symbol of several units (1, 2 ...); empty = every unit.
+        m_rows->setColumnCount(9);
+        m_rows->setHorizontalHeaderLabels({tr("Number"), tr("Name"), QStringLiteral("X"), QStringLiteral("Y"), tr("Direction"), tr("Length"), tr("Hidden"), tr("Type"), tr("Unit")});
         m_rows->setItemDelegateForColumn(7, new ChoiceDelegate(pinTypes(), m_rows));
         m_rows->setItemDelegateForColumn(1, new QStyledItemDelegate(m_rows));
         m_rows->setItemDelegateForColumn(2, new QStyledItemDelegate(m_rows));
         m_rows->setItemDelegateForColumn(4, new ChoiceDelegate(directions(), m_rows));
         m_rows->setItemDelegateForColumn(6, new ChoiceDelegate(yesNo(), m_rows));
-        m_graphics->setColumnCount(7);
+        m_graphics->setColumnCount(8);
         m_graphics->setHorizontalHeaderLabels({tr("Kind"), QStringLiteral("X1"), QStringLiteral("Y1"), QStringLiteral("X2"), QStringLiteral("Y2"),
-                                               tr("Radius"), tr("Filled")});
+                                               tr("Radius"), tr("Filled"), tr("Unit")});
         m_graphics->setItemDelegateForColumn(0, new ChoiceDelegate(graphicKinds(), m_graphics));
         m_graphics->setItemDelegateForColumn(6, new ChoiceDelegate(yesNo(), m_graphics));
         m_graphics->horizontalHeader()->setSectionResizeMode(QHeaderView::ResizeToContents);
@@ -733,7 +741,18 @@ void LibraryEditor::fillRows() {
             put(row, 5, mmText(pin.length));
             put(row, 6, yesNo()[pin.hidden ? 1 : 0]);
             put(row, 7, pinTypes()[static_cast<int>(pin.type)]);
+            put(row, 8, pin.unit > 0 ? QString::number(pin.unit) : QString());
         }
+        // Which unit the drawing shows: all over each other, or one.
+        m_unitShown->blockSignals(true);
+        m_unitShown->clear();
+        m_unitShown->addItem(tr("All units"), 0);
+        for (int unit = 1; unit <= m_symbol.units && m_symbol.units > 1; ++unit) {
+            m_unitShown->addItem(tr("Unit %1").arg(unit), unit);
+        }
+        m_unitShown->setCurrentIndex(std::clamp(m_canvas->shownUnit(), 0, m_symbol.units > 1 ? m_symbol.units : 0));
+        m_unitShown->blockSignals(false);
+        m_canvas->setShownUnit(m_unitShown->currentData().toInt());
     }
     m_loading = false;
 }
@@ -749,6 +768,7 @@ void LibraryEditor::fillGraphics() {
             for (int column = 0; column < 7; ++column) {
                 m_graphics->setItem(row, column, new QTableWidgetItem(values[column]));
             }
+            m_graphics->setItem(row, 7, new QTableWidgetItem(graphic.unit > 0 ? QString::number(graphic.unit) : QString()));
         }
     } else {
         // What is drawn on the layers of the footprint. The corners of a polygon are kept as they are.
@@ -857,6 +877,7 @@ void LibraryEditor::readTables() {
             pin.length = std::max<Coord>(0, mmValue(m_rows, row, 5));
             pin.hidden = choice(m_rows, row, 6, yesNo()) == 1;
             pin.type = static_cast<PinType>(std::max(0, choice(m_rows, row, 7, pinTypes())));
+            pin.unit = std::max(0, cell(m_rows, row, 8).trimmed().toInt());
         }
         m_symbol.graphics.resize(static_cast<std::size_t>(m_graphics->rowCount()));
         for (int row = 0; row < m_graphics->rowCount(); ++row) {
@@ -866,7 +887,12 @@ void LibraryEditor::readTables() {
             graphic.b = {mmValue(m_graphics, row, 3), mmValue(m_graphics, row, 4)};
             graphic.radius = std::max<Coord>(0, mmValue(m_graphics, row, 5));
             graphic.filled = choice(m_graphics, row, 6, yesNo()) == 1;
+            graphic.unit = std::max(0, cell(m_graphics, row, 7).trimmed().toInt());
         }
+        // The symbol has as many units as its pins and its drawing name.
+        m_symbol.units = 1;
+        for (const SymbolPin& pin : m_symbol.pins) m_symbol.units = std::max(m_symbol.units, pin.unit);
+        for (const SymbolGraphic& graphic : m_symbol.graphics) m_symbol.units = std::max(m_symbol.units, graphic.unit);
     }
 }
 
@@ -1259,11 +1285,13 @@ void PartCanvas::fit() {
     };
     if (m_symbolMode) {
         for (const SymbolPin& pin : m_symbol.pins) {
+            if (!shown(pin.unit)) continue;
             include(static_cast<double>(pin.at.x), static_cast<double>(pin.at.y));
             const Point inner = pinInner(pin);
             include(static_cast<double>(inner.x), static_cast<double>(inner.y));
         }
         for (const SymbolGraphic& graphic : m_symbol.graphics) {
+            if (!shown(graphic.unit)) continue;
             const double r = static_cast<double>(graphic.kind == SymbolGraphic::Kind::Circle ? graphic.radius : 0);
             include(static_cast<double>(graphic.a.x) - r, static_cast<double>(graphic.a.y) - r);
             include(static_cast<double>(graphic.a.x) + r, static_cast<double>(graphic.a.y) + r);
@@ -1307,7 +1335,7 @@ int PartCanvas::hit(Point point) const {
     const double reach = 5 / m_scale * 1e6;
     if (m_symbolMode) {
         for (std::size_t i = 0; i < m_symbol.pins.size(); ++i) {
-            if (pointSegmentDistance(toVec(point), toVec(m_symbol.pins[i].at), toVec(pinInner(m_symbol.pins[i]))) <= reach) {
+            if (shown(m_symbol.pins[i].unit) && pointSegmentDistance(toVec(point), toVec(m_symbol.pins[i].at), toVec(pinInner(m_symbol.pins[i]))) <= reach) {
                 return static_cast<int>(i);
             }
         }
@@ -1410,6 +1438,7 @@ void PartCanvas::paintEvent(QPaintEvent*) {
     if (m_symbolMode) {
         painter.setPen(QPen(Appearance::colour(style.symbol), 2));
         for (const SymbolGraphic& graphic : m_symbol.graphics) {
+            if (!shown(graphic.unit)) continue;
             const QPointF a = toScreen(graphic.a), b = toScreen(graphic.b);
             painter.setBrush(graphic.filled ? QBrush(Appearance::colour(style.symbol))
                              : graphic.kind == SymbolGraphic::Kind::Rect ? QBrush(Appearance::colour(style.symbolFill)) : QBrush(Qt::NoBrush));
@@ -1424,6 +1453,7 @@ void PartCanvas::paintEvent(QPaintEvent*) {
         painter.setFont(Appearance::font(static_cast<int>(std::clamp(m_scale * 1.2, 9.0, 15.0))));
         for (std::size_t i = 0; i < m_symbol.pins.size(); ++i) {
             const SymbolPin& pin = m_symbol.pins[i];
+            if (!shown(pin.unit)) continue;
             const QPointF from = toScreen(pin.at), to = toScreen(pinInner(pin));
             const bool selected = static_cast<int>(i) == m_selected;
             QColor colour = selected ? kAccent : Appearance::colour(style.pin);
