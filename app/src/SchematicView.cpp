@@ -236,6 +236,8 @@ void SchematicView::setTool(Tool tool) {
 }
 
 void SchematicView::startPlacing(const SymbolDef& symbol, const std::string& value) {
+    m_placingUnit = 1;
+    m_placingReference.clear();
     m_placing = symbol;
     m_placingValue = value;
     m_placingRotation = 0;
@@ -505,7 +507,7 @@ QRectF SchematicView::symbolTextBox(int index, bool value) const {
     if ((!value && !places.hasReference) || (value ? symbol.hideValue : symbol.hideReference)) {
         return {};
     }
-    const std::string& text = value ? symbol.value : symbol.reference;
+    const std::string text = value ? symbol.value : referenceText(symbol);
     if (text.empty()) {
         return {};
     }
@@ -827,7 +829,15 @@ void SchematicView::mousePressEvent(QMouseEvent* event) {
             return;
         }
         case Tool::Place: {
-            SchSymbol part = makeSchSymbol(flattenSchematic(m_session.board.schematic), m_placing);  // references count over all sheets
+            SchSymbol part = makeSchSymbol(flattenSchematic(m_session.board.schematic), m_placing, m_placingUnit);  // references count over all sheets
+            // The units of one part are placed one after the other and share its reference.
+            if (m_placing.units > 1) {
+                if (m_placingUnit > 1 && !m_placingReference.empty()) {
+                    part.reference = m_placingReference;
+                }
+                m_placingReference = part.reference;
+                m_placingUnit = m_placingUnit % m_placing.units + 1;
+            }
             if (!m_placingValue.empty()) {
                 part.value = m_placingValue;
             }
@@ -1199,7 +1209,7 @@ void SchematicView::paintEvent(QPaintEvent*) {
     // The part about to be placed follows the cursor.
     if (m_tool == Tool::Place) {
         SchSymbol ghost;
-        ghost.symbol = m_placing;
+        ghost.symbol = symbolUnit(m_placing, m_placingUnit);
         ghost.position = m_cursor;
         ghost.rotation = m_placingRotation;
         QColor colour = Appearance::colour(Appearance::style().symbol);
