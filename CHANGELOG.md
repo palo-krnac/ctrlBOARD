@@ -4,13 +4,20 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ## Nevydané
 
+- Doska môže niesť vlastné kresby a texty mimo puzdier na každej vrstve (`drawings` v súbore); sú v kresbe,
+  v 3D aj vo výrobných súboroch.
+- Panel Vrstvy má riadok pre každú vrstvu ako KiCad: F/B.Adhes, F/B.Paste, F/B.Mask, Dwgs.User, Cmts.User,
+  Eco1.User, Eco2.User, Edge.Cuts, Margin (doteraz boli spolu ako „ostatné kresby“). Lepidlo, pasta a maska sú
+  na začiatku vypnuté.
 - Import celého projektu KiCadu (KiCad 6 a novší): Súbor → Importovať projekt KiCadu, `kicad_project_import`
   cez MCP, `ctrlboard-cli import-kicad`. Schéma: súčiastky so značkami zo schémy, jednotky, hodnoty, puzdrá,
   parametre, vodiče, zbernice, názvy sietí, značky nezapojených vývodov, texty, listy v listoch s vývodmi,
   papier a rohová pečiatka. Doska: obrys, vrstvy medi, puzdrá s plôškami a sieťami (aj na zadnej strane), spoje,
   oblúky, prekovy, rozliata meď (vyplní sa nanovo), zakázané oblasti. Globálny názov siete sa stane malou
-  napájacou značkou; skryté napájacie vývody sa pripoja na sieť svojho mena ako v KiCade. Neprenáša sa: kresby
-  a texty mimo puzdier, výrezy v doske, 3D modely, slepé prekovy (stanú sa priechodnými).
+  napájacou značkou; skryté napájacie vývody sa pripoja na sieť svojho mena ako v KiCade. Prenesú sa všetky
+  vrstvy: kresby a texty mimo puzdier na potlači, Fab, používateľských a ostatných vrstvách; text a čiary v medi
+  sa stanú spojmi bez siete. Neprenáša sa: vyplnené tvary v medi, 3D modely, slepé prekovy (stanú sa priechodnými);
+  výrezy v doske sa len nakreslia na Edge.Cuts.
 - Kontrola schémy: vodič, ktorý nesie názov siete, môže voľne končiť; značka s označením začínajúcim `#`
   (PWR_FLAG) nie je súčiastka dosky a nepotrebuje puzdro.
 - Súčiastky s viacerými jednotkami (hradlá, dvojité operačné zosilňovače, relé s cievkou a kontaktmi): značka má

@@ -247,7 +247,7 @@ testu funkciu po funkcii.
 | Výstupy | Gerber, vŕtanie, osadzovací súbor, zoznam súčiastok | má |
 | Výstupy | IPC-2581, ODB++, DXF | chýba |
 | Import | puzdrá, značky a netlist z KiCadu | má |
-| Import | celé projekty KiCadu (.kicad_sch, .kicad_pcb) | má (od 8. 12. 2026; bez kresieb mimo puzdier, výrezov v doske a 3D modelov) |
+| Import | celé projekty KiCadu (.kicad_sch, .kicad_pcb) | má (od 8. 12. 2026; všetky vrstvy; bez 3D modelov a vyplnených tvarov v medi, výrezy v doske len nakreslené) |
 | Import | Eagle, Altium | chýba |
 | Nástroje | prehliadač Gerberov, kalkulačky, správca doplnkov | chýba |
 | Automatizácia | skripty v Pythone | namiesto nich MCP |

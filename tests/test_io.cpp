@@ -1,6 +1,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <fstream>
+#include <map>
 
 #include <filesystem>
 
@@ -309,6 +310,11 @@ TEST_CASE("A whole KiCad project comes over: the schematic with its sheets and t
         (fp_line (start -1.5 -0.7) (end 1.5 -0.7) (layer "B.CrtYd") (stroke (width 0.05) (type solid)))
         (pad "1" smd rect (at 0.8 0) (size 0.8 0.95) (layers "B.Cu" "B.Paste" "B.Mask") (net 3 "GND"))
         (pad "2" smd rect (at -0.8 0) (size 0.8 0.95) (layers "B.Cu" "B.Paste" "B.Mask") (net 2 "MID")))
+      (gr_text "LOGO" (at 105 103 0) (layer "F.SilkS") (effects (font (size 1.5 1.5) (thickness 0.2))))
+      (gr_line (start 101 101) (end 129 101) (layer "Dwgs.User") (stroke (width 0.1) (type solid)))
+      (gr_rect (start 102 112) (end 106 116) (layer "User.1") (stroke (width 0.1) (type solid)))
+      (gr_circle (center 126 104) (end 127 104) (layer "Edge.Cuts") (stroke (width 0.1) (type solid)))
+      (gr_text "V1" (at 125 118 0) (layer "F.Cu") (effects (font (size 1 1) (thickness 0.2))))
       (segment (start 110 109.2) (end 115 105) (width 0.3) (layer "F.Cu") (net 2))
       (via (at 115 105) (size 0.8) (drill 0.4) (layers "F.Cu" "B.Cu") (net 2))
       (segment (start 115 105) (end 119.2 110) (width 0.3) (layer "B.Cu") (net 2))
@@ -320,7 +326,7 @@ TEST_CASE("A whole KiCad project comes over: the schematic with its sheets and t
     ))");
 
     io::KicadProjectReport report;
-    const Board board = io::importKicadProject((folder / "demo.kicad_pro").string(), &report);
+    Board board = io::importKicadProject((folder / "demo.kicad_pro").string(), &report);
 
     // The schematic.
     const Schematic& top = board.schematic;
@@ -402,7 +408,27 @@ TEST_CASE("A whole KiCad project comes over: the schematic with its sheets and t
     // On the back the pad stays where the file has it on the board.
     CHECK(padPosition(back, back.pads[0]) == Point{fromMm(20.8), fromMm(10)});
     CHECK(back.graphics.size() >= 1);
-    REQUIRE(board.tracks.size() == 2);
+    // Every layer comes over. What is drawn on the board itself: a text on the silkscreen, a
+    // line and a frame on user layers, and the hole in the outline as a ring on Edge.Cuts.
+    std::map<std::string, int> drawn;
+    for (const FootprintGraphic& graphic : board.drawings) ++drawn[drawLayerName(graphic.layer, graphic.back)];
+    CHECK(drawn["F.SilkS"] == 1);
+    CHECK(drawn["Dwgs.User"] == 2);  // KiCad's numbered user layers are drawings too
+    CHECK(drawn["Edge.Cuts"] == 1);
+    const auto logo = std::find_if(board.drawings.begin(), board.drawings.end(), [](const FootprintGraphic& g) { return g.kind == FootprintGraphic::Kind::Text; });
+    REQUIRE(logo != board.drawings.end());
+    CHECK(logo->text == "LOGO");
+    CHECK(logo->a == Point{fromMm(5), fromMm(17)});
+    CHECK(logo->size == fromMm(1.5));
+    // Letters written in copper are etched: they become tracks of no net.
+    REQUIRE(board.tracks.size() > 2);
+    for (std::size_t i = 0; i + 2 < board.tracks.size(); ++i) {
+        CHECK(board.tracks[i].net == 0);
+        CHECK(board.tracks[i].layer == 0);
+    }
+    board.tracks.erase(board.tracks.begin(), board.tracks.end() - 2);
+    // They are kept in the file with the rest.
+    CHECK(io::readBoard(io::writeBoard(board)).drawings.size() == board.drawings.size());
     CHECK(board.tracks[0].layer == 0);
     CHECK(board.tracks[1].layer == 3);
     CHECK(board.nets[board.tracks[0].net].name == "MID");
