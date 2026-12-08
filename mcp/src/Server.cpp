@@ -16,6 +16,7 @@
 
 #include <nlohmann/json.hpp>
 
+#include "ctrlboard/core/Arrange.h"
 #include "ctrlboard/core/Board.h"
 #include "ctrlboard/mcp/Session.h"
 #include "ctrlboard/core/Copper.h"
@@ -69,6 +70,7 @@ struct Tool {
 
 json num(const std::string& description) { return {{"type", "number"}, {"description", description}}; }
 json str(const std::string& description) { return {{"type", "string"}, {"description", description}}; }
+json integer(const std::string& description) { return {{"type", "integer"}, {"description", description}}; }
 json boolean(const std::string& description) { return {{"type", "boolean"}, {"description", description}}; }
 json strings(const std::string& description) {
     return {{"type", "array"}, {"items", {{"type", "string"}}}, {"description", description}};
@@ -362,6 +364,9 @@ struct Server::Impl {
                        {"side", footprint.side == Side::Front ? "front" : "back"}, {"pads", pads}};
         if (footprint.doNotPlace) {
             result["do_not_place"] = true;
+        }
+        if (footprint.locked) {
+            result["locked"] = true;
         }
         if (!footprint.fields.empty()) {
             result["fields"] = footprint.fields;
@@ -1107,6 +1112,7 @@ struct Server::Impl {
              {"side", {{"type", "string"}, {"enum", {"front", "back"}}}}, {"value", str("New value")},
              {"fields", {{"type", "object"}, {"description", "Fields to set; an empty text removes a field"}}},
              {"do_not_place", boolean("The part is not assembled")},
+             {"locked", boolean("A locked footprint cannot be moved, turned or flipped until it is unlocked")},
              {"model", str("STEP file of the 3D model of this part; an empty text removes the model. A part "
                            "without a model is not drawn in the 3D view and is left out of the collision check.")},
              {"model_offset", {{"type", "array"}, {"items", {{"type", "number"}}}, {"description", "Move the model: [x, y, z] in mm"}}},
@@ -1117,10 +1123,63 @@ struct Server::Impl {
                     footprint.model = stepModel(text(args, "model"), args);
                     footprint.modelName.clear();
                 }
+                const bool unlocking = args.contains("locked") && !args["locked"].get<bool>();
+                if (footprint.locked && !unlocking &&
+                    (args.contains("x") || args.contains("y") || args.contains("rotation") || args.contains("side"))) {
+                    throw ToolError("Footprint '" + footprint.reference + "' is locked. Unlock it first: footprint_update with locked=false.");
+                }
                 if (args.contains("x")) footprint.position.x = fromMm(number(args, "x"));
                 if (args.contains("y")) footprint.position.y = fromMm(number(args, "y"));
                 applyFootprintFields(footprint, args);
                 return footprintJson(footprint);
+            }});
+
+        add("footprint_align", {"Line placed footprints up: by the left, right, top or bottom edge of their pads, or by their "
+                                "middles along X (centre_x) or Y (centre_y). Locked footprints stay. Tracks are not moved.",
+            {{"references", {{"type", "array"}, {"items", {{"type", "string"}}}, {"description", "Two or more references"}}},
+             {"edge", {{"type", "string"}, {"enum", {"left", "right", "top", "bottom", "centre_x", "centre_y"}}}}},
+            {"references", "edge"}, true, [this](const json& args) {
+                static const std::map<std::string, Align> edges = {{"left", Align::Left}, {"right", Align::Right}, {"top", Align::Top},
+                    {"bottom", Align::Bottom}, {"centre_x", Align::CentreX}, {"centre_y", Align::CentreY}};
+                const auto edge = edges.find(text(args, "edge"));
+                if (edge == edges.end()) {
+                    throw ParamError("'edge' must be left, right, top, bottom, centre_x or centre_y");
+                }
+                return json{{"moved", alignFootprints(board, footprintIndices(args), edge->second)}};
+            }});
+
+        add("footprint_distribute", {"Spread three or more placed footprints so that their middles are evenly apart between the "
+                                     "two outermost ones. Locked footprints stay.",
+            {{"references", {{"type", "array"}, {"items", {{"type", "string"}}}, {"description", "Three or more references"}}},
+             {"direction", {{"type", "string"}, {"enum", {"horizontal", "vertical"}}}}},
+            {"references", "direction"}, true, [this](const json& args) {
+                const std::string direction = text(args, "direction");
+                if (direction != "horizontal" && direction != "vertical") {
+                    throw ParamError("'direction' must be horizontal or vertical");
+                }
+                return json{{"moved", distributeFootprints(board, footprintIndices(args), direction == "horizontal")}};
+            }});
+
+        add("footprint_array", {"Repeat a placed footprint in columns and rows. The copies get the next free references; "
+                                "their pads belong to no net.",
+            {{"reference", str("Reference of the footprint to repeat")}, {"columns", integer("Places along X, 1 or more")},
+             {"rows", integer("Places along Y, 1 or more")}, {"dx", num("Step along X in mm")}, {"dy", num("Step along Y in mm")}},
+            {"reference", "columns", "rows"}, true, [this](const json& args) {
+                const std::string reference = text(args, "reference");
+                footprintOf(reference);
+                const int index = board.findFootprint(reference);
+                std::vector<int> made;
+                try {
+                    made = arrayFootprint(board, index, args["columns"].get<int>(), args["rows"].get<int>(),
+                                          fromMm(args.contains("dx") ? number(args, "dx") : 0), fromMm(args.contains("dy") ? number(args, "dy") : 0));
+                } catch (const std::invalid_argument& error) {
+                    throw ParamError(error.what());
+                }
+                json references = json::array();
+                for (int copy : made) {
+                    references.push_back(board.footprints[copy].reference);
+                }
+                return json{{"created", references}};
             }});
 
         add("footprint_remove", {"Remove a footprint from the board.",
@@ -2335,6 +2394,23 @@ struct Server::Impl {
         }
     }
 
+    // The footprints named in 'references', as indices into the board.
+    std::vector<int> footprintIndices(const json& args) {
+        if (!args.contains("references") || !args["references"].is_array()) {
+            throw ParamError("'references' must be a list of references");
+        }
+        std::vector<int> indices;
+        for (const json& entry : args["references"]) {
+            if (!entry.is_string()) {
+                throw ParamError("'references' must be a list of references");
+            }
+            const std::string reference = entry.get<std::string>();
+            footprintOf(reference);
+            indices.push_back(board.findFootprint(reference));
+        }
+        return indices;
+    }
+
     void applyFootprintFields(Footprint& footprint, const json& args) {
         if (args.contains("rotation")) footprint.rotation = number(args, "rotation");
         if (args.contains("side")) {
@@ -2346,6 +2422,7 @@ struct Server::Impl {
         }
         if (args.contains("value")) footprint.value = text(args, "value");
         if (args.contains("do_not_place")) footprint.doNotPlace = args["do_not_place"].get<bool>();
+        if (args.contains("locked")) footprint.locked = args["locked"].get<bool>();
         if (args.contains("fields")) {
             if (!args["fields"].is_object()) {
                 throw ParamError("'fields' must be an object of texts");

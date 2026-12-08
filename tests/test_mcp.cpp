@@ -700,3 +700,26 @@ TEST_CASE("A part gets its 3D model from a STEP file") {
     call(server, "board_open", {{"path", path}});
     REQUIRE(call(server, "footprint_list")["footprints"][0]["model"]["triangles"] == 36);
 }
+
+TEST_CASE("Footprints are locked, lined up, spread and repeated through the server") {
+    Server server;
+    TempFolder folder;
+    setUp(server, folder);
+
+    REQUIRE(call(server, "footprint_update", {{"reference", "R2"}, {"locked", true}})["locked"] == true);
+    REQUIRE(callExpectingToolError(server, "footprint_update", {{"reference", "R2"}, {"x", 1}}).find("locked") != std::string::npos);
+
+    // R2 is locked and stays at 25; R1 and R4 come to its line.
+    REQUIRE(call(server, "footprint_align", {{"references", {"R1", "R2", "R4"}}, {"edge", "centre_y"}})["moved"] == 1);
+    REQUIRE(call(server, "footprint_update", {{"reference", "R4"}})["at"] == json::array({25.0, 5.0}));
+
+    REQUIRE(call(server, "footprint_update", {{"reference", "R2"}, {"locked", false}, {"x", 15}})["at"] == json::array({15.0, 5.0}));
+    call(server, "footprint_update", {{"reference", "R2"}, {"x", 7}});
+    REQUIRE(call(server, "footprint_distribute", {{"references", {"R1", "R2", "R4"}}, {"direction", "horizontal"}})["moved"] == 1);
+    REQUIRE(call(server, "footprint_update", {{"reference", "R2"}})["at"] == json::array({15.0, 5.0}));
+
+    const json made = call(server, "footprint_array", {{"reference", "R3"}, {"columns", 2}, {"rows", 2}, {"dx", 3}, {"dy", -2}});
+    REQUIRE(made["created"] == json::array({"R5", "R6", "R7"}));
+    REQUIRE(call(server, "footprint_update", {{"reference", "R7"}})["at"] == json::array({8.0, 13.0}));
+    REQUIRE(call(server, "board_info")["footprints"] == 7);
+}

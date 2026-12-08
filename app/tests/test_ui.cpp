@@ -15,6 +15,7 @@
 #include <QTcpSocket>
 #include <QToolBar>
 #include <QTreeWidget>
+#include <QFile>
 #include <QTemporaryDir>
 #include <QtTest>
 
@@ -132,6 +133,62 @@ private slots:
         QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at(view, 22, 10));
         view.deleteSelected();
         QCOMPARE(session.board.footprints.size(), std::size_t(1));
+    }
+
+    void severalPartsAreSelectedMovedLinedUpAndLocked() {
+        ctrlboard::mcp::Session session;
+        session.board = sample();
+        session.board.footprints[1].position.y = fromMm(14);
+        BoardView view(session);
+        view.resize(900, 600);
+        view.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&view));
+
+        // A frame drawn over empty board selects every footprint it touches.
+        QTest::mousePress(&view, Qt::LeftButton, Qt::NoModifier, at(view, 3, 18));
+        QTest::mouseMove(&view, at(view, 15, 12));
+        QTest::mouseMove(&view, at(view, 27, 6));
+        QTest::mouseRelease(&view, Qt::LeftButton, Qt::NoModifier, at(view, 27, 6));
+        QCOMPARE(view.selectedFootprints().size(), std::size_t(2));
+
+        // Shift takes one out and puts it back.
+        QTest::mouseClick(&view, Qt::LeftButton, Qt::ShiftModifier, at(view, 22, 14));
+        QCOMPARE(view.selectedFootprints(), std::vector<int>{0});
+        QTest::mouseClick(&view, Qt::LeftButton, Qt::ShiftModifier, at(view, 22, 14));
+        QCOMPARE(view.selectedFootprints().size(), std::size_t(2));
+
+        // Lined up by their middles: R1 comes to the row of R2, which was clicked last.
+        view.alignSelected(ctrlboard::core::Align::CentreY);
+        QCOMPARE(session.board.footprints[0].position.y, fromMm(14));
+
+        // Dragging one of them moves both, in one step of undo.
+        const std::size_t steps = session.undoStack.size();
+        QTest::mousePress(&view, Qt::LeftButton, Qt::NoModifier, at(view, 8, 14));
+        QTest::mouseMove(&view, at(view, 9, 13));
+        QTest::mouseMove(&view, at(view, 10, 10));
+        QTest::mouseRelease(&view, Qt::LeftButton, Qt::NoModifier, at(view, 10, 10));
+        QVERIFY(std::abs(toMm(session.board.footprints[0].position.x) - 10) < 0.1);
+        QVERIFY(std::abs(toMm(session.board.footprints[1].position.x) - 24) < 0.1);
+        QVERIFY(std::abs(toMm(session.board.footprints[1].position.y) - 10) < 0.1);
+        QCOMPARE(session.undoStack.size(), steps + 1);
+
+        // A locked footprint is not turned or deleted.
+        view.selectFootprints({1});
+        view.toggleLockSelected();
+        QVERIFY(session.board.footprints[1].locked);
+        view.selectFootprints({0, 1});
+        view.rotateSelected();
+        QCOMPARE(session.board.footprints[0].rotation, 90.0);
+        QCOMPARE(session.board.footprints[1].rotation, 0.0);
+        view.deleteSelected();
+        QCOMPARE(session.board.footprints.size(), std::size_t(1));
+        QCOMPARE(session.board.footprints[0].reference, std::string("R2"));
+
+        // An array repeats it.
+        view.selectFootprints({0});
+        view.arraySelected(3, 1, -3.0, 0.0);
+        QCOMPARE(session.board.footprints.size(), std::size_t(3));
+        QCOMPARE(view.selectedFootprints().size(), std::size_t(3));
     }
 
     void aTrackIsDrawnFromPadToPadWithAVia() {
@@ -686,6 +743,21 @@ private slots:
         session.board.schematic.removeSheet(0);
         view.refresh();
         QVERIFY(view.sheetPath().empty());
+    }
+
+    void theSchematicAndTheBoardGoIntoOnePdf() {
+        MainWindow window;
+        window.session().board = sample();
+        window.session().notify();
+        QTemporaryDir folder;
+        const QString path = folder.filePath(QStringLiteral("board.pdf"));
+        QString error;
+        QVERIFY2(window.writePdf(path, &error), qPrintable(error));
+        QFile file(path);
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        const QByteArray content = file.readAll();
+        QVERIFY(content.startsWith("%PDF"));
+        QVERIFY(content.size() > 2000);
     }
 
     void theRulesOfTheBoardAreSetInOnePlace() {

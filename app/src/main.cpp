@@ -43,6 +43,8 @@ int main(int argc, char* argv[]) {
     parser.addOption(library);
     QCommandLineOption solid("3d", "Start in the 3D view.");
     parser.addOption(solid);
+    QCommandLineOption pdf("pdf", "Write the schematic and the board of the opened file to the PDF <file> and quit.", "file");
+    parser.addOption(pdf);
     parser.process(app);
 
     Theme::apply(app, settings.scheme);
@@ -67,6 +69,14 @@ int main(int argc, char* argv[]) {
         window.boardView()->set3d(true);
     }
 
+    if (parser.isSet(pdf)) {
+        QString error;
+        if (!window.writePdf(parser.value(pdf), &error)) {
+            qCritical("%s", qPrintable(error));
+            return 1;
+        }
+        return 0;
+    }
     if (parser.isSet(screenshot)) {
         const QString file = parser.value(screenshot);
         QTimer::singleShot(2500, &window, [&window, file] {

@@ -1,5 +1,6 @@
 #include <catch2/catch_test_macros.hpp>
 
+#include "ctrlboard/core/Arrange.h"
 #include "ctrlboard/core/Copper.h"
 #include "helpers.h"
 
@@ -46,4 +47,45 @@ TEST_CASE("Airwires show what is not connected yet") {
     // A track on the other layer does not connect surface-mount pads.
     board.tracks.back().layer = 1;
     REQUIRE(findAirwires(board).size() == 2);
+}
+
+TEST_CASE("Footprints line up by the edge of their pads and a locked one stays") {
+    Board board;
+    board.footprints = {test::chip("R1", 10, 5), test::chip("R2", 14, 9), test::chip("R3", 20, 2)};
+    board.footprints[2].locked = true;
+    const Coord left = padBounds(board.footprints[0]).left;
+
+    REQUIRE(alignFootprints(board, {0, 1, 2}, Align::Left) == 1);
+    REQUIRE(padBounds(board.footprints[1]).left == left);
+    REQUIRE(board.footprints[2].position == Point{fromMm(20), fromMm(2)});
+
+    REQUIRE(alignFootprints(board, {0, 1}, Align::CentreY) == 1);
+    REQUIRE(board.footprints[1].position.y == fromMm(5));
+    REQUIRE(alignFootprints(board, {0}, Align::Top) == 0);
+}
+
+TEST_CASE("Footprints spread evenly between the outermost two") {
+    Board board;
+    board.footprints = {test::chip("R1", 0, 0), test::chip("R2", 1, 3), test::chip("R3", 2, 5), test::chip("R4", 12, 1)};
+    REQUIRE(distributeFootprints(board, {3, 1, 0, 2}, true) == 2);
+    REQUIRE(board.footprints[1].position.x == fromMm(4));
+    REQUIRE(board.footprints[2].position.x == fromMm(8));
+    REQUIRE(board.footprints[1].position.y == fromMm(3));
+    REQUIRE(distributeFootprints(board, {0, 1}, true) == 0);
+}
+
+TEST_CASE("An array repeats a footprint with new references and no nets") {
+    Board board;
+    board.nets = {{"", 0}, {"A", 0}};
+    board.footprints = {test::chip("R1", 10, 5), test::chip("R7", 0, 0)};
+    board.footprints[0].pads[0].net = 1;
+    const std::vector<int> made = arrayFootprint(board, 0, 3, 2, fromMm(2), fromMm(-3));
+    REQUIRE(made.size() == 5);
+    REQUIRE(board.footprints[made[0]].reference == "R8");
+    REQUIRE(board.footprints[made[0]].position == Point{fromMm(12), fromMm(5)});
+    REQUIRE(board.footprints[made[4]].reference == "R12");
+    REQUIRE(board.footprints[made[4]].position == Point{fromMm(14), fromMm(2)});
+    REQUIRE(board.footprints[made[4]].pads[0].net == 0);
+    REQUIRE(board.footprints[0].pads[0].net == 1);
+    REQUIRE_THROWS(arrayFootprint(board, 0, 0, 1, 0, 0));
 }

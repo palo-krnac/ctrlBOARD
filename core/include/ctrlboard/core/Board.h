@@ -63,6 +63,9 @@ struct Footprint {
     double rotation = 0;  // degrees, counter-clockwise
     Side side = Side::Front;
     bool doNotPlace = false;
+    // A locked footprint is not moved, turned, flipped or deleted by the
+    // editor or by the tools that put footprints in order.
+    bool locked = false;
     // The 3D model of the component, read from a STEP file. A component
     // without a model is not drawn in the 3D view and takes no part in the
     // collision check: nothing is made up. Shared between copies.

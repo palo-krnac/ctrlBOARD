@@ -9,6 +9,7 @@
 #include <QImage>
 #include <QTimer>
 
+#include "ctrlboard/core/Arrange.h"
 #include "ctrlboard/core/Board.h"
 #include "ctrlboard/io/View3d.h"
 #include "ctrlboard/mcp/Session.h"
@@ -68,6 +69,14 @@ public:
 
     Selection selection() const { return m_selection; }
     void select(Selection selection);
+    // All the footprints selected: the one of selection() and those added with Shift or with a frame.
+    std::vector<int> selectedFootprints() const { return m_group; }
+    void selectFootprints(std::vector<int> indices);
+    // Lining up, spreading, locking and repeating what is selected.
+    void alignSelected(ctrlboard::core::Align align);
+    void distributeSelected(bool horizontal);
+    void toggleLockSelected();
+    void arraySelected(int columns, int rows, double dxMm, double dyMm);
     // The net drawn brighter than the rest; 0 = none.
     void setHighlightedNet(int net);
     // Places marked with a ring, for example the findings of a rule check.
@@ -163,6 +172,11 @@ private:
     bool graphicVisible(const ctrlboard::core::PlacedGraphic& placed) const;
     int m_activeLayer = 0;
     Selection m_selection;
+    std::vector<int> m_group;                       // footprints selected together
+    std::vector<ctrlboard::core::Point> m_groupOrigin;  // where they stood when the drag began
+    bool m_banding = false;                         // a selection frame is being drawn
+    bool m_bandAdds = false;                        // the frame adds to what is selected
+    QPoint m_bandFrom, m_bandTo;
     int m_highlightedNet = 0;
     std::vector<ctrlboard::core::Point> m_markers;
 
