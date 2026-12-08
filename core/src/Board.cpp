@@ -198,6 +198,12 @@ bool parseDrawLayer(const std::string& name, DrawLayer& layer, bool& back) {
             return true;
         }
     }
+    // KiCad's numbered user layers (User.1 to User.9 and more) are drawings for the reader.
+    if (name.rfind("User.", 0) == 0) {
+        layer = DrawLayer::Drawings;
+        back = false;
+        return true;
+    }
     // Older KiCad files: F.SilkS was F.Silkscreen in some versions, F.CrtYd F.Courtyard.
     if (name == "F.Silkscreen" || name == "B.Silkscreen") {
         layer = DrawLayer::Silkscreen;
@@ -254,6 +260,23 @@ std::vector<PlacedGraphic> placedGraphics(const Board& board) {
             }
             result.push_back(std::move(placed));
         }
+    }
+    // What is drawn on the board itself lies where it is written.
+    for (const FootprintGraphic& graphic : board.drawings) {
+        PlacedGraphic placed;
+        placed.graphic = &graphic;
+        placed.back = graphic.back;
+        switch (graphic.kind) {
+            case FootprintGraphic::Kind::Line: placed.points = {graphic.a, graphic.b}; break;
+            case FootprintGraphic::Kind::Polygon: placed.points = graphic.points; break;
+            case FootprintGraphic::Kind::Circle: placed.points = {graphic.a}; break;
+            case FootprintGraphic::Kind::Text:
+                placed.points = {graphic.a};
+                placed.text = graphic.text;
+                placed.rotation = graphic.rotation;
+                break;
+        }
+        result.push_back(std::move(placed));
     }
     return result;
 }

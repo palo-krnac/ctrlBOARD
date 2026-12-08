@@ -1175,8 +1175,7 @@ void importKicadBoard(const std::string& text, Board& board, KicadProjectReport*
         if (kind.rfind("gr_", 0) != 0) continue;
         const Node* layer = item.child("layer");
         if (!layer || layer->value(0) != "Edge.Cuts") {
-            note("Drawings and texts on the board outside the footprints are left out.");
-            continue;
+            continue;  // drawings on the other layers are read once the board has its place
         }
         if (kind == "gr_line" && item.child("start") && item.child("end")) {
             pieces.push_back({raw(*item.child("start")), raw(*item.child("end"))});
@@ -1248,7 +1247,7 @@ void importKicadBoard(const std::string& text, Board& board, KicadProjectReport*
         return std::abs(sum) / 2;
     };
     std::sort(closed.begin(), closed.end(), [&](const auto& a, const auto& b) { return area(a) > area(b); });
-    if (closed.size() > 1) note("Cut-outs inside the board outline are left out.");
+    if (closed.size() > 1) note("Cut-outs inside the board outline are drawn on Edge.Cuts, but the board is not cut there yet.");
 
     // Everything is moved so that the lower left corner of the board is the origin; Y is turned up.
     double minX = 1e300, maxY = -1e300;
@@ -1270,6 +1269,100 @@ void importKicadBoard(const std::string& text, Board& board, KicadProjectReport*
         for (Vec2 p : closed.front()) board.outline.push_back(place(p));
     } else {
         note("The board has no outline on Edge.Cuts.");
+    }
+    // The rings inside the board are kept as drawings on Edge.Cuts.
+    for (std::size_t ring = 1; ring < closed.size(); ++ring) {
+        FootprintGraphic cut;
+        cut.kind = FootprintGraphic::Kind::Polygon;
+        cut.layer = DrawLayer::Edge;
+        cut.width = fromMm(0.1);
+        for (Vec2 p : closed[ring]) cut.points.push_back(place(p));
+        board.drawings.push_back(cut);
+    }
+
+    // What is drawn on the board outside the footprints, on every layer that is not copper: the
+    // silkscreen, the fabrication and user layers, comments. The footprint reader knows these
+    // shapes as fp_...; the same shapes on a board are gr_...
+    {
+        Node shapes;
+        shapes.isList = true;
+        for (const Node& item : root.items) {
+            const std::string& kind = item.head();
+            if (kind.rfind("gr_", 0) != 0) continue;
+            const Node* layer = item.child("layer");
+            if (!layer || layer->value(0) == "Edge.Cuts") continue;
+            Node copy = item;
+            copy.items[0].text = "fp_" + kind.substr(3);
+            if (kind == "gr_text") {
+                // (gr_text "words" ...) reads like (fp_text user "words" ...).
+                Node user;
+                user.text = "user";
+                copy.items.insert(copy.items.begin() + 1, user);
+            }
+            shapes.items.push_back(copy);
+        }
+        // readFootprintGraphics turned Y up around the origin; here the origin is the board's corner.
+        const auto moved = [&](Point p) { return place(Vec2{static_cast<double>(p.x), -static_cast<double>(p.y)}); };
+        const auto settle = [&](FootprintGraphic& graphic) {
+            graphic.a = moved(graphic.a);
+            graphic.b = moved(graphic.b);
+            for (Point& p : graphic.points) p = moved(p);
+        };
+        Node others;
+        others.isList = true;
+        for (Node& item : shapes.items) {
+            Node* layer = nullptr;
+            for (Node& child : item.items) {
+                if (child.head() == "layer") layer = &child;
+            }
+            const std::string name = layer->value(0);
+            if (name.size() <= 3 || name.compare(name.size() - 3, 3, ".Cu") != 0) {
+                others.items.push_back(item);
+                continue;
+            }
+            // Drawn in copper: lines and letters become tracks of no net, so they are etched and checked like any copper.
+            const int copperLayer = layerOf(name);
+            layer->items[1].text = copperLayer == board.copperLayers - 1 ? "B.SilkS" : "F.SilkS";  // read as a drawing first
+            Node one;
+            one.isList = true;
+            one.items.push_back(item);
+            Footprint read;
+            readFootprintGraphics(one, read);
+            for (FootprintGraphic& graphic : read.graphics) {
+                settle(graphic);
+                Track track;
+                track.layer = copperLayer;
+                track.width = graphic.width > 0 ? graphic.width : fromMm(0.15);
+                const auto lay = [&](Point a, Point b) {
+                    if (a == b) return;
+                    track.a = a;
+                    track.b = b;
+                    board.tracks.push_back(track);
+                };
+                if (graphic.kind == FootprintGraphic::Kind::Line) {
+                    lay(graphic.a, graphic.b);
+                } else if (graphic.kind == FootprintGraphic::Kind::Text) {
+                    PlacedGraphic placed;
+                    placed.graphic = &graphic;
+                    placed.back = graphic.back;
+                    placed.points = {graphic.a};
+                    placed.text = graphic.text;
+                    placed.rotation = graphic.rotation;
+                    track.width = textPenWidth(graphic);
+                    for (const auto& [from, to] : placedTextStrokes(placed)) lay(from, to);
+                } else if (graphic.kind == FootprintGraphic::Kind::Polygon && !graphic.filled) {
+                    for (std::size_t i = 0; i < graphic.points.size(); ++i) lay(graphic.points[i], graphic.points[(i + 1) % graphic.points.size()]);
+                } else {
+                    note("Filled shapes drawn in copper outside the footprints are left out; a copper pour takes their place.");
+                }
+            }
+        }
+        Footprint sheet;
+        readFootprintGraphics(others, sheet);
+        for (FootprintGraphic graphic : sheet.graphics) {
+            settle(graphic);
+            board.drawings.push_back(graphic);
+        }
     }
 
     for (const Node& item : root.items) {

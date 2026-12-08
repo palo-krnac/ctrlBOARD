@@ -603,5 +603,8 @@
  "Blind, buried and micro vias became vias through the whole board.": "Slepé, vnorené a mikro prekovy sa zmenili na prekovy cez celú dosku.",
  "The project has no board file; the board is empty.": "Projekt nemá súbor dosky; doska je prázdna.",
  "The project has no schematic file.": "Projekt nemá súbor schémy.",
- "A sheet box without a file was left empty.": "List bez súboru ostal prázdny."
+ "A sheet box without a file was left empty.": "List bez súboru ostal prázdny.",
+ "Cut-outs inside the board outline are drawn on Edge.Cuts, but the board is not cut there yet.": "Výrezy vnútri obrysu dosky sú nakreslené na vrstve Edge.Cuts, ale doska sa tam zatiaľ nevyreže.",
+ "Drawings and texts on copper layers outside the footprints are left out.": "Kresby a texty na vrstvách medi mimo puzdier sa nepreniesli.",
+ "Filled shapes drawn in copper outside the footprints are left out; a copper pour takes their place.": "Vyplnené tvary nakreslené v medi mimo puzdier sa nepreniesli; nahradí ich rozliata meď."
 }

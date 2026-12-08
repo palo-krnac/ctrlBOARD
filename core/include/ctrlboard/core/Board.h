@@ -195,6 +195,9 @@ public:
     std::vector<Via> vias;
     std::vector<Zone> zones;
     std::vector<Keepout> keepouts;
+    // Drawings and texts that belong to the board itself, not to a footprint: a logo on the
+    // silkscreen, notes on a user layer, a frame. In board coordinates; `back` = on the back.
+    std::vector<FootprintGraphic> drawings;
     Coord thickness = fromMm(1.6);
     // What is seen in the 3D view only: enclosures and other mechanical
     // parts, and the dimensions between things.

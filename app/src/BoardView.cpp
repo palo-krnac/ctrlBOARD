@@ -226,34 +226,59 @@ bool BoardView::layerVisible(int layer) const {
     return layer < 0 || layer >= static_cast<int>(m_hidden.size()) || !m_hidden[layer];
 }
 
+// Every drawing layer has a row of its own, as in KiCad; those that exist on both sides have two.
 const std::vector<BoardView::DrawRow>& BoardView::drawRows() {
     static const std::vector<DrawRow> rows = {
-        {DrawLayer::Silkscreen, false, false},  {DrawLayer::Silkscreen, true, false}, {DrawLayer::Fabrication, false, false},
-        {DrawLayer::Fabrication, true, false},  {DrawLayer::Courtyard, false, false}, {DrawLayer::Courtyard, true, false},
-        {DrawLayer::Drawings, false, true}};
+        {DrawLayer::Silkscreen, false, false},  {DrawLayer::Silkscreen, true, false},  {DrawLayer::Fabrication, false, false},
+        {DrawLayer::Fabrication, true, false},  {DrawLayer::Courtyard, false, false},  {DrawLayer::Courtyard, true, false},
+        {DrawLayer::Adhesive, false, false},    {DrawLayer::Adhesive, true, false},    {DrawLayer::Paste, false, false},
+        {DrawLayer::Paste, true, false},        {DrawLayer::Mask, false, false},       {DrawLayer::Mask, true, false},
+        {DrawLayer::Drawings, false, false},    {DrawLayer::Comments, false, false},   {DrawLayer::Eco1, false, false},
+        {DrawLayer::Eco2, false, false},        {DrawLayer::Edge, false, false},       {DrawLayer::Margin, false, false}};
     return rows;
 }
 
-QString BoardView::drawRowName(const DrawRow& row) {
-    return row.other ? tr("Other drawings") : QString::fromStdString(drawLayerName(row.layer, row.back));
-}
+QString BoardView::drawRowName(const DrawRow& row) { return QString::fromStdString(drawLayerName(row.layer, row.back)); }
 
 QColor BoardView::drawRowColour(const DrawRow& row) {
     const ctrlboard::io::DrawingStyle& style = Appearance::style();
-    return Appearance::colour(row.other ? style.drawing
-                              : row.layer == DrawLayer::Silkscreen ? (row.back ? style.silkBack : style.silk)
-                              : row.layer == DrawLayer::Fabrication ? style.fab : style.courtyard);
+    switch (row.layer) {
+        case DrawLayer::Silkscreen: return Appearance::colour(row.back ? style.silkBack : style.silk);
+        case DrawLayer::Fabrication: return Appearance::colour(style.fab);
+        case DrawLayer::Courtyard: return Appearance::colour(style.courtyard);
+        case DrawLayer::Adhesive: return row.back ? QColor(0x3a, 0x55, 0xd8) : QColor(0xb4, 0x55, 0xe0);
+        case DrawLayer::Paste: return row.back ? QColor(0x7f, 0xb5, 0xc0) : QColor(0xc9, 0xb8, 0xa0);
+        case DrawLayer::Mask: return row.back ? QColor(0x2f, 0xa8, 0xa0) : QColor(0xc2, 0x4b, 0xd0);
+        case DrawLayer::Comments: return QColor(0x5a, 0x8f, 0xd6);
+        case DrawLayer::Eco1: return QColor(0x54, 0xc2, 0x6a);
+        case DrawLayer::Eco2: return QColor(0xd6, 0xcf, 0x54);
+        case DrawLayer::Edge: return QColor(0xe6, 0xe0, 0x4a);
+        case DrawLayer::Margin: return QColor(0xe0, 0x55, 0xe0);
+        default: return Appearance::colour(style.drawing);
+    }
 }
 
 bool BoardView::drawRowVisible(int row) const {
-    return row < 0 || row >= static_cast<int>(m_hiddenDrawRows.size()) || !m_hiddenDrawRows[static_cast<std::size_t>(row)];
+    if (row < 0 || row >= static_cast<int>(drawRows().size())) {
+        return true;
+    }
+    if (row >= static_cast<int>(m_hiddenDrawRows.size())) {
+        // Not switched by hand yet: glue, paste and mask openings are off, they cover the pads.
+        const DrawLayer layer = drawRows()[static_cast<std::size_t>(row)].layer;
+        return layer != DrawLayer::Adhesive && layer != DrawLayer::Paste && layer != DrawLayer::Mask;
+    }
+    return !m_hiddenDrawRows[static_cast<std::size_t>(row)];
 }
 
 void BoardView::setDrawRowVisible(int row, bool visible) {
     if (row < 0 || row >= static_cast<int>(drawRows().size())) {
         return;
     }
-    m_hiddenDrawRows.resize(drawRows().size(), false);
+    if (m_hiddenDrawRows.size() < drawRows().size()) {
+        std::vector<bool> hidden;
+        for (int i = 0; i < static_cast<int>(drawRows().size()); ++i) hidden.push_back(!drawRowVisible(i));
+        m_hiddenDrawRows = hidden;
+    }
     m_hiddenDrawRows[static_cast<std::size_t>(row)] = !visible;
     update();
 }
@@ -975,19 +1000,13 @@ void BoardView::paintEvent(QPaintEvent*) {
     const std::vector<PlacedGraphic> drawings = placedGraphics(board);
     {
         const auto colourFor = [&](const PlacedGraphic& placed) {
-            QColor colour;
-            switch (placed.graphic->layer) {
-                case DrawLayer::Silkscreen: colour = Appearance::colour(placed.back ? style.silkBack : style.silk); break;
-                case DrawLayer::Fabrication: colour = Appearance::colour(style.fab); break;
-                case DrawLayer::Courtyard: colour = Appearance::colour(style.courtyard); break;
-                default: colour = Appearance::colour(style.drawing); break;
-            }
+            QColor colour = drawRowColour({placed.graphic->layer, placed.back, false});
             if (placed.back) colour.setAlpha(150);
             return colour;
         };
         for (const PlacedGraphic& placed : drawings) {
             const FootprintGraphic& g = *placed.graphic;
-            if (g.kind == FootprintGraphic::Kind::Text || g.layer == DrawLayer::Paste || g.layer == DrawLayer::Mask) continue;
+            if (g.kind == FootprintGraphic::Kind::Text) continue;
             if (!graphicVisible(placed)) continue;
             const QColor colour = colourFor(placed);
             const QPen pen(colour, std::max(toMm(g.width), 0.05), Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin);

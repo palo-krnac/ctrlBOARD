@@ -115,6 +115,71 @@ struct ModelTable {
     }
 };
 
+json graphicsJson(const std::vector<FootprintGraphic>& list) {
+    json graphics = json::array();
+    for (const FootprintGraphic& g : list) {
+        json entry = {{"layer", drawLayerName(g.layer, g.back)}};
+        if (g.width != 0) entry["width"] = g.width;
+        switch (g.kind) {
+            case FootprintGraphic::Kind::Line:
+                entry["line"] = json::array({g.a.x, g.a.y, g.b.x, g.b.y});
+                break;
+            case FootprintGraphic::Kind::Circle:
+                entry["circle"] = json::array({g.a.x, g.a.y, g.radius});
+                if (g.filled) entry["filled"] = true;
+                break;
+            case FootprintGraphic::Kind::Polygon: {
+                json corners = json::array();
+                for (Point p : g.points) corners.push_back(point(p));
+                entry["polygon"] = corners;
+                if (g.filled) entry["filled"] = true;
+                break;
+            }
+            case FootprintGraphic::Kind::Text:
+                entry["text"] = g.text;
+                entry["at"] = point(g.a);
+                entry["size"] = g.size;
+                if (g.rotation != 0) entry["rotation"] = g.rotation;
+                break;
+        }
+        graphics.push_back(entry);
+    }
+    return graphics;
+}
+
+std::vector<FootprintGraphic> graphicsFrom(const json& list) {
+    std::vector<FootprintGraphic> result;
+    for (const json& entry : list) {
+        FootprintGraphic g;
+        if (!parseDrawLayer(entry.value("layer", ""), g.layer, g.back)) continue;
+        g.width = entry.value("width", Coord{0});
+        g.filled = entry.value("filled", false);
+        if (entry.contains("line")) {
+            const json& l = entry["line"];
+            g.a = {l.at(0).get<Coord>(), l.at(1).get<Coord>()};
+            g.b = {l.at(2).get<Coord>(), l.at(3).get<Coord>()};
+        } else if (entry.contains("circle")) {
+            const json& c = entry["circle"];
+            g.kind = FootprintGraphic::Kind::Circle;
+            g.a = {c.at(0).get<Coord>(), c.at(1).get<Coord>()};
+            g.radius = c.at(2).get<Coord>();
+        } else if (entry.contains("polygon")) {
+            g.kind = FootprintGraphic::Kind::Polygon;
+            for (const json& corner : entry["polygon"]) g.points.push_back(toPoint(corner));
+        } else if (entry.contains("text")) {
+            g.kind = FootprintGraphic::Kind::Text;
+            g.text = entry["text"].get<std::string>();
+            if (entry.contains("at")) g.a = toPoint(entry["at"]);
+            g.size = entry.value("size", Coord{1'000'000});
+            g.rotation = entry.value("rotation", 0.0);
+        } else {
+            continue;
+        }
+        result.push_back(g);
+    }
+    return result;
+}
+
 // Pads name their net, so a file stays right when nets are added or removed by hand.
 json footprintJson(const Footprint& footprint, const Board* board, ModelTable* table = nullptr) {
     json pads = json::array();
@@ -129,34 +194,7 @@ json footprintJson(const Footprint& footprint, const Board* board, ModelTable* t
     }
     json result = {{"name", footprint.name}, {"pads", pads}};
     if (!footprint.graphics.empty()) {
-        json graphics = json::array();
-        for (const FootprintGraphic& g : footprint.graphics) {
-            json entry = {{"layer", drawLayerName(g.layer, g.back)}};
-            if (g.width != 0) entry["width"] = g.width;
-            switch (g.kind) {
-                case FootprintGraphic::Kind::Line:
-                    entry["line"] = json::array({g.a.x, g.a.y, g.b.x, g.b.y});
-                    break;
-                case FootprintGraphic::Kind::Circle:
-                    entry["circle"] = json::array({g.a.x, g.a.y, g.radius});
-                    if (g.filled) entry["filled"] = true;
-                    break;
-                case FootprintGraphic::Kind::Polygon: {
-                    json corners = json::array();
-                    for (Point p : g.points) corners.push_back(point(p));
-                    entry["polygon"] = corners;
-                    if (g.filled) entry["filled"] = true;
-                    break;
-                }
-                case FootprintGraphic::Kind::Text:
-                    entry["text"] = g.text;
-                    entry["at"] = point(g.a);
-                    entry["size"] = g.size;
-                    if (g.rotation != 0) entry["rotation"] = g.rotation;
-                    break;
-            }
-            graphics.push_back(entry);
-        }
+        const json graphics = graphicsJson(footprint.graphics);
         result["graphics"] = graphics;
     }
     if (board) {
@@ -208,34 +246,7 @@ Footprint footprintFrom(const json& j, Board* board, const ModelTable* table = n
         footprint.pads.push_back(pad);
     }
     if (j.contains("graphics")) {
-        for (const json& entry : j["graphics"]) {
-            FootprintGraphic g;
-            if (!parseDrawLayer(entry.value("layer", ""), g.layer, g.back)) continue;
-            g.width = entry.value("width", Coord{0});
-            g.filled = entry.value("filled", false);
-            if (entry.contains("line")) {
-                const json& l = entry["line"];
-                g.a = {l.at(0).get<Coord>(), l.at(1).get<Coord>()};
-                g.b = {l.at(2).get<Coord>(), l.at(3).get<Coord>()};
-            } else if (entry.contains("circle")) {
-                const json& c = entry["circle"];
-                g.kind = FootprintGraphic::Kind::Circle;
-                g.a = {c.at(0).get<Coord>(), c.at(1).get<Coord>()};
-                g.radius = c.at(2).get<Coord>();
-            } else if (entry.contains("polygon")) {
-                g.kind = FootprintGraphic::Kind::Polygon;
-                for (const json& corner : entry["polygon"]) g.points.push_back(toPoint(corner));
-            } else if (entry.contains("text")) {
-                g.kind = FootprintGraphic::Kind::Text;
-                g.text = entry["text"].get<std::string>();
-                if (entry.contains("at")) g.a = toPoint(entry["at"]);
-                g.size = entry.value("size", Coord{1'000'000});
-                g.rotation = entry.value("rotation", 0.0);
-            } else {
-                continue;
-            }
-            footprint.graphics.push_back(g);
-        }
+        footprint.graphics = graphicsFrom(j["graphics"]);
     }
     return footprint;
 }
@@ -694,6 +705,9 @@ std::string writeBoard(const Board& board) {
             j["zones"].push_back(entry);
         }
     }
+    if (!board.drawings.empty()) {
+        j["drawings"] = graphicsJson(board.drawings);
+    }
     if (!board.keepouts.empty()) {
         j["keepouts"] = json::array();
         for (const Keepout& keepout : board.keepouts) {
@@ -824,6 +838,9 @@ Board readBoard(const std::string& text) {
             zone.spokeWidth = z.value("spoke_width", zone.spokeWidth);
             for (const json& p : z.value("outline", json::array())) zone.outline.push_back(toPoint(p));
             board.zones.push_back(zone);
+        }
+        if (j.contains("drawings")) {
+            board.drawings = graphicsFrom(j["drawings"]);
         }
         for (const json& k : j.value("keepouts", json::array())) {
             Keepout keepout;
