@@ -442,7 +442,9 @@ void flattenInto(const Schematic& sheet, const std::string& path, Schematic& fla
     std::set<std::string> used;
     for (SchLabel label : sheet.labels) {
         label.at = moved(label.at);
-        if (ownPins.count(label.net)) {
+        if (label.global) {
+            flat.labels.push_back(label);  // the same name on every sheet: it is not told apart by the sheet
+        } else if (ownPins.count(label.net)) {
             used.insert(label.net);
             // The inner end of a pin: joined to the outer end by the same tie name.
             flat.labels.push_back({std::string(1, kTie) + path + "/" + label.net, label.at});

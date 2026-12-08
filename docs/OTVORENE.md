@@ -20,7 +20,7 @@ Stav k 8. 12. 2026.
 | Značka | Veľ. | Čo treba |
 | --- | --- | --- |
 | S-02 | M | Posúvať názvy a čísla vývodov. |
-| S-06 | S | Globálny názov siete ako vlastný prvok (teraz je to pri importe malá napájacia značka). |
+| S-06 | M | Globálny názov siete: zvoliť „globálny“ už pri vkladaní (teraz v okne vlastností po vložení). |
 | S-07 | S | Kresby na liste mimo zapojenia: čiary, rámy, obrázky, textové polia (aj pri importe z KiCadu). |
 | S-08 | S | Zbernica: rozklad na siete menom `D[0..7]`, zbernice cez vývody listu. Teraz je zbernica len kresba. |
 | S-09 | S | Ten istý list použitý viackrát ako jeden list (import ho načíta ako dve kópie). |
