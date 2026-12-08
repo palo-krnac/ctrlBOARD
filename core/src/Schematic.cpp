@@ -224,12 +224,14 @@ SchConnectivity flatNets(const Schematic& schematic) {
         std::set<std::string> ties;  // names of sheet pins: a name of last resort
         std::vector<int> realPins;
         bool wired = false;  // more than a lone pin: a wire, a label or a power symbol
+        bool powered = false;  // a power symbol sits on it
     };
     std::map<int, Group> groups;
     for (int p = 0; p < pinCount; ++p) {
         const SchSymbol& symbol = schematic.symbols[pins[p].symbol];
         Group& group = groups[findRoot(parent, p)];
         if (symbol.symbol.power) {
+            group.powered = true;
             if (!symbol.value.empty()) {
                 group.names.insert(symbol.value);
             }
@@ -290,9 +292,45 @@ SchConnectivity flatNets(const Schematic& schematic) {
         } else {
             net.name = "Net-(" + firstSymbol.reference + "-" + firstSymbol.symbol.pins[first.pin].number + ")";
         }
+        // The electrical check, by the types of the pins on the net.
+        std::vector<std::string> outputs, supplies, inputs, supplied, open;
+        bool driven = group.powered;
+        if (group.powered) {
+            supplies.push_back(net.name);     // a power symbol stands for the supply itself
+        }
         for (int p : group.realPins) {
             const SchSymbol& symbol = schematic.symbols[pins[p].symbol];
-            net.pins.emplace_back(symbol.reference, symbol.symbol.pins[pins[p].pin].number);
+            const SymbolPin& pin = symbol.symbol.pins[pins[p].pin];
+            net.pins.emplace_back(symbol.reference, pin.number);
+            const std::string name = symbol.reference + "." + pin.number;
+            switch (pin.type) {
+                case PinType::Output: outputs.push_back(name); driven = true; break;
+                case PinType::PowerOut: outputs.push_back(name); supplies.push_back(name); driven = true; break;
+                case PinType::Input: inputs.push_back(name); break;
+                case PinType::PowerIn: supplied.push_back(name); break;
+                case PinType::NoConnect: open.push_back(name); break;
+                default: driven = true; break;  // passive, bidirectional, open collector, unspecified: may drive
+            }
+        }
+        const auto list = [](const std::vector<std::string>& names) {
+            std::string all;
+            for (const std::string& name : names) {
+                all += (all.empty() ? "" : ", ") + name;
+            }
+            return all;
+        };
+        if (outputs.size() > 1) {
+            result.problems.push_back({"output_conflict", "outputs drive one net: " + list(outputs) + " on " + net.name, first.at});
+        }
+        if (!supplied.empty() && supplies.empty()) {
+            result.problems.push_back({"power_not_driven", "nothing supplies " + net.name + ": " + list(supplied) +
+                " need a supply output or a power symbol", first.at});
+        }
+        if (!inputs.empty() && !driven && supplied.empty()) {
+            result.problems.push_back({"input_not_driven", "nothing drives " + net.name + ": only inputs " + list(inputs), first.at});
+        }
+        if (!open.empty() && group.realPins.size() > 1) {
+            result.problems.push_back({"no_connect_connected", list(open) + " must stay open but is wired to " + net.name, first.at});
         }
         result.nets.push_back(net);
     }
@@ -697,6 +735,108 @@ std::string frameText(const std::string& text, const SheetInfo& sheet, const std
         }
     }
     return result;
+}
+
+}  // namespace ctrlboard::core
+
+namespace ctrlboard::core {
+
+const char* pinTypeName(PinType type) {
+    switch (type) {
+        case PinType::Input: return "input";
+        case PinType::Output: return "output";
+        case PinType::Bidirectional: return "bidirectional";
+        case PinType::TriState: return "tri_state";
+        case PinType::Passive: return "passive";
+        case PinType::PowerIn: return "power_in";
+        case PinType::PowerOut: return "power_out";
+        case PinType::OpenCollector: return "open_collector";
+        case PinType::NoConnect: return "no_connect";
+        default: return "unspecified";
+    }
+}
+
+PinType pinTypeFromName(const std::string& name) {
+    for (PinType type : {PinType::Input, PinType::Output, PinType::Bidirectional, PinType::TriState, PinType::Passive, PinType::PowerIn,
+                         PinType::PowerOut, PinType::OpenCollector, PinType::NoConnect}) {
+        if (name == pinTypeName(type)) {
+            return type;
+        }
+    }
+    // The names KiCad writes that differ from ours.
+    if (name == "open_emitter") return PinType::OpenCollector;
+    return PinType::Unspecified;
+}
+
+namespace {
+
+// The letters of a reference and its number; -1 when it has none ("R?").
+std::pair<std::string, int> lettersAndNumber(const std::string& reference) {
+    std::size_t end = reference.size();
+    while (end > 0 && reference[end - 1] >= '0' && reference[end - 1] <= '9') {
+        --end;
+    }
+    std::string letters = reference.substr(0, end);
+    if (!letters.empty() && letters.back() == '?') {
+        letters.pop_back();
+    }
+    const std::string digits = reference.substr(end);
+    return {letters, digits.empty() || digits.size() > 8 ? -1 : std::stoi(digits)};
+}
+
+void collectSymbols(Schematic& sheet, std::vector<SchSymbol*>& into) {
+    std::vector<SchSymbol*> own;
+    for (SchSymbol& symbol : sheet.symbols) {
+        if (!symbol.symbol.power) {
+            own.push_back(&symbol);
+        }
+    }
+    // Top to bottom in bands of a few grid steps, then left to right; Y grows upwards.
+    std::stable_sort(own.begin(), own.end(), [](const SchSymbol* a, const SchSymbol* b) {
+        const Coord band = kSchematicGrid * 4;
+        const Coord rowA = -a->position.y / band - (a->position.y > 0 ? 1 : 0), rowB = -b->position.y / band - (b->position.y > 0 ? 1 : 0);
+        return rowA != rowB ? rowA < rowB : a->position.x < b->position.x;
+    });
+    into.insert(into.end(), own.begin(), own.end());
+    for (Schematic& child : sheet.children) {
+        collectSymbols(child, into);
+    }
+}
+
+}  // namespace
+
+std::map<std::string, std::string> annotateSchematic(Schematic& schematic, bool all) {
+    std::vector<SchSymbol*> symbols;
+    collectSymbols(schematic, symbols);
+    std::map<std::string, std::set<int>> used;
+    if (!all) {
+        for (const SchSymbol* symbol : symbols) {
+            const auto [letters, number] = lettersAndNumber(symbol->reference);
+            if (number >= 0) {
+                used[letters].insert(number);
+            }
+        }
+    }
+    std::map<std::string, std::string> changed;
+    for (SchSymbol* symbol : symbols) {
+        const auto [letters, number] = lettersAndNumber(symbol->reference);
+        if (!all && number >= 0) {
+            continue;
+        }
+        std::set<int>& taken = used[letters];
+        int next = 1;
+        while (taken.count(next)) {
+            ++next;
+        }
+        taken.insert(next);
+        const std::string reference = letters + std::to_string(next);
+        if (reference != symbol->reference) {
+            // Two parts with the same old reference cannot both be followed onto the board; the first one is.
+            changed.emplace(symbol->reference, reference);
+            symbol->reference = reference;
+        }
+    }
+    return changed;
 }
 
 }  // namespace ctrlboard::core

@@ -570,3 +570,75 @@ TEST_CASE("Pictures follow the chosen colours and font") {
     REQUIRE(io::drawingStyle("classic").front != io::drawingStyle("ctrlboard").front);
     REQUIRE(io::drawingStyleIds().size() == 2);
 }
+
+namespace {
+
+// A two-pin part whose pins have the given types.
+SchSymbol typed(const std::string& reference, double x, double y, PinType first, PinType second) {
+    SchSymbol symbol = part("R", reference, x, y);
+    symbol.symbol.pins[0].type = first;
+    symbol.symbol.pins[1].type = second;
+    return symbol;
+}
+
+}  // namespace
+
+TEST_CASE("The schematic is checked by what its pins are") {
+    // U1 pin 2 down to U2 pin 1, U2 pin 2 down to U3 pin 1.
+    Schematic schematic;
+    schematic.symbols = {typed("U1", 0, 20.32, PinType::PowerIn, PinType::Output), typed("U2", 0, 0, PinType::Output, PinType::Input),
+                         typed("U3", 0, -20.32, PinType::Input, PinType::NoConnect)};
+    schematic.wires.push_back({at(0, 16.51), at(0, 3.81)});      // output to output
+    schematic.wires.push_back({at(0, -3.81), at(0, -16.51)});    // input to input
+    schematic.labels = {{"VCC", at(0, 24.13)}};                 // a name on the supply pin, but no supply
+    SchConnectivity found = findSchematicNets(schematic);
+    REQUIRE(count(found, "output_conflict") == 1);
+    REQUIRE(count(found, "input_not_driven") == 1);
+    REQUIRE(count(found, "power_not_driven") == 1);
+    REQUIRE(count(found, "no_connect_connected") == 0);   // U3.2 is alone: reported as unconnected only
+
+    // A power symbol supplies; an output on the input net drives it; the pin that must stay open gets a wire.
+    schematic.symbols.push_back(part("PWR", "#PWR1", 0, 24.13));
+    schematic.symbols[1].symbol.pins[0].type = PinType::Input;
+    schematic.symbols[2].symbol.pins[0].type = PinType::Bidirectional;
+    schematic.symbols.push_back(typed("R9", 10.16, -40.64, PinType::Passive, PinType::Passive));
+    schematic.wires.push_back({at(0, -24.13), at(10.16, -24.13)});
+    schematic.wires.push_back({at(10.16, -24.13), at(10.16, -36.83)});
+    found = findSchematicNets(schematic);
+    REQUIRE(count(found, "output_conflict") == 0);
+    REQUIRE(count(found, "input_not_driven") == 0);
+    REQUIRE(count(found, "power_not_driven") == 0);
+    REQUIRE(count(found, "no_connect_connected") == 1);
+
+    // Pins without a type are never complained about, and the type is kept in the file.
+    Board board;
+    board.schematic = schematic;
+    const Board again = io::readBoard(io::writeBoard(board));
+    REQUIRE(again.schematic.symbols[0].symbol.pins[0].type == PinType::PowerIn);
+    REQUIRE(again.schematic.symbols[3].symbol.pins[0].type == PinType::Unspecified);
+}
+
+TEST_CASE("Parts are numbered: the new ones, or all of them from the top left") {
+    Schematic schematic;
+    schematic.symbols = {part("R", "R?", 50.8, 0), part("R", "R2", 0, 0), part("C", "C?", 0, 20.32), part("R", "R?", 0, 40.64),
+                         part("GND", "#PWR1", 0, -3.81)};
+    // Only the new ones: they take the free numbers, in reading order.
+    std::map<std::string, std::string> changed = annotateSchematic(schematic, false);
+    REQUIRE(schematic.symbols[3].reference == "R1");
+    REQUIRE(schematic.symbols[0].reference == "R3");
+    REQUIRE(schematic.symbols[1].reference == "R2");
+    REQUIRE(schematic.symbols[2].reference == "C1");
+    REQUIRE(schematic.symbols[4].reference == "#PWR1");
+    REQUIRE(annotateSchematic(schematic, false).empty());
+
+    // All again: top to bottom, left to right.
+    changed = annotateSchematic(schematic, true);
+    REQUIRE(schematic.symbols[3].reference == "R1");
+    REQUIRE(schematic.symbols[1].reference == "R2");
+    REQUIRE(schematic.symbols[0].reference == "R3");
+    REQUIRE(changed.empty());
+    schematic.symbols[1].position = at(0, 60.96);     // R2 moves to the very top
+    changed = annotateSchematic(schematic, true);
+    REQUIRE(changed == std::map<std::string, std::string>{{"R2", "R1"}, {"R1", "R2"}});
+    REQUIRE(schematic.symbols[1].reference == "R1");
+}

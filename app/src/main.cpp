@@ -53,6 +53,9 @@ int main(int argc, char* argv[]) {
 
     MainWindow window;
     window.resize(1440, 900);
+    if (!parser.isSet(screenshot) && !parser.isSet(pdf)) {
+        window.restoreWindow();
+    }
     if (!parser.positionalArguments().isEmpty()) {
         window.openFile(parser.positionalArguments().first());
     }

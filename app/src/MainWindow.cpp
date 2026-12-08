@@ -15,6 +15,8 @@
 #include <QDialogButtonBox>
 #include <QDir>
 #include <QDirIterator>
+#include <QScreen>
+#include <QSettings>
 #include <QPainter>
 #include <QPageSize>
 #include <QPageLayout>
@@ -415,6 +417,7 @@ void MainWindow::buildActions() {
     };
 
     QToolBar* bar = addToolBar(tr("Main"));
+    bar->setObjectName(QStringLiteral("mainBar"));
     bar->setMovable(false);
     bar->setIconSize(QSize(22, 22));
     bar->setToolButtonStyle(Qt::ToolButtonTextUnderIcon);
@@ -578,6 +581,23 @@ void MainWindow::buildActions() {
 
     QMenu* board = menuBar()->addMenu(tr("Board"));
     add(board, nullptr, "refresh", tr("Update from Schematic"), QKeySequence(Qt::Key_F8), [this] { updateBoardFromSchematic(); });
+    // Numbering the parts of the schematic; the footprints on the board follow their parts.
+    const auto number = [this](bool all) {
+        m_session.checkpoint();
+        const std::map<std::string, std::string> changed = core::annotateSchematic(m_session.board.schematic, all);
+        std::vector<std::string> next;
+        for (const core::Footprint& footprint : m_session.board.footprints) {
+            const auto found = changed.find(footprint.reference);
+            next.push_back(found == changed.end() ? footprint.reference : found->second);
+        }
+        for (std::size_t i = 0; i < next.size(); ++i) {
+            m_session.board.footprints[i].reference = next[i];
+        }
+        m_session.notify();
+        statusBar()->showMessage(tr("%1 parts got a new number.").arg(changed.size()), 8000);
+    };
+    add(board, nullptr, "", tr("Number New Parts"), {}, [number] { number(false); });
+    add(board, nullptr, "", tr("Number All Parts Again"), {}, [number] { number(true); });
     add(board, nullptr, "square-rounded", tr("Place Part..."), QKeySequence(Qt::Key_A), [this] {
         if (!onLibrary()) {
             onSchematic() ? placeSymbol() : placeFootprint();
@@ -1195,8 +1215,24 @@ bool MainWindow::saveAs() {
     return save();
 }
 
+void MainWindow::restoreWindow() {
+    // As it was left; the first time, most of the screen it opens on.
+    QSettings settings;
+    const QByteArray geometry = settings.value(QStringLiteral("window/geometry")).toByteArray();
+    if (geometry.isEmpty() || !restoreGeometry(geometry)) {
+        const QRect room = screen() ? screen()->availableGeometry() : QRect(0, 0, 1440, 900);
+        resize(std::min(1440, room.width() * 9 / 10), std::min(900, room.height() * 9 / 10));
+        move(room.center() - rect().center());
+    }
+    restoreState(settings.value(QStringLiteral("window/state")).toByteArray(), 1);
+}
+
 void MainWindow::closeEvent(QCloseEvent* event) {
     if (confirmDiscard()) {
+        // The size of the window and where the panels are, for the next start.
+        QSettings settings;
+        settings.setValue(QStringLiteral("window/geometry"), saveGeometry());
+        settings.setValue(QStringLiteral("window/state"), saveState(1));
         event->accept();
     } else {
         event->ignore();

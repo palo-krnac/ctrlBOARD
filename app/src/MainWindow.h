@@ -30,6 +30,8 @@ class MainWindow : public QMainWindow {
 
 public:
     // Every sheet of the schematic and then the board, one page each, as a PDF file.
+    // Puts the window where and as large as it was when the program was last closed.
+    void restoreWindow();
     bool writePdf(const QString& path, QString* error = nullptr) const;
     MainWindow();
 

@@ -13,6 +13,12 @@ namespace ctrlboard::core {
 // Pins sit on a 2.54 mm grid.
 constexpr Coord kSchematicGrid = 2'540'000;
 
+// What a pin is electrically; the check of the schematic goes by it.
+// Unspecified pins are never complained about.
+enum class PinType { Unspecified, Input, Output, Bidirectional, TriState, Passive, PowerIn, PowerOut, OpenCollector, NoConnect };
+const char* pinTypeName(PinType type);                 // "input", "power_in", ...
+PinType pinTypeFromName(const std::string& name);      // unknown names give Unspecified
+
 struct SymbolPin {
     std::string number;  // matches the pad name of the footprint
     std::string name;    // "VCC", "GPIO4"; may be empty
@@ -20,6 +26,7 @@ struct SymbolPin {
     int angle = 0;       // direction from that point towards the body: 0, 90, 180 or 270
     Coord length = kSchematicGrid;
     bool hidden = false;  // connects like any pin, but is not drawn (pins that must stay unconnected, extra ground pins)
+    PinType type = PinType::Unspecified;
 };
 
 struct SymbolGraphic {
@@ -211,7 +218,11 @@ struct SchNet {
 
 struct SchProblem {
     // "unconnected_pin", "duplicate_reference", "two_names", "dangling_wire",
-    // "loose_label", "no_footprint", "sheet_pin_open", "sheet_pin_unused"
+    // "loose_label", "no_footprint", "sheet_pin_open", "sheet_pin_unused",
+    // and by the types of the pins: "output_conflict" (two outputs on one net),
+    // "power_not_driven" (supply pins with nothing that supplies them),
+    // "input_not_driven" (inputs with nothing that drives them),
+    // "no_connect_connected" (a pin that must stay open is wired)
     std::string type;
     std::string message;
     Point at;
@@ -232,6 +243,12 @@ struct SchConnectivity {
 // only ("power/EN" seen from outside), power symbols are known everywhere, and
 // the pins of a sheet box carry nets between a sheet and the one above it.
 SchConnectivity findSchematicNets(const Schematic& schematic);
+
+// Numbers the parts: every reference that ends in "?" gets the next free
+// number of its letters. With `all`, every part is numbered anew, sheet by
+// sheet, from the top left to the bottom right. Power symbols keep theirs.
+// Returns old reference -> new reference for the parts that changed.
+std::map<std::string, std::string> annotateSchematic(Schematic& schematic, bool all);
 
 // All sheets as one flat drawing, each moved to a place of its own: every
 // part of the design, for lists and for numbering references.

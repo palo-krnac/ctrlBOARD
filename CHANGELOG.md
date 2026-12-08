@@ -4,6 +4,11 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ## Nevydané
 
+- Vývody značiek majú typ (vstup, výstup, napájací vstup…); nastavuje sa v editore značiek, v `symbol_define`
+  a číta sa pri dovoze z KiCadu. Kontrola schémy podľa neho hlási dva výstupy na jednej sieti, napájací vstup
+  bez zdroja, vstupy bez budiča a zapojený vývod, ktorý má ostať voľný. Vývody bez typu kontrola nechá tak.
+- Doska → Očíslovať nové súčiastky / Očíslovať všetky súčiastky znova; `sch_annotate`.
+- Program si pamätá veľkosť okna a rozloženie panelov; prvýkrát sa otvorí podľa veľkosti obrazovky.
 - Vloženie súčiastky do schémy: pod zoznamom je náhľad vybranej súčiastky – značka, puzdro a puzdro v 3D.
 - Nová schéma začína na liste A4 (doteraz list rástol s kresbou); veľkosť sa mení v okne List a rám.
   Staršie súbory ostávajú, ako boli.
