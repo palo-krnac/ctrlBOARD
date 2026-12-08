@@ -29,6 +29,7 @@
 #include "PartPreview.h"
 #include "McpHttpServer.h"
 #include "SchematicView.h"
+#include "ctrlboard/core/SchEdit.h"
 #include "Settings.h"
 #include "Theme.h"
 #include "ctrlboard/core/Copper.h"
@@ -461,6 +462,98 @@ private slots:
         QVERIFY(editor.removeOwn("MY_SOIC-8"));
         QVERIFY(!session.library.count("MY_SOIC-8"));
         qunsetenv("CTRLBOARD_USER_LIBRARY");
+    }
+
+    void wiresNamesAndTextsOfPartsAreMovedWithTheMouse() {
+        ctrlboard::mcp::Session session;
+        Schematic& schematic = session.board.schematic;
+        for (int i = 0; i < 2; ++i) {
+            SchSymbol part = makeSchSymbol(schematic, builtinSymbols().at("R"));
+            part.position = {fromMm(25.4 + 25.4 * i), fromMm(50.8)};
+            schematic.symbols.push_back(part);
+        }
+        Point from = pinPosition(schematic.symbols[0], schematic.symbols[0].symbol.pins[0]);
+        Point to = pinPosition(schematic.symbols[1], schematic.symbols[1].symbol.pins[0]);
+        for (const SymbolPin& pin : schematic.symbols[0].symbol.pins) {
+            if (pinPosition(schematic.symbols[0], pin).x > from.x) from = pinPosition(schematic.symbols[0], pin);
+        }
+        for (const SymbolPin& pin : schematic.symbols[1].symbol.pins) {
+            if (pinPosition(schematic.symbols[1], pin).x < to.x) to = pinPosition(schematic.symbols[1], pin);
+        }
+        QCOMPARE(from.y, to.y);
+        schematic.wires.push_back({from, to});
+        schematic.labels.push_back({"MID", {(from.x + to.x) / 2 / kSchematicGrid * kSchematicGrid, from.y}});
+        SchematicView view(session);
+        view.resize(1000, 700);
+        view.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&view));
+        const auto at = [&](Point p) { return view.toScreen(p).toPoint(); };
+        const auto drag = [&](QPoint press, QPoint release) {
+            QTest::mousePress(&view, Qt::LeftButton, Qt::NoModifier, press);
+            QTest::mouseMove(&view, (press + release) / 2);
+            QTest::mouseMove(&view, release);
+            QTest::mouseRelease(&view, Qt::LeftButton, Qt::NoModifier, release);
+        };
+        const auto oneNet = [&] {
+            for (const SchNet& net : findSchematicNets(schematic).nets) {
+                if (net.name == "MID") return net.pins.size() == 2;
+            }
+            return false;
+        };
+        const auto square = [&] {
+            return std::all_of(schematic.wires.begin(), schematic.wires.end(), [](const SchWire& w) { return w.a.x == w.b.x || w.a.y == w.b.y; });
+        };
+        QVERIFY(oneNet());
+
+        // The part on the right goes up: the wire gets a step, stays square and joined.
+        const Point start = schematic.symbols[1].position;
+        drag(at(start), at({start.x, start.y + fromMm(7.62)}));
+        QCOMPARE(schematic.symbols[1].position, (Point{start.x, start.y + fromMm(7.62)}));
+        QCOMPARE(schematic.wires.size(), std::size_t{3});
+        QVERIFY(square());
+        QVERIFY(oneNet());
+        // Turned on the spot, its wire still ends on its pin.
+        view.rotateSelected();
+        QVERIFY(square());
+        QVERIFY(oneNet());
+        // Back down and the wire is one straight piece again.
+        session.undo();
+        session.undo();
+        view.refresh();
+        QCOMPARE(schematic.wires.size(), std::size_t{1});
+
+        // A net name is taken by its flag, not only by its tip.
+        const Point label = schematic.labels[0].at;
+        const QPoint flag = at({label.x + fromMm(2), label.y});
+        QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, flag);
+        QCOMPARE(view.selection().kind, SchematicView::Selection::Kind::Label);
+        drag(flag, flag + (at({label.x + kSchematicGrid, label.y}) - at(label)));
+        QCOMPARE(schematic.labels[0].at, (Point{label.x + kSchematicGrid, label.y}));
+
+        // The reference of a part is moved on its own; the part stays.
+        const SymbolTexts texts = symbolTexts(schematic.symbols[0]);
+        const Point where = schematic.symbols[0].position;
+        const QPoint text = at({texts.reference.x + fromMm(0.8), texts.reference.y + fromMm(0.8)});
+        QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, text);
+        QCOMPARE(view.selection().kind, SchematicView::Selection::Kind::Reference);
+        drag(text, text + (at({where.x + kSchematicGrid, where.y + kSchematicGrid}) - at(where)));
+        QCOMPARE(schematic.symbols[0].referenceShift, (Point{kSchematicGrid, kSchematicGrid}));
+        QCOMPARE(schematic.symbols[0].position, where);
+
+        // Drawing a wire: Backspace takes the last piece back, a click on the same place ends it.
+        view.setTool(SchematicView::Tool::Wire);
+        const Point free = {fromMm(25.4), fromMm(25.4)};
+        const std::size_t wires = schematic.wires.size();
+        QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at(free));
+        QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at({free.x + 4 * kSchematicGrid, free.y + 2 * kSchematicGrid}));
+        QCOMPARE(schematic.wires.size(), wires + 2);
+        QTest::keyClick(&view, Qt::Key_Backspace);
+        QCOMPARE(schematic.wires.size(), wires);
+        QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at({free.x + 4 * kSchematicGrid, free.y}));
+        QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at({free.x + 8 * kSchematicGrid, free.y}));
+        QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at({free.x + 8 * kSchematicGrid, free.y}));
+        QCOMPARE(schematic.wires.size(), wires + 1);  // two pieces in a line became one wire
+        QCOMPARE(view.tool(), SchematicView::Tool::Wire);
     }
 
     void theSchematicIsDrawnWithTheMouse() {

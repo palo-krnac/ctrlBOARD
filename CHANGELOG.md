@@ -4,6 +4,15 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ## Nevydané
 
+- Schéma, ťahanie: vodiče pri ťahaní súčiastky ostávajú vodorovné a zvislé – predĺžia sa, posunú po vodiči,
+  na ktorý sa napájajú, alebo dostanú schodík v strede; názvy sietí a značky „nezapojené“ na vývodoch idú so
+  súčiastkou. Ťahaný vodič berie so sebou konce susedov a ostane spojený s vývodom. Otočenie a zrkadlenie už
+  nerobí šikmé vodiče. Kusy vodiča v jednej priamke sa spoja do jedného.
+- Schéma, kreslenie vodiča: z vývodu vychádza v smere vývodu, medzerník alebo / preklopí roh, Backspace vráti
+  posledný kus, druhý klik na to isté miesto vodič ukončí; miesto, kde sa vodič pripojí, je vyznačené štvorčekom.
+- Názov siete sa dá chytiť a ťahať za celú vlajku, nielen za hrot.
+- Označenie a hodnota súčiastky sa dajú v schéme vybrať a posunúť samostatne (`reference_shift`, `value_shift`
+  v súbore).
 - Vľavo je panel Listy – strom hierarchických listov schémy; kliknutím sa list otvorí. Panel Vrstvy je vpravo
   nad vlastnosťami.
 - Knižnice dodané s programom (Espressif, ctrlLIBRARY) majú typy vývodov zo zdrojových knižníc KiCadu – 1 119 značiek;

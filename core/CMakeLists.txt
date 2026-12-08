@@ -4,6 +4,7 @@ add_library(ctrlboard_core STATIC
   src/Copper.cpp
   src/Zones.cpp
   src/Schematic.cpp
+  src/SchEdit.cpp
   src/StrokeFont.cpp
   src/Arrange.cpp
   src/Teardrops.cpp
