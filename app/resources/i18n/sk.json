@@ -545,5 +545,8 @@
  "none": "žiadny",
  "Track": "Spoj",
  "Via": "Prekov",
- "Diameter": "Priemer"
+ "Diameter": "Priemer",
+ "Grid": "Mriežka",
+ "Show Grid": "Zobraziť mriežku",
+ "Grid %1 mm": "Mriežka %1 mm"
 }
