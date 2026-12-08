@@ -609,6 +609,14 @@ std::map<std::string, SymbolDef> builtinSymbols() {
     power.pins = {pin("1", "", 0, 0, 90, 0)};
     power.graphics = {line(0, 0, 0, 1.27), line(-1.27, 1.27, 1.27, 1.27)};
     symbols["PWR"] = power;
+    // Resistors, capacitors, coils, diodes and connectors: their pins neither drive nor need driving.
+    for (auto& [symbolName, symbol] : symbols) {
+        if (!symbol.power) {
+            for (SymbolPin& pin : symbol.pins) {
+                pin.type = PinType::Passive;
+            }
+        }
+    }
     return symbols;
 }
 
