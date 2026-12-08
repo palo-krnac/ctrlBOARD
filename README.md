@@ -126,6 +126,7 @@ Dĺžky sú v milimetroch, X ide doprava, Y hore, uhly proti smeru hodinových r
 | `library_categories`, `part_info` | Kategórie súčiastok, puzdier a 3D modelov; súčiastka ako celok (značka + puzdro + 3D model). |
 | `footprint_define` | Vlastné puzdro zo zoznamu plôšok. |
 | `footprint_place`, `footprint_update`, `footprint_remove`, `footprint_list` | Súčiastky na doske, vrátane hodnoty a polí pre kusovník; `locked` súčiastku zamkne. |
+| `sch_annotate` | Očísluje súčiastky schémy: nové, alebo všetky znova zľava hore; puzdrá na doske idú s nimi. |
 | `keepout_add`, `keepout_remove` | Oblasť, kde nesmie byť meď: rozliata meď sa jej vyhne, autorouter tam nič nepoloží, kontrola hlási spoje v nej. |
 | `teardrops_add`, `teardrops_remove` | Slzy: rozšírenie medi tam, kde spoj končí v plôške alebo prekove. |
 | `footprint_align`, `footprint_distribute`, `footprint_array` | Zarovnanie súčiastok podľa okraja alebo stredu, rovnomerné rozmiestnenie a pole kópií. |

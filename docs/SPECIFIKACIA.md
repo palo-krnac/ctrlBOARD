@@ -221,9 +221,10 @@ testu funkciu po funkcii.
 | Schéma | vodiče, menovky, napájacie značky, značky nezapojené, poznámky | má |
 | Schéma | hierarchické listy, rám listu s rohovou pečiatkou, editor rámov | má |
 | Schéma | zbernice | kreslenie má; rozklad zbernice na siete chýba |
-| Schéma | kontrola elektrických pravidiel (ERC) s typmi vývodov | len základná kontrola spojov |
+| Schéma | kontrola elektrických pravidiel (ERC) s typmi vývodov | má (od 8. 12. 2026): dva výstupy na sieti, napájací vstup bez zdroja, vstupy bez budiča, zapojený vývod „nezapojený“. Typy majú značky dovezené z KiCadu odteraz; knižnice dodané s programom ich ešte nemajú, treba ich previesť znova |
 | Schéma | súčiastky s viacerými jednotkami (hradlá, operačné zosilňovače) | chýba |
-| Schéma | automatické číslovanie označení, hľadanie a nahrádzanie | chýba |
+| Schéma | automatické číslovanie označení | má (od 8. 12. 2026): nové súčiastky alebo všetky znova, puzdrá na doske idú s nimi |
+| Schéma | hľadanie a nahrádzanie | chýba |
 | Schéma | prenos zmien z dosky späť do schémy | chýba |
 | Schéma | simulácia SPICE | chýba |
 | Schéma | tlač a PDF | PDF má (všetky listy a doska v jednom súbore, od 8. 12. 2026); tlač chýba |
@@ -251,7 +252,7 @@ testu funkciu po funkcii.
 | Automatizácia | skripty v Pythone | namiesto nich MCP |
 
 Poradie dopĺňania: ~~1. zarovnanie, pole a zamknutie súčiastok~~ (hotové); ~~2. PDF schémy a dosky~~ (hotové); ~~3. tepelné mostíky a slzy~~ (hotové);
-~~4. zakázané oblasti~~ (hotové pre meď); 5. ERC s typmi vývodov a automatické číslovanie; 6. súčiastky s viacerými jednotkami;
+~~4. zakázané oblasti~~ (hotové pre meď); ~~5. ERC s typmi vývodov a automatické číslovanie~~ (hotové); 6. súčiastky s viacerými jednotkami;
 7. import projektov KiCadu; 8. interaktívny router; 9. diferenciálne páry a dĺžky; 10. skladba vrstiev a slepé prekovy;
 11. export STEP; 12. IPC-2581 a ODB++; 13. simulácia.
 

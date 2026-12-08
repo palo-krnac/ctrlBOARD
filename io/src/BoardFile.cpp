@@ -242,6 +242,7 @@ json symbolDefJson(const SymbolDef& symbol) {
         json entry = {{"number", pin.number}, {"name", pin.name}, {"at", point(pin.at)}, {"angle", pin.angle},
                       {"length", pin.length}};
         if (pin.hidden) entry["hidden"] = true;
+        if (pin.type != PinType::Unspecified) entry["type"] = pinTypeName(pin.type);
         pins.push_back(entry);
     }
     json graphics = json::array();
@@ -284,6 +285,7 @@ SymbolDef symbolDefFrom(const json& j) {
         pin.angle = entry.value("angle", 0);
         pin.length = entry.value("length", kSchematicGrid);
         pin.hidden = entry.value("hidden", false);
+        pin.type = pinTypeFromName(entry.value("type", std::string()));
         symbol.pins.push_back(pin);
     }
     for (const json& entry : j.value("graphics", json::array())) {
