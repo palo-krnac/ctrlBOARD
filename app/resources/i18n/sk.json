@@ -775,5 +775,6 @@
  "Add a Row": "Pridať riadok",
  "Remove the Row": "Odobrať riadok",
  "With the mouse": "Myšou",
- "The + buttons then start drawing in the picture: two clicks make a line, a rectangle or a circle; Esc or a right click ends it": "Tlačidlá + potom začnú kresliť v obrázku: dve kliknutia urobia čiaru, obdĺžnik alebo kruh; Esc alebo pravé tlačidlo kreslenie ukončí"
+ "The + buttons then start drawing in the picture: two clicks make a line, a rectangle or a circle; Esc or a right click ends it": "Tlačidlá + potom začnú kresliť v obrázku: dve kliknutia urobia čiaru, obdĺžnik alebo kruh; Esc alebo pravé tlačidlo kreslenie ukončí",
+ "Corners cut at 45 degrees": "Rohy zrezané pod 45°"
 }

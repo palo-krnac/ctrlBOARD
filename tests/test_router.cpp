@@ -367,6 +367,7 @@ TEST_CASE("Differential pairs are known by their names and a track is folded to 
     CHECK(skewed(board) == 1);
 
     // The shorter half is folded away from the longer one until both are 40 mm.
+    const Board folded = board;  // as it is before the folding, for the second way of folding below
     const route::TuneResult result = route::tuneLength(board, 1, fromMm(40), fromMm(1.0));
     REQUIRE(result.done);
     CHECK(result.bumps == 2);
@@ -382,6 +383,25 @@ TEST_CASE("Differential pairs are known by their names and a track is folded to 
     for (const drc::Violation& violation : drc::check(board).violations) {
         CHECK(violation.type != "clearance");
         CHECK(violation.type != "short");
+    }
+    // The same with corners cut at 45 degrees: the length is met as exactly, every piece lies at 45 or 90 degrees.
+    {
+        Board cut = folded;
+        const route::TuneResult slanted = route::tuneLength(cut, 1, fromMm(40), fromMm(1.0), 0, true);
+        REQUIRE(slanted.done);
+        CHECK(std::abs(netLength(cut, dm) - 40e6) < 20);
+        int slants = 0;
+        for (const Track& track : cut.tracks) {
+            if (track.net != dm) continue;
+            const Coord dx = std::abs(track.b.x - track.a.x), dy = std::abs(track.b.y - track.a.y);
+            CHECK((dx == 0 || dy == 0 || std::abs(dx - dy) <= 2));
+            slants += dx != 0 && dy != 0;
+        }
+        CHECK(slants == 4 * slanted.bumps);
+        for (const drc::Violation& violation : drc::check(cut).violations) {
+            CHECK(violation.type != "clearance");
+            CHECK(violation.type != "short");
+        }
     }
     // Asked for more than the track can hold, it says so and leaves the board alone.
     const std::size_t before = board.tracks.size();
