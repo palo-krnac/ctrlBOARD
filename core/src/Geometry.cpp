@@ -40,6 +40,11 @@ double segmentRect(Vec2 a, Vec2 b, const Shape& rect) {
 }  // namespace
 
 Vec2 Shape::min() const {
+    if (kind == Kind::Polygon) {
+        Vec2 low = points.empty() ? Vec2{} : points.front();
+        for (Vec2 p : points) low = {std::min(low.x, p.x), std::min(low.y, p.y)};
+        return low;
+    }
     if (kind == Kind::Rect) {
         return a;
     }
@@ -47,6 +52,11 @@ Vec2 Shape::min() const {
 }
 
 Vec2 Shape::max() const {
+    if (kind == Kind::Polygon) {
+        Vec2 high = points.empty() ? Vec2{} : points.front();
+        for (Vec2 p : points) high = {std::max(high.x, p.x), std::max(high.y, p.y)};
+        return high;
+    }
     if (kind == Kind::Rect) {
         return b;
     }
@@ -92,7 +102,50 @@ Shape inner(const Shape& rect) {
 }
 }  // namespace
 
+namespace {
+
+bool insideCorners(Vec2 point, const std::vector<Vec2>& corners) {
+    bool in = false;
+    for (std::size_t i = 0, j = corners.size() - 1; i < corners.size(); j = i++) {
+        const Vec2 a = corners[i], b = corners[j];
+        if ((a.y > point.y) != (b.y > point.y) && point.x < (b.x - a.x) * (point.y - a.y) / (b.y - a.y) + a.x) {
+            in = !in;
+        }
+    }
+    return in;
+}
+
+// Gap between a polygon and a segment thickened by nothing; 0 when they touch or one holds the other.
+double polygonSegment(const std::vector<Vec2>& corners, Vec2 a, Vec2 b) {
+    if (corners.size() < 3) return 1e300;
+    if (insideCorners(a, corners)) return 0;
+    double best = 1e300;
+    for (std::size_t i = 0; i < corners.size(); ++i) {
+        best = std::min(best, segmentDistance(a, b, corners[i], corners[(i + 1) % corners.size()]));
+    }
+    return best;
+}
+
+double polygonPolygon(const std::vector<Vec2>& one, const std::vector<Vec2>& two) {
+    if (one.size() < 3 || two.size() < 3) return 1e300;
+    if (insideCorners(one.front(), two) || insideCorners(two.front(), one)) return 0;
+    double best = 1e300;
+    for (std::size_t i = 0; i < one.size(); ++i) {
+        best = std::min(best, polygonSegment(two, one[i], one[(i + 1) % one.size()]));
+    }
+    return best;
+}
+
+std::vector<Vec2> cornersOf(const Shape& rect) {
+    return {rect.a, {rect.b.x, rect.a.y}, rect.b, {rect.a.x, rect.b.y}};
+}
+
+}  // namespace
+
 double distance(Vec2 point, const Shape& shape) {
+    if (shape.kind == Shape::Kind::Polygon) {
+        return polygonSegment(shape.points, point, point);
+    }
     if (shape.kind == Shape::Kind::Rect) {
         return shape.r > 0 ? std::max(0.0, pointRect(point, inner(shape)) - shape.r) : pointRect(point, shape);
     }
@@ -100,6 +153,17 @@ double distance(Vec2 point, const Shape& shape) {
 }
 
 double distance(const Shape& first, const Shape& second) {
+    if (first.kind == Shape::Kind::Polygon || second.kind == Shape::Kind::Polygon) {
+        const Shape& polygon = first.kind == Shape::Kind::Polygon ? first : second;
+        const Shape& other = first.kind == Shape::Kind::Polygon ? second : first;
+        if (other.kind == Shape::Kind::Polygon) {
+            return polygonPolygon(polygon.points, other.points);
+        }
+        if (other.kind == Shape::Kind::Rect) {
+            return std::max(0.0, polygonPolygon(polygon.points, cornersOf(inner(other))) - other.r);
+        }
+        return std::max(0.0, polygonSegment(polygon.points, other.a, other.b) - other.r);
+    }
     const bool firstRect = first.kind == Shape::Kind::Rect;
     const bool secondRect = second.kind == Shape::Kind::Rect;
     if (firstRect && secondRect) {

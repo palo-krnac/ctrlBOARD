@@ -26,6 +26,15 @@ QPointF mm(Vec2 p) { return {p.x / 1e6, p.y / 1e6}; }
 QPointF mm(Point p) { return {toMm(p.x), toMm(p.y)}; }
 
 void drawShape(QPainter& painter, const Shape& shape, const QColor& colour) {
+    if (shape.kind == Shape::Kind::Polygon) {
+        QPolygonF outline;
+        for (Vec2 p : shape.points) outline << mm(p);
+        painter.setPen(Qt::NoPen);
+        painter.setBrush(colour);
+        painter.drawPolygon(outline);
+        painter.setBrush(Qt::NoBrush);
+        return;
+    }
     if (shape.kind == Shape::Kind::Rect) {
         if (shape.r > 0) {
             painter.setPen(Qt::NoPen);
@@ -1022,6 +1031,13 @@ void BoardView::paintEvent(QPaintEvent*) {
         QPen pen(Appearance::colour(style.outline), 0);
         painter.setPen(pen);
         painter.drawPolygon(outline);
+        // Where the board is cut through, the background shows.
+        painter.setBrush(Appearance::colour(style.canvas));
+        for (const std::vector<Point>& cutout : board.cutouts) {
+            QPolygonF opening;
+            for (Point p : cutout) opening << mm(p);
+            painter.drawPolygon(opening);
+        }
     }
 
     // The grid: dots, thinned out until they stand far enough apart to be of use.

@@ -357,11 +357,8 @@ Footprint footprintFromNode(const Node& root, bool onBack) {
             pad.type = PadType::Mechanical;
         } else {
             pad.type = PadType::Smd;
-            if (back != onBack) {
-                // A surface-mount pad on the far side of its own footprint
-                // (an edge connector, for one) has no place in this model yet.
-                continue;
-            }
+            // A surface-mount pad on the far side of its own footprint: an edge connector, for one.
+            pad.opposite = back != onBack;
         }
         pad.shape = shape == "circle" ? PadShape::Circle : shape == "oval" ? PadShape::Oval : shape == "roundrect" ? PadShape::RoundRect : PadShape::Rect;
         if (const Node* ratio = item.child("roundrect_rratio")) {
@@ -383,6 +380,77 @@ Footprint footprintFromNode(const Node& root, bool onBack) {
         }
         if (pad.width <= 0 || pad.height <= 0) {
             continue;
+        }
+        // Shapes that are no box, circle or stadium become the polygon of their corners (KiCad's Y points down).
+        const Coord halfW = pad.width / 2, halfH = pad.height / 2;
+        const Node* chamferRatio = item.child("chamfer_ratio");
+        const Node* chamferAt = item.child("chamfer");
+        if (shape == "trapezoid") {
+            const Node* delta = item.child("rect_delta");
+            const Coord ddx = delta ? fromMm(delta->number(0)) / 2 : 0, ddy = delta ? fromMm(delta->number(1)) / 2 : 0;
+            if (ddx != 0 || ddy != 0) {
+                pad.shape = PadShape::Polygon;
+                pad.outline = {{-halfW - ddy, -(halfH + ddx)}, {halfW + ddy, -(halfH - ddx)}, {halfW - ddy, -(-halfH + ddx)}, {-halfW + ddy, -(-halfH - ddx)}};
+            }
+        } else if (shape == "roundrect" && chamferRatio && chamferAt && chamferRatio->number(0) > 0) {
+            const Coord cut = static_cast<Coord>(std::llround(std::clamp(chamferRatio->number(0), 0.0, 0.5) * static_cast<double>(std::min(pad.width, pad.height))));
+            bool topLeft = false, topRight = false, bottomLeft = false, bottomRight = false;
+            for (std::size_t i = 1; i < chamferAt->items.size(); ++i) {
+                const std::string& corner = chamferAt->items[i].text;
+                topLeft = topLeft || corner == "top_left";
+                topRight = topRight || corner == "top_right";
+                bottomLeft = bottomLeft || corner == "bottom_left";
+                bottomRight = bottomRight || corner == "bottom_right";
+            }
+            if (cut > 0 && (topLeft || topRight || bottomLeft || bottomRight)) {
+                pad.shape = PadShape::Polygon;
+                // Round the way from the lower left; "top" in KiCad is up here too once Y is turned.
+                const auto corner = [&](bool cutIt, Point at, Point alongFirst, Point alongSecond) {
+                    if (cutIt) {
+                        pad.outline.push_back({at.x + alongFirst.x * cut, at.y + alongFirst.y * cut});
+                        pad.outline.push_back({at.x + alongSecond.x * cut, at.y + alongSecond.y * cut});
+                    } else {
+                        pad.outline.push_back(at);
+                    }
+                };
+                corner(bottomLeft, {-halfW, -halfH}, {0, 1}, {1, 0});
+                corner(bottomRight, {halfW, -halfH}, {-1, 0}, {0, 1});
+                corner(topRight, {halfW, halfH}, {0, -1}, {-1, 0});
+                corner(topLeft, {-halfW, halfH}, {1, 0}, {0, -1});
+            }
+        } else if (shape == "custom") {
+            // The largest polygon among its primitives is the pad; without one the anchor stays.
+            const Node* primitives = item.child("primitives");
+            double largest = 0;
+            for (std::size_t i = 0; primitives && i < primitives->items.size(); ++i) {
+                const Node& primitive = primitives->items[i];
+                const Node* pts = primitive.isList && primitive.head() == "gr_poly" ? primitive.child("pts") : nullptr;
+                if (!pts) continue;
+                std::vector<Point> corners;
+                for (const Node& point : pts->items) {
+                    if (point.isList && point.head() == "xy") corners.push_back({fromMm(point.number(0)), -fromMm(point.number(1))});
+                }
+                double area = 0;
+                for (std::size_t c = 0; c < corners.size(); ++c) {
+                    const Point a = corners[c], b = corners[(c + 1) % corners.size()];
+                    area += static_cast<double>(a.x) * static_cast<double>(b.y) - static_cast<double>(b.x) * static_cast<double>(a.y);
+                }
+                if (corners.size() >= 3 && std::abs(area) > largest) {
+                    largest = std::abs(area);
+                    pad.outline = corners;
+                }
+            }
+            if (pad.outline.size() >= 3) {
+                pad.shape = PadShape::Polygon;
+                Coord left = 0, right = 0, low = 0, high = 0;
+                for (Point p : pad.outline) left = std::min(left, p.x), right = std::max(right, p.x), low = std::min(low, p.y), high = std::max(high, p.y);
+                pad.width = right - left;
+                pad.height = high - low;
+            } else {
+                const Node* options = item.child("options");
+                const Node* anchor = options ? options->child("anchor") : nullptr;
+                pad.shape = anchor && anchor->value(0) == "circle" ? PadShape::Circle : PadShape::Rect;
+            }
         }
         footprint.pads.push_back(pad);
     }
@@ -1325,7 +1393,6 @@ void importKicadBoard(const std::string& text, Board& board, KicadProjectReport*
         return std::abs(sum) / 2;
     };
     std::sort(closed.begin(), closed.end(), [&](const auto& a, const auto& b) { return area(a) > area(b); });
-    if (closed.size() > 1) note("Cut-outs inside the board outline are drawn on Edge.Cuts, but the board is not cut there yet.");
 
     // Everything is moved so that the lower left corner of the board is the origin; Y is turned up.
     double minX = 1e300, maxY = -1e300;
@@ -1348,14 +1415,12 @@ void importKicadBoard(const std::string& text, Board& board, KicadProjectReport*
     } else {
         note("The board has no outline on Edge.Cuts.");
     }
-    // The rings inside the board are kept as drawings on Edge.Cuts.
+    // The rings inside the board are openings cut through it.
+    board.cutouts.clear();
     for (std::size_t ring = 1; ring < closed.size(); ++ring) {
-        FootprintGraphic cut;
-        cut.kind = FootprintGraphic::Kind::Polygon;
-        cut.layer = DrawLayer::Edge;
-        cut.width = fromMm(0.1);
-        for (Vec2 p : closed[ring]) cut.points.push_back(place(p));
-        board.drawings.push_back(cut);
+        std::vector<Point> cutout;
+        for (Vec2 p : closed[ring]) cutout.push_back(place(p));
+        if (cutout.size() >= 3) board.cutouts.push_back(cutout);
     }
 
     // What is drawn on the board outside the footprints, on every layer that is not copper: the

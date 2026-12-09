@@ -576,7 +576,13 @@ struct Server::Impl {
             keepouts.push_back({{"index", i}, {"layer", board.keepouts[i].layer < 0 ? std::string("all") : board.layerName(board.keepouts[i].layer)},
                                 {"outline", area}});
         }
-        return {{"name", board.name}, {"layers", layers}, {"outline", outline}, {"zones", zones}, {"keepouts", keepouts},
+        json cutouts = json::array();
+        for (std::size_t i = 0; i < board.cutouts.size(); ++i) {
+            json area = json::array();
+            for (Point p : board.cutouts[i]) area.push_back(mmPoint(p));
+            cutouts.push_back({{"index", i}, {"outline", area}});
+        }
+        return {{"name", board.name}, {"layers", layers}, {"outline", outline}, {"cutouts", cutouts}, {"zones", zones}, {"keepouts", keepouts},
                 {"rules", rulesJson()},
                 {"footprints", board.footprints.size()}, {"tracks", board.tracks.size()},
                 {"vias", board.vias.size()}, {"open_connections", openTotal}, {"nets", nets}};
@@ -934,7 +940,8 @@ struct Server::Impl {
                        {"items", {{"type", "object"},
                                   {"properties", {{"name", str("Pad name: the pin number, for example 1")},
                                                   {"type", {{"type", "string"}, {"enum", {"smd", "through_hole", "mechanical"}}}},
-                                                  {"shape", {{"type", "string"}, {"enum", {"rect", "circle", "oval", "roundrect"}}}},
+                                                  {"shape", {{"type", "string"}, {"enum", {"rect", "circle", "oval", "roundrect", "polygon"}}}},
+                                                  {"outline", {{"type", "array"}, {"description", "polygon: its corners [[x, y], ...] in mm around the middle of the pad, before it is turned; width and height become the box around them"}}},
                                                   {"corner_ratio", {{"type", "number"}, {"description", "roundrect: corner radius as a part of the shorter side, 0 to 0.5 (default 0.25)"}}},
                                                   {"x", num("mm")}, {"y", num("mm")},
                                                   {"width", num("mm")}, {"height", num("mm")},
@@ -976,9 +983,26 @@ struct Server::Impl {
                     pad.type = type == "through_hole" ? PadType::ThroughHole : type == "mechanical" ? PadType::Mechanical : PadType::Smd;
                     pad.shape = shape == "circle" ? PadShape::Circle : shape == "oval" ? PadShape::Oval : shape == "roundrect" ? PadShape::RoundRect : PadShape::Rect;
                     pad.cornerRatio = std::clamp(number(entry, "corner_ratio", 0.25), 0.0, 0.5);
+                    if (shape == "polygon") {
+                        if (!entry.contains("outline") || !entry["outline"].is_array() || entry["outline"].size() < 3) {
+                            throw ToolError("A polygon pad needs 'outline' with at least three corners");
+                        }
+                        Coord left = 0, right = 0, low = 0, high = 0;
+                        for (const json& corner : entry["outline"]) {
+                            if (!corner.is_array() || corner.size() != 2) throw ToolError("Each corner of 'outline' is [x, y]");
+                            const Point p = {fromMm(corner[0].get<double>()), fromMm(corner[1].get<double>())};
+                            pad.outline.push_back(p);
+                            left = std::min(left, p.x), right = std::max(right, p.x), low = std::min(low, p.y), high = std::max(high, p.y);
+                        }
+                        pad.shape = PadShape::Polygon;
+                        pad.width = right - left;
+                        pad.height = high - low;
+                    }
                     pad.offset = {fromMm(number(entry, "x")), fromMm(number(entry, "y"))};
-                    pad.width = length(entry, "width");
-                    pad.height = length(entry, "height");
+                    if (pad.shape != PadShape::Polygon) {
+                        pad.width = length(entry, "width");
+                        pad.height = length(entry, "height");
+                    }
                     pad.rotation = number(entry, "rotation", 0);
                     pad.drill = fromMm(std::max(0.0, number(entry, "drill", 0)));
                     if (pad.type != PadType::Smd && pad.drill <= 0) {
@@ -1496,6 +1520,48 @@ struct Server::Impl {
                 }
                 board.keepouts.push_back(keepout);
                 return summary()["keepouts"];
+            }});
+
+        add("cutout_add", {"Cut an opening through the board inside its outline: a slot, a window. Copper keeps the edge "
+                           "clearance from it; pours and the router go around it; it is in the outline file for the factory.",
+            {{"outline", {{"type", "array"}, {"description", "Corners of the opening [[x, y], ...] in mm, at least three"}}},
+             {"x", num("Or a rectangle: X of its lower left corner in mm")}, {"y", num("Y of its lower left corner")},
+             {"width", num("Width of the rectangle")}, {"height", num("Height of the rectangle")},
+             {"radius", num("Or a round opening: its radius, with x and y as its middle")}},
+            {}, true, [this](const json& args) {
+                std::vector<Point> cutout;
+                if (args.contains("outline") && args["outline"].is_array()) {
+                    for (const json& p : args["outline"]) {
+                        if (!p.is_array() || p.size() != 2 || !p[0].is_number() || !p[1].is_number()) throw ToolError("Every corner must be [x, y]");
+                        cutout.push_back({fromMm(p[0].get<double>()), fromMm(p[1].get<double>())});
+                    }
+                } else if (args.contains("radius")) {
+                    const double r = number(args, "radius"), cx = number(args, "x"), cy = number(args, "y");
+                    if (r <= 0) throw ToolError("'radius' must be more than 0");
+                    for (int i = 0; i < 48; ++i) {
+                        const double a = i * 2 * 3.14159265358979323846 / 48;
+                        cutout.push_back({fromMm(cx + r * std::cos(a)), fromMm(cy + r * std::sin(a))});
+                    }
+                } else if (args.contains("width") && args.contains("height")) {
+                    const Coord x = fromMm(number(args, "x")), y = fromMm(number(args, "y")), w = length(args, "width"), h = length(args, "height");
+                    cutout = {{x, y}, {x + w, y}, {x + w, y + h}, {x, y + h}};
+                }
+                if (cutout.size() < 3) throw ToolError("Give 'outline' with at least three corners, or x, y, width and height, or x, y and radius");
+                for (Point p : cutout) {
+                    if (board.outline.size() >= 3 && !insidePolygon(toVec(p), board.outline)) throw ToolError("The opening must lie inside the board outline");
+                }
+                board.cutouts.push_back(cutout);
+                return summary()["cutouts"];
+            }});
+
+        add("cutout_remove", {"Close an opening cut through the board, by its index in board_info.",
+            {{"index", num("Index of the opening")}}, {"index"}, true, [this](const json& args) {
+                const double index = number(args, "index");
+                if (index < 0 || index >= static_cast<double>(board.cutouts.size()) || index != std::floor(index)) {
+                    throw ToolError("There is no opening with that index. board_info lists them.");
+                }
+                board.cutouts.erase(board.cutouts.begin() + static_cast<std::ptrdiff_t>(index));
+                return summary()["cutouts"];
             }});
 
         add("keepout_remove", {"Remove a keepout area, by its index in board_info.",

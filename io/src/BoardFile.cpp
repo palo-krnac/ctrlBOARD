@@ -37,6 +37,7 @@ const char* name(PadShape shape) {
         case PadShape::Rect: return "rect";
         case PadShape::Oval: return "oval";
         case PadShape::RoundRect: return "roundrect";
+        case PadShape::Polygon: return "polygon";
     }
     return "rect";
 }
@@ -51,6 +52,7 @@ PadShape padShapeOf(const std::string& text) {
     if (text == "rect") return PadShape::Rect;
     if (text == "oval") return PadShape::Oval;
     if (text == "roundrect") return PadShape::RoundRect;
+    if (text == "polygon") return PadShape::Polygon;
     throw std::runtime_error("Unknown pad shape: " + text);
 }
 
@@ -189,6 +191,11 @@ json footprintJson(const Footprint& footprint, const Board* board, ModelTable* t
         if (pad.rotation != 0) entry["rotation"] = pad.rotation;
         if (pad.drill != 0) entry["drill"] = pad.drill;
         if (pad.shape == PadShape::RoundRect) entry["corner_ratio"] = pad.cornerRatio;
+        if (pad.opposite) entry["opposite"] = true;
+        if (pad.shape == PadShape::Polygon) {
+            entry["outline"] = json::array();
+            for (Point p : pad.outline) entry["outline"].push_back(json::array({p.x, p.y}));
+        }
         if (board && pad.net > 0) entry["net"] = board->nets[pad.net].name;
         pads.push_back(entry);
     }
@@ -242,6 +249,11 @@ Footprint footprintFrom(const json& j, Board* board, const ModelTable* table = n
         pad.rotation = entry.value("rotation", 0.0);
         pad.drill = entry.value("drill", Coord{0});
         pad.cornerRatio = entry.value("corner_ratio", 0.25);
+        pad.opposite = entry.value("opposite", false);
+        for (const json& p : entry.value("outline", json::array())) {
+            if (p.is_array() && p.size() == 2) pad.outline.push_back({p[0].get<Coord>(), p[1].get<Coord>()});
+        }
+        if (pad.shape == PadShape::Polygon && pad.outline.size() < 3) pad.shape = PadShape::Rect;
         if (board && entry.contains("net")) pad.net = board->addNet(entry["net"].get<std::string>());
         footprint.pads.push_back(pad);
     }
@@ -788,6 +800,14 @@ std::string writeBoard(const Board& board) {
             j["variants"].push_back({{"name", variant.name}, {"not_placed", variant.notPlaced}, {"values", variant.values}});
         }
     }
+    if (!board.cutouts.empty()) {
+        j["cutouts"] = json::array();
+        for (const std::vector<Point>& cutout : board.cutouts) {
+            json corners = json::array();
+            for (Point p : cutout) corners.push_back(point(p));
+            j["cutouts"].push_back(corners);
+        }
+    }
     if (!board.keepouts.empty()) {
         j["keepouts"] = json::array();
         for (const Keepout& keepout : board.keepouts) {
@@ -933,6 +953,11 @@ Board readBoard(const std::string& text) {
             for (const json& reference : entry.value("not_placed", json::array())) variant.notPlaced.insert(reference.get<std::string>());
             for (const auto& [reference, value] : entry.value("values", json::object()).items()) variant.values[reference] = value.get<std::string>();
             if (!variant.name.empty() && board.findVariant(variant.name) < 0) board.variants.push_back(variant);
+        }
+        for (const json& corners : j.value("cutouts", json::array())) {
+            std::vector<Point> cutout;
+            for (const json& p : corners) cutout.push_back(toPoint(p));
+            if (cutout.size() >= 3) board.cutouts.push_back(cutout);
         }
         for (const json& k : j.value("keepouts", json::array())) {
             Keepout keepout;

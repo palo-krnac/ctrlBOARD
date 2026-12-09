@@ -71,6 +71,10 @@ public:
         const double angle = padRotation(footprint, pad);
         const double radians = angle * 3.14159265358979323846 / 180.0;
 
+        if (pad.shape == PadShape::Polygon && pad.outline.size() >= 3) {
+            region(padCorners(footprint, pad, grow));
+            return;
+        }
         if (pad.shape == PadShape::Circle || (pad.shape == PadShape::Oval && w == h)) {
             circle(centre, std::min(w, h));
             return;
@@ -245,7 +249,7 @@ std::map<std::string, std::string> fabricationFiles(const Board& board, const st
         for (const Footprint& footprint : board.footprints) {
             for (const Pad& pad : footprint.pads) {
                 const bool surfaceMount = pad.type == PadType::Smd;
-                const bool onThisSide = surfaceMount ? (footprint.side == Side::Front) == front : true;
+                const bool onThisSide = surfaceMount ? ((footprint.side == Side::Front) != pad.opposite) == front : true;
                 if (!onThisSide) {
                     continue;
                 }
@@ -313,6 +317,11 @@ std::map<std::string, std::string> fabricationFiles(const Board& board, const st
     Gerber outline("Profile,NP", false);
     for (std::size_t i = 0; i < board.outline.size() && board.outline.size() >= 3; ++i) {
         outline.line(board.outline[i], board.outline[(i + 1) % board.outline.size()], kOutlineWidth);
+    }
+    for (const std::vector<Point>& cutout : board.cutouts) {
+        for (std::size_t i = 0; i < cutout.size() && cutout.size() >= 3; ++i) {
+            outline.line(cutout[i], cutout[(i + 1) % cutout.size()], kOutlineWidth);
+        }
     }
     files[name + "-Edge_Cuts.gbr"] = outline.text();
 

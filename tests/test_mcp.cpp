@@ -848,10 +848,42 @@ TEST_CASE("Thermal reliefs, keepout areas and teardrops are set through the serv
     REQUIRE(call(server, "teardrops_remove", json::object())["removed"].get<int>() >= 1);
     call(server, "track_add", {{"net", "SIG"}, {"layer", "F.Cu"}, {"points", {{15, 5}, {15, 8}}}, {"width", 0.2}});
     REQUIRE(call(server, "board_info")["tracks"] == 2);
+    // An opening cut through the board: copper keeps the edge clearance from it, a pour goes around it,
+    // the factory gets it in the outline file.
+    {
+        call(server, "unroute", {{"locked", true}});
+        const json openings = call(server, "cutout_add", {{"x", 12}, {"y", 9}, {"width", 4}, {"height", 2}});
+        REQUIRE(openings.size() == 1);
+        callExpectingToolError(server, "cutout_add", {{"x", -50}, {"y", 9}, {"width", 4}, {"height", 2}});
+        const auto countOf = [&](const char* kind) {
+            int n = 0;
+            const json result = call(server, "drc_check");
+            for (const json& violation : result["violations"]) n += violation["type"] == kind;
+            return n;
+        };
+        const int before = countOf("edge_clearance");
+        call(server, "track_add", {{"net", "SIG"}, {"layer", "F.Cu"}, {"points", {{11.9, 8.5}, {11.9, 11.5}}}, {"width", 0.2}});
+        REQUIRE(countOf("edge_clearance") == before + 1);
+        call(server, "track_add", {{"net", "SIG"}, {"layer", "F.Cu"}, {"points", {{13, 10}, {15, 10}}}, {"width", 0.2}});
+        REQUIRE(countOf("outside_board") == 1);
+        call(server, "unroute");
+        const json fabricated = call(server, "export_fabrication", {{"folder", folder.file("cut-fab")}});
+        std::string edge;
+        for (const json& file : fabricated["files"]) {
+            if (file.get<std::string>().find("Edge_Cuts") != std::string::npos) edge = file.get<std::string>();
+        }
+        std::ifstream cuts(folder.file("cut-fab") + "/" + edge);
+        std::stringstream content;
+        content << cuts.rdbuf();
+        REQUIRE(content.str().find("X12000000Y9000000") != std::string::npos);
+        REQUIRE(call(server, "render_svg")["svg"].get<std::string>().find("class=\"cutout\"") != std::string::npos);
+        REQUIRE(call(server, "cutout_remove", {{"index", 0}}).empty());
+    }
+
     // A locked track and a locked via stay when the board is unrouted, until that is asked for too.
     call(server, "track_add", {{"net", "SIG"}, {"layer", "F.Cu"}, {"points", {{15, 8}, {18, 8}}}, {"width", 0.2}, {"locked", true}});
     call(server, "via_add", {{"net", "SIG"}, {"x", 18}, {"y", 8}, {"locked", true}});
-    REQUIRE(call(server, "unroute")["removed"] == 2);
+    REQUIRE(call(server, "unroute")["removed"] == 0);
     REQUIRE(call(server, "board_info")["tracks"] == 1);
     REQUIRE(call(server, "unroute", {{"locked", true}})["removed"] == 2);
 }

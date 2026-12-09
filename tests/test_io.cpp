@@ -19,6 +19,48 @@
 using namespace ctrlboard::core;
 using namespace ctrlboard;
 
+TEST_CASE("Pads that are no box come from KiCad with their outline") {
+    const Footprint footprint = io::importKicadFootprint(R"((footprint "Shapes" (layer "F.Cu")
+      (pad "1" smd roundrect (at 0 0) (size 2 1) (layers "F.Cu" "F.Paste" "F.Mask") (roundrect_rratio 0) (chamfer_ratio 0.25) (chamfer top_left))
+      (pad "2" smd trapezoid (at 5 0) (size 2 1) (rect_delta 0 0.5) (layers "F.Cu"))
+      (pad "3" smd custom (at 10 0) (size 0.5 0.5) (layers "F.Cu") (options (clearance outline) (anchor rect))
+        (primitives (gr_poly (pts (xy -1 -1) (xy 1 -1) (xy 0 1)) (width 0) (fill yes))))
+      (pad "4" smd rect (at 15 0) (size 2 1) (layers "B.Cu" "B.Paste" "B.Mask"))
+    ))");
+    REQUIRE(footprint.pads.size() == 4);
+    // The cut corner is the upper left: KiCad's top is up here.
+    const Pad& cut = footprint.pads[0];
+    REQUIRE(cut.shape == PadShape::Polygon);
+    REQUIRE(cut.outline.size() == 5);
+    REQUIRE(std::find(cut.outline.begin(), cut.outline.end(), Point{-fromMm(1), fromMm(0.5)}) == cut.outline.end());
+    REQUIRE(std::find(cut.outline.begin(), cut.outline.end(), Point{-fromMm(0.75), fromMm(0.5)}) != cut.outline.end());
+    REQUIRE(std::find(cut.outline.begin(), cut.outline.end(), Point{fromMm(1), fromMm(0.5)}) != cut.outline.end());
+    REQUIRE(footprint.pads[1].shape == PadShape::Polygon);
+    REQUIRE(footprint.pads[1].outline.size() == 4);
+    REQUIRE(footprint.pads[2].shape == PadShape::Polygon);
+    REQUIRE(footprint.pads[2].width == fromMm(2));  // the box around the triangle
+    REQUIRE(std::find(footprint.pads[2].outline.begin(), footprint.pads[2].outline.end(), Point{0, -fromMm(1)}) != footprint.pads[2].outline.end());
+    REQUIRE(footprint.pads[3].opposite);  // on the far side of its footprint: kept
+
+    // The file keeps them, and the factory gets the outline and the far pad on the other side.
+    Board board;
+    board.setRectangularOutline(fromMm(30), fromMm(20));
+    Footprint placed = footprint;
+    placed.reference = "J1";
+    placed.position = {fromMm(5), fromMm(10)};
+    board.footprints.push_back(placed);
+    const Board loaded = io::readBoard(io::writeBoard(board));
+    REQUIRE(loaded.footprints[0].pads[0].outline == cut.outline);
+    REQUIRE(loaded.footprints[0].pads[3].opposite);
+    const std::map<std::string, std::string> files = io::fabricationFiles(loaded, "shapes");
+    const std::string& front = files.at("shapes-F_Cu.gbr");
+    const std::string& back = files.at("shapes-B_Cu.gbr");
+    REQUIRE(front.find("G36*") != std::string::npos);   // outlines as filled regions
+    REQUIRE(back.find("X20000000Y10000000D03*") != std::string::npos);
+    REQUIRE(front.find("X20000000Y10000000D03*") == std::string::npos);
+    REQUIRE(files.at("shapes-B_Mask.gbr").find("X20000000Y10000000D03*") != std::string::npos);
+}
+
 TEST_CASE("A board survives saving and loading") {
     Board board;
     board.name = "demo";
@@ -422,12 +464,14 @@ TEST_CASE("A whole KiCad project comes over: the schematic with its sheets and t
     CHECK(padPosition(back, back.pads[0]) == Point{fromMm(20.8), fromMm(10)});
     CHECK(back.graphics.size() >= 1);
     // Every layer comes over. What is drawn on the board itself: a text on the silkscreen, a
-    // line and a frame on user layers, and the hole in the outline as a ring on Edge.Cuts.
+    // line and a frame on user layers. The hole in the outline is an opening cut through the board.
     std::map<std::string, int> drawn;
     for (const FootprintGraphic& graphic : board.drawings) ++drawn[drawLayerName(graphic.layer, graphic.back)];
     CHECK(drawn["F.SilkS"] == 1);
     CHECK(drawn["Dwgs.User"] == 2);  // KiCad's numbered user layers are drawings too
-    CHECK(drawn["Edge.Cuts"] == 1);
+    CHECK(drawn["Edge.Cuts"] == 0);
+    REQUIRE(board.cutouts.size() == 1);
+    CHECK(board.cutouts[0].size() >= 4);
     const auto logo = std::find_if(board.drawings.begin(), board.drawings.end(), [](const FootprintGraphic& g) { return g.kind == FootprintGraphic::Kind::Text; });
     REQUIRE(logo != board.drawings.end());
     CHECK(logo->text == "LOGO");

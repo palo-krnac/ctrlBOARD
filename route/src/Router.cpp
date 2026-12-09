@@ -354,6 +354,28 @@ private:
             }
             mark(m_via.data(), hole, holeGap + halfVia + kSlack, kHard);
         }
+        // The openings cut through the board: nothing inside, and the edge clearance around them.
+        for (const std::vector<Point>& cutout : m_board.cutouts) {
+            if (cutout.size() < 3) {
+                continue;
+            }
+            const double edgeGap = static_cast<double>(m_board.rules.edgeClearance);
+            for (int cell = 0; cell < m_cells; ++cell) {
+                if (m_inside[cell] && core::insidePolygon({cellX(cell % m_width), cellY(cell / m_width)}, cutout)) {
+                    m_via[cell] = kHard;
+                    for (int layer = 0; layer < m_layers; ++layer) {
+                        m_track[static_cast<std::size_t>(layer) * m_cells + cell] = kHard;
+                    }
+                }
+            }
+            for (std::size_t i = 0; i < cutout.size(); ++i) {
+                const Shape side = Shape::capsule(core::toVec(cutout[i]), core::toVec(cutout[(i + 1) % cutout.size()]), 0);
+                for (int layer = 0; layer < m_layers; ++layer) {
+                    mark(&m_track[static_cast<std::size_t>(layer) * m_cells], side, widened(edgeGap + halfTrack), kHard);
+                }
+                mark(m_via.data(), side, edgeGap + halfVia + kSlack, kHard);
+            }
+        }
         // Areas the user keeps free of copper.
         for (const core::Keepout& keepout : m_board.keepouts) {
             if (keepout.outline.size() < 3) {
