@@ -270,6 +270,8 @@ bool editSymbol(QWidget* parent, ctrlboard::mcp::Session& session, Schematic& sh
     auto* pinNumbers = new QCheckBox(tr("Write the numbers of the pins"), &window.dialog);
     pinNumbers->setObjectName(QStringLiteral("pinNumbers"));
     pinNumbers->setChecked(!part.symbol.hidePinNumbers);
+    auto* nameOffset = length(&window.dialog, "pinNameOffset", part.symbol.pinNameOffset, 0, 20);
+    nameOffset->setSingleStep(0.1);
     auto* referenceUp = new QCheckBox(tr("Reference written upwards"), &window.dialog);
     referenceUp->setObjectName(QStringLiteral("referenceUpright"));
     referenceUp->setChecked(part.referenceUpright);
@@ -302,6 +304,7 @@ bool editSymbol(QWidget* parent, ctrlboard::mcp::Session& session, Schematic& sh
     textPage->addRow(reset);
     textPage->addRow(pinNames);
     textPage->addRow(pinNumbers);
+    textPage->addRow(tr("Pin names start inside the body by"), nameOffset);
 
     // Preview
     QFormLayout* previewPage = window.page(tr("Preview"));
@@ -359,6 +362,7 @@ bool editSymbol(QWidget* parent, ctrlboard::mcp::Session& session, Schematic& sh
     changed.hideValue = !showValue->isChecked();
     changed.symbol.hidePinNames = !pinNames->isChecked();
     changed.symbol.hidePinNumbers = !pinNumbers->isChecked();
+    changed.symbol.pinNameOffset = fromMm(nameOffset->value());
     changed.valueUpright = valueUp->isChecked();
     changed.valueShift = {fromMm(valueX->value()), fromMm(valueY->value())};
     changed.fields = fieldsOf(fields);

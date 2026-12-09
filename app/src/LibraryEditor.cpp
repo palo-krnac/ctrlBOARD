@@ -19,6 +19,7 @@
 #include <QLineEdit>
 #include <QTreeWidget>
 #include <QCheckBox>
+#include <QSignalBlocker>
 #include <QMessageBox>
 #include <QMouseEvent>
 #include <QPainter>
@@ -260,6 +261,20 @@ LibraryEditor::LibraryEditor(ctrlboard::mcp::Session& session, QWidget* parent) 
     form->addRow(m_heightLabel, m_model);
     form->addRow(m_modelButtons);
     form->addRow(m_prefixLabel, m_prefix);
+    m_pinNames = new QCheckBox(tr("Write the names of the pins"), right);
+    m_pinNames->setObjectName(QStringLiteral("pinNames"));
+    m_pinNumbers = new QCheckBox(tr("Write the numbers of the pins"), right);
+    m_pinNumbers->setObjectName(QStringLiteral("pinNumbers"));
+    m_pinNameOffset = new QDoubleSpinBox(right);
+    m_pinNameOffset->setObjectName(QStringLiteral("pinNameOffset"));
+    m_pinNameOffset->setRange(0, 20);
+    m_pinNameOffset->setDecimals(2);
+    m_pinNameOffset->setSingleStep(0.1);
+    m_pinNameOffset->setSuffix(QStringLiteral(" mm"));
+    m_pinNameOffsetLabel = new QLabel(tr("Pin names start inside the body by"), right);
+    form->addRow(m_pinNames);
+    form->addRow(m_pinNumbers);
+    form->addRow(m_pinNameOffsetLabel, m_pinNameOffset);
     m_chooseFootprint = new QPushButton(tr("Choose..."), right);
     auto* footprintRow = new QHBoxLayout;
     footprintRow->addWidget(m_symbolFootprint, 1);
@@ -366,6 +381,9 @@ LibraryEditor::LibraryEditor(ctrlboard::mcp::Session& session, QWidget* parent) 
         connect(field, &QLineEdit::textEdited, this, edited);
     }
     connect(m_rows, &QTableWidget::itemChanged, this, edited);
+    connect(m_pinNames, &QCheckBox::clicked, this, edited);
+    connect(m_pinNumbers, &QCheckBox::clicked, this, edited);
+    connect(m_pinNameOffset, &QDoubleSpinBox::valueChanged, this, edited);
     connect(m_graphics, &QTableWidget::itemChanged, this, edited);
     connect(m_fields, &QTableWidget::itemChanged, this, [this, edited] {
         if (m_loading) {
@@ -416,7 +434,7 @@ void LibraryEditor::setKind(Kind kind) {
     for (QWidget* widget : std::initializer_list<QWidget*>{m_heightLabel, m_model, m_modelButtons}) {
         widget->setVisible(!symbol);
     }
-    for (QWidget* widget : std::initializer_list<QWidget*>{m_prefixLabel, m_prefix, m_footprintLabel, m_symbolFootprint, m_chooseFootprint,
+    for (QWidget* widget : std::initializer_list<QWidget*>{m_prefixLabel, m_prefix, m_pinNames, m_pinNumbers, m_pinNameOffsetLabel, m_pinNameOffset, m_footprintLabel, m_symbolFootprint, m_chooseFootprint,
                                                            m_partState, m_valueLabel, m_value, m_unitShownLabel, m_unitShown}) {
         widget->setVisible(symbol);
     }
@@ -701,6 +719,12 @@ void LibraryEditor::loadPart() {
     } else {
         m_name->setText(QString::fromStdString(m_symbol.name));
         m_prefix->setText(QString::fromStdString(m_symbol.prefix));
+        m_pinNames->setChecked(!m_symbol.hidePinNames);
+        m_pinNumbers->setChecked(!m_symbol.hidePinNumbers);
+        {
+            const QSignalBlocker quiet(m_pinNameOffset);  // filling the field is no change of the part
+            m_pinNameOffset->setValue(toMm(m_symbol.pinNameOffset));
+        }
         m_symbolFootprint->setText(QString::fromStdString(m_symbol.footprint));
         m_value->setText(QString::fromStdString(m_symbol.value));
     }
@@ -872,6 +896,9 @@ void LibraryEditor::readTables() {
     } else {
         m_symbol.name = m_name->text().trimmed().toStdString();
         m_symbol.prefix = m_prefix->text().trimmed().toStdString();
+        m_symbol.hidePinNames = !m_pinNames->isChecked();
+        m_symbol.hidePinNumbers = !m_pinNumbers->isChecked();
+        m_symbol.pinNameOffset = fromMm(m_pinNameOffset->value());
         m_symbol.footprint = m_symbolFootprint->text().trimmed().toStdString();
         m_symbol.value = m_value->text().trimmed().toStdString();
         m_symbol.fields = fields;

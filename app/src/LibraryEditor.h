@@ -9,6 +9,7 @@
 #include "ctrlboard/mcp/Session.h"
 
 class QComboBox;
+class QCheckBox;
 class QDoubleSpinBox;
 class QLabel;
 class QLineEdit;
@@ -119,6 +120,10 @@ private:
     QLabel* m_model = nullptr;
     QWidget* m_modelButtons = nullptr;
     QLineEdit* m_prefix = nullptr;
+    QCheckBox* m_pinNames = nullptr;         // the names and the numbers of the pins are written
+    QCheckBox* m_pinNumbers = nullptr;
+    QDoubleSpinBox* m_pinNameOffset = nullptr;
+    QLabel* m_pinNameOffsetLabel = nullptr;
     QLineEdit* m_symbolFootprint = nullptr;
     QLineEdit* m_value = nullptr;
     QLabel* m_heightLabel = nullptr;

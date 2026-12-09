@@ -68,6 +68,8 @@ struct SymbolDef {
     int units = 1;
     // The names and the numbers of the pins need not be written (a resistor, a small diode).
     bool hidePinNames = false, hidePinNumbers = false;
+    // How far inside the body, from the end of the pin line, the names of the pins start.
+    Coord pinNameOffset = 600'000;
     std::vector<SymbolPin> pins;
     std::vector<SymbolGraphic> graphics;
 };

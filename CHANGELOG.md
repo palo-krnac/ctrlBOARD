@@ -4,6 +4,10 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ## Nevydané
 
+- Doska → Otočenia pri osadzovaní: tabuľka opráv otočenia podľa púzdra sa upravuje v okne (V-03).
+- Značka: zapnutie názvov a čísel vývodov a odsadenie názvov od okraja tela sa nastavuje aj v editore
+  knižnice; odsadenie sa preberá z KiCadu (S-02).
+- Pravidlá dosky: profily AISLER pre dvojvrstvovú dosku s povrchom HASL a ENIG (C-04).
 - Skupiny: Úpravy → Zoskupiť (Ctrl+G) spojí vybrané súčiastky – kliknutie na jednu vyberie všetky, hýbu,
   otáčajú a mažú sa spolu; Zrušiť skupinu (Ctrl+Shift+G). Kóta na vrstve je skupina svojich čiar a čísla:
   posúva a maže sa celá. Cez MCP `footprint_group` (D-11, D-12).

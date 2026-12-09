@@ -315,6 +315,7 @@ json symbolDefJson(const SymbolDef& symbol) {
     if (symbol.units > 1) result["units"] = symbol.units;
     if (symbol.hidePinNames) result["hide_pin_names"] = true;
     if (symbol.hidePinNumbers) result["hide_pin_numbers"] = true;
+    if (symbol.pinNameOffset != 600'000) result["pin_name_offset"] = symbol.pinNameOffset;
     return result;
 }
 
@@ -328,6 +329,7 @@ SymbolDef symbolDefFrom(const json& j) {
     symbol.units = std::max(1, j.value("units", 1));
     symbol.hidePinNames = j.value("hide_pin_names", false);
     symbol.hidePinNumbers = j.value("hide_pin_numbers", false);
+    symbol.pinNameOffset = j.value("pin_name_offset", Coord{600'000});
     if (j.contains("fields")) symbol.fields = j["fields"].get<std::map<std::string, std::string>>();
     for (const json& entry : j.value("pins", json::array())) {
         SymbolPin pin;
