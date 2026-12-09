@@ -316,6 +316,45 @@ std::vector<std::pair<Point, Point>> placedTextStrokes(const PlacedGraphic& plac
                        placed.rotation, placed.back);
 }
 
+const std::vector<RuleProfile>& ruleProfiles() {
+    static const std::vector<RuleProfile> profiles = {
+        // jlcpcb.com/capabilities/pcb-capabilities, December 2026, 1 oz copper: track and gap 0.10 mm,
+        // via-to-via 0.2 mm, copper to a routed edge 0.2 mm, copper to a hole without copper 0.2 mm,
+        // silkscreen to pad 0.15 mm, mask opening as large as the pad. Vias and rings are the
+        // preferred sizes (hole 0.2 mm, ring 0.15 mm), not the smallest at extra cost.
+        {"jlcpcb", "JLCPCB", "jlcpcb.com/capabilities/pcb-capabilities (12/2026), 1 oz copper, preferred via sizes",
+         fromMm(0.10), fromMm(0.10), fromMm(0.50), fromMm(0.20), fromMm(0.15), fromMm(0.20), fromMm(0.20), fromMm(0.20), fromMm(0.20), fromMm(0.15), 0},
+        // pcbway.com/pcb_prototype/PCB_Manufacturing_tolerances.html and capabilities, 1 oz copper,
+        // normal values: track and gap 0.12 mm, copper to the outline 0.3 mm, copper to a hole without
+        // copper 0.2 mm, ring 0.15 mm, drill 0.2 mm without extra charge, via hole to hole 11 mil.
+        {"pcbway", "PCBWay", "pcbway.com manufacturing tolerances and capabilities (12/2026), 1 oz copper, normal values",
+         fromMm(0.12), fromMm(0.12), fromMm(0.50), fromMm(0.20), fromMm(0.15), fromMm(0.20), fromMm(0.28), fromMm(0.20), fromMm(0.30), fromMm(0.15), fromMm(0.05)},
+    };
+    return profiles;
+}
+
+bool applyRuleProfile(Rules& rules, const std::string& id) {
+    for (const RuleProfile& profile : ruleProfiles()) {
+        if (profile.id != id) continue;
+        rules.clearance = profile.clearance;
+        rules.minTrackWidth = profile.minTrackWidth;
+        rules.minViaDiameter = profile.minViaDiameter;
+        rules.minViaDrill = profile.minViaDrill;
+        rules.minAnnularRing = profile.minAnnularRing;
+        rules.minHole = profile.minHole;
+        rules.holeToHole = profile.holeToHole;
+        rules.holeClearance = profile.holeClearance;
+        rules.edgeClearance = profile.edgeClearance;
+        rules.silkClearance = profile.silkClearance;
+        rules.maskExpansion = profile.maskExpansion;
+        rules.trackWidth = std::max(rules.trackWidth, profile.minTrackWidth);
+        rules.viaDrill = std::max(rules.viaDrill, profile.minViaDrill);
+        rules.viaDiameter = std::max({rules.viaDiameter, profile.minViaDiameter, rules.viaDrill + 2 * profile.minAnnularRing});
+        return true;
+    }
+    return false;
+}
+
 std::vector<FootprintGraphic> dimensionDrawings(Point a, Point b, Coord offset, DrawLayer layer, bool back, Coord textSize) {
     const double dx = static_cast<double>(b.x - a.x), dy = static_cast<double>(b.y - a.y), length = std::hypot(dx, dy);
     if (length <= 0) {

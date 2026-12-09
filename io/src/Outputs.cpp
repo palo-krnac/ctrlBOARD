@@ -3,6 +3,8 @@
 #include "ctrlboard/core/SchEdit.h"
 
 #include <algorithm>
+#include <cstdint>
+#include <array>
 #include <cctype>
 #include <cmath>
 #include <cstdio>
@@ -837,7 +839,7 @@ std::string placementPos(const Board& board, Side side) {
         if (part->side != side) {
             continue;
         }
-        double rotation = std::fmod(part->rotation, 360.0);
+        double rotation = std::fmod(placementRotation(*part), 360.0);
         if (rotation < 0) {
             rotation += 360.0;
         }
@@ -853,6 +855,139 @@ std::string placementPos(const Board& board, Side side) {
     return out.str();
 }
 
+double placementRotation(const Footprint& footprint) {
+    double rotation = footprint.rotation;
+    const auto correction = footprint.fields.find("placement_rotation");
+    if (correction != footprint.fields.end()) {
+        try {
+            rotation += std::stod(correction->second);
+        } catch (const std::exception&) {
+            // not a number: no correction
+        }
+    }
+    rotation = std::fmod(rotation, 360.0);
+    return rotation < 0 ? rotation + 360.0 : rotation;
+}
+
+std::string ipcD356(const Board& board) {
+    // Net names longer than the 14 places of the format get short names, listed at the top.
+    std::map<int, std::string> shortName;
+    std::ostringstream names;
+    int aliases = 0;
+    const auto netName = [&](int net) -> std::string {
+        if (net <= 0 || net >= static_cast<int>(board.nets.size())) return "N/C";
+        const auto known = shortName.find(net);
+        if (known != shortName.end()) return known->second;
+        std::string name = board.nets[static_cast<std::size_t>(net)].name;
+        if (name.size() > 14) {
+            char alias[16];
+            std::snprintf(alias, sizeof alias, "NNAME%05d", ++aliases);
+            names << "P  " << alias << " " << name << "\n";
+            name = alias;
+        }
+        return shortName[net] = name;
+    };
+    const auto field = [](std::string text, std::size_t width) {
+        text.resize(width, ' ');
+        return text;
+    };
+    const auto micro = [](Coord value) { return static_cast<long long>(std::llround(static_cast<double>(value) / 1000.0)); };
+    std::ostringstream records;
+    const auto record = [&](bool hole, int net, const std::string& reference, const std::string& pin, Coord drill, bool plated, int access, Point at,
+                            Coord width, Coord height, double rotation) {
+        char line[96];
+        std::string holePart = "         ";  // no hole: the places stay empty
+        if (hole) {
+            char text[16];
+            std::snprintf(text, sizeof text, "D%04lld%cA%02d", std::min(9999LL, micro(drill)), plated ? 'P' : 'U', access);
+            holePart = text;
+        } else {
+            char text[16];
+            std::snprintf(text, sizeof text, "      A%02d", access);
+            holePart = text;
+        }
+        std::snprintf(line, sizeof line, "%s%s   %s-%s %sX%+07lldY%+07lldX%04lldY%04lldR%03d S0", hole ? "317" : "327", field(netName(net), 14).c_str(),
+                      field(reference, 6).c_str(), field(pin, 4).c_str(), holePart.c_str(), micro(at.x), micro(at.y), std::min(9999LL, micro(width)),
+                      std::min(9999LL, micro(height)), static_cast<int>(std::llround(rotation)) % 360);
+        records << line << "\n";
+    };
+    for (const Footprint& footprint : board.footprints) {
+        for (const Pad& pad : footprint.pads) {
+            if (pad.type == PadType::Mechanical) continue;
+            const bool hole = pad.type == PadType::ThroughHole;
+            const int layer = padLayer(board, footprint, pad);
+            record(hole, pad.net, footprint.reference, pad.name, pad.drill, true, hole ? 0 : layer == 0 ? 1 : board.copperLayers, padPosition(footprint, pad),
+                   pad.width, pad.height, padRotation(footprint, pad));
+        }
+    }
+    for (const Via& via : board.vias) {
+        record(true, via.net, "VIA", "", via.drill, true, 0, via.position, via.diameter, 0, 0);
+    }
+    std::ostringstream out;
+    out << "C  IPC-D-356 netlist of " << board.name << ", written by ctrlBOARD\n"
+        << "P  JOB " << board.name << "\n"
+        << "P  CODE 00\n"
+        << "P  UNITS CUST 1\n"   // millimetres, 0.001 mm
+        << "P  DIM   N\n"
+        << names.str() << records.str() << "999\n";
+    return out.str();
+}
+
+std::string zipArchive(const std::map<std::string, std::string>& files) {
+    // CRC-32 as ZIP wants it.
+    static const auto table = [] {
+        std::array<std::uint32_t, 256> made{};
+        for (std::uint32_t i = 0; i < 256; ++i) {
+            std::uint32_t c = i;
+            for (int k = 0; k < 8; ++k) c = (c & 1) ? 0xEDB88320u ^ (c >> 1) : c >> 1;
+            made[i] = c;
+        }
+        return made;
+    }();
+    const auto crc = [&](const std::string& data) {
+        std::uint32_t c = 0xFFFFFFFFu;
+        for (unsigned char byte : data) c = table[(c ^ byte) & 0xFF] ^ (c >> 8);
+        return c ^ 0xFFFFFFFFu;
+    };
+    std::string out, directory;
+    const auto put16 = [](std::string& to, std::uint32_t value) {
+        to.push_back(static_cast<char>(value & 0xFF));
+        to.push_back(static_cast<char>((value >> 8) & 0xFF));
+    };
+    const auto put32 = [&](std::string& to, std::uint32_t value) {
+        put16(to, value & 0xFFFF);
+        put16(to, value >> 16);
+    };
+    std::uint32_t count = 0;
+    for (const auto& [name, content] : files) {
+        const std::uint32_t sum = crc(content), size = static_cast<std::uint32_t>(content.size()), at = static_cast<std::uint32_t>(out.size());
+        // The header of the file, then the file as it is.
+        put32(out, 0x04034b50);
+        put16(out, 20); put16(out, 0); put16(out, 0);      // version, flags, stored
+        put16(out, 0); put16(out, 0x21);                    // time 00:00, date 1980-01-01
+        put32(out, sum); put32(out, size); put32(out, size);
+        put16(out, static_cast<std::uint32_t>(name.size())); put16(out, 0);
+        out += name;
+        out += content;
+        put32(directory, 0x02014b50);
+        put16(directory, 20); put16(directory, 20); put16(directory, 0); put16(directory, 0);
+        put16(directory, 0); put16(directory, 0x21);
+        put32(directory, sum); put32(directory, size); put32(directory, size);
+        put16(directory, static_cast<std::uint32_t>(name.size())); put16(directory, 0); put16(directory, 0);
+        put16(directory, 0); put16(directory, 0); put32(directory, 0);
+        put32(directory, at);
+        directory += name;
+        ++count;
+    }
+    const std::uint32_t start = static_cast<std::uint32_t>(out.size());
+    out += directory;
+    put32(out, 0x06054b50);
+    put16(out, 0); put16(out, 0); put16(out, count); put16(out, count);
+    put32(out, static_cast<std::uint32_t>(directory.size())); put32(out, start);
+    put16(out, 0);
+    return out;
+}
+
 std::string placementCsv(const Board& board) {
     const std::vector<const Footprint*> parts = placedParts(board);
     std::ostringstream out;
@@ -860,7 +995,7 @@ std::string placementCsv(const Board& board) {
     for (const Footprint* part : parts) {
         out << csv(part->reference) << ',' << csv(part->value) << ',' << csv(part->name) << ','
             << number(toMm(part->position.x)) << ',' << number(toMm(part->position.y)) << ','
-            << number(part->rotation) << ',' << (part->side == Side::Front ? "front" : "back") << '\n';
+            << number(placementRotation(*part)) << ',' << (part->side == Side::Front ? "front" : "back") << '\n';
     }
     return out.str();
 }

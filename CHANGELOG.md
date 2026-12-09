@@ -4,6 +4,15 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ## Nevydané
 
+- Výrobné súbory obsahujú netlist IPC-D-356 na elektrický test (`.ipc`) a všetko zbalené v jednom ZIP-e
+  pre výrobcu (v okne vždy, cez MCP s `zip: true`) (V-05).
+- Otočenie v osadzovacích súboroch sa dá opraviť poľom súčiastky `placement_rotation` (V-03, časť).
+- Pravidlá dosky: limity výrobcu jedným výberom – JLCPCB a PCBWay (`rules_set profile`); hodnoty sú z ich
+  stránok z decembra 2026 pre 1 oz meď, na bezpečnej strane (C-04).
+- Nález kontroly pravidiel sa dá označiť ako „v poriadku“ (pravé tlačidlo v zozname Problémy, `drc_exclude`):
+  viac sa nehlási, kým sa vylúčenia nezrušia (C-01).
+- Nová kontrola `missing_mpn`: osádzaná súčiastka bez čísla dielu výrobcu; predvolene vypnutá (C-05).
+- Zväčšenie otvoru masky a zmenšenie otvoru pasty sú v pravidlách dosky (`mask_expansion`, `paste_shrink`) (V-06).
 - Kóta na vrstve dosky (Doska → Pridať kótu na vrstvu, `drawing_dimension`): vynášacie čiary, kótovacia
   čiara so šípkami a dĺžka v mm; ide do výrobných súborov ako každá kresba (D-12).
 - Texty a kresby dosky mimo púzdier (Doska → Pridať text alebo kresbu, `drawing_add`, `drawing_list`,

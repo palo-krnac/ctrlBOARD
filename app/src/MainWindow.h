@@ -35,6 +35,9 @@ public:
     void restoreWindow();
     // The window of a drawing or a text of the board itself: a new one, or the one with this index.
     void editBoardDrawing(int index = -1);
+    // The finding in this row of the Problems list is in order: the rule check leaves it out from now on.
+    void excludeFinding(int row);
+    void checkRules();
     void setUnits(const QString& units);
     QString units() const { return m_units; }
     QLabel* positionLabel() const { return m_position; }
@@ -83,7 +86,6 @@ private:
     void editAppearance();
     void autoroute();
     void unrouteAll();
-    void checkRules();
     void exportFabrication();
     void editVariants();
     void exportPdf();
@@ -158,6 +160,7 @@ private:
     QTreeWidget* m_nets = nullptr;
     QListWidget* m_problems = nullptr;
     std::vector<ctrlboard::core::Point> m_problemPlaces;
+    std::vector<std::string> m_problemTypes;  // of the findings of the rule check, row by row
 
     QLabel* m_propertyTitle = nullptr;
     QLineEdit* m_value = nullptr;

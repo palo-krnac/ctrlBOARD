@@ -597,7 +597,8 @@ struct Server::Impl {
                       {"min_via_diameter", toMm(r.minViaDiameter)}, {"min_annular_ring", toMm(r.minAnnularRing)},
                       {"min_hole", toMm(r.minHole)}, {"hole_to_hole", toMm(r.holeToHole)},
                       {"silk_clearance", toMm(r.silkClearance)}, {"courtyard_clearance", toMm(r.courtyardClearance)},
-                      {"diff_pair_skew", toMm(r.diffPairSkew)}, {"vias_covered", r.viasCovered}};
+                      {"diff_pair_skew", toMm(r.diffPairSkew)}, {"vias_covered", r.viasCovered},
+                      {"mask_expansion", toMm(r.maskExpansion)}, {"paste_shrink", toMm(r.pasteShrink)}, {"excluded", r.excluded.size()}};
         json classes = json::array();
         for (const NetClass& netClass : r.classes) {
             json entry = {{"name", netClass.name}, {"nets", netClass.patterns}};
@@ -713,9 +714,15 @@ struct Server::Impl {
              {"courtyard_clearance", num("Room between the courtyards of two parts; 0 = they may touch")},
              {"diff_pair_skew", num("By how much the two nets of a differential pair may differ in length; 0 = not checked")},
              {"vias_covered", boolean("Vias are covered by the solder mask (default). False opens the mask over every via.")},
+             {"mask_expansion", num("By how much the opening in the solder mask is larger than the pad on every side, default 0.05")},
+             {"paste_shrink", num("By how much the opening in the paste stencil is smaller than the pad on every side, default 0")},
+             {"profile", str("Take the limits of a board maker first: jlcpcb or pcbway. Values given beside it are set after.")},
              {"checks", {{"type", "object"}, {"description", "Kind of finding to error, warning or ignore, for example {\"silk_over_pad\": \"ignore\"}"}}}},
             {}, true, [this](const json& args) {
                 Rules r = board.rules;
+                if (args.contains("profile") && !applyRuleProfile(r, text(args, "profile"))) {
+                    throw ToolError("There is no rule profile '" + text(args, "profile") + "'. Known: jlcpcb, pcbway.");
+                }
                 const auto set = [&](const char* key, Coord& value, bool zeroAllowed = false) {
                     if (!args.contains(key)) {
                         return;
@@ -741,6 +748,8 @@ struct Server::Impl {
                 set("silk_clearance", r.silkClearance, true);
                 set("courtyard_clearance", r.courtyardClearance, true);
                 set("diff_pair_skew", r.diffPairSkew, true);
+                set("mask_expansion", r.maskExpansion, true);
+                set("paste_shrink", r.pasteShrink, true);
                 if (args.contains("vias_covered") && args["vias_covered"].is_boolean()) r.viasCovered = args["vias_covered"].get<bool>();
                 if (r.viaDrill >= r.viaDiameter) {
                     throw ToolError("The via drill must be smaller than the via diameter");
@@ -1752,7 +1761,28 @@ struct Server::Impl {
                     violations.push_back(entry);
                 }
                 return json{{"clean", report.clean()}, {"errors", report.errors()}, {"warnings", report.warnings()},
-                            {"unconnected", report.unconnected}, {"violations", violations}};
+                            {"unconnected", report.unconnected}, {"excluded", report.excluded}, {"violations", violations}};
+            }});
+
+        add("drc_exclude", {"Mark a finding of the rule check as looked at and in order: it is not reported again. A finding is "
+                            "known by its kind and its place. 'clear' forgets every exclusion.",
+            {{"type", str("Kind of the finding, as drc_check gives it")},
+             {"x", num("X of the finding in mm, as drc_check gives it in 'at'")}, {"y", num("Y of the finding")},
+             {"clear", boolean("Forget every exclusion: all findings are reported again")}},
+            {}, true, [this](const json& args) {
+                if (args.value("clear", false)) {
+                    board.rules.excluded.clear();
+                    return json{{"excluded", 0}};
+                }
+                const std::string type = text(args, "type");
+                const Point at = {fromMm(number(args, "x")), fromMm(number(args, "y"))};
+                const drc::Report report = drc::check(board);
+                const bool found = std::any_of(report.violations.begin(), report.violations.end(), [&](const drc::Violation& v) {
+                    return v.type == type && std::abs(v.at.x - at.x) <= 10'000 && std::abs(v.at.y - at.y) <= 10'000;
+                });
+                if (!found) throw ToolError("The rule check has no finding of that kind at that place");
+                board.rules.excluded.push_back({type, at});
+                return json{{"excluded", board.rules.excluded.size()}};
             }});
 
         add("airwires", {"The connections that are still missing, as pairs of pads with their positions.",
@@ -1869,6 +1899,7 @@ struct Server::Impl {
                                    "drill files, the bill of materials and the placement files (CSV and "
                                    "OpenPnP). Run drc_check first: the files are written as the board is.",
             {{"folder", str("Folder to write into. It is made when missing.")},
+             {"zip", boolean("Also pack everything into one ZIP file for the factory. Default false.")},
              {"name", str("Start of every file name. Default: the board name, or board.")}},
             {"folder"}, false, [this](const json& args) {
                 namespace fs = std::filesystem;
@@ -1883,6 +1914,7 @@ struct Server::Impl {
                 files[name + "-placement.csv"] = io::placementCsv(board);
                 files[name + "-top.pos"] = io::placementPos(board, Side::Front);
                 files[name + "-bottom.pos"] = io::placementPos(board, Side::Back);
+                files[name + ".ipc"] = io::ipcD356(board);  // the netlist for the electrical test
                 // Each assembly variant gets a bill of materials and placement files of its own.
                 for (const Board::Variant& variant : board.variants) {
                     const Board built = board.withVariant(variant.name);
@@ -1896,6 +1928,9 @@ struct Server::Impl {
                     files[name + "-" + tag + "-bottom.pos"] = io::placementPos(built, Side::Back);
                 }
 
+                if (args.value("zip", false)) {
+                    files[name + "-fabrication.zip"] = io::zipArchive(files);  // everything in one file for the factory
+                }
                 const fs::path folder = text(args, "folder");
                 std::error_code error;
                 fs::create_directories(folder, error);

@@ -220,6 +220,10 @@ TEST_CASE("Moving a part, hand-drawn copper and the outputs for manufacturing") 
         ofVariant += file.get<std::string>().find("-basic-") != std::string::npos;
     }
     REQUIRE(ofVariant == 4);
+    REQUIRE(written["files"].size() == 14 + 4);
+    // Packed into one file for the factory as well, when asked.
+    const json packed = call(server, "export_fabrication", {{"folder", folder.file("zip-fab")}, {"zip", true}});
+    REQUIRE(packed["files"].size() == 14 + 4 + 1);
 
     call(server, "export_placement", {{"path", folder.file("placement.csv")}});
     std::ifstream file(folder.file("placement.csv"));
@@ -268,7 +272,7 @@ TEST_CASE("From a KiCad netlist to manufacturing files in one session") {
 
     const json fabrication = call(server, "export_fabrication", {{"folder", folder.file("fab")}});
     REQUIRE(fabrication["drc_clean"] == true);
-    REQUIRE(fabrication["files"].size() == 13);
+    REQUIRE(fabrication["files"].size() == 14);  // with the netlist for the electrical test
     for (const char* name : {"net_demo-F_Cu.gbr", "net_demo-PTH.drl", "net_demo-bom.csv", "net_demo-top.pos",
                              "net_demo-bottom.pos"}) {
         INFO(name);
@@ -848,6 +852,40 @@ TEST_CASE("Thermal reliefs, keepout areas and teardrops are set through the serv
     REQUIRE(call(server, "teardrops_remove", json::object())["removed"].get<int>() >= 1);
     call(server, "track_add", {{"net", "SIG"}, {"layer", "F.Cu"}, {"points", {{15, 5}, {15, 8}}}, {"width", 0.2}});
     REQUIRE(call(server, "board_info")["tracks"] == 2);
+    // The limits of a board maker, findings that are in order, parts without a part number, mask and paste.
+    {
+        const json before = call(server, "board_info")["rules"];
+        const json jlc = call(server, "rules_set", {{"profile", "jlcpcb"}, {"paste_shrink", 0.02}});
+        REQUIRE(jlc["clearance"] == 0.1);
+        REQUIRE(jlc["edge_clearance"] == 0.2);
+        REQUIRE(jlc["mask_expansion"] == 0.0);
+        REQUIRE(jlc["paste_shrink"] == 0.02);
+        callExpectingToolError(server, "rules_set", {{"profile", "nobody"}});
+        call(server, "undo");
+        REQUIRE(call(server, "board_info")["rules"]["clearance"] == before["clearance"]);
+
+        call(server, "rules_set", {{"checks", {{"missing_mpn", "warning"}}}});
+        json report = call(server, "drc_check");
+        int missing = 0;
+        json first;
+        for (const json& violation : report["violations"]) {
+            if (violation["type"] == "missing_mpn") {
+                if (missing++ == 0) first = violation;
+            }
+        }
+        REQUIRE(missing >= 2);
+        // One of them is looked at and in order: it is left out, the others stay.
+        callExpectingToolError(server, "drc_exclude", {{"type", "missing_mpn"}, {"x", -99}, {"y", -99}});
+        REQUIRE(call(server, "drc_exclude", {{"type", "missing_mpn"}, {"x", first["at"][0]}, {"y", first["at"][1]}})["excluded"] == 1);
+        report = call(server, "drc_check");
+        REQUIRE(report["excluded"] == 1);
+        int left = 0;
+        for (const json& violation : report["violations"]) left += violation["type"] == "missing_mpn";
+        REQUIRE(left == missing - 1);
+        REQUIRE(call(server, "drc_exclude", {{"clear", true}})["excluded"] == 0);
+        call(server, "rules_set", {{"checks", {{"missing_mpn", "ignore"}}}});
+    }
+
     // What is drawn on the board itself: a text on the silkscreen, a frame on a user layer.
     {
         REQUIRE(call(server, "drawing_add", {{"kind", "text"}, {"text", "REV A"}, {"x1", 2}, {"y1", 2}})["index"] == 0);
