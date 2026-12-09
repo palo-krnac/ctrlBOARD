@@ -1112,10 +1112,10 @@ void MainWindow::buildActions() {
         // What a via carries: the plated wall of its hole is the conductor.
         auto* viaPage = new QWidget(dialog);
         auto* viaForm = new QFormLayout(viaPage);
-        auto* viaDrill = box("viaDrill", 0.05, 10, ctrlboard::toMm(m_session.board.rules.viaDrill), 3, tr(" mm"));
+        auto* viaDrill = box("viaDrill", 0.05, 10, ctrlboard::core::toMm(m_session.board.rules.viaDrill), 3, tr(" mm"));
         auto* plating = box("plating", 5, 200, 25, 0, tr(" µm"));
         auto* viaRise = box("viaRise", 1, 100, 10, 0, tr(" °C"));
-        auto* through = box("boardThickness", 0.1, 10, ctrlboard::toMm(m_session.board.thickness), 2, tr(" mm"));
+        auto* through = box("boardThickness", 0.1, 10, ctrlboard::core::toMm(m_session.board.thickness), 2, tr(" mm"));
         auto* viaAmps = box("viaCurrent", 0.01, 500, 1, 2, tr(" A"));
         auto* viaOut = new QLabel(viaPage);
         viaOut->setObjectName(QStringLiteral("viaResult"));
