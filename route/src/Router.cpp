@@ -388,7 +388,7 @@ private:
         }
         // Areas the user keeps free of copper.
         for (const core::Keepout& keepout : m_board.keepouts) {
-            if (keepout.outline.size() < 3) {
+            if (keepout.outline.size() < 3 || !keepout.copper) {
                 continue;
             }
             for (int cell = 0; cell < m_cells; ++cell) {

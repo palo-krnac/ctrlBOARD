@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <map>
+#include <optional>
 #include <set>
 #include <string>
 #include <utility>
@@ -37,6 +38,12 @@ struct Pad {
     // A surface-mount pad on the other side of the board than its footprint: the far fingers of an
     // edge connector.
     bool opposite = false;
+    // The opening in the solder mask and in the paste stencil of this pad alone; without a value the
+    // footprint's or the board's say holds. A pad with noPaste gets no opening in the stencil: a test
+    // point, a pad soldered by hand.
+    std::optional<Coord> maskExpansion;
+    std::optional<Coord> pasteShrink;
+    bool noPaste = false;
     int net = 0;          // index into Board::nets, 0 = not connected
 };
 
@@ -87,6 +94,9 @@ struct Footprint {
     // Free fields for the bill of materials: "mpn", "manufacturer",
     // "supplier", "supplier_pn" and anything else the user adds.
     std::map<std::string, std::string> fields;
+    // The mask and paste openings of all pads of this footprint, when they differ from the board's rules.
+    std::optional<Coord> maskExpansion;
+    std::optional<Coord> pasteShrink;
     std::vector<Pad> pads;
     // Everything that is not copper: silkscreen, fabrication outline,
     // courtyard, texts. In the footprint's own coordinates, as the pads.
@@ -145,6 +155,10 @@ struct Zone {
 struct Keepout {
     int layer = -1;
     std::vector<Point> outline;  // closed polygon, at least three corners
+    // What the area keeps out: copper (tracks, vias, poured copper), parts, or both. An area for
+    // parts on one outer layer holds for that side of the board, on every layer for both sides.
+    bool copper = true;
+    bool parts = false;
     bool operator==(const Keepout&) const = default;
 };
 
@@ -204,6 +218,8 @@ struct Rules {
     Coord pasteShrink = 0;
     // The narrowest strip of solder mask the maker can leave between two openings; 0 = not checked.
     Coord maskBridge = fromMm(0.1);
+    // How thick the paste stencil is: the check of the openings in it counts with this; 0 = not checked.
+    Coord stencilThickness = fromMm(0.12);
     // Findings of the rule check that were looked at and are in order: not reported again. A finding
     // is known by its kind and its place.
     struct Excluded {
@@ -266,6 +282,10 @@ public:
         bool operator==(const Variant&) const = default;
     };
     std::vector<Variant> variants;
+    // By how many degrees the placement file turns the parts of a footprint further: the reel of a
+    // part lies differently at each assembler than the footprint is drawn. The key is the name of
+    // the footprint, or its beginning followed by a star ("SOT-23*"); the longest fitting key counts.
+    std::map<std::string, double> placementRotations;
     // The board has teardrops and keeps them: they are laid anew whenever tracks, vias or parts change.
     bool teardrops = false;
     int findVariant(const std::string& variantName) const;
@@ -301,6 +321,18 @@ public:
     Coord clearanceAt(int a, int b, Point where, int layer) const;
     // The narrowest track allowed at a place.
     Coord minTrackWidthAt(Point where, int layer) const;
+    // The mask opening around a pad and the paste opening inside it: the pad's own value, then the
+    // footprint's, then the rules of the board.
+    Coord maskExpansionOf(const Footprint& footprint, const Pad& pad) const {
+        return pad.maskExpansion ? *pad.maskExpansion : footprint.maskExpansion ? *footprint.maskExpansion : rules.maskExpansion;
+    }
+    Coord pasteShrinkOf(const Footprint& footprint, const Pad& pad) const {
+        return pad.pasteShrink ? *pad.pasteShrink : footprint.pasteShrink ? *footprint.pasteShrink : rules.pasteShrink;
+    }
+    // A surface-mount pad gets paste unless it says not, or the opening would shrink to nothing.
+    bool hasPaste(const Footprint& footprint, const Pad& pad) const {
+        return pad.type == PadType::Smd && !pad.noPaste && 2 * pasteShrinkOf(footprint, pad) < std::min(pad.width, pad.height);
+    }
     std::vector<RuleArea> ruleAreas;
     Coord viaDiameterOf(int net) const;
     Coord viaDrillOf(int net) const;

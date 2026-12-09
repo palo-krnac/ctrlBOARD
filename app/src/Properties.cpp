@@ -527,6 +527,15 @@ bool editFootprint(QWidget* parent, ctrlboard::mcp::Session& session, int index)
     auto* skip = new QCheckBox(tr("Do not place"), &window.dialog);
     skip->setObjectName(QStringLiteral("doNotPlace"));
     skip->setChecked(part.doNotPlace);
+    // The mask and paste openings of this part alone; an empty field leaves them to the rules of the board.
+    const auto opening = [&](const char* name, const std::optional<Coord>& value) {
+        auto* field = new QLineEdit(value ? QString::number(toMm(*value)) : QString(), &window.dialog);
+        field->setObjectName(QString::fromLatin1(name));
+        field->setPlaceholderText(tr("by the rules of the board"));
+        return field;
+    };
+    auto* maskOpening = opening("maskExpansion", part.maskExpansion);
+    auto* pasteOpening = opening("pasteShrink", part.pasteShrink);
     general->addRow(tr("Footprint"), new QLabel(text(part.name), &window.dialog));
     general->addRow(tr("Reference"), reference);
     general->addRow(tr("Value"), value);
@@ -536,6 +545,8 @@ bool editFootprint(QWidget* parent, ctrlboard::mcp::Session& session, int index)
     general->addRow(tr("Side"), side);
     general->addRow(locked);
     general->addRow(skip);
+    general->addRow(tr("Mask opening larger than the pads by (mm)"), maskOpening);
+    general->addRow(tr("Paste opening smaller than the pads by (mm)"), pasteOpening);
 
     QFormLayout* fieldPage = window.page(tr("Fields"));
     auto* fields = fieldTable(&window.dialog, part.fields);
@@ -580,6 +591,12 @@ bool editFootprint(QWidget* parent, ctrlboard::mcp::Session& session, int index)
     changed.rotation = rotation->value();
     changed.locked = locked->isChecked();
     changed.doNotPlace = skip->isChecked();
+    for (const auto& [field, slot] : {std::pair<QLineEdit*, std::optional<Coord>*>{maskOpening, &changed.maskExpansion}, {pasteOpening, &changed.pasteShrink}}) {
+        bool isNumber = false;
+        const double millimetres = QString(field->text()).replace(QLatin1Char(','), QLatin1Char('.')).trimmed().toDouble(&isNumber);
+        if (isNumber && millimetres >= 0) *slot = fromMm(millimetres);
+        else slot->reset();
+    }
     changed.fields = fieldsOf(fields);
     session.notify();
     return true;
@@ -661,6 +678,85 @@ bool editVia(QWidget* parent, ctrlboard::mcp::Session& session, int index) {
     changed.drill = fromMm(drill->value());
     changed.position = {fromMm(x->value()), fromMm(y->value())};
     changed.locked = locked->isChecked();
+    session.notify();
+    return true;
+}
+
+// A keepout area: what it keeps out, on which layer, and its corners in a table.
+bool editKeepout(QWidget* parent, ctrlboard::mcp::Session& session, int index) {
+    Board& board = session.board;
+    if (index < 0 || index >= static_cast<int>(board.keepouts.size())) {
+        return false;
+    }
+    const Keepout area = board.keepouts[static_cast<std::size_t>(index)];
+    Window window(parent, tr("Keepout Area"));
+    QFormLayout* general = window.page(tr("General"));
+    auto* layer = new QComboBox(&window.dialog);
+    layer->setObjectName(QStringLiteral("layer"));
+    layer->addItem(tr("Every layer"), -1);
+    for (int i = 0; i < board.copperLayers; ++i) layer->addItem(text(board.layerName(i)), i);
+    layer->setCurrentIndex(area.layer < 0 ? 0 : area.layer + 1);
+    auto* copper = new QCheckBox(tr("No tracks, vias and poured copper"), &window.dialog);
+    copper->setObjectName(QStringLiteral("copper"));
+    copper->setChecked(area.copper);
+    auto* parts = new QCheckBox(tr("No parts (on the side of an outer layer, or on both sides)"), &window.dialog);
+    parts->setObjectName(QStringLiteral("parts"));
+    parts->setChecked(area.parts);
+    general->addRow(tr("Layer"), layer);
+    general->addRow(copper);
+    general->addRow(parts);
+
+    QFormLayout* cornerPage = window.page(tr("Corners"));
+    auto* corners = new QTableWidget(static_cast<int>(area.outline.size()), 2, &window.dialog);
+    corners->setObjectName(QStringLiteral("corners"));
+    corners->setHorizontalHeaderLabels({tr("X (mm)"), tr("Y (mm)")});
+    corners->horizontalHeader()->setStretchLastSection(true);
+    for (int row = 0; row < corners->rowCount(); ++row) {
+        const Point corner = area.outline[static_cast<std::size_t>(row)];
+        corners->setItem(row, 0, new QTableWidgetItem(QString::number(toMm(corner.x))));
+        corners->setItem(row, 1, new QTableWidgetItem(QString::number(toMm(corner.y))));
+    }
+    cornerPage->addRow(corners);
+    auto* more = new QPushButton(tr("Add a Corner"), &window.dialog);
+    auto* fewer = new QPushButton(tr("Remove the Corner"), &window.dialog);
+    QObject::connect(more, &QPushButton::clicked, corners, [corners] {
+        const int row = corners->currentRow() < 0 ? corners->rowCount() : corners->currentRow() + 1;
+        corners->insertRow(row);
+        const int from = row > 0 ? row - 1 : 0;
+        for (int column = 0; column < 2; ++column) {
+            corners->setItem(row, column, new QTableWidgetItem(corners->rowCount() > 1 && corners->item(from, column) ? corners->item(from, column)->text() : QStringLiteral("0")));
+        }
+    });
+    QObject::connect(fewer, &QPushButton::clicked, corners, [corners] {
+        if (corners->rowCount() > 3 && corners->currentRow() >= 0) corners->removeRow(corners->currentRow());
+    });
+    auto* buttons = new QHBoxLayout;
+    buttons->addWidget(more);
+    buttons->addWidget(fewer);
+    buttons->addStretch(1);
+    cornerPage->addRow(buttons);
+
+    if (!window.run() || (!copper->isChecked() && !parts->isChecked())) {
+        return false;
+    }
+    std::vector<Point> outline;
+    for (int row = 0; row < corners->rowCount(); ++row) {
+        bool xFine = false, yFine = false;
+        const auto number = [&](int column, bool* fine) {
+            return corners->item(row, column) ? QString(corners->item(row, column)->text()).replace(QLatin1Char(','), QLatin1Char('.')).toDouble(fine) : 0.0;
+        };
+        const double x = number(0, &xFine), y = number(1, &yFine);
+        if (xFine && yFine) outline.push_back({fromMm(x), fromMm(y)});
+    }
+    if (outline.size() < 3) {
+        return false;
+    }
+    session.checkpoint();
+    Keepout& changed = board.keepouts[static_cast<std::size_t>(index)];
+    changed.layer = layer->currentData().toInt();
+    changed.copper = copper->isChecked();
+    changed.parts = parts->isChecked();
+    changed.outline = outline;
     session.notify();
     return true;
 }

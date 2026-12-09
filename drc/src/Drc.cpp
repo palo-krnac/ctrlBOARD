@@ -273,11 +273,17 @@ const std::vector<CheckType>& checkTypes() {
         {"hole_to_hole", "Two drilled holes are too close", Severity::Error},
         {"courtyard_overlap", "Two parts stand in each other's room", Severity::Error},
         {"silk_over_pad", "Silkscreen runs over a pad", Severity::Warning},
+        {"silk_text_over_pad", "The reference or value of a part is printed over a pad", Severity::Ignore},
         {"dangling_track", "A track ends on nothing", Severity::Warning},
         {"keepout", "A track or via is in an area where copper is not allowed", Severity::Error},
+        {"keepout_part", "A part stands in an area where parts are not allowed", Severity::Error},
         {"diff_pair_skew", "The two nets of a differential pair differ too much in length", Severity::Warning},
         {"mask_bridge", "The strip of solder mask between two pads is thinner than the maker can leave", Severity::Warning},
         {"missing_mpn", "A part that is placed has no manufacturer part number (field mpn)", Severity::Ignore},
+        {"missing_manufacturer", "A part that is placed names no manufacturer (field manufacturer)", Severity::Ignore},
+        {"missing_supplier", "A part that is placed has no supplier part number (field supplier_pn)", Severity::Ignore},
+        {"mpn_conflict", "The same manufacturer part number stands at parts of different value or footprint", Severity::Warning},
+        {"paste_ratio", "The opening in the paste stencil is too small for the paste to leave it", Severity::Warning},
     };
     return types;
 }
@@ -540,9 +546,11 @@ Report check(const core::Board& board) {
     const double silkGap = static_cast<double>(rules.silkClearance);
     for (const core::PlacedGraphic& placed : core::placedGraphics(board)) {
         const core::FootprintGraphic& graphic = *placed.graphic;
-        // The texts of the footprints (references, values) are not checked: a factory clips them at the pads.
+        // The texts of the footprints (references, values) are a finding of their own, not reported
+        // unless the rules ask for it: a factory clips them at the pads.
         const bool ownText = graphic.kind == core::FootprintGraphic::Kind::Text && placed.footprint >= 0;
-        if (graphic.layer != core::DrawLayer::Silkscreen || ownText || placed.points.empty()) {
+        if (graphic.layer != core::DrawLayer::Silkscreen || placed.points.empty() ||
+            (ownText && severityOf(board, "silk_text_over_pad") == core::Severity::Ignore)) {
             continue;
         }
         std::vector<Shape> strokes;
@@ -563,8 +571,8 @@ Report check(const core::Board& board) {
         }
         bool found = false;
         for (std::size_t f = 0; f < board.footprints.size() && !found; ++f) {
-            if (static_cast<int>(f) == placed.footprint) {
-                continue;  // the silkscreen of a footprint over its own pads belongs to the footprint
+            if (static_cast<int>(f) == placed.footprint && !ownText) {
+                continue;  // the drawing of a footprint over its own pads belongs to the footprint; its texts are moved on the board
             }
             const core::Footprint& other = board.footprints[f];
             for (const core::Pad& pad : other.pads) {
@@ -586,6 +594,13 @@ Report check(const core::Board& board) {
                         }
                     }
                     if (gap + kTolerance < silkGap) {
+                        if (ownText) {
+                            add("silk_text_over_pad", "the text " + placed.text + " of " + board.footprints[placed.footprint].reference + " is " +
+                                (gap <= 0 ? std::string("over") : mm(gap) + " from") + " pad " + other.reference + "." + pad.name + ", rule is " + mm(silkGap),
+                                core::padPosition(other, pad), placed.back ? board.copperLayers - 1 : 0, gap / 1e6, silkGap / 1e6);
+                            found = true;
+                            break;
+                        }
                         add("silk_over_pad", (placed.footprint < 0 ? std::string(graphic.kind == core::FootprintGraphic::Kind::Text ? "a text" : "a drawing") + " of the board on the silkscreen"
                                                                    : "the silkscreen of " + board.footprints[placed.footprint].reference) + " is " +
                             (gap <= 0 ? std::string("over") : mm(gap) + " from") + " pad " + other.reference + "." + pad.name + ", rule is " + mm(silkGap),
@@ -641,6 +656,53 @@ Report check(const core::Board& board) {
             }
             return false;
         };
+        // Parts: the room of a part (its courtyard, or the box around its pads) may not reach into the area.
+        if (keepout.parts) {
+            // A part with no courtyard drawn takes the box around its pads.
+            std::vector<Courtyard> rooms = yards;
+            for (std::size_t f = 0; f < board.footprints.size(); ++f) {
+                const core::Footprint& part = board.footprints[f];
+                const bool drawn = std::any_of(yards.begin(), yards.end(), [&](const Courtyard& yard) { return yard.footprint == static_cast<int>(f); });
+                if (drawn || part.pads.empty()) continue;
+                Vec2 low{1e300, 1e300}, high{-1e300, -1e300};
+                for (const core::Pad& pad : part.pads) {
+                    const Shape copper = core::padShape(part, pad);
+                    low = {std::min(low.x, copper.min().x), std::min(low.y, copper.min().y)};
+                    high = {std::max(high.x, copper.max().x), std::max(high.y, copper.max().y)};
+                }
+                Courtyard box;
+                box.footprint = static_cast<int>(f);
+                box.back = part.side == core::Side::Back;
+                box.corners[0] = low;
+                box.corners[1] = {high.x, low.y};
+                box.corners[2] = high;
+                box.corners[3] = {low.x, high.y};
+                rooms.push_back(box);
+            }
+            for (const Courtyard& yard : rooms) {
+                const bool sideFits = keepout.layer < 0 || (keepout.layer == 0 && !yard.back) || (keepout.layer == board.copperLayers - 1 && yard.back);
+                if (!sideFits) continue;
+                std::vector<Vec2> room = yard.outline;
+                if (room.empty()) room.assign(yard.corners, yard.corners + 4);
+                bool in = false;
+                for (std::size_t c = 0; c < room.size() && !in; ++c) {
+                    in = touches(Shape::capsule(room[c], room[(c + 1) % room.size()], 0), {static_cast<core::Coord>(room[c].x), static_cast<core::Coord>(room[c].y)});
+                }
+                // The whole area inside the room of a large part.
+                if (!in) {
+                    std::vector<core::Point> ring;
+                    for (const Vec2& corner : room) ring.push_back({static_cast<core::Coord>(corner.x), static_cast<core::Coord>(corner.y)});
+                    in = core::insidePolygon(core::toVec(keepout.outline[0]), ring);
+                }
+                if (in) {
+                    const core::Footprint& part = board.footprints[yard.footprint];
+                    add("keepout_part", part.reference + " stands in an area where parts are not allowed", part.position, yard.back ? board.copperLayers - 1 : 0, 0, 0);
+                }
+            }
+        }
+        if (!keepout.copper) {
+            continue;
+        }
         for (std::size_t t = 0; t < board.tracks.size(); ++t) {
             const core::Track& track = board.tracks[t];
             if (keepout.layer >= 0 && keepout.layer != track.layer) {
@@ -674,7 +736,16 @@ Report check(const core::Board& board) {
     // The solder mask between pads of different nets: a strip thinner than the maker can leave falls
     // away, and solder may run from one pad to the next.
     if (rules.maskBridge > 0 && severityOf(board, "mask_bridge") != core::Severity::Ignore) {
-        const double grown = 2 * static_cast<double>(rules.maskExpansion), least = static_cast<double>(rules.maskBridge);
+        const double least = static_cast<double>(rules.maskBridge);
+        const auto opening = [&](const CopperItem& item) {
+            const core::Footprint& footprint = board.footprints[item.index];
+            return static_cast<double>(board.maskExpansionOf(footprint, footprint.pads[item.padIndex]));
+        };
+        double widest = static_cast<double>(rules.maskExpansion);
+        for (const CopperItem& item : items) {
+            if (item.kind == CopperItem::Kind::Pad) widest = std::max(widest, opening(item));
+        }
+        const double grown = 2 * widest;
         for (std::size_t i = 0; i < items.size(); ++i) {
             if (items[i].kind != CopperItem::Kind::Pad) continue;
             const Vec2 lowA = items[i].shape.min(), highA = items[i].shape.max();
@@ -682,7 +753,7 @@ Report check(const core::Board& board) {
                 if (items[j].kind != CopperItem::Kind::Pad || items[i].net == items[j].net || !items[i].sharesLayer(items[j])) continue;
                 const Vec2 lowB = items[j].shape.min(), highB = items[j].shape.max();
                 if (lowB.x - highA.x > grown + least || lowA.x - highB.x > grown + least || lowB.y - highA.y > grown + least || lowA.y - highB.y > grown + least) continue;
-                const double strip = core::distance(items[i].shape, items[j].shape) - grown;
+                const double strip = core::distance(items[i].shape, items[j].shape) - opening(items[i]) - opening(items[j]);
                 if (strip + kTolerance < least) {
                     const Point a = centreOf(items[i].shape), b = centreOf(items[j].shape);
                     add("mask_bridge", "the solder mask between " + core::describe(board, items[i]) + " and " + core::describe(board, items[j]) + " is " +
@@ -699,6 +770,53 @@ Report check(const core::Board& board) {
             const auto mpn = footprint.fields.find("mpn");
             if (!footprint.doNotPlace && !footprint.pads.empty() && (mpn == footprint.fields.end() || mpn->second.empty())) {
                 add("missing_mpn", footprint.reference + " (" + footprint.value + ") has no manufacturer part number", footprint.position, -1, 0, 0);
+            }
+        }
+    }
+
+    // The rest of the bill of materials: who makes the part, where it is bought, and one number for one part.
+    for (const auto& [type, field, what] : {std::tuple<const char*, const char*, const char*>{"missing_manufacturer", "manufacturer", "names no manufacturer"},
+                                            {"missing_supplier", "supplier_pn", "has no supplier part number"}}) {
+        if (severityOf(board, type) == core::Severity::Ignore) continue;
+        for (const core::Footprint& footprint : board.footprints) {
+            const auto found = footprint.fields.find(field);
+            if (!footprint.doNotPlace && !footprint.pads.empty() && (found == footprint.fields.end() || found->second.empty())) {
+                add(type, footprint.reference + " (" + footprint.value + ") " + what, footprint.position, -1, 0, 0);
+            }
+        }
+    }
+    if (severityOf(board, "mpn_conflict") != core::Severity::Ignore) {
+        std::map<std::string, const core::Footprint*> first;
+        for (const core::Footprint& footprint : board.footprints) {
+            const auto mpn = footprint.fields.find("mpn");
+            if (mpn == footprint.fields.end() || mpn->second.empty()) continue;
+            const auto [seen, fresh] = first.emplace(mpn->second, &footprint);
+            if (!fresh && (seen->second->value != footprint.value || seen->second->name != footprint.name)) {
+                add("mpn_conflict", footprint.reference + " (" + footprint.value + ", " + footprint.name + ") has the part number " + mpn->second + " of " +
+                    seen->second->reference + " (" + seen->second->value + ", " + seen->second->name + ")", footprint.position, -1, 0, 0);
+            }
+        }
+    }
+
+    // The paste stencil: paste leaves an opening only when its floor is large against its walls.
+    // The area ratio is the area of the opening over the area of its walls, 0.66 at least (IPC-7525).
+    if (rules.stencilThickness > 0 && severityOf(board, "paste_ratio") != core::Severity::Ignore) {
+        for (const core::Footprint& footprint : board.footprints) {
+            for (const core::Pad& pad : footprint.pads) {
+                if (!board.hasPaste(footprint, pad)) continue;
+                const double shrink = static_cast<double>(board.pasteShrinkOf(footprint, pad));
+                const double w = static_cast<double>(pad.width) - 2 * shrink, h = static_cast<double>(pad.height) - 2 * shrink;
+                const bool round = pad.shape == core::PadShape::Circle || (pad.shape == core::PadShape::Oval && pad.width == pad.height);
+                const double area = round ? 3.14159265358979323846 * w * w / 4 : w * h;
+                const double around = round ? 3.14159265358979323846 * w : 2 * (w + h);
+                const double ratio = area / (around * static_cast<double>(rules.stencilThickness));
+                if (ratio + 1e-9 < 0.66) {
+                    char number[32];
+                    std::snprintf(number, sizeof number, "%.2f", ratio);
+                    add("paste_ratio", "the paste opening of pad " + footprint.reference + "." + pad.name + " has the area ratio " + number + " with a stencil " +
+                        mm(static_cast<double>(rules.stencilThickness)) + " thick, 0.66 is the least",
+                        core::padPosition(footprint, pad), (footprint.side == core::Side::Back) != pad.opposite ? board.copperLayers - 1 : 0, ratio, 0.66);
+                }
             }
         }
     }

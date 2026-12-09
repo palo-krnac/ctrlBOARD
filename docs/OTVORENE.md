@@ -23,8 +23,8 @@ Stav k 9. 12. 2026.
 | S-07 | M | Kresby na liste: obrázky a tabuľky; kruh a oblúk myšou (kruh je zatiaľ len cez `sch_draw` a import); hrúbka, štýl a výplň čiary (všetko sa kreslí čiarkovane). |
 | S-08 | M | Zbernica: skupinové zbernice `MENO{A B C}` a aliasy zberníc z KiCadu; šikmý vstup do zbernice ako vlastný nástroj. |
 | S-09 | M | Opakovaný list: len medzi rámčekmi toho istého listu (ten istý súbor KiCadu pod rôznymi listami sú stále kópie); vývody rámčekov sa nesynchronizujú; v strome listov nie je vidno, ktorý list opakuje ktorý; premenovanie rámčeka zruší väzbu. |
-| S-12 | M | Hľadanie: aj v ostatných poliach súčiastky (MPN, výrobca) a v púzdrach; hľadanie súčiastky na doske (Ctrl+F na doske). |
-| S-13 | M | Prenos z dosky do schémy: aj polia (MPN, výrobca) a „neosádzať“; premenovanie sa spozná len keď je jednoznačné (jediná súčiastka s tou hodnotou a púzdrom). |
+| S-12 | M | Hľadanie na doske nájde len súčiastky (označenie, hodnota, púzdro, polia); siete, texty a kresby dosky nie. Nahradenie v schéme nemení názov púzdra. |
+| S-13 | M | Prenos z dosky do schémy: premenovanie sa spozná len keď je jednoznačné (jediná súčiastka s tou hodnotou a púzdrom); pole zmazané na doske v schéme ostane. |
 | S-17 | V | Simulácia SPICE: spustiť simulátor (ngspice) z programu, priebehy, sondy, knižnica modelov. Zatiaľ je len export netlistu (overený testom, nie simulátorom). |
 | S-18 | M | Varianty osadenia: v schéme a v 3D nevidno, čo sa vo variante neosádza; polia (MPN) sa vo variante meniť nedajú, len hodnota. |
 
@@ -36,8 +36,8 @@ Stav k 9. 12. 2026.
 | D-02 | M | Zaoblený obdĺžnik otočený inak než o násobok 90° sa počíta ako ovál okolo neho (širší najviac o pätinu kratšej strany); obyčajný obdĺžnik je už presný. |
 | D-04 | M | Výrezy v doske: kresliť a mazať ich myšou v okne (zatiaľ `cutout_add`/`cutout_remove` a import); výrez v exporte STEP dosky. |
 | D-05 | M | Kresby a texty dosky: kresliť ich myšou (teraz cez okno so súradnicami, potom sa dajú ťahať); mnohouholník a oblúk v okne; písmo iné než čiarové. |
-| D-06 | M | Kontrola potlače cez plôšky nezahŕňa texty púzdier (označenia, hodnoty); výrobca ich pri plôškach orezáva. |
-| D-07 | M | Zakázané oblasti: zákaz aj pre súčiastky; okno vlastností oblasti (vrstva, rohy) – nakreslená platí na všetkých vrstvách. |
+| D-06 | M | Kontrola textov púzdier cez plôšky (`silk_text_over_pad`) je predvolene vypnutá a berie čiary písma, nie hrúbku podľa výrobcu; texty sa samy neodsúvajú. |
+| D-07 | M | Zakázaná oblasť pre súčiastky sa pri ťahaní súčiastky nezvýrazní a automatické rozmiestnenie ju nepozná (kontrola pravidiel áno); rohy sa v okne vlastností zadávajú číslami, myšou sa ťahať nedajú. |
 | D-09 | V | Skladba vrstiev (stackup), slepé, vnorené a mikro prekovy; prekov má jeden rozmer z pravidiel. |
 | D-10 | S | Oblasti s vlastnými pravidlami: zadávajú sa len cez MCP (`rule_area_add`), v okne sa dajú len vidieť; autorouter a rozliata meď ich neberú do úvahy; vlastné pravidlá textom. |
 | D-11 | M | Skupiny prvkov. Zamknutý spoj sa v okne líši len farbou výberu; autorouter zamknuté spoje nikdy neodstraňoval a neodstraňuje. |
@@ -67,9 +67,9 @@ Stav k 9. 12. 2026.
 
 | Značka | Veľ. | Čo treba |
 | --- | --- | --- |
-| C-03 | M | Kontrola pasty (pasta bez plôšky, pomer plochy otvoru šablóny); mostíky masky sa už kontrolujú. |
+| C-03 | M | Kontrola pasty počíta pomer plôch len pre obdĺžnik a kruh (mnohouholník a zaoblený obdĺžnik ako ich obdĺžnik); pomer strán (šírka otvoru k hrúbke šablóny) a pasta mimo plôšky sa nekontrolujú. |
 | C-04 | M | Profily výrobcov: sú JLCPCB a PCBWay (bezpečné hodnoty pre 1 oz meď); ďalší výrobcovia, hrubšia meď a profily podľa počtu vrstiev. |
-| C-05 | M | Kontrola kusovníka: okrem chýbajúceho MPN aj výrobca, dodávateľ a rovnaké MPN pri rôznych hodnotách. Kontrola MPN je predvolene vypnutá. |
+| C-05 | M | Kontroly kusovníka (MPN, výrobca, číslo u dodávateľa) sú predvolene vypnuté; neoveruje sa, či MPN u dodávateľa existuje. |
 
 ## Knižnice
 
@@ -89,9 +89,9 @@ Stav k 9. 12. 2026.
 | --- | --- | --- |
 | V-01 | M | Kusovník: export XLSX, šablóny pre výrobcov a dodávateľov. |
 | V-02 | S | Kusovník: ceny a dostupnosť od dodávateľov. |
-| V-03 | M | Osadzovanie: korekcia otočenia je len poľom súčiastky `placement_rotation`, nie tabuľkou podľa púzdra; púzdro referenčnej značky v základnej knižnici. |
+| V-03 | M | Tabuľka otočení podľa púzdra sa zadáva len cez MCP (`placement_rotation`), okno na ňu chýba; hotové tabuľky pre JLCPCB a iných nie sú. |
 | V-04 | S | Panel (viac dosiek na jednom prírezu); priamy formát pre vlastný softvér osadzovacieho automatu. |
-| V-06 | M | Zväčšenie masky a zmenšenie pasty sú v pravidlách dosky; chýba nastavenie pre jednotlivé púzdro a plôšku. |
+| V-06 | M | Maska a pasta pre jednotlivú plôšku sa nastavujú len cez MCP a v súbore (pre púzdro aj v okne vlastností); v editore knižnice chýbajú; 3D a plátno otvory masky nekreslia. |
 | V-07 | S | IPC-2581, ODB++, DXF. |
 | V-08 | S | Prehliadač Gerberov; kalkulačky (šírka spoja, impedancia). |
 

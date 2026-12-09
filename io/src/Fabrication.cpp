@@ -252,9 +252,9 @@ std::map<std::string, std::string> fabricationFiles(const Board& board, const st
                 if (!onThisSide) {
                     continue;
                 }
-                mask.pad(footprint, pad, board.rules.maskExpansion);
-                if (surfaceMount && 2 * board.rules.pasteShrink < std::min(pad.width, pad.height)) {
-                    paste.pad(footprint, pad, -board.rules.pasteShrink);
+                mask.pad(footprint, pad, board.maskExpansionOf(footprint, pad));
+                if (board.hasPaste(footprint, pad)) {
+                    paste.pad(footprint, pad, -board.pasteShrinkOf(footprint, pad));
                 }
             }
         }

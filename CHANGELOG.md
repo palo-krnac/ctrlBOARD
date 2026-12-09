@@ -4,6 +4,20 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ## Nevydané
 
+- Maska a pasta pre jedno púzdro a jednu plôšku: vlastné zväčšenie masky, zmenšenie pasty a „bez pasty“
+  (okno vlastností súčiastky, `footprint_edit`, `library_add`); platí hodnota plôšky, potom púzdra, potom
+  pravidiel dosky. Testovací bod zo základnej knižnice je bez pasty (V-06).
+- Základná knižnica má referenčnú značku `Fiducial_1mm_Mask2mm`; tabuľka otočení v osadzovacích súboroch
+  podľa púzdra (`placement_rotation`, napr. `SOT-23*` → 180°) (V-03).
+- Nové kontroly: `paste_ratio` (pomer plôch otvoru šablóny pod 0,66 pri hrúbke šablóny z pravidiel,
+  predvolene 0,12 mm), `mpn_conflict` (to isté MPN pri rôznej hodnote alebo púzdre), `missing_manufacturer`
+  a `missing_supplier` (predvolene vypnuté), `silk_text_over_pad` (označenie alebo hodnota cez plôšku,
+  predvolene vypnutá), `keepout_part` (C-03, C-05, D-06).
+- Zakázaná oblasť môže platiť pre meď, pre súčiastky alebo pre oboje; má okno vlastností (vrstva, čo
+  zakazuje, rohy v tabuľke) – kláves E alebo dvojklik (D-07).
+- Hľadanie (Ctrl+F): v schéme aj v poliach súčiastok a názvoch púzdier; na doske nájde súčiastku podľa
+  označenia, hodnoty, púzdra alebo poľa a ukáže ju (S-12).
+- Prenos z dosky do schémy berie aj polia (MPN, výrobca…) a „neosádzať“ (S-13).
 - Referenčné značky (označenie FID…, alebo pole `fiducial`) nie sú v kusovníku ani v osadzovacích súboroch;
   výrobné súbory majú ich vlastný zoznam `-fiducials.csv` (V-03).
 - Oblasť s vlastnými pravidlami (`rule_area_add`, `rule_area_remove`): vnútri nej platí jej odstup medi

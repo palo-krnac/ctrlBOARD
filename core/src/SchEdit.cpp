@@ -248,6 +248,12 @@ void findOn(const Schematic& sheet, std::vector<int>& path, const std::string& w
         if ((mark ? options.netNames : options.values) && has(symbol.value)) {
             found.push_back({path, mark ? SchFound::Kind::NetName : SchFound::Kind::Value, static_cast<int>(i), symbol.value, symbol.position});
         }
+        if (options.fields && !mark) {
+            if (has(symbol.footprint)) found.push_back({path, SchFound::Kind::Field, static_cast<int>(i), symbol.reference + " footprint: " + symbol.footprint, symbol.position});
+            for (const auto& [name, value] : symbol.fields) {
+                if (has(value)) found.push_back({path, SchFound::Kind::Field, static_cast<int>(i), symbol.reference + " " + name + ": " + value, symbol.position});
+            }
+        }
     }
     for (std::size_t i = 0; i < sheet.labels.size() && options.netNames; ++i) {
         if (has(sheet.labels[i].net)) found.push_back({path, SchFound::Kind::NetName, static_cast<int>(i), sheet.labels[i].net, sheet.labels[i].at});
@@ -268,6 +274,10 @@ int replaceOn(Schematic& sheet, const std::string& what, const std::string& with
         const bool mark = !symbol.reference.empty() && symbol.reference.front() == '#';
         if (options.references && !mark) changed += replaceIn(symbol.reference, what, with, options);
         if (mark ? options.netNames : options.values) changed += replaceIn(symbol.value, what, with, options);
+        if (options.fields && !mark) {
+            // The name of the footprint is left alone: it ties the part to the library.
+            for (auto& [name, value] : symbol.fields) changed += replaceIn(value, what, with, options);
+        }
     }
     if (options.netNames) {
         for (SchLabel& label : sheet.labels) {
@@ -300,6 +310,22 @@ std::vector<SchFound> findInSchematic(const Schematic& root, const std::string& 
     std::vector<SchFound> found;
     std::vector<int> path;
     findOn(root, path, what, options, found);
+    return found;
+}
+
+std::vector<int> findFootprints(const Board& board, const std::string& what, bool matchCase, bool whole) {
+    std::vector<int> found;
+    if (what.empty()) return found;
+    SchFindOptions options;
+    options.matchCase = matchCase;
+    options.whole = whole;
+    const auto has = [&](const std::string& text) { return !occurrences(text, what, options).empty(); };
+    for (std::size_t i = 0; i < board.footprints.size(); ++i) {
+        const Footprint& footprint = board.footprints[i];
+        bool fits = has(footprint.reference) || has(footprint.value) || has(footprint.name);
+        for (const auto& [name, value] : footprint.fields) fits = fits || has(value);
+        if (fits) found.push_back(static_cast<int>(i));
+    }
     return found;
 }
 

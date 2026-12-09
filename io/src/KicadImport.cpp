@@ -598,9 +598,23 @@ SchematicUpdateReport updateSchematicFromBoard(Board& board) {
         if (first.footprint != footprint.name && !footprint.name.empty()) {
             report.footprints.push_back(footprint.reference + ": footprint " + first.footprint + " -> " + footprint.name);
         }
+        // Fields set or changed on the board; a field the board does not have stays in the schematic.
+        for (const auto& [name, value] : footprint.fields) {
+            const auto had = first.fields.find(name);
+            if (had == first.fields.end() ? !value.empty() : had->second != value) {
+                report.fields.push_back(footprint.reference + ": " + name + " -> " + value);
+            }
+        }
+        if (first.doNotPlace != footprint.doNotPlace) {
+            report.fields.push_back(footprint.reference + (footprint.doNotPlace ? ": not placed" : ": placed"));
+        }
         for (SchSymbol* symbol : found->second) {
             symbol->value = footprint.value;
             if (!footprint.name.empty()) symbol->footprint = footprint.name;
+            for (const auto& [name, value] : footprint.fields) {
+                if (!value.empty() || symbol->fields.count(name)) symbol->fields[name] = value;
+            }
+            symbol->doNotPlace = footprint.doNotPlace;
         }
     }
     return report;

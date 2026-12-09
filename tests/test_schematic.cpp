@@ -657,6 +657,25 @@ TEST_CASE("What was changed on the board goes back into the schematic") {
     REQUIRE(board.schematic.symbols[1].footprint == "R_0402");
     REQUIRE(board.schematic.symbols[2].reference == "R9");
     REQUIRE(io::updateSchematicFromBoard(board).changes() == 0);
+
+    // A part number filled in on the board and a part left out there go back too.
+    board.footprints[board.findFootprint("R1")].fields["mpn"] = "RC0603FR-0722KL";
+    board.footprints[board.findFootprint("R2")].doNotPlace = true;
+    const io::SchematicUpdateReport more = io::updateSchematicFromBoard(board);
+    REQUIRE(more.fields == std::vector<std::string>{"R1: mpn -> RC0603FR-0722KL", "R2: not placed"});
+    REQUIRE(board.schematic.symbols[0].fields.at("mpn") == "RC0603FR-0722KL");
+    REQUIRE(board.schematic.symbols[1].doNotPlace);
+    REQUIRE(io::updateSchematicFromBoard(board).changes() == 0);
+
+    // Looking through the fields of parts in the schematic and on the board.
+    core::SchFindOptions everywhere;
+    REQUIRE(core::findInSchematic(board.schematic, "0722").empty());
+    everywhere.fields = true;
+    REQUIRE(core::findInSchematic(board.schematic, "0722", everywhere).size() == 1);
+    REQUIRE(core::findInSchematic(board.schematic, "r_0402", everywhere).size() == 1);
+    REQUIRE(core::findFootprints(board, "0722") == std::vector<int>{board.findFootprint("R1")});
+    REQUIRE(core::findFootprints(board, "header").size() == 1);
+    REQUIRE(core::findFootprints(board, "nothing such").empty());
 }
 
 TEST_CASE("The schematic becomes parts and nets on the board") {
