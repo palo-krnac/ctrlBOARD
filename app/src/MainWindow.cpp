@@ -1,6 +1,7 @@
 #include "MainWindow.h"
 #include "LengthBox.h"
 #include "GerberViewer.h"
+#include "LibraryPacks.h"
 
 #include "ctrlboard/core/Arrange.h"
 #include "ctrlboard/io/Specctra.h"
@@ -507,6 +508,15 @@ void MainWindow::buildActions() {
         QDir().mkpath(folder);
         QDesktopServices::openUrl(QUrl::fromLocalFile(folder));
         statusBar()->showMessage(tr("Library packs go into %1; they are read when the program starts.").arg(QDir::toNativeSeparators(folder)), 15000);
+    });
+    add(file, nullptr, "", QT_TR_NOOP("Library Packs..."), {}, [this] {
+        const QString folder = QFileInfo(LibraryEditor::ownLibraryPath()).absolutePath();
+        QDir().mkpath(folder);
+        LibraryPacksDialog dialog(folder, this);
+        dialog.exec();
+        if (dialog.changed()) {
+            readLibraries();
+        }
     });
     add(file, nullptr, "", QT_TR_NOOP("Library Folders..."), {}, [this] { editLibraryFolders(); });
     add(file, nullptr, "", QT_TR_NOOP("Import KiCad Netlist..."), {}, [this] { importNetlist(); });
