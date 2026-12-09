@@ -22,6 +22,7 @@ bool editLabel(QWidget* parent, ctrlboard::mcp::Session& session, ctrlboard::cor
 bool editText(QWidget* parent, ctrlboard::mcp::Session& session, ctrlboard::core::Schematic& sheet, int index);
 bool editWire(QWidget* parent, ctrlboard::mcp::Session& session, ctrlboard::core::Schematic& sheet, int index);
 bool editFootprint(QWidget* parent, ctrlboard::mcp::Session& session, int index);
+bool editSheetDrawing(QWidget* parent, ctrlboard::mcp::Session& session, ctrlboard::core::Schematic& sheet, int index);
 bool editTrack(QWidget* parent, ctrlboard::mcp::Session& session, int index);
 bool editVia(QWidget* parent, ctrlboard::mcp::Session& session, int index);
 bool editKeepout(QWidget* parent, ctrlboard::mcp::Session& session, int index);

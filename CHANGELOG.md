@@ -4,6 +4,9 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ## Nevydané
 
+- Schéma: kruh a oblúk sa kreslia myšou (nástroje v ľavej lište); kresba má okno vlastností (kláves E) –
+  čiara plná, čiarkovaná alebo bodkovaná, šírka, jemná výplň rámu a kruhu; `sch_draw` vie oblúk, `stroke`,
+  `width`, `filled` (S-07).
 - Varianty osadenia: variant môže mať aj iné polia súčiastky (v okne MPN, cez MCP `variant_set fields`
   ľubovoľné) a dá sa zobraziť v oknách – neosádzané súčiastky sú v schéme preškrtnuté a v 3D chýbajú.
   Súčiastka označená „neosádzať“ je v schéme preškrtnutá a v 3D sa nekreslí vždy (S-18).

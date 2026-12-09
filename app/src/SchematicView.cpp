@@ -267,6 +267,8 @@ void SchematicView::setTool(Tool tool) {
               : tool == Tool::Place     ? tr("Click to place the part, R turns it, Esc ends.")
               : tool == Tool::Text      ? tr("Text: click where the note goes.")
               : tool == Tool::Line      ? tr("Line: click the start, then each corner; a double-click or Esc ends it. It is no part of the circuit.")
+              : tool == Tool::Circle    ? tr("Circle: click the middle, then a point on the circle. It is no part of the circuit.")
+              : tool == Tool::Arc       ? tr("Arc: click the start, the end, then a point the arc goes through. It is no part of the circuit.")
               : tool == Tool::Rect      ? tr("Frame: click one corner, then the opposite one. It is no part of the circuit.")
               : tool == Tool::Sheet     ? tr("Sheet: click where the lower left corner of its box goes.")
               : tool == Tool::SheetPin  ? tr("Sheet pin: click the edge of a sheet box.")
@@ -933,6 +935,50 @@ void SchematicView::mousePressEvent(QMouseEvent* event) {
             }
             update();
             return;
+        case Tool::Circle:
+            // Two clicks: the middle and a point on the circle.
+            if (!m_drawing) {
+                m_drawing = true;
+                m_drawFrom = point;
+            } else if (!(point == m_drawFrom)) {
+                m_session.checkpoint();
+                SymbolGraphic circle;
+                circle.kind = SymbolGraphic::Kind::Circle;
+                circle.a = m_drawFrom;
+                circle.radius = static_cast<Coord>(std::llround(std::hypot(static_cast<double>(point.x - m_drawFrom.x), static_cast<double>(point.y - m_drawFrom.y))));
+                sheet().drawings.push_back(circle);
+                m_drawing = false;
+                finishEdit();
+            }
+            update();
+            return;
+        case Tool::Arc:
+            // Three clicks: the start, the end, a point the arc goes through.
+            if (!m_drawing) {
+                m_drawing = true;
+                m_arcHasEnd = false;
+                m_drawFrom = point;
+            } else if (!m_arcHasEnd) {
+                if (!(point == m_drawFrom)) {
+                    m_arcHasEnd = true;
+                    m_arcEnd = point;
+                }
+            } else {
+                const Coord bow = arcBow(m_drawFrom, m_arcEnd, point);
+                if (bow != 0) {
+                    m_session.checkpoint();
+                    SymbolGraphic arc;
+                    arc.kind = SymbolGraphic::Kind::Arc;
+                    arc.a = m_drawFrom;
+                    arc.b = m_arcEnd;
+                    arc.radius = bow;
+                    sheet().drawings.push_back(arc);
+                    finishEdit();
+                }
+                m_drawing = m_arcHasEnd = false;
+            }
+            update();
+            return;
         case Tool::Sheet:
             emit sheetRequested(point);
             return;
@@ -1455,6 +1501,14 @@ void SchematicView::paintEvent(QPaintEvent*) {
         painter.setPen(QPen(Appearance::colour(Appearance::style().text), 1.2, Qt::DashLine));
         if (m_tool == Tool::Rect) {
             painter.drawRect(QRectF(toScreen(m_drawFrom), toScreen(m_cursor)).normalized());
+        } else if (m_tool == Tool::Circle) {
+            const QPointF middle = toScreen(m_drawFrom), on = toScreen(m_cursor);
+            const double radius = std::hypot(on.x() - middle.x(), on.y() - middle.y());
+            painter.drawEllipse(middle, radius, radius);
+        } else if (m_tool == Tool::Arc && m_arcHasEnd) {
+            QPolygonF curve;
+            for (Point p : arcPoints(m_drawFrom, m_arcEnd, arcBow(m_drawFrom, m_arcEnd, m_cursor))) curve << toScreen(p);
+            painter.drawPolyline(curve);
         } else {
             painter.drawLine(toScreen(m_drawFrom), toScreen(m_cursor));
         }

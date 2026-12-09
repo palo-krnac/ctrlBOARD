@@ -40,6 +40,11 @@ struct SymbolGraphic {
     Coord radius = 0;
     bool filled = false;
     int unit = 0;      // the unit it is drawn in, 0 = every unit
+    // A drawing on a sheet: how its line is drawn and how wide it is. Default = dashed for a sheet
+    // drawing; width 0 = the usual 0.2 mm.
+    enum class Stroke { Default, Solid, Dashed, Dotted };
+    Stroke stroke = Stroke::Default;
+    Coord width = 0;
 };
 
 // The middle point of an arc, and the arc as a row of points close enough to read as a curve.
