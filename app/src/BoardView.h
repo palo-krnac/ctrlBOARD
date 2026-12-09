@@ -25,13 +25,18 @@ public:
     enum class Tool { Select, Route, Dimension, Keepout, Draw };
     // What the Draw tool makes on a drawing layer: a line (click by click), a frame or a circle
     // (two clicks), or a dimension (two points, then where its line goes).
-    enum class DrawKind { Line, Rect, Circle, Dimension };
-    void setDrawing(DrawKind kind, ctrlboard::core::DrawLayer layer, bool back) {
+    // An arc is three clicks - its start, its end, a point it passes; a polygon is a click for each
+    // corner, closed by a click on the first one, by Enter or by a double-click.
+    enum class DrawKind { Line, Rect, Circle, Dimension, Arc, Polygon };
+    void setDrawing(DrawKind kind, ctrlboard::core::DrawLayer layer, bool back, ctrlboard::core::Coord width = 150'000) {
         m_drawKind = kind;
         m_drawLayer = layer;
         m_drawBack = back;
+        m_drawWidth = width;
         m_drawPoints.clear();
     }
+    // Closes the polygon being drawn, when it has three corners at least.
+    void drawFinish();
     // What the corners clicked with the Keepout tool become: a keepout area, a hole cut out of the
     // board, or an area with rules of its own.
     enum class AreaKind { Keepout, Cutout, RuleArea };
@@ -244,6 +249,7 @@ private:
     DrawKind m_drawKind = DrawKind::Line;
     ctrlboard::core::DrawLayer m_drawLayer = ctrlboard::core::DrawLayer::Drawings;
     bool m_drawBack = false;
+    ctrlboard::core::Coord m_drawWidth = 150'000;
     std::vector<ctrlboard::core::Point> m_drawPoints;  // the points clicked so far with the Draw tool
     void drawClick(ctrlboard::core::Point point);
     AreaKind m_areaKind = AreaKind::Keepout;

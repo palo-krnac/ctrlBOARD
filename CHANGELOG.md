@@ -4,6 +4,8 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ## Nevydané
 
+- Kreslenie na vrstvu dosky: pribudol oblúk (začiatok, koniec, bod na oblúku) a mnohouholník (klik na
+  každý roh; uzavrie ho klik na prvý roh, Enter alebo dvojklik) a hrúbka čiary sa volí už pred kreslením (D-05, časť).
 - Doska → Zrovnať dĺžky sietí: skupina sietí (mená alebo vzor ako `DATA*`) sa dorovná na dĺžku najdlhšej
   z nich meandrom na najdlhšom rovnom spoji, kde je miesto; MCP `nets_match_length` (R-05, časť).
 - Jednotky z Zobraziť → Jednotky (mm, mil, palce) platia aj v oknách kresieb a kót dosky, rozliatej medi,
