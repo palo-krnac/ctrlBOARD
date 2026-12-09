@@ -4,6 +4,7 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ## Nevydané
 
+- Doska → Otočenia pri osadzovaní: tabuľka opráv otočenia podľa púzdra sa upravuje v okne (V-03).
 - Značka: zapnutie názvov a čísel vývodov a odsadenie názvov od okraja tela sa nastavuje aj v editore
   knižnice; odsadenie sa preberá z KiCadu (S-02).
 - Pravidlá dosky: profily AISLER pre dvojvrstvovú dosku s povrchom HASL a ENIG (C-04).

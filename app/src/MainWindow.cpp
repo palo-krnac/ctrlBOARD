@@ -849,6 +849,64 @@ void MainWindow::buildActions() {
     });
     add(board, nullptr, "", QT_TR_NOOP("Tune Length of the Selected Track..."), {}, [this] { tuneSelectedTrack(); });
     add(board, nullptr, "", QT_TR_NOOP("Assembly Variants..."), {}, [this] { editVariants(); });
+    add(board, nullptr, "", QT_TR_NOOP("Placement Rotations..."), {}, [this] {
+        // By how much the placement files turn the parts of a footprint further: one row per footprint.
+        QDialog dialog(this);
+        dialog.setObjectName(QStringLiteral("placementRotations"));
+        dialog.setWindowTitle(tr("Placement Rotations"));
+        dialog.resize(520, 420);
+        auto* outer = new QVBoxLayout(&dialog);
+        auto* note = new QLabel(tr("The reel of an assembler holds a part differently than its footprint is drawn. Each row turns every part of a footprint "
+                                   "in the placement files; a name may end with * for all footprints that start so (SOT-23*)."), &dialog);
+        note->setWordWrap(true);
+        outer->addWidget(note);
+        auto* table = new QTableWidget(0, 2, &dialog);
+        table->setObjectName(QStringLiteral("rotations"));
+        table->setHorizontalHeaderLabels({tr("Footprint"), tr("Degrees")});
+        table->horizontalHeader()->setSectionResizeMode(0, QHeaderView::Stretch);
+        const auto addRow = [table](const QString& name, double degrees) {
+            const int row = table->rowCount();
+            table->insertRow(row);
+            table->setItem(row, 0, new QTableWidgetItem(name));
+            table->setItem(row, 1, new QTableWidgetItem(QString::number(degrees)));
+        };
+        for (const auto& [name, degrees] : m_session.board.placementRotations) addRow(QString::fromStdString(name), degrees);
+        outer->addWidget(table, 1);
+        auto* row = new QHBoxLayout;
+        auto* more = new QPushButton(tr("Add a Row"), &dialog);
+        more->setObjectName(QStringLiteral("add"));
+        auto* fewer = new QPushButton(tr("Remove the Row"), &dialog);
+        row->addWidget(more);
+        row->addWidget(fewer);
+        row->addStretch(1);
+        outer->addLayout(row);
+        connect(more, &QPushButton::clicked, &dialog, [this, addRow] {
+            // The footprint of the selected part is offered.
+            const BoardView::Selection picked = m_view->selection();
+            const bool part = picked.kind == BoardView::Selection::Kind::Footprint && picked.index < static_cast<int>(m_session.board.footprints.size());
+            addRow(part ? QString::fromStdString(m_session.board.footprints[static_cast<std::size_t>(picked.index)].name) : QString(), 90);
+        });
+        connect(fewer, &QPushButton::clicked, &dialog, [table] {
+            if (table->currentRow() >= 0) table->removeRow(table->currentRow());
+        });
+        auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
+        outer->addWidget(buttons);
+        connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
+        connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+        if (dialog.exec() != QDialog::Accepted) return;
+        std::map<std::string, double> rotations;
+        for (int r = 0; r < table->rowCount(); ++r) {
+            const QString name = table->item(r, 0) ? table->item(r, 0)->text().trimmed() : QString();
+            bool fine = false;
+            const double degrees = table->item(r, 1) ? QString(table->item(r, 1)->text()).replace(QLatin1Char(','), QLatin1Char('.')).toDouble(&fine) : 0;
+            if (!name.isEmpty() && fine) rotations[name.toStdString()] = degrees;
+        }
+        if (rotations != m_session.board.placementRotations) {
+            m_session.checkpoint();
+            m_session.board.placementRotations = rotations;
+            m_session.notify();
+        }
+    });
     add(board, nullptr, "brd-teardrop", QT_TR_NOOP("Add Teardrops"), {}, [this] {
         m_session.checkpoint();
         const int ends = core::addTeardrops(m_session.board);
