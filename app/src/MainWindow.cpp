@@ -2252,6 +2252,15 @@ void MainWindow::editBoardDrawing(int index) {
     form->addRow(tr("Text"), text);
     form->addRow(tr("Height of the letters"), size);
     form->addRow(tr("Rotation"), rotation);
+    auto* align = new QComboBox(&dialog);
+    align->setObjectName(QStringLiteral("align"));
+    align->addItems({tr("Begins at its place"), tr("Around its place"), tr("Ends at its place")});
+    align->setCurrentIndex(drawing.align < 0 ? 0 : drawing.align > 0 ? 2 : 1);
+    auto* mirrored = new QCheckBox(tr("Written mirrored (reads right through the board)"), &dialog);
+    mirrored->setObjectName(QStringLiteral("mirrored"));
+    mirrored->setChecked(drawing.mirrored);
+    form->addRow(tr("Text stands"), align);
+    form->addRow(mirrored);
     form->addRow(tr("X (start, corner, middle)"), x1);
     form->addRow(tr("Y (start, corner, middle)"), y1);
     form->addRow(tr("X (end, opposite corner)"), x2);
@@ -2261,7 +2270,7 @@ void MainWindow::editBoardDrawing(int index) {
     // Only the rows the chosen kind uses can be filled in.
     const auto show = [&] {
         const int chosen = kind->currentIndex();
-        for (QWidget* field : {static_cast<QWidget*>(text), static_cast<QWidget*>(size), static_cast<QWidget*>(rotation)}) field->setEnabled(chosen == 0);
+        for (QWidget* field : {static_cast<QWidget*>(text), static_cast<QWidget*>(size), static_cast<QWidget*>(rotation), static_cast<QWidget*>(align), static_cast<QWidget*>(mirrored)}) field->setEnabled(chosen == 0);
         x2->setEnabled(chosen == 1 || chosen == 2);
         y2->setEnabled(chosen == 1 || chosen == 2);
         radius->setEnabled(chosen == 3);
@@ -2286,6 +2295,8 @@ void MainWindow::editBoardDrawing(int index) {
         made.text = text->text().toStdString();
         made.size = fromMm(size->value());
         made.rotation = rotation->value();
+        made.align = align->currentIndex() - 1;
+        made.mirrored = mirrored->isChecked();
         made.a = a;
     } else if (chosen == 1) {
         if (a == b) return;
