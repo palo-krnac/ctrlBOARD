@@ -1533,6 +1533,22 @@ private slots:
         QCOMPARE(bus->shortcut(), QKeySequence(Qt::SHIFT | Qt::Key_B));
     }
 
+    void theAutorouterRunsBesideTheWindow() {
+        MainWindow window;
+        window.session().board = sample();
+        window.session().board.tracks.clear();
+        window.session().board.vias.clear();
+        window.session().notify();
+        QVERIFY(!ctrlboard::core::findAirwires(window.session().board).empty());
+        QAction* route = window.findChild<QAction*>("cmd:Autoroute");
+        QVERIFY(route);
+        route->trigger();  // comes back when the thread of the router is done
+        QVERIFY(ctrlboard::core::findAirwires(window.session().board).empty());
+        QVERIFY(!window.session().board.tracks.empty());
+        QVERIFY(window.session().undo());
+        QVERIFY(window.session().board.tracks.empty());
+    }
+
     void theBoardHasItsToolsDownTheLeftSide() {
         MainWindow window;
         auto* bar = window.findChild<QToolBar*>(QStringLiteral("boardTools"));

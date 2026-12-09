@@ -4,6 +4,8 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ## Nevydané
 
+- Autorouter beží na pozadí: okno ukazuje, koľká sieť sa ťahá, a tlačidlo Zastaviť nechá to, čo je už
+  natiahnuté (R-13).
 - Nová kontrola `mask_bridge`: pásik nespájkovacej masky medzi plôškami rôznych sietí užší, než výrobca
   dokáže nechať (pravidlo `mask_bridge`, predvolene 0,1 mm; varovanie) (C-03, časť).
 - Kontrola dvorov súčiastok počíta presným obrysom dvora (napr. v tvare L), keď jeho čiary tvoria uzavretý
