@@ -3,6 +3,12 @@
 
 #include <cmath>
 
+#include <QFileInfo>
+#include <QPrinter>
+#include <QPushButton>
+#include <QImage>
+#include <QPainter>
+#include <QSvgRenderer>
 #include <QKeySequenceEdit>
 #include <QListWidget>
 #include <QSpinBox>
@@ -878,6 +884,46 @@ private slots:
         view.leaveSheet();
         QVERIFY(view.sheetPath().empty());
 
+        // A corner of the selected box is dragged: the box grows; the other way it stops at its pin,
+        // and the pin on the edge that moves takes its wire along.
+        {
+            const auto pull = [&](Point from, Point to) {
+                const QPoint press = at(from), release = at(to);
+                QTest::mousePress(&view, Qt::LeftButton, Qt::NoModifier, press);
+                QTest::mouseMove(&view, (press + release) / 2);
+                QTest::mouseMove(&view, release);
+                QTest::mouseRelease(&view, Qt::LeftButton, Qt::NoModifier, release);
+            };
+            Schematic& drawing = session.board.schematic;
+            view.select({SchematicView::Selection::Kind::Sheet, 0});
+            const SchSheetBox before = drawing.boxes[0];
+            pull({before.position.x + before.width, before.position.y + before.height},
+                 {before.position.x + before.width + fromMm(5.08), before.position.y + before.height + fromMm(2.54)});
+            QCOMPARE(drawing.boxes[0].width, before.width + fromMm(5.08));
+            QCOMPARE(drawing.boxes[0].height, before.height + fromMm(2.54));
+            QCOMPARE(drawing.boxes[0].position, before.position);
+            QCOMPARE(drawing.boxes[0].pins[0].at, before.pins[0].at);
+            pull(before.position, {before.position.x - fromMm(2.54), before.pins[0].at.y + fromMm(2.54)});
+            QCOMPARE(drawing.boxes[0].position, (Point{before.position.x - fromMm(2.54), before.pins[0].at.y - kSchematicGrid}));
+            QCOMPARE(drawing.boxes[0].pins[0].at, (Point{before.pins[0].at.x - fromMm(2.54), before.pins[0].at.y}));
+            bool held = false;
+            for (const SchWire& wire : drawing.wires) held = held || wire.a == drawing.boxes[0].pins[0].at || wire.b == drawing.boxes[0].pins[0].at;
+            QVERIFY(held);
+            // The box is copied with its sheet: a sheet of its own, the parts numbered anew.
+            view.copySelected();
+            view.paste();
+            QCOMPARE(drawing.boxes.size(), std::size_t{2});
+            QCOMPARE(QString::fromStdString(drawing.boxes[1].name), QString("filter 2"));
+            QCOMPARE(drawing.children[1].symbols.size(), std::size_t{1});
+            QCOMPARE(QString::fromStdString(drawing.children[1].symbols[0].reference), QString("R3"));
+            QVERIFY(session.undo());
+            QVERIFY(session.undo());
+            QVERIFY(session.undo());
+            view.refresh();
+            QCOMPARE(drawing.boxes.size(), std::size_t{1});
+            QCOMPARE(drawing.boxes[0], before);
+        }
+
         // The same drawing used once more: the new box has the pins of the first, its sheet the same parts
         // with references of their own, and what is drawn on it later is on the first too.
         QCOMPARE(view.sheetBoxNames(), QStringList{"filter"});
@@ -925,6 +971,15 @@ private slots:
         const QByteArray content = file.readAll();
         QVERIFY(content.startsWith("%PDF"));
         QVERIFY(content.size() > 2000);
+
+        // The schematic is printed sheet by sheet; here into a file in place of a printer.
+        QPrinter printer(QPrinter::HighResolution);
+        printer.setOutputFormat(QPrinter::PdfFormat);
+        printer.setOutputFileName(folder.filePath(QStringLiteral("print.pdf")));
+        printer.setPageSize(QPageSize(QPageSize::A4));
+        printer.setPageOrientation(QPageLayout::Landscape);
+        QCOMPARE(window.printSchematic(printer), ctrlboard::core::countSheets(window.session().board.schematic));
+        QVERIFY(QFileInfo(folder.filePath(QStringLiteral("print.pdf"))).size() > 2000);
     }
 
     void aPartIsShownAsSymbolFootprintAnd3dBeforeItIsPlaced() {
@@ -1670,6 +1725,37 @@ private slots:
         editor.linesTable()->item(0, 4)->setText("0.5");
         QCOMPARE(editor.frame().lines[0].width, 0.5);
 
+        // A logo: a picture from a file goes into the title block with its proportions, and into the drawing.
+        {
+            QImage logo(60, 20, QImage::Format_ARGB32);
+            logo.fill(QColor(200, 30, 30));
+            const QString logoPath = folder.filePath("logo.png");
+            QVERIFY(logo.save(logoPath));
+            QVERIFY(!editor.addImage(folder.filePath("missing.png")));
+            QVERIFY(editor.addImage(logoPath));
+            QCOMPARE(editor.imagesTable()->rowCount(), 1);
+            const FrameTemplate withLogo = editor.frame();
+            QCOMPARE(withLogo.images.size(), std::size_t{1});
+            QCOMPARE(withLogo.images[0].width, withLogo.images[0].height * 3);
+            QCOMPARE(QString::fromStdString(withLogo.images[0].name), QString("logo.png"));
+            QVERIFY(editor.preview().contains("data:image/png;base64,"));
+            QSvgRenderer drawn(editor.preview().toUtf8());
+            QVERIFY(drawn.isValid());
+            QImage page(1188, 840, QImage::Format_ARGB32);
+            page.fill(Qt::white);
+            QPainter painter(&page);
+            drawn.render(&painter);
+            painter.end();
+            bool red = false;
+            for (int y = 0; y < page.height() && !red; y += 2) {
+                for (int x = 0; x < page.width() && !red; x += 2) {
+                    const QColor c = page.pixelColor(x, y);
+                    red = c.red() > 180 && c.green() < 60 && c.blue() < 60;
+                }
+            }
+            QVERIFY(red);
+        }
+
         // It is kept as a frame of the user and found again; then removed.
         QVERIFY(editor.saveOwn("Mine"));
         QVERIFY(QFile::exists(folder.filePath("frames/Mine.ctrlframe")));
@@ -1685,6 +1771,48 @@ private slots:
         QVERIFY(editor.removeOwn("Mine"));
         QVERIFY(FrameEditor::ownFrames().empty());
         qunsetenv("CTRLBOARD_USER_LIBRARY");
+    }
+
+    void textsAreFoundAndReplacedInTheSchematic() {
+        MainWindow window;
+        window.resize(1200, 800);
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        Schematic& schematic = window.session().board.schematic;
+        schematic.symbols.push_back(makeSchSymbol(schematic, window.session().symbols.at("R")));
+        schematic.symbols[0].value = "10k";
+        schematic.labels.push_back({"SENSE", {0, fromMm(3.81)}});
+        SchSheetBox box;
+        box.name = "amp";
+        box.position = {fromMm(50.8), 0};
+        schematic.addSheet(box);
+        schematic.children[0].texts.push_back({"sense amplifier", {0, 0}});
+        window.session().notify();
+
+        QAction* find = window.findChild<QAction*>("cmd:Find and Replace in the Schematic...");
+        QVERIFY(find);
+        find->trigger();
+        auto* dialog = window.findChild<QDialog*>("find");
+        QVERIFY(dialog);
+        auto* results = dialog->findChild<QTreeWidget*>("results");
+        dialog->findChild<QLineEdit*>("what")->setText("sense");
+        QCOMPARE(results->topLevelItemCount(), 2);
+        // The row of the note shows it on its sheet.
+        results->setCurrentItem(results->topLevelItem(1));
+        auto* view = window.findChild<SchematicView*>();
+        QVERIFY(view);
+        QCOMPARE(view->sheetPath(), std::vector<int>{0});
+        QCOMPARE(view->selection().kind, SchematicView::Selection::Kind::Text);
+        dialog->findChild<QCheckBox*>("texts")->setChecked(false);
+        QCOMPARE(results->topLevelItemCount(), 1);
+        dialog->findChild<QLineEdit*>("with")->setText("MEAS");
+        dialog->findChild<QPushButton*>("replaceAll")->click();
+        QCOMPARE(QString::fromStdString(schematic.labels[0].net), QString("MEAS"));
+        QCOMPARE(QString::fromStdString(schematic.children[0].texts[0].text), QString("sense amplifier"));
+        QCOMPARE(results->topLevelItemCount(), 0);
+        QVERIFY(window.session().undo());
+        QCOMPARE(QString::fromStdString(schematic.labels[0].net), QString("SENSE"));
+        dialog->close();
     }
 
     void anAgentWorksOnTheOpenBoardOverHttp() {

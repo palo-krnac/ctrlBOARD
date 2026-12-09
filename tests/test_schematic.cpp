@@ -533,6 +533,75 @@ TEST_CASE("KiCad symbols are imported with their pins and drawing") {
     REQUIRE_THROWS(io::importKicadSymbols("(kicad_pcb)"));
 }
 
+TEST_CASE("An arc of a symbol stays an arc") {
+    // Half a circle over the line from (-1, 0) to (1, 0): its middle is one above, its points one from the centre.
+    const Point a{fromMm(-1), 0}, b{fromMm(1), 0};
+    REQUIRE(arcMiddle(a, b, fromMm(1)) == Point{0, fromMm(1)});
+    REQUIRE(arcMiddle(a, b, -fromMm(1)) == Point{0, -fromMm(1)});
+    REQUIRE(arcBow(a, b, {0, fromMm(1)}) == fromMm(1));
+    const std::vector<Point> curve = arcPoints(a, b, fromMm(1));
+    REQUIRE(curve.size() > 8);
+    REQUIRE(curve.front() == a);
+    REQUIRE(curve.back() == b);
+    for (Point p : curve) {
+        REQUIRE(std::abs(std::hypot(static_cast<double>(p.x), static_cast<double>(p.y)) - 1e6) < 10);
+        REQUIRE(p.y >= 0);
+    }
+
+    // From a KiCad library the arc comes as one arc, is kept in the file and drawn as a true arc.
+    const std::vector<SymbolDef> symbols = io::importKicadSymbols(R"((kicad_symbol_lib (version 20231120)
+      (symbol "Lamp" (property "Reference" "H" (at 0 0 0)) (property "Value" "Lamp" (at 0 0 0))
+        (symbol "Lamp_0_1" (arc (start -1 0) (mid 0 -1) (end 1 0) (stroke (width 0.254) (type default)) (fill (type none))))
+        (symbol "Lamp_1_1" (pin passive line (at -3.54 0 0) (length 2.54) (name "~") (number "1")))))
+    )");
+    REQUIRE(symbols.size() == 1);
+    REQUIRE(symbols[0].graphics.size() == 1);
+    REQUIRE(symbols[0].graphics[0].kind == SymbolGraphic::Kind::Arc);
+    REQUIRE(symbols[0].graphics[0].radius == -fromMm(1));  // a library has Y up, as here: the arc hangs below the line
+    Board board;
+    board.setRectangularOutline(fromMm(30), fromMm(20));
+    board.schematic.symbols = {makeSchSymbol(board.schematic, symbols[0])};
+    board.schematic.drawings = {{SymbolGraphic::Kind::Arc, a, b, -fromMm(2), false}};
+    const Board loaded = io::readBoard(io::writeBoard(board));
+    REQUIRE(loaded.schematic.symbols[0].symbol.graphics[0].kind == SymbolGraphic::Kind::Arc);
+    REQUIRE(loaded.schematic.symbols[0].symbol.graphics[0].radius == -fromMm(1));
+    REQUIRE(loaded.schematic.drawings[0].kind == SymbolGraphic::Kind::Arc);
+    REQUIRE(loaded.schematic.drawings[0].radius == -fromMm(2));
+    const std::string svg = io::renderSchematicSvg(loaded.schematic);
+    REQUIRE(svg.find(" A1 1 0 0 0 ") != std::string::npos);        // the lamp: half a circle
+    REQUIRE(svg.find(" A1.25 1.25 0 1 0 ") != std::string::npos);  // the drawing: more than half a circle
+}
+
+TEST_CASE("What was changed on the board goes back into the schematic") {
+    Board board;
+    board.setRectangularOutline(fromMm(30), fromMm(20));
+    board.schematic.symbols = {part("R", "R1", 0, 0), part("R", "R2", 0, -7.62), part("R", "R3", 10.16, 0), part("GND", "#PWR1", 0, -11.43)};
+    board.schematic.symbols[0].value = "10k";
+    board.schematic.symbols[1].value = "4k7";
+    board.schematic.symbols[2].value = "1k";
+    const std::map<std::string, Footprint> library = {{"R_0603", test::chip("", 0, 0)}};
+    io::applyNetlist(board, io::schematicNetlist(board.schematic), library);
+    REQUIRE(board.footprints.size() == 3);
+    REQUIRE(io::updateSchematicFromBoard(board).changes() == 0);
+
+    board.footprints[board.findFootprint("R1")].value = "22k";
+    board.footprints[board.findFootprint("R2")].name = "R_0402";
+    board.footprints[board.findFootprint("R3")].reference = "R9";  // renumbered on the board
+    Footprint extra = board.footprints[0];
+    extra.reference = "J1";
+    extra.value = "header";
+    board.footprints.push_back(extra);
+    const io::SchematicUpdateReport report = io::updateSchematicFromBoard(board);
+    REQUIRE(report.values == std::vector<std::string>{"R1: value 10k -> 22k"});
+    REQUIRE(report.footprints.size() == 1);
+    REQUIRE(report.references == std::vector<std::string>{"R3 -> R9"});
+    REQUIRE(report.unknown == std::vector<std::string>{"J1"});
+    REQUIRE(board.schematic.symbols[0].value == "22k");
+    REQUIRE(board.schematic.symbols[1].footprint == "R_0402");
+    REQUIRE(board.schematic.symbols[2].reference == "R9");
+    REQUIRE(io::updateSchematicFromBoard(board).changes() == 0);
+}
+
 TEST_CASE("The schematic becomes parts and nets on the board") {
     Board board;
     board.setRectangularOutline(fromMm(30), fromMm(20));

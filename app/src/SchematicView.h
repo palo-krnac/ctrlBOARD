@@ -41,6 +41,7 @@ public:
     const std::vector<int>& sheetPath() const { return m_path; }
     QString sheetName() const;
     void openSheet(const std::vector<int>& path);
+    void showAt(ctrlboard::core::Point point);  // brings the point to the middle of the window
     void enterSheet(int box);
     void leaveSheet();
     // A box for a new sheet with its lower left corner here; false when the name is taken.
@@ -122,8 +123,10 @@ private:
         std::vector<ctrlboard::core::SchText> texts;
         std::vector<ctrlboard::core::Point> noConnects;
         std::vector<ctrlboard::core::SymbolGraphic> drawings;
+        std::vector<ctrlboard::core::SchSheetBox> boxes;  // each with the sheet it stands for
+        std::vector<ctrlboard::core::Schematic> sheets;
         ctrlboard::core::Point origin;
-        bool empty() const { return symbols.empty() && wires.empty() && labels.empty() && texts.empty() && noConnects.empty() && drawings.empty(); }
+        bool empty() const { return symbols.empty() && wires.empty() && labels.empty() && texts.empty() && noConnects.empty() && drawings.empty() && boxes.empty(); }
     };
 
     Selection hit(ctrlboard::core::Point point) const;
@@ -168,6 +171,13 @@ private:
 
     bool m_panning = false;
     QPoint m_panFrom;
+    // A corner of the selected sheet box is dragged: the box changes its size, the pins on the moved edges go along.
+    bool m_resizing = false, m_resizeMoved = false;
+    int m_resizeBox = -1;
+    bool m_resizeRight = false, m_resizeTop = false;
+    ctrlboard::core::SchSheetBox m_resizeFrom;
+    std::vector<ctrlboard::core::SchWire> m_resizeWires;
+    void resizeTo(ctrlboard::core::Point corner);
     bool m_dragging = false;
     bool m_dragMoved = false;
     QPoint m_dragFrom;

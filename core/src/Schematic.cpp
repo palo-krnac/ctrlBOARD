@@ -62,6 +62,43 @@ SymbolDef twoPin(const std::string& name, const std::string& prefix, std::vector
 
 }  // namespace
 
+Point arcMiddle(Point a, Point b, Coord bow) {
+    const double cx = static_cast<double>(b.x - a.x), cy = static_cast<double>(b.y - a.y);
+    const double length = std::hypot(cx, cy);
+    if (length <= 0) return a;
+    return {static_cast<Coord>(std::llround((a.x + b.x) / 2.0 - cy / length * bow)), static_cast<Coord>(std::llround((a.y + b.y) / 2.0 + cx / length * bow))};
+}
+
+Coord arcBow(Point a, Point b, Point through) {
+    const double cx = static_cast<double>(b.x - a.x), cy = static_cast<double>(b.y - a.y);
+    const double length = std::hypot(cx, cy);
+    if (length <= 0) return 0;
+    return static_cast<Coord>(std::llround((cx * static_cast<double>(through.y - a.y) - cy * static_cast<double>(through.x - a.x)) / length));
+}
+
+std::vector<Point> arcPoints(Point a, Point b, Coord bow) {
+    const double cx = static_cast<double>(b.x - a.x), cy = static_cast<double>(b.y - a.y);
+    const double length = std::hypot(cx, cy), height = std::abs(static_cast<double>(bow));
+    if (length <= 0 || height <= 0) return {a, b};
+    const double pi = 3.14159265358979323846;
+    const double radius = (length * length / 4 + height * height) / (2 * height);
+    const double sign = bow > 0 ? 1.0 : -1.0;
+    const Point middle = arcMiddle(a, b, bow);
+    // The centre lies from the middle of the arc towards the line, one radius away.
+    const double nx = -cy / length * sign, ny = cx / length * sign;
+    const double centreX = middle.x - nx * radius, centreY = middle.y - ny * radius;
+    const double sweep = 4 * std::atan(2 * height / length);
+    const double start = std::atan2(a.y - centreY, a.x - centreX);
+    const int steps = std::max(4, static_cast<int>(std::ceil(sweep / (pi / 36))));
+    std::vector<Point> points = {a};
+    for (int i = 1; i < steps; ++i) {
+        const double angle = start - sign * sweep * i / steps;  // to the left of the way: clockwise
+        points.push_back({static_cast<Coord>(std::llround(centreX + radius * std::cos(angle))), static_cast<Coord>(std::llround(centreY + radius * std::sin(angle)))});
+    }
+    points.push_back(b);
+    return points;
+}
+
 int Schematic::findSymbol(const std::string& reference) const {
     for (std::size_t i = 0; i < symbols.size(); ++i) {
         if (symbols[i].reference == reference) {

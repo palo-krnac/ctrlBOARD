@@ -311,6 +311,31 @@ TEST_CASE("A sheet repeated through the MCP tools follows the sheet it repeats")
     REQUIRE(call(server, "sch_info")["parts"][0]["reference"] == "R1");
 }
 
+TEST_CASE("A text is found and replaced on all sheets through the server") {
+    Server server;
+    call(server, "board_new", {{"name", "find"}, {"width", 20}, {"height", 15}});
+    call(server, "sch_place", {{"symbol", "R"}, {"x", 25.4}, {"y", 50.8}, {"value", "10k"}});
+    call(server, "sch_label", {{"net", "SENSE_A"}, {"x", 25.4}, {"y", 54.61}});
+    call(server, "sch_text", {{"text", "sense amplifier"}, {"x", 10.16}, {"y", 66.04}});
+    call(server, "sch_sheet_add", {{"name", "amp"}, {"x", 60.96}, {"y", 40.64}, {"pins", {{{"name", "SENSE_A"}}}}});
+    call(server, "sch_sheet_enter", {{"sheet", "amp"}});
+    call(server, "sch_place", {{"symbol", "R"}, {"x", 25.4}, {"y", 50.8}, {"value", "10k"}});
+    call(server, "sch_label", {{"net", "SENSE_A"}, {"x", 25.4}, {"y", 54.61}});
+
+    json found = call(server, "sch_find", {{"text", "sense"}})["found"];
+    REQUIRE(found.size() == 3);  // two net names and the note; capital letters do not matter
+    REQUIRE(found[2]["sheet"] == "amp");
+    REQUIRE(call(server, "sch_find", {{"text", "sense"}, {"match_case", true}})["found"].size() == 1);
+    REQUIRE(call(server, "sch_find", {{"text", "10k"}, {"in", {"values"}}})["found"].size() == 2);
+    REQUIRE(call(server, "sch_find", {{"text", "R"}, {"in", {"references"}}, {"whole", true}})["found"].empty());
+    callExpectingToolError(server, "sch_find", {{"text", "x"}, {"in", {"everything"}}});
+
+    // Net names are replaced in the pin of the box too, so the sheet stays joined.
+    REQUIRE(call(server, "sch_find", {{"text", "SENSE_A"}, {"replace", "SENSE_B"}, {"in", {"net_names"}}})["replaced"] == 3);
+    REQUIRE(call(server, "sch_find", {{"text", "SENSE_A"}})["found"].empty());
+    REQUIRE(call(server, "sch_find", {{"text", "10k"}, {"replace", "22k"}})["replaced"] == 2);
+}
+
 TEST_CASE("The sheet, its frame, notes and buses through the MCP tools") {
     Server server;
     call(server, "board_new", {{"name", "divider"}, {"width", 20}, {"height", 15}});
@@ -453,6 +478,12 @@ TEST_CASE("Sheets in sheets through the MCP tools") {
     REQUIRE(info["sheets"][0]["name"] == "filter");
     REQUIRE(call(server, "render_schematic_svg")["svg"].get<std::string>().find(">filter<") != std::string::npos);
     REQUIRE(call(server, "sch_to_board")["added"].size() == 2);
+    // A value changed on the board goes back into the schematic, into the sheet the part is on.
+    call(server, "footprint_update", {{"reference", "R2"}, {"value", "33k"}});
+    REQUIRE(call(server, "board_to_sch")["values"].size() == 1);
+    call(server, "sch_sheet_enter", {{"sheet", "filter"}});
+    REQUIRE(call(server, "sch_info")["parts"][0]["value"] == "33k");
+    call(server, "sch_sheet_enter", {{"sheet", ""}});
     call(server, "sch_sheet_remove", {{"name", "filter"}});
     REQUIRE(call(server, "sch_info")["all_sheets"].size() == 1);
 }

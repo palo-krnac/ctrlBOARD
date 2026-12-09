@@ -1,6 +1,7 @@
 #include "ctrlboard/core/SchEdit.h"
 
 #include <algorithm>
+#include <cctype>
 #include <cmath>
 
 namespace ctrlboard::core {
@@ -197,6 +198,113 @@ int labelDirection(const Schematic& schematic, const SchLabel& label) {
         }
     }
     return 0;
+}
+
+namespace {
+
+char lower(char c) { return static_cast<char>(std::tolower(static_cast<unsigned char>(c))); }
+
+// Where `what` is in `text`: every start, left to right, without overlap.
+std::vector<std::size_t> occurrences(const std::string& text, const std::string& what, const SchFindOptions& options) {
+    std::vector<std::size_t> found;
+    if (what.empty() || what.size() > text.size()) return found;
+    const auto same = [&](std::size_t at) {
+        for (std::size_t i = 0; i < what.size(); ++i) {
+            if (options.matchCase ? text[at + i] != what[i] : lower(text[at + i]) != lower(what[i])) return false;
+        }
+        return true;
+    };
+    if (options.whole) {
+        if (text.size() == what.size() && same(0)) found.push_back(0);
+        return found;
+    }
+    for (std::size_t at = 0; at + what.size() <= text.size();) {
+        if (same(at)) {
+            found.push_back(at);
+            at += what.size();
+        } else {
+            ++at;
+        }
+    }
+    return found;
+}
+
+bool replaceIn(std::string& text, const std::string& what, const std::string& with, const SchFindOptions& options) {
+    const std::vector<std::size_t> found = occurrences(text, what, options);
+    for (auto at = found.rbegin(); at != found.rend(); ++at) {
+        text.replace(*at, what.size(), with);
+    }
+    return !found.empty();
+}
+
+void findOn(const Schematic& sheet, std::vector<int>& path, const std::string& what, const SchFindOptions& options, std::vector<SchFound>& found) {
+    const auto has = [&](const std::string& text) { return !occurrences(text, what, options).empty(); };
+    for (std::size_t i = 0; i < sheet.symbols.size(); ++i) {
+        const SchSymbol& symbol = sheet.symbols[i];
+        const bool mark = !symbol.reference.empty() && symbol.reference.front() == '#';  // a power symbol: its value is a net name
+        if (options.references && !mark && has(symbol.reference)) {
+            found.push_back({path, SchFound::Kind::Reference, static_cast<int>(i), symbol.reference, symbol.position});
+        }
+        if ((mark ? options.netNames : options.values) && has(symbol.value)) {
+            found.push_back({path, mark ? SchFound::Kind::NetName : SchFound::Kind::Value, static_cast<int>(i), symbol.value, symbol.position});
+        }
+    }
+    for (std::size_t i = 0; i < sheet.labels.size() && options.netNames; ++i) {
+        if (has(sheet.labels[i].net)) found.push_back({path, SchFound::Kind::NetName, static_cast<int>(i), sheet.labels[i].net, sheet.labels[i].at});
+    }
+    for (std::size_t i = 0; i < sheet.texts.size() && options.texts; ++i) {
+        if (has(sheet.texts[i].text)) found.push_back({path, SchFound::Kind::Text, static_cast<int>(i), sheet.texts[i].text, sheet.texts[i].at});
+    }
+    for (std::size_t i = 0; i < std::min(sheet.boxes.size(), sheet.children.size()); ++i) {
+        path.push_back(static_cast<int>(i));
+        findOn(sheet.children[i], path, what, options, found);
+        path.pop_back();
+    }
+}
+
+int replaceOn(Schematic& sheet, const std::string& what, const std::string& with, const SchFindOptions& options) {
+    int changed = 0;
+    for (SchSymbol& symbol : sheet.symbols) {
+        const bool mark = !symbol.reference.empty() && symbol.reference.front() == '#';
+        if (options.references && !mark) changed += replaceIn(symbol.reference, what, with, options);
+        if (mark ? options.netNames : options.values) changed += replaceIn(symbol.value, what, with, options);
+    }
+    if (options.netNames) {
+        for (SchLabel& label : sheet.labels) {
+            std::string name = label.net;
+            if (replaceIn(name, what, with, options) && !name.empty()) {
+                label.net = name;
+                ++changed;
+            }
+        }
+        for (SchSheetBox& box : sheet.boxes) {
+            for (SheetPin& pin : box.pins) {
+                std::string name = pin.name;
+                if (replaceIn(name, what, with, options) && !name.empty()) {
+                    pin.name = name;
+                    ++changed;
+                }
+            }
+        }
+    }
+    if (options.texts) {
+        for (SchText& text : sheet.texts) changed += replaceIn(text.text, what, with, options);
+    }
+    for (Schematic& child : sheet.children) changed += replaceOn(child, what, with, options);
+    return changed;
+}
+
+}  // namespace
+
+std::vector<SchFound> findInSchematic(const Schematic& root, const std::string& what, const SchFindOptions& options) {
+    std::vector<SchFound> found;
+    std::vector<int> path;
+    findOn(root, path, what, options, found);
+    return found;
+}
+
+int replaceInSchematic(Schematic& root, const std::string& what, const std::string& with, const SchFindOptions& options) {
+    return what.empty() ? 0 : replaceOn(root, what, with, options);
 }
 
 }  // namespace ctrlboard::core
