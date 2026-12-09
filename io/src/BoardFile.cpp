@@ -37,6 +37,7 @@ const char* name(PadShape shape) {
         case PadShape::Rect: return "rect";
         case PadShape::Oval: return "oval";
         case PadShape::RoundRect: return "roundrect";
+        case PadShape::Polygon: return "polygon";
     }
     return "rect";
 }
@@ -51,6 +52,7 @@ PadShape padShapeOf(const std::string& text) {
     if (text == "rect") return PadShape::Rect;
     if (text == "oval") return PadShape::Oval;
     if (text == "roundrect") return PadShape::RoundRect;
+    if (text == "polygon") return PadShape::Polygon;
     throw std::runtime_error("Unknown pad shape: " + text);
 }
 
@@ -189,6 +191,11 @@ json footprintJson(const Footprint& footprint, const Board* board, ModelTable* t
         if (pad.rotation != 0) entry["rotation"] = pad.rotation;
         if (pad.drill != 0) entry["drill"] = pad.drill;
         if (pad.shape == PadShape::RoundRect) entry["corner_ratio"] = pad.cornerRatio;
+        if (pad.opposite) entry["opposite"] = true;
+        if (pad.shape == PadShape::Polygon) {
+            entry["outline"] = json::array();
+            for (Point p : pad.outline) entry["outline"].push_back(json::array({p.x, p.y}));
+        }
         if (board && pad.net > 0) entry["net"] = board->nets[pad.net].name;
         pads.push_back(entry);
     }
@@ -242,6 +249,11 @@ Footprint footprintFrom(const json& j, Board* board, const ModelTable* table = n
         pad.rotation = entry.value("rotation", 0.0);
         pad.drill = entry.value("drill", Coord{0});
         pad.cornerRatio = entry.value("corner_ratio", 0.25);
+        pad.opposite = entry.value("opposite", false);
+        for (const json& p : entry.value("outline", json::array())) {
+            if (p.is_array() && p.size() == 2) pad.outline.push_back({p[0].get<Coord>(), p[1].get<Coord>()});
+        }
+        if (pad.shape == PadShape::Polygon && pad.outline.size() < 3) pad.shape = PadShape::Rect;
         if (board && entry.contains("net")) pad.net = board->addNet(entry["net"].get<std::string>());
         footprint.pads.push_back(pad);
     }

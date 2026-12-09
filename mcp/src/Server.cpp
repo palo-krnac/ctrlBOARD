@@ -934,7 +934,8 @@ struct Server::Impl {
                        {"items", {{"type", "object"},
                                   {"properties", {{"name", str("Pad name: the pin number, for example 1")},
                                                   {"type", {{"type", "string"}, {"enum", {"smd", "through_hole", "mechanical"}}}},
-                                                  {"shape", {{"type", "string"}, {"enum", {"rect", "circle", "oval", "roundrect"}}}},
+                                                  {"shape", {{"type", "string"}, {"enum", {"rect", "circle", "oval", "roundrect", "polygon"}}}},
+                                                  {"outline", {{"type", "array"}, {"description", "polygon: its corners [[x, y], ...] in mm around the middle of the pad, before it is turned; width and height become the box around them"}}},
                                                   {"corner_ratio", {{"type", "number"}, {"description", "roundrect: corner radius as a part of the shorter side, 0 to 0.5 (default 0.25)"}}},
                                                   {"x", num("mm")}, {"y", num("mm")},
                                                   {"width", num("mm")}, {"height", num("mm")},
@@ -976,9 +977,26 @@ struct Server::Impl {
                     pad.type = type == "through_hole" ? PadType::ThroughHole : type == "mechanical" ? PadType::Mechanical : PadType::Smd;
                     pad.shape = shape == "circle" ? PadShape::Circle : shape == "oval" ? PadShape::Oval : shape == "roundrect" ? PadShape::RoundRect : PadShape::Rect;
                     pad.cornerRatio = std::clamp(number(entry, "corner_ratio", 0.25), 0.0, 0.5);
+                    if (shape == "polygon") {
+                        if (!entry.contains("outline") || !entry["outline"].is_array() || entry["outline"].size() < 3) {
+                            throw ToolError("A polygon pad needs 'outline' with at least three corners");
+                        }
+                        Coord left = 0, right = 0, low = 0, high = 0;
+                        for (const json& corner : entry["outline"]) {
+                            if (!corner.is_array() || corner.size() != 2) throw ToolError("Each corner of 'outline' is [x, y]");
+                            const Point p = {fromMm(corner[0].get<double>()), fromMm(corner[1].get<double>())};
+                            pad.outline.push_back(p);
+                            left = std::min(left, p.x), right = std::max(right, p.x), low = std::min(low, p.y), high = std::max(high, p.y);
+                        }
+                        pad.shape = PadShape::Polygon;
+                        pad.width = right - left;
+                        pad.height = high - low;
+                    }
                     pad.offset = {fromMm(number(entry, "x")), fromMm(number(entry, "y"))};
-                    pad.width = length(entry, "width");
-                    pad.height = length(entry, "height");
+                    if (pad.shape != PadShape::Polygon) {
+                        pad.width = length(entry, "width");
+                        pad.height = length(entry, "height");
+                    }
                     pad.rotation = number(entry, "rotation", 0);
                     pad.drill = fromMm(std::max(0.0, number(entry, "drill", 0)));
                     if (pad.type != PadType::Smd && pad.drill <= 0) {

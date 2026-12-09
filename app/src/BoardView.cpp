@@ -26,6 +26,15 @@ QPointF mm(Vec2 p) { return {p.x / 1e6, p.y / 1e6}; }
 QPointF mm(Point p) { return {toMm(p.x), toMm(p.y)}; }
 
 void drawShape(QPainter& painter, const Shape& shape, const QColor& colour) {
+    if (shape.kind == Shape::Kind::Polygon) {
+        QPolygonF outline;
+        for (Vec2 p : shape.points) outline << mm(p);
+        painter.setPen(Qt::NoPen);
+        painter.setBrush(colour);
+        painter.drawPolygon(outline);
+        painter.setBrush(Qt::NoBrush);
+        return;
+    }
     if (shape.kind == Shape::Kind::Rect) {
         if (shape.r > 0) {
             painter.setPen(Qt::NoPen);

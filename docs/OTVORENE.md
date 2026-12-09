@@ -32,9 +32,8 @@ Stav k 9. 12. 2026.
 
 | Značka | Veľ. | Čo treba |
 | --- | --- | --- |
-| D-01 | S | Plôšky: skosený obdĺžnik, lichobežník, vlastný tvar (pri importe sa stanú obdĺžnikom). |
-| D-02 | M | Obdĺžniková plôška otočená inak než o násobok 90° sa počíta ako ovál okolo nej (širší najviac o pätinu kratšej strany); presný otočený obdĺžnik chýba. |
-| D-03 | M | SMD plôška na opačnej strane vlastného puzdra (okrajový konektor) sa pri importe vynechá. |
+| D-01 | M | Plôška mnohouholník: rohy sa dajú zadať cez MCP a import, v editore knižnice sa nedajú upravovať myšou ani v tabuľke; vlastný tvar z KiCadu zložený z viacerých prvkov sa prevezme ako jeho najväčší mnohouholník; vydutá plôška sa v 3D vyplní nepresne. |
+| D-02 | M | Zaoblený obdĺžnik otočený inak než o násobok 90° sa počíta ako ovál okolo neho (širší najviac o pätinu kratšej strany); obyčajný obdĺžnik je už presný. |
 | D-04 | S | Výrezy v doske: teraz sa len nakreslia na Edge.Cuts; nevyrežú sa v kresbe, 3D, výrobe ani kontrole. |
 | D-05 | S | Kresby a texty dosky mimo puzdier kresliť a upravovať v okne (teraz sa dajú len doviezť). |
 | D-06 | M | Kontrola potlače cez plôšky nezahŕňa texty púzdier (označenia, hodnoty); výrobca ich pri plôškach orezáva. |

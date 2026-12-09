@@ -4,6 +4,11 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ## Nevydané
 
+- Plôška môže byť mnohouholník: skosený obdĺžnik, lichobežník aj vlastný tvar z KiCadu sa prevezmú presne
+  a tak idú do kontroly, výplne medi, Gerberov, kresby aj 3D (`shape: polygon`, `outline`) (D-01).
+- Obdĺžniková plôška otočená o ľubovoľný uhol sa počíta presne, nie ako ovál okolo nej (D-02).
+- SMD plôška na opačnej strane dosky než jej púzdro (okrajový konektor) sa pri importe z KiCadu už
+  nevynechá (D-03).
 - Zobraziť → Jednotky: poloha kurzora v milimetroch, miloch alebo palcoch (D-15, časť).
 - Zakázaná oblasť sa kreslí myšou roh po rohu (nový nástroj na doske), dá sa vybrať za hranu a zmazať
   samostatne (D-07, časť).

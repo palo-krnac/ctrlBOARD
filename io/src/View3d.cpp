@@ -79,6 +79,12 @@ struct Builder {
     }
     // A piece of copper (Shape, in nm) at height z.
     void copper(const Shape& shape, double z, std::uint32_t colour, std::uint32_t id, bool roundEnds) {
+        if (shape.kind == Shape::Kind::Polygon) {
+            std::vector<Vec2> corners;
+            for (Vec2 p : shape.points) corners.push_back({toMm(p.x), toMm(p.y)});
+            fan(corners, z, colour, id);
+            return;
+        }
         const Vec2 a = {toMm(shape.a.x), toMm(shape.a.y)}, b = {toMm(shape.b.x), toMm(shape.b.y)};
         if (shape.kind == Shape::Kind::Rect) {
             fan({a, {b.x, a.y}, b, {a.x, b.y}}, z, colour, id);
