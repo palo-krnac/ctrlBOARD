@@ -54,6 +54,7 @@ struct PadPattern {
         Row,        // one row along X, numbered left to right
         TwoRows,    // SOIC, DIP: down the left side, up the right one
         FourSides,  // QFP, QFN: counter-clockwise from the top left corner
+        Grid,       // BGA: round pads in rows named A, B, C... (without I, O, Q, S, X, Z) and columns 1, 2, 3...
     };
     Kind kind = Kind::Row;
     int pins = 2;                    // all pads of the pattern
@@ -72,6 +73,8 @@ struct PadPattern {
     // second row, that one 3.3 mm wide.
     int secondRow = -1;
     Coord secondPadWidth = 0;
+    // Grid: how many pads stand in a row; the rows follow from `pins`. Pads are round, padWidth across.
+    int columns = 0;
 };
 std::vector<Pad> makePads(const PadPattern& pattern);
 
