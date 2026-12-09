@@ -1381,20 +1381,24 @@ struct Server::Impl {
 
         add("autoplace", {"Put footprints on the board by themselves: the largest first, each as near as it can stand to the parts "
                           "it is wired to, none in the room of another, with a channel between them for tracks. Sides and "
-                          "rotations stay; locked parts stay. By default only the parts standing outside the board outline are "
-                          "placed (new parts wait there after board_from_schematic). A start to work on, not a finished layout.",
+                          "rotations stay unless rotate or both_sides is given; locked parts stay. By default only the parts standing outside the board outline are "
+                          "placed (new parts wait there after sch_to_board). A start to work on, not a finished layout.",
             {{"all", boolean("Place every unlocked part anew, not only those outside the outline. Default false.")},
+             {"rotate", boolean("A part may be turned by 90 degrees when it then stands nearer to what it is wired to. Default false.")},
+             {"both_sides", boolean("A surface-mount part with no room on its side goes to the other side of the board. Default false.")},
              {"channel", num("Free room kept between two parts, in mm. Default 0.6.")},
              {"grid", num("Grid of the places tried, in mm. Default 0.5.")}},
             {}, true, [this](const json& args) {
                 if (board.outline.size() < 3) throw ToolError("The board has no outline to place the parts in");
                 PlaceOptions options;
                 options.onlyOutside = !args.value("all", false);
+                options.rotate = args.value("rotate", false);
+                options.bothSides = args.value("both_sides", false);
                 if (args.contains("channel")) options.channel = fromMm(number(args, "channel"));
                 if (args.contains("grid")) options.grid = fromMm(number(args, "grid"));
                 if (options.channel < 0 || options.grid < fromMm(0.05)) throw ToolError("'channel' must not be negative and 'grid' at least 0.05");
                 const PlaceResult placed = autoPlace(board, options);
-                return json{{"placed", placed.placed}, {"no_room", placed.noRoom}};
+                return json{{"placed", placed.placed}, {"turned", placed.turned}, {"flipped", placed.flipped}, {"no_room", placed.noRoom}};
             }});
 
         add("footprint_group", {"Make placed footprints a group: in the window, picking one of them picks them all, so they "

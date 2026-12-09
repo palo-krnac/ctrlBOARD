@@ -4,6 +4,9 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ## Nevydané
 
+- Automatické rozmiestnenie: konektory a lišty, ktoré ešte nie sú s ničím spojené, idú k okrajom dosky
+  (každý k inému), nie do stredu. Nové voľby v ponuke Doska: súčiastky sa smú otočiť o 90° a tie, čo sa
+  nezmestia, prejsť na druhú stranu (MCP `autoplace` s `rotate`, `both_sides`) (D-16, časť).
 - Doska → Kalkulačky: šírka spoja pre daný prúd a oteplenie (IPC-2221) s odporom a úbytkom napätia,
   a impedancia spoja nad plochou, medzi plochami a diferenciálneho páru (V-08, časť).
 - Hľadanie na doske (Ctrl+F) nájde okrem súčiastok aj siete podľa mena (sieť sa zvýrazní) a texty

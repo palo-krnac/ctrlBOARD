@@ -815,5 +815,8 @@
  "Permittivity of the dielectric": "Permitivita dielektrika",
  "Gap of a pair": "Medzera páru",
  "One track: %1 Ω\nA pair with that gap: %2 Ω differential\nAn estimate by the usual formulas; the board maker's own calculation decides.": "Jeden spoj: %1 Ω\nPár s touto medzerou: %2 Ω diferenciálne\nOdhad podľa bežných vzorcov; rozhoduje výpočet výrobcu dosky.",
- "Impedance": "Impedancia"
+ "Impedance": "Impedancia",
+ "Automatic Placement May Turn Parts": "Automatické rozmiestnenie smie súčiastky otáčať",
+ "Automatic Placement May Use the Other Side": "Automatické rozmiestnenie smie použiť druhú stranu",
+ "Turned: %1, put on the other side: %2.": "Otočené: %1, na druhej strane: %2."
 }
