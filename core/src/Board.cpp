@@ -77,7 +77,35 @@ Board Board::withVariant(const std::string& variantName) const {
         if (variant.notPlaced.count(footprint.reference)) footprint.doNotPlace = true;
         const auto value = variant.values.find(footprint.reference);
         if (value != variant.values.end()) footprint.value = value->second;
+        const auto fields = variant.fields.find(footprint.reference);
+        if (fields != variant.fields.end()) {
+            for (const auto& [name, text] : fields->second) footprint.fields[name] = text;
+        }
     }
+    built.schematic = schematicOfVariant(variantName);
+    return built;
+}
+
+Schematic Board::schematicOfVariant(const std::string& variantName) const {
+    Schematic built = schematic;
+    const int index = findVariant(variantName);
+    if (index < 0) {
+        return built;
+    }
+    const Variant& variant = variants[static_cast<std::size_t>(index)];
+    const auto apply = [&](auto&& self, Schematic& sheet) -> void {
+        for (SchSymbol& symbol : sheet.symbols) {
+            if (variant.notPlaced.count(symbol.reference)) symbol.doNotPlace = true;
+            const auto value = variant.values.find(symbol.reference);
+            if (value != variant.values.end()) symbol.value = value->second;
+            const auto fields = variant.fields.find(symbol.reference);
+            if (fields != variant.fields.end()) {
+                for (const auto& [name, text] : fields->second) symbol.fields[name] = text;
+            }
+        }
+        for (Schematic& child : sheet.children) self(self, child);
+    };
+    apply(apply, built);
     return built;
 }
 

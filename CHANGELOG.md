@@ -4,6 +4,19 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ## Nevydané
 
+- Varianty osadenia: variant môže mať aj iné polia súčiastky (v okne MPN, cez MCP `variant_set fields`
+  ľubovoľné) a dá sa zobraziť v oknách – neosádzané súčiastky sú v schéme preškrtnuté a v 3D chýbajú.
+  Súčiastka označená „neosádzať“ je v schéme preškrtnutá a v 3D sa nekreslí vždy (S-18).
+- Oprava: súbor dosky s variantom, ktorý mení hodnoty, sa niekedy nedal načítať.
+- Kusovník ako zošit Excelu (`-bom.xlsx`, `export_bom format: xlsx`) a súbory pre JLCPCB: kusovník
+  (Comment, Designator, Footprint, LCSC Part #) a CPL (Designator, Mid X, Mid Y, Layer, Rotation) –
+  vo výrobných súboroch vždy, cez MCP `export_bom maker: jlcpcb`, `export_placement format: jlcpcb`.
+  Číslo LCSC sa berie z poľa `lcsc`, alebo zo `supplier_pn`, keď má tvar C a číslice (V-01).
+- Doska → Nakresliť výrez v doske a Nakresliť oblasť s vlastnými pravidlami: rohy sa klikajú ako pri
+  zakázanej oblasti; oblasť má okno vlastností (názov, vrstva, odstup, najužší spoj), výrez aj oblasť sa
+  dajú vybrať za okraj a zmazať (D-04, D-10).
+- Rozliata meď a autorouter dodržia širší odstup oblasti s vlastnými pravidlami (D-10).
+- Predvoľby klávesových skratiek: pribudli Altium Designer a EAGLE (O-04).
 - Maska a pasta pre jedno púzdro a jednu plôšku: vlastné zväčšenie masky, zmenšenie pasty a „bez pasty“
   (okno vlastností súčiastky, `footprint_edit`, `library_add`); platí hodnota plôšky, potom púzdra, potom
   pravidiel dosky. Testovací bod zo základnej knižnice je bez pasty (V-06).

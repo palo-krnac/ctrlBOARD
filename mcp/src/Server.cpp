@@ -1874,8 +1874,19 @@ struct Server::Impl {
 
         add("export_bom", {"Bill of materials as CSV, equal parts grouped. Returns the text, or writes a file.",
             {{"path", str("File to write. Leave out to get the CSV text back.")},
-             {"variant", str("Assembly variant (see variant_set). Leave out for the board as it is.")}}, {}, false,
-            [this](const json& args) { return deliver(args, "csv", io::bomCsv(variantBoard(args))); }});
+             {"variant", str("Assembly variant (see variant_set). Leave out for the board as it is.")},
+             {"maker", {{"type", "string"}, {"enum", {"jlcpcb"}}, {"description", "The table as this assembler wants it: jlcpcb = Comment, Designator, Footprint, LCSC Part # (field lcsc or supplier_pn). Leave out for the full table."}}},
+             {"format", {{"type", "string"}, {"enum", {"csv", "xlsx"}}, {"description", "xlsx writes an Excel workbook and needs 'path'. Default csv."}}}}, {}, false,
+            [this](const json& args) {
+                const std::string maker = text(args, "maker", "");
+                if (!maker.empty() && maker != "jlcpcb") throw ParamError("'maker' must be jlcpcb");
+                const std::string table = io::bomCsv(variantBoard(args), maker);
+                if (text(args, "format", "csv") == "xlsx") {
+                    if (!args.contains("path")) throw ToolError("An Excel workbook is not text: give 'path' to write it to");
+                    return deliver(args, "xlsx", io::xlsxFromCsv(table, "BOM"));
+                }
+                return deliver(args, "csv", table);
+            }});
 
         add("placement_rotation", {"The table that turns parts in the placement file: an assembler's reel holds a part "
                                    "differently than its footprint is drawn. Give 'footprint' and 'degrees' to set a row, "
@@ -1905,6 +1916,8 @@ struct Server::Impl {
             {{"name", str("Name of the variant, for example basic")},
              {"not_placed", {{"type", "array"}, {"items", {{"type", "string"}}}, {"description", "References of the parts left out. Replaces the list the variant had."}}},
              {"values", {{"type", "object"}, {"description", "Reference -> its value in this variant. Replaces what the variant had."}}},
+             {"fields", {{"type", "object"}, {"description", "Reference -> {field: text} for fields that differ in this variant, for example {\"U1\": {\"mpn\": \"ESP32-S3-WROOM-1-N8\"}}. Replaces what the variant had."}}},
+             {"show", boolean("The windows show this variant: its parts not placed are crossed out in the schematic and left out of 3D. false shows the board as it is.")},
              {"remove", boolean("Remove the variant.")}},
             {"name"}, true, [this](const json& args) {
                 const std::string name = text(args, "name");
@@ -1913,6 +1926,7 @@ struct Server::Impl {
                 if (args.value("remove", false)) {
                     if (found < 0) throw ToolError("There is no variant '" + name + "'");
                     board.variants.erase(board.variants.begin() + found);
+                    if (board.shownVariant == name) board.shownVariant.clear();
                     return json{{"variants", board.variants.size()}};
                 }
                 if (found < 0) board.variants.push_back({name, {}, {}});
@@ -1939,7 +1953,19 @@ struct Server::Impl {
                     }
                     variant.values = values;
                 }
-                return json{{"name", variant.name}, {"not_placed", variant.notPlaced}, {"values", variant.values}, {"variants", board.variants.size()}};
+                if (args.contains("fields") && args["fields"].is_object()) {
+                    std::map<std::string, std::map<std::string, std::string>> fields;
+                    for (const auto& [reference, changed] : args["fields"].items()) {
+                        known(reference);
+                        if (!changed.is_object()) throw ToolError("'fields' holds an object of texts for each reference");
+                        for (const auto& [field, value] : changed.items()) fields[reference][field] = value.is_string() ? value.get<std::string>() : value.dump();
+                    }
+                    variant.fields = fields;
+                }
+                const std::string variantName = variant.name;
+                if (args.contains("show")) board.shownVariant = args["show"].get<bool>() ? variantName : (board.shownVariant == variantName ? std::string() : board.shownVariant);
+                return json{{"name", variant.name}, {"not_placed", variant.notPlaced}, {"values", variant.values}, {"fields", variant.fields},
+                            {"shown", board.shownVariant == variantName}, {"variants", board.variants.size()}};
             }});
 
         add("variant_list", {"The assembly variants of the board.", json::object(), {}, false, [this](const json&) {
@@ -1955,7 +1981,7 @@ struct Server::Impl {
                                  "KiCad .pos text file that OpenPnP imports (File > Import Board > KiCAD .pos), "
                                  "one side per file. Returns the text, or writes a file.",
             {{"path", str("File to write. Leave out to get the text back.")},
-             {"format", {{"type", "string"}, {"enum", {"csv", "openpnp"}}, {"description", "Default csv."}}},
+             {"format", {{"type", "string"}, {"enum", {"csv", "jlcpcb", "openpnp"}}, {"description", "jlcpcb = the CPL file of JLCPCB (Designator, Mid X, Mid Y, Layer, Rotation). Default csv."}}},
              {"side", {{"type", "string"}, {"enum", {"front", "back"}},
                        {"description", "Board side for the openpnp format. Default front."}}},
              {"variant", str("Assembly variant (see variant_set). Leave out for the board as it is.")}},
@@ -1966,8 +1992,11 @@ struct Server::Impl {
                 if (format == "csv") {
                     return deliver(args, "csv", io::placementCsv(board));
                 }
+                if (format == "jlcpcb") {
+                    return deliver(args, "csv", io::placementCsv(board, "jlcpcb"));
+                }
                 if (format != "openpnp") {
-                    throw ParamError("'format' must be csv or openpnp");
+                    throw ParamError("'format' must be csv, jlcpcb or openpnp");
                 }
                 const std::string side = text(args, "side", "front");
                 if (side != "front" && side != "back") {
@@ -1993,6 +2022,7 @@ struct Server::Impl {
                 }
                 std::map<std::string, std::string> files = io::fabricationFiles(board, name);
                 files[name + "-bom.csv"] = io::bomCsv(board);
+                for (auto& [file, content] : io::assemblyExtras(board, name)) files[file] = std::move(content);
                 if (const std::string marks = io::fiducialsCsv(board); !marks.empty()) files[name + "-fiducials.csv"] = marks;
                 files[name + "-placement.csv"] = io::placementCsv(board);
                 files[name + "-top.pos"] = io::placementPos(board, Side::Front);
@@ -2006,6 +2036,7 @@ struct Server::Impl {
                         if (c == '/' || c == '\\' || c == ':' || c == ' ') c = '_';
                     }
                     files[name + "-" + tag + "-bom.csv"] = io::bomCsv(built);
+                    for (auto& [file, content] : io::assemblyExtras(built, name + "-" + tag)) files[file] = std::move(content);
                     files[name + "-" + tag + "-placement.csv"] = io::placementCsv(built);
                     files[name + "-" + tag + "-top.pos"] = io::placementPos(built, Side::Front);
                     files[name + "-" + tag + "-bottom.pos"] = io::placementPos(built, Side::Back);

@@ -678,6 +678,35 @@ TEST_CASE("What was changed on the board goes back into the schematic") {
     REQUIRE(core::findFootprints(board, "nothing such").empty());
 }
 
+TEST_CASE("A variant shows in the schematic: parts left out are crossed, its values written") {
+    Board board;
+    Schematic& schematic = board.schematic;
+    const std::map<std::string, SymbolDef> symbols = builtinSymbols();
+    for (int i = 0; i < 2; ++i) {
+        SchSymbol part = makeSchSymbol(schematic, symbols.at("R"));
+        part.position = {fromMm(10.16 * i), 0};
+        part.value = "10k";
+        schematic.symbols.push_back(part);
+    }
+    board.variants.push_back({"basic", {schematic.symbols[1].reference}, {{schematic.symbols[0].reference, "22k"}}, {{schematic.symbols[0].reference, {{"mpn", "X-22K"}}}}});
+    const Schematic built = board.schematicOfVariant("basic");
+    REQUIRE(built.symbols[0].value == "22k");
+    REQUIRE(built.symbols[0].fields.at("mpn") == "X-22K");
+    REQUIRE(built.symbols[1].doNotPlace);
+    REQUIRE_FALSE(schematic.symbols[1].doNotPlace);
+    REQUIRE(board.schematicOfVariant("none").symbols[1].doNotPlace == false);
+    // The cross of a part that is not placed is in the drawing.
+    REQUIRE(io::renderSchematicSvg(schematic).find("#d64545") == std::string::npos);
+    REQUIRE(io::renderSchematicSvg(built).find("#d64545") != std::string::npos);
+
+    const std::string path = (std::filesystem::temp_directory_path() / "ctrlboard-variant-fields.ctrlboard").string();
+    board.shownVariant = "basic";
+    io::saveBoard(board, path);
+    const Board read = io::loadBoard(path);
+    REQUIRE(read.variants == board.variants);
+    REQUIRE(read.shownVariant == "basic");
+}
+
 TEST_CASE("The schematic becomes parts and nets on the board") {
     Board board;
     board.setRectangularOutline(fromMm(30), fromMm(20));

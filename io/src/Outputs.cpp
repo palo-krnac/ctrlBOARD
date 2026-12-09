@@ -639,6 +639,11 @@ std::string renderSchematicSvg(const Schematic& schematic, const DrawingStyle& s
         }
         // A part drawn as a box shows its pin names and numbers; small
         // two-pin parts (resistors, capacitors, diodes) do not need them.
+        // A part that is not placed is crossed out.
+        if (symbol.doNotPlace && !symbol.symbol.power && right > left && top > bottom) {
+            svg << "<g stroke=\"#d64545\" stroke-width=\"0.35\" stroke-opacity=\"0.85\"><line x1=\"" << X(left) << "\" y1=\"" << Y(top) << "\" x2=\"" << X(right)
+                << "\" y2=\"" << Y(bottom) << "\"/><line x1=\"" << X(left) << "\" y1=\"" << Y(bottom) << "\" x2=\"" << X(right) << "\" y2=\"" << Y(top) << "\"/></g>\n";
+        }
         const SymbolTexts places = symbolTexts(symbol);
         const bool box = places.box || (!symbol.symbol.power && (symbol.symbol.pins.size() > 2 || right - left > 6'000'000));
         if (places.hasReference) {
@@ -877,6 +882,117 @@ std::string placementPos(const Board& board, Side side) {
     }
     out << "## End\n";
     return out.str();
+}
+
+std::string bomCsv(const Board& board, const std::string& maker) {
+    if (maker != "jlcpcb") return bomCsv(board);
+    const auto lcsc = [](const Footprint& footprint) {
+        std::string number = field(footprint, "lcsc");
+        if (number.empty()) {
+            const std::string other = field(footprint, "supplier_pn");
+            const bool looksLikeOne = other.size() > 1 && (other[0] == 'C' || other[0] == 'c') &&
+                                      std::all_of(other.begin() + 1, other.end(), [](unsigned char c) { return std::isdigit(c) != 0; });
+            if (looksLikeOne) number = other;
+        }
+        return number;
+    };
+    std::map<std::tuple<std::string, std::string, std::string>, std::vector<std::string>> groups;
+    for (const Footprint& footprint : board.footprints) {
+        if (footprint.doNotPlace || isFiducial(footprint) || footprint.pads.empty()) continue;
+        groups[{footprint.value, footprint.name, lcsc(footprint)}].push_back(footprint.reference);
+    }
+    std::vector<std::pair<std::tuple<std::string, std::string, std::string>, std::vector<std::string>>> rows(groups.begin(), groups.end());
+    for (auto& row : rows) {
+        std::sort(row.second.begin(), row.second.end(), [](const std::string& a, const std::string& b) { return splitReference(a) < splitReference(b); });
+    }
+    std::sort(rows.begin(), rows.end(), [](const auto& a, const auto& b) { return splitReference(a.second.front()) < splitReference(b.second.front()); });
+    std::ostringstream out;
+    out << "Comment,Designator,Footprint,LCSC Part #\n";
+    for (const auto& [key, references] : rows) {
+        std::string list;
+        for (const std::string& reference : references) list += (list.empty() ? "" : ",") + reference;
+        out << csv(std::get<0>(key)) << ',' << csv(list) << ',' << csv(std::get<1>(key)) << ',' << csv(std::get<2>(key)) << '\n';
+    }
+    return out.str();
+}
+
+std::string placementCsv(const Board& board, const std::string& maker) {
+    if (maker != "jlcpcb") return placementCsv(board);
+    std::ostringstream out;
+    out << "Designator,Mid X,Mid Y,Layer,Rotation\n";
+    for (const Footprint* part : placedParts(board)) {
+        out << csv(part->reference) << ',' << number(toMm(part->position.x)) << ',' << number(toMm(part->position.y)) << ','
+            << (part->side == Side::Front ? "Top" : "Bottom") << ',' << number(placementRotation(board, *part)) << '\n';
+    }
+    return out.str();
+}
+
+std::string xlsxFromCsv(const std::string& text, const std::string& sheet) {
+    // The rows of the table: commas outside quotes part the cells, two quotes inside quotes are one.
+    std::vector<std::vector<std::string>> rows(1, std::vector<std::string>(1));
+    bool quoted = false;
+    for (std::size_t i = 0; i < text.size(); ++i) {
+        const char c = text[i];
+        if (quoted) {
+            if (c == '"' && i + 1 < text.size() && text[i + 1] == '"') { rows.back().back() += '"'; ++i; }
+            else if (c == '"') quoted = false;
+            else rows.back().back() += c;
+        } else if (c == '"') quoted = true;
+        else if (c == ',') rows.back().emplace_back();
+        else if (c == '\n') rows.emplace_back(1);
+        else if (c != '\r') rows.back().back() += c;
+    }
+    if (rows.back().size() == 1 && rows.back()[0].empty()) rows.pop_back();
+    const auto column = [](std::size_t index) {
+        std::string name;
+        for (std::size_t n = index + 1; n > 0; n = (n - 1) / 26) name.insert(name.begin(), static_cast<char>('A' + (n - 1) % 26));
+        return name;
+    };
+    const auto isNumber = [](const std::string& cell) {
+        if (cell.empty() || cell.size() > 15 || (cell.size() > 1 && cell[0] == '0' && cell[1] != '.')) return false;  // 0402 is a name
+        std::size_t used = 0;
+        try { (void)std::stod(cell, &used); } catch (const std::exception&) { return false; }
+        return used == cell.size() && cell.find_first_not_of("0123456789.-") == std::string::npos;
+    };
+    std::ostringstream data;
+    data << "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n"
+         << "<worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\"><sheetData>";
+    for (std::size_t r = 0; r < rows.size(); ++r) {
+        data << "<row r=\"" << r + 1 << "\">";
+        for (std::size_t c = 0; c < rows[r].size(); ++c) {
+            const std::string& cell = rows[r][c];
+            if (cell.empty()) continue;
+            if (r > 0 && isNumber(cell)) data << "<c r=\"" << column(c) << r + 1 << "\"><v>" << cell << "</v></c>";
+            else data << "<c r=\"" << column(c) << r + 1 << "\" t=\"inlineStr\"><is><t xml:space=\"preserve\">" << xml(cell) << "</t></is></c>";
+        }
+        data << "</row>";
+    }
+    data << "</sheetData></worksheet>\n";
+    const std::string head = "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n";
+    return zipArchive({
+        {"[Content_Types].xml", head + "<Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\">"
+                                       "<Default Extension=\"rels\" ContentType=\"application/vnd.openxmlformats-package.relationships+xml\"/>"
+                                       "<Default Extension=\"xml\" ContentType=\"application/xml\"/>"
+                                       "<Override PartName=\"/xl/workbook.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml\"/>"
+                                       "<Override PartName=\"/xl/worksheets/sheet1.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml\"/>"
+                                       "</Types>\n"},
+        {"_rels/.rels", head + "<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">"
+                               "<Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument\" Target=\"xl/workbook.xml\"/>"
+                               "</Relationships>\n"},
+        {"xl/workbook.xml", head + "<workbook xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\" "
+                                   "xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\"><sheets>"
+                                   "<sheet name=\"" + xml(sheet) + "\" sheetId=\"1\" r:id=\"rId1\"/></sheets></workbook>\n"},
+        {"xl/_rels/workbook.xml.rels", head + "<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">"
+                                              "<Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet\" Target=\"worksheets/sheet1.xml\"/>"
+                                              "</Relationships>\n"},
+        {"xl/worksheets/sheet1.xml", data.str()},
+    });
+}
+
+std::map<std::string, std::string> assemblyExtras(const Board& board, const std::string& name) {
+    return {{name + "-bom.xlsx", xlsxFromCsv(bomCsv(board), "BOM")},
+            {name + "-bom-jlcpcb.csv", bomCsv(board, "jlcpcb")},
+            {name + "-cpl-jlcpcb.csv", placementCsv(board, "jlcpcb")}};
 }
 
 double placementRotation(const Board& board, const Footprint& footprint) {

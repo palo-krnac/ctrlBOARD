@@ -214,18 +214,47 @@ QWidget* SettingsDialog::keyboardPage() {
     preset->setObjectName(QStringLiteral("preset"));
     preset->addItem(tr("Keys as in..."));
     preset->addItem(QStringLiteral("KiCad"), QStringLiteral("kicad"));
+    preset->addItem(QStringLiteral("Altium Designer"), QStringLiteral("altium"));
+    preset->addItem(QStringLiteral("EAGLE"), QStringLiteral("eagle"));
     connect(preset, &QComboBox::activated, this, [this, preset](int index) {
-        if (preset->itemData(index).toString() != QLatin1String("kicad")) return;
-        // KiCad: F flips a part to the other side, Home fits the view, Alt+3 opens the 3D view. The keys
-        // for tracks, wires, rotating, properties and the schematic tools are the same here as there.
-        const std::map<QString, QKeySequence> keys = {
-            {QStringLiteral("Flip / Mirror"), QKeySequence(Qt::Key_F)},
-            {QStringLiteral("Fit"), QKeySequence(Qt::Key_Home)},
-            {QStringLiteral("Properties..."), QKeySequence(Qt::Key_E)},
-            {QStringLiteral("Rotate"), QKeySequence(Qt::Key_R)},
-            {QStringLiteral("3D"), QKeySequence(Qt::ALT | Qt::Key_3)},
-            {QStringLiteral("Lock / Unlock"), QKeySequence(Qt::Key_L)},
-        };
+        const QString program = preset->itemData(index).toString();
+        if (program.isEmpty()) return;
+        std::map<QString, QKeySequence> keys;
+        if (program == QLatin1String("kicad")) {
+            // KiCad: F flips a part to the other side, Home fits the view, Alt+3 opens the 3D view. The keys
+            // for tracks, wires, rotating, properties and the schematic tools are the same here as there.
+            keys = {
+                {QStringLiteral("Flip / Mirror"), QKeySequence(Qt::Key_F)},
+                {QStringLiteral("Fit"), QKeySequence(Qt::Key_Home)},
+                {QStringLiteral("Properties..."), QKeySequence(Qt::Key_E)},
+                {QStringLiteral("Rotate"), QKeySequence(Qt::Key_R)},
+                {QStringLiteral("3D"), QKeySequence(Qt::ALT | Qt::Key_3)},
+                {QStringLiteral("Lock / Unlock"), QKeySequence(Qt::Key_L)},
+            };
+        } else if (program == QLatin1String("altium")) {
+            // Altium Designer: Space turns, L puts a part on the other side, V then F fits the view,
+            // P then P places a part, P then N a net name, T D R runs the rule check; 2 and 3 are the same.
+            keys = {
+                {QStringLiteral("Rotate"), QKeySequence(Qt::Key_Space)},
+                {QStringLiteral("Flip / Mirror"), QKeySequence(Qt::Key_L)},
+                {QStringLiteral("Lock / Unlock"), QKeySequence()},
+                {QStringLiteral("Fit"), QKeySequence(Qt::Key_V, Qt::Key_F)},
+                {QStringLiteral("Place Part..."), QKeySequence(Qt::Key_P, Qt::Key_P)},
+                {QStringLiteral("Net Name"), QKeySequence(Qt::Key_P, Qt::Key_N)},
+                {QStringLiteral("Check Rules"), QKeySequence(Qt::Key_T, Qt::Key_D, Qt::Key_R)},
+                {QStringLiteral("Properties..."), QKeySequence(Qt::Key_F11)},
+                {QStringLiteral("Check Collisions"), QKeySequence(Qt::SHIFT | Qt::Key_F11)},
+            };
+        } else {
+            // EAGLE: Alt+F2 fits the window, F9 and F10 undo and redo; the checks move to Shift.
+            keys = {
+                {QStringLiteral("Fit"), QKeySequence(Qt::ALT | Qt::Key_F2)},
+                {QStringLiteral("Undo"), QKeySequence(Qt::Key_F9)},
+                {QStringLiteral("Redo"), QKeySequence(Qt::Key_F10)},
+                {QStringLiteral("Autoroute"), QKeySequence(Qt::SHIFT | Qt::Key_F9)},
+                {QStringLiteral("Check Rules"), QKeySequence(Qt::SHIFT | Qt::Key_F10)},
+            };
+        }
         for (int row = 0; row < m_keys->rowCount(); ++row) {
             const Command& command = m_commands[static_cast<std::size_t>(row)];
             const auto found = keys.find(command.id);

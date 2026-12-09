@@ -212,7 +212,14 @@ void SchematicView::refresh() {
     const Schematic& schematic = sheet();
     const std::vector<std::vector<int>> paths = sheetPaths(m_session.board.schematic);
     const int number = static_cast<int>(std::find(paths.begin(), paths.end(), m_path) - paths.begin()) + 1;
-    const std::string svg = ctrlboard::io::renderSchematicSvg(schematic, Appearance::style(), m_session.board.name, number, static_cast<int>(paths.size()));
+    // With a variant shown, the sheet is drawn as that variant builds it: parts left out crossed, its values.
+    Schematic ofVariant;
+    const Schematic* drawn = &schematic;
+    if (m_session.board.findVariant(m_session.board.shownVariant) >= 0) {
+        ofVariant = m_session.board.schematicOfVariant(m_session.board.shownVariant);
+        if (const Schematic* same = ofVariant.sheetAt(m_path)) drawn = same;
+    }
+    const std::string svg = ctrlboard::io::renderSchematicSvg(*drawn, Appearance::style(), m_session.board.name, number, static_cast<int>(paths.size()));
     if (svg != m_svg) {
         m_svg = svg;
         m_renderer.load(QByteArray::fromStdString(svg));

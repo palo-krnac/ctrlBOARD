@@ -269,6 +269,44 @@ private slots:
         QCOMPARE(board.drawings.size(), std::size_t{1});
     }
 
+    void aCutoutAndAnAreaWithItsOwnRulesAreDrawnWithTheSameTool() {
+        ctrlboard::mcp::Session session;
+        session.board = sample();
+        BoardView view(session);
+        view.resize(900, 600);
+        view.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&view));
+        view.activateWindow();
+        view.setFocus();
+        view.setAreaKind(BoardView::AreaKind::Cutout);
+        view.setTool(BoardView::Tool::Keepout);
+        QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at(view, 12, 2));
+        QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at(view, 18, 2));
+        QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at(view, 18, 5));
+        QTest::keyClick(&view, Qt::Key_Return);
+        QCOMPARE(session.board.cutouts.size(), std::size_t{1});
+        QVERIFY(session.board.keepouts.empty());
+        QCOMPARE(view.selection().kind, BoardView::Selection::Kind::Cutout);
+
+        view.setAreaKind(BoardView::AreaKind::RuleArea);
+        view.setTool(BoardView::Tool::Keepout);
+        QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at(view, 12, 15));
+        QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at(view, 18, 15));
+        QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at(view, 18, 18));
+        QTest::keyClick(&view, Qt::Key_Return);
+        QCOMPARE(session.board.ruleAreas.size(), std::size_t{1});
+        QCOMPARE(session.board.ruleAreas[0].outline.size(), std::size_t{3});
+        QCOMPARE(view.selection().kind, BoardView::Selection::Kind::RuleArea);
+
+        // The cutout is picked by its edge and deleted alone.
+        view.setTool(BoardView::Tool::Select);
+        QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at(view, 15, 2));
+        QCOMPARE(view.selection().kind, BoardView::Selection::Kind::Cutout);
+        view.deleteSelected();
+        QVERIFY(session.board.cutouts.empty());
+        QCOMPARE(session.board.ruleAreas.size(), std::size_t{1});
+    }
+
     void aKeepoutAreaIsDrawnCornerByCornerAndDeletedOnItsOwn() {
         ctrlboard::mcp::Session session;
         session.board = sample();
@@ -1302,6 +1340,18 @@ private slots:
             QCOMPARE(chosen.shortcuts.at("Fit"), QKeySequence(Qt::Key_Home));
             QVERIFY(!chosen.shortcuts.count("Rotate"));
             QVERIFY(other.findChild<QLabel*>("clash")->text().isEmpty());
+            // Altium: keys pressed one after another; EAGLE: undo and redo on F9 and F10, no clash with the checks.
+            QCOMPARE(preset->count(), 4);
+            emit preset->activated(2);
+            const Settings altium = other.settings();
+            QCOMPARE(altium.shortcuts.at("Rotate"), QKeySequence(Qt::Key_Space));
+            QCOMPARE(altium.shortcuts.at("Fit"), QKeySequence(Qt::Key_V, Qt::Key_F));
+            QVERIFY(other.findChild<QLabel*>("clash")->text().isEmpty());
+            emit preset->activated(3);
+            const Settings eagle = other.settings();
+            QCOMPARE(eagle.shortcuts.at("Fit"), QKeySequence(Qt::ALT | Qt::Key_F2));
+            QVERIFY(!eagle.shortcuts.count("Rotate"));
+            QVERIFY(other.findChild<QLabel*>("clash")->text().isEmpty());
         }
         // Appearance and language are its third chapter; another look is told at once and kept on OK.
         {
@@ -2104,6 +2154,8 @@ private slots:
             QCOMPARE(table->rowCount(), static_cast<int>(window.session().board.footprints.size()));
             table->item(0, 2)->setCheckState(Qt::Unchecked);
             table->item(1, 3)->setText("47k");
+            table->item(1, 4)->setText("RC0603FR-0747KL");
+            dialog->findChild<QCheckBox*>("showVariant")->setChecked(true);
             dialog->accept();
         });
         action->trigger();
@@ -2114,6 +2166,10 @@ private slots:
         QCOMPARE(board.variants[0].values.size(), std::size_t{1});
         QVERIFY(board.withVariant("basic").footprints[0].doNotPlace);
         QVERIFY(!board.footprints[0].doNotPlace);
+        // The part number of the variant, and the variant shown in the windows.
+        QCOMPARE(QString::fromStdString(board.withVariant("basic").footprints[1].fields.at("mpn")), QString("RC0603FR-0747KL"));
+        QVERIFY(!board.footprints[1].fields.count("mpn") || board.footprints[1].fields.at("mpn") != "RC0603FR-0747KL");
+        QCOMPARE(QString::fromStdString(board.shownVariant), QString("basic"));
         QVERIFY(window.session().undo());
         QVERIFY(window.session().board.variants.empty());
     }
