@@ -766,5 +766,6 @@
  "Group": "Zoskupiť",
  "Ungroup": "Zrušiť skupinu",
  "Select two or more footprints first (Shift adds, or draw a frame).": "Najprv vyberte dve alebo viac súčiastok (Shift pridáva, alebo nakreslite rám).",
- "%1 footprints are a group now.": "%1 súčiastok je teraz skupina."
+ "%1 footprints are a group now.": "%1 súčiastok je teraz skupina.",
+ "Pin names start inside the body by": "Názvy vývodov začínajú vnútri tela o"
 }

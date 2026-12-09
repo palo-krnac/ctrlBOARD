@@ -198,6 +198,13 @@ TEST_CASE("Moving a part, hand-drawn copper and the outputs for manufacturing") 
     // An assembly variant: R3 is left out and has another value there; the board itself stays as it is.
     const json variant = call(server, "variant_set", {{"name", "basic"}, {"not_placed", {"R3"}}, {"values", {{"R3", "2k2"}}}});
     REQUIRE(variant["variants"] == 1);
+    // The limits of AISLER for a board with HASL finish.
+    {
+        const json limits = call(server, "rules_set", {{"profile", "aisler-hasl"}});
+        REQUIRE(call(server, "board_info")["rules"]["min_track_width"] == 0.2);
+        REQUIRE(call(server, "board_info")["rules"]["clearance"].get<double>() >= 0.15);
+        call(server, "undo");
+    }
     // Footprints as a group, kept in the file; a dimension is a group of its drawings.
     REQUIRE(call(server, "footprint_group", {{"references", {"R1", "R2"}}})["group"].get<int>() > 0);
     callExpectingToolError(server, "footprint_group", {{"references", {"R1"}}});
