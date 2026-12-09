@@ -71,6 +71,9 @@ struct Courtyard {
     int footprint = -1;
     bool back = false;
     Vec2 corners[4];
+    // The courtyard as it is drawn, when its lines close into one ring: an L-shaped part takes an
+    // L-shaped room. Empty when only the box is known.
+    std::vector<Vec2> outline;
 };
 
 std::vector<Courtyard> courtyards(const core::Board& board) {
@@ -109,6 +112,52 @@ std::vector<Courtyard> courtyards(const core::Board& board) {
                 yard.corners[i] = core::toVec(core::footprintPoint(
                     footprint, {static_cast<core::Coord>(std::llround(xs[i])), static_cast<core::Coord>(std::llround(ys[i]))}));
             }
+            // The ring itself: one polygon, or lines that follow one another back to the start.
+            std::vector<Point> ring;
+            std::vector<std::pair<Point, Point>> lines;
+            int polygons = 0, others = 0;
+            for (const core::FootprintGraphic& graphic : footprint.graphics) {
+                if (graphic.layer != core::DrawLayer::Courtyard || graphic.back != far) continue;
+                if (graphic.kind == core::FootprintGraphic::Kind::Polygon && graphic.points.size() >= 3) {
+                    ring = graphic.points;
+                    ++polygons;
+                } else if (graphic.kind == core::FootprintGraphic::Kind::Line) {
+                    lines.push_back({graphic.a, graphic.b});
+                } else {
+                    ++others;
+                }
+            }
+            if (polygons == 0 && others == 0 && lines.size() >= 3) {
+                const auto same = [](Point a, Point b) { return std::abs(a.x - b.x) <= 1000 && std::abs(a.y - b.y) <= 1000; };
+                std::vector<char> used(lines.size(), 0);
+                ring = {lines[0].first, lines[0].second};
+                used[0] = 1;
+                for (std::size_t step = 1; step < lines.size(); ++step) {
+                    bool found = false;
+                    for (std::size_t k = 0; k < lines.size() && !found; ++k) {
+                        if (used[k]) continue;
+                        if (same(lines[k].first, ring.back())) {
+                            ring.push_back(lines[k].second);
+                        } else if (same(lines[k].second, ring.back())) {
+                            ring.push_back(lines[k].first);
+                        } else {
+                            continue;
+                        }
+                        used[k] = 1;
+                        found = true;
+                    }
+                    if (!found) break;
+                }
+                const bool closed = ring.size() == lines.size() + 1 && same(ring.front(), ring.back());
+                if (closed) {
+                    ring.pop_back();
+                } else {
+                    ring.clear();
+                }
+            } else if (polygons != 1 || others != 0 || !lines.empty()) {
+                ring.clear();
+            }
+            for (Point p : ring) yard.outline.push_back(core::toVec(core::footprintPoint(footprint, p)));
             result.push_back(yard);
         }
     }
@@ -138,6 +187,48 @@ double boxGap(const Courtyard& a, const Courtyard& b) {
     return gap;
 }
 
+// How far two courtyards are apart; negative when one reaches into the other. By their rings when
+// they are known, else by their boxes.
+double yardGap(const Courtyard& a, const Courtyard& b) {
+    const double boxes = boxGap(a, b);
+    if (a.outline.empty() && b.outline.empty()) {
+        return boxes;
+    }
+    const auto ring = [](const Courtyard& yard) {
+        return yard.outline.empty() ? std::vector<Vec2>(yard.corners, yard.corners + 4) : yard.outline;
+    };
+    const std::vector<Vec2> one = ring(a), two = ring(b);
+    const double apart = core::distance(Shape::polygon(one), Shape::polygon(two));
+    if (apart > 0) {
+        return apart;
+    }
+    // They touch or overlap. Overlap: a corner of one well inside the other, or edges that cross.
+    const auto inside = [](Vec2 p, const std::vector<Vec2>& of) {
+        if (core::distance(p, Shape::polygon(of)) > 0) return false;
+        double edge = 1e300;
+        for (std::size_t i = 0; i < of.size(); ++i) edge = std::min(edge, core::pointSegmentDistance(p, of[i], of[(i + 1) % of.size()]));
+        return edge > 1000;
+    };
+    for (Vec2 p : one) {
+        if (inside(p, two)) return std::min(boxes, -2000.0);
+    }
+    for (Vec2 p : two) {
+        if (inside(p, one)) return std::min(boxes, -2000.0);
+    }
+    // No corner inside: they overlap when the middle of an edge of one lies well inside the other (a cross).
+    for (const auto* pair : {&one, &two}) {
+        const std::vector<Vec2>& from = *pair;
+        const std::vector<Vec2>& other = pair == &one ? two : one;
+        for (std::size_t i = 0; i < from.size(); ++i) {
+            const Vec2 p = from[i], q = from[(i + 1) % from.size()];
+            for (double t : {0.25, 0.5, 0.75}) {
+                if (inside({p.x + (q.x - p.x) * t, p.y + (q.y - p.y) * t}, other)) return std::min(boxes, -2000.0);
+            }
+        }
+    }
+    return 0;  // they only touch
+}
+
 }  // namespace
 
 std::vector<CourtyardClash> courtyardClashes(const core::Board& board) {
@@ -148,7 +239,7 @@ std::vector<CourtyardClash> courtyardClashes(const core::Board& board) {
             if (yards[i].back != yards[j].back || yards[i].footprint == yards[j].footprint) {
                 continue;
             }
-            if (boxGap(yards[i], yards[j]) < -1000) {  // more than a micrometre deep
+            if (yardGap(yards[i], yards[j]) < -1000) {  // more than a micrometre deep
                 clashes[i] = clashes[j] = 1;
             }
         }
@@ -426,7 +517,7 @@ Report check(const core::Board& board) {
             if (yards[i].back != yards[j].back || yards[i].footprint == yards[j].footprint) {
                 continue;
             }
-            const double gap = boxGap(yards[i], yards[j]);
+            const double gap = yardGap(yards[i], yards[j]);
             // Courtyards that only touch are fine when no room is asked for.
             if (gap + kTolerance < room || (room == 0 && gap < -kTolerance)) {
                 const core::Footprint& a = board.footprints[yards[i].footprint];

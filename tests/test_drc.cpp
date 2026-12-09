@@ -190,6 +190,31 @@ TEST_CASE("Parts in each other's room, silkscreen over pads and loose track ends
     REQUIRE(count(drc::check(board), "courtyard_overlap") == 0);
     board.footprints[1].position.y = fromMm(11.3);
     REQUIRE(count(drc::check(board), "courtyard_overlap") == 1);
+    // An L-shaped courtyard is measured as it is drawn: a small part may stand in the corner the box
+    // around the L would claim, but not on the L itself.
+    {
+        Board shaped;
+        shaped.setRectangularOutline(fromMm(40), fromMm(40));
+        Footprint large = test::chip("U1", 10, 10);
+        const double ell[7][2] = {{-4, -4}, {4, -4}, {4, 0}, {0, 0}, {0, 4}, {-4, 4}, {-4, -4}};
+        for (int i = 0; i < 6; ++i) {
+            FootprintGraphic line;
+            line.layer = DrawLayer::Courtyard;
+            line.a = {fromMm(ell[i][0]), fromMm(ell[i][1])};
+            line.b = {fromMm(ell[i + 1][0]), fromMm(ell[i + 1][1])};
+            line.width = fromMm(0.05);
+            large.graphics.push_back(line);
+        }
+        shaped.footprints = {large, withCourtyard(test::chip("R1", 12.5, 12.5))};  // in the free corner of the L
+        REQUIRE(count(drc::check(shaped), "courtyard_overlap") == 0);
+        shaped.footprints[1].position = {fromMm(12.5), fromMm(8)};                 // on the foot of the L
+        REQUIRE(count(drc::check(shaped), "courtyard_overlap") == 1);
+        shaped.footprints[1].position = {fromMm(11.5), fromMm(12.5)};              // across the inner corner
+        REQUIRE(count(drc::check(shaped), "courtyard_overlap") == 1);
+        shaped.rules.courtyardClearance = fromMm(1);
+        shaped.footprints[1].position = {fromMm(12.5), fromMm(12.5)};              // 0.9 mm from the L: too close now
+        REQUIRE(count(drc::check(shaped), "courtyard_overlap") == 1);
+    }
     // Room asked for between parts.
     board.footprints[1].rotation = 0;
     board.footprints[1].position = {fromMm(13.4), fromMm(10)};

@@ -4,6 +4,8 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ## Nevydané
 
+- Kontrola dvorov súčiastok počíta presným obrysom dvora (napr. v tvare L), keď jeho čiary tvoria uzavretý
+  obrys; inak obdĺžnikom okolo neho (C-02).
 - Autorouter drží pri kladení prekovu pravidlo steny medzi otvormi voči všetkým otvorom na doske (R-10).
 - Skratky nástrojov schémy z ľavej lišty sa dajú zmeniť v nastaveniach (O-03).
 - Vzhľad a jazyk sú kapitolou okna Nastavenia; Zobraziť → Vzhľad ju otvorí (O-02).
