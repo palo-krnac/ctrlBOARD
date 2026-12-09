@@ -54,6 +54,7 @@ class LibraryPacksDialog : public QDialog {
     Q_OBJECT
 public:
     LibraryPacksDialog(const QString& librariesFolder, QWidget* parent = nullptr);
+    ~LibraryPacksDialog() override;
     // True when a pack was installed or removed: the libraries want reading again.
     bool changed() const { return m_changed; }
     int packCount() const { return static_cast<int>(m_packs.size()); }
