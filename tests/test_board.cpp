@@ -4,6 +4,8 @@
 
 #include "ctrlboard/core/StrokeFont.h"
 #include <array>
+#include <filesystem>
+#include "ctrlboard/core/Model3d.h"
 #include "ctrlboard/core/BasicLibrary.h"
 #include "ctrlboard/core/Arrange.h"
 #include "ctrlboard/core/Copper.h"
@@ -334,4 +336,43 @@ TEST_CASE("Parts waiting outside the board are placed near what they are wired t
     const PlaceResult tight = autoPlace(small);
     REQUIRE(tight.placed + static_cast<int>(tight.noRoom.size()) == 2);
     REQUIRE(!tight.noRoom.empty());
+}
+
+TEST_CASE("An enclosure with a lid and an opening in a wall") {
+    MechPart box;
+    box.name = "enclosure";
+    box.sizeX = fromMm(40);
+    box.sizeY = fromMm(30);
+    box.sizeZ = fromMm(20);
+    box.wall = fromMm(2);
+    REQUIRE(partBoxes(box).size() == 5);  // the floor and four walls
+    box.lid = true;
+    REQUIRE(partBoxes(box).size() == 6);
+    // An opening for a connector in the near wall, 10 x 6 mm, its middle 8 mm above the base.
+    box.openings.push_back({"near", fromMm(5), fromMm(8), fromMm(10), fromMm(6)});
+    const std::vector<Box3> boxes = partBoxes(box);
+    REQUIRE(boxes.size() == 9);  // the near wall is four pieces around its opening
+    const auto solidAt = [&](double x, double y, double z) {
+        for (const Box3& b : boxes) {
+            if (std::abs(x - b.centre.x) <= b.half.x && std::abs(y - b.centre.y) <= b.half.y && std::abs(z - b.centre.z) <= b.half.z) return true;
+        }
+        return false;
+    };
+    REQUIRE_FALSE(solidAt(5, -14, 8));   // in the opening
+    REQUIRE(solidAt(-10, -14, 8));       // the wall beside it
+    REQUIRE(solidAt(5, -14, 15));        // and above it
+    REQUIRE(solidAt(0, 0, 21));          // the lid
+    REQUIRE_FALSE(solidAt(0, 0, 10));    // the room inside
+    // A round hole for a cable in the lid is its square: the lid is four pieces around it.
+    box.openings.push_back({"lid", 0, 0, fromMm(8), fromMm(8)});
+    REQUIRE(partBoxes(box).size() == 12);
+
+    Board board;
+    board.setRectangularOutline(fromMm(30), fromMm(20));
+    board.parts.push_back(box);
+    const std::string path = (std::filesystem::temp_directory_path() / "ctrlboard-lid.ctrlboard").string();
+    ctrlboard::io::saveBoard(board, path);
+    const Board read = ctrlboard::io::loadBoard(path);
+    REQUIRE(read.parts[0].lid);
+    REQUIRE(read.parts[0].openings == box.openings);
 }

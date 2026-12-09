@@ -789,5 +789,6 @@
  "Mask opening larger than this pad by, mm; empty = as the footprint or the board says": "Otvor masky väčší než táto plôška o, mm; prázdne = podľa púzdra alebo dosky",
  "Paste opening smaller than this pad by, mm; empty = as the footprint or the board says": "Otvor pasty menší než táto plôška o, mm; prázdne = podľa púzdra alebo dosky",
  "Anything written here: the pad gets no opening in the paste stencil": "Čokoľvek napísané: plôška nedostane otvor v šablóne na pastu",
- "Polygon pads: the corners around the middle of the pad in mm, as x y; x y; x y": "Plôšky s tvarom mnohouholníka: rohy okolo stredu plôšky v mm, ako x y; x y; x y"
+ "Polygon pads: the corners around the middle of the pad in mm, as x y; x y; x y": "Plôšky s tvarom mnohouholníka: rohy okolo stredu plôšky v mm, ako x y; x y; x y",
+ "With a lid": "S vekom"
 }

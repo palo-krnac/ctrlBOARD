@@ -467,6 +467,8 @@ struct Server::Impl {
         } else {
             result["size"] = json::array({round3(toMm(part.sizeX)), round3(toMm(part.sizeY)), round3(toMm(part.sizeZ))});
             if (part.wall > 0) result["wall"] = round3(toMm(part.wall));
+            if (part.lid) result["lid"] = true;
+            if (!part.openings.empty()) result["openings"] = part.openings.size();
         }
         return result;
     }
@@ -524,6 +526,25 @@ struct Server::Impl {
             if (args.contains("size_y")) part.sizeY = length(args, "size_y");
             if (args.contains("size_z")) part.sizeZ = length(args, "size_z");
             if (args.contains("wall")) part.wall = fromMm(std::max(0.0, number(args, "wall")));
+            if (args.contains("lid")) part.lid = args["lid"].get<bool>();
+            if (args.contains("openings")) {
+                if (!args["openings"].is_array()) throw ParamError("'openings' must be a list");
+                std::vector<MechPart::Opening> openings;
+                for (const json& entry : args["openings"]) {
+                    MechPart::Opening opening;
+                    opening.side = entry.value("side", std::string("near"));
+                    if (opening.side != "left" && opening.side != "right" && opening.side != "near" && opening.side != "far" && opening.side != "lid") {
+                        throw ToolError("The side of an opening is left, right, near, far or lid");
+                    }
+                    opening.along = fromMm(number(entry, "along", 0));
+                    opening.up = fromMm(number(entry, "up", 0));
+                    opening.width = fromMm(number(entry, "width"));
+                    opening.height = fromMm(number(entry, "height"));
+                    if (opening.width <= 0 || opening.height <= 0) throw ToolError("An opening needs a width and a height above 0");
+                    openings.push_back(opening);
+                }
+                part.openings = openings;
+            }
         }
     }
 
@@ -2983,6 +3004,8 @@ struct Server::Impl {
              {"rotation", num("Degrees around the vertical axis")},
              {"size_x", num("Outer size along X in mm")}, {"size_y", num("Outer size along Y in mm")},
              {"size_z", num("Outer height in mm")}, {"wall", num("Wall and floor thickness of an enclosure in mm. Default 2.")},
+             {"lid", boolean("Enclosure: closed by a lid as thick as its walls, lying on top of them")},
+             {"openings", {{"type", "array"}, {"description", "Enclosure: openings cut through a wall or the lid, each {side: left|right|near|far|lid, along: middle along the wall from the middle of the wall in mm (lid: along X), up: middle above the base of the part in mm (lid: along Y from the middle), width, height}. Replaces the openings the part had."}}},
              {"gap", num("Enclosure made to fit: room between board edge and walls in mm. Default 0.5.")},
              {"standoff", num("Enclosure made to fit: height of the board above the floor in mm. Default 3.")},
              {"path", str("The STEP or STL file")}, {"scale", num("STL: multiply the file's numbers to get mm. Default 1.")},
@@ -3039,7 +3062,9 @@ struct Server::Impl {
         add("mech_update", {"Move, turn, resize or recolour a mechanical part. Only the given values change.",
             {{"name", str("Name of the part")}, {"x", num("mm")}, {"y", num("mm")}, {"z", num("mm")},
              {"rotation", num("Degrees")}, {"size_x", num("mm")}, {"size_y", num("mm")}, {"size_z", num("mm")},
-             {"wall", num("mm; 0 = solid")}, {"colour", str("#rrggbb")}, {"opacity", num("0.1 to 1")}},
+             {"wall", num("mm; 0 = solid")}, {"colour", str("#rrggbb")}, {"opacity", num("0.1 to 1")},
+             {"lid", boolean("Enclosure: closed by a lid as thick as its walls, lying on top of them")},
+             {"openings", {{"type", "array"}, {"description", "Enclosure: openings cut through a wall or the lid, each {side: left|right|near|far|lid, along: middle along the wall from the middle of the wall in mm (lid: along X), up: middle above the base of the part in mm (lid: along Y from the middle), width, height}. Replaces the openings the part had."}}}},
             {"name"}, true, [this](const json& args) {
                 MechPart& part = partOf(text(args, "name"));
                 applyPartValues(part, args);
