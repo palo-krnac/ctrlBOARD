@@ -42,7 +42,7 @@ Stav k 9. 12. 2026.
 | D-11 | M | Skupiny prvkov. Zamknutý spoj sa v okne líši len farbou výberu; autorouter zamknuté spoje nikdy neodstraňoval a neodstraňuje. |
 | D-12 | M | Kóta na vrstve je kresba: nesleduje to, čo meria, a jej časti sa hýbu jednotlivo (chýbajú skupiny, D-11); pri kreslení sa nechytá na rohy plôšok a obrysu, len na mriežku. |
 | D-13 | S | Rozliata meď: hladký okraj výplne (teraz jemne zúbkovaný, skladá sa z vodorovných pásov). |
-| D-15 | M | Palce a mily: aj v oknách vlastností, v pravidlách a v mriežke (zatiaľ len poloha kurzora v stavovom riadku). |
+| D-15 | M | Palce a mily: okná vlastností a pravidlá dosky ich už ukazujú; mriežka, okná kót, kresieb, rozliatej medi a editor knižnice sú stále v mm. |
 | D-16 | S | Automatické rozmiestnenie súčiastok; rozmiestnenie, ktoré necháva kanály pre spoje. |
 
 ## Router
