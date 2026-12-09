@@ -680,5 +680,9 @@
  "Vias covered by the solder mask": "Prekovy zakryté nespájkovacou maskou",
  "Locked: not deleted, stays when the board is unrouted": "Zamknuté: nezmaže sa a ostane pri zrušení spojov",
  "Draw Keepout Area": "Nakresliť zakázanú oblasť",
- "Keepout area: click each corner; a double-click or Enter closes it, Backspace takes a corner back, Esc ends. It keeps copper out on every layer.": "Zakázaná oblasť: klikni každý roh; dvojklik alebo Enter ju uzavrie, Backspace vráti roh, Esc ukončí. Platí na všetkých vrstvách."
+ "Keepout area: click each corner; a double-click or Enter closes it, Backspace takes a corner back, Esc ends. It keeps copper out on every layer.": "Zakázaná oblasť: klikni každý roh; dvojklik alebo Enter ju uzavrie, Backspace vráti roh, Esc ukončí. Platí na všetkých vrstvách.",
+ "Units": "Jednotky",
+ "Millimetres": "Milimetre",
+ "Mils (thousandths of an inch)": "Mily (tisíciny palca)",
+ "Inches": "Palce"
 }
