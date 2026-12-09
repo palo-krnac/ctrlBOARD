@@ -242,6 +242,10 @@ struct Rules {
     Coord maskBridge = fromMm(0.1);
     // How thick the paste stencil is: the check of the openings in it counts with this; 0 = not checked.
     Coord stencilThickness = fromMm(0.12);
+    // What a paste opening must reach: its area over the area of its walls (IPC-7525 asks 0.66), and
+    // its width over the thickness of the stencil (1.5).
+    double pasteAreaRatio = 0.66;
+    double pasteAspectRatio = 1.5;
     // Findings of the rule check that were looked at and are in order: not reported again. A finding
     // is known by its kind and its place.
     struct Excluded {

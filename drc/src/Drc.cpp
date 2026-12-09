@@ -830,6 +830,11 @@ Report check(const core::Board& board) {
     // The area ratio is the area of the opening over the area of its walls, 0.66 at least (IPC-7525).
     if (rules.stencilThickness > 0 && (severityOf(board, "paste_ratio") != core::Severity::Ignore || severityOf(board, "paste_aspect") != core::Severity::Ignore)) {
         const double pi = 3.14159265358979323846, thick = static_cast<double>(rules.stencilThickness);
+        const auto least = [](double value) {
+            char text[32];
+            std::snprintf(text, sizeof text, "%.2f", value);
+            return std::string(text);
+        };
         for (const core::Footprint& footprint : board.footprints) {
             for (const core::Pad& pad : footprint.pads) {
                 if (!board.hasPaste(footprint, pad)) continue;
@@ -859,16 +864,16 @@ Report check(const core::Board& board) {
                 const int layer = (footprint.side == core::Side::Back) != pad.opposite ? board.copperLayers - 1 : 0;
                 char number[32];
                 const double ratio = area / (around * thick);
-                if (ratio + 1e-9 < 0.66) {
+                if (ratio + 1e-9 < rules.pasteAreaRatio) {
                     std::snprintf(number, sizeof number, "%.2f", ratio);
                     add("paste_ratio", "the paste opening of pad " + footprint.reference + "." + pad.name + " has the area ratio " + number + " with a stencil " +
-                        mm(thick) + " thick, 0.66 is the least", at, layer, ratio, 0.66);
+                        mm(thick) + " thick, " + least(rules.pasteAreaRatio) + " is the least", at, layer, ratio, rules.pasteAreaRatio);
                 }
                 // The aspect ratio: the opening is at least one and a half times as wide as the stencil is thick.
-                if (low / thick + 1e-9 < 1.5) {
+                if (low / thick + 1e-9 < rules.pasteAspectRatio) {
                     std::snprintf(number, sizeof number, "%.2f", low / thick);
                     add("paste_aspect", "the paste opening of pad " + footprint.reference + "." + pad.name + " is " + mm(low) + " wide, " + number +
-                        " times the stencil " + mm(thick) + " thick, 1.5 is the least", at, layer, low / thick, 1.5);
+                        " times the stencil " + mm(thick) + " thick, " + least(rules.pasteAspectRatio) + " is the least", at, layer, low / thick, rules.pasteAspectRatio);
                 }
             }
         }

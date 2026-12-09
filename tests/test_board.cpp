@@ -491,6 +491,57 @@ TEST_CASE("A text that begins or ends at its place, and one written mirrored") {
     REQUIRE(read.drawings[0].mirrored);
 }
 
+TEST_CASE("A panel of a board to be parted along V-cuts") {
+    Board board;
+    board.name = "small";
+    board.setRectangularOutline(fromMm(20), fromMm(10));
+    board.footprints = {test::chip("R1", 5, 5), test::chip("R2", 15, 5)};
+    test::connect(board, "A", "R1", "2");
+    test::connect(board, "A", "R2", "1");
+    const int a = board.findNet("A");
+    board.tracks.push_back({a, 0, {fromMm(6), fromMm(5)}, {fromMm(14), fromMm(5)}, fromMm(0.25)});
+    board.vias.push_back({a, {fromMm(10), fromMm(5)}, fromMm(0.6), fromMm(0.3)});
+    Zone pour;
+    pour.net = a;
+    board.zones.push_back(pour);
+    board.cutouts.push_back({{fromMm(1), fromMm(8)}, {fromMm(2), fromMm(8)}, {fromMm(2), fromMm(9)}});
+    PanelOptions options;
+    options.columns = 3;
+    options.rows = 2;
+    Board panel;
+    const PanelResult made = makePanel(board, options, panel);
+    REQUIRE(made.done);
+    REQUIRE(made.boards == 6);
+    REQUIRE(made.width == fromMm(60));
+    REQUIRE(made.height == fromMm(30));  // two boards and two rails of 5 mm
+    REQUIRE(panel.footprints.size() == 12);
+    REQUIRE(panel.tracks.size() == 6);
+    REQUIRE(panel.vias.size() == 6);
+    REQUIRE(panel.cutouts.size() == 6);
+    REQUIRE(panel.zones.size() == 6);
+    REQUIRE(panel.zones[0].outline.size() == 4);  // the pour of each copy keeps to its copy
+    // The last copy: third column, second row.
+    REQUIRE(panel.footprints[10].position == Point{fromMm(45), fromMm(20)});
+    REQUIRE(panel.findNet("A") > 0);
+    REQUIRE(panel.findNet("A#6") > 0);
+    REQUIRE(panel.footprints[10].pads[1].net == panel.findNet("A#6"));
+    REQUIRE(panel.tracks[5].net == panel.findNet("A#6"));
+    // V-cuts: between the rows and at both rails, and between the columns; and the word for the maker.
+    int across = 0, along = 0, words = 0;
+    for (const FootprintGraphic& drawing : panel.drawings) {
+        across += drawing.kind == FootprintGraphic::Kind::Line && drawing.a.y == drawing.b.y;
+        along += drawing.kind == FootprintGraphic::Kind::Line && drawing.a.x == drawing.b.x;
+        words += drawing.text == "V-CUT";
+    }
+    REQUIRE(across == 3);  // y = 5, 15, 25
+    REQUIRE(along == 2);   // x = 20, 40
+    REQUIRE(words == 1);
+    // The board itself is as it was, and a board that is no rectangle gives no panel.
+    REQUIRE(board.footprints.size() == 2);
+    board.outline.push_back({fromMm(10), fromMm(12)});
+    REQUIRE_FALSE(makePanel(board, options, panel).done);
+}
+
 TEST_CASE("The calculators: width of a track for a current and the impedance of a track") {
     namespace calc = ctrlboard::core::calc;
     // IPC-2221: 1 A with a rise of 10 degrees in 35 um copper needs 0.30 mm outside and 0.78 mm inside.
