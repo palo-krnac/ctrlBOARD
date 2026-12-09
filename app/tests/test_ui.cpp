@@ -2688,8 +2688,25 @@ private slots:
         QVERIFY(!board.footprints[1].fields.count("mpn") || board.footprints[1].fields.at("mpn") != "RC0603FR-0747KL");
         QCOMPARE(QString::fromStdString(board.shownVariant), QString("basic"));
         QVERIFY(window.windowTitle().contains("basic"));
+        // The toolbar has a switch for it: there while the board has variants, and one step in the history.
+        auto* quick = window.findChild<QComboBox*>("shownVariant");
+        QVERIFY(quick);
+        QCOMPARE(quick->count(), 2);
+        QCOMPARE(quick->currentText(), QString("basic"));
+        quick->setCurrentIndex(0);
+        emit quick->activated(0);
+        QVERIFY(window.session().board.shownVariant.empty());
+        QVERIFY(!window.windowTitle().contains("basic"));
+        quick->setCurrentIndex(1);
+        emit quick->activated(1);
+        QCOMPARE(QString::fromStdString(window.session().board.shownVariant), QString("basic"));
+        QVERIFY(window.session().undo());
+        QVERIFY(window.session().board.shownVariant.empty());
+        QVERIFY(window.session().undo());
         QVERIFY(window.session().undo());
         QVERIFY(window.session().board.variants.empty());
+        window.session().notify();
+        QCOMPARE(quick->count(), 1);
     }
 
     void anAgentWorksOnTheOpenBoardOverHttp() {

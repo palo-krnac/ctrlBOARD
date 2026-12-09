@@ -873,5 +873,7 @@
  "Import Outline from DXF": "Importer le contour depuis un DXF",
  "Layer with the outline of the board:": "Couche portant le contour de la carte :",
  "Outline of %1 corners and %2 cut-outs taken from the drawing.": "Contour de %1 coins et %2 découpes repris du dessin.",
- "Left out: %1 pieces that close no shape, %2 things that are not read (splines, texts, blocks).": "Laissé de côté : %1 morceaux qui ne ferment aucune forme, %2 éléments qui ne sont pas lus (splines, textes, blocs)."
+ "Left out: %1 pieces that close no shape, %2 things that are not read (splines, texts, blocks).": "Laissé de côté : %1 morceaux qui ne ferment aucune forme, %2 éléments qui ne sont pas lus (splines, textes, blocs).",
+ "Assembly variant shown in the schematic, on the board and in 3D": "Variante d'assemblage affichée dans le schéma, sur la carte et en 3D",
+ "No variant": "Aucune variante"
 }

@@ -26,7 +26,6 @@ Stav k 9. 12. 2026.
 | S-12 | M | Hľadanie na doske nájde súčiastky, siete a texty dosky; kresby bez textu a prekovy nie, nahradiť sa na doske nedá. Nahradenie v schéme nemení názov púzdra. |
 | S-13 | M | Prenos z dosky do schémy: premenovanie viacerých rovnakých súčiastok sa spozná podľa ich sietí; pole zmazané na doske v schéme ostane (bez evidencie zmien sa nedá odlíšiť od poľa pridaného v schéme). |
 | S-17 | V | Simulácia SPICE: spustiť simulátor (ngspice) z programu, priebehy, sondy, knižnica modelov. Zatiaľ je len export netlistu (overený testom, nie simulátorom). |
-| S-18 | M | Varianty osadenia: zobrazený variant sa prepína len v okne variantov (jeho meno je v titulku okna); chýba rýchly prepínač v lište. |
 
 ## Doska – kreslenie a úpravy
 

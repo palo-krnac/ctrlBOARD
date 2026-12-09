@@ -943,5 +943,7 @@
  "Import Outline from DXF": "Importovať obrys z DXF",
  "Layer with the outline of the board:": "Vrstva s obrysom dosky:",
  "Outline of %1 corners and %2 cut-outs taken from the drawing.": "Z výkresu prevzatý obrys s %1 rohmi a %2 výrezmi.",
- "Left out: %1 pieces that close no shape, %2 things that are not read (splines, texts, blocks).": "Vynechané: %1 kusov, ktoré neuzatvárajú žiadny tvar, %2 vecí, ktoré sa nečítajú (splajny, texty, bloky)."
+ "Left out: %1 pieces that close no shape, %2 things that are not read (splines, texts, blocks).": "Vynechané: %1 kusov, ktoré neuzatvárajú žiadny tvar, %2 vecí, ktoré sa nečítajú (splajny, texty, bloky).",
+ "Assembly variant shown in the schematic, on the board and in 3D": "Variant osadenia zobrazený v schéme, na doske a v 3D",
+ "No variant": "Bez variantu"
 }

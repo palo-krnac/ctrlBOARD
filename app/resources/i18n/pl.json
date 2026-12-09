@@ -873,5 +873,7 @@
  "Import Outline from DXF": "Importuj obrys z DXF",
  "Layer with the outline of the board:": "Warstwa z obrysem płytki:",
  "Outline of %1 corners and %2 cut-outs taken from the drawing.": "Z rysunku przejęto obrys o %1 narożnikach i %2 wycięć.",
- "Left out: %1 pieces that close no shape, %2 things that are not read (splines, texts, blocks).": "Pominięto: %1 fragmentów, które nie zamykają kształtu, %2 elementów, które nie są odczytywane (splajny, teksty, bloki)."
+ "Left out: %1 pieces that close no shape, %2 things that are not read (splines, texts, blocks).": "Pominięto: %1 fragmentów, które nie zamykają kształtu, %2 elementów, które nie są odczytywane (splajny, teksty, bloki).",
+ "Assembly variant shown in the schematic, on the board and in 3D": "Wariant montażu pokazywany na schemacie, płytce i w 3D",
+ "No variant": "Bez wariantu"
 }

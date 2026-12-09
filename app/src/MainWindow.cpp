@@ -1302,6 +1302,20 @@ void MainWindow::buildActions() {
         onSchematic() ? checkSchematic() : checkRules();
     });
     bar->addAction(fabrication);
+    // Which assembly variant the schematic, the board and 3D show; there only when the board has variants.
+    m_variant = new QComboBox(bar);
+    m_variant->setObjectName(QStringLiteral("shownVariant"));
+    m_variant->setToolTip(tr("Assembly variant shown in the schematic, on the board and in 3D"));
+    m_variant->setSizeAdjustPolicy(QComboBox::AdjustToContents);
+    m_variantAction = bar->addWidget(m_variant);
+    m_variantAction->setVisible(false);
+    connect(m_variant, &QComboBox::activated, this, [this](int index) {
+        const std::string chosen = index <= 0 ? std::string() : m_variant->itemText(index).toStdString();
+        if (chosen == m_session.board.shownVariant) return;
+        m_session.checkpoint();
+        m_session.board.shownVariant = chosen;
+        m_session.notify();
+    });
     bar->addSeparator();
 
     QMenu* view = menuBar()->addMenu(tr("View"));
@@ -1936,6 +1950,19 @@ void MainWindow::refreshTitle() {
     const core::Board& board = m_session.board;
     const QString variant = board.findVariant(board.shownVariant) >= 0 ? tr(" [variant %1]").arg(QString::fromStdString(board.shownVariant)) : QString();
     setWindowTitle(QStringLiteral("%1%2%3 - ctrlBOARD").arg(name, changed ? QStringLiteral(" *") : QString(), variant));
+    if (m_variant) {
+        QStringList names{tr("No variant")};
+        for (const core::Board::Variant& one : board.variants) names << QString::fromStdString(one.name);
+        QStringList have;
+        for (int i = 0; i < m_variant->count(); ++i) have << m_variant->itemText(i);
+        const QSignalBlocker quiet(m_variant);
+        if (have != names) {
+            m_variant->clear();
+            m_variant->addItems(names);
+        }
+        m_variant->setCurrentIndex(board.findVariant(board.shownVariant) + 1);
+        m_variantAction->setVisible(!board.variants.empty());
+    }
 }
 
 // ---- files --------------------------------------------------------------------

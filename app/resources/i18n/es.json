@@ -873,5 +873,7 @@
  "Import Outline from DXF": "Importar contorno desde DXF",
  "Layer with the outline of the board:": "Capa con el contorno de la placa:",
  "Outline of %1 corners and %2 cut-outs taken from the drawing.": "Contorno de %1 esquinas y %2 recortes tomado del dibujo.",
- "Left out: %1 pieces that close no shape, %2 things that are not read (splines, texts, blocks).": "Omitido: %1 piezas que no cierran ninguna forma, %2 elementos que no se leen (splines, textos, bloques)."
+ "Left out: %1 pieces that close no shape, %2 things that are not read (splines, texts, blocks).": "Omitido: %1 piezas que no cierran ninguna forma, %2 elementos que no se leen (splines, textos, bloques).",
+ "Assembly variant shown in the schematic, on the board and in 3D": "Variante de montaje mostrada en el esquema, en la placa y en 3D",
+ "No variant": "Sin variante"
 }
