@@ -298,6 +298,18 @@ void readFootprintGraphics(const Node& root, Footprint& footprint) {
                     }
                     if (const Node* thickness = font->child("thickness")) graphic.width = fromMm(thickness->number(0));
                 }
+                // (justify left|right mirror): where the text stands against its place, and written mirrored.
+                if (const Node* justify = effects->child("justify")) {
+                    for (std::size_t n = 0; n + 1 < justify->items.size(); ++n) {
+                        const std::string& word = justify->value(n);
+                        if (word == "left") graphic.align = -1;
+                        if (word == "right") graphic.align = 1;
+                        if (word == "mirror") graphic.mirrored = true;
+                    }
+                }
+                // KiCad writes "mirror" at every text on the back, where a text is mirrored anyway;
+                // here it means the unusual: mirrored on the front, or readable from the front on the back.
+                if (graphic.back) graphic.mirrored = !graphic.mirrored;
             }
             footprint.graphics.push_back(graphic);
         }

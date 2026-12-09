@@ -144,6 +144,8 @@ json graphicsJson(const std::vector<FootprintGraphic>& list) {
                 entry["size"] = g.size;
                 if (g.rotation != 0) entry["rotation"] = g.rotation;
                 if (g.stretch != 1) entry["stretch"] = g.stretch;
+                if (g.align != 0) entry["align"] = g.align < 0 ? "left" : "right";
+                if (g.mirrored) entry["mirrored"] = true;
                 break;
         }
         graphics.push_back(entry);
@@ -178,6 +180,11 @@ std::vector<FootprintGraphic> graphicsFrom(const json& list) {
             g.size = entry.value("size", Coord{1'000'000});
             g.rotation = entry.value("rotation", 0.0);
             g.stretch = entry.value("stretch", 1.0);
+            {
+                const std::string align = entry.value("align", std::string());
+                g.align = align == "left" ? -1 : align == "right" ? 1 : 0;
+            }
+            g.mirrored = entry.value("mirrored", false);
         } else {
             continue;
         }
@@ -702,6 +709,10 @@ json partJson(const MechPart& part) {
     } else {
         j["size"] = json::array({part.sizeX, part.sizeY, part.sizeZ});
         if (part.wall > 0) j["wall"] = part.wall;
+        if (part.lid) j["lid"] = true;
+        for (const MechPart::Opening& opening : part.openings) {
+            j["openings"].push_back({{"side", opening.side}, {"along", opening.along}, {"up", opening.up}, {"size", json::array({opening.width, opening.height})}});
+        }
     }
     return j;
 }
@@ -733,6 +744,19 @@ MechPart partFrom(const json& j) {
         part.sizeY = j.at("size").at(1).get<Coord>();
         part.sizeZ = j.at("size").at(2).get<Coord>();
         part.wall = j.value("wall", Coord{0});
+        part.lid = j.value("lid", false);
+        const json openings = j.value("openings", json::array());
+        for (const json& entry : openings) {
+            MechPart::Opening opening;
+            opening.side = entry.value("side", std::string("near"));
+            opening.along = entry.value("along", Coord{0});
+            opening.up = entry.value("up", Coord{0});
+            if (entry.contains("size") && entry["size"].size() == 2) {
+                opening.width = entry["size"][0].get<Coord>();
+                opening.height = entry["size"][1].get<Coord>();
+            }
+            part.openings.push_back(opening);
+        }
     }
     return part;
 }
@@ -775,6 +799,12 @@ std::string writeBoard(const Board& board) {
     if (board.rules.pasteShrink != 0) j["rules"]["paste_shrink"] = board.rules.pasteShrink;
     if (board.rules.stencilThickness != fromMm(0.12)) j["rules"]["stencil_thickness"] = board.rules.stencilThickness;
     if (board.rules.maskBridge != fromMm(0.1)) j["rules"]["mask_bridge"] = board.rules.maskBridge;
+    if (std::any_of(board.rules.layerUse.begin(), board.rules.layerUse.end(), [](LayerUse use) { return use != LayerUse::Any; })) {
+        j["rules"]["layer_use"] = json::array();
+        for (LayerUse use : board.rules.layerUse) {
+            j["rules"]["layer_use"].push_back(use == LayerUse::Horizontal ? "horizontal" : use == LayerUse::Vertical ? "vertical" : use == LayerUse::Power ? "power" : "any");
+        }
+    }
     if (!board.rules.excluded.empty()) {
         j["rules"]["excluded"] = json::array();
         for (const Rules::Excluded& excluded : board.rules.excluded) {
@@ -953,6 +983,10 @@ Board readBoard(const std::string& text) {
             rules.pasteShrink = r.value("paste_shrink", Coord{0});
             rules.stencilThickness = r.value("stencil_thickness", rules.stencilThickness);
             rules.maskBridge = r.value("mask_bridge", rules.maskBridge);
+            for (const json& entry : r.value("layer_use", json::array())) {
+                const std::string use = entry.is_string() ? entry.get<std::string>() : std::string();
+                rules.layerUse.push_back(use == "horizontal" ? LayerUse::Horizontal : use == "vertical" ? LayerUse::Vertical : use == "power" ? LayerUse::Power : LayerUse::Any);
+            }
             for (const json& entry : r.value("excluded", json::array())) {
                 if (entry.contains("type") && entry.contains("at")) rules.excluded.push_back({entry["type"].get<std::string>(), toPoint(entry["at"])});
             }

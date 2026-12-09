@@ -308,21 +308,71 @@ PlaceResult autoPlace(Board& board, const PlaceOptions& options) {
 
     const Point middle{(left + right) / 2, (bottom + top) / 2};
     std::vector<char> done(count, 0);
+    const auto smdOnly = [](const Footprint& f) { return std::all_of(f.pads.begin(), f.pads.end(), [](const Pad& pad) { return pad.type == PadType::Smd; }); };
     for (int index : order) {
-        Point found;
-        if (settle(index, wantedPlace(index, middle), found)) {
-            board.footprints[static_cast<std::size_t>(index)].position = found;
+        Footprint& part = board.footprints[static_cast<std::size_t>(index)];
+        const Point wanted = wantedPlace(index, middle);
+        bool anchored = false;
+        for (const auto& [other, nets] : wired[static_cast<std::size_t>(index)]) anchored = anchored || standing[static_cast<std::size_t>(other)];
+        const double rotationWas = part.rotation;
+        const Side sideWas = part.side;
+        // Where it wants to stand: by what it is wired to. A connector or header wired to nothing that
+        // stands yet belongs to an edge of the board, not to its middle; the edge is chosen by where it comes nearest.
+        std::vector<Point> wishes{wanted};
+        if (!anchored && !smdOnly(part)) wishes = {{middle.x, bottom}, {middle.x, top}, {left, middle.y}, {right, middle.y}};
+        // As it stands; then turned; then, with no room at all, the same on the other side.
+        bool has = false;
+        Point best{};
+        double bestScore = 1e300, bestRotation = rotationWas;
+        Side bestSide = sideWas;
+        for (int flip = 0; flip < (options.bothSides && smdOnly(part) ? 2 : 1) && !has; ++flip) {
+            part.side = flip ? (sideWas == Side::Front ? Side::Back : Side::Front) : sideWas;
+            for (int turn = 0; turn < (options.rotate ? 2 : 1); ++turn) {
+                part.rotation = rotationWas + 90.0 * turn;
+                rooms[static_cast<std::size_t>(index)] = roomOf(part);
+                for (Point wish : wishes) {
+                    Point found;
+                    if (!settle(index, wish, found)) continue;
+                    // Turned only for a real gain - more than a step of the grid nearer. A surface-mount part
+                    // wired to nothing that stands yet is turned only when it has no room otherwise.
+                    double score = std::hypot(static_cast<double>(found.x - wish.x), static_cast<double>(found.y - wish.y));
+                    if (wishes.size() > 1) {
+                        // At an edge: how far the middle of its room stands from that edge.
+                        const Room& room = rooms[static_cast<std::size_t>(index)];
+                        const double cx = static_cast<double>(found.x) + static_cast<double>(room.left + room.right) / 2;
+                        const double cy = static_cast<double>(found.y) + static_cast<double>(room.bottom + room.top) / 2;
+                        score = wish.y == bottom ? cy - static_cast<double>(bottom) : wish.y == top ? static_cast<double>(top) - cy
+                              : wish.x == left ? cx - static_cast<double>(left) : static_cast<double>(right) - cx;
+                    }
+                    if (turn) score += anchored || wishes.size() > 1 ? static_cast<double>(grid) : 1e15;
+                    if (score < bestScore) {
+                        has = true;
+                        best = found, bestScore = score, bestRotation = part.rotation, bestSide = part.side;
+                    }
+                }
+            }
+        }
+        if (has) {
+            part.rotation = std::fmod(bestRotation, 360.0);
+            part.side = bestSide;
+            rooms[static_cast<std::size_t>(index)] = roomOf(part);
+            part.position = best;
             standing[static_cast<std::size_t>(index)] = 1;
-            done[static_cast<std::size_t>(index)] = 1;
+            done[static_cast<std::size_t>(index)] = wishes.size() > 1 ? 2 : 1;  // 2: stands at an edge and stays there
             ++result.placed;
+            if (part.rotation != rotationWas) ++result.turned;
+            if (part.side != sideWas) ++result.flipped;
         } else {
-            result.noRoom.push_back(board.footprints[static_cast<std::size_t>(index)].reference);
+            part.rotation = rotationWas;
+            part.side = sideWas;
+            rooms[static_cast<std::size_t>(index)] = roomOf(part);
+            result.noRoom.push_back(part.reference);
         }
     }
     // Once more with everything on the board: each part is taken up and put down nearest to all it is wired to.
     for (int pass = 0; pass < 2; ++pass) {
         for (int index : order) {
-            if (!done[static_cast<std::size_t>(index)]) continue;
+            if (done[static_cast<std::size_t>(index)] != 1) continue;
             const Point was = board.footprints[static_cast<std::size_t>(index)].position;
             standing[static_cast<std::size_t>(index)] = 0;
             Point found;

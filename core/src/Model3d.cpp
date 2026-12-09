@@ -186,10 +186,42 @@ std::vector<Box3> partBoxes(const MechPart& part) {
         return boxes;
     }
     add({0, 0, w / 2}, {sx / 2, sy / 2, w / 2});                                  // floor
-    add({-(sx - w) / 2, 0, (sz + w) / 2}, {w / 2, sy / 2, (sz - w) / 2});         // left
-    add({(sx - w) / 2, 0, (sz + w) / 2}, {w / 2, sy / 2, (sz - w) / 2});          // right
-    add({0, -(sy - w) / 2, (sz + w) / 2}, {sx / 2 - w, w / 2, (sz - w) / 2});     // near
-    add({0, (sy - w) / 2, (sz + w) / 2}, {sx / 2 - w, w / 2, (sz - w) / 2});      // far
+    // A wall or the lid is a slab; what is left of it around its openings is a few smaller slabs.
+    struct Rect { double u0, u1, v0, v1; };
+    const auto pieces = [&](const char* side, Rect whole) {
+        std::vector<Rect> left{whole};
+        for (const MechPart::Opening& opening : part.openings) {
+            if (opening.side != side || opening.width <= 0 || opening.height <= 0) continue;
+            const double mid = (whole.u0 + whole.u1) / 2;
+            const bool isLid = std::string(side) == "lid";
+            const Rect hole{mid + toMm(opening.along) - toMm(opening.width) / 2, mid + toMm(opening.along) + toMm(opening.width) / 2,
+                            (isLid ? (whole.v0 + whole.v1) / 2 : 0) + toMm(opening.up) - toMm(opening.height) / 2,
+                            (isLid ? (whole.v0 + whole.v1) / 2 : 0) + toMm(opening.up) + toMm(opening.height) / 2};
+            std::vector<Rect> next;
+            for (const Rect& r : left) {
+                if (hole.u0 >= r.u1 || hole.u1 <= r.u0 || hole.v0 >= r.v1 || hole.v1 <= r.v0) {
+                    next.push_back(r);
+                    continue;
+                }
+                if (hole.u0 > r.u0) next.push_back({r.u0, hole.u0, r.v0, r.v1});
+                if (hole.u1 < r.u1) next.push_back({hole.u1, r.u1, r.v0, r.v1});
+                const double a = std::max(r.u0, hole.u0), b = std::min(r.u1, hole.u1);
+                if (hole.v0 > r.v0) next.push_back({a, b, r.v0, hole.v0});
+                if (hole.v1 < r.v1) next.push_back({a, b, hole.v1, r.v1});
+            }
+            left = next;
+        }
+        return left;
+    };
+    // The walls: u along the wall, v upwards.
+    for (const Rect& r : pieces("left", {-sy / 2, sy / 2, w, sz})) add({-(sx - w) / 2, (r.u0 + r.u1) / 2, (r.v0 + r.v1) / 2}, {w / 2, (r.u1 - r.u0) / 2, (r.v1 - r.v0) / 2});
+    for (const Rect& r : pieces("right", {-sy / 2, sy / 2, w, sz})) add({(sx - w) / 2, (r.u0 + r.u1) / 2, (r.v0 + r.v1) / 2}, {w / 2, (r.u1 - r.u0) / 2, (r.v1 - r.v0) / 2});
+    for (const Rect& r : pieces("near", {-(sx / 2 - w), sx / 2 - w, w, sz})) add({(r.u0 + r.u1) / 2, -(sy - w) / 2, (r.v0 + r.v1) / 2}, {(r.u1 - r.u0) / 2, w / 2, (r.v1 - r.v0) / 2});
+    for (const Rect& r : pieces("far", {-(sx / 2 - w), sx / 2 - w, w, sz})) add({(r.u0 + r.u1) / 2, (sy - w) / 2, (r.v0 + r.v1) / 2}, {(r.u1 - r.u0) / 2, w / 2, (r.v1 - r.v0) / 2});
+    // The lid lies on the walls: u along X, v along Y.
+    if (part.lid) {
+        for (const Rect& r : pieces("lid", {-sx / 2, sx / 2, -sy / 2, sy / 2})) add({(r.u0 + r.u1) / 2, (r.v0 + r.v1) / 2, sz + w / 2}, {(r.u1 - r.u0) / 2, (r.v1 - r.v0) / 2, w / 2});
+    }
     return boxes;
 }
 

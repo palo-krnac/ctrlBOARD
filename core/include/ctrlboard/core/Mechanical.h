@@ -42,6 +42,17 @@ struct MechPart {
     double rotation = 0;  // degrees around the vertical axis, counter-clockwise
     Coord sizeX = 0, sizeY = 0, sizeZ = 0;  // Box only
     Coord wall = 0;                         // Box only; 0 = solid
+    // An enclosure (Box with walls) may be closed by a lid as thick as its walls, lying on top of them,
+    // and have openings cut through a wall or the lid: for a connector, a display, a cable.
+    bool lid = false;
+    struct Opening {
+        std::string side = "near";  // "left", "right", "near", "far" (the walls, seen from above) or "lid"
+        Coord along = 0;            // middle of the opening along the wall, from the middle of the wall (lid: along X)
+        Coord up = 0;               // its middle above the base of the part (lid: along Y from the middle)
+        Coord width = 0, height = 0;
+        bool operator==(const Opening&) const = default;
+    };
+    std::vector<Opening> openings;
     // Mesh only: nine numbers per triangle (three corners, x y z), in mm.
     // Shared, so the undo history does not copy it.
     std::shared_ptr<const std::vector<float>> mesh;

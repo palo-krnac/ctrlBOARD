@@ -26,6 +26,8 @@ bool editSheetDrawing(QWidget* parent, ctrlboard::mcp::Session& session, ctrlboa
 bool editTrack(QWidget* parent, ctrlboard::mcp::Session& session, int index);
 bool editVia(QWidget* parent, ctrlboard::mcp::Session& session, int index);
 bool editKeepout(QWidget* parent, ctrlboard::mcp::Session& session, int index);
+// An enclosure around the board: its lid and the openings in its walls.
+bool editEnclosure(QWidget* parent, ctrlboard::mcp::Session& session, int index);
 bool editRuleArea(QWidget* parent, ctrlboard::mcp::Session& session, int index);
 
 }  // namespace properties

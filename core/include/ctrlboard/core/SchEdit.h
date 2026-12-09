@@ -69,5 +69,8 @@ int replaceInSchematic(Schematic& root, const std::string& what, const std::stri
 
 // The footprints of a board whose reference, value, footprint name or one of the fields holds `what`.
 std::vector<int> findFootprints(const Board& board, const std::string& what, bool matchCase = false, bool whole = false);
+// The nets of the board with the text in their name, and the texts drawn on the board that hold it.
+std::vector<int> findNets(const Board& board, const std::string& what, bool matchCase = false, bool whole = false);
+std::vector<int> findBoardTexts(const Board& board, const std::string& what, bool matchCase = false, bool whole = false);
 
 }  // namespace ctrlboard::core

@@ -1,4 +1,5 @@
 #include "LibraryEditor.h"
+#include "PartPreview.h"
 
 #include <algorithm>
 #include <cmath>
@@ -6,6 +7,7 @@
 #include <QApplication>
 #include <QComboBox>
 #include <QDialog>
+#include <QRegularExpression>
 #include <QDialogButtonBox>
 #include <QDir>
 #include <QDoubleSpinBox>
@@ -325,6 +327,11 @@ LibraryEditor::LibraryEditor(ctrlboard::mcp::Session& session, QWidget* parent) 
     form->addRow(m_graphics);
     form->addRow(m_graphicsButtons);
     form->addRow(m_fields);
+    // The part as it will be placed: its symbol, its footprint and its 3D model, as in the window for choosing a part.
+    m_preview = new PartPreview(right);
+    m_preview->setObjectName(QStringLiteral("partPreview"));
+    m_preview->setMinimumHeight(170);
+    form->addRow(m_preview);
     form->addRow(store);
     form->addRow(m_state);
 
@@ -482,9 +489,13 @@ void LibraryEditor::setKind(Kind kind) {
         m_graphics->setItemDelegateForColumn(6, new ChoiceDelegate(yesNo(), m_graphics));
         m_graphics->horizontalHeader()->setSectionResizeMode(QHeaderView::ResizeToContents);
     } else {
-        m_rows->setColumnCount(10);
+        m_rows->setColumnCount(14);
         m_rows->setHorizontalHeaderLabels({tr("Pad"), tr("Type"), tr("Shape"), QStringLiteral("X"), QStringLiteral("Y"), tr("Width"), tr("Height"),
-                                           tr("Rotation"), tr("Drill"), tr("Corners %")});
+                                           tr("Rotation"), tr("Drill"), tr("Corners %"), tr("Mask +"), tr("Paste -"), tr("No paste"), tr("Outline of a polygon")});
+        m_rows->horizontalHeaderItem(10)->setToolTip(tr("Mask opening larger than this pad by, mm; empty = as the footprint or the board says"));
+        m_rows->horizontalHeaderItem(11)->setToolTip(tr("Paste opening smaller than this pad by, mm; empty = as the footprint or the board says"));
+        m_rows->horizontalHeaderItem(12)->setToolTip(tr("Anything written here: the pad gets no opening in the paste stencil"));
+        m_rows->horizontalHeaderItem(13)->setToolTip(tr("Polygon pads: the corners around the middle of the pad in mm, as x y; x y; x y"));
         m_rows->setItemDelegateForColumn(1, new ChoiceDelegate(padTypes(), m_rows));
         m_rows->setItemDelegateForColumn(2, new ChoiceDelegate(padShapes(), m_rows));
         m_rows->setItemDelegateForColumn(4, new QStyledItemDelegate(m_rows));
@@ -730,6 +741,7 @@ void LibraryEditor::markChanged() {
     m_state->setText(known && !own ? tr("Changed. This part comes with the program: saving puts your version into your own library.")
                                    : tr("Changed, not saved yet."));
     m_canvas->update();
+    refreshPreview();
 }
 
 void LibraryEditor::loadPart() {
@@ -758,6 +770,22 @@ void LibraryEditor::loadPart() {
     m_state->setText(m_changed ? tr("Changed, not saved yet.") : QString());
     m_canvas->setSelected(-1);
     m_canvas->fit();
+    refreshPreview();
+}
+
+// The three pictures under the tables follow the part being edited.
+void LibraryEditor::refreshPreview() {
+    if (!m_preview) return;
+    const auto modelOf = [&](const Footprint& footprint) {
+        return footprint.model ? footprint.model : footprint.modelName.empty() ? nullptr : m_session.findModel(footprint.modelName);
+    };
+    if (m_kind == Kind::Footprint) {
+        m_preview->show(nullptr, m_footprint.pads.empty() ? nullptr : &m_footprint, modelOf(m_footprint));
+        return;
+    }
+    const auto found = m_session.library.find(m_symbol.footprint);
+    const Footprint* footprint = found == m_session.library.end() ? nullptr : &found->second;
+    m_preview->show(m_symbol.pins.empty() && m_symbol.graphics.empty() ? nullptr : &m_symbol, footprint, footprint ? modelOf(*footprint) : nullptr);
 }
 
 void LibraryEditor::fillRows() {
@@ -777,6 +805,14 @@ void LibraryEditor::fillRows() {
             put(row, 7, QString::number(pad.rotation));
             put(row, 8, mmText(pad.drill));
             put(row, 9, pad.shape == PadShape::RoundRect ? QString::number(pad.cornerRatio * 100, 'g', 4) : QString());
+            put(row, 10, pad.maskExpansion ? mmText(*pad.maskExpansion) : QString());
+            put(row, 11, pad.pasteShrink ? mmText(*pad.pasteShrink) : QString());
+            put(row, 12, pad.noPaste ? tr("yes") : QString());
+            QStringList corners;
+            if (pad.shape == PadShape::Polygon) {
+                for (Point p : pad.outline) corners << mmText(p.x) + QLatin1Char(' ') + mmText(p.y);
+            }
+            put(row, 13, corners.join(QStringLiteral("; ")));
         }
     } else {
         m_rows->setRowCount(static_cast<int>(m_symbol.pins.size()));
@@ -891,6 +927,36 @@ void LibraryEditor::readTables() {
             pad.height = std::max<Coord>(0, mmValue(m_rows, row, 6));
             pad.rotation = cell(m_rows, row, 7).replace(',', '.').toDouble();
             pad.drill = std::max<Coord>(0, mmValue(m_rows, row, 8));
+            // The openings of this pad alone: an empty cell leaves them to the footprint and the board.
+            const auto own = [&](int column) -> std::optional<Coord> {
+                const QString text = cell(m_rows, row, column).replace(',', '.').trimmed();
+                bool fine = false;
+                const double millimetres = text.toDouble(&fine);
+                return fine && millimetres >= 0 ? std::optional<Coord>(fromMm(millimetres)) : std::nullopt;
+            };
+            pad.maskExpansion = own(10);
+            pad.pasteShrink = own(11);
+            pad.noPaste = !cell(m_rows, row, 12).trimmed().isEmpty();
+            // The corners of a polygon as the table has them, when they are three or more good pairs.
+            if (pad.shape == PadShape::Polygon) {
+                std::vector<Point> outline;
+                bool good = true;
+                for (const QString& pair : cell(m_rows, row, 13).split(QLatin1Char(';'), Qt::SkipEmptyParts)) {
+                    const QStringList numbers = pair.simplified().replace(',', '.').split(QLatin1Char(' '), Qt::SkipEmptyParts);
+                    bool xFine = false, yFine = false;
+                    const double x = numbers.value(0).toDouble(&xFine), y = numbers.value(1).toDouble(&yFine);
+                    good = good && numbers.size() == 2 && xFine && yFine;
+                    if (good) outline.push_back({fromMm(x), fromMm(y)});
+                }
+                if (good && outline.size() >= 3 && outline != pad.outline) {
+                    pad.outline = outline;
+                    // Width and height are the box around the corners.
+                    Coord left = outline[0].x, right = left, bottom = outline[0].y, top = bottom;
+                    for (Point p : outline) left = std::min(left, p.x), right = std::max(right, p.x), bottom = std::min(bottom, p.y), top = std::max(top, p.y);
+                    pad.width = 2 * std::max(std::abs(left), std::abs(right));
+                    pad.height = 2 * std::max(std::abs(bottom), std::abs(top));
+                }
+            }
         }
         // The drawings: what the table does not show of one (the corners of a polygon, a filled circle) stays.
         m_footprint.graphics.resize(static_cast<std::size_t>(m_graphics->rowCount()));
@@ -1179,6 +1245,23 @@ void LibraryEditor::askPattern() {
     form->addRow(tr("Pad width"), padWidth);
     form->addRow(tr("Type"), type);
     form->addRow(tr("Drill"), drill);
+    // Packages with unlike sides: places without a pad, fewer and wider pads in the right row.
+    auto* skip = new QLineEdit(&dialog);
+    skip->setObjectName(QStringLiteral("skip"));
+    skip->setPlaceholderText(tr("for example 5 for SOT-23-5 (two rows, 6 pads)"));
+    auto* secondRow = new QSpinBox(&dialog);
+    secondRow->setObjectName(QStringLiteral("secondRow"));
+    secondRow->setRange(-1, 1000);
+    secondRow->setValue(-1);
+    secondRow->setSpecialValueText(tr("half"));
+    auto* secondWidth = length(0.05);
+    secondWidth->setObjectName(QStringLiteral("secondWidth"));
+    secondWidth->setMinimum(0);
+    secondWidth->setValue(0);
+    secondWidth->setSpecialValueText(tr("as the others"));
+    form->addRow(tr("Places without a pad"), skip);
+    form->addRow(tr("Two rows: pads in the right row"), secondRow);
+    form->addRow(tr("Two rows: pad width in the right row"), secondWidth);
     // The rest of a package from its dimensions: the body, the silkscreen, the courtyard, the texts.
     dialog.setObjectName(QStringLiteral("padPattern"));
     kind->setObjectName(QStringLiteral("kind"));
@@ -1223,6 +1306,11 @@ void LibraryEditor::askPattern() {
     pattern.type = type->currentIndex() == 0 ? PadType::Smd : PadType::ThroughHole;
     pattern.drill = fromMm(drill->value());
     pattern.firstNumber = static_cast<int>(m_footprint.pads.size()) + 1;
+    for (const QString& place : skip->text().split(QRegularExpression(QStringLiteral("[^0-9]+")), Qt::SkipEmptyParts)) pattern.skip.push_back(place.toInt());
+    if (pattern.kind == PadPattern::Kind::TwoRows && secondRow->value() >= 0) {
+        pattern.secondRow = std::min(secondRow->value(), pattern.pins);
+        pattern.secondPadWidth = fromMm(secondWidth->value());
+    }
     addPads(pattern);
     if (dress->isChecked()) {
         if (underWidth->value() > 0 && underHeight->value() > 0) {

@@ -72,6 +72,10 @@ struct FootprintGraphic {
     double rotation = 0;        // of the text, degrees
     // Text: how wide its letters are against the width the lettering has by itself; 1 = as it is.
     double stretch = 1;
+    // Text: where it stands against its place - 0 around it, -1 it begins there (left), 1 it ends there (right) -
+    // and whether it is written mirrored on its own side (it then reads right through the board).
+    int align = 0;
+    bool mirrored = false;
     // Drawings of the board with the same number other than 0 are one thing: a dimension with its
     // arrows and its number. They are moved and deleted together.
     int group = 0;
@@ -203,7 +207,14 @@ struct NetClass {
     bool operator==(const NetClass&) const = default;
 };
 
+// What a copper layer is for when tracks are routed by themselves.
+enum class LayerUse { Any, Horizontal, Vertical, Power };
+
 struct Rules {
+    // Per copper layer, from the front; layers not named are for anything. A layer for horizontal
+    // (vertical) tracks carries the other direction at a price; a power layer takes signals only
+    // when there is no other way.
+    std::vector<LayerUse> layerUse;
     Coord clearance = fromMm(0.2);      // copper to copper of another net
     Coord trackWidth = fromMm(0.25);    // default width of a new track
     Coord viaDiameter = fromMm(0.6);

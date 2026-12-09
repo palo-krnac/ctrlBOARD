@@ -1,9 +1,13 @@
+#include "ctrlboard/core/Calc.h"
+#include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
 #include <cmath>
 
 #include "ctrlboard/core/StrokeFont.h"
 #include <array>
+#include <filesystem>
+#include "ctrlboard/core/Model3d.h"
 #include "ctrlboard/core/BasicLibrary.h"
 #include "ctrlboard/core/Arrange.h"
 #include "ctrlboard/core/Copper.h"
@@ -240,6 +244,40 @@ TEST_CASE("A footprint from the dimensions of its package") {
     Footprint again = quad;
     dressFootprint(again, qfn.bodyWidth, qfn.bodyHeight);
     REQUIRE(again.graphics.size() == quad.graphics.size());
+
+    // SOT-23-5: two rows of three with place 5 left out - 1, 2, 3 down the left, 4 and 5 at the ends of the right.
+    PackageSpec sot;
+    sot.pads.kind = PadPattern::Kind::TwoRows;
+    sot.pads.pins = 6;
+    sot.pads.pitch = fromMm(0.95);
+    sot.pads.span = fromMm(2.6);
+    sot.pads.skip = {5};
+    sot.bodyWidth = fromMm(1.6);
+    sot.bodyHeight = fromMm(2.9);
+    const Footprint five = makePackage(sot);
+    REQUIRE(five.pads.size() == 5);
+    REQUIRE(five.pads[3].name == "4");
+    REQUIRE(five.pads[3].offset == Point{fromMm(1.3), -fromMm(0.95)});
+    REQUIRE(five.pads[4].name == "5");
+    REQUIRE(five.pads[4].offset == Point{fromMm(1.3), fromMm(0.95)});
+    // SOT-223: three leads on the left, one wide tab in the middle of the right.
+    PackageSpec tab;
+    tab.pads.kind = PadPattern::Kind::TwoRows;
+    tab.pads.pins = 4;
+    tab.pads.secondRow = 1;
+    tab.pads.secondPadWidth = fromMm(3.3);
+    tab.pads.pitch = fromMm(2.3);
+    tab.pads.span = fromMm(6.3);
+    tab.pads.padLength = fromMm(2);
+    tab.pads.padWidth = fromMm(1.5);
+    tab.bodyWidth = fromMm(3.5);
+    tab.bodyHeight = fromMm(6.5);
+    const Footprint sot223 = makePackage(tab);
+    REQUIRE(sot223.pads.size() == 4);
+    REQUIRE(sot223.pads[1].offset == Point{-fromMm(3.15), 0});
+    REQUIRE(sot223.pads[3].offset == Point{fromMm(3.15), 0});
+    REQUIRE(sot223.pads[3].height == fromMm(3.3));
+    REQUIRE(sot223.pads[0].height == fromMm(1.5));
 }
 
 TEST_CASE("A text of several lines, and letters narrower than they are by themselves") {
@@ -334,4 +372,141 @@ TEST_CASE("Parts waiting outside the board are placed near what they are wired t
     const PlaceResult tight = autoPlace(small);
     REQUIRE(tight.placed + static_cast<int>(tight.noRoom.size()) == 2);
     REQUIRE(!tight.noRoom.empty());
+    // With the other side allowed, the part that found no room on top stands on the bottom.
+    Board twoSided;
+    twoSided.setRectangularOutline(fromMm(4), fromMm(3));
+    twoSided.footprints = {test::chip("R1", 1, -5), test::chip("R2", 3, -5)};
+    PlaceOptions both;
+    both.bothSides = true;
+    const PlaceResult under = autoPlace(twoSided, both);
+    REQUIRE(under.placed == 2);
+    REQUIRE(under.flipped == static_cast<int>(tight.noRoom.size()));
+    REQUIRE((twoSided.footprints[0].side == Side::Back) != (twoSided.footprints[1].side == Side::Back));
+
+    // A long part on a narrow board fits only when it may be turned.
+    Board narrow;
+    narrow.setRectangularOutline(fromMm(3), fromMm(12));
+    narrow.footprints = {test::chip("R1", 1, -5)};
+    narrow.footprints[0].pads[0].offset.x = -fromMm(2);
+    narrow.footprints[0].pads[1].offset.x = fromMm(2);
+    REQUIRE(autoPlace(narrow).placed == 0);
+    PlaceOptions turning;
+    turning.rotate = true;
+    const PlaceResult upright = autoPlace(narrow, turning);
+    REQUIRE(upright.placed == 1);
+    REQUIRE(upright.turned == 1);
+    REQUIRE(narrow.footprints[0].rotation == 90.0);
+
+    // Connectors wired to nothing yet go to the edges of the board, one to each, not to its middle.
+    Board edges;
+    edges.setRectangularOutline(fromMm(30), fromMm(20));
+    edges.footprints = {test::chip("J1", 5, -5), test::chip("J2", 10, -5), test::chip("R1", 15, -5)};
+    for (int j = 0; j < 2; ++j) {
+        for (Pad& pad : edges.footprints[static_cast<std::size_t>(j)].pads) pad.type = PadType::ThroughHole;
+    }
+    REQUIRE(autoPlace(edges).placed == 3);
+    REQUIRE(edges.footprints[0].position.y < fromMm(3));
+    REQUIRE(edges.footprints[1].position.y > fromMm(17));
+    REQUIRE(std::abs(edges.footprints[2].position.y - fromMm(10)) < fromMm(2));
+}
+
+TEST_CASE("An enclosure with a lid and an opening in a wall") {
+    MechPart box;
+    box.name = "enclosure";
+    box.sizeX = fromMm(40);
+    box.sizeY = fromMm(30);
+    box.sizeZ = fromMm(20);
+    box.wall = fromMm(2);
+    REQUIRE(partBoxes(box).size() == 5);  // the floor and four walls
+    box.lid = true;
+    REQUIRE(partBoxes(box).size() == 6);
+    // An opening for a connector in the near wall, 10 x 6 mm, its middle 8 mm above the base.
+    box.openings.push_back({"near", fromMm(5), fromMm(8), fromMm(10), fromMm(6)});
+    const std::vector<Box3> boxes = partBoxes(box);
+    REQUIRE(boxes.size() == 9);  // the near wall is four pieces around its opening
+    const auto solidAt = [&](double x, double y, double z) {
+        for (const Box3& b : boxes) {
+            if (std::abs(x - b.centre.x) <= b.half.x && std::abs(y - b.centre.y) <= b.half.y && std::abs(z - b.centre.z) <= b.half.z) return true;
+        }
+        return false;
+    };
+    REQUIRE_FALSE(solidAt(5, -14, 8));   // in the opening
+    REQUIRE(solidAt(-10, -14, 8));       // the wall beside it
+    REQUIRE(solidAt(5, -14, 15));        // and above it
+    REQUIRE(solidAt(0, 0, 21));          // the lid
+    REQUIRE_FALSE(solidAt(0, 0, 10));    // the room inside
+    // A round hole for a cable in the lid is its square: the lid is four pieces around it.
+    box.openings.push_back({"lid", 0, 0, fromMm(8), fromMm(8)});
+    REQUIRE(partBoxes(box).size() == 12);
+
+    Board board;
+    board.setRectangularOutline(fromMm(30), fromMm(20));
+    board.parts.push_back(box);
+    const std::string path = (std::filesystem::temp_directory_path() / "ctrlboard-lid.ctrlboard").string();
+    ctrlboard::io::saveBoard(board, path);
+    const Board read = ctrlboard::io::loadBoard(path);
+    REQUIRE(read.parts[0].lid);
+    REQUIRE(read.parts[0].openings == box.openings);
+}
+
+TEST_CASE("A text that begins or ends at its place, and one written mirrored") {
+    const auto extent = [](const FootprintGraphic& text, bool back = false) {
+        PlacedGraphic placed;
+        placed.graphic = &text;
+        placed.back = back;
+        placed.points = {text.a};
+        placed.rotation = text.rotation;
+        placed.text = text.text;
+        const auto strokes = placedTextStrokes(placed);
+        Coord low = strokes[0].first.x, high = low;
+        for (const auto& [from, to] : strokes) low = std::min({low, from.x, to.x}), high = std::max({high, from.x, to.x});
+        return std::pair<Coord, Coord>{low, high};
+    };
+    FootprintGraphic text;
+    text.kind = FootprintGraphic::Kind::Text;
+    text.text = "FLR";
+    text.a = {fromMm(10), fromMm(5)};
+    text.size = fromMm(1);
+    const auto [midLow, midHigh] = extent(text);
+    REQUIRE(std::abs((midLow + midHigh) / 2 - fromMm(10)) < fromMm(0.2));
+    text.align = -1;
+    REQUIRE(extent(text).first == fromMm(10));
+    REQUIRE(extent(text).second - extent(text).first == midHigh - midLow);
+    text.align = 1;
+    REQUIRE(extent(text).second == fromMm(10));
+    // Mirrored, the letter F stands at the other end; a text that begins at its place then runs to the left.
+    text.align = -1;
+    text.mirrored = true;
+    REQUIRE(extent(text).second == fromMm(10));
+    // On the back a mirrored text is written as on the front.
+    REQUIRE(extent(text, true).first == fromMm(10));
+    // It all comes back from the file.
+    Board board;
+    board.setRectangularOutline(fromMm(20), fromMm(10));
+    board.drawings.push_back(text);
+    const std::string path = (std::filesystem::temp_directory_path() / "ctrlboard-text-align.ctrlboard").string();
+    ctrlboard::io::saveBoard(board, path);
+    const Board read = ctrlboard::io::loadBoard(path);
+    REQUIRE(read.drawings[0].align == -1);
+    REQUIRE(read.drawings[0].mirrored);
+}
+
+TEST_CASE("The calculators: width of a track for a current and the impedance of a track") {
+    namespace calc = ctrlboard::core::calc;
+    // IPC-2221: 1 A with a rise of 10 degrees in 35 um copper needs 0.30 mm outside and 0.78 mm inside.
+    REQUIRE(calc::trackWidth(1, 10, 0.035, true) == Catch::Approx(0.300).margin(0.002));
+    REQUIRE(calc::trackWidth(1, 10, 0.035, false) == Catch::Approx(0.781).margin(0.002));
+    REQUIRE(calc::trackCurrent(calc::trackWidth(2.5, 20, 0.07, true), 20, 0.07, true) == Catch::Approx(2.5));
+    // 100 mm of a track 1 mm wide in 35 um copper: 49 milliohms.
+    REQUIRE(calc::trackResistance(1, 100, 0.035) == Catch::Approx(0.0491).margin(0.0002));
+    // The textbook 50 ohm lines: 3 mm over 1.6 mm of FR-4, 0.35 mm over 0.2 mm of prepreg.
+    REQUIRE(calc::microstrip(3.0, 1.6, 0.035, 4.5) == Catch::Approx(50).margin(1.5));
+    REQUIRE(calc::microstrip(0.35, 0.2, 0.035, 4.3) == Catch::Approx(50).margin(1.5));
+    // A wider track has less impedance, a pair less than twice one track, and a wide gap parts the pair.
+    REQUIRE(calc::microstrip(0.5, 0.2, 0.035, 4.3) < calc::microstrip(0.3, 0.2, 0.035, 4.3));
+    const double one = calc::microstrip(0.2, 0.2, 0.035, 4.3);
+    REQUIRE(calc::differentialMicrostrip(one, 0.2, 0.2) < 2 * one);
+    REQUIRE(calc::differentialMicrostrip(one, 5, 0.2) == Catch::Approx(2 * one).margin(0.01));
+    REQUIRE(calc::stripline(0.15, 0.4, 0.035, 4.3) == Catch::Approx(50).margin(4));
+    REQUIRE(calc::trackWidth(0, 10, 0.035, true) == 0);
 }

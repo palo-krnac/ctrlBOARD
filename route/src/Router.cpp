@@ -33,6 +33,8 @@ constexpr std::uint8_t kSoft = 1;  // blocked by a track or via this run made: i
 constexpr std::uint8_t kHard = 2;  // blocked by a pad, the board edge or the user's own copper
 
 constexpr float kSoftPenalty = 40.0f;  // cost of pushing through a cell another routed net uses
+constexpr float kAcross = 2.0f;   // a step across the direction a layer is for
+constexpr float kAslant = 1.25f;  // a diagonal step on such a layer
 constexpr float kPourLayerCost = 2.5f;  // a track on a layer with another net's pour costs this much more
 constexpr float kHistoryStep = 3.0f;   // added to a cell each time nets fight over it
 constexpr float kHistoryMax = 30.0f;
@@ -334,11 +336,45 @@ private:
 
         // A track across another net's pour cuts the pour apart, so it costs
         // more there: signals keep to the other layers where they can.
+        // Only where the pour is: a pour over a part of the board leaves the rest of its layer
+        // as cheap as any other, so the signals use it.
         m_layerCost.assign(m_layers, 1.0f);
-        for (const core::Zone& zone : m_board.zones) {
-            if (zone.net != net && zone.layer >= 0 && zone.layer < m_layers) {
-                m_layerCost[zone.layer] = kPourLayerCost;
+        // What the rules say each layer is for: a power layer is as dear as one under a pour.
+        m_layerUse.assign(m_layers, core::LayerUse::Any);
+        for (int layer = 0; layer < m_layers && layer < static_cast<int>(m_board.rules.layerUse.size()); ++layer) {
+            m_layerUse[layer] = m_board.rules.layerUse[static_cast<std::size_t>(layer)];
+            if (m_layerUse[layer] == core::LayerUse::Power) m_layerCost[layer] = kPourLayerCost;
+        }
+        if (m_zoneCells.size() != m_board.zones.size()) {
+            // Which cells each pour covers; worked out once, the outlines do not change while routing.
+            m_zoneCells.assign(m_board.zones.size(), {});
+            m_zoneWhole.assign(m_board.zones.size(), 0);
+            for (std::size_t z = 0; z < m_board.zones.size(); ++z) {
+                const core::Zone& zone = m_board.zones[z];
+                if (zone.outline.size() < 3) {
+                    m_zoneWhole[z] = 1;  // the whole board
+                    continue;
+                }
+                for (int cell = 0; cell < m_cells; ++cell) {
+                    if (core::insidePolygon({cellX(cell % m_width), cellY(cell / m_width)}, zone.outline)) m_zoneCells[z].push_back(cell);
+                }
+                // A pour that covers nearly all cells is taken as the whole layer: nothing to tell apart.
+                if (m_zoneCells[z].size() * 10 > static_cast<std::size_t>(m_cells) * 9) {
+                    m_zoneWhole[z] = 1;
+                    m_zoneCells[z].clear();
+                }
             }
+        }
+        m_pour.clear();
+        for (std::size_t z = 0; z < m_board.zones.size(); ++z) {
+            const core::Zone& zone = m_board.zones[z];
+            if (zone.net == net || zone.layer < 0 || zone.layer >= m_layers) continue;
+            if (m_zoneWhole[z]) {
+                m_layerCost[zone.layer] = kPourLayerCost;
+                continue;
+            }
+            if (m_pour.empty()) m_pour.assign(static_cast<std::size_t>(m_cells) * m_layers, 0);
+            for (int cell : m_zoneCells[z]) m_pour[static_cast<std::size_t>(zone.layer) * m_cells + cell] = 1;
         }
 
         m_track.assign(static_cast<std::size_t>(m_cells) * m_layers, kFree);
@@ -617,6 +653,10 @@ private:
     std::vector<int> search(const std::vector<Seed>& sources, const std::vector<Seed>& targets, bool soft) {
         const std::uint8_t allowed = soft ? kSoft : kFree;
         const float viaCost = static_cast<float>(m_options.viaCostMm * 1e6 / static_cast<double>(m_grid));
+        // How many steps apart two vias of one track must be: their holes and the wall between them.
+        core::Coord drill = m_board.rules.viaDrill;
+        for (const core::NetClass& netClass : m_board.rules.classes) drill = std::max(drill, netClass.viaDrill);
+        const int viaReach = static_cast<int>(std::ceil(static_cast<double>(drill + m_board.rules.holeToHole) / static_cast<double>(m_grid))) + 1;
         const std::size_t nodes = static_cast<std::size_t>(m_cells) * m_layers;
 
         m_cost.assign(nodes, std::numeric_limits<float>::infinity());
@@ -686,7 +726,10 @@ private:
                 if (level > allowed) {
                     continue;
                 }
-                float step = ((d & 1) ? 1.41421356f : 1.0f) * m_layerCost[layer];
+                float step = ((d & 1) ? 1.41421356f : 1.0f) * (!m_pour.empty() && m_pour[next] ? kPourLayerCost : m_layerCost[layer]);
+                // Against the direction of the layer: across it at twice the price, aslant a little dearer.
+                if (m_layerUse[layer] == core::LayerUse::Horizontal && kDy[d] != 0) step *= kDx[d] != 0 ? kAslant : kAcross;
+                else if (m_layerUse[layer] == core::LayerUse::Vertical && kDx[d] != 0) step *= kDy[d] != 0 ? kAslant : kAcross;
                 if (level == kSoft) {
                     step += kSoftPenalty;
                 }
@@ -707,6 +750,13 @@ private:
                 bool free = true;
                 for (int other = 0; other < m_layers && free; ++other) {
                     free = m_track[other * m_cells + cell] <= allowed;
+                }
+                // Not a second via a step or two after the last one of this very track: the two holes
+                // would be drilled into each other. The way back is short, so this costs little.
+                for (int back = node, steps = 0; free && steps < viaReach && m_parent[back] >= 0; ++steps) {
+                    const int before = m_parent[back];
+                    if (before % m_cells == back % m_cells && before % m_cells != cell) free = false;  // a layer change close by
+                    back = before;
                 }
                 if (free) {
                     const float step = viaCost + (m_via[cell] == kSoft ? kSoftPenalty : 0.0f);
@@ -765,6 +815,12 @@ private:
                 if (!there) {
                     m_board.vias.push_back({net, at, m_board.viaDiameterOf(net), m_board.viaDrillOf(net)});
                     m_madeVia.push_back(1);
+                    // The next connection of this net keeps the wall between holes from this via too;
+                    // the grids are built once for a net, before its first connection.
+                    if (m_board.rules.holeToHole > 0) {
+                        const double drill = static_cast<double>(m_board.viaDrillOf(net)) / 2;
+                        mark(m_via.data(), Shape::circle(core::toVec(at), drill), static_cast<double>(m_board.rules.holeToHole) + drill + kSlack, kHard);
+                    }
                 }
                 start = i;
             }
@@ -1228,7 +1284,11 @@ private:
     std::vector<Shape> m_holes;         // holes without copper; they do not change while routing
     std::vector<Attach> m_attach;
     int m_budget = 0;                // how many more times a net may be taken out
+    std::vector<core::LayerUse> m_layerUse;  // per layer: what the rules say it is for
     std::vector<float> m_layerCost;  // per layer: how much dearer a track is there for the current net
+    std::vector<std::uint8_t> m_pour;                 // per node: another net's pour covers this cell (empty when none does in part)
+    std::vector<std::vector<int>> m_zoneCells;        // the cells each pour with an outline of its own covers
+    std::vector<std::uint8_t> m_zoneWhole;            // the pour covers the whole board
     std::set<int> m_zoneNets;        // nets with poured copper
     std::vector<float> m_history;    // per node: extra cost of cells nets have fought over
 

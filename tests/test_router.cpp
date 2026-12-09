@@ -1,3 +1,4 @@
+#include <filesystem>
 #include <catch2/catch_test_macros.hpp>
 
 #include <cmath>
@@ -7,6 +8,7 @@
 
 #include "ctrlboard/core/Copper.h"
 #include "ctrlboard/drc/Drc.h"
+#include "ctrlboard/io/BoardFile.h"
 #include "ctrlboard/route/Router.h"
 #include "ctrlboard/route/Walk.h"
 #include "ctrlboard/route/Tune.h"
@@ -292,6 +294,87 @@ TEST_CASE("A wide net leaves a pad between close neighbours at the narrowest wid
     REQUIRE(std::any_of(board.tracks.begin(), board.tracks.end(), [&](const Track& t) { return t.width == board.rules.minTrackWidth; }));
     REQUIRE(std::any_of(board.tracks.begin(), board.tracks.end(), [](const Track& t) { return t.width == fromMm(0.8); }));
     requireClean(board);
+}
+
+TEST_CASE("A pour over a part of a layer leaves the rest of that layer to the signals") {
+    // The front is walled across by a track of another net; the back has a ground pour over its left end only.
+    // The signal must cross on the back; away from the pour that costs nothing extra.
+    const auto build = [](bool wholeBoard) {
+        Board board;
+        board.setRectangularOutline(fromMm(40), fromMm(20));
+        board.footprints = {test::chip("R1", 30, 4), test::chip("R2", 30, 16), test::chip("R3", 4, 3)};
+        test::connect(board, "S", "R1", "1");
+        test::connect(board, "S", "R2", "1");
+        test::connect(board, "GND", "R3", "1");
+        const int wall = board.addNet("WALL");
+        board.tracks.push_back({wall, 0, {fromMm(1), fromMm(10)}, {fromMm(39), fromMm(10)}, fromMm(0.3)});
+        Zone pour;
+        pour.net = board.findNet("GND");
+        pour.layer = board.copperLayers - 1;
+        if (!wholeBoard) pour.outline = {{fromMm(1), fromMm(1)}, {fromMm(12), fromMm(1)}, {fromMm(12), fromMm(19)}, {fromMm(1), fromMm(19)}};
+        board.zones.push_back(pour);
+        return board;
+    };
+    Board part = build(false), whole = build(true);
+    const route::Result first = route::autoroute(part), second = route::autoroute(whole);
+    const auto lengthOf = [](const route::Result& result, const Board& board) {
+        for (const route::NetResult& net : result.nets) {
+            if (board.nets[net.net].name == "S") return net.routed ? net.lengthMm : -1.0;
+        }
+        return -1.0;
+    };
+    REQUIRE(lengthOf(first, part) > 0);
+    REQUIRE(lengthOf(second, whole) > 0);
+    // Both cross on the back near the parts; with the pour away from there the track on the back is not kept short.
+    const auto onBack = [](const Board& board) {
+        double sum = 0;
+        for (const Track& track : board.tracks) {
+            if (board.nets[track.net].name == "S" && track.layer == board.copperLayers - 1) sum += std::hypot(static_cast<double>(track.b.x - track.a.x), static_cast<double>(track.b.y - track.a.y)) / 1e6;
+        }
+        return sum;
+    };
+    REQUIRE(onBack(part) > 0);
+    REQUIRE(onBack(whole) > 0);
+    REQUIRE(lengthOf(first, part) <= lengthOf(second, whole) + 0.01);
+    requireClean(part);
+}
+
+TEST_CASE("A layer for horizontal tracks carries the vertical ones at a price; a power layer is left alone") {
+    // Two pads one above the other, far apart: the straight track is vertical.
+    const auto build = [] {
+        Board board;
+        board.setRectangularOutline(fromMm(20), fromMm(40));
+        board.footprints = {test::chip("R1", 10, 5), test::chip("R2", 10, 35)};
+        test::connect(board, "S", "R1", "1");
+        test::connect(board, "S", "R2", "1");
+        return board;
+    };
+    const auto lengthOn = [](const Board& board, int layer) {
+        double sum = 0;
+        for (const Track& track : board.tracks) {
+            if (track.layer == layer) sum += std::hypot(static_cast<double>(track.b.x - track.a.x), static_cast<double>(track.b.y - track.a.y)) / 1e6;
+        }
+        return sum;
+    };
+    Board plain = build();
+    REQUIRE(route::autoroute(plain).routed == 1);
+    REQUIRE(lengthOn(plain, 1) == 0);  // nothing sends it to the back
+    // The front for horizontal tracks: the long vertical run goes to the back.
+    Board crossed = build();
+    crossed.rules.layerUse = {LayerUse::Horizontal, LayerUse::Vertical};
+    REQUIRE(route::autoroute(crossed).routed == 1);
+    REQUIRE(lengthOn(crossed, 1) > 20);
+    REQUIRE(lengthOn(crossed, 0) < 5);
+    requireClean(crossed);
+    // The front for power: the signal leaves it.
+    Board power = build();
+    power.rules.layerUse = {LayerUse::Power, LayerUse::Any};
+    REQUIRE(route::autoroute(power).routed == 1);
+    REQUIRE(lengthOn(power, 1) > 20);
+    // It comes back from the file.
+    const std::string path = (std::filesystem::temp_directory_path() / "ctrlboard-layer-use.ctrlboard").string();
+    io::saveBoard(crossed, path);
+    REQUIRE(io::loadBoard(path).rules.layerUse == crossed.rules.layerUse);
 }
 
 TEST_CASE("A grid too fine for the board is refused") {
