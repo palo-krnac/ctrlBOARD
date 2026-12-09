@@ -761,6 +761,22 @@ private slots:
         view.selectAll();
         view.deleteSelected();
         QVERIFY(schematic.drawings.empty());
+
+        // A circle: the middle and a point on it. An arc: the start, the end, a point it goes through.
+        view.setTool(SchematicView::Tool::Circle);
+        QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at(corner));
+        QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at({corner.x + 4 * kSchematicGrid, corner.y}));
+        QCOMPARE(schematic.drawings.size(), std::size_t{1});
+        QCOMPARE(schematic.drawings[0].kind, SymbolGraphic::Kind::Circle);
+        QCOMPARE(schematic.drawings[0].radius, 4 * kSchematicGrid);
+        view.setTool(SchematicView::Tool::Arc);
+        QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at(corner));
+        QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at({corner.x + 8 * kSchematicGrid, corner.y}));
+        QCOMPARE(schematic.drawings.size(), std::size_t{1});  // the bow is still to come
+        QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at({corner.x + 4 * kSchematicGrid, corner.y + 2 * kSchematicGrid}));
+        QCOMPARE(schematic.drawings.size(), std::size_t{2});
+        QCOMPARE(schematic.drawings[1].kind, SymbolGraphic::Kind::Arc);
+        QCOMPARE(schematic.drawings[1].radius, 2 * kSchematicGrid);
     }
 
     void theSchematicIsDrawnWithTheMouse() {

@@ -20,7 +20,7 @@ Stav k 9. 12. 2026.
 | Značka | Veľ. | Čo treba |
 | --- | --- | --- |
 | S-02 | M | Názvy a čísla vývodov: posúvať ich (teraz sa dajú len skryť, v okne vlastností súčiastky); voľba v editore knižnice. |
-| S-07 | M | Kresby na liste: obrázky a tabuľky; kruh a oblúk myšou (kruh je zatiaľ len cez `sch_draw` a import); hrúbka, štýl a výplň čiary (všetko sa kreslí čiarkovane). |
+| S-07 | M | Kresby na liste: obrázky a tabuľky; mnohouholník; farba čiary (je farba poznámok); rohy nakreslenej kresby sa nedajú ťahať jednotlivo. |
 | S-08 | M | Zbernica: skupinové zbernice `MENO{A B C}` a aliasy zberníc z KiCadu; šikmý vstup do zbernice ako vlastný nástroj. |
 | S-09 | M | Opakovaný list: len medzi rámčekmi toho istého listu (ten istý súbor KiCadu pod rôznymi listami sú stále kópie); vývody rámčekov sa nesynchronizujú; v strome listov nie je vidno, ktorý list opakuje ktorý; premenovanie rámčeka zruší väzbu. |
 | S-12 | M | Hľadanie na doske nájde len súčiastky (označenie, hodnota, púzdro, polia); siete, texty a kresby dosky nie. Nahradenie v schéme nemení názov púzdra. |

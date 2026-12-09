@@ -2684,6 +2684,8 @@ void MainWindow::buildSchematicTools(QToolBar* bar) {
     tool("sch-text", tr("Text (T)"), SchematicView::Tool::Text)->setShortcut(QKeySequence(Qt::Key_T));
     tool("sch-line", tr("Line (no part of the circuit)"), SchematicView::Tool::Line);
     tool("sch-rect", tr("Frame (no part of the circuit)"), SchematicView::Tool::Rect);
+    tool("sch-circle", tr("Circle (no part of the circuit)"), SchematicView::Tool::Circle);
+    tool("sch-arc", tr("Arc (no part of the circuit)"), SchematicView::Tool::Arc);
     bar->addSeparator();
     // Sheets in sheets: a box for a new sheet, pins on its edge, and the way back up.
     tool("sch-sheet", tr("Add Sheet"), SchematicView::Tool::Sheet);
@@ -3167,6 +3169,7 @@ void MainWindow::editProperties() {
             case SchematicView::Selection::Kind::Label: properties::editLabel(this, m_session, sheet, picked.index, netNamesOffered()); break;
             case SchematicView::Selection::Kind::Text: properties::editText(this, m_session, sheet, picked.index); break;
             case SchematicView::Selection::Kind::Wire: properties::editWire(this, m_session, sheet, picked.index); break;
+            case SchematicView::Selection::Kind::Drawing: properties::editSheetDrawing(this, m_session, sheet, picked.index); break;
             default: statusBar()->showMessage(tr("Select one thing to see its properties."), 4000); break;
         }
         return;

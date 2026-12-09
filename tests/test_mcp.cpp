@@ -383,6 +383,17 @@ TEST_CASE("The sheet, its frame, notes and buses through the MCP tools") {
     call(server, "sch_draw", {{"kind", "line"}, {"x1", 5.08}, {"y1", 63.5}, {"x2", 45.72}, {"y2", 63.5}});
     REQUIRE(call(server, "sch_draw", {{"kind", "circle"}, {"x1", 25.4}, {"y1", 50.8}, {"radius", 7.62}})["drawings"] == 3);
     callExpectingToolError(server, "sch_draw", {{"kind", "line"}, {"x1", 1}, {"y1", 1}, {"x2", 1}, {"y2", 1}});
+    // A solid, wider, filled frame and an arc; undone again so the count below stays.
+    REQUIRE(call(server, "sch_draw", {{"kind", "rect"}, {"x1", 50.8}, {"y1", 40.64}, {"x2", 60.96}, {"y2", 50.8}, {"stroke", "solid"}, {"width", 0.4}, {"filled", true}})["drawings"] == 4);
+    REQUIRE(call(server, "sch_draw", {{"kind", "arc"}, {"x1", 50.8}, {"y1", 60.96}, {"x2", 60.96}, {"y2", 60.96}, {"bow", 2.54}, {"stroke", "dotted"}})["drawings"] == 5);
+    {
+        const std::string drawn = call(server, "render_schematic_svg")["svg"].get<std::string>();
+        REQUIRE(drawn.find("stroke-dasharray=\"none\" stroke-width=\"0.4\"") != std::string::npos);
+        REQUIRE(drawn.find("stroke-dasharray=\"0.3 0.6\"") != std::string::npos);
+    }
+    callExpectingToolError(server, "sch_draw", {{"kind", "arc"}, {"x1", 1}, {"y1", 1}, {"x2", 5}, {"y2", 1}, {"bow", 0}});
+    call(server, "undo");
+    call(server, "undo");
     REQUIRE(call(server, "render_schematic_svg")["svg"].get<std::string>().find("<g id=\"drawings\"") != std::string::npos);
     REQUIRE(call(server, "undo").is_object());
     REQUIRE(call(server, "redo").is_object());
