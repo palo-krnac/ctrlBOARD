@@ -724,7 +724,13 @@ void MainWindow::buildActions() {
         }
     });
     add(board, nullptr, "layout-grid", QT_TR_NOOP("Add Copper Pour..."), {}, [this] { addPour(); });
-    add(board, nullptr, "brd-keepout", QT_TR_NOOP("Add Keepout Area..."), {}, [this] { addKeepout(); });
+    add(board, nullptr, "brd-keepout", QT_TR_NOOP("Draw Keepout Area"), {}, [this] {
+        showPage(m_boardPage);
+        if (m_view->is3d()) m_view->set3d(false);
+        m_view->setTool(BoardView::Tool::Keepout);
+        m_view->setFocus();
+    });
+    add(board, nullptr, "", QT_TR_NOOP("Add Keepout Area..."), {}, [this] { addKeepout(); });
     add(board, nullptr, "", QT_TR_NOOP("Remove Keepout Areas"), {}, [this] {
         if (m_session.board.keepouts.empty()) {
             return;
@@ -875,7 +881,7 @@ void MainWindow::buildActions() {
         }
         m_boardBar->addSeparator();
     };
-    put({tr("Select"), tr("Track / Wire"), tr("Place Part..."), tr("Add Copper Pour..."), tr("Add Keepout Area..."), tr("Add Teardrops"), tr("Dimension")});
+    put({tr("Select"), tr("Track / Wire"), tr("Place Part..."), tr("Add Copper Pour..."), tr("Draw Keepout Area"), tr("Add Teardrops"), tr("Dimension")});
     put({tr("Properties..."), tr("Rotate"), tr("Flip / Mirror"), tr("Lock / Unlock"), tr("Create Array..."), tr("Delete")});
     put({tr("Update from Schematic"), tr("Autoroute"), tr("Check Rules"), tr("Board Setup..."), tr("3D")});
 }

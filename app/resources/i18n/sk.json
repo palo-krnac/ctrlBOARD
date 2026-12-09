@@ -678,5 +678,7 @@
  "Write the names of the pins": "Písať názvy vývodov",
  "Write the numbers of the pins": "Písať čísla vývodov",
  "Vias covered by the solder mask": "Prekovy zakryté nespájkovacou maskou",
- "Locked: not deleted, stays when the board is unrouted": "Zamknuté: nezmaže sa a ostane pri zrušení spojov"
+ "Locked: not deleted, stays when the board is unrouted": "Zamknuté: nezmaže sa a ostane pri zrušení spojov",
+ "Draw Keepout Area": "Nakresliť zakázanú oblasť",
+ "Keepout area: click each corner; a double-click or Enter closes it, Backspace takes a corner back, Esc ends. It keeps copper out on every layer.": "Zakázaná oblasť: klikni každý roh; dvojklik alebo Enter ju uzavrie, Backspace vráti roh, Esc ukončí. Platí na všetkých vrstvách."
 }

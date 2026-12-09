@@ -22,10 +22,10 @@ class BoardView : public QWidget {
     Q_OBJECT
 
 public:
-    enum class Tool { Select, Route, Dimension };
+    enum class Tool { Select, Route, Dimension, Keepout };
 
     struct Selection {
-        enum class Kind { None, Footprint, Track, Via, Part, Dimension };
+        enum class Kind { None, Footprint, Track, Via, Part, Dimension, Keepout };
         Kind kind = Kind::None;
         int index = -1;
     };
@@ -217,6 +217,8 @@ private:
     QPoint m_dragFrom;
     ctrlboard::core::Point m_dragOrigin;
 
+    std::vector<ctrlboard::core::Point> m_keepoutCorners;  // of the keepout area being drawn
+    void keepoutFinish();
     bool m_routing = false;
     bool m_routeChanged = false;
     int m_routeNet = 0;
