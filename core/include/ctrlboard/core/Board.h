@@ -297,6 +297,10 @@ bool hasSilkReference(const Footprint& footprint);
 inline bool onBack(const Footprint& footprint, const FootprintGraphic& graphic) {
     return (footprint.side == Side::Back) != graphic.back;
 }
+// A dimension between two points as drawings for a layer of the board: two extension lines, the
+// dimension line with arrow heads `offset` to the left of the way from a to b, and the length
+// written over it in millimetres. Drawn once: it does not follow what it measures.
+std::vector<FootprintGraphic> dimensionDrawings(Point a, Point b, Coord offset, DrawLayer layer, bool back, Coord textSize = 1'000'000);
 // Rotation of a pad on the board, degrees in [0, 360).
 double padRotation(const Footprint& footprint, const Pad& pad);
 // The corners of a pad on the board: of a polygon pad its outline, of any other the rectangle around

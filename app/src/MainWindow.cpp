@@ -749,6 +749,53 @@ void MainWindow::buildActions() {
         m_view->setFocus();
     });
     add(board, nullptr, "", QT_TR_NOOP("Add Keepout Area..."), {}, [this] { addKeepout(); });
+    add(board, nullptr, "sch-text", QT_TR_NOOP("Add Text or Drawing..."), {}, [this] { editBoardDrawing(); });
+    add(board, nullptr, "", QT_TR_NOOP("Add Dimension on a Layer..."), {}, [this] {
+        // Between two points given by their place; drawn on the chosen layer as lines and a number.
+        QDialog dialog(this);
+        dialog.setObjectName(QStringLiteral("dimension2d"));
+        dialog.setWindowTitle(tr("Add Dimension on a Layer"));
+        auto* form = new QFormLayout(&dialog);
+        auto* layer = new QComboBox(&dialog);
+        layer->setObjectName(QStringLiteral("layer"));
+        for (const BoardView::DrawRow& row : BoardView::drawRows()) layer->addItem(QString::fromStdString(core::drawLayerName(row.layer, row.back)));
+        layer->setCurrentIndex(std::max(0, layer->findText(QStringLiteral("Dwgs.User"))));
+        QDoubleSpinBox* values[5];
+        const char* names[5] = {"x1", "y1", "x2", "y2", "offset"};
+        const QString labels[5] = {tr("X of the first point"), tr("Y of the first point"), tr("X of the second point"), tr("Y of the second point"), tr("Distance of the dimension line")};
+        double left = 0, right = 10, low = 0;
+        if (!m_session.board.outline.empty()) {
+            left = right = toMm(m_session.board.outline.front().x);
+            low = toMm(m_session.board.outline.front().y);
+            for (core::Point p : m_session.board.outline) left = std::min(left, toMm(p.x)), right = std::max(right, toMm(p.x)), low = std::min(low, toMm(p.y));
+        }
+        const double start[5] = {left, low, right, low, -3};  // the width of the board, under it
+        form->addRow(tr("Layer"), layer);
+        for (int i = 0; i < 5; ++i) {
+            values[i] = new QDoubleSpinBox(&dialog);
+            values[i]->setObjectName(QString::fromLatin1(names[i]));
+            values[i]->setRange(-1000, 1000);
+            values[i]->setDecimals(3);
+            values[i]->setSuffix(QStringLiteral(" mm"));
+            values[i]->setValue(start[i]);
+            form->addRow(labels[i], values[i]);
+        }
+        auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
+        form->addRow(buttons);
+        connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
+        connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+        if (dialog.exec() != QDialog::Accepted) return;
+        core::DrawLayer drawLayer = core::DrawLayer::Drawings;
+        bool back = false;
+        core::parseDrawLayer(layer->currentText().toStdString(), drawLayer, back);
+        const std::vector<core::FootprintGraphic> made = core::dimensionDrawings({fromMm(values[0]->value()), fromMm(values[1]->value())},
+                                                                                 {fromMm(values[2]->value()), fromMm(values[3]->value())},
+                                                                                 fromMm(values[4]->value()), drawLayer, back);
+        if (made.empty()) return;
+        m_session.checkpoint();
+        m_session.board.drawings.insert(m_session.board.drawings.end(), made.begin(), made.end());
+        m_session.notify();
+    });
     add(board, nullptr, "", QT_TR_NOOP("Remove Keepout Areas"), {}, [this] {
         if (m_session.board.keepouts.empty()) {
             return;
@@ -1879,6 +1926,136 @@ void MainWindow::addPour() {
     m_session.notify();
 }
 
+// A text, a line, a rectangle or a circle drawn on the board itself, on any layer that is not copper:
+// a logo text on the silkscreen, a note for the factory, a mark on a user layer.
+void MainWindow::editBoardDrawing(int index) {
+    core::Board& board = m_session.board;
+    const bool fresh = index < 0 || index >= static_cast<int>(board.drawings.size());
+    core::FootprintGraphic drawing;
+    if (fresh) {
+        drawing.kind = core::FootprintGraphic::Kind::Text;
+        drawing.layer = core::DrawLayer::Silkscreen;
+        drawing.size = fromMm(1.5);
+        drawing.width = fromMm(0.15);
+        drawing.a = {fromMm(5), fromMm(5)};
+        drawing.b = {fromMm(15), fromMm(5)};
+        drawing.radius = fromMm(2);
+    } else {
+        drawing = board.drawings[static_cast<std::size_t>(index)];
+    }
+    const bool rectangle = drawing.kind == core::FootprintGraphic::Kind::Polygon;
+    if (rectangle && drawing.points.size() >= 3) {
+        // A polygon is shown by the box around it; one that is no rectangle keeps its corners unless the box is changed.
+        drawing.a = drawing.b = drawing.points.front();
+        for (core::Point p : drawing.points) {
+            drawing.a = {std::min(drawing.a.x, p.x), std::min(drawing.a.y, p.y)};
+            drawing.b = {std::max(drawing.b.x, p.x), std::max(drawing.b.y, p.y)};
+        }
+    }
+    QDialog dialog(this);
+    dialog.setObjectName(QStringLiteral("boardDrawing"));
+    dialog.setWindowTitle(fresh ? tr("Add Text or Drawing") : tr("Text or Drawing of the Board"));
+    auto* form = new QFormLayout(&dialog);
+    auto* kind = new QComboBox(&dialog);
+    kind->setObjectName(QStringLiteral("kind"));
+    kind->addItems({tr("Text"), tr("Line"), tr("Rectangle"), tr("Circle")});
+    kind->setCurrentIndex(drawing.kind == core::FootprintGraphic::Kind::Text ? 0 : drawing.kind == core::FootprintGraphic::Kind::Line ? 1 : rectangle ? 2 : 3);
+    kind->setEnabled(fresh);
+    auto* layer = new QComboBox(&dialog);
+    layer->setObjectName(QStringLiteral("layer"));
+    for (const BoardView::DrawRow& row : BoardView::drawRows()) {
+        layer->addItem(QString::fromStdString(core::drawLayerName(row.layer, row.back)));
+    }
+    layer->setCurrentIndex(std::max(0, layer->findText(QString::fromStdString(core::drawLayerName(drawing.layer, drawing.back)))));
+    auto* text = new QLineEdit(QString::fromStdString(drawing.text), &dialog);
+    text->setObjectName(QStringLiteral("text"));
+    const auto number = [&](const char* name, core::Coord value, double low) {
+        auto* box = new QDoubleSpinBox(&dialog);
+        box->setObjectName(QString::fromLatin1(name));
+        box->setRange(low, 1000);
+        box->setDecimals(3);
+        box->setSuffix(QStringLiteral(" mm"));
+        box->setValue(toMm(value));
+        return box;
+    };
+    QDoubleSpinBox* x1 = number("x1", drawing.a.x, -1000);
+    QDoubleSpinBox* y1 = number("y1", drawing.a.y, -1000);
+    QDoubleSpinBox* x2 = number("x2", drawing.b.x, -1000);
+    QDoubleSpinBox* y2 = number("y2", drawing.b.y, -1000);
+    QDoubleSpinBox* radius = number("radius", drawing.radius, 0.01);
+    QDoubleSpinBox* size = number("size", drawing.size > 0 ? drawing.size : fromMm(1.5), 0.2);
+    QDoubleSpinBox* width = number("width", drawing.width, 0);
+    auto* rotation = new QDoubleSpinBox(&dialog);
+    rotation->setObjectName(QStringLiteral("rotation"));
+    rotation->setRange(-360, 360);
+    rotation->setSuffix(QStringLiteral(" °"));
+    rotation->setValue(drawing.rotation);
+    form->addRow(tr("What"), kind);
+    form->addRow(tr("Layer"), layer);
+    form->addRow(tr("Text"), text);
+    form->addRow(tr("Height of the letters"), size);
+    form->addRow(tr("Rotation"), rotation);
+    form->addRow(tr("X (start, corner, middle)"), x1);
+    form->addRow(tr("Y (start, corner, middle)"), y1);
+    form->addRow(tr("X (end, opposite corner)"), x2);
+    form->addRow(tr("Y (end, opposite corner)"), y2);
+    form->addRow(tr("Radius"), radius);
+    form->addRow(tr("Line width"), width);
+    // Only the rows the chosen kind uses can be filled in.
+    const auto show = [&] {
+        const int chosen = kind->currentIndex();
+        for (QWidget* field : {static_cast<QWidget*>(text), static_cast<QWidget*>(size), static_cast<QWidget*>(rotation)}) field->setEnabled(chosen == 0);
+        x2->setEnabled(chosen == 1 || chosen == 2);
+        y2->setEnabled(chosen == 1 || chosen == 2);
+        radius->setEnabled(chosen == 3);
+    };
+    connect(kind, &QComboBox::currentIndexChanged, &dialog, show);
+    show();
+    auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
+    form->addRow(buttons);
+    connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
+    connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+    if (dialog.exec() != QDialog::Accepted) {
+        return;
+    }
+    core::FootprintGraphic made = drawing;
+    const core::Point a{fromMm(x1->value()), fromMm(y1->value())}, b{fromMm(x2->value()), fromMm(y2->value())};
+    const int chosen = kind->currentIndex();
+    core::parseDrawLayer(layer->currentText().toStdString(), made.layer, made.back);
+    made.width = fromMm(width->value());
+    if (chosen == 0) {
+        if (text->text().trimmed().isEmpty()) return;
+        made.kind = core::FootprintGraphic::Kind::Text;
+        made.text = text->text().toStdString();
+        made.size = fromMm(size->value());
+        made.rotation = rotation->value();
+        made.a = a;
+    } else if (chosen == 1) {
+        if (a == b) return;
+        made.kind = core::FootprintGraphic::Kind::Line;
+        made.a = a;
+        made.b = b;
+    } else if (chosen == 2) {
+        if (a.x == b.x || a.y == b.y) return;
+        made.kind = core::FootprintGraphic::Kind::Polygon;
+        if (!(a == drawing.a && b == drawing.b && !fresh)) {
+            made.points = {a, {b.x, a.y}, b, {a.x, b.y}};
+        }
+    } else {
+        made.kind = core::FootprintGraphic::Kind::Circle;
+        made.a = a;
+        made.radius = fromMm(radius->value());
+    }
+    m_session.checkpoint();
+    if (fresh) {
+        board.drawings.push_back(made);
+        m_view->select({BoardView::Selection::Kind::Drawing, static_cast<int>(board.drawings.size()) - 1});
+    } else {
+        board.drawings[static_cast<std::size_t>(index)] = made;
+    }
+    m_session.notify();
+}
+
 void MainWindow::addKeepout() {
     core::Board& board = m_session.board;
     QDialog dialog(this);
@@ -2872,6 +3049,7 @@ void MainWindow::editProperties() {
         case BoardView::Selection::Kind::Footprint: properties::editFootprint(this, m_session, picked.index); break;
         case BoardView::Selection::Kind::Track: properties::editTrack(this, m_session, picked.index); break;
         case BoardView::Selection::Kind::Via: properties::editVia(this, m_session, picked.index); break;
+        case BoardView::Selection::Kind::Drawing: editBoardDrawing(picked.index); break;
         default: statusBar()->showMessage(tr("Select one thing to see its properties."), 4000); break;
     }
 }

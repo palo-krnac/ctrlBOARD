@@ -4,6 +4,7 @@
 #include <cctype>
 
 #include <cmath>
+#include <cstdio>
 
 namespace ctrlboard::core {
 
@@ -313,6 +314,55 @@ std::vector<std::pair<Point, Point>> placedTextStrokes(const PlacedGraphic& plac
     // flipped, along the same line it is written on.
     return textStrokes(placed.text, placed.points[0], placed.graphic->size > 0 ? placed.graphic->size : fromMm(1.0),
                        placed.rotation, placed.back);
+}
+
+std::vector<FootprintGraphic> dimensionDrawings(Point a, Point b, Coord offset, DrawLayer layer, bool back, Coord textSize) {
+    const double dx = static_cast<double>(b.x - a.x), dy = static_cast<double>(b.y - a.y), length = std::hypot(dx, dy);
+    if (length <= 0) {
+        return {};
+    }
+    const double ux = dx / length, uy = dy / length, nx = -uy, ny = ux;  // along the way, and to its left
+    const Coord pen = std::max<Coord>(textSize * 12 / 100, 100'000);
+    const auto point = [](double x, double y) { return Point{static_cast<Coord>(std::llround(x)), static_cast<Coord>(std::llround(y))}; };
+    const auto line = [&](Point from, Point to) {
+        FootprintGraphic graphic;
+        graphic.kind = FootprintGraphic::Kind::Line;
+        graphic.layer = layer;
+        graphic.back = back;
+        graphic.width = pen;
+        graphic.a = from;
+        graphic.b = to;
+        return graphic;
+    };
+    const double off = static_cast<double>(offset), side = off >= 0 ? 1.0 : -1.0, over = static_cast<double>(textSize) * 0.6;
+    const Point from = point(a.x + nx * off, a.y + ny * off), to = point(b.x + nx * off, b.y + ny * off);
+    std::vector<FootprintGraphic> made;
+    // The extension lines start a little off what is measured and end a little past the dimension line.
+    made.push_back(line(point(a.x + nx * side * over * 0.5, a.y + ny * side * over * 0.5), point(from.x + nx * side * over, from.y + ny * side * over)));
+    made.push_back(line(point(b.x + nx * side * over * 0.5, b.y + ny * side * over * 0.5), point(to.x + nx * side * over, to.y + ny * side * over)));
+    made.push_back(line(from, to));
+    const double head = std::min(static_cast<double>(textSize), length / 3);
+    for (const auto& [tip, way] : {std::pair{from, 1.0}, std::pair{to, -1.0}}) {
+        for (double wing : {0.35, -0.35}) {
+            made.push_back(line(tip, point(tip.x + (ux * way + nx * wing) * head, tip.y + (uy * way + ny * wing) * head)));
+        }
+    }
+    FootprintGraphic text;
+    text.kind = FootprintGraphic::Kind::Text;
+    text.layer = layer;
+    text.back = back;
+    text.size = textSize;
+    char written[32];
+    std::snprintf(written, sizeof written, "%.2f", length / 1e6);
+    text.text = written;
+    double angle = std::atan2(dy, dx) * 180.0 / 3.14159265358979323846;
+    if (angle > 90.0 + 1e-9 || angle <= -90.0 + 1e-9) angle += 180.0;  // never upside down
+    text.rotation = angle;
+    // Over the dimension line, on the side away from what is measured.
+    const double lift = static_cast<double>(textSize) * 0.9;
+    text.a = point((from.x + to.x) / 2.0 + nx * side * lift, (from.y + to.y) / 2.0 + ny * side * lift);
+    made.push_back(text);
+    return made;
 }
 
 Coord textPenWidth(const FootprintGraphic& graphic) {

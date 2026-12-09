@@ -25,7 +25,7 @@ public:
     enum class Tool { Select, Route, Dimension, Keepout };
 
     struct Selection {
-        enum class Kind { None, Footprint, Track, Via, Part, Dimension, Keepout };
+        enum class Kind { None, Footprint, Track, Via, Part, Dimension, Keepout, Drawing };
         Kind kind = Kind::None;
         int index = -1;
     };
@@ -216,6 +216,7 @@ private:
     bool m_dragMoved = false;
     QPoint m_dragFrom;
     ctrlboard::core::Point m_dragOrigin;
+    ctrlboard::core::FootprintGraphic m_dragDrawing;  // the drawing of the board being dragged, as it was
 
     std::vector<ctrlboard::core::Point> m_keepoutCorners;  // of the keepout area being drawn
     void keepoutFinish();
