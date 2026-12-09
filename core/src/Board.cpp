@@ -36,6 +36,30 @@ int Board::findFootprint(const std::string& reference) const {
     return -1;
 }
 
+int Board::findVariant(const std::string& variantName) const {
+    for (std::size_t i = 0; i < variants.size(); ++i) {
+        if (variants[i].name == variantName) {
+            return static_cast<int>(i);
+        }
+    }
+    return -1;
+}
+
+Board Board::withVariant(const std::string& variantName) const {
+    Board built = *this;
+    const int index = findVariant(variantName);
+    if (index < 0) {
+        return built;
+    }
+    const Variant& variant = variants[static_cast<std::size_t>(index)];
+    for (Footprint& footprint : built.footprints) {
+        if (variant.notPlaced.count(footprint.reference)) footprint.doNotPlace = true;
+        const auto value = variant.values.find(footprint.reference);
+        if (value != variant.values.end()) footprint.value = value->second;
+    }
+    return built;
+}
+
 int Board::findPart(const std::string& partName) const {
     for (std::size_t i = 0; i < parts.size(); ++i) {
         if (parts[i].name == partName) {

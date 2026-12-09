@@ -774,6 +774,12 @@ std::string writeBoard(const Board& board) {
     if (!board.drawings.empty()) {
         j["drawings"] = graphicsJson(board.drawings);
     }
+    if (!board.variants.empty()) {
+        j["variants"] = json::array();
+        for (const Board::Variant& variant : board.variants) {
+            j["variants"].push_back({{"name", variant.name}, {"not_placed", variant.notPlaced}, {"values", variant.values}});
+        }
+    }
     if (!board.keepouts.empty()) {
         j["keepouts"] = json::array();
         for (const Keepout& keepout : board.keepouts) {
@@ -908,6 +914,13 @@ Board readBoard(const std::string& text) {
         }
         if (j.contains("drawings")) {
             board.drawings = graphicsFrom(j["drawings"]);
+        }
+        for (const json& entry : j.value("variants", json::array())) {
+            Board::Variant variant;
+            variant.name = entry.value("name", "");
+            for (const json& reference : entry.value("not_placed", json::array())) variant.notPlaced.insert(reference.get<std::string>());
+            for (const auto& [reference, value] : entry.value("values", json::object()).items()) variant.values[reference] = value.get<std::string>();
+            if (!variant.name.empty() && board.findVariant(variant.name) < 0) board.variants.push_back(variant);
         }
         for (const json& k : j.value("keepouts", json::array())) {
             Keepout keepout;

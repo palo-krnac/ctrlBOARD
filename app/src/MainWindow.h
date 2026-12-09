@@ -80,6 +80,7 @@ private:
     void unrouteAll();
     void checkRules();
     void exportFabrication();
+    void editVariants();
     void exportPdf();
     void addKeepout();
     bool onSchematic() const;
