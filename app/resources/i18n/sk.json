@@ -674,5 +674,7 @@
  "Placed": "Osádza sa",
  "Value in this variant": "Hodnota v tomto variante",
  "Fabrication Files writes a bill of materials and placement files for each variant.": "Výrobné súbory zapíšu kusovník a osadzovacie súbory pre každý variant.",
- "Name of the variant:": "Názov variantu:"
+ "Name of the variant:": "Názov variantu:",
+ "Write the names of the pins": "Písať názvy vývodov",
+ "Write the numbers of the pins": "Písať čísla vývodov"
 }

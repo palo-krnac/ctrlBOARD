@@ -2663,11 +2663,28 @@ QStringList MainWindow::netNamesOffered() const {
 }
 
 void MainWindow::askLabel(core::Point at) {
-    const QStringList names = netNamesOffered();
-    bool ok = false;
-    const QString name = QInputDialog::getItem(this, tr("Net Name"), tr("Name of the net:"), names, -1, true, &ok).trimmed();
-    if (ok && !name.isEmpty()) {
-        m_schematic->addLabel(at, name.toStdString());
+    QDialog dialog(this);
+    dialog.setObjectName(QStringLiteral("netName"));
+    dialog.setWindowTitle(tr("Net Name"));
+    auto* form = new QFormLayout(&dialog);
+    auto* name = new QComboBox(&dialog);
+    name->setObjectName(QStringLiteral("name"));
+    name->setEditable(true);
+    name->addItems(netNamesOffered());
+    name->setCurrentIndex(-1);
+    name->setMinimumWidth(260);
+    // A global name is the same net on every sheet; a plain one is known on its own sheet only.
+    auto* global = new QCheckBox(tr("Global: the same net on every sheet"), &dialog);
+    global->setObjectName(QStringLiteral("global"));
+    form->addRow(tr("Name of the net:"), name);
+    form->addRow(global);
+    auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
+    form->addRow(buttons);
+    connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
+    connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+    name->setFocus();
+    if (dialog.exec() == QDialog::Accepted && !name->currentText().trimmed().isEmpty()) {
+        m_schematic->addLabel(at, name->currentText().trimmed().toStdString(), global->isChecked());
     }
 }
 

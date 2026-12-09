@@ -287,6 +287,8 @@ json symbolDefJson(const SymbolDef& symbol) {
     if (!symbol.fields.empty()) result["fields"] = symbol.fields;
     if (symbol.power) result["power"] = true;
     if (symbol.units > 1) result["units"] = symbol.units;
+    if (symbol.hidePinNames) result["hide_pin_names"] = true;
+    if (symbol.hidePinNumbers) result["hide_pin_numbers"] = true;
     return result;
 }
 
@@ -298,6 +300,8 @@ SymbolDef symbolDefFrom(const json& j) {
     symbol.power = j.value("power", false);
     symbol.value = j.value("value", "");
     symbol.units = std::max(1, j.value("units", 1));
+    symbol.hidePinNames = j.value("hide_pin_names", false);
+    symbol.hidePinNumbers = j.value("hide_pin_numbers", false);
     if (j.contains("fields")) symbol.fields = j["fields"].get<std::map<std::string, std::string>>();
     for (const json& entry : j.value("pins", json::array())) {
         SymbolPin pin;
