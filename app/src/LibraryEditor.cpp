@@ -1,4 +1,5 @@
 #include "LibraryEditor.h"
+#include "LengthBox.h"
 #include "PartPreview.h"
 
 #include <algorithm>
@@ -284,12 +285,10 @@ LibraryEditor::LibraryEditor(ctrlboard::mcp::Session& session, QWidget* parent) 
     m_pinNames->setObjectName(QStringLiteral("pinNames"));
     m_pinNumbers = new QCheckBox(tr("Write the numbers of the pins"), right);
     m_pinNumbers->setObjectName(QStringLiteral("pinNumbers"));
-    m_pinNameOffset = new QDoubleSpinBox(right);
+    m_pinNameOffset = new LengthBox(right);
     m_pinNameOffset->setObjectName(QStringLiteral("pinNameOffset"));
     m_pinNameOffset->setRange(0, 20);
-    m_pinNameOffset->setDecimals(2);
     m_pinNameOffset->setSingleStep(0.1);
-    m_pinNameOffset->setSuffix(QStringLiteral(" mm"));
     m_pinNameOffsetLabel = new QLabel(tr("Pin names start inside the body by"), right);
     form->addRow(m_pinNames);
     form->addRow(m_pinNumbers);
@@ -1222,11 +1221,9 @@ void LibraryEditor::askPattern() {
     pins->setRange(1, 1000);
     pins->setValue(8);
     const auto length = [&](double value) {
-        auto* box = new QDoubleSpinBox(&dialog);
+        auto* box = new LengthBox(&dialog);
         box->setRange(0.05, 500);
-        box->setDecimals(3);
         box->setSingleStep(0.05);
-        box->setSuffix(QStringLiteral(" mm"));
         box->setValue(value);
         return box;
     };
