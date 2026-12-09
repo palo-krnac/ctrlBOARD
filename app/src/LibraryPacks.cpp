@@ -170,12 +170,12 @@ int LibraryPacksDialog::chosen() const {
     return m_list->currentItem() ? m_list->indexOfTopLevelItem(m_list->currentItem()) : -1;
 }
 
-void LibraryPacksDialog::show(const QString& text) {
+void LibraryPacksDialog::say(const QString& text) {
     m_message->setText(text);
 }
 
 void LibraryPacksDialog::fetchIndex() {
-    show(tr("Reading the list of packs..."));
+    say(tr("Reading the list of packs..."));
     QNetworkRequest request(packs::indexAddress());
     request.setTransferTimeout(20000);
     m_reply = m_net->get(request);
@@ -184,13 +184,13 @@ void LibraryPacksDialog::fetchIndex() {
         m_reply = nullptr;
         reply->deleteLater();
         if (reply->error() != QNetworkReply::NoError) {
-            show(tr("The list of packs cannot be read: %1").arg(reply->errorString()));
+            say(tr("The list of packs cannot be read: %1").arg(reply->errorString()));
             fill();
             return;
         }
         QString problem;
         m_packs = packs::parseIndex(reply->readAll(), &problem);
-        show(m_packs.empty() ? tr("The list holds no packs.") + (problem.isEmpty() ? QString() : QStringLiteral(" ") + problem)
+        say(m_packs.empty() ? tr("The list holds no packs.") + (problem.isEmpty() ? QString() : QStringLiteral(" ") + problem)
                              : tr("Packs on offer: %1").arg(m_packs.size()));
         m_list->clear();
         for (const packs::Pack& pack : m_packs) {
@@ -251,7 +251,7 @@ void LibraryPacksDialog::fetchNextFile() {
         return;
     }
     const packs::File file = pack.files[m_file];
-    show(tr("Fetching %1 (%2 of %3)...").arg(file.name).arg(m_file + 1).arg(pack.files.size()));
+    say(tr("Fetching %1 (%2 of %3)...").arg(file.name).arg(m_file + 1).arg(pack.files.size()));
     QNetworkRequest request(file.url);
     m_reply = m_net->get(request);
     const qint64 whole = std::max<qint64>(1, pack.size());
@@ -290,7 +290,7 @@ void LibraryPacksDialog::finishInstall(bool ok, const QString& text) {
     m_changed = m_changed || ok;
     m_installing = -1;
     m_progress->setVisible(false);
-    show(text);
+    say(text);
     fill();
 }
 
@@ -299,9 +299,9 @@ void LibraryPacksDialog::removePack(int index) {
     const packs::Pack& pack = m_packs[index];
     if (packs::remove(m_folder, pack.id)) {
         m_changed = true;
-        show(tr("%1 is removed.").arg(pack.title));
+        say(tr("%1 is removed.").arg(pack.title));
     } else {
-        show(tr("%1 cannot be removed.").arg(pack.title));
+        say(tr("%1 cannot be removed.").arg(pack.title));
     }
     fill();
 }

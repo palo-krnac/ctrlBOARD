@@ -64,7 +64,7 @@ public:
 
 private:
     void fetchIndex();
-    void show(const QString& text);
+    void say(const QString& text);
     void fill();
     void fetchNextFile();
     void finishInstall(bool ok, const QString& text);

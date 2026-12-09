@@ -2491,6 +2491,11 @@ private slots:
         QVERIFY(QFile::exists(home.filePath("Maker/Maker.ctrllib")));
         QCOMPARE(QFileInfo(home.filePath("Maker/Maker.ctrlmodels")).size(), qint64(models.size()));
         QVERIFY(!QDir(home.filePath("Maker.part")).exists());
+        if (qEnvironmentVariableIsSet("CTRLBOARD_SAVE_PICTURES")) {
+            dialog.show();
+            QVERIFY(QTest::qWaitForWindowExposed(&dialog));
+            dialog.grab().save(qEnvironmentVariable("CTRLBOARD_SAVE_PICTURES") + QStringLiteral("/library-packs.png"));
+        }
         // A file that is not the one the list promises installs nothing.
         dialog.install(1);
         QTRY_VERIFY(!dialog.busy() && dialog.message().contains("T.ctrllib"));
