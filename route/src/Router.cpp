@@ -70,7 +70,7 @@ struct Seed {
 
 class Router {
 public:
-    Router(Board& board, const Options& options) : m_board(board), m_options(options) {
+    Router(Board& board, const Options& options) : m_board(board), m_options(options), m_holes(core::mechanicalHoles(board)) {
         m_grid = options.grid;
         if (m_grid < core::fromMm(0.01)) {
             throw std::runtime_error("The routing grid must be at least 0.01 mm");
@@ -467,17 +467,25 @@ private:
     }
 
     bool stubClear(int net, int layer, Vec2 a, Vec2 b, bool soft, core::Coord width = 0) const {
-        const Shape stub = Shape::capsule(a, b, static_cast<double>(width > 0 ? width : m_board.trackWidthOf(net)) / 2);
-        for (const CopperItem& item : m_copper) {
+        const double half = static_cast<double>(width > 0 ? width : m_board.trackWidthOf(net)) / 2;
+        const Shape stub = Shape::capsule(a, b, half);
+        const bool boxed = m_copperLow.size() == m_copper.size();
+        const double lowX = std::min(a.x, b.x) - half, highX = std::max(a.x, b.x) + half, lowY = std::min(a.y, b.y) - half, highY = std::max(a.y, b.y) + half;
+        for (std::size_t i = 0; i < m_copper.size(); ++i) {
+            const CopperItem& item = m_copper[i];
             if (item.net == net || !item.onLayer(layer) || (soft && isSoft(item)) ||
                 item.kind == CopperItem::Kind::Zone) {
                 continue;
             }
-            if (core::distance(stub, item.shape) < static_cast<double>(m_board.clearanceBetween(net, item.net)) + kSlack) {
+            const double gap = static_cast<double>(m_board.clearanceBetween(net, item.net)) + kSlack;
+            if (boxed && (m_copperLow[i].x > highX + gap || m_copperHigh[i].x < lowX - gap || m_copperLow[i].y > highY + gap || m_copperHigh[i].y < lowY - gap)) {
+                continue;  // too far to matter
+            }
+            if (core::distance(stub, item.shape) < gap) {
                 return false;
             }
         }
-        for (const Shape& hole : core::mechanicalHoles(m_board)) {
+        for (const Shape& hole : m_holes) {
             if (core::distance(stub, hole) < static_cast<double>(m_board.rules.edgeClearance) + kSlack) {
                 return false;
             }
@@ -824,6 +832,13 @@ private:
     std::vector<Island> islandsOf(int net) {
         const core::Connectivity connectivity = core::findConnectivity(m_board);
         m_copper = connectivity.items;
+        // The box around each piece, so that what is far from a short track is passed over at once.
+        m_copperLow.resize(m_copper.size());
+        m_copperHigh.resize(m_copper.size());
+        for (std::size_t i = 0; i < m_copper.size(); ++i) {
+            m_copperLow[i] = m_copper[i].shape.min();
+            m_copperHigh[i] = m_copper[i].shape.max();
+        }
         std::map<int, Island> groups;
         for (std::size_t i = 0; i < m_copper.size(); ++i) {
             if (m_copper[i].net != net) {
@@ -1209,6 +1224,8 @@ private:
     std::vector<std::uint8_t> m_track;  // per layer and cell: may a track centre be here
     std::vector<std::uint8_t> m_via;    // per cell: may a via centre be here
     std::vector<CopperItem> m_copper;   // the copper of the board when the current net started
+    std::vector<Vec2> m_copperLow, m_copperHigh;  // the boxes around those pieces
+    std::vector<Shape> m_holes;         // holes without copper; they do not change while routing
     std::vector<Attach> m_attach;
     int m_budget = 0;                // how many more times a net may be taken out
     std::vector<float> m_layerCost;  // per layer: how much dearer a track is there for the current net
