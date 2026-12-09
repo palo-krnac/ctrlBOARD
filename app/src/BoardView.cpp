@@ -1507,6 +1507,35 @@ void BoardView::paintEvent(QPaintEvent*) {
         painter.setPen(marker);
         painter.drawEllipse(mm(via.position), toMm(via.diameter) / 2 + 0.1, toMm(via.diameter) / 2 + 0.1);
     }
+    // The openings in the solder mask and in the paste stencil, when their layers are switched on:
+    // each pad's own, as the fabrication files will have them.
+    {
+        const std::vector<DrawRow>& rows = drawRows();
+        for (std::size_t row = 0; row < rows.size(); ++row) {
+            const bool mask = rows[row].layer == DrawLayer::Mask, paste = rows[row].layer == DrawLayer::Paste;
+            if ((!mask && !paste) || rows[row].other || !drawRowVisible(static_cast<int>(row))) continue;
+            QColor colour = drawRowColour(rows[row]);
+            colour.setAlpha(140);
+            for (const Footprint& footprint : board.footprints) {
+                for (const Pad& pad : footprint.pads) {
+                    const bool onBack = (footprint.side == Side::Back) != pad.opposite;
+                    if (pad.type == PadType::Smd && onBack != rows[row].back) continue;
+                    if (paste && !board.hasPaste(footprint, pad)) continue;
+                    const Coord grow = mask ? board.maskExpansionOf(footprint, pad) : -board.pasteShrinkOf(footprint, pad);
+                    if (pad.shape == PadShape::Polygon && pad.outline.size() >= 3) {
+                        std::vector<Vec2> corners;
+                        for (Point p : padCorners(footprint, pad, grow)) corners.push_back(toVec(p));
+                        drawShape(painter, Shape::polygon(corners), colour);
+                    } else {
+                        Pad opening = pad;
+                        opening.width += 2 * grow;
+                        opening.height += 2 * grow;
+                        if (opening.width > 0 && opening.height > 0) drawShape(painter, padShape(footprint, opening), colour);
+                    }
+                }
+            }
+        }
+    }
     painter.restore();
 
     // The pads say what they are: their number and the net they belong to, once they are large enough to read.

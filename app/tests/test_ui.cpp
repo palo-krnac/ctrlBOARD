@@ -1674,6 +1674,27 @@ private slots:
         view.setDrawRowVisible(names.indexOf(QStringLiteral("F.Paste")), true);
         QVERIFY(view.drawRowVisible(names.indexOf(QStringLiteral("F.Paste"))));
         QVERIFY(!view.drawRowVisible(names.indexOf(QStringLiteral("B.Paste"))));
+        // With the mask layer on, the openings around the pads are drawn: the picture changes around a pad.
+        {
+            ctrlboard::mcp::Session drawn;
+            drawn.board = sample();
+            BoardView shown(drawn);
+            shown.resize(900, 600);
+            shown.show();
+            QVERIFY(QTest::qWaitForWindowExposed(&shown));
+            const QImage without = shown.grab().toImage();
+            shown.setDrawRowVisible(names.indexOf(QStringLiteral("F.Mask")), true);
+            const QImage with = shown.grab().toImage();
+            QVERIFY(without != with);
+            // A pad that says "no paste" has no opening on the paste layer: the picture with paste on is as without.
+            for (Footprint& footprint : drawn.board.footprints) {
+                for (Pad& pad : footprint.pads) pad.noPaste = true;
+            }
+            shown.setDrawRowVisible(names.indexOf(QStringLiteral("F.Mask")), false);
+            shown.setDrawRowVisible(names.indexOf(QStringLiteral("F.Paste")), true);
+            shown.boardChanged();
+            QVERIFY(shown.grab().toImage() == without);
+        }
     }
 
     void aTrackDrawnByHandGoesAroundWhatIsInItsWay() {

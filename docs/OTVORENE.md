@@ -89,7 +89,7 @@ Stav k 9. 12. 2026.
 | V-02 | S | Kusovník: ceny a dostupnosť od dodávateľov. |
 | V-03 | M | Tabuľka otočení podľa púzdra: hotové tabuľky pre JLCPCB a iných nie sú, riadky si píše používateľ. |
 | V-04 | S | Panel (viac dosiek na jednom prírezu); priamy formát pre vlastný softvér osadzovacieho automatu. |
-| V-06 | M | Maska a pasta pre jednotlivú plôšku: plátno dosky a 3D otvory masky a pasty nekreslia, vidno ich len v Gerberoch. |
+| V-06 | M | Maska a pasta pre jednotlivú plôšku: 3D pohľad otvory masky nekreslí (maska je všade zelená až po plôšku); na plátne sú po zapnutí vrstiev F.Mask/F.Paste. |
 | V-07 | S | IPC-2581, ODB++, DXF. |
 | V-08 | S | Prehliadač Gerberov; kalkulačky (šírka spoja, impedancia). |
 
