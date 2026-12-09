@@ -54,5 +54,7 @@
   </qresource>
   <qresource prefix="/i18n">
     <file alias="sk.json">i18n/sk.json</file>
+    <file alias="de.json">i18n/de.json</file>
+    <file alias="cs.json">i18n/cs.json</file>
   </qresource>
 </RCC>
