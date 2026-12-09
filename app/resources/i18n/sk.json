@@ -818,5 +818,6 @@
  "Impedance": "Impedancia",
  "Automatic Placement May Turn Parts": "Automatické rozmiestnenie smie súčiastky otáčať",
  "Automatic Placement May Use the Other Side": "Automatické rozmiestnenie smie použiť druhú stranu",
- "Turned: %1, put on the other side: %2.": "Otočené: %1, na druhej strane: %2."
+ "Turned: %1, put on the other side: %2.": "Otočené: %1, na druhej strane: %2.",
+ " mm": " mm"
 }
