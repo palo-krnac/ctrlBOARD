@@ -174,6 +174,8 @@ private:
     QDoubleSpinBox* m_y = nullptr;
     QDoubleSpinBox* m_rotation = nullptr;
     QComboBox* m_side = nullptr;
+    QComboBox* m_variant = nullptr;      // which assembly variant the windows show
+    QAction* m_variantAction = nullptr;  // its place in the toolbar; hidden while the board has no variants
     QCheckBox* m_doNotPlace = nullptr;
     QTableWidget* m_fields = nullptr;
 

@@ -4,6 +4,8 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ## Nevydané
 
+- Variant osadenia sa prepína rovno v hlavnej lište (zoznam je tam, len keď doska varianty má); prepnutie je
+  jeden krok späť (S-18).
 - Obrys dosky z výkresu DXF: Súbor → Importovať obrys z DXF (MCP `import_dxf`). Čiary, krivky s oblúkmi, oblúky
   a kružnice sa spoja do uzavretých tvarov, najväčší je obrys a tvary v ňom výrezy; jednotky podľa výkresu (V-07, časť).
 - Kalkulačky: prúd a odpor prekovu podľa IPC-2221 a počet prekovov pre zadaný prúd; vrták a hrúbka dosky

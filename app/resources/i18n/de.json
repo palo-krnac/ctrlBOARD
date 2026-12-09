@@ -873,5 +873,7 @@
  "Import Outline from DXF": "Umriss aus DXF importieren",
  "Layer with the outline of the board:": "Lage mit dem Umriss der Platine:",
  "Outline of %1 corners and %2 cut-outs taken from the drawing.": "Umriss mit %1 Ecken und %2 Ausschnitten aus der Zeichnung übernommen.",
- "Left out: %1 pieces that close no shape, %2 things that are not read (splines, texts, blocks).": "Ausgelassen: %1 Stücke, die keine Form schließen, %2 Dinge, die nicht gelesen werden (Splines, Texte, Blöcke)."
+ "Left out: %1 pieces that close no shape, %2 things that are not read (splines, texts, blocks).": "Ausgelassen: %1 Stücke, die keine Form schließen, %2 Dinge, die nicht gelesen werden (Splines, Texte, Blöcke).",
+ "Assembly variant shown in the schematic, on the board and in 3D": "Bestückungsvariante, die Schaltplan, Platine und 3D zeigen",
+ "No variant": "Keine Variante"
 }
