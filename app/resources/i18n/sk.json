@@ -773,5 +773,7 @@
  "The reel of an assembler holds a part differently than its footprint is drawn. Each row turns every part of a footprint in the placement files; a name may end with * for all footprints that start so (SOT-23*).": "Súčiastka leží v páse osadzovača inak, než je nakreslené jej púzdro. Každý riadok otočí v osadzovacích súboroch všetky súčiastky daného púzdra; názov môže končiť * pre všetky púzdra, ktoré tak začínajú (SOT-23*).",
  "Degrees": "Stupne",
  "Add a Row": "Pridať riadok",
- "Remove the Row": "Odobrať riadok"
+ "Remove the Row": "Odobrať riadok",
+ "With the mouse": "Myšou",
+ "The + buttons then start drawing in the picture: two clicks make a line, a rectangle or a circle; Esc or a right click ends it": "Tlačidlá + potom začnú kresliť v obrázku: dve kliknutia urobia čiaru, obdĺžnik alebo kruh; Esc alebo pravé tlačidlo kreslenie ukončí"
 }

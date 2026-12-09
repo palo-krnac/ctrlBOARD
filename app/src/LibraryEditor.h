@@ -70,6 +70,7 @@ public:
     // Footprint: a courtyard around the pads and what is drawn on the fabrication layer, with room to spare.
     void makeCourtyard();
     QTableWidget* graphicsTable() const { return m_graphics; }
+    PartCanvas* canvas() const { return m_canvas; }
     // The 3D model of the footprint; nothing removes it.
     void setModel(std::shared_ptr<const ctrlboard::core::Mesh3> model);
 
@@ -79,7 +80,6 @@ public:
     // Removes one of the user's own parts from the library.
     bool removeOwn(const QString& name);
 
-    PartCanvas* canvas() const { return m_canvas; }
     QTableWidget* table() const { return m_rows; }
 
 signals:
@@ -120,6 +120,7 @@ private:
     QLabel* m_model = nullptr;
     QWidget* m_modelButtons = nullptr;
     QLineEdit* m_prefix = nullptr;
+    QCheckBox* m_byMouse = nullptr;          // the + buttons of the drawings start drawing with the mouse
     QCheckBox* m_pinNames = nullptr;         // the names and the numbers of the pins are written
     QCheckBox* m_pinNumbers = nullptr;
     QDoubleSpinBox* m_pinNameOffset = nullptr;
@@ -161,9 +162,17 @@ public:
     QPointF toScreen(ctrlboard::core::Point point) const;
     ctrlboard::core::Point toPart(QPointF screen) const;
 
+    // Drawing with the mouse: the next two clicks are the ends of a line, two opposite corners of a
+    // rectangle, or the middle of a circle and a point on it. It goes on until Esc or a right click.
+    enum class Draw { None, Line, Rectangle, Circle };
+    void setDraw(Draw draw, ctrlboard::core::DrawLayer layer = ctrlboard::core::DrawLayer::Silkscreen, bool back = false, ctrlboard::core::Coord width = 120'000);
+    Draw draw() const { return m_draw; }
+
 signals:
     void picked(int index);
     void moved();
+    void drawn();      // a drawing was added to the part
+    void drawEnded();  // drawing with the mouse was left
 
 protected:
     void paintEvent(QPaintEvent* event) override;
@@ -172,9 +181,17 @@ protected:
     void mousePressEvent(QMouseEvent* event) override;
     void mouseMoveEvent(QMouseEvent* event) override;
     void mouseReleaseEvent(QMouseEvent* event) override;
+    void keyPressEvent(QKeyEvent* event) override;
 
 private:
     int hit(ctrlboard::core::Point point) const;
+    Draw m_draw = Draw::None;
+    ctrlboard::core::DrawLayer m_drawLayer = ctrlboard::core::DrawLayer::Silkscreen;
+    bool m_drawBack = false;
+    ctrlboard::core::Coord m_drawWidth = 120'000;
+    bool m_drawStarted = false;
+    ctrlboard::core::Point m_drawFrom, m_drawTo;
+    ctrlboard::core::Point snappedPoint(QPointF screen) const;
 
     ctrlboard::core::Footprint& m_footprint;
     ctrlboard::core::SymbolDef& m_symbol;
