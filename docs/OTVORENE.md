@@ -23,10 +23,10 @@ Stav k 9. 12. 2026.
 | S-07 | M | Kresby na liste: obrázky a tabuľky; mnohouholník; farba čiary (je farba poznámok); rohy nakreslenej kresby sa nedajú ťahať jednotlivo. |
 | S-08 | M | Zbernica: šikmý vstup do zbernice ako vlastný nástroj; alias zbernice z KiCadu sa pri importe rozpíše na signály (v programe sa alias pomenovať nedá). |
 | S-09 | M | Opakovaný list: len medzi rámčekmi toho istého listu (ten istý súbor KiCadu pod rôznymi listami sú stále kópie); vývody rámčekov sa nesynchronizujú; premenovanie rámčeka zruší väzbu. |
-| S-12 | M | Hľadanie na doske nájde len súčiastky (označenie, hodnota, púzdro, polia); siete, texty a kresby dosky nie. Nahradenie v schéme nemení názov púzdra. |
+| S-12 | M | Hľadanie na doske nájde súčiastky, siete a texty dosky; kresby bez textu a prekovy nie, nahradiť sa na doske nedá. Nahradenie v schéme nemení názov púzdra. |
 | S-13 | M | Prenos z dosky do schémy: premenovanie sa spozná len keď je jednoznačné (jediná súčiastka s tou hodnotou a púzdrom); pole zmazané na doske v schéme ostane. |
 | S-17 | V | Simulácia SPICE: spustiť simulátor (ngspice) z programu, priebehy, sondy, knižnica modelov. Zatiaľ je len export netlistu (overený testom, nie simulátorom). |
-| S-18 | M | Varianty osadenia: v okne variantov sa dá meniť len hodnota a MPN (ostatné polia cez MCP `variant_set fields`); zobrazený variant sa prepína len v okne variantov (jeho meno je v titulku okna); na 2D doske sa neosádzané súčiastky nelíšia. |
+| S-18 | M | Varianty osadenia: v okne variantov sa dá meniť len hodnota a MPN (ostatné polia cez MCP `variant_set fields`); zobrazený variant sa prepína len v okne variantov (jeho meno je v titulku okna). |
 
 ## Doska – kreslenie a úpravy
 
@@ -65,7 +65,7 @@ Stav k 9. 12. 2026.
 
 | Značka | Veľ. | Čo treba |
 | --- | --- | --- |
-| C-03 | M | Kontrola pasty počíta pomer plôch len pre obdĺžnik a kruh (mnohouholník a zaoblený obdĺžnik ako ich obdĺžnik); pomer strán (šírka otvoru k hrúbke šablóny) a pasta mimo plôšky sa nekontrolujú. |
+| C-03 | M | Kontrola pasty: pomer plôch je podľa tvaru plôšky a kontroluje sa aj pomer strán (`paste_aspect`) a pasta mimo plôšky (`paste_outside`, predvolene vypnutá). Zostáva: hranice 0,66 a 1,5 sú pevné, nedajú sa nastaviť v pravidlách. |
 | C-04 | M | Profily výrobcov: JLCPCB, PCBWay a AISLER (2 vrstvy HASL a ENIG) pre 35 µm meď; ďalší výrobcovia, hrubšia meď a profily podľa počtu vrstiev. |
 | C-05 | M | Kontroly kusovníka (MPN, výrobca, číslo u dodávateľa) sú predvolene vypnuté; neoveruje sa, či MPN u dodávateľa existuje. |
 
@@ -85,13 +85,13 @@ Stav k 9. 12. 2026.
 
 | Značka | Veľ. | Čo treba |
 | --- | --- | --- |
-| V-01 | M | Kusovník: šablóna je len pre JLCPCB (BOM a CPL); ďalší výrobcovia a dodávatelia; XLSX je bez formátovania (šírky stĺpcov, hlavička). |
+| V-01 | M | Kusovník: šablóna je len pre JLCPCB (BOM a CPL); ďalší výrobcovia a dodávatelia. XLSX má tučnú hlavičku, šírky stĺpcov a filter; čísla sú bez formátu (meny, jednotky). |
 | V-02 | S | Kusovník: ceny a dostupnosť od dodávateľov. |
 | V-03 | M | Tabuľka otočení podľa púzdra: hotové tabuľky pre JLCPCB a iných nie sú, riadky si píše používateľ. |
 | V-04 | S | Panel (viac dosiek na jednom prírezu); priamy formát pre vlastný softvér osadzovacieho automatu. |
 | V-06 | M | Maska a pasta pre jednotlivú plôšku: 3D pohľad otvory masky nekreslí (maska je všade zelená až po plôšku); na plátne sú po zapnutí vrstiev F.Mask/F.Paste. |
 | V-07 | S | IPC-2581, ODB++, DXF. |
-| V-08 | S | Prehliadač Gerberov; kalkulačky (šírka spoja, impedancia). |
+| V-08 | S | Kalkulačky: sú šírka spoja podľa prúdu (IPC-2221) a impedancia (microstrip, stripline, pár) v ponuke Doska. Zostáva: prehliadač Gerberov, prúd prekovu, koplanárne vedenie a prevzatie hrúbok zo zloženia dosky. |
 
 ## 3D
 

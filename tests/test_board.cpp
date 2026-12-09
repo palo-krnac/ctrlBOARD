@@ -1,3 +1,5 @@
+#include "ctrlboard/core/Calc.h"
+#include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
 #include <cmath>
@@ -375,4 +377,24 @@ TEST_CASE("An enclosure with a lid and an opening in a wall") {
     const Board read = ctrlboard::io::loadBoard(path);
     REQUIRE(read.parts[0].lid);
     REQUIRE(read.parts[0].openings == box.openings);
+}
+
+TEST_CASE("The calculators: width of a track for a current and the impedance of a track") {
+    namespace calc = ctrlboard::core::calc;
+    // IPC-2221: 1 A with a rise of 10 degrees in 35 um copper needs 0.30 mm outside and 0.78 mm inside.
+    REQUIRE(calc::trackWidth(1, 10, 0.035, true) == Catch::Approx(0.300).margin(0.002));
+    REQUIRE(calc::trackWidth(1, 10, 0.035, false) == Catch::Approx(0.781).margin(0.002));
+    REQUIRE(calc::trackCurrent(calc::trackWidth(2.5, 20, 0.07, true), 20, 0.07, true) == Catch::Approx(2.5));
+    // 100 mm of a track 1 mm wide in 35 um copper: 49 milliohms.
+    REQUIRE(calc::trackResistance(1, 100, 0.035) == Catch::Approx(0.0491).margin(0.0002));
+    // The textbook 50 ohm lines: 3 mm over 1.6 mm of FR-4, 0.35 mm over 0.2 mm of prepreg.
+    REQUIRE(calc::microstrip(3.0, 1.6, 0.035, 4.5) == Catch::Approx(50).margin(1.5));
+    REQUIRE(calc::microstrip(0.35, 0.2, 0.035, 4.3) == Catch::Approx(50).margin(1.5));
+    // A wider track has less impedance, a pair less than twice one track, and a wide gap parts the pair.
+    REQUIRE(calc::microstrip(0.5, 0.2, 0.035, 4.3) < calc::microstrip(0.3, 0.2, 0.035, 4.3));
+    const double one = calc::microstrip(0.2, 0.2, 0.035, 4.3);
+    REQUIRE(calc::differentialMicrostrip(one, 0.2, 0.2) < 2 * one);
+    REQUIRE(calc::differentialMicrostrip(one, 5, 0.2) == Catch::Approx(2 * one).margin(0.01));
+    REQUIRE(calc::stripline(0.15, 0.4, 0.035, 4.3) == Catch::Approx(50).margin(4));
+    REQUIRE(calc::trackWidth(0, 10, 0.035, true) == 0);
 }
