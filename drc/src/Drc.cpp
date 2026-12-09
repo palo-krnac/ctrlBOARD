@@ -286,6 +286,8 @@ const std::vector<CheckType>& checkTypes() {
         {"missing_supplier", "A part that is placed has no supplier part number (field supplier_pn)", Severity::Ignore},
         {"mpn_conflict", "The same manufacturer part number stands at parts of different value or footprint", Severity::Warning},
         {"paste_ratio", "The opening in the paste stencil is too small for the paste to leave it", Severity::Warning},
+        {"paste_aspect", "The opening in the paste stencil is too narrow for the thickness of the stencil", Severity::Warning},
+        {"paste_outside", "The paste opening reaches beyond its pad", Severity::Ignore},
     };
     return types;
 }
@@ -826,23 +828,58 @@ Report check(const core::Board& board) {
 
     // The paste stencil: paste leaves an opening only when its floor is large against its walls.
     // The area ratio is the area of the opening over the area of its walls, 0.66 at least (IPC-7525).
-    if (rules.stencilThickness > 0 && severityOf(board, "paste_ratio") != core::Severity::Ignore) {
+    if (rules.stencilThickness > 0 && (severityOf(board, "paste_ratio") != core::Severity::Ignore || severityOf(board, "paste_aspect") != core::Severity::Ignore)) {
+        const double pi = 3.14159265358979323846, thick = static_cast<double>(rules.stencilThickness);
         for (const core::Footprint& footprint : board.footprints) {
             for (const core::Pad& pad : footprint.pads) {
                 if (!board.hasPaste(footprint, pad)) continue;
                 const double shrink = static_cast<double>(board.pasteShrinkOf(footprint, pad));
                 const double w = static_cast<double>(pad.width) - 2 * shrink, h = static_cast<double>(pad.height) - 2 * shrink;
-                const bool round = pad.shape == core::PadShape::Circle || (pad.shape == core::PadShape::Oval && pad.width == pad.height);
-                const double area = round ? 3.14159265358979323846 * w * w / 4 : w * h;
-                const double around = round ? 3.14159265358979323846 * w : 2 * (w + h);
-                const double ratio = area / (around * static_cast<double>(rules.stencilThickness));
+                if (w <= 0 || h <= 0) continue;
+                // The floor of the opening and the length of its walls, by the shape of the pad.
+                double area = w * h, around = 2 * (w + h);
+                const double low = std::min(w, h);
+                if (pad.shape == core::PadShape::Circle) { area = pi * low * low / 4; around = pi * low; }
+                else if (pad.shape == core::PadShape::Oval || pad.shape == core::PadShape::RoundRect) {
+                    const double r = pad.shape == core::PadShape::Oval ? low / 2 : std::clamp(pad.cornerRatio, 0.0, 0.5) * low;
+                    area -= (4 - pi) * r * r;
+                    around -= (8 - 2 * pi) * r;
+                } else if (pad.shape == core::PadShape::Polygon && pad.outline.size() >= 3) {
+                    double twice = 0, length = 0;
+                    for (std::size_t i = 0; i < pad.outline.size(); ++i) {
+                        const core::Point a = pad.outline[i], b = pad.outline[(i + 1) % pad.outline.size()];
+                        twice += static_cast<double>(a.x) * static_cast<double>(b.y) - static_cast<double>(b.x) * static_cast<double>(a.y);
+                        length += std::hypot(static_cast<double>(b.x - a.x), static_cast<double>(b.y - a.y));
+                    }
+                    // Pulled in by the shrink: the area loses a band along the outline.
+                    area = std::max(0.0, std::abs(twice) / 2 - shrink * length);
+                    around = length;
+                }
+                const core::Point at = core::padPosition(footprint, pad);
+                const int layer = (footprint.side == core::Side::Back) != pad.opposite ? board.copperLayers - 1 : 0;
+                char number[32];
+                const double ratio = area / (around * thick);
                 if (ratio + 1e-9 < 0.66) {
-                    char number[32];
                     std::snprintf(number, sizeof number, "%.2f", ratio);
                     add("paste_ratio", "the paste opening of pad " + footprint.reference + "." + pad.name + " has the area ratio " + number + " with a stencil " +
-                        mm(static_cast<double>(rules.stencilThickness)) + " thick, 0.66 is the least",
-                        core::padPosition(footprint, pad), (footprint.side == core::Side::Back) != pad.opposite ? board.copperLayers - 1 : 0, ratio, 0.66);
+                        mm(thick) + " thick, 0.66 is the least", at, layer, ratio, 0.66);
                 }
+                // The aspect ratio: the opening is at least one and a half times as wide as the stencil is thick.
+                if (low / thick + 1e-9 < 1.5) {
+                    std::snprintf(number, sizeof number, "%.2f", low / thick);
+                    add("paste_aspect", "the paste opening of pad " + footprint.reference + "." + pad.name + " is " + mm(low) + " wide, " + number +
+                        " times the stencil " + mm(thick) + " thick, 1.5 is the least", at, layer, low / thick, 1.5);
+                }
+            }
+        }
+    }
+    if (severityOf(board, "paste_outside") != core::Severity::Ignore) {
+        for (const core::Footprint& footprint : board.footprints) {
+            for (const core::Pad& pad : footprint.pads) {
+                if (!board.hasPaste(footprint, pad) || board.pasteShrinkOf(footprint, pad) >= 0) continue;
+                add("paste_outside", "the paste opening of pad " + footprint.reference + "." + pad.name + " is " + mm(static_cast<double>(-board.pasteShrinkOf(footprint, pad))) +
+                    " larger than the pad on each side", core::padPosition(footprint, pad),
+                    (footprint.side == core::Side::Back) != pad.opposite ? board.copperLayers - 1 : 0, 0, 0);
             }
         }
     }

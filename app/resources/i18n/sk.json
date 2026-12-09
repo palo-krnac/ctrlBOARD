@@ -790,5 +790,7 @@
  "Paste opening smaller than this pad by, mm; empty = as the footprint or the board says": "Otvor pasty menší než táto plôška o, mm; prázdne = podľa púzdra alebo dosky",
  "Anything written here: the pad gets no opening in the paste stencil": "Čokoľvek napísané: plôška nedostane otvor v šablóne na pastu",
  "Polygon pads: the corners around the middle of the pad in mm, as x y; x y; x y": "Plôšky s tvarom mnohouholníka: rohy okolo stredu plôšky v mm, ako x y; x y; x y",
- "With a lid": "S vekom"
+ "With a lid": "S vekom",
+ "The opening in the paste stencil is too narrow for the thickness of the stencil": "Otvor v šablóne je na jej hrúbku príliš úzky",
+ "The paste opening reaches beyond its pad": "Otvor pasty presahuje plôšku"
 }
