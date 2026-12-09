@@ -77,6 +77,7 @@ Stav k 9. 12. 2026.
 | K-05 | M | Rozmery plôšok základnej knižnice sú typické; overiť podľa datasheetov. |
 | K-06 | S | Inštalácia balíka knižníc priamo z programu (stiahnutie a rozbalenie). |
 | K-07 | M | Knižnice sa pri štarte čítajú celé: pribalené za 0,3 s, veľký balík Würth (57 MB) za 1,1 s (z 2,3 s – súbor sa čítal dvakrát). Čítať až pri použití by chcelo index knižnice. |
+| K-08 | M | Knižnica výkonových modulov IPM (značka, puzdro, 3D). **Mitsubishi Large DIPIPM Ver.6** PSS05/10/15/25/35/50/75SA2FT – jedno puzdro 79 × 31 × 16 mm, 42 vývodov. Čaká na podklady od autora: datasheet PDF (výkres puzdra a odporúčané otvory sa z webu nedajú prečítať) a model STEP „Large DIPIPM“ zo stránky Mitsubishi Design Support → Simulation Software (sťahuje sa až po vyplnení údajov a súhlase). Zoznam vývodov je v aplikačnej poznámke 1200V Large DIPIPM Ver.6, tab. 2-15; vývod 2 (VPC) je slepý. Izolačné vzdialenosti: výkonové vývody 7,1 mm vzduchom / 7,8 mm po povrchu, riadiace 3,1 / 5,6 mm. **Invsemi (Shenzhen Invsemi, rad XNS…)** – moduly zo stránky http://www.invsemi.com/en/product/IPM/ ; stránka ide len cez http a odtiaľto sa nedá otvoriť, treba datasheety PDF (a STEP, ak ich výrobca dá) vybraných typov. |
 
 ## Výstupy
 
