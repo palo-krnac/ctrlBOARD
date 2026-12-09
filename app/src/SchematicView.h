@@ -19,7 +19,7 @@ class SchematicView : public QWidget {
     Q_OBJECT
 
 public:
-    enum class Tool { Select, Wire, Bus, Label, Place, Text, NoConnect, Sheet, SheetPin, Line, Rect };
+    enum class Tool { Select, Wire, Bus, Label, Place, Text, NoConnect, Sheet, SheetPin, Line, Rect, Circle, Arc };
 
     struct Selection {
         // Reference and Value are the two texts of a part; their index is the part's.
@@ -190,6 +190,8 @@ private:
     bool m_wiring = false;
     bool m_drawing = false;                 // a line or a frame is being drawn: its first point is set
     ctrlboard::core::Point m_drawFrom;
+    bool m_arcHasEnd = false;               // an arc: its start and its end are set, the bow follows the cursor
+    ctrlboard::core::Point m_arcEnd;
     bool m_wireChanged = false;
     bool m_wireBus = false;
     ctrlboard::core::Point m_wireLast;

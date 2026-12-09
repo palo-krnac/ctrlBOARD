@@ -29,6 +29,8 @@
 #include <QJsonObject>
 #include <QLabel>
 #include <QTabWidget>
+
+#include "LengthBox.h"
 #include <QTableWidget>
 #include <QTcpSocket>
 #include <QToolBar>
@@ -305,6 +307,86 @@ private slots:
         view.deleteSelected();
         QVERIFY(session.board.cutouts.empty());
         QCOMPARE(session.board.ruleAreas.size(), std::size_t{1});
+    }
+
+    void linesFramesCirclesAndDimensionsAreDrawnOnALayerWithTheMouse() {
+        ctrlboard::mcp::Session session;
+        session.board = sample();
+        BoardView view(session);
+        view.resize(900, 600);
+        view.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&view));
+        view.activateWindow();
+        view.setFocus();
+        Board& board = session.board;
+        const std::size_t before = board.drawings.size();
+        view.setDrawing(BoardView::DrawKind::Rect, DrawLayer::Drawings, false);
+        view.setTool(BoardView::Tool::Draw);
+        QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at(view, 12, 2));
+        QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at(view, 18, 5));
+        QCOMPARE(board.drawings.size(), before + 1);
+        QCOMPARE(board.drawings.back().kind, FootprintGraphic::Kind::Polygon);
+        QCOMPARE(board.drawings.back().points.size(), std::size_t{4});
+        QCOMPARE(board.drawings.back().layer, DrawLayer::Drawings);
+
+        view.setTool(BoardView::Tool::Select);
+        view.setDrawing(BoardView::DrawKind::Circle, DrawLayer::Silkscreen, false);
+        view.setTool(BoardView::Tool::Draw);
+        QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at(view, 12, 15));
+        QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at(view, 14, 15));
+        QCOMPARE(board.drawings.size(), before + 2);
+        QCOMPARE(board.drawings.back().kind, FootprintGraphic::Kind::Circle);
+        QVERIFY(std::abs(board.drawings.back().radius - fromMm(2)) < fromMm(0.3));
+
+        // A broken line goes on from its end until a double-click.
+        view.setTool(BoardView::Tool::Select);
+        view.setDrawing(BoardView::DrawKind::Line, DrawLayer::Drawings, false);
+        view.setTool(BoardView::Tool::Draw);
+        QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at(view, 2, 2));
+        QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at(view, 6, 2));
+        QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at(view, 6, 6));
+        QCOMPARE(board.drawings.size(), before + 4);
+        QCOMPARE(board.drawings.back().a, board.drawings[board.drawings.size() - 2].b);
+
+        // A dimension: two points and the place of its line; it is several drawings with a number.
+        view.setTool(BoardView::Tool::Select);
+        view.setDrawing(BoardView::DrawKind::Dimension, DrawLayer::Drawings, false);
+        view.setTool(BoardView::Tool::Draw);
+        const std::size_t plain = board.drawings.size();
+        QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at(view, 2, 10));
+        QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at(view, 12, 10));
+        QCOMPARE(board.drawings.size(), plain);
+        QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at(view, 7, 13));
+        QVERIFY(board.drawings.size() > plain + 2);
+        QVERIFY(std::any_of(board.drawings.begin() + static_cast<std::ptrdiff_t>(plain), board.drawings.end(),
+                            [](const FootprintGraphic& g) { return g.kind == FootprintGraphic::Kind::Text; }));
+        QVERIFY(session.undo());
+        QCOMPARE(board.drawings.size(), plain);
+    }
+
+    void aLengthFieldShowsTheChosenUnitsAndKeepsMillimetres() {
+        LengthBox::setUnits("mil");
+        LengthBox mils;
+        mils.setRange(-2000, 2000);
+        mils.setValue(2.54);
+        QCOMPARE(mils.text(), mils.locale().toString(100.0, 'f', 2) + " mil");
+        // Typed in mils, read in millimetres.
+        mils.findChild<QLineEdit*>()->setText("50 mil");
+        mils.interpretText();
+        QVERIFY(std::abs(mils.value() - 1.27) < 1e-9);
+        LengthBox::setUnits("in");
+        LengthBox inches;
+        inches.setRange(-2000, 2000);
+        inches.setValue(25.4);
+        QCOMPARE(inches.text(), inches.locale().toString(1.0, 'f', 5) + " in");
+        QCOMPARE(mils.suffix(), QString(" mil"));  // a field keeps the units it was made with
+        LengthBox::setUnits("mm");
+        LengthBox plain;
+        plain.setValue(0.2);
+        QCOMPARE(plain.text(), plain.locale().toString(0.2, 'f', 3) + " mm");
+        plain.findChild<QLineEdit*>()->setText("0,35");
+        plain.interpretText();
+        QVERIFY(std::abs(plain.value() - 0.35) < 1e-9);
     }
 
     void aKeepoutAreaIsDrawnCornerByCornerAndDeletedOnItsOwn() {
@@ -761,6 +843,22 @@ private slots:
         view.selectAll();
         view.deleteSelected();
         QVERIFY(schematic.drawings.empty());
+
+        // A circle: the middle and a point on it. An arc: the start, the end, a point it goes through.
+        view.setTool(SchematicView::Tool::Circle);
+        QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at(corner));
+        QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at({corner.x + 4 * kSchematicGrid, corner.y}));
+        QCOMPARE(schematic.drawings.size(), std::size_t{1});
+        QCOMPARE(schematic.drawings[0].kind, SymbolGraphic::Kind::Circle);
+        QCOMPARE(schematic.drawings[0].radius, 4 * kSchematicGrid);
+        view.setTool(SchematicView::Tool::Arc);
+        QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at(corner));
+        QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at({corner.x + 8 * kSchematicGrid, corner.y}));
+        QCOMPARE(schematic.drawings.size(), std::size_t{1});  // the bow is still to come
+        QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at({corner.x + 4 * kSchematicGrid, corner.y + 2 * kSchematicGrid}));
+        QCOMPARE(schematic.drawings.size(), std::size_t{2});
+        QCOMPARE(schematic.drawings[1].kind, SymbolGraphic::Kind::Arc);
+        QCOMPARE(schematic.drawings[1].radius, 2 * kSchematicGrid);
     }
 
     void theSchematicIsDrawnWithTheMouse() {
@@ -2170,6 +2268,7 @@ private slots:
         QCOMPARE(QString::fromStdString(board.withVariant("basic").footprints[1].fields.at("mpn")), QString("RC0603FR-0747KL"));
         QVERIFY(!board.footprints[1].fields.count("mpn") || board.footprints[1].fields.at("mpn") != "RC0603FR-0747KL");
         QCOMPARE(QString::fromStdString(board.shownVariant), QString("basic"));
+        QVERIFY(window.windowTitle().contains("basic"));
         QVERIFY(window.session().undo());
         QVERIFY(window.session().board.variants.empty());
     }

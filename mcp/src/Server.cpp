@@ -2383,7 +2383,11 @@ struct Server::Impl {
             }});
 
         add("sch_draw", {"Draw on the sheet something that is no part of the circuit: a line, a frame around a block, a circle.",
-            {{"kind", {{"type", "string"}, {"enum", {"line", "rect", "circle"}}}},
+            {{"kind", {{"type", "string"}, {"enum", {"line", "rect", "circle", "arc"}}}},
+             {"bow", num("arc: the height of the bow over the line from the start to the end in mm, positive to the left of that way")},
+             {"stroke", {{"type", "string"}, {"enum", {"dashed", "solid", "dotted"}}, {"description", "How the line is drawn. Default dashed."}}},
+             {"width", num("Width of the line in mm. Default 0.2.")},
+             {"filled", boolean("rect, circle: filled lightly. Default false.")},
              {"x1", num("X of the start, of one corner or of the middle of the circle, in mm")}, {"y1", num("Y of it")},
              {"x2", num("X of the end or of the opposite corner (line, rect)")}, {"y2", num("Y of it")},
              {"radius", num("Radius of the circle in mm")}},
@@ -2399,9 +2403,19 @@ struct Server::Impl {
                     drawing.kind = kind == "line" ? SymbolGraphic::Kind::Line : SymbolGraphic::Kind::Rect;
                     drawing.b = schPoint(number(args, "x2"), number(args, "y2"));
                     if (drawing.a == drawing.b) throw ToolError("The two points are the same: nothing to draw");
+                } else if (kind == "arc") {
+                    drawing.kind = SymbolGraphic::Kind::Arc;
+                    drawing.b = schPoint(number(args, "x2"), number(args, "y2"));
+                    drawing.radius = fromMm(number(args, "bow"));
+                    if (drawing.a == drawing.b || drawing.radius == 0) throw ToolError("An arc needs two different ends and a bow other than 0");
                 } else {
-                    throw ParamError("'kind' must be line, rect or circle");
+                    throw ParamError("'kind' must be line, rect, circle or arc");
                 }
+                const std::string stroke = text(args, "stroke", "dashed");
+                if (stroke != "dashed" && stroke != "solid" && stroke != "dotted") throw ParamError("'stroke' must be dashed, solid or dotted");
+                drawing.stroke = stroke == "solid" ? SymbolGraphic::Stroke::Solid : stroke == "dotted" ? SymbolGraphic::Stroke::Dotted : SymbolGraphic::Stroke::Default;
+                if (args.contains("width")) drawing.width = fromMm(number(args, "width"));
+                drawing.filled = args.value("filled", false) && (kind == "rect" || kind == "circle");
                 sch().drawings.push_back(drawing);
                 return json{{"drawings", sch().drawings.size()}};
             }});

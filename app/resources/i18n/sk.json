@@ -741,5 +741,21 @@
  "Cutout: click each corner of the hole in the board; a double-click or Enter closes it, Backspace takes a corner back, Esc ends.": "Výrez: kliknite na každý roh otvoru v doske; dvojklik alebo Enter ho uzavrie, Backspace vráti roh, Esc končí.",
  "Area with its own rules: click each corner; a double-click or Enter closes it, then E sets its clearance and track width.": "Oblasť s vlastnými pravidlami: kliknite na každý roh; dvojklik alebo Enter ju uzavrie, potom klávesom E nastavíte jej odstup a šírku spoja.",
  "Part number in this variant": "MPN v tomto variante",
- "Show the chosen variant in the schematic and in 3D": "Zobraziť vybraný variant v schéme a v 3D"
+ "Show the chosen variant in the schematic and in 3D": "Zobraziť vybraný variant v schéme a v 3D",
+ "Circle (no part of the circuit)": "Kruh (nie je súčasťou obvodu)",
+ "Arc (no part of the circuit)": "Oblúk (nie je súčasťou obvodu)",
+ "Circle: click the middle, then a point on the circle. It is no part of the circuit.": "Kruh: kliknite na stred, potom na bod na kružnici. Nie je súčasťou obvodu.",
+ "Arc: click the start, the end, then a point the arc goes through. It is no part of the circuit.": "Oblúk: kliknite na začiatok, koniec a potom na bod, ktorým oblúk prechádza. Nie je súčasťou obvodu.",
+ "Dashed": "Čiarkovaná",
+ "Solid": "Plná",
+ "Dotted": "Bodkovaná",
+ "Filled lightly": "Jemne vyplnená",
+ "Draw on a Layer...": "Kresliť na vrstvu...",
+ "Draw on a Layer": "Kresliť na vrstvu",
+ "Dimension on a layer: click the two points to measure between, then where the dimension line goes. Esc ends.": "Kóta na vrstve: kliknite na dva body, medzi ktorými sa meria, potom na miesto kótovacej čiary. Esc končí.",
+ "Line on a layer: click the start, then each corner; a double-click or Esc ends it.": "Čiara na vrstve: kliknite na začiatok, potom na každý roh; dvojklik alebo Esc ju ukončí.",
+ "Drawing on a layer: click the first point (a corner, or the middle of a circle), then the second. Esc ends.": "Kresba na vrstve: kliknite na prvý bod (roh alebo stred kruhu), potom na druhý. Esc končí.",
+ "%1 (repeats %2)": "%1 (opakuje %2)",
+ "This sheet repeats %1: what is drawn on one of them is drawn on the other.": "Tento list opakuje %1: čo sa nakreslí na jednom, je aj na druhom.",
+ " [variant %1]": " [variant %1]"
 }
