@@ -1122,6 +1122,17 @@ private slots:
         QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at({fromMm(20.32), fromMm(20.32)}));
         QTest::keyClick(&view, Qt::Key_Escape);  // ends the bus; the tool stays
         QVERIFY(std::any_of(schematic.wires.begin(), schematic.wires.end(), [](const SchWire& wire) { return wire.bus; }));
+        // A bus entry: one click on the bus puts a short slanted wire there; R turns where it points.
+        view.setTool(SchematicView::Tool::BusEntry);
+        const std::size_t wiresBeforeEntry = schematic.wires.size();
+        QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at({fromMm(15.24), fromMm(20.32)}));
+        QCOMPARE(schematic.wires.size(), wiresBeforeEntry + 1);
+        QVERIFY(!schematic.wires.back().bus);
+        QCOMPARE(schematic.wires.back().a, (Point{fromMm(15.24), fromMm(20.32)}));
+        QCOMPARE(schematic.wires.back().b, (Point{fromMm(17.78), fromMm(22.86)}));
+        QTest::keyClick(&view, Qt::Key_R);
+        QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at({fromMm(12.7), fromMm(20.32)}));
+        QCOMPARE(schematic.wires.back().b, (Point{fromMm(10.16), fromMm(22.86)}));
         const Point freePin = pinPosition(schematic.symbols[0], schematic.symbols[0].symbol.pins[0]);
         view.setTool(SchematicView::Tool::NoConnect);
         QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at(freePin));
