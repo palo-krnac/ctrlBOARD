@@ -572,19 +572,19 @@ void MainWindow::buildActions() {
     add(edit, nullptr, "brd-properties", QT_TR_NOOP("Properties..."), QKeySequence(Qt::Key_E), [this] { editProperties(); });
     add(edit, nullptr, "rotate-360", QT_TR_NOOP("Rotate"), QKeySequence(Qt::Key_R), [this] {
         if (!onLibrary()) {
-            onSchematic() ? m_schematic->rotateSelected() : m_view->rotateSelected();
+            onSchematic() ? m_schematic->rotateSelected() : activeView()->rotateSelected();
         }
     });
     add(edit, nullptr, "flip-vertical", QT_TR_NOOP("Flip / Mirror"), QKeySequence(Qt::Key_B), [this] {
         if (!onLibrary()) {
-            onSchematic() ? m_schematic->mirrorSelected() : m_view->flipSelected();
+            onSchematic() ? m_schematic->mirrorSelected() : activeView()->flipSelected();
         }
     });
     add(edit, nullptr, "x", QT_TR_NOOP("Delete"), QKeySequence::Delete, [this] {
         if (onLibrary()) {
             m_library->removeSelectedRow();
         } else {
-            onSchematic() ? m_schematic->deleteSelected() : m_view->deleteSelected();
+            onSchematic() ? m_schematic->deleteSelected() : activeView()->deleteSelected();
         }
     });
     edit->addSeparator();
@@ -598,21 +598,21 @@ void MainWindow::buildActions() {
         for (const auto& [name, edge] : edges) {
             align->addAction(name, this, [this, onBoard, edge = edge] {
                 if (onBoard()) {
-                    m_view->alignSelected(edge);
+                    activeView()->alignSelected(edge);
                 }
             });
         }
         QMenu* spread = edit->addMenu(tr("Distribute"));
-        spread->addAction(tr("Evenly Left to Right"), this, [this, onBoard] { if (onBoard()) m_view->distributeSelected(true); });
-        spread->addAction(tr("Evenly Top to Bottom"), this, [this, onBoard] { if (onBoard()) m_view->distributeSelected(false); });
+        spread->addAction(tr("Evenly Left to Right"), this, [this, onBoard] { if (onBoard()) activeView()->distributeSelected(true); });
+        spread->addAction(tr("Evenly Top to Bottom"), this, [this, onBoard] { if (onBoard()) activeView()->distributeSelected(false); });
         add(edit, nullptr, "lock", QT_TR_NOOP("Lock / Unlock"), QKeySequence(Qt::Key_L), [this, onBoard] {
             if (onBoard()) {
-                m_view->toggleLockSelected();
+                activeView()->toggleLockSelected();
             }
         });
         add(edit, nullptr, "", QT_TR_NOOP("Group"), QKeySequence(Qt::CTRL | Qt::Key_G), [this, onBoard] {
             // The selected footprints become one group: picking one picks them all.
-            const std::vector<int> chosen = m_view->selectedFootprints();
+            const std::vector<int> chosen = activeView()->selectedFootprints();
             if (!onBoard() || chosen.size() < 2) {
                 statusBar()->showMessage(tr("Select two or more footprints first (Shift adds, or draw a frame)."), 5000);
                 return;
@@ -626,8 +626,8 @@ void MainWindow::buildActions() {
         add(edit, nullptr, "", QT_TR_NOOP("Ungroup"), QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_G), [this, onBoard] {
             if (!onBoard()) return;
             core::Board& board = m_session.board;
-            const std::vector<int> chosen = m_view->selectedFootprints();
-            const BoardView::Selection picked = m_view->selection();
+            const std::vector<int> chosen = activeView()->selectedFootprints();
+            const BoardView::Selection picked = activeView()->selection();
             const int drawingGroup = picked.kind == BoardView::Selection::Kind::Drawing && picked.index < static_cast<int>(board.drawings.size())
                                          ? board.drawings[static_cast<std::size_t>(picked.index)].group : 0;
             const bool any = drawingGroup != 0 || std::any_of(chosen.begin(), chosen.end(), [&](int index) { return board.footprints[static_cast<std::size_t>(index)].group != 0; });
@@ -943,7 +943,7 @@ void MainWindow::buildActions() {
         } else if (onSchematic()) {
             m_schematic->fit();
         } else {
-            m_view->fit();
+            activeView()->fit();
         }
     });
     // One button turns the board into a solid thing and back.
@@ -2658,7 +2658,14 @@ void MainWindow::exportFabrication() {
 // ---- drawing the schematic --------------------------------------------------------
 
 // A page is "on" when it is the tab shown in the main window, or, taken out into a window of its own, when that window is the one worked in.
+bool MainWindow::in3dWindow() const { return m_view3dWindow && m_view3dWindow->isVisible() && (m_3dHasKeys || m_view3dWindow->isActiveWindow()); }
+
+BoardView* MainWindow::activeView() const { return in3dWindow() ? m_view3dWindow : m_view; }
+
 bool MainWindow::pageActive(const QWidget* page) const {
+    if (in3dWindow()) {
+        return false;  // the keys go to the 3D window: its own selection is worked on
+    }
     if (m_tabs->indexOf(const_cast<QWidget*>(page)) < 0) {
         return page->isActiveWindow();
     }
@@ -2746,6 +2753,12 @@ void MainWindow::open3dWindow() {
         m_view3dWindow->setNavigation(Settings::load());
         m_view3dWindow->set3d(true);
         m_view3dWindow->resize(1100, 760);
+        // The commands of the main window answer to their keys here too, and work on what is selected here.
+        for (QAction* action : findChildren<QAction*>()) {
+            if (action->objectName().startsWith(QLatin1String("cmd:"))) m_view3dWindow->addAction(action);
+        }
+        connect(m_view3dWindow, &BoardView::itemActivated, this, &MainWindow::editProperties);
+        m_view3dWindow->installEventFilter(this);
         const QList<QScreen*> screens = QGuiApplication::screens();
         for (QScreen* candidate : screens) {
             bool taken = candidate == screen();
@@ -2769,6 +2782,10 @@ bool MainWindow::eventFilter(QObject* watched, QEvent* event) {
         event->ignore();
         attachPage(static_cast<QWidget*>(watched));
         return true;
+    }
+    // Which window has the keys: the 3D window says when it gets and when it loses them.
+    if (watched == m_view3dWindow && (event->type() == QEvent::WindowActivate || event->type() == QEvent::WindowDeactivate || event->type() == QEvent::Hide)) {
+        m_3dHasKeys = event->type() == QEvent::WindowActivate;
     }
     return QMainWindow::eventFilter(watched, event);
 }
@@ -3306,7 +3323,7 @@ void MainWindow::editProperties() {
     if (onLibrary()) {
         return;
     }
-    const BoardView::Selection picked = m_view->selection();
+    const BoardView::Selection picked = activeView()->selection();
     switch (picked.kind) {
         case BoardView::Selection::Kind::Footprint: properties::editFootprint(this, m_session, picked.index); break;
         case BoardView::Selection::Kind::Track: properties::editTrack(this, m_session, picked.index); break;

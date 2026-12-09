@@ -233,6 +233,19 @@ LibraryEditor::LibraryEditor(ctrlboard::mcp::Session& session, QWidget* parent) 
         auto* button = new QPushButton(QStringLiteral("+ ") + kinds[i], m_graphicsButtons);
         graphicButtons->addWidget(button);
         connect(button, &QPushButton::clicked, this, [this, i] {
+            if (m_byMouse->isChecked()) {
+                // Drawn with the mouse, on the layer of the row that is marked (the front silkscreen when none is).
+                DrawLayer layer = DrawLayer::Silkscreen;
+                bool back = false;
+                const int row = m_graphics->currentRow();
+                if (m_kind == Kind::Footprint && row >= 0 && row < static_cast<int>(m_footprint.graphics.size())) {
+                    layer = m_footprint.graphics[static_cast<std::size_t>(row)].layer;
+                    back = m_footprint.graphics[static_cast<std::size_t>(row)].back;
+                }
+                const Coord width = fromMm(layer == DrawLayer::Courtyard ? 0.05 : layer == DrawLayer::Fabrication ? 0.1 : 0.12);
+                m_canvas->setDraw(static_cast<PartCanvas::Draw>(i + 1), layer, back, width);
+                return;
+            }
             if (m_kind == Kind::Symbol) {
                 addGraphic(static_cast<SymbolGraphic::Kind>(i));
             } else {
@@ -240,6 +253,10 @@ LibraryEditor::LibraryEditor(ctrlboard::mcp::Session& session, QWidget* parent) 
             }
         });
     }
+    m_byMouse = new QCheckBox(tr("With the mouse"), m_graphicsButtons);
+    m_byMouse->setObjectName(QStringLiteral("byMouse"));
+    m_byMouse->setToolTip(tr("The + buttons then start drawing in the picture: two clicks make a line, a rectangle or a circle; Esc or a right click ends it"));
+    graphicButtons->addWidget(m_byMouse);
     m_addText = new QPushButton(QStringLiteral("+ ") + tr("Text"), m_graphicsButtons);
     m_addCourtyard = new QPushButton(tr("Courtyard"), m_graphicsButtons);
     m_addCourtyard->setToolTip(tr("Draws the courtyard around the pads and the body, with 0.25 mm to spare"));
@@ -410,6 +427,11 @@ LibraryEditor::LibraryEditor(ctrlboard::mcp::Session& session, QWidget* parent) 
         m_loading = true;
         m_rows->setCurrentCell(index, 0);
         m_loading = false;
+    });
+    connect(m_canvas, &PartCanvas::drawn, this, [this] {
+        fillGraphics();
+        m_graphics->setCurrentCell(m_graphics->rowCount() - 1, 0);
+        markChanged();
     });
     connect(m_canvas, &PartCanvas::moved, this, [this] {
         const int row = m_canvas->selected();
@@ -1441,8 +1463,97 @@ void PartCanvas::wheelEvent(QWheelEvent* event) {
     update();
 }
 
+void PartCanvas::setDraw(Draw draw, DrawLayer layer, bool back, Coord width) {
+    m_draw = draw;
+    m_drawLayer = layer;
+    m_drawBack = back;
+    m_drawWidth = width;
+    m_drawStarted = false;
+    setCursor(draw == Draw::None ? Qt::ArrowCursor : Qt::CrossCursor);
+    setMouseTracking(draw != Draw::None);
+    if (draw != Draw::None) setFocus();
+    update();
+}
+
+// Pads and drawings of a footprint land on a 0.05 mm grid, those of a symbol on half the grid of the schematic.
+Point PartCanvas::snappedPoint(QPointF screen) const {
+    const Coord grid = m_symbolMode ? kSchematicGrid / 2 : 50'000;
+    const Point at = toPart(screen);
+    const auto snap = [&](Coord v) { return static_cast<Coord>(std::llround(static_cast<double>(v) / static_cast<double>(grid))) * grid; };
+    return {snap(at.x), snap(at.y)};
+}
+
+void PartCanvas::keyPressEvent(QKeyEvent* event) {
+    if (event->key() == Qt::Key_Escape && m_draw != Draw::None) {
+        setDraw(Draw::None);
+        emit drawEnded();
+        return;
+    }
+    QWidget::keyPressEvent(event);
+}
+
 void PartCanvas::mousePressEvent(QMouseEvent* event) {
     m_from = event->pos();
+    if (m_draw != Draw::None) {
+        if (event->button() == Qt::RightButton) {
+            setDraw(Draw::None);
+            emit drawEnded();
+            return;
+        }
+        if (event->button() != Qt::LeftButton) {
+            m_panning = true;
+            return;
+        }
+        const Point at = snappedPoint(event->position());
+        if (!m_drawStarted) {
+            m_drawStarted = true;
+            m_drawFrom = m_drawTo = at;
+            update();
+            return;
+        }
+        if (at == m_drawFrom) {
+            return;
+        }
+        const Coord radius = static_cast<Coord>(std::llround(std::hypot(static_cast<double>(at.x - m_drawFrom.x), static_cast<double>(at.y - m_drawFrom.y))));
+        if (m_symbolMode) {
+            SymbolGraphic graphic;
+            graphic.unit = m_shownUnit;
+            graphic.a = m_drawFrom;
+            graphic.b = at;
+            graphic.kind = m_draw == Draw::Line ? SymbolGraphic::Kind::Line : m_draw == Draw::Rectangle ? SymbolGraphic::Kind::Rect : SymbolGraphic::Kind::Circle;
+            if (m_draw == Draw::Circle) graphic.radius = radius;
+            m_symbol.graphics.push_back(graphic);
+        } else {
+            FootprintGraphic graphic;
+            graphic.layer = m_drawLayer;
+            graphic.back = m_drawBack;
+            graphic.width = m_drawWidth;
+            if (m_draw == Draw::Line) {
+                graphic.a = m_drawFrom;
+                graphic.b = at;
+                m_footprint.graphics.push_back(graphic);
+            } else if (m_draw == Draw::Circle) {
+                graphic.kind = FootprintGraphic::Kind::Circle;
+                graphic.a = m_drawFrom;
+                graphic.radius = radius;
+                m_footprint.graphics.push_back(graphic);
+            } else if (at.x != m_drawFrom.x && at.y != m_drawFrom.y) {
+                // A rectangle is four lines, as everywhere in the footprints.
+                const Point corners[5] = {m_drawFrom, {at.x, m_drawFrom.y}, at, {m_drawFrom.x, at.y}, m_drawFrom};
+                for (int i = 0; i < 4; ++i) {
+                    graphic.a = corners[i];
+                    graphic.b = corners[i + 1];
+                    m_footprint.graphics.push_back(graphic);
+                }
+            }
+        }
+        // A line goes on from its end; a rectangle and a circle start anew.
+        m_drawStarted = m_draw == Draw::Line;
+        m_drawFrom = at;
+        emit drawn();
+        update();
+        return;
+    }
     if (event->button() != Qt::LeftButton) {
         m_panning = true;
         return;
@@ -1461,6 +1572,11 @@ void PartCanvas::mousePressEvent(QMouseEvent* event) {
 }
 
 void PartCanvas::mouseMoveEvent(QMouseEvent* event) {
+    if (m_draw != Draw::None && m_drawStarted && !m_panning) {
+        m_drawTo = snappedPoint(event->position());
+        update();
+        return;
+    }
     const QPoint delta = event->pos() - m_from;
     if (m_panning) {
         m_from = event->pos();
@@ -1671,5 +1787,18 @@ void PartCanvas::paintEvent(QPaintEvent*) {
     for (const Pad& pad : m_footprint.pads) {
         const QPointF at = toScreen(pad.offset);
         painter.drawText(QRectF(at.x() - 40, at.y() - 10, 80, 20), Qt::AlignCenter, QString::fromStdString(pad.name));
+    }
+    // What is being drawn with the mouse, up to the cursor.
+    if (m_draw != Draw::None && m_drawStarted) {
+        painter.resetTransform();
+        painter.setPen(QPen(QColor(255, 157, 60), 1.5, Qt::DashLine));
+        painter.setBrush(Qt::NoBrush);
+        const QPointF from = toScreen(m_drawFrom), to = toScreen(m_drawTo);
+        if (m_draw == Draw::Line) painter.drawLine(from, to);
+        else if (m_draw == Draw::Rectangle) painter.drawRect(QRectF(from, to).normalized());
+        else {
+            const double radius = std::hypot(to.x() - from.x(), to.y() - from.y());
+            painter.drawEllipse(from, radius, radius);
+        }
     }
 }
