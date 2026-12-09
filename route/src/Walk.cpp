@@ -48,6 +48,13 @@ Field fieldOf(const core::Board& board, int net, int layer, double extra) {
     }
     field.outline = board.outline;
     field.edge = half + static_cast<double>(board.rules.edgeClearance);
+    for (const std::vector<Point>& cutout : board.cutouts) {
+        if (cutout.size() < 3) continue;
+        field.keepouts.push_back(cutout);
+        for (std::size_t i = 0; i < cutout.size(); ++i) {
+            field.obstacles.push_back({Shape::capsule(core::toVec(cutout[i]), core::toVec(cutout[(i + 1) % cutout.size()]), 0), field.edge});
+        }
+    }
     for (const core::Keepout& keepout : board.keepouts) {
         if (keepout.outline.size() >= 3 && (keepout.layer < 0 || keepout.layer == layer)) {
             field.keepouts.push_back(keepout.outline);

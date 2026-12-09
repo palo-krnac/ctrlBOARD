@@ -24,6 +24,11 @@ Shape padShape(const Footprint& footprint, const Pad& pad) {
     const double h = static_cast<double>(pad.height);
     const double angle = padRotation(footprint, pad);
 
+    if (pad.shape == PadShape::Polygon && pad.outline.size() >= 3) {
+        std::vector<Vec2> corners;
+        for (Point p : padCorners(footprint, pad)) corners.push_back(toVec(p));
+        return Shape::polygon(corners);
+    }
     if (pad.shape == PadShape::Circle || (pad.shape == PadShape::Oval && w == h)) {
         return Shape::circle(centre, std::min(w, h) / 2);
     }
@@ -35,9 +40,9 @@ Shape padShape(const Footprint& footprint, const Pad& pad) {
         const Vec2 d = {std::cos(direction) * half, std::sin(direction) * half};
         return Shape::capsule({centre.x - d.x, centre.y - d.y}, {centre.x + d.x, centre.y + d.y}, radius);
     }
-    // Rectangles are exact at multiples of 90 degrees. At any other angle the pad is taken as the
-    // narrowest stadium around it along its long side: never smaller than the pad, and wider than
-    // it by at most a fifth of its short side.
+    // Rectangles at multiples of 90 degrees are boxes. At any other angle a plain rectangle is the
+    // polygon of its four corners; one with round corners is taken as the narrowest stadium around it
+    // along its long side: never smaller than the pad, wider by at most a fifth of its short side.
     const double quarter = std::fmod(angle, 180.0);
     const double corner = pad.shape == PadShape::RoundRect ? std::clamp(pad.cornerRatio, 0.0, 0.5) * std::min(w, h) : 0.0;
     if (std::abs(quarter) < 1e-6 || std::abs(quarter - 180.0) < 1e-6) {
@@ -45,6 +50,11 @@ Shape padShape(const Footprint& footprint, const Pad& pad) {
     }
     if (std::abs(quarter - 90.0) < 1e-6) {
         return Shape::roundRect({centre.x - h / 2, centre.y - w / 2}, {centre.x + h / 2, centre.y + w / 2}, corner);
+    }
+    if (corner <= 0) {
+        std::vector<Vec2> corners;
+        for (Point p : padCorners(footprint, pad)) corners.push_back(toVec(p));
+        return Shape::polygon(corners);
     }
     const double shortSide = std::min(w, h), longSide = std::max(w, h);
     const double half = (longSide - shortSide) / 2;

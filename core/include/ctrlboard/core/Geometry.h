@@ -34,17 +34,19 @@ inline Vec2 toVec(Point p) { return {static_cast<double>(p.x), static_cast<doubl
 //   Capsule  every point within `r` of the segment a-b (a == b gives a circle)
 //   Rect     the axis-aligned rectangle with corners a (min) and b (max)
 struct Shape {
-    enum class Kind { Capsule, Rect };
+    enum class Kind { Capsule, Rect, Polygon };
     Kind kind = Kind::Capsule;
     Vec2 a;
     Vec2 b;
     double r = 0;
+    std::vector<Vec2> points;  // Polygon: its corners in order; it may have dents, it must not cross itself
 
     static Shape capsule(Vec2 a, Vec2 b, double r) { return {Kind::Capsule, a, b, r}; }
     static Shape circle(Vec2 centre, double r) { return {Kind::Capsule, centre, centre, r}; }
     static Shape rect(Vec2 min, Vec2 max) { return {Kind::Rect, min, max, 0}; }
     // A rectangle with round corners: a and b are its outer box, r the radius of the corners.
     static Shape roundRect(Vec2 min, Vec2 max, double radius) { return {Kind::Rect, min, max, radius}; }
+    static Shape polygon(std::vector<Vec2> corners) { return {Kind::Polygon, {}, {}, 0, std::move(corners)}; }
 
     // Bounding box.
     Vec2 min() const;

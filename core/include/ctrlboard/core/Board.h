@@ -16,7 +16,7 @@ namespace ctrlboard::core {
 enum class Side { Front, Back };
 enum class PadType { Smd, ThroughHole, Mechanical };  // Mechanical: a hole without copper
 // RoundRect: a rectangle with round corners, as most surface-mount pads of KiCad's libraries are.
-enum class PadShape { Circle, Rect, Oval, RoundRect };
+enum class PadShape { Circle, Rect, Oval, RoundRect, Polygon };
 
 // A pad of a footprint. Position and rotation are relative to the footprint,
 // as seen from the front of the board with the footprint on the front side.
@@ -31,6 +31,12 @@ struct Pad {
     Coord drill = 0;      // 0 for surface-mount pads
     // RoundRect: the radius of the corners as a part of the shorter side, 0 to 0.5 (KiCad's roundrect_rratio).
     double cornerRatio = 0.25;
+    // Polygon: the corners of the pad around its middle, before it is turned: a rectangle with cut
+    // corners, a trapezoid, any outline. Width and height are then the box around it.
+    std::vector<Point> outline;
+    // A surface-mount pad on the other side of the board than its footprint: the far fingers of an
+    // edge connector.
+    bool opposite = false;
     int net = 0;          // index into Board::nets, 0 = not connected
 };
 
@@ -196,6 +202,9 @@ public:
     std::string name;
     int copperLayers = 2;
     std::vector<Point> outline;  // closed polygon; empty = no outline yet
+    // Openings cut through the board inside its outline: slots, windows. Closed polygons. Copper keeps
+    // the edge clearance from them as from the outline.
+    std::vector<std::vector<Point>> cutouts;
     Rules rules;
     std::vector<Net> nets;  // nets[0] is "not connected"
     std::vector<Footprint> footprints;
@@ -290,6 +299,9 @@ inline bool onBack(const Footprint& footprint, const FootprintGraphic& graphic) 
 }
 // Rotation of a pad on the board, degrees in [0, 360).
 double padRotation(const Footprint& footprint, const Pad& pad);
+// The corners of a pad on the board: of a polygon pad its outline, of any other the rectangle around
+// it, turned and placed as the pad is. `grow` moves every edge outwards.
+std::vector<Point> padCorners(const Footprint& footprint, const Pad& pad, Coord grow = 0);
 // Copper layer of a pad, or -1 when it is on every layer (through-hole).
 int padLayer(const Board& board, const Footprint& footprint, const Pad& pad);
 
