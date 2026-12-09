@@ -255,7 +255,7 @@ void fillZone(Board& board, std::size_t index, bool keepLoosePieces) {
         }
     }
     for (int r = 0; r < count; ++r) {
-        if (keepLoosePieces || anchored[findRoot(parent, r)]) {
+        if (keepLoosePieces || zone.keepIslands || anchored[findRoot(parent, r)]) {
             zone.fill.push_back({{raster.originX + static_cast<Coord>(runs[r].from) * raster.pitch,
                                   raster.originY + static_cast<Coord>(runs[r].row) * raster.pitch},
                                  {raster.originX + static_cast<Coord>(runs[r].to) * raster.pitch,

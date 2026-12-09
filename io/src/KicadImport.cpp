@@ -1545,7 +1545,30 @@ void importKicadBoard(const std::string& text, Board& board, KicadProjectReport*
                 } else if (graphic.kind == FootprintGraphic::Kind::Polygon && !graphic.filled) {
                     for (std::size_t i = 0; i < graphic.points.size(); ++i) lay(graphic.points[i], graphic.points[(i + 1) % graphic.points.size()]);
                 } else {
-                    note("Filled shapes drawn in copper outside the footprints are left out; a copper pour takes their place.");
+                    // A filled shape in copper: a copper pour of its outline, of the net the shape names (or
+                    // of none). As any pour it keeps the clearance to other nets, so it may come out a
+                    // little smaller than drawn where it runs close to them.
+                    Zone pour;
+                    pour.layer = copperLayer;
+                    pour.net = netOf(item);
+                    pour.padConnection = Zone::PadConnection::Solid;
+                    pour.minWidth = fromMm(0.1);
+                    pour.keepIslands = true;  // it stands where it was drawn, joined to something or not
+                    if (graphic.kind == FootprintGraphic::Kind::Polygon) {
+                        pour.outline = graphic.points;
+                    } else if (graphic.kind == FootprintGraphic::Kind::Circle) {
+                        const double radius = static_cast<double>(graphic.radius) + static_cast<double>(graphic.width) / 2;
+                        for (int i = 0; i < 48; ++i) {
+                            const double angle = i * 3.14159265358979323846 / 24;
+                            pour.outline.push_back({graphic.a.x + static_cast<Coord>(std::llround(radius * std::cos(angle))),
+                                                    graphic.a.y + static_cast<Coord>(std::llround(radius * std::sin(angle)))});
+                        }
+                    }
+                    if (pour.outline.size() >= 3) {
+                        board.zones.push_back(pour);
+                        if (report) ++report->zones;
+                        note("Filled shapes drawn in copper outside the footprints became copper pours of their outline.");
+                    }
                 }
             }
         }
