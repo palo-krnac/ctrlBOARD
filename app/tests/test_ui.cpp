@@ -2268,6 +2268,7 @@ private slots:
         QCOMPARE(QString::fromStdString(board.withVariant("basic").footprints[1].fields.at("mpn")), QString("RC0603FR-0747KL"));
         QVERIFY(!board.footprints[1].fields.count("mpn") || board.footprints[1].fields.at("mpn") != "RC0603FR-0747KL");
         QCOMPARE(QString::fromStdString(board.shownVariant), QString("basic"));
+        QVERIFY(window.windowTitle().contains("basic"));
         QVERIFY(window.session().undo());
         QVERIFY(window.session().board.variants.empty());
     }
