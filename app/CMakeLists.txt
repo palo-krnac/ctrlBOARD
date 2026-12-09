@@ -12,6 +12,8 @@ add_library(ctrlboard_ui STATIC
   src/BoardSetup.h
   src/BoardSetup.cpp
   src/LengthBox.cpp
+  src/GerberViewer.h
+  src/GerberViewer.cpp
   src/FrameEditor.h
   src/FrameEditor.cpp
   src/LibraryEditor.h

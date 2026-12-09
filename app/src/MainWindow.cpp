@@ -1,5 +1,6 @@
 #include "MainWindow.h"
 #include "LengthBox.h"
+#include "GerberViewer.h"
 
 #include "ctrlboard/core/Arrange.h"
 #include "ctrlboard/io/Specctra.h"
@@ -521,6 +522,16 @@ void MainWindow::buildActions() {
     });
     file->addSeparator();
     QAction* fabrication = add(file, nullptr, "file-export", QT_TR_NOOP("Fabrication Files..."), {}, [this] { exportFabrication(); });
+    add(file, nullptr, "", QT_TR_NOOP("Gerber Viewer..."), {}, [this] {
+        // The files of this board as they would be written now, read back as the maker's machines read them.
+        auto* viewer = new GerberViewer(this);
+        viewer->setAttribute(Qt::WA_DeleteOnClose);
+        if (m_session.board.outline.size() >= 3) {
+            const std::string name = m_path.isEmpty() ? (m_session.board.name.empty() ? std::string("board") : m_session.board.name) : QFileInfo(m_path).completeBaseName().toStdString();
+            viewer->setFiles(io::fabricationFiles(m_session.board, name));
+        }
+        viewer->show();
+    });
     add(file, nullptr, "", QT_TR_NOOP("Export PDF..."), {}, [this] { exportPdf(); });
     add(file, nullptr, "", QT_TR_NOOP("Make a Panel..."), {}, [this] {
         QDialog dialog(this);

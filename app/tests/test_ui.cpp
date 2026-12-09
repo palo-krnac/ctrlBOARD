@@ -46,6 +46,8 @@
 #include "FrameEditor.h"
 #include "LibraryEditor.h"
 #include "MainWindow.h"
+#include "GerberViewer.h"
+#include "ctrlboard/io/Fabrication.h"
 #include "PartPreview.h"
 #include "McpHttpServer.h"
 #include "Properties.h"
@@ -2447,6 +2449,29 @@ private slots:
         // A solid block has no such window.
         session.board.parts[0].wall = 0;
         QVERIFY(!properties::editEnclosure(nullptr, session, 0));
+    }
+
+    void theGerberViewerShowsTheFilesOfTheBoard() {
+        Board board = sample();
+        GerberViewer viewer;
+        viewer.setFiles(ctrlboard::io::fabricationFiles(board, "sample"));
+        viewer.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&viewer));
+        QVERIFY(viewer.layerCount() >= 8);  // copper, mask, paste, silkscreen, outline, drills; the tables are left out
+        QCOMPARE(viewer.notUnderstood(), 0);
+        // Something is drawn: the picture is not all background.
+        const QImage picture = viewer.canvas()->grab().toImage();
+        int drawn = 0;
+        for (int y = 0; y < picture.height(); y += 3) {
+            for (int x = 0; x < picture.width(); x += 3) drawn += picture.pixelColor(x, y) != QColor(0x10, 0x14, 0x1b);
+        }
+        QVERIFY(drawn > 200);
+        if (qEnvironmentVariableIsSet("CTRLBOARD_SAVE_PICTURES")) picture.save(qEnvironmentVariable("CTRLBOARD_SAVE_PICTURES") + QStringLiteral("/gerber-viewer.png"));
+        // A hidden file is not drawn: with all hidden the picture is empty.
+        auto* list = viewer.findChild<QListWidget*>("layers");
+        for (int row = 0; row < list->count(); ++row) list->item(row)->setCheckState(Qt::Unchecked);
+        const QImage empty = viewer.canvas()->grab().toImage();
+        QCOMPARE(empty.pixelColor(empty.width() / 2, empty.height() / 2), QColor(0x10, 0x14, 0x1b));
     }
 
     void theCalculatorsCount() {
