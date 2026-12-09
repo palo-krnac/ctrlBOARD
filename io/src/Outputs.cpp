@@ -115,6 +115,12 @@ std::string renderSvg(const Board& board, const SvgOptions& options) {
         for (Point p : board.outline) svg << X(static_cast<double>(p.x)) << ',' << Y(static_cast<double>(p.y)) << ' ';
         svg << "\"/>\n";
     }
+    // Where the board is cut through, the canvas shows.
+    for (const std::vector<Point>& cutout : board.cutouts) {
+        svg << "<polygon class=\"cutout\" fill=\"" << style.canvas << "\" stroke=\"" << style.outline << "\" stroke-width=\"0.1\" points=\"";
+        for (Point p : cutout) svg << X(static_cast<double>(p.x)) << ',' << Y(static_cast<double>(p.y)) << ' ';
+        svg << "\"/>\n";
+    }
 
     // Back layer first, so the front is drawn on top.
     for (int layer = board.copperLayers - 1; layer >= 0; --layer) {

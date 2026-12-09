@@ -281,6 +281,18 @@ Report check(const core::Board& board) {
                     core::toVec(board.outline[(e + 1) % board.outline.size()]), 0);
                 gap = std::min(gap, core::distance(item.shape, side));
             }
+            // The openings cut through the board are edges too.
+            bool cutAway = false;
+            for (const std::vector<Point>& cutout : board.cutouts) {
+                cutAway = cutAway || core::insidePolygon(core::toVec(centre), cutout);
+                for (std::size_t e = 0; e < cutout.size(); ++e) {
+                    gap = std::min(gap, core::distance(item.shape, Shape::capsule(core::toVec(cutout[e]), core::toVec(cutout[(e + 1) % cutout.size()]), 0)));
+                }
+            }
+            if (cutAway) {
+                add("outside_board", core::describe(board, item) + " is where the board is cut out", centre, item.layer, 0, 0);
+                continue;
+            }
             if (gap + kTolerance < edge) {
                 add("edge_clearance",
                     core::describe(board, item) + " is " + mm(gap) + " from the board edge, rule is " + mm(edge),

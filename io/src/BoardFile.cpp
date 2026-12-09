@@ -800,6 +800,14 @@ std::string writeBoard(const Board& board) {
             j["variants"].push_back({{"name", variant.name}, {"not_placed", variant.notPlaced}, {"values", variant.values}});
         }
     }
+    if (!board.cutouts.empty()) {
+        j["cutouts"] = json::array();
+        for (const std::vector<Point>& cutout : board.cutouts) {
+            json corners = json::array();
+            for (Point p : cutout) corners.push_back(point(p));
+            j["cutouts"].push_back(corners);
+        }
+    }
     if (!board.keepouts.empty()) {
         j["keepouts"] = json::array();
         for (const Keepout& keepout : board.keepouts) {
@@ -945,6 +953,11 @@ Board readBoard(const std::string& text) {
             for (const json& reference : entry.value("not_placed", json::array())) variant.notPlaced.insert(reference.get<std::string>());
             for (const auto& [reference, value] : entry.value("values", json::object()).items()) variant.values[reference] = value.get<std::string>();
             if (!variant.name.empty() && board.findVariant(variant.name) < 0) board.variants.push_back(variant);
+        }
+        for (const json& corners : j.value("cutouts", json::array())) {
+            std::vector<Point> cutout;
+            for (const json& p : corners) cutout.push_back(toPoint(p));
+            if (cutout.size() >= 3) board.cutouts.push_back(cutout);
         }
         for (const json& k : j.value("keepouts", json::array())) {
             Keepout keepout;

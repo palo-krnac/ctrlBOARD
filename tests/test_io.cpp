@@ -464,12 +464,14 @@ TEST_CASE("A whole KiCad project comes over: the schematic with its sheets and t
     CHECK(padPosition(back, back.pads[0]) == Point{fromMm(20.8), fromMm(10)});
     CHECK(back.graphics.size() >= 1);
     // Every layer comes over. What is drawn on the board itself: a text on the silkscreen, a
-    // line and a frame on user layers, and the hole in the outline as a ring on Edge.Cuts.
+    // line and a frame on user layers. The hole in the outline is an opening cut through the board.
     std::map<std::string, int> drawn;
     for (const FootprintGraphic& graphic : board.drawings) ++drawn[drawLayerName(graphic.layer, graphic.back)];
     CHECK(drawn["F.SilkS"] == 1);
     CHECK(drawn["Dwgs.User"] == 2);  // KiCad's numbered user layers are drawings too
-    CHECK(drawn["Edge.Cuts"] == 1);
+    CHECK(drawn["Edge.Cuts"] == 0);
+    REQUIRE(board.cutouts.size() == 1);
+    CHECK(board.cutouts[0].size() >= 4);
     const auto logo = std::find_if(board.drawings.begin(), board.drawings.end(), [](const FootprintGraphic& g) { return g.kind == FootprintGraphic::Kind::Text; });
     REQUIRE(logo != board.drawings.end());
     CHECK(logo->text == "LOGO");

@@ -318,6 +318,11 @@ std::map<std::string, std::string> fabricationFiles(const Board& board, const st
     for (std::size_t i = 0; i < board.outline.size() && board.outline.size() >= 3; ++i) {
         outline.line(board.outline[i], board.outline[(i + 1) % board.outline.size()], kOutlineWidth);
     }
+    for (const std::vector<Point>& cutout : board.cutouts) {
+        for (std::size_t i = 0; i < cutout.size() && cutout.size() >= 3; ++i) {
+            outline.line(cutout[i], cutout[(i + 1) % cutout.size()], kOutlineWidth);
+        }
+    }
     files[name + "-Edge_Cuts.gbr"] = outline.text();
 
     std::vector<Hole> plated;

@@ -202,6 +202,9 @@ public:
     std::string name;
     int copperLayers = 2;
     std::vector<Point> outline;  // closed polygon; empty = no outline yet
+    // Openings cut through the board inside its outline: slots, windows. Closed polygons. Copper keeps
+    // the edge clearance from them as from the outline.
+    std::vector<std::vector<Point>> cutouts;
     Rules rules;
     std::vector<Net> nets;  // nets[0] is "not connected"
     std::vector<Footprint> footprints;
