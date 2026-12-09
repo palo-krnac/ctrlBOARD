@@ -875,5 +875,6 @@
  "Strip along the bottom and the top": "Pás pozdĺž spodku a vrchu",
  "The panel is written to a file of its own and this board stays as it is.\nThe boards are parted along V-cuts, drawn on the layer Dwgs.User.": "Panel sa zapíše do vlastného súboru a táto doska ostane, ako je.\nDosky sa oddelia drážkami V-cut, nakreslenými na vrstve Dwgs.User.",
  "ctrlBOARD board (*.ctrlboard)": "Doska ctrlBOARD (*.ctrlboard)",
- "Panel of %1 boards, %2 x %3 mm, written: %4": "Panel %1 dosiek, %2 x %3 mm, zapísaný: %4"
+ "Panel of %1 boards, %2 x %3 mm, written: %4": "Panel %1 dosiek, %2 x %3 mm, zapísaný: %4",
+ "Other fields (name=content; ...)": "Ďalšie polia (meno=obsah; ...)"
 }

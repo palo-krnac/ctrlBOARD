@@ -2528,6 +2528,7 @@ private slots:
             table->item(0, 2)->setCheckState(Qt::Unchecked);
             table->item(1, 3)->setText("47k");
             table->item(1, 4)->setText("RC0603FR-0747KL");
+            table->item(1, 5)->setText("manufacturer = Yageo; lcsc=C25819");
             dialog->findChild<QCheckBox*>("showVariant")->setChecked(true);
             dialog->accept();
         });
@@ -2541,6 +2542,8 @@ private slots:
         QVERIFY(!board.footprints[0].doNotPlace);
         // The part number of the variant, and the variant shown in the windows.
         QCOMPARE(QString::fromStdString(board.withVariant("basic").footprints[1].fields.at("mpn")), QString("RC0603FR-0747KL"));
+        QCOMPARE(QString::fromStdString(board.withVariant("basic").footprints[1].fields.at("manufacturer")), QString("Yageo"));
+        QCOMPARE(QString::fromStdString(board.withVariant("basic").footprints[1].fields.at("lcsc")), QString("C25819"));
         QVERIFY(!board.footprints[1].fields.count("mpn") || board.footprints[1].fields.at("mpn") != "RC0603FR-0747KL");
         QCOMPARE(QString::fromStdString(board.shownVariant), QString("basic"));
         QVERIFY(window.windowTitle().contains("basic"));

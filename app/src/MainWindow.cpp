@@ -2727,8 +2727,9 @@ void MainWindow::editVariants() {
     outer->addLayout(top);
     auto* table = new QTableWidget(&dialog);
     table->setObjectName(QStringLiteral("parts"));
-    table->setColumnCount(5);
-    table->setHorizontalHeaderLabels({tr("Reference"), tr("Value"), tr("Placed"), tr("Value in this variant"), tr("Part number in this variant")});
+    table->setColumnCount(6);
+    table->setHorizontalHeaderLabels({tr("Reference"), tr("Value"), tr("Placed"), tr("Value in this variant"), tr("Part number in this variant"),
+                                      tr("Other fields (name=content; ...)")});
     table->horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch);
     table->verticalHeader()->setVisible(false);
     outer->addWidget(table, 1);
@@ -2760,13 +2761,19 @@ void MainWindow::editVariants() {
             if (table->item(row, 2)->checkState() != Qt::Checked) variant.notPlaced.insert(reference);
             const QString value = table->item(row, 3)->text().trimmed();
             if (!value.isEmpty() && value != table->item(row, 1)->text()) variant.values[reference] = value.toStdString();
-            // The part number of the variant; other fields a variant holds (set over MCP) are left as they are.
+            // The part number of the variant, and the other fields that differ in it: "manufacturer=TDK; lcsc=C1234".
+            std::map<std::string, std::string> fields;
             const QString number = table->item(row, 4)->text().trimmed();
-            if (!number.isEmpty()) {
-                variant.fields[reference]["mpn"] = number.toStdString();
-            } else if (variant.fields.count(reference)) {
-                variant.fields[reference].erase("mpn");
-                if (variant.fields[reference].empty()) variant.fields.erase(reference);
+            if (!number.isEmpty()) fields["mpn"] = number.toStdString();
+            for (const QString& entry : table->item(row, 5)->text().split(QLatin1Char(';'), Qt::SkipEmptyParts)) {
+                const qsizetype equals = entry.indexOf(QLatin1Char('='));
+                const QString name = equals > 0 ? entry.left(equals).trimmed() : QString();
+                if (!name.isEmpty() && name != QLatin1String("mpn")) fields[name.toStdString()] = entry.mid(equals + 1).trimmed().toStdString();
+            }
+            if (fields.empty()) {
+                variant.fields.erase(reference);
+            } else {
+                variant.fields[reference] = fields;
             }
         }
     };
@@ -2798,6 +2805,13 @@ void MainWindow::editVariants() {
             const auto fields = variant.fields.find(footprint.reference);
             const bool numbered = fields != variant.fields.end() && fields->second.count("mpn");
             table->setItem(row, 4, new QTableWidgetItem(numbered ? QString::fromStdString(fields->second.at("mpn")) : QString()));
+            QStringList others;
+            if (fields != variant.fields.end()) {
+                for (const auto& [name, content] : fields->second) {
+                    if (name != "mpn") others << QString::fromStdString(name) + QLatin1Char('=') + QString::fromStdString(content);
+                }
+            }
+            table->setItem(row, 5, new QTableWidgetItem(others.join(QStringLiteral("; "))));
         }
         filling = false;
     };
