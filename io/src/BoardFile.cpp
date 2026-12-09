@@ -1159,6 +1159,27 @@ std::vector<Footprint> readLibrary(const std::string& text) {
     }
 }
 
+void readLibraryParts(const std::string& text, std::vector<Footprint>& footprints, std::vector<SymbolDef>& symbols) {
+    try {
+        const json j = json::parse(text);
+        if (j.value("format", "") != "ctrlboard-library") {
+            throw std::runtime_error("This is not a ctrlBOARD library file");
+        }
+        ModelTable table;
+        table.read(j);
+        if (const auto found = j.find("footprints"); found != j.end() && found->is_array()) {
+            footprints.reserve(found->size());
+            for (const json& footprint : *found) footprints.push_back(footprintFrom(footprint, nullptr, &table));
+        }
+        if (const auto found = j.find("symbols"); found != j.end() && found->is_array()) {
+            symbols.reserve(found->size());
+            for (const json& symbol : *found) symbols.push_back(symbolDefFrom(symbol));
+        }
+    } catch (const json::exception& error) {
+        throw std::runtime_error(std::string("The library file is damaged: ") + error.what());
+    }
+}
+
 std::vector<SymbolDef> readLibrarySymbols(const std::string& text) {
     try {
         const json j = json::parse(text);
