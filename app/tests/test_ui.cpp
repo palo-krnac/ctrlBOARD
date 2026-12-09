@@ -307,6 +307,61 @@ private slots:
         QCOMPARE(session.board.ruleAreas.size(), std::size_t{1});
     }
 
+    void linesFramesCirclesAndDimensionsAreDrawnOnALayerWithTheMouse() {
+        ctrlboard::mcp::Session session;
+        session.board = sample();
+        BoardView view(session);
+        view.resize(900, 600);
+        view.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&view));
+        view.activateWindow();
+        view.setFocus();
+        Board& board = session.board;
+        const std::size_t before = board.drawings.size();
+        view.setDrawing(BoardView::DrawKind::Rect, DrawLayer::Drawings, false);
+        view.setTool(BoardView::Tool::Draw);
+        QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at(view, 12, 2));
+        QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at(view, 18, 5));
+        QCOMPARE(board.drawings.size(), before + 1);
+        QCOMPARE(board.drawings.back().kind, FootprintGraphic::Kind::Polygon);
+        QCOMPARE(board.drawings.back().points.size(), std::size_t{4});
+        QCOMPARE(board.drawings.back().layer, DrawLayer::Drawings);
+
+        view.setTool(BoardView::Tool::Select);
+        view.setDrawing(BoardView::DrawKind::Circle, DrawLayer::Silkscreen, false);
+        view.setTool(BoardView::Tool::Draw);
+        QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at(view, 12, 15));
+        QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at(view, 14, 15));
+        QCOMPARE(board.drawings.size(), before + 2);
+        QCOMPARE(board.drawings.back().kind, FootprintGraphic::Kind::Circle);
+        QVERIFY(std::abs(board.drawings.back().radius - fromMm(2)) < fromMm(0.3));
+
+        // A broken line goes on from its end until a double-click.
+        view.setTool(BoardView::Tool::Select);
+        view.setDrawing(BoardView::DrawKind::Line, DrawLayer::Drawings, false);
+        view.setTool(BoardView::Tool::Draw);
+        QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at(view, 2, 2));
+        QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at(view, 6, 2));
+        QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at(view, 6, 6));
+        QCOMPARE(board.drawings.size(), before + 4);
+        QCOMPARE(board.drawings.back().a, board.drawings[board.drawings.size() - 2].b);
+
+        // A dimension: two points and the place of its line; it is several drawings with a number.
+        view.setTool(BoardView::Tool::Select);
+        view.setDrawing(BoardView::DrawKind::Dimension, DrawLayer::Drawings, false);
+        view.setTool(BoardView::Tool::Draw);
+        const std::size_t plain = board.drawings.size();
+        QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at(view, 2, 10));
+        QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at(view, 12, 10));
+        QCOMPARE(board.drawings.size(), plain);
+        QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at(view, 7, 13));
+        QVERIFY(board.drawings.size() > plain + 2);
+        QVERIFY(std::any_of(board.drawings.begin() + static_cast<std::ptrdiff_t>(plain), board.drawings.end(),
+                            [](const FootprintGraphic& g) { return g.kind == FootprintGraphic::Kind::Text; }));
+        QVERIFY(session.undo());
+        QCOMPARE(board.drawings.size(), plain);
+    }
+
     void aKeepoutAreaIsDrawnCornerByCornerAndDeletedOnItsOwn() {
         ctrlboard::mcp::Session session;
         session.board = sample();
