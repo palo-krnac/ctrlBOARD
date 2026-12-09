@@ -745,6 +745,7 @@ std::string writeBoard(const Board& board) {
     }
     if (board.rules.maskExpansion != fromMm(0.05)) j["rules"]["mask_expansion"] = board.rules.maskExpansion;
     if (board.rules.pasteShrink != 0) j["rules"]["paste_shrink"] = board.rules.pasteShrink;
+    if (board.rules.maskBridge != fromMm(0.1)) j["rules"]["mask_bridge"] = board.rules.maskBridge;
     if (!board.rules.excluded.empty()) {
         j["rules"]["excluded"] = json::array();
         for (const Rules::Excluded& excluded : board.rules.excluded) {
@@ -902,6 +903,7 @@ Board readBoard(const std::string& text) {
             }
             rules.maskExpansion = r.value("mask_expansion", rules.maskExpansion);
             rules.pasteShrink = r.value("paste_shrink", Coord{0});
+            rules.maskBridge = r.value("mask_bridge", rules.maskBridge);
             for (const json& entry : r.value("excluded", json::array())) {
                 if (entry.contains("type") && entry.contains("at")) rules.excluded.push_back({entry["type"].get<std::string>(), toPoint(entry["at"])});
             }

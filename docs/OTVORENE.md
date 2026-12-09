@@ -68,7 +68,7 @@ Stav k 9. 12. 2026.
 
 | Značka | Veľ. | Čo treba |
 | --- | --- | --- |
-| C-03 | S | Kontrola masky a pasty (mostíky masky, pasta mimo plôšky). |
+| C-03 | M | Kontrola pasty (pasta bez plôšky, pomer plochy otvoru šablóny); mostíky masky sa už kontrolujú. |
 | C-04 | M | Profily výrobcov: sú JLCPCB a PCBWay (bezpečné hodnoty pre 1 oz meď); ďalší výrobcovia, hrubšia meď a profily podľa počtu vrstiev. |
 | C-05 | M | Kontrola kusovníka: okrem chýbajúceho MPN aj výrobca, dodávateľ a rovnaké MPN pri rôznych hodnotách. Kontrola MPN je predvolene vypnutá. |
 

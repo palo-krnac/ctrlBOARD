@@ -276,6 +276,7 @@ const std::vector<CheckType>& checkTypes() {
         {"dangling_track", "A track ends on nothing", Severity::Warning},
         {"keepout", "A track or via is in an area where copper is not allowed", Severity::Error},
         {"diff_pair_skew", "The two nets of a differential pair differ too much in length", Severity::Warning},
+        {"mask_bridge", "The strip of solder mask between two pads is thinner than the maker can leave", Severity::Warning},
         {"missing_mpn", "A part that is placed has no manufacturer part number (field mpn)", Severity::Ignore},
     };
     return types;
@@ -662,6 +663,28 @@ Report check(const core::Board& board) {
                 " is not connected to " + to.reference + "." + to.pads[wire.toPad].name,
             wire.from, -1, 0, 0);
         ++report.unconnected;
+    }
+
+    // The solder mask between pads of different nets: a strip thinner than the maker can leave falls
+    // away, and solder may run from one pad to the next.
+    if (rules.maskBridge > 0 && severityOf(board, "mask_bridge") != core::Severity::Ignore) {
+        const double grown = 2 * static_cast<double>(rules.maskExpansion), least = static_cast<double>(rules.maskBridge);
+        for (std::size_t i = 0; i < items.size(); ++i) {
+            if (items[i].kind != CopperItem::Kind::Pad) continue;
+            const Vec2 lowA = items[i].shape.min(), highA = items[i].shape.max();
+            for (std::size_t j = i + 1; j < items.size(); ++j) {
+                if (items[j].kind != CopperItem::Kind::Pad || items[i].net == items[j].net || !items[i].sharesLayer(items[j])) continue;
+                const Vec2 lowB = items[j].shape.min(), highB = items[j].shape.max();
+                if (lowB.x - highA.x > grown + least || lowA.x - highB.x > grown + least || lowB.y - highA.y > grown + least || lowA.y - highB.y > grown + least) continue;
+                const double strip = core::distance(items[i].shape, items[j].shape) - grown;
+                if (strip + kTolerance < least) {
+                    const Point a = centreOf(items[i].shape), b = centreOf(items[j].shape);
+                    add("mask_bridge", "the solder mask between " + core::describe(board, items[i]) + " and " + core::describe(board, items[j]) + " is " +
+                        mm(std::max(0.0, strip)) + " wide, the maker leaves " + mm(least) + " at least",
+                        {(a.x + b.x) / 2, (a.y + b.y) / 2}, items[i].layer >= 0 ? items[i].layer : items[j].layer, std::max(0.0, strip) / 1e6, least / 1e6);
+                }
+            }
+        }
     }
 
     // Parts to be placed without a manufacturer part number: the bill of materials cannot be ordered from.

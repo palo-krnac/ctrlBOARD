@@ -149,6 +149,31 @@ TEST_CASE("What the manufacturer cannot drill is reported") {
     REQUIRE(count(report, "via_drill") == 0);
 }
 
+TEST_CASE("A strip of solder mask too thin to stay is found") {
+    Board board;
+    board.setRectangularOutline(fromMm(30), fromMm(20));
+    // Two pads 0.9 mm wide, 1.1 mm from middle to middle: 0.2 mm of copper gap, 0.1 mm of mask with 0.05 mm expansion.
+    Footprint part = test::chip("U1", 10, 10);
+    part.pads[0].offset = {-fromMm(0.55), 0};
+    part.pads[1].offset = {fromMm(0.55), 0};
+    part.pads[0].width = part.pads[1].width = fromMm(0.9);
+    board.footprints = {part};
+    test::connect(board, "A", "U1", "1");
+    test::connect(board, "B", "U1", "2");
+    board.rules.clearance = fromMm(0.1);
+    REQUIRE(count(drc::check(board), "mask_bridge") == 0);
+    board.rules.maskExpansion = fromMm(0.075);  // openings larger: 0.05 mm of mask left
+    const drc::Report report = drc::check(board);
+    REQUIRE(count(report, "mask_bridge") == 1);
+    REQUIRE(report.errors() == 0);  // a warning
+    board.rules.maskBridge = 0;     // not checked
+    REQUIRE(count(drc::check(board), "mask_bridge") == 0);
+    // Pads of one net may share an opening.
+    board.rules.maskBridge = fromMm(0.1);
+    board.footprints[0].pads[1].net = board.footprints[0].pads[0].net;
+    REQUIRE(count(drc::check(board), "mask_bridge") == 0);
+}
+
 TEST_CASE("Parts in each other's room, silkscreen over pads and loose track ends") {
     const auto withCourtyard = [](Footprint footprint) {
         // A courtyard 3.2 x 1.6 mm around the part, and a silkscreen line above it.
@@ -276,7 +301,7 @@ TEST_CASE("Parts in each other's room, silkscreen over pads and loose track ends
     REQUIRE(count(report, "dangling_track") == 1);
     board.tracks[0].b = {fromMm(9.2), fromMm(7)};
     REQUIRE(count(drc::check(board), "dangling_track") == 0);
-    REQUIRE(drc::checkTypes().size() == 18);
+    REQUIRE(drc::checkTypes().size() == 19);
 }
 
 TEST_CASE("A pad beside a hole of its own footprint is the footprint's matter") {
