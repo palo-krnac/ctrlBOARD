@@ -4,6 +4,8 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ## Nevydané
 
+- Editor knižnice: tabuľka plôšok má stĺpce pre vlastnú masku, pastu, „bez pasty“ a pre rohy plôšky
+  v tvare mnohouholníka (V-06, D-01).
 - Autorouter je asi o tretinu rýchlejší (doska S3: 50 s → 35 s, výsledok rovnaký) (R-12, časť).
 - Rozliata meď má hladký okraj: konce pásov výplne sa hľadajú jemnejšie než raster (predtým zúbky do
   polovice najužšej šírky medi) (D-13).

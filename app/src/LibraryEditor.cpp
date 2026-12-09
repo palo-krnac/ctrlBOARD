@@ -482,9 +482,13 @@ void LibraryEditor::setKind(Kind kind) {
         m_graphics->setItemDelegateForColumn(6, new ChoiceDelegate(yesNo(), m_graphics));
         m_graphics->horizontalHeader()->setSectionResizeMode(QHeaderView::ResizeToContents);
     } else {
-        m_rows->setColumnCount(10);
+        m_rows->setColumnCount(14);
         m_rows->setHorizontalHeaderLabels({tr("Pad"), tr("Type"), tr("Shape"), QStringLiteral("X"), QStringLiteral("Y"), tr("Width"), tr("Height"),
-                                           tr("Rotation"), tr("Drill"), tr("Corners %")});
+                                           tr("Rotation"), tr("Drill"), tr("Corners %"), tr("Mask +"), tr("Paste -"), tr("No paste"), tr("Outline of a polygon")});
+        m_rows->horizontalHeaderItem(10)->setToolTip(tr("Mask opening larger than this pad by, mm; empty = as the footprint or the board says"));
+        m_rows->horizontalHeaderItem(11)->setToolTip(tr("Paste opening smaller than this pad by, mm; empty = as the footprint or the board says"));
+        m_rows->horizontalHeaderItem(12)->setToolTip(tr("Anything written here: the pad gets no opening in the paste stencil"));
+        m_rows->horizontalHeaderItem(13)->setToolTip(tr("Polygon pads: the corners around the middle of the pad in mm, as x y; x y; x y"));
         m_rows->setItemDelegateForColumn(1, new ChoiceDelegate(padTypes(), m_rows));
         m_rows->setItemDelegateForColumn(2, new ChoiceDelegate(padShapes(), m_rows));
         m_rows->setItemDelegateForColumn(4, new QStyledItemDelegate(m_rows));
@@ -777,6 +781,14 @@ void LibraryEditor::fillRows() {
             put(row, 7, QString::number(pad.rotation));
             put(row, 8, mmText(pad.drill));
             put(row, 9, pad.shape == PadShape::RoundRect ? QString::number(pad.cornerRatio * 100, 'g', 4) : QString());
+            put(row, 10, pad.maskExpansion ? mmText(*pad.maskExpansion) : QString());
+            put(row, 11, pad.pasteShrink ? mmText(*pad.pasteShrink) : QString());
+            put(row, 12, pad.noPaste ? tr("yes") : QString());
+            QStringList corners;
+            if (pad.shape == PadShape::Polygon) {
+                for (Point p : pad.outline) corners << mmText(p.x) + QLatin1Char(' ') + mmText(p.y);
+            }
+            put(row, 13, corners.join(QStringLiteral("; ")));
         }
     } else {
         m_rows->setRowCount(static_cast<int>(m_symbol.pins.size()));
@@ -891,6 +903,36 @@ void LibraryEditor::readTables() {
             pad.height = std::max<Coord>(0, mmValue(m_rows, row, 6));
             pad.rotation = cell(m_rows, row, 7).replace(',', '.').toDouble();
             pad.drill = std::max<Coord>(0, mmValue(m_rows, row, 8));
+            // The openings of this pad alone: an empty cell leaves them to the footprint and the board.
+            const auto own = [&](int column) -> std::optional<Coord> {
+                const QString text = cell(m_rows, row, column).replace(',', '.').trimmed();
+                bool fine = false;
+                const double millimetres = text.toDouble(&fine);
+                return fine && millimetres >= 0 ? std::optional<Coord>(fromMm(millimetres)) : std::nullopt;
+            };
+            pad.maskExpansion = own(10);
+            pad.pasteShrink = own(11);
+            pad.noPaste = !cell(m_rows, row, 12).trimmed().isEmpty();
+            // The corners of a polygon as the table has them, when they are three or more good pairs.
+            if (pad.shape == PadShape::Polygon) {
+                std::vector<Point> outline;
+                bool good = true;
+                for (const QString& pair : cell(m_rows, row, 13).split(QLatin1Char(';'), Qt::SkipEmptyParts)) {
+                    const QStringList numbers = pair.simplified().replace(',', '.').split(QLatin1Char(' '), Qt::SkipEmptyParts);
+                    bool xFine = false, yFine = false;
+                    const double x = numbers.value(0).toDouble(&xFine), y = numbers.value(1).toDouble(&yFine);
+                    good = good && numbers.size() == 2 && xFine && yFine;
+                    if (good) outline.push_back({fromMm(x), fromMm(y)});
+                }
+                if (good && outline.size() >= 3 && outline != pad.outline) {
+                    pad.outline = outline;
+                    // Width and height are the box around the corners.
+                    Coord left = outline[0].x, right = left, bottom = outline[0].y, top = bottom;
+                    for (Point p : outline) left = std::min(left, p.x), right = std::max(right, p.x), bottom = std::min(bottom, p.y), top = std::max(top, p.y);
+                    pad.width = 2 * std::max(std::abs(left), std::abs(right));
+                    pad.height = 2 * std::max(std::abs(bottom), std::abs(top));
+                }
+            }
         }
         // The drawings: what the table does not show of one (the corners of a polygon, a filled circle) stays.
         m_footprint.graphics.resize(static_cast<std::size_t>(m_graphics->rowCount()));

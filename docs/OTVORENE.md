@@ -32,11 +32,11 @@ Stav k 9. 12. 2026.
 
 | Značka | Veľ. | Čo treba |
 | --- | --- | --- |
-| D-01 | M | Plôška mnohouholník: rohy sa dajú zadať cez MCP a import, v editore knižnice sa nedajú upravovať myšou ani v tabuľke; vlastný tvar z KiCadu zložený z viacerých prvkov sa prevezme ako jeho najväčší mnohouholník; vydutá plôška sa v 3D vyplní nepresne. |
+| D-01 | M | Plôška mnohouholník: rohy sa píšu v tabuľke editora knižnice, myšou sa ťahať nedajú; vlastný tvar z KiCadu zložený z viacerých prvkov sa prevezme ako jeho najväčší mnohouholník; vydutá plôška sa v 3D vyplní nepresne. |
 | D-04 | M | Výrez v doske: chýba v exporte STEP dosky; rohy nakresleného výrezu sa nedajú upravovať (len zmazať a nakresliť znova). |
 | D-05 | M | Kresby a texty dosky: oblúk a ľubovoľný mnohouholník myšou (je čiara, rám, kruh a kóta); hrúbka čiary sa volí až vo vlastnostiach; písmo iné než čiarové. |
 | D-06 | M | Kontrola textov púzdier cez plôšky (`silk_text_over_pad`) je predvolene vypnutá a berie čiary písma, nie hrúbku podľa výrobcu; texty sa samy neodsúvajú. |
-| D-07 | M | Zakázaná oblasť pre súčiastky sa pri ťahaní súčiastky nezvýrazní a automatické rozmiestnenie ju nepozná (kontrola pravidiel áno); rohy sa v okne vlastností zadávajú číslami, myšou sa ťahať nedajú. |
+| D-07 | M | Zakázaná oblasť pre súčiastky sa pri ťahaní súčiastky nezvýrazní (kontrola pravidiel a automatické rozmiestnenie ju poznajú); rohy sa v okne vlastností zadávajú číslami, myšou sa ťahať nedajú. |
 | D-09 | V | Skladba vrstiev (stackup), slepé, vnorené a mikro prekovy; prekov má jeden rozmer z pravidiel. |
 | D-10 | S | Oblasti s vlastnými pravidlami: autorouter a rozliata meď dodržia širší odstup oblasti, užší nevyužijú; rohy sa po nakreslení nedajú upravovať; vlastné pravidlá textom. |
 | D-11 | M | Skupiny: sú pre súčiastky a pre kresby dosky; spoje, prekovy a oblasti do skupiny nejdú a skupina v skupine nie je. Zamknutý spoj sa v okne líši len farbou výberu. |
@@ -89,7 +89,7 @@ Stav k 9. 12. 2026.
 | V-02 | S | Kusovník: ceny a dostupnosť od dodávateľov. |
 | V-03 | M | Tabuľka otočení podľa púzdra: hotové tabuľky pre JLCPCB a iných nie sú, riadky si píše používateľ. |
 | V-04 | S | Panel (viac dosiek na jednom prírezu); priamy formát pre vlastný softvér osadzovacieho automatu. |
-| V-06 | M | Maska a pasta pre jednotlivú plôšku sa nastavujú len cez MCP a v súbore (pre púzdro aj v okne vlastností); v editore knižnice chýbajú; 3D a plátno otvory masky nekreslia. |
+| V-06 | M | Maska a pasta pre jednotlivú plôšku: plátno dosky a 3D otvory masky a pasty nekreslia, vidno ich len v Gerberoch. |
 | V-07 | S | IPC-2581, ODB++, DXF. |
 | V-08 | S | Prehliadač Gerberov; kalkulačky (šírka spoja, impedancia). |
 
