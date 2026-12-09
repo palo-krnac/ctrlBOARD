@@ -830,5 +830,21 @@
  "Horizontal tracks": "Vodorovné spoje",
  "Vertical tracks": "Zvislé spoje",
  "Power (signals only when there is no other way)": "Napájanie (signály len keď to inak nejde)",
- "The autorouter keeps to this: a track against the direction of its layer costs double,\nso the layers cross each other and block each other less.": "Autorouter sa toho drží: spoj proti smeru svojej vrstvy stojí dvojnásobok,\ntakže sa vrstvy krížia a navzájom si menej prekážajú."
+ "The autorouter keeps to this: a track against the direction of its layer costs double,\nso the layers cross each other and block each other less.": "Autorouter sa toho drží: spoj proti smeru svojej vrstvy stojí dvojnásobok,\ntakže sa vrstvy krížia a navzájom si menej prekážajú.",
+ "Enclosure": "Krabička",
+ "Openings": "Otvory",
+ "Left wall": "Ľavá stena",
+ "Right wall": "Pravá stena",
+ "Near wall": "Predná stena",
+ "Far wall": "Zadná stena",
+ "Lid": "Veko",
+ "Where": "Kde",
+ "Along (mm)": "Pozdĺž (mm)",
+ "Up (mm)": "Hore (mm)",
+ "Width (mm)": "Šírka (mm)",
+ "Height (mm)": "Výška (mm)",
+ "Add an Opening": "Pridať otvor",
+ "Remove the Opening": "Odobrať otvor",
+ "Along: the middle of the opening from the middle of the wall. Up: its middle above the floor.\nOn the lid, along is X and up is Y from the middle of the lid.": "Pozdĺž: stred otvoru od stredu steny. Hore: jeho stred nad dnom.\nNa veku je pozdĺž X a hore Y od stredu veka.",
+ "Only an enclosure has properties of its own; the rest is in the panel on the right.": "Vlastné okno vlastností má len krabička; ostatné je v paneli vpravo."
 }
