@@ -87,7 +87,7 @@ Stav k 9. 12. 2026.
 | V-03 | M | Tabuľka otočení podľa púzdra: hotové tabuľky pre JLCPCB a iných nie sú, riadky si píše používateľ. |
 | V-04 | S | Panel: je pre obdĺžnikovú dosku s drážkami V-cut (Súbor → Vytvoriť panel, MCP `board_panel`), súčiastky si v kópiách nechávajú označenie. Chýba: panel s frézovanými mostíkmi (pre dosky iného tvaru), značky a otvory v okrajových pásoch, rôzne dosky na jednom paneli; priamy formát pre vlastný softvér osadzovacieho automatu. |
 | V-07 | S | IPC-2581, ODB++. DXF export je (obrys, výrezy, otvory, kresby; Súbor → Export DXF, MCP `export_dxf`) – overený len rozborom súboru, v CAD programe ho treba otvoriť; import DXF (obrys dosky z výkresu) chýba. |
-| V-08 | S | Kalkulačky: sú šírka spoja podľa prúdu (IPC-2221) a impedancia (microstrip, stripline, pár) v ponuke Doska. Zostáva: prehliadač Gerberov, prúd prekovu, koplanárne vedenie a prevzatie hrúbok zo zloženia dosky. |
+| V-08 | S | Prehliadač Gerberov je (Súbor → Prehliadač Gerberov: súbory tejto dosky alebo ľubovoľné Gerber a vŕtacie súbory); makrá clôn cudzích súborov nevie, meranie v ňom chýba. Kalkulačky: chýba prúd prekovu, koplanárne vedenie a prevzatie hrúbok zo zloženia dosky. |
 
 ## 3D
 

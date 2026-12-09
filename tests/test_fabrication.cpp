@@ -13,6 +13,7 @@
 #include "ctrlboard/io/KicadImport.h"
 #include "ctrlboard/io/Outputs.h"
 #include "ctrlboard/io/Specctra.h"
+#include "ctrlboard/io/GerberView.h"
 #include "helpers.h"
 
 using namespace ctrlboard::core;
@@ -448,4 +449,62 @@ TEST_CASE("The board goes out to another autorouter as a Specctra design and its
     CHECK(board.vias[0].position == Point{fromMm(15), fromMm(12)});
     CHECK(board.vias[0].net == board.findNet("SIG"));
     CHECK_THROWS(io::applySpecctraSession(board, "(pcb x)"));
+}
+
+TEST_CASE("The manufacturing files read back show what was written") {
+    Board board;
+    board.setRectangularOutline(fromMm(30), fromMm(20));
+    board.footprints = {test::chip("R1", 10, 10)};
+    test::connect(board, "A", "R1", "1");
+    const int a = board.findNet("A");
+    board.tracks.push_back({a, 0, {fromMm(10.8), fromMm(10)}, {fromMm(20), fromMm(10)}, fromMm(0.25)});
+    board.vias.push_back({a, {fromMm(20), fromMm(10)}, fromMm(0.6), fromMm(0.3)});
+    const std::map<std::string, std::string> files = io::fabricationFiles(board, "b");
+    int copper = 0, drills = 0;
+    for (const auto& [name, text] : files) {
+        if (name.size() > 4 && name.compare(name.size() - 4, 4, ".csv") == 0) continue;
+        if (io::looksLikeDrill(text)) {
+            const io::GerberImage holes = io::readDrill(text);
+            CHECK(holes.notUnderstood == 0);
+            for (const io::GerberImage::Flash& hole : holes.flashes) {
+                ++drills;
+                CHECK(hole.at == Point{fromMm(20), fromMm(10)});
+                CHECK(hole.width == fromMm(0.3));
+            }
+        } else if (text.find("%FSLAX") != std::string::npos) {
+            const io::GerberImage image = io::readGerber(text);
+            INFO(name);
+            CHECK(image.notUnderstood == 0);
+            if (name.find("F_Cu") != std::string::npos) {
+                ++copper;
+                // The track as one stroke of its width, the two pads and the via as flashes.
+                REQUIRE(image.strokes.size() == 1);
+                CHECK(image.strokes[0].a == Point{fromMm(10.8), fromMm(10)});
+                CHECK(image.strokes[0].width == fromMm(0.25));
+                CHECK(image.flashes.size() + image.regions.size() >= 3);
+                CHECK(image.max.x == fromMm(20.3));
+            }
+            if (name.find("Edge_Cuts") != std::string::npos) {
+                CHECK(image.min.x <= 0);
+                CHECK(image.max.x >= fromMm(30));
+                CHECK(image.max.y >= fromMm(20));
+            }
+        }
+    }
+    CHECK(copper == 1);
+    CHECK(drills == 1);
+
+    // What our own files do not use: inches, arcs, clear polarity, an aperture macro.
+    const io::GerberImage other = io::readGerber("%FSLAX24Y24*%\n%MOIN*%\n%AMX*1,1,0.01,0,0*%\n%ADD10C,0.01*%\n%ADD11O,0.02X0.04*%\n"
+                                                 "D10*\nX10000Y0D02*\nG75*\nG03X0Y10000I-10000J0D01*\nG01*\n%LPC*%\nD11*\nX5000Y5000D03*\nM02*\n");
+    CHECK(other.notUnderstood == 1);  // the macro
+    CHECK(other.strokes.size() >= 10);  // a quarter of a circle in chords
+    CHECK(other.strokes.back().b == Point{0, fromMm(25.4)});
+    for (const io::GerberImage::Stroke& chord : other.strokes) {
+        CHECK(std::abs(std::hypot(static_cast<double>(chord.b.x), static_cast<double>(chord.b.y)) - 25.4e6) < 10);
+    }
+    REQUIRE(other.flashes.size() == 1);
+    CHECK(other.flashes[0].clear);
+    CHECK(other.flashes[0].kind == io::GerberImage::Flash::Kind::Obround);
+    CHECK(other.flashes[0].height == fromMm(1.016));
 }

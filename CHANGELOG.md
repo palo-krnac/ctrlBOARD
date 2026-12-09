@@ -4,6 +4,8 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ## Nevydané
 
+- Prehliadač Gerberov (Súbor → Prehliadač Gerberov): výrobné súbory tejto dosky tak, ako sa práve zapíšu,
+  prečítané späť a nakreslené po vrstvách cez seba; vie otvoriť aj cudzie Gerber (RS-274X) a vŕtacie súbory (V-08, časť).
 - Externý autorouter (napr. FreeRouting): Súbor → Export pre externý router (Specctra DSN) a Import spojov
   z externého routera (SES); MCP `export_dsn`, `import_ses`. Siete s rozliatou meďou ostávajú na dokončenie
   v programe (R-14, časť).
