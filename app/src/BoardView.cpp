@@ -213,10 +213,13 @@ void BoardView::setTool(Tool tool) {
         set3d(true);  // dimensions live in the 3D view
     }
     m_tool = tool;
+    m_keepoutCorners.clear();
     m_dimensionStarted = false;
     setCursor(tool == Tool::Select ? Qt::ArrowCursor : Qt::CrossCursor);
     emit toolChanged();
     emit hint(tool == Tool::Route       ? tr("Track: click a pad, a via or the end of a track to start. V places a via, Esc ends.")
+              : tool == Tool::Keepout   ? tr("Keepout area: click each corner; a double-click or Enter closes it, Backspace takes a corner back, Esc ends. "
+                                             "It keeps copper out on every layer.")
               : tool == Tool::Dimension ? tr("Dimension: click the first thing (a part, the enclosure or the board) near the edge to measure from. "
                                              "Hold Shift for a height.")
                                         : QString());
@@ -421,6 +424,7 @@ void BoardView::boardChanged() {
                       : m_selection.kind == Selection::Kind::Via     ? static_cast<int>(board.vias.size())
                       : m_selection.kind == Selection::Kind::Part    ? static_cast<int>(board.parts.size())
                       : m_selection.kind == Selection::Kind::Dimension ? static_cast<int>(board.dimensions.size())
+                      : m_selection.kind == Selection::Kind::Keepout ? static_cast<int>(board.keepouts.size())
                                                                      : 0;
     m_sceneStale = m_frameStale = true;
     const std::size_t before = m_group.size();
@@ -491,6 +495,15 @@ BoardView::Selection BoardView::hit(Point point) const {
     for (std::size_t f = 0; f < board.footprints.size(); ++f) {
         if (padBox(board.footprints[f]).contains(QPointF(p.x, p.y))) {
             return {Selection::Kind::Footprint, static_cast<int>(f)};
+        }
+    }
+    // A keepout area is taken by its edge, so that what lies inside it can still be picked.
+    for (std::size_t k = 0; k < board.keepouts.size(); ++k) {
+        const std::vector<Point>& outline = board.keepouts[k].outline;
+        for (std::size_t i = 0; i < outline.size(); ++i) {
+            if (pointSegmentDistance(p, toVec(outline[i]), toVec(outline[(i + 1) % outline.size()])) <= reach) {
+                return {Selection::Kind::Keepout, static_cast<int>(k)};
+            }
         }
     }
     return {};
@@ -611,6 +624,14 @@ void BoardView::mousePressEvent(QMouseEvent* event) {
         routeClick(point);
         return;
     }
+    if (m_tool == Tool::Keepout) {
+        const Point corner = snapped(point);
+        if (m_keepoutCorners.empty() || !(m_keepoutCorners.back() == corner)) {
+            m_keepoutCorners.push_back(corner);
+        }
+        update();
+        return;
+    }
     const Selection under = hit(point);
     const bool shift = event->modifiers().testFlag(Qt::ShiftModifier);
     if (under.kind == Selection::Kind::None) {
@@ -664,6 +685,9 @@ void BoardView::mouseMoveEvent(QMouseEvent* event) {
     }
     m_cursor = toBoard(event->position());
     emit cursorMoved(toMm(m_cursor.x), toMm(m_cursor.y));
+    if (m_tool == Tool::Keepout && !m_keepoutCorners.empty()) {
+        update();
+    }
     if (m_panning) {
         const QPoint delta = event->pos() - m_panFrom;
         m_panFrom = event->pos();
@@ -760,13 +784,44 @@ void BoardView::mouseDoubleClickEvent(QMouseEvent* event) {
         routeFinish();
         return;
     }
+    if (event->button() == Qt::LeftButton && m_tool == Tool::Keepout) {
+        keepoutFinish();
+        return;
+    }
     if (event->button() == Qt::LeftButton && m_tool == Tool::Select && selection().kind != Selection::Kind::None) {
         m_dragging = false;
         emit itemActivated();
     }
 }
 
+// The corners clicked so far become a keepout area on every layer, when they are at least three.
+void BoardView::keepoutFinish() {
+    if (m_keepoutCorners.size() >= 3) {
+        m_session.checkpoint();
+        Board& board = m_session.board;
+        board.keepouts.push_back({-1, m_keepoutCorners});
+        if (!board.zones.empty()) {
+            fillZones(board);
+        }
+        m_selection = {Selection::Kind::Keepout, static_cast<int>(board.keepouts.size()) - 1};
+        m_group.clear();
+        emit selectionChanged();
+        finishEdit();
+    }
+    m_keepoutCorners.clear();
+    update();
+}
+
 void BoardView::keyPressEvent(QKeyEvent* event) {
+    if (m_tool == Tool::Keepout && (event->key() == Qt::Key_Return || event->key() == Qt::Key_Enter)) {
+        keepoutFinish();
+        return;
+    }
+    if (m_tool == Tool::Keepout && event->key() == Qt::Key_Backspace && !m_keepoutCorners.empty()) {
+        m_keepoutCorners.pop_back();
+        update();
+        return;
+    }
     if (event->key() == Qt::Key_Escape) {
         if (m_routing) {
             routeFinish();
@@ -842,6 +897,11 @@ void BoardView::deleteSelected() {
             if (!board.footprints[index].locked) {
                 board.footprints.erase(board.footprints.begin() + index);
             }
+        }
+    } else if (m_selection.kind == Selection::Kind::Keepout) {
+        board.keepouts.erase(board.keepouts.begin() + m_selection.index);
+        if (!board.zones.empty()) {
+            fillZones(board);
         }
     } else if (m_selection.kind == Selection::Kind::Track) {
         board.tracks.erase(board.tracks.begin() + m_selection.index);
@@ -1133,6 +1193,22 @@ void BoardView::paintEvent(QPaintEvent*) {
         painter.setPen(pen);
         painter.setBrush(QColor(0xe5, 0x48, 0x4d, 36));
         painter.drawPolygon(area);
+    }
+    // The selected keepout area, and the one being drawn up to the cursor.
+    if (m_selection.kind == Selection::Kind::Keepout && m_selection.index < static_cast<int>(board.keepouts.size())) {
+        QPolygonF area;
+        for (Point p : board.keepouts[m_selection.index].outline) area << mm(p);
+        painter.setPen(QPen(QColor(255, 255, 255, 220), 0, Qt::SolidLine));
+        painter.setBrush(Qt::NoBrush);
+        painter.drawPolygon(area);
+    }
+    if (m_tool == Tool::Keepout && !m_keepoutCorners.empty()) {
+        QPolygonF line;
+        for (Point p : m_keepoutCorners) line << mm(p);
+        line << mm(snapped(m_cursor));
+        painter.setPen(QPen(QColor(0xe5, 0x48, 0x4d), 0, Qt::DashLine));
+        painter.setBrush(Qt::NoBrush);
+        painter.drawPolyline(line);
     }
 
     // What is selected, outlined in white.

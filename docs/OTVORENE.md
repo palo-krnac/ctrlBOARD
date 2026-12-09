@@ -38,7 +38,7 @@ Stav k 9. 12. 2026.
 | D-04 | S | Výrezy v doske: teraz sa len nakreslia na Edge.Cuts; nevyrežú sa v kresbe, 3D, výrobe ani kontrole. |
 | D-05 | S | Kresby a texty dosky mimo puzdier kresliť a upravovať v okne (teraz sa dajú len doviezť). |
 | D-06 | M | Kontrola potlače cez plôšky nezahŕňa texty púzdier (označenia, hodnoty); výrobca ich pri plôškach orezáva. |
-| D-07 | M | Zakázané oblasti: kresliť myšou ako mnohouholník, mazať po jednej, zákaz aj pre súčiastky. |
+| D-07 | M | Zakázané oblasti: zákaz aj pre súčiastky; okno vlastností oblasti (vrstva, rohy) – nakreslená platí na všetkých vrstvách. |
 | D-09 | V | Skladba vrstiev (stackup), slepé, vnorené a mikro prekovy; prekov má jeden rozmer z pravidiel. |
 | D-10 | S | Oblasti s vlastnými pravidlami; vlastné pravidlá textom. |
 | D-11 | M | Skupiny prvkov. Zamknutý spoj sa v okne líši len farbou výberu; autorouter zamknuté spoje nikdy neodstraňoval a neodstraňuje. |

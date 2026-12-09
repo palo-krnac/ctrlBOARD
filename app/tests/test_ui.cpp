@@ -213,6 +213,49 @@ private slots:
         QCOMPARE(view.selectedFootprints().size(), std::size_t(3));
     }
 
+    void aKeepoutAreaIsDrawnCornerByCornerAndDeletedOnItsOwn() {
+        ctrlboard::mcp::Session session;
+        session.board = sample();
+        BoardView view(session);
+        view.resize(900, 600);
+        view.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&view));
+        view.activateWindow();
+        view.setFocus();
+        view.setTool(BoardView::Tool::Keepout);
+        // Two corners are no area yet.
+        QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at(view, 12, 2));
+        QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at(view, 18, 2));
+        QTest::keyClick(&view, Qt::Key_Return);
+        QVERIFY(session.board.keepouts.empty());
+        // Four corners, one taken back, Enter closes the triangle.
+        QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at(view, 12, 2));
+        QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at(view, 18, 2));
+        QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at(view, 18, 5));
+        QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at(view, 12, 5));
+        QTest::keyClick(&view, Qt::Key_Backspace);
+        QTest::keyClick(&view, Qt::Key_Return);
+        QCOMPARE(session.board.keepouts.size(), std::size_t{1});
+        QCOMPARE(session.board.keepouts[0].outline.size(), std::size_t{3});
+        QCOMPARE(session.board.keepouts[0].layer, -1);
+        QCOMPARE(view.selection().kind, BoardView::Selection::Kind::Keepout);
+        // A second one; then the first is picked by its edge and deleted alone.
+        QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at(view, 12, 15));
+        QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at(view, 18, 15));
+        QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at(view, 18, 18));
+        QTest::keyClick(&view, Qt::Key_Return);
+        QCOMPARE(session.board.keepouts.size(), std::size_t{2});
+        view.setTool(BoardView::Tool::Select);
+        QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at(view, 15, 2));
+        QCOMPARE(view.selection().kind, BoardView::Selection::Kind::Keepout);
+        QCOMPARE(view.selection().index, 0);
+        view.deleteSelected();
+        QCOMPARE(session.board.keepouts.size(), std::size_t{1});
+        QVERIFY(session.board.keepouts[0].outline[0].y > fromMm(10));
+        QVERIFY(session.undo());
+        QCOMPARE(session.board.keepouts.size(), std::size_t{2});
+    }
+
     void aTrackIsDrawnFromPadToPadWithAVia() {
         ctrlboard::mcp::Session session;
         session.board = sample();
@@ -1379,7 +1422,7 @@ private slots:
         QCOMPARE(bar->orientation(), Qt::Vertical);
         int tools = 0;
         for (QAction* action : bar->actions()) tools += action->isSeparator() ? 0 : 1;
-        QCOMPARE(tools, 18);
+        QCOMPARE(tools, 18);  // the keepout tool took the place of the keepout dialog
     }
 
     void theSheetsAreATreeOnTheLeftAndTheLayersAreOnTheRight() {
