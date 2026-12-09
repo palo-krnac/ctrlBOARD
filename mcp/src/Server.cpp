@@ -2422,6 +2422,16 @@ struct Server::Impl {
                             {"not_in_schematic", report.unknown}};
             }});
 
+        add("export_spice", {"The schematic as a SPICE netlist for ngspice or LTspice. The first letter of a reference says what the "
+                             "part is (R, C, L, D, Q, M, V, I); fields steer it: spice_model (a model name, or a source such as "
+                             "\"DC 5\"), spice_pins (order of the pin numbers), spice = skip. Ground is node 0. The program "
+                             "does not run the simulation itself.",
+            {{"path", str("File to write. Leave out to get the text back.")},
+             {"extra", str("Lines added before .end: .model, .tran, .ac ...")}},
+            {}, false, [this](const json& args) {
+                return deliver(args, "netlist", io::spiceNetlist(board.schematic, board.name, args.value("extra", std::string())));
+            }});
+
         add("render_schematic_svg", {"A picture of the schematic as SVG. Returns the SVG text, or writes it to a file.",
             {{"path", str("File to write. Leave out to get the SVG text back.")},
              {"colours", {{"type", "string"}, {"enum", {"ctrlboard", "classic"}}, {"description", "Colours of the picture. Default ctrlboard."}}},

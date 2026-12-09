@@ -541,6 +541,17 @@ void MainWindow::buildActions() {
     file->addSeparator();
     QAction* fabrication = add(file, nullptr, "file-export", QT_TR_NOOP("Fabrication Files..."), {}, [this] { exportFabrication(); });
     add(file, nullptr, "", QT_TR_NOOP("Export PDF..."), {}, [this] { exportPdf(); });
+    add(file, nullptr, "", QT_TR_NOOP("Export SPICE Netlist..."), {}, [this] {
+        const QString suggested = m_path.isEmpty() ? QString::fromStdString(m_session.board.name) : QFileInfo(m_path).completeBaseName();
+        const QString path = QFileDialog::getSaveFileName(this, tr("Export SPICE Netlist"), suggested + QStringLiteral(".cir"), tr("SPICE netlist (*.cir *.net *.sp)"));
+        if (path.isEmpty()) return;
+        try {
+            io::writeTextFile(path.toStdString(), io::spiceNetlist(m_session.board.schematic, m_session.board.name));
+            statusBar()->showMessage(tr("SPICE netlist written: %1").arg(QDir::toNativeSeparators(path)), 8000);
+        } catch (const std::exception& error) {
+            QMessageBox::warning(this, tr("Export SPICE Netlist"), QString::fromUtf8(error.what()));
+        }
+    });
     add(file, nullptr, "printer", QT_TR_NOOP("Print the Schematic..."), QKeySequence::Print, [this] {
         if (m_session.board.schematic.empty()) {
             QMessageBox::information(this, tr("Print the Schematic"), tr("The schematic is empty."));
