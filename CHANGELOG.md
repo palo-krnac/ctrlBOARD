@@ -4,6 +4,8 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ## Nevydané
 
+- Skupinová zbernica `MENO{A B D[0..3]}`: jej signály sú siete `MENO.A`, `MENO.B`, `MENO.D0`…; aliasy
+  zberníc z KiCadu sa pri importe rozpíšu na signály (S-08).
 - Doska → Kresliť na vrstvu: čiara (lomená, klik po kliku), rám, kruh a kóta sa kreslia myšou na zvolenú
   vrstvu; kóta dvoma bodmi a miestom kótovacej čiary (D-05, D-12).
 - Schéma: kruh a oblúk sa kreslia myšou (nástroje v ľavej lište); kresba má okno vlastností (kláves E) –
