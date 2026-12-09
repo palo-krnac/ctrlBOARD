@@ -325,6 +325,26 @@ TEST_CASE("One drawing used as two sheets stays the same on both") {
     CHECK(second.symbols[1].reference == "R9");
     CHECK(count(findSchematicNets(top), "duplicate_reference") == 0);
 
+    // The pins of the boxes go together: one added to the copy appears on the first box and one added
+    // to the first on the copy, each where it stands on its own box.
+    top.boxes[1].pins.push_back({"OUT", at(50.8, 2.54)});
+    top.boxes[0].pins.push_back({"EN", at(0, 7.62)});
+    repeatSheets(top);
+    REQUIRE(top.boxes[0].pins.size() == 3);
+    REQUIRE(top.boxes[1].pins.size() == 3);
+    CHECK(top.boxes[0].pins[1].name == "EN");
+    CHECK(top.boxes[0].pins[2].at == at(0, 2.54));        // OUT, moved over to the first box
+    CHECK(top.boxes[1].pins[1].at == at(50.8, 7.62));     // EN on the copy
+    CHECK(top.boxes[1].pins[0].at == at(50.8, 5.08));     // IN stayed where it was
+    // A box under another name is followed by those that repeat it; a taken name is refused.
+    CHECK_FALSE(renameSheetBox(top, 0, "right"));
+    REQUIRE(renameSheetBox(top, 0, "channel A"));
+    CHECK(top.boxes[1].copyOf == "channel A");
+    second.symbols[0].value = "220n";
+    repeatSheets(top, {1});
+    CHECK(top.children[0].symbols[0].value == "220n");
+    REQUIRE(renameSheetBox(top, 0, "left"));
+
     // The file keeps the tie; a sheet whose head is gone is a sheet of its own.
     Board board;
     board.setRectangularOutline(fromMm(30), fromMm(20));

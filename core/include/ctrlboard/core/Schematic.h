@@ -305,6 +305,9 @@ SchConnectivity findSchematicNets(const Schematic& schematic);
 // each with its own references. `edited` is the sheet that was just changed (the boxes to go through
 // from the top); the others of its group follow it. Call after every edit of the schematic.
 void repeatSheets(Schematic& root, const std::vector<int>& edited = {});
+// Gives a box of the sheet another name; the boxes that repeat it follow the new name. False when the
+// name is empty or taken.
+bool renameSheetBox(Schematic& sheet, int box, const std::string& name);
 
 // The nets a bus name stands for: "D[0..7]" gives D0 … D7, "A[3..0]" gives A3 … A0.
 // Empty when the name is no bus name.

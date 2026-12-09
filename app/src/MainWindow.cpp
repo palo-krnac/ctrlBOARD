@@ -3607,6 +3607,23 @@ void MainWindow::editProperties() {
             case SchematicView::Selection::Kind::Text: properties::editText(this, m_session, sheet, picked.index); break;
             case SchematicView::Selection::Kind::Wire: properties::editWire(this, m_session, sheet, picked.index); break;
             case SchematicView::Selection::Kind::Drawing: properties::editSheetDrawing(this, m_session, sheet, picked.index); break;
+            case SchematicView::Selection::Kind::Sheet: {
+                // The box of a sheet: its name. The boxes that repeat it follow the new name.
+                if (picked.index < 0 || picked.index >= static_cast<int>(sheet.boxes.size())) break;
+                bool ok = false;
+                const QString name = QInputDialog::getText(this, tr("Sheet"), tr("Name of the sheet:"), QLineEdit::Normal,
+                                                           QString::fromStdString(sheet.boxes[static_cast<std::size_t>(picked.index)].name), &ok).trimmed();
+                if (!ok || name.isEmpty() || name.toStdString() == sheet.boxes[static_cast<std::size_t>(picked.index)].name) break;
+                core::Schematic tried = sheet;
+                if (!core::renameSheetBox(tried, picked.index, name.toStdString())) {
+                    statusBar()->showMessage(tr("This sheet already has a sheet of that name."), 6000);
+                    break;
+                }
+                m_session.checkpoint();
+                sheet = tried;
+                m_session.notify();
+                break;
+            }
             default: statusBar()->showMessage(tr("Select one thing to see its properties."), 4000); break;
         }
         return;

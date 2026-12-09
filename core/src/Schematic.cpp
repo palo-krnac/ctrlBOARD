@@ -678,12 +678,54 @@ void repeatAll(Schematic& sheet) {
     const std::size_t count = std::min(sheet.boxes.size(), sheet.children.size());
     for (std::size_t i = 0; i < count; ++i) {
         const int head = groupHead(sheet, static_cast<int>(i));
-        if (head != static_cast<int>(i)) repeatInto(sheet.children[static_cast<std::size_t>(head)], sheet.children[i]);
+        if (head == static_cast<int>(i)) continue;
+        repeatInto(sheet.children[static_cast<std::size_t>(head)], sheet.children[i]);
+        // The pins of the box follow the box it repeats: the same names at the same places on it.
+        // A pin that stays keeps where it was put on this box, so wires drawn to it hold. A pin added
+        // to this box goes to the first one too, and from there to all.
+        SchSheetBox& from = sheet.boxes[static_cast<std::size_t>(head)];
+        SchSheetBox& box = sheet.boxes[i];
+        for (const SheetPin& pin : box.pins) {
+            if (std::none_of(from.pins.begin(), from.pins.end(), [&](const SheetPin& own) { return own.name == pin.name; })) {
+                from.pins.push_back({pin.name, {pin.at.x - box.position.x + from.position.x, pin.at.y - box.position.y + from.position.y}});
+            }
+        }
+    }
+    for (std::size_t i = 0; i < count; ++i) {
+        const int head = groupHead(sheet, static_cast<int>(i));
+        if (head == static_cast<int>(i)) continue;
+        const SchSheetBox& from = sheet.boxes[static_cast<std::size_t>(head)];
+        SchSheetBox& box = sheet.boxes[i];
+        std::vector<SheetPin> pins;
+        for (const SheetPin& pin : from.pins) {
+            const auto had = std::find_if(box.pins.begin(), box.pins.end(), [&](const SheetPin& own) { return own.name == pin.name; });
+            pins.push_back(had != box.pins.end() ? *had : SheetPin{pin.name, {pin.at.x - from.position.x + box.position.x, pin.at.y - from.position.y + box.position.y}});
+        }
+        box.pins = pins;
+        box.width = std::max(box.width, from.width);
+        box.height = std::max(box.height, from.height);
     }
     for (Schematic& child : sheet.children) repeatAll(child);
 }
 
 }  // namespace
+
+bool renameSheetBox(Schematic& sheet, int box, const std::string& name) {
+    if (box < 0 || box >= static_cast<int>(sheet.boxes.size()) || name.empty()) return false;
+    const std::string old = sheet.boxes[static_cast<std::size_t>(box)].name;
+    if (old == name) return true;
+    for (const SchSheetBox& other : sheet.boxes) {
+        if (other.name == name) return false;
+    }
+    sheet.boxes[static_cast<std::size_t>(box)].name = name;
+    for (SchSheetBox& other : sheet.boxes) {
+        if (other.copyOf == old) other.copyOf = name;
+    }
+    if (box < static_cast<int>(sheet.children.size()) && sheet.children[static_cast<std::size_t>(box)].sheet.title == old) {
+        sheet.children[static_cast<std::size_t>(box)].sheet.title = name;
+    }
+    return true;
+}
 
 void repeatSheets(Schematic& root, const std::vector<int>& edited) {
     if (!anyRepeats(root)) {
