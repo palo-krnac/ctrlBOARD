@@ -27,7 +27,7 @@ Stav k 8. 12. 2026.
 | S-12 | M | Hľadanie: aj v ostatných poliach súčiastky (MPN, výrobca) a v púzdrach; hľadanie súčiastky na doske (Ctrl+F na doske). |
 | S-13 | M | Prenos z dosky do schémy: aj polia (MPN, výrobca) a „neosádzať“; premenovanie sa spozná len keď je jednoznačné (jediná súčiastka s tou hodnotou a púzdrom). |
 | S-17 | V | Simulácia SPICE: spustiť simulátor (ngspice) z programu, priebehy, sondy, knižnica modelov. Zatiaľ je len export netlistu (overený testom, nie simulátorom). |
-| S-18 | S | Varianty osadenia (ktoré súčiastky sa v ktorom variante osádzajú). |
+| S-18 | M | Varianty osadenia: v schéme a v 3D nevidno, čo sa vo variante neosádza; polia (MPN) sa vo variante meniť nedajú, len hodnota. |
 
 ## Doska – kreslenie a úpravy
 

@@ -299,6 +299,14 @@ struct Server::Impl {
     Board& board;
     // The sheet the sch_ tools work on: the boxes to go through from the top sheet.
     std::vector<int> sheetPath;
+    // The board as built in the variant named by the arguments, or as it is.
+    Board variantBoard(const json& args) {
+        const std::string name = args.value("variant", std::string());
+        if (!name.empty() && board.findVariant(name) < 0) {
+            throw ToolError("There is no variant '" + name + "'. See variant_list.");
+        }
+        return board.withVariant(name);
+    }
     Schematic& sch() {
         if (Schematic* sheet = board.schematic.sheetAt(sheetPath)) {
             return *sheet;
@@ -1575,8 +1583,60 @@ struct Server::Impl {
             }});
 
         add("export_bom", {"Bill of materials as CSV, equal parts grouped. Returns the text, or writes a file.",
-            {{"path", str("File to write. Leave out to get the CSV text back.")}}, {}, false,
-            [this](const json& args) { return deliver(args, "csv", io::bomCsv(board)); }});
+            {{"path", str("File to write. Leave out to get the CSV text back.")},
+             {"variant", str("Assembly variant (see variant_set). Leave out for the board as it is.")}}, {}, false,
+            [this](const json& args) { return deliver(args, "csv", io::bomCsv(variantBoard(args))); }});
+
+        add("variant_set", {"Make or change an assembly variant: the same board built with other parts. A variant names the "
+                            "parts that are not placed in it and parts with another value. export_bom and export_placement "
+                            "take 'variant'; export_fabrication writes a bill of materials and placement files for each variant.",
+            {{"name", str("Name of the variant, for example basic")},
+             {"not_placed", {{"type", "array"}, {"items", {{"type", "string"}}}, {"description", "References of the parts left out. Replaces the list the variant had."}}},
+             {"values", {{"type", "object"}, {"description", "Reference -> its value in this variant. Replaces what the variant had."}}},
+             {"remove", boolean("Remove the variant.")}},
+            {"name"}, true, [this](const json& args) {
+                const std::string name = text(args, "name");
+                if (name.empty()) throw ToolError("The name of a variant must not be empty");
+                const int found = board.findVariant(name);
+                if (args.value("remove", false)) {
+                    if (found < 0) throw ToolError("There is no variant '" + name + "'");
+                    board.variants.erase(board.variants.begin() + found);
+                    return json{{"variants", board.variants.size()}};
+                }
+                if (found < 0) board.variants.push_back({name, {}, {}});
+                Board::Variant& variant = board.variants[static_cast<std::size_t>(found < 0 ? static_cast<int>(board.variants.size()) - 1 : found)];
+                const auto known = [&](const std::string& reference) {
+                    if (board.findFootprint(reference) < 0) {
+                        if (found < 0) board.variants.pop_back();
+                        throw ToolError("There is no footprint with the reference '" + reference + "'");
+                    }
+                };
+                if (args.contains("not_placed") && args["not_placed"].is_array()) {
+                    std::set<std::string> left;
+                    for (const json& reference : args["not_placed"]) {
+                        known(reference.get<std::string>());
+                        left.insert(reference.get<std::string>());
+                    }
+                    variant.notPlaced = left;
+                }
+                if (args.contains("values") && args["values"].is_object()) {
+                    std::map<std::string, std::string> values;
+                    for (const auto& [reference, value] : args["values"].items()) {
+                        known(reference);
+                        values[reference] = value.is_string() ? value.get<std::string>() : value.dump();
+                    }
+                    variant.values = values;
+                }
+                return json{{"name", variant.name}, {"not_placed", variant.notPlaced}, {"values", variant.values}, {"variants", board.variants.size()}};
+            }});
+
+        add("variant_list", {"The assembly variants of the board.", json::object(), {}, false, [this](const json&) {
+            json list = json::array();
+            for (const Board::Variant& variant : board.variants) {
+                list.push_back({{"name", variant.name}, {"not_placed", variant.notPlaced}, {"values", variant.values}});
+            }
+            return json{{"variants", list}};
+        }});
 
         add("export_placement", {"Placement file for a pick-and-place machine. Format csv: reference, value, "
                                  "footprint, X, Y, rotation, side, both sides in one file. Format openpnp: the "
@@ -1585,9 +1645,12 @@ struct Server::Impl {
             {{"path", str("File to write. Leave out to get the text back.")},
              {"format", {{"type", "string"}, {"enum", {"csv", "openpnp"}}, {"description", "Default csv."}}},
              {"side", {{"type", "string"}, {"enum", {"front", "back"}},
-                       {"description", "Board side for the openpnp format. Default front."}}}},
+                       {"description", "Board side for the openpnp format. Default front."}}},
+             {"variant", str("Assembly variant (see variant_set). Leave out for the board as it is.")}},
             {}, false, [this](const json& args) {
                 const std::string format = text(args, "format", "csv");
+                const Board built = variantBoard(args);
+                const Board& board = built;
                 if (format == "csv") {
                     return deliver(args, "csv", io::placementCsv(board));
                 }
@@ -1620,6 +1683,18 @@ struct Server::Impl {
                 files[name + "-placement.csv"] = io::placementCsv(board);
                 files[name + "-top.pos"] = io::placementPos(board, Side::Front);
                 files[name + "-bottom.pos"] = io::placementPos(board, Side::Back);
+                // Each assembly variant gets a bill of materials and placement files of its own.
+                for (const Board::Variant& variant : board.variants) {
+                    const Board built = board.withVariant(variant.name);
+                    std::string tag = variant.name;
+                    for (char& c : tag) {
+                        if (c == '/' || c == '\\' || c == ':' || c == ' ') c = '_';
+                    }
+                    files[name + "-" + tag + "-bom.csv"] = io::bomCsv(built);
+                    files[name + "-" + tag + "-placement.csv"] = io::placementCsv(built);
+                    files[name + "-" + tag + "-top.pos"] = io::placementPos(built, Side::Front);
+                    files[name + "-" + tag + "-bottom.pos"] = io::placementPos(built, Side::Back);
+                }
 
                 const fs::path folder = text(args, "folder");
                 std::error_code error;

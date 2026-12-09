@@ -195,6 +195,32 @@ TEST_CASE("Moving a part, hand-drawn copper and the outputs for manufacturing") 
     REQUIRE(bom.find("R3,1k,R_Demo,,RC0603FR-071KL") != std::string::npos);
     REQUIRE(bom.find("R1,10k,R_Demo,,,,,,,DNP") != std::string::npos);
 
+    // An assembly variant: R3 is left out and has another value there; the board itself stays as it is.
+    const json variant = call(server, "variant_set", {{"name", "basic"}, {"not_placed", {"R3"}}, {"values", {{"R3", "2k2"}}}});
+    REQUIRE(variant["variants"] == 1);
+    callExpectingToolError(server, "variant_set", {{"name", "wrong"}, {"not_placed", {"R99"}}});
+    REQUIRE(call(server, "variant_list")["variants"].size() == 1);
+    const std::string basicBom = call(server, "export_bom", {{"variant", "basic"}})["csv"].get<std::string>();
+    REQUIRE(basicBom.find("R3,2k2,R_Demo") != std::string::npos);
+    REQUIRE(basicBom.find("R3,1k,R_Demo") == std::string::npos);
+    REQUIRE(basicBom.find("DNP") != std::string::npos);
+    REQUIRE(call(server, "export_bom")["csv"].get<std::string>() == bom);
+    callExpectingToolError(server, "export_bom", {{"variant", "none"}});
+    call(server, "board_save", {{"path", folder.file("variant.ctrlboard")}});
+    {
+        std::ifstream saved(folder.file("variant.ctrlboard"));
+        std::stringstream content;
+        content << saved.rdbuf();
+        REQUIRE(content.str().find("\"not_placed\"") != std::string::npos);
+    }
+    // The files for the factory hold a bill of materials and placement files of the variant.
+    int ofVariant = 0;
+    const json written = call(server, "export_fabrication", {{"folder", folder.file("variant-fab")}});
+    for (const json& file : written["files"]) {
+        ofVariant += file.get<std::string>().find("-basic-") != std::string::npos;
+    }
+    REQUIRE(ofVariant == 4);
+
     call(server, "export_placement", {{"path", folder.file("placement.csv")}});
     std::ifstream file(folder.file("placement.csv"));
     std::stringstream placement;

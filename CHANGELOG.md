@@ -4,6 +4,9 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ## Nevydané
 
+- Varianty osadenia (Doska → Varianty osadenia, `variant_set`, `variant_list`): pre každý variant ktoré
+  súčiastky sa neosádzajú a ktoré majú inú hodnotu. Výrobné súbory zapíšu kusovník a osadzovacie súbory
+  pre každý variant; `export_bom` a `export_placement` berú `variant` (S-18).
 - Súbor → Exportovať netlist SPICE (`export_spice`): schéma ako netlist pre ngspice alebo LTspice; hodnoty
   sa prepíšu do zápisu SPICE (4k7 → 4.7k, 1M → 1Meg), polia `spice_model`, `spice_pins` a `spice` ho riadia.
   Simuláciu program sám nespúšťa (S-17, prvá časť).

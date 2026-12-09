@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <map>
+#include <set>
 #include <string>
 #include <utility>
 #include <vector>
@@ -200,6 +201,19 @@ public:
     // Drawings and texts that belong to the board itself, not to a footprint: a logo on the
     // silkscreen, notes on a user layer, a frame. In board coordinates; `back` = on the back.
     std::vector<FootprintGraphic> drawings;
+    // Assembly variants: the same board built with other parts. A variant names the parts that are
+    // not placed in it and the parts that have another value; everything else is as on the board.
+    struct Variant {
+        std::string name;
+        std::set<std::string> notPlaced;            // references
+        std::map<std::string, std::string> values;  // reference -> its value in this variant
+        bool operator==(const Variant&) const = default;
+    };
+    std::vector<Variant> variants;
+    int findVariant(const std::string& variantName) const;
+    // The board as it is built in the variant: its bill of materials and placement files are those
+    // of the variant. An unknown name gives the board as it is.
+    Board withVariant(const std::string& variantName) const;
     Coord thickness = fromMm(1.6);
     // What is seen in the 3D view only: enclosures and other mechanical
     // parts, and the dimensions between things.
