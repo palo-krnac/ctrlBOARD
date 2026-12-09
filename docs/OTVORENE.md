@@ -33,7 +33,6 @@ Stav k 9. 12. 2026.
 | Značka | Veľ. | Čo treba |
 | --- | --- | --- |
 | D-01 | M | Plôška mnohouholník: rohy sa dajú zadať cez MCP a import, v editore knižnice sa nedajú upravovať myšou ani v tabuľke; vlastný tvar z KiCadu zložený z viacerých prvkov sa prevezme ako jeho najväčší mnohouholník; vydutá plôška sa v 3D vyplní nepresne. |
-| D-02 | M | Zaoblený obdĺžnik otočený inak než o násobok 90° sa počíta ako ovál okolo neho (širší najviac o pätinu kratšej strany); obyčajný obdĺžnik je už presný. |
 | D-04 | M | Výrez v doske: chýba v exporte STEP dosky; rohy nakresleného výrezu sa nedajú upravovať (len zmazať a nakresliť znova). |
 | D-05 | M | Kresby a texty dosky: oblúk a ľubovoľný mnohouholník myšou (je čiara, rám, kruh a kóta); hrúbka čiary sa volí až vo vlastnostiach; písmo iné než čiarové. |
 | D-06 | M | Kontrola textov púzdier cez plôšky (`silk_text_over_pad`) je predvolene vypnutá a berie čiary písma, nie hrúbku podľa výrobcu; texty sa samy neodsúvajú. |

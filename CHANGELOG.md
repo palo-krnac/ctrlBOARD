@@ -4,6 +4,8 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ## Nevydané
 
+- Zaoblená obdĺžniková plôška otočená o ľubovoľný uhol sa počíta svojím presným obrysom (predtým oválom
+  okolo nej) (D-02).
 - Skupinová zbernica `MENO{A B D[0..3]}`: jej signály sú siete `MENO.A`, `MENO.B`, `MENO.D0`…; aliasy
   zberníc z KiCadu sa pri importe rozpíšu na signály (S-08).
 - Doska → Kresliť na vrstvu: čiara (lomená, klik po kliku), rám, kruh a kóta sa kreslia myšou na zvolenú
