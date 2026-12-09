@@ -1,5 +1,6 @@
 #pragma once
 
+#include <map>
 #include <string>
 
 #include "ctrlboard/core/Board.h"
@@ -55,6 +56,17 @@ std::string placementCsv(const core::Board& board);
 // on the back have their X negated and their rotation as seen from the front.
 // Values and footprint names are written without spaces.
 std::string placementPos(const core::Board& board, core::Side side);
+
+// The rotation a part has in the placement files: its rotation on the board plus the correction in
+// its field "placement_rotation" (degrees), for a reel that feeds the part turned against its footprint.
+double placementRotation(const core::Footprint& footprint);
+
+// The netlist of the board in the IPC-D-356 format, for the electrical test at the factory: every pad
+// and every via with its net, its place, its hole and its size. Lengths in 0.001 mm.
+std::string ipcD356(const core::Board& board);
+
+// The files packed into one ZIP archive (stored, not squeezed), ready to send to the factory.
+std::string zipArchive(const std::map<std::string, std::string>& files);
 
 // The schematic as a SPICE netlist (for ngspice, LTspice and the like). The first letter of a
 // reference says what the part is (R, C, L, D, Q, M, V, I ...); the value is written as SPICE reads

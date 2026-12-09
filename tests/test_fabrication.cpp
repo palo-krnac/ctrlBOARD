@@ -5,6 +5,8 @@
 
 #include "ctrlboard/io/BoardFile.h"
 #include "ctrlboard/io/Fabrication.h"
+#include <cstdio>
+#include <sstream>
 #include "ctrlboard/io/KicadImport.h"
 #include "ctrlboard/io/Outputs.h"
 #include "helpers.h"
@@ -61,6 +63,54 @@ Board sample() {
 }
 
 }  // namespace
+
+TEST_CASE("The netlist for the electrical test, the turned placement and the archive for the factory") {
+    Board board = sample();
+    const std::string netlist = io::ipcD356(board);
+    REQUIRE(netlist.rfind("C  IPC-D-356", 0) == 0);
+    REQUIRE(netlist.find("P  UNITS CUST 1\n") != std::string::npos);
+    REQUIRE(netlist.substr(netlist.size() - 4) == "999\n");
+    // One record for every pad that carries copper and every via; each starts with 317 or 327 and its net.
+    std::size_t pads = 0;
+    for (const Footprint& footprint : board.footprints) {
+        for (const Pad& pad : footprint.pads) pads += pad.type != PadType::Mechanical;
+    }
+    std::size_t records = 0;
+    std::istringstream lines(netlist);
+    for (std::string line; std::getline(lines, line);) {
+        if (line.rfind("317", 0) == 0 || line.rfind("327", 0) == 0) {
+            ++records;
+            REQUIRE(line.size() > 60);
+            REQUIRE(line.find('X') != std::string::npos);
+        }
+    }
+    REQUIRE(records == pads + board.vias.size());
+    const Footprint& first = board.footprints.front();
+    char place[32];
+    std::snprintf(place, sizeof place, "X%+07lldY%+07lld", static_cast<long long>(padPosition(first, first.pads[0]).x / 1000),
+                  static_cast<long long>(padPosition(first, first.pads[0]).y / 1000));
+    REQUIRE(netlist.find(place) != std::string::npos);
+    // A net with a long name gets a short one, listed at the top.
+    board.nets[1].name = "A_VERY_LONG_NAME_OF_A_NET";
+    REQUIRE(io::ipcD356(board).find("P  NNAME00001 A_VERY_LONG_NAME_OF_A_NET\n") != std::string::npos);
+
+    // A reel that feeds the part a quarter turn off its footprint: corrected by a field of the part.
+    board.footprints[0].rotation = 350;
+    board.footprints[0].fields["placement_rotation"] = "90";
+    REQUIRE(io::placementRotation(board.footprints[0]) == 80);
+    REQUIRE(io::placementCsv(board).find(",80,") != std::string::npos);
+
+    // The archive: a header for each file, the files as they are, the directory with their count at the end.
+    const std::map<std::string, std::string> files = {{"a.txt", "hello"}, {"b/c.gbr", "G04 test*\n"}};
+    const std::string zip = io::zipArchive(files);
+    REQUIRE(zip.substr(0, 4) == std::string("PK\x03\x04", 4));
+    REQUIRE(zip.find("hello") != std::string::npos);
+    REQUIRE(zip.substr(zip.size() - 22, 4) == std::string("PK\x05\x06", 4));
+    REQUIRE(static_cast<unsigned char>(zip[zip.size() - 12]) == 2);  // two files
+    // The check sum of "hello" as every ZIP tool works it out.
+    const std::string sum("\x86\xa6\x10\x36", 4);
+    REQUIRE(zip.find(sum) != std::string::npos);
+}
 
 TEST_CASE("Fabrication files cover copper, mask, paste, outline and both kinds of holes") {
     const std::map<std::string, std::string> files = io::fabricationFiles(sample(), "sample");
