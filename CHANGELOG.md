@@ -4,6 +4,8 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ## Nevydané
 
+- Kóta na vrstve sa pri kreslení chytá na to, čo meria: roh obrysu a výrezu, stred a rohy plôšky, prekov
+  (do 8 pixelov od kurzora), inak na mriežku (D-12, časť).
 - Export DXF pre strojársky CAD (Súbor → Export DXF, MCP `export_dxf`): obrys a výrezy dosky, všetky
   vŕtané otvory ako kružnice a kresby potlače, výrobnej vrstvy a obrysov súčiastok, každé na svojej vrstve,
   v milimetroch (V-07, časť).
