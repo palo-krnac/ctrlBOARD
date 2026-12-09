@@ -683,6 +683,24 @@ TEST_CASE("What was changed on the board goes back into the schematic") {
     REQUIRE(core::findFootprints(board, "nothing such").empty());
 }
 
+TEST_CASE("The names of the pins start as far inside the body as the symbol says") {
+    Schematic schematic;
+    SymbolDef chip = makeBoxSymbol("CHIP", "U", {{"1", "VCC", "left"}, {"2", "OUT", "right"}});
+    schematic.symbols.push_back(makeSchSymbol(schematic, chip));
+    const std::string usual = io::renderSchematicSvg(schematic);
+    schematic.symbols[0].symbol.pinNameOffset = fromMm(2.0);
+    const std::string moved = io::renderSchematicSvg(schematic);
+    REQUIRE(usual != moved);
+    REQUIRE(usual.find(">VCC<") != std::string::npos);
+    REQUIRE(moved.find(">VCC<") != std::string::npos);
+    // Kept in the file.
+    Board board;
+    board.schematic = schematic;
+    const std::string path = (std::filesystem::temp_directory_path() / "ctrlboard-pin-names.ctrlboard").string();
+    io::saveBoard(board, path);
+    REQUIRE(io::loadBoard(path).schematic.symbols[0].symbol.pinNameOffset == fromMm(2.0));
+}
+
 TEST_CASE("A variant shows in the schematic: parts left out are crossed, its values written") {
     Board board;
     Schematic& schematic = board.schematic;

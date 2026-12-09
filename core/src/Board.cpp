@@ -392,6 +392,16 @@ const std::vector<RuleProfile>& ruleProfiles() {
         // copper 0.2 mm, ring 0.15 mm, drill 0.2 mm without extra charge, via hole to hole 11 mil.
         {"pcbway", "PCBWay", "pcbway.com manufacturing tolerances and capabilities (12/2026), 1 oz copper, normal values",
          fromMm(0.12), fromMm(0.12), fromMm(0.50), fromMm(0.20), fromMm(0.15), fromMm(0.20), fromMm(0.28), fromMm(0.20), fromMm(0.30), fromMm(0.15), fromMm(0.05)},
+        // community.aisler.net, "2 Layer 1.6mm HASL Design Rules" and "PCB Design Rules": track 0.2 mm,
+        // gap 0.15 mm, via drill 0.3 mm with a ring of 0.2 mm, holes for leads from 0.5 mm, drills
+        // 0.3 mm apart, copper 0.25 mm from a hole without copper and 0.3 mm from the edge, mask
+        // expansion 0.05 mm. The pages give no gap of silkscreen to pads: 0.15 mm, its narrowest line.
+        {"aisler-hasl", "AISLER 2 layers, HASL", "community.aisler.net design rules (read 12/2026), 35 um copper, HASL finish",
+         fromMm(0.15), fromMm(0.20), fromMm(0.70), fromMm(0.30), fromMm(0.20), fromMm(0.50), fromMm(0.30), fromMm(0.25), fromMm(0.30), fromMm(0.15), fromMm(0.05)},
+        // The same board with ENIG finish ("complex"): track and gap 0.125 mm, via drill 0.25 mm; the
+        // ring is kept at 0.175 mm, the value AISLER asks for where it may widen a drill.
+        {"aisler-enig", "AISLER 2 layers, ENIG", "community.aisler.net design rules (read 12/2026), 35 um copper, ENIG finish",
+         fromMm(0.125), fromMm(0.125), fromMm(0.60), fromMm(0.25), fromMm(0.175), fromMm(0.50), fromMm(0.30), fromMm(0.25), fromMm(0.30), fromMm(0.15), fromMm(0.05)},
     };
     return profiles;
 }

@@ -718,13 +718,13 @@ struct Server::Impl {
              {"mask_expansion", num("By how much the opening in the solder mask is larger than the pad on every side, default 0.05")},
              {"paste_shrink", num("By how much the opening in the paste stencil is smaller than the pad on every side, default 0")},
              {"mask_bridge", num("Narrowest strip of solder mask the maker leaves between two pads; 0 = not checked. Default 0.1")},
-             {"profile", str("Take the limits of a board maker first: jlcpcb or pcbway. Values given beside it are set after.")},
+             {"profile", str("Take the limits of a board maker first: jlcpcb, pcbway, aisler-hasl or aisler-enig. Values given beside it are set after.")},
              {"stencil_thickness", num("Thickness of the paste stencil the paste openings are checked against; 0 = not checked. Default 0.12")},
              {"checks", {{"type", "object"}, {"description", "Kind of finding to error, warning or ignore, for example {\"silk_over_pad\": \"ignore\"}"}}}},
             {}, true, [this](const json& args) {
                 Rules r = board.rules;
                 if (args.contains("profile") && !applyRuleProfile(r, text(args, "profile"))) {
-                    throw ToolError("There is no rule profile '" + text(args, "profile") + "'. Known: jlcpcb, pcbway.");
+                    throw ToolError("There is no rule profile '" + text(args, "profile") + "'. Known: jlcpcb, pcbway, aisler-hasl, aisler-enig.");
                 }
                 const auto set = [&](const char* key, Coord& value, bool zeroAllowed = false) {
                     if (!args.contains(key)) {

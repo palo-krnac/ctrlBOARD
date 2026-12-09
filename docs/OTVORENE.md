@@ -19,7 +19,7 @@ Stav k 9. 12. 2026.
 
 | Značka | Veľ. | Čo treba |
 | --- | --- | --- |
-| S-02 | M | Názvy a čísla vývodov: posúvať ich (teraz sa dajú len skryť, v okne vlastností súčiastky); voľba v editore knižnice. |
+| S-02 | M | Názvy a čísla vývodov: posun je spoločný pre celú značku (ako v KiCade), jednotlivý názov sa posunúť nedá; názvy mimo tela (odsadenie 0 v KiCade) sa kreslia vnútri. |
 | S-07 | M | Kresby na liste: obrázky a tabuľky; mnohouholník; farba čiary (je farba poznámok); rohy nakreslenej kresby sa nedajú ťahať jednotlivo. |
 | S-08 | M | Zbernica: šikmý vstup do zbernice ako vlastný nástroj; alias zbernice z KiCadu sa pri importe rozpíše na signály (v programe sa alias pomenovať nedá). |
 | S-09 | M | Opakovaný list: len medzi rámčekmi toho istého listu (ten istý súbor KiCadu pod rôznymi listami sú stále kópie); vývody rámčekov sa nesynchronizujú; premenovanie rámčeka zruší väzbu. |
@@ -67,7 +67,7 @@ Stav k 9. 12. 2026.
 | Značka | Veľ. | Čo treba |
 | --- | --- | --- |
 | C-03 | M | Kontrola pasty počíta pomer plôch len pre obdĺžnik a kruh (mnohouholník a zaoblený obdĺžnik ako ich obdĺžnik); pomer strán (šírka otvoru k hrúbke šablóny) a pasta mimo plôšky sa nekontrolujú. |
-| C-04 | M | Profily výrobcov: sú JLCPCB a PCBWay (bezpečné hodnoty pre 1 oz meď); ďalší výrobcovia, hrubšia meď a profily podľa počtu vrstiev. |
+| C-04 | M | Profily výrobcov: JLCPCB, PCBWay a AISLER (2 vrstvy HASL a ENIG) pre 35 µm meď; ďalší výrobcovia, hrubšia meď a profily podľa počtu vrstiev. |
 | C-05 | M | Kontroly kusovníka (MPN, výrobca, číslo u dodávateľa) sú predvolene vypnuté; neoveruje sa, či MPN u dodávateľa existuje. |
 
 ## Knižnice
