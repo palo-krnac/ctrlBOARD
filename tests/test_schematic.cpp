@@ -703,6 +703,30 @@ TEST_CASE("What was changed on the board goes back into the schematic") {
     REQUIRE(core::findFootprints(board, "nothing such").empty());
 }
 
+TEST_CASE("Two parts alike renumbered on the board are told apart by their nets") {
+    Board board;
+    board.setRectangularOutline(fromMm(30), fromMm(20));
+    // Two resistors of one value: R1 from A to B, R2 from C to D.
+    board.schematic.symbols = {part("R", "R1", 0, 0), part("R", "R2", 20.32, 0)};
+    for (SchSymbol& symbol : board.schematic.symbols) symbol.value = "10k";
+    const char* names[4] = {"A", "B", "C", "D"};
+    for (int i = 0; i < 4; ++i) {
+        const SchSymbol& symbol = board.schematic.symbols[static_cast<std::size_t>(i / 2)];
+        board.schematic.labels.push_back({names[i], pinPosition(symbol, symbol.symbol.pins[static_cast<std::size_t>(i % 2)])});
+    }
+    const std::map<std::string, Footprint> library = {{"R_0603", test::chip("", 0, 0)}};
+    io::applyNetlist(board, io::schematicNetlist(board.schematic), library);
+    REQUIRE(board.footprints.size() == 2);
+    // Both renumbered, the other way round than one would guess.
+    board.footprints[board.findFootprint("R1")].reference = "R20";
+    board.footprints[board.findFootprint("R2")].reference = "R10";
+    const io::SchematicUpdateReport report = io::updateSchematicFromBoard(board);
+    CHECK(report.unknown.empty());
+    CHECK(report.references.size() == 2);
+    CHECK(board.schematic.symbols[0].reference == "R20");
+    CHECK(board.schematic.symbols[1].reference == "R10");
+}
+
 TEST_CASE("The names of the pins start as far inside the body as the symbol says") {
     Schematic schematic;
     SymbolDef chip = makeBoxSymbol("CHIP", "U", {{"1", "VCC", "left"}, {"2", "OUT", "right"}});

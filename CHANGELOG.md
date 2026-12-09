@@ -4,6 +4,8 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ## Nevydané
 
+- Prenos z dosky do schémy: keď sa na doske prečísluje viac rovnakých súčiastok (rovnaká hodnota a púzdro),
+  spoznajú sa podľa sietí, na ktorých sú ich plôšky (S-13, časť).
 - Doska → Odsunúť texty z plôšok: označenia a hodnoty na potlači, ktoré ležia cez plôšku, sa presunú na
   najbližšie voľné miesto vedľa; MCP `silk_tidy` (D-06, časť).
 - Značka s posunom názvov vývodov 0 píše názvy vonku nad vývodmi a čísla pod nimi (ako KiCad); import

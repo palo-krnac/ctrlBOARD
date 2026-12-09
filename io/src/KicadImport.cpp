@@ -589,6 +589,7 @@ SchematicUpdateReport updateSchematicFromBoard(Board& board) {
 
     // References changed on the board: a part of the board the schematic does not know, and exactly one
     // part of the schematic that is not on the board and has the same value and footprint.
+    std::map<std::string, std::string> pinNets;  // reference and pin of the schematic -> the name of its net; made when needed
     for (const Footprint& footprint : board.footprints) {
         if (parts.count(footprint.reference)) continue;
         std::string from;
@@ -602,6 +603,35 @@ SchematicUpdateReport updateSchematicFromBoard(Board& board) {
         int twins = 0;  // other unknown parts of the board that look the same: then nothing is sure
         for (const Footprint& other : board.footprints) {
             twins += !parts.count(other.reference) && other.value == footprint.value && other.name == footprint.name;
+        }
+        if (candidates > 1 || twins > 1) {
+            // Several look the same: the one whose pins are on the nets the pads of this part are on.
+            if (pinNets.empty()) {
+                for (const SchNet& net : findSchematicNets(board.schematic).nets) {
+                    for (const auto& [reference, pin] : net.pins) pinNets[reference + "\n" + pin] = net.name;
+                }
+            }
+            std::string fits;
+            int fitting = 0;
+            for (const auto& [reference, symbols] : parts) {
+                if (placed.count(reference) || symbols.front()->value != footprint.value || symbols.front()->footprint != footprint.name) continue;
+                int same = 0;
+                bool other = false;
+                for (const Pad& pad : footprint.pads) {
+                    if (pad.net <= 0 || pad.name.empty()) continue;
+                    const auto on = pinNets.find(reference + "\n" + pad.name);
+                    if (on != pinNets.end() && on->second == board.nets[static_cast<std::size_t>(pad.net)].name) ++same;
+                    else other = true;
+                }
+                if (same > 0 && !other) {
+                    fits = reference;
+                    ++fitting;
+                }
+            }
+            if (fitting == 1) {
+                from = fits;
+                candidates = twins = 1;
+            }
         }
         if (candidates == 1 && twins == 1) {
             for (SchSymbol* symbol : parts[from]) symbol->reference = footprint.reference;
