@@ -4,6 +4,8 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ## Nevydané
 
+- Doska → Kresliť na vrstvu: čiara (lomená, klik po kliku), rám, kruh a kóta sa kreslia myšou na zvolenú
+  vrstvu; kóta dvoma bodmi a miestom kótovacej čiary (D-05, D-12).
 - Schéma: kruh a oblúk sa kreslia myšou (nástroje v ľavej lište); kresba má okno vlastností (kláves E) –
   čiara plná, čiarkovaná alebo bodkovaná, šírka, jemná výplň rámu a kruhu; `sch_draw` vie oblúk, `stroke`,
   `width`, `filled` (S-07).

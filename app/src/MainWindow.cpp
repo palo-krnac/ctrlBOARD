@@ -727,6 +727,36 @@ void MainWindow::buildActions() {
     });
     add(board, nullptr, "", QT_TR_NOOP("Add Keepout Area..."), {}, [this] { addKeepout(); });
     add(board, nullptr, "sch-text", QT_TR_NOOP("Add Text or Drawing..."), {}, [this] { editBoardDrawing(); });
+    add(board, nullptr, "sch-line", QT_TR_NOOP("Draw on a Layer..."), {}, [this] {
+        // What to draw and on which layer; then it is drawn with the mouse.
+        QDialog dialog(this);
+        dialog.setObjectName(QStringLiteral("drawOnLayer"));
+        dialog.setWindowTitle(tr("Draw on a Layer"));
+        auto* form = new QFormLayout(&dialog);
+        auto* kind = new QComboBox(&dialog);
+        kind->setObjectName(QStringLiteral("kind"));
+        kind->addItems({tr("Line"), tr("Frame"), tr("Circle"), tr("Dimension")});
+        auto* layer = new QComboBox(&dialog);
+        layer->setObjectName(QStringLiteral("layer"));
+        for (const BoardView::DrawRow& row : BoardView::drawRows()) layer->addItem(QString::fromStdString(core::drawLayerName(row.layer, row.back)));
+        layer->setCurrentIndex(std::max(0, layer->findText(QStringLiteral("Dwgs.User"))));
+        form->addRow(tr("What"), kind);
+        form->addRow(tr("Layer"), layer);
+        auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
+        form->addRow(buttons);
+        connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
+        connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+        if (dialog.exec() != QDialog::Accepted) return;
+        core::DrawLayer drawLayer = core::DrawLayer::Drawings;
+        bool back = false;
+        core::parseDrawLayer(layer->currentText().toStdString(), drawLayer, back);
+        showPage(m_boardPage);
+        if (m_view->is3d()) m_view->set3d(false);
+        m_view->setTool(BoardView::Tool::Select);
+        m_view->setDrawing(static_cast<BoardView::DrawKind>(kind->currentIndex()), drawLayer, back);
+        m_view->setTool(BoardView::Tool::Draw);
+        m_view->setFocus();
+    });
     add(board, nullptr, "", QT_TR_NOOP("Add Dimension on a Layer..."), {}, [this] {
         // Between two points given by their place; drawn on the chosen layer as lines and a number.
         QDialog dialog(this);

@@ -234,6 +234,7 @@ void BoardView::setTool(Tool tool) {
     }
     m_tool = tool;
     m_keepoutCorners.clear();
+    m_drawPoints.clear();
     m_dimensionStarted = false;
     setCursor(tool == Tool::Select ? Qt::ArrowCursor : Qt::CrossCursor);
     emit toolChanged();
@@ -242,6 +243,9 @@ void BoardView::setTool(Tool tool) {
               : tool == Tool::Keepout && m_areaKind == AreaKind::RuleArea ? tr("Area with its own rules: click each corner; a double-click or Enter closes it, then E sets its clearance and track width.")
               : tool == Tool::Keepout   ? tr("Keepout area: click each corner; a double-click or Enter closes it, Backspace takes a corner back, Esc ends. "
                                              "It keeps copper out on every layer.")
+              : tool == Tool::Draw && m_drawKind == DrawKind::Dimension ? tr("Dimension on a layer: click the two points to measure between, then where the dimension line goes. Esc ends.")
+              : tool == Tool::Draw && m_drawKind == DrawKind::Line ? tr("Line on a layer: click the start, then each corner; a double-click or Esc ends it.")
+              : tool == Tool::Draw ? tr("Drawing on a layer: click the first point (a corner, or the middle of a circle), then the second. Esc ends.")
               : tool == Tool::Dimension ? tr("Dimension: click the first thing (a part, the enclosure or the board) near the edge to measure from. "
                                              "Hold Shift for a height.")
                                         : QString());
@@ -703,6 +707,10 @@ void BoardView::mousePressEvent(QMouseEvent* event) {
         update();
         return;
     }
+    if (m_tool == Tool::Draw) {
+        drawClick(snapped(point));
+        return;
+    }
     const Selection under = hit(point);
     const bool shift = event->modifiers().testFlag(Qt::ShiftModifier);
     if (under.kind == Selection::Kind::None) {
@@ -882,6 +890,11 @@ void BoardView::mouseDoubleClickEvent(QMouseEvent* event) {
         routeFinish();
         return;
     }
+    if (event->button() == Qt::LeftButton && m_tool == Tool::Draw) {
+        m_drawPoints.clear();  // a double-click ends a broken line
+        update();
+        return;
+    }
     if (event->button() == Qt::LeftButton && m_tool == Tool::Keepout) {
         keepoutFinish();
         return;
@@ -890,6 +903,60 @@ void BoardView::mouseDoubleClickEvent(QMouseEvent* event) {
         m_dragging = false;
         emit itemActivated();
     }
+}
+
+// A click with the Draw tool: the points gathered become a line, a frame, a circle or a dimension
+// on the chosen drawing layer.
+void BoardView::drawClick(Point point) {
+    if (!m_drawPoints.empty() && m_drawPoints.back() == point) {
+        return;
+    }
+    m_drawPoints.push_back(point);
+    const std::size_t needed = m_drawKind == DrawKind::Dimension ? 3 : 2;
+    if (m_drawPoints.size() < needed) {
+        update();
+        return;
+    }
+    Board& board = m_session.board;
+    std::vector<FootprintGraphic> made;
+    FootprintGraphic drawing;
+    drawing.layer = m_drawLayer;
+    drawing.back = m_drawBack;
+    drawing.width = fromMm(0.15);
+    const Point a = m_drawPoints[0], b = m_drawPoints[1];
+    if (m_drawKind == DrawKind::Line) {
+        drawing.kind = FootprintGraphic::Kind::Line;
+        drawing.a = a;
+        drawing.b = b;
+        made.push_back(drawing);
+    } else if (m_drawKind == DrawKind::Rect) {
+        drawing.kind = FootprintGraphic::Kind::Polygon;
+        drawing.points = {a, {b.x, a.y}, b, {a.x, b.y}};
+        if (a.x != b.x && a.y != b.y) made.push_back(drawing);
+    } else if (m_drawKind == DrawKind::Circle) {
+        drawing.kind = FootprintGraphic::Kind::Circle;
+        drawing.a = a;
+        drawing.radius = static_cast<Coord>(std::llround(std::hypot(static_cast<double>(b.x - a.x), static_cast<double>(b.y - a.y))));
+        made.push_back(drawing);
+    } else {
+        // How far the third point lies to the left of the way from the first to the second.
+        const double dx = static_cast<double>(b.x - a.x), dy = static_cast<double>(b.y - a.y), length = std::hypot(dx, dy);
+        const Point c = m_drawPoints[2];
+        const double offset = length > 0 ? (dx * static_cast<double>(c.y - a.y) - dy * static_cast<double>(c.x - a.x)) / length : 0;
+        made = dimensionDrawings(a, b, static_cast<Coord>(std::llround(offset)), m_drawLayer, m_drawBack);
+    }
+    if (!made.empty()) {
+        m_session.checkpoint();
+        board.drawings.insert(board.drawings.end(), made.begin(), made.end());
+        m_selection = {Selection::Kind::Drawing, static_cast<int>(board.drawings.size()) - 1};
+        m_group.clear();
+        emit selectionChanged();
+        finishEdit();
+    }
+    // A line goes on from its end; everything else starts anew.
+    m_drawPoints.clear();
+    if (m_drawKind == DrawKind::Line) m_drawPoints.push_back(b);
+    update();
 }
 
 // The corners clicked so far become a keepout area on every layer, when they are at least three.
@@ -1360,6 +1427,22 @@ void BoardView::paintEvent(QPaintEvent*) {
         } else {
             const double half = toMm(drawing.size);
             painter.drawRect(QRectF(mm(drawing.a) - QPointF(half, half), QSizeF(2 * half, 2 * half)));
+        }
+    }
+    if (m_tool == Tool::Draw && !m_drawPoints.empty()) {
+        const QPointF first = mm(m_drawPoints[0]), now = mm(snapped(m_cursor));
+        painter.setPen(QPen(QColor(255, 255, 255, 200), 0, Qt::DashLine));
+        painter.setBrush(Qt::NoBrush);
+        if (m_drawKind == DrawKind::Rect) {
+            painter.drawRect(QRectF(first, now).normalized());
+        } else if (m_drawKind == DrawKind::Circle) {
+            const double radius = std::hypot(now.x() - first.x(), now.y() - first.y());
+            painter.drawEllipse(first, radius, radius);
+        } else if (m_drawPoints.size() >= 2) {
+            painter.drawLine(first, mm(m_drawPoints[1]));
+            painter.drawLine(mm(m_drawPoints[1]), now);
+        } else {
+            painter.drawLine(first, now);
         }
     }
     if (m_tool == Tool::Keepout && !m_keepoutCorners.empty()) {
