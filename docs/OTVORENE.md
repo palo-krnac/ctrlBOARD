@@ -76,7 +76,7 @@ Stav k 9. 12. 2026.
 | K-01 | S | Editor puzdier a značiek: čiara, obdĺžnik a kruh sa kreslia myšou; hotová kresba sa myšou nedá chytiť a posunúť (len v tabuľke), oblúk, mnohouholník a jeho rohy myšou nejdú. |
 | K-02 | M | Balík Würth Elektronik zostaviť znova: kresby puzdier, zaoblené plôšky, typy vývodov, jednotky. |
 | K-03 | M | Presun súčiastky medzi kategóriami ťahaním (kategória sa mení poľom `category`). |
-| K-04 | S | Sprievodca puzdrami: je puzdro z rozmerov pre jeden rad, dva rady a štyri strany s plôškou pod telom; chýbajú hotové rady rozmerov podľa noriem (IPC-7351), BGA a púzdra s nerovnakými stranami (SOT-23-5, SOT-223). |
+| K-04 | S | Sprievodca puzdrami: puzdro z rozmerov pre jeden rad, dva rady (aj s vynechanými miestami a nerovnakými stranami – SOT-23-5, SOT-223) a štyri strany s plôškou pod telom. Chýbajú hotové rady rozmerov podľa noriem (IPC-7351) a BGA. |
 | K-05 | M | Rozmery plôšok základnej knižnice sú typické; overiť podľa datasheetov. |
 | K-06 | S | Inštalácia balíka knižníc priamo z programu (stiahnutie a rozbalenie). |
 | K-07 | M | Pribalené knižnice sa pri štarte čítajú celé (asi 3 sekundy); čítať až pri použití. |

@@ -7,6 +7,7 @@
 #include <QApplication>
 #include <QComboBox>
 #include <QDialog>
+#include <QRegularExpression>
 #include <QDialogButtonBox>
 #include <QDir>
 #include <QDoubleSpinBox>
@@ -1244,6 +1245,23 @@ void LibraryEditor::askPattern() {
     form->addRow(tr("Pad width"), padWidth);
     form->addRow(tr("Type"), type);
     form->addRow(tr("Drill"), drill);
+    // Packages with unlike sides: places without a pad, fewer and wider pads in the right row.
+    auto* skip = new QLineEdit(&dialog);
+    skip->setObjectName(QStringLiteral("skip"));
+    skip->setPlaceholderText(tr("for example 5 for SOT-23-5 (two rows, 6 pads)"));
+    auto* secondRow = new QSpinBox(&dialog);
+    secondRow->setObjectName(QStringLiteral("secondRow"));
+    secondRow->setRange(-1, 1000);
+    secondRow->setValue(-1);
+    secondRow->setSpecialValueText(tr("half"));
+    auto* secondWidth = length(0.05);
+    secondWidth->setObjectName(QStringLiteral("secondWidth"));
+    secondWidth->setMinimum(0);
+    secondWidth->setValue(0);
+    secondWidth->setSpecialValueText(tr("as the others"));
+    form->addRow(tr("Places without a pad"), skip);
+    form->addRow(tr("Two rows: pads in the right row"), secondRow);
+    form->addRow(tr("Two rows: pad width in the right row"), secondWidth);
     // The rest of a package from its dimensions: the body, the silkscreen, the courtyard, the texts.
     dialog.setObjectName(QStringLiteral("padPattern"));
     kind->setObjectName(QStringLiteral("kind"));
@@ -1288,6 +1306,11 @@ void LibraryEditor::askPattern() {
     pattern.type = type->currentIndex() == 0 ? PadType::Smd : PadType::ThroughHole;
     pattern.drill = fromMm(drill->value());
     pattern.firstNumber = static_cast<int>(m_footprint.pads.size()) + 1;
+    for (const QString& place : skip->text().split(QRegularExpression(QStringLiteral("[^0-9]+")), Qt::SkipEmptyParts)) pattern.skip.push_back(place.toInt());
+    if (pattern.kind == PadPattern::Kind::TwoRows && secondRow->value() >= 0) {
+        pattern.secondRow = std::min(secondRow->value(), pattern.pins);
+        pattern.secondPadWidth = fromMm(secondWidth->value());
+    }
     addPads(pattern);
     if (dress->isChecked()) {
         if (underWidth->value() > 0 && underHeight->value() > 0) {
