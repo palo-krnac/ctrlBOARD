@@ -5,6 +5,7 @@ add_library(ctrlboard_io STATIC
   src/Outputs.cpp
   src/GerberView.cpp
   src/Specctra.cpp
+  src/Dxf.cpp
   src/Style.cpp
   src/Stl.cpp
   src/ModelFile.cpp

@@ -4,6 +4,7 @@
 #include "LibraryPacks.h"
 
 #include "ctrlboard/core/Arrange.h"
+#include "ctrlboard/io/Dxf.h"
 #include "ctrlboard/io/Specctra.h"
 #include "ctrlboard/core/Calc.h"
 #include "ctrlboard/core/SchEdit.h"
@@ -642,6 +643,33 @@ void MainWindow::buildActions() {
             statusBar()->showMessage(tr("DXF written (outline, holes, drawings; millimetres): %1").arg(QDir::toNativeSeparators(path)), 8000);
         } catch (const std::exception& error) {
             QMessageBox::warning(this, tr("Export DXF"), QString::fromUtf8(error.what()));
+        }
+    });
+    add(file, nullptr, "", QT_TR_NOOP("Import Outline from DXF..."), {}, [this] {
+        const QString path = QFileDialog::getOpenFileName(this, tr("Import Outline from DXF"), QString(), tr("DXF drawing (*.dxf)"));
+        if (path.isEmpty()) return;
+        try {
+            io::DxfOutline drawing = io::readDxfOutline(io::readTextFile(path.toStdString()));
+            // A drawing with several layers: which one holds the outline is asked, every layer is the first choice.
+            if (drawing.layers.size() > 1) {
+                QStringList choices{tr("Every layer")};
+                for (const std::string& layer : drawing.layers) choices << QString::fromStdString(layer);
+                bool ok = false;
+                const QString chosen = QInputDialog::getItem(this, tr("Import Outline from DXF"), tr("Layer with the outline of the board:"), choices, 0, false, &ok);
+                if (!ok) return;
+                if (chosen != choices.first()) drawing = io::readDxfOutline(io::readTextFile(path.toStdString()), chosen.toStdString());
+            }
+            core::Board changed = m_session.board;
+            const int cutouts = io::applyDxfOutline(changed, drawing);
+            if (!changed.zones.empty()) core::fillZones(changed);
+            m_session.checkpoint();
+            m_session.board = changed;
+            m_session.notify();
+            QString message = tr("Outline of %1 corners and %2 cut-outs taken from the drawing.").arg(changed.outline.size()).arg(cutouts);
+            if (drawing.open > 0 || drawing.skipped > 0) message += QLatin1Char(' ') + tr("Left out: %1 pieces that close no shape, %2 things that are not read (splines, texts, blocks).").arg(drawing.open).arg(drawing.skipped);
+            statusBar()->showMessage(message, 15000);
+        } catch (const std::exception& error) {
+            QMessageBox::warning(this, tr("Import Outline from DXF"), QString::fromUtf8(error.what()));
         }
     });
     add(file, nullptr, "", QT_TR_NOOP("Export SPICE Netlist..."), {}, [this] {

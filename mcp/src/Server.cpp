@@ -33,6 +33,7 @@
 #include "ctrlboard/route/Tune.h"
 #include "ctrlboard/core/Length.h"
 #include "ctrlboard/io/Outputs.h"
+#include "ctrlboard/io/Dxf.h"
 #include "ctrlboard/io/Specctra.h"
 #include "ctrlboard/route/Router.h"
 #include "ctrlboard/step/Step.h"
@@ -2229,6 +2230,29 @@ struct Server::Impl {
                            "fabrication, courtyard and drawing layers on layers of those names. Returns the text, or writes a file.",
             {{"path", str("File to write. Leave out to get the DXF text back.")}}, {}, false,
             [this](const json& args) { return deliver(args, "dxf", io::boardDxf(board)); }});
+
+        add("import_dxf", {"Take the outline of the board from a DXF drawing of a mechanical CAD program: lines, polylines, arcs "
+                           "and circles are joined into closed shapes, the largest becomes the outline and the shapes inside it "
+                           "the cut-outs. Units follow the drawing ($INSUNITS). The outline the board had is replaced; parts "
+                           "and tracks stay where they are - run drc_check afterwards.",
+            {{"path", str("The drawing (.dxf)")}, {"layer", str("Only the shapes of this layer. Leave out for every layer.")}}, {"path"}, true,
+            [this](const json& args) {
+                try {
+                    const io::DxfOutline drawing = io::readDxfOutline(io::readTextFile(text(args, "path")), args.value("layer", std::string()));
+                    if (drawing.loops.empty()) {
+                        json layers = json::array();
+                        for (const std::string& layer : drawing.layers) layers.push_back(layer);
+                        throw ToolError("the drawing has no closed shape" + std::string(args.contains("layer") ? " on that layer" : "") + "; layers with shapes: " + layers.dump());
+                    }
+                    const int cutouts = io::applyDxfOutline(board, drawing);
+                    if (!board.zones.empty()) core::fillZones(board);
+                    return json{{"corners", board.outline.size()}, {"cutouts", cutouts}, {"open_pieces", drawing.open}, {"not_read", drawing.skipped}, {"layers", drawing.layers}};
+                } catch (const ToolError&) {
+                    throw;
+                } catch (const std::exception& error) {
+                    throw ToolError(error.what());
+                }
+            }});
 
         add("export_placement", {"Placement file for a pick-and-place machine. Format csv: reference, value, "
                                  "footprint, X, Y, rotation, side, both sides in one file. Format openpnp: the "

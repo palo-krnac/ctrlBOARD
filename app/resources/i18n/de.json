@@ -868,5 +868,10 @@
  "Copper plated in the hole": "Kupfer in der Bohrung",
  "Thickness of the board": "Dicke der Platine",
  "Current to carry": "Zu tragender Strom",
- "One via carries %1 A and has %2 mΩ\nFor %3 A: %4 vias side by side\nAn estimate by IPC-2221 for the plated wall alone; pads and planes around cool a via.": "Ein Via trägt %1 A und hat %2 mΩ\nFür %3 A: %4 Vias nebeneinander\nEine Schätzung nach IPC-2221 nur für die Hülse; Pads und Flächen ringsum kühlen ein Via."
+ "One via carries %1 A and has %2 mΩ\nFor %3 A: %4 vias side by side\nAn estimate by IPC-2221 for the plated wall alone; pads and planes around cool a via.": "Ein Via trägt %1 A und hat %2 mΩ\nFür %3 A: %4 Vias nebeneinander\nEine Schätzung nach IPC-2221 nur für die Hülse; Pads und Flächen ringsum kühlen ein Via.",
+ "Import Outline from DXF...": "Umriss aus DXF importieren...",
+ "Import Outline from DXF": "Umriss aus DXF importieren",
+ "Layer with the outline of the board:": "Lage mit dem Umriss der Platine:",
+ "Outline of %1 corners and %2 cut-outs taken from the drawing.": "Umriss mit %1 Ecken und %2 Ausschnitten aus der Zeichnung übernommen.",
+ "Left out: %1 pieces that close no shape, %2 things that are not read (splines, texts, blocks).": "Ausgelassen: %1 Stücke, die keine Form schließen, %2 Dinge, die nicht gelesen werden (Splines, Texte, Blöcke)."
 }

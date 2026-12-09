@@ -868,5 +868,10 @@
  "Copper plated in the hole": "Мідь, осаджена в отворі",
  "Thickness of the board": "Товщина плати",
  "Current to carry": "Струм, який треба пропустити",
- "One via carries %1 A and has %2 mΩ\nFor %3 A: %4 vias side by side\nAn estimate by IPC-2221 for the plated wall alone; pads and planes around cool a via.": "Один перехідний отвір пропускає %1 A і має %2 мΩ\nДля %3 A: %4 перехідних отворів поруч\nОцінка за IPC-2221 лише для металізованої стінки; майданчики та площини довкола охолоджують отвір."
+ "One via carries %1 A and has %2 mΩ\nFor %3 A: %4 vias side by side\nAn estimate by IPC-2221 for the plated wall alone; pads and planes around cool a via.": "Один перехідний отвір пропускає %1 A і має %2 мΩ\nДля %3 A: %4 перехідних отворів поруч\nОцінка за IPC-2221 лише для металізованої стінки; майданчики та площини довкола охолоджують отвір.",
+ "Import Outline from DXF...": "Імпорт контуру з DXF...",
+ "Import Outline from DXF": "Імпорт контуру з DXF",
+ "Layer with the outline of the board:": "Шар із контуром плати:",
+ "Outline of %1 corners and %2 cut-outs taken from the drawing.": "З креслення взято контур із %1 кутами та %2 вирізами.",
+ "Left out: %1 pieces that close no shape, %2 things that are not read (splines, texts, blocks).": "Пропущено: %1 відрізків, що не замикають жодної фігури, %2 об'єктів, які не читаються (сплайни, тексти, блоки)."
 }

@@ -868,5 +868,10 @@
  "Copper plated in the hole": "Cuivre déposé dans le trou",
  "Thickness of the board": "Épaisseur de la carte",
  "Current to carry": "Courant à porter",
- "One via carries %1 A and has %2 mΩ\nFor %3 A: %4 vias side by side\nAn estimate by IPC-2221 for the plated wall alone; pads and planes around cool a via.": "Un via porte %1 A et présente %2 mΩ\nPour %3 A : %4 vias côte à côte\nUne estimation selon IPC-2221 pour la seule paroi métallisée ; les pastilles et plans autour refroidissent un via."
+ "One via carries %1 A and has %2 mΩ\nFor %3 A: %4 vias side by side\nAn estimate by IPC-2221 for the plated wall alone; pads and planes around cool a via.": "Un via porte %1 A et présente %2 mΩ\nPour %3 A : %4 vias côte à côte\nUne estimation selon IPC-2221 pour la seule paroi métallisée ; les pastilles et plans autour refroidissent un via.",
+ "Import Outline from DXF...": "Importer le contour depuis un DXF...",
+ "Import Outline from DXF": "Importer le contour depuis un DXF",
+ "Layer with the outline of the board:": "Couche portant le contour de la carte :",
+ "Outline of %1 corners and %2 cut-outs taken from the drawing.": "Contour de %1 coins et %2 découpes repris du dessin.",
+ "Left out: %1 pieces that close no shape, %2 things that are not read (splines, texts, blocks).": "Laissé de côté : %1 morceaux qui ne ferment aucune forme, %2 éléments qui ne sont pas lus (splines, textes, blocs)."
 }
