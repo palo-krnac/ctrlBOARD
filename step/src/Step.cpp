@@ -1,5 +1,7 @@
 #include "ctrlboard/step/Step.h"
 
+#include "ctrlboard/core/Model3d.h"
+
 #include <algorithm>
 #include <cctype>
 #include <cmath>
@@ -7,6 +9,22 @@
 #include <stdexcept>
 
 #ifdef CTRLBOARD_HAVE_OCCT
+#include <BRepBuilderAPI_MakeEdge.hxx>
+#include <BRepBuilderAPI_MakeFace.hxx>
+#include <BRepBuilderAPI_MakePolygon.hxx>
+#include <BRepBuilderAPI_MakeWire.hxx>
+#include <BRepBuilderAPI_Transform.hxx>
+#include <BRepPrimAPI_MakeBox.hxx>
+#include <BRepPrimAPI_MakePrism.hxx>
+#include <Message.hxx>
+#include <Message_Messenger.hxx>
+#include <Message_PrinterOStream.hxx>
+#include <STEPCAFControl_Writer.hxx>
+#include <TDataStd_Name.hxx>
+#include <TopoDS_Wire.hxx>
+#include <gp_Ax2.hxx>
+#include <gp_Circ.hxx>
+#include <gp_Trsf.hxx>
 #include <BRepMesh_IncrementalMesh.hxx>
 #include <BRep_Tool.hxx>
 #include <Bnd_Box.hxx>
@@ -191,9 +209,100 @@ std::shared_ptr<const core::Mesh3> readStepFile(const std::string& path, const P
 
 }  // namespace
 
+BoardStepResult writeBoardStep(const core::Board& board, const std::string& path, bool parts) {
+    using namespace ctrlboard::core;
+    BoardStepResult result;
+    if (board.outline.size() < 3) throw std::runtime_error("The board has no outline to write");
+    try {
+        const auto wireOf = [](const std::vector<Point>& corners) {
+            BRepBuilderAPI_MakePolygon polygon;
+            for (Point p : corners) polygon.Add(gp_Pnt(toMm(p.x), toMm(p.y), 0));
+            polygon.Close();
+            return polygon.Wire();
+        };
+        // The way round a polygon: holes must run against the outline.
+        const auto turnsLeft = [](const std::vector<Point>& corners) {
+            double twice = 0;
+            for (std::size_t i = 0; i < corners.size(); ++i) {
+                const Point a = corners[i], b = corners[(i + 1) % corners.size()];
+                twice += static_cast<double>(a.x) * static_cast<double>(b.y) - static_cast<double>(b.x) * static_cast<double>(a.y);
+            }
+            return twice > 0;
+        };
+        std::vector<Point> outline = board.outline;
+        if (!turnsLeft(outline)) std::reverse(outline.begin(), outline.end());
+        BRepBuilderAPI_MakeFace face(wireOf(outline), true);
+        for (std::vector<Point> cutout : board.cutouts) {
+            if (cutout.size() < 3) continue;
+            if (turnsLeft(cutout)) std::reverse(cutout.begin(), cutout.end());
+            face.Add(wireOf(cutout));
+            ++result.holes;
+        }
+        const auto drill = [&](Point at, Coord diameter) {
+            if (diameter <= 0) return;
+            gp_Circ circle(gp_Ax2(gp_Pnt(toMm(at.x), toMm(at.y), 0), gp_Dir(0, 0, 1)), toMm(diameter) / 2);
+            TopoDS_Wire wire = BRepBuilderAPI_MakeWire(BRepBuilderAPI_MakeEdge(circle).Edge()).Wire();
+            wire.Reverse();
+            face.Add(wire);
+            ++result.holes;
+        };
+        for (const Footprint& footprint : board.footprints) {
+            for (const Pad& pad : footprint.pads) drill(padPosition(footprint, pad), pad.drill);
+        }
+        for (const Via& via : board.vias) drill(via.position, via.drill);
+        if (!face.IsDone()) throw std::runtime_error("The outline of the board does not make a face");
+        const TopoDS_Shape body = BRepPrimAPI_MakePrism(face.Face(), gp_Vec(0, 0, toMm(board.thickness))).Shape();
+
+        Handle(TDocStd_Document) document = new TDocStd_Document("ctrlboard");
+        Handle(XCAFDoc_ShapeTool) shapes = XCAFDoc_DocumentTool::ShapeTool(document->Main());
+        Handle(XCAFDoc_ColorTool) colours = XCAFDoc_DocumentTool::ColorTool(document->Main());
+        const auto add = [&](const TopoDS_Shape& shape, const std::string& name, double r, double g, double b) {
+            const TDF_Label label = shapes->AddShape(shape, false);
+            TDataStd_Name::Set(label, TCollection_ExtendedString(name.c_str(), true));
+            colours->SetColor(label, Quantity_Color(r, g, b, Quantity_TOC_RGB), XCAFDoc_ColorSurf);
+        };
+        add(body, board.name.empty() ? "board" : board.name, 0.05, 0.35, 0.15);
+        const auto block = [&](const Box3& box, const std::string& name, double r, double g, double b) {
+            if (box.half.x <= 0 || box.half.y <= 0 || box.half.z <= 0) return;
+            const TopoDS_Shape made = BRepPrimAPI_MakeBox(gp_Pnt(-box.half.x, -box.half.y, -box.half.z), gp_Pnt(box.half.x, box.half.y, box.half.z)).Shape();
+            gp_Trsf turn, move;
+            turn.SetRotation(gp_Ax1(gp_Pnt(0, 0, 0), gp_Dir(0, 0, 1)), box.rotation * 3.14159265358979323846 / 180.0);
+            move.SetTranslation(gp_Vec(box.centre.x, box.centre.y, box.centre.z));
+            add(BRepBuilderAPI_Transform(made, move * turn, true).Shape(), name, r, g, b);
+            ++result.parts;
+        };
+        if (parts) {
+            for (const Footprint& footprint : board.footprints) {
+                Box3 box;
+                if (!footprint.doNotPlace && bodyBox(board, footprint, box)) block(box, footprint.reference, 0.25, 0.25, 0.27);
+            }
+            for (const MechPart& part : board.parts) {
+                if (part.kind != MechPart::Kind::Box) continue;
+                int piece = 0;
+                for (const Box3& box : partBoxes(part)) block(box, part.name + (piece++ ? " " + std::to_string(piece) : ""), 0.55, 0.6, 0.66);
+            }
+        }
+        // Open CASCADE reports the transfer on standard output, where the MCP server speaks: silence it.
+        Message::DefaultMessenger()->RemovePrinters(STANDARD_TYPE(Message_PrinterOStream));
+        STEPCAFControl_Writer writer;
+        writer.SetColorMode(true);
+        writer.SetNameMode(true);
+        if (!writer.Transfer(document, STEPControl_AsIs) || writer.Write(path.c_str()) != IFSelect_RetDone) {
+            throw std::runtime_error("Cannot write the STEP file " + path);
+        }
+    } catch (const Standard_Failure& failure) {
+        throw std::runtime_error(std::string("The board could not be made into a solid: ") + failure.GetMessageString());
+    }
+    return result;
+}
+
 #else
 
 bool available() { return false; }
+
+BoardStepResult writeBoardStep(const core::Board&, const std::string& path, bool) {
+    throw std::runtime_error("This build of ctrlBOARD cannot write STEP files (it was made without Open CASCADE): " + path);
+}
 
 std::shared_ptr<const core::Mesh3> readStep(const std::string& path, const Placement&) {
     throw std::runtime_error("This build of ctrlBOARD cannot read STEP files (it was made without Open CASCADE): " + path);

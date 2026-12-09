@@ -3,6 +3,8 @@ add_library(ctrlboard_io STATIC
   src/Fabrication.cpp
   src/KicadImport.cpp
   src/Outputs.cpp
+  src/GerberView.cpp
+  src/Specctra.cpp
   src/Style.cpp
   src/Stl.cpp
   src/ModelFile.cpp

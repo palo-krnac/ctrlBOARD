@@ -6,6 +6,7 @@
     <file alias="brd-properties.svg">icons/brd-properties.svg</file>
     <file alias="brd-array.svg">icons/brd-array.svg</file>
     <file alias="sch-line.svg">icons/sch-line.svg</file>
+    <file alias="sch-busentry.svg">icons/sch-busentry.svg</file>
     <file alias="sch-circle.svg">icons/sch-circle.svg</file>
     <file alias="sch-arc.svg">icons/sch-arc.svg</file>
     <file alias="sch-rect.svg">icons/sch-rect.svg</file>

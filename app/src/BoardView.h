@@ -239,6 +239,9 @@ private:
     bool m_panning = false;
     bool m_dragging = false;
     bool m_dragMoved = false;
+    int m_dragCorner = -1;  // the corner of the selected area that is being dragged
+    // The corners of the selected keepout, cut-out or area with rules; nothing when none is selected.
+    std::vector<ctrlboard::core::Point>* selectedCorners();
     QPoint m_dragFrom;
     ctrlboard::core::Point m_dragOrigin;
     std::vector<std::pair<int, ctrlboard::core::FootprintGraphic>> m_dragDrawings;  // it and the others of its group, as they were

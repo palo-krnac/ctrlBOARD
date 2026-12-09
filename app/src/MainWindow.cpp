@@ -1,7 +1,9 @@
 #include "MainWindow.h"
 #include "LengthBox.h"
+#include "GerberViewer.h"
 
 #include "ctrlboard/core/Arrange.h"
+#include "ctrlboard/io/Specctra.h"
 #include "ctrlboard/core/Calc.h"
 #include "ctrlboard/core/SchEdit.h"
 
@@ -520,6 +522,16 @@ void MainWindow::buildActions() {
     });
     file->addSeparator();
     QAction* fabrication = add(file, nullptr, "file-export", QT_TR_NOOP("Fabrication Files..."), {}, [this] { exportFabrication(); });
+    add(file, nullptr, "", QT_TR_NOOP("Gerber Viewer..."), {}, [this] {
+        // The files of this board as they would be written now, read back as the maker's machines read them.
+        auto* viewer = new GerberViewer(this);
+        viewer->setAttribute(Qt::WA_DeleteOnClose);
+        if (m_session.board.outline.size() >= 3) {
+            const std::string name = m_path.isEmpty() ? (m_session.board.name.empty() ? std::string("board") : m_session.board.name) : QFileInfo(m_path).completeBaseName().toStdString();
+            viewer->setFiles(io::fabricationFiles(m_session.board, name));
+        }
+        viewer->show();
+    });
     add(file, nullptr, "", QT_TR_NOOP("Export PDF..."), {}, [this] { exportPdf(); });
     add(file, nullptr, "", QT_TR_NOOP("Make a Panel..."), {}, [this] {
         QDialog dialog(this);
@@ -566,6 +578,49 @@ void MainWindow::buildActions() {
                                          .arg(core::toMm(made.height), 0, 'f', 2).arg(QDir::toNativeSeparators(path)), 12000);
         } catch (const std::exception& error) {
             QMessageBox::warning(this, tr("Make a Panel"), QString::fromUtf8(error.what()));
+        }
+    });
+    add(file, nullptr, "", QT_TR_NOOP("Export STEP..."), {}, [this] {
+        const QString suggested = m_path.isEmpty() ? QString::fromStdString(m_session.board.name) : QFileInfo(m_path).completeBaseName();
+        const QString path = QFileDialog::getSaveFileName(this, tr("Export STEP"), suggested + QStringLiteral(".step"), tr("STEP model (*.step *.stp)"));
+        if (path.isEmpty()) return;
+        try {
+            QApplication::setOverrideCursor(Qt::WaitCursor);
+            const ctrlboard::step::BoardStepResult written = ctrlboard::step::writeBoardStep(m_session.board, path.toStdString());
+            QApplication::restoreOverrideCursor();
+            statusBar()->showMessage(tr("STEP written: the board with %1 holes and %2 blocks of parts: %3").arg(written.holes).arg(written.parts).arg(QDir::toNativeSeparators(path)), 10000);
+        } catch (const std::exception& error) {
+            QApplication::restoreOverrideCursor();
+            QMessageBox::warning(this, tr("Export STEP"), QString::fromUtf8(error.what()));
+        }
+    });
+    // An autorouter of another maker: the design goes out as Specctra DSN, its tracks come back as a session.
+    add(file, nullptr, "", QT_TR_NOOP("Export for an External Router (DSN)..."), {}, [this] {
+        const QString suggested = m_path.isEmpty() ? QString::fromStdString(m_session.board.name) : QFileInfo(m_path).completeBaseName();
+        const QString path = QFileDialog::getSaveFileName(this, tr("Export for an External Router"), suggested + QStringLiteral(".dsn"), tr("Specctra design (*.dsn)"));
+        if (path.isEmpty()) return;
+        try {
+            io::writeTextFile(path.toStdString(), io::specctraDsn(m_session.board));
+            statusBar()->showMessage(tr("Design written: %1. Route it (for example in FreeRouting) and bring the session file back.").arg(QDir::toNativeSeparators(path)), 12000);
+        } catch (const std::exception& error) {
+            QMessageBox::warning(this, tr("Export for an External Router"), QString::fromUtf8(error.what()));
+        }
+    });
+    add(file, nullptr, "", QT_TR_NOOP("Import Tracks of an External Router (SES)..."), {}, [this] {
+        const QString path = QFileDialog::getOpenFileName(this, tr("Import Tracks of an External Router"), QString(), tr("Specctra session (*.ses)"));
+        if (path.isEmpty()) return;
+        try {
+            core::Board changed = m_session.board;
+            const io::SessionReport report = io::applySpecctraSession(changed, io::readTextFile(path.toStdString()));
+            if (!changed.zones.empty()) core::fillZones(changed);
+            m_session.checkpoint();
+            m_session.board = changed;
+            m_session.notify();
+            QString message = tr("%1 tracks and %2 vias taken over. Check the rules (F10).").arg(report.tracks).arg(report.vias);
+            if (!report.unknownNets.empty()) message += QLatin1Char(' ') + tr("Nets the board does not have: %1.").arg(report.unknownNets.size());
+            statusBar()->showMessage(message, 12000);
+        } catch (const std::exception& error) {
+            QMessageBox::warning(this, tr("Import Tracks of an External Router"), QString::fromUtf8(error.what()));
         }
     });
     add(file, nullptr, "", QT_TR_NOOP("Export DXF..."), {}, [this] {
@@ -1164,6 +1219,17 @@ void MainWindow::buildActions() {
         may->setChecked(QSettings().value(QLatin1String(key), false).toBool());
         connect(may, &QAction::toggled, this, [key = QString::fromLatin1(key)](bool on) { QSettings().setValue(key, on); });
     }
+    add(board, nullptr, "", QT_TR_NOOP("Move Texts off the Pads"), {}, [this] {
+        core::Board changed = m_session.board;
+        int stuck = 0;
+        const int moved = core::tidySilkTexts(changed, &stuck);
+        if (moved > 0) {
+            m_session.checkpoint();
+            m_session.board = changed;
+            m_session.notify();
+        }
+        statusBar()->showMessage(tr("%1 texts of the silkscreen moved off pads; %2 found no free place near.").arg(moved).arg(stuck), 10000);
+    });
     add(board, bar, "binary-tree", QT_TR_NOOP("Autoroute"), QKeySequence(Qt::Key_F9), [this] { autoroute(); });
     add(board, nullptr, "", QT_TR_NOOP("Remove All Tracks"), {}, [this] { unrouteAll(); });
     add(board, bar, "check", QT_TR_NOOP("Check Rules"), QKeySequence(Qt::Key_F10), [this] {
@@ -3082,6 +3148,7 @@ void MainWindow::buildSchematicTools(QToolBar* bar) {
     m_schematicTools.emplace_back(static_cast<int>(SchematicView::Tool::Place), part);
     tool("sch-wire", tr("Wire (W)"), SchematicView::Tool::Wire);
     tool("sch-bus", tr("Bus (B)"), SchematicView::Tool::Bus)->setShortcut(QKeySequence(Qt::SHIFT | Qt::Key_B));
+    tool("sch-busentry", tr("Bus Entry (slanted wire from a bus; R turns it)"), SchematicView::Tool::BusEntry);
     tool("sch-label", tr("Net Name (L)"), SchematicView::Tool::Label);
     tool("sch-noconnect", tr("Not Connected (Q)"), SchematicView::Tool::NoConnect)->setShortcut(QKeySequence(Qt::Key_Q));
     tool("sch-text", tr("Text (T)"), SchematicView::Tool::Text)->setShortcut(QKeySequence(Qt::Key_T));
@@ -3607,6 +3674,23 @@ void MainWindow::editProperties() {
             case SchematicView::Selection::Kind::Text: properties::editText(this, m_session, sheet, picked.index); break;
             case SchematicView::Selection::Kind::Wire: properties::editWire(this, m_session, sheet, picked.index); break;
             case SchematicView::Selection::Kind::Drawing: properties::editSheetDrawing(this, m_session, sheet, picked.index); break;
+            case SchematicView::Selection::Kind::Sheet: {
+                // The box of a sheet: its name. The boxes that repeat it follow the new name.
+                if (picked.index < 0 || picked.index >= static_cast<int>(sheet.boxes.size())) break;
+                bool ok = false;
+                const QString name = QInputDialog::getText(this, tr("Sheet"), tr("Name of the sheet:"), QLineEdit::Normal,
+                                                           QString::fromStdString(sheet.boxes[static_cast<std::size_t>(picked.index)].name), &ok).trimmed();
+                if (!ok || name.isEmpty() || name.toStdString() == sheet.boxes[static_cast<std::size_t>(picked.index)].name) break;
+                core::Schematic tried = sheet;
+                if (!core::renameSheetBox(tried, picked.index, name.toStdString())) {
+                    statusBar()->showMessage(tr("This sheet already has a sheet of that name."), 6000);
+                    break;
+                }
+                m_session.checkpoint();
+                sheet = tried;
+                m_session.notify();
+                break;
+            }
             default: statusBar()->showMessage(tr("Select one thing to see its properties."), 4000); break;
         }
         return;

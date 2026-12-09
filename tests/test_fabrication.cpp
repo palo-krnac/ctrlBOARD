@@ -12,6 +12,8 @@
 #include <sstream>
 #include "ctrlboard/io/KicadImport.h"
 #include "ctrlboard/io/Outputs.h"
+#include "ctrlboard/io/Specctra.h"
+#include "ctrlboard/io/GerberView.h"
 #include "helpers.h"
 
 using namespace ctrlboard::core;
@@ -381,4 +383,128 @@ TEST_CASE("The board as DXF for a mechanical CAD program") {
     REQUIRE(count("0\nLINE\n8\nF.SilkS\n") >= 3);    // the letter A in strokes
     REQUIRE(count("0\nLAYER\n2\n") == 4);
     REQUIRE(dxf.find("$INSUNITS\n70\n4\n") != std::string::npos);
+}
+
+TEST_CASE("The board goes out to another autorouter as a Specctra design and its tracks come back") {
+    Board board;
+    board.name = "pair";
+    board.setRectangularOutline(fromMm(30), fromMm(20));
+    board.footprints = {test::chip("R1", 5, 10), test::chip("R2", 25, 10)};
+    board.footprints[1].side = Side::Back;
+    test::connect(board, "SIG", "R1", "2");
+    test::connect(board, "SIG", "R2", "1");
+    test::connect(board, "GND", "R1", "1");
+    Zone pour;
+    pour.net = board.findNet("GND");
+    board.zones.push_back(pour);
+    board.keepouts.push_back({-1, {{fromMm(14), fromMm(2)}, {fromMm(16), fromMm(2)}, {fromMm(16), fromMm(6)}}});
+    const std::string dsn = io::specctraDsn(board);
+    CHECK(dsn.rfind("(pcb \"pair\"", 0) == 0);
+    CHECK(dsn.find("(layer F.Cu") != std::string::npos);
+    CHECK(dsn.find("(layer B.Cu") != std::string::npos);
+    CHECK(dsn.find("(boundary\n      (path pcb 0 0 0 30000 0 30000 20000 0 20000 0 0)") != std::string::npos);
+    CHECK(dsn.find("(keepout \"\" (polygon signal 0 14000 2000 16000 2000 16000 6000))") != std::string::npos);
+    CHECK(dsn.find("(net \"SIG\"\n      (pins \"R1\"-\"2\" \"R2\"-\"1\")") != std::string::npos);
+    CHECK(dsn.find("(net \"GND\"") == std::string::npos);  // the net of the pour is finished here
+    CHECK(dsn.find("(place \"R2\" 0 0 front 0)") != std::string::npos);
+    CHECK(dsn.find("(use_via \"Via[0-1]_600:300_um\")") != std::string::npos);
+    // The pad of the part on the back is given where it stands, on the back layer.
+    const Point pad = padPosition(board.footprints[1], board.footprints[1].pads[0]);
+    char place[64];
+    std::snprintf(place, sizeof place, "\"1\" %lld %lld)", static_cast<long long>(pad.x / 1000), static_cast<long long>(pad.y / 1000));
+    CHECK(dsn.find(place) != std::string::npos);
+    CHECK(dsn.find("B.Cu -") != std::string::npos);
+    long depth = 0;
+    for (char c : dsn) depth += c == '(' ? 1 : c == ')' ? -1 : 0;
+    CHECK(depth == 0);
+
+    // A session as FreeRouting writes it: tenths of a micrometre.
+    const std::string session = R"((session pair.ses
+  (base_design pair.dsn)
+  (placement (resolution um 10) (component R1 (place R1 0 0 front 0)))
+  (was_is)
+  (routes
+    (resolution um 10)
+    (parser (string_quote ") (space_in_quoted_tokens on) (host_cad "x") (host_version "1"))
+    (library_out (padstack "Via[0-1]_600:300_um" (shape (circle F.Cu 6000 0 0)) (shape (circle B.Cu 6000 0 0)) (attach off)))
+    (network_out
+      (net SIG
+        (wire (path F.Cu 2500 58000 100000 150000 100000 150000 120000))
+        (via "Via[0-1]_600:300_um" 150000 120000)
+        (wire (path B.Cu 2500 150000 120000 242000 100000))
+      )
+      (net OTHER (wire (path F.Cu 2500 0 0 10000 0)))
+    )
+  )
+))";
+    const io::SessionReport report = io::applySpecctraSession(board, session);
+    CHECK(report.tracks == 3);
+    CHECK(report.vias == 1);
+    REQUIRE(report.unknownNets.size() == 1);
+    CHECK(report.unknownNets[0] == "OTHER");
+    REQUIRE(board.tracks.size() == 3);
+    CHECK(board.tracks[0].a == Point{fromMm(5.8), fromMm(10)});
+    CHECK(board.tracks[0].width == fromMm(0.25));
+    CHECK(board.tracks[2].layer == 1);
+    CHECK(board.vias[0].position == Point{fromMm(15), fromMm(12)});
+    CHECK(board.vias[0].net == board.findNet("SIG"));
+    CHECK_THROWS(io::applySpecctraSession(board, "(pcb x)"));
+}
+
+TEST_CASE("The manufacturing files read back show what was written") {
+    Board board;
+    board.setRectangularOutline(fromMm(30), fromMm(20));
+    board.footprints = {test::chip("R1", 10, 10)};
+    test::connect(board, "A", "R1", "1");
+    const int a = board.findNet("A");
+    board.tracks.push_back({a, 0, {fromMm(10.8), fromMm(10)}, {fromMm(20), fromMm(10)}, fromMm(0.25)});
+    board.vias.push_back({a, {fromMm(20), fromMm(10)}, fromMm(0.6), fromMm(0.3)});
+    const std::map<std::string, std::string> files = io::fabricationFiles(board, "b");
+    int copper = 0, drills = 0;
+    for (const auto& [name, text] : files) {
+        if (name.size() > 4 && name.compare(name.size() - 4, 4, ".csv") == 0) continue;
+        if (io::looksLikeDrill(text)) {
+            const io::GerberImage holes = io::readDrill(text);
+            CHECK(holes.notUnderstood == 0);
+            for (const io::GerberImage::Flash& hole : holes.flashes) {
+                ++drills;
+                CHECK(hole.at == Point{fromMm(20), fromMm(10)});
+                CHECK(hole.width == fromMm(0.3));
+            }
+        } else if (text.find("%FSLAX") != std::string::npos) {
+            const io::GerberImage image = io::readGerber(text);
+            INFO(name);
+            CHECK(image.notUnderstood == 0);
+            if (name.find("F_Cu") != std::string::npos) {
+                ++copper;
+                // The track as one stroke of its width, the two pads and the via as flashes.
+                REQUIRE(image.strokes.size() == 1);
+                CHECK(image.strokes[0].a == Point{fromMm(10.8), fromMm(10)});
+                CHECK(image.strokes[0].width == fromMm(0.25));
+                CHECK(image.flashes.size() + image.regions.size() >= 3);
+                CHECK(image.max.x == fromMm(20.3));
+            }
+            if (name.find("Edge_Cuts") != std::string::npos) {
+                CHECK(image.min.x <= 0);
+                CHECK(image.max.x >= fromMm(30));
+                CHECK(image.max.y >= fromMm(20));
+            }
+        }
+    }
+    CHECK(copper == 1);
+    CHECK(drills == 1);
+
+    // What our own files do not use: inches, arcs, clear polarity, an aperture macro.
+    const io::GerberImage other = io::readGerber("%FSLAX24Y24*%\n%MOIN*%\n%AMX*1,1,0.01,0,0*%\n%ADD10C,0.01*%\n%ADD11O,0.02X0.04*%\n"
+                                                 "D10*\nX10000Y0D02*\nG75*\nG03X0Y10000I-10000J0D01*\nG01*\n%LPC*%\nD11*\nX5000Y5000D03*\nM02*\n");
+    CHECK(other.notUnderstood == 1);  // the macro
+    CHECK(other.strokes.size() >= 10);  // a quarter of a circle in chords
+    CHECK(other.strokes.back().b == Point{0, fromMm(25.4)});
+    for (const io::GerberImage::Stroke& chord : other.strokes) {
+        CHECK(std::abs(std::hypot(static_cast<double>(chord.b.x), static_cast<double>(chord.b.y)) - 25.4e6) < 10);
+    }
+    REQUIRE(other.flashes.size() == 1);
+    CHECK(other.flashes[0].clear);
+    CHECK(other.flashes[0].kind == io::GerberImage::Flash::Kind::Obround);
+    CHECK(other.flashes[0].height == fromMm(1.016));
 }

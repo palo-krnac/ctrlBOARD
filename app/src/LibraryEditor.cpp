@@ -289,7 +289,7 @@ LibraryEditor::LibraryEditor(ctrlboard::mcp::Session& session, QWidget* parent) 
     m_pinNameOffset->setObjectName(QStringLiteral("pinNameOffset"));
     m_pinNameOffset->setRange(0, 20);
     m_pinNameOffset->setSingleStep(0.1);
-    m_pinNameOffsetLabel = new QLabel(tr("Pin names start inside the body by"), right);
+    m_pinNameOffsetLabel = new QLabel(tr("Pin names start inside the body by (0 = outside, above the pins)"), right);
     form->addRow(m_pinNames);
     form->addRow(m_pinNumbers);
     form->addRow(m_pinNameOffsetLabel, m_pinNameOffset);
@@ -437,6 +437,15 @@ LibraryEditor::LibraryEditor(ctrlboard::mcp::Session& session, QWidget* parent) 
     connect(m_canvas, &PartCanvas::drawn, this, [this] {
         fillGraphics();
         m_graphics->setCurrentCell(m_graphics->rowCount() - 1, 0);
+        markChanged();
+    });
+    connect(m_canvas, &PartCanvas::pickedGraphic, this, [this](int index) {
+        if (index < m_graphics->rowCount()) m_graphics->setCurrentCell(index, 0);
+    });
+    connect(m_canvas, &PartCanvas::movedGraphic, this, [this] {
+        const int row = m_graphics->currentRow();
+        fillGraphics();
+        if (row >= 0 && row < m_graphics->rowCount()) m_graphics->setCurrentCell(row, 0);
         markChanged();
     });
     connect(m_canvas, &PartCanvas::moved, this, [this] {
@@ -1216,7 +1225,7 @@ void LibraryEditor::askPattern() {
     dialog.setWindowTitle(tr("Pads in a Pattern"));
     auto* form = new QFormLayout(&dialog);
     auto* kind = new QComboBox(&dialog);
-    kind->addItems({tr("One row"), tr("Two rows (SOIC, DIP)"), tr("Four sides (QFP, QFN)")});
+    kind->addItems({tr("One row"), tr("Two rows (SOIC, DIP)"), tr("Four sides (QFP, QFN)"), tr("Grid (BGA): round pads A1, A2... of the pad width")});
     auto* pins = new QSpinBox(&dialog);
     pins->setRange(1, 1000);
     pins->setValue(8);
@@ -1256,6 +1265,11 @@ void LibraryEditor::askPattern() {
     secondWidth->setMinimum(0);
     secondWidth->setValue(0);
     secondWidth->setSpecialValueText(tr("as the others"));
+    auto* columns = new QSpinBox(&dialog);
+    columns->setObjectName(QStringLiteral("columns"));
+    columns->setRange(0, 100);
+    columns->setSpecialValueText(tr("square"));
+    form->addRow(tr("Grid: pads in a row"), columns);
     form->addRow(tr("Places without a pad"), skip);
     form->addRow(tr("Two rows: pads in the right row"), secondRow);
     form->addRow(tr("Two rows: pad width in the right row"), secondWidth);
@@ -1303,6 +1317,7 @@ void LibraryEditor::askPattern() {
     pattern.type = type->currentIndex() == 0 ? PadType::Smd : PadType::ThroughHole;
     pattern.drill = fromMm(drill->value());
     pattern.firstNumber = static_cast<int>(m_footprint.pads.size()) + 1;
+    pattern.columns = columns->value();
     for (const QString& place : skip->text().split(QRegularExpression(QStringLiteral("[^0-9]+")), Qt::SkipEmptyParts)) pattern.skip.push_back(place.toInt());
     if (pattern.kind == PadPattern::Kind::TwoRows && secondRow->value() >= 0) {
         pattern.secondRow = std::min(secondRow->value(), pattern.pins);
@@ -1538,6 +1553,52 @@ int PartCanvas::hit(Point point) const {
     return -1;
 }
 
+// The drawing of the part whose line passes the point; -1 for none.
+int PartCanvas::hitGraphic(Point point) const {
+    const double reach = 5 / m_scale * 1e6;
+    const Vec2 at = toVec(point);
+    const auto onRing = [&](Point centre, Coord radius) {
+        return std::abs(std::hypot(at.x - static_cast<double>(centre.x), at.y - static_cast<double>(centre.y)) - static_cast<double>(radius)) <= reach;
+    };
+    const auto onPath = [&](const std::vector<Point>& path, bool closed) {
+        for (std::size_t i = 0; i + 1 < path.size() + (closed ? 1 : 0); ++i) {
+            if (pointSegmentDistance(at, toVec(path[i]), toVec(path[(i + 1) % path.size()])) <= reach) return true;
+        }
+        return false;
+    };
+    if (m_symbolMode) {
+        for (std::size_t i = m_symbol.graphics.size(); i-- > 0;) {
+            const SymbolGraphic& g = m_symbol.graphics[i];
+            if (!shown(g.unit)) continue;
+            bool on = false;
+            switch (g.kind) {
+                case SymbolGraphic::Kind::Line: on = onPath({g.a, g.b}, false); break;
+                case SymbolGraphic::Kind::Rect: on = onPath({g.a, {g.b.x, g.a.y}, g.b, {g.a.x, g.b.y}}, true); break;
+                case SymbolGraphic::Kind::Circle: on = onRing(g.a, g.radius); break;
+                case SymbolGraphic::Kind::Arc: on = onPath(ctrlboard::core::arcPoints(g.a, g.b, g.radius), false); break;
+            }
+            if (on) return static_cast<int>(i);
+        }
+        return -1;
+    }
+    for (std::size_t i = m_footprint.graphics.size(); i-- > 0;) {
+        const FootprintGraphic& g = m_footprint.graphics[i];
+        bool on = false;
+        switch (g.kind) {
+            case FootprintGraphic::Kind::Line: on = onPath({g.a, g.b}, false); break;
+            case FootprintGraphic::Kind::Circle: on = onRing(g.a, g.radius); break;
+            case FootprintGraphic::Kind::Polygon: on = g.points.size() >= 2 && onPath(g.points, true); break;
+            case FootprintGraphic::Kind::Text: {
+                const double half = static_cast<double>(g.size > 0 ? g.size : fromMm(1));
+                on = std::abs(at.x - static_cast<double>(g.a.x)) <= half * 1.5 && std::abs(at.y - static_cast<double>(g.a.y)) <= half * 0.7;
+                break;
+            }
+        }
+        if (on) return static_cast<int>(i);
+    }
+    return -1;
+}
+
 void PartCanvas::wheelEvent(QWheelEvent* event) {
     m_autoFit = false;
     const Point before = toPart(event->position());
@@ -1645,9 +1706,26 @@ void PartCanvas::mousePressEvent(QMouseEvent* event) {
     }
     const int found = hit(toPart(event->position()));
     if (found < 0) {
-        m_panning = true;
+        // No pad or pin there: a drawing is taken by its line and dragged.
+        const int drawing = hitGraphic(toPart(event->position()));
+        if (drawing < 0) {
+            m_panning = true;
+            return;
+        }
+        m_dragGraphic = drawing;
+        m_dragging = true;
+        m_dragMoved = false;
+        if (m_symbolMode) {
+            m_symbolGraphicWas = m_symbol.graphics[static_cast<std::size_t>(drawing)];
+        } else {
+            m_graphicWas = m_footprint.graphics[static_cast<std::size_t>(drawing)];
+            m_selectedGraphic = drawing;
+        }
+        emit pickedGraphic(drawing);
+        update();
         return;
     }
+    m_dragGraphic = -1;
     m_selected = found;
     emit picked(found);
     m_dragging = true;
@@ -1679,6 +1757,25 @@ void PartCanvas::mouseMoveEvent(QMouseEvent* event) {
     // Pads land on a 0.05 mm grid, pins on the 1.27 mm grid of the schematic.
     const Coord grid = m_symbolMode ? kSchematicGrid / 2 : 50'000;
     const auto snap = [&](Coord v) { return static_cast<Coord>(std::llround(static_cast<double>(v) / static_cast<double>(grid))) * grid; };
+    if (m_dragGraphic >= 0) {
+        // The whole drawing by a step of the grid.
+        const Point by{snap(fromMm(delta.x() / m_scale)), snap(-fromMm(delta.y() / m_scale))};
+        const auto moved = [&](Point p) { return Point{p.x + by.x, p.y + by.y}; };
+        if (m_symbolMode && m_dragGraphic < static_cast<int>(m_symbol.graphics.size())) {
+            SymbolGraphic g = m_symbolGraphicWas;
+            g.a = moved(g.a);
+            g.b = moved(g.b);
+            m_symbol.graphics[static_cast<std::size_t>(m_dragGraphic)] = g;
+        } else if (!m_symbolMode && m_dragGraphic < static_cast<int>(m_footprint.graphics.size())) {
+            FootprintGraphic g = m_graphicWas;
+            g.a = moved(g.a);
+            g.b = moved(g.b);
+            for (Point& p : g.points) p = moved(p);
+            m_footprint.graphics[static_cast<std::size_t>(m_dragGraphic)] = g;
+        }
+        update();
+        return;
+    }
     const Point target = {snap(m_origin.x + fromMm(delta.x() / m_scale)), snap(m_origin.y - fromMm(delta.y() / m_scale))};
     (m_symbolMode ? m_symbol.pins[m_selected].at : m_footprint.pads[m_selected].offset) = target;
     update();
@@ -1689,8 +1786,13 @@ void PartCanvas::mouseReleaseEvent(QMouseEvent*) {
     if (m_dragging) {
         m_dragging = false;
         if (m_dragMoved) {
-            emit moved();
+            if (m_dragGraphic >= 0) {
+                emit movedGraphic();
+            } else {
+                emit moved();
+            }
         }
+        m_dragGraphic = -1;
     }
 }
 

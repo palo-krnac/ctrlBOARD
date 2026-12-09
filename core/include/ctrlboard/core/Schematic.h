@@ -45,6 +45,8 @@ struct SymbolGraphic {
     enum class Stroke { Default, Solid, Dashed, Dotted };
     Stroke stroke = Stroke::Default;
     Coord width = 0;
+    // A drawing on a sheet: its own colour as "#rrggbb"; empty = the colour of the notes.
+    std::string colour;
 };
 
 // The middle point of an arc, and the arc as a row of points close enough to read as a curve.
@@ -237,7 +239,7 @@ struct Schematic {
     std::vector<Schematic> children;
 
     bool empty() const {
-        return symbols.empty() && wires.empty() && labels.empty() && texts.empty() && noConnects.empty() && boxes.empty();
+        return symbols.empty() && wires.empty() && labels.empty() && texts.empty() && noConnects.empty() && boxes.empty() && drawings.empty();
     }
     // A sheet below this one by the indices of its boxes, level by level; nullptr when there is none.
     const Schematic* sheetAt(const std::vector<int>& path) const;
@@ -305,6 +307,9 @@ SchConnectivity findSchematicNets(const Schematic& schematic);
 // each with its own references. `edited` is the sheet that was just changed (the boxes to go through
 // from the top); the others of its group follow it. Call after every edit of the schematic.
 void repeatSheets(Schematic& root, const std::vector<int>& edited = {});
+// Gives a box of the sheet another name; the boxes that repeat it follow the new name. False when the
+// name is empty or taken.
+bool renameSheetBox(Schematic& sheet, int box, const std::string& name);
 
 // The nets a bus name stands for: "D[0..7]" gives D0 … D7, "A[3..0]" gives A3 … A0.
 // Empty when the name is no bus name.

@@ -33,6 +33,7 @@
 #include "ctrlboard/route/Tune.h"
 #include "ctrlboard/core/Length.h"
 #include "ctrlboard/io/Outputs.h"
+#include "ctrlboard/io/Specctra.h"
 #include "ctrlboard/route/Router.h"
 #include "ctrlboard/step/Step.h"
 
@@ -147,11 +148,14 @@ int Session::loadLibraries(const std::string& folder) {
         try {
             const std::string content = io::readTextFile(file.string());
             const std::string from = file.stem().string();
-            for (Footprint& footprint : io::readLibrary(content)) {
+            std::vector<Footprint> footprints;
+            std::vector<SymbolDef> symbolDefs;
+            io::readLibraryParts(content, footprints, symbolDefs);
+            for (Footprint& footprint : footprints) {
                 footprintLibrary[footprint.name] = from;
                 library[footprint.name] = std::move(footprint);
             }
-            for (SymbolDef& symbol : io::readLibrarySymbols(content)) {
+            for (SymbolDef& symbol : symbolDefs) {
                 symbolLibrary[symbol.name] = from;
                 symbols[symbol.name] = std::move(symbol);
             }
@@ -998,7 +1002,8 @@ struct Server::Impl {
                                   "pads with a dot at pin 1, the courtyard, reference and value. All lengths in mm; take them "
                                   "from the land pattern in the datasheet.",
             {{"name", str("Name of the footprint, for example SOIC-8_3.9x4.9mm_P1.27mm")},
-             {"pattern", {{"type", "string"}, {"enum", {"row", "two_rows", "four_sides"}}, {"description", "row = one row along X; two_rows = SOIC, TSSOP, DIP; four_sides = QFP, QFN"}}},
+             {"pattern", {{"type", "string"}, {"enum", {"row", "two_rows", "four_sides", "grid"}}, {"description", "row = one row along X; two_rows = SOIC, TSSOP, DIP; four_sides = QFP, QFN; grid = BGA (round pads pad_width across, named A1, A2... B1...; give 'columns')"}}},
+             {"columns", num("grid: pads in a row. Default: a square grid.")},
              {"pins", num("Number of pads in the pattern (without the pad under the body)")},
              {"pitch", num("Distance between neighbouring pads")},
              {"span", num("two_rows, four_sides: distance between the centres of opposite rows of pads")},
@@ -1017,10 +1022,11 @@ struct Server::Impl {
                 spec.name = text(args, "name");
                 const std::string pattern = text(args, "pattern");
                 if (spec.name.empty()) throw ParamError("'name' must not be empty");
-                if (pattern != "row" && pattern != "two_rows" && pattern != "four_sides") throw ParamError("'pattern' must be row, two_rows or four_sides");
-                spec.pads.kind = pattern == "row" ? PadPattern::Kind::Row : pattern == "two_rows" ? PadPattern::Kind::TwoRows : PadPattern::Kind::FourSides;
+                if (pattern != "row" && pattern != "two_rows" && pattern != "four_sides" && pattern != "grid") throw ParamError("'pattern' must be row, two_rows, four_sides or grid");
+                spec.pads.kind = pattern == "row" ? PadPattern::Kind::Row : pattern == "two_rows" ? PadPattern::Kind::TwoRows : pattern == "grid" ? PadPattern::Kind::Grid : PadPattern::Kind::FourSides;
+                spec.pads.columns = static_cast<int>(number(args, "columns", 0));
                 spec.pads.pins = static_cast<int>(number(args, "pins"));
-                const int group = pattern == "row" ? 1 : pattern == "two_rows" ? 2 : 4;
+                const int group = pattern == "row" || pattern == "grid" ? 1 : pattern == "two_rows" ? 2 : 4;
                 if (args.contains("skip")) {
                     if (!args["skip"].is_array()) throw ParamError("'skip' must be a list of numbers");
                     for (const json& place : args["skip"]) {
@@ -1053,6 +1059,7 @@ struct Server::Impl {
                 if (spec.pads.pitch <= 0 || spec.pads.padLength <= 0 || spec.pads.padWidth <= 0 || spec.bodyWidth <= 0 || spec.bodyHeight <= 0) {
                     throw ToolError("Pitch, pad sizes and body sizes must be more than 0");
                 }
+                if (pattern == "grid" && args.contains("pad_length") && !args.contains("pad_width")) spec.pads.padWidth = spec.pads.padLength;
                 if (group > 1 && spec.pads.span <= 0) throw ToolError("This pattern needs 'span', the distance between opposite rows");
                 const Footprint footprint = makePackage(spec);
                 library[footprint.name] = footprint;
@@ -1440,6 +1447,14 @@ struct Server::Impl {
                 if (options.channel < 0 || options.grid < fromMm(0.05)) throw ToolError("'channel' must not be negative and 'grid' at least 0.05");
                 const PlaceResult placed = autoPlace(board, options);
                 return json{{"placed", placed.placed}, {"turned", placed.turned}, {"flipped", placed.flipped}, {"no_room", placed.noRoom}};
+            }});
+
+        add("silk_tidy", {"Move the texts of the footprints on the silkscreen (reference, value) that are printed over a pad to the "
+                          "nearest clear place beside it. Texts that are clear stay where they are.",
+            {}, {}, true, [this](const json&) {
+                int stuck = 0;
+                const int moved = tidySilkTexts(board, &stuck);
+                return json{{"moved", moved}, {"no_room", stuck}};
             }});
 
         add("footprint_group", {"Make placed footprints a group: in the window, picking one of them picks them all, so they "
@@ -2177,6 +2192,38 @@ struct Server::Impl {
                 return json{{"path", text(args, "path")}, {"boards", made.boards}, {"width", toMm(made.width)}, {"height", toMm(made.height)}};
             }});
 
+        add("export_step", {"Write the board as a STEP file for a mechanical CAD program: the board as one solid with its cut-outs "
+                            "and drilled holes, and each component that has a 3D model as a block of the room it takes, named by "
+                            "its reference, with the enclosure and other blocks. Millimetres, the bottom of the board at z = 0.",
+            {{"path", str("File to write (.step)")},
+             {"parts", boolean("Write the components and mechanical parts too. Default true; false = the bare board.")}},
+            {"path"}, false, [this](const json& args) {
+                try {
+                    const step::BoardStepResult written = step::writeBoardStep(board, text(args, "path"), args.value("parts", true));
+                    return json{{"path", text(args, "path")}, {"holes", written.holes}, {"parts", written.parts}};
+                } catch (const std::exception& error) {
+                    throw ToolError(error.what());
+                }
+            }});
+
+        add("export_dsn", {"Write the board as a Specctra design (DSN) for an autorouter of another maker, such as FreeRouting: "
+                           "outline, rules, pads, nets, and the tracks and vias already there (they are kept). Nets with poured "
+                           "copper are left out. Route it there, then bring the result back with import_ses.",
+            {{"path", str("File to write (.dsn)")}}, {"path"}, false,
+            [this](const json& args) { return deliver(args, "dsn", io::specctraDsn(board)); }});
+
+        add("import_ses", {"Put the tracks and vias of a Specctra session (SES), written by an autorouter of another maker for the "
+                           "design from export_dsn, on the board. Run drc_check afterwards.",
+            {{"path", str("The session file (.ses)")}}, {"path"}, true,
+            [this](const json& args) {
+                try {
+                    const io::SessionReport report = io::applySpecctraSession(board, io::readTextFile(text(args, "path")));
+                    return json{{"tracks", report.tracks}, {"vias", report.vias}, {"unknown_nets", report.unknownNets}};
+                } catch (const std::exception& error) {
+                    throw ToolError(error.what());
+                }
+            }});
+
         add("export_dxf", {"The board for a mechanical CAD program as DXF (R12, millimetres): outline and cut-outs on layer "
                            "Edge.Cuts, every drilled hole as a circle on layer Drill, and the drawings of the silkscreen, "
                            "fabrication, courtyard and drawing layers on layers of those names. Returns the text, or writes a file.",
@@ -2593,6 +2640,7 @@ struct Server::Impl {
             {{"kind", {{"type", "string"}, {"enum", {"line", "rect", "circle", "arc"}}}},
              {"bow", num("arc: the height of the bow over the line from the start to the end in mm, positive to the left of that way")},
              {"stroke", {{"type", "string"}, {"enum", {"dashed", "solid", "dotted"}}, {"description", "How the line is drawn. Default dashed."}}},
+             {"colour", str("Colour of the line as #rrggbb. Leave out for the colour of the notes.")},
              {"width", num("Width of the line in mm. Default 0.2.")},
              {"filled", boolean("rect, circle: filled lightly. Default false.")},
              {"x1", num("X of the start, of one corner or of the middle of the circle, in mm")}, {"y1", num("Y of it")},
@@ -2623,6 +2671,11 @@ struct Server::Impl {
                 drawing.stroke = stroke == "solid" ? SymbolGraphic::Stroke::Solid : stroke == "dotted" ? SymbolGraphic::Stroke::Dotted : SymbolGraphic::Stroke::Default;
                 if (args.contains("width")) drawing.width = fromMm(number(args, "width"));
                 drawing.filled = args.value("filled", false) && (kind == "rect" || kind == "circle");
+                if (args.contains("colour")) {
+                    drawing.colour = text(args, "colour");
+                    const bool hex = drawing.colour.size() == 7 && drawing.colour[0] == '#' && drawing.colour.find_first_not_of("0123456789abcdefABCDEF", 1) == std::string::npos;
+                    if (!drawing.colour.empty() && !hex) throw ParamError("'colour' must be like #1e90ff");
+                }
                 sch().drawings.push_back(drawing);
                 return json{{"drawings", sch().drawings.size()}};
             }});
@@ -2840,6 +2893,18 @@ struct Server::Impl {
                     }
                 }
                 throw ToolError("There is no sheet '" + wanted + "'. sch_info lists all sheets.");
+            }});
+
+        add("sch_sheet_rename", {"Give a box of the current sheet, and the sheet it stands for, another name. Boxes that repeat it follow.",
+            {{"name", str("Name of the sheet now")}, {"new_name", str("Its new name")}},
+            {"name", "new_name"}, true, [this](const json& args) {
+                Schematic& schematic = sch();
+                for (std::size_t i = 0; i < schematic.boxes.size(); ++i) {
+                    if (schematic.boxes[i].name != text(args, "name")) continue;
+                    if (!renameSheetBox(schematic, static_cast<int>(i), text(args, "new_name"))) throw ToolError("The new name is empty or this sheet already has a sheet of that name");
+                    return json{{"name", schematic.boxes[i].name}};
+                }
+                throw ToolError("This sheet has no sheet '" + text(args, "name") + "'");
             }});
 
         add("sch_sheet_remove", {"Remove a box from the current sheet together with the sheet it stands for and everything on it.",

@@ -3,6 +3,7 @@
 #include "LengthBox.h"
 
 #include <QCheckBox>
+#include <QColorDialog>
 #include <QComboBox>
 #include <QCoreApplication>
 #include <QDialog>
@@ -517,14 +518,28 @@ bool editSheetDrawing(QWidget* parent, ctrlboard::mcp::Session& session, Schemat
     filled->setObjectName(QStringLiteral("filled"));
     filled->setChecked(drawing.filled);
     filled->setEnabled(drawing.kind == SymbolGraphic::Kind::Rect || drawing.kind == SymbolGraphic::Kind::Circle);
+    // Its own colour: written as #rrggbb or picked; empty = the colour of the notes.
+    auto* colour = new QLineEdit(text(drawing.colour), &window.dialog);
+    colour->setObjectName(QStringLiteral("colour"));
+    colour->setPlaceholderText(tr("as the notes"));
+    auto* pick = new QPushButton(tr("Choose..."), &window.dialog);
+    QObject::connect(pick, &QPushButton::clicked, colour, [colour, parent] {
+        const QColor chosen = QColorDialog::getColor(QColor(colour->text()).isValid() ? QColor(colour->text()) : QColor(0x1e, 0x90, 0xff), parent);
+        if (chosen.isValid()) colour->setText(chosen.name());
+    });
+    auto* colourRow = new QHBoxLayout;
+    colourRow->addWidget(colour, 1);
+    colourRow->addWidget(pick);
     general->addRow(tr("Line"), stroke);
     general->addRow(tr("Width"), width);
+    general->addRow(tr("Colour"), colourRow);
     general->addRow(filled);
     if (!window.run()) {
         return false;
     }
     session.checkpoint();
     SymbolGraphic& changed = sheet.drawings[static_cast<std::size_t>(index)];
+    changed.colour = QColor(colour->text().trimmed()).isValid() && colour->text().trimmed().startsWith(QLatin1Char('#')) ? QColor(colour->text().trimmed()).name().toStdString() : std::string();
     changed.stroke = static_cast<SymbolGraphic::Stroke>(stroke->currentData().toInt());
     changed.width = fromMm(width->value()) == fromMm(0.2) ? 0 : fromMm(width->value());
     changed.filled = filled->isEnabled() && filled->isChecked();

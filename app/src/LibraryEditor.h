@@ -174,6 +174,8 @@ public:
 signals:
     void picked(int index);
     void moved();
+    void pickedGraphic(int index);  // a drawing of the part was clicked
+    void movedGraphic();            // a drawing was dragged to another place
     void drawn();      // a drawing was added to the part
     void drawEnded();  // drawing with the mouse was left
 
@@ -188,6 +190,10 @@ protected:
 
 private:
     int hit(ctrlboard::core::Point point) const;
+    int hitGraphic(ctrlboard::core::Point point) const;
+    int m_dragGraphic = -1;  // the drawing that is being dragged
+    ctrlboard::core::FootprintGraphic m_graphicWas;
+    ctrlboard::core::SymbolGraphic m_symbolGraphicWas;
     Draw m_draw = Draw::None;
     ctrlboard::core::DrawLayer m_drawLayer = ctrlboard::core::DrawLayer::Silkscreen;
     bool m_drawBack = false;

@@ -532,8 +532,9 @@ std::string renderSchematicSvg(const Schematic& schematic, const DrawingStyle& s
             if (drawing.stroke == SymbolGraphic::Stroke::Solid) own += " stroke-dasharray=\"none\"";
             else if (drawing.stroke == SymbolGraphic::Stroke::Dotted) own += " stroke-dasharray=\"0.3 0.6\" stroke-linecap=\"round\"";
             if (drawing.width > 0) own += " stroke-width=\"" + number(static_cast<double>(drawing.width) / 1e6) + "\"";
+            if (!drawing.colour.empty()) own += " stroke=\"" + xml(drawing.colour) + "\"";
             if (drawing.filled && drawing.kind != SymbolGraphic::Kind::Line && drawing.kind != SymbolGraphic::Kind::Arc) {
-                own += " fill=\"" + style.text + "\" fill-opacity=\"0.12\"";
+                own += " fill=\"" + (drawing.colour.empty() ? style.text : xml(drawing.colour)) + "\" fill-opacity=\"0.12\"";
             }
             if (drawing.kind == SymbolGraphic::Kind::Line) {
                 svg << "<line x1=\"" << X(drawing.a.x) << "\" y1=\"" << Y(drawing.a.y) << "\" x2=\"" << X(drawing.b.x) << "\" y2=\"" << Y(drawing.b.y) << "\"" << own << "/>\n";
@@ -691,8 +692,15 @@ std::string renderSchematicSvg(const Schematic& schematic, const DrawingStyle& s
                 const Point namePoint = symbolPoint(symbol, inner);
                 const Point numberPoint = symbolPoint(symbol, middle);
                 const Point joint = pinPosition(symbol, pin);
+                // With no way into the body the names stand outside it: above the pin, the number below it.
+                const bool outside = nameIn == 0;
                 if (symbol.symbol.hidePinNames) {
                     // the names are not written
+                } else if (outside) {
+                    const bool lies = numberPoint.y == joint.y;
+                    svg << "<text font-size=\"1.2\" text-anchor=\"" << (lies ? "middle" : "end") << "\" x=\""
+                        << number((static_cast<double>(numberPoint.x) - minX) / 1e6 - (lies ? 0.0 : 0.4)) << "\" y=\""
+                        << number((maxY - static_cast<double>(numberPoint.y)) / 1e6 + (lies ? -0.3 : -0.5)) << "\">" << xml(pin.name) << "</text>\n";
                 } else if (namePoint.x == joint.x) {
                     // A pin that stands has its name written upwards, so that neighbours do not run into each other.
                     const double tx = (static_cast<double>(namePoint.x) - minX) / 1e6 + 0.4, ty = (maxY - static_cast<double>(namePoint.y)) / 1e6;
@@ -708,9 +716,10 @@ std::string renderSchematicSvg(const Schematic& schematic, const DrawingStyle& s
                 }
                 // Above a pin that lies flat, beside one that stands.
                 const bool flat = numberPoint.y == joint.y;
+                const bool under = outside && !symbol.symbol.hidePinNames;  // the name has the place above the pin
                 svg << "<text font-size=\"1\" fill=\"" << style.pinNumber << "\" text-anchor=\"" << (flat ? "middle" : "end") << "\" x=\""
                     << number((static_cast<double>(numberPoint.x) - minX) / 1e6 - (flat ? 0.0 : 0.4)) << "\" y=\""
-                    << number((maxY - static_cast<double>(numberPoint.y)) / 1e6 + (flat ? -0.3 : 0.35)) << "\">" << xml(pin.number) << "</text>\n";
+                    << number((maxY - static_cast<double>(numberPoint.y)) / 1e6 + (flat ? (under ? 1.1 : -0.3) : (under ? 1.0 : 0.35))) << "\">" << xml(pin.number) << "</text>\n";
             }
         }
     }

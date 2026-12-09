@@ -325,6 +325,26 @@ TEST_CASE("One drawing used as two sheets stays the same on both") {
     CHECK(second.symbols[1].reference == "R9");
     CHECK(count(findSchematicNets(top), "duplicate_reference") == 0);
 
+    // The pins of the boxes go together: one added to the copy appears on the first box and one added
+    // to the first on the copy, each where it stands on its own box.
+    top.boxes[1].pins.push_back({"OUT", at(50.8, 2.54)});
+    top.boxes[0].pins.push_back({"EN", at(0, 7.62)});
+    repeatSheets(top);
+    REQUIRE(top.boxes[0].pins.size() == 3);
+    REQUIRE(top.boxes[1].pins.size() == 3);
+    CHECK(top.boxes[0].pins[1].name == "EN");
+    CHECK(top.boxes[0].pins[2].at == at(0, 2.54));        // OUT, moved over to the first box
+    CHECK(top.boxes[1].pins[1].at == at(50.8, 7.62));     // EN on the copy
+    CHECK(top.boxes[1].pins[0].at == at(50.8, 5.08));     // IN stayed where it was
+    // A box under another name is followed by those that repeat it; a taken name is refused.
+    CHECK_FALSE(renameSheetBox(top, 0, "right"));
+    REQUIRE(renameSheetBox(top, 0, "channel A"));
+    CHECK(top.boxes[1].copyOf == "channel A");
+    second.symbols[0].value = "220n";
+    repeatSheets(top, {1});
+    CHECK(top.children[0].symbols[0].value == "220n");
+    REQUIRE(renameSheetBox(top, 0, "left"));
+
     // The file keeps the tie; a sheet whose head is gone is a sheet of its own.
     Board board;
     board.setRectangularOutline(fromMm(30), fromMm(20));
@@ -681,6 +701,30 @@ TEST_CASE("What was changed on the board goes back into the schematic") {
     REQUIRE(core::findFootprints(board, "0722") == std::vector<int>{board.findFootprint("R1")});
     REQUIRE(core::findFootprints(board, "header").size() == 1);
     REQUIRE(core::findFootprints(board, "nothing such").empty());
+}
+
+TEST_CASE("Two parts alike renumbered on the board are told apart by their nets") {
+    Board board;
+    board.setRectangularOutline(fromMm(30), fromMm(20));
+    // Two resistors of one value: R1 from A to B, R2 from C to D.
+    board.schematic.symbols = {part("R", "R1", 0, 0), part("R", "R2", 20.32, 0)};
+    for (SchSymbol& symbol : board.schematic.symbols) symbol.value = "10k";
+    const char* names[4] = {"A", "B", "C", "D"};
+    for (int i = 0; i < 4; ++i) {
+        const SchSymbol& symbol = board.schematic.symbols[static_cast<std::size_t>(i / 2)];
+        board.schematic.labels.push_back({names[i], pinPosition(symbol, symbol.symbol.pins[static_cast<std::size_t>(i % 2)])});
+    }
+    const std::map<std::string, Footprint> library = {{"R_0603", test::chip("", 0, 0)}};
+    io::applyNetlist(board, io::schematicNetlist(board.schematic), library);
+    REQUIRE(board.footprints.size() == 2);
+    // Both renumbered, the other way round than one would guess.
+    board.footprints[board.findFootprint("R1")].reference = "R20";
+    board.footprints[board.findFootprint("R2")].reference = "R10";
+    const io::SchematicUpdateReport report = io::updateSchematicFromBoard(board);
+    CHECK(report.unknown.empty());
+    CHECK(report.references.size() == 2);
+    CHECK(board.schematic.symbols[0].reference == "R20");
+    CHECK(board.schematic.symbols[1].reference == "R10");
 }
 
 TEST_CASE("The names of the pins start as far inside the body as the symbol says") {
@@ -1140,4 +1184,25 @@ TEST_CASE("A global net name is one net on every sheet, a plain one only on its 
     board.schematic = top;
     CHECK(io::readBoard(io::writeBoard(board)).schematic.labels[0].global);
     CHECK_FALSE(io::readBoard(io::writeBoard(board)).schematic.labels[1].global);
+}
+
+TEST_CASE("A drawing on a sheet has a colour of its own") {
+    Board board;
+    board.setRectangularOutline(fromMm(30), fromMm(20));
+    SymbolGraphic line;
+    line.a = {0, 0};
+    line.b = {fromMm(10), 0};
+    board.schematic.drawings.push_back(line);
+    line.colour = "#1e90ff";
+    line.filled = true;
+    line.kind = SymbolGraphic::Kind::Rect;
+    line.b = {fromMm(10), fromMm(5)};
+    board.schematic.drawings.push_back(line);
+    const std::string svg = io::renderSchematicSvg(board.schematic);
+    CHECK(svg.find("stroke=\"#1e90ff\"") != std::string::npos);
+    CHECK(svg.find("fill=\"#1e90ff\"") != std::string::npos);
+    const Schematic read = io::readBoard(io::writeBoard(board)).schematic;
+    REQUIRE(read.drawings.size() == 2);
+    CHECK(read.drawings[0].colour.empty());
+    CHECK(read.drawings[1].colour == "#1e90ff");
 }

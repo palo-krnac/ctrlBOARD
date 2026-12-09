@@ -421,3 +421,58 @@ TEST_CASE("Two clicks make a dimension: the nearest edges, along the wider way",
 
     CHECK_THROWS(dimensionBetween(board, edge, {0, 0, 0}, DimAnchor{DimAnchor::Kind::Footprint, "X9", ""}, {5, 5, 0}));
 }
+
+TEST_CASE("The board written as a STEP file comes back as a solid of its size") {
+    if (!step::available()) {
+        SUCCEED("This build has no Open CASCADE");
+        return;
+    }
+    Board board;
+    board.name = "plate";
+    board.setRectangularOutline(fromMm(30), fromMm(20));
+    board.cutouts.push_back({{fromMm(5), fromMm(5)}, {fromMm(10), fromMm(5)}, {fromMm(10), fromMm(9)}, {fromMm(5), fromMm(9)}});
+    board.vias.push_back({0, {fromMm(20), fromMm(10)}, fromMm(0.8), fromMm(0.4)});
+    Footprint part = test::chip("J1", 25, 15);
+    part.pads[0].type = PadType::ThroughHole;
+    part.pads[0].drill = fromMm(1);
+    board.footprints.push_back(part);
+    board.parts.push_back(makeEnclosure(board, "enclosure", fromMm(0.5), fromMm(2), fromMm(25), fromMm(3)));
+    const std::string path = (std::filesystem::temp_directory_path() / "ctrlboard-board.step").string();
+    const step::BoardStepResult written = step::writeBoardStep(board, path, false);
+    CHECK(written.holes == 3);
+    CHECK(written.parts == 0);
+    // Read back: the bare board is 30 x 20 x 1.6 mm.
+    const std::shared_ptr<const Mesh3> bare = step::readStep(path);
+    CHECK(bare->min[0] == Catch::Approx(0).margin(0.01));
+    CHECK(bare->max[0] == Catch::Approx(30).margin(0.01));
+    CHECK(bare->max[1] == Catch::Approx(20).margin(0.01));
+    CHECK(bare->max[2] == Catch::Approx(1.6).margin(0.01));
+    CHECK(bare->triangles() > 40);  // the walls of the holes are there
+    // With the enclosure around it the model is as large as the enclosure.
+    const step::BoardStepResult whole = step::writeBoardStep(board, path, true);
+    CHECK(whole.parts == 5);  // a floor and four walls
+    const std::shared_ptr<const Mesh3> boxed = step::readStep(path);
+    CHECK(boxed->min[0] == Catch::Approx(-2.5).margin(0.01));
+    CHECK(boxed->max[2] - boxed->min[2] == Catch::Approx(25).margin(0.01));
+}
+
+TEST_CASE("A block in the notch of an L-shaped board, or through a cut-out, does not hit the board") {
+    Board board;
+    // An L: 40 x 30 with the upper right quarter cut away.
+    board.outline = {{0, 0}, {fromMm(40), 0}, {fromMm(40), fromMm(15)}, {fromMm(20), fromMm(15)}, {fromMm(20), fromMm(30)}, {0, fromMm(30)}};
+    board.cutouts.push_back({{fromMm(4), fromMm(4)}, {fromMm(12), fromMm(4)}, {fromMm(12), fromMm(12)}, {fromMm(4), fromMm(12)}});
+    const auto block = [](const char* name, double x, double y, double size) {
+        MechPart part;
+        part.name = name;
+        part.position = {fromMm(x), fromMm(y)};
+        part.z = -fromMm(2);  // through the board
+        part.sizeX = part.sizeY = fromMm(size);
+        part.sizeZ = fromMm(6);
+        return part;
+    };
+    board.parts = {block("in the notch", 30, 22, 6), block("through the window", 8, 8, 4), block("in the board", 30, 7, 6), block("on the edge of the window", 12, 8, 4)};
+    std::vector<std::string> hits;
+    for (const Collision& collision : findCollisions(board)) hits.push_back(collision.first == "board" ? collision.second : collision.first);
+    std::sort(hits.begin(), hits.end());
+    CHECK(hits == std::vector<std::string>{"in the board", "on the edge of the window"});
+}
