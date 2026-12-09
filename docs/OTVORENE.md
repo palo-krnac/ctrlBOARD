@@ -13,7 +13,7 @@ s KiCadom, poznámky k doske ctrl32 eval a obmedzenia hlásené pri odovzdávan�
 - Nové obmedzenie, ktoré vznikne pri práci, sa sem zapíše v tej istej zmene.
 - Poradie veľkých funkcií podľa porovnania s KiCadom je v [SPECIFIKACIA.md](SPECIFIKACIA.md), kapitola 10a.
 
-Stav k 8. 12. 2026.
+Stav k 9. 12. 2026.
 
 ## Schéma
 
@@ -33,11 +33,11 @@ Stav k 8. 12. 2026.
 | Značka | Veľ. | Čo treba |
 | --- | --- | --- |
 | D-01 | S | Plôšky: skosený obdĺžnik, lichobežník, vlastný tvar (pri importe sa stanú obdĺžnikom). |
-| D-02 | M | Obdĺžniková plôška otočená inak než o násobok 90° sa počíta ako kruh okolo nej. |
+| D-02 | M | Obdĺžniková plôška otočená inak než o násobok 90° sa počíta ako ovál okolo nej (širší najviac o pätinu kratšej strany); presný otočený obdĺžnik chýba. |
 | D-03 | M | SMD plôška na opačnej strane vlastného puzdra (okrajový konektor) sa pri importe vynechá. |
 | D-04 | S | Výrezy v doske: teraz sa len nakreslia na Edge.Cuts; nevyrežú sa v kresbe, 3D, výrobe ani kontrole. |
 | D-05 | S | Kresby a texty dosky mimo puzdier kresliť a upravovať v okne (teraz sa dajú len doviezť). |
-| D-06 | M | Kontrola potlače cez plôšky nezahŕňa kresby dosky ani texty potlače. |
+| D-06 | M | Kontrola potlače cez plôšky nezahŕňa texty púzdier (označenia, hodnoty); výrobca ich pri plôškach orezáva. |
 | D-07 | M | Zakázané oblasti: kresliť myšou ako mnohouholník, mazať po jednej, zákaz aj pre súčiastky. |
 | D-09 | V | Skladba vrstiev (stackup), slepé, vnorené a mikro prekovy; prekov má jeden rozmer z pravidiel. |
 | D-10 | S | Oblasti s vlastnými pravidlami; vlastné pravidlá textom. |

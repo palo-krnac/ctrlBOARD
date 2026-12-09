@@ -1,5 +1,7 @@
 #include <catch2/catch_test_macros.hpp>
 
+#include <cmath>
+
 #include "ctrlboard/core/Arrange.h"
 #include "ctrlboard/core/Copper.h"
 #include "ctrlboard/io/BoardFile.h"
@@ -16,6 +18,27 @@ TEST_CASE("Pads follow the position, rotation and side of their footprint") {
     // The pad is 0.8 x 0.9; turned a quarter it is 0.9 wide.
     const Shape turned = padShape(part, part.pads[0]);
     REQUIRE(turned.max().x - turned.min().x == fromMm(0.9));
+
+    // Turned by 30 degrees a long pad is a stadium along its long side: it holds every corner of the
+    // pad and is far narrower than the circle around it.
+    {
+        Footprint slanted = test::chip("R9", 0, 0);
+        slanted.pads[0].width = fromMm(3);
+        slanted.pads[0].height = fromMm(0.6);
+        slanted.pads[0].offset = {};
+        slanted.rotation = 30;
+        const Shape cover = padShape(slanted, slanted.pads[0]);
+        REQUIRE(cover.kind == Shape::Kind::Capsule);
+        REQUIRE(cover.r < fromMm(0.45));
+        const double c = std::cos(30 * 3.14159265358979323846 / 180), s30 = std::sin(30 * 3.14159265358979323846 / 180);
+        for (double x : {-1.5e6, 1.5e6}) {
+            for (double y : {-0.3e6, 0.3e6}) {
+                REQUIRE(distance(Vec2{x * c - y * s30, x * s30 + y * c}, cover) < 1);
+            }
+        }
+        // 1 mm to the side of its middle is clear of it; the circle around the pad would reach there.
+        REQUIRE(distance(Vec2{-s30 * 1e6, c * 1e6}, cover) > 0.5e6);
+    }
 
     part.rotation = 0;
     part.side = Side::Back;
