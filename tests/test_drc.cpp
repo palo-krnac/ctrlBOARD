@@ -265,6 +265,10 @@ TEST_CASE("Mask and paste openings of one part and one pad, the stencil and the 
     board.footprints[1].pads[0].cornerRatio = 0.5;
     board.rules.stencilThickness = fromMm(0.2);
     REQUIRE(count(drc::check(board), "paste_ratio") == 1);
+    // The limits are the board's own: a maker content with 0.6 lets it pass.
+    board.rules.pasteAreaRatio = 0.6;
+    REQUIRE(count(drc::check(board), "paste_ratio") == 0);
+    board.rules.pasteAreaRatio = 0.66;
     // Paste beyond the pad is found when asked for.
     board.rules.severity["paste_outside"] = Severity::Warning;
     REQUIRE(count(drc::check(board), "paste_outside") == 0);

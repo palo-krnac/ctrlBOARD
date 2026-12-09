@@ -2,6 +2,7 @@
 #include "LengthBox.h"
 
 #include <algorithm>
+#include <tuple>
 #include <QComboBox>
 #include <QDialogButtonBox>
 #include <QCheckBox>
@@ -82,6 +83,16 @@ BoardSetup::BoardSetup(const Board& board, QWidget* parent) : QDialog(parent), m
     row(maker, tr("Paste opening smaller than the pad by"), "paste_shrink", rules.pasteShrink, 0);
     row(maker, tr("Narrowest strip of solder mask"), "mask_bridge", rules.maskBridge, 0);
     row(maker, tr("Thickness of the paste stencil"), "stencil_thickness", rules.stencilThickness, 0);
+    for (const auto& [label, name, value] : {std::tuple<QString, const char*, double>{tr("Paste opening: least area ratio"), "paste_area_ratio", rules.pasteAreaRatio},
+                                             std::tuple<QString, const char*, double>{tr("Paste opening: least width over stencil thickness"), "paste_aspect_ratio", rules.pasteAspectRatio}}) {
+        auto* box = new QDoubleSpinBox(rulesPage);
+        box->setObjectName(QString::fromLatin1(name));
+        box->setRange(0.1, 10);
+        box->setDecimals(2);
+        box->setSingleStep(0.05);
+        box->setValue(value);
+        maker->addRow(label, box);
+    }
     // The limits of a board maker put into the fields above; nothing is kept until OK.
     auto* profile = new QComboBox(rulesPage);
     profile->setObjectName(QStringLiteral("profile"));
@@ -258,6 +269,8 @@ Rules BoardSetup::rules(QString* problem) const {
     rules.pasteShrink = value("paste_shrink");
     rules.maskBridge = value("mask_bridge");
     rules.stencilThickness = value("stencil_thickness");
+    rules.pasteAreaRatio = length(QStringLiteral("paste_area_ratio"))->value();
+    rules.pasteAspectRatio = length(QStringLiteral("paste_aspect_ratio"))->value();
     rules.layerUse.clear();
     for (int layer = 0;; ++layer) {
         const auto* use = findChild<QComboBox*>(QStringLiteral("layer_use_%1").arg(layer));

@@ -620,7 +620,8 @@ struct Server::Impl {
                       {"silk_clearance", toMm(r.silkClearance)}, {"courtyard_clearance", toMm(r.courtyardClearance)},
                       {"diff_pair_skew", toMm(r.diffPairSkew)}, {"vias_covered", r.viasCovered},
                       {"mask_expansion", toMm(r.maskExpansion)}, {"paste_shrink", toMm(r.pasteShrink)}, {"mask_bridge", toMm(r.maskBridge)},
-                      {"stencil_thickness", toMm(r.stencilThickness)}, {"excluded", r.excluded.size()}};
+                      {"stencil_thickness", toMm(r.stencilThickness)}, {"paste_area_ratio", r.pasteAreaRatio}, {"paste_aspect_ratio", r.pasteAspectRatio},
+                      {"excluded", r.excluded.size()}};
         if (std::any_of(r.layerUse.begin(), r.layerUse.end(), [](LayerUse use) { return use != LayerUse::Any; })) {
             rules["layer_use"] = json::object();
             for (int layer = 0; layer < board.copperLayers && layer < static_cast<int>(r.layerUse.size()); ++layer) {
@@ -748,6 +749,8 @@ struct Server::Impl {
              {"mask_bridge", num("Narrowest strip of solder mask the maker leaves between two pads; 0 = not checked. Default 0.1")},
              {"profile", str("Take the limits of a board maker first: jlcpcb, pcbway, aisler-hasl or aisler-enig. Values given beside it are set after.")},
              {"stencil_thickness", num("Thickness of the paste stencil the paste openings are checked against; 0 = not checked. Default 0.12")},
+             {"paste_area_ratio", num("Least area ratio of a paste opening (floor over walls). Default 0.66 (IPC-7525)")},
+             {"paste_aspect_ratio", num("Least width of a paste opening over the stencil thickness. Default 1.5")},
              {"layer_use", {{"type", "object"}, {"description", "What each copper layer is for when autorouting, by layer name: 'any', 'horizontal' (tracks left-right; the other way costs double), 'vertical', or 'power' (signals only when there is no other way). Example: {\"F.Cu\": \"horizontal\", \"B.Cu\": \"vertical\", \"In1.Cu\": \"power\"}"}}},
              {"checks", {{"type", "object"}, {"description", "Kind of finding to error, warning or ignore, for example {\"silk_over_pad\": \"ignore\"}"}}}},
             {}, true, [this](const json& args) {
@@ -784,6 +787,11 @@ struct Server::Impl {
                 set("paste_shrink", r.pasteShrink, true);
                 set("mask_bridge", r.maskBridge, true);
                 set("stencil_thickness", r.stencilThickness, true);
+                for (const auto& [key, value] : {std::pair<const char*, double*>{"paste_area_ratio", &r.pasteAreaRatio}, std::pair<const char*, double*>{"paste_aspect_ratio", &r.pasteAspectRatio}}) {
+                    if (!args.contains(key)) continue;
+                    if (number(args, key) <= 0 || number(args, key) > 10) throw ParamError(std::string("'") + key + "' must be more than 0 and 10 at most");
+                    *value = number(args, key);
+                }
                 if (args.contains("vias_covered") && args["vias_covered"].is_boolean()) r.viasCovered = args["vias_covered"].get<bool>();
                 if (args.contains("layer_use")) {
                     if (!args["layer_use"].is_object()) throw ParamError("'layer_use' must be an object of layer name and use");

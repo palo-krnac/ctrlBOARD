@@ -65,7 +65,6 @@ Stav k 9. 12. 2026.
 
 | Značka | Veľ. | Čo treba |
 | --- | --- | --- |
-| C-03 | M | Kontrola pasty: pomer plôch je podľa tvaru plôšky a kontroluje sa aj pomer strán (`paste_aspect`) a pasta mimo plôšky (`paste_outside`, predvolene vypnutá). Zostáva: hranice 0,66 a 1,5 sú pevné, nedajú sa nastaviť v pravidlách. |
 | C-04 | M | Profily výrobcov: JLCPCB, PCBWay a AISLER (2 vrstvy HASL a ENIG) pre 35 µm meď; ďalší výrobcovia, hrubšia meď a profily podľa počtu vrstiev. |
 | C-05 | M | Kontroly kusovníka (MPN, výrobca, číslo u dodávateľa) sú predvolene vypnuté; neoveruje sa, či MPN u dodávateľa existuje. |
 
