@@ -4,6 +4,8 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ## Nevydané
 
+- 3D pohľad kreslí otvor nespájkovacej masky okolo plôšky – úzky pás holej dosky podľa nastaveného
+  zväčšenia masky (V-06).
 - Oprava: list schémy, na ktorom boli len kresby (čiary, rámy) a nič iné, sa neuložil do súboru.
 - Kresba na liste schémy môže mať vlastnú farbu (vlastnosti kresby, MCP `sch_draw colour`) (S-07, časť).
 - Schéma: nástroj Vstup do zbernice – klik na zbernicu položí krátky šikmý vodič, R otáča jeho smer (S-08).
