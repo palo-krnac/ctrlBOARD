@@ -339,6 +339,8 @@ TEST_CASE("A whole KiCad project comes over: the schematic with its sheets and t
       (rectangle (start 70 80) (end 130 120) (stroke (width 0) (type default)) (fill (type none)))
       (circle (center 50 50) (radius 5) (stroke (width 0) (type default)) (fill (type none)))
       (text_box "Supply" (at 140 80 0) (size 20 10) (effects (font (size 1.27 1.27))))
+      (bus_alias "CTRL" (members "EN" "PG"))
+      (label "PWR{CTRL SYNC}" (at 200 200 0))
     ))");
     write("demo.kicad_pcb", R"((kicad_pcb (version 20221018) (generator "pcbnew") (general (thickness 1.2))
       (layers (0 "F.Cu" signal) (1 "In1.Cu" signal) (2 "In2.Cu" signal) (31 "B.Cu" signal) (44 "Edge.Cuts" user))
@@ -403,6 +405,9 @@ TEST_CASE("A whole KiCad project comes over: the schematic with its sheets and t
     CHECK(drawings[3].radius == fromMm(5));
     REQUIRE(top.children[0].texts.size() == 1);
     CHECK(top.children[0].texts[0].text == "Supply");
+    // A bus alias is written out: the label names the signals themselves.
+    CHECK(std::any_of(top.children[0].labels.begin(), top.children[0].labels.end(), [](const SchLabel& label) { return label.net == "PWR{EN PG SYNC}"; }));
+    CHECK(busMembers("PWR{EN PG SYNC}") == std::vector<std::string>{"PWR.EN", "PWR.PG", "PWR.SYNC"});
     CHECK(top.texts.size() == 1);
     CHECK(top.noConnects.size() == 1);
     CHECK(top.wires.size() == 8);  // both wires under the junction are cut in two

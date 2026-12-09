@@ -706,6 +706,29 @@ void repeatSheets(Schematic& root, const std::vector<int>& edited) {
 }
 
 std::vector<std::string> busMembers(const std::string& name) {
+    // A group bus, PREFIX{A B D[0..3]}: the signals named inside, each a net "PREFIX.A"; without a
+    // prefix the names stand as they are.
+    const std::size_t brace = name.find('{');
+    if (brace != std::string::npos && name.size() > brace + 1 && name.back() == '}') {
+        const std::string prefix = name.substr(0, brace);
+        std::vector<std::string> members;
+        std::size_t at = brace + 1;
+        const std::size_t end = name.size() - 1;
+        while (at < end) {
+            while (at < end && name[at] == ' ') ++at;
+            std::size_t stop = at;
+            while (stop < end && name[stop] != ' ') ++stop;
+            if (stop > at) {
+                const std::string item = name.substr(at, stop - at);
+                const std::vector<std::string> row = busMembers(item);
+                for (const std::string& one : row.empty() ? std::vector<std::string>{item} : row) {
+                    members.push_back(prefix.empty() ? one : prefix + "." + one);
+                }
+            }
+            at = stop;
+        }
+        return members;
+    }
     const std::size_t open = name.find('['), dots = name.find("..", open == std::string::npos ? 0 : open), close = name.find(']', open == std::string::npos ? 0 : open);
     if (open == std::string::npos || dots == std::string::npos || close == std::string::npos || dots > close || open == 0) {
         return {};

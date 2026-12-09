@@ -244,6 +244,11 @@ TEST_CASE("A bus carries its nets by their names, also into a sheet") {
     REQUIRE(busMembers("A[2..0]_N") == std::vector<std::string>{"A2_N", "A1_N", "A0_N"});
     REQUIRE(busMembers("D3").empty());
     REQUIRE(busMembers("[0..3]").empty());
+    // A group bus: the signals named in braces, under the name before them.
+    REQUIRE(busMembers("USB{DP DM}") == std::vector<std::string>{"USB.DP", "USB.DM"});
+    REQUIRE(busMembers("{CLK D[0..1]}") == std::vector<std::string>{"CLK", "D0", "D1"});
+    REQUIRE(busMembers("MEM{A[1..0] WE}") == std::vector<std::string>{"MEM.A1", "MEM.A0", "MEM.WE"});
+    REQUIRE(busMembers("USB{}").empty());
 
     // Top: R1.2 goes into the bus D[0..3] as D1, R2.2 as X9 (no net of the bus), R3.2 with no name at all.
     Schematic top;
