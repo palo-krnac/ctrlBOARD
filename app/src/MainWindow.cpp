@@ -97,11 +97,9 @@ using core::toMm;
 namespace {
 
 QDoubleSpinBox* lengthBox(double value, double low, double high, double step = 0.05) {
-    auto* box = new QDoubleSpinBox;
-    box->setDecimals(3);
+    auto* box = new LengthBox;
     box->setRange(low, high);
     box->setSingleStep(step);
-    box->setSuffix(QStringLiteral(" mm"));
     box->setValue(value);
     return box;
 }
@@ -667,12 +665,10 @@ void MainWindow::buildActions() {
             columns->setRange(1, 100);
             rows->setRange(1, 100);
             columns->setValue(2);
-            auto* dx = new QDoubleSpinBox(&dialog);
-            auto* dy = new QDoubleSpinBox(&dialog);
+            auto* dx = new LengthBox(&dialog);
+            auto* dy = new LengthBox(&dialog);
             for (QDoubleSpinBox* step : {dx, dy}) {
                 step->setRange(-500, 500);
-                step->setDecimals(3);
-                step->setSuffix(QStringLiteral(" mm"));
             }
             dx->setValue(2.54);
             dy->setValue(-2.54);
@@ -825,11 +821,9 @@ void MainWindow::buildActions() {
         const double start[5] = {left, low, right, low, -3};  // the width of the board, under it
         form->addRow(tr("Layer"), layer);
         for (int i = 0; i < 5; ++i) {
-            values[i] = new QDoubleSpinBox(&dialog);
+            values[i] = new LengthBox(&dialog);
             values[i]->setObjectName(QString::fromLatin1(names[i]));
             values[i]->setRange(-1000, 1000);
-            values[i]->setDecimals(3);
-            values[i]->setSuffix(QStringLiteral(" mm"));
             values[i]->setValue(start[i]);
             form->addRow(labels[i], values[i]);
         }
@@ -1895,11 +1889,9 @@ void MainWindow::tuneSelectedTrack() {
         form->addRow(tr("Other half of the pair"), new QLabel(QStringLiteral("%1: %2 mm").arg(partner).arg(wanted, 0, 'f', 3), &dialog));
     }
     const auto spin = [&](const char* name, double value, double low, double high) {
-        auto* box = new QDoubleSpinBox(&dialog);
+        auto* box = new LengthBox(&dialog);
         box->setObjectName(QString::fromLatin1(name));
         box->setRange(low, high);
-        box->setDecimals(3);
-        box->setSuffix(QStringLiteral(" mm"));
         box->setValue(value);
         return box;
     };
@@ -2154,13 +2146,11 @@ void MainWindow::addPour() {
     pads->addItem(tr("Solid over the pads"));
     pads->addItem(tr("Thermal relief: four spokes"));
     pads->addItem(tr("Keeps away from the pads"));
-    auto* gap = new QDoubleSpinBox(&dialog);
-    auto* spoke = new QDoubleSpinBox(&dialog);
+    auto* gap = new LengthBox(&dialog);
+    auto* spoke = new LengthBox(&dialog);
     for (QDoubleSpinBox* box : {gap, spoke}) {
         box->setRange(0.1, 5.0);
-        box->setDecimals(2);
         box->setSingleStep(0.05);
-        box->setSuffix(QStringLiteral(" mm"));
         box->setValue(0.3);
         box->setEnabled(false);
     }
@@ -2238,11 +2228,9 @@ void MainWindow::editBoardDrawing(int index) {
     auto* text = new QLineEdit(QString::fromStdString(drawing.text), &dialog);
     text->setObjectName(QStringLiteral("text"));
     const auto number = [&](const char* name, core::Coord value, double low) {
-        auto* box = new QDoubleSpinBox(&dialog);
+        auto* box = new LengthBox(&dialog);
         box->setObjectName(QString::fromLatin1(name));
         box->setRange(low, 1000);
-        box->setDecimals(3);
-        box->setSuffix(QStringLiteral(" mm"));
         box->setValue(toMm(value));
         return box;
     };
@@ -2348,10 +2336,8 @@ void MainWindow::addKeepout() {
     QDoubleSpinBox* corner[4];
     const double start[4] = {0, 0, 5, 5};
     for (int i = 0; i < 4; ++i) {
-        corner[i] = new QDoubleSpinBox(&dialog);
+        corner[i] = new LengthBox(&dialog);
         corner[i]->setRange(-1000, 1000);
-        corner[i]->setDecimals(3);
-        corner[i]->setSuffix(QStringLiteral(" mm"));
         corner[i]->setValue(start[i]);
     }
     form->addRow(tr("Layer"), layer);
