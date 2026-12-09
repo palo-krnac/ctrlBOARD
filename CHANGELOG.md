@@ -4,6 +4,7 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ## Nevydané
 
+- Strom listov ukazuje pri opakovanom liste, ktorý list opakuje (S-09, časť).
 - Jednotky zo Zobraziť → Jednotky (mm, mil, in) platia aj v oknách vlastností (súčiastka, spoj, prekov,
   vodič, oblasti) a v pravidlách dosky; hodnota sa dá napísať s čiarkou aj bodkou (D-15).
 - Zaoblená obdĺžniková plôška otočená o ľubovoľný uhol sa počíta svojím presným obrysom (predtým oválom
