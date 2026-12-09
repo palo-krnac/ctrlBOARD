@@ -108,7 +108,7 @@ private:
     void updateSchematicFromBoard();
     void tuneSelectedTrack();
     bool importKicadProject(const QString& path);
-    void editSettings();
+    void editSettings(int chapter = 0);
     bool pageActive(const QWidget* page) const;
     void showPage(QWidget* page);
     void detachPage(QWidget* page);

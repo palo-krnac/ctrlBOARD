@@ -705,5 +705,6 @@
  "Limits of a board maker...": "Limity výrobcu dosiek...",
  "In order: do not report this finding again": "V poriadku: tento nález už nehlásiť",
  "Report all excluded findings again (%1)": "Znova hlásiť všetky vylúčené nálezy (%1)",
- "Left out as in order: %1.": "Vynechané ako v poriadku: %1."
+ "Left out as in order: %1.": "Vynechané ako v poriadku: %1.",
+ "Appearance and Language": "Vzhľad a jazyk"
 }

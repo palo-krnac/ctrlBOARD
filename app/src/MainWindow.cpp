@@ -265,7 +265,7 @@ void MainWindow::applySettings() {
     }
 }
 
-void MainWindow::editSettings() {
+void MainWindow::editSettings(int chapter) {
     std::vector<SettingsDialog::Command> commands;
     for (QAction* action : findChildren<QAction*>()) {
         if (!action->objectName().startsWith(QStringLiteral("cmd:"))) continue;
@@ -274,10 +274,28 @@ void MainWindow::editSettings() {
         text.remove(QStringLiteral("..."));
         commands.push_back({action->objectName().mid(4), text, usual.isEmpty() ? QKeySequence() : usual.first()});
     }
-    SettingsDialog dialog(Settings::load(), commands, this);
+    const Settings before = Settings::load();
+    SettingsDialog dialog(before, commands, this);
+    dialog.showChapter(chapter);
+    // Another look shows at once; Cancel puts the old one back.
+    const auto look = [this](const QString& scheme, const QString& colours, const QString& font) {
+        Theme::apply(*qApp, scheme);
+        Appearance::apply(colours, font);
+        m_schematic->refresh();
+        m_view->boardChanged();
+        refreshLayers(true);
+    };
+    connect(&dialog, &SettingsDialog::appearanceChosen, this, look);
     if (dialog.exec() == QDialog::Accepted) {
-        dialog.settings().save();
+        const Settings chosen = dialog.settings();
+        chosen.save();
         applySettings();
+        look(chosen.scheme, chosen.drawingColours, chosen.drawingFont);
+        if (chosen.language != before.language) {
+            QMessageBox::information(this, tr("Language"), tr("The language changes when ctrlBOARD is started again."));
+        }
+    } else {
+        look(before.scheme, before.drawingColours, before.drawingFont);
     }
 }
 
@@ -300,71 +318,7 @@ QString MainWindow::positionText(double xMm, double yMm) const {
 }
 
 void MainWindow::editAppearance() {
-    Settings settings = Settings::load();
-    QDialog dialog(this);
-    dialog.setWindowTitle(tr("Appearance"));
-    auto* form = new QFormLayout(&dialog);
-    auto* scheme = new QComboBox(&dialog);
-    for (const QString& id : Theme::schemeIds()) {
-        scheme->addItem(Theme::schemeName(id), id);
-    }
-    scheme->setCurrentIndex(std::max(0, scheme->findData(settings.scheme)));
-    auto* colours = new QComboBox(&dialog);
-    for (const std::string& id : io::drawingStyleIds()) {
-        colours->addItem(QString::fromStdString(io::drawingStyle(id).name), QString::fromStdString(id));
-    }
-    colours->setCurrentIndex(std::max(0, colours->findData(settings.drawingColours)));
-    auto* font = new QFontComboBox(&dialog);
-    font->setEditable(true);
-    font->setCurrentText(settings.drawingFont);
-    auto* language = new QComboBox(&dialog);
-    language->addItem(tr("Language of the system"), QStringLiteral("auto"));
-    for (const QString& code : TableTranslator::available()) {
-        language->addItem(TableTranslator::nativeName(code), code);
-    }
-    language->setCurrentIndex(std::max(0, language->findData(settings.language)));
-    auto* note = new QLabel(&dialog);
-    note->setWordWrap(true);
-    form->addRow(tr("Window colours"), scheme);
-    form->addRow(tr("Drawing colours"), colours);
-    form->addRow(tr("Drawing font"), font);
-    form->addRow(note);
-    form->addRow(tr("Language"), language);
-    auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
-    form->addRow(buttons);
-    connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
-    connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
-    // What is chosen shows at once; Cancel puts it back.
-    const auto preview = [&] {
-        Theme::apply(*qApp, scheme->currentData().toString());
-        Appearance::apply(colours->currentData().toString(), font->currentText());
-        note->setText(Appearance::fontAvailable() ? QString()
-                                                  : tr("The font %1 is not installed. Until it is, another font stands in for it.").arg(font->currentText()));
-        m_schematic->refresh();
-        m_view->boardChanged();
-        refreshLayers(true);
-    };
-    connect(scheme, &QComboBox::activated, &dialog, preview);
-    connect(colours, &QComboBox::activated, &dialog, preview);
-    connect(font, &QFontComboBox::currentTextChanged, &dialog, preview);
-    preview();
-    if (dialog.exec() != QDialog::Accepted) {
-        Theme::apply(*qApp, settings.scheme);
-        Appearance::apply(settings.drawingColours, settings.drawingFont);
-        m_schematic->refresh();
-        m_view->boardChanged();
-        refreshLayers(true);
-        return;
-    }
-    const bool languageChanged = language->currentData().toString() != settings.language;
-    settings.scheme = scheme->currentData().toString();
-    settings.drawingColours = colours->currentData().toString();
-    settings.drawingFont = font->currentText();
-    settings.language = language->currentData().toString();
-    settings.save();
-    if (languageChanged) {
-        QMessageBox::information(this, tr("Language"), tr("The language changes when ctrlBOARD is started again."));
-    }
+    editSettings(2);  // appearance and language are a chapter of the settings
 }
 
 // Reads the libraries anew: the folders of the settings, the library packs the user installed, the user's own parts.
