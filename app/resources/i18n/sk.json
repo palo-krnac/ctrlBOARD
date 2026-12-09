@@ -677,5 +677,6 @@
  "Name of the variant:": "Názov variantu:",
  "Write the names of the pins": "Písať názvy vývodov",
  "Write the numbers of the pins": "Písať čísla vývodov",
- "Vias covered by the solder mask": "Prekovy zakryté nespájkovacou maskou"
+ "Vias covered by the solder mask": "Prekovy zakryté nespájkovacou maskou",
+ "Locked: not deleted, stays when the board is unrouted": "Zamknuté: nezmaže sa a ostane pri zrušení spojov"
 }

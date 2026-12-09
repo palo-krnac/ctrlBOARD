@@ -364,10 +364,25 @@ void BoardView::distributeSelected(bool horizontal) {
 }
 
 void BoardView::toggleLockSelected() {
+    Board& board = m_session.board;
+    // A track or a via: locked, it is not deleted here and stays when the board is unrouted.
+    if (m_selection.kind == Selection::Kind::Track && m_selection.index < static_cast<int>(board.tracks.size())) {
+        m_session.checkpoint();
+        board.tracks[m_selection.index].locked = !board.tracks[m_selection.index].locked;
+        emit selectionChanged();
+        finishEdit();
+        return;
+    }
+    if (m_selection.kind == Selection::Kind::Via && m_selection.index < static_cast<int>(board.vias.size())) {
+        m_session.checkpoint();
+        board.vias[m_selection.index].locked = !board.vias[m_selection.index].locked;
+        emit selectionChanged();
+        finishEdit();
+        return;
+    }
     if (m_group.empty()) {
         return;
     }
-    Board& board = m_session.board;
     // Anything unlocked among them: lock all. All locked: unlock all.
     const bool lock = std::any_of(m_group.begin(), m_group.end(), [&](int index) { return !board.footprints[index].locked; });
     m_session.checkpoint();
@@ -814,6 +829,10 @@ void BoardView::deleteSelected() {
     if (m_selection.kind == Selection::Kind::None) {
         return;
     }
+    if ((m_selection.kind == Selection::Kind::Track && board.tracks[m_selection.index].locked) ||
+        (m_selection.kind == Selection::Kind::Via && board.vias[m_selection.index].locked)) {
+        return;  // locked: it stays
+    }
     m_session.checkpoint();
     if (m_selection.kind == Selection::Kind::Footprint) {
         // From the highest index down, so that the others keep theirs. Locked ones stay.
@@ -1138,7 +1157,8 @@ void BoardView::paintEvent(QPaintEvent*) {
         }
     } else if (m_selection.kind == Selection::Kind::Track && m_selection.index < static_cast<int>(board.tracks.size())) {
         const Track& track = board.tracks[m_selection.index];
-        QPen pen(QColor(255, 255, 255, 200), toMm(track.width), Qt::SolidLine, Qt::RoundCap);
+        // A locked track is shown in the colour of locked parts.
+        QPen pen(track.locked ? QColor(255, 190, 80, 220) : QColor(255, 255, 255, 200), toMm(track.width), Qt::SolidLine, Qt::RoundCap);
         painter.setPen(pen);
         painter.drawLine(mm(track.a), mm(track.b));
     } else if (m_selection.kind == Selection::Kind::Via && m_selection.index < static_cast<int>(board.vias.size())) {
