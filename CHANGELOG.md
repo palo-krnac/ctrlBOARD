@@ -4,6 +4,10 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ## Nevydané
 
+- Príklady ctrl32 eval: značky majú typy vývodov (vstup, výstup, napájanie…), takže kontrola schémy ich
+  naozaj kontroluje; všetkých päť dosiek ňou prechádza bez nálezu (S-16).
+- Kontrola schémy: napájací vývod sa nehlási ako nenapájaný, keď je na jeho sieti pasívna súčiastka, cez
+  ktorú napájanie môže prísť (dióda, ferit, konektor).
 - Oblúk je vlastný prvok kresby značky aj kresby na liste (začiatok, koniec, vzopätie): import z KiCadu ho
   už nedelí na úsečky, kreslí sa ako skutočný oblúk a dá sa pridať v editore knižnice (S-15).
 - Súbor → Tlačiť schému (Ctrl+P): každý list na vlastnú stranu, čierne na bielom, tak veľký, ako strana

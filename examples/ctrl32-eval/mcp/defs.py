@@ -1,3 +1,4 @@
+from pintypes import pin_type
 from mcp import M
 import json,os,sys
 m=M()
@@ -19,7 +20,8 @@ rv=[dict(name=str(i+1),x=-1.35+0.9*i,y=-0.6,width=0.5,height=0.8) for i in range
 m.call('footprint_define',name='RV-3028-C7_3.2x1.5mm',pads=rv,graphics=[dict(layer='F.Fab',polygon=[[-1.6,-0.75],[1.6,-0.75],[1.6,0.75],[-1.6,0.75]],width=0.1),dict(layer='F.CrtYd',polygon=[[-1.95,-1.25],[1.95,-1.25],[1.95,1.25],[-1.95,1.25]],width=0.05),dict(layer='F.SilkS',line=[-1.95,-1.3,-1.95,-0.3],width=0.12),dict(layer='F.SilkS',text='${REFERENCE}',at=[0,2.0],size=0.8),dict(layer='F.Fab',text='${VALUE}',at=[0,-2.0],size=0.6)],model=K+'/Crystal.3dshapes/Crystal_SMD_MicroCrystal_CC7V-T1A-2Pin_3.2x1.5mm.step',fields={'manufacturer':'Micro Crystal','mpn':'RV-3028-C7'})
 # ---- symbols ----------------------------------------------------------
 def S(name,fp,pins,prefix='U'):
-    m.call('symbol_define',name=name,prefix=prefix,footprint=fp,pins=[dict(number=str(n),name=nm,side=sd) for n,nm,sd in pins])
+    m.call('symbol_define',name=name,prefix=prefix,footprint=fp,
+           pins=[dict(number=str(n),name=nm,side=sd,type=pin_type(name,nm,prefix)) for n,nm,sd in pins])
 S('CH390H','QFN-32-1EP_5x5mm_P0.5mm_EP3.6x3.6mm',[(17,'SCS','left'),(18,'SCK','left'),(19,'SDI','left'),(20,'SDO','left'),(24,'INT','left'),(27,'RSTB','left'),(30,'XI','left'),(31,'XO','left'),
  (10,'GPIO1','left'),(23,'GPIO2','left'),(28,'GPIO3','left'),(11,'EEDIO','left'),(12,'EECK','left'),(13,'EECS','left'),(14,'WOL','left'),
  (6,'MDITP','right'),(7,'MDITN','right'),(3,'MDIRP','right'),(4,'MDIRN','right'),(25,'LED2ACT','right'),(26,'LED1SPD','right'),(1,'VDDK','right'),(2,'RSVD','right'),(8,'NC','right'),(9,'NC','right'),(16,'NC','right'),(22,'NC','right'),

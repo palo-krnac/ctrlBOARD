@@ -364,6 +364,7 @@ SchConnectivity flatNets(const Schematic& schematic) {
         // The electrical check, by the types of the pins on the net.
         std::vector<std::string> outputs, supplies, inputs, supplied, open;
         bool driven = group.powered;
+        bool through = false;  // a passive part is on the net: a supply may come through it (a diode, a ferrite, a connector)
         if (group.powered) {
             supplies.push_back(net.name);     // a power symbol stands for the supply itself
         }
@@ -378,6 +379,7 @@ SchConnectivity flatNets(const Schematic& schematic) {
                 case PinType::Input: inputs.push_back(name); break;
                 case PinType::PowerIn: supplied.push_back(name); break;
                 case PinType::NoConnect: open.push_back(name); break;
+                case PinType::Passive: driven = true; through = true; break;
                 default: driven = true; break;  // passive, bidirectional, open collector, unspecified: may drive
             }
         }
@@ -391,7 +393,7 @@ SchConnectivity flatNets(const Schematic& schematic) {
         if (outputs.size() > 1) {
             result.problems.push_back({"output_conflict", "outputs drive one net: " + list(outputs) + " on " + net.name, first.at});
         }
-        if (!supplied.empty() && supplies.empty()) {
+        if (!supplied.empty() && supplies.empty() && !through) {
             result.problems.push_back({"power_not_driven", "nothing supplies " + net.name + ": " + list(supplied) +
                 " need a supply output or a power symbol", first.at});
         }
