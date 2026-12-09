@@ -4,6 +4,8 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ## Nevydané
 
+- Krabička má vlastné okno vlastností (vybrať a stlačiť E): veko a tabuľka otvorov – stena alebo veko,
+  poloha a rozmery (T-05, časť).
 - Autorouter: každej medenej vrstve sa dá určiť, na čo je – ľubovoľné, vodorovné alebo zvislé spoje, alebo
   napájanie (signály len keď to inak nejde). Nastavenie dosky → Vrstvy, MCP `rules_set layer_use` (R-11, časť).
 - Oprava autoroutera: dva prekovy tej istej siete z dvoch po sebe ťahaných spojení už nevzniknú

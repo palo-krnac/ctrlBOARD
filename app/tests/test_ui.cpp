@@ -2334,6 +2334,33 @@ private slots:
         dialog->close();
     }
 
+    void anEnclosureGetsALidAndAnOpening() {
+        ctrlboard::mcp::Session session;
+        session.board.setRectangularOutline(fromMm(30), fromMm(20));
+        session.board.parts.push_back(ctrlboard::core::makeEnclosure(session.board, "enclosure", fromMm(0.5), fromMm(2), fromMm(25), fromMm(3)));
+        QTimer::singleShot(0, [] {
+            auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget());
+            QVERIFY(dialog);
+            dialog->findChild<QCheckBox*>("lid")->setChecked(true);
+            dialog->findChild<QPushButton*>("addOpening")->click();
+            auto* table = dialog->findChild<QTableWidget*>("openings");
+            QCOMPARE(table->rowCount(), 1);
+            qobject_cast<QComboBox*>(table->cellWidget(0, 0))->setCurrentIndex(3);  // the far wall
+            table->item(0, 3)->setText("12,5");
+            dialog->accept();
+        });
+        QVERIFY(properties::editEnclosure(nullptr, session, 0));
+        const ctrlboard::core::MechPart& box = session.board.parts[0];
+        QVERIFY(box.lid);
+        QCOMPARE(box.openings.size(), std::size_t{1});
+        QCOMPARE(box.openings[0].side, std::string("far"));
+        QCOMPARE(box.openings[0].width, fromMm(12.5));
+        QCOMPARE(box.openings[0].height, fromMm(5));
+        // A solid block has no such window.
+        session.board.parts[0].wall = 0;
+        QVERIFY(!properties::editEnclosure(nullptr, session, 0));
+    }
+
     void theCalculatorsCount() {
         MainWindow window;
         window.show();

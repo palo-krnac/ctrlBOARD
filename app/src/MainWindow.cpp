@@ -3495,6 +3495,9 @@ void MainWindow::editProperties() {
         case BoardView::Selection::Kind::Track: properties::editTrack(this, m_session, picked.index); break;
         case BoardView::Selection::Kind::Via: properties::editVia(this, m_session, picked.index); break;
         case BoardView::Selection::Kind::Keepout: properties::editKeepout(this, m_session, picked.index); break;
+        case BoardView::Selection::Kind::Part:
+            if (!properties::editEnclosure(this, m_session, picked.index)) statusBar()->showMessage(tr("Only an enclosure has properties of its own; the rest is in the panel on the right."), 6000);
+            break;
         case BoardView::Selection::Kind::RuleArea: properties::editRuleArea(this, m_session, picked.index); break;
         case BoardView::Selection::Kind::Drawing: editBoardDrawing(picked.index); break;
         default: statusBar()->showMessage(tr("Select one thing to see its properties."), 4000); break;
