@@ -59,7 +59,6 @@ Stav k 9. 12. 2026.
 | R-07 | V | Autorouter: vyjednávané preťaženie naplno pre veľmi husté dosky. |
 | R-08 | S | Autorouter: striktné uhly 45°, odstránenie drobných zalomení pri plôškach. |
 | R-09 | V | Autorouter: vyvedenie z BGA a jemných puzdier (fanout); únik z QFN 0,4 mm prekovmi mimo plôšok. |
-| R-10 | S | Autorouter: prekov sa nesmie položiť tak blízko iného, že stena medzi otvormi je tenšia ako pravidlo. |
 | R-11 | S | Autorouter: lepšie využiť vnútorné vrstvy pre signály tam, kde je rozliata meď. |
 | R-12 | S | Autorouter: rýchlosť – priebežná aktualizácia mriežky, viac vlákien. |
 | R-13 | S | Autorouter beží v hlavnom vlákne: okno počas neho nereaguje. Spustiť na pozadí s priebehom. |

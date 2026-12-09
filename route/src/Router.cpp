@@ -424,6 +424,22 @@ private:
             }
             mark(m_via.data(), item.shape, clearance + halfVia + kSlack, level);
         }
+        // A new via keeps the wall between drilled holes from every hole there is, of any net:
+        // the holes of vias and of through-hole pads.
+        const double wall = static_cast<double>(m_board.rules.holeToHole);
+        if (wall > 0) {
+            const double ownDrill = static_cast<double>(m_board.viaDrillOf(net)) / 2;
+            for (const core::Via& via : m_board.vias) {
+                mark(m_via.data(), Shape::circle(core::toVec(via.position), static_cast<double>(via.drill) / 2), wall + ownDrill + kSlack, kHard);
+            }
+            for (const core::Footprint& footprint : m_board.footprints) {
+                for (const core::Pad& pad : footprint.pads) {
+                    if (pad.drill > 0) {
+                        mark(m_via.data(), Shape::circle(core::toVec(core::padPosition(footprint, pad)), static_cast<double>(pad.drill) / 2), wall + ownDrill + kSlack, kHard);
+                    }
+                }
+            }
+        }
     }
 
     // ---- joining a conductor ---------------------------------------------
