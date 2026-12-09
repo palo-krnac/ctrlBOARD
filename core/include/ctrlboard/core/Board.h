@@ -70,6 +70,9 @@ struct FootprintGraphic {
     std::string text;           // "${REFERENCE}", "${VALUE}" or any text
     Coord size = 0;             // height of the text
     double rotation = 0;        // of the text, degrees
+    // Drawings of the board with the same number other than 0 are one thing: a dimension with its
+    // arrows and its number. They are moved and deleted together.
+    int group = 0;
 };
 
 struct Footprint {
@@ -83,6 +86,9 @@ struct Footprint {
     // A locked footprint is not moved, turned, flipped or deleted by the
     // editor or by the tools that put footprints in order.
     bool locked = false;
+    // Footprints with the same number other than 0 are a group: picking one picks them all, so
+    // they are moved, turned and deleted together.
+    int group = 0;
     // The 3D model of the component, read from a STEP file. A component
     // without a model is not drawn in the 3D view and takes no part in the
     // collision check: nothing is made up. Shared between copies.
@@ -341,6 +347,10 @@ public:
         return pad.type == PadType::Smd && !pad.noPaste && 2 * pasteShrinkOf(footprint, pad) < std::min(pad.width, pad.height);
     }
     std::vector<RuleArea> ruleAreas;
+    // A number no group of footprints or drawings has yet.
+    int freeGroup() const;
+    // Adds drawings that belong together (a dimension) as one group.
+    void addGroupedDrawings(std::vector<FootprintGraphic> made);
     Coord viaDiameterOf(int net) const;
     Coord viaDrillOf(int net) const;
 

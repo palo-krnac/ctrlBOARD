@@ -4,6 +4,9 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ## Nevydané
 
+- Skupiny: Úpravy → Zoskupiť (Ctrl+G) spojí vybrané súčiastky – kliknutie na jednu vyberie všetky, hýbu,
+  otáčajú a mažú sa spolu; Zrušiť skupinu (Ctrl+Shift+G). Kóta na vrstve je skupina svojich čiar a čísla:
+  posúva a maže sa celá. Cez MCP `footprint_group` (D-11, D-12).
 - Puzdro z rozmerov: v editore knižnice okno „Plôšky vo vzore“ nakreslí k plôškam aj telo, potlač mimo
   plôšok s bodkou pri vývode 1, dvor a texty, voliteľne plôšku pod telom; cez MCP `footprint_package` (K-04).
 - Strom listov ukazuje pri opakovanom liste, ktorý list opakuje (S-09, časť).
