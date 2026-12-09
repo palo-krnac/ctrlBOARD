@@ -2258,6 +2258,30 @@ private slots:
         dialog->close();
     }
 
+    void theTableOfPlacementRotationsIsEditedInItsWindow() {
+        MainWindow window;
+        window.session().board = sample();
+        window.session().notify();
+        QAction* action = window.findChild<QAction*>("cmd:Placement Rotations...");
+        QVERIFY(action);
+        QTimer::singleShot(0, &window, [&] {
+            auto* dialog = window.findChild<QDialog*>("placementRotations");
+            QVERIFY(dialog);
+            auto* table = dialog->findChild<QTableWidget*>("rotations");
+            QCOMPARE(table->rowCount(), 0);
+            dialog->findChild<QPushButton*>("add")->click();
+            QCOMPARE(table->rowCount(), 1);
+            table->item(0, 0)->setText("SOT-23*");
+            table->item(0, 1)->setText("180");
+            dialog->accept();
+        });
+        action->trigger();
+        QCOMPARE(window.session().board.placementRotations.size(), std::size_t{1});
+        QCOMPARE(window.session().board.placementRotations.at("SOT-23*"), 180.0);
+        QVERIFY(window.session().undo());
+        QVERIFY(window.session().board.placementRotations.empty());
+    }
+
     void assemblyVariantsAreEditedInTheirWindow() {
         MainWindow window;
         window.session().board = sample();

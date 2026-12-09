@@ -677,13 +677,15 @@ std::string renderSchematicSvg(const Schematic& schematic, const DrawingStyle& s
                     continue;
                 }
                 // Name inside the body, number above the pin line.
+                const Coord nameIn = symbol.symbol.pinNameOffset;
                 Point inner = pin.at;
                 Point middle = pin.at;
                 switch (((pin.angle % 360) + 360) % 360) {
-                    case 0: inner.x += pin.length + 600'000; middle.x += pin.length / 2; break;
-                    case 90: inner.y += pin.length + 600'000; middle.y += pin.length / 2; break;
-                    case 180: inner.x -= pin.length + 600'000; middle.x -= pin.length / 2; break;
-                    default: inner.y -= pin.length + 600'000; middle.y -= pin.length / 2; break;
+                    // nameIn: how far into the body the name starts
+                    case 0: inner.x += pin.length + nameIn; middle.x += pin.length / 2; break;
+                    case 90: inner.y += pin.length + nameIn; middle.y += pin.length / 2; break;
+                    case 180: inner.x -= pin.length + nameIn; middle.x -= pin.length / 2; break;
+                    default: inner.y -= pin.length + nameIn; middle.y -= pin.length / 2; break;
                 }
                 const Point namePoint = symbolPoint(symbol, inner);
                 const Point numberPoint = symbolPoint(symbol, middle);
