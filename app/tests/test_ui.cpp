@@ -377,6 +377,16 @@ private slots:
             const Vec3 p = view.camera().project({x, y, z});
             return QPoint(static_cast<int>(p.x), static_cast<int>(p.y));
         };
+        // From below the board is seen too: a point on its underside lies nearer than one on its top.
+        view.setViewAngle(-30, -50);
+        QVERIFY(view.camera().pitch < 0);
+        QVERIFY(view.camera().project({10, 10, 0}).z < view.camera().project({10, 10, toMm(board.thickness)}).z);
+        const QImage below = view.grab().toImage();
+        int coloured = 0;
+        for (int y = 0; y < below.height(); y += 4) {
+            for (int x = 0; x < below.width(); x += 4) coloured += below.pixelColor(x, y) != below.pixelColor(2, 2);
+        }
+        QVERIFY(coloured > 200);
         view.setViewAngle(-30, 50);
 
         // What is under the mouse: a part, the enclosure, nothing.

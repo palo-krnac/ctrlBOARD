@@ -102,7 +102,6 @@ Stav k 9. 12. 2026.
 
 | Značka | Veľ. | Čo treba |
 | --- | --- | --- |
-| T-01 | S | Pohľad zospodu dosky (sklon teraz končí pri pohľade zboku). |
 | T-02 | M | Samostatné 3D okno: klávesové skratky príkazov. |
 | T-03 | S | Export osadenej dosky do STEP (pre ctrl3D); obrys dosky a montážne otvory z ctrl3D. |
 | T-04 | S | Kóty, ktoré držia hodnotu aj pri ďalších zmenách; kóty k plôškam, otvorom a hranám modelu. |
