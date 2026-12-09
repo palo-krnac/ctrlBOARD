@@ -30,4 +30,19 @@ int distributeFootprints(Board& board, const std::vector<int>& indices, bool hor
 // belong to no net. Returns the indices of the new footprints.
 std::vector<int> arrayFootprint(Board& board, int index, int columns, int rows, Coord dx, Coord dy);
 
+// Puts footprints on the board by themselves: the largest first, each as near as it can stand to
+// the parts it is wired to, none in the room of another, with a channel left between them for
+// tracks. Parts keep their side and their rotation; locked parts and parts not named stay and are
+// stood around. It is a start to work on by hand, not a finished layout.
+struct PlaceOptions {
+    Coord channel = fromMm(0.6);   // free room kept between the rooms of two parts
+    Coord grid = fromMm(0.5);      // the places tried lie on this grid
+    bool onlyOutside = true;       // only parts that stand outside the board outline (new, parked parts)
+};
+struct PlaceResult {
+    int placed = 0;
+    std::vector<std::string> noRoom;  // references of parts the board has no room for; they stay where they were
+};
+PlaceResult autoPlace(Board& board, const PlaceOptions& options = {});
+
 } // namespace ctrlboard::core

@@ -274,3 +274,64 @@ TEST_CASE("A text of several lines, and letters narrower than they are by themse
     REQUIRE(narrow[3] - narrow[2] == natural[3] - natural[2]);
     REQUIRE(std::abs((narrow[0] + narrow[1]) / 2 - fromMm(10)) < fromMm(0.01));
 }
+
+TEST_CASE("Parts waiting outside the board are placed near what they are wired to") {
+    Board board;
+    board.setRectangularOutline(fromMm(40), fromMm(30));
+    // A part that stands, and six that wait below the board; R1..R3 are wired to U1, R4..R6 to one another only.
+    Footprint anchor = test::chip("U1", 10, 15);
+    anchor.locked = true;
+    board.footprints.push_back(anchor);
+    for (int i = 0; i < 6; ++i) board.footprints.push_back(test::chip("R" + std::to_string(i + 1), 3 + 4 * i, -8));
+    test::connect(board, "A", "U1", "1");
+    test::connect(board, "A", "R1", "1");
+    test::connect(board, "B", "U1", "2");
+    test::connect(board, "B", "R2", "1");
+    test::connect(board, "C", "R1", "2");
+    test::connect(board, "C", "R3", "1");
+    test::connect(board, "D", "R4", "1");
+    test::connect(board, "D", "R5", "1");
+    test::connect(board, "E", "R5", "2");
+    test::connect(board, "E", "R6", "1");
+
+    const PlaceResult placed = autoPlace(board);
+    REQUIRE(placed.placed == 6);
+    REQUIRE(placed.noRoom.empty());
+    REQUIRE(board.footprints[0].position == Point{fromMm(10), fromMm(15)});  // the locked part stayed
+    // All on the board, none in the room of another, a channel between any two.
+    for (std::size_t i = 0; i < board.footprints.size(); ++i) {
+        const PadBox a = padBounds(board.footprints[i]);
+        REQUIRE(a.left > 0);
+        REQUIRE(a.right < fromMm(40));
+        REQUIRE(a.bottom > 0);
+        REQUIRE(a.top < fromMm(30));
+        for (std::size_t j = i + 1; j < board.footprints.size(); ++j) {
+            const PadBox b = padBounds(board.footprints[j]);
+            const bool apart = a.right + fromMm(0.6) <= b.left || b.right + fromMm(0.6) <= a.left || a.top + fromMm(0.6) <= b.bottom || b.top + fromMm(0.6) <= a.bottom;
+            INFO(board.footprints[i].reference << " and " << board.footprints[j].reference);
+            REQUIRE(apart);
+        }
+    }
+    // What is wired to U1 stands by it.
+    const auto away = [&](const char* a, const char* b) {
+        const Point p = board.footprints[board.findFootprint(a)].position, q = board.footprints[board.findFootprint(b)].position;
+        return std::hypot(static_cast<double>(p.x - q.x), static_cast<double>(p.y - q.y)) / 1e6;
+    };
+    REQUIRE(away("R1", "U1") < 6);
+    REQUIRE(away("R2", "U1") < 6);
+    REQUIRE(away("R3", "R1") < 6);
+    REQUIRE(away("R4", "R5") < 6);
+    REQUIRE(away("R5", "R6") < 6);
+    // Asked again, nothing waits outside: nothing moves.
+    const Board before = board;
+    REQUIRE(autoPlace(board).placed == 0);
+    REQUIRE(board.footprints[3].position == before.footprints[3].position);
+
+    // A board too small: what does not fit stays where it was and is named.
+    Board small;
+    small.setRectangularOutline(fromMm(4), fromMm(3));
+    small.footprints = {test::chip("R1", 1, -5), test::chip("R2", 3, -5)};
+    const PlaceResult tight = autoPlace(small);
+    REQUIRE(tight.placed + static_cast<int>(tight.noRoom.size()) == 2);
+    REQUIRE(!tight.noRoom.empty());
+}

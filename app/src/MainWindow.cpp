@@ -1,6 +1,7 @@
 #include "MainWindow.h"
 #include "LengthBox.h"
 
+#include "ctrlboard/core/Arrange.h"
 #include "ctrlboard/core/SchEdit.h"
 
 #include <algorithm>
@@ -928,6 +929,35 @@ void MainWindow::buildActions() {
     });
     add(board, nullptr, "ruler-measure", QT_TR_NOOP("Board Setup..."), {}, [this] { editRules(); });
     board->addSeparator();
+    add(board, nullptr, "layout-grid", QT_TR_NOOP("Place Parts Automatically"), {}, [this] {
+        // The parts waiting outside the outline go onto the board, near what they are wired to; with
+        // none waiting, the question is whether to place everything anew.
+        core::Board& board = m_session.board;
+        if (board.outline.size() < 3) {
+            statusBar()->showMessage(tr("The board has no outline to place the parts in."), 6000);
+            return;
+        }
+        core::PlaceOptions options;
+        const bool waiting = std::any_of(board.footprints.begin(), board.footprints.end(), [&](const core::Footprint& footprint) {
+            return !footprint.locked && !core::insidePolygon(core::toVec(footprint.position), board.outline);
+        });
+        if (!waiting) {
+            if (QMessageBox::question(this, tr("Place Parts Automatically"), tr("No parts wait outside the board. Place every unlocked part anew?")) != QMessageBox::Yes) {
+                return;
+            }
+            options.onlyOutside = false;
+        }
+        core::Board changed = board;
+        const core::PlaceResult placed = core::autoPlace(changed, options);
+        if (placed.placed > 0) {
+            m_session.checkpoint();
+            m_session.board = changed;
+            m_session.notify();
+        }
+        QString message = tr("%1 parts placed.").arg(placed.placed);
+        if (!placed.noRoom.empty()) message += QLatin1Char(' ') + tr("No room on the board for %1 parts; they stay where they were.").arg(placed.noRoom.size());
+        statusBar()->showMessage(message, 10000);
+    });
     add(board, bar, "binary-tree", QT_TR_NOOP("Autoroute"), QKeySequence(Qt::Key_F9), [this] { autoroute(); });
     add(board, nullptr, "", QT_TR_NOOP("Remove All Tracks"), {}, [this] { unrouteAll(); });
     add(board, bar, "check", QT_TR_NOOP("Check Rules"), QKeySequence(Qt::Key_F10), [this] {
@@ -1768,6 +1798,10 @@ void MainWindow::tuneSelectedTrack() {
     auto* amplitude = spin("amplitude", 1.5, 0.2, 20);
     form->addRow(tr("Length wanted"), target);
     form->addRow(tr("Height of the bumps, at most"), amplitude);
+    auto* cutCorners = new QCheckBox(tr("Corners cut at 45 degrees"), &dialog);
+    cutCorners->setObjectName(QStringLiteral("cutCorners"));
+    cutCorners->setChecked(true);
+    form->addRow(cutCorners);
     auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
     form->addRow(buttons);
     connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
@@ -1776,7 +1810,7 @@ void MainWindow::tuneSelectedTrack() {
         return;
     }
     core::Board changed = board;
-    const route::TuneResult result = route::tuneLength(changed, picked.index, fromMm(target->value()), fromMm(amplitude->value()));
+    const route::TuneResult result = route::tuneLength(changed, picked.index, fromMm(target->value()), fromMm(amplitude->value()), 0, cutCorners->isChecked());
     if (!result.done) {
         QMessageBox::information(this, dialog.windowTitle(), tr("The track was not changed: %1.").arg(QString::fromStdString(result.reason)));
         return;

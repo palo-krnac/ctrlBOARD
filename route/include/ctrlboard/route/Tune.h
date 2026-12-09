@@ -18,6 +18,8 @@ struct TuneResult {
 // `amplitude` high and stand `spacing` apart (0 = three track widths); they keep the rules
 // of the board against everything of other nets, on whichever side of the track has room.
 // The track must run straight and be long enough to hold the bumps.
-TuneResult tuneLength(core::Board& board, int track, core::Coord target, core::Coord amplitude = core::fromMm(1.5), core::Coord spacing = 0);
+// With `cutCorners` the corners of the bumps are cut at 45 degrees, as tracks are usually laid.
+TuneResult tuneLength(core::Board& board, int track, core::Coord target, core::Coord amplitude = core::fromMm(1.5), core::Coord spacing = 0,
+                      bool cutCorners = false);
 
 }  // namespace ctrlboard::route
