@@ -1108,6 +1108,34 @@ void MainWindow::buildActions() {
         connect(kind, &QComboBox::currentIndexChanged, dialog, impedance);
         impedance();
         tabs->addTab(zPage, tr("Impedance"));
+
+        // What a via carries: the plated wall of its hole is the conductor.
+        auto* viaPage = new QWidget(dialog);
+        auto* viaForm = new QFormLayout(viaPage);
+        auto* viaDrill = box("viaDrill", 0.05, 10, ctrlboard::core::toMm(m_session.board.rules.viaDrill), 3, tr(" mm"));
+        auto* plating = box("plating", 5, 200, 25, 0, tr(" µm"));
+        auto* viaRise = box("viaRise", 1, 100, 10, 0, tr(" °C"));
+        auto* through = box("boardThickness", 0.1, 10, ctrlboard::core::toMm(m_session.board.thickness), 2, tr(" mm"));
+        auto* viaAmps = box("viaCurrent", 0.01, 500, 1, 2, tr(" A"));
+        auto* viaOut = new QLabel(viaPage);
+        viaOut->setObjectName(QStringLiteral("viaResult"));
+        viaOut->setTextInteractionFlags(Qt::TextSelectableByMouse);
+        viaForm->addRow(tr("Drill of the via"), viaDrill);
+        viaForm->addRow(tr("Copper plated in the hole"), plating);
+        viaForm->addRow(tr("Rise of temperature"), viaRise);
+        viaForm->addRow(tr("Thickness of the board"), through);
+        viaForm->addRow(tr("Current to carry"), viaAmps);
+        viaForm->addRow(viaOut);
+        const auto vias = [=] {
+            const double one = calc::viaCurrent(viaDrill->value(), plating->value() / 1000, viaRise->value());
+            const double ohms = calc::viaResistance(viaDrill->value(), plating->value() / 1000, through->value());
+            const int count = one > 0 ? static_cast<int>(std::ceil(viaAmps->value() / one - 1e-9)) : 0;
+            viaOut->setText(tr("One via carries %1 A and has %2 mΩ\nFor %3 A: %4 vias side by side\nAn estimate by IPC-2221 for the plated wall alone; pads and planes around cool a via.")
+                                .arg(one, 0, 'f', 2).arg(ohms * 1000, 0, 'f', 2).arg(viaAmps->value(), 0, 'f', 2).arg(std::max(1, count)));
+        };
+        for (QDoubleSpinBox* spin : {viaDrill, plating, viaRise, through, viaAmps}) connect(spin, &QDoubleSpinBox::valueChanged, dialog, vias);
+        vias();
+        tabs->addTab(viaPage, tr("Via"));
         dialog->show();
     });
     add(board, nullptr, "", QT_TR_NOOP("Placement Rotations..."), {}, [this] {

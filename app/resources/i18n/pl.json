@@ -863,5 +863,10 @@
  "%1 cannot be written.": "Nie można zapisać %1.",
  "%1 is removed.": "%1 został usunięty.",
  "%1 cannot be removed.": "Nie można usunąć %1.",
- "Library Packs...": "Pakiety bibliotek..."
+ "Library Packs...": "Pakiety bibliotek...",
+ "Drill of the via": "Wiertło przelotki",
+ "Copper plated in the hole": "Miedź osadzona w otworze",
+ "Thickness of the board": "Grubość płytki",
+ "Current to carry": "Prąd do przeniesienia",
+ "One via carries %1 A and has %2 mΩ\nFor %3 A: %4 vias side by side\nAn estimate by IPC-2221 for the plated wall alone; pads and planes around cool a via.": "Jedna przelotka przenosi %1 A i ma %2 mΩ\nDla %3 A: %4 przelotek obok siebie\nSzacunek według IPC-2221 tylko dla metalizowanej ścianki; pady i płaszczyzny wokół chłodzą przelotkę."
 }

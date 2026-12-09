@@ -577,4 +577,11 @@ TEST_CASE("The calculators: width of a track for a current and the impedance of 
     REQUIRE(calc::differentialMicrostrip(one, 5, 0.2) == Catch::Approx(2 * one).margin(0.01));
     REQUIRE(calc::stripline(0.15, 0.4, 0.035, 4.3) == Catch::Approx(50).margin(4));
     REQUIRE(calc::trackWidth(0, 10, 0.035, true) == 0);
+    // A via of 0.3 mm with 25 um of plating: a tube of 0.0255 mm2 that carries 1.9 A at 10 degrees
+    // and has about a milliohm through a board of 1.6 mm.
+    REQUIRE(calc::viaArea(0.3, 0.025) == Catch::Approx(0.02553).margin(0.0001));
+    REQUIRE(calc::viaCurrent(0.3, 0.025, 10) == Catch::Approx(1.90).margin(0.03));
+    REQUIRE(calc::viaResistance(0.3, 0.025, 1.6) == Catch::Approx(0.00108).margin(0.00002));
+    REQUIRE(calc::viaCurrent(0.6, 0.025, 10) > calc::viaCurrent(0.3, 0.025, 10));
+    REQUIRE(calc::viaCurrent(0, 0.025, 10) == 0);
 }
