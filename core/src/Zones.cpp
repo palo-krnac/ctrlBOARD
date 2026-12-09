@@ -172,7 +172,7 @@ void fillZone(Board& board, std::size_t index, bool keepLoosePieces) {
         }
     }
     for (const Keepout& keepout : board.keepouts) {
-        if ((keepout.layer < 0 || keepout.layer == zone.layer) && keepout.outline.size() >= 3) {
+        if (keepout.copper && (keepout.layer < 0 || keepout.layer == zone.layer) && keepout.outline.size() >= 3) {
             raster.clearInside(keepout.outline);
             for (std::size_t i = 0; i < keepout.outline.size(); ++i) {
                 raster.block(Shape::capsule(toVec(keepout.outline[i]), toVec(keepout.outline[(i + 1) % keepout.outline.size()]), 0), widened(radius));

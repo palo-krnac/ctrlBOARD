@@ -2001,6 +2001,41 @@ private slots:
         qunsetenv("CTRLBOARD_USER_LIBRARY");
     }
 
+    void aPartIsFoundOnTheBoard() {
+        MainWindow window;
+        window.resize(1200, 800);
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        Board& board = window.session().board;
+        board.setRectangularOutline(fromMm(40), fromMm(30));
+        for (int i = 0; i < 3; ++i) {
+            Footprint part = window.session().library.at("R_0603");
+            part.reference = "R" + std::to_string(i + 1);
+            part.value = i == 1 ? "4k7" : "10k";
+            part.position = {fromMm(8 + 10 * i), fromMm(15)};
+            board.footprints.push_back(part);
+        }
+        board.footprints[2].fields["mpn"] = "RC0603FR-0710KL";
+        window.session().notify();
+
+        QAction* find = window.findChild<QAction*>("cmd:Find...");
+        QVERIFY(find);
+        find->trigger();
+        auto* dialog = window.findChild<QDialog*>("findOnBoard");
+        QVERIFY(dialog);
+        auto* results = dialog->findChild<QTreeWidget*>("results");
+        dialog->findChild<QLineEdit*>("what")->setText("10k");
+        QCOMPARE(results->topLevelItemCount(), 2);
+        // The only part with that part number is selected on the board at once.
+        dialog->findChild<QLineEdit*>("what")->setText("0710kl");
+        QCOMPARE(results->topLevelItemCount(), 1);
+        auto* view = window.findChild<BoardView*>();
+        QVERIFY(view);
+        QCOMPARE(view->selection().kind, BoardView::Selection::Kind::Footprint);
+        QCOMPARE(view->selection().index, 2);
+        dialog->close();
+    }
+
     void textsAreFoundAndReplacedInTheSchematic() {
         MainWindow window;
         window.resize(1200, 800);
@@ -2017,8 +2052,9 @@ private slots:
         schematic.children[0].texts.push_back({"sense amplifier", {0, 0}});
         window.session().notify();
 
-        QAction* find = window.findChild<QAction*>("cmd:Find and Replace in the Schematic...");
+        QAction* find = window.findChild<QAction*>("cmd:Find...");
         QVERIFY(find);
+        window.findChild<QTabWidget*>()->setCurrentIndex(1);  // the schematic
         find->trigger();
         auto* dialog = window.findChild<QDialog*>("find");
         QVERIFY(dialog);

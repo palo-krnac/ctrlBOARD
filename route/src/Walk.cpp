@@ -59,7 +59,7 @@ Field fieldOf(const core::Board& board, int net, int layer, double extra) {
         }
     }
     for (const core::Keepout& keepout : board.keepouts) {
-        if (keepout.outline.size() >= 3 && (keepout.layer < 0 || keepout.layer == layer)) {
+        if (keepout.copper && keepout.outline.size() >= 3 && (keepout.layer < 0 || keepout.layer == layer)) {
             field.keepouts.push_back(keepout.outline);
         }
     }
