@@ -2355,12 +2355,20 @@ void MainWindow::editVariants() {
     outer->addLayout(top);
     auto* table = new QTableWidget(&dialog);
     table->setObjectName(QStringLiteral("parts"));
-    table->setColumnCount(4);
-    table->setHorizontalHeaderLabels({tr("Reference"), tr("Value"), tr("Placed"), tr("Value in this variant")});
+    table->setColumnCount(5);
+    table->setHorizontalHeaderLabels({tr("Reference"), tr("Value"), tr("Placed"), tr("Value in this variant"), tr("Part number in this variant")});
     table->horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch);
     table->verticalHeader()->setVisible(false);
     outer->addWidget(table, 1);
     outer->addWidget(new QLabel(tr("Fabrication Files writes a bill of materials and placement files for each variant."), &dialog));
+    // The variant the windows show: its parts left out are crossed in the schematic and missing in 3D.
+    auto* showRow = new QHBoxLayout;
+    auto* showChoice = new QCheckBox(tr("Show the chosen variant in the schematic and in 3D"), &dialog);
+    showChoice->setObjectName(QStringLiteral("showVariant"));
+    showChoice->setChecked(!m_session.board.shownVariant.empty());
+    showRow->addWidget(showChoice);
+    showRow->addStretch(1);
+    outer->addLayout(showRow);
     auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
     outer->addWidget(buttons);
     connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
@@ -2380,6 +2388,14 @@ void MainWindow::editVariants() {
             if (table->item(row, 2)->checkState() != Qt::Checked) variant.notPlaced.insert(reference);
             const QString value = table->item(row, 3)->text().trimmed();
             if (!value.isEmpty() && value != table->item(row, 1)->text()) variant.values[reference] = value.toStdString();
+            // The part number of the variant; other fields a variant holds (set over MCP) are left as they are.
+            const QString number = table->item(row, 4)->text().trimmed();
+            if (!number.isEmpty()) {
+                variant.fields[reference]["mpn"] = number.toStdString();
+            } else if (variant.fields.count(reference)) {
+                variant.fields[reference].erase("mpn");
+                if (variant.fields[reference].empty()) variant.fields.erase(reference);
+            }
         }
     };
     const auto show = [&](int index) {
@@ -2407,6 +2423,9 @@ void MainWindow::editVariants() {
             table->setItem(row, 2, placed);
             const auto value = variant.values.find(footprint.reference);
             table->setItem(row, 3, new QTableWidgetItem(value == variant.values.end() ? QString() : QString::fromStdString(value->second)));
+            const auto fields = variant.fields.find(footprint.reference);
+            const bool numbered = fields != variant.fields.end() && fields->second.count("mpn");
+            table->setItem(row, 4, new QTableWidgetItem(numbered ? QString::fromStdString(fields->second.at("mpn")) : QString()));
         }
         filling = false;
     };
@@ -2438,14 +2457,19 @@ void MainWindow::editVariants() {
         variants.erase(variants.begin() + shown);
         list(variants.empty() ? -1 : 0);
     });
-    list(variants.empty() ? -1 : 0);
+    {
+        const int current = m_session.board.findVariant(m_session.board.shownVariant);
+        list(variants.empty() ? -1 : std::max(0, current));
+    }
     if (dialog.exec() != QDialog::Accepted) {
         return;
     }
     keep();
-    if (!(variants == m_session.board.variants)) {
+    const std::string showNow = showChoice->isChecked() && shown >= 0 && shown < static_cast<int>(variants.size()) ? variants[static_cast<std::size_t>(shown)].name : std::string();
+    if (!(variants == m_session.board.variants) || showNow != m_session.board.shownVariant) {
         m_session.checkpoint();
         m_session.board.variants = variants;
+        m_session.board.shownVariant = showNow;
         m_session.notify();
     }
 }

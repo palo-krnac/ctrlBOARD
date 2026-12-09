@@ -279,9 +279,16 @@ public:
         std::string name;
         std::set<std::string> notPlaced;            // references
         std::map<std::string, std::string> values;  // reference -> its value in this variant
+        // reference -> fields that differ in this variant: another part number, another maker.
+        std::map<std::string, std::map<std::string, std::string>> fields;
         bool operator==(const Variant&) const = default;
     };
     std::vector<Variant> variants;
+    // The variant the windows show: its parts not placed are crossed out in the schematic and left
+    // out of the 3D view. Empty = the board as it is.
+    std::string shownVariant;
+    // The schematic as it is built in a variant: parts not placed marked, values and fields changed.
+    Schematic schematicOfVariant(const std::string& variantName) const;
     // By how many degrees the placement file turns the parts of a footprint further: the reel of a
     // part lies differently at each assembler than the footprint is drawn. The key is the name of
     // the footprint, or its beginning followed by a star ("SOT-23*"); the longest fitting key counts.

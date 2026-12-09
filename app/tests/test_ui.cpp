@@ -2154,6 +2154,8 @@ private slots:
             QCOMPARE(table->rowCount(), static_cast<int>(window.session().board.footprints.size()));
             table->item(0, 2)->setCheckState(Qt::Unchecked);
             table->item(1, 3)->setText("47k");
+            table->item(1, 4)->setText("RC0603FR-0747KL");
+            dialog->findChild<QCheckBox*>("showVariant")->setChecked(true);
             dialog->accept();
         });
         action->trigger();
@@ -2164,6 +2166,10 @@ private slots:
         QCOMPARE(board.variants[0].values.size(), std::size_t{1});
         QVERIFY(board.withVariant("basic").footprints[0].doNotPlace);
         QVERIFY(!board.footprints[0].doNotPlace);
+        // The part number of the variant, and the variant shown in the windows.
+        QCOMPARE(QString::fromStdString(board.withVariant("basic").footprints[1].fields.at("mpn")), QString("RC0603FR-0747KL"));
+        QVERIFY(!board.footprints[1].fields.count("mpn") || board.footprints[1].fields.at("mpn") != "RC0603FR-0747KL");
+        QCOMPARE(QString::fromStdString(board.shownVariant), QString("basic"));
         QVERIFY(window.session().undo());
         QVERIFY(window.session().board.variants.empty());
     }

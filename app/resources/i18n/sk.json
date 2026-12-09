@@ -739,5 +739,7 @@
  "Area with Its Own Rules": "Oblasť s vlastnými pravidlami",
  "as on the rest of the board": "ako na zvyšku dosky",
  "Cutout: click each corner of the hole in the board; a double-click or Enter closes it, Backspace takes a corner back, Esc ends.": "Výrez: kliknite na každý roh otvoru v doske; dvojklik alebo Enter ho uzavrie, Backspace vráti roh, Esc končí.",
- "Area with its own rules: click each corner; a double-click or Enter closes it, then E sets its clearance and track width.": "Oblasť s vlastnými pravidlami: kliknite na každý roh; dvojklik alebo Enter ju uzavrie, potom klávesom E nastavíte jej odstup a šírku spoja."
+ "Area with its own rules: click each corner; a double-click or Enter closes it, then E sets its clearance and track width.": "Oblasť s vlastnými pravidlami: kliknite na každý roh; dvojklik alebo Enter ju uzavrie, potom klávesom E nastavíte jej odstup a šírku spoja.",
+ "Part number in this variant": "MPN v tomto variante",
+ "Show the chosen variant in the schematic and in 3D": "Zobraziť vybraný variant v schéme a v 3D"
 }
