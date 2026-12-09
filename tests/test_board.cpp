@@ -2,6 +2,8 @@
 
 #include <cmath>
 
+#include "ctrlboard/core/StrokeFont.h"
+#include <array>
 #include "ctrlboard/core/BasicLibrary.h"
 #include "ctrlboard/core/Arrange.h"
 #include "ctrlboard/core/Copper.h"
@@ -238,4 +240,37 @@ TEST_CASE("A footprint from the dimensions of its package") {
     Footprint again = quad;
     dressFootprint(again, qfn.bodyWidth, qfn.bodyHeight);
     REQUIRE(again.graphics.size() == quad.graphics.size());
+}
+
+TEST_CASE("A text of several lines, and letters narrower than they are by themselves") {
+    const auto box = [](const std::vector<std::pair<Point, Point>>& strokes) {
+        Coord x0 = strokes[0].first.x, x1 = x0, y0 = strokes[0].first.y, y1 = y0;
+        for (const auto& [a, b] : strokes) {
+            for (Point p : {a, b}) x0 = std::min(x0, p.x), x1 = std::max(x1, p.x), y0 = std::min(y0, p.y), y1 = std::max(y1, p.y);
+        }
+        return std::array<Coord, 4>{x0, x1, y0, y1};
+    };
+    const auto one = box(textStrokes("HH", {0, 0}, fromMm(1)));
+    const auto two = box(textStrokes("HH\nHH", {0, 0}, fromMm(1)));
+    // Two lines are as wide as one and stand one above the other around the middle.
+    REQUIRE(two[0] == one[0]);
+    REQUIRE(two[1] == one[1]);
+    REQUIRE(two[3] - two[2] > 2 * (one[3] - one[2]));
+    REQUIRE(std::abs(two[3] + two[2]) < fromMm(0.01));
+    REQUIRE(textWidth("HHHH\nHH", fromMm(1)) == textWidth("HHHH", fromMm(1)));
+
+    FootprintGraphic text;
+    text.kind = FootprintGraphic::Kind::Text;
+    text.text = "HHHH";
+    text.size = fromMm(1);
+    PlacedGraphic placed;
+    placed.graphic = &text;
+    placed.points = {{fromMm(10), fromMm(5)}};
+    placed.text = text.text;
+    const auto natural = box(placedTextStrokes(placed));
+    text.stretch = 0.5;
+    const auto narrow = box(placedTextStrokes(placed));
+    REQUIRE(std::abs((narrow[1] - narrow[0]) * 2 - (natural[1] - natural[0])) < fromMm(0.01));
+    REQUIRE(narrow[3] - narrow[2] == natural[3] - natural[2]);
+    REQUIRE(std::abs((narrow[0] + narrow[1]) / 2 - fromMm(10)) < fromMm(0.01));
 }

@@ -862,7 +862,24 @@ private:
                 }
             }
             if (cheapest && cheapest->attach >= 0) {
-                addTrack(net, node / m_cells, m_attach[cheapest->attach].point, cellPoint(node % m_cells));
+                // From the attach point to the grid at 45 or 90 degrees: a straight piece and a slanted
+                // one, whichever order is clear; only when neither is, the short direct way.
+                const Point from = m_attach[cheapest->attach].point, to = cellPoint(node % m_cells);
+                const int layer = node / m_cells;
+                const core::Coord dx = to.x - from.x, dy = to.y - from.y;
+                const core::Coord slant = std::min(std::abs(dx), std::abs(dy));
+                if (slant != 0 && std::abs(dx) != std::abs(dy)) {
+                    const Point diagonal{dx < 0 ? -slant : slant, dy < 0 ? -slant : slant};
+                    const Point straightFirst{to.x - diagonal.x, to.y - diagonal.y}, slantFirst{from.x + diagonal.x, from.y + diagonal.y};
+                    for (const Point elbow : {straightFirst, slantFirst}) {
+                        if (stubClear(net, layer, core::toVec(from), core::toVec(elbow), soft) && stubClear(net, layer, core::toVec(elbow), core::toVec(to), soft)) {
+                            addTrack(net, layer, from, elbow);
+                            addTrack(net, layer, elbow, to);
+                            return;
+                        }
+                    }
+                }
+                addTrack(net, layer, from, to);
             }
         };
         stub(sources, path.front());

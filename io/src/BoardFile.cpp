@@ -143,6 +143,7 @@ json graphicsJson(const std::vector<FootprintGraphic>& list) {
                 entry["at"] = point(g.a);
                 entry["size"] = g.size;
                 if (g.rotation != 0) entry["rotation"] = g.rotation;
+                if (g.stretch != 1) entry["stretch"] = g.stretch;
                 break;
         }
         graphics.push_back(entry);
@@ -176,6 +177,7 @@ std::vector<FootprintGraphic> graphicsFrom(const json& list) {
             if (entry.contains("at")) g.a = toPoint(entry["at"]);
             g.size = entry.value("size", Coord{1'000'000});
             g.rotation = entry.value("rotation", 0.0);
+            g.stretch = entry.value("stretch", 1.0);
         } else {
             continue;
         }
@@ -815,7 +817,7 @@ std::string writeBoard(const Board& board) {
     if (!board.zones.empty()) {
         j["zones"] = json::array();
         for (const Zone& zone : board.zones) {
-            json entry = {{"net", board.nets[zone.net].name}, {"layer", board.layerName(zone.layer)},
+            json entry = {{"net", zone.net > 0 ? board.nets[zone.net].name : std::string()}, {"layer", board.layerName(zone.layer)},
                           {"min_width", zone.minWidth}, {"outline", json::array()}};
             if (zone.padConnection != Zone::PadConnection::Solid) {
                 entry["pads"] = zone.padConnection == Zone::PadConnection::Thermal ? "thermal" : "none";
@@ -823,6 +825,7 @@ std::string writeBoard(const Board& board) {
                 entry["spoke_width"] = zone.spokeWidth;
             }
             for (Point p : zone.outline) entry["outline"].push_back(point(p));
+            if (zone.keepIslands) entry["keep_islands"] = true;
             j["zones"].push_back(entry);
         }
     }
@@ -991,7 +994,8 @@ Board readBoard(const std::string& text) {
         }
         for (const json& z : j.value("zones", json::array())) {
             Zone zone;
-            zone.net = board.addNet(z.at("net").get<std::string>());
+            const std::string zoneNet = z.at("net").get<std::string>();
+            zone.net = zoneNet.empty() ? 0 : board.addNet(zoneNet);  // copper of no net: a shape drawn for its own sake
             zone.layer = board.findLayer(z.at("layer").get<std::string>());
             if (zone.layer < 0) {
                 throw std::runtime_error("Unknown layer: " + z.at("layer").get<std::string>());
@@ -1001,6 +1005,7 @@ Board readBoard(const std::string& text) {
             zone.padConnection = pads == "thermal" ? Zone::PadConnection::Thermal : pads == "none" ? Zone::PadConnection::None : Zone::PadConnection::Solid;
             zone.thermalGap = z.value("thermal_gap", zone.thermalGap);
             zone.spokeWidth = z.value("spoke_width", zone.spokeWidth);
+            zone.keepIslands = z.value("keep_islands", false);
             for (const json& p : z.value("outline", json::array())) zone.outline.push_back(toPoint(p));
             board.zones.push_back(zone);
         }

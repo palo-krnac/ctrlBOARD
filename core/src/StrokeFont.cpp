@@ -221,12 +221,33 @@ std::vector<Segment> layout(const std::string& text, double& width) {
 }  // namespace
 
 Coord textWidth(const std::string& text, Coord height) {
+    const std::size_t line = text.find('\n');
+    if (line != std::string::npos) {
+        return std::max(textWidth(text.substr(0, line), height), textWidth(text.substr(line + 1), height));  // the longest line
+    }
     double width = 0;
     layout(text, width);
     return static_cast<Coord>(std::llround(width * static_cast<double>(height) / kCap));
 }
 
 std::vector<std::pair<Point, Point>> textStrokes(const std::string& text, Point centre, Coord height, double rotation, bool mirrored) {
+    // Several lines: each centred, one under the other, the block as a whole around the middle.
+    if (text.find('\n') != std::string::npos) {
+        std::vector<std::string> lines(1);
+        for (char c : text) {
+            if (c == '\n') lines.emplace_back();
+            else lines.back() += c;
+        }
+        const double pitch = 1.6 * static_cast<double>(height), turn = rotation * 3.14159265358979323846 / 180.0;
+        std::vector<std::pair<Point, Point>> all;
+        for (std::size_t i = 0; i < lines.size(); ++i) {
+            const double up = ((static_cast<double>(lines.size()) - 1) / 2 - static_cast<double>(i)) * pitch;
+            const Point middle{centre.x + static_cast<Coord>(std::llround(-up * std::sin(turn))), centre.y + static_cast<Coord>(std::llround(up * std::cos(turn)))};
+            const std::vector<std::pair<Point, Point>> one = textStrokes(lines[i], middle, height, rotation, mirrored);
+            all.insert(all.end(), one.begin(), one.end());
+        }
+        return all;
+    }
     double width = 0;
     const std::vector<Segment> segments = layout(text, width);
     const double scale = static_cast<double>(height) / kCap;

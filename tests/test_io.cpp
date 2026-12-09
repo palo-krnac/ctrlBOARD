@@ -356,16 +356,17 @@ TEST_CASE("A whole KiCad project comes over: the schematic with its sheets and t
       (footprint "Resistor_SMD:R_0603" (layer "B.Cu") (at 120 110)
         (property "Reference" "R2" (at 0 1.5 0) (layer "B.SilkS")) (property "Value" "4k7" (at 0 -1.5 0) (layer "B.Fab"))
         (fp_line (start -1.5 -0.7) (end 1.5 -0.7) (layer "B.CrtYd") (stroke (width 0.05) (type solid)))
-        (pad "1" smd rect (at 0.8 0) (size 0.8 0.95) (layers "B.Cu" "B.Paste" "B.Mask") (net 3 "GND"))
-        (pad "2" smd rect (at -0.8 0) (size 0.8 0.95) (layers "B.Cu" "B.Paste" "B.Mask") (net 2 "MID")))
+        (pad "1" smd rect (at 0.8 0.5) (size 0.8 0.95) (layers "B.Cu" "B.Paste" "B.Mask") (net 3 "GND"))
+        (pad "2" smd rect (at -0.8 0.5) (size 0.8 0.95) (layers "B.Cu" "B.Paste" "B.Mask") (net 2 "MID")))
       (gr_text "LOGO" (at 105 103 0) (layer "F.SilkS") (effects (font (size 1.5 1.5) (thickness 0.2))))
       (gr_line (start 101 101) (end 129 101) (layer "Dwgs.User") (stroke (width 0.1) (type solid)))
       (gr_rect (start 102 112) (end 106 116) (layer "User.1") (stroke (width 0.1) (type solid)))
       (gr_circle (center 126 104) (end 127 104) (layer "Edge.Cuts") (stroke (width 0.1) (type solid)))
       (gr_text "V1" (at 125 118 0) (layer "F.Cu") (effects (font (size 1 1) (thickness 0.2))))
+      (gr_poly (pts (xy 126 102) (xy 129 102) (xy 129 105) (xy 126 105)) (layer "F.Cu") (stroke (width 0) (type solid)) (fill solid))
       (segment (start 110 109.2) (end 115 105) (width 0.3) (layer "F.Cu") (net 2))
       (via (at 115 105) (size 0.8) (drill 0.4) (layers "F.Cu" "B.Cu") (net 2))
-      (segment (start 115 105) (end 119.2 110) (width 0.3) (layer "B.Cu") (net 2))
+      (segment (start 115 105) (end 119.2 110.5) (width 0.3) (layer "B.Cu") (net 2))
       (zone (net 3) (net_name "GND") (layer "B.Cu") (connect_pads (clearance 0.3)) (min_thickness 0.2)
         (fill yes (thermal_gap 0.4) (thermal_bridge_width 0.5))
         (polygon (pts (xy 100 100) (xy 130 100) (xy 130 120) (xy 100 120))))
@@ -465,8 +466,10 @@ TEST_CASE("A whole KiCad project comes over: the schematic with its sheets and t
     CHECK(back.side == Side::Back);
     CHECK(back.reference == "R2");
     CHECK(board.nets[back.pads[0].net].name == "GND");
-    // On the back the pad stays where the file has it on the board.
-    CHECK(padPosition(back, back.pads[0]) == Point{fromMm(20.8), fromMm(10)});
+    // On the back the pad stays where the file has it on the board: 0.8 mm to the right of the middle
+    // of the part and 0.5 mm below it (the file counts Y downwards).
+    CHECK(padPosition(back, back.pads[0]) == Point{fromMm(20.8), fromMm(9.5)});
+    CHECK(padPosition(back, back.pads[1]) == Point{fromMm(19.2), fromMm(9.5)});
     CHECK(back.graphics.size() >= 1);
     // Every layer comes over. What is drawn on the board itself: a text on the silkscreen, a
     // line and a frame on user layers. The hole in the outline is an opening cut through the board.
@@ -497,8 +500,24 @@ TEST_CASE("A whole KiCad project comes over: the schematic with its sheets and t
     CHECK(board.tracks[0].a == Point{fromMm(10), fromMm(10.8)});
     REQUIRE(board.vias.size() == 1);
     CHECK(board.vias[0].drill == fromMm(0.4));
-    REQUIRE(board.zones.size() == 1);
-    CHECK(board.zones[0].layer == 3);
+    // The zone of the file, and the filled shape drawn in copper: a pour of its outline on the front.
+    REQUIRE(board.zones.size() == 2);
+    CHECK(board.zones[1].layer == 3);
+    CHECK(board.zones[0].layer == 0);
+    CHECK(board.zones[0].outline.size() == 4);
+    CHECK(board.zones[0].net == 0);
+    CHECK(!board.zones[0].fill.empty());  // it stands alone and stays
+    CHECK(board.zones[0].keepIslands);
+    {
+        const std::string kept = (std::filesystem::temp_directory_path() / "ctrlboard-copper-shape.ctrlboard").string();
+        io::saveBoard(board, kept);
+        const Board again = io::loadBoard(kept);
+        REQUIRE(again.zones.size() == 2);
+        CHECK(again.zones[0].net == 0);
+        CHECK(again.zones[0].keepIslands);
+        CHECK(!again.zones[0].fill.empty());
+    }
+    std::swap(board.zones[0], board.zones[1]);
     CHECK(board.nets[board.zones[0].net].name == "GND");
     CHECK(board.zones[0].padConnection == Zone::PadConnection::Thermal);
     CHECK(board.zones[0].thermalGap == fromMm(0.4));

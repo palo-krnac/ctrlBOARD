@@ -56,7 +56,7 @@ Stav k 9. 12. 2026.
 | R-05 | S | Dorovnanie dĺžok: meander s 45° rohmi alebo oblúkmi, cez viac úsekov; skupiny sietí rovnakej dĺžky. |
 | R-06 | V | Riadená impedancia (šírka a medzera zo skladby vrstiev). |
 | R-07 | V | Autorouter: vyjednávané preťaženie naplno pre veľmi husté dosky. |
-| R-08 | S | Autorouter: striktné uhly 45°, odstránenie drobných zalomení pri plôškach. |
+| R-08 | S | Autorouter: spoj prichádza k plôške mimo mriežky už pod 45° alebo 90°; ostávajú drobné schodíky na ceste a zbytočné zalomenia tesne pri plôškach. |
 | R-09 | V | Autorouter: vyvedenie z BGA a jemných puzdier (fanout); únik z QFN 0,4 mm prekovmi mimo plôšok. |
 | R-11 | S | Autorouter: lepšie využiť vnútorné vrstvy pre signály tam, kde je rozliata meď. |
 | R-12 | S | Autorouter: rýchlosť – priebežná aktualizácia mriežky, viac vlákien. |
@@ -110,8 +110,8 @@ Stav k 9. 12. 2026.
 | Značka | Veľ. | Čo treba |
 | --- | --- | --- |
 | I-01 | S | Import KiCadu: 3D modely puzdier. |
-| I-02 | M | Import KiCadu: vyplnené tvary v medi mimo puzdier. |
-| I-03 | M | Import KiCadu: vyskúšať na vlastných projektoch (zatiaľ štyri ukážkové projekty KiCadu). |
+| I-02 | M | Import KiCadu: vyplnený tvar v medi mimo puzdier sa prevezme ako rozliata meď jeho obrysu – drží odstup od iných sietí, takže pri nich môže vyjsť menší než nakreslený. |
+| I-03 | M | Import KiCadu: vyskúšať na vlastných projektoch (zatiaľ tri ukážkové projekty KiCadu; po oprave súčiastok na spodnej strane v nich kontrola nájde už len jednotky nálezov). Zrkadlený text na hornej strane (`justify mirror`) a zarovnanie textu vľavo/vpravo sa nepreberá; šírka písma je len približná. |
 | I-04 | V | Import z Eagle a Altium. |
 
 ## Okno programu
