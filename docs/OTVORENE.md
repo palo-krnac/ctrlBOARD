@@ -97,7 +97,7 @@ Stav k 9. 12. 2026.
 | T-03 | S | Export do STEP je (Súbor → Export STEP, MCP `export_step`): doska s výrezmi a otvormi ako teleso, súčiastky ako kvádre podľa rozmerov ich modelov, krabička. Zostáva: skutočné tvary súčiastok namiesto kvádrov (modely v knižnici sú siete trojuholníkov, nie STEP), meď a potlač; obrys dosky a montážne otvory z ctrl3D. |
 | T-04 | S | Kóty, ktoré držia hodnotu aj pri ďalších zmenách; kóty k plôškam, otvorom a hranám modelu. |
 | T-05 | S | Krabička: veko a obdĺžnikové otvory v stenách a vo veku (okno vlastností krabičky – kláves E – aj MCP). Zostáva: okrúhle otvory a otvor podľa konektora na doske jedným klikom. |
-| T-06 | S | Kontrola kolízií presným tvarom (teraz kváder okolo modelu; doska ako obdĺžnik okolo obrysu). |
+| T-06 | S | Kontrola kolízií: doska sa berie skutočným obrysom a výrezmi; súčiastky a diely sú stále kvádre okolo modelu (presný tvar siete trojuholníkov len pri vložených modeloch). |
 | T-07 | V | Plátno a 3D kreslené grafickou kartou (teraz procesor; veľké dosky a modely budú pomalé). |
 
 ## Import

@@ -455,3 +455,24 @@ TEST_CASE("The board written as a STEP file comes back as a solid of its size") 
     CHECK(boxed->min[0] == Catch::Approx(-2.5).margin(0.01));
     CHECK(boxed->max[2] - boxed->min[2] == Catch::Approx(25).margin(0.01));
 }
+
+TEST_CASE("A block in the notch of an L-shaped board, or through a cut-out, does not hit the board") {
+    Board board;
+    // An L: 40 x 30 with the upper right quarter cut away.
+    board.outline = {{0, 0}, {fromMm(40), 0}, {fromMm(40), fromMm(15)}, {fromMm(20), fromMm(15)}, {fromMm(20), fromMm(30)}, {0, fromMm(30)}};
+    board.cutouts.push_back({{fromMm(4), fromMm(4)}, {fromMm(12), fromMm(4)}, {fromMm(12), fromMm(12)}, {fromMm(4), fromMm(12)}});
+    const auto block = [](const char* name, double x, double y, double size) {
+        MechPart part;
+        part.name = name;
+        part.position = {fromMm(x), fromMm(y)};
+        part.z = -fromMm(2);  // through the board
+        part.sizeX = part.sizeY = fromMm(size);
+        part.sizeZ = fromMm(6);
+        return part;
+    };
+    board.parts = {block("in the notch", 30, 22, 6), block("through the window", 8, 8, 4), block("in the board", 30, 7, 6), block("on the edge of the window", 12, 8, 4)};
+    std::vector<std::string> hits;
+    for (const Collision& collision : findCollisions(board)) hits.push_back(collision.first == "board" ? collision.second : collision.first);
+    std::sort(hits.begin(), hits.end());
+    CHECK(hits == std::vector<std::string>{"in the board", "on the edge of the window"});
+}
