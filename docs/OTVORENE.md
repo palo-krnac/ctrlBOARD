@@ -63,7 +63,7 @@ Stav k 9. 12. 2026.
 
 | Značka | Veľ. | Čo treba |
 | --- | --- | --- |
-| C-04 | M | Profily výrobcov: JLCPCB, PCBWay a AISLER (2 vrstvy HASL a ENIG) pre 35 µm meď; ďalší výrobcovia, hrubšia meď a profily podľa počtu vrstiev. |
+| C-04 | M | Profily výrobcov: JLCPCB (2 a 4–6 vrstiev), PCBWay, Elecrow, Eurocircuits, AISLER (2 vrstvy HASL/ENIG, 4 vrstvy ENIG), všetko pre 35 µm meď. Elecrow a Eurocircuits neuvádzajú odstup medi od okraja (Elecrow ani masku) – tieto hodnoty sú opatrný odhad a treba ich u výrobcu overiť. Chýba hrubšia meď. |
 | C-05 | M | Kontroly kusovníka (MPN, výrobca, číslo u dodávateľa) sú predvolene vypnuté; neoveruje sa, či MPN u dodávateľa existuje. |
 
 ## Knižnice
@@ -77,6 +77,7 @@ Stav k 9. 12. 2026.
 | K-05 | M | Rozmery plôšok základnej knižnice sú typické; overiť podľa datasheetov. |
 | K-06 | S | Inštalácia balíka knižníc priamo z programu (stiahnutie a rozbalenie). |
 | K-07 | M | Knižnice sa pri štarte čítajú celé: pribalené za 0,3 s, veľký balík Würth (57 MB) za 1,1 s (z 2,3 s – súbor sa čítal dvakrát). Čítať až pri použití by chcelo index knižnice. |
+| K-08 | M | Knižnica výkonových modulov IPM (značka, puzdro, 3D). **Mitsubishi Large DIPIPM Ver.6** PSS05/10/15/25/35/50/75SA2FT – jedno puzdro 79 × 31 × 16 mm, 42 vývodov. Čaká na podklady od autora: datasheet PDF (výkres puzdra a odporúčané otvory sa z webu nedajú prečítať) a model STEP „Large DIPIPM“ zo stránky Mitsubishi Design Support → Simulation Software (sťahuje sa až po vyplnení údajov a súhlase). Zoznam vývodov je v aplikačnej poznámke 1200V Large DIPIPM Ver.6, tab. 2-15; vývod 2 (VPC) je slepý. Izolačné vzdialenosti: výkonové vývody 7,1 mm vzduchom / 7,8 mm po povrchu, riadiace 3,1 / 5,6 mm. **Invsemi (Shenzhen Invsemi, rad XNS…)** – moduly zo stránky http://www.invsemi.com/en/product/IPM/ ; stránka ide len cez http a odtiaľto sa nedá otvoriť, treba datasheety PDF (a STEP, ak ich výrobca dá) vybraných typov. **Silan (Hangzhou Silan Microelectronics)** – moduly IPM; treba určiť typy a dodať datasheety PDF a STEP. |
 
 ## Výstupy
 
@@ -115,7 +116,7 @@ Stav k 9. 12. 2026.
 | --- | --- | --- |
 | O-01 | M | Overiť na Windows zmenu šírky bočných panelov. |
 | O-04 | M | Predvoľby skratiek KiCad, Altium a EAGLE menia len hlavné klávesy (otočenie, prevrátenie, zobraziť všetko, kontroly); nástroje, ktoré tu nemajú príkaz v ponuke, sa nimi nenastavia. |
-| O-05 | S | Ďalšie jazyky (preložená je len slovenčina). |
+| O-05 | S | Okno je preložené do slovenčiny, češtiny, nemčiny, poľštiny, španielčiny, francúzštiny, taliančiny a ukrajinčiny. Preklady okrem slovenčiny nevidel rodený hovoriaci: treba ich prejsť a opraviť odborné výrazy. Ďalšie jazyky podľa záujmu. |
 | O-06 | S | Inštalátory pre Linux a macOS (je len Windows). |
 | O-07 | S | Všetko z 8. 12. 2026 ručne preklikať myšou; overené je testami a snímkami okna. |
 | O-08 | S | Správca doplnkov. |
