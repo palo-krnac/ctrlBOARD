@@ -887,5 +887,14 @@
  "Bus entry: click on the bus; a short slanted wire leaves it. R turns the way it points. Name the wire with a net name.": "Vstup do zbernice: kliknite na zbernicu; vyjde z nej krátky šikmý vodič. R otočí jeho smer. Vodič pomenujte názvom siete.",
  "Bus Entry (slanted wire from a bus; R turns it)": "Vstup do zbernice (šikmý vodič zo zbernice; R ho otočí)",
  "as the notes": "ako poznámky",
- "Colour": "Farba"
+ "Colour": "Farba",
+ "Export for an External Router (DSN)...": "Export pre externý router (DSN)...",
+ "Export for an External Router": "Export pre externý router",
+ "Specctra design (*.dsn)": "Návrh Specctra (*.dsn)",
+ "Design written: %1. Route it (for example in FreeRouting) and bring the session file back.": "Návrh zapísaný: %1. Prepojte ho (napr. vo FreeRouting) a vráťte súbor relácie.",
+ "Import Tracks of an External Router (SES)...": "Import spojov z externého routera (SES)...",
+ "Import Tracks of an External Router": "Import spojov z externého routera",
+ "Specctra session (*.ses)": "Relácia Specctra (*.ses)",
+ "%1 tracks and %2 vias taken over. Check the rules (F10).": "Prevzatých %1 spojov a %2 prekovov. Skontrolujte pravidlá (F10).",
+ "Nets the board does not have: %1.": "Siete, ktoré doska nemá: %1."
 }

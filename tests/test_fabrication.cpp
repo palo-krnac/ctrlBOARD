@@ -12,6 +12,7 @@
 #include <sstream>
 #include "ctrlboard/io/KicadImport.h"
 #include "ctrlboard/io/Outputs.h"
+#include "ctrlboard/io/Specctra.h"
 #include "helpers.h"
 
 using namespace ctrlboard::core;
@@ -381,4 +382,70 @@ TEST_CASE("The board as DXF for a mechanical CAD program") {
     REQUIRE(count("0\nLINE\n8\nF.SilkS\n") >= 3);    // the letter A in strokes
     REQUIRE(count("0\nLAYER\n2\n") == 4);
     REQUIRE(dxf.find("$INSUNITS\n70\n4\n") != std::string::npos);
+}
+
+TEST_CASE("The board goes out to another autorouter as a Specctra design and its tracks come back") {
+    Board board;
+    board.name = "pair";
+    board.setRectangularOutline(fromMm(30), fromMm(20));
+    board.footprints = {test::chip("R1", 5, 10), test::chip("R2", 25, 10)};
+    board.footprints[1].side = Side::Back;
+    test::connect(board, "SIG", "R1", "2");
+    test::connect(board, "SIG", "R2", "1");
+    test::connect(board, "GND", "R1", "1");
+    Zone pour;
+    pour.net = board.findNet("GND");
+    board.zones.push_back(pour);
+    board.keepouts.push_back({-1, {{fromMm(14), fromMm(2)}, {fromMm(16), fromMm(2)}, {fromMm(16), fromMm(6)}}});
+    const std::string dsn = io::specctraDsn(board);
+    CHECK(dsn.rfind("(pcb \"pair\"", 0) == 0);
+    CHECK(dsn.find("(layer F.Cu") != std::string::npos);
+    CHECK(dsn.find("(layer B.Cu") != std::string::npos);
+    CHECK(dsn.find("(boundary\n      (path pcb 0 0 0 30000 0 30000 20000 0 20000 0 0)") != std::string::npos);
+    CHECK(dsn.find("(keepout \"\" (polygon signal 0 14000 2000 16000 2000 16000 6000))") != std::string::npos);
+    CHECK(dsn.find("(net \"SIG\"\n      (pins \"R1\"-\"2\" \"R2\"-\"1\")") != std::string::npos);
+    CHECK(dsn.find("(net \"GND\"") == std::string::npos);  // the net of the pour is finished here
+    CHECK(dsn.find("(place \"R2\" 0 0 front 0)") != std::string::npos);
+    CHECK(dsn.find("(use_via \"Via[0-1]_600:300_um\")") != std::string::npos);
+    // The pad of the part on the back is given where it stands, on the back layer.
+    const Point pad = padPosition(board.footprints[1], board.footprints[1].pads[0]);
+    char place[64];
+    std::snprintf(place, sizeof place, "\"1\" %lld %lld)", static_cast<long long>(pad.x / 1000), static_cast<long long>(pad.y / 1000));
+    CHECK(dsn.find(place) != std::string::npos);
+    CHECK(dsn.find("B.Cu -") != std::string::npos);
+    long depth = 0;
+    for (char c : dsn) depth += c == '(' ? 1 : c == ')' ? -1 : 0;
+    CHECK(depth == 0);
+
+    // A session as FreeRouting writes it: tenths of a micrometre.
+    const std::string session = R"((session pair.ses
+  (base_design pair.dsn)
+  (placement (resolution um 10) (component R1 (place R1 0 0 front 0)))
+  (was_is)
+  (routes
+    (resolution um 10)
+    (parser (string_quote ") (space_in_quoted_tokens on) (host_cad "x") (host_version "1"))
+    (library_out (padstack "Via[0-1]_600:300_um" (shape (circle F.Cu 6000 0 0)) (shape (circle B.Cu 6000 0 0)) (attach off)))
+    (network_out
+      (net SIG
+        (wire (path F.Cu 2500 58000 100000 150000 100000 150000 120000))
+        (via "Via[0-1]_600:300_um" 150000 120000)
+        (wire (path B.Cu 2500 150000 120000 242000 100000))
+      )
+      (net OTHER (wire (path F.Cu 2500 0 0 10000 0)))
+    )
+  )
+))";
+    const io::SessionReport report = io::applySpecctraSession(board, session);
+    CHECK(report.tracks == 3);
+    CHECK(report.vias == 1);
+    REQUIRE(report.unknownNets.size() == 1);
+    CHECK(report.unknownNets[0] == "OTHER");
+    REQUIRE(board.tracks.size() == 3);
+    CHECK(board.tracks[0].a == Point{fromMm(5.8), fromMm(10)});
+    CHECK(board.tracks[0].width == fromMm(0.25));
+    CHECK(board.tracks[2].layer == 1);
+    CHECK(board.vias[0].position == Point{fromMm(15), fromMm(12)});
+    CHECK(board.vias[0].net == board.findNet("SIG"));
+    CHECK_THROWS(io::applySpecctraSession(board, "(pcb x)"));
 }
