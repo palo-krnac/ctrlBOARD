@@ -338,6 +338,42 @@ TEST_CASE("Parts waiting outside the board are placed near what they are wired t
     const PlaceResult tight = autoPlace(small);
     REQUIRE(tight.placed + static_cast<int>(tight.noRoom.size()) == 2);
     REQUIRE(!tight.noRoom.empty());
+    // With the other side allowed, the part that found no room on top stands on the bottom.
+    Board twoSided;
+    twoSided.setRectangularOutline(fromMm(4), fromMm(3));
+    twoSided.footprints = {test::chip("R1", 1, -5), test::chip("R2", 3, -5)};
+    PlaceOptions both;
+    both.bothSides = true;
+    const PlaceResult under = autoPlace(twoSided, both);
+    REQUIRE(under.placed == 2);
+    REQUIRE(under.flipped == static_cast<int>(tight.noRoom.size()));
+    REQUIRE((twoSided.footprints[0].side == Side::Back) != (twoSided.footprints[1].side == Side::Back));
+
+    // A long part on a narrow board fits only when it may be turned.
+    Board narrow;
+    narrow.setRectangularOutline(fromMm(3), fromMm(12));
+    narrow.footprints = {test::chip("R1", 1, -5)};
+    narrow.footprints[0].pads[0].offset.x = -fromMm(2);
+    narrow.footprints[0].pads[1].offset.x = fromMm(2);
+    REQUIRE(autoPlace(narrow).placed == 0);
+    PlaceOptions turning;
+    turning.rotate = true;
+    const PlaceResult upright = autoPlace(narrow, turning);
+    REQUIRE(upright.placed == 1);
+    REQUIRE(upright.turned == 1);
+    REQUIRE(narrow.footprints[0].rotation == 90.0);
+
+    // Connectors wired to nothing yet go to the edges of the board, one to each, not to its middle.
+    Board edges;
+    edges.setRectangularOutline(fromMm(30), fromMm(20));
+    edges.footprints = {test::chip("J1", 5, -5), test::chip("J2", 10, -5), test::chip("R1", 15, -5)};
+    for (int j = 0; j < 2; ++j) {
+        for (Pad& pad : edges.footprints[static_cast<std::size_t>(j)].pads) pad.type = PadType::ThroughHole;
+    }
+    REQUIRE(autoPlace(edges).placed == 3);
+    REQUIRE(edges.footprints[0].position.y < fromMm(3));
+    REQUIRE(edges.footprints[1].position.y > fromMm(17));
+    REQUIRE(std::abs(edges.footprints[2].position.y - fromMm(10)) < fromMm(2));
 }
 
 TEST_CASE("An enclosure with a lid and an opening in a wall") {

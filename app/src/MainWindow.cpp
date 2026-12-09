@@ -1034,6 +1034,8 @@ void MainWindow::buildActions() {
             }
             options.onlyOutside = false;
         }
+        options.rotate = QSettings().value(QStringLiteral("board/placeTurns"), false).toBool();
+        options.bothSides = QSettings().value(QStringLiteral("board/placeBothSides"), false).toBool();
         core::Board changed = board;
         const core::PlaceResult placed = core::autoPlace(changed, options);
         if (placed.placed > 0) {
@@ -1042,9 +1044,18 @@ void MainWindow::buildActions() {
             m_session.notify();
         }
         QString message = tr("%1 parts placed.").arg(placed.placed);
+        if (placed.turned > 0 || placed.flipped > 0) message += QLatin1Char(' ') + tr("Turned: %1, put on the other side: %2.").arg(placed.turned).arg(placed.flipped);
         if (!placed.noRoom.empty()) message += QLatin1Char(' ') + tr("No room on the board for %1 parts; they stay where they were.").arg(placed.noRoom.size());
         statusBar()->showMessage(message, 10000);
     });
+    // What the automatic placement may do with a part besides moving it.
+    for (const auto& [text, key] : {std::pair<const char*, const char*>{QT_TR_NOOP("Automatic Placement May Turn Parts"), "board/placeTurns"},
+                                    std::pair<const char*, const char*>{QT_TR_NOOP("Automatic Placement May Use the Other Side"), "board/placeBothSides"}}) {
+        QAction* may = add(board, nullptr, "", text, {}, [] {});
+        may->setCheckable(true);
+        may->setChecked(QSettings().value(QLatin1String(key), false).toBool());
+        connect(may, &QAction::toggled, this, [key = QString::fromLatin1(key)](bool on) { QSettings().setValue(key, on); });
+    }
     add(board, bar, "binary-tree", QT_TR_NOOP("Autoroute"), QKeySequence(Qt::Key_F9), [this] { autoroute(); });
     add(board, nullptr, "", QT_TR_NOOP("Remove All Tracks"), {}, [this] { unrouteAll(); });
     add(board, bar, "check", QT_TR_NOOP("Check Rules"), QKeySequence(Qt::Key_F10), [this] {

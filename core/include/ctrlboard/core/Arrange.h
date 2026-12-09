@@ -38,9 +38,13 @@ struct PlaceOptions {
     Coord channel = fromMm(0.6);   // free room kept between the rooms of two parts
     Coord grid = fromMm(0.5);      // the places tried lie on this grid
     bool onlyOutside = true;       // only parts that stand outside the board outline (new, parked parts)
+    bool rotate = false;           // a part may be turned by 90 degrees when it then stands nearer to what it is wired to
+    bool bothSides = false;        // a surface-mount part with no room on its side goes to the other side
 };
 struct PlaceResult {
     int placed = 0;
+    int turned = 0;   // of those, turned by 90 degrees
+    int flipped = 0;  // of those, put on the other side
     std::vector<std::string> noRoom;  // references of parts the board has no room for; they stay where they were
 };
 PlaceResult autoPlace(Board& board, const PlaceOptions& options = {});

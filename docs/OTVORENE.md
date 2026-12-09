@@ -42,7 +42,7 @@ Stav k 9. 12. 2026.
 | D-11 | M | Skupiny: sú pre súčiastky a pre kresby dosky; spoje, prekovy a oblasti do skupiny nejdú a skupina v skupine nie je. Zamknutý spoj sa v okne líši len farbou výberu. |
 | D-12 | M | Kóta na vrstve je skupina kresieb: hýbe a maže sa celá, ale nesleduje to, čo meria; pri kreslení sa nechytá na rohy plôšok a obrysu, len na mriežku. |
 | D-15 | M | Palce a mily: okná vlastností a pravidlá dosky ich už ukazujú; mriežka, okná kót, kresieb, rozliatej medi a editor knižnice sú stále v mm. |
-| D-16 | S | Automatické rozmiestnenie: kladie súčiastky od najväčšej k tomu, s čím sú spojené, s kanálom medzi nimi; neotáča ich, nepresúva na spodnú stranu, keď je horná plná (na doske PICO sa zmestilo 47 z 88), a neberie ohľad na kríženie spojov. |
+| D-16 | S | Automatické rozmiestnenie: konektory idú k okrajom, súčiastky smú byť otočené o 90° a presunuté na druhú stranu (voľby v ponuke Doska, MCP `rotate`, `both_sides`). Zostáva: neberie ohľad na kríženie spojov, otáča len o 90° a na doske PICO sa s lištami na okrajoch zmestí na hornú stranu len 21 z 88 súčiastok (s druhou stranou 58) – chce hustejšie ukladanie (menší kanál pri malých súčiastkach). |
 
 ## Router
 
