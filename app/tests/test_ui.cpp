@@ -2511,6 +2511,22 @@ private slots:
         qunsetenv("CTRLBOARD_PACK_INDEX");
     }
 
+    // Only when asked for: fetches a pack from the list named by CTRLBOARD_TEST_NET_INDEX over the net.
+    void aLibraryPackComesFromTheNet() {
+        if (!qEnvironmentVariableIsSet("CTRLBOARD_TEST_NET_INDEX")) QSKIP("needs the net");
+        QTemporaryDir home;
+        qputenv("CTRLBOARD_PACK_INDEX", qgetenv("CTRLBOARD_TEST_NET_INDEX"));
+        LibraryPacksDialog dialog(home.path());
+        QTRY_VERIFY_WITH_TIMEOUT(!dialog.busy(), 30000);
+        qInfo() << dialog.message();
+        QVERIFY(dialog.packCount() >= 1);
+        dialog.install(0);
+        QTRY_VERIFY_WITH_TIMEOUT(!dialog.busy() && !dialog.message().contains("..."), 120000);
+        qInfo() << dialog.message() << QDir(home.path()).entryList(QDir::Dirs | QDir::NoDotAndDotDot);
+        QVERIFY(dialog.changed());
+        qunsetenv("CTRLBOARD_PACK_INDEX");
+    }
+
     void theGerberViewerShowsTheFilesOfTheBoard() {
         Board board = sample();
         GerberViewer viewer;

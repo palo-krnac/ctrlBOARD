@@ -12,6 +12,7 @@
 #include <QLocale>
 #include <QMessageBox>
 #include <QNetworkAccessManager>
+#include <QNetworkProxyFactory>
 #include <QNetworkReply>
 #include <QNetworkRequest>
 #include <QProgressBar>
@@ -125,6 +126,7 @@ bool remove(const QString& librariesFolder, const QString& id) {
 
 LibraryPacksDialog::LibraryPacksDialog(const QString& librariesFolder, QWidget* parent)
     : QDialog(parent), m_folder(librariesFolder), m_net(new QNetworkAccessManager(this)) {
+    QNetworkProxyFactory::setUseSystemConfiguration(true);  // offices reach the net through a proxy
     setWindowTitle(tr("Library Packs"));
     resize(760, 420);
     auto* layout = new QVBoxLayout(this);
@@ -160,6 +162,17 @@ LibraryPacksDialog::LibraryPacksDialog(const QString& librariesFolder, QWidget* 
     connect(close, &QPushButton::clicked, this, &QDialog::accept);
     connect(m_list, &QTreeWidget::currentItemChanged, this, [this] { fill(); });
     fetchIndex();
+}
+
+LibraryPacksDialog::~LibraryPacksDialog() {
+    // Closed in the middle of fetching: what came so far is thrown away, the installed pack stays as it was.
+    if (m_installing >= 0) {
+        if (m_reply) {
+            m_reply->disconnect(this);
+            m_reply->abort();
+        }
+        QDir(m_folder + QLatin1Char('/') + m_packs[m_installing].id + QStringLiteral(".part")).removeRecursively();
+    }
 }
 
 QString LibraryPacksDialog::message() const {
@@ -252,31 +265,47 @@ void LibraryPacksDialog::fetchNextFile() {
     }
     const packs::File file = pack.files[m_file];
     say(tr("Fetching %1 (%2 of %3)...").arg(file.name).arg(m_file + 1).arg(pack.files.size()));
+    // A file of a pack may have hundreds of megabytes: it goes to the disk as it comes and is summed on the way.
+    auto* out = new QFile(coming + QLatin1Char('/') + file.name);
+    if (!out->open(QIODevice::WriteOnly)) {
+        delete out;
+        finishInstall(false, tr("%1 cannot be written.").arg(file.name));
+        return;
+    }
+    auto* sum = new QCryptographicHash(QCryptographicHash::Sha256);
     QNetworkRequest request(file.url);
     m_reply = m_net->get(request);
+    out->setParent(m_reply);
     const qint64 whole = std::max<qint64>(1, pack.size());
-    connect(m_reply, &QNetworkReply::downloadProgress, this, [this, whole](qint64 received, qint64) {
-        m_progress->setValue(static_cast<int>(1000 * (m_done + received) / whole));
+    connect(m_reply, &QNetworkReply::readyRead, this, [this, out, sum] {
+        const QByteArray bytes = m_reply->readAll();
+        sum->addData(bytes);
+        out->write(bytes);
+        m_progress->setValue(static_cast<int>(1000 * (m_done + out->pos()) / std::max<qint64>(1, m_packs[m_installing].size())));
     });
-    connect(m_reply, &QNetworkReply::finished, this, [this, file, coming] {
+    connect(m_reply, &QObject::destroyed, this, [sum] { delete sum; });
+    connect(m_reply, &QNetworkReply::finished, this, [this, file, out, sum, whole] {
+        Q_UNUSED(whole);
         QNetworkReply* reply = m_reply;
         m_reply = nullptr;
         reply->deleteLater();
+        const QByteArray rest = reply->readAll();
+        sum->addData(rest);
+        const bool written = out->write(rest) == rest.size() && out->flush();
+        const qint64 size = out->pos();
+        out->close();
         if (reply->error() != QNetworkReply::NoError) {
             finishInstall(false, tr("%1 cannot be fetched: %2").arg(file.name, reply->errorString()));
             return;
         }
-        const QByteArray bytes = reply->readAll();
-        if (!packs::matches(file, bytes)) {
+        if (size != file.size || QString::fromLatin1(sum->result().toHex()) != file.sha256) {
             finishInstall(false, tr("%1 is not the file the list promises; nothing was installed.").arg(file.name));
             return;
         }
-        QFile out(coming + QLatin1Char('/') + file.name);
-        if (!out.open(QIODevice::WriteOnly) || out.write(bytes) != bytes.size()) {
+        if (!written) {
             finishInstall(false, tr("%1 cannot be written.").arg(file.name));
             return;
         }
-        out.close();
         m_done += file.size;
         ++m_file;
         fetchNextFile();
