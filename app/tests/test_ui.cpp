@@ -1549,6 +1549,29 @@ private slots:
         QVERIFY(solid);
         QVERIFY(solid->isWindow());
         QVERIFY(solid->is3d());
+        // The commands answer to their keys in that window and work on what is selected there.
+        QAction* rotate = window.findChild<QAction*>(QStringLiteral("cmd:Rotate"));
+        QVERIFY(solid->actions().contains(rotate));
+        {
+            Footprint part = window.session().library.at("R_0603");
+            part.reference = "R77";
+            part.position = {fromMm(5), fromMm(5)};
+            window.session().board.footprints.push_back(part);
+            window.session().notify();
+            const std::size_t index = window.session().board.footprints.size() - 1;
+            window.boardView()->select({});
+            solid->select({BoardView::Selection::Kind::Footprint, static_cast<int>(index)});
+            // The window gets the keys (told here by hand: the test screen does not hand windows the keys).
+            QEvent gotKeys(QEvent::WindowActivate);
+            QApplication::sendEvent(solid, &gotKeys);
+            rotate->trigger();
+            QCOMPARE(window.session().board.footprints[index].rotation, 90.0);
+            // Back in the main window the same key works on the selection there: nothing is selected, nothing turns.
+            QEvent lostKeys(QEvent::WindowDeactivate);
+            QApplication::sendEvent(solid, &lostKeys);
+            rotate->trigger();
+            QCOMPARE(window.session().board.footprints[index].rotation, 90.0);
+        }
         window.findChild<QAction*>(QStringLiteral("cmd:All Windows Back into One"))->trigger();
         QVERIFY(!solid->isVisible());
     }
