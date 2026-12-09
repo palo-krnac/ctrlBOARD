@@ -885,5 +885,7 @@
  "STEP model (*.step *.stp)": "Model STEP (*.step *.stp)",
  "STEP written: the board with %1 holes and %2 blocks of parts: %3": "STEP zapísaný: doska s %1 otvormi a %2 kvádrami súčiastok: %3",
  "Bus entry: click on the bus; a short slanted wire leaves it. R turns the way it points. Name the wire with a net name.": "Vstup do zbernice: kliknite na zbernicu; vyjde z nej krátky šikmý vodič. R otočí jeho smer. Vodič pomenujte názvom siete.",
- "Bus Entry (slanted wire from a bus; R turns it)": "Vstup do zbernice (šikmý vodič zo zbernice; R ho otočí)"
+ "Bus Entry (slanted wire from a bus; R turns it)": "Vstup do zbernice (šikmý vodič zo zbernice; R ho otočí)",
+ "as the notes": "ako poznámky",
+ "Colour": "Farba"
 }

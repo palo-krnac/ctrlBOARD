@@ -4,6 +4,8 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ## Nevydané
 
+- Oprava: list schémy, na ktorom boli len kresby (čiary, rámy) a nič iné, sa neuložil do súboru.
+- Kresba na liste schémy môže mať vlastnú farbu (vlastnosti kresby, MCP `sch_draw colour`) (S-07, časť).
 - Schéma: nástroj Vstup do zbernice – klik na zbernicu položí krátky šikmý vodič, R otáča jeho smer (S-08).
 - Editor puzdier a značiek: kresba (čiara, kruh, obdĺžnik, text) sa dá chytiť myšou a posunúť po mriežke;
   jej riadok v tabuľke sa označí (K-01, časť).

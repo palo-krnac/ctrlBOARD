@@ -45,6 +45,8 @@ struct SymbolGraphic {
     enum class Stroke { Default, Solid, Dashed, Dotted };
     Stroke stroke = Stroke::Default;
     Coord width = 0;
+    // A drawing on a sheet: its own colour as "#rrggbb"; empty = the colour of the notes.
+    std::string colour;
 };
 
 // The middle point of an arc, and the arc as a row of points close enough to read as a curve.
@@ -237,7 +239,7 @@ struct Schematic {
     std::vector<Schematic> children;
 
     bool empty() const {
-        return symbols.empty() && wires.empty() && labels.empty() && texts.empty() && noConnects.empty() && boxes.empty();
+        return symbols.empty() && wires.empty() && labels.empty() && texts.empty() && noConnects.empty() && boxes.empty() && drawings.empty();
     }
     // A sheet below this one by the indices of its boxes, level by level; nullptr when there is none.
     const Schematic* sheetAt(const std::vector<int>& path) const;
