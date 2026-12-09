@@ -4,6 +4,9 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ## Nevydané
 
+- Názvy a čísla vývodov značky sa dajú skryť (okno vlastností súčiastky → Texty); import z KiCadu preberá
+  `pin_names hide` a `pin_numbers hide`, takže odpory a kondenzátory z KiCadu už nemajú čísla vývodov (S-02, časť).
+- Názov siete: „globálny“ sa dá zvoliť už pri vkladaní (S-06).
 - Varianty osadenia (Doska → Varianty osadenia, `variant_set`, `variant_list`): pre každý variant ktoré
   súčiastky sa neosádzajú a ktoré majú inú hodnotu. Výrobné súbory zapíšu kusovník a osadzovacie súbory
   pre každý variant; `export_bom` a `export_placement` berú `variant` (S-18).

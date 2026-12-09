@@ -599,6 +599,36 @@ TEST_CASE("The schematic is written as a SPICE netlist") {
     REQUIRE(netlist.find(".tran 1m 10m\n.end\n") != std::string::npos);
 }
 
+TEST_CASE("The names and numbers of the pins need not be written") {
+    const std::vector<SymbolDef> symbols = io::importKicadSymbols(R"((kicad_symbol_lib (version 20231120)
+      (symbol "Chip" (pin_numbers hide) (pin_names (offset 0.254) hide) (property "Reference" "U" (at 0 0 0)) (property "Value" "Chip" (at 0 0 0))
+        (symbol "Chip_0_1" (rectangle (start -5.08 -5.08) (end 5.08 5.08)))
+        (symbol "Chip_1_1" (pin input line (at -7.62 2.54 0) (length 2.54) (name "INPUT") (number "17"))
+                           (pin output line (at 7.62 2.54 180) (length 2.54) (name "OUTPUT") (number "23"))
+                           (pin power_in line (at 0 -7.62 90) (length 2.54) (name "GROUND") (number "31"))))
+      (symbol "Open" (pin_names (offset 0.254)) (property "Reference" "U" (at 0 0 0)) (property "Value" "Open" (at 0 0 0))
+        (symbol "Open_1_1" (pin input line (at -7.62 2.54 0) (length 2.54) (name "A") (number "1")))))
+    )");
+    REQUIRE(symbols.size() == 2);
+    REQUIRE(symbols[0].hidePinNames);
+    REQUIRE(symbols[0].hidePinNumbers);
+    REQUIRE_FALSE(symbols[1].hidePinNames);
+    REQUIRE_FALSE(symbols[1].hidePinNumbers);
+
+    Board board;
+    board.setRectangularOutline(fromMm(30), fromMm(20));
+    board.schematic.symbols = {makeSchSymbol(board.schematic, symbols[0])};
+    std::string svg = io::renderSchematicSvg(board.schematic);
+    REQUIRE(svg.find(">INPUT<") == std::string::npos);
+    REQUIRE(svg.find(">17<") == std::string::npos);
+    const Board loaded = io::readBoard(io::writeBoard(board));
+    REQUIRE(loaded.schematic.symbols[0].symbol.hidePinNames);
+    board.schematic.symbols[0].symbol.hidePinNames = false;
+    svg = io::renderSchematicSvg(board.schematic);
+    REQUIRE(svg.find(">INPUT<") != std::string::npos);
+    REQUIRE(svg.find(">17<") == std::string::npos);
+}
+
 TEST_CASE("What was changed on the board goes back into the schematic") {
     Board board;
     board.setRectangularOutline(fromMm(30), fromMm(20));

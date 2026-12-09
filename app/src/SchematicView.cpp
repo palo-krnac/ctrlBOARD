@@ -800,12 +800,12 @@ void SchematicView::addText(Point at, const std::string& text) {
     finishEdit();
 }
 
-void SchematicView::addLabel(Point at, const std::string& net) {
+void SchematicView::addLabel(Point at, const std::string& net, bool global) {
     if (net.empty()) {
         return;
     }
     m_session.checkpoint();
-    sheet().labels.push_back({net, snapped(at)});
+    sheet().labels.push_back({net, snapped(at), global});
     finishEdit();
 }
 

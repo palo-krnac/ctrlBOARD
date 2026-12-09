@@ -61,6 +61,8 @@ struct SymbolDef {
     // A part drawn as several units (the four gates of a 7400, the two halves of a dual op-amp):
     // how many. Each is placed on its own; all carry the same reference.
     int units = 1;
+    // The names and the numbers of the pins need not be written (a resistor, a small diode).
+    bool hidePinNames = false, hidePinNumbers = false;
     std::vector<SymbolPin> pins;
     std::vector<SymbolGraphic> graphics;
 };
