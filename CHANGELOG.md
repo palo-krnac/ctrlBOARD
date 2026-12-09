@@ -4,6 +4,9 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ## Nevydané
 
+- Export STEP (Súbor → Export STEP, MCP `export_step`): doska ako teleso s výrezmi a všetkými vŕtanými
+  otvormi, každá súčiastka s 3D modelom ako pomenovaný kváder jej rozmerov a krabička okolo dosky –
+  na kontrolu zástavby v strojárskom CAD (T-03, D-04, časť).
 - Opakované listy: vývod pridaný na jeden rámček sa objaví na všetkých rámčekoch toho istého výkresu
   a rámček sa dá premenovať (E na rámčeku, MCP `sch_sheet_rename`) – opakujúce rámčeky ostanú zviazané (S-09, časť).
 - Hranice kontroly pasty (pomer plôch 0,66 a šírka otvoru k hrúbke šablóny 1,5) sú v pravidlách dosky

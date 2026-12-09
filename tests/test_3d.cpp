@@ -421,3 +421,37 @@ TEST_CASE("Two clicks make a dimension: the nearest edges, along the wider way",
 
     CHECK_THROWS(dimensionBetween(board, edge, {0, 0, 0}, DimAnchor{DimAnchor::Kind::Footprint, "X9", ""}, {5, 5, 0}));
 }
+
+TEST_CASE("The board written as a STEP file comes back as a solid of its size") {
+    if (!step::available()) {
+        SUCCEED("This build has no Open CASCADE");
+        return;
+    }
+    Board board;
+    board.name = "plate";
+    board.setRectangularOutline(fromMm(30), fromMm(20));
+    board.cutouts.push_back({{fromMm(5), fromMm(5)}, {fromMm(10), fromMm(5)}, {fromMm(10), fromMm(9)}, {fromMm(5), fromMm(9)}});
+    board.vias.push_back({0, {fromMm(20), fromMm(10)}, fromMm(0.8), fromMm(0.4)});
+    Footprint part = test::chip("J1", 25, 15);
+    part.pads[0].type = PadType::ThroughHole;
+    part.pads[0].drill = fromMm(1);
+    board.footprints.push_back(part);
+    board.parts.push_back(makeEnclosure(board, "enclosure", fromMm(0.5), fromMm(2), fromMm(25), fromMm(3)));
+    const std::string path = (std::filesystem::temp_directory_path() / "ctrlboard-board.step").string();
+    const step::BoardStepResult written = step::writeBoardStep(board, path, false);
+    CHECK(written.holes == 3);
+    CHECK(written.parts == 0);
+    // Read back: the bare board is 30 x 20 x 1.6 mm.
+    const std::shared_ptr<const Mesh3> bare = step::readStep(path);
+    CHECK(bare->min[0] == Catch::Approx(0).margin(0.01));
+    CHECK(bare->max[0] == Catch::Approx(30).margin(0.01));
+    CHECK(bare->max[1] == Catch::Approx(20).margin(0.01));
+    CHECK(bare->max[2] == Catch::Approx(1.6).margin(0.01));
+    CHECK(bare->triangles() > 40);  // the walls of the holes are there
+    // With the enclosure around it the model is as large as the enclosure.
+    const step::BoardStepResult whole = step::writeBoardStep(board, path, true);
+    CHECK(whole.parts == 5);  // a floor and four walls
+    const std::shared_ptr<const Mesh3> boxed = step::readStep(path);
+    CHECK(boxed->min[0] == Catch::Approx(-2.5).margin(0.01));
+    CHECK(boxed->max[2] - boxed->min[2] == Catch::Approx(25).margin(0.01));
+}

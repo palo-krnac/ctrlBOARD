@@ -33,7 +33,7 @@ Stav k 9. 12. 2026.
 | Značka | Veľ. | Čo treba |
 | --- | --- | --- |
 | D-01 | M | Plôška mnohouholník: rohy sa píšu v tabuľke editora knižnice, myšou sa ťahať nedajú; vlastný tvar z KiCadu zložený z viacerých prvkov sa prevezme ako jeho najväčší mnohouholník; vydutá plôška sa v 3D vyplní nepresne. |
-| D-04 | M | Výrez v doske: chýba v exporte STEP dosky; rohy nakresleného výrezu sa nedajú upravovať (len zmazať a nakresliť znova). |
+| D-04 | M | Výrez v doske: rohy nakresleného výrezu sa nedajú upravovať (len zmazať a nakresliť znova). |
 | D-05 | M | Kresby a texty dosky: myšou ide čiara, rám, kruh, kóta, oblúk (uloží sa ako skupina krátkych čiar) a mnohouholník, hrúbka čiary sa volí pred kreslením. Zostáva: písmo iné než čiarové, oblúk ako jeden prvok (so stredom a polomerom). |
 | D-06 | M | Kontrola textov púzdier cez plôšky (`silk_text_over_pad`) je predvolene vypnutá a berie čiary písma, nie hrúbku podľa výrobcu; texty sa samy neodsúvajú. |
 | D-07 | S | Zakázaná oblasť pre súčiastky sa pri ťahaní súčiastky do nej zvýrazní; rohy sa v okne vlastností zadávajú číslami, myšou sa ťahať nedajú. |
@@ -97,7 +97,7 @@ Stav k 9. 12. 2026.
 | Značka | Veľ. | Čo treba |
 | --- | --- | --- |
 | T-02 | M | Samostatné 3D okno: skratky príkazov (otočiť, prevrátiť, zmazať, zamknúť, zoskupiť, zobraziť všetko, vlastnosti) pracujú s výberom v ňom – overené testom s nasimulovaným prepnutím okien, na Windows treba vyskúšať naozaj. Nástroje (spoj, kreslenie) v 3D okne nie sú. |
-| T-03 | S | Export osadenej dosky do STEP (pre ctrl3D); obrys dosky a montážne otvory z ctrl3D. |
+| T-03 | S | Export do STEP je (Súbor → Export STEP, MCP `export_step`): doska s výrezmi a otvormi ako teleso, súčiastky ako kvádre podľa rozmerov ich modelov, krabička. Zostáva: skutočné tvary súčiastok namiesto kvádrov (modely v knižnici sú siete trojuholníkov, nie STEP), meď a potlač; obrys dosky a montážne otvory z ctrl3D. |
 | T-04 | S | Kóty, ktoré držia hodnotu aj pri ďalších zmenách; kóty k plôškam, otvorom a hranám modelu. |
 | T-05 | S | Krabička: veko a obdĺžnikové otvory v stenách a vo veku (okno vlastností krabičky – kláves E – aj MCP). Zostáva: okrúhle otvory a otvor podľa konektora na doske jedným klikom. |
 | T-06 | S | Kontrola kolízií presným tvarom (teraz kváder okolo modelu; doska ako obdĺžnik okolo obrysu). |

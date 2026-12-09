@@ -2177,6 +2177,20 @@ struct Server::Impl {
                 return json{{"path", text(args, "path")}, {"boards", made.boards}, {"width", toMm(made.width)}, {"height", toMm(made.height)}};
             }});
 
+        add("export_step", {"Write the board as a STEP file for a mechanical CAD program: the board as one solid with its cut-outs "
+                            "and drilled holes, and each component that has a 3D model as a block of the room it takes, named by "
+                            "its reference, with the enclosure and other blocks. Millimetres, the bottom of the board at z = 0.",
+            {{"path", str("File to write (.step)")},
+             {"parts", boolean("Write the components and mechanical parts too. Default true; false = the bare board.")}},
+            {"path"}, false, [this](const json& args) {
+                try {
+                    const step::BoardStepResult written = step::writeBoardStep(board, text(args, "path"), args.value("parts", true));
+                    return json{{"path", text(args, "path")}, {"holes", written.holes}, {"parts", written.parts}};
+                } catch (const std::exception& error) {
+                    throw ToolError(error.what());
+                }
+            }});
+
         add("export_dxf", {"The board for a mechanical CAD program as DXF (R12, millimetres): outline and cut-outs on layer "
                            "Edge.Cuts, every drilled hole as a circle on layer Drill, and the drawings of the silkscreen, "
                            "fabrication, courtyard and drawing layers on layers of those names. Returns the text, or writes a file.",
