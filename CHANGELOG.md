@@ -4,6 +4,9 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ## Nevydané
 
+- Autorouter: široký spoj vyjde z plôšky medzi tesnými susedmi zúžený na najužšiu šírku z pravidiel a
+  ďalej pokračuje šírkou siete (R-02).
+- Oprava autoroutera: na to isté miesto niekedy položil dva prekovy tej istej siete (nález „otvory do seba“).
 - Editor knižnice: so zaškrtnutým „Myšou“ tlačidlá + Čiara, + Obdĺžnik, + Kruh kreslia priamo v obrázku
   (dve kliknutia, na mriežke; Esc alebo pravé tlačidlo končí) – v puzdre aj v značke (K-01).
 - Samostatné 3D okno: klávesové skratky príkazov (R, B, Delete, L, E, F, Ctrl+G…) fungujú aj v ňom a
