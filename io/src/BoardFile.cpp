@@ -143,6 +143,7 @@ json graphicsJson(const std::vector<FootprintGraphic>& list) {
                 entry["at"] = point(g.a);
                 entry["size"] = g.size;
                 if (g.rotation != 0) entry["rotation"] = g.rotation;
+                if (g.stretch != 1) entry["stretch"] = g.stretch;
                 break;
         }
         graphics.push_back(entry);
@@ -176,6 +177,7 @@ std::vector<FootprintGraphic> graphicsFrom(const json& list) {
             if (entry.contains("at")) g.a = toPoint(entry["at"]);
             g.size = entry.value("size", Coord{1'000'000});
             g.rotation = entry.value("rotation", 0.0);
+            g.stretch = entry.value("stretch", 1.0);
         } else {
             continue;
         }

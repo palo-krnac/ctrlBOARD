@@ -70,6 +70,8 @@ struct FootprintGraphic {
     std::string text;           // "${REFERENCE}", "${VALUE}" or any text
     Coord size = 0;             // height of the text
     double rotation = 0;        // of the text, degrees
+    // Text: how wide its letters are against the width the lettering has by itself; 1 = as it is.
+    double stretch = 1;
     // Drawings of the board with the same number other than 0 are one thing: a dimension with its
     // arrows and its number. They are moved and deleted together.
     int group = 0;
