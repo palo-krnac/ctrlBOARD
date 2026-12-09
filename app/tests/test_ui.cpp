@@ -1924,6 +1924,12 @@ private slots:
         setup.show();
         QVERIFY(QTest::qWaitForWindowExposed(&setup));
         QCOMPARE(setup.rules(), board.rules);  // nothing touched, nothing changed
+        // What a layer is for: the back for vertical tracks.
+        setup.findChild<QComboBox*>("layer_use_1")->setCurrentIndex(2);
+        QCOMPARE(setup.rules().layerUse.size(), std::size_t(board.copperLayers));
+        QCOMPARE(setup.rules().layerUse[1], ctrlboard::core::LayerUse::Vertical);
+        setup.findChild<QComboBox*>("layer_use_1")->setCurrentIndex(0);
+        QCOMPARE(setup.rules(), board.rules);
 
         setup.length("clearance")->setValue(0.15);
         setup.length("min_annular_ring")->setValue(0.13);

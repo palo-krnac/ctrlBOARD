@@ -1,6 +1,7 @@
 #include "BoardSetup.h"
 #include "LengthBox.h"
 
+#include <algorithm>
 #include <QComboBox>
 #include <QDialogButtonBox>
 #include <QCheckBox>
@@ -192,6 +193,20 @@ BoardSetup::BoardSetup(const Board& board, QWidget* parent) : QDialog(parent), m
     checksLayout->addWidget(m_checks);
     tabs->addTab(checksPage, tr("Rule Check"));
 
+    // What each copper layer is for when tracks are routed by themselves.
+    auto* layersPage = new QWidget(this);
+    auto* layersForm = new QFormLayout(layersPage);
+    for (int layer = 0; layer < board.copperLayers; ++layer) {
+        auto* use = new QComboBox(layersPage);
+        use->setObjectName(QStringLiteral("layer_use_%1").arg(layer));
+        use->addItems({tr("Any tracks"), tr("Horizontal tracks"), tr("Vertical tracks"), tr("Power (signals only when there is no other way)")});
+        use->setCurrentIndex(layer < static_cast<int>(board.rules.layerUse.size()) ? static_cast<int>(board.rules.layerUse[static_cast<std::size_t>(layer)]) : 0);
+        layersForm->addRow(QString::fromStdString(board.layerName(layer)), use);
+    }
+    layersForm->addRow(new QLabel(tr("The autorouter keeps to this: a track against the direction of its layer costs double,\n"
+                                     "so the layers cross each other and block each other less."), layersPage));
+    tabs->addTab(layersPage, tr("Layers"));
+
     auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, this);
     outer->addWidget(buttons);
     connect(buttons, &QDialogButtonBox::accepted, this, [this] {
@@ -243,6 +258,13 @@ Rules BoardSetup::rules(QString* problem) const {
     rules.pasteShrink = value("paste_shrink");
     rules.maskBridge = value("mask_bridge");
     rules.stencilThickness = value("stencil_thickness");
+    rules.layerUse.clear();
+    for (int layer = 0;; ++layer) {
+        const auto* use = findChild<QComboBox*>(QStringLiteral("layer_use_%1").arg(layer));
+        if (!use) break;
+        rules.layerUse.push_back(static_cast<ctrlboard::core::LayerUse>(use->currentIndex()));
+    }
+    if (std::all_of(rules.layerUse.begin(), rules.layerUse.end(), [](ctrlboard::core::LayerUse use) { return use == ctrlboard::core::LayerUse::Any; })) rules.layerUse.clear();
     if (problem && rules.viaDrill >= rules.viaDiameter) {
         *problem = tr("The via drill must be smaller than the via diameter.");
     }
