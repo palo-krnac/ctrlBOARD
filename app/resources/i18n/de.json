@@ -863,5 +863,10 @@
  "%1 cannot be written.": "%1 kann nicht geschrieben werden.",
  "%1 is removed.": "%1 ist entfernt.",
  "%1 cannot be removed.": "%1 kann nicht entfernt werden.",
- "Library Packs...": "Bibliothekspakete..."
+ "Library Packs...": "Bibliothekspakete...",
+ "Drill of the via": "Bohrung des Vias",
+ "Copper plated in the hole": "Kupfer in der Bohrung",
+ "Thickness of the board": "Dicke der Platine",
+ "Current to carry": "Zu tragender Strom",
+ "One via carries %1 A and has %2 mΩ\nFor %3 A: %4 vias side by side\nAn estimate by IPC-2221 for the plated wall alone; pads and planes around cool a via.": "Ein Via trägt %1 A und hat %2 mΩ\nFür %3 A: %4 Vias nebeneinander\nEine Schätzung nach IPC-2221 nur für die Hülse; Pads und Flächen ringsum kühlen ein Via."
 }
