@@ -264,6 +264,36 @@ TEST_CASE("Wider nets and fine-pitch pads keep their clearance") {
     requireClean(board);
 }
 
+TEST_CASE("A wide net leaves a pad between close neighbours at the narrowest width") {
+    Board board;
+    board.setRectangularOutline(fromMm(30), fromMm(20));
+    Footprint chip;
+    chip.reference = "U1";
+    chip.name = "FINE";
+    chip.position = {fromMm(15), fromMm(6)};
+    for (int i = 0; i < 8; ++i) {
+        Pad pad;
+        pad.name = std::to_string(i + 1);
+        pad.offset = {fromMm(-2.275 + 0.65 * i), 0};
+        pad.width = fromMm(0.3);
+        pad.height = fromMm(1.2);
+        chip.pads.push_back(pad);
+    }
+    board.footprints = {chip, test::testPoint("T1", 15, 15, 1.5)};
+    // Every pad has a net of its own, so the neighbours are in the way; the fourth goes to the test point, 0.8 mm wide.
+    for (int i = 0; i < 8; ++i) test::connect(board, "N" + std::to_string(i + 1), "U1", std::to_string(i + 1));
+    test::connect(board, "N4", "T1", "1");
+    board.nets[board.findNet("N4")].trackWidth = fromMm(0.8);
+
+    const route::Result result = route::autoroute(board);
+    REQUIRE(result.failed == 0);
+    REQUIRE(result.routed == 1);
+    // The way out of the row is narrow, the rest has the width of the net.
+    REQUIRE(std::any_of(board.tracks.begin(), board.tracks.end(), [&](const Track& t) { return t.width == board.rules.minTrackWidth; }));
+    REQUIRE(std::any_of(board.tracks.begin(), board.tracks.end(), [](const Track& t) { return t.width == fromMm(0.8); }));
+    requireClean(board);
+}
+
 TEST_CASE("A grid too fine for the board is refused") {
     Board board;
     board.setRectangularOutline(fromMm(400), fromMm(400));

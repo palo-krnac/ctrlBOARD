@@ -50,7 +50,7 @@ Stav k 9. 12. 2026.
 | Značka | Veľ. | Čo treba |
 | --- | --- | --- |
 | R-01 | V | Interaktívny router: odtláčanie cudzích spojov nabok (teraz ich len obchádza). |
-| R-02 | S | Zúženie spoja pri plôške (neck-down), aby sa dalo vyjsť z puzdier s jemným rastrom. |
+| R-02 | S | Zúženie spoja pri plôške: autorouter vyjde z plôšky medzi tesnými susedmi najužším spojom z pravidiel; ručné ťahanie spoja to nevie a zúženie nemá vlastnú šírku ani dĺžku v pravidlách. |
 | R-03 | M | Interaktívny router: zmerať a zrýchliť na veľkej doske. |
 | R-04 | V | Diferenciálne páry: obe polovice viesť spolu jedným ťahom, kontrola medzery v páre. |
 | R-05 | S | Dorovnanie dĺžok: meander s 45° rohmi alebo oblúkmi, cez viac úsekov; skupiny sietí rovnakej dĺžky. |

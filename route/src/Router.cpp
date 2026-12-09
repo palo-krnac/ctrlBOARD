@@ -65,6 +65,7 @@ struct Seed {
     int node = 0;
     int attach = -1;  // index into the attach list, -1 = the node is already on a routed track
     float cost = 0;   // length of the short track from the attach point to the node, in cells
+    bool neck = false;  // that short track is laid at the narrowest width the board allows
 };
 
 class Router {
@@ -458,8 +459,15 @@ private:
     // ---- joining a conductor ---------------------------------------------
 
     // True when a short track from an attach point to a cell centre keeps the rules.
-    bool stubClear(int net, int layer, Vec2 a, Vec2 b, bool soft) const {
-        const Shape stub = Shape::capsule(a, b, static_cast<double>(m_board.trackWidthOf(net)) / 2);
+    // The width a track may narrow to where it leaves a pad between close neighbours (neck-down):
+    // the narrowest track of the rules, when the net is drawn wider than that; 0 = no narrowing.
+    core::Coord neckWidth(int net) const {
+        const core::Coord narrowest = m_board.rules.minTrackWidth;
+        return narrowest > 0 && narrowest < m_board.trackWidthOf(net) ? narrowest : 0;
+    }
+
+    bool stubClear(int net, int layer, Vec2 a, Vec2 b, bool soft, core::Coord width = 0) const {
+        const Shape stub = Shape::capsule(a, b, static_cast<double>(width > 0 ? width : m_board.trackWidthOf(net)) / 2);
         for (const CopperItem& item : m_copper) {
             if (item.net == net || !item.onLayer(layer) || (soft && isSoft(item)) ||
                 item.kind == CopperItem::Kind::Zone) {
@@ -542,7 +550,9 @@ private:
                     }
                 }
             }
-            for (const auto& [x, y] : cells) {
+            const std::size_t had = seeds.size();
+            const auto tryCells = [&](const std::vector<std::pair<int, int>>& candidates, bool neckOnly) {
+            for (const auto& [x, y] : candidates) {
                 if (x < 0 || y < 0 || x >= m_width || y >= m_height) {
                     continue;
                 }
@@ -555,13 +565,39 @@ private:
                     if (m_track[node] > allowed || seen.count(node)) {
                         continue;
                     }
-                    if (!stubClear(net, layer, at, {cellX(x), cellY(y)}, soft)) {
-                        continue;
+                    // At full width when there is room; from a pad between close neighbours at the
+                    // narrowest width allowed, which costs a little so that full width is taken where it fits.
+                    bool neck = false;
+                    if (neckOnly || !stubClear(net, layer, at, {cellX(x), cellY(y)}, soft)) {
+                        const core::Coord narrow = attach.isPad ? neckWidth(net) : 0;
+                        if (narrow <= 0 || !stubClear(net, layer, at, {cellX(x), cellY(y)}, soft, narrow)) {
+                            continue;
+                        }
+                        neck = true;
                     }
                     seen.insert(node);
                     const float stub = static_cast<float>(std::hypot(at.x - cellX(x), at.y - cellY(y)) / g);
-                    seeds.push_back({node, first + static_cast<int>(p), stub});
+                    seeds.push_back({node, first + static_cast<int>(p), stub + (neck ? 0.5f : 0.0f), neck});
                 }
+            }
+                    };
+            tryCells(cells, false);
+            // A pad no full-width track can leave (close neighbours on both sides): the free cells a
+            // little way off, reached by a narrow track from the middle of the pad.
+            if (seeds.size() == had && attach.isPad && neckWidth(net) > 0) {
+                const double reach = 1.5 * static_cast<double>(m_board.trackWidthOf(net)) + static_cast<double>(m_board.clearanceOf(net));
+                const int x0 = static_cast<int>(std::floor((attach.pad.min().x - reach - static_cast<double>(m_originX)) / g));
+                const int x1 = static_cast<int>(std::ceil((attach.pad.max().x + reach - static_cast<double>(m_originX)) / g));
+                const int y0 = static_cast<int>(std::floor((attach.pad.min().y - reach - static_cast<double>(m_originY)) / g));
+                const int y1 = static_cast<int>(std::ceil((attach.pad.max().y + reach - static_cast<double>(m_originY)) / g));
+                std::vector<std::pair<int, int>> ring;
+                for (int y = y0; y <= y1; ++y) {
+                    for (int x = x0; x <= x1; ++x) {
+                        const double away = core::distance({cellX(x), cellY(y)}, attach.pad);
+                        if (away > 0 && away <= reach) ring.emplace_back(x, y);
+                    }
+                }
+                tryCells(ring, true);
             }
         }
         return seeds;
@@ -689,11 +725,11 @@ private:
 
     // ---- writing copper ----------------------------------------------------
 
-    void addTrack(int net, int layer, Point a, Point b) {
+    void addTrack(int net, int layer, Point a, Point b, core::Coord width = 0) {
         if (a == b) {
             return;
         }
-        m_board.tracks.push_back({net, layer, a, b, m_board.trackWidthOf(net)});
+        m_board.tracks.push_back({net, layer, a, b, width > 0 ? width : m_board.trackWidthOf(net)});
         m_madeTrack.push_back(1);
     }
 
@@ -715,8 +751,13 @@ private:
                 start = i - 1;
             }
             if (layerChange) {
-                m_board.vias.push_back({net, cellPoint(path[i] % m_cells), m_board.viaDiameterOf(net), m_board.viaDrillOf(net)});
-                m_madeVia.push_back(1);
+                // A via of the net that already stands there is used, not drilled a second time.
+                const Point at = cellPoint(path[i] % m_cells);
+                const bool there = std::any_of(m_board.vias.begin(), m_board.vias.end(), [&](const core::Via& via) { return via.net == net && via.position == at; });
+                if (!there) {
+                    m_board.vias.push_back({net, at, m_board.viaDiameterOf(net), m_board.viaDrillOf(net)});
+                    m_madeVia.push_back(1);
+                }
                 start = i;
             }
         }
@@ -868,18 +909,19 @@ private:
                 const int layer = node / m_cells;
                 const core::Coord dx = to.x - from.x, dy = to.y - from.y;
                 const core::Coord slant = std::min(std::abs(dx), std::abs(dy));
+                const core::Coord width = cheapest->neck ? neckWidth(net) : 0;  // 0 = the width of the net
                 if (slant != 0 && std::abs(dx) != std::abs(dy)) {
                     const Point diagonal{dx < 0 ? -slant : slant, dy < 0 ? -slant : slant};
                     const Point straightFirst{to.x - diagonal.x, to.y - diagonal.y}, slantFirst{from.x + diagonal.x, from.y + diagonal.y};
                     for (const Point elbow : {straightFirst, slantFirst}) {
-                        if (stubClear(net, layer, core::toVec(from), core::toVec(elbow), soft) && stubClear(net, layer, core::toVec(elbow), core::toVec(to), soft)) {
-                            addTrack(net, layer, from, elbow);
-                            addTrack(net, layer, elbow, to);
+                        if (stubClear(net, layer, core::toVec(from), core::toVec(elbow), soft, width) && stubClear(net, layer, core::toVec(elbow), core::toVec(to), soft, width)) {
+                            addTrack(net, layer, from, elbow, width);
+                            addTrack(net, layer, elbow, to, width);
                             return;
                         }
                     }
                 }
-                addTrack(net, layer, from, to);
+                addTrack(net, layer, from, to, width);
             }
         };
         stub(sources, path.front());
