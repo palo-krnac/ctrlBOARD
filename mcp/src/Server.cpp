@@ -2119,6 +2119,12 @@ struct Server::Impl {
             return json{{"variants", list}};
         }});
 
+        add("export_dxf", {"The board for a mechanical CAD program as DXF (R12, millimetres): outline and cut-outs on layer "
+                           "Edge.Cuts, every drilled hole as a circle on layer Drill, and the drawings of the silkscreen, "
+                           "fabrication, courtyard and drawing layers on layers of those names. Returns the text, or writes a file.",
+            {{"path", str("File to write. Leave out to get the DXF text back.")}}, {}, false,
+            [this](const json& args) { return deliver(args, "dxf", io::boardDxf(board)); }});
+
         add("export_placement", {"Placement file for a pick-and-place machine. Format csv: reference, value, "
                                  "footprint, X, Y, rotation, side, both sides in one file. Format openpnp: the "
                                  "KiCad .pos text file that OpenPnP imports (File > Import Board > KiCAD .pos), "

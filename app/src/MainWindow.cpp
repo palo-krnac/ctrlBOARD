@@ -522,6 +522,17 @@ void MainWindow::buildActions() {
     file->addSeparator();
     QAction* fabrication = add(file, nullptr, "file-export", QT_TR_NOOP("Fabrication Files..."), {}, [this] { exportFabrication(); });
     add(file, nullptr, "", QT_TR_NOOP("Export PDF..."), {}, [this] { exportPdf(); });
+    add(file, nullptr, "", QT_TR_NOOP("Export DXF..."), {}, [this] {
+        const QString suggested = m_path.isEmpty() ? QString::fromStdString(m_session.board.name) : QFileInfo(m_path).completeBaseName();
+        const QString path = QFileDialog::getSaveFileName(this, tr("Export DXF"), suggested + QStringLiteral(".dxf"), tr("DXF drawing (*.dxf)"));
+        if (path.isEmpty()) return;
+        try {
+            io::writeTextFile(path.toStdString(), io::boardDxf(m_session.board));
+            statusBar()->showMessage(tr("DXF written (outline, holes, drawings; millimetres): %1").arg(QDir::toNativeSeparators(path)), 8000);
+        } catch (const std::exception& error) {
+            QMessageBox::warning(this, tr("Export DXF"), QString::fromUtf8(error.what()));
+        }
+    });
     add(file, nullptr, "", QT_TR_NOOP("Export SPICE Netlist..."), {}, [this] {
         const QString suggested = m_path.isEmpty() ? QString::fromStdString(m_session.board.name) : QFileInfo(m_path).completeBaseName();
         const QString path = QFileDialog::getSaveFileName(this, tr("Export SPICE Netlist"), suggested + QStringLiteral(".cir"), tr("SPICE netlist (*.cir *.net *.sp)"));

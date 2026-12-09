@@ -90,7 +90,7 @@ Stav k 9. 12. 2026.
 | V-03 | M | Tabuľka otočení podľa púzdra: hotové tabuľky pre JLCPCB a iných nie sú, riadky si píše používateľ. |
 | V-04 | S | Panel (viac dosiek na jednom prírezu); priamy formát pre vlastný softvér osadzovacieho automatu. |
 | V-06 | M | Maska a pasta pre jednotlivú plôšku: 3D pohľad otvory masky nekreslí (maska je všade zelená až po plôšku); na plátne sú po zapnutí vrstiev F.Mask/F.Paste. |
-| V-07 | S | IPC-2581, ODB++, DXF. |
+| V-07 | S | IPC-2581, ODB++. DXF export je (obrys, výrezy, otvory, kresby; Súbor → Export DXF, MCP `export_dxf`) – overený len rozborom súboru, v CAD programe ho treba otvoriť; import DXF (obrys dosky z výkresu) chýba. |
 | V-08 | S | Kalkulačky: sú šírka spoja podľa prúdu (IPC-2221) a impedancia (microstrip, stripline, pár) v ponuke Doska. Zostáva: prehliadač Gerberov, prúd prekovu, koplanárne vedenie a prevzatie hrúbok zo zloženia dosky. |
 
 ## 3D

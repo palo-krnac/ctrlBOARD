@@ -851,5 +851,9 @@
  "Around its place": "Okolo svojho miesta",
  "Ends at its place": "Končí na svojom mieste",
  "Written mirrored (reads right through the board)": "Písaný zrkadlovo (číta sa cez dosku)",
- "Text stands": "Text stojí"
+ "Text stands": "Text stojí",
+ "Export DXF...": "Export DXF...",
+ "Export DXF": "Export DXF",
+ "DXF drawing (*.dxf)": "Výkres DXF (*.dxf)",
+ "DXF written (outline, holes, drawings; millimetres): %1": "DXF zapísané (obrys, otvory, kresby; milimetre): %1"
 }
