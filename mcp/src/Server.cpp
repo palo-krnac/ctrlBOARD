@@ -2144,6 +2144,31 @@ struct Server::Impl {
             return json{{"variants", list}};
         }});
 
+        add("board_panel", {"Write a panel of this board to a new board file: the board repeated in columns and rows, to be "
+                            "parted along V-cuts after assembly (lines on Dwgs.User). Only for a rectangular board. The board "
+                            "in the session stays as it is; open the panel file to check it and to export its fabrication files. "
+                            "The nets of every copy but the first get #2, #3... after their names.",
+            {{"path", str("File to write the panel to (.ctrlboard)")},
+             {"columns", num("Boards side by side. Default 2.")}, {"rows", num("Boards above each other. Default 2.")},
+             {"gap", num("Waste strip between the boards in mm. Default 0 (boards share the V-cut).")},
+             {"rail", num("Strip along the bottom and the top for the machines to hold, in mm. Default 5; 0 = none.")}},
+            {"path"}, false, [this](const json& args) {
+                PanelOptions options;
+                options.columns = static_cast<int>(number(args, "columns", 2));
+                options.rows = static_cast<int>(number(args, "rows", 2));
+                options.gap = fromMm(number(args, "gap", 0));
+                options.rail = fromMm(number(args, "rail", 5));
+                Board panel;
+                const PanelResult made = makePanel(board, options, panel);
+                if (!made.done) throw ToolError("No panel was made: " + made.reason);
+                try {
+                    io::saveBoard(panel, text(args, "path"));
+                } catch (const std::exception& error) {
+                    throw ToolError(error.what());
+                }
+                return json{{"path", text(args, "path")}, {"boards", made.boards}, {"width", toMm(made.width)}, {"height", toMm(made.height)}};
+            }});
+
         add("export_dxf", {"The board for a mechanical CAD program as DXF (R12, millimetres): outline and cut-outs on layer "
                            "Edge.Cuts, every drilled hole as a circle on layer Drill, and the drawings of the silkscreen, "
                            "fabrication, courtyard and drawing layers on layers of those names. Returns the text, or writes a file.",
