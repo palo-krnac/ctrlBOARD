@@ -699,5 +699,11 @@
  "Y of the first point": "Y prvého bodu",
  "X of the second point": "X druhého bodu",
  "Y of the second point": "Y druhého bodu",
- "Distance of the dimension line": "Odstup kótovacej čiary"
+ "Distance of the dimension line": "Odstup kótovacej čiary",
+ "Mask opening larger than the pad by": "Otvor masky väčší než plôška o",
+ "Paste opening smaller than the pad by": "Otvor pasty menší než plôška o",
+ "Limits of a board maker...": "Limity výrobcu dosiek...",
+ "In order: do not report this finding again": "V poriadku: tento nález už nehlásiť",
+ "Report all excluded findings again (%1)": "Znova hlásiť všetky vylúčené nálezy (%1)",
+ "Left out as in order: %1.": "Vynechané ako v poriadku: %1."
 }

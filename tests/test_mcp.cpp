@@ -848,6 +848,40 @@ TEST_CASE("Thermal reliefs, keepout areas and teardrops are set through the serv
     REQUIRE(call(server, "teardrops_remove", json::object())["removed"].get<int>() >= 1);
     call(server, "track_add", {{"net", "SIG"}, {"layer", "F.Cu"}, {"points", {{15, 5}, {15, 8}}}, {"width", 0.2}});
     REQUIRE(call(server, "board_info")["tracks"] == 2);
+    // The limits of a board maker, findings that are in order, parts without a part number, mask and paste.
+    {
+        const json before = call(server, "board_info")["rules"];
+        const json jlc = call(server, "rules_set", {{"profile", "jlcpcb"}, {"paste_shrink", 0.02}});
+        REQUIRE(jlc["clearance"] == 0.1);
+        REQUIRE(jlc["edge_clearance"] == 0.2);
+        REQUIRE(jlc["mask_expansion"] == 0.0);
+        REQUIRE(jlc["paste_shrink"] == 0.02);
+        callExpectingToolError(server, "rules_set", {{"profile", "nobody"}});
+        call(server, "undo");
+        REQUIRE(call(server, "board_info")["rules"]["clearance"] == before["clearance"]);
+
+        call(server, "rules_set", {{"checks", {{"missing_mpn", "warning"}}}});
+        json report = call(server, "drc_check");
+        int missing = 0;
+        json first;
+        for (const json& violation : report["violations"]) {
+            if (violation["type"] == "missing_mpn") {
+                if (missing++ == 0) first = violation;
+            }
+        }
+        REQUIRE(missing >= 2);
+        // One of them is looked at and in order: it is left out, the others stay.
+        callExpectingToolError(server, "drc_exclude", {{"type", "missing_mpn"}, {"x", -99}, {"y", -99}});
+        REQUIRE(call(server, "drc_exclude", {{"type", "missing_mpn"}, {"x", first["at"][0]}, {"y", first["at"][1]}})["excluded"] == 1);
+        report = call(server, "drc_check");
+        REQUIRE(report["excluded"] == 1);
+        int left = 0;
+        for (const json& violation : report["violations"]) left += violation["type"] == "missing_mpn";
+        REQUIRE(left == missing - 1);
+        REQUIRE(call(server, "drc_exclude", {{"clear", true}})["excluded"] == 0);
+        call(server, "rules_set", {{"checks", {{"missing_mpn", "ignore"}}}});
+    }
+
     // What is drawn on the board itself: a text on the silkscreen, a frame on a user layer.
     {
         REQUIRE(call(server, "drawing_add", {{"kind", "text"}, {"text", "REV A"}, {"x1", 2}, {"y1", 2}})["index"] == 0);

@@ -1102,6 +1102,25 @@ void MainWindow::buildPanels() {
     m_problems = new QListWidget(this);
     m_problems->setWordWrap(true);
     dock(tr("Problems"), m_problems, Qt::RightDockWidgetArea);
+    // A finding of the rule check that was looked at and is in order can be left out from now on.
+    m_problems->setContextMenuPolicy(Qt::CustomContextMenu);
+    connect(m_problems, &QListWidget::customContextMenuRequested, this, [this](const QPoint& where) {
+        QMenu menu(this);
+        const int row = m_problems->row(m_problems->itemAt(where));
+        QAction* exclude = menu.addAction(tr("In order: do not report this finding again"));
+        exclude->setEnabled(row >= 0 && row < static_cast<int>(m_problemTypes.size()) && !m_problemTypes[static_cast<std::size_t>(row)].empty());
+        QAction* forget = menu.addAction(tr("Report all excluded findings again (%1)").arg(m_session.board.rules.excluded.size()));
+        forget->setEnabled(!m_session.board.rules.excluded.empty());
+        const QAction* chosen = menu.exec(m_problems->viewport()->mapToGlobal(where));
+        if (chosen == exclude) {
+            excludeFinding(row);
+        } else if (chosen == forget) {
+            m_session.checkpoint();
+            m_session.board.rules.excluded.clear();
+            m_session.notify();
+            checkRules();
+        }
+    });
     connect(m_problems, &QListWidget::currentRowChanged, this, [this](int row) {
         if (row >= 0 && row < static_cast<int>(m_problemPlaces.size())) {
             m_view->zoomTo(m_problemPlaces[row]);
@@ -2176,6 +2195,7 @@ void MainWindow::checkRules() {
         places.push_back(violation.at);
     }
     showProblems(lines, places);
+    for (const drc::Violation& violation : report.violations) m_problemTypes.push_back(violation.type);
     // Warnings are told apart by their colour.
     for (int row = 0; row < m_problems->count() && row < static_cast<int>(report.violations.size()); ++row) {
         if (report.violations[static_cast<std::size_t>(row)].severity == core::Severity::Warning) {
@@ -2184,12 +2204,26 @@ void MainWindow::checkRules() {
     }
     statusBar()->showMessage(report.clean() ? tr("The board passes the rule check.")
                                             : tr("Rule check: %1 errors, %2 warnings.").arg(report.errors()).arg(report.warnings()), 10000);
+    if (report.excluded > 0) {
+        statusBar()->showMessage(statusBar()->currentMessage() + QLatin1Char(' ') + tr("Left out as in order: %1.").arg(report.excluded), 10000);
+    }
+}
+
+void MainWindow::excludeFinding(int row) {
+    if (row < 0 || row >= static_cast<int>(m_problemTypes.size()) || row >= static_cast<int>(m_problemPlaces.size()) || m_problemTypes[static_cast<std::size_t>(row)].empty()) {
+        return;
+    }
+    m_session.checkpoint();
+    m_session.board.rules.excluded.push_back({m_problemTypes[static_cast<std::size_t>(row)], m_problemPlaces[static_cast<std::size_t>(row)]});
+    m_session.notify();
+    checkRules();
 }
 
 void MainWindow::showProblems(const QStringList& lines, const std::vector<core::Point>& places) {
     m_problems->clear();
     m_problems->addItems(lines);
     m_problemPlaces = places;
+    m_problemTypes.clear();  // filled by the rule check only: other lists have nothing to exclude
     m_view->setMarkers(places);
 }
 

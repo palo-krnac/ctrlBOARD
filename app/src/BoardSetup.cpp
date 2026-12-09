@@ -78,6 +78,36 @@ BoardSetup::BoardSetup(const Board& board, QWidget* parent) : QDialog(parent), m
     row(maker, tr("Smallest pad hole"), "min_hole", rules.minHole, 0.05);
     row(maker, tr("Copper ring around a hole"), "min_annular_ring", rules.minAnnularRing, 0);
     row(maker, tr("Wall between holes"), "hole_to_hole", rules.holeToHole, 0);
+    row(maker, tr("Mask opening larger than the pad by"), "mask_expansion", rules.maskExpansion, 0);
+    row(maker, tr("Paste opening smaller than the pad by"), "paste_shrink", rules.pasteShrink, 0);
+    // The limits of a board maker put into the fields above; nothing is kept until OK.
+    auto* profile = new QComboBox(rulesPage);
+    profile->setObjectName(QStringLiteral("profile"));
+    profile->addItem(tr("Limits of a board maker..."));
+    for (const RuleProfile& known : ruleProfiles()) {
+        profile->addItem(QString::fromStdString(known.name), QString::fromStdString(known.id));
+        profile->setItemData(profile->count() - 1, QString::fromStdString(known.note), Qt::ToolTipRole);
+    }
+    maker->addRow(profile);
+    connect(profile, &QComboBox::activated, this, [this, profile](int index) {
+        Rules filled;
+        const auto read = [&](const char* name, Coord& value) {
+            if (const auto* box = findChild<QDoubleSpinBox*>(QString::fromLatin1(name))) value = fromMm(box->value());
+        };
+        read("track_width", filled.trackWidth);
+        read("via_diameter", filled.viaDiameter);
+        read("via_drill", filled.viaDrill);
+        if (index <= 0 || !applyRuleProfile(filled, profile->itemData(index).toString().toStdString())) return;
+        const std::pair<const char*, Coord> values[] = {
+            {"track_width", filled.trackWidth}, {"via_diameter", filled.viaDiameter}, {"via_drill", filled.viaDrill},
+            {"clearance", filled.clearance}, {"edge_clearance", filled.edgeClearance}, {"hole_clearance", filled.holeClearance},
+            {"silk_clearance", filled.silkClearance}, {"min_track_width", filled.minTrackWidth}, {"min_via_diameter", filled.minViaDiameter},
+            {"min_via_drill", filled.minViaDrill}, {"min_hole", filled.minHole}, {"min_annular_ring", filled.minAnnularRing},
+            {"hole_to_hole", filled.holeToHole}, {"mask_expansion", filled.maskExpansion}};
+        for (const auto& [name, value] : values) {
+            if (auto* box = findChild<QDoubleSpinBox*>(QString::fromLatin1(name))) box->setValue(toMm(value));
+        }
+    });
     auto* viasCovered = new QCheckBox(tr("Vias covered by the solder mask"), rulesPage);
     viasCovered->setObjectName(QStringLiteral("vias_covered"));
     viasCovered->setChecked(rules.viasCovered);
@@ -208,6 +238,8 @@ Rules BoardSetup::rules(QString* problem) const {
     rules.minHole = value("min_hole");
     rules.minAnnularRing = value("min_annular_ring");
     rules.holeToHole = value("hole_to_hole");
+    rules.maskExpansion = value("mask_expansion");
+    rules.pasteShrink = value("paste_shrink");
     if (problem && rules.viaDrill >= rules.viaDiameter) {
         *problem = tr("The via drill must be smaller than the via diameter.");
     }
