@@ -68,7 +68,6 @@ Stav k 9. 12. 2026.
 
 | Značka | Veľ. | Čo treba |
 | --- | --- | --- |
-| C-02 | S | Kontrola dvorov presným obrysom (teraz obdĺžnik okolo dvora). |
 | C-03 | S | Kontrola masky a pasty (mostíky masky, pasta mimo plôšky). |
 | C-04 | M | Profily výrobcov: sú JLCPCB a PCBWay (bezpečné hodnoty pre 1 oz meď); ďalší výrobcovia, hrubšia meď a profily podľa počtu vrstiev. |
 | C-05 | M | Kontrola kusovníka: okrem chýbajúceho MPN aj výrobca, dodávateľ a rovnaké MPN pri rôznych hodnotách. Kontrola MPN je predvolene vypnutá. |
