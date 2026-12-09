@@ -868,5 +868,10 @@
  "Copper plated in the hole": "Rame depositato nel foro",
  "Thickness of the board": "Spessore della scheda",
  "Current to carry": "Corrente da portare",
- "One via carries %1 A and has %2 mΩ\nFor %3 A: %4 vias side by side\nAn estimate by IPC-2221 for the plated wall alone; pads and planes around cool a via.": "Un via porta %1 A e ha %2 mΩ\nPer %3 A: %4 via affiancati\nUna stima secondo IPC-2221 per la sola parete metallizzata; piazzole e piani attorno raffreddano un via."
+ "One via carries %1 A and has %2 mΩ\nFor %3 A: %4 vias side by side\nAn estimate by IPC-2221 for the plated wall alone; pads and planes around cool a via.": "Un via porta %1 A e ha %2 mΩ\nPer %3 A: %4 via affiancati\nUna stima secondo IPC-2221 per la sola parete metallizzata; piazzole e piani attorno raffreddano un via.",
+ "Import Outline from DXF...": "Importa contorno da DXF...",
+ "Import Outline from DXF": "Importa contorno da DXF",
+ "Layer with the outline of the board:": "Layer con il contorno della scheda:",
+ "Outline of %1 corners and %2 cut-outs taken from the drawing.": "Contorno di %1 angoli e %2 ritagli preso dal disegno.",
+ "Left out: %1 pieces that close no shape, %2 things that are not read (splines, texts, blocks).": "Esclusi: %1 pezzi che non chiudono alcuna forma, %2 elementi che non vengono letti (spline, testi, blocchi)."
 }
