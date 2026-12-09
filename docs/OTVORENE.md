@@ -98,7 +98,7 @@ Stav k 9. 12. 2026.
 
 | Značka | Veľ. | Čo treba |
 | --- | --- | --- |
-| T-02 | M | Samostatné 3D okno: klávesové skratky príkazov. |
+| T-02 | M | Samostatné 3D okno: skratky príkazov (otočiť, prevrátiť, zmazať, zamknúť, zoskupiť, zobraziť všetko, vlastnosti) pracujú s výberom v ňom – overené testom s nasimulovaným prepnutím okien, na Windows treba vyskúšať naozaj. Nástroje (spoj, kreslenie) v 3D okne nie sú. |
 | T-03 | S | Export osadenej dosky do STEP (pre ctrl3D); obrys dosky a montážne otvory z ctrl3D. |
 | T-04 | S | Kóty, ktoré držia hodnotu aj pri ďalších zmenách; kóty k plôškam, otvorom a hranám modelu. |
 | T-05 | M | Krabička: veko a otvory v stenách. |
