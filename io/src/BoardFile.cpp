@@ -743,6 +743,14 @@ std::string writeBoard(const Board& board) {
         }
         j["rules"]["classes"] = classes;
     }
+    if (board.rules.maskExpansion != fromMm(0.05)) j["rules"]["mask_expansion"] = board.rules.maskExpansion;
+    if (board.rules.pasteShrink != 0) j["rules"]["paste_shrink"] = board.rules.pasteShrink;
+    if (!board.rules.excluded.empty()) {
+        j["rules"]["excluded"] = json::array();
+        for (const Rules::Excluded& excluded : board.rules.excluded) {
+            j["rules"]["excluded"].push_back({{"type", excluded.type}, {"at", point(excluded.at)}});
+        }
+    }
     if (!board.rules.severity.empty()) {
         json severity = json::object();
         for (const auto& [type, weight] : board.rules.severity) {
@@ -891,6 +899,11 @@ Board readBoard(const std::string& text) {
                 netClass.viaDiameter = entry.value("via_diameter", Coord{0});
                 netClass.viaDrill = entry.value("via_drill", Coord{0});
                 rules.classes.push_back(netClass);
+            }
+            rules.maskExpansion = r.value("mask_expansion", rules.maskExpansion);
+            rules.pasteShrink = r.value("paste_shrink", Coord{0});
+            for (const json& entry : r.value("excluded", json::array())) {
+                if (entry.contains("type") && entry.contains("at")) rules.excluded.push_back({entry["type"].get<std::string>(), toPoint(entry["at"])});
             }
             if (r.contains("severity") && r["severity"].is_object()) {
                 for (const auto& [type, weight] : r["severity"].items()) {

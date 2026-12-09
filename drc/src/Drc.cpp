@@ -185,6 +185,7 @@ const std::vector<CheckType>& checkTypes() {
         {"dangling_track", "A track ends on nothing", Severity::Warning},
         {"keepout", "A track or via is in an area where copper is not allowed", Severity::Error},
         {"diff_pair_skew", "The two nets of a differential pair differ too much in length", Severity::Warning},
+        {"missing_mpn", "A part that is placed has no manufacturer part number (field mpn)", Severity::Ignore},
     };
     return types;
 }
@@ -572,11 +573,28 @@ Report check(const core::Board& board) {
         ++report.unconnected;
     }
 
+    // Parts to be placed without a manufacturer part number: the bill of materials cannot be ordered from.
+    if (severityOf(board, "missing_mpn") != core::Severity::Ignore) {
+        for (const core::Footprint& footprint : board.footprints) {
+            const auto mpn = footprint.fields.find("mpn");
+            if (!footprint.doNotPlace && !footprint.pads.empty() && (mpn == footprint.fields.end() || mpn->second.empty())) {
+                add("missing_mpn", footprint.reference + " (" + footprint.value + ") has no manufacturer part number", footprint.position, -1, 0, 0);
+            }
+        }
+    }
+
     // Each finding gets its weight; what the rules say to ignore is left out.
     std::vector<Violation> kept;
     report.unconnected = 0;
     for (Violation& violation : report.violations) {
         violation.severity = severityOf(board, violation.type);
+        const bool lookedAt = std::any_of(board.rules.excluded.begin(), board.rules.excluded.end(), [&](const core::Rules::Excluded& excluded) {
+            return excluded.type == violation.type && std::abs(excluded.at.x - violation.at.x) <= 10'000 && std::abs(excluded.at.y - violation.at.y) <= 10'000;
+        });
+        if (lookedAt && violation.severity != core::Severity::Ignore) {
+            ++report.excluded;
+            continue;
+        }
         if (violation.severity != core::Severity::Ignore) {
             report.unconnected += violation.type == "unconnected";
             kept.push_back(std::move(violation));
