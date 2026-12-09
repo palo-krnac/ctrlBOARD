@@ -100,6 +100,8 @@ struct Track {
     Coord width = 0;
     // Part of a teardrop: laid by addTeardrops (Teardrops.h), not drawn by hand.
     bool teardrop = false;
+    // A locked track is not deleted in the window and not taken out when the board is unrouted.
+    bool locked = false;
 };
 
 // A plated hole through all copper layers.
@@ -108,6 +110,7 @@ struct Via {
     Point position;
     Coord diameter = 0;
     Coord drill = 0;
+    bool locked = false;  // as for a track
 };
 
 // Poured copper: an area of one layer filled with copper of one net, kept

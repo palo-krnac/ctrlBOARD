@@ -41,7 +41,7 @@ Stav k 9. 12. 2026.
 | D-07 | M | Zakázané oblasti: kresliť myšou ako mnohouholník, mazať po jednej, zákaz aj pre súčiastky. |
 | D-09 | V | Skladba vrstiev (stackup), slepé, vnorené a mikro prekovy; prekov má jeden rozmer z pravidiel. |
 | D-10 | S | Oblasti s vlastnými pravidlami; vlastné pravidlá textom. |
-| D-11 | M | Skupiny; zamknutie spojov a prekovov (súčiastky sa zamknúť dajú). |
+| D-11 | M | Skupiny prvkov. Zamknutý spoj sa v okne líši len farbou výberu; autorouter zamknuté spoje nikdy neodstraňoval a neodstraňuje. |
 | D-12 | S | Kóty v 2D na vrstvách dosky (kóty sú len v 3D). |
 | D-13 | S | Rozliata meď: hladký okraj výplne (teraz jemne zúbkovaný, skladá sa z vodorovných pásov). |
 | D-15 | M | Jednotky v okne: palce a mily popri milimetroch. |

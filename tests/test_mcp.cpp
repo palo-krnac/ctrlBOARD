@@ -848,6 +848,12 @@ TEST_CASE("Thermal reliefs, keepout areas and teardrops are set through the serv
     REQUIRE(call(server, "teardrops_remove", json::object())["removed"].get<int>() >= 1);
     call(server, "track_add", {{"net", "SIG"}, {"layer", "F.Cu"}, {"points", {{15, 5}, {15, 8}}}, {"width", 0.2}});
     REQUIRE(call(server, "board_info")["tracks"] == 2);
+    // A locked track and a locked via stay when the board is unrouted, until that is asked for too.
+    call(server, "track_add", {{"net", "SIG"}, {"layer", "F.Cu"}, {"points", {{15, 8}, {18, 8}}}, {"width", 0.2}, {"locked", true}});
+    call(server, "via_add", {{"net", "SIG"}, {"x", 18}, {"y", 8}, {"locked", true}});
+    REQUIRE(call(server, "unroute")["removed"] == 2);
+    REQUIRE(call(server, "board_info")["tracks"] == 1);
+    REQUIRE(call(server, "unroute", {{"locked", true}})["removed"] == 2);
 }
 
 TEST_CASE("Pin types are given to symbol_define and parts are numbered through the server") {
