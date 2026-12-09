@@ -598,7 +598,7 @@ struct Server::Impl {
                       {"min_hole", toMm(r.minHole)}, {"hole_to_hole", toMm(r.holeToHole)},
                       {"silk_clearance", toMm(r.silkClearance)}, {"courtyard_clearance", toMm(r.courtyardClearance)},
                       {"diff_pair_skew", toMm(r.diffPairSkew)}, {"vias_covered", r.viasCovered},
-                      {"mask_expansion", toMm(r.maskExpansion)}, {"paste_shrink", toMm(r.pasteShrink)}, {"excluded", r.excluded.size()}};
+                      {"mask_expansion", toMm(r.maskExpansion)}, {"paste_shrink", toMm(r.pasteShrink)}, {"mask_bridge", toMm(r.maskBridge)}, {"excluded", r.excluded.size()}};
         json classes = json::array();
         for (const NetClass& netClass : r.classes) {
             json entry = {{"name", netClass.name}, {"nets", netClass.patterns}};
@@ -716,6 +716,7 @@ struct Server::Impl {
              {"vias_covered", boolean("Vias are covered by the solder mask (default). False opens the mask over every via.")},
              {"mask_expansion", num("By how much the opening in the solder mask is larger than the pad on every side, default 0.05")},
              {"paste_shrink", num("By how much the opening in the paste stencil is smaller than the pad on every side, default 0")},
+             {"mask_bridge", num("Narrowest strip of solder mask the maker leaves between two pads; 0 = not checked. Default 0.1")},
              {"profile", str("Take the limits of a board maker first: jlcpcb or pcbway. Values given beside it are set after.")},
              {"checks", {{"type", "object"}, {"description", "Kind of finding to error, warning or ignore, for example {\"silk_over_pad\": \"ignore\"}"}}}},
             {}, true, [this](const json& args) {
@@ -750,6 +751,7 @@ struct Server::Impl {
                 set("diff_pair_skew", r.diffPairSkew, true);
                 set("mask_expansion", r.maskExpansion, true);
                 set("paste_shrink", r.pasteShrink, true);
+                set("mask_bridge", r.maskBridge, true);
                 if (args.contains("vias_covered") && args["vias_covered"].is_boolean()) r.viasCovered = args["vias_covered"].get<bool>();
                 if (r.viaDrill >= r.viaDiameter) {
                     throw ToolError("The via drill must be smaller than the via diameter");

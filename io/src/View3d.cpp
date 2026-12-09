@@ -36,7 +36,7 @@ struct Basis {
 };
 Basis basisOf(const Camera& camera) {
     const double yaw = camera.yaw * kPi / 180.0;
-    const double pitch = std::clamp(camera.pitch, 5.0, 90.0) * kPi / 180.0;
+    const double pitch = std::clamp(camera.pitch, -90.0, 90.0) * kPi / 180.0;
     Basis b;
     b.forward = {std::sin(yaw) * std::cos(pitch), std::cos(yaw) * std::cos(pitch), -std::sin(pitch)};
     b.right = {std::cos(yaw), -std::sin(yaw), 0};
@@ -318,6 +318,9 @@ Vec3 Camera::unproject(double x, double y, double z) const {
     const Basis b = basisOf(*this);
     const double across = (x - width / 2.0) / scale, along = (height / 2.0 - y) / scale;
     const Vec3 onScreen = add(target, add(mul(b.right, across), mul(b.up, along)));
+    if (std::abs(b.forward.z) < 1e-6) {
+        return onScreen;  // seen exactly from the side: the look never meets that height
+    }
     const double step = (z - onScreen.z) / b.forward.z;
     return add(onScreen, mul(b.forward, step));
 }
