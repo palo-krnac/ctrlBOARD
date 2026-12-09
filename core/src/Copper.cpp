@@ -41,8 +41,7 @@ Shape padShape(const Footprint& footprint, const Pad& pad) {
         return Shape::capsule({centre.x - d.x, centre.y - d.y}, {centre.x + d.x, centre.y + d.y}, radius);
     }
     // Rectangles at multiples of 90 degrees are boxes. At any other angle a plain rectangle is the
-    // polygon of its four corners; one with round corners is taken as the narrowest stadium around it
-    // along its long side: never smaller than the pad, wider by at most a fifth of its short side.
+    // polygon of its four corners, and one with round corners the polygon around its outline.
     const double quarter = std::fmod(angle, 180.0);
     const double corner = pad.shape == PadShape::RoundRect ? std::clamp(pad.cornerRatio, 0.0, 0.5) * std::min(w, h) : 0.0;
     if (std::abs(quarter) < 1e-6 || std::abs(quarter - 180.0) < 1e-6) {
@@ -56,12 +55,24 @@ Shape padShape(const Footprint& footprint, const Pad& pad) {
         for (Point p : padCorners(footprint, pad)) corners.push_back(toVec(p));
         return Shape::polygon(corners);
     }
-    const double shortSide = std::min(w, h), longSide = std::max(w, h);
-    const double half = (longSide - shortSide) / 2;
-    const double reach = std::hypot(shortSide / 2 - corner, shortSide / 2 - corner) + corner;  // from the end of the middle line to a corner
-    const double direction = (angle + (w >= h ? 0.0 : 90.0)) * 3.14159265358979323846 / 180.0;
-    const Vec2 d = {std::cos(direction) * half, std::sin(direction) * half};
-    return Shape::capsule({centre.x - d.x, centre.y - d.y}, {centre.x + d.x, centre.y + d.y}, reach);
+    // Round corners at any other angle: the outline itself, each corner an arc of six short sides laid
+    // around the true arc, so the shape is never smaller than the pad and larger by under a hundredth
+    // of the corner radius.
+    const double pi = 3.14159265358979323846;
+    const double turn = angle * pi / 180.0, cosTurn = std::cos(turn), sinTurn = std::sin(turn);
+    const int steps = 6;
+    const double step = pi / 2 / steps, around = corner / std::cos(step / 2);
+    const double middles[4][2] = {{w / 2 - corner, h / 2 - corner}, {-(w / 2 - corner), h / 2 - corner},
+                                  {-(w / 2 - corner), -(h / 2 - corner)}, {w / 2 - corner, -(h / 2 - corner)}};
+    std::vector<Vec2> outline;
+    for (int quarterTurn = 0; quarterTurn < 4; ++quarterTurn) {
+        for (int k = 0; k < steps; ++k) {
+            const double at = quarterTurn * pi / 2 + (k + 0.5) * step;
+            const double x = middles[quarterTurn][0] + around * std::cos(at), y = middles[quarterTurn][1] + around * std::sin(at);
+            outline.push_back({centre.x + x * cosTurn - y * sinTurn, centre.y + x * sinTurn + y * cosTurn});
+        }
+    }
+    return Shape::polygon(outline);
 }
 
 std::vector<CopperItem> collectCopper(const Board& board) {
