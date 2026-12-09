@@ -659,7 +659,9 @@ std::string renderSchematicSvg(const Schematic& schematic, const DrawingStyle& s
                 const Point namePoint = symbolPoint(symbol, inner);
                 const Point numberPoint = symbolPoint(symbol, middle);
                 const Point joint = pinPosition(symbol, pin);
-                if (namePoint.x == joint.x) {
+                if (symbol.symbol.hidePinNames) {
+                    // the names are not written
+                } else if (namePoint.x == joint.x) {
                     // A pin that stands has its name written upwards, so that neighbours do not run into each other.
                     const double tx = (static_cast<double>(namePoint.x) - minX) / 1e6 + 0.4, ty = (maxY - static_cast<double>(namePoint.y)) / 1e6;
                     svg << "<text font-size=\"1.2\" text-anchor=\"" << (namePoint.y < joint.y ? "end" : "start") << "\" transform=\"rotate(-90 "
@@ -668,6 +670,9 @@ std::string renderSchematicSvg(const Schematic& schematic, const DrawingStyle& s
                     const char* anchor = namePoint.x > joint.x ? "start" : "end";
                     svg << "<text font-size=\"1.2\" text-anchor=\"" << anchor << "\" x=\"" << X(namePoint.x) << "\" y=\""
                         << number((maxY - static_cast<double>(namePoint.y)) / 1e6 + 0.4) << "\">" << xml(pin.name) << "</text>\n";
+                }
+                if (symbol.symbol.hidePinNumbers) {
+                    continue;
                 }
                 // Above a pin that lies flat, beside one that stands.
                 const bool flat = numberPoint.y == joint.y;
@@ -843,6 +848,128 @@ std::string placementCsv(const Board& board) {
             << number(toMm(part->position.x)) << ',' << number(toMm(part->position.y)) << ','
             << number(part->rotation) << ',' << (part->side == Side::Front ? "front" : "back") << '\n';
     }
+    return out.str();
+}
+
+std::string spiceValue(const std::string& value) {
+    // digits, then one letter that is a multiplier or R, then maybe more digits: 4k7, 4R7, 2u2
+    std::string text;
+    for (char c : value) {
+        if (c != ' ') text += c;
+    }
+    for (const char* micro : {"\xC2\xB5", "\xCE\xBC"}) {  // the micro sign and the Greek mu
+        const std::size_t at = text.find(micro);
+        if (at != std::string::npos) text.replace(at, 2, "u");
+    }
+    std::size_t digits = 0;
+    while (digits < text.size() && (std::isdigit(static_cast<unsigned char>(text[digits])) || text[digits] == '.')) ++digits;
+    if (digits == 0 || digits == text.size()) {
+        return text;
+    }
+    const std::string whole = text.substr(0, digits);
+    const char letter = text[digits];
+    std::size_t after = digits + 1;
+    std::string fraction;
+    while (after < text.size() && std::isdigit(static_cast<unsigned char>(text[after]))) fraction += text[after++];
+    std::string multiplier;
+    switch (letter) {
+        case 'R': case 'r': case 'E': multiplier = ""; break;
+        case 'M': multiplier = "Meg"; break;
+        case 'k': case 'K': multiplier = "k"; break;
+        case 'm': multiplier = "m"; break;
+        case 'u': multiplier = "u"; break;
+        case 'n': multiplier = "n"; break;
+        case 'p': multiplier = "p"; break;
+        case 'G': multiplier = "G"; break;
+        default: return text;  // not a number with a multiplier: a model name, left as it is
+    }
+    if (whole.find('.') != std::string::npos && !fraction.empty()) {
+        return text;
+    }
+    return whole + (fraction.empty() ? "" : "." + fraction) + multiplier;
+}
+
+std::string spiceNetlist(const core::Schematic& schematic, const std::string& title, const std::string& extra) {
+    const core::Schematic flat = core::flattenSchematic(schematic);
+    const core::SchConnectivity nets = core::findSchematicNets(schematic);
+    const auto node = [](const std::string& name) {
+        std::string upper;
+        for (char c : name) upper += static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
+        if (upper == "GND" || upper == "0" || upper == "VSS" || upper == "AGND" || upper == "DGND") return std::string("0");
+        std::string clean;
+        for (char c : name) clean += std::isalnum(static_cast<unsigned char>(c)) || c == '_' || c == '+' || c == '-' || c == '.' ? c : '_';
+        return clean.empty() ? std::string("N") : clean;
+    };
+    std::map<std::pair<std::string, std::string>, std::string> nodeOf;
+    for (const core::SchNet& net : nets.nets) {
+        for (const auto& pin : net.pins) nodeOf[pin] = node(net.name);
+    }
+    // The pins of each part, all its units together, in the order of their numbers.
+    struct Part {
+        const core::SchSymbol* symbol = nullptr;
+        std::vector<std::string> pins;
+    };
+    std::map<std::string, Part> parts;
+    std::vector<std::string> order;
+    for (const core::SchSymbol& symbol : flat.symbols) {
+        if (symbol.reference.empty() || symbol.reference.front() == '#' || symbol.symbol.power) continue;
+        Part& part = parts[symbol.reference];
+        if (!part.symbol) {
+            part.symbol = &symbol;
+            order.push_back(symbol.reference);
+        }
+        for (const core::SymbolPin& pin : symbol.symbol.pins) {
+            if ((pin.unit == 0 || pin.unit == symbol.unit || symbol.symbol.units <= 1) &&
+                std::find(part.pins.begin(), part.pins.end(), pin.number) == part.pins.end()) {
+                part.pins.push_back(pin.number);
+            }
+        }
+    }
+    const auto numberLess = [](const std::string& a, const std::string& b) {
+        const bool na = !a.empty() && std::all_of(a.begin(), a.end(), [](unsigned char c) { return std::isdigit(c) != 0; });
+        const bool nb = !b.empty() && std::all_of(b.begin(), b.end(), [](unsigned char c) { return std::isdigit(c) != 0; });
+        if (na && nb) return a.size() != b.size() ? a.size() < b.size() : a < b;
+        return na != nb ? na : a < b;
+    };
+    std::ostringstream out;
+    out << "* " << (title.empty() ? "ctrlBOARD" : title) << "\n";
+    for (const std::string& reference : order) {
+        Part& part = parts[reference];
+        const core::SchSymbol& symbol = *part.symbol;
+        const auto field = [&](const char* name) {
+            const auto found = symbol.fields.find(name);
+            return found == symbol.fields.end() ? std::string() : found->second;
+        };
+        if (field("spice") == "skip" || symbol.doNotPlace) {
+            out << "* " << reference << " left out\n";
+            continue;
+        }
+        std::vector<std::string> pins = part.pins;
+        std::sort(pins.begin(), pins.end(), numberLess);
+        if (!field("spice_pins").empty()) {
+            pins.clear();
+            std::istringstream given(field("spice_pins"));
+            for (std::string pin; given >> pin;) pins.push_back(pin);
+        }
+        const char kind = static_cast<char>(std::toupper(static_cast<unsigned char>(reference.front())));
+        const bool element = std::string("RCLDQMVIJKSWTEFGHB").find(kind) != std::string::npos && !(kind == 'J' || kind == 'S' || kind == 'W' || kind == 'T');
+        const std::string model = field("spice_model");
+        if (!element && model.empty()) {
+            out << "* " << reference << " " << symbol.value << ": no SPICE element; give it a field spice_model to make it a subcircuit\n";
+            continue;
+        }
+        out << (element ? "" : "X") << reference;
+        for (const std::string& pin : pins) {
+            const auto found = nodeOf.find({reference, pin});
+            out << " " << (found == nodeOf.end() ? "NC_" + reference + "_" + pin : found->second);
+        }
+        const bool passive = kind == 'R' || kind == 'C' || kind == 'L';
+        out << " " << (!model.empty() ? model : passive ? spiceValue(symbol.value) : symbol.value) << "\n";
+    }
+    if (!extra.empty()) {
+        out << extra << (extra.back() == '\n' ? "" : "\n");
+    }
+    out << ".end\n";
     return out.str();
 }
 

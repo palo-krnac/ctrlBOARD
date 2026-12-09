@@ -19,16 +19,14 @@ Stav k 8. 12. 2026.
 
 | Značka | Veľ. | Čo treba |
 | --- | --- | --- |
-| S-02 | M | Posúvať názvy a čísla vývodov. |
-| S-06 | M | Globálny názov siete: zvoliť „globálny“ už pri vkladaní (teraz v okne vlastností po vložení). |
+| S-02 | M | Názvy a čísla vývodov: posúvať ich (teraz sa dajú len skryť, v okne vlastností súčiastky); voľba v editore knižnice. |
 | S-07 | M | Kresby na liste: obrázky a tabuľky; kruh a oblúk myšou (kruh je zatiaľ len cez `sch_draw` a import); hrúbka, štýl a výplň čiary (všetko sa kreslí čiarkovane). |
 | S-08 | M | Zbernica: skupinové zbernice `MENO{A B C}` a aliasy zberníc z KiCadu; šikmý vstup do zbernice ako vlastný nástroj. |
 | S-09 | M | Opakovaný list: len medzi rámčekmi toho istého listu (ten istý súbor KiCadu pod rôznymi listami sú stále kópie); vývody rámčekov sa nesynchronizujú; v strome listov nie je vidno, ktorý list opakuje ktorý; premenovanie rámčeka zruší väzbu. |
 | S-12 | M | Hľadanie: aj v ostatných poliach súčiastky (MPN, výrobca) a v púzdrach; hľadanie súčiastky na doske (Ctrl+F na doske). |
 | S-13 | M | Prenos z dosky do schémy: aj polia (MPN, výrobca) a „neosádzať“; premenovanie sa spozná len keď je jednoznačné (jediná súčiastka s tou hodnotou a púzdrom). |
-| S-16 | M | Značky uložené v príkladoch ctrl32 eval nemajú typy vývodov. |
-| S-17 | V | Simulácia SPICE. |
-| S-18 | S | Varianty osadenia (ktoré súčiastky sa v ktorom variante osádzajú). |
+| S-17 | V | Simulácia SPICE: spustiť simulátor (ngspice) z programu, priebehy, sondy, knižnica modelov. Zatiaľ je len export netlistu (overený testom, nie simulátorom). |
+| S-18 | M | Varianty osadenia: v schéme a v 3D nevidno, čo sa vo variante neosádza; polia (MPN) sa vo variante meniť nedajú, len hodnota. |
 
 ## Doska – kreslenie a úpravy
 

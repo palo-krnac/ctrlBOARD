@@ -71,7 +71,7 @@ public:
     void rotateSelected();
     void mirrorSelected();
     void deleteSelected();
-    void addLabel(ctrlboard::core::Point at, const std::string& net);
+    void addLabel(ctrlboard::core::Point at, const std::string& net, bool global = false);
 
     // Between schematic coordinates and pixels of this widget.
     QPointF toScreen(ctrlboard::core::Point point) const;

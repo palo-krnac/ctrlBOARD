@@ -572,6 +572,63 @@ TEST_CASE("An arc of a symbol stays an arc") {
     REQUIRE(svg.find(" A1.25 1.25 0 1 0 ") != std::string::npos);  // the drawing: more than half a circle
 }
 
+TEST_CASE("The schematic is written as a SPICE netlist") {
+    REQUIRE(io::spiceValue("4k7") == "4.7k");
+    REQUIRE(io::spiceValue("10k") == "10k");
+    REQUIRE(io::spiceValue("1M") == "1Meg");
+    REQUIRE(io::spiceValue("4R7") == "4.7");
+    REQUIRE(io::spiceValue("100nF") == "100n");
+    REQUIRE(io::spiceValue("2u2") == "2.2u");
+    REQUIRE(io::spiceValue("BC847") == "BC847");
+
+    // A divider from a source: V1 between IN and ground, R1 from IN to OUT, R2 from OUT to ground.
+    Schematic schematic;
+    schematic.symbols = {part("R", "V1", -10.16, 0), part("R", "R1", 0, 0), part("R", "R2", 10.16, 0), part("GND", "#PWR1", 20.32, -7.62),
+                         part("R", "J1", 30.48, 0)};
+    schematic.symbols[0].fields["spice_model"] = "DC 5";
+    schematic.symbols[1].value = "4k7";
+    schematic.symbols[2].value = "1M";
+    schematic.labels = {{"IN", at(-10.16, 3.81)}, {"IN", at(0, 3.81)}, {"OUT", at(0, -3.81)}, {"OUT", at(10.16, 3.81)}};
+    schematic.wires = {{at(-10.16, -3.81), at(-10.16, -7.62)}, {at(-10.16, -7.62), at(20.32, -7.62)}, {at(10.16, -3.81), at(10.16, -7.62)}};
+    const std::string netlist = io::spiceNetlist(schematic, "divider", ".tran 1m 10m");
+    REQUIRE(netlist.rfind("* divider\n", 0) == 0);
+    REQUIRE(netlist.find("V1 IN 0 DC 5\n") != std::string::npos);
+    REQUIRE(netlist.find("R1 IN OUT 4.7k\n") != std::string::npos);
+    REQUIRE(netlist.find("R2 OUT 0 1Meg\n") != std::string::npos);
+    REQUIRE(netlist.find("* J1 ") != std::string::npos);  // a connector is no SPICE element
+    REQUIRE(netlist.find(".tran 1m 10m\n.end\n") != std::string::npos);
+}
+
+TEST_CASE("The names and numbers of the pins need not be written") {
+    const std::vector<SymbolDef> symbols = io::importKicadSymbols(R"((kicad_symbol_lib (version 20231120)
+      (symbol "Chip" (pin_numbers hide) (pin_names (offset 0.254) hide) (property "Reference" "U" (at 0 0 0)) (property "Value" "Chip" (at 0 0 0))
+        (symbol "Chip_0_1" (rectangle (start -5.08 -5.08) (end 5.08 5.08)))
+        (symbol "Chip_1_1" (pin input line (at -7.62 2.54 0) (length 2.54) (name "INPUT") (number "17"))
+                           (pin output line (at 7.62 2.54 180) (length 2.54) (name "OUTPUT") (number "23"))
+                           (pin power_in line (at 0 -7.62 90) (length 2.54) (name "GROUND") (number "31"))))
+      (symbol "Open" (pin_names (offset 0.254)) (property "Reference" "U" (at 0 0 0)) (property "Value" "Open" (at 0 0 0))
+        (symbol "Open_1_1" (pin input line (at -7.62 2.54 0) (length 2.54) (name "A") (number "1")))))
+    )");
+    REQUIRE(symbols.size() == 2);
+    REQUIRE(symbols[0].hidePinNames);
+    REQUIRE(symbols[0].hidePinNumbers);
+    REQUIRE_FALSE(symbols[1].hidePinNames);
+    REQUIRE_FALSE(symbols[1].hidePinNumbers);
+
+    Board board;
+    board.setRectangularOutline(fromMm(30), fromMm(20));
+    board.schematic.symbols = {makeSchSymbol(board.schematic, symbols[0])};
+    std::string svg = io::renderSchematicSvg(board.schematic);
+    REQUIRE(svg.find(">INPUT<") == std::string::npos);
+    REQUIRE(svg.find(">17<") == std::string::npos);
+    const Board loaded = io::readBoard(io::writeBoard(board));
+    REQUIRE(loaded.schematic.symbols[0].symbol.hidePinNames);
+    board.schematic.symbols[0].symbol.hidePinNames = false;
+    svg = io::renderSchematicSvg(board.schematic);
+    REQUIRE(svg.find(">INPUT<") != std::string::npos);
+    REQUIRE(svg.find(">17<") == std::string::npos);
+}
+
 TEST_CASE("What was changed on the board goes back into the schematic") {
     Board board;
     board.setRectangularOutline(fromMm(30), fromMm(20));

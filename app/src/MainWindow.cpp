@@ -25,6 +25,7 @@
 #include <QPainter>
 #include <QPageSize>
 #include <QPageLayout>
+#include <QVBoxLayout>
 #include <QSvgRenderer>
 #include <QPdfWriter>
 #include <QPrintDialog>
@@ -541,6 +542,17 @@ void MainWindow::buildActions() {
     file->addSeparator();
     QAction* fabrication = add(file, nullptr, "file-export", QT_TR_NOOP("Fabrication Files..."), {}, [this] { exportFabrication(); });
     add(file, nullptr, "", QT_TR_NOOP("Export PDF..."), {}, [this] { exportPdf(); });
+    add(file, nullptr, "", QT_TR_NOOP("Export SPICE Netlist..."), {}, [this] {
+        const QString suggested = m_path.isEmpty() ? QString::fromStdString(m_session.board.name) : QFileInfo(m_path).completeBaseName();
+        const QString path = QFileDialog::getSaveFileName(this, tr("Export SPICE Netlist"), suggested + QStringLiteral(".cir"), tr("SPICE netlist (*.cir *.net *.sp)"));
+        if (path.isEmpty()) return;
+        try {
+            io::writeTextFile(path.toStdString(), io::spiceNetlist(m_session.board.schematic, m_session.board.name));
+            statusBar()->showMessage(tr("SPICE netlist written: %1").arg(QDir::toNativeSeparators(path)), 8000);
+        } catch (const std::exception& error) {
+            QMessageBox::warning(this, tr("Export SPICE Netlist"), QString::fromUtf8(error.what()));
+        }
+    });
     add(file, nullptr, "printer", QT_TR_NOOP("Print the Schematic..."), QKeySequence::Print, [this] {
         if (m_session.board.schematic.empty()) {
             QMessageBox::information(this, tr("Print the Schematic"), tr("The schematic is empty."));
@@ -725,6 +737,7 @@ void MainWindow::buildActions() {
         m_session.notify();
     });
     add(board, nullptr, "", QT_TR_NOOP("Tune Length of the Selected Track..."), {}, [this] { tuneSelectedTrack(); });
+    add(board, nullptr, "", QT_TR_NOOP("Assembly Variants..."), {}, [this] { editVariants(); });
     add(board, nullptr, "brd-teardrop", QT_TR_NOOP("Add Teardrops"), {}, [this] {
         m_session.checkpoint();
         const int ends = core::addTeardrops(m_session.board);
@@ -2061,6 +2074,122 @@ void MainWindow::exportPdf() {
     statusBar()->showMessage(tr("PDF written: %1").arg(QDir::toNativeSeparators(path)), 8000);
 }
 
+// Assembly variants: for each, which parts are left out and which have another value.
+void MainWindow::editVariants() {
+    QDialog dialog(this);
+    dialog.setObjectName(QStringLiteral("variants"));
+    dialog.setWindowTitle(tr("Assembly Variants"));
+    dialog.resize(720, 560);
+    auto* outer = new QVBoxLayout(&dialog);
+    auto* top = new QHBoxLayout;
+    auto* choice = new QComboBox(&dialog);
+    choice->setObjectName(QStringLiteral("variant"));
+    auto* addButton = new QPushButton(tr("New..."), &dialog);
+    addButton->setObjectName(QStringLiteral("add"));
+    auto* removeButton = new QPushButton(tr("Remove"), &dialog);
+    removeButton->setObjectName(QStringLiteral("remove"));
+    top->addWidget(new QLabel(tr("Variant"), &dialog));
+    top->addWidget(choice, 1);
+    top->addWidget(addButton);
+    top->addWidget(removeButton);
+    outer->addLayout(top);
+    auto* table = new QTableWidget(&dialog);
+    table->setObjectName(QStringLiteral("parts"));
+    table->setColumnCount(4);
+    table->setHorizontalHeaderLabels({tr("Reference"), tr("Value"), tr("Placed"), tr("Value in this variant")});
+    table->horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch);
+    table->verticalHeader()->setVisible(false);
+    outer->addWidget(table, 1);
+    outer->addWidget(new QLabel(tr("Fabrication Files writes a bill of materials and placement files for each variant."), &dialog));
+    auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
+    outer->addWidget(buttons);
+    connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
+    connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+
+    std::vector<core::Board::Variant> variants = m_session.board.variants;
+    int shown = -1;
+    bool filling = false;
+    // What the table says goes into the variant it shows.
+    const auto keep = [&] {
+        if (shown < 0 || shown >= static_cast<int>(variants.size())) return;
+        core::Board::Variant& variant = variants[static_cast<std::size_t>(shown)];
+        variant.notPlaced.clear();
+        variant.values.clear();
+        for (int row = 0; row < table->rowCount(); ++row) {
+            const std::string reference = table->item(row, 0)->text().toStdString();
+            if (table->item(row, 2)->checkState() != Qt::Checked) variant.notPlaced.insert(reference);
+            const QString value = table->item(row, 3)->text().trimmed();
+            if (!value.isEmpty() && value != table->item(row, 1)->text()) variant.values[reference] = value.toStdString();
+        }
+    };
+    const auto show = [&](int index) {
+        keep();
+        filling = true;
+        shown = index;
+        const bool any = index >= 0 && index < static_cast<int>(variants.size());
+        table->setEnabled(any);
+        removeButton->setEnabled(any);
+        table->setRowCount(any ? static_cast<int>(m_session.board.footprints.size()) : 0);
+        for (int row = 0; row < table->rowCount(); ++row) {
+            const core::Footprint& footprint = m_session.board.footprints[static_cast<std::size_t>(row)];
+            const core::Board::Variant& variant = variants[static_cast<std::size_t>(index)];
+            const auto fixed = [](const QString& text) {
+                auto* item = new QTableWidgetItem(text);
+                item->setFlags(item->flags() & ~Qt::ItemIsEditable);
+                return item;
+            };
+            table->setItem(row, 0, fixed(QString::fromStdString(footprint.reference)));
+            table->setItem(row, 1, fixed(QString::fromStdString(footprint.value)));
+            auto* placed = new QTableWidgetItem;
+            placed->setFlags(Qt::ItemIsEnabled | Qt::ItemIsUserCheckable);
+            placed->setCheckState(variant.notPlaced.count(footprint.reference) || footprint.doNotPlace ? Qt::Unchecked : Qt::Checked);
+            if (footprint.doNotPlace) placed->setFlags(Qt::NoItemFlags);  // left out on the board itself
+            table->setItem(row, 2, placed);
+            const auto value = variant.values.find(footprint.reference);
+            table->setItem(row, 3, new QTableWidgetItem(value == variant.values.end() ? QString() : QString::fromStdString(value->second)));
+        }
+        filling = false;
+    };
+    const auto list = [&](int choose) {
+        filling = true;
+        choice->clear();
+        for (const core::Board::Variant& variant : variants) choice->addItem(QString::fromStdString(variant.name));
+        choice->setCurrentIndex(choose);
+        filling = false;
+        shown = -1;  // the table belongs to no variant until it is filled again
+        show(choose);
+    };
+    connect(choice, &QComboBox::currentIndexChanged, &dialog, [&](int index) {
+        if (!filling) show(index);
+    });
+    connect(addButton, &QPushButton::clicked, &dialog, [&] {
+        bool ok = false;
+        const QString name = QInputDialog::getText(&dialog, tr("Assembly Variants"), tr("Name of the variant:"), QLineEdit::Normal, QString(), &ok).trimmed();
+        if (!ok || name.isEmpty()) return;
+        for (const core::Board::Variant& variant : variants) {
+            if (variant.name == name.toStdString()) return;
+        }
+        keep();
+        variants.push_back({name.toStdString(), {}, {}});
+        list(static_cast<int>(variants.size()) - 1);
+    });
+    connect(removeButton, &QPushButton::clicked, &dialog, [&] {
+        if (shown < 0 || shown >= static_cast<int>(variants.size())) return;
+        variants.erase(variants.begin() + shown);
+        list(variants.empty() ? -1 : 0);
+    });
+    list(variants.empty() ? -1 : 0);
+    if (dialog.exec() != QDialog::Accepted) {
+        return;
+    }
+    keep();
+    if (!(variants == m_session.board.variants)) {
+        m_session.checkpoint();
+        m_session.board.variants = variants;
+        m_session.notify();
+    }
+}
+
 void MainWindow::exportFabrication() {
     const QString folder = QFileDialog::getExistingDirectory(this, tr("Folder for the Fabrication Files"));
     if (folder.isEmpty()) {
@@ -2078,6 +2207,18 @@ void MainWindow::exportFabrication() {
     files[name + "-placement.csv"] = io::placementCsv(board);
     files[name + "-top.pos"] = io::placementPos(board, core::Side::Front);
     files[name + "-bottom.pos"] = io::placementPos(board, core::Side::Back);
+    // Each assembly variant gets a bill of materials and placement files of its own.
+    for (const core::Board::Variant& variant : board.variants) {
+        const core::Board built = board.withVariant(variant.name);
+        std::string tag = variant.name;
+        for (char& c : tag) {
+            if (c == '/' || c == '\\' || c == ':' || c == ' ') c = '_';
+        }
+        files[name + "-" + tag + "-bom.csv"] = io::bomCsv(built);
+        files[name + "-" + tag + "-placement.csv"] = io::placementCsv(built);
+        files[name + "-" + tag + "-top.pos"] = io::placementPos(built, core::Side::Front);
+        files[name + "-" + tag + "-bottom.pos"] = io::placementPos(built, core::Side::Back);
+    }
     try {
         for (const auto& [file, content] : files) {
             io::writeTextFile(QDir(folder).filePath(QString::fromStdString(file)).toStdString(), content);
@@ -2522,11 +2663,28 @@ QStringList MainWindow::netNamesOffered() const {
 }
 
 void MainWindow::askLabel(core::Point at) {
-    const QStringList names = netNamesOffered();
-    bool ok = false;
-    const QString name = QInputDialog::getItem(this, tr("Net Name"), tr("Name of the net:"), names, -1, true, &ok).trimmed();
-    if (ok && !name.isEmpty()) {
-        m_schematic->addLabel(at, name.toStdString());
+    QDialog dialog(this);
+    dialog.setObjectName(QStringLiteral("netName"));
+    dialog.setWindowTitle(tr("Net Name"));
+    auto* form = new QFormLayout(&dialog);
+    auto* name = new QComboBox(&dialog);
+    name->setObjectName(QStringLiteral("name"));
+    name->setEditable(true);
+    name->addItems(netNamesOffered());
+    name->setCurrentIndex(-1);
+    name->setMinimumWidth(260);
+    // A global name is the same net on every sheet; a plain one is known on its own sheet only.
+    auto* global = new QCheckBox(tr("Global: the same net on every sheet"), &dialog);
+    global->setObjectName(QStringLiteral("global"));
+    form->addRow(tr("Name of the net:"), name);
+    form->addRow(global);
+    auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
+    form->addRow(buttons);
+    connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
+    connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+    name->setFocus();
+    if (dialog.exec() == QDialog::Accepted && !name->currentText().trimmed().isEmpty()) {
+        m_schematic->addLabel(at, name->currentText().trimmed().toStdString(), global->isChecked());
     }
 }
 
