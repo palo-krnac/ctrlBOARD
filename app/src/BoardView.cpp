@@ -1031,6 +1031,13 @@ void BoardView::paintEvent(QPaintEvent*) {
         QPen pen(Appearance::colour(style.outline), 0);
         painter.setPen(pen);
         painter.drawPolygon(outline);
+        // Where the board is cut through, the background shows.
+        painter.setBrush(Appearance::colour(style.canvas));
+        for (const std::vector<Point>& cutout : board.cutouts) {
+            QPolygonF opening;
+            for (Point p : cutout) opening << mm(p);
+            painter.drawPolygon(opening);
+        }
     }
 
     // The grid: dots, thinned out until they stand far enough apart to be of use.

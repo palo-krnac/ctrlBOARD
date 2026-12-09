@@ -4,6 +4,8 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ## Nevydané
 
+- Výrezy v doske (`cutout_add`, `cutout_remove`, import z KiCadu): otvor sa naozaj vyreže v kresbe aj v 3D,
+  meď od neho drží odstup ako od okraja, výplň aj router ho obchádzajú a je vo výrobnom súbore obrysu (D-04).
 - Plôška môže byť mnohouholník: skosený obdĺžnik, lichobežník aj vlastný tvar z KiCadu sa prevezmú presne
   a tak idú do kontroly, výplne medi, Gerberov, kresby aj 3D (`shape: polygon`, `outline`) (D-01).
 - Obdĺžniková plôška otočená o ľubovoľný uhol sa počíta presne, nie ako ovál okolo nej (D-02).

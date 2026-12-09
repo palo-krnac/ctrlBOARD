@@ -164,6 +164,13 @@ void fillZone(Board& board, std::size_t index, bool keepLoosePieces) {
     for (const Shape& hole : mechanicalHoles(board)) {
         raster.block(hole, widened(static_cast<double>(board.rules.holeClearance) + radius));
     }
+    for (const std::vector<Point>& cutout : board.cutouts) {
+        if (cutout.size() < 3) continue;
+        raster.clearInside(cutout);
+        for (std::size_t i = 0; i < cutout.size(); ++i) {
+            raster.block(Shape::capsule(toVec(cutout[i]), toVec(cutout[(i + 1) % cutout.size()]), 0), widened(edge + radius));
+        }
+    }
     for (const Keepout& keepout : board.keepouts) {
         if ((keepout.layer < 0 || keepout.layer == zone.layer) && keepout.outline.size() >= 3) {
             raster.clearInside(keepout.outline);

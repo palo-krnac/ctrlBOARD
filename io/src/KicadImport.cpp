@@ -1393,7 +1393,6 @@ void importKicadBoard(const std::string& text, Board& board, KicadProjectReport*
         return std::abs(sum) / 2;
     };
     std::sort(closed.begin(), closed.end(), [&](const auto& a, const auto& b) { return area(a) > area(b); });
-    if (closed.size() > 1) note("Cut-outs inside the board outline are drawn on Edge.Cuts, but the board is not cut there yet.");
 
     // Everything is moved so that the lower left corner of the board is the origin; Y is turned up.
     double minX = 1e300, maxY = -1e300;
@@ -1416,14 +1415,12 @@ void importKicadBoard(const std::string& text, Board& board, KicadProjectReport*
     } else {
         note("The board has no outline on Edge.Cuts.");
     }
-    // The rings inside the board are kept as drawings on Edge.Cuts.
+    // The rings inside the board are openings cut through it.
+    board.cutouts.clear();
     for (std::size_t ring = 1; ring < closed.size(); ++ring) {
-        FootprintGraphic cut;
-        cut.kind = FootprintGraphic::Kind::Polygon;
-        cut.layer = DrawLayer::Edge;
-        cut.width = fromMm(0.1);
-        for (Vec2 p : closed[ring]) cut.points.push_back(place(p));
-        board.drawings.push_back(cut);
+        std::vector<Point> cutout;
+        for (Vec2 p : closed[ring]) cutout.push_back(place(p));
+        if (cutout.size() >= 3) board.cutouts.push_back(cutout);
     }
 
     // What is drawn on the board outside the footprints, on every layer that is not copper: the

@@ -157,8 +157,10 @@ std::vector<int> triangulate(const std::vector<Vec2>& p) {
             }
             bool empty = true;
             for (int other : index) {
-                if (other != a && other != b && other != c && turn(a, b, other) >= 0 && turn(b, c, other) >= 0 &&
-                    turn(c, a, other) >= 0) {
+                // A corner that lies on a corner of the ear (the two sides of a seam to an opening) is not in its way.
+                const auto same = [&](int one, int two) { return p[one].x == p[two].x && p[one].y == p[two].y; };
+                if (other != a && other != b && other != c && !same(other, a) && !same(other, b) && !same(other, c) &&
+                    turn(a, b, other) >= 0 && turn(b, c, other) >= 0 && turn(c, a, other) >= 0) {
                     empty = false;
                     break;
                 }
@@ -376,14 +378,40 @@ Scene buildScene(const Board& board, const SceneOptions& options) {
         }
         const std::uint32_t id = pickId(Pick::Board, 0);
         const std::uint32_t colour = options.realistic ? kMask : colourOf(style.board);
+        // The walls of the openings, then the openings are let into the outline: each is joined to it
+        // by a seam from its nearest corner, so that one polygon without holes is left to cut up.
+        if (area2(outline) < 0) std::reverse(outline.begin(), outline.end());
+        const std::vector<Vec2> rim = outline;
+        for (const std::vector<Point>& opening : board.cutouts) {
+            std::vector<Vec2> hole;
+            for (Point p : opening) hole.push_back({toMm(p.x), toMm(p.y)});
+            if (hole.size() < 3) continue;
+            for (std::size_t i = 0; i < hole.size(); ++i) {
+                const Vec2 a = hole[i], b = hole[(i + 1) % hole.size()];
+                build.quad({a.x, a.y, 0}, {b.x, b.y, 0}, {b.x, b.y, top}, {a.x, a.y, top}, options.realistic ? kLaminate : scaled(colour, 1.5), id);
+            }
+            if (area2(hole) > 0) std::reverse(hole.begin(), hole.end());  // the other way round than the outline
+            std::size_t from = 0, to = 0;
+            double nearest = 1e300;
+            for (std::size_t i = 0; i < outline.size(); ++i) {
+                for (std::size_t j = 0; j < hole.size(); ++j) {
+                    const double away = std::hypot(outline[i].x - hole[j].x, outline[i].y - hole[j].y);
+                    if (away < nearest) nearest = away, from = i, to = j;
+                }
+            }
+            std::vector<Vec2> joined(outline.begin(), outline.begin() + static_cast<std::ptrdiff_t>(from) + 1);
+            for (std::size_t k = 0; k <= hole.size(); ++k) joined.push_back(hole[(to + k) % hole.size()]);
+            joined.insert(joined.end(), outline.begin() + static_cast<std::ptrdiff_t>(from), outline.end());
+            outline = joined;
+        }
         const std::vector<int> cut = triangulate(outline);
         for (std::size_t i = 0; i + 2 < cut.size(); i += 3) {
             const Vec2 a = outline[cut[i]], b = outline[cut[i + 1]], c = outline[cut[i + 2]];
             build.triangle({a.x, a.y, top}, {b.x, b.y, top}, {c.x, c.y, top}, colour, id);
             build.triangle({a.x, a.y, 0}, {b.x, b.y, 0}, {c.x, c.y, 0}, colour, id);
         }
-        for (std::size_t i = 0; i < outline.size(); ++i) {
-            const Vec2 a = outline[i], b = outline[(i + 1) % outline.size()];
+        for (std::size_t i = 0; i < rim.size(); ++i) {
+            const Vec2 a = rim[i], b = rim[(i + 1) % rim.size()];
             build.quad({a.x, a.y, 0}, {b.x, b.y, 0}, {b.x, b.y, top}, {a.x, a.y, top}, options.realistic ? kLaminate : scaled(colour, 1.5), id);
         }
     }
