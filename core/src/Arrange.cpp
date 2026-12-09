@@ -1,5 +1,7 @@
 #include "ctrlboard/core/Arrange.h"
 
+#include "ctrlboard/core/Copper.h"
+
 #include <string>
 #include <map>
 #include <algorithm>
@@ -515,6 +517,84 @@ PanelResult makePanel(const Board& board, const PanelOptions& options, Board& pa
     result.boards = copy;
     result.done = true;
     return result;
+}
+
+int tidySilkTexts(Board& board, int* stuck) {
+    int moved = 0, noRoom = 0;
+    const double gapWanted = static_cast<double>(board.rules.silkClearance);
+    // Is the text, as it would be printed, clear of every pad of its side?
+    const auto clear = [&](const PlacedGraphic& placed) {
+        const double half = static_cast<double>(textPenWidth(*placed.graphic)) / 2;
+        std::vector<Shape> strokes;
+        Vec2 low{1e300, 1e300}, high{-1e300, -1e300};
+        for (const auto& [from, to] : placedTextStrokes(placed)) {
+            strokes.push_back(Shape::capsule(toVec(from), toVec(to), half));
+            for (const Vec2& p : {toVec(from), toVec(to)}) low = {std::min(low.x, p.x), std::min(low.y, p.y)}, high = {std::max(high.x, p.x), std::max(high.y, p.y)};
+        }
+        if (strokes.empty()) return true;
+        if (board.outline.size() >= 3) {
+            for (const Vec2& corner : {low, high, Vec2{low.x, high.y}, Vec2{high.x, low.y}}) {
+                if (!insidePolygon(corner, board.outline)) return false;
+            }
+        }
+        const double reach = gapWanted + half;
+        for (const Footprint& other : board.footprints) {
+            for (const Pad& pad : other.pads) {
+                const bool sameSide = pad.type == PadType::ThroughHole || (other.side == Side::Back) == placed.back;
+                if (pad.type == PadType::Mechanical || !sameSide) continue;
+                const Shape copper = padShape(other, pad);
+                const Vec2 a = copper.min(), b = copper.max();
+                if (a.x > high.x + reach || b.x < low.x - reach || a.y > high.y + reach || b.y < low.y - reach) continue;
+                for (const Shape& stroke : strokes) {
+                    if (distance(stroke, copper) < gapWanted) return false;
+                }
+            }
+        }
+        return true;
+    };
+    for (std::size_t f = 0; f < board.footprints.size(); ++f) {
+        Footprint& footprint = board.footprints[f];
+        for (FootprintGraphic& graphic : footprint.graphics) {
+            if (graphic.kind != FootprintGraphic::Kind::Text || graphic.layer != DrawLayer::Silkscreen || graphic.text.empty()) continue;
+            // As it is placed now; the list is made anew because the footprints change as texts move.
+            PlacedGraphic placed;
+            bool known = false;
+            for (const PlacedGraphic& candidate : placedGraphics(board)) {
+                if (candidate.graphic == &graphic) placed = candidate, known = true;
+            }
+            if (!known || placed.points.empty() || clear(placed)) continue;
+            // Outwards in steps, to the four sides and the corners: the nearest clear place wins.
+            const Point from = placed.points[0];
+            const Coord step = fromMm(0.25);
+            bool found = false;
+            Point best = from;
+            for (int ring = 1; ring <= 32 && !found; ++ring) {
+                for (const auto& [dx, dy] : {std::pair{0, 1}, std::pair{0, -1}, std::pair{1, 0}, std::pair{-1, 0}, std::pair{1, 1}, std::pair{-1, 1}, std::pair{1, -1}, std::pair{-1, -1}}) {
+                    placed.points[0] = {from.x + dx * ring * step, from.y + dy * ring * step};
+                    if (clear(placed)) {
+                        best = placed.points[0];
+                        found = true;
+                        break;
+                    }
+                }
+            }
+            if (!found) {
+                ++noRoom;
+                continue;
+            }
+            // The step on the board as a step in the footprint: its axes as they lie on the board.
+            const Point origin = footprintPoint(footprint, graphic.a);
+            const Point alongX = footprintPoint(footprint, {graphic.a.x + 1'000'000, graphic.a.y});
+            const Point alongY = footprintPoint(footprint, {graphic.a.x, graphic.a.y + 1'000'000});
+            const double xx = static_cast<double>(alongX.x - origin.x) / 1e6, xy = static_cast<double>(alongX.y - origin.y) / 1e6;
+            const double yx = static_cast<double>(alongY.x - origin.x) / 1e6, yy = static_cast<double>(alongY.y - origin.y) / 1e6;
+            const double sx = static_cast<double>(best.x - from.x), sy = static_cast<double>(best.y - from.y);
+            graphic.a = {graphic.a.x + static_cast<Coord>(std::llround(sx * xx + sy * xy)), graphic.a.y + static_cast<Coord>(std::llround(sx * yx + sy * yy))};
+            ++moved;
+        }
+    }
+    if (stuck) *stuck = noRoom;
+    return moved;
 }
 
 } // namespace ctrlboard::core
