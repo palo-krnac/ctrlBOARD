@@ -1542,7 +1542,9 @@ void BoardView::renderFrame(int samples) {
                            : m_selection.kind == Selection::Kind::Part      ? pickId(Pick::Part, m_selection.index)
                            : m_selection.kind == Selection::Kind::Dimension ? pickId(Pick::Dimension, m_selection.index)
                                                                             : 0;
-        m_scene = buildScene(m_session.board, options);
+        // With a variant shown, the board is built as that variant: its parts not placed are not there.
+        const Board& shown = m_session.board;
+        m_scene = shown.findVariant(shown.shownVariant) >= 0 ? buildScene(shown.withVariant(shown.shownVariant), options) : buildScene(shown, options);
         m_sceneStale = false;
     }
     m_frame = ctrlboard::io::render(m_scene, camera(), colourOf(Appearance::style().canvas), samples);

@@ -639,6 +639,11 @@ std::string renderSchematicSvg(const Schematic& schematic, const DrawingStyle& s
         }
         // A part drawn as a box shows its pin names and numbers; small
         // two-pin parts (resistors, capacitors, diodes) do not need them.
+        // A part that is not placed is crossed out.
+        if (symbol.doNotPlace && !symbol.symbol.power && right > left && top > bottom) {
+            svg << "<g stroke=\"#d64545\" stroke-width=\"0.35\" stroke-opacity=\"0.85\"><line x1=\"" << X(left) << "\" y1=\"" << Y(top) << "\" x2=\"" << X(right)
+                << "\" y2=\"" << Y(bottom) << "\"/><line x1=\"" << X(left) << "\" y1=\"" << Y(bottom) << "\" x2=\"" << X(right) << "\" y2=\"" << Y(top) << "\"/></g>\n";
+        }
         const SymbolTexts places = symbolTexts(symbol);
         const bool box = places.box || (!symbol.symbol.power && (symbol.symbol.pins.size() > 2 || right - left > 6'000'000));
         if (places.hasReference) {

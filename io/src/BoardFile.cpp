@@ -823,7 +823,9 @@ std::string writeBoard(const Board& board) {
     if (!board.variants.empty()) {
         for (const Board::Variant& variant : board.variants) {
             j["variants"].push_back({{"name", variant.name}, {"not_placed", variant.notPlaced}, {"values", variant.values}});
+            if (!variant.fields.empty()) j["variants"].back()["fields"] = variant.fields;
         }
+        if (!board.shownVariant.empty()) j["shown_variant"] = board.shownVariant;
     }
     if (!board.cutouts.empty()) {
         j["cutouts"] = json::array();
@@ -990,12 +992,16 @@ Board readBoard(const std::string& text) {
             board.drawings = graphicsFrom(j["drawings"]);
         }
         board.teardrops = j.value("teardrops", false);
+        board.shownVariant = j.value("shown_variant", std::string());
         if (j.contains("placement_rotations")) board.placementRotations = j["placement_rotations"].get<std::map<std::string, double>>();
         for (const json& entry : j.value("variants", json::array())) {
             Board::Variant variant;
             variant.name = entry.value("name", "");
-            for (const json& reference : entry.value("not_placed", json::array())) variant.notPlaced.insert(reference.get<std::string>());
-            for (const auto& [reference, value] : entry.value("values", json::object()).items()) variant.values[reference] = value.get<std::string>();
+            // The lists are kept while they are gone through: a range over a temporary would be gone at once.
+            const json left = entry.value("not_placed", json::array()), values = entry.value("values", json::object());
+            for (const json& reference : left) variant.notPlaced.insert(reference.get<std::string>());
+            for (const auto& [reference, value] : values.items()) variant.values[reference] = value.get<std::string>();
+            if (entry.contains("fields")) variant.fields = entry["fields"].get<std::map<std::string, std::map<std::string, std::string>>>();
             if (!variant.name.empty() && board.findVariant(variant.name) < 0) board.variants.push_back(variant);
         }
         for (const json& corners : j.value("cutouts", json::array())) {

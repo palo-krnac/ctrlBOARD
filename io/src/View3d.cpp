@@ -506,8 +506,8 @@ Scene buildScene(const Board& board, const SceneOptions& options) {
     // The components: each one that has a 3D model, as its model. One without a model is not drawn.
     for (std::size_t i = 0; i < board.footprints.size(); ++i) {
         const Footprint& footprint = board.footprints[i];
-        if (!footprint.model) {
-            continue;
+        if (!footprint.model || footprint.doNotPlace) {
+            continue;  // a part that is not placed is not on the built board
         }
         const std::uint32_t id = pickId(Pick::Footprint, static_cast<int>(i));
         const Mesh3& m = *footprint.model;

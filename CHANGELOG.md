@@ -4,6 +4,10 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ## Nevydané
 
+- Varianty osadenia: variant môže mať aj iné polia súčiastky (v okne MPN, cez MCP `variant_set fields`
+  ľubovoľné) a dá sa zobraziť v oknách – neosádzané súčiastky sú v schéme preškrtnuté a v 3D chýbajú.
+  Súčiastka označená „neosádzať“ je v schéme preškrtnutá a v 3D sa nekreslí vždy (S-18).
+- Oprava: súbor dosky s variantom, ktorý mení hodnoty, sa niekedy nedal načítať.
 - Kusovník ako zošit Excelu (`-bom.xlsx`, `export_bom format: xlsx`) a súbory pre JLCPCB: kusovník
   (Comment, Designator, Footprint, LCSC Part #) a CPL (Designator, Mid X, Mid Y, Layer, Rotation) –
   vo výrobných súboroch vždy, cez MCP `export_bom maker: jlcpcb`, `export_placement format: jlcpcb`.

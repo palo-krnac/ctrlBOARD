@@ -1916,6 +1916,8 @@ struct Server::Impl {
             {{"name", str("Name of the variant, for example basic")},
              {"not_placed", {{"type", "array"}, {"items", {{"type", "string"}}}, {"description", "References of the parts left out. Replaces the list the variant had."}}},
              {"values", {{"type", "object"}, {"description", "Reference -> its value in this variant. Replaces what the variant had."}}},
+             {"fields", {{"type", "object"}, {"description", "Reference -> {field: text} for fields that differ in this variant, for example {\"U1\": {\"mpn\": \"ESP32-S3-WROOM-1-N8\"}}. Replaces what the variant had."}}},
+             {"show", boolean("The windows show this variant: its parts not placed are crossed out in the schematic and left out of 3D. false shows the board as it is.")},
              {"remove", boolean("Remove the variant.")}},
             {"name"}, true, [this](const json& args) {
                 const std::string name = text(args, "name");
@@ -1924,6 +1926,7 @@ struct Server::Impl {
                 if (args.value("remove", false)) {
                     if (found < 0) throw ToolError("There is no variant '" + name + "'");
                     board.variants.erase(board.variants.begin() + found);
+                    if (board.shownVariant == name) board.shownVariant.clear();
                     return json{{"variants", board.variants.size()}};
                 }
                 if (found < 0) board.variants.push_back({name, {}, {}});
@@ -1950,7 +1953,19 @@ struct Server::Impl {
                     }
                     variant.values = values;
                 }
-                return json{{"name", variant.name}, {"not_placed", variant.notPlaced}, {"values", variant.values}, {"variants", board.variants.size()}};
+                if (args.contains("fields") && args["fields"].is_object()) {
+                    std::map<std::string, std::map<std::string, std::string>> fields;
+                    for (const auto& [reference, changed] : args["fields"].items()) {
+                        known(reference);
+                        if (!changed.is_object()) throw ToolError("'fields' holds an object of texts for each reference");
+                        for (const auto& [field, value] : changed.items()) fields[reference][field] = value.is_string() ? value.get<std::string>() : value.dump();
+                    }
+                    variant.fields = fields;
+                }
+                const std::string variantName = variant.name;
+                if (args.contains("show")) board.shownVariant = args["show"].get<bool>() ? variantName : (board.shownVariant == variantName ? std::string() : board.shownVariant);
+                return json{{"name", variant.name}, {"not_placed", variant.notPlaced}, {"values", variant.values}, {"fields", variant.fields},
+                            {"shown", board.shownVariant == variantName}, {"variants", board.variants.size()}};
             }});
 
         add("variant_list", {"The assembly variants of the board.", json::object(), {}, false, [this](const json&) {

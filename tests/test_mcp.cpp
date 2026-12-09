@@ -199,6 +199,12 @@ TEST_CASE("Moving a part, hand-drawn copper and the outputs for manufacturing") 
     const json variant = call(server, "variant_set", {{"name", "basic"}, {"not_placed", {"R3"}}, {"values", {{"R3", "2k2"}}}});
     REQUIRE(variant["variants"] == 1);
     callExpectingToolError(server, "variant_set", {{"name", "wrong"}, {"not_placed", {"R99"}}});
+    // Another part number in the variant, and the variant shown in the windows.
+    const json numbered = call(server, "variant_set", {{"name", "basic"}, {"fields", {{"R2", {{"mpn", "RC0603-BASIC"}}}}}, {"show", true}});
+    REQUIRE(numbered["shown"] == true);
+    REQUIRE(numbered["not_placed"].size() == 1);  // what was not named stays
+    REQUIRE(call(server, "export_bom", {{"variant", "basic"}})["csv"].get<std::string>().find("RC0603-BASIC") != std::string::npos);
+    REQUIRE(call(server, "export_bom")["csv"].get<std::string>().find("RC0603-BASIC") == std::string::npos);
     REQUIRE(call(server, "variant_list")["variants"].size() == 1);
     const std::string basicBom = call(server, "export_bom", {{"variant", "basic"}})["csv"].get<std::string>();
     REQUIRE(basicBom.find("R3,2k2,R_Demo") != std::string::npos);
