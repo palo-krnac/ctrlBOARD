@@ -207,6 +207,33 @@ TEST_CASE("Parts in each other's room, silkscreen over pads and loose track ends
     REQUIRE(count(report, "silk_over_pad") == 1);
     REQUIRE(report.warnings() == 1);
     REQUIRE(report.errors() == 0);
+    // What is drawn on the board itself counts too: a line and a text over the pad of R2, not one beside it.
+    {
+        Board drawn = board;
+        drawn.footprints.pop_back();
+        REQUIRE(drc::check(drawn).clean());
+        const Point pad = padPosition(drawn.footprints[1], drawn.footprints[1].pads[0]);
+        FootprintGraphic line;
+        line.kind = FootprintGraphic::Kind::Line;
+        line.layer = DrawLayer::Silkscreen;
+        line.width = fromMm(0.15);
+        line.a = {pad.x - fromMm(2), pad.y};
+        line.b = {pad.x + fromMm(2), pad.y};
+        drawn.drawings.push_back(line);
+        REQUIRE(count(drc::check(drawn), "silk_over_pad") == 1);
+        drawn.drawings[0].a.y = drawn.drawings[0].b.y = pad.y - fromMm(3);
+        REQUIRE(count(drc::check(drawn), "silk_over_pad") == 0);
+        FootprintGraphic text;
+        text.kind = FootprintGraphic::Kind::Text;
+        text.layer = DrawLayer::Silkscreen;
+        text.text = "HHH";
+        text.size = fromMm(1);
+        text.a = pad;
+        drawn.drawings.push_back(text);
+        REQUIRE(count(drc::check(drawn), "silk_over_pad") == 1);
+        drawn.drawings[1].back = true;  // on the other side of the board: not over this pad
+        REQUIRE(count(drc::check(drawn), "silk_over_pad") == 0);
+    }
     // The weight of a kind of finding is set by the rules of the board.
     board.rules.severity["silk_over_pad"] = Severity::Error;
     REQUIRE(drc::check(board).errors() == 1);
