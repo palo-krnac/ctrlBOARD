@@ -100,6 +100,11 @@ private:
             while (m_at < m_text.size() && m_text[m_at] != '"') {
                 if (m_text[m_at] == '\\' && m_at + 1 < m_text.size()) {
                     ++m_at;
+                    if (m_text[m_at] == 'n') {  // a new line inside a text
+                        node.text += '\n';
+                        ++m_at;
+                        continue;
+                    }
                 }
                 node.text += m_text[m_at++];
             }
@@ -283,7 +288,14 @@ void readFootprintGraphics(const Node& root, Footprint& footprint) {
             graphic.size = fromMm(1.0);
             if (const Node* effects = item.child("effects")) {
                 if (const Node* font = effects->child("font")) {
-                    if (const Node* size = font->child("size")) graphic.size = fromMm(size->number(0));
+                    if (const Node* size = font->child("size")) {
+                        graphic.size = fromMm(size->number(0));
+                        // (size height width): letters narrower or wider than they are tall.
+                        const double tall = size->number(0), wide = size->number(1);
+                        // KiCad's letters differ in width and take about 0.85 of their nominal width on
+                        // average; the lettering here gives every letter the same room.
+                        if (tall > 0 && wide > 0) graphic.stretch = std::clamp(0.85 * wide / tall, 0.3, 3.0);
+                    }
                     if (const Node* thickness = font->child("thickness")) graphic.width = fromMm(thickness->number(0));
                 }
             }
@@ -1545,7 +1557,30 @@ void importKicadBoard(const std::string& text, Board& board, KicadProjectReport*
                 } else if (graphic.kind == FootprintGraphic::Kind::Polygon && !graphic.filled) {
                     for (std::size_t i = 0; i < graphic.points.size(); ++i) lay(graphic.points[i], graphic.points[(i + 1) % graphic.points.size()]);
                 } else {
-                    note("Filled shapes drawn in copper outside the footprints are left out; a copper pour takes their place.");
+                    // A filled shape in copper: a copper pour of its outline, of the net the shape names (or
+                    // of none). As any pour it keeps the clearance to other nets, so it may come out a
+                    // little smaller than drawn where it runs close to them.
+                    Zone pour;
+                    pour.layer = copperLayer;
+                    pour.net = netOf(item);
+                    pour.padConnection = Zone::PadConnection::Solid;
+                    pour.minWidth = fromMm(0.1);
+                    pour.keepIslands = true;  // it stands where it was drawn, joined to something or not
+                    if (graphic.kind == FootprintGraphic::Kind::Polygon) {
+                        pour.outline = graphic.points;
+                    } else if (graphic.kind == FootprintGraphic::Kind::Circle) {
+                        const double radius = static_cast<double>(graphic.radius) + static_cast<double>(graphic.width) / 2;
+                        for (int i = 0; i < 48; ++i) {
+                            const double angle = i * 3.14159265358979323846 / 24;
+                            pour.outline.push_back({graphic.a.x + static_cast<Coord>(std::llround(radius * std::cos(angle))),
+                                                    graphic.a.y + static_cast<Coord>(std::llround(radius * std::sin(angle)))});
+                        }
+                    }
+                    if (pour.outline.size() >= 3) {
+                        board.zones.push_back(pour);
+                        if (report) ++report->zones;
+                        note("Filled shapes drawn in copper outside the footprints became copper pours of their outline.");
+                    }
                 }
             }
         }
@@ -1592,14 +1627,14 @@ void importKicadBoard(const std::string& text, Board& board, KicadProjectReport*
                 pad.net = netOf(padNode);
                 const double onBoard = padAt->number(2);
                 pad.rotation = back ? part.rotation - onBoard : onBoard - part.rotation;
-                if (back) pad.offset.x = -pad.offset.x, pad.offset.y = -pad.offset.y;
+                if (back) pad.offset.x = -pad.offset.x;  // the file has it as it lies on the board; here a part on the back is mirrored left to right when placed
             }
             if (back) {
                 for (FootprintGraphic& graphic : part.graphics) {
                     graphic.back = !graphic.back;
-                    graphic.a = {-graphic.a.x, -graphic.a.y};
-                    graphic.b = {-graphic.b.x, -graphic.b.y};
-                    for (Point& p : graphic.points) p = {-p.x, -p.y};
+                    graphic.a = {-graphic.a.x, graphic.a.y};
+                    graphic.b = {-graphic.b.x, graphic.b.y};
+                    for (Point& p : graphic.points) p = {-p.x, p.y};
                 }
             }
             for (FootprintGraphic& graphic : part.graphics) {

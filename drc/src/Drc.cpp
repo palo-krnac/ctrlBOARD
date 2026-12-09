@@ -19,6 +19,8 @@ using core::Vec2;
 // Measured gaps are compared with a tolerance of one nanometre, the
 // resolution of the board, so a gap that is exactly the rule passes.
 constexpr double kTolerance = 1.0;
+// What a clearance may fall short by and still pass, in nanometres (0.005 mm, as in KiCad).
+constexpr double kClearanceSlack = 5000.0;
 
 std::string mm(double nanometres) {
     char buffer[32];
@@ -345,6 +347,12 @@ Report check(const core::Board& board) {
                 b.kind == CopperItem::Kind::Pad && a.index == b.index) {
                 continue;
             }
+            // Copper of no net drawn for its own sake (letters, a logo: tracks and pours without a net)
+            // is one drawing: its strokes touch one another and that is how it is meant.
+            if (a.net == 0 && b.net == 0 && a.kind != CopperItem::Kind::Pad && b.kind != CopperItem::Kind::Pad &&
+                a.kind != CopperItem::Kind::Via && b.kind != CopperItem::Kind::Via) {
+                continue;
+            }
             if (!a.sharesLayer(b) || !boxesNear(a.shape, b.shape, widest)) {
                 continue;
             }
@@ -352,6 +360,11 @@ Report check(const core::Board& board) {
             // Where the two are nearest decides which rules count: an area with its own has the say there.
             const double clearance = static_cast<double>(board.ruleAreas.empty() ? board.clearanceBetween(a.net, b.net)
                                                                                   : board.clearanceAt(a.net, b.net, between(a.shape, b.shape), a.layer >= 0 ? a.layer : b.layer));
+            // A gap short of the rule by up to 0.005 mm is rounding of the file it
+            // came from (coordinates kept to 0.0001 mm, arcs as chords), not a fault: KiCad allows the same.
+            if (gap + kClearanceSlack >= clearance && gap > kTolerance) {
+                continue;
+            }
             if (gap + kTolerance >= clearance) {
                 continue;
             }
@@ -619,6 +632,9 @@ Report check(const core::Board& board) {
     // Track ends that touch no other copper of their net.
     for (std::size_t t = 0; t < board.tracks.size(); ++t) {
         const core::Track& track = board.tracks[t];
+        if (track.net == 0) {
+            continue;  // copper of no net is a drawing (letters, a mark), not a connection that should lead somewhere
+        }
         for (Point end : {track.a, track.b}) {
             const Shape tip = Shape::circle(core::toVec(end), 0);
             bool held = false;

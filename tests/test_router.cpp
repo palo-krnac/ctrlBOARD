@@ -58,6 +58,26 @@ TEST_CASE("Two pads are joined by a straight track") {
     requireClean(board);
 }
 
+TEST_CASE("Pads off the grid are reached at 45 or 90 degrees") {
+    Board board;
+    board.setRectangularOutline(fromMm(30), fromMm(20));
+    // Pads that stand on no grid line, at different heights.
+    board.footprints = {test::chip("R1", 5.137, 6.283), test::chip("R2", 24.911, 13.619), test::chip("R3", 14.377, 16.441)};
+    test::connect(board, "A", "R1", "2");
+    test::connect(board, "A", "R2", "1");
+    test::connect(board, "B", "R1", "1");
+    test::connect(board, "B", "R3", "1");
+    const route::Result result = route::autoroute(board);
+    REQUIRE(result.failed == 0);
+    REQUIRE(board.tracks.size() >= 4);
+    for (const Track& track : board.tracks) {
+        const Coord dx = std::abs(track.b.x - track.a.x), dy = std::abs(track.b.y - track.a.y);
+        INFO("track " << toMm(track.a.x) << "," << toMm(track.a.y) << " -> " << toMm(track.b.x) << "," << toMm(track.b.y));
+        REQUIRE((dx == 0 || dy == 0 || dx == dy));
+    }
+    requireClean(board);
+}
+
 TEST_CASE("Nothing is added to a board that is already complete") {
     Board board;
     board.setRectangularOutline(fromMm(30), fromMm(20));

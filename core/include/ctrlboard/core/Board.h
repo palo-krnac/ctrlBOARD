@@ -70,6 +70,8 @@ struct FootprintGraphic {
     std::string text;           // "${REFERENCE}", "${VALUE}" or any text
     Coord size = 0;             // height of the text
     double rotation = 0;        // of the text, degrees
+    // Text: how wide its letters are against the width the lettering has by itself; 1 = as it is.
+    double stretch = 1;
     // Drawings of the board with the same number other than 0 are one thing: a dimension with its
     // arrows and its number. They are moved and deleted together.
     int group = 0;
@@ -152,6 +154,9 @@ struct Zone {
     PadConnection padConnection = PadConnection::Solid;
     Coord thermalGap = fromMm(0.3);    // between the pad and the copper around it
     Coord spokeWidth = fromMm(0.3);    // width of each of the four spokes
+    // Pieces of the fill that touch no copper of the net are dropped, unless the pour is a shape
+    // drawn in copper for its own sake (a logo, a shield land): then they are kept.
+    bool keepIslands = false;
     std::vector<std::pair<Point, Point>> fill;  // worked out, not edited by hand
 };
 

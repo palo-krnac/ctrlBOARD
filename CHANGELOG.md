@@ -4,6 +4,15 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ## Nevydané
 
+- Oprava importu KiCadu: súčiastky na spodnej strane dosky sa prevzali prevrátené zhora nadol, takže ich
+  plôšky ležali na cudzích spojoch (ukážka „video“: 86 skratov a 66 nespojených, teraz žiadne).
+- Kontrola pravidiel: písmená a značky nakreslené v medi bez siete sa už nehlásia ako skraty medzi sebou
+  ani ako voľné konce; odstup kratší o najviac 0,005 mm je zaokrúhlenie súboru, nie chyba (ako v KiCade).
+- Import KiCadu: text s viacerými riadkami (`\n`) a písmo užšie než vysoké sa preberú tak, ako sú.
+- Import KiCadu: vyplnený tvar nakreslený v medi mimo puzdier sa prevezme ako rozliata meď jeho obrysu
+  (predtým sa vynechal); taká meď ostáva, aj keď sa ničoho nedotýka (I-02).
+- Autorouter: k plôške, ktorá neleží na mriežke, príde spoj rovným a šikmým úsekom (45°/90°), nie pod
+  ľubovoľným uhlom (R-08, časť).
 - Doska → Otočenia pri osadzovaní: tabuľka opráv otočenia podľa púzdra sa upravuje v okne (V-03).
 - Značka: zapnutie názvov a čísel vývodov a odsadenie názvov od okraja tela sa nastavuje aj v editore
   knižnice; odsadenie sa preberá z KiCadu (S-02).

@@ -375,8 +375,20 @@ std::vector<std::pair<Point, Point>> placedTextStrokes(const PlacedGraphic& plac
     }
     // On the back the text reads right when the board is turned over: seen from the front it is
     // flipped, along the same line it is written on.
-    return textStrokes(placed.text, placed.points[0], placed.graphic->size > 0 ? placed.graphic->size : fromMm(1.0),
-                       placed.rotation, placed.back);
+    const Coord height = placed.graphic->size > 0 ? placed.graphic->size : fromMm(1.0);
+    const double stretch = placed.graphic->stretch;
+    if (stretch > 0 && std::abs(stretch - 1) > 1e-6) {
+        // Narrower or wider letters: laid out flat around the origin, squeezed along the line, then turned and put in place.
+        std::vector<std::pair<Point, Point>> strokes = textStrokes(placed.text, {0, 0}, height, 0, placed.back);
+        const double turn = placed.rotation * 3.14159265358979323846 / 180.0, c = std::cos(turn), s = std::sin(turn);
+        const auto put = [&](Point p) {
+            const double x = static_cast<double>(p.x) * stretch, y = static_cast<double>(p.y);
+            return Point{placed.points[0].x + static_cast<Coord>(std::llround(x * c - y * s)), placed.points[0].y + static_cast<Coord>(std::llround(x * s + y * c))};
+        };
+        for (auto& [from, to] : strokes) from = put(from), to = put(to);
+        return strokes;
+    }
+    return textStrokes(placed.text, placed.points[0], height, placed.rotation, placed.back);
 }
 
 const std::vector<RuleProfile>& ruleProfiles() {
