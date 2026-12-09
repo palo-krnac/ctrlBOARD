@@ -1,5 +1,6 @@
 #pragma once
 
+#include <functional>
 #include <string>
 #include <vector>
 
@@ -19,6 +20,10 @@ struct Options {
     int optimizePasses = 2;
     // Nets to route, by index. Empty = every net that is not complete.
     std::vector<int> nets;
+    // Called before each net is taken up, with the number of nets done and of all nets. When it
+    // returns false the router stops: what is routed stays, the rest is reported as not routed.
+    // It is called from the thread the router runs in.
+    std::function<bool(int done, int total)> progress;
 };
 
 struct NetResult {
@@ -35,6 +40,7 @@ struct Result {
     int failed = 0;
     int ripups = 0;
     double seconds = 0;
+    bool stopped = false;  // the progress call asked to stop
 };
 
 // Routes the open connections of the board. Tracks and vias that are already

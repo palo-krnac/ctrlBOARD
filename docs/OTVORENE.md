@@ -61,7 +61,6 @@ Stav k 9. 12. 2026.
 | R-09 | V | Autorouter: vyvedenie z BGA a jemných puzdier (fanout); únik z QFN 0,4 mm prekovmi mimo plôšok. |
 | R-11 | S | Autorouter: lepšie využiť vnútorné vrstvy pre signály tam, kde je rozliata meď. |
 | R-12 | S | Autorouter: rýchlosť – priebežná aktualizácia mriežky, viac vlákien. |
-| R-13 | S | Autorouter beží v hlavnom vlákne: okno počas neho nereaguje. Spustiť na pozadí s priebehom. |
 | R-14 | S | Voliteľne externý router cez súbory DSN/SES. |
 
 ## Kontrola pravidiel
@@ -121,7 +120,7 @@ Stav k 9. 12. 2026.
 | Značka | Veľ. | Čo treba |
 | --- | --- | --- |
 | O-01 | M | Overiť na Windows zmenu šírky bočných panelov. |
-| O-04 | M | Hotové predvoľby skratiek pre ľudí zvyknutých na iné programy. |
+| O-04 | M | Predvoľby skratiek: je KiCad; chýbajú Eagle a Altium. |
 | O-05 | S | Ďalšie jazyky (preložená je len slovenčina). |
 | O-06 | S | Inštalátory pre Linux a macOS (je len Windows). |
 | O-07 | S | Všetko z 8. 12. 2026 ručne preklikať myšou; overené je testami a snímkami okna. |
