@@ -10,6 +10,7 @@
 class QCheckBox;
 class QComboBox;
 class QDoubleSpinBox;
+class QFontComboBox;
 class QLabel;
 class QListWidget;
 class QSpinBox;
@@ -30,12 +31,21 @@ public:
 
     SettingsDialog(const Settings& settings, const std::vector<Command>& commands, QWidget* parent = nullptr);
 
+    // Opens the chapter with this number: 0 the mouse, 1 the keyboard, 2 appearance and language.
+    void showChapter(int chapter);
+
+signals:
+    // Another look was chosen: shown at once, kept only when the window is accepted.
+    void appearanceChosen(const QString& scheme, const QString& colours, const QString& font);
+
+public:
     // What was set, to be saved when the window is accepted.
     Settings settings() const;
 
 private:
     QWidget* mousePage();
     QWidget* keyboardPage();
+    QWidget* appearancePage();
     void checkShortcuts();
 
     Settings m_settings;
@@ -50,4 +60,8 @@ private:
     QCheckBox* m_zoomToCursor = nullptr;
     QTableWidget* m_keys = nullptr;
     QLabel* m_clash = nullptr;
+    QComboBox* m_scheme = nullptr;
+    QComboBox* m_colours = nullptr;
+    QFontComboBox* m_font = nullptr;
+    QComboBox* m_language = nullptr;
 };

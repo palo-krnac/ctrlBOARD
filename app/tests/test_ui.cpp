@@ -3,6 +3,7 @@
 
 #include <cmath>
 
+#include <QSignalSpy>
 #include <QInputDialog>
 #include <QTimer>
 #include <QFileInfo>
@@ -1289,7 +1290,23 @@ private slots:
         const std::vector<SettingsDialog::Command> commands = {{QStringLiteral("Rotate"), QStringLiteral("Rotate"), QKeySequence(Qt::Key_R)},
                                                               {QStringLiteral("Delete"), QStringLiteral("Delete"), QKeySequence(Qt::Key_Delete)}};
         SettingsDialog dialog(settings, commands);
-        QCOMPARE(dialog.findChild<QListWidget*>(QStringLiteral("chapters"))->count(), 2);
+        // Appearance and language are its third chapter; another look is told at once and kept on OK.
+        {
+            QSignalSpy looks(&dialog, &SettingsDialog::appearanceChosen);
+            dialog.showChapter(2);
+            QCOMPARE(dialog.findChild<QListWidget*>("chapters")->currentRow(), 2);
+            auto* scheme = dialog.findChild<QComboBox*>("scheme");
+            QVERIFY(scheme && scheme->count() >= 2);
+            const int other = scheme->currentIndex() == 0 ? 1 : 0;
+            scheme->setCurrentIndex(other);
+            emit scheme->activated(other);
+            QCOMPARE(looks.count(), 1);
+            QCOMPARE(dialog.settings().scheme, scheme->itemData(other).toString());
+            QVERIFY(dialog.findChild<QComboBox*>("language")->count() >= 2);
+            scheme->setCurrentIndex(scheme->findData(settings.scheme));
+            dialog.showChapter(0);
+        }
+        QCOMPARE(dialog.findChild<QListWidget*>(QStringLiteral("chapters"))->count(), 3);
         // Nothing touched: nothing to keep.
         QVERIFY(dialog.settings().shortcuts.empty());
         QVERIFY(dialog.settings().rotate == settings.rotate);

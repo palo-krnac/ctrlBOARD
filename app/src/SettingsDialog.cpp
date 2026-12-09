@@ -1,9 +1,16 @@
 #include "SettingsDialog.h"
 
+#include <algorithm>
+
+#include "Theme.h"
+#include "Translator.h"
+#include "ctrlboard/io/Style.h"
+
 #include <QCheckBox>
 #include <QComboBox>
 #include <QDialogButtonBox>
 #include <QDoubleSpinBox>
+#include <QFontComboBox>
 #include <QFormLayout>
 #include <QGroupBox>
 #include <QHBoxLayout>
@@ -36,12 +43,55 @@ SettingsDialog::SettingsDialog(const Settings& settings, const std::vector<Comma
     m_pages->addWidget(mousePage());
     m_chapters->addItem(tr("Keyboard Shortcuts"));
     m_pages->addWidget(keyboardPage());
+    m_chapters->addItem(tr("Appearance and Language"));
+    m_pages->addWidget(appearancePage());
     connect(m_chapters, &QListWidget::currentRowChanged, m_pages, &QStackedWidget::setCurrentIndex);
     m_chapters->setCurrentRow(0);
     auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, this);
     layout->addWidget(buttons);
     connect(buttons, &QDialogButtonBox::accepted, this, &QDialog::accept);
     connect(buttons, &QDialogButtonBox::rejected, this, &QDialog::reject);
+}
+
+void SettingsDialog::showChapter(int chapter) {
+    m_chapters->setCurrentRow(std::clamp(chapter, 0, m_chapters->count() - 1));
+}
+
+QWidget* SettingsDialog::appearancePage() {
+    auto* page = new QWidget(this);
+    auto* form = new QFormLayout(page);
+    m_scheme = new QComboBox(page);
+    m_scheme->setObjectName(QStringLiteral("scheme"));
+    for (const QString& id : Theme::schemeIds()) {
+        m_scheme->addItem(Theme::schemeName(id), id);
+    }
+    m_scheme->setCurrentIndex(std::max(0, m_scheme->findData(m_settings.scheme)));
+    m_colours = new QComboBox(page);
+    m_colours->setObjectName(QStringLiteral("drawingColours"));
+    for (const std::string& id : ctrlboard::io::drawingStyleIds()) {
+        m_colours->addItem(QString::fromStdString(ctrlboard::io::drawingStyle(id).name), QString::fromStdString(id));
+    }
+    m_colours->setCurrentIndex(std::max(0, m_colours->findData(m_settings.drawingColours)));
+    m_font = new QFontComboBox(page);
+    m_font->setEditable(true);
+    m_font->setCurrentText(m_settings.drawingFont);
+    m_language = new QComboBox(page);
+    m_language->setObjectName(QStringLiteral("language"));
+    m_language->addItem(tr("Language of the system"), QStringLiteral("auto"));
+    for (const QString& code : TableTranslator::available()) {
+        m_language->addItem(TableTranslator::nativeName(code), code);
+    }
+    m_language->setCurrentIndex(std::max(0, m_language->findData(m_settings.language)));
+    form->addRow(tr("Window colours"), m_scheme);
+    form->addRow(tr("Drawing colours"), m_colours);
+    form->addRow(tr("Drawing font"), m_font);
+    form->addRow(tr("Language"), m_language);
+    form->addRow(new QLabel(tr("The language changes when ctrlBOARD is started again."), page));
+    const auto chosen = [this] { emit appearanceChosen(m_scheme->currentData().toString(), m_colours->currentData().toString(), m_font->currentText()); };
+    connect(m_scheme, &QComboBox::activated, this, chosen);
+    connect(m_colours, &QComboBox::activated, this, chosen);
+    connect(m_font, &QFontComboBox::currentTextChanged, this, chosen);
+    return page;
 }
 
 QWidget* SettingsDialog::mousePage() {
@@ -190,6 +240,10 @@ Settings SettingsDialog::settings() const {
         bindings[i]->button = static_cast<Qt::MouseButton>(m_button[i]->currentData().toInt());
         bindings[i]->modifier = static_cast<Qt::KeyboardModifier>(m_modifier[i]->currentData().toInt());
     }
+    result.scheme = m_scheme->currentData().toString();
+    result.drawingColours = m_colours->currentData().toString();
+    result.drawingFont = m_font->currentText();
+    result.language = m_language->currentData().toString();
     result.rotateSpeed = m_rotateSpeed->value();
     result.wheelStep = m_wheelStep->value();
     result.invertWheel = m_invertWheel->isChecked();

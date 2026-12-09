@@ -4,6 +4,7 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ## Nevydané
 
+- Vzhľad a jazyk sú kapitolou okna Nastavenia; Zobraziť → Vzhľad ju otvorí (O-02).
 - 3D: dosku možno otočiť a pozrieť aj zospodu (T-01).
 - Výrobné súbory obsahujú netlist IPC-D-356 na elektrický test (`.ipc`) a všetko zbalené v jednom ZIP-e
   pre výrobcu (v okne vždy, cez MCP s `zip: true`) (V-05).
