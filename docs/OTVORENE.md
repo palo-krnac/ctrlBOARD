@@ -69,11 +69,10 @@ Stav k 9. 12. 2026.
 
 | Značka | Veľ. | Čo treba |
 | --- | --- | --- |
-| C-01 | M | Zoznam vylúčených nálezov (nález označený ako „v poriadku“ sa viac nehlási). |
 | C-02 | S | Kontrola dvorov presným obrysom (teraz obdĺžnik okolo dvora). |
 | C-03 | S | Kontrola masky a pasty (mostíky masky, pasta mimo plôšky). |
-| C-04 | M | Hotové profily pravidiel výrobcov dosiek (JLCPCB a ďalší). |
-| C-05 | M | Kontrola chýbajúcich MPN a ďalších polí kusovníka. |
+| C-04 | M | Profily výrobcov: sú JLCPCB a PCBWay (bezpečné hodnoty pre 1 oz meď); ďalší výrobcovia, hrubšia meď a profily podľa počtu vrstiev. |
+| C-05 | M | Kontrola kusovníka: okrem chýbajúceho MPN aj výrobca, dodávateľ a rovnaké MPN pri rôznych hodnotách. Kontrola MPN je predvolene vypnutá. |
 
 ## Knižnice
 
@@ -96,7 +95,7 @@ Stav k 9. 12. 2026.
 | V-03 | M | Osadzovanie: korekcia otočenia podľa puzdra, referenčné značky (fiducials). |
 | V-04 | S | Panel (viac dosiek na jednom prírezu); priamy formát pre vlastný softvér osadzovacieho automatu. |
 | V-05 | M | Netlist IPC-D-356 na elektrický test; ZIP pripravený pre výrobcu. |
-| V-06 | M | Nastaviteľné zväčšenie masky a zmenšenie pasty. |
+| V-06 | M | Zväčšenie masky a zmenšenie pasty sú v pravidlách dosky; chýba nastavenie pre jednotlivé púzdro a plôšku. |
 | V-07 | S | IPC-2581, ODB++, DXF. |
 | V-08 | S | Prehliadač Gerberov; kalkulačky (šírka spoja, impedancia). |
 

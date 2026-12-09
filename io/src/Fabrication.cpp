@@ -15,7 +15,6 @@ namespace {
 using namespace ctrlboard::core;
 
 // How much larger than the pad the opening in the solder mask is, on each side.
-constexpr Coord kMaskExpansion = 50'000;  // 0.05 mm
 // Width of the line that draws the board outline.
 constexpr Coord kOutlineWidth = 100'000;  // 0.1 mm
 
@@ -253,15 +252,15 @@ std::map<std::string, std::string> fabricationFiles(const Board& board, const st
                 if (!onThisSide) {
                     continue;
                 }
-                mask.pad(footprint, pad, kMaskExpansion);
-                if (surfaceMount) {
-                    paste.pad(footprint, pad, 0);
+                mask.pad(footprint, pad, board.rules.maskExpansion);
+                if (surfaceMount && 2 * board.rules.pasteShrink < std::min(pad.width, pad.height)) {
+                    paste.pad(footprint, pad, -board.rules.pasteShrink);
                 }
             }
         }
         if (!board.rules.viasCovered) {
             for (const Via& via : board.vias) {
-                mask.circle(via.position, via.diameter + 2 * kMaskExpansion);
+                mask.circle(via.position, via.diameter + 2 * board.rules.maskExpansion);
             }
         }
         files[name + (front ? "-F_Mask.gbr" : "-B_Mask.gbr")] = mask.text();

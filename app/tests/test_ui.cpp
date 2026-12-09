@@ -1538,6 +1538,42 @@ private slots:
         QCOMPARE(window.dockWidgetArea(layers), Qt::RightDockWidgetArea);
     }
 
+    void theLimitsOfABoardMakerFillTheRulesAndAFindingCanBeLeftOut() {
+        Board board = sample();
+        BoardSetup setup(board);
+        auto* profile = setup.findChild<QComboBox*>("profile");
+        QVERIFY(profile);
+        const int jlc = profile->findData("jlcpcb");
+        QVERIFY(jlc > 0);
+        profile->setCurrentIndex(jlc);
+        emit profile->activated(jlc);
+        QCOMPARE(setup.findChild<QDoubleSpinBox*>("clearance")->value(), 0.1);
+        QCOMPARE(setup.findChild<QDoubleSpinBox*>("edge_clearance")->value(), 0.2);
+        QCOMPARE(setup.findChild<QDoubleSpinBox*>("mask_expansion")->value(), 0.0);
+        setup.findChild<QDoubleSpinBox*>("paste_shrink")->setValue(0.03);
+        QString problem;
+        const Rules rules = setup.rules(&problem);
+        QVERIFY(problem.isEmpty());
+        QCOMPARE(rules.minAnnularRing, fromMm(0.15));
+        QCOMPARE(rules.pasteShrink, fromMm(0.03));
+
+        // In the window: a finding is marked as in order and the check leaves it out.
+        MainWindow window;
+        window.session().board = sample();
+        window.session().board.rules.severity["missing_mpn"] = Severity::Warning;
+        window.session().notify();
+        window.checkRules();
+        auto* problems = window.findChild<QListWidget*>();
+        QVERIFY(problems);
+        const int found = problems->count();
+        QVERIFY(found >= 1);
+        window.excludeFinding(0);
+        QCOMPARE(problems->count(), found - 1);
+        QCOMPARE(window.session().board.rules.excluded.size(), std::size_t{1});
+        QVERIFY(window.session().undo());
+        QVERIFY(window.session().board.rules.excluded.empty());
+    }
+
     void theRulesOfTheBoardAreSetInOnePlace() {
         Board board = sample();
         board.addNet("+24V");

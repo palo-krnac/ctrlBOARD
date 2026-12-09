@@ -184,11 +184,37 @@ struct Rules {
     Coord diffPairSkew = fromMm(0.5);
     // Vias are covered by the solder mask (tented). When false, the mask is opened over every via.
     bool viasCovered = true;
+    // The opening in the solder mask is larger than the pad by this much on every side; the opening
+    // in the paste stencil is smaller than the pad by pasteShrink on every side.
+    Coord maskExpansion = fromMm(0.05);
+    Coord pasteShrink = 0;
+    // Findings of the rule check that were looked at and are in order: not reported again. A finding
+    // is known by its kind and its place.
+    struct Excluded {
+        std::string type;
+        Point at;
+        bool operator==(const Excluded&) const = default;
+    };
+    std::vector<Excluded> excluded;
     std::vector<NetClass> classes;
     // Findings whose weight differs from the usual one, by the type of finding.
     std::map<std::string, Severity> severity;
     bool operator==(const Rules&) const = default;
 };
+
+// What a board maker makes without extra cost, as a set of rules to start a board from. The numbers
+// are on the safe side of what the maker publishes; see the text of each profile for where they are from.
+struct RuleProfile {
+    std::string id;    // "jlcpcb"
+    std::string name;  // "JLCPCB"
+    std::string note;  // where the numbers are from
+    Coord clearance, minTrackWidth, minViaDiameter, minViaDrill, minAnnularRing, minHole, holeToHole, holeClearance, edgeClearance, silkClearance;
+    Coord maskExpansion;
+};
+const std::vector<RuleProfile>& ruleProfiles();
+// Puts the limits of the profile into the rules. Widths and vias for new copper are raised to the
+// limits when they are below them; nothing else is touched. False when there is no such profile.
+bool applyRuleProfile(Rules& rules, const std::string& id);
 
 // True when `name` fits the pattern: '*' any run of letters, '?' one letter. Letter case does not count.
 bool matchesPattern(const std::string& name, const std::string& pattern);

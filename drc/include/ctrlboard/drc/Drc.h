@@ -21,6 +21,7 @@ struct Violation {
 struct Report {
     std::vector<Violation> violations;
     int unconnected = 0;  // missing connections (also listed as violations)
+    int excluded = 0;     // findings left out because the rules list them as looked at and in order
     bool clean() const { return violations.empty(); }
     int errors() const;
     int warnings() const;
