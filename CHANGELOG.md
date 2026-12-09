@@ -4,6 +4,10 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ## Nevydané
 
+- Slzy (teardrops) sa po pridaní držia samy: po každej zmene spojov, prekovov alebo súčiastok sa položia
+  nanovo, až kým ich neodstrániš (D-08).
+- Pravidlá dosky: „Prekovy zakryté nespájkovacou maskou“ (`vias_covered`); po vypnutí má maska otvor nad
+  každým prekovom (D-14).
 - Názvy a čísla vývodov značky sa dajú skryť (okno vlastností súčiastky → Texty); import z KiCadu preberá
   `pin_names hide` a `pin_numbers hide`, takže odpory a kondenzátory z KiCadu už nemajú čísla vývodov (S-02, časť).
 - Názov siete: „globálny“ sa dá zvoliť už pri vkladaní (S-06).

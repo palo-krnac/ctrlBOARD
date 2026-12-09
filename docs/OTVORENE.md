@@ -39,13 +39,11 @@ Stav k 8. 12. 2026.
 | D-05 | S | Kresby a texty dosky mimo puzdier kresliť a upravovať v okne (teraz sa dajú len doviezť). |
 | D-06 | M | Kontrola potlače cez plôšky nezahŕňa kresby dosky ani texty potlače. |
 | D-07 | M | Zakázané oblasti: kresliť myšou ako mnohouholník, mazať po jednej, zákaz aj pre súčiastky. |
-| D-08 | M | Slzy (teardrops) sa po zmene spojov neobnovia samy. |
 | D-09 | V | Skladba vrstiev (stackup), slepé, vnorené a mikro prekovy; prekov má jeden rozmer z pravidiel. |
 | D-10 | S | Oblasti s vlastnými pravidlami; vlastné pravidlá textom. |
 | D-11 | M | Skupiny; zamknutie spojov a prekovov (súčiastky sa zamknúť dajú). |
 | D-12 | S | Kóty v 2D na vrstvách dosky (kóty sú len v 3D). |
 | D-13 | S | Rozliata meď: hladký okraj výplne (teraz jemne zúbkovaný, skladá sa z vodorovných pásov). |
-| D-14 | M | Prekovy sú vo výrobných súboroch vždy zakryté maskou; nastaviteľné odkrytie. |
 | D-15 | M | Jednotky v okne: palce a mily popri milimetroch. |
 | D-16 | S | Automatické rozmiestnenie súčiastok; rozmiestnenie, ktoré necháva kanály pre spoje. |
 
