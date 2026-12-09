@@ -4,6 +4,10 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ## Nevydané
 
+- Editor knižnice: so zaškrtnutým „Myšou“ tlačidlá + Čiara, + Obdĺžnik, + Kruh kreslia priamo v obrázku
+  (dve kliknutia, na mriežke; Esc alebo pravé tlačidlo končí) – v puzdre aj v značke (K-01).
+- Samostatné 3D okno: klávesové skratky príkazov (R, B, Delete, L, E, F, Ctrl+G…) fungujú aj v ňom a
+  pracujú s tým, čo je vybrané tam (T-02).
 - Oprava importu KiCadu: súčiastky na spodnej strane dosky sa prevzali prevrátené zhora nadol, takže ich
   plôšky ležali na cudzích spojoch (ukážka „video“: 86 skratov a 66 nespojených, teraz žiadne).
 - Kontrola pravidiel: písmená a značky nakreslené v medi bez siete sa už nehlásia ako skraty medzi sebou

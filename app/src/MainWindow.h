@@ -93,6 +93,9 @@ private:
     void exportPdf();
     void addKeepout();
     bool onSchematic() const;
+    // The 3D view in its own window has the keys: the commands work on its selection.
+    bool in3dWindow() const;
+    BoardView* activeView() const;
     bool onLibrary() const;
     void placeSymbol();
     void askLabel(ctrlboard::core::Point at);
@@ -118,6 +121,7 @@ private:
     void attachPage(QWidget* page);
     void open3dWindow();
     BoardView* m_view3dWindow = nullptr;
+    bool m_3dHasKeys = false;  // the 3D window is the active one
     QWidget* m_boardPage = nullptr;
     QToolBar* m_boardBar = nullptr;
     QStringList netNamesOffered() const;

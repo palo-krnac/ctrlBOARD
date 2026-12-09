@@ -74,7 +74,7 @@ Stav k 9. 12. 2026.
 
 | Značka | Veľ. | Čo treba |
 | --- | --- | --- |
-| K-01 | S | Editor puzdier: kresliť myšou priamo v kresbe, upravovať rohy mnohouholníka. |
+| K-01 | S | Editor puzdier a značiek: čiara, obdĺžnik a kruh sa kreslia myšou; hotová kresba sa myšou nedá chytiť a posunúť (len v tabuľke), oblúk, mnohouholník a jeho rohy myšou nejdú. |
 | K-02 | M | Balík Würth Elektronik zostaviť znova: kresby puzdier, zaoblené plôšky, typy vývodov, jednotky. |
 | K-03 | M | Presun súčiastky medzi kategóriami ťahaním; náhľad 3D modelu priamo v editore knižnice. |
 | K-04 | S | Sprievodca puzdrami: je puzdro z rozmerov pre jeden rad, dva rady a štyri strany s plôškou pod telom; chýbajú hotové rady rozmerov podľa noriem (IPC-7351), BGA a púzdra s nerovnakými stranami (SOT-23-5, SOT-223). |
@@ -98,7 +98,7 @@ Stav k 9. 12. 2026.
 
 | Značka | Veľ. | Čo treba |
 | --- | --- | --- |
-| T-02 | M | Samostatné 3D okno: klávesové skratky príkazov. |
+| T-02 | M | Samostatné 3D okno: skratky príkazov (otočiť, prevrátiť, zmazať, zamknúť, zoskupiť, zobraziť všetko, vlastnosti) pracujú s výberom v ňom – overené testom s nasimulovaným prepnutím okien, na Windows treba vyskúšať naozaj. Nástroje (spoj, kreslenie) v 3D okne nie sú. |
 | T-03 | S | Export osadenej dosky do STEP (pre ctrl3D); obrys dosky a montážne otvory z ctrl3D. |
 | T-04 | S | Kóty, ktoré držia hodnotu aj pri ďalších zmenách; kóty k plôškam, otvorom a hranám modelu. |
 | T-05 | M | Krabička: veko a otvory v stenách. |
