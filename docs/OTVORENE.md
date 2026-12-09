@@ -76,7 +76,7 @@ Stav k 9. 12. 2026.
 | K-04 | S | Sprievodca puzdrami: jeden rad, dva rady (aj s vynechanými miestami a nerovnakými stranami), štyri strany s plôškou pod telom a mriežka BGA. Chýbajú hotové rady rozmerov podľa noriem (IPC-7351). |
 | K-05 | M | Rozmery plôšok základnej knižnice sú typické; overiť podľa datasheetov. |
 | K-06 | S | Inštalácia balíka knižníc priamo z programu (stiahnutie a rozbalenie). |
-| K-07 | M | Pribalené knižnice sa pri štarte čítajú celé (asi 3 sekundy); čítať až pri použití. |
+| K-07 | M | Knižnice sa pri štarte čítajú celé: pribalené za 0,3 s, veľký balík Würth (57 MB) za 1,1 s (z 2,3 s – súbor sa čítal dvakrát). Čítať až pri použití by chcelo index knižnice. |
 
 ## Výstupy
 

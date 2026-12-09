@@ -148,11 +148,14 @@ int Session::loadLibraries(const std::string& folder) {
         try {
             const std::string content = io::readTextFile(file.string());
             const std::string from = file.stem().string();
-            for (Footprint& footprint : io::readLibrary(content)) {
+            std::vector<Footprint> footprints;
+            std::vector<SymbolDef> symbolDefs;
+            io::readLibraryParts(content, footprints, symbolDefs);
+            for (Footprint& footprint : footprints) {
                 footprintLibrary[footprint.name] = from;
                 library[footprint.name] = std::move(footprint);
             }
-            for (SymbolDef& symbol : io::readLibrarySymbols(content)) {
+            for (SymbolDef& symbol : symbolDefs) {
                 symbolLibrary[symbol.name] = from;
                 symbols[symbol.name] = std::move(symbol);
             }
