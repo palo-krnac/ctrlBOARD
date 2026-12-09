@@ -741,6 +741,7 @@ void MainWindow::buildActions() {
     add(board, nullptr, "brd-teardrop", QT_TR_NOOP("Add Teardrops"), {}, [this] {
         m_session.checkpoint();
         const int ends = core::addTeardrops(m_session.board);
+        m_session.board.teardrops = true;  // they follow the tracks from now on
         if (!m_session.board.zones.empty()) {
             core::fillZones(m_session.board);
         }
@@ -750,6 +751,7 @@ void MainWindow::buildActions() {
     add(board, nullptr, "", QT_TR_NOOP("Remove Teardrops"), {}, [this] {
         m_session.checkpoint();
         core::removeTeardrops(m_session.board);
+        m_session.board.teardrops = false;
         if (!m_session.board.zones.empty()) {
             core::fillZones(m_session.board);
         }

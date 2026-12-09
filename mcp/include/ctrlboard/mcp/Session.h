@@ -71,8 +71,13 @@ struct Session {
     bool redo();
     // The sheet of the schematic that is being drawn on: sheets that repeat it follow it after every edit.
     std::vector<int> editedSheet;
+    // A board that keeps teardrops gets them laid anew when its tracks, vias or parts have changed
+    // since they were laid last. Called after every edit.
+    void refreshTeardrops();
+    std::size_t teardropsFor = 0;  // what the copper looked like when the teardrops were laid
     void notify() {
         core::repeatSheets(board.schematic, editedSheet);
+        refreshTeardrops();
         resolveModels();
         if (onChange) {
             onChange();

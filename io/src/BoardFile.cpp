@@ -779,6 +779,7 @@ std::string writeBoard(const Board& board) {
     if (!board.drawings.empty()) {
         j["drawings"] = graphicsJson(board.drawings);
     }
+    if (board.teardrops) j["teardrops"] = true;
     if (!board.variants.empty()) {
         j["variants"] = json::array();
         for (const Board::Variant& variant : board.variants) {
@@ -921,6 +922,7 @@ Board readBoard(const std::string& text) {
         if (j.contains("drawings")) {
             board.drawings = graphicsFrom(j["drawings"]);
         }
+        board.teardrops = j.value("teardrops", false);
         for (const json& entry : j.value("variants", json::array())) {
             Board::Variant variant;
             variant.name = entry.value("name", "");

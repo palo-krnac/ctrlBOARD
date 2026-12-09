@@ -39,7 +39,6 @@ Stav k 8. 12. 2026.
 | D-05 | S | Kresby a texty dosky mimo puzdier kresliť a upravovať v okne (teraz sa dajú len doviezť). |
 | D-06 | M | Kontrola potlače cez plôšky nezahŕňa kresby dosky ani texty potlače. |
 | D-07 | M | Zakázané oblasti: kresliť myšou ako mnohouholník, mazať po jednej, zákaz aj pre súčiastky. |
-| D-08 | M | Slzy (teardrops) sa po zmene spojov neobnovia samy. |
 | D-09 | V | Skladba vrstiev (stackup), slepé, vnorené a mikro prekovy; prekov má jeden rozmer z pravidiel. |
 | D-10 | S | Oblasti s vlastnými pravidlami; vlastné pravidlá textom. |
 | D-11 | M | Skupiny; zamknutie spojov a prekovov (súčiastky sa zamknúť dajú). |
