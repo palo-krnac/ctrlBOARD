@@ -798,6 +798,8 @@ std::string writeBoard(const Board& board) {
     if (board.rules.maskExpansion != fromMm(0.05)) j["rules"]["mask_expansion"] = board.rules.maskExpansion;
     if (board.rules.pasteShrink != 0) j["rules"]["paste_shrink"] = board.rules.pasteShrink;
     if (board.rules.stencilThickness != fromMm(0.12)) j["rules"]["stencil_thickness"] = board.rules.stencilThickness;
+    if (board.rules.pasteAreaRatio != 0.66) j["rules"]["paste_area_ratio"] = board.rules.pasteAreaRatio;
+    if (board.rules.pasteAspectRatio != 1.5) j["rules"]["paste_aspect_ratio"] = board.rules.pasteAspectRatio;
     if (board.rules.maskBridge != fromMm(0.1)) j["rules"]["mask_bridge"] = board.rules.maskBridge;
     if (std::any_of(board.rules.layerUse.begin(), board.rules.layerUse.end(), [](LayerUse use) { return use != LayerUse::Any; })) {
         j["rules"]["layer_use"] = json::array();
@@ -982,6 +984,8 @@ Board readBoard(const std::string& text) {
             rules.maskExpansion = r.value("mask_expansion", rules.maskExpansion);
             rules.pasteShrink = r.value("paste_shrink", Coord{0});
             rules.stencilThickness = r.value("stencil_thickness", rules.stencilThickness);
+            rules.pasteAreaRatio = r.value("paste_area_ratio", rules.pasteAreaRatio);
+            rules.pasteAspectRatio = r.value("paste_aspect_ratio", rules.pasteAspectRatio);
             rules.maskBridge = r.value("mask_bridge", rules.maskBridge);
             for (const json& entry : r.value("layer_use", json::array())) {
                 const std::string use = entry.is_string() ? entry.get<std::string>() : std::string();

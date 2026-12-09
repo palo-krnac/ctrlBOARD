@@ -4,6 +4,8 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ## Nevydané
 
+- Hranice kontroly pasty (pomer plôch 0,66 a šírka otvoru k hrúbke šablóny 1,5) sú v pravidlách dosky
+  a dajú sa zmeniť (Nastavenie dosky, MCP `rules_set`) (C-03).
 - Okno variantov osadenia má stĺpec pre ďalšie polia, ktoré sa vo variante líšia (`výrobca=…; lcsc=…`) (S-18, časť).
 - Súbor → Vytvoriť panel: obdĺžniková doska sa zopakuje v stĺpcoch a riadkoch do nového súboru, s okrajovými
   pásmi a čiarami V-cut na vrstve Dwgs.User; siete kópií dostanú za meno #2, #3…; MCP `board_panel` (V-04, časť).
