@@ -1,6 +1,7 @@
 #include "SettingsDialog.h"
 
 #include <algorithm>
+#include <map>
 
 #include "Theme.h"
 #include "Translator.h"
@@ -207,6 +208,32 @@ QWidget* SettingsDialog::keyboardPage() {
     auto* note = new QLabel(tr("Click a shortcut and press the new keys. Backspace leaves the command without one."), page);
     note->setWordWrap(true);
     column->addWidget(note);
+    // Keys as people know them from another program: put into the table, kept only on OK. Commands the
+    // preset does not name go back to the keys they came with.
+    auto* preset = new QComboBox(page);
+    preset->setObjectName(QStringLiteral("preset"));
+    preset->addItem(tr("Keys as in..."));
+    preset->addItem(QStringLiteral("KiCad"), QStringLiteral("kicad"));
+    connect(preset, &QComboBox::activated, this, [this, preset](int index) {
+        if (preset->itemData(index).toString() != QLatin1String("kicad")) return;
+        // KiCad: F flips a part to the other side, Home fits the view, Alt+3 opens the 3D view. The keys
+        // for tracks, wires, rotating, properties and the schematic tools are the same here as there.
+        const std::map<QString, QKeySequence> keys = {
+            {QStringLiteral("Flip / Mirror"), QKeySequence(Qt::Key_F)},
+            {QStringLiteral("Fit"), QKeySequence(Qt::Key_Home)},
+            {QStringLiteral("Properties..."), QKeySequence(Qt::Key_E)},
+            {QStringLiteral("Rotate"), QKeySequence(Qt::Key_R)},
+            {QStringLiteral("3D"), QKeySequence(Qt::ALT | Qt::Key_3)},
+            {QStringLiteral("Lock / Unlock"), QKeySequence(Qt::Key_L)},
+        };
+        for (int row = 0; row < m_keys->rowCount(); ++row) {
+            const Command& command = m_commands[static_cast<std::size_t>(row)];
+            const auto found = keys.find(command.id);
+            qobject_cast<QKeySequenceEdit*>(m_keys->cellWidget(row, 1))->setKeySequence(found != keys.end() ? found->second : command.usual);
+        }
+        checkShortcuts();
+    });
+    column->addWidget(preset, 0, Qt::AlignLeft);
     auto* back = new QPushButton(tr("All As They Came"), page);
     connect(back, &QPushButton::clicked, this, [this] {
         for (int row = 0; row < m_keys->rowCount(); ++row) {

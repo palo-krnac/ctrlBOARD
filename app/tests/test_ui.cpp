@@ -1290,6 +1290,19 @@ private slots:
         const std::vector<SettingsDialog::Command> commands = {{QStringLiteral("Rotate"), QStringLiteral("Rotate"), QKeySequence(Qt::Key_R)},
                                                               {QStringLiteral("Delete"), QStringLiteral("Delete"), QKeySequence(Qt::Key_Delete)}};
         SettingsDialog dialog(settings, commands);
+        // Keys as in KiCad: put into the table, kept on OK only; the rest goes back to what it came with.
+        {
+            SettingsDialog other(settings, {{"Flip / Mirror", "Flip / Mirror", QKeySequence(Qt::Key_B)}, {"Fit", "Fit", QKeySequence(Qt::Key_F)},
+                                            {"Rotate", "Rotate", QKeySequence(Qt::Key_R)}});
+            auto* preset = other.findChild<QComboBox*>("preset");
+            QVERIFY(preset);
+            emit preset->activated(1);
+            const Settings chosen = other.settings();
+            QCOMPARE(chosen.shortcuts.at("Flip / Mirror"), QKeySequence(Qt::Key_F));
+            QCOMPARE(chosen.shortcuts.at("Fit"), QKeySequence(Qt::Key_Home));
+            QVERIFY(!chosen.shortcuts.count("Rotate"));
+            QVERIFY(other.findChild<QLabel*>("clash")->text().isEmpty());
+        }
         // Appearance and language are its third chapter; another look is told at once and kept on OK.
         {
             QSignalSpy looks(&dialog, &SettingsDialog::appearanceChosen);
@@ -1531,6 +1544,22 @@ private slots:
         before.save();
         window.applySettings();
         QCOMPARE(bus->shortcut(), QKeySequence(Qt::SHIFT | Qt::Key_B));
+    }
+
+    void theAutorouterRunsBesideTheWindow() {
+        MainWindow window;
+        window.session().board = sample();
+        window.session().board.tracks.clear();
+        window.session().board.vias.clear();
+        window.session().notify();
+        QVERIFY(!ctrlboard::core::findAirwires(window.session().board).empty());
+        QAction* route = window.findChild<QAction*>("cmd:Autoroute");
+        QVERIFY(route);
+        route->trigger();  // comes back when the thread of the router is done
+        QVERIFY(ctrlboard::core::findAirwires(window.session().board).empty());
+        QVERIFY(!window.session().board.tracks.empty());
+        QVERIFY(window.session().undo());
+        QVERIFY(window.session().board.tracks.empty());
     }
 
     void theBoardHasItsToolsDownTheLeftSide() {

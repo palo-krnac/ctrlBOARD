@@ -126,10 +126,11 @@ public:
         m_budget = budget;
         std::deque<int> queue(signals.begin(), signals.end());
         std::map<int, std::string> failed;
+        m_total = static_cast<int>(signals.size());
         routeQueue(queue, failed, result);
 
         // Nets that failed get one more try: the board may have changed since.
-        for (auto it = failed.begin(); it != failed.end();) {
+        for (auto it = failed.begin(); it != failed.end() && !result.stopped;) {
             std::string reason;
             if (routeNet(it->first, false, reason)) {
                 it = failed.erase(it);
@@ -138,7 +139,9 @@ public:
             }
         }
 
-        optimize(signals, failed);
+        if (!result.stopped) {
+            optimize(signals, failed);
+        }
         routeZoneNets(failed, result);
 
         std::set<int> open;
@@ -172,10 +175,17 @@ public:
     }
 
 private:
+    int m_total = 0;  // nets in the queue at the start, for the progress call
+
     // Routes the nets in the queue. A net that finds no way is routed through
     // other nets' tracks; those nets are taken out and queued again.
     void routeQueue(std::deque<int>& queue, std::map<int, std::string>& failed, Result& result) {
         while (!queue.empty()) {
+            if (m_options.progress && !m_options.progress(std::max(0, m_total - static_cast<int>(queue.size())), m_total)) {
+                result.stopped = true;
+                for (int left : queue) failed[left] = "routing was stopped";
+                return;
+            }
             const int net = queue.front();
             queue.pop_front();
             std::string reason;
