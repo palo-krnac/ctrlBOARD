@@ -4,6 +4,7 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ## Nevydané
 
+- Zobraziť → Jednotky: poloha kurzora v milimetroch, miloch alebo palcoch (D-15, časť).
 - Zakázaná oblasť sa kreslí myšou roh po rohu (nový nástroj na doske), dá sa vybrať za hranu a zmazať
   samostatne (D-07, časť).
 - Spoj a prekov sa dajú zamknúť (klávesa zamknutia, okno vlastností, `locked` v `track_add` a `via_add`):
