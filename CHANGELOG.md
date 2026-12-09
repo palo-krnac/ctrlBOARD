@@ -4,6 +4,7 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ## Nevydané
 
+- Autorouter drží pri kladení prekovu pravidlo steny medzi otvormi voči všetkým otvorom na doske (R-10).
 - Skratky nástrojov schémy z ľavej lišty sa dajú zmeniť v nastaveniach (O-03).
 - Vzhľad a jazyk sú kapitolou okna Nastavenia; Zobraziť → Vzhľad ju otvorí (O-02).
 - 3D: dosku možno otočiť a pozrieť aj zospodu (T-01).
