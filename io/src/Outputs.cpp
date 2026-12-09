@@ -10,6 +10,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <map>
+#include <set>
 #include <sstream>
 #include <tuple>
 #include <vector>
@@ -1318,6 +1319,63 @@ std::string spiceNetlist(const core::Schematic& schematic, const std::string& ti
         out << extra << (extra.back() == '\n' ? "" : "\n");
     }
     out << ".end\n";
+    return out.str();
+}
+
+std::string boardDxf(const Board& board) {
+    std::ostringstream body;
+    std::set<std::string> layers;
+    const auto mm = [](Coord v) { return number(toMm(v)); };
+    const auto line = [&](const std::string& layer, Point a, Point b) {
+        layers.insert(layer);
+        body << "0\nLINE\n8\n" << layer << "\n10\n" << mm(a.x) << "\n20\n" << mm(a.y) << "\n11\n" << mm(b.x) << "\n21\n" << mm(b.y) << "\n";
+    };
+    const auto circle = [&](const std::string& layer, Point centre, Coord radius) {
+        layers.insert(layer);
+        body << "0\nCIRCLE\n8\n" << layer << "\n10\n" << mm(centre.x) << "\n20\n" << mm(centre.y) << "\n40\n" << mm(radius) << "\n";
+    };
+    const auto closed = [&](const std::string& layer, const std::vector<Point>& corners) {
+        for (std::size_t i = 0; i < corners.size(); ++i) line(layer, corners[i], corners[(i + 1) % corners.size()]);
+    };
+    if (board.outline.size() >= 3) closed("Edge.Cuts", board.outline);
+    for (const std::vector<Point>& cutout : board.cutouts) {
+        if (cutout.size() >= 3) closed("Edge.Cuts", cutout);
+    }
+    for (const Footprint& footprint : board.footprints) {
+        for (const Pad& pad : footprint.pads) {
+            if (pad.drill > 0) circle("Drill", padPosition(footprint, pad), pad.drill / 2);
+        }
+    }
+    for (const Via& via : board.vias) circle("Drill", via.position, via.drill / 2);
+    for (const PlacedGraphic& placed : placedGraphics(board)) {
+        const FootprintGraphic& graphic = *placed.graphic;
+        const std::string layer = drawLayerName(graphic.layer, placed.back);
+        switch (graphic.kind) {
+            case FootprintGraphic::Kind::Line:
+                if (placed.points.size() >= 2) line(layer, placed.points[0], placed.points[1]);
+                break;
+            case FootprintGraphic::Kind::Circle:
+                if (!placed.points.empty()) circle(layer, placed.points[0], graphic.radius);
+                break;
+            case FootprintGraphic::Kind::Polygon:
+                if (placed.points.size() >= 2) closed(layer, placed.points);
+                break;
+            case FootprintGraphic::Kind::Text:
+                // Written with the same strokes as on the board, so it looks the same in any program.
+                for (const auto& [from, to] : placedTextStrokes(placed)) line(layer, from, to);
+                break;
+        }
+    }
+    std::ostringstream out;
+    // The header says millimetres; the table names the layers so that a reader shows them apart.
+    out << "0\nSECTION\n2\nHEADER\n9\n$ACADVER\n1\nAC1009\n9\n$INSUNITS\n70\n4\n9\n$MEASUREMENT\n70\n1\n0\nENDSEC\n";
+    out << "0\nSECTION\n2\nTABLES\n0\nTABLE\n2\nLTYPE\n70\n1\n0\nLTYPE\n2\nCONTINUOUS\n70\n0\n3\nSolid line\n72\n65\n73\n0\n40\n0.0\n0\nENDTAB\n"
+        << "0\nTABLE\n2\nLAYER\n70\n" << layers.size() << "\n";
+    int colour = 1;
+    for (const std::string& layer : layers) {
+        out << "0\nLAYER\n2\n" << layer << "\n70\n0\n62\n" << (layer == "Edge.Cuts" ? 7 : 1 + colour++ % 6) << "\n6\nCONTINUOUS\n";
+    }
+    out << "0\nENDTAB\n0\nENDSEC\n0\nSECTION\n2\nENTITIES\n" << body.str() << "0\nENDSEC\n0\nEOF\n";
     return out.str();
 }
 

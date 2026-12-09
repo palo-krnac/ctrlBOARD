@@ -620,7 +620,8 @@ struct Server::Impl {
                       {"silk_clearance", toMm(r.silkClearance)}, {"courtyard_clearance", toMm(r.courtyardClearance)},
                       {"diff_pair_skew", toMm(r.diffPairSkew)}, {"vias_covered", r.viasCovered},
                       {"mask_expansion", toMm(r.maskExpansion)}, {"paste_shrink", toMm(r.pasteShrink)}, {"mask_bridge", toMm(r.maskBridge)},
-                      {"stencil_thickness", toMm(r.stencilThickness)}, {"excluded", r.excluded.size()}};
+                      {"stencil_thickness", toMm(r.stencilThickness)}, {"paste_area_ratio", r.pasteAreaRatio}, {"paste_aspect_ratio", r.pasteAspectRatio},
+                      {"excluded", r.excluded.size()}};
         if (std::any_of(r.layerUse.begin(), r.layerUse.end(), [](LayerUse use) { return use != LayerUse::Any; })) {
             rules["layer_use"] = json::object();
             for (int layer = 0; layer < board.copperLayers && layer < static_cast<int>(r.layerUse.size()); ++layer) {
@@ -748,6 +749,8 @@ struct Server::Impl {
              {"mask_bridge", num("Narrowest strip of solder mask the maker leaves between two pads; 0 = not checked. Default 0.1")},
              {"profile", str("Take the limits of a board maker first: jlcpcb, pcbway, aisler-hasl or aisler-enig. Values given beside it are set after.")},
              {"stencil_thickness", num("Thickness of the paste stencil the paste openings are checked against; 0 = not checked. Default 0.12")},
+             {"paste_area_ratio", num("Least area ratio of a paste opening (floor over walls). Default 0.66 (IPC-7525)")},
+             {"paste_aspect_ratio", num("Least width of a paste opening over the stencil thickness. Default 1.5")},
              {"layer_use", {{"type", "object"}, {"description", "What each copper layer is for when autorouting, by layer name: 'any', 'horizontal' (tracks left-right; the other way costs double), 'vertical', or 'power' (signals only when there is no other way). Example: {\"F.Cu\": \"horizontal\", \"B.Cu\": \"vertical\", \"In1.Cu\": \"power\"}"}}},
              {"checks", {{"type", "object"}, {"description", "Kind of finding to error, warning or ignore, for example {\"silk_over_pad\": \"ignore\"}"}}}},
             {}, true, [this](const json& args) {
@@ -784,6 +787,11 @@ struct Server::Impl {
                 set("paste_shrink", r.pasteShrink, true);
                 set("mask_bridge", r.maskBridge, true);
                 set("stencil_thickness", r.stencilThickness, true);
+                for (const auto& [key, value] : {std::pair<const char*, double*>{"paste_area_ratio", &r.pasteAreaRatio}, std::pair<const char*, double*>{"paste_aspect_ratio", &r.pasteAspectRatio}}) {
+                    if (!args.contains(key)) continue;
+                    if (number(args, key) <= 0 || number(args, key) > 10) throw ParamError(std::string("'") + key + "' must be more than 0 and 10 at most");
+                    *value = number(args, key);
+                }
                 if (args.contains("vias_covered") && args["vias_covered"].is_boolean()) r.viasCovered = args["vias_covered"].get<bool>();
                 if (args.contains("layer_use")) {
                     if (!args["layer_use"].is_object()) throw ParamError("'layer_use' must be an object of layer name and use");
@@ -1586,6 +1594,31 @@ struct Server::Impl {
                 return json{{"length", result.lengthMm}, {"bumps", result.bumps}};
             }});
 
+        add("nets_match_length", {"Bring a group of nets to one length: every net shorter than the longest of them (or than 'target') "
+                                  "gets a meander on its longest straight track that has room. For a bus of data lines, the lanes "
+                                  "of a memory, a clock and its data. Route the nets first; see net_lengths for what they are now.",
+            {{"nets", strings("Names of the nets of the group, two at least")},
+             {"target", num("Length all should have, in mm. Default: the longest of them.")},
+             {"tolerance", num("Nets this near to the length are left alone, in mm. Default 0.1.")},
+             {"amplitude", num("Greatest height of a bump in mm. Default 1.5.")},
+             {"corners", {{"type", "string"}, {"enum", {"square", "45"}}, {"description", "Corners of the bumps. Default 45."}}}},
+            {"nets"}, true, [this](const json& args) {
+                std::vector<int> nets;
+                for (const std::string& name : args["nets"].get<std::vector<std::string>>()) nets.push_back(netOf(name));
+                if (nets.size() < 2 && !args.contains("target")) throw ToolError("Name two nets at least, or give 'target'");
+                const route::MatchResult matched = route::matchLengths(board, nets, args.contains("tolerance") ? length(args, "tolerance") : fromMm(0.1),
+                                                                       args.contains("target") ? length(args, "target") : 0,
+                                                                       args.contains("amplitude") ? length(args, "amplitude") : fromMm(1.5),
+                                                                       text(args, "corners", "45") == "45");
+                json list = json::array();
+                for (const route::MatchResult::Net& net : matched.nets) {
+                    json entry = {{"net", board.nets[static_cast<std::size_t>(net.net)].name}, {"before", net.beforeMm}, {"length", net.lengthMm}, {"bumps", net.bumps}};
+                    if (!net.done) entry["failed"] = net.reason;
+                    list.push_back(entry);
+                }
+                return json{{"target", matched.targetMm}, {"tuned", matched.tuned}, {"failed", matched.failed}, {"nets", list}};
+            }});
+
         add("via_add", {"Place a via by hand. It joins all copper layers.",
             {{"net", str("Name of the net")}, {"x", num("X in mm")}, {"y", num("Y in mm")},
              {"locked", boolean("Lock it: it stays when the board is unrouted. Default false.")}},
@@ -2118,6 +2151,37 @@ struct Server::Impl {
             }
             return json{{"variants", list}};
         }});
+
+        add("board_panel", {"Write a panel of this board to a new board file: the board repeated in columns and rows, to be "
+                            "parted along V-cuts after assembly (lines on Dwgs.User). Only for a rectangular board. The board "
+                            "in the session stays as it is; open the panel file to check it and to export its fabrication files. "
+                            "The nets of every copy but the first get #2, #3... after their names.",
+            {{"path", str("File to write the panel to (.ctrlboard)")},
+             {"columns", num("Boards side by side. Default 2.")}, {"rows", num("Boards above each other. Default 2.")},
+             {"gap", num("Waste strip between the boards in mm. Default 0 (boards share the V-cut).")},
+             {"rail", num("Strip along the bottom and the top for the machines to hold, in mm. Default 5; 0 = none.")}},
+            {"path"}, false, [this](const json& args) {
+                PanelOptions options;
+                options.columns = static_cast<int>(number(args, "columns", 2));
+                options.rows = static_cast<int>(number(args, "rows", 2));
+                options.gap = fromMm(number(args, "gap", 0));
+                options.rail = fromMm(number(args, "rail", 5));
+                Board panel;
+                const PanelResult made = makePanel(board, options, panel);
+                if (!made.done) throw ToolError("No panel was made: " + made.reason);
+                try {
+                    io::saveBoard(panel, text(args, "path"));
+                } catch (const std::exception& error) {
+                    throw ToolError(error.what());
+                }
+                return json{{"path", text(args, "path")}, {"boards", made.boards}, {"width", toMm(made.width)}, {"height", toMm(made.height)}};
+            }});
+
+        add("export_dxf", {"The board for a mechanical CAD program as DXF (R12, millimetres): outline and cut-outs on layer "
+                           "Edge.Cuts, every drilled hole as a circle on layer Drill, and the drawings of the silkscreen, "
+                           "fabrication, courtyard and drawing layers on layers of those names. Returns the text, or writes a file.",
+            {{"path", str("File to write. Leave out to get the DXF text back.")}}, {}, false,
+            [this](const json& args) { return deliver(args, "dxf", io::boardDxf(board)); }});
 
         add("export_placement", {"Placement file for a pick-and-place machine. Format csv: reference, value, "
                                  "footprint, X, Y, rotation, side, both sides in one file. Format openpnp: the "

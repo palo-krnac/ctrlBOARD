@@ -56,6 +56,7 @@
 #include <QMenuBar>
 #include <QMessageBox>
 #include <QPushButton>
+#include <QRegularExpression>
 #include <QSpinBox>
 #include <QStatusBar>
 #include <QTabWidget>
@@ -97,11 +98,9 @@ using core::toMm;
 namespace {
 
 QDoubleSpinBox* lengthBox(double value, double low, double high, double step = 0.05) {
-    auto* box = new QDoubleSpinBox;
-    box->setDecimals(3);
+    auto* box = new LengthBox;
     box->setRange(low, high);
     box->setSingleStep(step);
-    box->setSuffix(QStringLiteral(" mm"));
     box->setValue(value);
     return box;
 }
@@ -522,6 +521,64 @@ void MainWindow::buildActions() {
     file->addSeparator();
     QAction* fabrication = add(file, nullptr, "file-export", QT_TR_NOOP("Fabrication Files..."), {}, [this] { exportFabrication(); });
     add(file, nullptr, "", QT_TR_NOOP("Export PDF..."), {}, [this] { exportPdf(); });
+    add(file, nullptr, "", QT_TR_NOOP("Make a Panel..."), {}, [this] {
+        QDialog dialog(this);
+        dialog.setObjectName(QStringLiteral("panel"));
+        dialog.setWindowTitle(tr("Make a Panel"));
+        auto* form = new QFormLayout(&dialog);
+        auto* columns = new QSpinBox(&dialog);
+        auto* rows = new QSpinBox(&dialog);
+        for (QSpinBox* count : {columns, rows}) {
+            count->setRange(1, 20);
+            count->setValue(2);
+        }
+        auto* gap = lengthBox(0, 0, 50, 0.5);
+        auto* rail = lengthBox(5, 0, 50, 0.5);
+        form->addRow(tr("Boards side by side"), columns);
+        form->addRow(tr("Boards above each other"), rows);
+        form->addRow(tr("Waste strip between the boards"), gap);
+        form->addRow(tr("Strip along the bottom and the top"), rail);
+        form->addRow(new QLabel(tr("The panel is written to a file of its own and this board stays as it is.\n"
+                                   "The boards are parted along V-cuts, drawn on the layer Dwgs.User."), &dialog));
+        auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
+        form->addRow(buttons);
+        connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
+        connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+        if (dialog.exec() != QDialog::Accepted) return;
+        core::PanelOptions options;
+        options.columns = columns->value();
+        options.rows = rows->value();
+        options.gap = fromMm(gap->value());
+        options.rail = fromMm(rail->value());
+        core::Board panel;
+        const core::PanelResult made = core::makePanel(m_session.board, options, panel);
+        if (!made.done) {
+            QMessageBox::warning(this, tr("Make a Panel"), QString::fromStdString(made.reason));
+            return;
+        }
+        const QString suggested = (m_path.isEmpty() ? QString::fromStdString(m_session.board.name) : QFileInfo(m_path).completeBaseName()) +
+                                  QStringLiteral("-panel-%1x%2.ctrlboard").arg(options.columns).arg(options.rows);
+        const QString path = QFileDialog::getSaveFileName(this, tr("Make a Panel"), suggested, tr("ctrlBOARD board (*.ctrlboard)"));
+        if (path.isEmpty()) return;
+        try {
+            io::saveBoard(panel, path.toStdString());
+            statusBar()->showMessage(tr("Panel of %1 boards, %2 x %3 mm, written: %4").arg(made.boards).arg(core::toMm(made.width), 0, 'f', 2)
+                                         .arg(core::toMm(made.height), 0, 'f', 2).arg(QDir::toNativeSeparators(path)), 12000);
+        } catch (const std::exception& error) {
+            QMessageBox::warning(this, tr("Make a Panel"), QString::fromUtf8(error.what()));
+        }
+    });
+    add(file, nullptr, "", QT_TR_NOOP("Export DXF..."), {}, [this] {
+        const QString suggested = m_path.isEmpty() ? QString::fromStdString(m_session.board.name) : QFileInfo(m_path).completeBaseName();
+        const QString path = QFileDialog::getSaveFileName(this, tr("Export DXF"), suggested + QStringLiteral(".dxf"), tr("DXF drawing (*.dxf)"));
+        if (path.isEmpty()) return;
+        try {
+            io::writeTextFile(path.toStdString(), io::boardDxf(m_session.board));
+            statusBar()->showMessage(tr("DXF written (outline, holes, drawings; millimetres): %1").arg(QDir::toNativeSeparators(path)), 8000);
+        } catch (const std::exception& error) {
+            QMessageBox::warning(this, tr("Export DXF"), QString::fromUtf8(error.what()));
+        }
+    });
     add(file, nullptr, "", QT_TR_NOOP("Export SPICE Netlist..."), {}, [this] {
         const QString suggested = m_path.isEmpty() ? QString::fromStdString(m_session.board.name) : QFileInfo(m_path).completeBaseName();
         const QString path = QFileDialog::getSaveFileName(this, tr("Export SPICE Netlist"), suggested + QStringLiteral(".cir"), tr("SPICE netlist (*.cir *.net *.sp)"));
@@ -656,12 +713,10 @@ void MainWindow::buildActions() {
             columns->setRange(1, 100);
             rows->setRange(1, 100);
             columns->setValue(2);
-            auto* dx = new QDoubleSpinBox(&dialog);
-            auto* dy = new QDoubleSpinBox(&dialog);
+            auto* dx = new LengthBox(&dialog);
+            auto* dy = new LengthBox(&dialog);
             for (QDoubleSpinBox* step : {dx, dy}) {
                 step->setRange(-500, 500);
-                step->setDecimals(3);
-                step->setSuffix(QStringLiteral(" mm"));
             }
             dx->setValue(2.54);
             dy->setValue(-2.54);
@@ -770,25 +825,29 @@ void MainWindow::buildActions() {
         auto* form = new QFormLayout(&dialog);
         auto* kind = new QComboBox(&dialog);
         kind->setObjectName(QStringLiteral("kind"));
-        kind->addItems({tr("Line"), tr("Frame"), tr("Circle"), tr("Dimension")});
+        kind->addItems({tr("Line"), tr("Frame"), tr("Circle"), tr("Dimension"), tr("Arc"), tr("Polygon")});
         auto* layer = new QComboBox(&dialog);
         layer->setObjectName(QStringLiteral("layer"));
         for (const BoardView::DrawRow& row : BoardView::drawRows()) layer->addItem(QString::fromStdString(core::drawLayerName(row.layer, row.back)));
         layer->setCurrentIndex(std::max(0, layer->findText(QStringLiteral("Dwgs.User"))));
+        auto* lineWidth = lengthBox(QSettings().value(QStringLiteral("board/drawWidth"), 0.15).toDouble(), 0.01, 20);
+        lineWidth->setObjectName(QStringLiteral("lineWidth"));
         form->addRow(tr("What"), kind);
         form->addRow(tr("Layer"), layer);
+        form->addRow(tr("Line width"), lineWidth);
         auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
         form->addRow(buttons);
         connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
         connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
         if (dialog.exec() != QDialog::Accepted) return;
+        QSettings().setValue(QStringLiteral("board/drawWidth"), lineWidth->value());
         core::DrawLayer drawLayer = core::DrawLayer::Drawings;
         bool back = false;
         core::parseDrawLayer(layer->currentText().toStdString(), drawLayer, back);
         showPage(m_boardPage);
         if (m_view->is3d()) m_view->set3d(false);
         m_view->setTool(BoardView::Tool::Select);
-        m_view->setDrawing(static_cast<BoardView::DrawKind>(kind->currentIndex()), drawLayer, back);
+        m_view->setDrawing(static_cast<BoardView::DrawKind>(kind->currentIndex()), drawLayer, back, fromMm(lineWidth->value()));
         m_view->setTool(BoardView::Tool::Draw);
         m_view->setFocus();
     });
@@ -814,11 +873,9 @@ void MainWindow::buildActions() {
         const double start[5] = {left, low, right, low, -3};  // the width of the board, under it
         form->addRow(tr("Layer"), layer);
         for (int i = 0; i < 5; ++i) {
-            values[i] = new QDoubleSpinBox(&dialog);
+            values[i] = new LengthBox(&dialog);
             values[i]->setObjectName(QString::fromLatin1(names[i]));
             values[i]->setRange(-1000, 1000);
-            values[i]->setDecimals(3);
-            values[i]->setSuffix(QStringLiteral(" mm"));
             values[i]->setValue(start[i]);
             form->addRow(labels[i], values[i]);
         }
@@ -850,6 +907,57 @@ void MainWindow::buildActions() {
         m_session.notify();
     });
     add(board, nullptr, "", QT_TR_NOOP("Tune Length of the Selected Track..."), {}, [this] { tuneSelectedTrack(); });
+    add(board, nullptr, "", QT_TR_NOOP("Match Lengths of Nets..."), {}, [this] {
+        QDialog dialog(this);
+        dialog.setObjectName(QStringLiteral("matchLengths"));
+        dialog.setWindowTitle(tr("Match Lengths of Nets"));
+        auto* form = new QFormLayout(&dialog);
+        auto* names = new QLineEdit(&dialog);
+        names->setObjectName(QStringLiteral("nets"));
+        names->setPlaceholderText(tr("for example D0, D1, D2 or DATA*"));
+        const int lit = m_view->highlightedNet();
+        if (lit > 0 && lit < static_cast<int>(m_session.board.nets.size())) names->setText(QString::fromStdString(m_session.board.nets[static_cast<std::size_t>(lit)].name));
+        auto* tolerance = lengthBox(0.1, 0, 50);
+        auto* amplitude = lengthBox(1.5, 0.2, 50);
+        auto* cut = new QCheckBox(tr("Corners at 45°"), &dialog);
+        cut->setChecked(true);
+        form->addRow(tr("Nets"), names);
+        form->addRow(tr("Left alone when this near"), tolerance);
+        form->addRow(tr("Greatest height of a bump"), amplitude);
+        form->addRow(cut);
+        form->addRow(new QLabel(tr("Every net shorter than the longest of them gets a meander\non its longest straight track that has room."), &dialog));
+        auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
+        form->addRow(buttons);
+        connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
+        connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+        if (dialog.exec() != QDialog::Accepted) return;
+        std::vector<int> nets;
+        const QStringList patterns = names->text().split(QRegularExpression(QStringLiteral("[,;\\s]+")), Qt::SkipEmptyParts);
+        for (std::size_t net = 1; net < m_session.board.nets.size(); ++net) {
+            for (const QString& pattern : patterns) {
+                if (core::matchesPattern(m_session.board.nets[net].name, pattern.toStdString())) {
+                    nets.push_back(static_cast<int>(net));
+                    break;
+                }
+            }
+        }
+        if (nets.size() < 2) {
+            statusBar()->showMessage(tr("Name two nets at least."), 6000);
+            return;
+        }
+        core::Board changed = m_session.board;
+        const route::MatchResult matched = route::matchLengths(changed, nets, fromMm(tolerance->value()), 0, fromMm(amplitude->value()), cut->isChecked());
+        if (matched.tuned > 0) {
+            m_session.checkpoint();
+            m_session.board = changed;
+            m_session.notify();
+        }
+        QString message = tr("Length %1 mm: %2 nets folded, %3 could not be.").arg(matched.targetMm, 0, 'f', 2).arg(matched.tuned).arg(matched.failed);
+        for (const route::MatchResult::Net& net : matched.nets) {
+            if (!net.done) message += QStringLiteral(" %1: %2.").arg(QString::fromStdString(m_session.board.nets[static_cast<std::size_t>(net.net)].name), QString::fromStdString(net.reason));
+        }
+        statusBar()->showMessage(message, 15000);
+    });
     add(board, nullptr, "", QT_TR_NOOP("Assembly Variants..."), {}, [this] { editVariants(); });
     add(board, nullptr, "", QT_TR_NOOP("Calculators..."), {}, [this] {
         if (auto* open = findChild<QDialog*>(QStringLiteral("calculators"))) {
@@ -1884,11 +1992,9 @@ void MainWindow::tuneSelectedTrack() {
         form->addRow(tr("Other half of the pair"), new QLabel(QStringLiteral("%1: %2 mm").arg(partner).arg(wanted, 0, 'f', 3), &dialog));
     }
     const auto spin = [&](const char* name, double value, double low, double high) {
-        auto* box = new QDoubleSpinBox(&dialog);
+        auto* box = new LengthBox(&dialog);
         box->setObjectName(QString::fromLatin1(name));
         box->setRange(low, high);
-        box->setDecimals(3);
-        box->setSuffix(QStringLiteral(" mm"));
         box->setValue(value);
         return box;
     };
@@ -2143,13 +2249,11 @@ void MainWindow::addPour() {
     pads->addItem(tr("Solid over the pads"));
     pads->addItem(tr("Thermal relief: four spokes"));
     pads->addItem(tr("Keeps away from the pads"));
-    auto* gap = new QDoubleSpinBox(&dialog);
-    auto* spoke = new QDoubleSpinBox(&dialog);
+    auto* gap = new LengthBox(&dialog);
+    auto* spoke = new LengthBox(&dialog);
     for (QDoubleSpinBox* box : {gap, spoke}) {
         box->setRange(0.1, 5.0);
-        box->setDecimals(2);
         box->setSingleStep(0.05);
-        box->setSuffix(QStringLiteral(" mm"));
         box->setValue(0.3);
         box->setEnabled(false);
     }
@@ -2227,11 +2331,9 @@ void MainWindow::editBoardDrawing(int index) {
     auto* text = new QLineEdit(QString::fromStdString(drawing.text), &dialog);
     text->setObjectName(QStringLiteral("text"));
     const auto number = [&](const char* name, core::Coord value, double low) {
-        auto* box = new QDoubleSpinBox(&dialog);
+        auto* box = new LengthBox(&dialog);
         box->setObjectName(QString::fromLatin1(name));
         box->setRange(low, 1000);
-        box->setDecimals(3);
-        box->setSuffix(QStringLiteral(" mm"));
         box->setValue(toMm(value));
         return box;
     };
@@ -2337,10 +2439,8 @@ void MainWindow::addKeepout() {
     QDoubleSpinBox* corner[4];
     const double start[4] = {0, 0, 5, 5};
     for (int i = 0; i < 4; ++i) {
-        corner[i] = new QDoubleSpinBox(&dialog);
+        corner[i] = new LengthBox(&dialog);
         corner[i]->setRange(-1000, 1000);
-        corner[i]->setDecimals(3);
-        corner[i]->setSuffix(QStringLiteral(" mm"));
         corner[i]->setValue(start[i]);
     }
     form->addRow(tr("Layer"), layer);
@@ -2627,8 +2727,9 @@ void MainWindow::editVariants() {
     outer->addLayout(top);
     auto* table = new QTableWidget(&dialog);
     table->setObjectName(QStringLiteral("parts"));
-    table->setColumnCount(5);
-    table->setHorizontalHeaderLabels({tr("Reference"), tr("Value"), tr("Placed"), tr("Value in this variant"), tr("Part number in this variant")});
+    table->setColumnCount(6);
+    table->setHorizontalHeaderLabels({tr("Reference"), tr("Value"), tr("Placed"), tr("Value in this variant"), tr("Part number in this variant"),
+                                      tr("Other fields (name=content; ...)")});
     table->horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch);
     table->verticalHeader()->setVisible(false);
     outer->addWidget(table, 1);
@@ -2660,13 +2761,19 @@ void MainWindow::editVariants() {
             if (table->item(row, 2)->checkState() != Qt::Checked) variant.notPlaced.insert(reference);
             const QString value = table->item(row, 3)->text().trimmed();
             if (!value.isEmpty() && value != table->item(row, 1)->text()) variant.values[reference] = value.toStdString();
-            // The part number of the variant; other fields a variant holds (set over MCP) are left as they are.
+            // The part number of the variant, and the other fields that differ in it: "manufacturer=TDK; lcsc=C1234".
+            std::map<std::string, std::string> fields;
             const QString number = table->item(row, 4)->text().trimmed();
-            if (!number.isEmpty()) {
-                variant.fields[reference]["mpn"] = number.toStdString();
-            } else if (variant.fields.count(reference)) {
-                variant.fields[reference].erase("mpn");
-                if (variant.fields[reference].empty()) variant.fields.erase(reference);
+            if (!number.isEmpty()) fields["mpn"] = number.toStdString();
+            for (const QString& entry : table->item(row, 5)->text().split(QLatin1Char(';'), Qt::SkipEmptyParts)) {
+                const qsizetype equals = entry.indexOf(QLatin1Char('='));
+                const QString name = equals > 0 ? entry.left(equals).trimmed() : QString();
+                if (!name.isEmpty() && name != QLatin1String("mpn")) fields[name.toStdString()] = entry.mid(equals + 1).trimmed().toStdString();
+            }
+            if (fields.empty()) {
+                variant.fields.erase(reference);
+            } else {
+                variant.fields[reference] = fields;
             }
         }
     };
@@ -2698,6 +2805,13 @@ void MainWindow::editVariants() {
             const auto fields = variant.fields.find(footprint.reference);
             const bool numbered = fields != variant.fields.end() && fields->second.count("mpn");
             table->setItem(row, 4, new QTableWidgetItem(numbered ? QString::fromStdString(fields->second.at("mpn")) : QString()));
+            QStringList others;
+            if (fields != variant.fields.end()) {
+                for (const auto& [name, content] : fields->second) {
+                    if (name != "mpn") others << QString::fromStdString(name) + QLatin1Char('=') + QString::fromStdString(content);
+                }
+            }
+            table->setItem(row, 5, new QTableWidgetItem(others.join(QStringLiteral("; "))));
         }
         filling = false;
     };

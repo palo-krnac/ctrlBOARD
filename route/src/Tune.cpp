@@ -106,4 +106,50 @@ TuneResult tuneLength(core::Board& board, int index, Coord target, Coord amplitu
     return result;
 }
 
+MatchResult matchLengths(core::Board& board, const std::vector<int>& nets, Coord tolerance, Coord target, Coord amplitude, bool cutCorners) {
+    MatchResult result;
+    double longest = static_cast<double>(target);
+    for (int net : nets) longest = std::max(longest, core::netLength(board, net));
+    result.targetMm = longest / 1e6;
+    for (int net : nets) {
+        MatchResult::Net entry;
+        entry.net = net;
+        const double before = core::netLength(board, net);
+        entry.beforeMm = entry.lengthMm = before / 1e6;
+        if (before <= 0) {
+            entry.reason = "the net has no tracks";
+            ++result.failed;
+        } else if (longest - before <= static_cast<double>(tolerance)) {
+            entry.done = true;
+        } else {
+            // Its straight tracks, the longest first: the first that has room for the meander takes it.
+            std::vector<std::pair<double, int>> tracks;
+            for (std::size_t i = 0; i < board.tracks.size(); ++i) {
+                const core::Track& track = board.tracks[i];
+                if (track.net != net || track.teardrop || track.locked) continue;
+                tracks.emplace_back(std::hypot(static_cast<double>(track.b.x - track.a.x), static_cast<double>(track.b.y - track.a.y)), static_cast<int>(i));
+            }
+            std::sort(tracks.begin(), tracks.end(), [](const auto& a, const auto& b) { return a.first > b.first; });
+            if (tracks.size() > 6) tracks.resize(6);
+            entry.reason = "the net has no track that may be folded";
+            for (const auto& [length, index] : tracks) {
+                core::Board tried = board;
+                const TuneResult tuned = tuneLength(tried, index, static_cast<Coord>(std::llround(longest)), amplitude, 0, cutCorners);
+                if (tuned.done) {
+                    board = std::move(tried);
+                    entry.done = true;
+                    entry.lengthMm = tuned.lengthMm;
+                    entry.bumps = tuned.bumps;
+                    entry.reason.clear();
+                    break;
+                }
+                entry.reason = tuned.reason;
+            }
+            entry.done ? ++result.tuned : ++result.failed;
+        }
+        result.nets.push_back(entry);
+    }
+    return result;
+}
+
 }  // namespace ctrlboard::route

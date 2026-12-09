@@ -26,7 +26,7 @@ Stav k 9. 12. 2026.
 | S-12 | M | Hľadanie na doske nájde súčiastky, siete a texty dosky; kresby bez textu a prekovy nie, nahradiť sa na doske nedá. Nahradenie v schéme nemení názov púzdra. |
 | S-13 | M | Prenos z dosky do schémy: premenovanie sa spozná len keď je jednoznačné (jediná súčiastka s tou hodnotou a púzdrom); pole zmazané na doske v schéme ostane. |
 | S-17 | V | Simulácia SPICE: spustiť simulátor (ngspice) z programu, priebehy, sondy, knižnica modelov. Zatiaľ je len export netlistu (overený testom, nie simulátorom). |
-| S-18 | M | Varianty osadenia: v okne variantov sa dá meniť len hodnota a MPN (ostatné polia cez MCP `variant_set fields`); zobrazený variant sa prepína len v okne variantov (jeho meno je v titulku okna). |
+| S-18 | M | Varianty osadenia: zobrazený variant sa prepína len v okne variantov (jeho meno je v titulku okna); chýba rýchly prepínač v lište. |
 
 ## Doska – kreslenie a úpravy
 
@@ -34,14 +34,14 @@ Stav k 9. 12. 2026.
 | --- | --- | --- |
 | D-01 | M | Plôška mnohouholník: rohy sa píšu v tabuľke editora knižnice, myšou sa ťahať nedajú; vlastný tvar z KiCadu zložený z viacerých prvkov sa prevezme ako jeho najväčší mnohouholník; vydutá plôška sa v 3D vyplní nepresne. |
 | D-04 | M | Výrez v doske: chýba v exporte STEP dosky; rohy nakresleného výrezu sa nedajú upravovať (len zmazať a nakresliť znova). |
-| D-05 | M | Kresby a texty dosky: oblúk a ľubovoľný mnohouholník myšou (je čiara, rám, kruh a kóta); hrúbka čiary sa volí až vo vlastnostiach; písmo iné než čiarové. |
+| D-05 | M | Kresby a texty dosky: myšou ide čiara, rám, kruh, kóta, oblúk (uloží sa ako skupina krátkych čiar) a mnohouholník, hrúbka čiary sa volí pred kreslením. Zostáva: písmo iné než čiarové, oblúk ako jeden prvok (so stredom a polomerom). |
 | D-06 | M | Kontrola textov púzdier cez plôšky (`silk_text_over_pad`) je predvolene vypnutá a berie čiary písma, nie hrúbku podľa výrobcu; texty sa samy neodsúvajú. |
 | D-07 | S | Zakázaná oblasť pre súčiastky sa pri ťahaní súčiastky do nej zvýrazní; rohy sa v okne vlastností zadávajú číslami, myšou sa ťahať nedajú. |
 | D-09 | V | Skladba vrstiev (stackup), slepé, vnorené a mikro prekovy; prekov má jeden rozmer z pravidiel. |
 | D-10 | S | Oblasti s vlastnými pravidlami: autorouter a rozliata meď dodržia širší odstup oblasti, užší nevyužijú; rohy sa po nakreslení nedajú upravovať; vlastné pravidlá textom. |
 | D-11 | M | Skupiny: sú pre súčiastky a pre kresby dosky; spoje, prekovy a oblasti do skupiny nejdú a skupina v skupine nie je. Zamknutý spoj sa v okne líši len farbou výberu. |
-| D-12 | M | Kóta na vrstve je skupina kresieb: hýbe a maže sa celá, ale nesleduje to, čo meria; pri kreslení sa nechytá na rohy plôšok a obrysu, len na mriežku. |
-| D-15 | M | Palce a mily: okná vlastností a pravidlá dosky ich už ukazujú; mriežka, okná kót, kresieb, rozliatej medi a editor knižnice sú stále v mm. |
+| D-12 | M | Kóta na vrstve je skupina kresieb: hýbe a maže sa celá a pri kreslení sa chytá na rohy obrysu, stredy a rohy plôšok a prekovy, ale nesleduje to, čo meria (po posune súčiastky ostane stará hodnota). |
+| D-15 | M | Palce a mily: okná vlastností, pravidlá dosky, okná kót, kresieb, rozliatej medi, krabičky a vzoru plôšok ich ukazujú; mriežka, tabuľky editora knižnice a tabuľky rohov sú stále v mm. |
 | D-16 | S | Automatické rozmiestnenie: konektory idú k okrajom, súčiastky smú byť otočené o 90° a presunuté na druhú stranu (voľby v ponuke Doska, MCP `rotate`, `both_sides`). Zostáva: neberie ohľad na kríženie spojov, otáča len o 90° a na doske PICO sa s lištami na okrajoch zmestí na hornú stranu len 21 z 88 súčiastok (s druhou stranou 58) – chce hustejšie ukladanie (menší kanál pri malých súčiastkach). |
 
 ## Router
@@ -52,7 +52,7 @@ Stav k 9. 12. 2026.
 | R-02 | S | Zúženie spoja pri plôške: autorouter vyjde z plôšky medzi tesnými susedmi najužším spojom z pravidiel; ručné ťahanie spoja to nevie a zúženie nemá vlastnú šírku ani dĺžku v pravidlách. |
 | R-03 | M | Interaktívny router: zmerať a zrýchliť na veľkej doske. |
 | R-04 | V | Diferenciálne páry: obe polovice viesť spolu jedným ťahom, kontrola medzery v páre. |
-| R-05 | S | Dorovnanie dĺžok: meander má rohy 45°; oblúky, meander cez viac úsekov a skupiny sietí rovnakej dĺžky chýbajú. |
+| R-05 | S | Dorovnanie dĺžok: meander má rohy 45° a skupina sietí sa dá zrovnať na najdlhšiu (Doska → Zrovnať dĺžky sietí, MCP `nets_match_length`). Chýbajú oblúky, meander cez viac úsekov a trvalé skupiny s kontrolou v pravidlách. |
 | R-06 | V | Riadená impedancia (šírka a medzera zo skladby vrstiev). |
 | R-07 | V | Autorouter: vyjednávané preťaženie naplno pre veľmi husté dosky. |
 | R-08 | S | Autorouter: spoj prichádza k plôške mimo mriežky už pod 45° alebo 90°; ostávajú drobné schodíky na ceste a zbytočné zalomenia tesne pri plôškach. |
@@ -65,7 +65,6 @@ Stav k 9. 12. 2026.
 
 | Značka | Veľ. | Čo treba |
 | --- | --- | --- |
-| C-03 | M | Kontrola pasty: pomer plôch je podľa tvaru plôšky a kontroluje sa aj pomer strán (`paste_aspect`) a pasta mimo plôšky (`paste_outside`, predvolene vypnutá). Zostáva: hranice 0,66 a 1,5 sú pevné, nedajú sa nastaviť v pravidlách. |
 | C-04 | M | Profily výrobcov: JLCPCB, PCBWay a AISLER (2 vrstvy HASL a ENIG) pre 35 µm meď; ďalší výrobcovia, hrubšia meď a profily podľa počtu vrstiev. |
 | C-05 | M | Kontroly kusovníka (MPN, výrobca, číslo u dodávateľa) sú predvolene vypnuté; neoveruje sa, či MPN u dodávateľa existuje. |
 
@@ -88,9 +87,9 @@ Stav k 9. 12. 2026.
 | V-01 | M | Kusovník: šablóna je len pre JLCPCB (BOM a CPL); ďalší výrobcovia a dodávatelia. XLSX má tučnú hlavičku, šírky stĺpcov a filter; čísla sú bez formátu (meny, jednotky). |
 | V-02 | S | Kusovník: ceny a dostupnosť od dodávateľov. |
 | V-03 | M | Tabuľka otočení podľa púzdra: hotové tabuľky pre JLCPCB a iných nie sú, riadky si píše používateľ. |
-| V-04 | S | Panel (viac dosiek na jednom prírezu); priamy formát pre vlastný softvér osadzovacieho automatu. |
+| V-04 | S | Panel: je pre obdĺžnikovú dosku s drážkami V-cut (Súbor → Vytvoriť panel, MCP `board_panel`), súčiastky si v kópiách nechávajú označenie. Chýba: panel s frézovanými mostíkmi (pre dosky iného tvaru), značky a otvory v okrajových pásoch, rôzne dosky na jednom paneli; priamy formát pre vlastný softvér osadzovacieho automatu. |
 | V-06 | M | Maska a pasta pre jednotlivú plôšku: 3D pohľad otvory masky nekreslí (maska je všade zelená až po plôšku); na plátne sú po zapnutí vrstiev F.Mask/F.Paste. |
-| V-07 | S | IPC-2581, ODB++, DXF. |
+| V-07 | S | IPC-2581, ODB++. DXF export je (obrys, výrezy, otvory, kresby; Súbor → Export DXF, MCP `export_dxf`) – overený len rozborom súboru, v CAD programe ho treba otvoriť; import DXF (obrys dosky z výkresu) chýba. |
 | V-08 | S | Kalkulačky: sú šírka spoja podľa prúdu (IPC-2221) a impedancia (microstrip, stripline, pár) v ponuke Doska. Zostáva: prehliadač Gerberov, prúd prekovu, koplanárne vedenie a prevzatie hrúbok zo zloženia dosky. |
 
 ## 3D

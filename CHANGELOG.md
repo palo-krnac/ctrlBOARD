@@ -4,6 +4,22 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ## Nevydané
 
+- Hranice kontroly pasty (pomer plôch 0,66 a šírka otvoru k hrúbke šablóny 1,5) sú v pravidlách dosky
+  a dajú sa zmeniť (Nastavenie dosky, MCP `rules_set`) (C-03).
+- Okno variantov osadenia má stĺpec pre ďalšie polia, ktoré sa vo variante líšia (`výrobca=…; lcsc=…`) (S-18, časť).
+- Súbor → Vytvoriť panel: obdĺžniková doska sa zopakuje v stĺpcoch a riadkoch do nového súboru, s okrajovými
+  pásmi a čiarami V-cut na vrstve Dwgs.User; siete kópií dostanú za meno #2, #3…; MCP `board_panel` (V-04, časť).
+- Kreslenie na vrstvu dosky: pribudol oblúk (začiatok, koniec, bod na oblúku) a mnohouholník (klik na
+  každý roh; uzavrie ho klik na prvý roh, Enter alebo dvojklik) a hrúbka čiary sa volí už pred kreslením (D-05, časť).
+- Doska → Zrovnať dĺžky sietí: skupina sietí (mená alebo vzor ako `DATA*`) sa dorovná na dĺžku najdlhšej
+  z nich meandrom na najdlhšom rovnom spoji, kde je miesto; MCP `nets_match_length` (R-05, časť).
+- Jednotky z Zobraziť → Jednotky (mm, mil, palce) platia aj v oknách kresieb a kót dosky, rozliatej medi,
+  krabičky, opakovania súčiastok a vzoru plôšok (D-15, časť).
+- Kóta na vrstve sa pri kreslení chytá na to, čo meria: roh obrysu a výrezu, stred a rohy plôšky, prekov
+  (do 8 pixelov od kurzora), inak na mriežku (D-12, časť).
+- Export DXF pre strojársky CAD (Súbor → Export DXF, MCP `export_dxf`): obrys a výrezy dosky, všetky
+  vŕtané otvory ako kružnice a kresby potlače, výrobnej vrstvy a obrysov súčiastok, každé na svojej vrstve,
+  v milimetroch (V-07, časť).
 - Text na doske a v púzdre môže začínať alebo končiť na svojom mieste (zarovnanie vľavo/vpravo) a byť
   písaný zrkadlovo; import KiCadu to preberá z `justify left/right/mirror` (I-03, časť).
 - Krabička má vlastné okno vlastností (vybrať a stlačiť E): veko a tabuľka otvorov – stena alebo veko,

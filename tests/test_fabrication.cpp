@@ -344,3 +344,41 @@ TEST_CASE("A KiCad netlist places new parts, updates the ones on the board and s
 
     REQUIRE_THROWS(io::readKicadNetlist("(footprint \"x\")"));
 }
+
+TEST_CASE("The board as DXF for a mechanical CAD program") {
+    Board board;
+    board.setRectangularOutline(fromMm(30), fromMm(20));
+    board.cutouts.push_back({{fromMm(5), fromMm(5)}, {fromMm(8), fromMm(5)}, {fromMm(8), fromMm(8)}});
+    Footprint part = test::chip("J1", 15, 10);
+    part.pads[0].type = PadType::ThroughHole;
+    part.pads[0].drill = fromMm(1);
+    FootprintGraphic box;
+    box.kind = FootprintGraphic::Kind::Circle;
+    box.layer = DrawLayer::Fabrication;
+    box.radius = fromMm(2);
+    part.graphics.push_back(box);
+    board.footprints.push_back(part);
+    board.vias.push_back({0, {fromMm(20), fromMm(15)}, fromMm(0.6), fromMm(0.3)});
+    FootprintGraphic note;
+    note.kind = FootprintGraphic::Kind::Text;
+    note.layer = DrawLayer::Silkscreen;
+    note.text = "A";
+    note.a = {fromMm(25), fromMm(3)};
+    board.drawings.push_back(note);
+    const std::string dxf = io::boardDxf(board);
+    const auto count = [&](const std::string& what) {
+        std::size_t found = 0;
+        for (std::size_t at = dxf.find(what); at != std::string::npos; at = dxf.find(what, at + 1)) ++found;
+        return found;
+    };
+    REQUIRE(dxf.rfind("0\nSECTION\n2\nHEADER\n", 0) == 0);
+    REQUIRE(dxf.size() > 5);
+    REQUIRE(dxf.compare(dxf.size() - 6, 6, "0\nEOF\n") == 0);
+    REQUIRE(count("0\nLINE\n8\nEdge.Cuts\n") == 7);  // four sides of the board, three of the cut-out
+    REQUIRE(count("0\nCIRCLE\n8\nDrill\n") == 2);    // the pad and the via
+    REQUIRE(dxf.find("0\nCIRCLE\n8\nDrill\n10\n20\n20\n15\n40\n0.15\n") != std::string::npos);
+    REQUIRE(count("0\nCIRCLE\n8\nF.Fab\n") == 1);
+    REQUIRE(count("0\nLINE\n8\nF.SilkS\n") >= 3);    // the letter A in strokes
+    REQUIRE(count("0\nLAYER\n2\n") == 4);
+    REQUIRE(dxf.find("$INSUNITS\n70\n4\n") != std::string::npos);
+}

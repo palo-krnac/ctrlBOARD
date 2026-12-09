@@ -348,6 +348,48 @@ private slots:
         QCOMPARE(board.drawings.size(), before + 4);
         QCOMPARE(board.drawings.back().a, board.drawings[board.drawings.size() - 2].b);
 
+        // An arc: start, end, a point it passes - a half circle from (2,22) to (6,22) by way of (4,24), in chords.
+        view.setTool(BoardView::Tool::Select);
+        view.setDrawing(BoardView::DrawKind::Arc, DrawLayer::Drawings, false, fromMm(0.3));
+        view.setTool(BoardView::Tool::Draw);
+        const std::size_t beforeArc = board.drawings.size();
+        QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at(view, 2, 22));
+        QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at(view, 6, 22));
+        QCOMPARE(board.drawings.size(), beforeArc);
+        QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at(view, 4, 24));
+        QVERIFY(board.drawings.size() >= beforeArc + 8);
+        QCOMPARE(board.drawings.back().width, fromMm(0.3));
+        QVERIFY(board.drawings.back().group != 0);  // the arc is one thing
+        Coord highest = 0;
+        for (std::size_t i = beforeArc; i < board.drawings.size(); ++i) {
+            const FootprintGraphic& chord = board.drawings[i];
+            highest = std::max({highest, chord.a.y, chord.b.y});
+            // Every end of a chord lies 2 mm from the middle (4, 22).
+            QVERIFY(std::abs(std::hypot(double(chord.a.x - fromMm(4)), double(chord.a.y - fromMm(22))) - 2e6) < 2e3);
+        }
+        QVERIFY(std::abs(highest - fromMm(24)) < fromMm(0.02));
+        // A polygon: a click for each corner, Enter closes it.
+        view.setTool(BoardView::Tool::Select);
+        view.setDrawing(BoardView::DrawKind::Polygon, DrawLayer::Drawings, false);
+        view.setTool(BoardView::Tool::Draw);
+        const std::size_t beforePolygon = board.drawings.size();
+        QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at(view, 10, 22));
+        QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at(view, 14, 22));
+        QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at(view, 14, 25));
+        QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at(view, 11, 26));
+        QCOMPARE(board.drawings.size(), beforePolygon);
+        QTest::keyClick(&view, Qt::Key_Return);
+        QCOMPARE(board.drawings.size(), beforePolygon + 1);
+        QCOMPARE(board.drawings.back().kind, FootprintGraphic::Kind::Polygon);
+        QCOMPARE(board.drawings.back().points.size(), std::size_t{4});
+        // Or a click on the first corner.
+        QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at(view, 20, 22));
+        QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at(view, 24, 22));
+        QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at(view, 22, 25));
+        QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at(view, 20, 22));
+        QCOMPARE(board.drawings.size(), beforePolygon + 2);
+        QCOMPARE(board.drawings.back().points.size(), std::size_t{3});
+
         // A dimension: two points and the place of its line; it is several drawings with a number.
         view.setTool(BoardView::Tool::Select);
         view.setDrawing(BoardView::DrawKind::Dimension, DrawLayer::Drawings, false);
@@ -2309,6 +2351,16 @@ private slots:
         QVERIFY(view);
         QCOMPARE(view->selection().kind, BoardView::Selection::Kind::Footprint);
         QCOMPARE(view->selection().index, 2);
+        // A dimension catches on the corner of a pad and of the outline near the cursor; far from all, on the grid.
+        {
+            const ctrlboard::core::Shape pad = ctrlboard::core::padShape(board.footprints[0], board.footprints[0].pads[0]);
+            const Point corner{static_cast<Coord>(std::llround(pad.min().x)), static_cast<Coord>(std::llround(pad.min().y))};
+            QCOMPARE(view->caught({corner.x - fromMm(0.03), corner.y - fromMm(0.02)}), corner);
+            QCOMPARE(view->caught({fromMm(40) - fromMm(0.02), fromMm(30) - fromMm(0.02)}), (Point{fromMm(40), fromMm(30)}));
+            const Point free = view->caught({fromMm(20.01), fromMm(25.02)});
+            QVERIFY(free != (Point{fromMm(20.01), fromMm(25.02)}));  // on the grid, not where the cursor was
+            QVERIFY(std::abs(free.x - fromMm(20)) < fromMm(3) && std::abs(free.y - fromMm(25)) < fromMm(3));
+        }
         // An area closed to parts knows the selected part that stands in it.
         ctrlboard::core::Keepout closed;
         closed.parts = true;
@@ -2476,6 +2528,7 @@ private slots:
             table->item(0, 2)->setCheckState(Qt::Unchecked);
             table->item(1, 3)->setText("47k");
             table->item(1, 4)->setText("RC0603FR-0747KL");
+            table->item(1, 5)->setText("manufacturer = Yageo; lcsc=C25819");
             dialog->findChild<QCheckBox*>("showVariant")->setChecked(true);
             dialog->accept();
         });
@@ -2489,6 +2542,8 @@ private slots:
         QVERIFY(!board.footprints[0].doNotPlace);
         // The part number of the variant, and the variant shown in the windows.
         QCOMPARE(QString::fromStdString(board.withVariant("basic").footprints[1].fields.at("mpn")), QString("RC0603FR-0747KL"));
+        QCOMPARE(QString::fromStdString(board.withVariant("basic").footprints[1].fields.at("manufacturer")), QString("Yageo"));
+        QCOMPARE(QString::fromStdString(board.withVariant("basic").footprints[1].fields.at("lcsc")), QString("C25819"));
         QVERIFY(!board.footprints[1].fields.count("mpn") || board.footprints[1].fields.at("mpn") != "RC0603FR-0747KL");
         QCOMPARE(QString::fromStdString(board.shownVariant), QString("basic"));
         QVERIFY(window.windowTitle().contains("basic"));

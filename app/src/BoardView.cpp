@@ -244,6 +244,8 @@ void BoardView::setTool(Tool tool) {
               : tool == Tool::Keepout   ? tr("Keepout area: click each corner; a double-click or Enter closes it, Backspace takes a corner back, Esc ends. "
                                              "It keeps copper out on every layer.")
               : tool == Tool::Draw && m_drawKind == DrawKind::Dimension ? tr("Dimension on a layer: click the two points to measure between, then where the dimension line goes. Esc ends.")
+              : tool == Tool::Draw && m_drawKind == DrawKind::Arc ? tr("Arc on a layer: click its start, its end, then a point it passes. Esc ends.")
+              : tool == Tool::Draw && m_drawKind == DrawKind::Polygon ? tr("Polygon on a layer: click each corner; a click on the first one, Enter or a double-click closes it, Backspace takes a corner back, Esc ends.")
               : tool == Tool::Draw && m_drawKind == DrawKind::Line ? tr("Line on a layer: click the start, then each corner; a double-click or Esc ends it.")
               : tool == Tool::Draw ? tr("Drawing on a layer: click the first point (a corner, or the middle of a circle), then the second. Esc ends.")
               : tool == Tool::Dimension ? tr("Dimension: click the first thing (a part, the enclosure or the board) near the edge to measure from. "
@@ -618,6 +620,37 @@ Point BoardView::snapped(Point point) const {
             static_cast<Coord>(std::llround(static_cast<double>(point.y) / step) * step)};
 }
 
+Point BoardView::caught(Point point) const {
+    const Board& board = m_session.board;
+    // Eight pixels of the window, in nanometres.
+    const double reach = m_scale > 0 ? 8.0 / m_scale * 1e6 : 0;
+    double nearest = reach;
+    Point best = snapped(point);
+    const auto offer = [&](Point candidate) {
+        const double away = std::hypot(static_cast<double>(candidate.x - point.x), static_cast<double>(candidate.y - point.y));
+        if (away < nearest) {
+            nearest = away;
+            best = candidate;
+        }
+    };
+    for (Point corner : board.outline) offer(corner);
+    for (const std::vector<Point>& cutout : board.cutouts) {
+        for (Point corner : cutout) offer(corner);
+    }
+    for (const ctrlboard::core::Via& via : board.vias) offer(via.position);
+    for (const Footprint& footprint : board.footprints) {
+        for (const Pad& pad : footprint.pads) {
+            offer(ctrlboard::core::padPosition(footprint, pad));
+            const Shape shape = padShape(footprint, pad);
+            const Vec2 low = shape.min(), high = shape.max();
+            for (const Vec2& corner : {Vec2{low.x, low.y}, Vec2{high.x, low.y}, Vec2{high.x, high.y}, Vec2{low.x, high.y}}) {
+                offer({static_cast<Coord>(std::llround(corner.x)), static_cast<Coord>(std::llround(corner.y))});
+            }
+        }
+    }
+    return best;
+}
+
 const std::vector<Coord>& BoardView::grids() {
     static const std::vector<Coord> list = {5'080'000, 2'540'000, 1'270'000, 1'000'000, 635'000, 500'000, 254'000, 250'000,
                                             127'000,   100'000,   50'000,    25'000,    10'000};
@@ -708,7 +741,8 @@ void BoardView::mousePressEvent(QMouseEvent* event) {
         return;
     }
     if (m_tool == Tool::Draw) {
-        drawClick(snapped(point));
+        // The two ends of a dimension catch on what is measured; its third point and other drawings keep to the grid.
+        drawClick(m_drawKind == DrawKind::Dimension && m_drawPoints.size() < 2 ? caught(point) : snapped(point));
         return;
     }
     const Selection under = hit(point);
@@ -907,6 +941,10 @@ void BoardView::mouseDoubleClickEvent(QMouseEvent* event) {
         return;
     }
     if (event->button() == Qt::LeftButton && m_tool == Tool::Draw) {
+        if (m_drawKind == DrawKind::Polygon) {
+            drawFinish();
+            return;
+        }
         m_drawPoints.clear();  // a double-click ends a broken line
         update();
         return;
@@ -927,8 +965,18 @@ void BoardView::drawClick(Point point) {
     if (!m_drawPoints.empty() && m_drawPoints.back() == point) {
         return;
     }
+    if (m_drawKind == DrawKind::Polygon) {
+        // A click on the first corner closes it.
+        if (m_drawPoints.size() >= 3 && point == m_drawPoints.front()) {
+            drawFinish();
+        } else {
+            m_drawPoints.push_back(point);
+            update();
+        }
+        return;
+    }
     m_drawPoints.push_back(point);
-    const std::size_t needed = m_drawKind == DrawKind::Dimension ? 3 : 2;
+    const std::size_t needed = m_drawKind == DrawKind::Dimension || m_drawKind == DrawKind::Arc ? 3 : 2;
     if (m_drawPoints.size() < needed) {
         update();
         return;
@@ -938,9 +986,38 @@ void BoardView::drawClick(Point point) {
     FootprintGraphic drawing;
     drawing.layer = m_drawLayer;
     drawing.back = m_drawBack;
-    drawing.width = fromMm(0.15);
+    drawing.width = m_drawWidth;
     const Point a = m_drawPoints[0], b = m_drawPoints[1];
-    if (m_drawKind == DrawKind::Line) {
+    if (m_drawKind == DrawKind::Arc) {
+        // The circle through the three points; the arc runs from the first to the second by way of the third.
+        const Point c = m_drawPoints[2];
+        const double ax = static_cast<double>(a.x), ay = static_cast<double>(a.y), bx = static_cast<double>(b.x), by = static_cast<double>(b.y);
+        const double cx = static_cast<double>(c.x), cy = static_cast<double>(c.y);
+        const double d = 2 * (ax * (by - cy) + bx * (cy - ay) + cx * (ay - by));
+        drawing.kind = FootprintGraphic::Kind::Line;
+        if (std::abs(d) < 1e3) {
+            drawing.a = a, drawing.b = b;  // the three lie on a line
+            made.push_back(drawing);
+        } else {
+            const double ux = ((ax * ax + ay * ay) * (by - cy) + (bx * bx + by * by) * (cy - ay) + (cx * cx + cy * cy) * (ay - by)) / d;
+            const double uy = ((ax * ax + ay * ay) * (cx - bx) + (bx * bx + by * by) * (ax - cx) + (cx * cx + cy * cy) * (bx - ax)) / d;
+            const double radius = std::hypot(ax - ux, ay - uy), pi = 3.14159265358979323846;
+            const double from = std::atan2(ay - uy, ax - ux), through = std::atan2(cy - uy, cx - ux), to = std::atan2(by - uy, bx - ux);
+            // Counter-clockwise from the start: does the way to the end pass the third point?
+            const auto ahead = [pi](double angle, double of) { double turn = std::fmod(angle - of, 2 * pi); return turn < 0 ? turn + 2 * pi : turn; };
+            double sweep = ahead(to, from);
+            if (ahead(through, from) > sweep) sweep -= 2 * pi;  // no: the other way round
+            const int steps = std::max(4, static_cast<int>(std::ceil(std::abs(sweep) / (pi / 18))));
+            Point previous = a;
+            for (int i = 1; i <= steps; ++i) {
+                const double angle = from + sweep * i / steps;
+                const Point next = i == steps ? b : Point{static_cast<Coord>(std::llround(ux + radius * std::cos(angle))), static_cast<Coord>(std::llround(uy + radius * std::sin(angle)))};
+                drawing.a = previous, drawing.b = next;
+                made.push_back(drawing);
+                previous = next;
+            }
+        }
+    } else if (m_drawKind == DrawKind::Line) {
         drawing.kind = FootprintGraphic::Kind::Line;
         drawing.a = a;
         drawing.b = b;
@@ -972,6 +1049,26 @@ void BoardView::drawClick(Point point) {
     // A line goes on from its end; everything else starts anew.
     m_drawPoints.clear();
     if (m_drawKind == DrawKind::Line) m_drawPoints.push_back(b);
+    update();
+}
+
+void BoardView::drawFinish() {
+    if (m_drawKind != DrawKind::Polygon) return;
+    if (m_drawPoints.size() >= 3) {
+        FootprintGraphic drawing;
+        drawing.kind = FootprintGraphic::Kind::Polygon;
+        drawing.layer = m_drawLayer;
+        drawing.back = m_drawBack;
+        drawing.width = m_drawWidth;
+        drawing.points = m_drawPoints;
+        m_session.checkpoint();
+        m_session.board.drawings.push_back(drawing);
+        m_selection = {Selection::Kind::Drawing, static_cast<int>(m_session.board.drawings.size()) - 1};
+        m_group.clear();
+        emit selectionChanged();
+        finishEdit();
+    }
+    m_drawPoints.clear();
     update();
 }
 
@@ -1007,6 +1104,15 @@ void BoardView::keepoutFinish() {
 void BoardView::keyPressEvent(QKeyEvent* event) {
     if (m_tool == Tool::Keepout && (event->key() == Qt::Key_Return || event->key() == Qt::Key_Enter)) {
         keepoutFinish();
+        return;
+    }
+    if (m_tool == Tool::Draw && m_drawKind == DrawKind::Polygon && (event->key() == Qt::Key_Return || event->key() == Qt::Key_Enter)) {
+        drawFinish();
+        return;
+    }
+    if (m_tool == Tool::Draw && m_drawKind == DrawKind::Polygon && event->key() == Qt::Key_Backspace && !m_drawPoints.empty()) {
+        m_drawPoints.pop_back();
+        update();
         return;
     }
     if (m_tool == Tool::Keepout && event->key() == Qt::Key_Backspace && !m_keepoutCorners.empty()) {
@@ -1492,7 +1598,7 @@ void BoardView::paintEvent(QPaintEvent*) {
         }
     }
     if (m_tool == Tool::Draw && !m_drawPoints.empty()) {
-        const QPointF first = mm(m_drawPoints[0]), now = mm(snapped(m_cursor));
+        const QPointF first = mm(m_drawPoints[0]), now = mm(m_drawKind == DrawKind::Dimension && m_drawPoints.size() < 2 ? caught(m_cursor) : snapped(m_cursor));
         painter.setPen(QPen(QColor(255, 255, 255, 200), 0, Qt::DashLine));
         painter.setBrush(Qt::NoBrush);
         if (m_drawKind == DrawKind::Rect) {
@@ -1500,6 +1606,11 @@ void BoardView::paintEvent(QPaintEvent*) {
         } else if (m_drawKind == DrawKind::Circle) {
             const double radius = std::hypot(now.x() - first.x(), now.y() - first.y());
             painter.drawEllipse(first, radius, radius);
+        } else if (m_drawKind == DrawKind::Polygon) {
+            QPolygonF corners;
+            for (Point p : m_drawPoints) corners << mm(p);
+            corners << now;
+            painter.drawPolyline(corners);
         } else if (m_drawPoints.size() >= 2) {
             painter.drawLine(first, mm(m_drawPoints[1]));
             painter.drawLine(mm(m_drawPoints[1]), now);
