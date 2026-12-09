@@ -253,6 +253,23 @@ TEST_CASE("Mask and paste openings of one part and one pad, the stencil and the 
     REQUIRE(count(drc::check(board), "paste_ratio") == 1);
     board.rules.stencilThickness = fromMm(0.07);  // 0.71
     REQUIRE(count(drc::check(board), "paste_ratio") == 0);
+    // The aspect ratio: an opening 0.14 mm wide in a stencil 0.12 mm thick is too narrow (1.17 < 1.5).
+    board.rules.stencilThickness = fromMm(0.12);
+    REQUIRE(count(drc::check(board), "paste_aspect") == 0);
+    board.footprints[1].pads[0].width = fromMm(0.18);
+    board.footprints[1].pads[0].height = fromMm(2);
+    REQUIRE(count(drc::check(board), "paste_aspect") == 1);
+    // A fully rounded opening 0.5 mm across in a stencil 0.2 mm thick: the area ratio of the circle, 0.625.
+    board.footprints[1].pads[0].width = board.footprints[1].pads[0].height = fromMm(0.54);
+    board.footprints[1].pads[0].shape = PadShape::RoundRect;
+    board.footprints[1].pads[0].cornerRatio = 0.5;
+    board.rules.stencilThickness = fromMm(0.2);
+    REQUIRE(count(drc::check(board), "paste_ratio") == 1);
+    // Paste beyond the pad is found when asked for.
+    board.rules.severity["paste_outside"] = Severity::Warning;
+    REQUIRE(count(drc::check(board), "paste_outside") == 0);
+    board.footprints[1].pads[0].pasteShrink = fromMm(-0.05);
+    REQUIRE(count(drc::check(board), "paste_outside") == 1);
     board.rules.stencilThickness = 0;
     REQUIRE(count(drc::check(board), "paste_ratio") == 0);
 
@@ -457,7 +474,7 @@ TEST_CASE("Parts in each other's room, silkscreen over pads and loose track ends
     REQUIRE(count(report, "dangling_track") == 1);
     board.tracks[0].b = {fromMm(9.2), fromMm(7)};
     REQUIRE(count(drc::check(board), "dangling_track") == 0);
-    REQUIRE(drc::checkTypes().size() == 25);
+    REQUIRE(drc::checkTypes().size() == 27);
 }
 
 TEST_CASE("A pad beside a hole of its own footprint is the footprint's matter") {
