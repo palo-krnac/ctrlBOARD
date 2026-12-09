@@ -767,5 +767,11 @@
  "Ungroup": "Zrušiť skupinu",
  "Select two or more footprints first (Shift adds, or draw a frame).": "Najprv vyberte dve alebo viac súčiastok (Shift pridáva, alebo nakreslite rám).",
  "%1 footprints are a group now.": "%1 súčiastok je teraz skupina.",
- "Pin names start inside the body by": "Názvy vývodov začínajú vnútri tela o"
+ "Pin names start inside the body by": "Názvy vývodov začínajú vnútri tela o",
+ "Placement Rotations...": "Otočenia pri osadzovaní...",
+ "Placement Rotations": "Otočenia pri osadzovaní",
+ "The reel of an assembler holds a part differently than its footprint is drawn. Each row turns every part of a footprint in the placement files; a name may end with * for all footprints that start so (SOT-23*).": "Súčiastka leží v páse osadzovača inak, než je nakreslené jej púzdro. Každý riadok otočí v osadzovacích súboroch všetky súčiastky daného púzdra; názov môže končiť * pre všetky púzdra, ktoré tak začínajú (SOT-23*).",
+ "Degrees": "Stupne",
+ "Add a Row": "Pridať riadok",
+ "Remove the Row": "Odobrať riadok"
 }

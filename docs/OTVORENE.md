@@ -88,7 +88,7 @@ Stav k 9. 12. 2026.
 | --- | --- | --- |
 | V-01 | M | Kusovník: šablóna je len pre JLCPCB (BOM a CPL); ďalší výrobcovia a dodávatelia; XLSX je bez formátovania (šírky stĺpcov, hlavička). |
 | V-02 | S | Kusovník: ceny a dostupnosť od dodávateľov. |
-| V-03 | M | Tabuľka otočení podľa púzdra sa zadáva len cez MCP (`placement_rotation`), okno na ňu chýba; hotové tabuľky pre JLCPCB a iných nie sú. |
+| V-03 | M | Tabuľka otočení podľa púzdra: hotové tabuľky pre JLCPCB a iných nie sú, riadky si píše používateľ. |
 | V-04 | S | Panel (viac dosiek na jednom prírezu); priamy formát pre vlastný softvér osadzovacieho automatu. |
 | V-06 | M | Maska a pasta pre jednotlivú plôšku sa nastavujú len cez MCP a v súbore (pre púzdro aj v okne vlastností); v editore knižnice chýbajú; 3D a plátno otvory masky nekreslia. |
 | V-07 | S | IPC-2581, ODB++, DXF. |
