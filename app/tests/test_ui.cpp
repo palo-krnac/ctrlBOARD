@@ -2303,6 +2303,15 @@ private slots:
         QVERIFY(view);
         QCOMPARE(view->selection().kind, BoardView::Selection::Kind::Footprint);
         QCOMPARE(view->selection().index, 2);
+        // An area closed to parts knows the selected part that stands in it.
+        ctrlboard::core::Keepout closed;
+        closed.parts = true;
+        closed.outline = {{fromMm(25), fromMm(12)}, {fromMm(32), fromMm(12)}, {fromMm(32), fromMm(18)}, {fromMm(25), fromMm(18)}};
+        board.keepouts.push_back(closed);
+        QCOMPARE(view->keepoutsUnderSelection().size(), std::size_t{1});  // R3 at 28, 15
+        view->select({BoardView::Selection::Kind::Footprint, 0});
+        QVERIFY(view->keepoutsUnderSelection().empty());
+        board.keepouts.clear();
         // A net is found by its name and a text written on the board by what it says.
         const int sense = board.addNet("VSENSE");
         board.footprints[0].pads[0].net = sense;

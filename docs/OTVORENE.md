@@ -36,7 +36,7 @@ Stav k 9. 12. 2026.
 | D-04 | M | Výrez v doske: chýba v exporte STEP dosky; rohy nakresleného výrezu sa nedajú upravovať (len zmazať a nakresliť znova). |
 | D-05 | M | Kresby a texty dosky: oblúk a ľubovoľný mnohouholník myšou (je čiara, rám, kruh a kóta); hrúbka čiary sa volí až vo vlastnostiach; písmo iné než čiarové. |
 | D-06 | M | Kontrola textov púzdier cez plôšky (`silk_text_over_pad`) je predvolene vypnutá a berie čiary písma, nie hrúbku podľa výrobcu; texty sa samy neodsúvajú. |
-| D-07 | M | Zakázaná oblasť pre súčiastky sa pri ťahaní súčiastky nezvýrazní (kontrola pravidiel a automatické rozmiestnenie ju poznajú); rohy sa v okne vlastností zadávajú číslami, myšou sa ťahať nedajú. |
+| D-07 | S | Zakázaná oblasť pre súčiastky sa pri ťahaní súčiastky do nej zvýrazní; rohy sa v okne vlastností zadávajú číslami, myšou sa ťahať nedajú. |
 | D-09 | V | Skladba vrstiev (stackup), slepé, vnorené a mikro prekovy; prekov má jeden rozmer z pravidiel. |
 | D-10 | S | Oblasti s vlastnými pravidlami: autorouter a rozliata meď dodržia širší odstup oblasti, užší nevyužijú; rohy sa po nakreslení nedajú upravovať; vlastné pravidlá textom. |
 | D-11 | M | Skupiny: sú pre súčiastky a pre kresby dosky; spoje, prekovy a oblasti do skupiny nejdú a skupina v skupine nie je. Zamknutý spoj sa v okne líši len farbou výberu. |

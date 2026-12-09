@@ -61,6 +61,8 @@ public:
     Selection pick3d(QPoint point);
     ctrlboard::io::Camera camera() const;
     void zoomTo(ctrlboard::core::Point point);
+    // The areas closed to parts that a selected footprint stands in; they light up while it is dragged.
+    std::vector<int> keepoutsUnderSelection() const;
 
     // How the mouse turns, slides and zooms the picture.
     void setNavigation(const Settings& settings);
