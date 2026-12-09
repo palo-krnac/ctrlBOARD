@@ -4,6 +4,8 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ## Nevydané
 
+- Autorouter: k plôške, ktorá neleží na mriežke, príde spoj rovným a šikmým úsekom (45°/90°), nie pod
+  ľubovoľným uhlom (R-08, časť).
 - Doska → Otočenia pri osadzovaní: tabuľka opráv otočenia podľa púzdra sa upravuje v okne (V-03).
 - Značka: zapnutie názvov a čísel vývodov a odsadenie názvov od okraja tela sa nastavuje aj v editore
   knižnice; odsadenie sa preberá z KiCadu (S-02).
