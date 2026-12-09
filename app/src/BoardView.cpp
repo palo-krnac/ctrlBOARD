@@ -434,6 +434,7 @@ void BoardView::boardChanged() {
                       : m_selection.kind == Selection::Kind::Part    ? static_cast<int>(board.parts.size())
                       : m_selection.kind == Selection::Kind::Dimension ? static_cast<int>(board.dimensions.size())
                       : m_selection.kind == Selection::Kind::Keepout ? static_cast<int>(board.keepouts.size())
+                      : m_selection.kind == Selection::Kind::Drawing ? static_cast<int>(board.drawings.size())
                                                                      : 0;
     m_sceneStale = m_frameStale = true;
     const std::size_t before = m_group.size();
@@ -504,6 +505,35 @@ BoardView::Selection BoardView::hit(Point point) const {
     for (std::size_t f = 0; f < board.footprints.size(); ++f) {
         if (padBox(board.footprints[f]).contains(QPointF(p.x, p.y))) {
             return {Selection::Kind::Footprint, static_cast<int>(f)};
+        }
+    }
+    // What is drawn on the board itself: a line, a circle or a polygon by its stroke, a text by its letters.
+    for (std::size_t d = 0; d < board.drawings.size(); ++d) {
+        const FootprintGraphic& drawing = board.drawings[d];
+        const double near = reach + static_cast<double>(drawing.width) / 2;
+        bool on = false;
+        if (drawing.kind == FootprintGraphic::Kind::Line) {
+            on = pointSegmentDistance(p, toVec(drawing.a), toVec(drawing.b)) <= near;
+        } else if (drawing.kind == FootprintGraphic::Kind::Circle) {
+            const double away = std::hypot(p.x - static_cast<double>(drawing.a.x), p.y - static_cast<double>(drawing.a.y));
+            on = drawing.filled ? away <= static_cast<double>(drawing.radius) + near : std::abs(away - static_cast<double>(drawing.radius)) <= near;
+        } else if (drawing.kind == FootprintGraphic::Kind::Polygon) {
+            for (std::size_t i = 0; i < drawing.points.size() && !on; ++i) {
+                on = pointSegmentDistance(p, toVec(drawing.points[i]), toVec(drawing.points[(i + 1) % drawing.points.size()])) <= near;
+            }
+        } else {
+            PlacedGraphic placed;
+            placed.graphic = &drawing;
+            placed.back = drawing.back;
+            placed.points = {drawing.a};
+            placed.rotation = drawing.rotation;
+            placed.text = drawing.text;
+            for (const auto& [from, to] : placedTextStrokes(placed)) {
+                on = on || pointSegmentDistance(p, toVec(from), toVec(to)) <= reach + static_cast<double>(drawing.size) / 4;
+            }
+        }
+        if (on) {
+            return {Selection::Kind::Drawing, static_cast<int>(d)};
         }
     }
     // A keepout area is taken by its edge, so that what lies inside it can still be picked.
@@ -675,6 +705,12 @@ void BoardView::mousePressEvent(QMouseEvent* event) {
     } else {
         select(under);
     }
+    if (m_selection.kind == Selection::Kind::Drawing) {
+        m_dragging = true;
+        m_dragMoved = false;
+        m_dragFrom = event->pos();
+        m_dragDrawing = m_session.board.drawings[m_selection.index];
+    }
     if (m_selection.kind == Selection::Kind::Footprint) {
         m_dragging = true;
         m_dragMoved = false;
@@ -703,6 +739,27 @@ void BoardView::mouseMoveEvent(QMouseEvent* event) {
         m_autoFit = false;
         m_centreX -= delta.x() / m_scale;
         m_centreY += delta.y() / m_scale;
+        update();
+        return;
+    }
+    if (m_dragging && m_selection.kind == Selection::Kind::Drawing && m_selection.index < static_cast<int>(m_session.board.drawings.size())) {
+        const QPoint delta = event->pos() - m_dragFrom;
+        if (!m_dragMoved && delta.manhattanLength() < 4) {
+            return;
+        }
+        if (!m_dragMoved) {
+            m_session.checkpoint();
+            m_dragMoved = true;
+        }
+        // Its first point snaps to the grid; the rest keeps its place relative to it.
+        const Point first = m_dragDrawing.kind == FootprintGraphic::Kind::Polygon && !m_dragDrawing.points.empty() ? m_dragDrawing.points.front() : m_dragDrawing.a;
+        const Point to = snapped({first.x + fromMm(delta.x() / m_scale), first.y - fromMm(delta.y() / m_scale)});
+        const Point shift{to.x - first.x, to.y - first.y};
+        FootprintGraphic moved = m_dragDrawing;
+        moved.a = {moved.a.x + shift.x, moved.a.y + shift.y};
+        moved.b = {moved.b.x + shift.x, moved.b.y + shift.y};
+        for (Point& corner : moved.points) corner = {corner.x + shift.x, corner.y + shift.y};
+        m_session.board.drawings[m_selection.index] = moved;
         update();
         return;
     }
@@ -907,6 +964,8 @@ void BoardView::deleteSelected() {
                 board.footprints.erase(board.footprints.begin() + index);
             }
         }
+    } else if (m_selection.kind == Selection::Kind::Drawing) {
+        board.drawings.erase(board.drawings.begin() + m_selection.index);
     } else if (m_selection.kind == Selection::Kind::Keepout) {
         board.keepouts.erase(board.keepouts.begin() + m_selection.index);
         if (!board.zones.empty()) {
@@ -1217,6 +1276,24 @@ void BoardView::paintEvent(QPaintEvent*) {
         painter.setPen(QPen(QColor(255, 255, 255, 220), 0, Qt::SolidLine));
         painter.setBrush(Qt::NoBrush);
         painter.drawPolygon(area);
+    }
+    // The selected drawing of the board: its points marked.
+    if (m_selection.kind == Selection::Kind::Drawing && m_selection.index < static_cast<int>(board.drawings.size())) {
+        const FootprintGraphic& drawing = board.drawings[m_selection.index];
+        painter.setPen(QPen(QColor(255, 255, 255, 220), 0, Qt::DashLine));
+        painter.setBrush(Qt::NoBrush);
+        if (drawing.kind == FootprintGraphic::Kind::Line) {
+            painter.drawLine(mm(drawing.a), mm(drawing.b));
+        } else if (drawing.kind == FootprintGraphic::Kind::Circle) {
+            painter.drawEllipse(mm(drawing.a), toMm(drawing.radius), toMm(drawing.radius));
+        } else if (drawing.kind == FootprintGraphic::Kind::Polygon) {
+            QPolygonF outline;
+            for (Point p : drawing.points) outline << mm(p);
+            painter.drawPolygon(outline);
+        } else {
+            const double half = toMm(drawing.size);
+            painter.drawRect(QRectF(mm(drawing.a) - QPointF(half, half), QSizeF(2 * half, 2 * half)));
+        }
     }
     if (m_tool == Tool::Keepout && !m_keepoutCorners.empty()) {
         QPolygonF line;

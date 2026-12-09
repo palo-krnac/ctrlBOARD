@@ -213,6 +213,61 @@ private slots:
         QCOMPARE(view.selectedFootprints().size(), std::size_t(3));
     }
 
+    void textsAndDrawingsOfTheBoardAreAddedMovedAndEdited() {
+        MainWindow window;
+        window.session().board = sample();
+        window.session().notify();
+        window.resize(1300, 850);
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        Board& board = window.session().board;
+        QAction* action = window.findChild<QAction*>("cmd:Add Text or Drawing...");
+        QVERIFY(action);
+        // A line from (12, 3) to (18, 3) on a user layer.
+        QTimer::singleShot(0, &window, [&] {
+            auto* dialog = window.findChild<QDialog*>("boardDrawing");
+            QVERIFY(dialog);
+            dialog->findChild<QComboBox*>("kind")->setCurrentIndex(1);
+            auto* layer = dialog->findChild<QComboBox*>("layer");
+            layer->setCurrentIndex(layer->findText("Dwgs.User"));
+            dialog->findChild<QDoubleSpinBox*>("x1")->setValue(12);
+            dialog->findChild<QDoubleSpinBox*>("y1")->setValue(3);
+            dialog->findChild<QDoubleSpinBox*>("x2")->setValue(18);
+            dialog->findChild<QDoubleSpinBox*>("y2")->setValue(3);
+            dialog->accept();
+        });
+        action->trigger();
+        QCOMPARE(board.drawings.size(), std::size_t{1});
+        QCOMPARE(board.drawings[0].kind, FootprintGraphic::Kind::Line);
+        QCOMPARE(board.drawings[0].layer, DrawLayer::Drawings);
+        // It is picked by its stroke, dragged 2 mm up, and deleted.
+        auto* view = window.findChild<BoardView*>();
+        view->select({});
+        QTest::mouseClick(view, Qt::LeftButton, Qt::NoModifier, at(*view, 15, 3));
+        QCOMPARE(view->selection().kind, BoardView::Selection::Kind::Drawing);
+        const QPoint from = at(*view, 15, 3), to = at(*view, 15, 5);
+        QTest::mousePress(view, Qt::LeftButton, Qt::NoModifier, from);
+        QTest::mouseMove(view, (from + to) / 2);
+        QTest::mouseMove(view, to);
+        QTest::mouseRelease(view, Qt::LeftButton, Qt::NoModifier, to);
+        QCOMPARE(board.drawings[0].a.y, fromMm(5));
+        QCOMPARE(board.drawings[0].b, (Point{fromMm(18), fromMm(5)}));
+        // Its window changes it: the end goes to (20, 5).
+        QTimer::singleShot(0, &window, [&] {
+            auto* dialog = window.findChild<QDialog*>("boardDrawing");
+            QVERIFY(dialog);
+            QVERIFY(!dialog->findChild<QComboBox*>("kind")->isEnabled());
+            dialog->findChild<QDoubleSpinBox*>("x2")->setValue(20);
+            dialog->accept();
+        });
+        window.editBoardDrawing(0);
+        QCOMPARE(board.drawings[0].b.x, fromMm(20));
+        view->deleteSelected();
+        QVERIFY(board.drawings.empty());
+        QVERIFY(window.session().undo());
+        QCOMPARE(board.drawings.size(), std::size_t{1});
+    }
+
     void aKeepoutAreaIsDrawnCornerByCornerAndDeletedOnItsOwn() {
         ctrlboard::mcp::Session session;
         session.board = sample();

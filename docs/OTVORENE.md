@@ -35,7 +35,7 @@ Stav k 9. 12. 2026.
 | D-01 | M | Plôška mnohouholník: rohy sa dajú zadať cez MCP a import, v editore knižnice sa nedajú upravovať myšou ani v tabuľke; vlastný tvar z KiCadu zložený z viacerých prvkov sa prevezme ako jeho najväčší mnohouholník; vydutá plôška sa v 3D vyplní nepresne. |
 | D-02 | M | Zaoblený obdĺžnik otočený inak než o násobok 90° sa počíta ako ovál okolo neho (širší najviac o pätinu kratšej strany); obyčajný obdĺžnik je už presný. |
 | D-04 | M | Výrezy v doske: kresliť a mazať ich myšou v okne (zatiaľ `cutout_add`/`cutout_remove` a import); výrez v exporte STEP dosky. |
-| D-05 | S | Kresby a texty dosky mimo puzdier kresliť a upravovať v okne (teraz sa dajú len doviezť). |
+| D-05 | M | Kresby a texty dosky: kresliť ich myšou (teraz cez okno so súradnicami, potom sa dajú ťahať); mnohouholník a oblúk v okne; písmo iné než čiarové. |
 | D-06 | M | Kontrola potlače cez plôšky nezahŕňa texty púzdier (označenia, hodnoty); výrobca ich pri plôškach orezáva. |
 | D-07 | M | Zakázané oblasti: zákaz aj pre súčiastky; okno vlastností oblasti (vrstva, rohy) – nakreslená platí na všetkých vrstvách. |
 | D-09 | V | Skladba vrstiev (stackup), slepé, vnorené a mikro prekovy; prekov má jeden rozmer z pravidiel. |

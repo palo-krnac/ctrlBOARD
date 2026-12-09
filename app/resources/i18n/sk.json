@@ -684,5 +684,13 @@
  "Units": "Jednotky",
  "Millimetres": "Milimetre",
  "Mils (thousandths of an inch)": "Mily (tisíciny palca)",
- "Inches": "Palce"
+ "Inches": "Palce",
+ "Add Text or Drawing...": "Pridať text alebo kresbu...",
+ "Add Text or Drawing": "Pridať text alebo kresbu",
+ "Text or Drawing of the Board": "Text alebo kresba dosky",
+ "X (start, corner, middle)": "X (začiatok, roh, stred)",
+ "Y (start, corner, middle)": "Y (začiatok, roh, stred)",
+ "X (end, opposite corner)": "X (koniec, protiľahlý roh)",
+ "Y (end, opposite corner)": "Y (koniec, protiľahlý roh)",
+ "Line width": "Hrúbka čiary"
 }

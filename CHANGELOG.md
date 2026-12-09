@@ -4,6 +4,9 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ## Nevydané
 
+- Texty a kresby dosky mimo púzdier (Doska → Pridať text alebo kresbu, `drawing_add`, `drawing_list`,
+  `drawing_remove`): text, čiara, obdĺžnik a kruh na ľubovoľnej nemedenej vrstve; v okne sa dajú vybrať,
+  ťahať, upraviť dvojklikom a zmazať (D-05).
 - Výrezy v doske (`cutout_add`, `cutout_remove`, import z KiCadu): otvor sa naozaj vyreže v kresbe aj v 3D,
   meď od neho drží odstup ako od okraja, výplň aj router ho obchádzajú a je vo výrobnom súbore obrysu (D-04).
 - Plôška môže byť mnohouholník: skosený obdĺžnik, lichobežník aj vlastný tvar z KiCadu sa prevezmú presne
