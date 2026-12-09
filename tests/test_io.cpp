@@ -359,6 +359,9 @@ TEST_CASE("A whole KiCad project comes over: the schematic with its sheets and t
         (pad "1" smd rect (at 0.8 0.5) (size 0.8 0.95) (layers "B.Cu" "B.Paste" "B.Mask") (net 3 "GND"))
         (pad "2" smd rect (at -0.8 0.5) (size 0.8 0.95) (layers "B.Cu" "B.Paste" "B.Mask") (net 2 "MID")))
       (gr_text "LOGO" (at 105 103 0) (layer "F.SilkS") (effects (font (size 1.5 1.5) (thickness 0.2))))
+      (gr_text "LEFT" (at 105 106 0) (layer "F.SilkS") (effects (font (size 1 1) (thickness 0.15)) (justify left bottom)))
+      (gr_text "UNDER" (at 105 108 0) (layer "B.SilkS") (effects (font (size 1 1) (thickness 0.15)) (justify right mirror)))
+      (gr_text "THROUGH" (at 105 110 0) (layer "F.SilkS") (effects (font (size 1 1) (thickness 0.15)) (justify mirror)))
       (gr_line (start 101 101) (end 129 101) (layer "Dwgs.User") (stroke (width 0.1) (type solid)))
       (gr_rect (start 102 112) (end 106 116) (layer "User.1") (stroke (width 0.1) (type solid)))
       (gr_circle (center 126 104) (end 127 104) (layer "Edge.Cuts") (stroke (width 0.1) (type solid)))
@@ -475,7 +478,7 @@ TEST_CASE("A whole KiCad project comes over: the schematic with its sheets and t
     // line and a frame on user layers. The hole in the outline is an opening cut through the board.
     std::map<std::string, int> drawn;
     for (const FootprintGraphic& graphic : board.drawings) ++drawn[drawLayerName(graphic.layer, graphic.back)];
-    CHECK(drawn["F.SilkS"] == 1);
+    CHECK(drawn["F.SilkS"] == 3);
     CHECK(drawn["Dwgs.User"] == 2);  // KiCad's numbered user layers are drawings too
     CHECK(drawn["Edge.Cuts"] == 0);
     REQUIRE(board.cutouts.size() == 1);
@@ -483,6 +486,18 @@ TEST_CASE("A whole KiCad project comes over: the schematic with its sheets and t
     const auto logo = std::find_if(board.drawings.begin(), board.drawings.end(), [](const FootprintGraphic& g) { return g.kind == FootprintGraphic::Kind::Text; });
     REQUIRE(logo != board.drawings.end());
     CHECK(logo->text == "LOGO");
+    // Where a text stands against its place, and a text written mirrored on its own side.
+    const auto textOf = [&](const char* words) {
+        const auto found = std::find_if(board.drawings.begin(), board.drawings.end(), [&](const FootprintGraphic& g) { return g.text == words; });
+        REQUIRE(found != board.drawings.end());
+        return *found;
+    };
+    CHECK(textOf("LOGO").align == 0);
+    CHECK(textOf("LEFT").align == -1);
+    CHECK_FALSE(textOf("LEFT").mirrored);
+    CHECK(textOf("UNDER").align == 1);
+    CHECK_FALSE(textOf("UNDER").mirrored);  // on the back every text is mirrored; that is the usual
+    CHECK(textOf("THROUGH").mirrored);
     CHECK(logo->a == Point{fromMm(5), fromMm(17)});
     CHECK(logo->size == fromMm(1.5));
     // Letters written in copper are etched: they become tracks of no net.

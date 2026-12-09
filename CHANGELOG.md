@@ -4,6 +4,8 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ## Nevydané
 
+- Text na doske a v púzdre môže začínať alebo končiť na svojom mieste (zarovnanie vľavo/vpravo) a byť
+  písaný zrkadlovo; import KiCadu to preberá z `justify left/right/mirror` (I-03, časť).
 - Krabička má vlastné okno vlastností (vybrať a stlačiť E): veko a tabuľka otvorov – stena alebo veko,
   poloha a rozmery (T-05, časť).
 - Autorouter: každej medenej vrstve sa dá určiť, na čo je – ľubovoľné, vodorovné alebo zvislé spoje, alebo

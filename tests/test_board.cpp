@@ -449,6 +449,48 @@ TEST_CASE("An enclosure with a lid and an opening in a wall") {
     REQUIRE(read.parts[0].openings == box.openings);
 }
 
+TEST_CASE("A text that begins or ends at its place, and one written mirrored") {
+    const auto extent = [](const FootprintGraphic& text, bool back = false) {
+        PlacedGraphic placed;
+        placed.graphic = &text;
+        placed.back = back;
+        placed.points = {text.a};
+        placed.rotation = text.rotation;
+        placed.text = text.text;
+        const auto strokes = placedTextStrokes(placed);
+        Coord low = strokes[0].first.x, high = low;
+        for (const auto& [from, to] : strokes) low = std::min({low, from.x, to.x}), high = std::max({high, from.x, to.x});
+        return std::pair<Coord, Coord>{low, high};
+    };
+    FootprintGraphic text;
+    text.kind = FootprintGraphic::Kind::Text;
+    text.text = "FLR";
+    text.a = {fromMm(10), fromMm(5)};
+    text.size = fromMm(1);
+    const auto [midLow, midHigh] = extent(text);
+    REQUIRE(std::abs((midLow + midHigh) / 2 - fromMm(10)) < fromMm(0.2));
+    text.align = -1;
+    REQUIRE(extent(text).first == fromMm(10));
+    REQUIRE(extent(text).second - extent(text).first == midHigh - midLow);
+    text.align = 1;
+    REQUIRE(extent(text).second == fromMm(10));
+    // Mirrored, the letter F stands at the other end; a text that begins at its place then runs to the left.
+    text.align = -1;
+    text.mirrored = true;
+    REQUIRE(extent(text).second == fromMm(10));
+    // On the back a mirrored text is written as on the front.
+    REQUIRE(extent(text, true).first == fromMm(10));
+    // It all comes back from the file.
+    Board board;
+    board.setRectangularOutline(fromMm(20), fromMm(10));
+    board.drawings.push_back(text);
+    const std::string path = (std::filesystem::temp_directory_path() / "ctrlboard-text-align.ctrlboard").string();
+    ctrlboard::io::saveBoard(board, path);
+    const Board read = ctrlboard::io::loadBoard(path);
+    REQUIRE(read.drawings[0].align == -1);
+    REQUIRE(read.drawings[0].mirrored);
+}
+
 TEST_CASE("The calculators: width of a track for a current and the impedance of a track") {
     namespace calc = ctrlboard::core::calc;
     // IPC-2221: 1 A with a rise of 10 degrees in 35 um copper needs 0.30 mm outside and 0.78 mm inside.
