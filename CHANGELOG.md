@@ -4,6 +4,18 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ## Nevydané
 
+- Oblúk je vlastný prvok kresby značky aj kresby na liste (začiatok, koniec, vzopätie): import z KiCadu ho
+  už nedelí na úsečky, kreslí sa ako skutočný oblúk a dá sa pridať v editore knižnice (S-15).
+- Súbor → Tlačiť schému (Ctrl+P): každý list na vlastnú stranu, čierne na bielom, tak veľký, ako strana
+  dovolí (S-14).
+- Doska → Aktualizovať schému z dosky (`board_to_sch`): hodnoty, púzdra a jednoznačne spoznané
+  premenované označenia sa prenesú z dosky späť do schémy (S-13).
+- Hľadať a nahradiť v schéme (Úpravy, Ctrl+F): označenia, hodnoty, názvy sietí a poznámky na všetkých
+  listoch; riadok zoznamu ukáže nájdené na jeho liste. Cez MCP `sch_find` (S-12).
+- Rohová pečiatka: obrázok (logo) zo súboru PNG, JPEG alebo SVG – tretia tabuľka v okne List a rám;
+  ukladá sa do rámu aj do súboru dosky a ide do SVG a PDF schémy (S-11).
+- Rámček listu: ťahaním za roh vybraného rámčeka sa mení jeho veľkosť (vývody na posúvanej hrane idú s ňou
+  aj s vodičmi); kopírovanie a vloženie rámčeka vloží aj kópiu jeho listu s novými označeniami (S-10).
 - Jeden výkres použitý ako viac listov: pri vkladaní listu sa dá zvoliť „Ten istý výkres ako …“ (`repeats`
   v `sch_sheet_add`). Čo sa nakreslí na jednom, je na všetkých; súčiastky majú na každom vlastné označenia.
   Import z KiCadu takto načíta súbor použitý viackrát na jednom liste (S-09).

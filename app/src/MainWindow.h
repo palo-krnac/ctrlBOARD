@@ -8,6 +8,7 @@
 #include "ctrlboard/drc/Drc.h"
 #include "ctrlboard/mcp/Session.h"
 
+class QPrinter;
 class QToolBar;
 class BoardView;
 class SchematicView;
@@ -33,6 +34,9 @@ public:
     // Puts the window where and as large as it was when the program was last closed.
     void restoreWindow();
     bool writePdf(const QString& path, QString* error = nullptr) const;
+    // Prints the sheets of the schematic, each on a page of its own, as large as the page allows.
+    // Returns the number of pages printed.
+    int printSchematic(QPrinter& printer) const;
     MainWindow();
 
     bool openFile(const QString& path);
@@ -92,6 +96,8 @@ private:
     void buildSchematicTools(QToolBar* bar);
     void editSymbol(int index);
     void editProperties();
+    void findInSchematic();
+    void updateSchematicFromBoard();
     void tuneSelectedTrack();
     bool importKicadProject(const QString& path);
     void editSettings();

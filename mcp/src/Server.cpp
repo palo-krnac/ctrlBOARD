@@ -17,6 +17,7 @@
 #include <nlohmann/json.hpp>
 
 #include "ctrlboard/core/Arrange.h"
+#include "ctrlboard/core/SchEdit.h"
 #include "ctrlboard/core/Teardrops.h"
 #include "ctrlboard/core/Board.h"
 #include "ctrlboard/mcp/Session.h"
@@ -1998,6 +1999,45 @@ struct Server::Impl {
                 return json{{"texts", sch().texts.size()}};
             }});
 
+        add("sch_find", {"Find a text on all sheets of the schematic: in references, values, net names and notes. With "
+                         "'replace', put another text in its place everywhere it was found (net names also in the pins of sheet boxes).",
+            {{"text", str("What to look for")},
+             {"replace", str("What to put in its place. Leave out to only find.")},
+             {"in", {{"type", "array"}, {"items", {{"type", "string"}, {"enum", {"references", "values", "net_names", "texts"}}}},
+                     {"description", "Where to look. Default: everywhere."}}},
+             {"match_case", boolean("Capital and small letters are told apart. Default false.")},
+             {"whole", boolean("The whole text must be the same, not a part of it. Default false.")}},
+            {"text"}, true, [this](const json& args) {
+                const std::string what = text(args, "text");
+                if (what.empty()) throw ToolError("'text' must not be empty");
+                SchFindOptions options;
+                if (args.contains("in") && args["in"].is_array()) {
+                    options.references = options.values = options.netNames = options.texts = false;
+                    for (const json& where : args["in"]) {
+                        const std::string name = where.is_string() ? where.get<std::string>() : std::string();
+                        if (name == "references") options.references = true;
+                        else if (name == "values") options.values = true;
+                        else if (name == "net_names") options.netNames = true;
+                        else if (name == "texts") options.texts = true;
+                        else throw ToolError("'in' holds references, values, net_names or texts");
+                    }
+                }
+                options.matchCase = args.value("match_case", false);
+                options.whole = args.value("whole", false);
+                json found = json::array();
+                for (const SchFound& item : findInSchematic(board.schematic, what, options)) {
+                    found.push_back({{"sheet", sheetPathName(board.schematic, item.sheet)},
+                                     {"kind", item.kind == SchFound::Kind::Reference ? "reference" : item.kind == SchFound::Kind::Value ? "value"
+                                              : item.kind == SchFound::Kind::NetName ? "net_name" : "text"},
+                                     {"text", item.text}, {"at", mmPoint(item.at)}});
+                }
+                json result = {{"found", found}};
+                if (args.contains("replace")) {
+                    result["replaced"] = replaceInSchematic(board.schematic, what, text(args, "replace"), options);
+                }
+                return result;
+            }});
+
         add("sch_annotate", {"Number the parts of the schematic. Parts whose reference ends in '?' get the next free number. "
                              "With all=true every part is numbered anew, sheet by sheet from the top left; the footprints "
                              "on the board follow their parts.",
@@ -2371,6 +2411,15 @@ struct Server::Impl {
                 return json{{"added", report.added}, {"updated", report.updated}, {"nets", report.nets},
                             {"missing_footprints", report.missing}, {"unknown_pins", report.unknownPins},
                             {"not_in_schematic", report.notInNetlist}, {"schematic_problems", problems}};
+            }});
+
+        add("board_to_sch", {"Take what was changed on the board back into the schematic: values and footprints of the parts, "
+                             "and a reference changed on the board when the part can be told for sure. Nothing is added "
+                             "to the schematic or removed from it.",
+            json::object(), {}, true, [this](const json&) {
+                const io::SchematicUpdateReport report = io::updateSchematicFromBoard(board);
+                return json{{"values", report.values}, {"footprints", report.footprints}, {"references", report.references},
+                            {"not_in_schematic", report.unknown}};
             }});
 
         add("render_schematic_svg", {"A picture of the schematic as SVG. Returns the SVG text, or writes it to a file.",

@@ -14,6 +14,7 @@
 #include <sstream>
 #include <fstream>
 #include <filesystem>
+#include <functional>
 #include <cctype>
 #include <cstdlib>
 #include <stdexcept>
@@ -480,6 +481,63 @@ Netlist readKicadNetlist(const std::string& text) {
     return netlist;
 }
 
+SchematicUpdateReport updateSchematicFromBoard(Board& board) {
+    SchematicUpdateReport report;
+    // Every part of the schematic, on whatever sheet; the units of one part share a reference.
+    std::map<std::string, std::vector<SchSymbol*>> parts;
+    const std::function<void(Schematic&)> gather = [&](Schematic& sheet) {
+        for (SchSymbol& symbol : sheet.symbols) {
+            if (!symbol.reference.empty() && symbol.reference.front() != '#' && !symbol.symbol.power) parts[symbol.reference].push_back(&symbol);
+        }
+        for (Schematic& child : sheet.children) gather(child);
+    };
+    gather(board.schematic);
+    std::map<std::string, const Footprint*> placed;
+    for (const Footprint& footprint : board.footprints) placed[footprint.reference] = &footprint;
+
+    // References changed on the board: a part of the board the schematic does not know, and exactly one
+    // part of the schematic that is not on the board and has the same value and footprint.
+    for (const Footprint& footprint : board.footprints) {
+        if (parts.count(footprint.reference)) continue;
+        std::string from;
+        int candidates = 0;
+        for (const auto& [reference, symbols] : parts) {
+            if (!placed.count(reference) && symbols.front()->value == footprint.value && symbols.front()->footprint == footprint.name) {
+                from = reference;
+                ++candidates;
+            }
+        }
+        int twins = 0;  // other unknown parts of the board that look the same: then nothing is sure
+        for (const Footprint& other : board.footprints) {
+            twins += !parts.count(other.reference) && other.value == footprint.value && other.name == footprint.name;
+        }
+        if (candidates == 1 && twins == 1) {
+            for (SchSymbol* symbol : parts[from]) symbol->reference = footprint.reference;
+            parts[footprint.reference] = parts[from];
+            parts.erase(from);
+            report.references.push_back(from + " -> " + footprint.reference);
+        } else {
+            report.unknown.push_back(footprint.reference);
+        }
+    }
+    for (const Footprint& footprint : board.footprints) {
+        const auto found = parts.find(footprint.reference);
+        if (found == parts.end()) continue;
+        const SchSymbol& first = *found->second.front();
+        if (first.value != footprint.value) {
+            report.values.push_back(footprint.reference + ": value " + first.value + " -> " + footprint.value);
+        }
+        if (first.footprint != footprint.name && !footprint.name.empty()) {
+            report.footprints.push_back(footprint.reference + ": footprint " + first.footprint + " -> " + footprint.name);
+        }
+        for (SchSymbol* symbol : found->second) {
+            symbol->value = footprint.value;
+            if (!footprint.name.empty()) symbol->footprint = footprint.name;
+        }
+    }
+    return report;
+}
+
 NetlistReport applyNetlist(Board& board, const Netlist& netlist, const std::map<std::string, Footprint>& library) {
     NetlistReport report;
 
@@ -626,10 +684,10 @@ void readSymbolBody(const Node& node, SymbolDef& symbol, int unit = 0) {
                 symbol.graphics.push_back({SymbolGraphic::Kind::Line, points[i - 1], points[i], 0, false});
             }
         } else if (kind == "arc" && item.child("start") && item.child("mid") && item.child("end")) {
-            // An arc through three points, drawn as short chords so that it reads as a curve.
-            for (const auto& [from, to] : arcChords(xy(*item.child("start")), xy(*item.child("mid")), xy(*item.child("end")))) {
-                symbol.graphics.push_back({SymbolGraphic::Kind::Line, from, to, 0, false});
-            }
+            // An arc through three points: kept as an arc.
+            const Point from = xy(*item.child("start")), to = xy(*item.child("end"));
+            const Coord bow = arcBow(from, to, xy(*item.child("mid")));
+            if (!(from == to) && bow != 0) symbol.graphics.push_back({SymbolGraphic::Kind::Arc, from, to, bow, false});
         } else if (kind == "pin") {
             SymbolPin pin;
             pin.type = pinTypeFromName(item.value(0));   // (pin input line ...): the first word is the electrical type
@@ -909,9 +967,9 @@ struct SchReader {
             } else if (kind == "circle" && item.child("center") && item.child("radius")) {
                 schematic.drawings.push_back({SymbolGraphic::Kind::Circle, schPoint(*item.child("center")), {}, fromMm(item.child("radius")->number(0)), false});
             } else if (kind == "arc" && item.child("start") && item.child("mid") && item.child("end")) {
-                for (const auto& [from, to] : arcChords(schPoint(*item.child("start")), schPoint(*item.child("mid")), schPoint(*item.child("end")))) {
-                    schematic.drawings.push_back({SymbolGraphic::Kind::Line, from, to, 0, false});
-                }
+                const Point from = schPoint(*item.child("start")), to = schPoint(*item.child("end"));
+                const Coord bow = arcBow(from, to, schPoint(*item.child("mid")));
+                if (!(from == to) && bow != 0) schematic.drawings.push_back({SymbolGraphic::Kind::Arc, from, to, bow, false});
             } else if (kind == "text_box" && item.child("at")) {
                 // The words of a text box are kept as a note; its frame as a drawing.
                 SchText words;

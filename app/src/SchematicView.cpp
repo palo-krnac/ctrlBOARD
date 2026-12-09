@@ -3,9 +3,11 @@
 #include "ctrlboard/core/SchEdit.h"
 
 #include <algorithm>
+#include <functional>
 #include <cmath>
 
 #include <QKeyEvent>
+#include <QLineF>
 #include <QMouseEvent>
 #include <QPainter>
 #include <QWheelEvent>
@@ -93,6 +95,13 @@ const Schematic& SchematicView::sheet() const {
 }
 
 QString SchematicView::sheetName() const { return QString::fromStdString(sheetPathName(m_session.board.schematic, m_path)); }
+
+void SchematicView::showAt(Point point) {
+    m_autoFit = false;
+    m_centreX = static_cast<double>(point.x) / 1e6;
+    m_centreY = static_cast<double>(point.y) / 1e6;
+    update();
+}
 
 void SchematicView::openSheet(const std::vector<int>& path) {
     if (!m_session.board.schematic.sheetAt(path) || path == m_path) {
@@ -354,7 +363,10 @@ SchematicView::Selection SchematicView::hit(Point point) const {
         const SymbolGraphic& drawing = schematic.drawings[i];
         const Vec2 p = toVec(point);
         double away = 1e300;
-        if (drawing.kind == SymbolGraphic::Kind::Line) {
+        if (drawing.kind == SymbolGraphic::Kind::Arc) {
+            const std::vector<Point> curve = arcPoints(drawing.a, drawing.b, drawing.radius);
+            for (std::size_t k = 1; k < curve.size(); ++k) away = std::min(away, pointSegmentDistance(p, toVec(curve[k - 1]), toVec(curve[k])));
+        } else if (drawing.kind == SymbolGraphic::Kind::Line) {
             away = pointSegmentDistance(p, toVec(drawing.a), toVec(drawing.b));
         } else if (drawing.kind == SymbolGraphic::Kind::Rect) {
             const Point corners[4] = {drawing.a, {drawing.b.x, drawing.a.y}, drawing.b, {drawing.a.x, drawing.b.y}};
@@ -672,6 +684,13 @@ void SchematicView::copySelected() {
                 m_clipboard.drawings.push_back(schematic.drawings[item.index]);
                 note(schematic.drawings[item.index].a);
                 break;
+            case Selection::Kind::Sheet:
+                if (item.index < static_cast<int>(std::min(schematic.boxes.size(), schematic.children.size()))) {
+                    m_clipboard.boxes.push_back(schematic.boxes[item.index]);
+                    m_clipboard.sheets.push_back(schematic.children[item.index]);
+                    note(schematic.boxes[item.index].position);
+                }
+                break;
             case Selection::Kind::NoConnect: m_clipboard.noConnects.push_back(schematic.noConnects[item.index]); note(schematic.noConnects[item.index]); break;
             default: break;
         }
@@ -717,6 +736,36 @@ void SchematicView::paste() {
         if (drawing.kind != SymbolGraphic::Kind::Circle) drawing.b = moved(drawing.b);
         schematic.drawings.push_back(drawing);
         m_selected.push_back({Selection::Kind::Drawing, static_cast<int>(schematic.drawings.size()) - 1});
+    }
+    // A sheet box comes with a copy of its sheet: a sheet of its own, its parts numbered anew.
+    for (std::size_t i = 0; i < m_clipboard.boxes.size(); ++i) {
+        SchSheetBox box = m_clipboard.boxes[i];
+        const std::string wanted = box.name;
+        for (int n = 2; std::any_of(schematic.boxes.begin(), schematic.boxes.end(), [&](const SchSheetBox& other) { return other.name == box.name; }); ++n) {
+            box.name = wanted + " " + std::to_string(n);
+        }
+        box.position = moved(box.position);
+        for (SheetPin& pin : box.pins) pin.at = moved(pin.at);
+        box.copyOf.clear();
+        const int index = schematic.addSheet(box);
+        Schematic& made = schematic.children[static_cast<std::size_t>(index)];
+        made = m_clipboard.sheets[i];
+        if (made.sheet.title == wanted) made.sheet.title = box.name;
+        std::map<std::string, std::string> renamed;  // the units of one part keep one reference
+        const std::function<void(Schematic&)> number = [&](Schematic& inner) {
+            for (SchSymbol& symbol : inner.symbols) {
+                const std::string old = symbol.reference;
+                const auto known = renamed.find(old);
+                if (known == renamed.end()) {
+                    const std::string prefix = symbol.symbol.prefix.empty() ? "U" : symbol.symbol.prefix;
+                    renamed[old] = flattenSchematic(m_session.board.schematic).nextReference(prefix);
+                }
+                symbol.reference = renamed[old];
+            }
+            for (Schematic& child : inner.children) number(child);
+        };
+        number(made);
+        m_selected.push_back({Selection::Kind::Sheet, index});
     }
     for (Point at : m_clipboard.noConnects) {
         schematic.noConnects.push_back(moved(at));
@@ -936,6 +985,24 @@ void SchematicView::mousePressEvent(QMouseEvent* event) {
         case Tool::Select:
             break;
     }
+    // A corner of the one selected sheet box: it is dragged to change the size of the box.
+    if (m_selected.size() == 1 && m_selected[0].kind == Selection::Kind::Sheet && m_selected[0].index < static_cast<int>(schematic.boxes.size())) {
+        const SchSheetBox& box = schematic.boxes[m_selected[0].index];
+        for (int corner = 0; corner < 4; ++corner) {
+            const bool right = corner & 1, top = corner & 2;
+            const QPointF at = toScreen({box.position.x + (right ? box.width : 0), box.position.y + (top ? box.height : 0)});
+            if (QLineF(at, event->position()).length() <= 8) {
+                m_resizing = true;
+                m_resizeMoved = false;
+                m_resizeBox = m_selected[0].index;
+                m_resizeRight = right;
+                m_resizeTop = top;
+                m_resizeFrom = box;
+                m_resizeWires = schematic.wires;
+                return;
+            }
+        }
+    }
     const Selection found = hit(raw);
     const bool adds = event->modifiers() & (Qt::ShiftModifier | Qt::ControlModifier);
     if (found.kind == Selection::Kind::None) {
@@ -1068,6 +1135,55 @@ void SchematicView::dragBy(Point delta) {
     schematic.wires = stretchWires(m_dragWires, m_dragWhole, m_dragAnchors, m_dragFixed, delta);
 }
 
+// The dragged corner of a sheet box goes to `corner`. The box keeps room for its pins; the pins on the
+// two edges that move go with them, and so do the wires on those pins.
+void SchematicView::resizeTo(Point corner) {
+    Schematic& schematic = sheet();
+    if (m_resizeBox < 0 || m_resizeBox >= static_cast<int>(schematic.boxes.size())) {
+        return;
+    }
+    const SchSheetBox& from = m_resizeFrom;
+    const Coord grid = kSchematicGrid;
+    Coord left = from.position.x, bottom = from.position.y, right = left + from.width, top = bottom + from.height;
+    // How far each edge may come in: two grid steps of box, and past every pin on the edges across.
+    Coord lowX = left + 2 * grid, highX = right - 2 * grid, lowY = bottom + 2 * grid, highY = top - 2 * grid;
+    for (const SheetPin& pin : from.pins) {
+        const bool level = pin.at.y == top || pin.at.y == bottom;   // on the top or the bottom edge
+        const bool upright = pin.at.x == left || pin.at.x == right;
+        if (level && !upright) {
+            lowX = std::max(lowX, pin.at.x + grid);
+            highX = std::min(highX, pin.at.x - grid);
+        }
+        if (upright && !level) {
+            lowY = std::max(lowY, pin.at.y + grid);
+            highY = std::min(highY, pin.at.y - grid);
+        }
+    }
+    const Coord oldX = m_resizeRight ? right : left, oldY = m_resizeTop ? top : bottom;
+    const Coord newX = m_resizeRight ? std::max(corner.x, lowX) : std::min(corner.x, highX);
+    const Coord newY = m_resizeTop ? std::max(corner.y, lowY) : std::min(corner.y, highY);
+    (m_resizeRight ? right : left) = newX;
+    (m_resizeTop ? top : bottom) = newY;
+    SchSheetBox& box = schematic.boxes[m_resizeBox];
+    box = from;
+    box.position = {left, bottom};
+    box.width = right - left;
+    box.height = top - bottom;
+    std::vector<Point> sideways, updown;
+    for (SheetPin& pin : box.pins) {
+        if (pin.at.x == oldX && pin.at.y != oldY) {
+            sideways.push_back(pin.at);
+            pin.at.x = newX;
+        } else if (pin.at.y == oldY) {
+            updown.push_back(pin.at);
+            pin.at.y = newY;
+        }
+    }
+    const std::vector<char> none(m_resizeWires.size(), 0);
+    std::vector<SchWire> wires = stretchWires(m_resizeWires, none, sideways, {}, {newX - oldX, 0});
+    schematic.wires = stretchWires(wires, std::vector<char>(wires.size(), 0), updown, {}, {0, newY - oldY});
+}
+
 void SchematicView::mouseMoveEvent(QMouseEvent* event) {
     m_cursor = snapped(toSchematic(event->position()));
     emit cursorMoved(toMm(m_cursor.x), toMm(m_cursor.y));
@@ -1082,6 +1198,16 @@ void SchematicView::mouseMoveEvent(QMouseEvent* event) {
     }
     if (m_banding) {
         m_bandTo = event->pos();
+        update();
+        return;
+    }
+    if (m_resizing) {
+        if (!m_resizeMoved) {
+            m_session.checkpoint();
+            m_resizeMoved = true;
+            m_autoFit = false;
+        }
+        resizeTo(m_cursor);
         update();
         return;
     }
@@ -1114,6 +1240,13 @@ void SchematicView::mouseReleaseEvent(QMouseEvent* event) {
                          m_bandAdds);
         }
         update();
+    }
+    if (event->button() == Qt::LeftButton && m_resizing) {
+        m_resizing = false;
+        if (m_resizeMoved) {
+            tidy();
+            finishEdit();
+        }
     }
     if (event->button() == Qt::LeftButton && m_dragging) {
         m_dragging = false;
@@ -1268,10 +1401,24 @@ void SchematicView::paintEvent(QPaintEvent*) {
             const SchSheetBox& box = schematic.boxes[item.index];
             painter.setPen(QPen(kAccent, 1.5, Qt::DashLine));
             painter.drawRect(QRectF(toScreen(box.position), toScreen({box.position.x + box.width, box.position.y + box.height})).normalized().adjusted(-5, -5, 5, 5));
+            // The corners are handles: dragged, they change the size of the box.
+            if (m_selected.size() == 1) {
+                painter.setPen(QPen(kAccent, 1.5));
+                painter.setBrush(palette().color(QPalette::Base));
+                for (int corner = 0; corner < 4; ++corner) {
+                    const QPointF at = toScreen({box.position.x + ((corner & 1) ? box.width : 0), box.position.y + ((corner & 2) ? box.height : 0)});
+                    painter.drawRect(QRectF(at.x() - 4, at.y() - 4, 8, 8));
+                }
+                painter.setBrush(Qt::NoBrush);
+            }
         } else if (item.kind == Selection::Kind::Drawing && item.index < static_cast<int>(schematic.drawings.size())) {
             const SymbolGraphic& drawing = schematic.drawings[item.index];
             painter.setPen(QPen(kAccent, 2.5));
-            if (drawing.kind == SymbolGraphic::Kind::Line) {
+            if (drawing.kind == SymbolGraphic::Kind::Arc) {
+                QPolygonF curve;
+                for (Point p : arcPoints(drawing.a, drawing.b, drawing.radius)) curve << toScreen(p);
+                painter.drawPolyline(curve);
+            } else if (drawing.kind == SymbolGraphic::Kind::Line) {
                 painter.drawLine(toScreen(drawing.a), toScreen(drawing.b));
             } else if (drawing.kind == SymbolGraphic::Kind::Rect) {
                 painter.drawRect(QRectF(toScreen(drawing.a), toScreen(drawing.b)).normalized());
