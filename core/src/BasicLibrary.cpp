@@ -111,6 +111,133 @@ std::vector<Pad> makePads(const PadPattern& pattern) {
     return pads;
 }
 
+void dressFootprint(Footprint& footprint, Coord bodyWidth, Coord bodyHeight, Coord courtyardMargin) {
+    const auto mine = [](const FootprintGraphic& g) {
+        return !g.back && (g.layer == DrawLayer::Fabrication || g.layer == DrawLayer::Silkscreen || g.layer == DrawLayer::Courtyard);
+    };
+    footprint.graphics.erase(std::remove_if(footprint.graphics.begin(), footprint.graphics.end(), mine), footprint.graphics.end());
+
+    const Coord bx = bodyWidth / 2, by = bodyHeight / 2;
+    // The box around all pads (they stand at multiples of 90 degrees in a made pattern).
+    Coord left = -bx, right = bx, bottom = -by, top = by;
+    struct Box { Coord x0, y0, x1, y1; };
+    std::vector<Box> pads;
+    for (const Pad& pad : footprint.pads) {
+        const bool turned = std::abs(std::fmod(std::abs(pad.rotation), 180.0) - 90.0) < 1e-6;
+        const Coord w = (turned ? pad.height : pad.width) / 2, h = (turned ? pad.width : pad.height) / 2;
+        pads.push_back({pad.offset.x - w, pad.offset.y - h, pad.offset.x + w, pad.offset.y + h});
+        left = std::min(left, pad.offset.x - w), right = std::max(right, pad.offset.x + w);
+        bottom = std::min(bottom, pad.offset.y - h), top = std::max(top, pad.offset.y + h);
+    }
+    const auto line = [&](DrawLayer layer, Point a, Point b, Coord width) {
+        FootprintGraphic g;
+        g.layer = layer;
+        g.a = a;
+        g.b = b;
+        g.width = width;
+        footprint.graphics.push_back(g);
+    };
+    const auto frame = [&](DrawLayer layer, Coord x0, Coord y0, Coord x1, Coord y1, Coord width) {
+        line(layer, {x0, y0}, {x1, y0}, width);
+        line(layer, {x1, y0}, {x1, y1}, width);
+        line(layer, {x1, y1}, {x0, y1}, width);
+        line(layer, {x0, y1}, {x0, y0}, width);
+    };
+    // The body as it is, with the corner of pin 1 cut.
+    const Coord cut = std::min({fromMm(1.0), bodyWidth / 4, bodyHeight / 4});
+    line(DrawLayer::Fabrication, {-bx + cut, by}, {bx, by}, fromMm(0.1));
+    line(DrawLayer::Fabrication, {bx, by}, {bx, -by}, fromMm(0.1));
+    line(DrawLayer::Fabrication, {bx, -by}, {-bx, -by}, fromMm(0.1));
+    line(DrawLayer::Fabrication, {-bx, -by}, {-bx, by - cut}, fromMm(0.1));
+    line(DrawLayer::Fabrication, {-bx, by - cut}, {-bx + cut, by}, fromMm(0.1));
+
+    // The silkscreen: the edge of the body 0.12 mm out, each side left out where a pad comes within 0.2 mm.
+    const Coord pen = fromMm(0.12), out = fromMm(0.12), keep = fromMm(0.2) + pen / 2;
+    const Coord sx = bx + out, sy = by + out;
+    const auto silk = [&](Point a, Point b) {
+        // The free pieces of a level or an upright line between the pads that reach it.
+        const bool level = a.y == b.y;
+        const Coord from = level ? std::min(a.x, b.x) : std::min(a.y, b.y), to = level ? std::max(a.x, b.x) : std::max(a.y, b.y);
+        const Coord at = level ? a.y : a.x;
+        std::vector<std::pair<Coord, Coord>> taken;
+        for (const Box& pad : pads) {
+            const Coord low = level ? pad.y0 : pad.x0, high = level ? pad.y1 : pad.x1;
+            if (at < low - keep || at > high + keep) continue;
+            taken.push_back({(level ? pad.x0 : pad.y0) - keep, (level ? pad.x1 : pad.y1) + keep});
+        }
+        std::sort(taken.begin(), taken.end());
+        Coord start = from;
+        const auto piece = [&](Coord p, Coord q) {
+            if (q - p < fromMm(0.3)) return;  // a stub too short to print
+            if (level) line(DrawLayer::Silkscreen, {p, at}, {q, at}, pen);
+            else line(DrawLayer::Silkscreen, {at, p}, {at, q}, pen);
+        };
+        for (const auto& [low, high] : taken) {
+            if (low > start) piece(start, std::min(low, to));
+            start = std::max(start, high);
+            if (start >= to) break;
+        }
+        if (start < to) piece(start, to);
+    };
+    silk({-sx, sy}, {sx, sy});
+    silk({sx, sy}, {sx, -sy});
+    silk({sx, -sy}, {-sx, -sy});
+    silk({-sx, -sy}, {-sx, sy});
+    // Pin 1: a dot outside the body beside the first pad, clear of every pad.
+    if (!footprint.pads.empty()) {
+        const Pad& first = footprint.pads.front();
+        FootprintGraphic dot;
+        dot.kind = FootprintGraphic::Kind::Circle;
+        dot.layer = DrawLayer::Silkscreen;
+        dot.radius = fromMm(0.15);
+        dot.width = fromMm(0.3);
+        dot.filled = true;
+        const Coord away = fromMm(0.5);
+        // Above the first pad when it is on the left or right row, to its left when it is on the top or bottom one.
+        const bool sideRow = std::abs(first.offset.x) >= std::abs(first.offset.y) || footprint.pads.size() == 1;
+        dot.a = sideRow ? Point{first.offset.x, std::max(top, sy) + away} : Point{std::min(left, -sx) - away, first.offset.y};
+        if (sideRow) top = std::max(top, dot.a.y + dot.radius);
+        else left = std::min(left, dot.a.x - dot.radius);
+        footprint.graphics.push_back(dot);
+    }
+
+    // The courtyard: around the body, the pads and the mark, on a grid of 0.05 mm.
+    const Coord grid = fromMm(0.05);
+    const auto outward = [&](Coord value) { return value >= 0 ? (value + grid - 1) / grid * grid : -((-value + grid - 1) / grid * grid); };
+    const Coord cx0 = outward(std::min(left, -sx) - courtyardMargin), cx1 = outward(std::max(right, sx) + courtyardMargin);
+    const Coord cy0 = outward(std::min(bottom, -sy) - courtyardMargin), cy1 = outward(std::max(top, sy) + courtyardMargin);
+    frame(DrawLayer::Courtyard, cx0, cy0, cx1, cy1, fromMm(0.05));
+
+    // The reference above on the silkscreen, the value below on the fabrication layer.
+    const auto text = [&](DrawLayer layer, const char* what, Coord y) {
+        FootprintGraphic g;
+        g.kind = FootprintGraphic::Kind::Text;
+        g.layer = layer;
+        g.text = what;
+        g.a = {0, y};
+        g.size = fromMm(1.0);
+        g.width = fromMm(0.15);
+        footprint.graphics.push_back(g);
+    };
+    text(DrawLayer::Silkscreen, "${REFERENCE}", cy1 + fromMm(0.9));
+    text(DrawLayer::Fabrication, "${VALUE}", cy0 - fromMm(0.9));
+}
+
+Footprint makePackage(const PackageSpec& spec) {
+    Footprint footprint;
+    footprint.name = spec.name;
+    footprint.pads = makePads(spec.pads);
+    if (spec.thermalWidth > 0 && spec.thermalHeight > 0) {
+        Pad under;
+        under.name = std::to_string(spec.pads.firstNumber + static_cast<int>(footprint.pads.size()));
+        under.width = spec.thermalWidth;
+        under.height = spec.thermalHeight;
+        footprint.pads.push_back(under);
+    }
+    dressFootprint(footprint, spec.bodyWidth, spec.bodyHeight, spec.courtyardMargin);
+    return footprint;
+}
+
 bool makeQfnFootprint(const std::string& name, Footprint& footprint) {
     int pins = 0;
     double a = 0, b = 0, pitch = 0, epA = 0, epB = 0;

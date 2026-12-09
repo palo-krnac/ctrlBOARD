@@ -198,6 +198,13 @@ TEST_CASE("Moving a part, hand-drawn copper and the outputs for manufacturing") 
     // An assembly variant: R3 is left out and has another value there; the board itself stays as it is.
     const json variant = call(server, "variant_set", {{"name", "basic"}, {"not_placed", {"R3"}}, {"values", {{"R3", "2k2"}}}});
     REQUIRE(variant["variants"] == 1);
+    // A footprint from the dimensions of a package goes into the library with its drawings.
+    const json package = call(server, "footprint_package", {{"name", "SOIC-8_made"}, {"pattern", "two_rows"}, {"pins", 8}, {"pitch", 1.27}, {"span", 5.4},
+                                                            {"pad_length", 1.55}, {"pad_width", 0.6}, {"body_width", 3.9}, {"body_height", 4.9}});
+    REQUIRE(package["pads"] == 8);
+    REQUIRE(package["graphics"].get<int>() > 10);
+    callExpectingToolError(server, "footprint_package", {{"name", "odd"}, {"pattern", "four_sides"}, {"pins", 6}, {"pitch", 0.5}, {"span", 3},
+                                                         {"pad_length", 0.8}, {"pad_width", 0.25}, {"body_width", 3}, {"body_height", 3}});
     callExpectingToolError(server, "variant_set", {{"name", "wrong"}, {"not_placed", {"R99"}}});
     // Another part number in the variant, and the variant shown in the windows.
     const json numbered = call(server, "variant_set", {{"name", "basic"}, {"fields", {{"R2", {{"mpn", "RC0603-BASIC"}}}}}, {"show", true}});

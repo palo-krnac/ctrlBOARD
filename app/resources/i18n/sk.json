@@ -757,5 +757,10 @@
  "Drawing on a layer: click the first point (a corner, or the middle of a circle), then the second. Esc ends.": "Kresba na vrstve: kliknite na prvý bod (roh alebo stred kruhu), potom na druhý. Esc končí.",
  "%1 (repeats %2)": "%1 (opakuje %2)",
  "This sheet repeats %1: what is drawn on one of them is drawn on the other.": "Tento list opakuje %1: čo sa nakreslí na jednom, je aj na druhom.",
- " [variant %1]": " [variant %1]"
+ " [variant %1]": " [variant %1]",
+ "Draw the body, silkscreen, courtyard and texts around the pads": "Nakresliť telo, potlač, dvor a texty okolo plôšok",
+ "Body width (X)": "Šírka tela (X)",
+ "Body height (Y)": "Výška tela (Y)",
+ "Pad under the body, width": "Plôška pod telom, šírka",
+ "Pad under the body, height": "Plôška pod telom, výška"
 }

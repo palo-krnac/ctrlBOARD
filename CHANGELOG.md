@@ -4,6 +4,8 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ## Nevydané
 
+- Puzdro z rozmerov: v editore knižnice okno „Plôšky vo vzore“ nakreslí k plôškam aj telo, potlač mimo
+  plôšok s bodkou pri vývode 1, dvor a texty, voliteľne plôšku pod telom; cez MCP `footprint_package` (K-04).
 - Strom listov ukazuje pri opakovanom liste, ktorý list opakuje (S-09, časť).
 - Jednotky zo Zobraziť → Jednotky (mm, mil, in) platia aj v oknách vlastností (súčiastka, spoj, prekov,
   vodič, oblasti) a v pravidlách dosky; hodnota sa dá napísať s čiarkou aj bodkou (D-15).

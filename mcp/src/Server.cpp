@@ -945,6 +945,59 @@ struct Server::Impl {
                 return json{{"footprints", names}, {"symbols", symbolNames}};
             }});
 
+        add("footprint_package", {"Make a whole footprint from the dimensions of a package and add it to the session library: "
+                                  "pads in a usual pattern numbered the usual way (counter-clockwise from the top left), a pad "
+                                  "under the body when there is one, the body on the fabrication layer, silkscreen clear of the "
+                                  "pads with a dot at pin 1, the courtyard, reference and value. All lengths in mm; take them "
+                                  "from the land pattern in the datasheet.",
+            {{"name", str("Name of the footprint, for example SOIC-8_3.9x4.9mm_P1.27mm")},
+             {"pattern", {{"type", "string"}, {"enum", {"row", "two_rows", "four_sides"}}, {"description", "row = one row along X; two_rows = SOIC, TSSOP, DIP; four_sides = QFP, QFN"}}},
+             {"pins", num("Number of pads in the pattern (without the pad under the body)")},
+             {"pitch", num("Distance between neighbouring pads")},
+             {"span", num("two_rows, four_sides: distance between the centres of opposite rows of pads")},
+             {"pad_length", num("Pad size the way the lead points")}, {"pad_width", num("Pad size along the row")},
+             {"through_hole", boolean("Through-hole pads: round, pad_width across, the first one square. Default false.")},
+             {"drill", num("Hole diameter of through-hole pads")},
+             {"body_width", num("Body size along X")}, {"body_height", num("Body size along Y")},
+             {"thermal_width", num("Pad under the body, size along X. Leave out for none.")},
+             {"thermal_height", num("Pad under the body, size along Y")},
+             {"courtyard_margin", num("Room around body and pads. Default 0.25.")}},
+            {"name", "pattern", "pins", "pitch", "pad_length", "pad_width", "body_width", "body_height"}, true, [this](const json& args) {
+                PackageSpec spec;
+                spec.name = text(args, "name");
+                const std::string pattern = text(args, "pattern");
+                if (spec.name.empty()) throw ParamError("'name' must not be empty");
+                if (pattern != "row" && pattern != "two_rows" && pattern != "four_sides") throw ParamError("'pattern' must be row, two_rows or four_sides");
+                spec.pads.kind = pattern == "row" ? PadPattern::Kind::Row : pattern == "two_rows" ? PadPattern::Kind::TwoRows : PadPattern::Kind::FourSides;
+                spec.pads.pins = static_cast<int>(number(args, "pins"));
+                const int group = pattern == "row" ? 1 : pattern == "two_rows" ? 2 : 4;
+                if (spec.pads.pins < group || spec.pads.pins > 2000 || spec.pads.pins % group != 0) {
+                    throw ToolError("'pins' must be a multiple of " + std::to_string(group) + " for this pattern, 2000 at most");
+                }
+                spec.pads.pitch = fromMm(number(args, "pitch"));
+                spec.pads.span = fromMm(number(args, "span", 0));
+                spec.pads.padLength = fromMm(number(args, "pad_length"));
+                spec.pads.padWidth = fromMm(number(args, "pad_width"));
+                if (args.value("through_hole", false)) {
+                    spec.pads.type = PadType::ThroughHole;
+                    spec.pads.drill = fromMm(number(args, "drill"));
+                    if (spec.pads.drill <= 0 || spec.pads.drill >= spec.pads.padWidth) throw ToolError("'drill' must be more than 0 and less than pad_width");
+                }
+                spec.bodyWidth = fromMm(number(args, "body_width"));
+                spec.bodyHeight = fromMm(number(args, "body_height"));
+                spec.thermalWidth = fromMm(number(args, "thermal_width", 0));
+                spec.thermalHeight = fromMm(number(args, "thermal_height", 0));
+                spec.courtyardMargin = fromMm(number(args, "courtyard_margin", 0.25));
+                if (spec.pads.pitch <= 0 || spec.pads.padLength <= 0 || spec.pads.padWidth <= 0 || spec.bodyWidth <= 0 || spec.bodyHeight <= 0) {
+                    throw ToolError("Pitch, pad sizes and body sizes must be more than 0");
+                }
+                if (group > 1 && spec.pads.span <= 0) throw ToolError("This pattern needs 'span', the distance between opposite rows");
+                const Footprint footprint = makePackage(spec);
+                library[footprint.name] = footprint;
+                session.ownFootprints.insert(footprint.name);
+                return json{{"name", footprint.name}, {"pads", footprint.pads.size()}, {"graphics", footprint.graphics.size()}};
+            }});
+
         add("footprint_define", {"Make a footprint from a list of pads and add it to the session library as one of "
                                  "the user's own parts. An existing footprint of that name is replaced; parts already "
                                  "on a board keep the footprint they were placed with. Positions are relative to the "
