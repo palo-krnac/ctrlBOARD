@@ -2607,6 +2607,7 @@ struct Server::Impl {
             {{"kind", {{"type", "string"}, {"enum", {"line", "rect", "circle", "arc"}}}},
              {"bow", num("arc: the height of the bow over the line from the start to the end in mm, positive to the left of that way")},
              {"stroke", {{"type", "string"}, {"enum", {"dashed", "solid", "dotted"}}, {"description", "How the line is drawn. Default dashed."}}},
+             {"colour", str("Colour of the line as #rrggbb. Leave out for the colour of the notes.")},
              {"width", num("Width of the line in mm. Default 0.2.")},
              {"filled", boolean("rect, circle: filled lightly. Default false.")},
              {"x1", num("X of the start, of one corner or of the middle of the circle, in mm")}, {"y1", num("Y of it")},
@@ -2637,6 +2638,11 @@ struct Server::Impl {
                 drawing.stroke = stroke == "solid" ? SymbolGraphic::Stroke::Solid : stroke == "dotted" ? SymbolGraphic::Stroke::Dotted : SymbolGraphic::Stroke::Default;
                 if (args.contains("width")) drawing.width = fromMm(number(args, "width"));
                 drawing.filled = args.value("filled", false) && (kind == "rect" || kind == "circle");
+                if (args.contains("colour")) {
+                    drawing.colour = text(args, "colour");
+                    const bool hex = drawing.colour.size() == 7 && drawing.colour[0] == '#' && drawing.colour.find_first_not_of("0123456789abcdefABCDEF", 1) == std::string::npos;
+                    if (!drawing.colour.empty() && !hex) throw ParamError("'colour' must be like #1e90ff");
+                }
                 sch().drawings.push_back(drawing);
                 return json{{"drawings", sch().drawings.size()}};
             }});

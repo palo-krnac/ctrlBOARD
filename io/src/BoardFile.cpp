@@ -565,6 +565,7 @@ json schematicJson(const Schematic& schematic) {
             }
             if (drawing.width != 0) entry["width"] = drawing.width;
             if (drawing.filled) entry["filled"] = true;
+            if (!drawing.colour.empty()) entry["colour"] = drawing.colour;
             drawings.push_back(entry);
         }
         result["drawings"] = drawings;
@@ -628,6 +629,7 @@ Schematic schematicFrom(const json& j) {
                          : stroke == "dashed" ? SymbolGraphic::Stroke::Dashed : SymbolGraphic::Stroke::Default;
         drawing.width = entry.value("width", Coord{0});
         drawing.filled = entry.value("filled", false);
+        drawing.colour = entry.value("colour", std::string());
         schematic.drawings.push_back(drawing);
     }
     for (const json& label : j.value("labels", json::array())) {

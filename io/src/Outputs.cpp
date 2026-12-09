@@ -532,8 +532,9 @@ std::string renderSchematicSvg(const Schematic& schematic, const DrawingStyle& s
             if (drawing.stroke == SymbolGraphic::Stroke::Solid) own += " stroke-dasharray=\"none\"";
             else if (drawing.stroke == SymbolGraphic::Stroke::Dotted) own += " stroke-dasharray=\"0.3 0.6\" stroke-linecap=\"round\"";
             if (drawing.width > 0) own += " stroke-width=\"" + number(static_cast<double>(drawing.width) / 1e6) + "\"";
+            if (!drawing.colour.empty()) own += " stroke=\"" + xml(drawing.colour) + "\"";
             if (drawing.filled && drawing.kind != SymbolGraphic::Kind::Line && drawing.kind != SymbolGraphic::Kind::Arc) {
-                own += " fill=\"" + style.text + "\" fill-opacity=\"0.12\"";
+                own += " fill=\"" + (drawing.colour.empty() ? style.text : xml(drawing.colour)) + "\" fill-opacity=\"0.12\"";
             }
             if (drawing.kind == SymbolGraphic::Kind::Line) {
                 svg << "<line x1=\"" << X(drawing.a.x) << "\" y1=\"" << Y(drawing.a.y) << "\" x2=\"" << X(drawing.b.x) << "\" y2=\"" << Y(drawing.b.y) << "\"" << own << "/>\n";

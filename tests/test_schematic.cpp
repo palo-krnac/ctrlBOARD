@@ -1161,3 +1161,24 @@ TEST_CASE("A global net name is one net on every sheet, a plain one only on its 
     CHECK(io::readBoard(io::writeBoard(board)).schematic.labels[0].global);
     CHECK_FALSE(io::readBoard(io::writeBoard(board)).schematic.labels[1].global);
 }
+
+TEST_CASE("A drawing on a sheet has a colour of its own") {
+    Board board;
+    board.setRectangularOutline(fromMm(30), fromMm(20));
+    SymbolGraphic line;
+    line.a = {0, 0};
+    line.b = {fromMm(10), 0};
+    board.schematic.drawings.push_back(line);
+    line.colour = "#1e90ff";
+    line.filled = true;
+    line.kind = SymbolGraphic::Kind::Rect;
+    line.b = {fromMm(10), fromMm(5)};
+    board.schematic.drawings.push_back(line);
+    const std::string svg = io::renderSchematicSvg(board.schematic);
+    CHECK(svg.find("stroke=\"#1e90ff\"") != std::string::npos);
+    CHECK(svg.find("fill=\"#1e90ff\"") != std::string::npos);
+    const Schematic read = io::readBoard(io::writeBoard(board)).schematic;
+    REQUIRE(read.drawings.size() == 2);
+    CHECK(read.drawings[0].colour.empty());
+    CHECK(read.drawings[1].colour == "#1e90ff");
+}
