@@ -4,6 +4,9 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ## Nevydané
 
+- Súbor → Exportovať netlist SPICE (`export_spice`): schéma ako netlist pre ngspice alebo LTspice; hodnoty
+  sa prepíšu do zápisu SPICE (4k7 → 4.7k, 1M → 1Meg), polia `spice_model`, `spice_pins` a `spice` ho riadia.
+  Simuláciu program sám nespúšťa (S-17, prvá časť).
 - Príklady ctrl32 eval: značky majú typy vývodov (vstup, výstup, napájanie…), takže kontrola schémy ich
   naozaj kontroluje; všetkých päť dosiek ňou prechádza bez nálezu (S-16).
 - Kontrola schémy: napájací vývod sa nehlási ako nenapájaný, keď je na jeho sieti pasívna súčiastka, cez

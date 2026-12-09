@@ -56,4 +56,16 @@ std::string placementCsv(const core::Board& board);
 // Values and footprint names are written without spaces.
 std::string placementPos(const core::Board& board, core::Side side);
 
+// The schematic as a SPICE netlist (for ngspice, LTspice and the like). The first letter of a
+// reference says what the part is (R, C, L, D, Q, M, V, I ...); the value is written as SPICE reads
+// it (4k7 becomes 4.7k, 1M becomes 1Meg). Fields of a part steer it: "spice_model" is written in
+// place of the value (a model or a source such as "DC 5"), "spice_pins" gives the order of the pin
+// numbers ("3 1 2"), "spice" = "skip" leaves the part out. A part that is no SPICE element
+// (U, J ...) is a subcircuit X when it has a spice_model, else a comment. Ground (GND, 0, VSS)
+// is node 0. `extra` is added before .end: models, .tran, .ac.
+std::string spiceNetlist(const core::Schematic& schematic, const std::string& title, const std::string& extra = {});
+
+// A value as SPICE reads it: "4k7" -> "4.7k", "1M" -> "1Meg", "100nF" -> "100n", "4R7" -> "4.7".
+std::string spiceValue(const std::string& value);
+
 }  // namespace ctrlboard::io

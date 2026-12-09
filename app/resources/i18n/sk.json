@@ -663,5 +663,9 @@
  "Print the Schematic": "Tlačiť schému",
  "Printed: %1 pages.": "Vytlačené: %1 strán.",
  "Radius / Bow": "Polomer / vzopätie",
- "Arc": "Oblúk"
+ "Arc": "Oblúk",
+ "Export SPICE Netlist...": "Exportovať netlist SPICE...",
+ "Export SPICE Netlist": "Exportovať netlist SPICE",
+ "SPICE netlist (*.cir *.net *.sp)": "Netlist SPICE (*.cir *.net *.sp)",
+ "SPICE netlist written: %1": "Netlist SPICE zapísaný: %1"
 }
