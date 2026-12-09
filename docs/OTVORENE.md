@@ -20,30 +20,29 @@ Stav k 9. 12. 2026.
 | Značka | Veľ. | Čo treba |
 | --- | --- | --- |
 | S-02 | M | Názvy a čísla vývodov: posúvať ich (teraz sa dajú len skryť, v okne vlastností súčiastky); voľba v editore knižnice. |
-| S-07 | M | Kresby na liste: obrázky a tabuľky; kruh a oblúk myšou (kruh je zatiaľ len cez `sch_draw` a import); hrúbka, štýl a výplň čiary (všetko sa kreslí čiarkovane). |
-| S-08 | M | Zbernica: skupinové zbernice `MENO{A B C}` a aliasy zberníc z KiCadu; šikmý vstup do zbernice ako vlastný nástroj. |
-| S-09 | M | Opakovaný list: len medzi rámčekmi toho istého listu (ten istý súbor KiCadu pod rôznymi listami sú stále kópie); vývody rámčekov sa nesynchronizujú; v strome listov nie je vidno, ktorý list opakuje ktorý; premenovanie rámčeka zruší väzbu. |
+| S-07 | M | Kresby na liste: obrázky a tabuľky; mnohouholník; farba čiary (je farba poznámok); rohy nakreslenej kresby sa nedajú ťahať jednotlivo. |
+| S-08 | M | Zbernica: šikmý vstup do zbernice ako vlastný nástroj; alias zbernice z KiCadu sa pri importe rozpíše na signály (v programe sa alias pomenovať nedá). |
+| S-09 | M | Opakovaný list: len medzi rámčekmi toho istého listu (ten istý súbor KiCadu pod rôznymi listami sú stále kópie); vývody rámčekov sa nesynchronizujú; premenovanie rámčeka zruší väzbu. |
 | S-12 | M | Hľadanie na doske nájde len súčiastky (označenie, hodnota, púzdro, polia); siete, texty a kresby dosky nie. Nahradenie v schéme nemení názov púzdra. |
 | S-13 | M | Prenos z dosky do schémy: premenovanie sa spozná len keď je jednoznačné (jediná súčiastka s tou hodnotou a púzdrom); pole zmazané na doske v schéme ostane. |
 | S-17 | V | Simulácia SPICE: spustiť simulátor (ngspice) z programu, priebehy, sondy, knižnica modelov. Zatiaľ je len export netlistu (overený testom, nie simulátorom). |
-| S-18 | M | Varianty osadenia: v okne variantov sa dá meniť len hodnota a MPN (ostatné polia cez MCP `variant_set fields`); zobrazený variant sa prepína len v okne variantov, v stavovom riadku ho nevidno; na 2D doske sa neosádzané súčiastky nelíšia. |
+| S-18 | M | Varianty osadenia: v okne variantov sa dá meniť len hodnota a MPN (ostatné polia cez MCP `variant_set fields`); zobrazený variant sa prepína len v okne variantov (jeho meno je v titulku okna); na 2D doske sa neosádzané súčiastky nelíšia. |
 
 ## Doska – kreslenie a úpravy
 
 | Značka | Veľ. | Čo treba |
 | --- | --- | --- |
 | D-01 | M | Plôška mnohouholník: rohy sa dajú zadať cez MCP a import, v editore knižnice sa nedajú upravovať myšou ani v tabuľke; vlastný tvar z KiCadu zložený z viacerých prvkov sa prevezme ako jeho najväčší mnohouholník; vydutá plôška sa v 3D vyplní nepresne. |
-| D-02 | M | Zaoblený obdĺžnik otočený inak než o násobok 90° sa počíta ako ovál okolo neho (širší najviac o pätinu kratšej strany); obyčajný obdĺžnik je už presný. |
 | D-04 | M | Výrez v doske: chýba v exporte STEP dosky; rohy nakresleného výrezu sa nedajú upravovať (len zmazať a nakresliť znova). |
-| D-05 | M | Kresby a texty dosky: kresliť ich myšou (teraz cez okno so súradnicami, potom sa dajú ťahať); mnohouholník a oblúk v okne; písmo iné než čiarové. |
+| D-05 | M | Kresby a texty dosky: oblúk a ľubovoľný mnohouholník myšou (je čiara, rám, kruh a kóta); hrúbka čiary sa volí až vo vlastnostiach; písmo iné než čiarové. |
 | D-06 | M | Kontrola textov púzdier cez plôšky (`silk_text_over_pad`) je predvolene vypnutá a berie čiary písma, nie hrúbku podľa výrobcu; texty sa samy neodsúvajú. |
 | D-07 | M | Zakázaná oblasť pre súčiastky sa pri ťahaní súčiastky nezvýrazní a automatické rozmiestnenie ju nepozná (kontrola pravidiel áno); rohy sa v okne vlastností zadávajú číslami, myšou sa ťahať nedajú. |
 | D-09 | V | Skladba vrstiev (stackup), slepé, vnorené a mikro prekovy; prekov má jeden rozmer z pravidiel. |
 | D-10 | S | Oblasti s vlastnými pravidlami: autorouter a rozliata meď dodržia širší odstup oblasti, užší nevyužijú; rohy sa po nakreslení nedajú upravovať; vlastné pravidlá textom. |
 | D-11 | M | Skupiny prvkov. Zamknutý spoj sa v okne líši len farbou výberu; autorouter zamknuté spoje nikdy neodstraňoval a neodstraňuje. |
-| D-12 | M | Kóta na vrstve je kresba: nesleduje to, čo meria, a jej časti sa hýbu jednotlivo (chýbajú skupiny, D-11); zadáva sa súradnicami, nie kliknutím na dva body. |
+| D-12 | M | Kóta na vrstve je kresba: nesleduje to, čo meria, a jej časti sa hýbu jednotlivo (chýbajú skupiny, D-11); pri kreslení sa nechytá na rohy plôšok a obrysu, len na mriežku. |
 | D-13 | S | Rozliata meď: hladký okraj výplne (teraz jemne zúbkovaný, skladá sa z vodorovných pásov). |
-| D-15 | M | Palce a mily: aj v oknách vlastností, v pravidlách a v mriežke (zatiaľ len poloha kurzora v stavovom riadku). |
+| D-15 | M | Palce a mily: okná vlastností a pravidlá dosky ich už ukazujú; mriežka, okná kót, kresieb, rozliatej medi a editor knižnice sú stále v mm. |
 | D-16 | S | Automatické rozmiestnenie súčiastok; rozmiestnenie, ktoré necháva kanály pre spoje. |
 
 ## Router

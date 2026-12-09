@@ -1,4 +1,5 @@
 #include "MainWindow.h"
+#include "LengthBox.h"
 
 #include "ctrlboard/core/SchEdit.h"
 
@@ -306,6 +307,7 @@ void MainWindow::editSettings(int chapter) {
 void MainWindow::setUnits(const QString& units) {
     m_units = units == QLatin1String("mil") || units == QLatin1String("in") ? units : QStringLiteral("mm");
     QSettings().setValue(QStringLiteral("units"), m_units);
+    LengthBox::setUnits(m_units);
     if (auto* menu = findChild<QMenu*>(QStringLiteral("unitsMenu"))) {
         for (QAction* action : menu->actions()) action->setChecked(action->data().toString() == m_units);
     }
@@ -727,6 +729,36 @@ void MainWindow::buildActions() {
     });
     add(board, nullptr, "", QT_TR_NOOP("Add Keepout Area..."), {}, [this] { addKeepout(); });
     add(board, nullptr, "sch-text", QT_TR_NOOP("Add Text or Drawing..."), {}, [this] { editBoardDrawing(); });
+    add(board, nullptr, "sch-line", QT_TR_NOOP("Draw on a Layer..."), {}, [this] {
+        // What to draw and on which layer; then it is drawn with the mouse.
+        QDialog dialog(this);
+        dialog.setObjectName(QStringLiteral("drawOnLayer"));
+        dialog.setWindowTitle(tr("Draw on a Layer"));
+        auto* form = new QFormLayout(&dialog);
+        auto* kind = new QComboBox(&dialog);
+        kind->setObjectName(QStringLiteral("kind"));
+        kind->addItems({tr("Line"), tr("Frame"), tr("Circle"), tr("Dimension")});
+        auto* layer = new QComboBox(&dialog);
+        layer->setObjectName(QStringLiteral("layer"));
+        for (const BoardView::DrawRow& row : BoardView::drawRows()) layer->addItem(QString::fromStdString(core::drawLayerName(row.layer, row.back)));
+        layer->setCurrentIndex(std::max(0, layer->findText(QStringLiteral("Dwgs.User"))));
+        form->addRow(tr("What"), kind);
+        form->addRow(tr("Layer"), layer);
+        auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
+        form->addRow(buttons);
+        connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
+        connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+        if (dialog.exec() != QDialog::Accepted) return;
+        core::DrawLayer drawLayer = core::DrawLayer::Drawings;
+        bool back = false;
+        core::parseDrawLayer(layer->currentText().toStdString(), drawLayer, back);
+        showPage(m_boardPage);
+        if (m_view->is3d()) m_view->set3d(false);
+        m_view->setTool(BoardView::Tool::Select);
+        m_view->setDrawing(static_cast<BoardView::DrawKind>(kind->currentIndex()), drawLayer, back);
+        m_view->setTool(BoardView::Tool::Draw);
+        m_view->setFocus();
+    });
     add(board, nullptr, "", QT_TR_NOOP("Add Dimension on a Layer..."), {}, [this] {
         // Between two points given by their place; drawn on the chosen layer as lines and a number.
         QDialog dialog(this);
@@ -838,6 +870,7 @@ void MainWindow::buildActions() {
     // The unit of the lengths shown at the cursor.
     {
         m_units = QSettings().value(QStringLiteral("units"), QStringLiteral("mm")).toString();
+        LengthBox::setUnits(m_units);
         QMenu* units = view->addMenu(tr("Units"));
         units->setObjectName(QStringLiteral("unitsMenu"));
         auto* choices = new QActionGroup(units);
@@ -1149,7 +1182,11 @@ void MainWindow::refreshSheets() {
             }
             for (std::size_t i = 0; i < sheet.boxes.size() && i < sheet.children.size(); ++i) {
                 auto* child = new QTreeWidgetItem(item);
-                child->setText(0, QString::fromStdString(sheet.boxes[i].name));
+                // A sheet that repeats another one says so: what is drawn on one is drawn on the other.
+                const std::string& original = sheet.boxes[i].copyOf;
+                child->setText(0, original.empty() ? QString::fromStdString(sheet.boxes[i].name)
+                                                   : tr("%1 (repeats %2)").arg(QString::fromStdString(sheet.boxes[i].name), QString::fromStdString(original)));
+                if (!original.empty()) child->setToolTip(0, tr("This sheet repeats %1: what is drawn on one of them is drawn on the other.").arg(QString::fromStdString(original)));
                 std::vector<int> deeper = path;
                 deeper.push_back(static_cast<int>(i));
                 fill(sheet.children[i], child, deeper);
@@ -1438,7 +1475,10 @@ void MainWindow::applyProperties() {
 void MainWindow::refreshTitle() {
     const bool changed = io::writeBoard(m_session.board) != m_saved;
     const QString name = m_path.isEmpty() ? QString::fromStdString(m_session.board.name) : QFileInfo(m_path).fileName();
-    setWindowTitle(QStringLiteral("%1%2 - ctrlBOARD").arg(name, changed ? QStringLiteral(" *") : QString()));
+    // A variant shown in the windows is named in the title, so that a crossed-out part is no surprise.
+    const core::Board& board = m_session.board;
+    const QString variant = board.findVariant(board.shownVariant) >= 0 ? tr(" [variant %1]").arg(QString::fromStdString(board.shownVariant)) : QString();
+    setWindowTitle(QStringLiteral("%1%2%3 - ctrlBOARD").arg(name, changed ? QStringLiteral(" *") : QString(), variant));
 }
 
 // ---- files --------------------------------------------------------------------
@@ -2684,6 +2724,8 @@ void MainWindow::buildSchematicTools(QToolBar* bar) {
     tool("sch-text", tr("Text (T)"), SchematicView::Tool::Text)->setShortcut(QKeySequence(Qt::Key_T));
     tool("sch-line", tr("Line (no part of the circuit)"), SchematicView::Tool::Line);
     tool("sch-rect", tr("Frame (no part of the circuit)"), SchematicView::Tool::Rect);
+    tool("sch-circle", tr("Circle (no part of the circuit)"), SchematicView::Tool::Circle);
+    tool("sch-arc", tr("Arc (no part of the circuit)"), SchematicView::Tool::Arc);
     bar->addSeparator();
     // Sheets in sheets: a box for a new sheet, pins on its edge, and the way back up.
     tool("sch-sheet", tr("Add Sheet"), SchematicView::Tool::Sheet);
@@ -3167,6 +3209,7 @@ void MainWindow::editProperties() {
             case SchematicView::Selection::Kind::Label: properties::editLabel(this, m_session, sheet, picked.index, netNamesOffered()); break;
             case SchematicView::Selection::Kind::Text: properties::editText(this, m_session, sheet, picked.index); break;
             case SchematicView::Selection::Kind::Wire: properties::editWire(this, m_session, sheet, picked.index); break;
+            case SchematicView::Selection::Kind::Drawing: properties::editSheetDrawing(this, m_session, sheet, picked.index); break;
             default: statusBar()->showMessage(tr("Select one thing to see its properties."), 4000); break;
         }
         return;

@@ -42,9 +42,15 @@ TEST_CASE("Pads follow the position, rotation and side of their footprint") {
 
         slanted.pads[0].shape = PadShape::RoundRect;
         const Shape cover = padShape(slanted, slanted.pads[0]);
-        REQUIRE(cover.kind == Shape::Kind::Capsule);
-        REQUIRE(cover.r < fromMm(0.45));
-        REQUIRE(distance(Vec2{-s30 * 1e6, c * 1e6}, cover) > 0.5e6);
+        // Round corners at an angle: the outline itself, not a stadium around it. The side is where it
+        // was; the sharp corner of the plain rectangle now lies outside, by what the rounding takes off.
+        REQUIRE(cover.kind == Shape::Kind::Polygon);
+        REQUIRE(cover.points.size() == 24);
+        REQUIRE(std::abs(distance(Vec2{-s30 * 0.5e6, c * 0.5e6}, cover) - 0.2e6) < 2000);
+        REQUIRE(std::abs(distance(Vec2{c * 2.5e6, s30 * 2.5e6}, cover) - 1e6) < 2000);
+        const Vec2 sharp{c * 1.5e6 - s30 * 0.3e6, s30 * 1.5e6 + c * 0.3e6};
+        REQUIRE(distance(sharp, exact) < 10);
+        REQUIRE(std::abs(distance(sharp, cover) - (std::sqrt(2.0) - 1) * 0.15e6) < 2000);
 
         // A pad with cut corners keeps its outline: the cut corner is free, the middle of the edge is not.
         Footprint cut = test::chip("R8", 0, 0);

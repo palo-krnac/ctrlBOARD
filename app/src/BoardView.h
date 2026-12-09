@@ -22,7 +22,16 @@ class BoardView : public QWidget {
     Q_OBJECT
 
 public:
-    enum class Tool { Select, Route, Dimension, Keepout };
+    enum class Tool { Select, Route, Dimension, Keepout, Draw };
+    // What the Draw tool makes on a drawing layer: a line (click by click), a frame or a circle
+    // (two clicks), or a dimension (two points, then where its line goes).
+    enum class DrawKind { Line, Rect, Circle, Dimension };
+    void setDrawing(DrawKind kind, ctrlboard::core::DrawLayer layer, bool back) {
+        m_drawKind = kind;
+        m_drawLayer = layer;
+        m_drawBack = back;
+        m_drawPoints.clear();
+    }
     // What the corners clicked with the Keepout tool become: a keepout area, a hole cut out of the
     // board, or an area with rules of its own.
     enum class AreaKind { Keepout, Cutout, RuleArea };
@@ -225,6 +234,11 @@ private:
 
     std::vector<ctrlboard::core::Point> m_keepoutCorners;  // of the keepout area being drawn
     void keepoutFinish();
+    DrawKind m_drawKind = DrawKind::Line;
+    ctrlboard::core::DrawLayer m_drawLayer = ctrlboard::core::DrawLayer::Drawings;
+    bool m_drawBack = false;
+    std::vector<ctrlboard::core::Point> m_drawPoints;  // the points clicked so far with the Draw tool
+    void drawClick(ctrlboard::core::Point point);
     AreaKind m_areaKind = AreaKind::Keepout;
     bool m_routing = false;
     bool m_routeChanged = false;

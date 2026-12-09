@@ -1,5 +1,7 @@
 #include "Properties.h"
 
+#include "LengthBox.h"
+
 #include <QCheckBox>
 #include <QComboBox>
 #include <QCoreApplication>
@@ -55,12 +57,10 @@ struct Window {
 };
 
 QDoubleSpinBox* length(QWidget* parent, const char* name, Coord value, double low = -2000, double high = 2000) {
-    auto* box = new QDoubleSpinBox(parent);
+    auto* box = new LengthBox(parent);  // shown in the units of View -> Units, read in millimetres
     box->setObjectName(QString::fromLatin1(name));
     box->setRange(low, high);
-    box->setDecimals(3);
     box->setSingleStep(1.27);
-    box->setSuffix(QStringLiteral(" mm"));
     box->setValue(toMm(value));
     return box;
 }
@@ -489,6 +489,41 @@ bool editWire(QWidget* parent, ctrlboard::mcp::Session& session, Schematic& shee
     }
     session.checkpoint();
     sheet.wires[static_cast<std::size_t>(index)] = {{fromMm(ax->value()), fromMm(ay->value())}, {fromMm(bx->value()), fromMm(by->value())}, bus->isChecked()};
+    session.notify();
+    return true;
+}
+
+// A line, frame, circle or arc drawn on a sheet: how its line looks.
+bool editSheetDrawing(QWidget* parent, ctrlboard::mcp::Session& session, Schematic& sheet, int index) {
+    if (index < 0 || index >= static_cast<int>(sheet.drawings.size())) {
+        return false;
+    }
+    const SymbolGraphic drawing = sheet.drawings[static_cast<std::size_t>(index)];
+    Window window(parent, tr("Drawing"));
+    QFormLayout* general = window.page(tr("General"));
+    auto* stroke = new QComboBox(&window.dialog);
+    stroke->setObjectName(QStringLiteral("stroke"));
+    stroke->addItem(tr("Dashed"), static_cast<int>(SymbolGraphic::Stroke::Default));
+    stroke->addItem(tr("Solid"), static_cast<int>(SymbolGraphic::Stroke::Solid));
+    stroke->addItem(tr("Dotted"), static_cast<int>(SymbolGraphic::Stroke::Dotted));
+    stroke->setCurrentIndex(drawing.stroke == SymbolGraphic::Stroke::Solid ? 1 : drawing.stroke == SymbolGraphic::Stroke::Dotted ? 2 : 0);
+    auto* width = length(&window.dialog, "width", drawing.width > 0 ? drawing.width : fromMm(0.2), 0.05, 5);
+    width->setSingleStep(0.05);
+    auto* filled = new QCheckBox(tr("Filled lightly"), &window.dialog);
+    filled->setObjectName(QStringLiteral("filled"));
+    filled->setChecked(drawing.filled);
+    filled->setEnabled(drawing.kind == SymbolGraphic::Kind::Rect || drawing.kind == SymbolGraphic::Kind::Circle);
+    general->addRow(tr("Line"), stroke);
+    general->addRow(tr("Width"), width);
+    general->addRow(filled);
+    if (!window.run()) {
+        return false;
+    }
+    session.checkpoint();
+    SymbolGraphic& changed = sheet.drawings[static_cast<std::size_t>(index)];
+    changed.stroke = static_cast<SymbolGraphic::Stroke>(stroke->currentData().toInt());
+    changed.width = fromMm(width->value()) == fromMm(0.2) ? 0 : fromMm(width->value());
+    changed.filled = filled->isEnabled() && filled->isChecked();
     session.notify();
     return true;
 }

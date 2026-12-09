@@ -545,6 +545,11 @@ json schematicJson(const Schematic& schematic) {
                           {"a", point(drawing.a)}};
             if (drawing.kind != SymbolGraphic::Kind::Circle) entry["b"] = point(drawing.b);
             if (drawing.kind == SymbolGraphic::Kind::Circle || drawing.kind == SymbolGraphic::Kind::Arc) entry["radius"] = drawing.radius;
+            if (drawing.stroke != SymbolGraphic::Stroke::Default) {
+                entry["stroke"] = drawing.stroke == SymbolGraphic::Stroke::Solid ? "solid" : drawing.stroke == SymbolGraphic::Stroke::Dotted ? "dotted" : "dashed";
+            }
+            if (drawing.width != 0) entry["width"] = drawing.width;
+            if (drawing.filled) entry["filled"] = true;
             drawings.push_back(entry);
         }
         result["drawings"] = drawings;
@@ -603,6 +608,11 @@ Schematic schematicFrom(const json& j) {
         drawing.a = toPoint(entry.at("a"));
         if (entry.contains("b")) drawing.b = toPoint(entry["b"]);
         drawing.radius = entry.value("radius", Coord{0});
+        const std::string stroke = entry.value("stroke", "");
+        drawing.stroke = stroke == "solid" ? SymbolGraphic::Stroke::Solid : stroke == "dotted" ? SymbolGraphic::Stroke::Dotted
+                         : stroke == "dashed" ? SymbolGraphic::Stroke::Dashed : SymbolGraphic::Stroke::Default;
+        drawing.width = entry.value("width", Coord{0});
+        drawing.filled = entry.value("filled", false);
         schematic.drawings.push_back(drawing);
     }
     for (const json& label : j.value("labels", json::array())) {

@@ -4,6 +4,18 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ## Nevydané
 
+- Strom listov ukazuje pri opakovanom liste, ktorý list opakuje (S-09, časť).
+- Jednotky zo Zobraziť → Jednotky (mm, mil, in) platia aj v oknách vlastností (súčiastka, spoj, prekov,
+  vodič, oblasti) a v pravidlách dosky; hodnota sa dá napísať s čiarkou aj bodkou (D-15).
+- Zaoblená obdĺžniková plôška otočená o ľubovoľný uhol sa počíta svojím presným obrysom (predtým oválom
+  okolo nej) (D-02).
+- Skupinová zbernica `MENO{A B D[0..3]}`: jej signály sú siete `MENO.A`, `MENO.B`, `MENO.D0`…; aliasy
+  zberníc z KiCadu sa pri importe rozpíšu na signály (S-08).
+- Doska → Kresliť na vrstvu: čiara (lomená, klik po kliku), rám, kruh a kóta sa kreslia myšou na zvolenú
+  vrstvu; kóta dvoma bodmi a miestom kótovacej čiary (D-05, D-12).
+- Schéma: kruh a oblúk sa kreslia myšou (nástroje v ľavej lište); kresba má okno vlastností (kláves E) –
+  čiara plná, čiarkovaná alebo bodkovaná, šírka, jemná výplň rámu a kruhu; `sch_draw` vie oblúk, `stroke`,
+  `width`, `filled` (S-07).
 - Varianty osadenia: variant môže mať aj iné polia súčiastky (v okne MPN, cez MCP `variant_set fields`
   ľubovoľné) a dá sa zobraziť v oknách – neosádzané súčiastky sú v schéme preškrtnuté a v 3D chýbajú.
   Súčiastka označená „neosádzať“ je v schéme preškrtnutá a v 3D sa nekreslí vždy (S-18).
