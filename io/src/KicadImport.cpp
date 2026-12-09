@@ -100,6 +100,11 @@ private:
             while (m_at < m_text.size() && m_text[m_at] != '"') {
                 if (m_text[m_at] == '\\' && m_at + 1 < m_text.size()) {
                     ++m_at;
+                    if (m_text[m_at] == 'n') {  // a new line inside a text
+                        node.text += '\n';
+                        ++m_at;
+                        continue;
+                    }
                 }
                 node.text += m_text[m_at++];
             }
@@ -283,7 +288,14 @@ void readFootprintGraphics(const Node& root, Footprint& footprint) {
             graphic.size = fromMm(1.0);
             if (const Node* effects = item.child("effects")) {
                 if (const Node* font = effects->child("font")) {
-                    if (const Node* size = font->child("size")) graphic.size = fromMm(size->number(0));
+                    if (const Node* size = font->child("size")) {
+                        graphic.size = fromMm(size->number(0));
+                        // (size height width): letters narrower or wider than they are tall.
+                        const double tall = size->number(0), wide = size->number(1);
+                        // KiCad's letters differ in width and take about 0.85 of their nominal width on
+                        // average; the lettering here gives every letter the same room.
+                        if (tall > 0 && wide > 0) graphic.stretch = std::clamp(0.85 * wide / tall, 0.3, 3.0);
+                    }
                     if (const Node* thickness = font->child("thickness")) graphic.width = fromMm(thickness->number(0));
                 }
             }
@@ -1615,14 +1627,14 @@ void importKicadBoard(const std::string& text, Board& board, KicadProjectReport*
                 pad.net = netOf(padNode);
                 const double onBoard = padAt->number(2);
                 pad.rotation = back ? part.rotation - onBoard : onBoard - part.rotation;
-                if (back) pad.offset.x = -pad.offset.x, pad.offset.y = -pad.offset.y;
+                if (back) pad.offset.x = -pad.offset.x;  // the file has it as it lies on the board; here a part on the back is mirrored left to right when placed
             }
             if (back) {
                 for (FootprintGraphic& graphic : part.graphics) {
                     graphic.back = !graphic.back;
-                    graphic.a = {-graphic.a.x, -graphic.a.y};
-                    graphic.b = {-graphic.b.x, -graphic.b.y};
-                    for (Point& p : graphic.points) p = {-p.x, -p.y};
+                    graphic.a = {-graphic.a.x, graphic.a.y};
+                    graphic.b = {-graphic.b.x, graphic.b.y};
+                    for (Point& p : graphic.points) p = {-p.x, p.y};
                 }
             }
             for (FootprintGraphic& graphic : part.graphics) {
