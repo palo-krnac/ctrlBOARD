@@ -334,11 +334,39 @@ private:
 
         // A track across another net's pour cuts the pour apart, so it costs
         // more there: signals keep to the other layers where they can.
+        // Only where the pour is: a pour over a part of the board leaves the rest of its layer
+        // as cheap as any other, so the signals use it.
         m_layerCost.assign(m_layers, 1.0f);
-        for (const core::Zone& zone : m_board.zones) {
-            if (zone.net != net && zone.layer >= 0 && zone.layer < m_layers) {
-                m_layerCost[zone.layer] = kPourLayerCost;
+        if (m_zoneCells.size() != m_board.zones.size()) {
+            // Which cells each pour covers; worked out once, the outlines do not change while routing.
+            m_zoneCells.assign(m_board.zones.size(), {});
+            m_zoneWhole.assign(m_board.zones.size(), 0);
+            for (std::size_t z = 0; z < m_board.zones.size(); ++z) {
+                const core::Zone& zone = m_board.zones[z];
+                if (zone.outline.size() < 3) {
+                    m_zoneWhole[z] = 1;  // the whole board
+                    continue;
+                }
+                for (int cell = 0; cell < m_cells; ++cell) {
+                    if (core::insidePolygon({cellX(cell % m_width), cellY(cell / m_width)}, zone.outline)) m_zoneCells[z].push_back(cell);
+                }
+                // A pour that covers nearly all cells is taken as the whole layer: nothing to tell apart.
+                if (m_zoneCells[z].size() * 10 > static_cast<std::size_t>(m_cells) * 9) {
+                    m_zoneWhole[z] = 1;
+                    m_zoneCells[z].clear();
+                }
             }
+        }
+        m_pour.clear();
+        for (std::size_t z = 0; z < m_board.zones.size(); ++z) {
+            const core::Zone& zone = m_board.zones[z];
+            if (zone.net == net || zone.layer < 0 || zone.layer >= m_layers) continue;
+            if (m_zoneWhole[z]) {
+                m_layerCost[zone.layer] = kPourLayerCost;
+                continue;
+            }
+            if (m_pour.empty()) m_pour.assign(static_cast<std::size_t>(m_cells) * m_layers, 0);
+            for (int cell : m_zoneCells[z]) m_pour[static_cast<std::size_t>(zone.layer) * m_cells + cell] = 1;
         }
 
         m_track.assign(static_cast<std::size_t>(m_cells) * m_layers, kFree);
@@ -686,7 +714,7 @@ private:
                 if (level > allowed) {
                     continue;
                 }
-                float step = ((d & 1) ? 1.41421356f : 1.0f) * m_layerCost[layer];
+                float step = ((d & 1) ? 1.41421356f : 1.0f) * (!m_pour.empty() && m_pour[next] ? kPourLayerCost : m_layerCost[layer]);
                 if (level == kSoft) {
                     step += kSoftPenalty;
                 }
@@ -1229,6 +1257,9 @@ private:
     std::vector<Attach> m_attach;
     int m_budget = 0;                // how many more times a net may be taken out
     std::vector<float> m_layerCost;  // per layer: how much dearer a track is there for the current net
+    std::vector<std::uint8_t> m_pour;                 // per node: another net's pour covers this cell (empty when none does in part)
+    std::vector<std::vector<int>> m_zoneCells;        // the cells each pour with an outline of its own covers
+    std::vector<std::uint8_t> m_zoneWhole;            // the pour covers the whole board
     std::set<int> m_zoneNets;        // nets with poured copper
     std::vector<float> m_history;    // per node: extra cost of cells nets have fought over
 

@@ -4,6 +4,8 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ## Nevydané
 
+- Autorouter: vrstva s rozliatou meďou len na časti dosky je mimo tej medi pre signály rovnako lacná ako
+  ostatné (predtým bola drahšia celá) (R-11, časť).
 - Editor knižnice ukazuje pod tabuľkami značku, puzdro a 3D model upravovanej súčiastky (K-03).
 - Doska: po zapnutí vrstiev F.Mask, B.Mask, F.Paste, B.Paste sa kreslia otvory masky a pasty každej plôšky
   tak, ako budú vo výrobných súboroch (V-06).
