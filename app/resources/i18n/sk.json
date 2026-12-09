@@ -864,5 +864,7 @@
  "Greatest height of a bump": "Najväčšia výška vlny",
  "Every net shorter than the longest of them gets a meander\non its longest straight track that has room.": "Každá sieť kratšia než najdlhšia z nich dostane meander\nna svojom najdlhšom rovnom spoji, kde je miesto.",
  "Name two nets at least.": "Uveďte aspoň dve siete.",
- "Length %1 mm: %2 nets folded, %3 could not be.": "Dĺžka %1 mm: %2 sietí dorovnaných, %3 sa nepodarilo."
+ "Length %1 mm: %2 nets folded, %3 could not be.": "Dĺžka %1 mm: %2 sietí dorovnaných, %3 sa nepodarilo.",
+ "Arc on a layer: click its start, its end, then a point it passes. Esc ends.": "Oblúk na vrstve: kliknite na začiatok, koniec a potom na bod, ktorým prechádza. Esc končí.",
+ "Polygon on a layer: click each corner; a click on the first one, Enter or a double-click closes it, Backspace takes a corner back, Esc ends.": "Mnohouholník na vrstve: kliknite na každý roh; klik na prvý roh, Enter alebo dvojklik ho uzavrie, Backspace vráti roh, Esc končí."
 }
