@@ -23,9 +23,14 @@ class BoardView : public QWidget {
 
 public:
     enum class Tool { Select, Route, Dimension, Keepout };
+    // What the corners clicked with the Keepout tool become: a keepout area, a hole cut out of the
+    // board, or an area with rules of its own.
+    enum class AreaKind { Keepout, Cutout, RuleArea };
+    void setAreaKind(AreaKind kind) { m_areaKind = kind; }
+    AreaKind areaKind() const { return m_areaKind; }
 
     struct Selection {
-        enum class Kind { None, Footprint, Track, Via, Part, Dimension, Keepout, Drawing };
+        enum class Kind { None, Footprint, Track, Via, Part, Dimension, Keepout, Drawing, Cutout, RuleArea };
         Kind kind = Kind::None;
         int index = -1;
     };
@@ -220,6 +225,7 @@ private:
 
     std::vector<ctrlboard::core::Point> m_keepoutCorners;  // of the keepout area being drawn
     void keepoutFinish();
+    AreaKind m_areaKind = AreaKind::Keepout;
     bool m_routing = false;
     bool m_routeChanged = false;
     int m_routeNet = 0;

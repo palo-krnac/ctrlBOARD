@@ -707,6 +707,21 @@ void MainWindow::buildActions() {
     add(board, nullptr, "brd-keepout", QT_TR_NOOP("Draw Keepout Area"), {}, [this] {
         showPage(m_boardPage);
         if (m_view->is3d()) m_view->set3d(false);
+        m_view->setAreaKind(BoardView::AreaKind::Keepout);
+        m_view->setTool(BoardView::Tool::Keepout);
+        m_view->setFocus();
+    });
+    add(board, nullptr, "", QT_TR_NOOP("Draw a Cutout in the Board"), {}, [this] {
+        showPage(m_boardPage);
+        if (m_view->is3d()) m_view->set3d(false);
+        m_view->setAreaKind(BoardView::AreaKind::Cutout);
+        m_view->setTool(BoardView::Tool::Keepout);
+        m_view->setFocus();
+    });
+    add(board, nullptr, "", QT_TR_NOOP("Draw an Area with Its Own Rules"), {}, [this] {
+        showPage(m_boardPage);
+        if (m_view->is3d()) m_view->set3d(false);
+        m_view->setAreaKind(BoardView::AreaKind::RuleArea);
         m_view->setTool(BoardView::Tool::Keepout);
         m_view->setFocus();
     });
@@ -2449,6 +2464,7 @@ void MainWindow::exportFabrication() {
     }
     std::map<std::string, std::string> files = io::fabricationFiles(board, name);
     files[name + "-bom.csv"] = io::bomCsv(board);
+    for (auto& [file, content] : io::assemblyExtras(board, name)) files[file] = std::move(content);
     if (const std::string marks = io::fiducialsCsv(board); !marks.empty()) files[name + "-fiducials.csv"] = marks;
     files[name + "-placement.csv"] = io::placementCsv(board);
     files[name + "-top.pos"] = io::placementPos(board, core::Side::Front);
@@ -2462,6 +2478,7 @@ void MainWindow::exportFabrication() {
             if (c == '/' || c == '\\' || c == ':' || c == ' ') c = '_';
         }
         files[name + "-" + tag + "-bom.csv"] = io::bomCsv(built);
+        for (auto& [file, content] : io::assemblyExtras(built, name + "-" + tag)) files[file] = std::move(content);
         files[name + "-" + tag + "-placement.csv"] = io::placementCsv(built);
         files[name + "-" + tag + "-top.pos"] = io::placementPos(built, core::Side::Front);
         files[name + "-" + tag + "-bottom.pos"] = io::placementPos(built, core::Side::Back);
@@ -3139,6 +3156,7 @@ void MainWindow::editProperties() {
         case BoardView::Selection::Kind::Track: properties::editTrack(this, m_session, picked.index); break;
         case BoardView::Selection::Kind::Via: properties::editVia(this, m_session, picked.index); break;
         case BoardView::Selection::Kind::Keepout: properties::editKeepout(this, m_session, picked.index); break;
+        case BoardView::Selection::Kind::RuleArea: properties::editRuleArea(this, m_session, picked.index); break;
         case BoardView::Selection::Kind::Drawing: editBoardDrawing(picked.index); break;
         default: statusBar()->showMessage(tr("Select one thing to see its properties."), 4000); break;
     }

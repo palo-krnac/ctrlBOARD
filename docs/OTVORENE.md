@@ -34,12 +34,12 @@ Stav k 9. 12. 2026.
 | --- | --- | --- |
 | D-01 | M | Plôška mnohouholník: rohy sa dajú zadať cez MCP a import, v editore knižnice sa nedajú upravovať myšou ani v tabuľke; vlastný tvar z KiCadu zložený z viacerých prvkov sa prevezme ako jeho najväčší mnohouholník; vydutá plôška sa v 3D vyplní nepresne. |
 | D-02 | M | Zaoblený obdĺžnik otočený inak než o násobok 90° sa počíta ako ovál okolo neho (širší najviac o pätinu kratšej strany); obyčajný obdĺžnik je už presný. |
-| D-04 | M | Výrezy v doske: kresliť a mazať ich myšou v okne (zatiaľ `cutout_add`/`cutout_remove` a import); výrez v exporte STEP dosky. |
+| D-04 | M | Výrez v doske: chýba v exporte STEP dosky; rohy nakresleného výrezu sa nedajú upravovať (len zmazať a nakresliť znova). |
 | D-05 | M | Kresby a texty dosky: kresliť ich myšou (teraz cez okno so súradnicami, potom sa dajú ťahať); mnohouholník a oblúk v okne; písmo iné než čiarové. |
 | D-06 | M | Kontrola textov púzdier cez plôšky (`silk_text_over_pad`) je predvolene vypnutá a berie čiary písma, nie hrúbku podľa výrobcu; texty sa samy neodsúvajú. |
 | D-07 | M | Zakázaná oblasť pre súčiastky sa pri ťahaní súčiastky nezvýrazní a automatické rozmiestnenie ju nepozná (kontrola pravidiel áno); rohy sa v okne vlastností zadávajú číslami, myšou sa ťahať nedajú. |
 | D-09 | V | Skladba vrstiev (stackup), slepé, vnorené a mikro prekovy; prekov má jeden rozmer z pravidiel. |
-| D-10 | S | Oblasti s vlastnými pravidlami: zadávajú sa len cez MCP (`rule_area_add`), v okne sa dajú len vidieť; autorouter a rozliata meď ich neberú do úvahy; vlastné pravidlá textom. |
+| D-10 | S | Oblasti s vlastnými pravidlami: autorouter a rozliata meď dodržia širší odstup oblasti, užší nevyužijú; rohy sa po nakreslení nedajú upravovať; vlastné pravidlá textom. |
 | D-11 | M | Skupiny prvkov. Zamknutý spoj sa v okne líši len farbou výberu; autorouter zamknuté spoje nikdy neodstraňoval a neodstraňuje. |
 | D-12 | M | Kóta na vrstve je kresba: nesleduje to, čo meria, a jej časti sa hýbu jednotlivo (chýbajú skupiny, D-11); zadáva sa súradnicami, nie kliknutím na dva body. |
 | D-13 | S | Rozliata meď: hladký okraj výplne (teraz jemne zúbkovaný, skladá sa z vodorovných pásov). |
@@ -87,7 +87,7 @@ Stav k 9. 12. 2026.
 
 | Značka | Veľ. | Čo treba |
 | --- | --- | --- |
-| V-01 | M | Kusovník: export XLSX, šablóny pre výrobcov a dodávateľov. |
+| V-01 | M | Kusovník: šablóna je len pre JLCPCB (BOM a CPL); ďalší výrobcovia a dodávatelia; XLSX je bez formátovania (šírky stĺpcov, hlavička). |
 | V-02 | S | Kusovník: ceny a dostupnosť od dodávateľov. |
 | V-03 | M | Tabuľka otočení podľa púzdra sa zadáva len cez MCP (`placement_rotation`), okno na ňu chýba; hotové tabuľky pre JLCPCB a iných nie sú. |
 | V-04 | S | Panel (viac dosiek na jednom prírezu); priamy formát pre vlastný softvér osadzovacieho automatu. |
@@ -120,7 +120,7 @@ Stav k 9. 12. 2026.
 | Značka | Veľ. | Čo treba |
 | --- | --- | --- |
 | O-01 | M | Overiť na Windows zmenu šírky bočných panelov. |
-| O-04 | M | Predvoľby skratiek: je KiCad; chýbajú Eagle a Altium. |
+| O-04 | M | Predvoľby skratiek KiCad, Altium a EAGLE menia len hlavné klávesy (otočenie, prevrátenie, zobraziť všetko, kontroly); nástroje, ktoré tu nemajú príkaz v ponuke, sa nimi nenastavia. |
 | O-05 | S | Ďalšie jazyky (preložená je len slovenčina). |
 | O-06 | S | Inštalátory pre Linux a macOS (je len Windows). |
 | O-07 | S | Všetko z 8. 12. 2026 ručne preklikať myšou; overené je testami a snímkami okna. |

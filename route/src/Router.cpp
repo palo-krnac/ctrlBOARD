@@ -425,7 +425,10 @@ private:
             }
             const std::uint8_t level = isSoft(item) ? kSoft : kHard;
             // Between two nets the larger clearance of their classes counts.
-            const double clearance = static_cast<double>(m_board.clearanceBetween(net, item.net));
+            // An area with a wider clearance around this copper is kept; a tighter one is not used by the autorouter.
+            const core::Vec2 low = item.shape.min(), high = item.shape.max();
+            const core::Point middle{static_cast<core::Coord>((low.x + high.x) / 2), static_cast<core::Coord>((low.y + high.y) / 2)};
+            const double clearance = static_cast<double>(std::max(m_board.clearanceBetween(net, item.net), m_board.clearanceAt(net, item.net, middle, item.layer)));
             for (int layer = 0; layer < m_layers; ++layer) {
                 if (item.onLayer(layer)) {
                     mark(&m_track[static_cast<std::size_t>(layer) * m_cells], item.shape,

@@ -44,11 +44,23 @@ std::string renderSchematicSvg(const core::Schematic& schematic, const DrawingSt
 // description and a link to the datasheet where the parts carry them. Parts marked "do not place" come last, in
 // their own rows, with DNP set.
 std::string bomCsv(const core::Board& board);
+// The same as an assembler wants it. "jlcpcb": Comment, Designator, Footprint, LCSC Part # - one row
+// per group, the designators separated by commas, parts not placed left out; the LCSC number is the
+// field lcsc, or supplier_pn when it looks like one (C followed by digits).
+std::string bomCsv(const core::Board& board, const std::string& maker);
 
 // Placement file for a pick-and-place machine as CSV: one row per part to
 // place, with the centre in millimetres, rotation in degrees and side.
 // Parts marked "do not place" and parts without surface-mount pads are left out.
 std::string placementCsv(const core::Board& board);
+// "jlcpcb": Designator, Mid X, Mid Y, Layer (Top/Bottom), Rotation - the CPL file of JLCPCB.
+std::string placementCsv(const core::Board& board, const std::string& maker);
+
+// A CSV table as an Excel workbook (.xlsx) with one sheet: numbers stay numbers, everything else is text.
+std::string xlsxFromCsv(const std::string& csv, const std::string& sheet = "Sheet1");
+// The bill of materials as a workbook, and the files of the makers the program knows by name
+// (name-bom.xlsx, name-bom-jlcpcb.csv, name-cpl-jlcpcb.csv), to be added to the fabrication files.
+std::map<std::string, std::string> assemblyExtras(const core::Board& board, const std::string& name);
 
 // Placement file in the KiCad .pos text format, which OpenPnP reads
 // (File > Import Board > KiCAD .pos). OpenPnP takes the two sides as two

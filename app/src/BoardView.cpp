@@ -238,6 +238,8 @@ void BoardView::setTool(Tool tool) {
     setCursor(tool == Tool::Select ? Qt::ArrowCursor : Qt::CrossCursor);
     emit toolChanged();
     emit hint(tool == Tool::Route       ? tr("Track: click a pad, a via or the end of a track to start. V places a via, Esc ends.")
+              : tool == Tool::Keepout && m_areaKind == AreaKind::Cutout ? tr("Cutout: click each corner of the hole in the board; a double-click or Enter closes it, Backspace takes a corner back, Esc ends.")
+              : tool == Tool::Keepout && m_areaKind == AreaKind::RuleArea ? tr("Area with its own rules: click each corner; a double-click or Enter closes it, then E sets its clearance and track width.")
               : tool == Tool::Keepout   ? tr("Keepout area: click each corner; a double-click or Enter closes it, Backspace takes a corner back, Esc ends. "
                                              "It keeps copper out on every layer.")
               : tool == Tool::Dimension ? tr("Dimension: click the first thing (a part, the enclosure or the board) near the edge to measure from. "
@@ -446,6 +448,8 @@ void BoardView::boardChanged() {
                       : m_selection.kind == Selection::Kind::Dimension ? static_cast<int>(board.dimensions.size())
                       : m_selection.kind == Selection::Kind::Keepout ? static_cast<int>(board.keepouts.size())
                       : m_selection.kind == Selection::Kind::Drawing ? static_cast<int>(board.drawings.size())
+                      : m_selection.kind == Selection::Kind::Cutout  ? static_cast<int>(board.cutouts.size())
+                      : m_selection.kind == Selection::Kind::RuleArea ? static_cast<int>(board.ruleAreas.size())
                                                                      : 0;
     m_sceneStale = m_frameStale = true;
     const std::size_t before = m_group.size();
@@ -553,6 +557,23 @@ BoardView::Selection BoardView::hit(Point point) const {
         for (std::size_t i = 0; i < outline.size(); ++i) {
             if (pointSegmentDistance(p, toVec(outline[i]), toVec(outline[(i + 1) % outline.size()])) <= reach) {
                 return {Selection::Kind::Keepout, static_cast<int>(k)};
+            }
+        }
+    }
+    // The same for areas with rules of their own and for holes cut out of the board.
+    for (std::size_t k = 0; k < board.ruleAreas.size(); ++k) {
+        const std::vector<Point>& outline = board.ruleAreas[k].outline;
+        for (std::size_t i = 0; i < outline.size(); ++i) {
+            if (pointSegmentDistance(p, toVec(outline[i]), toVec(outline[(i + 1) % outline.size()])) <= reach) {
+                return {Selection::Kind::RuleArea, static_cast<int>(k)};
+            }
+        }
+    }
+    for (std::size_t k = 0; k < board.cutouts.size(); ++k) {
+        const std::vector<Point>& outline = board.cutouts[k];
+        for (std::size_t i = 0; i < outline.size(); ++i) {
+            if (pointSegmentDistance(p, toVec(outline[i]), toVec(outline[(i + 1) % outline.size()])) <= reach) {
+                return {Selection::Kind::Cutout, static_cast<int>(k)};
             }
         }
     }
@@ -876,11 +897,22 @@ void BoardView::keepoutFinish() {
     if (m_keepoutCorners.size() >= 3) {
         m_session.checkpoint();
         Board& board = m_session.board;
-        board.keepouts.push_back({-1, m_keepoutCorners});
+        if (m_areaKind == AreaKind::Cutout) {
+            board.cutouts.push_back(m_keepoutCorners);
+            m_selection = {Selection::Kind::Cutout, static_cast<int>(board.cutouts.size()) - 1};
+        } else if (m_areaKind == AreaKind::RuleArea) {
+            RuleArea area;
+            area.name = "area " + std::to_string(board.ruleAreas.size() + 1);
+            area.outline = m_keepoutCorners;
+            board.ruleAreas.push_back(area);
+            m_selection = {Selection::Kind::RuleArea, static_cast<int>(board.ruleAreas.size()) - 1};
+        } else {
+            board.keepouts.push_back({-1, m_keepoutCorners});
+            m_selection = {Selection::Kind::Keepout, static_cast<int>(board.keepouts.size()) - 1};
+        }
         if (!board.zones.empty()) {
             fillZones(board);
         }
-        m_selection = {Selection::Kind::Keepout, static_cast<int>(board.keepouts.size()) - 1};
         m_group.clear();
         emit selectionChanged();
         finishEdit();
@@ -982,6 +1014,13 @@ void BoardView::deleteSelected() {
         if (!board.zones.empty()) {
             fillZones(board);
         }
+    } else if (m_selection.kind == Selection::Kind::Cutout) {
+        board.cutouts.erase(board.cutouts.begin() + m_selection.index);
+        if (!board.zones.empty()) {
+            fillZones(board);
+        }
+    } else if (m_selection.kind == Selection::Kind::RuleArea) {
+        board.ruleAreas.erase(board.ruleAreas.begin() + m_selection.index);
     } else if (m_selection.kind == Selection::Kind::Track) {
         board.tracks.erase(board.tracks.begin() + m_selection.index);
     } else if (m_selection.kind == Selection::Kind::Part) {
@@ -1293,6 +1332,14 @@ void BoardView::paintEvent(QPaintEvent*) {
     if (m_selection.kind == Selection::Kind::Keepout && m_selection.index < static_cast<int>(board.keepouts.size())) {
         QPolygonF area;
         for (Point p : board.keepouts[m_selection.index].outline) area << mm(p);
+        painter.setPen(QPen(QColor(255, 255, 255, 220), 0, Qt::SolidLine));
+        painter.setBrush(Qt::NoBrush);
+        painter.drawPolygon(area);
+    }
+    if ((m_selection.kind == Selection::Kind::Cutout && m_selection.index < static_cast<int>(board.cutouts.size())) ||
+        (m_selection.kind == Selection::Kind::RuleArea && m_selection.index < static_cast<int>(board.ruleAreas.size()))) {
+        QPolygonF area;
+        for (Point p : m_selection.kind == Selection::Kind::Cutout ? board.cutouts[m_selection.index] : board.ruleAreas[m_selection.index].outline) area << mm(p);
         painter.setPen(QPen(QColor(255, 255, 255, 220), 0, Qt::SolidLine));
         painter.setBrush(Qt::NoBrush);
         painter.drawPolygon(area);
