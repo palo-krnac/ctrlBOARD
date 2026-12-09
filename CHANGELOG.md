@@ -4,6 +4,8 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ## Nevydané
 
+- Kalkulačky: prúd a odpor prekovu podľa IPC-2221 a počet prekovov pre zadaný prúd; vrták a hrúbka dosky
+  sa berú z otvorenej dosky (V-08, časť).
 - Balíky knižníc sa inštalujú priamo z programu: Súbor → Balíky knižníc… načíta zoznam z repozitára
   ctrlBOARD-libraries, balík stiahne, overí kontrolným súčtom SHA-256 a uloží do priečinka mojich knižníc;
   tým istým oknom sa balík aktualizuje a odstráni (K-06).

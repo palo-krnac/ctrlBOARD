@@ -29,6 +29,27 @@ inline double trackResistance(double widthMm, double lengthMm, double copperMm) 
     return 1.72e-8 * (lengthMm / 1000) / ((widthMm / 1000) * (copperMm / 1000));
 }
 
+// A via carries its current through the copper plated onto the wall of its hole: a tube of the
+// drill's diameter and the plating's thickness. Its cross-section in square millimetres.
+inline double viaArea(double drillMm, double platingMm) {
+    if (drillMm <= 0 || platingMm <= 0) return 0;
+    return 3.14159265358979323846 * (drillMm + platingMm) * platingMm;
+}
+
+// The current one via carries with the given rise of temperature: IPC-2221 for an outer conductor
+// of the tube's cross-section. An estimate on the safe side - the pads and planes around cool a via.
+inline double viaCurrent(double drillMm, double platingMm, double riseC) {
+    const double area = viaArea(drillMm, platingMm) / (0.0254 * 0.0254);  // mil^2
+    if (area <= 0 || riseC <= 0) return 0;
+    return 0.048 * std::pow(riseC, 0.44) * std::pow(area, 0.725);
+}
+
+// The resistance of a via through a board of the given thickness, in ohms at 20 degrees.
+inline double viaResistance(double drillMm, double platingMm, double boardMm) {
+    const double area = viaArea(drillMm, platingMm);
+    return area > 0 ? 1.72e-8 * (boardMm / 1000) / (area * 1e-6) : 0;
+}
+
 // A track on an outer layer over a plane (microstrip), by Hammerstad; the thickness of the copper
 // widens the track a little. Height is the dielectric between the track and the plane.
 inline double microstrip(double widthMm, double heightMm, double copperMm, double er) {
