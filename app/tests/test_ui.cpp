@@ -37,6 +37,7 @@
 #include <QTreeWidget>
 #include <QDockWidget>
 #include <QFile>
+#include <QCryptographicHash>
 #include <QTemporaryDir>
 #include <QtTest>
 
@@ -47,6 +48,7 @@
 #include "LibraryEditor.h"
 #include "MainWindow.h"
 #include "GerberViewer.h"
+#include "LibraryPacks.h"
 #include "ctrlboard/io/Fabrication.h"
 #include "PartPreview.h"
 #include "McpHttpServer.h"
@@ -2449,6 +2451,59 @@ private slots:
         // A solid block has no such window.
         session.board.parts[0].wall = 0;
         QVERIFY(!properties::editEnclosure(nullptr, session, 0));
+    }
+
+    void aLibraryPackIsFetchedCheckedAndRemoved() {
+        QTemporaryDir net, home;
+        const QByteArray library = "{\"footprints\":[]}\n", models = QByteArray(3000, 'm');
+        const auto put = [&](const QString& name, const QByteArray& bytes) {
+            QFile file(net.filePath(name));
+            QVERIFY(file.open(QIODevice::WriteOnly));
+            file.write(bytes);
+        };
+        put("Maker.ctrllib", library);
+        put("Maker.ctrlmodels", models);
+        const auto sum = [](const QByteArray& bytes) { return QString::fromLatin1(QCryptographicHash::hash(bytes, QCryptographicHash::Sha256).toHex()); };
+        const auto entry = [&](const QString& id, const QString& name, const QString& file, const QByteArray& bytes, const QString& hash) {
+            return QStringLiteral("{\"id\":\"%1\",\"title\":\"%1\",\"version\":\"2026.12\",\"license\":\"test\",\"files\":[{\"name\":\"%2\",\"url\":\"%3\",\"size\":%4,\"sha256\":\"%5\"}]}")
+                .arg(id, name, QUrl::fromLocalFile(net.filePath(file)).toString()).arg(bytes.size()).arg(hash);
+        };
+        const QString good = QStringLiteral("{\"id\":\"Maker\",\"title\":\"Maker parts\",\"version\":\"2026.12\",\"license\":\"test\",\"files\":["
+                                            "{\"name\":\"Maker.ctrllib\",\"url\":\"%1\",\"size\":%2,\"sha256\":\"%3\"},"
+                                            "{\"name\":\"Maker.ctrlmodels\",\"url\":\"%4\",\"size\":%5,\"sha256\":\"%6\"}]}")
+                                 .arg(QUrl::fromLocalFile(net.filePath("Maker.ctrllib")).toString()).arg(library.size()).arg(sum(library))
+                                 .arg(QUrl::fromLocalFile(net.filePath("Maker.ctrlmodels")).toString()).arg(models.size()).arg(sum(models));
+        const QString index = QStringLiteral("{\"format\":1,\"packs\":[") + good + QLatin1Char(',') +
+                              entry("Tampered", "T.ctrllib", "Maker.ctrllib", library, sum(models)) + QLatin1Char(',') +
+                              entry("Climber", "../own.ctrllib", "Maker.ctrllib", library, sum(library)) + QLatin1Char(',') +
+                              entry("Runner", "setup.exe", "Maker.ctrllib", library, sum(library)) + QStringLiteral("]}");
+        // Entries that would write outside their folder or bring a program are not offered at all.
+        const std::vector<packs::Pack> offered = packs::parseIndex(index.toUtf8());
+        QCOMPARE(offered.size(), std::size_t(2));
+        QCOMPARE(offered[0].size(), qint64(library.size() + models.size()));
+        put("index.json", index.toUtf8());
+        qputenv("CTRLBOARD_PACK_INDEX", net.filePath("index.json").toUtf8());
+        LibraryPacksDialog dialog(home.path());
+        QTRY_COMPARE(dialog.packCount(), 2);
+        dialog.install(0);
+        QTRY_COMPARE(packs::installedVersion(home.path(), "Maker"), QStringLiteral("2026.12"));
+        QVERIFY(dialog.changed());
+        QVERIFY(QFile::exists(home.filePath("Maker/Maker.ctrllib")));
+        QCOMPARE(QFileInfo(home.filePath("Maker/Maker.ctrlmodels")).size(), qint64(models.size()));
+        QVERIFY(!QDir(home.filePath("Maker.part")).exists());
+        // A file that is not the one the list promises installs nothing.
+        dialog.install(1);
+        QTRY_VERIFY(!dialog.busy() && dialog.message().contains("T.ctrllib"));
+        QVERIFY(!QDir(home.filePath("Tampered")).exists());
+        QVERIFY(!QDir(home.filePath("Tampered.part")).exists());
+        // Removing takes the folder of the pack and nothing beside it.
+        put("keep.txt", "x");
+        QVERIFY(QFile::copy(net.filePath("keep.txt"), home.filePath("own.ctrllib")));
+        QVERIFY(!packs::remove(home.path(), "Tampered"));
+        dialog.removePack(0);
+        QVERIFY(!QDir(home.filePath("Maker")).exists());
+        QVERIFY(QFile::exists(home.filePath("own.ctrllib")));
+        qunsetenv("CTRLBOARD_PACK_INDEX");
     }
 
     void theGerberViewerShowsTheFilesOfTheBoard() {
