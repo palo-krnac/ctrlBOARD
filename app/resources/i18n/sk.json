@@ -710,5 +710,6 @@
  "Narrowest strip of solder mask": "Najužší pásik nespájkovacej masky",
  "Routing: net %1 of %2": "Ťahám spoje: sieť %1 z %2",
  "Stop": "Zastaviť",
- "Stopped. ": "Zastavené. "
+ "Stopped. ": "Zastavené. ",
+ "Keys as in...": "Skratky ako v..."
 }

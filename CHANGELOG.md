@@ -4,6 +4,8 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ## Nevydané
 
+- Nastavenia → Klávesové skratky: predvoľba „ako v KiCade“ (F prevráti súčiastku, Home zobrazí všetko,
+  Alt+3 otvorí 3D) (O-04, časť).
 - Autorouter beží na pozadí: okno ukazuje, koľká sieť sa ťahá, a tlačidlo Zastaviť nechá to, čo je už
   natiahnuté (R-13).
 - Nová kontrola `mask_bridge`: pásik nespájkovacej masky medzi plôškami rôznych sietí užší, než výrobca

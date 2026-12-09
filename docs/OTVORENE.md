@@ -120,7 +120,7 @@ Stav k 9. 12. 2026.
 | Značka | Veľ. | Čo treba |
 | --- | --- | --- |
 | O-01 | M | Overiť na Windows zmenu šírky bočných panelov. |
-| O-04 | M | Hotové predvoľby skratiek pre ľudí zvyknutých na iné programy. |
+| O-04 | M | Predvoľby skratiek: je KiCad; chýbajú Eagle a Altium. |
 | O-05 | S | Ďalšie jazyky (preložená je len slovenčina). |
 | O-06 | S | Inštalátory pre Linux a macOS (je len Windows). |
 | O-07 | S | Všetko z 8. 12. 2026 ručne preklikať myšou; overené je testami a snímkami okna. |
