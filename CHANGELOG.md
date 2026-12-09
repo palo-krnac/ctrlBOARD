@@ -4,6 +4,9 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ## Nevydané
 
+- Balíky knižníc sa inštalujú priamo z programu: Súbor → Balíky knižníc… načíta zoznam z repozitára
+  ctrlBOARD-libraries, balík stiahne, overí kontrolným súčtom SHA-256 a uloží do priečinka mojich knižníc;
+  tým istým oknom sa balík aktualizuje a odstráni (K-06).
 - Okno programu v ďalších siedmich jazykoch: čeština, nemčina, poľština, španielčina, francúzština,
   taliančina a ukrajinčina (Nastavenia → Vzhľad a jazyk) (O-05).
 - Nové profily pravidiel výrobcov: JLCPCB 4–6 vrstiev, Elecrow, Eurocircuits a AISLER 4 vrstvy ENIG
