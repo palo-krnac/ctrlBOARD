@@ -41,7 +41,6 @@ Stav k 9. 12. 2026.
 | D-10 | S | Oblasti s vlastnými pravidlami: autorouter a rozliata meď dodržia širší odstup oblasti, užší nevyužijú; rohy sa po nakreslení nedajú upravovať; vlastné pravidlá textom. |
 | D-11 | M | Skupiny: sú pre súčiastky a pre kresby dosky; spoje, prekovy a oblasti do skupiny nejdú a skupina v skupine nie je. Zamknutý spoj sa v okne líši len farbou výberu. |
 | D-12 | M | Kóta na vrstve je skupina kresieb: hýbe a maže sa celá, ale nesleduje to, čo meria; pri kreslení sa nechytá na rohy plôšok a obrysu, len na mriežku. |
-| D-13 | S | Rozliata meď: hladký okraj výplne (teraz jemne zúbkovaný, skladá sa z vodorovných pásov). |
 | D-15 | M | Palce a mily: okná vlastností a pravidlá dosky ich už ukazujú; mriežka, okná kót, kresieb, rozliatej medi a editor knižnice sú stále v mm. |
 | D-16 | S | Automatické rozmiestnenie: kladie súčiastky od najväčšej k tomu, s čím sú spojené, s kanálom medzi nimi; neotáča ich, nepresúva na spodnú stranu, keď je horná plná (na doske PICO sa zmestilo 47 z 88), a neberie ohľad na kríženie spojov. |
 
@@ -59,7 +58,7 @@ Stav k 9. 12. 2026.
 | R-08 | S | Autorouter: spoj prichádza k plôške mimo mriežky už pod 45° alebo 90°; ostávajú drobné schodíky na ceste a zbytočné zalomenia tesne pri plôškach. |
 | R-09 | V | Autorouter: vyvedenie z BGA a jemných puzdier (fanout); únik z QFN 0,4 mm prekovmi mimo plôšok. |
 | R-11 | S | Autorouter: lepšie využiť vnútorné vrstvy pre signály tam, kde je rozliata meď. |
-| R-12 | S | Autorouter: rýchlosť – priebežná aktualizácia mriežky, viac vlákien. |
+| R-12 | S | Autorouter: rýchlosť – doska S3 trvá 35 s (z 50 s); zvyšok času je hľadanie cesty a stavanie mriežky pre každú sieť odznova (priebežná aktualizácia mriežky, viac vlákien). |
 | R-14 | S | Voliteľne externý router cez súbory DSN/SES. |
 
 ## Kontrola pravidiel

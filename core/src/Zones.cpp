@@ -26,6 +26,15 @@ struct Raster {
     Coord originX = 0, originY = 0;
     int width = 0, height = 0;
     std::vector<std::uint8_t> free;
+    // What was blocked, kept so that the ends of the strokes can be found finer than the cells.
+    struct Obstacle {
+        Shape shape;
+        double reach = 0;
+        bool hasSpokes = false;
+        Vec2 spokes;
+        double spoke = 0;
+    };
+    std::vector<Obstacle> obstacles;
 
     double x(int ix) const { return static_cast<double>(originX + static_cast<Coord>(ix) * pitch); }
     double y(int iy) const { return static_cast<double>(originY + static_cast<Coord>(iy) * pitch); }
@@ -85,6 +94,7 @@ struct Raster {
     // `spokes`, cells within `spoke` of the upright or the level line through
     // that point are left alone: the four spokes of a thermal relief.
     void block(const Shape& shape, double reach, const Vec2* spokes = nullptr, double spoke = 0) {
+        obstacles.push_back({shape, reach, spokes != nullptr, spokes ? *spokes : Vec2{}, spoke});
         const double p = static_cast<double>(pitch);
         const int x0 = std::max(0, static_cast<int>(std::floor((shape.min().x - reach - static_cast<double>(originX)) / p)));
         const int x1 = std::min(width - 1, static_cast<int>(std::ceil((shape.max().x + reach - static_cast<double>(originX)) / p)));
@@ -108,6 +118,7 @@ struct Run {
     int row = 0;
     int from = 0;
     int to = 0;
+    double fromX = 0, toX = 0;  // where the stroke really ends: finer than the cells, for a smooth edge
 };
 
 void fillZone(Board& board, std::size_t index, bool keepLoosePieces) {
@@ -213,13 +224,48 @@ void fillZone(Board& board, std::size_t index, bool keepLoosePieces) {
             while (end + 1 < raster.width && raster.free[static_cast<std::size_t>(iy) * raster.width + end + 1]) {
                 ++end;
             }
-            runs.push_back({iy, ix, end});
+            runs.push_back({iy, ix, end, raster.x(ix), raster.x(end)});
             ix = end;
         }
     }
     rowStart[raster.height] = static_cast<int>(runs.size());
+
+    // A smooth edge: each end of a stroke is moved from the last free cell towards the first blocked
+    // one as far as everything that blocks allows. The same test as for the cells, so the rules hold:
+    // two tested points of a stroke are never further apart than one cell.
+    {
+        std::vector<std::vector<int>> near(static_cast<std::size_t>(raster.height));
+        for (std::size_t o = 0; o < raster.obstacles.size(); ++o) {
+            const Raster::Obstacle& obstacle = raster.obstacles[o];
+            const int y0 = std::max(0, static_cast<int>(std::floor((obstacle.shape.min().y - obstacle.reach - static_cast<double>(raster.originY)) / pitch)));
+            const int y1 = std::min(raster.height - 1, static_cast<int>(std::ceil((obstacle.shape.max().y + obstacle.reach - static_cast<double>(raster.originY)) / pitch)));
+            for (int iy = y0; iy <= y1; ++iy) near[static_cast<std::size_t>(iy)].push_back(static_cast<int>(o));
+        }
+        const auto freeAt = [&](double px, int row) {
+            const double py = raster.y(row);
+            for (int o : near[static_cast<std::size_t>(row)]) {
+                const Raster::Obstacle& obstacle = raster.obstacles[static_cast<std::size_t>(o)];
+                if (px < obstacle.shape.min().x - obstacle.reach || px > obstacle.shape.max().x + obstacle.reach) continue;
+                if (obstacle.hasSpokes && (std::fabs(px - obstacle.spokes.x) <= obstacle.spoke || std::fabs(py - obstacle.spokes.y) <= obstacle.spoke)) continue;
+                if (distance({px, py}, obstacle.shape) < obstacle.reach) return false;
+            }
+            return true;
+        };
+        for (Run& run : runs) {
+            for (const bool left : {true, false}) {
+                const int beyond = left ? run.from - 1 : run.to + 1;
+                if (beyond < 0 || beyond >= raster.width) continue;
+                double good = left ? run.fromX : run.toX, bad = raster.x(beyond);
+                for (int step = 0; step < 4; ++step) {
+                    const double middle = (good + bad) / 2;
+                    (freeAt(middle, run.row) ? good : bad) = middle;
+                }
+                (left ? run.fromX : run.toX) = good;
+            }
+        }
+    }
     const auto shapeOf = [&](const Run& run) {
-        return Shape::capsule({raster.x(run.from), raster.y(run.row)}, {raster.x(run.to), raster.y(run.row)}, radius);
+        return Shape::capsule({run.fromX, raster.y(run.row)}, {run.toX, raster.y(run.row)}, radius);
     };
 
     // Join the strokes that touch, then keep only the pieces that reach a
@@ -256,10 +302,8 @@ void fillZone(Board& board, std::size_t index, bool keepLoosePieces) {
     }
     for (int r = 0; r < count; ++r) {
         if (keepLoosePieces || zone.keepIslands || anchored[findRoot(parent, r)]) {
-            zone.fill.push_back({{raster.originX + static_cast<Coord>(runs[r].from) * raster.pitch,
-                                  raster.originY + static_cast<Coord>(runs[r].row) * raster.pitch},
-                                 {raster.originX + static_cast<Coord>(runs[r].to) * raster.pitch,
-                                  raster.originY + static_cast<Coord>(runs[r].row) * raster.pitch}});
+            zone.fill.push_back({{static_cast<Coord>(std::llround(runs[r].fromX)), raster.originY + static_cast<Coord>(runs[r].row) * raster.pitch},
+                                 {static_cast<Coord>(std::llround(runs[r].toX)), raster.originY + static_cast<Coord>(runs[r].row) * raster.pitch}});
         }
     }
 }

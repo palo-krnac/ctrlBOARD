@@ -4,6 +4,9 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ## Nevydané
 
+- Autorouter je asi o tretinu rýchlejší (doska S3: 50 s → 35 s, výsledok rovnaký) (R-12, časť).
+- Rozliata meď má hladký okraj: konce pásov výplne sa hľadajú jemnejšie než raster (predtým zúbky do
+  polovice najužšej šírky medi) (D-13).
 - Doska → Rozmiestniť súčiastky automaticky (`autoplace`): súčiastky čakajúce mimo obrysu sa položia na
   dosku čo najbližšie k tomu, s čím sú spojené, bez prekrytia a s kanálom pre spoje; čo sa nezmestí, ostane
   mimo a je vymenované. Je to začiatok na ručné doladenie, nie hotové rozmiestnenie (D-16).
