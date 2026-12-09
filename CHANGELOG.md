@@ -4,6 +4,9 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ## Nevydané
 
+- Výrobné súbory obsahujú netlist IPC-D-356 na elektrický test (`.ipc`) a všetko zbalené v jednom ZIP-e
+  pre výrobcu (v okne vždy, cez MCP s `zip: true`) (V-05).
+- Otočenie v osadzovacích súboroch sa dá opraviť poľom súčiastky `placement_rotation` (V-03, časť).
 - Pravidlá dosky: limity výrobcu jedným výberom – JLCPCB a PCBWay (`rules_set profile`); hodnoty sú z ich
   stránok z decembra 2026 pre 1 oz meď, na bezpečnej strane (C-04).
 - Nález kontroly pravidiel sa dá označiť ako „v poriadku“ (pravé tlačidlo v zozname Problémy, `drc_exclude`):

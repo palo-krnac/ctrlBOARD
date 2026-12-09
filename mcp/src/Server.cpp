@@ -1899,6 +1899,7 @@ struct Server::Impl {
                                    "drill files, the bill of materials and the placement files (CSV and "
                                    "OpenPnP). Run drc_check first: the files are written as the board is.",
             {{"folder", str("Folder to write into. It is made when missing.")},
+             {"zip", boolean("Also pack everything into one ZIP file for the factory. Default false.")},
              {"name", str("Start of every file name. Default: the board name, or board.")}},
             {"folder"}, false, [this](const json& args) {
                 namespace fs = std::filesystem;
@@ -1913,6 +1914,7 @@ struct Server::Impl {
                 files[name + "-placement.csv"] = io::placementCsv(board);
                 files[name + "-top.pos"] = io::placementPos(board, Side::Front);
                 files[name + "-bottom.pos"] = io::placementPos(board, Side::Back);
+                files[name + ".ipc"] = io::ipcD356(board);  // the netlist for the electrical test
                 // Each assembly variant gets a bill of materials and placement files of its own.
                 for (const Board::Variant& variant : board.variants) {
                     const Board built = board.withVariant(variant.name);
@@ -1926,6 +1928,9 @@ struct Server::Impl {
                     files[name + "-" + tag + "-bottom.pos"] = io::placementPos(built, Side::Back);
                 }
 
+                if (args.value("zip", false)) {
+                    files[name + "-fabrication.zip"] = io::zipArchive(files);  // everything in one file for the factory
+                }
                 const fs::path folder = text(args, "folder");
                 std::error_code error;
                 fs::create_directories(folder, error);

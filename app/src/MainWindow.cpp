@@ -2460,6 +2460,7 @@ void MainWindow::exportFabrication() {
     files[name + "-placement.csv"] = io::placementCsv(board);
     files[name + "-top.pos"] = io::placementPos(board, core::Side::Front);
     files[name + "-bottom.pos"] = io::placementPos(board, core::Side::Back);
+    files[name + ".ipc"] = io::ipcD356(board);  // the netlist for the electrical test
     // Each assembly variant gets a bill of materials and placement files of its own.
     for (const core::Board::Variant& variant : board.variants) {
         const core::Board built = board.withVariant(variant.name);
@@ -2472,6 +2473,7 @@ void MainWindow::exportFabrication() {
         files[name + "-" + tag + "-top.pos"] = io::placementPos(built, core::Side::Front);
         files[name + "-" + tag + "-bottom.pos"] = io::placementPos(built, core::Side::Back);
     }
+    files[name + "-fabrication.zip"] = io::zipArchive(files);  // everything in one file for the factory
     try {
         for (const auto& [file, content] : files) {
             io::writeTextFile(QDir(folder).filePath(QString::fromStdString(file)).toStdString(), content);

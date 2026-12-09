@@ -92,9 +92,8 @@ Stav k 9. 12. 2026.
 | --- | --- | --- |
 | V-01 | M | Kusovník: export XLSX, šablóny pre výrobcov a dodávateľov. |
 | V-02 | S | Kusovník: ceny a dostupnosť od dodávateľov. |
-| V-03 | M | Osadzovanie: korekcia otočenia podľa puzdra, referenčné značky (fiducials). |
+| V-03 | M | Osadzovanie: referenčné značky (fiducials) v osadzovacích súboroch; korekcia otočenia je len poľom súčiastky `placement_rotation`, nie tabuľkou podľa púzdra. |
 | V-04 | S | Panel (viac dosiek na jednom prírezu); priamy formát pre vlastný softvér osadzovacieho automatu. |
-| V-05 | M | Netlist IPC-D-356 na elektrický test; ZIP pripravený pre výrobcu. |
 | V-06 | M | Zväčšenie masky a zmenšenie pasty sú v pravidlách dosky; chýba nastavenie pre jednotlivé púzdro a plôšku. |
 | V-07 | S | IPC-2581, ODB++, DXF. |
 | V-08 | S | Prehliadač Gerberov; kalkulačky (šírka spoja, impedancia). |
