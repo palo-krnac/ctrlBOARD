@@ -377,6 +377,35 @@ TEST_CASE("A layer for horizontal tracks carries the vertical ones at a price; a
     REQUIRE(io::loadBoard(path).rules.layerUse == crossed.rules.layerUse);
 }
 
+TEST_CASE("A group of nets is brought to one length") {
+    Board board;
+    board.setRectangularOutline(fromMm(60), fromMm(30));
+    const int a = board.addNet("D0"), b = board.addNet("D1"), c = board.addNet("D2"), none = board.addNet("D3");
+    // 40, 36 and 30 mm, far enough apart for the bumps.
+    board.tracks.push_back({a, 0, {fromMm(10), fromMm(5)}, {fromMm(50), fromMm(5)}, fromMm(0.2)});
+    board.tracks.push_back({b, 0, {fromMm(10), fromMm(12)}, {fromMm(46), fromMm(12)}, fromMm(0.2)});
+    board.tracks.push_back({c, 0, {fromMm(10), fromMm(20)}, {fromMm(40), fromMm(20)}, fromMm(0.2)});
+    const route::MatchResult matched = route::matchLengths(board, {a, b, c, none});
+    CHECK(matched.targetMm == 40);
+    CHECK(matched.tuned == 2);
+    CHECK(matched.failed == 1);  // the net without tracks
+    CHECK(std::abs(netLength(board, a) - 40e6) < 10);  // the longest is left as it was
+    CHECK(std::abs(netLength(board, b) - 40e6) < 10);
+    CHECK(std::abs(netLength(board, c) - 40e6) < 10);
+    REQUIRE(matched.nets.size() == 4);
+    CHECK(matched.nets[0].bumps == 0);
+    CHECK(matched.nets[2].bumps > 0);
+    CHECK_FALSE(matched.nets[3].done);
+    requireClean(board);
+    // Asked again, all are within the tolerance: nothing is changed.
+    const std::size_t tracks = board.tracks.size();
+    CHECK(route::matchLengths(board, {a, b, c}).tuned == 0);
+    CHECK(board.tracks.size() == tracks);
+    // A target longer than all of them folds every one.
+    CHECK(route::matchLengths(board, {a, b, c}, fromMm(0.1), fromMm(44)).tuned == 3);
+    CHECK(std::abs(netLength(board, a) - 44e6) < 10);
+}
+
 TEST_CASE("A grid too fine for the board is refused") {
     Board board;
     board.setRectangularOutline(fromMm(400), fromMm(400));

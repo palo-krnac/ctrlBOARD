@@ -115,6 +115,7 @@ public:
     void arraySelected(int columns, int rows, double dxMm, double dyMm);
     // The net drawn brighter than the rest; 0 = none.
     void setHighlightedNet(int net);
+    int highlightedNet() const { return m_highlightedNet; }
     // Places marked with a ring, for example the findings of a rule check.
     void setMarkers(std::vector<ctrlboard::core::Point> markers);
 

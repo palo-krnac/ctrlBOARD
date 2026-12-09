@@ -56,6 +56,7 @@
 #include <QMenuBar>
 #include <QMessageBox>
 #include <QPushButton>
+#include <QRegularExpression>
 #include <QSpinBox>
 #include <QStatusBar>
 #include <QTabWidget>
@@ -855,6 +856,57 @@ void MainWindow::buildActions() {
         m_session.notify();
     });
     add(board, nullptr, "", QT_TR_NOOP("Tune Length of the Selected Track..."), {}, [this] { tuneSelectedTrack(); });
+    add(board, nullptr, "", QT_TR_NOOP("Match Lengths of Nets..."), {}, [this] {
+        QDialog dialog(this);
+        dialog.setObjectName(QStringLiteral("matchLengths"));
+        dialog.setWindowTitle(tr("Match Lengths of Nets"));
+        auto* form = new QFormLayout(&dialog);
+        auto* names = new QLineEdit(&dialog);
+        names->setObjectName(QStringLiteral("nets"));
+        names->setPlaceholderText(tr("for example D0, D1, D2 or DATA*"));
+        const int lit = m_view->highlightedNet();
+        if (lit > 0 && lit < static_cast<int>(m_session.board.nets.size())) names->setText(QString::fromStdString(m_session.board.nets[static_cast<std::size_t>(lit)].name));
+        auto* tolerance = lengthBox(0.1, 0, 50);
+        auto* amplitude = lengthBox(1.5, 0.2, 50);
+        auto* cut = new QCheckBox(tr("Corners at 45°"), &dialog);
+        cut->setChecked(true);
+        form->addRow(tr("Nets"), names);
+        form->addRow(tr("Left alone when this near"), tolerance);
+        form->addRow(tr("Greatest height of a bump"), amplitude);
+        form->addRow(cut);
+        form->addRow(new QLabel(tr("Every net shorter than the longest of them gets a meander\non its longest straight track that has room."), &dialog));
+        auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
+        form->addRow(buttons);
+        connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
+        connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+        if (dialog.exec() != QDialog::Accepted) return;
+        std::vector<int> nets;
+        const QStringList patterns = names->text().split(QRegularExpression(QStringLiteral("[,;\\s]+")), Qt::SkipEmptyParts);
+        for (std::size_t net = 1; net < m_session.board.nets.size(); ++net) {
+            for (const QString& pattern : patterns) {
+                if (core::matchesPattern(m_session.board.nets[net].name, pattern.toStdString())) {
+                    nets.push_back(static_cast<int>(net));
+                    break;
+                }
+            }
+        }
+        if (nets.size() < 2) {
+            statusBar()->showMessage(tr("Name two nets at least."), 6000);
+            return;
+        }
+        core::Board changed = m_session.board;
+        const route::MatchResult matched = route::matchLengths(changed, nets, fromMm(tolerance->value()), 0, fromMm(amplitude->value()), cut->isChecked());
+        if (matched.tuned > 0) {
+            m_session.checkpoint();
+            m_session.board = changed;
+            m_session.notify();
+        }
+        QString message = tr("Length %1 mm: %2 nets folded, %3 could not be.").arg(matched.targetMm, 0, 'f', 2).arg(matched.tuned).arg(matched.failed);
+        for (const route::MatchResult::Net& net : matched.nets) {
+            if (!net.done) message += QStringLiteral(" %1: %2.").arg(QString::fromStdString(m_session.board.nets[static_cast<std::size_t>(net.net)].name), QString::fromStdString(net.reason));
+        }
+        statusBar()->showMessage(message, 15000);
+    });
     add(board, nullptr, "", QT_TR_NOOP("Assembly Variants..."), {}, [this] { editVariants(); });
     add(board, nullptr, "", QT_TR_NOOP("Calculators..."), {}, [this] {
         if (auto* open = findChild<QDialog*>(QStringLiteral("calculators"))) {
