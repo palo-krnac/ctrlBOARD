@@ -860,6 +860,15 @@ TEST_CASE("Thermal reliefs, keepout areas and teardrops are set through the serv
         REQUIRE(call(server, "render_svg")["svg"].get<std::string>().find("<g id=\"drawings\"") != std::string::npos);
         REQUIRE(call(server, "drawing_remove", {{"index", 0}})["drawings"] == 1);
         REQUIRE(call(server, "drawing_remove", {{"index", 0}})["drawings"] == 0);
+        // A dimension of 25 mm under the board: three lines, four strokes of the arrow heads and the number.
+        const json measured = call(server, "drawing_dimension", {{"x1", 0}, {"y1", 0}, {"x2", 25}, {"y2", 0}, {"offset", -3}});
+        REQUIRE(measured["length"] == "25.00");
+        REQUIRE(measured["drawings"] == 8);
+        const json parts = call(server, "drawing_list")["drawings"];
+        REQUIRE(parts[7]["text"] == "25.00");
+        REQUIRE(parts[7]["at"][1].get<double>() < -3);  // the number is beyond the line, away from the board
+        callExpectingToolError(server, "drawing_dimension", {{"x1", 1}, {"y1", 1}, {"x2", 1}, {"y2", 1}});
+        for (int i = 0; i < 8; ++i) call(server, "drawing_remove", {{"index", 0}});
     }
 
     // An opening cut through the board: copper keeps the edge clearance from it, a pour goes around it,

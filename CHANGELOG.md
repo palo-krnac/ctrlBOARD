@@ -4,6 +4,8 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ## Nevydané
 
+- Kóta na vrstve dosky (Doska → Pridať kótu na vrstvu, `drawing_dimension`): vynášacie čiary, kótovacia
+  čiara so šípkami a dĺžka v mm; ide do výrobných súborov ako každá kresba (D-12).
 - Texty a kresby dosky mimo púzdier (Doska → Pridať text alebo kresbu, `drawing_add`, `drawing_list`,
   `drawing_remove`): text, čiara, obdĺžnik a kruh na ľubovoľnej nemedenej vrstve; v okne sa dajú vybrať,
   ťahať, upraviť dvojklikom a zmazať (D-05).

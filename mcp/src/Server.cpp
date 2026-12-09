@@ -1575,6 +1575,23 @@ struct Server::Impl {
                 return json{{"index", board.drawings.size() - 1}, {"drawings", board.drawings.size()}};
             }});
 
+        add("drawing_dimension", {"Draw a dimension between two points on a layer of the board: extension lines, a dimension line "
+                                  "with arrow heads and the length in mm. It is a drawing: it does not follow what it measures.",
+            {{"x1", num("X of the first point in mm")}, {"y1", num("Y of it")}, {"x2", num("X of the second point")}, {"y2", num("Y of it")},
+             {"offset", num("How far the dimension line lies to the left of the way from the first point to the second, in mm; negative = to the right. Default 3.")},
+             {"layer", str("Layer, default Dwgs.User")}, {"size", num("Height of the number in mm, default 1")}},
+            {"x1", "y1", "x2", "y2"}, true, [this](const json& args) {
+                DrawLayer layer = DrawLayer::Drawings;
+                bool back = false;
+                if (!parseDrawLayer(text(args, "layer", "Dwgs.User"), layer, back)) throw ToolError("'" + text(args, "layer") + "' is no drawing layer");
+                const std::vector<FootprintGraphic> made = dimensionDrawings({fromMm(number(args, "x1")), fromMm(number(args, "y1"))},
+                                                                             {fromMm(number(args, "x2")), fromMm(number(args, "y2"))},
+                                                                             fromMm(number(args, "offset", 3)), layer, back, fromMm(number(args, "size", 1)));
+                if (made.empty()) throw ToolError("The two points are the same");
+                board.drawings.insert(board.drawings.end(), made.begin(), made.end());
+                return json{{"length", made.back().text}, {"drawings", board.drawings.size()}};
+            }});
+
         add("drawing_list", {"What is drawn on the board itself, outside the footprints.", json::object(), {}, false, [this](const json&) {
             json list = json::array();
             for (std::size_t i = 0; i < board.drawings.size(); ++i) {
