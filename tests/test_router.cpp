@@ -264,6 +264,36 @@ TEST_CASE("Wider nets and fine-pitch pads keep their clearance") {
     requireClean(board);
 }
 
+TEST_CASE("A wide net leaves a pad between close neighbours at the narrowest width") {
+    Board board;
+    board.setRectangularOutline(fromMm(30), fromMm(20));
+    Footprint chip;
+    chip.reference = "U1";
+    chip.name = "FINE";
+    chip.position = {fromMm(15), fromMm(6)};
+    for (int i = 0; i < 8; ++i) {
+        Pad pad;
+        pad.name = std::to_string(i + 1);
+        pad.offset = {fromMm(-2.275 + 0.65 * i), 0};
+        pad.width = fromMm(0.3);
+        pad.height = fromMm(1.2);
+        chip.pads.push_back(pad);
+    }
+    board.footprints = {chip, test::testPoint("T1", 15, 15, 1.5)};
+    // Every pad has a net of its own, so the neighbours are in the way; the fourth goes to the test point, 0.8 mm wide.
+    for (int i = 0; i < 8; ++i) test::connect(board, "N" + std::to_string(i + 1), "U1", std::to_string(i + 1));
+    test::connect(board, "N4", "T1", "1");
+    board.nets[board.findNet("N4")].trackWidth = fromMm(0.8);
+
+    const route::Result result = route::autoroute(board);
+    REQUIRE(result.failed == 0);
+    REQUIRE(result.routed == 1);
+    // The way out of the row is narrow, the rest has the width of the net.
+    REQUIRE(std::any_of(board.tracks.begin(), board.tracks.end(), [&](const Track& t) { return t.width == board.rules.minTrackWidth; }));
+    REQUIRE(std::any_of(board.tracks.begin(), board.tracks.end(), [](const Track& t) { return t.width == fromMm(0.8); }));
+    requireClean(board);
+}
+
 TEST_CASE("A grid too fine for the board is refused") {
     Board board;
     board.setRectangularOutline(fromMm(400), fromMm(400));
@@ -337,6 +367,7 @@ TEST_CASE("Differential pairs are known by their names and a track is folded to 
     CHECK(skewed(board) == 1);
 
     // The shorter half is folded away from the longer one until both are 40 mm.
+    const Board folded = board;  // as it is before the folding, for the second way of folding below
     const route::TuneResult result = route::tuneLength(board, 1, fromMm(40), fromMm(1.0));
     REQUIRE(result.done);
     CHECK(result.bumps == 2);
@@ -352,6 +383,25 @@ TEST_CASE("Differential pairs are known by their names and a track is folded to 
     for (const drc::Violation& violation : drc::check(board).violations) {
         CHECK(violation.type != "clearance");
         CHECK(violation.type != "short");
+    }
+    // The same with corners cut at 45 degrees: the length is met as exactly, every piece lies at 45 or 90 degrees.
+    {
+        Board cut = folded;
+        const route::TuneResult slanted = route::tuneLength(cut, 1, fromMm(40), fromMm(1.0), 0, true);
+        REQUIRE(slanted.done);
+        CHECK(std::abs(netLength(cut, dm) - 40e6) < 20);
+        int slants = 0;
+        for (const Track& track : cut.tracks) {
+            if (track.net != dm) continue;
+            const Coord dx = std::abs(track.b.x - track.a.x), dy = std::abs(track.b.y - track.a.y);
+            CHECK((dx == 0 || dy == 0 || std::abs(dx - dy) <= 2));
+            slants += dx != 0 && dy != 0;
+        }
+        CHECK(slants == 4 * slanted.bumps);
+        for (const drc::Violation& violation : drc::check(cut).violations) {
+            CHECK(violation.type != "clearance");
+            CHECK(violation.type != "short");
+        }
     }
     // Asked for more than the track can hold, it says so and leaves the board alone.
     const std::size_t before = board.tracks.size();

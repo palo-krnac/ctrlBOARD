@@ -4,6 +4,15 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ## Nevydané
 
+- Doska → Rozmiestniť súčiastky automaticky (`autoplace`): súčiastky čakajúce mimo obrysu sa položia na
+  dosku čo najbližšie k tomu, s čím sú spojené, bez prekrytia a s kanálom pre spoje; čo sa nezmestí, ostane
+  mimo a je vymenované. Je to začiatok na ručné doladenie, nie hotové rozmiestnenie (D-16).
+- Kontrola pravidiel: plôška bez čísla a bez siete ležiaca na inej plôške toho istého púzdra (otvory pasty
+  na chladiacej plôške) sa už nehlási ako skrat.
+- Dorovnanie dĺžky: meander môže mať rohy zrezané pod 45° (v okne predvolene, cez MCP `corners: "45"`) (R-05).
+- Autorouter: široký spoj vyjde z plôšky medzi tesnými susedmi zúžený na najužšiu šírku z pravidiel a
+  ďalej pokračuje šírkou siete (R-02).
+- Oprava autoroutera: na to isté miesto niekedy položil dva prekovy tej istej siete (nález „otvory do seba“).
 - Editor knižnice: so zaškrtnutým „Myšou“ tlačidlá + Čiara, + Obdĺžnik, + Kruh kreslia priamo v obrázku
   (dve kliknutia, na mriežke; Esc alebo pravé tlačidlo končí) – v puzdre aj v značke (K-01).
 - Samostatné 3D okno: klávesové skratky príkazov (R, B, Delete, L, E, F, Ctrl+G…) fungujú aj v ňom a
