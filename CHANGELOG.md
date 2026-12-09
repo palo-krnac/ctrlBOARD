@@ -4,6 +4,8 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ## Nevydané
 
+- Doska → Zrovnať dĺžky sietí: skupina sietí (mená alebo vzor ako `DATA*`) sa dorovná na dĺžku najdlhšej
+  z nich meandrom na najdlhšom rovnom spoji, kde je miesto; MCP `nets_match_length` (R-05, časť).
 - Jednotky z Zobraziť → Jednotky (mm, mil, palce) platia aj v oknách kresieb a kót dosky, rozliatej medi,
   krabičky, opakovania súčiastok a vzoru plôšok (D-15, časť).
 - Kóta na vrstve sa pri kreslení chytá na to, čo meria: roh obrysu a výrezu, stred a rohy plôšky, prekov

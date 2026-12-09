@@ -1586,6 +1586,31 @@ struct Server::Impl {
                 return json{{"length", result.lengthMm}, {"bumps", result.bumps}};
             }});
 
+        add("nets_match_length", {"Bring a group of nets to one length: every net shorter than the longest of them (or than 'target') "
+                                  "gets a meander on its longest straight track that has room. For a bus of data lines, the lanes "
+                                  "of a memory, a clock and its data. Route the nets first; see net_lengths for what they are now.",
+            {{"nets", strings("Names of the nets of the group, two at least")},
+             {"target", num("Length all should have, in mm. Default: the longest of them.")},
+             {"tolerance", num("Nets this near to the length are left alone, in mm. Default 0.1.")},
+             {"amplitude", num("Greatest height of a bump in mm. Default 1.5.")},
+             {"corners", {{"type", "string"}, {"enum", {"square", "45"}}, {"description", "Corners of the bumps. Default 45."}}}},
+            {"nets"}, true, [this](const json& args) {
+                std::vector<int> nets;
+                for (const std::string& name : args["nets"].get<std::vector<std::string>>()) nets.push_back(netOf(name));
+                if (nets.size() < 2 && !args.contains("target")) throw ToolError("Name two nets at least, or give 'target'");
+                const route::MatchResult matched = route::matchLengths(board, nets, args.contains("tolerance") ? length(args, "tolerance") : fromMm(0.1),
+                                                                       args.contains("target") ? length(args, "target") : 0,
+                                                                       args.contains("amplitude") ? length(args, "amplitude") : fromMm(1.5),
+                                                                       text(args, "corners", "45") == "45");
+                json list = json::array();
+                for (const route::MatchResult::Net& net : matched.nets) {
+                    json entry = {{"net", board.nets[static_cast<std::size_t>(net.net)].name}, {"before", net.beforeMm}, {"length", net.lengthMm}, {"bumps", net.bumps}};
+                    if (!net.done) entry["failed"] = net.reason;
+                    list.push_back(entry);
+                }
+                return json{{"target", matched.targetMm}, {"tuned", matched.tuned}, {"failed", matched.failed}, {"nets", list}};
+            }});
+
         add("via_add", {"Place a via by hand. It joins all copper layers.",
             {{"net", str("Name of the net")}, {"x", num("X in mm")}, {"y", num("Y in mm")},
              {"locked", boolean("Lock it: it stays when the board is unrouted. Default false.")}},
