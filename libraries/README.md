@@ -23,12 +23,11 @@ Program načíta všetky súbory `.ctrllib` z priečinka `libraries` vedľa seba
 | --- | --- | --- |
 | Würth Elektronik | súčiastky Würth Elektronik podľa druhu (kondenzátory, cievky, konektory, LED, transformátory...) s 3D modelmi | licenčné podmienky Würth Elektronik eiSos, súbor `License_Terms_WE_KiCad_library.pdf` v balíku |
 
-Balík vyrába postup „Library packs“ v GitHub Actions z knižnice výrobcu pre KiCad. Výsledkom sú dva súbory:
+Balík nainštaluješ v programe: **Súbor → Balíky knižníc…** Program načíta zoznam balíkov z repozitára [ctrlBOARD-libraries](https://github.com/palo-krnac/ctrlBOARD-libraries), súbory stiahne, overí kontrolným súčtom SHA-256 a uloží do podpriečinka v priečinku mojich knižníc; knižnice sa hneď načítajú. Tým istým oknom sa balík aktualizuje a odstráni.
 
-- **inštalátor pre Windows** `ctrlBOARD-library-<balík>-setup.exe`: nainštaluje knižnicu tam, kde ju program hľadá;
-- **zip** `ctrlBOARD-library-<balík>.zip` pre Linux a macOS: rozbaľ ho do priečinka mojich knižníc.
+Balíky vyrába postup „Packs“ v GitHub Actions repozitára ctrlBOARD-libraries z knižnice výrobcu pre KiCad. Postup „Library packs“ v tomto repozitári vyrába ten istý balík ako zip a inštalátor pre Windows na ručnú inštaláciu.
 
-Priečinok mojich knižníc otvorí v programe Súbor → Priečinok mojich knižníc. Sú v ňom nainštalované balíky aj tvoja vlastná knižnica `own.ctrllib`. Program ho číta pri štarte, po pribalených knižniciach.
+Priečinok mojich knižníc otvorí v programe Súbor → Priečinok mojich knižníc. Sú v ňom nainštalované balíky aj tvoja vlastná knižnica `own.ctrllib`.
 
 ## 3D modely
 
