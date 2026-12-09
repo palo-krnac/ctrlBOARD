@@ -1475,7 +1475,10 @@ void MainWindow::applyProperties() {
 void MainWindow::refreshTitle() {
     const bool changed = io::writeBoard(m_session.board) != m_saved;
     const QString name = m_path.isEmpty() ? QString::fromStdString(m_session.board.name) : QFileInfo(m_path).fileName();
-    setWindowTitle(QStringLiteral("%1%2 - ctrlBOARD").arg(name, changed ? QStringLiteral(" *") : QString()));
+    // A variant shown in the windows is named in the title, so that a crossed-out part is no surprise.
+    const core::Board& board = m_session.board;
+    const QString variant = board.findVariant(board.shownVariant) >= 0 ? tr(" [variant %1]").arg(QString::fromStdString(board.shownVariant)) : QString();
+    setWindowTitle(QStringLiteral("%1%2%3 - ctrlBOARD").arg(name, changed ? QStringLiteral(" *") : QString(), variant));
 }
 
 // ---- files --------------------------------------------------------------------
