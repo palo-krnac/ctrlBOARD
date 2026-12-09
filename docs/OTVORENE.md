@@ -19,7 +19,7 @@ Stav k 9. 12. 2026.
 
 | Značka | Veľ. | Čo treba |
 | --- | --- | --- |
-| S-02 | M | Názvy a čísla vývodov: posun je spoločný pre celú značku (ako v KiCade), jednotlivý názov sa posunúť nedá; názvy mimo tela (odsadenie 0 v KiCade) sa kreslia vnútri. |
+| S-02 | M | Názvy a čísla vývodov: posun je spoločný pre celú značku (ako v KiCade; 0 = názvy vonku nad vývodmi), jednotlivý názov sa posunúť nedá. |
 | S-07 | M | Kresby na liste: obrázky a tabuľky; mnohouholník; rohy nakreslenej kresby sa nedajú ťahať jednotlivo. |
 | S-08 | M | Zbernica: alias zbernice z KiCadu sa pri importe rozpíše na signály (v programe sa alias pomenovať nedá). |
 | S-09 | M | Opakovaný list: len medzi rámčekmi toho istého listu (ten istý súbor KiCadu pod rôznymi listami sú stále kópie). Vývody rámčekov sa už zrovnávajú a rámček sa dá premenovať bez straty väzby (E na rámčeku); jednotlivý vývod rámčeka sa nedá odobrať. |

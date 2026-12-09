@@ -4,6 +4,8 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ## Nevydané
 
+- Značka s posunom názvov vývodov 0 píše názvy vonku nad vývodmi a čísla pod nimi (ako KiCad); import
+  KiCadu to preberá (S-02, časť).
 - Sprievodca puzdrami: mriežka BGA – okrúhle plôšky pomenované A1, A2… B1… (bez písmen I, O, Q, S, X, Z),
   s možnosťou vynechať miesta; aj MCP `footprint_package pattern=grid` (K-04, časť).
 - Prehliadač Gerberov (Súbor → Prehliadač Gerberov): výrobné súbory tejto dosky tak, ako sa práve zapíšu,

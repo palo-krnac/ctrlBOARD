@@ -692,8 +692,15 @@ std::string renderSchematicSvg(const Schematic& schematic, const DrawingStyle& s
                 const Point namePoint = symbolPoint(symbol, inner);
                 const Point numberPoint = symbolPoint(symbol, middle);
                 const Point joint = pinPosition(symbol, pin);
+                // With no way into the body the names stand outside it: above the pin, the number below it.
+                const bool outside = nameIn == 0;
                 if (symbol.symbol.hidePinNames) {
                     // the names are not written
+                } else if (outside) {
+                    const bool lies = numberPoint.y == joint.y;
+                    svg << "<text font-size=\"1.2\" text-anchor=\"" << (lies ? "middle" : "end") << "\" x=\""
+                        << number((static_cast<double>(numberPoint.x) - minX) / 1e6 - (lies ? 0.0 : 0.4)) << "\" y=\""
+                        << number((maxY - static_cast<double>(numberPoint.y)) / 1e6 + (lies ? -0.3 : -0.5)) << "\">" << xml(pin.name) << "</text>\n";
                 } else if (namePoint.x == joint.x) {
                     // A pin that stands has its name written upwards, so that neighbours do not run into each other.
                     const double tx = (static_cast<double>(namePoint.x) - minX) / 1e6 + 0.4, ty = (maxY - static_cast<double>(namePoint.y)) / 1e6;
@@ -709,9 +716,10 @@ std::string renderSchematicSvg(const Schematic& schematic, const DrawingStyle& s
                 }
                 // Above a pin that lies flat, beside one that stands.
                 const bool flat = numberPoint.y == joint.y;
+                const bool under = outside && !symbol.symbol.hidePinNames;  // the name has the place above the pin
                 svg << "<text font-size=\"1\" fill=\"" << style.pinNumber << "\" text-anchor=\"" << (flat ? "middle" : "end") << "\" x=\""
                     << number((static_cast<double>(numberPoint.x) - minX) / 1e6 - (flat ? 0.0 : 0.4)) << "\" y=\""
-                    << number((maxY - static_cast<double>(numberPoint.y)) / 1e6 + (flat ? -0.3 : 0.35)) << "\">" << xml(pin.number) << "</text>\n";
+                    << number((maxY - static_cast<double>(numberPoint.y)) / 1e6 + (flat ? (under ? 1.1 : -0.3) : (under ? 1.0 : 0.35))) << "\">" << xml(pin.number) << "</text>\n";
             }
         }
     }

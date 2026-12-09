@@ -289,7 +289,7 @@ LibraryEditor::LibraryEditor(ctrlboard::mcp::Session& session, QWidget* parent) 
     m_pinNameOffset->setObjectName(QStringLiteral("pinNameOffset"));
     m_pinNameOffset->setRange(0, 20);
     m_pinNameOffset->setSingleStep(0.1);
-    m_pinNameOffsetLabel = new QLabel(tr("Pin names start inside the body by"), right);
+    m_pinNameOffsetLabel = new QLabel(tr("Pin names start inside the body by (0 = outside, above the pins)"), right);
     form->addRow(m_pinNames);
     form->addRow(m_pinNumbers);
     form->addRow(m_pinNameOffsetLabel, m_pinNameOffset);

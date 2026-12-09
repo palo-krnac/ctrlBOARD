@@ -855,12 +855,12 @@ std::vector<SymbolDef> symbolsFromNode(const Node& root) {
         };
         symbol.hidePinNames = hidden("pin_names");
         symbol.hidePinNumbers = hidden("pin_numbers");
-        // (pin_names (offset 1.016)): how far inside the body the names start. With 0 KiCad writes the
-        // names outside, above the pins; here they stay inside, close to the edge.
+        // (pin_names (offset 1.016)): how far inside the body the names start. With 0 the names stand
+        // outside, above the pins.
         if (const Node* names = item.child("pin_names")) {
             if (const Node* offset = names->child("offset")) {
                 const double mm = offset->number(0);
-                if (mm > 0 && mm < 20) symbol.pinNameOffset = fromMm(mm);
+                if (mm >= 0 && mm < 20) symbol.pinNameOffset = fromMm(mm);
             }
         }
         for (const Node& property : item.items) {

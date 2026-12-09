@@ -907,5 +907,6 @@
  "Manufacturing files (*.gbr *.gtl *.gbl *.gto *.gbo *.gts *.gbs *.gtp *.gbp *.gko *.gm1 *.g1 *.g2 *.g3 *.g4 *.drl *.xln *.txt);;All files (*)": "Výrobné súbory (*.gbr *.gtl *.gbl *.gto *.gbo *.gts *.gbs *.gtp *.gbp *.gko *.gm1 *.g1 *.g2 *.g3 *.g4 *.drl *.xln *.txt);;Všetky súbory (*)",
  "Grid (BGA): round pads A1, A2... of the pad width": "Mriežka (BGA): okrúhle plôšky A1, A2... so šírkou plôšky",
  "square": "štvorec",
- "Grid: pads in a row": "Mriežka: plôšok v rade"
+ "Grid: pads in a row": "Mriežka: plôšok v rade",
+ "Pin names start inside the body by (0 = outside, above the pins)": "Názvy vývodov začínajú vnútri tela o (0 = vonku, nad vývodmi)"
 }
