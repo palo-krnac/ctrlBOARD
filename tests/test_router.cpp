@@ -294,6 +294,49 @@ TEST_CASE("A wide net leaves a pad between close neighbours at the narrowest wid
     requireClean(board);
 }
 
+TEST_CASE("A pour over a part of a layer leaves the rest of that layer to the signals") {
+    // The front is walled across by a track of another net; the back has a ground pour over its left end only.
+    // The signal must cross on the back; away from the pour that costs nothing extra.
+    const auto build = [](bool wholeBoard) {
+        Board board;
+        board.setRectangularOutline(fromMm(40), fromMm(20));
+        board.footprints = {test::chip("R1", 30, 4), test::chip("R2", 30, 16), test::chip("R3", 4, 3)};
+        test::connect(board, "S", "R1", "1");
+        test::connect(board, "S", "R2", "1");
+        test::connect(board, "GND", "R3", "1");
+        const int wall = board.addNet("WALL");
+        board.tracks.push_back({wall, 0, {fromMm(1), fromMm(10)}, {fromMm(39), fromMm(10)}, fromMm(0.3)});
+        Zone pour;
+        pour.net = board.findNet("GND");
+        pour.layer = board.copperLayers - 1;
+        if (!wholeBoard) pour.outline = {{fromMm(1), fromMm(1)}, {fromMm(12), fromMm(1)}, {fromMm(12), fromMm(19)}, {fromMm(1), fromMm(19)}};
+        board.zones.push_back(pour);
+        return board;
+    };
+    Board part = build(false), whole = build(true);
+    const route::Result first = route::autoroute(part), second = route::autoroute(whole);
+    const auto lengthOf = [](const route::Result& result, const Board& board) {
+        for (const route::NetResult& net : result.nets) {
+            if (board.nets[net.net].name == "S") return net.routed ? net.lengthMm : -1.0;
+        }
+        return -1.0;
+    };
+    REQUIRE(lengthOf(first, part) > 0);
+    REQUIRE(lengthOf(second, whole) > 0);
+    // Both cross on the back near the parts; with the pour away from there the track on the back is not kept short.
+    const auto onBack = [](const Board& board) {
+        double sum = 0;
+        for (const Track& track : board.tracks) {
+            if (board.nets[track.net].name == "S" && track.layer == board.copperLayers - 1) sum += std::hypot(static_cast<double>(track.b.x - track.a.x), static_cast<double>(track.b.y - track.a.y)) / 1e6;
+        }
+        return sum;
+    };
+    REQUIRE(onBack(part) > 0);
+    REQUIRE(onBack(whole) > 0);
+    REQUIRE(lengthOf(first, part) <= lengthOf(second, whole) + 0.01);
+    requireClean(part);
+}
+
 TEST_CASE("A grid too fine for the board is refused") {
     Board board;
     board.setRectangularOutline(fromMm(400), fromMm(400));
