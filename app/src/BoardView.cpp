@@ -618,6 +618,37 @@ Point BoardView::snapped(Point point) const {
             static_cast<Coord>(std::llround(static_cast<double>(point.y) / step) * step)};
 }
 
+Point BoardView::caught(Point point) const {
+    const Board& board = m_session.board;
+    // Eight pixels of the window, in nanometres.
+    const double reach = m_scale > 0 ? 8.0 / m_scale * 1e6 : 0;
+    double nearest = reach;
+    Point best = snapped(point);
+    const auto offer = [&](Point candidate) {
+        const double away = std::hypot(static_cast<double>(candidate.x - point.x), static_cast<double>(candidate.y - point.y));
+        if (away < nearest) {
+            nearest = away;
+            best = candidate;
+        }
+    };
+    for (Point corner : board.outline) offer(corner);
+    for (const std::vector<Point>& cutout : board.cutouts) {
+        for (Point corner : cutout) offer(corner);
+    }
+    for (const ctrlboard::core::Via& via : board.vias) offer(via.position);
+    for (const Footprint& footprint : board.footprints) {
+        for (const Pad& pad : footprint.pads) {
+            offer(ctrlboard::core::padPosition(footprint, pad));
+            const Shape shape = padShape(footprint, pad);
+            const Vec2 low = shape.min(), high = shape.max();
+            for (const Vec2& corner : {Vec2{low.x, low.y}, Vec2{high.x, low.y}, Vec2{high.x, high.y}, Vec2{low.x, high.y}}) {
+                offer({static_cast<Coord>(std::llround(corner.x)), static_cast<Coord>(std::llround(corner.y))});
+            }
+        }
+    }
+    return best;
+}
+
 const std::vector<Coord>& BoardView::grids() {
     static const std::vector<Coord> list = {5'080'000, 2'540'000, 1'270'000, 1'000'000, 635'000, 500'000, 254'000, 250'000,
                                             127'000,   100'000,   50'000,    25'000,    10'000};
@@ -708,7 +739,8 @@ void BoardView::mousePressEvent(QMouseEvent* event) {
         return;
     }
     if (m_tool == Tool::Draw) {
-        drawClick(snapped(point));
+        // The two ends of a dimension catch on what is measured; its third point and other drawings keep to the grid.
+        drawClick(m_drawKind == DrawKind::Dimension && m_drawPoints.size() < 2 ? caught(point) : snapped(point));
         return;
     }
     const Selection under = hit(point);
@@ -1492,7 +1524,7 @@ void BoardView::paintEvent(QPaintEvent*) {
         }
     }
     if (m_tool == Tool::Draw && !m_drawPoints.empty()) {
-        const QPointF first = mm(m_drawPoints[0]), now = mm(snapped(m_cursor));
+        const QPointF first = mm(m_drawPoints[0]), now = mm(m_drawKind == DrawKind::Dimension && m_drawPoints.size() < 2 ? caught(m_cursor) : snapped(m_cursor));
         painter.setPen(QPen(QColor(255, 255, 255, 200), 0, Qt::DashLine));
         painter.setBrush(Qt::NoBrush);
         if (m_drawKind == DrawKind::Rect) {

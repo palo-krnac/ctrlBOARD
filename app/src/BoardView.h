@@ -61,6 +61,9 @@ public:
     Selection pick3d(QPoint point);
     ctrlboard::io::Camera camera() const;
     void zoomTo(ctrlboard::core::Point point);
+    // Where a dimension catches on: the corner of the outline, the middle or a corner of a pad, a via
+    // within a few pixels of the point; else the point on the grid.
+    ctrlboard::core::Point caught(ctrlboard::core::Point point) const;
     // The areas closed to parts that a selected footprint stands in; they light up while it is dragged.
     std::vector<int> keepoutsUnderSelection() const;
 

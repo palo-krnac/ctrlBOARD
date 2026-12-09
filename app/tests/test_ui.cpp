@@ -2309,6 +2309,16 @@ private slots:
         QVERIFY(view);
         QCOMPARE(view->selection().kind, BoardView::Selection::Kind::Footprint);
         QCOMPARE(view->selection().index, 2);
+        // A dimension catches on the corner of a pad and of the outline near the cursor; far from all, on the grid.
+        {
+            const ctrlboard::core::Shape pad = ctrlboard::core::padShape(board.footprints[0], board.footprints[0].pads[0]);
+            const Point corner{static_cast<Coord>(std::llround(pad.min().x)), static_cast<Coord>(std::llround(pad.min().y))};
+            QCOMPARE(view->caught({corner.x - fromMm(0.03), corner.y - fromMm(0.02)}), corner);
+            QCOMPARE(view->caught({fromMm(40) - fromMm(0.02), fromMm(30) - fromMm(0.02)}), (Point{fromMm(40), fromMm(30)}));
+            const Point free = view->caught({fromMm(20.01), fromMm(25.02)});
+            QVERIFY(free != (Point{fromMm(20.01), fromMm(25.02)}));  // on the grid, not where the cursor was
+            QVERIFY(std::abs(free.x - fromMm(20)) < fromMm(3) && std::abs(free.y - fromMm(25)) < fromMm(3));
+        }
         // An area closed to parts knows the selected part that stands in it.
         ctrlboard::core::Keepout closed;
         closed.parts = true;
