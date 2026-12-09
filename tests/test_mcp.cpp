@@ -848,6 +848,29 @@ TEST_CASE("Thermal reliefs, keepout areas and teardrops are set through the serv
     REQUIRE(call(server, "teardrops_remove", json::object())["removed"].get<int>() >= 1);
     call(server, "track_add", {{"net", "SIG"}, {"layer", "F.Cu"}, {"points", {{15, 5}, {15, 8}}}, {"width", 0.2}});
     REQUIRE(call(server, "board_info")["tracks"] == 2);
+    // What is drawn on the board itself: a text on the silkscreen, a frame on a user layer.
+    {
+        REQUIRE(call(server, "drawing_add", {{"kind", "text"}, {"text", "REV A"}, {"x1", 2}, {"y1", 2}})["index"] == 0);
+        call(server, "drawing_add", {{"kind", "rect"}, {"layer", "Dwgs.User"}, {"x1", 1}, {"y1", 1}, {"x2", 9}, {"y2", 4}});
+        callExpectingToolError(server, "drawing_add", {{"kind", "line"}, {"layer", "F.Cu"}, {"x1", 1}, {"y1", 1}, {"x2", 9}, {"y2", 4}});
+        const json drawn = call(server, "drawing_list")["drawings"];
+        REQUIRE(drawn.size() == 2);
+        REQUIRE(drawn[0]["text"] == "REV A");
+        REQUIRE(drawn[1]["layer"] == "Dwgs.User");
+        REQUIRE(call(server, "render_svg")["svg"].get<std::string>().find("<g id=\"drawings\"") != std::string::npos);
+        REQUIRE(call(server, "drawing_remove", {{"index", 0}})["drawings"] == 1);
+        REQUIRE(call(server, "drawing_remove", {{"index", 0}})["drawings"] == 0);
+        // A dimension of 25 mm under the board: three lines, four strokes of the arrow heads and the number.
+        const json measured = call(server, "drawing_dimension", {{"x1", 0}, {"y1", 0}, {"x2", 25}, {"y2", 0}, {"offset", -3}});
+        REQUIRE(measured["length"] == "25.00");
+        REQUIRE(measured["drawings"] == 8);
+        const json parts = call(server, "drawing_list")["drawings"];
+        REQUIRE(parts[7]["text"] == "25.00");
+        REQUIRE(parts[7]["at"][1].get<double>() < -3);  // the number is beyond the line, away from the board
+        callExpectingToolError(server, "drawing_dimension", {{"x1", 1}, {"y1", 1}, {"x2", 1}, {"y2", 1}});
+        for (int i = 0; i < 8; ++i) call(server, "drawing_remove", {{"index", 0}});
+    }
+
     // An opening cut through the board: copper keeps the edge clearance from it, a pour goes around it,
     // the factory gets it in the outline file.
     {

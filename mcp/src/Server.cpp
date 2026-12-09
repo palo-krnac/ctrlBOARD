@@ -1522,6 +1522,100 @@ struct Server::Impl {
                 return summary()["keepouts"];
             }});
 
+        add("drawing_add", {"Draw on the board itself, on a layer that is not copper: a text on the silkscreen, a line or a frame "
+                            "on a user layer, a note for the factory. Not for copper: tracks and pours are copper.",
+            {{"kind", {{"type", "string"}, {"enum", {"text", "line", "rect", "circle", "polygon"}}}},
+             {"layer", str("F.SilkS, B.SilkS, F.Fab, Dwgs.User, Cmts.User, Eco1.User ... Default F.SilkS.")},
+             {"text", str("text: what to write")}, {"size", num("text: height of the letters in mm, default 1.5")},
+             {"rotation", num("text: degrees, counter-clockwise")},
+             {"x1", num("X of the text, of the start of a line, of one corner of a rect, of the middle of a circle")}, {"y1", num("Y of it")},
+             {"x2", num("X of the end of a line or of the opposite corner")}, {"y2", num("Y of it")},
+             {"radius", num("circle: its radius in mm")},
+             {"points", {{"type", "array"}, {"description", "polygon: its corners [[x, y], ...]"}}},
+             {"width", num("Width of the line in mm, default 0.15")}, {"filled", boolean("circle, polygon: filled")}},
+            {"kind"}, true, [this](const json& args) {
+                FootprintGraphic drawing;
+                const std::string kind = text(args, "kind");
+                if (!parseDrawLayer(text(args, "layer", "F.SilkS"), drawing.layer, drawing.back)) {
+                    throw ToolError("'" + text(args, "layer") + "' is no drawing layer. Try F.SilkS, B.SilkS, F.Fab, Dwgs.User, Cmts.User.");
+                }
+                drawing.width = args.contains("width") ? length(args, "width") : fromMm(0.15);
+                drawing.filled = args.value("filled", false);
+                const auto at = [&](const char* x, const char* y) { return Point{fromMm(number(args, x)), fromMm(number(args, y))}; };
+                if (kind == "text") {
+                    drawing.kind = FootprintGraphic::Kind::Text;
+                    drawing.text = text(args, "text");
+                    if (drawing.text.empty()) throw ToolError("'text' must not be empty");
+                    drawing.size = fromMm(number(args, "size", 1.5));
+                    drawing.rotation = number(args, "rotation", 0);
+                    drawing.a = at("x1", "y1");
+                } else if (kind == "line") {
+                    drawing.kind = FootprintGraphic::Kind::Line;
+                    drawing.a = at("x1", "y1");
+                    drawing.b = at("x2", "y2");
+                } else if (kind == "rect") {
+                    drawing.kind = FootprintGraphic::Kind::Polygon;
+                    const Point a = at("x1", "y1"), b = at("x2", "y2");
+                    drawing.points = {a, {b.x, a.y}, b, {a.x, b.y}};
+                } else if (kind == "circle") {
+                    drawing.kind = FootprintGraphic::Kind::Circle;
+                    drawing.a = at("x1", "y1");
+                    drawing.radius = length(args, "radius");
+                } else if (kind == "polygon") {
+                    drawing.kind = FootprintGraphic::Kind::Polygon;
+                    if (!args.contains("points") || !args["points"].is_array() || args["points"].size() < 3) throw ToolError("A polygon needs 'points' with at least three corners");
+                    for (const json& p : args["points"]) {
+                        if (!p.is_array() || p.size() != 2) throw ToolError("Every corner must be [x, y]");
+                        drawing.points.push_back({fromMm(p[0].get<double>()), fromMm(p[1].get<double>())});
+                    }
+                } else {
+                    throw ToolError("'kind' is text, line, rect, circle or polygon");
+                }
+                board.drawings.push_back(drawing);
+                return json{{"index", board.drawings.size() - 1}, {"drawings", board.drawings.size()}};
+            }});
+
+        add("drawing_dimension", {"Draw a dimension between two points on a layer of the board: extension lines, a dimension line "
+                                  "with arrow heads and the length in mm. It is a drawing: it does not follow what it measures.",
+            {{"x1", num("X of the first point in mm")}, {"y1", num("Y of it")}, {"x2", num("X of the second point")}, {"y2", num("Y of it")},
+             {"offset", num("How far the dimension line lies to the left of the way from the first point to the second, in mm; negative = to the right. Default 3.")},
+             {"layer", str("Layer, default Dwgs.User")}, {"size", num("Height of the number in mm, default 1")}},
+            {"x1", "y1", "x2", "y2"}, true, [this](const json& args) {
+                DrawLayer layer = DrawLayer::Drawings;
+                bool back = false;
+                if (!parseDrawLayer(text(args, "layer", "Dwgs.User"), layer, back)) throw ToolError("'" + text(args, "layer") + "' is no drawing layer");
+                const std::vector<FootprintGraphic> made = dimensionDrawings({fromMm(number(args, "x1")), fromMm(number(args, "y1"))},
+                                                                             {fromMm(number(args, "x2")), fromMm(number(args, "y2"))},
+                                                                             fromMm(number(args, "offset", 3)), layer, back, fromMm(number(args, "size", 1)));
+                if (made.empty()) throw ToolError("The two points are the same");
+                board.drawings.insert(board.drawings.end(), made.begin(), made.end());
+                return json{{"length", made.back().text}, {"drawings", board.drawings.size()}};
+            }});
+
+        add("drawing_list", {"What is drawn on the board itself, outside the footprints.", json::object(), {}, false, [this](const json&) {
+            json list = json::array();
+            for (std::size_t i = 0; i < board.drawings.size(); ++i) {
+                const FootprintGraphic& drawing = board.drawings[i];
+                json entry = {{"index", i}, {"layer", drawLayerName(drawing.layer, drawing.back)},
+                              {"kind", drawing.kind == FootprintGraphic::Kind::Text ? "text" : drawing.kind == FootprintGraphic::Kind::Line ? "line"
+                                       : drawing.kind == FootprintGraphic::Kind::Circle ? "circle" : "polygon"}};
+                if (drawing.kind == FootprintGraphic::Kind::Text) entry["text"] = drawing.text;
+                if (drawing.kind != FootprintGraphic::Kind::Polygon) entry["at"] = mmPoint(drawing.a);
+                list.push_back(entry);
+            }
+            return json{{"drawings", list}};
+        }});
+
+        add("drawing_remove", {"Remove a drawing of the board, by its index in drawing_list.",
+            {{"index", num("Index of the drawing")}}, {"index"}, true, [this](const json& args) {
+                const double index = number(args, "index");
+                if (index < 0 || index >= static_cast<double>(board.drawings.size()) || index != std::floor(index)) {
+                    throw ToolError("There is no drawing with that index. drawing_list lists them.");
+                }
+                board.drawings.erase(board.drawings.begin() + static_cast<std::ptrdiff_t>(index));
+                return json{{"drawings", board.drawings.size()}};
+            }});
+
         add("cutout_add", {"Cut an opening through the board inside its outline: a slot, a window. Copper keeps the edge "
                            "clearance from it; pours and the router go around it; it is in the outline file for the factory.",
             {{"outline", {{"type", "array"}, {"description", "Corners of the opening [[x, y], ...] in mm, at least three"}}},
