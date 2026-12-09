@@ -3415,6 +3415,9 @@ void MainWindow::insertEnclosure() {
     form->addRow(tr("Wall thickness"), wall);
     form->addRow(tr("Outer height"), height);
     form->addRow(tr("Board above the floor"), standoff);
+    auto* lid = new QCheckBox(tr("With a lid"), &dialog);
+    lid->setObjectName(QStringLiteral("lid"));
+    form->addRow(lid);
     form->addRow(new QLabel(tr("A tray open at the top, made to fit the board. It is seen in the 3D view only\n"
                                "and never reaches the manufacturing files."), &dialog));
     auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
@@ -3427,6 +3430,7 @@ void MainWindow::insertEnclosure() {
     m_session.checkpoint();
     board.parts.push_back(core::makeEnclosure(board, freeName(board, tr("enclosure")), fromMm(gap->value()),
                                               fromMm(wall->value()), fromMm(height->value()), fromMm(standoff->value())));
+    board.parts.back().lid = lid->isChecked();
     m_session.notify();
     m_view->set3d(true);
     m_view->select({BoardView::Selection::Kind::Part, static_cast<int>(board.parts.size()) - 1});

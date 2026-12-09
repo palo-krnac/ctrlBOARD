@@ -100,7 +100,7 @@ Stav k 9. 12. 2026.
 | T-02 | M | Samostatné 3D okno: skratky príkazov (otočiť, prevrátiť, zmazať, zamknúť, zoskupiť, zobraziť všetko, vlastnosti) pracujú s výberom v ňom – overené testom s nasimulovaným prepnutím okien, na Windows treba vyskúšať naozaj. Nástroje (spoj, kreslenie) v 3D okne nie sú. |
 | T-03 | S | Export osadenej dosky do STEP (pre ctrl3D); obrys dosky a montážne otvory z ctrl3D. |
 | T-04 | S | Kóty, ktoré držia hodnotu aj pri ďalších zmenách; kóty k plôškam, otvorom a hranám modelu. |
-| T-05 | M | Krabička: veko a otvory v stenách. |
+| T-05 | S | Krabička: veko a otvory v stenách sú hotové (otvory zatiaľ len cez MCP `mech_add`/`mech_update`). Zostáva: zadávanie otvorov v okne krabičky a okrúhle otvory (teraz sú len obdĺžnikové). |
 | T-06 | S | Kontrola kolízií presným tvarom (teraz kváder okolo modelu; doska ako obdĺžnik okolo obrysu). |
 | T-07 | V | Plátno a 3D kreslené grafickou kartou (teraz procesor; veľké dosky a modely budú pomalé). |
 

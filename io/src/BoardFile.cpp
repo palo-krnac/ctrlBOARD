@@ -702,6 +702,10 @@ json partJson(const MechPart& part) {
     } else {
         j["size"] = json::array({part.sizeX, part.sizeY, part.sizeZ});
         if (part.wall > 0) j["wall"] = part.wall;
+        if (part.lid) j["lid"] = true;
+        for (const MechPart::Opening& opening : part.openings) {
+            j["openings"].push_back({{"side", opening.side}, {"along", opening.along}, {"up", opening.up}, {"size", json::array({opening.width, opening.height})}});
+        }
     }
     return j;
 }
@@ -733,6 +737,19 @@ MechPart partFrom(const json& j) {
         part.sizeY = j.at("size").at(1).get<Coord>();
         part.sizeZ = j.at("size").at(2).get<Coord>();
         part.wall = j.value("wall", Coord{0});
+        part.lid = j.value("lid", false);
+        const json openings = j.value("openings", json::array());
+        for (const json& entry : openings) {
+            MechPart::Opening opening;
+            opening.side = entry.value("side", std::string("near"));
+            opening.along = entry.value("along", Coord{0});
+            opening.up = entry.value("up", Coord{0});
+            if (entry.contains("size") && entry["size"].size() == 2) {
+                opening.width = entry["size"][0].get<Coord>();
+                opening.height = entry["size"][1].get<Coord>();
+            }
+            part.openings.push_back(opening);
+        }
     }
     return part;
 }

@@ -4,6 +4,8 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ## Nevydané
 
+- Krabička okolo dosky môže mať veko (voľba „S vekom“) a obdĺžnikové otvory v stenách aj vo veku –
+  napr. na konektor; otvory sa zatiaľ zadávajú cez MCP (`mech_add`, `mech_update`) (T-05, časť).
 - Autorouter: vrstva s rozliatou meďou len na časti dosky je mimo tej medi pre signály rovnako lacná ako
   ostatné (predtým bola drahšia celá) (R-11, časť).
 - Editor knižnice ukazuje pod tabuľkami značku, puzdro a 3D model upravovanej súčiastky (K-03).
