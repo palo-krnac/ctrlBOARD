@@ -792,6 +792,12 @@ std::string writeBoard(const Board& board) {
     if (board.rules.pasteShrink != 0) j["rules"]["paste_shrink"] = board.rules.pasteShrink;
     if (board.rules.stencilThickness != fromMm(0.12)) j["rules"]["stencil_thickness"] = board.rules.stencilThickness;
     if (board.rules.maskBridge != fromMm(0.1)) j["rules"]["mask_bridge"] = board.rules.maskBridge;
+    if (std::any_of(board.rules.layerUse.begin(), board.rules.layerUse.end(), [](LayerUse use) { return use != LayerUse::Any; })) {
+        j["rules"]["layer_use"] = json::array();
+        for (LayerUse use : board.rules.layerUse) {
+            j["rules"]["layer_use"].push_back(use == LayerUse::Horizontal ? "horizontal" : use == LayerUse::Vertical ? "vertical" : use == LayerUse::Power ? "power" : "any");
+        }
+    }
     if (!board.rules.excluded.empty()) {
         j["rules"]["excluded"] = json::array();
         for (const Rules::Excluded& excluded : board.rules.excluded) {
@@ -970,6 +976,10 @@ Board readBoard(const std::string& text) {
             rules.pasteShrink = r.value("paste_shrink", Coord{0});
             rules.stencilThickness = r.value("stencil_thickness", rules.stencilThickness);
             rules.maskBridge = r.value("mask_bridge", rules.maskBridge);
+            for (const json& entry : r.value("layer_use", json::array())) {
+                const std::string use = entry.is_string() ? entry.get<std::string>() : std::string();
+                rules.layerUse.push_back(use == "horizontal" ? LayerUse::Horizontal : use == "vertical" ? LayerUse::Vertical : use == "power" ? LayerUse::Power : LayerUse::Any);
+            }
             for (const json& entry : r.value("excluded", json::array())) {
                 if (entry.contains("type") && entry.contains("at")) rules.excluded.push_back({entry["type"].get<std::string>(), toPoint(entry["at"])});
             }

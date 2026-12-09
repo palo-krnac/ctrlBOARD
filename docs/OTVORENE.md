@@ -57,7 +57,7 @@ Stav k 9. 12. 2026.
 | R-07 | V | Autorouter: vyjednávané preťaženie naplno pre veľmi husté dosky. |
 | R-08 | S | Autorouter: spoj prichádza k plôške mimo mriežky už pod 45° alebo 90°; ostávajú drobné schodíky na ceste a zbytočné zalomenia tesne pri plôškach. |
 | R-09 | V | Autorouter: vyvedenie z BGA a jemných puzdier (fanout); únik z QFN 0,4 mm prekovmi mimo plôšok. |
-| R-11 | S | Autorouter: prirážka za spoj cez cudziu rozliatu meď platí už len tam, kde meď naozaj je; vrstvy sa nedajú označiť ako signálové alebo napájacie a smer spojov na vrstve (vodorovne/zvislo) sa neurčuje. |
+| R-11 | S | Autorouter: vrstve sa dá určiť smer spojov (vodorovne/zvislo) alebo napájanie (Nastavenie dosky → Vrstvy, MCP `rules_set layer_use`). Na doske S3 to zatiaľ nepomohlo (47 sietí oproti 48) – chce to doladiť cenu a vyskúšať na doske s hotovým rozmiestnením. |
 | R-12 | S | Autorouter: rýchlosť – doska S3 trvá 35 s (z 50 s); zvyšok času je hľadanie cesty a stavanie mriežky pre každú sieť odznova (priebežná aktualizácia mriežky, viac vlákien). |
 | R-14 | S | Voliteľne externý router cez súbory DSN/SES. |
 

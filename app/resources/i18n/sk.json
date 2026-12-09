@@ -825,5 +825,10 @@
  "as the others": "ako ostatné",
  "Places without a pad": "Miesta bez plôšky",
  "Two rows: pads in the right row": "Dva rady: plôšok v pravom rade",
- "Two rows: pad width in the right row": "Dva rady: šírka plôšky v pravom rade"
+ "Two rows: pad width in the right row": "Dva rady: šírka plôšky v pravom rade",
+ "Any tracks": "Ľubovoľné spoje",
+ "Horizontal tracks": "Vodorovné spoje",
+ "Vertical tracks": "Zvislé spoje",
+ "Power (signals only when there is no other way)": "Napájanie (signály len keď to inak nejde)",
+ "The autorouter keeps to this: a track against the direction of its layer costs double,\nso the layers cross each other and block each other less.": "Autorouter sa toho drží: spoj proti smeru svojej vrstvy stojí dvojnásobok,\ntakže sa vrstvy krížia a navzájom si menej prekážajú."
 }

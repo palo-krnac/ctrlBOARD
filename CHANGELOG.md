@@ -4,6 +4,10 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ## Nevydané
 
+- Autorouter: každej medenej vrstve sa dá určiť, na čo je – ľubovoľné, vodorovné alebo zvislé spoje, alebo
+  napájanie (signály len keď to inak nejde). Nastavenie dosky → Vrstvy, MCP `rules_set layer_use` (R-11, časť).
+- Oprava autoroutera: dva prekovy tej istej siete z dvoch po sebe ťahaných spojení už nevzniknú
+  tesne vedľa seba (otvory vŕtané do seba).
 - Oblasť zakázaná pre súčiastky sa rozsvieti, keď do nej pri ťahaní súčiastka vojde (D-07, časť).
 - Sprievodca puzdrami: miesta bez plôšky (SOT-23-5 = dva rady po tri, miesto 5 vynechané) a dva rady
   s nerovnakými stranami – iný počet a šírka plôšok v pravom rade (SOT-223); v okne „Plôšky vo vzore“
