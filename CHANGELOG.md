@@ -4,6 +4,9 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ## Nevydané
 
+- Kontrola potlače cez plôšky zahŕňa aj kresby a texty nakreslené na doske mimo púzdier, napr. logo (D-06).
+- Šikmo otočená obdĺžniková plôška sa v kontrole a pri ťahaní spojov počíta ako tesný ovál pozdĺž dlhšej
+  strany, nie ako kruh okolo celej plôšky: pri šikmých konektoroch ubudne falošných nálezov (D-02, časť).
 - Slzy (teardrops) sa po pridaní držia samy: po každej zmene spojov, prekovov alebo súčiastok sa položia
   nanovo, až kým ich neodstrániš (D-08).
 - Pravidlá dosky: „Prekovy zakryté nespájkovacou maskou“ (`vias_covered`); po vypnutí má maska otvor nad
