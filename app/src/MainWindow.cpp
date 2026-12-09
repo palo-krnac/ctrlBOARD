@@ -1182,7 +1182,11 @@ void MainWindow::refreshSheets() {
             }
             for (std::size_t i = 0; i < sheet.boxes.size() && i < sheet.children.size(); ++i) {
                 auto* child = new QTreeWidgetItem(item);
-                child->setText(0, QString::fromStdString(sheet.boxes[i].name));
+                // A sheet that repeats another one says so: what is drawn on one is drawn on the other.
+                const std::string& original = sheet.boxes[i].copyOf;
+                child->setText(0, original.empty() ? QString::fromStdString(sheet.boxes[i].name)
+                                                   : tr("%1 (repeats %2)").arg(QString::fromStdString(sheet.boxes[i].name), QString::fromStdString(original)));
+                if (!original.empty()) child->setToolTip(0, tr("This sheet repeats %1: what is drawn on one of them is drawn on the other.").arg(QString::fromStdString(original)));
                 std::vector<int> deeper = path;
                 deeper.push_back(static_cast<int>(i));
                 fill(sheet.children[i], child, deeper);
