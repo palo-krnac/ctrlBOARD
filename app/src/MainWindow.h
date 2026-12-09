@@ -33,6 +33,9 @@ public:
     // Every sheet of the schematic and then the board, one page each, as a PDF file.
     // Puts the window where and as large as it was when the program was last closed.
     void restoreWindow();
+    void setUnits(const QString& units);
+    QString units() const { return m_units; }
+    QLabel* positionLabel() const { return m_position; }
     bool writePdf(const QString& path, QString* error = nullptr) const;
     // Prints the sheets of the schematic, each on a page of its own, as large as the page allows.
     // Returns the number of pages printed.
@@ -164,6 +167,9 @@ private:
     QTableWidget* m_fields = nullptr;
 
     QLabel* m_position = nullptr;
+    // The unit lengths are shown in at the cursor: "mm", "mil" or "in". Files and rules stay in millimetres.
+    QString m_units = QStringLiteral("mm");
+    QString positionText(double xMm, double yMm) const;
     QLabel* m_open = nullptr;
     QLabel* m_agent = nullptr;
 };
