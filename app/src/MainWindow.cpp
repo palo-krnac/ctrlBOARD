@@ -2577,6 +2577,7 @@ void MainWindow::buildSchematicTools(QToolBar* bar) {
         });
         action->setCheckable(true);
         action->setToolTip(text);
+        action->setObjectName(QStringLiteral("cmd:Schematic tool: ") + icon);  // its keys can be changed in the settings
         group->addAction(action);
         m_schematicTools.emplace_back(static_cast<int>(which), action);
         return action;
@@ -2584,6 +2585,7 @@ void MainWindow::buildSchematicTools(QToolBar* bar) {
     const auto button = [&](const QString& icon, const QString& text, auto slot) {
         QAction* action = bar->addAction(Icons::get(icon), text, this, slot);
         action->setToolTip(text);
+        action->setObjectName(QStringLiteral("cmd:Schematic tool: ") + icon);
         return action;
     };
     tool("pointer", tr("Select (S)"), SchematicView::Tool::Select)->setChecked(true);
@@ -2618,6 +2620,12 @@ void MainWindow::buildSchematicTools(QToolBar* bar) {
     button("sch-frame", tr("Sheet and Frame"), [this] { editSheet(); });
     button("check", tr("Check the Schematic (F10)"), [this] { checkSchematic(); });
     button("refresh", tr("Update the Board from the Schematic (F8)"), [this] { updateBoardFromSchematic(); });
+    // The keys each tool comes with, for the settings to go back to.
+    for (QAction* action : bar->actions()) {
+        if (action->objectName().startsWith(QStringLiteral("cmd:"))) {
+            action->setProperty("defaultShortcuts", QVariant::fromValue(action->shortcuts()));
+        }
+    }
 }
 
 // The title block, the paper and the frame of the schematic sheet.
