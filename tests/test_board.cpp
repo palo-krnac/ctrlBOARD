@@ -260,6 +260,23 @@ TEST_CASE("A footprint from the dimensions of its package") {
     REQUIRE(five.pads[3].offset == Point{fromMm(1.3), -fromMm(0.95)});
     REQUIRE(five.pads[4].name == "5");
     REQUIRE(five.pads[4].offset == Point{fromMm(1.3), fromMm(0.95)});
+    // A BGA: balls in rows A, B, C... - the row I is left out - and columns 1, 2, 3...; the corner balls may be missing.
+    PackageSpec bga;
+    bga.pads.kind = PadPattern::Kind::Grid;
+    bga.pads.pins = 100;
+    bga.pads.columns = 10;
+    bga.pads.pitch = fromMm(0.8);
+    bga.pads.padWidth = fromMm(0.4);
+    bga.pads.skip = {1, 100};
+    bga.bodyWidth = bga.bodyHeight = fromMm(9);
+    const Footprint balls = makePackage(bga);
+    REQUIRE(balls.pads.size() == 98);
+    CHECK(balls.pads[0].name == "A2");
+    CHECK(balls.pads[0].shape == PadShape::Circle);
+    CHECK(balls.pads[0].width == fromMm(0.4));
+    CHECK(balls.pads[0].offset == Point{-fromMm(2.8), fromMm(3.6)});
+    CHECK(balls.pads[79].name == "J1");   // the ninth row: H, then J
+    CHECK(balls.pads.back().name == "K9");
     // SOT-223: three leads on the left, one wide tab in the middle of the right.
     PackageSpec tab;
     tab.pads.kind = PadPattern::Kind::TwoRows;

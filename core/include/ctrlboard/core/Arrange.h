@@ -68,4 +68,9 @@ struct PanelResult {
 };
 PanelResult makePanel(const Board& board, const PanelOptions& options, Board& panel);
 
+// Moves the texts of the footprints on the silkscreen (reference, value) that are printed over a pad
+// to the nearest place beside it where they are clear of every pad of their side and on the board.
+// Texts that are clear stay. Returns how many were moved; `stuck` counts those with no free place near.
+int tidySilkTexts(Board& board, int* stuck = nullptr);
+
 } // namespace ctrlboard::core

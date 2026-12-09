@@ -410,6 +410,41 @@ void dropBrokenDimensions(Board& board) {
     std::erase_if(board.dimensions, [&](const Dimension& d) { return gone(d.from) || gone(d.to); });
 }
 
+namespace {
+
+// Whether a block, seen from above, covers some of the board inside its outline and outside its cut-outs.
+bool onOutline(const Board& board, const Box3& box) {
+    if (board.outline.size() < 3) return true;
+    const double turn = box.rotation * 3.14159265358979323846 / 180.0, c = std::cos(turn), s = std::sin(turn);
+    std::vector<Vec2> corners;
+    for (const auto& [sx, sy] : {std::pair{-1, -1}, std::pair{1, -1}, std::pair{1, 1}, std::pair{-1, 1}}) {
+        const double x = sx * box.half.x, y = sy * box.half.y;
+        corners.push_back({(box.centre.x + x * c - y * s) * 1e6, (box.centre.y + x * s + y * c) * 1e6});
+    }
+    const auto inRect = [&](Vec2 p) {
+        const double dx = p.x / 1e6 - box.centre.x, dy = p.y / 1e6 - box.centre.y;
+        return std::abs(dx * c + dy * s) < box.half.x && std::abs(-dx * s + dy * c) < box.half.y;
+    };
+    const auto crosses = [&](const std::vector<Point>& polygon) {
+        for (std::size_t i = 0; i < polygon.size(); ++i) {
+            const Vec2 a = toVec(polygon[i]), b = toVec(polygon[(i + 1) % polygon.size()]);
+            for (std::size_t k = 0; k < 4; ++k) {
+                if (segmentDistance(a, b, corners[k], corners[(k + 1) % 4]) <= 0) return true;
+            }
+        }
+        return false;
+    };
+    // Wholly in a cut-out: it passes through the board without touching it.
+    for (const std::vector<Point>& cutout : board.cutouts) {
+        if (cutout.size() >= 3 && !crosses(cutout) && std::all_of(corners.begin(), corners.end(), [&](Vec2 p) { return insidePolygon(p, cutout); })) return false;
+    }
+    if (crosses(board.outline)) return true;
+    if (std::any_of(corners.begin(), corners.end(), [&](Vec2 p) { return insidePolygon(p, board.outline); })) return true;
+    return std::any_of(board.outline.begin(), board.outline.end(), [&](Point p) { return inRect(toVec(p)); });
+}
+
+}  // namespace
+
 std::vector<Collision> findCollisions(const Board& board) {
     struct Solid {
         std::string name;
@@ -494,7 +529,9 @@ std::vector<Collision> findCollisions(const Board& board) {
             } else {
                 for (const Box3& first : a.boxes) {
                     for (const Box3& second : b.boxes) {
-                        if (!hit && overlap(first, second)) {
+                        // The board is taken by its true outline, not by the box around it: a part in the
+                        // notch of an L-shaped board, or passing through a cut-out, does not touch it.
+                        if (!hit && overlap(first, second) && (a.name != "board" || onOutline(board, second))) {
                             mark(a.onBoard ? first : second);
                         }
                     }

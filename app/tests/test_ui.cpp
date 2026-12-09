@@ -46,6 +46,8 @@
 #include "FrameEditor.h"
 #include "LibraryEditor.h"
 #include "MainWindow.h"
+#include "GerberViewer.h"
+#include "ctrlboard/io/Fabrication.h"
 #include "PartPreview.h"
 #include "McpHttpServer.h"
 #include "Properties.h"
@@ -299,6 +301,19 @@ private slots:
         QCOMPARE(session.board.ruleAreas.size(), std::size_t{1});
         QCOMPARE(session.board.ruleAreas[0].outline.size(), std::size_t{3});
         QCOMPARE(view.selection().kind, BoardView::Selection::Kind::RuleArea);
+        // A corner of the selected area is dragged by its handle; the other corners stay.
+        view.setTool(BoardView::Tool::Select);
+        view.select({BoardView::Selection::Kind::RuleArea, 0});
+        const std::vector<Point> corners = session.board.ruleAreas[0].outline;
+        QTest::mousePress(&view, Qt::LeftButton, Qt::NoModifier, view.toScreen(corners[2]).toPoint());
+        QTest::mouseMove(&view, view.toScreen(corners[2]).toPoint() + QPoint(30, 0));
+        QTest::mouseMove(&view, at(view, 22, 19));
+        QTest::mouseRelease(&view, Qt::LeftButton, Qt::NoModifier, at(view, 22, 19));
+        QCOMPARE(session.board.ruleAreas[0].outline.size(), std::size_t{3});
+        QCOMPARE(session.board.ruleAreas[0].outline[0], corners[0]);
+        QCOMPARE(session.board.ruleAreas[0].outline[1], corners[1]);
+        QVERIFY(std::abs(session.board.ruleAreas[0].outline[2].x - fromMm(22)) < fromMm(0.6));
+        QVERIFY(std::abs(session.board.ruleAreas[0].outline[2].y - fromMm(19)) < fromMm(0.6));
 
         // The cutout is picked by its edge and deleted alone.
         view.setTool(BoardView::Tool::Select);
@@ -794,6 +809,18 @@ private slots:
             QVERIFY(std::abs(toMm(editor.footprint().graphics.back().radius) - 1.0) < 0.06);
             QTest::mouseClick(canvas, Qt::RightButton, Qt::NoModifier, canvas->toScreen({0, 0}).toPoint());
             QCOMPARE(canvas->draw(), PartCanvas::Draw::None);
+            // The circle is taken by its line and dragged: its middle moves, its radius stays, its row is marked.
+            const Coord radius = editor.footprint().graphics.back().radius;
+            const QPoint ring = canvas->toScreen({0, -radius}).toPoint();
+            const QPoint there = canvas->toScreen({fromMm(0.5), fromMm(0.25) - radius}).toPoint();
+            QTest::mousePress(canvas, Qt::LeftButton, Qt::NoModifier, ring);
+            QTest::mouseMove(canvas, (ring + there) / 2);
+            QTest::mouseMove(canvas, there);
+            QTest::mouseRelease(canvas, Qt::LeftButton, Qt::NoModifier, there);
+            QVERIFY(std::abs(toMm(editor.footprint().graphics.back().a.x) - 0.5) < 0.06);
+            QVERIFY(std::abs(toMm(editor.footprint().graphics.back().a.y) - 0.25) < 0.06);
+            QCOMPARE(editor.footprint().graphics.back().radius, radius);
+            QCOMPARE(editor.graphicsTable()->currentRow(), editor.graphicsTable()->rowCount() - 1);
         }
 
         // Saved, it is the user's own part and is in the user's library file.
@@ -1097,6 +1124,17 @@ private slots:
         QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at({fromMm(20.32), fromMm(20.32)}));
         QTest::keyClick(&view, Qt::Key_Escape);  // ends the bus; the tool stays
         QVERIFY(std::any_of(schematic.wires.begin(), schematic.wires.end(), [](const SchWire& wire) { return wire.bus; }));
+        // A bus entry: one click on the bus puts a short slanted wire there; R turns where it points.
+        view.setTool(SchematicView::Tool::BusEntry);
+        const std::size_t wiresBeforeEntry = schematic.wires.size();
+        QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at({fromMm(15.24), fromMm(20.32)}));
+        QCOMPARE(schematic.wires.size(), wiresBeforeEntry + 1);
+        QVERIFY(!schematic.wires.back().bus);
+        QCOMPARE(schematic.wires.back().a, (Point{fromMm(15.24), fromMm(20.32)}));
+        QCOMPARE(schematic.wires.back().b, (Point{fromMm(17.78), fromMm(22.86)}));
+        QTest::keyClick(&view, Qt::Key_R);
+        QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at({fromMm(12.7), fromMm(20.32)}));
+        QCOMPARE(schematic.wires.back().b, (Point{fromMm(10.16), fromMm(22.86)}));
         const Point freePin = pinPosition(schematic.symbols[0], schematic.symbols[0].symbol.pins[0]);
         view.setTool(SchematicView::Tool::NoConnect);
         QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at(freePin));
@@ -2411,6 +2449,29 @@ private slots:
         // A solid block has no such window.
         session.board.parts[0].wall = 0;
         QVERIFY(!properties::editEnclosure(nullptr, session, 0));
+    }
+
+    void theGerberViewerShowsTheFilesOfTheBoard() {
+        Board board = sample();
+        GerberViewer viewer;
+        viewer.setFiles(ctrlboard::io::fabricationFiles(board, "sample"));
+        viewer.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&viewer));
+        QVERIFY(viewer.layerCount() >= 8);  // copper, mask, paste, silkscreen, outline, drills; the tables are left out
+        QCOMPARE(viewer.notUnderstood(), 0);
+        // Something is drawn: the picture is not all background.
+        const QImage picture = viewer.canvas()->grab().toImage();
+        int drawn = 0;
+        for (int y = 0; y < picture.height(); y += 3) {
+            for (int x = 0; x < picture.width(); x += 3) drawn += picture.pixelColor(x, y) != QColor(0x10, 0x14, 0x1b);
+        }
+        QVERIFY(drawn > 200);
+        if (qEnvironmentVariableIsSet("CTRLBOARD_SAVE_PICTURES")) picture.save(qEnvironmentVariable("CTRLBOARD_SAVE_PICTURES") + QStringLiteral("/gerber-viewer.png"));
+        // A hidden file is not drawn: with all hidden the picture is empty.
+        auto* list = viewer.findChild<QListWidget*>("layers");
+        for (int row = 0; row < list->count(); ++row) list->item(row)->setCheckState(Qt::Unchecked);
+        const QImage empty = viewer.canvas()->grab().toImage();
+        QCOMPARE(empty.pixelColor(empty.width() / 2, empty.height() / 2), QColor(0x10, 0x14, 0x1b));
     }
 
     void theCalculatorsCount() {

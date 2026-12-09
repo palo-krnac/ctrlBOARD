@@ -272,6 +272,7 @@ void SchematicView::setTool(Tool tool) {
               : tool == Tool::Rect      ? tr("Frame: click one corner, then the opposite one. It is no part of the circuit.")
               : tool == Tool::Sheet     ? tr("Sheet: click where the lower left corner of its box goes.")
               : tool == Tool::SheetPin  ? tr("Sheet pin: click the edge of a sheet box.")
+              : tool == Tool::BusEntry  ? tr("Bus entry: click on the bus; a short slanted wire leaves it. R turns the way it points. Name the wire with a net name.")
               : tool == Tool::NoConnect ? tr("Not connected: click a pin that stays open; click again to take the mark away.")
                                         : QString());
     update();
@@ -913,6 +914,15 @@ void SchematicView::mousePressEvent(QMouseEvent* event) {
             m_wireBus = m_tool == Tool::Bus;
             wireClick(point);
             return;
+        case Tool::BusEntry: {
+            // A short slanted wire from the bus to where the wire of the signal goes on.
+            const Coord step = kSchematicGrid;
+            const Point to{point.x + (m_entryTurn == 0 || m_entryTurn == 3 ? step : -step), point.y + (m_entryTurn < 2 ? step : -step)};
+            m_session.checkpoint();
+            schematic.wires.push_back({point, to, false});
+            finishEdit();
+            return;
+        }
         case Tool::Label:
             emit labelRequested(point);
             return;
@@ -1341,6 +1351,11 @@ void SchematicView::mouseDoubleClickEvent(QMouseEvent* event) {
 }
 
 void SchematicView::keyPressEvent(QKeyEvent* event) {
+    if (m_tool == Tool::BusEntry && event->key() == Qt::Key_R) {
+        m_entryTurn = (m_entryTurn + 1) % 4;
+        update();
+        return;
+    }
     if (event->key() == Qt::Key_Escape) {
         if (m_wiring) {
             wireFinish();
@@ -1495,6 +1510,14 @@ void SchematicView::paintEvent(QPaintEvent*) {
         painter.setBrush(fill);
         painter.drawRect(QRect(m_bandFrom, m_bandTo).normalized());
         painter.setBrush(Qt::NoBrush);
+    }
+
+    if (m_tool == Tool::BusEntry) {
+        // The entry as it will be placed at the cursor.
+        const Coord step = kSchematicGrid;
+        const Point to{m_cursor.x + (m_entryTurn == 0 || m_entryTurn == 3 ? step : -step), m_cursor.y + (m_entryTurn < 2 ? step : -step)};
+        painter.setPen(QPen(Appearance::colour(Appearance::style().text), 1.2, Qt::DashLine));
+        painter.drawLine(toScreen(m_cursor), toScreen(to));
     }
 
     if (m_drawing) {

@@ -745,6 +745,19 @@ void BoardView::mousePressEvent(QMouseEvent* event) {
         drawClick(m_drawKind == DrawKind::Dimension && m_drawPoints.size() < 2 ? caught(point) : snapped(point));
         return;
     }
+    // A corner of the selected area is taken by its handle and dragged.
+    if (const std::vector<Point>* corners = selectedCorners()) {
+        const double reach = pixelsToNm(8);
+        for (std::size_t i = 0; i < corners->size(); ++i) {
+            if (std::hypot(static_cast<double>((*corners)[i].x - point.x), static_cast<double>((*corners)[i].y - point.y)) <= reach) {
+                m_dragCorner = static_cast<int>(i);
+                m_dragging = true;
+                m_dragMoved = false;
+                m_dragFrom = event->pos();
+                return;
+            }
+        }
+    }
     const Selection under = hit(point);
     const bool shift = event->modifiers().testFlag(Qt::ShiftModifier);
     if (under.kind == Selection::Kind::None) {
@@ -829,6 +842,19 @@ void BoardView::mouseMoveEvent(QMouseEvent* event) {
         update();
         return;
     }
+    if (m_dragging && m_dragCorner >= 0) {
+        std::vector<Point>* corners = selectedCorners();
+        if (!corners || m_dragCorner >= static_cast<int>(corners->size())) return;
+        if (!m_dragMoved && (event->pos() - m_dragFrom).manhattanLength() < 4) return;
+        if (!m_dragMoved) {
+            m_session.checkpoint();
+            m_dragMoved = true;
+            corners = selectedCorners();
+        }
+        (*corners)[static_cast<std::size_t>(m_dragCorner)] = snapped(toBoard(event->pos()));
+        update();
+        return;
+    }
     if (m_dragging && m_selection.kind == Selection::Kind::Drawing && m_selection.index < static_cast<int>(m_session.board.drawings.size())) {
         const QPoint delta = event->pos() - m_dragFrom;
         if (!m_dragMoved && delta.manhattanLength() < 4) {
@@ -896,6 +922,7 @@ void BoardView::mouseReleaseEvent(QMouseEvent* event) {
     }
     if (event->button() == Qt::LeftButton && m_dragging) {
         m_dragging = false;
+        m_dragCorner = -1;
         if (m_dragMoved) {
             finishEdit();
         }
@@ -1160,6 +1187,15 @@ void BoardView::rotateSelected() {
     }
     emit selectionChanged();
     finishEdit();
+}
+
+std::vector<Point>* BoardView::selectedCorners() {
+    Board& board = m_session.board;
+    const std::size_t index = static_cast<std::size_t>(std::max(0, m_selection.index));
+    if (m_selection.kind == Selection::Kind::Keepout && index < board.keepouts.size()) return &board.keepouts[index].outline;
+    if (m_selection.kind == Selection::Kind::Cutout && index < board.cutouts.size()) return &board.cutouts[index];
+    if (m_selection.kind == Selection::Kind::RuleArea && index < board.ruleAreas.size()) return &board.ruleAreas[index].outline;
+    return nullptr;
 }
 
 std::vector<int> BoardView::keepoutsUnderSelection() const {
@@ -1596,6 +1632,14 @@ void BoardView::paintEvent(QPaintEvent*) {
             const double half = toMm(drawing.size);
             painter.drawRect(QRectF(mm(drawing.a) - QPointF(half, half), QSizeF(2 * half, 2 * half)));
         }
+    }
+    // The corners of the selected area as handles to drag.
+    if (const std::vector<Point>* corners = const_cast<BoardView*>(this)->selectedCorners()) {
+        const double half = 4.0 / m_scale;
+        painter.setPen(QPen(QColor(255, 255, 255, 230), 0));
+        painter.setBrush(QColor(0x4c, 0xc2, 0xff));
+        for (Point corner : *corners) painter.drawRect(QRectF(mm(corner) - QPointF(half, half), QSizeF(2 * half, 2 * half)));
+        painter.setBrush(Qt::NoBrush);
     }
     if (m_tool == Tool::Draw && !m_drawPoints.empty()) {
         const QPointF first = mm(m_drawPoints[0]), now = mm(m_drawKind == DrawKind::Dimension && m_drawPoints.size() < 2 ? caught(m_cursor) : snapped(m_cursor));

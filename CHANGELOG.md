@@ -4,6 +4,37 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ## Nevydané
 
+- Knižnice sa pri štarte čítajú dvakrát rýchlejšie (súbor knižnice sa už neprechádza zvlášť pre puzdrá
+  a zvlášť pre značky): balík Würth za 1,1 s namiesto 2,3 s (K-07, časť).
+- Kontrola kolízií v 3D berie dosku jej skutočným obrysom a výrezmi: diel vo výreze dosky tvaru L alebo
+  prechádzajúci oknom v doske už nie je hlásený ako kolízia (T-06, časť).
+- Prenos z dosky do schémy: keď sa na doske prečísluje viac rovnakých súčiastok (rovnaká hodnota a púzdro),
+  spoznajú sa podľa sietí, na ktorých sú ich plôšky (S-13, časť).
+- Doska → Odsunúť texty z plôšok: označenia a hodnoty na potlači, ktoré ležia cez plôšku, sa presunú na
+  najbližšie voľné miesto vedľa; MCP `silk_tidy` (D-06, časť).
+- Značka s posunom názvov vývodov 0 píše názvy vonku nad vývodmi a čísla pod nimi (ako KiCad); import
+  KiCadu to preberá (S-02, časť).
+- Sprievodca puzdrami: mriežka BGA – okrúhle plôšky pomenované A1, A2… B1… (bez písmen I, O, Q, S, X, Z),
+  s možnosťou vynechať miesta; aj MCP `footprint_package pattern=grid` (K-04, časť).
+- Prehliadač Gerberov (Súbor → Prehliadač Gerberov): výrobné súbory tejto dosky tak, ako sa práve zapíšu,
+  prečítané späť a nakreslené po vrstvách cez seba; vie otvoriť aj cudzie Gerber (RS-274X) a vŕtacie súbory (V-08, časť).
+- Externý autorouter (napr. FreeRouting): Súbor → Export pre externý router (Specctra DSN) a Import spojov
+  z externého routera (SES); MCP `export_dsn`, `import_ses`. Siete s rozliatou meďou ostávajú na dokončenie
+  v programe (R-14, časť).
+- 3D pohľad kreslí otvor nespájkovacej masky okolo plôšky – úzky pás holej dosky podľa nastaveného
+  zväčšenia masky (V-06).
+- Oprava: list schémy, na ktorom boli len kresby (čiary, rámy) a nič iné, sa neuložil do súboru.
+- Kresba na liste schémy môže mať vlastnú farbu (vlastnosti kresby, MCP `sch_draw colour`) (S-07, časť).
+- Schéma: nástroj Vstup do zbernice – klik na zbernicu položí krátky šikmý vodič, R otáča jeho smer (S-08).
+- Editor puzdier a značiek: kresba (čiara, kruh, obdĺžnik, text) sa dá chytiť myšou a posunúť po mriežke;
+  jej riadok v tabuľke sa označí (K-01, časť).
+- Rohy vybranej zakázanej oblasti, výrezu v doske a oblasti s vlastnými pravidlami majú úchyty a dajú sa
+  ťahať myšou (D-04, D-07, D-10).
+- Export STEP (Súbor → Export STEP, MCP `export_step`): doska ako teleso s výrezmi a všetkými vŕtanými
+  otvormi, každá súčiastka s 3D modelom ako pomenovaný kváder jej rozmerov a krabička okolo dosky –
+  na kontrolu zástavby v strojárskom CAD (T-03, D-04, časť).
+- Opakované listy: vývod pridaný na jeden rámček sa objaví na všetkých rámčekoch toho istého výkresu
+  a rámček sa dá premenovať (E na rámčeku, MCP `sch_sheet_rename`) – opakujúce rámčeky ostanú zviazané (S-09, časť).
 - Hranice kontroly pasty (pomer plôch 0,66 a šírka otvoru k hrúbke šablóny 1,5) sú v pravidlách dosky
   a dajú sa zmeniť (Nastavenie dosky, MCP `rules_set`) (C-03).
 - Okno variantov osadenia má stĺpec pre ďalšie polia, ktoré sa vo variante líšia (`výrobca=…; lcsc=…`) (S-18, časť).

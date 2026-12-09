@@ -25,6 +25,8 @@ std::string writeLibrary(const std::vector<core::Footprint>& footprints,
                          const std::vector<core::SymbolDef>& symbols = {}, bool withModels = true);
 std::vector<core::Footprint> readLibrary(const std::string& text);
 std::vector<core::SymbolDef> readLibrarySymbols(const std::string& text);
+// Both at once: the file is read through a single time, which matters for a library of many megabytes.
+void readLibraryParts(const std::string& text, std::vector<core::Footprint>& footprints, std::vector<core::SymbolDef>& symbols);
 
 // A .ctrlframe file: a frame of a schematic sheet (border and title block), to
 // keep and to pass on.

@@ -105,6 +105,27 @@ std::vector<Pad> makePads(const PadPattern& pattern) {
         for (int i = 0; i < first; ++i) add(-half, reach - i * pitch, true);
         if (pattern.secondPadWidth > 0) widthNow = pattern.secondPadWidth;
         for (int i = 0; i < second; ++i) add(half, -reachSecond + i * pitch, true);
+    } else if (pattern.kind == PadPattern::Kind::Grid) {
+        const int columns = std::max(1, pattern.columns > 0 ? pattern.columns : static_cast<int>(std::lround(std::sqrt(static_cast<double>(pattern.pins)))));
+        const int rows = (pattern.pins + columns - 1) / columns;
+        // The letters of the rows, as JEDEC names them: A to Y without I, O, Q, S, X, Z, then AA, AB...
+        const std::string letters = "ABCDEFGHJKLMNPRTUVWY";
+        const auto rowName = [&](int row) {
+            std::string name;
+            for (int n = row; n >= 0; n = n / static_cast<int>(letters.size()) - 1) name.insert(name.begin(), letters[static_cast<std::size_t>(n) % letters.size()]);
+            return name;
+        };
+        for (int row = 0; row < rows; ++row) {
+            for (int column = 0; column < columns && row * columns + column < pattern.pins; ++column) {
+                const std::size_t before = pads.size();
+                add((column - (columns - 1) / 2.0) * pitch, ((rows - 1) / 2.0 - row) * pitch, false);
+                if (pads.size() == before) continue;  // a place left out
+                Pad& ball = pads.back();
+                ball.name = rowName(row) + std::to_string(column + 1);
+                ball.shape = PadShape::Circle;
+                ball.width = ball.height = pattern.padWidth;
+            }
+        }
     } else {
         const int side = pattern.pins / 4;
         const double reach = (side - 1) / 2.0 * pitch;
