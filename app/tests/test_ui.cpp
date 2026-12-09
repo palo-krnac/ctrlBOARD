@@ -360,8 +360,39 @@ private slots:
         QVERIFY(board.drawings.size() > plain + 2);
         QVERIFY(std::any_of(board.drawings.begin() + static_cast<std::ptrdiff_t>(plain), board.drawings.end(),
                             [](const FootprintGraphic& g) { return g.kind == FootprintGraphic::Kind::Text; }));
+        // The dimension is one thing: dragged by one of its lines it moves whole, deleted it goes whole.
+        const int group = board.drawings.back().group;
+        QVERIFY(group != 0);
+        const std::vector<FootprintGraphic> was(board.drawings.begin() + static_cast<std::ptrdiff_t>(plain), board.drawings.end());
+        view.setTool(BoardView::Tool::Select);
+        view.select({BoardView::Selection::Kind::Drawing, static_cast<int>(board.drawings.size()) - 1});
+        view.deleteSelected();
+        QCOMPARE(board.drawings.size(), plain);
+        QVERIFY(session.undo());
+        QCOMPARE(board.drawings.size(), plain + was.size());
         QVERIFY(session.undo());
         QCOMPARE(board.drawings.size(), plain);
+    }
+
+    void groupedFootprintsArePickedTogether() {
+        ctrlboard::mcp::Session session;
+        session.board = sample();
+        Board& board = session.board;
+        QVERIFY(board.footprints.size() >= 2);
+        BoardView view(session);
+        view.resize(900, 600);
+        view.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&view));
+        board.footprints[0].group = board.footprints[1].group = board.freeGroup();
+        const Point at0 = board.footprints[0].position;
+        QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at(view, toMm(at0.x), toMm(at0.y)));
+        QCOMPARE(view.selectedFootprints().size(), std::size_t{2});
+        QCOMPARE(view.selection().index, 0);
+        // Out of the group it is picked alone again.
+        board.footprints[1].group = 0;
+        view.select({});
+        QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at(view, toMm(at0.x), toMm(at0.y)));
+        QCOMPARE(view.selectedFootprints().size(), std::size_t{1});
     }
 
     void aLengthFieldShowsTheChosenUnitsAndKeepsMillimetres() {

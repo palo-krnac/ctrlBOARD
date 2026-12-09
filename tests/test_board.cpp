@@ -2,6 +2,7 @@
 
 #include <cmath>
 
+#include "ctrlboard/core/BasicLibrary.h"
 #include "ctrlboard/core/Arrange.h"
 #include "ctrlboard/core/Copper.h"
 #include "ctrlboard/io/BoardFile.h"
@@ -178,4 +179,63 @@ TEST_CASE("A pad can be a rectangle with round corners") {
     const Board back = ctrlboard::io::readBoard(ctrlboard::io::writeBoard(board));
     CHECK(back.footprints[0].pads[0].shape == PadShape::RoundRect);
     CHECK(back.footprints[0].pads[0].cornerRatio == 0.25);
+}
+
+TEST_CASE("A footprint from the dimensions of its package") {
+    // SOIC-8: 3.9 x 4.9 mm body, pads 1.55 x 0.6 mm, 1.27 mm apart, rows 5.4 mm apart.
+    PackageSpec spec;
+    spec.name = "SOIC-8";
+    spec.pads.kind = PadPattern::Kind::TwoRows;
+    spec.pads.pins = 8;
+    spec.pads.span = fromMm(5.4);
+    spec.pads.padLength = fromMm(1.55);
+    const Footprint soic = makePackage(spec);
+    REQUIRE(soic.pads.size() == 8);
+    const auto count = [](const Footprint& footprint, DrawLayer layer, FootprintGraphic::Kind kind) {
+        return std::count_if(footprint.graphics.begin(), footprint.graphics.end(), [&](const FootprintGraphic& g) { return g.layer == layer && g.kind == kind; });
+    };
+    REQUIRE(count(soic, DrawLayer::Courtyard, FootprintGraphic::Kind::Line) == 4);
+    REQUIRE(count(soic, DrawLayer::Fabrication, FootprintGraphic::Kind::Line) == 5);  // with the cut corner of pin 1
+    REQUIRE(count(soic, DrawLayer::Silkscreen, FootprintGraphic::Kind::Circle) == 1);
+    REQUIRE(count(soic, DrawLayer::Silkscreen, FootprintGraphic::Kind::Text) == 1);
+    // The pads reach past the body on the left and right: only the top and bottom edge are printed.
+    REQUIRE(count(soic, DrawLayer::Silkscreen, FootprintGraphic::Kind::Line) == 2);
+    for (const FootprintGraphic& g : soic.graphics) {
+        if (g.layer != DrawLayer::Silkscreen || g.kind != FootprintGraphic::Kind::Line) continue;
+        for (const Pad& pad : soic.pads) {
+            const Shape copper = padShape(soic, pad);
+            REQUIRE(distance(Shape::capsule(toVec(g.a), toVec(g.b), static_cast<double>(g.width) / 2), copper) >= static_cast<double>(fromMm(0.2)) - 10);
+        }
+    }
+    // The courtyard holds every pad with its margin, and the dot of pin 1 is above pad 1.
+    Coord left = 0, right = 0;
+    for (const FootprintGraphic& g : soic.graphics) {
+        if (g.layer == DrawLayer::Courtyard) left = std::min({left, g.a.x, g.b.x}), right = std::max({right, g.a.x, g.b.x});
+        if (g.layer == DrawLayer::Silkscreen && g.kind == FootprintGraphic::Kind::Circle) {
+            REQUIRE(g.a.x == soic.pads[0].offset.x);
+            REQUIRE(g.a.y > soic.pads[0].offset.y);
+        }
+    }
+    REQUIRE(right >= fromMm(2.7 + 0.775 + 0.25));
+    REQUIRE(left == -right);
+
+    // QFN with a pad under the body: the pads are inside the outline, so the silkscreen keeps to the corners.
+    PackageSpec qfn;
+    qfn.name = "QFN-16";
+    qfn.pads.kind = PadPattern::Kind::FourSides;
+    qfn.pads.pins = 16;
+    qfn.pads.pitch = fromMm(0.5);
+    qfn.pads.span = fromMm(2.9);
+    qfn.pads.padLength = fromMm(0.8);
+    qfn.pads.padWidth = fromMm(0.25);
+    qfn.bodyWidth = qfn.bodyHeight = fromMm(3);
+    qfn.thermalWidth = qfn.thermalHeight = fromMm(1.7);
+    const Footprint quad = makePackage(qfn);
+    REQUIRE(quad.pads.size() == 17);
+    REQUIRE(quad.pads.back().name == "17");
+    REQUIRE(count(quad, DrawLayer::Silkscreen, FootprintGraphic::Kind::Line) == 8);  // two short lines at each corner
+    // Drawing again replaces what was drawn.
+    Footprint again = quad;
+    dressFootprint(again, qfn.bodyWidth, qfn.bodyHeight);
+    REQUIRE(again.graphics.size() == quad.graphics.size());
 }

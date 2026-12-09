@@ -742,6 +742,13 @@ void BoardView::mousePressEvent(QMouseEvent* event) {
         group.erase(std::find(group.begin(), group.end(), under.index));
         group.insert(group.begin(), under.index);
         selectFootprints(group);
+    } else if (under.kind == Selection::Kind::Footprint && m_session.board.footprints[under.index].group != 0) {
+        // A footprint of a group: the whole group, this one first.
+        std::vector<int> group{under.index};
+        for (std::size_t i = 0; i < m_session.board.footprints.size(); ++i) {
+            if (static_cast<int>(i) != under.index && m_session.board.footprints[i].group == m_session.board.footprints[under.index].group) group.push_back(static_cast<int>(i));
+        }
+        selectFootprints(group);
     } else {
         select(under);
     }
@@ -750,6 +757,12 @@ void BoardView::mousePressEvent(QMouseEvent* event) {
         m_dragMoved = false;
         m_dragFrom = event->pos();
         m_dragDrawing = m_session.board.drawings[m_selection.index];
+        // The others of its group go with it.
+        m_dragDrawings.clear();
+        for (std::size_t i = 0; i < m_session.board.drawings.size(); ++i) {
+            const FootprintGraphic& other = m_session.board.drawings[i];
+            if (static_cast<int>(i) == m_selection.index || (m_dragDrawing.group != 0 && other.group == m_dragDrawing.group)) m_dragDrawings.push_back({static_cast<int>(i), other});
+        }
     }
     if (m_selection.kind == Selection::Kind::Footprint) {
         m_dragging = true;
@@ -795,11 +808,14 @@ void BoardView::mouseMoveEvent(QMouseEvent* event) {
         const Point first = m_dragDrawing.kind == FootprintGraphic::Kind::Polygon && !m_dragDrawing.points.empty() ? m_dragDrawing.points.front() : m_dragDrawing.a;
         const Point to = snapped({first.x + fromMm(delta.x() / m_scale), first.y - fromMm(delta.y() / m_scale)});
         const Point shift{to.x - first.x, to.y - first.y};
-        FootprintGraphic moved = m_dragDrawing;
-        moved.a = {moved.a.x + shift.x, moved.a.y + shift.y};
-        moved.b = {moved.b.x + shift.x, moved.b.y + shift.y};
-        for (Point& corner : moved.points) corner = {corner.x + shift.x, corner.y + shift.y};
-        m_session.board.drawings[m_selection.index] = moved;
+        for (const auto& [index, was] : m_dragDrawings) {
+            if (index >= static_cast<int>(m_session.board.drawings.size())) continue;
+            FootprintGraphic moved = was;
+            moved.a = {moved.a.x + shift.x, moved.a.y + shift.y};
+            moved.b = {moved.b.x + shift.x, moved.b.y + shift.y};
+            for (Point& corner : moved.points) corner = {corner.x + shift.x, corner.y + shift.y};
+            m_session.board.drawings[static_cast<std::size_t>(index)] = moved;
+        }
         update();
         return;
     }
@@ -947,7 +963,7 @@ void BoardView::drawClick(Point point) {
     }
     if (!made.empty()) {
         m_session.checkpoint();
-        board.drawings.insert(board.drawings.end(), made.begin(), made.end());
+        board.addGroupedDrawings(made);  // a dimension is one thing: moved and deleted whole
         m_selection = {Selection::Kind::Drawing, static_cast<int>(board.drawings.size()) - 1};
         m_group.clear();
         emit selectionChanged();
@@ -1075,7 +1091,13 @@ void BoardView::deleteSelected() {
             }
         }
     } else if (m_selection.kind == Selection::Kind::Drawing) {
-        board.drawings.erase(board.drawings.begin() + m_selection.index);
+        // With the rest of its group: a dimension goes whole.
+        const int group = board.drawings[m_selection.index].group;
+        if (group != 0) {
+            board.drawings.erase(std::remove_if(board.drawings.begin(), board.drawings.end(), [&](const FootprintGraphic& g) { return g.group == group; }), board.drawings.end());
+        } else {
+            board.drawings.erase(board.drawings.begin() + m_selection.index);
+        }
     } else if (m_selection.kind == Selection::Kind::Keepout) {
         board.keepouts.erase(board.keepouts.begin() + m_selection.index);
         if (!board.zones.empty()) {

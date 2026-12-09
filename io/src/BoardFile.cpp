@@ -122,6 +122,7 @@ json graphicsJson(const std::vector<FootprintGraphic>& list) {
     for (const FootprintGraphic& g : list) {
         json entry = {{"layer", drawLayerName(g.layer, g.back)}};
         if (g.width != 0) entry["width"] = g.width;
+        if (g.group != 0) entry["group"] = g.group;
         switch (g.kind) {
             case FootprintGraphic::Kind::Line:
                 entry["line"] = json::array({g.a.x, g.a.y, g.b.x, g.b.y});
@@ -155,6 +156,7 @@ std::vector<FootprintGraphic> graphicsFrom(const json& list) {
         FootprintGraphic g;
         if (!parseDrawLayer(entry.value("layer", ""), g.layer, g.back)) continue;
         g.width = entry.value("width", Coord{0});
+        g.group = entry.value("group", 0);
         g.filled = entry.value("filled", false);
         if (entry.contains("line")) {
             const json& l = entry["line"];
@@ -216,6 +218,7 @@ json footprintJson(const Footprint& footprint, const Board* board, ModelTable* t
     if (!footprint.value.empty()) result["value"] = footprint.value;
     if (footprint.doNotPlace) result["do_not_place"] = true;
     if (footprint.locked) result["locked"] = true;
+    if (footprint.group != 0) result["group"] = footprint.group;
     if (footprint.maskExpansion) result["mask_expansion"] = *footprint.maskExpansion;
     if (footprint.pasteShrink) result["paste_shrink"] = *footprint.pasteShrink;
     if (!footprint.fields.empty()) result["fields"] = footprint.fields;
@@ -235,6 +238,7 @@ Footprint footprintFrom(const json& j, Board* board, const ModelTable* table = n
     footprint.side = j.value("side", "front") == "back" ? Side::Back : Side::Front;
     footprint.doNotPlace = j.value("do_not_place", false);
     footprint.locked = j.value("locked", false);
+    footprint.group = j.value("group", 0);
     if (j.contains("mask_expansion")) footprint.maskExpansion = j["mask_expansion"].get<Coord>();
     if (j.contains("paste_shrink")) footprint.pasteShrink = j["paste_shrink"].get<Coord>();
     if (j.contains("fields")) footprint.fields = j["fields"].get<std::map<std::string, std::string>>();

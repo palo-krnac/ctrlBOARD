@@ -47,6 +47,21 @@ Coord Board::clearanceAt(int a, int b, Point where, int layer) const {
     return clearance;
 }
 
+int Board::freeGroup() const {
+    int highest = 0;
+    for (const Footprint& footprint : footprints) highest = std::max(highest, footprint.group);
+    for (const FootprintGraphic& drawing : drawings) highest = std::max(highest, drawing.group);
+    return highest + 1;
+}
+
+void Board::addGroupedDrawings(std::vector<FootprintGraphic> made) {
+    const int group = made.size() > 1 ? freeGroup() : 0;
+    for (FootprintGraphic& drawing : made) {
+        drawing.group = group;
+        drawings.push_back(std::move(drawing));
+    }
+}
+
 Coord Board::minTrackWidthAt(Point where, int layer) const {
     Coord width = rules.minTrackWidth;
     for (const RuleArea& area : ruleAreas) {
