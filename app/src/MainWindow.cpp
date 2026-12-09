@@ -1768,6 +1768,10 @@ void MainWindow::tuneSelectedTrack() {
     auto* amplitude = spin("amplitude", 1.5, 0.2, 20);
     form->addRow(tr("Length wanted"), target);
     form->addRow(tr("Height of the bumps, at most"), amplitude);
+    auto* cutCorners = new QCheckBox(tr("Corners cut at 45 degrees"), &dialog);
+    cutCorners->setObjectName(QStringLiteral("cutCorners"));
+    cutCorners->setChecked(true);
+    form->addRow(cutCorners);
     auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
     form->addRow(buttons);
     connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
@@ -1776,7 +1780,7 @@ void MainWindow::tuneSelectedTrack() {
         return;
     }
     core::Board changed = board;
-    const route::TuneResult result = route::tuneLength(changed, picked.index, fromMm(target->value()), fromMm(amplitude->value()));
+    const route::TuneResult result = route::tuneLength(changed, picked.index, fromMm(target->value()), fromMm(amplitude->value()), 0, cutCorners->isChecked());
     if (!result.done) {
         QMessageBox::information(this, dialog.windowTitle(), tr("The track was not changed: %1.").arg(QString::fromStdString(result.reason)));
         return;

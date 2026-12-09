@@ -12,7 +12,7 @@ namespace ctrlboard::route {
 using core::Coord;
 using core::Point;
 
-TuneResult tuneLength(core::Board& board, int index, Coord target, Coord amplitude, Coord spacing) {
+TuneResult tuneLength(core::Board& board, int index, Coord target, Coord amplitude, Coord spacing, bool cutCorners) {
     TuneResult result;
     if (index < 0 || index >= static_cast<int>(board.tracks.size())) {
         result.reason = "there is no such track";
@@ -31,7 +31,11 @@ TuneResult tuneLength(core::Board& board, int index, Coord target, Coord amplitu
     const double gap = static_cast<double>(spacing > 0 ? spacing : std::max<Coord>(3 * track.width, track.width + 2 * board.clearanceOf(track.net)));
     const double high = static_cast<double>(std::max<Coord>(amplitude, track.width));
     // Each bump stands on a piece of the track one gap long, with a gap before the next, and adds twice its height.
-    const int bumps = static_cast<int>(std::ceil(extra / (2 * high)));
+    // A corner cut at 45 degrees takes `cut` off both of its sides and lays a slanted piece in their
+    // place: each of the four corners of a bump makes the way shorter by (2 - sqrt 2) * cut.
+    const double shorter = 4 * (2 - std::sqrt(2.0));
+    double cut = cutCorners ? std::min(gap / 2, high / 4) : 0;
+    const int bumps = static_cast<int>(std::ceil(extra / (2 * high - shorter * cut)));
     const double needed = (2 * bumps + 1) * gap;
     if (length < needed) {
         const int room = std::max(0, static_cast<int>((length / gap - 1) / 2));
@@ -39,7 +43,12 @@ TuneResult tuneLength(core::Board& board, int index, Coord target, Coord amplitu
                         std::to_string(room * 2 * high / 1e6).substr(0, 5) + " mm at most; pick a longer track or a larger height";
         return result;
     }
-    const double height = extra / (2 * bumps);
+    double height = (extra / bumps + shorter * cut) / 2;
+    if (height < 2 * cut) {
+        // Bumps too low for corners of that size: smaller ones, as large as a bump of that length can have.
+        cut = extra / bumps / (4 - shorter);
+        height = 2 * cut;
+    }
     const double ux = dx / length, uy = dy / length;
     const auto build = [&](double side) {
         // side: +1 to the left of the direction of the track, -1 to the right.
@@ -51,10 +60,21 @@ TuneResult tuneLength(core::Board& board, int index, Coord target, Coord amplitu
         };
         for (int i = 0; i < bumps; ++i) {
             const double start = first + i * 2 * gap;
-            put(start, 0);
-            put(start, height);
-            put(start + gap, height);
-            put(start + gap, 0);
+            if (cut > 0) {
+                put(start - cut, 0);
+                put(start, cut);
+                put(start, height - cut);
+                put(start + cut, height);
+                put(start + gap - cut, height);
+                put(start + gap, height - cut);
+                put(start + gap, cut);
+                put(start + gap + cut, 0);
+            } else {
+                put(start, 0);
+                put(start, height);
+                put(start + gap, height);
+                put(start + gap, 0);
+            }
         }
         path.push_back(track.b);
         return path;

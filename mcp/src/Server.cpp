@@ -1486,7 +1486,8 @@ struct Server::Impl {
             {{"net", str("Name of the net")}, {"x", num("X of a point on the track to fold, in mm")}, {"y", num("Y of that point, in mm")},
              {"target", num("Length the net should have, in mm")},
              {"amplitude", num("Greatest height of a bump in mm. Default 1.5.")},
-             {"spacing", num("Width of a bump and the room between two, in mm. Default: three track widths.")}},
+             {"spacing", num("Width of a bump and the room between two, in mm. Default: three track widths.")},
+             {"corners", {{"type", "string"}, {"enum", {"square", "45"}}, {"description", "Corners of the bumps: square, or cut at 45 degrees. Default square."}}}},
             {"net", "x", "y", "target"}, true, [this](const json& args) {
                 const int net = netOf(text(args, "net"));
                 const Vec2 at = {number(args, "x") * 1e6, number(args, "y") * 1e6};
@@ -1502,7 +1503,7 @@ struct Server::Impl {
                 }
                 const route::TuneResult result = route::tuneLength(board, best, length(args, "target"),
                                                                    args.contains("amplitude") ? length(args, "amplitude") : fromMm(1.5),
-                                                                   args.contains("spacing") ? length(args, "spacing") : 0);
+                                                                   args.contains("spacing") ? length(args, "spacing") : 0, text(args, "corners", "square") == "45");
                 if (!result.done) {
                     throw ToolError("The track was not changed: " + result.reason);
                 }

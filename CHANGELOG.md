@@ -4,6 +4,7 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ## Nevydané
 
+- Dorovnanie dĺžky: meander môže mať rohy zrezané pod 45° (v okne predvolene, cez MCP `corners: "45"`) (R-05).
 - Autorouter: široký spoj vyjde z plôšky medzi tesnými susedmi zúžený na najužšiu šírku z pravidiel a
   ďalej pokračuje šírkou siete (R-02).
 - Oprava autoroutera: na to isté miesto niekedy položil dva prekovy tej istej siete (nález „otvory do seba“).
