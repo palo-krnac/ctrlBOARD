@@ -100,6 +100,19 @@ TEST_CASE("The netlist for the electrical test, the turned placement and the arc
     REQUIRE(io::placementRotation(board.footprints[0]) == 80);
     REQUIRE(io::placementCsv(board).find(",80,") != std::string::npos);
 
+    // A fiducial is a mark for the cameras: in no bill of materials and no placement file, in a list of its own.
+    REQUIRE(io::fiducialsCsv(board).empty());
+    Footprint mark = board.footprints[0];
+    mark.reference = "FID1";
+    mark.fields.clear();
+    mark.position = {fromMm(2), fromMm(3)};
+    board.footprints.push_back(mark);
+    REQUIRE(io::isFiducial(board.footprints.back()));
+    REQUIRE_FALSE(io::isFiducial(board.footprints[0]));
+    REQUIRE(io::bomCsv(board).find("FID1") == std::string::npos);
+    REQUIRE(io::placementCsv(board).find("FID1") == std::string::npos);
+    REQUIRE(io::fiducialsCsv(board) == "Reference,X (mm),Y (mm),Side\nFID1,2,3,front\n");
+
     // The archive: a header for each file, the files as they are, the directory with their count at the end.
     const std::map<std::string, std::string> files = {{"a.txt", "hello"}, {"b/c.gbr", "G04 test*\n"}};
     const std::string zip = io::zipArchive(files);

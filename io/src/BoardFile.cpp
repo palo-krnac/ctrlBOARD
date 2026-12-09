@@ -817,6 +817,15 @@ std::string writeBoard(const Board& board) {
             j["cutouts"].push_back(corners);
         }
     }
+    if (!board.ruleAreas.empty()) {
+        j["rule_areas"] = json::array();
+        for (const RuleArea& area : board.ruleAreas) {
+            json entry = {{"name", area.name}, {"layer", area.layer < 0 ? std::string("all") : board.layerName(area.layer)},
+                          {"clearance", area.clearance}, {"min_track_width", area.minTrackWidth}, {"outline", json::array()}};
+            for (Point p : area.outline) entry["outline"].push_back(point(p));
+            j["rule_areas"].push_back(entry);
+        }
+    }
     if (!board.keepouts.empty()) {
         j["keepouts"] = json::array();
         for (const Keepout& keepout : board.keepouts) {
@@ -973,6 +982,20 @@ Board readBoard(const std::string& text) {
             std::vector<Point> cutout;
             for (const json& p : corners) cutout.push_back(toPoint(p));
             if (cutout.size() >= 3) board.cutouts.push_back(cutout);
+        }
+        for (const json& entry : j.value("rule_areas", json::array())) {
+            RuleArea area;
+            area.name = entry.value("name", "");
+            const std::string layer = entry.value("layer", "all");
+            if (layer != "all") {
+                for (int i = 0; i < board.copperLayers; ++i) {
+                    if (board.layerName(i) == layer) area.layer = i;
+                }
+            }
+            area.clearance = entry.value("clearance", Coord{0});
+            area.minTrackWidth = entry.value("min_track_width", Coord{0});
+            for (const json& p : entry.value("outline", json::array())) area.outline.push_back(toPoint(p));
+            if (area.outline.size() >= 3) board.ruleAreas.push_back(area);
         }
         for (const json& k : j.value("keepouts", json::array())) {
             Keepout keepout;

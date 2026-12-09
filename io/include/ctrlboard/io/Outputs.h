@@ -57,6 +57,12 @@ std::string placementCsv(const core::Board& board);
 // Values and footprint names are written without spaces.
 std::string placementPos(const core::Board& board, core::Side side);
 
+// A fiducial: a mark for the cameras of the placement machine, no part. Its reference starts with
+// FID, or it has the field "fiducial". It is in no bill of materials and no placement file; the marks
+// have a list of their own. Empty when the board has none.
+bool isFiducial(const core::Footprint& footprint);
+std::string fiducialsCsv(const core::Board& board);
+
 // The rotation a part has in the placement files: its rotation on the board plus the correction in
 // its field "placement_rotation" (degrees), for a reel that feeds the part turned against its footprint.
 double placementRotation(const core::Footprint& footprint);

@@ -761,6 +761,7 @@ std::string bomCsv(const Board& board) {
     using Key = std::tuple<bool, std::string, std::string, std::string, std::string, std::string, std::string>;
     std::map<Key, std::vector<std::string>> groups;
     for (const Footprint& footprint : board.footprints) {
+        if (isFiducial(footprint)) continue;  // a mark, nothing to buy
         groups[{footprint.doNotPlace, footprint.value, footprint.name, field(footprint, "manufacturer"),
                 field(footprint, "mpn"), field(footprint, "supplier"), field(footprint, "supplier_pn")}]
             .push_back(footprint.reference);
@@ -800,15 +801,37 @@ std::string bomCsv(const Board& board) {
     return out.str();
 }
 
+
+// A fiducial is a mark for the machine camera, not a part to buy or place.
+bool isFiducial(const Footprint& footprint) {
+    const std::string& reference = footprint.reference;
+    const bool named = reference.size() > 3 && (reference.compare(0, 3, "FID") == 0 || reference.compare(0, 3, "fid") == 0) &&
+                       std::isdigit(static_cast<unsigned char>(reference[3]));
+    const auto marked = footprint.fields.find("fiducial");
+    return named || (marked != footprint.fields.end() && !marked->second.empty() && marked->second != "no");
+}
+
+std::string fiducialsCsv(const Board& board) {
+    std::ostringstream out;
+    bool any = false;
+    for (const Footprint& footprint : board.footprints) {
+        if (!isFiducial(footprint)) continue;
+        if (!any) out << "Reference,X (mm),Y (mm),Side\n";
+        any = true;
+        out << csv(footprint.reference) << ',' << number(toMm(footprint.position.x)) << ',' << number(toMm(footprint.position.y)) << ','
+            << (footprint.side == Side::Front ? "front" : "back") << '\n';
+    }
+    return out.str();
+}
+
 namespace {
 
-// Parts a machine places: surface-mount, not marked "do not place".
 std::vector<const Footprint*> placedParts(const Board& board) {
     std::vector<const Footprint*> parts;
     for (const Footprint& footprint : board.footprints) {
         const bool surfaceMount = std::any_of(footprint.pads.begin(), footprint.pads.end(),
                                               [](const Pad& pad) { return pad.type == PadType::Smd; });
-        if (surfaceMount && !footprint.doNotPlace) {
+        if (surfaceMount && !footprint.doNotPlace && !isFiducial(footprint)) {
             parts.push_back(&footprint);
         }
     }
