@@ -4,6 +4,8 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ## Nevydané
 
+- Kontrola kolízií v 3D berie dosku jej skutočným obrysom a výrezmi: diel vo výreze dosky tvaru L alebo
+  prechádzajúci oknom v doske už nie je hlásený ako kolízia (T-06, časť).
 - Prenos z dosky do schémy: keď sa na doske prečísluje viac rovnakých súčiastok (rovnaká hodnota a púzdro),
   spoznajú sa podľa sietí, na ktorých sú ich plôšky (S-13, časť).
 - Doska → Odsunúť texty z plôšok: označenia a hodnoty na potlači, ktoré ležia cez plôšku, sa presunú na
