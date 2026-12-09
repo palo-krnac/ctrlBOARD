@@ -107,6 +107,7 @@ private:
     void editSymbol(int index);
     void editProperties();
     void findInSchematic();
+    void findOnBoard();
     void updateSchematicFromBoard();
     void tuneSelectedTrack();
     bool importKicadProject(const QString& path);

@@ -192,6 +192,9 @@ json footprintJson(const Footprint& footprint, const Board* board, ModelTable* t
         if (pad.drill != 0) entry["drill"] = pad.drill;
         if (pad.shape == PadShape::RoundRect) entry["corner_ratio"] = pad.cornerRatio;
         if (pad.opposite) entry["opposite"] = true;
+        if (pad.maskExpansion) entry["mask_expansion"] = *pad.maskExpansion;
+        if (pad.pasteShrink) entry["paste_shrink"] = *pad.pasteShrink;
+        if (pad.noPaste) entry["no_paste"] = true;
         if (pad.shape == PadShape::Polygon) {
             entry["outline"] = json::array();
             for (Point p : pad.outline) entry["outline"].push_back(json::array({p.x, p.y}));
@@ -213,6 +216,8 @@ json footprintJson(const Footprint& footprint, const Board* board, ModelTable* t
     if (!footprint.value.empty()) result["value"] = footprint.value;
     if (footprint.doNotPlace) result["do_not_place"] = true;
     if (footprint.locked) result["locked"] = true;
+    if (footprint.maskExpansion) result["mask_expansion"] = *footprint.maskExpansion;
+    if (footprint.pasteShrink) result["paste_shrink"] = *footprint.pasteShrink;
     if (!footprint.fields.empty()) result["fields"] = footprint.fields;
     if (table && footprint.model) result["model"] = table->nameOf(footprint.model);
     else if (!footprint.modelName.empty()) result["model"] = footprint.modelName;  // read from a model file when needed
@@ -230,6 +235,8 @@ Footprint footprintFrom(const json& j, Board* board, const ModelTable* table = n
     footprint.side = j.value("side", "front") == "back" ? Side::Back : Side::Front;
     footprint.doNotPlace = j.value("do_not_place", false);
     footprint.locked = j.value("locked", false);
+    if (j.contains("mask_expansion")) footprint.maskExpansion = j["mask_expansion"].get<Coord>();
+    if (j.contains("paste_shrink")) footprint.pasteShrink = j["paste_shrink"].get<Coord>();
     if (j.contains("fields")) footprint.fields = j["fields"].get<std::map<std::string, std::string>>();
     if (j.contains("model")) {
         footprint.modelName = j["model"].get<std::string>();
@@ -250,6 +257,9 @@ Footprint footprintFrom(const json& j, Board* board, const ModelTable* table = n
         pad.drill = entry.value("drill", Coord{0});
         pad.cornerRatio = entry.value("corner_ratio", 0.25);
         pad.opposite = entry.value("opposite", false);
+        if (entry.contains("mask_expansion")) pad.maskExpansion = entry["mask_expansion"].get<Coord>();
+        if (entry.contains("paste_shrink")) pad.pasteShrink = entry["paste_shrink"].get<Coord>();
+        pad.noPaste = entry.value("no_paste", false);
         for (const json& p : entry.value("outline", json::array())) {
             if (p.is_array() && p.size() == 2) pad.outline.push_back({p[0].get<Coord>(), p[1].get<Coord>()});
         }
@@ -745,6 +755,7 @@ std::string writeBoard(const Board& board) {
     }
     if (board.rules.maskExpansion != fromMm(0.05)) j["rules"]["mask_expansion"] = board.rules.maskExpansion;
     if (board.rules.pasteShrink != 0) j["rules"]["paste_shrink"] = board.rules.pasteShrink;
+    if (board.rules.stencilThickness != fromMm(0.12)) j["rules"]["stencil_thickness"] = board.rules.stencilThickness;
     if (board.rules.maskBridge != fromMm(0.1)) j["rules"]["mask_bridge"] = board.rules.maskBridge;
     if (!board.rules.excluded.empty()) {
         j["rules"]["excluded"] = json::array();
@@ -805,6 +816,11 @@ std::string writeBoard(const Board& board) {
     if (board.teardrops) j["teardrops"] = true;
     if (!board.variants.empty()) {
         j["variants"] = json::array();
+    }
+    if (!board.placementRotations.empty()) {
+        j["placement_rotations"] = board.placementRotations;
+    }
+    if (!board.variants.empty()) {
         for (const Board::Variant& variant : board.variants) {
             j["variants"].push_back({{"name", variant.name}, {"not_placed", variant.notPlaced}, {"values", variant.values}});
         }
@@ -831,6 +847,8 @@ std::string writeBoard(const Board& board) {
         for (const Keepout& keepout : board.keepouts) {
             json entry = {{"layer", keepout.layer < 0 ? std::string("all") : board.layerName(keepout.layer)}, {"outline", json::array()}};
             for (Point p : keepout.outline) entry["outline"].push_back(point(p));
+            if (!keepout.copper) entry["copper"] = false;
+            if (keepout.parts) entry["parts"] = true;
             j["keepouts"].push_back(entry);
         }
     }
@@ -912,6 +930,7 @@ Board readBoard(const std::string& text) {
             }
             rules.maskExpansion = r.value("mask_expansion", rules.maskExpansion);
             rules.pasteShrink = r.value("paste_shrink", Coord{0});
+            rules.stencilThickness = r.value("stencil_thickness", rules.stencilThickness);
             rules.maskBridge = r.value("mask_bridge", rules.maskBridge);
             for (const json& entry : r.value("excluded", json::array())) {
                 if (entry.contains("type") && entry.contains("at")) rules.excluded.push_back({entry["type"].get<std::string>(), toPoint(entry["at"])});
@@ -971,6 +990,7 @@ Board readBoard(const std::string& text) {
             board.drawings = graphicsFrom(j["drawings"]);
         }
         board.teardrops = j.value("teardrops", false);
+        if (j.contains("placement_rotations")) board.placementRotations = j["placement_rotations"].get<std::map<std::string, double>>();
         for (const json& entry : j.value("variants", json::array())) {
             Board::Variant variant;
             variant.name = entry.value("name", "");
@@ -1005,6 +1025,8 @@ Board readBoard(const std::string& text) {
                 throw std::runtime_error("Unknown layer: " + layer);
             }
             for (const json& p : k.value("outline", json::array())) keepout.outline.push_back(toPoint(p));
+            keepout.copper = k.value("copper", true);
+            keepout.parts = k.value("parts", false);
             board.keepouts.push_back(keepout);
         }
         if (j.contains("schematic")) {

@@ -66,6 +66,8 @@ std::string fiducialsCsv(const core::Board& board);
 // The rotation a part has in the placement files: its rotation on the board plus the correction in
 // its field "placement_rotation" (degrees), for a reel that feeds the part turned against its footprint.
 double placementRotation(const core::Footprint& footprint);
+// The same with the table of the board (Board::placementRotations) added: a correction for every part of a footprint.
+double placementRotation(const core::Board& board, const core::Footprint& footprint);
 
 // The netlist of the board in the IPC-D-356 format, for the electrical test at the factory: every pad
 // and every via with its net, its place, its hole and its size. Lengths in 0.001 mm.

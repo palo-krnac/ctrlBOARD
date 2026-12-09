@@ -562,7 +562,11 @@ void MainWindow::buildActions() {
     });
     edit->addSeparator();
     // The same keys work on the board and in the schematic.
-    add(edit, nullptr, "search", QT_TR_NOOP("Find and Replace in the Schematic..."), QKeySequence::Find, [this] { findInSchematic(); });
+    add(edit, nullptr, "search", QT_TR_NOOP("Find..."), QKeySequence::Find, [this] {
+        // In the schematic texts are looked for and replaced, on the board a part is looked for.
+        if (onSchematic()) findInSchematic();
+        else findOnBoard();
+    });
     add(edit, nullptr, "brd-properties", QT_TR_NOOP("Properties..."), QKeySequence(Qt::Key_E), [this] { editProperties(); });
     add(edit, nullptr, "rotate-360", QT_TR_NOOP("Rotate"), QKeySequence(Qt::Key_R), [this] {
         if (!onLibrary()) {
@@ -1774,7 +1778,7 @@ void MainWindow::updateSchematicFromBoard() {
         m_session.notify();
     }
     QStringList lines;
-    for (const auto* list : {&report.references, &report.values, &report.footprints}) {
+    for (const auto* list : {&report.references, &report.values, &report.footprints, &report.fields}) {
         for (const std::string& line : *list) lines << QString::fromStdString(line);
     }
     for (const std::string& reference : report.unknown) {
@@ -2977,6 +2981,7 @@ void MainWindow::findInSchematic() {
     QCheckBox* values = tick("values", tr("Values"), true);
     QCheckBox* netNames = tick("netNames", tr("Net names"), true);
     QCheckBox* texts = tick("texts", tr("Notes"), true);
+    QCheckBox* fieldsToo = tick("fields", tr("Fields and footprints"), true);
     form->addRow(where);
     where = new QHBoxLayout;
     QCheckBox* matchCase = tick("matchCase", tr("Match case"), false);
@@ -3003,6 +3008,7 @@ void MainWindow::findInSchematic() {
         chosen.values = values->isChecked();
         chosen.netNames = netNames->isChecked();
         chosen.texts = texts->isChecked();
+        chosen.fields = fieldsToo->isChecked();
         chosen.matchCase = matchCase->isChecked();
         chosen.whole = whole->isChecked();
         return chosen;
@@ -3014,7 +3020,7 @@ void MainWindow::findInSchematic() {
             const QString sheet = QString::fromStdString(core::sheetPathName(m_session.board.schematic, item.sheet));
             auto* row = new QTreeWidgetItem(results, {sheet.isEmpty() ? tr("Top sheet") : sheet,
                                                       item.kind == core::SchFound::Kind::Reference ? tr("Reference") : item.kind == core::SchFound::Kind::Value ? tr("Value")
-                                                      : item.kind == core::SchFound::Kind::NetName ? tr("Net name") : tr("Note"),
+                                                      : item.kind == core::SchFound::Kind::NetName ? tr("Net name") : item.kind == core::SchFound::Kind::Field ? tr("Field") : tr("Note"),
                                                       QString::fromStdString(item.text)});
             QVariantList path;
             for (int step : item.sheet) path << step;
@@ -3027,7 +3033,7 @@ void MainWindow::findInSchematic() {
         replaceAll->setEnabled(!found.empty());
     };
     connect(what, &QLineEdit::textChanged, dialog, search);
-    for (QCheckBox* box : {references, values, netNames, texts, matchCase, whole}) {
+    for (QCheckBox* box : {references, values, netNames, texts, fieldsToo, matchCase, whole}) {
         connect(box, &QCheckBox::toggled, dialog, search);
     }
     // A row is shown on its sheet: selected, in the middle of the window.
@@ -3059,6 +3065,56 @@ void MainWindow::findInSchematic() {
     dialog->show();
 }
 
+void MainWindow::findOnBoard() {
+    if (auto* open = findChild<QDialog*>(QStringLiteral("findOnBoard"))) {
+        open->raise();
+        open->activateWindow();
+        return;
+    }
+    auto* dialog = new QDialog(this);
+    dialog->setObjectName(QStringLiteral("findOnBoard"));
+    dialog->setAttribute(Qt::WA_DeleteOnClose);
+    dialog->setWindowTitle(tr("Find a Part on the Board"));
+    dialog->resize(480, 420);
+    auto* form = new QFormLayout(dialog);
+    auto* what = new QLineEdit(dialog);
+    what->setObjectName(QStringLiteral("what"));
+    what->setPlaceholderText(tr("Reference, value, footprint or a field such as the part number"));
+    form->addRow(tr("Find"), what);
+    auto* results = new QTreeWidget(dialog);
+    results->setObjectName(QStringLiteral("results"));
+    results->setRootIsDecorated(false);
+    results->setHeaderLabels({tr("Reference"), tr("Value"), tr("Footprint"), tr("Side")});
+    form->addRow(results);
+    auto* count = new QLabel(dialog);
+    count->setObjectName(QStringLiteral("count"));
+    form->addRow(count);
+    const auto search = [=, this] {
+        results->clear();
+        const std::vector<int> found = core::findFootprints(m_session.board, what->text().toStdString());
+        for (int index : found) {
+            const core::Footprint& part = m_session.board.footprints[static_cast<std::size_t>(index)];
+            auto* row = new QTreeWidgetItem(results, {QString::fromStdString(part.reference), QString::fromStdString(part.value), QString::fromStdString(part.name),
+                                                      part.side == core::Side::Back ? tr("Back") : tr("Front")});
+            row->setData(0, Qt::UserRole, QString::fromStdString(part.reference));
+        }
+        count->setText(what->text().isEmpty() ? QString() : tr("Found: %1").arg(found.size()));
+        if (found.size() == 1) results->setCurrentItem(results->topLevelItem(0));
+    };
+    connect(what, &QLineEdit::textChanged, dialog, search);
+    // A row is shown on the board: selected, in the middle of the window.
+    connect(results, &QTreeWidget::currentItemChanged, dialog, [this](QTreeWidgetItem* row) {
+        if (!row) return;
+        const int index = m_session.board.findFootprint(row->data(0, Qt::UserRole).toString().toStdString());
+        if (index < 0) return;
+        showPage(m_boardPage);
+        m_view->select({BoardView::Selection::Kind::Footprint, index});
+        m_view->zoomTo(m_session.board.footprints[static_cast<std::size_t>(index)].position);
+    });
+    dialog->show();
+    what->setFocus();
+}
+
 void MainWindow::editProperties() {
     if (onSchematic()) {
         const SchematicView::Selection picked = m_schematic->selection();
@@ -3082,6 +3138,7 @@ void MainWindow::editProperties() {
         case BoardView::Selection::Kind::Footprint: properties::editFootprint(this, m_session, picked.index); break;
         case BoardView::Selection::Kind::Track: properties::editTrack(this, m_session, picked.index); break;
         case BoardView::Selection::Kind::Via: properties::editVia(this, m_session, picked.index); break;
+        case BoardView::Selection::Kind::Keepout: properties::editKeepout(this, m_session, picked.index); break;
         case BoardView::Selection::Kind::Drawing: editBoardDrawing(picked.index); break;
         default: statusBar()->showMessage(tr("Select one thing to see its properties."), 4000); break;
     }

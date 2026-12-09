@@ -808,6 +808,7 @@ bool isFiducial(const Footprint& footprint) {
     const bool named = reference.size() > 3 && (reference.compare(0, 3, "FID") == 0 || reference.compare(0, 3, "fid") == 0) &&
                        std::isdigit(static_cast<unsigned char>(reference[3]));
     const auto marked = footprint.fields.find("fiducial");
+    if (footprint.name.compare(0, 8, "Fiducial") == 0) return true;
     return named || (marked != footprint.fields.end() && !marked->second.empty() && marked->second != "no");
 }
 
@@ -862,7 +863,7 @@ std::string placementPos(const Board& board, Side side) {
         if (part->side != side) {
             continue;
         }
-        double rotation = std::fmod(placementRotation(*part), 360.0);
+        double rotation = std::fmod(placementRotation(board, *part), 360.0);
         if (rotation < 0) {
             rotation += 360.0;
         }
@@ -876,6 +877,22 @@ std::string placementPos(const Board& board, Side side) {
     }
     out << "## End\n";
     return out.str();
+}
+
+double placementRotation(const Board& board, const Footprint& footprint) {
+    double extra = 0;
+    std::size_t best = 0;
+    for (const auto& [key, degrees] : board.placementRotations) {
+        const bool start = !key.empty() && key.back() == '*';
+        const std::string stem = start ? key.substr(0, key.size() - 1) : key;
+        const bool fits = start ? footprint.name.compare(0, stem.size(), stem) == 0 : footprint.name == key;
+        if (fits && key.size() + 1 > best) {
+            best = key.size() + 1;
+            extra = degrees;
+        }
+    }
+    const double rotation = std::fmod(placementRotation(footprint) + extra, 360.0);
+    return rotation < 0 ? rotation + 360.0 : rotation;
 }
 
 double placementRotation(const Footprint& footprint) {
@@ -1018,7 +1035,7 @@ std::string placementCsv(const Board& board) {
     for (const Footprint* part : parts) {
         out << csv(part->reference) << ',' << csv(part->value) << ',' << csv(part->name) << ','
             << number(toMm(part->position.x)) << ',' << number(toMm(part->position.y)) << ','
-            << number(placementRotation(*part)) << ',' << (part->side == Side::Front ? "front" : "back") << '\n';
+            << number(placementRotation(board, *part)) << ',' << (part->side == Side::Front ? "front" : "back") << '\n';
     }
     return out.str();
 }
