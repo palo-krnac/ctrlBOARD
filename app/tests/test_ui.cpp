@@ -807,6 +807,18 @@ private slots:
             QVERIFY(std::abs(toMm(editor.footprint().graphics.back().radius) - 1.0) < 0.06);
             QTest::mouseClick(canvas, Qt::RightButton, Qt::NoModifier, canvas->toScreen({0, 0}).toPoint());
             QCOMPARE(canvas->draw(), PartCanvas::Draw::None);
+            // The circle is taken by its line and dragged: its middle moves, its radius stays, its row is marked.
+            const Coord radius = editor.footprint().graphics.back().radius;
+            const QPoint ring = canvas->toScreen({0, -radius}).toPoint();
+            const QPoint there = canvas->toScreen({fromMm(0.5), fromMm(0.25) - radius}).toPoint();
+            QTest::mousePress(canvas, Qt::LeftButton, Qt::NoModifier, ring);
+            QTest::mouseMove(canvas, (ring + there) / 2);
+            QTest::mouseMove(canvas, there);
+            QTest::mouseRelease(canvas, Qt::LeftButton, Qt::NoModifier, there);
+            QVERIFY(std::abs(toMm(editor.footprint().graphics.back().a.x) - 0.5) < 0.06);
+            QVERIFY(std::abs(toMm(editor.footprint().graphics.back().a.y) - 0.25) < 0.06);
+            QCOMPARE(editor.footprint().graphics.back().radius, radius);
+            QCOMPARE(editor.graphicsTable()->currentRow(), editor.graphicsTable()->rowCount() - 1);
         }
 
         // Saved, it is the user's own part and is in the user's library file.

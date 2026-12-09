@@ -4,6 +4,8 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ## Nevydané
 
+- Editor puzdier a značiek: kresba (čiara, kruh, obdĺžnik, text) sa dá chytiť myšou a posunúť po mriežke;
+  jej riadok v tabuľke sa označí (K-01, časť).
 - Rohy vybranej zakázanej oblasti, výrezu v doske a oblasti s vlastnými pravidlami majú úchyty a dajú sa
   ťahať myšou (D-04, D-07, D-10).
 - Export STEP (Súbor → Export STEP, MCP `export_step`): doska ako teleso s výrezmi a všetkými vŕtanými
