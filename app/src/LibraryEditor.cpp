@@ -18,6 +18,7 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QTreeWidget>
+#include <QCheckBox>
 #include <QMessageBox>
 #include <QMouseEvent>
 #include <QPainter>
@@ -1129,6 +1130,31 @@ void LibraryEditor::askPattern() {
     form->addRow(tr("Pad width"), padWidth);
     form->addRow(tr("Type"), type);
     form->addRow(tr("Drill"), drill);
+    // The rest of a package from its dimensions: the body, the silkscreen, the courtyard, the texts.
+    dialog.setObjectName(QStringLiteral("padPattern"));
+    kind->setObjectName(QStringLiteral("kind"));
+    pins->setObjectName(QStringLiteral("pins"));
+    auto* dress = new QCheckBox(tr("Draw the body, silkscreen, courtyard and texts around the pads"), &dialog);
+    dress->setObjectName(QStringLiteral("dress"));
+    dress->setChecked(m_footprint.pads.empty() && m_footprint.graphics.empty());
+    auto* bodyWidth = length(3.9);
+    bodyWidth->setObjectName(QStringLiteral("bodyWidth"));
+    auto* bodyHeight = length(4.9);
+    bodyHeight->setObjectName(QStringLiteral("bodyHeight"));
+    auto* underWidth = length(0.05);
+    auto* underHeight = length(0.05);
+    for (QDoubleSpinBox* box : {underWidth, underHeight}) {
+        box->setMinimum(0);
+        box->setValue(0);
+        box->setSpecialValueText(tr("none"));
+    }
+    underWidth->setObjectName(QStringLiteral("underWidth"));
+    underHeight->setObjectName(QStringLiteral("underHeight"));
+    form->addRow(dress);
+    form->addRow(tr("Body width (X)"), bodyWidth);
+    form->addRow(tr("Body height (Y)"), bodyHeight);
+    form->addRow(tr("Pad under the body, width"), underWidth);
+    form->addRow(tr("Pad under the body, height"), underHeight);
     form->addRow(new QLabel(tr("The pads are numbered the usual way: counter-clockwise from the top left.\n"
                                "Through-hole pads are round with the pad width as diameter, the first one square."), &dialog));
     auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
@@ -1149,6 +1175,20 @@ void LibraryEditor::askPattern() {
     pattern.drill = fromMm(drill->value());
     pattern.firstNumber = static_cast<int>(m_footprint.pads.size()) + 1;
     addPads(pattern);
+    if (dress->isChecked()) {
+        if (underWidth->value() > 0 && underHeight->value() > 0) {
+            Pad under;
+            under.name = std::to_string(m_footprint.pads.size() + 1);
+            under.width = fromMm(underWidth->value());
+            under.height = fromMm(underHeight->value());
+            m_footprint.pads.push_back(under);
+        }
+        dressFootprint(m_footprint, fromMm(bodyWidth->value()), fromMm(bodyHeight->value()));
+        fillRows();
+        fillGraphics();
+        markChanged();
+        m_canvas->fit();
+    }
 }
 
 void LibraryEditor::askBox() {

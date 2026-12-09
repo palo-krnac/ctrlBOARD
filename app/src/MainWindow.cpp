@@ -610,6 +610,37 @@ void MainWindow::buildActions() {
                 m_view->toggleLockSelected();
             }
         });
+        add(edit, nullptr, "", QT_TR_NOOP("Group"), QKeySequence(Qt::CTRL | Qt::Key_G), [this, onBoard] {
+            // The selected footprints become one group: picking one picks them all.
+            const std::vector<int> chosen = m_view->selectedFootprints();
+            if (!onBoard() || chosen.size() < 2) {
+                statusBar()->showMessage(tr("Select two or more footprints first (Shift adds, or draw a frame)."), 5000);
+                return;
+            }
+            m_session.checkpoint();
+            const int group = m_session.board.freeGroup();
+            for (int index : chosen) m_session.board.footprints[static_cast<std::size_t>(index)].group = group;
+            m_session.notify();
+            statusBar()->showMessage(tr("%1 footprints are a group now.").arg(chosen.size()), 5000);
+        });
+        add(edit, nullptr, "", QT_TR_NOOP("Ungroup"), QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_G), [this, onBoard] {
+            if (!onBoard()) return;
+            core::Board& board = m_session.board;
+            const std::vector<int> chosen = m_view->selectedFootprints();
+            const BoardView::Selection picked = m_view->selection();
+            const int drawingGroup = picked.kind == BoardView::Selection::Kind::Drawing && picked.index < static_cast<int>(board.drawings.size())
+                                         ? board.drawings[static_cast<std::size_t>(picked.index)].group : 0;
+            const bool any = drawingGroup != 0 || std::any_of(chosen.begin(), chosen.end(), [&](int index) { return board.footprints[static_cast<std::size_t>(index)].group != 0; });
+            if (!any) return;
+            m_session.checkpoint();
+            for (int index : chosen) board.footprints[static_cast<std::size_t>(index)].group = 0;
+            if (drawingGroup != 0) {
+                for (core::FootprintGraphic& drawing : board.drawings) {
+                    if (drawing.group == drawingGroup) drawing.group = 0;
+                }
+            }
+            m_session.notify();
+        });
         add(edit, nullptr, "brd-array", QT_TR_NOOP("Create Array..."), {}, [this, onBoard] {
             if (!onBoard() || m_view->selection().kind != BoardView::Selection::Kind::Footprint) {
                 statusBar()->showMessage(tr("Select one footprint on the board first."), 5000);
@@ -802,7 +833,7 @@ void MainWindow::buildActions() {
                                                                                  fromMm(values[4]->value()), drawLayer, back);
         if (made.empty()) return;
         m_session.checkpoint();
-        m_session.board.drawings.insert(m_session.board.drawings.end(), made.begin(), made.end());
+        m_session.board.addGroupedDrawings(made);  // the dimension is one thing: moved and deleted whole
         m_session.notify();
     });
     add(board, nullptr, "", QT_TR_NOOP("Remove Keepout Areas"), {}, [this] {

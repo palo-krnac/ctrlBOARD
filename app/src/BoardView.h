@@ -230,6 +230,7 @@ private:
     bool m_dragMoved = false;
     QPoint m_dragFrom;
     ctrlboard::core::Point m_dragOrigin;
+    std::vector<std::pair<int, ctrlboard::core::FootprintGraphic>> m_dragDrawings;  // it and the others of its group, as they were
     ctrlboard::core::FootprintGraphic m_dragDrawing;  // the drawing of the board being dragged, as it was
 
     std::vector<ctrlboard::core::Point> m_keepoutCorners;  // of the keepout area being drawn

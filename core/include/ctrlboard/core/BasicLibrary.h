@@ -67,4 +67,20 @@ struct PadPattern {
 };
 std::vector<Pad> makePads(const PadPattern& pattern);
 
+// A whole footprint from the dimensions of a package: the pads of a pattern, a pad under the body
+// when the package has one, and everything around them - the body on the fabrication layer, the
+// silkscreen where no pad is in its way with a mark at pin 1, the courtyard, the reference and the value.
+struct PackageSpec {
+    std::string name;
+    PadPattern pads;
+    Coord bodyWidth = fromMm(3.9);    // along X
+    Coord bodyHeight = fromMm(4.9);   // along Y
+    Coord thermalWidth = 0;           // the pad under the body, 0 = none; it gets the next number
+    Coord thermalHeight = 0;
+    Coord courtyardMargin = fromMm(0.25);
+};
+Footprint makePackage(const PackageSpec& spec);
+// The drawings alone, around the pads a footprint already has; what it had on those layers is replaced.
+void dressFootprint(Footprint& footprint, Coord bodyWidth, Coord bodyHeight, Coord courtyardMargin = fromMm(0.25));
+
 }  // namespace ctrlboard::core
