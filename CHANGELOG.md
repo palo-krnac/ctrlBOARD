@@ -4,6 +4,8 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ## Nevydané
 
+- Import KiCadu: vyplnený tvar nakreslený v medi mimo puzdier sa prevezme ako rozliata meď jeho obrysu
+  (predtým sa vynechal); taká meď ostáva, aj keď sa ničoho nedotýka (I-02).
 - Autorouter: k plôške, ktorá neleží na mriežke, príde spoj rovným a šikmým úsekom (45°/90°), nie pod
   ľubovoľným uhlom (R-08, časť).
 - Doska → Otočenia pri osadzovaní: tabuľka opráv otočenia podľa púzdra sa upravuje v okne (V-03).

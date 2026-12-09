@@ -152,6 +152,9 @@ struct Zone {
     PadConnection padConnection = PadConnection::Solid;
     Coord thermalGap = fromMm(0.3);    // between the pad and the copper around it
     Coord spokeWidth = fromMm(0.3);    // width of each of the four spokes
+    // Pieces of the fill that touch no copper of the net are dropped, unless the pour is a shape
+    // drawn in copper for its own sake (a logo, a shield land): then they are kept.
+    bool keepIslands = false;
     std::vector<std::pair<Point, Point>> fill;  // worked out, not edited by hand
 };
 

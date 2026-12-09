@@ -363,6 +363,7 @@ TEST_CASE("A whole KiCad project comes over: the schematic with its sheets and t
       (gr_rect (start 102 112) (end 106 116) (layer "User.1") (stroke (width 0.1) (type solid)))
       (gr_circle (center 126 104) (end 127 104) (layer "Edge.Cuts") (stroke (width 0.1) (type solid)))
       (gr_text "V1" (at 125 118 0) (layer "F.Cu") (effects (font (size 1 1) (thickness 0.2))))
+      (gr_poly (pts (xy 126 102) (xy 129 102) (xy 129 105) (xy 126 105)) (layer "F.Cu") (stroke (width 0) (type solid)) (fill solid))
       (segment (start 110 109.2) (end 115 105) (width 0.3) (layer "F.Cu") (net 2))
       (via (at 115 105) (size 0.8) (drill 0.4) (layers "F.Cu" "B.Cu") (net 2))
       (segment (start 115 105) (end 119.2 110) (width 0.3) (layer "B.Cu") (net 2))
@@ -497,8 +498,24 @@ TEST_CASE("A whole KiCad project comes over: the schematic with its sheets and t
     CHECK(board.tracks[0].a == Point{fromMm(10), fromMm(10.8)});
     REQUIRE(board.vias.size() == 1);
     CHECK(board.vias[0].drill == fromMm(0.4));
-    REQUIRE(board.zones.size() == 1);
-    CHECK(board.zones[0].layer == 3);
+    // The zone of the file, and the filled shape drawn in copper: a pour of its outline on the front.
+    REQUIRE(board.zones.size() == 2);
+    CHECK(board.zones[1].layer == 3);
+    CHECK(board.zones[0].layer == 0);
+    CHECK(board.zones[0].outline.size() == 4);
+    CHECK(board.zones[0].net == 0);
+    CHECK(!board.zones[0].fill.empty());  // it stands alone and stays
+    CHECK(board.zones[0].keepIslands);
+    {
+        const std::string kept = (std::filesystem::temp_directory_path() / "ctrlboard-copper-shape.ctrlboard").string();
+        io::saveBoard(board, kept);
+        const Board again = io::loadBoard(kept);
+        REQUIRE(again.zones.size() == 2);
+        CHECK(again.zones[0].net == 0);
+        CHECK(again.zones[0].keepIslands);
+        CHECK(!again.zones[0].fill.empty());
+    }
+    std::swap(board.zones[0], board.zones[1]);
     CHECK(board.nets[board.zones[0].net].name == "GND");
     CHECK(board.zones[0].padConnection == Zone::PadConnection::Thermal);
     CHECK(board.zones[0].thermalGap == fromMm(0.4));
