@@ -979,6 +979,9 @@ struct Server::Impl {
              {"pad_length", num("Pad size the way the lead points")}, {"pad_width", num("Pad size along the row")},
              {"through_hole", boolean("Through-hole pads: round, pad_width across, the first one square. Default false.")},
              {"drill", num("Hole diameter of through-hole pads")},
+             {"skip", {{"type", "array"}, {"items", {{"type", "integer"}}}, {"description", "Places of the pattern left without a pad, counted from 1 in the order of numbering; the numbers go on without them. SOT-23-5: two_rows, pins 6, skip [5]."}}},
+             {"second_row", num("two_rows with unlike sides: how many of the places stand in the right row. SOT-223: pins 4, second_row 1.")},
+             {"second_pad_width", num("two_rows: pad size along the row for the pads of the right row, when it differs (the tab of SOT-223)")},
              {"body_width", num("Body size along X")}, {"body_height", num("Body size along Y")},
              {"thermal_width", num("Pad under the body, size along X. Leave out for none.")},
              {"thermal_height", num("Pad under the body, size along Y")},
@@ -992,7 +995,19 @@ struct Server::Impl {
                 spec.pads.kind = pattern == "row" ? PadPattern::Kind::Row : pattern == "two_rows" ? PadPattern::Kind::TwoRows : PadPattern::Kind::FourSides;
                 spec.pads.pins = static_cast<int>(number(args, "pins"));
                 const int group = pattern == "row" ? 1 : pattern == "two_rows" ? 2 : 4;
-                if (spec.pads.pins < group || spec.pads.pins > 2000 || spec.pads.pins % group != 0) {
+                if (args.contains("skip")) {
+                    if (!args["skip"].is_array()) throw ParamError("'skip' must be a list of numbers");
+                    for (const json& place : args["skip"]) {
+                        if (!place.is_number_integer()) throw ParamError("'skip' must be a list of whole numbers");
+                        spec.pads.skip.push_back(place.get<int>());
+                    }
+                }
+                if (pattern == "two_rows" && args.contains("second_row")) {
+                    spec.pads.secondRow = static_cast<int>(number(args, "second_row"));
+                    if (spec.pads.secondRow < 0 || spec.pads.secondRow > static_cast<int>(number(args, "pins"))) throw ToolError("'second_row' must be between 0 and 'pins'");
+                    spec.pads.secondPadWidth = fromMm(number(args, "second_pad_width", 0));
+                }
+                if (spec.pads.pins < group || spec.pads.pins > 2000 || (spec.pads.secondRow < 0 && spec.pads.pins % group != 0)) {
                     throw ToolError("'pins' must be a multiple of " + std::to_string(group) + " for this pattern, 2000 at most");
                 }
                 spec.pads.pitch = fromMm(number(args, "pitch"));

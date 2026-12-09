@@ -819,5 +819,11 @@
  "Automatic Placement May Turn Parts": "Automatické rozmiestnenie smie súčiastky otáčať",
  "Automatic Placement May Use the Other Side": "Automatické rozmiestnenie smie použiť druhú stranu",
  "Turned: %1, put on the other side: %2.": "Otočené: %1, na druhej strane: %2.",
- " mm": " mm"
+ " mm": " mm",
+ "for example 5 for SOT-23-5 (two rows, 6 pads)": "napr. 5 pre SOT-23-5 (dva rady, 6 plôšok)",
+ "half": "polovica",
+ "as the others": "ako ostatné",
+ "Places without a pad": "Miesta bez plôšky",
+ "Two rows: pads in the right row": "Dva rady: plôšok v pravom rade",
+ "Two rows: pad width in the right row": "Dva rady: šírka plôšky v pravom rade"
 }

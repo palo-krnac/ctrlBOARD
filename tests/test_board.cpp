@@ -244,6 +244,40 @@ TEST_CASE("A footprint from the dimensions of its package") {
     Footprint again = quad;
     dressFootprint(again, qfn.bodyWidth, qfn.bodyHeight);
     REQUIRE(again.graphics.size() == quad.graphics.size());
+
+    // SOT-23-5: two rows of three with place 5 left out - 1, 2, 3 down the left, 4 and 5 at the ends of the right.
+    PackageSpec sot;
+    sot.pads.kind = PadPattern::Kind::TwoRows;
+    sot.pads.pins = 6;
+    sot.pads.pitch = fromMm(0.95);
+    sot.pads.span = fromMm(2.6);
+    sot.pads.skip = {5};
+    sot.bodyWidth = fromMm(1.6);
+    sot.bodyHeight = fromMm(2.9);
+    const Footprint five = makePackage(sot);
+    REQUIRE(five.pads.size() == 5);
+    REQUIRE(five.pads[3].name == "4");
+    REQUIRE(five.pads[3].offset == Point{fromMm(1.3), -fromMm(0.95)});
+    REQUIRE(five.pads[4].name == "5");
+    REQUIRE(five.pads[4].offset == Point{fromMm(1.3), fromMm(0.95)});
+    // SOT-223: three leads on the left, one wide tab in the middle of the right.
+    PackageSpec tab;
+    tab.pads.kind = PadPattern::Kind::TwoRows;
+    tab.pads.pins = 4;
+    tab.pads.secondRow = 1;
+    tab.pads.secondPadWidth = fromMm(3.3);
+    tab.pads.pitch = fromMm(2.3);
+    tab.pads.span = fromMm(6.3);
+    tab.pads.padLength = fromMm(2);
+    tab.pads.padWidth = fromMm(1.5);
+    tab.bodyWidth = fromMm(3.5);
+    tab.bodyHeight = fromMm(6.5);
+    const Footprint sot223 = makePackage(tab);
+    REQUIRE(sot223.pads.size() == 4);
+    REQUIRE(sot223.pads[1].offset == Point{-fromMm(3.15), 0});
+    REQUIRE(sot223.pads[3].offset == Point{fromMm(3.15), 0});
+    REQUIRE(sot223.pads[3].height == fromMm(3.3));
+    REQUIRE(sot223.pads[0].height == fromMm(1.5));
 }
 
 TEST_CASE("A text of several lines, and letters narrower than they are by themselves") {

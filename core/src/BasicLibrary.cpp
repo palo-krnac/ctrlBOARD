@@ -74,7 +74,10 @@ std::vector<Pad> makePads(const PadPattern& pattern) {
     const bool through = pattern.type != PadType::Smd;
     int number = pattern.firstNumber;
     // `acrossX`: the lead points along X (pads of a left or right row).
+    int place = 0;
+    Coord widthNow = pattern.padWidth;
     const auto add = [&](double x, double y, bool acrossX) {
+        if (std::find(pattern.skip.begin(), pattern.skip.end(), ++place) != pattern.skip.end()) return;
         Pad pad;
         pad.name = std::to_string(number++);
         pad.type = pattern.type;
@@ -85,8 +88,8 @@ std::vector<Pad> makePads(const PadPattern& pattern) {
             pad.width = pad.height = pattern.padWidth;
             pad.drill = pattern.drill;
         } else {
-            pad.width = acrossX ? pattern.padLength : pattern.padWidth;
-            pad.height = acrossX ? pattern.padWidth : pattern.padLength;
+            pad.width = acrossX ? pattern.padLength : widthNow;
+            pad.height = acrossX ? widthNow : pattern.padLength;
         }
         pads.push_back(pad);
     };
@@ -96,10 +99,12 @@ std::vector<Pad> makePads(const PadPattern& pattern) {
             add((i - (pattern.pins - 1) / 2.0) * pitch, 0, false);
         }
     } else if (pattern.kind == PadPattern::Kind::TwoRows) {
-        const int side = pattern.pins / 2;
-        const double reach = (side - 1) / 2.0 * pitch;
-        for (int i = 0; i < side; ++i) add(-half, reach - i * pitch, true);
-        for (int i = 0; i < side; ++i) add(half, -reach + i * pitch, true);
+        const int second = pattern.secondRow >= 0 ? std::min(pattern.secondRow, pattern.pins) : pattern.pins / 2;
+        const int first = pattern.pins - second;
+        const double reach = (first - 1) / 2.0 * pitch, reachSecond = (second - 1) / 2.0 * pitch;
+        for (int i = 0; i < first; ++i) add(-half, reach - i * pitch, true);
+        if (pattern.secondPadWidth > 0) widthNow = pattern.secondPadWidth;
+        for (int i = 0; i < second; ++i) add(half, -reachSecond + i * pitch, true);
     } else {
         const int side = pattern.pins / 4;
         const double reach = (side - 1) / 2.0 * pitch;
