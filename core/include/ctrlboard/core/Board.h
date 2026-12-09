@@ -212,6 +212,8 @@ public:
         bool operator==(const Variant&) const = default;
     };
     std::vector<Variant> variants;
+    // The board has teardrops and keeps them: they are laid anew whenever tracks, vias or parts change.
+    bool teardrops = false;
     int findVariant(const std::string& variantName) const;
     // The board as it is built in the variant: its bill of materials and placement files are those
     // of the variant. An unknown name gives the board as it is.
