@@ -1,4 +1,5 @@
 #include "LibraryEditor.h"
+#include "PartPreview.h"
 
 #include <algorithm>
 #include <cmath>
@@ -325,6 +326,11 @@ LibraryEditor::LibraryEditor(ctrlboard::mcp::Session& session, QWidget* parent) 
     form->addRow(m_graphics);
     form->addRow(m_graphicsButtons);
     form->addRow(m_fields);
+    // The part as it will be placed: its symbol, its footprint and its 3D model, as in the window for choosing a part.
+    m_preview = new PartPreview(right);
+    m_preview->setObjectName(QStringLiteral("partPreview"));
+    m_preview->setMinimumHeight(170);
+    form->addRow(m_preview);
     form->addRow(store);
     form->addRow(m_state);
 
@@ -734,6 +740,7 @@ void LibraryEditor::markChanged() {
     m_state->setText(known && !own ? tr("Changed. This part comes with the program: saving puts your version into your own library.")
                                    : tr("Changed, not saved yet."));
     m_canvas->update();
+    refreshPreview();
 }
 
 void LibraryEditor::loadPart() {
@@ -762,6 +769,22 @@ void LibraryEditor::loadPart() {
     m_state->setText(m_changed ? tr("Changed, not saved yet.") : QString());
     m_canvas->setSelected(-1);
     m_canvas->fit();
+    refreshPreview();
+}
+
+// The three pictures under the tables follow the part being edited.
+void LibraryEditor::refreshPreview() {
+    if (!m_preview) return;
+    const auto modelOf = [&](const Footprint& footprint) {
+        return footprint.model ? footprint.model : footprint.modelName.empty() ? nullptr : m_session.findModel(footprint.modelName);
+    };
+    if (m_kind == Kind::Footprint) {
+        m_preview->show(nullptr, m_footprint.pads.empty() ? nullptr : &m_footprint, modelOf(m_footprint));
+        return;
+    }
+    const auto found = m_session.library.find(m_symbol.footprint);
+    const Footprint* footprint = found == m_session.library.end() ? nullptr : &found->second;
+    m_preview->show(m_symbol.pins.empty() && m_symbol.graphics.empty() ? nullptr : &m_symbol, footprint, footprint ? modelOf(*footprint) : nullptr);
 }
 
 void LibraryEditor::fillRows() {

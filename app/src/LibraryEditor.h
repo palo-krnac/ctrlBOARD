@@ -71,6 +71,7 @@ public:
     void makeCourtyard();
     QTableWidget* graphicsTable() const { return m_graphics; }
     PartCanvas* canvas() const { return m_canvas; }
+    class PartPreview* preview() const { return m_preview; }
     // The 3D model of the footprint; nothing removes it.
     void setModel(std::shared_ptr<const ctrlboard::core::Mesh3> model);
 
@@ -90,6 +91,7 @@ private:
     void readTables();   // the fields and tables -> working copy
     void fillRows();
     void fillGraphics();
+    void refreshPreview();
     void fillFields();
     void markChanged();
     void showPartState();
@@ -120,6 +122,7 @@ private:
     QLabel* m_model = nullptr;
     QWidget* m_modelButtons = nullptr;
     QLineEdit* m_prefix = nullptr;
+    class PartPreview* m_preview = nullptr;  // symbol, footprint and 3D model of the part being edited
     QCheckBox* m_byMouse = nullptr;          // the + buttons of the drawings start drawing with the mouse
     QCheckBox* m_pinNames = nullptr;         // the names and the numbers of the pins are written
     QCheckBox* m_pinNumbers = nullptr;

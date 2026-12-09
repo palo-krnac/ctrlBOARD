@@ -689,6 +689,11 @@ private slots:
         editor.table()->item(0, 5)->setText("2,0");
         QCOMPARE(editor.footprint().pads[0].width, fromMm(2.0));
 
+        // The pictures under the tables show the footprint being edited.
+        QVERIFY(editor.preview());
+        QVERIFY(editor.preview()->hasFootprint());
+        QVERIFY(!editor.preview()->hasSymbol());
+
         // The openings of one pad, and the corners of a polygon pad, are written in the table.
         editor.table()->item(1, 10)->setText("0.1");
         editor.table()->item(1, 12)->setText("x");
