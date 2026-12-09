@@ -751,7 +751,7 @@ struct Server::Impl {
              {"mask_expansion", num("By how much the opening in the solder mask is larger than the pad on every side, default 0.05")},
              {"paste_shrink", num("By how much the opening in the paste stencil is smaller than the pad on every side, default 0")},
              {"mask_bridge", num("Narrowest strip of solder mask the maker leaves between two pads; 0 = not checked. Default 0.1")},
-             {"profile", str("Take the limits of a board maker first: jlcpcb, pcbway, aisler-hasl or aisler-enig. Values given beside it are set after.")},
+             {"profile", str("Take the limits of a board maker first: jlcpcb, jlcpcb-4l, pcbway, elecrow, eurocircuits, aisler-hasl, aisler-enig or aisler-4l-enig. Values given beside it are set after.")},
              {"stencil_thickness", num("Thickness of the paste stencil the paste openings are checked against; 0 = not checked. Default 0.12")},
              {"paste_area_ratio", num("Least area ratio of a paste opening (floor over walls). Default 0.66 (IPC-7525)")},
              {"paste_aspect_ratio", num("Least width of a paste opening over the stencil thickness. Default 1.5")},
@@ -760,7 +760,7 @@ struct Server::Impl {
             {}, true, [this](const json& args) {
                 Rules r = board.rules;
                 if (args.contains("profile") && !applyRuleProfile(r, text(args, "profile"))) {
-                    throw ToolError("There is no rule profile '" + text(args, "profile") + "'. Known: jlcpcb, pcbway, aisler-hasl, aisler-enig.");
+                    throw ToolError("There is no rule profile '" + text(args, "profile") + "'. Known: jlcpcb, jlcpcb-4l, pcbway, elecrow, eurocircuits, aisler-hasl, aisler-enig, aisler-4l-enig.");
                 }
                 const auto set = [&](const char* key, Coord& value, bool zeroAllowed = false) {
                     if (!args.contains(key)) {

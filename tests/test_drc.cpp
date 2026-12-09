@@ -556,3 +556,26 @@ TEST_CASE("Texts printed over pads are moved beside them") {
     CHECK(std::hypot(static_cast<double>(now.x), static_cast<double>(now.y)) < 4e6);  // near, not across the board
     CHECK(ctrlboard::core::tidySilkTexts(board) == 0);
 }
+
+TEST_CASE("The limits of every board maker can be put into the rules") {
+    for (const char* id : {"jlcpcb", "jlcpcb-4l", "pcbway", "elecrow", "eurocircuits", "aisler-hasl", "aisler-enig", "aisler-4l-enig"}) {
+        Rules rules;
+        INFO(id);
+        REQUIRE(applyRuleProfile(rules, id));
+        // A via of the smallest size has the ring the maker asks for, and new copper is not below the limits.
+        CHECK(rules.minViaDiameter - rules.minViaDrill >= 2 * rules.minAnnularRing - 1000);
+        CHECK(rules.trackWidth >= rules.minTrackWidth);
+        CHECK(rules.viaDrill >= rules.minViaDrill);
+        CHECK(rules.clearance > 0);
+        CHECK(rules.edgeClearance >= fromMm(0.2));
+    }
+    Rules four;
+    REQUIRE(applyRuleProfile(four, "jlcpcb-4l"));
+    CHECK(four.minTrackWidth == fromMm(0.09));
+    CHECK(four.minViaDiameter == fromMm(0.45));
+    Rules crow;
+    REQUIRE(applyRuleProfile(crow, "elecrow"));
+    CHECK(crow.minTrackWidth == fromMm(0.15));
+    CHECK(crow.minViaDrill == fromMm(0.3));
+    CHECK(ruleProfiles().size() == 8);
+}

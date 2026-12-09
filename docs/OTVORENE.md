@@ -63,7 +63,7 @@ Stav k 9. 12. 2026.
 
 | Značka | Veľ. | Čo treba |
 | --- | --- | --- |
-| C-04 | M | Profily výrobcov: JLCPCB, PCBWay a AISLER (2 vrstvy HASL a ENIG) pre 35 µm meď; ďalší výrobcovia, hrubšia meď a profily podľa počtu vrstiev. |
+| C-04 | M | Profily výrobcov: JLCPCB (2 a 4–6 vrstiev), PCBWay, Elecrow, Eurocircuits, AISLER (2 vrstvy HASL/ENIG, 4 vrstvy ENIG), všetko pre 35 µm meď. Elecrow a Eurocircuits neuvádzajú odstup medi od okraja (Elecrow ani masku) – tieto hodnoty sú opatrný odhad a treba ich u výrobcu overiť. Chýba hrubšia meď. |
 | C-05 | M | Kontroly kusovníka (MPN, výrobca, číslo u dodávateľa) sú predvolene vypnuté; neoveruje sa, či MPN u dodávateľa existuje. |
 
 ## Knižnice
