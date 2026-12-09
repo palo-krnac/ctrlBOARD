@@ -1953,6 +1953,7 @@ struct Server::Impl {
                 }
                 std::map<std::string, std::string> files = io::fabricationFiles(board, name);
                 files[name + "-bom.csv"] = io::bomCsv(board);
+                if (const std::string marks = io::fiducialsCsv(board); !marks.empty()) files[name + "-fiducials.csv"] = marks;
                 files[name + "-placement.csv"] = io::placementCsv(board);
                 files[name + "-top.pos"] = io::placementPos(board, Side::Front);
                 files[name + "-bottom.pos"] = io::placementPos(board, Side::Back);

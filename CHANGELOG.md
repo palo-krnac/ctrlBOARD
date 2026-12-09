@@ -4,6 +4,8 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ## Nevydané
 
+- Referenčné značky (označenie FID…, alebo pole `fiducial`) nie sú v kusovníku ani v osadzovacích súboroch;
+  výrobné súbory majú ich vlastný zoznam `-fiducials.csv` (V-03).
 - Oblasť s vlastnými pravidlami (`rule_area_add`, `rule_area_remove`): vnútri nej platí jej odstup medi
   a jej najužší spoj – v kontrole pravidiel a pri ručnom ťahaní spojov (D-10, časť).
 - Nastavenia → Klávesové skratky: predvoľba „ako v KiCade“ (F prevráti súčiastku, Home zobrazí všetko,
