@@ -4,6 +4,15 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ## Nevydané
 
+- Doska → Kalkulačky: šírka spoja pre daný prúd a oteplenie (IPC-2221) s odporom a úbytkom napätia,
+  a impedancia spoja nad plochou, medzi plochami a diferenciálneho páru (V-08, časť).
+- Hľadanie na doske (Ctrl+F) nájde okrem súčiastok aj siete podľa mena (sieť sa zvýrazní) a texty
+  napísané na doske (S-12, časť).
+- Neosádzané súčiastky – označené alebo vynechané v zobrazenom variante – sú na 2D doske preškrtnuté (S-18, časť).
+- Kontrola pasty počíta pomer plôch podľa skutočného tvaru otvoru (zaoblený obdĺžnik, ovál, mnohouholník)
+  a pribudli kontroly `paste_aspect` (otvor užší než 1,5-násobok hrúbky šablóny) a `paste_outside`
+  (pasta presahuje plôšku, predvolene vypnutá) (C-03).
+- Kusovník XLSX: tučná hlavička, ktorá pri rolovaní ostáva hore, šírky stĺpcov podľa obsahu a filter (V-01, časť).
 - Krabička okolo dosky môže mať veko (voľba „S vekom“) a obdĺžnikové otvory v stenách aj vo veku –
   napr. na konektor; otvory sa zatiaľ zadávajú cez MCP (`mech_add`, `mech_update`) (T-05, časť).
 - Autorouter: vrstva s rozliatou meďou len na časti dosky je mimo tej medi pre signály rovnako lacná ako

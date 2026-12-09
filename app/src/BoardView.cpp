@@ -1367,6 +1367,18 @@ void BoardView::paintEvent(QPaintEvent*) {
         painter.setBrush(Qt::NoBrush);
     }
 
+    // Parts that are not placed - marked so, or left out of the shown variant - are crossed out.
+    {
+        const int variant = board.findVariant(board.shownVariant);
+        painter.setPen(QPen(QColor(0xd6, 0x45, 0x45), 0));
+        for (const Footprint& footprint : board.footprints) {
+            if (!footprint.doNotPlace && !(variant >= 0 && board.variants[static_cast<std::size_t>(variant)].notPlaced.count(footprint.reference))) continue;
+            const QRectF box = padBox(footprint);
+            painter.drawLine(box.topLeft(), box.bottomRight());
+            painter.drawLine(box.topRight(), box.bottomLeft());
+        }
+    }
+
     QColor airwireColour = Appearance::colour(style.airwire);
     airwireColour.setAlpha(170);
     QPen airwire(airwireColour, 0, Qt::DashLine);

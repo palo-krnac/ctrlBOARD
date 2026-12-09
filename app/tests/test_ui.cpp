@@ -2303,6 +2303,41 @@ private slots:
         QVERIFY(view);
         QCOMPARE(view->selection().kind, BoardView::Selection::Kind::Footprint);
         QCOMPARE(view->selection().index, 2);
+        // A net is found by its name and a text written on the board by what it says.
+        const int sense = board.addNet("VSENSE");
+        board.footprints[0].pads[0].net = sense;
+        ctrlboard::core::FootprintGraphic note;
+        note.kind = ctrlboard::core::FootprintGraphic::Kind::Text;
+        note.text = "rev B sense";
+        note.a = {fromMm(20), fromMm(5)};
+        board.drawings.push_back(note);
+        window.session().notify();
+        dialog->findChild<QLineEdit*>("what")->setText("sense");
+        QCOMPARE(results->topLevelItemCount(), 2);
+        results->setCurrentItem(results->topLevelItem(1));
+        QCOMPARE(view->selection().kind, BoardView::Selection::Kind::Drawing);
+        dialog->close();
+    }
+
+    void theCalculatorsCount() {
+        MainWindow window;
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        QAction* open = window.findChild<QAction*>("cmd:Calculators...");
+        QVERIFY(open);
+        open->trigger();
+        auto* dialog = window.findChild<QDialog*>("calculators");
+        QVERIFY(dialog);
+        // 1 A, 10 degrees, 35 um: 0.300 mm on an outer layer.
+        QVERIFY(dialog->findChild<QLabel*>("widthResult")->text().contains("0.300") || dialog->findChild<QLabel*>("widthResult")->text().contains("0,300"));
+        dialog->findChild<QDoubleSpinBox*>("current")->setValue(3);
+        QVERIFY(!dialog->findChild<QLabel*>("widthResult")->text().contains("0.300"));
+        const QString before = dialog->findChild<QLabel*>("impedanceResult")->text();
+        dialog->findChild<QDoubleSpinBox*>("width")->setValue(0.35);
+        QVERIFY(dialog->findChild<QLabel*>("impedanceResult")->text() != before);
+        QVERIFY(dialog->findChild<QLabel*>("impedanceResult")->text().contains("50."));
+        dialog->findChild<QComboBox*>("kind")->setCurrentIndex(1);
+        QVERIFY(!dialog->findChild<QLabel*>("impedanceResult")->text().contains("50."));
         dialog->close();
     }
 

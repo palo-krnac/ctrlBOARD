@@ -1,0 +1,63 @@
+#pragma once
+
+// The sums a board designer does on the side: how wide a track must be for a current, and the
+// impedance of a track over a plane. All lengths in millimetres, as numbers - these are estimates
+// by the usual formulas, not field solutions.
+
+#include <cmath>
+
+namespace ctrlboard::core::calc {
+
+// IPC-2221: I = k * dT^0.44 * A^0.725, A in square mils, k 0.048 on an outer layer and 0.024 inside.
+// The width of a track that carries the current with the given rise of temperature.
+inline double trackWidth(double amperes, double riseC, double copperMm, bool outer) {
+    if (amperes <= 0 || riseC <= 0 || copperMm <= 0) return 0;
+    const double area = std::pow(amperes / ((outer ? 0.048 : 0.024) * std::pow(riseC, 0.44)), 1 / 0.725);  // mil^2
+    return area / (copperMm / 0.0254) * 0.0254;
+}
+
+// The current a track of the given width carries with that rise.
+inline double trackCurrent(double widthMm, double riseC, double copperMm, bool outer) {
+    if (widthMm <= 0 || riseC <= 0 || copperMm <= 0) return 0;
+    const double area = (widthMm / 0.0254) * (copperMm / 0.0254);
+    return (outer ? 0.048 : 0.024) * std::pow(riseC, 0.44) * std::pow(area, 0.725);
+}
+
+// The resistance of a track in ohms at 20 degrees: copper has 1.72e-8 ohm metres.
+inline double trackResistance(double widthMm, double lengthMm, double copperMm) {
+    if (widthMm <= 0 || copperMm <= 0) return 0;
+    return 1.72e-8 * (lengthMm / 1000) / ((widthMm / 1000) * (copperMm / 1000));
+}
+
+// A track on an outer layer over a plane (microstrip), by Hammerstad; the thickness of the copper
+// widens the track a little. Height is the dielectric between the track and the plane.
+inline double microstrip(double widthMm, double heightMm, double copperMm, double er) {
+    if (widthMm <= 0 || heightMm <= 0 || er < 1) return 0;
+    const double pi = 3.14159265358979323846;
+    double w = widthMm;
+    if (copperMm > 0) w += copperMm / pi * (1 + std::log(2 * heightMm / copperMm));
+    const double u = w / heightMm;
+    if (u <= 1) {
+        const double eff = (er + 1) / 2 + (er - 1) / 2 * (1 / std::sqrt(1 + 12 / u) + 0.04 * (1 - u) * (1 - u));
+        return 60 / std::sqrt(eff) * std::log(8 / u + u / 4);
+    }
+    const double eff = (er + 1) / 2 + (er - 1) / 2 / std::sqrt(1 + 12 / u);
+    return 120 * pi / (std::sqrt(eff) * (u + 1.393 + 0.667 * std::log(u + 1.444)));
+}
+
+// A track in the middle between two planes (stripline), IPC-2141; height is the whole distance
+// between the planes.
+inline double stripline(double widthMm, double betweenMm, double copperMm, double er) {
+    if (widthMm <= 0 || betweenMm <= 0 || er < 1) return 0;
+    return 60 / std::sqrt(er) * std::log(4 * betweenMm / (0.67 * 3.14159265358979323846 * (0.8 * widthMm + copperMm)));
+}
+
+// A pair of such tracks, edge to edge the gap apart: the differential impedance from the single one.
+inline double differentialMicrostrip(double single, double gapMm, double heightMm) {
+    return heightMm > 0 ? 2 * single * (1 - 0.48 * std::exp(-0.96 * gapMm / heightMm)) : 0;
+}
+inline double differentialStripline(double single, double gapMm, double betweenMm) {
+    return betweenMm > 0 ? 2 * single * (1 - 0.347 * std::exp(-2.9 * gapMm / betweenMm)) : 0;
+}
+
+}  // namespace ctrlboard::core::calc
