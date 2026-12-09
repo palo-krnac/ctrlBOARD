@@ -1457,7 +1457,7 @@ void BoardView::set3d(bool on) {
 
 void BoardView::setViewAngle(double yaw, double pitch) {
     m_yaw = yaw;
-    m_pitch = std::clamp(pitch, 5.0, 90.0);
+    m_pitch = std::clamp(pitch, -90.0, 90.0);
     m_frameStale = true;
     if (m_autoFit) {
         fit();
@@ -1650,7 +1650,7 @@ void BoardView::move3d(QMouseEvent* event) {
         const QPoint delta = event->pos() - m_panFrom;
         m_panFrom = event->pos();
         m_yaw = std::fmod(m_yaw + delta.x() * m_nav.rotateSpeed, 360.0);
-        m_pitch = std::clamp(m_pitch + delta.y() * m_nav.rotateSpeed, 5.0, 90.0);
+        m_pitch = std::clamp(m_pitch + delta.y() * m_nav.rotateSpeed, -90.0, 90.0);
         const bool keep = m_autoFit;
         moving();
         m_autoFit = keep;

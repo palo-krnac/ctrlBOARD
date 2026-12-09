@@ -188,6 +188,8 @@ struct Rules {
     // in the paste stencil is smaller than the pad by pasteShrink on every side.
     Coord maskExpansion = fromMm(0.05);
     Coord pasteShrink = 0;
+    // The narrowest strip of solder mask the maker can leave between two openings; 0 = not checked.
+    Coord maskBridge = fromMm(0.1);
     // Findings of the rule check that were looked at and are in order: not reported again. A finding
     // is known by its kind and its place.
     struct Excluded {

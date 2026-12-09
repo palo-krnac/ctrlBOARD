@@ -4,6 +4,14 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ## Nevydané
 
+- Nová kontrola `mask_bridge`: pásik nespájkovacej masky medzi plôškami rôznych sietí užší, než výrobca
+  dokáže nechať (pravidlo `mask_bridge`, predvolene 0,1 mm; varovanie) (C-03, časť).
+- Kontrola dvorov súčiastok počíta presným obrysom dvora (napr. v tvare L), keď jeho čiary tvoria uzavretý
+  obrys; inak obdĺžnikom okolo neho (C-02).
+- Autorouter drží pri kladení prekovu pravidlo steny medzi otvormi voči všetkým otvorom na doske (R-10).
+- Skratky nástrojov schémy z ľavej lišty sa dajú zmeniť v nastaveniach (O-03).
+- Vzhľad a jazyk sú kapitolou okna Nastavenia; Zobraziť → Vzhľad ju otvorí (O-02).
+- 3D: dosku možno otočiť a pozrieť aj zospodu (T-01).
 - Výrobné súbory obsahujú netlist IPC-D-356 na elektrický test (`.ipc`) a všetko zbalené v jednom ZIP-e
   pre výrobcu (v okne vždy, cez MCP s `zip: true`) (V-05).
 - Otočenie v osadzovacích súboroch sa dá opraviť poľom súčiastky `placement_rotation` (V-03, časť).

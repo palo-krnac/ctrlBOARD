@@ -59,7 +59,6 @@ Stav k 9. 12. 2026.
 | R-07 | V | Autorouter: vyjednávané preťaženie naplno pre veľmi husté dosky. |
 | R-08 | S | Autorouter: striktné uhly 45°, odstránenie drobných zalomení pri plôškach. |
 | R-09 | V | Autorouter: vyvedenie z BGA a jemných puzdier (fanout); únik z QFN 0,4 mm prekovmi mimo plôšok. |
-| R-10 | S | Autorouter: prekov sa nesmie položiť tak blízko iného, že stena medzi otvormi je tenšia ako pravidlo. |
 | R-11 | S | Autorouter: lepšie využiť vnútorné vrstvy pre signály tam, kde je rozliata meď. |
 | R-12 | S | Autorouter: rýchlosť – priebežná aktualizácia mriežky, viac vlákien. |
 | R-13 | S | Autorouter beží v hlavnom vlákne: okno počas neho nereaguje. Spustiť na pozadí s priebehom. |
@@ -69,8 +68,7 @@ Stav k 9. 12. 2026.
 
 | Značka | Veľ. | Čo treba |
 | --- | --- | --- |
-| C-02 | S | Kontrola dvorov presným obrysom (teraz obdĺžnik okolo dvora). |
-| C-03 | S | Kontrola masky a pasty (mostíky masky, pasta mimo plôšky). |
+| C-03 | M | Kontrola pasty (pasta bez plôšky, pomer plochy otvoru šablóny); mostíky masky sa už kontrolujú. |
 | C-04 | M | Profily výrobcov: sú JLCPCB a PCBWay (bezpečné hodnoty pre 1 oz meď); ďalší výrobcovia, hrubšia meď a profily podľa počtu vrstiev. |
 | C-05 | M | Kontrola kusovníka: okrem chýbajúceho MPN aj výrobca, dodávateľ a rovnaké MPN pri rôznych hodnotách. Kontrola MPN je predvolene vypnutá. |
 
@@ -102,7 +100,6 @@ Stav k 9. 12. 2026.
 
 | Značka | Veľ. | Čo treba |
 | --- | --- | --- |
-| T-01 | S | Pohľad zospodu dosky (sklon teraz končí pri pohľade zboku). |
 | T-02 | M | Samostatné 3D okno: klávesové skratky príkazov. |
 | T-03 | S | Export osadenej dosky do STEP (pre ctrl3D); obrys dosky a montážne otvory z ctrl3D. |
 | T-04 | S | Kóty, ktoré držia hodnotu aj pri ďalších zmenách; kóty k plôškam, otvorom a hranám modelu. |
@@ -124,8 +121,6 @@ Stav k 9. 12. 2026.
 | Značka | Veľ. | Čo treba |
 | --- | --- | --- |
 | O-01 | M | Overiť na Windows zmenu šírky bočných panelov. |
-| O-02 | M | Nastavenia: vzhľad a jazyk presunúť do okna Nastavenia (teraz Zobraziť → Vzhľad). |
-| O-03 | M | Skratky nástrojov schémy z ľavej lišty (P, Q, T, Shift+B) sa v nastaveniach nedajú zmeniť. |
 | O-04 | M | Hotové predvoľby skratiek pre ľudí zvyknutých na iné programy. |
 | O-05 | S | Ďalšie jazyky (preložená je len slovenčina). |
 | O-06 | S | Inštalátory pre Linux a macOS (je len Windows). |

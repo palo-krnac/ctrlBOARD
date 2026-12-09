@@ -1,5 +1,7 @@
 #include <catch2/catch_test_macros.hpp>
 
+#include <cmath>
+
 #include <algorithm>
 #include <string>
 
@@ -101,6 +103,22 @@ TEST_CASE("Crossing nets on two layers use vias and keep the rules") {
     REQUIRE(result.routed == 4);
     REQUIRE_FALSE(board.vias.empty());
     requireClean(board);
+
+    // With a thick wall asked for between drilled holes the vias are laid that far apart.
+    board.tracks.clear();
+    board.vias.clear();
+    board.rules.holeToHole = fromMm(1.5);
+    const route::Result apart = route::autoroute(board);
+    REQUIRE(apart.failed == 0);
+    REQUIRE(board.vias.size() >= 2);
+    requireClean(board);
+    for (std::size_t i = 0; i < board.vias.size(); ++i) {
+        for (std::size_t j = i + 1; j < board.vias.size(); ++j) {
+            const double between = std::hypot(static_cast<double>(board.vias[i].position.x - board.vias[j].position.x),
+                                              static_cast<double>(board.vias[i].position.y - board.vias[j].position.y));
+            REQUIRE(between - static_cast<double>(board.vias[i].drill + board.vias[j].drill) / 2 >= 1.5e6 - 1);
+        }
+    }
 }
 
 TEST_CASE("On one layer a net walled in by another fails, says why and leaves nothing behind") {

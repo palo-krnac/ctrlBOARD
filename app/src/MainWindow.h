@@ -38,6 +38,8 @@ public:
     // The finding in this row of the Problems list is in order: the rule check leaves it out from now on.
     void excludeFinding(int row);
     void checkRules();
+    // Takes the mouse, the wheel and the keys of the commands from the stored settings.
+    void applySettings();
     void setUnits(const QString& units);
     QString units() const { return m_units; }
     QLabel* positionLabel() const { return m_position; }
@@ -108,14 +110,13 @@ private:
     void updateSchematicFromBoard();
     void tuneSelectedTrack();
     bool importKicadProject(const QString& path);
-    void editSettings();
+    void editSettings(int chapter = 0);
     bool pageActive(const QWidget* page) const;
     void showPage(QWidget* page);
     void detachPage(QWidget* page);
     void attachPage(QWidget* page);
     void open3dWindow();
     BoardView* m_view3dWindow = nullptr;
-    void applySettings();
     QWidget* m_boardPage = nullptr;
     QToolBar* m_boardBar = nullptr;
     QStringList netNamesOffered() const;

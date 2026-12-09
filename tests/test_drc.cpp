@@ -149,6 +149,31 @@ TEST_CASE("What the manufacturer cannot drill is reported") {
     REQUIRE(count(report, "via_drill") == 0);
 }
 
+TEST_CASE("A strip of solder mask too thin to stay is found") {
+    Board board;
+    board.setRectangularOutline(fromMm(30), fromMm(20));
+    // Two pads 0.9 mm wide, 1.1 mm from middle to middle: 0.2 mm of copper gap, 0.1 mm of mask with 0.05 mm expansion.
+    Footprint part = test::chip("U1", 10, 10);
+    part.pads[0].offset = {-fromMm(0.55), 0};
+    part.pads[1].offset = {fromMm(0.55), 0};
+    part.pads[0].width = part.pads[1].width = fromMm(0.9);
+    board.footprints = {part};
+    test::connect(board, "A", "U1", "1");
+    test::connect(board, "B", "U1", "2");
+    board.rules.clearance = fromMm(0.1);
+    REQUIRE(count(drc::check(board), "mask_bridge") == 0);
+    board.rules.maskExpansion = fromMm(0.075);  // openings larger: 0.05 mm of mask left
+    const drc::Report report = drc::check(board);
+    REQUIRE(count(report, "mask_bridge") == 1);
+    REQUIRE(report.errors() == 0);  // a warning
+    board.rules.maskBridge = 0;     // not checked
+    REQUIRE(count(drc::check(board), "mask_bridge") == 0);
+    // Pads of one net may share an opening.
+    board.rules.maskBridge = fromMm(0.1);
+    board.footprints[0].pads[1].net = board.footprints[0].pads[0].net;
+    REQUIRE(count(drc::check(board), "mask_bridge") == 0);
+}
+
 TEST_CASE("Parts in each other's room, silkscreen over pads and loose track ends") {
     const auto withCourtyard = [](Footprint footprint) {
         // A courtyard 3.2 x 1.6 mm around the part, and a silkscreen line above it.
@@ -190,6 +215,31 @@ TEST_CASE("Parts in each other's room, silkscreen over pads and loose track ends
     REQUIRE(count(drc::check(board), "courtyard_overlap") == 0);
     board.footprints[1].position.y = fromMm(11.3);
     REQUIRE(count(drc::check(board), "courtyard_overlap") == 1);
+    // An L-shaped courtyard is measured as it is drawn: a small part may stand in the corner the box
+    // around the L would claim, but not on the L itself.
+    {
+        Board shaped;
+        shaped.setRectangularOutline(fromMm(40), fromMm(40));
+        Footprint large = test::chip("U1", 10, 10);
+        const double ell[7][2] = {{-4, -4}, {4, -4}, {4, 0}, {0, 0}, {0, 4}, {-4, 4}, {-4, -4}};
+        for (int i = 0; i < 6; ++i) {
+            FootprintGraphic line;
+            line.layer = DrawLayer::Courtyard;
+            line.a = {fromMm(ell[i][0]), fromMm(ell[i][1])};
+            line.b = {fromMm(ell[i + 1][0]), fromMm(ell[i + 1][1])};
+            line.width = fromMm(0.05);
+            large.graphics.push_back(line);
+        }
+        shaped.footprints = {large, withCourtyard(test::chip("R1", 12.5, 12.5))};  // in the free corner of the L
+        REQUIRE(count(drc::check(shaped), "courtyard_overlap") == 0);
+        shaped.footprints[1].position = {fromMm(12.5), fromMm(8)};                 // on the foot of the L
+        REQUIRE(count(drc::check(shaped), "courtyard_overlap") == 1);
+        shaped.footprints[1].position = {fromMm(11.5), fromMm(12.5)};              // across the inner corner
+        REQUIRE(count(drc::check(shaped), "courtyard_overlap") == 1);
+        shaped.rules.courtyardClearance = fromMm(1);
+        shaped.footprints[1].position = {fromMm(12.5), fromMm(12.5)};              // 0.9 mm from the L: too close now
+        REQUIRE(count(drc::check(shaped), "courtyard_overlap") == 1);
+    }
     // Room asked for between parts.
     board.footprints[1].rotation = 0;
     board.footprints[1].position = {fromMm(13.4), fromMm(10)};
@@ -251,7 +301,7 @@ TEST_CASE("Parts in each other's room, silkscreen over pads and loose track ends
     REQUIRE(count(report, "dangling_track") == 1);
     board.tracks[0].b = {fromMm(9.2), fromMm(7)};
     REQUIRE(count(drc::check(board), "dangling_track") == 0);
-    REQUIRE(drc::checkTypes().size() == 18);
+    REQUIRE(drc::checkTypes().size() == 19);
 }
 
 TEST_CASE("A pad beside a hole of its own footprint is the footprint's matter") {

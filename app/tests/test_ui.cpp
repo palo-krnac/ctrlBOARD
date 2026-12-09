@@ -3,6 +3,7 @@
 
 #include <cmath>
 
+#include <QSignalSpy>
 #include <QInputDialog>
 #include <QTimer>
 #include <QFileInfo>
@@ -377,6 +378,16 @@ private slots:
             const Vec3 p = view.camera().project({x, y, z});
             return QPoint(static_cast<int>(p.x), static_cast<int>(p.y));
         };
+        // From below the board is seen too: a point on its underside lies nearer than one on its top.
+        view.setViewAngle(-30, -50);
+        QVERIFY(view.camera().pitch < 0);
+        QVERIFY(view.camera().project({10, 10, 0}).z < view.camera().project({10, 10, toMm(board.thickness)}).z);
+        const QImage below = view.grab().toImage();
+        int coloured = 0;
+        for (int y = 0; y < below.height(); y += 4) {
+            for (int x = 0; x < below.width(); x += 4) coloured += below.pixelColor(x, y) != below.pixelColor(2, 2);
+        }
+        QVERIFY(coloured > 200);
         view.setViewAngle(-30, 50);
 
         // What is under the mouse: a part, the enclosure, nothing.
@@ -1279,7 +1290,23 @@ private slots:
         const std::vector<SettingsDialog::Command> commands = {{QStringLiteral("Rotate"), QStringLiteral("Rotate"), QKeySequence(Qt::Key_R)},
                                                               {QStringLiteral("Delete"), QStringLiteral("Delete"), QKeySequence(Qt::Key_Delete)}};
         SettingsDialog dialog(settings, commands);
-        QCOMPARE(dialog.findChild<QListWidget*>(QStringLiteral("chapters"))->count(), 2);
+        // Appearance and language are its third chapter; another look is told at once and kept on OK.
+        {
+            QSignalSpy looks(&dialog, &SettingsDialog::appearanceChosen);
+            dialog.showChapter(2);
+            QCOMPARE(dialog.findChild<QListWidget*>("chapters")->currentRow(), 2);
+            auto* scheme = dialog.findChild<QComboBox*>("scheme");
+            QVERIFY(scheme && scheme->count() >= 2);
+            const int other = scheme->currentIndex() == 0 ? 1 : 0;
+            scheme->setCurrentIndex(other);
+            emit scheme->activated(other);
+            QCOMPARE(looks.count(), 1);
+            QCOMPARE(dialog.settings().scheme, scheme->itemData(other).toString());
+            QVERIFY(dialog.findChild<QComboBox*>("language")->count() >= 2);
+            scheme->setCurrentIndex(scheme->findData(settings.scheme));
+            dialog.showChapter(0);
+        }
+        QCOMPARE(dialog.findChild<QListWidget*>(QStringLiteral("chapters"))->count(), 3);
         // Nothing touched: nothing to keep.
         QVERIFY(dialog.settings().shortcuts.empty());
         QVERIFY(dialog.settings().rotate == settings.rotate);
@@ -1487,6 +1514,23 @@ private slots:
         QVERIFY(menu);
         QVERIFY(menu->actions()[2]->isChecked());
         window.setUnits("mm");
+    }
+
+    void theKeysOfTheSchematicToolsCanBeChanged() {
+        MainWindow window;
+        QAction* bus = window.findChild<QAction*>("cmd:Schematic tool: sch-bus");
+        QVERIFY(bus);
+        QCOMPARE(bus->shortcut(), QKeySequence(Qt::SHIFT | Qt::Key_B));
+        QCOMPARE(bus->property("defaultShortcuts").value<QList<QKeySequence>>().value(0), QKeySequence(Qt::SHIFT | Qt::Key_B));
+        Settings settings = Settings::load();
+        const Settings before = settings;
+        settings.shortcuts[QStringLiteral("Schematic tool: sch-bus")] = QKeySequence(Qt::Key_U);
+        settings.save();
+        window.applySettings();
+        QCOMPARE(bus->shortcut(), QKeySequence(Qt::Key_U));
+        before.save();
+        window.applySettings();
+        QCOMPARE(bus->shortcut(), QKeySequence(Qt::SHIFT | Qt::Key_B));
     }
 
     void theBoardHasItsToolsDownTheLeftSide() {
