@@ -33,6 +33,7 @@
 #include "ctrlboard/route/Tune.h"
 #include "ctrlboard/core/Length.h"
 #include "ctrlboard/io/Outputs.h"
+#include "ctrlboard/io/Specctra.h"
 #include "ctrlboard/route/Router.h"
 #include "ctrlboard/step/Step.h"
 
@@ -2186,6 +2187,24 @@ struct Server::Impl {
                 try {
                     const step::BoardStepResult written = step::writeBoardStep(board, text(args, "path"), args.value("parts", true));
                     return json{{"path", text(args, "path")}, {"holes", written.holes}, {"parts", written.parts}};
+                } catch (const std::exception& error) {
+                    throw ToolError(error.what());
+                }
+            }});
+
+        add("export_dsn", {"Write the board as a Specctra design (DSN) for an autorouter of another maker, such as FreeRouting: "
+                           "outline, rules, pads, nets, and the tracks and vias already there (they are kept). Nets with poured "
+                           "copper are left out. Route it there, then bring the result back with import_ses.",
+            {{"path", str("File to write (.dsn)")}}, {"path"}, false,
+            [this](const json& args) { return deliver(args, "dsn", io::specctraDsn(board)); }});
+
+        add("import_ses", {"Put the tracks and vias of a Specctra session (SES), written by an autorouter of another maker for the "
+                           "design from export_dsn, on the board. Run drc_check afterwards.",
+            {{"path", str("The session file (.ses)")}}, {"path"}, true,
+            [this](const json& args) {
+                try {
+                    const io::SessionReport report = io::applySpecctraSession(board, io::readTextFile(text(args, "path")));
+                    return json{{"tracks", report.tracks}, {"vias", report.vias}, {"unknown_nets", report.unknownNets}};
                 } catch (const std::exception& error) {
                     throw ToolError(error.what());
                 }

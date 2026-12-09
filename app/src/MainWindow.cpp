@@ -2,6 +2,7 @@
 #include "LengthBox.h"
 
 #include "ctrlboard/core/Arrange.h"
+#include "ctrlboard/io/Specctra.h"
 #include "ctrlboard/core/Calc.h"
 #include "ctrlboard/core/SchEdit.h"
 
@@ -580,6 +581,35 @@ void MainWindow::buildActions() {
         } catch (const std::exception& error) {
             QApplication::restoreOverrideCursor();
             QMessageBox::warning(this, tr("Export STEP"), QString::fromUtf8(error.what()));
+        }
+    });
+    // An autorouter of another maker: the design goes out as Specctra DSN, its tracks come back as a session.
+    add(file, nullptr, "", QT_TR_NOOP("Export for an External Router (DSN)..."), {}, [this] {
+        const QString suggested = m_path.isEmpty() ? QString::fromStdString(m_session.board.name) : QFileInfo(m_path).completeBaseName();
+        const QString path = QFileDialog::getSaveFileName(this, tr("Export for an External Router"), suggested + QStringLiteral(".dsn"), tr("Specctra design (*.dsn)"));
+        if (path.isEmpty()) return;
+        try {
+            io::writeTextFile(path.toStdString(), io::specctraDsn(m_session.board));
+            statusBar()->showMessage(tr("Design written: %1. Route it (for example in FreeRouting) and bring the session file back.").arg(QDir::toNativeSeparators(path)), 12000);
+        } catch (const std::exception& error) {
+            QMessageBox::warning(this, tr("Export for an External Router"), QString::fromUtf8(error.what()));
+        }
+    });
+    add(file, nullptr, "", QT_TR_NOOP("Import Tracks of an External Router (SES)..."), {}, [this] {
+        const QString path = QFileDialog::getOpenFileName(this, tr("Import Tracks of an External Router"), QString(), tr("Specctra session (*.ses)"));
+        if (path.isEmpty()) return;
+        try {
+            core::Board changed = m_session.board;
+            const io::SessionReport report = io::applySpecctraSession(changed, io::readTextFile(path.toStdString()));
+            if (!changed.zones.empty()) core::fillZones(changed);
+            m_session.checkpoint();
+            m_session.board = changed;
+            m_session.notify();
+            QString message = tr("%1 tracks and %2 vias taken over. Check the rules (F10).").arg(report.tracks).arg(report.vias);
+            if (!report.unknownNets.empty()) message += QLatin1Char(' ') + tr("Nets the board does not have: %1.").arg(report.unknownNets.size());
+            statusBar()->showMessage(message, 12000);
+        } catch (const std::exception& error) {
+            QMessageBox::warning(this, tr("Import Tracks of an External Router"), QString::fromUtf8(error.what()));
         }
     });
     add(file, nullptr, "", QT_TR_NOOP("Export DXF..."), {}, [this] {
