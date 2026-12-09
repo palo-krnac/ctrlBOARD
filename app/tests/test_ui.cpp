@@ -707,6 +707,29 @@ private slots:
         editor.removeSelectedRow();
         QCOMPARE(editor.footprint().pads.size(), std::size_t{8});
 
+        // Drawing with the mouse: two clicks make a rectangle of four lines on the silkscreen, on the
+        // grid; a line goes on from its end; a right click ends the drawing.
+        {
+            const std::size_t before = editor.footprint().graphics.size();
+            canvas->setDraw(PartCanvas::Draw::Rectangle);
+            QTest::mouseClick(canvas, Qt::LeftButton, Qt::NoModifier, canvas->toScreen({fromMm(-1.5), fromMm(-2.5)}).toPoint());
+            QCOMPARE(editor.footprint().graphics.size(), before);
+            QTest::mouseClick(canvas, Qt::LeftButton, Qt::NoModifier, canvas->toScreen({fromMm(1.5), fromMm(2.5)}).toPoint());
+            QCOMPARE(editor.footprint().graphics.size(), before + 4);
+            QCOMPARE(editor.footprint().graphics.back().layer, DrawLayer::Silkscreen);
+            QCOMPARE(editor.footprint().graphics[before].a.x % 50'000, Coord{0});
+            QVERIFY(std::abs(toMm(editor.footprint().graphics[before].a.x) + 1.5) < 0.06);
+            QCOMPARE(editor.graphicsTable()->rowCount(), static_cast<int>(before + 4));
+            canvas->setDraw(PartCanvas::Draw::Circle, DrawLayer::Fabrication, false, fromMm(0.1));
+            QTest::mouseClick(canvas, Qt::LeftButton, Qt::NoModifier, canvas->toScreen({0, 0}).toPoint());
+            QTest::mouseClick(canvas, Qt::LeftButton, Qt::NoModifier, canvas->toScreen({fromMm(1.0), 0}).toPoint());
+            QCOMPARE(editor.footprint().graphics.back().kind, FootprintGraphic::Kind::Circle);
+            QCOMPARE(editor.footprint().graphics.back().layer, DrawLayer::Fabrication);
+            QVERIFY(std::abs(toMm(editor.footprint().graphics.back().radius) - 1.0) < 0.06);
+            QTest::mouseClick(canvas, Qt::RightButton, Qt::NoModifier, canvas->toScreen({0, 0}).toPoint());
+            QCOMPARE(canvas->draw(), PartCanvas::Draw::None);
+        }
+
         // Saved, it is the user's own part and is in the user's library file.
         QVERIFY(editor.changed());
         QVERIFY(editor.save());
