@@ -347,6 +347,16 @@ Report check(const core::Board& board) {
                 b.kind == CopperItem::Kind::Pad && a.index == b.index) {
                 continue;
             }
+            // A pad without a number and without a net that lies on another pad of its footprint is a
+            // piece of that pad: the opening for paste on a thermal pad, a land split in parts.
+            if (a.kind == CopperItem::Kind::Pad && b.kind == CopperItem::Kind::Pad && a.index == b.index) {
+                const auto piece = [&](const CopperItem& item) {
+                    return item.net == 0 && board.footprints[item.index].pads[item.padIndex].name.empty();
+                };
+                if (piece(a) || piece(b)) {
+                    continue;
+                }
+            }
             // Copper of no net drawn for its own sake (letters, a logo: tracks and pours without a net)
             // is one drawing: its strokes touch one another and that is how it is meant.
             if (a.net == 0 && b.net == 0 && a.kind != CopperItem::Kind::Pad && b.kind != CopperItem::Kind::Pad &&

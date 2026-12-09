@@ -4,6 +4,11 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ## Nevydané
 
+- Doska → Rozmiestniť súčiastky automaticky (`autoplace`): súčiastky čakajúce mimo obrysu sa položia na
+  dosku čo najbližšie k tomu, s čím sú spojené, bez prekrytia a s kanálom pre spoje; čo sa nezmestí, ostane
+  mimo a je vymenované. Je to začiatok na ručné doladenie, nie hotové rozmiestnenie (D-16).
+- Kontrola pravidiel: plôška bez čísla a bez siete ležiaca na inej plôške toho istého púzdra (otvory pasty
+  na chladiacej plôške) sa už nehlási ako skrat.
 - Dorovnanie dĺžky: meander môže mať rohy zrezané pod 45° (v okne predvolene, cez MCP `corners: "45"`) (R-05).
 - Autorouter: široký spoj vyjde z plôšky medzi tesnými susedmi zúžený na najužšiu šírku z pravidiel a
   ďalej pokračuje šírkou siete (R-02).

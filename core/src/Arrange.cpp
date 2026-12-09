@@ -1,5 +1,7 @@
 #include "ctrlboard/core/Arrange.h"
 
+#include <string>
+#include <map>
 #include <algorithm>
 #include <cmath>
 #include <set>
@@ -147,6 +149,188 @@ std::vector<int> arrayFootprint(Board& board, int index, int columns, int rows, 
         }
     }
     return made;
+}
+
+namespace {
+
+// The room a footprint takes around its place, as it stands now: its pads and its courtyard.
+struct Room {
+    Coord left = 0, right = 0, bottom = 0, top = 0;  // relative to the position of the footprint
+};
+
+Room roomOf(const Footprint& footprint) {
+    const PadBox pads = padBounds(footprint);
+    Room room{pads.left - footprint.position.x, pads.right - footprint.position.x, pads.bottom - footprint.position.y, pads.top - footprint.position.y};
+    for (const FootprintGraphic& graphic : footprint.graphics) {
+        if (graphic.layer != DrawLayer::Courtyard) continue;
+        std::vector<Point> points = graphic.points;
+        if (graphic.kind == FootprintGraphic::Kind::Line) points = {graphic.a, graphic.b};
+        if (graphic.kind == FootprintGraphic::Kind::Circle) {
+            points = {{graphic.a.x - graphic.radius, graphic.a.y - graphic.radius}, {graphic.a.x + graphic.radius, graphic.a.y + graphic.radius},
+                      {graphic.a.x - graphic.radius, graphic.a.y + graphic.radius}, {graphic.a.x + graphic.radius, graphic.a.y - graphic.radius}};
+        }
+        for (Point local : points) {
+            const Point at = footprintPoint(footprint, local);
+            room.left = std::min(room.left, at.x - footprint.position.x);
+            room.right = std::max(room.right, at.x - footprint.position.x);
+            room.bottom = std::min(room.bottom, at.y - footprint.position.y);
+            room.top = std::max(room.top, at.y - footprint.position.y);
+        }
+    }
+    return room;
+}
+
+}  // namespace
+
+PlaceResult autoPlace(Board& board, const PlaceOptions& options) {
+    PlaceResult result;
+    if (board.outline.size() < 3) {
+        return result;
+    }
+    Coord left = board.outline[0].x, right = left, bottom = board.outline[0].y, top = bottom;
+    for (Point p : board.outline) {
+        left = std::min(left, p.x), right = std::max(right, p.x);
+        bottom = std::min(bottom, p.y), top = std::max(top, p.y);
+    }
+    const auto onBoard = [&](Point p) { return insidePolygon(toVec(p), board.outline); };
+    const Coord edge = board.rules.edgeClearance + fromMm(0.3);
+    const Coord grid = std::max<Coord>(options.grid, fromMm(0.05));
+    const std::size_t count = board.footprints.size();
+
+    std::vector<Room> rooms(count);
+    std::vector<char> movable(count, 0), standing(count, 0);
+    for (std::size_t i = 0; i < count; ++i) {
+        const Footprint& footprint = board.footprints[i];
+        rooms[i] = roomOf(footprint);
+        movable[i] = !footprint.locked && !footprint.pads.empty() && (!options.onlyOutside || !onBoard(footprint.position));
+        standing[i] = !movable[i] && onBoard(footprint.position);
+    }
+    // Which parts a part is wired to, and by how many nets. Nets with many pins (ground, supply) pull nowhere.
+    std::vector<std::map<int, int>> wired(count);
+    {
+        std::vector<std::vector<int>> members(board.nets.size());
+        for (std::size_t i = 0; i < count; ++i) {
+            for (const Pad& pad : board.footprints[i].pads) {
+                if (pad.net > 0 && pad.net < static_cast<int>(members.size()) &&
+                    std::find(members[pad.net].begin(), members[pad.net].end(), static_cast<int>(i)) == members[pad.net].end()) {
+                    members[pad.net].push_back(static_cast<int>(i));
+                }
+            }
+        }
+        for (const std::vector<int>& net : members) {
+            if (net.size() < 2 || net.size() > 8) continue;
+            for (int a : net) {
+                for (int b : net) {
+                    if (a != b) ++wired[static_cast<std::size_t>(a)][b];
+                }
+            }
+        }
+    }
+    // The largest first: they are the hardest to find room for, and the small parts gather around them.
+    std::vector<int> order;
+    for (std::size_t i = 0; i < count; ++i) {
+        if (movable[i]) order.push_back(static_cast<int>(i));
+    }
+    const auto area = [&](int i) {
+        const Room& room = rooms[static_cast<std::size_t>(i)];
+        return static_cast<double>(room.right - room.left) * static_cast<double>(room.top - room.bottom);
+    };
+    std::stable_sort(order.begin(), order.end(), [&](int a, int b) { return area(a) > area(b); });
+
+    const auto fits = [&](int index, Point at) {
+        const Room& room = rooms[static_cast<std::size_t>(index)];
+        const Coord l = at.x + room.left, r = at.x + room.right, b = at.y + room.bottom, t = at.y + room.top;
+        if (l - edge < left || r + edge > right || b - edge < bottom || t + edge > top) return false;
+        for (Point corner : {Point{l, b}, Point{r, b}, Point{r, t}, Point{l, t}}) {
+            if (!onBoard(corner)) return false;
+        }
+        for (const std::vector<Point>& cutout : board.cutouts) {
+            for (Point corner : {Point{l, b}, Point{r, b}, Point{r, t}, Point{l, t}, at}) {
+                if (insidePolygon(toVec(corner), cutout)) return false;
+            }
+        }
+        for (const Keepout& keepout : board.keepouts) {
+            if (!keepout.parts || keepout.outline.size() < 3) continue;
+            for (Point corner : {Point{l, b}, Point{r, b}, Point{r, t}, Point{l, t}, at}) {
+                if (insidePolygon(toVec(corner), keepout.outline)) return false;
+            }
+        }
+        const Side side = board.footprints[static_cast<std::size_t>(index)].side;
+        for (std::size_t other = 0; other < count; ++other) {
+            if (static_cast<int>(other) == index || !standing[other]) continue;
+            const Footprint& there = board.footprints[other];
+            // Parts on opposite sides share the room, unless one of them goes through the board.
+            const auto through = [](const Footprint& f) { return std::any_of(f.pads.begin(), f.pads.end(), [](const Pad& pad) { return pad.type != PadType::Smd; }); };
+            if (there.side != side && !through(there) && !through(board.footprints[static_cast<std::size_t>(index)])) continue;
+            const Room& taken = rooms[other];
+            if (l < there.position.x + taken.right + options.channel && r > there.position.x + taken.left - options.channel &&
+                b < there.position.y + taken.top + options.channel && t > there.position.y + taken.bottom - options.channel) {
+                return false;
+            }
+        }
+        return true;
+    };
+    const auto snap = [&](Coord v) { return static_cast<Coord>(std::llround(static_cast<double>(v) / static_cast<double>(grid))) * grid; };
+    // The place nearest to where the part wants to be: rings of the grid around that point, outwards.
+    const auto settle = [&](int index, Point wanted, Point& found) {
+        const Point centre{snap(wanted.x), snap(wanted.y)};
+        const int rings = static_cast<int>(std::max(right - left, top - bottom) / grid) + 2;
+        for (int ring = 0; ring <= rings; ++ring) {
+            double nearest = 1e300;
+            bool any = false;
+            for (int dx = -ring; dx <= ring; ++dx) {
+                for (int dy = -ring; dy <= ring; ++dy) {
+                    if (std::max(std::abs(dx), std::abs(dy)) != ring) continue;
+                    const Point at{centre.x + dx * grid, centre.y + dy * grid};
+                    if (!fits(index, at)) continue;
+                    const double away = std::hypot(static_cast<double>(at.x - wanted.x), static_cast<double>(at.y - wanted.y));
+                    if (away < nearest) {
+                        nearest = away;
+                        found = at;
+                        any = true;
+                    }
+                }
+            }
+            if (any) return true;
+        }
+        return false;
+    };
+    const auto wantedPlace = [&](int index, Point fallback) {
+        double x = 0, y = 0, weight = 0;
+        for (const auto& [other, nets] : wired[static_cast<std::size_t>(index)]) {
+            if (!standing[static_cast<std::size_t>(other)]) continue;
+            x += static_cast<double>(board.footprints[static_cast<std::size_t>(other)].position.x) * nets;
+            y += static_cast<double>(board.footprints[static_cast<std::size_t>(other)].position.y) * nets;
+            weight += nets;
+        }
+        return weight > 0 ? Point{static_cast<Coord>(x / weight), static_cast<Coord>(y / weight)} : fallback;
+    };
+
+    const Point middle{(left + right) / 2, (bottom + top) / 2};
+    std::vector<char> done(count, 0);
+    for (int index : order) {
+        Point found;
+        if (settle(index, wantedPlace(index, middle), found)) {
+            board.footprints[static_cast<std::size_t>(index)].position = found;
+            standing[static_cast<std::size_t>(index)] = 1;
+            done[static_cast<std::size_t>(index)] = 1;
+            ++result.placed;
+        } else {
+            result.noRoom.push_back(board.footprints[static_cast<std::size_t>(index)].reference);
+        }
+    }
+    // Once more with everything on the board: each part is taken up and put down nearest to all it is wired to.
+    for (int pass = 0; pass < 2; ++pass) {
+        for (int index : order) {
+            if (!done[static_cast<std::size_t>(index)]) continue;
+            const Point was = board.footprints[static_cast<std::size_t>(index)].position;
+            standing[static_cast<std::size_t>(index)] = 0;
+            Point found;
+            board.footprints[static_cast<std::size_t>(index)].position = settle(index, wantedPlace(index, was), found) ? found : was;
+            standing[static_cast<std::size_t>(index)] = 1;
+        }
+    }
+    return result;
 }
 
 } // namespace ctrlboard::core

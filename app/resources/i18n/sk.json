@@ -776,5 +776,10 @@
  "Remove the Row": "Odobrať riadok",
  "With the mouse": "Myšou",
  "The + buttons then start drawing in the picture: two clicks make a line, a rectangle or a circle; Esc or a right click ends it": "Tlačidlá + potom začnú kresliť v obrázku: dve kliknutia urobia čiaru, obdĺžnik alebo kruh; Esc alebo pravé tlačidlo kreslenie ukončí",
- "Corners cut at 45 degrees": "Rohy zrezané pod 45°"
+ "Corners cut at 45 degrees": "Rohy zrezané pod 45°",
+ "Place Parts Automatically": "Rozmiestniť súčiastky automaticky",
+ "The board has no outline to place the parts in.": "Doska nemá obrys, do ktorého by sa súčiastky rozmiestnili.",
+ "No parts wait outside the board. Place every unlocked part anew?": "Mimo dosky nečakajú žiadne súčiastky. Rozmiestniť nanovo všetky nezamknuté?",
+ "%1 parts placed.": "Rozmiestnených súčiastok: %1.",
+ "No room on the board for %1 parts; they stay where they were.": "Pre %1 súčiastok nie je na doske miesto; ostali, kde boli."
 }
