@@ -1225,7 +1225,7 @@ void LibraryEditor::askPattern() {
     dialog.setWindowTitle(tr("Pads in a Pattern"));
     auto* form = new QFormLayout(&dialog);
     auto* kind = new QComboBox(&dialog);
-    kind->addItems({tr("One row"), tr("Two rows (SOIC, DIP)"), tr("Four sides (QFP, QFN)")});
+    kind->addItems({tr("One row"), tr("Two rows (SOIC, DIP)"), tr("Four sides (QFP, QFN)"), tr("Grid (BGA): round pads A1, A2... of the pad width")});
     auto* pins = new QSpinBox(&dialog);
     pins->setRange(1, 1000);
     pins->setValue(8);
@@ -1265,6 +1265,11 @@ void LibraryEditor::askPattern() {
     secondWidth->setMinimum(0);
     secondWidth->setValue(0);
     secondWidth->setSpecialValueText(tr("as the others"));
+    auto* columns = new QSpinBox(&dialog);
+    columns->setObjectName(QStringLiteral("columns"));
+    columns->setRange(0, 100);
+    columns->setSpecialValueText(tr("square"));
+    form->addRow(tr("Grid: pads in a row"), columns);
     form->addRow(tr("Places without a pad"), skip);
     form->addRow(tr("Two rows: pads in the right row"), secondRow);
     form->addRow(tr("Two rows: pad width in the right row"), secondWidth);
@@ -1312,6 +1317,7 @@ void LibraryEditor::askPattern() {
     pattern.type = type->currentIndex() == 0 ? PadType::Smd : PadType::ThroughHole;
     pattern.drill = fromMm(drill->value());
     pattern.firstNumber = static_cast<int>(m_footprint.pads.size()) + 1;
+    pattern.columns = columns->value();
     for (const QString& place : skip->text().split(QRegularExpression(QStringLiteral("[^0-9]+")), Qt::SkipEmptyParts)) pattern.skip.push_back(place.toInt());
     if (pattern.kind == PadPattern::Kind::TwoRows && secondRow->value() >= 0) {
         pattern.secondRow = std::min(secondRow->value(), pattern.pins);

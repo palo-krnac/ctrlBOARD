@@ -904,5 +904,8 @@
  "%1 commands of these files are not understood by this viewer (aperture macros and the like); what they draw is missing or shown as dots.": "%1 príkazom v týchto súboroch prehliadač nerozumie (makrá clôn a podobne); to, čo kreslia, chýba alebo je ako bodky.",
  "Untick a file to hide it. The wheel zooms, dragging moves.": "Odškrtnutím súbor skryjete. Koliesko približuje, ťahanie posúva.",
  "Open Gerber and Drill Files": "Otvoriť súbory Gerber a vŕtania",
- "Manufacturing files (*.gbr *.gtl *.gbl *.gto *.gbo *.gts *.gbs *.gtp *.gbp *.gko *.gm1 *.g1 *.g2 *.g3 *.g4 *.drl *.xln *.txt);;All files (*)": "Výrobné súbory (*.gbr *.gtl *.gbl *.gto *.gbo *.gts *.gbs *.gtp *.gbp *.gko *.gm1 *.g1 *.g2 *.g3 *.g4 *.drl *.xln *.txt);;Všetky súbory (*)"
+ "Manufacturing files (*.gbr *.gtl *.gbl *.gto *.gbo *.gts *.gbs *.gtp *.gbp *.gko *.gm1 *.g1 *.g2 *.g3 *.g4 *.drl *.xln *.txt);;All files (*)": "Výrobné súbory (*.gbr *.gtl *.gbl *.gto *.gbo *.gts *.gbs *.gtp *.gbp *.gko *.gm1 *.g1 *.g2 *.g3 *.g4 *.drl *.xln *.txt);;Všetky súbory (*)",
+ "Grid (BGA): round pads A1, A2... of the pad width": "Mriežka (BGA): okrúhle plôšky A1, A2... so šírkou plôšky",
+ "square": "štvorec",
+ "Grid: pads in a row": "Mriežka: plôšok v rade"
 }

@@ -4,6 +4,8 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ## Nevydané
 
+- Sprievodca puzdrami: mriežka BGA – okrúhle plôšky pomenované A1, A2… B1… (bez písmen I, O, Q, S, X, Z),
+  s možnosťou vynechať miesta; aj MCP `footprint_package pattern=grid` (K-04, časť).
 - Prehliadač Gerberov (Súbor → Prehliadač Gerberov): výrobné súbory tejto dosky tak, ako sa práve zapíšu,
   prečítané späť a nakreslené po vrstvách cez seba; vie otvoriť aj cudzie Gerber (RS-274X) a vŕtacie súbory (V-08, časť).
 - Externý autorouter (napr. FreeRouting): Súbor → Export pre externý router (Specctra DSN) a Import spojov

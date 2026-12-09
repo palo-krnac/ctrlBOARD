@@ -999,7 +999,8 @@ struct Server::Impl {
                                   "pads with a dot at pin 1, the courtyard, reference and value. All lengths in mm; take them "
                                   "from the land pattern in the datasheet.",
             {{"name", str("Name of the footprint, for example SOIC-8_3.9x4.9mm_P1.27mm")},
-             {"pattern", {{"type", "string"}, {"enum", {"row", "two_rows", "four_sides"}}, {"description", "row = one row along X; two_rows = SOIC, TSSOP, DIP; four_sides = QFP, QFN"}}},
+             {"pattern", {{"type", "string"}, {"enum", {"row", "two_rows", "four_sides", "grid"}}, {"description", "row = one row along X; two_rows = SOIC, TSSOP, DIP; four_sides = QFP, QFN; grid = BGA (round pads pad_width across, named A1, A2... B1...; give 'columns')"}}},
+             {"columns", num("grid: pads in a row. Default: a square grid.")},
              {"pins", num("Number of pads in the pattern (without the pad under the body)")},
              {"pitch", num("Distance between neighbouring pads")},
              {"span", num("two_rows, four_sides: distance between the centres of opposite rows of pads")},
@@ -1018,10 +1019,11 @@ struct Server::Impl {
                 spec.name = text(args, "name");
                 const std::string pattern = text(args, "pattern");
                 if (spec.name.empty()) throw ParamError("'name' must not be empty");
-                if (pattern != "row" && pattern != "two_rows" && pattern != "four_sides") throw ParamError("'pattern' must be row, two_rows or four_sides");
-                spec.pads.kind = pattern == "row" ? PadPattern::Kind::Row : pattern == "two_rows" ? PadPattern::Kind::TwoRows : PadPattern::Kind::FourSides;
+                if (pattern != "row" && pattern != "two_rows" && pattern != "four_sides" && pattern != "grid") throw ParamError("'pattern' must be row, two_rows, four_sides or grid");
+                spec.pads.kind = pattern == "row" ? PadPattern::Kind::Row : pattern == "two_rows" ? PadPattern::Kind::TwoRows : pattern == "grid" ? PadPattern::Kind::Grid : PadPattern::Kind::FourSides;
+                spec.pads.columns = static_cast<int>(number(args, "columns", 0));
                 spec.pads.pins = static_cast<int>(number(args, "pins"));
-                const int group = pattern == "row" ? 1 : pattern == "two_rows" ? 2 : 4;
+                const int group = pattern == "row" || pattern == "grid" ? 1 : pattern == "two_rows" ? 2 : 4;
                 if (args.contains("skip")) {
                     if (!args["skip"].is_array()) throw ParamError("'skip' must be a list of numbers");
                     for (const json& place : args["skip"]) {
@@ -1054,6 +1056,7 @@ struct Server::Impl {
                 if (spec.pads.pitch <= 0 || spec.pads.padLength <= 0 || spec.pads.padWidth <= 0 || spec.bodyWidth <= 0 || spec.bodyHeight <= 0) {
                     throw ToolError("Pitch, pad sizes and body sizes must be more than 0");
                 }
+                if (pattern == "grid" && args.contains("pad_length") && !args.contains("pad_width")) spec.pads.padWidth = spec.pads.padLength;
                 if (group > 1 && spec.pads.span <= 0) throw ToolError("This pattern needs 'span', the distance between opposite rows");
                 const Footprint footprint = makePackage(spec);
                 library[footprint.name] = footprint;
