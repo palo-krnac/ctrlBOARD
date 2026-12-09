@@ -425,6 +425,30 @@ const std::vector<RuleProfile>& ruleProfiles() {
         // ring is kept at 0.175 mm, the value AISLER asks for where it may widen a drill.
         {"aisler-enig", "AISLER 2 layers, ENIG", "community.aisler.net design rules (read 12/2026), 35 um copper, ENIG finish",
          fromMm(0.125), fromMm(0.125), fromMm(0.60), fromMm(0.25), fromMm(0.175), fromMm(0.50), fromMm(0.30), fromMm(0.25), fromMm(0.30), fromMm(0.15), fromMm(0.05)},
+        // community.aisler.net, "4 Layer 1.6mm ENIG Design Rules" (updated 07/07/2025): track and gap
+        // 0.125 mm, via drill 0.25 mm with a ring of 0.1 mm, holes for leads from 0.5 mm, drills 0.3 mm
+        // apart, copper 0.25 mm from a hole without copper and 0.3 mm from the edge, silkscreen 0.125 mm
+        // from a pad, mask expansion 0.05 mm.
+        {"aisler-4l-enig", "AISLER 4 layers, ENIG", "community.aisler.net 4 Layer 1.6mm ENIG design rules (read 12/2026), 35 um copper",
+         fromMm(0.125), fromMm(0.125), fromMm(0.45), fromMm(0.25), fromMm(0.10), fromMm(0.50), fromMm(0.30), fromMm(0.25), fromMm(0.30), fromMm(0.125), fromMm(0.05)},
+        // jlcpcb.com/capabilities, 4 and 6 layers, 1 oz copper: track and gap 0.09 mm, via hole 0.2 mm in a
+        // via of 0.45 mm (0.4 mm is their limit), track 0.254 mm from a hole without copper; the rest as
+        // for two layers.
+        {"jlcpcb-4l", "JLCPCB 4 and 6 layers", "jlcpcb.com/capabilities (12/2026), 4-6 layers, 1 oz copper, preferred via 0.45/0.2 mm",
+         fromMm(0.09), fromMm(0.09), fromMm(0.45), fromMm(0.20), fromMm(0.125), fromMm(0.20), fromMm(0.20), fromMm(0.254), fromMm(0.20), fromMm(0.15), 0},
+        // elecrow.com, "Readme before ordering PCB online" V1.2 and their PCB questions page: track 6 mil,
+        // via to track 6 mil, via hole 0.3 mm with a ring of 0.15 mm, holes 10 mil apart, inner copper
+        // 0.3 mm from a drill, silkscreen lines 0.15 mm. They give no distance of copper to the edge and no
+        // mask opening: 0.3 mm and 0.05 mm are put here as the usual careful values.
+        {"elecrow", "Elecrow", "elecrow.com Readme before ordering PCB online V1.2 (read 12/2026); edge 0.3 mm and mask 0.05 mm are not from Elecrow",
+         fromMm(0.15), fromMm(0.15), fromMm(0.60), fromMm(0.30), fromMm(0.15), fromMm(0.30), fromMm(0.254), fromMm(0.30), fromMm(0.30), fromMm(0.15), fromMm(0.05)},
+        // eurocircuits.com, PCB configurator defaults and services overview: outer track and isolation
+        // 0.150 mm, outer annular ring 0.125 mm measured from the tool, which is 0.1 mm larger than the
+        // finished hole; smallest finished hole 0.25 mm - so a via of 0.6 mm and 0.175 mm of copper around
+        // the finished hole. Soldermask clearance 0.10 mm (conventional imaging). The pages read give no
+        // distance of copper to the edge or to holes without copper: 0.25 mm each is put here.
+        {"eurocircuits", "Eurocircuits (pooling, class 6)", "eurocircuits.com configurator defaults and services overview (read 12/2026); edge and hole clearances 0.25 mm are not from Eurocircuits",
+         fromMm(0.15), fromMm(0.15), fromMm(0.60), fromMm(0.25), fromMm(0.175), fromMm(0.25), fromMm(0.25), fromMm(0.25), fromMm(0.25), fromMm(0.15), fromMm(0.10)},
     };
     return profiles;
 }

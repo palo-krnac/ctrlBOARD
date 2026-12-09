@@ -4,6 +4,10 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ## Nevydané
 
+- Okno programu v ďalších siedmich jazykoch: čeština, nemčina, poľština, španielčina, francúzština,
+  taliančina a ukrajinčina (Nastavenia → Vzhľad a jazyk) (O-05).
+- Nové profily pravidiel výrobcov: JLCPCB 4–6 vrstiev, Elecrow, Eurocircuits a AISLER 4 vrstvy ENIG
+  (Nastavenie dosky → Limity výrobcu, MCP `rules_set profile`) (C-04).
 - Knižnice sa pri štarte čítajú dvakrát rýchlejšie (súbor knižnice sa už neprechádza zvlášť pre puzdrá
   a zvlášť pre značky): balík Würth za 1,1 s namiesto 2,3 s (K-07, časť).
 - Kontrola kolízií v 3D berie dosku jej skutočným obrysom a výrezmi: diel vo výreze dosky tvaru L alebo
