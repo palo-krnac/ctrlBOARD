@@ -33,6 +33,8 @@ public:
     // Every sheet of the schematic and then the board, one page each, as a PDF file.
     // Puts the window where and as large as it was when the program was last closed.
     void restoreWindow();
+    // The window of a drawing or a text of the board itself: a new one, or the one with this index.
+    void editBoardDrawing(int index = -1);
     void setUnits(const QString& units);
     QString units() const { return m_units; }
     QLabel* positionLabel() const { return m_position; }
