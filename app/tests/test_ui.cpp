@@ -1415,6 +1415,25 @@ private slots:
         QVERIFY(back.schematic.symbols[0].valueUpright);
     }
 
+    void theCursorPlaceIsShownInTheChosenUnit() {
+        MainWindow window;
+        window.setUnits("mm");
+        auto* view = window.findChild<BoardView*>();
+        QVERIFY(view);
+        emit view->cursorMoved(25.4, 2.54);
+        QCOMPARE(window.positionLabel()->text(), QString("X 25.40  Y 2.54 mm"));
+        window.setUnits("mil");
+        emit view->cursorMoved(25.4, 2.54);
+        QCOMPARE(window.positionLabel()->text(), QString("X 1000.0  Y 100.0 mil"));
+        window.setUnits("in");
+        emit view->cursorMoved(25.4, 2.54);
+        QCOMPARE(window.positionLabel()->text(), QString("X 1.0000  Y 0.1000 in"));
+        auto* menu = window.findChild<QMenu*>("unitsMenu");
+        QVERIFY(menu);
+        QVERIFY(menu->actions()[2]->isChecked());
+        window.setUnits("mm");
+    }
+
     void theBoardHasItsToolsDownTheLeftSide() {
         MainWindow window;
         auto* bar = window.findChild<QToolBar*>(QStringLiteral("boardTools"));

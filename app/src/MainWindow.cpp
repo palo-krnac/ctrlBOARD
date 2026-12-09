@@ -162,7 +162,7 @@ MainWindow::MainWindow() {
     statusBar()->addPermanentWidget(m_position);
 
     connect(m_view, &BoardView::cursorMoved, this, [this](double x, double y) {
-        m_position->setText(QStringLiteral("X %1  Y %2 mm").arg(x, 0, 'f', 2).arg(y, 0, 'f', 2));
+        m_position->setText(positionText(x, y));
     });
     connect(m_view, &BoardView::hint, this, [this](const QString& text) { statusBar()->showMessage(text); });
     connect(m_view, &BoardView::selectionChanged, this, &MainWindow::refreshProperties);
@@ -204,7 +204,7 @@ MainWindow::MainWindow() {
     showTool();
     connect(m_schematic, &SchematicView::hint, this, [this](const QString& text) { statusBar()->showMessage(text); });
     connect(m_schematic, &SchematicView::cursorMoved, this, [this](double x, double y) {
-        m_position->setText(QStringLiteral("X %1  Y %2 mm").arg(x, 0, 'f', 2).arg(y, 0, 'f', 2));
+        m_position->setText(positionText(x, y));
     });
     connect(m_schematic, &SchematicView::labelRequested, this, &MainWindow::askLabel);
     connect(m_schematic, &SchematicView::textRequested, this, &MainWindow::askText);
@@ -279,6 +279,24 @@ void MainWindow::editSettings() {
         dialog.settings().save();
         applySettings();
     }
+}
+
+void MainWindow::setUnits(const QString& units) {
+    m_units = units == QLatin1String("mil") || units == QLatin1String("in") ? units : QStringLiteral("mm");
+    QSettings().setValue(QStringLiteral("units"), m_units);
+    if (auto* menu = findChild<QMenu*>(QStringLiteral("unitsMenu"))) {
+        for (QAction* action : menu->actions()) action->setChecked(action->data().toString() == m_units);
+    }
+}
+
+QString MainWindow::positionText(double xMm, double yMm) const {
+    if (m_units == QLatin1String("mil")) {
+        return QStringLiteral("X %1  Y %2 mil").arg(xMm / 0.0254, 0, 'f', 1).arg(yMm / 0.0254, 0, 'f', 1);
+    }
+    if (m_units == QLatin1String("in")) {
+        return QStringLiteral("X %1  Y %2 in").arg(xMm / 25.4, 0, 'f', 4).arg(yMm / 25.4, 0, 'f', 4);
+    }
+    return QStringLiteral("X %1  Y %2 mm").arg(xMm, 0, 'f', 2).arg(yMm, 0, 'f', 2);
 }
 
 void MainWindow::editAppearance() {
@@ -793,6 +811,22 @@ void MainWindow::buildActions() {
         showPage(m_boardPage);
         m_view->set3d(false);
     });
+    // The unit of the lengths shown at the cursor.
+    {
+        m_units = QSettings().value(QStringLiteral("units"), QStringLiteral("mm")).toString();
+        QMenu* units = view->addMenu(tr("Units"));
+        units->setObjectName(QStringLiteral("unitsMenu"));
+        auto* choices = new QActionGroup(units);
+        const std::pair<const char*, QString> offered[] = {{"mm", tr("Millimetres")}, {"mil", tr("Mils (thousandths of an inch)")}, {"in", tr("Inches")}};
+        for (const auto& [id, name] : offered) {
+            QAction* action = units->addAction(name);
+            action->setCheckable(true);
+            action->setData(QString::fromLatin1(id));
+            action->setChecked(m_units == QLatin1String(id));
+            choices->addAction(action);
+            connect(action, &QAction::triggered, this, [this, action] { setUnits(action->data().toString()); });
+        }
+    }
     // The grid of the board: its step, as KiCad offers them, and whether it is drawn.
     {
         QSettings settings;
