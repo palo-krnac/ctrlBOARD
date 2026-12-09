@@ -86,6 +86,11 @@ double placementRotation(const core::Board& board, const core::Footprint& footpr
 std::string ipcD356(const core::Board& board);
 
 // The files packed into one ZIP archive (stored, not squeezed), ready to send to the factory.
+// The board for a mechanical CAD program, as DXF (R12, millimetres): the outline and the cut-outs on
+// layer Edge.Cuts, every drilled hole as a circle on layer Drill, and what is drawn on the silkscreen,
+// fabrication, courtyard and drawing layers - of the footprints and of the board - on layers of those names.
+std::string boardDxf(const core::Board& board);
+
 std::string zipArchive(const std::map<std::string, std::string>& files);
 
 // The schematic as a SPICE netlist (for ngspice, LTspice and the like). The first letter of a

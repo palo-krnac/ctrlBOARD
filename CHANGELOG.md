@@ -4,6 +4,9 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ## Nevydané
 
+- Export DXF pre strojársky CAD (Súbor → Export DXF, MCP `export_dxf`): obrys a výrezy dosky, všetky
+  vŕtané otvory ako kružnice a kresby potlače, výrobnej vrstvy a obrysov súčiastok, každé na svojej vrstve,
+  v milimetroch (V-07, časť).
 - Text na doske a v púzdre môže začínať alebo končiť na svojom mieste (zarovnanie vľavo/vpravo) a byť
   písaný zrkadlovo; import KiCadu to preberá z `justify left/right/mirror` (I-03, časť).
 - Krabička má vlastné okno vlastností (vybrať a stlačiť E): veko a tabuľka otvorov – stena alebo veko,
