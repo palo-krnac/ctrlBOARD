@@ -1,5 +1,7 @@
 #include "Properties.h"
 
+#include "LengthBox.h"
+
 #include <QCheckBox>
 #include <QComboBox>
 #include <QCoreApplication>
@@ -55,12 +57,10 @@ struct Window {
 };
 
 QDoubleSpinBox* length(QWidget* parent, const char* name, Coord value, double low = -2000, double high = 2000) {
-    auto* box = new QDoubleSpinBox(parent);
+    auto* box = new LengthBox(parent);  // shown in the units of View -> Units, read in millimetres
     box->setObjectName(QString::fromLatin1(name));
     box->setRange(low, high);
-    box->setDecimals(3);
     box->setSingleStep(1.27);
-    box->setSuffix(QStringLiteral(" mm"));
     box->setValue(toMm(value));
     return box;
 }

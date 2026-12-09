@@ -11,6 +11,7 @@ add_library(ctrlboard_ui STATIC
   src/SchematicView.cpp
   src/BoardSetup.h
   src/BoardSetup.cpp
+  src/LengthBox.cpp
   src/FrameEditor.h
   src/FrameEditor.cpp
   src/LibraryEditor.h

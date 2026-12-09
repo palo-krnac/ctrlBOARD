@@ -1,4 +1,5 @@
 #include "BoardSetup.h"
+#include "LengthBox.h"
 
 #include <QComboBox>
 #include <QDialogButtonBox>
@@ -51,12 +52,10 @@ BoardSetup::BoardSetup(const Board& board, QWidget* parent) : QDialog(parent), m
         return new QFormLayout(box);
     };
     const auto row = [&](QFormLayout* form, const QString& label, const char* name, Coord value, double low) {
-        auto* box = new QDoubleSpinBox(rulesPage);
+        auto* box = new LengthBox(rulesPage);  // shown in the units of View -> Units, read in millimetres
         box->setObjectName(QString::fromLatin1(name));
-        box->setDecimals(3);
         box->setRange(low, 20);
         box->setSingleStep(0.05);
-        box->setSuffix(QStringLiteral(" mm"));
         box->setValue(toMm(value));
         form->addRow(label, box);
     };

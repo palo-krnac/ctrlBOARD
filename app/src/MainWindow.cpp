@@ -1,4 +1,5 @@
 #include "MainWindow.h"
+#include "LengthBox.h"
 
 #include "ctrlboard/core/SchEdit.h"
 
@@ -306,6 +307,7 @@ void MainWindow::editSettings(int chapter) {
 void MainWindow::setUnits(const QString& units) {
     m_units = units == QLatin1String("mil") || units == QLatin1String("in") ? units : QStringLiteral("mm");
     QSettings().setValue(QStringLiteral("units"), m_units);
+    LengthBox::setUnits(m_units);
     if (auto* menu = findChild<QMenu*>(QStringLiteral("unitsMenu"))) {
         for (QAction* action : menu->actions()) action->setChecked(action->data().toString() == m_units);
     }
@@ -868,6 +870,7 @@ void MainWindow::buildActions() {
     // The unit of the lengths shown at the cursor.
     {
         m_units = QSettings().value(QStringLiteral("units"), QStringLiteral("mm")).toString();
+        LengthBox::setUnits(m_units);
         QMenu* units = view->addMenu(tr("Units"));
         units->setObjectName(QStringLiteral("unitsMenu"));
         auto* choices = new QActionGroup(units);
