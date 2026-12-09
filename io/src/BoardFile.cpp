@@ -718,6 +718,7 @@ std::string writeBoard(const Board& board) {
                   {"hole_to_hole", board.rules.holeToHole}, {"silk_clearance", board.rules.silkClearance},
                   {"courtyard_clearance", board.rules.courtyardClearance},
                   {"diff_pair_skew", board.rules.diffPairSkew}};
+    if (!board.rules.viasCovered) j["rules"]["vias_covered"] = false;
     if (!board.rules.classes.empty()) {
         json classes = json::array();
         for (const NetClass& netClass : board.rules.classes) {
@@ -778,6 +779,7 @@ std::string writeBoard(const Board& board) {
     if (!board.drawings.empty()) {
         j["drawings"] = graphicsJson(board.drawings);
     }
+    if (board.teardrops) j["teardrops"] = true;
     if (!board.variants.empty()) {
         j["variants"] = json::array();
         for (const Board::Variant& variant : board.variants) {
@@ -857,6 +859,7 @@ Board readBoard(const std::string& text) {
             rules.silkClearance = r.value("silk_clearance", rules.silkClearance);
             rules.courtyardClearance = r.value("courtyard_clearance", rules.courtyardClearance);
             rules.diffPairSkew = r.value("diff_pair_skew", rules.diffPairSkew);
+            rules.viasCovered = r.value("vias_covered", true);
             for (const json& entry : r.value("classes", json::array())) {
                 NetClass netClass;
                 netClass.name = entry.value("name", "");
@@ -919,6 +922,7 @@ Board readBoard(const std::string& text) {
         if (j.contains("drawings")) {
             board.drawings = graphicsFrom(j["drawings"]);
         }
+        board.teardrops = j.value("teardrops", false);
         for (const json& entry : j.value("variants", json::array())) {
             Board::Variant variant;
             variant.name = entry.value("name", "");

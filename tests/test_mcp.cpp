@@ -833,9 +833,21 @@ TEST_CASE("Thermal reliefs, keepout areas and teardrops are set through the serv
     REQUIRE(reported);
     REQUIRE(call(server, "keepout_remove", {{"index", 0}}).empty());
 
+    // A thin track out of the pad R1.2 gets a teardrop there.
+    call(server, "unroute");
+    call(server, "track_add", {{"net", "SIG"}, {"layer", "F.Cu"}, {"points", {{5.8, 5}, {15, 5}}}, {"width", 0.2}});
     const json drops = call(server, "teardrops_add", json::object());
-    REQUIRE(drops["track_ends"].get<int>() >= 0);
-    REQUIRE(call(server, "teardrops_remove", json::object())["removed"].get<int>() >= 0);
+    REQUIRE(drops["track_ends"].get<int>() == 1);
+    const std::size_t withDrops = drops["tracks"].get<std::size_t>();
+    REQUIRE(withDrops > 1);
+    // From now on the teardrops follow the tracks: taken away with them, and back with a new track.
+    call(server, "unroute");
+    REQUIRE(call(server, "board_info")["tracks"] == 0);
+    call(server, "track_add", {{"net", "SIG"}, {"layer", "F.Cu"}, {"points", {{5.8, 5}, {15, 5}}}, {"width", 0.2}});
+    REQUIRE(call(server, "board_info")["tracks"] == withDrops);
+    REQUIRE(call(server, "teardrops_remove", json::object())["removed"].get<int>() >= 1);
+    call(server, "track_add", {{"net", "SIG"}, {"layer", "F.Cu"}, {"points", {{15, 5}, {15, 8}}}, {"width", 0.2}});
+    REQUIRE(call(server, "board_info")["tracks"] == 2);
 }
 
 TEST_CASE("Pin types are given to symbol_define and parts are numbered through the server") {

@@ -173,6 +173,8 @@ struct Rules {
     Coord courtyardClearance = 0;         // room between the courtyards of two parts
     // By how much the two nets of a differential pair may differ in length; 0 = not checked.
     Coord diffPairSkew = fromMm(0.5);
+    // Vias are covered by the solder mask (tented). When false, the mask is opened over every via.
+    bool viasCovered = true;
     std::vector<NetClass> classes;
     // Findings whose weight differs from the usual one, by the type of finding.
     std::map<std::string, Severity> severity;
@@ -210,6 +212,8 @@ public:
         bool operator==(const Variant&) const = default;
     };
     std::vector<Variant> variants;
+    // The board has teardrops and keeps them: they are laid anew whenever tracks, vias or parts change.
+    bool teardrops = false;
     int findVariant(const std::string& variantName) const;
     // The board as it is built in the variant: its bill of materials and placement files are those
     // of the variant. An unknown name gives the board as it is.

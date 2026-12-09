@@ -240,6 +240,36 @@ std::shared_ptr<const Mesh3> Session::findModel(const std::string& name) const {
     return nullptr;
 }
 
+void Session::refreshTeardrops() {
+    if (!board.teardrops) {
+        teardropsFor = 0;
+        return;
+    }
+    // A number that changes when anything a teardrop depends on changes.
+    std::size_t seen = 1469598103934665603ull;
+    const auto mix = [&](std::int64_t value) { seen = (seen ^ static_cast<std::size_t>(value)) * 1099511628211ull; };
+    for (const Track& track : board.tracks) {
+        if (track.teardrop) continue;
+        for (std::int64_t value : {track.a.x, track.a.y, track.b.x, track.b.y, track.width, static_cast<Coord>(track.layer), static_cast<Coord>(track.net)}) mix(value);
+    }
+    for (const Via& via : board.vias) {
+        for (std::int64_t value : {via.position.x, via.position.y, via.diameter, static_cast<Coord>(via.net)}) mix(value);
+    }
+    for (const Footprint& footprint : board.footprints) {
+        for (std::int64_t value : {footprint.position.x, footprint.position.y, static_cast<Coord>(std::llround(footprint.rotation * 1000)),
+                                   static_cast<Coord>(footprint.side == Side::Front), static_cast<Coord>(footprint.pads.size())}) mix(value);
+    }
+    mix(board.rules.clearance);
+    if (seen == teardropsFor) {
+        return;
+    }
+    teardropsFor = seen;
+    addTeardrops(board);
+    if (!board.zones.empty()) {
+        fillZones(board);
+    }
+}
+
 void Session::resolveModels() {
     for (Footprint& footprint : board.footprints) {
         if (!footprint.model && !footprint.modelName.empty()) {
@@ -561,7 +591,7 @@ struct Server::Impl {
                       {"min_via_diameter", toMm(r.minViaDiameter)}, {"min_annular_ring", toMm(r.minAnnularRing)},
                       {"min_hole", toMm(r.minHole)}, {"hole_to_hole", toMm(r.holeToHole)},
                       {"silk_clearance", toMm(r.silkClearance)}, {"courtyard_clearance", toMm(r.courtyardClearance)},
-                      {"diff_pair_skew", toMm(r.diffPairSkew)}};
+                      {"diff_pair_skew", toMm(r.diffPairSkew)}, {"vias_covered", r.viasCovered}};
         json classes = json::array();
         for (const NetClass& netClass : r.classes) {
             json entry = {{"name", netClass.name}, {"nets", netClass.patterns}};
@@ -676,6 +706,7 @@ struct Server::Impl {
              {"silk_clearance", num("Smallest gap between silkscreen and a pad of another part")},
              {"courtyard_clearance", num("Room between the courtyards of two parts; 0 = they may touch")},
              {"diff_pair_skew", num("By how much the two nets of a differential pair may differ in length; 0 = not checked")},
+             {"vias_covered", boolean("Vias are covered by the solder mask (default). False opens the mask over every via.")},
              {"checks", {{"type", "object"}, {"description", "Kind of finding to error, warning or ignore, for example {\"silk_over_pad\": \"ignore\"}"}}}},
             {}, true, [this](const json& args) {
                 Rules r = board.rules;
@@ -704,6 +735,7 @@ struct Server::Impl {
                 set("silk_clearance", r.silkClearance, true);
                 set("courtyard_clearance", r.courtyardClearance, true);
                 set("diff_pair_skew", r.diffPairSkew, true);
+                if (args.contains("vias_covered") && args["vias_covered"].is_boolean()) r.viasCovered = args["vias_covered"].get<bool>();
                 if (r.viaDrill >= r.viaDiameter) {
                     throw ToolError("The via drill must be smaller than the via diameter");
                 }
@@ -1474,13 +1506,15 @@ struct Server::Impl {
             }});
 
         add("teardrops_add", {"Widen the copper where tracks end in pads and vias, so that a drill a little off does not cut "
-                              "a track from its pad. Lays short extra tracks; run it again after the tracks have changed.",
+                              "a track from its pad. Lays short extra tracks; from then on they are laid anew whenever tracks, vias or parts change, until teardrops_remove.",
             {}, {}, true, [this](const json&) {
                 const int ends = addTeardrops(board);
+                board.teardrops = true;  // and they follow the tracks from now on
                 return json{{"track_ends", ends}, {"tracks", board.tracks.size()}};
             }});
 
         add("teardrops_remove", {"Take the teardrops out again.", {}, {}, true, [this](const json&) {
+                board.teardrops = false;
                 return json{{"removed", removeTeardrops(board)}};
             }});
 
