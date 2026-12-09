@@ -64,7 +64,9 @@ private:
 };
 
 QStringList padTypes() { return {LibraryEditor::tr("SMD"), LibraryEditor::tr("Through hole"), LibraryEditor::tr("Hole without copper")}; }
-QStringList padShapes() { return {LibraryEditor::tr("Rectangle"), LibraryEditor::tr("Circle"), LibraryEditor::tr("Oval"), LibraryEditor::tr("Rounded rectangle")}; }
+QStringList padShapes() {
+    return {LibraryEditor::tr("Rectangle"), LibraryEditor::tr("Circle"), LibraryEditor::tr("Oval"), LibraryEditor::tr("Rounded rectangle"), LibraryEditor::tr("Polygon")};
+}
 QStringList directions() { return {LibraryEditor::tr("Body to the right"), LibraryEditor::tr("Body above"), LibraryEditor::tr("Body to the left"), LibraryEditor::tr("Body below")}; }
 QStringList graphicKinds() { return {LibraryEditor::tr("Line"), LibraryEditor::tr("Rectangle"), LibraryEditor::tr("Circle"), LibraryEditor::tr("Arc")}; }
 // The drawing layers of a footprint, front and back: "F.SilkS", "B.SilkS", "F.Fab"...
@@ -720,7 +722,7 @@ void LibraryEditor::fillRows() {
             const Pad& pad = m_footprint.pads[row];
             put(row, 0, QString::fromStdString(pad.name));
             put(row, 1, padTypes()[static_cast<int>(pad.type)]);
-            put(row, 2, padShapes()[pad.shape == PadShape::Rect ? 0 : pad.shape == PadShape::Circle ? 1 : pad.shape == PadShape::Oval ? 2 : 3]);
+            put(row, 2, padShapes()[pad.shape == PadShape::Rect ? 0 : pad.shape == PadShape::Circle ? 1 : pad.shape == PadShape::Oval ? 2 : pad.shape == PadShape::RoundRect ? 3 : 4]);
             put(row, 3, mmText(pad.offset.x));
             put(row, 4, mmText(pad.offset.y));
             put(row, 5, mmText(pad.width));
@@ -828,7 +830,12 @@ void LibraryEditor::readTables() {
             pad.name = cell(m_rows, row, 0).toStdString();
             pad.type = static_cast<PadType>(choice(m_rows, row, 1, padTypes()));
             const int shape = choice(m_rows, row, 2, padShapes());
-            pad.shape = shape == 0 ? PadShape::Rect : shape == 1 ? PadShape::Circle : shape == 2 ? PadShape::Oval : PadShape::RoundRect;
+            pad.shape = shape == 0 ? PadShape::Rect : shape == 1 ? PadShape::Circle : shape == 2 ? PadShape::Oval : shape == 3 ? PadShape::RoundRect : PadShape::Polygon;
+            // A polygon keeps the corners it has; one chosen anew starts as the rectangle with its corners cut.
+            if (pad.shape == PadShape::Polygon && pad.outline.size() < 3) {
+                const Coord w = std::max<Coord>(mmValue(m_rows, row, 5), 1000) / 2, h = std::max<Coord>(mmValue(m_rows, row, 6), 1000) / 2, cut = std::min(w, h) / 2;
+                pad.outline = {{-w + cut, -h}, {w - cut, -h}, {w, -h + cut}, {w, h - cut}, {w - cut, h}, {-w + cut, h}, {-w, h - cut}, {-w, -h + cut}};
+            }
             // The corners of a rounded rectangle: a quarter of the short side unless the table says otherwise.
             const QString corners = cell(m_rows, row, 9).replace(',', '.').trimmed();
             pad.cornerRatio = corners.isEmpty() ? 0.25 : std::clamp(corners.toDouble() / 100.0, 0.0, 0.5);
@@ -1552,7 +1559,14 @@ void PartCanvas::paintEvent(QPaintEvent*) {
         const Shape shape = padShape(m_footprint, pad);
         const QColor colour = Appearance::colour(pad.type == PadType::Smd ? style.front : style.throughPad);
         if (pad.type != PadType::Mechanical) {
-            if (shape.kind == Shape::Kind::Rect && shape.r > 0) {
+            if (shape.kind == Shape::Kind::Polygon) {
+                QPolygonF outline;
+                for (Vec2 p : shape.points) outline << QPointF(p.x / 1e6, p.y / 1e6);
+                painter.setPen(Qt::NoPen);
+                painter.setBrush(colour);
+                painter.drawPolygon(outline);
+                painter.setBrush(Qt::NoBrush);
+            } else if (shape.kind == Shape::Kind::Rect && shape.r > 0) {
                 painter.setPen(Qt::NoPen);
                 painter.setBrush(colour);
                 painter.drawRoundedRect(QRectF(QPointF(shape.a.x / 1e6, shape.a.y / 1e6), QPointF(shape.b.x / 1e6, shape.b.y / 1e6)).normalized(), shape.r / 1e6, shape.r / 1e6);

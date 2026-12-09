@@ -19,25 +19,56 @@ TEST_CASE("Pads follow the position, rotation and side of their footprint") {
     const Shape turned = padShape(part, part.pads[0]);
     REQUIRE(turned.max().x - turned.min().x == fromMm(0.9));
 
-    // Turned by 30 degrees a long pad is a stadium along its long side: it holds every corner of the
-    // pad and is far narrower than the circle around it.
+    // Turned by 30 degrees a rectangle is the polygon of its corners: exact. With round corners it is a
+    // stadium along its long side, which holds every corner and is far narrower than the circle around it.
     {
         Footprint slanted = test::chip("R9", 0, 0);
         slanted.pads[0].width = fromMm(3);
         slanted.pads[0].height = fromMm(0.6);
         slanted.pads[0].offset = {};
         slanted.rotation = 30;
+        const double c = std::cos(30 * 3.14159265358979323846 / 180), s30 = std::sin(30 * 3.14159265358979323846 / 180);
+        const Shape exact = padShape(slanted, slanted.pads[0]);
+        REQUIRE(exact.kind == Shape::Kind::Polygon);
+        REQUIRE(distance(Vec2{0, 0}, exact) == 0);
+        // 0.5 mm to the side of its middle is 0.2 mm from its edge; 1 mm past its end, 1 mm away.
+        REQUIRE(std::abs(distance(Vec2{-s30 * 0.5e6, c * 0.5e6}, exact) - 0.2e6) < 10);
+        REQUIRE(std::abs(distance(Vec2{c * 2.5e6, s30 * 2.5e6}, exact) - 1e6) < 10);
+        // Against a track that runs beside it, and one that crosses it.
+        REQUIRE(std::abs(distance(exact, Shape::capsule({-s30 * 1e6 - c * 5e6, c * 1e6 - s30 * 5e6}, {-s30 * 1e6 + c * 5e6, c * 1e6 + s30 * 5e6}, 0.1e6)) - 0.6e6) < 10);
+        REQUIRE(distance(exact, Shape::capsule({-5e6, -5e6}, {5e6, 5e6}, 0.1e6)) == 0);
+        REQUIRE(distance(exact, Shape::rect({-0.1e6, -0.1e6}, {0.1e6, 0.1e6})) == 0);  // a box inside it
+        REQUIRE(distance(exact, Shape::rect({-0.1e6, 2e6}, {0.1e6, 3e6})) > 1e6);
+
+        slanted.pads[0].shape = PadShape::RoundRect;
         const Shape cover = padShape(slanted, slanted.pads[0]);
         REQUIRE(cover.kind == Shape::Kind::Capsule);
         REQUIRE(cover.r < fromMm(0.45));
-        const double c = std::cos(30 * 3.14159265358979323846 / 180), s30 = std::sin(30 * 3.14159265358979323846 / 180);
-        for (double x : {-1.5e6, 1.5e6}) {
-            for (double y : {-0.3e6, 0.3e6}) {
-                REQUIRE(distance(Vec2{x * c - y * s30, x * s30 + y * c}, cover) < 1);
-            }
-        }
-        // 1 mm to the side of its middle is clear of it; the circle around the pad would reach there.
         REQUIRE(distance(Vec2{-s30 * 1e6, c * 1e6}, cover) > 0.5e6);
+
+        // A pad with cut corners keeps its outline: the cut corner is free, the middle of the edge is not.
+        Footprint cut = test::chip("R8", 0, 0);
+        cut.pads[0].offset = {};
+        cut.pads[0].shape = PadShape::Polygon;
+        cut.pads[0].outline = {{-fromMm(1), -fromMm(0.5)}, {fromMm(1), -fromMm(0.5)}, {fromMm(1), 0}, {fromMm(0.5), fromMm(0.5)}, {-fromMm(1), fromMm(0.5)}};
+        const Shape outline = padShape(cut, cut.pads[0]);
+        REQUIRE(outline.points.size() == 5);
+        REQUIRE(distance(Vec2{0.95e6, 0.45e6}, outline) > 0.2e6);
+        REQUIRE(distance(Vec2{0.95e6, -0.45e6}, outline) == 0);
+        // On the back the footprint is seen mirrored: the cut corner is on the left.
+        cut.side = Side::Back;
+        REQUIRE(distance(Vec2{-0.95e6, 0.45e6}, padShape(cut, cut.pads[0])) > 0.2e6);
+        REQUIRE(distance(Vec2{0.95e6, 0.45e6}, padShape(cut, cut.pads[0])) == 0);
+        // Grown by 0.1 mm every edge is 0.1 mm further out.
+        cut.side = Side::Front;
+        const std::vector<Point> grown = padCorners(cut, cut.pads[0], fromMm(0.1));
+        REQUIRE(grown[0] == Point{-fromMm(1.1), -fromMm(0.6)});
+        // A surface-mount pad on the far side of its footprint is on the other copper layer.
+        Board board;
+        board.setRectangularOutline(fromMm(20), fromMm(20));
+        REQUIRE(padLayer(board, cut, cut.pads[0]) == 0);
+        cut.pads[0].opposite = true;
+        REQUIRE(padLayer(board, cut, cut.pads[0]) == board.copperLayers - 1);
     }
 
     part.rotation = 0;

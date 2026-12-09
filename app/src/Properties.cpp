@@ -551,7 +551,7 @@ bool editFootprint(QWidget* parent, ctrlboard::mcp::Session& session, int index)
         const Pad& pad = part.pads[static_cast<std::size_t>(row)];
         pads->setItem(row, 0, fixedItem(text(pad.name)));
         pads->setItem(row, 1, fixedItem(pad.net > 0 && pad.net < static_cast<int>(board.nets.size()) ? text(board.nets[static_cast<std::size_t>(pad.net)].name) : QString()));
-        pads->setItem(row, 2, fixedItem(pad.shape == PadShape::Circle ? tr("Round") : pad.shape == PadShape::Oval ? tr("Oval") : pad.shape == PadShape::RoundRect ? tr("Rounded rectangle") : tr("Rectangle")));
+        pads->setItem(row, 2, fixedItem(pad.shape == PadShape::Circle ? tr("Round") : pad.shape == PadShape::Oval ? tr("Oval") : pad.shape == PadShape::RoundRect ? tr("Rounded rectangle") : pad.shape == PadShape::Polygon ? tr("Polygon") : tr("Rectangle")));
         pads->setItem(row, 3, fixedItem(QStringLiteral("%1 × %2 mm").arg(toMm(pad.width), 0, 'f', 3).arg(toMm(pad.height), 0, 'f', 3)));
         pads->setItem(row, 4, fixedItem(pad.drill > 0 ? QStringLiteral("%1 mm").arg(toMm(pad.drill), 0, 'f', 3) : QString()));
     }

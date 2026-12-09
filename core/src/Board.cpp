@@ -330,6 +330,51 @@ bool hasSilkReference(const Footprint& footprint) {
     return false;
 }
 
+std::vector<Point> padCorners(const Footprint& footprint, const Pad& pad, Coord grow) {
+    std::vector<Vec2> local;
+    if (pad.shape == PadShape::Polygon && pad.outline.size() >= 3) {
+        for (Point p : pad.outline) local.push_back(toVec(p));
+    } else {
+        const double w = static_cast<double>(pad.width) / 2, h = static_cast<double>(pad.height) / 2;
+        local = {{-w, -h}, {w, -h}, {w, h}, {-w, h}};
+    }
+    if (grow != 0) {
+        // Every edge moves out by `grow`; the corners go where the moved edges meet.
+        double area = 0;
+        for (std::size_t i = 0; i < local.size(); ++i) {
+            const Vec2 a = local[i], b = local[(i + 1) % local.size()];
+            area += a.x * b.y - b.x * a.y;
+        }
+        const double turn = area >= 0 ? 1.0 : -1.0;  // counter-clockwise: outside is to the right of the way
+        std::vector<Vec2> grown;
+        const std::size_t n = local.size();
+        for (std::size_t i = 0; i < n; ++i) {
+            const Vec2 before = local[(i + n - 1) % n], here = local[i], after = local[(i + 1) % n];
+            const double l1 = std::hypot(here.x - before.x, here.y - before.y), l2 = std::hypot(after.x - here.x, after.y - here.y);
+            if (l1 <= 0 || l2 <= 0) {
+                grown.push_back(here);
+                continue;
+            }
+            const Vec2 n1 = {(here.y - before.y) / l1 * turn, -(here.x - before.x) / l1 * turn};
+            const Vec2 n2 = {(after.y - here.y) / l2 * turn, -(after.x - here.x) / l2 * turn};
+            const double along = 1 + n1.x * n2.x + n1.y * n2.y;
+            const double reach = along > 0.2 ? static_cast<double>(grow) / along : static_cast<double>(grow) / 0.2;  // a sharp corner is not thrown far out
+            grown.push_back({here.x + (n1.x + n2.x) * reach, here.y + (n1.y + n2.y) * reach});
+        }
+        local = grown;
+    }
+    const Point centre = padPosition(footprint, pad);
+    const bool back = footprint.side == Side::Back;
+    const double angle = padRotation(footprint, pad) * 3.14159265358979323846 / 180.0;
+    const double c = std::cos(angle), s = std::sin(angle);
+    std::vector<Point> corners;
+    for (Vec2 p : local) {
+        const double x = back ? -p.x : p.x;  // a footprint on the back is seen mirrored left to right
+        corners.push_back({centre.x + static_cast<Coord>(std::llround(x * c - p.y * s)), centre.y + static_cast<Coord>(std::llround(x * s + p.y * c))});
+    }
+    return corners;
+}
+
 double padRotation(const Footprint& footprint, const Pad& pad) {
     const double own = footprint.side == Side::Back ? -pad.rotation : pad.rotation;
     double angle = std::fmod(footprint.rotation + own, 360.0);
@@ -343,7 +388,7 @@ int padLayer(const Board& board, const Footprint& footprint, const Pad& pad) {
     if (pad.type != PadType::Smd) {
         return -1;
     }
-    return footprint.side == Side::Front ? 0 : board.copperLayers - 1;
+    return (footprint.side == Side::Front) != pad.opposite ? 0 : board.copperLayers - 1;
 }
 
 }  // namespace ctrlboard::core
