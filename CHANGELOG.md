@@ -4,6 +4,8 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ## Nevydané
 
+- Doska → Odsunúť texty z plôšok: označenia a hodnoty na potlači, ktoré ležia cez plôšku, sa presunú na
+  najbližšie voľné miesto vedľa; MCP `silk_tidy` (D-06, časť).
 - Značka s posunom názvov vývodov 0 píše názvy vonku nad vývodmi a čísla pod nimi (ako KiCad); import
   KiCadu to preberá (S-02, časť).
 - Sprievodca puzdrami: mriežka BGA – okrúhle plôšky pomenované A1, A2… B1… (bez písmen I, O, Q, S, X, Z),

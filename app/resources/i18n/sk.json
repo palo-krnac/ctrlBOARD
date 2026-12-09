@@ -908,5 +908,7 @@
  "Grid (BGA): round pads A1, A2... of the pad width": "Mriežka (BGA): okrúhle plôšky A1, A2... so šírkou plôšky",
  "square": "štvorec",
  "Grid: pads in a row": "Mriežka: plôšok v rade",
- "Pin names start inside the body by (0 = outside, above the pins)": "Názvy vývodov začínajú vnútri tela o (0 = vonku, nad vývodmi)"
+ "Pin names start inside the body by (0 = outside, above the pins)": "Názvy vývodov začínajú vnútri tela o (0 = vonku, nad vývodmi)",
+ "Move Texts off the Pads": "Odsunúť texty z plôšok",
+ "%1 texts of the silkscreen moved off pads; %2 found no free place near.": "%1 textov potlače odsunutých z plôšok; %2 nenašlo voľné miesto nablízku."
 }

@@ -1219,6 +1219,17 @@ void MainWindow::buildActions() {
         may->setChecked(QSettings().value(QLatin1String(key), false).toBool());
         connect(may, &QAction::toggled, this, [key = QString::fromLatin1(key)](bool on) { QSettings().setValue(key, on); });
     }
+    add(board, nullptr, "", QT_TR_NOOP("Move Texts off the Pads"), {}, [this] {
+        core::Board changed = m_session.board;
+        int stuck = 0;
+        const int moved = core::tidySilkTexts(changed, &stuck);
+        if (moved > 0) {
+            m_session.checkpoint();
+            m_session.board = changed;
+            m_session.notify();
+        }
+        statusBar()->showMessage(tr("%1 texts of the silkscreen moved off pads; %2 found no free place near.").arg(moved).arg(stuck), 10000);
+    });
     add(board, bar, "binary-tree", QT_TR_NOOP("Autoroute"), QKeySequence(Qt::Key_F9), [this] { autoroute(); });
     add(board, nullptr, "", QT_TR_NOOP("Remove All Tracks"), {}, [this] { unrouteAll(); });
     add(board, bar, "check", QT_TR_NOOP("Check Rules"), QKeySequence(Qt::Key_F10), [this] {

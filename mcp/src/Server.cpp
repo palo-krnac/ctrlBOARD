@@ -1446,6 +1446,14 @@ struct Server::Impl {
                 return json{{"placed", placed.placed}, {"turned", placed.turned}, {"flipped", placed.flipped}, {"no_room", placed.noRoom}};
             }});
 
+        add("silk_tidy", {"Move the texts of the footprints on the silkscreen (reference, value) that are printed over a pad to the "
+                          "nearest clear place beside it. Texts that are clear stay where they are.",
+            {}, {}, true, [this](const json&) {
+                int stuck = 0;
+                const int moved = tidySilkTexts(board, &stuck);
+                return json{{"moved", moved}, {"no_room", stuck}};
+            }});
+
         add("footprint_group", {"Make placed footprints a group: in the window, picking one of them picks them all, so they "
                                 "are moved, turned and deleted together. With ungroup=true they are single parts again.",
             {{"references", {{"type", "array"}, {"items", {{"type", "string"}}}, {"description", "References of the footprints"}}},

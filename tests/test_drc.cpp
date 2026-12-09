@@ -5,6 +5,7 @@
 
 #include "ctrlboard/drc/Drc.h"
 #include "ctrlboard/io/BoardFile.h"
+#include "ctrlboard/core/Arrange.h"
 #include "helpers.h"
 
 using namespace ctrlboard::core;
@@ -521,4 +522,37 @@ TEST_CASE("Parts that stand in each other's room are found for showing") {
     // On the other side of the board a part is in nobody's way.
     board.footprints[1].side = core::Side::Back;
     CHECK(drc::courtyardClashes(board).empty());
+}
+
+TEST_CASE("Texts printed over pads are moved beside them") {
+    Board board;
+    board.setRectangularOutline(fromMm(30), fromMm(20));
+    board.rules.severity["silk_text_over_pad"] = Severity::Warning;
+    for (int i = 0; i < 2; ++i) {
+        Footprint part = test::chip(i ? "R2" : "R1", i ? 20 : 8, 10);
+        FootprintGraphic name;
+        name.kind = FootprintGraphic::Kind::Text;
+        name.layer = DrawLayer::Silkscreen;
+        name.text = "${REFERENCE}";
+        name.size = fromMm(1);
+        name.a = i ? Point{0, fromMm(2.5)} : Point{0, 0};  // the first right over its own pads
+        part.graphics.push_back(name);
+        board.footprints.push_back(part);
+    }
+    board.footprints[0].rotation = 90;
+    const auto over = [](const Board& b) {
+        int found = 0;
+        for (const drc::Violation& violation : drc::check(b).violations) found += violation.type == "silk_text_over_pad";
+        return found;
+    };
+    REQUIRE(over(board) > 0);
+    const Point stays = board.footprints[1].graphics.back().a;
+    int stuck = -1;
+    CHECK(ctrlboard::core::tidySilkTexts(board, &stuck) == 1);
+    CHECK(stuck == 0);
+    CHECK(over(board) == 0);
+    CHECK(board.footprints[1].graphics.back().a == stays);  // the text that was clear stayed
+    const Point now = board.footprints[0].graphics.back().a;
+    CHECK(std::hypot(static_cast<double>(now.x), static_cast<double>(now.y)) < 4e6);  // near, not across the board
+    CHECK(ctrlboard::core::tidySilkTexts(board) == 0);
 }
