@@ -43,7 +43,7 @@ Stav k 9. 12. 2026.
 | D-12 | M | Kóta na vrstve je skupina kresieb: hýbe a maže sa celá, ale nesleduje to, čo meria; pri kreslení sa nechytá na rohy plôšok a obrysu, len na mriežku. |
 | D-13 | S | Rozliata meď: hladký okraj výplne (teraz jemne zúbkovaný, skladá sa z vodorovných pásov). |
 | D-15 | M | Palce a mily: okná vlastností a pravidlá dosky ich už ukazujú; mriežka, okná kót, kresieb, rozliatej medi a editor knižnice sú stále v mm. |
-| D-16 | S | Automatické rozmiestnenie súčiastok; rozmiestnenie, ktoré necháva kanály pre spoje. |
+| D-16 | S | Automatické rozmiestnenie: kladie súčiastky od najväčšej k tomu, s čím sú spojené, s kanálom medzi nimi; neotáča ich, nepresúva na spodnú stranu, keď je horná plná (na doske PICO sa zmestilo 47 z 88), a neberie ohľad na kríženie spojov. |
 
 ## Router
 
