@@ -737,6 +737,18 @@ std::vector<SymbolDef> symbolsFromNode(const Node& root) {
         SymbolDef symbol;
         symbol.name = item.value(0);
         symbol.power = item.child("power") != nullptr;
+        // (pin_names hide), (pin_names (offset 0) hide), (pin_names (hide yes)); the same for the numbers.
+        const auto hidden = [&](const char* what) {
+            const Node* node = item.child(what);
+            if (!node) return false;
+            for (const Node& word : node->items) {
+                if (!word.isList && word.text == "hide") return true;
+                if (word.isList && word.head() == "hide" && word.value(0) != "no") return true;
+            }
+            return false;
+        };
+        symbol.hidePinNames = hidden("pin_names");
+        symbol.hidePinNumbers = hidden("pin_numbers");
         for (const Node& property : item.items) {
             if (property.head() != "property") {
                 continue;

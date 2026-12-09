@@ -61,6 +61,8 @@ struct SymbolDef {
     // A part drawn as several units (the four gates of a 7400, the two halves of a dual op-amp):
     // how many. Each is placed on its own; all carry the same reference.
     int units = 1;
+    // The names and the numbers of the pins need not be written (a resistor, a small diode).
+    bool hidePinNames = false, hidePinNumbers = false;
     std::vector<SymbolPin> pins;
     std::vector<SymbolGraphic> graphics;
 };
@@ -266,7 +268,8 @@ struct SchProblem {
     // "unconnected_pin", "duplicate_reference", "two_names", "dangling_wire",
     // "loose_label", "no_footprint", "sheet_pin_open", "sheet_pin_unused",
     // and by the types of the pins: "output_conflict" (two outputs on one net),
-    // "power_not_driven" (supply pins with nothing that supplies them),
+    // "power_not_driven" (supply pins with nothing that supplies them: no supply output, no power
+    //  symbol, and no passive part through which a supply could come),
     // "input_not_driven" (inputs with nothing that drives them),
     // "no_connect_connected" (a pin that must stay open is wired),
     // "bus_member" (a wire enters a named bus without the name of one of its nets)

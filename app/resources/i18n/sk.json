@@ -663,5 +663,18 @@
  "Print the Schematic": "Tlačiť schému",
  "Printed: %1 pages.": "Vytlačené: %1 strán.",
  "Radius / Bow": "Polomer / vzopätie",
- "Arc": "Oblúk"
+ "Arc": "Oblúk",
+ "Export SPICE Netlist...": "Exportovať netlist SPICE...",
+ "Export SPICE Netlist": "Exportovať netlist SPICE",
+ "SPICE netlist (*.cir *.net *.sp)": "Netlist SPICE (*.cir *.net *.sp)",
+ "SPICE netlist written: %1": "Netlist SPICE zapísaný: %1",
+ "Assembly Variants...": "Varianty osadenia...",
+ "Assembly Variants": "Varianty osadenia",
+ "Variant": "Variant",
+ "Placed": "Osádza sa",
+ "Value in this variant": "Hodnota v tomto variante",
+ "Fabrication Files writes a bill of materials and placement files for each variant.": "Výrobné súbory zapíšu kusovník a osadzovacie súbory pre každý variant.",
+ "Name of the variant:": "Názov variantu:",
+ "Write the names of the pins": "Písať názvy vývodov",
+ "Write the numbers of the pins": "Písať čísla vývodov"
 }

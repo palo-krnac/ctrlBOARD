@@ -287,6 +287,8 @@ json symbolDefJson(const SymbolDef& symbol) {
     if (!symbol.fields.empty()) result["fields"] = symbol.fields;
     if (symbol.power) result["power"] = true;
     if (symbol.units > 1) result["units"] = symbol.units;
+    if (symbol.hidePinNames) result["hide_pin_names"] = true;
+    if (symbol.hidePinNumbers) result["hide_pin_numbers"] = true;
     return result;
 }
 
@@ -298,6 +300,8 @@ SymbolDef symbolDefFrom(const json& j) {
     symbol.power = j.value("power", false);
     symbol.value = j.value("value", "");
     symbol.units = std::max(1, j.value("units", 1));
+    symbol.hidePinNames = j.value("hide_pin_names", false);
+    symbol.hidePinNumbers = j.value("hide_pin_numbers", false);
     if (j.contains("fields")) symbol.fields = j["fields"].get<std::map<std::string, std::string>>();
     for (const json& entry : j.value("pins", json::array())) {
         SymbolPin pin;
@@ -774,6 +778,12 @@ std::string writeBoard(const Board& board) {
     if (!board.drawings.empty()) {
         j["drawings"] = graphicsJson(board.drawings);
     }
+    if (!board.variants.empty()) {
+        j["variants"] = json::array();
+        for (const Board::Variant& variant : board.variants) {
+            j["variants"].push_back({{"name", variant.name}, {"not_placed", variant.notPlaced}, {"values", variant.values}});
+        }
+    }
     if (!board.keepouts.empty()) {
         j["keepouts"] = json::array();
         for (const Keepout& keepout : board.keepouts) {
@@ -908,6 +918,13 @@ Board readBoard(const std::string& text) {
         }
         if (j.contains("drawings")) {
             board.drawings = graphicsFrom(j["drawings"]);
+        }
+        for (const json& entry : j.value("variants", json::array())) {
+            Board::Variant variant;
+            variant.name = entry.value("name", "");
+            for (const json& reference : entry.value("not_placed", json::array())) variant.notPlaced.insert(reference.get<std::string>());
+            for (const auto& [reference, value] : entry.value("values", json::object()).items()) variant.values[reference] = value.get<std::string>();
+            if (!variant.name.empty() && board.findVariant(variant.name) < 0) board.variants.push_back(variant);
         }
         for (const json& k : j.value("keepouts", json::array())) {
             Keepout keepout;

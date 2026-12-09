@@ -4,6 +4,19 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ## Nevydané
 
+- Názvy a čísla vývodov značky sa dajú skryť (okno vlastností súčiastky → Texty); import z KiCadu preberá
+  `pin_names hide` a `pin_numbers hide`, takže odpory a kondenzátory z KiCadu už nemajú čísla vývodov (S-02, časť).
+- Názov siete: „globálny“ sa dá zvoliť už pri vkladaní (S-06).
+- Varianty osadenia (Doska → Varianty osadenia, `variant_set`, `variant_list`): pre každý variant ktoré
+  súčiastky sa neosádzajú a ktoré majú inú hodnotu. Výrobné súbory zapíšu kusovník a osadzovacie súbory
+  pre každý variant; `export_bom` a `export_placement` berú `variant` (S-18).
+- Súbor → Exportovať netlist SPICE (`export_spice`): schéma ako netlist pre ngspice alebo LTspice; hodnoty
+  sa prepíšu do zápisu SPICE (4k7 → 4.7k, 1M → 1Meg), polia `spice_model`, `spice_pins` a `spice` ho riadia.
+  Simuláciu program sám nespúšťa (S-17, prvá časť).
+- Príklady ctrl32 eval: značky majú typy vývodov (vstup, výstup, napájanie…), takže kontrola schémy ich
+  naozaj kontroluje; všetkých päť dosiek ňou prechádza bez nálezu (S-16).
+- Kontrola schémy: napájací vývod sa nehlási ako nenapájaný, keď je na jeho sieti pasívna súčiastka, cez
+  ktorú napájanie môže prísť (dióda, ferit, konektor).
 - Oblúk je vlastný prvok kresby značky aj kresby na liste (začiatok, koniec, vzopätie): import z KiCadu ho
   už nedelí na úsečky, kreslí sa ako skutočný oblúk a dá sa pridať v editore knižnice (S-15).
 - Súbor → Tlačiť schému (Ctrl+P): každý list na vlastnú stranu, čierne na bielom, tak veľký, ako strana

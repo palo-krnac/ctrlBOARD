@@ -3,6 +3,8 @@
 
 #include <cmath>
 
+#include <QInputDialog>
+#include <QTimer>
 #include <QFileInfo>
 #include <QPrinter>
 #include <QPushButton>
@@ -1813,6 +1815,45 @@ private slots:
         QVERIFY(window.session().undo());
         QCOMPARE(QString::fromStdString(schematic.labels[0].net), QString("SENSE"));
         dialog->close();
+    }
+
+    void assemblyVariantsAreEditedInTheirWindow() {
+        MainWindow window;
+        window.session().board = sample();
+        window.session().notify();
+        const std::string first = window.session().board.footprints[0].reference;
+        QAction* action = window.findChild<QAction*>("cmd:Assembly Variants...");
+        QVERIFY(action);
+        // The window waits for an answer: it is worked from a timer.
+        QTimer::singleShot(0, &window, [&] {
+            auto* dialog = window.findChild<QDialog*>("variants");
+            QVERIFY(dialog);
+            auto* table = dialog->findChild<QTableWidget*>("parts");
+            QCOMPARE(table->rowCount(), 0);
+            QTimer::singleShot(0, dialog, [dialog] {
+                for (QWidget* top : QApplication::topLevelWidgets()) {
+                    if (auto* ask = qobject_cast<QInputDialog*>(top)) {
+                        ask->setTextValue("basic");
+                        ask->accept();
+                    }
+                }
+            });
+            dialog->findChild<QPushButton*>("add")->click();
+            QCOMPARE(table->rowCount(), static_cast<int>(window.session().board.footprints.size()));
+            table->item(0, 2)->setCheckState(Qt::Unchecked);
+            table->item(1, 3)->setText("47k");
+            dialog->accept();
+        });
+        action->trigger();
+        const Board& board = window.session().board;
+        QCOMPARE(board.variants.size(), std::size_t{1});
+        QCOMPARE(QString::fromStdString(board.variants[0].name), QString("basic"));
+        QVERIFY(board.variants[0].notPlaced.count(first));
+        QCOMPARE(board.variants[0].values.size(), std::size_t{1});
+        QVERIFY(board.withVariant("basic").footprints[0].doNotPlace);
+        QVERIFY(!board.footprints[0].doNotPlace);
+        QVERIFY(window.session().undo());
+        QVERIFY(window.session().board.variants.empty());
     }
 
     void anAgentWorksOnTheOpenBoardOverHttp() {
