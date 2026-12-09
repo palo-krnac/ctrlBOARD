@@ -878,5 +878,6 @@
  "Panel of %1 boards, %2 x %3 mm, written: %4": "Panel %1 dosiek, %2 x %3 mm, zapísaný: %4",
  "Other fields (name=content; ...)": "Ďalšie polia (meno=obsah; ...)",
  "Paste opening: least area ratio": "Otvor pasty: najmenší pomer plôch",
- "Paste opening: least width over stencil thickness": "Otvor pasty: najmenšia šírka k hrúbke šablóny"
+ "Paste opening: least width over stencil thickness": "Otvor pasty: najmenšia šírka k hrúbke šablóny",
+ "This sheet already has a sheet of that name.": "Na tomto liste už je list s týmto názvom."
 }

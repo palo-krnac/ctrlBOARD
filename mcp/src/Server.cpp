@@ -2842,6 +2842,18 @@ struct Server::Impl {
                 throw ToolError("There is no sheet '" + wanted + "'. sch_info lists all sheets.");
             }});
 
+        add("sch_sheet_rename", {"Give a box of the current sheet, and the sheet it stands for, another name. Boxes that repeat it follow.",
+            {{"name", str("Name of the sheet now")}, {"new_name", str("Its new name")}},
+            {"name", "new_name"}, true, [this](const json& args) {
+                Schematic& schematic = sch();
+                for (std::size_t i = 0; i < schematic.boxes.size(); ++i) {
+                    if (schematic.boxes[i].name != text(args, "name")) continue;
+                    if (!renameSheetBox(schematic, static_cast<int>(i), text(args, "new_name"))) throw ToolError("The new name is empty or this sheet already has a sheet of that name");
+                    return json{{"name", schematic.boxes[i].name}};
+                }
+                throw ToolError("This sheet has no sheet '" + text(args, "name") + "'");
+            }});
+
         add("sch_sheet_remove", {"Remove a box from the current sheet together with the sheet it stands for and everything on it.",
             {{"name", str("Name of the sheet")}},
             {"name"}, true, [this](const json& args) {
