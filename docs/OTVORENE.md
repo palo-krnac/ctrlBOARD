@@ -39,8 +39,8 @@ Stav k 9. 12. 2026.
 | D-07 | M | Zakázaná oblasť pre súčiastky sa pri ťahaní súčiastky nezvýrazní a automatické rozmiestnenie ju nepozná (kontrola pravidiel áno); rohy sa v okne vlastností zadávajú číslami, myšou sa ťahať nedajú. |
 | D-09 | V | Skladba vrstiev (stackup), slepé, vnorené a mikro prekovy; prekov má jeden rozmer z pravidiel. |
 | D-10 | S | Oblasti s vlastnými pravidlami: autorouter a rozliata meď dodržia širší odstup oblasti, užší nevyužijú; rohy sa po nakreslení nedajú upravovať; vlastné pravidlá textom. |
-| D-11 | M | Skupiny prvkov. Zamknutý spoj sa v okne líši len farbou výberu; autorouter zamknuté spoje nikdy neodstraňoval a neodstraňuje. |
-| D-12 | M | Kóta na vrstve je kresba: nesleduje to, čo meria, a jej časti sa hýbu jednotlivo (chýbajú skupiny, D-11); pri kreslení sa nechytá na rohy plôšok a obrysu, len na mriežku. |
+| D-11 | M | Skupiny: sú pre súčiastky a pre kresby dosky; spoje, prekovy a oblasti do skupiny nejdú a skupina v skupine nie je. Zamknutý spoj sa v okne líši len farbou výberu. |
+| D-12 | M | Kóta na vrstve je skupina kresieb: hýbe a maže sa celá, ale nesleduje to, čo meria; pri kreslení sa nechytá na rohy plôšok a obrysu, len na mriežku. |
 | D-13 | S | Rozliata meď: hladký okraj výplne (teraz jemne zúbkovaný, skladá sa z vodorovných pásov). |
 | D-15 | M | Palce a mily: okná vlastností a pravidlá dosky ich už ukazujú; mriežka, okná kót, kresieb, rozliatej medi a editor knižnice sú stále v mm. |
 | D-16 | S | Automatické rozmiestnenie súčiastok; rozmiestnenie, ktoré necháva kanály pre spoje. |

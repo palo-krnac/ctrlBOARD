@@ -1358,6 +1358,19 @@ struct Server::Impl {
                 return json{{"created", references}};
             }});
 
+        add("footprint_group", {"Make placed footprints a group: in the window, picking one of them picks them all, so they "
+                                "are moved, turned and deleted together. With ungroup=true they are single parts again.",
+            {{"references", {{"type", "array"}, {"items", {{"type", "string"}}}, {"description", "References of the footprints"}}},
+             {"ungroup", boolean("Take these footprints out of their groups. Default false.")}},
+            {"references"}, true, [this](const json& args) {
+                const std::vector<int> indices = footprintIndices(args);
+                const bool apart = args.value("ungroup", false);
+                if (!apart && indices.size() < 2) throw ToolError("A group needs at least two footprints");
+                const int group = apart ? 0 : board.freeGroup();
+                for (int index : indices) board.footprints[static_cast<std::size_t>(index)].group = group;
+                return json{{"group", group}, {"footprints", indices.size()}};
+            }});
+
         add("footprint_remove", {"Remove a footprint from the board.",
             {{"reference", str("Reference of the footprint")}}, {"reference"}, true, [this](const json& args) {
                 const std::string reference = text(args, "reference");
@@ -1670,7 +1683,7 @@ struct Server::Impl {
                                                                              {fromMm(number(args, "x2")), fromMm(number(args, "y2"))},
                                                                              fromMm(number(args, "offset", 3)), layer, back, fromMm(number(args, "size", 1)));
                 if (made.empty()) throw ToolError("The two points are the same");
-                board.drawings.insert(board.drawings.end(), made.begin(), made.end());
+                board.addGroupedDrawings(made);  // moved and deleted as one in the window
                 return json{{"length", made.back().text}, {"drawings", board.drawings.size()}};
             }});
 

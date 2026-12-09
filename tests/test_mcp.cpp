@@ -198,6 +198,10 @@ TEST_CASE("Moving a part, hand-drawn copper and the outputs for manufacturing") 
     // An assembly variant: R3 is left out and has another value there; the board itself stays as it is.
     const json variant = call(server, "variant_set", {{"name", "basic"}, {"not_placed", {"R3"}}, {"values", {{"R3", "2k2"}}}});
     REQUIRE(variant["variants"] == 1);
+    // Footprints as a group, kept in the file; a dimension is a group of its drawings.
+    REQUIRE(call(server, "footprint_group", {{"references", {"R1", "R2"}}})["group"].get<int>() > 0);
+    callExpectingToolError(server, "footprint_group", {{"references", {"R1"}}});
+    REQUIRE(call(server, "footprint_group", {{"references", {"R1"}}, {"ungroup", true}})["group"] == 0);
     // A footprint from the dimensions of a package goes into the library with its drawings.
     const json package = call(server, "footprint_package", {{"name", "SOIC-8_made"}, {"pattern", "two_rows"}, {"pins", 8}, {"pitch", 1.27}, {"span", 5.4},
                                                             {"pad_length", 1.55}, {"pad_width", 0.6}, {"body_width", 3.9}, {"body_height", 4.9}});

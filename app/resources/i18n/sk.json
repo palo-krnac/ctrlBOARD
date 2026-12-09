@@ -762,5 +762,9 @@
  "Body width (X)": "Šírka tela (X)",
  "Body height (Y)": "Výška tela (Y)",
  "Pad under the body, width": "Plôška pod telom, šírka",
- "Pad under the body, height": "Plôška pod telom, výška"
+ "Pad under the body, height": "Plôška pod telom, výška",
+ "Group": "Zoskupiť",
+ "Ungroup": "Zrušiť skupinu",
+ "Select two or more footprints first (Shift adds, or draw a frame).": "Najprv vyberte dve alebo viac súčiastok (Shift pridáva, alebo nakreslite rám).",
+ "%1 footprints are a group now.": "%1 súčiastok je teraz skupina."
 }
