@@ -561,7 +561,7 @@ struct Server::Impl {
                       {"min_via_diameter", toMm(r.minViaDiameter)}, {"min_annular_ring", toMm(r.minAnnularRing)},
                       {"min_hole", toMm(r.minHole)}, {"hole_to_hole", toMm(r.holeToHole)},
                       {"silk_clearance", toMm(r.silkClearance)}, {"courtyard_clearance", toMm(r.courtyardClearance)},
-                      {"diff_pair_skew", toMm(r.diffPairSkew)}};
+                      {"diff_pair_skew", toMm(r.diffPairSkew)}, {"vias_covered", r.viasCovered}};
         json classes = json::array();
         for (const NetClass& netClass : r.classes) {
             json entry = {{"name", netClass.name}, {"nets", netClass.patterns}};
@@ -676,6 +676,7 @@ struct Server::Impl {
              {"silk_clearance", num("Smallest gap between silkscreen and a pad of another part")},
              {"courtyard_clearance", num("Room between the courtyards of two parts; 0 = they may touch")},
              {"diff_pair_skew", num("By how much the two nets of a differential pair may differ in length; 0 = not checked")},
+             {"vias_covered", boolean("Vias are covered by the solder mask (default). False opens the mask over every via.")},
              {"checks", {{"type", "object"}, {"description", "Kind of finding to error, warning or ignore, for example {\"silk_over_pad\": \"ignore\"}"}}}},
             {}, true, [this](const json& args) {
                 Rules r = board.rules;
@@ -704,6 +705,7 @@ struct Server::Impl {
                 set("silk_clearance", r.silkClearance, true);
                 set("courtyard_clearance", r.courtyardClearance, true);
                 set("diff_pair_skew", r.diffPairSkew, true);
+                if (args.contains("vias_covered") && args["vias_covered"].is_boolean()) r.viasCovered = args["vias_covered"].get<bool>();
                 if (r.viaDrill >= r.viaDiameter) {
                     throw ToolError("The via drill must be smaller than the via diameter");
                 }

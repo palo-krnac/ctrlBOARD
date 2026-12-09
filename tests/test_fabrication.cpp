@@ -3,6 +3,7 @@
 #include <map>
 #include <string>
 
+#include "ctrlboard/io/BoardFile.h"
 #include "ctrlboard/io/Fabrication.h"
 #include "ctrlboard/io/KicadImport.h"
 #include "ctrlboard/io/Outputs.h"
@@ -103,6 +104,12 @@ TEST_CASE("Fabrication files cover copper, mask, paste, outline and both kinds o
     REQUIRE(has(mask, "%TF.FilePolarity,Negative*%"));
     REQUIRE(has(mask, "R,0.900000X1.000000*%"));
     REQUIRE_FALSE(has(mask, "C,0.600000*%"));
+    // Unless the rules open the mask over the vias: then each via has an opening, 0.05 mm larger all round.
+    Board open = sample();
+    open.rules.viasCovered = false;
+    REQUIRE(has(io::fabricationFiles(open, "sample").at("sample-F_Mask.gbr"), "C,0.700000*%"));
+    REQUIRE(has(io::fabricationFiles(open, "sample").at("sample-B_Mask.gbr"), "C,0.700000*%"));
+    REQUIRE_FALSE(io::readBoard(io::writeBoard(open)).rules.viasCovered);
 
     // Paste only where surface-mount parts are: R2 alone on the back.
     REQUIRE(count(files.at("sample-B_Paste.gbr"), "D03*") == 2);

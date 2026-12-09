@@ -237,7 +237,7 @@ std::map<std::string, std::string> fabricationFiles(const Board& board, const st
         files[name + "-" + fileLayer(board.layerName(layer)) + ".gbr"] = gerber.text();
     }
 
-    // Mask and paste, front and back. Vias stay covered by the mask.
+    // Mask and paste, front and back. Vias stay covered by the mask unless the rules open them.
     for (const bool front : {true, false}) {
         const char* side = front ? "Top" : "Bot";
         Gerber mask(std::string("Soldermask,") + side, true);
@@ -253,6 +253,11 @@ std::map<std::string, std::string> fabricationFiles(const Board& board, const st
                 if (surfaceMount) {
                     paste.pad(footprint, pad, 0);
                 }
+            }
+        }
+        if (!board.rules.viasCovered) {
+            for (const Via& via : board.vias) {
+                mask.circle(via.position, via.diameter + 2 * kMaskExpansion);
             }
         }
         files[name + (front ? "-F_Mask.gbr" : "-B_Mask.gbr")] = mask.text();
