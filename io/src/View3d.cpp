@@ -21,6 +21,7 @@ constexpr std::uint32_t kMask = 0x1c6b3a;        // green solder mask
 constexpr std::uint32_t kMaskCopper = 0x2f9150;  // copper seen through the mask
 constexpr std::uint32_t kMaskPour = 0x257d44;
 constexpr std::uint32_t kLaminate = 0xc8b47c;    // the cut edge of the board
+constexpr std::uint32_t kBare = 0x8a7b4e;        // the board without mask, in the opening around a pad
 constexpr std::uint32_t kTin = 0xc9cdd2;         // pads, leads, shields
 constexpr std::uint32_t kHole = 0x0c0f14;
 constexpr std::uint32_t kDimension = 0xffd866;
@@ -439,6 +440,31 @@ Scene buildScene(const Board& board, const SceneOptions& options) {
                 case CopperItem::Kind::Via: colour = options.realistic ? kMaskCopper : colourOf(style.via), lift = 0.02; break;
                 case CopperItem::Kind::Zone: colour = options.realistic ? kMaskPour : scaled(colour, 0.72), lift = 0.006; break;
                 case CopperItem::Kind::Track: colour = options.realistic ? kMaskCopper : colour; break;
+            }
+            // The opening of the solder mask around a pad: the bare board shows in a narrow ring.
+            if (options.realistic && item.kind == CopperItem::Kind::Pad && item.index >= 0 && item.index < static_cast<int>(board.footprints.size())) {
+                const Footprint& footprint = board.footprints[static_cast<std::size_t>(item.index)];
+                if (item.padIndex >= 0 && item.padIndex < static_cast<int>(footprint.pads.size())) {
+                    const double grow = static_cast<double>(board.maskExpansionOf(footprint, footprint.pads[static_cast<std::size_t>(item.padIndex)]));
+                    if (grow > 0) {
+                        Shape opening = item.shape;
+                        if (opening.kind == Shape::Kind::Capsule) {
+                            opening.r += grow;
+                        } else if (opening.kind == Shape::Kind::Rect) {
+                            opening.a = {opening.a.x - grow, opening.a.y - grow};
+                            opening.b = {opening.b.x + grow, opening.b.y + grow};
+                            if (opening.r > 0) opening.r += grow;
+                        } else if (!opening.points.empty()) {
+                            Vec2 middle{0, 0};
+                            for (const Vec2& p : opening.points) middle.x += p.x / static_cast<double>(opening.points.size()), middle.y += p.y / static_cast<double>(opening.points.size());
+                            for (Vec2& p : opening.points) {
+                                const double away = std::hypot(p.x - middle.x, p.y - middle.y);
+                                if (away > 0) p = {p.x + (p.x - middle.x) / away * grow * 1.3, p.y + (p.y - middle.y) / away * grow * 1.3};
+                            }
+                        }
+                        build.copper(opening, side == 0 ? top + 0.016 : -0.016, kBare, id, true);
+                    }
+                }
             }
             build.copper(item.shape, side == 0 ? top + lift : -lift, colour, id, item.kind != CopperItem::Kind::Zone);
         }
