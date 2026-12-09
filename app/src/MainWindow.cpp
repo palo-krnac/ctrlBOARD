@@ -521,6 +521,53 @@ void MainWindow::buildActions() {
     file->addSeparator();
     QAction* fabrication = add(file, nullptr, "file-export", QT_TR_NOOP("Fabrication Files..."), {}, [this] { exportFabrication(); });
     add(file, nullptr, "", QT_TR_NOOP("Export PDF..."), {}, [this] { exportPdf(); });
+    add(file, nullptr, "", QT_TR_NOOP("Make a Panel..."), {}, [this] {
+        QDialog dialog(this);
+        dialog.setObjectName(QStringLiteral("panel"));
+        dialog.setWindowTitle(tr("Make a Panel"));
+        auto* form = new QFormLayout(&dialog);
+        auto* columns = new QSpinBox(&dialog);
+        auto* rows = new QSpinBox(&dialog);
+        for (QSpinBox* count : {columns, rows}) {
+            count->setRange(1, 20);
+            count->setValue(2);
+        }
+        auto* gap = lengthBox(0, 0, 50, 0.5);
+        auto* rail = lengthBox(5, 0, 50, 0.5);
+        form->addRow(tr("Boards side by side"), columns);
+        form->addRow(tr("Boards above each other"), rows);
+        form->addRow(tr("Waste strip between the boards"), gap);
+        form->addRow(tr("Strip along the bottom and the top"), rail);
+        form->addRow(new QLabel(tr("The panel is written to a file of its own and this board stays as it is.\n"
+                                   "The boards are parted along V-cuts, drawn on the layer Dwgs.User."), &dialog));
+        auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
+        form->addRow(buttons);
+        connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
+        connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+        if (dialog.exec() != QDialog::Accepted) return;
+        core::PanelOptions options;
+        options.columns = columns->value();
+        options.rows = rows->value();
+        options.gap = fromMm(gap->value());
+        options.rail = fromMm(rail->value());
+        core::Board panel;
+        const core::PanelResult made = core::makePanel(m_session.board, options, panel);
+        if (!made.done) {
+            QMessageBox::warning(this, tr("Make a Panel"), QString::fromStdString(made.reason));
+            return;
+        }
+        const QString suggested = (m_path.isEmpty() ? QString::fromStdString(m_session.board.name) : QFileInfo(m_path).completeBaseName()) +
+                                  QStringLiteral("-panel-%1x%2.ctrlboard").arg(options.columns).arg(options.rows);
+        const QString path = QFileDialog::getSaveFileName(this, tr("Make a Panel"), suggested, tr("ctrlBOARD board (*.ctrlboard)"));
+        if (path.isEmpty()) return;
+        try {
+            io::saveBoard(panel, path.toStdString());
+            statusBar()->showMessage(tr("Panel of %1 boards, %2 x %3 mm, written: %4").arg(made.boards).arg(core::toMm(made.width), 0, 'f', 2)
+                                         .arg(core::toMm(made.height), 0, 'f', 2).arg(QDir::toNativeSeparators(path)), 12000);
+        } catch (const std::exception& error) {
+            QMessageBox::warning(this, tr("Make a Panel"), QString::fromUtf8(error.what()));
+        }
+    });
     add(file, nullptr, "", QT_TR_NOOP("Export DXF..."), {}, [this] {
         const QString suggested = m_path.isEmpty() ? QString::fromStdString(m_session.board.name) : QFileInfo(m_path).completeBaseName();
         const QString path = QFileDialog::getSaveFileName(this, tr("Export DXF"), suggested + QStringLiteral(".dxf"), tr("DXF drawing (*.dxf)"));

@@ -4,6 +4,8 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ## Nevydané
 
+- Súbor → Vytvoriť panel: obdĺžniková doska sa zopakuje v stĺpcoch a riadkoch do nového súboru, s okrajovými
+  pásmi a čiarami V-cut na vrstve Dwgs.User; siete kópií dostanú za meno #2, #3…; MCP `board_panel` (V-04, časť).
 - Kreslenie na vrstvu dosky: pribudol oblúk (začiatok, koniec, bod na oblúku) a mnohouholník (klik na
   každý roh; uzavrie ho klik na prvý roh, Enter alebo dvojklik) a hrúbka čiary sa volí už pred kreslením (D-05, časť).
 - Doska → Zrovnať dĺžky sietí: skupina sietí (mená alebo vzor ako `DATA*`) sa dorovná na dĺžku najdlhšej

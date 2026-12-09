@@ -383,4 +383,138 @@ PlaceResult autoPlace(Board& board, const PlaceOptions& options) {
     return result;
 }
 
+PanelResult makePanel(const Board& board, const PanelOptions& options, Board& panel) {
+    PanelResult result;
+    if (options.columns < 1 || options.rows < 1 || options.columns * options.rows > 400 || options.gap < 0 || options.rail < 0) {
+        result.reason = "columns and rows must be 1 at least, 400 boards at most, gap and rail not negative";
+        return result;
+    }
+    if (board.outline.size() != 4) {
+        result.reason = "only a board with a rectangular outline can be parted by V-cuts";
+        return result;
+    }
+    Coord left = board.outline[0].x, right = left, bottom = board.outline[0].y, top = bottom;
+    for (Point p : board.outline) left = std::min(left, p.x), right = std::max(right, p.x), bottom = std::min(bottom, p.y), top = std::max(top, p.y);
+    for (Point p : board.outline) {
+        if ((p.x != left && p.x != right) || (p.y != bottom && p.y != top)) {
+            result.reason = "only a board with a rectangular outline can be parted by V-cuts";
+            return result;
+        }
+    }
+    const Coord w = right - left, h = top - bottom;
+    result.width = options.columns * w + (options.columns - 1) * options.gap;
+    result.height = options.rows * h + (options.rows - 1) * options.gap + 2 * options.rail;
+
+    panel = board;
+    panel.name = board.name + " panel " + std::to_string(options.columns) + "x" + std::to_string(options.rows);
+    panel.outline = {{0, 0}, {result.width, 0}, {result.width, result.height}, {0, result.height}};
+    panel.cutouts.clear();
+    panel.footprints.clear();
+    panel.tracks.clear();
+    panel.vias.clear();
+    panel.zones.clear();
+    panel.keepouts.clear();
+    panel.ruleAreas.clear();
+    panel.drawings.clear();
+    panel.parts.clear();
+    panel.dimensions.clear();
+    panel.schematic = Schematic{};
+    panel.nets.resize(1);
+
+    int copy = 0, groups = 0;
+    for (const FootprintGraphic& drawing : board.drawings) groups = std::max(groups, drawing.group);
+    for (int row = 0; row < options.rows; ++row) {
+        for (int column = 0; column < options.columns; ++column, ++copy) {
+            const Point by{column * (w + options.gap) - left, options.rail + row * (h + options.gap) - bottom};
+            const auto moved = [&](Point p) { return Point{p.x + by.x, p.y + by.y}; };
+            const auto movedAll = [&](std::vector<Point> points) {
+                for (Point& p : points) p = moved(p);
+                return points;
+            };
+            // The nets of this copy.
+            std::vector<int> netOf(board.nets.size(), 0);
+            for (std::size_t net = 1; net < board.nets.size(); ++net) {
+                Net named = board.nets[net];
+                if (copy > 0) named.name += "#" + std::to_string(copy + 1);
+                panel.nets.push_back(named);
+                netOf[net] = static_cast<int>(panel.nets.size()) - 1;
+            }
+            const auto net = [&](int old) { return old > 0 && old < static_cast<int>(netOf.size()) ? netOf[static_cast<std::size_t>(old)] : 0; };
+            for (Footprint footprint : board.footprints) {
+                footprint.position = moved(footprint.position);
+                for (Pad& pad : footprint.pads) pad.net = net(pad.net);
+                panel.footprints.push_back(std::move(footprint));
+            }
+            for (Track track : board.tracks) {
+                track.net = net(track.net);
+                track.a = moved(track.a), track.b = moved(track.b);
+                panel.tracks.push_back(track);
+            }
+            for (Via via : board.vias) {
+                via.net = net(via.net);
+                via.position = moved(via.position);
+                panel.vias.push_back(via);
+            }
+            for (Zone zone : board.zones) {
+                zone.net = net(zone.net);
+                // A pour over the whole board is a pour over this copy of it.
+                zone.outline = zone.outline.empty() ? movedAll(board.outline) : movedAll(zone.outline);
+                for (auto& [from, to] : zone.fill) from = moved(from), to = moved(to);
+                panel.zones.push_back(std::move(zone));
+            }
+            for (Keepout keepout : board.keepouts) {
+                keepout.outline = movedAll(keepout.outline);
+                panel.keepouts.push_back(std::move(keepout));
+            }
+            for (RuleArea area : board.ruleAreas) {
+                area.outline = movedAll(area.outline);
+                panel.ruleAreas.push_back(std::move(area));
+            }
+            for (const std::vector<Point>& cutout : board.cutouts) panel.cutouts.push_back(movedAll(cutout));
+            for (FootprintGraphic drawing : board.drawings) {
+                drawing.a = moved(drawing.a), drawing.b = moved(drawing.b);
+                drawing.points = movedAll(drawing.points);
+                if (drawing.group != 0) drawing.group += copy * (groups + 1);
+                panel.drawings.push_back(std::move(drawing));
+            }
+        }
+    }
+    // Where the panel is cut: a line across it at every edge of a board that is not an edge of the panel.
+    FootprintGraphic cut;
+    cut.kind = FootprintGraphic::Kind::Line;
+    cut.layer = DrawLayer::Drawings;
+    cut.width = fromMm(0.1);
+    std::set<Coord> across, along;
+    for (int row = 0; row < options.rows; ++row) {
+        across.insert(options.rail + row * (h + options.gap));
+        across.insert(options.rail + row * (h + options.gap) + h);
+    }
+    for (int column = 0; column < options.columns; ++column) {
+        along.insert(column * (w + options.gap));
+        along.insert(column * (w + options.gap) + w);
+    }
+    for (Coord y : across) {
+        if (y <= 0 || y >= result.height) continue;
+        cut.a = {0, y}, cut.b = {result.width, y};
+        panel.drawings.push_back(cut);
+    }
+    for (Coord x : along) {
+        if (x <= 0 || x >= result.width) continue;
+        cut.a = {x, 0}, cut.b = {x, result.height};
+        panel.drawings.push_back(cut);
+    }
+    if (options.rail >= fromMm(3)) {
+        FootprintGraphic note;
+        note.kind = FootprintGraphic::Kind::Text;
+        note.layer = DrawLayer::Drawings;
+        note.text = "V-CUT";
+        note.size = fromMm(1.5);
+        note.a = {result.width / 2, options.rail / 2};
+        panel.drawings.push_back(note);
+    }
+    result.boards = copy;
+    result.done = true;
+    return result;
+}
+
 } // namespace ctrlboard::core
