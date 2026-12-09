@@ -574,7 +574,7 @@ struct Server::Impl {
                 area.push_back(mmPoint(p));
             }
             keepouts.push_back({{"index", i}, {"layer", board.keepouts[i].layer < 0 ? std::string("all") : board.layerName(board.keepouts[i].layer)},
-                                {"outline", area}});
+                                {"copper", board.keepouts[i].copper}, {"parts", board.keepouts[i].parts}, {"outline", area}});
         }
         json cutouts = json::array();
         for (std::size_t i = 0; i < board.cutouts.size(); ++i) {
@@ -598,7 +598,8 @@ struct Server::Impl {
                       {"min_hole", toMm(r.minHole)}, {"hole_to_hole", toMm(r.holeToHole)},
                       {"silk_clearance", toMm(r.silkClearance)}, {"courtyard_clearance", toMm(r.courtyardClearance)},
                       {"diff_pair_skew", toMm(r.diffPairSkew)}, {"vias_covered", r.viasCovered},
-                      {"mask_expansion", toMm(r.maskExpansion)}, {"paste_shrink", toMm(r.pasteShrink)}, {"mask_bridge", toMm(r.maskBridge)}, {"excluded", r.excluded.size()}};
+                      {"mask_expansion", toMm(r.maskExpansion)}, {"paste_shrink", toMm(r.pasteShrink)}, {"mask_bridge", toMm(r.maskBridge)},
+                      {"stencil_thickness", toMm(r.stencilThickness)}, {"excluded", r.excluded.size()}};
         json classes = json::array();
         for (const NetClass& netClass : r.classes) {
             json entry = {{"name", netClass.name}, {"nets", netClass.patterns}};
@@ -718,6 +719,7 @@ struct Server::Impl {
              {"paste_shrink", num("By how much the opening in the paste stencil is smaller than the pad on every side, default 0")},
              {"mask_bridge", num("Narrowest strip of solder mask the maker leaves between two pads; 0 = not checked. Default 0.1")},
              {"profile", str("Take the limits of a board maker first: jlcpcb or pcbway. Values given beside it are set after.")},
+             {"stencil_thickness", num("Thickness of the paste stencil the paste openings are checked against; 0 = not checked. Default 0.12")},
              {"checks", {{"type", "object"}, {"description", "Kind of finding to error, warning or ignore, for example {\"silk_over_pad\": \"ignore\"}"}}}},
             {}, true, [this](const json& args) {
                 Rules r = board.rules;
@@ -752,6 +754,7 @@ struct Server::Impl {
                 set("mask_expansion", r.maskExpansion, true);
                 set("paste_shrink", r.pasteShrink, true);
                 set("mask_bridge", r.maskBridge, true);
+                set("stencil_thickness", r.stencilThickness, true);
                 if (args.contains("vias_covered") && args["vias_covered"].is_boolean()) r.viasCovered = args["vias_covered"].get<bool>();
                 if (r.viaDrill >= r.viaDiameter) {
                     throw ToolError("The via drill must be smaller than the via diameter");
@@ -954,6 +957,9 @@ struct Server::Impl {
                                                   {"shape", {{"type", "string"}, {"enum", {"rect", "circle", "oval", "roundrect", "polygon"}}}},
                                                   {"outline", {{"type", "array"}, {"description", "polygon: its corners [[x, y], ...] in mm around the middle of the pad, before it is turned; width and height become the box around them"}}},
                                                   {"corner_ratio", {{"type", "number"}, {"description", "roundrect: corner radius as a part of the shorter side, 0 to 0.5 (default 0.25)"}}},
+                                                  {"mask_expansion", num("mask opening larger than this pad by, mm (default: the rules of the board)")},
+                                                  {"paste_shrink", num("paste opening smaller than this pad by, mm (default: the rules of the board)")},
+                                                  {"no_paste", {{"type", "boolean"}, {"description", "no opening in the paste stencil: a test point, a pad soldered by hand"}}},
                                                   {"x", num("mm")}, {"y", num("mm")},
                                                   {"width", num("mm")}, {"height", num("mm")},
                                                   {"rotation", num("Degrees")},
@@ -1010,6 +1016,9 @@ struct Server::Impl {
                         pad.height = high - low;
                     }
                     pad.offset = {fromMm(number(entry, "x")), fromMm(number(entry, "y"))};
+                    if (entry.contains("mask_expansion")) pad.maskExpansion = fromMm(number(entry, "mask_expansion"));
+                    if (entry.contains("paste_shrink")) pad.pasteShrink = fromMm(number(entry, "paste_shrink"));
+                    pad.noPaste = entry.value("no_paste", false);
                     if (pad.shape != PadShape::Polygon) {
                         pad.width = length(entry, "width");
                         pad.height = length(entry, "height");
@@ -1224,6 +1233,8 @@ struct Server::Impl {
              {"side", {{"type", "string"}, {"enum", {"front", "back"}}}}, {"value", str("New value")},
              {"fields", {{"type", "object"}, {"description", "Fields to set; an empty text removes a field"}}},
              {"do_not_place", boolean("The part is not assembled")},
+             {"mask_expansion", num("Mask opening larger than the pads of this part by this much, mm; a negative number goes back to the rules of the board")},
+             {"paste_shrink", num("Paste opening smaller than the pads of this part by this much, mm; a negative number goes back to the rules of the board")},
              {"locked", boolean("A locked footprint cannot be moved, turned or flipped until it is unlocked")},
              {"model", str("STEP file of the 3D model of this part; an empty text removes the model. A part "
                            "without a model is not drawn in the 3D view and is left out of the collision check.")},
@@ -1513,9 +1524,16 @@ struct Server::Impl {
                             "and drc_check reports tracks and vias that are in it.",
             {{"outline", {{"type", "array"}, {"description", "Corners [x, y] in mm, at least three"},
                           {"items", {{"type", "array"}, {"items", {{"type", "number"}}}}}}},
-             {"layer", str("Copper layer, for example F.Cu. Leave out for every copper layer.")}},
+             {"layer", str("Copper layer, for example F.Cu. Leave out for every copper layer.")},
+             {"copper", boolean("Tracks, vias and poured copper are kept out. Default true.")},
+             {"parts", boolean("Parts are kept out: on the side of an outer layer, on both sides when no layer is given. Default false.")}},
             {"outline"}, true, [this](const json& args) {
                 Keepout keepout;
+                keepout.copper = args.value("copper", true);
+                keepout.parts = args.value("parts", false);
+                if (!keepout.copper && !keepout.parts) {
+                    throw ToolError("An area that keeps out neither copper nor parts does nothing");
+                }
                 if (args.contains("layer") && text(args, "layer") != "all") {
                     keepout.layer = layerOf(text(args, "layer"));
                 }
@@ -1858,6 +1876,28 @@ struct Server::Impl {
             {{"path", str("File to write. Leave out to get the CSV text back.")},
              {"variant", str("Assembly variant (see variant_set). Leave out for the board as it is.")}}, {}, false,
             [this](const json& args) { return deliver(args, "csv", io::bomCsv(variantBoard(args))); }});
+
+        add("placement_rotation", {"The table that turns parts in the placement file: an assembler's reel holds a part "
+                                   "differently than its footprint is drawn. Give 'footprint' and 'degrees' to set a row, "
+                                   "'remove' to drop it; without arguments the table is returned. A part's own field "
+                                   "placement_rotation is added on top.",
+            {{"footprint", str("Name of the footprint, or its beginning followed by a star, for example SOT-23*")},
+             {"degrees", num("Degrees added to the rotation of every such part, counter-clockwise")},
+             {"remove", boolean("Remove the row of this footprint")}},
+            {}, true, [this](const json& args) {
+                if (args.contains("footprint")) {
+                    const std::string key = text(args, "footprint");
+                    if (key.empty()) throw ToolError("The name of the footprint must not be empty");
+                    if (args.value("remove", false)) {
+                        if (!board.placementRotations.count(key)) throw ToolError("The table has no row for " + key);
+                        board.placementRotations.erase(key);
+                    } else {
+                        const double degrees = number(args, "degrees");
+                        board.placementRotations[key] = degrees;
+                    }
+                }
+                return json{{"rotations", board.placementRotations}};
+            }});
 
         add("variant_set", {"Make or change an assembly variant: the same board built with other parts. A variant names the "
                             "parts that are not placed in it and parts with another value. export_bom and export_placement "
@@ -2356,8 +2396,8 @@ struct Server::Impl {
                          "'replace', put another text in its place everywhere it was found (net names also in the pins of sheet boxes).",
             {{"text", str("What to look for")},
              {"replace", str("What to put in its place. Leave out to only find.")},
-             {"in", {{"type", "array"}, {"items", {{"type", "string"}, {"enum", {"references", "values", "net_names", "texts"}}}},
-                     {"description", "Where to look. Default: everywhere."}}},
+             {"in", {{"type", "array"}, {"items", {{"type", "string"}, {"enum", {"references", "values", "net_names", "texts", "fields"}}}},
+                     {"description", "Where to look. Default: references, values, net names and notes; 'fields' adds the fields of parts (mpn, manufacturer...) and their footprints."}}},
              {"match_case", boolean("Capital and small letters are told apart. Default false.")},
              {"whole", boolean("The whole text must be the same, not a part of it. Default false.")}},
             {"text"}, true, [this](const json& args) {
@@ -2365,14 +2405,15 @@ struct Server::Impl {
                 if (what.empty()) throw ToolError("'text' must not be empty");
                 SchFindOptions options;
                 if (args.contains("in") && args["in"].is_array()) {
-                    options.references = options.values = options.netNames = options.texts = false;
+                    options.references = options.values = options.netNames = options.texts = options.fields = false;
                     for (const json& where : args["in"]) {
                         const std::string name = where.is_string() ? where.get<std::string>() : std::string();
                         if (name == "references") options.references = true;
                         else if (name == "values") options.values = true;
                         else if (name == "net_names") options.netNames = true;
                         else if (name == "texts") options.texts = true;
-                        else throw ToolError("'in' holds references, values, net_names or texts");
+                        else if (name == "fields") options.fields = true;
+                        else throw ToolError("'in' holds references, values, net_names, texts or fields");
                     }
                 }
                 options.matchCase = args.value("match_case", false);
@@ -2381,7 +2422,7 @@ struct Server::Impl {
                 for (const SchFound& item : findInSchematic(board.schematic, what, options)) {
                     found.push_back({{"sheet", sheetPathName(board.schematic, item.sheet)},
                                      {"kind", item.kind == SchFound::Kind::Reference ? "reference" : item.kind == SchFound::Kind::Value ? "value"
-                                              : item.kind == SchFound::Kind::NetName ? "net_name" : "text"},
+                                              : item.kind == SchFound::Kind::NetName ? "net_name" : item.kind == SchFound::Kind::Field ? "field" : "text"},
                                      {"text", item.text}, {"at", mmPoint(item.at)}});
                 }
                 json result = {{"found", found}};
@@ -2766,13 +2807,13 @@ struct Server::Impl {
                             {"not_in_schematic", report.notInNetlist}, {"schematic_problems", problems}};
             }});
 
-        add("board_to_sch", {"Take what was changed on the board back into the schematic: values and footprints of the parts, "
+        add("board_to_sch", {"Take what was changed on the board back into the schematic: values, footprints, fields and 'do not place' of the parts, "
                              "and a reference changed on the board when the part can be told for sure. Nothing is added "
                              "to the schematic or removed from it.",
             json::object(), {}, true, [this](const json&) {
                 const io::SchematicUpdateReport report = io::updateSchematicFromBoard(board);
                 return json{{"values", report.values}, {"footprints", report.footprints}, {"references", report.references},
-                            {"not_in_schematic", report.unknown}};
+                            {"fields", report.fields}, {"not_in_schematic", report.unknown}};
             }});
 
         add("export_spice", {"The schematic as a SPICE netlist for ngspice or LTspice. The first letter of a reference says what the "
@@ -3142,6 +3183,12 @@ struct Server::Impl {
         if (args.contains("value")) footprint.value = text(args, "value");
         if (args.contains("do_not_place")) footprint.doNotPlace = args["do_not_place"].get<bool>();
         if (args.contains("locked")) footprint.locked = args["locked"].get<bool>();
+        for (const auto& [key, slot] : {std::pair<const char*, std::optional<Coord>*>{"mask_expansion", &footprint.maskExpansion}, {"paste_shrink", &footprint.pasteShrink}}) {
+            if (!args.contains(key)) continue;
+            const double value = number(args, key);
+            if (value < 0) slot->reset();
+            else *slot = fromMm(value);
+        }
         if (args.contains("fields")) {
             if (!args["fields"].is_object()) {
                 throw ParamError("'fields' must be an object of texts");

@@ -81,6 +81,7 @@ BoardSetup::BoardSetup(const Board& board, QWidget* parent) : QDialog(parent), m
     row(maker, tr("Mask opening larger than the pad by"), "mask_expansion", rules.maskExpansion, 0);
     row(maker, tr("Paste opening smaller than the pad by"), "paste_shrink", rules.pasteShrink, 0);
     row(maker, tr("Narrowest strip of solder mask"), "mask_bridge", rules.maskBridge, 0);
+    row(maker, tr("Thickness of the paste stencil"), "stencil_thickness", rules.stencilThickness, 0);
     // The limits of a board maker put into the fields above; nothing is kept until OK.
     auto* profile = new QComboBox(rulesPage);
     profile->setObjectName(QStringLiteral("profile"));
@@ -242,6 +243,7 @@ Rules BoardSetup::rules(QString* problem) const {
     rules.maskExpansion = value("mask_expansion");
     rules.pasteShrink = value("paste_shrink");
     rules.maskBridge = value("mask_bridge");
+    rules.stencilThickness = value("stencil_thickness");
     if (problem && rules.viaDrill >= rules.viaDiameter) {
         *problem = tr("The via drill must be smaller than the via diameter.");
     }

@@ -1,6 +1,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <algorithm>
+#include <filesystem>
 
 #include "ctrlboard/drc/Drc.h"
 #include "ctrlboard/io/BoardFile.h"
@@ -200,6 +201,135 @@ TEST_CASE("A strip of solder mask too thin to stay is found") {
     REQUIRE(count(drc::check(board), "mask_bridge") == 0);
 }
 
+TEST_CASE("Mask and paste openings of one part and one pad, the stencil and the bill of materials") {
+    Board board;
+    board.setRectangularOutline(fromMm(30), fromMm(20));
+    Footprint part = test::chip("U1", 10, 10);
+    part.pads[0].offset = {-fromMm(0.55), 0};
+    part.pads[1].offset = {fromMm(0.55), 0};
+    part.pads[0].width = part.pads[1].width = fromMm(0.9);
+    board.footprints = {part, test::chip("R1", 20, 10), test::chip("R2", 20, 14)};
+    test::connect(board, "A", "U1", "1");
+    test::connect(board, "B", "U1", "2");
+    board.rules.clearance = fromMm(0.1);
+    REQUIRE(count(drc::check(board), "mask_bridge") == 0);
+
+    // The part's own opening is larger than the board's: the strip between its pads gets too thin.
+    board.footprints[0].maskExpansion = fromMm(0.075);
+    REQUIRE(board.maskExpansionOf(board.footprints[0], board.footprints[0].pads[0]) == fromMm(0.075));
+    REQUIRE(board.maskExpansionOf(board.footprints[1], board.footprints[1].pads[0]) == fromMm(0.05));
+    REQUIRE(count(drc::check(board), "mask_bridge") == 1);
+    // One pad says otherwise: with no expansion on it the strip is 0.125 mm again.
+    board.footprints[0].pads[0].maskExpansion = 0;
+    REQUIRE(count(drc::check(board), "mask_bridge") == 0);
+
+    // Paste: the pad's value before the footprint's before the board's; a pad may have none.
+    board.rules.pasteShrink = fromMm(0.02);
+    board.footprints[0].pasteShrink = fromMm(0.05);
+    board.footprints[0].pads[1].pasteShrink = fromMm(0.1);
+    REQUIRE(board.pasteShrinkOf(board.footprints[0], board.footprints[0].pads[0]) == fromMm(0.05));
+    REQUIRE(board.pasteShrinkOf(board.footprints[0], board.footprints[0].pads[1]) == fromMm(0.1));
+    REQUIRE(board.pasteShrinkOf(board.footprints[1], board.footprints[1].pads[0]) == fromMm(0.02));
+    REQUIRE(board.hasPaste(board.footprints[0], board.footprints[0].pads[0]));
+    board.footprints[0].pads[0].noPaste = true;
+    REQUIRE_FALSE(board.hasPaste(board.footprints[0], board.footprints[0].pads[0]));
+
+    // All of it comes back from the file.
+    const std::string path = (std::filesystem::temp_directory_path() / "ctrlboard-openings.ctrlboard").string();
+    io::saveBoard(board, path);
+    const Board read = io::loadBoard(path);
+    REQUIRE(read.footprints[0].maskExpansion == board.footprints[0].maskExpansion);
+    REQUIRE(read.footprints[0].pasteShrink == board.footprints[0].pasteShrink);
+    REQUIRE(read.footprints[0].pads[0].maskExpansion == Coord{0});
+    REQUIRE(read.footprints[0].pads[0].noPaste);
+    REQUIRE(read.footprints[0].pads[1].pasteShrink == fromMm(0.1));
+    REQUIRE_FALSE(read.footprints[1].maskExpansion.has_value());
+
+    // The stencil: an opening 0.2 x 0.2 mm in a stencil 0.12 mm thick has the area ratio 0.42.
+    REQUIRE(count(drc::check(board), "paste_ratio") == 0);
+    board.footprints[1].pads[0].width = board.footprints[1].pads[0].height = fromMm(0.24);
+    REQUIRE(count(drc::check(board), "paste_ratio") == 1);
+    board.rules.stencilThickness = fromMm(0.08);  // a thinner stencil lets it go: 0.2 / (4 * 0.08) = 0.63, still short
+    REQUIRE(count(drc::check(board), "paste_ratio") == 1);
+    board.rules.stencilThickness = fromMm(0.07);  // 0.71
+    REQUIRE(count(drc::check(board), "paste_ratio") == 0);
+    board.rules.stencilThickness = 0;
+    REQUIRE(count(drc::check(board), "paste_ratio") == 0);
+
+    // The bill of materials: one part number at two different parts is a mistake in one of them.
+    board.footprints[1].value = "10k";
+    board.footprints[2].value = "10k";
+    board.footprints[1].fields["mpn"] = board.footprints[2].fields["mpn"] = "RC0402FR-0710KL";
+    REQUIRE(count(drc::check(board), "mpn_conflict") == 0);
+    board.footprints[2].value = "22k";
+    REQUIRE(count(drc::check(board), "mpn_conflict") == 1);
+    // Who makes it and where it is bought are asked only when the rules say so.
+    REQUIRE(count(drc::check(board), "missing_manufacturer") == 0);
+    board.rules.severity["missing_manufacturer"] = Severity::Warning;
+    board.rules.severity["missing_supplier"] = Severity::Warning;
+    REQUIRE(count(drc::check(board), "missing_manufacturer") == 3);
+    board.footprints[1].fields["manufacturer"] = "Yageo";
+    board.footprints[1].fields["supplier_pn"] = "C25744";
+    REQUIRE(count(drc::check(board), "missing_manufacturer") == 2);
+    REQUIRE(count(drc::check(board), "missing_supplier") == 2);
+}
+
+TEST_CASE("An area where parts are not allowed") {
+    Board board;
+    board.setRectangularOutline(fromMm(30), fromMm(20));
+    board.footprints = {test::chip("R1", 10, 10)};
+    Keepout area;
+    area.outline = {{fromMm(9), fromMm(9)}, {fromMm(20), fromMm(9)}, {fromMm(20), fromMm(15)}, {fromMm(9), fromMm(15)}};
+    board.keepouts = {area};
+    REQUIRE(count(drc::check(board), "keepout_part") == 0);  // an area for copper only
+    board.keepouts[0].parts = true;
+    board.keepouts[0].copper = false;
+    REQUIRE(count(drc::check(board), "keepout_part") == 1);
+    board.footprints[0].position.x = fromMm(4);  // out of it
+    REQUIRE(count(drc::check(board), "keepout_part") == 0);
+    board.footprints[0].position.x = fromMm(10);
+    board.keepouts[0].layer = board.copperLayers - 1;  // the back only
+    REQUIRE(count(drc::check(board), "keepout_part") == 0);
+    board.footprints[0].side = Side::Back;
+    REQUIRE(count(drc::check(board), "keepout_part") == 1);
+    // A small area wholly under a part counts too.
+    board.keepouts[0].outline = {{fromMm(9.9), fromMm(9.9)}, {fromMm(10.1), fromMm(9.9)}, {fromMm(10.1), fromMm(10.1)}, {fromMm(9.9), fromMm(10.1)}};
+    REQUIRE(count(drc::check(board), "keepout_part") == 1);
+
+    // An area for parts only does not stop copper.
+    board.tracks.push_back({0, board.copperLayers - 1, {fromMm(9.5), fromMm(10)}, {fromMm(10.5), fromMm(10)}, fromMm(0.2)});
+    REQUIRE(count(drc::check(board), "keepout") == 0);
+    board.keepouts[0].copper = true;
+    REQUIRE(count(drc::check(board), "keepout") == 1);
+
+    const std::string path = (std::filesystem::temp_directory_path() / "ctrlboard-keepout-parts.ctrlboard").string();
+    board.keepouts[0].copper = false;
+    io::saveBoard(board, path);
+    REQUIRE(io::loadBoard(path).keepouts == board.keepouts);
+}
+
+TEST_CASE("The reference of a part printed over a pad is found when the rules ask") {
+    Board board;
+    board.setRectangularOutline(fromMm(30), fromMm(20));
+    Footprint part = test::chip("R1", 10, 10);
+    FootprintGraphic name;
+    name.kind = FootprintGraphic::Kind::Text;
+    name.layer = DrawLayer::Silkscreen;
+    name.text = "${REFERENCE}";
+    name.a = {0, fromMm(2)};  // above the part
+    name.size = fromMm(1);
+    name.width = fromMm(0.15);
+    part.graphics.push_back(name);
+    board.footprints = {part, test::chip("R2", 10, 12)};  // R2 stands under the text of R1
+    REQUIRE(count(drc::check(board), "silk_text_over_pad") == 0);  // not asked
+    board.rules.severity["silk_text_over_pad"] = Severity::Warning;
+    REQUIRE(count(drc::check(board), "silk_text_over_pad") == 1);
+    board.footprints[1].position.y = fromMm(5);  // away
+    REQUIRE(count(drc::check(board), "silk_text_over_pad") == 0);
+    board.footprints[0].graphics.back().a = {0, 0};  // the text moved over the part's own pads
+    REQUIRE(count(drc::check(board), "silk_text_over_pad") == 1);
+}
+
 TEST_CASE("Parts in each other's room, silkscreen over pads and loose track ends") {
     const auto withCourtyard = [](Footprint footprint) {
         // A courtyard 3.2 x 1.6 mm around the part, and a silkscreen line above it.
@@ -327,7 +457,7 @@ TEST_CASE("Parts in each other's room, silkscreen over pads and loose track ends
     REQUIRE(count(report, "dangling_track") == 1);
     board.tracks[0].b = {fromMm(9.2), fromMm(7)};
     REQUIRE(count(drc::check(board), "dangling_track") == 0);
-    REQUIRE(drc::checkTypes().size() == 19);
+    REQUIRE(drc::checkTypes().size() == 25);
 }
 
 TEST_CASE("A pad beside a hole of its own footprint is the footprint's matter") {

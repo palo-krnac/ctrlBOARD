@@ -232,8 +232,18 @@ std::map<std::string, Footprint> basicFootprints() {
     Footprint testPoint = named("TestPoint_Pad_D1.0mm");
     Pad pad = smd("1", 0, 0, 1.0, 1.0);
     pad.shape = PadShape::Circle;
+    pad.noPaste = true;  // a probe touches it, nothing is soldered there
     testPoint.pads.push_back(pad);
     add(testPoint);
+
+    // A mark for the cameras of the assembly machine: a bare copper dot 1 mm across in a mask opening of 2 mm, no paste.
+    Footprint fiducial = named("Fiducial_1mm_Mask2mm");
+    Pad dot = smd("", 0, 0, 1.0, 1.0);
+    dot.shape = PadShape::Circle;
+    dot.maskExpansion = fromMm(0.5);
+    dot.noPaste = true;
+    fiducial.pads.push_back(dot);
+    add(fiducial);
     return library;
 }
 

@@ -2,6 +2,7 @@
 
 #include <vector>
 
+#include "ctrlboard/core/Board.h"
 #include "ctrlboard/core/Schematic.h"
 
 namespace ctrlboard::core {
@@ -44,12 +45,13 @@ int labelDirection(const Schematic& schematic, const SchLabel& label);
 // ---- finding and replacing ------------------------------------------------------
 struct SchFindOptions {
     bool references = true, values = true, netNames = true, texts = true;
+    bool fields = false;  // the fields of a part (mpn, manufacturer...) and the name of its footprint
     bool matchCase = false;
     bool whole = false;  // the whole text must be the same, not a part of it
 };
 
 struct SchFound {
-    enum class Kind { Reference, Value, NetName, Text };
+    enum class Kind { Reference, Value, NetName, Text, Field };
     std::vector<int> sheet;  // the boxes to go through from the top sheet
     Kind kind = Kind::Text;
     int index = 0;           // of the part, the net name or the note on that sheet
@@ -64,5 +66,8 @@ std::vector<SchFound> findInSchematic(const Schematic& root, const std::string& 
 // boxes, so a sheet stays joined. Returns the number of texts changed. Parts whose reference was
 // changed are told from one another afterwards by the check of the schematic.
 int replaceInSchematic(Schematic& root, const std::string& what, const std::string& with, const SchFindOptions& options = {});
+
+// The footprints of a board whose reference, value, footprint name or one of the fields holds `what`.
+std::vector<int> findFootprints(const Board& board, const std::string& what, bool matchCase = false, bool whole = false);
 
 }  // namespace ctrlboard::core
