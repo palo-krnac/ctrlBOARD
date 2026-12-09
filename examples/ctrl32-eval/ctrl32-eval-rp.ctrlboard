@@ -25,6 +25,7 @@
  "rules": {
   "clearance": 200000,
   "courtyard_clearance": 0,
+  "diff_pair_skew": 500000,
   "edge_clearance": 300000,
   "hole_clearance": 300000,
   "hole_to_hole": 250000,
@@ -1835,7 +1836,8 @@
        ],
        "length": 2540000,
        "name": "A1",
-       "number": "1"
+       "number": "1",
+       "type": "passive"
       },
       {
        "angle": 180,
@@ -1845,7 +1847,8 @@
        ],
        "length": 2540000,
        "name": "A2",
-       "number": "2"
+       "number": "2",
+       "type": "passive"
       }
      ],
      "prefix": "D",
@@ -1980,7 +1983,8 @@
        ],
        "length": 2540000,
        "name": "",
-       "number": "1"
+       "number": "1",
+       "type": "passive"
       },
       {
        "angle": 180,
@@ -1990,7 +1994,8 @@
        ],
        "length": 2540000,
        "name": "",
-       "number": "2"
+       "number": "2",
+       "type": "passive"
       }
      ],
      "prefix": "D",
@@ -2065,7 +2070,8 @@
        ],
        "length": 2540000,
        "name": "",
-       "number": "1"
+       "number": "1",
+       "type": "passive"
       },
       {
        "angle": 180,
@@ -2075,7 +2081,8 @@
        ],
        "length": 2540000,
        "name": "",
-       "number": "2"
+       "number": "2",
+       "type": "passive"
       }
      ],
      "prefix": "D",
@@ -2130,7 +2137,8 @@
        ],
        "length": 2794000,
        "name": "",
-       "number": "1"
+       "number": "1",
+       "type": "passive"
       },
       {
        "angle": 90,
@@ -2140,7 +2148,8 @@
        ],
        "length": 2794000,
        "name": "",
-       "number": "2"
+       "number": "2",
+       "type": "passive"
       }
      ],
      "prefix": "C",
@@ -2255,7 +2264,8 @@
        ],
        "length": 2794000,
        "name": "",
-       "number": "1"
+       "number": "1",
+       "type": "passive"
       },
       {
        "angle": 90,
@@ -2265,7 +2275,8 @@
        ],
        "length": 2794000,
        "name": "",
-       "number": "2"
+       "number": "2",
+       "type": "passive"
       }
      ],
      "prefix": "C",
@@ -2373,7 +2384,8 @@
        ],
        "length": 1270000,
        "name": "",
-       "number": "1"
+       "number": "1",
+       "type": "passive"
       },
       {
        "angle": 90,
@@ -2383,7 +2395,8 @@
        ],
        "length": 1270000,
        "name": "",
-       "number": "2"
+       "number": "2",
+       "type": "passive"
       }
      ],
      "prefix": "R",
@@ -2431,7 +2444,8 @@
        ],
        "length": 1270000,
        "name": "",
-       "number": "1"
+       "number": "1",
+       "type": "passive"
       },
       {
        "angle": 90,
@@ -2441,7 +2455,8 @@
        ],
        "length": 1270000,
        "name": "",
-       "number": "2"
+       "number": "2",
+       "type": "passive"
       }
      ],
      "prefix": "R",
@@ -2544,7 +2559,8 @@
        ],
        "length": 2540000,
        "name": "VIN",
-       "number": "5"
+       "number": "5",
+       "type": "power_in"
       },
       {
        "angle": 0,
@@ -2554,7 +2570,8 @@
        ],
        "length": 2540000,
        "name": "EN",
-       "number": "4"
+       "number": "4",
+       "type": "input"
       },
       {
        "angle": 180,
@@ -2564,7 +2581,8 @@
        ],
        "length": 2540000,
        "name": "CB",
-       "number": "1"
+       "number": "1",
+       "type": "passive"
       },
       {
        "angle": 180,
@@ -2574,7 +2592,8 @@
        ],
        "length": 2540000,
        "name": "SW",
-       "number": "6"
+       "number": "6",
+       "type": "power_out"
       },
       {
        "angle": 180,
@@ -2584,7 +2603,8 @@
        ],
        "length": 2540000,
        "name": "FB",
-       "number": "3"
+       "number": "3",
+       "type": "input"
       },
       {
        "angle": 90,
@@ -2594,7 +2614,8 @@
        ],
        "length": 2540000,
        "name": "GND",
-       "number": "2"
+       "number": "2",
+       "type": "power_in"
       }
      ],
      "prefix": "U"
@@ -2708,7 +2729,8 @@
        ],
        "length": 2794000,
        "name": "",
-       "number": "1"
+       "number": "1",
+       "type": "passive"
       },
       {
        "angle": 90,
@@ -2718,7 +2740,8 @@
        ],
        "length": 2794000,
        "name": "",
-       "number": "2"
+       "number": "2",
+       "type": "passive"
       }
      ],
      "prefix": "C",
@@ -2821,7 +2844,8 @@
        ],
        "length": 1270000,
        "name": "1",
-       "number": "1"
+       "number": "1",
+       "type": "passive"
       },
       {
        "angle": 90,
@@ -2831,7 +2855,8 @@
        ],
        "length": 1270000,
        "name": "2",
-       "number": "2"
+       "number": "2",
+       "type": "passive"
       }
      ],
      "prefix": "L",
@@ -2879,7 +2904,8 @@
        ],
        "length": 1270000,
        "name": "",
-       "number": "1"
+       "number": "1",
+       "type": "passive"
       },
       {
        "angle": 90,
@@ -2889,7 +2915,8 @@
        ],
        "length": 1270000,
        "name": "",
-       "number": "2"
+       "number": "2",
+       "type": "passive"
       }
      ],
      "prefix": "R",
@@ -2937,7 +2964,8 @@
        ],
        "length": 1270000,
        "name": "",
-       "number": "1"
+       "number": "1",
+       "type": "passive"
       },
       {
        "angle": 90,
@@ -2947,7 +2975,8 @@
        ],
        "length": 1270000,
        "name": "",
-       "number": "2"
+       "number": "2",
+       "type": "passive"
       }
      ],
      "prefix": "R",
@@ -3062,7 +3091,8 @@
        ],
        "length": 2794000,
        "name": "",
-       "number": "1"
+       "number": "1",
+       "type": "passive"
       },
       {
        "angle": 90,
@@ -3072,7 +3102,8 @@
        ],
        "length": 2794000,
        "name": "",
-       "number": "2"
+       "number": "2",
+       "type": "passive"
       }
      ],
      "prefix": "C",
@@ -3127,7 +3158,8 @@
        ],
        "length": 2794000,
        "name": "",
-       "number": "1"
+       "number": "1",
+       "type": "passive"
       },
       {
        "angle": 90,
@@ -3137,7 +3169,8 @@
        ],
        "length": 2794000,
        "name": "",
-       "number": "2"
+       "number": "2",
+       "type": "passive"
       }
      ],
      "prefix": "C",
@@ -3252,7 +3285,8 @@
        ],
        "length": 2794000,
        "name": "",
-       "number": "1"
+       "number": "1",
+       "type": "passive"
       },
       {
        "angle": 90,
@@ -3262,7 +3296,8 @@
        ],
        "length": 2794000,
        "name": "",
-       "number": "2"
+       "number": "2",
+       "type": "passive"
       }
      ],
      "prefix": "C",
@@ -3370,7 +3405,8 @@
        ],
        "length": 1270000,
        "name": "",
-       "number": "1"
+       "number": "1",
+       "type": "passive"
       },
       {
        "angle": 90,
@@ -3380,7 +3416,8 @@
        ],
        "length": 1270000,
        "name": "",
-       "number": "2"
+       "number": "2",
+       "type": "passive"
       }
      ],
      "prefix": "R",
@@ -3523,7 +3560,8 @@
        ],
        "length": 2540000,
        "name": "K",
-       "number": "1"
+       "number": "1",
+       "type": "passive"
       },
       {
        "angle": 180,
@@ -3533,7 +3571,8 @@
        ],
        "length": 2540000,
        "name": "A",
-       "number": "2"
+       "number": "2",
+       "type": "passive"
       }
      ],
      "prefix": "D",
@@ -3676,7 +3715,8 @@
        ],
        "length": 2540000,
        "name": "VBUS",
-       "number": "A4"
+       "number": "A4",
+       "type": "passive"
       },
       {
        "angle": 180,
@@ -3686,7 +3726,8 @@
        ],
        "length": 2540000,
        "name": "VBUS",
-       "number": "A9"
+       "number": "A9",
+       "type": "passive"
       },
       {
        "angle": 180,
@@ -3696,7 +3737,8 @@
        ],
        "length": 2540000,
        "name": "VBUS",
-       "number": "B4"
+       "number": "B4",
+       "type": "passive"
       },
       {
        "angle": 180,
@@ -3706,7 +3748,8 @@
        ],
        "length": 2540000,
        "name": "VBUS",
-       "number": "B9"
+       "number": "B9",
+       "type": "passive"
       },
       {
        "angle": 180,
@@ -3716,7 +3759,8 @@
        ],
        "length": 2540000,
        "name": "CC1",
-       "number": "A5"
+       "number": "A5",
+       "type": "passive"
       },
       {
        "angle": 180,
@@ -3726,7 +3770,8 @@
        ],
        "length": 2540000,
        "name": "CC2",
-       "number": "B5"
+       "number": "B5",
+       "type": "passive"
       },
       {
        "angle": 180,
@@ -3736,7 +3781,8 @@
        ],
        "length": 2540000,
        "name": "D+",
-       "number": "A6"
+       "number": "A6",
+       "type": "passive"
       },
       {
        "angle": 180,
@@ -3746,7 +3792,8 @@
        ],
        "length": 2540000,
        "name": "D+",
-       "number": "B6"
+       "number": "B6",
+       "type": "passive"
       },
       {
        "angle": 180,
@@ -3756,7 +3803,8 @@
        ],
        "length": 2540000,
        "name": "D-",
-       "number": "A7"
+       "number": "A7",
+       "type": "passive"
       },
       {
        "angle": 180,
@@ -3766,7 +3814,8 @@
        ],
        "length": 2540000,
        "name": "D-",
-       "number": "B7"
+       "number": "B7",
+       "type": "passive"
       },
       {
        "angle": 180,
@@ -3776,7 +3825,8 @@
        ],
        "length": 2540000,
        "name": "SBU1",
-       "number": "A8"
+       "number": "A8",
+       "type": "passive"
       },
       {
        "angle": 180,
@@ -3786,7 +3836,8 @@
        ],
        "length": 2540000,
        "name": "SBU2",
-       "number": "B8"
+       "number": "B8",
+       "type": "passive"
       },
       {
        "angle": 90,
@@ -3796,7 +3847,8 @@
        ],
        "length": 2540000,
        "name": "GND",
-       "number": "A1"
+       "number": "A1",
+       "type": "passive"
       },
       {
        "angle": 90,
@@ -3806,7 +3858,8 @@
        ],
        "length": 2540000,
        "name": "GND",
-       "number": "A12"
+       "number": "A12",
+       "type": "passive"
       },
       {
        "angle": 90,
@@ -3816,7 +3869,8 @@
        ],
        "length": 2540000,
        "name": "GND",
-       "number": "B1"
+       "number": "B1",
+       "type": "passive"
       },
       {
        "angle": 90,
@@ -3826,7 +3880,8 @@
        ],
        "length": 2540000,
        "name": "GND",
-       "number": "B12"
+       "number": "B12",
+       "type": "passive"
       },
       {
        "angle": 90,
@@ -3836,7 +3891,8 @@
        ],
        "length": 2540000,
        "name": "SHIELD",
-       "number": "S1"
+       "number": "S1",
+       "type": "passive"
       }
      ],
      "prefix": "J"
@@ -3890,7 +3946,8 @@
        ],
        "length": 2794000,
        "name": "",
-       "number": "1"
+       "number": "1",
+       "type": "passive"
       },
       {
        "angle": 90,
@@ -3900,7 +3957,8 @@
        ],
        "length": 2794000,
        "name": "",
-       "number": "2"
+       "number": "2",
+       "type": "passive"
       }
      ],
      "prefix": "C",
@@ -4008,7 +4066,8 @@
        ],
        "length": 1270000,
        "name": "",
-       "number": "1"
+       "number": "1",
+       "type": "passive"
       },
       {
        "angle": 90,
@@ -4018,7 +4077,8 @@
        ],
        "length": 1270000,
        "name": "",
-       "number": "2"
+       "number": "2",
+       "type": "passive"
       }
      ],
      "prefix": "R",
@@ -4126,7 +4186,8 @@
        ],
        "length": 1270000,
        "name": "",
-       "number": "1"
+       "number": "1",
+       "type": "passive"
       },
       {
        "angle": 90,
@@ -4136,7 +4197,8 @@
        ],
        "length": 1270000,
        "name": "",
-       "number": "2"
+       "number": "2",
+       "type": "passive"
       }
      ],
      "prefix": "R",
@@ -4304,7 +4366,8 @@
        ],
        "length": 1270000,
        "name": "",
-       "number": "1"
+       "number": "1",
+       "type": "passive"
       },
       {
        "angle": 90,
@@ -4314,7 +4377,8 @@
        ],
        "length": 1270000,
        "name": "",
-       "number": "2"
+       "number": "2",
+       "type": "passive"
       }
      ],
      "prefix": "R",
@@ -4429,7 +4493,8 @@
        ],
        "length": 2794000,
        "name": "",
-       "number": "1"
+       "number": "1",
+       "type": "passive"
       },
       {
        "angle": 90,
@@ -4439,7 +4504,8 @@
        ],
        "length": 2794000,
        "name": "",
-       "number": "2"
+       "number": "2",
+       "type": "passive"
       }
      ],
      "prefix": "C",
@@ -4542,7 +4608,8 @@
        ],
        "length": 2540000,
        "name": "IO1",
-       "number": "1"
+       "number": "1",
+       "type": "passive"
       },
       {
        "angle": 0,
@@ -4552,7 +4619,8 @@
        ],
        "length": 2540000,
        "name": "IO1",
-       "number": "6"
+       "number": "6",
+       "type": "passive"
       },
       {
        "angle": 0,
@@ -4562,7 +4630,8 @@
        ],
        "length": 2540000,
        "name": "IO2",
-       "number": "3"
+       "number": "3",
+       "type": "passive"
       },
       {
        "angle": 0,
@@ -4572,7 +4641,8 @@
        ],
        "length": 2540000,
        "name": "IO2",
-       "number": "4"
+       "number": "4",
+       "type": "passive"
       },
       {
        "angle": 270,
@@ -4582,7 +4652,8 @@
        ],
        "length": 2540000,
        "name": "VBUS",
-       "number": "5"
+       "number": "5",
+       "type": "passive"
       },
       {
        "angle": 90,
@@ -4592,7 +4663,8 @@
        ],
        "length": 2540000,
        "name": "GND",
-       "number": "2"
+       "number": "2",
+       "type": "passive"
       }
      ],
      "prefix": "U"
@@ -4694,7 +4766,8 @@
        ],
        "length": 2540000,
        "name": "XIN",
-       "number": "30"
+       "number": "30",
+       "type": "input"
       },
       {
        "angle": 0,
@@ -4704,7 +4777,8 @@
        ],
        "length": 2540000,
        "name": "XOUT",
-       "number": "31"
+       "number": "31",
+       "type": "output"
       },
       {
        "angle": 0,
@@ -4714,7 +4788,8 @@
        ],
        "length": 2540000,
        "name": "RUN",
-       "number": "35"
+       "number": "35",
+       "type": "input"
       },
       {
        "angle": 0,
@@ -4724,7 +4799,8 @@
        ],
        "length": 2540000,
        "name": "SWCLK",
-       "number": "33"
+       "number": "33",
+       "type": "input"
       },
       {
        "angle": 0,
@@ -4734,7 +4810,8 @@
        ],
        "length": 2540000,
        "name": "SWDIO",
-       "number": "34"
+       "number": "34",
+       "type": "bidirectional"
       },
       {
        "angle": 0,
@@ -4744,7 +4821,8 @@
        ],
        "length": 2540000,
        "name": "USB_DM",
-       "number": "66"
+       "number": "66",
+       "type": "bidirectional"
       },
       {
        "angle": 0,
@@ -4754,7 +4832,8 @@
        ],
        "length": 2540000,
        "name": "USB_DP",
-       "number": "67"
+       "number": "67",
+       "type": "bidirectional"
       },
       {
        "angle": 0,
@@ -4764,7 +4843,8 @@
        ],
        "length": 2540000,
        "name": "~QSPI_SS",
-       "number": "75"
+       "number": "75",
+       "type": "bidirectional"
       },
       {
        "angle": 0,
@@ -4774,7 +4854,8 @@
        ],
        "length": 2540000,
        "name": "QSPI_SCLK",
-       "number": "71"
+       "number": "71",
+       "type": "bidirectional"
       },
       {
        "angle": 0,
@@ -4784,7 +4865,8 @@
        ],
        "length": 2540000,
        "name": "QSPI_SD0",
-       "number": "72"
+       "number": "72",
+       "type": "bidirectional"
       },
       {
        "angle": 0,
@@ -4794,7 +4876,8 @@
        ],
        "length": 2540000,
        "name": "QSPI_SD1",
-       "number": "74"
+       "number": "74",
+       "type": "bidirectional"
       },
       {
        "angle": 0,
@@ -4804,7 +4887,8 @@
        ],
        "length": 2540000,
        "name": "QSPI_SD2",
-       "number": "73"
+       "number": "73",
+       "type": "bidirectional"
       },
       {
        "angle": 0,
@@ -4814,7 +4898,8 @@
        ],
        "length": 2540000,
        "name": "QSPI_SD3",
-       "number": "70"
+       "number": "70",
+       "type": "bidirectional"
       },
       {
        "angle": 0,
@@ -4824,7 +4909,8 @@
        ],
        "length": 2540000,
        "name": "GPIO0",
-       "number": "77"
+       "number": "77",
+       "type": "bidirectional"
       },
       {
        "angle": 0,
@@ -4834,7 +4920,8 @@
        ],
        "length": 2540000,
        "name": "GPIO1",
-       "number": "78"
+       "number": "78",
+       "type": "bidirectional"
       },
       {
        "angle": 0,
@@ -4844,7 +4931,8 @@
        ],
        "length": 2540000,
        "name": "GPIO2",
-       "number": "79"
+       "number": "79",
+       "type": "bidirectional"
       },
       {
        "angle": 0,
@@ -4854,7 +4942,8 @@
        ],
        "length": 2540000,
        "name": "GPIO3",
-       "number": "80"
+       "number": "80",
+       "type": "bidirectional"
       },
       {
        "angle": 0,
@@ -4864,7 +4953,8 @@
        ],
        "length": 2540000,
        "name": "GPIO4",
-       "number": "1"
+       "number": "1",
+       "type": "bidirectional"
       },
       {
        "angle": 0,
@@ -4874,7 +4964,8 @@
        ],
        "length": 2540000,
        "name": "GPIO5",
-       "number": "2"
+       "number": "2",
+       "type": "bidirectional"
       },
       {
        "angle": 0,
@@ -4884,7 +4975,8 @@
        ],
        "length": 2540000,
        "name": "GPIO6",
-       "number": "3"
+       "number": "3",
+       "type": "bidirectional"
       },
       {
        "angle": 0,
@@ -4894,7 +4986,8 @@
        ],
        "length": 2540000,
        "name": "GPIO7",
-       "number": "4"
+       "number": "4",
+       "type": "bidirectional"
       },
       {
        "angle": 0,
@@ -4904,7 +4997,8 @@
        ],
        "length": 2540000,
        "name": "GPIO8",
-       "number": "6"
+       "number": "6",
+       "type": "bidirectional"
       },
       {
        "angle": 0,
@@ -4914,7 +5008,8 @@
        ],
        "length": 2540000,
        "name": "GPIO9",
-       "number": "7"
+       "number": "7",
+       "type": "bidirectional"
       },
       {
        "angle": 0,
@@ -4924,7 +5019,8 @@
        ],
        "length": 2540000,
        "name": "GPIO10",
-       "number": "8"
+       "number": "8",
+       "type": "bidirectional"
       },
       {
        "angle": 0,
@@ -4934,7 +5030,8 @@
        ],
        "length": 2540000,
        "name": "GPIO11",
-       "number": "9"
+       "number": "9",
+       "type": "bidirectional"
       },
       {
        "angle": 0,
@@ -4944,7 +5041,8 @@
        ],
        "length": 2540000,
        "name": "GPIO12",
-       "number": "11"
+       "number": "11",
+       "type": "bidirectional"
       },
       {
        "angle": 0,
@@ -4954,7 +5052,8 @@
        ],
        "length": 2540000,
        "name": "GPIO13",
-       "number": "12"
+       "number": "12",
+       "type": "bidirectional"
       },
       {
        "angle": 0,
@@ -4964,7 +5063,8 @@
        ],
        "length": 2540000,
        "name": "GPIO14",
-       "number": "13"
+       "number": "13",
+       "type": "bidirectional"
       },
       {
        "angle": 0,
@@ -4974,7 +5074,8 @@
        ],
        "length": 2540000,
        "name": "GPIO15",
-       "number": "14"
+       "number": "14",
+       "type": "bidirectional"
       },
       {
        "angle": 180,
@@ -4984,7 +5085,8 @@
        ],
        "length": 2540000,
        "name": "GPIO16",
-       "number": "16"
+       "number": "16",
+       "type": "bidirectional"
       },
       {
        "angle": 180,
@@ -4994,7 +5096,8 @@
        ],
        "length": 2540000,
        "name": "GPIO17",
-       "number": "17"
+       "number": "17",
+       "type": "bidirectional"
       },
       {
        "angle": 180,
@@ -5004,7 +5107,8 @@
        ],
        "length": 2540000,
        "name": "GPIO18",
-       "number": "18"
+       "number": "18",
+       "type": "bidirectional"
       },
       {
        "angle": 180,
@@ -5014,7 +5118,8 @@
        ],
        "length": 2540000,
        "name": "GPIO19",
-       "number": "19"
+       "number": "19",
+       "type": "bidirectional"
       },
       {
        "angle": 180,
@@ -5024,7 +5129,8 @@
        ],
        "length": 2540000,
        "name": "GPIO20",
-       "number": "20"
+       "number": "20",
+       "type": "bidirectional"
       },
       {
        "angle": 180,
@@ -5034,7 +5140,8 @@
        ],
        "length": 2540000,
        "name": "GPIO21",
-       "number": "21"
+       "number": "21",
+       "type": "bidirectional"
       },
       {
        "angle": 180,
@@ -5044,7 +5151,8 @@
        ],
        "length": 2540000,
        "name": "GPIO22",
-       "number": "22"
+       "number": "22",
+       "type": "bidirectional"
       },
       {
        "angle": 180,
@@ -5054,7 +5162,8 @@
        ],
        "length": 2540000,
        "name": "GPIO23",
-       "number": "23"
+       "number": "23",
+       "type": "bidirectional"
       },
       {
        "angle": 180,
@@ -5064,7 +5173,8 @@
        ],
        "length": 2540000,
        "name": "GPIO24",
-       "number": "25"
+       "number": "25",
+       "type": "bidirectional"
       },
       {
        "angle": 180,
@@ -5074,7 +5184,8 @@
        ],
        "length": 2540000,
        "name": "GPIO25",
-       "number": "26"
+       "number": "26",
+       "type": "bidirectional"
       },
       {
        "angle": 180,
@@ -5084,7 +5195,8 @@
        ],
        "length": 2540000,
        "name": "GPIO26",
-       "number": "27"
+       "number": "27",
+       "type": "bidirectional"
       },
       {
        "angle": 180,
@@ -5094,7 +5206,8 @@
        ],
        "length": 2540000,
        "name": "GPIO27",
-       "number": "28"
+       "number": "28",
+       "type": "bidirectional"
       },
       {
        "angle": 180,
@@ -5104,7 +5217,8 @@
        ],
        "length": 2540000,
        "name": "GPIO28",
-       "number": "36"
+       "number": "36",
+       "type": "bidirectional"
       },
       {
        "angle": 180,
@@ -5114,7 +5228,8 @@
        ],
        "length": 2540000,
        "name": "GPIO29",
-       "number": "37"
+       "number": "37",
+       "type": "bidirectional"
       },
       {
        "angle": 180,
@@ -5124,7 +5239,8 @@
        ],
        "length": 2540000,
        "name": "GPIO30",
-       "number": "38"
+       "number": "38",
+       "type": "bidirectional"
       },
       {
        "angle": 180,
@@ -5134,7 +5250,8 @@
        ],
        "length": 2540000,
        "name": "GPIO31",
-       "number": "39"
+       "number": "39",
+       "type": "bidirectional"
       },
       {
        "angle": 180,
@@ -5144,7 +5261,8 @@
        ],
        "length": 2540000,
        "name": "GPIO32",
-       "number": "40"
+       "number": "40",
+       "type": "bidirectional"
       },
       {
        "angle": 180,
@@ -5154,7 +5272,8 @@
        ],
        "length": 2540000,
        "name": "GPIO33",
-       "number": "42"
+       "number": "42",
+       "type": "bidirectional"
       },
       {
        "angle": 180,
@@ -5164,7 +5283,8 @@
        ],
        "length": 2540000,
        "name": "GPIO34",
-       "number": "43"
+       "number": "43",
+       "type": "bidirectional"
       },
       {
        "angle": 180,
@@ -5174,7 +5294,8 @@
        ],
        "length": 2540000,
        "name": "GPIO35",
-       "number": "44"
+       "number": "44",
+       "type": "bidirectional"
       },
       {
        "angle": 180,
@@ -5184,7 +5305,8 @@
        ],
        "length": 2540000,
        "name": "GPIO36",
-       "number": "45"
+       "number": "45",
+       "type": "bidirectional"
       },
       {
        "angle": 180,
@@ -5194,7 +5316,8 @@
        ],
        "length": 2540000,
        "name": "GPIO37",
-       "number": "46"
+       "number": "46",
+       "type": "bidirectional"
       },
       {
        "angle": 180,
@@ -5204,7 +5327,8 @@
        ],
        "length": 2540000,
        "name": "GPIO38",
-       "number": "47"
+       "number": "47",
+       "type": "bidirectional"
       },
       {
        "angle": 180,
@@ -5214,7 +5338,8 @@
        ],
        "length": 2540000,
        "name": "GPIO39",
-       "number": "48"
+       "number": "48",
+       "type": "bidirectional"
       },
       {
        "angle": 180,
@@ -5224,7 +5349,8 @@
        ],
        "length": 2540000,
        "name": "GPIO40/ADC0",
-       "number": "49"
+       "number": "49",
+       "type": "bidirectional"
       },
       {
        "angle": 180,
@@ -5234,7 +5360,8 @@
        ],
        "length": 2540000,
        "name": "GPIO41/ADC1",
-       "number": "52"
+       "number": "52",
+       "type": "bidirectional"
       },
       {
        "angle": 180,
@@ -5244,7 +5371,8 @@
        ],
        "length": 2540000,
        "name": "GPIO42/ADC2",
-       "number": "53"
+       "number": "53",
+       "type": "bidirectional"
       },
       {
        "angle": 180,
@@ -5254,7 +5382,8 @@
        ],
        "length": 2540000,
        "name": "GPIO43/ADC3",
-       "number": "54"
+       "number": "54",
+       "type": "bidirectional"
       },
       {
        "angle": 180,
@@ -5264,7 +5393,8 @@
        ],
        "length": 2540000,
        "name": "GPIO44/ADC4",
-       "number": "55"
+       "number": "55",
+       "type": "bidirectional"
       },
       {
        "angle": 180,
@@ -5274,7 +5404,8 @@
        ],
        "length": 2540000,
        "name": "GPIO45/ADC5",
-       "number": "56"
+       "number": "56",
+       "type": "bidirectional"
       },
       {
        "angle": 180,
@@ -5284,7 +5415,8 @@
        ],
        "length": 2540000,
        "name": "GPIO46/ADC6",
-       "number": "57"
+       "number": "57",
+       "type": "bidirectional"
       },
       {
        "angle": 180,
@@ -5294,7 +5426,8 @@
        ],
        "length": 2540000,
        "name": "GPIO47/ADC7",
-       "number": "58"
+       "number": "58",
+       "type": "bidirectional"
       },
       {
        "angle": 270,
@@ -5304,7 +5437,8 @@
        ],
        "length": 2540000,
        "name": "IOVDD",
-       "number": "5"
+       "number": "5",
+       "type": "power_in"
       },
       {
        "angle": 270,
@@ -5314,7 +5448,8 @@
        ],
        "length": 2540000,
        "name": "IOVDD",
-       "number": "15"
+       "number": "15",
+       "type": "power_in"
       },
       {
        "angle": 270,
@@ -5324,7 +5459,8 @@
        ],
        "length": 2540000,
        "name": "IOVDD",
-       "number": "24"
+       "number": "24",
+       "type": "power_in"
       },
       {
        "angle": 270,
@@ -5334,7 +5470,8 @@
        ],
        "length": 2540000,
        "name": "IOVDD",
-       "number": "29"
+       "number": "29",
+       "type": "power_in"
       },
       {
        "angle": 270,
@@ -5344,7 +5481,8 @@
        ],
        "length": 2540000,
        "name": "IOVDD",
-       "number": "41"
+       "number": "41",
+       "type": "power_in"
       },
       {
        "angle": 270,
@@ -5354,7 +5492,8 @@
        ],
        "length": 2540000,
        "name": "IOVDD",
-       "number": "50"
+       "number": "50",
+       "type": "power_in"
       },
       {
        "angle": 270,
@@ -5364,7 +5503,8 @@
        ],
        "length": 2540000,
        "name": "IOVDD",
-       "number": "60"
+       "number": "60",
+       "type": "power_in"
       },
       {
        "angle": 270,
@@ -5374,7 +5514,8 @@
        ],
        "length": 2540000,
        "name": "IOVDD",
-       "number": "76"
+       "number": "76",
+       "type": "power_in"
       },
       {
        "angle": 270,
@@ -5384,7 +5525,8 @@
        ],
        "length": 2540000,
        "name": "QSPI_IOVDD",
-       "number": "69"
+       "number": "69",
+       "type": "power_in"
       },
       {
        "angle": 270,
@@ -5394,7 +5536,8 @@
        ],
        "length": 2540000,
        "name": "USB_OTP_VDD",
-       "number": "68"
+       "number": "68",
+       "type": "power_in"
       },
       {
        "angle": 270,
@@ -5404,7 +5547,8 @@
        ],
        "length": 2540000,
        "name": "ADC_AVDD",
-       "number": "59"
+       "number": "59",
+       "type": "power_in"
       },
       {
        "angle": 270,
@@ -5414,7 +5558,8 @@
        ],
        "length": 2540000,
        "name": "VREG_VIN",
-       "number": "64"
+       "number": "64",
+       "type": "bidirectional"
       },
       {
        "angle": 270,
@@ -5424,7 +5569,8 @@
        ],
        "length": 2540000,
        "name": "VREG_AVDD",
-       "number": "61"
+       "number": "61",
+       "type": "power_in"
       },
       {
        "angle": 270,
@@ -5434,7 +5580,8 @@
        ],
        "length": 2540000,
        "name": "VREG_LX",
-       "number": "63"
+       "number": "63",
+       "type": "power_out"
       },
       {
        "angle": 270,
@@ -5444,7 +5591,8 @@
        ],
        "length": 2540000,
        "name": "VREG_FB",
-       "number": "65"
+       "number": "65",
+       "type": "input"
       },
       {
        "angle": 270,
@@ -5454,7 +5602,8 @@
        ],
        "length": 2540000,
        "name": "DVDD",
-       "number": "10"
+       "number": "10",
+       "type": "power_in"
       },
       {
        "angle": 270,
@@ -5464,7 +5613,8 @@
        ],
        "length": 2540000,
        "name": "DVDD",
-       "number": "32"
+       "number": "32",
+       "type": "power_in"
       },
       {
        "angle": 270,
@@ -5474,7 +5624,8 @@
        ],
        "length": 2540000,
        "name": "DVDD",
-       "number": "51"
+       "number": "51",
+       "type": "power_in"
       },
       {
        "angle": 90,
@@ -5484,7 +5635,8 @@
        ],
        "length": 2540000,
        "name": "VREG_PGND",
-       "number": "62"
+       "number": "62",
+       "type": "power_in"
       },
       {
        "angle": 90,
@@ -5494,7 +5646,8 @@
        ],
        "length": 2540000,
        "name": "GND",
-       "number": "81"
+       "number": "81",
+       "type": "power_in"
       }
      ],
      "prefix": "U"
@@ -6453,7 +6606,8 @@
        ],
        "length": 1270000,
        "name": "",
-       "number": "1"
+       "number": "1",
+       "type": "passive"
       },
       {
        "angle": 90,
@@ -6463,7 +6617,8 @@
        ],
        "length": 1270000,
        "name": "",
-       "number": "2"
+       "number": "2",
+       "type": "passive"
       }
      ],
      "prefix": "R",
@@ -6518,7 +6673,8 @@
        ],
        "length": 2794000,
        "name": "",
-       "number": "1"
+       "number": "1",
+       "type": "passive"
       },
       {
        "angle": 90,
@@ -6528,7 +6684,8 @@
        ],
        "length": 2794000,
        "name": "",
-       "number": "2"
+       "number": "2",
+       "type": "passive"
       }
      ],
      "prefix": "C",
@@ -6673,7 +6830,8 @@
        ],
        "length": 1270000,
        "name": "1",
-       "number": "1"
+       "number": "1",
+       "type": "passive"
       },
       {
        "angle": 90,
@@ -6683,7 +6841,8 @@
        ],
        "length": 1270000,
        "name": "GND",
-       "number": "2"
+       "number": "2",
+       "type": "passive"
       },
       {
        "angle": 90,
@@ -6694,7 +6853,8 @@
        "hidden": true,
        "length": 1270000,
        "name": "GND",
-       "number": "4"
+       "number": "4",
+       "type": "passive"
       },
       {
        "angle": 180,
@@ -6704,7 +6864,8 @@
        ],
        "length": 1270000,
        "name": "3",
-       "number": "3"
+       "number": "3",
+       "type": "passive"
       }
      ],
      "prefix": "Y",
@@ -6819,7 +6980,8 @@
        ],
        "length": 2794000,
        "name": "",
-       "number": "1"
+       "number": "1",
+       "type": "passive"
       },
       {
        "angle": 90,
@@ -6829,7 +6991,8 @@
        ],
        "length": 2794000,
        "name": "",
-       "number": "2"
+       "number": "2",
+       "type": "passive"
       }
      ],
      "prefix": "C",
@@ -6937,7 +7100,8 @@
        ],
        "length": 1270000,
        "name": "",
-       "number": "1"
+       "number": "1",
+       "type": "passive"
       },
       {
        "angle": 90,
@@ -6947,7 +7111,8 @@
        ],
        "length": 1270000,
        "name": "",
-       "number": "2"
+       "number": "2",
+       "type": "passive"
       }
      ],
      "prefix": "R",
@@ -6995,7 +7160,8 @@
        ],
        "length": 1270000,
        "name": "",
-       "number": "1"
+       "number": "1",
+       "type": "passive"
       },
       {
        "angle": 90,
@@ -7005,7 +7171,8 @@
        ],
        "length": 1270000,
        "name": "",
-       "number": "2"
+       "number": "2",
+       "type": "passive"
       }
      ],
      "prefix": "R",
@@ -7053,7 +7220,8 @@
        ],
        "length": 1270000,
        "name": "",
-       "number": "1"
+       "number": "1",
+       "type": "passive"
       },
       {
        "angle": 90,
@@ -7063,7 +7231,8 @@
        ],
        "length": 1270000,
        "name": "",
-       "number": "2"
+       "number": "2",
+       "type": "passive"
       }
      ],
      "prefix": "R",
@@ -7206,7 +7375,8 @@
        ],
        "length": 2540000,
        "name": "K",
-       "number": "1"
+       "number": "1",
+       "type": "passive"
       },
       {
        "angle": 180,
@@ -7216,7 +7386,8 @@
        ],
        "length": 2540000,
        "name": "A",
-       "number": "2"
+       "number": "2",
+       "type": "passive"
       }
      ],
      "prefix": "D",
@@ -7375,7 +7546,8 @@
        ],
        "length": 2794000,
        "name": "",
-       "number": "1"
+       "number": "1",
+       "type": "passive"
       },
       {
        "angle": 90,
@@ -7385,7 +7557,8 @@
        ],
        "length": 2794000,
        "name": "",
-       "number": "2"
+       "number": "2",
+       "type": "passive"
       }
      ],
      "prefix": "C",
@@ -7500,7 +7673,8 @@
        ],
        "length": 2794000,
        "name": "",
-       "number": "1"
+       "number": "1",
+       "type": "passive"
       },
       {
        "angle": 90,
@@ -7510,7 +7684,8 @@
        ],
        "length": 2794000,
        "name": "",
-       "number": "2"
+       "number": "2",
+       "type": "passive"
       }
      ],
      "prefix": "C",
@@ -7625,7 +7800,8 @@
        ],
        "length": 2794000,
        "name": "",
-       "number": "1"
+       "number": "1",
+       "type": "passive"
       },
       {
        "angle": 90,
@@ -7635,7 +7811,8 @@
        ],
        "length": 2794000,
        "name": "",
-       "number": "2"
+       "number": "2",
+       "type": "passive"
       }
      ],
      "prefix": "C",
@@ -7750,7 +7927,8 @@
        ],
        "length": 2794000,
        "name": "",
-       "number": "1"
+       "number": "1",
+       "type": "passive"
       },
       {
        "angle": 90,
@@ -7760,7 +7938,8 @@
        ],
        "length": 2794000,
        "name": "",
-       "number": "2"
+       "number": "2",
+       "type": "passive"
       }
      ],
      "prefix": "C",
@@ -7875,7 +8054,8 @@
        ],
        "length": 2794000,
        "name": "",
-       "number": "1"
+       "number": "1",
+       "type": "passive"
       },
       {
        "angle": 90,
@@ -7885,7 +8065,8 @@
        ],
        "length": 2794000,
        "name": "",
-       "number": "2"
+       "number": "2",
+       "type": "passive"
       }
      ],
      "prefix": "C",
@@ -8000,7 +8181,8 @@
        ],
        "length": 2794000,
        "name": "",
-       "number": "1"
+       "number": "1",
+       "type": "passive"
       },
       {
        "angle": 90,
@@ -8010,7 +8192,8 @@
        ],
        "length": 2794000,
        "name": "",
-       "number": "2"
+       "number": "2",
+       "type": "passive"
       }
      ],
      "prefix": "C",
@@ -8125,7 +8308,8 @@
        ],
        "length": 2794000,
        "name": "",
-       "number": "1"
+       "number": "1",
+       "type": "passive"
       },
       {
        "angle": 90,
@@ -8135,7 +8319,8 @@
        ],
        "length": 2794000,
        "name": "",
-       "number": "2"
+       "number": "2",
+       "type": "passive"
       }
      ],
      "prefix": "C",
@@ -8250,7 +8435,8 @@
        ],
        "length": 2794000,
        "name": "",
-       "number": "1"
+       "number": "1",
+       "type": "passive"
       },
       {
        "angle": 90,
@@ -8260,7 +8446,8 @@
        ],
        "length": 2794000,
        "name": "",
-       "number": "2"
+       "number": "2",
+       "type": "passive"
       }
      ],
      "prefix": "C",
@@ -8375,7 +8562,8 @@
        ],
        "length": 2794000,
        "name": "",
-       "number": "1"
+       "number": "1",
+       "type": "passive"
       },
       {
        "angle": 90,
@@ -8385,7 +8573,8 @@
        ],
        "length": 2794000,
        "name": "",
-       "number": "2"
+       "number": "2",
+       "type": "passive"
       }
      ],
      "prefix": "C",
@@ -8500,7 +8689,8 @@
        ],
        "length": 2794000,
        "name": "",
-       "number": "1"
+       "number": "1",
+       "type": "passive"
       },
       {
        "angle": 90,
@@ -8510,7 +8700,8 @@
        ],
        "length": 2794000,
        "name": "",
-       "number": "2"
+       "number": "2",
+       "type": "passive"
       }
      ],
      "prefix": "C",
@@ -8625,7 +8816,8 @@
        ],
        "length": 2794000,
        "name": "",
-       "number": "1"
+       "number": "1",
+       "type": "passive"
       },
       {
        "angle": 90,
@@ -8635,7 +8827,8 @@
        ],
        "length": 2794000,
        "name": "",
-       "number": "2"
+       "number": "2",
+       "type": "passive"
       }
      ],
      "prefix": "C",
@@ -8750,7 +8943,8 @@
        ],
        "length": 2794000,
        "name": "",
-       "number": "1"
+       "number": "1",
+       "type": "passive"
       },
       {
        "angle": 90,
@@ -8760,7 +8954,8 @@
        ],
        "length": 2794000,
        "name": "",
-       "number": "2"
+       "number": "2",
+       "type": "passive"
       }
      ],
      "prefix": "C",
@@ -8875,7 +9070,8 @@
        ],
        "length": 2794000,
        "name": "",
-       "number": "1"
+       "number": "1",
+       "type": "passive"
       },
       {
        "angle": 90,
@@ -8885,7 +9081,8 @@
        ],
        "length": 2794000,
        "name": "",
-       "number": "2"
+       "number": "2",
+       "type": "passive"
       }
      ],
      "prefix": "C",
@@ -9044,7 +9241,8 @@
        ],
        "length": 2794000,
        "name": "",
-       "number": "1"
+       "number": "1",
+       "type": "passive"
       },
       {
        "angle": 90,
@@ -9054,7 +9252,8 @@
        ],
        "length": 2794000,
        "name": "",
-       "number": "2"
+       "number": "2",
+       "type": "passive"
       }
      ],
      "prefix": "C",
@@ -9169,7 +9368,8 @@
        ],
        "length": 2794000,
        "name": "",
-       "number": "1"
+       "number": "1",
+       "type": "passive"
       },
       {
        "angle": 90,
@@ -9179,7 +9379,8 @@
        ],
        "length": 2794000,
        "name": "",
-       "number": "2"
+       "number": "2",
+       "type": "passive"
       }
      ],
      "prefix": "C",
@@ -9294,7 +9495,8 @@
        ],
        "length": 2794000,
        "name": "",
-       "number": "1"
+       "number": "1",
+       "type": "passive"
       },
       {
        "angle": 90,
@@ -9304,7 +9506,8 @@
        ],
        "length": 2794000,
        "name": "",
-       "number": "2"
+       "number": "2",
+       "type": "passive"
       }
      ],
      "prefix": "C",
@@ -9419,7 +9622,8 @@
        ],
        "length": 2794000,
        "name": "",
-       "number": "1"
+       "number": "1",
+       "type": "passive"
       },
       {
        "angle": 90,
@@ -9429,7 +9633,8 @@
        ],
        "length": 2794000,
        "name": "",
-       "number": "2"
+       "number": "2",
+       "type": "passive"
       }
      ],
      "prefix": "C",
@@ -9588,7 +9793,8 @@
        ],
        "length": 2794000,
        "name": "",
-       "number": "1"
+       "number": "1",
+       "type": "passive"
       },
       {
        "angle": 90,
@@ -9598,7 +9804,8 @@
        ],
        "length": 2794000,
        "name": "",
-       "number": "2"
+       "number": "2",
+       "type": "passive"
       }
      ],
      "prefix": "C",
@@ -9706,7 +9913,8 @@
        ],
        "length": 1270000,
        "name": "",
-       "number": "1"
+       "number": "1",
+       "type": "passive"
       },
       {
        "angle": 90,
@@ -9716,7 +9924,8 @@
        ],
        "length": 1270000,
        "name": "",
-       "number": "2"
+       "number": "2",
+       "type": "passive"
       }
      ],
      "prefix": "R",
@@ -9819,7 +10028,8 @@
        ],
        "length": 1270000,
        "name": "1",
-       "number": "1"
+       "number": "1",
+       "type": "passive"
       },
       {
        "angle": 90,
@@ -9829,7 +10039,8 @@
        ],
        "length": 1270000,
        "name": "2",
-       "number": "2"
+       "number": "2",
+       "type": "passive"
       }
      ],
      "prefix": "L",
@@ -9877,7 +10088,8 @@
        ],
        "length": 1270000,
        "name": "",
-       "number": "1"
+       "number": "1",
+       "type": "passive"
       },
       {
        "angle": 90,
@@ -9887,7 +10099,8 @@
        ],
        "length": 1270000,
        "name": "",
-       "number": "2"
+       "number": "2",
+       "type": "passive"
       }
      ],
      "prefix": "R",
@@ -9986,7 +10199,8 @@
        ],
        "length": 2794000,
        "name": "",
-       "number": "1"
+       "number": "1",
+       "type": "passive"
       },
       {
        "angle": 90,
@@ -9996,7 +10210,8 @@
        ],
        "length": 2794000,
        "name": "",
-       "number": "2"
+       "number": "2",
+       "type": "passive"
       }
      ],
      "prefix": "C",
@@ -10095,7 +10310,8 @@
        ],
        "length": 2540000,
        "name": "1",
-       "number": "1"
+       "number": "1",
+       "type": "passive"
       },
       {
        "angle": 180,
@@ -10105,7 +10321,8 @@
        ],
        "length": 2540000,
        "name": "2",
-       "number": "2"
+       "number": "2",
+       "type": "passive"
       }
      ],
      "prefix": "SW"
@@ -10219,7 +10436,8 @@
        ],
        "length": 2794000,
        "name": "",
-       "number": "1"
+       "number": "1",
+       "type": "passive"
       },
       {
        "angle": 90,
@@ -10229,7 +10447,8 @@
        ],
        "length": 2794000,
        "name": "",
-       "number": "2"
+       "number": "2",
+       "type": "passive"
       }
      ],
      "prefix": "C",
@@ -10328,7 +10547,8 @@
        ],
        "length": 2540000,
        "name": "1",
-       "number": "1"
+       "number": "1",
+       "type": "passive"
       },
       {
        "angle": 180,
@@ -10338,7 +10558,8 @@
        ],
        "length": 2540000,
        "name": "2",
-       "number": "2"
+       "number": "2",
+       "type": "passive"
       }
      ],
      "prefix": "SW"
@@ -10445,7 +10666,8 @@
        ],
        "length": 1270000,
        "name": "",
-       "number": "1"
+       "number": "1",
+       "type": "passive"
       },
       {
        "angle": 90,
@@ -10455,7 +10677,8 @@
        ],
        "length": 1270000,
        "name": "",
-       "number": "2"
+       "number": "2",
+       "type": "passive"
       }
      ],
      "prefix": "R",
@@ -10498,7 +10721,8 @@
        ],
        "length": 2540000,
        "name": "~CS",
-       "number": "1"
+       "number": "1",
+       "type": "input"
       },
       {
        "angle": 0,
@@ -10508,7 +10732,8 @@
        ],
        "length": 2540000,
        "name": "CLK",
-       "number": "6"
+       "number": "6",
+       "type": "input"
       },
       {
        "angle": 0,
@@ -10518,7 +10743,8 @@
        ],
        "length": 2540000,
        "name": "DI/IO0",
-       "number": "5"
+       "number": "5",
+       "type": "bidirectional"
       },
       {
        "angle": 0,
@@ -10528,7 +10754,8 @@
        ],
        "length": 2540000,
        "name": "DO/IO1",
-       "number": "2"
+       "number": "2",
+       "type": "bidirectional"
       },
       {
        "angle": 0,
@@ -10538,7 +10765,8 @@
        ],
        "length": 2540000,
        "name": "~WP/IO2",
-       "number": "3"
+       "number": "3",
+       "type": "bidirectional"
       },
       {
        "angle": 0,
@@ -10548,7 +10776,8 @@
        ],
        "length": 2540000,
        "name": "~HOLD/IO3",
-       "number": "7"
+       "number": "7",
+       "type": "bidirectional"
       },
       {
        "angle": 270,
@@ -10558,7 +10787,8 @@
        ],
        "length": 2540000,
        "name": "VCC",
-       "number": "8"
+       "number": "8",
+       "type": "power_in"
       },
       {
        "angle": 90,
@@ -10568,7 +10798,8 @@
        ],
        "length": 2540000,
        "name": "GND",
-       "number": "4"
+       "number": "4",
+       "type": "power_in"
       },
       {
        "angle": 90,
@@ -10578,7 +10809,8 @@
        ],
        "length": 2540000,
        "name": "EP",
-       "number": "9"
+       "number": "9",
+       "type": "power_in"
       }
      ],
      "prefix": "U"
@@ -10784,7 +11016,8 @@
        ],
        "length": 2540000,
        "name": "EN",
-       "number": "8"
+       "number": "8",
+       "type": "input"
       },
       {
        "angle": 0,
@@ -10794,7 +11027,8 @@
        ],
        "length": 2540000,
        "name": "MTCK/GPIO6",
-       "number": "15"
+       "number": "15",
+       "type": "bidirectional"
       },
       {
        "angle": 0,
@@ -10804,7 +11038,8 @@
        ],
        "length": 2540000,
        "name": "MTDO/GPIO7",
-       "number": "16"
+       "number": "16",
+       "type": "bidirectional"
       },
       {
        "angle": 0,
@@ -10814,7 +11049,8 @@
        ],
        "length": 2540000,
        "name": "GPIO2",
-       "number": "5"
+       "number": "5",
+       "type": "bidirectional"
       },
       {
        "angle": 0,
@@ -10824,7 +11060,8 @@
        ],
        "length": 2540000,
        "name": "GPIO3",
-       "number": "6"
+       "number": "6",
+       "type": "bidirectional"
       },
       {
        "angle": 0,
@@ -10834,7 +11071,8 @@
        ],
        "length": 2540000,
        "name": "MTMS/GPIO4",
-       "number": "9"
+       "number": "9",
+       "type": "bidirectional"
       },
       {
        "angle": 0,
@@ -10844,7 +11082,8 @@
        ],
        "length": 2540000,
        "name": "GPIO9",
-       "number": "23"
+       "number": "23",
+       "type": "bidirectional"
       },
       {
        "angle": 0,
@@ -10854,7 +11093,8 @@
        ],
        "length": 2540000,
        "name": "U0RXD/GPIO17",
-       "number": "30"
+       "number": "30",
+       "type": "bidirectional"
       },
       {
        "angle": 0,
@@ -10864,7 +11104,8 @@
        ],
        "length": 2540000,
        "name": "U0TXD/GPIO16",
-       "number": "31"
+       "number": "31",
+       "type": "bidirectional"
       },
       {
        "angle": 180,
@@ -10874,7 +11115,8 @@
        ],
        "length": 2540000,
        "name": "MTDI/GPIO5",
-       "number": "10"
+       "number": "10",
+       "type": "bidirectional"
       },
       {
        "angle": 180,
@@ -10884,7 +11126,8 @@
        ],
        "length": 2540000,
        "name": "GPIO0",
-       "number": "12"
+       "number": "12",
+       "type": "bidirectional"
       },
       {
        "angle": 180,
@@ -10894,7 +11137,8 @@
        ],
        "length": 2540000,
        "name": "GPIO1",
-       "number": "13"
+       "number": "13",
+       "type": "bidirectional"
       },
       {
        "angle": 180,
@@ -10904,7 +11148,8 @@
        ],
        "length": 2540000,
        "name": "GPIO12/USB_D-",
-       "number": "17"
+       "number": "17",
+       "type": "bidirectional"
       },
       {
        "angle": 180,
@@ -10914,7 +11159,8 @@
        ],
        "length": 2540000,
        "name": "GPIO13/USB_D+",
-       "number": "18"
+       "number": "18",
+       "type": "bidirectional"
       },
       {
        "angle": 180,
@@ -10924,7 +11170,8 @@
        ],
        "length": 2540000,
        "name": "GPIO14",
-       "number": "19"
+       "number": "19",
+       "type": "bidirectional"
       },
       {
        "angle": 180,
@@ -10934,7 +11181,8 @@
        ],
        "length": 2540000,
        "name": "GPIO15",
-       "number": "20"
+       "number": "20",
+       "type": "bidirectional"
       },
       {
        "angle": 180,
@@ -10944,7 +11192,8 @@
        ],
        "length": 2540000,
        "name": "GPIO8",
-       "number": "22"
+       "number": "22",
+       "type": "bidirectional"
       },
       {
        "angle": 180,
@@ -10954,7 +11203,8 @@
        ],
        "length": 2540000,
        "name": "GPIO18",
-       "number": "24"
+       "number": "24",
+       "type": "bidirectional"
       },
       {
        "angle": 180,
@@ -10964,7 +11214,8 @@
        ],
        "length": 2540000,
        "name": "GPIO19",
-       "number": "25"
+       "number": "25",
+       "type": "bidirectional"
       },
       {
        "angle": 180,
@@ -10974,7 +11225,8 @@
        ],
        "length": 2540000,
        "name": "GPIO20",
-       "number": "26"
+       "number": "26",
+       "type": "bidirectional"
       },
       {
        "angle": 180,
@@ -10984,7 +11236,8 @@
        ],
        "length": 2540000,
        "name": "GPIO21",
-       "number": "27"
+       "number": "27",
+       "type": "bidirectional"
       },
       {
        "angle": 180,
@@ -10994,7 +11247,8 @@
        ],
        "length": 2540000,
        "name": "GPIO22",
-       "number": "28"
+       "number": "28",
+       "type": "bidirectional"
       },
       {
        "angle": 180,
@@ -11004,7 +11258,8 @@
        ],
        "length": 2540000,
        "name": "GPIO23",
-       "number": "29"
+       "number": "29",
+       "type": "bidirectional"
       },
       {
        "angle": 180,
@@ -11014,7 +11269,8 @@
        ],
        "length": 2540000,
        "name": "NC",
-       "number": "4"
+       "number": "4",
+       "type": "no_connect"
       },
       {
        "angle": 180,
@@ -11024,7 +11280,8 @@
        ],
        "length": 2540000,
        "name": "NC",
-       "number": "7"
+       "number": "7",
+       "type": "no_connect"
       },
       {
        "angle": 180,
@@ -11034,7 +11291,8 @@
        ],
        "length": 2540000,
        "name": "NC",
-       "number": "21"
+       "number": "21",
+       "type": "no_connect"
       },
       {
        "angle": 180,
@@ -11044,7 +11302,8 @@
        ],
        "length": 2540000,
        "name": "NC",
-       "number": "32"
+       "number": "32",
+       "type": "no_connect"
       },
       {
        "angle": 180,
@@ -11054,7 +11313,8 @@
        ],
        "length": 2540000,
        "name": "NC",
-       "number": "33"
+       "number": "33",
+       "type": "no_connect"
       },
       {
        "angle": 180,
@@ -11064,7 +11324,8 @@
        ],
        "length": 2540000,
        "name": "NC",
-       "number": "34"
+       "number": "34",
+       "type": "no_connect"
       },
       {
        "angle": 180,
@@ -11074,7 +11335,8 @@
        ],
        "length": 2540000,
        "name": "NC",
-       "number": "35"
+       "number": "35",
+       "type": "no_connect"
       },
       {
        "angle": 270,
@@ -11084,7 +11346,8 @@
        ],
        "length": 2540000,
        "name": "3V3",
-       "number": "3"
+       "number": "3",
+       "type": "power_in"
       },
       {
        "angle": 90,
@@ -11094,7 +11357,8 @@
        ],
        "length": 2540000,
        "name": "GND",
-       "number": "1"
+       "number": "1",
+       "type": "power_in"
       },
       {
        "angle": 90,
@@ -11104,7 +11368,8 @@
        ],
        "length": 2540000,
        "name": "GND",
-       "number": "2"
+       "number": "2",
+       "type": "power_in"
       },
       {
        "angle": 90,
@@ -11114,7 +11379,8 @@
        ],
        "length": 2540000,
        "name": "GND",
-       "number": "11"
+       "number": "11",
+       "type": "power_in"
       },
       {
        "angle": 90,
@@ -11124,7 +11390,8 @@
        ],
        "length": 2540000,
        "name": "GND",
-       "number": "14"
+       "number": "14",
+       "type": "power_in"
       },
       {
        "angle": 90,
@@ -11134,7 +11401,8 @@
        ],
        "length": 2540000,
        "name": "GND",
-       "number": "36"
+       "number": "36",
+       "type": "power_in"
       },
       {
        "angle": 90,
@@ -11144,7 +11412,8 @@
        ],
        "length": 2540000,
        "name": "GND",
-       "number": "37"
+       "number": "37",
+       "type": "power_in"
       },
       {
        "angle": 90,
@@ -11154,7 +11423,8 @@
        ],
        "length": 2540000,
        "name": "GND",
-       "number": "38"
+       "number": "38",
+       "type": "power_in"
       },
       {
        "angle": 90,
@@ -11164,7 +11434,8 @@
        ],
        "length": 2540000,
        "name": "GND",
-       "number": "39"
+       "number": "39",
+       "type": "power_in"
       },
       {
        "angle": 90,
@@ -11174,7 +11445,8 @@
        ],
        "length": 2540000,
        "name": "GND",
-       "number": "40"
+       "number": "40",
+       "type": "power_in"
       },
       {
        "angle": 90,
@@ -11184,7 +11456,8 @@
        ],
        "length": 2540000,
        "name": "GND",
-       "number": "41"
+       "number": "41",
+       "type": "power_in"
       },
       {
        "angle": 90,
@@ -11194,7 +11467,8 @@
        ],
        "length": 2540000,
        "name": "GND",
-       "number": "42"
+       "number": "42",
+       "type": "power_in"
       },
       {
        "angle": 90,
@@ -11204,7 +11478,8 @@
        ],
        "length": 2540000,
        "name": "GND",
-       "number": "43"
+       "number": "43",
+       "type": "power_in"
       },
       {
        "angle": 90,
@@ -11214,7 +11489,8 @@
        ],
        "length": 2540000,
        "name": "GND",
-       "number": "44"
+       "number": "44",
+       "type": "power_in"
       },
       {
        "angle": 90,
@@ -11224,7 +11500,8 @@
        ],
        "length": 2540000,
        "name": "GND",
-       "number": "45"
+       "number": "45",
+       "type": "power_in"
       },
       {
        "angle": 90,
@@ -11234,7 +11511,8 @@
        ],
        "length": 2540000,
        "name": "GND",
-       "number": "46"
+       "number": "46",
+       "type": "power_in"
       },
       {
        "angle": 90,
@@ -11244,7 +11522,8 @@
        ],
        "length": 2540000,
        "name": "GND",
-       "number": "47"
+       "number": "47",
+       "type": "power_in"
       },
       {
        "angle": 90,
@@ -11254,7 +11533,8 @@
        ],
        "length": 2540000,
        "name": "GND",
-       "number": "48"
+       "number": "48",
+       "type": "power_in"
       },
       {
        "angle": 90,
@@ -11264,7 +11544,8 @@
        ],
        "length": 2540000,
        "name": "GND",
-       "number": "49"
+       "number": "49",
+       "type": "power_in"
       },
       {
        "angle": 90,
@@ -11274,7 +11555,8 @@
        ],
        "length": 2540000,
        "name": "GND",
-       "number": "50"
+       "number": "50",
+       "type": "power_in"
       },
       {
        "angle": 90,
@@ -11284,7 +11566,8 @@
        ],
        "length": 2540000,
        "name": "GND",
-       "number": "51"
+       "number": "51",
+       "type": "power_in"
       },
       {
        "angle": 90,
@@ -11294,7 +11577,8 @@
        ],
        "length": 2540000,
        "name": "GND",
-       "number": "52"
+       "number": "52",
+       "type": "power_in"
       },
       {
        "angle": 90,
@@ -11304,7 +11588,8 @@
        ],
        "length": 2540000,
        "name": "GND",
-       "number": "53"
+       "number": "53",
+       "type": "power_in"
       }
      ],
      "prefix": "U"
@@ -12766,7 +13051,8 @@
        ],
        "length": 2794000,
        "name": "",
-       "number": "1"
+       "number": "1",
+       "type": "passive"
       },
       {
        "angle": 90,
@@ -12776,7 +13062,8 @@
        ],
        "length": 2794000,
        "name": "",
-       "number": "2"
+       "number": "2",
+       "type": "passive"
       }
      ],
      "prefix": "C",
@@ -12891,7 +13178,8 @@
        ],
        "length": 2794000,
        "name": "",
-       "number": "1"
+       "number": "1",
+       "type": "passive"
       },
       {
        "angle": 90,
@@ -12901,7 +13189,8 @@
        ],
        "length": 2794000,
        "name": "",
-       "number": "2"
+       "number": "2",
+       "type": "passive"
       }
      ],
      "prefix": "C",
@@ -13009,7 +13298,8 @@
        ],
        "length": 1270000,
        "name": "",
-       "number": "1"
+       "number": "1",
+       "type": "passive"
       },
       {
        "angle": 90,
@@ -13019,7 +13309,8 @@
        ],
        "length": 1270000,
        "name": "",
-       "number": "2"
+       "number": "2",
+       "type": "passive"
       }
      ],
      "prefix": "R",
@@ -13108,7 +13399,8 @@
        ],
        "length": 2540000,
        "name": "SCS",
-       "number": "17"
+       "number": "17",
+       "type": "input"
       },
       {
        "angle": 0,
@@ -13118,7 +13410,8 @@
        ],
        "length": 2540000,
        "name": "SCK",
-       "number": "18"
+       "number": "18",
+       "type": "input"
       },
       {
        "angle": 0,
@@ -13128,7 +13421,8 @@
        ],
        "length": 2540000,
        "name": "SDI",
-       "number": "19"
+       "number": "19",
+       "type": "input"
       },
       {
        "angle": 0,
@@ -13138,7 +13432,8 @@
        ],
        "length": 2540000,
        "name": "SDO",
-       "number": "20"
+       "number": "20",
+       "type": "output"
       },
       {
        "angle": 0,
@@ -13148,7 +13443,8 @@
        ],
        "length": 2540000,
        "name": "INT",
-       "number": "24"
+       "number": "24",
+       "type": "output"
       },
       {
        "angle": 0,
@@ -13158,7 +13454,8 @@
        ],
        "length": 2540000,
        "name": "RSTB",
-       "number": "27"
+       "number": "27",
+       "type": "input"
       },
       {
        "angle": 0,
@@ -13168,7 +13465,8 @@
        ],
        "length": 2540000,
        "name": "XI",
-       "number": "30"
+       "number": "30",
+       "type": "input"
       },
       {
        "angle": 0,
@@ -13178,7 +13476,8 @@
        ],
        "length": 2540000,
        "name": "XO",
-       "number": "31"
+       "number": "31",
+       "type": "output"
       },
       {
        "angle": 0,
@@ -13188,7 +13487,8 @@
        ],
        "length": 2540000,
        "name": "GPIO1",
-       "number": "10"
+       "number": "10",
+       "type": "bidirectional"
       },
       {
        "angle": 0,
@@ -13198,7 +13498,8 @@
        ],
        "length": 2540000,
        "name": "GPIO2",
-       "number": "23"
+       "number": "23",
+       "type": "bidirectional"
       },
       {
        "angle": 0,
@@ -13208,7 +13509,8 @@
        ],
        "length": 2540000,
        "name": "GPIO3",
-       "number": "28"
+       "number": "28",
+       "type": "bidirectional"
       },
       {
        "angle": 0,
@@ -13218,7 +13520,8 @@
        ],
        "length": 2540000,
        "name": "EEDIO",
-       "number": "11"
+       "number": "11",
+       "type": "bidirectional"
       },
       {
        "angle": 0,
@@ -13228,7 +13531,8 @@
        ],
        "length": 2540000,
        "name": "EECK",
-       "number": "12"
+       "number": "12",
+       "type": "output"
       },
       {
        "angle": 0,
@@ -13238,7 +13542,8 @@
        ],
        "length": 2540000,
        "name": "EECS",
-       "number": "13"
+       "number": "13",
+       "type": "output"
       },
       {
        "angle": 0,
@@ -13248,7 +13553,8 @@
        ],
        "length": 2540000,
        "name": "WOL",
-       "number": "14"
+       "number": "14",
+       "type": "output"
       },
       {
        "angle": 180,
@@ -13258,7 +13564,8 @@
        ],
        "length": 2540000,
        "name": "MDITP",
-       "number": "6"
+       "number": "6",
+       "type": "bidirectional"
       },
       {
        "angle": 180,
@@ -13268,7 +13575,8 @@
        ],
        "length": 2540000,
        "name": "MDITN",
-       "number": "7"
+       "number": "7",
+       "type": "bidirectional"
       },
       {
        "angle": 180,
@@ -13278,7 +13586,8 @@
        ],
        "length": 2540000,
        "name": "MDIRP",
-       "number": "3"
+       "number": "3",
+       "type": "bidirectional"
       },
       {
        "angle": 180,
@@ -13288,7 +13597,8 @@
        ],
        "length": 2540000,
        "name": "MDIRN",
-       "number": "4"
+       "number": "4",
+       "type": "bidirectional"
       },
       {
        "angle": 180,
@@ -13298,7 +13608,8 @@
        ],
        "length": 2540000,
        "name": "LED2ACT",
-       "number": "25"
+       "number": "25",
+       "type": "output"
       },
       {
        "angle": 180,
@@ -13308,7 +13619,8 @@
        ],
        "length": 2540000,
        "name": "LED1SPD",
-       "number": "26"
+       "number": "26",
+       "type": "output"
       },
       {
        "angle": 180,
@@ -13318,7 +13630,8 @@
        ],
        "length": 2540000,
        "name": "VDDK",
-       "number": "1"
+       "number": "1",
+       "type": "power_out"
       },
       {
        "angle": 180,
@@ -13328,7 +13641,8 @@
        ],
        "length": 2540000,
        "name": "RSVD",
-       "number": "2"
+       "number": "2",
+       "type": "passive"
       },
       {
        "angle": 180,
@@ -13338,7 +13652,8 @@
        ],
        "length": 2540000,
        "name": "NC",
-       "number": "8"
+       "number": "8",
+       "type": "no_connect"
       },
       {
        "angle": 180,
@@ -13348,7 +13663,8 @@
        ],
        "length": 2540000,
        "name": "NC",
-       "number": "9"
+       "number": "9",
+       "type": "no_connect"
       },
       {
        "angle": 180,
@@ -13358,7 +13674,8 @@
        ],
        "length": 2540000,
        "name": "NC",
-       "number": "16"
+       "number": "16",
+       "type": "no_connect"
       },
       {
        "angle": 180,
@@ -13368,7 +13685,8 @@
        ],
        "length": 2540000,
        "name": "NC",
-       "number": "22"
+       "number": "22",
+       "type": "no_connect"
       },
       {
        "angle": 270,
@@ -13378,7 +13696,8 @@
        ],
        "length": 2540000,
        "name": "AVDD33",
-       "number": "29"
+       "number": "29",
+       "type": "power_in"
       },
       {
        "angle": 270,
@@ -13388,7 +13707,8 @@
        ],
        "length": 2540000,
        "name": "AVDD33",
-       "number": "15"
+       "number": "15",
+       "type": "power_in"
       },
       {
        "angle": 270,
@@ -13398,7 +13718,8 @@
        ],
        "length": 2540000,
        "name": "VDDIO",
-       "number": "21"
+       "number": "21",
+       "type": "power_in"
       },
       {
        "angle": 90,
@@ -13408,7 +13729,8 @@
        ],
        "length": 2540000,
        "name": "GND",
-       "number": "5"
+       "number": "5",
+       "type": "power_in"
       },
       {
        "angle": 90,
@@ -13418,7 +13740,8 @@
        ],
        "length": 2540000,
        "name": "GND",
-       "number": "32"
+       "number": "32",
+       "type": "power_in"
       },
       {
        "angle": 90,
@@ -13428,7 +13751,8 @@
        ],
        "length": 2540000,
        "name": "GND",
-       "number": "33"
+       "number": "33",
+       "type": "power_in"
       }
      ],
      "prefix": "U"
@@ -13516,7 +13840,8 @@
        ],
        "length": 1270000,
        "name": "1",
-       "number": "1"
+       "number": "1",
+       "type": "passive"
       },
       {
        "angle": 90,
@@ -13527,7 +13852,8 @@
        "hidden": true,
        "length": 1270000,
        "name": "GND",
-       "number": "2"
+       "number": "2",
+       "type": "passive"
       },
       {
        "angle": 180,
@@ -13537,7 +13863,8 @@
        ],
        "length": 1270000,
        "name": "3",
-       "number": "3"
+       "number": "3",
+       "type": "passive"
       },
       {
        "angle": 90,
@@ -13547,7 +13874,8 @@
        ],
        "length": 2540000,
        "name": "GND",
-       "number": "4"
+       "number": "4",
+       "type": "passive"
       }
      ],
      "prefix": "Y",
@@ -13662,7 +13990,8 @@
        ],
        "length": 2794000,
        "name": "",
-       "number": "1"
+       "number": "1",
+       "type": "passive"
       },
       {
        "angle": 90,
@@ -13672,7 +14001,8 @@
        ],
        "length": 2794000,
        "name": "",
-       "number": "2"
+       "number": "2",
+       "type": "passive"
       }
      ],
      "prefix": "C",
@@ -13787,7 +14117,8 @@
        ],
        "length": 2794000,
        "name": "",
-       "number": "1"
+       "number": "1",
+       "type": "passive"
       },
       {
        "angle": 90,
@@ -13797,7 +14128,8 @@
        ],
        "length": 2794000,
        "name": "",
-       "number": "2"
+       "number": "2",
+       "type": "passive"
       }
      ],
      "prefix": "C",
@@ -13912,7 +14244,8 @@
        ],
        "length": 2794000,
        "name": "",
-       "number": "1"
+       "number": "1",
+       "type": "passive"
       },
       {
        "angle": 90,
@@ -13922,7 +14255,8 @@
        ],
        "length": 2794000,
        "name": "",
-       "number": "2"
+       "number": "2",
+       "type": "passive"
       }
      ],
      "prefix": "C",
@@ -14037,7 +14371,8 @@
        ],
        "length": 2794000,
        "name": "",
-       "number": "1"
+       "number": "1",
+       "type": "passive"
       },
       {
        "angle": 90,
@@ -14047,7 +14382,8 @@
        ],
        "length": 2794000,
        "name": "",
-       "number": "2"
+       "number": "2",
+       "type": "passive"
       }
      ],
      "prefix": "C",
@@ -14162,7 +14498,8 @@
        ],
        "length": 2794000,
        "name": "",
-       "number": "1"
+       "number": "1",
+       "type": "passive"
       },
       {
        "angle": 90,
@@ -14172,7 +14509,8 @@
        ],
        "length": 2794000,
        "name": "",
-       "number": "2"
+       "number": "2",
+       "type": "passive"
       }
      ],
      "prefix": "C",
@@ -14287,7 +14625,8 @@
        ],
        "length": 2794000,
        "name": "",
-       "number": "1"
+       "number": "1",
+       "type": "passive"
       },
       {
        "angle": 90,
@@ -14297,7 +14636,8 @@
        ],
        "length": 2794000,
        "name": "",
-       "number": "2"
+       "number": "2",
+       "type": "passive"
       }
      ],
      "prefix": "C",
@@ -14412,7 +14752,8 @@
        ],
        "length": 2794000,
        "name": "",
-       "number": "1"
+       "number": "1",
+       "type": "passive"
       },
       {
        "angle": 90,
@@ -14422,7 +14763,8 @@
        ],
        "length": 2794000,
        "name": "",
-       "number": "2"
+       "number": "2",
+       "type": "passive"
       }
      ],
      "prefix": "C",
@@ -14629,7 +14971,8 @@
        ],
        "length": 2540000,
        "name": "TXD",
-       "number": "1"
+       "number": "1",
+       "type": "input"
       },
       {
        "angle": 0,
@@ -14639,7 +14982,8 @@
        ],
        "length": 2540000,
        "name": "RXD",
-       "number": "4"
+       "number": "4",
+       "type": "output"
       },
       {
        "angle": 0,
@@ -14649,7 +14993,8 @@
        ],
        "length": 2540000,
        "name": "STB",
-       "number": "8"
+       "number": "8",
+       "type": "input"
       },
       {
        "angle": 0,
@@ -14659,7 +15004,8 @@
        ],
        "length": 2540000,
        "name": "SHDN",
-       "number": "5"
+       "number": "5",
+       "type": "input"
       },
       {
        "angle": 180,
@@ -14669,7 +15015,8 @@
        ],
        "length": 2540000,
        "name": "CANH",
-       "number": "7"
+       "number": "7",
+       "type": "bidirectional"
       },
       {
        "angle": 180,
@@ -14679,7 +15026,8 @@
        ],
        "length": 2540000,
        "name": "CANL",
-       "number": "6"
+       "number": "6",
+       "type": "bidirectional"
       },
       {
        "angle": 270,
@@ -14689,7 +15037,8 @@
        ],
        "length": 2540000,
        "name": "VCC",
-       "number": "3"
+       "number": "3",
+       "type": "power_in"
       },
       {
        "angle": 90,
@@ -14699,7 +15048,8 @@
        ],
        "length": 2540000,
        "name": "GND",
-       "number": "2"
+       "number": "2",
+       "type": "power_in"
       }
      ],
      "prefix": "U"
@@ -14917,7 +15267,8 @@
        ],
        "length": 2794000,
        "name": "",
-       "number": "1"
+       "number": "1",
+       "type": "passive"
       },
       {
        "angle": 90,
@@ -14927,7 +15278,8 @@
        ],
        "length": 2794000,
        "name": "",
-       "number": "2"
+       "number": "2",
+       "type": "passive"
       }
      ],
      "prefix": "C",
@@ -15042,7 +15394,8 @@
        ],
        "length": 2794000,
        "name": "",
-       "number": "1"
+       "number": "1",
+       "type": "passive"
       },
       {
        "angle": 90,
@@ -15052,7 +15405,8 @@
        ],
        "length": 2794000,
        "name": "",
-       "number": "2"
+       "number": "2",
+       "type": "passive"
       }
      ],
      "prefix": "C",
@@ -15373,7 +15727,8 @@
        ],
        "length": 2540000,
        "name": "A",
-       "number": "3"
+       "number": "3",
+       "type": "passive"
       },
       {
        "angle": 270,
@@ -15383,7 +15738,8 @@
        ],
        "length": 2540000,
        "name": "K",
-       "number": "1"
+       "number": "1",
+       "type": "passive"
       },
       {
        "angle": 270,
@@ -15393,7 +15749,8 @@
        ],
        "length": 2540000,
        "name": "K",
-       "number": "2"
+       "number": "2",
+       "type": "passive"
       }
      ],
      "prefix": "D",
@@ -15492,7 +15849,8 @@
        ],
        "length": 2540000,
        "name": "1",
-       "number": "1"
+       "number": "1",
+       "type": "passive"
       },
       {
        "angle": 180,
@@ -15502,7 +15860,8 @@
        ],
        "length": 2540000,
        "name": "2",
-       "number": "2"
+       "number": "2",
+       "type": "passive"
       }
      ],
      "prefix": "JP"
@@ -15549,7 +15908,8 @@
        ],
        "length": 1270000,
        "name": "",
-       "number": "1"
+       "number": "1",
+       "type": "passive"
       },
       {
        "angle": 90,
@@ -15559,7 +15919,8 @@
        ],
        "length": 1270000,
        "name": "",
-       "number": "2"
+       "number": "2",
+       "type": "passive"
       }
      ],
      "prefix": "R",
@@ -15607,7 +15968,8 @@
        ],
        "length": 1270000,
        "name": "",
-       "number": "1"
+       "number": "1",
+       "type": "passive"
       },
       {
        "angle": 90,
@@ -15617,7 +15979,8 @@
        ],
        "length": 1270000,
        "name": "",
-       "number": "2"
+       "number": "2",
+       "type": "passive"
       }
      ],
      "prefix": "R",
@@ -15672,7 +16035,8 @@
        ],
        "length": 2794000,
        "name": "",
-       "number": "1"
+       "number": "1",
+       "type": "passive"
       },
       {
        "angle": 90,
@@ -15682,7 +16046,8 @@
        ],
        "length": 2794000,
        "name": "",
-       "number": "2"
+       "number": "2",
+       "type": "passive"
       }
      ],
      "prefix": "C",
@@ -15785,7 +16150,8 @@
        ],
        "length": 2540000,
        "name": "D",
-       "number": "4"
+       "number": "4",
+       "type": "input"
       },
       {
        "angle": 0,
@@ -15795,7 +16161,8 @@
        ],
        "length": 2540000,
        "name": "R",
-       "number": "1"
+       "number": "1",
+       "type": "output"
       },
       {
        "angle": 0,
@@ -15805,7 +16172,8 @@
        ],
        "length": 2540000,
        "name": "DE",
-       "number": "3"
+       "number": "3",
+       "type": "input"
       },
       {
        "angle": 0,
@@ -15815,7 +16183,8 @@
        ],
        "length": 2540000,
        "name": "~RE",
-       "number": "2"
+       "number": "2",
+       "type": "input"
       },
       {
        "angle": 180,
@@ -15825,7 +16194,8 @@
        ],
        "length": 2540000,
        "name": "A",
-       "number": "6"
+       "number": "6",
+       "type": "bidirectional"
       },
       {
        "angle": 180,
@@ -15835,7 +16205,8 @@
        ],
        "length": 2540000,
        "name": "B",
-       "number": "7"
+       "number": "7",
+       "type": "bidirectional"
       },
       {
        "angle": 270,
@@ -15845,7 +16216,8 @@
        ],
        "length": 2540000,
        "name": "VCC",
-       "number": "8"
+       "number": "8",
+       "type": "power_in"
       },
       {
        "angle": 90,
@@ -15855,7 +16227,8 @@
        ],
        "length": 2540000,
        "name": "GND",
-       "number": "5"
+       "number": "5",
+       "type": "power_in"
       }
      ],
      "prefix": "U"
@@ -15902,7 +16275,8 @@
        ],
        "length": 1270000,
        "name": "",
-       "number": "1"
+       "number": "1",
+       "type": "passive"
       },
       {
        "angle": 90,
@@ -15912,7 +16286,8 @@
        ],
        "length": 1270000,
        "name": "",
-       "number": "2"
+       "number": "2",
+       "type": "passive"
       }
      ],
      "prefix": "R",
@@ -16131,7 +16506,8 @@
        ],
        "length": 2794000,
        "name": "",
-       "number": "1"
+       "number": "1",
+       "type": "passive"
       },
       {
        "angle": 90,
@@ -16141,7 +16517,8 @@
        ],
        "length": 2794000,
        "name": "",
-       "number": "2"
+       "number": "2",
+       "type": "passive"
       }
      ],
      "prefix": "C",
@@ -16466,7 +16843,8 @@
        ],
        "length": 2540000,
        "name": "A",
-       "number": "3"
+       "number": "3",
+       "type": "passive"
       },
       {
        "angle": 270,
@@ -16476,7 +16854,8 @@
        ],
        "length": 2540000,
        "name": "K",
-       "number": "1"
+       "number": "1",
+       "type": "passive"
       },
       {
        "angle": 270,
@@ -16486,7 +16865,8 @@
        ],
        "length": 2540000,
        "name": "K",
-       "number": "2"
+       "number": "2",
+       "type": "passive"
       }
      ],
      "prefix": "D",
@@ -16585,7 +16965,8 @@
        ],
        "length": 2540000,
        "name": "1",
-       "number": "1"
+       "number": "1",
+       "type": "passive"
       },
       {
        "angle": 180,
@@ -16595,7 +16976,8 @@
        ],
        "length": 2540000,
        "name": "2",
-       "number": "2"
+       "number": "2",
+       "type": "passive"
       }
      ],
      "prefix": "JP"
@@ -16642,7 +17024,8 @@
        ],
        "length": 1270000,
        "name": "",
-       "number": "1"
+       "number": "1",
+       "type": "passive"
       },
       {
        "angle": 90,
@@ -16652,7 +17035,8 @@
        ],
        "length": 1270000,
        "name": "",
-       "number": "2"
+       "number": "2",
+       "type": "passive"
       }
      ],
      "prefix": "R",
@@ -16744,7 +17128,8 @@
        ],
        "length": 1270000,
        "name": "",
-       "number": "1"
+       "number": "1",
+       "type": "passive"
       },
       {
        "angle": 90,
@@ -16754,7 +17139,8 @@
        ],
        "length": 1270000,
        "name": "",
-       "number": "2"
+       "number": "2",
+       "type": "passive"
       }
      ],
      "prefix": "R",
@@ -16799,7 +17185,8 @@
        ],
        "length": 2540000,
        "name": "SDA",
-       "number": "4"
+       "number": "4",
+       "type": "bidirectional"
       },
       {
        "angle": 0,
@@ -16809,7 +17196,8 @@
        ],
        "length": 2540000,
        "name": "SCL",
-       "number": "3"
+       "number": "3",
+       "type": "input"
       },
       {
        "angle": 0,
@@ -16819,7 +17207,8 @@
        ],
        "length": 2540000,
        "name": "INT",
-       "number": "2"
+       "number": "2",
+       "type": "open_collector"
       },
       {
        "angle": 0,
@@ -16829,7 +17218,8 @@
        ],
        "length": 2540000,
        "name": "EVI",
-       "number": "8"
+       "number": "8",
+       "type": "input"
       },
       {
        "angle": 180,
@@ -16839,7 +17229,8 @@
        ],
        "length": 2540000,
        "name": "CLKOUT",
-       "number": "1"
+       "number": "1",
+       "type": "output"
       },
       {
        "angle": 180,
@@ -16849,7 +17240,8 @@
        ],
        "length": 2540000,
        "name": "VBACKUP",
-       "number": "6"
+       "number": "6",
+       "type": "power_in"
       },
       {
        "angle": 270,
@@ -16859,7 +17251,8 @@
        ],
        "length": 2540000,
        "name": "VDD",
-       "number": "7"
+       "number": "7",
+       "type": "power_in"
       },
       {
        "angle": 90,
@@ -16869,7 +17262,8 @@
        ],
        "length": 2540000,
        "name": "VSS",
-       "number": "5"
+       "number": "5",
+       "type": "power_in"
       }
      ],
      "prefix": "U"
@@ -17087,7 +17481,8 @@
        ],
        "length": 2794000,
        "name": "",
-       "number": "1"
+       "number": "1",
+       "type": "passive"
       },
       {
        "angle": 90,
@@ -17097,7 +17492,8 @@
        ],
        "length": 2794000,
        "name": "",
-       "number": "2"
+       "number": "2",
+       "type": "passive"
       }
      ],
      "prefix": "C",
@@ -17212,7 +17608,8 @@
        ],
        "length": 2794000,
        "name": "",
-       "number": "1"
+       "number": "1",
+       "type": "passive"
       },
       {
        "angle": 90,
@@ -17222,7 +17619,8 @@
        ],
        "length": 2794000,
        "name": "",
-       "number": "2"
+       "number": "2",
+       "type": "passive"
       }
      ],
      "prefix": "C",
@@ -17330,7 +17728,8 @@
        ],
        "length": 1270000,
        "name": "",
-       "number": "1"
+       "number": "1",
+       "type": "passive"
       },
       {
        "angle": 90,
@@ -17340,7 +17739,8 @@
        ],
        "length": 1270000,
        "name": "",
-       "number": "2"
+       "number": "2",
+       "type": "passive"
       }
      ],
      "prefix": "R",
@@ -17383,7 +17783,8 @@
        ],
        "length": 2540000,
        "name": "SDA",
-       "number": "5"
+       "number": "5",
+       "type": "bidirectional"
       },
       {
        "angle": 0,
@@ -17393,7 +17794,8 @@
        ],
        "length": 2540000,
        "name": "SCL",
-       "number": "6"
+       "number": "6",
+       "type": "input"
       },
       {
        "angle": 0,
@@ -17403,7 +17805,8 @@
        ],
        "length": 2540000,
        "name": "WP",
-       "number": "7"
+       "number": "7",
+       "type": "input"
       },
       {
        "angle": 180,
@@ -17413,7 +17816,8 @@
        ],
        "length": 2540000,
        "name": "A0",
-       "number": "1"
+       "number": "1",
+       "type": "input"
       },
       {
        "angle": 180,
@@ -17423,7 +17827,8 @@
        ],
        "length": 2540000,
        "name": "A1",
-       "number": "2"
+       "number": "2",
+       "type": "input"
       },
       {
        "angle": 180,
@@ -17433,7 +17838,8 @@
        ],
        "length": 2540000,
        "name": "A2",
-       "number": "3"
+       "number": "3",
+       "type": "input"
       },
       {
        "angle": 270,
@@ -17443,7 +17849,8 @@
        ],
        "length": 2540000,
        "name": "VDD",
-       "number": "8"
+       "number": "8",
+       "type": "power_in"
       },
       {
        "angle": 90,
@@ -17453,7 +17860,8 @@
        ],
        "length": 2540000,
        "name": "VSS",
-       "number": "4"
+       "number": "4",
+       "type": "power_in"
       }
      ],
      "prefix": "U"
@@ -17731,7 +18139,8 @@
        ],
        "length": 2794000,
        "name": "",
-       "number": "1"
+       "number": "1",
+       "type": "passive"
       },
       {
        "angle": 90,
@@ -17741,7 +18150,8 @@
        ],
        "length": 2794000,
        "name": "",
-       "number": "2"
+       "number": "2",
+       "type": "passive"
       }
      ],
      "prefix": "C",
@@ -17844,7 +18254,8 @@
        ],
        "length": 2540000,
        "name": "SDA",
-       "number": "9"
+       "number": "9",
+       "type": "bidirectional"
       },
       {
        "angle": 0,
@@ -17854,7 +18265,8 @@
        ],
        "length": 2540000,
        "name": "SCL",
-       "number": "10"
+       "number": "10",
+       "type": "input"
       },
       {
        "angle": 0,
@@ -17864,7 +18276,8 @@
        ],
        "length": 2540000,
        "name": "ADDR",
-       "number": "1"
+       "number": "1",
+       "type": "input"
       },
       {
        "angle": 0,
@@ -17874,7 +18287,8 @@
        ],
        "length": 2540000,
        "name": "ALERT",
-       "number": "2"
+       "number": "2",
+       "type": "open_collector"
       },
       {
        "angle": 180,
@@ -17884,7 +18298,8 @@
        ],
        "length": 2540000,
        "name": "AIN0",
-       "number": "4"
+       "number": "4",
+       "type": "input"
       },
       {
        "angle": 180,
@@ -17894,7 +18309,8 @@
        ],
        "length": 2540000,
        "name": "AIN1",
-       "number": "5"
+       "number": "5",
+       "type": "input"
       },
       {
        "angle": 180,
@@ -17904,7 +18320,8 @@
        ],
        "length": 2540000,
        "name": "AIN2",
-       "number": "6"
+       "number": "6",
+       "type": "input"
       },
       {
        "angle": 180,
@@ -17914,7 +18331,8 @@
        ],
        "length": 2540000,
        "name": "AIN3",
-       "number": "7"
+       "number": "7",
+       "type": "input"
       },
       {
        "angle": 270,
@@ -17924,7 +18342,8 @@
        ],
        "length": 2540000,
        "name": "VDD",
-       "number": "8"
+       "number": "8",
+       "type": "power_in"
       },
       {
        "angle": 90,
@@ -17934,7 +18353,8 @@
        ],
        "length": 2540000,
        "name": "GND",
-       "number": "3"
+       "number": "3",
+       "type": "power_in"
       }
      ],
      "prefix": "U"
@@ -18152,7 +18572,8 @@
        ],
        "length": 2794000,
        "name": "",
-       "number": "1"
+       "number": "1",
+       "type": "passive"
       },
       {
        "angle": 90,
@@ -18162,7 +18583,8 @@
        ],
        "length": 2794000,
        "name": "",
-       "number": "2"
+       "number": "2",
+       "type": "passive"
       }
      ],
      "prefix": "C",
@@ -18277,7 +18699,8 @@
        ],
        "length": 2794000,
        "name": "",
-       "number": "1"
+       "number": "1",
+       "type": "passive"
       },
       {
        "angle": 90,
@@ -18287,7 +18710,8 @@
        ],
        "length": 2794000,
        "name": "",
-       "number": "2"
+       "number": "2",
+       "type": "passive"
       }
      ],
      "prefix": "C",
@@ -18386,7 +18810,8 @@
        ],
        "length": 2540000,
        "name": "GND",
-       "number": "1"
+       "number": "1",
+       "type": "passive"
       },
       {
        "angle": 0,
@@ -18396,7 +18821,8 @@
        ],
        "length": 2540000,
        "name": "3V3",
-       "number": "2"
+       "number": "2",
+       "type": "passive"
       },
       {
        "angle": 0,
@@ -18406,7 +18832,8 @@
        ],
        "length": 2540000,
        "name": "SDA",
-       "number": "3"
+       "number": "3",
+       "type": "passive"
       },
       {
        "angle": 0,
@@ -18416,7 +18843,8 @@
        ],
        "length": 2540000,
        "name": "SCL",
-       "number": "4"
+       "number": "4",
+       "type": "passive"
       },
       {
        "angle": 90,
@@ -18426,7 +18854,8 @@
        ],
        "length": 2540000,
        "name": "MP",
-       "number": "MP"
+       "number": "MP",
+       "type": "passive"
       }
      ],
      "prefix": "J"
@@ -18681,7 +19110,8 @@
        ],
        "length": 1270000,
        "name": "",
-       "number": "1"
+       "number": "1",
+       "type": "passive"
       },
       {
        "angle": 90,
@@ -18691,7 +19121,8 @@
        ],
        "length": 1270000,
        "name": "",
-       "number": "2"
+       "number": "2",
+       "type": "passive"
       }
      ],
      "prefix": "R",
@@ -18783,7 +19214,8 @@
        ],
        "length": 1270000,
        "name": "",
-       "number": "1"
+       "number": "1",
+       "type": "passive"
       },
       {
        "angle": 90,
@@ -18793,7 +19225,8 @@
        ],
        "length": 1270000,
        "name": "",
-       "number": "2"
+       "number": "2",
+       "type": "passive"
       }
      ],
      "prefix": "R",
@@ -18841,7 +19274,8 @@
        ],
        "length": 1270000,
        "name": "",
-       "number": "1"
+       "number": "1",
+       "type": "passive"
       },
       {
        "angle": 90,
@@ -18851,7 +19285,8 @@
        ],
        "length": 1270000,
        "name": "",
-       "number": "2"
+       "number": "2",
+       "type": "passive"
       }
      ],
      "prefix": "R",
@@ -18906,7 +19341,8 @@
        ],
        "length": 2794000,
        "name": "",
-       "number": "1"
+       "number": "1",
+       "type": "passive"
       },
       {
        "angle": 90,
@@ -18916,7 +19352,8 @@
        ],
        "length": 2794000,
        "name": "",
-       "number": "2"
+       "number": "2",
+       "type": "passive"
       }
      ],
      "prefix": "C",
@@ -19024,7 +19461,8 @@
        ],
        "length": 1270000,
        "name": "",
-       "number": "1"
+       "number": "1",
+       "type": "passive"
       },
       {
        "angle": 90,
@@ -19034,7 +19472,8 @@
        ],
        "length": 1270000,
        "name": "",
-       "number": "2"
+       "number": "2",
+       "type": "passive"
       }
      ],
      "prefix": "R",
@@ -19089,7 +19528,8 @@
        ],
        "length": 2794000,
        "name": "",
-       "number": "1"
+       "number": "1",
+       "type": "passive"
       },
       {
        "angle": 90,
@@ -19099,7 +19539,8 @@
        ],
        "length": 2794000,
        "name": "",
-       "number": "2"
+       "number": "2",
+       "type": "passive"
       }
      ],
      "prefix": "C",
@@ -19207,7 +19648,8 @@
        ],
        "length": 1270000,
        "name": "",
-       "number": "1"
+       "number": "1",
+       "type": "passive"
       },
       {
        "angle": 90,
@@ -19217,7 +19659,8 @@
        ],
        "length": 1270000,
        "name": "",
-       "number": "2"
+       "number": "2",
+       "type": "passive"
       }
      ],
      "prefix": "R",
@@ -19272,7 +19715,8 @@
        ],
        "length": 2794000,
        "name": "",
-       "number": "1"
+       "number": "1",
+       "type": "passive"
       },
       {
        "angle": 90,
@@ -19282,7 +19726,8 @@
        ],
        "length": 2794000,
        "name": "",
-       "number": "2"
+       "number": "2",
+       "type": "passive"
       }
      ],
      "prefix": "C",
@@ -19390,7 +19835,8 @@
        ],
        "length": 1270000,
        "name": "",
-       "number": "1"
+       "number": "1",
+       "type": "passive"
       },
       {
        "angle": 90,
@@ -19400,7 +19846,8 @@
        ],
        "length": 1270000,
        "name": "",
-       "number": "2"
+       "number": "2",
+       "type": "passive"
       }
      ],
      "prefix": "R",
@@ -19455,7 +19902,8 @@
        ],
        "length": 2794000,
        "name": "",
-       "number": "1"
+       "number": "1",
+       "type": "passive"
       },
       {
        "angle": 90,
@@ -19465,7 +19913,8 @@
        ],
        "length": 2794000,
        "name": "",
-       "number": "2"
+       "number": "2",
+       "type": "passive"
       }
      ],
      "prefix": "C",
@@ -19572,7 +20021,8 @@
        ],
        "length": 2540000,
        "name": "",
-       "number": "1"
+       "number": "1",
+       "type": "passive"
       },
       {
        "angle": 0,
@@ -19582,7 +20032,8 @@
        ],
        "length": 2540000,
        "name": "",
-       "number": "3"
+       "number": "3",
+       "type": "passive"
       },
       {
        "angle": 0,
@@ -19592,7 +20043,8 @@
        ],
        "length": 2540000,
        "name": "",
-       "number": "5"
+       "number": "5",
+       "type": "passive"
       },
       {
        "angle": 0,
@@ -19602,7 +20054,8 @@
        ],
        "length": 2540000,
        "name": "",
-       "number": "7"
+       "number": "7",
+       "type": "passive"
       },
       {
        "angle": 0,
@@ -19612,7 +20065,8 @@
        ],
        "length": 2540000,
        "name": "",
-       "number": "9"
+       "number": "9",
+       "type": "passive"
       },
       {
        "angle": 0,
@@ -19622,7 +20076,8 @@
        ],
        "length": 2540000,
        "name": "",
-       "number": "11"
+       "number": "11",
+       "type": "passive"
       },
       {
        "angle": 0,
@@ -19632,7 +20087,8 @@
        ],
        "length": 2540000,
        "name": "",
-       "number": "13"
+       "number": "13",
+       "type": "passive"
       },
       {
        "angle": 0,
@@ -19642,7 +20098,8 @@
        ],
        "length": 2540000,
        "name": "",
-       "number": "15"
+       "number": "15",
+       "type": "passive"
       },
       {
        "angle": 0,
@@ -19652,7 +20109,8 @@
        ],
        "length": 2540000,
        "name": "",
-       "number": "17"
+       "number": "17",
+       "type": "passive"
       },
       {
        "angle": 0,
@@ -19662,7 +20120,8 @@
        ],
        "length": 2540000,
        "name": "",
-       "number": "19"
+       "number": "19",
+       "type": "passive"
       },
       {
        "angle": 0,
@@ -19672,7 +20131,8 @@
        ],
        "length": 2540000,
        "name": "",
-       "number": "21"
+       "number": "21",
+       "type": "passive"
       },
       {
        "angle": 0,
@@ -19682,7 +20142,8 @@
        ],
        "length": 2540000,
        "name": "",
-       "number": "23"
+       "number": "23",
+       "type": "passive"
       },
       {
        "angle": 0,
@@ -19692,7 +20153,8 @@
        ],
        "length": 2540000,
        "name": "",
-       "number": "25"
+       "number": "25",
+       "type": "passive"
       },
       {
        "angle": 0,
@@ -19702,7 +20164,8 @@
        ],
        "length": 2540000,
        "name": "",
-       "number": "27"
+       "number": "27",
+       "type": "passive"
       },
       {
        "angle": 0,
@@ -19712,7 +20175,8 @@
        ],
        "length": 2540000,
        "name": "",
-       "number": "29"
+       "number": "29",
+       "type": "passive"
       },
       {
        "angle": 180,
@@ -19722,7 +20186,8 @@
        ],
        "length": 2540000,
        "name": "",
-       "number": "2"
+       "number": "2",
+       "type": "passive"
       },
       {
        "angle": 180,
@@ -19732,7 +20197,8 @@
        ],
        "length": 2540000,
        "name": "",
-       "number": "4"
+       "number": "4",
+       "type": "passive"
       },
       {
        "angle": 180,
@@ -19742,7 +20208,8 @@
        ],
        "length": 2540000,
        "name": "",
-       "number": "6"
+       "number": "6",
+       "type": "passive"
       },
       {
        "angle": 180,
@@ -19752,7 +20219,8 @@
        ],
        "length": 2540000,
        "name": "",
-       "number": "8"
+       "number": "8",
+       "type": "passive"
       },
       {
        "angle": 180,
@@ -19762,7 +20230,8 @@
        ],
        "length": 2540000,
        "name": "",
-       "number": "10"
+       "number": "10",
+       "type": "passive"
       },
       {
        "angle": 180,
@@ -19772,7 +20241,8 @@
        ],
        "length": 2540000,
        "name": "",
-       "number": "12"
+       "number": "12",
+       "type": "passive"
       },
       {
        "angle": 180,
@@ -19782,7 +20252,8 @@
        ],
        "length": 2540000,
        "name": "",
-       "number": "14"
+       "number": "14",
+       "type": "passive"
       },
       {
        "angle": 180,
@@ -19792,7 +20263,8 @@
        ],
        "length": 2540000,
        "name": "",
-       "number": "16"
+       "number": "16",
+       "type": "passive"
       },
       {
        "angle": 180,
@@ -19802,7 +20274,8 @@
        ],
        "length": 2540000,
        "name": "",
-       "number": "18"
+       "number": "18",
+       "type": "passive"
       },
       {
        "angle": 180,
@@ -19812,7 +20285,8 @@
        ],
        "length": 2540000,
        "name": "",
-       "number": "20"
+       "number": "20",
+       "type": "passive"
       },
       {
        "angle": 180,
@@ -19822,7 +20296,8 @@
        ],
        "length": 2540000,
        "name": "",
-       "number": "22"
+       "number": "22",
+       "type": "passive"
       },
       {
        "angle": 180,
@@ -19832,7 +20307,8 @@
        ],
        "length": 2540000,
        "name": "",
-       "number": "24"
+       "number": "24",
+       "type": "passive"
       },
       {
        "angle": 180,
@@ -19842,7 +20318,8 @@
        ],
        "length": 2540000,
        "name": "",
-       "number": "26"
+       "number": "26",
+       "type": "passive"
       },
       {
        "angle": 180,
@@ -19852,7 +20329,8 @@
        ],
        "length": 2540000,
        "name": "",
-       "number": "28"
+       "number": "28",
+       "type": "passive"
       },
       {
        "angle": 180,
@@ -19862,7 +20340,8 @@
        ],
        "length": 2540000,
        "name": "",
-       "number": "30"
+       "number": "30",
+       "type": "passive"
       }
      ],
      "prefix": "J"
@@ -19908,7 +20387,8 @@
        ],
        "length": 2540000,
        "name": "",
-       "number": "1"
+       "number": "1",
+       "type": "passive"
       },
       {
        "angle": 0,
@@ -19918,7 +20398,8 @@
        ],
        "length": 2540000,
        "name": "",
-       "number": "3"
+       "number": "3",
+       "type": "passive"
       },
       {
        "angle": 0,
@@ -19928,7 +20409,8 @@
        ],
        "length": 2540000,
        "name": "",
-       "number": "5"
+       "number": "5",
+       "type": "passive"
       },
       {
        "angle": 0,
@@ -19938,7 +20420,8 @@
        ],
        "length": 2540000,
        "name": "",
-       "number": "7"
+       "number": "7",
+       "type": "passive"
       },
       {
        "angle": 0,
@@ -19948,7 +20431,8 @@
        ],
        "length": 2540000,
        "name": "",
-       "number": "9"
+       "number": "9",
+       "type": "passive"
       },
       {
        "angle": 0,
@@ -19958,7 +20442,8 @@
        ],
        "length": 2540000,
        "name": "",
-       "number": "11"
+       "number": "11",
+       "type": "passive"
       },
       {
        "angle": 0,
@@ -19968,7 +20453,8 @@
        ],
        "length": 2540000,
        "name": "",
-       "number": "13"
+       "number": "13",
+       "type": "passive"
       },
       {
        "angle": 0,
@@ -19978,7 +20464,8 @@
        ],
        "length": 2540000,
        "name": "",
-       "number": "15"
+       "number": "15",
+       "type": "passive"
       },
       {
        "angle": 0,
@@ -19988,7 +20475,8 @@
        ],
        "length": 2540000,
        "name": "",
-       "number": "17"
+       "number": "17",
+       "type": "passive"
       },
       {
        "angle": 0,
@@ -19998,7 +20486,8 @@
        ],
        "length": 2540000,
        "name": "",
-       "number": "19"
+       "number": "19",
+       "type": "passive"
       },
       {
        "angle": 0,
@@ -20008,7 +20497,8 @@
        ],
        "length": 2540000,
        "name": "",
-       "number": "21"
+       "number": "21",
+       "type": "passive"
       },
       {
        "angle": 0,
@@ -20018,7 +20508,8 @@
        ],
        "length": 2540000,
        "name": "",
-       "number": "23"
+       "number": "23",
+       "type": "passive"
       },
       {
        "angle": 0,
@@ -20028,7 +20519,8 @@
        ],
        "length": 2540000,
        "name": "",
-       "number": "25"
+       "number": "25",
+       "type": "passive"
       },
       {
        "angle": 0,
@@ -20038,7 +20530,8 @@
        ],
        "length": 2540000,
        "name": "",
-       "number": "27"
+       "number": "27",
+       "type": "passive"
       },
       {
        "angle": 0,
@@ -20048,7 +20541,8 @@
        ],
        "length": 2540000,
        "name": "",
-       "number": "29"
+       "number": "29",
+       "type": "passive"
       },
       {
        "angle": 180,
@@ -20058,7 +20552,8 @@
        ],
        "length": 2540000,
        "name": "",
-       "number": "2"
+       "number": "2",
+       "type": "passive"
       },
       {
        "angle": 180,
@@ -20068,7 +20563,8 @@
        ],
        "length": 2540000,
        "name": "",
-       "number": "4"
+       "number": "4",
+       "type": "passive"
       },
       {
        "angle": 180,
@@ -20078,7 +20574,8 @@
        ],
        "length": 2540000,
        "name": "",
-       "number": "6"
+       "number": "6",
+       "type": "passive"
       },
       {
        "angle": 180,
@@ -20088,7 +20585,8 @@
        ],
        "length": 2540000,
        "name": "",
-       "number": "8"
+       "number": "8",
+       "type": "passive"
       },
       {
        "angle": 180,
@@ -20098,7 +20596,8 @@
        ],
        "length": 2540000,
        "name": "",
-       "number": "10"
+       "number": "10",
+       "type": "passive"
       },
       {
        "angle": 180,
@@ -20108,7 +20607,8 @@
        ],
        "length": 2540000,
        "name": "",
-       "number": "12"
+       "number": "12",
+       "type": "passive"
       },
       {
        "angle": 180,
@@ -20118,7 +20618,8 @@
        ],
        "length": 2540000,
        "name": "",
-       "number": "14"
+       "number": "14",
+       "type": "passive"
       },
       {
        "angle": 180,
@@ -20128,7 +20629,8 @@
        ],
        "length": 2540000,
        "name": "",
-       "number": "16"
+       "number": "16",
+       "type": "passive"
       },
       {
        "angle": 180,
@@ -20138,7 +20640,8 @@
        ],
        "length": 2540000,
        "name": "",
-       "number": "18"
+       "number": "18",
+       "type": "passive"
       },
       {
        "angle": 180,
@@ -20148,7 +20651,8 @@
        ],
        "length": 2540000,
        "name": "",
-       "number": "20"
+       "number": "20",
+       "type": "passive"
       },
       {
        "angle": 180,
@@ -20158,7 +20662,8 @@
        ],
        "length": 2540000,
        "name": "",
-       "number": "22"
+       "number": "22",
+       "type": "passive"
       },
       {
        "angle": 180,
@@ -20168,7 +20673,8 @@
        ],
        "length": 2540000,
        "name": "",
-       "number": "24"
+       "number": "24",
+       "type": "passive"
       },
       {
        "angle": 180,
@@ -20178,7 +20684,8 @@
        ],
        "length": 2540000,
        "name": "",
-       "number": "26"
+       "number": "26",
+       "type": "passive"
       },
       {
        "angle": 180,
@@ -20188,7 +20695,8 @@
        ],
        "length": 2540000,
        "name": "",
-       "number": "28"
+       "number": "28",
+       "type": "passive"
       },
       {
        "angle": 180,
@@ -20198,7 +20706,8 @@
        ],
        "length": 2540000,
        "name": "",
-       "number": "30"
+       "number": "30",
+       "type": "passive"
       }
      ],
      "prefix": "J"
