@@ -123,7 +123,6 @@ Stav k 9. 12. 2026.
 | Značka | Veľ. | Čo treba |
 | --- | --- | --- |
 | O-01 | M | Overiť na Windows zmenu šírky bočných panelov. |
-| O-03 | M | Skratky nástrojov schémy z ľavej lišty (P, Q, T, Shift+B) sa v nastaveniach nedajú zmeniť. |
 | O-04 | M | Hotové predvoľby skratiek pre ľudí zvyknutých na iné programy. |
 | O-05 | S | Ďalšie jazyky (preložená je len slovenčina). |
 | O-06 | S | Inštalátory pre Linux a macOS (je len Windows). |

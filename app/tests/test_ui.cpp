@@ -1516,6 +1516,23 @@ private slots:
         window.setUnits("mm");
     }
 
+    void theKeysOfTheSchematicToolsCanBeChanged() {
+        MainWindow window;
+        QAction* bus = window.findChild<QAction*>("cmd:Schematic tool: sch-bus");
+        QVERIFY(bus);
+        QCOMPARE(bus->shortcut(), QKeySequence(Qt::SHIFT | Qt::Key_B));
+        QCOMPARE(bus->property("defaultShortcuts").value<QList<QKeySequence>>().value(0), QKeySequence(Qt::SHIFT | Qt::Key_B));
+        Settings settings = Settings::load();
+        const Settings before = settings;
+        settings.shortcuts[QStringLiteral("Schematic tool: sch-bus")] = QKeySequence(Qt::Key_U);
+        settings.save();
+        window.applySettings();
+        QCOMPARE(bus->shortcut(), QKeySequence(Qt::Key_U));
+        before.save();
+        window.applySettings();
+        QCOMPARE(bus->shortcut(), QKeySequence(Qt::SHIFT | Qt::Key_B));
+    }
+
     void theBoardHasItsToolsDownTheLeftSide() {
         MainWindow window;
         auto* bar = window.findChild<QToolBar*>(QStringLiteral("boardTools"));
