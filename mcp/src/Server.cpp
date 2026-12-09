@@ -1327,7 +1327,8 @@ struct Server::Impl {
             {{"net", str("Name of the net")}, {"layer", str("Copper layer, for example F.Cu or B.Cu")},
              {"points", {{"type", "array"}, {"description", "Points [x, y] in mm, at least two"},
                          {"items", {{"type", "array"}, {"items", {{"type", "number"}}}}}}},
-             {"width", num("Width in mm. Default: the width of the net.")}},
+             {"width", num("Width in mm. Default: the width of the net.")},
+             {"locked", boolean("Lock it: it stays when the board is unrouted. Default false.")}},
             {"net", "layer", "points"}, true, [this](const json& args) {
                 const int net = netOf(text(args, "net"));
                 const int layer = layerOf(text(args, "layer"));
@@ -1344,7 +1345,7 @@ struct Server::Impl {
                     path.push_back({fromMm(p[0].get<double>()), fromMm(p[1].get<double>())});
                 }
                 for (std::size_t i = 1; i < path.size(); ++i) {
-                    board.tracks.push_back({net, layer, path[i - 1], path[i], width});
+                    board.tracks.push_back({net, layer, path[i - 1], path[i], width, false, args.value("locked", false)});
                 }
                 return json{{"tracks_added", path.size() - 1}};
             }});
@@ -1397,10 +1398,12 @@ struct Server::Impl {
             }});
 
         add("via_add", {"Place a via by hand. It joins all copper layers.",
-            {{"net", str("Name of the net")}, {"x", num("X in mm")}, {"y", num("Y in mm")}},
+            {{"net", str("Name of the net")}, {"x", num("X in mm")}, {"y", num("Y in mm")},
+             {"locked", boolean("Lock it: it stays when the board is unrouted. Default false.")}},
             {"net", "x", "y"}, true, [this](const json& args) {
                 const int net = netOf(text(args, "net"));
-                board.vias.push_back({net, {fromMm(number(args, "x")), fromMm(number(args, "y"))}, board.viaDiameterOf(net), board.viaDrillOf(net)});
+                board.vias.push_back({net, {fromMm(number(args, "x")), fromMm(number(args, "y"))}, board.viaDiameterOf(net), board.viaDrillOf(net),
+                                      args.value("locked", false)});
                 return json{{"vias", board.vias.size()}};
             }});
 
@@ -1518,8 +1521,10 @@ struct Server::Impl {
                 return json{{"removed", removeTeardrops(board)}};
             }});
 
-        add("unroute", {"Remove the tracks and vias of the given nets, or of the whole board.",
-            {{"nets", strings("Names of the nets. Leave out to remove every track and via.")}}, {}, true,
+        add("unroute", {"Remove the tracks and vias of the given nets, or of the whole board. Locked tracks and vias stay "
+                        "unless 'locked' is true.",
+            {{"nets", strings("Names of the nets. Leave out to remove every track and via.")},
+             {"locked", boolean("Remove the locked ones too. Default false.")}}, {}, true,
             [this](const json& args) {
                 std::set<int> nets;
                 const bool all = !args.contains("nets");
@@ -1529,8 +1534,9 @@ struct Server::Impl {
                     }
                 }
                 const std::size_t before = board.tracks.size() + board.vias.size();
-                std::erase_if(board.tracks, [&](const Track& track) { return all || nets.count(track.net); });
-                std::erase_if(board.vias, [&](const Via& via) { return all || nets.count(via.net); });
+                const bool locked = args.value("locked", false);
+                std::erase_if(board.tracks, [&](const Track& track) { return (all || nets.count(track.net)) && (locked || !track.locked); });
+                std::erase_if(board.vias, [&](const Via& via) { return (all || nets.count(via.net)) && (locked || !via.locked); });
                 return json{{"removed", before - board.tracks.size() - board.vias.size()}};
             }});
 
