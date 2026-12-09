@@ -4,6 +4,8 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ## Nevydané
 
+- Rohy vybranej zakázanej oblasti, výrezu v doske a oblasti s vlastnými pravidlami majú úchyty a dajú sa
+  ťahať myšou (D-04, D-07, D-10).
 - Export STEP (Súbor → Export STEP, MCP `export_step`): doska ako teleso s výrezmi a všetkými vŕtanými
   otvormi, každá súčiastka s 3D modelom ako pomenovaný kváder jej rozmerov a krabička okolo dosky –
   na kontrolu zástavby v strojárskom CAD (T-03, D-04, časť).

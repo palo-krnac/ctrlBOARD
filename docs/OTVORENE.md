@@ -33,12 +33,10 @@ Stav k 9. 12. 2026.
 | Značka | Veľ. | Čo treba |
 | --- | --- | --- |
 | D-01 | M | Plôška mnohouholník: rohy sa píšu v tabuľke editora knižnice, myšou sa ťahať nedajú; vlastný tvar z KiCadu zložený z viacerých prvkov sa prevezme ako jeho najväčší mnohouholník; vydutá plôška sa v 3D vyplní nepresne. |
-| D-04 | M | Výrez v doske: rohy nakresleného výrezu sa nedajú upravovať (len zmazať a nakresliť znova). |
 | D-05 | M | Kresby a texty dosky: myšou ide čiara, rám, kruh, kóta, oblúk (uloží sa ako skupina krátkych čiar) a mnohouholník, hrúbka čiary sa volí pred kreslením. Zostáva: písmo iné než čiarové, oblúk ako jeden prvok (so stredom a polomerom). |
 | D-06 | M | Kontrola textov púzdier cez plôšky (`silk_text_over_pad`) je predvolene vypnutá a berie čiary písma, nie hrúbku podľa výrobcu; texty sa samy neodsúvajú. |
-| D-07 | S | Zakázaná oblasť pre súčiastky sa pri ťahaní súčiastky do nej zvýrazní; rohy sa v okne vlastností zadávajú číslami, myšou sa ťahať nedajú. |
 | D-09 | V | Skladba vrstiev (stackup), slepé, vnorené a mikro prekovy; prekov má jeden rozmer z pravidiel. |
-| D-10 | S | Oblasti s vlastnými pravidlami: autorouter a rozliata meď dodržia širší odstup oblasti, užší nevyužijú; rohy sa po nakreslení nedajú upravovať; vlastné pravidlá textom. |
+| D-10 | S | Oblasti s vlastnými pravidlami: autorouter a rozliata meď dodržia širší odstup oblasti, užší nevyužijú; vlastné pravidlá textom. |
 | D-11 | M | Skupiny: sú pre súčiastky a pre kresby dosky; spoje, prekovy a oblasti do skupiny nejdú a skupina v skupine nie je. Zamknutý spoj sa v okne líši len farbou výberu. |
 | D-12 | M | Kóta na vrstve je skupina kresieb: hýbe a maže sa celá a pri kreslení sa chytá na rohy obrysu, stredy a rohy plôšok a prekovy, ale nesleduje to, čo meria (po posune súčiastky ostane stará hodnota). |
 | D-15 | M | Palce a mily: okná vlastností, pravidlá dosky, okná kót, kresieb, rozliatej medi, krabičky a vzoru plôšok ich ukazujú; mriežka, tabuľky editora knižnice a tabuľky rohov sú stále v mm. |

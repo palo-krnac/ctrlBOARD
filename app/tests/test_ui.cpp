@@ -299,6 +299,19 @@ private slots:
         QCOMPARE(session.board.ruleAreas.size(), std::size_t{1});
         QCOMPARE(session.board.ruleAreas[0].outline.size(), std::size_t{3});
         QCOMPARE(view.selection().kind, BoardView::Selection::Kind::RuleArea);
+        // A corner of the selected area is dragged by its handle; the other corners stay.
+        view.setTool(BoardView::Tool::Select);
+        view.select({BoardView::Selection::Kind::RuleArea, 0});
+        const std::vector<Point> corners = session.board.ruleAreas[0].outline;
+        QTest::mousePress(&view, Qt::LeftButton, Qt::NoModifier, view.toScreen(corners[2]).toPoint());
+        QTest::mouseMove(&view, view.toScreen(corners[2]).toPoint() + QPoint(30, 0));
+        QTest::mouseMove(&view, at(view, 22, 19));
+        QTest::mouseRelease(&view, Qt::LeftButton, Qt::NoModifier, at(view, 22, 19));
+        QCOMPARE(session.board.ruleAreas[0].outline.size(), std::size_t{3});
+        QCOMPARE(session.board.ruleAreas[0].outline[0], corners[0]);
+        QCOMPARE(session.board.ruleAreas[0].outline[1], corners[1]);
+        QVERIFY(std::abs(session.board.ruleAreas[0].outline[2].x - fromMm(22)) < fromMm(0.6));
+        QVERIFY(std::abs(session.board.ruleAreas[0].outline[2].y - fromMm(19)) < fromMm(0.6));
 
         // The cutout is picked by its edge and deleted alone.
         view.setTool(BoardView::Tool::Select);
