@@ -4,6 +4,7 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ## Nevydané
 
+- Editor knižnice ukazuje pod tabuľkami značku, puzdro a 3D model upravovanej súčiastky (K-03).
 - Doska: po zapnutí vrstiev F.Mask, B.Mask, F.Paste, B.Paste sa kreslia otvory masky a pasty každej plôšky
   tak, ako budú vo výrobných súboroch (V-06).
 - Editor knižnice: tabuľka plôšok má stĺpce pre vlastnú masku, pastu, „bez pasty“ a pre rohy plôšky
