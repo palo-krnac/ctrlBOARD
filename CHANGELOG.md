@@ -4,6 +4,39 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ## Nevydané
 
+- Text na doske a v púzdre môže začínať alebo končiť na svojom mieste (zarovnanie vľavo/vpravo) a byť
+  písaný zrkadlovo; import KiCadu to preberá z `justify left/right/mirror` (I-03, časť).
+- Krabička má vlastné okno vlastností (vybrať a stlačiť E): veko a tabuľka otvorov – stena alebo veko,
+  poloha a rozmery (T-05, časť).
+- Autorouter: každej medenej vrstve sa dá určiť, na čo je – ľubovoľné, vodorovné alebo zvislé spoje, alebo
+  napájanie (signály len keď to inak nejde). Nastavenie dosky → Vrstvy, MCP `rules_set layer_use` (R-11, časť).
+- Oprava autoroutera: dva prekovy tej istej siete z dvoch po sebe ťahaných spojení už nevzniknú
+  tesne vedľa seba (otvory vŕtané do seba).
+- Oblasť zakázaná pre súčiastky sa rozsvieti, keď do nej pri ťahaní súčiastka vojde (D-07, časť).
+- Sprievodca puzdrami: miesta bez plôšky (SOT-23-5 = dva rady po tri, miesto 5 vynechané) a dva rady
+  s nerovnakými stranami – iný počet a šírka plôšok v pravom rade (SOT-223); v okne „Plôšky vo vzore“
+  aj cez MCP `footprint_package` (`skip`, `second_row`, `second_pad_width`) (K-04, časť).
+- Automatické rozmiestnenie: konektory a lišty, ktoré ešte nie sú s ničím spojené, idú k okrajom dosky
+  (každý k inému), nie do stredu. Nové voľby v ponuke Doska: súčiastky sa smú otočiť o 90° a tie, čo sa
+  nezmestia, prejsť na druhú stranu (MCP `autoplace` s `rotate`, `both_sides`) (D-16, časť).
+- Doska → Kalkulačky: šírka spoja pre daný prúd a oteplenie (IPC-2221) s odporom a úbytkom napätia,
+  a impedancia spoja nad plochou, medzi plochami a diferenciálneho páru (V-08, časť).
+- Hľadanie na doske (Ctrl+F) nájde okrem súčiastok aj siete podľa mena (sieť sa zvýrazní) a texty
+  napísané na doske (S-12, časť).
+- Neosádzané súčiastky – označené alebo vynechané v zobrazenom variante – sú na 2D doske preškrtnuté (S-18, časť).
+- Kontrola pasty počíta pomer plôch podľa skutočného tvaru otvoru (zaoblený obdĺžnik, ovál, mnohouholník)
+  a pribudli kontroly `paste_aspect` (otvor užší než 1,5-násobok hrúbky šablóny) a `paste_outside`
+  (pasta presahuje plôšku, predvolene vypnutá) (C-03).
+- Kusovník XLSX: tučná hlavička, ktorá pri rolovaní ostáva hore, šírky stĺpcov podľa obsahu a filter (V-01, časť).
+- Krabička okolo dosky môže mať veko (voľba „S vekom“) a obdĺžnikové otvory v stenách aj vo veku –
+  napr. na konektor; otvory sa zatiaľ zadávajú cez MCP (`mech_add`, `mech_update`) (T-05, časť).
+- Autorouter: vrstva s rozliatou meďou len na časti dosky je mimo tej medi pre signály rovnako lacná ako
+  ostatné (predtým bola drahšia celá) (R-11, časť).
+- Editor knižnice ukazuje pod tabuľkami značku, puzdro a 3D model upravovanej súčiastky (K-03).
+- Doska: po zapnutí vrstiev F.Mask, B.Mask, F.Paste, B.Paste sa kreslia otvory masky a pasty každej plôšky
+  tak, ako budú vo výrobných súboroch (V-06).
+- Editor knižnice: tabuľka plôšok má stĺpce pre vlastnú masku, pastu, „bez pasty“ a pre rohy plôšky
+  v tvare mnohouholníka (V-06, D-01).
 - Autorouter je asi o tretinu rýchlejší (doska S3: 50 s → 35 s, výsledok rovnaký) (R-12, časť).
 - Rozliata meď má hladký okraj: konce pásov výplne sa hľadajú jemnejšie než raster (predtým zúbky do
   polovice najužšej šírky medi) (D-13).

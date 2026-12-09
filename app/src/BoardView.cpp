@@ -1056,6 +1056,29 @@ void BoardView::rotateSelected() {
     finishEdit();
 }
 
+std::vector<int> BoardView::keepoutsUnderSelection() const {
+    std::vector<int> found;
+    const Board& board = m_session.board;
+    if (m_selection.kind != Selection::Kind::Footprint) return found;
+    for (std::size_t k = 0; k < board.keepouts.size(); ++k) {
+        const Keepout& keepout = board.keepouts[k];
+        if (!keepout.parts || keepout.outline.size() < 3) continue;
+        bool inside = false;
+        for (int index : m_group) {
+            if (index < 0 || index >= static_cast<int>(board.footprints.size())) continue;
+            const Footprint& footprint = board.footprints[static_cast<std::size_t>(index)];
+            const QRectF box = padBox(footprint);
+            // A corner or the middle of the part in the area, or a corner of the area in the part.
+            for (const QPointF& corner : {box.topLeft(), box.topRight(), box.bottomLeft(), box.bottomRight(), box.center()}) {
+                inside = inside || ctrlboard::core::insidePolygon(Vec2{corner.x(), corner.y()}, keepout.outline);
+            }
+            for (Point p : keepout.outline) inside = inside || box.contains(QPointF(static_cast<double>(p.x), static_cast<double>(p.y)));
+        }
+        if (inside) found.push_back(static_cast<int>(k));
+    }
+    return found;
+}
+
 void BoardView::flipSelected() {
     if (m_selection.kind != Selection::Kind::Footprint) {
         return;
@@ -1367,6 +1390,20 @@ void BoardView::paintEvent(QPaintEvent*) {
         painter.setBrush(Qt::NoBrush);
     }
 
+    // Parts that are not placed - marked so, or left out of the shown variant - are crossed out.
+    {
+        const int variant = board.findVariant(board.shownVariant);
+        QPen cross(QColor(0xd6, 0x45, 0x45), 2);
+        cross.setCosmetic(true);
+        painter.setPen(cross);
+        for (const Footprint& footprint : board.footprints) {
+            if (!footprint.doNotPlace && !(variant >= 0 && board.variants[static_cast<std::size_t>(variant)].notPlaced.count(footprint.reference))) continue;
+            const QRectF box = padBox(footprint);  // in nanometres
+            painter.drawLine(box.topLeft() / 1e6, box.bottomRight() / 1e6);
+            painter.drawLine(box.topRight() / 1e6, box.bottomLeft() / 1e6);
+        }
+    }
+
     QColor airwireColour = Appearance::colour(style.airwire);
     airwireColour.setAlpha(170);
     QPen airwire(airwireColour, 0, Qt::DashLine);
@@ -1404,6 +1441,7 @@ void BoardView::paintEvent(QPaintEvent*) {
         painter.drawPolygon(outline);
     }
     // Areas kept free of copper: dashed red frames, lightly filled.
+    const std::vector<int> entering = m_dragging ? keepoutsUnderSelection() : std::vector<int>{};
     for (const Keepout& keepout : board.keepouts) {
         if (keepout.outline.size() < 3 || (keepout.layer >= 0 && !layerVisible(keepout.layer))) {
             continue;
@@ -1412,9 +1450,11 @@ void BoardView::paintEvent(QPaintEvent*) {
         for (Point p : keepout.outline) {
             area << mm(p);
         }
-        QPen pen(QColor(0xe5, 0x48, 0x4d), 0, Qt::DashLine);
+        // A part dragged into an area closed to parts: the area lights up.
+        const bool entered = std::find(entering.begin(), entering.end(), static_cast<int>(&keepout - board.keepouts.data())) != entering.end();
+        QPen pen(QColor(0xe5, 0x48, 0x4d), 0, entered ? Qt::SolidLine : Qt::DashLine);
         painter.setPen(pen);
-        painter.setBrush(QColor(0xe5, 0x48, 0x4d, 36));
+        painter.setBrush(QColor(0xe5, 0x48, 0x4d, entered ? 120 : 36));
         painter.drawPolygon(area);
     }
     // The selected keepout area, and the one being drawn up to the cursor.
@@ -1506,6 +1546,35 @@ void BoardView::paintEvent(QPaintEvent*) {
         const Via& via = board.vias[m_selection.index];
         painter.setPen(marker);
         painter.drawEllipse(mm(via.position), toMm(via.diameter) / 2 + 0.1, toMm(via.diameter) / 2 + 0.1);
+    }
+    // The openings in the solder mask and in the paste stencil, when their layers are switched on:
+    // each pad's own, as the fabrication files will have them.
+    {
+        const std::vector<DrawRow>& rows = drawRows();
+        for (std::size_t row = 0; row < rows.size(); ++row) {
+            const bool mask = rows[row].layer == DrawLayer::Mask, paste = rows[row].layer == DrawLayer::Paste;
+            if ((!mask && !paste) || rows[row].other || !drawRowVisible(static_cast<int>(row))) continue;
+            QColor colour = drawRowColour(rows[row]);
+            colour.setAlpha(140);
+            for (const Footprint& footprint : board.footprints) {
+                for (const Pad& pad : footprint.pads) {
+                    const bool onBack = (footprint.side == Side::Back) != pad.opposite;
+                    if (pad.type == PadType::Smd && onBack != rows[row].back) continue;
+                    if (paste && !board.hasPaste(footprint, pad)) continue;
+                    const Coord grow = mask ? board.maskExpansionOf(footprint, pad) : -board.pasteShrinkOf(footprint, pad);
+                    if (pad.shape == PadShape::Polygon && pad.outline.size() >= 3) {
+                        std::vector<Vec2> corners;
+                        for (Point p : padCorners(footprint, pad, grow)) corners.push_back(toVec(p));
+                        drawShape(painter, Shape::polygon(corners), colour);
+                    } else {
+                        Pad opening = pad;
+                        opening.width += 2 * grow;
+                        opening.height += 2 * grow;
+                        if (opening.width > 0 && opening.height > 0) drawShape(painter, padShape(footprint, opening), colour);
+                    }
+                }
+            }
+        }
     }
     painter.restore();
 

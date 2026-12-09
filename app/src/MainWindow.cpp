@@ -2,6 +2,7 @@
 #include "LengthBox.h"
 
 #include "ctrlboard/core/Arrange.h"
+#include "ctrlboard/core/Calc.h"
 #include "ctrlboard/core/SchEdit.h"
 
 #include <algorithm>
@@ -850,6 +851,92 @@ void MainWindow::buildActions() {
     });
     add(board, nullptr, "", QT_TR_NOOP("Tune Length of the Selected Track..."), {}, [this] { tuneSelectedTrack(); });
     add(board, nullptr, "", QT_TR_NOOP("Assembly Variants..."), {}, [this] { editVariants(); });
+    add(board, nullptr, "", QT_TR_NOOP("Calculators..."), {}, [this] {
+        if (auto* open = findChild<QDialog*>(QStringLiteral("calculators"))) {
+            open->raise();
+            open->activateWindow();
+            return;
+        }
+        namespace calc = ctrlboard::core::calc;
+        auto* dialog = new QDialog(this);
+        dialog->setObjectName(QStringLiteral("calculators"));
+        dialog->setAttribute(Qt::WA_DeleteOnClose);
+        dialog->setWindowTitle(tr("Calculators"));
+        auto* tabs = new QTabWidget(dialog);
+        auto* layout = new QVBoxLayout(dialog);
+        layout->addWidget(tabs);
+        const auto box = [dialog](const char* name, double low, double high, double value, int decimals, const QString& suffix) {
+            auto* spin = new QDoubleSpinBox(dialog);
+            spin->setObjectName(QString::fromLatin1(name));
+            spin->setRange(low, high);
+            spin->setDecimals(decimals);
+            spin->setSingleStep(decimals >= 3 ? 0.01 : 0.1);
+            spin->setValue(value);
+            spin->setSuffix(suffix);
+            return spin;
+        };
+        const double copper = 35;
+
+        // How wide a track for a current, by IPC-2221.
+        auto* widthPage = new QWidget(dialog);
+        auto* widthForm = new QFormLayout(widthPage);
+        auto* current = box("current", 0.01, 200, 1, 2, tr(" A"));
+        auto* rise = box("rise", 1, 100, 10, 0, tr(" °C"));
+        auto* thick = box("copper", 5, 500, copper, 0, tr(" µm"));
+        auto* length = box("length", 0, 5000, 50, 1, tr(" mm"));
+        auto* widthOut = new QLabel(widthPage);
+        widthOut->setObjectName(QStringLiteral("widthResult"));
+        widthOut->setTextInteractionFlags(Qt::TextSelectableByMouse);
+        widthForm->addRow(tr("Current"), current);
+        widthForm->addRow(tr("Rise of temperature"), rise);
+        widthForm->addRow(tr("Copper"), thick);
+        widthForm->addRow(tr("Length of the track"), length);
+        widthForm->addRow(widthOut);
+        const auto widths = [=] {
+            const double t = thick->value() / 1000;
+            const double outer = calc::trackWidth(current->value(), rise->value(), t, true), inner = calc::trackWidth(current->value(), rise->value(), t, false);
+            const double ohms = calc::trackResistance(outer, length->value(), t);
+            widthOut->setText(tr("On an outer layer: %1 mm\nOn an inner layer: %2 mm\nThe outer track %3 mm long: %4 mΩ, it loses %5 mV")
+                                  .arg(outer, 0, 'f', 3).arg(inner, 0, 'f', 3).arg(length->value(), 0, 'f', 1).arg(ohms * 1000, 0, 'f', 1).arg(ohms * current->value() * 1000, 0, 'f', 1));
+        };
+        for (QDoubleSpinBox* spin : {current, rise, thick, length}) connect(spin, &QDoubleSpinBox::valueChanged, dialog, widths);
+        widths();
+        tabs->addTab(widthPage, tr("Track Width"));
+
+        // The impedance of a track over a plane or between two.
+        auto* zPage = new QWidget(dialog);
+        auto* zForm = new QFormLayout(zPage);
+        auto* kind = new QComboBox(zPage);
+        kind->setObjectName(QStringLiteral("kind"));
+        kind->addItems({tr("On an outer layer over a plane (microstrip)"), tr("Between two planes (stripline)")});
+        auto* w = box("width", 0.01, 50, 0.3, 3, tr(" mm"));
+        auto* h = box("height", 0.01, 10, 0.2, 3, tr(" mm"));
+        auto* t = box("zcopper", 0, 500, copper, 0, tr(" µm"));
+        auto* er = box("er", 1, 20, 4.3, 2, QString());
+        auto* gap = box("gap", 0.01, 50, 0.2, 3, tr(" mm"));
+        auto* zOut = new QLabel(zPage);
+        zOut->setObjectName(QStringLiteral("impedanceResult"));
+        zOut->setTextInteractionFlags(Qt::TextSelectableByMouse);
+        zForm->addRow(tr("Track"), kind);
+        zForm->addRow(tr("Width of the track"), w);
+        zForm->addRow(tr("Dielectric to the plane (between the planes)"), h);
+        zForm->addRow(tr("Copper"), t);
+        zForm->addRow(tr("Permittivity of the dielectric"), er);
+        zForm->addRow(tr("Gap of a pair"), gap);
+        zForm->addRow(zOut);
+        const auto impedance = [=] {
+            const bool strip = kind->currentIndex() == 1;
+            const double single = strip ? calc::stripline(w->value(), h->value(), t->value() / 1000, er->value()) : calc::microstrip(w->value(), h->value(), t->value() / 1000, er->value());
+            const double pair = strip ? calc::differentialStripline(single, gap->value(), h->value()) : calc::differentialMicrostrip(single, gap->value(), h->value());
+            zOut->setText(tr("One track: %1 Ω\nA pair with that gap: %2 Ω differential\nAn estimate by the usual formulas; the board maker's own calculation decides.")
+                              .arg(single, 0, 'f', 1).arg(pair, 0, 'f', 1));
+        };
+        for (QDoubleSpinBox* spin : {w, h, t, er, gap}) connect(spin, &QDoubleSpinBox::valueChanged, dialog, impedance);
+        connect(kind, &QComboBox::currentIndexChanged, dialog, impedance);
+        impedance();
+        tabs->addTab(zPage, tr("Impedance"));
+        dialog->show();
+    });
     add(board, nullptr, "", QT_TR_NOOP("Placement Rotations..."), {}, [this] {
         // By how much the placement files turn the parts of a footprint further: one row per footprint.
         QDialog dialog(this);
@@ -947,6 +1034,8 @@ void MainWindow::buildActions() {
             }
             options.onlyOutside = false;
         }
+        options.rotate = QSettings().value(QStringLiteral("board/placeTurns"), false).toBool();
+        options.bothSides = QSettings().value(QStringLiteral("board/placeBothSides"), false).toBool();
         core::Board changed = board;
         const core::PlaceResult placed = core::autoPlace(changed, options);
         if (placed.placed > 0) {
@@ -955,9 +1044,18 @@ void MainWindow::buildActions() {
             m_session.notify();
         }
         QString message = tr("%1 parts placed.").arg(placed.placed);
+        if (placed.turned > 0 || placed.flipped > 0) message += QLatin1Char(' ') + tr("Turned: %1, put on the other side: %2.").arg(placed.turned).arg(placed.flipped);
         if (!placed.noRoom.empty()) message += QLatin1Char(' ') + tr("No room on the board for %1 parts; they stay where they were.").arg(placed.noRoom.size());
         statusBar()->showMessage(message, 10000);
     });
+    // What the automatic placement may do with a part besides moving it.
+    for (const auto& [text, key] : {std::pair<const char*, const char*>{QT_TR_NOOP("Automatic Placement May Turn Parts"), "board/placeTurns"},
+                                    std::pair<const char*, const char*>{QT_TR_NOOP("Automatic Placement May Use the Other Side"), "board/placeBothSides"}}) {
+        QAction* may = add(board, nullptr, "", text, {}, [] {});
+        may->setCheckable(true);
+        may->setChecked(QSettings().value(QLatin1String(key), false).toBool());
+        connect(may, &QAction::toggled, this, [key = QString::fromLatin1(key)](bool on) { QSettings().setValue(key, on); });
+    }
     add(board, bar, "binary-tree", QT_TR_NOOP("Autoroute"), QKeySequence(Qt::Key_F9), [this] { autoroute(); });
     add(board, nullptr, "", QT_TR_NOOP("Remove All Tracks"), {}, [this] { unrouteAll(); });
     add(board, bar, "check", QT_TR_NOOP("Check Rules"), QKeySequence(Qt::Key_F10), [this] {
@@ -2154,6 +2252,15 @@ void MainWindow::editBoardDrawing(int index) {
     form->addRow(tr("Text"), text);
     form->addRow(tr("Height of the letters"), size);
     form->addRow(tr("Rotation"), rotation);
+    auto* align = new QComboBox(&dialog);
+    align->setObjectName(QStringLiteral("align"));
+    align->addItems({tr("Begins at its place"), tr("Around its place"), tr("Ends at its place")});
+    align->setCurrentIndex(drawing.align < 0 ? 0 : drawing.align > 0 ? 2 : 1);
+    auto* mirrored = new QCheckBox(tr("Written mirrored (reads right through the board)"), &dialog);
+    mirrored->setObjectName(QStringLiteral("mirrored"));
+    mirrored->setChecked(drawing.mirrored);
+    form->addRow(tr("Text stands"), align);
+    form->addRow(mirrored);
     form->addRow(tr("X (start, corner, middle)"), x1);
     form->addRow(tr("Y (start, corner, middle)"), y1);
     form->addRow(tr("X (end, opposite corner)"), x2);
@@ -2163,7 +2270,7 @@ void MainWindow::editBoardDrawing(int index) {
     // Only the rows the chosen kind uses can be filled in.
     const auto show = [&] {
         const int chosen = kind->currentIndex();
-        for (QWidget* field : {static_cast<QWidget*>(text), static_cast<QWidget*>(size), static_cast<QWidget*>(rotation)}) field->setEnabled(chosen == 0);
+        for (QWidget* field : {static_cast<QWidget*>(text), static_cast<QWidget*>(size), static_cast<QWidget*>(rotation), static_cast<QWidget*>(align), static_cast<QWidget*>(mirrored)}) field->setEnabled(chosen == 0);
         x2->setEnabled(chosen == 1 || chosen == 2);
         y2->setEnabled(chosen == 1 || chosen == 2);
         radius->setEnabled(chosen == 3);
@@ -2188,6 +2295,8 @@ void MainWindow::editBoardDrawing(int index) {
         made.text = text->text().toStdString();
         made.size = fromMm(size->value());
         made.rotation = rotation->value();
+        made.align = align->currentIndex() - 1;
+        made.mirrored = mirrored->isChecked();
         made.a = a;
     } else if (chosen == 1) {
         if (a == b) return;
@@ -3297,12 +3406,12 @@ void MainWindow::findOnBoard() {
     auto* dialog = new QDialog(this);
     dialog->setObjectName(QStringLiteral("findOnBoard"));
     dialog->setAttribute(Qt::WA_DeleteOnClose);
-    dialog->setWindowTitle(tr("Find a Part on the Board"));
+    dialog->setWindowTitle(tr("Find on the Board"));
     dialog->resize(480, 420);
     auto* form = new QFormLayout(dialog);
     auto* what = new QLineEdit(dialog);
     what->setObjectName(QStringLiteral("what"));
-    what->setPlaceholderText(tr("Reference, value, footprint or a field such as the part number"));
+    what->setPlaceholderText(tr("Reference, value, footprint, a field such as the part number, a net or a text"));
     form->addRow(tr("Find"), what);
     auto* results = new QTreeWidget(dialog);
     results->setObjectName(QStringLiteral("results"));
@@ -3321,13 +3430,47 @@ void MainWindow::findOnBoard() {
                                                       part.side == core::Side::Back ? tr("Back") : tr("Front")});
             row->setData(0, Qt::UserRole, QString::fromStdString(part.reference));
         }
-        count->setText(what->text().isEmpty() ? QString() : tr("Found: %1").arg(found.size()));
-        if (found.size() == 1) results->setCurrentItem(results->topLevelItem(0));
+        // Nets by their name and the texts written on the board come after the parts.
+        const std::vector<int> nets = core::findNets(m_session.board, what->text().toStdString());
+        for (int net : nets) {
+            auto* row = new QTreeWidgetItem(results, {QString::fromStdString(m_session.board.nets[static_cast<std::size_t>(net)].name), tr("net"), QString(), QString()});
+            row->setData(0, Qt::UserRole + 1, net);
+        }
+        const std::vector<int> texts = core::findBoardTexts(m_session.board, what->text().toStdString());
+        for (int index : texts) {
+            const core::FootprintGraphic& text = m_session.board.drawings[static_cast<std::size_t>(index)];
+            auto* row = new QTreeWidgetItem(results, {QString::fromStdString(text.text).replace(QLatin1Char('\n'), QLatin1Char(' ')), tr("text"), QString(),
+                                                      text.back ? tr("Back") : tr("Front")});
+            row->setData(0, Qt::UserRole + 2, index + 1);
+        }
+        const std::size_t all = found.size() + nets.size() + texts.size();
+        count->setText(what->text().isEmpty() ? QString() : tr("Found: %1").arg(all));
+        if (all == 1) results->setCurrentItem(results->topLevelItem(0));
     };
     connect(what, &QLineEdit::textChanged, dialog, search);
     // A row is shown on the board: selected, in the middle of the window.
     connect(results, &QTreeWidget::currentItemChanged, dialog, [this](QTreeWidgetItem* row) {
         if (!row) return;
+        if (const int net = row->data(0, Qt::UserRole + 1).toInt(); net > 0) {
+            // A net lights up; the window goes to its first pad.
+            showPage(m_boardPage);
+            m_view->setHighlightedNet(net);
+            for (const core::Footprint& part : m_session.board.footprints) {
+                for (const core::Pad& pad : part.pads) {
+                    if (pad.net == net) {
+                        m_view->zoomTo(core::padPosition(part, pad));
+                        return;
+                    }
+                }
+            }
+            return;
+        }
+        if (const int text = row->data(0, Qt::UserRole + 2).toInt(); text > 0 && text <= static_cast<int>(m_session.board.drawings.size())) {
+            showPage(m_boardPage);
+            m_view->select({BoardView::Selection::Kind::Drawing, text - 1});
+            m_view->zoomTo(m_session.board.drawings[static_cast<std::size_t>(text - 1)].a);
+            return;
+        }
         const int index = m_session.board.findFootprint(row->data(0, Qt::UserRole).toString().toStdString());
         if (index < 0) return;
         showPage(m_boardPage);
@@ -3363,6 +3506,9 @@ void MainWindow::editProperties() {
         case BoardView::Selection::Kind::Track: properties::editTrack(this, m_session, picked.index); break;
         case BoardView::Selection::Kind::Via: properties::editVia(this, m_session, picked.index); break;
         case BoardView::Selection::Kind::Keepout: properties::editKeepout(this, m_session, picked.index); break;
+        case BoardView::Selection::Kind::Part:
+            if (!properties::editEnclosure(this, m_session, picked.index)) statusBar()->showMessage(tr("Only an enclosure has properties of its own; the rest is in the panel on the right."), 6000);
+            break;
         case BoardView::Selection::Kind::RuleArea: properties::editRuleArea(this, m_session, picked.index); break;
         case BoardView::Selection::Kind::Drawing: editBoardDrawing(picked.index); break;
         default: statusBar()->showMessage(tr("Select one thing to see its properties."), 4000); break;
@@ -3415,6 +3561,9 @@ void MainWindow::insertEnclosure() {
     form->addRow(tr("Wall thickness"), wall);
     form->addRow(tr("Outer height"), height);
     form->addRow(tr("Board above the floor"), standoff);
+    auto* lid = new QCheckBox(tr("With a lid"), &dialog);
+    lid->setObjectName(QStringLiteral("lid"));
+    form->addRow(lid);
     form->addRow(new QLabel(tr("A tray open at the top, made to fit the board. It is seen in the 3D view only\n"
                                "and never reaches the manufacturing files."), &dialog));
     auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
@@ -3427,6 +3576,7 @@ void MainWindow::insertEnclosure() {
     m_session.checkpoint();
     board.parts.push_back(core::makeEnclosure(board, freeName(board, tr("enclosure")), fromMm(gap->value()),
                                               fromMm(wall->value()), fromMm(height->value()), fromMm(standoff->value())));
+    board.parts.back().lid = lid->isChecked();
     m_session.notify();
     m_view->set3d(true);
     m_view->select({BoardView::Selection::Kind::Part, static_cast<int>(board.parts.size()) - 1});

@@ -64,6 +64,14 @@ struct PadPattern {
     PadType type = PadType::Smd;
     Coord drill = 0;                 // for through-hole pads
     int firstNumber = 1;
+    // Places of the pattern that get no pad; the numbers go on without them. SOT-23-5 is two rows of
+    // three with place 5 left out. Counted from 1 in the order the pattern is numbered.
+    std::vector<int> skip;
+    // TwoRows with unlike sides: how many of the places stand in the second (right) row, -1 = half of them,
+    // and how wide those pads are along the row, 0 = as the others. SOT-223 is 4 places, 1 in the
+    // second row, that one 3.3 mm wide.
+    int secondRow = -1;
+    Coord secondPadWidth = 0;
 };
 std::vector<Pad> makePads(const PadPattern& pattern);
 

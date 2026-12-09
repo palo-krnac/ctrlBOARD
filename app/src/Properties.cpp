@@ -838,4 +838,83 @@ bool editKeepout(QWidget* parent, ctrlboard::mcp::Session& session, int index) {
     return true;
 }
 
+bool editEnclosure(QWidget* parent, ctrlboard::mcp::Session& session, int index) {
+    Board& board = session.board;
+    if (index < 0 || index >= static_cast<int>(board.parts.size()) || board.parts[static_cast<std::size_t>(index)].wall <= 0) {
+        return false;
+    }
+    const ctrlboard::core::MechPart part = board.parts[static_cast<std::size_t>(index)];
+    Window window(parent, tr("Enclosure"));
+    QFormLayout* general = window.page(tr("General"));
+    auto* lid = new QCheckBox(tr("With a lid"), &window.dialog);
+    lid->setObjectName(QStringLiteral("lid"));
+    lid->setChecked(part.lid);
+    general->addRow(lid);
+
+    // The openings: which wall, where on it, how large. All in millimetres.
+    QFormLayout* openPage = window.page(tr("Openings"));
+    const QStringList sides = {QStringLiteral("left"), QStringLiteral("right"), QStringLiteral("near"), QStringLiteral("far"), QStringLiteral("lid")};
+    const QStringList sideNames = {tr("Left wall"), tr("Right wall"), tr("Near wall"), tr("Far wall"), tr("Lid")};
+    auto* table = new QTableWidget(0, 5, &window.dialog);
+    table->setObjectName(QStringLiteral("openings"));
+    table->setHorizontalHeaderLabels({tr("Where"), tr("Along (mm)"), tr("Up (mm)"), tr("Width (mm)"), tr("Height (mm)")});
+    table->horizontalHeader()->setStretchLastSection(true);
+    const auto addRow = [table, sides, sideNames](const ctrlboard::core::MechPart::Opening& opening) {
+        const int row = table->rowCount();
+        table->insertRow(row);
+        auto* side = new QComboBox(table);
+        side->addItems(sideNames);
+        side->setCurrentIndex(std::max<int>(0, static_cast<int>(sides.indexOf(QString::fromStdString(opening.side)))));
+        table->setCellWidget(row, 0, side);
+        const Coord values[] = {opening.along, opening.up, opening.width, opening.height};
+        for (int column = 1; column < 5; ++column) table->setItem(row, column, new QTableWidgetItem(QString::number(toMm(values[column - 1]))));
+    };
+    for (const ctrlboard::core::MechPart::Opening& opening : part.openings) addRow(opening);
+    openPage->addRow(table);
+    auto* more = new QPushButton(tr("Add an Opening"), &window.dialog);
+    more->setObjectName(QStringLiteral("addOpening"));
+    auto* fewer = new QPushButton(tr("Remove the Opening"), &window.dialog);
+    QObject::connect(more, &QPushButton::clicked, table, [addRow, part] {
+        ctrlboard::core::MechPart::Opening opening;
+        opening.up = part.sizeZ / 2;
+        opening.width = fromMm(10);
+        opening.height = fromMm(5);
+        addRow(opening);
+    });
+    QObject::connect(fewer, &QPushButton::clicked, table, [table] {
+        if (table->currentRow() >= 0) table->removeRow(table->currentRow());
+    });
+    auto* buttons = new QHBoxLayout;
+    buttons->addWidget(more);
+    buttons->addWidget(fewer);
+    buttons->addStretch(1);
+    openPage->addRow(buttons);
+    openPage->addRow(new QLabel(tr("Along: the middle of the opening from the middle of the wall. Up: its middle above the floor.\n"
+                                   "On the lid, along is X and up is Y from the middle of the lid."), &window.dialog));
+
+    if (!window.run()) {
+        return false;
+    }
+    std::vector<ctrlboard::core::MechPart::Opening> openings;
+    for (int row = 0; row < table->rowCount(); ++row) {
+        const auto number = [&](int column) {
+            return table->item(row, column) ? QString(table->item(row, column)->text()).replace(QLatin1Char(','), QLatin1Char('.')).toDouble() : 0.0;
+        };
+        ctrlboard::core::MechPart::Opening opening;
+        const auto* side = qobject_cast<QComboBox*>(table->cellWidget(row, 0));
+        opening.side = sides[side ? side->currentIndex() : 0].toStdString();
+        opening.along = fromMm(number(1));
+        opening.up = fromMm(number(2));
+        opening.width = fromMm(number(3));
+        opening.height = fromMm(number(4));
+        if (opening.width > 0 && opening.height > 0) openings.push_back(opening);
+    }
+    session.checkpoint();
+    ctrlboard::core::MechPart& changed = board.parts[static_cast<std::size_t>(index)];
+    changed.lid = lid->isChecked();
+    changed.openings = openings;
+    session.notify();
+    return true;
+}
+
 }  // namespace properties

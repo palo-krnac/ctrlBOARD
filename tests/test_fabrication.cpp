@@ -1,3 +1,5 @@
+#include <filesystem>
+#include <fstream>
 #include <catch2/catch_test_macros.hpp>
 
 #include <map>
@@ -161,6 +163,13 @@ TEST_CASE("The netlist for the electrical test, the turned placement and the arc
         REQUIRE(book.find("<c r=\"A2\"><v>1</v></c>") != std::string::npos);
         REQUIRE(book.find("<c r=\"B2\" t=\"inlineStr\"><is><t xml:space=\"preserve\">a, b</t></is></c>") != std::string::npos);
         REQUIRE(book.find("<c r=\"C2\" t=\"inlineStr\"><is><t xml:space=\"preserve\">0402</t></is></c>") != std::string::npos);
+        // The head row is bold and stays in place, the columns are as wide as what is in them.
+        REQUIRE(book.find("xl/styles.xml") != std::string::npos);
+        REQUIRE(book.find("<c r=\"A1\" s=\"1\" t=\"inlineStr\">") != std::string::npos);
+        REQUIRE(book.find("<pane ySplit=\"1\"") != std::string::npos);
+        REQUIRE(book.find("<col min=\"3\" max=\"3\" width=\"11\" customWidth=\"1\"/>") != std::string::npos);
+        REQUIRE(book.find("<autoFilter ref=\"A1:C2\"/>") != std::string::npos);
+        std::ofstream((std::filesystem::temp_directory_path() / "ctrlboard-bom-test.xlsx").string(), std::ios::binary) << book;
         REQUIRE(io::assemblyExtras(assembled, "x").count("x-cpl-jlcpcb.csv") == 1);
     }
 

@@ -467,6 +467,8 @@ struct Server::Impl {
         } else {
             result["size"] = json::array({round3(toMm(part.sizeX)), round3(toMm(part.sizeY)), round3(toMm(part.sizeZ))});
             if (part.wall > 0) result["wall"] = round3(toMm(part.wall));
+            if (part.lid) result["lid"] = true;
+            if (!part.openings.empty()) result["openings"] = part.openings.size();
         }
         return result;
     }
@@ -524,6 +526,25 @@ struct Server::Impl {
             if (args.contains("size_y")) part.sizeY = length(args, "size_y");
             if (args.contains("size_z")) part.sizeZ = length(args, "size_z");
             if (args.contains("wall")) part.wall = fromMm(std::max(0.0, number(args, "wall")));
+            if (args.contains("lid")) part.lid = args["lid"].get<bool>();
+            if (args.contains("openings")) {
+                if (!args["openings"].is_array()) throw ParamError("'openings' must be a list");
+                std::vector<MechPart::Opening> openings;
+                for (const json& entry : args["openings"]) {
+                    MechPart::Opening opening;
+                    opening.side = entry.value("side", std::string("near"));
+                    if (opening.side != "left" && opening.side != "right" && opening.side != "near" && opening.side != "far" && opening.side != "lid") {
+                        throw ToolError("The side of an opening is left, right, near, far or lid");
+                    }
+                    opening.along = fromMm(number(entry, "along", 0));
+                    opening.up = fromMm(number(entry, "up", 0));
+                    opening.width = fromMm(number(entry, "width"));
+                    opening.height = fromMm(number(entry, "height"));
+                    if (opening.width <= 0 || opening.height <= 0) throw ToolError("An opening needs a width and a height above 0");
+                    openings.push_back(opening);
+                }
+                part.openings = openings;
+            }
         }
     }
 
@@ -600,6 +621,13 @@ struct Server::Impl {
                       {"diff_pair_skew", toMm(r.diffPairSkew)}, {"vias_covered", r.viasCovered},
                       {"mask_expansion", toMm(r.maskExpansion)}, {"paste_shrink", toMm(r.pasteShrink)}, {"mask_bridge", toMm(r.maskBridge)},
                       {"stencil_thickness", toMm(r.stencilThickness)}, {"excluded", r.excluded.size()}};
+        if (std::any_of(r.layerUse.begin(), r.layerUse.end(), [](LayerUse use) { return use != LayerUse::Any; })) {
+            rules["layer_use"] = json::object();
+            for (int layer = 0; layer < board.copperLayers && layer < static_cast<int>(r.layerUse.size()); ++layer) {
+                const LayerUse use = r.layerUse[static_cast<std::size_t>(layer)];
+                rules["layer_use"][board.layerName(layer)] = use == LayerUse::Horizontal ? "horizontal" : use == LayerUse::Vertical ? "vertical" : use == LayerUse::Power ? "power" : "any";
+            }
+        }
         json classes = json::array();
         for (const NetClass& netClass : r.classes) {
             json entry = {{"name", netClass.name}, {"nets", netClass.patterns}};
@@ -720,6 +748,7 @@ struct Server::Impl {
              {"mask_bridge", num("Narrowest strip of solder mask the maker leaves between two pads; 0 = not checked. Default 0.1")},
              {"profile", str("Take the limits of a board maker first: jlcpcb, pcbway, aisler-hasl or aisler-enig. Values given beside it are set after.")},
              {"stencil_thickness", num("Thickness of the paste stencil the paste openings are checked against; 0 = not checked. Default 0.12")},
+             {"layer_use", {{"type", "object"}, {"description", "What each copper layer is for when autorouting, by layer name: 'any', 'horizontal' (tracks left-right; the other way costs double), 'vertical', or 'power' (signals only when there is no other way). Example: {\"F.Cu\": \"horizontal\", \"B.Cu\": \"vertical\", \"In1.Cu\": \"power\"}"}}},
              {"checks", {{"type", "object"}, {"description", "Kind of finding to error, warning or ignore, for example {\"silk_over_pad\": \"ignore\"}"}}}},
             {}, true, [this](const json& args) {
                 Rules r = board.rules;
@@ -756,6 +785,16 @@ struct Server::Impl {
                 set("mask_bridge", r.maskBridge, true);
                 set("stencil_thickness", r.stencilThickness, true);
                 if (args.contains("vias_covered") && args["vias_covered"].is_boolean()) r.viasCovered = args["vias_covered"].get<bool>();
+                if (args.contains("layer_use")) {
+                    if (!args["layer_use"].is_object()) throw ParamError("'layer_use' must be an object of layer name and use");
+                    r.layerUse.resize(static_cast<std::size_t>(board.copperLayers), LayerUse::Any);
+                    for (const auto& [name, use] : args["layer_use"].items()) {
+                        const std::string what = use.is_string() ? use.get<std::string>() : std::string();
+                        if (what != "any" && what != "horizontal" && what != "vertical" && what != "power") throw ParamError("A layer is for 'any', 'horizontal', 'vertical' or 'power'");
+                        r.layerUse[static_cast<std::size_t>(layerOf(name))] =
+                            what == "horizontal" ? LayerUse::Horizontal : what == "vertical" ? LayerUse::Vertical : what == "power" ? LayerUse::Power : LayerUse::Any;
+                    }
+                }
                 if (r.viaDrill >= r.viaDiameter) {
                     throw ToolError("The via drill must be smaller than the via diameter");
                 }
@@ -958,6 +997,9 @@ struct Server::Impl {
              {"pad_length", num("Pad size the way the lead points")}, {"pad_width", num("Pad size along the row")},
              {"through_hole", boolean("Through-hole pads: round, pad_width across, the first one square. Default false.")},
              {"drill", num("Hole diameter of through-hole pads")},
+             {"skip", {{"type", "array"}, {"items", {{"type", "integer"}}}, {"description", "Places of the pattern left without a pad, counted from 1 in the order of numbering; the numbers go on without them. SOT-23-5: two_rows, pins 6, skip [5]."}}},
+             {"second_row", num("two_rows with unlike sides: how many of the places stand in the right row. SOT-223: pins 4, second_row 1.")},
+             {"second_pad_width", num("two_rows: pad size along the row for the pads of the right row, when it differs (the tab of SOT-223)")},
              {"body_width", num("Body size along X")}, {"body_height", num("Body size along Y")},
              {"thermal_width", num("Pad under the body, size along X. Leave out for none.")},
              {"thermal_height", num("Pad under the body, size along Y")},
@@ -971,7 +1013,19 @@ struct Server::Impl {
                 spec.pads.kind = pattern == "row" ? PadPattern::Kind::Row : pattern == "two_rows" ? PadPattern::Kind::TwoRows : PadPattern::Kind::FourSides;
                 spec.pads.pins = static_cast<int>(number(args, "pins"));
                 const int group = pattern == "row" ? 1 : pattern == "two_rows" ? 2 : 4;
-                if (spec.pads.pins < group || spec.pads.pins > 2000 || spec.pads.pins % group != 0) {
+                if (args.contains("skip")) {
+                    if (!args["skip"].is_array()) throw ParamError("'skip' must be a list of numbers");
+                    for (const json& place : args["skip"]) {
+                        if (!place.is_number_integer()) throw ParamError("'skip' must be a list of whole numbers");
+                        spec.pads.skip.push_back(place.get<int>());
+                    }
+                }
+                if (pattern == "two_rows" && args.contains("second_row")) {
+                    spec.pads.secondRow = static_cast<int>(number(args, "second_row"));
+                    if (spec.pads.secondRow < 0 || spec.pads.secondRow > static_cast<int>(number(args, "pins"))) throw ToolError("'second_row' must be between 0 and 'pins'");
+                    spec.pads.secondPadWidth = fromMm(number(args, "second_pad_width", 0));
+                }
+                if (spec.pads.pins < group || spec.pads.pins > 2000 || (spec.pads.secondRow < 0 && spec.pads.pins % group != 0)) {
                     throw ToolError("'pins' must be a multiple of " + std::to_string(group) + " for this pattern, 2000 at most");
                 }
                 spec.pads.pitch = fromMm(number(args, "pitch"));
@@ -1360,20 +1414,24 @@ struct Server::Impl {
 
         add("autoplace", {"Put footprints on the board by themselves: the largest first, each as near as it can stand to the parts "
                           "it is wired to, none in the room of another, with a channel between them for tracks. Sides and "
-                          "rotations stay; locked parts stay. By default only the parts standing outside the board outline are "
-                          "placed (new parts wait there after board_from_schematic). A start to work on, not a finished layout.",
+                          "rotations stay unless rotate or both_sides is given; locked parts stay. By default only the parts standing outside the board outline are "
+                          "placed (new parts wait there after sch_to_board). A start to work on, not a finished layout.",
             {{"all", boolean("Place every unlocked part anew, not only those outside the outline. Default false.")},
+             {"rotate", boolean("A part may be turned by 90 degrees when it then stands nearer to what it is wired to. Default false.")},
+             {"both_sides", boolean("A surface-mount part with no room on its side goes to the other side of the board. Default false.")},
              {"channel", num("Free room kept between two parts, in mm. Default 0.6.")},
              {"grid", num("Grid of the places tried, in mm. Default 0.5.")}},
             {}, true, [this](const json& args) {
                 if (board.outline.size() < 3) throw ToolError("The board has no outline to place the parts in");
                 PlaceOptions options;
                 options.onlyOutside = !args.value("all", false);
+                options.rotate = args.value("rotate", false);
+                options.bothSides = args.value("both_sides", false);
                 if (args.contains("channel")) options.channel = fromMm(number(args, "channel"));
                 if (args.contains("grid")) options.grid = fromMm(number(args, "grid"));
                 if (options.channel < 0 || options.grid < fromMm(0.05)) throw ToolError("'channel' must not be negative and 'grid' at least 0.05");
                 const PlaceResult placed = autoPlace(board, options);
-                return json{{"placed", placed.placed}, {"no_room", placed.noRoom}};
+                return json{{"placed", placed.placed}, {"turned", placed.turned}, {"flipped", placed.flipped}, {"no_room", placed.noRoom}};
             }});
 
         add("footprint_group", {"Make placed footprints a group: in the window, picking one of them picks them all, so they "
@@ -2983,6 +3041,8 @@ struct Server::Impl {
              {"rotation", num("Degrees around the vertical axis")},
              {"size_x", num("Outer size along X in mm")}, {"size_y", num("Outer size along Y in mm")},
              {"size_z", num("Outer height in mm")}, {"wall", num("Wall and floor thickness of an enclosure in mm. Default 2.")},
+             {"lid", boolean("Enclosure: closed by a lid as thick as its walls, lying on top of them")},
+             {"openings", {{"type", "array"}, {"description", "Enclosure: openings cut through a wall or the lid, each {side: left|right|near|far|lid, along: middle along the wall from the middle of the wall in mm (lid: along X), up: middle above the base of the part in mm (lid: along Y from the middle), width, height}. Replaces the openings the part had."}}},
              {"gap", num("Enclosure made to fit: room between board edge and walls in mm. Default 0.5.")},
              {"standoff", num("Enclosure made to fit: height of the board above the floor in mm. Default 3.")},
              {"path", str("The STEP or STL file")}, {"scale", num("STL: multiply the file's numbers to get mm. Default 1.")},
@@ -3039,7 +3099,9 @@ struct Server::Impl {
         add("mech_update", {"Move, turn, resize or recolour a mechanical part. Only the given values change.",
             {{"name", str("Name of the part")}, {"x", num("mm")}, {"y", num("mm")}, {"z", num("mm")},
              {"rotation", num("Degrees")}, {"size_x", num("mm")}, {"size_y", num("mm")}, {"size_z", num("mm")},
-             {"wall", num("mm; 0 = solid")}, {"colour", str("#rrggbb")}, {"opacity", num("0.1 to 1")}},
+             {"wall", num("mm; 0 = solid")}, {"colour", str("#rrggbb")}, {"opacity", num("0.1 to 1")},
+             {"lid", boolean("Enclosure: closed by a lid as thick as its walls, lying on top of them")},
+             {"openings", {{"type", "array"}, {"description", "Enclosure: openings cut through a wall or the lid, each {side: left|right|near|far|lid, along: middle along the wall from the middle of the wall in mm (lid: along X), up: middle above the base of the part in mm (lid: along Y from the middle), width, height}. Replaces the openings the part had."}}}},
             {"name"}, true, [this](const json& args) {
                 MechPart& part = partOf(text(args, "name"));
                 applyPartValues(part, args);

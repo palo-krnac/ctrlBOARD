@@ -966,24 +966,46 @@ std::string xlsxFromCsv(const std::string& text, const std::string& sheet) {
     };
     std::ostringstream data;
     data << "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n"
-         << "<worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\"><sheetData>";
+         << "<worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\">"
+         // The head row stays in place while the table scrolls.
+         << "<sheetViews><sheetView workbookViewId=\"0\"><pane ySplit=\"1\" topLeftCell=\"A2\" activePane=\"bottomLeft\" state=\"frozen\"/></sheetView></sheetViews>";
+    // Each column as wide as its longest cell, within reason.
+    std::vector<std::size_t> widths;
+    for (const std::vector<std::string>& row : rows) {
+        if (row.size() > widths.size()) widths.resize(row.size(), 0);
+        for (std::size_t c = 0; c < row.size(); ++c) {
+            std::size_t letters = 0;
+            for (const char ch : row[c]) letters += (static_cast<unsigned char>(ch) & 0xC0) != 0x80 ? 1 : 0;  // UTF-8: letters, not bytes
+            widths[c] = std::max(widths[c], letters);
+        }
+    }
+    if (!widths.empty()) {
+        data << "<cols>";
+        for (std::size_t c = 0; c < widths.size(); ++c)
+            data << "<col min=\"" << c + 1 << "\" max=\"" << c + 1 << "\" width=\"" << std::clamp<std::size_t>(widths[c] + 2, 6, 60) << "\" customWidth=\"1\"/>";
+        data << "</cols>";
+    }
+    data << "<sheetData>";
     for (std::size_t r = 0; r < rows.size(); ++r) {
         data << "<row r=\"" << r + 1 << "\">";
         for (std::size_t c = 0; c < rows[r].size(); ++c) {
             const std::string& cell = rows[r][c];
             if (cell.empty()) continue;
             if (r > 0 && isNumber(cell)) data << "<c r=\"" << column(c) << r + 1 << "\"><v>" << cell << "</v></c>";
-            else data << "<c r=\"" << column(c) << r + 1 << "\" t=\"inlineStr\"><is><t xml:space=\"preserve\">" << xml(cell) << "</t></is></c>";
+            else data << "<c r=\"" << column(c) << r + 1 << "\"" << (r == 0 ? " s=\"1\"" : "") << " t=\"inlineStr\"><is><t xml:space=\"preserve\">" << xml(cell) << "</t></is></c>";
         }
         data << "</row>";
     }
-    data << "</sheetData></worksheet>\n";
+    data << "</sheetData>";
+    if (!rows.empty() && !widths.empty()) data << "<autoFilter ref=\"A1:" << column(widths.size() - 1) << rows.size() << "\"/>";
+    data << "</worksheet>\n";
     const std::string head = "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n";
     return zipArchive({
         {"[Content_Types].xml", head + "<Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\">"
                                        "<Default Extension=\"rels\" ContentType=\"application/vnd.openxmlformats-package.relationships+xml\"/>"
                                        "<Default Extension=\"xml\" ContentType=\"application/xml\"/>"
                                        "<Override PartName=\"/xl/workbook.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml\"/>"
+                                       "<Override PartName=\"/xl/styles.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml\"/>"
                                        "<Override PartName=\"/xl/worksheets/sheet1.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml\"/>"
                                        "</Types>\n"},
         {"_rels/.rels", head + "<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">"
@@ -994,7 +1016,18 @@ std::string xlsxFromCsv(const std::string& text, const std::string& sheet) {
                                    "<sheet name=\"" + xml(sheet) + "\" sheetId=\"1\" r:id=\"rId1\"/></sheets></workbook>\n"},
         {"xl/_rels/workbook.xml.rels", head + "<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">"
                                               "<Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet\" Target=\"worksheets/sheet1.xml\"/>"
+                                              "<Relationship Id=\"rId2\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles\" Target=\"styles.xml\"/>"
                                               "</Relationships>\n"},
+        // Two looks of a cell: plain, and the bold head on grey.
+        {"xl/styles.xml", head + "<styleSheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\">"
+                                 "<fonts count=\"2\"><font><sz val=\"11\"/><name val=\"Calibri\"/></font><font><b/><sz val=\"11\"/><name val=\"Calibri\"/></font></fonts>"
+                                 "<fills count=\"3\"><fill><patternFill patternType=\"none\"/></fill><fill><patternFill patternType=\"gray125\"/></fill>"
+                                 "<fill><patternFill patternType=\"solid\"><fgColor rgb=\"FFE3E7ED\"/><bgColor indexed=\"64\"/></patternFill></fill></fills>"
+                                 "<borders count=\"1\"><border><left/><right/><top/><bottom/><diagonal/></border></borders>"
+                                 "<cellStyleXfs count=\"1\"><xf numFmtId=\"0\" fontId=\"0\" fillId=\"0\" borderId=\"0\"/></cellStyleXfs>"
+                                 "<cellXfs count=\"2\"><xf numFmtId=\"0\" fontId=\"0\" fillId=\"0\" borderId=\"0\" xfId=\"0\"/>"
+                                 "<xf numFmtId=\"0\" fontId=\"1\" fillId=\"2\" borderId=\"0\" xfId=\"0\" applyFont=\"1\" applyFill=\"1\"/></cellXfs>"
+                                 "</styleSheet>\n"},
         {"xl/worksheets/sheet1.xml", data.str()},
     });
 }

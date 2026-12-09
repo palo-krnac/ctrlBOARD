@@ -329,6 +329,30 @@ std::vector<int> findFootprints(const Board& board, const std::string& what, boo
     return found;
 }
 
+std::vector<int> findNets(const Board& board, const std::string& what, bool matchCase, bool whole) {
+    std::vector<int> found;
+    if (what.empty()) return found;
+    SchFindOptions options;
+    options.matchCase = matchCase;
+    options.whole = whole;
+    for (std::size_t i = 1; i < board.nets.size(); ++i) {
+        if (!occurrences(board.nets[i].name, what, options).empty()) found.push_back(static_cast<int>(i));
+    }
+    return found;
+}
+
+std::vector<int> findBoardTexts(const Board& board, const std::string& what, bool matchCase, bool whole) {
+    std::vector<int> found;
+    if (what.empty()) return found;
+    SchFindOptions options;
+    options.matchCase = matchCase;
+    options.whole = whole;
+    for (std::size_t i = 0; i < board.drawings.size(); ++i) {
+        if (!board.drawings[i].text.empty() && !occurrences(board.drawings[i].text, what, options).empty()) found.push_back(static_cast<int>(i));
+    }
+    return found;
+}
+
 int replaceInSchematic(Schematic& root, const std::string& what, const std::string& with, const SchFindOptions& options) {
     return what.empty() ? 0 : replaceOn(root, what, with, options);
 }

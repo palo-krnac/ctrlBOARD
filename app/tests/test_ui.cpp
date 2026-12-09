@@ -689,6 +689,30 @@ private slots:
         editor.table()->item(0, 5)->setText("2,0");
         QCOMPARE(editor.footprint().pads[0].width, fromMm(2.0));
 
+        // The pictures under the tables show the footprint being edited.
+        QVERIFY(editor.preview());
+        QVERIFY(editor.preview()->hasFootprint());
+        QVERIFY(!editor.preview()->hasSymbol());
+
+        // The openings of one pad, and the corners of a polygon pad, are written in the table.
+        editor.table()->item(1, 10)->setText("0.1");
+        editor.table()->item(1, 12)->setText("x");
+        QVERIFY(editor.footprint().pads[1].maskExpansion == fromMm(0.1));
+        QVERIFY(editor.footprint().pads[1].noPaste);
+        QVERIFY(!editor.footprint().pads[1].pasteShrink.has_value());
+        editor.table()->item(1, 10)->setText("");
+        QVERIFY(!editor.footprint().pads[1].maskExpansion.has_value());
+        editor.table()->item(1, 12)->setText("");
+        const QString plain = editor.table()->item(2, 2)->text();
+        editor.table()->item(2, 2)->setText("Polygon");
+        QCOMPARE(editor.footprint().pads[2].shape, PadShape::Polygon);
+        editor.table()->item(2, 13)->setText("-1 -0.3; 1 -0.3; 1 0.3; 0 0.6; -1 0.3");
+        QCOMPARE(editor.footprint().pads[2].outline.size(), std::size_t{5});
+        QCOMPARE(editor.footprint().pads[2].width, fromMm(2.0));
+        QCOMPARE(editor.footprint().pads[2].height, fromMm(1.2));
+        editor.table()->item(2, 2)->setText(plain);
+        QVERIFY(editor.footprint().pads[2].shape != PadShape::Polygon);
+
         // A pad is dragged in the drawing; it lands on the 0.05 mm grid and the table follows.
         PartCanvas* canvas = editor.canvas();
         const QPoint from = canvas->toScreen(editor.footprint().pads[7].offset).toPoint();
@@ -1655,6 +1679,27 @@ private slots:
         view.setDrawRowVisible(names.indexOf(QStringLiteral("F.Paste")), true);
         QVERIFY(view.drawRowVisible(names.indexOf(QStringLiteral("F.Paste"))));
         QVERIFY(!view.drawRowVisible(names.indexOf(QStringLiteral("B.Paste"))));
+        // With the mask layer on, the openings around the pads are drawn: the picture changes around a pad.
+        {
+            ctrlboard::mcp::Session drawn;
+            drawn.board = sample();
+            BoardView shown(drawn);
+            shown.resize(900, 600);
+            shown.show();
+            QVERIFY(QTest::qWaitForWindowExposed(&shown));
+            const QImage without = shown.grab().toImage();
+            shown.setDrawRowVisible(names.indexOf(QStringLiteral("F.Mask")), true);
+            const QImage with = shown.grab().toImage();
+            QVERIFY(without != with);
+            // A pad that says "no paste" has no opening on the paste layer: the picture with paste on is as without.
+            for (Footprint& footprint : drawn.board.footprints) {
+                for (Pad& pad : footprint.pads) pad.noPaste = true;
+            }
+            shown.setDrawRowVisible(names.indexOf(QStringLiteral("F.Mask")), false);
+            shown.setDrawRowVisible(names.indexOf(QStringLiteral("F.Paste")), true);
+            shown.boardChanged();
+            QVERIFY(shown.grab().toImage() == without);
+        }
     }
 
     void aTrackDrawnByHandGoesAroundWhatIsInItsWay() {
@@ -1879,6 +1924,12 @@ private slots:
         setup.show();
         QVERIFY(QTest::qWaitForWindowExposed(&setup));
         QCOMPARE(setup.rules(), board.rules);  // nothing touched, nothing changed
+        // What a layer is for: the back for vertical tracks.
+        setup.findChild<QComboBox*>("layer_use_1")->setCurrentIndex(2);
+        QCOMPARE(setup.rules().layerUse.size(), std::size_t(board.copperLayers));
+        QCOMPARE(setup.rules().layerUse[1], ctrlboard::core::LayerUse::Vertical);
+        setup.findChild<QComboBox*>("layer_use_1")->setCurrentIndex(0);
+        QCOMPARE(setup.rules(), board.rules);
 
         setup.length("clearance")->setValue(0.15);
         setup.length("min_annular_ring")->setValue(0.13);
@@ -2258,6 +2309,77 @@ private slots:
         QVERIFY(view);
         QCOMPARE(view->selection().kind, BoardView::Selection::Kind::Footprint);
         QCOMPARE(view->selection().index, 2);
+        // An area closed to parts knows the selected part that stands in it.
+        ctrlboard::core::Keepout closed;
+        closed.parts = true;
+        closed.outline = {{fromMm(25), fromMm(12)}, {fromMm(32), fromMm(12)}, {fromMm(32), fromMm(18)}, {fromMm(25), fromMm(18)}};
+        board.keepouts.push_back(closed);
+        QCOMPARE(view->keepoutsUnderSelection().size(), std::size_t{1});  // R3 at 28, 15
+        view->select({BoardView::Selection::Kind::Footprint, 0});
+        QVERIFY(view->keepoutsUnderSelection().empty());
+        board.keepouts.clear();
+        // A net is found by its name and a text written on the board by what it says.
+        const int sense = board.addNet("VSENSE");
+        board.footprints[0].pads[0].net = sense;
+        ctrlboard::core::FootprintGraphic note;
+        note.kind = ctrlboard::core::FootprintGraphic::Kind::Text;
+        note.text = "rev B sense";
+        note.a = {fromMm(20), fromMm(5)};
+        board.drawings.push_back(note);
+        window.session().notify();
+        dialog->findChild<QLineEdit*>("what")->setText("sense");
+        QCOMPARE(results->topLevelItemCount(), 2);
+        results->setCurrentItem(results->topLevelItem(1));
+        QCOMPARE(view->selection().kind, BoardView::Selection::Kind::Drawing);
+        dialog->close();
+    }
+
+    void anEnclosureGetsALidAndAnOpening() {
+        ctrlboard::mcp::Session session;
+        session.board.setRectangularOutline(fromMm(30), fromMm(20));
+        session.board.parts.push_back(ctrlboard::core::makeEnclosure(session.board, "enclosure", fromMm(0.5), fromMm(2), fromMm(25), fromMm(3)));
+        QTimer::singleShot(0, [] {
+            auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget());
+            QVERIFY(dialog);
+            dialog->findChild<QCheckBox*>("lid")->setChecked(true);
+            dialog->findChild<QPushButton*>("addOpening")->click();
+            auto* table = dialog->findChild<QTableWidget*>("openings");
+            QCOMPARE(table->rowCount(), 1);
+            qobject_cast<QComboBox*>(table->cellWidget(0, 0))->setCurrentIndex(3);  // the far wall
+            table->item(0, 3)->setText("12,5");
+            dialog->accept();
+        });
+        QVERIFY(properties::editEnclosure(nullptr, session, 0));
+        const ctrlboard::core::MechPart& box = session.board.parts[0];
+        QVERIFY(box.lid);
+        QCOMPARE(box.openings.size(), std::size_t{1});
+        QCOMPARE(box.openings[0].side, std::string("far"));
+        QCOMPARE(box.openings[0].width, fromMm(12.5));
+        QCOMPARE(box.openings[0].height, fromMm(5));
+        // A solid block has no such window.
+        session.board.parts[0].wall = 0;
+        QVERIFY(!properties::editEnclosure(nullptr, session, 0));
+    }
+
+    void theCalculatorsCount() {
+        MainWindow window;
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        QAction* open = window.findChild<QAction*>("cmd:Calculators...");
+        QVERIFY(open);
+        open->trigger();
+        auto* dialog = window.findChild<QDialog*>("calculators");
+        QVERIFY(dialog);
+        // 1 A, 10 degrees, 35 um: 0.300 mm on an outer layer.
+        QVERIFY(dialog->findChild<QLabel*>("widthResult")->text().contains("0.300") || dialog->findChild<QLabel*>("widthResult")->text().contains("0,300"));
+        dialog->findChild<QDoubleSpinBox*>("current")->setValue(3);
+        QVERIFY(!dialog->findChild<QLabel*>("widthResult")->text().contains("0.300"));
+        const QString before = dialog->findChild<QLabel*>("impedanceResult")->text();
+        dialog->findChild<QDoubleSpinBox*>("width")->setValue(0.35);
+        QVERIFY(dialog->findChild<QLabel*>("impedanceResult")->text() != before);
+        QVERIFY(dialog->findChild<QLabel*>("impedanceResult")->text().contains("50."));
+        dialog->findChild<QComboBox*>("kind")->setCurrentIndex(1);
+        QVERIFY(!dialog->findChild<QLabel*>("impedanceResult")->text().contains("50."));
         dialog->close();
     }
 
