@@ -879,5 +879,9 @@
  "Other fields (name=content; ...)": "Ďalšie polia (meno=obsah; ...)",
  "Paste opening: least area ratio": "Otvor pasty: najmenší pomer plôch",
  "Paste opening: least width over stencil thickness": "Otvor pasty: najmenšia šírka k hrúbke šablóny",
- "This sheet already has a sheet of that name.": "Na tomto liste už je list s týmto názvom."
+ "This sheet already has a sheet of that name.": "Na tomto liste už je list s týmto názvom.",
+ "Export STEP...": "Export STEP...",
+ "Export STEP": "Export STEP",
+ "STEP model (*.step *.stp)": "Model STEP (*.step *.stp)",
+ "STEP written: the board with %1 holes and %2 blocks of parts: %3": "STEP zapísaný: doska s %1 otvormi a %2 kvádrami súčiastok: %3"
 }

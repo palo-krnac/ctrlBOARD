@@ -4,6 +4,7 @@
 #include <memory>
 #include <string>
 
+#include "ctrlboard/core/Board.h"
 #include "ctrlboard/core/Mechanical.h"
 
 // Reading STEP files: the 3D models of components and enclosures. The work
@@ -26,6 +27,17 @@ bool available();
 // Reads a STEP file into coloured triangles, in millimetres. Faces keep the
 // colours of the file. Throws std::runtime_error with a message for the user.
 std::shared_ptr<const core::Mesh3> readStep(const std::string& path, const Placement& placement = {});
+
+// Writes the board as a STEP file for a mechanical CAD program: the board itself as one solid with its
+// cut-outs and every drilled hole, and - with `parts` - each component that has a 3D model as a block
+// of the room that model takes, named by its reference, and the enclosure and other blocks around
+// the board. Millimetres; the bottom face of the board is at z = 0. Throws std::runtime_error with a
+// message for the user (also when this build cannot write STEP).
+struct BoardStepResult {
+    int holes = 0;   // drilled holes and cut-outs through the board
+    int parts = 0;   // blocks of components and of mechanical parts
+};
+BoardStepResult writeBoardStep(const core::Board& board, const std::string& path, bool parts = true);
 
 // Finds the STEP files that footprints name. A footprint says something like
 // "${KICAD8_3DMODEL_DIR}/Package_SO.3dshapes/SOIC-8.wrl"; the file is looked

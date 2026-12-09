@@ -568,6 +568,20 @@ void MainWindow::buildActions() {
             QMessageBox::warning(this, tr("Make a Panel"), QString::fromUtf8(error.what()));
         }
     });
+    add(file, nullptr, "", QT_TR_NOOP("Export STEP..."), {}, [this] {
+        const QString suggested = m_path.isEmpty() ? QString::fromStdString(m_session.board.name) : QFileInfo(m_path).completeBaseName();
+        const QString path = QFileDialog::getSaveFileName(this, tr("Export STEP"), suggested + QStringLiteral(".step"), tr("STEP model (*.step *.stp)"));
+        if (path.isEmpty()) return;
+        try {
+            QApplication::setOverrideCursor(Qt::WaitCursor);
+            const ctrlboard::step::BoardStepResult written = ctrlboard::step::writeBoardStep(m_session.board, path.toStdString());
+            QApplication::restoreOverrideCursor();
+            statusBar()->showMessage(tr("STEP written: the board with %1 holes and %2 blocks of parts: %3").arg(written.holes).arg(written.parts).arg(QDir::toNativeSeparators(path)), 10000);
+        } catch (const std::exception& error) {
+            QApplication::restoreOverrideCursor();
+            QMessageBox::warning(this, tr("Export STEP"), QString::fromUtf8(error.what()));
+        }
+    });
     add(file, nullptr, "", QT_TR_NOOP("Export DXF..."), {}, [this] {
         const QString suggested = m_path.isEmpty() ? QString::fromStdString(m_session.board.name) : QFileInfo(m_path).completeBaseName();
         const QString path = QFileDialog::getSaveFileName(this, tr("Export DXF"), suggested + QStringLiteral(".dxf"), tr("DXF drawing (*.dxf)"));
