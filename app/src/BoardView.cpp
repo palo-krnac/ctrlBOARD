@@ -1056,6 +1056,29 @@ void BoardView::rotateSelected() {
     finishEdit();
 }
 
+std::vector<int> BoardView::keepoutsUnderSelection() const {
+    std::vector<int> found;
+    const Board& board = m_session.board;
+    if (m_selection.kind != Selection::Kind::Footprint) return found;
+    for (std::size_t k = 0; k < board.keepouts.size(); ++k) {
+        const Keepout& keepout = board.keepouts[k];
+        if (!keepout.parts || keepout.outline.size() < 3) continue;
+        bool inside = false;
+        for (int index : m_group) {
+            if (index < 0 || index >= static_cast<int>(board.footprints.size())) continue;
+            const Footprint& footprint = board.footprints[static_cast<std::size_t>(index)];
+            const QRectF box = padBox(footprint);
+            // A corner or the middle of the part in the area, or a corner of the area in the part.
+            for (const QPointF& corner : {box.topLeft(), box.topRight(), box.bottomLeft(), box.bottomRight(), box.center()}) {
+                inside = inside || ctrlboard::core::insidePolygon(Vec2{corner.x(), corner.y()}, keepout.outline);
+            }
+            for (Point p : keepout.outline) inside = inside || box.contains(QPointF(static_cast<double>(p.x), static_cast<double>(p.y)));
+        }
+        if (inside) found.push_back(static_cast<int>(k));
+    }
+    return found;
+}
+
 void BoardView::flipSelected() {
     if (m_selection.kind != Selection::Kind::Footprint) {
         return;
@@ -1370,12 +1393,14 @@ void BoardView::paintEvent(QPaintEvent*) {
     // Parts that are not placed - marked so, or left out of the shown variant - are crossed out.
     {
         const int variant = board.findVariant(board.shownVariant);
-        painter.setPen(QPen(QColor(0xd6, 0x45, 0x45), 0));
+        QPen cross(QColor(0xd6, 0x45, 0x45), 2);
+        cross.setCosmetic(true);
+        painter.setPen(cross);
         for (const Footprint& footprint : board.footprints) {
             if (!footprint.doNotPlace && !(variant >= 0 && board.variants[static_cast<std::size_t>(variant)].notPlaced.count(footprint.reference))) continue;
-            const QRectF box = padBox(footprint);
-            painter.drawLine(box.topLeft(), box.bottomRight());
-            painter.drawLine(box.topRight(), box.bottomLeft());
+            const QRectF box = padBox(footprint);  // in nanometres
+            painter.drawLine(box.topLeft() / 1e6, box.bottomRight() / 1e6);
+            painter.drawLine(box.topRight() / 1e6, box.bottomLeft() / 1e6);
         }
     }
 
@@ -1416,6 +1441,7 @@ void BoardView::paintEvent(QPaintEvent*) {
         painter.drawPolygon(outline);
     }
     // Areas kept free of copper: dashed red frames, lightly filled.
+    const std::vector<int> entering = m_dragging ? keepoutsUnderSelection() : std::vector<int>{};
     for (const Keepout& keepout : board.keepouts) {
         if (keepout.outline.size() < 3 || (keepout.layer >= 0 && !layerVisible(keepout.layer))) {
             continue;
@@ -1424,9 +1450,11 @@ void BoardView::paintEvent(QPaintEvent*) {
         for (Point p : keepout.outline) {
             area << mm(p);
         }
-        QPen pen(QColor(0xe5, 0x48, 0x4d), 0, Qt::DashLine);
+        // A part dragged into an area closed to parts: the area lights up.
+        const bool entered = std::find(entering.begin(), entering.end(), static_cast<int>(&keepout - board.keepouts.data())) != entering.end();
+        QPen pen(QColor(0xe5, 0x48, 0x4d), 0, entered ? Qt::SolidLine : Qt::DashLine);
         painter.setPen(pen);
-        painter.setBrush(QColor(0xe5, 0x48, 0x4d, 36));
+        painter.setBrush(QColor(0xe5, 0x48, 0x4d, entered ? 120 : 36));
         painter.drawPolygon(area);
     }
     // The selected keepout area, and the one being drawn up to the cursor.

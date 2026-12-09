@@ -4,6 +4,7 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ## Nevydané
 
+- Oblasť zakázaná pre súčiastky sa rozsvieti, keď do nej pri ťahaní súčiastka vojde (D-07, časť).
 - Sprievodca puzdrami: miesta bez plôšky (SOT-23-5 = dva rady po tri, miesto 5 vynechané) a dva rady
   s nerovnakými stranami – iný počet a šírka plôšok v pravom rade (SOT-223); v okne „Plôšky vo vzore“
   aj cez MCP `footprint_package` (`skip`, `second_row`, `second_pad_width`) (K-04, časť).
