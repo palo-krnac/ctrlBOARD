@@ -3096,6 +3096,7 @@ void MainWindow::buildSchematicTools(QToolBar* bar) {
     m_schematicTools.emplace_back(static_cast<int>(SchematicView::Tool::Place), part);
     tool("sch-wire", tr("Wire (W)"), SchematicView::Tool::Wire);
     tool("sch-bus", tr("Bus (B)"), SchematicView::Tool::Bus)->setShortcut(QKeySequence(Qt::SHIFT | Qt::Key_B));
+    tool("sch-busentry", tr("Bus Entry (slanted wire from a bus; R turns it)"), SchematicView::Tool::BusEntry);
     tool("sch-label", tr("Net Name (L)"), SchematicView::Tool::Label);
     tool("sch-noconnect", tr("Not Connected (Q)"), SchematicView::Tool::NoConnect)->setShortcut(QKeySequence(Qt::Key_Q));
     tool("sch-text", tr("Text (T)"), SchematicView::Tool::Text)->setShortcut(QKeySequence(Qt::Key_T));

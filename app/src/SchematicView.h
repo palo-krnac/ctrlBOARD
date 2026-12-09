@@ -19,7 +19,7 @@ class SchematicView : public QWidget {
     Q_OBJECT
 
 public:
-    enum class Tool { Select, Wire, Bus, Label, Place, Text, NoConnect, Sheet, SheetPin, Line, Rect, Circle, Arc };
+    enum class Tool { Select, Wire, Bus, Label, Place, Text, NoConnect, Sheet, SheetPin, Line, Rect, Circle, Arc, BusEntry };
 
     struct Selection {
         // Reference and Value are the two texts of a part; their index is the part's.
@@ -109,7 +109,11 @@ protected:
     void mouseDoubleClickEvent(QMouseEvent* event) override;
     void keyPressEvent(QKeyEvent* event) override;
 
+    // The way the slanted entry of the Bus Entry tool points: 0 to 3, a quarter turn each; R turns it.
+    int busEntryTurn() const { return m_entryTurn; }
+
 private:
+    int m_entryTurn = 0;
     // What is moved by a drag, with where it started.
     struct Moved {
         Selection item;
