@@ -35,8 +35,9 @@ Shape padShape(const Footprint& footprint, const Pad& pad) {
         const Vec2 d = {std::cos(direction) * half, std::sin(direction) * half};
         return Shape::capsule({centre.x - d.x, centre.y - d.y}, {centre.x + d.x, centre.y + d.y}, radius);
     }
-    // Rectangles are exact at multiples of 90 degrees. At any other angle the
-    // circle around the pad is used, which is never smaller than the pad.
+    // Rectangles are exact at multiples of 90 degrees. At any other angle the pad is taken as the
+    // narrowest stadium around it along its long side: never smaller than the pad, and wider than
+    // it by at most a fifth of its short side.
     const double quarter = std::fmod(angle, 180.0);
     const double corner = pad.shape == PadShape::RoundRect ? std::clamp(pad.cornerRatio, 0.0, 0.5) * std::min(w, h) : 0.0;
     if (std::abs(quarter) < 1e-6 || std::abs(quarter - 180.0) < 1e-6) {
@@ -45,7 +46,12 @@ Shape padShape(const Footprint& footprint, const Pad& pad) {
     if (std::abs(quarter - 90.0) < 1e-6) {
         return Shape::roundRect({centre.x - h / 2, centre.y - w / 2}, {centre.x + h / 2, centre.y + w / 2}, corner);
     }
-    return Shape::circle(centre, std::hypot(w, h) / 2);
+    const double shortSide = std::min(w, h), longSide = std::max(w, h);
+    const double half = (longSide - shortSide) / 2;
+    const double reach = std::hypot(shortSide / 2 - corner, shortSide / 2 - corner) + corner;  // from the end of the middle line to a corner
+    const double direction = (angle + (w >= h ? 0.0 : 90.0)) * 3.14159265358979323846 / 180.0;
+    const Vec2 d = {std::cos(direction) * half, std::sin(direction) * half};
+    return Shape::capsule({centre.x - d.x, centre.y - d.y}, {centre.x + d.x, centre.y + d.y}, reach);
 }
 
 std::vector<CopperItem> collectCopper(const Board& board) {

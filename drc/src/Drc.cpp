@@ -429,13 +429,20 @@ Report check(const core::Board& board) {
     const double silkGap = static_cast<double>(rules.silkClearance);
     for (const core::PlacedGraphic& placed : core::placedGraphics(board)) {
         const core::FootprintGraphic& graphic = *placed.graphic;
-        if (graphic.layer != core::DrawLayer::Silkscreen || graphic.kind == core::FootprintGraphic::Kind::Text || placed.points.empty() ||
-            placed.footprint < 0) {  // what is drawn on the board itself is not checked against the pads yet
+        // The texts of the footprints (references, values) are not checked: a factory clips them at the pads.
+        const bool ownText = graphic.kind == core::FootprintGraphic::Kind::Text && placed.footprint >= 0;
+        if (graphic.layer != core::DrawLayer::Silkscreen || ownText || placed.points.empty()) {
             continue;
         }
         std::vector<Shape> strokes;
-        const double half = static_cast<double>(graphic.width) / 2;
-        if (graphic.kind == core::FootprintGraphic::Kind::Circle) {
+        double half = static_cast<double>(graphic.width) / 2;
+        if (graphic.kind == core::FootprintGraphic::Kind::Text) {
+            // A text drawn on the board itself: the strokes of its letters.
+            half = static_cast<double>(core::textPenWidth(graphic)) / 2;
+            for (const auto& [from, to] : core::placedTextStrokes(placed)) {
+                strokes.push_back(Shape::capsule(core::toVec(from), core::toVec(to), half));
+            }
+        } else if (graphic.kind == core::FootprintGraphic::Kind::Circle) {
             strokes.push_back(Shape::circle(core::toVec(placed.points[0]), static_cast<double>(graphic.radius) + half));
         } else {
             const std::size_t count = placed.points.size();
@@ -468,7 +475,8 @@ Report check(const core::Board& board) {
                         }
                     }
                     if (gap + kTolerance < silkGap) {
-                        add("silk_over_pad", "the silkscreen of " + board.footprints[placed.footprint].reference + " is " +
+                        add("silk_over_pad", (placed.footprint < 0 ? std::string(graphic.kind == core::FootprintGraphic::Kind::Text ? "a text" : "a drawing") + " of the board on the silkscreen"
+                                                                   : "the silkscreen of " + board.footprints[placed.footprint].reference) + " is " +
                             (gap <= 0 ? std::string("over") : mm(gap) + " from") + " pad " + other.reference + "." + pad.name + ", rule is " + mm(silkGap),
                             core::padPosition(other, pad), placed.back ? board.copperLayers - 1 : 0, gap / 1e6, silkGap / 1e6);
                         found = true;
