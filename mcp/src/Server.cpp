@@ -1874,8 +1874,19 @@ struct Server::Impl {
 
         add("export_bom", {"Bill of materials as CSV, equal parts grouped. Returns the text, or writes a file.",
             {{"path", str("File to write. Leave out to get the CSV text back.")},
-             {"variant", str("Assembly variant (see variant_set). Leave out for the board as it is.")}}, {}, false,
-            [this](const json& args) { return deliver(args, "csv", io::bomCsv(variantBoard(args))); }});
+             {"variant", str("Assembly variant (see variant_set). Leave out for the board as it is.")},
+             {"maker", {{"type", "string"}, {"enum", {"jlcpcb"}}, {"description", "The table as this assembler wants it: jlcpcb = Comment, Designator, Footprint, LCSC Part # (field lcsc or supplier_pn). Leave out for the full table."}}},
+             {"format", {{"type", "string"}, {"enum", {"csv", "xlsx"}}, {"description", "xlsx writes an Excel workbook and needs 'path'. Default csv."}}}}, {}, false,
+            [this](const json& args) {
+                const std::string maker = text(args, "maker", "");
+                if (!maker.empty() && maker != "jlcpcb") throw ParamError("'maker' must be jlcpcb");
+                const std::string table = io::bomCsv(variantBoard(args), maker);
+                if (text(args, "format", "csv") == "xlsx") {
+                    if (!args.contains("path")) throw ToolError("An Excel workbook is not text: give 'path' to write it to");
+                    return deliver(args, "xlsx", io::xlsxFromCsv(table, "BOM"));
+                }
+                return deliver(args, "csv", table);
+            }});
 
         add("placement_rotation", {"The table that turns parts in the placement file: an assembler's reel holds a part "
                                    "differently than its footprint is drawn. Give 'footprint' and 'degrees' to set a row, "
@@ -1955,7 +1966,7 @@ struct Server::Impl {
                                  "KiCad .pos text file that OpenPnP imports (File > Import Board > KiCAD .pos), "
                                  "one side per file. Returns the text, or writes a file.",
             {{"path", str("File to write. Leave out to get the text back.")},
-             {"format", {{"type", "string"}, {"enum", {"csv", "openpnp"}}, {"description", "Default csv."}}},
+             {"format", {{"type", "string"}, {"enum", {"csv", "jlcpcb", "openpnp"}}, {"description", "jlcpcb = the CPL file of JLCPCB (Designator, Mid X, Mid Y, Layer, Rotation). Default csv."}}},
              {"side", {{"type", "string"}, {"enum", {"front", "back"}},
                        {"description", "Board side for the openpnp format. Default front."}}},
              {"variant", str("Assembly variant (see variant_set). Leave out for the board as it is.")}},
@@ -1966,8 +1977,11 @@ struct Server::Impl {
                 if (format == "csv") {
                     return deliver(args, "csv", io::placementCsv(board));
                 }
+                if (format == "jlcpcb") {
+                    return deliver(args, "csv", io::placementCsv(board, "jlcpcb"));
+                }
                 if (format != "openpnp") {
-                    throw ParamError("'format' must be csv or openpnp");
+                    throw ParamError("'format' must be csv, jlcpcb or openpnp");
                 }
                 const std::string side = text(args, "side", "front");
                 if (side != "front" && side != "back") {
@@ -1993,6 +2007,7 @@ struct Server::Impl {
                 }
                 std::map<std::string, std::string> files = io::fabricationFiles(board, name);
                 files[name + "-bom.csv"] = io::bomCsv(board);
+                for (auto& [file, content] : io::assemblyExtras(board, name)) files[file] = std::move(content);
                 if (const std::string marks = io::fiducialsCsv(board); !marks.empty()) files[name + "-fiducials.csv"] = marks;
                 files[name + "-placement.csv"] = io::placementCsv(board);
                 files[name + "-top.pos"] = io::placementPos(board, Side::Front);
@@ -2006,6 +2021,7 @@ struct Server::Impl {
                         if (c == '/' || c == '\\' || c == ':' || c == ' ') c = '_';
                     }
                     files[name + "-" + tag + "-bom.csv"] = io::bomCsv(built);
+                    for (auto& [file, content] : io::assemblyExtras(built, name + "-" + tag)) files[file] = std::move(content);
                     files[name + "-" + tag + "-placement.csv"] = io::placementCsv(built);
                     files[name + "-" + tag + "-top.pos"] = io::placementPos(built, Side::Front);
                     files[name + "-" + tag + "-bottom.pos"] = io::placementPos(built, Side::Back);

@@ -182,7 +182,11 @@ void fillZone(Board& board, std::size_t index, bool keepLoosePieces) {
     const std::vector<CopperItem> copper = collectCopper(board);
     for (const CopperItem& item : copper) {
         if (item.net != zone.net && item.onLayer(zone.layer)) {
-            raster.block(item.shape, widened(static_cast<double>(board.clearanceBetween(zone.net, item.net)) + radius));
+            // An area with a wider clearance around this copper is kept; a tighter one is not used by the pour.
+            const Vec2 low = item.shape.min(), high = item.shape.max();
+            const Point middle{static_cast<Coord>((low.x + high.x) / 2), static_cast<Coord>((low.y + high.y) / 2)};
+            const Coord gap = std::max(board.clearanceBetween(zone.net, item.net), board.clearanceAt(zone.net, item.net, middle, zone.layer));
+            raster.block(item.shape, widened(static_cast<double>(gap) + radius));
         } else if (item.net == zone.net && item.onLayer(zone.layer) && item.kind == CopperItem::Kind::Pad &&
                    zone.padConnection != Zone::PadConnection::Solid) {
             if (zone.padConnection == Zone::PadConnection::None) {

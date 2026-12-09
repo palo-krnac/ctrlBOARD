@@ -219,11 +219,11 @@ TEST_CASE("Moving a part, hand-drawn copper and the outputs for manufacturing") 
     for (const json& file : written["files"]) {
         ofVariant += file.get<std::string>().find("-basic-") != std::string::npos;
     }
-    REQUIRE(ofVariant == 4);
-    REQUIRE(written["files"].size() == 14 + 4);
+    REQUIRE(ofVariant == 7);  // the bill as CSV and as a workbook, placement, two .pos files, the two files for JLCPCB
+    REQUIRE(written["files"].size() == 17 + 7);
     // Packed into one file for the factory as well, when asked.
     const json packed = call(server, "export_fabrication", {{"folder", folder.file("zip-fab")}, {"zip", true}});
-    REQUIRE(packed["files"].size() == 14 + 4 + 1);
+    REQUIRE(packed["files"].size() == 17 + 7 + 1);
 
     call(server, "export_placement", {{"path", folder.file("placement.csv")}});
     std::ifstream file(folder.file("placement.csv"));
@@ -272,7 +272,7 @@ TEST_CASE("From a KiCad netlist to manufacturing files in one session") {
 
     const json fabrication = call(server, "export_fabrication", {{"folder", folder.file("fab")}});
     REQUIRE(fabrication["drc_clean"] == true);
-    REQUIRE(fabrication["files"].size() == 14);  // with the netlist for the electrical test
+    REQUIRE(fabrication["files"].size() == 17);  // with the netlist for the electrical test
     for (const char* name : {"net_demo-F_Cu.gbr", "net_demo-PTH.drl", "net_demo-bom.csv", "net_demo-top.pos",
                              "net_demo-bottom.pos"}) {
         INFO(name);

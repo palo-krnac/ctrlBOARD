@@ -682,6 +682,44 @@ bool editVia(QWidget* parent, ctrlboard::mcp::Session& session, int index) {
     return true;
 }
 
+// An area with rules of its own: its name, layer, clearance and narrowest track.
+bool editRuleArea(QWidget* parent, ctrlboard::mcp::Session& session, int index) {
+    Board& board = session.board;
+    if (index < 0 || index >= static_cast<int>(board.ruleAreas.size())) {
+        return false;
+    }
+    const RuleArea area = board.ruleAreas[static_cast<std::size_t>(index)];
+    Window window(parent, tr("Area with Its Own Rules"));
+    QFormLayout* general = window.page(tr("General"));
+    auto* name = line(&window.dialog, "name", area.name);
+    auto* layer = new QComboBox(&window.dialog);
+    layer->setObjectName(QStringLiteral("layer"));
+    layer->addItem(tr("Every layer"), -1);
+    for (int i = 0; i < board.copperLayers; ++i) layer->addItem(text(board.layerName(i)), i);
+    layer->setCurrentIndex(area.layer < 0 ? 0 : area.layer + 1);
+    auto* clearance = length(&window.dialog, "clearance", area.clearance, 0, 20);
+    auto* width = length(&window.dialog, "minTrackWidth", area.minTrackWidth, 0, 20);
+    clearance->setSingleStep(0.05);
+    width->setSingleStep(0.05);
+    clearance->setSpecialValueText(tr("as on the rest of the board"));
+    width->setSpecialValueText(tr("as on the rest of the board"));
+    general->addRow(tr("Name"), name);
+    general->addRow(tr("Layer"), layer);
+    general->addRow(tr("Clearance"), clearance);
+    general->addRow(tr("Narrowest track"), width);
+    if (!window.run()) {
+        return false;
+    }
+    session.checkpoint();
+    RuleArea& changed = board.ruleAreas[static_cast<std::size_t>(index)];
+    changed.name = name->text().trimmed().toStdString();
+    changed.layer = layer->currentData().toInt();
+    changed.clearance = fromMm(clearance->value());
+    changed.minTrackWidth = fromMm(width->value());
+    session.notify();
+    return true;
+}
+
 // A keepout area: what it keeps out, on which layer, and its corners in a table.
 bool editKeepout(QWidget* parent, ctrlboard::mcp::Session& session, int index) {
     Board& board = session.board;

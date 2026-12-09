@@ -53,6 +53,33 @@ bool anyStrokeAbove(const Board& board, double y) {
 
 }  // namespace
 
+TEST_CASE("Poured copper keeps the wider clearance of an area with its own rules") {
+    Board board = poured();
+    board.footprints.push_back(test::testPoint("S1", 12, 12));
+    test::connect(board, "SIG", "S1", "1");
+    const Shape pad = padShape(board.footprints.back(), board.footprints.back().pads[0]);
+    const auto nearest = [&] {
+        double least = 1e300;
+        for (const auto& [from, to] : board.zones[0].fill) {
+            least = std::min(least, distance(Shape::capsule(toVec(from), toVec(to), static_cast<double>(board.zones[0].minWidth) / 2), pad));
+        }
+        return least;
+    };
+    fillZones(board);
+    const double plain = nearest();
+    REQUIRE(plain >= static_cast<double>(board.rules.clearance) - 1000);
+    REQUIRE(plain < static_cast<double>(fromMm(0.8)));
+
+    RuleArea area;
+    area.name = "mains";
+    area.clearance = fromMm(1.0);
+    area.outline = {{fromMm(9), fromMm(9)}, {fromMm(15), fromMm(9)}, {fromMm(15), fromMm(15)}, {fromMm(9), fromMm(15)}};
+    board.ruleAreas = {area};
+    fillZones(board);
+    REQUIRE(nearest() >= static_cast<double>(fromMm(1.0)) - 1000);
+    requireClean(board);
+}
+
 TEST_CASE("Poured copper fills the board and keeps away from the edge and from other nets") {
     Board board = poured();
     board.footprints.push_back(test::testPoint("S1", 12, 12));

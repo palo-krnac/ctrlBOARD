@@ -127,6 +127,43 @@ TEST_CASE("The netlist for the electrical test, the turned placement and the arc
     REQUIRE(io::placementCsv(board).find("FID1") == std::string::npos);
     REQUIRE(io::fiducialsCsv(board) == "Reference,X (mm),Y (mm),Side\nFID1,2,3,front\n");
 
+    // The files as JLCPCB wants them: its own headings, designators of a group in one cell, no parts left out.
+    {
+        Board assembled = board;
+        assembled.footprints.resize(1);
+        assembled.footprints[0].reference = "R1";
+        assembled.footprints[0].value = "10k";
+        assembled.footprints[0].fields = {{"supplier_pn", "C25744"}};
+        Footprint second = assembled.footprints[0];
+        second.reference = "R2";
+        second.position = {fromMm(12), fromMm(4)};
+        second.side = Side::Back;
+        Footprint left = second;
+        left.reference = "R3";
+        left.doNotPlace = true;
+        assembled.footprints.push_back(second);
+        assembled.footprints.push_back(left);
+        const std::string bill = io::bomCsv(assembled, "jlcpcb");
+        REQUIRE(bill.rfind("Comment,Designator,Footprint,LCSC Part #\n", 0) == 0);
+        REQUIRE(bill.find("10k,\"R1,R2\"," + assembled.footprints[0].name + ",C25744\n") != std::string::npos);
+        REQUIRE(bill.find("R3") == std::string::npos);
+        const std::string places = io::placementCsv(assembled, "jlcpcb");
+        REQUIRE(places.rfind("Designator,Mid X,Mid Y,Layer,Rotation\n", 0) == 0);
+        REQUIRE(places.find("R2,12,4,Bottom,") != std::string::npos);
+        REQUIRE(places.find("R3") == std::string::npos);
+
+        // The workbook: a ZIP with the parts Excel asks for; numbers are numbers, a name like 0402 stays text.
+        const std::string book = io::xlsxFromCsv("Item,Value,Footprint\n1,\"a, b\",0402\n", "BOM");
+        REQUIRE(book.compare(0, 2, "PK") == 0);
+        for (const char* part : {"[Content_Types].xml", "_rels/.rels", "xl/workbook.xml", "xl/_rels/workbook.xml.rels", "xl/worksheets/sheet1.xml"}) {
+            REQUIRE(book.find(part) != std::string::npos);
+        }
+        REQUIRE(book.find("<c r=\"A2\"><v>1</v></c>") != std::string::npos);
+        REQUIRE(book.find("<c r=\"B2\" t=\"inlineStr\"><is><t xml:space=\"preserve\">a, b</t></is></c>") != std::string::npos);
+        REQUIRE(book.find("<c r=\"C2\" t=\"inlineStr\"><is><t xml:space=\"preserve\">0402</t></is></c>") != std::string::npos);
+        REQUIRE(io::assemblyExtras(assembled, "x").count("x-cpl-jlcpcb.csv") == 1);
+    }
+
     // The archive: a header for each file, the files as they are, the directory with their count at the end.
     const std::map<std::string, std::string> files = {{"a.txt", "hello"}, {"b/c.gbr", "G04 test*\n"}};
     const std::string zip = io::zipArchive(files);
