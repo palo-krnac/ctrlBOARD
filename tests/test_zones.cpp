@@ -53,6 +53,21 @@ bool anyStrokeAbove(const Board& board, double y) {
 
 }  // namespace
 
+TEST_CASE("The edge of poured copper follows what it goes around, finer than its rows") {
+    Board board = poured();
+    board.footprints.push_back(test::testPoint("S1", 12.03, 12.07));
+    test::connect(board, "SIG", "S1", "1");
+    fillZones(board);
+    const Coord pitch = std::max<Coord>(board.zones[0].minWidth / 2, 10'000);
+    int fine = 0;
+    for (const auto& [from, to] : board.zones[0].fill) {
+        fine += from.x % pitch != 0 || to.x % pitch != 0;
+        REQUIRE(from.x <= to.x);
+    }
+    REQUIRE(fine > 4);     // the ends beside the round pad stand between the cells
+    requireClean(board);  // and keep the clearance all the same
+}
+
 TEST_CASE("Poured copper keeps the wider clearance of an area with its own rules") {
     Board board = poured();
     board.footprints.push_back(test::testPoint("S1", 12, 12));
