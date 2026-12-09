@@ -692,5 +692,12 @@
  "Y (start, corner, middle)": "Y (začiatok, roh, stred)",
  "X (end, opposite corner)": "X (koniec, protiľahlý roh)",
  "Y (end, opposite corner)": "Y (koniec, protiľahlý roh)",
- "Line width": "Hrúbka čiary"
+ "Line width": "Hrúbka čiary",
+ "Add Dimension on a Layer...": "Pridať kótu na vrstvu...",
+ "Add Dimension on a Layer": "Pridať kótu na vrstvu",
+ "X of the first point": "X prvého bodu",
+ "Y of the first point": "Y prvého bodu",
+ "X of the second point": "X druhého bodu",
+ "Y of the second point": "Y druhého bodu",
+ "Distance of the dimension line": "Odstup kótovacej čiary"
 }

@@ -41,7 +41,7 @@ Stav k 9. 12. 2026.
 | D-09 | V | Skladba vrstiev (stackup), slepé, vnorené a mikro prekovy; prekov má jeden rozmer z pravidiel. |
 | D-10 | S | Oblasti s vlastnými pravidlami; vlastné pravidlá textom. |
 | D-11 | M | Skupiny prvkov. Zamknutý spoj sa v okne líši len farbou výberu; autorouter zamknuté spoje nikdy neodstraňoval a neodstraňuje. |
-| D-12 | S | Kóty v 2D na vrstvách dosky (kóty sú len v 3D). |
+| D-12 | M | Kóta na vrstve je kresba: nesleduje to, čo meria, a jej časti sa hýbu jednotlivo (chýbajú skupiny, D-11); zadáva sa súradnicami, nie kliknutím na dva body. |
 | D-13 | S | Rozliata meď: hladký okraj výplne (teraz jemne zúbkovaný, skladá sa z vodorovných pásov). |
 | D-15 | M | Palce a mily: aj v oknách vlastností, v pravidlách a v mriežke (zatiaľ len poloha kurzora v stavovom riadku). |
 | D-16 | S | Automatické rozmiestnenie súčiastok; rozmiestnenie, ktoré necháva kanály pre spoje. |

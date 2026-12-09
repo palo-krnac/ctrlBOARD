@@ -136,6 +136,17 @@ void BoardView::fit() {
     for (const CopperItem& item : collectCopper(board)) {
         include(item.shape.min(), item.shape.max());
     }
+    // What is drawn on the board itself counts too: a dimension beside the board is to be seen.
+    for (const FootprintGraphic& drawing : board.drawings) {
+        const double reach = drawing.kind == FootprintGraphic::Kind::Circle ? static_cast<double>(drawing.radius)
+                           : drawing.kind == FootprintGraphic::Kind::Text ? static_cast<double>(drawing.size) * std::max<std::size_t>(1, drawing.text.size()) / 2 : 0.0;
+        if (drawing.kind == FootprintGraphic::Kind::Polygon) {
+            for (Point p : drawing.points) include(toVec(p), toVec(p));
+        } else {
+            include({drawing.a.x - reach, drawing.a.y - reach}, {drawing.a.x + reach, drawing.a.y + reach});
+            if (drawing.kind == FootprintGraphic::Kind::Line) include(toVec(drawing.b), toVec(drawing.b));
+        }
+    }
     if (minX > maxX) {
         minX = minY = 0;
         maxX = 100e6;

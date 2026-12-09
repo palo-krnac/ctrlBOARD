@@ -750,6 +750,52 @@ void MainWindow::buildActions() {
     });
     add(board, nullptr, "", QT_TR_NOOP("Add Keepout Area..."), {}, [this] { addKeepout(); });
     add(board, nullptr, "sch-text", QT_TR_NOOP("Add Text or Drawing..."), {}, [this] { editBoardDrawing(); });
+    add(board, nullptr, "", QT_TR_NOOP("Add Dimension on a Layer..."), {}, [this] {
+        // Between two points given by their place; drawn on the chosen layer as lines and a number.
+        QDialog dialog(this);
+        dialog.setObjectName(QStringLiteral("dimension2d"));
+        dialog.setWindowTitle(tr("Add Dimension on a Layer"));
+        auto* form = new QFormLayout(&dialog);
+        auto* layer = new QComboBox(&dialog);
+        layer->setObjectName(QStringLiteral("layer"));
+        for (const BoardView::DrawRow& row : BoardView::drawRows()) layer->addItem(QString::fromStdString(core::drawLayerName(row.layer, row.back)));
+        layer->setCurrentIndex(std::max(0, layer->findText(QStringLiteral("Dwgs.User"))));
+        QDoubleSpinBox* values[5];
+        const char* names[5] = {"x1", "y1", "x2", "y2", "offset"};
+        const QString labels[5] = {tr("X of the first point"), tr("Y of the first point"), tr("X of the second point"), tr("Y of the second point"), tr("Distance of the dimension line")};
+        double left = 0, right = 10, low = 0;
+        if (!m_session.board.outline.empty()) {
+            left = right = toMm(m_session.board.outline.front().x);
+            low = toMm(m_session.board.outline.front().y);
+            for (core::Point p : m_session.board.outline) left = std::min(left, toMm(p.x)), right = std::max(right, toMm(p.x)), low = std::min(low, toMm(p.y));
+        }
+        const double start[5] = {left, low, right, low, -3};  // the width of the board, under it
+        form->addRow(tr("Layer"), layer);
+        for (int i = 0; i < 5; ++i) {
+            values[i] = new QDoubleSpinBox(&dialog);
+            values[i]->setObjectName(QString::fromLatin1(names[i]));
+            values[i]->setRange(-1000, 1000);
+            values[i]->setDecimals(3);
+            values[i]->setSuffix(QStringLiteral(" mm"));
+            values[i]->setValue(start[i]);
+            form->addRow(labels[i], values[i]);
+        }
+        auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
+        form->addRow(buttons);
+        connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
+        connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+        if (dialog.exec() != QDialog::Accepted) return;
+        core::DrawLayer drawLayer = core::DrawLayer::Drawings;
+        bool back = false;
+        core::parseDrawLayer(layer->currentText().toStdString(), drawLayer, back);
+        const std::vector<core::FootprintGraphic> made = core::dimensionDrawings({fromMm(values[0]->value()), fromMm(values[1]->value())},
+                                                                                 {fromMm(values[2]->value()), fromMm(values[3]->value())},
+                                                                                 fromMm(values[4]->value()), drawLayer, back);
+        if (made.empty()) return;
+        m_session.checkpoint();
+        m_session.board.drawings.insert(m_session.board.drawings.end(), made.begin(), made.end());
+        m_session.notify();
+    });
     add(board, nullptr, "", QT_TR_NOOP("Remove Keepout Areas"), {}, [this] {
         if (m_session.board.keepouts.empty()) {
             return;
