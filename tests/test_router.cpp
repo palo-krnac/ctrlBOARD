@@ -104,6 +104,27 @@ TEST_CASE("Crossing nets on two layers use vias and keep the rules") {
     REQUIRE_FALSE(board.vias.empty());
     requireClean(board);
 
+    // The router tells how far it is, and stops when told to: what is routed stays, the rest is reported.
+    {
+        Board again = board;
+        again.tracks.clear();
+        again.vias.clear();
+        route::Options options;
+        int calls = 0, all = 0;
+        options.progress = [&](int done, int total) {
+            ++calls;
+            all = total;
+            return done < 2;  // stop before the third net
+        };
+        const route::Result stopped = route::autoroute(again, options);
+        REQUIRE(stopped.stopped);
+        REQUIRE(all == 4);
+        REQUIRE(calls == 3);
+        REQUIRE(stopped.routed == 2);
+        REQUIRE(stopped.failed == 2);
+        REQUIRE(drc::check(again).errors() == stopped.failed);  // only the two open nets are left
+    }
+
     // With a thick wall asked for between drilled holes the vias are laid that far apart.
     board.tracks.clear();
     board.vias.clear();

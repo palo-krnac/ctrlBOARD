@@ -3,6 +3,9 @@
 #include "ctrlboard/core/SchEdit.h"
 
 #include <algorithm>
+#include <thread>
+#include <chrono>
+#include <atomic>
 #include <cmath>
 #include <map>
 
@@ -26,6 +29,7 @@
 #include <QPageSize>
 #include <QPageLayout>
 #include <QVBoxLayout>
+#include <QProgressDialog>
 #include <QSvgRenderer>
 #include <QPdfWriter>
 #include <QPrintDialog>
@@ -2095,18 +2099,47 @@ void MainWindow::editRules() {
 }
 
 void MainWindow::autoroute() {
-    QApplication::setOverrideCursor(Qt::WaitCursor);
+    // The router works on a copy of the board in a thread of its own; the window shows how far it is
+    // and stays alive. Stop keeps what is routed so far.
     statusBar()->showMessage(tr("Routing..."));
-    QApplication::processEvents();
     core::Board board = m_session.board;
     route::Result result;
     QString failure;
-    try {
-        result = route::autoroute(board);
-    } catch (const std::exception& error) {
-        failure = QString::fromUtf8(error.what());
+    std::atomic<int> done{0}, total{0};
+    std::atomic<bool> stop{false}, finished{false};
+    route::Options options;
+    options.progress = [&](int routed, int all) {
+        done = routed;
+        total = all;
+        return !stop.load();
+    };
+    QProgressDialog progress(tr("Routing..."), tr("Stop"), 0, 0, this);
+    progress.setObjectName(QStringLiteral("autorouteProgress"));
+    progress.setWindowTitle(tr("Autoroute"));
+    progress.setWindowModality(Qt::WindowModal);
+    progress.setMinimumDuration(400);
+    std::thread worker([&] {
+        try {
+            result = route::autoroute(board, options);
+        } catch (const std::exception& error) {
+            failure = QString::fromUtf8(error.what());
+        }
+        finished = true;
+    });
+    while (!finished.load()) {
+        QApplication::processEvents(QEventLoop::AllEvents, 50);
+        if (total.load() > 0) {
+            progress.setMaximum(total.load());
+            progress.setValue(std::min(done.load(), total.load() - 1));
+            progress.setLabelText(tr("Routing: net %1 of %2").arg(done.load() + 1).arg(total.load()));
+        }
+        if (progress.wasCanceled()) {
+            stop = true;
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(15));
     }
-    QApplication::restoreOverrideCursor();
+    worker.join();
+    progress.reset();
     if (!failure.isEmpty()) {
         statusBar()->clearMessage();
         QMessageBox::warning(this, tr("Autoroute"), failure);
@@ -2123,7 +2156,8 @@ void MainWindow::autoroute() {
         }
     }
     showProblems(lines, {});
-    statusBar()->showMessage(tr("Routed %1 nets, %2 failed, in %3 s.").arg(result.routed).arg(result.failed).arg(result.seconds, 0, 'f', 1), 10000);
+    statusBar()->showMessage((result.stopped ? tr("Stopped. ") : QString()) +
+                             tr("Routed %1 nets, %2 failed, in %3 s.").arg(result.routed).arg(result.failed).arg(result.seconds, 0, 'f', 1), 10000);
 }
 
 void MainWindow::unrouteAll() {

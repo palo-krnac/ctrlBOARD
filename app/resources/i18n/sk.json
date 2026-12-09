@@ -707,5 +707,8 @@
  "Report all excluded findings again (%1)": "Znova hlásiť všetky vylúčené nálezy (%1)",
  "Left out as in order: %1.": "Vynechané ako v poriadku: %1.",
  "Appearance and Language": "Vzhľad a jazyk",
- "Narrowest strip of solder mask": "Najužší pásik nespájkovacej masky"
+ "Narrowest strip of solder mask": "Najužší pásik nespájkovacej masky",
+ "Routing: net %1 of %2": "Ťahám spoje: sieť %1 z %2",
+ "Stop": "Zastaviť",
+ "Stopped. ": "Zastavené. "
 }

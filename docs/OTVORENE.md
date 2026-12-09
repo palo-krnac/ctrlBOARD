@@ -61,7 +61,6 @@ Stav k 9. 12. 2026.
 | R-09 | V | Autorouter: vyvedenie z BGA a jemných puzdier (fanout); únik z QFN 0,4 mm prekovmi mimo plôšok. |
 | R-11 | S | Autorouter: lepšie využiť vnútorné vrstvy pre signály tam, kde je rozliata meď. |
 | R-12 | S | Autorouter: rýchlosť – priebežná aktualizácia mriežky, viac vlákien. |
-| R-13 | S | Autorouter beží v hlavnom vlákne: okno počas neho nereaguje. Spustiť na pozadí s priebehom. |
 | R-14 | S | Voliteľne externý router cez súbory DSN/SES. |
 
 ## Kontrola pravidiel
