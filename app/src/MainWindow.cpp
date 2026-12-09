@@ -1941,8 +1941,8 @@ void MainWindow::unrouteAll() {
         return;
     }
     m_session.checkpoint();
-    m_session.board.tracks.clear();
-    m_session.board.vias.clear();
+    std::erase_if(m_session.board.tracks, [](const core::Track& track) { return !track.locked; });  // locked ones stay
+    std::erase_if(m_session.board.vias, [](const core::Via& via) { return !via.locked; });
     m_view->select({});
     if (!m_session.board.zones.empty()) {
         core::fillZones(m_session.board);

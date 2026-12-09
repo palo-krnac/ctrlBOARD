@@ -611,6 +611,10 @@ bool editTrack(QWidget* parent, ctrlboard::mcp::Session& session, int index) {
     general->addRow(tr("End X"), bx);
     general->addRow(tr("End Y"), by);
     general->addRow(tr("Length"), new QLabel(QStringLiteral("%1 mm").arg(std::hypot(toMm(track.a.x - track.b.x), toMm(track.a.y - track.b.y)), 0, 'f', 3), &window.dialog));
+    auto* locked = new QCheckBox(tr("Locked: not deleted, stays when the board is unrouted"), &window.dialog);
+    locked->setObjectName(QStringLiteral("locked"));
+    locked->setChecked(track.locked);
+    general->addRow(locked);
     if (!window.run()) {
         return false;
     }
@@ -620,6 +624,7 @@ bool editTrack(QWidget* parent, ctrlboard::mcp::Session& session, int index) {
     changed.layer = layer->currentIndex();
     changed.a = {fromMm(ax->value()), fromMm(ay->value())};
     changed.b = {fromMm(bx->value()), fromMm(by->value())};
+    changed.locked = locked->isChecked();
     session.notify();
     return true;
 }
@@ -643,6 +648,10 @@ bool editVia(QWidget* parent, ctrlboard::mcp::Session& session, int index) {
     general->addRow(tr("Drill"), drill);
     general->addRow(tr("X"), x);
     general->addRow(tr("Y"), y);
+    auto* locked = new QCheckBox(tr("Locked: not deleted, stays when the board is unrouted"), &window.dialog);
+    locked->setObjectName(QStringLiteral("locked"));
+    locked->setChecked(via.locked);
+    general->addRow(locked);
     if (!window.run() || drill->value() >= diameter->value()) {
         return false;
     }
@@ -651,6 +660,7 @@ bool editVia(QWidget* parent, ctrlboard::mcp::Session& session, int index) {
     changed.diameter = fromMm(diameter->value());
     changed.drill = fromMm(drill->value());
     changed.position = {fromMm(x->value()), fromMm(y->value())};
+    changed.locked = locked->isChecked();
     session.notify();
     return true;
 }

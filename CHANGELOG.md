@@ -4,6 +4,8 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ## Nevydané
 
+- Spoj a prekov sa dajú zamknúť (klávesa zamknutia, okno vlastností, `locked` v `track_add` a `via_add`):
+  zamknutý sa v okne nezmaže a ostane pri zrušení spojov (D-11, časť).
 - Kontrola potlače cez plôšky zahŕňa aj kresby a texty nakreslené na doske mimo púzdier, napr. logo (D-06).
 - Šikmo otočená obdĺžniková plôška sa v kontrole a pri ťahaní spojov počíta ako tesný ovál pozdĺž dlhšej
   strany, nie ako kruh okolo celej plôšky: pri šikmých konektoroch ubudne falošných nálezov (D-02, časť).

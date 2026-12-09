@@ -752,11 +752,13 @@ std::string writeBoard(const Board& board) {
         j["tracks"].push_back({{"net", board.nets[track.net].name}, {"layer", board.layerName(track.layer)},
                                {"from", point(track.a)}, {"to", point(track.b)}, {"width", track.width}});
         if (track.teardrop) j["tracks"].back()["teardrop"] = true;
+        if (track.locked) j["tracks"].back()["locked"] = true;
     }
     j["vias"] = json::array();
     for (const Via& via : board.vias) {
         j["vias"].push_back({{"net", board.nets[via.net].name}, {"at", point(via.position)},
                              {"diameter", via.diameter}, {"drill", via.drill}});
+        if (via.locked) j["vias"].back()["locked"] = true;
     }
     if (!board.schematic.empty()) {
         j["schematic"] = schematicJson(board.schematic);
@@ -894,6 +896,7 @@ Board readBoard(const std::string& text) {
             track.b = toPoint(t.at("to"));
             track.width = t.at("width").get<Coord>();
             track.teardrop = t.value("teardrop", false);
+            track.locked = t.value("locked", false);
             board.tracks.push_back(track);
         }
         for (const json& v : j.value("vias", json::array())) {
@@ -902,6 +905,7 @@ Board readBoard(const std::string& text) {
             via.position = toPoint(v.at("at"));
             via.diameter = v.at("diameter").get<Coord>();
             via.drill = v.at("drill").get<Coord>();
+            via.locked = v.value("locked", false);
             board.vias.push_back(via);
         }
         for (const json& z : j.value("zones", json::array())) {
