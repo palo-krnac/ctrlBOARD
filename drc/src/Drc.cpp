@@ -321,6 +321,9 @@ Report check(const core::Board& board) {
     for (const core::NetClass& netClass : board.rules.classes) {
         widest = std::max(widest, static_cast<double>(netClass.clearance));
     }
+    for (const core::RuleArea& area : board.ruleAreas) {
+        widest = std::max(widest, static_cast<double>(area.clearance));
+    }
 
     // Copper of different nets: too close, or touching.
     for (std::size_t i = 0; i < items.size(); ++i) {
@@ -339,8 +342,10 @@ Report check(const core::Board& board) {
             if (!a.sharesLayer(b) || !boxesNear(a.shape, b.shape, widest)) {
                 continue;
             }
-            const double clearance = static_cast<double>(board.clearanceBetween(a.net, b.net));
             const double gap = core::distance(a.shape, b.shape);
+            // Where the two are nearest decides which rules count: an area with its own has the say there.
+            const double clearance = static_cast<double>(board.ruleAreas.empty() ? board.clearanceBetween(a.net, b.net)
+                                                                                  : board.clearanceAt(a.net, b.net, between(a.shape, b.shape), a.layer >= 0 ? a.layer : b.layer));
             if (gap + kTolerance >= clearance) {
                 continue;
             }
@@ -419,11 +424,12 @@ Report check(const core::Board& board) {
 
     for (std::size_t t = 0; t < board.tracks.size(); ++t) {
         const core::Track& track = board.tracks[t];
-        if (track.width < board.rules.minTrackWidth) {
+        const core::Coord narrowest = board.minTrackWidthAt({(track.a.x + track.b.x) / 2, (track.a.y + track.b.y) / 2}, track.layer);
+        if (track.width < narrowest) {
             add("track_width",
                 "track " + std::to_string(t) + " is " + mm(static_cast<double>(track.width)) +
-                    " wide, minimum is " + mm(static_cast<double>(board.rules.minTrackWidth)),
-                track.a, track.layer, core::toMm(track.width), core::toMm(board.rules.minTrackWidth));
+                    " wide, minimum is " + mm(static_cast<double>(narrowest)),
+                track.a, track.layer, core::toMm(track.width), core::toMm(narrowest));
         }
     }
     for (std::size_t v = 0; v < board.vias.size(); ++v) {

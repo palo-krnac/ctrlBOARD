@@ -1627,6 +1627,46 @@ struct Server::Impl {
                 return json{{"drawings", board.drawings.size()}};
             }});
 
+        add("rule_area_add", {"An area of the board with rules of its own, for example the tight room under a fine-pitch part: "
+                              "inside it the rule check and the router for hand-drawn tracks take its clearance and its narrowest "
+                              "track. The autorouter and poured copper keep the rules of the board, so make the area tighter, not wider.",
+            {{"name", str("Name of the area")},
+             {"outline", {{"type", "array"}, {"description", "Corners [[x, y], ...] in mm, at least three"}}},
+             {"x", num("Or a rectangle: X of its lower left corner")}, {"y", num("Y of it")}, {"width", num("Its width")}, {"height", num("Its height")},
+             {"layer", str("Copper layer, or all (default)")},
+             {"clearance", num("Clearance inside the area in mm; leave out to keep the board's")},
+             {"min_track_width", num("Narrowest track inside the area in mm; leave out to keep the board's")}},
+            {}, true, [this](const json& args) {
+                RuleArea area;
+                area.name = text(args, "name", "");
+                if (args.contains("layer") && text(args, "layer") != "all") area.layer = layerOf(text(args, "layer"));
+                if (args.contains("outline") && args["outline"].is_array()) {
+                    for (const json& p : args["outline"]) {
+                        if (!p.is_array() || p.size() != 2) throw ToolError("Every corner must be [x, y]");
+                        area.outline.push_back({fromMm(p[0].get<double>()), fromMm(p[1].get<double>())});
+                    }
+                } else if (args.contains("width") && args.contains("height")) {
+                    const Coord x = fromMm(number(args, "x")), y = fromMm(number(args, "y")), w = length(args, "width"), h = length(args, "height");
+                    area.outline = {{x, y}, {x + w, y}, {x + w, y + h}, {x, y + h}};
+                }
+                if (area.outline.size() < 3) throw ToolError("Give 'outline' with at least three corners, or x, y, width and height");
+                if (args.contains("clearance")) area.clearance = length(args, "clearance");
+                if (args.contains("min_track_width")) area.minTrackWidth = length(args, "min_track_width");
+                if (area.clearance <= 0 && area.minTrackWidth <= 0) throw ToolError("Give the area a clearance or a narrowest track of its own");
+                board.ruleAreas.push_back(area);
+                return json{{"index", board.ruleAreas.size() - 1}, {"rule_areas", board.ruleAreas.size()}};
+            }});
+
+        add("rule_area_remove", {"Remove an area with rules of its own, by its index (the order they were added in).",
+            {{"index", num("Index of the area")}}, {"index"}, true, [this](const json& args) {
+                const double index = number(args, "index");
+                if (index < 0 || index >= static_cast<double>(board.ruleAreas.size()) || index != std::floor(index)) {
+                    throw ToolError("There is no rule area with that index");
+                }
+                board.ruleAreas.erase(board.ruleAreas.begin() + static_cast<std::ptrdiff_t>(index));
+                return json{{"rule_areas", board.ruleAreas.size()}};
+            }});
+
         add("cutout_add", {"Cut an opening through the board inside its outline: a slot, a window. Copper keeps the edge "
                            "clearance from it; pours and the router go around it; it is in the outline file for the factory.",
             {{"outline", {{"type", "array"}, {"description", "Corners of the opening [[x, y], ...] in mm, at least three"}}},

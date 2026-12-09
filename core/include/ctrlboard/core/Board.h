@@ -148,6 +148,20 @@ struct Keepout {
     bool operator==(const Keepout&) const = default;
 };
 
+// An area of the board with rules of its own: the tight room under a fine-pitch part, a zone of
+// mains voltage. Inside it the rule check and the router for tracks drawn by hand take its
+// clearance and its narrowest track in place of those of the board and the net classes; 0 leaves a
+// value as it is elsewhere. The autorouter and poured copper keep the rules of the board.
+// layer -1 = every copper layer.
+struct RuleArea {
+    std::string name;
+    int layer = -1;
+    std::vector<Point> outline;  // closed polygon, at least three corners
+    Coord clearance = 0;
+    Coord minTrackWidth = 0;
+    bool operator==(const RuleArea&) const = default;
+};
+
 // How much a finding of the design rule check weighs.
 enum class Severity { Error, Warning, Ignore };
 
@@ -283,6 +297,11 @@ public:
     // The gap copper of this net keeps from other copper; between two nets the larger one counts.
     Coord clearanceOf(int net) const;
     Coord clearanceBetween(int a, int b) const { return std::max(clearanceOf(a), clearanceOf(b)); }
+    // The same at a place of the board: an area with rules of its own there has the say.
+    Coord clearanceAt(int a, int b, Point where, int layer) const;
+    // The narrowest track allowed at a place.
+    Coord minTrackWidthAt(Point where, int layer) const;
+    std::vector<RuleArea> ruleAreas;
     Coord viaDiameterOf(int net) const;
     Coord viaDrillOf(int net) const;
 

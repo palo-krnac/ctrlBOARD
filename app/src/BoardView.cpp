@@ -1266,6 +1266,15 @@ void BoardView::paintEvent(QPaintEvent*) {
         painter.drawPolyline(line);
     }
 
+    // Areas with rules of their own: dashed frames in the accent colour, with their name.
+    for (const RuleArea& area : board.ruleAreas) {
+        if (area.outline.size() < 3 || (area.layer >= 0 && !layerVisible(area.layer))) continue;
+        QPolygonF outline;
+        for (Point p : area.outline) outline << mm(p);
+        painter.setPen(QPen(QColor(0x4c, 0xc2, 0xff), 0, Qt::DashDotLine));
+        painter.setBrush(QColor(0x4c, 0xc2, 0xff, 18));
+        painter.drawPolygon(outline);
+    }
     // Areas kept free of copper: dashed red frames, lightly filled.
     for (const Keepout& keepout : board.keepouts) {
         if (keepout.outline.size() < 3 || (keepout.layer >= 0 && !layerVisible(keepout.layer))) {

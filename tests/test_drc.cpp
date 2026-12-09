@@ -149,6 +149,32 @@ TEST_CASE("What the manufacturer cannot drill is reported") {
     REQUIRE(count(report, "via_drill") == 0);
 }
 
+TEST_CASE("An area with rules of its own has the say inside it") {
+    Board board;
+    board.setRectangularOutline(fromMm(40), fromMm(20));
+    const int a = board.addNet("A"), b = board.addNet("B");
+    // Two tracks 0.1 mm wide, 0.12 mm apart, twice: at the left inside the area, at the right outside it.
+    for (double x : {5.0, 25.0}) {
+        board.tracks.push_back({a, 0, {fromMm(x), fromMm(5)}, {fromMm(x + 8), fromMm(5)}, fromMm(0.1)});
+        board.tracks.push_back({b, 0, {fromMm(x), fromMm(5.22)}, {fromMm(x + 8), fromMm(5.22)}, fromMm(0.1)});
+    }
+    board.rules.minTrackWidth = fromMm(0.15);
+    REQUIRE(count(drc::check(board), "clearance") == 2);
+    REQUIRE(count(drc::check(board), "track_width") == 4);
+    board.ruleAreas.push_back({"under U1", -1, {{fromMm(4), fromMm(3)}, {fromMm(14), fromMm(3)}, {fromMm(14), fromMm(8)}, {fromMm(4), fromMm(8)}}, fromMm(0.1), fromMm(0.1)});
+    REQUIRE(board.clearanceAt(a, b, {fromMm(9), fromMm(5)}, 0) == fromMm(0.1));
+    REQUIRE(board.clearanceAt(a, b, {fromMm(29), fromMm(5)}, 0) == board.rules.clearance);
+    REQUIRE(count(drc::check(board), "clearance") == 1);    // only the pair outside the area
+    REQUIRE(count(drc::check(board), "track_width") == 2);
+    // On another layer the area says nothing; the file keeps it.
+    board.ruleAreas[0].layer = 1;
+    REQUIRE(count(drc::check(board), "clearance") == 2);
+    board.ruleAreas[0].layer = 0;
+    const Board loaded = io::readBoard(io::writeBoard(board));
+    REQUIRE(loaded.ruleAreas == board.ruleAreas);
+    REQUIRE(count(drc::check(loaded), "clearance") == 1);
+}
+
 TEST_CASE("A strip of solder mask too thin to stay is found") {
     Board board;
     board.setRectangularOutline(fromMm(30), fromMm(20));

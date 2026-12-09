@@ -37,6 +37,26 @@ int Board::findFootprint(const std::string& reference) const {
     return -1;
 }
 
+Coord Board::clearanceAt(int a, int b, Point where, int layer) const {
+    Coord clearance = clearanceBetween(a, b);
+    for (const RuleArea& area : ruleAreas) {
+        if (area.clearance > 0 && area.outline.size() >= 3 && (area.layer < 0 || layer < 0 || area.layer == layer) && insidePolygon(toVec(where), area.outline)) {
+            clearance = area.clearance;
+        }
+    }
+    return clearance;
+}
+
+Coord Board::minTrackWidthAt(Point where, int layer) const {
+    Coord width = rules.minTrackWidth;
+    for (const RuleArea& area : ruleAreas) {
+        if (area.minTrackWidth > 0 && area.outline.size() >= 3 && (area.layer < 0 || layer < 0 || area.layer == layer) && insidePolygon(toVec(where), area.outline)) {
+            width = area.minTrackWidth;
+        }
+    }
+    return width;
+}
+
 int Board::findVariant(const std::string& variantName) const {
     for (std::size_t i = 0; i < variants.size(); ++i) {
         if (variants[i].name == variantName) {
