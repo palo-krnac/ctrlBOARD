@@ -2553,6 +2553,10 @@ private slots:
         QVERIFY(dialog->findChild<QLabel*>("impedanceResult")->text().contains("50."));
         dialog->findChild<QComboBox*>("kind")->setCurrentIndex(1);
         QVERIFY(!dialog->findChild<QLabel*>("impedanceResult")->text().contains("50."));
+        // A via of 0.3 mm in a board of 1.6 mm carries 1.9 A; 5 A want three of them.
+        QVERIFY(dialog->findChild<QLabel*>("viaResult")->text().contains("1.90"));
+        dialog->findChild<QDoubleSpinBox*>("viaCurrent")->setValue(5);
+        QVERIFY(dialog->findChild<QLabel*>("viaResult")->text().contains(": 3 "));
         dialog->close();
     }
 

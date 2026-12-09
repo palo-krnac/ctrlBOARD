@@ -933,5 +933,10 @@
  "%1 cannot be written.": "%1 sa nedá zapísať.",
  "%1 is removed.": "%1 je odstránený.",
  "%1 cannot be removed.": "%1 sa nedá odstrániť.",
- "Library Packs...": "Balíky knižníc..."
+ "Library Packs...": "Balíky knižníc...",
+ "Drill of the via": "Vrták prekovu",
+ "Copper plated in the hole": "Meď nanesená v otvore",
+ "Thickness of the board": "Hrúbka dosky",
+ "Current to carry": "Prúd, ktorý treba preniesť",
+ "One via carries %1 A and has %2 mΩ\nFor %3 A: %4 vias side by side\nAn estimate by IPC-2221 for the plated wall alone; pads and planes around cool a via.": "Jeden prekov prenesie %1 A a má %2 mΩ\nPre %3 A: %4 prekovov vedľa seba\nOdhad podľa IPC-2221 len pre pokovenú stenu; plôšky a plochy okolo prekov chladia."
 }
