@@ -781,5 +781,13 @@
  "The board has no outline to place the parts in.": "Doska nemá obrys, do ktorého by sa súčiastky rozmiestnili.",
  "No parts wait outside the board. Place every unlocked part anew?": "Mimo dosky nečakajú žiadne súčiastky. Rozmiestniť nanovo všetky nezamknuté?",
  "%1 parts placed.": "Rozmiestnených súčiastok: %1.",
- "No room on the board for %1 parts; they stay where they were.": "Pre %1 súčiastok nie je na doske miesto; ostali, kde boli."
+ "No room on the board for %1 parts; they stay where they were.": "Pre %1 súčiastok nie je na doske miesto; ostali, kde boli.",
+ "Mask +": "Maska +",
+ "Paste -": "Pasta −",
+ "No paste": "Bez pasty",
+ "Outline of a polygon": "Obrys mnohouholníka",
+ "Mask opening larger than this pad by, mm; empty = as the footprint or the board says": "Otvor masky väčší než táto plôška o, mm; prázdne = podľa púzdra alebo dosky",
+ "Paste opening smaller than this pad by, mm; empty = as the footprint or the board says": "Otvor pasty menší než táto plôška o, mm; prázdne = podľa púzdra alebo dosky",
+ "Anything written here: the pad gets no opening in the paste stencil": "Čokoľvek napísané: plôška nedostane otvor v šablóne na pastu",
+ "Polygon pads: the corners around the middle of the pad in mm, as x y; x y; x y": "Plôšky s tvarom mnohouholníka: rohy okolo stredu plôšky v mm, ako x y; x y; x y"
 }

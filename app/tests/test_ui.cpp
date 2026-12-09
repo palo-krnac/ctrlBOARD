@@ -689,6 +689,25 @@ private slots:
         editor.table()->item(0, 5)->setText("2,0");
         QCOMPARE(editor.footprint().pads[0].width, fromMm(2.0));
 
+        // The openings of one pad, and the corners of a polygon pad, are written in the table.
+        editor.table()->item(1, 10)->setText("0.1");
+        editor.table()->item(1, 12)->setText("x");
+        QVERIFY(editor.footprint().pads[1].maskExpansion == fromMm(0.1));
+        QVERIFY(editor.footprint().pads[1].noPaste);
+        QVERIFY(!editor.footprint().pads[1].pasteShrink.has_value());
+        editor.table()->item(1, 10)->setText("");
+        QVERIFY(!editor.footprint().pads[1].maskExpansion.has_value());
+        editor.table()->item(1, 12)->setText("");
+        const QString plain = editor.table()->item(2, 2)->text();
+        editor.table()->item(2, 2)->setText("Polygon");
+        QCOMPARE(editor.footprint().pads[2].shape, PadShape::Polygon);
+        editor.table()->item(2, 13)->setText("-1 -0.3; 1 -0.3; 1 0.3; 0 0.6; -1 0.3");
+        QCOMPARE(editor.footprint().pads[2].outline.size(), std::size_t{5});
+        QCOMPARE(editor.footprint().pads[2].width, fromMm(2.0));
+        QCOMPARE(editor.footprint().pads[2].height, fromMm(1.2));
+        editor.table()->item(2, 2)->setText(plain);
+        QVERIFY(editor.footprint().pads[2].shape != PadShape::Polygon);
+
         // A pad is dragged in the drawing; it lands on the 0.05 mm grid and the table follows.
         PartCanvas* canvas = editor.canvas();
         const QPoint from = canvas->toScreen(editor.footprint().pads[7].offset).toPoint();
