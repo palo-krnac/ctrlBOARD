@@ -45,7 +45,6 @@ Stav k 8. 12. 2026.
 | D-11 | M | Skupiny; zamknutie spojov a prekovov (súčiastky sa zamknúť dajú). |
 | D-12 | S | Kóty v 2D na vrstvách dosky (kóty sú len v 3D). |
 | D-13 | S | Rozliata meď: hladký okraj výplne (teraz jemne zúbkovaný, skladá sa z vodorovných pásov). |
-| D-14 | M | Prekovy sú vo výrobných súboroch vždy zakryté maskou; nastaviteľné odkrytie. |
 | D-15 | M | Jednotky v okne: palce a mily popri milimetroch. |
 | D-16 | S | Automatické rozmiestnenie súčiastok; rozmiestnenie, ktoré necháva kanály pre spoje. |
 

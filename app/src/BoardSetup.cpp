@@ -2,6 +2,7 @@
 
 #include <QComboBox>
 #include <QDialogButtonBox>
+#include <QCheckBox>
 #include <QDoubleSpinBox>
 #include <QFormLayout>
 #include <QGroupBox>
@@ -77,6 +78,10 @@ BoardSetup::BoardSetup(const Board& board, QWidget* parent) : QDialog(parent), m
     row(maker, tr("Smallest pad hole"), "min_hole", rules.minHole, 0.05);
     row(maker, tr("Copper ring around a hole"), "min_annular_ring", rules.minAnnularRing, 0);
     row(maker, tr("Wall between holes"), "hole_to_hole", rules.holeToHole, 0);
+    auto* viasCovered = new QCheckBox(tr("Vias covered by the solder mask"), rulesPage);
+    viasCovered->setObjectName(QStringLiteral("vias_covered"));
+    viasCovered->setChecked(rules.viasCovered);
+    maker->addRow(viasCovered);
     tabs->addTab(rulesPage, tr("Rules"));
 
     // ---- net classes ------------------------------------------------------------
@@ -196,6 +201,7 @@ Rules BoardSetup::rules(QString* problem) const {
     rules.silkClearance = value("silk_clearance");
     rules.courtyardClearance = value("courtyard_clearance");
     rules.diffPairSkew = value("diff_pair_skew");
+    if (const auto* covered = findChild<QCheckBox*>(QStringLiteral("vias_covered"))) rules.viasCovered = covered->isChecked();
     rules.minTrackWidth = value("min_track_width");
     rules.minViaDiameter = value("min_via_diameter");
     rules.minViaDrill = value("min_via_drill");
