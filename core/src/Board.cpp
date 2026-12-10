@@ -379,7 +379,8 @@ std::vector<std::pair<Point, Point>> placedTextStrokes(const PlacedGraphic& plac
     const double stretch = placed.graphic->stretch > 0 ? placed.graphic->stretch : 1.0;
     const int align = placed.graphic->align;
     const bool mirrored = placed.back != placed.graphic->mirrored;
-    if (std::abs(stretch - 1) > 1e-6 || align != 0) {
+    const int valign = placed.graphic->valign;
+    if (std::abs(stretch - 1) > 1e-6 || align != 0 || valign != 0) {
         // Narrower or wider letters, or a text that begins or ends at its place: laid out flat around
         // the origin, squeezed along the line, moved along it, then turned and put in place.
         std::vector<std::pair<Point, Point>> strokes = textStrokes(placed.text, {0, 0}, height, 0, mirrored);
@@ -391,9 +392,21 @@ std::vector<std::pair<Point, Point>> placedTextStrokes(const PlacedGraphic& plac
             const bool startsLeft = (align < 0) != mirrored;
             shift = -static_cast<double>(startsLeft ? low : high) * stretch;
         }
+        // Up and down: one line stands on its place or hangs under it by half the height of its letters;
+        // several lines by the room all of them take.
+        double rise = 0;
+        if (valign != 0 && !strokes.empty()) {
+            if (placed.text.find('\n') == std::string::npos) {
+                rise = (valign < 0 ? 0.5 : -0.5) * static_cast<double>(height);
+            } else {
+                Coord low = strokes[0].first.y, high = low;
+                for (const auto& [from, to] : strokes) low = std::min({low, from.y, to.y}), high = std::max({high, from.y, to.y});
+                rise = -static_cast<double>(valign < 0 ? low : high);
+            }
+        }
         const double turn = placed.rotation * 3.14159265358979323846 / 180.0, c = std::cos(turn), s = std::sin(turn);
         const auto put = [&](Point p) {
-            const double x = static_cast<double>(p.x) * stretch + shift, y = static_cast<double>(p.y);
+            const double x = static_cast<double>(p.x) * stretch + shift, y = static_cast<double>(p.y) + rise;
             return Point{placed.points[0].x + static_cast<Coord>(std::llround(x * c - y * s)), placed.points[0].y + static_cast<Coord>(std::llround(x * s + y * c))};
         };
         for (auto& [from, to] : strokes) from = put(from), to = put(to);

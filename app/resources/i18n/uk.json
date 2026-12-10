@@ -887,5 +887,8 @@
  "The board has no enclosure. Insert one first (3D > Insert Enclosure).": "Плата не має корпусу. Спершу вставте його (3D > Вставити корпус).",
  "Select the part the opening is for: a connector, a switch, a display.": "Виберіть компонент, для якого потрібен отвір: роз'єм, перемикач, дисплей.",
  "Openings cut: %1.": "Вирізано отворів: %1.",
- "No 3D model, so no opening: %1.": "Немає 3D-моделі, тому без отвору: %1."
+ "No 3D model, so no opening: %1.": "Немає 3D-моделі, тому без отвору: %1.",
+ "Stands on its place": "Стоїть на своєму місці",
+ "Hangs under its place": "Висить під своїм місцем",
+ "Up and down": "Вгору і вниз"
 }

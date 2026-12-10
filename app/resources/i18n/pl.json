@@ -887,5 +887,8 @@
  "The board has no enclosure. Insert one first (3D > Insert Enclosure).": "Płytka nie ma obudowy. Najpierw ją wstaw (3D > Wstaw obudowę).",
  "Select the part the opening is for: a connector, a switch, a display.": "Wybierz element, dla którego ma być otwór: złącze, przełącznik, wyświetlacz.",
  "Openings cut: %1.": "Wycięte otwory: %1.",
- "No 3D model, so no opening: %1.": "Brak modelu 3D, więc bez otworu: %1."
+ "No 3D model, so no opening: %1.": "Brak modelu 3D, więc bez otworu: %1.",
+ "Stands on its place": "Stoi na swoim miejscu",
+ "Hangs under its place": "Wisi pod swoim miejscem",
+ "Up and down": "Góra i dół"
 }

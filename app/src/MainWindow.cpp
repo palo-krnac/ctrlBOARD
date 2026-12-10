@@ -2562,6 +2562,11 @@ void MainWindow::editBoardDrawing(int index) {
     mirrored->setObjectName(QStringLiteral("mirrored"));
     mirrored->setChecked(drawing.mirrored);
     form->addRow(tr("Text stands"), align);
+    auto* valign = new QComboBox(&dialog);
+    valign->setObjectName(QStringLiteral("valign"));
+    valign->addItems({tr("Stands on its place"), tr("Around its place"), tr("Hangs under its place")});
+    valign->setCurrentIndex(drawing.valign < 0 ? 0 : drawing.valign > 0 ? 2 : 1);
+    form->addRow(tr("Up and down"), valign);
     form->addRow(mirrored);
     form->addRow(tr("X (start, corner, middle)"), x1);
     form->addRow(tr("Y (start, corner, middle)"), y1);
@@ -2598,6 +2603,7 @@ void MainWindow::editBoardDrawing(int index) {
         made.size = fromMm(size->value());
         made.rotation = rotation->value();
         made.align = align->currentIndex() - 1;
+        made.valign = valign->currentIndex() - 1;
         made.mirrored = mirrored->isChecked();
         made.a = a;
     } else if (chosen == 1) {

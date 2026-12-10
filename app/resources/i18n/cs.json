@@ -887,5 +887,8 @@
  "The board has no enclosure. Insert one first (3D > Insert Enclosure).": "Deska nemá krabičku. Nejprve ji vlož (3D > Vložit krabičku).",
  "Select the part the opening is for: a connector, a switch, a display.": "Vyber součástku, pro kterou má být otvor: konektor, spínač, displej.",
  "Openings cut: %1.": "Vyříznuté otvory: %1.",
- "No 3D model, so no opening: %1.": "Bez 3D modelu, proto bez otvoru: %1."
+ "No 3D model, so no opening: %1.": "Bez 3D modelu, proto bez otvoru: %1.",
+ "Stands on its place": "Stojí na svém místě",
+ "Hangs under its place": "Visí pod svým místem",
+ "Up and down": "Nahoru a dolů"
 }

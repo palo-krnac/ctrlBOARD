@@ -75,6 +75,8 @@ struct FootprintGraphic {
     // Text: where it stands against its place - 0 around it, -1 it begins there (left), 1 it ends there (right) -
     // and whether it is written mirrored on its own side (it then reads right through the board).
     int align = 0;
+    // Text: up and down against its place - 0 around it, -1 it stands on it, 1 it hangs under it.
+    int valign = 0;
     bool mirrored = false;
     // Drawings of the board with the same number other than 0 are one thing: a dimension with its
     // arrows and its number. They are moved and deleted together.
