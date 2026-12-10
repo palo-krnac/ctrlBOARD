@@ -890,5 +890,7 @@
  "No 3D model, so no opening: %1.": "Немає 3D-моделі, тому без отвору: %1.",
  "Stands on its place": "Стоїть на своєму місці",
  "Hangs under its place": "Висить під своїм місцем",
- "Up and down": "Вгору і вниз"
+ "Up and down": "Вгору і вниз",
+ "A category needs a name.": "Категорія потребує назви.",
+ "%1 is now in the category %2.": "%1 тепер у категорії %2."
 }

@@ -890,5 +890,7 @@
  "No 3D model, so no opening: %1.": "Pas de modèle 3D, donc pas d'ouverture : %1.",
  "Stands on its place": "Posé sur sa place",
  "Hangs under its place": "Suspendu sous sa place",
- "Up and down": "Haut et bas"
+ "Up and down": "Haut et bas",
+ "A category needs a name.": "Une catégorie a besoin d'un nom.",
+ "%1 is now in the category %2.": "%1 est maintenant dans la catégorie %2."
 }
