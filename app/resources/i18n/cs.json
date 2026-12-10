@@ -890,5 +890,7 @@
  "No 3D model, so no opening: %1.": "Bez 3D modelu, proto bez otvoru: %1.",
  "Stands on its place": "Stojí na svém místě",
  "Hangs under its place": "Visí pod svým místem",
- "Up and down": "Nahoru a dolů"
+ "Up and down": "Nahoru a dolů",
+ "A category needs a name.": "Kategorie potřebuje název.",
+ "%1 is now in the category %2.": "%1 je nyní v kategorii %2."
 }
