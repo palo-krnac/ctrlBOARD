@@ -935,5 +935,17 @@
  "the longest of them": "najdłuższa z nich",
  "Length to bring them to": "Długość, do której są wyrównywane",
  "The two tracks of a differential pair do not keep their gap": "Dwie ścieżki pary różnicowej nie trzymają swojego odstępu",
- "Differential pair: gap between its tracks (0 = not checked)": "Para różnicowa: odstęp między jej ścieżkami (0 = nie sprawdza się)"
+ "Differential pair: gap between its tracks (0 = not checked)": "Para różnicowa: odstęp między jej ścieżkami (0 = nie sprawdza się)",
+ "Thickness (mm)": "Grubość (mm)",
+ "Permittivity": "Przenikalność",
+ "Usual Build": "Zwykła budowa",
+ "The usual build for this number of layers and this thickness of the board": "Zwykła budowa dla tej liczby warstw i tej grubości płytki",
+ "Thickness of the board: %1 mm": "Grubość płytki: %1 mm",
+ "What the board is built of, from the front to the back. The impedance calculator takes it from here.": "Z czego zbudowana jest płytka, od przodu do tyłu. Kalkulator impedancji bierze dane stąd.",
+ "Dielectric": "Dielektryk",
+ "Build of the board: the dielectric %1 needs a permittivity of 1 at least.": "Budowa płytki: dielektryk %1 wymaga przenikalności co najmniej 1.",
+ "Build of the board: the layer %1 needs a thickness.": "Budowa płytki: warstwa %1 wymaga grubości.",
+ "Own values": "Własne wartości",
+ "Take from the layer of this board": "Weź z warstwy tej płytki",
+ "This board has a build of its own, and its thickness is the sum of its layers: %1 mm.\nChange the layers in Board Setup, on the page Layers.": "Ta płytka ma własną budowę, a jej grubość jest sumą warstw: %1 mm.\nWarstwy zmienisz w Ustawieniach płytki, na stronie Warstwy."
 }

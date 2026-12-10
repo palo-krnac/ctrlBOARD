@@ -905,6 +905,120 @@ TEST_CASE("The tracks and vias between the footprints of a group join it and mov
     REQUIRE(board.ungroupCopper(group) == 0);
 }
 
+TEST_CASE("The build of a board: copper and dielectric layers that add up to its thickness") {
+    // Two layers: the core is what the copper leaves.
+    const std::vector<Board::StackLayer> two = defaultStackup(2, fromMm(1.6));
+    REQUIRE(two.size() == 3);
+    REQUIRE(two[0].copper);
+    REQUIRE(two[0].name == "F.Cu");
+    REQUIRE(two[0].thickness == 35'000);
+    REQUIRE_FALSE(two[1].copper);
+    REQUIRE(two[1].thickness == fromMm(1.6) - 70'000);
+    REQUIRE(two[1].epsilon == 4.5);
+    REQUIRE(two[2].name == "B.Cu");
+    REQUIRE(stackupProblem(two, 2).empty());
+    // Four and six layers: a thin prepreg under each outer layer, cores between; the sum is the thickness.
+    for (int layers : {4, 6, 8}) {
+        const std::vector<Board::StackLayer> stack = defaultStackup(layers, fromMm(1.6));
+        REQUIRE(stack.size() == static_cast<std::size_t>(2 * layers - 1));
+        Coord sum = 0;
+        for (const Board::StackLayer& layer : stack) sum += layer.thickness;
+        REQUIRE(sum == fromMm(1.6));
+        REQUIRE(stack[1].name == "prepreg");
+        REQUIRE(stack[1].thickness == fromMm(0.2));
+        REQUIRE(stack[stack.size() - 2].thickness == fromMm(0.2));
+        REQUIRE(stack[3].name == "core");
+        REQUIRE(stack[2].name == "In1.Cu");
+        REQUIRE(stackupProblem(stack, layers).empty());
+    }
+    // One layer of copper lies on its base.
+    const std::vector<Board::StackLayer> one = defaultStackup(1, fromMm(1.0));
+    REQUIRE(one.size() == 2);
+    REQUIRE(one[0].copper);
+    REQUIRE(one[1].thickness == fromMm(1.0) - 35'000);
+    REQUIRE(stackupProblem(one, 1).empty());
+    REQUIRE_FALSE(stackupProblem(two, 1).empty());
+    REQUIRE_FALSE(stackupProblem(one, 2).empty());
+    {
+        Board single;
+        single.copperLayers = 1;
+        REQUIRE(trackSurround(single, 0).height == 0);   // no plane to count against
+        REQUIRE(trackSurround(single, 0).copper == 35'000);
+    }
+    // What cannot be taken.
+    REQUIRE_FALSE(stackupProblem({}, 2).empty());
+    REQUIRE_FALSE(stackupProblem(two, 4).empty());
+    std::vector<Board::StackLayer> wrong = two;
+    wrong[1].epsilon = 0.5;
+    REQUIRE_FALSE(stackupProblem(wrong, 2).empty());
+    wrong = two;
+    wrong[1].thickness = 0;
+    REQUIRE_FALSE(stackupProblem(wrong, 2).empty());
+    wrong = two;
+    wrong.pop_back();
+    REQUIRE_FALSE(stackupProblem(wrong, 2).empty());
+    wrong = two;
+    wrong[1].copper = true;
+    REQUIRE_FALSE(stackupProblem(wrong, 2).empty());
+
+    // A board without a build of its own has the usual one; a track on an outer layer sees the dielectric under it.
+    Board board;
+    board.copperLayers = 4;
+    board.setRectangularOutline(fromMm(30), fromMm(20));
+    REQUIRE(board.stackup.empty());
+    REQUIRE(stackupOf(board) == defaultStackup(4, fromMm(1.6)));
+    TrackSurround outer = trackSurround(board, 0);
+    REQUIRE_FALSE(outer.stripline);
+    REQUIRE(outer.height == fromMm(0.2));
+    REQUIRE(outer.copper == 35'000);
+    REQUIRE(outer.epsilon == 4.5);
+    REQUIRE(trackSurround(board, 3).height == fromMm(0.2));
+    // An inner layer lies between the copper above and below it.
+    const TrackSurround inner = trackSurround(board, 1);
+    REQUIRE(inner.stripline);
+    const Coord core = fromMm(1.6) - 4 * 35'000 - 2 * fromMm(0.2);
+    REQUIRE(inner.height == fromMm(0.2) + 35'000 + core);
+    REQUIRE(inner.epsilon == 4.5);
+    REQUIRE(trackSurround(board, 7).height == 0);
+
+    // A build of its own: the thickness of the board follows, and it is kept in the file.
+    std::vector<Board::StackLayer> own = defaultStackup(4, fromMm(1.6));
+    own[1] = {false, "2116", fromMm(0.11), 4.2};
+    own[3].epsilon = 4.6;
+    setStackup(board, own);
+    REQUIRE(board.stackup == own);
+    REQUIRE(board.thickness == fromMm(1.6) - fromMm(0.09));
+    REQUIRE(trackSurround(board, 0).height == fromMm(0.11));
+    REQUIRE(trackSurround(board, 0).epsilon == 4.2);
+    // Between a thin layer of 4.2 and a thick core of 4.6 the permittivity is nearer the core's.
+    const double mixed = trackSurround(board, 1).epsilon;
+    REQUIRE(mixed > 4.5);
+    REQUIRE(mixed < 4.6);
+    const Board loaded = ctrlboard::io::readBoard(ctrlboard::io::writeBoard(board));
+    REQUIRE(loaded.stackup == own);
+    REQUIRE(loaded.thickness == board.thickness);
+    REQUIRE(ctrlboard::io::writeBoard(Board{}).find("stackup") == std::string::npos);
+    {
+        // A file whose thickness disagrees with its layers: the layers decide.
+        std::string text = ctrlboard::io::writeBoard(board);
+        const std::string was = "\"thickness\":" + std::to_string(board.thickness);
+        const std::size_t at = text.find(was);
+        if (at != std::string::npos) {
+            text.replace(at, was.size(), "\"thickness\":999000");
+            REQUIRE(ctrlboard::io::readBoard(text).thickness == board.thickness);
+        }
+    }
+    // One that does not fit is refused and the board keeps what it had; an empty one goes back to the usual build.
+    REQUIRE_THROWS_AS(setStackup(board, two), std::invalid_argument);
+    REQUIRE(board.stackup == own);
+    setStackup(board, {});
+    REQUIRE(board.stackup.empty());
+    REQUIRE(stackupOf(board) == defaultStackup(4, board.thickness));
+    // A build left over from another number of layers is not used.
+    board.stackup = two;
+    REQUIRE(stackupOf(board) == defaultStackup(4, board.thickness));
+}
+
 TEST_CASE("A panel of a board to be parted along V-cuts") {
     Board board;
     board.name = "small";

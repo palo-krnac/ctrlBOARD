@@ -15,6 +15,7 @@
 #include <QMessageBox>
 #include <QPushButton>
 #include <QRegularExpression>
+#include <QSignalBlocker>
 #include <QTabWidget>
 #include <QTableWidget>
 #include <QVBoxLayout>
@@ -37,7 +38,8 @@ Coord lengthIn(const QTableWidget* table, int row, int column) {
 
 }  // namespace
 
-BoardSetup::BoardSetup(const Board& board, QWidget* parent) : QDialog(parent), m_before(board.rules) {
+BoardSetup::BoardSetup(const Board& board, QWidget* parent)
+    : QDialog(parent), m_before(board.rules), m_stackBefore(board.stackup), m_copperLayers(board.copperLayers), m_thickness(board.thickness) {
     setWindowTitle(tr("Board Setup"));
     resize(760, 560);
     const Rules& rules = board.rules;
@@ -217,6 +219,33 @@ BoardSetup::BoardSetup(const Board& board, QWidget* parent) : QDialog(parent), m
     }
     layersForm->addRow(new QLabel(tr("The autorouter keeps to this: a track against the direction of its layer costs double,\n"
                                      "so the layers cross each other and block each other less."), layersPage));
+
+    // What the board is built of, from the front to the back.
+    m_stack = new QTableWidget(0, 4, layersPage);
+    m_stack->setObjectName(QStringLiteral("stackup"));
+    m_stack->setHorizontalHeaderLabels({tr("Layer"), tr("Kind"), tr("Thickness (mm)"), tr("Permittivity")});
+    m_stack->horizontalHeader()->setSectionResizeMode(0, QHeaderView::Stretch);
+    m_stack->verticalHeader()->hide();
+    auto* total = new QLabel(layersPage);
+    total->setObjectName(QStringLiteral("stackTotal"));
+    auto* usual = new QPushButton(tr("Usual Build"), layersPage);
+    usual->setObjectName(QStringLiteral("usualStack"));
+    usual->setToolTip(tr("The usual build for this number of layers and this thickness of the board"));
+    connect(usual, &QPushButton::clicked, this, &BoardSetup::usualStack);
+    const auto sum = [this, total] {
+        Coord whole = 0;
+        for (int at = 0; at < m_stack->rowCount(); ++at) whole += lengthIn(m_stack, at, 2);
+        total->setText(tr("Thickness of the board: %1 mm").arg(QString::number(toMm(whole), 'g', 9)));
+    };
+    connect(m_stack, &QTableWidget::itemChanged, this, sum);
+    showStack(stackupOf(board));
+    sum();
+    layersForm->addRow(new QLabel(tr("What the board is built of, from the front to the back. The impedance calculator takes it from here."), layersPage));
+    layersForm->addRow(m_stack);
+    auto* stackRow = new QHBoxLayout;
+    stackRow->addWidget(total, 1);
+    stackRow->addWidget(usual);
+    layersForm->addRow(stackRow);
     tabs->addTab(layersPage, tr("Layers"));
 
     auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, this);
@@ -224,6 +253,7 @@ BoardSetup::BoardSetup(const Board& board, QWidget* parent) : QDialog(parent), m
     connect(buttons, &QDialogButtonBox::accepted, this, [this] {
         QString problem;
         this->rules(&problem);
+        if (problem.isEmpty()) this->stackup(&problem);
         if (problem.isEmpty()) {
             accept();
         } else {
@@ -231,6 +261,55 @@ BoardSetup::BoardSetup(const Board& board, QWidget* parent) : QDialog(parent), m
         }
     });
     connect(buttons, &QDialogButtonBox::rejected, this, &QDialog::reject);
+}
+
+void BoardSetup::showStack(const std::vector<Board::StackLayer>& stack) {
+    const QSignalBlocker quiet(m_stack);
+    m_stack->setRowCount(static_cast<int>(stack.size()));
+    for (int at = 0; at < m_stack->rowCount(); ++at) {
+        const Board::StackLayer& layer = stack[static_cast<std::size_t>(at)];
+        auto* name = new QTableWidgetItem(QString::fromStdString(layer.name));
+        auto* kind = new QTableWidgetItem(layer.copper ? tr("Copper") : tr("Dielectric"));
+        kind->setData(Qt::UserRole, layer.copper);
+        kind->setFlags(kind->flags() & ~Qt::ItemIsEditable);
+        auto* epsilon = new QTableWidgetItem(layer.copper ? QString() : QString::number(layer.epsilon, 'g', 6));
+        if (layer.copper) {
+            // The copper layers are those of the board; only what lies between them has a name to give.
+            name->setFlags(name->flags() & ~Qt::ItemIsEditable);
+            epsilon->setFlags(epsilon->flags() & ~Qt::ItemIsEditable);
+        }
+        m_stack->setItem(at, 0, name);
+        m_stack->setItem(at, 1, kind);
+        m_stack->setItem(at, 2, new QTableWidgetItem(QString::number(toMm(layer.thickness), 'g', 9)));
+        m_stack->setItem(at, 3, epsilon);
+    }
+}
+
+void BoardSetup::usualStack() {
+    showStack(defaultStackup(m_copperLayers, m_thickness));
+    emit m_stack->itemChanged(m_stack->item(0, 0));
+}
+
+std::vector<Board::StackLayer> BoardSetup::stackup(QString* problem) const {
+    std::vector<Board::StackLayer> stack;
+    for (int at = 0; at < m_stack->rowCount(); ++at) {
+        Board::StackLayer layer;
+        layer.copper = m_stack->item(at, 1)->data(Qt::UserRole).toBool();
+        layer.name = m_stack->item(at, 0)->text().trimmed().toStdString();
+        layer.thickness = lengthIn(m_stack, at, 2);
+        const QString shown = QString::fromStdString(layer.name.empty() ? std::to_string(at + 1) : layer.name);
+        if (!layer.copper) {
+            bool fine = false;
+            const double epsilon = m_stack->item(at, 3)->text().trimmed().replace(',', '.').toDouble(&fine);
+            layer.epsilon = fine ? epsilon : 0;
+            if (problem && layer.epsilon < 1) *problem = tr("Build of the board: the dielectric %1 needs a permittivity of 1 at least.").arg(shown);
+        }
+        if (problem && layer.thickness <= 0) *problem = tr("Build of the board: the layer %1 needs a thickness.").arg(shown);
+        stack.push_back(layer);
+    }
+    if (stack == m_stackBefore) return m_stackBefore;
+    if (stack == defaultStackup(m_copperLayers, m_thickness)) return {};
+    return stack;
 }
 
 QDoubleSpinBox* BoardSetup::length(const QString& name) const { return findChild<QDoubleSpinBox*>(name); }

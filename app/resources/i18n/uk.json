@@ -935,5 +935,17 @@
  "the longest of them": "найдовше з них",
  "Length to bring them to": "Довжина, до якої їх вирівняти",
  "The two tracks of a differential pair do not keep their gap": "Дві доріжки диференційної пари не тримають свого зазору",
- "Differential pair: gap between its tracks (0 = not checked)": "Диференційна пара: зазор між її доріжками (0 = не перевіряється)"
+ "Differential pair: gap between its tracks (0 = not checked)": "Диференційна пара: зазор між її доріжками (0 = не перевіряється)",
+ "Thickness (mm)": "Товщина (мм)",
+ "Permittivity": "Діелектрична проникність",
+ "Usual Build": "Звичайна будова",
+ "The usual build for this number of layers and this thickness of the board": "Звичайна будова для цієї кількості шарів і цієї товщини плати",
+ "Thickness of the board: %1 mm": "Товщина плати: %1 мм",
+ "What the board is built of, from the front to the back. The impedance calculator takes it from here.": "З чого складається плата, від переду до заду. Калькулятор імпедансу бере дані звідси.",
+ "Dielectric": "Діелектрик",
+ "Build of the board: the dielectric %1 needs a permittivity of 1 at least.": "Будова плати: діелектрик %1 потребує проникності щонайменше 1.",
+ "Build of the board: the layer %1 needs a thickness.": "Будова плати: шар %1 потребує товщини.",
+ "Own values": "Власні значення",
+ "Take from the layer of this board": "Взяти з шару цієї плати",
+ "This board has a build of its own, and its thickness is the sum of its layers: %1 mm.\nChange the layers in Board Setup, on the page Layers.": "Ця плата має власну будову, і її товщина є сумою шарів: %1 мм.\nШари змінюються в Налаштуваннях плати, на сторінці Шари."
 }

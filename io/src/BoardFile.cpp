@@ -816,6 +816,12 @@ std::string writeBoard(const Board& board) {
     j["name"] = board.name;
     j["copper_layers"] = board.copperLayers;
     j["thickness"] = board.thickness;
+    for (const Board::StackLayer& layer : board.stackup) {
+        json entry = {{"name", layer.name}, {"thickness", layer.thickness}};
+        if (layer.copper) entry["copper"] = true;
+        else entry["epsilon"] = layer.epsilon;
+        j["stackup"].push_back(entry);
+    }
     j["outline"] = json::array();
     for (Point p : board.outline) j["outline"].push_back(point(p));
     j["rules"] = {{"clearance", board.rules.clearance}, {"track_width", board.rules.trackWidth},
@@ -1017,6 +1023,20 @@ Board readBoard(const std::string& text) {
         board.name = j.value("name", "");
         board.copperLayers = j.value("copper_layers", 2);
         board.thickness = j.value("thickness", board.thickness);
+        {
+            // A build that does not fit the board (written by hand, or for another number of layers) is left out.
+            std::vector<Board::StackLayer> stack;
+            for (const json& entry : j.value("stackup", json::array())) {
+                if (!entry.is_object() || !entry.value("thickness", json()).is_number_integer()) continue;
+                Board::StackLayer layer;
+                layer.copper = entry.value("copper", json(false)).is_boolean() && entry.value("copper", false);
+                layer.name = entry.value("name", json("")).is_string() ? entry.value("name", std::string()) : std::string();
+                layer.thickness = entry["thickness"].get<Coord>();
+                layer.epsilon = entry.value("epsilon", json(0)).is_number() ? entry.value("epsilon", 0.0) : 0.0;
+                stack.push_back(layer);
+            }
+            if (!stack.empty() && stackupProblem(stack, board.copperLayers).empty()) setStackup(board, stack);  // the thickness is their sum
+        }
         if (board.copperLayers < 1 || board.copperLayers > 32) {
             throw std::runtime_error("A board has 1 to 32 copper layers");
         }
