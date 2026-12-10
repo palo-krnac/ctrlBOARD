@@ -730,6 +730,60 @@ struct Server::Impl {
                 return json{{"path", path}};
             }});
 
+        add("stackup_get", {"What the board is built of, from the front to the back: copper and dielectric layers with their thickness "
+                            "and permittivity, and for every copper layer what a track on it sees for its impedance. Without a build "
+                            "of its own the board has the usual one for its number of layers and thickness.",
+            json::object(), {}, false, [this](const json&) {
+                json layers = json::array();
+                for (const Board::StackLayer& layer : stackupOf(board)) {
+                    json entry = {{"name", layer.name}, {"kind", layer.copper ? "copper" : "dielectric"}, {"thickness", toMm(layer.thickness)}};
+                    if (!layer.copper) entry["epsilon"] = layer.epsilon;
+                    layers.push_back(entry);
+                }
+                json tracks = json::array();
+                for (int layer = 0; layer < board.copperLayers; ++layer) {
+                    const TrackSurround around = trackSurround(board, layer);
+                    tracks.push_back({{"layer", board.layerName(layer)}, {"kind", around.stripline ? "stripline" : "microstrip"},
+                                      {around.stripline ? "between_planes" : "height", toMm(around.height)}, {"copper", toMm(around.copper)}, {"epsilon", around.epsilon}});
+                }
+                return json{{"own", !board.stackup.empty()}, {"thickness", toMm(board.thickness)}, {"layers", layers}, {"tracks", tracks}};
+            }});
+
+        add("stackup_set", {"Set what the board is built of: the layers from the front to the back, copper and dielectric in turn, "
+                            "copper on both faces (a board of one layer: its copper, then its base), as many copper layers as the board has. The thickness of the board becomes their "
+                            "sum. With reset=true the board goes back to the usual build.",
+            {{"layers", {{"type", "array"}, {"description", "Each layer: kind (copper or dielectric), thickness in mm, for a dielectric epsilon (its permittivity), optionally name"},
+                         {"items", {{"type", "object"}}}}},
+             {"reset", boolean("Go back to the usual build for the number of layers and the thickness. Default false.")}},
+            {}, true, [this](const json& args) {
+                if (args.value("reset", false)) {
+                    board.stackup.clear();
+                    return json{{"own", false}, {"thickness", toMm(board.thickness)}};
+                }
+                if (!args.contains("layers") || !args["layers"].is_array() || args["layers"].empty()) throw ToolError("Give 'layers', or reset=true");
+                std::vector<Board::StackLayer> stack;
+                int copper = 0, dielectric = 0;
+                for (const json& entry : args["layers"]) {
+                    if (!entry.is_object()) throw ToolError("Every layer is an object with kind and thickness");
+                    const std::string kind = entry.value("kind", std::string());
+                    if (kind != "copper" && kind != "dielectric") throw ToolError("'kind' of a layer is copper or dielectric");
+                    Board::StackLayer layer;
+                    layer.copper = kind == "copper";
+                    layer.thickness = fromMm(entry.value("thickness", 0.0));
+                    layer.epsilon = layer.copper ? 0.0 : entry.value("epsilon", 0.0);
+                    layer.name = entry.value("name", std::string());
+                    if (layer.name.empty()) layer.name = layer.copper ? board.layerName(std::min(copper, board.copperLayers - 1)) : "dielectric " + std::to_string(dielectric + 1);
+                    (layer.copper ? copper : dielectric) += 1;
+                    stack.push_back(layer);
+                }
+                try {
+                    setStackup(board, stack);
+                } catch (const std::invalid_argument& error) {
+                    throw ToolError(std::string("This build cannot be taken: ") + error.what());
+                }
+                return json{{"own", true}, {"thickness", toMm(board.thickness)}, {"layers", stack.size()}};
+            }});
+
         add("board_info", {"Summary of the board: layers, outline, rules, counts and every net with the "
                            "number of connections that are still open.",
             json::object(), {}, false, [this](const json&) { return summary(); }});

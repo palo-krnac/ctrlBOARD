@@ -935,5 +935,17 @@
  "the longest of them": "la más larga de ellas",
  "Length to bring them to": "Longitud a la que se igualan",
  "The two tracks of a differential pair do not keep their gap": "Las dos pistas de un par diferencial no mantienen su separación",
- "Differential pair: gap between its tracks (0 = not checked)": "Par diferencial: separación entre sus pistas (0 = no se comprueba)"
+ "Differential pair: gap between its tracks (0 = not checked)": "Par diferencial: separación entre sus pistas (0 = no se comprueba)",
+ "Thickness (mm)": "Grosor (mm)",
+ "Permittivity": "Permitividad",
+ "Usual Build": "Apilado habitual",
+ "The usual build for this number of layers and this thickness of the board": "El apilado habitual para este número de capas y este grosor de la placa",
+ "Thickness of the board: %1 mm": "Grosor de la placa: %1 mm",
+ "What the board is built of, from the front to the back. The impedance calculator takes it from here.": "De qué está hecha la placa, de delante hacia atrás. La calculadora de impedancia toma los datos de aquí.",
+ "Dielectric": "Dieléctrico",
+ "Build of the board: the dielectric %1 needs a permittivity of 1 at least.": "Apilado de la placa: el dieléctrico %1 necesita una permitividad de 1 como mínimo.",
+ "Build of the board: the layer %1 needs a thickness.": "Apilado de la placa: la capa %1 necesita un grosor.",
+ "Own values": "Valores propios",
+ "Take from the layer of this board": "Tomar de la capa de esta placa",
+ "This board has a build of its own, and its thickness is the sum of its layers: %1 mm.\nChange the layers in Board Setup, on the page Layers.": "Esta placa tiene un apilado propio y su grosor es la suma de sus capas: %1 mm.\nCambie las capas en Configuración de la placa, en la página Capas."
 }

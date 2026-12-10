@@ -2891,6 +2891,81 @@ private slots:
         QVERIFY(window.session().board.rules.excluded.empty());
     }
 
+    void theBuildOfTheBoardIsSetAndTheCalculatorTakesIt() {
+        MainWindow window;
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        Board& board = window.session().board;
+        board = sample();
+        board.copperLayers = 4;
+        board.thickness = fromMm(1.6);
+        window.session().notify();
+        {
+            BoardSetup setup(board);
+            QTableWidget* stack = setup.stackTable();
+            QCOMPARE(stack->rowCount(), 7);
+            QCOMPARE(stack->item(0, 0)->text(), QString("F.Cu"));
+            QCOMPARE(stack->item(1, 2)->text(), QString("0.2"));
+            QCOMPARE(stack->item(1, 3)->text(), QString("4.5"));
+            QVERIFY(!(stack->item(0, 0)->flags() & Qt::ItemIsEditable));   // a copper layer keeps its name
+            QVERIFY(stack->item(1, 0)->flags() & Qt::ItemIsEditable);
+            QVERIFY(setup.stackup().empty());                              // nothing touched: the usual build stays
+            QVERIFY(setup.findChild<QLabel*>("stackTotal")->text().contains("1.6"));
+            // A thinner prepreg with another permittivity, typed with a comma.
+            stack->item(1, 2)->setText("0,11");
+            stack->item(1, 3)->setText("4,2");
+            stack->item(1, 0)->setText("2116");
+            QVERIFY(setup.findChild<QLabel*>("stackTotal")->text().contains("1.51"));
+            QString problem;
+            const std::vector<Board::StackLayer> own = setup.stackup(&problem);
+            QVERIFY(problem.isEmpty());
+            QCOMPARE(own.size(), std::size_t(7));
+            QCOMPARE(own[1].thickness, fromMm(0.11));
+            QCOMPARE(own[1].epsilon, 4.2);
+            QCOMPARE(own[1].name, std::string("2116"));
+            ctrlboard::core::setStackup(board, own);
+            // What cannot be: no thickness, a permittivity under one.
+            stack->item(3, 2)->setText("");
+            setup.stackup(&problem);
+            QVERIFY(!problem.isEmpty());
+            stack->item(3, 2)->setText("0.9");
+            problem.clear();
+            stack->item(3, 3)->setText("0.5");
+            setup.stackup(&problem);
+            QVERIFY(!problem.isEmpty());
+            // Back to the usual build.
+            setup.usualStack();
+            problem.clear();
+            QVERIFY(setup.stackup(&problem).empty());
+            QVERIFY(problem.isEmpty());
+            QCOMPARE(stack->item(1, 2)->text(), QString("0.2"));
+        }
+        QCOMPARE(board.thickness, fromMm(1.51));
+        {
+            // The window opened on a board with a build of its own shows it and changes nothing by itself.
+            BoardSetup setup(board);
+            QCOMPARE(setup.stackTable()->item(1, 0)->text(), QString("2116"));
+            QCOMPARE(setup.stackup(), board.stackup);
+            QCOMPARE(setup.rules(), board.rules);
+        }
+        // The impedance calculator takes a layer of this board.
+        window.findChild<QAction*>("cmd:Calculators...")->trigger();
+        auto* dialog = window.findChild<QDialog*>("calculators");
+        QVERIFY(dialog);
+        auto* from = dialog->findChild<QComboBox*>("fromLayer");
+        QVERIFY(from);
+        QCOMPARE(from->count(), 5);
+        from->setCurrentIndex(1);   // F.Cu: over the thin prepreg
+        QCOMPARE(dialog->findChild<QComboBox*>("kind")->currentIndex(), 0);
+        QCOMPARE(dialog->findChild<QDoubleSpinBox*>("height")->value(), 0.11);
+        QCOMPARE(dialog->findChild<QDoubleSpinBox*>("zcopper")->value(), 35.0);
+        QCOMPARE(dialog->findChild<QDoubleSpinBox*>("er")->value(), 4.2);
+        from->setCurrentIndex(2);   // In1.Cu: between the front and In2
+        QCOMPARE(dialog->findChild<QComboBox*>("kind")->currentIndex(), 1);
+        QVERIFY(dialog->findChild<QDoubleSpinBox*>("height")->value() > 1.0);
+        dialog->close();
+    }
+
     void theRulesOfTheBoardAreSetInOnePlace() {
         Board board = sample();
         board.addNet("+24V");

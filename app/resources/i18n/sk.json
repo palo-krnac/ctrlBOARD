@@ -1005,5 +1005,17 @@
  "the longest of them": "najdlhšia z nich",
  "Length to bring them to": "Dĺžka, na ktorú sa zrovnajú",
  "The two tracks of a differential pair do not keep their gap": "Dva spoje diferenciálneho páru nedržia svoju medzeru",
- "Differential pair: gap between its tracks (0 = not checked)": "Diferenciálny pár: medzera medzi jeho spojmi (0 = nekontroluje sa)"
+ "Differential pair: gap between its tracks (0 = not checked)": "Diferenciálny pár: medzera medzi jeho spojmi (0 = nekontroluje sa)",
+ "Thickness (mm)": "Hrúbka (mm)",
+ "Permittivity": "Permitivita",
+ "Usual Build": "Obvyklá skladba",
+ "The usual build for this number of layers and this thickness of the board": "Obvyklá skladba pre tento počet vrstiev a túto hrúbku dosky",
+ "Thickness of the board: %1 mm": "Hrúbka dosky: %1 mm",
+ "What the board is built of, from the front to the back. The impedance calculator takes it from here.": "Z čoho je doska zložená, spredu dozadu. Kalkulačka impedancie berie údaje odtiaľto.",
+ "Dielectric": "Dielektrikum",
+ "Build of the board: the dielectric %1 needs a permittivity of 1 at least.": "Skladba dosky: dielektrikum %1 potrebuje permitivitu aspoň 1.",
+ "Build of the board: the layer %1 needs a thickness.": "Skladba dosky: vrstva %1 potrebuje hrúbku.",
+ "Own values": "Vlastné hodnoty",
+ "Take from the layer of this board": "Vziať z vrstvy tejto dosky",
+ "This board has a build of its own, and its thickness is the sum of its layers: %1 mm.\nChange the layers in Board Setup, on the page Layers.": "Táto doska má vlastnú skladbu a jej hrúbka je súčet vrstiev: %1 mm.\nVrstvy zmeníte v Nastavení dosky, na stránke Vrstvy."
 }
