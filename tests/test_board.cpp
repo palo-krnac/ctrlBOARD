@@ -789,6 +789,63 @@ TEST_CASE("A dimension holds on to a corner of a cutout and keeps it when the ri
     REQUIRE(board.layerDimensions.size() == 1);
 }
 
+TEST_CASE("The tracks and vias between the footprints of a group join it and move with it") {
+    Board board;
+    board.setRectangularOutline(fromMm(60), fromMm(40));
+    board.footprints = {test::chip("R1", 10, 10), test::chip("R2", 20, 10), test::chip("R3", 40, 30)};
+    const int net = board.addNet("A");
+    board.tracks.push_back({net, 0, {fromMm(10.8), fromMm(10)}, {fromMm(19.2), fromMm(10)}, fromMm(0.2)});  // between R1 and R2
+    board.tracks.push_back({net, 0, {fromMm(19.2), fromMm(10)}, {fromMm(40), fromMm(30)}, fromMm(0.2)});     // leaves towards R3
+    board.tracks.push_back({net, 0, {fromMm(12), fromMm(10)}, {fromMm(15), fromMm(10)}, fromMm(0.2), false, true});  // between them, locked
+    board.vias.push_back({net, {fromMm(15), fromMm(10)}, fromMm(0.6), fromMm(0.3)});
+    board.vias.push_back({net, {fromMm(40), fromMm(30)}, fromMm(0.6), fromMm(0.3)});
+    REQUIRE(board.groupCopper(0) == 0);
+    REQUIRE(board.groupCopper(7) == 0);  // no footprint of that group
+    const int group = board.freeGroup();
+    board.footprints[0].group = board.footprints[1].group = group;
+    REQUIRE(board.groupCopper(group) == 3);  // two tracks and a via
+    REQUIRE(board.tracks[0].group == group);
+    REQUIRE(board.tracks[1].group == 0);     // one end outside the box
+    REQUIRE(board.tracks[2].group == group);
+    REQUIRE(board.vias[0].group == group);
+    REQUIRE(board.vias[1].group == 0);
+    REQUIRE(board.groupCopper(group) == 0);  // nothing new
+    REQUIRE(board.freeGroup() == group + 1);
+    // A second group does not take what the first has.
+    board.footprints[2].group = group + 1;
+    REQUIRE(board.groupCopper(group + 1) == 1);  // the via on R3
+    REQUIRE(board.vias[1].group == group + 1);
+
+    // Kept in the file.
+    const Board loaded = ctrlboard::io::readBoard(ctrlboard::io::writeBoard(board));
+    REQUIRE(loaded.tracks[0].group == group);
+    REQUIRE(loaded.tracks[1].group == 0);
+    REQUIRE(loaded.vias[0].group == group);
+    REQUIRE(loaded.vias[1].group == group + 1);
+
+    // Moved as a whole; what is locked and what is of no group stays.
+    const Board before = board;
+    REQUIRE(board.moveGroup(group, {fromMm(2), fromMm(-3)}) == 4);  // two footprints, a track and a via
+    REQUIRE(board.footprints[0].position == Point{fromMm(12), fromMm(7)});
+    REQUIRE(board.footprints[1].position == Point{fromMm(22), fromMm(7)});
+    REQUIRE(board.footprints[2].position == before.footprints[2].position);
+    REQUIRE(board.tracks[0].a == Point{fromMm(12.8), fromMm(7)});
+    REQUIRE(board.tracks[0].b == Point{fromMm(21.2), fromMm(7)});
+    REQUIRE(board.tracks[1].a == before.tracks[1].a);
+    REQUIRE(board.tracks[2].a == before.tracks[2].a);  // locked
+    REQUIRE(board.vias[0].position == Point{fromMm(17), fromMm(7)});
+    REQUIRE(board.vias[1].position == before.vias[1].position);
+    REQUIRE(board.moveGroup(group, {0, 0}) == 0);
+    REQUIRE(board.moveGroup(0, {fromMm(1), 0}) == 0);
+
+    // Taken apart, its copper is free again.
+    REQUIRE(board.ungroupCopper(group) == 3);
+    REQUIRE(board.tracks[0].group == 0);
+    REQUIRE(board.vias[0].group == 0);
+    REQUIRE(board.vias[1].group == group + 1);
+    REQUIRE(board.ungroupCopper(group) == 0);
+}
+
 TEST_CASE("A panel of a board to be parted along V-cuts") {
     Board board;
     board.name = "small";

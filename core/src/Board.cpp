@@ -52,8 +52,84 @@ Coord Board::clearanceAt(int a, int b, Point where, int layer) const {
 int Board::freeGroup() const {
     int highest = 0;
     for (const Footprint& footprint : footprints) highest = std::max(highest, footprint.group);
+    for (const Track& track : tracks) highest = std::max(highest, track.group);
+    for (const Via& via : vias) highest = std::max(highest, via.group);
     for (const FootprintGraphic& drawing : drawings) highest = std::max(highest, drawing.group);
     return highest + 1;
+}
+
+int Board::groupCopper(int group) {
+    if (group == 0) return 0;
+    // The box around the pads of the footprints of the group.
+    bool any = false;
+    double minX = 0, minY = 0, maxX = 0, maxY = 0;
+    for (const Footprint& footprint : footprints) {
+        if (footprint.group != group) continue;
+        for (const Pad& pad : footprint.pads) {
+            const Shape shape = padShape(footprint, pad);
+            const Vec2 low = shape.min(), high = shape.max();
+            minX = any ? std::min(minX, low.x) : low.x;
+            minY = any ? std::min(minY, low.y) : low.y;
+            maxX = any ? std::max(maxX, high.x) : high.x;
+            maxY = any ? std::max(maxY, high.y) : high.y;
+            any = true;
+        }
+    }
+    if (!any) return 0;
+    const auto inside = [&](Point p) {
+        return static_cast<double>(p.x) >= minX && static_cast<double>(p.x) <= maxX && static_cast<double>(p.y) >= minY && static_cast<double>(p.y) <= maxY;
+    };
+    int joined = 0;
+    for (Track& track : tracks) {
+        if (track.group == 0 && inside(track.a) && inside(track.b)) {
+            track.group = group;
+            ++joined;
+        }
+    }
+    for (Via& via : vias) {
+        if (via.group == 0 && inside(via.position)) {
+            via.group = group;
+            ++joined;
+        }
+    }
+    return joined;
+}
+
+int Board::ungroupCopper(int group) {
+    if (group == 0) return 0;
+    int left = 0;
+    for (Track& track : tracks) {
+        if (track.group == group) track.group = 0, ++left;
+    }
+    for (Via& via : vias) {
+        if (via.group == group) via.group = 0, ++left;
+    }
+    return left;
+}
+
+int Board::moveGroup(int group, Point by) {
+    if (group == 0 || (by.x == 0 && by.y == 0)) return 0;
+    int moved = 0;
+    for (Footprint& footprint : footprints) {
+        if (footprint.group == group && !footprint.locked) {
+            footprint.position = {footprint.position.x + by.x, footprint.position.y + by.y};
+            ++moved;
+        }
+    }
+    for (Track& track : tracks) {
+        if (track.group == group && !track.locked) {
+            track.a = {track.a.x + by.x, track.a.y + by.y};
+            track.b = {track.b.x + by.x, track.b.y + by.y};
+            ++moved;
+        }
+    }
+    for (Via& via : vias) {
+        if (via.group == group && !via.locked) {
+            via.position = {via.position.x + by.x, via.position.y + by.y};
+            ++moved;
+        }
+    }
+    return moved;
 }
 
 void Board::addGroupedDrawings(std::vector<FootprintGraphic> made) {

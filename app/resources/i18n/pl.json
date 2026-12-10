@@ -930,5 +930,6 @@
  "in the texts drawn on the board": "w tekstach narysowanych na płytce",
  "Replaced in %1 texts of the board.": "Zastąpiono w %1 tekstach płytki.",
  "via": "przelotka",
- "drawing": "rysunek"
+ "drawing": "rysunek",
+ "%1 footprints are a group now, with %2 tracks and vias between them.": "%1 obudów tworzy teraz grupę, z %2 ścieżkami i przelotkami między nimi."
 }

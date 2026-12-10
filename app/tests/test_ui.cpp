@@ -702,6 +702,40 @@ private slots:
         QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at(view, toMm(at0.x), toMm(at0.y)));
         QCOMPARE(view.selectedFootprints().size(), std::size_t{2});
         QCOMPARE(view.selection().index, 0);
+        // The track and the via between the two join the group and are dragged along; a track elsewhere stays.
+        {
+            const Point p0 = board.footprints[0].position, p1 = board.footprints[1].position;
+            const Point middle{(p0.x + p1.x) / 2, (p0.y + p1.y) / 2};
+            const int group = board.footprints[0].group;
+            board.tracks.clear();
+            board.vias.clear();
+            // On the way between the two, clear of the middle of the first, where the mouse takes hold.
+            const Point nearer{p0.x + (p1.x - p0.x) * 2 / 5, p0.y + (p1.y - p0.y) * 2 / 5};
+            board.tracks.push_back({0, 0, nearer, middle, fromMm(0.2)});
+            board.tracks.push_back({0, 0, {fromMm(-30), fromMm(-30)}, {fromMm(-25), fromMm(-30)}, fromMm(0.2)});
+            board.vias.push_back({0, middle, fromMm(0.6), fromMm(0.3)});
+            QCOMPARE(board.groupCopper(group), 2);
+            QCOMPARE(board.tracks[0].group, group);
+            QCOMPARE(board.tracks[1].group, 0);
+            const Board before = board;
+            const QPoint from = at(view, toMm(p0.x), toMm(p0.y)), to = at(view, toMm(p0.x) + 5, toMm(p0.y) + 3);
+            QTest::mousePress(&view, Qt::LeftButton, Qt::NoModifier, from);
+            QTest::mouseMove(&view, (from + to) / 2);
+            QTest::mouseMove(&view, to);
+            QTest::mouseRelease(&view, Qt::LeftButton, Qt::NoModifier, to);
+            const Point shift{board.footprints[0].position.x - before.footprints[0].position.x, board.footprints[0].position.y - before.footprints[0].position.y};
+            QVERIFY(shift.x != 0 && shift.y != 0);
+            QCOMPARE(board.footprints[1].position, (Point{before.footprints[1].position.x + shift.x, before.footprints[1].position.y + shift.y}));
+            QCOMPARE(board.tracks[0].a, (Point{before.tracks[0].a.x + shift.x, before.tracks[0].a.y + shift.y}));
+            QCOMPARE(board.tracks[0].b, (Point{before.tracks[0].b.x + shift.x, before.tracks[0].b.y + shift.y}));
+            QCOMPARE(board.vias[0].position, (Point{before.vias[0].position.x + shift.x, before.vias[0].position.y + shift.y}));
+            QCOMPARE(board.tracks[1].a, before.tracks[1].a);
+            // One step back puts all of it where it was.
+            QVERIFY(session.undo());
+            QCOMPARE(session.board.tracks[0].a, before.tracks[0].a);
+            QCOMPARE(session.board.vias[0].position, before.vias[0].position);
+            QCOMPARE(session.board.footprints[0].position, before.footprints[0].position);
+        }
         // Out of the group it is picked alone again.
         board.footprints[1].group = 0;
         view.select({});

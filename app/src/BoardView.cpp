@@ -826,6 +826,17 @@ void BoardView::mousePressEvent(QMouseEvent* event) {
         for (int index : m_group) {
             m_groupOrigin.push_back(m_session.board.footprints[index].position);
         }
+        // The tracks and vias of its group go with it.
+        m_groupTracks.clear();
+        m_groupVias.clear();
+        if (const int group = m_session.board.footprints[m_selection.index].group; group != 0) {
+            for (std::size_t i = 0; i < m_session.board.tracks.size(); ++i) {
+                if (m_session.board.tracks[i].group == group) m_groupTracks.push_back({static_cast<int>(i), m_session.board.tracks[i]});
+            }
+            for (std::size_t i = 0; i < m_session.board.vias.size(); ++i) {
+                if (m_session.board.vias[i].group == group) m_groupVias.push_back({static_cast<int>(i), m_session.board.vias[i]});
+            }
+        }
     }
 }
 
@@ -904,6 +915,16 @@ void BoardView::mouseMoveEvent(QMouseEvent* event) {
             if (!footprint.locked) {
                 footprint.position = {m_groupOrigin[i].x + shift.x, m_groupOrigin[i].y + shift.y};
             }
+        }
+        for (const auto& [index, was] : m_groupTracks) {
+            if (index >= static_cast<int>(m_session.board.tracks.size()) || was.locked) continue;
+            Track& track = m_session.board.tracks[static_cast<std::size_t>(index)];
+            track.a = {was.a.x + shift.x, was.a.y + shift.y};
+            track.b = {was.b.x + shift.x, was.b.y + shift.y};
+        }
+        for (const auto& [index, was] : m_groupVias) {
+            if (index >= static_cast<int>(m_session.board.vias.size()) || was.locked) continue;
+            m_session.board.vias[static_cast<std::size_t>(index)].position = {was.position.x + shift.x, was.position.y + shift.y};
         }
         emit selectionChanged();
         update();

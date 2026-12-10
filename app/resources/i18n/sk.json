@@ -1000,5 +1000,6 @@
  "in the texts drawn on the board": "v textoch nakreslených na doske",
  "Replaced in %1 texts of the board.": "Nahradené v %1 textoch dosky.",
  "via": "prekov",
- "drawing": "kresba"
+ "drawing": "kresba",
+ "%1 footprints are a group now, with %2 tracks and vias between them.": "%1 púzdier je teraz skupina, s %2 spojmi a prekovmi medzi nimi."
 }
