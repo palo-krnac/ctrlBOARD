@@ -174,7 +174,6 @@
  "Add": "Додати",
  "Drawing": "Креслення",
  "With the mouse": "Мишею",
- "The + buttons then start drawing in the picture: two clicks make a line, a rectangle or a circle; Esc or a right click ends it": "Кнопки + тоді починають креслення на зображенні: два клацання дають лінію, прямокутник або коло; Esc або праве клацання завершує",
  "Courtyard": "Габарит",
  "Draws the courtyard around the pads and the body, with 0.25 mm to spare": "Креслить габарит навколо майданчиків і тіла із запасом 0,25 мм",
  "Field": "Поле",
@@ -892,5 +891,6 @@
  "Hangs under its place": "Висить під своїм місцем",
  "Up and down": "Вгору і вниз",
  "A category needs a name.": "Категорія потребує назви.",
- "%1 is now in the category %2.": "%1 тепер у категорії %2."
+ "%1 is now in the category %2.": "%1 тепер у категорії %2.",
+ "The + buttons then start drawing in the picture: two clicks make a line, a rectangle or a circle, three an arc, a click for each corner a polygon; Esc or a right click ends it": "Кнопки + тоді починають креслення на зображенні: два клацання дають лінію, прямокутник або коло, три — дугу, клацання на кожен кут — багатокутник; Esc або праве клацання завершує"
 }

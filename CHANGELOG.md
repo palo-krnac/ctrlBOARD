@@ -4,6 +4,9 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ## Nevydané
 
+- Editor knižnice: oblúk značky (začiatok, koniec, bod na oblúku) a mnohouholník puzdra (klik na každý roh,
+  klik na prvý roh alebo Enter ho uzavrie, Backspace odoberie roh) sa kreslia myšou; nové tlačidlo
+  „+ Oblúk“ / „+ Mnohouholník“ (K-01).
 - Knižnica: súčiastka sa presunie do inej kategórie potiahnutím v zozname na názov kategórie; zapíše sa do
   vlastnej knižnice (K-03).
 - Text na doske a v puzdre má aj zarovnanie hore a dole (stojí na svojom mieste, okolo neho, visí pod ním);
