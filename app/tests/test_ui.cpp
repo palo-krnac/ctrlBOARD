@@ -974,6 +974,98 @@ private slots:
         QCOMPARE(session.board.keepouts.size(), std::size_t{2});
     }
 
+    void aDifferentialPairIsLaidInOneStroke() {
+        // Two parts with the pads of a pair 1 mm apart, 20 mm from each other, the second one 4 mm higher.
+        ctrlboard::mcp::Session session;
+        Board& board = session.board;
+        board.setRectangularOutline(fromMm(40), fromMm(20));
+        const int p = board.addNet("USB_DP"), n = board.addNet("USB_DM");
+        board.rules.clearance = fromMm(0.15);
+        board.rules.diffPairGap = fromMm(0.15);
+        board.rules.trackWidth = fromMm(0.2);
+        const auto part = [&](const char* reference, double x, double y) {
+            Footprint footprint;
+            footprint.reference = reference;
+            footprint.position = {fromMm(x), fromMm(y)};
+            Pad plus, minus;
+            plus.name = "1";
+            plus.offset = {0, fromMm(0.5)};
+            plus.width = plus.height = fromMm(0.5);
+            plus.net = p;
+            minus = plus;
+            minus.name = "2";
+            minus.offset = {0, -fromMm(0.5)};
+            minus.net = n;
+            footprint.pads = {plus, minus};
+            board.footprints.push_back(footprint);
+        };
+        part("J1", 8, 6);
+        part("U1", 30, 10);
+        BoardView view(session);
+        view.resize(1000, 600);
+        view.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&view));
+        view.activateWindow();
+        view.setFocus();
+        view.setTool(BoardView::Tool::Pair);
+        // A click on nothing of a pair starts nothing.
+        QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at(view, 20, 15));
+        QVERIFY(!view.layingPair());
+        // From the positive pad of J1: the line starts between the two pads.
+        QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at(view, 8, 6.5));
+        QVERIFY(view.layingPair());
+        QVERIFY(board.tracks.empty());
+        QTest::mouseMove(&view, at(view, 15, 6));
+        QVERIFY(!view.grab().isNull());   // the next piece is shown
+        QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at(view, 15, 6));
+        // Two stubs from the pads and one piece each.
+        QCOMPARE(board.tracks.size(), std::size_t(4));
+        QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at(view, 19, 10));   // up at 45 degrees
+        QCOMPARE(board.tracks.size(), std::size_t(6));
+        // A corner taken back, and laid again.
+        QTest::keyClick(&view, Qt::Key_Backspace);
+        QCOMPARE(board.tracks.size(), std::size_t(4));
+        QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at(view, 19, 10));
+        // A turn straight back is refused and nothing changes.
+        QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at(view, 16, 7));
+        QCOMPARE(board.tracks.size(), std::size_t(6));
+        QVERIFY(view.layingPair());
+        // A click on a pad of U1 ends between its two pads, with a stub to each.
+        QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at(view, 30, 9.5));
+        QVERIFY(!view.layingPair());
+        QCOMPARE(board.tracks.size(), std::size_t(10));
+        // The positive track is the upper one, as its pads are; every track is of one of the two nets.
+        int plus = 0, minus = 0;
+        for (const ctrlboard::core::Track& track : board.tracks) {
+            QCOMPARE(track.width, fromMm(0.2));
+            (track.net == p ? plus : minus) += 1;
+            QVERIFY(track.net == p || track.net == n);
+        }
+        QCOMPARE(plus, 5);
+        QCOMPARE(minus, 5);
+        // Both nets are whole and nothing breaks a rule; where they run side by side the gap is the one of the rules.
+        const ctrlboard::drc::Report report = ctrlboard::drc::check(board);
+        for (const ctrlboard::drc::Violation& violation : report.violations) {
+            QVERIFY2(violation.type != "clearance" && violation.type != "short" && violation.type != "unconnected" && violation.type != "diff_pair_gap",
+                     violation.message.c_str());
+        }
+        QVERIFY(ctrlboard::core::findAirwires(board).empty());
+        const std::vector<ctrlboard::core::DiffPair> pairs = ctrlboard::core::findDiffPairs(board);
+        QVERIFY(ctrlboard::core::diffPairCoupling(board, pairs[0], fromMm(0.15)).coupled > 15e6);
+        if (qEnvironmentVariableIsSet("CTRLBOARD_TEST_KEEP")) ctrlboard::io::saveBoard(board, qEnvironmentVariable("CTRLBOARD_TEST_KEEP").toStdString());
+        // One step back takes the whole stroke away.
+        QVERIFY(session.undo());
+        QVERIFY(board.tracks.empty());
+
+        // Esc ends a stroke that reached no pad and keeps what was laid.
+        QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at(view, 8, 5.5));
+        QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at(view, 14, 6));
+        QTest::keyClick(&view, Qt::Key_Escape);
+        QVERIFY(!view.layingPair());
+        QCOMPARE(board.tracks.size(), std::size_t(4));
+        QCOMPARE(view.tool(), BoardView::Tool::Pair);
+    }
+
     void shiftVPlacesAViaOnlyToTheNextLayer() {
         ctrlboard::mcp::Session session;
         session.board = sample();

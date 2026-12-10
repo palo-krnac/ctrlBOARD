@@ -952,5 +952,9 @@
  "Between two planes: dielectric to the nearer one": "Zwischen zwei Flächen: Dielektrikum zur näheren",
  "From the layer": "Von der Lage",
  "To the layer": "Bis zur Lage",
- "Track: click a pad, a via or the end of a track to start. V places a via, Shift+V one only to the next layer, Esc ends.": "Leiterbahn: Zum Beginnen auf ein Pad, ein Via oder ein Leiterbahnende klicken. V setzt ein Via, Umschalt+V eines nur zur nächsten Lage, Esc beendet."
+ "Track: click a pad, a via or the end of a track to start. V places a via, Shift+V one only to the next layer, Esc ends.": "Leiterbahn: Zum Beginnen auf ein Pad, ein Via oder ein Leiterbahnende klicken. V setzt ein Via, Umschalt+V eines nur zur nächsten Lage, Esc beendet.",
+ "Route a Differential Pair": "Differenzielles Paar verlegen",
+ "Differential pair: click a pad or a track end of one of its two nets, then each corner of the way; both tracks are laid side by side. A click on a pad of the pair ends, Backspace takes a corner back, Esc ends.": "Differenzielles Paar: auf ein Pad oder ein Leiterbahnende eines seiner beiden Netze klicken, dann auf jede Ecke des Wegs; beide Leiterbahnen werden nebeneinander verlegt. Ein Klick auf ein Pad des Paars beendet, Rücktaste nimmt eine Ecke zurück, Esc beendet.",
+ "A pair starts on a pad or a track end of a net of a differential pair: two nets of one name ending in P and N, + and -, or DP and DM.": "Ein Paar beginnt auf einem Pad oder Leiterbahnende eines Netzes eines differenziellen Paars: zwei Netze gleichen Namens mit der Endung P und N, + und - oder DP und DM.",
+ "The two tracks cannot turn like this here: the corner is too sharp or the piece before it too short.": "Die beiden Leiterbahnen können hier nicht so abbiegen: Die Ecke ist zu spitz oder das Stück davor zu kurz."
 }

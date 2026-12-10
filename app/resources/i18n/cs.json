@@ -952,5 +952,9 @@
  "Between two planes: dielectric to the nearer one": "Mezi dvěma rovinami: dielektrikum k bližší",
  "From the layer": "Od vrstvy",
  "To the layer": "Po vrstvu",
- "Track: click a pad, a via or the end of a track to start. V places a via, Shift+V one only to the next layer, Esc ends.": "Spoj: začněte kliknutím na plošku, prokov nebo konec spoje. V položí prokov, Shift+V prokov jen na sousední vrstvu, Esc ukončí."
+ "Track: click a pad, a via or the end of a track to start. V places a via, Shift+V one only to the next layer, Esc ends.": "Spoj: začněte kliknutím na plošku, prokov nebo konec spoje. V položí prokov, Shift+V prokov jen na sousední vrstvu, Esc ukončí.",
+ "Route a Differential Pair": "Vést diferenciální pár",
+ "Differential pair: click a pad or a track end of one of its two nets, then each corner of the way; both tracks are laid side by side. A click on a pad of the pair ends, Backspace takes a corner back, Esc ends.": "Diferenciální pár: klikněte na plošku nebo konec spoje jedné z jeho dvou sítí, potom na každý roh trasy; oba spoje se pokládají vedle sebe. Kliknutí na plošku páru ukončí, Backspace vrátí roh, Esc ukončí.",
+ "A pair starts on a pad or a track end of a net of a differential pair: two nets of one name ending in P and N, + and -, or DP and DM.": "Pár začíná na plošce nebo konci spoje sítě diferenciálního páru: dvě sítě stejného jména s koncovkou P a N, + a -, nebo DP a DM.",
+ "The two tracks cannot turn like this here: the corner is too sharp or the piece before it too short.": "Dva spoje tu takto zatočit nemohou: roh je příliš ostrý nebo úsek před ním příliš krátký."
 }

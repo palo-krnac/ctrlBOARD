@@ -952,5 +952,9 @@
  "Between two planes: dielectric to the nearer one": "Tra due piani: dielettrico fino al più vicino",
  "From the layer": "Dal layer",
  "To the layer": "Fino al layer",
- "Track: click a pad, a via or the end of a track to start. V places a via, Shift+V one only to the next layer, Esc ends.": "Pista: fare clic su una piazzola, un via o l'estremità di una pista per iniziare. V posa un via, Maiusc+V uno solo fino al layer successivo, Esc termina."
+ "Track: click a pad, a via or the end of a track to start. V places a via, Shift+V one only to the next layer, Esc ends.": "Pista: fare clic su una piazzola, un via o l'estremità di una pista per iniziare. V posa un via, Maiusc+V uno solo fino al layer successivo, Esc termina.",
+ "Route a Differential Pair": "Traccia una coppia differenziale",
+ "Differential pair: click a pad or a track end of one of its two nets, then each corner of the way; both tracks are laid side by side. A click on a pad of the pair ends, Backspace takes a corner back, Esc ends.": "Coppia differenziale: fare clic su una piazzola o sull'estremità di una pista di una delle sue due net, poi su ogni angolo del percorso; le due piste vengono posate fianco a fianco. Un clic su una piazzola della coppia termina, Backspace annulla un angolo, Esc termina.",
+ "A pair starts on a pad or a track end of a net of a differential pair: two nets of one name ending in P and N, + and -, or DP and DM.": "Una coppia inizia su una piazzola o sull'estremità di una pista di una net di una coppia differenziale: due net con lo stesso nome che terminano in P e N, + e -, oppure DP e DM.",
+ "The two tracks cannot turn like this here: the corner is too sharp or the piece before it too short.": "Le due piste non possono girare così qui: l'angolo è troppo stretto o il tratto precedente troppo corto."
 }
