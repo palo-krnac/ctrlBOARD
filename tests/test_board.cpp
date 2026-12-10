@@ -731,6 +731,64 @@ TEST_CASE("A dimension on a layer follows the footprint and the outline corner i
     REQUIRE(number(second) == "30.41");  // hypot(30, 5)
 }
 
+TEST_CASE("A dimension holds on to a corner of a cutout and keeps it when the ring gets another corner") {
+    Board board;
+    board.setRectangularOutline(fromMm(30), fromMm(20));
+    board.cutouts.push_back({{fromMm(10), fromMm(8)}, {fromMm(14), fromMm(8)}, {fromMm(14), fromMm(12)}, {fromMm(10), fromMm(12)}});
+    const DimensionEnd corner = dimensionEndAt(board, {fromMm(14), fromMm(8)});
+    REQUIRE(corner.cutout == 0);
+    REQUIRE(corner.outline == 1);
+    REQUIRE(corner.corners == 4);
+    REQUIRE(corner.held());
+    REQUIRE(dimensionEndAt(board, {0, 0}).cutout == -1);
+    REQUIRE(dimensionEndAt(board, {0, 0}).corners == 4);
+    // From the corner of the board to the corner of the cutout: 14 mm along, 8 up.
+    REQUIRE(addLayerDimension(board, {0, 0}, {fromMm(14), fromMm(8)}, fromMm(-3), DrawLayer::Drawings, false) == 8);
+    REQUIRE(board.layerDimensions.size() == 1);
+    const auto number = [&] {
+        for (const FootprintGraphic& drawing : board.drawings) {
+            if (drawing.kind == FootprintGraphic::Kind::Text) return drawing.text;
+        }
+        return std::string("none");
+    };
+    REQUIRE(number() == "16.12");
+    // The corner of the cutout moves: the dimension follows.
+    board.cutouts[0][1] = {fromMm(16), fromMm(8)};
+    REQUIRE(refreshLayerDimensions(board) == 1);
+    REQUIRE(number() == "17.89");  // hypot(16, 8)
+    // Kept in the file with its cutout.
+    Board loaded = ctrlboard::io::readBoard(ctrlboard::io::writeBoard(board));
+    REQUIRE(loaded.layerDimensions[0].b.cutout == 0);
+    REQUIRE(loaded.layerDimensions[0].b.outline == 1);
+    REQUIRE(loaded.layerDimensions[0].b.corners == 4);
+    REQUIRE(loaded.layerDimensions[0].a.corners == 4);
+    REQUIRE(refreshLayerDimensions(loaded) == 0);
+    // A corner put into the ring before it: the corner held on to has another number and is still followed.
+    board.cutouts[0].insert(board.cutouts[0].begin() + 1, Point{fromMm(12), fromMm(7)});
+    REQUIRE(refreshLayerDimensions(board) == 0);
+    REQUIRE(board.layerDimensions[0].b.outline == 2);
+    REQUIRE(board.layerDimensions[0].b.corners == 5);
+    board.cutouts[0][2] = {fromMm(18), fromMm(8)};
+    REQUIRE(refreshLayerDimensions(board) == 1);
+    REQUIRE(number() == "19.70");  // hypot(18, 8)
+    // The same with the outline of the board: a corner before the one held on to.
+    board.outline.insert(board.outline.begin(), Point{fromMm(-1), fromMm(5)});
+    REQUIRE(refreshLayerDimensions(board) == 0);
+    REQUIRE(board.layerDimensions[0].a.outline == 1);
+    REQUIRE(board.layerDimensions[0].a.held());
+    // The corner taken out of the ring: that end stays where it was, the other goes on following.
+    board.cutouts[0].erase(board.cutouts[0].begin() + 2);
+    refreshLayerDimensions(board);
+    REQUIRE(board.layerDimensions.size() == 1);
+    REQUIRE_FALSE(board.layerDimensions[0].b.held());
+    REQUIRE(board.layerDimensions[0].b.at == Point{fromMm(18), fromMm(8)});
+    REQUIRE(number() == "19.70");
+    // The cutout gone altogether leaves a dimension between a corner of the board and a free point.
+    board.cutouts.clear();
+    REQUIRE(refreshLayerDimensions(board) == 0);
+    REQUIRE(board.layerDimensions.size() == 1);
+}
+
 TEST_CASE("A panel of a board to be parted along V-cuts") {
     Board board;
     board.name = "small";
