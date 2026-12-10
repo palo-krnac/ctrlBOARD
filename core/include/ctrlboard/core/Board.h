@@ -264,6 +264,8 @@ struct Rules {
     Coord courtyardClearance = 0;         // room between the courtyards of two parts
     // By how much the two nets of a differential pair may differ in length; 0 = not checked.
     Coord diffPairSkew = fromMm(0.5);
+    // The gap the two tracks of a differential pair are to keep where they run side by side; 0 = not checked.
+    Coord diffPairGap = 0;
     // Vias are covered by the solder mask (tented). When false, the mask is opened over every via.
     bool viasCovered = true;
     // The opening in the solder mask is larger than the pad by this much on every side; the opening

@@ -91,4 +91,42 @@ LengthGroupState lengthGroupState(const Board& board, const Board::LengthGroup& 
     return state;
 }
 
+DiffPairCoupling diffPairCoupling(const Board& board, const DiffPair& pair, Coord gap) {
+    DiffPairCoupling result;
+    if (gap <= 0) return result;
+    const double wanted = static_cast<double>(gap), allowed = std::max(10'000.0, wanted / 10), reach = 3 * wanted;
+    double furthest = 0;
+    for (const Track& p : board.tracks) {
+        if (p.net != pair.positive || p.teardrop) continue;
+        const double px = static_cast<double>(p.b.x - p.a.x), py = static_cast<double>(p.b.y - p.a.y), length = std::hypot(px, py);
+        if (length <= 0) continue;
+        const double ux = px / length, uy = py / length;
+        for (const Track& n : board.tracks) {
+            if (n.net != pair.negative || n.teardrop || n.layer != p.layer) continue;
+            const double nx = static_cast<double>(n.b.x - n.a.x), ny = static_cast<double>(n.b.y - n.a.y), other = std::hypot(nx, ny);
+            if (other <= 0 || std::abs(ux * ny - uy * nx) / other > 0.02) continue;  // not parallel
+            // The stretch of p that has n beside it: n laid along p.
+            const double a = (static_cast<double>(n.a.x - p.a.x) * ux + static_cast<double>(n.a.y - p.a.y) * uy);
+            const double b = (static_cast<double>(n.b.x - p.a.x) * ux + static_cast<double>(n.b.y - p.a.y) * uy);
+            const double from = std::max(0.0, std::min(a, b)), to = std::min(length, std::max(a, b));
+            if (to - from < 1'000) continue;
+            // How far n lies to the side of p, copper to copper.
+            const double across = std::abs(static_cast<double>(n.a.x - p.a.x) * -uy + static_cast<double>(n.a.y - p.a.y) * ux);
+            const double between = across - static_cast<double>(p.width + n.width) / 2;
+            if (between > reach) continue;  // they only pass each other at a distance
+            result.coupled += to - from;
+            if (std::abs(between - wanted) > allowed) {
+                result.off += to - from;
+                if (std::abs(between - wanted) > furthest) {
+                    furthest = std::abs(between - wanted);
+                    result.worst = between;
+                    const double middle = (from + to) / 2;
+                    result.at = {p.a.x + static_cast<Coord>(std::llround(ux * middle)), p.a.y + static_cast<Coord>(std::llround(uy * middle))};
+                }
+            }
+        }
+    }
+    return result;
+}
+
 }  // namespace ctrlboard::core

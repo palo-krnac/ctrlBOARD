@@ -1003,5 +1003,7 @@
  "drawing": "kresba",
  "%1 footprints are a group now, with %2 tracks and vias between them.": "%1 púzdier je teraz skupina, s %2 spojmi a prekovmi medzi nimi.",
  "the longest of them": "najdlhšia z nich",
- "Length to bring them to": "Dĺžka, na ktorú sa zrovnajú"
+ "Length to bring them to": "Dĺžka, na ktorú sa zrovnajú",
+ "The two tracks of a differential pair do not keep their gap": "Dva spoje diferenciálneho páru nedržia svoju medzeru",
+ "Differential pair: gap between its tracks (0 = not checked)": "Diferenciálny pár: medzera medzi jeho spojmi (0 = nekontroluje sa)"
 }

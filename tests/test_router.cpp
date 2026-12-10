@@ -406,6 +406,74 @@ TEST_CASE("A group of nets is brought to one length") {
     CHECK(std::abs(netLength(board, a) - 44e6) < 10);
 }
 
+TEST_CASE("The two tracks of a differential pair keep the gap the rules ask for") {
+    Board board;
+    board.setRectangularOutline(fromMm(60), fromMm(30));
+    const int plus = board.addNet("USB_DP"), minus = board.addNet("USB_DM");
+    board.tracks.push_back({plus, 0, {fromMm(10), fromMm(10)}, {fromMm(40), fromMm(10)}, fromMm(0.2)});
+    board.tracks.push_back({minus, 0, {fromMm(10), fromMm(10.4)}, {fromMm(40), fromMm(10.4)}, fromMm(0.2)});  // 0.2 mm of gap
+    const std::vector<DiffPair> pairs = findDiffPairs(board);
+    REQUIRE(pairs.size() == 1);
+    const auto off = [](const Board& which) {
+        int count = 0;
+        for (const drc::Violation& violation : drc::check(which).violations) count += violation.type == "diff_pair_gap";
+        return count;
+    };
+    REQUIRE(off(board) == 0);  // no gap asked for
+    board.rules.diffPairGap = fromMm(0.2);
+    DiffPairCoupling coupling = diffPairCoupling(board, pairs[0], board.rules.diffPairGap);
+    REQUIRE(coupling.coupled == 30e6);
+    REQUIRE(coupling.off == 0);
+    REQUIRE(off(board) == 0);
+    // Within a tenth of the gap it is fine; further it is not.
+    board.tracks[1].a.y = board.tracks[1].b.y = fromMm(10.415);
+    REQUIRE(off(board) == 0);
+    board.tracks[1].a.y = board.tracks[1].b.y = fromMm(10.5);  // 0.3 mm of gap
+    coupling = diffPairCoupling(board, pairs[0], board.rules.diffPairGap);
+    REQUIRE(coupling.off == 30e6);
+    REQUIRE(std::abs(coupling.worst - 0.3e6) < 2);
+    REQUIRE(coupling.at == Point{fromMm(25), fromMm(10)});
+    const drc::Report report = drc::check(board);
+    REQUIRE(off(board) == 1);
+    for (const drc::Violation& violation : report.violations) {
+        if (violation.type != "diff_pair_gap") continue;
+        REQUIRE(violation.severity == Severity::Warning);
+        REQUIRE(violation.message.find("USB") != std::string::npos);
+        REQUIRE(std::abs(violation.actualMm - 0.3) < 1e-6);
+        REQUIRE(violation.requiredMm == 0.2);
+    }
+    // Only a part of the way is off: the second half lies as asked.
+    board.tracks[1].b.x = fromMm(25);
+    board.tracks.push_back({minus, 0, {fromMm(25), fromMm(10.4)}, {fromMm(40), fromMm(10.4)}, fromMm(0.2)});
+    coupling = diffPairCoupling(board, pairs[0], board.rules.diffPairGap);
+    REQUIRE(coupling.coupled == 30e6);
+    REQUIRE(coupling.off == 15e6);
+    REQUIRE(off(board) == 1);
+    // Far apart, across each other or on another layer the two do not run as a pair there: nothing to hold.
+    Board apart = board;
+    apart.tracks.resize(1);
+    apart.tracks.push_back({minus, 0, {fromMm(10), fromMm(15)}, {fromMm(40), fromMm(15)}, fromMm(0.2)});
+    REQUIRE(diffPairCoupling(apart, pairs[0], apart.rules.diffPairGap).coupled == 0);
+    REQUIRE(off(apart) == 0);
+    apart.tracks[1] = {minus, 0, {fromMm(20), fromMm(10.6)}, {fromMm(20), fromMm(20)}, fromMm(0.2)};
+    REQUIRE(off(apart) == 0);
+    apart.tracks[1] = {minus, 1, {fromMm(10), fromMm(10.5)}, {fromMm(40), fromMm(10.5)}, fromMm(0.2)};
+    REQUIRE(off(apart) == 0);
+    // Slanted at 45 degrees the gap is measured across the tracks.
+    Board slanted;
+    slanted.setRectangularOutline(fromMm(60), fromMm(60));
+    const int sp = slanted.addNet("CLK_P"), sn = slanted.addNet("CLK_N");
+    slanted.rules.diffPairGap = fromMm(0.2);
+    slanted.tracks.push_back({sp, 0, {fromMm(10), fromMm(10)}, {fromMm(30), fromMm(30)}, fromMm(0.2)});
+    const Coord step = static_cast<Coord>(std::llround(0.4e6 / std::sqrt(2.0)));  // 0.4 mm across
+    slanted.tracks.push_back({sn, 0, {fromMm(10) + step, fromMm(10) - step}, {fromMm(30) + step, fromMm(30) - step}, fromMm(0.2)});
+    REQUIRE(off(slanted) == 0);
+    REQUIRE(diffPairCoupling(slanted, findDiffPairs(slanted)[0], slanted.rules.diffPairGap).coupled > 28e6);
+    // The rule is kept in the file.
+    REQUIRE(io::readBoard(io::writeBoard(board)).rules.diffPairGap == fromMm(0.2));
+    REQUIRE(io::writeBoard(Board{}).find("diff_pair_gap") == std::string::npos);
+}
+
 TEST_CASE("What one track cannot hold is folded into several tracks of the net") {
     Board board;
     board.setRectangularOutline(fromMm(80), fromMm(60));

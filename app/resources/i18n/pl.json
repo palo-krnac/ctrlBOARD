@@ -933,5 +933,7 @@
  "drawing": "rysunek",
  "%1 footprints are a group now, with %2 tracks and vias between them.": "%1 obudów tworzy teraz grupę, z %2 ścieżkami i przelotkami między nimi.",
  "the longest of them": "najdłuższa z nich",
- "Length to bring them to": "Długość, do której są wyrównywane"
+ "Length to bring them to": "Długość, do której są wyrównywane",
+ "The two tracks of a differential pair do not keep their gap": "Dwie ścieżki pary różnicowej nie trzymają swojego odstępu",
+ "Differential pair: gap between its tracks (0 = not checked)": "Para różnicowa: odstęp między jej ścieżkami (0 = nie sprawdza się)"
 }
