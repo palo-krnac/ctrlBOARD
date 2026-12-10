@@ -910,5 +910,9 @@
  "%1 cannot name a set: no spaces and none of { } [ ].": "%1 не може бути іменем групи: без пробілів і без знаків { } [ ].",
  "The set %1 has no signals.": "Група %1 не має сигналів.",
  "The set %1 is there twice.": "Група %1 є двічі.",
- "Two texts on the silkscreen are printed over each other": "Два тексти на шовкографії надруковані один поверх одного"
+ "Two texts on the silkscreen are printed over each other": "Два тексти на шовкографії надруковані один поверх одного",
+ "Cursor": "Курсор",
+ "Pointer Only": "Лише вказівник",
+ "Small Cross": "Малий хрестик",
+ "Cross over the Whole Window": "Хрест на все вікно"
 }

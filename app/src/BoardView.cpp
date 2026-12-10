@@ -239,7 +239,7 @@ void BoardView::setTool(Tool tool) {
     m_keepoutCorners.clear();
     m_drawPoints.clear();
     m_dimensionStarted = false;
-    setCursor(tool == Tool::Select ? Qt::ArrowCursor : Qt::CrossCursor);
+    cursorStyleChanged();
     emit toolChanged();
     emit hint(tool == Tool::Route       ? tr("Track: click a pad, a via or the end of a track to start. V places a via, Esc ends.")
               : tool == Tool::Keepout && m_areaKind == AreaKind::Cutout ? tr("Cutout: click each corner of the hole in the board; a double-click or Enter closes it, Backspace takes a corner back, Esc ends.")
@@ -836,8 +836,9 @@ void BoardView::mouseMoveEvent(QMouseEvent* event) {
     }
     m_cursor = toBoard(event->position());
     emit cursorMoved(toMm(m_cursor.x), toMm(m_cursor.y));
-    if (m_tool == Tool::Keepout && !m_keepoutCorners.empty()) {
-        update();
+    m_cursorInside = true;
+    if ((m_tool == Tool::Keepout && !m_keepoutCorners.empty()) || Appearance::cursor() != Appearance::Cursor::Pointer) {
+        update();  // the drawn cross follows the mouse
     }
     if (m_panning) {
         const QPoint delta = event->pos() - m_panFrom;
@@ -1816,6 +1817,22 @@ void BoardView::paintEvent(QPaintEvent*) {
         painter.setBrush(QColor(255, 255, 255, 30));
         painter.drawRect(QRect(m_bandFrom, m_bandTo).normalized());
     }
+    // The cross of the cursor, where the next click lands on the grid.
+    if (m_cursorInside) {
+        Appearance::paintCursor(painter, toScreen(snapped(m_cursor)), rect(), canvas);
+    }
+}
+
+void BoardView::leaveEvent(QEvent* event) {
+    m_cursorInside = false;
+    if (Appearance::cursor() != Appearance::Cursor::Pointer) update();
+    QWidget::leaveEvent(event);
+}
+
+void BoardView::cursorStyleChanged() {
+    // A drawn cross shows where a tool lands; without one the cross of the system does.
+    setCursor(m_tool == Tool::Select || Appearance::cursor() != Appearance::Cursor::Pointer ? Qt::ArrowCursor : Qt::CrossCursor);
+    update();
 }
 
 // ---- the 3D view ----------------------------------------------------------------
