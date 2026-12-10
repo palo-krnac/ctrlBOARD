@@ -1034,7 +1034,36 @@ void MainWindow::buildActions() {
         auto* amplitude = lengthBox(1.5, 0.2, 50);
         auto* cut = new QCheckBox(tr("Corners at 45°"), &dialog);
         cut->setChecked(true);
+        // Groups kept with the board: one is picked to tune it again, or the nets typed are kept under a name.
+        auto* groups = new QComboBox(&dialog);
+        groups->setObjectName(QStringLiteral("group"));
+        groups->addItem(tr("(not kept)"));
+        for (const core::Board::LengthGroup& group : m_session.board.lengthGroups) groups->addItem(QString::fromStdString(group.name));
+        auto* keepAs = new QLineEdit(&dialog);
+        keepAs->setObjectName(QStringLiteral("keepAs"));
+        keepAs->setPlaceholderText(tr("a name keeps the group with the board; the rule check then watches it"));
+        auto* removeGroup = new QPushButton(tr("Remove the Group"), &dialog);
+        removeGroup->setObjectName(QStringLiteral("removeGroup"));
+        removeGroup->setEnabled(false);
+        bool removed = false;
+        connect(groups, &QComboBox::currentIndexChanged, &dialog, [&, this](int index) {
+            removeGroup->setEnabled(index > 0);
+            if (index <= 0 || index > static_cast<int>(m_session.board.lengthGroups.size())) return;
+            const core::Board::LengthGroup& group = m_session.board.lengthGroups[static_cast<std::size_t>(index - 1)];
+            QStringList patterns;
+            for (const std::string& net : group.nets) patterns << QString::fromStdString(net);
+            names->setText(patterns.join(QStringLiteral(", ")));
+            tolerance->setValue(toMm(group.tolerance));
+            keepAs->setText(QString::fromStdString(group.name));
+        });
+        connect(removeGroup, &QPushButton::clicked, &dialog, [&] {
+            removed = true;
+            dialog.accept();
+        });
+        form->addRow(tr("Length group"), groups);
         form->addRow(tr("Nets"), names);
+        form->addRow(tr("Keep as the group"), keepAs);
+        form->addRow(removeGroup);
         form->addRow(tr("Left alone when this near"), tolerance);
         form->addRow(tr("Greatest height of a bump"), amplitude);
         form->addRow(cut);
@@ -1044,6 +1073,16 @@ void MainWindow::buildActions() {
         connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
         connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
         if (dialog.exec() != QDialog::Accepted) return;
+        if (removed) {
+            const int index = m_session.board.findLengthGroup(groups->currentText().toStdString());
+            if (index >= 0) {
+                m_session.checkpoint();
+                m_session.board.lengthGroups.erase(m_session.board.lengthGroups.begin() + index);
+                m_session.notify();
+                statusBar()->showMessage(tr("The length group %1 is removed; its tracks stay as they are.").arg(groups->currentText()), 8000);
+            }
+            return;
+        }
         std::vector<int> nets;
         const QStringList patterns = names->text().split(QRegularExpression(QStringLiteral("[,;\\s]+")), Qt::SkipEmptyParts);
         for (std::size_t net = 1; net < m_session.board.nets.size(); ++net) {
@@ -1059,8 +1098,25 @@ void MainWindow::buildActions() {
             return;
         }
         core::Board changed = m_session.board;
-        const route::MatchResult matched = route::matchLengths(changed, nets, fromMm(tolerance->value()), 0, fromMm(amplitude->value()), cut->isChecked());
-        if (matched.tuned > 0) {
+        // Kept under a name: the nets as they were typed (a pattern takes in nets that come later) and the tolerance.
+        const std::string keptAs = keepAs->text().trimmed().toStdString();
+        core::Coord target = 0;
+        if (!keptAs.empty()) {
+            core::Board::LengthGroup group;
+            group.name = keptAs;
+            for (const QString& pattern : patterns) group.nets.push_back(pattern.toStdString());
+            group.tolerance = fromMm(tolerance->value());
+            const int index = changed.findLengthGroup(keptAs);
+            if (index >= 0) {
+                group.target = changed.lengthGroups[static_cast<std::size_t>(index)].target;  // a target set through MCP stays
+                changed.lengthGroups[static_cast<std::size_t>(index)] = group;
+            } else {
+                changed.lengthGroups.push_back(group);
+            }
+            target = group.target;
+        }
+        const route::MatchResult matched = route::matchLengths(changed, nets, fromMm(tolerance->value()), target, fromMm(amplitude->value()), cut->isChecked());
+        if (matched.tuned > 0 || !keptAs.empty()) {
             m_session.checkpoint();
             m_session.board = changed;
             m_session.notify();

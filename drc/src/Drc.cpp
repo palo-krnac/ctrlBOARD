@@ -288,6 +288,7 @@ const std::vector<CheckType>& checkTypes() {
         {"keepout", "A track or via is in an area where copper is not allowed", Severity::Error},
         {"keepout_part", "A part stands in an area where parts are not allowed", Severity::Error},
         {"diff_pair_skew", "The two nets of a differential pair differ too much in length", Severity::Warning},
+        {"length_group", "A net of a length group is not as long as the group asks", Severity::Warning},
         {"mask_bridge", "The strip of solder mask between two pads is thinner than the maker can leave", Severity::Warning},
         {"missing_mpn", "A part that is placed has no manufacturer part number (field mpn)", Severity::Ignore},
         {"missing_manufacturer", "A part that is placed names no manufacturer (field manufacturer)", Severity::Ignore},
@@ -552,6 +553,25 @@ Report check(const core::Board& board) {
                     " is " + mm(minus) + "; they differ by " + mm(skew) + ", rule is " + mm(static_cast<double>(rules.diffPairSkew)),
                     at, -1, skew / 1e6, static_cast<double>(rules.diffPairSkew) / 1e6);
             }
+        }
+    }
+
+    // Length groups: every routed net of a group as long as the group asks, within its tolerance.
+    for (const core::Board::LengthGroup& group : board.lengthGroups) {
+        const core::LengthGroupState state = core::lengthGroupState(board, group);
+        for (const core::LengthGroupState::Net& net : state.nets) {
+            if (net.fits) continue;
+            Point at{};
+            for (const core::Track& track : board.tracks) {
+                if (track.net == net.net) {
+                    at = {(track.a.x + track.b.x) / 2, (track.a.y + track.b.y) / 2};
+                    break;
+                }
+            }
+            const double off = std::abs(net.length - state.reference);
+            add("length_group", "the group " + group.name + ": " + board.nets[static_cast<std::size_t>(net.net)].name + " is " + mm(net.length) + ", the group asks for " +
+                mm(state.reference) + (group.target > 0 ? "" : " (its longest net)") + "; it is " + mm(off) + " off, the group allows " + mm(static_cast<double>(group.tolerance)),
+                at, -1, off / 1e6, static_cast<double>(group.tolerance) / 1e6);
         }
     }
 

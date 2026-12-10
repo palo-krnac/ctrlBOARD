@@ -532,7 +532,7 @@ TEST_CASE("Parts in each other's room, silkscreen over pads and loose track ends
     REQUIRE(count(report, "dangling_track") == 1);
     board.tracks[0].b = {fromMm(9.2), fromMm(7)};
     REQUIRE(count(drc::check(board), "dangling_track") == 0);
-    REQUIRE(drc::checkTypes().size() == 28);
+    REQUIRE(drc::checkTypes().size() == 29);
 }
 
 TEST_CASE("A pad beside a hole of its own footprint is the footprint's matter") {

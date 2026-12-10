@@ -45,6 +45,7 @@
 #include <QtTest>
 
 #include "Appearance.h"
+#include "ctrlboard/core/Length.h"
 #include "BoardSetup.h"
 #include "BoardView.h"
 #include "FrameEditor.h"
@@ -388,6 +389,68 @@ private slots:
         view.deleteSelected();
         QVERIFY(session.board.cutouts.empty());
         QCOMPARE(session.board.ruleAreas.size(), std::size_t{1});
+    }
+
+    void aLengthGroupIsKeptPickedAndRemovedInTheWindowForMatchingLengths() {
+        MainWindow window;
+        Board fresh;
+        fresh.setRectangularOutline(fromMm(60), fromMm(30));
+        const int a = fresh.addNet("D0"), b = fresh.addNet("D1"), c = fresh.addNet("D2");
+        fresh.tracks.push_back({a, 0, {fromMm(10), fromMm(5)}, {fromMm(50), fromMm(5)}, fromMm(0.2)});
+        fresh.tracks.push_back({b, 0, {fromMm(10), fromMm(12)}, {fromMm(46), fromMm(12)}, fromMm(0.2)});
+        fresh.tracks.push_back({c, 0, {fromMm(10), fromMm(20)}, {fromMm(40), fromMm(20)}, fromMm(0.2)});
+        window.session().board = fresh;
+        window.session().notify();
+        window.resize(1300, 850);
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        Board& board = window.session().board;
+        QAction* action = window.findChild<QAction*>("cmd:Match Lengths of Nets...");
+        QVERIFY(action);
+        // Typed and kept under a name: the nets are tuned and the group stays with the board.
+        QTimer::singleShot(0, &window, [&] {
+            auto* dialog = window.findChild<QDialog*>("matchLengths");
+            QVERIFY(dialog);
+            QCOMPARE(dialog->findChild<QComboBox*>("group")->count(), 1);
+            QVERIFY(!dialog->findChild<QPushButton*>("removeGroup")->isEnabled());
+            dialog->findChild<QLineEdit*>("nets")->setText("D*");
+            dialog->findChild<QLineEdit*>("keepAs")->setText("DATA");
+            dialog->accept();
+        });
+        action->trigger();
+        QCOMPARE(board.lengthGroups.size(), std::size_t{1});
+        QCOMPARE(board.lengthGroups[0].name, std::string("DATA"));
+        QCOMPARE(board.lengthGroups[0].nets, std::vector<std::string>{"D*"});
+        QVERIFY(std::abs(ctrlboard::core::netLength(board, c) - 40e6) < 10);
+        QCOMPARE(ctrlboard::core::lengthGroupState(board, board.lengthGroups[0]).off, 0);
+        // One step back takes both the bumps and the group away.
+        QVERIFY(window.session().undo());
+        QVERIFY(window.session().board.lengthGroups.empty());
+        QVERIFY(window.session().redo());
+        // Picked from the list it fills the window in; removed, its tracks stay.
+        const std::size_t tracks = board.tracks.size();
+        QTimer::singleShot(0, &window, [&] {
+            auto* dialog = window.findChild<QDialog*>("matchLengths");
+            auto* groups = dialog->findChild<QComboBox*>("group");
+            QCOMPARE(groups->count(), 2);
+            groups->setCurrentIndex(1);
+            QCOMPARE(dialog->findChild<QLineEdit*>("nets")->text(), QString("D*"));
+            QCOMPARE(dialog->findChild<QLineEdit*>("keepAs")->text(), QString("DATA"));
+            auto* remove = dialog->findChild<QPushButton*>("removeGroup");
+            QVERIFY(remove->isEnabled());
+            remove->click();
+        });
+        action->trigger();
+        QVERIFY(board.lengthGroups.empty());
+        QCOMPARE(board.tracks.size(), tracks);
+        // Without a name nothing is kept, as before.
+        QTimer::singleShot(0, &window, [&] {
+            auto* dialog = window.findChild<QDialog*>("matchLengths");
+            dialog->findChild<QLineEdit*>("nets")->setText("D0, D1");
+            dialog->accept();
+        });
+        action->trigger();
+        QVERIFY(board.lengthGroups.empty());
     }
 
     void theCursorIsAPointerASmallCrossOrACrossOverTheWholeWindow() {

@@ -988,5 +988,12 @@
  "Mask opening larger than this pad by this much; empty = as the footprint or the board says": "O koľko je otvor v maske väčší než táto plôška; prázdne = podľa púzdra alebo dosky",
  "Paste opening smaller than this pad by this much; empty = as the footprint or the board says": "O koľko je otvor v paste menší než táto plôška; prázdne = podľa púzdra alebo dosky",
  "Polygon pads: the corners around the middle of the pad, as x y; x y; x y": "Plôšky mnohouholník: rohy okolo stredu plôšky, ako x y; x y; x y",
- "Up": "Hore"
+ "Up": "Hore",
+ "A net of a length group is not as long as the group asks": "Sieť dĺžkovej skupiny nemá dĺžku, akú skupina žiada",
+ "(not kept)": "(neuložená)",
+ "a name keeps the group with the board; the rule check then watches it": "meno uloží skupinu s doskou; kontrola pravidiel ju potom stráži",
+ "Remove the Group": "Odobrať skupinu",
+ "Length group": "Dĺžková skupina",
+ "Keep as the group": "Uložiť ako skupinu",
+ "The length group %1 is removed; its tracks stay as they are.": "Dĺžková skupina %1 je odobratá; jej spoje ostávajú, ako sú."
 }

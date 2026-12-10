@@ -347,6 +347,55 @@ TEST_CASE("Poured copper through the MCP tools") {
     REQUIRE(call(server, "undo")["zones"].size() == 1);
 }
 
+TEST_CASE("Length groups are kept, listed and tuned through the MCP tools") {
+    TempFolder folder;
+    using ctrlboard::core::fromMm;
+    ctrlboard::core::Board board;
+    board.setRectangularOutline(fromMm(60), fromMm(30));
+    const int a = board.addNet("D0"), b = board.addNet("D1"), c = board.addNet("D2");
+    board.tracks.push_back({a, 0, {fromMm(10), fromMm(5)}, {fromMm(50), fromMm(5)}, fromMm(0.2)});
+    board.tracks.push_back({b, 0, {fromMm(10), fromMm(12)}, {fromMm(46), fromMm(12)}, fromMm(0.2)});
+    board.tracks.push_back({c, 0, {fromMm(10), fromMm(20)}, {fromMm(40), fromMm(20)}, fromMm(0.2)});
+    ctrlboard::io::saveBoard(board, folder.file("bus.ctrlboard"));
+    Server server;
+    call(server, "board_open", {{"path", folder.file("bus.ctrlboard")}});
+    REQUIRE(call(server, "length_group_list")["groups"].empty());
+    callExpectingToolError(server, "length_group_set", {{"name", "DATA"}, {"nets", {"NOPE*"}}});
+    callExpectingToolError(server, "length_group_set", {{"name", "DATA"}});  // nothing to remove
+    const json made = call(server, "length_group_set", {{"name", "DATA"}, {"nets", {"D*"}}, {"tolerance", 0.2}});
+    REQUIRE(made["groups"] == 1);
+    REQUIRE(made["nets"] == 3);
+    const json listed = call(server, "length_group_list")["groups"][0];
+    REQUIRE(listed["name"] == "DATA");
+    REQUIRE(listed["held_to"] == 40.0);
+    REQUIRE(listed["off"] == 2);
+    REQUIRE(listed["tolerance"] == 0.2);
+    REQUIRE(listed["nets"].size() == 3);
+    REQUIRE(listed["nets"][2]["length"] == 30.0);
+    REQUIRE(listed["nets"][2]["fits"] == false);
+    // The rule check reports the two that are off.
+    int reported = 0;
+    const json found = call(server, "drc_check");
+    for (const json& violation : found["violations"]) reported += violation["type"] == "length_group";
+    REQUIRE(reported == 2);
+    // Tuned by the name of the group.
+    callExpectingToolError(server, "nets_match_length", {{"group", "CLOCKS"}});
+    callExpectingToolError(server, "nets_match_length", json::object());
+    const json tuned = call(server, "nets_match_length", {{"group", "DATA"}});
+    REQUIRE(tuned["tuned"] == 2);
+    REQUIRE(call(server, "length_group_list")["groups"][0]["off"] == 0);
+    // Replaced under the same name, kept with the file, removed with empty nets.
+    REQUIRE(call(server, "length_group_set", {{"name", "DATA"}, {"nets", {"D0", "D1"}}, {"target", 41}})["groups"] == 1);
+    call(server, "board_save", {{"path", folder.file("bus.ctrlboard")}});
+    Server other;
+    call(other, "board_open", {{"path", folder.file("bus.ctrlboard")}});
+    const json kept = call(other, "length_group_list")["groups"][0];
+    REQUIRE(kept["patterns"] == json::array({"D0", "D1"}));
+    REQUIRE(kept["target"] == 41.0);
+    REQUIRE(kept["off"] == 2);
+    REQUIRE(call(other, "length_group_set", {{"name", "DATA"}, {"nets", json::array()}})["groups"] == 0);
+}
+
 TEST_CASE("An arc is drawn through the MCP tools as one drawing") {
     Server server;
     call(server, "board_new", {{"name", "arcs"}, {"width", 30}, {"height", 20}});

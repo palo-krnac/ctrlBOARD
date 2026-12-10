@@ -4,6 +4,11 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ## Nevydané
 
+- Dĺžkové skupiny: skupina sietí, ktoré majú mať rovnakú dĺžku (dátové linky zbernice, hodiny a dáta), sa dá
+  uložiť s doskou pod menom – v okne Doska → Zrovnať dĺžky sietí (pole „Uložiť ako skupinu“) alebo cez MCP
+  `length_group_set`. Kontrola pravidiel potom hlási každú prepojenú sieť skupiny, ktorá je mimo tolerancie
+  (`length_group`, varovanie), a skupina sa dá znova zrovnať podľa mena (`nets_match_length` s `group`).
+  Siete sa pamätajú tak, ako boli napísané, takže vzor `DATA*` vezme aj siete pridané neskôr (R-05).
 - Balíky knižníc: keď sa pri sťahovaní súboru preruší spojenie, program si ho vypýta znova (až trikrát), než
   vzdá celý balík. Ukázalo sa to na balíku s mnohými súbormi. Pribudol balík „fabrika“ (knižnica Pavla Krnáča,
   CC BY 4.0) v zozname balíkov.

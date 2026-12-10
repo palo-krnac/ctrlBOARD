@@ -399,6 +399,17 @@ public:
     void addGroupedDrawings(std::vector<FootprintGraphic> made);
     // The dimensions on layers that hold on to a footprint or to the outline: see refreshLayerDimensions().
     std::vector<LayerDimension> layerDimensions;
+    // Nets that are to have one length: the lanes of a bus, a clock and its data. Kept with the
+    // board, checked by the rule check (length_group) and tuned again by name.
+    struct LengthGroup {
+        std::string name;
+        std::vector<std::string> nets;  // names of nets, or patterns such as "DATA*"
+        Coord tolerance = 100'000;      // nets this near to the length are fine
+        Coord target = 0;               // the length all should have; 0 = that of the longest
+    };
+    std::vector<LengthGroup> lengthGroups;
+    // Index of the group of this name, or -1.
+    int findLengthGroup(const std::string& groupName) const;
     Coord viaDiameterOf(int net) const;
     Coord viaDrillOf(int net) const;
 
