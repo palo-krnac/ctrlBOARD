@@ -951,5 +951,6 @@
  "In the middle": "Посередині",
  "Between two planes: dielectric to the nearer one": "Між двома площинами: діелектрик до ближчої",
  "From the layer": "Від шару",
- "To the layer": "До шару"
+ "To the layer": "До шару",
+ "Track: click a pad, a via or the end of a track to start. V places a via, Shift+V one only to the next layer, Esc ends.": "Доріжка: клацніть майданчик, перехідний отвір або кінець доріжки, щоб почати. V ставить перехідний отвір, Shift+V — лише до сусіднього шару, Esc завершує."
 }
