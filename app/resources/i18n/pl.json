@@ -875,5 +875,8 @@
  "Outline of %1 corners and %2 cut-outs taken from the drawing.": "Z rysunku przejęto obrys o %1 narożnikach i %2 wycięć.",
  "Left out: %1 pieces that close no shape, %2 things that are not read (splines, texts, blocks).": "Pominięto: %1 fragmentów, które nie zamykają kształtu, %2 elementów, które nie są odczytywane (splajny, teksty, bloki).",
  "Assembly variant shown in the schematic, on the board and in 3D": "Wariant montażu pokazywany na schemacie, płytce i w 3D",
- "No variant": "Bez wariantu"
+ "No variant": "Bez wariantu",
+ "Pins of the sheet": "Wyprowadzenia arkusza",
+ "Remove the Pin": "Usuń wyprowadzenie",
+ "A pin is added with the Sheet Pin tool. The wires that ended on a removed pin stay.": "Wyprowadzenie dodaje się narzędziem Wyprowadzenie arkusza. Przewody, które kończyły się na usuniętym wyprowadzeniu, zostają."
 }

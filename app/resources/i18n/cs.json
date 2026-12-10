@@ -875,5 +875,8 @@
  "Outline of %1 corners and %2 cut-outs taken from the drawing.": "Z výkresu převzat obrys s %1 rohy a %2 výřezy.",
  "Left out: %1 pieces that close no shape, %2 things that are not read (splines, texts, blocks).": "Vynecháno: %1 kusů, které neuzavírají žádný tvar, %2 věcí, které se nečtou (spliny, texty, bloky).",
  "Assembly variant shown in the schematic, on the board and in 3D": "Varianta osazení zobrazená ve schématu, na desce a ve 3D",
- "No variant": "Bez varianty"
+ "No variant": "Bez varianty",
+ "Pins of the sheet": "Vývody listu",
+ "Remove the Pin": "Odebrat vývod",
+ "A pin is added with the Sheet Pin tool. The wires that ended on a removed pin stay.": "Vývod se přidává nástrojem Vývod listu. Vodiče, které končily na odebraném vývodu, zůstanou."
 }

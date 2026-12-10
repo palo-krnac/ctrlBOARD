@@ -4,6 +4,8 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ## Nevydané
 
+- Rámček listu má okno vlastností (E): meno a zoznam vývodov, z ktorého sa dá vývod odobrať; odoberie sa aj
+  na rámčekoch, ktoré list opakujú. MCP `sch_sheet_pin_remove` (S-09).
 - Variant osadenia sa prepína rovno v hlavnej lište (zoznam je tam, len keď doska varianty má); prepnutie je
   jeden krok späť (S-18).
 - Obrys dosky z výkresu DXF: Súbor → Importovať obrys z DXF (MCP `import_dxf`). Čiary, krivky s oblúkmi, oblúky
