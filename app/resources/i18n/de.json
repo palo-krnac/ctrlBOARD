@@ -918,5 +918,12 @@
  "Mask opening larger than this pad by this much; empty = as the footprint or the board says": "Um wie viel die Maskenöffnung größer ist als dieses Pad; leer = wie Footprint oder Platine vorgeben",
  "Paste opening smaller than this pad by this much; empty = as the footprint or the board says": "Um wie viel die Pastenöffnung kleiner ist als dieses Pad; leer = wie Footprint oder Platine vorgeben",
  "Polygon pads: the corners around the middle of the pad, as x y; x y; x y": "Polygon-Pads: die Ecken um die Padmitte, als x y; x y; x y",
- "Up": "Hoch"
+ "Up": "Hoch",
+ "A net of a length group is not as long as the group asks": "Ein Netz einer Längengruppe ist nicht so lang, wie die Gruppe verlangt",
+ "(not kept)": "(nicht gespeichert)",
+ "a name keeps the group with the board; the rule check then watches it": "ein Name speichert die Gruppe mit der Platine; die Regelprüfung überwacht sie dann",
+ "Remove the Group": "Gruppe entfernen",
+ "Length group": "Längengruppe",
+ "Keep as the group": "Als Gruppe speichern",
+ "The length group %1 is removed; its tracks stay as they are.": "Die Längengruppe %1 ist entfernt; ihre Leiterbahnen bleiben, wie sie sind."
 }

@@ -918,5 +918,12 @@
  "Mask opening larger than this pad by this much; empty = as the footprint or the board says": "O ile otwór w masce jest większy od tego pola; puste = jak w obudowie lub płytce",
  "Paste opening smaller than this pad by this much; empty = as the footprint or the board says": "O ile otwór w paście jest mniejszy od tego pola; puste = jak w obudowie lub płytce",
  "Polygon pads: the corners around the middle of the pad, as x y; x y; x y": "Pola wielokątne: narożniki wokół środka pola, jako x y; x y; x y",
- "Up": "W górę"
+ "Up": "W górę",
+ "A net of a length group is not as long as the group asks": "Sieć grupy długości nie ma długości, jakiej wymaga grupa",
+ "(not kept)": "(niezapisana)",
+ "a name keeps the group with the board; the rule check then watches it": "nazwa zapisuje grupę z płytką; kontrola reguł będzie jej pilnować",
+ "Remove the Group": "Usuń grupę",
+ "Length group": "Grupa długości",
+ "Keep as the group": "Zapisz jako grupę",
+ "The length group %1 is removed; its tracks stay as they are.": "Grupa długości %1 została usunięta; jej ścieżki zostają bez zmian."
 }

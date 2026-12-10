@@ -924,6 +924,11 @@ std::string writeBoard(const Board& board) {
         j["layer_dimensions"].push_back({{"group", dimension.group}, {"offset", dimension.offset}, {"size", dimension.textSize},
                                          {"a", end(dimension.a)}, {"b", end(dimension.b)}});
     }
+    for (const Board::LengthGroup& group : board.lengthGroups) {
+        json entry = {{"name", group.name}, {"nets", group.nets}, {"tolerance", group.tolerance}};
+        if (group.target > 0) entry["target"] = group.target;
+        j["length_groups"].push_back(entry);
+    }
     if (board.teardrops) j["teardrops"] = true;
     if (!board.variants.empty()) {
         j["variants"] = json::array();
@@ -1143,6 +1148,17 @@ Board readBoard(const std::string& text) {
                 }
             }
             if (dimension.group > 0 && dimension.textSize > 0) board.layerDimensions.push_back(dimension);
+        }
+        for (const json& entry : j.value("length_groups", json::array())) {
+            if (!entry.is_object() || !entry.value("name", json()).is_string() || !entry.value("nets", json()).is_array()) continue;
+            Board::LengthGroup group;
+            group.name = entry["name"].get<std::string>();
+            for (const json& net : entry["nets"]) {
+                if (net.is_string() && !net.get<std::string>().empty()) group.nets.push_back(net.get<std::string>());
+            }
+            if (entry.value("tolerance", json(0)).is_number_integer()) group.tolerance = std::max<Coord>(0, entry.value("tolerance", group.tolerance));
+            if (entry.value("target", json(0)).is_number_integer()) group.target = std::max<Coord>(0, entry.value("target", Coord{0}));
+            if (!group.name.empty() && !group.nets.empty() && board.findLengthGroup(group.name) < 0) board.lengthGroups.push_back(group);
         }
         board.teardrops = j.value("teardrops", false);
         board.shownVariant = j.value("shown_variant", std::string());
