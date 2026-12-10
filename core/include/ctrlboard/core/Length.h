@@ -49,4 +49,18 @@ struct DiffPairCoupling {
 };
 DiffPairCoupling diffPairCoupling(const Board& board, const DiffPair& pair, Coord gap);
 
+// The two tracks of a pair from the line between them: each goes `distance` to a side of `centre`,
+// `left` on the left seen along it, and turns where the centre line turns, so the two stay side by
+// side round every corner. Points of the centre line that repeat or lie on a straight run are left
+// out. Throws std::invalid_argument when the line has fewer than two different points, turns back
+// on itself, or has a piece too short for the inner track to get round its corners.
+struct PairPaths {
+    std::vector<Point> left, right;
+};
+PairPaths offsetPair(const std::vector<Point>& centre, Coord distance);
+// Lays both tracks of a pair along a centre line on a layer: `gap` between their edges, each
+// `width` wide, the positive one on the left seen along the line (or on the right). Returns how
+// many tracks were added. Throws as offsetPair, and for a gap or width that is not positive.
+int routePairAlong(Board& board, const DiffPair& pair, const std::vector<Point>& centre, int layer, Coord gap, Coord width, bool positiveLeft = true);
+
 }  // namespace ctrlboard::core
