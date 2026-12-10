@@ -6,6 +6,7 @@
 #include <cctype>
 
 #include <cmath>
+#include <stdexcept>
 #include <cstdio>
 
 namespace ctrlboard::core {
@@ -641,6 +642,103 @@ std::string graphicText(const Footprint& footprint, const FootprintGraphic& grap
         return footprint.value.empty() ? footprint.name : footprint.value;
     }
     return graphic.text;
+}
+
+std::vector<Board::StackLayer> defaultStackup(int copperLayers, Coord thickness) {
+    const int coppers = std::max(1, copperLayers);
+    const Coord foil = 35'000;
+    std::vector<Board::StackLayer> stack;
+    const int between = coppers - 1;
+    // What is left for the dielectrics; never less than 50 um each.
+    const Coord rest = std::max<Coord>(thickness - coppers * foil, between * Coord{50'000});
+    const bool prepregs = coppers >= 4 && rest > 2 * Coord{200'000} + (between - 2) * Coord{50'000};
+    const Coord prepreg = 200'000;
+    for (int layer = 0; layer < coppers; ++layer) {
+        const std::string name = layer == 0 ? "F.Cu" : layer == coppers - 1 ? "B.Cu" : "In" + std::to_string(layer) + ".Cu";
+        stack.push_back({true, name, foil, 0});
+        if (coppers == 1) {
+            // One layer of copper lies on its base.
+            stack.push_back({false, "core", std::max<Coord>(thickness - foil, 50'000), 4.5});
+            break;
+        }
+        if (layer == between) break;
+        const bool outer = layer == 0 || layer == between - 1;
+        Coord height;
+        if (prepregs && outer) {
+            height = prepreg;
+        } else {
+            const int cores = prepregs ? between - 2 : between;
+            const Coord forCores = prepregs ? rest - 2 * prepreg : rest;
+            const int index = prepregs ? layer - 1 : layer;
+            // The last core takes what rounding left, so the layers add up exactly.
+            height = index == cores - 1 ? forCores - (forCores / cores) * (cores - 1) : forCores / cores;
+        }
+        stack.push_back({false, prepregs && outer ? "prepreg" : "core", height, 4.5});
+    }
+    return stack;
+}
+
+std::string stackupProblem(const std::vector<Board::StackLayer>& stack, int copperLayers) {
+    if (stack.empty()) return "the build has no layers";
+    if (copperLayers == 1) {
+        // A board of one layer: its copper and the base it lies on.
+        if (stack.size() != 2 || !stack[0].copper || stack[1].copper) return "a board of one layer is its copper and then its base";
+        if (stack[0].thickness <= 0 || stack[1].thickness <= 0) return "every layer needs a thickness";
+        if (stack[1].epsilon < 1) return "every dielectric needs a permittivity of 1 at least";
+        return {};
+    }
+    int coppers = 0;
+    for (std::size_t i = 0; i < stack.size(); ++i) {
+        const Board::StackLayer& layer = stack[i];
+        if (layer.copper != (i % 2 == 0)) return "copper and dielectric must take turns, with copper on both faces";
+        if (layer.thickness <= 0) return "every layer needs a thickness";
+        if (!layer.copper && layer.epsilon < 1) return "every dielectric needs a permittivity of 1 at least";
+        coppers += layer.copper ? 1 : 0;
+    }
+    if (!stack.back().copper) return "copper and dielectric must take turns, with copper on both faces";
+    if (coppers != copperLayers) return "the build has " + std::to_string(coppers) + " copper layers, the board has " + std::to_string(copperLayers);
+    return {};
+}
+
+std::vector<Board::StackLayer> stackupOf(const Board& board) {
+    if (!board.stackup.empty() && stackupProblem(board.stackup, board.copperLayers).empty()) return board.stackup;
+    return defaultStackup(board.copperLayers, board.thickness);
+}
+
+void setStackup(Board& board, const std::vector<Board::StackLayer>& stack) {
+    if (stack.empty()) {
+        board.stackup.clear();
+        return;
+    }
+    const std::string problem = stackupProblem(stack, board.copperLayers);
+    if (!problem.empty()) throw std::invalid_argument(problem);
+    board.stackup = stack;
+    Coord whole = 0;
+    for (const Board::StackLayer& layer : stack) whole += layer.thickness;
+    board.thickness = whole;
+}
+
+TrackSurround trackSurround(const Board& board, int copperLayer) {
+    TrackSurround around;
+    const std::vector<Board::StackLayer> stack = stackupOf(board);
+    const int coppers = static_cast<int>((stack.size() + 1) / 2);
+    if (copperLayer < 0 || copperLayer >= coppers) return around;
+    const std::size_t at = static_cast<std::size_t>(copperLayer) * 2;
+    around.copper = stack[at].thickness;
+    if (coppers == 1) return around;
+    if (copperLayer == 0 || copperLayer == coppers - 1) {
+        const Board::StackLayer& under = stack[copperLayer == 0 ? at + 1 : at - 1];
+        around.height = under.thickness;
+        around.epsilon = under.epsilon;
+        return around;
+    }
+    const Board::StackLayer& above = stack[at - 1];
+    const Board::StackLayer& below = stack[at + 1];
+    around.stripline = true;
+    around.height = above.thickness + stack[at].thickness + below.thickness;
+    around.epsilon = (above.epsilon * static_cast<double>(above.thickness) + below.epsilon * static_cast<double>(below.thickness)) /
+                     static_cast<double>(above.thickness + below.thickness);
+    return around;
 }
 
 std::vector<Point> graphicPath(const FootprintGraphic& graphic) {

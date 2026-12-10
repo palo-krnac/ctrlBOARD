@@ -1208,6 +1208,21 @@ void MainWindow::buildActions() {
         auto* zOut = new QLabel(zPage);
         zOut->setObjectName(QStringLiteral("impedanceResult"));
         zOut->setTextInteractionFlags(Qt::TextSelectableByMouse);
+        // The values of a layer of this board, from its build in Board Setup.
+        auto* fromLayer = new QComboBox(zPage);
+        fromLayer->setObjectName(QStringLiteral("fromLayer"));
+        fromLayer->addItem(tr("Own values"));
+        for (int layer = 0; layer < m_session.board.copperLayers; ++layer) fromLayer->addItem(QString::fromStdString(m_session.board.layerName(layer)));
+        connect(fromLayer, &QComboBox::currentIndexChanged, dialog, [=, this](int index) {
+            if (index < 1) return;
+            const core::TrackSurround around = core::trackSurround(m_session.board, index - 1);
+            if (around.height <= 0) return;  // a board of one layer has no plane to count against
+            kind->setCurrentIndex(around.stripline ? 1 : 0);
+            h->setValue(core::toMm(around.height));
+            t->setValue(core::toMm(around.copper) * 1000);
+            er->setValue(around.epsilon);
+        });
+        zForm->addRow(tr("Take from the layer of this board"), fromLayer);
         zForm->addRow(tr("Track"), kind);
         zForm->addRow(tr("Width of the track"), w);
         zForm->addRow(tr("Dielectric to the plane (between the planes)"), h);
@@ -2813,11 +2828,15 @@ void MainWindow::editRules() {
         return;
     }
     const core::Rules rules = setup.rules();
-    if (rules == m_session.board.rules) {
+    const std::vector<core::Board::StackLayer> stack = setup.stackup();
+    if (rules == m_session.board.rules && stack == m_session.board.stackup) {
         return;
     }
     m_session.checkpoint();
     m_session.board.rules = rules;
+    if (stack != m_session.board.stackup) {
+        core::setStackup(m_session.board, stack);  // the window lets nothing through that would be refused here
+    }
     if (!m_session.board.zones.empty()) {
         core::fillZones(m_session.board);
     }
@@ -4359,6 +4378,13 @@ void MainWindow::checkCollisions() {
 }
 
 void MainWindow::editThickness() {
+    if (!m_session.board.stackup.empty()) {
+        // With a build of its own the board is as thick as its layers together.
+        QMessageBox::information(this, tr("Board Thickness"),
+                                 tr("This board has a build of its own, and its thickness is the sum of its layers: %1 mm.\n"
+                                    "Change the layers in Board Setup, on the page Layers.").arg(QString::number(toMm(m_session.board.thickness), 'g', 9)));
+        return;
+    }
     bool ok = false;
     const double mm = QInputDialog::getDouble(this, tr("Board Thickness"), tr("Thickness in mm:"),
                                               toMm(m_session.board.thickness), 0.1, 10, 2, &ok);

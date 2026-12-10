@@ -935,5 +935,17 @@
  "the longest of them": "le plus long d'entre eux",
  "Length to bring them to": "Longueur à laquelle les amener",
  "The two tracks of a differential pair do not keep their gap": "Les deux pistes d'une paire différentielle ne gardent pas leur écart",
- "Differential pair: gap between its tracks (0 = not checked)": "Paire différentielle : écart entre ses pistes (0 = non vérifié)"
+ "Differential pair: gap between its tracks (0 = not checked)": "Paire différentielle : écart entre ses pistes (0 = non vérifié)",
+ "Thickness (mm)": "Épaisseur (mm)",
+ "Permittivity": "Permittivité",
+ "Usual Build": "Empilage habituel",
+ "The usual build for this number of layers and this thickness of the board": "L'empilage habituel pour ce nombre de couches et cette épaisseur de la carte",
+ "Thickness of the board: %1 mm": "Épaisseur de la carte : %1 mm",
+ "What the board is built of, from the front to the back. The impedance calculator takes it from here.": "De quoi la carte est faite, de l'avant vers l'arrière. Le calculateur d'impédance prend ses valeurs ici.",
+ "Dielectric": "Diélectrique",
+ "Build of the board: the dielectric %1 needs a permittivity of 1 at least.": "Empilage de la carte : le diélectrique %1 doit avoir une permittivité d'au moins 1.",
+ "Build of the board: the layer %1 needs a thickness.": "Empilage de la carte : la couche %1 doit avoir une épaisseur.",
+ "Own values": "Valeurs propres",
+ "Take from the layer of this board": "Prendre de la couche de cette carte",
+ "This board has a build of its own, and its thickness is the sum of its layers: %1 mm.\nChange the layers in Board Setup, on the page Layers.": "Cette carte a son propre empilage et son épaisseur est la somme de ses couches : %1 mm.\nModifiez les couches dans la Configuration de la carte, à la page Couches."
 }

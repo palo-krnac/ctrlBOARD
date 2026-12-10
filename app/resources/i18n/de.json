@@ -935,5 +935,17 @@
  "the longest of them": "das längste von ihnen",
  "Length to bring them to": "Länge, auf die sie gebracht werden",
  "The two tracks of a differential pair do not keep their gap": "Die zwei Leiterbahnen eines differentiellen Paars halten ihren Abstand nicht",
- "Differential pair: gap between its tracks (0 = not checked)": "Differentielles Paar: Abstand zwischen seinen Leiterbahnen (0 = nicht geprüft)"
+ "Differential pair: gap between its tracks (0 = not checked)": "Differentielles Paar: Abstand zwischen seinen Leiterbahnen (0 = nicht geprüft)",
+ "Thickness (mm)": "Dicke (mm)",
+ "Permittivity": "Permittivität",
+ "Usual Build": "Üblicher Aufbau",
+ "The usual build for this number of layers and this thickness of the board": "Der übliche Aufbau für diese Lagenzahl und diese Dicke der Platine",
+ "Thickness of the board: %1 mm": "Dicke der Platine: %1 mm",
+ "What the board is built of, from the front to the back. The impedance calculator takes it from here.": "Woraus die Platine aufgebaut ist, von vorn nach hinten. Der Impedanzrechner nimmt die Werte von hier.",
+ "Dielectric": "Dielektrikum",
+ "Build of the board: the dielectric %1 needs a permittivity of 1 at least.": "Lagenaufbau: Das Dielektrikum %1 braucht eine Permittivität von mindestens 1.",
+ "Build of the board: the layer %1 needs a thickness.": "Lagenaufbau: Die Lage %1 braucht eine Dicke.",
+ "Own values": "Eigene Werte",
+ "Take from the layer of this board": "Von der Lage dieser Platine nehmen",
+ "This board has a build of its own, and its thickness is the sum of its layers: %1 mm.\nChange the layers in Board Setup, on the page Layers.": "Diese Platine hat einen eigenen Aufbau, ihre Dicke ist die Summe ihrer Lagen: %1 mm.\nDie Lagen ändern Sie in den Platineneinstellungen, auf der Seite Lagen."
 }

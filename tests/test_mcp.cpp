@@ -367,6 +367,45 @@ TEST_CASE("Poured copper through the MCP tools") {
     REQUIRE(call(server, "undo")["zones"].size() == 1);
 }
 
+TEST_CASE("The build of the board is read and set through the MCP tools") {
+    Server server;
+    call(server, "board_new", {{"name", "four"}, {"width", 30}, {"height", 20}, {"layers", 4}});
+    const json usual = call(server, "stackup_get");
+    REQUIRE(usual["own"] == false);
+    REQUIRE(usual["thickness"] == 1.6);
+    REQUIRE(usual["layers"].size() == 7);
+    REQUIRE(usual["layers"][0]["kind"] == "copper");
+    REQUIRE(usual["layers"][1]["kind"] == "dielectric");
+    REQUIRE(usual["layers"][1]["thickness"] == 0.2);
+    REQUIRE(usual["tracks"].size() == 4);
+    REQUIRE(usual["tracks"][0]["kind"] == "microstrip");
+    REQUIRE(usual["tracks"][0]["height"] == 0.2);
+    REQUIRE(usual["tracks"][1]["kind"] == "stripline");
+    const json layers = json::array({{{"kind", "copper"}, {"thickness", 0.035}}, {{"kind", "dielectric"}, {"thickness", 0.1}, {"epsilon", 4.1}, {"name", "1080"}},
+                                     {{"kind", "copper"}, {"thickness", 0.0175}}, {{"kind", "dielectric"}, {"thickness", 1.2}, {"epsilon", 4.6}},
+                                     {{"kind", "copper"}, {"thickness", 0.0175}}, {{"kind", "dielectric"}, {"thickness", 0.1}, {"epsilon", 4.1}},
+                                     {{"kind", "copper"}, {"thickness", 0.035}}});
+    const json set = call(server, "stackup_set", {{"layers", layers}});
+    REQUIRE(set["own"] == true);
+    REQUIRE(std::abs(set["thickness"].get<double>() - 1.505) < 1e-9);
+    const json own = call(server, "stackup_get");
+    REQUIRE(own["own"] == true);
+    REQUIRE(own["layers"][1]["name"] == "1080");
+    REQUIRE(own["layers"][2]["name"] == "In1.Cu");
+    REQUIRE(own["tracks"][0]["height"] == 0.1);
+    REQUIRE(own["tracks"][0]["epsilon"] == 4.1);
+    // Refused: two layers of copper for a board of four, a dielectric without permittivity, a kind that is none.
+    callExpectingToolError(server, "stackup_set", {{"layers", json::array({{{"kind", "copper"}, {"thickness", 0.035}}, {{"kind", "dielectric"}, {"thickness", 1.5}, {"epsilon", 4.5}}, {{"kind", "copper"}, {"thickness", 0.035}}})}});
+    callExpectingToolError(server, "stackup_set", {{"layers", json::array({{{"kind", "glass"}, {"thickness", 1}}})}});
+    callExpectingToolError(server, "stackup_set", json::object());
+    REQUIRE(call(server, "stackup_get")["layers"][1]["name"] == "1080");  // what it had stays
+    call(server, "undo");
+    REQUIRE(call(server, "stackup_get")["own"] == false);
+    call(server, "redo");
+    REQUIRE(call(server, "stackup_set", {{"reset", true}})["own"] == false);
+    REQUIRE(call(server, "stackup_get")["layers"][1]["thickness"] == 0.2);
+}
+
 TEST_CASE("The board is searched and its texts replaced through the MCP tools") {
     TempFolder folder;
     Server server;

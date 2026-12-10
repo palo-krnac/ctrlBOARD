@@ -4,6 +4,12 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ## Nevydané
 
+- Skladba vrstiev dosky (D-09, prvá časť): Nastavenie dosky → Vrstvy má tabuľku, z čoho je doska zložená spredu
+  dozadu – meď a dielektriká s hrúbkou a permitivitou. Bez vlastnej skladby platí obvyklá pre daný počet vrstiev
+  a hrúbku (fólia 35 µm, pri 4 a viac vrstvách prepreg 0,2 mm pod vonkajšími vrstvami, εr 4,5); tlačidlo „Obvyklá
+  skladba“ sa k nej vráti. Pri vlastnej skladbe je hrúbka dosky súčtom vrstiev. Ukladá sa s doskou (`stackup`).
+  Kalkulačka impedancie vie vziať hodnoty z vrstvy tejto dosky (mikropásik na vonkajšej, pásik medzi rovinami
+  na vnútornej). MCP: `stackup_get`, `stackup_set`.
 - Diferenciálne páry: nové pravidlo „medzera medzi spojmi páru“ (Nastavenie dosky, MCP `rules_set diff_pair_gap`;
   0 = nekontroluje sa) a kontrola `diff_pair_gap` – kde dva spoje páru idú vedľa seba (rovnobežne, na tej istej
   vrstve), majú držať zadanú medzeru s presnosťou na desatinu; hlási sa dĺžka, na ktorej nesedí, a najhoršia
