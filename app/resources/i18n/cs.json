@@ -878,5 +878,9 @@
  "No variant": "Bez varianty",
  "Pins of the sheet": "Vývody listu",
  "Remove the Pin": "Odebrat vývod",
- "A pin is added with the Sheet Pin tool. The wires that ended on a removed pin stay.": "Vývod se přidává nástrojem Vývod listu. Vodiče, které končily na odebraném vývodu, zůstanou."
+ "A pin is added with the Sheet Pin tool. The wires that ended on a removed pin stay.": "Vývod se přidává nástrojem Vývod listu. Vodiče, které končily na odebraném vývodu, zůstanou.",
+ "Measure": "Měřit",
+ "Click the first point.": "Klikni na první bod.",
+ "X %1  Y %2 mm. Click the second point.": "X %1  Y %2 mm. Klikni na druhý bod.",
+ "Length %1 mm (along X %2, along Y %3)": "Délka %1 mm (podél X %2, podél Y %3)"
 }

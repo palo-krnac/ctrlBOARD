@@ -878,5 +878,9 @@
  "No variant": "Aucune variante",
  "Pins of the sheet": "Broches de la feuille",
  "Remove the Pin": "Retirer la broche",
- "A pin is added with the Sheet Pin tool. The wires that ended on a removed pin stay.": "Une broche s'ajoute avec l'outil Broche de feuille. Les fils qui aboutissaient à une broche retirée restent."
+ "A pin is added with the Sheet Pin tool. The wires that ended on a removed pin stay.": "Une broche s'ajoute avec l'outil Broche de feuille. Les fils qui aboutissaient à une broche retirée restent.",
+ "Measure": "Mesurer",
+ "Click the first point.": "Cliquez sur le premier point.",
+ "X %1  Y %2 mm. Click the second point.": "X %1  Y %2 mm. Cliquez sur le second point.",
+ "Length %1 mm (along X %2, along Y %3)": "Longueur %1 mm (selon X %2, selon Y %3)"
 }

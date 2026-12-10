@@ -878,5 +878,9 @@
  "No variant": "Bez wariantu",
  "Pins of the sheet": "Wyprowadzenia arkusza",
  "Remove the Pin": "Usuń wyprowadzenie",
- "A pin is added with the Sheet Pin tool. The wires that ended on a removed pin stay.": "Wyprowadzenie dodaje się narzędziem Wyprowadzenie arkusza. Przewody, które kończyły się na usuniętym wyprowadzeniu, zostają."
+ "A pin is added with the Sheet Pin tool. The wires that ended on a removed pin stay.": "Wyprowadzenie dodaje się narzędziem Wyprowadzenie arkusza. Przewody, które kończyły się na usuniętym wyprowadzeniu, zostają.",
+ "Measure": "Mierz",
+ "Click the first point.": "Kliknij pierwszy punkt.",
+ "X %1  Y %2 mm. Click the second point.": "X %1  Y %2 mm. Kliknij drugi punkt.",
+ "Length %1 mm (along X %2, along Y %3)": "Długość %1 mm (wzdłuż X %2, wzdłuż Y %3)"
 }

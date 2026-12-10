@@ -878,5 +878,9 @@
  "No variant": "Keine Variante",
  "Pins of the sheet": "Pins des Blatts",
  "Remove the Pin": "Pin entfernen",
- "A pin is added with the Sheet Pin tool. The wires that ended on a removed pin stay.": "Ein Pin wird mit dem Werkzeug Blattpin hinzugefügt. Die Leitungen, die an einem entfernten Pin endeten, bleiben."
+ "A pin is added with the Sheet Pin tool. The wires that ended on a removed pin stay.": "Ein Pin wird mit dem Werkzeug Blattpin hinzugefügt. Die Leitungen, die an einem entfernten Pin endeten, bleiben.",
+ "Measure": "Messen",
+ "Click the first point.": "Ersten Punkt anklicken.",
+ "X %1  Y %2 mm. Click the second point.": "X %1  Y %2 mm. Zweiten Punkt anklicken.",
+ "Length %1 mm (along X %2, along Y %3)": "Länge %1 mm (entlang X %2, entlang Y %3)"
 }

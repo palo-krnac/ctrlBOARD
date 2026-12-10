@@ -5,6 +5,8 @@
 #include <QFileInfo>
 #include <QHBoxLayout>
 #include <QLabel>
+#include <QLineF>
+#include <QKeyEvent>
 #include <QListWidget>
 #include <QMouseEvent>
 #include <QPainter>
@@ -92,6 +94,109 @@ void GerberCanvas::paintEvent(QPaintEvent*) {
             }
         }
     }
+    if (m_measuring && m_measurePoints > 0) {
+        // The length that is measured: drawn in pixels over the picture.
+        painter.resetTransform();
+        const QColor mark(0xff, 0xd5, 0x4a);
+        painter.setPen(QPen(mark, 1.5));
+        painter.setBrush(Qt::NoBrush);
+        const QPointF a = toScreen(m_measureA);
+        painter.drawLine(a - QPointF(6, 0), a + QPointF(6, 0));
+        painter.drawLine(a - QPointF(0, 6), a + QPointF(0, 6));
+        if (m_measurePoints > 1) {
+            const QPointF b = toScreen(m_measureB);
+            painter.drawLine(b - QPointF(6, 0), b + QPointF(6, 0));
+            painter.drawLine(b - QPointF(0, 6), b + QPointF(0, 6));
+            painter.drawLine(a, b);
+            painter.drawText((a + b) / 2 + QPointF(8, -8), QStringLiteral("%1 mm").arg(measuredMm(), 0, 'f', 3));
+        }
+    }
+}
+
+QPointF GerberCanvas::toScreen(ctrlboard::core::Point point) const {
+    return {width() / 2.0 + (static_cast<double>(point.x) / 1e6 - m_centreX) * m_scale,
+            height() / 2.0 - (static_cast<double>(point.y) / 1e6 - m_centreY) * m_scale};
+}
+
+ctrlboard::core::Point GerberCanvas::toPicture(QPointF screen) const {
+    return {static_cast<ctrlboard::core::Coord>(std::llround((m_centreX + (screen.x() - width() / 2.0) / m_scale) * 1e6)),
+            static_cast<ctrlboard::core::Coord>(std::llround((m_centreY - (screen.y() - height() / 2.0) / m_scale) * 1e6))};
+}
+
+// The middle of a pad or a drill, or an end of a stroke, of a shown file within eight pixels; else the place itself.
+ctrlboard::core::Point GerberCanvas::snapped(QPointF screen) const {
+    ctrlboard::core::Point best = toPicture(screen);
+    double nearest = 8.0;
+    const auto offer = [&](ctrlboard::core::Point p) {
+        const double far = QLineF(toScreen(p), screen).length();
+        if (far <= nearest) {
+            nearest = far;
+            best = p;
+        }
+    };
+    for (const Layer& layer : m_layers) {
+        if (!layer.shown) continue;
+        for (const GerberImage::Flash& flash : layer.image.flashes) offer(flash.at);
+        for (const GerberImage::Stroke& stroke : layer.image.strokes) {
+            offer(stroke.a);
+            offer(stroke.b);
+        }
+    }
+    return best;
+}
+
+double GerberCanvas::measuredMm() const {
+    if (m_measurePoints < 2) return 0;
+    return std::hypot(static_cast<double>(m_measureB.x - m_measureA.x), static_cast<double>(m_measureB.y - m_measureA.y)) / 1e6;
+}
+
+void GerberCanvas::setMeasuring(bool on) {
+    m_measuring = on;
+    m_measurePoints = 0;
+    setCursor(on ? Qt::CrossCursor : Qt::ArrowCursor);
+    if (on) setFocus();
+    tellMeasure();
+    update();
+}
+
+void GerberCanvas::tellMeasure() {
+    if (!m_measuring) {
+        emit measured(QString());
+    } else if (m_measurePoints == 0) {
+        emit measured(tr("Click the first point."));
+    } else if (m_measurePoints == 1) {
+        emit measured(tr("X %1  Y %2 mm. Click the second point.").arg(static_cast<double>(m_measureA.x) / 1e6, 0, 'f', 3).arg(static_cast<double>(m_measureA.y) / 1e6, 0, 'f', 3));
+    } else {
+        emit measured(tr("Length %1 mm (along X %2, along Y %3)")
+                          .arg(measuredMm(), 0, 'f', 3)
+                          .arg(std::abs(static_cast<double>(m_measureB.x - m_measureA.x)) / 1e6, 0, 'f', 3)
+                          .arg(std::abs(static_cast<double>(m_measureB.y - m_measureA.y)) / 1e6, 0, 'f', 3));
+    }
+}
+
+void GerberCanvas::mouseReleaseEvent(QMouseEvent* event) {
+    // A click, not the end of dragging the picture.
+    if (!m_measuring || event->button() != Qt::LeftButton || (event->pos() - m_pressedAt).manhattanLength() > 3) return;
+    const ctrlboard::core::Point at = snapped(event->position());
+    if (m_measurePoints == 1) {
+        m_measureB = at;
+        m_measurePoints = 2;
+    } else {
+        m_measureA = at;
+        m_measurePoints = 1;
+    }
+    tellMeasure();
+    update();
+}
+
+void GerberCanvas::keyPressEvent(QKeyEvent* event) {
+    if (event->key() == Qt::Key_Escape && m_measuring && m_measurePoints > 0) {
+        m_measurePoints = 0;
+        tellMeasure();
+        update();
+        return;
+    }
+    QWidget::keyPressEvent(event);
 }
 
 void GerberCanvas::wheelEvent(QWheelEvent* event) {
@@ -107,6 +212,7 @@ void GerberCanvas::wheelEvent(QWheelEvent* event) {
 
 void GerberCanvas::mousePressEvent(QMouseEvent* event) {
     m_from = event->pos();
+    m_pressedAt = event->pos();
 }
 
 void GerberCanvas::mouseMoveEvent(QMouseEvent* event) {
@@ -136,6 +242,16 @@ GerberViewer::GerberViewer(QWidget* parent) : QDialog(parent) {
     side->addWidget(m_note);
     auto* open = new QPushButton(tr("Open Files..."), this);
     auto* whole = new QPushButton(tr("Show All"), this);
+    auto* measure = new QPushButton(tr("Measure"), this);
+    measure->setObjectName(QStringLiteral("measure"));
+    measure->setCheckable(true);
+    m_length = new QLabel(this);
+    m_length->setObjectName(QStringLiteral("length"));
+    m_length->setWordWrap(true);
+    m_length->setMaximumWidth(280);
+    m_length->setTextInteractionFlags(Qt::TextSelectableByMouse);
+    side->addWidget(measure);
+    side->addWidget(m_length);
     side->addWidget(open);
     side->addWidget(whole);
     outer->addLayout(side);
@@ -143,6 +259,8 @@ GerberViewer::GerberViewer(QWidget* parent) : QDialog(parent) {
     outer->addWidget(m_canvas, 1);
     connect(open, &QPushButton::clicked, this, [this] { openFiles(); });
     connect(whole, &QPushButton::clicked, this, [this] { m_canvas->fit(); });
+    connect(measure, &QPushButton::toggled, this, [this](bool on) { m_canvas->setMeasuring(on); });
+    connect(m_canvas, &GerberCanvas::measured, m_length, &QLabel::setText);
     connect(m_list, &QListWidget::itemChanged, this, [this](QListWidgetItem* item) {
         const int row = m_list->row(item);
         if (row >= 0 && row < static_cast<int>(m_canvas->layers().size())) {
