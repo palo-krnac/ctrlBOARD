@@ -111,7 +111,7 @@ Stav k 9. 12. 2026.
 | --- | --- | --- |
 | I-01 | S | Import KiCadu: 3D modely puzdier. |
 | I-02 | M | Import KiCadu: vyplnený tvar v medi mimo puzdier sa prevezme ako rozliata meď jeho obrysu – drží odstup od iných sietí, takže pri nich môže vyjsť menší než nakreslený. |
-| I-03 | M | Import KiCadu: vyskúšať na vlastných projektoch (zatiaľ tri ukážkové projekty KiCadu; kontrola v nich nájde už len jednotky nálezov). Zarovnanie textu hore/dole (`justify top/bottom`) sa nepreberá; šírka písma je len približná. |
+| I-03 | M | Import KiCadu: vyskúšať na vlastných projektoch (zatiaľ tri ukážkové projekty KiCadu; kontrola v nich nájde už len jednotky nálezov). Šírka písma je len približná. |
 | I-04 | V | Import z Eagle a Altium. |
 
 ## Okno programu

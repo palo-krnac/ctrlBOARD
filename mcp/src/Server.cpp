@@ -1749,6 +1749,9 @@ struct Server::Impl {
              {"layer", str("F.SilkS, B.SilkS, F.Fab, Dwgs.User, Cmts.User, Eco1.User ... Default F.SilkS.")},
              {"text", str("text: what to write")}, {"size", num("text: height of the letters in mm, default 1.5")},
              {"rotation", num("text: degrees, counter-clockwise")},
+             {"align", {{"type", "string"}, {"enum", {"left", "centre", "right"}}, {"description", "text: it begins at its place (left), stands around it (centre, the default) or ends there (right)"}}},
+             {"valign", {{"type", "string"}, {"enum", {"bottom", "middle", "top"}}, {"description", "text: it stands on its place (bottom), around it (middle, the default) or hangs under it (top)"}}},
+             {"mirrored", boolean("text: written mirrored on its own side, so that it reads right through the board")},
              {"x1", num("X of the text, of the start of a line, of one corner of a rect, of the middle of a circle")}, {"y1", num("Y of it")},
              {"x2", num("X of the end of a line or of the opposite corner")}, {"y2", num("Y of it")},
              {"radius", num("circle: its radius in mm")},
@@ -1769,6 +1772,12 @@ struct Server::Impl {
                     if (drawing.text.empty()) throw ToolError("'text' must not be empty");
                     drawing.size = fromMm(number(args, "size", 1.5));
                     drawing.rotation = number(args, "rotation", 0);
+                    const std::string align = text(args, "align", "centre"), valign = text(args, "valign", "middle");
+                    if (align != "left" && align != "centre" && align != "right") throw ToolError("'align' is left, centre or right");
+                    if (valign != "bottom" && valign != "middle" && valign != "top") throw ToolError("'valign' is bottom, middle or top");
+                    drawing.align = align == "left" ? -1 : align == "right" ? 1 : 0;
+                    drawing.valign = valign == "bottom" ? -1 : valign == "top" ? 1 : 0;
+                    drawing.mirrored = args.value("mirrored", false);
                     drawing.a = at("x1", "y1");
                 } else if (kind == "line") {
                     drawing.kind = FootprintGraphic::Kind::Line;
@@ -1820,7 +1829,12 @@ struct Server::Impl {
                 json entry = {{"index", i}, {"layer", drawLayerName(drawing.layer, drawing.back)},
                               {"kind", drawing.kind == FootprintGraphic::Kind::Text ? "text" : drawing.kind == FootprintGraphic::Kind::Line ? "line"
                                        : drawing.kind == FootprintGraphic::Kind::Circle ? "circle" : "polygon"}};
-                if (drawing.kind == FootprintGraphic::Kind::Text) entry["text"] = drawing.text;
+                if (drawing.kind == FootprintGraphic::Kind::Text) {
+                    entry["text"] = drawing.text;
+                    if (drawing.align != 0) entry["align"] = drawing.align < 0 ? "left" : "right";
+                    if (drawing.valign != 0) entry["valign"] = drawing.valign < 0 ? "bottom" : "top";
+                    if (drawing.mirrored) entry["mirrored"] = true;
+                }
                 if (drawing.kind != FootprintGraphic::Kind::Polygon) entry["at"] = mmPoint(drawing.a);
                 list.push_back(entry);
             }

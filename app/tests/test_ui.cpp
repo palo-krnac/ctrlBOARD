@@ -248,6 +248,24 @@ private slots:
         QCOMPARE(board.drawings.size(), std::size_t{1});
         QCOMPARE(board.drawings[0].kind, FootprintGraphic::Kind::Line);
         QCOMPARE(board.drawings[0].layer, DrawLayer::Drawings);
+        // A text that stands on its place and ends there; opened again, the window shows what it has.
+        QTimer::singleShot(0, &window, [&] {
+            auto* dialog = window.findChild<QDialog*>("boardDrawing");
+            QVERIFY(dialog);
+            dialog->findChild<QComboBox*>("kind")->setCurrentIndex(0);
+            dialog->findChild<QLineEdit*>("text")->setText("REV A");
+            QCOMPARE(dialog->findChild<QComboBox*>("valign")->currentIndex(), 1);
+            dialog->findChild<QComboBox*>("valign")->setCurrentIndex(0);
+            dialog->findChild<QComboBox*>("align")->setCurrentIndex(2);
+            dialog->accept();
+        });
+        action->trigger();
+        QCOMPARE(board.drawings.size(), std::size_t{2});
+        QCOMPARE(board.drawings[1].kind, FootprintGraphic::Kind::Text);
+        QCOMPARE(board.drawings[1].valign, -1);
+        QCOMPARE(board.drawings[1].align, 1);
+        QVERIFY(window.session().undo());
+        QCOMPARE(board.drawings.size(), std::size_t{1});
         // It is picked by its stroke, dragged 2 mm up, and deleted.
         auto* view = window.findChild<BoardView*>();
         view->select({});
