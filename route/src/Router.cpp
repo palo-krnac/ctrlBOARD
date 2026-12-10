@@ -811,7 +811,11 @@ private:
             if (layerChange) {
                 // A via of the net that already stands there is used, not drilled a second time.
                 const Point at = cellPoint(path[i] % m_cells);
-                const bool there = std::any_of(m_board.vias.begin(), m_board.vias.end(), [&](const core::Via& via) { return via.net == net && via.position == at; });
+                // A blind or buried one only when it joins both layers of this change.
+                const int above = static_cast<int>(path[i - 1] / m_cells), below = static_cast<int>(path[i] / m_cells);
+                const bool there = std::any_of(m_board.vias.begin(), m_board.vias.end(), [&](const core::Via& via) {
+                    return via.net == net && via.position == at && core::viaOnLayer(m_board, via, above) && core::viaOnLayer(m_board, via, below);
+                });
                 if (!there) {
                     m_board.vias.push_back({net, at, m_board.viaDiameterOf(net), m_board.viaDrillOf(net)});
                     m_madeVia.push_back(1);

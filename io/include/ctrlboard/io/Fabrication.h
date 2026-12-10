@@ -13,6 +13,7 @@ namespace ctrlboard::io {
 //   <name>-F_Paste.gbr, <name>-B_Paste.gbr                      solder paste
 //   <name>-Edge_Cuts.gbr                                        board outline
 //   <name>-PTH.drl, <name>-NPTH.drl                             plated and non-plated holes
+//   <name>-PTH-F_Cu-In1_Cu.drl, ...                             blind and buried vias, a file for each pair of layers
 //   <name>-stackup.txt                                          the layer build, when the board has one of its own
 // Gerber files are RS-274X with X2 attributes, in millimetres; drill files
 // are Excellon. Everything is seen from the front of the board.

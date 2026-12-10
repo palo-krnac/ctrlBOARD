@@ -895,6 +895,9 @@ std::string writeBoard(const Board& board) {
                              {"diameter", via.diameter}, {"drill", via.drill}});
         if (via.locked) j["vias"].back()["locked"] = true;
         if (via.group != 0) j["vias"].back()["group"] = via.group;
+        if (!viaIsThrough(board, via)) {
+            j["vias"].back()["layers"] = {board.layerName(viaFirstLayer(board, via)), board.layerName(viaLastLayer(board, via))};
+        }
     }
     if (!board.schematic.empty() || !board.schematic.busAliases.empty()) {
         j["schematic"] = schematicJson(board.schematic);
@@ -1121,6 +1124,11 @@ Board readBoard(const std::string& text) {
             via.drill = v.at("drill").get<Coord>();
             via.locked = v.value("locked", false);
             via.group = v.value("group", json(0)).is_number_integer() ? v.value("group", 0) : 0;
+            if (v.contains("layers") && v["layers"].is_array() && v["layers"].size() == 2 && v["layers"][0].is_string() && v["layers"][1].is_string()) {
+                // The layers a blind or buried via joins; what does not fit the board stays a through via.
+                const int from = board.findLayer(v["layers"][0].get<std::string>()), to = board.findLayer(v["layers"][1].get<std::string>());
+                if (from >= 0 && to >= 0 && from != to && from < board.copperLayers && to < board.copperLayers) setViaLayers(board, via, from, to);
+            }
             board.vias.push_back(via);
         }
         for (const json& z : j.value("zones", json::array())) {

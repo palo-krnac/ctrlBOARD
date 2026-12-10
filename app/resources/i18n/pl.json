@@ -949,5 +949,7 @@
  "Take from the layer of this board": "Weź z warstwy tej płytki",
  "This board has a build of its own, and its thickness is the sum of its layers: %1 mm.\nChange the layers in Board Setup, on the page Layers.": "Ta płytka ma własną budowę, a jej grubość jest sumą warstw: %1 mm.\nWarstwy zmienisz w Ustawieniach płytki, na stronie Warstwy.",
  "In the middle": "Pośrodku",
- "Between two planes: dielectric to the nearer one": "Między dwiema płaszczyznami: dielektryk do bliższej"
+ "Between two planes: dielectric to the nearer one": "Między dwiema płaszczyznami: dielektryk do bliższej",
+ "From the layer": "Od warstwy",
+ "To the layer": "Do warstwy"
 }

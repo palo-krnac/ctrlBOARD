@@ -600,3 +600,43 @@ TEST_CASE("The layer build goes with the fabrication files when the board has on
     REQUIRE(text.find("copper      0.035 mm  B.Cu\n") != std::string::npos);
     REQUIRE(std::count(text.begin(), text.end(), '\n') == 3 + 7);
 }
+
+TEST_CASE("Blind and buried vias: copper only on their layers, drilled apart from the through holes") {
+    Board board;
+    board.copperLayers = 4;
+    board.setRectangularOutline(fromMm(30), fromMm(20));
+    board.rules.viasCovered = false;
+    const int net = board.addNet("SIG");
+    Via through{net, {fromMm(5), fromMm(5)}, fromMm(0.6), fromMm(0.3)};
+    Via blind{net, {fromMm(10), fromMm(5)}, fromMm(0.5), fromMm(0.2)};
+    Via buried{net, {fromMm(15), fromMm(5)}, fromMm(0.5), fromMm(0.25)};
+    setViaLayers(board, blind, 0, 1);
+    setViaLayers(board, buried, 1, 2);
+    board.vias = {through, blind, buried};
+    const std::map<std::string, std::string> files = io::fabricationFiles(board, "b");
+    const auto flashes = [&](const std::string& file) {
+        const std::string& text = files.at(file);
+        int count = 0;
+        for (std::size_t at = text.find("D03*"); at != std::string::npos; at = text.find("D03*", at + 1)) ++count;
+        return count;
+    };
+    REQUIRE(flashes("b-F_Cu.gbr") == 2);     // through and blind
+    REQUIRE(flashes("b-In1_Cu.gbr") == 3);   // all three
+    REQUIRE(flashes("b-In2_Cu.gbr") == 2);   // through and buried
+    REQUIRE(flashes("b-B_Cu.gbr") == 1);     // through only
+    REQUIRE(flashes("b-F_Mask.gbr") == 2);   // open where the via reaches the face
+    REQUIRE(flashes("b-B_Mask.gbr") == 1);
+    // The through holes keep their file; each pair of layers has one of its own.
+    REQUIRE(has(files.at("b-PTH.drl"), "Plated,1,4,PTH"));
+    REQUIRE(has(files.at("b-PTH.drl"), "X5.0000Y5.0000"));
+    REQUIRE_FALSE(has(files.at("b-PTH.drl"), "X10.0000"));
+    REQUIRE_FALSE(has(files.at("b-PTH.drl"), "X15.0000"));
+    REQUIRE(has(files.at("b-PTH-F_Cu-In1_Cu.drl"), "Plated,1,2,Blind"));
+    REQUIRE(has(files.at("b-PTH-F_Cu-In1_Cu.drl"), "T1C0.200"));
+    REQUIRE(has(files.at("b-PTH-F_Cu-In1_Cu.drl"), "X10.0000Y5.0000"));
+    REQUIRE(has(files.at("b-PTH-In1_Cu-In2_Cu.drl"), "Plated,2,3,Buried"));
+    REQUIRE(has(files.at("b-PTH-In1_Cu-In2_Cu.drl"), "X15.0000Y5.0000"));
+    // A board without such vias has no such files.
+    board.vias = {through};
+    for (const auto& [file, content] : io::fabricationFiles(board, "b")) REQUIRE(file.find("-PTH-") == std::string::npos);
+}

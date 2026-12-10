@@ -1740,8 +1740,10 @@ void importKicadBoard(const std::string& text, Board& board, KicadProjectReport*
             via.position = place(raw(*item.child("at")));
             via.diameter = item.child("size") ? fromMm(item.child("size")->number(0)) : fromMm(0.6);
             via.drill = item.child("drill") ? fromMm(item.child("drill")->number(0)) : fromMm(0.3);
-            if (std::any_of(item.items.begin(), item.items.end(), [](const Node& n) { return !n.isList && (n.text == "blind" || n.text == "micro" || n.text == "buried"); })) {
-                note("Blind, buried and micro vias became vias through the whole board.");
+            if (const Node* layers = item.child("layers"); layers && layers->items.size() >= 3) {
+                // A blind, buried or micro via says the two layers it joins.
+                const int from = layerOf(layers->items[1].text), to = layerOf(layers->items[2].text);
+                if (from != to) setViaLayers(board, via, from, to);
             }
             board.vias.push_back(via);
             if (report) ++report->vias;

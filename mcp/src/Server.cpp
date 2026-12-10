@@ -1820,13 +1820,29 @@ struct Server::Impl {
             return json{{"groups", groups}};
         }});
 
-        add("via_add", {"Place a via by hand. It joins all copper layers.",
+        add("via_add", {"Place a via by hand. It joins all copper layers, or with from_layer and to_layer only those "
+                        "between the two: from an outer layer to an inner one it is a blind via, between inner layers a buried "
+                        "one. Such vias are drilled apart (a drill file for each pair of layers) and cost more to make; the "
+                        "autorouter makes only vias through the whole board.",
             {{"net", str("Name of the net")}, {"x", num("X in mm")}, {"y", num("Y in mm")},
+             {"from_layer", str("First copper layer it joins, for example F.Cu. With to_layer; leave both out for a via through the board.")},
+             {"to_layer", str("Last copper layer it joins, for example In1.Cu")},
              {"locked", boolean("Lock it: it stays when the board is unrouted. Default false.")}},
             {"net", "x", "y"}, true, [this](const json& args) {
                 const int net = netOf(text(args, "net"));
-                board.vias.push_back({net, {fromMm(number(args, "x")), fromMm(number(args, "y"))}, board.viaDiameterOf(net), board.viaDrillOf(net),
-                                      args.value("locked", false)});
+                Via via{net, {fromMm(number(args, "x")), fromMm(number(args, "y"))}, board.viaDiameterOf(net), board.viaDrillOf(net), args.value("locked", false)};
+                if (args.contains("from_layer") != args.contains("to_layer")) throw ToolError("Give both from_layer and to_layer, or neither");
+                if (args.contains("from_layer")) {
+                    try {
+                        setViaLayers(board, via, layerOf(text(args, "from_layer")), layerOf(text(args, "to_layer")));
+                    } catch (const std::invalid_argument& error) {
+                        throw ToolError(std::string("This via cannot be: ") + error.what());
+                    }
+                }
+                board.vias.push_back(via);
+                if (!viaIsThrough(board, via)) {
+                    return json{{"vias", board.vias.size()}, {"layers", {board.layerName(viaFirstLayer(board, via)), board.layerName(viaLastLayer(board, via))}}};
+                }
                 return json{{"vias", board.vias.size()}};
             }});
 
@@ -2979,6 +2995,7 @@ struct Server::Impl {
                 for (int index : findVias(board, what, matchCase, whole)) {
                     const Via& via = board.vias[static_cast<std::size_t>(index)];
                     vias.push_back({{"index", index}, {"net", board.nets[static_cast<std::size_t>(via.net)].name}, {"at", mmPoint(via.position)}});
+                    if (!viaIsThrough(board, via)) vias.back()["layers"] = {board.layerName(viaFirstLayer(board, via)), board.layerName(viaLastLayer(board, via))};
                 }
                 for (int index : findBoardTexts(board, what, matchCase, whole)) {
                     const FootprintGraphic& drawing = board.drawings[static_cast<std::size_t>(index)];

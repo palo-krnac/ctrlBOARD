@@ -171,6 +171,10 @@ struct Via {
     Coord drill = 0;
     bool locked = false;  // as for a track
     int group = 0;        // as for a track
+    // The copper layers it joins, first to last. 0 and -1: through the whole board. A via from an
+    // outer layer to an inner one is blind, one between inner layers buried.
+    int from = 0;
+    int to = -1;
 };
 
 // Poured copper: an area of one layer filled with copper of one net, kept
@@ -500,6 +504,15 @@ std::string stackupProblem(const std::vector<Board::StackLayer>& stack, int copp
 // Sets the build of the board and its thickness with it. An empty one goes back to the usual build
 // (the thickness stays). Throws std::invalid_argument with stackupProblem() when it cannot be taken.
 void setStackup(Board& board, const std::vector<Board::StackLayer>& stack);
+// The first and the last copper layer a via joins on this board (for a through via 0 and the back),
+// whether it goes through the whole board, and whether it has copper on a layer.
+int viaFirstLayer(const Board& board, const Via& via);
+int viaLastLayer(const Board& board, const Via& via);
+bool viaIsThrough(const Board& board, const Via& via);
+bool viaOnLayer(const Board& board, const Via& via, int layer);
+// Makes a via join the layers from..to (either order); out of the board or one layer only throws
+// std::invalid_argument. The whole board gives a through via.
+void setViaLayers(const Board& board, Via& via, int from, int to);
 // What a track on a copper layer sees, for its impedance: on an outer layer the dielectric down to the
 // next copper (microstrip); on an inner one the whole way between the copper above and below it
 // (stripline), with the permittivity of the two dielectrics weighed by their thickness.
