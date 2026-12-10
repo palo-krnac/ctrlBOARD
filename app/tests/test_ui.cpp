@@ -289,6 +289,49 @@ private slots:
         });
         window.editBoardDrawing(0);
         QCOMPARE(board.drawings[0].b.x, fromMm(20));
+        // An arc in the same window: shown by its ends and its radius, kept by its ends and its bow.
+        {
+            FootprintGraphic arc;
+            arc.kind = FootprintGraphic::Kind::Arc;
+            arc.layer = DrawLayer::Drawings;
+            arc.width = fromMm(0.15);
+            arc.a = {fromMm(2), fromMm(12)};
+            arc.b = {fromMm(10), fromMm(12)};
+            arc.radius = fromMm(-2);  // radius 5: (4² + 2²) / (2·2)
+            board.drawings.push_back(arc);
+            const int index = static_cast<int>(board.drawings.size()) - 1;
+            // Opened and closed without a change it stays exactly as it was.
+            QTimer::singleShot(0, &window, [&] {
+                auto* dialog = window.findChild<QDialog*>("boardDrawing");
+                QVERIFY(dialog);
+                QCOMPARE(dialog->findChild<QComboBox*>("kind")->currentIndex(), 4);
+                QVERIFY(dialog->findChild<QDoubleSpinBox*>("radius")->isEnabled());
+                QVERIFY(dialog->findChild<QDoubleSpinBox*>("x2")->isEnabled());
+                QVERIFY(std::abs(dialog->findChild<QDoubleSpinBox*>("radius")->value() - 5.0) < 1e-6);
+                dialog->accept();
+            });
+            window.editBoardDrawing(index);
+            QCOMPARE(board.drawings[static_cast<std::size_t>(index)].kind, FootprintGraphic::Kind::Arc);
+            QCOMPARE(board.drawings[static_cast<std::size_t>(index)].radius, fromMm(-2));
+            // A radius of 4 between ends 8 apart is half a circle, on the side it was on.
+            QTimer::singleShot(0, &window, [&] {
+                auto* dialog = window.findChild<QDialog*>("boardDrawing");
+                dialog->findChild<QDoubleSpinBox*>("radius")->setValue(4);
+                dialog->accept();
+            });
+            window.editBoardDrawing(index);
+            QCOMPARE(board.drawings[static_cast<std::size_t>(index)].radius, fromMm(-4));
+            // Too small a radius for its ends gives half a circle as well.
+            QTimer::singleShot(0, &window, [&] {
+                auto* dialog = window.findChild<QDialog*>("boardDrawing");
+                dialog->findChild<QDoubleSpinBox*>("radius")->setValue(1);
+                dialog->accept();
+            });
+            window.editBoardDrawing(index);
+            QCOMPARE(board.drawings[static_cast<std::size_t>(index)].radius, fromMm(-4));
+            board.drawings.pop_back();
+            view->select({BoardView::Selection::Kind::Drawing, 0});
+        }
         view->deleteSelected();
         QVERIFY(board.drawings.empty());
         QVERIFY(window.session().undo());
@@ -385,7 +428,7 @@ private slots:
         QCOMPARE(board.drawings.size(), before + 4);
         QCOMPARE(board.drawings.back().a, board.drawings[board.drawings.size() - 2].b);
 
-        // An arc: start, end, a point it passes - a half circle from (2,22) to (6,22) by way of (4,24), in chords.
+        // An arc: start, end, a point it passes - a half circle from (2,22) to (6,22) by way of (4,24), one drawing.
         view.setTool(BoardView::Tool::Select);
         view.setDrawing(BoardView::DrawKind::Arc, DrawLayer::Drawings, false, fromMm(0.3));
         view.setTool(BoardView::Tool::Draw);
@@ -394,17 +437,37 @@ private slots:
         QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at(view, 6, 22));
         QCOMPARE(board.drawings.size(), beforeArc);
         QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at(view, 4, 24));
-        QVERIFY(board.drawings.size() >= beforeArc + 8);
-        QCOMPARE(board.drawings.back().width, fromMm(0.3));
-        QVERIFY(board.drawings.back().group != 0);  // the arc is one thing
-        Coord highest = 0;
-        for (std::size_t i = beforeArc; i < board.drawings.size(); ++i) {
-            const FootprintGraphic& chord = board.drawings[i];
-            highest = std::max({highest, chord.a.y, chord.b.y});
-            // Every end of a chord lies 2 mm from the middle (4, 22).
-            QVERIFY(std::abs(std::hypot(double(chord.a.x - fromMm(4)), double(chord.a.y - fromMm(22))) - 2e6) < 2e3);
+        QCOMPARE(board.drawings.size(), beforeArc + 1);
+        {
+            const FootprintGraphic drawn = board.drawings.back();
+            QCOMPARE(drawn.kind, FootprintGraphic::Kind::Arc);
+            QCOMPARE(drawn.width, fromMm(0.3));
+            QCOMPARE(drawn.group, 0);
+            QCOMPARE(drawn.a, (Point{fromMm(2), fromMm(22)}));
+            QCOMPARE(drawn.b, (Point{fromMm(6), fromMm(22)}));
+            Point centre;
+            Coord radius = 0;
+            QVERIFY(ctrlboard::core::arcCentre(drawn, centre, radius));
+            QCOMPARE(centre, (Point{fromMm(4), fromMm(22)}));
+            QCOMPARE(radius, fromMm(2));
+            Coord highest = 0;
+            for (Point p : ctrlboard::core::graphicPath(drawn)) highest = std::max(highest, p.y);
+            QVERIFY(std::abs(highest - fromMm(24)) < fromMm(0.02));
+            // It is picked by its curve, not by the line between its ends, and moved whole.
+            view.setTool(BoardView::Tool::Select);
+            QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at(view, 4, 22));
+            QVERIFY(!(view.selection().kind == BoardView::Selection::Kind::Drawing && view.selection().index == static_cast<int>(beforeArc)));
+            QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at(view, 4, 24));
+            QCOMPARE(view.selection().kind, BoardView::Selection::Kind::Drawing);
+            QCOMPARE(view.selection().index, static_cast<int>(beforeArc));
+            // Three points on one line give a line.
+            view.setTool(BoardView::Tool::Draw);
+            QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at(view, 10, 22));
+            QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at(view, 14, 22));
+            QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at(view, 12, 22));
+            QCOMPARE(board.drawings.size(), beforeArc + 2);
+            QCOMPARE(board.drawings.back().kind, FootprintGraphic::Kind::Line);
         }
-        QVERIFY(std::abs(highest - fromMm(24)) < fromMm(0.02));
         // A polygon: a click for each corner, Enter closes it.
         view.setTool(BoardView::Tool::Select);
         view.setDrawing(BoardView::DrawKind::Polygon, DrawLayer::Drawings, false);
@@ -942,6 +1005,41 @@ private slots:
                 addShape->click();
                 QCOMPARE(editor.footprint().graphics.size(), had + 3);
                 QCOMPARE(editor.footprint().graphics.back().kind, FootprintGraphic::Kind::Polygon);
+                // An arc: "+ Arc" adds half a circle for the table; with the mouse its start, its end and a point it passes.
+                {
+                    auto* addArc = editor.findChild<QPushButton*>("addFootprintArc");
+                    QVERIFY(addArc && !addArc->isHidden());
+                    const std::size_t hadArcs = editor.footprint().graphics.size();
+                    addArc->click();
+                    QCOMPARE(editor.footprint().graphics.size(), hadArcs + 1);
+                    QCOMPARE(editor.footprint().graphics.back().kind, FootprintGraphic::Kind::Arc);
+                    QCOMPARE(editor.footprint().graphics.back().radius, fromMm(1));
+                    byMouse->setChecked(true);
+                    addArc->click();
+                    QCOMPARE(canvas->draw(), PartCanvas::Draw::Arc);
+                    click(-2.0, 10.0);
+                    click(2.0, 10.0);
+                    QCOMPARE(editor.footprint().graphics.size(), hadArcs + 1);
+                    click(0.0, 12.0);
+                    QCOMPARE(editor.footprint().graphics.size(), hadArcs + 2);
+                    const FootprintGraphic drawn = editor.footprint().graphics.back();
+                    QCOMPARE(drawn.kind, FootprintGraphic::Kind::Arc);
+                    Point centre;
+                    Coord radius = 0;
+                    QVERIFY(ctrlboard::core::arcCentre(drawn, centre, radius));
+                    QVERIFY(near(centre.x, 0.0) && near(centre.y, 10.0));
+                    QVERIFY(std::abs(toMm(radius) - 2.0) < 0.06);
+                    QTest::keyClick(canvas, Qt::Key_Escape);
+                    byMouse->setChecked(false);
+                    // Picked by its curve; its end is pulled by itself.
+                    QSignalSpy pickedSpy(canvas, &PartCanvas::pickedGraphic);
+                    click(0.0, 12.0);
+                    QCOMPARE(pickedSpy.count(), 1);
+                    QCOMPARE(pickedSpy.last().at(0).toInt(), static_cast<int>(hadArcs + 1));
+                    pickedSpy.clear();
+                    click(0.0, 10.0);  // the line between its ends is not the arc
+                    QVERIFY(pickedSpy.isEmpty() || pickedSpy.last().at(0).toInt() != static_cast<int>(hadArcs + 1));
+                }
                 // A corner of the triangle drawn before is pulled by itself.
                 {
                     const std::vector<Point> before = editor.footprint().graphics[had + 1].points;

@@ -173,9 +173,10 @@ TEST_CASE("A KiCad footprint brings its silkscreen, outline, courtyard and texts
       (pad "2" smd roundrect (at 0.825 0) (size 0.8 0.95) (layers "F.Cu" "F.Paste" "F.Mask"))))";
     const Footprint footprint = io::importKicadFootprint(kicad);
     REQUIRE(footprint.pads.size() == 2);
-    int lines = 0, circles = 0, polygons = 0, texts = 0, back = 0, courtyard = 0;
+    int lines = 0, arcs = 0, circles = 0, polygons = 0, texts = 0, back = 0, courtyard = 0;
     for (const FootprintGraphic& g : footprint.graphics) {
         lines += g.kind == FootprintGraphic::Kind::Line;
+        arcs += g.kind == FootprintGraphic::Kind::Arc;
         circles += g.kind == FootprintGraphic::Kind::Circle;
         polygons += g.kind == FootprintGraphic::Kind::Polygon;
         texts += g.kind == FootprintGraphic::Kind::Text;
@@ -186,8 +187,53 @@ TEST_CASE("A KiCad footprint brings its silkscreen, outline, courtyard and texts
     REQUIRE(polygons == 2);   // the courtyard rectangle and the filled polygon
     REQUIRE(texts == 3);      // reference, value and the user text; the hidden datasheet is left out
     REQUIRE(courtyard == 1);
-    REQUIRE(lines >= 1 + 4);  // one silkscreen line and the arc as chords; the copper line is left out
-    REQUIRE(back >= 4);       // the arc is on the back silkscreen
+    REQUIRE(lines == 1);      // the silkscreen line; the copper line is left out
+    REQUIRE(arcs == 1);       // the arc stays one drawing
+    REQUIRE(back == 1);       // it is on the back silkscreen
+    {
+        // Half a circle around the middle, through the point above it (Y up here).
+        const auto arc = std::find_if(footprint.graphics.begin(), footprint.graphics.end(), [](const FootprintGraphic& g) { return g.kind == FootprintGraphic::Kind::Arc; });
+        REQUIRE(arc->a == Point{fromMm(-1), 0});
+        REQUIRE(arc->b == Point{fromMm(1), 0});
+        REQUIRE(arcMiddle(arc->a, arc->b, arc->radius) == Point{0, fromMm(1)});
+        Point centre;
+        Coord radius = 0;
+        REQUIRE(arcCentre(*arc, centre, radius));
+        REQUIRE(centre == Point{0, 0});
+        REQUIRE(radius == fromMm(1));
+        const std::vector<Point> path = graphicPath(*arc);
+        REQUIRE(path.size() > 8);
+        for (Point p : path) {
+            REQUIRE(std::abs(std::hypot(static_cast<double>(p.x), static_cast<double>(p.y)) - 1e6) < 2);
+            REQUIRE(p.y >= 0);
+        }
+        // It survives a library file as one drawing.
+        const Footprint again = io::readBoard(io::writeBoard([&] { Board b; b.footprints = {footprint}; return b; }())).footprints[0];
+        const auto kept = std::find_if(again.graphics.begin(), again.graphics.end(), [](const FootprintGraphic& g) { return g.kind == FootprintGraphic::Kind::Arc; });
+        REQUIRE(kept != again.graphics.end());
+        REQUIRE(kept->a == arc->a);
+        REQUIRE(kept->b == arc->b);
+        REQUIRE(kept->radius == arc->radius);
+        // The old way of writing an arc (centre, first point, angle) gives the same kind of drawing;
+        // one that goes all the way round has no two ends and stays short lines.
+        const Footprint old = io::importKicadFootprint(R"((footprint "old" (layer "F.Cu")
+          (fp_arc (start 0 0) (end 1 0) (angle 90) (layer "F.SilkS") (width 0.1))
+          (fp_arc (start 5 0) (end 6 0) (angle 360) (layer "F.SilkS") (width 0.1))))");
+        int oldArcs = 0, oldLines = 0;
+        for (const FootprintGraphic& g : old.graphics) {
+            oldArcs += g.kind == FootprintGraphic::Kind::Arc;
+            oldLines += g.kind == FootprintGraphic::Kind::Line;
+            Point c;
+            Coord r = 0;
+            if (arcCentre(g, c, r)) {
+                REQUIRE(std::abs(c.x) < 100);
+                REQUIRE(std::abs(c.y) < 100);
+                REQUIRE(std::abs(r - fromMm(1)) < 100);
+            }
+        }
+        REQUIRE(oldArcs == 1);
+        REQUIRE(oldLines >= 4);
+    }
     REQUIRE(hasSilkReference(footprint));
     // Y points up here: the reference above the part in KiCad stays above it.
     const auto reference = std::find_if(footprint.graphics.begin(), footprint.graphics.end(),
@@ -211,6 +257,9 @@ TEST_CASE("A KiCad footprint brings its silkscreen, outline, courtyard and texts
     const auto files = io::fabricationFiles(again, "t");
     REQUIRE(files.count("t-F_SilkS.gbr") == 1);
     REQUIRE(files.count("t-B_SilkS.gbr") == 1);
+    // The arc is drawn as a curve in the picture and goes to the drawing for other programs.
+    REQUIRE(svg.find("<polyline class=\"B.SilkS\"") != std::string::npos);
+    REQUIRE(io::boardDxf(again).find("B.SilkS") != std::string::npos);
 }
 
 TEST_CASE("Texts are drawn with strokes of a pen") {

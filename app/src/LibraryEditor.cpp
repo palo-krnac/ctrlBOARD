@@ -87,7 +87,8 @@ QStringList drawLayerChoices() {
     return names;
 }
 QStringList drawingKinds() {
-    return {LibraryEditor::tr("Line"), LibraryEditor::tr("Circle"), LibraryEditor::tr("Polygon"), LibraryEditor::tr("Text")};
+    // In the order of FootprintGraphic::Kind.
+    return {LibraryEditor::tr("Line"), LibraryEditor::tr("Circle"), LibraryEditor::tr("Polygon"), LibraryEditor::tr("Text"), LibraryEditor::tr("Arc")};
 }
 
 QStringList yesNo() { return {LibraryEditor::tr("No"), LibraryEditor::tr("Yes")}; }
@@ -296,6 +297,37 @@ LibraryEditor::LibraryEditor(ctrlboard::mcp::Session& session, QWidget* parent) 
         graphic.back = back;
         graphic.width = width;
         graphic.points = {{fromMm(-1), fromMm(-1)}, {fromMm(1), fromMm(-1)}, {0, fromMm(1)}};
+        m_footprint.graphics.push_back(graphic);
+        fillGraphics();
+        markChanged();
+        m_canvas->fit();
+    });
+    // A footprint has arcs as well: the round end of a connector, a notch.
+    m_addFootprintArc = new QPushButton(QStringLiteral("+ ") + tr("Arc"), m_graphicsButtons);
+    m_addFootprintArc->setObjectName(QStringLiteral("addFootprintArc"));
+    graphicButtons->addWidget(m_addFootprintArc);
+    connect(m_addFootprintArc, &QPushButton::clicked, this, [this] {
+        DrawLayer layer = DrawLayer::Silkscreen;
+        bool back = false;
+        const int row = m_graphics->currentRow();
+        if (row >= 0 && row < static_cast<int>(m_footprint.graphics.size())) {
+            layer = m_footprint.graphics[static_cast<std::size_t>(row)].layer;
+            back = m_footprint.graphics[static_cast<std::size_t>(row)].back;
+        }
+        const Coord width = fromMm(layer == DrawLayer::Courtyard ? 0.05 : layer == DrawLayer::Fabrication ? 0.1 : 0.12);
+        if (m_byMouse->isChecked()) {
+            m_canvas->setDraw(PartCanvas::Draw::Arc, layer, back, width);  // its start, its end, then a point it passes
+            return;
+        }
+        // Without the mouse: half a circle to be given its ends and its bow in the table.
+        FootprintGraphic graphic;
+        graphic.kind = FootprintGraphic::Kind::Arc;
+        graphic.layer = layer;
+        graphic.back = back;
+        graphic.width = width;
+        graphic.a = {fromMm(-1), 0};
+        graphic.b = {fromMm(1), 0};
+        graphic.radius = fromMm(1);
         m_footprint.graphics.push_back(graphic);
         fillGraphics();
         markChanged();
@@ -534,6 +566,7 @@ void LibraryEditor::setKind(Kind kind) {
     }
     m_addText->setVisible(!symbol);
     m_addSymbolPolygon->setVisible(symbol);
+    m_addFootprintArc->setVisible(!symbol);
     m_addShape->setText(QStringLiteral("+ ") + (symbol ? tr("Arc") : tr("Polygon")));
     m_addShape->setToolTip(symbol ? QString() : m_addSymbolPolygon->toolTip());
     m_addCourtyard->setVisible(!symbol);
@@ -934,7 +967,8 @@ void LibraryEditor::fillGraphics() {
         m_graphics->setRowCount(static_cast<int>(m_footprint.graphics.size()));
         for (int row = 0; row < m_graphics->rowCount(); ++row) {
             const FootprintGraphic& graphic = m_footprint.graphics[row];
-            const bool line = graphic.kind == FootprintGraphic::Kind::Line;
+            const bool arc = graphic.kind == FootprintGraphic::Kind::Arc;
+            const bool line = graphic.kind == FootprintGraphic::Kind::Line || arc;  // both have two ends
             const bool polygon = graphic.kind == FootprintGraphic::Kind::Polygon;
             const bool text = graphic.kind == FootprintGraphic::Kind::Text;
             const QString values[10] = {QString::fromStdString(drawLayerName(graphic.layer, graphic.back)),
@@ -943,7 +977,7 @@ void LibraryEditor::fillGraphics() {
                                         polygon ? QString() : mmText(graphic.a.y),
                                         line ? mmText(graphic.b.x) : QString(),
                                         line ? mmText(graphic.b.y) : QString(),
-                                        graphic.kind == FootprintGraphic::Kind::Circle ? mmText(graphic.radius) : QString(),
+                                        graphic.kind == FootprintGraphic::Kind::Circle || arc ? mmText(graphic.radius) : QString(),  // of an arc: its bow
                                         mmText(graphic.width),
                                         text ? QString::fromStdString(graphic.text) : polygon ? tr("%1 corners").arg(graphic.points.size()) : QString(),
                                         text ? mmText(graphic.size) : QString()};
@@ -1048,6 +1082,10 @@ void LibraryEditor::readTables() {
             }
             if (kind == FootprintGraphic::Kind::Line) {
                 graphic.b = {mmValue(m_graphics, row, 4), mmValue(m_graphics, row, 5)};
+            } else if (kind == FootprintGraphic::Kind::Arc) {
+                // The two ends and the height of the bow; its sign says to which side it bows.
+                graphic.b = {mmValue(m_graphics, row, 4), mmValue(m_graphics, row, 5)};
+                graphic.radius = mmValue(m_graphics, row, 6);
             } else if (kind == FootprintGraphic::Kind::Circle) {
                 graphic.radius = std::max<Coord>(0, mmValue(m_graphics, row, 6));
             } else if (kind == FootprintGraphic::Kind::Text) {
@@ -1244,6 +1282,9 @@ void LibraryEditor::makeCourtyard() {
             include(static_cast<double>(graphic.a.x) - r, static_cast<double>(graphic.a.y) - r);
             include(static_cast<double>(graphic.a.x) + r, static_cast<double>(graphic.a.y) + r);
             if (graphic.kind == FootprintGraphic::Kind::Line) include(static_cast<double>(graphic.b.x), static_cast<double>(graphic.b.y));
+            if (graphic.kind == FootprintGraphic::Kind::Arc) {
+                for (Point p : ctrlboard::core::graphicPath(graphic)) include(static_cast<double>(p.x), static_cast<double>(p.y));
+            }
         }
     }
     if (minX > maxX) {
@@ -1680,6 +1721,9 @@ void PartCanvas::fit() {
             include(static_cast<double>(graphic.a.x) - r, static_cast<double>(graphic.a.y) - r);
             include(static_cast<double>(graphic.a.x) + r, static_cast<double>(graphic.a.y) + r);
             if (graphic.kind == FootprintGraphic::Kind::Line) include(static_cast<double>(graphic.b.x), static_cast<double>(graphic.b.y));
+            if (graphic.kind == FootprintGraphic::Kind::Arc) {
+                for (Point p : ctrlboard::core::graphicPath(graphic)) include(static_cast<double>(p.x), static_cast<double>(p.y));
+            }
         }
     }
     m_centreX = (minX + maxX) / 2e6;
@@ -1748,6 +1792,7 @@ int PartCanvas::hitGraphic(Point point) const {
         bool on = false;
         switch (g.kind) {
             case FootprintGraphic::Kind::Line: on = onPath({g.a, g.b}, false); break;
+            case FootprintGraphic::Kind::Arc: on = onPath(ctrlboard::core::graphicPath(g), false); break;
             case FootprintGraphic::Kind::Circle: on = onRing(g.a, g.radius); break;
             case FootprintGraphic::Kind::Polygon: on = g.points.size() >= 2 && onPath(g.points, true); break;
             case FootprintGraphic::Kind::Text: {
@@ -1858,6 +1903,17 @@ void PartCanvas::mousePressEvent(QMouseEvent* event) {
                     arc.b = m_arcEnd;
                     arc.radius = bow;
                     m_symbol.graphics.push_back(arc);
+                    emit drawn();
+                } else if (bow != 0) {
+                    FootprintGraphic arc;
+                    arc.kind = FootprintGraphic::Kind::Arc;
+                    arc.layer = m_drawLayer;
+                    arc.back = m_drawBack;
+                    arc.width = m_drawWidth;
+                    arc.a = m_drawFrom;
+                    arc.b = m_arcEnd;
+                    arc.radius = bow;
+                    m_footprint.graphics.push_back(arc);
                     emit drawn();
                 }
                 m_drawStarted = m_arcHasEnd = false;
@@ -1999,7 +2055,7 @@ void PartCanvas::mousePressEvent(QMouseEvent* event) {
                     // A corner of a polygon: 16 and its number.
                     for (std::size_t i = 0; i < g.points.size(); ++i) handles.push_back({g.points[i], 16 + static_cast<int>(i)});
                 }
-            } else if (m_graphicWas.kind == FootprintGraphic::Kind::Line) {
+            } else if (m_graphicWas.kind == FootprintGraphic::Kind::Line || m_graphicWas.kind == FootprintGraphic::Kind::Arc) {
                 handles = {{m_graphicWas.a, 3}, {m_graphicWas.b, 12}};
             } else if (m_graphicWas.kind == FootprintGraphic::Kind::Polygon) {
                 for (std::size_t i = 0; i < m_graphicWas.points.size(); ++i) handles.push_back({m_graphicWas.points[i], 16 + static_cast<int>(i)});
@@ -2245,6 +2301,12 @@ void PartCanvas::paintEvent(QPaintEvent*) {
         painter.setBrush(Qt::NoBrush);
         switch (graphic.kind) {
             case FootprintGraphic::Kind::Line: painter.drawLine(at(graphic.a), at(graphic.b)); break;
+            case FootprintGraphic::Kind::Arc: {
+                QPolygonF way;
+                for (Point p : ctrlboard::core::graphicPath(graphic)) way << at(p);
+                painter.drawPolyline(way);
+                break;
+            }
             case FootprintGraphic::Kind::Circle:
                 painter.setBrush(graphic.filled ? QBrush(colour) : QBrush(Qt::NoBrush));
                 painter.drawEllipse(at(graphic.a), toMm(graphic.radius), toMm(graphic.radius));

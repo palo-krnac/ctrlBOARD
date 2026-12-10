@@ -96,6 +96,9 @@ std::vector<Courtyard> courtyards(const core::Board& board) {
                 }
                 switch (graphic.kind) {
                     case core::FootprintGraphic::Kind::Line: include(graphic.a, 0); include(graphic.b, 0); break;
+                    case core::FootprintGraphic::Kind::Arc:
+                        for (Point p : core::graphicPath(graphic)) include(p, 0);
+                        break;
                     case core::FootprintGraphic::Kind::Circle: include(graphic.a, static_cast<double>(graphic.radius)); break;
                     case core::FootprintGraphic::Kind::Polygon:
                         for (Point p : graphic.points) include(p, 0);
@@ -125,6 +128,10 @@ std::vector<Courtyard> courtyards(const core::Board& board) {
                     ++polygons;
                 } else if (graphic.kind == core::FootprintGraphic::Kind::Line) {
                     lines.push_back({graphic.a, graphic.b});
+                } else if (graphic.kind == core::FootprintGraphic::Kind::Arc) {
+                    // A round corner of the ring: the short lines it is made of.
+                    const std::vector<Point> path = core::graphicPath(graphic);
+                    for (std::size_t i = 1; i < path.size(); ++i) lines.push_back({path[i - 1], path[i]});
                 } else {
                     ++others;
                 }

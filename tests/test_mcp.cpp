@@ -347,6 +347,36 @@ TEST_CASE("Poured copper through the MCP tools") {
     REQUIRE(call(server, "undo")["zones"].size() == 1);
 }
 
+TEST_CASE("An arc is drawn through the MCP tools as one drawing") {
+    Server server;
+    call(server, "board_new", {{"name", "arcs"}, {"width", 30}, {"height", 20}});
+    const json made = call(server, "drawing_add", {{"kind", "arc"}, {"layer", "Dwgs.User"}, {"x1", 0}, {"y1", 0}, {"x2", 10}, {"y2", 0}, {"xm", 5}, {"ym", 5}});
+    REQUIRE(made["drawings"] == 1);
+    const json list = call(server, "drawing_list");
+    const json& arc = list["drawings"][0];
+    REQUIRE(arc["kind"] == "arc");
+    REQUIRE(arc["at"] == json::array({0.0, 0.0}));
+    REQUIRE(arc["to"] == json::array({10.0, 0.0}));
+    REQUIRE(arc["centre"] == json::array({5.0, 0.0}));
+    REQUIRE(arc["radius"] == 5.0);
+    callExpectingToolError(server, "drawing_add", {{"kind", "arc"}, {"x1", 0}, {"y1", 0}, {"x2", 0}, {"y2", 0}, {"xm", 5}, {"ym", 5}});
+    callExpectingToolError(server, "drawing_add", {{"kind", "arc"}, {"x1", 0}, {"y1", 0}, {"x2", 10}, {"y2", 0}, {"xm", 5}, {"ym", 0}});
+    // In the picture it is a curve.
+    REQUIRE(call(server, "render_svg")["svg"].get<std::string>().find("<polyline class=\"Dwgs.User\"") != std::string::npos);
+    // A footprint made of pads and drawings takes an arc too.
+    const json defined = call(server, "footprint_define", {{"name", "Round"},
+        {"pads", {{{"name", "1"}, {"x", 0}, {"y", 0}, {"width", 1}, {"height", 1}}}},
+        {"graphics", {{{"layer", "F.SilkS"}, {"arc", {-1, 0, 1, 0, 0, 1}}}}}});
+    REQUIRE(defined["pads"] == 1);
+    call(server, "footprint_place", {{"reference", "X1"}, {"footprint", "Round"}, {"x", 15}, {"y", 10}});
+    REQUIRE(call(server, "render_svg")["svg"].get<std::string>().find("<polyline class=\"F.SilkS\"") != std::string::npos);
+    // Three points on one line are no arc.
+    const json flat = rpc(server, "tools/call", {{"name", "footprint_define"}, {"arguments", {{"name", "Flat"},
+        {"pads", {{{"name", "1"}, {"x", 0}, {"y", 0}, {"width", 1}, {"height", 1}}}},
+        {"graphics", {{{"layer", "F.SilkS"}, {"arc", {-1, 0, 1, 0, 0, 0}}}}}}}});
+    REQUIRE((flat.contains("error") || flat["result"].value("isError", false)));
+}
+
 TEST_CASE("A dimension drawn through the MCP tools follows the footprint it holds on to") {
     TempFolder folder;
     Server server;
