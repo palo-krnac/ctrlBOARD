@@ -933,5 +933,7 @@
  "drawing": "рисунок",
  "%1 footprints are a group now, with %2 tracks and vias between them.": "%1 корпусів тепер група, з %2 доріжками та перехідними отворами між ними.",
  "the longest of them": "найдовше з них",
- "Length to bring them to": "Довжина, до якої їх вирівняти"
+ "Length to bring them to": "Довжина, до якої їх вирівняти",
+ "The two tracks of a differential pair do not keep their gap": "Дві доріжки диференційної пари не тримають свого зазору",
+ "Differential pair: gap between its tracks (0 = not checked)": "Диференційна пара: зазор між її доріжками (0 = не перевіряється)"
 }

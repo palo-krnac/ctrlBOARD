@@ -289,6 +289,7 @@ const std::vector<CheckType>& checkTypes() {
         {"keepout_part", "A part stands in an area where parts are not allowed", Severity::Error},
         {"diff_pair_skew", "The two nets of a differential pair differ too much in length", Severity::Warning},
         {"length_group", "A net of a length group is not as long as the group asks", Severity::Warning},
+        {"diff_pair_gap", "The two tracks of a differential pair do not keep their gap", Severity::Warning},
         {"mask_bridge", "The strip of solder mask between two pads is thinner than the maker can leave", Severity::Warning},
         {"missing_mpn", "A part that is placed has no manufacturer part number (field mpn)", Severity::Ignore},
         {"missing_manufacturer", "A part that is placed names no manufacturer (field manufacturer)", Severity::Ignore},
@@ -553,6 +554,17 @@ Report check(const core::Board& board) {
                     " is " + mm(minus) + "; they differ by " + mm(skew) + ", rule is " + mm(static_cast<double>(rules.diffPairSkew)),
                     at, -1, skew / 1e6, static_cast<double>(rules.diffPairSkew) / 1e6);
             }
+        }
+    }
+
+    // Differential pairs: where the two run side by side, the gap between them is the one the rules ask for.
+    if (rules.diffPairGap > 0) {
+        for (const core::DiffPair& pair : core::findDiffPairs(board)) {
+            const core::DiffPairCoupling coupling = core::diffPairCoupling(board, pair, rules.diffPairGap);
+            if (coupling.off <= 0) continue;
+            add("diff_pair_gap", "the pair " + pair.name + ": along " + mm(coupling.off) + " of the " + mm(coupling.coupled) + " the two run side by side, the gap is not " +
+                mm(static_cast<double>(rules.diffPairGap)) + "; the furthest off is " + mm(coupling.worst),
+                coupling.at, -1, coupling.worst / 1e6, static_cast<double>(rules.diffPairGap) / 1e6);
         }
     }
 
