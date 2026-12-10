@@ -72,6 +72,7 @@ BoardSetup::BoardSetup(const Board& board, QWidget* parent) : QDialog(parent), m
     row(gaps, tr("Silkscreen to pad"), "silk_clearance", rules.silkClearance, 0);
     row(gaps, tr("Between parts (courtyards)"), "courtyard_clearance", rules.courtyardClearance, 0);
     row(gaps, tr("Differential pair: difference in length"), "diff_pair_skew", rules.diffPairSkew, 0);
+    row(gaps, tr("Differential pair: gap between its tracks (0 = not checked)"), "diff_pair_gap", rules.diffPairGap, 0);
     QFormLayout* maker = group(tr("What the manufacturer makes"));
     row(maker, tr("Narrowest track"), "min_track_width", rules.minTrackWidth, 0.05);
     row(maker, tr("Smallest via"), "min_via_diameter", rules.minViaDiameter, 0.1);
@@ -258,6 +259,7 @@ Rules BoardSetup::rules(QString* problem) const {
     rules.silkClearance = value("silk_clearance");
     rules.courtyardClearance = value("courtyard_clearance");
     rules.diffPairSkew = value("diff_pair_skew");
+    rules.diffPairGap = value("diff_pair_gap");
     if (const auto* covered = findChild<QCheckBox*>(QStringLiteral("vias_covered"))) rules.viasCovered = covered->isChecked();
     rules.minTrackWidth = value("min_track_width");
     rules.minViaDiameter = value("min_via_diameter");
