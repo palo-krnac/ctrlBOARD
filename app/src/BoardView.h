@@ -155,6 +155,13 @@ protected:
     void wheelEvent(QWheelEvent* event) override;
     void mousePressEvent(QMouseEvent* event) override;
     void mouseMoveEvent(QMouseEvent* event) override;
+
+public:
+    // The cursor chosen in View -> Cursor has changed.
+    void cursorStyleChanged();
+
+protected:
+    void leaveEvent(QEvent* event) override;
     void mouseReleaseEvent(QMouseEvent* event) override;
     void mouseDoubleClickEvent(QMouseEvent* event) override;
     void keyPressEvent(QKeyEvent* event) override;
@@ -193,6 +200,7 @@ private:
     bool m_3d = false;
     ctrlboard::core::Coord m_grid = 50'000;
     bool m_gridVisible = true;
+    bool m_cursorInside = false;  // the mouse is over the view: the drawn cross is shown
     bool m_walk = true;
     std::vector<ctrlboard::core::Point> m_routePreview;  // what a click would lay now
     bool m_routeBlocked = false;                         // no way within the rules: shown in red
