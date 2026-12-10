@@ -935,5 +935,17 @@
  "the longest of them": "la più lunga tra loro",
  "Length to bring them to": "Lunghezza a cui portarle",
  "The two tracks of a differential pair do not keep their gap": "Le due piste di una coppia differenziale non mantengono la loro distanza",
- "Differential pair: gap between its tracks (0 = not checked)": "Coppia differenziale: distanza tra le sue piste (0 = non controllata)"
+ "Differential pair: gap between its tracks (0 = not checked)": "Coppia differenziale: distanza tra le sue piste (0 = non controllata)",
+ "Thickness (mm)": "Spessore (mm)",
+ "Permittivity": "Permittività",
+ "Usual Build": "Stratificazione usuale",
+ "The usual build for this number of layers and this thickness of the board": "La stratificazione usuale per questo numero di layer e questo spessore della scheda",
+ "Thickness of the board: %1 mm": "Spessore della scheda: %1 mm",
+ "What the board is built of, from the front to the back. The impedance calculator takes it from here.": "Di che cosa è fatta la scheda, dal davanti al retro. Il calcolatore di impedenza prende i valori da qui.",
+ "Dielectric": "Dielettrico",
+ "Build of the board: the dielectric %1 needs a permittivity of 1 at least.": "Stratificazione della scheda: il dielettrico %1 richiede una permittività di almeno 1.",
+ "Build of the board: the layer %1 needs a thickness.": "Stratificazione della scheda: il layer %1 richiede uno spessore.",
+ "Own values": "Valori propri",
+ "Take from the layer of this board": "Prendi dal layer di questa scheda",
+ "This board has a build of its own, and its thickness is the sum of its layers: %1 mm.\nChange the layers in Board Setup, on the page Layers.": "Questa scheda ha una stratificazione propria e il suo spessore è la somma dei suoi layer: %1 mm.\nModifica i layer in Impostazioni della scheda, nella pagina Layer."
 }

@@ -26,8 +26,19 @@ public:
     void addClass();
     QComboBox* weightOf(const QString& type) const;
 
+    // What the board is built of as the window says it now: empty for the usual build for its
+    // number of layers and thickness. `problem` gets what is wrong with it, if anything.
+    std::vector<ctrlboard::core::Board::StackLayer> stackup(QString* problem = nullptr) const;
+    QTableWidget* stackTable() const { return m_stack; }
+    void usualStack();
+
 private:
     QTableWidget* m_classes = nullptr;
     QTableWidget* m_checks = nullptr;
+    QTableWidget* m_stack = nullptr;
     ctrlboard::core::Rules m_before;
+    std::vector<ctrlboard::core::Board::StackLayer> m_stackBefore;
+    int m_copperLayers = 2;
+    ctrlboard::core::Coord m_thickness = 0;
+    void showStack(const std::vector<ctrlboard::core::Board::StackLayer>& stack);
 };

@@ -360,6 +360,17 @@ public:
     // of the variant. An unknown name gives the board as it is.
     Board withVariant(const std::string& variantName) const;
     Coord thickness = fromMm(1.6);
+    // What the board is built of, from the front to the back: copper, dielectric, copper ... Empty: the
+    // usual build for the number of layers and the thickness (see stackupOf()). When it is given, its
+    // layers add up to `thickness`.
+    struct StackLayer {
+        bool copper = false;
+        std::string name;      // "F.Cu", "prepreg", "core"
+        Coord thickness = 0;
+        double epsilon = 0;    // of a dielectric: its relative permittivity
+        bool operator==(const StackLayer&) const = default;
+    };
+    std::vector<StackLayer> stackup;
     // What is seen in the 3D view only: enclosures and other mechanical
     // parts, and the dimensions between things.
     std::vector<MechPart> parts;
@@ -477,6 +488,28 @@ bool hasSilkReference(const Footprint& footprint);
 inline bool onBack(const Footprint& footprint, const FootprintGraphic& graphic) {
     return (footprint.side == Side::Back) != graphic.back;
 }
+// The usual build of a board of that many copper layers and that thickness: 35 um of copper on every
+// layer; with four layers and more a thin prepreg (0.2 mm) under each outer layer and cores for the
+// rest. The permittivity is a usual one for FR-4 (4.5): the maker's own figures decide.
+std::vector<Board::StackLayer> defaultStackup(int copperLayers, Coord thickness);
+// The build of the board: its own when it has as many copper layers as the board, else the usual one.
+std::vector<Board::StackLayer> stackupOf(const Board& board);
+// Why a build cannot be taken for a board of that many copper layers; empty when it can: copper and
+// dielectric in turn, copper outside, every layer with a thickness, every dielectric with a permittivity of 1 at least.
+std::string stackupProblem(const std::vector<Board::StackLayer>& stack, int copperLayers);
+// Sets the build of the board and its thickness with it. An empty one goes back to the usual build
+// (the thickness stays). Throws std::invalid_argument with stackupProblem() when it cannot be taken.
+void setStackup(Board& board, const std::vector<Board::StackLayer>& stack);
+// What a track on a copper layer sees, for its impedance: on an outer layer the dielectric down to the
+// next copper (microstrip); on an inner one the whole way between the copper above and below it
+// (stripline), with the permittivity of the two dielectrics weighed by their thickness.
+struct TrackSurround {
+    bool stripline = false;
+    Coord height = 0;      // to the plane, or between the planes
+    Coord copper = 0;      // thickness of the layer itself
+    double epsilon = 0;
+};
+TrackSurround trackSurround(const Board& board, int copperLayer);
 // The way of a line or of an arc as a row of points: two for a line, enough to read as a curve for an
 // arc. Empty for the other kinds.
 std::vector<Point> graphicPath(const FootprintGraphic& graphic);
