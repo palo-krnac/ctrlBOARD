@@ -4,6 +4,11 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ## Nevydané
 
+- Kóta na vrstve sleduje to, čo meria: koniec položený na plôšku alebo stred púzdra drží na súčiastke (aj po
+  otočení a preložení na druhú stranu), koniec na rohu obrysu drží na rohu. Po posune sa kóta prekreslí s novou
+  hodnotou; posunutá celá ostane na svojich koncoch a zmení sa len odstup čiary. Premenovaná súčiastka ostáva
+  držaná, po zmazaní súčiastky koniec ostane na mieste. Ukladá sa do súboru, funguje so Späť, cez MCP
+  `drawing_dimension` (odpoveď `holds_on_to`, voľba `follow`). Staršie kóty ostávajú obyčajnými kresbami (D-12).
 - Aliasy zberníc: skupina signálov dostane meno (napr. `CTRL` = `EN PG`) a zbernica `{CTRL}` alebo `PWR{CTRL RST}`
   nesie jej signály; skupina môže obsahovať rozsahy aj iné skupiny. Zadávajú sa v okne Doska → Aliasy zberníc
   alebo cez MCP `sch_bus_alias`, platia pre celú schému a ukladajú sa do súboru. Import z KiCadu aliasy

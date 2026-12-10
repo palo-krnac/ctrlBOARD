@@ -243,7 +243,7 @@ void BoardView::setTool(Tool tool) {
               : tool == Tool::Keepout && m_areaKind == AreaKind::RuleArea ? tr("Area with its own rules: click each corner; a double-click or Enter closes it, then E sets its clearance and track width.")
               : tool == Tool::Keepout   ? tr("Keepout area: click each corner; a double-click or Enter closes it, Backspace takes a corner back, Esc ends. "
                                              "It keeps copper out on every layer.")
-              : tool == Tool::Draw && m_drawKind == DrawKind::Dimension ? tr("Dimension on a layer: click the two points to measure between, then where the dimension line goes. Esc ends.")
+              : tool == Tool::Draw && m_drawKind == DrawKind::Dimension ? tr("Dimension on a layer: click the two points to measure between, then where the dimension line goes. An end put on a pad or on a corner of the board follows it. Esc ends.")
               : tool == Tool::Draw && m_drawKind == DrawKind::Arc ? tr("Arc on a layer: click its start, its end, then a point it passes. Esc ends.")
               : tool == Tool::Draw && m_drawKind == DrawKind::Polygon ? tr("Polygon on a layer: click each corner; a click on the first one, Enter or a double-click closes it, Backspace takes a corner back, Esc ends.")
               : tool == Tool::Draw && m_drawKind == DrawKind::Line ? tr("Line on a layer: click the start, then each corner; a double-click or Esc ends it.")
@@ -1063,11 +1063,21 @@ void BoardView::drawClick(Point point) {
         const double dx = static_cast<double>(b.x - a.x), dy = static_cast<double>(b.y - a.y), length = std::hypot(dx, dy);
         const Point c = m_drawPoints[2];
         const double offset = length > 0 ? (dx * static_cast<double>(c.y - a.y) - dy * static_cast<double>(c.x - a.x)) / length : 0;
-        made = dimensionDrawings(a, b, static_cast<Coord>(std::llround(offset)), m_drawLayer, m_drawBack);
+        // A dimension is one thing: moved and deleted whole. Its ends hold on to the footprint or the
+        // corner of the outline they were put on.
+        Board tried = board;
+        if (addLayerDimension(tried, a, b, static_cast<Coord>(std::llround(offset)), m_drawLayer, m_drawBack) > 0) {
+            m_session.checkpoint();
+            board = std::move(tried);
+            m_selection = {Selection::Kind::Drawing, static_cast<int>(board.drawings.size()) - 1};
+            m_group.clear();
+            emit selectionChanged();
+            finishEdit();
+        }
     }
     if (!made.empty()) {
         m_session.checkpoint();
-        board.addGroupedDrawings(made);  // a dimension is one thing: moved and deleted whole
+        board.addGroupedDrawings(made);
         m_selection = {Selection::Kind::Drawing, static_cast<int>(board.drawings.size()) - 1};
         m_group.clear();
         emit selectionChanged();

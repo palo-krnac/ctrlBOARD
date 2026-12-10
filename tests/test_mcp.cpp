@@ -347,6 +347,43 @@ TEST_CASE("Poured copper through the MCP tools") {
     REQUIRE(call(server, "undo")["zones"].size() == 1);
 }
 
+TEST_CASE("A dimension drawn through the MCP tools follows the footprint it holds on to") {
+    TempFolder folder;
+    Server server;
+    setUp(server, folder);
+    // From the middle of R1 (5, 5) to the middle of R2 (25, 5).
+    const json made = call(server, "drawing_dimension", {{"x1", 5}, {"y1", 5}, {"x2", 25}, {"y2", 5}});
+    REQUIRE(made["length"] == "20.00");
+    REQUIRE(made["holds_on_to"] == json::array({"R1", "R2"}));
+    const auto number = [&] {
+        const json list = call(server, "drawing_list");
+        for (const json& drawing : list["drawings"]) {
+            if (drawing.contains("text")) return drawing["text"].get<std::string>();
+        }
+        return std::string("none");
+    };
+    call(server, "footprint_update", {{"reference", "R2"}, {"x", 20}});
+    REQUIRE(number() == "15.00");
+    call(server, "footprint_update", {{"reference", "R1"}, {"y", 9}});
+    REQUIRE(number() == "15.52");  // hypot(15, 4)
+    call(server, "undo");
+    REQUIRE(number() == "15.00");
+    // Kept with the project.
+    call(server, "board_save", {{"path", folder.file("dim.ctrlboard")}});
+    Server other;
+    call(other, "board_open", {{"path", folder.file("dim.ctrlboard")}});
+    call(other, "footprint_update", {{"reference", "R2"}, {"x", 15}});
+    bool ten = false;
+    const json opened = call(other, "drawing_list");
+    for (const json& drawing : opened["drawings"]) ten = ten || drawing.value("text", std::string()) == "10.00";
+    REQUIRE(ten);
+    // Between free points, or when it is not to follow, nothing is held.
+    REQUIRE_FALSE(call(server, "drawing_dimension", {{"x1", 12}, {"y1", 12}, {"x2", 14}, {"y2", 12}}).contains("holds_on_to"));
+    REQUIRE_FALSE(call(server, "drawing_dimension", {{"x1", 5}, {"y1", 5}, {"x2", 0}, {"y2", 0}, {"follow", false}}).contains("holds_on_to"));
+    // A corner of the board is held by its number.
+    REQUIRE(call(server, "drawing_dimension", {{"x1", 0}, {"y1", 0}, {"x2", 12}, {"y2", 12}})["holds_on_to"] == json::array({"outline corner 0", ""}));
+}
+
 TEST_CASE("Sets of signals of a bus are named through the MCP tools") {
     Server server;
     call(server, "board_new", {{"name", "sets"}, {"width", 20}, {"height", 15}});

@@ -1806,20 +1806,29 @@ struct Server::Impl {
             }});
 
         add("drawing_dimension", {"Draw a dimension between two points on a layer of the board: extension lines, a dimension line "
-                                  "with arrow heads and the length in mm. It is a drawing: it does not follow what it measures.",
+                                  "with arrow heads and the length in mm. An end that lies on a pad or on the middle of a footprint, "
+                                  "or on a corner of the outline, holds on to it: the dimension is drawn anew when that moves.",
             {{"x1", num("X of the first point in mm")}, {"y1", num("Y of it")}, {"x2", num("X of the second point")}, {"y2", num("Y of it")},
              {"offset", num("How far the dimension line lies to the left of the way from the first point to the second, in mm; negative = to the right. Default 3.")},
-             {"layer", str("Layer, default Dwgs.User")}, {"size", num("Height of the number in mm, default 1")}},
+             {"layer", str("Layer, default Dwgs.User")}, {"size", num("Height of the number in mm, default 1")},
+             {"follow", boolean("Whether the ends hold on to what they lie on. Default true.")}},
             {"x1", "y1", "x2", "y2"}, true, [this](const json& args) {
                 DrawLayer layer = DrawLayer::Drawings;
                 bool back = false;
                 if (!parseDrawLayer(text(args, "layer", "Dwgs.User"), layer, back)) throw ToolError("'" + text(args, "layer") + "' is no drawing layer");
-                const std::vector<FootprintGraphic> made = dimensionDrawings({fromMm(number(args, "x1")), fromMm(number(args, "y1"))},
-                                                                             {fromMm(number(args, "x2")), fromMm(number(args, "y2"))},
-                                                                             fromMm(number(args, "offset", 3)), layer, back, fromMm(number(args, "size", 1)));
-                if (made.empty()) throw ToolError("The two points are the same");
-                board.addGroupedDrawings(made);  // moved and deleted as one in the window
-                return json{{"length", made.back().text}, {"drawings", board.drawings.size()}};
+                const std::size_t before = board.layerDimensions.size();
+                const int made = addLayerDimension(board, {fromMm(number(args, "x1")), fromMm(number(args, "y1"))},
+                                                   {fromMm(number(args, "x2")), fromMm(number(args, "y2"))},
+                                                   fromMm(number(args, "offset", 3)), layer, back, fromMm(number(args, "size", 1)), args.value("follow", true));
+                if (made == 0) throw ToolError("The two points are the same");
+                json result = {{"length", board.drawings.back().text}, {"drawings", board.drawings.size()}};
+                if (board.layerDimensions.size() > before) {
+                    const auto holds = [](const DimensionEnd& end) {
+                        return !end.footprint.empty() ? end.footprint : end.outline >= 0 ? "outline corner " + std::to_string(end.outline) : std::string();
+                    };
+                    result["holds_on_to"] = json::array({holds(board.layerDimensions.back().a), holds(board.layerDimensions.back().b)});
+                }
+                return result;
             }});
 
         add("drawing_list", {"What is drawn on the board itself, outside the footprints.", json::object(), {}, false, [this](const json&) {
@@ -3691,6 +3700,7 @@ struct Server::Impl {
             }
             if (it->second.edits) {
                 dropBrokenDimensions(board);
+                refreshLayerDimensions(board);
                 // Poured copper follows every edit. autoroute and board_open pour it themselves.
                 if (!board.zones.empty() && it->first != "autoroute" && it->first != "board_open") {
                     fillZones(board);
