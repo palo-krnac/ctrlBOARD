@@ -208,6 +208,20 @@ TEST_CASE("Moving a part, hand-drawn copper and the outputs for manufacturing") 
         call(server, "undo");
     }
     // Footprints as a group, kept in the file; a dimension is a group of its drawings.
+    // The track between R1 (5, 5) and R2 (25, 5) joins the group and is moved with it.
+    call(server, "track_add", {{"net", "GND"}, {"layer", "F.Cu"}, {"points", {{8, 5}, {22, 5}}}});
+    const json grouped = call(server, "footprint_group", {{"references", {"R1", "R2"}}});
+    REQUIRE(grouped["group"].get<int>() > 0);
+    const int copper = grouped["tracks_and_vias"].get<int>();
+    REQUIRE(copper >= 1);
+    REQUIRE(call(server, "group_move", {{"reference", "R2"}, {"dx", 1}, {"dy", 2}})["moved"] == 2 + copper);
+    callExpectingToolError(server, "group_move", {{"reference", "R3"}, {"dx", 1}});
+    callExpectingToolError(server, "group_move", {{"reference", "nothing"}, {"dx", 1}});
+    call(server, "undo");
+    call(server, "undo");
+    call(server, "undo");
+    REQUIRE(call(server, "footprint_group", {{"references", {"R1", "R2"}}, {"with_copper", false}})["tracks_and_vias"] == 0);
+    call(server, "undo");
     REQUIRE(call(server, "footprint_group", {{"references", {"R1", "R2"}}})["group"].get<int>() > 0);
     callExpectingToolError(server, "footprint_group", {{"references", {"R1"}}});
     REQUIRE(call(server, "footprint_group", {{"references", {"R1"}}, {"ungroup", true}})["group"] == 0);

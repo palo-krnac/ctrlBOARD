@@ -930,5 +930,6 @@
  "in the texts drawn on the board": "dans les textes dessinés sur la carte",
  "Replaced in %1 texts of the board.": "Remplacé dans %1 textes de la carte.",
  "via": "via",
- "drawing": "dessin"
+ "drawing": "dessin",
+ "%1 footprints are a group now, with %2 tracks and vias between them.": "%1 empreintes forment maintenant un groupe, avec %2 pistes et vias entre elles."
 }

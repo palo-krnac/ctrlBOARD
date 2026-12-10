@@ -200,6 +200,9 @@ private:
     bool m_3d = false;
     ctrlboard::core::Coord m_grid = 50'000;
     bool m_gridVisible = true;
+    // The tracks and vias of the group being dragged, as they were when the drag began.
+    std::vector<std::pair<int, ctrlboard::core::Track>> m_groupTracks;
+    std::vector<std::pair<int, ctrlboard::core::Via>> m_groupVias;
     bool m_cursorInside = false;  // the mouse is over the view: the drawn cross is shown
     bool m_walk = true;
     std::vector<ctrlboard::core::Point> m_routePreview;  // what a click would lay now

@@ -930,5 +930,6 @@
  "in the texts drawn on the board": "у текстах, намальованих на платі",
  "Replaced in %1 texts of the board.": "Замінено в %1 текстах плати.",
  "via": "перехідний отвір",
- "drawing": "рисунок"
+ "drawing": "рисунок",
+ "%1 footprints are a group now, with %2 tracks and vias between them.": "%1 корпусів тепер група, з %2 доріжками та перехідними отворами між ними."
 }

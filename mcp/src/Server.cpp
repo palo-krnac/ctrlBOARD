@@ -1466,16 +1466,41 @@ struct Server::Impl {
             }});
 
         add("footprint_group", {"Make placed footprints a group: in the window, picking one of them picks them all, so they "
-                                "are moved, turned and deleted together. With ungroup=true they are single parts again.",
+                                "are moved, turned and deleted together. The tracks and vias that lie between them (wholly within the box around their "
+                                "pads) join the group and are moved with it. With ungroup=true they are single parts again.",
             {{"references", {{"type", "array"}, {"items", {{"type", "string"}}}, {"description", "References of the footprints"}}},
+             {"with_copper", boolean("The tracks and vias between the footprints join the group. Default true.")},
              {"ungroup", boolean("Take these footprints out of their groups. Default false.")}},
             {"references"}, true, [this](const json& args) {
                 const std::vector<int> indices = footprintIndices(args);
                 const bool apart = args.value("ungroup", false);
                 if (!apart && indices.size() < 2) throw ToolError("A group needs at least two footprints");
                 const int group = apart ? 0 : board.freeGroup();
+                // Taken out of a group, the copper of a group that is left with one footprint or none goes too.
+                std::set<int> left;
+                for (int index : indices) left.insert(board.footprints[static_cast<std::size_t>(index)].group);
                 for (int index : indices) board.footprints[static_cast<std::size_t>(index)].group = group;
-                return json{{"group", group}, {"footprints", indices.size()}};
+                int copper = 0;
+                if (apart) {
+                    for (int was : left) {
+                        const auto members = std::count_if(board.footprints.begin(), board.footprints.end(), [&](const Footprint& f) { return f.group == was; });
+                        if (was != 0 && members == 0) copper += board.ungroupCopper(was);
+                    }
+                } else if (args.value("with_copper", true)) {
+                    copper = board.groupCopper(group);
+                }
+                return json{{"group", group}, {"footprints", indices.size()}, {"tracks_and_vias", copper}};
+            }});
+
+        add("group_move", {"Move a group as a whole: its footprints with the tracks and vias that belong to it. Locked ones stay.",
+            {{"reference", str("Reference of one footprint of the group")}, {"dx", num("How far along X, in mm")}, {"dy", num("How far along Y, in mm")}},
+            {"reference"}, true, [this](const json& args) {
+                const int index = board.findFootprint(text(args, "reference"));
+                if (index < 0) throw ToolError("There is no footprint '" + text(args, "reference") + "'");
+                const int group = board.footprints[static_cast<std::size_t>(index)].group;
+                if (group == 0) throw ToolError("'" + text(args, "reference") + "' is in no group; footprint_group makes one");
+                const int moved = board.moveGroup(group, {fromMm(number(args, "dx", 0)), fromMm(number(args, "dy", 0))});
+                return json{{"group", group}, {"moved", moved}};
             }});
 
         add("footprint_remove", {"Remove a footprint from the board.",

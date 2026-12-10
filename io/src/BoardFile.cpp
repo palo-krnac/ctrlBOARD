@@ -880,12 +880,14 @@ std::string writeBoard(const Board& board) {
                                {"from", point(track.a)}, {"to", point(track.b)}, {"width", track.width}});
         if (track.teardrop) j["tracks"].back()["teardrop"] = true;
         if (track.locked) j["tracks"].back()["locked"] = true;
+        if (track.group != 0) j["tracks"].back()["group"] = track.group;
     }
     j["vias"] = json::array();
     for (const Via& via : board.vias) {
         j["vias"].push_back({{"net", board.nets[via.net].name}, {"at", point(via.position)},
                              {"diameter", via.diameter}, {"drill", via.drill}});
         if (via.locked) j["vias"].back()["locked"] = true;
+        if (via.group != 0) j["vias"].back()["group"] = via.group;
     }
     if (!board.schematic.empty() || !board.schematic.busAliases.empty()) {
         j["schematic"] = schematicJson(board.schematic);
@@ -1086,6 +1088,7 @@ Board readBoard(const std::string& text) {
             track.width = t.at("width").get<Coord>();
             track.teardrop = t.value("teardrop", false);
             track.locked = t.value("locked", false);
+            track.group = t.value("group", json(0)).is_number_integer() ? t.value("group", 0) : 0;
             board.tracks.push_back(track);
         }
         for (const json& v : j.value("vias", json::array())) {
@@ -1095,6 +1098,7 @@ Board readBoard(const std::string& text) {
             via.diameter = v.at("diameter").get<Coord>();
             via.drill = v.at("drill").get<Coord>();
             via.locked = v.value("locked", false);
+            via.group = v.value("group", json(0)).is_number_integer() ? v.value("group", 0) : 0;
             board.vias.push_back(via);
         }
         for (const json& z : j.value("zones", json::array())) {
