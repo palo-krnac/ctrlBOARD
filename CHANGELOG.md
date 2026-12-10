@@ -4,6 +4,10 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ## Nevydané
 
+- Diferenciálne páry: nové pravidlo „medzera medzi spojmi páru“ (Nastavenie dosky, MCP `rules_set diff_pair_gap`;
+  0 = nekontroluje sa) a kontrola `diff_pair_gap` – kde dva spoje páru idú vedľa seba (rovnobežne, na tej istej
+  vrstve), majú držať zadanú medzeru s presnosťou na desatinu; hlási sa dĺžka, na ktorej nesedí, a najhoršia
+  medzera. `net_lengths` pri páre ukáže, koľko ide vedľa seba (R-04).
 - Zrovnanie dĺžok sietí: keď chýbajúcu dĺžku neunesie jeden úsek, meander sa rozdelí medzi viac úsekov siete
   (od toho s najväčším miestom); buď sa dĺžka dosiahne celá, alebo sa nezmení nič. Meander si teraz drží odstup
   aj od ostatných spojov vlastnej siete, aby sa nedotkol sám seba a neskrátil si cestu (R-05).

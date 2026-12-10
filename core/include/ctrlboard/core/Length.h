@@ -39,4 +39,14 @@ struct DiffPair {
 // P and N, + and -, or DP and DM (with or without an underscore before it).
 std::vector<DiffPair> findDiffPairs(const Board& board);
 
+// How the two nets of a pair run together: where a track of one lies beside a track of the other
+// (parallel, on the same layer, no further apart than three times `gap`).
+struct DiffPairCoupling {
+    double coupled = 0;   // nm of the positive net that have the negative beside them
+    double off = 0;       // nm of that where the gap is not `gap`, by more than a tenth of it (10 um at least)
+    double worst = 0;     // the gap furthest from `gap` that was found, nm; 0 when none is off
+    Point at;             // where the worst one is
+};
+DiffPairCoupling diffPairCoupling(const Board& board, const DiffPair& pair, Coord gap);
+
 }  // namespace ctrlboard::core

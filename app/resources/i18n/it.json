@@ -933,5 +933,7 @@
  "drawing": "disegno",
  "%1 footprints are a group now, with %2 tracks and vias between them.": "%1 impronte sono ora un gruppo, con %2 piste e via tra di loro.",
  "the longest of them": "la più lunga tra loro",
- "Length to bring them to": "Lunghezza a cui portarle"
+ "Length to bring them to": "Lunghezza a cui portarle",
+ "The two tracks of a differential pair do not keep their gap": "Le due piste di una coppia differenziale non mantengono la loro distanza",
+ "Differential pair: gap between its tracks (0 = not checked)": "Coppia differenziale: distanza tra le sue piste (0 = non controllata)"
 }
