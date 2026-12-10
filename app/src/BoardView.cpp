@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <stdexcept>
 
 #include <QKeyEvent>
 #include <QMouseEvent>
@@ -14,6 +15,7 @@
 
 #include "Appearance.h"
 #include "ctrlboard/core/Copper.h"
+#include "ctrlboard/core/Length.h"
 #include "ctrlboard/core/Model3d.h"
 #include "ctrlboard/core/Zones.h"
 
@@ -235,13 +237,16 @@ void BoardView::setTool(Tool tool) {
     if (tool == Tool::Dimension && !m_3d) {
         set3d(true);  // dimensions live in the 3D view
     }
+    if (m_pairing) pairFinish();
     m_tool = tool;
     m_keepoutCorners.clear();
     m_drawPoints.clear();
     m_dimensionStarted = false;
     cursorStyleChanged();
     emit toolChanged();
-    emit hint(tool == Tool::Route       ? tr("Track: click a pad, a via or the end of a track to start. V places a via, Shift+V one only to the next layer, Esc ends.")
+    emit hint(tool == Tool::Pair        ? tr("Differential pair: click a pad or a track end of one of its two nets, then each corner of the way; both tracks are laid side by side. "
+                                             "A click on a pad of the pair ends, Backspace takes a corner back, Esc ends.")
+              : tool == Tool::Route     ? tr("Track: click a pad, a via or the end of a track to start. V places a via, Shift+V one only to the next layer, Esc ends.")
               : tool == Tool::Keepout && m_areaKind == AreaKind::Cutout ? tr("Cutout: click each corner of the hole in the board; a double-click or Enter closes it, Backspace takes a corner back, Esc ends.")
               : tool == Tool::Keepout && m_areaKind == AreaKind::RuleArea ? tr("Area with its own rules: click each corner; a double-click or Enter closes it, then E sets its clearance and track width.")
               : tool == Tool::Keepout   ? tr("Keepout area: click each corner; a double-click or Enter closes it, Backspace takes a corner back, Esc ends. "
@@ -738,6 +743,10 @@ void BoardView::mousePressEvent(QMouseEvent* event) {
         routeClick(point);
         return;
     }
+    if (m_tool == Tool::Pair) {
+        pairClick(point);
+        return;
+    }
     if (m_tool == Tool::Keepout) {
         const Point corner = snapped(point);
         if (m_keepoutCorners.empty() || !(m_keepoutCorners.back() == corner)) {
@@ -937,6 +946,9 @@ void BoardView::mouseMoveEvent(QMouseEvent* event) {
     }
     if (m_routing) {
         m_routePreview = routePath(m_cursor, &m_routeBlocked);
+        update();
+    }
+    if (m_pairing) {
         update();
     }
 }
@@ -1162,8 +1174,14 @@ void BoardView::keyPressEvent(QKeyEvent* event) {
         update();
         return;
     }
+    if (m_pairing && event->key() == Qt::Key_Backspace) {
+        pairBack();
+        return;
+    }
     if (event->key() == Qt::Key_Escape) {
-        if (m_routing) {
+        if (m_pairing) {
+            pairFinish();
+        } else if (m_routing) {
             routeFinish();
         } else if (m_tool != Tool::Select) {
             setTool(Tool::Select);
@@ -1369,6 +1387,168 @@ void BoardView::routeClick(Point cursor) {
     } else {
         update();
     }
+}
+
+// ---- a differential pair in one stroke ----------------------------------------------
+
+namespace {
+
+// The gap between the edges of the two tracks of a pair, and their width.
+Coord pairGap(const Board& board, const int nets[2]) {
+    return board.rules.diffPairGap > 0 ? board.rules.diffPairGap : board.clearanceBetween(nets[0], nets[1]);
+}
+
+// `to` moved on to the nearest of the eight directions from `from`.
+Point alongEighth(Point from, Point to) {
+    const double dx = static_cast<double>(to.x - from.x), dy = static_cast<double>(to.y - from.y);
+    const double length = std::hypot(dx, dy);
+    if (length <= 0) return from;
+    const double step = 3.14159265358979323846 / 4;
+    const double angle = std::round(std::atan2(dy, dx) / step) * step;
+    const double ux = std::cos(angle), uy = std::sin(angle);
+    const double reach = dx * ux + dy * uy;
+    return {from.x + static_cast<Coord>(std::llround(ux * reach)), from.y + static_cast<Coord>(std::llround(uy * reach))};
+}
+
+}  // namespace
+
+bool BoardView::pairPads(const Anchor& anchor, Point pads[2]) const {
+    // The pad of the other net of the pair that lies nearest, no further than 5 mm: the two the pair starts from or ends on.
+    const Board& board = m_session.board;
+    const int other = anchor.net == m_pairNets[0] ? m_pairNets[1] : m_pairNets[0];
+    double nearest = 5e6;
+    Point found{};
+    bool any = false, onPad = false;
+    for (const Footprint& footprint : board.footprints) {
+        for (const Pad& pad : footprint.pads) {
+            if (pad.net == anchor.net && padPosition(footprint, pad) == anchor.point) onPad = true;
+            if (pad.net != other) continue;
+            const Point at = padPosition(footprint, pad);
+            const double away = std::hypot(static_cast<double>(at.x - anchor.point.x), static_cast<double>(at.y - anchor.point.y));
+            if (away > 0 && away < nearest) {
+                nearest = away;
+                found = at;
+                any = true;
+            }
+        }
+    }
+    if (!any || !onPad) return false;   // the end of a track is no pad: the pair goes on from where it is
+    pads[anchor.net == m_pairNets[0] ? 0 : 1] = anchor.point;
+    pads[anchor.net == m_pairNets[0] ? 1 : 0] = found;
+    return true;
+}
+
+std::vector<Point> BoardView::pairAxisTo(Point cursor) const {
+    std::vector<Point> axis = m_pairAxis;
+    if (!axis.empty()) {
+        const Point next = alongEighth(axis.back(), snapped(cursor));
+        if (!(next == axis.back())) axis.push_back(next);
+    }
+    return axis;
+}
+
+bool BoardView::pairLay(const std::vector<Point>& axis, const Point* endPads) {
+    Board& board = m_session.board;
+    if (axis.size() < 2) return false;
+    const Coord width = board.trackWidthOf(m_pairNets[0]);
+    PairPaths paths;
+    try {
+        paths = offsetPair(axis, (pairGap(board, m_pairNets) + width) / 2);
+    } catch (const std::invalid_argument&) {
+        return false;
+    }
+    // The positive track goes on the side its pad is on; without pads, on the left.
+    bool positiveLeft = true;
+    if (m_pairFromPads) {
+        const double dx = static_cast<double>(axis[1].x - axis[0].x), dy = static_cast<double>(axis[1].y - axis[0].y);
+        positiveLeft = dx * static_cast<double>(m_pairPads[0].y - axis[0].y) - dy * static_cast<double>(m_pairPads[0].x - axis[0].x) >= 0;
+    }
+    if (!m_pairChanged) {
+        m_session.checkpoint();
+        m_pairChanged = true;
+        m_pairTracksFrom = board.tracks.size();
+    }
+    board.tracks.resize(m_pairTracksFrom);   // the stroke so far is laid anew, so every corner is a corner of both
+    for (int half = 0; half < 2; ++half) {
+        const std::vector<Point>& path = (half == 0) == positiveLeft ? paths.left : paths.right;
+        const int net = m_pairNets[half];
+        const auto piece = [&](Point a, Point b) {
+            if (!(a == b)) board.tracks.push_back({net, m_activeLayer, a, b, width});
+        };
+        if (m_pairFromPads) piece(m_pairPads[half], path.front());
+        for (std::size_t i = 1; i < path.size(); ++i) piece(path[i - 1], path[i]);
+        if (endPads) piece(path.back(), endPads[half]);
+    }
+    return true;
+}
+
+void BoardView::pairClick(Point cursor) {
+    Board& board = m_session.board;
+    const Anchor anchor = anchorAt(cursor);
+    if (!m_pairing) {
+        const std::vector<DiffPair> pairs = findDiffPairs(board);
+        const auto pair = std::find_if(pairs.begin(), pairs.end(), [&](const DiffPair& known) {
+            return anchor.found && (known.positive == anchor.net || known.negative == anchor.net);
+        });
+        if (pair == pairs.end()) {
+            emit hint(tr("A pair starts on a pad or a track end of a net of a differential pair: two nets of one name ending in P and N, + and -, or DP and DM."));
+            return;
+        }
+        m_pairing = true;
+        m_pairChanged = false;
+        m_pairNets[0] = pair->positive;
+        m_pairNets[1] = pair->negative;
+        // Between the two pads when the other one is near; else where the click was.
+        m_pairFromPads = pairPads(anchor, m_pairPads);
+        m_pairAxis = {m_pairFromPads ? Point{(m_pairPads[0].x + m_pairPads[1].x) / 2, (m_pairPads[0].y + m_pairPads[1].y) / 2} : anchor.point};
+        if (anchor.layer >= 0) setActiveLayer(anchor.layer);
+        setHighlightedNet(anchor.net);
+        update();
+        return;
+    }
+    // A click on a pad of the pair with the other pad beside it ends the stroke between the two.
+    Point endPads[2];
+    const bool ends = anchor.found && (anchor.net == m_pairNets[0] || anchor.net == m_pairNets[1]) && pairPads(anchor, endPads) &&
+                      !(m_pairFromPads && endPads[0] == m_pairPads[0]);
+    std::vector<Point> axis = m_pairAxis;
+    if (ends) {
+        const Point middle{(endPads[0].x + endPads[1].x) / 2, (endPads[0].y + endPads[1].y) / 2};
+        if (!(middle == axis.back())) axis.push_back(middle);
+    } else {
+        axis = pairAxisTo(cursor);
+    }
+    if (axis.size() == m_pairAxis.size()) return;
+    if (!pairLay(axis, ends ? endPads : nullptr)) {
+        emit hint(tr("The two tracks cannot turn like this here: the corner is too sharp or the piece before it too short."));
+        return;
+    }
+    m_pairAxis = axis;
+    if (ends) {
+        pairFinish();
+    } else {
+        update();
+    }
+}
+
+void BoardView::pairBack() {
+    if (m_pairAxis.size() < 2) return;
+    m_pairAxis.pop_back();
+    if (m_pairAxis.size() >= 2) {
+        pairLay(m_pairAxis, nullptr);
+    } else if (m_pairChanged) {
+        m_session.board.tracks.resize(m_pairTracksFrom);
+    }
+    update();
+}
+
+void BoardView::pairFinish() {
+    if (!m_pairing) return;
+    m_pairing = false;
+    m_pairAxis.clear();
+    setHighlightedNet(0);
+    if (m_pairChanged) finishEdit();
+    m_pairChanged = false;
+    update();
 }
 
 void BoardView::routeVia(bool toNextLayer) {
@@ -1633,6 +1813,27 @@ void BoardView::paintEvent(QPaintEvent*) {
         QPolygonF line;
         for (Point p : path) line << mm(p);
         painter.drawPolyline(line);
+    }
+
+    // The pair being laid: what the next click would add, both tracks.
+    if (m_pairing) {
+        const std::vector<Point> axis = pairAxisTo(m_cursor);
+        if (axis.size() > m_pairAxis.size()) {
+            QColor colour = layerColour(m_activeLayer, board.copperLayers);
+            colour.setAlpha(170);
+            const Coord width = board.trackWidthOf(m_pairNets[0]);
+            try {
+                const PairPaths paths = offsetPair({axis[axis.size() - 2], axis.back()}, (pairGap(board, m_pairNets) + width) / 2);
+                painter.setPen(QPen(colour, toMm(width), Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+                for (const std::vector<Point>* path : {&paths.left, &paths.right}) {
+                    QPolygonF line;
+                    for (Point p : *path) line << mm(p);
+                    painter.drawPolyline(line);
+                }
+            } catch (const std::invalid_argument&) {
+                // nothing to show for a piece of no length
+            }
+        }
     }
 
     // Areas with rules of their own: dashed frames in the accent colour, with their name.

@@ -913,6 +913,12 @@ void MainWindow::buildActions() {
             onSchematic() ? placeSymbol() : placeFootprint();
         }
     });
+    add(board, nullptr, "", QT_TR_NOOP("Route a Differential Pair"), {}, [this] {
+        showPage(m_boardPage);
+        if (m_view->is3d()) m_view->set3d(false);
+        m_view->setTool(BoardView::Tool::Pair);
+        m_view->setFocus();
+    });
     add(board, nullptr, "layout-grid", QT_TR_NOOP("Add Copper Pour..."), {}, [this] { addPour(); });
     add(board, nullptr, "brd-keepout", QT_TR_NOOP("Draw Keepout Area"), {}, [this] {
         showPage(m_boardPage);

@@ -4,6 +4,10 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ## Nevydané
 
+- Diferenciálne páry (R-04): Doska → Viesť diferenciálny pár. Kliknutie na vývod jednej siete páru začne medzi
+  oboma vývodmi, každé ďalšie kliknutie je roh trasy (po 45°) a oba spoje sa kladú vedľa seba s medzerou z pravidiel;
+  kliknutie na vývod páru na druhom konci ukončí a napojí oba vývody. Backspace vráti roh, Esc ukončí, celý ťah je
+  jeden krok späť. Prekážkam sa nevyhýba – po položení treba pustiť kontrolu pravidiel.
 - Diferenciálne páry (R-04): MCP nástroj `diff_pair_route` položí oba spoje páru jedným ťahom pozdĺž osi medzi
   nimi – idú vedľa seba s medzerou z pravidiel a v každom rohu zatáčajú spolu. Vráti dĺžky oboch a rozdiel, ktorý
   vznikol v rohoch (vonkajší spoj je dlhší); upozorní, keď je medzera menšia než izolačná vzdialenosť sietí.
