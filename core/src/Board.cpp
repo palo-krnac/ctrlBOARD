@@ -1,4 +1,5 @@
 #include "ctrlboard/core/Board.h"
+#include "ctrlboard/core/Copper.h"
 #include "ctrlboard/core/StrokeFont.h"
 
 #include <cctype>
@@ -60,6 +61,157 @@ void Board::addGroupedDrawings(std::vector<FootprintGraphic> made) {
         drawing.group = group;
         drawings.push_back(std::move(drawing));
     }
+}
+
+namespace {
+
+// Where an end of a dimension is now; false when what it held on to is gone.
+bool endNow(const Board& board, const DimensionEnd& end, Point& now) {
+    if (!end.footprint.empty()) {
+        const int index = board.findFootprint(end.footprint);
+        if (index < 0) return false;
+        now = footprintPoint(board.footprints[static_cast<std::size_t>(index)], end.local);
+        return true;
+    }
+    if (end.outline >= 0) {
+        if (end.outline >= static_cast<int>(board.outline.size())) return false;
+        now = board.outline[static_cast<std::size_t>(end.outline)];
+        return true;
+    }
+    now = end.at;
+    return true;
+}
+
+// A point of the board in the footprint's own coordinates: footprintPoint() the other way round.
+Point footprintLocal(const Footprint& footprint, Point onBoard) {
+    const double x = static_cast<double>(onBoard.x - footprint.position.x), y = static_cast<double>(onBoard.y - footprint.position.y);
+    const double angle = -footprint.rotation * 3.14159265358979323846 / 180.0;
+    const double c = std::cos(angle), s = std::sin(angle);
+    const Coord lx = static_cast<Coord>(std::llround(x * c - y * s)), ly = static_cast<Coord>(std::llround(x * s + y * c));
+    return {footprint.side == Side::Back ? -lx : lx, ly};
+}
+
+}  // namespace
+
+DimensionEnd dimensionEndAt(const Board& board, Point point) {
+    DimensionEnd end;
+    end.at = point;
+    for (const Footprint& footprint : board.footprints) {
+        if (footprint.reference.empty() || board.findFootprint(footprint.reference) != static_cast<int>(&footprint - board.footprints.data())) {
+            continue;  // a name that is there twice tells no footprint apart
+        }
+        bool on = footprint.position == point;
+        for (std::size_t i = 0; !on && i < footprint.pads.size(); ++i) {
+            const Shape shape = padShape(footprint, footprint.pads[i]);
+            const Vec2 low = shape.min(), high = shape.max();
+            on = static_cast<double>(point.x) >= low.x - 1 && static_cast<double>(point.x) <= high.x + 1 &&
+                 static_cast<double>(point.y) >= low.y - 1 && static_cast<double>(point.y) <= high.y + 1;
+        }
+        if (on) {
+            end.footprint = footprint.reference;
+            end.local = footprintLocal(footprint, point);
+            end.at = footprintPoint(footprint, end.local);
+            return end;
+        }
+    }
+    for (std::size_t i = 0; i < board.outline.size(); ++i) {
+        if (board.outline[i] == point) {
+            end.outline = static_cast<int>(i);
+            return end;
+        }
+    }
+    return end;
+}
+
+int addLayerDimension(Board& board, Point a, Point b, Coord offset, DrawLayer layer, bool back, Coord textSize, bool follow) {
+    LayerDimension dimension;
+    dimension.a = follow ? dimensionEndAt(board, a) : DimensionEnd{{}, {}, -1, a};
+    dimension.b = follow ? dimensionEndAt(board, b) : DimensionEnd{{}, {}, -1, b};
+    const std::vector<FootprintGraphic> made = dimensionDrawings(dimension.a.at, dimension.b.at, offset, layer, back, textSize);
+    if (made.empty()) {
+        return 0;
+    }
+    board.addGroupedDrawings(made);
+    if (dimension.a.held() || dimension.b.held()) {
+        dimension.group = board.drawings.back().group;
+        dimension.offset = offset;
+        dimension.layer = layer;
+        dimension.back = back;
+        dimension.textSize = textSize;
+        board.layerDimensions.push_back(dimension);
+    }
+    return static_cast<int>(made.size());
+}
+
+int refreshLayerDimensions(Board& board) {
+    int drawn = 0;
+    for (std::size_t d = 0; d < board.layerDimensions.size();) {
+        LayerDimension& dimension = board.layerDimensions[d];
+        const auto drop = [&] { board.layerDimensions.erase(board.layerDimensions.begin() + static_cast<std::ptrdiff_t>(d)); };
+        std::vector<std::size_t> own;
+        for (std::size_t i = 0; i < board.drawings.size(); ++i) {
+            if (dimension.group != 0 && board.drawings[i].group == dimension.group) own.push_back(i);
+        }
+        // What it looked like when it was drawn last: the drawings may only have been moved as a whole since.
+        const std::vector<FootprintGraphic> was = dimensionDrawings(dimension.a.at, dimension.b.at, dimension.offset, dimension.layer, dimension.back, dimension.textSize);
+        bool same = !own.empty() && own.size() == was.size();
+        Point moved{0, 0};
+        for (std::size_t i = 0; same && i < own.size(); ++i) {
+            const FootprintGraphic& now = board.drawings[own[i]];
+            if (i == 0) moved = {now.a.x - was[0].a.x, now.a.y - was[0].a.y};
+            same = now.kind == was[i].kind && now.a.x - was[i].a.x == moved.x && now.a.y - was[i].a.y == moved.y &&
+                   (now.kind != FootprintGraphic::Kind::Line || (now.b.x - was[i].b.x == moved.x && now.b.y - was[i].b.y == moved.y));
+        }
+        if (!same) {
+            drop();  // deleted, taken apart, turned or redrawn by hand: plain drawings from now on
+            continue;
+        }
+        // The layer and the size of the number may have been changed in the window: they stay.
+        dimension.layer = board.drawings[own.front()].layer;
+        dimension.back = board.drawings[own.front()].back;
+        Coord offset = dimension.offset;
+        if (moved.x != 0 || moved.y != 0) {
+            // Moved as a whole: the ends stay where they hold; the line lies that much further away.
+            const double dx = static_cast<double>(dimension.b.at.x - dimension.a.at.x), dy = static_cast<double>(dimension.b.at.y - dimension.a.at.y);
+            const double length = std::hypot(dx, dy);
+            offset += static_cast<Coord>(std::llround((-dy * static_cast<double>(moved.x) + dx * static_cast<double>(moved.y)) / length));
+        }
+        // A footprint that got another name but stands where it stood is still the one held on to.
+        for (DimensionEnd* end : {&dimension.a, &dimension.b}) {
+            if (end->footprint.empty() || board.findFootprint(end->footprint) >= 0) continue;
+            const Footprint* found = nullptr;
+            int count = 0;
+            for (const Footprint& footprint : board.footprints) {
+                if (!footprint.reference.empty() && footprintPoint(footprint, end->local) == end->at) {
+                    found = &footprint;
+                    ++count;
+                }
+            }
+            if (count == 1) end->footprint = found->reference;
+        }
+        Point a = dimension.a.at, b = dimension.b.at;
+        if (!endNow(board, dimension.a, a)) dimension.a = DimensionEnd{{}, {}, -1, dimension.a.at};
+        if (!endNow(board, dimension.b, b)) dimension.b = DimensionEnd{{}, {}, -1, dimension.b.at};
+        const bool changed = !(a == dimension.a.at) || !(b == dimension.b.at) || moved.x != 0 || moved.y != 0;
+        if (changed && !(a == b)) {
+            std::vector<FootprintGraphic> made = dimensionDrawings(a, b, offset, dimension.layer, dimension.back, dimension.textSize);
+            for (std::size_t i = 0; i < made.size(); ++i) {
+                made[i].group = dimension.group;
+                made[i].width = made[i].kind == FootprintGraphic::Kind::Line ? board.drawings[own[i]].width : made[i].width;
+                board.drawings[own[i]] = made[i];  // the same places in the list: what is selected stays selected
+            }
+            dimension.a.at = a;
+            dimension.b.at = b;
+            dimension.offset = offset;
+            ++drawn;
+        }
+        if (!dimension.a.held() && !dimension.b.held()) {
+            drop();  // nothing left to follow
+            continue;
+        }
+        ++d;
+    }
+    return drawn;
 }
 
 Coord Board::minTrackWidthAt(Point where, int layer) const {

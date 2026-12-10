@@ -451,6 +451,35 @@ private slots:
         QCOMPARE(board.drawings.size(), plain + was.size());
         QVERIFY(session.undo());
         QCOMPARE(board.drawings.size(), plain);
+        QVERIFY(board.layerDimensions.empty());  // between free points nothing is held
+
+        // A dimension put on a pad and on a corner of the board holds on to them: it follows the part.
+        QVERIFY(!board.footprints.empty() && !board.footprints[0].pads.empty() && !board.outline.empty());
+        const Point pad = ctrlboard::core::padPosition(board.footprints[0], board.footprints[0].pads[0]);
+        const Point corner = board.outline[0];
+        view.setTool(BoardView::Tool::Draw);
+        QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at(view, toMm(corner.x), toMm(corner.y)));
+        QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at(view, toMm(pad.x), toMm(pad.y)));
+        QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at(view, toMm(pad.x) + 4, toMm(pad.y) + 6));
+        QCOMPARE(board.layerDimensions.size(), std::size_t{1});
+        QCOMPARE(board.layerDimensions[0].a.outline, 0);
+        QCOMPARE(board.layerDimensions[0].b.footprint, board.footprints[0].reference);
+        const auto numberOf = [&] {
+            for (const FootprintGraphic& g : board.drawings) {
+                if (g.group == board.layerDimensions[0].group && g.kind == FootprintGraphic::Kind::Text) return g.text;
+            }
+            return std::string();
+        };
+        const std::string first = numberOf();
+        QVERIFY(!first.empty());
+        session.checkpoint();
+        board.footprints[0].position.x += fromMm(2.5);
+        session.notify();
+        QVERIFY(numberOf() != first);
+        QCOMPARE(board.layerDimensions[0].b.at, ctrlboard::core::padPosition(board.footprints[0], board.footprints[0].pads[0]));
+        QVERIFY(session.undo());
+        session.notify();
+        QCOMPARE(numberOf(), first);
     }
 
     void groupedFootprintsArePickedTogether() {

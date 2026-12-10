@@ -36,7 +36,7 @@ Stav k 9. 12. 2026.
 | D-09 | V | Skladba vrstiev (stackup), slepé, vnorené a mikro prekovy; prekov má jeden rozmer z pravidiel. |
 | D-10 | S | Oblasti s vlastnými pravidlami: autorouter a rozliata meď dodržia širší odstup oblasti, užší nevyužijú; vlastné pravidlá textom. |
 | D-11 | M | Skupiny: sú pre súčiastky a pre kresby dosky; spoje, prekovy a oblasti do skupiny nejdú a skupina v skupine nie je. Zamknutý spoj sa v okne líši len farbou výberu. |
-| D-12 | M | Kóta na vrstve je skupina kresieb: hýbe a maže sa celá a pri kreslení sa chytá na rohy obrysu, stredy a rohy plôšok a prekovy, ale nesleduje to, čo meria (po posune súčiastky ostane stará hodnota). |
+| D-12 | M | Kóta na vrstve sleduje súčiastku (plôšku alebo stred púzdra) a roh obrysu dosky, na ktoré bol položený jej koniec; posunutá celá ostane na koncoch a zmení odstup čiary. Zostáva: koniec na prekove, na rohu výrezu, na spoji alebo na inej kresbe nedrží (ostane na mieste) a po otočení alebo zrkadlení kóty ako kresby sa sledovanie stráca. |
 | D-15 | M | Palce a mily: okná vlastností, pravidlá dosky, okná kót, kresieb, rozliatej medi, krabičky a vzoru plôšok ich ukazujú; mriežka, tabuľky editora knižnice a tabuľky rohov sú stále v mm. |
 | D-16 | S | Automatické rozmiestnenie: konektory idú k okrajom, súčiastky smú byť otočené o 90° a presunuté na druhú stranu (voľby v ponuke Doska, MCP `rotate`, `both_sides`). Zostáva: neberie ohľad na kríženie spojov, otáča len o 90° a na doske PICO sa s lištami na okrajoch zmestí na hornú stranu len 21 z 88 súčiastok (s druhou stranou 58) – chce hustejšie ukladanie (menší kanál pri malých súčiastkach). |
 
