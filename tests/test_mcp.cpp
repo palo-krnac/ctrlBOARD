@@ -950,6 +950,15 @@ TEST_CASE("Thermal reliefs, keepout areas and teardrops are set through the serv
         REQUIRE(drawn.size() == 2);
         REQUIRE(drawn[0]["text"] == "REV A");
         REQUIRE(drawn[1]["layer"] == "Dwgs.User");
+        // Where a text stands against its place is given and told back; a word that is none is refused.
+        REQUIRE(!drawn[0].contains("align"));
+        const json placed = call(server, "drawing_add", {{"kind", "text"}, {"text", "J1"}, {"x1", 5}, {"y1", 5}, {"align", "left"}, {"valign", "bottom"}, {"mirrored", true}});
+        const json told = call(server, "drawing_list")["drawings"][placed["index"].get<std::size_t>()];
+        REQUIRE(told["align"] == "left");
+        REQUIRE(told["valign"] == "bottom");
+        REQUIRE(told["mirrored"] == true);
+        callExpectingToolError(server, "drawing_add", {{"kind", "text"}, {"text", "J2"}, {"x1", 5}, {"y1", 5}, {"valign", "upwards"}});
+        call(server, "drawing_remove", {{"index", placed["index"]}});
         REQUIRE(call(server, "render_svg")["svg"].get<std::string>().find("<g id=\"drawings\"") != std::string::npos);
         REQUIRE(call(server, "drawing_remove", {{"index", 0}})["drawings"] == 1);
         REQUIRE(call(server, "drawing_remove", {{"index", 0}})["drawings"] == 0);

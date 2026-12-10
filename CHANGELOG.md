@@ -4,6 +4,11 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ## Nevydané
 
+- Knižnica: súčiastka sa presunie do inej kategórie potiahnutím v zozname na názov kategórie; zapíše sa do
+  vlastnej knižnice (K-03).
+- Text na doske a v puzdre má aj zarovnanie hore a dole (stojí na svojom mieste, okolo neho, visí pod ním);
+  preberá sa z KiCadu (`justify top/bottom`), nastavuje sa v okne textu a cez MCP `drawing_add` (`align`,
+  `valign`, `mirrored`) (I-03, časť).
 - Krabička: otvor pre vybranú súčiastku jedným príkazom (3D → Otvor v krabičke pre vybranú súčiastku, MCP
   `mech_opening_for`): do steny, ku ktorej je telo súčiastky najbližšie, podľa rozmerov jej 3D modelu
   s vôľou 0,3 mm (T-05, časť).

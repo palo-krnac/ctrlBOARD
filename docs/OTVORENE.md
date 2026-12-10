@@ -77,7 +77,7 @@ Stav k 9. 12. 2026.
 | --- | --- | --- |
 | K-01 | S | Editor puzdier a značiek: čiara, obdĺžnik a kruh sa kreslia myšou, hotová kresba sa dá chytiť za čiaru a posunúť a koniec čiary alebo oblúka a roh obdĺžnika značky potiahnuť samostatne. Oblúk a mnohouholník sa myšou nekreslia (zadávajú sa v tabuľke) a rohy mnohouholníka sa myšou ťahať nedajú. |
 | K-02 | M | Balík Würth Elektronik zostaviť znova: kresby puzdier, zaoblené plôšky, typy vývodov, jednotky. |
-| K-03 | M | Presun súčiastky medzi kategóriami ťahaním (kategória sa mení poľom `category`). |
+| K-03 | M | Presun súčiastky medzi kategóriami ťahaním v zozname knižnice je (pustí sa na názov kategórie alebo na súčiastku v nej; pribalená súčiastka sa tým stane vlastnou kópiou). Novú kategóriu ťahaním vytvoriť nejde (píše sa do poľa `category`) a ťahanie myšou je overené len cez jeho vnútornú funkciu, nie skutočným ťahaním. |
 | K-04 | S | Sprievodca puzdrami: jeden rad, dva rady (aj s vynechanými miestami a nerovnakými stranami), štyri strany s plôškou pod telom a mriežka BGA. Chýbajú hotové rady rozmerov podľa noriem (IPC-7351). |
 | K-05 | M | Rozmery plôšok základnej knižnice sú typické; overiť podľa datasheetov. |
 | K-07 | M | Knižnice sa pri štarte čítajú celé: pribalené za 0,3 s, veľký balík Würth (57 MB) za 1,1 s (z 2,3 s – súbor sa čítal dvakrát). Čítať až pri použití by chcelo index knižnice. |
@@ -111,7 +111,7 @@ Stav k 9. 12. 2026.
 | --- | --- | --- |
 | I-01 | S | Import KiCadu: 3D modely puzdier. |
 | I-02 | M | Import KiCadu: vyplnený tvar v medi mimo puzdier sa prevezme ako rozliata meď jeho obrysu – drží odstup od iných sietí, takže pri nich môže vyjsť menší než nakreslený. |
-| I-03 | M | Import KiCadu: vyskúšať na vlastných projektoch (zatiaľ tri ukážkové projekty KiCadu; kontrola v nich nájde už len jednotky nálezov). Zarovnanie textu hore/dole (`justify top/bottom`) sa nepreberá; šírka písma je len približná. |
+| I-03 | M | Import KiCadu: vyskúšať na vlastných projektoch (zatiaľ tri ukážkové projekty KiCadu; kontrola v nich nájde už len jednotky nálezov). Šírka písma je len približná. |
 | I-04 | V | Import z Eagle a Altium. |
 
 ## Okno programu

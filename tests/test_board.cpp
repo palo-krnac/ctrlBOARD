@@ -506,6 +506,38 @@ TEST_CASE("A text that begins or ends at its place, and one written mirrored") {
     const Board read = ctrlboard::io::loadBoard(path);
     REQUIRE(read.drawings[0].align == -1);
     REQUIRE(read.drawings[0].mirrored);
+
+    // Up and down: around its place, standing on it or hanging under it, by half the height of the letters.
+    const auto upDown = [](const FootprintGraphic& words) {
+        PlacedGraphic placed;
+        placed.graphic = &words;
+        placed.points = {words.a};
+        placed.rotation = words.rotation;
+        placed.text = words.text;
+        const auto strokes = placedTextStrokes(placed);
+        Coord low = strokes[0].first.y, high = low;
+        for (const auto& [from, to] : strokes) low = std::min({low, from.y, to.y}), high = std::max({high, from.y, to.y});
+        return std::pair<Coord, Coord>{low, high};
+    };
+    FootprintGraphic tall;
+    tall.kind = FootprintGraphic::Kind::Text;
+    tall.text = "HEX";
+    tall.a = {fromMm(10), fromMm(5)};
+    tall.size = fromMm(2);
+    const auto [low0, high0] = upDown(tall);
+    REQUIRE(std::abs((low0 + high0) / 2 - fromMm(5)) < fromMm(0.1));
+    tall.valign = -1;
+    REQUIRE(upDown(tall).first == low0 + fromMm(1));
+    REQUIRE(std::abs(upDown(tall).first - fromMm(5)) < fromMm(0.1));  // capitals stand on the line through the place
+    tall.valign = 1;
+    REQUIRE(upDown(tall).second == high0 - fromMm(1));
+    REQUIRE(std::abs(upDown(tall).second - fromMm(5)) < fromMm(0.1));
+    // Left to right it stays where it was, and it comes back from the file.
+    tall.align = 0;
+    board.drawings.push_back(tall);
+    ctrlboard::io::saveBoard(board, path);
+    REQUIRE(ctrlboard::io::loadBoard(path).drawings[1].valign == 1);
+    REQUIRE(ctrlboard::io::loadBoard(path).drawings[0].valign == 0);
 }
 
 TEST_CASE("A panel of a board to be parted along V-cuts") {

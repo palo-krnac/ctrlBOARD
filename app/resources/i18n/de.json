@@ -887,5 +887,10 @@
  "The board has no enclosure. Insert one first (3D > Insert Enclosure).": "Die Platine hat kein Gehäuse. Zuerst eines einfügen (3D > Gehäuse einfügen).",
  "Select the part the opening is for: a connector, a switch, a display.": "Das Bauteil wählen, für das die Öffnung ist: ein Stecker, ein Schalter, ein Display.",
  "Openings cut: %1.": "Geschnittene Öffnungen: %1.",
- "No 3D model, so no opening: %1.": "Kein 3D-Modell, daher keine Öffnung: %1."
+ "No 3D model, so no opening: %1.": "Kein 3D-Modell, daher keine Öffnung: %1.",
+ "Stands on its place": "Steht auf seinem Platz",
+ "Hangs under its place": "Hängt unter seinem Platz",
+ "Up and down": "Auf und ab",
+ "A category needs a name.": "Eine Kategorie braucht einen Namen.",
+ "%1 is now in the category %2.": "%1 ist jetzt in der Kategorie %2."
 }
