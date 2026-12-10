@@ -951,5 +951,6 @@
  "In the middle": "Pośrodku",
  "Between two planes: dielectric to the nearer one": "Między dwiema płaszczyznami: dielektryk do bliższej",
  "From the layer": "Od warstwy",
- "To the layer": "Do warstwy"
+ "To the layer": "Do warstwy",
+ "Track: click a pad, a via or the end of a track to start. V places a via, Shift+V one only to the next layer, Esc ends.": "Ścieżka: zacznij od kliknięcia pola, przelotki lub końca ścieżki. V stawia przelotkę, Shift+V przelotkę tylko do sąsiedniej warstwy, Esc kończy."
 }

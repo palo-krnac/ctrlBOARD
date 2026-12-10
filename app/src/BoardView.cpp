@@ -241,7 +241,7 @@ void BoardView::setTool(Tool tool) {
     m_dimensionStarted = false;
     cursorStyleChanged();
     emit toolChanged();
-    emit hint(tool == Tool::Route       ? tr("Track: click a pad, a via or the end of a track to start. V places a via, Esc ends.")
+    emit hint(tool == Tool::Route       ? tr("Track: click a pad, a via or the end of a track to start. V places a via, Shift+V one only to the next layer, Esc ends.")
               : tool == Tool::Keepout && m_areaKind == AreaKind::Cutout ? tr("Cutout: click each corner of the hole in the board; a double-click or Enter closes it, Backspace takes a corner back, Esc ends.")
               : tool == Tool::Keepout && m_areaKind == AreaKind::RuleArea ? tr("Area with its own rules: click each corner; a double-click or Enter closes it, then E sets its clearance and track width.")
               : tool == Tool::Keepout   ? tr("Keepout area: click each corner; a double-click or Enter closes it, Backspace takes a corner back, Esc ends. "
@@ -1173,7 +1173,7 @@ void BoardView::keyPressEvent(QKeyEvent* event) {
         return;
     }
     if (event->key() == Qt::Key_V && m_routing) {
-        routeVia();
+        routeVia(event->modifiers() & Qt::ShiftModifier);  // with Shift only to the next layer: a blind or buried via
         return;
     }
     QWidget::keyPressEvent(event);
@@ -1371,7 +1371,7 @@ void BoardView::routeClick(Point cursor) {
     }
 }
 
-void BoardView::routeVia() {
+void BoardView::routeVia(bool toNextLayer) {
     Board& board = m_session.board;
     if (board.copperLayers < 2) {
         return;
@@ -1380,9 +1380,18 @@ void BoardView::routeVia() {
         m_session.checkpoint();
         m_routeChanged = true;
     }
-    board.vias.push_back({m_routeNet, m_routeLast, board.viaDiameterOf(m_routeNet), board.viaDrillOf(m_routeNet)});
-    // Front and back swap; from an inner layer the track goes to the front.
-    setActiveLayer(m_activeLayer == 0 ? board.copperLayers - 1 : 0);
+    Via via{m_routeNet, m_routeLast, board.viaDiameterOf(m_routeNet), board.viaDrillOf(m_routeNet)};
+    if (toNextLayer && board.copperLayers > 2) {
+        // Only to the layer below (from the back to the one above it): a blind or buried via.
+        const int next = m_activeLayer + 1 < board.copperLayers ? m_activeLayer + 1 : m_activeLayer - 1;
+        setViaLayers(board, via, m_activeLayer, next);
+        board.vias.push_back(via);
+        setActiveLayer(next);
+    } else {
+        board.vias.push_back(via);
+        // Front and back swap; from an inner layer the track goes to the front.
+        setActiveLayer(m_activeLayer == 0 ? board.copperLayers - 1 : 0);
+    }
     update();
 }
 
@@ -1507,6 +1516,20 @@ void BoardView::paintEvent(QPaintEvent*) {
             colour.setAlpha(120);
         }
         drawShape(painter, item.shape, colour);
+        if (via && item.lastLayer >= 0) {
+            // A blind or buried via shows the two layers it joins: a half in the colour of each.
+            const Vec2 middle = {(item.shape.min().x + item.shape.max().x) / 2, (item.shape.min().y + item.shape.max().y) / 2};
+            const double radius = (item.shape.max().x - item.shape.min().x) / 2;
+            const QRectF box(mm(Vec2{middle.x - radius, middle.y + radius}), mm(Vec2{middle.x + radius, middle.y - radius}));
+            painter.setPen(Qt::NoPen);
+            for (int half = 0; half < 2; ++half) {
+                QColor part = layerColour(half == 0 ? item.firstLayer : item.lastLayer, board.copperLayers);
+                part.setAlpha(colour.alpha());
+                painter.setBrush(part);
+                painter.drawPie(box.normalized(), (half == 0 ? 90 : 270) * 16, 180 * 16);
+            }
+            painter.setBrush(Qt::NoBrush);
+        }
         const double drill = via ? static_cast<double>(board.vias[item.index].drill)
                                  : static_cast<double>(board.footprints[item.index].pads[item.padIndex].drill);
         if (drill > 0) {

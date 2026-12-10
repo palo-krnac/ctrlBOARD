@@ -4,6 +4,8 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ## Nevydané
 
+- Slepé a vnorené prekovy pri ručnom ťahaní spoja: Shift+V položí prekov len na susednú vrstvu a spoj pokračuje
+  na nej (V ostáva priechodný prekov). V 2D má taký prekov polovicu vo farbe každej z dvoch vrstiev, ktoré spája.
 - Slepé a vnorené prekovy (D-09): prekov môže spájať len časť vrstiev (od–do). Nastaví sa v okne Prekov (na doske
   s viac než dvoma vrstvami) alebo cez MCP `via_add from_layer/to_layer`. Spojitosť, kontrola pravidiel (izolačné
   vzdialenosti aj stena medzi otvormi) a výplne ho berú len na jeho vrstvách; meď je v Gerberoch len na nich,

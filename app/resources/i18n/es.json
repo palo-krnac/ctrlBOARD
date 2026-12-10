@@ -951,5 +951,6 @@
  "In the middle": "En el centro",
  "Between two planes: dielectric to the nearer one": "Entre dos planos: dieléctrico hasta el más cercano",
  "From the layer": "Desde la capa",
- "To the layer": "Hasta la capa"
+ "To the layer": "Hasta la capa",
+ "Track: click a pad, a via or the end of a track to start. V places a via, Shift+V one only to the next layer, Esc ends.": "Pista: haga clic en un pad, una vía o el extremo de una pista para empezar. V coloca una vía, Mayús+V una solo hasta la capa siguiente, Esc termina."
 }
