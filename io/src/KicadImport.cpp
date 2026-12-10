@@ -819,8 +819,20 @@ void readSymbolBody(const Node& node, SymbolDef& symbol, int unit = 0) {
                     points.push_back(xy(point));
                 }
             }
-            for (std::size_t i = 1; i < points.size(); ++i) {
-                symbol.graphics.push_back({SymbolGraphic::Kind::Line, points[i - 1], points[i], 0, false});
+            // A polyline that comes back to its start, or that is filled, is a shape: kept as a polygon.
+            const bool closed = points.size() >= 4 && points.front() == points.back();
+            if (closed || (filled && points.size() >= 3)) {
+                if (closed) points.pop_back();
+                SymbolGraphic shape;
+                shape.kind = SymbolGraphic::Kind::Polygon;
+                shape.filled = filled;
+                shape.a = points.front();
+                shape.points = std::move(points);
+                symbol.graphics.push_back(std::move(shape));
+            } else {
+                for (std::size_t i = 1; i < points.size(); ++i) {
+                    symbol.graphics.push_back({SymbolGraphic::Kind::Line, points[i - 1], points[i], 0, false});
+                }
             }
         } else if (kind == "arc" && item.child("start") && item.child("mid") && item.child("end")) {
             // An arc through three points: kept as an arc.
@@ -1145,8 +1157,18 @@ struct SchReader {
                 for (const Node& point : item.child("pts")->items) {
                     if (point.head() == "xy") corners.push_back(schPoint(point));
                 }
-                for (std::size_t i = 1; i < corners.size(); ++i) {
-                    schematic.drawings.push_back({SymbolGraphic::Kind::Line, corners[i - 1], corners[i], 0, false});
+                if (corners.size() >= 4 && corners.front() == corners.back()) {
+                    // A polyline that comes back to its start is one shape.
+                    corners.pop_back();
+                    SymbolGraphic shape;
+                    shape.kind = SymbolGraphic::Kind::Polygon;
+                    shape.a = corners.front();
+                    shape.points = std::move(corners);
+                    schematic.drawings.push_back(std::move(shape));
+                } else {
+                    for (std::size_t i = 1; i < corners.size(); ++i) {
+                        schematic.drawings.push_back({SymbolGraphic::Kind::Line, corners[i - 1], corners[i], 0, false});
+                    }
                 }
             } else if (kind == "rectangle" && item.child("start") && item.child("end")) {
                 schematic.drawings.push_back({SymbolGraphic::Kind::Rect, schPoint(*item.child("start")), schPoint(*item.child("end")), 0, false});

@@ -1108,3 +1108,14 @@ TEST_CASE("A panel with marks and tooling holes is written through the server") 
     REQUIRE(callExpectingToolError(server, "board_panel", {{"path", file.string()}, {"columns", 3}, {"rail", 4}, {"tooling_hole", 3}}).find("rails") != std::string::npos);
     std::filesystem::remove(file);
 }
+
+TEST_CASE("A polygon is drawn on a sheet through the server") {
+    Server server;
+    call(server, "board_new", {{"name", "t"}, {"width", 20}, {"height", 20}});
+    // By its corners; two corners are no shape.
+    REQUIRE(call(server, "sch_draw", {{"kind", "polygon"}, {"points", {{50.8, 40.64}, {60.96, 40.64}, {55.88, 48.26}}}, {"filled", true}})["drawings"] == 1);
+    callExpectingToolError(server, "sch_draw", {{"kind", "polygon"}, {"points", {{1, 1}, {2, 2}}}});
+    callExpectingToolError(server, "sch_draw", {{"kind", "polygon"}, {"points", {{1, 1}, {2, 2}, "three"}}});
+    const std::string drawn = call(server, "render_schematic_svg")["svg"].get<std::string>();
+    REQUIRE(drawn.find("<polygon") != std::string::npos);
+}

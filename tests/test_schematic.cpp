@@ -566,6 +566,73 @@ TEST_CASE("KiCad symbols are imported with their pins and drawing") {
     REQUIRE_THROWS(io::importKicadSymbols("(kicad_pcb)"));
 }
 
+TEST_CASE("A polygon of a symbol and of a sheet stays one shape") {
+    // From a KiCad library: a filled triangle (the body of a diode) and a closed outline come as polygons,
+    // an open polyline stays lines.
+    const std::vector<SymbolDef> symbols = io::importKicadSymbols(R"((kicad_symbol_lib (version 20231120)
+      (symbol "D" (property "Reference" "D" (at 0 0 0)) (property "Value" "D" (at 0 0 0))
+        (symbol "D_0_1"
+          (polyline (pts (xy 1.27 1.27) (xy 1.27 -1.27) (xy -1.27 0) (xy 1.27 1.27)) (stroke (width 0.254) (type default)) (fill (type outline)))
+          (polyline (pts (xy -2 2) (xy 2 2) (xy 2 3) (xy -2 3) (xy -2 2)) (stroke (width 0.254) (type default)) (fill (type none)))
+          (polyline (pts (xy -1.27 1.27) (xy -1.27 -1.27)) (stroke (width 0.254) (type default)) (fill (type none))))
+        (symbol "D_1_1" (pin passive line (at -3.81 0 0) (length 2.54) (name "K") (number "1"))
+                        (pin passive line (at 3.81 0 180) (length 2.54) (name "A") (number "2")))))
+    )");
+    REQUIRE(symbols.size() == 1);
+    REQUIRE(symbols[0].graphics.size() == 3);
+    const SymbolGraphic& triangle = symbols[0].graphics[0];
+    REQUIRE(triangle.kind == SymbolGraphic::Kind::Polygon);
+    REQUIRE(triangle.filled);
+    REQUIRE(triangle.points.size() == 3);  // the point that closes the shape is not kept twice
+    REQUIRE(triangle.points[2] == Point{-fromMm(1.27), 0});
+    REQUIRE(symbols[0].graphics[1].kind == SymbolGraphic::Kind::Polygon);
+    REQUIRE_FALSE(symbols[0].graphics[1].filled);
+    REQUIRE(symbols[0].graphics[1].points.size() == 4);
+    REQUIRE(symbols[0].graphics[2].kind == SymbolGraphic::Kind::Line);
+    REQUIRE(graphicCorners(triangle).size() == 3);
+
+    // On a sheet, in the file and in the picture.
+    Board board;
+    board.setRectangularOutline(fromMm(30), fromMm(20));
+    board.schematic.symbols = {makeSchSymbol(board.schematic, symbols[0])};
+    board.schematic.symbols[0].position = {fromMm(25.4), fromMm(25.4)};
+    board.schematic.symbols[0].rotation = 90;
+    SymbolGraphic shape;
+    shape.kind = SymbolGraphic::Kind::Polygon;
+    shape.points = {{0, 0}, {fromMm(10), 0}, {fromMm(10), fromMm(5)}, {fromMm(4), fromMm(8)}};
+    shape.a = shape.points[0];
+    shape.filled = true;
+    shape.colour = "#1e90ff";
+    board.schematic.drawings = {shape};
+    const Board loaded = io::readBoard(io::writeBoard(board));
+    const SymbolGraphic& kept = loaded.schematic.symbols[0].symbol.graphics[0];
+    REQUIRE(kept.kind == SymbolGraphic::Kind::Polygon);
+    REQUIRE(kept.filled);
+    REQUIRE(kept.points == triangle.points);
+    REQUIRE(loaded.schematic.drawings.size() == 1);
+    REQUIRE(loaded.schematic.drawings[0].kind == SymbolGraphic::Kind::Polygon);
+    REQUIRE(loaded.schematic.drawings[0].points == shape.points);
+    REQUIRE(loaded.schematic.drawings[0].filled);
+    const std::string svg = io::renderSchematicSvg(loaded.schematic);
+    REQUIRE(std::count(svg.begin(), svg.end(), '\n') > 5);
+    std::size_t polygons = 0;
+    for (std::size_t at = svg.find("<polygon"); at != std::string::npos; at = svg.find("<polygon", at + 1)) ++polygons;
+    REQUIRE(polygons == 3);  // two of the symbol, one of the sheet
+    REQUIRE(svg.find("<circle cx=\"25.4\"") == std::string::npos);  // nothing of it is taken for a circle
+    // The symbol is turned by 90 degrees: its triangle's corner (-1.27, 0) lies 1.27 below the middle of the part.
+    const Point turned = symbolPoint(loaded.schematic.symbols[0], kept.points[2]);
+    REQUIRE(turned == Point{fromMm(25.4), fromMm(25.4) - fromMm(1.27)});
+    // Moved as a whole, every corner goes along.
+    SymbolGraphic moved = shape;
+    moveGraphic(moved, {fromMm(1), -fromMm(2)});
+    REQUIRE(moved.points[3] == Point{fromMm(5), fromMm(6)});
+    // A shape of fewer than three corners in a file is no shape and is left out.
+    std::string text = io::writeBoard(board);
+    Board odd = board;
+    odd.schematic.drawings[0].points.resize(2);
+    REQUIRE(io::readBoard(io::writeBoard(odd)).schematic.drawings.empty());
+}
+
 TEST_CASE("An arc of a symbol stays an arc") {
     // Half a circle over the line from (-1, 0) to (1, 0): its middle is one above, its points one from the centre.
     const Point a{fromMm(-1), 0}, b{fromMm(1), 0};
