@@ -2086,6 +2086,17 @@ void PartCanvas::mousePressEvent(QMouseEvent* event) {
     m_dragging = true;
     m_dragMoved = false;
     m_origin = m_symbolMode ? m_symbol.pins[found].at : m_footprint.pads[found].offset;
+    // Taken by a corner, a polygon pad has that corner pulled; taken anywhere else, it is moved.
+    m_dragCorner = -1;
+    if (!m_symbolMode && m_footprint.pads[found].shape == PadShape::Polygon && m_footprint.pads[found].outline.size() >= 3) {
+        const std::vector<Point> corners = ctrlboard::core::padCorners(m_footprint, m_footprint.pads[found], 0);
+        for (std::size_t i = 0; i < corners.size(); ++i) {
+            if (QLineF(toScreen(corners[i]), event->position()).length() <= 7) {
+                m_dragCorner = static_cast<int>(i);
+                break;
+            }
+        }
+    }
     update();
 }
 
@@ -2180,6 +2191,28 @@ void PartCanvas::mouseMoveEvent(QMouseEvent* event) {
         update();
         return;
     }
+    if (m_dragCorner >= 0 && !m_symbolMode && m_selected >= 0 && m_selected < static_cast<int>(m_footprint.pads.size()) &&
+        m_dragCorner < static_cast<int>(m_footprint.pads[m_selected].outline.size())) {
+        // The corner goes to the grid point under the mouse; the outline is kept around the middle of the
+        // pad and unturned, so the place is turned back by the rotation of the pad.
+        Pad& pad = m_footprint.pads[m_selected];
+        const Point to = snappedPoint(event->position());
+        const Point centre = ctrlboard::core::padPosition(m_footprint, pad);
+        const double angle = -ctrlboard::core::padRotation(m_footprint, pad) * 3.14159265358979323846 / 180.0;
+        const double x = static_cast<double>(to.x - centre.x), y = static_cast<double>(to.y - centre.y);
+        pad.outline[static_cast<std::size_t>(m_dragCorner)] = {static_cast<Coord>(std::llround(x * std::cos(angle) - y * std::sin(angle))),
+                                                             static_cast<Coord>(std::llround(x * std::sin(angle) + y * std::cos(angle)))};
+        // Width and height are the box around the corners, as when they are written in the table.
+        Coord left = pad.outline[0].x, right = left, bottom = pad.outline[0].y, top = bottom;
+        for (Point p : pad.outline) {
+            left = std::min(left, p.x), right = std::max(right, p.x);
+            bottom = std::min(bottom, p.y), top = std::max(top, p.y);
+        }
+        pad.width = 2 * std::max(std::abs(left), std::abs(right));
+        pad.height = 2 * std::max(std::abs(bottom), std::abs(top));
+        update();
+        return;
+    }
     const Point target = {snap(m_origin.x + fromMm(delta.x() / m_scale)), snap(m_origin.y - fromMm(delta.y() / m_scale))};
     (m_symbolMode ? m_symbol.pins[m_selected].at : m_footprint.pads[m_selected].offset) = target;
     update();
@@ -2198,6 +2231,7 @@ void PartCanvas::mouseReleaseEvent(QMouseEvent*) {
         }
         m_dragGraphic = -1;
         m_dragEnds = 15;
+        m_dragCorner = -1;
     }
 }
 
@@ -2381,6 +2415,15 @@ void PartCanvas::paintEvent(QPaintEvent*) {
             painter.setPen(QPen(Qt::white, 0));
             painter.setBrush(Qt::NoBrush);
             painter.drawRect(QRectF(QPointF(shape.min().x / 1e6, shape.min().y / 1e6), QPointF(shape.max().x / 1e6, shape.max().y / 1e6)).adjusted(-0.08, -0.08, 0.08, 0.08));
+            // The corners of a polygon pad as handles to pull.
+            if (pad.shape == PadShape::Polygon && pad.outline.size() >= 3) {
+                const double half = 4.0 / m_scale;
+                painter.setBrush(QColor(0x4c, 0xc2, 0xff));
+                for (Point corner : ctrlboard::core::padCorners(m_footprint, pad, 0)) {
+                    painter.drawRect(QRectF(QPointF(toMm(corner.x) - half, toMm(corner.y) - half), QSizeF(2 * half, 2 * half)));
+                }
+                painter.setBrush(Qt::NoBrush);
+            }
         }
     }
     painter.restore();

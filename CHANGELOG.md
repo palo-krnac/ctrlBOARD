@@ -4,6 +4,9 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ## Nevydané
 
+- Editor knižnice: roh plôšky v tvare mnohouholníka sa dá potiahnuť myšou – vybraná plôška ukáže rohy ako
+  úchytky, chytená za roh mení tvar, chytená inde sa posúva ako doteraz. Rozmery plôšky a tabuľka sa prepočítajú;
+  funguje aj pri otočenej plôške (D-01).
 - Zrovnanie dĺžok sietí v okne má pole „Dĺžka, na ktorú sa zrovnajú“: siete sa dorovnajú na zadanú dĺžku namiesto
   najdlhšej z nich (stačí aj jedna sieť) a dĺžková skupina si cieľ pamätá (R-05).
 - Celá vybraná skupina sa otáča ako jeden blok: súčiastky obehnú o štvrť otáčky okolo tej, ktorá bola vybraná,
