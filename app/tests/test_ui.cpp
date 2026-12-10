@@ -27,6 +27,7 @@
 #include <QDoubleSpinBox>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QDialogButtonBox>
 #include <QLabel>
 #include <QTabWidget>
 
@@ -2832,6 +2833,54 @@ private slots:
         results->setCurrentItem(results->topLevelItem(1));
         QCOMPARE(view->selection().kind, BoardView::Selection::Kind::Drawing);
         dialog->close();
+    }
+
+    void setsOfBusSignalsAreNamedInAWindow() {
+        ctrlboard::mcp::Session session;
+        session.board.schematic.busAliases = {{"OLD", "A B"}};
+        QTimer::singleShot(0, [] {
+            auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget());
+            QVERIFY(dialog);
+            auto* table = dialog->findChild<QTableWidget*>("sets");
+            auto* ok = dialog->findChild<QDialogButtonBox*>()->button(QDialogButtonBox::Ok);
+            auto* wrong = dialog->findChild<QLabel*>("wrong");
+            QCOMPARE(table->rowCount(), 2);  // the set that is there and an empty row
+            QCOMPARE(table->item(0, 0)->text(), QString("OLD"));
+            // A new set in the last row: another empty row comes.
+            table->item(1, 0)->setText("CTRL");
+            QCOMPARE(table->rowCount(), 3);
+            QVERIFY(!ok->isEnabled());  // no signals yet
+            QVERIFY(!wrong->text().isEmpty());
+            table->item(1, 1)->setText("EN,  PG");
+            QVERIFY(ok->isEnabled());
+            QVERIFY(wrong->text().isEmpty());
+            // A name with a space or a bracket is not taken; twice the same neither.
+            table->item(2, 0)->setText("A B");
+            table->item(2, 1)->setText("X");
+            QVERIFY(!ok->isEnabled());
+            table->item(2, 0)->setText("CTRL");
+            QVERIFY(!ok->isEnabled());
+            table->item(2, 0)->setText("D[0..1]");
+            QVERIFY(!ok->isEnabled());
+            table->item(2, 0)->setText("DATA");
+            table->item(2, 1)->setText("D[0..1] CTRL");
+            QVERIFY(ok->isEnabled());
+            // The old one goes.
+            table->setCurrentCell(0, 0);
+            dialog->findChild<QPushButton*>("removeSet")->click();
+            QCOMPARE(table->rowCount(), 3);
+            dialog->accept();
+        });
+        QVERIFY(properties::editBusAliases(nullptr, session));
+        const std::map<std::string, std::string> expected = {{"CTRL", "EN PG"}, {"DATA", "D[0..1] CTRL"}};
+        QVERIFY(session.board.schematic.busAliases == expected);
+        QVERIFY(session.undo());
+        QVERIFY((session.board.schematic.busAliases == std::map<std::string, std::string>{{"OLD", "A B"}}));
+        // Closed without a change: nothing to undo is added.
+        QTimer::singleShot(0, [] { qobject_cast<QDialog*>(QApplication::activeModalWidget())->accept(); });
+        QVERIFY(!properties::editBusAliases(nullptr, session));
+        QTimer::singleShot(0, [] { qobject_cast<QDialog*>(QApplication::activeModalWidget())->reject(); });
+        QVERIFY(!properties::editBusAliases(nullptr, session));
     }
 
     void anEnclosureGetsALidAndAnOpening() {

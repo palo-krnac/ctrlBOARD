@@ -597,6 +597,7 @@ json schematicJson(const Schematic& schematic) {
     if (!buses.empty()) result["buses"] = buses;
     if (!texts.empty()) result["texts"] = texts;
     if (!noConnects.empty()) result["no_connects"] = noConnects;
+    if (!schematic.busAliases.empty()) result["bus_aliases"] = schematic.busAliases;
     if (!(schematic.sheet == SheetInfo{})) result["sheet"] = sheetJson(schematic.sheet);
     if (!(schematic.frame == builtinFrame("ctrlBOARD"))) result["frame"] = frameJson(schematic.frame);
     // Sheets drawn inside this one, each with its box.
@@ -672,6 +673,11 @@ Schematic schematicFrom(const json& j) {
         note.size = text.value("size", note.size);
         note.rotation = text.value("rotation", 0);
         schematic.texts.push_back(note);
+    }
+    if (j.contains("bus_aliases") && j["bus_aliases"].is_object()) {
+        for (const auto& [name, members] : j["bus_aliases"].items()) {
+            if (members.is_string() && core::validBusAliasName(name)) schematic.busAliases[name] = members.get<std::string>();
+        }
     }
     for (const json& at : j.value("no_connects", json::array())) {
         schematic.noConnects.push_back(toPoint(at));
@@ -871,7 +877,7 @@ std::string writeBoard(const Board& board) {
                              {"diameter", via.diameter}, {"drill", via.drill}});
         if (via.locked) j["vias"].back()["locked"] = true;
     }
-    if (!board.schematic.empty()) {
+    if (!board.schematic.empty() || !board.schematic.busAliases.empty()) {
         j["schematic"] = schematicJson(board.schematic);
     }
     // The fill of a zone is not saved: it is worked out again when the board is read.

@@ -893,6 +893,11 @@ void MainWindow::buildActions() {
     };
     add(board, nullptr, "", QT_TR_NOOP("Number New Parts"), {}, [number] { number(false); });
     add(board, nullptr, "", QT_TR_NOOP("Number All Parts Again"), {}, [number] { number(true); });
+    add(board, nullptr, "", QT_TR_NOOP("Bus Aliases..."), {}, [this] {
+        if (properties::editBusAliases(this, m_session)) {
+            statusBar()->showMessage(tr("The schematic has %1 bus aliases.").arg(core::busAliases(m_session.board.schematic).size()), 8000);
+        }
+    });
     add(board, nullptr, "square-rounded", QT_TR_NOOP("Place Part..."), QKeySequence(Qt::Key_A), [this] {
         if (!onLibrary()) {
             onSchematic() ? placeSymbol() : placeFootprint();

@@ -285,6 +285,92 @@ TEST_CASE("A bus carries its nets by their names, also into a sheet") {
     REQUIRE(count(found, "dangling_wire") == 0);
 }
 
+TEST_CASE("A set of signals of a bus has a name: the bus that uses it carries those signals") {
+    const std::map<std::string, std::string> sets = {{"CTRL", "EN PG"}, {"ALL", "CTRL D[0..1]"}, {"LOOP", "LOOP X"}};
+    REQUIRE(writeOutBusAliases("CTRL", sets) == "{EN PG}");
+    REQUIRE(writeOutBusAliases("PWR{CTRL SYNC}", sets) == "PWR{EN PG SYNC}");
+    REQUIRE(writeOutBusAliases("{ALL}", sets) == "{EN PG D[0..1]}");  // a set inside a set
+    REQUIRE(busMembers(writeOutBusAliases("{ALL}", sets)) == std::vector<std::string>{"EN", "PG", "D0", "D1"});
+    REQUIRE(writeOutBusAliases("D[0..3]", sets) == "D[0..3]");
+    REQUIRE(writeOutBusAliases("VCC", sets) == "VCC");
+    REQUIRE(writeOutBusAliases("PWR{CTRL SYNC}", {}) == "PWR{CTRL SYNC}");
+    REQUIRE(writeOutBusAliases("{LOOP}", sets).size() < 200);  // a set that names itself ends
+    REQUIRE(validBusAliasName("CTRL"));
+    REQUIRE_FALSE(validBusAliasName(""));
+    REQUIRE_FALSE(validBusAliasName("A B"));
+    REQUIRE_FALSE(validBusAliasName("A{B}"));
+    REQUIRE_FALSE(validBusAliasName("D[0..1]"));
+
+    // Top: a bus named {CTRL} goes into the sheet "pwr" through a pin of that name. R1.2 is EN at the
+    // top, R5.1 is EN inside: one net. R2.2 is named CTRL on a plain wire: that is a net of its own.
+    const auto build = [&](bool withSet) {
+        Schematic top;
+        top.symbols = {part("R", "R1", 0, 0), part("R", "R2", 10.16, 0)};
+        for (SchSymbol& symbol : top.symbols) symbol.footprint = "R_0402";
+        SchSheetBox box;
+        box.name = "pwr";
+        box.position = at(20.32, -15.24);
+        box.pins = {{"{CTRL}", at(20.32, -10.16)}};
+        top.addSheet(box);
+        top.wires = {{at(-5.08, -10.16), at(20.32, -10.16), true}, {at(0, -3.81), at(0, -10.16)}, {at(10.16, -3.81), at(10.16, -7.62)}};
+        top.labels = {{"{CTRL}", at(5.08, -10.16)}, {"EN", at(0, -5.08)}, {"CTRL", at(10.16, -5.08)}};
+        Schematic& inside = top.children[0];
+        inside.symbols = {part("R", "R5", 0, 0)};
+        inside.symbols[0].footprint = "R_0402";
+        inside.wires = {{at(-5.08, 10.16), at(10.16, 10.16), true}, {at(0, 3.81), at(0, 10.16)}};
+        inside.labels = {{"{CTRL}", at(5.08, 10.16)}, {"EN", at(0, 5.08)}};
+        if (withSet) inside.busAliases = {{"CTRL", "EN PG"}};  // written on a lower sheet, it holds for all
+        return top;
+    };
+    const auto joined = [&](const SchConnectivity& found, const char* a, const char* pa, const char* b, const char* pb) {
+        for (const SchNet& net : found.nets) {
+            const auto has = [&](const char* reference, const char* pin) {
+                return std::find(net.pins.begin(), net.pins.end(), std::make_pair(std::string(reference), std::string(pin))) != net.pins.end();
+            };
+            if (has(a, pa) && has(b, pb)) return true;
+        }
+        return false;
+    };
+    const Schematic with = build(true);
+    const SchConnectivity found = findSchematicNets(with);
+    REQUIRE(joined(found, "R1", "2", "R5", "1"));
+    REQUIRE(count(found, "bus_member") == 0);
+    REQUIRE(count(found, "sheet_pin_unused") == 0);
+    // The plain wire named CTRL keeps that name as a net.
+    REQUIRE(std::any_of(found.nets.begin(), found.nets.end(), [](const SchNet& net) { return net.name == "CTRL"; }));
+    // The drawing itself is left as it was written.
+    REQUIRE(with.labels[0].net == "{CTRL}");
+    REQUIRE(busAliases(with) == std::map<std::string, std::string>{{"CTRL", "EN PG"}});
+
+    // Without the set the name in braces is one signal called CTRL: EN is no net of that bus.
+    const SchConnectivity without = findSchematicNets(build(false));
+    REQUIRE_FALSE(joined(without, "R1", "2", "R5", "1"));
+
+    // Set for the whole drawing: kept on the top sheet only.
+    Schematic moved = build(true);
+    setBusAliases(moved, {{"CTRL", "EN PG"}, {"NEW", "A B"}});
+    REQUIRE(moved.busAliases.size() == 2);
+    REQUIRE(moved.children[0].busAliases.empty());
+    REQUIRE(joined(findSchematicNets(moved), "R1", "2", "R5", "1"));
+
+    // The sets are kept in the file, each with the sheet it is written on.
+    Board board;
+    board.schematic = build(true);
+    board.schematic.busAliases = {{"TOP", "A B"}};
+    const Board loaded = io::readBoard(io::writeBoard(board));
+    REQUIRE(loaded.schematic.busAliases == std::map<std::string, std::string>{{"TOP", "A B"}});
+    REQUIRE(loaded.schematic.children[0].busAliases == std::map<std::string, std::string>{{"CTRL", "EN PG"}});
+    REQUIRE(joined(findSchematicNets(loaded.schematic), "R1", "2", "R5", "1"));
+    REQUIRE(io::writeBoard(Board{}).find("bus_aliases") == std::string::npos);
+
+    // A bare name of a set on a bus stands for its signals too.
+    Schematic bare = build(true);
+    bare.labels[0].net = "CTRL";
+    bare.boxes[0].pins[0].name = "CTRL";
+    bare.children[0].labels[0].net = "CTRL";
+    REQUIRE(joined(findSchematicNets(bare), "R1", "2", "R5", "1"));
+}
+
 TEST_CASE("One drawing used as two sheets stays the same on both") {
     Schematic top;
     SchSheetBox left;
