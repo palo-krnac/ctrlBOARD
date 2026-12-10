@@ -183,6 +183,10 @@ private:
     std::vector<ctrlboard::core::SchWire> m_resizeWires;
     void resizeTo(ctrlboard::core::Point corner);
     bool m_dragging = false;
+    // Which coordinates of the one drawing dragged follow the cursor: 1 a.x, 2 a.y, 4 b.x, 8 b.y. All of
+    // them move the drawing; fewer pull one of its ends or corners.
+    int m_dragEnds = 15;
+    static std::vector<std::pair<ctrlboard::core::Point, int>> handlesOf(const ctrlboard::core::SymbolGraphic& drawing);
     bool m_dragMoved = false;
     QPoint m_dragFrom;
     std::vector<Moved> m_dragMovedItems;

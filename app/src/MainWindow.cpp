@@ -3768,17 +3768,54 @@ void MainWindow::editProperties() {
             case SchematicView::Selection::Kind::Wire: properties::editWire(this, m_session, sheet, picked.index); break;
             case SchematicView::Selection::Kind::Drawing: properties::editSheetDrawing(this, m_session, sheet, picked.index); break;
             case SchematicView::Selection::Kind::Sheet: {
-                // The box of a sheet: its name. The boxes that repeat it follow the new name.
+                // The box of a sheet: its name and its pins. The boxes that repeat it follow the new name
+                // and lose a pin together with it.
                 if (picked.index < 0 || picked.index >= static_cast<int>(sheet.boxes.size())) break;
-                bool ok = false;
-                const QString name = QInputDialog::getText(this, tr("Sheet"), tr("Name of the sheet:"), QLineEdit::Normal,
-                                                           QString::fromStdString(sheet.boxes[static_cast<std::size_t>(picked.index)].name), &ok).trimmed();
-                if (!ok || name.isEmpty() || name.toStdString() == sheet.boxes[static_cast<std::size_t>(picked.index)].name) break;
+                const core::SchSheetBox before = sheet.boxes[static_cast<std::size_t>(picked.index)];
+                QDialog dialog(this);
+                dialog.setObjectName(QStringLiteral("sheetBox"));
+                dialog.setWindowTitle(tr("Sheet"));
+                auto* layout = new QVBoxLayout(&dialog);
+                auto* form = new QFormLayout;
+                auto* nameEdit = new QLineEdit(QString::fromStdString(before.name), &dialog);
+                nameEdit->setObjectName(QStringLiteral("name"));
+                form->addRow(tr("Name of the sheet:"), nameEdit);
+                layout->addLayout(form);
+                layout->addWidget(new QLabel(tr("Pins of the sheet"), &dialog));
+                auto* pins = new QListWidget(&dialog);
+                pins->setObjectName(QStringLiteral("pins"));
+                for (const core::SheetPin& pin : before.pins) pins->addItem(QString::fromStdString(pin.name));
+                layout->addWidget(pins);
+                auto* removePin = new QPushButton(tr("Remove the Pin"), &dialog);
+                removePin->setObjectName(QStringLiteral("removePin"));
+                removePin->setEnabled(false);
+                layout->addWidget(removePin);
+                auto* note = new QLabel(tr("A pin is added with the Sheet Pin tool. The wires that ended on a removed pin stay."), &dialog);
+                note->setWordWrap(true);
+                layout->addWidget(note);
+                connect(pins, &QListWidget::currentRowChanged, removePin, [removePin](int row) { removePin->setEnabled(row >= 0); });
+                connect(removePin, &QPushButton::clicked, pins, [pins] { delete pins->takeItem(pins->currentRow()); });
+                auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
+                layout->addWidget(buttons);
+                connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
+                connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+                if (dialog.exec() != QDialog::Accepted) break;
+                const QString name = nameEdit->text().trimmed();
                 core::Schematic tried = sheet;
-                if (!core::renameSheetBox(tried, picked.index, name.toStdString())) {
-                    statusBar()->showMessage(tr("This sheet already has a sheet of that name."), 6000);
-                    break;
+                bool any = false;
+                for (const core::SheetPin& pin : before.pins) {
+                    if (pins->findItems(QString::fromStdString(pin.name), Qt::MatchExactly).isEmpty()) {
+                        any = core::removeSheetPin(tried, picked.index, pin.name) || any;
+                    }
                 }
+                if (!name.isEmpty() && name.toStdString() != before.name) {
+                    if (!core::renameSheetBox(tried, picked.index, name.toStdString())) {
+                        statusBar()->showMessage(tr("This sheet already has a sheet of that name."), 6000);
+                        break;
+                    }
+                    any = true;
+                }
+                if (!any) break;
                 m_session.checkpoint();
                 sheet = tried;
                 m_session.notify();

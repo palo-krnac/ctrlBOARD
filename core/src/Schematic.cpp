@@ -727,6 +727,20 @@ bool renameSheetBox(Schematic& sheet, int box, const std::string& name) {
     return true;
 }
 
+bool removeSheetPin(Schematic& sheet, int box, const std::string& pin) {
+    if (box < 0 || box >= static_cast<int>(sheet.boxes.size())) return false;
+    const SchSheetBox& picked = sheet.boxes[static_cast<std::size_t>(box)];
+    const auto named = [&](const SheetPin& one) { return one.name == pin; };
+    if (std::none_of(picked.pins.begin(), picked.pins.end(), named)) return false;
+    const std::string head = picked.copyOf.empty() ? picked.name : picked.copyOf;
+    for (SchSheetBox& other : sheet.boxes) {
+        if (other.name == head || other.copyOf == head) {
+            other.pins.erase(std::remove_if(other.pins.begin(), other.pins.end(), named), other.pins.end());
+        }
+    }
+    return true;
+}
+
 void repeatSheets(Schematic& root, const std::vector<int>& edited) {
     if (!anyRepeats(root)) {
         return;

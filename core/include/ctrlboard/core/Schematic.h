@@ -310,6 +310,9 @@ void repeatSheets(Schematic& root, const std::vector<int>& edited = {});
 // Gives a box of the sheet another name; the boxes that repeat it follow the new name. False when the
 // name is empty or taken.
 bool renameSheetBox(Schematic& sheet, int box, const std::string& name);
+// Takes a pin off a box of the sheet, and off the boxes that repeat it or that it repeats (their pins
+// go together). The wires that ended on it stay. False when the box has no pin of that name.
+bool removeSheetPin(Schematic& sheet, int box, const std::string& pin);
 
 // The nets a bus name stands for: "D[0..7]" gives D0 … D7, "A[3..0]" gives A3 … A0.
 // Empty when the name is no bus name.
