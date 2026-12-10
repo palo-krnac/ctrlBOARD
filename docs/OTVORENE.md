@@ -75,7 +75,7 @@ Stav k 9. 12. 2026.
 
 | Značka | Veľ. | Čo treba |
 | --- | --- | --- |
-| K-01 | S | Editor puzdier a značiek: čiara, obdĺžnik a kruh sa kreslia myšou, hotová kresba sa dá chytiť za čiaru a posunúť a koniec čiary alebo oblúka a roh obdĺžnika značky potiahnuť samostatne. Oblúk a mnohouholník sa myšou nekreslia (zadávajú sa v tabuľke) a rohy mnohouholníka sa myšou ťahať nedajú. |
+| K-01 | S | Editor puzdier a značiek: čiara, obdĺžnik, kruh, oblúk značky a mnohouholník puzdra sa kreslia myšou; hotová kresba sa dá chytiť za čiaru a posunúť a koniec čiary alebo oblúka a roh obdĺžnika značky potiahnuť samostatne. Zostáva: rohy mnohouholníka sa myšou ťahať nedajú (menia sa v tabuľke), puzdro nemá oblúk ako vlastný prvok a značka nemá mnohouholník. |
 | K-02 | M | Balík Würth Elektronik zostaviť znova: kresby puzdier, zaoblené plôšky, typy vývodov, jednotky. |
 | K-03 | M | Presun súčiastky medzi kategóriami ťahaním v zozname knižnice je (pustí sa na názov kategórie alebo na súčiastku v nej; pribalená súčiastka sa tým stane vlastnou kópiou). Novú kategóriu ťahaním vytvoriť nejde (píše sa do poľa `category`) a ťahanie myšou je overené len cez jeho vnútornú funkciu, nie skutočným ťahaním. |
 | K-04 | S | Sprievodca puzdrami: jeden rad, dva rady (aj s vynechanými miestami a nerovnakými stranami), štyri strany s plôškou pod telom a mriežka BGA. Chýbajú hotové rady rozmerov podľa noriem (IPC-7351). |
@@ -90,7 +90,7 @@ Stav k 9. 12. 2026.
 | V-01 | M | Kusovník: šablóna je len pre JLCPCB (BOM a CPL); ďalší výrobcovia a dodávatelia. XLSX má tučnú hlavičku, šírky stĺpcov a filter; čísla sú bez formátu (meny, jednotky). |
 | V-02 | S | Kusovník: ceny a dostupnosť od dodávateľov. |
 | V-03 | M | Tabuľka otočení podľa púzdra: hotové tabuľky pre JLCPCB a iných nie sú, riadky si píše používateľ. |
-| V-04 | S | Panel: je pre obdĺžnikovú dosku s drážkami V-cut (Súbor → Vytvoriť panel, MCP `board_panel`), súčiastky si v kópiách nechávajú označenie. Chýba: panel s frézovanými mostíkmi (pre dosky iného tvaru), značky a otvory v okrajových pásoch, rôzne dosky na jednom paneli; priamy formát pre vlastný softvér osadzovacieho automatu. |
+| V-04 | S | Panel: je pre obdĺžnikovú dosku s drážkami V-cut (Súbor → Vytvoriť panel, MCP `board_panel`), súčiastky si v kópiách nechávajú označenie. Do okrajových pásov sa dajú pridať tri značky pre kamery (aj na spodnú stranu, ak má doska súčiastky tam) a štyri technologické otvory (voľby v okne panelu, MCP `fiducials`, `tooling_hole`); rozmery a polohy sú bežné hodnoty, nie podľa konkrétneho výrobcu – pred objednávkou ich treba porovnať s jeho požiadavkami. Chýba: panel s frézovanými mostíkmi (pre dosky iného tvaru), rôzne dosky na jednom paneli; priamy formát pre vlastný softvér osadzovacieho automatu. |
 | V-07 | S | IPC-2581, ODB++. DXF export je (obrys, výrezy, otvory, kresby; Súbor → Export DXF, MCP `export_dxf`) – overený len rozborom súboru, v CAD programe ho treba otvoriť. Import obrysu z DXF je (Súbor → Importovať obrys z DXF, MCP `import_dxf`): čiary, krivky s oblúkmi, oblúky a kružnice, jednotky podľa výkresu; splajny, elipsy a bloky nečíta a so súborom zo skutočného CAD programu ho treba vyskúšať. |
 | V-08 | S | Prehliadač Gerberov je (Súbor → Prehliadač Gerberov: súbory tejto dosky alebo ľubovoľné Gerber a vŕtacie súbory); makrá clôn cudzích súborov nevie. Meria sa v ňom dvoma klikmi (chytá sa na stredy plôšok, otvory a konce čiar), na hranu plôšky sa nechytá. Kalkulačky: chýba koplanárne vedenie a prevzatie hrúbky medi zo zloženia dosky (prekov si berie vrták a hrúbku dosky z dosky). |
 

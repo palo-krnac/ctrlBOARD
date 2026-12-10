@@ -59,6 +59,11 @@ struct PanelOptions {
     int columns = 2, rows = 2;
     Coord gap = 0;
     Coord rail = fromMm(5);
+    // In the rails, for the assembly line: three marks for the cameras (a copper dot of 1 mm in a mask
+    // opening of 2 mm) in three corners - on the back too when the board has parts there - and four holes
+    // without copper for the pins that hold the panel. 0 = no holes. Both need rails wide enough.
+    bool fiducials = false;
+    Coord toolingHole = 0;
 };
 struct PanelResult {
     bool done = false;

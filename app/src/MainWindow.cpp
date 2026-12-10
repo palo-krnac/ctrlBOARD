@@ -561,6 +561,16 @@ void MainWindow::buildActions() {
         form->addRow(tr("Boards above each other"), rows);
         form->addRow(tr("Waste strip between the boards"), gap);
         form->addRow(tr("Strip along the bottom and the top"), rail);
+        auto* marks = new QCheckBox(tr("Marks for the cameras in the strips (three fiducials)"), &dialog);
+        marks->setObjectName(QStringLiteral("fiducials"));
+        auto* holes = new QCheckBox(tr("Tooling holes in the strips, diameter"), &dialog);
+        holes->setObjectName(QStringLiteral("toolingHoles"));
+        auto* holeSize = lengthBox(3, 1, 10, 0.1);
+        holeSize->setObjectName(QStringLiteral("toolingHole"));
+        holeSize->setEnabled(false);
+        connect(holes, &QCheckBox::toggled, holeSize, &QWidget::setEnabled);
+        form->addRow(marks);
+        form->addRow(holes, holeSize);
         form->addRow(new QLabel(tr("The panel is written to a file of its own and this board stays as it is.\n"
                                    "The boards are parted along V-cuts, drawn on the layer Dwgs.User."), &dialog));
         auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
@@ -573,6 +583,8 @@ void MainWindow::buildActions() {
         options.rows = rows->value();
         options.gap = fromMm(gap->value());
         options.rail = fromMm(rail->value());
+        options.fiducials = marks->isChecked();
+        options.toolingHole = holes->isChecked() ? fromMm(holeSize->value()) : 0;
         core::Board panel;
         const core::PanelResult made = core::makePanel(m_session.board, options, panel);
         if (!made.done) {

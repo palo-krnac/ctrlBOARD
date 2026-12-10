@@ -1,5 +1,7 @@
 #include <catch2/catch_test_macros.hpp>
 
+#include "ctrlboard/io/BoardFile.h"
+
 #include <algorithm>
 #include <filesystem>
 #include <fstream>
@@ -1084,5 +1086,25 @@ TEST_CASE("The outline of the board comes from a DXF drawing through the server"
     CHECK(taken["layers"].size() == 2);
     // A layer without a closed shape is refused and the board keeps its outline.
     CHECK(callExpectingToolError(server, "import_dxf", {{"path", file.string()}, {"layer", "NOTE"}}).find("no closed shape") != std::string::npos);
+    std::filesystem::remove(file);
+}
+
+TEST_CASE("A panel with marks and tooling holes is written through the server") {
+    Server server;
+    call(server, "board_new", {{"name", "small"}, {"width", 20}, {"height", 10}});
+    const auto file = std::filesystem::temp_directory_path() / "ctrlboard-panel-test.ctrlboard";
+    const json made = call(server, "board_panel", {{"path", file.string()}, {"columns", 3}, {"rows", 2}, {"fiducials", true}, {"tooling_hole", 3}});
+    REQUIRE(made["boards"] == 6);
+    const ctrlboard::core::Board panel = ctrlboard::io::loadBoard(file.string());
+    int marks = 0, holes = 0;
+    for (const ctrlboard::core::Footprint& part : panel.footprints) {
+        marks += part.reference.rfind("FID", 0) == 0;
+        holes += part.reference.rfind("PH", 0) == 0;
+    }
+    REQUIRE(marks == 3);
+    REQUIRE(holes == 4);
+    // The board of the session is as it was; rails too narrow for the hole are refused with the reason.
+    REQUIRE(call(server, "footprint_list")["footprints"].empty());
+    REQUIRE(callExpectingToolError(server, "board_panel", {{"path", file.string()}, {"columns", 3}, {"rail", 4}, {"tooling_hole", 3}}).find("rails") != std::string::npos);
     std::filesystem::remove(file);
 }
