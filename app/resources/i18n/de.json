@@ -931,5 +931,7 @@
  "Replaced in %1 texts of the board.": "In %1 Texten der Platine ersetzt.",
  "via": "Durchkontaktierung",
  "drawing": "Zeichnung",
- "%1 footprints are a group now, with %2 tracks and vias between them.": "%1 Footprints sind jetzt eine Gruppe, mit %2 Leiterbahnen und Durchkontaktierungen dazwischen."
+ "%1 footprints are a group now, with %2 tracks and vias between them.": "%1 Footprints sind jetzt eine Gruppe, mit %2 Leiterbahnen und Durchkontaktierungen dazwischen.",
+ "the longest of them": "das längste von ihnen",
+ "Length to bring them to": "Länge, auf die sie gebracht werden"
 }

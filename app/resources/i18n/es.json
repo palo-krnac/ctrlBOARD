@@ -931,5 +931,7 @@
  "Replaced in %1 texts of the board.": "Reemplazado en %1 textos de la placa.",
  "via": "vía",
  "drawing": "dibujo",
- "%1 footprints are a group now, with %2 tracks and vias between them.": "%1 huellas forman ahora un grupo, con %2 pistas y vías entre ellas."
+ "%1 footprints are a group now, with %2 tracks and vias between them.": "%1 huellas forman ahora un grupo, con %2 pistas y vías entre ellas.",
+ "the longest of them": "la más larga de ellas",
+ "Length to bring them to": "Longitud a la que se igualan"
 }
