@@ -931,5 +931,7 @@
  "Replaced in %1 texts of the board.": "Sostituito in %1 testi della scheda.",
  "via": "via",
  "drawing": "disegno",
- "%1 footprints are a group now, with %2 tracks and vias between them.": "%1 impronte sono ora un gruppo, con %2 piste e via tra di loro."
+ "%1 footprints are a group now, with %2 tracks and vias between them.": "%1 impronte sono ora un gruppo, con %2 piste e via tra di loro.",
+ "the longest of them": "la più lunga tra loro",
+ "Length to bring them to": "Lunghezza a cui portarle"
 }
