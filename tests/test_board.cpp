@@ -978,6 +978,8 @@ TEST_CASE("The build of a board: copper and dielectric layers that add up to its
     REQUIRE(inner.stripline);
     const Coord core = fromMm(1.6) - 4 * 35'000 - 2 * fromMm(0.2);
     REQUIRE(inner.height == fromMm(0.2) + 35'000 + core);
+    REQUIRE(inner.nearer == fromMm(0.2));
+    REQUIRE(outer.nearer == 0);
     REQUIRE(inner.epsilon == 4.5);
     REQUIRE(trackSurround(board, 7).height == 0);
 
@@ -1157,6 +1159,12 @@ TEST_CASE("The calculators: width of a track for a current and the impedance of 
     REQUIRE(calc::differentialMicrostrip(one, 0.2, 0.2) < 2 * one);
     REQUIRE(calc::differentialMicrostrip(one, 5, 0.2) == Catch::Approx(2 * one).margin(0.01));
     REQUIRE(calc::stripline(0.15, 0.4, 0.035, 4.3) == Catch::Approx(50).margin(4));
+    // Nearer to one plane: in the middle the same as stripline(), off it less, and the order of the two does not matter.
+    const double middle = (0.4 - 0.035) / 2;
+    REQUIRE(calc::asymmetricStripline(0.15, middle, middle, 0.035, 4.3) == Catch::Approx(calc::stripline(0.15, 0.4, 0.035, 4.3)).epsilon(0.001));
+    REQUIRE(calc::asymmetricStripline(0.15, 0.1, 0.265, 0.035, 4.3) < calc::stripline(0.15, 0.4, 0.035, 4.3));
+    REQUIRE(calc::asymmetricStripline(0.15, 0.265, 0.1, 0.035, 4.3) == calc::asymmetricStripline(0.15, 0.1, 0.265, 0.035, 4.3));
+    REQUIRE(calc::asymmetricStripline(0.15, 0, 0.3, 0.035, 4.3) == 0);
     REQUIRE(calc::trackWidth(0, 10, 0.035, true) == 0);
     // A via of 0.3 mm with 25 um of plating: a tube of 0.0255 mm2 that carries 1.9 A at 10 degrees
     // and has about a milliohm through a board of 1.6 mm.

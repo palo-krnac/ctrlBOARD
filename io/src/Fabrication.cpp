@@ -357,6 +357,25 @@ std::map<std::string, std::string> fabricationFiles(const Board& board, const st
     }
     files[name + "-PTH.drl"] = excellon(plated, true, board.copperLayers);
     files[name + "-NPTH.drl"] = excellon(nonPlated, false, board.copperLayers);
+    if (!board.stackup.empty() && stackupProblem(board.stackup, board.copperLayers).empty()) {
+        // The build the board was designed for, for the board house to read. Only one the designer
+        // set: the usual build is an assumption of the program, not something to ask of the maker.
+        const auto number = [](double value) {
+            char buffer[32];
+            std::snprintf(buffer, sizeof buffer, "%.6g", value);
+            return std::string(buffer);
+        };
+        std::ostringstream text;
+        text << "Layer build of " << name << ", from the front to the back\n";
+        text << "Thickness of the board: " << number(toMm(board.thickness)) << " mm\n\n";
+        for (const Board::StackLayer& layer : board.stackup) {
+            text << (layer.copper ? "copper      " : "dielectric  ") << number(toMm(layer.thickness)) << " mm";
+            if (!layer.copper) text << "  er " << number(layer.epsilon);
+            if (!layer.name.empty()) text << "  " << layer.name;
+            text << "\n";
+        }
+        files[name + "-stackup.txt"] = text.str();
+    }
     return files;
 }
 

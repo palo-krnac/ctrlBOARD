@@ -506,6 +506,7 @@ void setStackup(Board& board, const std::vector<Board::StackLayer>& stack);
 struct TrackSurround {
     bool stripline = false;
     Coord height = 0;      // to the plane, or between the planes
+    Coord nearer = 0;      // stripline: the dielectric to the nearer of the two planes
     Coord copper = 0;      // thickness of the layer itself
     double epsilon = 0;
 };
