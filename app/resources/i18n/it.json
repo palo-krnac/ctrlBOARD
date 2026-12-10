@@ -892,5 +892,7 @@
  "Up and down": "Su e giù",
  "A category needs a name.": "Una categoria ha bisogno di un nome.",
  "%1 is now in the category %2.": "%1 è ora nella categoria %2.",
- "The + buttons then start drawing in the picture: two clicks make a line, a rectangle or a circle, three an arc, a click for each corner a polygon; Esc or a right click ends it": "I pulsanti + avviano allora il disegno nell'immagine: due clic fanno una linea, un rettangolo o un cerchio, tre un arco, un clic per ogni angolo un poligono; Esc o un clic destro lo termina"
+ "The + buttons then start drawing in the picture: two clicks make a line, a rectangle or a circle, three an arc, a click for each corner a polygon; Esc or a right click ends it": "I pulsanti + avviano allora il disegno nell'immagine: due clic fanno una linea, un rettangolo o un cerchio, tre un arco, un clic per ogni angolo un poligono; Esc o un clic destro lo termina",
+ "Marks for the cameras in the strips (three fiducials)": "Riferimenti per le telecamere nelle strisce (tre fiducial)",
+ "Tooling holes in the strips, diameter": "Fori di attrezzaggio nelle strisce, diametro"
 }

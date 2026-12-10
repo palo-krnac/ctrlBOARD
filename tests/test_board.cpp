@@ -11,7 +11,9 @@
 #include "ctrlboard/core/BasicLibrary.h"
 #include "ctrlboard/core/Arrange.h"
 #include "ctrlboard/core/Copper.h"
+#include "ctrlboard/drc/Drc.h"
 #include "ctrlboard/io/BoardFile.h"
+#include "ctrlboard/io/Outputs.h"
 #include "helpers.h"
 
 using namespace ctrlboard::core;
@@ -585,6 +587,76 @@ TEST_CASE("A panel of a board to be parted along V-cuts") {
     REQUIRE(across == 3);  // y = 5, 15, 25
     REQUIRE(along == 2);   // x = 20, 40
     REQUIRE(words == 1);
+    // For the assembly line: three marks for the cameras and four holes for the pins, all in the rails.
+    {
+        PanelOptions line = options;
+        line.fiducials = true;
+        line.toolingHole = fromMm(3);
+        Board equipped;
+        REQUIRE(makePanel(board, line, equipped).done);
+        REQUIRE(equipped.footprints.size() == 12 + 3 + 4);
+        int marks = 0, holes = 0;
+        for (const Footprint& part : equipped.footprints) {
+            const bool mark = part.reference.rfind("FID", 0) == 0, hole = part.reference.rfind("PH", 0) == 0;
+            if (!mark && !hole) continue;
+            marks += mark, holes += hole;
+            // In a rail, clear of its edges.
+            const bool lowRail = part.position.y == fromMm(2.5), highRail = part.position.y == fromMm(27.5);
+            REQUIRE((lowRail || highRail));
+            REQUIRE(part.position.x >= fromMm(5));
+            REQUIRE(part.position.x <= fromMm(55));
+            REQUIRE(part.pads.size() == 1);
+            if (mark) {
+                REQUIRE(part.pads[0].type == PadType::Smd);
+                REQUIRE(part.pads[0].width == fromMm(1));
+                REQUIRE(part.pads[0].noPaste);
+                REQUIRE(part.pads[0].maskExpansion == fromMm(0.5));
+                REQUIRE(part.side == Side::Front);
+            } else {
+                REQUIRE(part.pads[0].type == PadType::Mechanical);
+                REQUIRE(part.pads[0].drill == fromMm(3));
+            }
+        }
+        REQUIRE(marks == 3);
+        REQUIRE(holes == 4);
+        // They bring no finding of the rule check with them: the panel has as many as without them.
+        REQUIRE(ctrlboard::drc::check(equipped).violations.size() == ctrlboard::drc::check(panel).violations.size());
+        // No two of them on each other, and the corner without a mark is the upper right one.
+        for (std::size_t i = 12; i < equipped.footprints.size(); ++i) {
+            for (std::size_t k = i + 1; k < equipped.footprints.size(); ++k) {
+                const Point a = equipped.footprints[i].position, b = equipped.footprints[k].position;
+                REQUIRE(std::hypot(static_cast<double>(a.x - b.x), static_cast<double>(a.y - b.y)) >= static_cast<double>(fromMm(4)));
+            }
+        }
+        const auto upperRight = std::count_if(equipped.footprints.begin() + 12, equipped.footprints.end(), [](const Footprint& part) {
+            return part.reference.rfind("FID", 0) == 0 && part.position.x > fromMm(30) && part.position.y > fromMm(15);
+        });
+        REQUIRE(upperRight == 0);
+        // Marks on the back too when the board has parts there.
+        Board twoSided = board;
+        twoSided.footprints[1].side = Side::Back;
+        Board both;
+        REQUIRE(makePanel(twoSided, line, both).done);
+        REQUIRE(std::count_if(both.footprints.begin(), both.footprints.end(), [](const Footprint& part) { return part.reference.rfind("FID", 0) == 0 && part.side == Side::Back; }) == 3);
+        // Rails too narrow for them, or a panel too short, are told and nothing is made.
+        line.rail = fromMm(4);
+        REQUIRE_FALSE(makePanel(board, line, equipped).done);
+        line.toolingHole = 0;
+        REQUIRE(makePanel(board, line, equipped).done);
+        line.rail = fromMm(2);
+        REQUIRE_FALSE(makePanel(board, line, equipped).done);
+        line.rail = fromMm(5);
+        line.columns = 1;  // 20 mm wide
+        REQUIRE_FALSE(makePanel(board, line, equipped).done);
+        // The marks and the holes are nothing to buy and nothing to place.
+        line.columns = 3;
+        line.toolingHole = fromMm(3);
+        REQUIRE(makePanel(board, line, equipped).done);
+        const std::string bom = ctrlboard::io::bomCsv(equipped);
+        REQUIRE(bom.find("PH1") == std::string::npos);
+        REQUIRE(bom.find("FID1") == std::string::npos);
+        REQUIRE(ctrlboard::io::placementCsv(equipped).find("PH1") == std::string::npos);
+    }
     // The board itself is as it was, and a board that is no rectangle gives no panel.
     REQUIRE(board.footprints.size() == 2);
     board.outline.push_back({fromMm(10), fromMm(12)});
