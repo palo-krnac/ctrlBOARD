@@ -174,7 +174,6 @@
  "Add": "Ajouter",
  "Drawing": "Dessin",
  "With the mouse": "À la souris",
- "The + buttons then start drawing in the picture: two clicks make a line, a rectangle or a circle; Esc or a right click ends it": "Les boutons + lancent alors le dessin dans l'image : deux clics font une ligne, un rectangle ou un cercle ; Échap ou un clic droit y met fin",
  "Courtyard": "Contour du composant",
  "Draws the courtyard around the pads and the body, with 0.25 mm to spare": "Dessine le contour autour des pastilles et du corps, avec 0,25 mm de marge",
  "Field": "Champ",
@@ -892,5 +891,6 @@
  "Hangs under its place": "Suspendu sous sa place",
  "Up and down": "Haut et bas",
  "A category needs a name.": "Une catégorie a besoin d'un nom.",
- "%1 is now in the category %2.": "%1 est maintenant dans la catégorie %2."
+ "%1 is now in the category %2.": "%1 est maintenant dans la catégorie %2.",
+ "The + buttons then start drawing in the picture: two clicks make a line, a rectangle or a circle, three an arc, a click for each corner a polygon; Esc or a right click ends it": "Les boutons + lancent alors le dessin dans l'image : deux clics font une ligne, un rectangle ou un cercle, trois un arc, un clic par coin un polygone ; Échap ou un clic droit y met fin"
 }

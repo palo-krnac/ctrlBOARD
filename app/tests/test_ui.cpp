@@ -868,6 +868,51 @@ private slots:
                 QVERIFY(near(line.a.x, -0.5) && near(line.a.y, 4.5));
                 QVERIFY(near(line.b.x, 1.5) && near(line.b.y, 5.0));
             }
+            // A polygon: a click for each corner, Backspace takes the last one away, a click on the first closes it.
+            // The button "+ Polygon" starts it when drawing with the mouse is chosen.
+            {
+                const std::size_t had = editor.footprint().graphics.size();
+                auto* byMouse = editor.findChild<QCheckBox*>("byMouse");
+                auto* addShape = editor.findChild<QPushButton*>("addShape");
+                QVERIFY(byMouse && addShape);
+                QVERIFY(addShape->text().contains("Polygon"));
+                byMouse->setChecked(true);
+                addShape->click();
+                QCOMPARE(canvas->draw(), PartCanvas::Draw::Polygon);
+                const auto click = [&](double x, double y) { QTest::mouseClick(canvas, Qt::LeftButton, Qt::NoModifier, canvas->toScreen({fromMm(x), fromMm(y)}).toPoint()); };
+                click(-1.0, 6.0);
+                click(1.0, 6.0);
+                click(1.0, 7.0);
+                click(3.0, 9.0);  // a slip of the hand
+                QTest::keyClick(canvas, Qt::Key_Backspace);
+                click(-1.0, 7.0);
+                QCOMPARE(editor.footprint().graphics.size(), had);  // nothing until it is closed
+                click(-1.0, 6.0);
+                QCOMPARE(editor.footprint().graphics.size(), had + 1);
+                const FootprintGraphic& shape = editor.footprint().graphics.back();
+                QCOMPARE(shape.kind, FootprintGraphic::Kind::Polygon);
+                QCOMPARE(shape.points.size(), std::size_t{4});
+                QVERIFY(near(shape.points[2].x, 1.0) && near(shape.points[2].y, 7.0));
+                QVERIFY(near(shape.points[3].x, -1.0) && near(shape.points[3].y, 7.0));
+                // The tool goes on: three more corners and Enter make a triangle; two corners make nothing.
+                click(2.0, 6.0);
+                click(3.0, 6.0);
+                click(2.5, 7.0);
+                QTest::keyClick(canvas, Qt::Key_Return);
+                QCOMPARE(editor.footprint().graphics.size(), had + 2);
+                QCOMPARE(editor.footprint().graphics.back().points.size(), std::size_t{3});
+                click(2.0, 8.0);
+                click(3.0, 8.0);
+                QTest::keyClick(canvas, Qt::Key_Return);
+                QCOMPARE(editor.footprint().graphics.size(), had + 2);
+                QTest::keyClick(canvas, Qt::Key_Escape);
+                QCOMPARE(canvas->draw(), PartCanvas::Draw::None);
+                // Without the mouse the button adds a triangle for the table.
+                byMouse->setChecked(false);
+                addShape->click();
+                QCOMPARE(editor.footprint().graphics.size(), had + 3);
+                QCOMPARE(editor.footprint().graphics.back().kind, FootprintGraphic::Kind::Polygon);
+            }
         }
 
         // Saved, it is the user's own part and is in the user's library file.
@@ -898,6 +943,30 @@ private slots:
             QTest::mouseRelease(canvas, Qt::LeftButton, Qt::NoModifier, q);
             QCOMPARE(editor.symbol().graphics[boxAt].a, before.a);
             QCOMPARE(editor.symbol().graphics[boxAt].b, target);
+        }
+        // An arc of a symbol with the mouse: its start, its end, a point it goes through.
+        {
+            const std::size_t had = editor.symbol().graphics.size();
+            auto* byMouse = editor.findChild<QCheckBox*>("byMouse");
+            auto* addShape = editor.findChild<QPushButton*>("addShape");
+            QVERIFY(addShape->text().contains("Arc"));
+            byMouse->setChecked(true);
+            addShape->click();
+            QCOMPARE(canvas->draw(), PartCanvas::Draw::Arc);
+            const Point start{-4 * kSchematicGrid, 8 * kSchematicGrid}, end{4 * kSchematicGrid, 8 * kSchematicGrid};
+            const Point through{0, 10 * kSchematicGrid};
+            for (Point p : {start, end}) QTest::mouseClick(canvas, Qt::LeftButton, Qt::NoModifier, canvas->toScreen(p).toPoint());
+            QCOMPARE(editor.symbol().graphics.size(), had);  // the bow is still to come
+            QTest::mouseClick(canvas, Qt::LeftButton, Qt::NoModifier, canvas->toScreen(through).toPoint());
+            QCOMPARE(editor.symbol().graphics.size(), had + 1);
+            const SymbolGraphic& arc = editor.symbol().graphics.back();
+            QCOMPARE(arc.kind, SymbolGraphic::Kind::Arc);
+            QCOMPARE(arc.a, start);
+            QCOMPARE(arc.b, end);
+            QCOMPARE(arc.radius, 2 * kSchematicGrid);
+            QTest::mouseClick(canvas, Qt::RightButton, Qt::NoModifier, canvas->toScreen({0, 0}).toPoint());
+            QCOMPARE(canvas->draw(), PartCanvas::Draw::None);
+            byMouse->setChecked(false);
         }
         editor.addGraphic(SymbolGraphic::Kind::Circle);
         QVERIFY(editor.save());
