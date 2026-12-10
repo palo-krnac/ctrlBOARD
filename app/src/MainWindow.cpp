@@ -997,12 +997,14 @@ void MainWindow::buildActions() {
         core::DrawLayer drawLayer = core::DrawLayer::Drawings;
         bool back = false;
         core::parseDrawLayer(layer->currentText().toStdString(), drawLayer, back);
-        const std::vector<core::FootprintGraphic> made = core::dimensionDrawings({fromMm(values[0]->value()), fromMm(values[1]->value())},
-                                                                                 {fromMm(values[2]->value()), fromMm(values[3]->value())},
-                                                                                 fromMm(values[4]->value()), drawLayer, back);
-        if (made.empty()) return;
+        // The dimension is one thing: moved and deleted whole; its ends hold on to what they lie on.
+        core::Board tried = m_session.board;
+        if (core::addLayerDimension(tried, {fromMm(values[0]->value()), fromMm(values[1]->value())},
+                                    {fromMm(values[2]->value()), fromMm(values[3]->value())}, fromMm(values[4]->value()), drawLayer, back) == 0) {
+            return;
+        }
         m_session.checkpoint();
-        m_session.board.addGroupedDrawings(made);  // the dimension is one thing: moved and deleted whole
+        m_session.board = std::move(tried);
         m_session.notify();
     });
     add(board, nullptr, "", QT_TR_NOOP("Remove Keepout Areas"), {}, [this] {

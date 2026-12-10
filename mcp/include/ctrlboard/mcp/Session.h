@@ -77,6 +77,7 @@ struct Session {
     std::size_t teardropsFor = 0;  // what the copper looked like when the teardrops were laid
     void notify() {
         core::repeatSheets(board.schematic, editedSheet);
+        core::refreshLayerDimensions(board);
         refreshTeardrops();
         resolveModels();
         if (onChange) {

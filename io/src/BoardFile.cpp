@@ -899,6 +899,21 @@ std::string writeBoard(const Board& board) {
     if (!board.drawings.empty()) {
         j["drawings"] = graphicsJson(board.drawings);
     }
+    // Dimensions that follow what they measure: which group of drawings, and what each end holds on to.
+    for (const LayerDimension& dimension : board.layerDimensions) {
+        const auto end = [](const DimensionEnd& e) {
+            json out = {{"at", point(e.at)}};
+            if (!e.footprint.empty()) {
+                out["footprint"] = e.footprint;
+                out["local"] = point(e.local);
+            } else if (e.outline >= 0) {
+                out["outline"] = e.outline;
+            }
+            return out;
+        };
+        j["layer_dimensions"].push_back({{"group", dimension.group}, {"offset", dimension.offset}, {"size", dimension.textSize},
+                                         {"a", end(dimension.a)}, {"b", end(dimension.b)}});
+    }
     if (board.teardrops) j["teardrops"] = true;
     if (!board.variants.empty()) {
         j["variants"] = json::array();
@@ -1084,6 +1099,40 @@ Board readBoard(const std::string& text) {
         }
         if (j.contains("drawings")) {
             board.drawings = graphicsFrom(j["drawings"]);
+        }
+        for (const json& entry : j.value("layer_dimensions", json::array())) {
+            if (!entry.is_object() || !entry.contains("a") || !entry.contains("b")) continue;
+            const auto whole = [](const json& e) {
+                const auto pair = [](const json& p) { return p.is_array() && p.size() == 2 && p[0].is_number_integer() && p[1].is_number_integer(); };
+                return e.is_object() && e.contains("at") && pair(e["at"]) && (!e.contains("footprint") || (e["footprint"].is_string() && e.contains("local") && pair(e["local"]))) &&
+                       (!e.contains("outline") || e["outline"].is_number_integer());
+            };
+            if (!whole(entry["a"]) || !whole(entry["b"]) || !entry.value("group", json(0)).is_number_integer() ||
+                !entry.value("offset", json(0)).is_number_integer() || !entry.value("size", json(1)).is_number_integer()) {
+                continue;  // written by hand and not whole: the drawings stay, they only do not follow
+            }
+            const auto end = [](const json& e) {
+                DimensionEnd out;
+                out.at = toPoint(e.at("at"));
+                out.footprint = e.value("footprint", std::string());
+                if (!out.footprint.empty()) out.local = toPoint(e.at("local"));
+                else out.outline = e.value("outline", -1);
+                return out;
+            };
+            LayerDimension dimension;
+            dimension.group = entry.value("group", 0);
+            dimension.offset = entry.value("offset", Coord{0});
+            dimension.textSize = entry.value("size", Coord{1'000'000});
+            dimension.a = end(entry["a"]);
+            dimension.b = end(entry["b"]);
+            for (const FootprintGraphic& drawing : board.drawings) {
+                if (drawing.group == dimension.group) {
+                    dimension.layer = drawing.layer;
+                    dimension.back = drawing.back;
+                    break;
+                }
+            }
+            if (dimension.group > 0 && dimension.textSize > 0) board.layerDimensions.push_back(dimension);
         }
         board.teardrops = j.value("teardrops", false);
         board.shownVariant = j.value("shown_variant", std::string());
