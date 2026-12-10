@@ -26,8 +26,22 @@ public:
     void setLayers(std::vector<Layer> layers);
     std::vector<Layer>& layers() { return m_layers; }
     void fit();
+    // Measuring: two clicks are the ends of a length; a click near the middle of a pad, a drill or the
+    // end of a stroke of a shown file lands on it. A third click starts anew.
+    void setMeasuring(bool on);
+    bool measuring() const { return m_measuring; }
+    int measurePoints() const { return m_measurePoints; }
+    double measuredMm() const;  // the length between the two points; 0 until both are set
+    QPointF toScreen(ctrlboard::core::Point point) const;
+    ctrlboard::core::Point toPicture(QPointF screen) const;
+    ctrlboard::core::Point snapped(QPointF screen) const;
+
+signals:
+    void measured(const QString& text);
 
 protected:
+    void mouseReleaseEvent(QMouseEvent* event) override;
+    void keyPressEvent(QKeyEvent* event) override;
     void paintEvent(QPaintEvent* event) override;
     void wheelEvent(QWheelEvent* event) override;
     void mousePressEvent(QMouseEvent* event) override;
@@ -40,6 +54,11 @@ private:
     double m_centreX = 0, m_centreY = 0;
     bool m_fitted = true;
     QPoint m_from;
+    QPoint m_pressedAt;
+    bool m_measuring = false;
+    int m_measurePoints = 0;
+    ctrlboard::core::Point m_measureA, m_measureB;
+    void tellMeasure();
 };
 
 class GerberViewer : public QDialog {
@@ -57,4 +76,5 @@ private:
     GerberCanvas* m_canvas = nullptr;
     QListWidget* m_list = nullptr;
     class QLabel* m_note = nullptr;
+    class QLabel* m_length = nullptr;
 };

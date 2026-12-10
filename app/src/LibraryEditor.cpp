@@ -1721,6 +1721,27 @@ void PartCanvas::mousePressEvent(QMouseEvent* event) {
             m_graphicWas = m_footprint.graphics[static_cast<std::size_t>(drawing)];
             m_selectedGraphic = drawing;
         }
+        // Taken near an end of a line or an arc, or a corner of a rectangle, only that end is pulled.
+        m_dragEnds = 15;
+        {
+            std::vector<std::pair<Point, int>> handles;
+            if (m_symbolMode) {
+                const SymbolGraphic& g = m_symbolGraphicWas;
+                if (g.kind == SymbolGraphic::Kind::Line || g.kind == SymbolGraphic::Kind::Arc) {
+                    handles = {{g.a, 3}, {g.b, 12}};
+                } else if (g.kind == SymbolGraphic::Kind::Rect) {
+                    handles = {{g.a, 3}, {g.b, 12}, {{g.a.x, g.b.y}, 9}, {{g.b.x, g.a.y}, 6}};
+                }
+            } else if (m_graphicWas.kind == FootprintGraphic::Kind::Line) {
+                handles = {{m_graphicWas.a, 3}, {m_graphicWas.b, 12}};
+            }
+            for (const auto& [at, ends] : handles) {
+                if (QLineF(toScreen(at), event->position()).length() <= 7) {
+                    m_dragEnds = ends;
+                    break;
+                }
+            }
+        }
         emit pickedGraphic(drawing);
         update();
         return;
@@ -1761,15 +1782,18 @@ void PartCanvas::mouseMoveEvent(QMouseEvent* event) {
         // The whole drawing by a step of the grid.
         const Point by{snap(fromMm(delta.x() / m_scale)), snap(-fromMm(delta.y() / m_scale))};
         const auto moved = [&](Point p) { return Point{p.x + by.x, p.y + by.y}; };
+        // Of an end that is pulled alone only its own coordinates follow.
+        const auto movedA = [&](Point p) { return Point{p.x + ((m_dragEnds & 1) ? by.x : 0), p.y + ((m_dragEnds & 2) ? by.y : 0)}; };
+        const auto movedB = [&](Point p) { return Point{p.x + ((m_dragEnds & 4) ? by.x : 0), p.y + ((m_dragEnds & 8) ? by.y : 0)}; };
         if (m_symbolMode && m_dragGraphic < static_cast<int>(m_symbol.graphics.size())) {
             SymbolGraphic g = m_symbolGraphicWas;
-            g.a = moved(g.a);
-            g.b = moved(g.b);
+            g.a = movedA(g.a);
+            g.b = movedB(g.b);
             m_symbol.graphics[static_cast<std::size_t>(m_dragGraphic)] = g;
         } else if (!m_symbolMode && m_dragGraphic < static_cast<int>(m_footprint.graphics.size())) {
             FootprintGraphic g = m_graphicWas;
-            g.a = moved(g.a);
-            g.b = moved(g.b);
+            g.a = movedA(g.a);
+            g.b = movedB(g.b);
             for (Point& p : g.points) p = moved(p);
             m_footprint.graphics[static_cast<std::size_t>(m_dragGraphic)] = g;
         }
@@ -1793,6 +1817,7 @@ void PartCanvas::mouseReleaseEvent(QMouseEvent*) {
             }
         }
         m_dragGraphic = -1;
+        m_dragEnds = 15;
     }
 }
 

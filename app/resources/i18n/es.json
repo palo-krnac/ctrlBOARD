@@ -878,5 +878,14 @@
  "No variant": "Sin variante",
  "Pins of the sheet": "Pines de la hoja",
  "Remove the Pin": "Quitar el pin",
- "A pin is added with the Sheet Pin tool. The wires that ended on a removed pin stay.": "Un pin se añade con la herramienta Pin de hoja. Los cables que terminaban en un pin quitado se quedan."
+ "A pin is added with the Sheet Pin tool. The wires that ended on a removed pin stay.": "Un pin se añade con la herramienta Pin de hoja. Los cables que terminaban en un pin quitado se quedan.",
+ "Measure": "Medir",
+ "Click the first point.": "Haga clic en el primer punto.",
+ "X %1  Y %2 mm. Click the second point.": "X %1  Y %2 mm. Haga clic en el segundo punto.",
+ "Length %1 mm (along X %2, along Y %3)": "Longitud %1 mm (a lo largo de X %2, a lo largo de Y %3)",
+ "Opening in the Enclosure for the Selected Part": "Abertura en la caja para el componente seleccionado",
+ "The board has no enclosure. Insert one first (3D > Insert Enclosure).": "La placa no tiene caja. Inserte una primero (3D > Insertar caja).",
+ "Select the part the opening is for: a connector, a switch, a display.": "Seleccione el componente para el que es la abertura: un conector, un interruptor, una pantalla.",
+ "Openings cut: %1.": "Aberturas cortadas: %1.",
+ "No 3D model, so no opening: %1.": "Sin modelo 3D, por tanto sin abertura: %1."
 }
