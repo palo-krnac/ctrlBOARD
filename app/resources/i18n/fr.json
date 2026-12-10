@@ -918,5 +918,12 @@
  "Mask opening larger than this pad by this much; empty = as the footprint or the board says": "De combien l'ouverture du masque dépasse cette pastille ; vide = selon l'empreinte ou la carte",
  "Paste opening smaller than this pad by this much; empty = as the footprint or the board says": "De combien l'ouverture de la pâte est plus petite que cette pastille ; vide = selon l'empreinte ou la carte",
  "Polygon pads: the corners around the middle of the pad, as x y; x y; x y": "Pastilles polygonales : les coins autour du centre de la pastille, sous la forme x y; x y; x y",
- "Up": "Vers le haut"
+ "Up": "Vers le haut",
+ "A net of a length group is not as long as the group asks": "Un net d'un groupe de longueur n'a pas la longueur que le groupe demande",
+ "(not kept)": "(non enregistré)",
+ "a name keeps the group with the board; the rule check then watches it": "un nom enregistre le groupe avec la carte ; le contrôle des règles le surveille ensuite",
+ "Remove the Group": "Retirer le groupe",
+ "Length group": "Groupe de longueur",
+ "Keep as the group": "Enregistrer comme groupe",
+ "The length group %1 is removed; its tracks stay as they are.": "Le groupe de longueur %1 est retiré ; ses pistes restent telles quelles."
 }

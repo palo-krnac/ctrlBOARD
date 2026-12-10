@@ -225,6 +225,15 @@ Coord Board::minTrackWidthAt(Point where, int layer) const {
     return width;
 }
 
+int Board::findLengthGroup(const std::string& groupName) const {
+    for (std::size_t i = 0; i < lengthGroups.size(); ++i) {
+        if (lengthGroups[i].name == groupName) {
+            return static_cast<int>(i);
+        }
+    }
+    return -1;
+}
+
 int Board::findVariant(const std::string& variantName) const {
     for (std::size_t i = 0; i < variants.size(); ++i) {
         if (variants[i].name == variantName) {

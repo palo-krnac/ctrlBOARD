@@ -1621,16 +1621,29 @@ struct Server::Impl {
                                   "gets a meander on its longest straight track that has room. For a bus of data lines, the lanes "
                                   "of a memory, a clock and its data. Route the nets first; see net_lengths for what they are now.",
             {{"nets", strings("Names of the nets of the group, two at least")},
+             {"group", str("Instead of 'nets': the name of a length group kept with the board (length_group_set); its nets, target and tolerance are taken")},
              {"target", num("Length all should have, in mm. Default: the longest of them.")},
              {"tolerance", num("Nets this near to the length are left alone, in mm. Default 0.1.")},
              {"amplitude", num("Greatest height of a bump in mm. Default 1.5.")},
              {"corners", {{"type", "string"}, {"enum", {"square", "45"}}, {"description", "Corners of the bumps. Default 45."}}}},
-            {"nets"}, true, [this](const json& args) {
+            {}, true, [this](const json& args) {
                 std::vector<int> nets;
-                for (const std::string& name : args["nets"].get<std::vector<std::string>>()) nets.push_back(netOf(name));
-                if (nets.size() < 2 && !args.contains("target")) throw ToolError("Name two nets at least, or give 'target'");
-                const route::MatchResult matched = route::matchLengths(board, nets, args.contains("tolerance") ? length(args, "tolerance") : fromMm(0.1),
-                                                                       args.contains("target") ? length(args, "target") : 0,
+                Coord groupTolerance = fromMm(0.1), groupTarget = 0;
+                if (args.contains("group")) {
+                    const int index = board.findLengthGroup(text(args, "group"));
+                    if (index < 0) throw ToolError("There is no length group '" + text(args, "group") + "'. length_group_list lists them.");
+                    const Board::LengthGroup& group = board.lengthGroups[static_cast<std::size_t>(index)];
+                    nets = lengthGroupNets(board, group);
+                    groupTolerance = group.tolerance;
+                    groupTarget = group.target;
+                } else if (args.contains("nets")) {
+                    for (const std::string& name : args["nets"].get<std::vector<std::string>>()) nets.push_back(netOf(name));
+                } else {
+                    throw ToolError("Give 'nets' or the name of a 'group'");
+                }
+                if (nets.size() < 2 && !args.contains("target") && groupTarget <= 0) throw ToolError("Name two nets at least, or give 'target'");
+                const route::MatchResult matched = route::matchLengths(board, nets, args.contains("tolerance") ? length(args, "tolerance") : groupTolerance,
+                                                                       args.contains("target") ? length(args, "target") : groupTarget,
                                                                        args.contains("amplitude") ? length(args, "amplitude") : fromMm(1.5),
                                                                        text(args, "corners", "45") == "45");
                 json list = json::array();
@@ -1641,6 +1654,57 @@ struct Server::Impl {
                 }
                 return json{{"target", matched.targetMm}, {"tuned", matched.tuned}, {"failed", matched.failed}, {"nets", list}};
             }});
+
+        add("length_group_set", {"Keep a group of nets that are to have one length with the board: the rule check reports a routed net of "
+                                 "it that is off (length_group) and nets_match_length tunes it by its name. A group of the same name is "
+                                 "replaced; empty 'nets' removes it.",
+            {{"name", str("Name of the group, for example DDR_DATA")},
+             {"nets", strings("Names of its nets; a pattern such as DATA* takes every net that fits")},
+             {"tolerance", num("How far from the length a net may be, in mm. Default 0.1.")},
+             {"target", num("The length all should have, in mm. Default 0: that of the longest routed net of the group.")}},
+            {"name"}, true, [this](const json& args) {
+                const std::string name = text(args, "name");
+                if (name.empty()) throw ToolError("'name' must not be empty");
+                const int index = board.findLengthGroup(name);
+                std::vector<std::string> nets;
+                if (args.contains("nets")) {
+                    for (const std::string& net : args["nets"].get<std::vector<std::string>>()) {
+                        if (!net.empty()) nets.push_back(net);
+                    }
+                }
+                if (nets.empty()) {
+                    if (index < 0) throw ToolError("There is no length group '" + name + "' to remove; give 'nets' to make one");
+                    board.lengthGroups.erase(board.lengthGroups.begin() + index);
+                    return json{{"groups", board.lengthGroups.size()}};
+                }
+                Board::LengthGroup group;
+                group.name = name;
+                group.nets = nets;
+                group.tolerance = args.contains("tolerance") ? length(args, "tolerance") : fromMm(0.1);
+                group.target = args.contains("target") ? length(args, "target") : 0;
+                if (lengthGroupNets(board, group).empty()) throw ToolError("No net of the board fits " + json(nets).dump());
+                if (index >= 0) board.lengthGroups[static_cast<std::size_t>(index)] = group;
+                else board.lengthGroups.push_back(group);
+                return json{{"groups", board.lengthGroups.size()}, {"nets", lengthGroupNets(board, group).size()}};
+            }});
+
+        add("length_group_list", {"The length groups of the board with what their nets measure now.", json::object(), {}, false, [this](const json&) {
+            json groups = json::array();
+            for (const Board::LengthGroup& group : board.lengthGroups) {
+                const LengthGroupState state = lengthGroupState(board, group);
+                json nets = json::array();
+                for (int net : lengthGroupNets(board, group)) {
+                    json entry = {{"net", board.nets[static_cast<std::size_t>(net)].name}, {"length", 0.0}, {"routed", false}};
+                    for (const LengthGroupState::Net& routed : state.nets) {
+                        if (routed.net == net) entry = {{"net", board.nets[static_cast<std::size_t>(net)].name}, {"length", toMm(routed.length)}, {"routed", true}, {"fits", routed.fits}};
+                    }
+                    nets.push_back(entry);
+                }
+                groups.push_back({{"name", group.name}, {"patterns", group.nets}, {"tolerance", toMm(group.tolerance)}, {"target", toMm(group.target)},
+                                  {"held_to", toMm(state.reference)}, {"off", state.off}, {"nets", nets}});
+            }
+            return json{{"groups", groups}};
+        }});
 
         add("via_add", {"Place a via by hand. It joins all copper layers.",
             {{"net", str("Name of the net")}, {"x", num("X in mm")}, {"y", num("Y in mm")},
