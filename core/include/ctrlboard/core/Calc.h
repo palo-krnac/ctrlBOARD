@@ -5,6 +5,7 @@
 // by the usual formulas, not field solutions.
 
 #include <cmath>
+#include <utility>
 
 namespace ctrlboard::core::calc {
 
@@ -71,6 +72,14 @@ inline double microstrip(double widthMm, double heightMm, double copperMm, doubl
 inline double stripline(double widthMm, double betweenMm, double copperMm, double er) {
     if (widthMm <= 0 || betweenMm <= 0 || er < 1) return 0;
     return 60 / std::sqrt(er) * std::log(4 * betweenMm / (0.67 * 3.14159265358979323846 * (0.8 * widthMm + copperMm)));
+}
+
+// A track between two planes but nearer to one of them, IPC-2141: the dielectric to the nearer plane
+// and to the farther one. In the middle it gives what stripline() gives.
+inline double asymmetricStripline(double widthMm, double nearMm, double farMm, double copperMm, double er) {
+    if (nearMm > farMm) std::swap(nearMm, farMm);
+    if (widthMm <= 0 || nearMm <= 0 || er < 1) return 0;
+    return 80 / std::sqrt(er) * std::log(1.9 * (2 * nearMm + copperMm) / (0.8 * widthMm + copperMm)) * (1 - nearMm / (4 * farMm));
 }
 
 // A pair of such tracks, edge to edge the gap apart: the differential impedance from the single one.

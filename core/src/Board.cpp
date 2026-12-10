@@ -736,6 +736,7 @@ TrackSurround trackSurround(const Board& board, int copperLayer) {
     const Board::StackLayer& below = stack[at + 1];
     around.stripline = true;
     around.height = above.thickness + stack[at].thickness + below.thickness;
+    around.nearer = std::min(above.thickness, below.thickness);
     around.epsilon = (above.epsilon * static_cast<double>(above.thickness) + below.epsilon * static_cast<double>(below.thickness)) /
                      static_cast<double>(above.thickness + below.thickness);
     return around;

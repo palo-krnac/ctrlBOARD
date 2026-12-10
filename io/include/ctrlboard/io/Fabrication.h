@@ -13,6 +13,7 @@ namespace ctrlboard::io {
 //   <name>-F_Paste.gbr, <name>-B_Paste.gbr                      solder paste
 //   <name>-Edge_Cuts.gbr                                        board outline
 //   <name>-PTH.drl, <name>-NPTH.drl                             plated and non-plated holes
+//   <name>-stackup.txt                                          the layer build, when the board has one of its own
 // Gerber files are RS-274X with X2 attributes, in millimetres; drill files
 // are Excellon. Everything is seen from the front of the board.
 std::map<std::string, std::string> fabricationFiles(const core::Board& board, const std::string& name);

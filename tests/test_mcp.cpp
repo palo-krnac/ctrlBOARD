@@ -381,6 +381,8 @@ TEST_CASE("The build of the board is read and set through the MCP tools") {
     REQUIRE(usual["tracks"][0]["kind"] == "microstrip");
     REQUIRE(usual["tracks"][0]["height"] == 0.2);
     REQUIRE(usual["tracks"][1]["kind"] == "stripline");
+    REQUIRE(usual["tracks"][1]["to_nearer_plane"] == 0.2);
+    REQUIRE_FALSE(usual["tracks"][0].contains("to_nearer_plane"));
     const json layers = json::array({{{"kind", "copper"}, {"thickness", 0.035}}, {{"kind", "dielectric"}, {"thickness", 0.1}, {"epsilon", 4.1}, {"name", "1080"}},
                                      {{"kind", "copper"}, {"thickness", 0.0175}}, {{"kind", "dielectric"}, {"thickness", 1.2}, {"epsilon", 4.6}},
                                      {{"kind", "copper"}, {"thickness", 0.0175}}, {{"kind", "dielectric"}, {"thickness", 0.1}, {"epsilon", 4.1}},

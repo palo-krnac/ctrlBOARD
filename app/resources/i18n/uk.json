@@ -947,5 +947,7 @@
  "Build of the board: the layer %1 needs a thickness.": "Будова плати: шар %1 потребує товщини.",
  "Own values": "Власні значення",
  "Take from the layer of this board": "Взяти з шару цієї плати",
- "This board has a build of its own, and its thickness is the sum of its layers: %1 mm.\nChange the layers in Board Setup, on the page Layers.": "Ця плата має власну будову, і її товщина є сумою шарів: %1 мм.\nШари змінюються в Налаштуваннях плати, на сторінці Шари."
+ "This board has a build of its own, and its thickness is the sum of its layers: %1 mm.\nChange the layers in Board Setup, on the page Layers.": "Ця плата має власну будову, і її товщина є сумою шарів: %1 мм.\nШари змінюються в Налаштуваннях плати, на сторінці Шари.",
+ "In the middle": "Посередині",
+ "Between two planes: dielectric to the nearer one": "Між двома площинами: діелектрик до ближчої"
 }
