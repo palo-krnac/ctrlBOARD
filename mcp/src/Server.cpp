@@ -1903,7 +1903,8 @@ struct Server::Impl {
                 json result = {{"length", board.drawings.back().text}, {"drawings", board.drawings.size()}};
                 if (board.layerDimensions.size() > before) {
                     const auto holds = [](const DimensionEnd& end) {
-                        return !end.footprint.empty() ? end.footprint : end.outline >= 0 ? "outline corner " + std::to_string(end.outline) : std::string();
+                        return !end.footprint.empty() ? end.footprint
+                               : end.outline >= 0 ? (end.cutout >= 0 ? "cutout " + std::to_string(end.cutout) + " corner " : "outline corner ") + std::to_string(end.outline) : std::string();
                     };
                     result["holds_on_to"] = json::array({holds(board.layerDimensions.back().a), holds(board.layerDimensions.back().b)});
                 }

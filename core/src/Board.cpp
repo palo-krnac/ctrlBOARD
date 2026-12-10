@@ -75,8 +75,12 @@ bool endNow(const Board& board, const DimensionEnd& end, Point& now) {
         return true;
     }
     if (end.outline >= 0) {
-        if (end.outline >= static_cast<int>(board.outline.size())) return false;
-        now = board.outline[static_cast<std::size_t>(end.outline)];
+        if (end.cutout >= static_cast<int>(board.cutouts.size())) return false;
+        const std::vector<Point>& ring = end.cutout >= 0 ? board.cutouts[static_cast<std::size_t>(end.cutout)] : board.outline;
+        if (end.outline >= static_cast<int>(ring.size())) return false;
+        // A ring with another number of corners was redrawn: its corners may have other numbers now.
+        if (end.corners > 0 && end.corners != static_cast<int>(ring.size()) && !(ring[static_cast<std::size_t>(end.outline)] == end.at)) return false;
+        now = ring[static_cast<std::size_t>(end.outline)];
         return true;
     }
     now = end.at;
@@ -118,7 +122,18 @@ DimensionEnd dimensionEndAt(const Board& board, Point point) {
     for (std::size_t i = 0; i < board.outline.size(); ++i) {
         if (board.outline[i] == point) {
             end.outline = static_cast<int>(i);
+            end.corners = static_cast<int>(board.outline.size());
             return end;
+        }
+    }
+    for (std::size_t c = 0; c < board.cutouts.size(); ++c) {
+        for (std::size_t i = 0; i < board.cutouts[c].size(); ++i) {
+            if (board.cutouts[c][i] == point) {
+                end.cutout = static_cast<int>(c);
+                end.outline = static_cast<int>(i);
+                end.corners = static_cast<int>(board.cutouts[c].size());
+                return end;
+            }
         }
     }
     return end;
@@ -189,6 +204,17 @@ int refreshLayerDimensions(Board& board) {
                 }
             }
             if (count == 1) end->footprint = found->reference;
+        }
+        // A ring that got or lost a corner: the corner held on to has another number when it still is where it was.
+        for (DimensionEnd* end : {&dimension.a, &dimension.b}) {
+            if (end->outline < 0 || end->corners <= 0 || end->cutout >= static_cast<int>(board.cutouts.size())) continue;
+            const std::vector<Point>& ring = end->cutout >= 0 ? board.cutouts[static_cast<std::size_t>(end->cutout)] : board.outline;
+            if (static_cast<int>(ring.size()) == end->corners) continue;
+            const auto same = std::find(ring.begin(), ring.end(), end->at);
+            if (same != ring.end()) {
+                end->outline = static_cast<int>(same - ring.begin());
+                end->corners = static_cast<int>(ring.size());
+            }
         }
         Point a = dimension.a.at, b = dimension.b.at;
         if (!endNow(board, dimension.a, a)) dimension.a = DimensionEnd{{}, {}, -1, dimension.a.at};
