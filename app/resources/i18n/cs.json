@@ -868,5 +868,12 @@
  "Copper plated in the hole": "Měď nanesená v otvoru",
  "Thickness of the board": "Tloušťka desky",
  "Current to carry": "Proud, který je třeba přenést",
- "One via carries %1 A and has %2 mΩ\nFor %3 A: %4 vias side by side\nAn estimate by IPC-2221 for the plated wall alone; pads and planes around cool a via.": "Jeden prokov přenese %1 A a má %2 mΩ\nPro %3 A: %4 prokovů vedle sebe\nOdhad podle IPC-2221 jen pro pokovenou stěnu; plošky a plochy okolo prokov chladí."
+ "One via carries %1 A and has %2 mΩ\nFor %3 A: %4 vias side by side\nAn estimate by IPC-2221 for the plated wall alone; pads and planes around cool a via.": "Jeden prokov přenese %1 A a má %2 mΩ\nPro %3 A: %4 prokovů vedle sebe\nOdhad podle IPC-2221 jen pro pokovenou stěnu; plošky a plochy okolo prokov chladí.",
+ "Import Outline from DXF...": "Importovat obrys z DXF...",
+ "Import Outline from DXF": "Importovat obrys z DXF",
+ "Layer with the outline of the board:": "Vrstva s obrysem desky:",
+ "Outline of %1 corners and %2 cut-outs taken from the drawing.": "Z výkresu převzat obrys s %1 rohy a %2 výřezy.",
+ "Left out: %1 pieces that close no shape, %2 things that are not read (splines, texts, blocks).": "Vynecháno: %1 kusů, které neuzavírají žádný tvar, %2 věcí, které se nečtou (spliny, texty, bloky).",
+ "Assembly variant shown in the schematic, on the board and in 3D": "Varianta osazení zobrazená ve schématu, na desce a ve 3D",
+ "No variant": "Bez varianty"
 }

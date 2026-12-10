@@ -1,5 +1,8 @@
+#include <algorithm>
+#include <array>
 #include <filesystem>
 #include <fstream>
+#include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
 #include <map>
@@ -11,6 +14,7 @@
 #include <cstdio>
 #include <sstream>
 #include "ctrlboard/io/KicadImport.h"
+#include "ctrlboard/io/Dxf.h"
 #include "ctrlboard/io/Outputs.h"
 #include "ctrlboard/io/Specctra.h"
 #include "ctrlboard/io/GerberView.h"
@@ -383,6 +387,75 @@ TEST_CASE("The board as DXF for a mechanical CAD program") {
     REQUIRE(count("0\nLINE\n8\nF.SilkS\n") >= 3);    // the letter A in strokes
     REQUIRE(count("0\nLAYER\n2\n") == 4);
     REQUIRE(dxf.find("$INSUNITS\n70\n4\n") != std::string::npos);
+
+    // And back: the outline and the cut-out come out of the drawing again, the drills stay on their layer.
+    const io::DxfOutline back = io::readDxfOutline(dxf, "Edge.Cuts");
+    REQUIRE(back.loops.size() == 2);
+    REQUIRE(back.open == 0);
+    Board fresh;
+    REQUIRE(io::applyDxfOutline(fresh, back) == 1);
+    REQUIRE(fresh.outline.size() == board.outline.size());
+    REQUIRE(fresh.cutouts.size() == 1);
+    REQUIRE(fresh.cutouts[0].size() == 3);
+    for (const Point& corner : board.outline) {
+        REQUIRE(std::find(fresh.outline.begin(), fresh.outline.end(), corner) != fresh.outline.end());
+    }
+    REQUIRE(io::readDxfOutline(dxf).loops.size() > 2);  // every layer: the drills and drawn circles are shapes too
+}
+
+TEST_CASE("The outline of a board is read from a DXF drawing of a mechanical CAD program") {
+    using ctrlboard::core::toMm;
+    const auto box = [](const std::vector<Point>& loop) {
+        Coord x0 = loop[0].x, x1 = x0, y0 = loop[0].y, y1 = y0;
+        for (const Point& p : loop) {
+            x0 = std::min(x0, p.x), x1 = std::max(x1, p.x), y0 = std::min(y0, p.y), y1 = std::max(y1, p.y);
+        }
+        return std::array<double, 4>{toMm(x0), toMm(y0), toMm(x1), toMm(y1)};
+    };
+    // A rounded rectangle 2 x 1 inch as one closed polyline with bulges, a round hole and a slot of two
+    // lines and two arcs; a spline is not read and a stray line closes nothing.
+    const double b = 0.41421356;  // a quarter circle
+    std::ostringstream dxf;
+    dxf << "0\nSECTION\n2\nHEADER\n9\n$INSUNITS\n70\n1\n0\nENDSEC\n0\nSECTION\n2\nENTITIES\n"
+        << "0\nLWPOLYLINE\n8\nOUTLINE\n90\n8\n70\n1\n"
+        << "10\n0.1\n20\n0\n10\n1.9\n20\n0\n42\n" << b << "\n10\n2\n20\n0.1\n10\n2\n20\n0.9\n42\n" << b
+        << "\n10\n1.9\n20\n1\n10\n0.1\n20\n1\n42\n" << b << "\n10\n0\n20\n0.9\n10\n0\n20\n0.1\n42\n" << b << "\n"
+        << "0\nCIRCLE\n8\nOUTLINE\n10\n0.5\n20\n0.5\n40\n0.125\n"
+        << "0\nLINE\n8\nOUTLINE\n10\n1.2\n20\n0.4\n11\n1.6\n21\n0.4\n"
+        << "0\nARC\n8\nOUTLINE\n10\n1.6\n20\n0.5\n40\n0.1\n50\n270\n51\n90\n"
+        << "0\nLINE\n8\nOUTLINE\n10\n1.6\n20\n0.6\n11\n1.2\n21\n0.6\n"
+        << "0\nARC\n8\nOUTLINE\n10\n1.2\n20\n0.5\n40\n0.1\n50\n90\n51\n270\n"
+        << "0\nLINE\n8\nNOTES\n10\n5\n20\n5\n11\n6\n21\n5\n"
+        << "0\nSPLINE\n8\nOUTLINE\n10\n0\n20\n0\n"
+        << "0\nENDSEC\n0\nEOF\n";
+    const io::DxfOutline drawing = io::readDxfOutline(dxf.str());
+    REQUIRE(drawing.loops.size() == 3);
+    REQUIRE(drawing.open == 1);
+    REQUIRE(drawing.skipped == 1);
+    REQUIRE(drawing.layers == std::vector<std::string>{"NOTES", "OUTLINE"});
+    Board board;
+    REQUIRE(io::applyDxfOutline(board, drawing) == 2);
+    // Inches became millimetres; the rounded corners stay inside the box and off its corners.
+    const auto whole = box(board.outline);
+    REQUIRE(whole[0] == Catch::Approx(0).margin(0.001));
+    REQUIRE(whole[2] == Catch::Approx(50.8).margin(0.001));
+    REQUIRE(whole[3] == Catch::Approx(25.4).margin(0.001));
+    REQUIRE(board.outline.size() > 20);
+    REQUIRE(std::find(board.outline.begin(), board.outline.end(), Point{0, 0}) == board.outline.end());
+    // The hole is a circle of 6.35 mm, the slot 15.24 x 5.08 mm.
+    const auto hole = box(board.cutouts[0]);
+    const auto other = box(board.cutouts[1]);
+    const auto& slot = (hole[2] - hole[0] > other[2] - other[0]) ? hole : other;
+    const auto& round = (hole[2] - hole[0] > other[2] - other[0]) ? other : hole;
+    REQUIRE(slot[2] - slot[0] == Catch::Approx(15.24).margin(0.01));
+    REQUIRE(slot[3] - slot[1] == Catch::Approx(5.08).margin(0.01));
+    REQUIRE(round[2] - round[0] == Catch::Approx(6.35).margin(0.01));
+    REQUIRE(round[3] - round[1] == Catch::Approx(6.35).margin(0.02));
+    // Asked for one layer only, the other is not read; no closed shape is an error, and so is a text that is no DXF.
+    REQUIRE(io::readDxfOutline(dxf.str(), "NOTES").loops.empty());
+    Board none;
+    REQUIRE_THROWS(io::applyDxfOutline(none, io::readDxfOutline(dxf.str(), "NOTES")));
+    REQUIRE_THROWS(io::readDxfOutline("hello\nworld\n"));
 }
 
 TEST_CASE("The board goes out to another autorouter as a Specctra design and its tracks come back") {

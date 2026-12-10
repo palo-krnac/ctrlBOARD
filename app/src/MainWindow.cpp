@@ -4,6 +4,7 @@
 #include "LibraryPacks.h"
 
 #include "ctrlboard/core/Arrange.h"
+#include "ctrlboard/io/Dxf.h"
 #include "ctrlboard/io/Specctra.h"
 #include "ctrlboard/core/Calc.h"
 #include "ctrlboard/core/SchEdit.h"
@@ -644,6 +645,33 @@ void MainWindow::buildActions() {
             QMessageBox::warning(this, tr("Export DXF"), QString::fromUtf8(error.what()));
         }
     });
+    add(file, nullptr, "", QT_TR_NOOP("Import Outline from DXF..."), {}, [this] {
+        const QString path = QFileDialog::getOpenFileName(this, tr("Import Outline from DXF"), QString(), tr("DXF drawing (*.dxf)"));
+        if (path.isEmpty()) return;
+        try {
+            io::DxfOutline drawing = io::readDxfOutline(io::readTextFile(path.toStdString()));
+            // A drawing with several layers: which one holds the outline is asked, every layer is the first choice.
+            if (drawing.layers.size() > 1) {
+                QStringList choices{tr("Every layer")};
+                for (const std::string& layer : drawing.layers) choices << QString::fromStdString(layer);
+                bool ok = false;
+                const QString chosen = QInputDialog::getItem(this, tr("Import Outline from DXF"), tr("Layer with the outline of the board:"), choices, 0, false, &ok);
+                if (!ok) return;
+                if (chosen != choices.first()) drawing = io::readDxfOutline(io::readTextFile(path.toStdString()), chosen.toStdString());
+            }
+            core::Board changed = m_session.board;
+            const int cutouts = io::applyDxfOutline(changed, drawing);
+            if (!changed.zones.empty()) core::fillZones(changed);
+            m_session.checkpoint();
+            m_session.board = changed;
+            m_session.notify();
+            QString message = tr("Outline of %1 corners and %2 cut-outs taken from the drawing.").arg(changed.outline.size()).arg(cutouts);
+            if (drawing.open > 0 || drawing.skipped > 0) message += QLatin1Char(' ') + tr("Left out: %1 pieces that close no shape, %2 things that are not read (splines, texts, blocks).").arg(drawing.open).arg(drawing.skipped);
+            statusBar()->showMessage(message, 15000);
+        } catch (const std::exception& error) {
+            QMessageBox::warning(this, tr("Import Outline from DXF"), QString::fromUtf8(error.what()));
+        }
+    });
     add(file, nullptr, "", QT_TR_NOOP("Export SPICE Netlist..."), {}, [this] {
         const QString suggested = m_path.isEmpty() ? QString::fromStdString(m_session.board.name) : QFileInfo(m_path).completeBaseName();
         const QString path = QFileDialog::getSaveFileName(this, tr("Export SPICE Netlist"), suggested + QStringLiteral(".cir"), tr("SPICE netlist (*.cir *.net *.sp)"));
@@ -1274,6 +1302,20 @@ void MainWindow::buildActions() {
         onSchematic() ? checkSchematic() : checkRules();
     });
     bar->addAction(fabrication);
+    // Which assembly variant the schematic, the board and 3D show; there only when the board has variants.
+    m_variant = new QComboBox(bar);
+    m_variant->setObjectName(QStringLiteral("shownVariant"));
+    m_variant->setToolTip(tr("Assembly variant shown in the schematic, on the board and in 3D"));
+    m_variant->setSizeAdjustPolicy(QComboBox::AdjustToContents);
+    m_variantAction = bar->addWidget(m_variant);
+    m_variantAction->setVisible(false);
+    connect(m_variant, &QComboBox::activated, this, [this](int index) {
+        const std::string chosen = index <= 0 ? std::string() : m_variant->itemText(index).toStdString();
+        if (chosen == m_session.board.shownVariant) return;
+        m_session.checkpoint();
+        m_session.board.shownVariant = chosen;
+        m_session.notify();
+    });
     bar->addSeparator();
 
     QMenu* view = menuBar()->addMenu(tr("View"));
@@ -1908,6 +1950,19 @@ void MainWindow::refreshTitle() {
     const core::Board& board = m_session.board;
     const QString variant = board.findVariant(board.shownVariant) >= 0 ? tr(" [variant %1]").arg(QString::fromStdString(board.shownVariant)) : QString();
     setWindowTitle(QStringLiteral("%1%2%3 - ctrlBOARD").arg(name, changed ? QStringLiteral(" *") : QString(), variant));
+    if (m_variant) {
+        QStringList names{tr("No variant")};
+        for (const core::Board::Variant& one : board.variants) names << QString::fromStdString(one.name);
+        QStringList have;
+        for (int i = 0; i < m_variant->count(); ++i) have << m_variant->itemText(i);
+        const QSignalBlocker quiet(m_variant);
+        if (have != names) {
+            m_variant->clear();
+            m_variant->addItems(names);
+        }
+        m_variant->setCurrentIndex(board.findVariant(board.shownVariant) + 1);
+        m_variantAction->setVisible(!board.variants.empty());
+    }
 }
 
 // ---- files --------------------------------------------------------------------
