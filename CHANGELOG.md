@@ -4,6 +4,10 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ## Nevydané
 
+- Skupina súčiastok berie so sebou svoje prepojenie: pri zoskupení (Ctrl+G) sa k skupine pridajú spoje a prekovy,
+  ktoré ležia celé medzi jej súčiastkami, a pri ťahaní skupiny myšou sa posúvajú s ňou (zamknuté ostanú).
+  Zrušenie skupiny ich uvoľní. Ukladá sa do súboru. MCP: `footprint_group` hlási počet pridaných spojov a prekovov
+  (voľba `with_copper`), nový `group_move` posunie celú skupinu (D-11).
 - Kóta na vrstve drží aj na rohu výrezu v doske. Keď obrys alebo výrez dostane či stratí roh, kóta si svoj roh
   nájde podľa miesta a sleduje ho ďalej; ak roh zanikol, koniec ostane, kde bol (D-12).
 - Hľadanie na doske (Ctrl+F) nájde aj prekovy (podľa mena siete) a kresby bez textu (podľa druhu – line, arc,

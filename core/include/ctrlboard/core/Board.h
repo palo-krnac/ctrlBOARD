@@ -158,6 +158,9 @@ struct Track {
     bool teardrop = false;
     // A locked track is not deleted in the window and not taken out when the board is unrouted.
     bool locked = false;
+    // The group of footprints it belongs to (their number, see Footprint::group); 0 = none. It is
+    // moved with the group.
+    int group = 0;
 };
 
 // A plated hole through all copper layers.
@@ -167,6 +170,7 @@ struct Via {
     Coord diameter = 0;
     Coord drill = 0;
     bool locked = false;  // as for a track
+    int group = 0;        // as for a track
 };
 
 // Poured copper: an area of one layer filled with copper of one net, kept
@@ -397,6 +401,13 @@ public:
     std::vector<RuleArea> ruleAreas;
     // A number no group of footprints or drawings has yet.
     int freeGroup() const;
+    // The tracks and vias between the footprints of a group join it: those that lie wholly within the
+    // box around the pads of its footprints and are in no other group. Returns how many joined.
+    int groupCopper(int group);
+    // Takes the tracks and vias of a group out of it. Returns how many there were.
+    int ungroupCopper(int group);
+    // Moves a group as a whole: its footprints, tracks and vias. Locked ones stay. Returns how many things moved.
+    int moveGroup(int group, Point by);
     // Adds drawings that belong together (a dimension) as one group.
     void addGroupedDrawings(std::vector<FootprintGraphic> made);
     // The dimensions on layers that hold on to a footprint or to the outline: see refreshLayerDimensions().
