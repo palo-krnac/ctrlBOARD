@@ -152,6 +152,7 @@ private:
     QPushButton* m_pattern = nullptr;
     QPushButton* m_addText = nullptr;
     QPushButton* m_addShape = nullptr;  // "+ Arc" of a symbol, "+ Polygon" of a footprint
+    QPushButton* m_addFootprintArc = nullptr;
     QPushButton* m_addSymbolPolygon = nullptr;
     QPushButton* m_addCourtyard = nullptr;
     QLabel* m_state = nullptr;

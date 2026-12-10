@@ -542,6 +542,88 @@ TEST_CASE("A text that begins or ends at its place, and one written mirrored") {
     REQUIRE(ctrlboard::io::loadBoard(path).drawings[0].valign == 0);
 }
 
+TEST_CASE("An arc is one drawing: on a footprint it turns and flips with it, on the board it lies as drawn") {
+    FootprintGraphic arc;
+    arc.kind = FootprintGraphic::Kind::Arc;
+    arc.layer = DrawLayer::Silkscreen;
+    arc.width = fromMm(0.12);
+    arc.a = {fromMm(-1), 0};
+    arc.b = {fromMm(1), 0};
+    arc.radius = arcBow(arc.a, arc.b, {0, fromMm(1)});  // half a circle over the middle
+    REQUIRE(arcMiddle(arc.a, arc.b, arc.radius) == Point{0, fromMm(1)});
+    Point centre;
+    Coord radius = 0;
+    REQUIRE(arcCentre(arc, centre, radius));
+    REQUIRE(centre == Point{0, 0});
+    REQUIRE(radius == fromMm(1));
+    REQUIRE(graphicPath(arc).front() == arc.a);
+    REQUIRE(graphicPath(arc).back() == arc.b);
+    // A flat one: less than half a circle, its centre far below the line.
+    FootprintGraphic flat = arc;
+    flat.a = {0, 0};
+    flat.b = {fromMm(8), 0};
+    flat.radius = fromMm(2);
+    REQUIRE(arcCentre(flat, centre, radius));
+    REQUIRE(radius == fromMm(5));  // (4² + 2²) / (2·2)
+    REQUIRE(centre == Point{fromMm(4), arcMiddle(flat.a, flat.b, flat.radius).y > 0 ? fromMm(-3) : fromMm(3)});
+    FootprintGraphic line = arc;
+    line.kind = FootprintGraphic::Kind::Line;
+    REQUIRE(graphicPath(line).size() == 2);
+    REQUIRE_FALSE(arcCentre(line, centre, radius));
+
+    Board board;
+    board.setRectangularOutline(fromMm(30), fromMm(20));
+    Footprint part = test::chip("R1", 10, 10);
+    part.graphics = {arc};
+    board.footprints = {part};
+    const auto placedArc = [&] {
+        for (const PlacedGraphic& placed : placedGraphics(board)) {
+            if (placed.graphic->kind == FootprintGraphic::Kind::Arc) return placed.points;
+        }
+        return std::vector<Point>{};
+    };
+    const auto passes = [](const std::vector<Point>& path, double x, double y) {
+        return std::any_of(path.begin(), path.end(), [&](Point p) { return std::hypot(toMm(p.x) - x, toMm(p.y) - y) < 0.01; });
+    };
+    const auto round = [](const std::vector<Point>& path, double x, double y) {
+        return !path.empty() && std::all_of(path.begin(), path.end(), [&](Point p) { return std::abs(std::hypot(toMm(p.x) - x, toMm(p.y) - y) - 1.0) < 0.001; });
+    };
+    REQUIRE(placedArc().size() > 8);
+    REQUIRE(round(placedArc(), 10, 10));
+    REQUIRE(passes(placedArc(), 10, 11));
+    // A quarter turn counter-clockwise: the top of the arc points to the left.
+    board.footprints[0].rotation = 90;
+    REQUIRE(round(placedArc(), 10, 10));
+    REQUIRE(passes(placedArc(), 9, 10));
+    REQUIRE_FALSE(passes(placedArc(), 11, 10));
+    // On the back the footprint is mirrored left to right: the arc still bows upwards.
+    board.footprints[0].rotation = 0;
+    board.footprints[0].side = Side::Back;
+    REQUIRE(round(placedArc(), 10, 10));
+    REQUIRE(passes(placedArc(), 10, 11));
+    REQUIRE_FALSE(passes(placedArc(), 10, 9));
+
+    // On the board itself; kept in the file as one drawing.
+    FootprintGraphic own = flat;
+    own.layer = DrawLayer::Drawings;
+    board.drawings = {own};
+    const Board loaded = ctrlboard::io::readBoard(ctrlboard::io::writeBoard(board));
+    REQUIRE(loaded.drawings.size() == 1);
+    REQUIRE(loaded.drawings[0].kind == FootprintGraphic::Kind::Arc);
+    REQUIRE(loaded.drawings[0].a == own.a);
+    REQUIRE(loaded.drawings[0].b == own.b);
+    REQUIRE(loaded.drawings[0].radius == own.radius);
+    REQUIRE(loaded.footprints[0].graphics[0].kind == FootprintGraphic::Kind::Arc);
+    REQUIRE(loaded.footprints[0].graphics[0].radius == arc.radius);
+    // A panel of two keeps it an arc in every copy.
+    PanelOptions options;
+    options.columns = 2;
+    options.rows = 1;
+    Board panel;
+    makePanel(board, options, panel);
+    REQUIRE(std::count_if(panel.drawings.begin(), panel.drawings.end(), [](const FootprintGraphic& g) { return g.kind == FootprintGraphic::Kind::Arc; }) == 2);
+}
+
 TEST_CASE("A dimension on a layer follows the footprint and the outline corner it holds on to") {
     Board board;
     board.setRectangularOutline(fromMm(30), fromMm(20));

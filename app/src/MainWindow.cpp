@@ -2538,8 +2538,14 @@ void MainWindow::editBoardDrawing(int index) {
     auto* form = new QFormLayout(&dialog);
     auto* kind = new QComboBox(&dialog);
     kind->setObjectName(QStringLiteral("kind"));
-    kind->addItems({tr("Text"), tr("Line"), tr("Rectangle"), tr("Circle")});
-    kind->setCurrentIndex(drawing.kind == core::FootprintGraphic::Kind::Text ? 0 : drawing.kind == core::FootprintGraphic::Kind::Line ? 1 : rectangle ? 2 : 3);
+    kind->addItems({tr("Text"), tr("Line"), tr("Rectangle"), tr("Circle"), tr("Arc")});
+    const bool arc = drawing.kind == core::FootprintGraphic::Kind::Arc;
+    kind->setCurrentIndex(drawing.kind == core::FootprintGraphic::Kind::Text ? 0 : drawing.kind == core::FootprintGraphic::Kind::Line ? 1 : rectangle ? 2 : arc ? 4 : 3);
+    // An arc is kept by its ends and its bow; here it is shown by its ends and its radius.
+    core::Point arcMiddleWas;
+    core::Coord arcRadiusWas = 0;
+    const core::Coord bowWas = arc ? drawing.radius : 0;
+    if (arc && core::arcCentre(drawing, arcMiddleWas, arcRadiusWas)) drawing.radius = arcRadiusWas;
     kind->setEnabled(fresh);
     auto* layer = new QComboBox(&dialog);
     layer->setObjectName(QStringLiteral("layer"));
@@ -2597,9 +2603,9 @@ void MainWindow::editBoardDrawing(int index) {
     const auto show = [&] {
         const int chosen = kind->currentIndex();
         for (QWidget* field : {static_cast<QWidget*>(text), static_cast<QWidget*>(size), static_cast<QWidget*>(rotation), static_cast<QWidget*>(align), static_cast<QWidget*>(mirrored)}) field->setEnabled(chosen == 0);
-        x2->setEnabled(chosen == 1 || chosen == 2);
-        y2->setEnabled(chosen == 1 || chosen == 2);
-        radius->setEnabled(chosen == 3);
+        x2->setEnabled(chosen == 1 || chosen == 2 || chosen == 4);
+        y2->setEnabled(chosen == 1 || chosen == 2 || chosen == 4);
+        radius->setEnabled(chosen == 3 || chosen == 4);
     };
     connect(kind, &QComboBox::currentIndexChanged, &dialog, show);
     show();
@@ -2636,6 +2642,21 @@ void MainWindow::editBoardDrawing(int index) {
         if (!(a == drawing.a && b == drawing.b && !fresh)) {
             made.points = {a, {b.x, a.y}, b, {a.x, b.y}};
         }
+    } else if (chosen == 4) {
+        if (a == b) return;
+        // From the ends and the radius back to the bow: on the side it was on, and the long way round
+        // if it went the long way round. A radius too small for the two ends gives half a circle.
+        const double chord = std::hypot(static_cast<double>(b.x - a.x), static_cast<double>(b.y - a.y));
+        const double r = std::max(static_cast<double>(fromMm(radius->value())), chord / 2);
+        const double sag = std::sqrt(std::max(0.0, r * r - chord * chord / 4));
+        const bool longWay = arc && std::abs(static_cast<double>(bowWas)) > static_cast<double>(arcRadiusWas) + 1;
+        const double bow = longWay ? r + sag : r - sag;
+        made.kind = core::FootprintGraphic::Kind::Arc;
+        made.a = a;
+        made.b = b;
+        made.radius = static_cast<core::Coord>(std::llround(bowWas < 0 ? -bow : bow));
+        if (arc && a == drawing.a && b == drawing.b && fromMm(radius->value()) == arcRadiusWas) made.radius = bowWas;  // untouched: exactly as it was
+        if (made.radius == 0) return;
     } else {
         made.kind = core::FootprintGraphic::Kind::Circle;
         made.a = a;

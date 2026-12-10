@@ -508,6 +508,8 @@ Scene buildScene(const Board& board, const SceneOptions& options) {
             if (g.layer != DrawLayer::Silkscreen) continue;
             if (g.kind == FootprintGraphic::Kind::Line) {
                 ribbon(placed.points[0], placed.points[1], g.width, placed.back);
+            } else if (g.kind == FootprintGraphic::Kind::Arc) {
+                for (std::size_t i = 1; i < placed.points.size(); ++i) ribbon(placed.points[i - 1], placed.points[i], g.width, placed.back);
             } else if (g.kind == FootprintGraphic::Kind::Circle) {
                 Point previous = {placed.points[0].x + g.radius, placed.points[0].y};
                 for (int i = 1; i <= 24; ++i) {

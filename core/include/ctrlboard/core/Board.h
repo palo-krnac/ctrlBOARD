@@ -57,13 +57,15 @@ enum class DrawLayer { Silkscreen, Fabrication, Courtyard, Adhesive, Paste, Mask
 // A line, circle, polygon or text drawn on a layer of a footprint:
 // the silkscreen outline, the body on the fabrication layer, the courtyard.
 struct FootprintGraphic {
-    enum class Kind { Line, Circle, Polygon, Text };
+    enum class Kind { Line, Circle, Polygon, Text, Arc };
     Kind kind = Kind::Line;
     DrawLayer layer = DrawLayer::Silkscreen;
     bool back = false;          // on the far side of the footprint's own side
-    Point a;                    // start of a line, centre of a circle, place of a text
-    Point b;                    // end of a line
-    Coord radius = 0;           // circle
+    Point a;                    // start of a line or an arc, centre of a circle, place of a text
+    Point b;                    // end of a line or an arc
+    // Circle: its radius. Arc: the height of the bow over the line from a to b, as in a symbol
+    // (see arcPoints() in Schematic.h); its sign says on which side of that line the arc lies.
+    Coord radius = 0;
     Coord width = 0;            // width of the stroke
     bool filled = false;        // circle and polygon
     std::vector<Point> points;  // corners of a polygon
@@ -439,6 +441,12 @@ bool hasSilkReference(const Footprint& footprint);
 inline bool onBack(const Footprint& footprint, const FootprintGraphic& graphic) {
     return (footprint.side == Side::Back) != graphic.back;
 }
+// The way of a line or of an arc as a row of points: two for a line, enough to read as a curve for an
+// arc. Empty for the other kinds.
+std::vector<Point> graphicPath(const FootprintGraphic& graphic);
+// An arc of a footprint or of the board: its centre and its radius (not the bow). False when it is
+// no arc or is straight.
+bool arcCentre(const FootprintGraphic& graphic, Point& centre, Coord& radius);
 // A dimension between two points as drawings for a layer of the board: two extension lines, the
 // dimension line with arrow heads `offset` to the left of the way from a to b, and the length
 // written over it in millimetres. Drawings only: see addLayerDimension() for one that follows.
