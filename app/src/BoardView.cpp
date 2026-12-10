@@ -1250,10 +1250,19 @@ void BoardView::flipSelected() {
         return;
     }
     m_session.checkpoint();
-    for (int index : m_group) {
-        Footprint& footprint = m_session.board.footprints[index];
-        if (!footprint.locked) {
-            footprint.side = footprint.side == Side::Front ? Side::Back : Side::Front;
+    // A group that is selected whole goes to the other side as one block, mirrored about the footprint
+    // that was picked, with its tracks and vias. Footprints picked one by one each flip where they stand.
+    Board& board = m_session.board;
+    const int group = board.footprints[m_selection.index].group;
+    const auto members = std::count_if(board.footprints.begin(), board.footprints.end(), [&](const Footprint& f) { return f.group == group; });
+    const bool whole = group != 0 && static_cast<std::size_t>(members) == m_group.size() &&
+                       std::all_of(m_group.begin(), m_group.end(), [&](int index) { return board.footprints[index].group == group; });
+    if (!whole || board.flipGroup(group, board.footprints[m_selection.index].position) == 0) {
+        for (int index : m_group) {
+            Footprint& footprint = board.footprints[index];
+            if (!footprint.locked) {
+                footprint.side = footprint.side == Side::Front ? Side::Back : Side::Front;
+            }
         }
     }
     emit selectionChanged();

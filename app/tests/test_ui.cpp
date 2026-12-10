@@ -850,6 +850,62 @@ private slots:
         QCOMPARE(editor.table()->item(1, 5)->text(), QString("1.5"));
     }
 
+    void aCornerOfAPolygonPadIsPulledWithTheMouse() {
+        ctrlboard::mcp::Session session;
+        LibraryEditor editor(session);
+        editor.resize(1300, 700);
+        editor.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&editor));
+        editor.startNew("POLY-2");
+        PadPattern pattern;
+        pattern.kind = PadPattern::Kind::TwoRows;
+        pattern.pins = 2;
+        editor.addPads(pattern);
+        // The first pad becomes a polygon: it gets the corners of an octagon; turned a quarter to see that the pull allows for it.
+        editor.table()->item(0, 2)->setText("Polygon");
+        QCOMPARE(editor.footprint().pads[0].shape, ctrlboard::core::PadShape::Polygon);
+        QCOMPARE(editor.footprint().pads[0].outline.size(), std::size_t{8});
+        editor.table()->item(0, 7)->setText("90");
+        QCOMPARE(editor.footprint().pads[0].rotation, 90.0);
+        auto* canvas = editor.findChild<PartCanvas*>();
+        QVERIFY(canvas);
+        canvas->fit();
+        const ctrlboard::core::Pad before = editor.footprint().pads[0];
+        const std::vector<Point> corners = ctrlboard::core::padCorners(editor.footprint(), before, 0);
+        // Corner 2 is pulled 0.5 mm away from the middle of the pad, along both axes.
+        const Point centre = ctrlboard::core::padPosition(editor.footprint(), before);
+        const Point from = corners[2];
+        const Point to{from.x + (from.x >= centre.x ? fromMm(0.5) : -fromMm(0.5)), from.y + (from.y >= centre.y ? fromMm(0.5) : -fromMm(0.5))};
+        const QPoint p = canvas->toScreen(from).toPoint(), q = canvas->toScreen(to).toPoint();
+        QTest::mousePress(canvas, Qt::LeftButton, Qt::NoModifier, p);
+        QTest::mouseMove(canvas, (p + q) / 2);
+        QTest::mouseMove(canvas, q);
+        QTest::mouseRelease(canvas, Qt::LeftButton, Qt::NoModifier, q);
+        const ctrlboard::core::Pad after = editor.footprint().pads[0];
+        QCOMPARE(after.offset, before.offset);  // the pad itself stays
+        QCOMPARE(after.outline.size(), std::size_t{8});
+        for (std::size_t i = 0; i < 8; ++i) {
+            if (i != 2) QCOMPARE(after.outline[i], before.outline[i]);
+        }
+        QVERIFY(after.outline[2] != before.outline[2]);
+        // On the board the corner is where the mouse let it go, whatever the rotation of the pad.
+        const Point landed = ctrlboard::core::padCorners(editor.footprint(), after, 0)[2];
+        QVERIFY(std::abs(toMm(landed.x) - toMm(to.x)) < 0.06);
+        QVERIFY(std::abs(toMm(landed.y) - toMm(to.y)) < 0.06);
+        // The box of the pad grew with it and the table shows the new corner.
+        QVERIFY(after.width > before.width || after.height > before.height);
+        QVERIFY(editor.table()->item(0, 13)->text() != QString());
+        QVERIFY(editor.changed());
+        // Taken in its middle, the pad is moved as before and keeps its corners.
+        const QPoint m = canvas->toScreen(centre).toPoint(), n = canvas->toScreen({centre.x + fromMm(1), centre.y}).toPoint();
+        QTest::mousePress(canvas, Qt::LeftButton, Qt::NoModifier, m);
+        QTest::mouseMove(canvas, (m + n) / 2);
+        QTest::mouseMove(canvas, n);
+        QTest::mouseRelease(canvas, Qt::LeftButton, Qt::NoModifier, n);
+        QVERIFY(editor.footprint().pads[0].offset != before.offset);
+        QCOMPARE(editor.footprint().pads[0].outline, after.outline);
+    }
+
     void aLengthFieldShowsTheChosenUnitsAndKeepsMillimetres() {
         LengthBox::setUnits("mil");
         LengthBox mils;

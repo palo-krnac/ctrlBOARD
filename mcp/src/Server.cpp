@@ -1516,6 +1516,19 @@ struct Server::Impl {
                 return json{{"group", group}, {"turned", turned}};
             }});
 
+        add("group_flip", {"Put a group on the other side of the board as one block, mirrored left to right about one of its footprints: "
+                           "the tracks of the group go to the mirrored layer and its vias follow. Refused when a footprint of the group is locked.",
+            {{"reference", str("Reference of the footprint of the group to mirror about")}},
+            {"reference"}, true, [this](const json& args) {
+                const int index = board.findFootprint(text(args, "reference"));
+                if (index < 0) throw ToolError("There is no footprint '" + text(args, "reference") + "'");
+                const int group = board.footprints[static_cast<std::size_t>(index)].group;
+                if (group == 0) throw ToolError("'" + text(args, "reference") + "' is in no group; footprint_group makes one");
+                const int flipped = board.flipGroup(group, board.footprints[static_cast<std::size_t>(index)].position);
+                if (flipped == 0) throw ToolError("A footprint of the group is locked; the group is not flipped");
+                return json{{"group", group}, {"flipped", flipped}};
+            }});
+
         add("footprint_remove", {"Remove a footprint from the board.",
             {{"reference", str("Reference of the footprint")}}, {"reference"}, true, [this](const json& args) {
                 const std::string reference = text(args, "reference");

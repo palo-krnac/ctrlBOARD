@@ -216,6 +216,7 @@ private:
     int hit(ctrlboard::core::Point point) const;
     int hitGraphic(ctrlboard::core::Point point) const;
     int m_dragGraphic = -1;  // the drawing that is being dragged
+    int m_dragCorner = -1;   // the corner of a polygon pad that is pulled, or -1: the pad itself is moved
     int m_dragEnds = 15;     // which of its coordinates follow the cursor: 1 a.x, 2 a.y, 4 b.x, 8 b.y
     ctrlboard::core::FootprintGraphic m_graphicWas;
     ctrlboard::core::SymbolGraphic m_symbolGraphicWas;
