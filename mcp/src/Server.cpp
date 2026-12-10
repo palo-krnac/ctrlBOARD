@@ -2973,6 +2973,41 @@ struct Server::Impl {
                 throw ToolError("This sheet has no sheet '" + text(args, "name") + "'");
             }});
 
+        add("sch_bus_alias", {"Name a set of signals of a bus, for the whole schematic: with CTRL = \"EN PG\", a bus named {CTRL} "
+                              "carries EN and PG, and PWR{CTRL RST} carries PWR.EN, PWR.PG and PWR.RST. A set may name other sets "
+                              "and ranges such as D[0..7]. Empty members take the name away. Without arguments the sets are listed.",
+            {{"name", str("Name of the set: no spaces and none of { } [ ]")},
+             {"members", str("The signals of the set, separated by spaces; empty removes the set")}},
+            {}, true, [this](const json& args) {
+                std::map<std::string, std::string> sets = busAliases(board.schematic);
+                if (args.contains("name")) {
+                    const std::string name = text(args, "name");
+                    if (!validBusAliasName(name)) throw ToolError("'" + name + "' cannot name a set: no spaces and none of { } [ ]");
+                    std::string members, word;
+                    for (char c : args.value("members", std::string()) + " ") {
+                        if (c != ' ' && c != ',' && c != '\t' && c != '\n') {
+                            word += c;
+                            continue;
+                        }
+                        if (!word.empty()) members += (members.empty() ? "" : " ") + word;
+                        word.clear();
+                    }
+                    if (members.empty()) {
+                        if (!sets.erase(name)) throw ToolError("There is no set named '" + name + "'");
+                    } else {
+                        sets[name] = members;
+                    }
+                    setBusAliases(board.schematic, sets);
+                } else if (args.contains("members")) {
+                    throw ToolError("Give the name of the set");
+                }
+                json list = json::object();
+                for (const auto& [name, members] : sets) {
+                    list[name] = {{"members", members}, {"signals", busMembers(writeOutBusAliases("{" + name + "}", sets))}};
+                }
+                return json{{"sets", list}};
+            }});
+
         add("sch_sheet_remove", {"Remove a box from the current sheet together with the sheet it stands for and everything on it.",
             {{"name", str("Name of the sheet")}},
             {"name"}, true, [this](const json& args) {

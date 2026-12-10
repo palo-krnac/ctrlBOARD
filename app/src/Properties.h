@@ -29,5 +29,7 @@ bool editKeepout(QWidget* parent, ctrlboard::mcp::Session& session, int index);
 // An enclosure around the board: its lid and the openings in its walls.
 bool editEnclosure(QWidget* parent, ctrlboard::mcp::Session& session, int index);
 bool editRuleArea(QWidget* parent, ctrlboard::mcp::Session& session, int index);
+// The names for sets of signals of a bus, for the whole schematic: CTRL = EN PG.
+bool editBusAliases(QWidget* parent, ctrlboard::mcp::Session& session);
 
 }  // namespace properties

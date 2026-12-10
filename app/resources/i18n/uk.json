@@ -899,5 +899,15 @@
  "Polygon: click each corner; a click on the first one, a double-click or Enter closes it, Backspace takes a corner back. It is no part of the circuit.": "Багатокутник: клацніть кожен кут; клацання на першому, подвійне клацання або Enter замикає його, Backspace прибирає кут. Він не є частиною схеми.",
  "A polygon keeps three corners at least.": "Багатокутник зберігає щонайменше три кути.",
  "Polygon: drag a corner to move it. Alt and a click on a side adds a corner, Alt and a click on a corner takes it away.": "Багатокутник: перетягніть кут, щоб пересунути його. Alt і клацання на стороні додає кут, Alt і клацання на куті прибирає його.",
- "In the picture a corner of a polygon is dragged to move it; Alt and a click on a side adds a corner, Alt and a click on a corner takes it away": "На зображенні кут багатокутника перетягують, щоб пересунути; Alt і клацання на стороні додає кут, Alt і клацання на куті прибирає його"
+ "In the picture a corner of a polygon is dragged to move it; Alt and a click on a side adds a corner, Alt and a click on a corner takes it away": "На зображенні кут багатокутника перетягують, щоб пересунути; Alt і клацання на стороні додає кут, Alt і клацання на куті прибирає його",
+ "Bus Aliases...": "Псевдоніми шин...",
+ "The schematic has %1 bus aliases.": "Схема має %1 псевдонімів шин.",
+ "Bus Aliases": "Псевдоніми шин",
+ "A name for a set of signals of a bus. With CTRL = EN PG, a bus named {CTRL} carries EN and PG, and PWR{CTRL RST} carries PWR.EN, PWR.PG and PWR.RST. A set may hold ranges such as D[0..7] and other sets.": "Ім'я для групи сигналів шини. Якщо CTRL = EN PG, шина з назвою {CTRL} несе EN і PG, а PWR{CTRL RST} несе PWR.EN, PWR.PG і PWR.RST. Група може містити діапазони, як-от D[0..7], та інші групи.",
+ "Signals (separated by spaces)": "Сигнали (розділені пробілами)",
+ "Remove the Selected Set": "Прибрати вибрану групу",
+ "The signals %1 have no name of the set.": "Сигнали %1 не мають імені групи.",
+ "%1 cannot name a set: no spaces and none of { } [ ].": "%1 не може бути іменем групи: без пробілів і без знаків { } [ ].",
+ "The set %1 has no signals.": "Група %1 не має сигналів.",
+ "The set %1 is there twice.": "Група %1 є двічі."
 }

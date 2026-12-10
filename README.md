@@ -135,6 +135,7 @@ Dĺžky sú v milimetroch, X ide doprava, Y hore, uhly proti smeru hodinových r
 | `symbol_list`, `symbol_define`, `symbol_import_kicad` | Symboly schémy: zabudované (R, C, L, D, LED, GND, PWR), obdĺžnikový symbol zo zoznamu vývodov, import z KiCadu. |
 | `sch_place`, `sch_update`, `sch_remove` | Súčiastky v schéme. |
 | `sch_wire`, `sch_label`, `sch_connect`, `sch_erase` | Vodiče a zbernice (`bus`), návestia, spojenie vývodov menom siete, mazanie. |
+| `sch_bus_alias` | Alias zbernice: meno pre skupinu signálov (`CTRL` = `EN PG`), platí pre celú schému. |
 | `sch_text`, `sch_no_connect` | Poznámka na liste, značka nezapojeného vývodu. |
 | `sch_sheet` | Pečiatka listu (názov, číslo, revízia, dátum, autor, firma), papier a rámik. |
 | `sch_sheet_add`, `sch_sheet_enter`, `sch_sheet_remove` | Hierarchické listy: rámček s vývodmi pre ďalší list, prechod medzi listami, odstránenie. |

@@ -969,5 +969,15 @@
  "Polygon: click each corner; a click on the first one, a double-click or Enter closes it, Backspace takes a corner back. It is no part of the circuit.": "Mnohouholník: klikni na každý roh; klik na prvý roh, dvojklik alebo Enter ho uzavrie, Backspace odoberie roh. Nie je súčasťou obvodu.",
  "A polygon keeps three corners at least.": "Mnohouholníku ostanú aspoň tri rohy.",
  "Polygon: drag a corner to move it. Alt and a click on a side adds a corner, Alt and a click on a corner takes it away.": "Mnohouholník: roh posunieš ťahaním. Alt a klik na stranu pridá roh, Alt a klik na roh ho odoberie.",
- "In the picture a corner of a polygon is dragged to move it; Alt and a click on a side adds a corner, Alt and a click on a corner takes it away": "V obrázku sa roh mnohouholníka posúva ťahaním; Alt a klik na stranu pridá roh, Alt a klik na roh ho odoberie"
+ "In the picture a corner of a polygon is dragged to move it; Alt and a click on a side adds a corner, Alt and a click on a corner takes it away": "V obrázku sa roh mnohouholníka posúva ťahaním; Alt a klik na stranu pridá roh, Alt a klik na roh ho odoberie",
+ "Bus Aliases...": "Aliasy zberníc...",
+ "The schematic has %1 bus aliases.": "Schéma má %1 aliasov zberníc.",
+ "Bus Aliases": "Aliasy zberníc",
+ "A name for a set of signals of a bus. With CTRL = EN PG, a bus named {CTRL} carries EN and PG, and PWR{CTRL RST} carries PWR.EN, PWR.PG and PWR.RST. A set may hold ranges such as D[0..7] and other sets.": "Meno pre skupinu signálov zbernice. Ak CTRL = EN PG, zbernica s názvom {CTRL} nesie EN a PG a PWR{CTRL RST} nesie PWR.EN, PWR.PG a PWR.RST. Skupina môže obsahovať rozsahy ako D[0..7] aj iné skupiny.",
+ "Signals (separated by spaces)": "Signály (oddelené medzerami)",
+ "Remove the Selected Set": "Odobrať vybranú skupinu",
+ "The signals %1 have no name of the set.": "Signály %1 nemajú meno skupiny.",
+ "%1 cannot name a set: no spaces and none of { } [ ].": "%1 nemôže byť meno skupiny: bez medzier a bez znakov { } [ ].",
+ "The set %1 has no signals.": "Skupina %1 nemá žiadne signály.",
+ "The set %1 is there twice.": "Skupina %1 je tam dvakrát."
 }
