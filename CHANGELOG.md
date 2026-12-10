@@ -4,6 +4,8 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ## Nevydané
 
+- Zrovnanie dĺžok sietí v okne má pole „Dĺžka, na ktorú sa zrovnajú“: siete sa dorovnajú na zadanú dĺžku namiesto
+  najdlhšej z nich (stačí aj jedna sieť) a dĺžková skupina si cieľ pamätá (R-05).
 - Celá vybraná skupina sa otáča ako jeden blok: súčiastky obehnú o štvrť otáčky okolo tej, ktorá bola vybraná,
   a spoje a prekovy skupiny s nimi, takže blok ostane prepojený; štyri otočenia vrátia všetko presne. Súčiastky
   vybrané jednotlivo (nie ako skupina) sa otáčajú každá na mieste ako doteraz. Ak je niektorá súčiastka skupiny

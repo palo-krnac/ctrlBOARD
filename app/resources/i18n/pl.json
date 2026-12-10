@@ -931,5 +931,7 @@
  "Replaced in %1 texts of the board.": "Zastąpiono w %1 tekstach płytki.",
  "via": "przelotka",
  "drawing": "rysunek",
- "%1 footprints are a group now, with %2 tracks and vias between them.": "%1 obudów tworzy teraz grupę, z %2 ścieżkami i przelotkami między nimi."
+ "%1 footprints are a group now, with %2 tracks and vias between them.": "%1 obudów tworzy teraz grupę, z %2 ścieżkami i przelotkami między nimi.",
+ "the longest of them": "najdłuższa z nich",
+ "Length to bring them to": "Długość, do której są wyrównywane"
 }

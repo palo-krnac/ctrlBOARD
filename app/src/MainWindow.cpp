@@ -1043,6 +1043,10 @@ void MainWindow::buildActions() {
         auto* amplitude = lengthBox(1.5, 0.2, 50);
         auto* cut = new QCheckBox(tr("Corners at 45°"), &dialog);
         cut->setChecked(true);
+        // The length all are brought to; nothing: that of the longest of them.
+        auto* target = lengthBox(0, 0, 5000);
+        target->setObjectName(QStringLiteral("target"));
+        target->setSpecialValueText(tr("the longest of them"));
         // Groups kept with the board: one is picked to tune it again, or the nets typed are kept under a name.
         auto* groups = new QComboBox(&dialog);
         groups->setObjectName(QStringLiteral("group"));
@@ -1063,6 +1067,7 @@ void MainWindow::buildActions() {
             for (const std::string& net : group.nets) patterns << QString::fromStdString(net);
             names->setText(patterns.join(QStringLiteral(", ")));
             tolerance->setValue(toMm(group.tolerance));
+            target->setValue(toMm(group.target));
             keepAs->setText(QString::fromStdString(group.name));
         });
         connect(removeGroup, &QPushButton::clicked, &dialog, [&] {
@@ -1073,6 +1078,7 @@ void MainWindow::buildActions() {
         form->addRow(tr("Nets"), names);
         form->addRow(tr("Keep as the group"), keepAs);
         form->addRow(removeGroup);
+        form->addRow(tr("Length to bring them to"), target);
         form->addRow(tr("Left alone when this near"), tolerance);
         form->addRow(tr("Greatest height of a bump"), amplitude);
         form->addRow(cut);
@@ -1102,29 +1108,28 @@ void MainWindow::buildActions() {
                 }
             }
         }
-        if (nets.size() < 2) {
+        if (nets.size() < 2 && (nets.empty() || target->value() <= 0)) {  // one net is enough when the length is given
             statusBar()->showMessage(tr("Name two nets at least."), 6000);
             return;
         }
         core::Board changed = m_session.board;
         // Kept under a name: the nets as they were typed (a pattern takes in nets that come later) and the tolerance.
         const std::string keptAs = keepAs->text().trimmed().toStdString();
-        core::Coord target = 0;
+        const core::Coord wanted = fromMm(target->value());
         if (!keptAs.empty()) {
             core::Board::LengthGroup group;
             group.name = keptAs;
             for (const QString& pattern : patterns) group.nets.push_back(pattern.toStdString());
             group.tolerance = fromMm(tolerance->value());
+            group.target = wanted;
             const int index = changed.findLengthGroup(keptAs);
             if (index >= 0) {
-                group.target = changed.lengthGroups[static_cast<std::size_t>(index)].target;  // a target set through MCP stays
                 changed.lengthGroups[static_cast<std::size_t>(index)] = group;
             } else {
                 changed.lengthGroups.push_back(group);
             }
-            target = group.target;
         }
-        const route::MatchResult matched = route::matchLengths(changed, nets, fromMm(tolerance->value()), target, fromMm(amplitude->value()), cut->isChecked());
+        const route::MatchResult matched = route::matchLengths(changed, nets, fromMm(tolerance->value()), wanted, fromMm(amplitude->value()), cut->isChecked());
         if (matched.tuned > 0 || !keptAs.empty()) {
             m_session.checkpoint();
             m_session.board = changed;

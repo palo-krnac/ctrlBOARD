@@ -443,6 +443,29 @@ private slots:
         action->trigger();
         QVERIFY(board.lengthGroups.empty());
         QCOMPARE(board.tracks.size(), tracks);
+        // A length of its own: all are brought to it, one net is enough, and the group keeps it.
+        QTimer::singleShot(0, &window, [&] {
+            auto* dialog = window.findChild<QDialog*>("matchLengths");
+            auto* length = dialog->findChild<QDoubleSpinBox*>("target");
+            QVERIFY(length);
+            QCOMPARE(length->value(), 0.0);
+            length->setValue(44);
+            dialog->findChild<QLineEdit*>("nets")->setText("D2");
+            dialog->findChild<QLineEdit*>("keepAs")->setText("LONG");
+            dialog->accept();
+        });
+        action->trigger();
+        QVERIFY(std::abs(ctrlboard::core::netLength(board, c) - 44e6) < 10);
+        QCOMPARE(board.lengthGroups.size(), std::size_t{1});
+        QCOMPARE(board.lengthGroups[0].target, fromMm(44));
+        QTimer::singleShot(0, &window, [&] {
+            auto* dialog = window.findChild<QDialog*>("matchLengths");
+            dialog->findChild<QComboBox*>("group")->setCurrentIndex(1);
+            QCOMPARE(dialog->findChild<QDoubleSpinBox*>("target")->value(), 44.0);  // picked, the group fills its length in
+            dialog->findChild<QPushButton*>("removeGroup")->click();
+        });
+        action->trigger();
+        QVERIFY(board.lengthGroups.empty());
         // Without a name nothing is kept, as before.
         QTimer::singleShot(0, &window, [&] {
             auto* dialog = window.findChild<QDialog*>("matchLengths");

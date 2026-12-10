@@ -931,5 +931,7 @@
  "Replaced in %1 texts of the board.": "Nahrazeno v %1 textech desky.",
  "via": "prokov",
  "drawing": "kresba",
- "%1 footprints are a group now, with %2 tracks and vias between them.": "%1 pouzder je teď skupina, s %2 spoji a prokovy mezi nimi."
+ "%1 footprints are a group now, with %2 tracks and vias between them.": "%1 pouzder je teď skupina, s %2 spoji a prokovy mezi nimi.",
+ "the longest of them": "nejdelší z nich",
+ "Length to bring them to": "Délka, na kterou se srovnají"
 }
