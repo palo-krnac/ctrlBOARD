@@ -14,13 +14,23 @@ struct CopperItem {
     enum class Kind { Pad, Track, Via, Zone };
     Kind kind = Kind::Pad;
     int net = 0;
-    int layer = 0;  // -1 = every copper layer
+    int layer = 0;  // -1 = every copper layer, or those from firstLayer to lastLayer
+    int firstLayer = 0, lastLayer = -1;  // with layer -1: lastLayer -1 = every layer (a blind or buried via says which)
     Shape shape;
     int index = 0;     // footprint, track, via or zone index in the board
     int padIndex = 0;  // pad index in the footprint, or stroke index in the zone fill
 
-    bool onLayer(int other) const { return layer < 0 || other < 0 || layer == other; }
-    bool sharesLayer(const CopperItem& other) const { return onLayer(other.layer); }
+    bool onLayer(int other) const {
+        if (other < 0) return true;
+        if (layer >= 0) return layer == other;
+        return lastLayer < 0 || (other >= firstLayer && other <= lastLayer);
+    }
+    bool sharesLayer(const CopperItem& other) const {
+        if (other.layer >= 0) return onLayer(other.layer);
+        if (layer >= 0) return other.onLayer(layer);
+        // Both on several layers: all of them, or two spans that meet.
+        return lastLayer < 0 || other.lastLayer < 0 || (firstLayer <= other.lastLayer && other.firstLayer <= lastLayer);
+    }
 };
 
 Shape padShape(const Footprint& footprint, const Pad& pad);

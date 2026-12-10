@@ -50,12 +50,18 @@ struct Hole {
     double radius = 0;
     int footprint = -1;  // -1: a via
     std::string name;
+    int first = 0, last = -1;  // the copper layers it is drilled through; last -1: the whole board
+    bool meets(const Hole& other) const { return last < 0 || other.last < 0 || (first <= other.last && other.first <= last); }
 };
 
 std::vector<Hole> drilledHoles(const core::Board& board) {
     std::vector<Hole> holes;
     for (std::size_t v = 0; v < board.vias.size(); ++v) {
         holes.push_back({board.vias[v].position, static_cast<double>(board.vias[v].drill) / 2, -1, "via " + std::to_string(v)});
+        if (!core::viaIsThrough(board, board.vias[v])) {
+            holes.back().first = core::viaFirstLayer(board, board.vias[v]);
+            holes.back().last = core::viaLastLayer(board, board.vias[v]);
+        }
     }
     for (std::size_t f = 0; f < board.footprints.size(); ++f) {
         for (const core::Pad& pad : board.footprints[f].pads) {
@@ -524,8 +530,8 @@ Report check(const core::Board& board) {
         for (std::size_t j = i + 1; j < holes.size(); ++j) {
             const Hole& a = holes[i];
             const Hole& b = holes[j];
-            if (a.footprint >= 0 && a.footprint == b.footprint) {
-                continue;
+            if ((a.footprint >= 0 && a.footprint == b.footprint) || !a.meets(b)) {
+                continue;  // and two holes in different depths of the board never meet
             }
             const double gap = std::hypot(static_cast<double>(a.at.x - b.at.x), static_cast<double>(a.at.y - b.at.y)) - a.radius - b.radius;
             if (gap + kTolerance < wall) {

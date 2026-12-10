@@ -249,7 +249,9 @@ BoardStepResult writeBoardStep(const core::Board& board, const std::string& path
         for (const Footprint& footprint : board.footprints) {
             for (const Pad& pad : footprint.pads) drill(padPosition(footprint, pad), pad.drill);
         }
-        for (const Via& via : board.vias) drill(via.position, via.drill);
+        for (const Via& via : board.vias) {
+            if (viaIsThrough(board, via)) drill(via.position, via.drill);  // a blind or buried via is not a hole through the board
+        }
         if (!face.IsDone()) throw std::runtime_error("The outline of the board does not make a face");
         const TopoDS_Shape body = BRepPrimAPI_MakePrism(face.Face(), gp_Vec(0, 0, toMm(board.thickness))).Shape();
 

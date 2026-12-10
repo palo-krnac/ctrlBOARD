@@ -1019,5 +1019,7 @@
  "Take from the layer of this board": "Vziať z vrstvy tejto dosky",
  "This board has a build of its own, and its thickness is the sum of its layers: %1 mm.\nChange the layers in Board Setup, on the page Layers.": "Táto doska má vlastnú skladbu a jej hrúbka je súčet vrstiev: %1 mm.\nVrstvy zmeníte v Nastavení dosky, na stránke Vrstvy.",
  "In the middle": "V strede",
- "Between two planes: dielectric to the nearer one": "Medzi dvoma rovinami: dielektrikum k bližšej"
+ "Between two planes: dielectric to the nearer one": "Medzi dvoma rovinami: dielektrikum k bližšej",
+ "From the layer": "Od vrstvy",
+ "To the layer": "Po vrstvu"
 }

@@ -408,6 +408,24 @@ TEST_CASE("The build of the board is read and set through the MCP tools") {
     REQUIRE(call(server, "stackup_get")["layers"][1]["thickness"] == 0.2);
 }
 
+TEST_CASE("A blind via is placed through the MCP tools") {
+    ctrlboard::mcp::Session session;
+    Server server(session);
+    call(server, "board_new", {{"name", "four"}, {"width", 30}, {"height", 20}, {"layers", 4}});
+    session.board.addNet("SIG");
+    REQUIRE_FALSE(call(server, "via_add", {{"net", "SIG"}, {"x", 5}, {"y", 5}}).contains("layers"));
+    const json blind = call(server, "via_add", {{"net", "SIG"}, {"x", 10}, {"y", 5}, {"from_layer", "In1.Cu"}, {"to_layer", "F.Cu"}});
+    REQUIRE(blind["layers"] == json::array({"F.Cu", "In1.Cu"}));
+    // The whole board asked by name is a through via.
+    REQUIRE_FALSE(call(server, "via_add", {{"net", "SIG"}, {"x", 15}, {"y", 5}, {"from_layer", "F.Cu"}, {"to_layer", "B.Cu"}}).contains("layers"));
+    callExpectingToolError(server, "via_add", {{"net", "SIG"}, {"x", 20}, {"y", 5}, {"from_layer", "In1.Cu"}});
+    callExpectingToolError(server, "via_add", {{"net", "SIG"}, {"x", 20}, {"y", 5}, {"from_layer", "In1.Cu"}, {"to_layer", "In1.Cu"}});
+    const json found = call(server, "board_find", {{"text", "SIG"}});
+    REQUIRE(found["vias"].size() == 3);
+    REQUIRE(found["vias"][1]["layers"] == json::array({"F.Cu", "In1.Cu"}));
+    REQUIRE_FALSE(found["vias"][0].contains("layers"));
+}
+
 TEST_CASE("The board is searched and its texts replaced through the MCP tools") {
     TempFolder folder;
     Server server;
