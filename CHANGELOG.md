@@ -4,6 +4,9 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ## Nevydané
 
+- Celá vybraná skupina sa preklápa na druhú stranu dosky ako jeden blok: zrkadlí sa okolo vybranej súčiastky,
+  spoje skupiny prejdú na zrkadlovú vrstvu a prekovy idú s nimi, takže blok ostane prepojený; dve preklopenia
+  vrátia všetko presne. Súčiastky vybrané jednotlivo sa preklápajú každá na mieste ako doteraz. MCP: `group_flip` (D-11).
 - Editor knižnice: roh plôšky v tvare mnohouholníka sa dá potiahnuť myšou – vybraná plôška ukáže rohy ako
   úchytky, chytená za roh mení tvar, chytená inde sa posúva ako doteraz. Rozmery plôšky a tabuľka sa prepočítajú;
   funguje aj pri otočenej plôške (D-01).

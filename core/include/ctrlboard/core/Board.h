@@ -413,6 +413,11 @@ public:
     // back. Nothing is done, and 0 returned, when a footprint of the group is locked; locked tracks and
     // vias stay. Returns how many things were turned.
     int rotateGroup(int group, Point around);
+    // Puts a group on the other side of the board as one block, mirrored left to right about the upright
+    // line through a point: its footprints change sides, its tracks go to the layer that lies as far
+    // from the other face, its vias follow. Twice brings all back. The same rules for locked ones as
+    // rotateGroup(). Returns how many things were flipped.
+    int flipGroup(int group, Point around);
     // Adds drawings that belong together (a dimension) as one group.
     void addGroupedDrawings(std::vector<FootprintGraphic> made);
     // The dimensions on layers that hold on to a footprint or to the outline: see refreshLayerDimensions().
