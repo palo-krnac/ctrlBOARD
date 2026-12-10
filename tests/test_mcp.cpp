@@ -217,6 +217,9 @@ TEST_CASE("Moving a part, hand-drawn copper and the outputs for manufacturing") 
     REQUIRE(call(server, "group_move", {{"reference", "R2"}, {"dx", 1}, {"dy", 2}})["moved"] == 2 + copper);
     REQUIRE(call(server, "group_rotate", {{"reference", "R1"}})["turned"] == 2 + copper);
     call(server, "undo");
+    REQUIRE(call(server, "group_flip", {{"reference", "R1"}})["flipped"] == 2 + copper);
+    call(server, "undo");
+    callExpectingToolError(server, "group_flip", {{"reference", "R3"}});
     callExpectingToolError(server, "group_rotate", {{"reference", "R3"}});
     callExpectingToolError(server, "group_move", {{"reference", "R3"}, {"dx", 1}});
     callExpectingToolError(server, "group_move", {{"reference", "nothing"}, {"dx", 1}});

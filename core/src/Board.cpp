@@ -162,6 +162,39 @@ int Board::rotateGroup(int group, Point around) {
     return count;
 }
 
+int Board::flipGroup(int group, Point around) {
+    if (group == 0) return 0;
+    for (const Footprint& footprint : footprints) {
+        if (footprint.group == group && footprint.locked) return 0;
+    }
+    const auto mirrored = [&](Point p) { return Point{2 * around.x - p.x, p.y}; };
+    int count = 0;
+    for (Footprint& footprint : footprints) {
+        if (footprint.group != group) continue;
+        footprint.position = mirrored(footprint.position);
+        footprint.side = footprint.side == Side::Front ? Side::Back : Side::Front;
+        // Seen in a mirror a turn goes the other way round.
+        footprint.rotation = std::fmod(360.0 - std::fmod(footprint.rotation, 360.0), 360.0);
+        ++count;
+    }
+    if (count == 0) return 0;
+    for (Track& track : tracks) {
+        if (track.group == group && !track.locked) {
+            track.a = mirrored(track.a);
+            track.b = mirrored(track.b);
+            track.layer = copperLayers - 1 - track.layer;
+            ++count;
+        }
+    }
+    for (Via& via : vias) {
+        if (via.group == group && !via.locked) {
+            via.position = mirrored(via.position);
+            ++count;
+        }
+    }
+    return count;
+}
+
 void Board::addGroupedDrawings(std::vector<FootprintGraphic> made) {
     const int group = made.size() > 1 ? freeGroup() : 0;
     for (FootprintGraphic& drawing : made) {
