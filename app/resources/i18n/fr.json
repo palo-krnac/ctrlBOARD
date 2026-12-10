@@ -693,7 +693,7 @@
  "Set the distance now": "Fixer la distance maintenant",
  "From": "De",
  "To": "À",
- "Along": "Selon",
+ "Along": "Le long",
  "A dimension always shows the real distance. Giving it a value moves\nthe thing at its To end; the board itself never moves.": "Une cote montre toujours la distance réelle. Lui donner une valeur déplace\nl'objet à son extrémité À ; la carte elle-même ne bouge jamais.",
  "%1, distance in mm:": "%1, distance en mm :",
  "The board": "La carte",
@@ -914,5 +914,9 @@
  "Cursor": "Curseur",
  "Pointer Only": "Pointeur seul",
  "Small Cross": "Petite croix",
- "Cross over the Whole Window": "Croix sur toute la fenêtre"
+ "Cross over the Whole Window": "Croix sur toute la fenêtre",
+ "Mask opening larger than this pad by this much; empty = as the footprint or the board says": "De combien l'ouverture du masque dépasse cette pastille ; vide = selon l'empreinte ou la carte",
+ "Paste opening smaller than this pad by this much; empty = as the footprint or the board says": "De combien l'ouverture de la pâte est plus petite que cette pastille ; vide = selon l'empreinte ou la carte",
+ "Polygon pads: the corners around the middle of the pad, as x y; x y; x y": "Pastilles polygonales : les coins autour du centre de la pastille, sous la forme x y; x y; x y",
+ "Up": "Vers le haut"
 }

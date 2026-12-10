@@ -914,5 +914,9 @@
  "Cursor": "Kursor",
  "Pointer Only": "Tylko wskaźnik",
  "Small Cross": "Mały krzyżyk",
- "Cross over the Whole Window": "Krzyż na całe okno"
+ "Cross over the Whole Window": "Krzyż na całe okno",
+ "Mask opening larger than this pad by this much; empty = as the footprint or the board says": "O ile otwór w masce jest większy od tego pola; puste = jak w obudowie lub płytce",
+ "Paste opening smaller than this pad by this much; empty = as the footprint or the board says": "O ile otwór w paście jest mniejszy od tego pola; puste = jak w obudowie lub płytce",
+ "Polygon pads: the corners around the middle of the pad, as x y; x y; x y": "Pola wielokątne: narożniki wokół środka pola, jako x y; x y; x y",
+ "Up": "W górę"
 }

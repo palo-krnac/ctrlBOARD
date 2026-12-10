@@ -4,6 +4,13 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ## Nevydané
 
+- Balíky knižníc: keď sa pri sťahovaní súboru preruší spojenie, program si ho vypýta znova (až trikrát), než
+  vzdá celý balík. Ukázalo sa to na balíku s mnohými súbormi. Pribudol balík „fabrika“ (knižnica Pavla Krnáča,
+  CC BY 4.0) v zozname balíkov.
+- Tabuľky editora knižnice (plôšky, vývody, kresby), tabuľka rohov oblasti a otvorov krabičky ukazujú dĺžky
+  v jednotkách zo Zobraziť → Jednotky (mm, mil, palce); hlavička stĺpca hovorí, v čom je. Čísla sú presné na
+  nanometer v každej jednotke a prepnutie jednotiek súčiastku nezmení. Do bunky sa dá napísať aj jednotka
+  („1.5 mm“, „50 mil“) a platí tá (D-15).
 - Kurzor sa dá prepnúť (Zobraziť → Kurzor): len ukazovateľ ako doteraz, malý krížik, alebo kríž cez celé okno.
   Krížik sa kreslí na doske aj v schéme na mieste mriežky, kam dopadne ďalší klik; voľba sa pamätá.
 - Nová kontrola `silk_text_overlap`: dva texty na potlači vytlačené cez seba – označenia susedných súčiastok

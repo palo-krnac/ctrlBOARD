@@ -914,5 +914,9 @@
  "Cursor": "Cursor",
  "Pointer Only": "Nur Mauszeiger",
  "Small Cross": "Kleines Kreuz",
- "Cross over the Whole Window": "Fadenkreuz über das ganze Fenster"
+ "Cross over the Whole Window": "Fadenkreuz über das ganze Fenster",
+ "Mask opening larger than this pad by this much; empty = as the footprint or the board says": "Um wie viel die Maskenöffnung größer ist als dieses Pad; leer = wie Footprint oder Platine vorgeben",
+ "Paste opening smaller than this pad by this much; empty = as the footprint or the board says": "Um wie viel die Pastenöffnung kleiner ist als dieses Pad; leer = wie Footprint oder Platine vorgeben",
+ "Polygon pads: the corners around the middle of the pad, as x y; x y; x y": "Polygon-Pads: die Ecken um die Padmitte, als x y; x y; x y",
+ "Up": "Hoch"
 }

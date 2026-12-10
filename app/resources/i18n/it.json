@@ -914,5 +914,9 @@
  "Cursor": "Cursore",
  "Pointer Only": "Solo puntatore",
  "Small Cross": "Croce piccola",
- "Cross over the Whole Window": "Croce su tutta la finestra"
+ "Cross over the Whole Window": "Croce su tutta la finestra",
+ "Mask opening larger than this pad by this much; empty = as the footprint or the board says": "Di quanto l'apertura della maschera supera questa piazzola; vuoto = come dice l'impronta o la scheda",
+ "Paste opening smaller than this pad by this much; empty = as the footprint or the board says": "Di quanto l'apertura della pasta è più piccola di questa piazzola; vuoto = come dice l'impronta o la scheda",
+ "Polygon pads: the corners around the middle of the pad, as x y; x y; x y": "Piazzole poligonali: gli angoli attorno al centro della piazzola, come x y; x y; x y",
+ "Up": "In alto"
 }

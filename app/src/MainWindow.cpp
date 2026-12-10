@@ -313,6 +313,7 @@ void MainWindow::setUnits(const QString& units) {
     m_units = units == QLatin1String("mil") || units == QLatin1String("in") ? units : QStringLiteral("mm");
     QSettings().setValue(QStringLiteral("units"), m_units);
     LengthBox::setUnits(m_units);
+    if (m_library) m_library->unitsChanged();  // its tables show lengths in the chosen units
     if (auto* menu = findChild<QMenu*>(QStringLiteral("unitsMenu"))) {
         for (QAction* action : menu->actions()) action->setChecked(action->data().toString() == m_units);
     }

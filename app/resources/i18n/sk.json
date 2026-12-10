@@ -218,7 +218,7 @@
  "Set the distance now": "Nastaviť vzdialenosť hneď",
  "From": "Od",
  "To": "Po",
- "Along": "V osi",
+ "Along": "Pozdĺž",
  "A dimension always shows the real distance. Giving it a value moves\nthe thing at its To end; the board itself never moves.": "Kóta vždy ukazuje skutočnú vzdialenosť. Keď jej dáš hodnotu, presunie sa\nvec na konci Po; samotná doska sa nehýbe nikdy.",
  "%1, distance in mm:": "%1, vzdialenosť v mm:",
  "The board": "Doska",
@@ -984,5 +984,9 @@
  "Cursor": "Kurzor",
  "Pointer Only": "Len ukazovateľ",
  "Small Cross": "Malý krížik",
- "Cross over the Whole Window": "Kríž cez celé okno"
+ "Cross over the Whole Window": "Kríž cez celé okno",
+ "Mask opening larger than this pad by this much; empty = as the footprint or the board says": "O koľko je otvor v maske väčší než táto plôška; prázdne = podľa púzdra alebo dosky",
+ "Paste opening smaller than this pad by this much; empty = as the footprint or the board says": "O koľko je otvor v paste menší než táto plôška; prázdne = podľa púzdra alebo dosky",
+ "Polygon pads: the corners around the middle of the pad, as x y; x y; x y": "Plôšky mnohouholník: rohy okolo stredu plôšky, ako x y; x y; x y",
+ "Up": "Hore"
 }

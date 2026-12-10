@@ -914,5 +914,9 @@
  "Cursor": "Kurzor",
  "Pointer Only": "Jen ukazatel",
  "Small Cross": "Malý křížek",
- "Cross over the Whole Window": "Kříž přes celé okno"
+ "Cross over the Whole Window": "Kříž přes celé okno",
+ "Mask opening larger than this pad by this much; empty = as the footprint or the board says": "O kolik je otvor v masce větší než tato ploška; prázdné = podle pouzdra nebo desky",
+ "Paste opening smaller than this pad by this much; empty = as the footprint or the board says": "O kolik je otvor v pastě menší než tato ploška; prázdné = podle pouzdra nebo desky",
+ "Polygon pads: the corners around the middle of the pad, as x y; x y; x y": "Plošky mnohoúhelník: rohy kolem středu plošky, jako x y; x y; x y",
+ "Up": "Nahoru"
 }

@@ -646,6 +646,69 @@ private slots:
         QCOMPARE(view.selectedFootprints().size(), std::size_t{1});
     }
 
+    void theTablesOfTheLibraryEditorShowLengthsInTheChosenUnits() {
+        // A cell of a table: exact to the nanometre in each of the units, no zeros at its end.
+        LengthBox::setUnits("mm");
+        QCOMPARE(LengthBox::tableText(1.27), QString("1.27"));
+        QCOMPARE(LengthBox::tableText(0.000001), QString("0.000001"));
+        QCOMPARE(LengthBox::tableText(-0.0), QString("0"));
+        QVERIFY(std::abs(LengthBox::tableValue("2,5") - 2.5) < 1e-12);
+        QVERIFY(std::abs(LengthBox::tableValue("100 mil") - 2.54) < 1e-12);  // units written after a number win
+        QVERIFY(std::abs(LengthBox::tableValue("0.1in") - 2.54) < 1e-12);
+        bool fine = true;
+        LengthBox::tableValue("wide", &fine);
+        QVERIFY(!fine);
+        LengthBox::setUnits("mil");
+        QCOMPARE(LengthBox::tableText(1.27), QString("50"));
+        QCOMPARE(LengthBox::tableText(0.6), QString("23.62205"));
+        QCOMPARE(fromMm(LengthBox::tableValue(LengthBox::tableText(0.6))), fromMm(0.6));  // there and back: the same nanometres
+        QVERIFY(std::abs(LengthBox::tableValue("50") - 1.27) < 1e-12);
+        QVERIFY(std::abs(LengthBox::tableValue("1 mm") - 1.0) < 1e-12);
+        LengthBox::setUnits("in");
+        QCOMPARE(LengthBox::tableText(25.4), QString("1"));
+        QCOMPARE(fromMm(LengthBox::tableValue(LengthBox::tableText(0.123457))), fromMm(0.123457));
+        LengthBox::setUnits("mm");
+
+        ctrlboard::mcp::Session session;
+        LibraryEditor editor(session);
+        editor.resize(1300, 700);
+        editor.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&editor));
+        editor.startNew("UNITS-8");
+        PadPattern pattern;
+        pattern.kind = PadPattern::Kind::TwoRows;
+        pattern.pins = 8;
+        editor.addPads(pattern);
+        const ctrlboard::core::Footprint before = editor.footprint();
+        QCOMPARE(editor.table()->item(0, 3)->text(), QString("-2.7"));
+        QVERIFY(editor.table()->horizontalHeaderItem(3)->text().endsWith("(mm)"));
+        // In mils: the same pads, other numbers, and the heads of the columns say so.
+        LengthBox::setUnits("mil");
+        editor.unitsChanged();
+        QVERIFY(editor.table()->horizontalHeaderItem(3)->text().endsWith("(mil)"));
+        QCOMPARE(editor.table()->item(0, 4)->text(), QString("75"));  // 1.905 mm
+        QCOMPARE(editor.footprint().pads.size(), before.pads.size());
+        for (std::size_t i = 0; i < before.pads.size(); ++i) {
+            QCOMPARE(editor.footprint().pads[i].offset, before.pads[i].offset);
+            QCOMPARE(editor.footprint().pads[i].width, before.pads[i].width);
+            QCOMPARE(editor.footprint().pads[i].height, before.pads[i].height);
+        }
+        // A width typed in mils; every other pad stays to the nanometre although all cells are read again.
+        editor.table()->item(0, 5)->setText("80");
+        QCOMPARE(editor.footprint().pads[0].width, fromMm(2.032));
+        for (std::size_t i = 1; i < before.pads.size(); ++i) {
+            QCOMPARE(editor.footprint().pads[i].offset, before.pads[i].offset);
+            QCOMPARE(editor.footprint().pads[i].width, before.pads[i].width);
+        }
+        // Millimetres written out in a cell are taken as millimetres.
+        editor.table()->item(1, 5)->setText("1.5 mm");
+        QCOMPARE(editor.footprint().pads[1].width, fromMm(1.5));
+        LengthBox::setUnits("mm");
+        editor.unitsChanged();
+        QCOMPARE(editor.table()->item(0, 5)->text(), QString("2.032"));
+        QCOMPARE(editor.table()->item(1, 5)->text(), QString("1.5"));
+    }
+
     void aLengthFieldShowsTheChosenUnitsAndKeepsMillimetres() {
         LengthBox::setUnits("mil");
         LengthBox mils;
