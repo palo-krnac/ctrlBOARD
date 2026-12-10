@@ -1,4 +1,9 @@
 #include "Appearance.h"
+#include <cmath>
+#include <algorithm>
+#include <QSettings>
+#include <QPen>
+#include <QPainter>
 
 #include <QCoreApplication>
 #include <QDir>
@@ -40,3 +45,40 @@ QFont Appearance::font(int pixelSize) {
 }
 
 bool Appearance::fontAvailable() { return QFontDatabase::families().contains(g_family, Qt::CaseInsensitive); }
+
+namespace {
+int g_cursor = -1;  // not read from the settings yet
+}
+
+Appearance::Cursor Appearance::cursor() {
+    if (g_cursor < 0) {
+        g_cursor = std::clamp(QSettings().value(QStringLiteral("view/cursor"), 0).toInt(), 0, 2);
+    }
+    return static_cast<Cursor>(g_cursor);
+}
+
+void Appearance::setCursor(Cursor cursor) {
+    g_cursor = static_cast<int>(cursor);
+    QSettings().setValue(QStringLiteral("view/cursor"), g_cursor);
+}
+
+void Appearance::paintCursor(QPainter& painter, QPointF at, const QRect& view, const QColor& background) {
+    const Cursor chosen = cursor();
+    if (chosen == Cursor::Pointer) {
+        return;
+    }
+    painter.save();
+    painter.setRenderHint(QPainter::Antialiasing, false);
+    painter.setBrush(Qt::NoBrush);
+    painter.setPen(QPen(background.lightness() < 128 ? QColor(255, 255, 255, 200) : QColor(0, 0, 0, 200), 1));
+    const double x = std::round(at.x()), y = std::round(at.y());
+    if (chosen == Cursor::FullCross) {
+        painter.drawLine(QPointF(view.left(), y), QPointF(view.right(), y));
+        painter.drawLine(QPointF(x, view.top()), QPointF(x, view.bottom()));
+    } else {
+        const double arm = 14;
+        painter.drawLine(QPointF(x - arm, y), QPointF(x + arm, y));
+        painter.drawLine(QPointF(x, y - arm), QPointF(x, y + arm));
+    }
+    painter.restore();
+}

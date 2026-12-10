@@ -4,6 +4,8 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ## Nevydané
 
+- Kurzor sa dá prepnúť (Zobraziť → Kurzor): len ukazovateľ ako doteraz, malý krížik, alebo kríž cez celé okno.
+  Krížik sa kreslí na doske aj v schéme na mieste mriežky, kam dopadne ďalší klik; voľba sa pamätá.
 - Nová kontrola `silk_text_overlap`: dva texty na potlači vytlačené cez seba – označenia susedných súčiastok
   alebo text dosky cez označenie. Predvolene vypnutá (ako `silk_text_over_pad`), zapína sa v pravidlách dosky;
   texty tej istej súčiastky a texty na opačných stranách dosky sa neporovnávajú (D-06).

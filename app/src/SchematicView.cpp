@@ -259,7 +259,7 @@ void SchematicView::setTool(Tool tool) {
     wireFinish();
     m_corners.clear();
     m_tool = tool;
-    setCursor(tool == Tool::Select ? Qt::ArrowCursor : Qt::CrossCursor);
+    cursorStyleChanged();
     emit toolChanged();
     emit hint(tool == Tool::Wire        ? tr("Wire: click to start, click for each corner. It ends on a pin or a wire, or with a double-click or Esc. Space turns the corner, Backspace takes a piece back.")
               : tool == Tool::Bus       ? tr("Bus: click to start, click for each corner, double-click or Esc ends.")
@@ -1392,6 +1392,8 @@ void SchematicView::resizeTo(Point corner) {
 void SchematicView::mouseMoveEvent(QMouseEvent* event) {
     m_cursor = snapped(toSchematic(event->position()));
     emit cursorMoved(toMm(m_cursor.x), toMm(m_cursor.y));
+    m_cursorInside = true;
+    if (Appearance::cursor() != Appearance::Cursor::Pointer) update();  // the drawn cross follows the mouse
     if (m_panning) {
         const QPoint delta = event->pos() - m_panFrom;
         m_panFrom = event->pos();
@@ -1783,4 +1785,20 @@ void SchematicView::paintEvent(QPaintEvent*) {
             }
         }
     }
+    // The cross of the cursor, where the next click lands on the grid.
+    if (m_cursorInside) {
+        Appearance::paintCursor(painter, toScreen(m_cursor), rect(), Appearance::colour(Appearance::style().paper));
+    }
+}
+
+void SchematicView::leaveEvent(QEvent* event) {
+    m_cursorInside = false;
+    if (Appearance::cursor() != Appearance::Cursor::Pointer) update();
+    QWidget::leaveEvent(event);
+}
+
+void SchematicView::cursorStyleChanged() {
+    // A drawn cross shows where a tool lands; without one the cross of the system does.
+    setCursor(m_tool == Tool::Select || Appearance::cursor() != Appearance::Cursor::Pointer ? Qt::ArrowCursor : Qt::CrossCursor);
+    update();
 }

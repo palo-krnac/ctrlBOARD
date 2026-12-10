@@ -1374,6 +1374,24 @@ void MainWindow::buildActions() {
             connect(action, &QAction::triggered, this, [this, action] { setUnits(action->data().toString()); });
         }
     }
+    // The cursor of the board and the schematic: the pointer alone, or with a cross drawn on the grid.
+    {
+        QMenu* cursor = view->addMenu(tr("Cursor"));
+        cursor->setObjectName(QStringLiteral("cursorMenu"));
+        auto* styles = new QActionGroup(cursor);
+        const QStringList names = {tr("Pointer Only"), tr("Small Cross"), tr("Cross over the Whole Window")};
+        for (int i = 0; i < names.size(); ++i) {
+            QAction* action = cursor->addAction(names[i]);
+            action->setCheckable(true);
+            action->setChecked(static_cast<int>(Appearance::cursor()) == i);
+            styles->addAction(action);
+            connect(action, &QAction::triggered, this, [this, i] {
+                Appearance::setCursor(static_cast<Appearance::Cursor>(i));
+                m_view->cursorStyleChanged();
+                m_schematic->cursorStyleChanged();
+            });
+        }
+    }
     // The grid of the board: its step, as KiCad offers them, and whether it is drawn.
     {
         QSettings settings;

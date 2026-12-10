@@ -28,6 +28,7 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QDialogButtonBox>
+#include <QSettings>
 #include <QLabel>
 #include <QTabWidget>
 
@@ -387,6 +388,85 @@ private slots:
         view.deleteSelected();
         QVERIFY(session.board.cutouts.empty());
         QCOMPARE(session.board.ruleAreas.size(), std::size_t{1});
+    }
+
+    void theCursorIsAPointerASmallCrossOrACrossOverTheWholeWindow() {
+        const Appearance::Cursor before = Appearance::cursor();
+        ctrlboard::mcp::Session session;
+        session.board = sample();
+        BoardView view(session);
+        view.resize(900, 600);
+        view.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&view));
+        SchematicView sheet(session);
+        sheet.resize(900, 600);
+        sheet.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&sheet));
+        // How many pixels of a row or a column differ between two pictures of a view.
+        const auto changedInRow = [](const QImage& a, const QImage& b, int y) {
+            int count = 0;
+            for (int x = 0; x < a.width(); ++x) count += a.pixel(x, y) != b.pixel(x, y);
+            return count;
+        };
+        const auto changedInColumn = [](const QImage& a, const QImage& b, int x) {
+            int count = 0;
+            for (int y = 0; y < a.height(); ++y) count += a.pixel(x, y) != b.pixel(x, y);
+            return count;
+        };
+        // The mouse over a place of a view, no button held.
+        const auto hover = [](QWidget* widget, QPoint at) {
+            QMouseEvent move(QEvent::MouseMove, QPointF(at), QPointF(widget->mapToGlobal(at)), Qt::NoButton, Qt::NoButton, Qt::NoModifier);
+            QApplication::sendEvent(widget, &move);
+        };
+        for (QWidget* widget : {static_cast<QWidget*>(&view), static_cast<QWidget*>(&sheet)}) {
+            const QPoint at(430, 310);
+            Appearance::setCursor(Appearance::Cursor::Pointer);
+            hover(widget, at);
+            const QImage plain = widget->grab().toImage();
+            // Lines over the whole window, through the place on the grid nearest the mouse.
+            Appearance::setCursor(Appearance::Cursor::FullCross);
+            hover(widget, at + QPoint(1, 0));
+            hover(widget, at);
+            const QImage full = widget->grab().toImage();
+            int row = -1, column = -1;
+            for (int y = at.y() - 40; y <= at.y() + 40 && row < 0; ++y) {
+                if (changedInRow(plain, full, y) > full.width() * 9 / 10) row = y;
+            }
+            for (int x = at.x() - 40; x <= at.x() + 40 && column < 0; ++x) {
+                if (changedInColumn(plain, full, x) > full.height() * 9 / 10) column = x;
+            }
+            QVERIFY2(row >= 0, "no line across the window");
+            QVERIFY2(column >= 0, "no line down the window");
+            // A small cross at the same place: a few pixels each way, nothing at the edges.
+            Appearance::setCursor(Appearance::Cursor::SmallCross);
+            hover(widget, at + QPoint(1, 0));
+            hover(widget, at);
+            const QImage small = widget->grab().toImage();
+            const int across = changedInRow(plain, small, row), down = changedInColumn(plain, small, column);
+            QVERIFY(across >= 20 && across <= 40);
+            QVERIFY(down >= 20 && down <= 40);
+            QCOMPARE(small.pixel(2, row), plain.pixel(2, row));
+            QCOMPARE(small.pixel(small.width() - 3, row), plain.pixel(small.width() - 3, row));
+            // The mouse gone from the view, the cross goes too.
+            QEvent leave(QEvent::Leave);
+            QApplication::sendEvent(widget, &leave);
+            QCOMPARE(changedInRow(plain, widget->grab().toImage(), row), 0);
+        }
+        // With a drawn cross the pointer stays an arrow in a tool; without one a tool shows the cross of the system.
+        Appearance::setCursor(Appearance::Cursor::FullCross);
+        view.setTool(BoardView::Tool::Route);
+        QCOMPARE(view.cursor().shape(), Qt::ArrowCursor);
+        Appearance::setCursor(Appearance::Cursor::Pointer);
+        view.cursorStyleChanged();
+        QCOMPARE(view.cursor().shape(), Qt::CrossCursor);
+        sheet.setTool(SchematicView::Tool::Wire);
+        QCOMPARE(sheet.cursor().shape(), Qt::CrossCursor);
+        Appearance::setCursor(Appearance::Cursor::SmallCross);
+        sheet.cursorStyleChanged();
+        QCOMPARE(sheet.cursor().shape(), Qt::ArrowCursor);
+        // Remembered for the next start.
+        QCOMPARE(QSettings().value("view/cursor").toInt(), 1);
+        Appearance::setCursor(before);
     }
 
     void linesFramesCirclesAndDimensionsAreDrawnOnALayerWithTheMouse() {

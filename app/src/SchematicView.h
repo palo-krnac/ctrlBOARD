@@ -106,6 +106,13 @@ protected:
     void wheelEvent(QWheelEvent* event) override;
     void mousePressEvent(QMouseEvent* event) override;
     void mouseMoveEvent(QMouseEvent* event) override;
+
+public:
+    // The cursor chosen in View -> Cursor has changed.
+    void cursorStyleChanged();
+
+protected:
+    void leaveEvent(QEvent* event) override;
     void mouseReleaseEvent(QMouseEvent* event) override;
     void mouseDoubleClickEvent(QMouseEvent* event) override;
     void keyPressEvent(QKeyEvent* event) override;
@@ -175,6 +182,7 @@ private:
     QPoint m_bandFrom, m_bandTo;
 
     bool m_panning = false;
+    bool m_cursorInside = false;  // the mouse is over the view: the drawn cross is shown
     QPoint m_panFrom;
     // A corner of the selected sheet box is dragged: the box changes its size, the pins on the moved edges go along.
     bool m_resizing = false, m_resizeMoved = false;
