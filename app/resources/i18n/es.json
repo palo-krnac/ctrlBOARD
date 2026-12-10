@@ -949,5 +949,7 @@
  "Take from the layer of this board": "Tomar de la capa de esta placa",
  "This board has a build of its own, and its thickness is the sum of its layers: %1 mm.\nChange the layers in Board Setup, on the page Layers.": "Esta placa tiene un apilado propio y su grosor es la suma de sus capas: %1 mm.\nCambie las capas en Configuración de la placa, en la página Capas.",
  "In the middle": "En el centro",
- "Between two planes: dielectric to the nearer one": "Entre dos planos: dieléctrico hasta el más cercano"
+ "Between two planes: dielectric to the nearer one": "Entre dos planos: dieléctrico hasta el más cercano",
+ "From the layer": "Desde la capa",
+ "To the layer": "Hasta la capa"
 }

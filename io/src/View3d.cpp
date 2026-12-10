@@ -482,6 +482,7 @@ Scene buildScene(const Board& board, const SceneOptions& options) {
         }
     }
     for (const Via& via : board.vias) {
+        if (!viaIsThrough(board, via)) continue;  // a blind or buried via is not a hole through the board
         hole({toMm(via.position.x), toMm(via.position.y)}, toMm(via.drill) / 2);
     }
 

@@ -169,7 +169,8 @@ struct Hole {
     Coord diameter;
 };
 
-std::string excellon(std::vector<Hole> holes, bool plated, int copperLayers) {
+// `first`..`last` are the copper layers the holes go through, counted from 1; `copperLayers` the board has.
+std::string excellon(std::vector<Hole> holes, bool plated, int first, int last, int copperLayers) {
     std::sort(holes.begin(), holes.end(), [](const Hole& a, const Hole& b) {
         return std::tie(a.diameter, a.at.x, a.at.y) < std::tie(b.diameter, b.at.x, b.at.y);
     });
@@ -182,8 +183,8 @@ std::string excellon(std::vector<Hole> holes, bool plated, int copperLayers) {
         << "; DRILL file {ctrlBOARD " << CTRLBOARD_VERSION << "}\n"
         << "; FORMAT={-:-/ absolute / metric / decimal}\n"
         << "; #@! TF.GenerationSoftware,ctrlBOARD,ctrlBOARD," << CTRLBOARD_VERSION << "\n"
-        << "; #@! TF.FileFunction," << (plated ? "Plated" : "NonPlated") << ",1," << copperLayers << ","
-        << (plated ? "PTH" : "NPTH") << "\n"
+        << "; #@! TF.FileFunction," << (plated ? "Plated" : "NonPlated") << "," << first << "," << last << ","
+        << (!plated ? "NPTH" : first == 1 && last == copperLayers ? "PTH" : first == 1 || last == copperLayers ? "Blind" : "Buried") << "\n"
         << "FMAT,2\n"
         << "METRIC\n"
         << ";TYPE=" << (plated ? "PLATED" : "NON_PLATED") << "\n";
@@ -236,7 +237,7 @@ std::map<std::string, std::string> fabricationFiles(const Board& board, const st
             }
         }
         for (const Via& via : board.vias) {
-            gerber.circle(via.position, via.diameter);
+            if (viaOnLayer(board, via, layer)) gerber.circle(via.position, via.diameter);
         }
         for (const Zone& zone : board.zones) {
             if (zone.layer == layer) {
@@ -268,7 +269,8 @@ std::map<std::string, std::string> fabricationFiles(const Board& board, const st
         }
         if (!board.rules.viasCovered) {
             for (const Via& via : board.vias) {
-                mask.circle(via.position, via.diameter + 2 * board.rules.maskExpansion);
+                // A blind or buried via is open only on the face it reaches.
+                if (viaOnLayer(board, via, front ? 0 : board.copperLayers - 1)) mask.circle(via.position, via.diameter + 2 * board.rules.maskExpansion);
             }
         }
         files[name + (front ? "-F_Mask.gbr" : "-B_Mask.gbr")] = mask.text();
@@ -344,8 +346,18 @@ std::map<std::string, std::string> fabricationFiles(const Board& board, const st
 
     std::vector<Hole> plated;
     std::vector<Hole> nonPlated;
+    // Blind and buried vias are drilled apart from the holes through the board: a file for each pair of layers.
+    std::map<std::pair<int, int>, std::vector<Hole>> partial;
     for (const Via& via : board.vias) {
-        plated.push_back({via.position, via.drill});
+        if (viaIsThrough(board, via)) {
+            plated.push_back({via.position, via.drill});
+        } else {
+            partial[{viaFirstLayer(board, via), viaLastLayer(board, via)}].push_back({via.position, via.drill});
+        }
+    }
+    for (const auto& [span, holes] : partial) {
+        files[name + "-PTH-" + fileLayer(board.layerName(span.first)) + "-" + fileLayer(board.layerName(span.second)) + ".drl"] =
+            excellon(holes, true, span.first + 1, span.second + 1, board.copperLayers);
     }
     for (const Footprint& footprint : board.footprints) {
         for (const Pad& pad : footprint.pads) {
@@ -355,8 +367,8 @@ std::map<std::string, std::string> fabricationFiles(const Board& board, const st
             (pad.type == PadType::Mechanical ? nonPlated : plated).push_back({padPosition(footprint, pad), pad.drill});
         }
     }
-    files[name + "-PTH.drl"] = excellon(plated, true, board.copperLayers);
-    files[name + "-NPTH.drl"] = excellon(nonPlated, false, board.copperLayers);
+    files[name + "-PTH.drl"] = excellon(plated, true, 1, board.copperLayers, board.copperLayers);
+    files[name + "-NPTH.drl"] = excellon(nonPlated, false, 1, board.copperLayers, board.copperLayers);
     if (!board.stackup.empty() && stackupProblem(board.stackup, board.copperLayers).empty()) {
         // The build the board was designed for, for the board house to read. Only one the designer
         // set: the usual build is an assumption of the program, not something to ask of the maker.

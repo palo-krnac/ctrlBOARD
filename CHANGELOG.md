@@ -4,6 +4,12 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ## Nevydané
 
+- Slepé a vnorené prekovy (D-09): prekov môže spájať len časť vrstiev (od–do). Nastaví sa v okne Prekov (na doske
+  s viac než dvoma vrstvami) alebo cez MCP `via_add from_layer/to_layer`. Spojitosť, kontrola pravidiel (izolačné
+  vzdialenosti aj stena medzi otvormi) a výplne ho berú len na jeho vrstvách; meď je v Gerberoch len na nich,
+  maska sa otvára len na strane, kam siaha, a vŕta sa do vlastného súboru pre každú dvojicu vrstiev
+  (`<názov>-PTH-F_Cu-In1_Cu.drl`). Import z KiCadu takéto prekovy zachová (doteraz z nich robil priechodné).
+  Autorouter a ručné ťahanie spoja robia naďalej len priechodné prekovy.
 - Skladba vrstiev: doska s vlastnou skladbou ju pridá k výrobným podkladom ako `<názov>-stackup.txt` (obvyklá
   skladba sa výrobcovi neposiela – je to len predpoklad programu). Kalkulačka impedancie počíta vnútornú vrstvu,
   ktorá neleží v strede medzi rovinami (pole „dielektrikum k bližšej“, vzorec IPC-2141 pre nesúmerný pásik);

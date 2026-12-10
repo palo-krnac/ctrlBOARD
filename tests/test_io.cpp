@@ -448,6 +448,7 @@ TEST_CASE("A whole KiCad project comes over: the schematic with its sheets and t
       (gr_poly (pts (xy 126 102) (xy 129 102) (xy 129 105) (xy 126 105)) (layer "F.Cu") (stroke (width 0) (type solid)) (fill solid))
       (segment (start 110 109.2) (end 115 105) (width 0.3) (layer "F.Cu") (net 2))
       (via (at 115 105) (size 0.8) (drill 0.4) (layers "F.Cu" "B.Cu") (net 2))
+      (via blind (at 120 104) (size 0.6) (drill 0.3) (layers "F.Cu" "In1.Cu") (net 2))
       (segment (start 115 105) (end 119.2 110.5) (width 0.3) (layer "B.Cu") (net 2))
       (zone (net 3) (net_name "GND") (layer "B.Cu") (connect_pads (clearance 0.3)) (min_thickness 0.2)
         (fill yes (thermal_gap 0.4) (thermal_bridge_width 0.5))
@@ -600,8 +601,13 @@ TEST_CASE("A whole KiCad project comes over: the schematic with its sheets and t
     CHECK(board.tracks[1].layer == 3);
     CHECK(board.nets[board.tracks[0].net].name == "MID");
     CHECK(board.tracks[0].a == Point{fromMm(10), fromMm(10.8)});
-    REQUIRE(board.vias.size() == 1);
+    REQUIRE(board.vias.size() == 2);
     CHECK(board.vias[0].drill == fromMm(0.4));
+    CHECK(viaIsThrough(board, board.vias[0]));
+    // A blind via keeps the two layers it joins.
+    CHECK_FALSE(viaIsThrough(board, board.vias[1]));
+    CHECK(viaFirstLayer(board, board.vias[1]) == 0);
+    CHECK(viaLastLayer(board, board.vias[1]) == 1);
     // The zone of the file, and the filled shape drawn in copper: a pour of its outline on the front.
     REQUIRE(board.zones.size() == 2);
     CHECK(board.zones[1].layer == 3);
