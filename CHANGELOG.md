@@ -4,6 +4,8 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ## Nevydané
 
+- Mnohouholník na liste aj v editore knižnice: Alt a klik na stranu pridá roh, Alt a klik na roh ho odoberie
+  (tri rohy ostanú vždy); po výbere mnohouholníka na liste to povie stavový riadok (S-07, K-01).
 - Kresby na liste schémy (čiara, rám, oblúk, mnohouholník) sa dajú otočiť o štvrť otáčky a zrkadliť tými istými
   príkazmi ako súčiastky; ostávajú na mriežke a štyri otočenia ich vrátia presne (S-07).
 - Mnohouholník ako kresba na liste schémy a v značke: kreslí sa myšou (klik na každý roh), dá sa vyplniť,
