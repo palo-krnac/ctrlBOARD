@@ -1240,6 +1240,13 @@ void MainWindow::buildActions() {
         zForm->addRow(tr("Permittivity of the dielectric"), er);
         zForm->addRow(tr("Gap of a pair"), gap);
         zForm->addRow(zOut);
+        // The other way round: the width for an impedance, with the same dielectric and copper.
+        auto* wanted = box("wanted", 1, 500, 50, 1, tr(" Ω"));
+        auto* widthFor = new QLabel(zPage);
+        widthFor->setObjectName(QStringLiteral("widthForImpedance"));
+        widthFor->setTextInteractionFlags(Qt::TextSelectableByMouse);
+        zForm->addRow(tr("Width for the impedance"), wanted);
+        zForm->addRow(widthFor);
         const auto impedance = [=] {
             const bool strip = kind->currentIndex() == 1;
             nearer->setEnabled(strip);
@@ -1252,8 +1259,24 @@ void MainWindow::buildActions() {
             const double pair = strip ? calc::differentialStripline(single, gap->value(), h->value()) : calc::differentialMicrostrip(single, gap->value(), h->value());
             zOut->setText(tr("One track: %1 Ω\nA pair with that gap: %2 Ω differential\nAn estimate by the usual formulas; the board maker's own calculation decides.")
                               .arg(single, 0, 'f', 1).arg(pair, 0, 'f', 1));
+            // A wider track has less impedance: halve between 0.02 and 20 mm.
+            const auto ohmsAt = [&](double width) {
+                return offMiddle ? calc::asymmetricStripline(width, nearer->value(), farther, t->value() / 1000, er->value())
+                       : strip   ? calc::stripline(width, h->value(), t->value() / 1000, er->value())
+                                 : calc::microstrip(width, h->value(), t->value() / 1000, er->value());
+            };
+            double narrow = 0.02, wide = 20;
+            if (ohmsAt(narrow) < wanted->value() || ohmsAt(wide) > wanted->value()) {
+                widthFor->setText(tr("No track between 0.02 and 20 mm wide has %1 Ω here.").arg(wanted->value(), 0, 'f', 1));
+            } else {
+                while (wide - narrow > 0.0005) {
+                    const double middle = (narrow + wide) / 2;
+                    (ohmsAt(middle) > wanted->value() ? narrow : wide) = middle;
+                }
+                widthFor->setText(tr("%1 Ω needs a track %2 mm wide.").arg(wanted->value(), 0, 'f', 1).arg((narrow + wide) / 2, 0, 'f', 3));
+            }
         };
-        for (QDoubleSpinBox* spin : {w, h, nearer, t, er, gap}) connect(spin, &QDoubleSpinBox::valueChanged, dialog, impedance);
+        for (QDoubleSpinBox* spin : {w, h, nearer, t, er, gap, wanted}) connect(spin, &QDoubleSpinBox::valueChanged, dialog, impedance);
         connect(kind, &QComboBox::currentIndexChanged, dialog, impedance);
         impedance();
         tabs->addTab(zPage, tr("Impedance"));
