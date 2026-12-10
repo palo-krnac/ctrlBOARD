@@ -11,6 +11,7 @@
 #include "ctrlboard/core/BasicLibrary.h"
 #include "ctrlboard/core/Arrange.h"
 #include "ctrlboard/core/Copper.h"
+#include "ctrlboard/core/Length.h"
 #include "ctrlboard/drc/Drc.h"
 #include "ctrlboard/io/BoardFile.h"
 #include "ctrlboard/io/Outputs.h"
@@ -1263,4 +1264,67 @@ TEST_CASE("The calculators: width of a track for a current and the impedance of 
     REQUIRE(calc::viaResistance(0.3, 0.025, 1.6) == Catch::Approx(0.00108).margin(0.00002));
     REQUIRE(calc::viaCurrent(0.6, 0.025, 10) > calc::viaCurrent(0.3, 0.025, 10));
     REQUIRE(calc::viaCurrent(0, 0.025, 10) == 0);
+}
+
+TEST_CASE("Both tracks of a pair are laid along the line between them") {
+    using ctrlboard::core::offsetPair;
+    using ctrlboard::core::PairPaths;
+    // A straight line to the right: the left track above it (Y up), the right one below.
+    PairPaths straight = offsetPair({{0, 0}, {fromMm(5), 0}, {fromMm(5), 0}, {fromMm(10), 0}}, fromMm(0.2));
+    REQUIRE(straight.left == std::vector<Point>{{0, fromMm(0.2)}, {fromMm(10), fromMm(0.2)}});
+    REQUIRE(straight.right == std::vector<Point>{{0, -fromMm(0.2)}, {fromMm(10), -fromMm(0.2)}});
+    // A right-angle turn to the left: the inner (left) track turns earlier, the outer later, both 0.2 from the line.
+    PairPaths corner = offsetPair({{0, 0}, {fromMm(10), 0}, {fromMm(10), fromMm(10)}}, fromMm(0.2));
+    REQUIRE(corner.left == std::vector<Point>{{0, fromMm(0.2)}, {fromMm(9.8), fromMm(0.2)}, {fromMm(9.8), fromMm(10)}});
+    REQUIRE(corner.right == std::vector<Point>{{0, -fromMm(0.2)}, {fromMm(10.2), -fromMm(0.2)}, {fromMm(10.2), fromMm(10)}});
+    // A turn of 45 degrees: every piece of both tracks stays parallel to its piece of the line, 0.2 away.
+    const std::vector<Point> bent{{0, 0}, {fromMm(10), 0}, {fromMm(15), fromMm(5)}, {fromMm(25), fromMm(5)}};
+    const PairPaths both = offsetPair(bent, fromMm(0.2));
+    for (const std::vector<Point>* path : {&both.left, &both.right}) {
+        REQUIRE(path->size() == 4);
+        for (std::size_t i = 1; i < 4; ++i) {
+            const double ux = static_cast<double>(bent[i].x - bent[i - 1].x), uy = static_cast<double>(bent[i].y - bent[i - 1].y), length = std::hypot(ux, uy);
+            for (const Point& end : {(*path)[i - 1], (*path)[i]}) {
+                const double away = std::abs(ux * static_cast<double>(end.y - bent[i].y) - uy * static_cast<double>(end.x - bent[i].x)) / length;
+                REQUIRE(away == Catch::Approx(200'000).margin(2));
+            }
+        }
+    }
+    // What cannot be: one point, a line turning back, a piece too short for the inner track.
+    REQUIRE_THROWS_AS(offsetPair({{0, 0}, {0, 0}}, fromMm(0.2)), std::invalid_argument);
+    REQUIRE_THROWS_AS(offsetPair({{0, 0}, {fromMm(5), 0}, {fromMm(2), 0}}, fromMm(0.2)), std::invalid_argument);
+    REQUIRE_THROWS_AS(offsetPair({{0, 0}, {fromMm(5), 0}, {fromMm(5), fromMm(0.3)}, {0, fromMm(0.3)}}, fromMm(0.2)), std::invalid_argument);
+    REQUIRE_THROWS_AS(offsetPair({{0, 0}, {fromMm(5), 0}}, 0), std::invalid_argument);
+
+    // On a board: the two nets get their tracks, the gap between the edges is the one asked for everywhere.
+    Board board;
+    board.setRectangularOutline(fromMm(40), fromMm(20));
+    const int p = board.addNet("USB_DP"), n = board.addNet("USB_DM");
+    const std::vector<ctrlboard::core::DiffPair> pairs = ctrlboard::core::findDiffPairs(board);
+    REQUIRE(pairs.size() == 1);
+    REQUIRE(ctrlboard::core::routePairAlong(board, pairs[0], {{fromMm(5), fromMm(5)}, {fromMm(15), fromMm(5)}, {fromMm(20), fromMm(10)}, {fromMm(30), fromMm(10)}}, 0, fromMm(0.15), fromMm(0.2)) == 6);
+    REQUIRE(board.tracks.size() == 6);
+    REQUIRE(board.tracks[0].net == p);
+    REQUIRE(board.tracks[3].net == n);
+    REQUIRE(board.tracks[0].a.y > board.tracks[3].a.y);   // the positive one on the left of a line going right: above
+    REQUIRE(board.tracks[0].width == fromMm(0.2));
+    const ctrlboard::core::DiffPairCoupling coupling = ctrlboard::core::diffPairCoupling(board, pairs[0], fromMm(0.15));
+    REQUIRE(coupling.coupled > 20e6);
+    REQUIRE(coupling.off == 0);
+    board.rules.diffPairGap = fromMm(0.15);
+    board.rules.clearance = fromMm(0.15);
+    for (const ctrlboard::drc::Violation& violation : ctrlboard::drc::check(board).violations) {
+        REQUIRE(violation.type != "diff_pair_gap");
+        REQUIRE(violation.type != "clearance");
+    }
+    // The other way round, and what is refused.
+    Board mirrored;
+    mirrored.setRectangularOutline(fromMm(40), fromMm(20));
+    mirrored.addNet("USB_DP");
+    mirrored.addNet("USB_DM");
+    ctrlboard::core::routePairAlong(mirrored, pairs[0], {{fromMm(5), fromMm(5)}, {fromMm(15), fromMm(5)}}, 0, fromMm(0.15), fromMm(0.2), false);
+    REQUIRE(mirrored.tracks[0].a.y < mirrored.tracks[1].a.y);
+    REQUIRE_THROWS_AS(ctrlboard::core::routePairAlong(mirrored, pairs[0], {{0, 0}, {fromMm(5), 0}}, 5, fromMm(0.15), fromMm(0.2)), std::invalid_argument);
+    REQUIRE_THROWS_AS(ctrlboard::core::routePairAlong(mirrored, pairs[0], {{0, 0}, {fromMm(5), 0}}, 0, 0, fromMm(0.2)), std::invalid_argument);
+    REQUIRE(mirrored.tracks.size() == 2);
 }

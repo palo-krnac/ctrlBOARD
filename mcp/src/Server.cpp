@@ -1820,6 +1820,53 @@ struct Server::Impl {
             return json{{"groups", groups}};
         }});
 
+        add("diff_pair_route", {"Lay both tracks of a differential pair in one stroke along the line between them: the two run "
+                                "side by side, the gap of the rules between their edges, and turn together at every corner of "
+                                "the line. The pair is named as net_lengths names it (USB for USB_DP and USB_DM). The ends are "
+                                "left straight across the line; join them to the pads with track_add. Nothing is checked "
+                                "against other copper: run drc_check afterwards.",
+            {{"pair", str("Name of the pair, as in net_lengths")}, {"layer", str("Copper layer, for example F.Cu")},
+             {"points", {{"type", "array"}, {"description", "Points [x, y] in mm of the line between the two tracks, at least two"},
+                         {"items", {{"type", "array"}, {"items", {{"type", "number"}}}}}}},
+             {"gap", num("Gap between the edges of the two tracks in mm. Default: the pair gap of the rules, or the clearance between the two nets when there is none.")},
+             {"width", num("Width of each track in mm. Default: the width of the positive net.")},
+             {"positive", {{"type", "string"}, {"enum", {"left", "right"}}, {"description", "The side of the positive net, seen along the line. Default left."}}}},
+            {"pair", "layer", "points"}, true, [this](const json& args) {
+                const std::string name = text(args, "pair");
+                const std::vector<DiffPair> pairs = findDiffPairs(board);
+                const auto pair = std::find_if(pairs.begin(), pairs.end(), [&](const DiffPair& known) { return known.name == name; });
+                if (pair == pairs.end()) throw ToolError("There is no differential pair named '" + name + "'. net_lengths lists the pairs.");
+                const int layer = layerOf(text(args, "layer"));
+                const json& points = args["points"];
+                if (!points.is_array() || points.size() < 2) throw ParamError("'points' must hold at least two points");
+                std::vector<Point> centre;
+                for (const json& p : points) {
+                    if (!p.is_array() || p.size() != 2 || !p[0].is_number() || !p[1].is_number()) throw ParamError("Every point must be [x, y]");
+                    centre.push_back({fromMm(p[0].get<double>()), fromMm(p[1].get<double>())});
+                }
+                const Coord gap = args.contains("gap") ? length(args, "gap")
+                                  : board.rules.diffPairGap > 0 ? board.rules.diffPairGap : board.clearanceBetween(pair->positive, pair->negative);
+                const Coord width = args.contains("width") ? length(args, "width") : board.trackWidthOf(pair->positive);
+                const std::string side = args.value("positive", std::string("left"));
+                if (side != "left" && side != "right") throw ToolError("'positive' is left or right");
+                const double before[2] = {netLength(board, pair->positive), netLength(board, pair->negative)};
+                int added = 0;
+                try {
+                    added = routePairAlong(board, *pair, centre, layer, gap, width, side == "left");
+                } catch (const std::invalid_argument& error) {
+                    throw ToolError(std::string("The pair cannot be laid along this line: ") + error.what());
+                }
+                // The outer track of every corner is the longer one; what that adds up to is told, to be made up for by tuning.
+                const double plus = netLength(board, pair->positive) - before[0], minus = netLength(board, pair->negative) - before[1];
+                json result = {{"tracks_added", added}, {"gap", toMm(gap)}, {"width", toMm(width)},
+                               {"positive_length", round3(plus / 1e6)}, {"negative_length", round3(minus / 1e6)}, {"skew", round3(std::abs(plus - minus) / 1e6)}};
+                if (gap < board.clearanceBetween(pair->positive, pair->negative)) {
+                    result["note"] = "The gap is under the clearance between the two nets (" + std::to_string(toMm(board.clearanceBetween(pair->positive, pair->negative))) +
+                                     " mm): the rule check will report it. Give the pair a class of nets with a smaller clearance.";
+                }
+                return result;
+            }});
+
         add("via_add", {"Place a via by hand. It joins all copper layers, or with from_layer and to_layer only those "
                         "between the two: from an outer layer to an inner one it is a blind via, between inner layers a buried "
                         "one. Such vias are drilled apart (a drill file for each pair of layers) and cost more to make; the "
