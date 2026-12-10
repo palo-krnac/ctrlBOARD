@@ -1387,9 +1387,26 @@ std::string boardDxf(const Board& board) {
             case FootprintGraphic::Kind::Line:
                 if (placed.points.size() >= 2) line(layer, placed.points[0], placed.points[1]);
                 break;
-            case FootprintGraphic::Kind::Arc:
-                for (std::size_t i = 1; i < placed.points.size(); ++i) line(layer, placed.points[i - 1], placed.points[i]);
+            case FootprintGraphic::Kind::Arc: {
+                // A true arc: DXF runs it counter-clockwise from its first angle to its second.
+                Point centre;
+                Coord radius = 0;
+                bool clockwise = false;
+                if (arcOfPath(placed.points, centre, radius, clockwise)) {
+                    const Point from = clockwise ? placed.points.back() : placed.points.front(), to = clockwise ? placed.points.front() : placed.points.back();
+                    const auto angle = [&](Point p) {
+                        double degrees = std::atan2(static_cast<double>(p.y - centre.y), static_cast<double>(p.x - centre.x)) * 180.0 / 3.14159265358979323846;
+                        return degrees < 0 ? degrees + 360.0 : degrees;
+                    };
+                    layers.insert(layer);
+                    char angles[64];
+                    std::snprintf(angles, sizeof angles, "50\n%.6f\n51\n%.6f\n", angle(from), angle(to));
+                    body << "0\nARC\n8\n" << layer << "\n10\n" << mm(centre.x) << "\n20\n" << mm(centre.y) << "\n40\n" << mm(radius) << "\n" << angles;
+                } else {
+                    for (std::size_t i = 1; i < placed.points.size(); ++i) line(layer, placed.points[i - 1], placed.points[i]);
+                }
                 break;
+            }
             case FootprintGraphic::Kind::Circle:
                 if (!placed.points.empty()) circle(layer, placed.points[0], graphic.radius);
                 break;

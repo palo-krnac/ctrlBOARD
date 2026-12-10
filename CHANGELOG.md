@@ -4,6 +4,9 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ## Nevydané
 
+- Oblúk ide do výroby ako skutočný oblúk: v Gerberi potlače jeden kruhový ťah (G02/G03 so stredom, G75),
+  v DXF prvok ARC so stredom, polomerom a uhlami – nie rad krátkych úsečiek. Platí aj pre oblúky púzdier
+  otočených alebo položených na druhú stranu (D-05).
 - Oblúk na doske a v púzdre je jeden prvok (dva konce a výška oblúka), nie skupina krátkych čiar: vyberá sa
   za krivku, hýbe sa celý, v okne vlastností má konce a polomer, v editore knižnice tlačidlo „+ Oblúk“ (aj myšou),
   riadok v tabuľke a ťahanie koncov. Import púzdier a dosiek z KiCadu oblúky ponechá ako oblúky (doteraz ich

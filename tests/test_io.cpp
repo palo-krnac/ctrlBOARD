@@ -10,6 +10,7 @@
 #include <catch2/matchers/catch_matchers_string.hpp>
 
 #include "ctrlboard/io/BoardFile.h"
+#include "ctrlboard/io/GerberView.h"
 #include <algorithm>
 #include "ctrlboard/io/Fabrication.h"
 #include "ctrlboard/io/KicadImport.h"
@@ -260,6 +261,34 @@ TEST_CASE("A KiCad footprint brings its silkscreen, outline, courtyard and texts
     // The arc is drawn as a curve in the picture and goes to the drawing for other programs.
     REQUIRE(svg.find("<polyline class=\"B.SilkS\"") != std::string::npos);
     REQUIRE(io::boardDxf(again).find("B.SilkS") != std::string::npos);
+    // To the factory it goes as one arc: from (4, 5) over the top to (6, 5), clockwise around (5, 5).
+    const std::string backSilk = files.at("t-B_SilkS.gbr");
+    REQUIRE(backSilk.find("G75*") != std::string::npos);
+    REQUIRE(backSilk.find("X4000000Y5000000D02*\nG02*\nX6000000Y5000000I1000000J0D01*\nG01*") != std::string::npos);
+    // Read backSilk, every point of it lies 1 mm from the middle and none below it.
+    const io::GerberImage read = io::readGerber(backSilk);
+    REQUIRE(read.notUnderstood == 0);
+    REQUIRE(read.strokes.size() > 8);
+    for (const io::GerberImage::Stroke& stroke : read.strokes) {
+        for (Point p : {stroke.a, stroke.b}) {
+            REQUIRE(std::abs(std::hypot(toMm(p.x) - 5.0, toMm(p.y) - 5.0) - 1.0) < 0.001);
+            REQUIRE(p.y >= fromMm(5) - 1000);
+        }
+    }
+    // A true arc in DXF too: counter-clockwise from 0 to 180 degrees around (5, 5), radius 1.
+    const std::string dxf = io::boardDxf(again);
+    REQUIRE(dxf.find("0\nARC\n8\nB.SilkS\n10\n5") != std::string::npos);
+    REQUIRE(dxf.find("50\n0.000000\n51\n180.000000\n") != std::string::npos);
+    // Turned a quarter the other way round and counter-clockwise: the same rule holds.
+    Point centre;
+    Coord radius = 0;
+    bool clockwise = true;
+    REQUIRE(arcOfPath({{0, 0}, {fromMm(1), fromMm(-1)}, {fromMm(2), 0}}, centre, radius, clockwise));
+    REQUIRE(centre == Point{fromMm(1), 0});
+    REQUIRE(radius == fromMm(1));
+    REQUIRE_FALSE(clockwise);
+    REQUIRE_FALSE(arcOfPath({{0, 0}, {fromMm(1), 0}, {fromMm(2), 0}}, centre, radius, clockwise));
+    REQUIRE_FALSE(arcOfPath({{0, 0}, {fromMm(2), 0}}, centre, radius, clockwise));
 }
 
 TEST_CASE("Texts are drawn with strokes of a pen") {
