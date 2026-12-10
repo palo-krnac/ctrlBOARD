@@ -246,6 +246,11 @@ struct Schematic {
     std::vector<SchSheetBox> boxes;
     std::vector<Schematic> children;
 
+    // Names for sets of signals of a bus: "CTRL" for "EN PG SYNC". A name of a bus that uses one
+    // ("CTRL" itself or "PWR{CTRL RST}") stands for those signals. Kept with the sheet they were
+    // written on, but they hold for the whole drawing: see busAliases().
+    std::map<std::string, std::string> busAliases;
+
     bool empty() const {
         return symbols.empty() && wires.empty() && labels.empty() && texts.empty() && noConnects.empty() && boxes.empty() && drawings.empty();
     }
@@ -325,6 +330,15 @@ bool removeSheetPin(Schematic& sheet, int box, const std::string& pin);
 // The nets a bus name stands for: "D[0..7]" gives D0 … D7, "A[3..0]" gives A3 … A0.
 // Empty when the name is no bus name.
 std::vector<std::string> busMembers(const std::string& name);
+// The names for sets of signals of all sheets of the drawing together; the one nearest the top wins.
+std::map<std::string, std::string> busAliases(const Schematic& schematic);
+// A bus name with the names of sets written out: with CTRL = "EN PG", "CTRL" gives "{EN PG}" and
+// "PWR{CTRL RST}" gives "PWR{EN PG RST}". A name that uses none comes back as it is.
+std::string writeOutBusAliases(const std::string& name, const std::map<std::string, std::string>& aliases);
+// Whether a text can be the name of a set: not empty, no spaces and none of { } [ ].
+bool validBusAliasName(const std::string& name);
+// Sets the names of sets for the whole drawing: they are kept on the top sheet only.
+void setBusAliases(Schematic& schematic, const std::map<std::string, std::string>& aliases);
 
 // Numbers the parts: every reference that ends in "?" gets the next free
 // number of its letters. With `all`, every part is numbered anew, sheet by

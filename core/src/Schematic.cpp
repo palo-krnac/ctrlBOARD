@@ -2,6 +2,7 @@
 
 #include <cmath>
 #include <algorithm>
+#include <functional>
 #include <cctype>
 #include <cstdlib>
 #include <numeric>
@@ -816,6 +817,104 @@ std::vector<std::string> busMembers(const std::string& name) {
     return members;
 }
 
+namespace {
+
+void collectAliases(const Schematic& sheet, std::map<std::string, std::string>& all) {
+    for (const auto& [name, members] : sheet.busAliases) {
+        all.emplace(name, members);  // the first one found, the one nearest the top, stays
+    }
+    for (const Schematic& child : sheet.children) {
+        collectAliases(child, all);
+    }
+}
+
+void writeOutAliases(Schematic& sheet, const std::map<std::string, std::string>& aliases) {
+    // The bare name of a set stands for its signals only on a bus: a wire may carry the same name as a net.
+    const auto onBus = [&](Point at) {
+        return std::any_of(sheet.wires.begin(), sheet.wires.end(), [&](const SchWire& wire) { return wire.bus && onSegment(at, wire.a, wire.b); });
+    };
+    for (SchLabel& label : sheet.labels) {
+        if (!aliases.count(label.net) || onBus(label.at)) {
+            label.net = writeOutBusAliases(label.net, aliases);
+        }
+    }
+    for (SchSheetBox& box : sheet.boxes) {
+        for (SheetPin& pin : box.pins) {
+            if (!aliases.count(pin.name) || onBus(pin.at)) {
+                pin.name = writeOutBusAliases(pin.name, aliases);
+            }
+        }
+    }
+    sheet.busAliases.clear();
+    for (Schematic& child : sheet.children) {
+        writeOutAliases(child, aliases);
+    }
+}
+
+// The drawing with the names of sets written out, for finding nets; nullopt-like: false when it uses none.
+bool writtenOut(const Schematic& schematic, Schematic& out) {
+    const std::map<std::string, std::string> aliases = busAliases(schematic);
+    if (aliases.empty()) {
+        return false;
+    }
+    out = schematic;
+    writeOutAliases(out, aliases);
+    return true;
+}
+
+}  // namespace
+
+std::map<std::string, std::string> busAliases(const Schematic& schematic) {
+    std::map<std::string, std::string> all;
+    collectAliases(schematic, all);
+    return all;
+}
+
+bool validBusAliasName(const std::string& name) {
+    return !name.empty() && name.find_first_of(" \t{}[]") == std::string::npos;
+}
+
+void setBusAliases(Schematic& schematic, const std::map<std::string, std::string>& aliases) {
+    const std::function<void(Schematic&)> clear = [&](Schematic& sheet) {
+        sheet.busAliases.clear();
+        for (Schematic& child : sheet.children) clear(child);
+    };
+    clear(schematic);
+    schematic.busAliases = aliases;
+}
+
+std::string writeOutBusAliases(const std::string& name, const std::map<std::string, std::string>& aliases) {
+    if (aliases.empty() || name.empty()) {
+        return name;
+    }
+    // The words of a set, with the sets it names itself written out too; a set that names itself
+    // (straight or round about) is left as the word it is.
+    const std::function<std::string(const std::string&, int)> words = [&](const std::string& body, int depth) {
+        std::string out, word;
+        for (char c : body + " ") {
+            if (c != ' ') {
+                word += c;
+                continue;
+            }
+            if (word.empty()) continue;
+            const auto found = aliases.find(word);
+            const std::string piece = found != aliases.end() && depth < 8 ? words(found->second, depth + 1) : word;
+            if (!piece.empty()) out += (out.empty() ? "" : " ") + piece;
+            word.clear();
+        }
+        return out;
+    };
+    const auto whole = aliases.find(name);
+    if (whole != aliases.end()) {
+        return "{" + words(whole->second, 1) + "}";
+    }
+    const std::size_t brace = name.find('{');
+    if (brace == std::string::npos || name.back() != '}') {
+        return name;
+    }
+    return name.substr(0, brace) + "{" + words(name.substr(brace + 1, name.size() - brace - 2), 0) + "}";
+}
+
 Schematic flattenSchematic(const Schematic& schematic) {
     if (schematic.children.empty()) {
         return schematic;
@@ -830,6 +929,10 @@ Schematic flattenSchematic(const Schematic& schematic) {
 }
 
 SchConnectivity findSchematicNets(const Schematic& schematic) {
+    Schematic plain;
+    if (writtenOut(schematic, plain)) {
+        return findSchematicNets(plain);  // the same drawing, each bus named by its signals
+    }
     if (schematic.children.empty()) {
         return flatNets(schematic);
     }

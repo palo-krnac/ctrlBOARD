@@ -414,9 +414,11 @@ TEST_CASE("A whole KiCad project comes over: the schematic with its sheets and t
     CHECK(drawings[4].radius == fromMm(5));
     REQUIRE(top.children[0].texts.size() == 1);
     CHECK(top.children[0].texts[0].text == "Supply");
-    // A bus alias is written out: the label names the signals themselves.
-    CHECK(std::any_of(top.children[0].labels.begin(), top.children[0].labels.end(), [](const SchLabel& label) { return label.net == "PWR{EN PG SYNC}"; }));
-    CHECK(busMembers("PWR{EN PG SYNC}") == std::vector<std::string>{"PWR.EN", "PWR.PG", "PWR.SYNC"});
+    // A bus alias is kept by its name: the label stays as written and stands for the signals of the set.
+    CHECK(std::any_of(top.children[0].labels.begin(), top.children[0].labels.end(), [](const SchLabel& label) { return label.net == "PWR{CTRL SYNC}"; }));
+    CHECK(top.children[0].busAliases == std::map<std::string, std::string>{{"CTRL", "EN PG"}});
+    CHECK(busAliases(top) == std::map<std::string, std::string>{{"CTRL", "EN PG"}});
+    CHECK(busMembers(writeOutBusAliases("PWR{CTRL SYNC}", busAliases(top))) == std::vector<std::string>{"PWR.EN", "PWR.PG", "PWR.SYNC"});
     CHECK(top.texts.size() == 1);
     CHECK(top.noConnects.size() == 1);
     CHECK(top.wires.size() == 8);  // both wires under the junction are cut in two

@@ -899,5 +899,15 @@
  "Polygon: click each corner; a click on the first one, a double-click or Enter closes it, Backspace takes a corner back. It is no part of the circuit.": "Poligono: fare clic su ogni angolo; un clic sul primo, un doppio clic o Invio lo chiude, Backspace toglie un angolo. Non fa parte del circuito.",
  "A polygon keeps three corners at least.": "Un poligono conserva almeno tre angoli.",
  "Polygon: drag a corner to move it. Alt and a click on a side adds a corner, Alt and a click on a corner takes it away.": "Poligono: trascinare un angolo per spostarlo. Alt e un clic su un lato aggiunge un angolo, Alt e un clic su un angolo lo toglie.",
- "In the picture a corner of a polygon is dragged to move it; Alt and a click on a side adds a corner, Alt and a click on a corner takes it away": "Nell'immagine un angolo di un poligono si trascina per spostarlo; Alt e un clic su un lato aggiunge un angolo, Alt e un clic su un angolo lo toglie"
+ "In the picture a corner of a polygon is dragged to move it; Alt and a click on a side adds a corner, Alt and a click on a corner takes it away": "Nell'immagine un angolo di un poligono si trascina per spostarlo; Alt e un clic su un lato aggiunge un angolo, Alt e un clic su un angolo lo toglie",
+ "Bus Aliases...": "Alias dei bus...",
+ "The schematic has %1 bus aliases.": "Lo schema ha %1 alias dei bus.",
+ "Bus Aliases": "Alias dei bus",
+ "A name for a set of signals of a bus. With CTRL = EN PG, a bus named {CTRL} carries EN and PG, and PWR{CTRL RST} carries PWR.EN, PWR.PG and PWR.RST. A set may hold ranges such as D[0..7] and other sets.": "Un nome per un gruppo di segnali di un bus. Con CTRL = EN PG, un bus chiamato {CTRL} porta EN e PG, e PWR{CTRL RST} porta PWR.EN, PWR.PG e PWR.RST. Un gruppo può contenere intervalli come D[0..7] e altri gruppi.",
+ "Signals (separated by spaces)": "Segnali (separati da spazi)",
+ "Remove the Selected Set": "Togli il gruppo selezionato",
+ "The signals %1 have no name of the set.": "I segnali %1 non hanno un nome di gruppo.",
+ "%1 cannot name a set: no spaces and none of { } [ ].": "%1 non può essere il nome di un gruppo: niente spazi e nessuno dei segni { } [ ].",
+ "The set %1 has no signals.": "Il gruppo %1 non ha segnali.",
+ "The set %1 is there twice.": "Il gruppo %1 c'è due volte."
 }
