@@ -1,3 +1,4 @@
+#include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
 #include "ctrlboard/io/BoardFile.h"
@@ -406,6 +407,41 @@ TEST_CASE("The build of the board is read and set through the MCP tools") {
     call(server, "redo");
     REQUIRE(call(server, "stackup_set", {{"reset", true}})["own"] == false);
     REQUIRE(call(server, "stackup_get")["layers"][1]["thickness"] == 0.2);
+}
+
+TEST_CASE("A differential pair is laid in one stroke through the MCP tools") {
+    ctrlboard::mcp::Session session;
+    Server server(session);
+    call(server, "board_new", {{"name", "pair"}, {"width", 40}, {"height", 20}});
+    session.board.addNet("USB_DP");
+    session.board.addNet("USB_DM");
+    call(server, "rules_set", {{"diff_pair_gap", 0.15}, {"track_width", 0.2}, {"clearance", 0.15}});
+    const json laid = call(server, "diff_pair_route", {{"pair", "USB"}, {"layer", "F.Cu"}, {"points", {{5, 5}, {15, 5}, {20, 10}, {30, 10}}}});
+    REQUIRE(laid["tracks_added"] == 6);
+    REQUIRE(laid["gap"] == 0.15);
+    REQUIRE(laid["width"] == 0.2);
+    // Two turns that undo each other: the two tracks come out the same length.
+    REQUIRE(laid["skew"].get<double>() < 0.002);
+    REQUIRE(session.board.tracks.size() == 6);
+    const json report = call(server, "drc_check");
+    for (const json& violation : report["violations"]) {
+        REQUIRE(violation["type"] != "diff_pair_gap");
+        REQUIRE(violation["type"] != "clearance");
+    }
+    // One turn only: the outer track is the longer one and the tool says by how much.
+    const json turned = call(server, "diff_pair_route", {{"pair", "USB"}, {"layer", "B.Cu"}, {"points", {{5, 5}, {15, 5}, {15, 15}}}, {"gap", 0.2}, {"width", 0.2}, {"positive", "right"}});
+    REQUIRE(turned["skew"].get<double>() == Catch::Approx(0.8).margin(0.002));
+    REQUIRE_FALSE(turned.contains("note"));
+    // A gap under the clearance of the two nets is laid as asked, and said.
+    REQUIRE(call(server, "diff_pair_route", {{"pair", "USB"}, {"layer", "B.Cu"}, {"points", {{25, 5}, {35, 5}}}, {"gap", 0.1}}).contains("note"));
+    call(server, "undo");
+    REQUIRE(turned["positive_length"].get<double>() > turned["negative_length"].get<double>());
+    callExpectingToolError(server, "diff_pair_route", {{"pair", "NOPE"}, {"layer", "F.Cu"}, {"points", {{5, 5}, {15, 5}}}});
+    callExpectingToolError(server, "diff_pair_route", {{"pair", "USB"}, {"layer", "F.Cu"}, {"points", {{5, 5}, {15, 5}, {10, 5}}}});
+    callExpectingToolError(server, "diff_pair_route", {{"pair", "USB"}, {"layer", "F.Cu"}, {"points", {{5, 5}, {15, 5}}}, {"positive", "up"}});
+    REQUIRE(session.board.tracks.size() == 10);
+    call(server, "undo");
+    REQUIRE(session.board.tracks.size() == 6);
 }
 
 TEST_CASE("A blind via is placed through the MCP tools") {
