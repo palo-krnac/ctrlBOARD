@@ -215,6 +215,9 @@ TEST_CASE("Moving a part, hand-drawn copper and the outputs for manufacturing") 
     const int copper = grouped["tracks_and_vias"].get<int>();
     REQUIRE(copper >= 1);
     REQUIRE(call(server, "group_move", {{"reference", "R2"}, {"dx", 1}, {"dy", 2}})["moved"] == 2 + copper);
+    REQUIRE(call(server, "group_rotate", {{"reference", "R1"}})["turned"] == 2 + copper);
+    call(server, "undo");
+    callExpectingToolError(server, "group_rotate", {{"reference", "R3"}});
     callExpectingToolError(server, "group_move", {{"reference", "R3"}, {"dx", 1}});
     callExpectingToolError(server, "group_move", {{"reference", "nothing"}, {"dx", 1}});
     call(server, "undo");

@@ -1194,10 +1194,19 @@ void BoardView::rotateSelected() {
         return;
     }
     m_session.checkpoint();
-    for (int index : m_group) {
-        Footprint& footprint = m_session.board.footprints[index];
-        if (!footprint.locked) {
-            footprint.rotation = std::fmod(footprint.rotation + 90.0, 360.0);
+    // A group that is selected whole turns as one block around the footprint that was picked, with the
+    // tracks and vias that belong to it. Footprints picked one by one each turn where they stand.
+    Board& board = m_session.board;
+    const int group = board.footprints[m_selection.index].group;
+    const auto members = std::count_if(board.footprints.begin(), board.footprints.end(), [&](const Footprint& f) { return f.group == group; });
+    const bool whole = group != 0 && static_cast<std::size_t>(members) == m_group.size() &&
+                       std::all_of(m_group.begin(), m_group.end(), [&](int index) { return board.footprints[index].group == group; });
+    if (!whole || board.rotateGroup(group, board.footprints[m_selection.index].position) == 0) {
+        for (int index : m_group) {
+            Footprint& footprint = board.footprints[index];
+            if (!footprint.locked) {
+                footprint.rotation = std::fmod(footprint.rotation + 90.0, 360.0);
+            }
         }
     }
     emit selectionChanged();

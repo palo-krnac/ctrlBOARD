@@ -408,6 +408,11 @@ public:
     int ungroupCopper(int group);
     // Moves a group as a whole: its footprints, tracks and vias. Locked ones stay. Returns how many things moved.
     int moveGroup(int group, Point by);
+    // Turns a group a quarter counter-clockwise as one block around a point: its footprints go round the
+    // point and turn with it, and its tracks and vias go round with them. Exact: four turns bring all
+    // back. Nothing is done, and 0 returned, when a footprint of the group is locked; locked tracks and
+    // vias stay. Returns how many things were turned.
+    int rotateGroup(int group, Point around);
     // Adds drawings that belong together (a dimension) as one group.
     void addGroupedDrawings(std::vector<FootprintGraphic> made);
     // The dimensions on layers that hold on to a footprint or to the outline: see refreshLayerDimensions().
