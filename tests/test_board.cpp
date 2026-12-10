@@ -542,6 +542,113 @@ TEST_CASE("A text that begins or ends at its place, and one written mirrored") {
     REQUIRE(ctrlboard::io::loadBoard(path).drawings[0].valign == 0);
 }
 
+TEST_CASE("A dimension on a layer follows the footprint and the outline corner it holds on to") {
+    Board board;
+    board.setRectangularOutline(fromMm(30), fromMm(20));
+    board.footprints = {test::chip("R1", 10, 5), test::chip("R2", 20, 5)};
+    const Point pad1 = padPosition(board.footprints[0], board.footprints[0].pads[0]);  // 9.2, 5
+    const auto number = [&](int group) {
+        for (const FootprintGraphic& drawing : board.drawings) {
+            if (drawing.group == group && drawing.kind == FootprintGraphic::Kind::Text) return drawing.text;
+        }
+        return std::string("none");
+    };
+
+    // What a point lies on.
+    REQUIRE(dimensionEndAt(board, pad1).footprint == "R1");
+    REQUIRE(dimensionEndAt(board, pad1).at == pad1);
+    REQUIRE(dimensionEndAt(board, {fromMm(10), fromMm(5)}).footprint == "R1");  // the middle of the footprint
+    REQUIRE(dimensionEndAt(board, {0, 0}).outline == 0);
+    REQUIRE_FALSE(dimensionEndAt(board, {fromMm(15), fromMm(15)}).held());
+
+    // From the corner of the board to the pad of R1.
+    REQUIRE(addLayerDimension(board, {0, 0}, pad1, fromMm(-3), DrawLayer::Drawings, false) == 8);
+    REQUIRE(board.layerDimensions.size() == 1);
+    const int group = board.layerDimensions[0].group;
+    REQUIRE(group > 0);
+    REQUIRE(number(group) == "10.47");  // hypot(9.2, 5)
+    REQUIRE(refreshLayerDimensions(board) == 0);  // nothing has moved
+    REQUIRE(board.drawings.size() == 8);
+
+    // The footprint moves: the number and the lines follow, in the same places of the list.
+    board.footprints[0].position.x += fromMm(3);
+    REQUIRE(refreshLayerDimensions(board) == 1);
+    REQUIRE(board.drawings.size() == 8);
+    REQUIRE(number(group) == "13.18");  // hypot(12.2, 5)
+    REQUIRE(refreshLayerDimensions(board) == 0);
+
+    // Turned by a quarter and put on the back: the end stays on its pad.
+    board.footprints[0].rotation = 90;
+    board.footprints[0].side = Side::Back;
+    REQUIRE(refreshLayerDimensions(board) == 1);
+    REQUIRE(board.layerDimensions[0].b.at == padPosition(board.footprints[0], board.footprints[0].pads[0]));
+
+    // The corner of the outline moves.
+    board.footprints[0].rotation = 0;
+    board.footprints[0].side = Side::Front;
+    board.outline[0] = {fromMm(-2), 0};
+    REQUIRE(refreshLayerDimensions(board) == 1);
+    REQUIRE(board.layerDimensions[0].a.at == Point{fromMm(-2), 0});
+    REQUIRE(number(group) == "15.05");  // hypot(14.2, 5)
+
+    // Moved as a whole: the ends stay, the line lies further away.
+    const Coord before = board.layerDimensions[0].offset;
+    for (FootprintGraphic& drawing : board.drawings) {
+        drawing.a.y -= fromMm(2);
+        drawing.b.y -= fromMm(2);
+    }
+    REQUIRE(refreshLayerDimensions(board) == 1);
+    REQUIRE(board.layerDimensions[0].offset != before);
+    REQUIRE(board.layerDimensions[0].a.at == Point{fromMm(-2), 0});
+    REQUIRE(number(group) == "15.05");
+    REQUIRE(refreshLayerDimensions(board) == 0);
+
+    // The footprint gets another name where it stands: still held. Kept in the file.
+    board.footprints[0].reference = "R7";
+    REQUIRE(refreshLayerDimensions(board) == 0);
+    REQUIRE(board.layerDimensions[0].b.footprint == "R7");
+    Board loaded = ctrlboard::io::readBoard(ctrlboard::io::writeBoard(board));
+    REQUIRE(loaded.layerDimensions.size() == 1);
+    REQUIRE(loaded.layerDimensions[0].b.footprint == "R7");
+    REQUIRE(loaded.layerDimensions[0].a.outline == 0);
+    REQUIRE(refreshLayerDimensions(loaded) == 0);
+    loaded.footprints[0].position.y += fromMm(1);
+    REQUIRE(refreshLayerDimensions(loaded) == 1);
+    REQUIRE(ctrlboard::io::writeBoard(Board{}).find("layer_dimensions") == std::string::npos);
+
+    // The footprint is gone: that end stays where it was; the other still follows.
+    const Point last = board.layerDimensions[0].b.at;
+    board.footprints.erase(board.footprints.begin());
+    refreshLayerDimensions(board);
+    REQUIRE(board.layerDimensions.size() == 1);
+    REQUIRE_FALSE(board.layerDimensions[0].b.held());
+    REQUIRE(board.layerDimensions[0].b.at == last);
+
+    // One of its lines deleted: plain drawings from now on, and they are left as they are.
+    board.drawings.erase(board.drawings.begin());
+    REQUIRE(refreshLayerDimensions(board) == 0);
+    REQUIRE(board.layerDimensions.empty());
+    REQUIRE(board.drawings.size() == 7);
+
+    // Between two free points nothing is kept; neither when it is not to follow.
+    REQUIRE(addLayerDimension(board, {fromMm(15), fromMm(15)}, {fromMm(18), fromMm(15)}, fromMm(2), DrawLayer::Drawings, false) == 8);
+    REQUIRE(addLayerDimension(board, {fromMm(-2), 0}, {fromMm(30), 0}, fromMm(2), DrawLayer::Drawings, false, fromMm(1), false) == 8);
+    REQUIRE(board.layerDimensions.empty());
+    REQUIRE(addLayerDimension(board, {0, 0}, {0, 0}, fromMm(2), DrawLayer::Drawings, false) == 0);
+
+    // Two dimensions: one deleted whole, the other goes on following.
+    REQUIRE(addLayerDimension(board, {fromMm(30), 0}, {fromMm(30), fromMm(20)}, fromMm(-2), DrawLayer::Drawings, false) == 8);
+    REQUIRE(addLayerDimension(board, {fromMm(30), fromMm(20)}, {0, fromMm(20)}, fromMm(-2), DrawLayer::Drawings, false) == 8);
+    REQUIRE(board.layerDimensions.size() == 2);
+    const int first = board.layerDimensions[0].group, second = board.layerDimensions[1].group;
+    std::erase_if(board.drawings, [&](const FootprintGraphic& drawing) { return drawing.group == first; });
+    board.outline[2] = {fromMm(30), fromMm(25)};
+    REQUIRE(refreshLayerDimensions(board) == 1);
+    REQUIRE(board.layerDimensions.size() == 1);
+    REQUIRE(board.layerDimensions[0].group == second);
+    REQUIRE(number(second) == "30.41");  // hypot(30, 5)
+}
+
 TEST_CASE("A panel of a board to be parted along V-cuts") {
     Board board;
     board.name = "small";

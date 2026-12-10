@@ -83,6 +83,28 @@ struct FootprintGraphic {
     int group = 0;
 };
 
+// One end of a dimension drawn on a layer, and what it holds on to: a footprint (the end keeps its
+// place on the footprint when that is moved, turned or put on the other side), a corner of the
+// outline, or nothing.
+struct DimensionEnd {
+    std::string footprint;  // reference of the footprint; empty when the end is on no footprint
+    Point local;            // on a footprint: the place in the footprint's own coordinates
+    int outline = -1;       // the corner of the outline, or -1
+    Point at;               // where the end was when the dimension was drawn last
+    bool held() const { return !footprint.empty() || outline >= 0; }
+};
+
+// A dimension on a layer that follows what it measures. Its drawings are those of board.drawings
+// with the same group; this says how they are made anew when an end has moved.
+struct LayerDimension {
+    int group = 0;
+    DimensionEnd a, b;
+    Coord offset = 0;
+    DrawLayer layer = DrawLayer::Drawings;
+    bool back = false;
+    Coord textSize = 1'000'000;
+};
+
 struct Footprint {
     std::string reference;  // "R1", "U3"
     std::string value;      // "10k", "ESP32-C6-MINI-1"
@@ -373,6 +395,8 @@ public:
     int freeGroup() const;
     // Adds drawings that belong together (a dimension) as one group.
     void addGroupedDrawings(std::vector<FootprintGraphic> made);
+    // The dimensions on layers that hold on to a footprint or to the outline: see refreshLayerDimensions().
+    std::vector<LayerDimension> layerDimensions;
     Coord viaDiameterOf(int net) const;
     Coord viaDrillOf(int net) const;
 
@@ -417,8 +441,20 @@ inline bool onBack(const Footprint& footprint, const FootprintGraphic& graphic) 
 }
 // A dimension between two points as drawings for a layer of the board: two extension lines, the
 // dimension line with arrow heads `offset` to the left of the way from a to b, and the length
-// written over it in millimetres. Drawn once: it does not follow what it measures.
+// written over it in millimetres. Drawings only: see addLayerDimension() for one that follows.
 std::vector<FootprintGraphic> dimensionDrawings(Point a, Point b, Coord offset, DrawLayer layer, bool back, Coord textSize = 1'000'000);
+// What a point of the board lies on, for an end of a dimension: a pad of a footprint (anywhere on it,
+// its corners too) or the middle of a footprint, else a corner of the outline, else nothing.
+DimensionEnd dimensionEndAt(const Board& board, Point point);
+// Draws a dimension between two points as one group of drawings. With `follow`, an end that lies on
+// a footprint or on a corner of the outline holds on to it. Returns how many drawings were made:
+// 0 when the two points are the same.
+int addLayerDimension(Board& board, Point a, Point b, Coord offset, DrawLayer layer, bool back, Coord textSize = 1'000'000, bool follow = true);
+// Draws anew the dimensions whose ends have moved with their footprint or with the outline. A
+// dimension moved as a whole keeps its ends and lies as far from them as it was moved; one that
+// was deleted, taken apart or changed in shape no longer follows. Called after every edit.
+// Returns how many were drawn anew.
+int refreshLayerDimensions(Board& board);
 // Rotation of a pad on the board, degrees in [0, 360).
 double padRotation(const Footprint& footprint, const Pad& pad);
 // The corners of a pad on the board: of a polygon pad its outline, of any other the rectangle around

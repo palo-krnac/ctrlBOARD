@@ -752,7 +752,7 @@
  "Filled lightly": "Jemne vyplnená",
  "Draw on a Layer...": "Kresliť na vrstvu...",
  "Draw on a Layer": "Kresliť na vrstvu",
- "Dimension on a layer: click the two points to measure between, then where the dimension line goes. Esc ends.": "Kóta na vrstve: kliknite na dva body, medzi ktorými sa meria, potom na miesto kótovacej čiary. Esc končí.",
+ "Dimension on a layer: click the two points to measure between, then where the dimension line goes. An end put on a pad or on a corner of the board follows it. Esc ends.": "Kóta na vrstve: kliknite na dva body, medzi ktorými sa meria, potom na miesto kótovacej čiary. Koniec položený na plôšku alebo na roh dosky ich sleduje. Esc končí.",
  "Line on a layer: click the start, then each corner; a double-click or Esc ends it.": "Čiara na vrstve: kliknite na začiatok, potom na každý roh; dvojklik alebo Esc ju ukončí.",
  "Drawing on a layer: click the first point (a corner, or the middle of a circle), then the second. Esc ends.": "Kresba na vrstve: kliknite na prvý bod (roh alebo stred kruhu), potom na druhý. Esc končí.",
  "%1 (repeats %2)": "%1 (opakuje %2)",
