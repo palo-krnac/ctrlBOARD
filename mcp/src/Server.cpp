@@ -1457,8 +1457,8 @@ struct Server::Impl {
                 return json{{"placed", placed.placed}, {"turned", placed.turned}, {"flipped", placed.flipped}, {"no_room", placed.noRoom}};
             }});
 
-        add("silk_tidy", {"Move the texts of the footprints on the silkscreen (reference, value) that are printed over a pad to the "
-                          "nearest clear place beside it. Texts that are clear stay where they are.",
+        add("silk_tidy", {"Move the texts of the footprints on the silkscreen (reference, value) that are printed over a pad, or over the "
+                          "text of another part or of the board, to the nearest clear place beside it. Texts that are clear stay where they are.",
             {}, {}, true, [this](const json&) {
                 int stuck = 0;
                 const int moved = tidySilkTexts(board, &stuck);
@@ -1501,6 +1501,19 @@ struct Server::Impl {
                 if (group == 0) throw ToolError("'" + text(args, "reference") + "' is in no group; footprint_group makes one");
                 const int moved = board.moveGroup(group, {fromMm(number(args, "dx", 0)), fromMm(number(args, "dy", 0))});
                 return json{{"group", group}, {"moved", moved}};
+            }});
+
+        add("group_rotate", {"Turn a group a quarter counter-clockwise as one block around one of its footprints: the others go round "
+                             "it, and the tracks and vias of the group with them. Refused when a footprint of the group is locked.",
+            {{"reference", str("Reference of the footprint of the group to turn around")}},
+            {"reference"}, true, [this](const json& args) {
+                const int index = board.findFootprint(text(args, "reference"));
+                if (index < 0) throw ToolError("There is no footprint '" + text(args, "reference") + "'");
+                const int group = board.footprints[static_cast<std::size_t>(index)].group;
+                if (group == 0) throw ToolError("'" + text(args, "reference") + "' is in no group; footprint_group makes one");
+                const int turned = board.rotateGroup(group, board.footprints[static_cast<std::size_t>(index)].position);
+                if (turned == 0) throw ToolError("A footprint of the group is locked; the group is not turned");
+                return json{{"group", group}, {"turned", turned}};
             }});
 
         add("footprint_remove", {"Remove a footprint from the board.",

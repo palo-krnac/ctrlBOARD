@@ -735,6 +735,27 @@ private slots:
             QCOMPARE(session.board.tracks[0].a, before.tracks[0].a);
             QCOMPARE(session.board.vias[0].position, before.vias[0].position);
             QCOMPARE(session.board.footprints[0].position, before.footprints[0].position);
+            // Turned, the whole group goes round the footprint that was picked, its track and via with it.
+            view.select({});
+            QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at(view, toMm(p0.x), toMm(p0.y)));
+            QCOMPARE(view.selectedFootprints().size(), std::size_t{2});
+            view.rotateSelected();
+            const auto turned = [&](Point p) { return Point{p0.x - (p.y - p0.y), p0.y + (p.x - p0.x)}; };
+            QCOMPARE(board.footprints[0].position, p0);
+            QCOMPARE(board.footprints[1].position, turned(p1));
+            QCOMPARE(board.tracks[0].b, turned(before.tracks[0].b));
+            QCOMPARE(board.vias[0].position, turned(before.vias[0].position));
+            QCOMPARE(board.tracks[1].a, before.tracks[1].a);
+            QVERIFY(session.undo());
+            QCOMPARE(session.board.footprints[1].position, p1);
+            // Two footprints picked one by one, not as a group, each turn where they stand.
+            board.footprints[0].group = board.footprints[1].group = 0;
+            view.selectFootprints({0, 1});
+            view.rotateSelected();
+            QCOMPARE(board.footprints[1].position, p1);
+            QVERIFY(session.undo());
+            board.footprints[0].group = board.footprints[1].group = group;
+            view.select({});
         }
         // Out of the group it is picked alone again.
         board.footprints[1].group = 0;

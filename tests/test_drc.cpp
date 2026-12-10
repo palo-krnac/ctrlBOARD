@@ -403,6 +403,25 @@ TEST_CASE("Texts of different parts printed over each other are reported when th
     // A text on the fabrication layer is not printed.
     board.drawings[0].layer = DrawLayer::Fabrication;
     REQUIRE(count(drc::check(board), "silk_text_overlap") == 1);
+
+    // Tidied, the texts stand apart from each other and from the pads; a second run finds nothing to do.
+    board.drawings[0].layer = DrawLayer::Silkscreen;
+    board.rules.severity["silk_text_over_pad"] = Severity::Warning;
+    REQUIRE(count(drc::check(board), "silk_text_overlap") == 2);
+    int stuck = 0;
+    const Point noteAt = board.drawings[0].a;
+    REQUIRE(tidySilkTexts(board, &stuck) >= 2);
+    REQUIRE(stuck == 0);
+    REQUIRE(count(drc::check(board), "silk_text_overlap") == 0);
+    REQUIRE(count(drc::check(board), "silk_text_over_pad") == 0);
+    REQUIRE(board.drawings[0].a == noteAt);  // a text of the board stays; the texts of the parts give way
+    REQUIRE(tidySilkTexts(board, &stuck) == 0);
+    // Texts on the two sides of the board are printed apart: nothing moves.
+    Board twoSides;
+    twoSides.setRectangularOutline(fromMm(40), fromMm(20));
+    twoSides.footprints = {named("R1", 10, 10), named("R2", 10.5, 10)};
+    twoSides.footprints[1].side = Side::Back;
+    REQUIRE(tidySilkTexts(twoSides, &stuck) == 0);
 }
 
 TEST_CASE("Parts in each other's room, silkscreen over pads and loose track ends") {

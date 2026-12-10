@@ -838,6 +838,35 @@ TEST_CASE("The tracks and vias between the footprints of a group join it and mov
     REQUIRE(board.moveGroup(group, {0, 0}) == 0);
     REQUIRE(board.moveGroup(0, {fromMm(1), 0}) == 0);
 
+    // Turned as one block around R1: R2 goes round it, the track and the via with them; four turns bring all back.
+    {
+        Board turning = board;
+        const Board start = turning;
+        const Point pivot = turning.footprints[0].position;  // 12, 7
+        REQUIRE(turning.rotateGroup(group, pivot) == 4);
+        REQUIRE(turning.footprints[0].position == pivot);
+        REQUIRE(turning.footprints[0].rotation == 90);
+        REQUIRE(turning.footprints[1].position == Point{fromMm(12), fromMm(17)});  // 10 mm to the right became 10 mm up
+        REQUIRE(turning.tracks[0].a == Point{fromMm(12), fromMm(7.8)});
+        REQUIRE(turning.tracks[0].b == Point{fromMm(12), fromMm(16.2)});
+        REQUIRE(turning.vias[0].position == Point{fromMm(12), fromMm(12)});
+        REQUIRE(turning.tracks[2].a == start.tracks[2].a);  // locked
+        REQUIRE(turning.footprints[2].position == start.footprints[2].position);
+        // The pads are where the track ends: the block is still joined.
+        REQUIRE(padPosition(turning.footprints[0], turning.footprints[0].pads[1]) == turning.tracks[0].a);
+        REQUIRE(padPosition(turning.footprints[1], turning.footprints[1].pads[0]) == turning.tracks[0].b);
+        for (int i = 0; i < 3; ++i) turning.rotateGroup(group, pivot);
+        REQUIRE(turning.footprints[1].position == start.footprints[1].position);
+        REQUIRE(turning.footprints[1].rotation == start.footprints[1].rotation);
+        REQUIRE(turning.tracks[0].a == start.tracks[0].a);
+        REQUIRE(turning.vias[0].position == start.vias[0].position);
+        // A locked footprint holds the whole group.
+        turning.footprints[1].locked = true;
+        REQUIRE(turning.rotateGroup(group, pivot) == 0);
+        REQUIRE(turning.footprints[0].rotation == start.footprints[0].rotation);
+        REQUIRE(turning.rotateGroup(0, pivot) == 0);
+    }
+
     // Taken apart, its copper is free again.
     REQUIRE(board.ungroupCopper(group) == 3);
     REQUIRE(board.tracks[0].group == 0);
