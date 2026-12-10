@@ -4,6 +4,9 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ## Nevydané
 
+- Balíky knižníc: keď sa pri sťahovaní súboru preruší spojenie, program si ho vypýta znova (až trikrát), než
+  vzdá celý balík. Ukázalo sa to na balíku s mnohými súbormi. Pribudol balík „fabrika“ (knižnica Pavla Krnáča,
+  CC BY 4.0) v zozname balíkov.
 - Tabuľky editora knižnice (plôšky, vývody, kresby), tabuľka rohov oblasti a otvorov krabičky ukazujú dĺžky
   v jednotkách zo Zobraziť → Jednotky (mm, mil, palce); hlavička stĺpca hovorí, v čom je. Čísla sú presné na
   nanometer v každej jednotke a prepnutie jednotiek súčiastku nezmení. Do bunky sa dá napísať aj jednotka

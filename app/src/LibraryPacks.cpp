@@ -14,6 +14,7 @@
 #include <QNetworkAccessManager>
 #include <QNetworkProxyFactory>
 #include <QNetworkReply>
+#include <QTimer>
 #include <QNetworkRequest>
 #include <QProgressBar>
 #include <QPushButton>
@@ -235,6 +236,7 @@ void LibraryPacksDialog::install(int index) {
     if (index < 0 || index >= packCount() || busy() || m_installing >= 0) return;
     m_installing = index;
     m_file = 0;
+    m_tries = 0;
     m_done = 0;
     // The files gather in a folder beside the pack's own and take its place only when all of them are right.
     const QString coming = m_folder + QLatin1Char('/') + m_packs[index].id + QStringLiteral(".part");
@@ -295,9 +297,19 @@ void LibraryPacksDialog::fetchNextFile() {
         const qint64 size = out->pos();
         out->close();
         if (reply->error() != QNetworkReply::NoError) {
+            // A server closes a connection that has carried many files, and a line drops now and then:
+            // the file is asked for again, a few times, before the whole pack is given up.
+            if (reply->error() != QNetworkReply::OperationCanceledError && m_tries < 3 && m_installing >= 0) {
+                ++m_tries;
+                QTimer::singleShot(400 * m_tries, this, [this] {
+                    if (m_installing >= 0 && !m_reply) fetchNextFile();
+                });
+                return;
+            }
             finishInstall(false, tr("%1 cannot be fetched: %2").arg(file.name, reply->errorString()));
             return;
         }
+        m_tries = 0;
         if (size != file.size || QString::fromLatin1(sum->result().toHex()) != file.sha256) {
             finishInstall(false, tr("%1 is not the file the list promises; nothing was installed.").arg(file.name));
             return;
