@@ -283,6 +283,7 @@ const std::vector<CheckType>& checkTypes() {
         {"courtyard_overlap", "Two parts stand in each other's room", Severity::Error},
         {"silk_over_pad", "Silkscreen runs over a pad", Severity::Warning},
         {"silk_text_over_pad", "The reference or value of a part is printed over a pad", Severity::Ignore},
+        {"silk_text_overlap", "Two texts on the silkscreen are printed over each other", Severity::Ignore},
         {"dangling_track", "A track ends on nothing", Severity::Warning},
         {"keepout", "A track or via is in an area where copper is not allowed", Severity::Error},
         {"keepout_part", "A part stands in an area where parts are not allowed", Severity::Error},
@@ -643,6 +644,55 @@ Report check(const core::Board& board) {
                 }
                 if (found) {
                     break;
+                }
+            }
+        }
+    }
+
+    // Texts on the silkscreen printed over each other: the reference of one part across that of its
+    // neighbour, or across a text of the board. Not reported unless the rules ask for it.
+    if (severityOf(board, "silk_text_overlap") != core::Severity::Ignore) {
+        struct Lettering {
+            const core::PlacedGraphic* placed;
+            std::vector<Shape> strokes;
+            Vec2 low, high;
+        };
+        const std::vector<core::PlacedGraphic> all = core::placedGraphics(board);
+        std::vector<Lettering> texts;
+        for (const core::PlacedGraphic& placed : all) {
+            const core::FootprintGraphic& graphic = *placed.graphic;
+            if (graphic.kind != core::FootprintGraphic::Kind::Text || graphic.layer != core::DrawLayer::Silkscreen || placed.points.empty() || placed.text.empty()) continue;
+            Lettering text{&placed, {}, {}, {}};
+            const double half = static_cast<double>(core::textPenWidth(graphic)) / 2;
+            for (const auto& [from, to] : core::placedTextStrokes(placed)) {
+                const Shape stroke = Shape::capsule(core::toVec(from), core::toVec(to), half);
+                const Vec2 a = stroke.min(), b = stroke.max();
+                text.low = text.strokes.empty() ? a : Vec2{std::min(text.low.x, a.x), std::min(text.low.y, a.y)};
+                text.high = text.strokes.empty() ? b : Vec2{std::max(text.high.x, b.x), std::max(text.high.y, b.y)};
+                text.strokes.push_back(stroke);
+            }
+            if (!text.strokes.empty()) texts.push_back(std::move(text));
+        }
+        const auto named = [&](const Lettering& text) {
+            return "the text " + text.placed->text + (text.placed->footprint >= 0 ? " of " + board.footprints[static_cast<std::size_t>(text.placed->footprint)].reference : std::string(" of the board"));
+        };
+        for (std::size_t i = 0; i < texts.size(); ++i) {
+            for (std::size_t j = i + 1; j < texts.size(); ++j) {
+                const Lettering& a = texts[i];
+                const Lettering& b = texts[j];
+                // The texts of one footprint are laid out with it; the two sides of the board are printed apart.
+                if (a.placed->back != b.placed->back || (a.placed->footprint >= 0 && a.placed->footprint == b.placed->footprint)) continue;
+                if (a.low.x > b.high.x || b.low.x > a.high.x || a.low.y > b.high.y || b.low.y > a.high.y) continue;
+                bool touch = false;
+                for (std::size_t m = 0; m < a.strokes.size() && !touch; ++m) {
+                    for (std::size_t n = 0; n < b.strokes.size() && !touch; ++n) {
+                        touch = core::distance(a.strokes[m], b.strokes[n]) <= 0;  // the ink of one letter on the ink of another
+                    }
+                }
+                if (touch) {
+                    const Point at{static_cast<core::Coord>(std::llround((std::max(a.low.x, b.low.x) + std::min(a.high.x, b.high.x)) / 2)),
+                                   static_cast<core::Coord>(std::llround((std::max(a.low.y, b.low.y) + std::min(a.high.y, b.high.y)) / 2))};
+                    add("silk_text_overlap", named(a) + " is printed over " + named(b), at, a.placed->back ? board.copperLayers - 1 : 0, 0, 0);
                 }
             }
         }

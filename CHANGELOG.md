@@ -4,6 +4,9 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ## Nevydané
 
+- Nová kontrola `silk_text_overlap`: dva texty na potlači vytlačené cez seba – označenia susedných súčiastok
+  alebo text dosky cez označenie. Predvolene vypnutá (ako `silk_text_over_pad`), zapína sa v pravidlách dosky;
+  texty tej istej súčiastky a texty na opačných stranách dosky sa neporovnávajú (D-06).
 - Oblúk ide do výroby ako skutočný oblúk: v Gerberi potlače jeden kruhový ťah (G02/G03 so stredom, G75),
   v DXF prvok ARC so stredom, polomerom a uhlami – nie rad krátkych úsečiek. Platí aj pre oblúky púzdier
   otočených alebo položených na druhú stranu (D-05).

@@ -909,5 +909,6 @@
  "The signals %1 have no name of the set.": "Сигнали %1 не мають імені групи.",
  "%1 cannot name a set: no spaces and none of { } [ ].": "%1 не може бути іменем групи: без пробілів і без знаків { } [ ].",
  "The set %1 has no signals.": "Група %1 не має сигналів.",
- "The set %1 is there twice.": "Група %1 є двічі."
+ "The set %1 is there twice.": "Група %1 є двічі.",
+ "Two texts on the silkscreen are printed over each other": "Два тексти на шовкографії надруковані один поверх одного"
 }
