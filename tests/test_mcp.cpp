@@ -363,6 +363,11 @@ TEST_CASE("A sheet repeated through the MCP tools follows the sheet it repeats")
     call(server, "sch_sheet_enter", {{"sheet", "right"}});
     REQUIRE(call(server, "sch_info")["parts"][0]["value"] == "22k");
     REQUIRE(call(server, "sch_info")["parts"][0]["reference"] == "R1");
+    // A pin taken off the box that repeats goes off the box it repeats as well.
+    call(server, "sch_sheet_enter", {{"sheet", ""}});
+    REQUIRE(call(server, "sch_sheet_pin_remove", {{"name", "right"}, {"pin", "IN"}})["pins"].empty());
+    callExpectingToolError(server, "sch_sheet_pin_remove", {{"name", "left"}, {"pin", "IN"}});
+    callExpectingToolError(server, "sch_sheet_pin_remove", {{"name", "nowhere"}, {"pin", "IN"}});
 }
 
 TEST_CASE("A text is found and replaced on all sheets through the server") {

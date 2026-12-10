@@ -2931,6 +2931,21 @@ struct Server::Impl {
                 throw ToolError("This sheet has no sheet '" + text(args, "name") + "'");
             }});
 
+        add("sch_sheet_pin_remove", {"Take a pin off a box of the current sheet. Boxes that repeat the box, or that it repeats, lose "
+                                     "the pin too. The wires that ended on it stay where they are.",
+            {{"name", str("Name of the sheet (the box)")}, {"pin", str("Name of the pin")}},
+            {"name", "pin"}, true, [this](const json& args) {
+                Schematic& schematic = sch();
+                for (std::size_t i = 0; i < schematic.boxes.size(); ++i) {
+                    if (schematic.boxes[i].name != text(args, "name")) continue;
+                    if (!removeSheetPin(schematic, static_cast<int>(i), text(args, "pin"))) throw ToolError("The sheet '" + text(args, "name") + "' has no pin '" + text(args, "pin") + "'");
+                    json left = json::array();
+                    for (const SheetPin& pin : schematic.boxes[i].pins) left.push_back(pin.name);
+                    return json{{"pins", left}};
+                }
+                throw ToolError("This sheet has no sheet '" + text(args, "name") + "'");
+            }});
+
         add("sch_sheet_remove", {"Remove a box from the current sheet together with the sheet it stands for and everything on it.",
             {{"name", str("Name of the sheet")}},
             {"name"}, true, [this](const json& args) {
