@@ -1457,8 +1457,8 @@ struct Server::Impl {
                 return json{{"placed", placed.placed}, {"turned", placed.turned}, {"flipped", placed.flipped}, {"no_room", placed.noRoom}};
             }});
 
-        add("silk_tidy", {"Move the texts of the footprints on the silkscreen (reference, value) that are printed over a pad to the "
-                          "nearest clear place beside it. Texts that are clear stay where they are.",
+        add("silk_tidy", {"Move the texts of the footprints on the silkscreen (reference, value) that are printed over a pad, or over the "
+                          "text of another part or of the board, to the nearest clear place beside it. Texts that are clear stay where they are.",
             {}, {}, true, [this](const json&) {
                 int stuck = 0;
                 const int moved = tidySilkTexts(board, &stuck);

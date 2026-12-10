@@ -4,6 +4,8 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ## Nevydané
 
+- Odsunutie textov potlače (Doska → Odsunúť texty z plôšok, MCP `silk_tidy`) odsúva texty púzdier aj od textov
+  iných súčiastok a textov dosky na tej istej strane, nielen z plôšok (D-06).
 - Skupina súčiastok berie so sebou svoje prepojenie: pri zoskupení (Ctrl+G) sa k skupine pridajú spoje a prekovy,
   ktoré ležia celé medzi jej súčiastkami, a pri ťahaní skupiny myšou sa posúvajú s ňou (zamknuté ostanú).
   Zrušenie skupiny ich uvoľní. Ukladá sa do súboru. MCP: `footprint_group` hlási počet pridaných spojov a prekovov

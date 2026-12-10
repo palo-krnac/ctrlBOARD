@@ -581,7 +581,13 @@ PanelResult makePanel(const Board& board, const PanelOptions& options, Board& pa
 int tidySilkTexts(Board& board, int* stuck) {
     int moved = 0, noRoom = 0;
     const double gapWanted = static_cast<double>(board.rules.silkClearance);
-    // Is the text, as it would be printed, clear of every pad of its side?
+    // The letters of the other texts printed on the same side: of other footprints and of the board itself.
+    struct Lettering {
+        std::vector<Shape> strokes;
+        Vec2 low{1e300, 1e300}, high{-1e300, -1e300};
+    };
+    std::vector<Lettering> others;
+    // Is the text, as it would be printed, clear of every pad of its side and of the other texts?
     const auto clear = [&](const PlacedGraphic& placed) {
         const double half = static_cast<double>(textPenWidth(*placed.graphic)) / 2;
         std::vector<Shape> strokes;
@@ -609,6 +615,14 @@ int tidySilkTexts(Board& board, int* stuck) {
                 }
             }
         }
+        for (const Lettering& other : others) {
+            if (other.low.x > high.x + half || other.high.x < low.x - half || other.low.y > high.y + half || other.high.y < low.y - half) continue;
+            for (const Shape& stroke : strokes) {
+                for (const Shape& theirs : other.strokes) {
+                    if (distance(stroke, theirs) <= 0) return false;  // ink on ink
+                }
+            }
+        }
         return true;
     };
     for (std::size_t f = 0; f < board.footprints.size(); ++f) {
@@ -618,10 +632,31 @@ int tidySilkTexts(Board& board, int* stuck) {
             // As it is placed now; the list is made anew because the footprints change as texts move.
             PlacedGraphic placed;
             bool known = false;
-            for (const PlacedGraphic& candidate : placedGraphics(board)) {
+            const std::vector<PlacedGraphic> all = placedGraphics(board);
+            for (const PlacedGraphic& candidate : all) {
                 if (candidate.graphic == &graphic) placed = candidate, known = true;
             }
-            if (!known || placed.points.empty() || clear(placed)) continue;
+            if (!known || placed.points.empty()) continue;
+            // The texts it must not be printed over: those of the same side that are not of this footprint.
+            others.clear();
+            for (const PlacedGraphic& candidate : all) {
+                const FootprintGraphic& theirs = *candidate.graphic;
+                if (theirs.kind != FootprintGraphic::Kind::Text || theirs.layer != DrawLayer::Silkscreen || candidate.text.empty() || candidate.points.empty() ||
+                    candidate.back != placed.back || candidate.footprint == static_cast<int>(f)) {
+                    continue;
+                }
+                Lettering lettering;
+                const double pen = static_cast<double>(textPenWidth(theirs)) / 2;
+                for (const auto& [from, to] : placedTextStrokes(candidate)) {
+                    lettering.strokes.push_back(Shape::capsule(toVec(from), toVec(to), pen));
+                    for (const Vec2& p : {toVec(from), toVec(to)}) {
+                        lettering.low = {std::min(lettering.low.x, p.x - pen), std::min(lettering.low.y, p.y - pen)};
+                        lettering.high = {std::max(lettering.high.x, p.x + pen), std::max(lettering.high.y, p.y + pen)};
+                    }
+                }
+                if (!lettering.strokes.empty()) others.push_back(std::move(lettering));
+            }
+            if (clear(placed)) continue;
             // Outwards in steps, to the four sides and the corners: the nearest clear place wins.
             const Point from = placed.points[0];
             const Coord step = fromMm(0.25);
