@@ -494,6 +494,8 @@ TEST_CASE("A whole KiCad project comes over: the schematic with its sheets and t
     };
     CHECK(textOf("LOGO").align == 0);
     CHECK(textOf("LEFT").align == -1);
+    CHECK(textOf("LEFT").valign == -1);  // (justify left bottom): it stands on its place
+    CHECK(textOf("LOGO").valign == 0);
     CHECK_FALSE(textOf("LEFT").mirrored);
     CHECK(textOf("UNDER").align == 1);
     CHECK_FALSE(textOf("UNDER").mirrored);  // on the back every text is mirrored; that is the usual

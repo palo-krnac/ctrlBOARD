@@ -17,6 +17,7 @@ class QTreeWidget;
 class QPushButton;
 class QTableWidget;
 class PartCanvas;
+class QTreeWidgetItem;
 
 // The library editor: footprints and schematic symbols are made and changed
 // here. What is saved becomes one of the user's own parts and is written to
@@ -80,8 +81,17 @@ public:
     bool save(QString* error = nullptr);
     // Removes one of the user's own parts from the library.
     bool removeOwn(const QString& name);
+    // Puts a part of the current kind into another category (its field "category") and writes it into the
+    // user's library; a part that comes with the program becomes the user's own copy, as when it is saved.
+    // In the list a part is dragged onto the name of a category for this.
+    bool moveToCategory(const QString& name, const QString& category, QString* error = nullptr);
+    // What dropping one row of the list on another does: the part goes into the category of the row it lands on.
+    bool dropOn(QTreeWidgetItem* dragged, QTreeWidgetItem* over);
 
     QTableWidget* table() const { return m_rows; }
+
+protected:
+    bool eventFilter(QObject* watched, QEvent* event) override;
 
 signals:
     void saved(const QString& name);

@@ -248,6 +248,24 @@ private slots:
         QCOMPARE(board.drawings.size(), std::size_t{1});
         QCOMPARE(board.drawings[0].kind, FootprintGraphic::Kind::Line);
         QCOMPARE(board.drawings[0].layer, DrawLayer::Drawings);
+        // A text that stands on its place and ends there; opened again, the window shows what it has.
+        QTimer::singleShot(0, &window, [&] {
+            auto* dialog = window.findChild<QDialog*>("boardDrawing");
+            QVERIFY(dialog);
+            dialog->findChild<QComboBox*>("kind")->setCurrentIndex(0);
+            dialog->findChild<QLineEdit*>("text")->setText("REV A");
+            QCOMPARE(dialog->findChild<QComboBox*>("valign")->currentIndex(), 1);
+            dialog->findChild<QComboBox*>("valign")->setCurrentIndex(0);
+            dialog->findChild<QComboBox*>("align")->setCurrentIndex(2);
+            dialog->accept();
+        });
+        action->trigger();
+        QCOMPARE(board.drawings.size(), std::size_t{2});
+        QCOMPARE(board.drawings[1].kind, FootprintGraphic::Kind::Text);
+        QCOMPARE(board.drawings[1].valign, -1);
+        QCOMPARE(board.drawings[1].align, 1);
+        QVERIFY(window.session().undo());
+        QCOMPARE(board.drawings.size(), std::size_t{1});
         // It is picked by its stroke, dragged 2 mm up, and deleted.
         auto* view = window.findChild<BoardView*>();
         view->select({});
@@ -918,6 +936,68 @@ private slots:
         QCOMPARE(later.library.at("MY_SOIC-8").pads.size(), std::size_t{8});
         QCOMPARE(later.library.at("R_0603").pads[0].width, fromMm(0.95));
         QCOMPARE(later.symbols.at("MY_CHIP").pins.size(), std::size_t{4});
+        // A part goes into another category: it is then the user's own, listed under that category, and
+        // the file has it there. In the list it is dragged onto the name of the category.
+        {
+            const std::string before = ctrlboard::core::footprintCategory(session.library.at("C_0603"));
+            QVERIFY(before != "Connectors");
+            QVERIFY(!session.ownFootprints.count("C_0603"));
+            QVERIFY(editor.moveToCategory("C_0603", "Connectors"));
+            QCOMPARE(QString::fromStdString(ctrlboard::core::footprintCategory(session.library.at("C_0603"))), QString("Connectors"));
+            QVERIFY(session.ownFootprints.count("C_0603"));
+            QTreeWidgetItem* connectors = nullptr;
+            for (int i = 0; i < editor.tree()->topLevelItemCount(); ++i) {
+                if (editor.tree()->topLevelItem(i)->data(0, Qt::UserRole + 1).toString() == "Connectors") connectors = editor.tree()->topLevelItem(i);
+            }
+            QVERIFY(connectors);
+            QVERIFY(connectors->flags() & Qt::ItemIsDropEnabled);
+            bool listed = false;
+            for (int i = 0; i < connectors->childCount(); ++i) {
+                listed = listed || connectors->child(i)->data(0, Qt::UserRole).toString() == "C_0603";
+                QVERIFY(connectors->child(i)->flags() & Qt::ItemIsDragEnabled);
+            }
+            QVERIFY(listed);
+            ctrlboard::mcp::Session reread;
+            QVERIFY(reread.loadOwnLibrary(file.toStdString()));
+            QCOMPARE(QString::fromStdString(reread.library.at("C_0603").fields.at("category")), QString("Connectors"));
+            // The part that is open keeps what was typed and shows its new category when saved.
+            QVERIFY(editor.open("R_0603"));
+            editor.table()->item(0, 5)->setText("0.90");
+            QVERIFY(editor.moveToCategory("R_0603", "Connectors"));
+            QVERIFY(editor.save());
+            QCOMPARE(session.library.at("R_0603").pads[0].width, fromMm(0.90));
+            QCOMPARE(QString::fromStdString(session.library.at("R_0603").fields.at("category")), QString("Connectors"));
+            // Dropped in the list: a row of one category onto another category, or onto a part of it.
+            const auto rowOf = [&](const QString& name, QTreeWidgetItem*& group) {
+                for (int i = 0; i < editor.tree()->topLevelItemCount(); ++i) {
+                    QTreeWidgetItem* top = editor.tree()->topLevelItem(i);
+                    for (int k = 0; k < top->childCount(); ++k) {
+                        if (top->child(k)->data(0, Qt::UserRole).toString() == name) {
+                            group = top;
+                            return top->child(k);
+                        }
+                    }
+                }
+                return static_cast<QTreeWidgetItem*>(nullptr);
+            };
+            QTreeWidgetItem *fromGroup = nullptr, *toGroup = nullptr;
+            QTreeWidgetItem* diode = rowOf("SOT-23", fromGroup);
+            QTreeWidgetItem* onto = rowOf("C_0603", toGroup);
+            QVERIFY(diode && onto && fromGroup != toGroup);
+            QVERIFY(!editor.dropOn(diode, fromGroup));  // onto its own category: nothing
+            QVERIFY(!editor.dropOn(fromGroup, toGroup)); // a category itself is not dragged
+            QVERIFY(editor.dropOn(diode, onto));
+            QCOMPARE(QString::fromStdString(ctrlboard::core::footprintCategory(session.library.at("SOT-23"))), QString("Connectors"));
+            editor.setGrouping(LibraryEditor::Grouping::Library);
+            QTreeWidgetItem* anyGroup = nullptr;
+            QVERIFY(!editor.dropOn(rowOf("MountingHole_3.2mm_M3", anyGroup), editor.tree()->topLevelItem(0)));  // only by category
+            editor.setGrouping(LibraryEditor::Grouping::Category);
+            // Nothing by that name, or no category: refused.
+            QString why;
+            QVERIFY(!editor.moveToCategory("NO_SUCH_PART", "Connectors", &why));
+            QVERIFY(!why.isEmpty());
+            QVERIFY(!editor.moveToCategory("C_0603", "  "));
+        }
         QVERIFY(editor.removeOwn("MY_SOIC-8"));
         QVERIFY(!session.library.count("MY_SOIC-8"));
         qunsetenv("CTRLBOARD_USER_LIBRARY");

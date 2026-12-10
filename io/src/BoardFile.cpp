@@ -145,6 +145,7 @@ json graphicsJson(const std::vector<FootprintGraphic>& list) {
                 if (g.rotation != 0) entry["rotation"] = g.rotation;
                 if (g.stretch != 1) entry["stretch"] = g.stretch;
                 if (g.align != 0) entry["align"] = g.align < 0 ? "left" : "right";
+                if (g.valign != 0) entry["valign"] = g.valign < 0 ? "bottom" : "top";
                 if (g.mirrored) entry["mirrored"] = true;
                 break;
         }
@@ -183,6 +184,8 @@ std::vector<FootprintGraphic> graphicsFrom(const json& list) {
             {
                 const std::string align = entry.value("align", std::string());
                 g.align = align == "left" ? -1 : align == "right" ? 1 : 0;
+                const std::string valign = entry.value("valign", std::string());
+                g.valign = valign == "bottom" ? -1 : valign == "top" ? 1 : 0;
             }
             g.mirrored = entry.value("mirrored", false);
         } else {

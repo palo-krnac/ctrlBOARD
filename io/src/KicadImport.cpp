@@ -298,12 +298,15 @@ void readFootprintGraphics(const Node& root, Footprint& footprint) {
                     }
                     if (const Node* thickness = font->child("thickness")) graphic.width = fromMm(thickness->number(0));
                 }
-                // (justify left|right mirror): where the text stands against its place, and written mirrored.
+                // (justify left|right top|bottom mirror): where the text stands against its place, and written mirrored.
                 if (const Node* justify = effects->child("justify")) {
                     for (std::size_t n = 0; n + 1 < justify->items.size(); ++n) {
                         const std::string& word = justify->value(n);
                         if (word == "left") graphic.align = -1;
                         if (word == "right") graphic.align = 1;
+                        // (justify bottom): the text stands on its place; top: it hangs under it.
+                        if (word == "bottom") graphic.valign = -1;
+                        if (word == "top") graphic.valign = 1;
                         if (word == "mirror") graphic.mirrored = true;
                     }
                 }

@@ -11,6 +11,8 @@
 #include <QRegularExpression>
 #include <QDialogButtonBox>
 #include <QDir>
+#include <QDropEvent>
+#include <QDragMoveEvent>
 #include <QDoubleSpinBox>
 #include <QFileDialog>
 #include <QFileInfo>
@@ -160,6 +162,12 @@ LibraryEditor::LibraryEditor(ctrlboard::mcp::Session& session, QWidget* parent) 
     m_tree = new QTreeWidget(left);
     m_tree->setHeaderHidden(true);
     m_tree->setRootIsDecorated(true);
+    // A part is dragged onto a category to move it there.
+    m_tree->setDragEnabled(true);
+    m_tree->setAcceptDrops(true);
+    m_tree->setDropIndicatorShown(true);
+    m_tree->setDragDropMode(QAbstractItemView::DragDrop);
+    m_tree->viewport()->installEventFilter(this);
     m_count = new QLabel(left);
     auto* fresh = new QPushButton(tr("New..."), left);
     auto* remove = new QPushButton(tr("Delete"), left);
@@ -589,7 +597,7 @@ void LibraryEditor::refreshList() {
             // The categories the program knows are named in the language of the window.
             const QString name = m_grouping == Grouping::Category ? tr(group.c_str()) : QString::fromStdString(group);
             parent = new QTreeWidgetItem(m_tree, {QStringLiteral("%1  (%2)").arg(name).arg(entries.size())});
-            parent->setFlags(Qt::ItemIsEnabled);
+            parent->setFlags(Qt::ItemIsEnabled | Qt::ItemIsDropEnabled);
             parent->setData(0, Qt::UserRole + 1, QString::fromStdString(group));
         }
         for (const Entry& entry : entries) {
@@ -600,6 +608,8 @@ void LibraryEditor::refreshList() {
             auto* item = parent ? new QTreeWidgetItem(parent) : new QTreeWidgetItem(m_tree);
             item->setText(0, QString::fromStdString(entry.name));
             item->setData(0, Qt::UserRole, QString::fromStdString(entry.name));
+            // Only where the list is by category does dragging a part mean anything.
+            item->setFlags(m_grouping == Grouping::Category ? (Qt::ItemIsEnabled | Qt::ItemIsSelectable | Qt::ItemIsDragEnabled) : (Qt::ItemIsEnabled | Qt::ItemIsSelectable));
             if (entry.own) {
                 item->setFont(0, bold);  // the user's own parts stand out
             }
@@ -1419,6 +1429,86 @@ bool LibraryEditor::save(QString* error) {
     emit saved(QString::fromStdString(name));
     m_session.notify();
     return true;
+}
+
+bool LibraryEditor::moveToCategory(const QString& name, const QString& category, QString* error) {
+    const std::string key = name.toStdString(), where = category.trimmed().toStdString();
+    const auto fail = [&](const QString& message) {
+        if (error) *error = message;
+        return false;
+    };
+    if (where.empty()) return fail(tr("A category needs a name."));
+    if (m_kind == Kind::Footprint) {
+        const auto found = m_session.library.find(key);
+        if (found == m_session.library.end()) return fail(tr("Not found: %1").arg(name));
+        if (ctrlboard::core::footprintCategory(found->second) == where) return true;
+        found->second.fields["category"] = where;
+        m_session.ownFootprints.insert(key);
+        if (m_footprint.name == key) m_footprint.fields["category"] = where;
+    } else {
+        const auto found = m_session.symbols.find(key);
+        if (found == m_session.symbols.end()) return fail(tr("Not found: %1").arg(name));
+        if (ctrlboard::core::symbolCategory(found->second) == where) return true;
+        found->second.fields["category"] = where;
+        m_session.ownSymbols.insert(key);
+        if (m_symbol.name == key) m_symbol.fields["category"] = where;
+    }
+    const QString path = ownLibraryPath();
+    try {
+        QDir().mkpath(QFileInfo(path).absolutePath());
+        m_session.saveOwnLibrary(path.toStdString());
+    } catch (const std::exception& problem) {
+        return fail(QString::fromUtf8(problem.what()));
+    }
+    // The part that is open shows its new category among its fields; what else was changed in it stays.
+    if ((m_kind == Kind::Footprint ? m_footprint.name : m_symbol.name) == key) {
+        const bool changed = m_changed;
+        readTables();  // what is typed into the tables and not yet saved must not be lost
+        (m_kind == Kind::Footprint ? m_footprint.fields : m_symbol.fields)["category"] = where;
+        loadPart();
+        m_changed = changed;
+    }
+    m_state->setText(tr("%1 is now in the category %2.").arg(name, tr(where.c_str())));
+    m_listedFootprints = m_listedSymbols = 0;
+    refreshList();
+    m_session.notify();
+    return true;
+}
+
+bool LibraryEditor::dropOn(QTreeWidgetItem* dragged, QTreeWidgetItem* over) {
+    if (m_grouping != Grouping::Category || !dragged || !over || !dragged->parent()) return false;
+    QTreeWidgetItem* group = over->parent() ? over->parent() : over;
+    const QString name = dragged->data(0, Qt::UserRole).toString(), category = group->data(0, Qt::UserRole + 1).toString();
+    if (name.isEmpty() || category.isEmpty() || group == dragged->parent()) return false;
+    QString problem;
+    if (!moveToCategory(name, category, &problem)) {
+        m_state->setText(problem);
+        return false;
+    }
+    return true;
+}
+
+// A part dropped on a category of the list, or on a part of it, goes into that category.
+bool LibraryEditor::eventFilter(QObject* watched, QEvent* event) {
+    if (watched != m_tree->viewport() || m_grouping != Grouping::Category) return QWidget::eventFilter(watched, event);
+    if (event->type() == QEvent::DragEnter || event->type() == QEvent::DragMove) {
+        auto* move = static_cast<QDragMoveEvent*>(event);
+        QTreeWidgetItem* over = m_tree->itemAt(move->position().toPoint());
+        const bool fits = move->source() == m_tree && over && m_tree->currentItem() && m_tree->currentItem()->parent() &&
+                          (over->parent() ? over->parent() : over) != m_tree->currentItem()->parent();
+        fits ? move->acceptProposedAction() : move->ignore();
+        return true;
+    }
+    if (event->type() == QEvent::Drop) {
+        auto* drop = static_cast<QDropEvent*>(event);
+        QTreeWidgetItem* over = m_tree->itemAt(drop->position().toPoint());
+        QTreeWidgetItem* dragged = m_tree->currentItem();
+        if (drop->source() == m_tree) dropOn(dragged, over);
+        drop->setDropAction(Qt::IgnoreAction);  // the list is filled anew; the view must not move rows itself
+        drop->accept();
+        return true;
+    }
+    return QWidget::eventFilter(watched, event);
 }
 
 bool LibraryEditor::removeOwn(const QString& name) {

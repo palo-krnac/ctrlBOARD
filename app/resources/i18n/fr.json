@@ -887,5 +887,10 @@
  "The board has no enclosure. Insert one first (3D > Insert Enclosure).": "La carte n'a pas de boîtier. Insérez-en un d'abord (3D > Insérer un boîtier).",
  "Select the part the opening is for: a connector, a switch, a display.": "Sélectionnez le composant auquel l'ouverture est destinée : un connecteur, un interrupteur, un afficheur.",
  "Openings cut: %1.": "Ouvertures découpées : %1.",
- "No 3D model, so no opening: %1.": "Pas de modèle 3D, donc pas d'ouverture : %1."
+ "No 3D model, so no opening: %1.": "Pas de modèle 3D, donc pas d'ouverture : %1.",
+ "Stands on its place": "Posé sur sa place",
+ "Hangs under its place": "Suspendu sous sa place",
+ "Up and down": "Haut et bas",
+ "A category needs a name.": "Une catégorie a besoin d'un nom.",
+ "%1 is now in the category %2.": "%1 est maintenant dans la catégorie %2."
 }
