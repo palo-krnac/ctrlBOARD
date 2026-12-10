@@ -918,6 +918,8 @@ std::string writeBoard(const Board& board) {
                 out["local"] = point(e.local);
             } else if (e.outline >= 0) {
                 out["outline"] = e.outline;
+                if (e.cutout >= 0) out["cutout"] = e.cutout;
+                if (e.corners > 0) out["corners"] = e.corners;
             }
             return out;
         };
@@ -1131,7 +1133,11 @@ Board readBoard(const std::string& text) {
                 out.at = toPoint(e.at("at"));
                 out.footprint = e.value("footprint", std::string());
                 if (!out.footprint.empty()) out.local = toPoint(e.at("local"));
-                else out.outline = e.value("outline", -1);
+                else {
+                    out.outline = e.value("outline", -1);
+                    out.cutout = e.value("cutout", json(-1)).is_number_integer() ? e.value("cutout", -1) : -1;
+                    out.corners = e.value("corners", json(0)).is_number_integer() ? e.value("corners", 0) : 0;
+                }
                 return out;
             };
             LayerDimension dimension;
