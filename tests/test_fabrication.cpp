@@ -581,3 +581,22 @@ TEST_CASE("The manufacturing files read back show what was written") {
     CHECK(other.flashes[0].kind == io::GerberImage::Flash::Kind::Obround);
     CHECK(other.flashes[0].height == fromMm(1.016));
 }
+
+TEST_CASE("The layer build goes with the fabrication files when the board has one of its own") {
+    Board board;
+    board.copperLayers = 4;
+    board.setRectangularOutline(fromMm(30), fromMm(20));
+    // The usual build is an assumption of the program: nothing is asked of the maker.
+    REQUIRE(io::fabricationFiles(board, "b").count("b-stackup.txt") == 0);
+    std::vector<Board::StackLayer> own = defaultStackup(4, fromMm(1.6));
+    own[1] = {false, "2116", fromMm(0.11), 4.2};
+    setStackup(board, own);
+    const std::map<std::string, std::string> files = io::fabricationFiles(board, "b");
+    REQUIRE(files.count("b-stackup.txt") == 1);
+    const std::string& text = files.at("b-stackup.txt");
+    REQUIRE(text.find("Thickness of the board: 1.51 mm") != std::string::npos);
+    REQUIRE(text.find("copper      0.035 mm  F.Cu\n") != std::string::npos);
+    REQUIRE(text.find("dielectric  0.11 mm  er 4.2  2116\n") != std::string::npos);
+    REQUIRE(text.find("copper      0.035 mm  B.Cu\n") != std::string::npos);
+    REQUIRE(std::count(text.begin(), text.end(), '\n') == 3 + 7);
+}
