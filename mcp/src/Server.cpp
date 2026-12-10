@@ -2679,20 +2679,29 @@ struct Server::Impl {
             }});
 
         add("sch_draw", {"Draw on the sheet something that is no part of the circuit: a line, a frame around a block, a circle.",
-            {{"kind", {{"type", "string"}, {"enum", {"line", "rect", "circle", "arc"}}}},
+            {{"kind", {{"type", "string"}, {"enum", {"line", "rect", "circle", "arc", "polygon"}}}},
              {"bow", num("arc: the height of the bow over the line from the start to the end in mm, positive to the left of that way")},
+             {"points", {{"type", "array"}, {"description", "polygon: its corners [[x, y], ...] in mm, three at least; x1 and y1 are not needed"}}},
              {"stroke", {{"type", "string"}, {"enum", {"dashed", "solid", "dotted"}}, {"description", "How the line is drawn. Default dashed."}}},
              {"colour", str("Colour of the line as #rrggbb. Leave out for the colour of the notes.")},
              {"width", num("Width of the line in mm. Default 0.2.")},
-             {"filled", boolean("rect, circle: filled lightly. Default false.")},
+             {"filled", boolean("rect, circle, polygon: filled lightly. Default false.")},
              {"x1", num("X of the start, of one corner or of the middle of the circle, in mm")}, {"y1", num("Y of it")},
              {"x2", num("X of the end or of the opposite corner (line, rect)")}, {"y2", num("Y of it")},
              {"radius", num("Radius of the circle in mm")}},
-            {"kind", "x1", "y1"}, true, [this](const json& args) {
+            {"kind"}, true, [this](const json& args) {
                 const std::string kind = text(args, "kind");
                 SymbolGraphic drawing;
-                drawing.a = schPoint(number(args, "x1"), number(args, "y1"));
-                if (kind == "circle") {
+                if (kind != "polygon") drawing.a = schPoint(number(args, "x1"), number(args, "y1"));
+                if (kind == "polygon") {
+                    drawing.kind = SymbolGraphic::Kind::Polygon;
+                    if (!args.contains("points") || !args["points"].is_array() || args["points"].size() < 3) throw ToolError("A polygon needs 'points' with at least three corners");
+                    for (const json& p : args["points"]) {
+                        if (!p.is_array() || p.size() != 2 || !p[0].is_number() || !p[1].is_number()) throw ToolError("Every corner must be [x, y]");
+                        drawing.points.push_back(schPoint(p[0].get<double>(), p[1].get<double>()));
+                    }
+                    drawing.a = drawing.points.front();
+                } else if (kind == "circle") {
                     drawing.kind = SymbolGraphic::Kind::Circle;
                     drawing.radius = length(args, "radius");
                     if (drawing.radius <= 0) throw ParamError("'radius' must be more than 0");
@@ -2706,13 +2715,13 @@ struct Server::Impl {
                     drawing.radius = fromMm(number(args, "bow"));
                     if (drawing.a == drawing.b || drawing.radius == 0) throw ToolError("An arc needs two different ends and a bow other than 0");
                 } else {
-                    throw ParamError("'kind' must be line, rect, circle or arc");
+                    throw ParamError("'kind' must be line, rect, circle, arc or polygon");
                 }
                 const std::string stroke = text(args, "stroke", "dashed");
                 if (stroke != "dashed" && stroke != "solid" && stroke != "dotted") throw ParamError("'stroke' must be dashed, solid or dotted");
                 drawing.stroke = stroke == "solid" ? SymbolGraphic::Stroke::Solid : stroke == "dotted" ? SymbolGraphic::Stroke::Dotted : SymbolGraphic::Stroke::Default;
                 if (args.contains("width")) drawing.width = fromMm(number(args, "width"));
-                drawing.filled = args.value("filled", false) && (kind == "rect" || kind == "circle");
+                drawing.filled = args.value("filled", false) && (kind == "rect" || kind == "circle" || kind == "polygon");
                 if (args.contains("colour")) {
                     drawing.colour = text(args, "colour");
                     const bool hex = drawing.colour.size() == 7 && drawing.colour[0] == '#' && drawing.colour.find_first_not_of("0123456789abcdefABCDEF", 1) == std::string::npos;

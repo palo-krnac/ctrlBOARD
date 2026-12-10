@@ -9,6 +9,7 @@
     <file alias="sch-busentry.svg">icons/sch-busentry.svg</file>
     <file alias="sch-circle.svg">icons/sch-circle.svg</file>
     <file alias="sch-arc.svg">icons/sch-arc.svg</file>
+    <file alias="sch-polygon.svg">icons/sch-polygon.svg</file>
     <file alias="sch-rect.svg">icons/sch-rect.svg</file>
     <file alias="printer.svg">icons/printer.svg</file>
     <file alias="arrow-back-up.svg">icons/arrow-back-up.svg</file>

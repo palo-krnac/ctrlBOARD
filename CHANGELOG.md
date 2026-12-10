@@ -4,6 +4,11 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ## Nevydané
 
+- Mnohouholník ako kresba na liste schémy a v značke: kreslí sa myšou (klik na každý roh), dá sa vyplniť,
+  jeho rohy sa ťahajú jednotlivo; ukladá sa do súboru, kreslí v PDF/SVG a cez MCP `sch_draw` (kind polygon).
+  Z KiCadu sa uzavretá alebo vyplnená lomená čiara značky a uzavretá čiara na liste preberie ako jeden
+  mnohouholník (doteraz ako samostatné čiary, výplň sa strácala). V editore knižnice sa dá ťahať aj roh
+  mnohouholníka puzdra (S-07, K-01).
 - Panel: do okrajových pásov sa pridajú tri značky pre kamery osadzovacej linky (FID1–3, aj na spodnej strane,
   ak tam doska má súčiastky) a štyri technologické otvory zvoleného priemeru (PH1–4). Samotné otvory bez medi
   (montážne a technologické) už nie sú v kusovníku (V-04, časť).
