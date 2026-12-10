@@ -986,6 +986,29 @@ private slots:
         drag(edge, edge + (at({corner.x + kSchematicGrid, corner.y}) - at(corner)));
         QCOMPARE(schematic.drawings[0].a, (Point{corner.x + kSchematicGrid, corner.y}));
         QCOMPARE(schematic.drawings[0].b, (Point{opposite.x + kSchematicGrid, opposite.y}));
+        // Its corner is pulled by itself: the opposite corner stays. The corner between the two drawn ones
+        // carries one coordinate of each.
+        {
+            const Point a0 = schematic.drawings[0].a, b0 = schematic.drawings[0].b;
+            const QPoint step = at({a0.x + kSchematicGrid, a0.y + kSchematicGrid}) - at(a0);  // one grid right and up
+            drag(at(b0), at(b0) + step);
+            QCOMPARE(schematic.drawings[0].a, a0);
+            QCOMPARE(schematic.drawings[0].b, (Point{b0.x + kSchematicGrid, b0.y + kSchematicGrid}));
+            const Point b1 = schematic.drawings[0].b;
+            drag(at({a0.x, b1.y}), at({a0.x, b1.y}) + step);
+            QCOMPARE(schematic.drawings[0].a, (Point{a0.x + kSchematicGrid, a0.y}));
+            QCOMPARE(schematic.drawings[0].b, (Point{b1.x, b1.y + kSchematicGrid}));
+            // One step back each, and the frame is as it was.
+            QVERIFY(session.undo());
+            QVERIFY(session.undo());
+            QCOMPARE(schematic.drawings[0].a, a0);
+            QCOMPARE(schematic.drawings[0].b, b0);
+            // Taken by its line again, the whole frame moves.
+            QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at({a0.x + 4 * kSchematicGrid, a0.y}));
+            drag(at({a0.x + 4 * kSchematicGrid, a0.y}), at({a0.x + 4 * kSchematicGrid, a0.y}) + step);
+            QCOMPARE(schematic.drawings[0].a, (Point{a0.x + kSchematicGrid, a0.y + kSchematicGrid}));
+            QCOMPARE(schematic.drawings[0].b, (Point{b0.x + kSchematicGrid, b0.y + kSchematicGrid}));
+        }
         view.copySelected();
         view.paste();
         QCOMPARE(schematic.drawings.size(), std::size_t{2});
