@@ -31,7 +31,7 @@ Stav k 9. 12. 2026.
 | Značka | Veľ. | Čo treba |
 | --- | --- | --- |
 | D-01 | M | Plôška mnohouholník: rohy sa píšu v tabuľke editora knižnice, myšou sa ťahať nedajú; vlastný tvar z KiCadu zložený z viacerých prvkov sa prevezme ako jeho najväčší mnohouholník; vydutá plôška sa v 3D vyplní nepresne. |
-| D-05 | M | Kresby a texty dosky: myšou ide čiara, rám, kruh, kóta, oblúk (jeden prvok s koncami a polomerom) a mnohouholník, hrúbka čiary sa volí pred kreslením. Zostáva: písmo iné než čiarové; oblúk sa do Gerberu a DXF píše ako krátke úsečky (nie G02/G03 a ARC) a oblúky nakreslené v starších súboroch ostávajú skupinou čiar. |
+| D-05 | M | Kresby a texty dosky: myšou ide čiara, rám, kruh, kóta, oblúk (jeden prvok s koncami a polomerom) a mnohouholník, hrúbka čiary sa volí pred kreslením. Zostáva: písmo iné než čiarové; oblúky nakreslené v starších súboroch ostávajú skupinou čiar. |
 | D-06 | M | Kontrola textov púzdier cez plôšky (`silk_text_over_pad`) je predvolene vypnutá; texty sa dajú odsunúť príkazom (Doska → Odsunúť texty z plôšok, MCP `silk_tidy`), ale navzájom sa texty rôznych súčiastok nekontrolujú. |
 | D-09 | V | Skladba vrstiev (stackup), slepé, vnorené a mikro prekovy; prekov má jeden rozmer z pravidiel. |
 | D-10 | S | Oblasti s vlastnými pravidlami: autorouter a rozliata meď dodržia širší odstup oblasti, užší nevyužijú; vlastné pravidlá textom. |
