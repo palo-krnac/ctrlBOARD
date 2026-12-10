@@ -4,6 +4,8 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ## Nevydané
 
+- Kresby na liste schémy (čiara, rám, oblúk, mnohouholník) sa dajú otočiť o štvrť otáčky a zrkadliť tými istými
+  príkazmi ako súčiastky; ostávajú na mriežke a štyri otočenia ich vrátia presne (S-07).
 - Mnohouholník ako kresba na liste schémy a v značke: kreslí sa myšou (klik na každý roh), dá sa vyplniť,
   jeho rohy sa ťahajú jednotlivo; ukladá sa do súboru, kreslí v PDF/SVG a cez MCP `sch_draw` (kind polygon).
   Z KiCadu sa uzavretá alebo vyplnená lomená čiara značky a uzavretá čiara na liste preberie ako jeden
