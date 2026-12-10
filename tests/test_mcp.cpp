@@ -1033,3 +1033,27 @@ TEST_CASE("A part of several units is defined and placed through the server") {
     const json bad = rpc(server, "tools/call", {{"name", "symbol_define"}, {"arguments", {{"name", "BAD"}, {"pins", {{{"number", "1"}, {"unit", 1}}, {{"number", "2"}, {"unit", 3}}}}}}});
     CHECK((bad.contains("error") || bad["result"].value("isError", false)));
 }
+
+TEST_CASE("The outline of the board comes from a DXF drawing through the server") {
+    Server server;
+    call(server, "board_new", {{"name", "t"}, {"width", 20}, {"height", 20}});
+    const auto file = std::filesystem::temp_directory_path() / "ctrlboard-outline-test.dxf";
+    {
+        std::ofstream out(file);
+        // An L-shaped board of lines in millimetres with a round hole, and a note on another layer.
+        const double xs[] = {0, 40, 40, 20, 20, 0}, ys[] = {0, 0, 10, 10, 30, 30};
+        out << "0\nSECTION\n2\nENTITIES\n";
+        for (int i = 0; i < 6; ++i) {
+            out << "0\nLINE\n8\nBOARD\n10\n" << xs[i] << "\n20\n" << ys[i] << "\n11\n" << xs[(i + 1) % 6] << "\n21\n" << ys[(i + 1) % 6] << "\n";
+        }
+        out << "0\nCIRCLE\n8\nBOARD\n10\n10\n20\n20\n40\n2\n0\nLINE\n8\nNOTE\n10\n50\n20\n0\n11\n60\n21\n0\n0\nENDSEC\n0\nEOF\n";
+    }
+    const json taken = call(server, "import_dxf", {{"path", file.string()}, {"layer", "BOARD"}});
+    CHECK(taken["corners"] == 6);
+    CHECK(taken["cutouts"] == 1);
+    CHECK(taken["open_pieces"] == 0);
+    CHECK(taken["layers"].size() == 2);
+    // A layer without a closed shape is refused and the board keeps its outline.
+    CHECK(callExpectingToolError(server, "import_dxf", {{"path", file.string()}, {"layer", "NOTE"}}).find("no closed shape") != std::string::npos);
+    std::filesystem::remove(file);
+}

@@ -868,5 +868,12 @@
  "Copper plated in the hole": "Cobre depositado en el taladro",
  "Thickness of the board": "Espesor de la placa",
  "Current to carry": "Corriente a llevar",
- "One via carries %1 A and has %2 mΩ\nFor %3 A: %4 vias side by side\nAn estimate by IPC-2221 for the plated wall alone; pads and planes around cool a via.": "Una vía lleva %1 A y tiene %2 mΩ\nPara %3 A: %4 vías una junto a otra\nUna estimación según IPC-2221 solo para la pared metalizada; los pads y planos de alrededor enfrían la vía."
+ "One via carries %1 A and has %2 mΩ\nFor %3 A: %4 vias side by side\nAn estimate by IPC-2221 for the plated wall alone; pads and planes around cool a via.": "Una vía lleva %1 A y tiene %2 mΩ\nPara %3 A: %4 vías una junto a otra\nUna estimación según IPC-2221 solo para la pared metalizada; los pads y planos de alrededor enfrían la vía.",
+ "Import Outline from DXF...": "Importar contorno desde DXF...",
+ "Import Outline from DXF": "Importar contorno desde DXF",
+ "Layer with the outline of the board:": "Capa con el contorno de la placa:",
+ "Outline of %1 corners and %2 cut-outs taken from the drawing.": "Contorno de %1 esquinas y %2 recortes tomado del dibujo.",
+ "Left out: %1 pieces that close no shape, %2 things that are not read (splines, texts, blocks).": "Omitido: %1 piezas que no cierran ninguna forma, %2 elementos que no se leen (splines, textos, bloques).",
+ "Assembly variant shown in the schematic, on the board and in 3D": "Variante de montaje mostrada en el esquema, en la placa y en 3D",
+ "No variant": "Sin variante"
 }
