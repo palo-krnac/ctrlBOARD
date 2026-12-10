@@ -909,5 +909,6 @@
  "The signals %1 have no name of the set.": "Sygnały %1 nie mają nazwy grupy.",
  "%1 cannot name a set: no spaces and none of { } [ ].": "%1 nie może być nazwą grupy: bez spacji i bez znaków { } [ ].",
  "The set %1 has no signals.": "Grupa %1 nie ma sygnałów.",
- "The set %1 is there twice.": "Grupa %1 występuje dwa razy."
+ "The set %1 is there twice.": "Grupa %1 występuje dwa razy.",
+ "Two texts on the silkscreen are printed over each other": "Dwa teksty na opisie są nadrukowane jeden na drugim"
 }
