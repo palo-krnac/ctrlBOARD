@@ -225,6 +225,40 @@ std::vector<Box3> partBoxes(const MechPart& part) {
     return boxes;
 }
 
+bool openingFor(const Board& board, const MechPart& enclosure, const Footprint& footprint, Coord spare, MechPart::Opening& opening) {
+    Box3 body;
+    if (enclosure.kind != MechPart::Kind::Box || enclosure.wall <= 0 || !bodyBox(board, footprint, body)) {
+        return false;
+    }
+    // The body in the frame of the enclosure: its middle at the origin, its walls along the axes.
+    double x0 = 0, x1 = 0, y0 = 0, y1 = 0;
+    bool any = false;
+    for (int corner = 0; corner < 4; ++corner) {
+        const Vec3 own = turned({(corner & 1) ? body.half.x : -body.half.x, (corner & 2) ? body.half.y : -body.half.y, 0}, body.rotation);
+        const Vec3 world{body.centre.x + own.x - toMm(enclosure.position.x), body.centre.y + own.y - toMm(enclosure.position.y), 0};
+        const Vec3 local = turned(world, -enclosure.rotation);
+        if (!any) {
+            x0 = x1 = local.x;
+            y0 = y1 = local.y;
+            any = true;
+        }
+        x0 = std::min(x0, local.x), x1 = std::max(x1, local.x), y0 = std::min(y0, local.y), y1 = std::max(y1, local.y);
+    }
+    const double z0 = body.centre.z - body.half.z - toMm(enclosure.z), z1 = body.centre.z + body.half.z - toMm(enclosure.z);
+    const double innerX = toMm(enclosure.sizeX) / 2 - toMm(enclosure.wall), innerY = toMm(enclosure.sizeY) / 2 - toMm(enclosure.wall);
+    // How far the body is from the inside of each wall; a connector that reaches through a wall is less than nothing away.
+    const double toLeft = x0 + innerX, toRight = innerX - x1, toNear = y0 + innerY, toFar = innerY - y1;
+    const double nearest = std::min({toLeft, toRight, toNear, toFar});
+    const double room = toMm(spare);
+    const bool alongY = nearest == toLeft || nearest == toRight;
+    opening.side = nearest == toLeft ? "left" : nearest == toRight ? "right" : nearest == toNear ? "near" : "far";
+    opening.along = fromMm(alongY ? (y0 + y1) / 2 : (x0 + x1) / 2);
+    opening.width = fromMm((alongY ? y1 - y0 : x1 - x0) + 2 * room);
+    opening.up = fromMm((z0 + z1) / 2);
+    opening.height = fromMm(z1 - z0 + 2 * room);
+    return true;
+}
+
 Bounds3 boxBounds(const Box3& box) {
     const double a = box.rotation * kPi / 180.0;
     const double c = std::abs(std::cos(a)), s = std::abs(std::sin(a));

@@ -37,6 +37,11 @@ std::vector<Box3> partBoxes(const MechPart& part);
 // A point of a part (in the part's own frame, mm) as a point of the board.
 Vec3 partPoint(const MechPart& part, Vec3 local);
 
+// The opening a placed component needs in an enclosure: through the wall its body is nearest to, as wide
+// and as high as the body of its 3D model with `spare` of room on every side. False when the component
+// has no 3D model (its height is not known then) or the part is no enclosure.
+bool openingFor(const Board& board, const MechPart& enclosure, const Footprint& footprint, Coord spare, MechPart::Opening& opening);
+
 Bounds3 partBounds(const MechPart& part);
 Bounds3 boardBounds(const Board& board);
 Bounds3 boxBounds(const Box3& box);

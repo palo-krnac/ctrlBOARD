@@ -725,6 +725,21 @@ TEST_CASE("An agent builds the board into an enclosure with dimensions") {
     REQUIRE(rim["value"] == -2.5);
     REQUIRE(call(server, "collisions_check")["count"] == 0);
 
+    // The opening for the header: it stands 10 mm from the right wall, which is the nearest one.
+    const json cut = call(server, "mech_opening_for", {{"name", "box"}, {"reference", "J1"}, {"room", 0.5}});
+    REQUIRE(cut["side"] == "right");
+    REQUIRE(cut["width"] == 11.2);
+    REQUIRE(cut["height"] == 9.5);
+    REQUIRE(cut["openings"] == 1);
+    REQUIRE(call(server, "mech_list")["parts"][0]["openings"] == 1);
+    for (const json& wrong : {json{{"name", "box"}, {"reference", "X9"}}, json{{"name", "box"}, {"reference", "J1"}, {"room", -1}},
+                              json{{"name", "nothing"}, {"reference", "J1"}}}) {
+        const json refused = rpc(server, "tools/call", {{"name", "mech_opening_for"}, {"arguments", wrong}});
+        REQUIRE((refused.contains("error") || refused["result"].value("isError", false)));
+    }
+    REQUIRE(call(server, "mech_list")["parts"][0]["openings"] == 1);
+    call(server, "mech_update", {{"name", "box"}, {"openings", json::array()}});
+
     // A lid on the rim runs into the header; a lower header fits.
     call(server, "mech_add", {{"name", "lid"}, {"kind", "box"}, {"x", 20}, {"y", 15}, {"z", 7}, {"size_x", 45}, {"size_y", 35}, {"size_z", 2}});
     const json hit = call(server, "collisions_check");

@@ -75,7 +75,7 @@ Stav k 9. 12. 2026.
 
 | Značka | Veľ. | Čo treba |
 | --- | --- | --- |
-| K-01 | S | Editor puzdier a značiek: čiara, obdĺžnik a kruh sa kreslia myšou a hotová kresba sa dá chytiť za čiaru a posunúť; oblúk, mnohouholník a ťahanie jednotlivých koncov a rohov myšou nejdú. |
+| K-01 | S | Editor puzdier a značiek: čiara, obdĺžnik a kruh sa kreslia myšou, hotová kresba sa dá chytiť za čiaru a posunúť a koniec čiary alebo oblúka a roh obdĺžnika značky potiahnuť samostatne. Oblúk a mnohouholník sa myšou nekreslia (zadávajú sa v tabuľke) a rohy mnohouholníka sa myšou ťahať nedajú. |
 | K-02 | M | Balík Würth Elektronik zostaviť znova: kresby puzdier, zaoblené plôšky, typy vývodov, jednotky. |
 | K-03 | M | Presun súčiastky medzi kategóriami ťahaním (kategória sa mení poľom `category`). |
 | K-04 | S | Sprievodca puzdrami: jeden rad, dva rady (aj s vynechanými miestami a nerovnakými stranami), štyri strany s plôškou pod telom a mriežka BGA. Chýbajú hotové rady rozmerov podľa noriem (IPC-7351). |
@@ -92,7 +92,7 @@ Stav k 9. 12. 2026.
 | V-03 | M | Tabuľka otočení podľa púzdra: hotové tabuľky pre JLCPCB a iných nie sú, riadky si píše používateľ. |
 | V-04 | S | Panel: je pre obdĺžnikovú dosku s drážkami V-cut (Súbor → Vytvoriť panel, MCP `board_panel`), súčiastky si v kópiách nechávajú označenie. Chýba: panel s frézovanými mostíkmi (pre dosky iného tvaru), značky a otvory v okrajových pásoch, rôzne dosky na jednom paneli; priamy formát pre vlastný softvér osadzovacieho automatu. |
 | V-07 | S | IPC-2581, ODB++. DXF export je (obrys, výrezy, otvory, kresby; Súbor → Export DXF, MCP `export_dxf`) – overený len rozborom súboru, v CAD programe ho treba otvoriť. Import obrysu z DXF je (Súbor → Importovať obrys z DXF, MCP `import_dxf`): čiary, krivky s oblúkmi, oblúky a kružnice, jednotky podľa výkresu; splajny, elipsy a bloky nečíta a so súborom zo skutočného CAD programu ho treba vyskúšať. |
-| V-08 | S | Prehliadač Gerberov je (Súbor → Prehliadač Gerberov: súbory tejto dosky alebo ľubovoľné Gerber a vŕtacie súbory); makrá clôn cudzích súborov nevie, meranie v ňom chýba. Kalkulačky: chýba koplanárne vedenie a prevzatie hrúbky medi zo zloženia dosky (prekov si berie vrták a hrúbku dosky z dosky). |
+| V-08 | S | Prehliadač Gerberov je (Súbor → Prehliadač Gerberov: súbory tejto dosky alebo ľubovoľné Gerber a vŕtacie súbory); makrá clôn cudzích súborov nevie. Meria sa v ňom dvoma klikmi (chytá sa na stredy plôšok, otvory a konce čiar), na hranu plôšky sa nechytá. Kalkulačky: chýba koplanárne vedenie a prevzatie hrúbky medi zo zloženia dosky (prekov si berie vrták a hrúbku dosky z dosky). |
 
 ## 3D
 
@@ -101,7 +101,7 @@ Stav k 9. 12. 2026.
 | T-02 | M | Samostatné 3D okno: skratky príkazov (otočiť, prevrátiť, zmazať, zamknúť, zoskupiť, zobraziť všetko, vlastnosti) pracujú s výberom v ňom – overené testom s nasimulovaným prepnutím okien, na Windows treba vyskúšať naozaj. Nástroje (spoj, kreslenie) v 3D okne nie sú. |
 | T-03 | S | Export do STEP je (Súbor → Export STEP, MCP `export_step`): doska s výrezmi a otvormi ako teleso, súčiastky ako kvádre podľa rozmerov ich modelov, krabička. Zostáva: skutočné tvary súčiastok namiesto kvádrov (modely v knižnici sú siete trojuholníkov, nie STEP), meď a potlač; obrys dosky a montážne otvory z ctrl3D. |
 | T-04 | S | Kóty, ktoré držia hodnotu aj pri ďalších zmenách; kóty k plôškam, otvorom a hranám modelu. |
-| T-05 | S | Krabička: veko a obdĺžnikové otvory v stenách a vo veku (okno vlastností krabičky – kláves E – aj MCP). Zostáva: okrúhle otvory a otvor podľa konektora na doske jedným klikom. |
+| T-05 | S | Krabička: veko a obdĺžnikové otvory v stenách a vo veku (okno vlastností krabičky – kláves E – aj MCP). Otvor pre vybranú súčiastku (konektor, spínač) sa vyreže jedným príkazom do najbližšej steny podľa tela jej 3D modelu (3D → Otvor v krabičke pre vybranú súčiastku, MCP `mech_opening_for`). Zostáva: okrúhle otvory; otvor sa berie podľa kvádra okolo modelu, nie podľa jeho skutočného tvaru, a pri viacerých krabičkách sa berie prvá. |
 | T-06 | S | Kontrola kolízií: doska sa berie skutočným obrysom a výrezmi; súčiastky a diely sú stále kvádre okolo modelu (presný tvar siete trojuholníkov len pri vložených modeloch). |
 | T-07 | V | Plátno a 3D kreslené grafickou kartou (teraz procesor; veľké dosky a modely budú pomalé). |
 

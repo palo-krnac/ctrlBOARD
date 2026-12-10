@@ -38,6 +38,7 @@
 #include <QDockWidget>
 #include <QFile>
 #include <QCryptographicHash>
+#include <QStatusBar>
 #include <QTemporaryDir>
 #include <QtTest>
 
@@ -823,6 +824,32 @@ private slots:
             QVERIFY(std::abs(toMm(editor.footprint().graphics.back().a.y) - 0.25) < 0.06);
             QCOMPARE(editor.footprint().graphics.back().radius, radius);
             QCOMPARE(editor.graphicsTable()->currentRow(), editor.graphicsTable()->rowCount() - 1);
+            // A line: taken by its end only that end goes, taken by its middle the whole line.
+            canvas->setDraw(PartCanvas::Draw::Line);
+            QTest::mouseClick(canvas, Qt::LeftButton, Qt::NoModifier, canvas->toScreen({fromMm(-1.0), fromMm(4.5)}).toPoint());
+            QTest::mouseClick(canvas, Qt::LeftButton, Qt::NoModifier, canvas->toScreen({fromMm(1.0), fromMm(4.5)}).toPoint());
+            QTest::mouseClick(canvas, Qt::RightButton, Qt::NoModifier, canvas->toScreen({0, 0}).toPoint());
+            const auto pull = [&](Point fromAt, Point toAt) {
+                const QPoint p = canvas->toScreen(fromAt).toPoint(), q = canvas->toScreen(toAt).toPoint();
+                QTest::mousePress(canvas, Qt::LeftButton, Qt::NoModifier, p);
+                QTest::mouseMove(canvas, (p + q) / 2);
+                QTest::mouseMove(canvas, q);
+                QTest::mouseRelease(canvas, Qt::LeftButton, Qt::NoModifier, q);
+            };
+            const auto near = [](Coord value, double mm) { return std::abs(toMm(value) - mm) < 0.06; };
+            pull({fromMm(1.0), fromMm(4.5)}, {fromMm(1.0), fromMm(5.0)});
+            {
+                const FootprintGraphic& line = editor.footprint().graphics.back();
+                QCOMPARE(line.kind, FootprintGraphic::Kind::Line);
+                QVERIFY(near(line.a.x, -1.0) && near(line.a.y, 4.5));
+                QVERIFY(near(line.b.x, 1.0) && near(line.b.y, 5.0));
+            }
+            pull({0, fromMm(4.75)}, {fromMm(0.5), fromMm(4.75)});
+            {
+                const FootprintGraphic& line = editor.footprint().graphics.back();
+                QVERIFY(near(line.a.x, -0.5) && near(line.a.y, 4.5));
+                QVERIFY(near(line.b.x, 1.5) && near(line.b.y, 5.0));
+            }
         }
 
         // Saved, it is the user's own part and is in the user's library file.
@@ -838,6 +865,22 @@ private slots:
         editor.makeBox({{"1", "VCC", "left"}, {"2", "IN", "left"}, {"3", "OUT", "right"}, {"4", "GND", "bottom"}});
         QCOMPARE(editor.symbol().pins.size(), std::size_t{4});
         QVERIFY(!editor.symbol().graphics.empty());
+        // A corner of the box is pulled by itself: the opposite corner stays, the pulled one lands on the grid.
+        {
+            canvas->fit();
+            std::size_t boxAt = 0;
+            while (boxAt < editor.symbol().graphics.size() && editor.symbol().graphics[boxAt].kind != SymbolGraphic::Kind::Rect) ++boxAt;
+            QVERIFY(boxAt < editor.symbol().graphics.size());
+            const SymbolGraphic before = editor.symbol().graphics[boxAt];
+            const Point target{before.b.x + kSchematicGrid, before.b.y + kSchematicGrid};
+            const QPoint p = canvas->toScreen(before.b).toPoint(), q = canvas->toScreen(target).toPoint();
+            QTest::mousePress(canvas, Qt::LeftButton, Qt::NoModifier, p);
+            QTest::mouseMove(canvas, (p + q) / 2);
+            QTest::mouseMove(canvas, q);
+            QTest::mouseRelease(canvas, Qt::LeftButton, Qt::NoModifier, q);
+            QCOMPARE(editor.symbol().graphics[boxAt].a, before.a);
+            QCOMPARE(editor.symbol().graphics[boxAt].b, target);
+        }
         editor.addGraphic(SymbolGraphic::Kind::Circle);
         QVERIFY(editor.save());
         QVERIFY(session.ownSymbols.count("MY_CHIP"));
@@ -2566,6 +2609,51 @@ private slots:
         }
         QVERIFY(drawn > 200);
         if (qEnvironmentVariableIsSet("CTRLBOARD_SAVE_PICTURES")) picture.save(qEnvironmentVariable("CTRLBOARD_SAVE_PICTURES") + QStringLiteral("/gerber-viewer.png"));
+        // Measuring: two clicks near two pads land on their middles and give the length between them.
+        {
+            GerberCanvas* canvas = viewer.canvas();
+            std::vector<Point> pads;
+            for (const GerberCanvas::Layer& layer : canvas->layers()) {
+                for (const auto& flash : layer.image.flashes) {
+                    if (std::find(pads.begin(), pads.end(), flash.at) == pads.end()) pads.push_back(flash.at);
+                }
+            }
+            QVERIFY(pads.size() >= 2);
+            // The two that lie farthest apart, so that nothing else is nearer to the clicks.
+            Point first = pads[0], second = pads[1];
+            double farthest = 0;
+            for (const Point& a : pads) {
+                for (const Point& b : pads) {
+                    const double far = std::hypot(static_cast<double>(a.x - b.x), static_cast<double>(a.y - b.y));
+                    if (far > farthest) farthest = far, first = a, second = b;
+                }
+            }
+            auto* measure = viewer.findChild<QPushButton*>("measure");
+            auto* length = viewer.findChild<QLabel*>("length");
+            QVERIFY(measure && length);
+            measure->setChecked(true);
+            QVERIFY(canvas->measuring());
+            QVERIFY(!length->text().isEmpty());
+            QTest::mouseClick(canvas, Qt::LeftButton, Qt::NoModifier, canvas->toScreen(first).toPoint() + QPoint(3, -2));
+            QCOMPARE(canvas->measurePoints(), 1);
+            QCOMPARE(canvas->measuredMm(), 0.0);
+            QTest::mouseClick(canvas, Qt::LeftButton, Qt::NoModifier, canvas->toScreen(second).toPoint() + QPoint(-2, 3));
+            QCOMPARE(canvas->measurePoints(), 2);
+            QVERIFY(std::abs(canvas->measuredMm() - farthest / 1e6) < 1e-6);
+            QVERIFY(length->text().contains(QString::number(farthest / 1e6, 'f', 3)));
+            // Dragging the picture is no click; Esc starts anew; switched off, nothing is measured.
+            QTest::mousePress(canvas, Qt::LeftButton, Qt::NoModifier, QPoint(50, 50));
+            QTest::mouseMove(canvas, QPoint(90, 70));
+            QTest::mouseRelease(canvas, Qt::LeftButton, Qt::NoModifier, QPoint(90, 70));
+            QCOMPARE(canvas->measurePoints(), 2);
+            QTest::keyClick(canvas, Qt::Key_Escape);
+            QCOMPARE(canvas->measurePoints(), 0);
+            measure->setChecked(false);
+            QTest::mouseClick(canvas, Qt::LeftButton, Qt::NoModifier, QPoint(60, 60));
+            QCOMPARE(canvas->measurePoints(), 0);
+            QVERIFY(length->text().isEmpty());
+            canvas->fit();
+        }
         // A hidden file is not drawn: with all hidden the picture is empty.
         auto* list = viewer.findChild<QListWidget*>("layers");
         for (int row = 0; row < list->count(); ++row) list->item(row)->setCheckState(Qt::Unchecked);
@@ -2719,6 +2807,47 @@ private slots:
         });
         properties->trigger();
         QCOMPARE(top.boxes[0].pins.size(), std::size_t{2});
+    }
+
+    void anOpeningForTheSelectedPartIsCutIntoTheEnclosure() {
+        MainWindow window;
+        Board board = sample();
+        // A body of 4 x 3 x 2 mm for the first part; the others have no 3D model.
+        Mesh3 mesh;
+        const float c[8][3] = {{-2, -1.5f, 0}, {2, -1.5f, 0}, {2, 1.5f, 0}, {-2, 1.5f, 0}, {-2, -1.5f, 2}, {2, -1.5f, 2}, {2, 1.5f, 2}, {-2, 1.5f, 2}};
+        const int faces[12][3] = {{0, 1, 2}, {0, 2, 3}, {4, 5, 6}, {4, 6, 7}, {0, 1, 5}, {0, 5, 4}, {1, 2, 6}, {1, 6, 5}, {2, 3, 7}, {2, 7, 6}, {3, 0, 4}, {3, 4, 7}};
+        for (const auto& face : faces) {
+            for (int corner : face) {
+                for (int k = 0; k < 3; ++k) mesh.vertices.push_back(c[corner][k]);
+            }
+            mesh.colours.push_back(0x202020);
+        }
+        board.footprints[0].model = finishMesh(std::move(mesh));
+        board.footprints[1].model.reset();
+        window.session().board = board;
+        window.session().notify();
+        QAction* cut = window.findChild<QAction*>("cmd:Opening in the Enclosure for the Selected Part");
+        QVERIFY(cut);
+        auto* view = window.findChild<BoardView*>();
+        view->select({BoardView::Selection::Kind::Footprint, 0});
+        // No enclosure yet: nothing happens.
+        cut->trigger();
+        QVERIFY(window.session().board.parts.empty());
+        window.session().board.parts.push_back(makeEnclosure(window.session().board, "box", fromMm(0.5), fromMm(2), fromMm(20), fromMm(3)));
+        window.session().notify();
+        view->select({BoardView::Selection::Kind::Footprint, 0});
+        cut->trigger();
+        const MechPart& box = window.session().board.parts[0];
+        QCOMPARE(box.openings.size(), std::size_t{1});
+        QCOMPARE(box.openings[0].height, fromMm(2.6));
+        QVERIFY(box.openings[0].width == fromMm(4.6) || box.openings[0].width == fromMm(3.6));
+        // A part without a 3D model gets no opening and is named; one step back takes the opening away.
+        view->select({BoardView::Selection::Kind::Footprint, 1});
+        cut->trigger();
+        QCOMPARE(window.session().board.parts[0].openings.size(), std::size_t{1});
+        QVERIFY(window.statusBar()->currentMessage().contains(QString::fromStdString(window.session().board.footprints[1].reference)));
+        QVERIFY(window.session().undo());
+        QVERIFY(window.session().board.parts[0].openings.empty());
     }
 
     void assemblyVariantsAreEditedInTheirWindow() {
