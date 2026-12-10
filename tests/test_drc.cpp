@@ -352,6 +352,59 @@ TEST_CASE("The reference of a part printed over a pad is found when the rules as
     REQUIRE(count(drc::check(board), "silk_text_over_pad") == 1);
 }
 
+TEST_CASE("Texts of different parts printed over each other are reported when the rules ask for it") {
+    Board board;
+    board.setRectangularOutline(fromMm(40), fromMm(20));
+    const auto named = [](const char* reference, double x, double y) {
+        Footprint part = test::chip(reference, x, y);
+        FootprintGraphic name;
+        name.kind = FootprintGraphic::Kind::Text;
+        name.layer = DrawLayer::Silkscreen;
+        name.text = "${REFERENCE}";
+        name.a = {0, fromMm(2)};  // above the part
+        name.size = fromMm(1);
+        name.width = fromMm(0.15);
+        part.graphics.push_back(name);
+        return part;
+    };
+    // R1 and R2 stand side by side, their names 0.5 mm apart in X: the letters cross.
+    board.footprints = {named("R1", 10, 10), named("R2", 10.5, 10), named("R3", 30, 10)};
+    REQUIRE(count(drc::check(board), "silk_text_overlap") == 0);  // not asked
+    board.rules.severity["silk_text_overlap"] = Severity::Warning;
+    const drc::Report found = drc::check(board);
+    REQUIRE(count(found, "silk_text_overlap") == 1);
+    for (const drc::Violation& violation : found.violations) {
+        if (violation.type != "silk_text_overlap") continue;
+        REQUIRE(violation.message.find("R1") != std::string::npos);
+        REQUIRE(violation.message.find("R2") != std::string::npos);
+        REQUIRE(std::abs(toMm(violation.at.x) - 10.25) < 1.5);
+        REQUIRE(std::abs(toMm(violation.at.y) - 12.0) < 1.0);
+    }
+    // Far enough apart there is nothing.
+    board.footprints[1].position.x = fromMm(16);
+    REQUIRE(count(drc::check(board), "silk_text_overlap") == 0);
+    // On the other side of the board it is another print.
+    board.footprints[1].position.x = fromMm(10.5);
+    board.footprints[1].side = Side::Back;
+    REQUIRE(count(drc::check(board), "silk_text_overlap") == 0);
+    board.footprints[1].side = Side::Front;
+    // A text of the board across the name of R3.
+    FootprintGraphic note;
+    note.kind = FootprintGraphic::Kind::Text;
+    note.layer = DrawLayer::Silkscreen;
+    note.text = "LOGO";
+    note.a = {fromMm(30), fromMm(12)};
+    note.size = fromMm(1);
+    note.width = fromMm(0.15);
+    board.drawings = {note};
+    const drc::Report both = drc::check(board);
+    REQUIRE(count(both, "silk_text_overlap") == 2);
+    REQUIRE(std::any_of(both.violations.begin(), both.violations.end(), [](const drc::Violation& v) { return v.type == "silk_text_overlap" && v.message.find("of the board") != std::string::npos; }));
+    // A text on the fabrication layer is not printed.
+    board.drawings[0].layer = DrawLayer::Fabrication;
+    REQUIRE(count(drc::check(board), "silk_text_overlap") == 1);
+}
+
 TEST_CASE("Parts in each other's room, silkscreen over pads and loose track ends") {
     const auto withCourtyard = [](Footprint footprint) {
         // A courtyard 3.2 x 1.6 mm around the part, and a silkscreen line above it.
@@ -479,7 +532,7 @@ TEST_CASE("Parts in each other's room, silkscreen over pads and loose track ends
     REQUIRE(count(report, "dangling_track") == 1);
     board.tracks[0].b = {fromMm(9.2), fromMm(7)};
     REQUIRE(count(drc::check(board), "dangling_track") == 0);
-    REQUIRE(drc::checkTypes().size() == 27);
+    REQUIRE(drc::checkTypes().size() == 28);
 }
 
 TEST_CASE("A pad beside a hole of its own footprint is the footprint's matter") {
