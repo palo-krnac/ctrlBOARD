@@ -38,6 +38,7 @@
 #include <QDockWidget>
 #include <QFile>
 #include <QCryptographicHash>
+#include <QStatusBar>
 #include <QTemporaryDir>
 #include <QtTest>
 
@@ -2806,6 +2807,47 @@ private slots:
         });
         properties->trigger();
         QCOMPARE(top.boxes[0].pins.size(), std::size_t{2});
+    }
+
+    void anOpeningForTheSelectedPartIsCutIntoTheEnclosure() {
+        MainWindow window;
+        Board board = sample();
+        // A body of 4 x 3 x 2 mm for the first part; the others have no 3D model.
+        Mesh3 mesh;
+        const float c[8][3] = {{-2, -1.5f, 0}, {2, -1.5f, 0}, {2, 1.5f, 0}, {-2, 1.5f, 0}, {-2, -1.5f, 2}, {2, -1.5f, 2}, {2, 1.5f, 2}, {-2, 1.5f, 2}};
+        const int faces[12][3] = {{0, 1, 2}, {0, 2, 3}, {4, 5, 6}, {4, 6, 7}, {0, 1, 5}, {0, 5, 4}, {1, 2, 6}, {1, 6, 5}, {2, 3, 7}, {2, 7, 6}, {3, 0, 4}, {3, 4, 7}};
+        for (const auto& face : faces) {
+            for (int corner : face) {
+                for (int k = 0; k < 3; ++k) mesh.vertices.push_back(c[corner][k]);
+            }
+            mesh.colours.push_back(0x202020);
+        }
+        board.footprints[0].model = finishMesh(std::move(mesh));
+        board.footprints[1].model.reset();
+        window.session().board = board;
+        window.session().notify();
+        QAction* cut = window.findChild<QAction*>("cmd:Opening in the Enclosure for the Selected Part");
+        QVERIFY(cut);
+        auto* view = window.findChild<BoardView*>();
+        view->select({BoardView::Selection::Kind::Footprint, 0});
+        // No enclosure yet: nothing happens.
+        cut->trigger();
+        QVERIFY(window.session().board.parts.empty());
+        window.session().board.parts.push_back(makeEnclosure(window.session().board, "box", fromMm(0.5), fromMm(2), fromMm(20), fromMm(3)));
+        window.session().notify();
+        view->select({BoardView::Selection::Kind::Footprint, 0});
+        cut->trigger();
+        const MechPart& box = window.session().board.parts[0];
+        QCOMPARE(box.openings.size(), std::size_t{1});
+        QCOMPARE(box.openings[0].height, fromMm(2.6));
+        QVERIFY(box.openings[0].width == fromMm(4.6) || box.openings[0].width == fromMm(3.6));
+        // A part without a 3D model gets no opening and is named; one step back takes the opening away.
+        view->select({BoardView::Selection::Kind::Footprint, 1});
+        cut->trigger();
+        QCOMPARE(window.session().board.parts[0].openings.size(), std::size_t{1});
+        QVERIFY(window.statusBar()->currentMessage().contains(QString::fromStdString(window.session().board.footprints[1].reference)));
+        QVERIFY(window.session().undo());
+        QVERIFY(window.session().board.parts[0].openings.empty());
     }
 
     void assemblyVariantsAreEditedInTheirWindow() {

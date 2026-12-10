@@ -882,5 +882,10 @@
  "Measure": "Messen",
  "Click the first point.": "Ersten Punkt anklicken.",
  "X %1  Y %2 mm. Click the second point.": "X %1  Y %2 mm. Zweiten Punkt anklicken.",
- "Length %1 mm (along X %2, along Y %3)": "Länge %1 mm (entlang X %2, entlang Y %3)"
+ "Length %1 mm (along X %2, along Y %3)": "Länge %1 mm (entlang X %2, entlang Y %3)",
+ "Opening in the Enclosure for the Selected Part": "Öffnung im Gehäuse für das gewählte Bauteil",
+ "The board has no enclosure. Insert one first (3D > Insert Enclosure).": "Die Platine hat kein Gehäuse. Zuerst eines einfügen (3D > Gehäuse einfügen).",
+ "Select the part the opening is for: a connector, a switch, a display.": "Das Bauteil wählen, für das die Öffnung ist: ein Stecker, ein Schalter, ein Display.",
+ "Openings cut: %1.": "Geschnittene Öffnungen: %1.",
+ "No 3D model, so no opening: %1.": "Kein 3D-Modell, daher keine Öffnung: %1."
 }

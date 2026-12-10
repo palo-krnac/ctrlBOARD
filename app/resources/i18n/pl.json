@@ -882,5 +882,10 @@
  "Measure": "Mierz",
  "Click the first point.": "Kliknij pierwszy punkt.",
  "X %1  Y %2 mm. Click the second point.": "X %1  Y %2 mm. Kliknij drugi punkt.",
- "Length %1 mm (along X %2, along Y %3)": "Długość %1 mm (wzdłuż X %2, wzdłuż Y %3)"
+ "Length %1 mm (along X %2, along Y %3)": "Długość %1 mm (wzdłuż X %2, wzdłuż Y %3)",
+ "Opening in the Enclosure for the Selected Part": "Otwór w obudowie dla wybranego elementu",
+ "The board has no enclosure. Insert one first (3D > Insert Enclosure).": "Płytka nie ma obudowy. Najpierw ją wstaw (3D > Wstaw obudowę).",
+ "Select the part the opening is for: a connector, a switch, a display.": "Wybierz element, dla którego ma być otwór: złącze, przełącznik, wyświetlacz.",
+ "Openings cut: %1.": "Wycięte otwory: %1.",
+ "No 3D model, so no opening: %1.": "Brak modelu 3D, więc bez otworu: %1."
 }
