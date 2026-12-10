@@ -896,5 +896,8 @@
  "Marks for the cameras in the strips (three fiducials)": "Riferimenti per le telecamere nelle strisce (tre fiducial)",
  "Tooling holes in the strips, diameter": "Fori di attrezzaggio nelle strisce, diametro",
  "Polygon (no part of the circuit)": "Poligono (non fa parte del circuito)",
- "Polygon: click each corner; a click on the first one, a double-click or Enter closes it, Backspace takes a corner back. It is no part of the circuit.": "Poligono: fare clic su ogni angolo; un clic sul primo, un doppio clic o Invio lo chiude, Backspace toglie un angolo. Non fa parte del circuito."
+ "Polygon: click each corner; a click on the first one, a double-click or Enter closes it, Backspace takes a corner back. It is no part of the circuit.": "Poligono: fare clic su ogni angolo; un clic sul primo, un doppio clic o Invio lo chiude, Backspace toglie un angolo. Non fa parte del circuito.",
+ "A polygon keeps three corners at least.": "Un poligono conserva almeno tre angoli.",
+ "Polygon: drag a corner to move it. Alt and a click on a side adds a corner, Alt and a click on a corner takes it away.": "Poligono: trascinare un angolo per spostarlo. Alt e un clic su un lato aggiunge un angolo, Alt e un clic su un angolo lo toglie.",
+ "In the picture a corner of a polygon is dragged to move it; Alt and a click on a side adds a corner, Alt and a click on a corner takes it away": "Nell'immagine un angolo di un poligono si trascina per spostarlo; Alt e un clic su un lato aggiunge un angolo, Alt e un clic su un angolo lo toglie"
 }

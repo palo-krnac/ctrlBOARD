@@ -75,7 +75,7 @@ Stav k 9. 12. 2026.
 
 | Značka | Veľ. | Čo treba |
 | --- | --- | --- |
-| K-01 | S | Editor puzdier a značiek: čiara, obdĺžnik, kruh, oblúk značky a mnohouholník (puzdra aj značky) sa kreslia myšou; kresba sa dá chytiť za čiaru a posunúť a koniec čiary alebo oblúka, roh obdĺžnika značky a roh mnohouholníka potiahnuť samostatne. Zostáva: puzdro nemá oblúk ako vlastný prvok; rohy mnohouholníka značky sa v tabuľke nepíšu (len myšou); roh sa do hotového mnohouholníka nedá pridať ani z neho odobrať. |
+| K-01 | S | Editor puzdier a značiek: čiara, obdĺžnik, kruh, oblúk značky a mnohouholník (puzdra aj značky) sa kreslia myšou; kresba sa dá chytiť za čiaru a posunúť a koniec čiary alebo oblúka, roh obdĺžnika značky a roh mnohouholníka potiahnuť samostatne. Zostáva: puzdro nemá oblúk ako vlastný prvok; rohy mnohouholníka značky sa v tabuľke nepíšu (len myšou: ťahanie, Alt+klik na stranu roh pridá, Alt+klik na roh ho odoberie). |
 | K-02 | M | Balík Würth Elektronik zostaviť znova: kresby puzdier, zaoblené plôšky, typy vývodov, jednotky. |
 | K-03 | M | Presun súčiastky medzi kategóriami ťahaním v zozname knižnice je (pustí sa na názov kategórie alebo na súčiastku v nej; pribalená súčiastka sa tým stane vlastnou kópiou). Novú kategóriu ťahaním vytvoriť nejde (píše sa do poľa `category`) a ťahanie myšou je overené len cez jeho vnútornú funkciu, nie skutočným ťahaním. |
 | K-04 | S | Sprievodca puzdrami: jeden rad, dva rady (aj s vynechanými miestami a nerovnakými stranami), štyri strany s plôškou pod telom a mriežka BGA. Chýbajú hotové rady rozmerov podľa noriem (IPC-7351). |
