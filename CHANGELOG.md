@@ -4,6 +4,11 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ## Nevydané
 
+- Zrovnanie dĺžok sietí: keď chýbajúcu dĺžku neunesie jeden úsek, meander sa rozdelí medzi viac úsekov siete
+  (od toho s najväčším miestom); buď sa dĺžka dosiahne celá, alebo sa nezmení nič. Meander si teraz drží odstup
+  aj od ostatných spojov vlastnej siete, aby sa nedotkol sám seba a neskrátil si cestu (R-05).
+- Editor knižnice: vybraný oblúk puzdra aj značky má na vrchole úchytku – potiahnutím sa mení jeho vydutie
+  (aj na druhú stranu), konce ostávajú na mieste (K-01).
 - Celá vybraná skupina sa preklápa na druhú stranu dosky ako jeden blok: zrkadlí sa okolo vybranej súčiastky,
   spoje skupiny prejdú na zrkadlovú vrstvu a prekovy idú s nimi, takže blok ostane prepojený; dve preklopenia
   vrátia všetko presne. Súčiastky vybrané jednotlivo sa preklápajú každá na mieste ako doteraz. MCP: `group_flip` (D-11).

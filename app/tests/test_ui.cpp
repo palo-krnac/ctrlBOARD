@@ -1379,6 +1379,22 @@ private slots:
                     pickedSpy.clear();
                     click(0.0, 10.0);  // the line between its ends is not the arc
                     QVERIFY(pickedSpy.isEmpty() || pickedSpy.last().at(0).toInt() != static_cast<int>(hadArcs + 1));
+                    // Taken by its top and pulled, the arc bows to the other side; its ends stay.
+                    {
+                        const FootprintGraphic was = editor.footprint().graphics[hadArcs + 1];
+                        const QPoint top = canvas->toScreen({0, fromMm(12)}).toPoint(), down = canvas->toScreen({0, fromMm(9)}).toPoint();
+                        QTest::mousePress(canvas, Qt::LeftButton, Qt::NoModifier, top);
+                        QTest::mouseMove(canvas, (top + down) / 2);
+                        QTest::mouseMove(canvas, down);
+                        QTest::mouseRelease(canvas, Qt::LeftButton, Qt::NoModifier, down);
+                        const FootprintGraphic now = editor.footprint().graphics[hadArcs + 1];
+                        QCOMPARE(now.kind, FootprintGraphic::Kind::Arc);
+                        QCOMPARE(now.a, was.a);
+                        QCOMPARE(now.b, was.b);
+                        QVERIFY((now.radius > 0) != (was.radius > 0));
+                        const Point through = ctrlboard::core::arcMiddle(now.a, now.b, now.radius);
+                        QVERIFY(near(through.x, 0.0) && near(through.y, 9.0));
+                    }
                 }
                 // A corner of the triangle drawn before is pulled by itself.
                 {

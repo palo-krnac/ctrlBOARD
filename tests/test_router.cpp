@@ -406,6 +406,73 @@ TEST_CASE("A group of nets is brought to one length") {
     CHECK(std::abs(netLength(board, a) - 44e6) < 10);
 }
 
+TEST_CASE("What one track cannot hold is folded into several tracks of the net") {
+    Board board;
+    board.setRectangularOutline(fromMm(80), fromMm(60));
+    const int a = board.addNet("LONG"), b = board.addNet("SHORT");
+    board.tracks.push_back({a, 0, {fromMm(10), fromMm(5)}, {fromMm(70), fromMm(5)}, fromMm(0.2)});  // 60 mm, the length to reach
+    // An L of two legs of 12 mm: 24 mm, 36 mm short. One leg holds about 9 bumps of 1.5 mm, some 26 mm.
+    board.tracks.push_back({b, 0, {fromMm(20), fromMm(20)}, {fromMm(32), fromMm(20)}, fromMm(0.2)});
+    board.tracks.push_back({b, 0, {fromMm(32), fromMm(20)}, {fromMm(32), fromMm(32)}, fromMm(0.2)});
+    {
+        // Alone, neither leg can take it.
+        Board alone = board;
+        REQUIRE_FALSE(route::tuneLength(alone, 1, fromMm(60), fromMm(1.5), 0, true).done);
+        REQUIRE_FALSE(route::tuneLength(alone, 2, fromMm(60), fromMm(1.5), 0, true).done);
+    }
+    const route::MatchResult matched = route::matchLengths(board, {a, b});
+    REQUIRE(matched.targetMm == 60);
+    REQUIRE(matched.tuned == 1);
+    REQUIRE(matched.failed == 0);
+    REQUIRE(matched.nets[1].done);
+    REQUIRE(matched.nets[1].bumps > 9);  // more than one leg holds
+    REQUIRE(std::abs(netLength(board, b) - 60e6) <= fromMm(0.1));
+    REQUIRE(std::abs(matched.nets[1].lengthMm - 60.0) <= 0.1);
+    requireClean(board);
+    // The meander does not touch itself: tracks of the net that do not meet end to end keep the clearance,
+    // so there is no way round a bump.
+    {
+        std::vector<Track> own;
+        for (const Track& track : board.tracks) {
+            if (track.net == b) own.push_back(track);
+        }
+        for (std::size_t i = 0; i < own.size(); ++i) {
+            for (std::size_t j = i + 1; j < own.size(); ++j) {
+                if (own[i].a == own[j].a || own[i].a == own[j].b || own[i].b == own[j].a || own[i].b == own[j].b) continue;
+                const double apart = distance(Shape::capsule(toVec(own[i].a), toVec(own[i].b), own[i].width / 2.0), Shape::capsule(toVec(own[j].a), toVec(own[j].b), own[j].width / 2.0));
+                REQUIRE(apart >= static_cast<double>(board.clearanceOf(b)) - 1);
+            }
+        }
+    }
+    // Both legs carry bumps: there are tracks of the net off the line of each.
+    bool offFirst = false, offSecond = false;
+    for (const Track& track : board.tracks) {
+        if (track.net != b) continue;
+        offFirst = offFirst || (track.a.x < fromMm(31) && track.a.y != fromMm(20));
+        offSecond = offSecond || (track.a.y > fromMm(21) && track.a.x != fromMm(32));
+    }
+    REQUIRE(offFirst);
+    REQUIRE(offSecond);
+    // The ends of the net are where they were.
+    REQUIRE(std::any_of(board.tracks.begin(), board.tracks.end(), [&](const Track& t) { return t.net == b && t.a == Point{fromMm(20), fromMm(20)}; }));
+    REQUIRE(std::any_of(board.tracks.begin(), board.tracks.end(), [&](const Track& t) { return t.net == b && t.b == Point{fromMm(32), fromMm(32)}; }));
+
+    // Too much for all of its tracks together: nothing is changed.
+    Board small;
+    small.setRectangularOutline(fromMm(80), fromMm(60));
+    const int c = small.addNet("LONG"), d = small.addNet("TINY");
+    small.tracks.push_back({c, 0, {fromMm(10), fromMm(5)}, {fromMm(70), fromMm(5)}, fromMm(0.2)});
+    small.tracks.push_back({d, 0, {fromMm(20), fromMm(20)}, {fromMm(24), fromMm(20)}, fromMm(0.2)});
+    small.tracks.push_back({d, 0, {fromMm(24), fromMm(20)}, {fromMm(24), fromMm(24)}, fromMm(0.2)});
+    const std::size_t tracks = small.tracks.size();
+    const route::MatchResult none = route::matchLengths(small, {c, d});
+    REQUIRE(none.failed == 1);
+    REQUIRE_FALSE(none.nets[1].done);
+    REQUIRE_FALSE(none.nets[1].reason.empty());
+    REQUIRE(small.tracks.size() == tracks);
+    REQUIRE(netLength(small, d) == 8e6);
+}
+
 TEST_CASE("A length group is kept with the board, checked by the rules and tuned by its name") {
     Board board;
     board.setRectangularOutline(fromMm(60), fromMm(30));
