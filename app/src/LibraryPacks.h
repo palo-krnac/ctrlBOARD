@@ -82,6 +82,7 @@ private:
     QPushButton* m_remove;
     int m_installing = -1;
     std::size_t m_file = 0;
+    int m_tries = 0;  // how often the file being fetched was asked for again
     qint64 m_done = 0;
     bool m_changed = false;
 };
