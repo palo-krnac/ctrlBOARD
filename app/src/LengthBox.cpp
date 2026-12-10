@@ -2,6 +2,8 @@
 
 #include <QLocale>
 
+#include <utility>
+
 namespace {
 QString& chosen() {
     static QString units = QStringLiteral("mm");
@@ -56,4 +58,38 @@ QValidator::State LengthBox::validate(QString& text, int&) const {
     if (!parse(text, &shown)) return QValidator::Invalid;
     const double millimetres = shown * perUnit();
     return millimetres < minimum() - 1e-9 || millimetres > maximum() + 1e-9 ? QValidator::Intermediate : QValidator::Acceptable;
+}
+
+namespace {
+double unitSize(const QString& units) { return units == QLatin1String("mil") ? 0.0254 : units == QLatin1String("in") ? 25.4 : 1.0; }
+}  // namespace
+
+QString LengthBox::tableText(double millimetres) {
+    const QString units = chosen();
+    // Places enough for a nanometre in each of the units.
+    QString text = QString::number(millimetres / unitSize(units), 'f', units == QLatin1String("mil") ? 5 : units == QLatin1String("in") ? 8 : 6);
+    while (text.contains(QLatin1Char('.')) && (text.endsWith(QLatin1Char('0')) || text.endsWith(QLatin1Char('.')))) {
+        const bool dot = text.endsWith(QLatin1Char('.'));
+        text.chop(1);
+        if (dot) break;
+    }
+    return text == QLatin1String("-0") ? QStringLiteral("0") : text;
+}
+
+double LengthBox::tableValue(QString text, bool* fine) {
+    text = text.trimmed().toLower().replace(QLatin1Char(','), QLatin1Char('.'));
+    QString units = chosen();
+    for (const auto& [ending, named] : {std::pair{QStringLiteral("mm"), QStringLiteral("mm")}, std::pair{QStringLiteral("mil"), QStringLiteral("mil")},
+                                        std::pair{QStringLiteral("in"), QStringLiteral("in")}, std::pair{QStringLiteral("\""), QStringLiteral("in")}}) {
+        if (text.endsWith(ending)) {
+            text.chop(ending.size());
+            text = text.trimmed();
+            units = named;
+            break;
+        }
+    }
+    bool number = false;
+    const double shown = text.toDouble(&number);
+    if (fine) *fine = number;
+    return number ? shown * unitSize(units) : 0.0;
 }

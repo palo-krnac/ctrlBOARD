@@ -693,7 +693,7 @@
  "Set the distance now": "Fijar la distancia ahora",
  "From": "Desde",
  "To": "Hasta",
- "Along": "A lo largo de",
+ "Along": "A lo largo",
  "A dimension always shows the real distance. Giving it a value moves\nthe thing at its To end; the board itself never moves.": "Una cota muestra siempre la distancia real. Al darle un valor se mueve\nla cosa de su extremo Hasta; la placa en sí nunca se mueve.",
  "%1, distance in mm:": "%1, distancia en mm:",
  "The board": "La placa",
@@ -914,5 +914,9 @@
  "Cursor": "Cursor",
  "Pointer Only": "Solo el puntero",
  "Small Cross": "Cruz pequeña",
- "Cross over the Whole Window": "Cruz en toda la ventana"
+ "Cross over the Whole Window": "Cruz en toda la ventana",
+ "Mask opening larger than this pad by this much; empty = as the footprint or the board says": "Cuánto mayor que este pad es la abertura de la máscara; vacío = según la huella o la placa",
+ "Paste opening smaller than this pad by this much; empty = as the footprint or the board says": "Cuánto menor que este pad es la abertura de la pasta; vacío = según la huella o la placa",
+ "Polygon pads: the corners around the middle of the pad, as x y; x y; x y": "Pads poligonales: las esquinas alrededor del centro del pad, como x y; x y; x y",
+ "Up": "Arriba"
 }

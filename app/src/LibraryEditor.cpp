@@ -99,21 +99,12 @@ QStringList pinTypes() {
             LibraryEditor::tr("Open collector"), LibraryEditor::tr("Not connected")};
 }
 
-QString mmText(Coord value) {
-    QString text = QString::number(toMm(value), 'f', 3);
-    while (text.contains('.') && (text.endsWith('0') || text.endsWith('.'))) {
-        const bool dot = text.endsWith('.');
-        text.chop(1);
-        if (dot) {
-            break;
-        }
-    }
-    return text;
-}
+// A length in a cell of a table: in the units of View -> Units.
+QString mmText(Coord value) { return LengthBox::tableText(toMm(value)); }
 
 Coord mmValue(const QTableWidget* table, int row, int column) {
     const QTableWidgetItem* item = table->item(row, column);
-    return item ? fromMm(item->text().replace(',', '.').toDouble()) : 0;
+    return item ? fromMm(LengthBox::tableValue(item->text())) : 0;
 }
 
 QString cell(const QTableWidget* table, int row, int column) {
@@ -549,6 +540,35 @@ LibraryEditor::LibraryEditor(ctrlboard::mcp::Session& session, QWidget* parent) 
     setKind(Kind::Footprint);
 }
 
+// The heads of the columns of the two tables. A column of lengths says which units its numbers are in.
+void LibraryEditor::labelColumns() {
+    const auto in = [](const QString& name) { return name + QStringLiteral(" (") + LengthBox::units() + QLatin1Char(')'); };
+    if (m_kind == Kind::Symbol) {
+        m_rows->setHorizontalHeaderLabels({tr("Number"), tr("Name"), in(QStringLiteral("X")), in(QStringLiteral("Y")), tr("Direction"), in(tr("Length")), tr("Hidden"), tr("Type"), tr("Unit")});
+        m_graphics->setHorizontalHeaderLabels({tr("Kind"), in(QStringLiteral("X1")), in(QStringLiteral("Y1")), in(QStringLiteral("X2")), in(QStringLiteral("Y2")),
+                                               in(tr("Radius / Bow")), tr("Filled"), tr("Unit")});
+    } else {
+        m_rows->setHorizontalHeaderLabels({tr("Pad"), tr("Type"), tr("Shape"), in(QStringLiteral("X")), in(QStringLiteral("Y")), in(tr("Width")), in(tr("Height")),
+                                           tr("Rotation"), in(tr("Drill")), tr("Corners %"), in(tr("Mask +")), in(tr("Paste -")), tr("No paste"), in(tr("Outline of a polygon"))});
+        m_rows->horizontalHeaderItem(10)->setToolTip(tr("Mask opening larger than this pad by this much; empty = as the footprint or the board says"));
+        m_rows->horizontalHeaderItem(11)->setToolTip(tr("Paste opening smaller than this pad by this much; empty = as the footprint or the board says"));
+        m_rows->horizontalHeaderItem(12)->setToolTip(tr("Anything written here: the pad gets no opening in the paste stencil"));
+        m_rows->horizontalHeaderItem(13)->setToolTip(tr("Polygon pads: the corners around the middle of the pad, as x y; x y; x y"));
+        m_graphics->setHorizontalHeaderLabels({tr("Layer"), tr("Kind"), in(QStringLiteral("X1")), in(QStringLiteral("Y1")), in(QStringLiteral("X2")), in(QStringLiteral("Y2")),
+                                               in(tr("Radius")), in(tr("Width")), tr("Text"), in(tr("Size"))});
+    }
+}
+
+// The units of View -> Units have changed: the tables show the same part in the new ones.
+void LibraryEditor::unitsChanged() {
+    const bool loading = m_loading;
+    m_loading = true;
+    labelColumns();
+    m_loading = loading;
+    fillRows();
+    fillGraphics();
+}
+
 void LibraryEditor::setKind(Kind kind) {
     m_kind = kind;
     const bool symbol = kind == Kind::Symbol;
@@ -577,38 +597,28 @@ void LibraryEditor::setKind(Kind kind) {
     if (symbol) {
         // The last column: the unit a pin belongs to in a symbol of several units (1, 2 ...); empty = every unit.
         m_rows->setColumnCount(9);
-        m_rows->setHorizontalHeaderLabels({tr("Number"), tr("Name"), QStringLiteral("X"), QStringLiteral("Y"), tr("Direction"), tr("Length"), tr("Hidden"), tr("Type"), tr("Unit")});
         m_rows->setItemDelegateForColumn(7, new ChoiceDelegate(pinTypes(), m_rows));
         m_rows->setItemDelegateForColumn(1, new QStyledItemDelegate(m_rows));
         m_rows->setItemDelegateForColumn(2, new QStyledItemDelegate(m_rows));
         m_rows->setItemDelegateForColumn(4, new ChoiceDelegate(directions(), m_rows));
         m_rows->setItemDelegateForColumn(6, new ChoiceDelegate(yesNo(), m_rows));
         m_graphics->setColumnCount(8);
-        m_graphics->setHorizontalHeaderLabels({tr("Kind"), QStringLiteral("X1"), QStringLiteral("Y1"), QStringLiteral("X2"), QStringLiteral("Y2"),
-                                               tr("Radius / Bow"), tr("Filled"), tr("Unit")});
         m_graphics->setItemDelegateForColumn(0, new ChoiceDelegate(graphicKinds(), m_graphics));
         m_graphics->setItemDelegateForColumn(6, new ChoiceDelegate(yesNo(), m_graphics));
         m_graphics->horizontalHeader()->setSectionResizeMode(QHeaderView::ResizeToContents);
     } else {
         m_rows->setColumnCount(14);
-        m_rows->setHorizontalHeaderLabels({tr("Pad"), tr("Type"), tr("Shape"), QStringLiteral("X"), QStringLiteral("Y"), tr("Width"), tr("Height"),
-                                           tr("Rotation"), tr("Drill"), tr("Corners %"), tr("Mask +"), tr("Paste -"), tr("No paste"), tr("Outline of a polygon")});
-        m_rows->horizontalHeaderItem(10)->setToolTip(tr("Mask opening larger than this pad by, mm; empty = as the footprint or the board says"));
-        m_rows->horizontalHeaderItem(11)->setToolTip(tr("Paste opening smaller than this pad by, mm; empty = as the footprint or the board says"));
-        m_rows->horizontalHeaderItem(12)->setToolTip(tr("Anything written here: the pad gets no opening in the paste stencil"));
-        m_rows->horizontalHeaderItem(13)->setToolTip(tr("Polygon pads: the corners around the middle of the pad in mm, as x y; x y; x y"));
         m_rows->setItemDelegateForColumn(1, new ChoiceDelegate(padTypes(), m_rows));
         m_rows->setItemDelegateForColumn(2, new ChoiceDelegate(padShapes(), m_rows));
         m_rows->setItemDelegateForColumn(4, new QStyledItemDelegate(m_rows));
         m_rows->setItemDelegateForColumn(6, new QStyledItemDelegate(m_rows));
         m_graphics->setColumnCount(10);
-        m_graphics->setHorizontalHeaderLabels({tr("Layer"), tr("Kind"), QStringLiteral("X1"), QStringLiteral("Y1"), QStringLiteral("X2"), QStringLiteral("Y2"),
-                                               tr("Radius"), tr("Width"), tr("Text"), tr("Size")});
         m_graphics->setItemDelegateForColumn(0, new ChoiceDelegate(drawLayerChoices(), m_graphics));
         m_graphics->setItemDelegateForColumn(1, new ChoiceDelegate(drawingKinds(), m_graphics));
         m_graphics->setItemDelegateForColumn(6, new QStyledItemDelegate(m_graphics));
         m_graphics->horizontalHeader()->setSectionResizeMode(QHeaderView::ResizeToContents);
     }
+    labelColumns();
     m_rows->horizontalHeader()->setSectionResizeMode(QHeaderView::ResizeToContents);
     m_loading = false;
 
@@ -1037,9 +1047,8 @@ void LibraryEditor::readTables() {
             pad.drill = std::max<Coord>(0, mmValue(m_rows, row, 8));
             // The openings of this pad alone: an empty cell leaves them to the footprint and the board.
             const auto own = [&](int column) -> std::optional<Coord> {
-                const QString text = cell(m_rows, row, column).replace(',', '.').trimmed();
                 bool fine = false;
-                const double millimetres = text.toDouble(&fine);
+                const double millimetres = LengthBox::tableValue(cell(m_rows, row, column), &fine);
                 return fine && millimetres >= 0 ? std::optional<Coord>(fromMm(millimetres)) : std::nullopt;
             };
             pad.maskExpansion = own(10);
@@ -1050,9 +1059,9 @@ void LibraryEditor::readTables() {
                 std::vector<Point> outline;
                 bool good = true;
                 for (const QString& pair : cell(m_rows, row, 13).split(QLatin1Char(';'), Qt::SkipEmptyParts)) {
-                    const QStringList numbers = pair.simplified().replace(',', '.').split(QLatin1Char(' '), Qt::SkipEmptyParts);
+                    const QStringList numbers = pair.simplified().split(QLatin1Char(' '), Qt::SkipEmptyParts);
                     bool xFine = false, yFine = false;
-                    const double x = numbers.value(0).toDouble(&xFine), y = numbers.value(1).toDouble(&yFine);
+                    const double x = LengthBox::tableValue(numbers.value(0), &xFine), y = LengthBox::tableValue(numbers.value(1), &yFine);
                     good = good && numbers.size() == 2 && xFine && yFine;
                     if (good) outline.push_back({fromMm(x), fromMm(y)});
                 }

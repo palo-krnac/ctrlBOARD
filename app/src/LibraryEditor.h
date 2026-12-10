@@ -49,6 +49,8 @@ public:
 
     Kind kind() const { return m_kind; }
     void setKind(Kind kind);
+    // The units of View -> Units have changed.
+    void unitsChanged();
     // The list follows the libraries of the session.
     void refreshList();
     void fit();
@@ -99,6 +101,7 @@ signals:
 private:
     void loadPart();     // working copy -> the fields and tables
     void readTables();   // the fields and tables -> working copy
+    void labelColumns();
     void fillRows();
     void fillGraphics();
     void refreshPreview();
