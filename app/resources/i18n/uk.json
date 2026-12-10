@@ -896,5 +896,8 @@
  "Marks for the cameras in the strips (three fiducials)": "Мітки для камер у смугах (три реперні знаки)",
  "Tooling holes in the strips, diameter": "Технологічні отвори у смугах, діаметр",
  "Polygon (no part of the circuit)": "Багатокутник (не є частиною схеми)",
- "Polygon: click each corner; a click on the first one, a double-click or Enter closes it, Backspace takes a corner back. It is no part of the circuit.": "Багатокутник: клацніть кожен кут; клацання на першому, подвійне клацання або Enter замикає його, Backspace прибирає кут. Він не є частиною схеми."
+ "Polygon: click each corner; a click on the first one, a double-click or Enter closes it, Backspace takes a corner back. It is no part of the circuit.": "Багатокутник: клацніть кожен кут; клацання на першому, подвійне клацання або Enter замикає його, Backspace прибирає кут. Він не є частиною схеми.",
+ "A polygon keeps three corners at least.": "Багатокутник зберігає щонайменше три кути.",
+ "Polygon: drag a corner to move it. Alt and a click on a side adds a corner, Alt and a click on a corner takes it away.": "Багатокутник: перетягніть кут, щоб пересунути його. Alt і клацання на стороні додає кут, Alt і клацання на куті прибирає його.",
+ "In the picture a corner of a polygon is dragged to move it; Alt and a click on a side adds a corner, Alt and a click on a corner takes it away": "На зображенні кут багатокутника перетягують, щоб пересунути; Alt і клацання на стороні додає кут, Alt і клацання на куті прибирає його"
 }

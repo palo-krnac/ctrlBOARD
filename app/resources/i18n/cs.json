@@ -896,5 +896,8 @@
  "Marks for the cameras in the strips (three fiducials)": "Značky pro kamery v pásech (tři fiduciály)",
  "Tooling holes in the strips, diameter": "Technologické otvory v pásech, průměr",
  "Polygon (no part of the circuit)": "Mnohoúhelník (není součástí obvodu)",
- "Polygon: click each corner; a click on the first one, a double-click or Enter closes it, Backspace takes a corner back. It is no part of the circuit.": "Mnohoúhelník: klikni na každý roh; kliknutí na první roh, dvojklik nebo Enter jej uzavře, Backspace odebere roh. Není součástí obvodu."
+ "Polygon: click each corner; a click on the first one, a double-click or Enter closes it, Backspace takes a corner back. It is no part of the circuit.": "Mnohoúhelník: klikni na každý roh; kliknutí na první roh, dvojklik nebo Enter jej uzavře, Backspace odebere roh. Není součástí obvodu.",
+ "A polygon keeps three corners at least.": "Mnohoúhelníku zůstanou alespoň tři rohy.",
+ "Polygon: drag a corner to move it. Alt and a click on a side adds a corner, Alt and a click on a corner takes it away.": "Mnohoúhelník: roh posuneš tažením. Alt a kliknutí na stranu přidá roh, Alt a kliknutí na roh jej odebere.",
+ "In the picture a corner of a polygon is dragged to move it; Alt and a click on a side adds a corner, Alt and a click on a corner takes it away": "V obrázku se roh mnohoúhelníku posouvá tažením; Alt a kliknutí na stranu přidá roh, Alt a kliknutí na roh jej odebere"
 }

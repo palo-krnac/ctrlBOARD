@@ -1009,6 +1009,17 @@ private slots:
             QTest::mouseMove(canvas, q);
             QTest::mouseRelease(canvas, Qt::LeftButton, Qt::NoModifier, q);
             QCOMPARE(editor.symbol().graphics.back().points, (std::vector<Point>{c0, c1, up}));
+            // With Alt: a click on a side adds a corner there, a click on a corner takes it away again.
+            {
+                const Point onSide{0, 12 * kSchematicGrid};  // the middle of the lower side
+                QTest::mouseClick(canvas, Qt::LeftButton, Qt::AltModifier, canvas->toScreen(onSide).toPoint());
+                QCOMPARE(editor.symbol().graphics.back().points, (std::vector<Point>{c0, onSide, c1, up}));
+                QVERIFY(editor.changed());
+                QTest::mouseClick(canvas, Qt::LeftButton, Qt::AltModifier, canvas->toScreen(onSide).toPoint());
+                QCOMPARE(editor.symbol().graphics.back().points, (std::vector<Point>{c0, c1, up}));
+                QTest::mouseClick(canvas, Qt::LeftButton, Qt::AltModifier, canvas->toScreen(c0).toPoint());
+                QCOMPARE(editor.symbol().graphics.back().points.size(), std::size_t{3});  // three stay
+            }
             // Its row says what it is; marking it filled in the table leaves its corners alone.
             auto* drawings = editor.graphicsTable();
             const int row = drawings->rowCount() - 1;
@@ -1299,6 +1310,28 @@ private slots:
             QCOMPARE(schematic.drawings[0].points[0], corner(1, 1));
             QCOMPARE(schematic.drawings[0].points[1], corner(5, 1));
             QCOMPARE(schematic.drawings[0].points[3], corner(1, 4));
+            // With Alt: a click on a side puts a corner there, a click on a corner takes it away; three stay at least.
+            {
+                const std::vector<Point> before = schematic.drawings[0].points;  // (1,1) (5,1) (6,5) (1,4)
+                QSignalSpy told(&view, &SchematicView::hint);
+                view.select({SchematicView::Selection::Kind::Drawing, 0});
+                QCOMPARE(told.count(), 1);
+                QTest::mouseClick(&view, Qt::LeftButton, Qt::AltModifier, at(corner(3, 1)));
+                QCOMPARE(schematic.drawings[0].points.size(), std::size_t{5});
+                QCOMPARE(schematic.drawings[0].points[1], corner(3, 1));
+                QCOMPARE(schematic.drawings[0].points[2], before[1]);
+                QVERIFY(session.undo());
+                QCOMPARE(schematic.drawings[0].points, before);
+                view.select({SchematicView::Selection::Kind::Drawing, 0});
+                QTest::mouseClick(&view, Qt::LeftButton, Qt::AltModifier, at(corner(6, 5)));
+                QCOMPARE(schematic.drawings[0].points, (std::vector<Point>{before[0], before[1], before[3]}));
+                // A triangle keeps its corners; a click with Alt away from it changes nothing.
+                QTest::mouseClick(&view, Qt::LeftButton, Qt::AltModifier, at(corner(1, 1)));
+                QCOMPARE(schematic.drawings[0].points.size(), std::size_t{3});
+                QVERIFY(session.undo());
+                QCOMPARE(schematic.drawings[0].points, before);
+                view.select({SchematicView::Selection::Kind::Drawing, 0});
+            }
             // Turned a quarter to the left four times it is as it was; after one turn it is as tall as it was wide.
             {
                 const std::vector<Point> before = schematic.drawings[0].points;
