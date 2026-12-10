@@ -12,6 +12,11 @@ public:
     // The units of all length fields: "mm", "mil" or "in". Fields made afterwards show them.
     static void setUnits(const QString& units);
     static QString units();
+    // A length for a cell of a table, in the chosen units and without their name: exact to the
+    // nanometre, with no zeros at its end. And back: the millimetres a cell says; a number followed
+    // by mm, mil, in or " is taken in those units whatever is chosen. `fine` tells whether it was a number.
+    static QString tableText(double millimetres);
+    static double tableValue(QString text, bool* fine = nullptr);
 
     QString textFromValue(double millimetres) const override;
     double valueFromText(const QString& text) const override;

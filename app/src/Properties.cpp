@@ -684,7 +684,7 @@ bool editFootprint(QWidget* parent, ctrlboard::mcp::Session& session, int index)
     skip->setChecked(part.doNotPlace);
     // The mask and paste openings of this part alone; an empty field leaves them to the rules of the board.
     const auto opening = [&](const char* name, const std::optional<Coord>& value) {
-        auto* field = new QLineEdit(value ? QString::number(toMm(*value)) : QString(), &window.dialog);
+        auto* field = new QLineEdit(value ? LengthBox::tableText(toMm(*value)) + QLatin1Char(' ') + LengthBox::units() : QString(), &window.dialog);
         field->setObjectName(QString::fromLatin1(name));
         field->setPlaceholderText(tr("by the rules of the board"));
         return field;
@@ -748,7 +748,7 @@ bool editFootprint(QWidget* parent, ctrlboard::mcp::Session& session, int index)
     changed.doNotPlace = skip->isChecked();
     for (const auto& [field, slot] : {std::pair<QLineEdit*, std::optional<Coord>*>{maskOpening, &changed.maskExpansion}, {pasteOpening, &changed.pasteShrink}}) {
         bool isNumber = false;
-        const double millimetres = QString(field->text()).replace(QLatin1Char(','), QLatin1Char('.')).trimmed().toDouble(&isNumber);
+        const double millimetres = LengthBox::tableValue(field->text(), &isNumber);  // in the chosen units, or in those written after the number
         if (isNumber && millimetres >= 0) *slot = fromMm(millimetres);
         else slot->reset();
     }
@@ -902,12 +902,12 @@ bool editKeepout(QWidget* parent, ctrlboard::mcp::Session& session, int index) {
     QFormLayout* cornerPage = window.page(tr("Corners"));
     auto* corners = new QTableWidget(static_cast<int>(area.outline.size()), 2, &window.dialog);
     corners->setObjectName(QStringLiteral("corners"));
-    corners->setHorizontalHeaderLabels({tr("X (mm)"), tr("Y (mm)")});
+    corners->setHorizontalHeaderLabels({QStringLiteral("X (%1)").arg(LengthBox::units()), QStringLiteral("Y (%1)").arg(LengthBox::units())});
     corners->horizontalHeader()->setStretchLastSection(true);
     for (int row = 0; row < corners->rowCount(); ++row) {
         const Point corner = area.outline[static_cast<std::size_t>(row)];
-        corners->setItem(row, 0, new QTableWidgetItem(QString::number(toMm(corner.x))));
-        corners->setItem(row, 1, new QTableWidgetItem(QString::number(toMm(corner.y))));
+        corners->setItem(row, 0, new QTableWidgetItem(LengthBox::tableText(toMm(corner.x))));
+        corners->setItem(row, 1, new QTableWidgetItem(LengthBox::tableText(toMm(corner.y))));
     }
     cornerPage->addRow(corners);
     auto* more = new QPushButton(tr("Add a Corner"), &window.dialog);
@@ -936,7 +936,7 @@ bool editKeepout(QWidget* parent, ctrlboard::mcp::Session& session, int index) {
     for (int row = 0; row < corners->rowCount(); ++row) {
         bool xFine = false, yFine = false;
         const auto number = [&](int column, bool* fine) {
-            return corners->item(row, column) ? QString(corners->item(row, column)->text()).replace(QLatin1Char(','), QLatin1Char('.')).toDouble(fine) : 0.0;
+            return corners->item(row, column) ? LengthBox::tableValue(corners->item(row, column)->text(), fine) : 0.0;
         };
         const double x = number(0, &xFine), y = number(1, &yFine);
         if (xFine && yFine) outline.push_back({fromMm(x), fromMm(y)});
@@ -973,7 +973,8 @@ bool editEnclosure(QWidget* parent, ctrlboard::mcp::Session& session, int index)
     const QStringList sideNames = {tr("Left wall"), tr("Right wall"), tr("Near wall"), tr("Far wall"), tr("Lid")};
     auto* table = new QTableWidget(0, 5, &window.dialog);
     table->setObjectName(QStringLiteral("openings"));
-    table->setHorizontalHeaderLabels({tr("Where"), tr("Along (mm)"), tr("Up (mm)"), tr("Width (mm)"), tr("Height (mm)")});
+    const auto in = [](const QString& name) { return name + QStringLiteral(" (") + LengthBox::units() + QLatin1Char(')'); };
+    table->setHorizontalHeaderLabels({tr("Where"), in(tr("Along")), in(tr("Up")), in(tr("Width")), in(tr("Height"))});
     table->horizontalHeader()->setStretchLastSection(true);
     const auto addRow = [table, sides, sideNames](const ctrlboard::core::MechPart::Opening& opening) {
         const int row = table->rowCount();
@@ -983,7 +984,7 @@ bool editEnclosure(QWidget* parent, ctrlboard::mcp::Session& session, int index)
         side->setCurrentIndex(std::max<int>(0, static_cast<int>(sides.indexOf(QString::fromStdString(opening.side)))));
         table->setCellWidget(row, 0, side);
         const Coord values[] = {opening.along, opening.up, opening.width, opening.height};
-        for (int column = 1; column < 5; ++column) table->setItem(row, column, new QTableWidgetItem(QString::number(toMm(values[column - 1]))));
+        for (int column = 1; column < 5; ++column) table->setItem(row, column, new QTableWidgetItem(LengthBox::tableText(toMm(values[column - 1]))));
     };
     for (const ctrlboard::core::MechPart::Opening& opening : part.openings) addRow(opening);
     openPage->addRow(table);
@@ -1014,7 +1015,7 @@ bool editEnclosure(QWidget* parent, ctrlboard::mcp::Session& session, int index)
     std::vector<ctrlboard::core::MechPart::Opening> openings;
     for (int row = 0; row < table->rowCount(); ++row) {
         const auto number = [&](int column) {
-            return table->item(row, column) ? QString(table->item(row, column)->text()).replace(QLatin1Char(','), QLatin1Char('.')).toDouble() : 0.0;
+            return table->item(row, column) ? LengthBox::tableValue(table->item(row, column)->text()) : 0.0;
         };
         ctrlboard::core::MechPart::Opening opening;
         const auto* side = qobject_cast<QComboBox*>(table->cellWidget(row, 0));

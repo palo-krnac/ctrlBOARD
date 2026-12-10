@@ -914,5 +914,9 @@
  "Cursor": "Курсор",
  "Pointer Only": "Лише вказівник",
  "Small Cross": "Малий хрестик",
- "Cross over the Whole Window": "Хрест на все вікно"
+ "Cross over the Whole Window": "Хрест на все вікно",
+ "Mask opening larger than this pad by this much; empty = as the footprint or the board says": "На скільки отвір у масці більший за цю площадку; порожньо = як у корпусі або на платі",
+ "Paste opening smaller than this pad by this much; empty = as the footprint or the board says": "На скільки отвір у пасті менший за цю площадку; порожньо = як у корпусі або на платі",
+ "Polygon pads: the corners around the middle of the pad, as x y; x y; x y": "Багатокутні площадки: кути навколо центра площадки, як x y; x y; x y",
+ "Up": "Угору"
 }
