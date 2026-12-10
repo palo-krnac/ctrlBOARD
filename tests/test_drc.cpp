@@ -651,3 +651,38 @@ TEST_CASE("The limits of every board maker can be put into the rules") {
     CHECK(crow.minViaDrill == fromMm(0.3));
     CHECK(ruleProfiles().size() == 8);
 }
+
+TEST_CASE("Blind and buried vias are checked only against what shares their layers") {
+    Board board;
+    board.copperLayers = 4;
+    board.setRectangularOutline(fromMm(30), fromMm(20));
+    const int a = board.addNet("A"), b = board.addNet("B");
+    Via blind{a, {fromMm(10), fromMm(10)}, fromMm(0.6), fromMm(0.3)};
+    setViaLayers(board, blind, 0, 1);
+    board.vias.push_back(blind);
+    // A track of another net right over it on the back: nothing wrong. The same on In1: a short.
+    board.tracks.push_back({b, 3, {fromMm(5), fromMm(10)}, {fromMm(15), fromMm(10)}, fromMm(0.2)});
+    const auto shorts = [&] {
+        int count = 0;
+        for (const drc::Violation& v : drc::check(board).violations) count += v.type == "clearance" || v.type == "short";
+        return count;
+    };
+    REQUIRE(shorts() == 0);
+    board.tracks[0].layer = 1;
+    REQUIRE(shorts() > 0);
+    board.tracks.clear();
+    // A buried via under it in the other half of the board: their holes never meet. One sharing In1 does.
+    const auto holes = [&] {
+        int count = 0;
+        for (const drc::Violation& v : drc::check(board).violations) count += v.type == "hole_to_hole";
+        return count;
+    };
+    Via under{b, {fromMm(10.1), fromMm(10)}, fromMm(0.6), fromMm(0.3)};
+    setViaLayers(board, under, 2, 3);
+    board.vias.push_back(under);
+    REQUIRE(holes() == 0);
+    REQUIRE(shorts() == 0);
+    setViaLayers(board, board.vias[1], 1, 3);
+    REQUIRE(holes() == 1);
+    REQUIRE(shorts() > 0);
+}

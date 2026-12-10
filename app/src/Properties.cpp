@@ -820,15 +820,34 @@ bool editVia(QWidget* parent, ctrlboard::mcp::Session& session, int index) {
     general->addRow(tr("Drill"), drill);
     general->addRow(tr("X"), x);
     general->addRow(tr("Y"), y);
+    // The layers it joins: the whole board, or only some of it (a blind or buried via).
+    auto* from = new QComboBox(&window.dialog);
+    auto* to = new QComboBox(&window.dialog);
+    from->setObjectName(QStringLiteral("fromLayer"));
+    to->setObjectName(QStringLiteral("toLayer"));
+    for (int layer = 0; layer < board.copperLayers; ++layer) {
+        from->addItem(text(board.layerName(layer)));
+        to->addItem(text(board.layerName(layer)));
+    }
+    from->setCurrentIndex(ctrlboard::core::viaFirstLayer(board, via));
+    to->setCurrentIndex(ctrlboard::core::viaLastLayer(board, via));
+    if (board.copperLayers > 2) {
+        general->addRow(tr("From the layer"), from);
+        general->addRow(tr("To the layer"), to);
+    } else {
+        from->hide();
+        to->hide();
+    }
     auto* locked = new QCheckBox(tr("Locked: not deleted, stays when the board is unrouted"), &window.dialog);
     locked->setObjectName(QStringLiteral("locked"));
     locked->setChecked(via.locked);
     general->addRow(locked);
-    if (!window.run() || drill->value() >= diameter->value()) {
+    if (!window.run() || drill->value() >= diameter->value() || from->currentIndex() == to->currentIndex()) {
         return false;
     }
     session.checkpoint();
     Via& changed = board.vias[static_cast<std::size_t>(index)];
+    if (board.copperLayers > 2) ctrlboard::core::setViaLayers(board, changed, from->currentIndex(), to->currentIndex());
     changed.diameter = fromMm(diameter->value());
     changed.drill = fromMm(drill->value());
     changed.position = {fromMm(x->value()), fromMm(y->value())};

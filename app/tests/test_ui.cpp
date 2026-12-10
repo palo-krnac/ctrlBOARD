@@ -2410,6 +2410,24 @@ private slots:
         fill([](QDialog* dialog) { dialog->findChild<QDoubleSpinBox*>(QStringLiteral("diameter"))->setValue(0.8); });
         QVERIFY(properties::editVia(nullptr, session, 0));
         QCOMPARE(board.vias[0].diameter, fromMm(0.8));
+        // On a board of four layers a via can be told the layers it joins: a blind one, and back.
+        board.copperLayers = 4;
+        fill([](QDialog* dialog) {
+            QCOMPARE(dialog->findChild<QComboBox*>(QStringLiteral("fromLayer"))->currentIndex(), 0);
+            QCOMPARE(dialog->findChild<QComboBox*>(QStringLiteral("toLayer"))->currentIndex(), 3);
+            dialog->findChild<QComboBox*>(QStringLiteral("toLayer"))->setCurrentIndex(1);
+        });
+        QVERIFY(properties::editVia(nullptr, session, 0));
+        QVERIFY(!ctrlboard::core::viaIsThrough(board, board.vias[0]));
+        QCOMPARE(ctrlboard::core::viaLastLayer(board, board.vias[0]), 1);
+        fill([](QDialog* dialog) {
+            QCOMPARE(dialog->findChild<QComboBox*>(QStringLiteral("toLayer"))->currentIndex(), 1);
+            dialog->findChild<QComboBox*>(QStringLiteral("toLayer"))->setCurrentIndex(0);   // one layer only: refused
+        });
+        QVERIFY(!properties::editVia(nullptr, session, 0));
+        fill([](QDialog* dialog) { dialog->findChild<QComboBox*>(QStringLiteral("toLayer"))->setCurrentIndex(3); });
+        QVERIFY(properties::editVia(nullptr, session, 0));
+        QVERIFY(ctrlboard::core::viaIsThrough(board, board.vias[0]));
     }
 
     void theBoardHasAGridThatCanBeChosen() {

@@ -949,5 +949,7 @@
  "Take from the layer of this board": "Von der Lage dieser Platine nehmen",
  "This board has a build of its own, and its thickness is the sum of its layers: %1 mm.\nChange the layers in Board Setup, on the page Layers.": "Diese Platine hat einen eigenen Aufbau, ihre Dicke ist die Summe ihrer Lagen: %1 mm.\nDie Lagen ändern Sie in den Platineneinstellungen, auf der Seite Lagen.",
  "In the middle": "In der Mitte",
- "Between two planes: dielectric to the nearer one": "Zwischen zwei Flächen: Dielektrikum zur näheren"
+ "Between two planes: dielectric to the nearer one": "Zwischen zwei Flächen: Dielektrikum zur näheren",
+ "From the layer": "Von der Lage",
+ "To the layer": "Bis zur Lage"
 }

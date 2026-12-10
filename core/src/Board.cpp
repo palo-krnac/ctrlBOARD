@@ -190,6 +190,12 @@ int Board::flipGroup(int group, Point around) {
     for (Via& via : vias) {
         if (via.group == group && !via.locked) {
             via.position = mirrored(via.position);
+            if (!viaIsThrough(*this, via)) {
+                // A blind or buried via goes to the other side with the tracks it joins.
+                const int first = copperLayers - 1 - viaLastLayer(*this, via), last = copperLayers - 1 - viaFirstLayer(*this, via);
+                via.from = first;
+                via.to = last;
+            }
             ++count;
         }
     }
@@ -716,6 +722,42 @@ void setStackup(Board& board, const std::vector<Board::StackLayer>& stack) {
     Coord whole = 0;
     for (const Board::StackLayer& layer : stack) whole += layer.thickness;
     board.thickness = whole;
+}
+
+int viaFirstLayer(const Board& board, const Via& via) {
+    const int last = std::max(0, board.copperLayers - 1);
+    return viaIsThrough(board, via) ? 0 : std::clamp(via.from, 0, last);
+}
+
+int viaLastLayer(const Board& board, const Via& via) {
+    const int last = std::max(0, board.copperLayers - 1);
+    return viaIsThrough(board, via) ? last : std::clamp(via.to, 0, last);
+}
+
+bool viaIsThrough(const Board& board, const Via& via) {
+    // Anything that is not a proper part of the board counts as through, so a file from a board
+    // with other layers cannot leave a via joining nothing.
+    const int last = board.copperLayers - 1;
+    if (via.to < 0 || via.from < 0 || via.from >= via.to || via.to > last) return true;
+    return via.from == 0 && via.to == last;
+}
+
+bool viaOnLayer(const Board& board, const Via& via, int layer) {
+    return layer >= viaFirstLayer(board, via) && layer <= viaLastLayer(board, via);
+}
+
+void setViaLayers(const Board& board, Via& via, int from, int to) {
+    if (from > to) std::swap(from, to);
+    const int last = board.copperLayers - 1;
+    if (from < 0 || to > last) throw std::invalid_argument("the via would leave the copper layers of the board");
+    if (from == to) throw std::invalid_argument("a via joins at least two layers");
+    if (from == 0 && to == last) {
+        via.from = 0;
+        via.to = -1;
+    } else {
+        via.from = from;
+        via.to = to;
+    }
 }
 
 TrackSurround trackSurround(const Board& board, int copperLayer) {

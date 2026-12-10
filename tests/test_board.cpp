@@ -1021,6 +1021,96 @@ TEST_CASE("The build of a board: copper and dielectric layers that add up to its
     REQUIRE(stackupOf(board) == defaultStackup(4, board.thickness));
 }
 
+TEST_CASE("A via joins the whole board or only some of its layers") {
+    Board board;
+    board.copperLayers = 4;
+    board.setRectangularOutline(fromMm(30), fromMm(20));
+    const int net = board.addNet("SIG"), other = board.addNet("OTHER");
+    Via through{net, {fromMm(5), fromMm(5)}, fromMm(0.6), fromMm(0.3)};
+    REQUIRE(viaIsThrough(board, through));
+    REQUIRE(viaFirstLayer(board, through) == 0);
+    REQUIRE(viaLastLayer(board, through) == 3);
+    Via blind = through;
+    setViaLayers(board, blind, 1, 0);   // either order
+    REQUIRE_FALSE(viaIsThrough(board, blind));
+    REQUIRE(viaFirstLayer(board, blind) == 0);
+    REQUIRE(viaLastLayer(board, blind) == 1);
+    REQUIRE(viaOnLayer(board, blind, 1));
+    REQUIRE_FALSE(viaOnLayer(board, blind, 2));
+    setViaLayers(board, blind, 0, 3);   // the whole board is a through via again
+    REQUIRE(viaIsThrough(board, blind));
+    REQUIRE(blind.to == -1);
+    REQUIRE_THROWS_AS(setViaLayers(board, blind, 1, 1), std::invalid_argument);
+    REQUIRE_THROWS_AS(setViaLayers(board, blind, 0, 4), std::invalid_argument);
+    REQUIRE_THROWS_AS(setViaLayers(board, blind, -1, 2), std::invalid_argument);
+    // Layers left over from a board with more of them: the via counts as through.
+    Via stale = through;
+    stale.from = 1;
+    stale.to = 5;
+    REQUIRE(viaIsThrough(board, stale));
+
+    // A blind via from the front to In1 joins tracks on those two layers and not one on the back.
+    setViaLayers(board, blind, 0, 1);
+    board.vias.push_back(blind);
+    board.tracks.push_back({net, 0, {fromMm(1), fromMm(5)}, {fromMm(5), fromMm(5)}, fromMm(0.2)});
+    board.tracks.push_back({net, 1, {fromMm(5), fromMm(5)}, {fromMm(9), fromMm(5)}, fromMm(0.2)});
+    board.tracks.push_back({net, 3, {fromMm(5), fromMm(5)}, {fromMm(5), fromMm(9)}, fromMm(0.2)});
+    const Connectivity joined = findConnectivity(board);
+    const auto groupOf = [&](CopperItem::Kind kind, int index) {
+        for (std::size_t i = 0; i < joined.items.size(); ++i) {
+            if (joined.items[i].kind == kind && joined.items[i].index == index) return joined.group[i];
+        }
+        return -1;
+    };
+    REQUIRE(groupOf(CopperItem::Kind::Track, 0) == groupOf(CopperItem::Kind::Via, 0));
+    REQUIRE(groupOf(CopperItem::Kind::Track, 1) == groupOf(CopperItem::Kind::Via, 0));
+    REQUIRE(groupOf(CopperItem::Kind::Track, 2) != groupOf(CopperItem::Kind::Via, 0));
+    // Two spans that meet, and two that do not.
+    CopperItem top, bottom, whole, single;
+    top.layer = bottom.layer = whole.layer = -1;
+    top.firstLayer = 0, top.lastLayer = 1;
+    bottom.firstLayer = 2, bottom.lastLayer = 3;
+    single.layer = 2;
+    REQUIRE_FALSE(top.sharesLayer(bottom));
+    REQUIRE(top.sharesLayer(whole));
+    REQUIRE(whole.sharesLayer(bottom));
+    REQUIRE(bottom.sharesLayer(single));
+    REQUIRE(single.sharesLayer(bottom));
+    REQUIRE_FALSE(single.sharesLayer(top));
+    REQUIRE_FALSE(top.onLayer(2));
+    bottom.firstLayer = 1;
+    REQUIRE(top.sharesLayer(bottom));
+
+    // Kept in the file by the names of its layers; a through via says nothing.
+    board.vias.push_back(through);
+    board.vias.back().position = {fromMm(20), fromMm(10)};
+    const std::string text = ctrlboard::io::writeBoard(board);
+    REQUIRE(text.find("\"layers\"") != std::string::npos);
+    {
+        Board plain = board;
+        plain.vias.erase(plain.vias.begin());
+        REQUIRE(ctrlboard::io::writeBoard(plain).find("\"layers\"") == std::string::npos);
+    }
+    const Board loaded = ctrlboard::io::readBoard(text);
+    REQUIRE(loaded.vias.size() == 2);
+    REQUIRE(viaFirstLayer(loaded, loaded.vias[0]) == 0);
+    REQUIRE(viaLastLayer(loaded, loaded.vias[0]) == 1);
+    REQUIRE(viaIsThrough(loaded, loaded.vias[1]));
+    REQUIRE(ctrlboard::io::writeBoard(loaded) == text);
+
+    // A group turned to the other side takes its blind via along: front..In1 becomes In2..back.
+    Board flipped = board;
+    flipped.footprints.push_back(ctrlboard::core::Footprint{});
+    flipped.footprints[0].reference = "U1";
+    flipped.footprints[0].position = {fromMm(5), fromMm(5)};
+    flipped.footprints[0].group = 7;
+    flipped.vias[0].group = 7;
+    REQUIRE(flipped.flipGroup(7, {fromMm(15), fromMm(10)}) > 0);
+    REQUIRE(viaFirstLayer(flipped, flipped.vias[0]) == 2);
+    REQUIRE(viaLastLayer(flipped, flipped.vias[0]) == 3);
+    (void)other;
+}
+
 TEST_CASE("A panel of a board to be parted along V-cuts") {
     Board board;
     board.name = "small";
