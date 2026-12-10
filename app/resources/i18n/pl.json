@@ -952,5 +952,9 @@
  "Between two planes: dielectric to the nearer one": "Między dwiema płaszczyznami: dielektryk do bliższej",
  "From the layer": "Od warstwy",
  "To the layer": "Do warstwy",
- "Track: click a pad, a via or the end of a track to start. V places a via, Shift+V one only to the next layer, Esc ends.": "Ścieżka: zacznij od kliknięcia pola, przelotki lub końca ścieżki. V stawia przelotkę, Shift+V przelotkę tylko do sąsiedniej warstwy, Esc kończy."
+ "Track: click a pad, a via or the end of a track to start. V places a via, Shift+V one only to the next layer, Esc ends.": "Ścieżka: zacznij od kliknięcia pola, przelotki lub końca ścieżki. V stawia przelotkę, Shift+V przelotkę tylko do sąsiedniej warstwy, Esc kończy.",
+ "Route a Differential Pair": "Prowadź parę różnicową",
+ "Differential pair: click a pad or a track end of one of its two nets, then each corner of the way; both tracks are laid side by side. A click on a pad of the pair ends, Backspace takes a corner back, Esc ends.": "Para różnicowa: kliknij pole lub koniec ścieżki jednej z jej dwóch sieci, potem każdy narożnik trasy; obie ścieżki są układane obok siebie. Kliknięcie pola pary kończy, Backspace cofa narożnik, Esc kończy.",
+ "A pair starts on a pad or a track end of a net of a differential pair: two nets of one name ending in P and N, + and -, or DP and DM.": "Para zaczyna się na polu lub końcu ścieżki sieci pary różnicowej: dwie sieci o tej samej nazwie z końcówką P i N, + i - albo DP i DM.",
+ "The two tracks cannot turn like this here: the corner is too sharp or the piece before it too short.": "Dwie ścieżki nie mogą tu tak skręcić: narożnik jest zbyt ostry albo odcinek przed nim zbyt krótki."
 }

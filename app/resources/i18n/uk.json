@@ -952,5 +952,9 @@
  "Between two planes: dielectric to the nearer one": "Між двома площинами: діелектрик до ближчої",
  "From the layer": "Від шару",
  "To the layer": "До шару",
- "Track: click a pad, a via or the end of a track to start. V places a via, Shift+V one only to the next layer, Esc ends.": "Доріжка: клацніть майданчик, перехідний отвір або кінець доріжки, щоб почати. V ставить перехідний отвір, Shift+V — лише до сусіднього шару, Esc завершує."
+ "Track: click a pad, a via or the end of a track to start. V places a via, Shift+V one only to the next layer, Esc ends.": "Доріжка: клацніть майданчик, перехідний отвір або кінець доріжки, щоб почати. V ставить перехідний отвір, Shift+V — лише до сусіднього шару, Esc завершує.",
+ "Route a Differential Pair": "Прокласти диференційну пару",
+ "Differential pair: click a pad or a track end of one of its two nets, then each corner of the way; both tracks are laid side by side. A click on a pad of the pair ends, Backspace takes a corner back, Esc ends.": "Диференційна пара: клацніть майданчик або кінець доріжки одного з двох її кіл, потім кожен кут шляху; обидві доріжки кладуться поруч. Клацання на майданчику пари завершує, Backspace повертає кут, Esc завершує.",
+ "A pair starts on a pad or a track end of a net of a differential pair: two nets of one name ending in P and N, + and -, or DP and DM.": "Пара починається на майданчику або кінці доріжки кола диференційної пари: два кола з однаковою назвою із закінченням P і N, + і -, або DP і DM.",
+ "The two tracks cannot turn like this here: the corner is too sharp or the piece before it too short.": "Дві доріжки не можуть тут так повернути: кут надто гострий або відрізок перед ним надто короткий."
 }

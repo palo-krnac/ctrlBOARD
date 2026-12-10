@@ -22,7 +22,11 @@ class BoardView : public QWidget {
     Q_OBJECT
 
 public:
-    enum class Tool { Select, Route, Dimension, Keepout, Draw };
+    enum class Tool { Select, Route, Dimension, Keepout, Draw, Pair };
+    // The Pair tool lays both tracks of a differential pair in one stroke: a click on a pad or a
+    // track end of one of its nets starts between the two, every further click is a corner of the
+    // line between the tracks, a click on a pad of the pair or Esc ends.
+    bool layingPair() const { return m_pairing; }
     // What the Draw tool makes on a drawing layer: a line (click by click), a frame or a circle
     // (two clicks), or a dimension (two points, then where its line goes).
     // An arc is three clicks - its start, its end, a point it passes; a polygon is a click for each
@@ -188,6 +192,14 @@ private:
     void routeClick(ctrlboard::core::Point cursor);
     void routeVia(bool toNextLayer = false);
     void routeFinish();
+    void pairClick(ctrlboard::core::Point cursor);
+    void pairFinish();
+    void pairBack();
+    // The line between the two tracks with the place under the cursor as its next corner.
+    std::vector<ctrlboard::core::Point> pairAxisTo(ctrlboard::core::Point cursor) const;
+    // Lays the pair along the line anew; false (and nothing changed) when it cannot turn like that.
+    bool pairLay(const std::vector<ctrlboard::core::Point>& axis, const ctrlboard::core::Point* endPads);
+    bool pairPads(const Anchor& anchor, ctrlboard::core::Point pads[2]) const;
 
     void paint3d();
     void renderFrame(int samples);
@@ -207,6 +219,15 @@ private:
     bool m_walk = true;
     std::vector<ctrlboard::core::Point> m_routePreview;  // what a click would lay now
     bool m_routeBlocked = false;                         // no way within the rules: shown in red
+    // The pair being laid: its nets, the line between its tracks, the pads it started from
+    // (positive, negative) and where in the list of tracks this stroke begins.
+    bool m_pairing = false;
+    bool m_pairChanged = false;
+    bool m_pairFromPads = false;
+    int m_pairNets[2] = {0, 0};
+    ctrlboard::core::Point m_pairPads[2];
+    std::vector<ctrlboard::core::Point> m_pairAxis;
+    std::size_t m_pairTracksFrom = 0;
     double m_yaw = -30, m_pitch = 50;
     ctrlboard::io::Frame m_frame;
     QImage m_image;

@@ -952,5 +952,9 @@
  "Between two planes: dielectric to the nearer one": "Entre deux plans : diélectrique jusqu'au plus proche",
  "From the layer": "De la couche",
  "To the layer": "Jusqu'à la couche",
- "Track: click a pad, a via or the end of a track to start. V places a via, Shift+V one only to the next layer, Esc ends.": "Piste : cliquez sur une pastille, un via ou l'extrémité d'une piste pour commencer. V pose un via, Maj+V un via seulement jusqu'à la couche suivante, Échap termine."
+ "Track: click a pad, a via or the end of a track to start. V places a via, Shift+V one only to the next layer, Esc ends.": "Piste : cliquez sur une pastille, un via ou l'extrémité d'une piste pour commencer. V pose un via, Maj+V un via seulement jusqu'à la couche suivante, Échap termine.",
+ "Route a Differential Pair": "Router une paire différentielle",
+ "Differential pair: click a pad or a track end of one of its two nets, then each corner of the way; both tracks are laid side by side. A click on a pad of the pair ends, Backspace takes a corner back, Esc ends.": "Paire différentielle : cliquez sur une pastille ou l'extrémité d'une piste de l'un de ses deux nets, puis sur chaque coin du trajet ; les deux pistes sont posées côte à côte. Un clic sur une pastille de la paire termine, Retour arrière annule un coin, Échap termine.",
+ "A pair starts on a pad or a track end of a net of a differential pair: two nets of one name ending in P and N, + and -, or DP and DM.": "Une paire commence sur une pastille ou l'extrémité d'une piste d'un net d'une paire différentielle : deux nets de même nom se terminant par P et N, + et -, ou DP et DM.",
+ "The two tracks cannot turn like this here: the corner is too sharp or the piece before it too short.": "Les deux pistes ne peuvent pas tourner ainsi ici : le coin est trop aigu ou le tronçon précédent trop court."
 }
