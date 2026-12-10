@@ -31,7 +31,7 @@ struct SymbolPin {
 };
 
 struct SymbolGraphic {
-    enum class Kind { Line, Rect, Circle, Arc };
+    enum class Kind { Line, Rect, Circle, Arc, Polygon };
     Kind kind = Kind::Line;
     Point a;           // line start, rectangle corner, circle centre, start of an arc
     Point b;           // line end, opposite rectangle corner, end of an arc
@@ -47,7 +47,15 @@ struct SymbolGraphic {
     Coord width = 0;
     // A drawing on a sheet: its own colour as "#rrggbb"; empty = the colour of the notes.
     std::string colour;
+    // Polygon: its corners, a closed shape; a and b are not used.
+    std::vector<Point> points;
 };
+
+// The points that say how much room a drawing takes and that move with it: the corners of a polygon, the
+// middle of a circle, both ends of everything else.
+std::vector<Point> graphicCorners(const SymbolGraphic& graphic);
+// Moves a drawing as a whole.
+void moveGraphic(SymbolGraphic& graphic, Point by);
 
 // The middle point of an arc, and the arc as a row of points close enough to read as a curve.
 Point arcMiddle(Point a, Point b, Coord bow);

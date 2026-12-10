@@ -894,5 +894,7 @@
  "%1 is now in the category %2.": "%1 está ahora en la categoría %2.",
  "The + buttons then start drawing in the picture: two clicks make a line, a rectangle or a circle, three an arc, a click for each corner a polygon; Esc or a right click ends it": "Los botones + inician entonces el dibujo en la imagen: dos clics hacen una línea, un rectángulo o un círculo, tres un arco, un clic por cada esquina un polígono; Esc o un clic derecho lo termina",
  "Marks for the cameras in the strips (three fiducials)": "Marcas para las cámaras en las tiras (tres fiduciales)",
- "Tooling holes in the strips, diameter": "Taladros de utillaje en las tiras, diámetro"
+ "Tooling holes in the strips, diameter": "Taladros de utillaje en las tiras, diámetro",
+ "Polygon (no part of the circuit)": "Polígono (no forma parte del circuito)",
+ "Polygon: click each corner; a click on the first one, a double-click or Enter closes it, Backspace takes a corner back. It is no part of the circuit.": "Polígono: haga clic en cada esquina; un clic en la primera, un doble clic o Intro lo cierra, Retroceso quita una esquina. No forma parte del circuito."
 }

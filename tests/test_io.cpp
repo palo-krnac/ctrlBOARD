@@ -336,6 +336,7 @@ TEST_CASE("A whole KiCad project comes over: the schematic with its sheets and t
       (hierarchical_label "VIN" (shape input) (at 85 97.46 180))
       (global_label "MID" (at 107.62 97.46 0))
       (polyline (pts (xy 60 60) (xy 80 60) (xy 80 70)) (stroke (width 0) (type dash)))
+      (polyline (pts (xy 10 10) (xy 20 10) (xy 15 18) (xy 10 10)) (stroke (width 0) (type default)))
       (rectangle (start 70 80) (end 130 120) (stroke (width 0) (type default)) (fill (type none)))
       (circle (center 50 50) (radius 5) (stroke (width 0) (type default)) (fill (type none)))
       (text_box "Supply" (at 140 80 0) (size 20 10) (effects (font (size 1.27 1.27))))
@@ -402,11 +403,15 @@ TEST_CASE("A whole KiCad project comes over: the schematic with its sheets and t
     CHECK(top.children[0].findSymbol("U7") >= 0);
     // Drawings that are no part of the circuit come too: two lines, a frame, a circle, the frame of the text box.
     const std::vector<SymbolGraphic>& drawings = top.children[0].drawings;
-    REQUIRE(drawings.size() == 5);
+    REQUIRE(drawings.size() == 6);
     CHECK(drawings[0].a == Point{fromMm(60), -fromMm(60)});
-    CHECK(drawings[2].kind == SymbolGraphic::Kind::Rect);
-    CHECK(drawings[3].kind == SymbolGraphic::Kind::Circle);
-    CHECK(drawings[3].radius == fromMm(5));
+    // A polyline that comes back to its start is one polygon of three corners.
+    CHECK(drawings[2].kind == SymbolGraphic::Kind::Polygon);
+    CHECK(drawings[2].points.size() == 3);
+    CHECK(drawings[2].points[2] == Point{fromMm(15), -fromMm(18)});
+    CHECK(drawings[3].kind == SymbolGraphic::Kind::Rect);
+    CHECK(drawings[4].kind == SymbolGraphic::Kind::Circle);
+    CHECK(drawings[4].radius == fromMm(5));
     REQUIRE(top.children[0].texts.size() == 1);
     CHECK(top.children[0].texts[0].text == "Supply");
     // A bus alias is written out: the label names the signals themselves.

@@ -3308,6 +3308,7 @@ void MainWindow::buildSchematicTools(QToolBar* bar) {
     tool("sch-rect", tr("Frame (no part of the circuit)"), SchematicView::Tool::Rect);
     tool("sch-circle", tr("Circle (no part of the circuit)"), SchematicView::Tool::Circle);
     tool("sch-arc", tr("Arc (no part of the circuit)"), SchematicView::Tool::Arc);
+    tool("sch-polygon", tr("Polygon (no part of the circuit)"), SchematicView::Tool::Polygon);
     bar->addSeparator();
     // Sheets in sheets: a box for a new sheet, pins on its edge, and the way back up.
     tool("sch-sheet", tr("Add Sheet"), SchematicView::Tool::Sheet);

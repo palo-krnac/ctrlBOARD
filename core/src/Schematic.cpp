@@ -62,6 +62,18 @@ SymbolDef twoPin(const std::string& name, const std::string& prefix, std::vector
 
 }  // namespace
 
+std::vector<Point> graphicCorners(const SymbolGraphic& graphic) {
+    if (graphic.kind == SymbolGraphic::Kind::Polygon) return graphic.points;
+    if (graphic.kind == SymbolGraphic::Kind::Circle) return {graphic.a};
+    return {graphic.a, graphic.b};
+}
+
+void moveGraphic(SymbolGraphic& graphic, Point by) {
+    graphic.a = {graphic.a.x + by.x, graphic.a.y + by.y};
+    graphic.b = {graphic.b.x + by.x, graphic.b.y + by.y};
+    for (Point& p : graphic.points) p = {p.x + by.x, p.y + by.y};
+}
+
 Point arcMiddle(Point a, Point b, Coord bow) {
     const double cx = static_cast<double>(b.x - a.x), cy = static_cast<double>(b.y - a.y);
     const double length = std::hypot(cx, cy);

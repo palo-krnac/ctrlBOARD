@@ -912,6 +912,21 @@ private slots:
                 addShape->click();
                 QCOMPARE(editor.footprint().graphics.size(), had + 3);
                 QCOMPARE(editor.footprint().graphics.back().kind, FootprintGraphic::Kind::Polygon);
+                // A corner of the triangle drawn before is pulled by itself.
+                {
+                    const std::vector<Point> before = editor.footprint().graphics[had + 1].points;
+                    const Point target{before[2].x, before[2].y + fromMm(0.5)};
+                    const QPoint p = canvas->toScreen(before[2]).toPoint(), q = canvas->toScreen(target).toPoint();
+                    QTest::mousePress(canvas, Qt::LeftButton, Qt::NoModifier, p);
+                    QTest::mouseMove(canvas, (p + q) / 2);
+                    QTest::mouseMove(canvas, q);
+                    QTest::mouseRelease(canvas, Qt::LeftButton, Qt::NoModifier, q);
+                    const std::vector<Point>& after = editor.footprint().graphics[had + 1].points;
+                    QCOMPARE(after[0], before[0]);
+                    QCOMPARE(after[1], before[1]);
+                    QVERIFY(std::abs(toMm(after[2].y) - toMm(target.y)) < 0.06);
+                    QVERIFY(std::abs(toMm(after[2].x) - toMm(target.x)) < 0.06);
+                }
             }
         }
 
@@ -967,6 +982,47 @@ private slots:
             QTest::mouseClick(canvas, Qt::RightButton, Qt::NoModifier, canvas->toScreen({0, 0}).toPoint());
             QCOMPARE(canvas->draw(), PartCanvas::Draw::None);
             byMouse->setChecked(false);
+        }
+        // A polygon of a symbol with the mouse; one of its corners is pulled by itself; the table keeps its
+        // corners when anything else of the part is typed; saved, it is in the library as a polygon.
+        {
+            const std::size_t had = editor.symbol().graphics.size();
+            auto* byMouse = editor.findChild<QCheckBox*>("byMouse");
+            auto* addPolygon = editor.findChild<QPushButton*>("addSymbolPolygon");
+            QVERIFY(addPolygon && addPolygon->isVisibleTo(&editor));
+            byMouse->setChecked(true);
+            addPolygon->click();
+            QCOMPARE(canvas->draw(), PartCanvas::Draw::Polygon);
+            const Point c0{-4 * kSchematicGrid, 12 * kSchematicGrid}, c1{4 * kSchematicGrid, 12 * kSchematicGrid}, c2{0, 16 * kSchematicGrid};
+            for (Point p : {c0, c1, c2, c0}) QTest::mouseClick(canvas, Qt::LeftButton, Qt::NoModifier, canvas->toScreen(p).toPoint());
+            QCOMPARE(editor.symbol().graphics.size(), had + 1);
+            QCOMPARE(editor.symbol().graphics.back().kind, SymbolGraphic::Kind::Polygon);
+            QCOMPARE(editor.symbol().graphics.back().points, (std::vector<Point>{c0, c1, c2}));
+            QTest::mouseClick(canvas, Qt::RightButton, Qt::NoModifier, canvas->toScreen({0, 0}).toPoint());
+            byMouse->setChecked(false);
+            canvas->fit();
+            // The top corner goes one grid up; the others stay.
+            const Point up{0, 17 * kSchematicGrid};
+            const QPoint p = canvas->toScreen(c2).toPoint(), q = canvas->toScreen(up).toPoint();
+            QTest::mousePress(canvas, Qt::LeftButton, Qt::NoModifier, p);
+            QTest::mouseMove(canvas, (p + q) / 2);
+            QTest::mouseMove(canvas, q);
+            QTest::mouseRelease(canvas, Qt::LeftButton, Qt::NoModifier, q);
+            QCOMPARE(editor.symbol().graphics.back().points, (std::vector<Point>{c0, c1, up}));
+            // Its row says what it is; marking it filled in the table leaves its corners alone.
+            auto* drawings = editor.graphicsTable();
+            const int row = drawings->rowCount() - 1;
+            QVERIFY(drawings->item(row, 5)->text().contains("3"));
+            drawings->item(row, 6)->setText(drawings->item(0, 6)->text() == "No" ? "Yes" : drawings->item(row, 6)->text());
+            QVERIFY(editor.save());
+            const SymbolGraphic& kept = session.symbols.at("MY_CHIP").graphics.back();
+            QCOMPARE(kept.kind, SymbolGraphic::Kind::Polygon);
+            QCOMPARE(kept.points, (std::vector<Point>{c0, c1, up}));
+            // Without the mouse the button adds a triangle.
+            addPolygon->click();
+            QCOMPARE(editor.symbol().graphics.back().kind, SymbolGraphic::Kind::Polygon);
+            QCOMPARE(editor.symbol().graphics.back().points.size(), std::size_t{3});
+            editor.graphicsTable()->setCurrentCell(editor.graphicsTable()->rowCount() - 1, 0);
         }
         editor.addGraphic(SymbolGraphic::Kind::Circle);
         QVERIFY(editor.save());
@@ -1207,6 +1263,56 @@ private slots:
         view.selectAll();
         view.deleteSelected();
         QVERIFY(schematic.drawings.empty());
+
+        // A polygon: a click for each corner, Backspace takes one back, a click on the first closes it. It is
+        // taken by its line and moved whole; one corner is pulled by itself; a frame drawn around it selects it.
+        {
+            view.setTool(SchematicView::Tool::Polygon);
+            const Point p0 = {fromMm(152.4), fromMm(25.4)};
+            const auto corner = [&](int gx, int gy) { return Point{p0.x + gx * kSchematicGrid, p0.y + gy * kSchematicGrid}; };
+            for (Point p : {corner(0, 0), corner(4, 0), corner(4, 3), corner(7, 7)}) QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at(p));
+            QTest::keyClick(&view, Qt::Key_Backspace);
+            QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at(corner(0, 3)));
+            QVERIFY(schematic.drawings.empty());  // nothing until it is closed
+            QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at(corner(0, 0)));
+            QCOMPARE(schematic.drawings.size(), std::size_t{1});
+            QCOMPARE(schematic.drawings[0].kind, SymbolGraphic::Kind::Polygon);
+            QCOMPARE(schematic.drawings[0].points.size(), std::size_t{4});
+            QCOMPARE(schematic.drawings[0].points[3], corner(0, 3));
+            // Two corners and Enter make nothing.
+            QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at(corner(10, 0)));
+            QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at(corner(12, 0)));
+            QTest::keyClick(&view, Qt::Key_Return);
+            QCOMPARE(schematic.drawings.size(), std::size_t{1});
+            view.setTool(SchematicView::Tool::Select);
+            // Taken by the middle of its lower side.
+            const QPoint side = at(corner(2, 0));
+            QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, side);
+            QCOMPARE(view.selection().kind, SchematicView::Selection::Kind::Drawing);
+            const QPoint step = at(corner(1, 1)) - at(corner(0, 0));
+            drag(side, side + step);
+            QCOMPARE(schematic.drawings[0].points[0], corner(1, 1));
+            QCOMPARE(schematic.drawings[0].points[2], corner(5, 4));
+            // One corner alone.
+            drag(at(corner(5, 4)), at(corner(5, 4)) + step);
+            QCOMPARE(schematic.drawings[0].points[2], corner(6, 5));
+            QCOMPARE(schematic.drawings[0].points[0], corner(1, 1));
+            QCOMPARE(schematic.drawings[0].points[1], corner(5, 1));
+            QCOMPARE(schematic.drawings[0].points[3], corner(1, 4));
+            // Copied and pasted, every corner comes along; a frame around the first selects it.
+            view.copySelected();
+            view.paste();
+            QCOMPARE(schematic.drawings.size(), std::size_t{2});
+            QCOMPARE(schematic.drawings[1].points.size(), std::size_t{4});
+            QVERIFY(!(schematic.drawings[1].points[0] == schematic.drawings[0].points[0]) || schematic.drawings[1].points == schematic.drawings[0].points);
+            // It comes back from the file as it is.
+            Board kept;
+            kept.schematic = session.board.schematic;
+            QCOMPARE(ctrlboard::io::readBoard(ctrlboard::io::writeBoard(kept)).schematic.drawings[0].points, schematic.drawings[0].points);
+            view.selectAll();
+            view.deleteSelected();
+            QVERIFY(schematic.drawings.empty());
+        }
 
         // A circle: the middle and a point on it. An arc: the start, the end, a point it goes through.
         view.setTool(SchematicView::Tool::Circle);

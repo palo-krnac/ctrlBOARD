@@ -20,7 +20,7 @@ Stav k 9. 12. 2026.
 | Značka | Veľ. | Čo treba |
 | --- | --- | --- |
 | S-02 | M | Názvy a čísla vývodov: posun je spoločný pre celú značku (ako v KiCade; 0 = názvy vonku nad vývodmi), jednotlivý názov sa posunúť nedá. |
-| S-07 | M | Kresby na liste: chýbajú obrázky, tabuľky a mnohouholník. Konce čiary a oblúka a rohy rámu sa dajú ťahať jednotlivo; kruh sa hýbe len celý (polomer sa mení v jeho vlastnostiach). |
+| S-07 | M | Kresby na liste: chýbajú obrázky a tabuľky. Mnohouholník sa kreslí myšou (nástroj v ľavej lište) aj cez MCP `sch_draw`; konce čiary a oblúka, rohy rámu a rohy mnohouholníka sa dajú ťahať jednotlivo; kruh sa hýbe len celý. Kresby na liste sa nedajú otáčať ani zrkadliť. |
 | S-08 | M | Zbernica: alias zbernice z KiCadu sa pri importe rozpíše na signály (v programe sa alias pomenovať nedá). |
 | S-09 | M | Opakovaný list: len medzi rámčekmi toho istého listu (ten istý súbor KiCadu pod rôznymi listami sú stále kópie). Vývody rámčekov sa zrovnávajú, rámček sa dá premenovať bez straty väzby a vývod odobrať (E na rámčeku, MCP `sch_sheet_rename`, `sch_sheet_pin_remove`). |
 | S-12 | M | Hľadanie na doske nájde súčiastky, siete a texty dosky; kresby bez textu a prekovy nie, nahradiť sa na doske nedá. Nahradenie v schéme nemení názov púzdra. |
@@ -75,7 +75,7 @@ Stav k 9. 12. 2026.
 
 | Značka | Veľ. | Čo treba |
 | --- | --- | --- |
-| K-01 | S | Editor puzdier a značiek: čiara, obdĺžnik, kruh, oblúk značky a mnohouholník puzdra sa kreslia myšou; hotová kresba sa dá chytiť za čiaru a posunúť a koniec čiary alebo oblúka a roh obdĺžnika značky potiahnuť samostatne. Zostáva: rohy mnohouholníka sa myšou ťahať nedajú (menia sa v tabuľke), puzdro nemá oblúk ako vlastný prvok a značka nemá mnohouholník. |
+| K-01 | S | Editor puzdier a značiek: čiara, obdĺžnik, kruh, oblúk značky a mnohouholník (puzdra aj značky) sa kreslia myšou; kresba sa dá chytiť za čiaru a posunúť a koniec čiary alebo oblúka, roh obdĺžnika značky a roh mnohouholníka potiahnuť samostatne. Zostáva: puzdro nemá oblúk ako vlastný prvok; rohy mnohouholníka značky sa v tabuľke nepíšu (len myšou); roh sa do hotového mnohouholníka nedá pridať ani z neho odobrať. |
 | K-02 | M | Balík Würth Elektronik zostaviť znova: kresby puzdier, zaoblené plôšky, typy vývodov, jednotky. |
 | K-03 | M | Presun súčiastky medzi kategóriami ťahaním v zozname knižnice je (pustí sa na názov kategórie alebo na súčiastku v nej; pribalená súčiastka sa tým stane vlastnou kópiou). Novú kategóriu ťahaním vytvoriť nejde (píše sa do poľa `category`) a ťahanie myšou je overené len cez jeho vnútornú funkciu, nie skutočným ťahaním. |
 | K-04 | S | Sprievodca puzdrami: jeden rad, dva rady (aj s vynechanými miestami a nerovnakými stranami), štyri strany s plôškou pod telom a mriežka BGA. Chýbajú hotové rady rozmerov podľa noriem (IPC-7351). |
