@@ -86,6 +86,9 @@ QStringList drawLayerChoices() {
     }
     return names;
 }
+// The handle on the top of an arc, among the ends a drag can take (see PartCanvas::m_dragEnds).
+constexpr int kBowHandle = -2;
+
 QStringList drawingKinds() {
     // In the order of FootprintGraphic::Kind.
     return {LibraryEditor::tr("Line"), LibraryEditor::tr("Circle"), LibraryEditor::tr("Polygon"), LibraryEditor::tr("Text"), LibraryEditor::tr("Arc")};
@@ -2058,6 +2061,8 @@ void PartCanvas::mousePressEvent(QMouseEvent* event) {
                 const SymbolGraphic& g = m_symbolGraphicWas;
                 if (g.kind == SymbolGraphic::Kind::Line || g.kind == SymbolGraphic::Kind::Arc) {
                     handles = {{g.a, 3}, {g.b, 12}};
+                    // The top of an arc: pulled, the arc bows more or less, or to the other side.
+                    if (g.kind == SymbolGraphic::Kind::Arc) handles.push_back({ctrlboard::core::arcMiddle(g.a, g.b, g.radius), kBowHandle});
                 } else if (g.kind == SymbolGraphic::Kind::Rect) {
                     handles = {{g.a, 3}, {g.b, 12}, {{g.a.x, g.b.y}, 9}, {{g.b.x, g.a.y}, 6}};
                 } else if (g.kind == SymbolGraphic::Kind::Polygon) {
@@ -2066,6 +2071,9 @@ void PartCanvas::mousePressEvent(QMouseEvent* event) {
                 }
             } else if (m_graphicWas.kind == FootprintGraphic::Kind::Line || m_graphicWas.kind == FootprintGraphic::Kind::Arc) {
                 handles = {{m_graphicWas.a, 3}, {m_graphicWas.b, 12}};
+                if (m_graphicWas.kind == FootprintGraphic::Kind::Arc) {
+                    handles.push_back({ctrlboard::core::arcMiddle(m_graphicWas.a, m_graphicWas.b, m_graphicWas.radius), kBowHandle});
+                }
             } else if (m_graphicWas.kind == FootprintGraphic::Kind::Polygon) {
                 for (std::size_t i = 0; i < m_graphicWas.points.size(); ++i) handles.push_back({m_graphicWas.points[i], 16 + static_cast<int>(i)});
             }
@@ -2170,6 +2178,10 @@ void PartCanvas::mouseMoveEvent(QMouseEvent* event) {
                     if (m_dragEnds < 16 || static_cast<std::size_t>(m_dragEnds - 16) == i) g.points[i] = moved(g.points[i]);
                 }
                 if (!g.points.empty()) g.a = g.points.front();
+            } else if (m_dragEnds == kBowHandle) {
+                // Its ends stay; the arc goes through where the mouse is.
+                const Coord bow = ctrlboard::core::arcBow(g.a, g.b, snappedPoint(event->position()));
+                if (bow != 0) g.radius = bow;
             } else {
                 g.a = movedA(g.a);
                 g.b = movedB(g.b);
@@ -2181,6 +2193,9 @@ void PartCanvas::mouseMoveEvent(QMouseEvent* event) {
                 for (std::size_t i = 0; i < g.points.size(); ++i) {
                     if (m_dragEnds < 16 || static_cast<std::size_t>(m_dragEnds - 16) == i) g.points[i] = moved(g.points[i]);
                 }
+            } else if (m_dragEnds == kBowHandle) {
+                const Coord bow = ctrlboard::core::arcBow(g.a, g.b, snappedPoint(event->position()));
+                if (bow != 0) g.radius = bow;
             } else {
                 g.a = movedA(g.a);
                 g.b = movedB(g.b);
@@ -2275,6 +2290,15 @@ void PartCanvas::paintEvent(QPaintEvent*) {
                 for (Point p : arcPoints(graphic.a, graphic.b, graphic.radius)) curve << toScreen(p);
                 painter.setBrush(Qt::NoBrush);
                 painter.drawPolyline(curve);
+                // The selected arc shows the handle on its top: pulled, it bows more or less.
+                if (m_selectedGraphic >= 0 && &graphic == &m_symbol.graphics[static_cast<std::size_t>(std::min<int>(m_selectedGraphic, static_cast<int>(m_symbol.graphics.size()) - 1))]) {
+                    const QPointF top = toScreen(ctrlboard::core::arcMiddle(graphic.a, graphic.b, graphic.radius));
+                    painter.save();
+                    painter.setPen(QPen(Qt::white, 1));
+                    painter.setBrush(QColor(0x4c, 0xc2, 0xff));
+                    painter.drawRect(QRectF(top - QPointF(4, 4), QSizeF(8, 8)));
+                    painter.restore();
+                }
             } else if (graphic.kind == SymbolGraphic::Kind::Polygon) {
                 QPolygonF shape;
                 for (Point corner : graphic.points) shape << toScreen(corner);
@@ -2348,6 +2372,16 @@ void PartCanvas::paintEvent(QPaintEvent*) {
                 QPolygonF way;
                 for (Point p : ctrlboard::core::graphicPath(graphic)) way << at(p);
                 painter.drawPolyline(way);
+                // The selected arc shows the handle on its top: pulled, it bows more or less.
+                if (static_cast<int>(i) == m_selectedGraphic) {
+                    const double half = 4.0 / m_scale;
+                    const QPointF top = at(ctrlboard::core::arcMiddle(graphic.a, graphic.b, graphic.radius));
+                    painter.save();
+                    painter.setPen(QPen(Qt::white, 0));
+                    painter.setBrush(QColor(0x4c, 0xc2, 0xff));
+                    painter.drawRect(QRectF(top - QPointF(half, half), QSizeF(2 * half, 2 * half)));
+                    painter.restore();
+                }
                 break;
             }
             case FootprintGraphic::Kind::Circle:
