@@ -4,6 +4,10 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ## Nevydané
 
+- Hľadanie na doske (Ctrl+F) nájde aj prekovy (podľa mena siete) a kresby bez textu (podľa druhu – line, arc,
+  circle, polygon – alebo podľa vrstvy, napr. F.SilkS); riadok výsledku ich vyberie a ukáže. Texty nakreslené
+  na doske sa dajú hromadne nahradiť (pole „Nahradiť za“ a Nahradiť všetko). MCP: `board_find` a
+  `board_replace_text` (S-12).
 - Dĺžkové skupiny: skupina sietí, ktoré majú mať rovnakú dĺžku (dátové linky zbernice, hodiny a dáta), sa dá
   uložiť s doskou pod menom – v okne Doska → Zrovnať dĺžky sietí (pole „Uložiť ako skupinu“) alebo cez MCP
   `length_group_set`. Kontrola pravidiel potom hlási každú prepojenú sieť skupiny, ktorá je mimo tolerancie

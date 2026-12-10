@@ -995,5 +995,10 @@
  "Remove the Group": "Odobrať skupinu",
  "Length group": "Dĺžková skupina",
  "Keep as the group": "Uložiť ako skupinu",
- "The length group %1 is removed; its tracks stay as they are.": "Dĺžková skupina %1 je odobratá; jej spoje ostávajú, ako sú."
+ "The length group %1 is removed; its tracks stay as they are.": "Dĺžková skupina %1 je odobratá; jej spoje ostávajú, ako sú.",
+ "Vias are found by the name of their net; drawings by what they are (line, arc, circle, polygon) or by their layer (F.SilkS, Dwgs.User)": "Prekovy sa hľadajú podľa mena siete; kresby podľa toho, čo sú (line, arc, circle, polygon), alebo podľa vrstvy (F.SilkS, Dwgs.User)",
+ "in the texts drawn on the board": "v textoch nakreslených na doske",
+ "Replaced in %1 texts of the board.": "Nahradené v %1 textoch dosky.",
+ "via": "prekov",
+ "drawing": "kresba"
 }
