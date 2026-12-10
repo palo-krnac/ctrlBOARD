@@ -239,7 +239,21 @@ void readFootprintGraphics(const Node& root, Footprint& footprint) {
             footprint.graphics.push_back(graphic);
         } else if (kind == "fp_arc" && item.child("start") && item.child("end")) {
             std::vector<std::pair<Point, Point>> chords;
+            // An arc stays one drawing: its two ends and how high it bows. One that comes back to its
+            // start (nearly a whole circle) has no such form and is kept as short lines.
+            const auto asArc = [&](Point start, Point through, Point end) {
+                const Coord bow = arcBow(start, end, through);
+                const double chord = std::hypot(static_cast<double>(end.x - start.x), static_cast<double>(end.y - start.y));
+                if (bow == 0 || chord < 10'000 || std::abs(static_cast<double>(bow)) > 20 * chord) return false;
+                graphic.kind = FootprintGraphic::Kind::Arc;
+                graphic.a = start;
+                graphic.b = end;
+                graphic.radius = bow;
+                footprint.graphics.push_back(graphic);
+                return true;
+            };
             if (item.child("mid")) {
+                if (asArc(flipped(*item.child("start")), flipped(*item.child("mid")), flipped(*item.child("end")))) continue;
                 chords = arcChords(flipped(*item.child("start")), flipped(*item.child("mid")), flipped(*item.child("end")));
             } else if (const Node* angle = item.child("angle")) {
                 // The old form: (start) is the centre, (end) the first point, turned by the angle.
@@ -248,6 +262,8 @@ void readFootprintGraphics(const Node& root, Footprint& footprint) {
                 const double cx = centre.number(0), cy = centre.number(1);
                 const double dx = first.number(0) - cx, dy = first.number(1) - cy;
                 const double sweep = angle->number(0) * 3.14159265358979323846 / 180.0;
+                const auto turned = [&](double a) { return Point{fromMm(cx + dx * std::cos(a) - dy * std::sin(a)), -fromMm(cy + dx * std::sin(a) + dy * std::cos(a))}; };
+                if (std::abs(sweep) < 2 * 3.14159265358979323846 && asArc(flipped(first), turned(sweep / 2), turned(sweep))) continue;
                 const int pieces = std::max(4, static_cast<int>(std::ceil(std::abs(sweep) / (3.14159265358979323846 / 8))));
                 Point previous = flipped(first);
                 for (int i = 1; i <= pieces; ++i) {
@@ -1596,6 +1612,9 @@ void importKicadBoard(const std::string& text, Board& board, KicadProjectReport*
                 };
                 if (graphic.kind == FootprintGraphic::Kind::Line) {
                     lay(graphic.a, graphic.b);
+                } else if (graphic.kind == FootprintGraphic::Kind::Arc) {
+                    const std::vector<Point> path = graphicPath(graphic);
+                    for (std::size_t i = 1; i < path.size(); ++i) lay(path[i - 1], path[i]);
                 } else if (graphic.kind == FootprintGraphic::Kind::Text) {
                     PlacedGraphic placed;
                     placed.graphic = &graphic;
@@ -1685,6 +1704,7 @@ void importKicadBoard(const std::string& text, Board& board, KicadProjectReport*
                     graphic.back = !graphic.back;
                     graphic.a = {-graphic.a.x, graphic.a.y};
                     graphic.b = {-graphic.b.x, graphic.b.y};
+                    if (graphic.kind == FootprintGraphic::Kind::Arc) graphic.radius = -graphic.radius;  // mirrored, it bows the other way
                     for (Point& p : graphic.points) p = {-p.x, p.y};
                 }
             }

@@ -280,6 +280,9 @@ std::map<std::string, std::string> fabricationFiles(const Board& board, const st
             if (g.kind == FootprintGraphic::Kind::Line) {
                 silk.line(placed.points[0], placed.points[1], width);
                 any = true;
+            } else if (g.kind == FootprintGraphic::Kind::Arc) {
+                for (std::size_t i = 1; i < placed.points.size(); ++i) silk.line(placed.points[i - 1], placed.points[i], width);
+                any = true;
             } else if (g.kind == FootprintGraphic::Kind::Circle) {
                 if (g.filled) {
                     silk.circle(placed.points[0], 2 * g.radius);

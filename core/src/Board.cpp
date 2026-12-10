@@ -1,5 +1,6 @@
 #include "ctrlboard/core/Board.h"
 #include "ctrlboard/core/Copper.h"
+#include "ctrlboard/core/Schematic.h"
 #include "ctrlboard/core/StrokeFont.h"
 
 #include <cctype>
@@ -468,6 +469,26 @@ std::string graphicText(const Footprint& footprint, const FootprintGraphic& grap
     return graphic.text;
 }
 
+std::vector<Point> graphicPath(const FootprintGraphic& graphic) {
+    if (graphic.kind == FootprintGraphic::Kind::Line) return {graphic.a, graphic.b};
+    if (graphic.kind == FootprintGraphic::Kind::Arc) return arcPoints(graphic.a, graphic.b, graphic.radius);
+    return {};
+}
+
+bool arcCentre(const FootprintGraphic& graphic, Point& centre, Coord& radius) {
+    const double cx = static_cast<double>(graphic.b.x - graphic.a.x), cy = static_cast<double>(graphic.b.y - graphic.a.y);
+    const double length = std::hypot(cx, cy), height = std::abs(static_cast<double>(graphic.radius));
+    if (graphic.kind != FootprintGraphic::Kind::Arc || length <= 0 || height <= 0) return false;
+    const double r = (length * length / 4 + height * height) / (2 * height);
+    const Point middle = arcMiddle(graphic.a, graphic.b, graphic.radius);
+    // From the middle of the arc towards the line from a to b, one radius away.
+    const double mx = (static_cast<double>(graphic.a.x) + static_cast<double>(graphic.b.x)) / 2, my = (static_cast<double>(graphic.a.y) + static_cast<double>(graphic.b.y)) / 2;
+    const double ux = (mx - static_cast<double>(middle.x)) / height, uy = (my - static_cast<double>(middle.y)) / height;
+    centre = {static_cast<Coord>(std::llround(static_cast<double>(middle.x) + ux * r)), static_cast<Coord>(std::llround(static_cast<double>(middle.y) + uy * r))};
+    radius = static_cast<Coord>(std::llround(r));
+    return true;
+}
+
 std::vector<PlacedGraphic> placedGraphics(const Board& board) {
     std::vector<PlacedGraphic> result;
     for (std::size_t index = 0; index < board.footprints.size(); ++index) {
@@ -480,6 +501,11 @@ std::vector<PlacedGraphic> placedGraphics(const Board& board) {
             switch (graphic.kind) {
                 case FootprintGraphic::Kind::Line:
                     placed.points = {footprintPoint(footprint, graphic.a), footprintPoint(footprint, graphic.b)};
+                    break;
+                case FootprintGraphic::Kind::Arc:
+                    // Seen from the other side the arc bows the other way.
+                    placed.points = arcPoints(footprintPoint(footprint, graphic.a), footprintPoint(footprint, graphic.b),
+                                              footprint.side == Side::Back ? -graphic.radius : graphic.radius);
                     break;
                 case FootprintGraphic::Kind::Circle:
                     placed.points = {footprintPoint(footprint, graphic.a)};
@@ -508,6 +534,7 @@ std::vector<PlacedGraphic> placedGraphics(const Board& board) {
         placed.back = graphic.back;
         switch (graphic.kind) {
             case FootprintGraphic::Kind::Line: placed.points = {graphic.a, graphic.b}; break;
+            case FootprintGraphic::Kind::Arc: placed.points = arcPoints(graphic.a, graphic.b, graphic.radius); break;
             case FootprintGraphic::Kind::Polygon: placed.points = graphic.points; break;
             case FootprintGraphic::Kind::Circle: placed.points = {graphic.a}; break;
             case FootprintGraphic::Kind::Text:

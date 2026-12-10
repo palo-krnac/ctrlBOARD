@@ -1091,7 +1091,7 @@ struct Server::Impl {
              {"graphics", {{"type", "array"},
                            {"description", "Drawings on the other layers, in mm: silkscreen outline, fabrication outline, courtyard, texts. "
                                            "Each has a layer (F.SilkS, F.Fab, F.CrtYd, B.SilkS...) and one of: line [x1, y1, x2, y2], "
-                                           "circle [x, y, radius], polygon [[x, y], ...], or text with at [x, y] and size. "
+                                           "arc [x1, y1, x2, y2, xm, ym] (its ends and a point it passes), circle [x, y, radius], polygon [[x, y], ...], or text with at [x, y] and size. "
                                            "A text of ${REFERENCE} or ${VALUE} shows the reference or value of the placed part."},
                            {"items", {{"type", "object"},
                                       {"properties", {{"layer", str("Layer name, for example F.SilkS")},
@@ -1165,6 +1165,13 @@ struct Server::Impl {
                         if (entry.contains("line") && entry["line"].size() == 4) {
                             g.a = {fromMm(entry["line"][0].get<double>()), fromMm(entry["line"][1].get<double>())};
                             g.b = {fromMm(entry["line"][2].get<double>()), fromMm(entry["line"][3].get<double>())};
+                        } else if (entry.contains("arc") && entry["arc"].size() == 6) {
+                            // Start, end and a point the arc passes.
+                            g.kind = FootprintGraphic::Kind::Arc;
+                            g.a = {fromMm(entry["arc"][0].get<double>()), fromMm(entry["arc"][1].get<double>())};
+                            g.b = {fromMm(entry["arc"][2].get<double>()), fromMm(entry["arc"][3].get<double>())};
+                            g.radius = arcBow(g.a, g.b, {fromMm(entry["arc"][4].get<double>()), fromMm(entry["arc"][5].get<double>())});
+                            if (g.a == g.b || g.radius == 0) throw ParamError("An arc needs two different ends and a third point off the line between them");
                         } else if (entry.contains("circle") && entry["circle"].size() == 3) {
                             g.kind = FootprintGraphic::Kind::Circle;
                             g.a = at(entry["circle"]);
@@ -1179,7 +1186,7 @@ struct Server::Impl {
                             g.size = fromMm(entry.value("size", 1.0));
                             g.rotation = entry.value("rotation", 0.0);
                         } else {
-                            throw ParamError("A drawing needs a line, a circle, a polygon or a text with 'at'");
+                            throw ParamError("A drawing needs a line, an arc, a circle, a polygon or a text with 'at'");
                         }
                         footprint.graphics.push_back(g);
                     }
@@ -1745,8 +1752,9 @@ struct Server::Impl {
 
         add("drawing_add", {"Draw on the board itself, on a layer that is not copper: a text on the silkscreen, a line or a frame "
                             "on a user layer, a note for the factory. Not for copper: tracks and pours are copper.",
-            {{"kind", {{"type", "string"}, {"enum", {"text", "line", "rect", "circle", "polygon"}}}},
+            {{"kind", {{"type", "string"}, {"enum", {"text", "line", "arc", "rect", "circle", "polygon"}}}},
              {"layer", str("F.SilkS, B.SilkS, F.Fab, Dwgs.User, Cmts.User, Eco1.User ... Default F.SilkS.")},
+             {"xm", num("arc: X of a point the arc passes between its start (x1, y1) and its end (x2, y2)")}, {"ym", num("arc: Y of it")},
              {"text", str("text: what to write")}, {"size", num("text: height of the letters in mm, default 1.5")},
              {"rotation", num("text: degrees, counter-clockwise")},
              {"align", {{"type", "string"}, {"enum", {"left", "centre", "right"}}, {"description", "text: it begins at its place (left), stands around it (centre, the default) or ends there (right)"}}},
@@ -1783,6 +1791,13 @@ struct Server::Impl {
                     drawing.kind = FootprintGraphic::Kind::Line;
                     drawing.a = at("x1", "y1");
                     drawing.b = at("x2", "y2");
+                } else if (kind == "arc") {
+                    drawing.kind = FootprintGraphic::Kind::Arc;
+                    drawing.a = at("x1", "y1");
+                    drawing.b = at("x2", "y2");
+                    if (drawing.a == drawing.b) throw ToolError("The start and the end of an arc must differ; a whole round is a circle");
+                    drawing.radius = arcBow(drawing.a, drawing.b, at("xm", "ym"));
+                    if (drawing.radius == 0) throw ToolError("The point (xm, ym) lies on the line from the start to the end: that is a line, not an arc");
                 } else if (kind == "rect") {
                     drawing.kind = FootprintGraphic::Kind::Polygon;
                     const Point a = at("x1", "y1"), b = at("x2", "y2");
@@ -1799,7 +1814,7 @@ struct Server::Impl {
                         drawing.points.push_back({fromMm(p[0].get<double>()), fromMm(p[1].get<double>())});
                     }
                 } else {
-                    throw ToolError("'kind' is text, line, rect, circle or polygon");
+                    throw ToolError("'kind' is text, line, arc, rect, circle or polygon");
                 }
                 board.drawings.push_back(drawing);
                 return json{{"index", board.drawings.size() - 1}, {"drawings", board.drawings.size()}};
@@ -1837,7 +1852,16 @@ struct Server::Impl {
                 const FootprintGraphic& drawing = board.drawings[i];
                 json entry = {{"index", i}, {"layer", drawLayerName(drawing.layer, drawing.back)},
                               {"kind", drawing.kind == FootprintGraphic::Kind::Text ? "text" : drawing.kind == FootprintGraphic::Kind::Line ? "line"
-                                       : drawing.kind == FootprintGraphic::Kind::Circle ? "circle" : "polygon"}};
+                                       : drawing.kind == FootprintGraphic::Kind::Arc ? "arc" : drawing.kind == FootprintGraphic::Kind::Circle ? "circle" : "polygon"}};
+                if (drawing.kind == FootprintGraphic::Kind::Arc) {
+                    entry["to"] = mmPoint(drawing.b);
+                    Point centre;
+                    Coord radius = 0;
+                    if (arcCentre(drawing, centre, radius)) {
+                        entry["centre"] = mmPoint(centre);
+                        entry["radius"] = toMm(radius);
+                    }
+                }
                 if (drawing.kind == FootprintGraphic::Kind::Text) {
                     entry["text"] = drawing.text;
                     if (drawing.align != 0) entry["align"] = drawing.align < 0 ? "left" : "right";
