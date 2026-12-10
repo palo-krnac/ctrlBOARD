@@ -962,5 +962,7 @@
  "Up and down": "Hore a dole",
  "A category needs a name.": "Kategória potrebuje meno.",
  "%1 is now in the category %2.": "%1 je teraz v kategórii %2.",
- "The + buttons then start drawing in the picture: two clicks make a line, a rectangle or a circle, three an arc, a click for each corner a polygon; Esc or a right click ends it": "Tlačidlá + potom spúšťajú kreslenie v obrázku: dva kliky dajú čiaru, obdĺžnik alebo kruh, tri oblúk, klik na každý roh mnohouholník; Esc alebo pravý klik kreslenie ukončí"
+ "The + buttons then start drawing in the picture: two clicks make a line, a rectangle or a circle, three an arc, a click for each corner a polygon; Esc or a right click ends it": "Tlačidlá + potom spúšťajú kreslenie v obrázku: dva kliky dajú čiaru, obdĺžnik alebo kruh, tri oblúk, klik na každý roh mnohouholník; Esc alebo pravý klik kreslenie ukončí",
+ "Marks for the cameras in the strips (three fiducials)": "Značky pre kamery v pásoch (tri fiduciály)",
+ "Tooling holes in the strips, diameter": "Technologické otvory v pásoch, priemer"
 }

@@ -404,6 +404,23 @@ PanelResult makePanel(const Board& board, const PanelOptions& options, Board& pa
         }
     }
     const Coord w = right - left, h = top - bottom;
+    const Coord panelWidth = options.columns * w + (options.columns - 1) * options.gap;
+    if (options.toolingHole < 0 || options.toolingHole > fromMm(10)) {
+        result.reason = "a tooling hole is 10 mm at most";
+        return result;
+    }
+    if (options.fiducials && options.rail < fromMm(3)) {
+        result.reason = "marks for the cameras need rails of 3 mm at least";
+        return result;
+    }
+    if (options.toolingHole > 0 && options.rail < options.toolingHole + fromMm(2)) {
+        result.reason = "tooling holes need rails 2 mm wider than the hole";
+        return result;
+    }
+    if ((options.fiducials || options.toolingHole > 0) && panelWidth < fromMm(30)) {
+        result.reason = "marks and tooling holes need a panel 30 mm wide at least";
+        return result;
+    }
     result.width = options.columns * w + (options.columns - 1) * options.gap;
     result.height = options.rows * h + (options.rows - 1) * options.gap + 2 * options.rail;
 
@@ -513,6 +530,48 @@ PanelResult makePanel(const Board& board, const PanelOptions& options, Board& pa
         note.size = fromMm(1.5);
         note.a = {result.width / 2, options.rail / 2};
         panel.drawings.push_back(note);
+    }
+    // For the assembly line, in the rails: holes for the pins nearest to the corners, the marks inside them.
+    // Three marks, not four: the corner without one tells which way round the panel lies.
+    const Coord low = options.rail / 2, high = result.height - options.rail / 2;
+    if (options.toolingHole > 0) {
+        const Coord inset = fromMm(5);
+        int number = 0;
+        for (const Point at : {Point{inset, low}, Point{result.width - inset, low}, Point{inset, high}, Point{result.width - inset, high}}) {
+            Footprint hole;
+            hole.name = "ToolingHole";
+            hole.reference = "PH" + std::to_string(++number);
+            hole.position = at;
+            Pad pad;
+            pad.type = PadType::Mechanical;
+            pad.shape = PadShape::Circle;
+            pad.width = pad.height = pad.drill = options.toolingHole;
+            hole.pads.push_back(pad);
+            panel.footprints.push_back(std::move(hole));
+        }
+    }
+    if (options.fiducials) {
+        const Coord inset = options.toolingHole > 0 ? fromMm(5) + options.toolingHole / 2 + fromMm(4) : fromMm(5);
+        const bool backToo = std::any_of(board.footprints.begin(), board.footprints.end(), [](const Footprint& f) { return f.side == Side::Back; });
+        int number = 0;
+        for (const Side side : {Side::Front, Side::Back}) {
+            if (side == Side::Back && !backToo) continue;
+            for (const Point at : {Point{inset, low}, Point{result.width - inset, low}, Point{inset, high}}) {
+                Footprint mark;
+                mark.name = "Fiducial_1mm_Mask2mm";
+                mark.reference = "FID" + std::to_string(++number);
+                mark.position = at;
+                mark.side = side;
+                Pad dot;
+                dot.type = PadType::Smd;
+                dot.shape = PadShape::Circle;
+                dot.width = dot.height = fromMm(1);
+                dot.maskExpansion = fromMm(0.5);
+                dot.noPaste = true;
+                mark.pads.push_back(dot);
+                panel.footprints.push_back(std::move(mark));
+            }
+        }
     }
     result.boards = copy;
     result.done = true;

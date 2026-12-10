@@ -4,6 +4,9 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ## Nevydané
 
+- Panel: do okrajových pásov sa pridajú tri značky pre kamery osadzovacej linky (FID1–3, aj na spodnej strane,
+  ak tam doska má súčiastky) a štyri technologické otvory zvoleného priemeru (PH1–4). Samotné otvory bez medi
+  (montážne a technologické) už nie sú v kusovníku (V-04, časť).
 - Editor knižnice: oblúk značky (začiatok, koniec, bod na oblúku) a mnohouholník puzdra (klik na každý roh,
   klik na prvý roh alebo Enter ho uzavrie, Backspace odoberie roh) sa kreslia myšou; nové tlačidlo
   „+ Oblúk“ / „+ Mnohouholník“ (K-01).
