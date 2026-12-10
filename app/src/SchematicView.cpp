@@ -609,7 +609,7 @@ void SchematicView::rotateSelected() {
     bool any = false;
     for (const Selection& item : m_selected) {
         any = any || item.kind == Selection::Kind::Symbol || item.kind == Selection::Kind::Text || item.kind == Selection::Kind::Reference ||
-              item.kind == Selection::Kind::Value;
+              item.kind == Selection::Kind::Value || item.kind == Selection::Kind::Drawing;
     }
     if (!any) {
         return;
@@ -627,22 +627,57 @@ void SchematicView::rotateSelected() {
             schematic.symbols[item.index].referenceUpright = !schematic.symbols[item.index].referenceUpright;
         } else if (item.kind == Selection::Kind::Value) {
             schematic.symbols[item.index].valueUpright = !schematic.symbols[item.index].valueUpright;
+        } else if (item.kind == Selection::Kind::Drawing) {
+            // A quarter turn to the left. The lower left corner of the room the drawing takes stays where it
+            // is, so everything stays on the grid and four turns bring the drawing back exactly.
+            SymbolGraphic& drawing = schematic.drawings[item.index];
+            if (drawing.kind == SymbolGraphic::Kind::Circle) continue;
+            const auto [low, high] = drawingBox(drawing);
+            const auto turned = [](Point p) { return Point{-p.y, p.x}; };
+            drawing.a = turned(drawing.a);
+            drawing.b = turned(drawing.b);
+            for (Point& corner : drawing.points) corner = turned(corner);
+            const Point now = drawingBox(drawing).first;
+            moveGraphic(drawing, {low.x - now.x, low.y - now.y});
         }
     }
     finishEdit();
+}
+
+// The room a drawing takes: its lower left and its upper right corner. Of an arc the two ends and the
+// middle of the bow are taken, which is what moves when it is turned.
+std::pair<Point, Point> SchematicView::drawingBox(const SymbolGraphic& drawing) {
+    std::vector<Point> corners = graphicCorners(drawing);
+    if (drawing.kind == SymbolGraphic::Kind::Arc) corners.push_back(arcMiddle(drawing.a, drawing.b, drawing.radius));
+    if (drawing.kind == SymbolGraphic::Kind::Circle) corners = {{drawing.a.x - drawing.radius, drawing.a.y - drawing.radius}, {drawing.a.x + drawing.radius, drawing.a.y + drawing.radius}};
+    if (corners.empty()) return {drawing.a, drawing.a};
+    Point low = corners[0], high = corners[0];
+    for (Point p : corners) low = {std::min(low.x, p.x), std::min(low.y, p.y)}, high = {std::max(high.x, p.x), std::max(high.y, p.y)};
+    return {low, high};
 }
 
 void SchematicView::mirrorSelected() {
     Schematic& schematic = sheet();
     bool any = false;
     for (const Selection& item : m_selected) {
-        any = any || item.kind == Selection::Kind::Symbol;
+        any = any || item.kind == Selection::Kind::Symbol || item.kind == Selection::Kind::Drawing;
     }
     if (!any) {
         return;
     }
     m_session.checkpoint();
     for (const Selection& item : m_selected) {
+        if (item.kind == Selection::Kind::Drawing) {
+            // Left and right change places within the room the drawing takes; an arc then bows the other way.
+            SymbolGraphic& drawing = schematic.drawings[item.index];
+            const auto [low, high] = drawingBox(drawing);
+            const auto flipped = [&](Point p) { return Point{low.x + high.x - p.x, p.y}; };
+            drawing.a = flipped(drawing.a);
+            drawing.b = flipped(drawing.b);
+            for (Point& corner : drawing.points) corner = flipped(corner);
+            if (drawing.kind == SymbolGraphic::Kind::Arc) drawing.radius = -drawing.radius;
+            continue;
+        }
         if (item.kind != Selection::Kind::Symbol) continue;
         const std::vector<Point> before = pinsOf(item.index);
         schematic.symbols[item.index].mirror = !schematic.symbols[item.index].mirror;

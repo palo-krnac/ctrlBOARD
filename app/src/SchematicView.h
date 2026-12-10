@@ -78,6 +78,7 @@ public:
     ctrlboard::core::Point toSchematic(QPointF screen) const;
     // The nearest point of the 1.27 mm grid everything sits on.
     static ctrlboard::core::Point snapped(ctrlboard::core::Point point);
+    static std::pair<ctrlboard::core::Point, ctrlboard::core::Point> drawingBox(const ctrlboard::core::SymbolGraphic& drawing);
 
 signals:
     void selectionChanged();

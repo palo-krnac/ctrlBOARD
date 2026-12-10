@@ -1299,6 +1299,35 @@ private slots:
             QCOMPARE(schematic.drawings[0].points[0], corner(1, 1));
             QCOMPARE(schematic.drawings[0].points[1], corner(5, 1));
             QCOMPARE(schematic.drawings[0].points[3], corner(1, 4));
+            // Turned a quarter to the left four times it is as it was; after one turn it is as tall as it was wide.
+            {
+                const std::vector<Point> before = schematic.drawings[0].points;
+                const auto size = [&] {
+                    Coord x0 = schematic.drawings[0].points[0].x, x1 = x0, y0 = schematic.drawings[0].points[0].y, y1 = y0;
+                    for (Point p : schematic.drawings[0].points) x0 = std::min(x0, p.x), x1 = std::max(x1, p.x), y0 = std::min(y0, p.y), y1 = std::max(y1, p.y);
+                    return std::pair<Coord, Coord>{x1 - x0, y1 - y0};
+                };
+                const auto [wide, tall] = size();
+                view.rotateSelected();
+                QCOMPARE(size().first, tall);
+                QCOMPARE(size().second, wide);
+                for (Point p : schematic.drawings[0].points) {
+                    QCOMPARE(p.x % kSchematicGrid, Coord{0});
+                    QCOMPARE(p.y % kSchematicGrid, Coord{0});
+                }
+                for (int i = 0; i < 3; ++i) view.rotateSelected();
+                QCOMPARE(schematic.drawings[0].points, before);
+                // Mirrored twice it is as it was; once, its corners have changed sides.
+                view.mirrorSelected();
+                QVERIFY(schematic.drawings[0].points != before);
+                QCOMPARE(size().first, wide);
+                view.mirrorSelected();
+                QCOMPARE(schematic.drawings[0].points, before);
+                // Each turn is one step back.
+                view.rotateSelected();
+                QVERIFY(session.undo());
+                QCOMPARE(schematic.drawings[0].points, before);
+            }
             // Copied and pasted, every corner comes along; a frame around the first selects it.
             view.copySelected();
             view.paste();
@@ -1329,6 +1358,31 @@ private slots:
         QCOMPARE(schematic.drawings.size(), std::size_t{2});
         QCOMPARE(schematic.drawings[1].kind, SymbolGraphic::Kind::Arc);
         QCOMPARE(schematic.drawings[1].radius, 2 * kSchematicGrid);
+        // The arc is turned and mirrored too: mirrored it bows the other way, four turns bring it back, and
+        // its ends stay on the grid. A circle is left as it is.
+        {
+            const SymbolGraphic before = schematic.drawings[1];
+            view.setTool(SchematicView::Tool::Select);
+            view.select({SchematicView::Selection::Kind::Drawing, 1});
+            view.mirrorSelected();
+            QCOMPARE(schematic.drawings[1].radius, -before.radius);
+            QCOMPARE(schematic.drawings[1].a, before.b);
+            QCOMPARE(schematic.drawings[1].b, before.a);
+            view.mirrorSelected();
+            QCOMPARE(schematic.drawings[1].a, before.a);
+            QCOMPARE(schematic.drawings[1].radius, before.radius);
+            view.rotateSelected();
+            QCOMPARE(schematic.drawings[1].a.x, schematic.drawings[1].b.x);  // it stands now
+            QCOMPARE(schematic.drawings[1].a.y % kSchematicGrid, Coord{0});
+            for (int i = 0; i < 3; ++i) view.rotateSelected();
+            QCOMPARE(schematic.drawings[1].a, before.a);
+            QCOMPARE(schematic.drawings[1].b, before.b);
+            const SymbolGraphic circle = schematic.drawings[0];
+            view.select({SchematicView::Selection::Kind::Drawing, 0});
+            view.rotateSelected();
+            QCOMPARE(schematic.drawings[0].a, circle.a);
+            QCOMPARE(schematic.drawings[0].radius, circle.radius);
+        }
     }
 
     void theSchematicIsDrawnWithTheMouse() {

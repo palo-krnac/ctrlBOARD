@@ -20,7 +20,7 @@ Stav k 9. 12. 2026.
 | Značka | Veľ. | Čo treba |
 | --- | --- | --- |
 | S-02 | M | Názvy a čísla vývodov: posun je spoločný pre celú značku (ako v KiCade; 0 = názvy vonku nad vývodmi), jednotlivý názov sa posunúť nedá. |
-| S-07 | M | Kresby na liste: chýbajú obrázky a tabuľky. Mnohouholník sa kreslí myšou (nástroj v ľavej lište) aj cez MCP `sch_draw`; konce čiary a oblúka, rohy rámu a rohy mnohouholníka sa dajú ťahať jednotlivo; kruh sa hýbe len celý. Kresby na liste sa nedajú otáčať ani zrkadliť. |
+| S-07 | M | Kresby na liste: chýbajú obrázky a tabuľky. Mnohouholník sa kreslí myšou (nástroj v ľavej lište) aj cez MCP `sch_draw`; konce čiary a oblúka, rohy rámu a rohy mnohouholníka sa dajú ťahať jednotlivo; kruh sa hýbe len celý. Kresby sa otáčajú o štvrť otáčky a zrkadlia (R, zrkadlenie) na mieste; viac vybraných kresieb sa neotáča spolu ako celok, každá na svojom mieste. |
 | S-08 | M | Zbernica: alias zbernice z KiCadu sa pri importe rozpíše na signály (v programe sa alias pomenovať nedá). |
 | S-09 | M | Opakovaný list: len medzi rámčekmi toho istého listu (ten istý súbor KiCadu pod rôznymi listami sú stále kópie). Vývody rámčekov sa zrovnávajú, rámček sa dá premenovať bez straty väzby a vývod odobrať (E na rámčeku, MCP `sch_sheet_rename`, `sch_sheet_pin_remove`). |
 | S-12 | M | Hľadanie na doske nájde súčiastky, siete a texty dosky; kresby bez textu a prekovy nie, nahradiť sa na doske nedá. Nahradenie v schéme nemení názov púzdra. |
