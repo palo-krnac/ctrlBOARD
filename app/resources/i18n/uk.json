@@ -925,5 +925,10 @@
  "Remove the Group": "Прибрати групу",
  "Length group": "Група довжини",
  "Keep as the group": "Зберегти як групу",
- "The length group %1 is removed; its tracks stay as they are.": "Групу довжини %1 прибрано; її доріжки лишаються як є."
+ "The length group %1 is removed; its tracks stay as they are.": "Групу довжини %1 прибрано; її доріжки лишаються як є.",
+ "Vias are found by the name of their net; drawings by what they are (line, arc, circle, polygon) or by their layer (F.SilkS, Dwgs.User)": "Перехідні отвори шукаються за назвою їхнього кола; рисунки за тим, чим вони є (line, arc, circle, polygon), або за шаром (F.SilkS, Dwgs.User)",
+ "in the texts drawn on the board": "у текстах, намальованих на платі",
+ "Replaced in %1 texts of the board.": "Замінено в %1 текстах плати.",
+ "via": "перехідний отвір",
+ "drawing": "рисунок"
 }

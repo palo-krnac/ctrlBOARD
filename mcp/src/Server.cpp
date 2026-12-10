@@ -2845,6 +2845,48 @@ struct Server::Impl {
                 return json{{"texts", sch().texts.size()}};
             }});
 
+        add("board_find", {"Find a text on the board: footprints by reference, value, footprint name or a field; nets by name and "
+                           "their vias; texts drawn on the board; other drawings by what they are (line, arc, circle, polygon) or "
+                           "by their layer (F.SilkS, Dwgs.User). Changes nothing; see board_replace_text.",
+            {{"text", str("What to look for")},
+             {"match_case", boolean("Capital and small letters are told apart. Default false.")},
+             {"whole", boolean("The whole text must be the same, not a part of it. Default false.")}},
+            {"text"}, false, [this](const json& args) {
+                const std::string what = text(args, "text");
+                if (what.empty()) throw ToolError("'text' must not be empty");
+                const bool matchCase = args.value("match_case", false), whole = args.value("whole", false);
+                json footprints = json::array(), nets = json::array(), vias = json::array(), texts = json::array(), drawings = json::array();
+                for (int index : findFootprints(board, what, matchCase, whole)) {
+                    const Footprint& part = board.footprints[static_cast<std::size_t>(index)];
+                    footprints.push_back({{"reference", part.reference}, {"value", part.value}, {"footprint", part.name}, {"at", mmPoint(part.position)}});
+                }
+                for (int net : findNets(board, what, matchCase, whole)) nets.push_back(board.nets[static_cast<std::size_t>(net)].name);
+                for (int index : findVias(board, what, matchCase, whole)) {
+                    const Via& via = board.vias[static_cast<std::size_t>(index)];
+                    vias.push_back({{"index", index}, {"net", board.nets[static_cast<std::size_t>(via.net)].name}, {"at", mmPoint(via.position)}});
+                }
+                for (int index : findBoardTexts(board, what, matchCase, whole)) {
+                    const FootprintGraphic& drawing = board.drawings[static_cast<std::size_t>(index)];
+                    texts.push_back({{"index", index}, {"text", drawing.text}, {"layer", drawLayerName(drawing.layer, drawing.back)}, {"at", mmPoint(drawing.a)}});
+                }
+                for (int index : findBoardDrawings(board, what, matchCase, whole)) {
+                    const FootprintGraphic& drawing = board.drawings[static_cast<std::size_t>(index)];
+                    drawings.push_back({{"index", index}, {"kind", boardDrawingKind(drawing)}, {"layer", drawLayerName(drawing.layer, drawing.back)}});
+                }
+                return json{{"footprints", footprints}, {"nets", nets}, {"vias", vias}, {"texts", texts}, {"drawings", drawings}};
+            }});
+
+        add("board_replace_text", {"Put another text in place of one in the texts drawn on the board itself. The values and fields of "
+                                   "parts are not changed here: they come from the schematic (sch_find with 'replace'). A text is never left empty.",
+            {{"text", str("What to look for")}, {"replace", str("What to put in its place")},
+             {"match_case", boolean("Capital and small letters are told apart. Default false.")},
+             {"whole", boolean("The whole text must be the same, not a part of it. Default false.")}},
+            {"text", "replace"}, true, [this](const json& args) {
+                const std::string what = text(args, "text");
+                if (what.empty()) throw ToolError("'text' must not be empty");
+                return json{{"replaced", replaceBoardTexts(board, what, text(args, "replace"), args.value("match_case", false), args.value("whole", false))}};
+            }});
+
         add("sch_find", {"Find a text on all sheets of the schematic: in references, values, net names and notes. With "
                          "'replace', put another text in its place everywhere it was found (net names also in the pins of sheet boxes).",
             {{"text", str("What to look for")},

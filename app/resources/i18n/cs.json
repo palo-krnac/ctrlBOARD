@@ -925,5 +925,10 @@
  "Remove the Group": "Odebrat skupinu",
  "Length group": "Délková skupina",
  "Keep as the group": "Uložit jako skupinu",
- "The length group %1 is removed; its tracks stay as they are.": "Délková skupina %1 je odebrána; její spoje zůstávají, jak jsou."
+ "The length group %1 is removed; its tracks stay as they are.": "Délková skupina %1 je odebrána; její spoje zůstávají, jak jsou.",
+ "Vias are found by the name of their net; drawings by what they are (line, arc, circle, polygon) or by their layer (F.SilkS, Dwgs.User)": "Prokovy se hledají podle jména sítě; kresby podle toho, co jsou (line, arc, circle, polygon), nebo podle vrstvy (F.SilkS, Dwgs.User)",
+ "in the texts drawn on the board": "v textech nakreslených na desce",
+ "Replaced in %1 texts of the board.": "Nahrazeno v %1 textech desky.",
+ "via": "prokov",
+ "drawing": "kresba"
 }

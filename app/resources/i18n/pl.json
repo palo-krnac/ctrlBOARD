@@ -925,5 +925,10 @@
  "Remove the Group": "Usuń grupę",
  "Length group": "Grupa długości",
  "Keep as the group": "Zapisz jako grupę",
- "The length group %1 is removed; its tracks stay as they are.": "Grupa długości %1 została usunięta; jej ścieżki zostają bez zmian."
+ "The length group %1 is removed; its tracks stay as they are.": "Grupa długości %1 została usunięta; jej ścieżki zostają bez zmian.",
+ "Vias are found by the name of their net; drawings by what they are (line, arc, circle, polygon) or by their layer (F.SilkS, Dwgs.User)": "Przelotki znajduje się po nazwie ich sieci; rysunki po tym, czym są (line, arc, circle, polygon), albo po warstwie (F.SilkS, Dwgs.User)",
+ "in the texts drawn on the board": "w tekstach narysowanych na płytce",
+ "Replaced in %1 texts of the board.": "Zastąpiono w %1 tekstach płytki.",
+ "via": "przelotka",
+ "drawing": "rysunek"
 }

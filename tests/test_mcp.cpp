@@ -347,6 +347,28 @@ TEST_CASE("Poured copper through the MCP tools") {
     REQUIRE(call(server, "undo")["zones"].size() == 1);
 }
 
+TEST_CASE("The board is searched and its texts replaced through the MCP tools") {
+    TempFolder folder;
+    Server server;
+    setUp(server, folder);
+    call(server, "drawing_add", {{"kind", "text"}, {"text", "REV A"}, {"x1", 5}, {"y1", 18}});
+    call(server, "drawing_add", {{"kind", "arc"}, {"layer", "Dwgs.User"}, {"x1", 0}, {"y1", 0}, {"x2", 4}, {"y2", 0}, {"xm", 2}, {"ym", 1}});
+    const json parts = call(server, "board_find", {{"text", "10k"}});
+    REQUIRE(parts["footprints"].size() >= 2);
+    REQUIRE(parts["texts"].empty());
+    const json arcs = call(server, "board_find", {{"text", "arc"}});
+    REQUIRE(arcs["drawings"].size() == 1);
+    REQUIRE(arcs["drawings"][0]["kind"] == "arc");
+    REQUIRE(arcs["drawings"][0]["layer"] == "Dwgs.User");
+    REQUIRE(call(server, "board_find", {{"text", "rev"}})["texts"].size() == 1);
+    REQUIRE(call(server, "board_find", {{"text", "rev"}, {"match_case", true}})["texts"].empty());
+    REQUIRE(call(server, "board_replace_text", {{"text", "REV A"}, {"replace", "REV B"}})["replaced"] == 1);
+    REQUIRE(call(server, "board_find", {{"text", "REV B"}, {"whole", true}})["texts"].size() == 1);
+    call(server, "undo");
+    REQUIRE(call(server, "board_find", {{"text", "REV A"}})["texts"].size() == 1);
+    callExpectingToolError(server, "board_find", {{"text", ""}});
+}
+
 TEST_CASE("Length groups are kept, listed and tuned through the MCP tools") {
     TempFolder folder;
     using ctrlboard::core::fromMm;
