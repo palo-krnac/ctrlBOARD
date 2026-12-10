@@ -304,6 +304,7 @@ LibraryEditor::LibraryEditor(ctrlboard::mcp::Session& session, QWidget* parent) 
     // A symbol has polygons as well: an arrow head, the body of a diode.
     m_addSymbolPolygon = new QPushButton(QStringLiteral("+ ") + tr("Polygon"), m_graphicsButtons);
     m_addSymbolPolygon->setObjectName(QStringLiteral("addSymbolPolygon"));
+    m_addSymbolPolygon->setToolTip(tr("In the picture a corner of a polygon is dragged to move it; Alt and a click on a side adds a corner, Alt and a click on a corner takes it away"));
     graphicButtons->addWidget(m_addSymbolPolygon);
     connect(m_addSymbolPolygon, &QPushButton::clicked, this, [this] {
         if (m_byMouse->isChecked()) {
@@ -534,6 +535,7 @@ void LibraryEditor::setKind(Kind kind) {
     m_addText->setVisible(!symbol);
     m_addSymbolPolygon->setVisible(symbol);
     m_addShape->setText(QStringLiteral("+ ") + (symbol ? tr("Arc") : tr("Polygon")));
+    m_addShape->setToolTip(symbol ? QString() : m_addSymbolPolygon->toolTip());
     m_addCourtyard->setVisible(!symbol);
     m_graphicsLabel->setText(symbol ? tr("Drawing") : tr("Drawing on the layers: silkscreen, fabrication, courtyard..."));
     m_pattern->setText(symbol ? tr("Box from a pin list...") : tr("Pads in a pattern..."));
@@ -1932,6 +1934,56 @@ void PartCanvas::mousePressEvent(QMouseEvent* event) {
         } else {
             m_graphicWas = m_footprint.graphics[static_cast<std::size_t>(drawing)];
             m_selectedGraphic = drawing;
+        }
+        // With Alt on a polygon: a click on a corner takes it away (three stay at least), a click on a side
+        // puts a new corner there.
+        {
+            std::vector<Point>* corners = nullptr;
+            if (m_symbolMode && m_symbol.graphics[static_cast<std::size_t>(drawing)].kind == SymbolGraphic::Kind::Polygon) {
+                corners = &m_symbol.graphics[static_cast<std::size_t>(drawing)].points;
+            } else if (!m_symbolMode && m_footprint.graphics[static_cast<std::size_t>(drawing)].kind == FootprintGraphic::Kind::Polygon) {
+                corners = &m_footprint.graphics[static_cast<std::size_t>(drawing)].points;
+            }
+            if (corners && (event->modifiers() & Qt::AltModifier)) {
+                m_dragging = false;
+                bool changed = false;
+                std::size_t onCorner = corners->size();
+                for (std::size_t i = 0; i < corners->size(); ++i) {
+                    if (QLineF(toScreen((*corners)[i]), event->position()).length() <= 7) onCorner = i;
+                }
+                if (onCorner < corners->size()) {
+                    if (corners->size() > 3) {
+                        corners->erase(corners->begin() + static_cast<std::ptrdiff_t>(onCorner));
+                        changed = true;
+                    }
+                } else {
+                    // The side the click is nearest to takes the new corner, on the grid.
+                    const QPointF at = event->position();
+                    std::size_t side = 0;
+                    double nearest = 1e300;
+                    for (std::size_t i = 0; i < corners->size(); ++i) {
+                        const QPointF a = toScreen((*corners)[i]), b = toScreen((*corners)[(i + 1) % corners->size()]);
+                        const QPointF ab = b - a;
+                        const double length2 = ab.x() * ab.x() + ab.y() * ab.y();
+                        const double t = length2 > 0 ? std::clamp(((at.x() - a.x()) * ab.x() + (at.y() - a.y()) * ab.y()) / length2, 0.0, 1.0) : 0.0;
+                        const double away = QLineF(at, a + t * ab).length();
+                        if (away < nearest) {
+                            nearest = away;
+                            side = i;
+                        }
+                    }
+                    const Point fresh = snappedPoint(event->position());
+                    if (!(fresh == (*corners)[side]) && !(fresh == (*corners)[(side + 1) % corners->size()])) {
+                        corners->insert(corners->begin() + static_cast<std::ptrdiff_t>(side + 1), fresh);
+                        changed = true;
+                    }
+                }
+                if (m_symbolMode && !corners->empty()) m_symbol.graphics[static_cast<std::size_t>(drawing)].a = corners->front();
+                m_dragGraphic = -1;
+                if (changed) emit movedGraphic();
+                update();
+                return;
+            }
         }
         // Taken near an end of a line or an arc, or a corner of a rectangle, only that end is pulled.
         m_dragEnds = 15;

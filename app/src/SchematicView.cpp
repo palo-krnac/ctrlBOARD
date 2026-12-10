@@ -294,6 +294,11 @@ void SchematicView::select(Selection selection) {
         m_selected.push_back(selection);
     }
     emit selectionChanged();
+    // A polygon tells how its corners are worked: nothing on the screen says it otherwise.
+    if (selection.kind == Selection::Kind::Drawing && selection.index >= 0 && selection.index < static_cast<int>(sheet().drawings.size()) &&
+        sheet().drawings[selection.index].kind == SymbolGraphic::Kind::Polygon) {
+        emit hint(tr("Polygon: drag a corner to move it. Alt and a click on a side adds a corner, Alt and a click on a corner takes it away."));
+    }
     update();
 }
 
@@ -1117,6 +1122,45 @@ void SchematicView::mousePressEvent(QMouseEvent* event) {
                 m_resizeWires = schematic.wires;
                 return;
             }
+        }
+    }
+    // With Alt on the one selected polygon: a click on a corner takes it away (three stay at least), a click
+    // on a side puts a new corner there.
+    if ((event->modifiers() & Qt::AltModifier) && m_selected.size() == 1 && m_selected[0].kind == Selection::Kind::Drawing &&
+        m_selected[0].index < static_cast<int>(schematic.drawings.size()) &&
+        schematic.drawings[m_selected[0].index].kind == SymbolGraphic::Kind::Polygon) {
+        const std::vector<Point> corners = schematic.drawings[m_selected[0].index].points;
+        for (std::size_t i = 0; i < corners.size(); ++i) {
+            if (QLineF(toScreen(corners[i]), event->position()).length() <= 8) {
+                if (corners.size() > 3) {
+                    m_session.checkpoint();
+                    SymbolGraphic& shape = sheet().drawings[m_selected[0].index];
+                    shape.points.erase(shape.points.begin() + static_cast<std::ptrdiff_t>(i));
+                    shape.a = shape.points.front();
+                    finishEdit();
+                } else {
+                    emit hint(tr("A polygon keeps three corners at least."));
+                }
+                return;
+            }
+        }
+        const Vec2 at = toVec(raw);
+        std::size_t side = corners.size();
+        double nearest = 8.0 / m_scale * 1e6;  // eight pixels
+        for (std::size_t i = 0; i < corners.size(); ++i) {
+            const double away = pointSegmentDistance(at, toVec(corners[i]), toVec(corners[(i + 1) % corners.size()]));
+            if (away <= nearest) {
+                nearest = away;
+                side = i;
+            }
+        }
+        const Point fresh = snapped(raw);
+        if (side < corners.size() && !(fresh == corners[side]) && !(fresh == corners[(side + 1) % corners.size()])) {
+            m_session.checkpoint();
+            SymbolGraphic& shape = sheet().drawings[m_selected[0].index];
+            shape.points.insert(shape.points.begin() + static_cast<std::ptrdiff_t>(side + 1), fresh);
+            finishEdit();
+            return;
         }
     }
     // An end of the one selected line or arc, or a corner of the one selected frame: it is pulled by itself.
