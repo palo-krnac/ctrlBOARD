@@ -137,8 +137,9 @@ BoardSetup::BoardSetup(const Board& board, QWidget* parent)
                                "(GND*, +24V, ETH_*). An empty cell means: as the board rules."), classesPage);
     note->setWordWrap(true);
     classesLayout->addWidget(note);
-    m_classes = new QTableWidget(0, 6, classesPage);
-    m_classes->setHorizontalHeaderLabels({tr("Class"), tr("Nets"), tr("Clearance"), tr("Track width"), tr("Via diameter"), tr("Via drill")});
+    m_classes = new QTableWidget(0, 7, classesPage);
+    m_classes->setHorizontalHeaderLabels({tr("Class"), tr("Nets"), tr("Clearance"), tr("Track width"), tr("Via diameter"), tr("Via drill"), tr("Impedance (Ω)")});
+    m_classes->horizontalHeaderItem(6)->setToolTip(tr("The impedance the tracks of the class should have. The rule check compares each track with the build of the board on the page Layers."));
     m_classes->verticalHeader()->setVisible(false);
     m_classes->horizontalHeader()->setSectionResizeMode(QHeaderView::ResizeToContents);
     m_classes->horizontalHeader()->setSectionResizeMode(1, QHeaderView::Stretch);
@@ -157,6 +158,7 @@ BoardSetup::BoardSetup(const Board& board, QWidget* parent)
         m_classes->setItem(at, 3, new QTableWidgetItem(cellLength(netClass.trackWidth)));
         m_classes->setItem(at, 4, new QTableWidgetItem(cellLength(netClass.viaDiameter)));
         m_classes->setItem(at, 5, new QTableWidgetItem(cellLength(netClass.viaDrill)));
+        m_classes->setItem(at, 6, new QTableWidgetItem(netClass.impedance > 0 ? QString::number(netClass.impedance, 'g', 6) : QString()));
     }
     auto* classButtons = new QHBoxLayout;
     auto* addButton = new QPushButton(tr("Add Class"), classesPage);
@@ -320,7 +322,7 @@ void BoardSetup::addClass() {
     const int at = m_classes->rowCount();
     m_classes->insertRow(at);
     m_classes->setItem(at, 0, new QTableWidgetItem(tr("Class %1").arg(at + 1)));
-    for (int column = 1; column < 6; ++column) {
+    for (int column = 1; column < 7; ++column) {
         m_classes->setItem(at, column, new QTableWidgetItem);
     }
     m_classes->setCurrentCell(at, 0);
@@ -375,6 +377,11 @@ Rules BoardSetup::rules(QString* problem) const {
         netClass.trackWidth = lengthIn(m_classes, at, 3);
         netClass.viaDiameter = lengthIn(m_classes, at, 4);
         netClass.viaDrill = lengthIn(m_classes, at, 5);
+        {
+            bool fine = false;
+            const double ohms = m_classes->item(at, 6) ? m_classes->item(at, 6)->text().trimmed().replace(',', '.').toDouble(&fine) : 0;
+            netClass.impedance = fine && ohms > 0 ? ohms : 0;
+        }
         if (netClass.name.empty()) {
             if (problem) *problem = tr("A class of nets needs a name.");
             continue;

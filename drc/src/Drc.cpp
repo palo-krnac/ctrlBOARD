@@ -5,6 +5,8 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <map>
+#include <tuple>
 
 #include "ctrlboard/core/Copper.h"
 
@@ -296,6 +298,7 @@ const std::vector<CheckType>& checkTypes() {
         {"diff_pair_skew", "The two nets of a differential pair differ too much in length", Severity::Warning},
         {"length_group", "A net of a length group is not as long as the group asks", Severity::Warning},
         {"diff_pair_gap", "The two tracks of a differential pair do not keep their gap", Severity::Warning},
+        {"impedance", "Tracks of a net do not have the impedance its class asks for", Severity::Warning},
         {"mask_bridge", "The strip of solder mask between two pads is thinner than the maker can leave", Severity::Warning},
         {"missing_mpn", "A part that is placed has no manufacturer part number (field mpn)", Severity::Ignore},
         {"missing_manufacturer", "A part that is placed names no manufacturer (field manufacturer)", Severity::Ignore},
@@ -571,6 +574,36 @@ Report check(const core::Board& board) {
             add("diff_pair_gap", "the pair " + pair.name + ": along " + mm(coupling.off) + " of the " + mm(coupling.coupled) + " the two run side by side, the gap is not " +
                 mm(static_cast<double>(rules.diffPairGap)) + "; the furthest off is " + mm(coupling.worst),
                 coupling.at, -1, coupling.worst / 1e6, static_cast<double>(rules.diffPairGap) / 1e6);
+        }
+    }
+
+    // Nets whose class asks for an impedance: their tracks against the build of the board, a tenth
+    // either way allowed. One finding for a net and a layer, at the track furthest off.
+    {
+        std::map<std::pair<int, int>, std::tuple<double, std::size_t, double>> worst;  // (net, layer) -> how far off, track, its length together
+        for (std::size_t t = 0; t < board.tracks.size(); ++t) {
+            const core::Track& track = board.tracks[t];
+            const double asked = core::impedanceOf(board, track.net);
+            if (asked <= 0 || track.teardrop) continue;
+            const double has = core::trackImpedance(board, track.layer, track.width);
+            if (has <= 0 || std::abs(has - asked) <= asked * 0.1) continue;
+            auto& entry = worst.try_emplace({track.net, track.layer}, 0.0, t, 0.0).first->second;
+            if (std::abs(has - asked) > std::get<0>(entry)) {
+                std::get<0>(entry) = std::abs(has - asked);
+                std::get<1>(entry) = t;
+            }
+            std::get<2>(entry) += std::hypot(static_cast<double>(track.b.x - track.a.x), static_cast<double>(track.b.y - track.a.y));
+        }
+        for (const auto& [where, entry] : worst) {
+            const core::Track& track = board.tracks[std::get<1>(entry)];
+            const double asked = core::impedanceOf(board, track.net), has = core::trackImpedance(board, track.layer, track.width);
+            const core::Coord fits = core::widthForImpedance(board, track.layer, asked);
+            char ohms[96];
+            std::snprintf(ohms, sizeof ohms, "%.1f ohm, its class asks for %.1f ohm", has, asked);
+            add("impedance", board.nets[static_cast<std::size_t>(track.net)].name + " on " + board.layerName(track.layer) + ": " + mm(std::get<2>(entry)) +
+                " of track " + mm(static_cast<double>(track.width)) + " wide has " + ohms +
+                (fits > 0 ? "; " + mm(static_cast<double>(fits)) + " would fit" : "; no width gives it on this layer"),
+                {(track.a.x + track.b.x) / 2, (track.a.y + track.b.y) / 2}, track.layer, core::toMm(track.width), core::toMm(fits));
         }
     }
 

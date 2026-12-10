@@ -843,6 +843,7 @@ std::string writeBoard(const Board& board) {
             if (netClass.trackWidth > 0) entry["track_width"] = netClass.trackWidth;
             if (netClass.viaDiameter > 0) entry["via_diameter"] = netClass.viaDiameter;
             if (netClass.viaDrill > 0) entry["via_drill"] = netClass.viaDrill;
+            if (netClass.impedance > 0) entry["impedance"] = netClass.impedance;
             classes.push_back(entry);
         }
         j["rules"]["classes"] = classes;
@@ -1073,6 +1074,7 @@ Board readBoard(const std::string& text) {
                 netClass.trackWidth = entry.value("track_width", Coord{0});
                 netClass.viaDiameter = entry.value("via_diameter", Coord{0});
                 netClass.viaDrill = entry.value("via_drill", Coord{0});
+                netClass.impedance = entry.value("impedance", json(0)).is_number() ? std::max(0.0, entry.value("impedance", 0.0)) : 0.0;
                 rules.classes.push_back(netClass);
             }
             rules.maskExpansion = r.value("mask_expansion", rules.maskExpansion);
