@@ -4,6 +4,12 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ## Nevydané
 
+- Oblúk na doske a v púzdre je jeden prvok (dva konce a výška oblúka), nie skupina krátkych čiar: vyberá sa
+  za krivku, hýbe sa celý, v okne vlastností má konce a polomer, v editore knižnice tlačidlo „+ Oblúk“ (aj myšou),
+  riadok v tabuľke a ťahanie koncov. Import púzdier a dosiek z KiCadu oblúky ponechá ako oblúky (doteraz ich
+  rozsekal na úsečky), na súčiastke sa otáčajú a zrkadlia s ňou. MCP: `drawing_add` kind `arc` (x1, y1, x2, y2
+  a bod xm, ym, ktorým prechádza), `drawing_list` vracia stred a polomer, `footprint_define` berie `arc`.
+  Do SVG ide ako krivka, do Gerberu, DXF a 3D ako krátke úsečky (D-05).
 - Kóta na vrstve sleduje to, čo meria: koniec položený na plôšku alebo stred púzdra drží na súčiastke (aj po
   otočení a preložení na druhú stranu), koniec na rohu obrysu drží na rohu. Po posune sa kóta prekreslí s novou
   hodnotou; posunutá celá ostane na svojich koncoch a zmení sa len odstup čiary. Premenovaná súčiastka ostáva

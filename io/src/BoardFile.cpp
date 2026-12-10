@@ -127,6 +127,10 @@ json graphicsJson(const std::vector<FootprintGraphic>& list) {
             case FootprintGraphic::Kind::Line:
                 entry["line"] = json::array({g.a.x, g.a.y, g.b.x, g.b.y});
                 break;
+            case FootprintGraphic::Kind::Arc:
+                // The two ends and the height of the bow over the line between them.
+                entry["arc"] = json::array({g.a.x, g.a.y, g.b.x, g.b.y, g.radius});
+                break;
             case FootprintGraphic::Kind::Circle:
                 entry["circle"] = json::array({g.a.x, g.a.y, g.radius});
                 if (g.filled) entry["filled"] = true;
@@ -166,6 +170,12 @@ std::vector<FootprintGraphic> graphicsFrom(const json& list) {
             const json& l = entry["line"];
             g.a = {l.at(0).get<Coord>(), l.at(1).get<Coord>()};
             g.b = {l.at(2).get<Coord>(), l.at(3).get<Coord>()};
+        } else if (entry.contains("arc")) {
+            const json& l = entry["arc"];
+            g.kind = FootprintGraphic::Kind::Arc;
+            g.a = {l.at(0).get<Coord>(), l.at(1).get<Coord>()};
+            g.b = {l.at(2).get<Coord>(), l.at(3).get<Coord>()};
+            g.radius = l.at(4).get<Coord>();
         } else if (entry.contains("circle")) {
             const json& c = entry["circle"];
             g.kind = FootprintGraphic::Kind::Circle;

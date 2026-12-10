@@ -166,7 +166,7 @@ Room roomOf(const Footprint& footprint) {
     for (const FootprintGraphic& graphic : footprint.graphics) {
         if (graphic.layer != DrawLayer::Courtyard) continue;
         std::vector<Point> points = graphic.points;
-        if (graphic.kind == FootprintGraphic::Kind::Line) points = {graphic.a, graphic.b};
+        if (graphic.kind == FootprintGraphic::Kind::Line || graphic.kind == FootprintGraphic::Kind::Arc) points = graphicPath(graphic);
         if (graphic.kind == FootprintGraphic::Kind::Circle) {
             points = {{graphic.a.x - graphic.radius, graphic.a.y - graphic.radius}, {graphic.a.x + graphic.radius, graphic.a.y + graphic.radius},
                       {graphic.a.x - graphic.radius, graphic.a.y + graphic.radius}, {graphic.a.x + graphic.radius, graphic.a.y - graphic.radius}};

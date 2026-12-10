@@ -145,6 +145,9 @@ void BoardView::fit() {
         } else {
             include({drawing.a.x - reach, drawing.a.y - reach}, {drawing.a.x + reach, drawing.a.y + reach});
             if (drawing.kind == FootprintGraphic::Kind::Line) include(toVec(drawing.b), toVec(drawing.b));
+            if (drawing.kind == FootprintGraphic::Kind::Arc) {
+                for (Point p : ctrlboard::core::graphicPath(drawing)) include(toVec(p), toVec(p));
+            }
         }
     }
     if (minX > maxX) {
@@ -535,6 +538,9 @@ BoardView::Selection BoardView::hit(Point point) const {
         bool on = false;
         if (drawing.kind == FootprintGraphic::Kind::Line) {
             on = pointSegmentDistance(p, toVec(drawing.a), toVec(drawing.b)) <= near;
+        } else if (drawing.kind == FootprintGraphic::Kind::Arc) {
+            const std::vector<Point> path = ctrlboard::core::graphicPath(drawing);
+            for (std::size_t i = 1; i < path.size() && !on; ++i) on = pointSegmentDistance(p, toVec(path[i - 1]), toVec(path[i])) <= near;
         } else if (drawing.kind == FootprintGraphic::Kind::Circle) {
             const double away = std::hypot(p.x - static_cast<double>(drawing.a.x), p.y - static_cast<double>(drawing.a.y));
             on = drawing.filled ? away <= static_cast<double>(drawing.radius) + near : std::abs(away - static_cast<double>(drawing.radius)) <= near;
@@ -1016,34 +1022,11 @@ void BoardView::drawClick(Point point) {
     drawing.width = m_drawWidth;
     const Point a = m_drawPoints[0], b = m_drawPoints[1];
     if (m_drawKind == DrawKind::Arc) {
-        // The circle through the three points; the arc runs from the first to the second by way of the third.
-        const Point c = m_drawPoints[2];
-        const double ax = static_cast<double>(a.x), ay = static_cast<double>(a.y), bx = static_cast<double>(b.x), by = static_cast<double>(b.y);
-        const double cx = static_cast<double>(c.x), cy = static_cast<double>(c.y);
-        const double d = 2 * (ax * (by - cy) + bx * (cy - ay) + cx * (ay - by));
-        drawing.kind = FootprintGraphic::Kind::Line;
-        if (std::abs(d) < 1e3) {
-            drawing.a = a, drawing.b = b;  // the three lie on a line
-            made.push_back(drawing);
-        } else {
-            const double ux = ((ax * ax + ay * ay) * (by - cy) + (bx * bx + by * by) * (cy - ay) + (cx * cx + cy * cy) * (ay - by)) / d;
-            const double uy = ((ax * ax + ay * ay) * (cx - bx) + (bx * bx + by * by) * (ax - cx) + (cx * cx + cy * cy) * (bx - ax)) / d;
-            const double radius = std::hypot(ax - ux, ay - uy), pi = 3.14159265358979323846;
-            const double from = std::atan2(ay - uy, ax - ux), through = std::atan2(cy - uy, cx - ux), to = std::atan2(by - uy, bx - ux);
-            // Counter-clockwise from the start: does the way to the end pass the third point?
-            const auto ahead = [pi](double angle, double of) { double turn = std::fmod(angle - of, 2 * pi); return turn < 0 ? turn + 2 * pi : turn; };
-            double sweep = ahead(to, from);
-            if (ahead(through, from) > sweep) sweep -= 2 * pi;  // no: the other way round
-            const int steps = std::max(4, static_cast<int>(std::ceil(std::abs(sweep) / (pi / 18))));
-            Point previous = a;
-            for (int i = 1; i <= steps; ++i) {
-                const double angle = from + sweep * i / steps;
-                const Point next = i == steps ? b : Point{static_cast<Coord>(std::llround(ux + radius * std::cos(angle))), static_cast<Coord>(std::llround(uy + radius * std::sin(angle)))};
-                drawing.a = previous, drawing.b = next;
-                made.push_back(drawing);
-                previous = next;
-            }
-        }
+        // One drawing: its two ends and how high it bows over the line between them, by way of the third point.
+        drawing.a = a, drawing.b = b;
+        drawing.radius = ctrlboard::core::arcBow(a, b, m_drawPoints[2]);
+        drawing.kind = drawing.radius == 0 ? FootprintGraphic::Kind::Line : FootprintGraphic::Kind::Arc;  // the three on a line
+        made.push_back(drawing);
     } else if (m_drawKind == DrawKind::Line) {
         drawing.kind = FootprintGraphic::Kind::Line;
         drawing.a = a;
@@ -1513,6 +1496,12 @@ void BoardView::paintEvent(QPaintEvent*) {
             if (g.kind == FootprintGraphic::Kind::Line) {
                 painter.setPen(pen);
                 painter.drawLine(mm(placed.points[0]), mm(placed.points[1]));
+            } else if (g.kind == FootprintGraphic::Kind::Arc) {
+                QPolygonF way;
+                for (Point p : placed.points) way << mm(p);
+                painter.setPen(pen);
+                painter.setBrush(Qt::NoBrush);
+                painter.drawPolyline(way);
             } else if (g.kind == FootprintGraphic::Kind::Circle) {
                 painter.setPen(g.filled ? Qt::NoPen : pen);
                 painter.setBrush(g.filled ? QBrush(colour) : QBrush(Qt::NoBrush));
@@ -1632,6 +1621,10 @@ void BoardView::paintEvent(QPaintEvent*) {
         painter.setBrush(Qt::NoBrush);
         if (drawing.kind == FootprintGraphic::Kind::Line) {
             painter.drawLine(mm(drawing.a), mm(drawing.b));
+        } else if (drawing.kind == FootprintGraphic::Kind::Arc) {
+            QPolygonF way;
+            for (Point p : ctrlboard::core::graphicPath(drawing)) way << mm(p);
+            painter.drawPolyline(way);
         } else if (drawing.kind == FootprintGraphic::Kind::Circle) {
             painter.drawEllipse(mm(drawing.a), toMm(drawing.radius), toMm(drawing.radius));
         } else if (drawing.kind == FootprintGraphic::Kind::Polygon) {

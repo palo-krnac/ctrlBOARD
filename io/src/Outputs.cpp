@@ -220,6 +220,10 @@ std::string renderSvg(const Board& board, const SvgOptions& options) {
                     svg << "<line class=\"" << layer << "\" stroke=\"" << colour << "\" stroke-width=\"" << number(width) << "\"" << opacity
                         << " x1=\"" << X(toVec(placed.points[0]).x) << "\" y1=\"" << Y(toVec(placed.points[0]).y) << "\" x2=\""
                         << X(toVec(placed.points[1]).x) << "\" y2=\"" << Y(toVec(placed.points[1]).y) << "\"/>\n";
+                } else if (g.kind == FootprintGraphic::Kind::Arc) {
+                    svg << "<polyline class=\"" << layer << "\" stroke=\"" << colour << "\" stroke-width=\"" << number(width) << "\"" << opacity << " points=\"";
+                    for (Point p : placed.points) svg << X(toVec(p).x) << "," << Y(toVec(p).y) << " ";
+                    svg << "\"/>\n";
                 } else if (g.kind == FootprintGraphic::Kind::Circle) {
                     svg << "<circle class=\"" << layer << "\" " << (g.filled ? "fill" : "stroke") << "=\"" << colour << "\" stroke-width=\""
                         << number(width) << "\"" << opacity << " cx=\"" << X(toVec(placed.points[0]).x) << "\" cy=\""
@@ -1382,6 +1386,9 @@ std::string boardDxf(const Board& board) {
         switch (graphic.kind) {
             case FootprintGraphic::Kind::Line:
                 if (placed.points.size() >= 2) line(layer, placed.points[0], placed.points[1]);
+                break;
+            case FootprintGraphic::Kind::Arc:
+                for (std::size_t i = 1; i < placed.points.size(); ++i) line(layer, placed.points[i - 1], placed.points[i]);
                 break;
             case FootprintGraphic::Kind::Circle:
                 if (!placed.points.empty()) circle(layer, placed.points[0], graphic.radius);
