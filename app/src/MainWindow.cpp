@@ -785,8 +785,11 @@ void MainWindow::buildActions() {
             m_session.checkpoint();
             const int group = m_session.board.freeGroup();
             for (int index : chosen) m_session.board.footprints[static_cast<std::size_t>(index)].group = group;
+            // The tracks and vias between them join: the group is moved with its routing.
+            const int copper = m_session.board.groupCopper(group);
             m_session.notify();
-            statusBar()->showMessage(tr("%1 footprints are a group now.").arg(chosen.size()), 5000);
+            statusBar()->showMessage(copper > 0 ? tr("%1 footprints are a group now, with %2 tracks and vias between them.").arg(chosen.size()).arg(copper)
+                                                : tr("%1 footprints are a group now.").arg(chosen.size()), 5000);
         });
         add(edit, nullptr, "", QT_TR_NOOP("Ungroup"), QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_G), [this, onBoard] {
             if (!onBoard()) return;
@@ -798,7 +801,13 @@ void MainWindow::buildActions() {
             const bool any = drawingGroup != 0 || std::any_of(chosen.begin(), chosen.end(), [&](int index) { return board.footprints[static_cast<std::size_t>(index)].group != 0; });
             if (!any) return;
             m_session.checkpoint();
+            std::set<int> left;
+            for (int index : chosen) left.insert(board.footprints[static_cast<std::size_t>(index)].group);
             for (int index : chosen) board.footprints[static_cast<std::size_t>(index)].group = 0;
+            // A group that has no footprint left lets its tracks and vias go too.
+            for (int was : left) {
+                if (was != 0 && std::none_of(board.footprints.begin(), board.footprints.end(), [&](const core::Footprint& f) { return f.group == was; })) board.ungroupCopper(was);
+            }
             if (drawingGroup != 0) {
                 for (core::FootprintGraphic& drawing : board.drawings) {
                     if (drawing.group == drawingGroup) drawing.group = 0;

@@ -930,5 +930,6 @@
  "in the texts drawn on the board": "in den Texten auf der Platine",
  "Replaced in %1 texts of the board.": "In %1 Texten der Platine ersetzt.",
  "via": "Durchkontaktierung",
- "drawing": "Zeichnung"
+ "drawing": "Zeichnung",
+ "%1 footprints are a group now, with %2 tracks and vias between them.": "%1 Footprints sind jetzt eine Gruppe, mit %2 Leiterbahnen und Durchkontaktierungen dazwischen."
 }
