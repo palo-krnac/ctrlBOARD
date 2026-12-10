@@ -1202,6 +1202,8 @@ void MainWindow::buildActions() {
         kind->addItems({tr("On an outer layer over a plane (microstrip)"), tr("Between two planes (stripline)")});
         auto* w = box("width", 0.01, 50, 0.3, 3, tr(" mm"));
         auto* h = box("height", 0.01, 10, 0.2, 3, tr(" mm"));
+        auto* nearer = box("nearer", 0, 10, 0, 3, tr(" mm"));
+        nearer->setSpecialValueText(tr("In the middle"));
         auto* t = box("zcopper", 0, 500, copper, 0, tr(" µm"));
         auto* er = box("er", 1, 20, 4.3, 2, QString());
         auto* gap = box("gap", 0.01, 50, 0.2, 3, tr(" mm"));
@@ -1219,6 +1221,7 @@ void MainWindow::buildActions() {
             if (around.height <= 0) return;  // a board of one layer has no plane to count against
             kind->setCurrentIndex(around.stripline ? 1 : 0);
             h->setValue(core::toMm(around.height));
+            nearer->setValue(around.stripline ? core::toMm(around.nearer) : 0);
             t->setValue(core::toMm(around.copper) * 1000);
             er->setValue(around.epsilon);
         });
@@ -1226,18 +1229,25 @@ void MainWindow::buildActions() {
         zForm->addRow(tr("Track"), kind);
         zForm->addRow(tr("Width of the track"), w);
         zForm->addRow(tr("Dielectric to the plane (between the planes)"), h);
+        zForm->addRow(tr("Between two planes: dielectric to the nearer one"), nearer);
         zForm->addRow(tr("Copper"), t);
         zForm->addRow(tr("Permittivity of the dielectric"), er);
         zForm->addRow(tr("Gap of a pair"), gap);
         zForm->addRow(zOut);
         const auto impedance = [=] {
             const bool strip = kind->currentIndex() == 1;
-            const double single = strip ? calc::stripline(w->value(), h->value(), t->value() / 1000, er->value()) : calc::microstrip(w->value(), h->value(), t->value() / 1000, er->value());
+            nearer->setEnabled(strip);
+            // Off the middle only when the nearer plane is said and the farther one is really farther.
+            const double farther = h->value() - t->value() / 1000 - nearer->value();
+            const bool offMiddle = strip && nearer->value() > 0 && farther > nearer->value();
+            const double single = offMiddle ? calc::asymmetricStripline(w->value(), nearer->value(), farther, t->value() / 1000, er->value())
+                                  : strip ? calc::stripline(w->value(), h->value(), t->value() / 1000, er->value())
+                                          : calc::microstrip(w->value(), h->value(), t->value() / 1000, er->value());
             const double pair = strip ? calc::differentialStripline(single, gap->value(), h->value()) : calc::differentialMicrostrip(single, gap->value(), h->value());
             zOut->setText(tr("One track: %1 Ω\nA pair with that gap: %2 Ω differential\nAn estimate by the usual formulas; the board maker's own calculation decides.")
                               .arg(single, 0, 'f', 1).arg(pair, 0, 'f', 1));
         };
-        for (QDoubleSpinBox* spin : {w, h, t, er, gap}) connect(spin, &QDoubleSpinBox::valueChanged, dialog, impedance);
+        for (QDoubleSpinBox* spin : {w, h, nearer, t, er, gap}) connect(spin, &QDoubleSpinBox::valueChanged, dialog, impedance);
         connect(kind, &QComboBox::currentIndexChanged, dialog, impedance);
         impedance();
         tabs->addTab(zPage, tr("Impedance"));

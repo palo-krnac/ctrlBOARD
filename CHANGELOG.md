@@ -4,6 +4,10 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ## Nevydané
 
+- Skladba vrstiev: doska s vlastnou skladbou ju pridá k výrobným podkladom ako `<názov>-stackup.txt` (obvyklá
+  skladba sa výrobcovi neposiela – je to len predpoklad programu). Kalkulačka impedancie počíta vnútornú vrstvu,
+  ktorá neleží v strede medzi rovinami (pole „dielektrikum k bližšej“, vzorec IPC-2141 pre nesúmerný pásik);
+  pri voľbe vrstvy dosky sa vyplní samo. `stackup_get` pri vnútornej vrstve uvádza `to_nearer_plane`.
 - Skladba vrstiev dosky (D-09, prvá časť): Nastavenie dosky → Vrstvy má tabuľku, z čoho je doska zložená spredu
   dozadu – meď a dielektriká s hrúbkou a permitivitou. Bez vlastnej skladby platí obvyklá pre daný počet vrstiev
   a hrúbku (fólia 35 µm, pri 4 a viac vrstvách prepreg 0,2 mm pod vonkajšími vrstvami, εr 4,5); tlačidlo „Obvyklá

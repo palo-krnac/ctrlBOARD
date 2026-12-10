@@ -2963,6 +2963,16 @@ private slots:
         from->setCurrentIndex(2);   // In1.Cu: between the front and In2
         QCOMPARE(dialog->findChild<QComboBox*>("kind")->currentIndex(), 1);
         QVERIFY(dialog->findChild<QDoubleSpinBox*>("height")->value() > 1.0);
+        // It lies near the front, not in the middle: counted so, the impedance is lower.
+        auto* nearer = dialog->findChild<QDoubleSpinBox*>("nearer");
+        QVERIFY(nearer->isEnabled());
+        QCOMPARE(nearer->value(), 0.11);
+        const QString offMiddle = dialog->findChild<QLabel*>("impedanceResult")->text();
+        nearer->setValue(0);
+        QVERIFY(dialog->findChild<QLabel*>("impedanceResult")->text() != offMiddle);
+        from->setCurrentIndex(1);
+        QVERIFY(!nearer->isEnabled());
+        QCOMPARE(nearer->value(), 0.0);
         dialog->close();
     }
 

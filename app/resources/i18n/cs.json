@@ -947,5 +947,7 @@
  "Build of the board: the layer %1 needs a thickness.": "Skladba desky: vrstva %1 potřebuje tloušťku.",
  "Own values": "Vlastní hodnoty",
  "Take from the layer of this board": "Vzít z vrstvy této desky",
- "This board has a build of its own, and its thickness is the sum of its layers: %1 mm.\nChange the layers in Board Setup, on the page Layers.": "Tato deska má vlastní skladbu a její tloušťka je součet vrstev: %1 mm.\nVrstvy změníte v Nastavení desky, na stránce Vrstvy."
+ "This board has a build of its own, and its thickness is the sum of its layers: %1 mm.\nChange the layers in Board Setup, on the page Layers.": "Tato deska má vlastní skladbu a její tloušťka je součet vrstev: %1 mm.\nVrstvy změníte v Nastavení desky, na stránce Vrstvy.",
+ "In the middle": "Uprostřed",
+ "Between two planes: dielectric to the nearer one": "Mezi dvěma rovinami: dielektrikum k bližší"
 }

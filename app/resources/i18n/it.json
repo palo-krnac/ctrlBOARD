@@ -947,5 +947,7 @@
  "Build of the board: the layer %1 needs a thickness.": "Stratificazione della scheda: il layer %1 richiede uno spessore.",
  "Own values": "Valori propri",
  "Take from the layer of this board": "Prendi dal layer di questa scheda",
- "This board has a build of its own, and its thickness is the sum of its layers: %1 mm.\nChange the layers in Board Setup, on the page Layers.": "Questa scheda ha una stratificazione propria e il suo spessore è la somma dei suoi layer: %1 mm.\nModifica i layer in Impostazioni della scheda, nella pagina Layer."
+ "This board has a build of its own, and its thickness is the sum of its layers: %1 mm.\nChange the layers in Board Setup, on the page Layers.": "Questa scheda ha una stratificazione propria e il suo spessore è la somma dei suoi layer: %1 mm.\nModifica i layer in Impostazioni della scheda, nella pagina Layer.",
+ "In the middle": "Al centro",
+ "Between two planes: dielectric to the nearer one": "Tra due piani: dielettrico fino al più vicino"
 }

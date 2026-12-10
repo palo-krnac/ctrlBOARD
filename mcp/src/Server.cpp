@@ -743,8 +743,10 @@ struct Server::Impl {
                 json tracks = json::array();
                 for (int layer = 0; layer < board.copperLayers; ++layer) {
                     const TrackSurround around = trackSurround(board, layer);
-                    tracks.push_back({{"layer", board.layerName(layer)}, {"kind", around.stripline ? "stripline" : "microstrip"},
-                                      {around.stripline ? "between_planes" : "height", toMm(around.height)}, {"copper", toMm(around.copper)}, {"epsilon", around.epsilon}});
+                    json track = {{"layer", board.layerName(layer)}, {"kind", around.stripline ? "stripline" : "microstrip"},
+                                  {around.stripline ? "between_planes" : "height", toMm(around.height)}, {"copper", toMm(around.copper)}, {"epsilon", around.epsilon}};
+                    if (around.stripline) track["to_nearer_plane"] = toMm(around.nearer);
+                    tracks.push_back(track);
                 }
                 return json{{"own", !board.stackup.empty()}, {"thickness", toMm(board.thickness)}, {"layers", layers}, {"tracks", tracks}};
             }});
