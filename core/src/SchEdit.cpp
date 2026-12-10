@@ -155,7 +155,8 @@ std::vector<SchWire> stretchWires(const std::vector<SchWire>& wires, const std::
 SymbolTexts symbolTexts(const SchSymbol& symbol) {
     Coord left = symbol.position.x, right = symbol.position.x, top = symbol.position.y, bottom = symbol.position.y;
     for (const SymbolGraphic& graphic : symbol.symbol.graphics) {
-        for (Point p : {symbolPoint(symbol, graphic.a), symbolPoint(symbol, graphic.kind == SymbolGraphic::Kind::Circle ? graphic.a : graphic.b)}) {
+        for (Point corner : graphicCorners(graphic)) {
+            const Point p = symbolPoint(symbol, corner);
             left = std::min(left, p.x);
             right = std::max(right, p.x);
             top = std::max(top, p.y);

@@ -75,7 +75,7 @@ QStringList padShapes() {
     return {LibraryEditor::tr("Rectangle"), LibraryEditor::tr("Circle"), LibraryEditor::tr("Oval"), LibraryEditor::tr("Rounded rectangle"), LibraryEditor::tr("Polygon")};
 }
 QStringList directions() { return {LibraryEditor::tr("Body to the right"), LibraryEditor::tr("Body above"), LibraryEditor::tr("Body to the left"), LibraryEditor::tr("Body below")}; }
-QStringList graphicKinds() { return {LibraryEditor::tr("Line"), LibraryEditor::tr("Rectangle"), LibraryEditor::tr("Circle"), LibraryEditor::tr("Arc")}; }
+QStringList graphicKinds() { return {LibraryEditor::tr("Line"), LibraryEditor::tr("Rectangle"), LibraryEditor::tr("Circle"), LibraryEditor::tr("Arc"), LibraryEditor::tr("Polygon")}; }
 // The drawing layers of a footprint, front and back: "F.SilkS", "B.SilkS", "F.Fab"...
 QStringList drawLayerChoices() {
     QStringList names;
@@ -301,6 +301,17 @@ LibraryEditor::LibraryEditor(ctrlboard::mcp::Session& session, QWidget* parent) 
         markChanged();
         m_canvas->fit();
     });
+    // A symbol has polygons as well: an arrow head, the body of a diode.
+    m_addSymbolPolygon = new QPushButton(QStringLiteral("+ ") + tr("Polygon"), m_graphicsButtons);
+    m_addSymbolPolygon->setObjectName(QStringLiteral("addSymbolPolygon"));
+    graphicButtons->addWidget(m_addSymbolPolygon);
+    connect(m_addSymbolPolygon, &QPushButton::clicked, this, [this] {
+        if (m_byMouse->isChecked()) {
+            m_canvas->setDraw(PartCanvas::Draw::Polygon);
+        } else {
+            addGraphic(SymbolGraphic::Kind::Polygon);
+        }
+    });
     m_byMouse = new QCheckBox(tr("With the mouse"), m_graphicsButtons);
     m_byMouse->setObjectName(QStringLiteral("byMouse"));
     m_byMouse->setToolTip(tr("The + buttons then start drawing in the picture: two clicks make a line, a rectangle or a circle, three an arc, a click for each corner a polygon; Esc or a right click ends it"));
@@ -521,6 +532,7 @@ void LibraryEditor::setKind(Kind kind) {
         widget->setVisible(symbol);
     }
     m_addText->setVisible(!symbol);
+    m_addSymbolPolygon->setVisible(symbol);
     m_addShape->setText(QStringLiteral("+ ") + (symbol ? tr("Arc") : tr("Polygon")));
     m_addCourtyard->setVisible(!symbol);
     m_graphicsLabel->setText(symbol ? tr("Drawing") : tr("Drawing on the layers: silkscreen, fabrication, courtyard..."));
@@ -904,8 +916,12 @@ void LibraryEditor::fillGraphics() {
         m_graphics->setRowCount(static_cast<int>(m_symbol.graphics.size()));
         for (int row = 0; row < m_graphics->rowCount(); ++row) {
             const SymbolGraphic& graphic = m_symbol.graphics[row];
-            const QString values[7] = {graphicKinds()[static_cast<int>(graphic.kind)], mmText(graphic.a.x), mmText(graphic.a.y), mmText(graphic.b.x),
-                                       mmText(graphic.b.y), mmText(graphic.radius), yesNo()[graphic.filled ? 1 : 0]};
+            // A polygon has its corners, not two ends: the table tells how many; they are moved in the picture.
+            const bool polygon = graphic.kind == SymbolGraphic::Kind::Polygon;
+            const QString values[7] = {graphicKinds()[static_cast<int>(graphic.kind)],
+                                       polygon ? QString() : mmText(graphic.a.x), polygon ? QString() : mmText(graphic.a.y),
+                                       polygon ? QString() : mmText(graphic.b.x), polygon ? QString() : mmText(graphic.b.y),
+                                       polygon ? tr("%1 corners").arg(graphic.points.size()) : mmText(graphic.radius), yesNo()[graphic.filled ? 1 : 0]};
             for (int column = 0; column < 7; ++column) {
                 m_graphics->setItem(row, column, new QTableWidgetItem(values[column]));
             }
@@ -1061,10 +1077,17 @@ void LibraryEditor::readTables() {
         m_symbol.graphics.resize(static_cast<std::size_t>(m_graphics->rowCount()));
         for (int row = 0; row < m_graphics->rowCount(); ++row) {
             SymbolGraphic& graphic = m_symbol.graphics[row];
-            graphic.kind = static_cast<SymbolGraphic::Kind>(choice(m_graphics, row, 0, graphicKinds()));
-            graphic.a = {mmValue(m_graphics, row, 1), mmValue(m_graphics, row, 2)};
-            graphic.b = {mmValue(m_graphics, row, 3), mmValue(m_graphics, row, 4)};
-            graphic.radius = std::max<Coord>(0, mmValue(m_graphics, row, 5));
+            // A polygon stays a polygon and keeps its corners: the table has no cells for them. Nothing else
+            // becomes a polygon by its name alone either.
+            const bool polygon = graphic.kind == SymbolGraphic::Kind::Polygon && graphic.points.size() >= 3;
+            const auto chosen = static_cast<SymbolGraphic::Kind>(choice(m_graphics, row, 0, graphicKinds()));
+            if (!polygon) {
+                graphic.kind = chosen == SymbolGraphic::Kind::Polygon ? SymbolGraphic::Kind::Line : chosen;
+                graphic.points.clear();
+                graphic.a = {mmValue(m_graphics, row, 1), mmValue(m_graphics, row, 2)};
+                graphic.b = {mmValue(m_graphics, row, 3), mmValue(m_graphics, row, 4)};
+                graphic.radius = std::max<Coord>(0, mmValue(m_graphics, row, 5));
+            }
             graphic.filled = choice(m_graphics, row, 6, yesNo()) == 1;
             graphic.unit = std::max(0, cell(m_graphics, row, 7).trimmed().toInt());
         }
@@ -1127,6 +1150,10 @@ void LibraryEditor::addGraphic(SymbolGraphic::Kind kind) {
     graphic.kind = kind;
     if (kind == SymbolGraphic::Kind::Circle) {
         graphic.radius = kSchematicGrid;
+    } else if (kind == SymbolGraphic::Kind::Polygon) {
+        // A triangle to be given its shape in the picture.
+        graphic.points = {{-kSchematicGrid, -kSchematicGrid}, {kSchematicGrid, -kSchematicGrid}, {0, kSchematicGrid}};
+        graphic.a = graphic.points.front();
     } else if (kind == SymbolGraphic::Kind::Arc) {
         graphic.a = {-kSchematicGrid, 0};
         graphic.b = {kSchematicGrid, 0};
@@ -1620,6 +1647,10 @@ void PartCanvas::fit() {
         }
         for (const SymbolGraphic& graphic : m_symbol.graphics) {
             if (!shown(graphic.unit)) continue;
+            if (graphic.kind == SymbolGraphic::Kind::Polygon) {
+                for (Point corner : graphic.points) include(static_cast<double>(corner.x), static_cast<double>(corner.y));
+                continue;
+            }
             const double r = static_cast<double>(graphic.kind == SymbolGraphic::Kind::Circle ? graphic.radius : 0);
             include(static_cast<double>(graphic.a.x) - r, static_cast<double>(graphic.a.y) - r);
             include(static_cast<double>(graphic.a.x) + r, static_cast<double>(graphic.a.y) + r);
@@ -1704,6 +1735,7 @@ int PartCanvas::hitGraphic(Point point) const {
                 case SymbolGraphic::Kind::Rect: on = onPath({g.a, {g.b.x, g.a.y}, g.b, {g.a.x, g.b.y}}, true); break;
                 case SymbolGraphic::Kind::Circle: on = onRing(g.a, g.radius); break;
                 case SymbolGraphic::Kind::Arc: on = onPath(ctrlboard::core::arcPoints(g.a, g.b, g.radius), false); break;
+                case SymbolGraphic::Kind::Polygon: on = g.points.size() >= 2 && onPath(g.points, true); break;
             }
             if (on) return static_cast<int>(i);
         }
@@ -1911,9 +1943,14 @@ void PartCanvas::mousePressEvent(QMouseEvent* event) {
                     handles = {{g.a, 3}, {g.b, 12}};
                 } else if (g.kind == SymbolGraphic::Kind::Rect) {
                     handles = {{g.a, 3}, {g.b, 12}, {{g.a.x, g.b.y}, 9}, {{g.b.x, g.a.y}, 6}};
+                } else if (g.kind == SymbolGraphic::Kind::Polygon) {
+                    // A corner of a polygon: 16 and its number.
+                    for (std::size_t i = 0; i < g.points.size(); ++i) handles.push_back({g.points[i], 16 + static_cast<int>(i)});
                 }
             } else if (m_graphicWas.kind == FootprintGraphic::Kind::Line) {
                 handles = {{m_graphicWas.a, 3}, {m_graphicWas.b, 12}};
+            } else if (m_graphicWas.kind == FootprintGraphic::Kind::Polygon) {
+                for (std::size_t i = 0; i < m_graphicWas.points.size(); ++i) handles.push_back({m_graphicWas.points[i], 16 + static_cast<int>(i)});
             }
             for (const auto& [at, ends] : handles) {
                 if (QLineF(toScreen(at), event->position()).length() <= 7) {
@@ -1937,7 +1974,15 @@ void PartCanvas::mousePressEvent(QMouseEvent* event) {
 
 // The corners clicked so far become a polygon of the footprint on the layer that is drawn on.
 void PartCanvas::closePolygon() {
-    if (m_draw == Draw::Polygon && !m_symbolMode && m_corners.size() >= 3) {
+    if (m_draw == Draw::Polygon && m_symbolMode && m_corners.size() >= 3) {
+        SymbolGraphic shape;
+        shape.kind = SymbolGraphic::Kind::Polygon;
+        shape.unit = m_shownUnit;
+        shape.a = m_corners.front();
+        shape.points = m_corners;
+        m_symbol.graphics.push_back(shape);
+        emit drawn();
+    } else if (m_draw == Draw::Polygon && !m_symbolMode && m_corners.size() >= 3) {
         FootprintGraphic graphic;
         graphic.kind = FootprintGraphic::Kind::Polygon;
         graphic.layer = m_drawLayer;
@@ -1992,14 +2037,27 @@ void PartCanvas::mouseMoveEvent(QMouseEvent* event) {
         const auto movedB = [&](Point p) { return Point{p.x + ((m_dragEnds & 4) ? by.x : 0), p.y + ((m_dragEnds & 8) ? by.y : 0)}; };
         if (m_symbolMode && m_dragGraphic < static_cast<int>(m_symbol.graphics.size())) {
             SymbolGraphic g = m_symbolGraphicWas;
-            g.a = movedA(g.a);
-            g.b = movedB(g.b);
+            if (g.kind == SymbolGraphic::Kind::Polygon) {
+                for (std::size_t i = 0; i < g.points.size(); ++i) {
+                    if (m_dragEnds < 16 || static_cast<std::size_t>(m_dragEnds - 16) == i) g.points[i] = moved(g.points[i]);
+                }
+                if (!g.points.empty()) g.a = g.points.front();
+            } else {
+                g.a = movedA(g.a);
+                g.b = movedB(g.b);
+            }
             m_symbol.graphics[static_cast<std::size_t>(m_dragGraphic)] = g;
         } else if (!m_symbolMode && m_dragGraphic < static_cast<int>(m_footprint.graphics.size())) {
             FootprintGraphic g = m_graphicWas;
-            g.a = movedA(g.a);
-            g.b = movedB(g.b);
-            for (Point& p : g.points) p = moved(p);
+            if (g.kind == FootprintGraphic::Kind::Polygon) {
+                for (std::size_t i = 0; i < g.points.size(); ++i) {
+                    if (m_dragEnds < 16 || static_cast<std::size_t>(m_dragEnds - 16) == i) g.points[i] = moved(g.points[i]);
+                }
+            } else {
+                g.a = movedA(g.a);
+                g.b = movedB(g.b);
+                for (Point& p : g.points) p = moved(p);
+            }
             m_footprint.graphics[static_cast<std::size_t>(m_dragGraphic)] = g;
         }
         update();
@@ -2066,6 +2124,10 @@ void PartCanvas::paintEvent(QPaintEvent*) {
                 for (Point p : arcPoints(graphic.a, graphic.b, graphic.radius)) curve << toScreen(p);
                 painter.setBrush(Qt::NoBrush);
                 painter.drawPolyline(curve);
+            } else if (graphic.kind == SymbolGraphic::Kind::Polygon) {
+                QPolygonF shape;
+                for (Point corner : graphic.points) shape << toScreen(corner);
+                painter.drawPolygon(shape);
             } else {
                 painter.drawEllipse(a, toMm(graphic.radius) * m_scale, toMm(graphic.radius) * m_scale);
             }

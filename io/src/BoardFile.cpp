@@ -316,6 +316,15 @@ json symbolDefJson(const SymbolDef& symbol) {
             case SymbolGraphic::Kind::Arc:  // start, end, the height of the bow
                 graphics.push_back({{"arc", json::array({graphic.a.x, graphic.a.y, graphic.b.x, graphic.b.y, graphic.radius})}});
                 break;
+            case SymbolGraphic::Kind::Polygon: {  // x y of each corner
+                json corners = json::array();
+                for (Point p : graphic.points) {
+                    corners.push_back(p.x);
+                    corners.push_back(p.y);
+                }
+                graphics.push_back({{"polygon", corners}, {"filled", graphic.filled}});
+                break;
+            }
         }
         if (graphic.unit != 0) graphics.back()["unit"] = graphic.unit;
     }
@@ -372,6 +381,11 @@ SymbolDef symbolDefFrom(const json& j) {
             graphic.a = {entry["arc"].at(0).get<Coord>(), entry["arc"].at(1).get<Coord>()};
             graphic.b = {entry["arc"].at(2).get<Coord>(), entry["arc"].at(3).get<Coord>()};
             graphic.radius = entry["arc"].at(4).get<Coord>();
+        } else if (entry.contains("polygon") && entry["polygon"].size() >= 6 && entry["polygon"].size() % 2 == 0) {
+            graphic.kind = SymbolGraphic::Kind::Polygon;
+            for (std::size_t i = 0; i + 1 < entry["polygon"].size(); i += 2) {
+                graphic.points.push_back({entry["polygon"].at(i).get<Coord>(), entry["polygon"].at(i + 1).get<Coord>()});
+            }
         } else if (entry.contains("circle")) {
             graphic.kind = SymbolGraphic::Kind::Circle;
             graphic.a = {entry["circle"].at(0).get<Coord>(), entry["circle"].at(1).get<Coord>()};
@@ -559,9 +573,16 @@ json schematicJson(const Schematic& schematic) {
     if (!schematic.drawings.empty()) {
         json drawings = json::array();
         for (const SymbolGraphic& drawing : schematic.drawings) {
-            json entry = {{"kind", drawing.kind == SymbolGraphic::Kind::Line ? "line" : drawing.kind == SymbolGraphic::Kind::Rect ? "rect" : drawing.kind == SymbolGraphic::Kind::Arc ? "arc" : "circle"},
+            json entry = {{"kind", drawing.kind == SymbolGraphic::Kind::Line ? "line" : drawing.kind == SymbolGraphic::Kind::Rect ? "rect" : drawing.kind == SymbolGraphic::Kind::Arc ? "arc"
+                                   : drawing.kind == SymbolGraphic::Kind::Polygon ? "polygon" : "circle"},
                           {"a", point(drawing.a)}};
-            if (drawing.kind != SymbolGraphic::Kind::Circle) entry["b"] = point(drawing.b);
+            if (drawing.kind == SymbolGraphic::Kind::Polygon) {
+                json corners = json::array();
+                for (Point p : drawing.points) corners.push_back(point(p));
+                entry["points"] = corners;
+            } else if (drawing.kind != SymbolGraphic::Kind::Circle) {
+                entry["b"] = point(drawing.b);
+            }
             if (drawing.kind == SymbolGraphic::Kind::Circle || drawing.kind == SymbolGraphic::Kind::Arc) entry["radius"] = drawing.radius;
             if (drawing.stroke != SymbolGraphic::Stroke::Default) {
                 entry["stroke"] = drawing.stroke == SymbolGraphic::Stroke::Solid ? "solid" : drawing.stroke == SymbolGraphic::Stroke::Dotted ? "dotted" : "dashed";
@@ -623,8 +644,11 @@ Schematic schematicFrom(const json& j) {
     for (const json& entry : j.value("drawings", json::array())) {
         SymbolGraphic drawing;
         const std::string kind = entry.value("kind", "line");
-        drawing.kind = kind == "rect" ? SymbolGraphic::Kind::Rect : kind == "circle" ? SymbolGraphic::Kind::Circle : kind == "arc" ? SymbolGraphic::Kind::Arc : SymbolGraphic::Kind::Line;
+        drawing.kind = kind == "rect" ? SymbolGraphic::Kind::Rect : kind == "circle" ? SymbolGraphic::Kind::Circle : kind == "arc" ? SymbolGraphic::Kind::Arc
+                       : kind == "polygon" ? SymbolGraphic::Kind::Polygon : SymbolGraphic::Kind::Line;
         drawing.a = toPoint(entry.at("a"));
+        for (const json& corner : entry.value("points", json::array())) drawing.points.push_back(toPoint(corner));
+        if (drawing.kind == SymbolGraphic::Kind::Polygon && drawing.points.size() < 3) continue;  // no shape
         if (entry.contains("b")) drawing.b = toPoint(entry["b"]);
         drawing.radius = entry.value("radius", Coord{0});
         const std::string stroke = entry.value("stroke", "");

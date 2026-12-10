@@ -517,7 +517,7 @@ bool editSheetDrawing(QWidget* parent, ctrlboard::mcp::Session& session, Schemat
     auto* filled = new QCheckBox(tr("Filled lightly"), &window.dialog);
     filled->setObjectName(QStringLiteral("filled"));
     filled->setChecked(drawing.filled);
-    filled->setEnabled(drawing.kind == SymbolGraphic::Kind::Rect || drawing.kind == SymbolGraphic::Kind::Circle);
+    filled->setEnabled(drawing.kind == SymbolGraphic::Kind::Rect || drawing.kind == SymbolGraphic::Kind::Circle || drawing.kind == SymbolGraphic::Kind::Polygon);
     // Its own colour: written as #rrggbb or picked; empty = the colour of the notes.
     auto* colour = new QLineEdit(text(drawing.colour), &window.dialog);
     colour->setObjectName(QStringLiteral("colour"));

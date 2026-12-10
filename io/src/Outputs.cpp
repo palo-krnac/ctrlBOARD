@@ -294,8 +294,7 @@ SchematicFrame schematicFrame(const Schematic& schematic) {
         include(symbol.position);
         for (const SymbolPin& pin : symbol.symbol.pins) include(pinPosition(symbol, pin));
         for (const SymbolGraphic& graphic : symbol.symbol.graphics) {
-            include(symbolPoint(symbol, graphic.a));
-            if (graphic.kind != SymbolGraphic::Kind::Circle) include(symbolPoint(symbol, graphic.b));
+            for (Point corner : graphicCorners(graphic)) include(symbolPoint(symbol, corner));
             if (graphic.kind == SymbolGraphic::Kind::Arc) include(symbolPoint(symbol, arcMiddle(graphic.a, graphic.b, graphic.radius)));
         }
     }
@@ -310,8 +309,7 @@ SchematicFrame schematicFrame(const Schematic& schematic) {
             include({drawing.a.x - drawing.radius, drawing.a.y - drawing.radius});
             include({drawing.a.x + drawing.radius, drawing.a.y + drawing.radius});
         } else {
-            include(drawing.a);
-            include(drawing.b);
+            for (Point corner : graphicCorners(drawing)) include(corner);
         }
     }
     for (const SchText& text : schematic.texts) {
@@ -544,6 +542,10 @@ std::string renderSchematicSvg(const Schematic& schematic, const DrawingStyle& s
                     << number(std::abs(static_cast<double>(drawing.b.y - drawing.a.y)) / 1e6) << "\"" << own << "/>\n";
             } else if (drawing.kind == SymbolGraphic::Kind::Arc) {
                 svg << "<path d=\"" << arcPath(drawing.a, arcMiddle(drawing.a, drawing.b, drawing.radius), drawing.b) << "\"" << own << "/>\n";
+            } else if (drawing.kind == SymbolGraphic::Kind::Polygon) {
+                svg << "<polygon points=\"";
+                for (Point p : drawing.points) svg << X(p.x) << "," << Y(p.y) << " ";
+                svg << "\"" << own << "/>\n";
             } else {
                 svg << "<circle cx=\"" << X(drawing.a.x) << "\" cy=\"" << Y(drawing.a.y) << "\" r=\"" << number(static_cast<double>(drawing.radius) / 1e6) << "\"" << own << "/>\n";
             }
@@ -608,6 +610,14 @@ std::string renderSchematicSvg(const Schematic& schematic, const DrawingStyle& s
                     << number(toMm(std::abs(b.y - a.y))) << "\"/>\n";
             } else if (graphic.kind == SymbolGraphic::Kind::Arc) {
                 svg << "<path fill=\"none\" d=\"" << arcPath(a, symbolPoint(symbol, arcMiddle(graphic.a, graphic.b, graphic.radius)), b) << "\"/>\n";
+            } else if (graphic.kind == SymbolGraphic::Kind::Polygon) {
+                // A filled polygon is solid (an arrow head, the bar of a diode); an open one shows the body's tint.
+                svg << "<polygon" << (graphic.filled ? fill : " fill=\"" + tint + "\"") << " points=\"";
+                for (Point corner : graphic.points) {
+                    const Point p = symbolPoint(symbol, corner);
+                    svg << X(p.x) << "," << Y(p.y) << " ";
+                }
+                svg << "\"/>\n";
             } else {
                 svg << "<circle" << fill << " cx=\"" << X(a.x) << "\" cy=\"" << Y(a.y) << "\" r=\"" << number(toMm(graphic.radius)) << "\"/>\n";
             }
@@ -640,7 +650,8 @@ std::string renderSchematicSvg(const Schematic& schematic, const DrawingStyle& s
         // The box around the drawing decides where the texts go.
         Coord left = symbol.position.x, right = symbol.position.x, top = symbol.position.y, bottom = symbol.position.y;
         for (const SymbolGraphic& graphic : symbol.symbol.graphics) {
-            for (Point p : {symbolPoint(symbol, graphic.a), symbolPoint(symbol, graphic.kind == SymbolGraphic::Kind::Circle ? graphic.a : graphic.b)}) {
+            for (Point corner : graphicCorners(graphic)) {
+                const Point p = symbolPoint(symbol, corner);
                 left = std::min(left, p.x);
                 right = std::max(right, p.x);
                 top = std::max(top, p.y);

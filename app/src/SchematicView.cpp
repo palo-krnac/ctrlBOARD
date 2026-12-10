@@ -38,8 +38,7 @@ QRectF symbolBox(const SchSymbol& symbol) {
             include({c.x - graphic.radius, c.y - graphic.radius});
             include({c.x + graphic.radius, c.y + graphic.radius});
         } else {
-            include(symbolPoint(symbol, graphic.a));
-            include(symbolPoint(symbol, graphic.b));
+            for (Point corner : graphicCorners(graphic)) include(symbolPoint(symbol, corner));
         }
     }
     return QRectF(QPointF(minX, minY), QPointF(maxX, maxY));
@@ -258,6 +257,7 @@ void SchematicView::finishEdit() {
 
 void SchematicView::setTool(Tool tool) {
     wireFinish();
+    m_corners.clear();
     m_tool = tool;
     setCursor(tool == Tool::Select ? Qt::ArrowCursor : Qt::CrossCursor);
     emit toolChanged();
@@ -270,6 +270,7 @@ void SchematicView::setTool(Tool tool) {
               : tool == Tool::Circle    ? tr("Circle: click the middle, then a point on the circle. It is no part of the circuit.")
               : tool == Tool::Arc       ? tr("Arc: click the start, the end, then a point the arc goes through. It is no part of the circuit.")
               : tool == Tool::Rect      ? tr("Frame: click one corner, then the opposite one. It is no part of the circuit.")
+              : tool == Tool::Polygon   ? tr("Polygon: click each corner; a click on the first one, a double-click or Enter closes it, Backspace takes a corner back. It is no part of the circuit.")
               : tool == Tool::Sheet     ? tr("Sheet: click where the lower left corner of its box goes.")
               : tool == Tool::SheetPin  ? tr("Sheet pin: click the edge of a sheet box.")
               : tool == Tool::BusEntry  ? tr("Bus entry: click on the bus; a short slanted wire leaves it. R turns the way it points. Name the wire with a net name.")
@@ -381,6 +382,10 @@ SchematicView::Selection SchematicView::hit(Point point) const {
         } else if (drawing.kind == SymbolGraphic::Kind::Rect) {
             const Point corners[4] = {drawing.a, {drawing.b.x, drawing.a.y}, drawing.b, {drawing.a.x, drawing.b.y}};
             for (int k = 0; k < 4; ++k) away = std::min(away, pointSegmentDistance(p, toVec(corners[k]), toVec(corners[(k + 1) % 4])));
+        } else if (drawing.kind == SymbolGraphic::Kind::Polygon) {
+            for (std::size_t k = 0; k < drawing.points.size(); ++k) {
+                away = std::min(away, pointSegmentDistance(p, toVec(drawing.points[k]), toVec(drawing.points[(k + 1) % drawing.points.size()])));
+            }
         } else {
             away = std::abs(std::hypot(p.x - static_cast<double>(drawing.a.x), p.y - static_cast<double>(drawing.a.y)) - static_cast<double>(drawing.radius));
         }
@@ -442,7 +447,8 @@ void SchematicView::selectInside(QRectF box, bool add) {
     }
     for (std::size_t i = 0; i < schematic.drawings.size(); ++i) {
         const SymbolGraphic& drawing = schematic.drawings[i];
-        if (inside(drawing.a) && (drawing.kind == SymbolGraphic::Kind::Circle || inside(drawing.b))) take({Selection::Kind::Drawing, static_cast<int>(i)});
+        const std::vector<Point> corners = graphicCorners(drawing);
+        if (!corners.empty() && std::all_of(corners.begin(), corners.end(), inside)) take({Selection::Kind::Drawing, static_cast<int>(i)});
     }
     for (std::size_t i = 0; i < schematic.noConnects.size(); ++i) {
         if (inside(schematic.noConnects[i])) take({Selection::Kind::NoConnect, static_cast<int>(i)});
@@ -692,7 +698,7 @@ void SchematicView::copySelected() {
             case Selection::Kind::Text: m_clipboard.texts.push_back(schematic.texts[item.index]); note(schematic.texts[item.index].at); break;
             case Selection::Kind::Drawing:
                 m_clipboard.drawings.push_back(schematic.drawings[item.index]);
-                note(schematic.drawings[item.index].a);
+                for (Point corner : graphicCorners(schematic.drawings[item.index])) note(corner);
                 break;
             case Selection::Kind::Sheet:
                 if (item.index < static_cast<int>(std::min(schematic.boxes.size(), schematic.children.size()))) {
@@ -744,6 +750,7 @@ void SchematicView::paste() {
     for (SymbolGraphic drawing : m_clipboard.drawings) {
         drawing.a = moved(drawing.a);
         if (drawing.kind != SymbolGraphic::Kind::Circle) drawing.b = moved(drawing.b);
+        for (Point& corner : drawing.points) corner = moved(corner);
         schematic.drawings.push_back(drawing);
         m_selected.push_back({Selection::Kind::Drawing, static_cast<int>(schematic.drawings.size()) - 1});
     }
@@ -943,6 +950,17 @@ void SchematicView::mousePressEvent(QMouseEvent* event) {
                 m_drawFrom = point;
                 finishEdit();
             }
+            update();
+            return;
+        case Tool::Polygon:
+            // A corner with each click; a click on the first corner closes the shape.
+            if (m_corners.size() >= 3 && point == m_corners.front()) {
+                closePolygon();
+                return;
+            }
+            if (m_corners.empty() || !(point == m_corners.back())) m_corners.push_back(point);
+            m_drawing = true;
+            m_drawFrom = point;
             update();
             return;
         case Tool::Circle:
@@ -1173,6 +1191,7 @@ void SchematicView::beginDrag() {
             case Selection::Kind::Drawing:
                 moved.a = schematic.drawings[item.index].a;
                 moved.b = schematic.drawings[item.index].b;
+                moved.pins = schematic.drawings[item.index].points;  // the corners of a polygon
                 break;
             case Selection::Kind::NoConnect: moved.a = schematic.noConnects[item.index]; break;
             case Selection::Kind::Sheet:
@@ -1185,14 +1204,19 @@ void SchematicView::beginDrag() {
     }
 }
 
-// The places a drawing can be pulled by, each with the coordinates it carries along. A circle has none:
-// it is moved whole.
+// The places a drawing can be pulled by, each with the coordinates it carries along (a corner of a polygon:
+// 16 and its number). A circle has none: it is moved whole.
 std::vector<std::pair<Point, int>> SchematicView::handlesOf(const SymbolGraphic& drawing) {
     switch (drawing.kind) {
         case SymbolGraphic::Kind::Line:
         case SymbolGraphic::Kind::Arc: return {{drawing.a, 3}, {drawing.b, 12}};
         case SymbolGraphic::Kind::Rect:
             return {{drawing.a, 3}, {drawing.b, 12}, {{drawing.a.x, drawing.b.y}, 9}, {{drawing.b.x, drawing.a.y}, 6}};
+        case SymbolGraphic::Kind::Polygon: {
+            std::vector<std::pair<Point, int>> corners;
+            for (std::size_t i = 0; i < drawing.points.size(); ++i) corners.push_back({drawing.points[i], 16 + static_cast<int>(i)});
+            return corners;
+        }
         default: return {};
     }
 }
@@ -1211,6 +1235,15 @@ void SchematicView::dragBy(Point delta) {
             {
                 SymbolGraphic& drawing = schematic.drawings[moved.item.index];
                 const int ends = m_dragMovedItems.size() == 1 ? m_dragEnds : 15;
+                if (drawing.kind == SymbolGraphic::Kind::Polygon) {
+                    // 16 and up: one corner alone, counted from 16; else the whole shape.
+                    for (std::size_t i = 0; i < drawing.points.size() && i < moved.pins.size(); ++i) {
+                        const bool goes = ends < 16 || static_cast<std::size_t>(ends - 16) == i;
+                        drawing.points[i] = goes ? shifted(moved.pins[i]) : moved.pins[i];
+                    }
+                    if (!drawing.points.empty()) drawing.a = drawing.points.front();
+                    break;
+                }
                 drawing.a = {moved.a.x + ((ends & 1) ? delta.x : 0), moved.a.y + ((ends & 2) ? delta.y : 0)};
                 drawing.b = {moved.b.x + ((ends & 4) ? delta.x : 0), moved.b.y + ((ends & 8) ? delta.y : 0)};
                 break;
@@ -1351,12 +1384,35 @@ void SchematicView::mouseReleaseEvent(QMouseEvent* event) {
     }
 }
 
+// The corners clicked so far become a polygon of the sheet; fewer than three are given up.
+void SchematicView::closePolygon() {
+    if (m_corners.size() >= 3) {
+        m_session.checkpoint();
+        SymbolGraphic shape;
+        shape.kind = SymbolGraphic::Kind::Polygon;
+        shape.a = m_corners.front();
+        shape.points = m_corners;
+        sheet().drawings.push_back(shape);
+        m_corners.clear();
+        m_drawing = false;
+        finishEdit();
+    } else {
+        m_corners.clear();
+        m_drawing = false;
+    }
+    update();
+}
+
 void SchematicView::mouseDoubleClickEvent(QMouseEvent* event) {
     if (event->button() != Qt::LeftButton) {
         return;
     }
     if (m_wiring) {
         wireFinish();
+        return;
+    }
+    if (m_tool == Tool::Polygon) {
+        closePolygon();  // the first click of the pair set the last corner
         return;
     }
     if (m_drawing) {
@@ -1387,11 +1443,23 @@ void SchematicView::keyPressEvent(QKeyEvent* event) {
         update();
         return;
     }
+    if (m_tool == Tool::Polygon && (event->key() == Qt::Key_Return || event->key() == Qt::Key_Enter)) {
+        closePolygon();
+        return;
+    }
+    if (m_tool == Tool::Polygon && event->key() == Qt::Key_Backspace && !m_corners.empty()) {
+        m_corners.pop_back();
+        m_drawing = !m_corners.empty();
+        if (m_drawing) m_drawFrom = m_corners.back();
+        update();
+        return;
+    }
     if (event->key() == Qt::Key_Escape) {
         if (m_wiring) {
             wireFinish();
         } else if (m_drawing) {
             m_drawing = false;
+            m_corners.clear();
             update();
         } else if (m_tool != Tool::Select) {
             setTool(Tool::Select);
@@ -1521,6 +1589,10 @@ void SchematicView::paintEvent(QPaintEvent*) {
                 painter.drawLine(toScreen(drawing.a), toScreen(drawing.b));
             } else if (drawing.kind == SymbolGraphic::Kind::Rect) {
                 painter.drawRect(QRectF(toScreen(drawing.a), toScreen(drawing.b)).normalized());
+            } else if (drawing.kind == SymbolGraphic::Kind::Polygon) {
+                QPolygonF shape;
+                for (Point corner : drawing.points) shape << toScreen(corner);
+                painter.drawPolygon(shape);
             } else {
                 const double r = static_cast<double>(drawing.radius) / 1e6 * m_scale;
                 painter.drawEllipse(toScreen(drawing.a), r, r);
@@ -1563,6 +1635,11 @@ void SchematicView::paintEvent(QPaintEvent*) {
         painter.setPen(QPen(Appearance::colour(Appearance::style().text), 1.2, Qt::DashLine));
         if (m_tool == Tool::Rect) {
             painter.drawRect(QRectF(toScreen(m_drawFrom), toScreen(m_cursor)).normalized());
+        } else if (m_tool == Tool::Polygon) {
+            QPolygonF shape;
+            for (Point corner : m_corners) shape << toScreen(corner);
+            shape << toScreen(m_cursor);
+            painter.drawPolyline(shape);
         } else if (m_tool == Tool::Circle) {
             const QPointF middle = toScreen(m_drawFrom), on = toScreen(m_cursor);
             const double radius = std::hypot(on.x() - middle.x(), on.y() - middle.y());
@@ -1609,6 +1686,14 @@ void SchematicView::paintEvent(QPaintEvent*) {
                 painter.drawLine(a, b);
             } else if (graphic.kind == SymbolGraphic::Kind::Rect) {
                 painter.drawRect(QRectF(a, b).normalized());
+            } else if (graphic.kind == SymbolGraphic::Kind::Polygon) {
+                QPolygonF shape;
+                for (Point corner : graphic.points) shape << toScreen(symbolPoint(ghost, corner));
+                painter.drawPolygon(shape);
+            } else if (graphic.kind == SymbolGraphic::Kind::Arc) {
+                QPolygonF curve;
+                for (Point p : arcPoints(graphic.a, graphic.b, graphic.radius)) curve << toScreen(symbolPoint(ghost, p));
+                painter.drawPolyline(curve);
             } else {
                 painter.drawEllipse(a, toMm(graphic.radius) * m_scale, toMm(graphic.radius) * m_scale);
             }
