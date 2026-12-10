@@ -3849,7 +3849,18 @@ void MainWindow::findOnBoard() {
     auto* what = new QLineEdit(dialog);
     what->setObjectName(QStringLiteral("what"));
     what->setPlaceholderText(tr("Reference, value, footprint, a field such as the part number, a net or a text"));
+    what->setToolTip(tr("Vias are found by the name of their net; drawings by what they are (line, arc, circle, polygon) or by their layer (F.SilkS, Dwgs.User)"));
     form->addRow(tr("Find"), what);
+    // The texts drawn on the board can be given another text; what the parts say comes from the schematic.
+    auto* with = new QLineEdit(dialog);
+    with->setObjectName(QStringLiteral("with"));
+    with->setPlaceholderText(tr("in the texts drawn on the board"));
+    auto* replaceAll = new QPushButton(tr("Replace All"), dialog);
+    replaceAll->setObjectName(QStringLiteral("replaceAll"));
+    auto* replaceRow = new QHBoxLayout;
+    replaceRow->addWidget(with, 1);
+    replaceRow->addWidget(replaceAll);
+    form->addRow(tr("Replace with"), replaceRow);
     auto* results = new QTreeWidget(dialog);
     results->setObjectName(QStringLiteral("results"));
     results->setRootIsDecorated(false);
@@ -3880,11 +3891,39 @@ void MainWindow::findOnBoard() {
                                                       text.back ? tr("Back") : tr("Front")});
             row->setData(0, Qt::UserRole + 2, index + 1);
         }
-        const std::size_t all = found.size() + nets.size() + texts.size();
+        // The vias of the nets found, and the drawings that are no text: by what they are or by their layer.
+        const std::vector<int> vias = core::findVias(m_session.board, what->text().toStdString());
+        for (int index : vias) {
+            const core::Via& via = m_session.board.vias[static_cast<std::size_t>(index)];
+            auto* row = new QTreeWidgetItem(results, {QString::fromStdString(m_session.board.nets[static_cast<std::size_t>(via.net)].name), tr("via"),
+                                                      QStringLiteral("%1, %2").arg(toMm(via.position.x), 0, 'f', 2).arg(toMm(via.position.y), 0, 'f', 2), QString()});
+            row->setData(0, Qt::UserRole + 3, index + 1);
+        }
+        const std::vector<int> drawings = core::findBoardDrawings(m_session.board, what->text().toStdString());
+        for (int index : drawings) {
+            const core::FootprintGraphic& drawing = m_session.board.drawings[static_cast<std::size_t>(index)];
+            const QString kind = drawing.kind == core::FootprintGraphic::Kind::Line ? tr("Line") : drawing.kind == core::FootprintGraphic::Kind::Arc ? tr("Arc")
+                               : drawing.kind == core::FootprintGraphic::Kind::Circle ? tr("Circle") : tr("Polygon");
+            auto* row = new QTreeWidgetItem(results, {kind, tr("drawing"), QString::fromStdString(core::drawLayerName(drawing.layer, drawing.back)),
+                                                      drawing.back ? tr("Back") : tr("Front")});
+            row->setData(0, Qt::UserRole + 2, index + 1);
+        }
+        const std::size_t all = found.size() + nets.size() + texts.size() + vias.size() + drawings.size();
         count->setText(what->text().isEmpty() ? QString() : tr("Found: %1").arg(all));
         if (all == 1) results->setCurrentItem(results->topLevelItem(0));
     };
     connect(what, &QLineEdit::textChanged, dialog, search);
+    connect(replaceAll, &QPushButton::clicked, dialog, [=, this] {
+        core::Board changed = m_session.board;
+        const int done = core::replaceBoardTexts(changed, what->text().toStdString(), with->text().toStdString());
+        if (done > 0) {
+            m_session.checkpoint();
+            m_session.board = std::move(changed);
+            m_session.notify();
+        }
+        search();
+        count->setText(tr("Replaced in %1 texts of the board.").arg(done));
+    });
     // A row is shown on the board: selected, in the middle of the window.
     connect(results, &QTreeWidget::currentItemChanged, dialog, [this](QTreeWidgetItem* row) {
         if (!row) return;
@@ -3902,10 +3941,18 @@ void MainWindow::findOnBoard() {
             }
             return;
         }
+        if (const int via = row->data(0, Qt::UserRole + 3).toInt(); via > 0 && via <= static_cast<int>(m_session.board.vias.size())) {
+            showPage(m_boardPage);
+            m_view->select({BoardView::Selection::Kind::Via, via - 1});
+            m_view->zoomTo(m_session.board.vias[static_cast<std::size_t>(via - 1)].position);
+            return;
+        }
         if (const int text = row->data(0, Qt::UserRole + 2).toInt(); text > 0 && text <= static_cast<int>(m_session.board.drawings.size())) {
+            const core::FootprintGraphic& drawing = m_session.board.drawings[static_cast<std::size_t>(text - 1)];
             showPage(m_boardPage);
             m_view->select({BoardView::Selection::Kind::Drawing, text - 1});
-            m_view->zoomTo(m_session.board.drawings[static_cast<std::size_t>(text - 1)].a);
+            // A polygon has no place of its own: its first corner.
+            m_view->zoomTo(drawing.kind == core::FootprintGraphic::Kind::Polygon && !drawing.points.empty() ? drawing.points.front() : drawing.a);
             return;
         }
         const int index = m_session.board.findFootprint(row->data(0, Qt::UserRole).toString().toStdString());

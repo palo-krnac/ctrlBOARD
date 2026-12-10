@@ -72,5 +72,15 @@ std::vector<int> findFootprints(const Board& board, const std::string& what, boo
 // The nets of the board with the text in their name, and the texts drawn on the board that hold it.
 std::vector<int> findNets(const Board& board, const std::string& what, bool matchCase = false, bool whole = false);
 std::vector<int> findBoardTexts(const Board& board, const std::string& what, bool matchCase = false, bool whole = false);
+// The vias of the nets with the text in their name.
+std::vector<int> findVias(const Board& board, const std::string& what, bool matchCase = false, bool whole = false);
+// The drawings of the board that are no text, by what they are and where: "line", "arc", "circle",
+// "polygon" or the name of their layer ("F.SilkS", "Dwgs.User").
+std::vector<int> findBoardDrawings(const Board& board, const std::string& what, bool matchCase = false, bool whole = false);
+// The word for a drawing of the board that findBoardDrawings() goes by: "line", "arc", "circle", "polygon" or "text".
+std::string boardDrawingKind(const FootprintGraphic& drawing);
+// Puts `with` in place of `what` in the texts drawn on the board itself. The values and fields of the
+// parts are left alone: they come from the schematic. A text is never left empty. Returns how many changed.
+int replaceBoardTexts(Board& board, const std::string& what, const std::string& with, bool matchCase = false, bool whole = false);
 
 }  // namespace ctrlboard::core
