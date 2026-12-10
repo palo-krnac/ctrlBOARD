@@ -4,6 +4,10 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ## Nevydané
 
+- Celá vybraná skupina sa otáča ako jeden blok: súčiastky obehnú o štvrť otáčky okolo tej, ktorá bola vybraná,
+  a spoje a prekovy skupiny s nimi, takže blok ostane prepojený; štyri otočenia vrátia všetko presne. Súčiastky
+  vybrané jednotlivo (nie ako skupina) sa otáčajú každá na mieste ako doteraz. Ak je niektorá súčiastka skupiny
+  zamknutá, blok sa neotočí. MCP: `group_rotate` (D-11).
 - Odsunutie textov potlače (Doska → Odsunúť texty z plôšok, MCP `silk_tidy`) odsúva texty púzdier aj od textov
   iných súčiastok a textov dosky na tej istej strane, nielen z plôšok (D-06).
 - Skupina súčiastok berie so sebou svoje prepojenie: pri zoskupení (Ctrl+G) sa k skupine pridajú spoje a prekovy,
