@@ -447,6 +447,10 @@ std::vector<Point> graphicPath(const FootprintGraphic& graphic);
 // An arc of a footprint or of the board: its centre and its radius (not the bow). False when it is
 // no arc or is straight.
 bool arcCentre(const FootprintGraphic& graphic, Point& centre, Coord& radius);
+// The circle a row of points of an arc lies on (as placedGraphics() gives them), from its first,
+// middle and last point: its centre, its radius and whether the row runs clockwise (Y up). False
+// when the points lie on a line.
+bool arcOfPath(const std::vector<Point>& path, Point& centre, Coord& radius, bool& clockwise);
 // A dimension between two points as drawings for a layer of the board: two extension lines, the
 // dimension line with arrow heads `offset` to the left of the way from a to b, and the length
 // written over it in millimetres. Drawings only: see addLayerDimension() for one that follows.

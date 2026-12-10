@@ -489,6 +489,22 @@ bool arcCentre(const FootprintGraphic& graphic, Point& centre, Coord& radius) {
     return true;
 }
 
+bool arcOfPath(const std::vector<Point>& path, Point& centre, Coord& radius, bool& clockwise) {
+    if (path.size() < 3) return false;
+    const Point a = path.front(), m = path[path.size() / 2], b = path.back();
+    const double ax = static_cast<double>(a.x), ay = static_cast<double>(a.y), bx = static_cast<double>(b.x), by = static_cast<double>(b.y);
+    const double mx = static_cast<double>(m.x), my = static_cast<double>(m.y);
+    const double d = 2 * (ax * (my - by) + mx * (by - ay) + bx * (ay - my));
+    const double turn = (mx - ax) * (by - my) - (my - ay) * (bx - mx);  // left of the way: counter-clockwise
+    if (std::abs(d) < 1e3 || turn == 0) return false;
+    const double ux = ((ax * ax + ay * ay) * (my - by) + (mx * mx + my * my) * (by - ay) + (bx * bx + by * by) * (ay - my)) / d;
+    const double uy = ((ax * ax + ay * ay) * (bx - mx) + (mx * mx + my * my) * (ax - bx) + (bx * bx + by * by) * (mx - ax)) / d;
+    centre = {static_cast<Coord>(std::llround(ux)), static_cast<Coord>(std::llround(uy))};
+    radius = static_cast<Coord>(std::llround(std::hypot(ax - ux, ay - uy)));
+    clockwise = turn < 0;
+    return radius > 0;
+}
+
 std::vector<PlacedGraphic> placedGraphics(const Board& board) {
     std::vector<PlacedGraphic> result;
     for (std::size_t index = 0; index < board.footprints.size(); ++index) {

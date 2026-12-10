@@ -35,12 +35,20 @@ public:
                << "%FSLAX46Y46*%\n"
                << "%MOMM*%\n"
                << "%LPD*%\n"
-               << "G01*\n";
+               << "G01*\n"
+               << "G75*\n";  // arcs are given with the way to their centre and may span more than a quarter
     }
 
     void line(Point a, Point b, Coord width) {
         select("C," + mm(width));
         m_body << xy(a) << "D02*\n" << xy(b) << "D01*\n";
+    }
+
+    // An arc from a to b around a centre: one circular stroke, not a row of short lines.
+    void arc(Point a, Point b, Point centre, bool clockwise, Coord width) {
+        select("C," + mm(width));
+        m_body << xy(a) << "D02*\n" << (clockwise ? "G02*\n" : "G03*\n") << xy(b) << "I" << (centre.x - a.x) << "J" << (centre.y - a.y) << "D01*\n"
+               << "G01*\n";
     }
 
     void circle(Point centre, Coord diameter) {
@@ -281,7 +289,14 @@ std::map<std::string, std::string> fabricationFiles(const Board& board, const st
                 silk.line(placed.points[0], placed.points[1], width);
                 any = true;
             } else if (g.kind == FootprintGraphic::Kind::Arc) {
-                for (std::size_t i = 1; i < placed.points.size(); ++i) silk.line(placed.points[i - 1], placed.points[i], width);
+                Point centre;
+                Coord radius = 0;
+                bool clockwise = false;
+                if (arcOfPath(placed.points, centre, radius, clockwise)) {
+                    silk.arc(placed.points.front(), placed.points.back(), centre, clockwise, width);
+                } else {
+                    for (std::size_t i = 1; i < placed.points.size(); ++i) silk.line(placed.points[i - 1], placed.points[i], width);
+                }
                 any = true;
             } else if (g.kind == FootprintGraphic::Kind::Circle) {
                 if (g.filled) {
