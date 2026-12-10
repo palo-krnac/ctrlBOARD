@@ -4,6 +4,9 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ## Nevydané
 
+- Diferenciálne páry (R-04): MCP nástroj `diff_pair_route` položí oba spoje páru jedným ťahom pozdĺž osi medzi
+  nimi – idú vedľa seba s medzerou z pravidiel a v každom rohu zatáčajú spolu. Vráti dĺžky oboch a rozdiel, ktorý
+  vznikol v rohoch (vonkajší spoj je dlhší); upozorní, keď je medzera menšia než izolačná vzdialenosť sietí.
 - Slepé a vnorené prekovy pri ručnom ťahaní spoja: Shift+V položí prekov len na susednú vrstvu a spoj pokračuje
   na nej (V ostáva priechodný prekov). V 2D má taký prekov polovicu vo farbe každej z dvoch vrstiev, ktoré spája.
 - Slepé a vnorené prekovy (D-09): prekov môže spájať len časť vrstiev (od–do). Nastaví sa v okne Prekov (na doske

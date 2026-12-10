@@ -3,6 +3,7 @@
 #include <algorithm>
 
 #include <cmath>
+#include <stdexcept>
 #include <map>
 
 namespace ctrlboard::core {
@@ -127,6 +128,85 @@ DiffPairCoupling diffPairCoupling(const Board& board, const DiffPair& pair, Coor
         }
     }
     return result;
+}
+
+PairPaths offsetPair(const std::vector<Point>& centre, Coord distance) {
+    // The corners of the line: no point twice, none in the middle of a straight run.
+    std::vector<Point> line;
+    for (const Point& point : centre) {
+        if (!line.empty() && line.back() == point) continue;
+        if (line.size() >= 2) {
+            const Point& a = line[line.size() - 2];
+            const Point& b = line.back();
+            const double cross = static_cast<double>(b.x - a.x) * static_cast<double>(point.y - b.y) - static_cast<double>(b.y - a.y) * static_cast<double>(point.x - b.x);
+            const double dot = static_cast<double>(b.x - a.x) * static_cast<double>(point.x - b.x) + static_cast<double>(b.y - a.y) * static_cast<double>(point.y - b.y);
+            if (cross == 0 && dot > 0) {
+                line.back() = point;
+                continue;
+            }
+            if (cross == 0) throw std::invalid_argument("the line turns back on itself");
+        }
+        line.push_back(point);
+    }
+    if (line.size() < 2) throw std::invalid_argument("the line needs two different points at least");
+    if (distance <= 0) throw std::invalid_argument("the two tracks need a distance between them");
+
+    struct Unit { double x, y; };
+    std::vector<Unit> along;
+    for (std::size_t i = 1; i < line.size(); ++i) {
+        const double dx = static_cast<double>(line[i].x - line[i - 1].x), dy = static_cast<double>(line[i].y - line[i - 1].y);
+        const double length = std::hypot(dx, dy);
+        along.push_back({dx / length, dy / length});
+    }
+    const double d = static_cast<double>(distance);
+    const auto side = [&](double sign) {
+        std::vector<Point> path;
+        for (std::size_t i = 0; i < line.size(); ++i) {
+            double ox, oy;
+            if (i == 0 || i == line.size() - 1) {
+                const Unit& u = along[i == 0 ? 0 : along.size() - 1];
+                ox = -u.y * d * sign;   // straight to the side at the two ends
+                oy = u.x * d * sign;
+            } else {
+                // Where the two lines beside the pieces before and after the corner meet.
+                const Unit& u = along[i - 1];
+                const Unit& v = along[i];
+                const double cosine = u.x * v.x + u.y * v.y;
+                if (cosine < -0.9) throw std::invalid_argument("a corner of the line is too sharp for two tracks to stay side by side");
+                const double nx = -(u.y + v.y), ny = u.x + v.x;   // the normal of the bisector, not yet of unit length
+                const double scale = d * sign / (1 + cosine);
+                ox = nx * scale;
+                oy = ny * scale;
+            }
+            path.push_back({line[i].x + static_cast<Coord>(std::llround(ox)), line[i].y + static_cast<Coord>(std::llround(oy))});
+        }
+        // On the inside of a corner a short piece would have to run backwards.
+        for (std::size_t i = 1; i < path.size(); ++i) {
+            const double dx = static_cast<double>(path[i].x - path[i - 1].x), dy = static_cast<double>(path[i].y - path[i - 1].y);
+            if (dx * along[i - 1].x + dy * along[i - 1].y <= 0) throw std::invalid_argument("a piece of the line is too short for the inner track to get round its corners");
+        }
+        return path;
+    };
+    PairPaths paths;
+    paths.left = side(1);
+    paths.right = side(-1);
+    return paths;
+}
+
+int routePairAlong(Board& board, const DiffPair& pair, const std::vector<Point>& centre, int layer, Coord gap, Coord width, bool positiveLeft) {
+    if (gap <= 0 || width <= 0) throw std::invalid_argument("the gap and the width of the tracks must be more than nothing");
+    if (layer < 0 || layer >= board.copperLayers) throw std::invalid_argument("there is no such copper layer");
+    const PairPaths paths = offsetPair(centre, (gap + width) / 2);
+    int added = 0;
+    const auto lay = [&](int net, const std::vector<Point>& path) {
+        for (std::size_t i = 1; i < path.size(); ++i) {
+            board.tracks.push_back({net, layer, path[i - 1], path[i], width});
+            ++added;
+        }
+    };
+    lay(pair.positive, positiveLeft ? paths.left : paths.right);
+    lay(pair.negative, positiveLeft ? paths.right : paths.left);
+    return added;
 }
 
 }  // namespace ctrlboard::core
