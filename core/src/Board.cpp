@@ -132,6 +132,36 @@ int Board::moveGroup(int group, Point by) {
     return moved;
 }
 
+int Board::rotateGroup(int group, Point around) {
+    if (group == 0) return 0;
+    for (const Footprint& footprint : footprints) {
+        if (footprint.group == group && footprint.locked) return 0;
+    }
+    const auto turned = [&](Point p) { return Point{around.x - (p.y - around.y), around.y + (p.x - around.x)}; };
+    int count = 0;
+    for (Footprint& footprint : footprints) {
+        if (footprint.group != group) continue;
+        footprint.position = turned(footprint.position);
+        footprint.rotation = std::fmod(footprint.rotation + 90.0, 360.0);
+        ++count;
+    }
+    if (count == 0) return 0;
+    for (Track& track : tracks) {
+        if (track.group == group && !track.locked) {
+            track.a = turned(track.a);
+            track.b = turned(track.b);
+            ++count;
+        }
+    }
+    for (Via& via : vias) {
+        if (via.group == group && !via.locked) {
+            via.position = turned(via.position);
+            ++count;
+        }
+    }
+    return count;
+}
+
 void Board::addGroupedDrawings(std::vector<FootprintGraphic> made) {
     const int group = made.size() > 1 ? freeGroup() : 0;
     for (FootprintGraphic& drawing : made) {
