@@ -47,7 +47,7 @@ Stav k 9. 12. 2026.
 | R-02 | S | Zúženie spoja pri plôške: autorouter vyjde z plôšky medzi tesnými susedmi najužším spojom z pravidiel; ručné ťahanie spoja to nevie a zúženie nemá vlastnú šírku ani dĺžku v pravidlách. |
 | R-03 | M | Interaktívny router: zmerať a zrýchliť na veľkej doske. |
 | R-04 | V | Diferenciálne páry: obe polovice viesť spolu jedným ťahom, kontrola medzery v páre. |
-| R-05 | S | Dorovnanie dĺžok: meander má rohy 45°, skupina sietí sa dá zrovnať na najdlhšiu alebo na zadanú dĺžku a uložiť s doskou ako dĺžková skupina, ktorú stráži kontrola pravidiel (`length_group`; Doska → Zrovnať dĺžky sietí, MCP `length_group_set`, `length_group_list`, `nets_match_length group`). Chýbajú oblúky a meander cez viac úsekov. |
+| R-05 | S | Dorovnanie dĺžok: meander má rohy 45°, skupina sietí sa dá zrovnať na najdlhšiu alebo na zadanú dĺžku a uložiť s doskou ako dĺžková skupina, ktorú stráži kontrola pravidiel; čo sa nezmestí do jedného úseku, rozdelí sa medzi viac úsekov siete (pri zrovnaní skupiny; `track_tune_length` skladá stále jeden úsek). Chýbajú zaoblené rohy meandra (oblúky). |
 | R-06 | V | Riadená impedancia (šírka a medzera zo skladby vrstiev). |
 | R-07 | V | Autorouter: vyjednávané preťaženie naplno pre veľmi husté dosky. |
 | R-08 | S | Autorouter: spoj prichádza k plôške mimo mriežky už pod 45° alebo 90°; ostávajú drobné schodíky na ceste a zbytočné zalomenia tesne pri plôškach. |
@@ -73,7 +73,7 @@ Stav k 9. 12. 2026.
 
 | Značka | Veľ. | Čo treba |
 | --- | --- | --- |
-| K-01 | S | Editor puzdier a značiek: čiara, obdĺžnik, kruh, oblúk značky a mnohouholník (puzdra aj značky) sa kreslia myšou; kresba sa dá chytiť za čiaru a posunúť a koniec čiary alebo oblúka, roh obdĺžnika značky a roh mnohouholníka potiahnuť samostatne. Puzdro má oblúk ako vlastný prvok (tlačidlo „+ Oblúk“, aj myšou). Zostáva: výška oblúka sa po nakreslení mení len v tabuľke; rohy mnohouholníka značky sa v tabuľke nepíšu (len myšou: ťahanie, Alt+klik na stranu roh pridá, Alt+klik na roh ho odoberie). |
+| K-01 | S | Editor puzdier a značiek: čiara, obdĺžnik, kruh, oblúk značky a mnohouholník (puzdra aj značky) sa kreslia myšou; kresba sa dá chytiť za čiaru a posunúť a koniec čiary alebo oblúka, roh obdĺžnika značky a roh mnohouholníka potiahnuť samostatne. Puzdro má oblúk ako vlastný prvok (tlačidlo „+ Oblúk“, aj myšou) a vybraný oblúk puzdra aj značky má na vrchole úchytku na zmenu vydutia. Zostáva: rohy mnohouholníka značky sa v tabuľke nepíšu (len myšou: ťahanie, Alt+klik na stranu roh pridá, Alt+klik na roh ho odoberie). |
 | K-02 | M | Balík Würth Elektronik zostaviť znova: kresby puzdier, zaoblené plôšky, typy vývodov, jednotky. |
 | K-03 | M | Presun súčiastky medzi kategóriami ťahaním v zozname knižnice je (pustí sa na názov kategórie alebo na súčiastku v nej; pribalená súčiastka sa tým stane vlastnou kópiou). Novú kategóriu ťahaním vytvoriť nejde (píše sa do poľa `category`) a ťahanie myšou je overené len cez jeho vnútornú funkciu, nie skutočným ťahaním. |
 | K-04 | S | Sprievodca puzdrami: jeden rad, dva rady (aj s vynechanými miestami a nerovnakými stranami), štyri strany s plôškou pod telom a mriežka BGA. Chýbajú hotové rady rozmerov podľa noriem (IPC-7351). |

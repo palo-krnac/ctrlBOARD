@@ -88,6 +88,22 @@ TuneResult tuneLength(core::Board& board, int index, Coord target, Coord amplitu
         for (std::size_t i = 1; i < path.size() && clear; ++i) {
             clear = path[i - 1] == path[i] || trackIsClear(without, track.net, track.layer, path[i - 1], path[i]);
         }
+        // Clear of the other copper of its own net as well: a bump that touched another track of the net
+        // would be a way round the meander, and the net no longer than before. Tracks that meet a piece
+        // end to end are its neighbours.
+        const double own = static_cast<double>(board.clearanceOf(track.net));
+        for (std::size_t i = 1; i < path.size() && clear; ++i) {
+            if (path[i - 1] == path[i]) continue;
+            const core::Shape piece = core::Shape::capsule(core::toVec(path[i - 1]), core::toVec(path[i]), static_cast<double>(track.width) / 2);
+            for (const core::Track& other : without.tracks) {
+                if (other.net != track.net || other.layer != track.layer) continue;
+                if (other.a == path[i - 1] || other.a == path[i] || other.b == path[i - 1] || other.b == path[i]) continue;
+                if (core::distance(piece, core::Shape::capsule(core::toVec(other.a), core::toVec(other.b), static_cast<double>(other.width) / 2)) < own) {
+                    clear = false;
+                    break;
+                }
+            }
+        }
         if (!clear) continue;
         core::Track piece = track;
         board.tracks.erase(board.tracks.begin() + index);
@@ -105,6 +121,61 @@ TuneResult tuneLength(core::Board& board, int index, Coord target, Coord amplitu
     result.reason = "there is no room for the meander on either side of the track";
     return result;
 }
+
+namespace {
+
+// How much longer a meander can make a straight track at most: as tuneLength() counts it.
+double foldRoom(const core::Board& board, const core::Track& track, Coord amplitude, bool cutCorners) {
+    const double length = std::hypot(static_cast<double>(track.b.x - track.a.x), static_cast<double>(track.b.y - track.a.y));
+    const double gap = static_cast<double>(std::max<Coord>(3 * track.width, track.width + 2 * board.clearanceOf(track.net)));
+    const double high = static_cast<double>(std::max<Coord>(amplitude, track.width));
+    const double cut = cutCorners ? std::min(gap / 2, high / 4) : 0;
+    const int bumps = std::max(0, static_cast<int>((length / gap - 1) / 2));
+    return bumps * (2 * high - 4 * (2 - std::sqrt(2.0)) * cut);
+}
+
+// The length one track cannot hold is shared out: one track after another, the longest first, is folded
+// as far as it has room until the net is as long as asked. All or nothing: `board` is changed only
+// when the length is reached. Returns the bumps laid, 0 when it could not be done.
+int foldSeveral(core::Board& board, int net, double wanted, Coord tolerance, Coord amplitude, bool cutCorners, double* reached) {
+    core::Board tried = board;
+    int bumps = 0;
+    for (int round = 0; round < 8; ++round) {
+        const double now = core::netLength(tried, net);
+        if (wanted - now <= static_cast<double>(tolerance)) {
+            board = std::move(tried);
+            if (reached) *reached = now;
+            return bumps;
+        }
+        // The straight track with the most room that can still be folded.
+        std::vector<std::pair<double, int>> tracks;
+        for (std::size_t i = 0; i < tried.tracks.size(); ++i) {
+            const core::Track& track = tried.tracks[i];
+            if (track.net != net || track.teardrop || track.locked) continue;
+            const double room = foldRoom(tried, track, amplitude, cutCorners);
+            if (room > 1'000) tracks.emplace_back(room, static_cast<int>(i));
+        }
+        std::sort(tracks.begin(), tracks.end(), [](const auto& a, const auto& b) { return a.first > b.first; });
+        if (tracks.size() > 6) tracks.resize(6);
+        bool folded = false;
+        for (const auto& [room, index] : tracks) {
+            // As much of what is missing as this track holds; a hair less than its room, so that rounding does not ask for one bump more.
+            const double share = std::min(wanted - now, room * 0.98);
+            core::Board next = tried;
+            const TuneResult tuned = tuneLength(next, index, static_cast<Coord>(std::llround(now + share)), amplitude, 0, cutCorners);
+            if (tuned.done) {
+                tried = std::move(next);
+                bumps += tuned.bumps;
+                folded = true;
+                break;
+            }
+        }
+        if (!folded) return 0;
+    }
+    return 0;
+}
+
+}  // namespace
 
 MatchResult matchLengths(core::Board& board, const std::vector<int>& nets, Coord tolerance, Coord target, Coord amplitude, bool cutCorners) {
     MatchResult result;
@@ -144,6 +215,17 @@ MatchResult matchLengths(core::Board& board, const std::vector<int>& nets, Coord
                     break;
                 }
                 entry.reason = tuned.reason;
+            }
+            if (!entry.done) {
+                // No one track holds it all: several share it.
+                double reached = before;
+                const int bumps = foldSeveral(board, net, longest, tolerance, amplitude, cutCorners, &reached);
+                if (bumps > 0) {
+                    entry.done = true;
+                    entry.lengthMm = reached / 1e6;
+                    entry.bumps = bumps;
+                    entry.reason.clear();
+                }
             }
             entry.done ? ++result.tuned : ++result.failed;
         }
