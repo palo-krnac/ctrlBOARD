@@ -2608,6 +2608,51 @@ private slots:
         }
         QVERIFY(drawn > 200);
         if (qEnvironmentVariableIsSet("CTRLBOARD_SAVE_PICTURES")) picture.save(qEnvironmentVariable("CTRLBOARD_SAVE_PICTURES") + QStringLiteral("/gerber-viewer.png"));
+        // Measuring: two clicks near two pads land on their middles and give the length between them.
+        {
+            GerberCanvas* canvas = viewer.canvas();
+            std::vector<Point> pads;
+            for (const GerberCanvas::Layer& layer : canvas->layers()) {
+                for (const auto& flash : layer.image.flashes) {
+                    if (std::find(pads.begin(), pads.end(), flash.at) == pads.end()) pads.push_back(flash.at);
+                }
+            }
+            QVERIFY(pads.size() >= 2);
+            // The two that lie farthest apart, so that nothing else is nearer to the clicks.
+            Point first = pads[0], second = pads[1];
+            double farthest = 0;
+            for (const Point& a : pads) {
+                for (const Point& b : pads) {
+                    const double far = std::hypot(static_cast<double>(a.x - b.x), static_cast<double>(a.y - b.y));
+                    if (far > farthest) farthest = far, first = a, second = b;
+                }
+            }
+            auto* measure = viewer.findChild<QPushButton*>("measure");
+            auto* length = viewer.findChild<QLabel*>("length");
+            QVERIFY(measure && length);
+            measure->setChecked(true);
+            QVERIFY(canvas->measuring());
+            QVERIFY(!length->text().isEmpty());
+            QTest::mouseClick(canvas, Qt::LeftButton, Qt::NoModifier, canvas->toScreen(first).toPoint() + QPoint(3, -2));
+            QCOMPARE(canvas->measurePoints(), 1);
+            QCOMPARE(canvas->measuredMm(), 0.0);
+            QTest::mouseClick(canvas, Qt::LeftButton, Qt::NoModifier, canvas->toScreen(second).toPoint() + QPoint(-2, 3));
+            QCOMPARE(canvas->measurePoints(), 2);
+            QVERIFY(std::abs(canvas->measuredMm() - farthest / 1e6) < 1e-6);
+            QVERIFY(length->text().contains(QString::number(farthest / 1e6, 'f', 3)));
+            // Dragging the picture is no click; Esc starts anew; switched off, nothing is measured.
+            QTest::mousePress(canvas, Qt::LeftButton, Qt::NoModifier, QPoint(50, 50));
+            QTest::mouseMove(canvas, QPoint(90, 70));
+            QTest::mouseRelease(canvas, Qt::LeftButton, Qt::NoModifier, QPoint(90, 70));
+            QCOMPARE(canvas->measurePoints(), 2);
+            QTest::keyClick(canvas, Qt::Key_Escape);
+            QCOMPARE(canvas->measurePoints(), 0);
+            measure->setChecked(false);
+            QTest::mouseClick(canvas, Qt::LeftButton, Qt::NoModifier, QPoint(60, 60));
+            QCOMPARE(canvas->measurePoints(), 0);
+            QVERIFY(length->text().isEmpty());
+            canvas->fit();
+        }
         // A hidden file is not drawn: with all hidden the picture is empty.
         auto* list = viewer.findChild<QListWidget*>("layers");
         for (int row = 0; row < list->count(); ++row) list->item(row)->setCheckState(Qt::Unchecked);

@@ -878,5 +878,9 @@
  "No variant": "Nessuna variante",
  "Pins of the sheet": "Pin del foglio",
  "Remove the Pin": "Rimuovi il pin",
- "A pin is added with the Sheet Pin tool. The wires that ended on a removed pin stay.": "Un pin si aggiunge con lo strumento Pin di foglio. I fili che terminavano su un pin rimosso restano."
+ "A pin is added with the Sheet Pin tool. The wires that ended on a removed pin stay.": "Un pin si aggiunge con lo strumento Pin di foglio. I fili che terminavano su un pin rimosso restano.",
+ "Measure": "Misura",
+ "Click the first point.": "Fare clic sul primo punto.",
+ "X %1  Y %2 mm. Click the second point.": "X %1  Y %2 mm. Fare clic sul secondo punto.",
+ "Length %1 mm (along X %2, along Y %3)": "Lunghezza %1 mm (lungo X %2, lungo Y %3)"
 }

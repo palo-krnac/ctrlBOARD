@@ -878,5 +878,9 @@
  "No variant": "Без варіанта",
  "Pins of the sheet": "Виводи аркуша",
  "Remove the Pin": "Вилучити вивід",
- "A pin is added with the Sheet Pin tool. The wires that ended on a removed pin stay.": "Вивід додається інструментом Вивід аркуша. Провідники, що закінчувалися на вилученому виводі, лишаються."
+ "A pin is added with the Sheet Pin tool. The wires that ended on a removed pin stay.": "Вивід додається інструментом Вивід аркуша. Провідники, що закінчувалися на вилученому виводі, лишаються.",
+ "Measure": "Виміряти",
+ "Click the first point.": "Клацніть першу точку.",
+ "X %1  Y %2 mm. Click the second point.": "X %1  Y %2 мм. Клацніть другу точку.",
+ "Length %1 mm (along X %2, along Y %3)": "Довжина %1 мм (уздовж X %2, уздовж Y %3)"
 }

@@ -4,6 +4,8 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ## Nevydané
 
+- Prehliadač Gerberov meria: tlačidlo Merať a dva kliky dajú dĺžku a jej zložky v X a Y; klik sa chytá na stred
+  plôšky, otvor alebo koniec čiary (V-08, časť).
 - Editor knižnice: koniec čiary (v značke aj oblúka) a roh obdĺžnika značky sa dá potiahnuť samostatne;
   uchopená za čiaru sa kresba hýbe celá (K-01, časť).
 - Kresby na liste schémy: koniec čiary alebo oblúka a roh rámu sa dá potiahnuť samostatne (vybraná kresba má
