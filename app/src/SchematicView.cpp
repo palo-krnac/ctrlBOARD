@@ -1066,6 +1066,20 @@ void SchematicView::mousePressEvent(QMouseEvent* event) {
             }
         }
     }
+    // An end of the one selected line or arc, or a corner of the one selected frame: it is pulled by itself.
+    m_dragEnds = 15;
+    if (m_selected.size() == 1 && m_selected[0].kind == Selection::Kind::Drawing && m_selected[0].index < static_cast<int>(schematic.drawings.size())) {
+        for (const auto& [at, ends] : handlesOf(schematic.drawings[m_selected[0].index])) {
+            if (QLineF(toScreen(at), event->position()).length() <= 8) {
+                m_dragEnds = ends;
+                m_dragging = true;
+                m_dragMoved = false;
+                m_dragFrom = event->pos();
+                beginDrag();
+                return;
+            }
+        }
+    }
     const Selection found = hit(raw);
     const bool adds = event->modifiers() & (Qt::ShiftModifier | Qt::ControlModifier);
     if (found.kind == Selection::Kind::None) {
@@ -1171,6 +1185,18 @@ void SchematicView::beginDrag() {
     }
 }
 
+// The places a drawing can be pulled by, each with the coordinates it carries along. A circle has none:
+// it is moved whole.
+std::vector<std::pair<Point, int>> SchematicView::handlesOf(const SymbolGraphic& drawing) {
+    switch (drawing.kind) {
+        case SymbolGraphic::Kind::Line:
+        case SymbolGraphic::Kind::Arc: return {{drawing.a, 3}, {drawing.b, 12}};
+        case SymbolGraphic::Kind::Rect:
+            return {{drawing.a, 3}, {drawing.b, 12}, {{drawing.a.x, drawing.b.y}, 9}, {{drawing.b.x, drawing.a.y}, 6}};
+        default: return {};
+    }
+}
+
 void SchematicView::dragBy(Point delta) {
     Schematic& schematic = sheet();
     const auto shifted = [&](Point p) { return Point{p.x + delta.x, p.y + delta.y}; };
@@ -1182,9 +1208,13 @@ void SchematicView::dragBy(Point delta) {
             case Selection::Kind::Label: schematic.labels[moved.item.index].at = shifted(moved.a); break;
             case Selection::Kind::Text: schematic.texts[moved.item.index].at = shifted(moved.a); break;
             case Selection::Kind::Drawing:
-                schematic.drawings[moved.item.index].a = shifted(moved.a);
-                schematic.drawings[moved.item.index].b = shifted(moved.b);
+            {
+                SymbolGraphic& drawing = schematic.drawings[moved.item.index];
+                const int ends = m_dragMovedItems.size() == 1 ? m_dragEnds : 15;
+                drawing.a = {moved.a.x + ((ends & 1) ? delta.x : 0), moved.a.y + ((ends & 2) ? delta.y : 0)};
+                drawing.b = {moved.b.x + ((ends & 4) ? delta.x : 0), moved.b.y + ((ends & 8) ? delta.y : 0)};
                 break;
+            }
             case Selection::Kind::NoConnect: schematic.noConnects[moved.item.index] = shifted(moved.a); break;
             case Selection::Kind::Sheet: {
                 SchSheetBox& box = schematic.boxes[moved.item.index];
@@ -1313,6 +1343,7 @@ void SchematicView::mouseReleaseEvent(QMouseEvent* event) {
     }
     if (event->button() == Qt::LeftButton && m_dragging) {
         m_dragging = false;
+        m_dragEnds = 15;
         if (m_dragMoved) {
             tidy();
             finishEdit();
@@ -1493,6 +1524,14 @@ void SchematicView::paintEvent(QPaintEvent*) {
             } else {
                 const double r = static_cast<double>(drawing.radius) / 1e6 * m_scale;
                 painter.drawEllipse(toScreen(drawing.a), r, r);
+            }
+            if (m_selected.size() == 1) {
+                painter.setBrush(kAccent);
+                for (const auto& [at, ends] : handlesOf(drawing)) {
+                    const QPointF p = toScreen(at);
+                    painter.drawRect(QRectF(p.x() - 3, p.y() - 3, 6, 6));
+                }
+                painter.setBrush(Qt::NoBrush);
             }
         } else if (item.kind == Selection::Kind::Text && item.index < static_cast<int>(schematic.texts.size())) {
             const QRectF box = textBox(schematic.texts[item.index]);

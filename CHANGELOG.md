@@ -4,6 +4,8 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ## Nevydané
 
+- Kresby na liste schémy: koniec čiary alebo oblúka a roh rámu sa dá potiahnuť samostatne (vybraná kresba má
+  na nich značky); uchopená za čiaru sa hýbe celá (S-07, časť).
 - Rámček listu má okno vlastností (E): meno a zoznam vývodov, z ktorého sa dá vývod odobrať; odoberie sa aj
   na rámčekoch, ktoré list opakujú. MCP `sch_sheet_pin_remove` (S-09).
 - Variant osadenia sa prepína rovno v hlavnej lište (zoznam je tam, len keď doska varianty má); prepnutie je
