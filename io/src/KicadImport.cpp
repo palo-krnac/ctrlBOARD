@@ -1086,8 +1086,7 @@ struct SchReader {
                 library[symbol.name] = symbol;
             }
         }
-        // Bus aliases: a name for a set of signals. A label that uses one is written out as a group bus.
-        std::map<std::string, std::string> aliases;
+        // Bus aliases: a name for a set of signals. They are kept by name; the labels stay as written.
         for (const Node& item : root.items) {
             if (item.head() != "bus_alias") continue;
             std::string members;
@@ -1096,23 +1095,8 @@ struct SchReader {
                     if (!list->value(i).empty()) members += (members.empty() ? "" : " ") + list->value(i);
                 }
             }
-            if (!item.value(0).empty() && !members.empty()) aliases[item.value(0)] = members;
+            if (validBusAliasName(item.value(0)) && !members.empty()) schematic.busAliases[item.value(0)] = members;
         }
-        const auto busName = [&](const std::string& text) {
-            if (aliases.empty()) return text;
-            if (aliases.count(text)) return "{" + aliases.at(text) + "}";
-            const std::size_t brace = text.find('{');
-            if (brace == std::string::npos || text.back() != '}') return text;
-            std::string inside, word;
-            const std::string body = text.substr(brace + 1, text.size() - brace - 2) + " ";
-            for (char c : body) {
-                if (c != ' ') { word += c; continue; }
-                if (word.empty()) continue;
-                inside += (inside.empty() ? "" : " ") + (aliases.count(word) ? aliases.at(word) : word);
-                word.clear();
-            }
-            return text.substr(0, brace) + "{" + inside + "}";
-        };
         std::vector<Point> junctions;
         for (const Node& item : root.items) {
             const std::string& kind = item.head();
@@ -1136,9 +1120,9 @@ struct SchReader {
                 schematic.noConnects.push_back(schPoint(*item.child("at")));
             } else if ((kind == "label" || kind == "hierarchical_label") && item.child("at")) {
                 // A hierarchical label is the name the pin of the sheet's box ties to.
-                schematic.labels.push_back({busName(item.value(0)), schPoint(*item.child("at"))});
+                schematic.labels.push_back({item.value(0), schPoint(*item.child("at"))});
             } else if (kind == "global_label" && item.child("at")) {
-                schematic.labels.push_back({busName(item.value(0)), schPoint(*item.child("at")), true});
+                schematic.labels.push_back({item.value(0), schPoint(*item.child("at")), true});
             } else if (kind == "text" && item.child("at")) {
                 SchText note;
                 note.text = item.value(0);

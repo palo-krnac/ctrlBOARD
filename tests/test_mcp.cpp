@@ -347,6 +347,30 @@ TEST_CASE("Poured copper through the MCP tools") {
     REQUIRE(call(server, "undo")["zones"].size() == 1);
 }
 
+TEST_CASE("Sets of signals of a bus are named through the MCP tools") {
+    Server server;
+    call(server, "board_new", {{"name", "sets"}, {"width", 20}, {"height", 15}});
+    REQUIRE(call(server, "sch_bus_alias")["sets"].empty());
+    const json one = call(server, "sch_bus_alias", {{"name", "CTRL"}, {"members", "EN,  PG"}});
+    REQUIRE(one["sets"]["CTRL"]["members"] == "EN PG");
+    REQUIRE(one["sets"]["CTRL"]["signals"] == json::array({"EN", "PG"}));
+    const json two = call(server, "sch_bus_alias", {{"name", "ALL"}, {"members", "CTRL D[0..1]"}});
+    REQUIRE(two["sets"].size() == 2);
+    REQUIRE(two["sets"]["ALL"]["signals"] == json::array({"EN", "PG", "D0", "D1"}));
+    callExpectingToolError(server, "sch_bus_alias", {{"name", "A B"}, {"members", "X"}});
+    callExpectingToolError(server, "sch_bus_alias", {{"name", "D[0..1]"}, {"members", "X"}});
+    callExpectingToolError(server, "sch_bus_alias", {{"members", "X"}});
+    callExpectingToolError(server, "sch_bus_alias", {{"name", "NOPE"}, {"members", ""}});
+    // Kept with the project and taken away again.
+    const std::string path = (std::filesystem::temp_directory_path() / "ctrlboard-bus-sets.ctrlboard").string();
+    call(server, "board_save", {{"path", path}});
+    Server other;
+    call(other, "board_open", {{"path", path}});
+    REQUIRE(call(other, "sch_bus_alias")["sets"].size() == 2);
+    REQUIRE(call(other, "sch_bus_alias", {{"name", "ALL"}, {"members", ""}})["sets"].size() == 1);
+    std::filesystem::remove(path);
+}
+
 TEST_CASE("A sheet repeated through the MCP tools follows the sheet it repeats") {
     Server server;
     call(server, "board_new", {{"name", "stereo"}, {"width", 20}, {"height", 15}});

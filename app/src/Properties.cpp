@@ -498,6 +498,107 @@ bool editWire(QWidget* parent, ctrlboard::mcp::Session& session, Schematic& shee
     return true;
 }
 
+bool editBusAliases(QWidget* parent, ctrlboard::mcp::Session& session) {
+    const std::map<std::string, std::string> before = ctrlboard::core::busAliases(session.board.schematic);
+    QDialog dialog(parent);
+    dialog.setObjectName(QStringLiteral("busAliases"));
+    dialog.setWindowTitle(tr("Bus Aliases"));
+    dialog.resize(520, 360);
+    auto* layout = new QVBoxLayout(&dialog);
+    auto* help = new QLabel(tr("A name for a set of signals of a bus. With CTRL = EN PG, a bus named {CTRL} carries EN and PG, "
+                               "and PWR{CTRL RST} carries PWR.EN, PWR.PG and PWR.RST. A set may hold ranges such as D[0..7] and other sets."), &dialog);
+    help->setWordWrap(true);
+    layout->addWidget(help);
+    auto* table = new QTableWidget(static_cast<int>(before.size()) + 1, 2, &dialog);
+    table->setObjectName(QStringLiteral("sets"));
+    table->setHorizontalHeaderLabels({tr("Name"), tr("Signals (separated by spaces)")});
+    table->horizontalHeader()->setStretchLastSection(true);
+    table->verticalHeader()->hide();
+    int row = 0;
+    for (const auto& [name, members] : before) {
+        table->setItem(row, 0, new QTableWidgetItem(text(name)));
+        table->setItem(row, 1, new QTableWidgetItem(text(members)));
+        ++row;
+    }
+    table->setItem(row, 0, new QTableWidgetItem);
+    table->setItem(row, 1, new QTableWidgetItem);
+    layout->addWidget(table);
+    auto* remove = new QPushButton(tr("Remove the Selected Set"), &dialog);
+    remove->setObjectName(QStringLiteral("removeSet"));
+    layout->addWidget(remove, 0, Qt::AlignLeft);
+    auto* wrong = new QLabel(&dialog);
+    wrong->setObjectName(QStringLiteral("wrong"));
+    wrong->setWordWrap(true);
+    layout->addWidget(wrong);
+    auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
+    layout->addWidget(buttons);
+    QObject::connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
+    QObject::connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+
+    // What the table says; `problem` tells why it cannot be taken, if it cannot.
+    const auto read = [table](QString* problem) {
+        std::map<std::string, std::string> sets;
+        for (int r = 0; r < table->rowCount(); ++r) {
+            const QString name = table->item(r, 0) ? table->item(r, 0)->text().trimmed() : QString();
+            QString members = table->item(r, 1) ? table->item(r, 1)->text() : QString();
+            members = members.replace(QLatin1Char(','), QLatin1Char(' ')).simplified();
+            if (name.isEmpty() && members.isEmpty()) continue;
+            QString why;
+            if (!ctrlboard::core::validBusAliasName(name.toStdString())) {
+                why = name.isEmpty() ? tr("The signals %1 have no name of the set.").arg(members)
+                                     : tr("%1 cannot name a set: no spaces and none of { } [ ].").arg(name);
+            } else if (members.isEmpty()) {
+                why = tr("The set %1 has no signals.").arg(name);
+            } else if (sets.count(name.toStdString())) {
+                why = tr("The set %1 is there twice.").arg(name);
+            }
+            if (!why.isEmpty()) {
+                if (problem && problem->isEmpty()) *problem = why;
+                continue;
+            }
+            sets[name.toStdString()] = members.toStdString();
+        }
+        return sets;
+    };
+    const auto check = [=] {
+        QString problem;
+        read(&problem);
+        wrong->setText(problem);
+        buttons->button(QDialogButtonBox::Ok)->setEnabled(problem.isEmpty());
+    };
+    QObject::connect(table, &QTableWidget::itemChanged, table, [table, check](QTableWidgetItem* item) {
+        // Typing into the last row makes a new empty one.
+        if (item->row() == table->rowCount() - 1 && !item->text().trimmed().isEmpty()) {
+            const int next = table->rowCount();
+            table->blockSignals(true);
+            table->setRowCount(next + 1);
+            table->setItem(next, 0, new QTableWidgetItem);
+            table->setItem(next, 1, new QTableWidgetItem);
+            table->blockSignals(false);
+        }
+        check();
+    });
+    QObject::connect(remove, &QPushButton::clicked, table, [table, check] {
+        const int current = table->currentRow();
+        if (current >= 0 && current < table->rowCount() - 1) {
+            table->removeRow(current);
+            check();
+        }
+    });
+    if (dialog.exec() != QDialog::Accepted) {
+        return false;
+    }
+    QString problem;
+    const std::map<std::string, std::string> after = read(&problem);
+    if (!problem.isEmpty() || after == before) {
+        return false;
+    }
+    session.checkpoint();
+    ctrlboard::core::setBusAliases(session.board.schematic, after);
+    session.notify();
+    return true;
+}
+
 // A line, frame, circle or arc drawn on a sheet: how its line looks.
 bool editSheetDrawing(QWidget* parent, ctrlboard::mcp::Session& session, Schematic& sheet, int index) {
     if (index < 0 || index >= static_cast<int>(sheet.drawings.size())) {

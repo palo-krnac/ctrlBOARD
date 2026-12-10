@@ -899,5 +899,15 @@
  "Polygon: click each corner; a click on the first one, a double-click or Enter closes it, Backspace takes a corner back. It is no part of the circuit.": "Polygon: jede Ecke anklicken; ein Klick auf die erste, ein Doppelklick oder Enter schließt es, Backspace nimmt eine Ecke zurück. Es ist kein Teil der Schaltung.",
  "A polygon keeps three corners at least.": "Ein Polygon behält mindestens drei Ecken.",
  "Polygon: drag a corner to move it. Alt and a click on a side adds a corner, Alt and a click on a corner takes it away.": "Polygon: eine Ecke ziehen, um sie zu verschieben. Alt und ein Klick auf eine Seite fügt eine Ecke hinzu, Alt und ein Klick auf eine Ecke entfernt sie.",
- "In the picture a corner of a polygon is dragged to move it; Alt and a click on a side adds a corner, Alt and a click on a corner takes it away": "Im Bild wird eine Ecke eines Polygons gezogen, um sie zu verschieben; Alt und ein Klick auf eine Seite fügt eine Ecke hinzu, Alt und ein Klick auf eine Ecke entfernt sie"
+ "In the picture a corner of a polygon is dragged to move it; Alt and a click on a side adds a corner, Alt and a click on a corner takes it away": "Im Bild wird eine Ecke eines Polygons gezogen, um sie zu verschieben; Alt und ein Klick auf eine Seite fügt eine Ecke hinzu, Alt und ein Klick auf eine Ecke entfernt sie",
+ "Bus Aliases...": "Bus-Aliase...",
+ "The schematic has %1 bus aliases.": "Der Schaltplan hat %1 Bus-Aliase.",
+ "Bus Aliases": "Bus-Aliase",
+ "A name for a set of signals of a bus. With CTRL = EN PG, a bus named {CTRL} carries EN and PG, and PWR{CTRL RST} carries PWR.EN, PWR.PG and PWR.RST. A set may hold ranges such as D[0..7] and other sets.": "Ein Name für eine Gruppe von Signalen eines Busses. Mit CTRL = EN PG führt ein Bus mit dem Namen {CTRL} die Signale EN und PG, und PWR{CTRL RST} führt PWR.EN, PWR.PG und PWR.RST. Eine Gruppe kann Bereiche wie D[0..7] und andere Gruppen enthalten.",
+ "Signals (separated by spaces)": "Signale (durch Leerzeichen getrennt)",
+ "Remove the Selected Set": "Gewählte Gruppe entfernen",
+ "The signals %1 have no name of the set.": "Die Signale %1 haben keinen Gruppennamen.",
+ "%1 cannot name a set: no spaces and none of { } [ ].": "%1 kann keine Gruppe benennen: keine Leerzeichen und keines der Zeichen { } [ ].",
+ "The set %1 has no signals.": "Die Gruppe %1 hat keine Signale.",
+ "The set %1 is there twice.": "Die Gruppe %1 kommt zweimal vor."
 }

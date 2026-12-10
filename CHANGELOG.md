@@ -4,6 +4,11 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ## Nevydané
 
+- Aliasy zberníc: skupina signálov dostane meno (napr. `CTRL` = `EN PG`) a zbernica `{CTRL}` alebo `PWR{CTRL RST}`
+  nesie jej signály; skupina môže obsahovať rozsahy aj iné skupiny. Zadávajú sa v okne Doska → Aliasy zberníc
+  alebo cez MCP `sch_bus_alias`, platia pre celú schému a ukladajú sa do súboru. Import z KiCadu aliasy
+  ponechá pod ich menom (doteraz ich rozpísal do menoviek). Holé meno aliasu platí ako zbernica len na
+  zbernici – vodič s rovnakým menom je obyčajná sieť (S-08).
 - Mnohouholník na liste aj v editore knižnice: Alt a klik na stranu pridá roh, Alt a klik na roh ho odoberie
   (tri rohy ostanú vždy); po výbere mnohouholníka na liste to povie stavový riadok (S-07, K-01).
 - Kresby na liste schémy (čiara, rám, oblúk, mnohouholník) sa dajú otočiť o štvrť otáčky a zrkadliť tými istými

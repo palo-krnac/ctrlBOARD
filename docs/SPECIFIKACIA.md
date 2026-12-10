@@ -224,7 +224,7 @@ testu funkciu po funkcii.
 | --- | --- | --- |
 | Schéma | vodiče, menovky, napájacie značky, značky nezapojené, poznámky | má |
 | Schéma | hierarchické listy, rám listu s rohovou pečiatkou, editor rámov | má |
-| Schéma | zbernice | kreslenie má; rozklad zbernice na siete chýba |
+| Schéma | zbernice | má: rozsahy `D[0..7]`, skupiny `USB{DP DM}`, vstup do listu cez vývod a aliasy zberníc (Doska → Aliasy zberníc, MCP `sch_bus_alias`) |
 | Schéma | kontrola elektrických pravidiel (ERC) s typmi vývodov | má (od 8. 12. 2026): dva výstupy na sieti, napájací vstup bez zdroja, vstupy bez budiča, zapojený vývod „nezapojený“. Typy majú značky dovezené z KiCadu aj knižnice dodané s programom (1 119 značiek) a základné značky R, C, L, D; značky v starších súboroch dosiek ich nemajú |
 | Schéma | súčiastky s viacerými jednotkami (hradlá, operačné zosilňovače) | má (od 8. 12. 2026) |
 | Schéma | automatické číslovanie označení | má (od 8. 12. 2026): nové súčiastky alebo všetky znova, puzdrá na doske idú s nimi |
