@@ -91,8 +91,10 @@ struct FootprintGraphic {
 struct DimensionEnd {
     std::string footprint;  // reference of the footprint; empty when the end is on no footprint
     Point local;            // on a footprint: the place in the footprint's own coordinates
-    int outline = -1;       // the corner of the outline, or -1
+    int outline = -1;       // the corner of the outline, or of a cutout, or -1
     Point at;               // where the end was when the dimension was drawn last
+    int cutout = -1;        // the cutout whose corner `outline` is; -1: the outline of the board
+    int corners = 0;        // how many corners that outline or cutout had: when it has another number, the corner is looked for where it was
     bool held() const { return !footprint.empty() || outline >= 0; }
 };
 

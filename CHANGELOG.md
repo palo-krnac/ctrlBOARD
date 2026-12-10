@@ -4,6 +4,8 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ## Nevydané
 
+- Kóta na vrstve drží aj na rohu výrezu v doske. Keď obrys alebo výrez dostane či stratí roh, kóta si svoj roh
+  nájde podľa miesta a sleduje ho ďalej; ak roh zanikol, koniec ostane, kde bol (D-12).
 - Hľadanie na doske (Ctrl+F) nájde aj prekovy (podľa mena siete) a kresby bez textu (podľa druhu – line, arc,
   circle, polygon – alebo podľa vrstvy, napr. F.SilkS); riadok výsledku ich vyberie a ukáže. Texty nakreslené
   na doske sa dajú hromadne nahradiť (pole „Nahradiť za“ a Nahradiť všetko). MCP: `board_find` a
