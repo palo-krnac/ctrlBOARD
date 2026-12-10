@@ -1,5 +1,7 @@
 #include "ctrlboard/core/Length.h"
 
+#include <algorithm>
+
 #include <cmath>
 #include <map>
 
@@ -56,6 +58,37 @@ std::vector<DiffPair> findDiffPairs(const Board& board) {
         }
     }
     return pairs;
+}
+
+std::vector<int> lengthGroupNets(const Board& board, const Board::LengthGroup& group) {
+    std::vector<int> nets;
+    for (std::size_t net = 1; net < board.nets.size(); ++net) {
+        for (const std::string& pattern : group.nets) {
+            if (matchesPattern(board.nets[net].name, pattern)) {
+                nets.push_back(static_cast<int>(net));
+                break;
+            }
+        }
+    }
+    return nets;
+}
+
+LengthGroupState lengthGroupState(const Board& board, const Board::LengthGroup& group) {
+    LengthGroupState state;
+    for (int net : lengthGroupNets(board, group)) {
+        const double length = netLength(board, net);
+        if (length > 0) state.nets.push_back({net, length, true});
+    }
+    if (state.nets.empty()) return state;
+    state.reference = static_cast<double>(group.target);
+    if (group.target <= 0) {
+        for (const LengthGroupState::Net& net : state.nets) state.reference = std::max(state.reference, net.length);
+    }
+    for (LengthGroupState::Net& net : state.nets) {
+        net.fits = std::abs(net.length - state.reference) <= static_cast<double>(group.tolerance) + 1.0;  // a nanometre of rounding
+        state.off += net.fits ? 0 : 1;
+    }
+    return state;
 }
 
 }  // namespace ctrlboard::core

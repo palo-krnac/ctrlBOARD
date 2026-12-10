@@ -406,6 +406,72 @@ TEST_CASE("A group of nets is brought to one length") {
     CHECK(std::abs(netLength(board, a) - 44e6) < 10);
 }
 
+TEST_CASE("A length group is kept with the board, checked by the rules and tuned by its name") {
+    Board board;
+    board.setRectangularOutline(fromMm(60), fromMm(30));
+    const int a = board.addNet("D0"), b = board.addNet("D1"), c = board.addNet("D2");
+    board.addNet("D3");   // of the group, not routed yet
+    board.addNet("CLK");  // not of the group
+    board.tracks.push_back({a, 0, {fromMm(10), fromMm(5)}, {fromMm(50), fromMm(5)}, fromMm(0.2)});    // 40 mm
+    board.tracks.push_back({b, 0, {fromMm(10), fromMm(12)}, {fromMm(46), fromMm(12)}, fromMm(0.2)});  // 36 mm
+    board.tracks.push_back({c, 0, {fromMm(10), fromMm(20)}, {fromMm(40), fromMm(20)}, fromMm(0.2)});  // 30 mm
+    const auto off = [](const Board& which) {
+        int count = 0;
+        for (const drc::Violation& violation : drc::check(which).violations) count += violation.type == "length_group";
+        return count;
+    };
+    REQUIRE(off(board) == 0);  // no group, nothing to hold
+
+    Board::LengthGroup group;
+    group.name = "DATA";
+    group.nets = {"D*"};
+    board.lengthGroups = {group};
+    REQUIRE(board.findLengthGroup("DATA") == 0);
+    REQUIRE(board.findLengthGroup("data") == -1);
+    REQUIRE(lengthGroupNets(board, group).size() == 4);  // D0 to D3, not CLK
+    const LengthGroupState state = lengthGroupState(board, group);
+    REQUIRE(state.nets.size() == 3);  // the routed ones
+    REQUIRE(state.reference == 40e6);
+    REQUIRE(state.off == 2);
+    // The check names each net that is off and by how much.
+    const drc::Report report = drc::check(board);
+    REQUIRE(off(board) == 2);
+    for (const drc::Violation& violation : report.violations) {
+        if (violation.type != "length_group") continue;
+        REQUIRE(violation.severity == Severity::Warning);
+        REQUIRE(violation.message.find("DATA") != std::string::npos);
+        REQUIRE((violation.actualMm == 4.0 || violation.actualMm == 10.0));
+        REQUIRE(violation.requiredMm == 0.1);
+    }
+    // A wider tolerance lets the nearer one pass.
+    board.lengthGroups[0].tolerance = fromMm(5);
+    REQUIRE(off(board) == 1);
+    board.lengthGroups[0].tolerance = fromMm(0.1);
+    // A target of its own: all three are off it.
+    board.lengthGroups[0].target = fromMm(44);
+    REQUIRE(lengthGroupState(board, board.lengthGroups[0]).reference == 44e6);
+    REQUIRE(off(board) == 3);
+    board.lengthGroups[0].target = 0;
+
+    // It comes back from the file as it was written.
+    board.lengthGroups.push_back({"CLOCK", {"CLK"}, fromMm(0.25), fromMm(12)});
+    const Board loaded = io::readBoard(io::writeBoard(board));
+    REQUIRE(loaded.lengthGroups.size() == 2);
+    REQUIRE(loaded.lengthGroups[0].name == "DATA");
+    REQUIRE(loaded.lengthGroups[0].nets == std::vector<std::string>{"D*"});
+    REQUIRE(loaded.lengthGroups[0].tolerance == fromMm(0.1));
+    REQUIRE(loaded.lengthGroups[0].target == 0);
+    REQUIRE(loaded.lengthGroups[1].target == fromMm(12));
+    REQUIRE(loaded.lengthGroups[1].tolerance == fromMm(0.25));
+    REQUIRE(io::writeBoard(Board{}).find("length_groups") == std::string::npos);
+
+    // Tuned by the nets and the tolerance of the group, the check is quiet.
+    const route::MatchResult matched = route::matchLengths(board, lengthGroupNets(board, board.lengthGroups[0]), board.lengthGroups[0].tolerance, board.lengthGroups[0].target);
+    REQUIRE(matched.tuned == 2);
+    REQUIRE(off(board) == 0);
+    REQUIRE(lengthGroupState(board, board.lengthGroups[0]).off == 0);
+}
+
 TEST_CASE("A grid too fine for the board is refused") {
     Board board;
     board.setRectangularOutline(fromMm(400), fromMm(400));
