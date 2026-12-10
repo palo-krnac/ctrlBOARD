@@ -867,6 +867,36 @@ TEST_CASE("The tracks and vias between the footprints of a group join it and mov
         REQUIRE(turning.rotateGroup(0, pivot) == 0);
     }
 
+    // Put on the other side as one block, mirrored about R1: R2 lands on its other side, and the track
+    // still ends on the pads it joined. Also from a turned block; twice brings all back.
+    for (int turns : {0, 1}) {
+        Board flipping = board;
+        const Point pivot = flipping.footprints[0].position;
+        for (int i = 0; i < turns; ++i) flipping.rotateGroup(group, pivot);
+        const Board start = flipping;
+        REQUIRE(padPosition(start.footprints[0], start.footprints[0].pads[1]) == start.tracks[0].a);
+        REQUIRE(flipping.flipGroup(group, pivot) == 4);
+        REQUIRE(flipping.footprints[0].position == pivot);
+        REQUIRE(flipping.footprints[0].side == Side::Back);
+        REQUIRE(flipping.footprints[1].side == Side::Back);
+        REQUIRE(flipping.footprints[1].position == Point{2 * pivot.x - start.footprints[1].position.x, start.footprints[1].position.y});
+        REQUIRE(flipping.tracks[0].layer == flipping.copperLayers - 1);
+        REQUIRE(flipping.tracks[0].a == Point{2 * pivot.x - start.tracks[0].a.x, start.tracks[0].a.y});
+        REQUIRE(flipping.vias[0].position == Point{2 * pivot.x - start.vias[0].position.x, start.vias[0].position.y});
+        REQUIRE(padPosition(flipping.footprints[0], flipping.footprints[0].pads[1]) == flipping.tracks[0].a);
+        REQUIRE(padPosition(flipping.footprints[1], flipping.footprints[1].pads[0]) == flipping.tracks[0].b);
+        REQUIRE(flipping.tracks[2].layer == start.tracks[2].layer);  // locked
+        REQUIRE(flipping.footprints[2].side == Side::Front);
+        REQUIRE(flipping.flipGroup(group, pivot) == 4);
+        REQUIRE(flipping.footprints[1].position == start.footprints[1].position);
+        REQUIRE(flipping.footprints[1].rotation == start.footprints[1].rotation);
+        REQUIRE(flipping.footprints[1].side == Side::Front);
+        REQUIRE(flipping.tracks[0].a == start.tracks[0].a);
+        REQUIRE(flipping.tracks[0].layer == start.tracks[0].layer);
+        flipping.footprints[0].locked = true;
+        REQUIRE(flipping.flipGroup(group, pivot) == 0);
+    }
+
     // Taken apart, its copper is free again.
     REQUIRE(board.ungroupCopper(group) == 3);
     REQUIRE(board.tracks[0].group == 0);
