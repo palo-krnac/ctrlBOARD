@@ -22,7 +22,7 @@ Stav k 9. 12. 2026.
 | S-02 | M | Názvy a čísla vývodov: posun je spoločný pre celú značku (ako v KiCade; 0 = názvy vonku nad vývodmi), jednotlivý názov sa posunúť nedá. |
 | S-07 | M | Kresby na liste: obrázky a tabuľky; mnohouholník; rohy nakreslenej kresby sa nedajú ťahať jednotlivo. |
 | S-08 | M | Zbernica: alias zbernice z KiCadu sa pri importe rozpíše na signály (v programe sa alias pomenovať nedá). |
-| S-09 | M | Opakovaný list: len medzi rámčekmi toho istého listu (ten istý súbor KiCadu pod rôznymi listami sú stále kópie). Vývody rámčekov sa už zrovnávajú a rámček sa dá premenovať bez straty väzby (E na rámčeku); jednotlivý vývod rámčeka sa nedá odobrať. |
+| S-09 | M | Opakovaný list: len medzi rámčekmi toho istého listu (ten istý súbor KiCadu pod rôznymi listami sú stále kópie). Vývody rámčekov sa zrovnávajú, rámček sa dá premenovať bez straty väzby a vývod odobrať (E na rámčeku, MCP `sch_sheet_rename`, `sch_sheet_pin_remove`). |
 | S-12 | M | Hľadanie na doske nájde súčiastky, siete a texty dosky; kresby bez textu a prekovy nie, nahradiť sa na doske nedá. Nahradenie v schéme nemení názov púzdra. |
 | S-13 | M | Prenos z dosky do schémy: premenovanie viacerých rovnakých súčiastok sa spozná podľa ich sietí; pole zmazané na doske v schéme ostane (bez evidencie zmien sa nedá odlíšiť od poľa pridaného v schéme). |
 | S-17 | V | Simulácia SPICE: spustiť simulátor (ngspice) z programu, priebehy, sondy, knižnica modelov. Zatiaľ je len export netlistu (overený testom, nie simulátorom). |

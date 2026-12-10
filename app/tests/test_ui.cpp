@@ -2643,6 +2643,61 @@ private slots:
         QVERIFY(window.session().board.placementRotations.empty());
     }
 
+    void theBoxOfASheetIsRenamedAndLosesAPinInItsWindow() {
+        MainWindow window;
+        window.resize(1280, 800);
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        auto* tabs = window.findChild<QTabWidget*>();
+        auto* schematic = window.findChild<SchematicView*>();
+        tabs->setCurrentWidget(schematic->parentWidget());
+        QVERIFY(schematic->addSheet({fromMm(10.16), fromMm(-12.7)}, "filter"));
+        QVERIFY(schematic->addSheet({fromMm(60.96), fromMm(-12.7)}, "second", "filter"));
+        QVERIFY(schematic->addSheetPin(0, {fromMm(10.16), fromMm(-5.08)}, "IN"));
+        QVERIFY(schematic->addSheetPin(0, {fromMm(10.16), fromMm(-7.62)}, "EN"));
+        const Schematic& top = schematic->sheet();
+        QCOMPARE(top.boxes[1].pins.size(), std::size_t{2});  // the box that repeats has them too
+        schematic->select({SchematicView::Selection::Kind::Sheet, 0});
+        QAction* properties = window.findChild<QAction*>("cmd:Properties...");
+        QVERIFY(properties);
+        // The window waits for an answer: it is worked from a timer.
+        QTimer::singleShot(0, &window, [&] {
+            auto* dialog = window.findChild<QDialog*>("sheetBox");
+            QVERIFY(dialog);
+            auto* pins = dialog->findChild<QListWidget*>("pins");
+            QCOMPARE(pins->count(), 2);
+            auto* remove = dialog->findChild<QPushButton*>("removePin");
+            QVERIFY(!remove->isEnabled());
+            pins->setCurrentRow(1);
+            QVERIFY(remove->isEnabled());
+            remove->click();
+            QCOMPARE(pins->count(), 1);
+            dialog->findChild<QLineEdit*>("name")->setText("input filter");
+            dialog->accept();
+        });
+        properties->trigger();
+        QCOMPARE(QString::fromStdString(top.boxes[0].name), QString("input filter"));
+        QCOMPARE(top.boxes[0].pins.size(), std::size_t{1});
+        QCOMPARE(QString::fromStdString(top.boxes[0].pins[0].name), QString("IN"));
+        QCOMPARE(top.boxes[1].pins.size(), std::size_t{1});
+        QCOMPARE(QString::fromStdString(top.boxes[1].copyOf), QString("input filter"));
+        // Both changes are one step back.
+        QVERIFY(window.session().undo());
+        QCOMPARE(QString::fromStdString(top.boxes[0].name), QString("filter"));
+        QCOMPARE(top.boxes[0].pins.size(), std::size_t{2});
+        QCOMPARE(top.boxes[1].pins.size(), std::size_t{2});
+        // Cancelled, nothing changes and nothing is added to the history.
+        schematic->select({SchematicView::Selection::Kind::Sheet, 0});
+        QTimer::singleShot(0, &window, [&] {
+            auto* dialog = window.findChild<QDialog*>("sheetBox");
+            dialog->findChild<QListWidget*>("pins")->setCurrentRow(0);
+            dialog->findChild<QPushButton*>("removePin")->click();
+            dialog->reject();
+        });
+        properties->trigger();
+        QCOMPARE(top.boxes[0].pins.size(), std::size_t{2});
+    }
+
     void assemblyVariantsAreEditedInTheirWindow() {
         MainWindow window;
         window.session().board = sample();

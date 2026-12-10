@@ -875,5 +875,8 @@
  "Outline of %1 corners and %2 cut-outs taken from the drawing.": "З креслення взято контур із %1 кутами та %2 вирізами.",
  "Left out: %1 pieces that close no shape, %2 things that are not read (splines, texts, blocks).": "Пропущено: %1 відрізків, що не замикають жодної фігури, %2 об'єктів, які не читаються (сплайни, тексти, блоки).",
  "Assembly variant shown in the schematic, on the board and in 3D": "Варіант складання, показаний у схемі, на платі та в 3D",
- "No variant": "Без варіанта"
+ "No variant": "Без варіанта",
+ "Pins of the sheet": "Виводи аркуша",
+ "Remove the Pin": "Вилучити вивід",
+ "A pin is added with the Sheet Pin tool. The wires that ended on a removed pin stay.": "Вивід додається інструментом Вивід аркуша. Провідники, що закінчувалися на вилученому виводі, лишаються."
 }

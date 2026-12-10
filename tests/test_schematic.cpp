@@ -336,6 +336,14 @@ TEST_CASE("One drawing used as two sheets stays the same on both") {
     CHECK(top.boxes[0].pins[2].at == at(0, 2.54));        // OUT, moved over to the first box
     CHECK(top.boxes[1].pins[1].at == at(50.8, 7.62));     // EN on the copy
     CHECK(top.boxes[1].pins[0].at == at(50.8, 5.08));     // IN stayed where it was
+    // A pin taken off one box goes off the other too and does not come back with the next drawing.
+    CHECK_FALSE(removeSheetPin(top, 1, "NOPE"));
+    REQUIRE(removeSheetPin(top, 1, "EN"));
+    repeatSheets(top);
+    REQUIRE(top.boxes[0].pins.size() == 2);
+    REQUIRE(top.boxes[1].pins.size() == 2);
+    CHECK(top.boxes[0].pins[1].name == "OUT");
+    CHECK(top.boxes[1].pins[0].name == "IN");
     // A box under another name is followed by those that repeat it; a taken name is refused.
     CHECK_FALSE(renameSheetBox(top, 0, "right"));
     REQUIRE(renameSheetBox(top, 0, "channel A"));
