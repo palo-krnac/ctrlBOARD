@@ -3276,6 +3276,26 @@ struct Server::Impl {
                 return partJson(part);
             }});
 
+        add("mech_opening_for", {"Cut the opening a placed component needs through a wall of an enclosure: the wall its body is "
+                                 "nearest to, as wide and as high as the body of its 3D model with some room around. For a "
+                                 "connector, a switch or a display that has to be reached from outside. The component needs a 3D model.",
+            {{"name", str("Name of the enclosure")}, {"reference", str("Reference of the component")},
+             {"room", num("mm of room around the body on every side. Default 0.3")}},
+            {"name", "reference"}, true, [this](const json& args) {
+                MechPart& part = partOf(text(args, "name"));
+                const Footprint& footprint = footprintOf(text(args, "reference"));
+                const double room = args.value("room", 0.3);
+                if (room < 0 || room > 20) throw ParamError("'room' must be between 0 and 20 mm");
+                MechPart::Opening opening;
+                if (!openingFor(board, part, footprint, fromMm(room), opening)) {
+                    throw ToolError(part.kind != MechPart::Kind::Box || part.wall <= 0 ? "'" + part.name + "' is no enclosure: it has no walls"
+                                                                                        : footprint.reference + " has no 3D model, so its height is not known");
+                }
+                part.openings.push_back(opening);
+                return json{{"side", opening.side}, {"along", round3(toMm(opening.along))}, {"up", round3(toMm(opening.up))},
+                            {"width", round3(toMm(opening.width))}, {"height", round3(toMm(opening.height))}, {"openings", part.openings.size()}};
+            }});
+
         add("mech_remove", {"Remove a mechanical part. Dimensions to it are removed too.",
             {{"name", str("Name of the part")}}, {"name"}, true, [this](const json& args) {
                 const std::string name = text(args, "name");

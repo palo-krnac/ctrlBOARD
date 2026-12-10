@@ -882,5 +882,10 @@
  "Measure": "Mesurer",
  "Click the first point.": "Cliquez sur le premier point.",
  "X %1  Y %2 mm. Click the second point.": "X %1  Y %2 mm. Cliquez sur le second point.",
- "Length %1 mm (along X %2, along Y %3)": "Longueur %1 mm (selon X %2, selon Y %3)"
+ "Length %1 mm (along X %2, along Y %3)": "Longueur %1 mm (selon X %2, selon Y %3)",
+ "Opening in the Enclosure for the Selected Part": "Ouverture dans le boîtier pour le composant sélectionné",
+ "The board has no enclosure. Insert one first (3D > Insert Enclosure).": "La carte n'a pas de boîtier. Insérez-en un d'abord (3D > Insérer un boîtier).",
+ "Select the part the opening is for: a connector, a switch, a display.": "Sélectionnez le composant auquel l'ouverture est destinée : un connecteur, un interrupteur, un afficheur.",
+ "Openings cut: %1.": "Ouvertures découpées : %1.",
+ "No 3D model, so no opening: %1.": "Pas de modèle 3D, donc pas d'ouverture : %1."
 }

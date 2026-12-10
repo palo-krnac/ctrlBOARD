@@ -126,6 +126,54 @@ TEST_CASE("An enclosure is made around the board and takes dimensions to its wal
     CHECK(measure(board, wall) == Approx(1.0));
 }
 
+TEST_CASE("The opening a connector needs is worked out for the wall it is nearest to", "[3d]") {
+    Board board = smallBoard();
+    board.parts.push_back(makeEnclosure(board, "box", fromMm(0.5), fromMm(2), fromMm(20), fromMm(3)));
+    // A connector 9 x 7 x 3.2 mm on the right edge: its body reaches 1.5 mm past the board, into the wall.
+    Footprint j = basicFootprints().at("R_0603");
+    j.reference = "J1";
+    j.position = {fromMm(37), fromMm(15)};
+    j.model = test::blockModel(9, 7, 3.2);
+    board.footprints.push_back(j);
+    REQUIRE_FALSE(findCollisions(board).empty());
+
+    MechPart::Opening opening;
+    REQUIRE(openingFor(board, board.parts[0], board.footprints[2], fromMm(0.3), opening));
+    CHECK(opening.side == "right");
+    CHECK(toMm(opening.along) == Approx(0).margin(1e-6));
+    CHECK(toMm(opening.width) == Approx(7.6));
+    CHECK(toMm(opening.up) == Approx(1.6 + 5 + 1.6));   // the middle of the body above the base of the tray
+    CHECK(toMm(opening.height) == Approx(3.8));
+    // Cut through the wall, the connector no longer runs into it.
+    board.parts[0].openings.push_back(opening);
+    CHECK(findCollisions(board).empty());
+
+    // Turned by 90 degrees on the near edge it wants the near wall, as wide as its turned body.
+    board.footprints[2].position = {fromMm(20), fromMm(2)};
+    board.footprints[2].rotation = 90;
+    REQUIRE(openingFor(board, board.parts[0], board.footprints[2], fromMm(0.3), opening));
+    CHECK(opening.side == "near");
+    CHECK(toMm(opening.along) == Approx(0).margin(1e-6));
+    CHECK(toMm(opening.width) == Approx(7.6));
+
+    // The walls are named in the frame of the enclosure: turned half round, the right of the board is its left
+    // wall and "along" runs the other way.
+    board.parts[0].rotation = 180;
+    board.footprints[2].position = {fromMm(37), fromMm(18)};
+    board.footprints[2].rotation = 0;
+    REQUIRE(openingFor(board, board.parts[0], board.footprints[2], 0, opening));
+    CHECK(opening.side == "left");
+    CHECK(toMm(opening.along) == Approx(-3.0));
+    CHECK(toMm(opening.width) == Approx(7.0));
+    CHECK(toMm(opening.height) == Approx(3.2));
+
+    // Without a 3D model the height is not known; a solid block has no wall to cut.
+    board.footprints[2].model.reset();
+    CHECK_FALSE(openingFor(board, board.parts[0], board.footprints[2], 0, opening));
+    board.parts[0].wall = 0;
+    CHECK_FALSE(openingFor(board, board.parts[0], board.footprints[1], 0, opening));
+}
+
 TEST_CASE("Collisions are found between bodies, parts and the board", "[3d]") {
     Board board = smallBoard();
     CHECK(findCollisions(board).empty());

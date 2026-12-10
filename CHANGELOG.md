@@ -4,6 +4,9 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ## Nevydané
 
+- Krabička: otvor pre vybranú súčiastku jedným príkazom (3D → Otvor v krabičke pre vybranú súčiastku, MCP
+  `mech_opening_for`): do steny, ku ktorej je telo súčiastky najbližšie, podľa rozmerov jej 3D modelu
+  s vôľou 0,3 mm (T-05, časť).
 - Prehliadač Gerberov meria: tlačidlo Merať a dva kliky dajú dĺžku a jej zložky v X a Y; klik sa chytá na stred
   plôšky, otvor alebo koniec čiary (V-08, časť).
 - Editor knižnice: koniec čiary (v značke aj oblúka) a roh obdĺžnika značky sa dá potiahnuť samostatne;

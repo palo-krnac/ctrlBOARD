@@ -952,5 +952,10 @@
  "Measure": "Merať",
  "Click the first point.": "Klikni na prvý bod.",
  "X %1  Y %2 mm. Click the second point.": "X %1  Y %2 mm. Klikni na druhý bod.",
- "Length %1 mm (along X %2, along Y %3)": "Dĺžka %1 mm (pozdĺž X %2, pozdĺž Y %3)"
+ "Length %1 mm (along X %2, along Y %3)": "Dĺžka %1 mm (pozdĺž X %2, pozdĺž Y %3)",
+ "Opening in the Enclosure for the Selected Part": "Otvor v krabičke pre vybranú súčiastku",
+ "The board has no enclosure. Insert one first (3D > Insert Enclosure).": "Doska nemá krabičku. Najprv ju vlož (3D > Vložiť krabičku).",
+ "Select the part the opening is for: a connector, a switch, a display.": "Vyber súčiastku, pre ktorú má byť otvor: konektor, spínač, displej.",
+ "Openings cut: %1.": "Vyrezané otvory: %1.",
+ "No 3D model, so no opening: %1.": "Bez 3D modelu, preto bez otvoru: %1."
 }
