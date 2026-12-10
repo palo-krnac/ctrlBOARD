@@ -174,7 +174,6 @@
  "Add": "Dodaj",
  "Drawing": "Rysunek",
  "With the mouse": "Myszą",
- "The + buttons then start drawing in the picture: two clicks make a line, a rectangle or a circle; Esc or a right click ends it": "Przyciski + zaczynają wtedy rysowanie na obrazie: dwa kliknięcia dają linię, prostokąt lub okrąg; Esc lub prawy klik kończy",
  "Courtyard": "Obrys elementu",
  "Draws the courtyard around the pads and the body, with 0.25 mm to spare": "Rysuje obrys wokół pól i korpusu z zapasem 0,25 mm",
  "Field": "Pole",
@@ -892,5 +891,8 @@
  "Hangs under its place": "Wisi pod swoim miejscem",
  "Up and down": "Góra i dół",
  "A category needs a name.": "Kategoria wymaga nazwy.",
- "%1 is now in the category %2.": "%1 jest teraz w kategorii %2."
+ "%1 is now in the category %2.": "%1 jest teraz w kategorii %2.",
+ "The + buttons then start drawing in the picture: two clicks make a line, a rectangle or a circle, three an arc, a click for each corner a polygon; Esc or a right click ends it": "Przyciski + rozpoczynają wtedy rysowanie na obrazie: dwa kliknięcia dają linię, prostokąt lub okrąg, trzy łuk, kliknięcie na każdy narożnik wielokąt; Esc lub prawe kliknięcie kończy",
+ "Marks for the cameras in the strips (three fiducials)": "Znaczniki dla kamer w pasach (trzy fiducjale)",
+ "Tooling holes in the strips, diameter": "Otwory technologiczne w pasach, średnica"
 }

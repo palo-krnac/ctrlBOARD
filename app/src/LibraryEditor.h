@@ -151,6 +151,7 @@ private:
     QTableWidget* m_fields = nullptr;
     QPushButton* m_pattern = nullptr;
     QPushButton* m_addText = nullptr;
+    QPushButton* m_addShape = nullptr;  // "+ Arc" of a symbol, "+ Polygon" of a footprint
     QPushButton* m_addCourtyard = nullptr;
     QLabel* m_state = nullptr;
 };
@@ -177,7 +178,10 @@ public:
 
     // Drawing with the mouse: the next two clicks are the ends of a line, two opposite corners of a
     // rectangle, or the middle of a circle and a point on it. It goes on until Esc or a right click.
-    enum class Draw { None, Line, Rectangle, Circle };
+    // An arc of a symbol takes three clicks: its start, its end, a point it goes through. A polygon of a
+    // footprint takes a click for each corner; a click on the first corner, a double click or Enter closes it,
+    // Backspace takes the last corner away.
+    enum class Draw { None, Line, Rectangle, Circle, Arc, Polygon };
     void setDraw(Draw draw, ctrlboard::core::DrawLayer layer = ctrlboard::core::DrawLayer::Silkscreen, bool back = false, ctrlboard::core::Coord width = 120'000);
     Draw draw() const { return m_draw; }
 
@@ -197,8 +201,13 @@ protected:
     void mouseMoveEvent(QMouseEvent* event) override;
     void mouseReleaseEvent(QMouseEvent* event) override;
     void keyPressEvent(QKeyEvent* event) override;
+    void mouseDoubleClickEvent(QMouseEvent* event) override;
 
 private:
+    bool m_arcHasEnd = false;                       // an arc: start and end are set, the bow follows the cursor
+    ctrlboard::core::Point m_arcEnd;
+    std::vector<ctrlboard::core::Point> m_corners;  // a polygon: the corners clicked so far
+    void closePolygon();
     int hit(ctrlboard::core::Point point) const;
     int hitGraphic(ctrlboard::core::Point point) const;
     int m_dragGraphic = -1;  // the drawing that is being dragged

@@ -781,12 +781,21 @@ std::string renderSchematicSvg(const Schematic& schematic, const DrawingStyle& s
     return svg.str();
 }
 
+namespace {
+// A footprint that is nothing but holes without copper and has no value: a mounting or tooling hole.
+bool isBareHole(const Footprint& footprint) {
+    return !footprint.pads.empty() && footprint.value.empty() &&
+           std::all_of(footprint.pads.begin(), footprint.pads.end(), [](const Pad& pad) { return pad.type == PadType::Mechanical; });
+}
+}  // namespace
+
 std::string bomCsv(const Board& board) {
     // Parts are equal when everything a buyer cares about is equal.
     using Key = std::tuple<bool, std::string, std::string, std::string, std::string, std::string, std::string>;
     std::map<Key, std::vector<std::string>> groups;
     for (const Footprint& footprint : board.footprints) {
         if (isFiducial(footprint)) continue;  // a mark, nothing to buy
+        if (isBareHole(footprint)) continue;  // a hole for a pin or a screw, nothing to buy either
         groups[{footprint.doNotPlace, footprint.value, footprint.name, field(footprint, "manufacturer"),
                 field(footprint, "mpn"), field(footprint, "supplier"), field(footprint, "supplier_pn")}]
             .push_back(footprint.reference);
@@ -918,7 +927,7 @@ std::string bomCsv(const Board& board, const std::string& maker) {
     };
     std::map<std::tuple<std::string, std::string, std::string>, std::vector<std::string>> groups;
     for (const Footprint& footprint : board.footprints) {
-        if (footprint.doNotPlace || isFiducial(footprint) || footprint.pads.empty()) continue;
+        if (footprint.doNotPlace || isFiducial(footprint) || footprint.pads.empty() || isBareHole(footprint)) continue;
         groups[{footprint.value, footprint.name, lcsc(footprint)}].push_back(footprint.reference);
     }
     std::vector<std::pair<std::tuple<std::string, std::string, std::string>, std::vector<std::string>>> rows(groups.begin(), groups.end());

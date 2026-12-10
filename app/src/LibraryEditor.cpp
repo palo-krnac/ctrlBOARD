@@ -264,9 +264,46 @@ LibraryEditor::LibraryEditor(ctrlboard::mcp::Session& session, QWidget* parent) 
             }
         });
     }
+    // The fourth shape differs: a symbol has arcs, a footprint polygons.
+    m_addShape = new QPushButton(m_graphicsButtons);
+    m_addShape->setObjectName(QStringLiteral("addShape"));
+    graphicButtons->addWidget(m_addShape);
+    connect(m_addShape, &QPushButton::clicked, this, [this] {
+        if (m_kind == Kind::Symbol) {
+            if (m_byMouse->isChecked()) {
+                m_canvas->setDraw(PartCanvas::Draw::Arc);
+            } else {
+                addGraphic(SymbolGraphic::Kind::Arc);
+            }
+            return;
+        }
+        DrawLayer layer = DrawLayer::Silkscreen;
+        bool back = false;
+        const int row = m_graphics->currentRow();
+        if (row >= 0 && row < static_cast<int>(m_footprint.graphics.size())) {
+            layer = m_footprint.graphics[static_cast<std::size_t>(row)].layer;
+            back = m_footprint.graphics[static_cast<std::size_t>(row)].back;
+        }
+        const Coord width = fromMm(layer == DrawLayer::Courtyard ? 0.05 : layer == DrawLayer::Fabrication ? 0.1 : 0.12);
+        if (m_byMouse->isChecked()) {
+            m_canvas->setDraw(PartCanvas::Draw::Polygon, layer, back, width);
+            return;
+        }
+        // Without the mouse: a triangle to be given its corners in the table.
+        FootprintGraphic graphic;
+        graphic.kind = FootprintGraphic::Kind::Polygon;
+        graphic.layer = layer;
+        graphic.back = back;
+        graphic.width = width;
+        graphic.points = {{fromMm(-1), fromMm(-1)}, {fromMm(1), fromMm(-1)}, {0, fromMm(1)}};
+        m_footprint.graphics.push_back(graphic);
+        fillGraphics();
+        markChanged();
+        m_canvas->fit();
+    });
     m_byMouse = new QCheckBox(tr("With the mouse"), m_graphicsButtons);
     m_byMouse->setObjectName(QStringLiteral("byMouse"));
-    m_byMouse->setToolTip(tr("The + buttons then start drawing in the picture: two clicks make a line, a rectangle or a circle; Esc or a right click ends it"));
+    m_byMouse->setToolTip(tr("The + buttons then start drawing in the picture: two clicks make a line, a rectangle or a circle, three an arc, a click for each corner a polygon; Esc or a right click ends it"));
     graphicButtons->addWidget(m_byMouse);
     m_addText = new QPushButton(QStringLiteral("+ ") + tr("Text"), m_graphicsButtons);
     m_addCourtyard = new QPushButton(tr("Courtyard"), m_graphicsButtons);
@@ -484,6 +521,7 @@ void LibraryEditor::setKind(Kind kind) {
         widget->setVisible(symbol);
     }
     m_addText->setVisible(!symbol);
+    m_addShape->setText(QStringLiteral("+ ") + (symbol ? tr("Arc") : tr("Polygon")));
     m_addCourtyard->setVisible(!symbol);
     m_graphicsLabel->setText(symbol ? tr("Drawing") : tr("Drawing on the layers: silkscreen, fabrication, courtyard..."));
     m_pattern->setText(symbol ? tr("Box from a pin list...") : tr("Pads in a pattern..."));
@@ -1705,6 +1743,8 @@ void PartCanvas::setDraw(Draw draw, DrawLayer layer, bool back, Coord width) {
     m_drawBack = back;
     m_drawWidth = width;
     m_drawStarted = false;
+    m_arcHasEnd = false;
+    m_corners.clear();
     setCursor(draw == Draw::None ? Qt::ArrowCursor : Qt::CrossCursor);
     setMouseTracking(draw != Draw::None);
     if (draw != Draw::None) setFocus();
@@ -1720,6 +1760,17 @@ Point PartCanvas::snappedPoint(QPointF screen) const {
 }
 
 void PartCanvas::keyPressEvent(QKeyEvent* event) {
+    if (m_draw == Draw::Polygon && (event->key() == Qt::Key_Return || event->key() == Qt::Key_Enter)) {
+        closePolygon();
+        return;
+    }
+    if (m_draw == Draw::Polygon && event->key() == Qt::Key_Backspace && !m_corners.empty()) {
+        m_corners.pop_back();
+        m_drawStarted = !m_corners.empty();
+        if (m_drawStarted) m_drawFrom = m_corners.back();
+        update();
+        return;
+    }
     if (event->key() == Qt::Key_Escape && m_draw != Draw::None) {
         setDraw(Draw::None);
         emit drawEnded();
@@ -1741,6 +1792,45 @@ void PartCanvas::mousePressEvent(QMouseEvent* event) {
             return;
         }
         const Point at = snappedPoint(event->position());
+        if (m_draw == Draw::Polygon) {
+            // A corner with each click; a click on the first corner closes the shape.
+            if (m_corners.size() >= 3 && at == m_corners.front()) {
+                closePolygon();
+                return;
+            }
+            if (m_corners.empty() || !(at == m_corners.back())) m_corners.push_back(at);
+            m_drawStarted = true;
+            m_drawFrom = m_drawTo = at;
+            update();
+            return;
+        }
+        if (m_draw == Draw::Arc) {
+            if (!m_drawStarted) {
+                m_drawStarted = true;
+                m_arcHasEnd = false;
+                m_drawFrom = m_drawTo = at;
+            } else if (!m_arcHasEnd) {
+                if (!(at == m_drawFrom)) {
+                    m_arcHasEnd = true;
+                    m_arcEnd = at;
+                }
+            } else {
+                const Coord bow = ctrlboard::core::arcBow(m_drawFrom, m_arcEnd, at);
+                if (bow != 0 && m_symbolMode) {
+                    SymbolGraphic arc;
+                    arc.kind = SymbolGraphic::Kind::Arc;
+                    arc.unit = m_shownUnit;
+                    arc.a = m_drawFrom;
+                    arc.b = m_arcEnd;
+                    arc.radius = bow;
+                    m_symbol.graphics.push_back(arc);
+                    emit drawn();
+                }
+                m_drawStarted = m_arcHasEnd = false;
+            }
+            update();
+            return;
+        }
         if (!m_drawStarted) {
             m_drawStarted = true;
             m_drawFrom = m_drawTo = at;
@@ -1843,6 +1933,31 @@ void PartCanvas::mousePressEvent(QMouseEvent* event) {
     m_dragMoved = false;
     m_origin = m_symbolMode ? m_symbol.pins[found].at : m_footprint.pads[found].offset;
     update();
+}
+
+// The corners clicked so far become a polygon of the footprint on the layer that is drawn on.
+void PartCanvas::closePolygon() {
+    if (m_draw == Draw::Polygon && !m_symbolMode && m_corners.size() >= 3) {
+        FootprintGraphic graphic;
+        graphic.kind = FootprintGraphic::Kind::Polygon;
+        graphic.layer = m_drawLayer;
+        graphic.back = m_drawBack;
+        graphic.width = m_drawWidth;
+        graphic.points = m_corners;
+        m_footprint.graphics.push_back(graphic);
+        emit drawn();
+    }
+    m_corners.clear();
+    m_drawStarted = false;
+    update();
+}
+
+void PartCanvas::mouseDoubleClickEvent(QMouseEvent* event) {
+    if (m_draw == Draw::Polygon && event->button() == Qt::LeftButton) {
+        closePolygon();  // the first click of the pair set the last corner
+        return;
+    }
+    QWidget::mouseDoubleClickEvent(event);
 }
 
 void PartCanvas::mouseMoveEvent(QMouseEvent* event) {
@@ -2098,7 +2213,21 @@ void PartCanvas::paintEvent(QPaintEvent*) {
         const QPointF from = toScreen(m_drawFrom), to = toScreen(m_drawTo);
         if (m_draw == Draw::Line) painter.drawLine(from, to);
         else if (m_draw == Draw::Rectangle) painter.drawRect(QRectF(from, to).normalized());
-        else {
+        else if (m_draw == Draw::Polygon) {
+            QPolygonF shape;
+            for (Point corner : m_corners) shape << toScreen(corner);
+            shape << to;
+            painter.drawPolyline(shape);
+        } else if (m_draw == Draw::Arc) {
+            if (!m_arcHasEnd) {
+                painter.drawLine(from, to);
+            } else {
+                const Coord bow = ctrlboard::core::arcBow(m_drawFrom, m_arcEnd, m_drawTo);
+                QPolygonF curve;
+                for (Point p : ctrlboard::core::arcPoints(m_drawFrom, m_arcEnd, bow)) curve << toScreen(p);
+                bow != 0 ? painter.drawPolyline(curve) : painter.drawLine(from, toScreen(m_arcEnd));
+            }
+        } else {
             const double radius = std::hypot(to.x() - from.x(), to.y() - from.y());
             painter.drawEllipse(from, radius, radius);
         }

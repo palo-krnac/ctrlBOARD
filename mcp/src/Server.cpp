@@ -2189,9 +2189,13 @@ struct Server::Impl {
             {{"path", str("File to write the panel to (.ctrlboard)")},
              {"columns", num("Boards side by side. Default 2.")}, {"rows", num("Boards above each other. Default 2.")},
              {"gap", num("Waste strip between the boards in mm. Default 0 (boards share the V-cut).")},
-             {"rail", num("Strip along the bottom and the top for the machines to hold, in mm. Default 5; 0 = none.")}},
+             {"rail", num("Strip along the bottom and the top for the machines to hold, in mm. Default 5; 0 = none.")},
+             {"fiducials", boolean("Three marks for the cameras of the assembly line in the rails (FID1...; on the back too when the board has parts there). Needs rails of 3 mm.")},
+             {"tooling_hole", num("Diameter in mm of four holes without copper in the rails for the pins that hold the panel (PH1...PH4). 0 = none, the default. Needs rails 2 mm wider than the hole.")}},
             {"path"}, false, [this](const json& args) {
                 PanelOptions options;
+                options.fiducials = args.value("fiducials", false);
+                options.toolingHole = fromMm(number(args, "tooling_hole", 0));
                 options.columns = static_cast<int>(number(args, "columns", 2));
                 options.rows = static_cast<int>(number(args, "rows", 2));
                 options.gap = fromMm(number(args, "gap", 0));
