@@ -910,5 +910,9 @@
  "%1 cannot name a set: no spaces and none of { } [ ].": "%1 kann keine Gruppe benennen: keine Leerzeichen und keines der Zeichen { } [ ].",
  "The set %1 has no signals.": "Die Gruppe %1 hat keine Signale.",
  "The set %1 is there twice.": "Die Gruppe %1 kommt zweimal vor.",
- "Two texts on the silkscreen are printed over each other": "Zwei Texte im Bestückungsdruck sind übereinander gedruckt"
+ "Two texts on the silkscreen are printed over each other": "Zwei Texte im Bestückungsdruck sind übereinander gedruckt",
+ "Cursor": "Cursor",
+ "Pointer Only": "Nur Mauszeiger",
+ "Small Cross": "Kleines Kreuz",
+ "Cross over the Whole Window": "Fadenkreuz über das ganze Fenster"
 }

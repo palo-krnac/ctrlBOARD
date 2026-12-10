@@ -910,5 +910,9 @@
  "%1 cannot name a set: no spaces and none of { } [ ].": "%1 no puede ser nombre de un grupo: sin espacios y sin los signos { } [ ].",
  "The set %1 has no signals.": "El grupo %1 no tiene señales.",
  "The set %1 is there twice.": "El grupo %1 está dos veces.",
- "Two texts on the silkscreen are printed over each other": "Dos textos de la serigrafía están impresos uno sobre otro"
+ "Two texts on the silkscreen are printed over each other": "Dos textos de la serigrafía están impresos uno sobre otro",
+ "Cursor": "Cursor",
+ "Pointer Only": "Solo el puntero",
+ "Small Cross": "Cruz pequeña",
+ "Cross over the Whole Window": "Cruz en toda la ventana"
 }

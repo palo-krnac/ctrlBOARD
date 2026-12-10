@@ -910,5 +910,9 @@
  "%1 cannot name a set: no spaces and none of { } [ ].": "%1 nemůže být jméno skupiny: bez mezer a bez znaků { } [ ].",
  "The set %1 has no signals.": "Skupina %1 nemá žádné signály.",
  "The set %1 is there twice.": "Skupina %1 je tam dvakrát.",
- "Two texts on the silkscreen are printed over each other": "Dva texty na potisku jsou vytištěny přes sebe"
+ "Two texts on the silkscreen are printed over each other": "Dva texty na potisku jsou vytištěny přes sebe",
+ "Cursor": "Kurzor",
+ "Pointer Only": "Jen ukazatel",
+ "Small Cross": "Malý křížek",
+ "Cross over the Whole Window": "Kříž přes celé okno"
 }
