@@ -823,6 +823,32 @@ private slots:
             QVERIFY(std::abs(toMm(editor.footprint().graphics.back().a.y) - 0.25) < 0.06);
             QCOMPARE(editor.footprint().graphics.back().radius, radius);
             QCOMPARE(editor.graphicsTable()->currentRow(), editor.graphicsTable()->rowCount() - 1);
+            // A line: taken by its end only that end goes, taken by its middle the whole line.
+            canvas->setDraw(PartCanvas::Draw::Line);
+            QTest::mouseClick(canvas, Qt::LeftButton, Qt::NoModifier, canvas->toScreen({fromMm(-1.0), fromMm(4.5)}).toPoint());
+            QTest::mouseClick(canvas, Qt::LeftButton, Qt::NoModifier, canvas->toScreen({fromMm(1.0), fromMm(4.5)}).toPoint());
+            QTest::mouseClick(canvas, Qt::RightButton, Qt::NoModifier, canvas->toScreen({0, 0}).toPoint());
+            const auto pull = [&](Point fromAt, Point toAt) {
+                const QPoint p = canvas->toScreen(fromAt).toPoint(), q = canvas->toScreen(toAt).toPoint();
+                QTest::mousePress(canvas, Qt::LeftButton, Qt::NoModifier, p);
+                QTest::mouseMove(canvas, (p + q) / 2);
+                QTest::mouseMove(canvas, q);
+                QTest::mouseRelease(canvas, Qt::LeftButton, Qt::NoModifier, q);
+            };
+            const auto near = [](Coord value, double mm) { return std::abs(toMm(value) - mm) < 0.06; };
+            pull({fromMm(1.0), fromMm(4.5)}, {fromMm(1.0), fromMm(5.0)});
+            {
+                const FootprintGraphic& line = editor.footprint().graphics.back();
+                QCOMPARE(line.kind, FootprintGraphic::Kind::Line);
+                QVERIFY(near(line.a.x, -1.0) && near(line.a.y, 4.5));
+                QVERIFY(near(line.b.x, 1.0) && near(line.b.y, 5.0));
+            }
+            pull({0, fromMm(4.75)}, {fromMm(0.5), fromMm(4.75)});
+            {
+                const FootprintGraphic& line = editor.footprint().graphics.back();
+                QVERIFY(near(line.a.x, -0.5) && near(line.a.y, 4.5));
+                QVERIFY(near(line.b.x, 1.5) && near(line.b.y, 5.0));
+            }
         }
 
         // Saved, it is the user's own part and is in the user's library file.
@@ -838,6 +864,22 @@ private slots:
         editor.makeBox({{"1", "VCC", "left"}, {"2", "IN", "left"}, {"3", "OUT", "right"}, {"4", "GND", "bottom"}});
         QCOMPARE(editor.symbol().pins.size(), std::size_t{4});
         QVERIFY(!editor.symbol().graphics.empty());
+        // A corner of the box is pulled by itself: the opposite corner stays, the pulled one lands on the grid.
+        {
+            canvas->fit();
+            std::size_t boxAt = 0;
+            while (boxAt < editor.symbol().graphics.size() && editor.symbol().graphics[boxAt].kind != SymbolGraphic::Kind::Rect) ++boxAt;
+            QVERIFY(boxAt < editor.symbol().graphics.size());
+            const SymbolGraphic before = editor.symbol().graphics[boxAt];
+            const Point target{before.b.x + kSchematicGrid, before.b.y + kSchematicGrid};
+            const QPoint p = canvas->toScreen(before.b).toPoint(), q = canvas->toScreen(target).toPoint();
+            QTest::mousePress(canvas, Qt::LeftButton, Qt::NoModifier, p);
+            QTest::mouseMove(canvas, (p + q) / 2);
+            QTest::mouseMove(canvas, q);
+            QTest::mouseRelease(canvas, Qt::LeftButton, Qt::NoModifier, q);
+            QCOMPARE(editor.symbol().graphics[boxAt].a, before.a);
+            QCOMPARE(editor.symbol().graphics[boxAt].b, target);
+        }
         editor.addGraphic(SymbolGraphic::Kind::Circle);
         QVERIFY(editor.save());
         QVERIFY(session.ownSymbols.count("MY_CHIP"));

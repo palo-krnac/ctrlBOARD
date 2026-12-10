@@ -75,7 +75,7 @@ Stav k 9. 12. 2026.
 
 | Značka | Veľ. | Čo treba |
 | --- | --- | --- |
-| K-01 | S | Editor puzdier a značiek: čiara, obdĺžnik a kruh sa kreslia myšou a hotová kresba sa dá chytiť za čiaru a posunúť; oblúk, mnohouholník a ťahanie jednotlivých koncov a rohov myšou nejdú. |
+| K-01 | S | Editor puzdier a značiek: čiara, obdĺžnik a kruh sa kreslia myšou, hotová kresba sa dá chytiť za čiaru a posunúť a koniec čiary alebo oblúka a roh obdĺžnika značky potiahnuť samostatne. Oblúk a mnohouholník sa myšou nekreslia (zadávajú sa v tabuľke) a rohy mnohouholníka sa myšou ťahať nedajú. |
 | K-02 | M | Balík Würth Elektronik zostaviť znova: kresby puzdier, zaoblené plôšky, typy vývodov, jednotky. |
 | K-03 | M | Presun súčiastky medzi kategóriami ťahaním (kategória sa mení poľom `category`). |
 | K-04 | S | Sprievodca puzdrami: jeden rad, dva rady (aj s vynechanými miestami a nerovnakými stranami), štyri strany s plôškou pod telom a mriežka BGA. Chýbajú hotové rady rozmerov podľa noriem (IPC-7351). |

@@ -4,6 +4,8 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ## Nevydané
 
+- Editor knižnice: koniec čiary (v značke aj oblúka) a roh obdĺžnika značky sa dá potiahnuť samostatne;
+  uchopená za čiaru sa kresba hýbe celá (K-01, časť).
 - Kresby na liste schémy: koniec čiary alebo oblúka a roh rámu sa dá potiahnuť samostatne (vybraná kresba má
   na nich značky); uchopená za čiaru sa hýbe celá (S-07, časť).
 - Rámček listu má okno vlastností (E): meno a zoznam vývodov, z ktorého sa dá vývod odobrať; odoberie sa aj
