@@ -974,6 +974,72 @@ private slots:
         QCOMPARE(session.board.keepouts.size(), std::size_t{2});
     }
 
+    void shiftVPlacesAViaOnlyToTheNextLayer() {
+        ctrlboard::mcp::Session session;
+        session.board = sample();
+        session.board.copperLayers = 4;
+        BoardView view(session);
+        view.resize(900, 600);
+        view.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&view));
+        view.activateWindow();
+        view.setFocus();
+        view.setTool(BoardView::Tool::Route);
+        QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at(view, 8.8, 10));
+        QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at(view, 12, 10));
+        const Board& board = session.board;
+        // Front to In1: a blind via, and the track goes on on In1.
+        QTest::keyClick(&view, Qt::Key_V, Qt::ShiftModifier);
+        QCOMPARE(board.vias.size(), std::size_t(1));
+        QVERIFY(!ctrlboard::core::viaIsThrough(board, board.vias[0]));
+        QCOMPARE(ctrlboard::core::viaFirstLayer(board, board.vias[0]), 0);
+        QCOMPARE(ctrlboard::core::viaLastLayer(board, board.vias[0]), 1);
+        QCOMPARE(view.activeLayer(), 1);
+        QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at(view, 14, 10));
+        QCOMPARE(board.tracks.back().layer, 1);
+        // In1 to In2: a buried one. In2 to the back: blind. At the back it goes up again.
+        QTest::keyClick(&view, Qt::Key_V, Qt::ShiftModifier);
+        QCOMPARE(ctrlboard::core::viaFirstLayer(board, board.vias[1]), 1);
+        QCOMPARE(ctrlboard::core::viaLastLayer(board, board.vias[1]), 2);
+        QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at(view, 16, 10));
+        QTest::keyClick(&view, Qt::Key_V, Qt::ShiftModifier);
+        QCOMPARE(view.activeLayer(), 3);
+        QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at(view, 18, 10));
+        QTest::keyClick(&view, Qt::Key_V, Qt::ShiftModifier);
+        QCOMPARE(view.activeLayer(), 2);
+        QCOMPARE(ctrlboard::core::viaFirstLayer(board, board.vias[3]), 2);
+        QCOMPARE(ctrlboard::core::viaLastLayer(board, board.vias[3]), 3);
+        // The tracks and the vias between them are one conductor.
+        const ctrlboard::core::Connectivity joined = ctrlboard::core::findConnectivity(board);
+        int group = -1;
+        for (std::size_t i = 0; i < joined.items.size(); ++i) {
+            if (joined.items[i].kind == ctrlboard::core::CopperItem::Kind::Pad) continue;
+            if (group < 0) group = joined.group[i];
+            QCOMPARE(joined.group[i], group);
+        }
+        // Plain V is a via through the board, as before.
+        QTest::keyClick(&view, Qt::Key_V);
+        QVERIFY(ctrlboard::core::viaIsThrough(board, board.vias[4]));
+        QCOMPARE(view.activeLayer(), 0);
+        QVERIFY(!view.grab().isNull());   // and they are drawn: a half in the colour of each layer
+        // On a board of two layers Shift+V is a plain via.
+        ctrlboard::mcp::Session two;
+        two.board = sample();
+        BoardView plain(two);
+        plain.resize(900, 600);
+        plain.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&plain));
+        plain.activateWindow();
+        plain.setFocus();
+        plain.setTool(BoardView::Tool::Route);
+        QTest::mouseClick(&plain, Qt::LeftButton, Qt::NoModifier, at(plain, 8.8, 10));
+        QTest::mouseClick(&plain, Qt::LeftButton, Qt::NoModifier, at(plain, 12, 10));
+        QTest::keyClick(&plain, Qt::Key_V, Qt::ShiftModifier);
+        QCOMPARE(two.board.vias.size(), std::size_t(1));
+        QVERIFY(ctrlboard::core::viaIsThrough(two.board, two.board.vias[0]));
+        QCOMPARE(plain.activeLayer(), 1);
+    }
+
     void aTrackIsDrawnFromPadToPadWithAVia() {
         ctrlboard::mcp::Session session;
         session.board = sample();

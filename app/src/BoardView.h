@@ -186,7 +186,7 @@ private:
 
     void finishEdit();
     void routeClick(ctrlboard::core::Point cursor);
-    void routeVia();
+    void routeVia(bool toNextLayer = false);
     void routeFinish();
 
     void paint3d();

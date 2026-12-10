@@ -951,5 +951,6 @@
  "In the middle": "In der Mitte",
  "Between two planes: dielectric to the nearer one": "Zwischen zwei Flächen: Dielektrikum zur näheren",
  "From the layer": "Von der Lage",
- "To the layer": "Bis zur Lage"
+ "To the layer": "Bis zur Lage",
+ "Track: click a pad, a via or the end of a track to start. V places a via, Shift+V one only to the next layer, Esc ends.": "Leiterbahn: Zum Beginnen auf ein Pad, ein Via oder ein Leiterbahnende klicken. V setzt ein Via, Umschalt+V eines nur zur nächsten Lage, Esc beendet."
 }
