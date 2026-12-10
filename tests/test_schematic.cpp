@@ -864,6 +864,59 @@ TEST_CASE("What was changed on the board goes back into the schematic") {
     REQUIRE(core::findFootprints(board, "nothing such").empty());
 }
 
+TEST_CASE("Vias and drawings are found on the board, and its texts are given another text") {
+    Board board;
+    board.setRectangularOutline(fromMm(30), fromMm(20));
+    const int gnd = board.addNet("GND"), clk = board.addNet("CLK_OUT");
+    board.vias.push_back({gnd, {fromMm(5), fromMm(5)}, fromMm(0.6), fromMm(0.3)});
+    board.vias.push_back({clk, {fromMm(9), fromMm(5)}, fromMm(0.6), fromMm(0.3)});
+    board.vias.push_back({gnd, {fromMm(12), fromMm(5)}, fromMm(0.6), fromMm(0.3)});
+    FootprintGraphic line;
+    line.kind = FootprintGraphic::Kind::Line;
+    line.layer = DrawLayer::Drawings;
+    line.a = {0, 0};
+    line.b = {fromMm(5), 0};
+    FootprintGraphic arc = line;
+    arc.kind = FootprintGraphic::Kind::Arc;
+    arc.layer = DrawLayer::Silkscreen;
+    arc.radius = fromMm(1);
+    FootprintGraphic note;
+    note.kind = FootprintGraphic::Kind::Text;
+    note.layer = DrawLayer::Silkscreen;
+    note.text = "REV A line 2";
+    note.size = fromMm(1);
+    FootprintGraphic other = note;
+    other.text = "A";
+    board.drawings = {line, arc, note, other};
+
+    // Vias by the name of their net.
+    REQUIRE(core::findVias(board, "gnd") == std::vector<int>{0, 2});
+    REQUIRE(core::findVias(board, "clk") == std::vector<int>{1});
+    REQUIRE(core::findVias(board, "GND", true, true).size() == 2);
+    REQUIRE(core::findVias(board, "gnd", true).empty());
+    REQUIRE(core::findVias(board, "").empty());
+    // Drawings by what they are or by their layer; a text is found by what it says, not as a drawing.
+    REQUIRE(core::findBoardDrawings(board, "line") == std::vector<int>{0});
+    REQUIRE(core::findBoardDrawings(board, "arc") == std::vector<int>{1});
+    REQUIRE(core::findBoardDrawings(board, "Dwgs") == std::vector<int>{0});
+    REQUIRE(core::findBoardDrawings(board, "F.SilkS") == std::vector<int>{1});
+    REQUIRE(core::findBoardDrawings(board, "text").empty());
+    REQUIRE(core::findBoardTexts(board, "line") == std::vector<int>{2});
+    REQUIRE(core::boardDrawingKind(arc) == "arc");
+    REQUIRE(core::boardDrawingKind(note) == "text");
+
+    // Another text in the texts of the board; nothing else is touched and no text is left empty.
+    Board changed = board;
+    REQUIRE(core::replaceBoardTexts(changed, "REV A", "REV B") == 1);
+    REQUIRE(changed.drawings[2].text == "REV B line 2");
+    REQUIRE(changed.drawings[3].text == "A");
+    REQUIRE(core::replaceBoardTexts(changed, "A", "", false, true) == 0);  // it would leave the text empty
+    REQUIRE(changed.drawings[3].text == "A");
+    REQUIRE(core::replaceBoardTexts(changed, "rev b", "REV C", true) == 0);  // capitals told apart
+    REQUIRE(core::replaceBoardTexts(changed, "", "X") == 0);
+    REQUIRE(core::replaceBoardTexts(changed, "nothing such", "X") == 0);
+}
+
 TEST_CASE("Two parts alike renumbered on the board are told apart by their nets") {
     Board board;
     board.setRectangularOutline(fromMm(30), fromMm(20));

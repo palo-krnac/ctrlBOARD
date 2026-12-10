@@ -3133,6 +3133,54 @@ private slots:
         QVERIFY(view);
         QCOMPARE(view->selection().kind, BoardView::Selection::Kind::Footprint);
         QCOMPARE(view->selection().index, 2);
+        // Vias are found by their net, drawings by what they are, and a text of the board gets another text.
+        {
+            const std::string net = "ZZ_PROBE";
+            board.vias.push_back({board.addNet(net), {fromMm(33), fromMm(27)}, fromMm(0.6), fromMm(0.3)});
+            FootprintGraphic arc;
+            arc.kind = FootprintGraphic::Kind::Arc;
+            arc.layer = DrawLayer::Drawings;
+            arc.a = {fromMm(1), fromMm(28)};
+            arc.b = {fromMm(4), fromMm(28)};
+            arc.radius = fromMm(1);
+            FootprintGraphic note;
+            note.kind = FootprintGraphic::Kind::Text;
+            note.layer = DrawLayer::Silkscreen;
+            note.text = "ZZ-REV-A";
+            note.a = {fromMm(10), fromMm(28)};
+            note.size = fromMm(1);
+            board.drawings.push_back(arc);
+            board.drawings.push_back(note);
+            const int arcIndex = static_cast<int>(board.drawings.size()) - 2;
+            auto* what = dialog->findChild<QLineEdit*>("what");
+            const auto rowOf = [&](const QString& kind) -> QTreeWidgetItem* {
+                for (int i = 0; i < results->topLevelItemCount(); ++i) {
+                    if (results->topLevelItem(i)->text(1) == kind) return results->topLevelItem(i);
+                }
+                return nullptr;
+            };
+            what->setText(QString::fromStdString(net));
+            QTreeWidgetItem* via = rowOf("via");
+            QVERIFY(via);
+            results->setCurrentItem(via);
+            QCOMPARE(view->selection().kind, BoardView::Selection::Kind::Via);
+            QCOMPARE(view->selection().index, static_cast<int>(board.vias.size()) - 1);
+            what->setText("Dwgs.User");
+            QTreeWidgetItem* drawing = rowOf("drawing");
+            QVERIFY(drawing);
+            results->setCurrentItem(drawing);
+            QCOMPARE(view->selection().kind, BoardView::Selection::Kind::Drawing);
+            QVERIFY(view->selection().index <= arcIndex);
+            what->setText("ZZ-REV-A");
+            QCOMPARE(results->topLevelItemCount(), 1);
+            dialog->findChild<QLineEdit*>("with")->setText("ZZ-REV-B");
+            dialog->findChild<QPushButton*>("replaceAll")->click();
+            QCOMPARE(board.drawings.back().text, std::string("ZZ-REV-B"));
+            QVERIFY(dialog->findChild<QLabel*>("count")->text().contains("1"));
+            QVERIFY(window.session().undo());
+            QCOMPARE(window.session().board.drawings.back().text, std::string("ZZ-REV-A"));
+            what->setText("0710kl");
+        }
         // A dimension catches on the corner of a pad and of the outline near the cursor; far from all, on the grid.
         {
             const ctrlboard::core::Shape pad = ctrlboard::core::padShape(board.footprints[0], board.footprints[0].pads[0]);

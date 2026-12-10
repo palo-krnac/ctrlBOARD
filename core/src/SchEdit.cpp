@@ -354,6 +354,59 @@ std::vector<int> findBoardTexts(const Board& board, const std::string& what, boo
     return found;
 }
 
+std::vector<int> findVias(const Board& board, const std::string& what, bool matchCase, bool whole) {
+    std::vector<int> found;
+    const std::vector<int> nets = findNets(board, what, matchCase, whole);
+    for (std::size_t i = 0; i < board.vias.size(); ++i) {
+        if (std::find(nets.begin(), nets.end(), board.vias[i].net) != nets.end()) found.push_back(static_cast<int>(i));
+    }
+    return found;
+}
+
+std::string boardDrawingKind(const FootprintGraphic& drawing) {
+    switch (drawing.kind) {
+        case FootprintGraphic::Kind::Line: return "line";
+        case FootprintGraphic::Kind::Arc: return "arc";
+        case FootprintGraphic::Kind::Circle: return "circle";
+        case FootprintGraphic::Kind::Polygon: return "polygon";
+        case FootprintGraphic::Kind::Text: return "text";
+    }
+    return "line";
+}
+
+std::vector<int> findBoardDrawings(const Board& board, const std::string& what, bool matchCase, bool whole) {
+    std::vector<int> found;
+    if (what.empty()) return found;
+    SchFindOptions options;
+    options.matchCase = matchCase;
+    options.whole = whole;
+    for (std::size_t i = 0; i < board.drawings.size(); ++i) {
+        const FootprintGraphic& drawing = board.drawings[i];
+        if (drawing.kind == FootprintGraphic::Kind::Text) continue;  // found by what it says
+        if (!occurrences(boardDrawingKind(drawing), what, options).empty() || !occurrences(drawLayerName(drawing.layer, drawing.back), what, options).empty()) {
+            found.push_back(static_cast<int>(i));
+        }
+    }
+    return found;
+}
+
+int replaceBoardTexts(Board& board, const std::string& what, const std::string& with, bool matchCase, bool whole) {
+    if (what.empty()) return 0;
+    SchFindOptions options;
+    options.matchCase = matchCase;
+    options.whole = whole;
+    int changed = 0;
+    for (FootprintGraphic& drawing : board.drawings) {
+        if (drawing.kind != FootprintGraphic::Kind::Text) continue;
+        std::string text = drawing.text;
+        if (replaceIn(text, what, with, options) && !text.empty()) {
+            drawing.text = text;
+            ++changed;
+        }
+    }
+    return changed;
+}
+
 int replaceInSchematic(Schematic& root, const std::string& what, const std::string& with, const SchFindOptions& options) {
     return what.empty() ? 0 : replaceOn(root, what, with, options);
 }
