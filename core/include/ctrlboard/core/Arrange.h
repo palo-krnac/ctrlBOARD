@@ -46,6 +46,9 @@ struct PlaceResult {
     int turned = 0;   // of those, turned by 90 degrees
     int flipped = 0;  // of those, put on the other side
     std::vector<std::string> noRoom;  // references of parts the board has no room for; they stay where they were
+    // Parts that stand across the edge of the board - a connector that reaches over it - are left where
+    // they are, and the others keep out of their room.
+    std::vector<std::string> atEdge;
 };
 PlaceResult autoPlace(Board& board, const PlaceOptions& options = {});
 
