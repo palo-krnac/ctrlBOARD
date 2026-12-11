@@ -1111,6 +1111,41 @@ private slots:
         QCOMPARE(view.tool(), BoardView::Tool::Pair);
     }
 
+    void aTrackOfAnImpedanceClassIsDrawnAsWideAsItsLayerAsks() {
+        ctrlboard::mcp::Session session;
+        session.board = sample();
+        session.board.copperLayers = 4;
+        Board& board = session.board;
+        BoardView view(session);
+        view.resize(900, 600);
+        view.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&view));
+        view.activateWindow();
+        view.setFocus();
+        view.setTool(BoardView::Tool::Route);
+        QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at(view, 8.8, 10));
+        QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at(view, 11, 10));
+        QVERIFY(!board.tracks.empty());
+        const int net = board.tracks.back().net;
+        QCOMPARE(board.tracks.back().width, board.rules.trackWidth);
+        // Its class now asks for 50 ohm: the next piece is as wide as that takes on the front...
+        ctrlboard::core::NetClass controlled;
+        controlled.name = "Z50";
+        controlled.patterns = {board.nets[static_cast<std::size_t>(net)].name};
+        controlled.impedance = 50;
+        board.rules.classes.push_back(controlled);
+        const Coord front = ctrlboard::core::widthForImpedance(board, 0, 50), inner = ctrlboard::core::widthForImpedance(board, 1, 50);
+        QVERIFY(front > 0 && inner > 0 && front != inner);
+        QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at(view, 13, 10));
+        QCOMPARE(board.tracks.back().width, front);
+        // ...and after a via to In1, as wide as it takes there.
+        QTest::keyClick(&view, Qt::Key_V, Qt::ShiftModifier);
+        QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at(view, 15, 10));
+        QCOMPARE(board.tracks.back().layer, 1);
+        QCOMPARE(board.tracks.back().width, inner);
+        QVERIFY(!view.grab().isNull());
+    }
+
     void shiftVPlacesAViaOnlyToTheNextLayer() {
         ctrlboard::mcp::Session session;
         session.board = sample();

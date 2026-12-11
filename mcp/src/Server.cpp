@@ -1695,12 +1695,12 @@ struct Server::Impl {
             {{"net", str("Name of the net")}, {"layer", str("Copper layer, for example F.Cu or B.Cu")},
              {"points", {{"type", "array"}, {"description", "Points [x, y] in mm, at least two"},
                          {"items", {{"type", "array"}, {"items", {{"type", "number"}}}}}}},
-             {"width", num("Width in mm. Default: the width of the net.")},
+             {"width", num("Width in mm. Default: the width of the net; for a net whose class asks for an impedance, the width that has it on this layer.")},
              {"locked", boolean("Lock it: it stays when the board is unrouted. Default false.")}},
             {"net", "layer", "points"}, true, [this](const json& args) {
                 const int net = netOf(text(args, "net"));
                 const int layer = layerOf(text(args, "layer"));
-                const Coord width = args.contains("width") ? length(args, "width") : board.trackWidthOf(net);
+                const Coord width = args.contains("width") ? length(args, "width") : board.trackWidthOn(net, layer);
                 const json& points = args["points"];
                 if (!points.is_array() || points.size() < 2) {
                     throw ParamError("'points' must hold at least two points");
