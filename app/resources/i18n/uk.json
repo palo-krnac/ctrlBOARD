@@ -975,5 +975,9 @@
  "Width of new tracks": "Ширина нових доріжок",
  "Micro via diameter (between neighbouring layers; 0 = none)": "Діаметр мікроотвору (між сусідніми шарами; 0 = немає)",
  "Micro via drill": "Свердло мікроотвору",
- "A micro via needs a diameter and a smaller drill, or neither.": "Мікроотвір потребує діаметра та меншого свердла або нічого з цього."
+ "A micro via needs a diameter and a smaller drill, or neither.": "Мікроотвір потребує діаметра та меншого свердла або нічого з цього.",
+ "Import": "Імпорт",
+ "External Router (Specctra)": "Зовнішній трасувальник (Specctra)",
+ "CAD Drawing (DXF)": "Креслення CAD (DXF)",
+ "Export": "Експорт"
 }
