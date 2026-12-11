@@ -4,6 +4,8 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ## Nevydané
 
+- Prehliadač Gerberov: meranie sa chytá aj na hranu plôšky (kruhovej, obdĺžnikovej, oválnej), na bok čiary
+  a na roh či hranu vyplnenej plochy – dá sa tak odmerať medzera medzi plôškami, nie len rozstup ich stredov.
 - Kalkulačky začínajú s hrúbkou medi prednej vrstvy tejto dosky (zo skladby vrstiev) namiesto pevných 35 µm.
 - Prehliadač Gerberov (V-08): číta makrá clôn (`%AM`) – kruh, čiaru, obdĺžnik, obrys, pravidelný mnohouholník
   a tepelný kríž, s premennými a výrazmi – a clony tvaru mnohouholníka (`P`). Súbory z KiCadu a iných programov
