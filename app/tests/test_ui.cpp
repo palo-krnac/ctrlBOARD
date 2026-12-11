@@ -2685,6 +2685,92 @@ private slots:
         QVERIFY(!preview.hasSymbol() && !preview.hasFootprint() && !preview.has3d());
     }
 
+    void theModelOfAFootprintIsMovedTurnedAndScaledInTheLibraryEditor() {
+        // As in KiCad: offset, rotation and scale along X, Y and Z, seen at once in the 3D picture, kept with the part.
+        QTemporaryDir folder;
+        qputenv("CTRLBOARD_USER_LIBRARY", folder.filePath("own.ctrllib").toLocal8Bit());
+        ctrlboard::mcp::Session session;
+        LibraryEditor editor(session);
+        editor.resize(1300, 700);
+        editor.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&editor));
+        editor.startNew("MY_SLAB");
+        PadPattern pattern;
+        pattern.kind = PadPattern::Kind::TwoRows;
+        pattern.pins = 2;
+        editor.addPads(pattern);
+        const auto box = [&](const char* name) { return editor.findChild<QDoubleSpinBox*>(QString::fromLatin1(name)); };
+        QVERIFY(box("model_offset_x") && box("model_rotate_z") && box("model_scale_y"));
+        QVERIFY(!box("model_offset_x")->isEnabled());   // nothing to place yet
+
+        Mesh3 mesh;   // a slab 4 x 2 x 1 mm
+        const float c[8][3] = {{0, 0, 0}, {4, 0, 0}, {4, 2, 0}, {0, 2, 0}, {0, 0, 1}, {4, 0, 1}, {4, 2, 1}, {0, 2, 1}};
+        const int faces[12][3] = {{0, 1, 2}, {0, 2, 3}, {4, 5, 6}, {4, 6, 7}, {0, 1, 5}, {0, 5, 4}, {1, 2, 6}, {1, 6, 5}, {2, 3, 7}, {2, 7, 6}, {3, 0, 4}, {3, 4, 7}};
+        for (const auto& face : faces) {
+            for (int corner : face) mesh.vertices.insert(mesh.vertices.end(), {c[corner][0], c[corner][1], c[corner][2]});
+        }
+        mesh.source = "slab.step";
+        editor.setModel(ctrlboard::core::finishMesh(std::move(mesh)));
+        QVERIFY(box("model_offset_x")->isEnabled());
+        QCOMPARE(box("model_scale_x")->value(), 1.0);
+        const QImage asRead = editor.preview()->grab().toImage();
+
+        box("model_offset_x")->setValue(-2);          // its middle over the middle of the footprint
+        box("model_offset_y")->setValue(-1);
+        QCOMPARE(editor.footprint().model->min[0], -2.0f);
+        QCOMPARE(editor.footprint().model->max[1], 1.0f);
+        const QImage moved = editor.preview()->grab().toImage();
+        QVERIFY(moved != asRead);
+
+        box("model_rotate_z")->setValue(90);          // turned: 2 wide, 4 deep
+        QVERIFY(qAbs(editor.footprint().model->max[0] - editor.footprint().model->min[0] - 2.0f) < 1e-4f);
+        QVERIFY(qAbs(editor.footprint().model->max[1] - editor.footprint().model->min[1] - 4.0f) < 1e-4f);
+        box("model_scale_z")->setValue(2.5);          // and taller
+        QVERIFY(qAbs(editor.footprint().model->max[2] - 2.5f) < 1e-4f);
+        QVERIFY(editor.preview()->grab().toImage() != moved);
+        QCOMPARE(editor.footprint().modelPlacement.rotate[2], 90.0);
+
+        // A number changed twice does not add up: the model is always placed from what it was.
+        box("model_scale_z")->setValue(1);
+        box("model_scale_z")->setValue(2.5);
+        QVERIFY(qAbs(editor.footprint().model->max[2] - 2.5f) < 1e-4f);
+
+        // The view the part is looked at from stays while the numbers are changed.
+        const QPoint middle = editor.preview()->solidPane().center().toPoint();
+        QTest::mousePress(editor.preview(), Qt::LeftButton, Qt::NoModifier, middle);
+        QTest::mouseMove(editor.preview(), middle + QPoint(60, 0));
+        QTest::mouseRelease(editor.preview(), Qt::LeftButton, Qt::NoModifier, middle + QPoint(60, 0));
+        const double yaw = editor.preview()->viewYaw();
+        QVERIFY(yaw != -35.0);
+        box("model_offset_z")->setValue(0.3);
+        QCOMPARE(editor.preview()->viewYaw(), yaw);
+
+        // Saved and opened again: the same numbers in the fields, the same model on the footprint.
+        const std::vector<float> placed = editor.footprint().model->vertices;
+        QVERIFY(editor.save());
+        editor.startNew("OTHER");
+        QVERIFY(!box("model_offset_x")->isEnabled());
+        QCOMPARE(box("model_rotate_z")->value(), 0.0);
+        QVERIFY(editor.open("MY_SLAB"));
+        QCOMPARE(box("model_offset_x")->value(), -2.0);
+        QCOMPARE(box("model_rotate_z")->value(), 90.0);
+        QCOMPARE(box("model_scale_z")->value(), 2.5);
+        QCOMPARE(box("model_offset_z")->value(), 0.3);
+        QVERIFY(editor.footprint().model);
+        QCOMPARE(editor.footprint().model->vertices.size(), placed.size());
+        // Turned back to nothing, the model is the slab as it was read.
+        for (const char* name : {"model_offset_x", "model_offset_y", "model_offset_z", "model_rotate_z"}) box(name)->setValue(0);
+        box("model_scale_z")->setValue(1);
+        QVERIFY(qAbs(editor.footprint().model->max[0] - 4.0f) < 1e-3f);
+        QVERIFY(qAbs(editor.footprint().model->max[1] - 2.0f) < 1e-3f);
+        QVERIFY(qAbs(editor.footprint().model->max[2] - 1.0f) < 1e-3f);
+        QVERIFY(qAbs(editor.footprint().model->min[0]) < 1e-3f);
+        if (qEnvironmentVariableIsSet("CTRLBOARD_SAVE_PICTURES")) {
+            box("model_rotate_z")->setValue(90);
+            editor.grab().save(qEnvironmentVariable("CTRLBOARD_SAVE_PICTURES") + QStringLiteral("/library-placement.png"));
+        }
+    }
+
     void the3dPictureOfAPartIsTurnedMovedAndZoomed() {
         // In the library the model of a part is looked at from every side: the left button turns it, the
         // right one moves it, the wheel brings it nearer and a double click shows it as at first.

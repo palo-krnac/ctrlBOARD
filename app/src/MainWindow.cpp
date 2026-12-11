@@ -1795,6 +1795,7 @@ void MainWindow::buildPanels() {
             m_session.checkpoint();
             m_session.board.footprints[selection.index].model.reset();
             m_session.board.footprints[selection.index].modelName.clear();
+            m_session.board.footprints[selection.index].modelPlacement = {};
             m_session.notify();
         }
     });
@@ -4368,6 +4369,7 @@ void MainWindow::pickModel() {
     m_session.checkpoint();
     m_session.board.footprints[selection.index].model = model;
     m_session.board.footprints[selection.index].modelName.clear();
+    m_session.board.footprints[selection.index].modelPlacement = {};
     m_session.notify();
 }
 

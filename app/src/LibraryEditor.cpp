@@ -213,6 +213,37 @@ LibraryEditor::LibraryEditor(ctrlboard::mcp::Session& session, QWidget* parent) 
     m_prefix = new QLineEdit(right);
     m_symbolFootprint = new QLineEdit(right);
     m_value = new QLineEdit(right);
+    // Where the model sits on the footprint, as in KiCad: moved, turned and scaled along X, Y and Z.
+    m_placementLabel = new QLabel(tr("Model placement"), right);
+    m_placementBox = new QWidget(right);
+    auto* placementGrid = new QGridLayout(m_placementBox);
+    placementGrid->setContentsMargins(0, 0, 0, 0);
+    placementGrid->setSpacing(4);
+    const char* axes[3] = {"X", "Y", "Z"};
+    for (int axis = 0; axis < 3; ++axis) {
+        auto* head = new QLabel(QString::fromLatin1(axes[axis]), m_placementBox);
+        head->setAlignment(Qt::AlignCenter);
+        placementGrid->addWidget(head, 0, axis + 1);
+    }
+    const QString rowNames[3] = {tr("Offset (mm)"), tr("Rotation (°)"), tr("Scale")};
+    const char* keys[3] = {"offset", "rotate", "scale"};
+    for (int row = 0; row < 3; ++row) {
+        placementGrid->addWidget(new QLabel(rowNames[row], m_placementBox), row + 1, 0);
+        for (int axis = 0; axis < 3; ++axis) {
+            auto* box = new QDoubleSpinBox(m_placementBox);
+            box->setObjectName(QStringLiteral("model_%1_%2").arg(QLatin1String(keys[row]), QString::fromLatin1(axes[axis]).toLower()));
+            box->setDecimals(row == 2 ? 4 : 3);
+            box->setRange(row == 0 ? -500 : row == 1 ? -360 : 0.001, row == 0 ? 500 : row == 1 ? 360 : 1000);
+            box->setSingleStep(row == 0 ? 0.1 : row == 1 ? 90 : 0.1);
+            box->setValue(row == 2 ? 1 : 0);
+            box->setKeyboardTracking(false);   // the model is moved when a number is finished, not at every key
+            placementGrid->addWidget(box, row + 1, axis + 1);
+            m_placement[row * 3 + axis] = box;
+            connect(box, &QDoubleSpinBox::valueChanged, this, [this] {
+                if (!m_loading) applyPlacement();
+            });
+        }
+    }
     m_heightLabel = new QLabel(tr("3D model"), right);
     m_prefixLabel = new QLabel(tr("Reference starts with"), right);
     m_footprintLabel = new QLabel(tr("Footprint"), right);
@@ -372,6 +403,8 @@ LibraryEditor::LibraryEditor(ctrlboard::mcp::Session& session, QWidget* parent) 
     form->addRow(tr("Name"), m_name);
     form->addRow(m_heightLabel, m_model);
     form->addRow(m_modelButtons);
+    form->addRow(m_placementLabel);
+    form->addRow(m_placementBox);
     form->addRow(m_prefixLabel, m_prefix);
     m_pinNames = new QCheckBox(tr("Write the names of the pins"), right);
     m_pinNames->setObjectName(QStringLiteral("pinNames"));
@@ -608,7 +641,7 @@ void LibraryEditor::setKind(Kind kind) {
     m_kindBox->setCurrentIndex(symbol ? 1 : m_modelsOnly ? 2 : 0);
     m_loading = false;
     m_canvas->setSymbolMode(symbol);
-    for (QWidget* widget : std::initializer_list<QWidget*>{m_heightLabel, m_model, m_modelButtons}) {
+    for (QWidget* widget : std::initializer_list<QWidget*>{m_heightLabel, m_model, m_modelButtons, m_placementLabel, m_placementBox}) {
         widget->setVisible(!symbol);
     }
     for (QWidget* widget : std::initializer_list<QWidget*>{m_prefixLabel, m_prefix, m_pinNames, m_pinNumbers, m_pinNameOffsetLabel, m_pinNameOffset, m_footprintLabel, m_symbolFootprint, m_chooseFootprint,
@@ -857,6 +890,8 @@ bool LibraryEditor::open(const QString& name) {
         if (!m_footprint.model && !m_footprint.modelName.empty()) {
             m_footprint.model = m_session.findModel(m_footprint.modelName);
         }
+        // The model as it was before it was put on the footprint, so the numbers can be changed.
+        m_modelSource = m_footprint.model ? ctrlboard::core::unplacedMesh(*m_footprint.model, m_footprint.modelPlacement) : nullptr;
     } else {
         const auto found = m_session.symbols.find(name.toStdString());
         if (found == m_session.symbols.end()) {
@@ -892,6 +927,8 @@ void LibraryEditor::loadPart() {
     m_loading = true;
     if (m_kind == Kind::Footprint) {
         m_name->setText(QString::fromStdString(m_footprint.name));
+        if (!m_footprint.model) m_modelSource.reset();   // a new part, or one without a model
+        showPlacement();
         m_model->setText(m_footprint.model ? tr("%1, %2 mm tall").arg(QString::fromStdString(m_footprint.model->source)).arg(m_footprint.model->max[2], 0, 'f', 2)
                                            : tr("None: the part is not drawn in 3D"));
     } else {
@@ -1351,7 +1388,39 @@ void LibraryEditor::makeCourtyard() {
     m_canvas->fit();
 }
 
+// The numbers of the placement into their fields.
+void LibraryEditor::showPlacement() {
+    const bool was = m_loading;
+    m_loading = true;
+    const ctrlboard::core::ModelPlacement& p = m_footprint.modelPlacement;
+    for (int axis = 0; axis < 3; ++axis) {
+        m_placement[axis]->setValue(p.offset[axis]);
+        m_placement[3 + axis]->setValue(p.rotate[axis]);
+        m_placement[6 + axis]->setValue(p.scale[axis]);
+    }
+    m_placementBox->setEnabled(m_modelSource != nullptr);
+    m_loading = was;
+}
+
+// The fields into the footprint: the model is placed anew from what it was before any placement.
+void LibraryEditor::applyPlacement() {
+    if (!m_modelSource) return;
+    ctrlboard::core::ModelPlacement& p = m_footprint.modelPlacement;
+    for (int axis = 0; axis < 3; ++axis) {
+        p.offset[axis] = m_placement[axis]->value();
+        p.rotate[axis] = m_placement[3 + axis]->value();
+        p.scale[axis] = m_placement[6 + axis]->value();
+    }
+    m_footprint.model = ctrlboard::core::placedMesh(*m_modelSource, p);
+    m_footprint.modelName.clear();   // it is this footprint's own model now, not the one shared under a name
+    m_model->setText(tr("%1, %2 mm tall").arg(QString::fromStdString(m_footprint.model->source)).arg(m_footprint.model->max[2], 0, 'f', 2));
+    markChanged();
+}
+
 void LibraryEditor::setModel(std::shared_ptr<const Mesh3> model) {
+    m_modelSource = model;
+    m_footprint.modelPlacement = {};
+    showPlacement();
     m_footprint.model = std::move(model);
     m_footprint.modelName.clear();
     m_model->setText(m_footprint.model ? tr("%1, %2 mm tall").arg(QString::fromStdString(m_footprint.model->source)).arg(m_footprint.model->max[2], 0, 'f', 2)
