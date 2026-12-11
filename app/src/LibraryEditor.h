@@ -134,6 +134,12 @@ private:
     QLineEdit* m_name = nullptr;
     QLabel* m_model = nullptr;
     QWidget* m_modelButtons = nullptr;
+    QLabel* m_placementLabel = nullptr;
+    QWidget* m_placementBox = nullptr;       // offset, rotation and scale of the model, X Y Z each
+    class QDoubleSpinBox* m_placement[9] = {};
+    std::shared_ptr<const ctrlboard::core::Mesh3> m_modelSource;   // the model before its placement
+    void showPlacement();
+    void applyPlacement();
     QLineEdit* m_prefix = nullptr;
     class PartPreview* m_preview = nullptr;  // symbol, footprint and 3D model of the part being edited
     QCheckBox* m_byMouse = nullptr;          // the + buttons of the drawings start drawing with the mouse

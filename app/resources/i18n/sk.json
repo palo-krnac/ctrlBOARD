@@ -1050,5 +1050,9 @@
  "External Router (Specctra)": "Externý router (Specctra)",
  "CAD Drawing (DXF)": "Výkres z CAD (DXF)",
  "Export": "Export",
- "3D: drag to turn, right button to move, wheel to zoom, double click to reset": "3D: ťahaním otáčať, pravým tlačidlom posúvať, kolieskom približovať, dvojklik vráti pohľad"
+ "3D: drag to turn, right button to move, wheel to zoom, double click to reset": "3D: ťahaním otáčať, pravým tlačidlom posúvať, kolieskom približovať, dvojklik vráti pohľad",
+ "Model placement": "Umiestnenie modelu",
+ "Offset (mm)": "Posun (mm)",
+ "Rotation (°)": "Natočenie (°)",
+ "Scale": "Mierka"
 }

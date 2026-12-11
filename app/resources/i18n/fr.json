@@ -980,5 +980,9 @@
  "External Router (Specctra)": "Routeur externe (Specctra)",
  "CAD Drawing (DXF)": "Dessin CAO (DXF)",
  "Export": "Exporter",
- "3D: drag to turn, right button to move, wheel to zoom, double click to reset": "3D : glisser pour tourner, bouton droit pour déplacer, molette pour zoomer, double clic pour réinitialiser"
+ "3D: drag to turn, right button to move, wheel to zoom, double click to reset": "3D : glisser pour tourner, bouton droit pour déplacer, molette pour zoomer, double clic pour réinitialiser",
+ "Model placement": "Placement du modèle",
+ "Offset (mm)": "Décalage (mm)",
+ "Rotation (°)": "Rotation (°)",
+ "Scale": "Échelle"
 }

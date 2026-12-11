@@ -131,6 +131,9 @@ struct Footprint {
     // read from there only when the part is placed on a board; an empty
     // name with no model means the part has none.
     std::string modelName;
+    // How the model was put on the footprint. It is already worked into `model`: this is kept so that
+    // the library editor can show the numbers and change them, as KiCad does.
+    ModelPlacement modelPlacement;
     // Free fields for the bill of materials: "mpn", "manufacturer",
     // "supplier", "supplier_pn" and anything else the user adds.
     std::map<std::string, std::string> fields;

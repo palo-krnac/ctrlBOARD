@@ -247,6 +247,12 @@ json footprintJson(const Footprint& footprint, const Board* board, ModelTable* t
     if (table && footprint.model) result["model"] = table->nameOf(footprint.model);
     else if (!footprint.modelName.empty()) result["model"] = footprint.modelName;  // read from a model file when needed
     else if (footprint.model) result["model"] = footprint.model->source;
+    if (!footprint.modelPlacement.identity()) {
+        const ModelPlacement& p = footprint.modelPlacement;
+        result["model_placement"] = {{"offset", {p.offset[0], p.offset[1], p.offset[2]}},
+                                     {"rotate", {p.rotate[0], p.rotate[1], p.rotate[2]}},
+                                     {"scale", {p.scale[0], p.scale[1], p.scale[2]}}};
+    }
     return result;
 }
 
@@ -270,6 +276,17 @@ Footprint footprintFrom(const json& j, Board* board, const ModelTable* table = n
             const auto found = table->models.find(footprint.modelName);
             if (found != table->models.end()) footprint.model = found->second;
         }
+    }
+    if (j.contains("model_placement") && j["model_placement"].is_object()) {
+        const auto three = [&](const char* key, double* into) {
+            const json& from = j["model_placement"];
+            if (from.contains(key) && from[key].is_array() && from[key].size() == 3) {
+                for (std::size_t i = 0; i < 3; ++i) into[i] = from[key][i].get<double>();
+            }
+        };
+        three("offset", footprint.modelPlacement.offset);
+        three("rotate", footprint.modelPlacement.rotate);
+        three("scale", footprint.modelPlacement.scale);
     }
     for (const json& entry : j.at("pads")) {
         Pad pad;

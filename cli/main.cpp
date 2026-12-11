@@ -163,6 +163,11 @@ int convertKicad(const std::vector<std::string>& inputs, const std::string& outp
             std::copy(model.rotate, model.rotate + 3, placement.rotate);
             std::copy(model.scale, model.scale + 3, placement.scale);
             footprint.model = finder->find(model.file, placement);
+            if (footprint.model) {
+                std::copy(model.offset, model.offset + 3, footprint.modelPlacement.offset);
+                std::copy(model.rotate, model.rotate + 3, footprint.modelPlacement.rotate);
+                std::copy(model.scale, model.scale + 3, footprint.modelPlacement.scale);
+            }
         }
         footprintList.push_back(std::move(footprint));
     }
