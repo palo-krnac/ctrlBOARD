@@ -978,5 +978,6 @@
  "A micro via needs a diameter and a smaller drill, or neither.": "Мікроотвір потребує діаметра та меншого свердла або нічого з цього.",
  "Import": "Імпорт",
  "External Router (Specctra)": "Зовнішній трасувальник (Specctra)",
- "CAD Drawing (DXF)": "Креслення CAD (DXF)"
+ "CAD Drawing (DXF)": "Креслення CAD (DXF)",
+ "Export": "Експорт"
 }

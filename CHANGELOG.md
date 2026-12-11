@@ -17,6 +17,7 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 - **Predvolené farby:** meď na vrchnej strane je červená, na spodnej modrá.
 - **Súbor → Import:** všetky importy sú v jednej ponuke, rozdelené podľa programu, z ktorého dáta
   prichádzajú – KiCad (projekt, puzdrá, symboly, netlist), externý router (Specctra SES), výkres z CAD (DXF).
+- **Súbor → Export:** výrobné podklady, PDF, STEP, DSN pre externý router, DXF a SPICE netlist sú v jednej ponuke.
 
 - Automatické rozmiestnenie (D-16): súčiastka, ktorá stojí cez okraj dosky – konektor na hrane, kolíkové lišty –
   pri rozmiestnení všetkých súčiastok ostane na svojom mieste a ostatné sa jej miestu vyhnú. Doteraz pre ňu
