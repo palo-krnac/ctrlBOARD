@@ -245,7 +245,8 @@ void BoardView::setTool(Tool tool) {
     cursorStyleChanged();
     emit toolChanged();
     emit hint(tool == Tool::Pair        ? tr("Differential pair: click a pad or a track end of one of its two nets, then each corner of the way; both tracks are laid side by side. "
-                                             "A click on a pad of the pair ends, Backspace takes a corner back, Esc ends.")
+                                             "A click on a pad of the pair ends, Backspace takes a corner back, Esc ends. "
+                                             "V places a via for each of the two tracks and goes on on the other side.")
               : tool == Tool::Route     ? tr("Track: click a pad, a via or the end of a track to start. V places a via, Shift+V one only to the next layer, Esc ends.")
               : tool == Tool::Keepout && m_areaKind == AreaKind::Cutout ? tr("Cutout: click each corner of the hole in the board; a double-click or Enter closes it, Backspace takes a corner back, Esc ends.")
               : tool == Tool::Keepout && m_areaKind == AreaKind::RuleArea ? tr("Area with its own rules: click each corner; a double-click or Enter closes it, then E sets its clearance and track width.")
@@ -1178,6 +1179,10 @@ void BoardView::keyPressEvent(QKeyEvent* event) {
         pairBack();
         return;
     }
+    if (m_pairing && event->key() == Qt::Key_V) {
+        pairVia();
+        return;
+    }
     if (event->key() == Qt::Key_Escape) {
         if (m_pairing) {
             pairFinish();
@@ -1463,6 +1468,7 @@ bool BoardView::pairLay(const std::vector<Point>& axis, const Point* endPads) {
         const double dx = static_cast<double>(axis[1].x - axis[0].x), dy = static_cast<double>(axis[1].y - axis[0].y);
         positiveLeft = dx * static_cast<double>(m_pairPads[0].y - axis[0].y) - dy * static_cast<double>(m_pairPads[0].x - axis[0].x) >= 0;
     }
+    m_pairPositiveLeft = positiveLeft;
     if (!m_pairChanged) {
         m_session.checkpoint();
         m_pairChanged = true;
@@ -1528,6 +1534,40 @@ void BoardView::pairClick(Point cursor) {
     } else {
         update();
     }
+}
+
+void BoardView::pairVia() {
+    Board& board = m_session.board;
+    if (board.copperLayers < 2) return;
+    if (m_pairAxis.size() < 2) {
+        emit hint(tr("Lay a piece of the pair first: the two vias go at its end."));
+        return;
+    }
+    // The two vias stand at the end of the line, one to each side of it and as far apart as the
+    // rules ask of two vias of different nets; each track turns out to its own.
+    const Point end = m_pairAxis.back();
+    const Point before = m_pairAxis[m_pairAxis.size() - 2];
+    const double dx = static_cast<double>(end.x - before.x), dy = static_cast<double>(end.y - before.y), length = std::hypot(dx, dy);
+    const Coord diameter = std::max(board.viaDiameterOf(m_pairNets[0]), board.viaDiameterOf(m_pairNets[1]));
+    const Coord drill = std::max(board.viaDrillOf(m_pairNets[0]), board.viaDrillOf(m_pairNets[1]));
+    const Coord apart = std::max(diameter + board.clearanceBetween(m_pairNets[0], m_pairNets[1]), drill + board.rules.holeToHole);
+    const double out = static_cast<double>(apart) / 2 + 500;   // half a micrometre spare for the rounding
+    const double nx = -dy / length * out, ny = dx / length * out;
+    const double sign = m_pairPositiveLeft ? 1 : -1;
+    Point vias[2] = {{end.x + static_cast<Coord>(std::llround(nx * sign)), end.y + static_cast<Coord>(std::llround(ny * sign))},
+                     {end.x - static_cast<Coord>(std::llround(nx * sign)), end.y - static_cast<Coord>(std::llround(ny * sign))}};
+    if (!pairLay(m_pairAxis, vias)) return;
+    for (int half = 0; half < 2; ++half) {
+        board.vias.push_back({m_pairNets[half], vias[half], board.viaDiameterOf(m_pairNets[half]), board.viaDrillOf(m_pairNets[half])});
+    }
+    // The pair goes on from the two vias on the other side; what is laid so far stays as it is.
+    setActiveLayer(m_activeLayer == 0 ? board.copperLayers - 1 : 0);
+    m_pairPads[0] = vias[0];
+    m_pairPads[1] = vias[1];
+    m_pairFromPads = true;
+    m_pairAxis = {end};
+    m_pairTracksFrom = board.tracks.size();
+    update();
 }
 
 void BoardView::pairBack() {
