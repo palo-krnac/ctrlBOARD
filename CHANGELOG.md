@@ -4,6 +4,9 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ## Nevydané
 
+- Prehliadač Gerberov (V-08): číta makrá clôn (`%AM`) – kruh, čiaru, obdĺžnik, obrys, pravidelný mnohouholník
+  a tepelný kríž, s premennými a výrazmi – a clony tvaru mnohouholníka (`P`). Súbory z KiCadu a iných programov
+  so zaoblenými a otočenými plôškami sa tak zobrazia v skutočnom tvare namiesto bodky.
 - Riadená impedancia v autorouteri (R-06): spoje siete, ktorej trieda žiada impedanciu, kladie autorouter na každej
   vrstve v šírke, ktorú tam tá impedancia dáva (doteraz v šírke z pravidiel); ostatné siete sa trasujú ako predtým.
 - Autorouter je rýchlejší (R-12): bunky mriežky, ktoré zakrýva každá plôška, spoj a prekov, sa počítajú raz
