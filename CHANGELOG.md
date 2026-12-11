@@ -4,6 +4,7 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ## Nevydané
 
+- Kalkulačky začínajú s hrúbkou medi prednej vrstvy tejto dosky (zo skladby vrstiev) namiesto pevných 35 µm.
 - Prehliadač Gerberov (V-08): číta makrá clôn (`%AM`) – kruh, čiaru, obdĺžnik, obrys, pravidelný mnohouholník
   a tepelný kríž, s premennými a výrazmi – a clony tvaru mnohouholníka (`P`). Súbory z KiCadu a iných programov
   so zaoblenými a otočenými plôškami sa tak zobrazia v skutočnom tvare namiesto bodky.

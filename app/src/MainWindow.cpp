@@ -1174,7 +1174,8 @@ void MainWindow::buildActions() {
             spin->setSuffix(suffix);
             return spin;
         };
-        const double copper = 35;
+        // The copper of the front layer of this board, from its build (35 um unless Board Setup says otherwise).
+        const double copper = core::toMm(core::stackupOf(m_session.board).front().thickness) * 1000;
 
         // How wide a track for a current, by IPC-2221.
         auto* widthPage = new QWidget(dialog);
