@@ -1136,6 +1136,45 @@ private slots:
         QCOMPARE(view.tool(), BoardView::Tool::Pair);
     }
 
+    void aTrackDrawnThroughAnAreaTakesItsTrackWidthThere() {
+        ctrlboard::mcp::Session session;
+        session.board = sample();
+        Board& board = session.board;
+        board.ruleAreas.push_back({"fine", -1, {{fromMm(11), fromMm(8)}, {fromMm(14), fromMm(8)}, {fromMm(14), fromMm(12)}, {fromMm(11), fromMm(12)}}, 0, 0, fromMm(0.1)});
+        BoardView view(session);
+        view.resize(900, 600);
+        view.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&view));
+        view.activateWindow();
+        view.setFocus();
+        view.setTool(BoardView::Tool::Route);
+        QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at(view, 8.8, 10));
+        QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at(view, 16, 10));
+        // Up to the area, through it narrow, and on.
+        QCOMPARE(board.tracks.size(), std::size_t(3));
+        QCOMPARE(board.tracks[0].width, board.rules.trackWidth);
+        QCOMPARE(board.tracks[0].b, (Point{fromMm(11), fromMm(10)}));
+        QCOMPARE(board.tracks[1].width, fromMm(0.1));
+        QCOMPARE(board.tracks[1].b, (Point{fromMm(14), fromMm(10)}));
+        QCOMPARE(board.tracks[2].width, board.rules.trackWidth);
+        QCOMPARE(board.tracks[2].b, (Point{fromMm(16), fromMm(10)}));
+        // The window of the area shows and sets that width.
+        const auto fill = [](std::function<void(QDialog*)> change) {
+            QTimer::singleShot(0, [change] {
+                auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget());
+                if (!dialog) return;
+                change(dialog);
+                dialog->accept();
+            });
+        };
+        fill([](QDialog* dialog) {
+            QCOMPARE(dialog->findChild<QDoubleSpinBox*>(QStringLiteral("trackWidth"))->value(), 0.1);
+            dialog->findChild<QDoubleSpinBox*>(QStringLiteral("trackWidth"))->setValue(0.15);
+        });
+        QVERIFY(properties::editRuleArea(nullptr, session, 0));
+        QCOMPARE(board.ruleAreas[0].trackWidth, fromMm(0.15));
+    }
+
     void aTrackLeavesAPadNarrowedBetweenCloseNeighbours() {
         // Three tall pads 0.5 mm apart; the track of the middle one is 0.6 wide and has no room between the other two.
         ctrlboard::mcp::Session session;

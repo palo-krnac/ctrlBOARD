@@ -514,6 +514,22 @@ TEST_CASE("A pair is laid with the gap its class asks for, through the MCP tools
     REQUIRE(rpc(server, "tools/call", {{"name", "net_class_set"}, {"arguments", {{"name", "USB"}, {"diff_impedance", -1}}}}).contains("error"));
 }
 
+TEST_CASE("A track drawn through an area with a track width of its own, through the MCP tools") {
+    ctrlboard::mcp::Session session;
+    Server server(session);
+    call(server, "board_new", {{"name", "fine"}, {"width", 40}, {"height", 20}});
+    session.board.addNet("SIG");
+    call(server, "rules_set", {{"track_width", 0.3}});
+    callExpectingToolError(server, "rule_area_add", {{"name", "nothing"}, {"x", 15}, {"y", 5}, {"width", 10}, {"height", 10}});
+    call(server, "rule_area_add", {{"name", "fine"}, {"x", 15}, {"y", 5}, {"width", 10}, {"height", 10}, {"track_width", 0.1}});
+    REQUIRE(call(server, "track_add", {{"net", "SIG"}, {"layer", "F.Cu"}, {"points", {{5, 10}, {35, 10}}}})["tracks_added"] == 3);
+    REQUIRE(session.board.tracks[1].width == ctrlboard::core::fromMm(0.1));
+    REQUIRE(session.board.tracks[0].width == ctrlboard::core::fromMm(0.3));
+    // With a width of its own the track stays whole.
+    REQUIRE(call(server, "track_add", {{"net", "SIG"}, {"layer", "F.Cu"}, {"points", {{5, 12}, {35, 12}}}, {"width", 0.4}, {"locked", true}})["tracks_added"] == 1);
+    REQUIRE(session.board.tracks.back().locked);
+}
+
 TEST_CASE("A meander with round corners through the MCP tools") {
     ctrlboard::mcp::Session session;
     Server server(session);
