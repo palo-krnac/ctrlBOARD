@@ -24,6 +24,26 @@ struct Mesh3 {
 // Works out `min` and `max` and gives every triangle a colour.
 std::shared_ptr<const Mesh3> finishMesh(Mesh3 mesh);
 
+// How a model is put on its footprint, as KiCad writes it: scaled, turned around X, then Y, then Z
+// (degrees), then moved (millimetres).
+struct ModelPlacement {
+    double offset[3] = {0, 0, 0};
+    double rotate[3] = {0, 0, 0};
+    double scale[3] = {1, 1, 1};
+
+    bool identity() const {
+        for (int i = 0; i < 3; ++i) {
+            if (offset[i] != 0 || rotate[i] != 0 || scale[i] != 1) return false;
+        }
+        return true;
+    }
+    bool operator==(const ModelPlacement&) const = default;
+};
+// The model put on the footprint so, and a placed model as it was before: the second undoes the first
+// (a scale of zero is taken as a thousandth, so nothing is divided by zero).
+std::shared_ptr<const Mesh3> placedMesh(const Mesh3& mesh, const ModelPlacement& placement);
+std::shared_ptr<const Mesh3> unplacedMesh(const Mesh3& mesh, const ModelPlacement& placement);
+
 // A mechanical part around the board: an enclosure, a heat sink, a display.
 // It is seen in the 3D view only and never reaches the manufacturing files.
 //

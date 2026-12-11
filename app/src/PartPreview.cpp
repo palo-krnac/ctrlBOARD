@@ -24,6 +24,9 @@ PartPreview::PartPreview(QWidget* parent) : QWidget(parent) {
 
 void PartPreview::show(const core::SymbolDef* symbol, const core::Footprint* footprint, std::shared_ptr<const core::Mesh3> model) {
     m_hasSymbol = m_hasFootprint = m_noModel = false;
+    // The same part shown again (its model was moved or turned in the editor) keeps the view it is looked at from.
+    const bool sameAgain = m_scene && footprint && footprint->name == m_shownName;
+    m_shownName = footprint ? footprint->name : std::string();
     m_scene.reset();
     m_solid = QPixmap();
     m_solid = QPixmap();
@@ -78,7 +81,8 @@ void PartPreview::show(const core::SymbolDef* symbol, const core::Footprint* foo
             sceneOptions.style = Appearance::style();
             sceneOptions.dimensions = sceneOptions.labels = false;
             m_scene = std::make_shared<io::Scene>(io::buildScene(board, sceneOptions));
-            resetView();
+            if (sameAgain) renderSolid(true);
+            else resetView();
         } else {
             m_noModel = true;
         }
