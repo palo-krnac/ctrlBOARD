@@ -4,6 +4,9 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ## Nevydané
 
+- Oblasti s vlastnými pravidlami (D-10): oblasť môže mať „šírku nových spojov“ (okno oblasti, MCP `rule_area_add
+  track_width`). Spoj ťahaný rukou alebo položený cez MCP `track_add` bez šírky sa na hrane oblasti rozdelí a vnútri
+  má jej šírku – napr. užší spoj pod BGA.
 - Riadená impedancia páru (R-06): trieda sietí môže mať žiadanú diferenciálnu impedanciu (Nastavenie dosky → Triedy
   sietí, stĺpec Impedancia páru; MCP `net_class_set diff_impedance`). Nástroj Viesť diferenciálny pár a MCP
   `diff_pair_route` položia oba spoje so šírkou a medzerou, ktoré ju na danej vrstve dávajú; kontrola `diff_pair_gap`

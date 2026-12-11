@@ -1328,3 +1328,50 @@ TEST_CASE("Both tracks of a pair are laid along the line between them") {
     REQUIRE_THROWS_AS(ctrlboard::core::routePairAlong(mirrored, pairs[0], {{0, 0}, {fromMm(5), 0}}, 0, 0, fromMm(0.2)), std::invalid_argument);
     REQUIRE(mirrored.tracks.size() == 2);
 }
+
+TEST_CASE("A track is parted at the edge of an area that has a track width of its own") {
+    Board board;
+    board.setRectangularOutline(fromMm(40), fromMm(20));
+    board.rules.trackWidth = fromMm(0.3);
+    const int net = board.addNet("SIG");
+    using ctrlboard::core::layTrack;
+    // No such area: one track of the width of the net.
+    REQUIRE(layTrack(board, net, 0, {fromMm(5), fromMm(10)}, {fromMm(35), fromMm(10)}) == 1);
+    REQUIRE(board.tracks[0].width == fromMm(0.3));
+    REQUIRE(layTrack(board, net, 0, {fromMm(5), fromMm(10)}, {fromMm(5), fromMm(10)}) == 0);
+    board.tracks.clear();
+    // An area from 15 to 25 with tracks 0.1 wide: wide, narrow, wide, parted exactly at its edges.
+    board.ruleAreas.push_back({"fine", -1, {{fromMm(15), fromMm(5)}, {fromMm(25), fromMm(5)}, {fromMm(25), fromMm(15)}, {fromMm(15), fromMm(15)}}, 0, 0, fromMm(0.1)});
+    REQUIRE(layTrack(board, net, 0, {fromMm(5), fromMm(10)}, {fromMm(35), fromMm(10)}) == 3);
+    REQUIRE(board.tracks[0].b == Point{fromMm(15), fromMm(10)});
+    REQUIRE(board.tracks[0].width == fromMm(0.3));
+    REQUIRE(board.tracks[1].a == board.tracks[0].b);
+    REQUIRE(board.tracks[1].b == Point{fromMm(25), fromMm(10)});
+    REQUIRE(board.tracks[1].width == fromMm(0.1));
+    REQUIRE(board.tracks[2].a == board.tracks[1].b);
+    REQUIRE(board.tracks[2].b == Point{fromMm(35), fromMm(10)});
+    REQUIRE(board.tracks[2].width == fromMm(0.3));
+    board.tracks.clear();
+    // Ending inside, wholly inside, wholly outside, and slanting through a corner region.
+    REQUIRE(layTrack(board, net, 0, {fromMm(5), fromMm(10)}, {fromMm(20), fromMm(10)}) == 2);
+    REQUIRE(board.tracks[1].width == fromMm(0.1));
+    REQUIRE(layTrack(board, net, 0, {fromMm(17), fromMm(8)}, {fromMm(22), fromMm(12)}) == 1);
+    REQUIRE(board.tracks.back().width == fromMm(0.1));
+    REQUIRE(layTrack(board, net, 0, {fromMm(5), fromMm(2)}, {fromMm(35), fromMm(2)}) == 1);
+    REQUIRE(board.tracks.back().width == fromMm(0.3));
+    board.tracks.clear();
+    REQUIRE(layTrack(board, net, 0, {fromMm(10), fromMm(0)}, {fromMm(30), fromMm(20)}) == 3);   // in at (15,5), out at (25,15)
+    REQUIRE(board.tracks[1].a == Point{fromMm(15), fromMm(5)});
+    REQUIRE(board.tracks[1].b == Point{fromMm(25), fromMm(15)});
+    board.tracks.clear();
+    // A width asked for by name is kept everywhere; an area of another layer says nothing.
+    REQUIRE(layTrack(board, net, 0, {fromMm(5), fromMm(10)}, {fromMm(35), fromMm(10)}, fromMm(0.5)) == 1);
+    REQUIRE(board.tracks[0].width == fromMm(0.5));
+    board.ruleAreas[0].layer = 1;
+    REQUIRE(layTrack(board, net, 0, {fromMm(5), fromMm(11)}, {fromMm(35), fromMm(11)}) == 1);
+    board.ruleAreas[0].layer = -1;
+    // Kept in the file.
+    const Board loaded = ctrlboard::io::readBoard(ctrlboard::io::writeBoard(board));
+    REQUIRE(loaded.ruleAreas == board.ruleAreas);
+    REQUIRE(loaded.ruleAreas[0].trackWidth == fromMm(0.1));
+}
