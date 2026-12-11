@@ -321,6 +321,20 @@ private:
         }
     }
 
+    // The gap copper of `net` keeps from a piece of other copper. The clearance of every net is looked up
+    // once: finding the class of a net by its name for every pair of pieces was a good part of the run.
+    core::Coord gapTo(int net, const CopperItem& item, int layer) const {
+        if (!m_board.ruleAreas.empty()) return m_board.clearanceAround(net, item.net, item.shape, layer);
+        if (m_netClearance.size() != m_board.nets.size()) {
+            m_netClearance.resize(m_board.nets.size());
+            for (std::size_t i = 0; i < m_netClearance.size(); ++i) m_netClearance[i] = m_board.clearanceOf(static_cast<int>(i));
+        }
+        const auto of = [&](int which) {
+            return which >= 0 && which < static_cast<int>(m_netClearance.size()) ? m_netClearance[static_cast<std::size_t>(which)] : m_board.clearanceOf(which);
+        };
+        return std::max(of(net), of(item.net));
+    }
+
     // The cells mark() would raise for a pad and a reach, worked out once: the pads do not move while
     // the board is routed, and the grids are filled anew for every net.
     const std::vector<int>& padCells(std::size_t pad, const Shape& shape, double reach) {
@@ -529,7 +543,7 @@ private:
             const std::uint8_t level = isSoft(item) ? kSoft : kHard;
             // Between two nets the larger clearance of their classes counts.
             // An area with a wider clearance around this copper is kept; a tighter one is used for copper wholly inside it.
-            const double clearance = static_cast<double>(m_board.clearanceAround(net, item.net, item.shape, item.layer));
+            const double clearance = static_cast<double>(gapTo(net, item, item.layer));
             for (int layer = 0; layer < m_layers; ++layer) {
                 if (item.onLayer(layer)) {
                     if (isPad) {
@@ -578,18 +592,33 @@ private:
         const Shape stub = Shape::capsule(a, b, half);
         const bool boxed = m_copperLow.size() == m_copper.size();
         const double lowX = std::min(a.x, b.x) - half, highX = std::max(a.x, b.x) + half, lowY = std::min(a.y, b.y) - half, highY = std::max(a.y, b.y) + half;
-        for (std::size_t i = 0; i < m_copper.size(); ++i) {
+        const auto inTheWay = [&](std::size_t i) {
             const CopperItem& item = m_copper[i];
             if (item.net == net || !item.onLayer(layer) || (soft && isSoft(item)) ||
                 item.kind == CopperItem::Kind::Zone) {
-                continue;
-            }
-            const double gap = static_cast<double>(m_board.clearanceAround(net, item.net, item.shape, layer)) + kSlack;
-            if (boxed && (m_copperLow[i].x > highX + gap || m_copperHigh[i].x < lowX - gap || m_copperLow[i].y > highY + gap || m_copperHigh[i].y < lowY - gap)) {
-                continue;  // too far to matter
-            }
-            if (core::distance(stub, item.shape) < gap) {
                 return false;
+            }
+            const double gap = static_cast<double>(gapTo(net, item, layer)) + kSlack;
+            if (boxed && (m_copperLow[i].x > highX + gap || m_copperHigh[i].x < lowX - gap || m_copperLow[i].y > highY + gap || m_copperHigh[i].y < lowY - gap)) {
+                return false;  // too far to matter
+            }
+            return core::distance(stub, item.shape) < gap;
+        };
+        if (boxed && m_binned == m_copper.size() && m_binsAcross > 0) {
+            // Only the pieces sorted into the squares the short track lies over: each was put into every square
+            // within its box widened by the largest clearance there is, so none that matters is missed.
+            const int x0 = binOf(lowX, m_originX, m_binsAcross), x1 = binOf(highX, m_originX, m_binsAcross);
+            const int y0 = binOf(lowY, m_originY, m_binsDown), y1 = binOf(highY, m_originY, m_binsDown);
+            for (int y = y0; y <= y1; ++y) {
+                for (int x = x0; x <= x1; ++x) {
+                    for (int i : m_bins[static_cast<std::size_t>(y) * m_binsAcross + x]) {
+                        if (inTheWay(static_cast<std::size_t>(i))) return false;
+                    }
+                }
+            }
+        } else {
+            for (std::size_t i = 0; i < m_copper.size(); ++i) {
+                if (inTheWay(i)) return false;
             }
         }
         for (const Shape& hole : m_holes) {
@@ -948,7 +977,7 @@ private:
             }
             for (const CopperItem* fresh : added) {
                 if (fresh->sharesLayer(item) &&
-                    core::distance(fresh->shape, item.shape) < static_cast<double>(m_board.clearanceAround(net, item.net, item.shape, item.layer)) + kSlack) {
+                    core::distance(fresh->shape, item.shape) < static_cast<double>(gapTo(net, item, item.layer)) + kSlack) {
                     victims.insert(item.net);
                     break;
                 }
@@ -969,6 +998,26 @@ private:
         for (std::size_t i = 0; i < m_copper.size(); ++i) {
             m_copperLow[i] = m_copper[i].shape.min();
             m_copperHigh[i] = m_copper[i].shape.max();
+        }
+        // The pieces sorted into squares of the board, for the checks of short tracks. Not with areas of
+        // rules of their own: there a clearance can be wider than any the nets have.
+        m_binned = 0;
+        if (m_board.ruleAreas.empty()) {
+            core::Coord widest = m_board.rules.clearance;
+            for (std::size_t n = 0; n < m_board.nets.size(); ++n) widest = std::max(widest, m_board.clearanceOf(static_cast<int>(n)));
+            const double reach = static_cast<double>(widest) + kSlack;
+            m_binsAcross = std::max(1, static_cast<int>(std::ceil(static_cast<double>(m_width) * static_cast<double>(m_grid) / kBin)));
+            m_binsDown = std::max(1, static_cast<int>(std::ceil(static_cast<double>(m_height) * static_cast<double>(m_grid) / kBin)));
+            m_bins.assign(static_cast<std::size_t>(m_binsAcross) * m_binsDown, {});
+            for (std::size_t i = 0; i < m_copper.size(); ++i) {
+                if (m_copper[i].kind == CopperItem::Kind::Zone) continue;
+                const int x0 = binOf(m_copperLow[i].x - reach, m_originX, m_binsAcross), x1 = binOf(m_copperHigh[i].x + reach, m_originX, m_binsAcross);
+                const int y0 = binOf(m_copperLow[i].y - reach, m_originY, m_binsDown), y1 = binOf(m_copperHigh[i].y + reach, m_originY, m_binsDown);
+                for (int y = y0; y <= y1; ++y) {
+                    for (int x = x0; x <= x1; ++x) m_bins[static_cast<std::size_t>(y) * m_binsAcross + x].push_back(static_cast<int>(i));
+                }
+            }
+            m_binned = m_copper.size();
         }
         std::map<int, Island> groups;
         for (std::size_t i = 0; i < m_copper.size(); ++i) {
@@ -1356,6 +1405,14 @@ private:
     std::vector<std::uint8_t> m_via;    // per cell: may a via centre be here
     std::vector<CopperItem> m_copper;   // the copper of the board when the current net started
     std::vector<Vec2> m_copperLow, m_copperHigh;  // the boxes around those pieces
+    // Those pieces by the square of the board they reach into (with the largest clearance around them).
+    static constexpr double kBin = 2'000'000;  // 2 mm
+    std::vector<std::vector<int>> m_bins;
+    int m_binsAcross = 0, m_binsDown = 0;
+    std::size_t m_binned = 0;  // how many pieces were sorted; not all of m_copper when it has changed since
+    static int binOf(double at, core::Coord origin, int count) {
+        return std::clamp(static_cast<int>(std::floor((at - static_cast<double>(origin)) / kBin)), 0, count - 1);
+    }
     std::vector<Shape> m_holes;         // holes without copper; they do not change while routing
     std::vector<Attach> m_attach;
     int m_budget = 0;                // how many more times a net may be taken out
@@ -1363,6 +1420,7 @@ private:
     std::vector<float> m_layerCost;  // per layer: how much dearer a track is there for the current net
     std::vector<std::uint8_t> m_pour;                 // per node: another net's pour covers this cell (empty when none does in part)
     std::vector<std::vector<int>> m_zoneCells;        // the cells each pour with an outline of its own covers
+    mutable std::vector<core::Coord> m_netClearance;  // of every net, by its class; the rules do not change while routing
     std::vector<std::map<double, std::vector<int>>> m_padCells;  // for each pad and reach, the cells it blocks
     std::map<std::array<double, 6>, std::vector<int>> m_laidCells;  // the same for tracks and vias, by their place, width and reach
     std::map<std::pair<double, double>, std::pair<std::vector<std::uint8_t>, std::vector<std::uint8_t>>> m_baseGrids;  // by half track and half via

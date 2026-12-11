@@ -5,7 +5,8 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 ## Nevydané
 
 - Autorouter je rýchlejší (R-12): bunky mriežky, ktoré zakrýva každá plôška, spoj a prekov, sa počítajú raz
-  a pamätajú sa namiesto prepočtu pre každú sieť. Doska S3: 24,5 s → 18,9 s, výsledok trasovania je rovnaký.
+  a pamätajú sa namiesto prepočtu pre každú sieť; odstup siete podľa triedy sa zistí raz a kontrola krátkych
+  spojov pri plôškach pozerá len na meď v okolí. Doska S3: 24,5 s → 14,3 s, výsledok trasovania je rovnaký.
 - Mikro prekov (D-09): pravidlá dosky môžu mať priemer a vrták mikro prekovu (Nastavenie dosky, MCP `rules_set
   micro_via_diameter/micro_via_drill`). Prekov medzi dvoma susednými vrstvami – Shift+V pri ťahaní spoja alebo
   `via_add` – ich dostane a kontrola pravidiel ho posudzuje podľa nich, nie podľa najmenšieho bežného prekovu.
