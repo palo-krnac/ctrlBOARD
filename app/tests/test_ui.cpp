@@ -1102,6 +1102,31 @@ private slots:
         QVERIFY(board.tracks.empty());
         QVERIFY(board.vias.empty());
 
+        // Its class asks for 90 ohm between the two and 50 ohm each: the pair is laid as wide and as far apart as that takes.
+        {
+            ctrlboard::core::NetClass usb;
+            usb.name = "USB";
+            usb.patterns = {"USB_*"};
+            usb.impedance = 50;
+            usb.diffImpedance = 90;
+            board.rules.classes.push_back(usb);
+            const Coord width = board.trackWidthOn(p, 0), gap = ctrlboard::core::pairGapOn(board, p, n, 0, width);
+            QVERIFY(width != fromMm(0.2) && gap != fromMm(0.15));
+            QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at(view, 8, 6.5));
+            QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at(view, 20, 6));
+            QTest::keyClick(&view, Qt::Key_Escape);
+            const ctrlboard::core::Track& plus = board.tracks[1];    // after the stub from its pad
+            const ctrlboard::core::Track& minus = board.tracks[3];
+            QCOMPARE(plus.width, width);
+            QCOMPARE(minus.width, width);
+            QCOMPARE(plus.a.y - minus.a.y, gap + width);
+            for (const ctrlboard::drc::Violation& violation : ctrlboard::drc::check(board).violations) {
+                QVERIFY2(violation.type != "diff_pair_gap" && violation.type != "impedance", violation.message.c_str());
+            }
+            QVERIFY(session.undo());
+            board.rules.classes.clear();
+        }
+
         // Esc ends a stroke that reached no pad and keeps what was laid.
         QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at(view, 8, 5.5));
         QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at(view, 14, 6));

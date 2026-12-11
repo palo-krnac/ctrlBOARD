@@ -4,6 +4,10 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ## Nevydané
 
+- Riadená impedancia páru (R-06): trieda sietí môže mať žiadanú diferenciálnu impedanciu (Nastavenie dosky → Triedy
+  sietí, stĺpec Impedancia páru; MCP `net_class_set diff_impedance`). Nástroj Viesť diferenciálny pár a MCP
+  `diff_pair_route` položia oba spoje so šírkou a medzerou, ktoré ju na danej vrstve dávajú; kontrola `diff_pair_gap`
+  porovná medzeru páru na každej vrstve zvlášť. Medzeru pre šírku a impedanciu vráti `impedance_width` s `diff_ohms`.
 - Oblasti s vlastnými pravidlami (D-10): užší odstup oblasti teraz využije rozliata meď, autorouter aj ručné
   ťahanie spoja – pri medi, ktorá leží v oblasti celá aj s okolím obvyklého odstupu (napr. pod BGA alebo jemným
   konektorom). Kontrola pravidiel posudzuje takú dvojicu rovnako. Širší odstup oblasti platí ako doteraz.

@@ -969,5 +969,7 @@
  "Rounded": "Rund",
  "Corners of the meander": "Ecken des Mäanders",
  "Differential pair: click a pad or a track end of one of its two nets, then each corner of the way; both tracks are laid side by side. A click on a pad of the pair ends, Backspace takes a corner back, Esc ends. V places a via for each of the two tracks and goes on on the other side.": "Differenzielles Paar: auf ein Pad oder ein Leiterbahnende eines seiner beiden Netze klicken, dann auf jede Ecke des Wegs; beide Leiterbahnen werden nebeneinander verlegt. Ein Klick auf ein Pad des Paars beendet, Rücktaste nimmt eine Ecke zurück, Esc beendet. V setzt je ein Via für beide Leiterbahnen und führt auf der anderen Seite weiter.",
- "Lay a piece of the pair first: the two vias go at its end.": "Zuerst ein Stück des Paars verlegen: Die beiden Vias kommen an sein Ende."
+ "Lay a piece of the pair first: the two vias go at its end.": "Zuerst ein Stück des Paars verlegen: Die beiden Vias kommen an sein Ende.",
+ "Pair impedance (Ω)": "Paarimpedanz (Ω)",
+ "The differential impedance the pairs of the class should have. The pair tool lays the two tracks with the gap that gives it, and the rule check compares the gap.": "Die differenzielle Impedanz, die die Paare der Klasse haben sollen. Das Paarwerkzeug verlegt die beiden Leiterbahnen mit dem Abstand, der sie ergibt, und die Regelprüfung vergleicht den Abstand."
 }
