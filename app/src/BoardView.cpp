@@ -1399,7 +1399,11 @@ void BoardView::routeClick(Point cursor) {
     for (std::size_t i = 1; i < path.size(); ++i) {
         if (!(path[i - 1] == path[i])) {
             const bool narrow = necked && (i == 1) == m_neckAtStart;
-            board.tracks.push_back({m_routeNet, m_activeLayer, path[i - 1], path[i], narrow ? m_neckWidth : board.trackWidthOn(m_routeNet, m_activeLayer)});
+            if (narrow) {
+                board.tracks.push_back({m_routeNet, m_activeLayer, path[i - 1], path[i], m_neckWidth});
+            } else {
+                layTrack(board, m_routeNet, m_activeLayer, path[i - 1], path[i]);   // parted where an area has a track width of its own
+            }
         }
     }
     m_routeLast = end;

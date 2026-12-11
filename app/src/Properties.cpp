@@ -881,6 +881,10 @@ bool editRuleArea(QWidget* parent, ctrlboard::mcp::Session& session, int index) 
     general->addRow(tr("Layer"), layer);
     general->addRow(tr("Clearance"), clearance);
     general->addRow(tr("Narrowest track"), width);
+    auto* drawn = length(&window.dialog, "trackWidth", area.trackWidth, 0, 20);
+    drawn->setSingleStep(0.05);
+    drawn->setSpecialValueText(tr("as on the rest of the board"));
+    general->addRow(tr("Width of new tracks"), drawn);
     if (!window.run()) {
         return false;
     }
@@ -890,6 +894,7 @@ bool editRuleArea(QWidget* parent, ctrlboard::mcp::Session& session, int index) 
     changed.layer = layer->currentData().toInt();
     changed.clearance = fromMm(clearance->value());
     changed.minTrackWidth = fromMm(width->value());
+    changed.trackWidth = fromMm(drawn->value());
     session.notify();
     return true;
 }
