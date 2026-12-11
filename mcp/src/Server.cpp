@@ -649,6 +649,7 @@ struct Server::Impl {
             if (netClass.viaDiameter > 0) entry["via_diameter"] = toMm(netClass.viaDiameter);
             if (netClass.viaDrill > 0) entry["via_drill"] = toMm(netClass.viaDrill);
             if (netClass.impedance > 0) entry["impedance"] = netClass.impedance;
+            if (netClass.diffImpedance > 0) entry["diff_impedance"] = netClass.diffImpedance;
             classes.push_back(entry);
         }
         rules["classes"] = classes;
@@ -764,9 +765,21 @@ struct Server::Impl {
                                 "instead of 'ohms' it tells the impedance of a track that wide. An estimate by the usual "
                                 "formulas; the board maker's own calculation decides.",
             {{"layer", str("Copper layer, for example F.Cu")}, {"ohms", num("The impedance wanted, for example 50")},
-             {"width", num("A width in mm, to be told its impedance")}},
+             {"width", num("A width in mm, to be told its impedance")},
+             {"diff_ohms", num("With 'width': the differential impedance wanted of a pair of tracks that wide, for example 90; the gap between them is told")}},
             {"layer"}, false, [this](const json& args) {
                 const int layer = layerOf(text(args, "layer"));
+                if (args.contains("diff_ohms")) {
+                    if (!args.contains("width") || args.contains("ohms")) throw ToolError("With 'diff_ohms' give 'width', and not 'ohms'");
+                    const Coord width = length(args, "width");
+                    const Coord gap = pairGapForImpedance(board, layer, width, number(args, "diff_ohms"));
+                    if (gap <= 0) {
+                        throw ToolError("No gap between 0.05 and 5 mm gives two tracks of that width this differential impedance on " + board.layerName(layer) +
+                                        "; one such track has " + std::to_string(round3(trackImpedance(board, layer, width))) + " ohm, and a pair never more than twice that");
+                    }
+                    return json{{"layer", board.layerName(layer)}, {"width", toMm(width)}, {"gap", toMm(gap)}, {"diff_ohms", round3(pairImpedance(board, layer, width, gap))},
+                                {"ohms", round3(trackImpedance(board, layer, width))}};
+                }
                 if (args.contains("ohms") == args.contains("width")) throw ToolError("Give 'ohms' or 'width', one of the two");
                 const TrackSurround around = trackSurround(board, layer);
                 if (around.height <= 0) throw ToolError("A board of one copper layer has no plane to count the impedance against");
@@ -936,8 +949,12 @@ struct Server::Impl {
              {"clearance", num("Clearance in mm")}, {"track_width", num("Track width in mm")},
              {"via_diameter", num("Via diameter in mm")}, {"via_drill", num("Via drill in mm")},
              {"impedance", num("Impedance in ohms the tracks of the class should have, for example 50. The rule check then compares every "
-                               "track with the build of the board (stackup_get); impedance_width tells the width for a layer. 0 = not asked.")}},
+                               "track with the build of the board (stackup_get); impedance_width tells the width for a layer. 0 = not asked.")},
+             {"diff_impedance", num("Differential impedance in ohms the pairs of the class should have, for example 90 for USB or 100. "
+                                    "diff_pair_route and the pair tool then lay the two tracks with the gap that gives it on the layer, "
+                                    "and the rule check compares the gap. 0 = not asked.")}},
             {"name"}, true, [this](const json& args) {
+                if (args.contains("diff_impedance") && number(args, "diff_impedance") < 0) throw ParamError("'diff_impedance' must not be negative");
                 const std::string name = text(args, "name");
                 if (name.empty()) {
                     throw ParamError("'name' must not be empty");
@@ -974,6 +991,7 @@ struct Server::Impl {
                     if (number(args, "impedance") < 0) throw ParamError("'impedance' must not be negative");
                     netClass.impedance = number(args, "impedance");
                 }
+                if (args.contains("diff_impedance")) netClass.diffImpedance = number(args, "diff_impedance");
                 const Coord diameter = netClass.viaDiameter > 0 ? netClass.viaDiameter : board.rules.viaDiameter;
                 const Coord drill = netClass.viaDrill > 0 ? netClass.viaDrill : board.rules.viaDrill;
                 if (drill >= diameter) {
@@ -1868,7 +1886,7 @@ struct Server::Impl {
             {{"pair", str("Name of the pair, as in net_lengths")}, {"layer", str("Copper layer, for example F.Cu")},
              {"points", {{"type", "array"}, {"description", "Points [x, y] in mm of the line between the two tracks, at least two"},
                          {"items", {{"type", "array"}, {"items", {{"type", "number"}}}}}}},
-             {"gap", num("Gap between the edges of the two tracks in mm. Default: the pair gap of the rules, or the clearance between the two nets when there is none.")},
+             {"gap", num("Gap between the edges of the two tracks in mm. Default: the gap that gives the differential impedance the class of the pair asks for on this layer; else the pair gap of the rules; else the clearance between the two nets.")},
              {"width", num("Width of each track in mm. Default: the width of the positive net.")},
              {"positive", {{"type", "string"}, {"enum", {"left", "right"}}, {"description", "The side of the positive net, seen along the line. Default left."}}}},
             {"pair", "layer", "points"}, true, [this](const json& args) {
@@ -1884,9 +1902,8 @@ struct Server::Impl {
                     if (!p.is_array() || p.size() != 2 || !p[0].is_number() || !p[1].is_number()) throw ParamError("Every point must be [x, y]");
                     centre.push_back({fromMm(p[0].get<double>()), fromMm(p[1].get<double>())});
                 }
-                const Coord gap = args.contains("gap") ? length(args, "gap")
-                                  : board.rules.diffPairGap > 0 ? board.rules.diffPairGap : board.clearanceBetween(pair->positive, pair->negative);
-                const Coord width = args.contains("width") ? length(args, "width") : board.trackWidthOf(pair->positive);
+                const Coord width = args.contains("width") ? length(args, "width") : board.trackWidthOn(pair->positive, layer);
+                const Coord gap = args.contains("gap") ? length(args, "gap") : pairGapOn(board, pair->positive, pair->negative, layer, width);
                 const std::string side = args.value("positive", std::string("left"));
                 if (side != "left" && side != "right") throw ToolError("'positive' is left or right");
                 const double before[2] = {netLength(board, pair->positive), netLength(board, pair->negative)};

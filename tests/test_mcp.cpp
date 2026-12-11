@@ -485,6 +485,35 @@ TEST_CASE("The width for an impedance and a class that asks for one, through the
     (void)classes;
 }
 
+TEST_CASE("A pair is laid with the gap its class asks for, through the MCP tools") {
+    ctrlboard::mcp::Session session;
+    Server server(session);
+    call(server, "board_new", {{"name", "usb"}, {"width", 40}, {"height", 20}, {"layers", 4}});
+    session.board.addNet("USB_DP");
+    session.board.addNet("USB_DM");
+    call(server, "rules_set", {{"clearance", 0.1}});
+    call(server, "net_class_set", {{"name", "USB"}, {"nets", {"USB_*"}}, {"impedance", 50}, {"diff_impedance", 90}});
+    REQUIRE(call(server, "board_info")["rules"]["classes"][0]["diff_impedance"] == 90.0);
+    const json width = call(server, "impedance_width", {{"layer", "F.Cu"}, {"ohms", 50}});
+    const json gap = call(server, "impedance_width", {{"layer", "F.Cu"}, {"width", width["width"]}, {"diff_ohms", 90}});
+    REQUIRE(gap["gap"].get<double>() > 0.2);
+    REQUIRE(gap["gap"].get<double>() < 0.5);
+    REQUIRE(gap["diff_ohms"].get<double>() == Catch::Approx(90).margin(0.3));
+    callExpectingToolError(server, "impedance_width", {{"layer", "F.Cu"}, {"width", width["width"]}, {"diff_ohms", 150}});
+    callExpectingToolError(server, "impedance_width", {{"layer", "F.Cu"}, {"diff_ohms", 90}});
+    // Without a width or a gap the pair is laid as its class asks, and the rule check is content.
+    const json laid = call(server, "diff_pair_route", {{"pair", "USB"}, {"layer", "F.Cu"}, {"points", {{5, 5}, {25, 5}}}});
+    REQUIRE(laid["width"] == width["width"]);
+    REQUIRE(laid["gap"] == gap["gap"]);
+    const json checked = call(server, "drc_check");
+    for (const json& violation : checked["violations"]) {
+        REQUIRE(violation["type"] != "diff_pair_gap");
+        REQUIRE(violation["type"] != "impedance");
+        REQUIRE(violation["type"] != "clearance");
+    }
+    REQUIRE(rpc(server, "tools/call", {{"name", "net_class_set"}, {"arguments", {{"name", "USB"}, {"diff_impedance", -1}}}}).contains("error"));
+}
+
 TEST_CASE("A meander with round corners through the MCP tools") {
     ctrlboard::mcp::Session session;
     Server server(session);
