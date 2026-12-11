@@ -321,6 +321,60 @@ private:
         }
     }
 
+    // The cells mark() would raise for a pad and a reach, worked out once: the pads do not move while
+    // the board is routed, and the grids are filled anew for every net.
+    const std::vector<int>& padCells(std::size_t pad, const Shape& shape, double reach) {
+        if (m_padCells.size() <= pad) m_padCells.resize(pad + 1);
+        const auto found = m_padCells[pad].find(reach);
+        if (found != m_padCells[pad].end()) return found->second;
+        std::vector<int>& cells = m_padCells[pad][reach];
+        const double g = static_cast<double>(m_grid);
+        const int x0 = std::max(0, static_cast<int>(std::floor((shape.min().x - reach - static_cast<double>(m_originX)) / g)));
+        const int x1 = std::min(m_width - 1, static_cast<int>(std::ceil((shape.max().x + reach - static_cast<double>(m_originX)) / g)));
+        const int y0 = std::max(0, static_cast<int>(std::floor((shape.min().y - reach - static_cast<double>(m_originY)) / g)));
+        const int y1 = std::min(m_height - 1, static_cast<int>(std::ceil((shape.max().y + reach - static_cast<double>(m_originY)) / g)));
+        for (int y = y0; y <= y1; ++y) {
+            for (int x = x0; x <= x1; ++x) {
+                if (core::distance({cellX(x), cellY(y)}, shape) < reach) cells.push_back(y * m_width + x);
+            }
+        }
+        return cells;
+    }
+    void markPad(std::uint8_t* grid, std::size_t pad, const Shape& shape, double reach, std::uint8_t level) {
+        for (int cell : padCells(pad, shape, reach)) {
+            if (grid[cell] < level) grid[cell] = level;
+        }
+    }
+    // The same for a track or a via, known by where it lies and how wide it is: one taken out to let
+    // another net through and laid again later is not worked out a second time.
+    void markLaid(std::uint8_t* grid, const CopperItem& item, double reach, std::uint8_t level) {
+        // Tracks and vias are capsules: two ends and a radius say all of the shape.
+        if (item.shape.kind != Shape::Kind::Capsule) {
+            mark(grid, item.shape, reach, level);
+            return;
+        }
+        std::array<double, 6> key{item.shape.a.x, item.shape.a.y, item.shape.b.x, item.shape.b.y, item.shape.r, reach};
+        auto found = m_laidCells.find(key);
+        if (found == m_laidCells.end()) {
+            std::vector<int> cells;
+            const double g = static_cast<double>(m_grid);
+            const Shape& shape = item.shape;
+            const int x0 = std::max(0, static_cast<int>(std::floor((shape.min().x - reach - static_cast<double>(m_originX)) / g)));
+            const int x1 = std::min(m_width - 1, static_cast<int>(std::ceil((shape.max().x + reach - static_cast<double>(m_originX)) / g)));
+            const int y0 = std::max(0, static_cast<int>(std::floor((shape.min().y - reach - static_cast<double>(m_originY)) / g)));
+            const int y1 = std::min(m_height - 1, static_cast<int>(std::ceil((shape.max().y + reach - static_cast<double>(m_originY)) / g)));
+            for (int y = y0; y <= y1; ++y) {
+                for (int x = x0; x <= x1; ++x) {
+                    if (core::distance({cellX(x), cellY(y)}, shape) < reach) cells.push_back(y * m_width + x);
+                }
+            }
+            found = m_laidCells.emplace(key, std::move(cells)).first;
+        }
+        for (int cell : found->second) {
+            if (grid[cell] < level) grid[cell] = level;
+        }
+    }
+
     // Fills the grids with everything the tracks and vias of `net` must keep away from.
     void buildGrids(int net) {
         const double g = static_cast<double>(m_grid);
@@ -377,86 +431,98 @@ private:
             for (int cell : m_zoneCells[z]) m_pour[static_cast<std::size_t>(zone.layer) * m_cells + cell] = 1;
         }
 
-        m_track.assign(static_cast<std::size_t>(m_cells) * m_layers, kFree);
-        m_via.assign(m_cells, kFree);
-        for (int cell = 0; cell < m_cells; ++cell) {
-            if (!m_inside[cell]) {
-                m_via[cell] = kHard;
-                for (int layer = 0; layer < m_layers; ++layer) {
-                    m_track[static_cast<std::size_t>(layer) * m_cells + cell] = kHard;
-                }
-            }
-        }
-        for (std::size_t i = 0; i < m_board.outline.size() && m_board.outline.size() >= 3; ++i) {
-            const Shape side = Shape::capsule(core::toVec(m_board.outline[i]),
-                core::toVec(m_board.outline[(i + 1) % m_board.outline.size()]), 0);
-            for (int layer = 0; layer < m_layers; ++layer) {
-                mark(&m_track[static_cast<std::size_t>(layer) * m_cells], side, widened(edge + halfTrack), kHard);
-            }
-            mark(m_via.data(), side, edge + halfVia + kSlack, kHard);
-        }
-        for (const Shape& hole : core::mechanicalHoles(m_board)) {
-            for (int layer = 0; layer < m_layers; ++layer) {
-                mark(&m_track[static_cast<std::size_t>(layer) * m_cells], hole, widened(holeGap + halfTrack), kHard);
-            }
-            mark(m_via.data(), hole, holeGap + halfVia + kSlack, kHard);
-        }
-        // The openings cut through the board: nothing inside, and the edge clearance around them.
-        for (const std::vector<Point>& cutout : m_board.cutouts) {
-            if (cutout.size() < 3) {
-                continue;
-            }
-            const double edgeGap = static_cast<double>(m_board.rules.edgeClearance);
+        // What does not depend on the net but for the width of its track and via - the edge of the board, holes
+        // without copper, cutouts and keepouts - is worked out once for each such pair and copied after that.
+        const std::pair<double, double> sizes{halfTrack, halfVia};
+        if (const auto base = m_baseGrids.find(sizes); base != m_baseGrids.end()) {
+            m_track = base->second.first;
+            m_via = base->second.second;
+        } else {
+            m_track.assign(static_cast<std::size_t>(m_cells) * m_layers, kFree);
+            m_via.assign(m_cells, kFree);
             for (int cell = 0; cell < m_cells; ++cell) {
-                if (m_inside[cell] && core::insidePolygon({cellX(cell % m_width), cellY(cell / m_width)}, cutout)) {
+                if (!m_inside[cell]) {
                     m_via[cell] = kHard;
                     for (int layer = 0; layer < m_layers; ++layer) {
                         m_track[static_cast<std::size_t>(layer) * m_cells + cell] = kHard;
                     }
                 }
             }
-            for (std::size_t i = 0; i < cutout.size(); ++i) {
-                const Shape side = Shape::capsule(core::toVec(cutout[i]), core::toVec(cutout[(i + 1) % cutout.size()]), 0);
+            for (std::size_t i = 0; i < m_board.outline.size() && m_board.outline.size() >= 3; ++i) {
+                const Shape side = Shape::capsule(core::toVec(m_board.outline[i]),
+                    core::toVec(m_board.outline[(i + 1) % m_board.outline.size()]), 0);
                 for (int layer = 0; layer < m_layers; ++layer) {
-                    mark(&m_track[static_cast<std::size_t>(layer) * m_cells], side, widened(edgeGap + halfTrack), kHard);
+                    mark(&m_track[static_cast<std::size_t>(layer) * m_cells], side, widened(edge + halfTrack), kHard);
                 }
-                mark(m_via.data(), side, edgeGap + halfVia + kSlack, kHard);
+                mark(m_via.data(), side, edge + halfVia + kSlack, kHard);
             }
-        }
-        // Areas the user keeps free of copper.
-        for (const core::Keepout& keepout : m_board.keepouts) {
-            if (keepout.outline.size() < 3 || !keepout.copper) {
-                continue;
+            for (const Shape& hole : core::mechanicalHoles(m_board)) {
+                for (int layer = 0; layer < m_layers; ++layer) {
+                    mark(&m_track[static_cast<std::size_t>(layer) * m_cells], hole, widened(holeGap + halfTrack), kHard);
+                }
+                mark(m_via.data(), hole, holeGap + halfVia + kSlack, kHard);
             }
-            for (int cell = 0; cell < m_cells; ++cell) {
-                if (m_inside[cell] && core::insidePolygon({cellX(cell % m_width), cellY(cell / m_width)}, keepout.outline)) {
-                    m_via[cell] = kHard;
-                    for (int layer = 0; layer < m_layers; ++layer) {
-                        if (keepout.layer < 0 || keepout.layer == layer) {
+            // The openings cut through the board: nothing inside, and the edge clearance around them.
+            for (const std::vector<Point>& cutout : m_board.cutouts) {
+                if (cutout.size() < 3) {
+                    continue;
+                }
+                const double edgeGap = static_cast<double>(m_board.rules.edgeClearance);
+                for (int cell = 0; cell < m_cells; ++cell) {
+                    if (m_inside[cell] && core::insidePolygon({cellX(cell % m_width), cellY(cell / m_width)}, cutout)) {
+                        m_via[cell] = kHard;
+                        for (int layer = 0; layer < m_layers; ++layer) {
                             m_track[static_cast<std::size_t>(layer) * m_cells + cell] = kHard;
                         }
                     }
                 }
+                for (std::size_t i = 0; i < cutout.size(); ++i) {
+                    const Shape side = Shape::capsule(core::toVec(cutout[i]), core::toVec(cutout[(i + 1) % cutout.size()]), 0);
+                    for (int layer = 0; layer < m_layers; ++layer) {
+                        mark(&m_track[static_cast<std::size_t>(layer) * m_cells], side, widened(edgeGap + halfTrack), kHard);
+                    }
+                    mark(m_via.data(), side, edgeGap + halfVia + kSlack, kHard);
+                }
             }
-            for (std::size_t i = 0; i < keepout.outline.size(); ++i) {
-                const Shape side = Shape::capsule(core::toVec(keepout.outline[i]), core::toVec(keepout.outline[(i + 1) % keepout.outline.size()]), 0);
-                for (int layer = 0; layer < m_layers; ++layer) {
-                    if (keepout.layer < 0 || keepout.layer == layer) {
-                        mark(&m_track[static_cast<std::size_t>(layer) * m_cells], side, widened(halfTrack), kHard);
+            // Areas the user keeps free of copper.
+            for (const core::Keepout& keepout : m_board.keepouts) {
+                if (keepout.outline.size() < 3 || !keepout.copper) {
+                    continue;
+                }
+                for (int cell = 0; cell < m_cells; ++cell) {
+                    if (m_inside[cell] && core::insidePolygon({cellX(cell % m_width), cellY(cell / m_width)}, keepout.outline)) {
+                        m_via[cell] = kHard;
+                        for (int layer = 0; layer < m_layers; ++layer) {
+                            if (keepout.layer < 0 || keepout.layer == layer) {
+                                m_track[static_cast<std::size_t>(layer) * m_cells + cell] = kHard;
+                            }
+                        }
                     }
                 }
-                mark(m_via.data(), side, halfVia + kSlack, kHard);
+                for (std::size_t i = 0; i < keepout.outline.size(); ++i) {
+                    const Shape side = Shape::capsule(core::toVec(keepout.outline[i]), core::toVec(keepout.outline[(i + 1) % keepout.outline.size()]), 0);
+                    for (int layer = 0; layer < m_layers; ++layer) {
+                        if (keepout.layer < 0 || keepout.layer == layer) {
+                            mark(&m_track[static_cast<std::size_t>(layer) * m_cells], side, widened(halfTrack), kHard);
+                        }
+                    }
+                    mark(m_via.data(), side, halfVia + kSlack, kHard);
+                }
             }
+            m_baseGrids[sizes] = {m_track, m_via};
         }
+        std::size_t padNumber = 0;   // pads come in one order every time: the footprints stay as they are
         for (const CopperItem& item : m_copper) {
             if (item.kind == CopperItem::Kind::Zone) {
                 continue;  // poured copper gives way: it is poured again around the tracks
             }
+            const bool isPad = item.kind == CopperItem::Kind::Pad;
+            const std::size_t pad = isPad ? padNumber++ : 0;
             if (item.net == net) {
                 // No via inside a surface-mount pad, not even of the same net:
                 // solder would run into the hole.
-                if (item.kind == CopperItem::Kind::Pad && item.layer >= 0) {
-                    mark(m_via.data(), item.shape, halfVia + kSlack, kHard);
+                if (isPad && item.layer >= 0) {
+                    markPad(m_via.data(), pad, item.shape, halfVia + kSlack, kHard);
                 }
                 continue;
             }
@@ -466,11 +532,18 @@ private:
             const double clearance = static_cast<double>(m_board.clearanceAround(net, item.net, item.shape, item.layer));
             for (int layer = 0; layer < m_layers; ++layer) {
                 if (item.onLayer(layer)) {
-                    mark(&m_track[static_cast<std::size_t>(layer) * m_cells], item.shape,
-                         widened(clearance + halfTrack), level);
+                    if (isPad) {
+                        markPad(&m_track[static_cast<std::size_t>(layer) * m_cells], pad, item.shape, widened(clearance + halfTrack), level);
+                    } else {
+                        markLaid(&m_track[static_cast<std::size_t>(layer) * m_cells], item, widened(clearance + halfTrack), level);
+                    }
                 }
             }
-            mark(m_via.data(), item.shape, clearance + halfVia + kSlack, level);
+            if (isPad) {
+                markPad(m_via.data(), pad, item.shape, clearance + halfVia + kSlack, level);
+            } else {
+                markLaid(m_via.data(), item, clearance + halfVia + kSlack, level);
+            }
         }
         // A new via keeps the wall between drilled holes from every hole there is, of any net:
         // the holes of vias and of through-hole pads.
@@ -1290,6 +1363,9 @@ private:
     std::vector<float> m_layerCost;  // per layer: how much dearer a track is there for the current net
     std::vector<std::uint8_t> m_pour;                 // per node: another net's pour covers this cell (empty when none does in part)
     std::vector<std::vector<int>> m_zoneCells;        // the cells each pour with an outline of its own covers
+    std::vector<std::map<double, std::vector<int>>> m_padCells;  // for each pad and reach, the cells it blocks
+    std::map<std::array<double, 6>, std::vector<int>> m_laidCells;  // the same for tracks and vias, by their place, width and reach
+    std::map<std::pair<double, double>, std::pair<std::vector<std::uint8_t>, std::vector<std::uint8_t>>> m_baseGrids;  // by half track and half via
     std::vector<std::uint8_t> m_zoneWhole;            // the pour covers the whole board
     std::set<int> m_zoneNets;        // nets with poured copper
     std::vector<float> m_history;    // per node: extra cost of cells nets have fought over
