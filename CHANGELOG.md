@@ -4,6 +4,9 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ## Nevydané
 
+- Riadená impedancia (R-06): nový spoj siete, ktorej trieda žiada impedanciu a neurčuje šírku, dostane pri ručnom
+  ťahaní aj cez MCP `track_add` šírku, ktorá tú impedanciu na danej vrstve dáva – po prekove na inú vrstvu sa šírka
+  zmení sama. Šírka určená triedou alebo sieťou má prednosť.
 - Diferenciálne páry (R-04): kláves V pri vedení páru položí prekov pre každý z dvoch spojov – stoja na konci
   úseku, každý na svojej strane a tak ďaleko od seba, ako žiadajú pravidlá – a pár pokračuje na druhej strane dosky.
 - Dorovnanie dĺžok (R-05): meander môže mať zaoblené rohy – štvrťkruh v každom rohu, položený ako šesť krátkych

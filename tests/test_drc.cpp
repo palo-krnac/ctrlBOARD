@@ -733,6 +733,20 @@ TEST_CASE("Tracks of a class with an impedance are compared with the build of th
     board.rules.classes.push_back(radio);
     REQUIRE(impedanceOf(board, rf) == 50);
     REQUIRE(impedanceOf(board, other) == 0);
+    // A new track of the net gets the width that fits its layer; a width given by the class or the net goes first.
+    REQUIRE(board.trackWidthOn(rf, 0) == fits);
+    REQUIRE(board.trackWidthOn(rf, 1) == inner);
+    REQUIRE(board.trackWidthOn(other, 0) == board.rules.trackWidth);
+    REQUIRE(board.trackWidthOf(rf) == board.rules.trackWidth);
+    board.rules.classes[0].trackWidth = fromMm(0.3);
+    REQUIRE(board.trackWidthOn(rf, 0) == fromMm(0.3));
+    board.rules.classes[0].trackWidth = 0;
+    board.nets[static_cast<std::size_t>(rf)].trackWidth = fromMm(0.25);
+    REQUIRE(board.trackWidthOn(rf, 0) == fromMm(0.25));
+    board.nets[static_cast<std::size_t>(rf)].trackWidth = 0;
+    board.rules.classes[0].impedance = 900;   // no width gives it: the width of the rules
+    REQUIRE(board.trackWidthOn(rf, 0) == board.rules.trackWidth);
+    board.rules.classes[0].impedance = 50;
     // One finding for the net on the layer, at the track furthest off, with the width that would fit.
     std::vector<drc::Violation> hits = found();
     REQUIRE(hits.size() == 1);

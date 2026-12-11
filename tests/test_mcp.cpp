@@ -471,6 +471,15 @@ TEST_CASE("The width for an impedance and a class that asks for one, through the
     for (const json& violation : checked["violations"]) found += violation["type"] == "impedance";
     REQUIRE(found == 1);
     REQUIRE(call(server, "board_info")["rules"]["classes"][0]["impedance"] == 50.0);
+    // A track drawn without a width gets the one that fits the layer, and the check is content with it.
+    call(server, "track_add", {{"net", "RF_OUT"}, {"layer", "F.Cu"}, {"points", {{5, 10}, {20, 10}}}});
+    REQUIRE(ctrlboard::core::toMm(session.board.tracks.back().width) == outer["width"].get<double>());
+    call(server, "track_add", {{"net", "RF_OUT"}, {"layer", "In1.Cu"}, {"points", {{5, 12}, {20, 12}}}});
+    REQUIRE(ctrlboard::core::toMm(session.board.tracks.back().width) == inner["width"].get<double>());
+    const json again = call(server, "drc_check");
+    found = 0;
+    for (const json& violation : again["violations"]) found += violation["type"] == "impedance";
+    REQUIRE(found == 1);   // still only the narrow one
     call(server, "net_class_set", {{"name", "RF"}, {"impedance", 0}});
     REQUIRE_FALSE(call(server, "board_info")["rules"]["classes"][0].contains("impedance"));
     (void)classes;

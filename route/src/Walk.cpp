@@ -32,7 +32,7 @@ struct Field {
 
 Field fieldOf(const core::Board& board, int net, int layer, double extra) {
     Field field;
-    const double half = static_cast<double>(board.trackWidthOf(net)) / 2 + extra;
+    const double half = static_cast<double>(board.trackWidthOn(net, layer)) / 2 + extra;
     for (const core::CopperItem& item : core::collectCopper(board)) {
         if (item.kind == core::CopperItem::Kind::Zone || !item.onLayer(layer)) {
             continue;
