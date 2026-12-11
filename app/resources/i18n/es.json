@@ -980,5 +980,9 @@
  "External Router (Specctra)": "Enrutador externo (Specctra)",
  "CAD Drawing (DXF)": "Dibujo CAD (DXF)",
  "Export": "Exportar",
- "3D: drag to turn, right button to move, wheel to zoom, double click to reset": "3D: arrastrar para girar, botón derecho para mover, rueda para acercar, doble clic restablece la vista"
+ "3D: drag to turn, right button to move, wheel to zoom, double click to reset": "3D: arrastrar para girar, botón derecho para mover, rueda para acercar, doble clic restablece la vista",
+ "Model placement": "Colocación del modelo",
+ "Offset (mm)": "Desplazamiento (mm)",
+ "Rotation (°)": "Rotación (°)",
+ "Scale": "Escala"
 }

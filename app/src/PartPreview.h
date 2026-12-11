@@ -58,6 +58,7 @@ private:
     QPointF m_shift;        // the picture moved by so many points
     QPoint m_last;
     int m_dragging = 0;     // 1 = turning, 2 = moving
+    std::string m_shownName;   // the footprint in the 3D picture: the same one again keeps the view
     QSvgRenderer* m_symbol = nullptr;
     QSvgRenderer* m_footprint = nullptr;
     QRectF m_symbolArea;   // the part of the symbol picture that holds the symbol

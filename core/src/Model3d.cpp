@@ -147,6 +147,62 @@ std::shared_ptr<const Mesh3> finishMesh(Mesh3 mesh) {
     return std::make_shared<const Mesh3>(std::move(mesh));
 }
 
+namespace {
+constexpr double kDegree = 3.14159265358979323846 / 180;
+
+// The same sums as where a STEP file is read with a placement (step/src/Step.cpp).
+void turn(double& x, double& y, double& z, const double radians[3], bool back) {
+    const auto aroundX = [&](double a) {
+        const double t = y * std::cos(a) - z * std::sin(a);
+        z = y * std::sin(a) + z * std::cos(a), y = t;
+    };
+    const auto aroundY = [&](double a) {
+        const double t = x * std::cos(a) + z * std::sin(a);
+        z = -x * std::sin(a) + z * std::cos(a), x = t;
+    };
+    const auto aroundZ = [&](double a) {
+        const double t = x * std::cos(a) - y * std::sin(a);
+        y = x * std::sin(a) + y * std::cos(a), x = t;
+    };
+    if (!back) {
+        aroundX(radians[0]), aroundY(radians[1]), aroundZ(radians[2]);
+    } else {
+        aroundZ(-radians[2]), aroundY(-radians[1]), aroundX(-radians[0]);
+    }
+}
+
+std::shared_ptr<const Mesh3> moved(const Mesh3& mesh, const ModelPlacement& placement, bool back) {
+    Mesh3 result;
+    result.vertices = mesh.vertices;
+    result.colours = mesh.colours;
+    result.source = mesh.source;
+    const double radians[3] = {-placement.rotate[0] * kDegree, -placement.rotate[1] * kDegree, -placement.rotate[2] * kDegree};
+    double scale[3];
+    for (int i = 0; i < 3; ++i) {
+        scale[i] = std::abs(placement.scale[i]) < 1e-3 ? (placement.scale[i] < 0 ? -1e-3 : 1e-3) : placement.scale[i];
+    }
+    for (std::size_t i = 0; i + 2 < result.vertices.size(); i += 3) {
+        double x = result.vertices[i], y = result.vertices[i + 1], z = result.vertices[i + 2];
+        if (!back) {
+            x *= scale[0], y *= scale[1], z *= scale[2];
+            turn(x, y, z, radians, false);
+            x += placement.offset[0], y += placement.offset[1], z += placement.offset[2];
+        } else {
+            x -= placement.offset[0], y -= placement.offset[1], z -= placement.offset[2];
+            turn(x, y, z, radians, true);
+            x /= scale[0], y /= scale[1], z /= scale[2];
+        }
+        result.vertices[i] = static_cast<float>(x);
+        result.vertices[i + 1] = static_cast<float>(y);
+        result.vertices[i + 2] = static_cast<float>(z);
+    }
+    return finishMesh(std::move(result));
+}
+}  // namespace
+
+std::shared_ptr<const Mesh3> placedMesh(const Mesh3& mesh, const ModelPlacement& placement) { return moved(mesh, placement, false); }
+std::shared_ptr<const Mesh3> unplacedMesh(const Mesh3& mesh, const ModelPlacement& placement) { return moved(mesh, placement, true); }
+
 Vec3 modelPoint(const Board& board, const Footprint& footprint, Vec3 local) {
     // On the back the model is turned over: left and right swap, and it hangs below the board.
     const bool front = footprint.side == Side::Front;

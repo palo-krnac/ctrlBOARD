@@ -431,6 +431,12 @@ struct Server::Impl {
             result["model"] = {{"source", m.source}, {"triangles", m.triangles()},
                                {"size", json::array({round3(m.max[0] - m.min[0]), round3(m.max[1] - m.min[1]), round3(m.max[2] - m.min[2])})},
                                {"height", round3(m.max[2])}};
+            if (!footprint.modelPlacement.identity()) {
+                const ModelPlacement& p = footprint.modelPlacement;
+                result["model"]["placement"] = {{"offset", {p.offset[0], p.offset[1], p.offset[2]}},
+                                                {"rotate", {p.rotate[0], p.rotate[1], p.rotate[2]}},
+                                                {"scale", {p.scale[0], p.scale[1], p.scale[2]}}};
+            }
         } else {
             result["model"] = nullptr;
         }
@@ -438,6 +444,19 @@ struct Server::Impl {
     }
 
     // Reads a STEP file as the model of a part; an empty path means no model.
+    // The placement a tool was given with a model, to be remembered on the footprint.
+    static ModelPlacement placementIn(const json& args) {
+        ModelPlacement placement;
+        const auto read = [&](const char* key, double* into) {
+            if (args.contains(key) && args[key].is_array() && args[key].size() == 3) {
+                for (std::size_t i = 0; i < 3; ++i) into[i] = args[key][i].get<double>();
+            }
+        };
+        read("model_offset", placement.offset);
+        read("model_rotate", placement.rotate);
+        return placement;
+    }
+
     std::shared_ptr<const Mesh3> stepModel(const std::string& path, const json& args) const {
         if (path.empty()) {
             return nullptr;
@@ -1081,6 +1100,11 @@ struct Server::Impl {
                             std::copy(named.rotate, named.rotate + 3, placement.rotate);
                             std::copy(named.scale, named.scale + 3, placement.scale);
                             footprint.model = finder->find(named.file, placement);
+                            if (footprint.model) {
+                                std::copy(named.offset, named.offset + 3, footprint.modelPlacement.offset);
+                                std::copy(named.rotate, named.rotate + 3, footprint.modelPlacement.rotate);
+                                std::copy(named.scale, named.scale + 3, footprint.modelPlacement.scale);
+                            }
                             withModel += footprint.model ? 1 : 0;
                         }
                         imported.push_back(footprint.name);
@@ -1315,7 +1339,10 @@ struct Server::Impl {
                         footprint.graphics.push_back(g);
                     }
                 }
-                if (args.contains("model")) footprint.model = stepModel(text(args, "model"), args);
+                if (args.contains("model")) {
+                    footprint.model = stepModel(text(args, "model"), args);
+                    footprint.modelPlacement = footprint.model ? placementIn(args) : ModelPlacement{};
+                }
                 if (args.contains("fields") && args["fields"].is_object()) {
                     for (const auto& [key, content] : args["fields"].items()) {
                         if (content.is_string() && !content.get<std::string>().empty()) footprint.fields[key] = content.get<std::string>();
@@ -1499,6 +1526,7 @@ struct Server::Impl {
                 if (args.contains("model")) {
                     footprint.model = stepModel(text(args, "model"), args);
                     footprint.modelName.clear();
+                    footprint.modelPlacement = footprint.model ? placementIn(args) : ModelPlacement{};
                 }
                 const bool unlocking = args.contains("locked") && !args["locked"].get<bool>();
                 if (footprint.locked && !unlocking &&

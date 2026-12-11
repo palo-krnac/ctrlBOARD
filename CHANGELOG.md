@@ -4,6 +4,15 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ## Nevydané
 
+### Knižnica: umiestnenie 3D modelu ako v KiCade
+
+- V editore knižnice pribudlo **Umiestnenie modelu**: posun (mm), natočenie (°) a mierka, každé v osiach X, Y, Z –
+  rovnaké čísla a rovnaké poradie ako v KiCade (mierka, otočenie okolo X, Y, Z, posun). Zmena sa hneď ukáže
+  v 3D náhľade a pohľad, z ktorého sa na súčiastku pozeráš, pri tom ostáva.
+- Čísla sa ukladajú so súčiastkou (`model_placement` v súbore knižnice aj dosky) a po otvorení sú späť v poliach.
+  Import puzdier z KiCadu si ich zapamätá tiež, takže ich v editore vidíš a vieš doladiť. MCP ich vracia v údajoch
+  o puzdre (`model.placement`).
+
 ### Knižnica: 3D model sa dá otáčať
 
 - V náhľade súčiastky (editor knižnice, výber súčiastky) sa 3D obrázok **otáča ťahaním ľavým tlačidlom**,

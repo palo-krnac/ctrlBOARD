@@ -54,6 +54,65 @@ std::string oneTriangleStl() {
 
 }  // namespace
 
+TEST_CASE("A model is put on its footprint by offset, rotation and scale, and the numbers are kept", "[3d]") {
+    // A slab 4 x 2 x 1 mm lying along X with a corner at the origin.
+    Mesh3 slab;
+    const float c[8][3] = {{0, 0, 0}, {4, 0, 0}, {4, 2, 0}, {0, 2, 0}, {0, 0, 1}, {4, 0, 1}, {4, 2, 1}, {0, 2, 1}};
+    const int faces[12][3] = {{0, 1, 2}, {0, 2, 3}, {4, 5, 6}, {4, 6, 7}, {0, 1, 5}, {0, 5, 4}, {1, 2, 6}, {1, 6, 5}, {2, 3, 7}, {2, 7, 6}, {3, 0, 4}, {3, 4, 7}};
+    for (const auto& face : faces) {
+        for (int corner : face) slab.vertices.insert(slab.vertices.end(), {c[corner][0], c[corner][1], c[corner][2]});
+    }
+    slab.source = "slab.step";
+    const auto model = finishMesh(std::move(slab));
+
+    ModelPlacement placement;
+    CHECK(placement.identity());
+    CHECK(placedMesh(*model, placement)->vertices == model->vertices);
+
+    // Moved: every point by the offset.
+    placement.offset[0] = 1.5, placement.offset[2] = 0.2;
+    auto placed = placedMesh(*model, placement);
+    CHECK(placed->min[0] == Approx(1.5));
+    CHECK(placed->max[0] == Approx(5.5));
+    CHECK(placed->min[2] == Approx(0.2));
+    CHECK(placed->source == "slab.step");
+    CHECK(placed->colours == model->colours);
+
+    // Turned a quarter around Z: what lay along X lies along Y, as in KiCad +X goes to -Y.
+    placement = {};
+    placement.rotate[2] = 90;
+    placed = placedMesh(*model, placement);
+    CHECK(placed->max[0] - placed->min[0] == Approx(2).margin(1e-5));
+    CHECK(placed->max[1] - placed->min[1] == Approx(4).margin(1e-5));
+    CHECK(placed->min[1] == Approx(-4).margin(1e-5));
+    CHECK(placed->max[2] == Approx(1).margin(1e-5));
+    // Turned around X it stands on its long edge: 2 mm tall.
+    placement = {};
+    placement.rotate[0] = -90;
+    placed = placedMesh(*model, placement);
+    CHECK(placed->max[2] - placed->min[2] == Approx(2).margin(1e-5));
+
+    // Scaled, turned and moved at once, and back again: the model as it was.
+    placement.scale[0] = 2, placement.scale[1] = 0.5, placement.scale[2] = 3;
+    placement.rotate[0] = 30, placement.rotate[1] = -45, placement.rotate[2] = 110;
+    placement.offset[0] = -3, placement.offset[1] = 7, placement.offset[2] = 0.4;
+    CHECK(!placement.identity());
+    placed = placedMesh(*model, placement);
+    const auto back = unplacedMesh(*placed, placement);
+    REQUIRE(back->vertices.size() == model->vertices.size());
+    for (std::size_t i = 0; i < back->vertices.size(); ++i) {
+        CHECK(back->vertices[i] == Approx(model->vertices[i]).margin(1e-4));
+    }
+
+    // The numbers go into the board file with the footprint and come back.
+    Board board = smallBoard();
+    board.footprints[0].modelPlacement = placement;
+    const Board read = ctrlboard::io::readBoard(ctrlboard::io::writeBoard(board));
+    CHECK(read.footprints[0].modelPlacement == placement);
+    CHECK(read.footprints[1].modelPlacement.identity());
+    CHECK(ctrlboard::io::writeBoard(smallBoard()).find("model_placement") == std::string::npos);   // nothing is written for none
+}
+
 TEST_CASE("A component is its 3D model, standing on its side of the board", "[3d]") {
     Board board = smallBoard();
     Box3 box;
