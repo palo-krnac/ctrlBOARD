@@ -49,6 +49,8 @@
 #include <QFontComboBox>
 #include <QTableWidget>
 #include <QTimer>
+#include <QPointer>
+#include <QGuiApplication>
 #include <QScrollArea>
 #include <QUrl>
 #include <QFormLayout>
@@ -164,6 +166,7 @@ MainWindow::MainWindow() {
     setCentralWidget(m_tabs);
     buildActions();
     buildPanels();
+    qApp->installEventFilter(this);   // every dialog is kept on the screen when it opens
     // Once the window is up: the sizes of the panels, unless those of the last time were put back.
     QTimer::singleShot(0, this, [this] {
         if (!m_panelsRestored) defaultPanelSizes();
@@ -477,8 +480,9 @@ void MainWindow::buildActions() {
     QToolBar* bar = addToolBar(tr("Main"));
     bar->setObjectName(QStringLiteral("mainBar"));
     bar->setMovable(false);
-    bar->setIconSize(QSize(22, 22));
-    bar->setToolButtonStyle(Qt::ToolButtonTextUnderIcon);
+    // A low bar of icons alone; the name of each is in its tooltip, so the drawing keeps the room.
+    bar->setIconSize(QSize(18, 18));
+    bar->setToolButtonStyle(Qt::ToolButtonIconOnly);
 
     QMenu* file = menuBar()->addMenu(tr("File"));
     add(file, bar, "file-plus", QT_TR_NOOP("New"), QKeySequence::New, [this] { newBoard(); });
@@ -1674,7 +1678,9 @@ void MainWindow::buildPanels() {
         auto* panel = new QDockWidget(title, this);
         panel->setObjectName(title);
         panel->setWidget(widget);
-        panel->setFeatures(QDockWidget::DockWidgetMovable | QDockWidget::DockWidgetFloatable);
+        // The panels stay where they are: a press on a title must not tear a panel out of its column.
+        // Their sizes are changed by the edges between them.
+        panel->setFeatures(QDockWidget::NoDockWidgetFeatures);
         addDockWidget(area, panel);
         return panel;
     };
@@ -3489,7 +3495,32 @@ void MainWindow::open3dWindow() {
     m_view3dWindow->activateWindow();
 }
 
+// A window of the program is never larger than the screen it opens on, and never off it.
+void MainWindow::keepOnScreen(QWidget* window) {
+    const QScreen* screen = window->screen() ? window->screen() : QGuiApplication::primaryScreen();
+    if (!screen) return;
+    const QRect room = screen->availableGeometry();
+    const QSize most = room.size() - QSize(16, 48);   // the frame and the title of the window
+    if (window->width() > most.width() || window->height() > most.height()) {
+        window->resize(window->size().boundedTo(most));
+    }
+    QPointer<QWidget> shown = window;
+    QTimer::singleShot(0, window, [shown, room] {
+        if (!shown) return;
+        QRect frame = shown->frameGeometry();
+        if (room.contains(frame)) return;
+        const int x = std::clamp(frame.x(), room.left(), std::max(room.left(), room.right() - frame.width() + 1));
+        const int y = std::clamp(frame.y(), room.top(), std::max(room.top(), room.bottom() - frame.height() + 1));
+        shown->move(x, y);
+    });
+}
+
 bool MainWindow::eventFilter(QObject* watched, QEvent* event) {
+    if (event->type() == QEvent::Show) {
+        if (auto* dialog = qobject_cast<QDialog*>(watched); dialog && dialog->isWindow()) {
+            keepOnScreen(dialog);
+        }
+    }
     if (event->type() == QEvent::Close && (watched == m_boardPage || watched == m_schematicPage || watched == m_library)) {
         event->ignore();
         attachPage(static_cast<QWidget*>(watched));

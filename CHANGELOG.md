@@ -4,6 +4,22 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ## Nevydané
 
+### Oprava ovládania okna (11. 12. 2026)
+
+- **Okno sa zmestí na obrazovku notebooku.** Editor knižnice si vynucoval okno najmenej 1728 × 1009 bodov; na
+  menšej obrazovke tak okno presahovalo a okraje panelov sa nedali ťahať (stredu nebolo z čoho ubrať). Polia
+  súčiastky v editore knižnice sú teraz v rámiku s posuvníkom, najmenšie okno je 956 × 446.
+- **Editor knižnice:** obrázky značky, puzdra a 3D modelu sú hore, tlačidlo „Uložiť do mojej knižnice“ dole,
+  oboje stále na očiach; tlačidlá kresby sú po štyroch v rade.
+- **Okraje panelov** sú viditeľné, 5 bodov široké a pri prejdení myšou sa rozsvietia – aj deliace čiary
+  v editore knižnice (boli široké 1 bod). Panely sa už nedajú vytrhnúť zo stĺpca ťahom za nadpis.
+- **Schéma:** prázdny list ukazuje papier, rámik a rohovú pečiatku hneď po založení projektu.
+- **Horná lišta** je nízka: len ikony (18 bodov), názov príkazu je v bubline pod myšou.
+- **Každé okno programu sa otvorí najviac také veľké ako obrazovka a celé na nej** (napr. výber súčiastky
+  žiadal výšku 780 bodov) – spoločná poistka pre všetky dialógy.
+- **Nastavenie dosky** si pýtalo okno široké 1425 bodov a **List a rámik** 1629 × 703; obe majú posuvník a zmestia sa na notebook.
+  Test stráži, aby žiadne z okien (nastavenie dosky, prehliadač Gerberov, list a rámik) nepýtalo viac než obrazovka notebooku.
+
 ### Okno programu
 
 - **Panely sa dajú ťahať na ľubovoľnú veľkosť.** Vlastnosti sú v rámiku s posuvníkom, takže neblokujú

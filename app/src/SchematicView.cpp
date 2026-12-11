@@ -1595,11 +1595,14 @@ void SchematicView::paintEvent(QPaintEvent*) {
     painter.fillRect(rect(), Appearance::colour(Appearance::style().paper));
     painter.setRenderHint(QPainter::Antialiasing);
 
-    if (m_renderer.isValid() && !schematic.empty()) {
+    // An empty sheet is drawn too: its paper, frame and title block are there from the start.
+    const bool framed = !schematic.sheet.paper.empty();
+    if (m_renderer.isValid() && (framed || !schematic.empty())) {
         const QPointF corner = toScreen({static_cast<Coord>(m_frame.minX), static_cast<Coord>(m_frame.maxY)});
         m_renderer.render(&painter, QRectF(corner, QSizeF((m_frame.maxX - m_frame.minX) / 1e6 * m_scale,
                                                          (m_frame.maxY - m_frame.minY) / 1e6 * m_scale)));
-    } else if (m_tool == Tool::Select) {
+    }
+    if (schematic.empty() && m_tool == Tool::Select) {
         painter.setPen(QColor(0x88, 0x88, 0x88));
         painter.drawText(rect(), Qt::AlignCenter, tr("The schematic is empty. A places a part, W draws a wire, L names a net."));
     }

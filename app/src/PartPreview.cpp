@@ -13,7 +13,7 @@ using namespace ctrlboard;
 PartPreview::PartPreview(QWidget* parent) : QWidget(parent) {
     m_symbol = new QSvgRenderer(this);
     m_footprint = new QSvgRenderer(this);
-    setMinimumHeight(200);
+    setMinimumHeight(150);
 }
 
 void PartPreview::show(const core::SymbolDef* symbol, const core::Footprint* footprint, std::shared_ptr<const core::Mesh3> model) {
