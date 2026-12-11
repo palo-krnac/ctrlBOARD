@@ -1378,7 +1378,7 @@ void BoardView::routeClick(Point cursor) {
     }
     for (std::size_t i = 1; i < path.size(); ++i) {
         if (!(path[i - 1] == path[i])) {
-            board.tracks.push_back({m_routeNet, m_activeLayer, path[i - 1], path[i], board.trackWidthOf(m_routeNet)});
+            board.tracks.push_back({m_routeNet, m_activeLayer, path[i - 1], path[i], board.trackWidthOn(m_routeNet, m_activeLayer)});
         }
     }
     m_routeLast = end;
@@ -1848,7 +1848,7 @@ void BoardView::paintEvent(QPaintEvent*) {
         if (blocked) {
             colour = QColor(0xe5, 0x48, 0x4d, 200);  // no way within the rules
         }
-        QPen pen(colour, toMm(board.trackWidthOf(m_routeNet)), Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin);
+        QPen pen(colour, toMm(board.trackWidthOn(m_routeNet, m_activeLayer)), Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin);
         painter.setPen(pen);
         QPolygonF line;
         for (Point p : path) line << mm(p);

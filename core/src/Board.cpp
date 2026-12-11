@@ -477,6 +477,16 @@ int Board::findDimension(const std::string& dimensionName) const {
     return -1;
 }
 
+Coord Board::trackWidthOn(int net, int layer) const {
+    if (net > 0 && net < static_cast<int>(nets.size()) && nets[net].trackWidth > 0) return nets[net].trackWidth;
+    const NetClass* netClass = classOf(net);
+    if (netClass && netClass->trackWidth <= 0 && netClass->impedance > 0) {
+        const Coord fits = widthForImpedance(*this, layer, netClass->impedance);
+        if (fits > 0) return fits;
+    }
+    return trackWidthOf(net);
+}
+
 Coord Board::trackWidthOf(int net) const {
     if (net > 0 && net < static_cast<int>(nets.size()) && nets[net].trackWidth > 0) {
         return nets[net].trackWidth;

@@ -395,6 +395,10 @@ public:
     int findDimension(const std::string& dimensionName) const;
 
     Coord trackWidthOf(int net) const;
+    // The width of a new track of the net on a copper layer: as trackWidthOf, but a net whose class
+    // asks for an impedance and gives no width gets the width that has that impedance on the layer
+    // (widthForImpedance), when the build of the board has one.
+    Coord trackWidthOn(int net, int layer) const;
     // The class of a net, or nullptr when it is in none.
     const NetClass* classOf(int net) const;
     // The gap copper of this net keeps from other copper; between two nets the larger one counts.
