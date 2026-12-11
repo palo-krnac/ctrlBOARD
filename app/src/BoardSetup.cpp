@@ -16,6 +16,7 @@
 #include <QPushButton>
 #include <QRegularExpression>
 #include <QSignalBlocker>
+#include <QScrollArea>
 #include <QTabWidget>
 #include <QTableWidget>
 #include <QVBoxLayout>
@@ -41,11 +42,19 @@ Coord lengthIn(const QTableWidget* table, int row, int column) {
 BoardSetup::BoardSetup(const Board& board, QWidget* parent)
     : QDialog(parent), m_before(board.rules), m_stackBefore(board.stackup), m_copperLayers(board.copperLayers), m_thickness(board.thickness) {
     setWindowTitle(tr("Board Setup"));
-    resize(760, 560);
+    resize(980, 600);
     const Rules& rules = board.rules;
     auto* outer = new QVBoxLayout(this);
     auto* tabs = new QTabWidget(this);
     outer->addWidget(tabs, 1);
+    // Every page scrolls, so the window fits a small screen however much a page holds.
+    const auto scrolled = [tabs](QWidget* page) {
+        auto* scroll = new QScrollArea(tabs);
+        scroll->setWidget(page);
+        scroll->setWidgetResizable(true);
+        scroll->setFrameShape(QFrame::NoFrame);
+        return scroll;
+    };
 
     // ---- rules ------------------------------------------------------------------
     auto* rulesPage = new QWidget(tabs);
@@ -130,7 +139,7 @@ BoardSetup::BoardSetup(const Board& board, QWidget* parent)
     viasCovered->setObjectName(QStringLiteral("vias_covered"));
     viasCovered->setChecked(rules.viasCovered);
     maker->addRow(viasCovered);
-    tabs->addTab(rulesPage, tr("Rules"));
+    tabs->addTab(scrolled(rulesPage), tr("Rules"));
 
     // ---- net classes ------------------------------------------------------------
     auto* classesPage = new QWidget(tabs);
@@ -186,7 +195,7 @@ BoardSetup::BoardSetup(const Board& board, QWidget* parent)
             m_classes->removeRow(m_classes->currentRow());
         }
     });
-    tabs->addTab(classesPage, tr("Net Classes"));
+    tabs->addTab(scrolled(classesPage), tr("Net Classes"));
 
     // ---- what the check reports ---------------------------------------------------
     auto* checksPage = new QWidget(tabs);
@@ -211,7 +220,7 @@ BoardSetup::BoardSetup(const Board& board, QWidget* parent)
         m_checks->setCellWidget(at, 1, weight);
     }
     checksLayout->addWidget(m_checks);
-    tabs->addTab(checksPage, tr("Rule Check"));
+    tabs->addTab(scrolled(checksPage), tr("Rule Check"));
 
     // What each copper layer is for when tracks are routed by themselves.
     auto* layersPage = new QWidget(this);
@@ -252,7 +261,7 @@ BoardSetup::BoardSetup(const Board& board, QWidget* parent)
     stackRow->addWidget(total, 1);
     stackRow->addWidget(usual);
     layersForm->addRow(stackRow);
-    tabs->addTab(layersPage, tr("Layers"));
+    tabs->addTab(scrolled(layersPage), tr("Layers"));
 
     auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, this);
     outer->addWidget(buttons);
