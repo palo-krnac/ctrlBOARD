@@ -967,5 +967,7 @@
  "Right-angled": "Proste",
  "Cut at 45°": "Ścięte pod 45°",
  "Rounded": "Zaokrąglone",
- "Corners of the meander": "Narożniki meandra"
+ "Corners of the meander": "Narożniki meandra",
+ "Differential pair: click a pad or a track end of one of its two nets, then each corner of the way; both tracks are laid side by side. A click on a pad of the pair ends, Backspace takes a corner back, Esc ends. V places a via for each of the two tracks and goes on on the other side.": "Para różnicowa: kliknij pole lub koniec ścieżki jednej z jej dwóch sieci, potem każdy narożnik trasy; obie ścieżki są układane obok siebie. Kliknięcie pola pary kończy, Backspace cofa narożnik, Esc kończy. V stawia przelotkę dla każdej z dwóch ścieżek i prowadzi dalej po drugiej stronie.",
+ "Lay a piece of the pair first: the two vias go at its end.": "Najpierw ułóż odcinek pary: dwie przelotki staną na jego końcu."
 }

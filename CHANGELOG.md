@@ -4,6 +4,8 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ## Nevydané
 
+- Diferenciálne páry (R-04): kláves V pri vedení páru položí prekov pre každý z dvoch spojov – stoja na konci
+  úseku, každý na svojej strane a tak ďaleko od seba, ako žiadajú pravidlá – a pár pokračuje na druhej strane dosky.
 - Dorovnanie dĺžok (R-05): meander môže mať zaoblené rohy – štvrťkruh v každom rohu, položený ako šesť krátkych
   úsekov. V oknách Dorovnať dĺžku a Zrovnať dĺžky sietí je voľba rohov (pravé, zrezané pod 45°, zaoblené), cez MCP
   `corners: "round"` v `track_tune_length` a `nets_match_length`.

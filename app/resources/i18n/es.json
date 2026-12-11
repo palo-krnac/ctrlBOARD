@@ -967,5 +967,7 @@
  "Right-angled": "Rectas",
  "Cut at 45°": "Cortadas a 45°",
  "Rounded": "Redondas",
- "Corners of the meander": "Esquinas del meandro"
+ "Corners of the meander": "Esquinas del meandro",
+ "Differential pair: click a pad or a track end of one of its two nets, then each corner of the way; both tracks are laid side by side. A click on a pad of the pair ends, Backspace takes a corner back, Esc ends. V places a via for each of the two tracks and goes on on the other side.": "Par diferencial: haga clic en un pad o en el extremo de una pista de una de sus dos redes y luego en cada esquina del recorrido; las dos pistas se tienden una junto a la otra. Un clic en un pad del par termina, Retroceso deshace una esquina, Esc termina. V coloca una vía para cada una de las dos pistas y sigue por la otra cara.",
+ "Lay a piece of the pair first: the two vias go at its end.": "Tienda primero un tramo del par: las dos vías van en su extremo."
 }

@@ -967,5 +967,7 @@
  "Right-angled": "Retti",
  "Cut at 45°": "Tagliati a 45°",
  "Rounded": "Arrotondati",
- "Corners of the meander": "Angoli del meandro"
+ "Corners of the meander": "Angoli del meandro",
+ "Differential pair: click a pad or a track end of one of its two nets, then each corner of the way; both tracks are laid side by side. A click on a pad of the pair ends, Backspace takes a corner back, Esc ends. V places a via for each of the two tracks and goes on on the other side.": "Coppia differenziale: fare clic su una piazzola o sull'estremità di una pista di una delle sue due net, poi su ogni angolo del percorso; le due piste vengono posate fianco a fianco. Un clic su una piazzola della coppia termina, Backspace annulla un angolo, Esc termina. V posa un via per ciascuna delle due piste e prosegue sull'altro lato.",
+ "Lay a piece of the pair first: the two vias go at its end.": "Posare prima un tratto della coppia: i due via vanno alla sua estremità."
 }
