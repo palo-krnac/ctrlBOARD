@@ -1730,10 +1730,18 @@ struct Server::Impl {
                     }
                     path.push_back({fromMm(p[0].get<double>()), fromMm(p[1].get<double>())});
                 }
+                // Without a width of its own a track is as wide as the net is on the layer, and inside an area
+                // with a track width of its own as wide as that.
+                const std::size_t before = board.tracks.size();
                 for (std::size_t i = 1; i < path.size(); ++i) {
-                    board.tracks.push_back({net, layer, path[i - 1], path[i], width, false, args.value("locked", false)});
+                    if (args.contains("width")) {
+                        board.tracks.push_back({net, layer, path[i - 1], path[i], width, false, args.value("locked", false)});
+                    } else {
+                        layTrack(board, net, layer, path[i - 1], path[i]);
+                    }
                 }
-                return json{{"tracks_added", path.size() - 1}};
+                for (std::size_t i = before; i < board.tracks.size(); ++i) board.tracks[i].locked = args.value("locked", false);
+                return json{{"tracks_added", board.tracks.size() - before}};
             }});
 
         add("net_lengths", {"How long the tracks of each net are, and the differential pairs found by the names of the nets "
@@ -2185,13 +2193,15 @@ struct Server::Impl {
 
         add("rule_area_add", {"An area of the board with rules of its own, for example the tight room under a fine-pitch part: "
                               "inside it the rule check and the router for hand-drawn tracks take its clearance and its narrowest "
-                              "track. The autorouter and poured copper keep the rules of the board, so make the area tighter, not wider.",
+                              "track. Poured copper and the routers keep a wider clearance of the area, and use a tighter one for copper "
+                              "that lies wholly inside it with the room of the usual clearance around it.",
             {{"name", str("Name of the area")},
              {"outline", {{"type", "array"}, {"description", "Corners [[x, y], ...] in mm, at least three"}}},
              {"x", num("Or a rectangle: X of its lower left corner")}, {"y", num("Y of it")}, {"width", num("Its width")}, {"height", num("Its height")},
              {"layer", str("Copper layer, or all (default)")},
              {"clearance", num("Clearance inside the area in mm; leave out to keep the board's")},
-             {"min_track_width", num("Narrowest track inside the area in mm; leave out to keep the board's")}},
+             {"min_track_width", num("Narrowest track inside the area in mm; leave out to keep the board's")},
+             {"track_width", num("Width new tracks get inside the area in mm (track_add without a width, tracks drawn by hand): a track is parted at the edge of the area. Leave out to keep the width of the net.")}},
             {}, true, [this](const json& args) {
                 RuleArea area;
                 area.name = text(args, "name", "");
@@ -2208,7 +2218,8 @@ struct Server::Impl {
                 if (area.outline.size() < 3) throw ToolError("Give 'outline' with at least three corners, or x, y, width and height");
                 if (args.contains("clearance")) area.clearance = length(args, "clearance");
                 if (args.contains("min_track_width")) area.minTrackWidth = length(args, "min_track_width");
-                if (area.clearance <= 0 && area.minTrackWidth <= 0) throw ToolError("Give the area a clearance or a narrowest track of its own");
+                if (args.contains("track_width")) area.trackWidth = length(args, "track_width");
+                if (area.clearance <= 0 && area.minTrackWidth <= 0 && area.trackWidth <= 0) throw ToolError("Give the area a clearance, a narrowest track or a track width of its own");
                 board.ruleAreas.push_back(area);
                 return json{{"index", board.ruleAreas.size() - 1}, {"rule_areas", board.ruleAreas.size()}};
             }});

@@ -1041,5 +1041,6 @@
  "Differential pair: click a pad or a track end of one of its two nets, then each corner of the way; both tracks are laid side by side. A click on a pad of the pair ends, Backspace takes a corner back, Esc ends. V places a via for each of the two tracks and goes on on the other side.": "Diferenciálny pár: klikni na vývod alebo koniec cesty jednej z jeho dvoch sietí, potom na každý roh trasy; obe cesty sa kladú vedľa seba. Kliknutie na vývod páru ukončí, Backspace vráti roh, Esc ukončí. V vloží prekov pre každú z dvoch ciest a pokračuje na druhej strane.",
  "Lay a piece of the pair first: the two vias go at its end.": "Najprv polož kus páru: dva prekovy prídu na jeho koniec.",
  "Pair impedance (Ω)": "Impedancia páru (Ω)",
- "The differential impedance the pairs of the class should have. The pair tool lays the two tracks with the gap that gives it, and the rule check compares the gap.": "Diferenciálna impedancia, ktorú majú mať páry triedy. Nástroj na pár položí obe cesty s medzerou, ktorá ju dáva, a kontrola pravidiel medzeru porovná."
+ "The differential impedance the pairs of the class should have. The pair tool lays the two tracks with the gap that gives it, and the rule check compares the gap.": "Diferenciálna impedancia, ktorú majú mať páry triedy. Nástroj na pár položí obe cesty s medzerou, ktorá ju dáva, a kontrola pravidiel medzeru porovná.",
+ "Width of new tracks": "Šírka nových ciest"
 }

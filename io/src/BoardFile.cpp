@@ -973,6 +973,7 @@ std::string writeBoard(const Board& board) {
             json entry = {{"name", area.name}, {"layer", area.layer < 0 ? std::string("all") : board.layerName(area.layer)},
                           {"clearance", area.clearance}, {"min_track_width", area.minTrackWidth}, {"outline", json::array()}};
             for (Point p : area.outline) entry["outline"].push_back(point(p));
+            if (area.trackWidth > 0) entry["track_width"] = area.trackWidth;
             j["rule_areas"].push_back(entry);
         }
     }
@@ -1233,6 +1234,7 @@ Board readBoard(const std::string& text) {
             }
             area.clearance = entry.value("clearance", Coord{0});
             area.minTrackWidth = entry.value("min_track_width", Coord{0});
+            area.trackWidth = entry.value("track_width", json(0)).is_number_integer() ? std::max<Coord>(0, entry.value("track_width", Coord{0})) : 0;
             for (const json& p : entry.value("outline", json::array())) area.outline.push_back(toPoint(p));
             if (area.outline.size() >= 3) board.ruleAreas.push_back(area);
         }

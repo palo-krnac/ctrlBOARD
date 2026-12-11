@@ -971,5 +971,6 @@
  "Differential pair: click a pad or a track end of one of its two nets, then each corner of the way; both tracks are laid side by side. A click on a pad of the pair ends, Backspace takes a corner back, Esc ends. V places a via for each of the two tracks and goes on on the other side.": "Paire différentielle : cliquez sur une pastille ou l'extrémité d'une piste de l'un de ses deux nets, puis sur chaque coin du trajet ; les deux pistes sont posées côte à côte. Un clic sur une pastille de la paire termine, Retour arrière annule un coin, Échap termine. V pose un via pour chacune des deux pistes et continue sur l'autre face.",
  "Lay a piece of the pair first: the two vias go at its end.": "Posez d'abord un tronçon de la paire : les deux vias vont à son extrémité.",
  "Pair impedance (Ω)": "Impédance de paire (Ω)",
- "The differential impedance the pairs of the class should have. The pair tool lays the two tracks with the gap that gives it, and the rule check compares the gap.": "L'impédance différentielle que doivent avoir les paires de la classe. L'outil de paire pose les deux pistes avec l'écart qui la donne, et le contrôle des règles compare l'écart."
+ "The differential impedance the pairs of the class should have. The pair tool lays the two tracks with the gap that gives it, and the rule check compares the gap.": "L'impédance différentielle que doivent avoir les paires de la classe. L'outil de paire pose les deux pistes avec l'écart qui la donne, et le contrôle des règles compare l'écart.",
+ "Width of new tracks": "Largeur des nouvelles pistes"
 }

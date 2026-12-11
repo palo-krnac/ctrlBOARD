@@ -971,5 +971,6 @@
  "Differential pair: click a pad or a track end of one of its two nets, then each corner of the way; both tracks are laid side by side. A click on a pad of the pair ends, Backspace takes a corner back, Esc ends. V places a via for each of the two tracks and goes on on the other side.": "Диференційна пара: клацніть майданчик або кінець доріжки одного з двох її кіл, потім кожен кут шляху; обидві доріжки кладуться поруч. Клацання на майданчику пари завершує, Backspace повертає кут, Esc завершує. V ставить перехідний отвір для кожної з двох доріжок і продовжує на іншому боці.",
  "Lay a piece of the pair first: the two vias go at its end.": "Спочатку прокладіть відрізок пари: два перехідні отвори стануть на його кінці.",
  "Pair impedance (Ω)": "Імпеданс пари (Ом)",
- "The differential impedance the pairs of the class should have. The pair tool lays the two tracks with the gap that gives it, and the rule check compares the gap.": "Диференційний імпеданс, який повинні мати пари класу. Інструмент пари кладе дві доріжки з проміжком, що його дає, а перевірка правил порівнює проміжок."
+ "The differential impedance the pairs of the class should have. The pair tool lays the two tracks with the gap that gives it, and the rule check compares the gap.": "Диференційний імпеданс, який повинні мати пари класу. Інструмент пари кладе дві доріжки з проміжком, що його дає, а перевірка правил порівнює проміжок.",
+ "Width of new tracks": "Ширина нових доріжок"
 }

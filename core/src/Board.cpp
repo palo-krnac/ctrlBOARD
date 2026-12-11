@@ -814,6 +814,64 @@ TrackSurround trackSurround(const Board& board, int copperLayer) {
     return around;
 }
 
+int layTrack(Board& board, int net, int layer, Point a, Point b, Coord width) {
+    if (a == b) return 0;
+    const Coord usual = width > 0 ? width : board.trackWidthOn(net, layer);
+    const auto counts = [&](const RuleArea& area) {
+        return width <= 0 && area.trackWidth > 0 && area.outline.size() >= 3 && (area.layer < 0 || area.layer == layer);
+    };
+    // Where the track crosses the edge of such an area: as parts of its length.
+    const double dx = static_cast<double>(b.x - a.x), dy = static_cast<double>(b.y - a.y);
+    std::vector<double> cuts{0.0, 1.0};
+    for (const RuleArea& area : board.ruleAreas) {
+        if (!counts(area)) continue;
+        for (std::size_t i = 0; i < area.outline.size(); ++i) {
+            const Point p = area.outline[i], q = area.outline[(i + 1) % area.outline.size()];
+            const double ex = static_cast<double>(q.x - p.x), ey = static_cast<double>(q.y - p.y);
+            const double cross = dx * ey - dy * ex;
+            if (cross == 0) continue;  // along the edge: no crossing
+            const double px = static_cast<double>(p.x - a.x), py = static_cast<double>(p.y - a.y);
+            const double t = (px * ey - py * ex) / cross, u = (px * dy - py * dx) / cross;
+            if (t > 0 && t < 1 && u >= 0 && u <= 1) cuts.push_back(t);
+        }
+    }
+    std::sort(cuts.begin(), cuts.end());
+    const auto at = [&](double t) {
+        if (t <= 0) return a;
+        if (t >= 1) return b;
+        return Point{a.x + static_cast<Coord>(std::llround(dx * t)), a.y + static_cast<Coord>(std::llround(dy * t))};
+    };
+    const auto widthAt = [&](double t) {
+        const Vec2 middle{static_cast<double>(a.x) + dx * t, static_cast<double>(a.y) + dy * t};
+        for (const RuleArea& area : board.ruleAreas) {
+            if (counts(area) && insidePolygon(middle, area.outline)) return area.trackWidth;
+        }
+        return usual;
+    };
+    // Pieces of one width that follow each other stay one track.
+    int added = 0;
+    Point from = a;
+    Coord wide = 0;
+    for (std::size_t i = 1; i < cuts.size(); ++i) {
+        if (cuts[i] - cuts[i - 1] <= 0) continue;
+        const Coord here = widthAt((cuts[i - 1] + cuts[i]) / 2);
+        if (wide != 0 && here != wide) {
+            const Point split = at(cuts[i - 1]);
+            if (!(from == split)) {
+                board.tracks.push_back({net, layer, from, split, wide});
+                ++added;
+            }
+            from = split;
+        }
+        wide = here;
+    }
+    if (!(from == b)) {
+        board.tracks.push_back({net, layer, from, b, wide != 0 ? wide : usual});
+        ++added;
+    }
+    return added;
+}
+
 double trackImpedance(const Board& board, int copperLayer, Coord width) {
     const TrackSurround around = trackSurround(board, copperLayer);
     if (around.height <= 0 || width <= 0) return 0;

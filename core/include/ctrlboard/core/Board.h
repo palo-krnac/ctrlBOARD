@@ -224,6 +224,7 @@ struct RuleArea {
     std::vector<Point> outline;  // closed polygon, at least three corners
     Coord clearance = 0;
     Coord minTrackWidth = 0;
+    Coord trackWidth = 0;        // the width new tracks are drawn with inside the area; 0 = as elsewhere
     bool operator==(const RuleArea&) const = default;
 };
 
@@ -535,6 +536,11 @@ struct TrackSurround {
     double epsilon = 0;
 };
 TrackSurround trackSurround(const Board& board, int copperLayer);
+// Lays a straight track of a net from `a` to `b` on a layer, as wide as new tracks of the net are
+// there (trackWidthOn) - or `width` when given. Where it runs through an area that has a track
+// width of its own, the piece inside is that wide: the track is parted at the edge of the area.
+// Returns how many tracks were added (0 when a and b are one point).
+int layTrack(Board& board, int net, int layer, Point a, Point b, Coord width = 0);
 // The impedance in ohms of a track of this width on a copper layer, from the build of the board:
 // a microstrip on an outer layer, a stripline on an inner one. 0 when it cannot be told (a board
 // of one layer, no such layer). An estimate by the usual formulas, as in the calculator.
