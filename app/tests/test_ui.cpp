@@ -3330,17 +3330,26 @@ private slots:
             QCOMPARE(setup.stackup(), board.stackup);
             QCOMPARE(setup.rules(), board.rules);
         }
+        // The calculators start from the copper of this board: 70 um on its faces now.
+        {
+            std::vector<Board::StackLayer> heavy = board.stackup;
+            heavy.front().thickness = fromMm(0.07);
+            heavy.back().thickness = fromMm(0.07);
+            ctrlboard::core::setStackup(board, heavy);
+        }
         // The impedance calculator takes a layer of this board.
         window.findChild<QAction*>("cmd:Calculators...")->trigger();
         auto* dialog = window.findChild<QDialog*>("calculators");
         QVERIFY(dialog);
+        QCOMPARE(dialog->findChild<QDoubleSpinBox*>("copper")->value(), 70.0);
+        QCOMPARE(dialog->findChild<QDoubleSpinBox*>("zcopper")->value(), 70.0);
         auto* from = dialog->findChild<QComboBox*>("fromLayer");
         QVERIFY(from);
         QCOMPARE(from->count(), 5);
         from->setCurrentIndex(1);   // F.Cu: over the thin prepreg
         QCOMPARE(dialog->findChild<QComboBox*>("kind")->currentIndex(), 0);
         QCOMPARE(dialog->findChild<QDoubleSpinBox*>("height")->value(), 0.11);
-        QCOMPARE(dialog->findChild<QDoubleSpinBox*>("zcopper")->value(), 35.0);
+        QCOMPARE(dialog->findChild<QDoubleSpinBox*>("zcopper")->value(), 70.0);
         QCOMPARE(dialog->findChild<QDoubleSpinBox*>("er")->value(), 4.2);
         from->setCurrentIndex(2);   // In1.Cu: between the front and In2
         QCOMPARE(dialog->findChild<QComboBox*>("kind")->currentIndex(), 1);
