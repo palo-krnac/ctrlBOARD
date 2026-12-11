@@ -49,6 +49,8 @@
 #include <QFontComboBox>
 #include <QTableWidget>
 #include <QTimer>
+#include <QPointer>
+#include <QGuiApplication>
 #include <QScrollArea>
 #include <QUrl>
 #include <QFormLayout>
@@ -164,6 +166,7 @@ MainWindow::MainWindow() {
     setCentralWidget(m_tabs);
     buildActions();
     buildPanels();
+    qApp->installEventFilter(this);   // every dialog is kept on the screen when it opens
     // Once the window is up: the sizes of the panels, unless those of the last time were put back.
     QTimer::singleShot(0, this, [this] {
         if (!m_panelsRestored) defaultPanelSizes();
@@ -3492,7 +3495,32 @@ void MainWindow::open3dWindow() {
     m_view3dWindow->activateWindow();
 }
 
+// A window of the program is never larger than the screen it opens on, and never off it.
+void MainWindow::keepOnScreen(QWidget* window) {
+    const QScreen* screen = window->screen() ? window->screen() : QGuiApplication::primaryScreen();
+    if (!screen) return;
+    const QRect room = screen->availableGeometry();
+    const QSize most = room.size() - QSize(16, 48);   // the frame and the title of the window
+    if (window->width() > most.width() || window->height() > most.height()) {
+        window->resize(window->size().boundedTo(most));
+    }
+    QPointer<QWidget> shown = window;
+    QTimer::singleShot(0, window, [shown, room] {
+        if (!shown) return;
+        QRect frame = shown->frameGeometry();
+        if (room.contains(frame)) return;
+        const int x = std::clamp(frame.x(), room.left(), std::max(room.left(), room.right() - frame.width() + 1));
+        const int y = std::clamp(frame.y(), room.top(), std::max(room.top(), room.bottom() - frame.height() + 1));
+        shown->move(x, y);
+    });
+}
+
 bool MainWindow::eventFilter(QObject* watched, QEvent* event) {
+    if (event->type() == QEvent::Show) {
+        if (auto* dialog = qobject_cast<QDialog*>(watched); dialog && dialog->isWindow()) {
+            keepOnScreen(dialog);
+        }
+    }
     if (event->type() == QEvent::Close && (watched == m_boardPage || watched == m_schematicPage || watched == m_library)) {
         event->ignore();
         attachPage(static_cast<QWidget*>(watched));
