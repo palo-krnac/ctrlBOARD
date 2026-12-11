@@ -4122,6 +4122,24 @@ private slots:
         QVERIFY(preview->mapTo(&window, QPoint(0, preview->height())).y() < 680);
     }
 
+    void theWindowsOfTheProgramFitASmallScreen() {
+        // No window may ask for more than a laptop screen gives (1280 x 680 beside the task bar).
+        Board board = sample();
+        board.copperLayers = 6;
+        BoardSetup setup(board);
+        GerberViewer viewer;
+        ctrlboard::core::SheetInfo sheet;
+        sheet.paper = "A4";
+        FrameEditor frame(sheet, ctrlboard::core::builtinFrame("ctrlBOARD"), QStringLiteral("sample"));
+        const std::vector<std::pair<const char*, QWidget*>> windows = {{"board setup", &setup}, {"Gerber viewer", &viewer}, {"sheet and frame", &frame}};
+        for (const auto& [name, window] : windows) {
+            window->ensurePolished();
+            const QSize least = window->minimumSizeHint().expandedTo(window->minimumSize());
+            QVERIFY2(least.width() <= 1200 && least.height() <= 640,
+                     qPrintable(QStringLiteral("%1 asks for %2 x %3").arg(QLatin1String(name)).arg(least.width()).arg(least.height())));
+        }
+    }
+
     void anEmptySchematicShowsItsFrame() {
         // A new project: the sheet with its frame and title block is there before anything is drawn.
         MainWindow window;
