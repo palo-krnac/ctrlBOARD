@@ -30,9 +30,9 @@ struct Field {
     std::vector<std::vector<Point>> keepouts;
 };
 
-Field fieldOf(const core::Board& board, int net, int layer, double extra) {
+Field fieldOf(const core::Board& board, int net, int layer, double extra, core::Coord width = 0) {
     Field field;
-    const double half = static_cast<double>(board.trackWidthOn(net, layer)) / 2 + extra;
+    const double half = static_cast<double>(width > 0 ? width : board.trackWidthOn(net, layer)) / 2 + extra;
     for (const core::CopperItem& item : core::collectCopper(board)) {
         if (item.kind == core::CopperItem::Kind::Zone || !item.onLayer(layer)) {
             continue;
@@ -106,6 +106,40 @@ bool segmentFree(const Field& field, Vec2 a, Vec2 b) {
 
 bool trackIsClear(const core::Board& board, int net, int layer, Point a, Point b) {
     return segmentFree(fieldOf(board, net, layer, 0), core::toVec(a), core::toVec(b));
+}
+
+bool trackIsClear(const core::Board& board, int net, int layer, Point a, Point b, core::Coord width) {
+    return segmentFree(fieldOf(board, net, layer, 0, width), core::toVec(a), core::toVec(b));
+}
+
+Neck neckDown(const core::Board& board, int net, int layer, Point a, Point b, bool padAtA, bool padAtB, core::Coord reach) {
+    Neck neck;
+    const core::Coord full = board.trackWidthOn(net, layer), narrow = board.rules.minTrackWidth;
+    const double dx = static_cast<double>(b.x - a.x), dy = static_cast<double>(b.y - a.y), length = std::hypot(dx, dy);
+    if (narrow <= 0 || narrow >= full || length <= 0 || (!padAtA && !padAtB)) return neck;
+    const Field wide = fieldOf(board, net, layer, 0), thin = fieldOf(board, net, layer, 0, narrow);
+    if (segmentFree(wide, core::toVec(a), core::toVec(b))) return neck;   // nothing to narrow for
+    const double step = 100'000;   // the narrow piece grows by a tenth of a millimetre
+    const auto pointAt = [&](double along) {
+        return Point{a.x + static_cast<core::Coord>(std::llround(dx / length * along)), a.y + static_cast<core::Coord>(std::llround(dy / length * along))};
+    };
+    for (const bool atStart : {true, false}) {
+        if (atStart ? !padAtA : !padAtB) continue;
+        for (double piece = step; piece <= std::min(static_cast<double>(reach), length - step); piece += step) {
+            const Point split = pointAt(atStart ? piece : length - piece);
+            const Point thinFrom = atStart ? a : split, thinTo = atStart ? split : b;
+            const Point wideFrom = atStart ? split : a, wideTo = atStart ? b : split;
+            if (!segmentFree(thin, core::toVec(thinFrom), core::toVec(thinTo))) break;   // not even the narrow one gets further
+            if (segmentFree(wide, core::toVec(wideFrom), core::toVec(wideTo))) {
+                neck.found = true;
+                neck.atStart = atStart;
+                neck.split = split;
+                neck.width = narrow;
+                return neck;
+            }
+        }
+    }
+    return neck;
 }
 
 std::vector<Point> walkAround(const core::Board& board, int net, int layer, Point from, Point to) {

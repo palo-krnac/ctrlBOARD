@@ -4,6 +4,9 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ## Nevydané
 
+- Zúženie spoja pri plôške (R-02): pri ručnom ťahaní spoj, ktorý nemá v plnej šírke miesto medzi susednými
+  plôškami, vyjde z plôšky (alebo na ňu príde) najužším spojom z pravidiel a rozšíri sa hneď, ako sa zmestí –
+  doteraz sa taký úsek ukázal červeno ako nepriechodný.
 - Riadená impedancia (R-06): nový spoj siete, ktorej trieda žiada impedanciu a neurčuje šírku, dostane pri ručnom
   ťahaní aj cez MCP `track_add` šírku, ktorá tú impedanciu na danej vrstve dáva – po prekove na inú vrstvu sa šírka
   zmení sama. Šírka určená triedou alebo sieťou má prednosť.
