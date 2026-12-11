@@ -7,6 +7,10 @@
 
 namespace ctrlboard::route {
 
+// The corners of the bumps of a meander: square, cut at 45 degrees as tracks are usually laid, or
+// round - a quarter circle at every corner, laid as a row of short straight pieces.
+enum class Corners { Square, Cut, Round };
+
 struct TuneResult {
     bool done = false;
     double lengthMm = 0;   // of the net afterwards (or as it is, when nothing was done)
@@ -19,9 +23,8 @@ struct TuneResult {
 // `amplitude` high and stand `spacing` apart (0 = three track widths); they keep the rules
 // of the board against everything of other nets, on whichever side of the track has room.
 // The track must run straight and be long enough to hold the bumps.
-// With `cutCorners` the corners of the bumps are cut at 45 degrees, as tracks are usually laid.
 TuneResult tuneLength(core::Board& board, int track, core::Coord target, core::Coord amplitude = core::fromMm(1.5), core::Coord spacing = 0,
-                      bool cutCorners = false);
+                      Corners corners = Corners::Square);
 
 // A group of nets brought to one length: every net shorter than the longest of them (or than `target`,
 // when that is given and longer) is folded as above, on its longest straight track that has room -
@@ -39,6 +42,6 @@ struct MatchResult {
     int tuned = 0, failed = 0;
 };
 MatchResult matchLengths(core::Board& board, const std::vector<int>& nets, core::Coord tolerance = core::fromMm(0.1), core::Coord target = 0,
-                         core::Coord amplitude = core::fromMm(1.5), bool cutCorners = true);
+                         core::Coord amplitude = core::fromMm(1.5), Corners corners = Corners::Cut);
 
 }  // namespace ctrlboard::route

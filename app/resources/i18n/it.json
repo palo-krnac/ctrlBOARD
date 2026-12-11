@@ -963,5 +963,9 @@
  "Width for the impedance": "Larghezza per l'impedenza",
  "No track between 0.02 and 20 mm wide has %1 Ω here.": "Nessuna pista larga da 0,02 a 20 mm ha %1 Ω qui.",
  "%1 Ω needs a track %2 mm wide.": "%1 Ω richiedono una pista larga %2 mm.",
- "Tracks of a net do not have the impedance its class asks for": "Le piste di una net non hanno l'impedenza richiesta dalla sua classe"
+ "Tracks of a net do not have the impedance its class asks for": "Le piste di una net non hanno l'impedenza richiesta dalla sua classe",
+ "Right-angled": "Retti",
+ "Cut at 45°": "Tagliati a 45°",
+ "Rounded": "Arrotondati",
+ "Corners of the meander": "Angoli del meandro"
 }
