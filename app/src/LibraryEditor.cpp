@@ -423,7 +423,7 @@ LibraryEditor::LibraryEditor(ctrlboard::mcp::Session& session, QWidget* parent) 
     m_preview = new PartPreview(right);
     m_preview->setObjectName(QStringLiteral("partPreview"));
     m_preview->setMinimumHeight(150);
-    m_preview->setMaximumHeight(190);
+    m_preview->setMaximumHeight(240);
     // The pictures stand on top and the button that stores the part at the bottom, always in sight; what is
     // between them scrolls, so the editor fits a small screen and does not force the window to be large.
     auto* fieldsScroll = new QScrollArea(split);
