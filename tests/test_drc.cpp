@@ -1,3 +1,4 @@
+#include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
 #include <algorithm>
@@ -551,7 +552,7 @@ TEST_CASE("Parts in each other's room, silkscreen over pads and loose track ends
     REQUIRE(count(report, "dangling_track") == 1);
     board.tracks[0].b = {fromMm(9.2), fromMm(7)};
     REQUIRE(count(drc::check(board), "dangling_track") == 0);
-    REQUIRE(drc::checkTypes().size() == 30);
+    REQUIRE(drc::checkTypes().size() == 31);
 }
 
 TEST_CASE("A pad beside a hole of its own footprint is the footprint's matter") {
@@ -685,4 +686,69 @@ TEST_CASE("Blind and buried vias are checked only against what shares their laye
     setViaLayers(board, board.vias[1], 1, 3);
     REQUIRE(holes() == 1);
     REQUIRE(shorts() > 0);
+}
+
+TEST_CASE("Tracks of a class with an impedance are compared with the build of the board") {
+    Board board;
+    board.copperLayers = 4;
+    board.setRectangularOutline(fromMm(40), fromMm(20));
+    const int rf = board.addNet("RF_OUT"), other = board.addNet("LED");
+    // The usual build of four layers: 0.2 mm of prepreg under the outer layers.
+    const Coord fits = widthForImpedance(board, 0, 50);
+    REQUIRE(fits > fromMm(0.25));
+    REQUIRE(fits < fromMm(0.45));
+    REQUIRE(fits % 1'000 == 0);
+    REQUIRE(trackImpedance(board, 0, fits) == Catch::Approx(50).margin(0.3));
+    REQUIRE(trackImpedance(board, 0, fromMm(0.1)) > trackImpedance(board, 0, fromMm(0.5)));
+    // An inner layer is a stripline near one plane: narrower for the same impedance.
+    const Coord inner = widthForImpedance(board, 1, 50);
+    REQUIRE(inner > 0);
+    REQUIRE(inner < fits);
+    REQUIRE(widthForImpedance(board, 0, 500) == 0);
+    REQUIRE(widthForImpedance(board, 0, 0) == 0);
+    REQUIRE(trackImpedance(board, 9, fromMm(0.2)) == 0);
+    {
+        Board single;
+        single.copperLayers = 1;
+        REQUIRE(trackImpedance(single, 0, fromMm(0.3)) == 0);
+        REQUIRE(widthForImpedance(single, 0, 50) == 0);
+    }
+
+    board.tracks.push_back({rf, 0, {fromMm(5), fromMm(5)}, {fromMm(15), fromMm(5)}, fits});
+    board.tracks.push_back({rf, 0, {fromMm(15), fromMm(5)}, {fromMm(25), fromMm(5)}, fromMm(0.15)});   // far too narrow
+    board.tracks.push_back({rf, 0, {fromMm(25), fromMm(5)}, {fromMm(30), fromMm(5)}, fromMm(0.12)});   // and worse
+    board.tracks.push_back({other, 0, {fromMm(5), fromMm(15)}, {fromMm(15), fromMm(15)}, fromMm(0.15)});
+    const auto found = [&] {
+        std::vector<drc::Violation> hits;
+        for (const drc::Violation& violation : drc::check(board).violations) {
+            if (violation.type == "impedance") hits.push_back(violation);
+        }
+        return hits;
+    };
+    REQUIRE(found().empty());   // nothing asked, nothing checked
+    NetClass radio;
+    radio.name = "RF";
+    radio.patterns = {"RF_*"};
+    radio.impedance = 50;
+    board.rules.classes.push_back(radio);
+    REQUIRE(impedanceOf(board, rf) == 50);
+    REQUIRE(impedanceOf(board, other) == 0);
+    // One finding for the net on the layer, at the track furthest off, with the width that would fit.
+    std::vector<drc::Violation> hits = found();
+    REQUIRE(hits.size() == 1);
+    REQUIRE(hits[0].at == Point{fromMm(27.5), fromMm(5)});
+    REQUIRE(hits[0].layer == 0);
+    REQUIRE(hits[0].message.find("RF_OUT on F.Cu") != std::string::npos);
+    REQUIRE(hits[0].message.find("15") != std::string::npos);   // 15 mm of it are off
+    REQUIRE(hits[0].requiredMm == Catch::Approx(toMm(fits)));
+    REQUIRE(hits[0].severity == Severity::Warning);
+    // Within a tenth is fine.
+    board.tracks[1].width = fits + fromMm(0.02);
+    board.tracks[2].width = fits - fromMm(0.02);
+    REQUIRE(found().empty());
+    // The class is kept in the file.
+    const Board loaded = io::readBoard(io::writeBoard(board));
+    REQUIRE(loaded.rules.classes.size() == 1);
+    REQUIRE(loaded.rules.classes[0].impedance == 50);
+    REQUIRE(loaded.rules == board.rules);
 }

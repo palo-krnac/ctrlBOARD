@@ -3149,6 +3149,16 @@ private slots:
         from->setCurrentIndex(1);
         QVERIFY(!nearer->isEnabled());
         QCOMPARE(nearer->value(), 0.0);
+        // The other way round: the width for 50 ohm on this layer, and that width gives 50 ohm.
+        auto* widthFor = dialog->findChild<QLabel*>("widthForImpedance");
+        QVERIFY(widthFor->text().contains("50"));
+        const QString first = widthFor->text();
+        dialog->findChild<QDoubleSpinBox*>("wanted")->setValue(75);
+        QVERIFY(widthFor->text() != first);
+        dialog->findChild<QDoubleSpinBox*>("wanted")->setValue(499);
+        QVERIFY(widthFor->text() != first);
+        dialog->findChild<QDoubleSpinBox*>("wanted")->setValue(50);
+        QCOMPARE(widthFor->text(), first);
         dialog->close();
     }
 

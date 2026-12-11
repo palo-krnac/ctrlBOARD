@@ -956,5 +956,12 @@
  "Route a Differential Pair": "Vést diferenciální pár",
  "Differential pair: click a pad or a track end of one of its two nets, then each corner of the way; both tracks are laid side by side. A click on a pad of the pair ends, Backspace takes a corner back, Esc ends.": "Diferenciální pár: klikněte na plošku nebo konec spoje jedné z jeho dvou sítí, potom na každý roh trasy; oba spoje se pokládají vedle sebe. Kliknutí na plošku páru ukončí, Backspace vrátí roh, Esc ukončí.",
  "A pair starts on a pad or a track end of a net of a differential pair: two nets of one name ending in P and N, + and -, or DP and DM.": "Pár začíná na plošce nebo konci spoje sítě diferenciálního páru: dvě sítě stejného jména s koncovkou P a N, + a -, nebo DP a DM.",
- "The two tracks cannot turn like this here: the corner is too sharp or the piece before it too short.": "Dva spoje tu takto zatočit nemohou: roh je příliš ostrý nebo úsek před ním příliš krátký."
+ "The two tracks cannot turn like this here: the corner is too sharp or the piece before it too short.": "Dva spoje tu takto zatočit nemohou: roh je příliš ostrý nebo úsek před ním příliš krátký.",
+ "Impedance (Ω)": "Impedance (Ω)",
+ "The impedance the tracks of the class should have. The rule check compares each track with the build of the board on the page Layers.": "Impedance, kterou mají mít spoje třídy. Kontrola pravidel porovná každý spoj se skladbou desky na stránce Vrstvy.",
+ " Ω": " Ω",
+ "Width for the impedance": "Šířka pro impedanci",
+ "No track between 0.02 and 20 mm wide has %1 Ω here.": "Žádný spoj široký 0,02 až 20 mm zde nemá %1 Ω.",
+ "%1 Ω needs a track %2 mm wide.": "%1 Ω potřebuje spoj široký %2 mm.",
+ "Tracks of a net do not have the impedance its class asks for": "Spoje sítě nemají impedanci, kterou žádá její třída"
 }

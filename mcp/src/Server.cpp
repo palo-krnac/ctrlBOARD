@@ -641,6 +641,7 @@ struct Server::Impl {
             if (netClass.trackWidth > 0) entry["track_width"] = toMm(netClass.trackWidth);
             if (netClass.viaDiameter > 0) entry["via_diameter"] = toMm(netClass.viaDiameter);
             if (netClass.viaDrill > 0) entry["via_drill"] = toMm(netClass.viaDrill);
+            if (netClass.impedance > 0) entry["impedance"] = netClass.impedance;
             classes.push_back(entry);
         }
         rules["classes"] = classes;
@@ -749,6 +750,32 @@ struct Server::Impl {
                     tracks.push_back(track);
                 }
                 return json{{"own", !board.stackup.empty()}, {"thickness", toMm(board.thickness)}, {"layers", layers}, {"tracks", tracks}};
+            }});
+
+        add("impedance_width", {"The width a track needs on a copper layer for an impedance, from the build of the board "
+                                "(stackup_get): a microstrip on an outer layer, a stripline on an inner one. With 'width' "
+                                "instead of 'ohms' it tells the impedance of a track that wide. An estimate by the usual "
+                                "formulas; the board maker's own calculation decides.",
+            {{"layer", str("Copper layer, for example F.Cu")}, {"ohms", num("The impedance wanted, for example 50")},
+             {"width", num("A width in mm, to be told its impedance")}},
+            {"layer"}, false, [this](const json& args) {
+                const int layer = layerOf(text(args, "layer"));
+                if (args.contains("ohms") == args.contains("width")) throw ToolError("Give 'ohms' or 'width', one of the two");
+                const TrackSurround around = trackSurround(board, layer);
+                if (around.height <= 0) throw ToolError("A board of one copper layer has no plane to count the impedance against");
+                json result = {{"layer", board.layerName(layer)}, {"kind", around.stripline ? "stripline" : "microstrip"}};
+                if (args.contains("width")) {
+                    const Coord width = length(args, "width");
+                    result["width"] = toMm(width);
+                    result["ohms"] = round3(trackImpedance(board, layer, width));
+                } else {
+                    const double ohms = number(args, "ohms");
+                    const Coord width = widthForImpedance(board, layer, ohms);
+                    if (width <= 0) throw ToolError("No track between 0.02 and 20 mm wide has this impedance on " + board.layerName(layer) + " with this build of the board");
+                    result["width"] = toMm(width);
+                    result["ohms"] = round3(trackImpedance(board, layer, width));
+                }
+                return result;
             }});
 
         add("stackup_set", {"Set what the board is built of: the layers from the front to the back, copper and dielectric in turn, "
@@ -900,7 +927,9 @@ struct Server::Impl {
             {{"name", str("Name of the class, for example Power")},
              {"nets", strings("Net names or patterns, for example [\"+24V\", \"VIN\", \"GND*\"]")},
              {"clearance", num("Clearance in mm")}, {"track_width", num("Track width in mm")},
-             {"via_diameter", num("Via diameter in mm")}, {"via_drill", num("Via drill in mm")}},
+             {"via_diameter", num("Via diameter in mm")}, {"via_drill", num("Via drill in mm")},
+             {"impedance", num("Impedance in ohms the tracks of the class should have, for example 50. The rule check then compares every "
+                               "track with the build of the board (stackup_get); impedance_width tells the width for a layer. 0 = not asked.")}},
             {"name"}, true, [this](const json& args) {
                 const std::string name = text(args, "name");
                 if (name.empty()) {
@@ -934,6 +963,10 @@ struct Server::Impl {
                 set("track_width", netClass.trackWidth);
                 set("via_diameter", netClass.viaDiameter);
                 set("via_drill", netClass.viaDrill);
+                if (args.contains("impedance")) {
+                    if (number(args, "impedance") < 0) throw ParamError("'impedance' must not be negative");
+                    netClass.impedance = number(args, "impedance");
+                }
                 const Coord diameter = netClass.viaDiameter > 0 ? netClass.viaDiameter : board.rules.viaDiameter;
                 const Coord drill = netClass.viaDrill > 0 ? netClass.viaDrill : board.rules.viaDrill;
                 if (drill >= diameter) {
