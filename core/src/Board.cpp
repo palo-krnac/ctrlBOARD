@@ -1,4 +1,5 @@
 #include "ctrlboard/core/Board.h"
+#include "ctrlboard/core/Calc.h"
 #include "ctrlboard/core/Copper.h"
 #include "ctrlboard/core/Schematic.h"
 #include "ctrlboard/core/StrokeFont.h"
@@ -782,6 +783,31 @@ TrackSurround trackSurround(const Board& board, int copperLayer) {
     around.epsilon = (above.epsilon * static_cast<double>(above.thickness) + below.epsilon * static_cast<double>(below.thickness)) /
                      static_cast<double>(above.thickness + below.thickness);
     return around;
+}
+
+double trackImpedance(const Board& board, int copperLayer, Coord width) {
+    const TrackSurround around = trackSurround(board, copperLayer);
+    if (around.height <= 0 || width <= 0) return 0;
+    const double w = toMm(width), t = toMm(around.copper);
+    if (!around.stripline) return calc::microstrip(w, toMm(around.height), t, around.epsilon);
+    const double nearer = toMm(around.nearer), farther = toMm(around.height) - t - nearer;
+    return farther > nearer ? calc::asymmetricStripline(w, nearer, farther, t, around.epsilon) : calc::stripline(w, toMm(around.height), t, around.epsilon);
+}
+
+Coord widthForImpedance(const Board& board, int copperLayer, double ohms) {
+    // A wider track has less impedance: halve the range until a micrometre is left.
+    Coord narrow = 20'000, wide = 20'000'000;
+    if (ohms <= 0 || trackImpedance(board, copperLayer, narrow) < ohms || trackImpedance(board, copperLayer, wide) > ohms) return 0;
+    while (wide - narrow > 1'000) {
+        const Coord middle = (narrow + wide) / 2;
+        (trackImpedance(board, copperLayer, middle) > ohms ? narrow : wide) = middle;
+    }
+    return (narrow + wide) / 2 / 1'000 * 1'000;
+}
+
+double impedanceOf(const Board& board, int net) {
+    const NetClass* netClass = board.classOf(net);
+    return netClass ? netClass->impedance : 0;
 }
 
 std::vector<Point> graphicPath(const FootprintGraphic& graphic) {

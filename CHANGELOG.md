@@ -4,6 +4,11 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ## Nevydané
 
+- Riadená impedancia (R-06): trieda sietí môže mať žiadanú impedanciu (Nastavenie dosky → Triedy sietí, stĺpec
+  Impedancia; MCP `net_class_set impedance`). Kontrola pravidiel `impedance` (varovanie) porovná šírku každého
+  spoja takej siete so skladbou vrstiev – mikropásik na vonkajšej vrstve, pásik na vnútornej – a pri odchýlke nad
+  desatinu povie, aká šírka by sedela. Šírku pre impedanciu na vrstve vráti MCP `impedance_width` a kalkulačka
+  impedancie má riadok „Šírka pre impedanciu“.
 - Diferenciálne páry (R-04): Doska → Viesť diferenciálny pár. Kliknutie na vývod jednej siete páru začne medzi
   oboma vývodmi, každé ďalšie kliknutie je roh trasy (po 45°) a oba spoje sa kladú vedľa seba s medzerou z pravidiel;
   kliknutie na vývod páru na druhom konci ukončí a napojí oba vývody. Backspace vráti roh, Esc ukončí, celý ťah je

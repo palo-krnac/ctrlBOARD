@@ -444,6 +444,38 @@ TEST_CASE("A differential pair is laid in one stroke through the MCP tools") {
     REQUIRE(session.board.tracks.size() == 6);
 }
 
+TEST_CASE("The width for an impedance and a class that asks for one, through the MCP tools") {
+    ctrlboard::mcp::Session session;
+    Server server(session);
+    call(server, "board_new", {{"name", "rf"}, {"width", 40}, {"height", 20}, {"layers", 4}});
+    session.board.addNet("RF_OUT");
+    const json outer = call(server, "impedance_width", {{"layer", "F.Cu"}, {"ohms", 50}});
+    REQUIRE(outer["kind"] == "microstrip");
+    REQUIRE(outer["width"].get<double>() > 0.25);
+    REQUIRE(outer["width"].get<double>() < 0.45);
+    REQUIRE(outer["ohms"].get<double>() == Catch::Approx(50).margin(0.3));
+    const json inner = call(server, "impedance_width", {{"layer", "In1.Cu"}, {"ohms", 50}});
+    REQUIRE(inner["kind"] == "stripline");
+    REQUIRE(inner["width"].get<double>() < outer["width"].get<double>());
+    // The other way round.
+    const json told = call(server, "impedance_width", {{"layer", "F.Cu"}, {"width", outer["width"]}});
+    REQUIRE(told["ohms"] == outer["ohms"]);
+    callExpectingToolError(server, "impedance_width", {{"layer", "F.Cu"}});
+    callExpectingToolError(server, "impedance_width", {{"layer", "F.Cu"}, {"ohms", 50}, {"width", 0.3}});
+    callExpectingToolError(server, "impedance_width", {{"layer", "F.Cu"}, {"ohms", 900}});
+    // A class that asks for 50 ohm, a track far too narrow, and the finding of the rule check.
+    const json classes = call(server, "net_class_set", {{"name", "RF"}, {"nets", {"RF_*"}}, {"impedance", 50}});
+    call(server, "track_add", {{"net", "RF_OUT"}, {"layer", "F.Cu"}, {"points", {{5, 5}, {20, 5}}}, {"width", 0.12}});
+    int found = 0;
+    const json checked = call(server, "drc_check");
+    for (const json& violation : checked["violations"]) found += violation["type"] == "impedance";
+    REQUIRE(found == 1);
+    REQUIRE(call(server, "board_info")["rules"]["classes"][0]["impedance"] == 50.0);
+    call(server, "net_class_set", {{"name", "RF"}, {"impedance", 0}});
+    REQUIRE_FALSE(call(server, "board_info")["rules"]["classes"][0].contains("impedance"));
+    (void)classes;
+}
+
 TEST_CASE("A blind via is placed through the MCP tools") {
     ctrlboard::mcp::Session session;
     Server server(session);

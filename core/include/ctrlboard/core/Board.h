@@ -240,6 +240,7 @@ struct NetClass {
     Coord trackWidth = 0;
     Coord viaDiameter = 0;
     Coord viaDrill = 0;
+    double impedance = 0;  // ohms its tracks should have against the plane next to them; 0 = not asked
     bool operator==(const NetClass&) const = default;
 };
 
@@ -524,6 +525,15 @@ struct TrackSurround {
     double epsilon = 0;
 };
 TrackSurround trackSurround(const Board& board, int copperLayer);
+// The impedance in ohms of a track of this width on a copper layer, from the build of the board:
+// a microstrip on an outer layer, a stripline on an inner one. 0 when it cannot be told (a board
+// of one layer, no such layer). An estimate by the usual formulas, as in the calculator.
+double trackImpedance(const Board& board, int copperLayer, Coord width);
+// The width a track on that layer needs for the impedance, to a micrometre; 0 when no width
+// between 0.02 and 20 mm gives it.
+Coord widthForImpedance(const Board& board, int copperLayer, double ohms);
+// The impedance asked of a net by its class, 0 when none.
+double impedanceOf(const Board& board, int net);
 // The way of a line or of an arc as a row of points: two for a line, enough to read as a curve for an
 // arc. Empty for the other kinds.
 std::vector<Point> graphicPath(const FootprintGraphic& graphic);

@@ -956,5 +956,12 @@
  "Route a Differential Pair": "Traccia una coppia differenziale",
  "Differential pair: click a pad or a track end of one of its two nets, then each corner of the way; both tracks are laid side by side. A click on a pad of the pair ends, Backspace takes a corner back, Esc ends.": "Coppia differenziale: fare clic su una piazzola o sull'estremità di una pista di una delle sue due net, poi su ogni angolo del percorso; le due piste vengono posate fianco a fianco. Un clic su una piazzola della coppia termina, Backspace annulla un angolo, Esc termina.",
  "A pair starts on a pad or a track end of a net of a differential pair: two nets of one name ending in P and N, + and -, or DP and DM.": "Una coppia inizia su una piazzola o sull'estremità di una pista di una net di una coppia differenziale: due net con lo stesso nome che terminano in P e N, + e -, oppure DP e DM.",
- "The two tracks cannot turn like this here: the corner is too sharp or the piece before it too short.": "Le due piste non possono girare così qui: l'angolo è troppo stretto o il tratto precedente troppo corto."
+ "The two tracks cannot turn like this here: the corner is too sharp or the piece before it too short.": "Le due piste non possono girare così qui: l'angolo è troppo stretto o il tratto precedente troppo corto.",
+ "Impedance (Ω)": "Impedenza (Ω)",
+ "The impedance the tracks of the class should have. The rule check compares each track with the build of the board on the page Layers.": "L'impedenza che devono avere le piste della classe. Il controllo delle regole confronta ogni pista con la stratificazione della scheda nella pagina Layer.",
+ " Ω": " Ω",
+ "Width for the impedance": "Larghezza per l'impedenza",
+ "No track between 0.02 and 20 mm wide has %1 Ω here.": "Nessuna pista larga da 0,02 a 20 mm ha %1 Ω qui.",
+ "%1 Ω needs a track %2 mm wide.": "%1 Ω richiedono una pista larga %2 mm.",
+ "Tracks of a net do not have the impedance its class asks for": "Le piste di una net non hanno l'impedenza richiesta dalla sua classe"
 }
