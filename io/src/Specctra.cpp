@@ -231,6 +231,22 @@ std::string specctraDsn(const Board& board) {
         for (int l = 0; l < layers; ++l) out << "      (shape (circle " << layer(l) << ' ' << um(static_cast<double>(diameter)) << "))\n";
         out << "      (attach off)\n    )\n";
     }
+    // Blind and buried vias that stand on the board: a padstack with copper on their layers only. They are
+    // not among the vias of the structure, so the router keeps them and makes none of its own.
+    const auto partialName = [&](const Via& via) {
+        return viaName(via.diameter, via.drill) + "_" + std::to_string(viaFirstLayer(board, via) + 1) + "-" + std::to_string(viaLastLayer(board, via) + 1);
+    };
+    {
+        std::set<std::string> written;
+        for (const Via& via : board.vias) {
+            if (viaIsThrough(board, via) || via.net <= 0 || poured.count(via.net) || !written.insert(partialName(via)).second) continue;
+            out << "    (padstack " << quoted(partialName(via)) << "\n";
+            for (int l = viaFirstLayer(board, via); l <= viaLastLayer(board, via); ++l) {
+                out << "      (shape (circle " << layer(l) << ' ' << um(static_cast<double>(via.diameter)) << "))\n";
+            }
+            out << "      (attach off)\n    )\n";
+        }
+    }
     out << "  )\n  (network\n";
     // Nets of one width, clearance and via make a class.
     std::map<std::tuple<Coord, Coord, Coord, Coord>, std::vector<int>> classes;
@@ -263,7 +279,7 @@ std::string specctraDsn(const Board& board) {
     }
     for (const Via& via : board.vias) {
         if (via.net <= 0 || poured.count(via.net)) continue;
-        out << "    (via " << quoted(viaName(board.viaDiameterOf(via.net), board.viaDrillOf(via.net))) << ' ' << um(static_cast<double>(via.position.x)) << ' '
+        out << "    (via " << quoted(viaIsThrough(board, via) ? viaName(board.viaDiameterOf(via.net), board.viaDrillOf(via.net)) : partialName(via)) << ' ' << um(static_cast<double>(via.position.x)) << ' '
             << um(static_cast<double>(via.position.y)) << " (net " << quoted(board.nets[static_cast<std::size_t>(via.net)].name) << ") (type protect))\n";
     }
     out << "  )\n)\n";
