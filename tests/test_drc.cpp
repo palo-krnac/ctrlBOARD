@@ -831,3 +831,51 @@ TEST_CASE("A class asks for a differential impedance: the gap of its pairs comes
     REQUIRE(loaded.rules.classes[0].diffImpedance == 90);
     REQUIRE(loaded.rules == board.rules);
 }
+
+TEST_CASE("A micro via is judged by the micro via of the rules") {
+    Board board;
+    board.copperLayers = 4;
+    board.setRectangularOutline(fromMm(30), fromMm(20));
+    const int net = board.addNet("SIG");
+    Via small{net, {fromMm(10), fromMm(10)}, fromMm(0.3), fromMm(0.1)};
+    setViaLayers(board, small, 0, 1);
+    board.vias.push_back(small);
+    const auto count = [&](const char* type) {
+        int found = 0;
+        for (const drc::Violation& violation : drc::check(board).violations) found += violation.type == type;
+        return found;
+    };
+    // Without a micro via in the rules it is a via as any: too small a drill, too small across.
+    REQUIRE_FALSE(viaIsMicro(board, board.vias[0]));
+    REQUIRE(count("via_drill") == 1);
+    REQUIRE(count("via_diameter") == 1);
+    board.rules.microViaDiameter = fromMm(0.3);
+    board.rules.microViaDrill = fromMm(0.1);
+    REQUIRE(viaIsMicro(board, board.vias[0]));
+    REQUIRE(count("via_drill") == 0);
+    REQUIRE(count("via_diameter") == 0);
+    REQUIRE(count("annular_ring") == 0);
+    // Smaller still than the micro via of the rules: reported against it.
+    board.vias[0].drill = fromMm(0.08);
+    REQUIRE(count("via_drill") == 1);
+    board.vias[0].drill = fromMm(0.1);
+    // The same sizes through three layers or through the board are no micro via.
+    setViaLayers(board, board.vias[0], 0, 2);
+    REQUIRE_FALSE(viaIsMicro(board, board.vias[0]));
+    REQUIRE(count("via_drill") == 1);
+    setViaLayers(board, board.vias[0], 0, 3);
+    REQUIRE(count("via_drill") == 1);
+    // A via between neighbouring layers gets the sizes of the micro via; others keep theirs.
+    Via fresh{net, {fromMm(15), fromMm(10)}, fromMm(0.6), fromMm(0.3)};
+    sizeIfMicro(board, fresh);
+    REQUIRE(fresh.diameter == fromMm(0.6));
+    setViaLayers(board, fresh, 2, 1);
+    sizeIfMicro(board, fresh);
+    REQUIRE(fresh.diameter == fromMm(0.3));
+    REQUIRE(fresh.drill == fromMm(0.1));
+    // Kept in the file; half a micro via is none.
+    const Board loaded = io::readBoard(io::writeBoard(board));
+    REQUIRE(loaded.rules == board.rules);
+    board.rules.microViaDrill = 0;
+    REQUIRE(io::writeBoard(board).find("micro_via") == std::string::npos);
+}
