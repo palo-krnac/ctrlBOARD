@@ -123,11 +123,16 @@ ctrlboard::core::Point GerberCanvas::toPicture(QPointF screen) const {
             static_cast<ctrlboard::core::Coord>(std::llround((m_centreY - (screen.y() - height() / 2.0) / m_scale) * 1e6))};
 }
 
-// The middle of a pad or a drill, or an end of a stroke, of a shown file within eight pixels; else the place itself.
+// The middle of a pad or a drill, an end of a stroke or a corner of a filled area of a shown file within
+// eight pixels; failing that the nearest place on the edge of a pad, a stroke or a filled area within
+// six; else the place itself.
 ctrlboard::core::Point GerberCanvas::snapped(QPointF screen) const {
-    ctrlboard::core::Point best = toPicture(screen);
+    using ctrlboard::core::Coord;
+    using ctrlboard::core::Point;
+    const Point here = toPicture(screen);
+    Point best = here;
     double nearest = 8.0;
-    const auto offer = [&](ctrlboard::core::Point p) {
+    const auto offer = [&](Point p) {
         const double far = QLineF(toScreen(p), screen).length();
         if (far <= nearest) {
             nearest = far;
@@ -140,6 +145,54 @@ ctrlboard::core::Point GerberCanvas::snapped(QPointF screen) const {
         for (const GerberImage::Stroke& stroke : layer.image.strokes) {
             offer(stroke.a);
             offer(stroke.b);
+        }
+        for (const GerberImage::Region& region : layer.image.regions) {
+            for (Point corner : region.corners) offer(corner);
+        }
+    }
+    if (!(best == here)) return best;
+
+    // Edges. Each shape says the place on its edge nearest to the cursor.
+    nearest = 6.0;
+    const double hx = static_cast<double>(here.x), hy = static_cast<double>(here.y);
+    const auto place = [](double x, double y) { return Point{static_cast<Coord>(std::llround(x)), static_cast<Coord>(std::llround(y))}; };
+    // On the outline of a line drawn `half` wide from a to b (a circle when a and b are one point).
+    const auto onCapsule = [&](Point a, Point b, double half) {
+        const double dx = static_cast<double>(b.x - a.x), dy = static_cast<double>(b.y - a.y), length2 = dx * dx + dy * dy;
+        double t = length2 > 0 ? ((hx - static_cast<double>(a.x)) * dx + (hy - static_cast<double>(a.y)) * dy) / length2 : 0;
+        t = std::clamp(t, 0.0, 1.0);
+        const double px = static_cast<double>(a.x) + dx * t, py = static_cast<double>(a.y) + dy * t;
+        const double away = std::hypot(hx - px, hy - py);
+        if (away <= 0 || half <= 0) return;
+        offer(place(px + (hx - px) / away * half, py + (hy - py) / away * half));
+    };
+    const auto onSegment = [&](Point a, Point b) {
+        const double dx = static_cast<double>(b.x - a.x), dy = static_cast<double>(b.y - a.y), length2 = dx * dx + dy * dy;
+        if (length2 <= 0) return;
+        const double t = std::clamp(((hx - static_cast<double>(a.x)) * dx + (hy - static_cast<double>(a.y)) * dy) / length2, 0.0, 1.0);
+        offer(place(static_cast<double>(a.x) + dx * t, static_cast<double>(a.y) + dy * t));
+    };
+    for (const Layer& layer : m_layers) {
+        if (!layer.shown) continue;
+        for (const GerberImage::Flash& flash : layer.image.flashes) {
+            const Coord w = flash.width / 2, h = flash.height / 2;
+            if (flash.kind == GerberImage::Flash::Kind::Circle) {
+                onCapsule(flash.at, flash.at, static_cast<double>(w));
+            } else if (flash.kind == GerberImage::Flash::Kind::Obround) {
+                // A line between the middles of its two round ends, as wide as its narrow side.
+                const Coord reach = std::abs(w - h);
+                const Point a = w >= h ? Point{flash.at.x - reach, flash.at.y} : Point{flash.at.x, flash.at.y - reach};
+                const Point b = w >= h ? Point{flash.at.x + reach, flash.at.y} : Point{flash.at.x, flash.at.y + reach};
+                onCapsule(a, b, static_cast<double>(std::min(w, h)));
+            } else {
+                const Point corners[4] = {{flash.at.x - w, flash.at.y - h}, {flash.at.x + w, flash.at.y - h}, {flash.at.x + w, flash.at.y + h}, {flash.at.x - w, flash.at.y + h}};
+                for (const Point& corner : corners) offer(corner);
+                for (int side = 0; side < 4; ++side) onSegment(corners[side], corners[(side + 1) % 4]);
+            }
+        }
+        for (const GerberImage::Stroke& stroke : layer.image.strokes) onCapsule(stroke.a, stroke.b, static_cast<double>(stroke.width) / 2);
+        for (const GerberImage::Region& region : layer.image.regions) {
+            for (std::size_t corner = 0; corner < region.corners.size(); ++corner) onSegment(region.corners[corner], region.corners[(corner + 1) % region.corners.size()]);
         }
     }
     return best;

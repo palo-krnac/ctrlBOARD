@@ -4001,6 +4001,51 @@ private slots:
         qunsetenv("CTRLBOARD_PACK_INDEX");
     }
 
+    void measuringInTheGerberViewerLandsOnEdges() {
+        // A round pad of 2 mm at (0,0), a rectangle 4 x 2 at (10,0), an obround 4 x 2 at (20,0), a stroke 1 mm wide
+        // from (0,10) to (10,10) and a filled triangle.
+        GerberCanvas canvas;
+        GerberCanvas::Layer layer;
+        layer.name = "test";
+        layer.colour = QColor(200, 120, 40);
+        layer.image = ctrlboard::io::readGerber("%FSLAX46Y46*%\n%MOMM*%\n%ADD10C,2*%\n%ADD11R,4X2*%\n%ADD12O,4X2*%\n%ADD13C,1*%\n"
+                                                "D10*\nX0Y0D03*\nD11*\nX10000000Y0D03*\nD12*\nX20000000Y0D03*\n"
+                                                "D13*\nX0Y10000000D02*\nX10000000Y10000000D01*\n"
+                                                "G36*\nX20000000Y8000000D02*\nX26000000Y8000000D01*\nX20000000Y14000000D01*\nX20000000Y8000000D01*\nG37*\nM02*\n");
+        canvas.setLayers({layer});
+        canvas.resize(900, 600);
+        canvas.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&canvas));
+        canvas.fit();
+        const auto near = [&](double x, double y, int dx, int dy) { return canvas.snapped(canvas.toScreen({fromMm(x), fromMm(y)}) + QPointF(dx, dy)); };
+        const auto is = [](Point p, double x, double y) { return std::abs(toMm(p.x) - x) < 0.002 && std::abs(toMm(p.y) - y) < 0.002; };
+        // Middles first, as before.
+        QVERIFY(is(near(0, 0, 3, -2), 0, 0));
+        // The right edge of the round pad: 1 mm from its middle, on the line to the cursor.
+        QVERIFY(is(near(1, 0, 2, 0), 1, 0));
+        const Point slant = near(0.7071, 0.7071, 1, -1);
+        QVERIFY(std::abs(std::hypot(toMm(slant.x), toMm(slant.y)) - 1.0) < 0.002);
+        // The top edge of the rectangle, and its corner.
+        QVERIFY(is(near(10.7, 1, 0, 3), 10.7, 1));
+        QVERIFY(is(near(12, 1, 3, -3), 12, 1));
+        // The round end of the obround: 2 mm right of its middle.
+        QVERIFY(is(near(22, 0, 3, 0), 22, 0));
+        QVERIFY(is(near(20.5, 1, 0, -3), 20.5, 1));
+        // The side of the stroke, half its width above its middle line.
+        QVERIFY(is(near(5, 10.5, 0, -3), 5, 10.5));
+        // A corner of the filled area, and its slanted side.
+        QVERIFY(is(near(26, 8, 3, 3), 26, 8));
+        const Point side = near(23, 11, 2, -2);
+        QVERIFY(std::abs(toMm(side.x) + toMm(side.y) - 34.0) < 0.003);
+        // Far from everything the place itself is taken.
+        const Point open = near(15, 5, 0, 0);
+        QVERIFY(is(open, 15, 5));
+        // A hidden file takes no part.
+        canvas.layers()[0].shown = false;
+        const Point hidden = near(1, 0, 2, 0);
+        QVERIFY(!is(hidden, 1, 0));
+    }
+
     void theGerberViewerShowsTheFilesOfTheBoard() {
         Board board = sample();
         GerberViewer viewer;
