@@ -1674,7 +1674,9 @@ void MainWindow::buildPanels() {
         auto* panel = new QDockWidget(title, this);
         panel->setObjectName(title);
         panel->setWidget(widget);
-        panel->setFeatures(QDockWidget::DockWidgetMovable | QDockWidget::DockWidgetFloatable);
+        // The panels stay where they are: a press on a title must not tear a panel out of its column.
+        // Their sizes are changed by the edges between them.
+        panel->setFeatures(QDockWidget::NoDockWidgetFeatures);
         addDockWidget(area, panel);
         return panel;
     };
