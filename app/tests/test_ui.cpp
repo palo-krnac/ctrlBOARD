@@ -65,6 +65,7 @@
 #include "Icons.h"
 #include <QDir>
 #include <QMenuBar>
+#include <QScrollArea>
 #include "ctrlboard/core/Copper.h"
 #include "ctrlboard/core/Model3d.h"
 #include "ctrlboard/io/BoardFile.h"
@@ -4049,6 +4050,98 @@ private slots:
         QVERIFY(!is(hidden, 1, 0));
     }
 
+    void theSidePanelsAreSizedByTheirEdgesOnASmallScreen() {
+        // A laptop screen: the window must fit it, and every edge between the panels must follow the mouse.
+        MainWindow window;
+        window.resize(1280, 680);
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        QTest::qWait(50);
+        QCOMPARE(window.size(), QSize(1280, 680));            // nothing forces the window to be larger
+        QVERIFY(window.minimumSizeHint().width() <= 1024);
+        QVERIFY(window.minimumSizeHint().height() <= 600);
+        QDockWidget *layers = nullptr, *properties = nullptr, *sheets = nullptr, *nets = nullptr;
+        for (QDockWidget* dock : window.findChildren<QDockWidget*>()) {
+            if (dock->windowTitle() == QStringLiteral("Layers")) layers = dock;
+            if (dock->windowTitle() == QStringLiteral("Properties")) properties = dock;
+            if (dock->windowTitle() == QStringLiteral("Sheets")) sheets = dock;
+            if (dock->windowTitle() == QStringLiteral("Nets")) nets = dock;
+        }
+        QVERIFY(layers && properties && sheets && nets);
+        // A press on a title does nothing to the panel: it stays in its column.
+        QVERIFY(!(layers->features() & QDockWidget::DockWidgetFloatable));
+        QVERIFY(!(layers->features() & QDockWidget::DockWidgetMovable));
+        const auto drag = [&window](QPoint from, QPoint by) {
+            QTest::mouseMove(window.windowHandle(), from);
+            QTest::mousePress(window.windowHandle(), Qt::LeftButton, Qt::NoModifier, from);
+            for (int step = 1; step <= 4; ++step) {
+                QTest::mouseMove(window.windowHandle(), from + by * step / 4);
+                QTest::qWait(10);
+            }
+            QTest::mouseRelease(window.windowHandle(), Qt::LeftButton, Qt::NoModifier, from + by);
+            QTest::qWait(30);
+        };
+        for (int page = 0; page < 2; ++page) {   // the board, then the schematic
+            if (page == 1) window.showSchematic();
+            QTest::qWait(30);
+            // The right column: wider by its left edge, then narrower again.
+            int before = layers->width();
+            drag({layers->x() - 2, layers->y() + 60}, {-120, 0});
+            QVERIFY2(layers->width() >= before + 100, qPrintable(QStringLiteral("right column %1 -> %2").arg(before).arg(layers->width())));
+            QVERIFY(layers->isVisible() && properties->isVisible());
+            before = layers->width();
+            drag({layers->x() - 2, layers->y() + 60}, {90, 0});
+            QVERIFY(layers->width() <= before - 70);
+            QVERIFY(layers->isVisible());
+            // The left column, by its right edge.
+            before = sheets->width();
+            drag({sheets->x() + sheets->width() + 2, sheets->y() + 60}, {110, 0});
+            QVERIFY2(sheets->width() >= before + 90, qPrintable(QStringLiteral("left column %1 -> %2").arg(before).arg(sheets->width())));
+            before = sheets->width();
+            drag({sheets->x() + sheets->width() + 2, sheets->y() + 60}, {-80, 0});
+            QVERIFY(sheets->width() <= before - 60);
+            // The layers taller, by the edge under them; the properties give the room and stay in sight.
+            before = layers->height();
+            drag({layers->x() + 80, layers->y() + layers->height() + 2}, {0, 90});
+            QVERIFY2(layers->height() >= before + 70, qPrintable(QStringLiteral("layers %1 -> %2").arg(before).arg(layers->height())));
+            QVERIFY(properties->isVisible() && properties->height() >= 40);
+            drag({layers->x() + 80, layers->y() + layers->height() + 2}, {0, -90});
+            // And the nets against the sheets.
+            before = nets->height();
+            drag({nets->x() + 60, nets->y() - 2}, {0, -50});
+            QVERIFY(nets->height() >= before + 35);
+            drag({nets->x() + 60, nets->y() - 2}, {0, 50});
+        }
+        // The library: the pictures of the part are on top, in sight, and so is the button that stores it.
+        window.showLibrary(QString());
+        QTest::qWait(30);
+        QCOMPARE(window.size(), QSize(1280, 680));
+        auto* preview = window.findChild<QWidget*>(QStringLiteral("partPreview"));
+        QVERIFY(preview && preview->isVisible());
+        QVERIFY(preview->mapTo(&window, QPoint(0, 0)).y() < 200);
+        QVERIFY(preview->mapTo(&window, QPoint(0, preview->height())).y() < 680);
+    }
+
+    void anEmptySchematicShowsItsFrame() {
+        // A new project: the sheet with its frame and title block is there before anything is drawn.
+        MainWindow window;
+        window.resize(1280, 680);
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        window.showSchematic();
+        QTest::qWait(50);
+        auto* schematic = window.findChild<SchematicView*>();
+        QVERIFY(window.session().board.schematic.empty());
+        QCOMPARE(window.session().board.schematic.sheet.paper, std::string("A4"));
+        const QImage picture = schematic->grab().toImage();
+        const QColor paper = picture.pixelColor(2, 2);
+        int drawn = 0;
+        for (int y = 0; y < picture.height(); y += 2) {
+            for (int x = 0; x < picture.width(); x += 2) drawn += picture.pixelColor(x, y) != paper;
+        }
+        QVERIFY2(drawn > 1500, qPrintable(QString::number(drawn)));   // far more than the one line of the hint
+    }
+
     void picturesOfTheWindowForReview() {
         // Not a test: with CTRLBOARD_SAVE_PICTURES set it saves the window, its menus and every icon, to be looked at.
         if (!qEnvironmentVariableIsSet("CTRLBOARD_SAVE_PICTURES")) QSKIP("pictures are saved only when asked for");
@@ -4069,6 +4162,30 @@ private slots:
             top->menu()->ensurePolished();
             top->menu()->adjustSize();
             top->menu()->grab().save(folder + QStringLiteral("/menu-") + name + QStringLiteral(".png"));
+        }
+        {
+            // A laptop screen, the program as it starts: the board, the schematic and the library.
+            MainWindow small;
+            small.resize(1280, 680);
+            small.show();
+            QVERIFY(QTest::qWaitForWindowExposed(&small));
+            QTest::qWait(50);
+            qInfo() << "window minimum" << small.minimumSizeHint() << "size" << small.size()
+                    << "centre minimum" << small.centralWidget()->minimumSizeHint();
+            small.grab().save(folder + QStringLiteral("/small-board.png"));
+            small.showSchematic();
+            QTest::qWait(50);
+            small.grab().save(folder + QStringLiteral("/small-schematic.png"));
+            small.showLibrary(QStringLiteral("R_0402"));
+            QTest::qWait(50);
+            qInfo() << "with library: window minimum" << small.minimumSizeHint() << "size" << small.size();
+            if (auto* scroll = small.findChild<QScrollArea*>(QStringLiteral("partFields"))) {
+                qInfo() << "fields minimum" << scroll->widget()->minimumSizeHint() << "viewport" << scroll->viewport()->size();
+                for (QWidget* child : scroll->widget()->findChildren<QWidget*>(QString(), Qt::FindDirectChildrenOnly)) {
+                    if (child->minimumSizeHint().width() > 250) qInfo() << child->metaObject()->className() << child->objectName() << child->minimumSizeHint().width();
+                }
+            }
+            small.grab().save(folder + QStringLiteral("/small-library.png"));
         }
         // Every icon of the program with its name, on the panel colour.
         QDir icons(QStringLiteral(":/icons"));

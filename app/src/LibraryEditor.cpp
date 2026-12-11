@@ -31,6 +31,8 @@
 #include <QPlainTextEdit>
 #include <QPushButton>
 #include <QSpinBox>
+#include <QGridLayout>
+#include <QScrollArea>
 #include <QSplitter>
 #include <QStandardPaths>
 #include <QStyledItemDelegate>
@@ -181,6 +183,7 @@ LibraryEditor::LibraryEditor(ctrlboard::mcp::Session& session, QWidget* parent) 
     // Right: the part itself.
     auto* right = new QWidget(split);
     auto* form = new QFormLayout(right);
+    form->setRowWrapPolicy(QFormLayout::WrapLongRows);
     m_name = new QLineEdit(right);
     m_model = new QLabel(right);
     m_model->setWordWrap(true);
@@ -232,8 +235,14 @@ LibraryEditor::LibraryEditor(ctrlboard::mcp::Session& session, QWidget* parent) 
     m_graphics->verticalHeader()->hide();
     m_graphics->setMinimumHeight(110);
     m_graphicsButtons = new QWidget(right);
-    auto* graphicButtons = new QHBoxLayout(m_graphicsButtons);
+    // The buttons stand four to a row, so the column of the part can be narrow.
+    struct ButtonGrid : QGridLayout {
+        using QGridLayout::QGridLayout;
+        void addWidget(QWidget* widget) { QGridLayout::addWidget(widget, count() / 4, count() % 4); }
+    };
+    auto* graphicButtons = new ButtonGrid(m_graphicsButtons);
     graphicButtons->setContentsMargins(0, 0, 0, 0);
+    graphicButtons->setSpacing(4);
     const QStringList kinds = graphicKinds();
     for (int i = 0; i < 3; ++i) {
         auto* button = new QPushButton(QStringLiteral("+ ") + kinds[i], m_graphicsButtons);
@@ -373,6 +382,7 @@ LibraryEditor::LibraryEditor(ctrlboard::mcp::Session& session, QWidget* parent) 
     m_pinNameOffset->setRange(0, 20);
     m_pinNameOffset->setSingleStep(0.1);
     m_pinNameOffsetLabel = new QLabel(tr("Pin names start inside the body by (0 = outside, above the pins)"), right);
+    m_pinNameOffsetLabel->setWordWrap(true);
     form->addRow(m_pinNames);
     form->addRow(m_pinNumbers);
     form->addRow(m_pinNameOffsetLabel, m_pinNameOffset);
@@ -412,10 +422,28 @@ LibraryEditor::LibraryEditor(ctrlboard::mcp::Session& session, QWidget* parent) 
     // The part as it will be placed: its symbol, its footprint and its 3D model, as in the window for choosing a part.
     m_preview = new PartPreview(right);
     m_preview->setObjectName(QStringLiteral("partPreview"));
-    m_preview->setMinimumHeight(170);
-    form->addRow(m_preview);
-    form->addRow(store);
-    form->addRow(m_state);
+    m_preview->setMinimumHeight(150);
+    m_preview->setMaximumHeight(190);
+    // The pictures stand on top and the button that stores the part at the bottom, always in sight; what is
+    // between them scrolls, so the editor fits a small screen and does not force the window to be large.
+    auto* fieldsScroll = new QScrollArea(split);
+    fieldsScroll->setObjectName(QStringLiteral("partFields"));
+    fieldsScroll->setWidget(right);
+    fieldsScroll->setWidgetResizable(true);
+    fieldsScroll->setFrameShape(QFrame::NoFrame);
+    fieldsScroll->setMinimumSize(200, 80);
+    auto* column = new QWidget(split);
+    auto* columnLayout = new QVBoxLayout(column);
+    columnLayout->setContentsMargins(6, 6, 6, 6);
+    columnLayout->addWidget(m_preview);
+    columnLayout->addWidget(fieldsScroll, 1);
+    columnLayout->addWidget(store);
+    columnLayout->addWidget(m_state);
+    split->addWidget(left);
+    split->addWidget(m_canvas);
+    split->addWidget(column);
+    split->setChildrenCollapsible(false);
+    left->setMinimumWidth(160);
 
     split->setStretchFactor(0, 0);
     split->setStretchFactor(1, 1);
