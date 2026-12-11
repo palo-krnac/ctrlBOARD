@@ -14,6 +14,7 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 - **Okraje panelov** sú viditeľné, 5 bodov široké a pri prejdení myšou sa rozsvietia – aj deliace čiary
   v editore knižnice (boli široké 1 bod). Panely sa už nedajú vytrhnúť zo stĺpca ťahom za nadpis.
 - **Schéma:** prázdny list ukazuje papier, rámik a rohovú pečiatku hneď po založení projektu.
+- **Horná lišta** je nízka: len ikony (18 bodov), názov príkazu je v bubline pod myšou.
 
 ### Okno programu
 
