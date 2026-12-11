@@ -321,6 +321,13 @@ private:
         }
     }
 
+    // The width of a new track of a net on a layer (Board::trackWidthOn), looked up once for each.
+    core::Coord widthOn(int net, int layer) const {
+        const auto found = m_widthOn.find({net, layer});
+        if (found != m_widthOn.end()) return found->second;
+        return m_widthOn[{net, layer}] = m_board.trackWidthOn(net, layer);
+    }
+
     // The gap copper of `net` keeps from a piece of other copper. The clearance of every net is looked up
     // once: finding the class of a net by its name for every pair of pieces was a good part of the run.
     core::Coord gapTo(int net, const CopperItem& item, int layer) const {
@@ -392,7 +399,9 @@ private:
     // Fills the grids with everything the tracks and vias of `net` must keep away from.
     void buildGrids(int net) {
         const double g = static_cast<double>(m_grid);
-        const double halfTrack = static_cast<double>(m_board.trackWidthOf(net)) / 2;
+        // A net whose class asks for an impedance is as wide on each layer as that takes there.
+        std::vector<double> halfOn(static_cast<std::size_t>(m_layers));
+        for (int layer = 0; layer < m_layers; ++layer) halfOn[static_cast<std::size_t>(layer)] = static_cast<double>(widthOn(net, layer)) / 2;
         const double halfVia = static_cast<double>(m_board.viaDiameterOf(net)) / 2;
         const double edge = static_cast<double>(m_board.rules.edgeClearance);
         const double holeGap = static_cast<double>(m_board.rules.holeClearance);
@@ -447,7 +456,8 @@ private:
 
         // What does not depend on the net but for the width of its track and via - the edge of the board, holes
         // without copper, cutouts and keepouts - is worked out once for each such pair and copied after that.
-        const std::pair<double, double> sizes{halfTrack, halfVia};
+        std::vector<double> sizes = halfOn;
+        sizes.push_back(halfVia);
         if (const auto base = m_baseGrids.find(sizes); base != m_baseGrids.end()) {
             m_track = base->second.first;
             m_via = base->second.second;
@@ -466,13 +476,13 @@ private:
                 const Shape side = Shape::capsule(core::toVec(m_board.outline[i]),
                     core::toVec(m_board.outline[(i + 1) % m_board.outline.size()]), 0);
                 for (int layer = 0; layer < m_layers; ++layer) {
-                    mark(&m_track[static_cast<std::size_t>(layer) * m_cells], side, widened(edge + halfTrack), kHard);
+                    mark(&m_track[static_cast<std::size_t>(layer) * m_cells], side, widened(edge + halfOn[static_cast<std::size_t>(layer)]), kHard);
                 }
                 mark(m_via.data(), side, edge + halfVia + kSlack, kHard);
             }
             for (const Shape& hole : core::mechanicalHoles(m_board)) {
                 for (int layer = 0; layer < m_layers; ++layer) {
-                    mark(&m_track[static_cast<std::size_t>(layer) * m_cells], hole, widened(holeGap + halfTrack), kHard);
+                    mark(&m_track[static_cast<std::size_t>(layer) * m_cells], hole, widened(holeGap + halfOn[static_cast<std::size_t>(layer)]), kHard);
                 }
                 mark(m_via.data(), hole, holeGap + halfVia + kSlack, kHard);
             }
@@ -493,7 +503,7 @@ private:
                 for (std::size_t i = 0; i < cutout.size(); ++i) {
                     const Shape side = Shape::capsule(core::toVec(cutout[i]), core::toVec(cutout[(i + 1) % cutout.size()]), 0);
                     for (int layer = 0; layer < m_layers; ++layer) {
-                        mark(&m_track[static_cast<std::size_t>(layer) * m_cells], side, widened(edgeGap + halfTrack), kHard);
+                        mark(&m_track[static_cast<std::size_t>(layer) * m_cells], side, widened(edgeGap + halfOn[static_cast<std::size_t>(layer)]), kHard);
                     }
                     mark(m_via.data(), side, edgeGap + halfVia + kSlack, kHard);
                 }
@@ -517,7 +527,7 @@ private:
                     const Shape side = Shape::capsule(core::toVec(keepout.outline[i]), core::toVec(keepout.outline[(i + 1) % keepout.outline.size()]), 0);
                     for (int layer = 0; layer < m_layers; ++layer) {
                         if (keepout.layer < 0 || keepout.layer == layer) {
-                            mark(&m_track[static_cast<std::size_t>(layer) * m_cells], side, widened(halfTrack), kHard);
+                            mark(&m_track[static_cast<std::size_t>(layer) * m_cells], side, widened(halfOn[static_cast<std::size_t>(layer)]), kHard);
                         }
                     }
                     mark(m_via.data(), side, halfVia + kSlack, kHard);
@@ -547,9 +557,9 @@ private:
             for (int layer = 0; layer < m_layers; ++layer) {
                 if (item.onLayer(layer)) {
                     if (isPad) {
-                        markPad(&m_track[static_cast<std::size_t>(layer) * m_cells], pad, item.shape, widened(clearance + halfTrack), level);
+                        markPad(&m_track[static_cast<std::size_t>(layer) * m_cells], pad, item.shape, widened(clearance + halfOn[static_cast<std::size_t>(layer)]), level);
                     } else {
-                        markLaid(&m_track[static_cast<std::size_t>(layer) * m_cells], item, widened(clearance + halfTrack), level);
+                        markLaid(&m_track[static_cast<std::size_t>(layer) * m_cells], item, widened(clearance + halfOn[static_cast<std::size_t>(layer)]), level);
                     }
                 }
             }
@@ -588,7 +598,7 @@ private:
     }
 
     bool stubClear(int net, int layer, Vec2 a, Vec2 b, bool soft, core::Coord width = 0) const {
-        const double half = static_cast<double>(width > 0 ? width : m_board.trackWidthOf(net)) / 2;
+        const double half = static_cast<double>(width > 0 ? width : widthOn(net, layer)) / 2;
         const Shape stub = Shape::capsule(a, b, half);
         const bool boxed = m_copperLow.size() == m_copper.size();
         const double lowX = std::min(a.x, b.x) - half, highX = std::max(a.x, b.x) + half, lowY = std::min(a.y, b.y) - half, highY = std::max(a.y, b.y) + half;
@@ -887,7 +897,7 @@ private:
         if (a == b) {
             return;
         }
-        m_board.tracks.push_back({net, layer, a, b, width > 0 ? width : m_board.trackWidthOf(net)});
+        m_board.tracks.push_back({net, layer, a, b, width > 0 ? width : widthOn(net, layer)});
         m_madeTrack.push_back(1);
     }
 
@@ -1420,10 +1430,11 @@ private:
     std::vector<float> m_layerCost;  // per layer: how much dearer a track is there for the current net
     std::vector<std::uint8_t> m_pour;                 // per node: another net's pour covers this cell (empty when none does in part)
     std::vector<std::vector<int>> m_zoneCells;        // the cells each pour with an outline of its own covers
+    mutable std::map<std::pair<int, int>, core::Coord> m_widthOn;  // by net and layer
     mutable std::vector<core::Coord> m_netClearance;  // of every net, by its class; the rules do not change while routing
     std::vector<std::map<double, std::vector<int>>> m_padCells;  // for each pad and reach, the cells it blocks
     std::map<std::array<double, 6>, std::vector<int>> m_laidCells;  // the same for tracks and vias, by their place, width and reach
-    std::map<std::pair<double, double>, std::pair<std::vector<std::uint8_t>, std::vector<std::uint8_t>>> m_baseGrids;  // by half track and half via
+    std::map<std::vector<double>, std::pair<std::vector<std::uint8_t>, std::vector<std::uint8_t>>> m_baseGrids;  // by half track on each layer and half via
     std::vector<std::uint8_t> m_zoneWhole;            // the pour covers the whole board
     std::set<int> m_zoneNets;        // nets with poured copper
     std::vector<float> m_history;    // per node: extra cost of cells nets have fought over

@@ -868,3 +868,49 @@ TEST_CASE("Routers use the tighter clearance of an area for copper wholly inside
     }
     REQUIRE(around > 10.5e6);
 }
+
+TEST_CASE("The autorouter lays the tracks of an impedance class as wide as each layer asks") {
+    // Four layers with a thin prepreg under the front and a thick one over the back: 50 ohm is another width on each.
+    Board board;
+    board.copperLayers = 4;
+    board.setRectangularOutline(fromMm(30), fromMm(20));
+    std::vector<Board::StackLayer> stack = defaultStackup(4, fromMm(1.6));
+    stack[1].thickness = fromMm(0.1);
+    stack[5].thickness = fromMm(0.3);
+    setStackup(board, stack);
+    board.footprints = {test::testPoint("A", 5, 10, 0.6), test::testPoint("B", 25, 10, 0.6), test::testPoint("C", 5, 4, 0.6), test::testPoint("D", 25, 4, 0.6)};
+    board.footprints[1].side = Side::Back;
+    test::connect(board, "RF", "A", "1");
+    test::connect(board, "RF", "B", "1");
+    test::connect(board, "LED", "C", "1");
+    test::connect(board, "LED", "D", "1");
+    NetClass radio;
+    radio.name = "Z50";
+    radio.patterns = {"RF"};
+    radio.impedance = 50;
+    board.rules.classes.push_back(radio);
+    const int rf = board.findNet("RF"), led = board.findNet("LED");
+    const Coord front = board.trackWidthOn(rf, 0), back = board.trackWidthOn(rf, 3);
+    REQUIRE(front != back);
+    REQUIRE(front != board.rules.trackWidth);
+
+    const route::Result result = route::autoroute(board);
+    REQUIRE(result.failed == 0);
+    std::set<int> layers;
+    for (const Track& track : board.tracks) {
+        if (track.net == rf) {
+            layers.insert(track.layer);
+            CHECK(track.width == board.trackWidthOn(rf, track.layer));
+        } else if (track.net == led) {
+            CHECK(track.width == board.rules.trackWidth);   // the others as before
+        }
+    }
+    REQUIRE(layers.count(0) == 1);
+    REQUIRE(layers.count(3) == 1);   // the pad on the back is reached on the back
+    for (const drc::Violation& violation : drc::check(board).violations) {
+        CHECK(violation.type != "impedance");
+        CHECK(violation.type != "clearance");
+        CHECK(violation.type != "short");
+        CHECK(violation.type != "unconnected");
+    }
+}
