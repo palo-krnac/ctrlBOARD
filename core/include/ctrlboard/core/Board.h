@@ -241,6 +241,7 @@ struct NetClass {
     Coord viaDiameter = 0;
     Coord viaDrill = 0;
     double impedance = 0;  // ohms its tracks should have against the plane next to them; 0 = not asked
+    double diffImpedance = 0;  // ohms between the two tracks of a differential pair of the class; 0 = not asked
     bool operator==(const NetClass&) const = default;
 };
 
@@ -543,6 +544,16 @@ double trackImpedance(const Board& board, int copperLayer, Coord width);
 Coord widthForImpedance(const Board& board, int copperLayer, double ohms);
 // The impedance asked of a net by its class, 0 when none.
 double impedanceOf(const Board& board, int net);
+// The differential impedance in ohms of two tracks of this width side by side on a layer, the gap
+// between their edges; 0 when it cannot be told. And the gap two tracks of that width need for a
+// differential impedance, to a micrometre: 0 when no gap between 0.05 and 5 mm gives it (a pair
+// far apart has twice the impedance of one track, never more).
+double pairImpedance(const Board& board, int copperLayer, Coord width, Coord gap);
+Coord pairGapForImpedance(const Board& board, int copperLayer, Coord width, double ohms);
+// The gap to lay the two tracks of a pair with on a layer, their width being `width`: the one that
+// gives the differential impedance the class of the positive net asks for, else the pair gap of the
+// rules, else the clearance between the two nets.
+Coord pairGapOn(const Board& board, int positive, int negative, int copperLayer, Coord width);
 // The way of a line or of an arc as a row of points: two for a line, enough to read as a curve for an
 // arc. Empty for the other kinds.
 std::vector<Point> graphicPath(const FootprintGraphic& graphic);

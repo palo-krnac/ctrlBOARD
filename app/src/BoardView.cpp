@@ -1419,10 +1419,6 @@ void BoardView::routeClick(Point cursor) {
 
 namespace {
 
-// The gap between the edges of the two tracks of a pair, and their width.
-Coord pairGap(const Board& board, const int nets[2]) {
-    return board.rules.diffPairGap > 0 ? board.rules.diffPairGap : board.clearanceBetween(nets[0], nets[1]);
-}
 
 // `to` moved on to the nearest of the eight directions from `from`.
 Point alongEighth(Point from, Point to) {
@@ -1476,10 +1472,11 @@ std::vector<Point> BoardView::pairAxisTo(Point cursor) const {
 bool BoardView::pairLay(const std::vector<Point>& axis, const Point* endPads) {
     Board& board = m_session.board;
     if (axis.size() < 2) return false;
-    const Coord width = board.trackWidthOf(m_pairNets[0]);
+    // As wide and as far apart as the class of the pair asks for on this layer.
+    const Coord width = board.trackWidthOn(m_pairNets[0], m_activeLayer);
     PairPaths paths;
     try {
-        paths = offsetPair(axis, (pairGap(board, m_pairNets) + width) / 2);
+        paths = offsetPair(axis, (pairGapOn(board, m_pairNets[0], m_pairNets[1], m_activeLayer, width) + width) / 2);
     } catch (const std::invalid_argument&) {
         return false;
     }
@@ -1882,9 +1879,9 @@ void BoardView::paintEvent(QPaintEvent*) {
         if (axis.size() > m_pairAxis.size()) {
             QColor colour = layerColour(m_activeLayer, board.copperLayers);
             colour.setAlpha(170);
-            const Coord width = board.trackWidthOf(m_pairNets[0]);
+            const Coord width = board.trackWidthOn(m_pairNets[0], m_activeLayer);
             try {
-                const PairPaths paths = offsetPair({axis[axis.size() - 2], axis.back()}, (pairGap(board, m_pairNets) + width) / 2);
+                const PairPaths paths = offsetPair({axis[axis.size() - 2], axis.back()}, (pairGapOn(board, m_pairNets[0], m_pairNets[1], m_activeLayer, width) + width) / 2);
                 painter.setPen(QPen(colour, toMm(width), Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
                 for (const std::vector<Point>* path : {&paths.left, &paths.right}) {
                     QPolygonF line;

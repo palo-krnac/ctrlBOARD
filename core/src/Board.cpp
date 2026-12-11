@@ -834,6 +834,36 @@ Coord widthForImpedance(const Board& board, int copperLayer, double ohms) {
     return (narrow + wide) / 2 / 1'000 * 1'000;
 }
 
+double pairImpedance(const Board& board, int copperLayer, Coord width, Coord gap) {
+    const TrackSurround around = trackSurround(board, copperLayer);
+    const double single = trackImpedance(board, copperLayer, width);
+    if (single <= 0 || gap <= 0) return 0;
+    return around.stripline ? calc::differentialStripline(single, toMm(gap), toMm(around.height)) : calc::differentialMicrostrip(single, toMm(gap), toMm(around.height));
+}
+
+Coord pairGapForImpedance(const Board& board, int copperLayer, Coord width, double ohms) {
+    // Tracks further apart have more impedance between them: halve the range until a micrometre is left.
+    Coord near = 50'000, far = 5'000'000;
+    if (ohms <= 0 || pairImpedance(board, copperLayer, width, near) <= 0 || pairImpedance(board, copperLayer, width, near) > ohms ||
+        pairImpedance(board, copperLayer, width, far) < ohms) {
+        return 0;
+    }
+    while (far - near > 1'000) {
+        const Coord middle = (near + far) / 2;
+        (pairImpedance(board, copperLayer, width, middle) < ohms ? near : far) = middle;
+    }
+    return (near + far) / 2 / 1'000 * 1'000;
+}
+
+Coord pairGapOn(const Board& board, int positive, int negative, int copperLayer, Coord width) {
+    const NetClass* netClass = board.classOf(positive);
+    if (netClass && netClass->diffImpedance > 0) {
+        const Coord fits = pairGapForImpedance(board, copperLayer, width, netClass->diffImpedance);
+        if (fits > 0) return fits;
+    }
+    return board.rules.diffPairGap > 0 ? board.rules.diffPairGap : board.clearanceBetween(positive, negative);
+}
+
 double impedanceOf(const Board& board, int net) {
     const NetClass* netClass = board.classOf(net);
     return netClass ? netClass->impedance : 0;
