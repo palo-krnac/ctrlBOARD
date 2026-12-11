@@ -4,6 +4,9 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ## Nevydané
 
+- Oblasti s vlastnými pravidlami (D-10): užší odstup oblasti teraz využije rozliata meď, autorouter aj ručné
+  ťahanie spoja – pri medi, ktorá leží v oblasti celá aj s okolím obvyklého odstupu (napr. pod BGA alebo jemným
+  konektorom). Kontrola pravidiel posudzuje takú dvojicu rovnako. Širší odstup oblasti platí ako doteraz.
 - Slepé a vnorené prekovy v exportoch (D-09): netlist IPC-D-356 uvádza slepý prekov s prístupom len z tej strany,
   kam siaha, a vnorený vynecháva; Specctra DSN ich zapisuje s meďou len na ich vrstvách (doteraz ako priechodné).
 - Zúženie spoja pri plôške (R-02): pri ručnom ťahaní spoj, ktorý nemá v plnej šírke miesto medzi susednými

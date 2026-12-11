@@ -809,3 +809,62 @@ TEST_CASE("A track leaves a pad narrowed when its neighbours leave no room for i
     board.rules.trackWidth = fromMm(0.1);
     REQUIRE_FALSE(route::neckDown(board, mid, 0, pad, far, true, false).found);
 }
+
+TEST_CASE("Routers use the tighter clearance of an area for copper wholly inside it") {
+    // Two pads 0.6 mm apart edge to edge; a track 0.2 wide between them needs 0.2 + 2 x clearance.
+    Board board;
+    board.setRectangularOutline(fromMm(30), fromMm(20));
+    board.rules.clearance = fromMm(0.3);
+    board.rules.trackWidth = fromMm(0.2);
+    board.footprints = {test::testPoint("A", 10, 9.4, 0.6), test::testPoint("B", 10, 10.6, 0.6), test::testPoint("S", 5, 10, 0.6), test::testPoint("T", 15, 10, 0.6)};
+    test::connect(board, "NA", "A", "1");
+    test::connect(board, "NB", "B", "1");
+    test::connect(board, "SIG", "S", "1");
+    test::connect(board, "SIG", "T", "1");
+    const int sig = board.findNet("SIG"), na = board.findNet("NA");
+    const Shape pad = padShape(board.footprints[0], board.footprints[0].pads[0]);
+    REQUIRE(board.clearanceAround(sig, na, pad, 0) == fromMm(0.3));
+    const Point from{fromMm(5), fromMm(10)}, to{fromMm(15), fromMm(10)};
+    REQUIRE_FALSE(route::trackIsClear(board, sig, 0, from, to));
+    // An area with 0.1 around the two pads and their surroundings: the gap is wide enough now.
+    board.ruleAreas.push_back({"tight", -1, {{fromMm(8), fromMm(8)}, {fromMm(12), fromMm(8)}, {fromMm(12), fromMm(12)}, {fromMm(8), fromMm(12)}}, fromMm(0.1), 0});
+    REQUIRE(board.clearanceAround(sig, na, pad, 0) == fromMm(0.1));
+    REQUIRE(board.clearanceAround(sig, na, pad, 1) == fromMm(0.1));
+    REQUIRE(route::trackIsClear(board, sig, 0, from, to));
+    // On another layer only, the area says nothing here.
+    board.ruleAreas[0].layer = 1;
+    REQUIRE(board.clearanceAround(sig, na, pad, 0) == fromMm(0.3));
+    board.ruleAreas[0].layer = -1;
+    // Too small to hold the room of the usual clearance around the pad: not used.
+    Board small = board;
+    small.ruleAreas[0].outline = {{fromMm(9.6), fromMm(9)}, {fromMm(10.4), fromMm(9)}, {fromMm(10.4), fromMm(11)}, {fromMm(9.6), fromMm(11)}};
+    REQUIRE(small.clearanceAround(sig, na, pad, 0) == fromMm(0.3));
+    // A wider area over the middle of the pad goes before a tighter one.
+    Board both = board;
+    both.ruleAreas.push_back({"mains", -1, {{fromMm(9), fromMm(9)}, {fromMm(11), fromMm(9)}, {fromMm(11), fromMm(9.8)}, {fromMm(9), fromMm(9.8)}}, fromMm(1.0), 0});
+    REQUIRE(both.clearanceAround(sig, na, pad, 0) == fromMm(1.0));
+
+    // The autorouter takes the straight way between the two pads, and the rule check has nothing against it.
+    const route::Result result = route::autoroute(board);
+    REQUIRE(result.failed == 0);
+    double length = 0;
+    for (const Track& track : board.tracks) {
+        if (track.net == sig) length += std::hypot(static_cast<double>(track.b.x - track.a.x), static_cast<double>(track.b.y - track.a.y));
+    }
+    REQUIRE(length < 10.5e6);   // 10 mm straight; around the pads it would be far more
+    for (const drc::Violation& violation : drc::check(board).violations) {
+        CHECK(violation.type != "clearance");
+        CHECK(violation.type != "short");
+    }
+    // Without the area it has to go around.
+    Board plain = board;
+    plain.tracks.clear();
+    plain.vias.clear();
+    plain.ruleAreas.clear();
+    route::autoroute(plain);
+    double around = 0;
+    for (const Track& track : plain.tracks) {
+        if (track.net == sig) around += std::hypot(static_cast<double>(track.b.x - track.a.x), static_cast<double>(track.b.y - track.a.y));
+    }
+    REQUIRE(around > 10.5e6);
+}

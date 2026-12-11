@@ -93,6 +93,20 @@ TEST_CASE("Poured copper keeps the wider clearance of an area with its own rules
     fillZones(board);
     REQUIRE(nearest() >= static_cast<double>(fromMm(1.0)) - 1000);
     requireClean(board);
+
+    // An area with a tighter clearance that holds the pad and the room around it: the pour comes nearer
+    // than the rules of the board allow elsewhere, and the rule check agrees.
+    board.rules.clearance = fromMm(0.4);
+    board.ruleAreas[0].name = "fine pitch";
+    board.ruleAreas[0].clearance = fromMm(0.15);
+    fillZones(board);
+    REQUIRE(nearest() >= static_cast<double>(fromMm(0.15)) - 1000);
+    REQUIRE(nearest() < static_cast<double>(fromMm(0.4)));
+    requireClean(board);
+    // The same area too small to hold the room around the pad is not used: the usual clearance stays.
+    board.ruleAreas[0].outline = {{fromMm(11.5), fromMm(11.5)}, {fromMm(12.5), fromMm(11.5)}, {fromMm(12.5), fromMm(12.5)}, {fromMm(11.5), fromMm(12.5)}};
+    fillZones(board);
+    REQUIRE(nearest() >= static_cast<double>(fromMm(0.4)) - 1000);
 }
 
 TEST_CASE("Poured copper fills the board and keeps away from the edge and from other nets") {
