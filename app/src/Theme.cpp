@@ -120,7 +120,8 @@ void Theme::apply(QApplication& app, const QString& schemeId) {
         QTabBar::tab:selected { border-bottom: 2px solid %6; font-weight: 600; }
         QTabBar::tab:hover:!selected { border-bottom: 2px solid %4; }
         QToolBar { background: %2; border: 0; spacing: 3px; padding: 3px; }
-        QToolBar#mainBar { border-bottom: 1px solid %4; padding: 4px 6px; }
+        QToolBar#mainBar { border-bottom: 1px solid %4; padding: 1px 6px; spacing: 1px; }
+        QToolBar#mainBar QToolButton { padding: 3px 5px; }
         QToolBar#boardTools, QToolBar#schematicTools { border-right: 1px solid %4; padding: 4px 3px; }
         QToolBar::separator:horizontal { background: %4; width: 1px; margin: 6px 5px; }
         QToolBar::separator:vertical { background: %4; height: 1px; margin: 5px 6px; }

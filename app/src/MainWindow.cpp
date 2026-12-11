@@ -477,8 +477,9 @@ void MainWindow::buildActions() {
     QToolBar* bar = addToolBar(tr("Main"));
     bar->setObjectName(QStringLiteral("mainBar"));
     bar->setMovable(false);
-    bar->setIconSize(QSize(22, 22));
-    bar->setToolButtonStyle(Qt::ToolButtonTextUnderIcon);
+    // A low bar of icons alone; the name of each is in its tooltip, so the drawing keeps the room.
+    bar->setIconSize(QSize(18, 18));
+    bar->setToolButtonStyle(Qt::ToolButtonIconOnly);
 
     QMenu* file = menuBar()->addMenu(tr("File"));
     add(file, bar, "file-plus", QT_TR_NOOP("New"), QKeySequence::New, [this] { newBoard(); });
