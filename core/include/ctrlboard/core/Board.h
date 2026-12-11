@@ -273,6 +273,10 @@ struct Rules {
     Coord diffPairSkew = fromMm(0.5);
     // The gap the two tracks of a differential pair are to keep where they run side by side; 0 = not checked.
     Coord diffPairGap = 0;
+    // A micro via: one between two neighbouring layers of a board of more than two, drilled by laser
+    // and smaller than the maker's other vias. Both 0: the board has none, such a via is a via as any.
+    Coord microViaDiameter = 0;
+    Coord microViaDrill = 0;
     // Vias are covered by the solder mask (tented). When false, the mask is opened over every via.
     bool viasCovered = true;
     // The opening in the solder mask is larger than the pad by this much on every side; the opening
@@ -525,6 +529,11 @@ bool viaOnLayer(const Board& board, const Via& via, int layer);
 // Makes a via join the layers from..to (either order); out of the board or one layer only throws
 // std::invalid_argument. The whole board gives a through via.
 void setViaLayers(const Board& board, Via& via, int from, int to);
+// True for a via between two neighbouring layers of a board whose rules have a micro via. Such a via
+// is judged by the sizes of the micro via, not by the smallest via the maker drills otherwise.
+bool viaIsMicro(const Board& board, const Via& via);
+// Gives a via between two neighbouring layers the sizes of the micro via of the rules; others are left as they are.
+void sizeIfMicro(const Board& board, Via& via);
 // What a track on a copper layer sees, for its impedance: on an outer layer the dielectric down to the
 // next copper (microstrip); on an inner one the whole way between the copper above and below it
 // (stripline), with the permittivity of the two dielectrics weighed by their thickness.

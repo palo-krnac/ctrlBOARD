@@ -1627,6 +1627,7 @@ void BoardView::routeVia(bool toNextLayer) {
         // Only to the layer below (from the back to the one above it): a blind or buried via.
         const int next = m_activeLayer + 1 < board.copperLayers ? m_activeLayer + 1 : m_activeLayer - 1;
         setViaLayers(board, via, m_activeLayer, next);
+        sizeIfMicro(board, via);   // a micro via, when the rules have one
         board.vias.push_back(via);
         setActiveLayer(next);
     } else {

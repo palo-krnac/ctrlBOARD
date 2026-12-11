@@ -972,5 +972,8 @@
  "Lay a piece of the pair first: the two vias go at its end.": "Najpierw ułóż odcinek pary: dwie przelotki staną na jego końcu.",
  "Pair impedance (Ω)": "Impedancja pary (Ω)",
  "The differential impedance the pairs of the class should have. The pair tool lays the two tracks with the gap that gives it, and the rule check compares the gap.": "Impedancja różnicowa, jaką mają mieć pary klasy. Narzędzie pary układa obie ścieżki z odstępem, który ją daje, a kontrola reguł porównuje odstęp.",
- "Width of new tracks": "Szerokość nowych ścieżek"
+ "Width of new tracks": "Szerokość nowych ścieżek",
+ "Micro via diameter (between neighbouring layers; 0 = none)": "Średnica mikroprzelotki (między sąsiednimi warstwami; 0 = brak)",
+ "Micro via drill": "Wiercenie mikroprzelotki",
+ "A micro via needs a diameter and a smaller drill, or neither.": "Mikroprzelotka wymaga średnicy i mniejszego wiercenia albo żadnego z nich."
 }

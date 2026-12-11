@@ -790,6 +790,17 @@ void setViaLayers(const Board& board, Via& via, int from, int to) {
     }
 }
 
+bool viaIsMicro(const Board& board, const Via& via) {
+    return board.rules.microViaDiameter > 0 && board.rules.microViaDrill > 0 && !viaIsThrough(board, via) &&
+           viaLastLayer(board, via) - viaFirstLayer(board, via) == 1;
+}
+
+void sizeIfMicro(const Board& board, Via& via) {
+    if (!viaIsMicro(board, via)) return;
+    via.diameter = board.rules.microViaDiameter;
+    via.drill = board.rules.microViaDrill;
+}
+
 TrackSurround trackSurround(const Board& board, int copperLayer) {
     TrackSurround around;
     const std::vector<Board::StackLayer> stack = stackupOf(board);
