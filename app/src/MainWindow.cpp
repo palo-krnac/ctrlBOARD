@@ -49,6 +49,7 @@
 #include <QFontComboBox>
 #include <QTableWidget>
 #include <QTimer>
+#include <QScrollArea>
 #include <QUrl>
 #include <QFormLayout>
 #include <QHBoxLayout>
@@ -163,6 +164,10 @@ MainWindow::MainWindow() {
     setCentralWidget(m_tabs);
     buildActions();
     buildPanels();
+    // Once the window is up: the sizes of the panels, unless those of the last time were put back.
+    QTimer::singleShot(0, this, [this] {
+        if (!m_panelsRestored) defaultPanelSizes();
+    });
 
     m_position = new QLabel(this);
     m_open = new QLabel(this);
@@ -479,7 +484,7 @@ void MainWindow::buildActions() {
     add(file, bar, "file-plus", QT_TR_NOOP("New"), QKeySequence::New, [this] { newBoard(); });
     add(file, bar, "folder-open", QT_TR_NOOP("Open"), QKeySequence::Open, [this] { open(); });
     add(file, bar, "device-floppy", QT_TR_NOOP("Save"), QKeySequence::Save, [this] { save(); });
-    add(file, nullptr, "", QT_TR_NOOP("Save As..."), QKeySequence::SaveAs, [this] { saveAs(); });
+    add(file, nullptr, "file-save-as", QT_TR_NOOP("Save As..."), QKeySequence::SaveAs, [this] { saveAs(); });
     // The example projects that come with the program, from the folder beside it.
     {
         QMenu* examples = file->addMenu(tr("Examples"));
@@ -502,16 +507,20 @@ void MainWindow::buildActions() {
         examples->setEnabled(!found.isEmpty());
     }
     file->addSeparator();
-    add(file, nullptr, "", QT_TR_NOOP("Import KiCad Footprints..."), {}, [this] { importFootprints(); });
-    add(file, nullptr, "", QT_TR_NOOP("Import KiCad Symbols..."), {}, [this] { importSymbols(); });
+    // Everything that comes from another program stands in one place, sorted by the program it comes from.
+    QMenu* import = file->addMenu(Icons::get(QStringLiteral("import")), tr("Import"));
+    import->setObjectName(QStringLiteral("importMenu"));
+    QMenu* fromKicad = import->addMenu(QStringLiteral("KiCad"));
+    QMenu* fromRouter = import->addMenu(tr("External Router (Specctra)"));
+    QMenu* fromDxf = import->addMenu(tr("CAD Drawing (DXF)"));
     // Library packs are unpacked into this folder; the program reads them at the next start.
-    add(file, nullptr, "", QT_TR_NOOP("My Libraries Folder"), {}, [this] {
+    add(file, nullptr, "folder-open", QT_TR_NOOP("My Libraries Folder"), {}, [this] {
         const QString folder = QFileInfo(LibraryEditor::ownLibraryPath()).absolutePath();
         QDir().mkpath(folder);
         QDesktopServices::openUrl(QUrl::fromLocalFile(folder));
         statusBar()->showMessage(tr("Library packs go into %1; they are read when the program starts.").arg(QDir::toNativeSeparators(folder)), 15000);
     });
-    add(file, nullptr, "", QT_TR_NOOP("Library Packs..."), {}, [this] {
+    add(file, nullptr, "books", QT_TR_NOOP("Library Packs..."), {}, [this] {
         const QString folder = QFileInfo(LibraryEditor::ownLibraryPath()).absolutePath();
         QDir().mkpath(folder);
         LibraryPacksDialog dialog(folder, this);
@@ -520,9 +529,11 @@ void MainWindow::buildActions() {
             readLibraries();
         }
     });
-    add(file, nullptr, "", QT_TR_NOOP("Library Folders..."), {}, [this] { editLibraryFolders(); });
-    add(file, nullptr, "", QT_TR_NOOP("Import KiCad Netlist..."), {}, [this] { importNetlist(); });
-    add(file, nullptr, "", QT_TR_NOOP("Import KiCad Project..."), {}, [this] {
+    add(file, nullptr, "folder-open", QT_TR_NOOP("Library Folders..."), {}, [this] { editLibraryFolders(); });
+    add(fromKicad, nullptr, "import", QT_TR_NOOP("Import KiCad Footprints..."), {}, [this] { importFootprints(); });
+    add(fromKicad, nullptr, "import", QT_TR_NOOP("Import KiCad Symbols..."), {}, [this] { importSymbols(); });
+    add(fromKicad, nullptr, "import", QT_TR_NOOP("Import KiCad Netlist..."), {}, [this] { importNetlist(); });
+    add(fromKicad, nullptr, "import", QT_TR_NOOP("Import KiCad Project..."), {}, [this] {
         if (!confirmDiscard()) {
             return;
         }
@@ -533,8 +544,12 @@ void MainWindow::buildActions() {
         }
     });
     file->addSeparator();
-    QAction* fabrication = add(file, nullptr, "file-export", QT_TR_NOOP("Fabrication Files..."), {}, [this] { exportFabrication(); });
-    add(file, nullptr, "", QT_TR_NOOP("Gerber Viewer..."), {}, [this] {
+    // And everything written for another program or for the maker: the fabrication files first, the rest after.
+    QMenu* exportMenu = file->addMenu(Icons::get(QStringLiteral("export")), tr("Export"));
+    exportMenu->setObjectName(QStringLiteral("exportMenu"));
+    QAction* fabrication = add(exportMenu, nullptr, "file-export", QT_TR_NOOP("Fabrication Files..."), {}, [this] { exportFabrication(); });
+    exportMenu->addSeparator();
+    add(file, nullptr, "stack-2", QT_TR_NOOP("Gerber Viewer..."), {}, [this] {
         // The files of this board as they would be written now, read back as the maker's machines read them.
         auto* viewer = new GerberViewer(this);
         viewer->setAttribute(Qt::WA_DeleteOnClose);
@@ -544,8 +559,8 @@ void MainWindow::buildActions() {
         }
         viewer->show();
     });
-    add(file, nullptr, "", QT_TR_NOOP("Export PDF..."), {}, [this] { exportPdf(); });
-    add(file, nullptr, "", QT_TR_NOOP("Make a Panel..."), {}, [this] {
+    add(exportMenu, nullptr, "pdf", QT_TR_NOOP("Export PDF..."), {}, [this] { exportPdf(); });
+    add(file, nullptr, "layout-grid", QT_TR_NOOP("Make a Panel..."), {}, [this] {
         QDialog dialog(this);
         dialog.setObjectName(QStringLiteral("panel"));
         dialog.setWindowTitle(tr("Make a Panel"));
@@ -604,7 +619,7 @@ void MainWindow::buildActions() {
             QMessageBox::warning(this, tr("Make a Panel"), QString::fromUtf8(error.what()));
         }
     });
-    add(file, nullptr, "", QT_TR_NOOP("Export STEP..."), {}, [this] {
+    add(exportMenu, nullptr, "export", QT_TR_NOOP("Export STEP..."), {}, [this] {
         const QString suggested = m_path.isEmpty() ? QString::fromStdString(m_session.board.name) : QFileInfo(m_path).completeBaseName();
         const QString path = QFileDialog::getSaveFileName(this, tr("Export STEP"), suggested + QStringLiteral(".step"), tr("STEP model (*.step *.stp)"));
         if (path.isEmpty()) return;
@@ -619,7 +634,7 @@ void MainWindow::buildActions() {
         }
     });
     // An autorouter of another maker: the design goes out as Specctra DSN, its tracks come back as a session.
-    add(file, nullptr, "", QT_TR_NOOP("Export for an External Router (DSN)..."), {}, [this] {
+    add(exportMenu, nullptr, "export", QT_TR_NOOP("Export for an External Router (DSN)..."), {}, [this] {
         const QString suggested = m_path.isEmpty() ? QString::fromStdString(m_session.board.name) : QFileInfo(m_path).completeBaseName();
         const QString path = QFileDialog::getSaveFileName(this, tr("Export for an External Router"), suggested + QStringLiteral(".dsn"), tr("Specctra design (*.dsn)"));
         if (path.isEmpty()) return;
@@ -630,7 +645,7 @@ void MainWindow::buildActions() {
             QMessageBox::warning(this, tr("Export for an External Router"), QString::fromUtf8(error.what()));
         }
     });
-    add(file, nullptr, "", QT_TR_NOOP("Import Tracks of an External Router (SES)..."), {}, [this] {
+    add(fromRouter, nullptr, "import", QT_TR_NOOP("Import Tracks of an External Router (SES)..."), {}, [this] {
         const QString path = QFileDialog::getOpenFileName(this, tr("Import Tracks of an External Router"), QString(), tr("Specctra session (*.ses)"));
         if (path.isEmpty()) return;
         try {
@@ -647,7 +662,7 @@ void MainWindow::buildActions() {
             QMessageBox::warning(this, tr("Import Tracks of an External Router"), QString::fromUtf8(error.what()));
         }
     });
-    add(file, nullptr, "", QT_TR_NOOP("Export DXF..."), {}, [this] {
+    add(exportMenu, nullptr, "export", QT_TR_NOOP("Export DXF..."), {}, [this] {
         const QString suggested = m_path.isEmpty() ? QString::fromStdString(m_session.board.name) : QFileInfo(m_path).completeBaseName();
         const QString path = QFileDialog::getSaveFileName(this, tr("Export DXF"), suggested + QStringLiteral(".dxf"), tr("DXF drawing (*.dxf)"));
         if (path.isEmpty()) return;
@@ -658,7 +673,7 @@ void MainWindow::buildActions() {
             QMessageBox::warning(this, tr("Export DXF"), QString::fromUtf8(error.what()));
         }
     });
-    add(file, nullptr, "", QT_TR_NOOP("Import Outline from DXF..."), {}, [this] {
+    add(fromDxf, nullptr, "import", QT_TR_NOOP("Import Outline from DXF..."), {}, [this] {
         const QString path = QFileDialog::getOpenFileName(this, tr("Import Outline from DXF"), QString(), tr("DXF drawing (*.dxf)"));
         if (path.isEmpty()) return;
         try {
@@ -685,7 +700,7 @@ void MainWindow::buildActions() {
             QMessageBox::warning(this, tr("Import Outline from DXF"), QString::fromUtf8(error.what()));
         }
     });
-    add(file, nullptr, "", QT_TR_NOOP("Export SPICE Netlist..."), {}, [this] {
+    add(exportMenu, nullptr, "export", QT_TR_NOOP("Export SPICE Netlist..."), {}, [this] {
         const QString suggested = m_path.isEmpty() ? QString::fromStdString(m_session.board.name) : QFileInfo(m_path).completeBaseName();
         const QString path = QFileDialog::getSaveFileName(this, tr("Export SPICE Netlist"), suggested + QStringLiteral(".cir"), tr("SPICE netlist (*.cir *.net *.sp)"));
         if (path.isEmpty()) return;
@@ -713,7 +728,7 @@ void MainWindow::buildActions() {
     file->addSeparator();
     add(file, nullptr, "settings", QT_TR_NOOP("Settings..."), QKeySequence(Qt::CTRL | Qt::Key_Comma), [this] { editSettings(); });
     file->addSeparator();
-    add(file, nullptr, "", QT_TR_NOOP("Quit"), QKeySequence::Quit, [this] { close(); });
+    add(file, nullptr, "logout", QT_TR_NOOP("Quit"), QKeySequence::Quit, [this] { close(); });
     bar->addSeparator();
 
     QMenu* edit = menuBar()->addMenu(tr("Edit"));
@@ -745,7 +760,7 @@ void MainWindow::buildActions() {
             onSchematic() ? m_schematic->mirrorSelected() : activeView()->flipSelected();
         }
     });
-    add(edit, nullptr, "x", QT_TR_NOOP("Delete"), QKeySequence::Delete, [this] {
+    add(edit, nullptr, "trash", QT_TR_NOOP("Delete"), QKeySequence::Delete, [this] {
         if (onLibrary()) {
             m_library->removeSelectedRow();
         } else {
@@ -775,7 +790,7 @@ void MainWindow::buildActions() {
                 activeView()->toggleLockSelected();
             }
         });
-        add(edit, nullptr, "", QT_TR_NOOP("Group"), QKeySequence(Qt::CTRL | Qt::Key_G), [this, onBoard] {
+        add(edit, nullptr, "group", QT_TR_NOOP("Group"), QKeySequence(Qt::CTRL | Qt::Key_G), [this, onBoard] {
             // The selected footprints become one group: picking one picks them all.
             const std::vector<int> chosen = activeView()->selectedFootprints();
             if (!onBoard() || chosen.size() < 2) {
@@ -791,7 +806,7 @@ void MainWindow::buildActions() {
             statusBar()->showMessage(copper > 0 ? tr("%1 footprints are a group now, with %2 tracks and vias between them.").arg(chosen.size()).arg(copper)
                                                 : tr("%1 footprints are a group now.").arg(chosen.size()), 5000);
         });
-        add(edit, nullptr, "", QT_TR_NOOP("Ungroup"), QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_G), [this, onBoard] {
+        add(edit, nullptr, "ungroup", QT_TR_NOOP("Ungroup"), QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_G), [this, onBoard] {
             if (!onBoard()) return;
             core::Board& board = m_session.board;
             const std::vector<int> chosen = activeView()->selectedFootprints();
@@ -856,12 +871,12 @@ void MainWindow::buildActions() {
     m_selectTool = add(tools, bar, "pointer", QT_TR_NOOP("Select"), QKeySequence(Qt::Key_S), [this] {
         onSchematic() ? m_schematic->setTool(SchematicView::Tool::Select) : m_view->setTool(BoardView::Tool::Select);
     });
-    m_routeTool = add(tools, bar, "line", QT_TR_NOOP("Track / Wire"), {}, [this] {
+    m_routeTool = add(tools, bar, "brd-track", QT_TR_NOOP("Track / Wire"), {}, [this] {
         onSchematic() ? m_schematic->setTool(SchematicView::Tool::Wire) : m_view->setTool(BoardView::Tool::Route);
     });
     m_routeTool->setShortcuts({QKeySequence(Qt::Key_X), QKeySequence(Qt::Key_W)});
     m_routeTool->setProperty("defaultShortcuts", QVariant::fromValue(m_routeTool->shortcuts()));
-    m_labelTool = add(tools, nullptr, "", QT_TR_NOOP("Net Name"), QKeySequence(Qt::Key_L), [this] {
+    m_labelTool = add(tools, nullptr, "sch-label", QT_TR_NOOP("Net Name"), QKeySequence(Qt::Key_L), [this] {
         if (onSchematic()) {
             m_schematic->setTool(SchematicView::Tool::Label);
         }
@@ -884,8 +899,8 @@ void MainWindow::buildActions() {
     bar->addSeparator();
 
     QMenu* board = menuBar()->addMenu(tr("Board"));
-    add(board, nullptr, "refresh", QT_TR_NOOP("Update from Schematic"), QKeySequence(Qt::Key_F8), [this] { updateBoardFromSchematic(); });
-    add(board, nullptr, "arrow-back-up", QT_TR_NOOP("Update the Schematic from the Board"), {}, [this] { updateSchematicFromBoard(); });
+    add(board, nullptr, "sch-to-brd", QT_TR_NOOP("Update from Schematic"), QKeySequence(Qt::Key_F8), [this] { updateBoardFromSchematic(); });
+    add(board, nullptr, "brd-to-sch", QT_TR_NOOP("Update the Schematic from the Board"), {}, [this] { updateSchematicFromBoard(); });
     // Numbering the parts of the schematic; the footprints on the board follow their parts.
     const auto number = [this](bool all) {
         m_session.checkpoint();
@@ -908,18 +923,18 @@ void MainWindow::buildActions() {
             statusBar()->showMessage(tr("The schematic has %1 bus aliases.").arg(core::busAliases(m_session.board.schematic).size()), 8000);
         }
     });
-    add(board, nullptr, "square-rounded", QT_TR_NOOP("Place Part..."), QKeySequence(Qt::Key_A), [this] {
+    add(board, nullptr, "brd-part", QT_TR_NOOP("Place Part..."), QKeySequence(Qt::Key_A), [this] {
         if (!onLibrary()) {
             onSchematic() ? placeSymbol() : placeFootprint();
         }
     });
-    add(board, nullptr, "", QT_TR_NOOP("Route a Differential Pair"), {}, [this] {
+    add(board, nullptr, "brd-pair", QT_TR_NOOP("Route a Differential Pair"), {}, [this] {
         showPage(m_boardPage);
         if (m_view->is3d()) m_view->set3d(false);
         m_view->setTool(BoardView::Tool::Pair);
         m_view->setFocus();
     });
-    add(board, nullptr, "layout-grid", QT_TR_NOOP("Add Copper Pour..."), {}, [this] { addPour(); });
+    add(board, nullptr, "brd-pour", QT_TR_NOOP("Add Copper Pour..."), {}, [this] { addPour(); });
     add(board, nullptr, "brd-keepout", QT_TR_NOOP("Draw Keepout Area"), {}, [this] {
         showPage(m_boardPage);
         if (m_view->is3d()) m_view->set3d(false);
@@ -927,14 +942,14 @@ void MainWindow::buildActions() {
         m_view->setTool(BoardView::Tool::Keepout);
         m_view->setFocus();
     });
-    add(board, nullptr, "", QT_TR_NOOP("Draw a Cutout in the Board"), {}, [this] {
+    add(board, nullptr, "brd-cutout", QT_TR_NOOP("Draw a Cutout in the Board"), {}, [this] {
         showPage(m_boardPage);
         if (m_view->is3d()) m_view->set3d(false);
         m_view->setAreaKind(BoardView::AreaKind::Cutout);
         m_view->setTool(BoardView::Tool::Keepout);
         m_view->setFocus();
     });
-    add(board, nullptr, "", QT_TR_NOOP("Draw an Area with Its Own Rules"), {}, [this] {
+    add(board, nullptr, "brd-rule-area", QT_TR_NOOP("Draw an Area with Its Own Rules"), {}, [this] {
         showPage(m_boardPage);
         if (m_view->is3d()) m_view->set3d(false);
         m_view->setAreaKind(BoardView::AreaKind::RuleArea);
@@ -977,7 +992,7 @@ void MainWindow::buildActions() {
         m_view->setTool(BoardView::Tool::Draw);
         m_view->setFocus();
     });
-    add(board, nullptr, "", QT_TR_NOOP("Add Dimension on a Layer..."), {}, [this] {
+    add(board, nullptr, "ruler-measure", QT_TR_NOOP("Add Dimension on a Layer..."), {}, [this] {
         // Between two points given by their place; drawn on the chosen layer as lines and a number.
         QDialog dialog(this);
         dialog.setObjectName(QStringLiteral("dimension2d"));
@@ -1034,8 +1049,8 @@ void MainWindow::buildActions() {
         }
         m_session.notify();
     });
-    add(board, nullptr, "", QT_TR_NOOP("Tune Length of the Selected Track..."), {}, [this] { tuneSelectedTrack(); });
-    add(board, nullptr, "", QT_TR_NOOP("Match Lengths of Nets..."), {}, [this] {
+    add(board, nullptr, "brd-meander", QT_TR_NOOP("Tune Length of the Selected Track..."), {}, [this] { tuneSelectedTrack(); });
+    add(board, nullptr, "brd-meander", QT_TR_NOOP("Match Lengths of Nets..."), {}, [this] {
         QDialog dialog(this);
         dialog.setObjectName(QStringLiteral("matchLengths"));
         dialog.setWindowTitle(tr("Match Lengths of Nets"));
@@ -1149,8 +1164,8 @@ void MainWindow::buildActions() {
         }
         statusBar()->showMessage(message, 15000);
     });
-    add(board, nullptr, "", QT_TR_NOOP("Assembly Variants..."), {}, [this] { editVariants(); });
-    add(board, nullptr, "", QT_TR_NOOP("Calculators..."), {}, [this] {
+    add(board, nullptr, "versions", QT_TR_NOOP("Assembly Variants..."), {}, [this] { editVariants(); });
+    add(board, nullptr, "calculator", QT_TR_NOOP("Calculators..."), {}, [this] {
         if (auto* open = findChild<QDialog*>(QStringLiteral("calculators"))) {
             open->raise();
             open->activateWindow();
@@ -1390,9 +1405,9 @@ void MainWindow::buildActions() {
         }
         m_session.notify();
     });
-    add(board, nullptr, "ruler-measure", QT_TR_NOOP("Board Setup..."), {}, [this] { editRules(); });
+    add(board, nullptr, "brd-setup", QT_TR_NOOP("Board Setup..."), {}, [this] { editRules(); });
     board->addSeparator();
-    add(board, nullptr, "layout-grid", QT_TR_NOOP("Place Parts Automatically"), {}, [this] {
+    add(board, nullptr, "brd-autoplace", QT_TR_NOOP("Place Parts Automatically"), {}, [this] {
         // The parts waiting outside the outline go onto the board, near what they are wired to; with
         // none waiting, the question is whether to place everything anew.
         core::Board& board = m_session.board;
@@ -1443,9 +1458,9 @@ void MainWindow::buildActions() {
         }
         statusBar()->showMessage(tr("%1 texts of the silkscreen moved off pads; %2 found no free place near.").arg(moved).arg(stuck), 10000);
     });
-    add(board, bar, "binary-tree", QT_TR_NOOP("Autoroute"), QKeySequence(Qt::Key_F9), [this] { autoroute(); });
-    add(board, nullptr, "", QT_TR_NOOP("Remove All Tracks"), {}, [this] { unrouteAll(); });
-    add(board, bar, "check", QT_TR_NOOP("Check Rules"), QKeySequence(Qt::Key_F10), [this] {
+    add(board, bar, "brd-autoroute", QT_TR_NOOP("Autoroute"), QKeySequence(Qt::Key_F9), [this] { autoroute(); });
+    add(board, nullptr, "brd-unroute", QT_TR_NOOP("Remove All Tracks"), {}, [this] { unrouteAll(); });
+    add(board, bar, "brd-drc", QT_TR_NOOP("Check Rules"), QKeySequence(Qt::Key_F10), [this] {
         onSchematic() ? checkSchematic() : checkRules();
     });
     bar->addAction(fabrication);
@@ -1466,7 +1481,7 @@ void MainWindow::buildActions() {
     bar->addSeparator();
 
     QMenu* view = menuBar()->addMenu(tr("View"));
-    add(view, bar, "maximize", QT_TR_NOOP("Fit"), QKeySequence(Qt::Key_F), [this] {
+    add(view, bar, "view-fit", QT_TR_NOOP("Fit"), QKeySequence(Qt::Key_F), [this] {
         if (onLibrary()) {
             m_library->fit();
         } else if (onSchematic()) {
@@ -1481,7 +1496,7 @@ void MainWindow::buildActions() {
         m_view->set3d(m_view3d->isChecked());
     });
     m_view3d->setCheckable(true);
-    add(view, nullptr, "", QT_TR_NOOP("2D"), QKeySequence(Qt::Key_2), [this] {
+    add(view, nullptr, "view-2d", QT_TR_NOOP("2D"), QKeySequence(Qt::Key_2), [this] {
         showPage(m_boardPage);
         m_view->set3d(false);
     });
@@ -1552,21 +1567,21 @@ void MainWindow::buildActions() {
     }
     view->addSeparator();
     // For several monitors: the schematic on one, the board on another, the 3D picture on a third.
-    add(view, nullptr, "", QT_TR_NOOP("Schematic in Its Own Window"), {}, [this] { detachPage(m_schematicPage); });
-    add(view, nullptr, "", QT_TR_NOOP("Board in Its Own Window"), {}, [this] { detachPage(m_boardPage); });
-    add(view, nullptr, "", QT_TR_NOOP("Library in Its Own Window"), {}, [this] { detachPage(m_library); });
-    add(view, nullptr, "", QT_TR_NOOP("3D in Its Own Window"), QKeySequence(Qt::SHIFT | Qt::Key_3), [this] { open3dWindow(); });
-    add(view, nullptr, "", QT_TR_NOOP("All Windows Back into One"), {}, [this] {
+    add(view, nullptr, "window", QT_TR_NOOP("Schematic in Its Own Window"), {}, [this] { detachPage(m_schematicPage); });
+    add(view, nullptr, "window", QT_TR_NOOP("Board in Its Own Window"), {}, [this] { detachPage(m_boardPage); });
+    add(view, nullptr, "window", QT_TR_NOOP("Library in Its Own Window"), {}, [this] { detachPage(m_library); });
+    add(view, nullptr, "window", QT_TR_NOOP("3D in Its Own Window"), QKeySequence(Qt::SHIFT | Qt::Key_3), [this] { open3dWindow(); });
+    add(view, nullptr, "windows", QT_TR_NOOP("All Windows Back into One"), {}, [this] {
         for (QWidget* page : {m_boardPage, static_cast<QWidget*>(m_schematicPage), static_cast<QWidget*>(m_library)}) attachPage(page);
         if (m_view3dWindow) m_view3dWindow->hide();
         m_tabs->setCurrentWidget(m_boardPage);
     });
     view->addSeparator();
-    add(view, nullptr, "settings", QT_TR_NOOP("Appearance..."), {}, [this] { editAppearance(); });
+    add(view, nullptr, "contrast", QT_TR_NOOP("Appearance..."), {}, [this] { editAppearance(); });
 
     QMenu* solid = menuBar()->addMenu(tr("3D"));
     add(solid, nullptr, "box", QT_TR_NOOP("Insert Enclosure..."), {}, [this] { insertEnclosure(); });
-    add(solid, nullptr, "", QT_TR_NOOP("Insert Model (STEP, STL)..."), {}, [this] { insertStl(); });
+    add(solid, nullptr, "cube", QT_TR_NOOP("Insert Model (STEP, STL)..."), {}, [this] { insertStl(); });
     // Two clicks in the 3D view: from what, to what.
     add(solid, bar, "dimensions", QT_TR_NOOP("Dimension"), QKeySequence(Qt::Key_D), [this] {
         showPage(m_boardPage);
@@ -1629,11 +1644,11 @@ void MainWindow::buildActions() {
         statusBar()->showMessage(tr("Models added: %1. Parts still without a model: %2.").arg(given).arg(without), 10000);
     });
     solid->addSeparator();
-    add(solid, nullptr, "", QT_TR_NOOP("Check Collisions"), QKeySequence(Qt::Key_F11), [this] { checkCollisions(); });
+    add(solid, nullptr, "brd-collide", QT_TR_NOOP("Check Collisions"), QKeySequence(Qt::Key_F11), [this] { checkCollisions(); });
     add(solid, nullptr, "", QT_TR_NOOP("Board Thickness..."), {}, [this] { editThickness(); });
 
     QMenu* help = menuBar()->addMenu(tr("Help"));
-    add(help, nullptr, "", QT_TR_NOOP("About ctrlBOARD"), {}, [this] { about(); });
+    add(help, nullptr, "info", QT_TR_NOOP("About ctrlBOARD"), {}, [this] { about(); });
 
     applySettings();
 
@@ -1668,7 +1683,7 @@ void MainWindow::buildPanels() {
     m_sheets = new QTreeWidget(this);
     m_sheets->setObjectName(QStringLiteral("sheetTree"));
     m_sheets->setHeaderHidden(true);
-    m_sheets->setMinimumWidth(170);
+    m_sheets->setMinimumSize(120, 40);
     dock(tr("Sheets"), m_sheets, Qt::LeftDockWidgetArea);
     connect(m_sheets, &QTreeWidget::itemClicked, this, [this](QTreeWidgetItem* item) {
         std::vector<int> path;
@@ -1687,6 +1702,7 @@ void MainWindow::buildPanels() {
     m_layers->setRootIsDecorated(false);
     m_layers->header()->setSectionResizeMode(0, QHeaderView::ResizeToContents);
     m_layers->header()->setSectionResizeMode(1, QHeaderView::Stretch);
+    m_layers->setMinimumSize(120, 40);   // every panel can be made as small or as large as the others leave room for
     dock(tr("Layers"), m_layers, Qt::RightDockWidgetArea);
     connect(m_layers, &QTreeWidget::itemClicked, this, [this](QTreeWidgetItem* item, int column) {
         if (column == 0) {
@@ -1712,9 +1728,14 @@ void MainWindow::buildPanels() {
     m_nets->setColumnCount(4);
     m_nets->setHeaderLabels({tr("Net"), tr("Pads"), tr("To route"), tr("Length")});
     m_nets->setRootIsDecorated(false);
-    m_nets->header()->setSectionResizeMode(0, QHeaderView::Stretch);
-    m_nets->header()->setSectionResizeMode(1, QHeaderView::ResizeToContents);
-    m_nets->header()->setSectionResizeMode(2, QHeaderView::ResizeToContents);
+    // The columns are as wide as the user drags them; the last takes what is left.
+    m_nets->header()->setSectionResizeMode(QHeaderView::Interactive);
+    m_nets->header()->setStretchLastSection(true);
+    m_nets->header()->setMinimumSectionSize(36);
+    m_nets->setColumnWidth(0, 110);
+    m_nets->setColumnWidth(1, 48);
+    m_nets->setColumnWidth(2, 64);
+    m_nets->setMinimumSize(120, 40);
     dock(tr("Nets"), m_nets, Qt::LeftDockWidgetArea);
     connect(m_nets, &QTreeWidget::currentItemChanged, this, [this](QTreeWidgetItem* item) {
         if (!m_refreshing) {
@@ -1745,10 +1766,11 @@ void MainWindow::buildPanels() {
     // The empty last row adds a new one; an empty value removes one.
     m_fields = new QTableWidget(0, 2, properties);
     m_fields->setHorizontalHeaderLabels({tr("Field"), tr("Content")});
-    m_fields->horizontalHeader()->setSectionResizeMode(0, QHeaderView::ResizeToContents);
+    m_fields->horizontalHeader()->setSectionResizeMode(0, QHeaderView::Interactive);
     m_fields->horizontalHeader()->setStretchLastSection(true);
+    m_fields->setColumnWidth(0, 96);
     m_fields->verticalHeader()->hide();
-    m_fields->setMinimumHeight(160);
+    m_fields->setMinimumHeight(120);
     form->addRow(m_propertyTitle);
     form->addRow(tr("Value"), m_value);
     form->addRow(tr("X"), m_x);
@@ -1773,7 +1795,13 @@ void MainWindow::buildPanels() {
     form->addRow(tr("Side"), m_side);
     form->addRow(m_doNotPlace);
     form->addRow(m_fields);
-    dock(tr("Properties"), properties, Qt::RightDockWidgetArea);
+    // In a frame that scrolls: the panel may be made lower than its fields are tall, so the others can grow.
+    auto* propertiesScroll = new QScrollArea(this);
+    propertiesScroll->setWidget(properties);
+    propertiesScroll->setWidgetResizable(true);
+    propertiesScroll->setFrameShape(QFrame::NoFrame);
+    propertiesScroll->setMinimumSize(120, 40);
+    dock(tr("Properties"), propertiesScroll, Qt::RightDockWidgetArea);
     connect(m_value, &QLineEdit::editingFinished, this, &MainWindow::applyProperties);
     connect(m_fields, &QTableWidget::itemChanged, this, [this] {
         if (!m_refreshing) {
@@ -1788,6 +1816,7 @@ void MainWindow::buildPanels() {
 
     m_problems = new QListWidget(this);
     m_problems->setWordWrap(true);
+    m_problems->setMinimumSize(120, 40);
     dock(tr("Problems"), m_problems, Qt::RightDockWidgetArea);
     // A finding of the rule check that was looked at and is in order can be left out from now on.
     m_problems->setContextMenuPolicy(Qt::CustomContextMenu);
@@ -2289,7 +2318,36 @@ void MainWindow::restoreWindow() {
         move(room.center() - rect().center());
         setWindowState(windowState() | Qt::WindowMaximized);
     }
-    restoreState(settings.value(QStringLiteral("window/state")).toByteArray(), 2);
+    // The panels as they were left. The first time (and once after the panels became freely sizable): the
+    // layers tall enough to show all of them, the findings low, the properties what is left.
+    m_panelsRestored = restoreState(settings.value(QStringLiteral("window/state3")).toByteArray(), 3);
+}
+
+void MainWindow::defaultPanelSizes() {
+    QList<QDockWidget*> right, left;
+    QList<int> rightHeights, leftHeights;
+    const int room = std::max(400, height() - 140);
+    for (QDockWidget* panel : findChildren<QDockWidget*>()) {
+        if (panel->isFloating()) continue;
+        if (dockWidgetArea(panel) == Qt::RightDockWidgetArea) {
+            const bool layers = panel->widget() == m_layers, problems = panel->widget() == m_problems;
+            const int rows = m_layers->topLevelItemCount();
+            const int rowHeight = rows > 0 ? std::max(18, m_layers->sizeHintForRow(0)) : 22;
+            right << panel;
+            rightHeights << (layers ? std::min(room * 55 / 100, rows * rowHeight + 34) : problems ? room * 15 / 100 : room * 30 / 100);
+        } else if (dockWidgetArea(panel) == Qt::LeftDockWidgetArea) {
+            left << panel;
+            leftHeights << (panel->widget() == m_sheets ? room * 25 / 100 : room * 75 / 100);
+        }
+    }
+    if (!right.isEmpty()) {
+        resizeDocks(right, rightHeights, Qt::Vertical);
+        resizeDocks({right.first()}, {300}, Qt::Horizontal);
+    }
+    if (!left.isEmpty()) {
+        resizeDocks(left, leftHeights, Qt::Vertical);
+        resizeDocks({left.first()}, {250}, Qt::Horizontal);
+    }
 }
 
 void MainWindow::closeEvent(QCloseEvent* event) {
@@ -2297,7 +2355,7 @@ void MainWindow::closeEvent(QCloseEvent* event) {
         // The size of the window and where the panels are, for the next start.
         QSettings settings;
         settings.setValue(QStringLiteral("window/geometry2"), saveGeometry());
-        settings.setValue(QStringLiteral("window/state"), saveState(2));
+        settings.setValue(QStringLiteral("window/state3"), saveState(3));
         event->accept();
     } else {
         event->ignore();

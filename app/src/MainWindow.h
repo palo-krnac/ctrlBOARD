@@ -33,6 +33,8 @@ public:
     // Every sheet of the schematic and then the board, one page each, as a PDF file.
     // Puts the window where and as large as it was when the program was last closed.
     void restoreWindow();
+    void defaultPanelSizes();
+    bool m_panelsRestored = false;
     // The window of a drawing or a text of the board itself: a new one, or the one with this index.
     void editBoardDrawing(int index = -1);
     // The finding in this row of the Problems list is in order: the rule check leaves it out from now on.

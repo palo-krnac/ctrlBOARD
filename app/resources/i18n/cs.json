@@ -975,5 +975,9 @@
  "Width of new tracks": "Šířka nových spojů",
  "Micro via diameter (between neighbouring layers; 0 = none)": "Průměr mikro prokovu (mezi sousedními vrstvami; 0 = žádný)",
  "Micro via drill": "Vrták mikro prokovu",
- "A micro via needs a diameter and a smaller drill, or neither.": "Mikro prokov potřebuje průměr a menší vrták, nebo ani jedno."
+ "A micro via needs a diameter and a smaller drill, or neither.": "Mikro prokov potřebuje průměr a menší vrták, nebo ani jedno.",
+ "Import": "Import",
+ "External Router (Specctra)": "Externí router (Specctra)",
+ "CAD Drawing (DXF)": "Výkres z CAD (DXF)",
+ "Export": "Export"
 }
