@@ -4,6 +4,8 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ## Nevydané
 
+- Slepé a vnorené prekovy v exportoch (D-09): netlist IPC-D-356 uvádza slepý prekov s prístupom len z tej strany,
+  kam siaha, a vnorený vynecháva; Specctra DSN ich zapisuje s meďou len na ich vrstvách (doteraz ako priechodné).
 - Zúženie spoja pri plôške (R-02): pri ručnom ťahaní spoj, ktorý nemá v plnej šírke miesto medzi susednými
   plôškami, vyjde z plôšky (alebo na ňu príde) najužším spojom z pravidiel a rozšíri sa hneď, ako sa zmestí –
   doteraz sa taký úsek ukázal červeno ako nepriechodný.

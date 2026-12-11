@@ -1154,7 +1154,11 @@ std::string ipcD356(const Board& board) {
         }
     }
     for (const Via& via : board.vias) {
-        record(true, via.net, "VIA", "", via.drill, true, 0, via.position, via.diameter, 0, 0);
+        // A via through the board can be probed from both faces; a blind one only from the face it
+        // reaches; a buried one from neither, so the tester is told nothing of it.
+        const bool front = viaOnLayer(board, via, 0), back = viaOnLayer(board, via, board.copperLayers - 1);
+        if (!front && !back) continue;
+        record(true, via.net, "VIA", "", via.drill, true, front && back ? 0 : front ? 1 : board.copperLayers, via.position, via.diameter, 0, 0);
     }
     std::ostringstream out;
     out << "C  IPC-D-356 netlist of " << board.name << ", written by ctrlBOARD\n"

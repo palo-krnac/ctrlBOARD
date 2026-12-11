@@ -640,3 +640,34 @@ TEST_CASE("Blind and buried vias: copper only on their layers, drilled apart fro
     board.vias = {through};
     for (const auto& [file, content] : io::fabricationFiles(board, "b")) REQUIRE(file.find("-PTH-") == std::string::npos);
 }
+
+TEST_CASE("Blind and buried vias in the netlist for the tester and in the file for an outside router") {
+    Board board;
+    board.name = "four";
+    board.copperLayers = 4;
+    board.setRectangularOutline(fromMm(30), fromMm(20));
+    const int net = board.addNet("SIG");
+    Via through{net, {fromMm(5), fromMm(5)}, fromMm(0.6), fromMm(0.3)};
+    Via top{net, {fromMm(10), fromMm(5)}, fromMm(0.6), fromMm(0.3)};
+    Via bottom{net, {fromMm(15), fromMm(5)}, fromMm(0.6), fromMm(0.3)};
+    Via buried{net, {fromMm(20), fromMm(5)}, fromMm(0.6), fromMm(0.3)};
+    setViaLayers(board, top, 0, 1);
+    setViaLayers(board, bottom, 2, 3);
+    setViaLayers(board, buried, 1, 2);
+    board.vias = {through, top, bottom, buried};
+    // The tester probes a via from the faces it reaches: both, the front, the back; a buried one is left out.
+    const std::string netlist = io::ipcD356(board);
+    REQUIRE(has(netlist, "D0300PA00X+005000Y+005000"));
+    REQUIRE(has(netlist, "D0300PA01X+010000Y+005000"));
+    REQUIRE(has(netlist, "D0300PA04X+015000Y+005000"));
+    REQUIRE_FALSE(has(netlist, "X+020000Y+005000"));
+    // The outside router gets each with copper on its own layers only.
+    const std::string dsn = io::specctraDsn(board);
+    REQUIRE(has(dsn, "(padstack \"Via[0-3]_600:300_um_1-2\"\n      (shape (circle F.Cu 600))\n      (shape (circle In1.Cu 600))\n      (attach off)"));
+    REQUIRE(has(dsn, "(padstack \"Via[0-3]_600:300_um_2-3\"\n      (shape (circle In1.Cu 600))\n      (shape (circle In2.Cu 600))\n      (attach off)"));
+    REQUIRE(has(dsn, "(via \"Via[0-3]_600:300_um\" 5000 5000 (net \"SIG\")"));
+    REQUIRE(has(dsn, "(via \"Via[0-3]_600:300_um_1-2\" 10000 5000 (net \"SIG\")"));
+    REQUIRE(has(dsn, "(via \"Via[0-3]_600:300_um_3-4\" 15000 5000 (net \"SIG\")"));
+    // The router is offered only the via through the board for what it lays itself.
+    REQUIRE(has(dsn, "(via \"Via[0-3]_600:300_um\")"));
+}
