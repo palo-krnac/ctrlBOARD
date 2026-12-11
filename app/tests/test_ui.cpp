@@ -62,6 +62,9 @@
 #include "ctrlboard/core/SchEdit.h"
 #include "Settings.h"
 #include "Theme.h"
+#include "Icons.h"
+#include <QDir>
+#include <QMenuBar>
 #include "ctrlboard/core/Copper.h"
 #include "ctrlboard/core/Model3d.h"
 #include "ctrlboard/io/BoardFile.h"
@@ -4044,6 +4047,48 @@ private slots:
         canvas.layers()[0].shown = false;
         const Point hidden = near(1, 0, 2, 0);
         QVERIFY(!is(hidden, 1, 0));
+    }
+
+    void picturesOfTheWindowForReview() {
+        // Not a test: with CTRLBOARD_SAVE_PICTURES set it saves the window, its menus and every icon, to be looked at.
+        if (!qEnvironmentVariableIsSet("CTRLBOARD_SAVE_PICTURES")) QSKIP("pictures are saved only when asked for");
+        const QString folder = qEnvironmentVariable("CTRLBOARD_SAVE_PICTURES");
+        MainWindow window;
+        window.resize(1500, 900);
+        window.session().board = sample();
+        window.session().board.copperLayers = 4;
+        window.session().notify();
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        QTest::qWait(50);
+        window.grab().save(folder + QStringLiteral("/window.png"));
+        for (QAction* top : window.menuBar()->actions()) {
+            if (!top->menu()) continue;
+            QString name = top->text();
+            name.remove(QLatin1Char('&'));
+            top->menu()->ensurePolished();
+            top->menu()->adjustSize();
+            top->menu()->grab().save(folder + QStringLiteral("/menu-") + name + QStringLiteral(".png"));
+        }
+        // Every icon of the program with its name, on the panel colour.
+        QDir icons(QStringLiteral(":/icons"));
+        const QStringList names = icons.entryList({QStringLiteral("*.svg")}, QDir::Files, QDir::Name);
+        const int columns = 8, cell = 150, rows = (names.size() + columns - 1) / columns;
+        QImage sheet(columns * cell, rows * 84, QImage::Format_ARGB32);
+        sheet.fill(Theme::panel());
+        QPainter painter(&sheet);
+        painter.setPen(Theme::foreground());
+        QFont small = painter.font();
+        small.setPixelSize(11);
+        painter.setFont(small);
+        for (int i = 0; i < names.size(); ++i) {
+            const QString name = names[i].chopped(4);
+            const QRect place((i % columns) * cell, (i / columns) * 84, cell, 84);
+            Icons::get(name).paint(&painter, QRect(place.center().x() - 24, place.top() + 6, 48, 48));
+            painter.drawText(QRect(place.left(), place.top() + 58, cell, 20), Qt::AlignCenter, name);
+        }
+        painter.end();
+        sheet.save(folder + QStringLiteral("/icons.png"));
     }
 
     void theGerberViewerShowsTheFilesOfTheBoard() {

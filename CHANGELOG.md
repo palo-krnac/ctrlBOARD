@@ -4,6 +4,18 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ## Nevydané
 
+### Okno programu
+
+- **Panely sa dajú ťahať na ľubovoľnú veľkosť.** Vlastnosti sú v rámiku s posuvníkom, takže neblokujú
+  výšku ostatným – panel Vrstvy sa dá roztiahnuť tak, aby bolo vidno všetky vrstvy naraz, a pri prvom
+  spustení už taký je. Stĺpce v paneli Siete a v poliach súčiastky sa dajú ťahať myšou.
+- **Ponuky:** ikony stoja vo vlastnom stĺpci, s odstupom od okraja aj od textu; položky majú zaoblené
+  zvýraznenie, oddeľovače a nadpisy panelov tenkú linku.
+- **Ikony zodpovedajú príkazom:** 33 nových ikon (cesta, prekov, autorouter, kontrola pravidiel, rozliata
+  meď, diferenciálny pár, meander, výrez, oblasť pravidiel, import, export, PDF, kalkulačky, hľadanie …)
+  a 52 príkazov dostalo ikonu podľa toho, čo robia.
+- **Predvolené farby:** meď na vrchnej strane je červená, na spodnej modrá.
+
 - Automatické rozmiestnenie (D-16): súčiastka, ktorá stojí cez okraj dosky – konektor na hrane, kolíkové lišty –
   pri rozmiestnení všetkých súčiastok ostane na svojom mieste a ostatné sa jej miestu vyhnú. Doteraz pre ňu
   „nebolo miesto“, ostala stáť a iné súčiastky sa položili cez ňu (skraty). MCP `autoplace` ich vráti v `kept_at_edge`.
