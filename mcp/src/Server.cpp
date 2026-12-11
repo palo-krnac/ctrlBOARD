@@ -384,6 +384,13 @@ struct Server::Impl {
         return board.footprints[index];
     }
 
+    static route::Corners cornersOf(const std::string& name) {
+        if (name == "square") return route::Corners::Square;
+        if (name == "45") return route::Corners::Cut;
+        if (name == "round") return route::Corners::Round;
+        throw ToolError("'corners' is square, 45 or round");
+    }
+
     int layerOf(const std::string& name) const {
         const int layer = board.findLayer(name);
         if (layer < 0) {
@@ -1741,7 +1748,7 @@ struct Server::Impl {
              {"target", num("Length the net should have, in mm")},
              {"amplitude", num("Greatest height of a bump in mm. Default 1.5.")},
              {"spacing", num("Width of a bump and the room between two, in mm. Default: three track widths.")},
-             {"corners", {{"type", "string"}, {"enum", {"square", "45"}}, {"description", "Corners of the bumps: square, or cut at 45 degrees. Default square."}}}},
+             {"corners", {{"type", "string"}, {"enum", {"square", "45", "round"}}, {"description", "Corners of the bumps: square, cut at 45 degrees, or round (quarter circles laid as short straight pieces). Default square."}}}},
             {"net", "x", "y", "target"}, true, [this](const json& args) {
                 const int net = netOf(text(args, "net"));
                 const Vec2 at = {number(args, "x") * 1e6, number(args, "y") * 1e6};
@@ -1757,7 +1764,7 @@ struct Server::Impl {
                 }
                 const route::TuneResult result = route::tuneLength(board, best, length(args, "target"),
                                                                    args.contains("amplitude") ? length(args, "amplitude") : fromMm(1.5),
-                                                                   args.contains("spacing") ? length(args, "spacing") : 0, text(args, "corners", "square") == "45");
+                                                                   args.contains("spacing") ? length(args, "spacing") : 0, cornersOf(text(args, "corners", "square")));
                 if (!result.done) {
                     throw ToolError("The track was not changed: " + result.reason);
                 }
@@ -1772,7 +1779,7 @@ struct Server::Impl {
              {"target", num("Length all should have, in mm. Default: the longest of them.")},
              {"tolerance", num("Nets this near to the length are left alone, in mm. Default 0.1.")},
              {"amplitude", num("Greatest height of a bump in mm. Default 1.5.")},
-             {"corners", {{"type", "string"}, {"enum", {"square", "45"}}, {"description", "Corners of the bumps. Default 45."}}}},
+             {"corners", {{"type", "string"}, {"enum", {"square", "45", "round"}}, {"description", "Corners of the bumps. Default 45."}}}},
             {}, true, [this](const json& args) {
                 std::vector<int> nets;
                 Coord groupTolerance = fromMm(0.1), groupTarget = 0;
@@ -1792,7 +1799,7 @@ struct Server::Impl {
                 const route::MatchResult matched = route::matchLengths(board, nets, args.contains("tolerance") ? length(args, "tolerance") : groupTolerance,
                                                                        args.contains("target") ? length(args, "target") : groupTarget,
                                                                        args.contains("amplitude") ? length(args, "amplitude") : fromMm(1.5),
-                                                                       text(args, "corners", "45") == "45");
+                                                                       cornersOf(text(args, "corners", "45")));
                 json list = json::array();
                 for (const route::MatchResult::Net& net : matched.nets) {
                     json entry = {{"net", board.nets[static_cast<std::size_t>(net.net)].name}, {"before", net.beforeMm}, {"length", net.lengthMm}, {"bumps", net.bumps}};

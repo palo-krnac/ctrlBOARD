@@ -476,6 +476,19 @@ TEST_CASE("The width for an impedance and a class that asks for one, through the
     (void)classes;
 }
 
+TEST_CASE("A meander with round corners through the MCP tools") {
+    ctrlboard::mcp::Session session;
+    Server server(session);
+    call(server, "board_new", {{"name", "tune"}, {"width", 60}, {"height", 30}});
+    const int net = session.board.addNet("CLK");
+    session.board.tracks.push_back({net, 0, {ctrlboard::core::fromMm(5), ctrlboard::core::fromMm(15)}, {ctrlboard::core::fromMm(45), ctrlboard::core::fromMm(15)}, ctrlboard::core::fromMm(0.2)});
+    const json tuned = call(server, "track_tune_length", {{"net", "CLK"}, {"x", 25}, {"y", 15}, {"target", 50}, {"corners", "round"}});
+    REQUIRE(tuned["bumps"].get<int>() >= 1);
+    REQUIRE(tuned["length"].get<double>() == Catch::Approx(50).margin(0.001));
+    REQUIRE(session.board.tracks.size() > 20);
+    callExpectingToolError(server, "track_tune_length", {{"net", "CLK"}, {"x", 6}, {"y", 15}, {"target", 60}, {"corners", "wavy"}});
+}
+
 TEST_CASE("A blind via is placed through the MCP tools") {
     ctrlboard::mcp::Session session;
     Server server(session);

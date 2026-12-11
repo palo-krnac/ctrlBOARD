@@ -963,5 +963,9 @@
  "Width for the impedance": "Ширина для імпедансу",
  "No track between 0.02 and 20 mm wide has %1 Ω here.": "Жодна доріжка шириною від 0,02 до 20 мм не має тут %1 Ом.",
  "%1 Ω needs a track %2 mm wide.": "%1 Ом потребує доріжки шириною %2 мм.",
- "Tracks of a net do not have the impedance its class asks for": "Доріжки кола не мають імпедансу, якого вимагає його клас"
+ "Tracks of a net do not have the impedance its class asks for": "Доріжки кола не мають імпедансу, якого вимагає його клас",
+ "Right-angled": "Прямі",
+ "Cut at 45°": "Зрізані під 45°",
+ "Rounded": "Заокруглені",
+ "Corners of the meander": "Кути меандру"
 }

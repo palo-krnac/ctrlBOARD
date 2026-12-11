@@ -1047,8 +1047,10 @@ void MainWindow::buildActions() {
         if (lit > 0 && lit < static_cast<int>(m_session.board.nets.size())) names->setText(QString::fromStdString(m_session.board.nets[static_cast<std::size_t>(lit)].name));
         auto* tolerance = lengthBox(0.1, 0, 50);
         auto* amplitude = lengthBox(1.5, 0.2, 50);
-        auto* cut = new QCheckBox(tr("Corners at 45°"), &dialog);
-        cut->setChecked(true);
+        auto* cut = new QComboBox(&dialog);
+        cut->setObjectName(QStringLiteral("corners"));
+        cut->addItems({tr("Right-angled"), tr("Cut at 45°"), tr("Rounded")});
+        cut->setCurrentIndex(1);
         // The length all are brought to; nothing: that of the longest of them.
         auto* target = lengthBox(0, 0, 5000);
         target->setObjectName(QStringLiteral("target"));
@@ -1087,7 +1089,7 @@ void MainWindow::buildActions() {
         form->addRow(tr("Length to bring them to"), target);
         form->addRow(tr("Left alone when this near"), tolerance);
         form->addRow(tr("Greatest height of a bump"), amplitude);
-        form->addRow(cut);
+        form->addRow(tr("Corners of the meander"), cut);
         form->addRow(new QLabel(tr("Every net shorter than the longest of them gets a meander\non its longest straight track that has room."), &dialog));
         auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
         form->addRow(buttons);
@@ -1135,7 +1137,7 @@ void MainWindow::buildActions() {
                 changed.lengthGroups.push_back(group);
             }
         }
-        const route::MatchResult matched = route::matchLengths(changed, nets, fromMm(tolerance->value()), wanted, fromMm(amplitude->value()), cut->isChecked());
+        const route::MatchResult matched = route::matchLengths(changed, nets, fromMm(tolerance->value()), wanted, fromMm(amplitude->value()), static_cast<route::Corners>(cut->currentIndex()));
         if (matched.tuned > 0 || !keptAs.empty()) {
             m_session.checkpoint();
             m_session.board = changed;
@@ -2364,10 +2366,11 @@ void MainWindow::tuneSelectedTrack() {
     auto* amplitude = spin("amplitude", 1.5, 0.2, 20);
     form->addRow(tr("Length wanted"), target);
     form->addRow(tr("Height of the bumps, at most"), amplitude);
-    auto* cutCorners = new QCheckBox(tr("Corners cut at 45 degrees"), &dialog);
-    cutCorners->setObjectName(QStringLiteral("cutCorners"));
-    cutCorners->setChecked(true);
-    form->addRow(cutCorners);
+    auto* cutCorners = new QComboBox(&dialog);
+    cutCorners->setObjectName(QStringLiteral("corners"));
+    cutCorners->addItems({tr("Right-angled"), tr("Cut at 45°"), tr("Rounded")});
+    cutCorners->setCurrentIndex(1);
+    form->addRow(tr("Corners of the meander"), cutCorners);
     auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
     form->addRow(buttons);
     connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
@@ -2376,7 +2379,7 @@ void MainWindow::tuneSelectedTrack() {
         return;
     }
     core::Board changed = board;
-    const route::TuneResult result = route::tuneLength(changed, picked.index, fromMm(target->value()), fromMm(amplitude->value()), 0, cutCorners->isChecked());
+    const route::TuneResult result = route::tuneLength(changed, picked.index, fromMm(target->value()), fromMm(amplitude->value()), 0, static_cast<route::Corners>(cutCorners->currentIndex()));
     if (!result.done) {
         QMessageBox::information(this, dialog.windowTitle(), tr("The track was not changed: %1.").arg(QString::fromStdString(result.reason)));
         return;
