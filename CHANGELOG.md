@@ -15,6 +15,8 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
   meď, diferenciálny pár, meander, výrez, oblasť pravidiel, import, export, PDF, kalkulačky, hľadanie …)
   a 52 príkazov dostalo ikonu podľa toho, čo robia.
 - **Predvolené farby:** meď na vrchnej strane je červená, na spodnej modrá.
+- **Súbor → Import:** všetky importy sú v jednej ponuke, rozdelené podľa programu, z ktorého dáta
+  prichádzajú – KiCad (projekt, puzdrá, symboly, netlist), externý router (Specctra SES), výkres z CAD (DXF).
 
 - Automatické rozmiestnenie (D-16): súčiastka, ktorá stojí cez okraj dosky – konektor na hrane, kolíkové lišty –
   pri rozmiestnení všetkých súčiastok ostane na svojom mieste a ostatné sa jej miestu vyhnú. Doteraz pre ňu

@@ -507,8 +507,12 @@ void MainWindow::buildActions() {
         examples->setEnabled(!found.isEmpty());
     }
     file->addSeparator();
-    add(file, nullptr, "import", QT_TR_NOOP("Import KiCad Footprints..."), {}, [this] { importFootprints(); });
-    add(file, nullptr, "import", QT_TR_NOOP("Import KiCad Symbols..."), {}, [this] { importSymbols(); });
+    // Everything that comes from another program stands in one place, sorted by the program it comes from.
+    QMenu* import = file->addMenu(Icons::get(QStringLiteral("import")), tr("Import"));
+    import->setObjectName(QStringLiteral("importMenu"));
+    QMenu* fromKicad = import->addMenu(QStringLiteral("KiCad"));
+    QMenu* fromRouter = import->addMenu(tr("External Router (Specctra)"));
+    QMenu* fromDxf = import->addMenu(tr("CAD Drawing (DXF)"));
     // Library packs are unpacked into this folder; the program reads them at the next start.
     add(file, nullptr, "folder-open", QT_TR_NOOP("My Libraries Folder"), {}, [this] {
         const QString folder = QFileInfo(LibraryEditor::ownLibraryPath()).absolutePath();
@@ -526,8 +530,10 @@ void MainWindow::buildActions() {
         }
     });
     add(file, nullptr, "folder-open", QT_TR_NOOP("Library Folders..."), {}, [this] { editLibraryFolders(); });
-    add(file, nullptr, "import", QT_TR_NOOP("Import KiCad Netlist..."), {}, [this] { importNetlist(); });
-    add(file, nullptr, "import", QT_TR_NOOP("Import KiCad Project..."), {}, [this] {
+    add(fromKicad, nullptr, "import", QT_TR_NOOP("Import KiCad Footprints..."), {}, [this] { importFootprints(); });
+    add(fromKicad, nullptr, "import", QT_TR_NOOP("Import KiCad Symbols..."), {}, [this] { importSymbols(); });
+    add(fromKicad, nullptr, "import", QT_TR_NOOP("Import KiCad Netlist..."), {}, [this] { importNetlist(); });
+    add(fromKicad, nullptr, "import", QT_TR_NOOP("Import KiCad Project..."), {}, [this] {
         if (!confirmDiscard()) {
             return;
         }
@@ -635,7 +641,7 @@ void MainWindow::buildActions() {
             QMessageBox::warning(this, tr("Export for an External Router"), QString::fromUtf8(error.what()));
         }
     });
-    add(file, nullptr, "import", QT_TR_NOOP("Import Tracks of an External Router (SES)..."), {}, [this] {
+    add(fromRouter, nullptr, "import", QT_TR_NOOP("Import Tracks of an External Router (SES)..."), {}, [this] {
         const QString path = QFileDialog::getOpenFileName(this, tr("Import Tracks of an External Router"), QString(), tr("Specctra session (*.ses)"));
         if (path.isEmpty()) return;
         try {
@@ -663,7 +669,7 @@ void MainWindow::buildActions() {
             QMessageBox::warning(this, tr("Export DXF"), QString::fromUtf8(error.what()));
         }
     });
-    add(file, nullptr, "import", QT_TR_NOOP("Import Outline from DXF..."), {}, [this] {
+    add(fromDxf, nullptr, "import", QT_TR_NOOP("Import Outline from DXF..."), {}, [this] {
         const QString path = QFileDialog::getOpenFileName(this, tr("Import Outline from DXF"), QString(), tr("DXF drawing (*.dxf)"));
         if (path.isEmpty()) return;
         try {

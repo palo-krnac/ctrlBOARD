@@ -975,5 +975,8 @@
  "Width of new tracks": "Ancho de las pistas nuevas",
  "Micro via diameter (between neighbouring layers; 0 = none)": "Diámetro de la microvía (entre capas vecinas; 0 = ninguna)",
  "Micro via drill": "Taladro de la microvía",
- "A micro via needs a diameter and a smaller drill, or neither.": "Una microvía necesita un diámetro y un taladro menor, o ninguno de los dos."
+ "A micro via needs a diameter and a smaller drill, or neither.": "Una microvía necesita un diámetro y un taladro menor, o ninguno de los dos.",
+ "Import": "Importar",
+ "External Router (Specctra)": "Enrutador externo (Specctra)",
+ "CAD Drawing (DXF)": "Dibujo CAD (DXF)"
 }

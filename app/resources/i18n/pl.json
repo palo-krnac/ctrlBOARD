@@ -975,5 +975,8 @@
  "Width of new tracks": "Szerokość nowych ścieżek",
  "Micro via diameter (between neighbouring layers; 0 = none)": "Średnica mikroprzelotki (między sąsiednimi warstwami; 0 = brak)",
  "Micro via drill": "Wiercenie mikroprzelotki",
- "A micro via needs a diameter and a smaller drill, or neither.": "Mikroprzelotka wymaga średnicy i mniejszego wiercenia albo żadnego z nich."
+ "A micro via needs a diameter and a smaller drill, or neither.": "Mikroprzelotka wymaga średnicy i mniejszego wiercenia albo żadnego z nich.",
+ "Import": "Import",
+ "External Router (Specctra)": "Zewnętrzny router (Specctra)",
+ "CAD Drawing (DXF)": "Rysunek CAD (DXF)"
 }

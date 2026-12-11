@@ -1045,5 +1045,8 @@
  "Width of new tracks": "Šírka nových ciest",
  "Micro via diameter (between neighbouring layers; 0 = none)": "Priemer mikro prekovu (medzi susednými vrstvami; 0 = žiadny)",
  "Micro via drill": "Vrták mikro prekovu",
- "A micro via needs a diameter and a smaller drill, or neither.": "Mikro prekov potrebuje priemer a menší vrták, alebo ani jedno."
+ "A micro via needs a diameter and a smaller drill, or neither.": "Mikro prekov potrebuje priemer a menší vrták, alebo ani jedno.",
+ "Import": "Import",
+ "External Router (Specctra)": "Externý router (Specctra)",
+ "CAD Drawing (DXF)": "Výkres z CAD (DXF)"
 }
