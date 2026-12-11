@@ -577,6 +577,7 @@ Report check(const core::Board& board) {
     // Differential pairs: where the two run side by side, the gap between them is the one the rules ask for.
     if (rules.diffPairGap > 0) {
         for (const core::DiffPair& pair : core::findDiffPairs(board)) {
+            if (const core::NetClass* netClass = board.classOf(pair.positive); netClass && netClass->diffImpedance > 0) continue;  // judged by its impedance below
             const core::DiffPairCoupling coupling = core::diffPairCoupling(board, pair, rules.diffPairGap);
             if (coupling.off <= 0) continue;
             add("diff_pair_gap", "the pair " + pair.name + ": along " + mm(coupling.off) + " of the " + mm(coupling.coupled) + " the two run side by side, the gap is not " +
@@ -612,6 +613,42 @@ Report check(const core::Board& board) {
                 " of track " + mm(static_cast<double>(track.width)) + " wide has " + ohms +
                 (fits > 0 ? "; " + mm(static_cast<double>(fits)) + " would fit" : "; no width gives it on this layer"),
                 {(track.a.x + track.b.x) / 2, (track.a.y + track.b.y) / 2}, track.layer, core::toMm(track.width), core::toMm(fits));
+        }
+    }
+
+    // Pairs whose class asks for a differential impedance: on every layer the two run side by side, the gap
+    // that gives it for the width they are drawn with there. Judged as the pair gap of the rules is.
+    for (const core::DiffPair& pair : core::findDiffPairs(board)) {
+        const core::NetClass* netClass = board.classOf(pair.positive);
+        if (!netClass || netClass->diffImpedance <= 0) continue;
+        for (int layer = 0; layer < board.copperLayers; ++layer) {
+            // The tracks of the pair on this layer alone, and the width most of the positive ones have.
+            core::Board only;
+            only.nets = board.nets;
+            only.copperLayers = board.copperLayers;
+            std::map<core::Coord, double> widths;
+            for (const core::Track& track : board.tracks) {
+                if (track.layer != layer || track.teardrop || (track.net != pair.positive && track.net != pair.negative)) continue;
+                only.tracks.push_back(track);
+                if (track.net == pair.positive) widths[track.width] += std::hypot(static_cast<double>(track.b.x - track.a.x), static_cast<double>(track.b.y - track.a.y));
+            }
+            if (widths.empty()) continue;
+            const core::Coord width = std::max_element(widths.begin(), widths.end(), [](const auto& a, const auto& b) { return a.second < b.second; })->first;
+            const core::Coord gap = core::pairGapForImpedance(board, layer, width, netClass->diffImpedance);
+            char ohms[48];
+            std::snprintf(ohms, sizeof ohms, "%.1f ohm", netClass->diffImpedance);
+            if (gap <= 0) {
+                if (core::trackSurround(board, layer).height <= 0) continue;   // a board of one layer: nothing to tell
+                const core::Track& first = only.tracks.front();
+                add("diff_pair_gap", "the pair " + pair.name + " on " + board.layerName(layer) + ": no gap gives tracks " + mm(static_cast<double>(width)) +
+                    " wide the " + ohms + " its class asks for", {(first.a.x + first.b.x) / 2, (first.a.y + first.b.y) / 2}, layer, 0, 0);
+                continue;
+            }
+            const core::DiffPairCoupling coupling = core::diffPairCoupling(only, pair, gap);
+            if (coupling.off <= 0) continue;
+            add("diff_pair_gap", "the pair " + pair.name + " on " + board.layerName(layer) + ": along " + mm(coupling.off) + " of the " + mm(coupling.coupled) +
+                " the two run side by side, the gap is not the " + mm(static_cast<double>(gap)) + " that gives " + ohms + "; the furthest off is " + mm(coupling.worst),
+                coupling.at, layer, coupling.worst / 1e6, static_cast<double>(gap) / 1e6);
         }
     }
 

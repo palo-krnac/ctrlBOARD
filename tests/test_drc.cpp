@@ -5,6 +5,7 @@
 #include <filesystem>
 
 #include "ctrlboard/drc/Drc.h"
+#include "ctrlboard/core/Length.h"
 #include "ctrlboard/io/BoardFile.h"
 #include "ctrlboard/core/Arrange.h"
 #include "helpers.h"
@@ -764,5 +765,69 @@ TEST_CASE("Tracks of a class with an impedance are compared with the build of th
     const Board loaded = io::readBoard(io::writeBoard(board));
     REQUIRE(loaded.rules.classes.size() == 1);
     REQUIRE(loaded.rules.classes[0].impedance == 50);
+    REQUIRE(loaded.rules == board.rules);
+}
+
+TEST_CASE("A class asks for a differential impedance: the gap of its pairs comes from the build of the board") {
+    Board board;
+    board.copperLayers = 4;
+    board.setRectangularOutline(fromMm(40), fromMm(20));
+    const int p = board.addNet("USB_DP"), n = board.addNet("USB_DM");
+    board.rules.clearance = fromMm(0.1);
+    const Coord width = widthForImpedance(board, 0, 50);
+    REQUIRE(width > 0);
+    // Further apart, more impedance between the two; never more than twice that of one track.
+    REQUIRE(pairImpedance(board, 0, width, fromMm(0.1)) < pairImpedance(board, 0, width, fromMm(0.5)));
+    REQUIRE(pairImpedance(board, 0, width, fromMm(5)) <= 2 * trackImpedance(board, 0, width));
+    const Coord gap = pairGapForImpedance(board, 0, width, 90);
+    REQUIRE(gap > fromMm(0.2));
+    REQUIRE(gap < fromMm(0.5));
+    REQUIRE(gap % 1'000 == 0);
+    REQUIRE(pairImpedance(board, 0, width, gap) == Catch::Approx(90).margin(0.3));
+    REQUIRE(pairGapForImpedance(board, 0, width, 101) == 0);   // more than twice 50
+    REQUIRE(pairGapForImpedance(board, 0, width, 20) == 0);    // they would have to touch
+    REQUIRE(pairGapForImpedance(board, 0, width, 0) == 0);
+    REQUIRE(pairImpedance(board, 0, width, 0) == 0);
+    // What the pair is laid with: the clearance, then the gap of the rules, then the one of its class.
+    REQUIRE(pairGapOn(board, p, n, 0, width) == fromMm(0.1));
+    board.rules.diffPairGap = fromMm(0.15);
+    REQUIRE(pairGapOn(board, p, n, 0, width) == fromMm(0.15));
+    NetClass usb;
+    usb.name = "USB";
+    usb.patterns = {"USB_*"};
+    usb.impedance = 50;
+    usb.diffImpedance = 90;
+    board.rules.classes.push_back(usb);
+    REQUIRE(pairGapOn(board, p, n, 0, width) == gap);
+    const Coord innerWidth = board.trackWidthOn(p, 1), innerGap = pairGapOn(board, p, n, 1, innerWidth);
+    REQUIRE(innerGap > 0);
+    REQUIRE(innerGap != gap);
+    board.rules.classes[0].diffImpedance = 150;   // cannot be had: the gap of the rules
+    REQUIRE(pairGapOn(board, p, n, 0, width) == fromMm(0.15));
+    board.rules.classes[0].diffImpedance = 90;
+
+    const std::vector<core::DiffPair> pairs = core::findDiffPairs(board);
+    REQUIRE(pairs.size() == 1);
+    const auto found = [&] {
+        std::vector<drc::Violation> hits;
+        for (const drc::Violation& violation : drc::check(board).violations) {
+            if (violation.type == "diff_pair_gap") hits.push_back(violation);
+        }
+        return hits;
+    };
+    // Laid with the gap of the class: nothing to say, though the gap of the rules is another.
+    core::routePairAlong(board, pairs[0], {{fromMm(5), fromMm(5)}, {fromMm(25), fromMm(5)}}, 0, gap, width);
+    REQUIRE(found().empty());
+    // The same pair on In1 with the gap of the front: wrong there, and the finding names the layer.
+    core::routePairAlong(board, pairs[0], {{fromMm(5), fromMm(12)}, {fromMm(25), fromMm(12)}}, 1, innerGap + fromMm(0.2), innerWidth);
+    std::vector<drc::Violation> hits = found();
+    REQUIRE(hits.size() == 1);
+    REQUIRE(hits[0].layer == 1);
+    REQUIRE(hits[0].message.find("on In1.Cu") != std::string::npos);
+    REQUIRE(hits[0].message.find("90.0 ohm") != std::string::npos);
+    REQUIRE(hits[0].requiredMm == Catch::Approx(toMm(innerGap)));
+    // Kept in the file.
+    const Board loaded = io::readBoard(io::writeBoard(board));
+    REQUIRE(loaded.rules.classes[0].diffImpedance == 90);
     REQUIRE(loaded.rules == board.rules);
 }

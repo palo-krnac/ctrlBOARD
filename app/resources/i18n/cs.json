@@ -969,5 +969,7 @@
  "Rounded": "Zaoblené",
  "Corners of the meander": "Rohy meandru",
  "Differential pair: click a pad or a track end of one of its two nets, then each corner of the way; both tracks are laid side by side. A click on a pad of the pair ends, Backspace takes a corner back, Esc ends. V places a via for each of the two tracks and goes on on the other side.": "Diferenciální pár: klikněte na plošku nebo konec spoje jedné z jeho dvou sítí, potom na každý roh trasy; oba spoje se pokládají vedle sebe. Kliknutí na plošku páru ukončí, Backspace vrátí roh, Esc ukončí. V položí prokov pro každý ze dvou spojů a pokračuje na druhé straně.",
- "Lay a piece of the pair first: the two vias go at its end.": "Nejprve položte kus páru: dva prokovy přijdou na jeho konec."
+ "Lay a piece of the pair first: the two vias go at its end.": "Nejprve položte kus páru: dva prokovy přijdou na jeho konec.",
+ "Pair impedance (Ω)": "Impedance páru (Ω)",
+ "The differential impedance the pairs of the class should have. The pair tool lays the two tracks with the gap that gives it, and the rule check compares the gap.": "Diferenciální impedance, kterou mají mít páry třídy. Nástroj na pár položí oba spoje s mezerou, která ji dává, a kontrola pravidel mezeru porovná."
 }
