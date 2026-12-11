@@ -2685,6 +2685,64 @@ private slots:
         QVERIFY(!preview.hasSymbol() && !preview.hasFootprint() && !preview.has3d());
     }
 
+    void the3dPictureOfAPartIsTurnedMovedAndZoomed() {
+        // In the library the model of a part is looked at from every side: the left button turns it, the
+        // right one moves it, the wheel brings it nearer and a double click shows it as at first.
+        Board board = sample();
+        ctrlboard::core::Footprint part = board.footprints.front();
+        Mesh3 mesh;
+        // a wedge, so that every side looks different
+        mesh.vertices = {-1, -1, 0, 1, -1, 0, 0, 1, 0,   -1, -1, 0, 1, -1, 0, 0, 0, 2,   1, -1, 0, 0, 1, 0, 0, 0, 2,   0, 1, 0, -1, -1, 0, 0, 0, 2};
+        mesh.colours = {0xd04040, 0x40d040, 0x4040d0, 0xd0d040};
+        part.model = ctrlboard::core::finishMesh(std::move(mesh));
+        PartPreview preview;
+        preview.resize(720, 240);
+        preview.show(nullptr, &part);
+        preview.QWidget::show();
+        QVERIFY(QTest::qWaitForWindowExposed(&preview));
+        QVERIFY(preview.has3d());
+        const QPoint middle = preview.solidPane().center().toPoint();
+        const QImage first = preview.grab().toImage();
+
+        QTest::mousePress(&preview, Qt::LeftButton, Qt::NoModifier, middle);
+        QTest::mouseMove(&preview, middle + QPoint(40, 0));
+        QTest::mouseMove(&preview, middle + QPoint(80, -30));
+        QTest::mouseRelease(&preview, Qt::LeftButton, Qt::NoModifier, middle + QPoint(80, -30));
+        QVERIFY(preview.viewYaw() > -35 + 30);       // turned round the vertical
+        QVERIFY(preview.viewPitch() < 40 - 10);      // and tilted
+        const QImage turned = preview.grab().toImage();
+        QVERIFY(turned != first);
+
+        QWheelEvent wheel(QPointF(middle), preview.mapToGlobal(QPointF(middle)), QPoint(), QPoint(0, 240), Qt::NoButton, Qt::NoModifier, Qt::NoScrollPhase, false);
+        QApplication::sendEvent(&preview, &wheel);
+        QVERIFY(preview.viewZoom() > 1.4);
+        QVERIFY(wheel.isAccepted());
+        const QImage near = preview.grab().toImage();
+        QVERIFY(near != turned);
+
+        QTest::mousePress(&preview, Qt::RightButton, Qt::NoModifier, middle);
+        QTest::mouseMove(&preview, middle + QPoint(25, 20));
+        QTest::mouseRelease(&preview, Qt::RightButton, Qt::NoModifier, middle + QPoint(25, 20));
+        QVERIFY(preview.grab().toImage() != near);
+
+        // The other two panes do not answer: a drag over the footprint turns nothing.
+        const double yaw = preview.viewYaw();
+        const QPoint onFootprint(preview.width() / 2, preview.height() / 2);
+        QTest::mousePress(&preview, Qt::LeftButton, Qt::NoModifier, onFootprint);
+        QTest::mouseMove(&preview, onFootprint + QPoint(30, 0));
+        QTest::mouseRelease(&preview, Qt::LeftButton, Qt::NoModifier, onFootprint + QPoint(30, 0));
+        QCOMPARE(preview.viewYaw(), yaw);
+
+        QTest::mouseDClick(&preview, Qt::LeftButton, Qt::NoModifier, middle);
+        QCOMPARE(preview.viewYaw(), -35.0);
+        QCOMPARE(preview.viewPitch(), 40.0);
+        QCOMPARE(preview.viewZoom(), 1.0);
+        QCOMPARE(preview.grab().toImage(), first);
+        if (qEnvironmentVariableIsSet("CTRLBOARD_SAVE_PICTURES")) {
+            turned.save(qEnvironmentVariable("CTRLBOARD_SAVE_PICTURES") + QStringLiteral("/preview-turned.png"));
+        }
+    }
+
     void aNewSchematicStartsOnAnA4Sheet() {
         MainWindow window;
         QCOMPARE(QString::fromStdString(window.session().board.schematic.sheet.paper), QStringLiteral("A4"));

@@ -979,5 +979,6 @@
  "Import": "Import",
  "External Router (Specctra)": "Zewnętrzny router (Specctra)",
  "CAD Drawing (DXF)": "Rysunek CAD (DXF)",
- "Export": "Eksport"
+ "Export": "Eksport",
+ "3D: drag to turn, right button to move, wheel to zoom, double click to reset": "3D: przeciągnij, aby obrócić, prawy przycisk przesuwa, kółko przybliża, dwuklik przywraca widok"
 }
