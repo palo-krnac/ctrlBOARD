@@ -13,6 +13,21 @@ namespace ctrlboard::route {
 // board and the areas kept free of copper. Poured copper does not count: it is poured
 // again around what is drawn.
 bool trackIsClear(const core::Board& board, int net, int layer, core::Point a, core::Point b);
+// The same for a track of a width of its own.
+bool trackIsClear(const core::Board& board, int net, int layer, core::Point a, core::Point b, core::Coord width);
+
+// A straight track from `a` to `b` that has no room at its full width where it leaves a pad at `a`
+// (or reaches one at `b`) between close neighbours: it may run there at the narrowest width of the
+// rules and widen at `split`. Found only when the rest of the track is clear at its full width,
+// the narrow piece is clear, no longer than `reach`, and the rules have a narrowest width under
+// the width of the net.
+struct Neck {
+    bool found = false;
+    bool atStart = true;   // the narrow piece is the one at `a`; else the one at `b`
+    core::Point split;
+    core::Coord width = 0; // of the narrow piece
+};
+Neck neckDown(const core::Board& board, int net, int layer, core::Point a, core::Point b, bool padAtA, bool padAtB, core::Coord reach = core::fromMm(3));
 
 // A way for a track of this net on this layer from `from` to `to` that goes around what is
 // in its way: the corners of a line of level, upright and 45 degree pieces, `from` first.

@@ -702,6 +702,7 @@ Point BoardView::routeEnd(Point cursor) const {
 std::vector<Point> BoardView::routePath(Point cursor, bool* blocked) const {
     const Board& board = m_session.board;
     if (blocked) *blocked = false;
+    m_neckFound = false;
     const Point straight = routeEnd(cursor);
     if (ctrlboard::route::trackIsClear(board, m_routeNet, m_activeLayer, m_routeLast, straight)) {
         return {m_routeLast, straight};
@@ -713,6 +714,24 @@ std::vector<Point> BoardView::routePath(Point cursor, bool* blocked) const {
         const std::vector<Point> path = ctrlboard::route::walkAround(board, m_routeNet, m_activeLayer, m_routeLast, target);
         if (path.size() >= 2) {
             return path;
+        }
+    }
+    {
+        // Out of a pad (or on to one) between neighbours too close for the track: narrowed there, as far as it must be.
+        const auto onPad = [&](Point point) {
+            for (const Footprint& footprint : board.footprints) {
+                for (const Pad& pad : footprint.pads) {
+                    if (pad.net == m_routeNet && padPosition(footprint, pad) == point) return true;
+                }
+            }
+            return false;
+        };
+        const ctrlboard::route::Neck neck = ctrlboard::route::neckDown(board, m_routeNet, m_activeLayer, m_routeLast, straight, onPad(m_routeLast), onPad(straight));
+        if (neck.found) {
+            m_neckFound = true;
+            m_neckAtStart = neck.atStart;
+            m_neckWidth = neck.width;
+            return {m_routeLast, neck.split, straight};
         }
     }
     if (blocked) *blocked = true;
@@ -1376,9 +1395,11 @@ void BoardView::routeClick(Point cursor) {
         m_session.checkpoint();
         m_routeChanged = true;
     }
+    const bool necked = m_neckFound && path.size() == 3;   // as routePath has just said
     for (std::size_t i = 1; i < path.size(); ++i) {
         if (!(path[i - 1] == path[i])) {
-            board.tracks.push_back({m_routeNet, m_activeLayer, path[i - 1], path[i], board.trackWidthOn(m_routeNet, m_activeLayer)});
+            const bool narrow = necked && (i == 1) == m_neckAtStart;
+            board.tracks.push_back({m_routeNet, m_activeLayer, path[i - 1], path[i], narrow ? m_neckWidth : board.trackWidthOn(m_routeNet, m_activeLayer)});
         }
     }
     m_routeLast = end;
