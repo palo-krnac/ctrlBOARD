@@ -570,7 +570,7 @@ TEST_CASE("The manufacturing files read back show what was written") {
     // What our own files do not use: inches, arcs, clear polarity, an aperture macro.
     const io::GerberImage other = io::readGerber("%FSLAX24Y24*%\n%MOIN*%\n%AMX*1,1,0.01,0,0*%\n%ADD10C,0.01*%\n%ADD11O,0.02X0.04*%\n"
                                                  "D10*\nX10000Y0D02*\nG75*\nG03X0Y10000I-10000J0D01*\nG01*\n%LPC*%\nD11*\nX5000Y5000D03*\nM02*\n");
-    CHECK(other.notUnderstood == 1);  // the macro
+    CHECK(other.notUnderstood == 0);  // the macro is read, though nothing uses it
     CHECK(other.strokes.size() >= 10);  // a quarter of a circle in chords
     CHECK(other.strokes.back().b == Point{0, fromMm(25.4)});
     for (const io::GerberImage::Stroke& chord : other.strokes) {
@@ -670,4 +670,68 @@ TEST_CASE("Blind and buried vias in the netlist for the tester and in the file f
     REQUIRE(has(dsn, "(via \"Via[0-3]_600:300_um_3-4\" 15000 5000 (net \"SIG\")"));
     // The router is offered only the via through the board for what it lays itself.
     REQUIRE(has(dsn, "(via \"Via[0-3]_600:300_um\")"));
+}
+
+TEST_CASE("The Gerber reader draws aperture macros and polygon apertures") {
+    const auto box = [](const io::GerberImage::Region& region) {
+        Point low = region.corners[0], high = region.corners[0];
+        for (Point p : region.corners) {
+            low = {std::min(low.x, p.x), std::min(low.y, p.y)};
+            high = {std::max(high.x, p.x), std::max(high.y, p.y)};
+        }
+        return std::pair<Point, Point>{low, high};
+    };
+    // A rounded rectangle as KiCad writes it: an outline and four circles, the sizes given by the aperture.
+    // A rectangle by its middle, turned by a quarter; a line by its ends; a variable worked out in the macro.
+    const io::GerberImage image = io::readGerber(
+        "%FSLAX46Y46*%\n%MOMM*%\n"
+        "%AMBOX*\n0 a rectangle $1 by $2 turned by $3*\n21,1,$1,$2,0,0,$3*%\n"
+        "%AMLINE*20,1,0.2,-1,0,1,0,0*%\n"
+        "%AMRING*$3=$1/2*\n1,1,$1,0,0*\n1,0,$3,0,0*%\n"
+        "%AMSHAPE*4,1,3,0,0,1,0,0,1,0,0,0*%\n"
+        "%AMHEX*5,1,6,0,0,2,0*%\n"
+        "%AMBAD*6,0,0,5,0.5,0.5,2,0.1,6,0*%\n"
+        "%ADD10BOX,2X1X0*%\n%ADD11BOX,2X1X90*%\n%ADD12LINE*%\n%ADD13RING,1.0*%\n%ADD14SHAPE*%\n%ADD15HEX*%\n%ADD16P,2X4X45*%\n%ADD17BAD*%\n%ADD18NOSUCH*%\n"
+        "D10*\nX10000000Y10000000D03*\nD11*\nX20000000Y10000000D03*\nD12*\nX30000000Y10000000D03*\n"
+        "D13*\nX40000000Y10000000D03*\nD14*\nX50000000Y10000000D03*\nD15*\nX60000000Y10000000D03*\nD16*\nX70000000Y10000000D03*\n"
+        "D17*\nX80000000Y10000000D03*\nD18*\nX90000000Y10000000D03*\nM02*\n");
+    CHECK(image.notUnderstood == 2);   // the moire and the aperture of a macro that was not given
+    REQUIRE(image.regions.size() == 8);
+    // 2 x 1 at (10, 10).
+    CHECK(box(image.regions[0]) == std::pair<Point, Point>{{fromMm(9), fromMm(9.5)}, {fromMm(11), fromMm(10.5)}});
+    // The same turned by a quarter: 1 x 2 at (20, 10).
+    CHECK(box(image.regions[1]) == std::pair<Point, Point>{{fromMm(19.5), fromMm(9)}, {fromMm(20.5), fromMm(11)}});
+    // A line 2 long and 0.2 wide at (30, 10).
+    CHECK(box(image.regions[2]) == std::pair<Point, Point>{{fromMm(29), fromMm(9.9)}, {fromMm(31), fromMm(10.1)}});
+    // A circle of 1.0 and inside it one of half that, taking away.
+    CHECK_FALSE(image.regions[3].clear);
+    CHECK(box(image.regions[3]).second.x == fromMm(40.5));
+    CHECK(image.regions[4].clear);
+    CHECK(box(image.regions[4]).second.x == fromMm(40.25));
+    // The outline: a triangle, its closing corner not kept twice.
+    CHECK(image.regions[5].corners == std::vector<Point>{{fromMm(50), fromMm(10)}, {fromMm(51), fromMm(10)}, {fromMm(50), fromMm(11)}});
+    // A hexagon in a circle of 2, and a square aperture turned to stand on its sides.
+    CHECK(image.regions[6].corners.size() == 6);
+    CHECK(box(image.regions[6]).second.x == fromMm(61));
+    REQUIRE(image.regions[7].corners.size() == 4);
+    const double half = std::sqrt(0.5);
+    CHECK(std::abs(static_cast<double>(box(image.regions[7]).second.x) - (70 + half) * 1e6) < 2);
+    // What was not understood is still put down as a dot, so the place is seen.
+    CHECK(image.flashes.size() == 2);
+    // On a clear layer what a macro draws takes away, and what it takes away draws.
+    const io::GerberImage cleared = io::readGerber("%FSLAX46Y46*%\n%MOMM*%\n%AMRING*1,1,1,0,0*\n1,0,0.5,0,0*%\n%ADD13RING*%\n%LPC*%\nD13*\nX0Y0D03*\nM02*\n");
+    REQUIRE(cleared.regions.size() == 2);
+    CHECK(cleared.regions[0].clear);
+    CHECK_FALSE(cleared.regions[1].clear);
+    // A thermal: four pieces of a ring, none across the gaps on the axes.
+    const io::GerberImage thermal = io::readGerber("%FSLAX46Y46*%\n%MOMM*%\n%AMTH*7,0,0,2,1.2,0.3,0*%\n%ADD10TH*%\nD10*\nX0Y0D03*\nM02*\n");
+    REQUIRE(thermal.regions.size() == 4);
+    for (const io::GerberImage::Region& piece : thermal.regions) {
+        for (Point corner : piece.corners) {
+            CHECK(std::abs(corner.x) >= fromMm(0.15) - 2);
+            CHECK(std::abs(corner.y) >= fromMm(0.15) - 2);
+            CHECK(std::hypot(static_cast<double>(corner.x), static_cast<double>(corner.y)) <= 1e6 + 2);
+            CHECK(std::hypot(static_cast<double>(corner.x), static_cast<double>(corner.y)) >= 0.6e6 - 2);
+        }
+    }
 }
