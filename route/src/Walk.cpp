@@ -42,9 +42,7 @@ Field fieldOf(const core::Board& board, int net, int layer, double extra, core::
             continue;
         }
         // In an area with rules of its own the clearance of that area counts for what lies in it.
-        const core::Vec2 low = item.shape.min(), high = item.shape.max();
-        const Point middle = {static_cast<core::Coord>((low.x + high.x) / 2), static_cast<core::Coord>((low.y + high.y) / 2)};
-        field.obstacles.push_back({item.shape, half + static_cast<double>(board.clearanceAt(net, item.net, middle, layer))});
+        field.obstacles.push_back({item.shape, half + static_cast<double>(board.clearanceAround(net, item.net, item.shape, layer))});
     }
     for (const Shape& hole : core::mechanicalHoles(board)) {
         field.obstacles.push_back({hole, half + static_cast<double>(board.rules.holeClearance)});

@@ -389,8 +389,16 @@ Report check(const core::Board& board) {
             }
             const double gap = core::distance(a.shape, b.shape);
             // Where the two are nearest decides which rules count: an area with its own has the say there.
-            const double clearance = static_cast<double>(board.ruleAreas.empty() ? board.clearanceBetween(a.net, b.net)
-                                                                                  : board.clearanceAt(a.net, b.net, between(a.shape, b.shape), a.layer >= 0 ? a.layer : b.layer));
+            // A tighter area counts as well when it holds either of the two wholly, with the room of the usual
+            // clearance around it: that is how the pour and the routers use it.
+            const auto ruled = [&] {
+                const int layer = a.layer >= 0 ? a.layer : b.layer;
+                const core::Coord usual = board.clearanceBetween(a.net, b.net);
+                const core::Coord there = board.clearanceAt(a.net, b.net, between(a.shape, b.shape), layer);
+                if (there > usual) return there;
+                return std::min({there, board.clearanceAround(a.net, b.net, a.shape, layer), board.clearanceAround(a.net, b.net, b.shape, layer)});
+            };
+            const double clearance = static_cast<double>(board.ruleAreas.empty() ? board.clearanceBetween(a.net, b.net) : ruled());
             // A gap short of the rule by up to 0.005 mm is rounding of the file it
             // came from (coordinates kept to 0.0001 mm, arcs as chords), not a fault: KiCad allows the same.
             if (gap + kClearanceSlack >= clearance && gap > kTolerance) {
