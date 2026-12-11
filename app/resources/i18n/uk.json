@@ -972,5 +972,8 @@
  "Lay a piece of the pair first: the two vias go at its end.": "Спочатку прокладіть відрізок пари: два перехідні отвори стануть на його кінці.",
  "Pair impedance (Ω)": "Імпеданс пари (Ом)",
  "The differential impedance the pairs of the class should have. The pair tool lays the two tracks with the gap that gives it, and the rule check compares the gap.": "Диференційний імпеданс, який повинні мати пари класу. Інструмент пари кладе дві доріжки з проміжком, що його дає, а перевірка правил порівнює проміжок.",
- "Width of new tracks": "Ширина нових доріжок"
+ "Width of new tracks": "Ширина нових доріжок",
+ "Micro via diameter (between neighbouring layers; 0 = none)": "Діаметр мікроотвору (між сусідніми шарами; 0 = немає)",
+ "Micro via drill": "Свердло мікроотвору",
+ "A micro via needs a diameter and a smaller drill, or neither.": "Мікроотвір потребує діаметра та меншого свердла або нічого з цього."
 }

@@ -67,6 +67,8 @@ BoardSetup::BoardSetup(const Board& board, QWidget* parent)
     row(drawing, tr("Track width"), "track_width", rules.trackWidth, 0.05);
     row(drawing, tr("Via diameter"), "via_diameter", rules.viaDiameter, 0.2);
     row(drawing, tr("Via drill"), "via_drill", rules.viaDrill, 0.1);
+    row(drawing, tr("Micro via diameter (between neighbouring layers; 0 = none)"), "micro_via_diameter", rules.microViaDiameter, 0);
+    row(drawing, tr("Micro via drill"), "micro_via_drill", rules.microViaDrill, 0);
     QFormLayout* gaps = group(tr("Clearances"));
     row(gaps, tr("Copper to copper"), "clearance", rules.clearance, 0.05);
     row(gaps, tr("Copper to board edge"), "edge_clearance", rules.edgeClearance, 0);
@@ -343,6 +345,11 @@ Rules BoardSetup::rules(QString* problem) const {
     rules.courtyardClearance = value("courtyard_clearance");
     rules.diffPairSkew = value("diff_pair_skew");
     rules.diffPairGap = value("diff_pair_gap");
+    rules.microViaDiameter = value("micro_via_diameter");
+    rules.microViaDrill = value("micro_via_drill");
+    if (problem && ((rules.microViaDiameter > 0) != (rules.microViaDrill > 0) || (rules.microViaDrill > 0 && rules.microViaDrill >= rules.microViaDiameter))) {
+        *problem = tr("A micro via needs a diameter and a smaller drill, or neither.");
+    }
     if (const auto* covered = findChild<QCheckBox*>(QStringLiteral("vias_covered"))) rules.viasCovered = covered->isChecked();
     rules.minTrackWidth = value("min_track_width");
     rules.minViaDiameter = value("min_via_diameter");

@@ -4,6 +4,9 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ## Nevydané
 
+- Mikro prekov (D-09): pravidlá dosky môžu mať priemer a vrták mikro prekovu (Nastavenie dosky, MCP `rules_set
+  micro_via_diameter/micro_via_drill`). Prekov medzi dvoma susednými vrstvami – Shift+V pri ťahaní spoja alebo
+  `via_add` – ich dostane a kontrola pravidiel ho posudzuje podľa nich, nie podľa najmenšieho bežného prekovu.
 - Oblasti s vlastnými pravidlami (D-10): oblasť môže mať „šírku nových spojov“ (okno oblasti, MCP `rule_area_add
   track_width`). Spoj ťahaný rukou alebo položený cez MCP `track_add` bez šírky sa na hrane oblasti rozdelí a vnútri
   má jej šírku – napr. užší spoj pod BGA.

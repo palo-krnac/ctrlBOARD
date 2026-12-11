@@ -1042,5 +1042,8 @@
  "Lay a piece of the pair first: the two vias go at its end.": "Najprv polož kus páru: dva prekovy prídu na jeho koniec.",
  "Pair impedance (Ω)": "Impedancia páru (Ω)",
  "The differential impedance the pairs of the class should have. The pair tool lays the two tracks with the gap that gives it, and the rule check compares the gap.": "Diferenciálna impedancia, ktorú majú mať páry triedy. Nástroj na pár položí obe cesty s medzerou, ktorá ju dáva, a kontrola pravidiel medzeru porovná.",
- "Width of new tracks": "Šírka nových ciest"
+ "Width of new tracks": "Šírka nových ciest",
+ "Micro via diameter (between neighbouring layers; 0 = none)": "Priemer mikro prekovu (medzi susednými vrstvami; 0 = žiadny)",
+ "Micro via drill": "Vrták mikro prekovu",
+ "A micro via needs a diameter and a smaller drill, or neither.": "Mikro prekov potrebuje priemer a menší vrták, alebo ani jedno."
 }

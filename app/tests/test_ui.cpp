@@ -1306,6 +1306,18 @@ private slots:
         // Plain V is a via through the board, as before.
         QTest::keyClick(&view, Qt::Key_V);
         QVERIFY(ctrlboard::core::viaIsThrough(board, board.vias[4]));
+        // With a micro via in the rules Shift+V places one of its sizes.
+        QCOMPARE(board.vias[0].diameter, board.rules.viaDiameter);
+        session.board.rules.microViaDiameter = fromMm(0.3);
+        session.board.rules.microViaDrill = fromMm(0.1);
+        QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at(view, 20, 10));
+        QTest::keyClick(&view, Qt::Key_V, Qt::ShiftModifier);
+        QCOMPARE(board.vias.back().diameter, fromMm(0.3));
+        QCOMPARE(board.vias.back().drill, fromMm(0.1));
+        QCOMPARE(view.activeLayer(), 1);
+        QTest::keyClick(&view, Qt::Key_V);
+        QCOMPARE(board.vias.back().diameter, board.rules.viaDiameter);
+        QCOMPARE(view.activeLayer(), 0);
         QCOMPARE(view.activeLayer(), 0);
         QVERIFY(!view.grab().isNull());   // and they are drawn: a half in the colour of each layer
         // On a board of two layers Shift+V is a plain via.
