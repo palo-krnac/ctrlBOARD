@@ -1057,6 +1057,51 @@ private slots:
         QVERIFY(session.undo());
         QVERIFY(board.tracks.empty());
 
+        // A via for each of the two tracks, and on on the back.
+        QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at(view, 8, 6.5));
+        QTest::keyClick(&view, Qt::Key_V);                 // nothing laid yet: no vias
+        QVERIFY(board.vias.empty());
+        QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at(view, 16, 6));
+        QTest::keyClick(&view, Qt::Key_V);
+        QCOMPARE(board.vias.size(), std::size_t(2));
+        QCOMPARE(view.activeLayer(), 1);
+        QCOMPARE(board.vias[0].net, p);
+        QCOMPARE(board.vias[1].net, n);
+        QVERIFY(board.vias[0].position.y > board.vias[1].position.y);   // the positive one on the side of its track
+        // Far enough apart for the rules: their copper and their holes.
+        const double between = std::hypot(static_cast<double>(board.vias[0].position.x - board.vias[1].position.x),
+                                          static_cast<double>(board.vias[0].position.y - board.vias[1].position.y));
+        QVERIFY(between >= static_cast<double>(board.vias[0].diameter + board.rules.clearance));
+        const std::size_t front = board.tracks.size();
+        QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at(view, 24, 6));
+        QVERIFY(board.tracks.size() > front);
+        for (std::size_t i = front; i < board.tracks.size(); ++i) QCOMPARE(board.tracks[i].layer, 1);
+        for (std::size_t i = 0; i < front; ++i) QCOMPARE(board.tracks[i].layer, 0);
+        // Backspace takes back only what is on the back; the vias and the front stay.
+        QTest::keyClick(&view, Qt::Key_Backspace);
+        QCOMPARE(board.tracks.size(), front);
+        QCOMPARE(board.vias.size(), std::size_t(2));
+        QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at(view, 24, 6));
+        QTest::keyClick(&view, Qt::Key_Escape);
+        // Each net is one conductor from its pad through its via to the end on the back, and no rule is broken.
+        for (const ctrlboard::drc::Violation& violation : ctrlboard::drc::check(board).violations) {
+            QVERIFY2(violation.type != "clearance" && violation.type != "short" && violation.type != "hole_to_hole",
+                     violation.message.c_str());
+        }
+        {
+            const ctrlboard::core::Connectivity joined = ctrlboard::core::findConnectivity(board);
+            std::map<int, std::set<int>> groups;   // net -> groups of its tracks and vias
+            for (std::size_t i = 0; i < joined.items.size(); ++i) {
+                if (joined.items[i].kind != ctrlboard::core::CopperItem::Kind::Pad) groups[joined.items[i].net].insert(joined.group[i]);
+            }
+            QCOMPARE(groups[p].size(), std::size_t(1));
+            QCOMPARE(groups[n].size(), std::size_t(1));
+        }
+        if (qEnvironmentVariableIsSet("CTRLBOARD_TEST_KEEP")) ctrlboard::io::saveBoard(board, (qEnvironmentVariable("CTRLBOARD_TEST_KEEP") + ".via.ctrlboard").toStdString());
+        QVERIFY(session.undo());
+        QVERIFY(board.tracks.empty());
+        QVERIFY(board.vias.empty());
+
         // Esc ends a stroke that reached no pad and keeps what was laid.
         QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at(view, 8, 5.5));
         QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at(view, 14, 6));

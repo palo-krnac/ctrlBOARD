@@ -195,6 +195,7 @@ private:
     void pairClick(ctrlboard::core::Point cursor);
     void pairFinish();
     void pairBack();
+    void pairVia();
     // The line between the two tracks with the place under the cursor as its next corner.
     std::vector<ctrlboard::core::Point> pairAxisTo(ctrlboard::core::Point cursor) const;
     // Lays the pair along the line anew; false (and nothing changed) when it cannot turn like that.
@@ -224,6 +225,7 @@ private:
     bool m_pairing = false;
     bool m_pairChanged = false;
     bool m_pairFromPads = false;
+    bool m_pairPositiveLeft = true;   // as the last piece was laid
     int m_pairNets[2] = {0, 0};
     ctrlboard::core::Point m_pairPads[2];
     std::vector<ctrlboard::core::Point> m_pairAxis;
