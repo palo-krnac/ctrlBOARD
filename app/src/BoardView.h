@@ -220,6 +220,9 @@ private:
     bool m_walk = true;
     std::vector<ctrlboard::core::Point> m_routePreview;  // what a click would lay now
     bool m_routeBlocked = false;                         // no way within the rules: shown in red
+    // Set by routePath: the piece leaves or reaches a pad narrowed, between neighbours too close for its width.
+    mutable bool m_neckFound = false, m_neckAtStart = true;
+    mutable ctrlboard::core::Coord m_neckWidth = 0;
     // The pair being laid: its nets, the line between its tracks, the pads it started from
     // (positive, negative) and where in the list of tracks this stroke begins.
     bool m_pairing = false;

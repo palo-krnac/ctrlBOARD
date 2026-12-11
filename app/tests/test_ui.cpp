@@ -1111,6 +1111,56 @@ private slots:
         QCOMPARE(view.tool(), BoardView::Tool::Pair);
     }
 
+    void aTrackLeavesAPadNarrowedBetweenCloseNeighbours() {
+        // Three tall pads 0.5 mm apart; the track of the middle one is 0.6 wide and has no room between the other two.
+        ctrlboard::mcp::Session session;
+        Board& board = session.board;
+        board.setRectangularOutline(fromMm(20), fromMm(20));
+        board.rules.clearance = fromMm(0.1);
+        board.rules.trackWidth = fromMm(0.6);
+        board.rules.minTrackWidth = fromMm(0.1);
+        const int nets[3] = {board.addNet("L"), board.addNet("M"), board.addNet("R")};
+        Footprint chip;
+        chip.reference = "U1";
+        chip.position = {fromMm(10), fromMm(5)};
+        for (int i = 0; i < 3; ++i) {
+            Pad pad;
+            pad.name = std::to_string(i + 1);
+            pad.offset = {fromMm(0.5 * (i - 1)), 0};
+            pad.width = fromMm(0.25);
+            pad.height = fromMm(1.6);
+            pad.net = nets[i];
+            chip.pads.push_back(pad);
+        }
+        board.footprints.push_back(chip);
+        BoardView view(session);
+        view.resize(900, 900);
+        view.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&view));
+        view.activateWindow();
+        view.setFocus();
+        view.setTool(BoardView::Tool::Route);
+        QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at(view, 10, 5));
+        QTest::mouseMove(&view, at(view, 10, 9));
+        QVERIFY(!view.grab().isNull());
+        QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at(view, 10, 9));
+        // A narrow piece out of the pad, then the full width.
+        QCOMPARE(board.tracks.size(), std::size_t(2));
+        QCOMPARE(board.tracks[0].a, (Point{fromMm(10), fromMm(5)}));
+        QCOMPARE(board.tracks[0].width, fromMm(0.1));
+        QCOMPARE(board.tracks[1].width, fromMm(0.6));
+        QCOMPARE(board.tracks[0].b, board.tracks[1].a);
+        QVERIFY(board.tracks[0].b.y > fromMm(5.8) && board.tracks[0].b.y <= fromMm(6.3));
+        QCOMPARE(board.tracks[1].b, (Point{fromMm(10), fromMm(9)}));
+        for (const ctrlboard::drc::Violation& violation : ctrlboard::drc::check(board).violations) {
+            QVERIFY2(violation.type != "clearance" && violation.type != "short" && violation.type != "track_width", violation.message.c_str());
+        }
+        if (qEnvironmentVariableIsSet("CTRLBOARD_TEST_KEEP")) ctrlboard::io::saveBoard(board, (qEnvironmentVariable("CTRLBOARD_TEST_KEEP") + ".neck.ctrlboard").toStdString());
+        // The next piece, in the open, is of the full width again.
+        QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at(view, 14, 9));
+        QCOMPARE(board.tracks.back().width, fromMm(0.6));
+    }
+
     void aTrackOfAnImpedanceClassIsDrawnAsWideAsItsLayerAsks() {
         ctrlboard::mcp::Session session;
         session.board = sample();

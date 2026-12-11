@@ -756,3 +756,56 @@ TEST_CASE("Differential pairs are known by their names and a track is folded to 
     CHECK(!tooMuch.reason.empty());
     CHECK(board.tracks.size() == before);
 }
+
+TEST_CASE("A track leaves a pad narrowed when its neighbours leave no room for its width") {
+    // Three tall pads in a row 0.5 mm apart, 0.25 wide: 0.25 between them. A track 0.6 wide with 0.1 of
+    // clearance has no room to leave the middle one along the pads, past its two neighbours; one 0.1 wide has.
+    Board board;
+    board.setRectangularOutline(fromMm(20), fromMm(20));
+    board.rules.clearance = fromMm(0.1);
+    board.rules.trackWidth = fromMm(0.6);
+    board.rules.minTrackWidth = fromMm(0.1);
+    const int left = board.addNet("L"), mid = board.addNet("M"), right = board.addNet("R");
+    Footprint chip;
+    chip.reference = "U1";
+    chip.position = {fromMm(10), fromMm(5)};
+    const int nets[3] = {left, mid, right};
+    for (int i = 0; i < 3; ++i) {
+        Pad pad;
+        pad.name = std::to_string(i + 1);
+        pad.offset = {fromMm(0.5 * (i - 1)), 0};
+        pad.width = fromMm(0.25);
+        pad.height = fromMm(1.6);
+        pad.net = nets[i];
+        chip.pads.push_back(pad);
+    }
+    board.footprints.push_back(chip);
+    const Point pad{fromMm(10), fromMm(5)}, far{fromMm(10), fromMm(9)};
+    // At its full width it has no room between the two neighbours; at 0.1 it has.
+    REQUIRE_FALSE(route::trackIsClear(board, mid, 0, pad, far));
+    REQUIRE(route::trackIsClear(board, mid, 0, pad, far, fromMm(0.1)));
+    const route::Neck neck = route::neckDown(board, mid, 0, pad, far, true, false);
+    REQUIRE(neck.found);
+    REQUIRE(neck.atStart);
+    REQUIRE(neck.width == fromMm(0.1));
+    REQUIRE(neck.split.x == pad.x);
+    // It widens as soon as it is past the pads (their ends are 0.8 above the middle), and no later than 0.2 after.
+    REQUIRE(neck.split.y > fromMm(5.8));
+    REQUIRE(neck.split.y <= fromMm(6.3));
+    REQUIRE(route::trackIsClear(board, mid, 0, neck.split, far));
+    REQUIRE(route::trackIsClear(board, mid, 0, pad, neck.split, neck.width));
+    // Coming the other way it narrows at its end.
+    const route::Neck arriving = route::neckDown(board, mid, 0, far, pad, false, true);
+    REQUIRE(arriving.found);
+    REQUIRE_FALSE(arriving.atStart);
+    REQUIRE(arriving.split == neck.split);
+    // Not without a pad at an end, not when the rules have no narrower width, not when there is room anyway,
+    // and not when the narrow piece would have to be longer than allowed.
+    REQUIRE_FALSE(route::neckDown(board, mid, 0, pad, far, false, false).found);
+    REQUIRE_FALSE(route::neckDown(board, mid, 0, pad, far, true, false, fromMm(0.5)).found);
+    board.rules.minTrackWidth = fromMm(0.6);
+    REQUIRE_FALSE(route::neckDown(board, mid, 0, pad, far, true, false).found);
+    board.rules.minTrackWidth = fromMm(0.1);
+    board.rules.trackWidth = fromMm(0.1);
+    REQUIRE_FALSE(route::neckDown(board, mid, 0, pad, far, true, false).found);
+}
