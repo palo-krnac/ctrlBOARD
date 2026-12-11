@@ -120,7 +120,8 @@ void Theme::apply(QApplication& app, const QString& schemeId) {
         QTabBar::tab:selected { border-bottom: 2px solid %6; font-weight: 600; }
         QTabBar::tab:hover:!selected { border-bottom: 2px solid %4; }
         QToolBar { background: %2; border: 0; spacing: 3px; padding: 3px; }
-        QToolBar#mainBar { border-bottom: 1px solid %4; padding: 4px 6px; }
+        QToolBar#mainBar { border-bottom: 1px solid %4; padding: 1px 6px; spacing: 1px; }
+        QToolBar#mainBar QToolButton { padding: 3px 5px; }
         QToolBar#boardTools, QToolBar#schematicTools { border-right: 1px solid %4; padding: 4px 3px; }
         QToolBar::separator:horizontal { background: %4; width: 1px; margin: 6px 5px; }
         QToolBar::separator:vertical { background: %4; height: 1px; margin: 5px 6px; }
@@ -134,10 +135,12 @@ void Theme::apply(QApplication& app, const QString& schemeId) {
             background: %6; color: %7; }
         QHeaderView::section { background: %2; color: %3; border: 0; border-bottom: 1px solid %4;
                                padding: 4px 6px; }
+        /* The edges the panels are sized by: seen, and lit when the mouse is over them. */
+        QMainWindow::separator { background: %4; width: 5px; height: 5px; border: 0; }
+        QMainWindow::separator:hover, QSplitter::handle:hover { background: %6; }
         QSplitter::handle { background: %4; }
-        QSplitter::handle:horizontal { width: 1px; }
-        QMainWindow::separator { background: %2; width: 6px; height: 6px; border: 0; }
-        QMainWindow::separator:hover { background: %6; }
+        QSplitter::handle:horizontal { width: 5px; }
+        QSplitter::handle:vertical { height: 5px; }
         QStatusBar { border-top: 1px solid %4; }
         QLineEdit, QAbstractSpinBox, QComboBox, QKeySequenceEdit {
             background: %8; color: %3; border: 1px solid %4; border-radius: 4px; padding: 3px 6px;

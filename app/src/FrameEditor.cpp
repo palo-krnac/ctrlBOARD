@@ -10,7 +10,10 @@
 #include <QFileInfo>
 #include <QFormLayout>
 #include <QGroupBox>
+#include <QGuiApplication>
 #include <QHBoxLayout>
+#include <QScreen>
+#include <QScrollArea>
 #include <QHeaderView>
 #include <QInputDialog>
 #include <QLabel>
@@ -117,10 +120,21 @@ std::vector<FrameTemplate> FrameEditor::ownFrames() {
 FrameEditor::FrameEditor(const SheetInfo& sheet, const FrameTemplate& frame, const QString& project, QWidget* parent)
     : QDialog(parent), m_project(project), m_origin(sheet.origin) {
     setWindowTitle(tr("Sheet and Frame"));
-    resize(1180, 760);
+    // As large as it likes on a large screen, never larger than the screen; what does not fit scrolls.
+    QSize wanted(1180, 760);
+    if (const QScreen* screen = QGuiApplication::primaryScreen()) {
+        wanted = wanted.boundedTo(screen->availableSize() - QSize(40, 80));
+    }
+    resize(wanted);
     auto* outer = new QVBoxLayout(this);
-    auto* columns = new QHBoxLayout;
-    outer->addLayout(columns, 1);
+    auto* content = new QWidget(this);
+    auto* columns = new QHBoxLayout(content);
+    columns->setContentsMargins(0, 0, 0, 0);
+    auto* scroll = new QScrollArea(this);
+    scroll->setWidget(content);
+    scroll->setWidgetResizable(true);
+    scroll->setFrameShape(QFrame::NoFrame);
+    outer->addWidget(scroll, 1);
     auto* left = new QVBoxLayout;
     columns->addLayout(left, 0);
 

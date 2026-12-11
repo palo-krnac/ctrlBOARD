@@ -34,6 +34,7 @@ public:
     // Puts the window where and as large as it was when the program was last closed.
     void restoreWindow();
     void defaultPanelSizes();
+    static void keepOnScreen(QWidget* window);
     bool m_panelsRestored = false;
     // The window of a drawing or a text of the board itself: a new one, or the one with this index.
     void editBoardDrawing(int index = -1);
