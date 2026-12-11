@@ -102,17 +102,29 @@ void Theme::apply(QApplication& app, const QString& schemeId) {
     // %7 text on the accent, %8 buttons and fields.
     const QString qss = QString::fromLatin1(R"(
         QMainWindow, QMenuBar, QStatusBar, QDialog { background: %2; color: %3; }
-        QMenuBar::item { padding: 4px 10px; }
+        QMenuBar { border-bottom: 1px solid %4; padding: 2px 4px; }
+        QMenuBar::item { padding: 5px 10px; border-radius: 4px; }
         QMenuBar::item:selected, QMenu::item:selected { background: %6; color: %7; }
-        QMenu { background: %1; color: %3; border: 1px solid %4; padding: 4px 0; }
-        QMenu::item { padding: 5px 24px 5px 24px; }
-        QMenu::separator { height: 1px; background: %4; margin: 4px 0; }
+        QMenu { background: %1; color: %3; border: 1px solid %4; padding: 6px; }
+        /* The icons stand in a column of their own, clear of the edge and of the text. */
+        QMenu::item { padding: 6px 28px 6px 22px; border-radius: 4px; }
+        QMenu::icon { left: 9px; }
+        QMenu::indicator { left: 9px; width: 14px; height: 14px; }
+        QMenu::right-arrow { right: 8px; }
+        QMenu::item:disabled { color: %5; }
+        QMenu::separator { height: 1px; background: %4; margin: 5px 4px; }
+        QDockWidget { color: %3; }
+        QDockWidget::title { background: %2; padding: 6px 8px; border-bottom: 1px solid %4; text-align: left; }
         QTabWidget::pane { border: 0; border-top: 1px solid %4; background: %2; }
         QTabBar::tab { background: %2; color: %3; padding: 6px 14px; border: 0; }
         QTabBar::tab:selected { border-bottom: 2px solid %6; font-weight: 600; }
         QTabBar::tab:hover:!selected { border-bottom: 2px solid %4; }
-        QToolBar { background: %2; border: 0; spacing: 2px; padding: 2px; }
-        QToolButton { color: %3; border: 1px solid transparent; border-radius: 4px; padding: 4px 6px; }
+        QToolBar { background: %2; border: 0; spacing: 3px; padding: 3px; }
+        QToolBar#mainBar { border-bottom: 1px solid %4; padding: 4px 6px; }
+        QToolBar#boardTools, QToolBar#schematicTools { border-right: 1px solid %4; padding: 4px 3px; }
+        QToolBar::separator:horizontal { background: %4; width: 1px; margin: 6px 5px; }
+        QToolBar::separator:vertical { background: %4; height: 1px; margin: 5px 6px; }
+        QToolButton { color: %3; border: 1px solid transparent; border-radius: 4px; padding: 4px 7px; }
         QToolButton:hover { border-color: %4; background: %8; }
         QToolButton:pressed, QToolButton:checked { background: %6; color: %7; border-color: %6; }
         QToolButton:disabled { color: %5; }
@@ -124,7 +136,7 @@ void Theme::apply(QApplication& app, const QString& schemeId) {
                                padding: 4px 6px; }
         QSplitter::handle { background: %4; }
         QSplitter::handle:horizontal { width: 1px; }
-        QMainWindow::separator { background: %4; width: 5px; height: 5px; }
+        QMainWindow::separator { background: %2; width: 6px; height: 6px; border: 0; }
         QMainWindow::separator:hover { background: %6; }
         QStatusBar { border-top: 1px solid %4; }
         QLineEdit, QAbstractSpinBox, QComboBox, QKeySequenceEdit {
