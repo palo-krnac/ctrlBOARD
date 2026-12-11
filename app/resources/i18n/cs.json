@@ -963,5 +963,9 @@
  "Width for the impedance": "Šířka pro impedanci",
  "No track between 0.02 and 20 mm wide has %1 Ω here.": "Žádný spoj široký 0,02 až 20 mm zde nemá %1 Ω.",
  "%1 Ω needs a track %2 mm wide.": "%1 Ω potřebuje spoj široký %2 mm.",
- "Tracks of a net do not have the impedance its class asks for": "Spoje sítě nemají impedanci, kterou žádá její třída"
+ "Tracks of a net do not have the impedance its class asks for": "Spoje sítě nemají impedanci, kterou žádá její třída",
+ "Right-angled": "Pravé",
+ "Cut at 45°": "Seříznuté pod 45°",
+ "Rounded": "Zaoblené",
+ "Corners of the meander": "Rohy meandru"
 }

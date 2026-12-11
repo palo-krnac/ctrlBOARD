@@ -4,6 +4,9 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ## Nevydané
 
+- Dorovnanie dĺžok (R-05): meander môže mať zaoblené rohy – štvrťkruh v každom rohu, položený ako šesť krátkych
+  úsekov. V oknách Dorovnať dĺžku a Zrovnať dĺžky sietí je voľba rohov (pravé, zrezané pod 45°, zaoblené), cez MCP
+  `corners: "round"` v `track_tune_length` a `nets_match_length`.
 - Riadená impedancia (R-06): trieda sietí môže mať žiadanú impedanciu (Nastavenie dosky → Triedy sietí, stĺpec
   Impedancia; MCP `net_class_set impedance`). Kontrola pravidiel `impedance` (varovanie) porovná šírku každého
   spoja takej siete so skladbou vrstiev – mikropásik na vonkajšej vrstve, pásik na vnútornej – a pri odchýlke nad
