@@ -15,6 +15,8 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
   v editore knižnice (boli široké 1 bod). Panely sa už nedajú vytrhnúť zo stĺpca ťahom za nadpis.
 - **Schéma:** prázdny list ukazuje papier, rámik a rohovú pečiatku hneď po založení projektu.
 - **Horná lišta** je nízka: len ikony (18 bodov), názov príkazu je v bubline pod myšou.
+- **Každé okno programu sa otvorí najviac také veľké ako obrazovka a celé na nej** (napr. výber súčiastky
+  žiadal výšku 780 bodov) – spoločná poistka pre všetky dialógy.
 - **Nastavenie dosky** si pýtalo okno široké 1425 bodov a **List a rámik** 1629 × 703; obe majú posuvník a zmestia sa na notebook.
   Test stráži, aby žiadne z okien (nastavenie dosky, prehliadač Gerberov, list a rámik) nepýtalo viac než obrazovka notebooku.
 

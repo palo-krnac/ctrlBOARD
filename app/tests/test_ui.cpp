@@ -65,6 +65,7 @@
 #include "Icons.h"
 #include <QDir>
 #include <QMenuBar>
+#include <QScreen>
 #include <QScrollArea>
 #include "ctrlboard/core/Copper.h"
 #include "ctrlboard/core/Model3d.h"
@@ -4131,13 +4132,32 @@ private slots:
         ctrlboard::core::SheetInfo sheet;
         sheet.paper = "A4";
         FrameEditor frame(sheet, ctrlboard::core::builtinFrame("ctrlBOARD"), QStringLiteral("sample"));
-        const std::vector<std::pair<const char*, QWidget*>> windows = {{"board setup", &setup}, {"Gerber viewer", &viewer}, {"sheet and frame", &frame}};
+        SettingsDialog settings(Settings{}, {});
+        LibraryPacksDialog packs(QDir::tempPath());
+        const std::vector<std::pair<const char*, QWidget*>> windows = {{"board setup", &setup}, {"Gerber viewer", &viewer}, {"sheet and frame", &frame},
+                                                                      {"settings", &settings}, {"library packs", &packs}};
         for (const auto& [name, window] : windows) {
             window->ensurePolished();
             const QSize least = window->minimumSizeHint().expandedTo(window->minimumSize());
             QVERIFY2(least.width() <= 1200 && least.height() <= 640,
                      qPrintable(QStringLiteral("%1 asks for %2 x %3").arg(QLatin1String(name)).arg(least.width()).arg(least.height())));
         }
+    }
+
+    void aDialogIsNeverLargerThanTheScreen() {
+        // Whatever size a dialog asks for, it opens no larger than the screen and on it.
+        MainWindow window;
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        const QRect room = window.screen()->availableGeometry();
+        QDialog dialog(&window);
+        dialog.resize(room.width() + 600, room.height() + 500);
+        dialog.move(room.right() - 50, room.bottom() - 50);
+        dialog.show();
+        QTest::qWait(50);
+        QVERIFY2(dialog.width() <= room.width() && dialog.height() <= room.height(),
+                 qPrintable(QStringLiteral("%1 x %2 on %3 x %4").arg(dialog.width()).arg(dialog.height()).arg(room.width()).arg(room.height())));
+        QVERIFY(room.contains(dialog.frameGeometry()));
     }
 
     void anEmptySchematicShowsItsFrame() {
