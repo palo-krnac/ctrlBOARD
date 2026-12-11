@@ -406,6 +406,11 @@ public:
     Coord clearanceBetween(int a, int b) const { return std::max(clearanceOf(a), clearanceOf(b)); }
     // The same at a place of the board: an area with rules of its own there has the say.
     Coord clearanceAt(int a, int b, Point where, int layer) const;
+    // The gap to keep from a piece of copper of net `b` when laying copper of net `a`: the clearance
+    // of the two nets; more where an area with a wider clearance holds the middle of the piece; less
+    // only where an area with a tighter one holds the whole piece and the room of the usual
+    // clearance around it, so that whatever comes that near is judged by the tighter rule as well.
+    Coord clearanceAround(int a, int b, const Shape& shape, int layer) const;
     // The narrowest track allowed at a place.
     Coord minTrackWidthAt(Point where, int layer) const;
     // The mask opening around a pad and the paste opening inside it: the pad's own value, then the

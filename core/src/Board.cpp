@@ -51,6 +51,25 @@ Coord Board::clearanceAt(int a, int b, Point where, int layer) const {
     return clearance;
 }
 
+Coord Board::clearanceAround(int a, int b, const Shape& shape, int layer) const {
+    const Coord usual = clearanceBetween(a, b);
+    if (ruleAreas.empty()) return usual;
+    const Vec2 low = shape.min(), high = shape.max();
+    const Vec2 middle{(low.x + high.x) / 2, (low.y + high.y) / 2};
+    const double grow = static_cast<double>(usual);
+    const Vec2 corners[4] = {{low.x - grow, low.y - grow}, {high.x + grow, low.y - grow}, {high.x + grow, high.y + grow}, {low.x - grow, high.y + grow}};
+    Coord wider = 0, tighter = 0;
+    for (const RuleArea& area : ruleAreas) {
+        if (area.clearance <= 0 || area.outline.size() < 3 || !(area.layer < 0 || layer < 0 || area.layer == layer)) continue;
+        if (area.clearance >= usual) {
+            if (insidePolygon(middle, area.outline)) wider = std::max(wider, area.clearance);
+        } else if (std::all_of(std::begin(corners), std::end(corners), [&](const Vec2& corner) { return insidePolygon(corner, area.outline); })) {
+            tighter = tighter > 0 ? std::min(tighter, area.clearance) : area.clearance;
+        }
+    }
+    return wider > 0 ? wider : tighter > 0 ? tighter : usual;
+}
+
 int Board::freeGroup() const {
     int highest = 0;
     for (const Footprint& footprint : footprints) highest = std::max(highest, footprint.group);

@@ -462,10 +462,8 @@ private:
             }
             const std::uint8_t level = isSoft(item) ? kSoft : kHard;
             // Between two nets the larger clearance of their classes counts.
-            // An area with a wider clearance around this copper is kept; a tighter one is not used by the autorouter.
-            const core::Vec2 low = item.shape.min(), high = item.shape.max();
-            const core::Point middle{static_cast<core::Coord>((low.x + high.x) / 2), static_cast<core::Coord>((low.y + high.y) / 2)};
-            const double clearance = static_cast<double>(std::max(m_board.clearanceBetween(net, item.net), m_board.clearanceAt(net, item.net, middle, item.layer)));
+            // An area with a wider clearance around this copper is kept; a tighter one is used for copper wholly inside it.
+            const double clearance = static_cast<double>(m_board.clearanceAround(net, item.net, item.shape, item.layer));
             for (int layer = 0; layer < m_layers; ++layer) {
                 if (item.onLayer(layer)) {
                     mark(&m_track[static_cast<std::size_t>(layer) * m_cells], item.shape,
@@ -513,7 +511,7 @@ private:
                 item.kind == CopperItem::Kind::Zone) {
                 continue;
             }
-            const double gap = static_cast<double>(m_board.clearanceBetween(net, item.net)) + kSlack;
+            const double gap = static_cast<double>(m_board.clearanceAround(net, item.net, item.shape, layer)) + kSlack;
             if (boxed && (m_copperLow[i].x > highX + gap || m_copperHigh[i].x < lowX - gap || m_copperLow[i].y > highY + gap || m_copperHigh[i].y < lowY - gap)) {
                 continue;  // too far to matter
             }
@@ -877,7 +875,7 @@ private:
             }
             for (const CopperItem* fresh : added) {
                 if (fresh->sharesLayer(item) &&
-                    core::distance(fresh->shape, item.shape) < static_cast<double>(m_board.clearanceBetween(net, item.net)) + kSlack) {
+                    core::distance(fresh->shape, item.shape) < static_cast<double>(m_board.clearanceAround(net, item.net, item.shape, item.layer)) + kSlack) {
                     victims.insert(item.net);
                     break;
                 }
