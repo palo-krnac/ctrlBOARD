@@ -37,7 +37,7 @@ Stav k 9. 12. 2026.
 | D-10 | S | Oblasti s vlastnými pravidlami: rozliata meď, autorouter aj ručné ťahanie dodržia širší odstup oblasti a užší využijú pri medi, ktorá leží v oblasti celá aj s okolím obvyklého odstupu (kontrola pravidiel to posudzuje rovnako). Oblasť môže mať vlastnú šírku nových spojov: spoj ťahaný rukou alebo cez MCP `track_add` sa na hrane oblasti rozdelí a vnútri má jej šírku. Chýba: autorouter šírku oblasti nepoužije; menší prekov v oblasti; vlastné pravidlá textom. |
 | D-11 | M | Skupiny: sú pre súčiastky a pre kresby dosky; pri zoskupení súčiastok sa k skupine pridajú spoje a prekovy medzi nimi (celé v obdĺžniku okolo ich plôšok), pri ťahaní idú s ňou a celá vybraná skupina sa otáča a preklápa na druhú stranu ako jeden blok okolo vybranej súčiastky (MCP `footprint_group`, `group_move`, `group_rotate`, `group_flip`). Zostáva: spoje a prekovy sa do skupiny nedajú pridať ručne po jednom, oblasti do skupiny nejdú a skupina v skupine nie je. Zamknutý spoj sa v okne líši len farbou výberu. |
 | D-12 | M | Kóta na vrstve sleduje súčiastku (plôšku alebo stred púzdra) a roh obrysu dosky alebo výrezu, na ktoré bol položený jej koniec; posunutá celá ostane na koncoch a zmení odstup čiary. Zostáva: koniec na prekove (prekov nemá stálu identitu), na spoji alebo na inej kresbe nedrží (ostane na mieste) a po otočení alebo zrkadlení kóty ako kresby sa sledovanie stráca. |
-| D-16 | S | Automatické rozmiestnenie: konektory idú k okrajom, súčiastky smú byť otočené o 90° a presunuté na druhú stranu (voľby v ponuke Doska, MCP `rotate`, `both_sides`). Zostáva: neberie ohľad na kríženie spojov, otáča len o 90° a na doske PICO sa s lištami na okrajoch zmestí na hornú stranu len 21 z 88 súčiastok (s druhou stranou 58) – chce hustejšie ukladanie (menší kanál pri malých súčiastkach). |
+| D-16 | S | Automatické rozmiestnenie: konektory idú k okrajom, súčiastky smú byť otočené o 90° a presunuté na druhú stranu (voľby v ponuke Doska, MCP `rotate`, `both_sides`). Súčiastka, ktorá stojí cez okraj dosky (konektor na hrane), pri rozmiestnení všetkého ostane na mieste a ostatné sa jej vyhnú. Zostáva: neberie ohľad na kríženie spojov, otáča len o 90° a na doske PICO sa s lištami na okrajoch zmestí na hornú stranu len 21 z 88 súčiastok (s druhou stranou 58) – chce hustejšie ukladanie (menší kanál pri malých súčiastkach). |
 
 ## Router
 
@@ -127,7 +127,7 @@ Stav k 9. 12. 2026.
 
 | Značka | Veľ. | Čo treba |
 | --- | --- | --- |
-| E-01 | V | Doska S3: prepojiť (autorouter spojil 195 z 278 spojov); 171 prekrytí dvorov a 19 potlačí cez plôšku prebrať s výrobcom. |
+| E-01 | V | Doska S3: prepojiť. Súčasné rozmiestnenie (94 z 96 súčiastok na prednej strane, 171 prekrytí dvorov) sa prepojiť nedá: autorouter spojí 48 z 86 sietí a viac pokusov o preloženie nepomáha (skúšané 10×, 30× a 100× viac). Pokus z 11. 12. 2026, neuložený do príkladu: nové rozmiestnenie na obe strany (`autoplace all, both_sides, rotate, channel 0,15, grid 0,25`) bez prekrytí a skratov, GND na In1 a +3V3 na In2 ako rozliata meď → 57 z 86 sietí, 56 nespojených spojov namiesto 180. Rozhodnúť: osadenie z oboch strán a vnútorné napájacie vrstvy; zvyšok prepojiť ručne alebo po R-07. |
 | E-02 | V | Dosky PICO, RP, S31, P4: rozmiestnenie a prepojenie (sú len schémy). |
 | E-03 | V | Nosná doska ctrl32. |
 | E-04 | M | P4: overiť delič DCDC 100k/120k, FB_DCDC a EN_DCDC, vývod 54 VDD_HP_1 na 1,1 V. |

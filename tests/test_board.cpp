@@ -1375,3 +1375,34 @@ TEST_CASE("A track is parted at the edge of an area that has a track width of it
     REQUIRE(loaded.ruleAreas == board.ruleAreas);
     REQUIRE(loaded.ruleAreas[0].trackWidth == fromMm(0.1));
 }
+
+TEST_CASE("Placing all parts anew leaves a connector that reaches over the edge where it is") {
+    Board board;
+    board.setRectangularOutline(fromMm(30), fromMm(20));
+    // A connector at the left edge, its room 2 mm over it; and parts scattered over it.
+    Footprint usb = test::chip("J1", 2, 10);
+    usb.graphics.push_back({});
+    usb.graphics.back().kind = FootprintGraphic::Kind::Polygon;
+    usb.graphics.back().layer = DrawLayer::Courtyard;
+    usb.graphics.back().points = {{-fromMm(4), -fromMm(4)}, {fromMm(4), -fromMm(4)}, {fromMm(4), fromMm(4)}, {-fromMm(4), fromMm(4)}};
+    board.footprints = {usb, test::chip("R1", 3, 10), test::chip("R2", 4, 11), test::chip("R3", 15, 10)};
+    PlaceOptions all;
+    all.onlyOutside = false;
+    const PlaceResult placed = autoPlace(board, all);
+    REQUIRE(placed.atEdge == std::vector<std::string>{"J1"});
+    REQUIRE(placed.noRoom.empty());
+    REQUIRE(placed.placed == 3);
+    REQUIRE(board.footprints[0].position == Point{fromMm(2), fromMm(10)});
+    // The others keep out of its room: none nearer than 4 mm to its middle on both axes.
+    for (std::size_t i = 1; i < board.footprints.size(); ++i) {
+        const Point at = board.footprints[i].position;
+        REQUIRE((std::abs(at.x - fromMm(2)) >= fromMm(4) || std::abs(at.y - fromMm(10)) >= fromMm(4)));
+    }
+    // Placing only what stands outside the board never touched it, and still does not name it.
+    Board again = board;
+    again.footprints[3].position = {fromMm(50), fromMm(50)};
+    const PlaceResult outside = autoPlace(again);
+    REQUIRE(outside.atEdge.empty());
+    REQUIRE(outside.placed == 1);
+    REQUIRE(again.footprints[0].position == Point{fromMm(2), fromMm(10)});
+}
