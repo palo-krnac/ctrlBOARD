@@ -1578,7 +1578,7 @@ struct Server::Impl {
                 if (args.contains("grid")) options.grid = fromMm(number(args, "grid"));
                 if (options.channel < 0 || options.grid < fromMm(0.05)) throw ToolError("'channel' must not be negative and 'grid' at least 0.05");
                 const PlaceResult placed = autoPlace(board, options);
-                return json{{"placed", placed.placed}, {"turned", placed.turned}, {"flipped", placed.flipped}, {"no_room", placed.noRoom}};
+                return json{{"placed", placed.placed}, {"turned", placed.turned}, {"flipped", placed.flipped}, {"no_room", placed.noRoom}, {"kept_at_edge", placed.atEdge}};
             }});
 
         add("silk_tidy", {"Move the texts of the footprints on the silkscreen (reference, value) that are printed over a pad, or over the "

@@ -205,6 +205,20 @@ PlaceResult autoPlace(Board& board, const PlaceOptions& options) {
         const Footprint& footprint = board.footprints[i];
         rooms[i] = roomOf(footprint);
         movable[i] = !footprint.locked && !footprint.pads.empty() && (!options.onlyOutside || !onBoard(footprint.position));
+        if (movable[i] && onBoard(footprint.position)) {
+            // Its middle on the board, a corner of its room over the edge: a connector at the edge. No place
+            // inside the board would do for it, so it is not taken from the one it has.
+            const Point at = footprint.position;
+            const Room& room = rooms[i];
+            for (Point corner : {Point{at.x + room.left, at.y + room.bottom}, Point{at.x + room.right, at.y + room.bottom},
+                                 Point{at.x + room.right, at.y + room.top}, Point{at.x + room.left, at.y + room.top}}) {
+                if (!onBoard(corner)) {
+                    movable[i] = 0;
+                    result.atEdge.push_back(footprint.reference);
+                    break;
+                }
+            }
+        }
         standing[i] = !movable[i] && onBoard(footprint.position);
     }
     // Which parts a part is wired to, and by how many nets. Nets with many pins (ground, supply) pull nowhere.
