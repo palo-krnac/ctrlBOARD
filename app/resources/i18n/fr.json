@@ -978,5 +978,6 @@
  "A micro via needs a diameter and a smaller drill, or neither.": "Un microvia demande un diamètre et un perçage plus petit, ou aucun des deux.",
  "Import": "Importer",
  "External Router (Specctra)": "Routeur externe (Specctra)",
- "CAD Drawing (DXF)": "Dessin CAO (DXF)"
+ "CAD Drawing (DXF)": "Dessin CAO (DXF)",
+ "Export": "Exporter"
 }

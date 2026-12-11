@@ -978,5 +978,6 @@
  "A micro via needs a diameter and a smaller drill, or neither.": "Mikro prokov potřebuje průměr a menší vrták, nebo ani jedno.",
  "Import": "Import",
  "External Router (Specctra)": "Externí router (Specctra)",
- "CAD Drawing (DXF)": "Výkres z CAD (DXF)"
+ "CAD Drawing (DXF)": "Výkres z CAD (DXF)",
+ "Export": "Export"
 }

@@ -978,5 +978,6 @@
  "A micro via needs a diameter and a smaller drill, or neither.": "Mikroprzelotka wymaga średnicy i mniejszego wiercenia albo żadnego z nich.",
  "Import": "Import",
  "External Router (Specctra)": "Zewnętrzny router (Specctra)",
- "CAD Drawing (DXF)": "Rysunek CAD (DXF)"
+ "CAD Drawing (DXF)": "Rysunek CAD (DXF)",
+ "Export": "Eksport"
 }

@@ -544,7 +544,11 @@ void MainWindow::buildActions() {
         }
     });
     file->addSeparator();
-    QAction* fabrication = add(file, nullptr, "file-export", QT_TR_NOOP("Fabrication Files..."), {}, [this] { exportFabrication(); });
+    // And everything written for another program or for the maker: the fabrication files first, the rest after.
+    QMenu* exportMenu = file->addMenu(Icons::get(QStringLiteral("export")), tr("Export"));
+    exportMenu->setObjectName(QStringLiteral("exportMenu"));
+    QAction* fabrication = add(exportMenu, nullptr, "file-export", QT_TR_NOOP("Fabrication Files..."), {}, [this] { exportFabrication(); });
+    exportMenu->addSeparator();
     add(file, nullptr, "stack-2", QT_TR_NOOP("Gerber Viewer..."), {}, [this] {
         // The files of this board as they would be written now, read back as the maker's machines read them.
         auto* viewer = new GerberViewer(this);
@@ -555,7 +559,7 @@ void MainWindow::buildActions() {
         }
         viewer->show();
     });
-    add(file, nullptr, "pdf", QT_TR_NOOP("Export PDF..."), {}, [this] { exportPdf(); });
+    add(exportMenu, nullptr, "pdf", QT_TR_NOOP("Export PDF..."), {}, [this] { exportPdf(); });
     add(file, nullptr, "layout-grid", QT_TR_NOOP("Make a Panel..."), {}, [this] {
         QDialog dialog(this);
         dialog.setObjectName(QStringLiteral("panel"));
@@ -615,7 +619,7 @@ void MainWindow::buildActions() {
             QMessageBox::warning(this, tr("Make a Panel"), QString::fromUtf8(error.what()));
         }
     });
-    add(file, nullptr, "export", QT_TR_NOOP("Export STEP..."), {}, [this] {
+    add(exportMenu, nullptr, "export", QT_TR_NOOP("Export STEP..."), {}, [this] {
         const QString suggested = m_path.isEmpty() ? QString::fromStdString(m_session.board.name) : QFileInfo(m_path).completeBaseName();
         const QString path = QFileDialog::getSaveFileName(this, tr("Export STEP"), suggested + QStringLiteral(".step"), tr("STEP model (*.step *.stp)"));
         if (path.isEmpty()) return;
@@ -630,7 +634,7 @@ void MainWindow::buildActions() {
         }
     });
     // An autorouter of another maker: the design goes out as Specctra DSN, its tracks come back as a session.
-    add(file, nullptr, "export", QT_TR_NOOP("Export for an External Router (DSN)..."), {}, [this] {
+    add(exportMenu, nullptr, "export", QT_TR_NOOP("Export for an External Router (DSN)..."), {}, [this] {
         const QString suggested = m_path.isEmpty() ? QString::fromStdString(m_session.board.name) : QFileInfo(m_path).completeBaseName();
         const QString path = QFileDialog::getSaveFileName(this, tr("Export for an External Router"), suggested + QStringLiteral(".dsn"), tr("Specctra design (*.dsn)"));
         if (path.isEmpty()) return;
@@ -658,7 +662,7 @@ void MainWindow::buildActions() {
             QMessageBox::warning(this, tr("Import Tracks of an External Router"), QString::fromUtf8(error.what()));
         }
     });
-    add(file, nullptr, "export", QT_TR_NOOP("Export DXF..."), {}, [this] {
+    add(exportMenu, nullptr, "export", QT_TR_NOOP("Export DXF..."), {}, [this] {
         const QString suggested = m_path.isEmpty() ? QString::fromStdString(m_session.board.name) : QFileInfo(m_path).completeBaseName();
         const QString path = QFileDialog::getSaveFileName(this, tr("Export DXF"), suggested + QStringLiteral(".dxf"), tr("DXF drawing (*.dxf)"));
         if (path.isEmpty()) return;
@@ -696,7 +700,7 @@ void MainWindow::buildActions() {
             QMessageBox::warning(this, tr("Import Outline from DXF"), QString::fromUtf8(error.what()));
         }
     });
-    add(file, nullptr, "export", QT_TR_NOOP("Export SPICE Netlist..."), {}, [this] {
+    add(exportMenu, nullptr, "export", QT_TR_NOOP("Export SPICE Netlist..."), {}, [this] {
         const QString suggested = m_path.isEmpty() ? QString::fromStdString(m_session.board.name) : QFileInfo(m_path).completeBaseName();
         const QString path = QFileDialog::getSaveFileName(this, tr("Export SPICE Netlist"), suggested + QStringLiteral(".cir"), tr("SPICE netlist (*.cir *.net *.sp)"));
         if (path.isEmpty()) return;
