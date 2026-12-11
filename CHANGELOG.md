@@ -4,6 +4,12 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ## Nevydané
 
+### Knižnica: 3D model sa dá otáčať
+
+- V náhľade súčiastky (editor knižnice, výber súčiastky) sa 3D obrázok **otáča ťahaním ľavým tlačidlom**,
+  **posúva pravým alebo stredným**, **približuje kolieskom** a dvojklik vráti pôvodný pohľad. Dá sa pozrieť
+  aj zospodu. Počas ťahania sa kreslí hrubšie, po pustení načisto. Náhľad v editore knižnice je vyšší (240 bodov).
+
 ### Oprava ovládania okna (11. 12. 2026)
 
 - **Okno sa zmestí na obrazovku notebooku.** Editor knižnice si vynucoval okno najmenej 1728 × 1009 bodov; na
