@@ -530,6 +530,35 @@ TEST_CASE("A track drawn through an area with a track width of its own, through 
     REQUIRE(session.board.tracks.back().locked);
 }
 
+TEST_CASE("A micro via through the MCP tools") {
+    ctrlboard::mcp::Session session;
+    Server server(session);
+    call(server, "board_new", {{"name", "hdi"}, {"width", 30}, {"height", 20}, {"layers", 4}});
+    session.board.addNet("SIG");
+    callExpectingToolError(server, "rules_set", {{"micro_via_diameter", 0.3}});
+    callExpectingToolError(server, "rules_set", {{"micro_via_diameter", 0.1}, {"micro_via_drill", 0.1}});
+    REQUIRE(session.board.rules.microViaDiameter == 0);
+    const json rules = call(server, "rules_set", {{"micro_via_diameter", 0.3}, {"micro_via_drill", 0.1}});
+    REQUIRE(call(server, "board_info")["rules"]["micro_via_drill"] == 0.1);
+    // Between neighbouring layers: a micro via. Further, or through the board: the via of the net.
+    call(server, "via_add", {{"net", "SIG"}, {"x", 5}, {"y", 5}, {"from_layer", "F.Cu"}, {"to_layer", "In1.Cu"}});
+    REQUIRE(session.board.vias.back().diameter == ctrlboard::core::fromMm(0.3));
+    REQUIRE(session.board.vias.back().drill == ctrlboard::core::fromMm(0.1));
+    call(server, "via_add", {{"net", "SIG"}, {"x", 10}, {"y", 5}, {"from_layer", "F.Cu"}, {"to_layer", "In2.Cu"}});
+    REQUIRE(session.board.vias.back().diameter == session.board.rules.viaDiameter);
+    call(server, "via_add", {{"net", "SIG"}, {"x", 15}, {"y", 5}});
+    REQUIRE(session.board.vias.back().drill == session.board.rules.viaDrill);
+    const json checked = call(server, "drc_check");
+    for (const json& violation : checked["violations"]) {
+        REQUIRE(violation["type"] != "via_drill");
+        REQUIRE(violation["type"] != "via_diameter");
+        REQUIRE(violation["type"] != "annular_ring");
+    }
+    call(server, "rules_set", {{"micro_via_diameter", 0}, {"micro_via_drill", 0}});
+    REQUIRE(session.board.rules.microViaDrill == 0);
+    (void)rules;
+}
+
 TEST_CASE("A meander with round corners through the MCP tools") {
     ctrlboard::mcp::Session session;
     Server server(session);

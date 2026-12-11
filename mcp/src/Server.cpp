@@ -630,7 +630,8 @@ struct Server::Impl {
                       {"min_via_diameter", toMm(r.minViaDiameter)}, {"min_annular_ring", toMm(r.minAnnularRing)},
                       {"min_hole", toMm(r.minHole)}, {"hole_to_hole", toMm(r.holeToHole)},
                       {"silk_clearance", toMm(r.silkClearance)}, {"courtyard_clearance", toMm(r.courtyardClearance)},
-                      {"diff_pair_skew", toMm(r.diffPairSkew)}, {"diff_pair_gap", toMm(r.diffPairGap)}, {"vias_covered", r.viasCovered},
+                      {"diff_pair_skew", toMm(r.diffPairSkew)}, {"diff_pair_gap", toMm(r.diffPairGap)},
+                      {"micro_via_diameter", toMm(r.microViaDiameter)}, {"micro_via_drill", toMm(r.microViaDrill)}, {"vias_covered", r.viasCovered},
                       {"mask_expansion", toMm(r.maskExpansion)}, {"paste_shrink", toMm(r.pasteShrink)}, {"mask_bridge", toMm(r.maskBridge)},
                       {"stencil_thickness", toMm(r.stencilThickness)}, {"paste_area_ratio", r.pasteAreaRatio}, {"paste_aspect_ratio", r.pasteAspectRatio},
                       {"excluded", r.excluded.size()}};
@@ -852,6 +853,8 @@ struct Server::Impl {
              {"courtyard_clearance", num("Room between the courtyards of two parts; 0 = they may touch")},
              {"diff_pair_skew", num("By how much the two nets of a differential pair may differ in length; 0 = not checked")},
              {"diff_pair_gap", num("The gap the two tracks of a differential pair keep where they run side by side; 0 = not checked")},
+             {"micro_via_diameter", num("Diameter of a micro via: a via between two neighbouring layers gets it and is judged by it. With micro_via_drill; both 0 = the board has no micro vias")},
+             {"micro_via_drill", num("Drill of a micro via")},
              {"vias_covered", boolean("Vias are covered by the solder mask (default). False opens the mask over every via.")},
              {"mask_expansion", num("By how much the opening in the solder mask is larger than the pad on every side, default 0.05")},
              {"paste_shrink", num("By how much the opening in the paste stencil is smaller than the pad on every side, default 0")},
@@ -893,6 +896,11 @@ struct Server::Impl {
                 set("courtyard_clearance", r.courtyardClearance, true);
                 set("diff_pair_skew", r.diffPairSkew, true);
                 set("diff_pair_gap", r.diffPairGap, true);
+                set("micro_via_diameter", r.microViaDiameter, true);
+                set("micro_via_drill", r.microViaDrill, true);
+                if ((r.microViaDiameter > 0) != (r.microViaDrill > 0) || (r.microViaDrill > 0 && r.microViaDrill >= r.microViaDiameter)) {
+                    throw ToolError("A micro via needs a diameter and a smaller drill, or neither");
+                }
                 set("mask_expansion", r.maskExpansion, true);
                 set("paste_shrink", r.pasteShrink, true);
                 set("mask_bridge", r.maskBridge, true);
@@ -1951,6 +1959,7 @@ struct Server::Impl {
                         throw ToolError(std::string("This via cannot be: ") + error.what());
                     }
                 }
+                sizeIfMicro(board, via);
                 board.vias.push_back(via);
                 if (!viaIsThrough(board, via)) {
                     return json{{"vias", board.vias.size()}, {"layers", {board.layerName(viaFirstLayer(board, via)), board.layerName(viaLastLayer(board, via))}}};

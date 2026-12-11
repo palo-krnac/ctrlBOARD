@@ -492,11 +492,13 @@ Report check(const core::Board& board) {
     }
     for (std::size_t v = 0; v < board.vias.size(); ++v) {
         const core::Via& via = board.vias[v];
-        if (via.drill < board.rules.minViaDrill) {
+        // A micro via is judged by the micro via of the rules, not by the smallest drill for the others.
+        const core::Coord least = core::viaIsMicro(board, via) ? std::min(board.rules.minViaDrill, board.rules.microViaDrill) : board.rules.minViaDrill;
+        if (via.drill < least) {
             add("via_drill",
                 "via " + std::to_string(v) + " has a " + mm(static_cast<double>(via.drill)) +
-                    " drill, minimum is " + mm(static_cast<double>(board.rules.minViaDrill)),
-                via.position, -1, core::toMm(via.drill), core::toMm(board.rules.minViaDrill));
+                    " drill, minimum is " + mm(static_cast<double>(least)),
+                via.position, -1, core::toMm(via.drill), core::toMm(least));
         }
     }
 
@@ -504,14 +506,17 @@ Report check(const core::Board& board) {
     const core::Rules& rules = board.rules;
     for (std::size_t v = 0; v < board.vias.size(); ++v) {
         const core::Via& via = board.vias[v];
-        if (via.diameter < rules.minViaDiameter) {
+        const bool micro = core::viaIsMicro(board, via);
+        const core::Coord across = micro ? std::min(rules.minViaDiameter, rules.microViaDiameter) : rules.minViaDiameter;
+        const core::Coord around = micro ? std::min(rules.minAnnularRing, (rules.microViaDiameter - rules.microViaDrill) / 2) : rules.minAnnularRing;
+        if (via.diameter < across) {
             add("via_diameter", "via " + std::to_string(v) + " is " + mm(static_cast<double>(via.diameter)) + " across, minimum is " +
-                mm(static_cast<double>(rules.minViaDiameter)), via.position, -1, core::toMm(via.diameter), core::toMm(rules.minViaDiameter));
+                mm(static_cast<double>(across)), via.position, -1, core::toMm(via.diameter), core::toMm(across));
         }
         const double ring = static_cast<double>(via.diameter - via.drill) / 2;
-        if (ring + kTolerance < static_cast<double>(rules.minAnnularRing)) {
+        if (ring + kTolerance < static_cast<double>(around)) {
             add("annular_ring", "via " + std::to_string(v) + " has a ring of " + mm(ring) + ", minimum is " +
-                mm(static_cast<double>(rules.minAnnularRing)), via.position, -1, ring / 1e6, core::toMm(rules.minAnnularRing));
+                mm(static_cast<double>(around)), via.position, -1, ring / 1e6, core::toMm(around));
         }
     }
     for (const core::Footprint& footprint : board.footprints) {

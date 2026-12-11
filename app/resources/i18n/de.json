@@ -972,5 +972,8 @@
  "Lay a piece of the pair first: the two vias go at its end.": "Zuerst ein Stück des Paars verlegen: Die beiden Vias kommen an sein Ende.",
  "Pair impedance (Ω)": "Paarimpedanz (Ω)",
  "The differential impedance the pairs of the class should have. The pair tool lays the two tracks with the gap that gives it, and the rule check compares the gap.": "Die differenzielle Impedanz, die die Paare der Klasse haben sollen. Das Paarwerkzeug verlegt die beiden Leiterbahnen mit dem Abstand, der sie ergibt, und die Regelprüfung vergleicht den Abstand.",
- "Width of new tracks": "Breite neuer Leiterbahnen"
+ "Width of new tracks": "Breite neuer Leiterbahnen",
+ "Micro via diameter (between neighbouring layers; 0 = none)": "Durchmesser des Microvias (zwischen benachbarten Lagen; 0 = keines)",
+ "Micro via drill": "Bohrung des Microvias",
+ "A micro via needs a diameter and a smaller drill, or neither.": "Ein Microvia braucht einen Durchmesser und eine kleinere Bohrung, oder keines von beiden."
 }
