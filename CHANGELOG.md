@@ -4,6 +4,9 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ## Nevydané
 
+- Automatické rozmiestnenie (D-16): súčiastka, ktorá stojí cez okraj dosky – konektor na hrane, kolíkové lišty –
+  pri rozmiestnení všetkých súčiastok ostane na svojom mieste a ostatné sa jej miestu vyhnú. Doteraz pre ňu
+  „nebolo miesto“, ostala stáť a iné súčiastky sa položili cez ňu (skraty). MCP `autoplace` ich vráti v `kept_at_edge`.
 - Prehliadač Gerberov: meranie sa chytá aj na hranu plôšky (kruhovej, obdĺžnikovej, oválnej), na bok čiary
   a na roh či hranu vyplnenej plochy – dá sa tak odmerať medzera medzi plôškami, nie len rozstup ich stredov.
 - Kalkulačky začínajú s hrúbkou medi prednej vrstvy tejto dosky (zo skladby vrstiev) namiesto pevných 35 µm.
