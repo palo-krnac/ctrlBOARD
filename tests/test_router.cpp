@@ -485,8 +485,8 @@ TEST_CASE("What one track cannot hold is folded into several tracks of the net")
     {
         // Alone, neither leg can take it.
         Board alone = board;
-        REQUIRE_FALSE(route::tuneLength(alone, 1, fromMm(60), fromMm(1.5), 0, true).done);
-        REQUIRE_FALSE(route::tuneLength(alone, 2, fromMm(60), fromMm(1.5), 0, true).done);
+        REQUIRE_FALSE(route::tuneLength(alone, 1, fromMm(60), fromMm(1.5), 0, route::Corners::Cut).done);
+        REQUIRE_FALSE(route::tuneLength(alone, 2, fromMm(60), fromMm(1.5), 0, route::Corners::Cut).done);
     }
     const route::MatchResult matched = route::matchLengths(board, {a, b});
     REQUIRE(matched.targetMm == 60);
@@ -700,7 +700,7 @@ TEST_CASE("Differential pairs are known by their names and a track is folded to 
     // The same with corners cut at 45 degrees: the length is met as exactly, every piece lies at 45 or 90 degrees.
     {
         Board cut = folded;
-        const route::TuneResult slanted = route::tuneLength(cut, 1, fromMm(40), fromMm(1.0), 0, true);
+        const route::TuneResult slanted = route::tuneLength(cut, 1, fromMm(40), fromMm(1.0), 0, route::Corners::Cut);
         REQUIRE(slanted.done);
         CHECK(std::abs(netLength(cut, dm) - 40e6) < 20);
         int slants = 0;
@@ -712,6 +712,39 @@ TEST_CASE("Differential pairs are known by their names and a track is folded to 
         }
         CHECK(slants == 4 * slanted.bumps);
         for (const drc::Violation& violation : drc::check(cut).violations) {
+            CHECK(violation.type != "clearance");
+            CHECK(violation.type != "short");
+        }
+    }
+    // Round corners: the length is met as exactly, each corner is a quarter circle of six short pieces,
+    // and the meander keeps the rules.
+    {
+        Board round = folded;
+        const route::TuneResult rounded = route::tuneLength(round, 1, fromMm(40), fromMm(1.0), 0, route::Corners::Round);
+        REQUIRE(rounded.done);
+        CHECK(std::abs(netLength(round, dm) - 40e6) < 60);
+        int slants = 0;
+        for (const Track& track : round.tracks) {
+            if (track.net != dm) continue;
+            const Coord dx = std::abs(track.b.x - track.a.x), dy = std::abs(track.b.y - track.a.y);
+            slants += dx != 0 && dy != 0;
+        }
+        CHECK(slants == 4 * 6 * rounded.bumps);
+        // No piece turns by more than a sixth of a right angle from the one before it.
+        std::vector<Track> own;
+        for (const Track& track : round.tracks) {
+            if (track.net == dm) own.push_back(track);
+        }
+        for (const Track& first : own) {
+            for (const Track& second : own) {
+                if (!(first.b == second.a)) continue;
+                const double ax = static_cast<double>(first.b.x - first.a.x), ay = static_cast<double>(first.b.y - first.a.y);
+                const double bx = static_cast<double>(second.b.x - second.a.x), by = static_cast<double>(second.b.y - second.a.y);
+                const double turn = std::abs(std::atan2(ax * by - ay * bx, ax * bx + ay * by)) * 180 / 3.14159265358979323846;
+                CHECK(turn < 15.5);
+            }
+        }
+        for (const drc::Violation& violation : drc::check(round).violations) {
             CHECK(violation.type != "clearance");
             CHECK(violation.type != "short");
         }

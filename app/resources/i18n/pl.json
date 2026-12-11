@@ -963,5 +963,9 @@
  "Width for the impedance": "Szerokość dla impedancji",
  "No track between 0.02 and 20 mm wide has %1 Ω here.": "Żadna ścieżka o szerokości od 0,02 do 20 mm nie ma tu %1 Ω.",
  "%1 Ω needs a track %2 mm wide.": "%1 Ω wymaga ścieżki o szerokości %2 mm.",
- "Tracks of a net do not have the impedance its class asks for": "Ścieżki sieci nie mają impedancji, której wymaga jej klasa"
+ "Tracks of a net do not have the impedance its class asks for": "Ścieżki sieci nie mają impedancji, której wymaga jej klasa",
+ "Right-angled": "Proste",
+ "Cut at 45°": "Ścięte pod 45°",
+ "Rounded": "Zaokrąglone",
+ "Corners of the meander": "Narożniki meandra"
 }
