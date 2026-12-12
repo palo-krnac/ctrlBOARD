@@ -19,7 +19,9 @@ namespace Appearance {
 void loadFonts();
 
 // Sets the style from the settings and remembers it.
-void apply(const QString& coloursId, const QString& fontFamily);
+void apply(const QString& coloursId, const QString& fontFamily, const QString& changes = QString());
+// The style the colours and the changes to them make, without applying it.
+ctrlboard::io::DrawingStyle styleOf(const QString& coloursId, const QString& changes);
 
 const ctrlboard::io::DrawingStyle& style();
 QColor colour(const std::string& hex);
