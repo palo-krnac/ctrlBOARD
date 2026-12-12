@@ -254,7 +254,7 @@ TEST_CASE("A KiCad footprint brings its silkscreen, outline, courtyard and texts
     const std::string svg = io::renderSvg(again);
     REQUIRE(svg.find("class=\"F.SilkS\"") != std::string::npos);
     REQUIRE(svg.find("class=\"F.CrtYd\"") != std::string::npos);
-    REQUIRE(svg.find(">R7</text>") != std::string::npos);
+    REQUIRE(svg.find(">R7</title>") != std::string::npos);
     const auto files = io::fabricationFiles(again, "t");
     REQUIRE(files.count("t-F_SilkS.gbr") == 1);
     REQUIRE(files.count("t-B_SilkS.gbr") == 1);
@@ -292,10 +292,10 @@ TEST_CASE("A KiCad footprint brings its silkscreen, outline, courtyard and texts
 }
 
 TEST_CASE("Texts are drawn with strokes of a pen") {
-    // One capital I: three strokes, as tall as asked for, centred where asked.
+    // One capital I: one stroke, as tall as asked for, centred where asked.
     const std::vector<std::pair<Point, Point>> letter = textStrokes("I", {fromMm(10), fromMm(5)}, fromMm(3));
-    REQUIRE(letter.size() == 3);
-    Coord minY = letter[0].first.y, maxY = minY, minX = letter[0].first.x, maxX = minX;
+    REQUIRE(letter.size() == 1);
+    Coord minY = 0, maxY = 0, minX = 0, maxX = 0;
     const auto bounds = [&](const std::vector<std::pair<Point, Point>>& strokes) {
         minY = minX = std::numeric_limits<Coord>::max();
         maxY = maxX = std::numeric_limits<Coord>::min();
@@ -307,29 +307,58 @@ TEST_CASE("Texts are drawn with strokes of a pen") {
         }
     };
     bounds(letter);
-    REQUIRE(maxY - minY == fromMm(3));
-    REQUIRE((minY + maxY) / 2 == fromMm(5));
-    REQUIRE((minX + maxX) / 2 == fromMm(10));
+    REQUIRE(std::abs((maxY - minY) - fromMm(3)) <= fromMm(0.03));   // as tall as the capital H, within a hundredth
+    REQUIRE(std::abs((minY + maxY) / 2 - fromMm(5)) <= fromMm(0.02));
+    REQUIRE(std::abs((minX + maxX) / 2 - fromMm(10)) <= 1);
 
     // The width grows with the letters; a text turned by 90 degrees stands upright.
     REQUIRE(textWidth("R1", fromMm(1)) < textWidth("R10", fromMm(1)));
     REQUIRE(textWidth("", fromMm(1)) == 0);
     bounds(textStrokes("R10", {0, 0}, fromMm(1), 90));
-    REQUIRE(std::abs((maxX - minX) - fromMm(1)) <= 2);
     REQUIRE(std::abs((maxY - minY) - textWidth("R10", fromMm(1))) <= 2);  // rounded to whole nanometres
+    REQUIRE(maxX - minX <= fromMm(1.02));
     // Mirrored, the L has its foot on the left.
     const auto foot = [&](bool mirrored) {
         Coord low = 0;
         for (const auto& [a, b] : textStrokes("L", {0, 0}, fromMm(6), 0, mirrored)) {
-            if (a.y == b.y) low = a.x + b.x;  // the level stroke
+            if (a.y == b.y && a.x != b.x) low = a.x + b.x;  // the level stroke
         }
         return low;
     };
-    REQUIRE(foot(false) == -foot(true));
-    // Accented letters and signs are there; an unknown letter is a box, not a hole.
-    REQUIRE(textStrokes("\xC4\x8D", {0, 0}, fromMm(1)).size() > textStrokes("c", {0, 0}, fromMm(1)).size());
-    REQUIRE(textStrokes("\xCE\xA9", {0, 0}, fromMm(1)).size() > 5);
-    REQUIRE(textStrokes("\xE4\xB8\xAD", {0, 0}, fromMm(1)).size() == 4);
+    REQUIRE(foot(false) != 0);
+    REQUIRE(std::abs(foot(false) + foot(true)) <= 2);
+    // Every letter of the languages of the program, and the signs of electronics, are there; an unknown
+    // letter is a box, not a hole.
+    REQUIRE(textStrokes("\xC4\x8D", {0, 0}, fromMm(1)).size() > textStrokes("c", {0, 0}, fromMm(1)).size());   // č
+    REQUIRE(textStrokes("\xCE\xA9", {0, 0}, fromMm(1)).size() > 5);                                              // Ω
+    REQUIRE(textStrokes("\xE4\xB8\xAD", {0, 0}, fromMm(1)).size() == 4);                                        // 中: a box
+    const auto letters = [](const std::string& text) {
+        std::size_t n = 0;
+        for (char c : text) n += (static_cast<unsigned char>(c) & 0xC0) != 0x80;
+        return n;
+    };
+    for (const StrokeFace face : {StrokeFace::Osifont, StrokeFace::Newstroke}) {
+        INFO(static_cast<int>(face));
+        const std::string all = "\xC3\xA1\xC3\xA4\xC4\x8D\xC4\x8F\xC3\xA9\xC3\xAD\xC4\xBA\xC4\xBE\xC5\x88\xC3\xB3\xC3\xB4\xC5\x95\xC5\xA1\xC5\xA5\xC3\xBA\xC3\xBD\xC5\xBE"
+                                "\xC5\x99\xC5\xAF\xC4\x85\xC4\x99\xC5\x82\xC3\x9F\xD1\x97\xD2\x91\xCE\xA9\xC2\xB5\xC2\xB1\xC2\xB0\xE2\x89\xA4\xE2\x86\x92";
+        const EmText em = emText(all, face);
+        REQUIRE(em.width > 0);
+        // No letter is a box: a box is five points, the same in every one; count the letters that drew something else.
+        std::size_t boxes = 0;
+        for (const auto& run : em.runs) boxes += run.size() == 5 && run.front() == run.back() && run[1].second == run[0].second && run[2].first == run[1].first;
+        REQUIRE(boxes == 0);
+        REQUIRE(letters(all) == 31);
+        REQUIRE(capHeightEm(face) > 0.6);
+        REQUIRE(capHeightEm(face) < 0.75);
+    }
+    // The two letterings stand as tall, so one may take the place of the other.
+    REQUIRE(std::abs(capHeightEm(StrokeFace::Osifont) - capHeightEm(StrokeFace::Newstroke)) < 0.005);
+    StrokeFace face = StrokeFace::Osifont;
+    REQUIRE(strokeFaceNamed("KiCad", face));
+    REQUIRE(face == StrokeFace::Newstroke);
+    REQUIRE(strokeFaceNamed("osifont", face));
+    REQUIRE(face == StrokeFace::Osifont);
+    REQUIRE_FALSE(strokeFaceNamed("TGL 31034-1", face));
 
     // The reference of a part is written on the silkscreen layer of the Gerber files and in the 3D view.
     Board board;

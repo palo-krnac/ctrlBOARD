@@ -985,5 +985,7 @@
  "Offset (mm)": "Offset (mm)",
  "Rotation (°)": "Rotazione (°)",
  "Scale": "Scala",
- "This pad had no net: the track starts the net %1.": "Questo pad non aveva una rete: la pista crea la rete %1."
+ "This pad had no net: the track starts the net %1.": "Questo pad non aveva una rete: la pista crea la rete %1.",
+ "osifont, strokes (ISO 3098)": "osifont, a tratti (ISO 3098)",
+ "KiCad, strokes (newstroke)": "KiCad, a tratti (newstroke)"
 }

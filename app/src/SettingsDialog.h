@@ -10,7 +10,7 @@
 class QCheckBox;
 class QComboBox;
 class QDoubleSpinBox;
-class QFontComboBox;
+class QComboBox;
 class QLabel;
 class QListWidget;
 class QSpinBox;
@@ -62,6 +62,6 @@ private:
     QLabel* m_clash = nullptr;
     QComboBox* m_scheme = nullptr;
     QComboBox* m_colours = nullptr;
-    QFontComboBox* m_font = nullptr;
+    QComboBox* m_font = nullptr;   // the font of the drawings: the stroke letterings first, then the fonts of the system
     QComboBox* m_language = nullptr;
 };
