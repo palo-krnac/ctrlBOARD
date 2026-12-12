@@ -1130,5 +1130,6 @@
  "Frames and drawings placed as parts (no pins) were left out.": "Rámečky a kresby vložené jako součástky (bez vývodů) byly vynechány.",
  "The frames of the sheets were left out: the frame of ctrlBOARD is used.": "Rámečky listů byly vynechány: použije se rámeček ctrlBOARD.",
  "Buses came over as drawn lines with their names; check how their nets are named.": "Sběrnice přišly jako nakreslené čáry se svými názvy; zkontrolujte, jak jsou pojmenovány jejich sítě.",
- "The further sheets of EAGLE are sheets inside the first one; their nets meet by global names.": "Další listy EAGLE jsou listy v prvním; jejich sítě se spojují globálními názvy."
+ "The further sheets of EAGLE are sheets inside the first one; their nets meet by global names.": "Další listy EAGLE jsou listy v prvním; jejich sítě se spojují globálními názvy.",
+ "Push Other Tracks Aside": "Odtlačovat jiné cesty"
 }

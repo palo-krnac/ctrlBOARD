@@ -1130,5 +1130,6 @@
  "Frames and drawings placed as parts (no pins) were left out.": "Se omitieron marcos y dibujos colocados como componentes (sin pines).",
  "The frames of the sheets were left out: the frame of ctrlBOARD is used.": "Se omitieron los marcos de las hojas: se usa el marco de ctrlBOARD.",
  "Buses came over as drawn lines with their names; check how their nets are named.": "Los buses vinieron como líneas dibujadas con sus nombres; compruebe cómo se llaman sus redes.",
- "The further sheets of EAGLE are sheets inside the first one; their nets meet by global names.": "Las demás hojas de EAGLE son hojas dentro de la primera; sus redes se unen por nombres globales."
+ "The further sheets of EAGLE are sheets inside the first one; their nets meet by global names.": "Las demás hojas de EAGLE son hojas dentro de la primera; sus redes se unen por nombres globales.",
+ "Push Other Tracks Aside": "Empujar otras pistas"
 }
