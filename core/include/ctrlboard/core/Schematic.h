@@ -29,6 +29,9 @@ struct SymbolPin {
     bool hidden = false;  // connects like any pin, but is not drawn (pins that must stay unconnected, extra ground pins)
     PinType type = PinType::Unspecified;
     int unit = 0;  // of a part drawn in several units: the unit the pin belongs to, 0 = every unit
+    // The name and the number of this pin moved from where all pins have theirs, in the symbol's own
+    // coordinates (they turn and mirror with it): one name that runs into a drawing, one number put aside.
+    Point nameShift, numberShift;
 };
 
 struct SymbolGraphic {

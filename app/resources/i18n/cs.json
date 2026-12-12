@@ -1081,5 +1081,9 @@
  "Table: click where its upper left corner goes.": "Tabulka: klikněte, kam přijde její levý horní roh.",
  "The first row in bold": "První řádek tučně",
  "This file is no PNG or JPEG picture.": "Tento soubor není obrázek PNG ani JPEG.",
- "Widths of the columns (mm)": "Šířky sloupců (mm)"
+ "Widths of the columns (mm)": "Šířky sloupců (mm)",
+ "Name moved": "Posun názvu",
+ "Number moved": "Posun čísla",
+ "This pin's name moved from where the names of all pins are, as x y; empty = not moved": "Název tohoto vývodu posunutý od místa názvů všech vývodů, jako x y; prázdné = neposunutý",
+ "This pin's number moved from where the numbers of all pins are, as x y; empty = not moved": "Číslo tohoto vývodu posunuté od místa čísel všech vývodů, jako x y; prázdné = neposunuté"
 }

@@ -1081,5 +1081,9 @@
  "Table: click where its upper left corner goes.": "Tabela: kliknij, gdzie ma być jej lewy górny róg.",
  "The first row in bold": "Pierwszy wiersz pogrubiony",
  "This file is no PNG or JPEG picture.": "Ten plik nie jest obrazem PNG ani JPEG.",
- "Widths of the columns (mm)": "Szerokości kolumn (mm)"
+ "Widths of the columns (mm)": "Szerokości kolumn (mm)",
+ "Name moved": "Przesunięcie nazwy",
+ "Number moved": "Przesunięcie numeru",
+ "This pin's name moved from where the names of all pins are, as x y; empty = not moved": "Nazwa tego wyprowadzenia przesunięta względem nazw wszystkich wyprowadzeń, jako x y; puste = bez przesunięcia",
+ "This pin's number moved from where the numbers of all pins are, as x y; empty = not moved": "Numer tego wyprowadzenia przesunięty względem numerów wszystkich wyprowadzeń, jako x y; puste = bez przesunięcia"
 }

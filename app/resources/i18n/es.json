@@ -1081,5 +1081,9 @@
  "Table: click where its upper left corner goes.": "Tabla: haga clic donde va su esquina superior izquierda.",
  "The first row in bold": "La primera fila en negrita",
  "This file is no PNG or JPEG picture.": "Este archivo no es una imagen PNG ni JPEG.",
- "Widths of the columns (mm)": "Anchos de las columnas (mm)"
+ "Widths of the columns (mm)": "Anchos de las columnas (mm)",
+ "Name moved": "Nombre desplazado",
+ "Number moved": "Número desplazado",
+ "This pin's name moved from where the names of all pins are, as x y; empty = not moved": "El nombre de este pin desplazado respecto a los de todos los pines, como x y; vacío = sin desplazar",
+ "This pin's number moved from where the numbers of all pins are, as x y; empty = not moved": "El número de este pin desplazado respecto a los de todos los pines, como x y; vacío = sin desplazar"
 }

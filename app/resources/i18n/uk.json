@@ -1081,5 +1081,9 @@
  "Table: click where its upper left corner goes.": "Таблиця: клацніть, де буде її лівий верхній кут.",
  "The first row in bold": "Перший рядок жирним",
  "This file is no PNG or JPEG picture.": "Цей файл не є зображенням PNG чи JPEG.",
- "Widths of the columns (mm)": "Ширини стовпців (мм)"
+ "Widths of the columns (mm)": "Ширини стовпців (мм)",
+ "Name moved": "Зсув назви",
+ "Number moved": "Зсув номера",
+ "This pin's name moved from where the names of all pins are, as x y; empty = not moved": "Назва цього виводу зсунута від місця назв усіх виводів, як x y; порожньо = без зсуву",
+ "This pin's number moved from where the numbers of all pins are, as x y; empty = not moved": "Номер цього виводу зсунутий від місця номерів усіх виводів, як x y; порожньо = без зсуву"
 }
