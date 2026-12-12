@@ -2,10 +2,72 @@
 
 #include <QApplication>
 #include <QCoreApplication>
+#include <QDir>
+#include <QImage>
+#include <QPainter>
+#include <QPainterPath>
 #include <QPalette>
 #include <QStyleFactory>
 
 namespace {
+
+// The arrows of the program, drawn as thin open chevrons rather than filled triangles: on drop-down
+// lists, number fields, sub-menus, trees and the headers of tables. Each is a small picture in the
+// colours of the scheme (and a sharper one for screens of twice the density), which the style sheet
+// names. Returns the rules that use them.
+QString arrowRules(const QColor& text, const QColor& dim) {
+    const QString folder = QDir::temp().filePath(QStringLiteral("ctrlboard-arrows"));
+    QDir().mkpath(folder);
+    const auto picture = [&](const QString& name, const QColor& colour, int turn) {
+        const QString base = QStringLiteral("%1/%2-%3").arg(folder, name, colour.name().mid(1));
+        for (int scale : {1, 2}) {
+            const int size = 12 * scale;
+            QImage image(size, size, QImage::Format_ARGB32_Premultiplied);
+            image.fill(Qt::transparent);
+            QPainter painter(&image);
+            painter.setRenderHint(QPainter::Antialiasing);
+            painter.translate(size / 2.0, size / 2.0);
+            painter.rotate(turn);   // drawn pointing down, turned to its side
+            QPen pen(colour, 1.3 * scale, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin);
+            painter.setPen(pen);
+            QPainterPath chevron;
+            chevron.moveTo(-3.4 * scale, -1.6 * scale);
+            chevron.lineTo(0, 1.8 * scale);
+            chevron.lineTo(3.4 * scale, -1.6 * scale);
+            painter.drawPath(chevron);
+            painter.end();
+            image.save(base + (scale == 2 ? QStringLiteral("@2x.png") : QStringLiteral(".png")));
+        }
+        return base + QStringLiteral(".png");
+    };
+    const QString down = picture(QStringLiteral("down"), text, 0), up = picture(QStringLiteral("up"), text, 180);
+    const QString right = picture(QStringLiteral("right"), text, -90), left = picture(QStringLiteral("left"), text, 90);
+    const QString downDim = picture(QStringLiteral("down"), dim, 0), upDim = picture(QStringLiteral("up"), dim, 180);
+    const QString rightDim = picture(QStringLiteral("right"), dim, -90);
+    return QStringLiteral(R"(
+        QComboBox { padding-right: 22px; }
+        QComboBox::drop-down { subcontrol-origin: padding; subcontrol-position: center right; width: 20px; border: 0; }
+        QComboBox::down-arrow { image: url(%1); width: 12px; height: 12px; }
+        QComboBox::down-arrow:disabled { image: url(%5); }
+        QAbstractSpinBox { padding-right: 20px; }
+        QAbstractSpinBox::up-button { subcontrol-origin: border; subcontrol-position: top right; width: 18px; border: 0; }
+        QAbstractSpinBox::down-button { subcontrol-origin: border; subcontrol-position: bottom right; width: 18px; border: 0; }
+        QAbstractSpinBox::up-arrow { image: url(%2); width: 10px; height: 10px; }
+        QAbstractSpinBox::down-arrow { image: url(%1); width: 10px; height: 10px; }
+        QAbstractSpinBox::up-arrow:disabled, QAbstractSpinBox::up-arrow:off { image: url(%6); }
+        QAbstractSpinBox::down-arrow:disabled, QAbstractSpinBox::down-arrow:off { image: url(%5); }
+        QMenu::right-arrow { image: url(%3); width: 12px; height: 12px; }
+        QMenu::right-arrow:disabled { image: url(%7); }
+        QTreeView::branch:has-children:closed { image: url(%3); }
+        QTreeView::branch:has-children:open { image: url(%1); }
+        QToolButton::menu-indicator { image: url(%1); width: 10px; height: 10px; }
+        QToolButton::menu-arrow { image: url(%1); }
+        QTabBar QToolButton::right-arrow { image: url(%3); }
+        QTabBar QToolButton::left-arrow { image: url(%4); }
+        QScrollBar::up-arrow, QScrollBar::down-arrow, QScrollBar::left-arrow, QScrollBar::right-arrow { image: none; }
+    )")
+        .arg(down, up, right, left, downDim, upDim, rightDim);
+}
 
 struct Scheme {
     const char* id;
@@ -174,5 +236,5 @@ void Theme::apply(QApplication& app, const QString& schemeId) {
     )")
         .arg(background().name(), panel().name(), foreground().name(), border().name(),
              disabled().name(), accent().name(), accentText().name(), raised.name());
-    app.setStyleSheet(qss);
+    app.setStyleSheet(qss + arrowRules(foreground(), disabled()));
 }

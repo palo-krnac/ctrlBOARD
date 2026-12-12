@@ -4,6 +4,14 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ## Nevydané
 
+### Jemné šípky a značka v knižnici
+
+- **Šípky všade tenké a otvorené** (ako „˅“) namiesto plných trojuholníkov: rozbaľovacie zoznamy, číselné polia,
+  podponuky, stromy, tlačidlá s ponukou. Kreslia sa vo farbách zvolenej schémy.
+- **Knižnica ukazuje schematickú značku aj pri puzdre**: tú, ktorá toto puzdro používa (najprv tvoju vlastnú),
+  značku rovnakého mena (moduly) alebo základnú značku podľa mena puzdra (R_0402 → R, LED_0603 → LED, C_ → C,
+  L_ → L, D_ → D), ak sedí počet vývodov. To isté v náhľade vlastností súčiastky na doske.
+
 ### Cesty medzi súčiastkami bez schémy
 
 - **Cesta sa dá ťahať aj z vývodu, ktorý nemá sieť** (súčiastky položené priamo na dosku, bez schémy), ako v KiCade.
