@@ -4,6 +4,13 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ## Nevydané
 
+### Import z EAGLE (I-04, prvá časť)
+
+- Súbor → Importovať → **EAGLE → Importovať projekt EAGLE...** (aj MCP `eagle_project_import`): schéma (.sch) a doska (.brd) rovnakého mena z EAGLE 6 a novšieho / Fusion Electronics (XML).
+- Doska: obrys z vrstvy Dimension (oblúky, kruhy, výrezy), použité vrstvy medi, súčiastky s plôškami (SMD so zaoblením, THT štvorcové/okrúhle/podlhovasté/osemuholníkové, veľkosť podľa pravidiel návrhu), otvory, potlač a dokumentácia, siete, cesty (oblúky po kúskoch), prekovy aj slepé/vnorené, polygóny ako rozliata meď, texty dosky so zarovnaním; súčiastky na spodnej strane; skryté a presunuté (smashed) názvy a hodnoty.
+- Schéma: súčiastky so symbolmi z knižníc v súbore (brány zariadenia ako jednotky, čísla vývodov podľa padov), hodnoty, púzdra, MPN a výrobca z atribútov, siete ako vodiče s názvami, napájacie symboly, texty a čiary; ďalšie listy ako listy v prvom, siete cez listy globálne.
+- Overené na projekte Adafruit AHT20: 19 súčiastok, 82 ciest, 11 prekovov, 2 polygóny, všetky siete prepojené (0 otvorených spojov), schéma s rovnakými 6 sieťami ako doska.
+
 ### Simulácia SPICE cez ngspice (S-17, prvá časť)
 
 - Schéma → **Simulovať...**: pracovný bod (tabuľka napätí a prúdov), DC rozmietanie zdroja, AC (frekvenčná charakteristika – zisk v dB alebo fáza, frekvencia v logaritmickej mierke) a prechodový dej v čase. Čísla sa píšu ako v SPICE (1u, 10k, 2.2meg).
