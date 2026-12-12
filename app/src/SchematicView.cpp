@@ -167,7 +167,9 @@ bool SchematicView::addSheet(Point at, const std::string& name, const std::strin
     return true;
 }
 
-bool SchematicView::addSheetPin(int index, Point at, const std::string& name) {
+bool SchematicView::addSheetPin(int index, Point at, const std::string& name) { return addSheetPin(index, at, name, LabelShape::Bidirectional); }
+
+bool SchematicView::addSheetPin(int index, Point at, const std::string& name, LabelShape shape) {
     Schematic& schematic = sheet();
     if (index < 0 || index >= static_cast<int>(schematic.boxes.size()) || name.empty()) {
         return false;
@@ -179,7 +181,7 @@ bool SchematicView::addSheetPin(int index, Point at, const std::string& name) {
         }
     }
     m_session.checkpoint();
-    box.pins.push_back({name, at});
+    box.pins.push_back({name, at, shape});
     finishEdit();
     return true;
 }

@@ -1067,5 +1067,7 @@
  "Plain: known on this sheet, written on the wire": "Obyčejný: platí na tomto listu, napsaný na vodiči",
  "To the left": "Doleva",
  "To the right": "Doprava",
- "What the signal does, shown by the ends of the flag: an input points at the wire, an output away from it.": "Co dělá signál, ukazují konce štítku: vstup ukazuje na vodič, výstup od něj."
+ "What the signal does, shown by the ends of the flag: an input points at the wire, an output away from it.": "Co dělá signál, ukazují konce štítku: vstup ukazuje na vodič, výstup od něj.",
+ "Add Pins for the Hierarchical Names Inside": "Přidat vývody pro hierarchické názvy uvnitř",
+ "Every hierarchical net name inside has its pin already.": "Každý hierarchický název uvnitř už má svůj vývod."
 }

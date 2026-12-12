@@ -775,6 +775,16 @@ TEST_CASE("A sheet repeated through the MCP tools follows the sheet it repeats")
     REQUIRE(call(server, "sch_sheet_pin_remove", {{"name", "right"}, {"pin", "IN"}})["pins"].empty());
     callExpectingToolError(server, "sch_sheet_pin_remove", {{"name", "left"}, {"pin", "IN"}});
     callExpectingToolError(server, "sch_sheet_pin_remove", {{"name", "nowhere"}, {"pin", "IN"}});
+    // Hierarchical names inside give the box its pins.
+    call(server, "sch_sheet_enter", {{"sheet", "left"}});
+    call(server, "sch_label", {{"net", "VOUT"}, {"x", 30}, {"y", 0}, {"kind", "hierarchical"}, {"shape", "output"}});
+    call(server, "sch_sheet_enter", {{"sheet", ""}});
+    const json synced = call(server, "sch_sheet_sync", {{"name", "left"}});
+    REQUIRE(synced["added"] == 1);
+    REQUIRE(synced["pins"].back()["name"] == "VOUT");
+    REQUIRE(synced["pins"].back()["shape"] == "output");
+    REQUIRE(call(server, "sch_sheet_sync", {{"name", "left"}})["added"] == 0);
+    callExpectingToolError(server, "sch_sheet_sync", {{"name", "nowhere"}});
 }
 
 TEST_CASE("A text is found and replaced on all sheets through the server") {

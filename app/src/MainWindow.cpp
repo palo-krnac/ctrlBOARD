@@ -3805,13 +3805,55 @@ void MainWindow::askSheet(core::Point at) {
 
 // A pin on the edge of a sheet box: inside the sheet, a net name with the same text is joined to it.
 void MainWindow::askSheetPin(int box, core::Point at) {
-    bool ok = false;
-    const QString name = QInputDialog::getText(this, tr("Sheet Pin"), tr("Name of the pin:"), QLineEdit::Normal, QString(), &ok).trimmed();
-    if (!ok || name.isEmpty()) {
-        return;
+    const core::Schematic& here = m_schematic->sheet();
+    if (box < 0 || box >= static_cast<int>(here.boxes.size())) return;
+    QDialog dialog(this);
+    dialog.setObjectName(QStringLiteral("sheetPin"));
+    dialog.setWindowTitle(tr("Sheet Pin"));
+    auto* form = new QFormLayout(&dialog);
+    auto* name = new QComboBox(&dialog);
+    name->setObjectName(QStringLiteral("name"));
+    name->setEditable(true);
+    name->setMinimumWidth(240);
+    auto* shape = new QComboBox(&dialog);
+    shape->setObjectName(QStringLiteral("shape"));
+    shape->addItem(tr("Input"), static_cast<int>(core::LabelShape::Input));
+    shape->addItem(tr("Output"), static_cast<int>(core::LabelShape::Output));
+    shape->addItem(tr("Bidirectional"), static_cast<int>(core::LabelShape::Bidirectional));
+    shape->addItem(tr("Tri-state"), static_cast<int>(core::LabelShape::TriState));
+    shape->addItem(tr("Passive"), static_cast<int>(core::LabelShape::Passive));
+    shape->setCurrentIndex(2);
+    // The hierarchical names inside the sheet that have no pin yet come first, with their shape.
+    std::map<QString, int> shapes;
+    if (box < static_cast<int>(here.children.size())) {
+        for (const core::SchLabel& label : here.children[static_cast<std::size_t>(box)].labels) {
+            if (!label.hierarchical) continue;
+            const QString net = QString::fromStdString(label.net);
+            const auto& pins = here.boxes[static_cast<std::size_t>(box)].pins;
+            if (std::any_of(pins.begin(), pins.end(), [&](const core::SheetPin& pin) { return pin.name == label.net; }) || shapes.count(net)) continue;
+            shapes[net] = static_cast<int>(label.shape);
+            name->addItem(net);
+        }
     }
-    if (m_schematic->addSheetPin(box, at, name.toStdString())) {
-        statusBar()->showMessage(tr("Inside the sheet, a net name %1 is joined to this pin.").arg(name), 10000);
+    name->setCurrentIndex(name->count() > 0 ? 0 : -1);
+    const auto follow = [&] {
+        const auto found = shapes.find(name->currentText().trimmed());
+        if (found != shapes.end()) shape->setCurrentIndex(shape->findData(found->second));
+    };
+    connect(name, &QComboBox::currentTextChanged, &dialog, follow);
+    follow();
+    form->addRow(tr("Name of the pin:"), name);
+    form->addRow(tr("Shape"), shape);
+    auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
+    form->addRow(buttons);
+    connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
+    connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+    name->setFocus();
+    if (dialog.exec() != QDialog::Accepted) return;
+    const QString chosen = name->currentText().trimmed();
+    if (chosen.isEmpty()) return;
+    if (m_schematic->addSheetPin(box, at, chosen.toStdString(), static_cast<core::LabelShape>(shape->currentData().toInt()))) {
+        statusBar()->showMessage(tr("Inside the sheet, a net name %1 is joined to this pin.").arg(chosen), 10000);
     } else {
         QMessageBox::information(this, tr("Sheet Pin"), tr("The box already has a pin of that name or a pin at this place."));
     }
@@ -4279,6 +4321,20 @@ void MainWindow::editProperties() {
                 removePin->setObjectName(QStringLiteral("removePin"));
                 removePin->setEnabled(false);
                 layout->addWidget(removePin);
+                auto* fromNames = new QPushButton(tr("Add Pins for the Hierarchical Names Inside"), &dialog);
+                fromNames->setObjectName(QStringLiteral("syncPins"));
+                bool synced = false;
+                connect(fromNames, &QPushButton::clicked, pins, [&, pins] {
+                    core::Schematic probe = sheet;
+                    if (core::syncSheetPins(probe, picked.index) <= 0) {
+                        QMessageBox::information(&dialog, tr("Sheet"), tr("Every hierarchical net name inside has its pin already."));
+                        return;
+                    }
+                    synced = true;
+                    pins->clear();
+                    for (const core::SheetPin& pin : probe.boxes[static_cast<std::size_t>(picked.index)].pins) pins->addItem(QString::fromStdString(pin.name));
+                });
+                layout->addWidget(fromNames);
                 auto* note = new QLabel(tr("A pin is added with the Sheet Pin tool. The wires that ended on a removed pin stay."), &dialog);
                 note->setWordWrap(true);
                 layout->addWidget(note);
@@ -4292,7 +4348,9 @@ void MainWindow::editProperties() {
                 const QString name = nameEdit->text().trimmed();
                 core::Schematic tried = sheet;
                 bool any = false;
-                for (const core::SheetPin& pin : before.pins) {
+                if (synced) any = core::syncSheetPins(tried, picked.index) > 0;
+                const std::vector<core::SheetPin> had = tried.boxes[static_cast<std::size_t>(picked.index)].pins;
+                for (const core::SheetPin& pin : had) {
                     if (pins->findItems(QString::fromStdString(pin.name), Qt::MatchExactly).isEmpty()) {
                         any = core::removeSheetPin(tried, picked.index, pin.name) || any;
                     }

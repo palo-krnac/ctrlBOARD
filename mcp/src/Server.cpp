@@ -3310,7 +3310,8 @@ struct Server::Impl {
             {{"name", str("Name of the sheet, for example power")},
              {"x", num("X of the lower left corner of the box in mm")}, {"y", num("Y of the lower left corner in mm")},
              {"width", num("Width of the box in mm. Default 40.64.")}, {"height", num("Height in mm. Default: room for the pins, at least 25.4.")},
-             {"pins", {{"type", "array"}, {"description", "Pins: [{name, side}] with side left (default), right, top or bottom. "
+             {"pins", {{"type", "array"}, {"description", "Pins: [{name, side, shape}] with side left (default), right, top or bottom, "
+                                                         "and shape input, output, bidirectional (default), tristate or passive. "
                                                          "They are spread along their side 2.54 mm apart, from the top or from the left; "
                                                          "'at' gives the distance in mm from the top or left corner instead."},
                        {"items", {{"type", "object"}}}}},
@@ -3361,6 +3362,9 @@ struct Server::Impl {
                     const Coord along = pin.contains("at") && pin["at"].is_number() ? schPoint(pin["at"].get<double>(), 0).x : next[side]++ * grid;
                     SheetPin made;
                     made.name = pin["name"].get<std::string>();
+                    if (pin.contains("shape") && (!pin["shape"].is_string() || !labelShapeNamed(pin["shape"].get<std::string>(), made.shape))) {
+                        throw ParamError("unknown 'shape' of a pin");
+                    }
                     made.at = side == 0   ? Point{box.position.x, box.position.y + box.height - along}
                               : side == 1 ? Point{box.position.x + box.width, box.position.y + box.height - along}
                               : side == 2 ? Point{box.position.x + along, box.position.y + box.height}
@@ -3383,7 +3387,7 @@ struct Server::Impl {
                 schematic.addSheet(box);
                 json made = json::array();
                 for (const SheetPin& pin : box.pins) {
-                    made.push_back({{"name", pin.name}, {"at", mmPoint(pin.at)}});
+                    made.push_back({{"name", pin.name}, {"at", mmPoint(pin.at)}, {"shape", labelShapeName(pin.shape)}});
                 }
                 const std::string here = sheetPathName(board.schematic, sheetPath);
                 return json{{"sheet", (here.empty() ? "" : here + "/") + box.name}, {"pins", made},
@@ -3414,6 +3418,23 @@ struct Server::Impl {
                     if (schematic.boxes[i].name != text(args, "name")) continue;
                     if (!renameSheetBox(schematic, static_cast<int>(i), text(args, "new_name"))) throw ToolError("The new name is empty or this sheet already has a sheet of that name");
                     return json{{"name", schematic.boxes[i].name}};
+                }
+                throw ToolError("This sheet has no sheet '" + text(args, "name") + "'");
+            }});
+
+        add("sch_sheet_sync", {"Give a box of the current sheet a pin for every hierarchical net name inside its sheet that has "
+                               "none yet (as KiCad's import of sheet pins): outputs on the right edge, the others on the left, "
+                               "the box grown when needed. Pins that are there take the shape of their names.",
+            {{"name", str("Name of the sheet (the box)")}},
+            {"name"}, true, [this](const json& args) {
+                Schematic& schematic = sch();
+                for (std::size_t i = 0; i < schematic.boxes.size(); ++i) {
+                    if (schematic.boxes[i].name != text(args, "name")) continue;
+                    const int added = syncSheetPins(schematic, static_cast<int>(i));
+                    if (added < 0) throw ToolError("The sheet '" + text(args, "name") + "' has no drawing of its own");
+                    json pins = json::array();
+                    for (const SheetPin& pin : schematic.boxes[i].pins) pins.push_back({{"name", pin.name}, {"at", mmPoint(pin.at)}, {"shape", labelShapeName(pin.shape)}});
+                    return json{{"added", added}, {"pins", pins}};
                 }
                 throw ToolError("This sheet has no sheet '" + text(args, "name") + "'");
             }});
@@ -3672,7 +3693,7 @@ struct Server::Impl {
                 for (const SchSheetBox& box : schematic.boxes) {
                     json pins = json::array();
                     for (const SheetPin& pin : box.pins) {
-                        pins.push_back({{"name", pin.name}, {"at", mmPoint(pin.at)}});
+                        pins.push_back({{"name", pin.name}, {"at", mmPoint(pin.at)}, {"shape", labelShapeName(pin.shape)}});
                     }
                     sheets.push_back({{"name", box.name}, {"at", mmPoint(box.position)}, {"width", toMm(box.width)},
                                       {"height", toMm(box.height)}, {"pins", pins}});

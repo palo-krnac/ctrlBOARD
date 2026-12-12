@@ -240,6 +240,9 @@ std::string frameText(const std::string& text, const SheetInfo& sheet, const std
 struct SheetPin {
     std::string name;
     Point at;  // on the edge of the box, where a wire connects
+    // What the signal does, seen from the sheet: an input goes into it (its sign points into the box), an
+    // output comes out of it. As the hierarchical net name inside.
+    LabelShape shape = LabelShape::Bidirectional;
     bool operator==(const SheetPin&) const = default;
 };
 
@@ -352,6 +355,15 @@ bool renameSheetBox(Schematic& sheet, int box, const std::string& name);
 // Takes a pin off a box of the sheet, and off the boxes that repeat it or that it repeats (their pins
 // go together). The wires that ended on it stay. False when the box has no pin of that name.
 bool removeSheetPin(Schematic& sheet, int box, const std::string& pin);
+// Gives the box a pin for every hierarchical net name inside its sheet that has none yet, as KiCad's
+// "import sheet pins" does: inputs and the others on the left edge, outputs on the right, one grid step
+// apart on free places, the box grown when it is too small. A pin that is there takes the shape of its
+// name inside. The number of pins added; -1 for no such box.
+int syncSheetPins(Schematic& sheet, int box);
+// The way the sign of a sheet pin points into its box (0 right, 90 up, 180 left, 270 down), and the pin
+// drawn as a hierarchical net name: the layout of its sign and its name inside the box.
+int sheetPinDirection(const SchSheetBox& box, const SheetPin& pin);
+SchLabel sheetPinLabel(const SchSheetBox& box, const SheetPin& pin);
 
 // The nets a bus name stands for: "D[0..7]" gives D0 … D7, "A[3..0]" gives A3 … A0.
 // Empty when the name is no bus name.
