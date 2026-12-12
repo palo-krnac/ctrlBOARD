@@ -35,6 +35,13 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 - MCP `sch_label`: `kind` (plain/global/hierarchical), `shape`, `direction`, a `index` na zmenu existujúceho názvu; `sch_info` ich vypisuje.
 - Farby: vlastná farba obyčajných a hierarchických názvov (Nastavenia → Farby a čiary); názvy vývodov blokov hárkov už nie sú v KiCad farbách biele (neviditeľné).
 
+### Jemné šípky a značka v knižnici
+
+- **Šípky všade tenké a otvorené** (ako „˅“) namiesto plných trojuholníkov: rozbaľovacie zoznamy, číselné polia,
+  podponuky, stromy, tlačidlá s ponukou. Kreslia sa vo farbách zvolenej schémy.
+- **Knižnica ukazuje schematickú značku aj pri puzdre**: tú, ktorá toto puzdro používa (najprv tvoju vlastnú),
+  značku rovnakého mena (moduly) alebo základnú značku podľa mena puzdra (R_0402 → R, LED_0603 → LED, C_ → C,
+  L_ → L, D_ → D), ak sedí počet vývodov. To isté v náhľade vlastností súčiastky na doske.
 - Nový vlastný štýl schémy „ctrlBOARD“ (predvolený): teplý papier, zelené vodiče, modré zbernice, bordové telesá so svetlou výplňou, petrolejové názvy, štítky sietí s bielym písmom a obrysom – čitateľný, pokojný, profesionálny. Pridané aj farby ako v KiCade („kicad“); „classic“ ostáva.
 - Nastavenia → Farby a čiary: každá farba schémy aj dosky (papier, rámik, vodiče, uzly, zbernice, obrysy a výplň telies, vývody, ich názvy a čísla, označenia, hodnoty, napájanie, štítky sietí, nezapojené vývody, hárky, poznámky, vrstvy medi, potlač…) a hrúbky čiar a veľkosti písma; zmena sa hneď ukáže na malej ukážkovej schéme aj v okne. „Späť na pôvodné farby“.
 - Nastavenia → Profily: všetky nastavenia (vzhľad, farby, písmo, myš, skratky, knižnice, MCP) pod menom; uložiť, použiť, zmazať, exportovať do súboru *.ctrlprofile a importovať na inom počítači.
