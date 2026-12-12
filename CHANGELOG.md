@@ -8,6 +8,7 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 - Nastavenia → Farby a čiary: každá farba schémy aj dosky (papier, rámik, vodiče, uzly, zbernice, obrysy a výplň telies, vývody, ich názvy a čísla, označenia, hodnoty, napájanie, štítky sietí, nezapojené vývody, hárky, poznámky, vrstvy medi, potlač…) a hrúbky čiar a veľkosti písma; zmena sa hneď ukáže na malej ukážkovej schéme aj v okne. „Späť na pôvodné farby“.
 - Nastavenia → Profily: všetky nastavenia (vzhľad, farby, písmo, myš, skratky, knižnice, MCP) pod menom; uložiť, použiť, zmazať, exportovať do súboru *.ctrlprofile a importovať na inom počítači.
 - MCP: obrázky aj vo farbách „kicad“.
+- Editor knižnice kreslí značku v tých istých farbách a hrúbkach ako schéma (názvy a čísla vývodov vo svojich farbách, obrysy hrubé ako v schéme pri danom priblížení, ostré rohy).
 
 ### Písmo výkresov a značky ako v KiCade
 
