@@ -11,8 +11,11 @@ Settings Settings::load() {
     settings.language = stored.value(QStringLiteral("language"), settings.language).toString();
     settings.drawingColours = stored.value(QStringLiteral("drawing/colours"), settings.drawingColours).toString();
     settings.drawingFont = stored.value(QStringLiteral("drawing/font"), settings.drawingFont).toString();
-    // The font that was the default before the program had one of its own built in.
-    if (settings.drawingFont == QStringLiteral("TGL 0-17")) {
+    // The fonts that were the default before: TGL 0-17 before the program had one built in, TGL 31034-1
+    // before osifont, which has every letter of the languages of the program (č, ľ, ť ...) and Ω, µ, ±.
+    // One chosen again after the change is kept.
+    if (settings.drawingFont == QStringLiteral("TGL 0-17") ||
+        (settings.drawingFont == QStringLiteral("TGL 31034-1") && !stored.value(QStringLiteral("drawing/fontChosen")).toBool())) {
         settings.drawingFont = Settings{}.drawingFont;
     }
     settings.libraryFolders = stored.value(QStringLiteral("libraries/folders"), settings.libraryFolders).toStringList();
@@ -44,6 +47,7 @@ void Settings::save() const {
     stored.setValue(QStringLiteral("language"), language);
     stored.setValue(QStringLiteral("drawing/colours"), drawingColours);
     stored.setValue(QStringLiteral("drawing/font"), drawingFont);
+    stored.setValue(QStringLiteral("drawing/fontChosen"), true);   // chosen with osifont already the default
     stored.setValue(QStringLiteral("libraries/folders"), libraryFolders);
     stored.setValue(QStringLiteral("mcp/port"), mcpPort);
     stored.setValue(QStringLiteral("mcp/enabled"), mcpEnabled);

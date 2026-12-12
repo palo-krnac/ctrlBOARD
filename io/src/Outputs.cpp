@@ -507,7 +507,7 @@ std::string renderSchematicSvg(const Schematic& schematic, const DrawingStyle& s
     if (!schematic.boxes.empty()) {
         svg << "<g id=\"sheets\" stroke=\"" << style.symbol << "\" stroke-width=\"0.35\" fill=\"" << style.symbolFill << "\" font-size=\"1.6\">\n";
         for (const SchSheetBox& box : schematic.boxes) {
-            svg << "<rect rx=\"0.6\" x=\"" << X(box.position.x) << "\" y=\"" << Y(box.position.y + box.height) << "\" width=\"" << number(toMm(box.width))
+            svg << "<rect stroke-linejoin=\"miter\" x=\"" << X(box.position.x) << "\" y=\"" << Y(box.position.y + box.height) << "\" width=\"" << number(toMm(box.width))
                 << "\" height=\"" << number(toMm(box.height)) << "\"/>\n"
                 << "<text stroke=\"none\" fill=\"" << style.text << "\" font-size=\"2.2\" font-weight=\"bold\" x=\"" << X(box.position.x) << "\" y=\""
                 << Y(box.position.y + box.height + 800'000) << "\">" << xml(box.name) << "</text>\n";
@@ -596,7 +596,8 @@ std::string renderSchematicSvg(const Schematic& schematic, const DrawingStyle& s
     }
     svg << "</g>\n";
 
-    svg << "<g id=\"symbols\" stroke=\"" << style.symbol << "\" stroke-width=\"0.3\" fill=\"none\" stroke-linecap=\"round\" stroke-linejoin=\"round\">\n";
+    // As KiCad draws its symbols: lines of 0.254 mm (10 mil), boxes with sharp corners.
+    svg << "<g id=\"symbols\" stroke=\"" << style.symbol << "\" stroke-width=\"0.254\" fill=\"none\" stroke-linecap=\"round\" stroke-linejoin=\"round\">\n";
     for (const SchSymbol& symbol : schematic.symbols) {
         const std::string tint = bodyTint(symbol, style);
         if (symbol.symbol.power) {
@@ -609,7 +610,7 @@ std::string renderSchematicSvg(const Schematic& schematic, const DrawingStyle& s
             if (graphic.kind == SymbolGraphic::Kind::Line) {
                 svg << "<line x1=\"" << X(a.x) << "\" y1=\"" << Y(a.y) << "\" x2=\"" << X(b.x) << "\" y2=\"" << Y(b.y) << "\"/>\n";
             } else if (graphic.kind == SymbolGraphic::Kind::Rect) {
-                svg << "<rect" << (graphic.filled ? fill : " fill=\"" + tint + "\"") << " rx=\"0.4\" x=\"" << X(std::min(a.x, b.x)) << "\" y=\""
+                svg << "<rect" << (graphic.filled ? fill : " fill=\"" + tint + "\"") << " stroke-linejoin=\"miter\" x=\"" << X(std::min(a.x, b.x)) << "\" y=\""
                     << Y(std::max(a.y, b.y)) << "\" width=\"" << number(toMm(std::abs(b.x - a.x))) << "\" height=\""
                     << number(toMm(std::abs(b.y - a.y))) << "\"/>\n";
             } else if (graphic.kind == SymbolGraphic::Kind::Arc) {
@@ -783,7 +784,7 @@ std::string renderSchematicSvg(const Schematic& schematic, const DrawingStyle& s
             const double middle = away == 90 ? y - 2.6 : y + 2.6;
             svg << "<line stroke=\"" << style.label << "\" stroke-width=\"0.3\" x1=\"" << number(x) << "\" y1=\"" << number(y) << "\" x2=\""
                 << number(x) << "\" y2=\"" << number(middle) << "\"/>\n"
-                << "<rect" << edge << " rx=\"0.4\" x=\"" << number(x - w / 2) << "\" y=\"" << number(middle - h) << "\" width=\"" << number(w)
+                << "<rect" << edge << " stroke-linejoin=\"miter\" x=\"" << number(x - w / 2) << "\" y=\"" << number(middle - h) << "\" width=\"" << number(w)
                 << "\" height=\"" << number(2 * h) << "\"/>\n"
                 << "<text fill=\"" << style.labelText << "\" font-weight=\"bold\" text-anchor=\"middle\" x=\"" << number(x) << "\" y=\""
                 << number(middle + 0.5) << "\">";
