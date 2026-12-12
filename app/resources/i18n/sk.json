@@ -1187,5 +1187,18 @@
  "Transient (in time)": "Prechodový dej (v čase)",
  "Up to (s)": "Do (s)",
  "ngspice was not found": "ngspice sa nenašiel",
- "ngspice": "ngspice"
+ "ngspice": "ngspice",
+ "EAGLE schematics and boards (*.sch *.brd)": "Schémy a dosky EAGLE (*.sch *.brd)",
+ "Import EAGLE Project": "Import projektu EAGLE",
+ "Import EAGLE Project...": "Importovať projekt EAGLE...",
+ "A part whose package is not in the file was left out.": "Súčiastka, ktorej púzdro nie je v súbore, sa vynechala.",
+ "Arcs of tracks were laid as short straight pieces.": "Oblúky ciest sa položili ako krátke rovné úseky.",
+ "Copper drawn without a signal (plain) was left out.": "Meď nakreslená bez signálu (plain) sa vynechala.",
+ "The board has no outline on the layer Dimension.": "Doska nemá obrys na vrstve Dimension.",
+ "A part whose device is not in the file was left out.": "Súčiastka, ktorej zariadenie nie je v súbore, sa vynechala.",
+ "Frames and drawings placed as parts (no pins) were left out.": "Rámiky a kresby vložené ako súčiastky (bez vývodov) sa vynechali.",
+ "The frames of the sheets were left out: the frame of ctrlBOARD is used.": "Rámiky listov sa vynechali: použije sa rámik ctrlBOARD.",
+ "Buses came over as drawn lines with their names; check how their nets are named.": "Zbernice prišli ako nakreslené čiary so svojimi názvami; skontrolujte, ako sú pomenované ich siete.",
+ "The further sheets of EAGLE are sheets inside the first one; their nets meet by global names.": "Ďalšie listy EAGLE sú listami v prvom; ich siete sa spájajú globálnymi názvami.",
+ "Push Other Tracks Aside": "Odtláčať iné cesty"
 }
