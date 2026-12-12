@@ -683,14 +683,16 @@ std::string renderSchematicSvg(const Schematic& schematic, const DrawingStyle& s
                 << "<text stroke=\"none\" fill=\"" << style.text << "\" font-size=\"2.2\" font-weight=\"bold\" x=\"" << X(box.position.x) << "\" y=\""
                 << Y(box.position.y + box.height + 800'000) << "\">" << xml(box.name) << "</text>\n";
             for (const SheetPin& pin : box.pins) {
-                // The name is written inside the box, away from the edge the pin is on.
-                const bool right = pin.at.x >= box.position.x + box.width, left = pin.at.x <= box.position.x;
-                const bool top = !left && !right && pin.at.y >= box.position.y + box.height;
-                const Coord dx = left ? 1'200'000 : right ? -1'200'000 : 0;
-                const Coord dy = left || right ? -550'000 : top ? -2'200'000 : 1'000'000;
-                svg << "<circle stroke=\"none\" fill=\"" << style.pin << "\" cx=\"" << X(pin.at.x) << "\" cy=\"" << Y(pin.at.y) << "\" r=\"0.45\"/>\n"
-                    << "<text stroke=\"none\" fill=\"" << DrawingStyle::orElse(style.hierLabel, DrawingStyle::orElse(style.sheet, style.symbol)) << "\" text-anchor=\"" << (left ? "start" : right ? "end" : "middle") << "\" x=\""
-                    << X(pin.at.x + dx) << "\" y=\"" << Y(pin.at.y + dy) << "\">" << xml(pin.name) << "</text>\n";
+                // A sign of its shape on the edge, pointing into the box for an input, and the name inside after it.
+                const LabelLayout layout = labelLayout(schematic, sheetPinLabel(box, pin), static_cast<Coord>(std::llround(style.labelSize * 1e6)));
+                const std::string& colour = DrawingStyle::orElse(style.hierLabel, DrawingStyle::orElse(style.sheet, style.symbol));
+                svg << "<polygon stroke=\"" << colour << "\" stroke-width=\"" << number(style.symbolWidth) << "\" fill=\"" << style.symbolFill << "\" points=\"";
+                for (Point p : layout.outline) svg << X(p.x) << ',' << Y(p.y) << ' ';
+                const double cx = (static_cast<double>(layout.textCentre.x) - minX) / 1e6, cy = (maxY - static_cast<double>(layout.textCentre.y)) / 1e6;
+                svg << "\"/>\n<text stroke=\"none\" fill=\"" << colour << "\" font-size=\"" << number(style.labelSize) << "\" text-anchor=\"middle\" x=\"" << number(cx)
+                    << "\" y=\"" << number(cy + style.labelSize / 2) << "\"";
+                if (layout.upright) svg << " transform=\"rotate(-90 " << number(cx) << ' ' << number(cy) << ")\"";
+                svg << ">" << xml(pin.name) << "</text>\n";
             }
         }
         svg << "</g>\n";

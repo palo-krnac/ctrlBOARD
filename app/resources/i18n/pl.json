@@ -1067,5 +1067,7 @@
  "Plain: known on this sheet, written on the wire": "Zwykła: obowiązuje na tym arkuszu, pisana na połączeniu",
  "To the left": "W lewo",
  "To the right": "W prawo",
- "What the signal does, shown by the ends of the flag: an input points at the wire, an output away from it.": "Co robi sygnał, pokazują końce flagi: wejście wskazuje na połączenie, wyjście od niego."
+ "What the signal does, shown by the ends of the flag: an input points at the wire, an output away from it.": "Co robi sygnał, pokazują końce flagi: wejście wskazuje na połączenie, wyjście od niego.",
+ "Add Pins for the Hierarchical Names Inside": "Dodaj wyprowadzenia dla nazw hierarchicznych wewnątrz",
+ "Every hierarchical net name inside has its pin already.": "Każda nazwa hierarchiczna wewnątrz ma już swoje wyprowadzenie."
 }

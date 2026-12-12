@@ -1067,5 +1067,7 @@
  "Plain: known on this sheet, written on the wire": "Simple : vaut sur cette feuille, écrit sur le fil",
  "To the left": "Vers la gauche",
  "To the right": "Vers la droite",
- "What the signal does, shown by the ends of the flag: an input points at the wire, an output away from it.": "Ce que fait le signal est montré par les bouts de l'étiquette : une entrée pointe vers le fil, une sortie dans l'autre sens."
+ "What the signal does, shown by the ends of the flag: an input points at the wire, an output away from it.": "Ce que fait le signal est montré par les bouts de l'étiquette : une entrée pointe vers le fil, une sortie dans l'autre sens.",
+ "Add Pins for the Hierarchical Names Inside": "Ajouter des broches pour les noms hiérarchiques intérieurs",
+ "Every hierarchical net name inside has its pin already.": "Chaque nom de réseau hiérarchique intérieur a déjà sa broche."
 }

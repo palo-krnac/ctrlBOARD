@@ -1067,5 +1067,7 @@
  "Plain: known on this sheet, written on the wire": "Звичайна: діє на цьому аркуші, пишеться на провіднику",
  "To the left": "Ліворуч",
  "To the right": "Праворуч",
- "What the signal does, shown by the ends of the flag: an input points at the wire, an output away from it.": "Що робить сигнал, показують кінці прапорця: вхід вказує на провідник, вихід — від нього."
+ "What the signal does, shown by the ends of the flag: an input points at the wire, an output away from it.": "Що робить сигнал, показують кінці прапорця: вхід вказує на провідник, вихід — від нього.",
+ "Add Pins for the Hierarchical Names Inside": "Додати виводи для ієрархічних назв усередині",
+ "Every hierarchical net name inside has its pin already.": "Кожна ієрархічна назва кола всередині вже має свій вивід."
 }

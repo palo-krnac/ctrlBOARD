@@ -1067,5 +1067,7 @@
  "Plain: known on this sheet, written on the wire": "Einfach: gilt auf diesem Blatt, auf der Verbindung geschrieben",
  "To the left": "Nach links",
  "To the right": "Nach rechts",
- "What the signal does, shown by the ends of the flag: an input points at the wire, an output away from it.": "Was das Signal tut, zeigen die Enden der Fahne: ein Eingang zeigt auf die Verbindung, ein Ausgang von ihr weg."
+ "What the signal does, shown by the ends of the flag: an input points at the wire, an output away from it.": "Was das Signal tut, zeigen die Enden der Fahne: ein Eingang zeigt auf die Verbindung, ein Ausgang von ihr weg.",
+ "Add Pins for the Hierarchical Names Inside": "Pins für die hierarchischen Namen im Blatt hinzufügen",
+ "Every hierarchical net name inside has its pin already.": "Jeder hierarchische Netzname im Blatt hat schon seinen Pin."
 }

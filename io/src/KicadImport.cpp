@@ -1260,7 +1260,12 @@ struct SchReader {
             box.height = fromMm(size.number(1));
             box.position = {fromMm(at.number(0)), -fromMm(at.number(1)) - box.height};
             for (const Node& pin : item.items) {
-                if (pin.head() == "pin" && pin.child("at")) box.pins.push_back({pin.value(0), schPoint(*pin.child("at"))});
+                if (pin.head() == "pin" && pin.child("at")) {
+                    // (pin "VIN" input (at ...)): the word after the name is its shape.
+                    SheetPin read{pin.value(0), schPoint(*pin.child("at"))};
+                    labelShapeNamed(pin.value(1), read.shape);
+                    box.pins.push_back(read);
+                }
             }
             if (box.name.empty()) box.name = std::filesystem::path(file).stem().string();
             // Names of boxes are told apart on one sheet.
