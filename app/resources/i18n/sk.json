@@ -1054,5 +1054,6 @@
  "Model placement": "Umiestnenie modelu",
  "Offset (mm)": "Posun (mm)",
  "Rotation (°)": "Natočenie (°)",
- "Scale": "Mierka"
+ "Scale": "Mierka",
+ "This pad had no net: the track starts the net %1.": "Tento vývod nemal sieť: cesta zakladá sieť %1."
 }

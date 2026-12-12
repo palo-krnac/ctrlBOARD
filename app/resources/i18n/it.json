@@ -984,5 +984,6 @@
  "Model placement": "Posizionamento del modello",
  "Offset (mm)": "Offset (mm)",
  "Rotation (°)": "Rotazione (°)",
- "Scale": "Scala"
+ "Scale": "Scala",
+ "This pad had no net: the track starts the net %1.": "Questo pad non aveva una rete: la pista crea la rete %1."
 }

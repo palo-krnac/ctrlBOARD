@@ -27,6 +27,7 @@ public:
     // track end of one of its nets starts between the two, every further click is a corner of the
     // line between the tracks, a click on a pad of the pair or Esc ends.
     bool layingPair() const { return m_pairing; }
+    bool isRouting() const { return m_routing; }   // a track is being drawn
     // What the Draw tool makes on a drawing layer: a line (click by click), a frame or a circle
     // (two clicks), or a dimension (two points, then where its line goes).
     // An arc is three clicks - its start, its end, a point it passes; a polygon is a click for each
@@ -183,6 +184,10 @@ private:
 
     Selection hit(ctrlboard::core::Point point) const;
     Anchor anchorAt(ctrlboard::core::Point point) const;
+    // A pad under the point that belongs to no net gets one: a new net named after the pad, or `net`
+    // when that is given. So a track can be drawn between parts placed without a schematic, as in KiCad.
+    // Returns the net, or 0 when there is no such pad.
+    int giveNetToPadAt(ctrlboard::core::Point point, int net = 0);
     ctrlboard::core::Point snapped(ctrlboard::core::Point point) const;
     // The corners of the track from the last corner to this cursor position, the last corner first.
     std::vector<ctrlboard::core::Point> routePath(ctrlboard::core::Point cursor, bool* blocked = nullptr) const;
