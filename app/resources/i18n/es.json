@@ -989,5 +989,6 @@
  "Comment %1": "Comentario %1",
  "Sheet and Frame...": "Hoja y marco...",
  "Use the title block and the paper for all sheets": "Usar el cajetín y el papel en todas las hojas",
- "User size": "Tamaño propio"
+ "User size": "Tamaño propio",
+ "This pad had no net: the track starts the net %1.": "Este pad no tenía red: la pista inicia la red %1."
 }
