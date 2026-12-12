@@ -474,6 +474,12 @@ TEST_CASE("A whole KiCad project comes over: the schematic with its sheets and t
       (rectangle (start 70 80) (end 130 120) (stroke (width 0) (type default)) (fill (type none)))
       (circle (center 50 50) (radius 5) (stroke (width 0) (type default)) (fill (type none)))
       (text_box "Supply" (at 140 80 0) (size 20 10) (effects (font (size 1.27 1.27))))
+      (image (at 50 150) (scale 2) (uuid "img") (data "iVBORw0KGgoAAAANSUhEUgAAAlgAAADI" "CAIAAAAAAAAAAAAAAElFTkQAAAAA"))
+      (table (column_count 2) (border (external yes) (header yes)) (column_widths 30 20) (row_heights 5 5)
+        (cells (table_cell "Rev" (at 150 150 0) (size 30 5) (effects (font (size 2 2))))
+               (table_cell "Date" (at 180 150 0) (size 20 5))
+               (table_cell "A" (at 150 155 0) (size 30 5))
+               (table_cell "2026" (at 180 155 0) (size 20 5))))
       (bus_alias "CTRL" (members "EN" "PG"))
       (label "PWR{CTRL SYNC}" (at 200 200 0))
     ))");
@@ -560,6 +566,23 @@ TEST_CASE("A whole KiCad project comes over: the schematic with its sheets and t
         CHECK(vin->hierarchical);
         CHECK(vin->shape == LabelShape::Input);
         CHECK(vin->rotation == 180);
+    }
+    // A picture (600 x 200 px at the 300 dpi of KiCad, twice as big, placed by its middle) and a table.
+    REQUIRE(top.children[0].images.size() == 1);
+    {
+        const SchImage& picture = top.children[0].images[0];
+        CHECK(std::abs(toMm(picture.width) - 101.6) < 0.01);
+        CHECK(std::abs(toMm(picture.height) - 33.867) < 0.01);
+        CHECK(std::abs(toMm(picture.at.x + picture.width / 2) - 50) < 0.01);
+    }
+    REQUIRE(top.children[0].tables.size() == 1);
+    {
+        const SchTable& table = top.children[0].tables[0];
+        CHECK(table.columns == std::vector<Coord>{fromMm(30), fromMm(20)});
+        CHECK(table.cells == std::vector<std::vector<std::string>>{{"Rev", "Date"}, {"A", "2026"}});
+        CHECK(table.at == Point{fromMm(150), -fromMm(150)});
+        CHECK(table.textSize == fromMm(2));
+        CHECK(table.header);
     }
     // Drawings that are no part of the circuit come too: two lines, a frame, a circle, the frame of the text box.
     const std::vector<SymbolGraphic>& drawings = top.children[0].drawings;

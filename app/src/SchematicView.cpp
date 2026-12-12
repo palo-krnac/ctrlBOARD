@@ -270,6 +270,8 @@ void SchematicView::setTool(Tool tool) {
               : tool == Tool::HierLabel ? tr("Hierarchical net name: click a wire or a pin. It takes the signal to the pin of the same name on the box of this sheet.")
               : tool == Tool::Place     ? tr("Click to place the part, R turns it, Esc ends.")
               : tool == Tool::Text      ? tr("Text: click where the note goes.")
+              : tool == Tool::Image     ? tr("Picture: click where its lower left corner goes, then choose the file.")
+              : tool == Tool::Table     ? tr("Table: click where its upper left corner goes.")
               : tool == Tool::Line      ? tr("Line: click the start, then each corner; a double-click or Esc ends it. It is no part of the circuit.")
               : tool == Tool::Circle    ? tr("Circle: click the middle, then a point on the circle. It is no part of the circuit.")
               : tool == Tool::Arc       ? tr("Arc: click the start, the end, then a point the arc goes through. It is no part of the circuit.")
@@ -319,6 +321,8 @@ void SchematicView::selectAll() {
     for (std::size_t i = 0; i < schematic.texts.size(); ++i) m_selected.push_back({Selection::Kind::Text, static_cast<int>(i)});
     for (std::size_t i = 0; i < schematic.drawings.size(); ++i) m_selected.push_back({Selection::Kind::Drawing, static_cast<int>(i)});
     for (std::size_t i = 0; i < schematic.noConnects.size(); ++i) m_selected.push_back({Selection::Kind::NoConnect, static_cast<int>(i)});
+    for (std::size_t i = 0; i < schematic.images.size(); ++i) m_selected.push_back({Selection::Kind::Image, static_cast<int>(i)});
+    for (std::size_t i = 0; i < schematic.tables.size(); ++i) m_selected.push_back({Selection::Kind::Table, static_cast<int>(i)});
     emit selectionChanged();
     update();
 }
@@ -337,6 +341,8 @@ void SchematicView::pruneSelection() {
             case Selection::Kind::Drawing: return schematic.drawings.size();
             case Selection::Kind::NoConnect: return schematic.noConnects.size();
             case Selection::Kind::Sheet: return schematic.boxes.size();
+            case Selection::Kind::Image: return schematic.images.size();
+            case Selection::Kind::Table: return schematic.tables.size();
             default: return std::size_t{0};
         }
     };
@@ -429,6 +435,28 @@ SchematicView::Selection SchematicView::hit(Point point) const {
             return {Selection::Kind::Sheet, static_cast<int>(i)};
         }
     }
+    // Pictures and tables lie under everything: they are taken where nothing else is, the last drawn first.
+    for (std::size_t i = schematic.tables.size(); i-- > 0;) {
+        if (objectBox({Selection::Kind::Table, static_cast<int>(i)}).contains(where)) return {Selection::Kind::Table, static_cast<int>(i)};
+    }
+    for (std::size_t i = schematic.images.size(); i-- > 0;) {
+        if (objectBox({Selection::Kind::Image, static_cast<int>(i)}).contains(where)) return {Selection::Kind::Image, static_cast<int>(i)};
+    }
+    return {};
+}
+
+// The room a picture or a table takes, in nanometres; empty for anything else.
+QRectF SchematicView::objectBox(Selection item) const {
+    const Schematic& schematic = sheet();
+    if (item.kind == Selection::Kind::Image && item.index >= 0 && item.index < static_cast<int>(schematic.images.size())) {
+        const SchImage& image = schematic.images[static_cast<std::size_t>(item.index)];
+        return QRectF(static_cast<double>(image.at.x), static_cast<double>(image.at.y), static_cast<double>(image.width), static_cast<double>(image.height));
+    }
+    if (item.kind == Selection::Kind::Table && item.index >= 0 && item.index < static_cast<int>(schematic.tables.size())) {
+        const SchTable& table = schematic.tables[static_cast<std::size_t>(item.index)];
+        return QRectF(static_cast<double>(table.at.x), static_cast<double>(table.at.y - table.height()), static_cast<double>(table.width()),
+                      static_cast<double>(table.height()));
+    }
     return {};
 }
 
@@ -461,6 +489,15 @@ void SchematicView::selectInside(QRectF box, bool add) {
     }
     for (std::size_t i = 0; i < schematic.noConnects.size(); ++i) {
         if (inside(schematic.noConnects[i])) take({Selection::Kind::NoConnect, static_cast<int>(i)});
+    }
+    for (Selection::Kind kind : {Selection::Kind::Image, Selection::Kind::Table}) {
+        const std::size_t count = kind == Selection::Kind::Image ? schematic.images.size() : schematic.tables.size();
+        for (std::size_t i = 0; i < count; ++i) {
+            const QRectF room = objectBox({kind, static_cast<int>(i)});
+            if (inside({static_cast<Coord>(room.left()), static_cast<Coord>(room.top())}) && inside({static_cast<Coord>(room.right()), static_cast<Coord>(room.bottom())})) {
+                take({kind, static_cast<int>(i)});
+            }
+        }
     }
     for (std::size_t i = 0; i < schematic.boxes.size(); ++i) {
         const SchSheetBox& sheetBox = schematic.boxes[i];
@@ -718,6 +755,8 @@ void SchematicView::deleteSelected() {
             case Selection::Kind::Text: schematic.texts.erase(schematic.texts.begin() + item.index); break;
             case Selection::Kind::Drawing: schematic.drawings.erase(schematic.drawings.begin() + item.index); break;
             case Selection::Kind::NoConnect: schematic.noConnects.erase(schematic.noConnects.begin() + item.index); break;
+            case Selection::Kind::Image: schematic.images.erase(schematic.images.begin() + item.index); break;
+            case Selection::Kind::Table: schematic.tables.erase(schematic.tables.begin() + item.index); break;
             case Selection::Kind::Sheet: schematic.removeSheet(item.index); break;  // with everything drawn on it
             default: break;
         }
@@ -758,6 +797,8 @@ void SchematicView::copySelected() {
                 }
                 break;
             case Selection::Kind::NoConnect: m_clipboard.noConnects.push_back(schematic.noConnects[item.index]); note(schematic.noConnects[item.index]); break;
+            case Selection::Kind::Image: m_clipboard.images.push_back(schematic.images[item.index]); note(schematic.images[item.index].at); break;
+            case Selection::Kind::Table: m_clipboard.tables.push_back(schematic.tables[item.index]); note(schematic.tables[item.index].at); break;
             default: break;
         }
     }
@@ -796,6 +837,16 @@ void SchematicView::paste() {
         text.at = moved(text.at);
         schematic.texts.push_back(text);
         m_selected.push_back({Selection::Kind::Text, static_cast<int>(schematic.texts.size()) - 1});
+    }
+    for (SchImage image : m_clipboard.images) {
+        image.at = moved(image.at);
+        schematic.images.push_back(image);
+        m_selected.push_back({Selection::Kind::Image, static_cast<int>(schematic.images.size()) - 1});
+    }
+    for (SchTable table : m_clipboard.tables) {
+        table.at = moved(table.at);
+        schematic.tables.push_back(table);
+        m_selected.push_back({Selection::Kind::Table, static_cast<int>(schematic.tables.size()) - 1});
     }
     for (SymbolGraphic drawing : m_clipboard.drawings) {
         drawing.a = moved(drawing.a);
@@ -875,6 +926,26 @@ void SchematicView::addLabel(Point at, const std::string& net, bool global) {
     label.net = net;
     label.global = global;
     addLabel(at, label);
+}
+
+void SchematicView::addImage(Point at, SchImage image) {
+    if (image.data.empty()) return;
+    m_session.checkpoint();
+    image.at = snapped(at);
+    sheet().images.push_back(image);
+    m_selected = {{Selection::Kind::Image, static_cast<int>(sheet().images.size()) - 1}};
+    emit selectionChanged();
+    finishEdit();
+}
+
+void SchematicView::addTable(Point at, SchTable table) {
+    if (table.columns.empty() || table.rows.empty()) return;
+    m_session.checkpoint();
+    table.at = snapped(at);
+    sheet().tables.push_back(table);
+    m_selected = {{Selection::Kind::Table, static_cast<int>(sheet().tables.size()) - 1}};
+    emit selectionChanged();
+    finishEdit();
 }
 
 void SchematicView::addLabel(Point at, SchLabel label) {
@@ -998,6 +1069,12 @@ void SchematicView::mousePressEvent(QMouseEvent* event) {
             return;
         case Tool::Text:
             emit textRequested(point);
+            return;
+        case Tool::Image:
+            emit imageRequested(point);
+            return;
+        case Tool::Table:
+            emit tableRequested(point);
             return;
         case Tool::Line:
         case Tool::Rect:
@@ -1297,6 +1374,8 @@ void SchematicView::beginDrag() {
                 moved.pins = schematic.drawings[item.index].points;  // the corners of a polygon
                 break;
             case Selection::Kind::NoConnect: moved.a = schematic.noConnects[item.index]; break;
+            case Selection::Kind::Image: moved.a = schematic.images[item.index].at; break;
+            case Selection::Kind::Table: moved.a = schematic.tables[item.index].at; break;
             case Selection::Kind::Sheet:
                 moved.a = schematic.boxes[item.index].position;
                 for (const SheetPin& pin : schematic.boxes[item.index].pins) moved.pins.push_back(pin.at);
@@ -1352,6 +1431,8 @@ void SchematicView::dragBy(Point delta) {
                 break;
             }
             case Selection::Kind::NoConnect: schematic.noConnects[moved.item.index] = shifted(moved.a); break;
+            case Selection::Kind::Image: schematic.images[moved.item.index].at = shifted(moved.a); break;
+            case Selection::Kind::Table: schematic.tables[moved.item.index].at = shifted(moved.a); break;
             case Selection::Kind::Sheet: {
                 SchSheetBox& box = schematic.boxes[moved.item.index];
                 box.position = shifted(moved.a);
@@ -1730,6 +1811,13 @@ void SchematicView::paintEvent(QPaintEvent*) {
                 }
                 painter.setBrush(Qt::NoBrush);
             }
+        } else if (item.kind == Selection::Kind::Image || item.kind == Selection::Kind::Table) {
+            const QRectF box = objectBox(item);
+            if (box.isEmpty()) continue;
+            const QPointF a = toScreen({static_cast<Coord>(box.left()), static_cast<Coord>(box.bottom())});
+            const QPointF b = toScreen({static_cast<Coord>(box.right()), static_cast<Coord>(box.top())});
+            painter.setPen(QPen(kAccent, 1.5, Qt::DashLine));
+            painter.drawRect(QRectF(a, b).normalized().adjusted(-2, -2, 2, 2));
         } else if (item.kind == Selection::Kind::Text && item.index < static_cast<int>(schematic.texts.size())) {
             const QRectF box = textBox(schematic.texts[item.index]);
             const QPointF a = toScreen({static_cast<Coord>(box.left()), static_cast<Coord>(box.bottom())});

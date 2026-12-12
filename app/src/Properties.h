@@ -37,6 +37,12 @@ bool editText(QWidget* parent, ctrlboard::mcp::Session& session, ctrlboard::core
 bool editWire(QWidget* parent, ctrlboard::mcp::Session& session, ctrlboard::core::Schematic& sheet, int index);
 bool editFootprint(QWidget* parent, ctrlboard::mcp::Session& session, int index);
 bool editSheetDrawing(QWidget* parent, ctrlboard::mcp::Session& session, ctrlboard::core::Schematic& sheet, int index);
+// A picture on the sheet: its place and width (the height keeps the proportion) and another file for it.
+bool editImage(QWidget* parent, ctrlboard::mcp::Session& session, ctrlboard::core::Schematic& sheet, int index);
+// A table on the sheet: its cells typed in a grid, the number of rows and columns, the widths, the letters.
+bool editTable(QWidget* parent, ctrlboard::mcp::Session& session, ctrlboard::core::Schematic& sheet, int index);
+// Reads a PNG or JPEG file for a picture; empty data and a message box when it is none.
+ctrlboard::core::SchImage readImageFile(QWidget* parent, const QString& path);
 bool editTrack(QWidget* parent, ctrlboard::mcp::Session& session, int index);
 bool editVia(QWidget* parent, ctrlboard::mcp::Session& session, int index);
 bool editKeepout(QWidget* parent, ctrlboard::mcp::Session& session, int index);

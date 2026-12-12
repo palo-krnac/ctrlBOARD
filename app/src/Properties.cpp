@@ -13,6 +13,10 @@
 #include <QHBoxLayout>
 #include <QHeaderView>
 #include <QLabel>
+#include <QTableWidgetItem>
+#include <QSpinBox>
+#include <QFileDialog>
+#include <QFile>
 #include <QLineEdit>
 #include <QMessageBox>
 #include <QPushButton>
@@ -685,6 +689,134 @@ bool editSheetDrawing(QWidget* parent, ctrlboard::mcp::Session& session, Schemat
     changed.stroke = static_cast<SymbolGraphic::Stroke>(stroke->currentData().toInt());
     changed.width = fromMm(width->value()) == fromMm(0.2) ? 0 : fromMm(width->value());
     changed.filled = filled->isEnabled() && filled->isChecked();
+    session.notify();
+    return true;
+}
+
+SchImage readImageFile(QWidget* parent, const QString& path) {
+    QFile file(path);
+    SchImage image;
+    if (file.open(QIODevice::ReadOnly)) image = makeImage(file.readAll().toStdString(), {});
+    if (image.data.empty()) QMessageBox::warning(parent, tr("Picture"), tr("This file is no PNG or JPEG picture."));
+    return image;
+}
+
+bool editImage(QWidget* parent, ctrlboard::mcp::Session& session, Schematic& sheet, int index) {
+    if (index < 0 || index >= static_cast<int>(sheet.images.size())) return false;
+    SchImage image = sheet.images[static_cast<std::size_t>(index)];
+    Window window(parent, tr("Picture"));
+    QFormLayout* general = window.page(tr("General"));
+    auto* x = length(&window.dialog, "x", image.at.x);
+    auto* y = length(&window.dialog, "y", image.at.y);
+    auto* width = length(&window.dialog, "width", image.width, 0.5, 2000);
+    auto* height = new QLabel(&window.dialog);
+    height->setObjectName(QStringLiteral("height"));
+    const auto showHeight = [&] {
+        const double h = static_cast<double>(image.height) * width->value() / std::max(1e-9, toMm(image.width));
+        height->setText(QStringLiteral("%1 mm").arg(h, 0, 'f', 2));
+    };
+    QObject::connect(width, &QDoubleSpinBox::valueChanged, height, showHeight);
+    showHeight();
+    int pixelsWide = 0, pixelsHigh = 0;
+    double dpi = 0;
+    imagePixels(image.data, pixelsWide, pixelsHigh, dpi);
+    auto* about = new QLabel(QStringLiteral("%1 × %2 px, %3").arg(pixelsWide).arg(pixelsHigh).arg(QString::fromStdString(imageFormat(image.data)).toUpper()), &window.dialog);
+    about->setObjectName(QStringLiteral("pixels"));
+    auto* other = new QPushButton(tr("Another File..."), &window.dialog);
+    other->setObjectName(QStringLiteral("otherFile"));
+    QObject::connect(other, &QPushButton::clicked, &window.dialog, [&] {
+        const QString path = QFileDialog::getOpenFileName(&window.dialog, tr("Picture"), QString(), tr("Pictures (*.png *.jpg *.jpeg)"));
+        if (path.isEmpty()) return;
+        const SchImage read = readImageFile(&window.dialog, path);
+        if (read.data.empty()) return;
+        image.data = read.data;
+        image.height = static_cast<Coord>(std::llround(static_cast<double>(read.height) * static_cast<double>(image.width) / static_cast<double>(read.width)));
+        imagePixels(image.data, pixelsWide, pixelsHigh, dpi);
+        about->setText(QStringLiteral("%1 × %2 px, %3").arg(pixelsWide).arg(pixelsHigh).arg(QString::fromStdString(imageFormat(image.data)).toUpper()));
+        showHeight();
+    });
+    general->addRow(tr("X"), x);
+    general->addRow(tr("Y"), y);
+    general->addRow(tr("Width"), width);
+    general->addRow(tr("Height"), height);
+    general->addRow(tr("File"), about);
+    general->addRow(other);
+    if (!window.run()) return false;
+    session.checkpoint();
+    SchImage& changed = sheet.images[static_cast<std::size_t>(index)];
+    changed = image;
+    changed.at = {fromMm(x->value()), fromMm(y->value())};
+    changed.height = static_cast<Coord>(std::llround(static_cast<double>(image.height) * fromMm(width->value()) / static_cast<double>(std::max<Coord>(1, image.width))));
+    changed.width = fromMm(width->value());
+    session.notify();
+    return true;
+}
+
+bool editTable(QWidget* parent, ctrlboard::mcp::Session& session, Schematic& sheet, int index) {
+    if (index < 0 || index >= static_cast<int>(sheet.tables.size())) return false;
+    SchTable table = sheet.tables[static_cast<std::size_t>(index)];
+    Window window(parent, tr("Table"));
+    window.dialog.resize(720, 520);
+    QFormLayout* general = window.page(tr("General"));
+    auto* rows = new QSpinBox(&window.dialog);
+    rows->setObjectName(QStringLiteral("rows"));
+    rows->setRange(1, 200);
+    rows->setValue(static_cast<int>(table.rows.size()));
+    auto* columns = new QSpinBox(&window.dialog);
+    columns->setObjectName(QStringLiteral("columns"));
+    columns->setRange(1, 40);
+    columns->setValue(static_cast<int>(table.columns.size()));
+    auto* grid = new QTableWidget(rows->value(), columns->value(), &window.dialog);
+    grid->setObjectName(QStringLiteral("cells"));
+    for (int r = 0; r < grid->rowCount(); ++r) {
+        for (int c = 0; c < grid->columnCount(); ++c) grid->setItem(r, c, new QTableWidgetItem(text(table.cells[static_cast<std::size_t>(r)][static_cast<std::size_t>(c)])));
+    }
+    QObject::connect(rows, &QSpinBox::valueChanged, grid, [grid](int n) { grid->setRowCount(n); });
+    QObject::connect(columns, &QSpinBox::valueChanged, grid, [grid](int n) { grid->setColumnCount(n); });
+    // The widths of the columns in millimetres, separated by spaces; the last one is used for new columns.
+    QStringList widths;
+    for (Coord w : table.columns) widths << QString::number(toMm(w), 'g', 6);
+    auto* columnWidths = new QLineEdit(widths.join(QLatin1Char(' ')), &window.dialog);
+    columnWidths->setObjectName(QStringLiteral("columnWidths"));
+    auto* rowHeight = length(&window.dialog, "rowHeight", table.rows.front(), 1, 100);
+    auto* size = length(&window.dialog, "size", table.textSize, 0.5, 20);
+    size->setSingleStep(0.1);
+    auto* header = new QCheckBox(tr("The first row in bold"), &window.dialog);
+    header->setObjectName(QStringLiteral("header"));
+    header->setChecked(table.header);
+    auto* x = length(&window.dialog, "x", table.at.x);
+    auto* y = length(&window.dialog, "y", table.at.y);
+    general->addRow(tr("Rows"), rows);
+    general->addRow(tr("Columns"), columns);
+    general->addRow(grid);
+    general->addRow(tr("Widths of the columns (mm)"), columnWidths);
+    general->addRow(tr("Height of the rows"), rowHeight);
+    general->addRow(tr("Height of the letters"), size);
+    general->addRow(header);
+    general->addRow(tr("X"), x);
+    general->addRow(tr("Y"), y);
+    if (!window.run()) return false;
+    SchTable changed = table;
+    changed.resize(grid->rowCount(), grid->columnCount());
+    for (int r = 0; r < grid->rowCount(); ++r) {
+        for (int c = 0; c < grid->columnCount(); ++c) {
+            const QTableWidgetItem* item = grid->item(r, c);
+            changed.cells[static_cast<std::size_t>(r)][static_cast<std::size_t>(c)] = item ? item->text().toStdString() : std::string();
+        }
+    }
+    const QStringList typed = columnWidths->text().split(QLatin1Char(' '), Qt::SkipEmptyParts);
+    for (int c = 0; c < static_cast<int>(changed.columns.size()); ++c) {
+        if (typed.isEmpty()) break;
+        bool ok = false;
+        const double mm = typed[std::min(c, static_cast<int>(typed.size()) - 1)].toDouble(&ok);
+        if (ok && mm > 0) changed.columns[static_cast<std::size_t>(c)] = fromMm(mm);
+    }
+    for (Coord& row : changed.rows) row = fromMm(rowHeight->value());
+    changed.textSize = fromMm(size->value());
+    changed.header = header->isChecked();
+    changed.at = {fromMm(x->value()), fromMm(y->value())};
+    session.checkpoint();
+    sheet.tables[static_cast<std::size_t>(index)] = changed;
     session.notify();
     return true;
 }

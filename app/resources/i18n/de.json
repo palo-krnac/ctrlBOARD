@@ -1069,5 +1069,17 @@
  "To the right": "Nach rechts",
  "What the signal does, shown by the ends of the flag: an input points at the wire, an output away from it.": "Was das Signal tut, zeigen die Enden der Fahne: ein Eingang zeigt auf die Verbindung, ein Ausgang von ihr weg.",
  "Add Pins for the Hierarchical Names Inside": "Pins für die hierarchischen Namen im Blatt hinzufügen",
- "Every hierarchical net name inside has its pin already.": "Jeder hierarchische Netzname im Blatt hat schon seinen Pin."
+ "Every hierarchical net name inside has its pin already.": "Jeder hierarchische Netzname im Blatt hat schon seinen Pin.",
+ "Another File...": "Andere Datei...",
+ "Height of the rows": "Höhe der Zeilen",
+ "Picture (PNG, JPEG; no part of the circuit)": "Bild (PNG, JPEG; kein Teil der Schaltung)",
+ "Picture": "Bild",
+ "Picture: click where its lower left corner goes, then choose the file.": "Bild: dort klicken, wo seine untere linke Ecke hinkommt, dann die Datei wählen.",
+ "Pictures (*.png *.jpg *.jpeg)": "Bilder (*.png *.jpg *.jpeg)",
+ "Table (no part of the circuit)": "Tabelle (kein Teil der Schaltung)",
+ "Table": "Tabelle",
+ "Table: click where its upper left corner goes.": "Tabelle: dort klicken, wo ihre obere linke Ecke hinkommt.",
+ "The first row in bold": "Erste Zeile fett",
+ "This file is no PNG or JPEG picture.": "Diese Datei ist kein PNG- oder JPEG-Bild.",
+ "Widths of the columns (mm)": "Breiten der Spalten (mm)"
 }

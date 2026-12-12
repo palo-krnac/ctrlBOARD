@@ -257,6 +257,43 @@ struct SchSheetBox {
     bool operator==(const SchSheetBox&) const = default;
 };
 
+// ---- pictures and tables on a sheet ---------------------------------------------
+// A picture on the sheet, no part of the circuit: a logo, a photo, a drawing of a connector. The file is
+// kept as it was given (PNG or JPEG bytes), placed by its lower left corner and as big as it is on paper.
+struct SchImage {
+    Point at;
+    Coord width = 0, height = 0;
+    std::string data;
+    bool operator==(const SchImage&) const = default;
+};
+// "png", "jpeg" or "" for bytes that are neither; and the size in pixels and the dots per inch the file
+// says (0 when it says none). False when the size cannot be read.
+std::string imageFormat(const std::string& data);
+bool imagePixels(const std::string& data, int& width, int& height, double& dpi);
+// A picture of these bytes as big as the file says (300 dots per inch when it says nothing, as KiCad),
+// times `scale`; empty data when the bytes are no picture.
+SchImage makeImage(const std::string& data, Point at, double scale = 1.0);
+
+// A table on the sheet: a revision list, a pin table, a list of settings. Placed by its upper left
+// corner; each column and each row has its own size. cells[row][column].
+struct SchTable {
+    Point at;
+    std::vector<Coord> columns;
+    std::vector<Coord> rows;
+    std::vector<std::vector<std::string>> cells;
+    Coord textSize = 1'270'000;   // height of the letters
+    bool header = true;           // the first row in bold
+    bool operator==(const SchTable&) const = default;
+    Coord width() const;
+    Coord height() const;
+    // Makes it `r` rows by `c` columns: new cells are empty, new columns 20 mm, new rows 5.08 mm.
+    void resize(int r, int c);
+};
+
+// Bytes to Base64 and back (files keep pictures so); empty for text that is not Base64.
+std::string toBase64(const std::string& bytes);
+std::string fromBase64(const std::string& text);
+
 struct Schematic {
     SheetInfo sheet;
     FrameTemplate frame = builtinFrame("ctrlBOARD");
@@ -267,6 +304,8 @@ struct Schematic {
     // Drawings that are no part of the circuit: lines, frames and circles around blocks, tables.
     // In sheet coordinates; a circle has its middle in `a`.
     std::vector<SymbolGraphic> drawings;
+    std::vector<SchImage> images;
+    std::vector<SchTable> tables;
     // Pins that are left open on purpose: the check does not report them.
     std::vector<Point> noConnects;
 
@@ -280,7 +319,7 @@ struct Schematic {
     std::map<std::string, std::string> busAliases;
 
     bool empty() const {
-        return symbols.empty() && wires.empty() && labels.empty() && texts.empty() && noConnects.empty() && boxes.empty() && drawings.empty();
+        return symbols.empty() && wires.empty() && labels.empty() && texts.empty() && noConnects.empty() && boxes.empty() && drawings.empty() && images.empty() && tables.empty();
     }
     // A sheet below this one by the indices of its boxes, level by level; nullptr when there is none.
     const Schematic* sheetAt(const std::vector<int>& path) const;

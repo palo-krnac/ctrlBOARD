@@ -1069,5 +1069,17 @@
  "To the right": "Праворуч",
  "What the signal does, shown by the ends of the flag: an input points at the wire, an output away from it.": "Що робить сигнал, показують кінці прапорця: вхід вказує на провідник, вихід — від нього.",
  "Add Pins for the Hierarchical Names Inside": "Додати виводи для ієрархічних назв усередині",
- "Every hierarchical net name inside has its pin already.": "Кожна ієрархічна назва кола всередині вже має свій вивід."
+ "Every hierarchical net name inside has its pin already.": "Кожна ієрархічна назва кола всередині вже має свій вивід.",
+ "Another File...": "Інший файл...",
+ "Height of the rows": "Висота рядків",
+ "Picture (PNG, JPEG; no part of the circuit)": "Зображення (PNG, JPEG; не частина схеми)",
+ "Picture": "Зображення",
+ "Picture: click where its lower left corner goes, then choose the file.": "Зображення: клацніть, де буде його лівий нижній кут, потім виберіть файл.",
+ "Pictures (*.png *.jpg *.jpeg)": "Зображення (*.png *.jpg *.jpeg)",
+ "Table (no part of the circuit)": "Таблиця (не частина схеми)",
+ "Table": "Таблиця",
+ "Table: click where its upper left corner goes.": "Таблиця: клацніть, де буде її лівий верхній кут.",
+ "The first row in bold": "Перший рядок жирним",
+ "This file is no PNG or JPEG picture.": "Цей файл не є зображенням PNG чи JPEG.",
+ "Widths of the columns (mm)": "Ширини стовпців (мм)"
 }
