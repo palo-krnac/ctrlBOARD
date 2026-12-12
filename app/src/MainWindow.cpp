@@ -27,6 +27,7 @@
 #include <QDialogButtonBox>
 #include <QDir>
 #include <functional>
+#include <set>
 
 #include <QDirIterator>
 #include <QScreen>
@@ -117,7 +118,8 @@ QDoubleSpinBox* lengthBox(double value, double low, double high, double step = 0
 MainWindow::MainWindow() {
     m_session.board.name = tr("Untitled").toStdString();
     m_session.board.setRectangularOutline(fromMm(100), fromMm(80));
-    m_session.board.schematic.sheet.paper = "A4";
+    m_session.board.schematic.sheet.paper = "A4";   // a new project: an A4 sheet with a title block as KiCad draws it
+    m_session.board.schematic.frame = core::builtinFrame("Standard");
     m_saved = io::writeBoard(m_session.board);
 
     m_view = new BoardView(m_session, this);
@@ -208,17 +210,15 @@ MainWindow::MainWindow() {
     connect(m_view, &BoardView::toolChanged, this, showTool);
     connect(m_schematic, &SchematicView::toolChanged, this, showTool);
     connect(m_tabs, &QTabWidget::currentChanged, this, showTool);
-    // The library editor has its own lists and tables: the panels of the board make room for it.
-    connect(m_tabs, &QTabWidget::currentChanged, this, [this] {
-        for (QDockWidget* panel : findChildren<QDockWidget*>()) {
-            panel->setVisible(m_tabs->currentWidget() != m_library);
-        }
-    });
+    // Each page shows its own menus, commands and panels; the library editor has its own lists and tables.
+    connect(m_tabs, &QTabWidget::currentChanged, this, [this] { showPageItems(); });
     // Another window of the program is worked in: the tools and the properties are those of its page.
     connect(qApp, &QGuiApplication::focusWindowChanged, this, [this, showTool] {
+        showPageItems();
         showTool();
         refreshProperties();
     });
+    showPageItems();
     showTool();
     connect(m_schematic, &SchematicView::hint, this, [this](const QString& text) { statusBar()->showMessage(text); });
     connect(m_schematic, &SchematicView::cursorMoved, this, [this](double x, double y) {
@@ -238,6 +238,7 @@ MainWindow::MainWindow() {
         }
     });
     connect(m_schematic, &SchematicView::symbolActivated, this, &MainWindow::editSymbol);
+    connect(m_schematic, &SchematicView::frameActivated, this, &MainWindow::editSheet);
     connect(m_schematic, &SchematicView::itemActivated, this, [this](SchematicView::Selection) { editProperties(); });
     connect(m_view, &BoardView::activeLayerChanged, this, [this] {
         if (!m_refreshing) {
@@ -449,6 +450,8 @@ void MainWindow::editLibraryFolders() {
 }
 
 void MainWindow::showSchematic() { showPage(m_schematicPage); }
+
+void MainWindow::showBoard() { showPage(m_boardPage); }
 
 void MainWindow::showLibrary(const QString& name) {
     showPage(m_library);
@@ -1654,6 +1657,67 @@ void MainWindow::buildActions() {
     QMenu* help = menuBar()->addMenu(tr("Help"));
     add(help, nullptr, "info", QT_TR_NOOP("About ctrlBOARD"), {}, [this] { about(); });
 
+    // The schematic has a menu of its own, as the board has; the commands both pages share are in both.
+    QMenu* schematicMenu = new QMenu(tr("Schematic"), this);
+    menuBar()->insertMenu(view->menuAction(), schematicMenu);
+    const auto command = [this](const char* name) { return findChild<QAction*>(QStringLiteral("cmd:") + QString::fromUtf8(name)); };
+    for (const char* name : {"Update from Schematic", "Update the Schematic from the Board"}) schematicMenu->addAction(command(name));
+    schematicMenu->addSeparator();
+    add(schematicMenu, nullptr, "sch-frame", QT_TR_NOOP("Sheet and Frame..."), {}, [this] { editSheet(); });
+    for (const char* name : {"Place Part...", "Number New Parts", "Number All Parts Again", "Bus Aliases..."}) schematicMenu->addAction(command(name));
+    schematicMenu->addSeparator();
+    schematicMenu->addAction(command("Check Rules"));
+
+    // Which page each command belongs to; one not named here is for every page.
+    const int B = OnBoard, S = OnSchematic, both = OnBoard | OnSchematic;
+    const auto only = [this](QAction* action, int pages) {
+        if (action) m_pageActions.push_back({action, pages});
+    };
+    // The menus of a page: everything in them is of that page, but for what the two pages share.
+    const std::set<QString> shared = {"Update from Schematic", "Update the Schematic from the Board", "Place Part...", "Number New Parts",
+                                      "Number All Parts Again", "Bus Aliases...", "Check Rules"};
+    for (QMenu* menu : {board, solid}) {
+        for (QAction* action : menu->actions()) {
+            if (action->isSeparator()) continue;
+            const QString name = action->objectName().mid(4);
+            if (!action->objectName().startsWith(QStringLiteral("cmd:")) || !shared.count(name)) only(action, B);
+        }
+    }
+    only(board->menuAction(), B);
+    only(solid->menuAction(), B);
+    only(schematicMenu->menuAction(), S);
+    for (const char* name : {"Update from Schematic", "Update the Schematic from the Board", "Place Part...", "Number New Parts",
+                             "Number All Parts Again", "Check Rules"}) {
+        only(command(name), both);
+    }
+    only(command("Bus Aliases..."), S);
+    only(command("Sheet and Frame..."), S);
+    // File: what is made for the maker of the board, or from the schematic.
+    for (const char* name : {"Fabrication Files...", "Export STEP...", "Export for an External Router (DSN)...", "Export DXF...", "Gerber Viewer...",
+                             "Make a Panel...", "Import Tracks of an External Router (SES)...", "Import Outline from DXF..."}) {
+        only(command(name), B);
+    }
+    only(command("Export PDF..."), both);
+    only(command("Export SPICE Netlist..."), S);
+    only(command("Print the Schematic..."), S);
+    only(exportMenu->menuAction(), both);
+    only(fromRouter->menuAction(), B);
+    only(fromDxf->menuAction(), B);
+    // Edit: the selection of a drawing; arranging parts is for the board.
+    for (const char* name : {"Find...", "Properties...", "Rotate", "Flip / Mirror", "Delete"}) only(command(name), both);
+    for (const char* name : {"Lock / Unlock", "Group", "Ungroup", "Create Array..."}) only(command(name), B);
+    for (QAction* action : edit->actions()) {
+        if (action->menu()) only(action, B);   // Align, Distribute
+    }
+    // Tools.
+    only(tools->menuAction(), both);
+    only(m_selectTool, both);
+    only(m_routeTool, both);
+    only(m_labelTool, S);
+    only(command("Route Around Obstacles"), B);
+    // View: the 3D picture is of the board.
+    for (const char* name : {"3D", "2D", "3D in Its Own Window"}) only(command(name), B);
+
     applySettings();
 
     // The tools of the board down its left side: the same actions as in the menus.
@@ -1690,7 +1754,7 @@ void MainWindow::buildPanels() {
     m_sheets->setObjectName(QStringLiteral("sheetTree"));
     m_sheets->setHeaderHidden(true);
     m_sheets->setMinimumSize(120, 40);
-    dock(tr("Sheets"), m_sheets, Qt::LeftDockWidgetArea);
+    m_pagePanels.push_back({dock(tr("Sheets"), m_sheets, Qt::LeftDockWidgetArea), OnSchematic});
     connect(m_sheets, &QTreeWidget::itemClicked, this, [this](QTreeWidgetItem* item) {
         std::vector<int> path;
         for (const QVariant& step : item->data(0, Qt::UserRole).toList()) {
@@ -1709,7 +1773,7 @@ void MainWindow::buildPanels() {
     m_layers->header()->setSectionResizeMode(0, QHeaderView::ResizeToContents);
     m_layers->header()->setSectionResizeMode(1, QHeaderView::Stretch);
     m_layers->setMinimumSize(120, 40);   // every panel can be made as small or as large as the others leave room for
-    dock(tr("Layers"), m_layers, Qt::RightDockWidgetArea);
+    m_pagePanels.push_back({dock(tr("Layers"), m_layers, Qt::RightDockWidgetArea), OnBoard});
     connect(m_layers, &QTreeWidget::itemClicked, this, [this](QTreeWidgetItem* item, int column) {
         if (column == 0) {
             // The copper layers come first, the drawing layers of the footprints after them.
@@ -1742,7 +1806,7 @@ void MainWindow::buildPanels() {
     m_nets->setColumnWidth(1, 48);
     m_nets->setColumnWidth(2, 64);
     m_nets->setMinimumSize(120, 40);
-    dock(tr("Nets"), m_nets, Qt::LeftDockWidgetArea);
+    m_pagePanels.push_back({dock(tr("Nets"), m_nets, Qt::LeftDockWidgetArea), OnBoard});
     connect(m_nets, &QTreeWidget::currentItemChanged, this, [this](QTreeWidgetItem* item) {
         if (!m_refreshing) {
             m_view->setHighlightedNet(item ? item->data(0, Qt::UserRole).toInt() : 0);
@@ -1784,10 +1848,13 @@ void MainWindow::buildPanels() {
     form->addRow(tr("Z"), m_z);
     form->addRow(tr("Rotation"), m_rotation);
     form->addRow(tr("3D model"), m_model);
-    auto* modelButtons = new QHBoxLayout;
+    m_modelButtonsRow = new QWidget(properties);
+    auto* modelButtons = new QHBoxLayout(m_modelButtonsRow);
+    modelButtons->setContentsMargins(0, 0, 0, 0);
     modelButtons->addWidget(m_modelPick);
     modelButtons->addWidget(m_modelDrop);
-    form->addRow(modelButtons);
+    form->addRow(m_modelButtonsRow);
+    m_propertyForm = form;
     connect(m_modelPick, &QPushButton::clicked, this, &MainWindow::pickModel);
     connect(m_modelDrop, &QPushButton::clicked, this, [this] {
         const BoardView::Selection selection = m_view->selection();
@@ -1808,7 +1875,7 @@ void MainWindow::buildPanels() {
     propertiesScroll->setWidgetResizable(true);
     propertiesScroll->setFrameShape(QFrame::NoFrame);
     propertiesScroll->setMinimumSize(120, 40);
-    dock(tr("Properties"), propertiesScroll, Qt::RightDockWidgetArea);
+    m_pagePanels.push_back({dock(tr("Properties"), propertiesScroll, Qt::RightDockWidgetArea), OnBoard | OnSchematic});
     connect(m_value, &QLineEdit::editingFinished, this, &MainWindow::applyProperties);
     connect(m_fields, &QTableWidget::itemChanged, this, [this] {
         if (!m_refreshing) {
@@ -1824,7 +1891,7 @@ void MainWindow::buildPanels() {
     m_problems = new QListWidget(this);
     m_problems->setWordWrap(true);
     m_problems->setMinimumSize(120, 40);
-    dock(tr("Problems"), m_problems, Qt::RightDockWidgetArea);
+    m_pagePanels.push_back({dock(tr("Problems"), m_problems, Qt::RightDockWidgetArea), OnBoard | OnSchematic});
     // A finding of the rule check that was looked at and is in order can be left out from now on.
     m_problems->setContextMenuPolicy(Qt::CustomContextMenu);
     connect(m_problems, &QListWidget::customContextMenuRequested, this, [this](const QPoint& where) {
@@ -1984,7 +2051,12 @@ void MainWindow::refreshNets() {
 
 void MainWindow::refreshProperties() {
     const core::Board& board = m_session.board;
-    if (onSchematic()) {
+    // What only a part on the board has: its height, its 3D model, its side. A symbol has none of these.
+    const bool schematicShown = onSchematic();
+    if (m_propertyForm) {
+        for (QWidget* field : std::initializer_list<QWidget*>{m_z, m_model, m_modelButtonsRow, m_side}) m_propertyForm->setRowVisible(field, !schematicShown);
+    }
+    if (schematicShown) {
         // The part selected in the schematic: what it is, its value and its fields.
         const SchematicView::Selection picked = m_schematic->selection();
         const bool symbol = picked.kind == SchematicView::Selection::Kind::Symbol &&
@@ -2250,6 +2322,7 @@ void MainWindow::newBoard() {
     board.copperLayers = layers->value();
     board.setRectangularOutline(fromMm(width->value()), fromMm(height->value()));
     board.schematic.sheet.paper = "A4";   // a new schematic starts on an A4 sheet; Sheet and Frame changes it
+    board.schematic.frame = core::builtinFrame("Standard");
     m_session.board = board;
     m_session.undoStack.clear();
     m_session.redoStack.clear();
@@ -2328,6 +2401,7 @@ void MainWindow::restoreWindow() {
     // The panels as they were left. The first time (and once after the panels became freely sizable): the
     // layers tall enough to show all of them, the findings low, the properties what is left.
     m_panelsRestored = restoreState(settings.value(QStringLiteral("window/state3")).toByteArray(), 3);
+    showPageItems();   // the panels put back are those of the page shown
 }
 
 void MainWindow::defaultPanelSizes() {
@@ -2335,7 +2409,7 @@ void MainWindow::defaultPanelSizes() {
     QList<int> rightHeights, leftHeights;
     const int room = std::max(400, height() - 140);
     for (QDockWidget* panel : findChildren<QDockWidget*>()) {
-        if (panel->isFloating()) continue;
+        if (panel->isFloating() || panel->isHidden()) continue;   // the panels of another page
         if (dockWidgetArea(panel) == Qt::RightDockWidgetArea) {
             const bool layers = panel->widget() == m_layers, problems = panel->widget() == m_problems;
             const int rows = m_layers->topLevelItemCount();
@@ -3536,6 +3610,26 @@ bool MainWindow::eventFilter(QObject* watched, QEvent* event) {
 
 bool MainWindow::onSchematic() const { return pageActive(m_schematicPage); }
 
+int MainWindow::pageOfActions() const {
+    if (in3dWindow()) return OnBoard;
+    // A page in a window of its own that is being worked in.
+    if (m_schematicPage->isWindow() && m_schematicPage->isActiveWindow()) return OnSchematic;
+    if (m_boardPage->isWindow() && m_boardPage->isActiveWindow()) return OnBoard;
+    if (m_library->isWindow() && m_library->isActiveWindow()) return OnLibrary;
+    return pageOfPanels();
+}
+
+int MainWindow::pageOfPanels() const {
+    const QWidget* shown = m_tabs->currentWidget();
+    return shown == m_schematicPage ? OnSchematic : shown == m_library ? OnLibrary : shown == m_boardPage ? OnBoard : OnAll;
+}
+
+void MainWindow::showPageItems() {
+    const int commands = pageOfActions(), panels = pageOfPanels();
+    for (const auto& [action, pages] : m_pageActions) action->setVisible((pages & commands) != 0);
+    for (const auto& [panel, pages] : m_pagePanels) panel->setVisible((pages & panels) != 0);
+}
+
 // The buttons down the left side of the schematic: one for each thing that
 // can be put on the sheet, then what is done with the selection.
 void MainWindow::buildSchematicTools(QToolBar* bar) {
@@ -3611,11 +3705,31 @@ void MainWindow::editSheet() {
     }
     const core::SheetInfo sheet = editor.sheet();
     const core::FrameTemplate frame = editor.frame();
+    if (editor.forAllSheets()) {
+        // Every sheet of the schematic gets this paper, frame and title block; each keeps its own title.
+        m_session.checkpoint();
+        const std::function<void(core::Schematic&)> each = [&](core::Schematic& one) {
+            core::SheetInfo next = sheet;
+            next.title = &one == &schematic ? sheet.title : one.sheet.title;
+            next.origin = one.sheet.origin;
+            const bool resized = next.paper != one.sheet.paper || next.landscape != one.sheet.landscape || next.userWidth != one.sheet.userWidth ||
+                                 next.userHeight != one.sheet.userHeight;
+            one.sheet = next;
+            one.frame = frame;
+            if (resized) io::centreSheet(one);
+            for (core::Schematic& child : one.children) each(child);
+        };
+        each(m_session.board.schematic);
+        m_session.notify();
+        m_schematic->fit();
+        return;
+    }
     if (sheet == schematic.sheet && frame == schematic.frame) {
         return;
     }
     m_session.checkpoint();
-    const bool moved = sheet.paper != schematic.sheet.paper || sheet.landscape != schematic.sheet.landscape;
+    const bool moved = sheet.paper != schematic.sheet.paper || sheet.landscape != schematic.sheet.landscape ||
+                       sheet.userWidth != schematic.sheet.userWidth || sheet.userHeight != schematic.sheet.userHeight;
     schematic.sheet = sheet;
     schematic.frame = frame;
     if (moved) {

@@ -355,6 +355,33 @@ TEST_CASE("Texts are drawn with strokes of a pen") {
     REQUIRE(io::fabricationFiles(board, "t").count("t-B_SilkS.gbr") == 1);
 }
 
+TEST_CASE("The title block of a KiCad schematic comes over with its comments and a paper of its own size") {
+    namespace fs = std::filesystem;
+    const fs::path folder = fs::temp_directory_path() / "ctrlboard-kicad-titleblock";
+    fs::remove_all(folder);
+    fs::create_directories(folder);
+    std::ofstream(folder / "t.kicad_sch") << R"((kicad_sch (version 20231120) (generator "eeschema") (uuid "root")
+      (paper "User" 500 300)
+      (title_block (title "Board") (date "2026-12-12") (rev "2") (company "inovaea")
+        (comment 1 "Checked") (comment 4 "Fourth") (comment 9 "Last"))
+      (lib_symbols))
+    )";
+    const ctrlboard::core::Schematic schematic = ctrlboard::io::importKicadSchematic((folder / "t.kicad_sch").string());
+    CHECK(schematic.sheet.title == "Board");
+    CHECK(schematic.sheet.company == "inovaea");
+    CHECK(schematic.sheet.comments[0] == "Checked");
+    CHECK(schematic.sheet.comments[3] == "Fourth");
+    CHECK(schematic.sheet.comments[8] == "Last");
+    CHECK(schematic.sheet.comments[1].empty());
+    CHECK(schematic.sheet.paper == "User");
+    CHECK(ctrlboard::core::sheetSize(schematic.sheet) == std::pair<double, double>{500, 300});
+    std::ofstream(folder / "t.kicad_sch") << R"((kicad_sch (version 20231120) (generator "eeschema") (uuid "root") (paper "USLetter" portrait) (lib_symbols)))";
+    const ctrlboard::core::Schematic letter = ctrlboard::io::importKicadSchematic((folder / "t.kicad_sch").string());
+    CHECK(letter.sheet.paper == "Letter");
+    CHECK(!letter.sheet.landscape);
+    fs::remove_all(folder);
+}
+
 TEST_CASE("A whole KiCad project comes over: the schematic with its sheets and the board") {
     namespace fs = std::filesystem;
     const fs::path folder = fs::temp_directory_path() / "ctrlboard-kicad-project";
