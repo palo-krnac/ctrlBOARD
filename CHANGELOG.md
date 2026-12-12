@@ -4,6 +4,13 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ## Nevydané
 
+### Simulácia SPICE cez ngspice (S-17, prvá časť)
+
+- Schéma → **Simulovať...**: pracovný bod (tabuľka napätí a prúdov), DC rozmietanie zdroja, AC (frekvenčná charakteristika – zisk v dB alebo fáza, frekvencia v logaritmickej mierke) a prechodový dej v čase. Čísla sa píšu ako v SPICE (1u, 10k, 2.2meg).
+- Siete na sledovanie sa zaškrtnú v zozname, ďalšie sondy sa dopíšu (i(V1), v(A,B)). Myš nad grafom ukáže hodnoty všetkých priebehov; výsledok sa dá uložiť ako CSV.
+- Spúšťa sa nainštalovaný ngspice (nájde sa na PATH alebo v bežnom mieste na Windows, cesta sa dá zadať); chyby ngspice okno vypíše.
+- MCP `sch_simulate` (op/dc/ac/tran, sondy, zriedenie na `max_points`).
+
 ### Posun názvu a čísla jedného vývodu (S-02)
 
 - V editore knižnice má tabuľka vývodov značky stĺpce **Posun názvu** a **Posun čísla** (x y v jednotkách okna): názov alebo číslo jedného vývodu sa posunie zo spoločného miesta – napr. názov, ktorý zasahuje do kresby. Posun sa otáča a zrkadlí so súčiastkou, kreslí sa v schéme, v PDF aj v editore a ukladá sa do súboru.

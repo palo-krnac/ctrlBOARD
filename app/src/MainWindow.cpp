@@ -1,6 +1,7 @@
 #include "MainWindow.h"
 #include "LengthBox.h"
 #include "GerberViewer.h"
+#include "SimulationWindow.h"
 #include "LibraryPacks.h"
 
 #include "ctrlboard/core/Arrange.h"
@@ -1682,6 +1683,14 @@ void MainWindow::buildActions() {
     for (const char* name : {"Place Part...", "Number New Parts", "Number All Parts Again", "Bus Aliases..."}) schematicMenu->addAction(command(name));
     schematicMenu->addSeparator();
     schematicMenu->addAction(command("Check Rules"));
+    add(schematicMenu, nullptr, "", QT_TR_NOOP("Simulate..."), {}, [this] {
+        // One window, kept open beside the drawing; it takes the nets anew when shown again.
+        auto* window = findChild<SimulationWindow*>(QStringLiteral("simulation"));
+        if (!window) window = new SimulationWindow(m_session, this);
+        window->refreshNets();
+        window->show();
+        window->raise();
+    });
 
     // Which page each command belongs to; one not named here is for every page.
     const int B = OnBoard, S = OnSchematic, both = OnBoard | OnSchematic;
@@ -1707,6 +1716,7 @@ void MainWindow::buildActions() {
     }
     only(command("Bus Aliases..."), S);
     only(command("Sheet and Frame..."), S);
+    only(command("Simulate..."), S);
     // File: what is made for the maker of the board, or from the schematic.
     for (const char* name : {"Fabrication Files...", "Export STEP...", "Export for an External Router (DSN)...", "Export DXF...", "Gerber Viewer...",
                              "Make a Panel...", "Import Tracks of an External Router (SES)...", "Import Outline from DXF..."}) {

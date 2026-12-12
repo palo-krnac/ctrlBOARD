@@ -18,6 +18,7 @@
 #include <QSpinBox>
 #include <QMouseEvent>
 #include "SettingsDialog.h"
+#include "SimulationWindow.h"
 #include <QMenu>
 #include <QDialog>
 #include <QCheckBox>
@@ -2047,6 +2048,75 @@ private slots:
         QVERIFY(editor.removeOwn("MY_SOIC-8"));
         QVERIFY(!session.library.count("MY_SOIC-8"));
         qunsetenv("CTRLBOARD_USER_LIBRARY");
+    }
+
+    void theSchematicIsSimulatedAndItsCurvesShown() {
+        // An RC low pass fed by a step: V1 between IN and ground, R1 from IN to OUT, C1 from OUT to ground.
+        ctrlboard::mcp::Session session;
+        Schematic& schematic = session.board.schematic;
+        const auto put = [&](const char* symbol, const char* reference, double x, const char* value) {
+            SchSymbol part = makeSchSymbol(schematic, builtinSymbols().at(symbol));
+            part.reference = reference;
+            part.value = value;
+            part.position = {fromMm(x), 0};
+            schematic.symbols.push_back(part);
+            return pinPosition(part, part.symbol.pins[0]);
+        };
+        put("R", "V1", 0, "");
+        schematic.symbols[0].fields["spice_model"] = "DC 0 AC 1 PULSE(0 5 0 1n 1n 1 2)";
+        put("R", "R1", 10.16, "1k");
+        put("C", "C1", 20.32, "100n");
+        const auto pins = [&](int i) {
+            const SchSymbol& part = schematic.symbols[static_cast<std::size_t>(i)];
+            return std::pair{pinPosition(part, part.symbol.pins[0]), pinPosition(part, part.symbol.pins[1])};
+        };
+        schematic.labels = {{"IN", pins(0).first}, {"IN", pins(1).first}, {"OUT", pins(1).second}, {"OUT", pins(2).first},
+                            {"GND", pins(0).second}, {"GND", pins(2).second}};
+        SimulationWindow window(session);
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        auto* nets = window.findChild<QListWidget*>("nets");
+        QCOMPARE(nets->count(), 2);   // IN and OUT; ground is no probe
+        QCOMPARE(window.findChild<QComboBox*>("source")->count(), 1);
+        // What makes no sense is said before ngspice is asked.
+        auto* kind = window.findChild<QComboBox*>("analysis");
+        kind->setCurrentIndex(kind->findData(static_cast<int>(ctrlboard::io::SimAnalysis::Kind::Tran)));
+        window.findChild<QLineEdit*>("tranStop")->setText("0");
+        QVERIFY(!window.run());
+        QVERIFY(!window.findChild<QLabel*>("status")->text().isEmpty());
+        window.findChild<QLineEdit*>("tranStep")->setText("2u");
+        window.findChild<QLineEdit*>("tranStop")->setText("1m");
+        const ctrlboard::io::SimAnalysis set = window.analysis();
+        QCOMPARE(set.step, 2e-6);
+        QCOMPARE(set.stop, 1e-3);
+        for (int i = 0; i < nets->count(); ++i) nets->item(i)->setCheckState(Qt::Checked);
+        window.findChild<QLineEdit*>("moreProbes")->setText("i(V1)");
+        QCOMPARE(window.probes().size(), std::size_t{3});
+        if (ctrlboard::io::findNgspice().empty()) QSKIP("ngspice is not installed here");
+        QVERIFY2(window.run(), qPrintable(window.findChild<QLabel*>("status")->text()));
+        // After five time constants (0.5 ms) OUT is nearly at 5 V.
+        const auto curves = window.findChild<SimulationPlot*>()->curves();
+        QCOMPARE(curves.size(), std::size_t{3});
+        QVERIFY(std::abs(curves[1].second.back() - 5.0) < 0.05);
+        // AC: -3 dB near 1.59 kHz (the next point of 20 a decade lies a little above it).
+        kind->setCurrentIndex(kind->findData(static_cast<int>(ctrlboard::io::SimAnalysis::Kind::Ac)));
+        window.findChild<QLineEdit*>("moreProbes")->clear();
+        QVERIFY(window.run());
+        QVERIFY(window.findChild<QCheckBox*>("phase")->isVisibleTo(&window));
+        const auto gain = window.findChild<SimulationPlot*>()->curves()[1];
+        double atCorner = 0;
+        for (std::size_t i = 0; i < gain.first.size(); ++i) {
+            if (gain.first[i] >= 1591) { atCorner = gain.second[i]; break; }
+        }
+        QVERIFY2(std::abs(atCorner + 3) < 1.0, qPrintable(QString::number(atCorner) + " " + QString::number(gain.first.size()) + " " + QString::number(gain.first.empty() ? 0 : gain.first.back())));
+        if (qEnvironmentVariableIsSet("CTRLBOARD_SAVE_PICTURES")) {
+            QTest::qWait(50);
+            window.grab().save(qEnvironmentVariable("CTRLBOARD_SAVE_PICTURES") + QStringLiteral("/simulation-ac.png"));
+        }
+        // The operating point as a table.
+        kind->setCurrentIndex(kind->findData(static_cast<int>(ctrlboard::io::SimAnalysis::Kind::Op)));
+        QVERIFY(window.run());
+        QVERIFY(window.findChild<QTableWidget*>("values")->rowCount() >= 2);
     }
 
     void picturesAndTablesArePutOnTheSheetMovedEditedAndRemoved() {
