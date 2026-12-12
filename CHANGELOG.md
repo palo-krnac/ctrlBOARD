@@ -6,8 +6,9 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ### Ostrejšie rohy
 
-- Zaoblenie rámikov, polí, tlačidiel, ponúk, skupín a posuvníkov je na minimum (2 body namiesto 4–6), štítky
-  v pohľade dosky 1 bod.
+- Rámiky, polia, tlačidlá, ponuky, skupiny, posuvníky aj štítky v pohľade dosky majú úplne ostré rohy (bez
+  zaoblenia, predtým 4–6 bodov).
+
 ### Každá stránka má svoje ponuky a panely; list a rámik ako v KiCade
 
 - **Ponuky a panely podľa stránky**, ako v KiCade:
