@@ -2372,7 +2372,9 @@ void PartCanvas::paintEvent(QPaintEvent*) {
     painter.drawLine(origin + QPointF(0, -10), origin + QPointF(0, 10));
 
     if (m_symbolMode) {
-        painter.setPen(QPen(Appearance::colour(style.symbol), 2));
+        // Lines as thick as the schematic draws them, at this zoom; never thinner than a pixel.
+        const double outline = std::max(1.0, style.symbolWidth * m_scale);
+        painter.setPen(QPen(Appearance::colour(style.symbol), outline, Qt::SolidLine, Qt::SquareCap, Qt::MiterJoin));
         for (const SymbolGraphic& graphic : m_symbol.graphics) {
             if (!shown(graphic.unit)) continue;
             const QPointF a = toScreen(graphic.a), b = toScreen(graphic.b);
@@ -2414,9 +2416,10 @@ void PartCanvas::paintEvent(QPaintEvent*) {
             if (pin.hidden) {
                 colour.setAlpha(110);
             }
-            painter.setPen(QPen(colour, selected ? 3 : 2));
+            painter.setPen(QPen(colour, selected ? outline + 1.5 : outline, Qt::SolidLine, Qt::FlatCap));
             painter.drawLine(from, to);
-            painter.setPen(Appearance::colour(style.text));
+            const QColor numberColour = Appearance::colour(style.pinNumber);
+            const QColor nameColour = Appearance::colour(ctrlboard::io::DrawingStyle::orElse(style.pinName, style.text));
             // The number sits on the pin line, the name inside the body; on a pin that stands both are written upwards.
             const QString number = QString::fromStdString(pin.number), name = QString::fromStdString(pin.name);
             const QPointF middle = (from + to) / 2;
@@ -2426,16 +2429,20 @@ void PartCanvas::paintEvent(QPaintEvent*) {
                 painter.save();
                 painter.translate(middle.x() - 3, middle.y());
                 painter.rotate(-90);
+                painter.setPen(numberColour);
                 painter.drawText(QRectF(-100, -16, 200, 14), Qt::AlignCenter, number);
                 painter.restore();
                 painter.save();
                 painter.translate(to.x() + 4, to.y() + (down ? 6 : -6));
                 painter.rotate(-90);
+                painter.setPen(nameColour);
                 painter.drawText(QRectF(down ? -300 : 0, -14, 300, 14), (down ? Qt::AlignRight : Qt::AlignLeft) | Qt::AlignVCenter, name);
                 painter.restore();
             } else {
                 const bool right = to.x() > from.x();     // the body is to the right of the joint
+                painter.setPen(numberColour);
                 painter.drawText(QRectF(middle.x() - 100, middle.y() - 18, 200, 16), Qt::AlignCenter, number);
+                painter.setPen(nameColour);
                 painter.drawText(QRectF(right ? to.x() + 6 : to.x() - 306, to.y() - 8, 300, 16), (right ? Qt::AlignLeft : Qt::AlignRight) | Qt::AlignVCenter, name);
             }
         }
