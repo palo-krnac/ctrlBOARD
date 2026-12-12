@@ -1047,5 +1047,10 @@
  "Import...": "Імпортувати...",
  "Import a Profile": "Імпортувати профіль",
  "This is not a profile of ctrlBOARD.": "Це не профіль ctrlBOARD.",
- "Kept in %1": "Збережено в %1"
+ "Kept in %1": "Збережено в %1",
+ "A click on the frame or the title block: the sheet, its paper and the title block.": "Клацання на рамці або штампі: аркуш, його папір і штамп.",
+ "Comment %1": "Коментар %1",
+ "Sheet and Frame...": "Аркуш і рамка...",
+ "Use the title block and the paper for all sheets": "Використати штамп і папір для всіх аркушів",
+ "User size": "Власний розмір"
 }

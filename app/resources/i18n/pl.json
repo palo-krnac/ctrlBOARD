@@ -1047,5 +1047,10 @@
  "Import...": "Importuj...",
  "Import a Profile": "Importuj profil",
  "This is not a profile of ctrlBOARD.": "To nie jest profil ctrlBOARD.",
- "Kept in %1": "Zapisane w %1"
+ "Kept in %1": "Zapisane w %1",
+ "A click on the frame or the title block: the sheet, its paper and the title block.": "Kliknięcie ramki lub tabliczki: arkusz, jego papier i tabliczka.",
+ "Comment %1": "Komentarz %1",
+ "Sheet and Frame...": "Arkusz i ramka...",
+ "Use the title block and the paper for all sheets": "Użyj tabliczki i papieru dla wszystkich arkuszy",
+ "User size": "Własny rozmiar"
 }

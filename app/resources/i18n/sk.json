@@ -1116,5 +1116,10 @@
  "Import...": "Importovať...",
  "Import a Profile": "Importovať profil",
  "This is not a profile of ctrlBOARD.": "Toto nie je profil ctrlBOARD.",
- "Kept in %1": "Uložené v %1"
+ "Kept in %1": "Uložené v %1",
+ "A click on the frame or the title block: the sheet, its paper and the title block.": "Klik na rámik alebo rohovú pečiatku: list, jeho papier a pečiatka.",
+ "Comment %1": "Poznámka %1",
+ "Sheet and Frame...": "List a rámik...",
+ "Use the title block and the paper for all sheets": "Použiť pečiatku a papier pre všetky listy",
+ "User size": "Vlastný rozmer"
 }
