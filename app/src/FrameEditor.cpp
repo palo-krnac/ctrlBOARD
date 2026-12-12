@@ -158,18 +158,55 @@ FrameEditor::FrameEditor(const SheetInfo& sheet, const FrameTemplate& frame, con
     connect(today, &QPushButton::clicked, this, [this] { m_date->setText(QDate::currentDate().toString(Qt::ISODate)); });
     m_author = line(tr("Author"), sheet.author, "author");
     m_company = line(tr("Company"), sheet.company, "company");
+    for (int i = 0; i < 9; ++i) {
+        const std::string name = "comment" + std::to_string(i + 1);
+        m_comments[i] = line(tr("Comment %1").arg(i + 1), sheet.comments[static_cast<std::size_t>(i)], name.c_str());
+    }
     m_paper = new QComboBox(sheetBox);
+    m_paper->setObjectName(QStringLiteral("paper"));
     m_paper->addItem(tr("By the drawing"), QStringLiteral("auto"));
     for (const PaperSize& size : paperSizes()) {
         m_paper->addItem(QStringLiteral("%1  (%2 × %3 mm)").arg(QString::fromStdString(size.name)).arg(size.width).arg(size.height),
                          QString::fromStdString(size.name));
     }
+    m_paper->addItem(tr("User size"), QStringLiteral("User"));
     m_paper->setCurrentIndex(std::max(0, m_paper->findData(QString::fromStdString(sheet.paper))));
     m_orientation = new QComboBox(sheetBox);
+    m_orientation->setObjectName(QStringLiteral("orientation"));
     m_orientation->addItems({tr("Landscape"), tr("Portrait")});
     m_orientation->setCurrentIndex(sheet.landscape ? 0 : 1);
+    // A paper of one's own size, as KiCad's "User".
+    const auto sizeBox = [&](double value, const char* name) {
+        auto* box = new QDoubleSpinBox(sheetBox);
+        box->setObjectName(QString::fromLatin1(name));
+        box->setRange(50, 5000);
+        box->setDecimals(1);
+        box->setSuffix(QStringLiteral(" mm"));
+        box->setValue(value > 0 ? value : 297);
+        connect(box, &QDoubleSpinBox::valueChanged, this, [this] { refresh(); });
+        return box;
+    };
+    m_userWidth = sizeBox(sheet.userWidth > 0 ? sheet.userWidth : 297, "userWidth");
+    m_userHeight = sizeBox(sheet.userHeight > 0 ? sheet.userHeight : 210, "userHeight");
+    auto* userRow = new QWidget(sheetBox);
+    auto* userLayout = new QHBoxLayout(userRow);
+    userLayout->setContentsMargins(0, 0, 0, 0);
+    userLayout->addWidget(m_userWidth);
+    userLayout->addWidget(new QLabel(QStringLiteral("×"), userRow));
+    userLayout->addWidget(m_userHeight);
+    const auto userShown = [this] {
+        const bool user = m_paper->currentData().toString() == QStringLiteral("User");
+        m_userWidth->setEnabled(user);
+        m_userHeight->setEnabled(user);
+    };
+    userShown();
+    connect(m_paper, &QComboBox::currentIndexChanged, this, userShown);
     sheetForm->addRow(tr("Paper"), m_paper);
+    sheetForm->addRow(tr("User size"), userRow);
     sheetForm->addRow(tr("Orientation"), m_orientation);
+    m_allSheets = new QCheckBox(tr("Use the title block and the paper for all sheets"), sheetBox);
+    m_allSheets->setObjectName(QStringLiteral("allSheets"));
+    sheetForm->addRow(m_allSheets);
     left->addWidget(sheetBox);
 
     // The frame: one that comes with the program, or one of the user's.
@@ -320,6 +357,8 @@ FrameEditor::FrameEditor(const SheetInfo& sheet, const FrameTemplate& frame, con
 
 QLineEdit* FrameEditor::field(const QString& name) const { return findChild<QLineEdit*>(name); }
 
+bool FrameEditor::forAllSheets() const { return m_allSheets && m_allSheets->isChecked(); }
+
 void FrameEditor::listFrames(const QString& choose) {
     m_frames->clear();
     for (const FrameTemplate& builtin : builtinFrames()) {
@@ -391,7 +430,12 @@ SheetInfo FrameEditor::sheet() const {
     sheet.date = m_date->text().trimmed().toStdString();
     sheet.author = m_author->text().trimmed().toStdString();
     sheet.company = m_company->text().trimmed().toStdString();
+    for (int i = 0; i < 9; ++i) sheet.comments[static_cast<std::size_t>(i)] = m_comments[i]->text().trimmed().toStdString();
     sheet.paper = m_paper->currentData().toString().toStdString();
+    if (sheet.paper == "User") {
+        sheet.userWidth = m_userWidth->value();
+        sheet.userHeight = m_userHeight->value();
+    }
     sheet.landscape = m_orientation->currentIndex() == 0;
     sheet.origin = m_origin;
     return sheet;

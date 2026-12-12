@@ -4,6 +4,25 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ## Nevydané
 
+### Každá stránka má svoje ponuky a panely; list a rámik ako v KiCade
+
+- **Ponuky a panely podľa stránky**, ako v KiCade:
+  - **Doska:** ponuky Doska a 3D; panely Siete, Vrstvy, Vlastnosti, Problémy.
+  - **Schéma:** nová ponuka **Schéma** (aktualizácia dosky zo schémy a naopak, List a rámik, vloženie súčiastky,
+    číslovanie, aliasy zberníc, kontrola); panely Listy, Vlastnosti, Problémy. Ponuky Doska a 3D, vrstvy a siete
+    dosky ani výrobné exporty sa tu neukazujú; vo Vlastnostiach symbolu nie je 3D model ani strana dosky.
+  - **Knižnica:** len Súbor, Úpravy, Zobraziť a Pomoc, bez panelov.
+  - Príkazy, ktoré na stránke nie sú, nereagujú ani na klávesy, takže L je na schéme názov siete a na doske zámok.
+- **Klik na rámik alebo rohovú pečiatku schémy** otvorí List a rámik (ťah myšou odtiaľ ďalej vyberá ako inde).
+  Nad rámikom je kurzor ruka a v stavovom riadku nápoveda.
+- **List a rámik má polia KiCadu:** názov, číslo, revízia, dátum, autor, firma, **poznámky 1–9**, papier
+  (A5–A0, Letter, Legal, Tabloid, **ANSI A–E**, **vlastný rozmer**), orientácia a voľba **„pre všetky listy“**
+  (pečiatka a papier na každý list, každý si nechá svoj názov). V textoch rámika platia aj mená KiCadu
+  (`${COMMENT1}`…`${COMMENT9}`, `${REVISION}`, `${ISSUE_DATE}`, `${FILENAME}`, `${#}`, `${##}`).
+- **Nový projekt začína na A4 s rámikom „Standard“** – rohová pečiatka ako v KiCade (štyri poznámky, firma,
+  názov, rozmer, dátum, revízia, súbor, list).
+- Import z KiCadu prenesie poznámky pečiatky, vlastný rozmer papiera a papiere USLetter, USLegal, USLedger.
+  MCP `sch_sheet` vie poznámky, nové papiere a vlastný rozmer.
 ### Cesty medzi súčiastkami bez schémy
 
 - **Cesta sa dá ťahať aj z vývodu, ktorý nemá sieť** (súčiastky položené priamo na dosku, bez schémy), ako v KiCade.
