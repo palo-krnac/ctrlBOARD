@@ -4,6 +4,11 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ## Nevydané
 
+### Ostrejšie rohy
+
+- Zaoblenie rámikov, polí, tlačidiel, ponúk, skupín a posuvníkov je na minimum (2 body namiesto 4–6), štítky
+  v pohľade dosky 1 bod.
+
 ### Knižnica: umiestnenie 3D modelu ako v KiCade
 
 - V editore knižnice pribudlo **Umiestnenie modelu**: posun (mm), natočenie (°) a mierka, každé v osiach X, Y, Z –

@@ -2273,7 +2273,7 @@ void BoardView::paint3d() {
         const QColor colour = selected ? QColor(0xff, 0x9d, 0x3c) : QColor(0xff, 0xd8, 0x66);
         painter.setPen(QPen(colour, 1));
         painter.setBrush(Appearance::colour(style.canvas));
-        painter.drawRoundedRect(plate, 3, 3);
+        painter.drawRoundedRect(plate, 1, 1);
         painter.drawText(plate, Qt::AlignCenter, text);
         m_dimensionLabels[i] = plate;
     }
