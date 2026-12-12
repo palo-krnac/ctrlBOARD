@@ -608,7 +608,10 @@ LibraryEditor::LibraryEditor(ctrlboard::mcp::Session& session, QWidget* parent) 
 void LibraryEditor::labelColumns() {
     const auto in = [](const QString& name) { return name + QStringLiteral(" (") + LengthBox::units() + QLatin1Char(')'); };
     if (m_kind == Kind::Symbol) {
-        m_rows->setHorizontalHeaderLabels({tr("Number"), tr("Name"), in(QStringLiteral("X")), in(QStringLiteral("Y")), tr("Direction"), in(tr("Length")), tr("Hidden"), tr("Type"), tr("Unit")});
+        m_rows->setHorizontalHeaderLabels({tr("Number"), tr("Name"), in(QStringLiteral("X")), in(QStringLiteral("Y")), tr("Direction"), in(tr("Length")), tr("Hidden"), tr("Type"), tr("Unit"),
+                                           in(tr("Name moved")), in(tr("Number moved"))});
+        m_rows->horizontalHeaderItem(9)->setToolTip(tr("This pin's name moved from where the names of all pins are, as x y; empty = not moved"));
+        m_rows->horizontalHeaderItem(10)->setToolTip(tr("This pin's number moved from where the numbers of all pins are, as x y; empty = not moved"));
         m_graphics->setHorizontalHeaderLabels({tr("Kind"), in(QStringLiteral("X1")), in(QStringLiteral("Y1")), in(QStringLiteral("X2")), in(QStringLiteral("Y2")),
                                                in(tr("Radius / Bow")), tr("Filled"), tr("Unit")});
     } else {
@@ -660,7 +663,7 @@ void LibraryEditor::setKind(Kind kind) {
     m_loading = true;
     if (symbol) {
         // The last column: the unit a pin belongs to in a symbol of several units (1, 2 ...); empty = every unit.
-        m_rows->setColumnCount(9);
+        m_rows->setColumnCount(11);
         m_rows->setItemDelegateForColumn(7, new ChoiceDelegate(pinTypes(), m_rows));
         m_rows->setItemDelegateForColumn(1, new QStyledItemDelegate(m_rows));
         m_rows->setItemDelegateForColumn(2, new QStyledItemDelegate(m_rows));
@@ -1008,6 +1011,9 @@ void LibraryEditor::fillRows() {
             put(row, 6, yesNo()[pin.hidden ? 1 : 0]);
             put(row, 7, pinTypes()[static_cast<int>(pin.type)]);
             put(row, 8, pin.unit > 0 ? QString::number(pin.unit) : QString());
+            const auto shift = [](Point p) { return p == Point{} ? QString() : mmText(p.x) + QLatin1Char(' ') + mmText(p.y); };
+            put(row, 9, shift(pin.nameShift));
+            put(row, 10, shift(pin.numberShift));
         }
         // Which unit the drawing shows: all over each other, or one.
         m_unitShown->blockSignals(true);
@@ -1190,6 +1196,13 @@ void LibraryEditor::readTables() {
             pin.hidden = choice(m_rows, row, 6, yesNo()) == 1;
             pin.type = static_cast<PinType>(std::max(0, choice(m_rows, row, 7, pinTypes())));
             pin.unit = std::max(0, cell(m_rows, row, 8).trimmed().toInt());
+            const auto shift = [&](int column) {
+                const QStringList parts = cell(m_rows, row, column).split(QLatin1Char(' '), Qt::SkipEmptyParts);
+                if (parts.size() != 2) return Point{};
+                return Point{fromMm(LengthBox::tableValue(parts[0])), fromMm(LengthBox::tableValue(parts[1]))};
+            };
+            pin.nameShift = shift(9);
+            pin.numberShift = shift(10);
         }
         m_symbol.graphics.resize(static_cast<std::size_t>(m_graphics->rowCount()));
         for (int row = 0; row < m_graphics->rowCount(); ++row) {
@@ -2422,7 +2435,10 @@ void PartCanvas::paintEvent(QPaintEvent*) {
             const QColor nameColour = Appearance::colour(ctrlboard::io::DrawingStyle::orElse(style.pinName, style.text));
             // The number sits on the pin line, the name inside the body; on a pin that stands both are written upwards.
             const QString number = QString::fromStdString(pin.number), name = QString::fromStdString(pin.name);
-            const QPointF middle = (from + to) / 2;
+            // Each moved from its usual place by its own shift, as the schematic draws it.
+            const QPointF nameBy = QPointF(static_cast<double>(pin.nameShift.x), -static_cast<double>(pin.nameShift.y)) / 1e6 * m_scale;
+            const QPointF numberBy = QPointF(static_cast<double>(pin.numberShift.x), -static_cast<double>(pin.numberShift.y)) / 1e6 * m_scale;
+            const QPointF middle = (from + to) / 2 + numberBy;
             const bool stands = std::abs(from.x() - to.x()) < 0.5;
             if (stands) {
                 const bool down = to.y() > from.y();      // the body is below the joint
@@ -2433,7 +2449,7 @@ void PartCanvas::paintEvent(QPaintEvent*) {
                 painter.drawText(QRectF(-100, -16, 200, 14), Qt::AlignCenter, number);
                 painter.restore();
                 painter.save();
-                painter.translate(to.x() + 4, to.y() + (down ? 6 : -6));
+                painter.translate(to.x() + 4 + nameBy.x(), to.y() + (down ? 6 : -6) + nameBy.y());
                 painter.rotate(-90);
                 painter.setPen(nameColour);
                 painter.drawText(QRectF(down ? -300 : 0, -14, 300, 14), (down ? Qt::AlignRight : Qt::AlignLeft) | Qt::AlignVCenter, name);
@@ -2443,7 +2459,7 @@ void PartCanvas::paintEvent(QPaintEvent*) {
                 painter.setPen(numberColour);
                 painter.drawText(QRectF(middle.x() - 100, middle.y() - 18, 200, 16), Qt::AlignCenter, number);
                 painter.setPen(nameColour);
-                painter.drawText(QRectF(right ? to.x() + 6 : to.x() - 306, to.y() - 8, 300, 16), (right ? Qt::AlignLeft : Qt::AlignRight) | Qt::AlignVCenter, name);
+                painter.drawText(QRectF(right ? to.x() + 6 + nameBy.x() : to.x() - 306 + nameBy.x(), to.y() - 8 + nameBy.y(), 300, 16), (right ? Qt::AlignLeft : Qt::AlignRight) | Qt::AlignVCenter, name);
             }
         }
         return;

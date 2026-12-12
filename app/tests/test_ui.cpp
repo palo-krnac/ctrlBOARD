@@ -1953,7 +1953,17 @@ private slots:
         QCOMPARE(session.symbols.at("MY_CHIP").units, 2);
         QCOMPARE(session.symbols.at("MY_CHIP").pins[2].unit, 2);
         QCOMPARE(session.symbols.at("MY_CHIP").pins[3].unit, 0);
+        // One pin's name and number moved on their own, written as x y in the table (S-02).
+        QVERIFY(rows->item(1, 9));
+        QVERIFY(rows->item(1, 9)->text().isEmpty());
+        rows->item(1, 9)->setText(LengthBox::tableText(1.27) + " " + LengthBox::tableText(-0.635));
+        rows->item(1, 10)->setText(LengthBox::tableText(0) + " " + LengthBox::tableText(2.54));
+        QVERIFY(editor.save());
+        QCOMPARE(session.symbols.at("MY_CHIP").pins[1].nameShift, (Point{fromMm(1.27), fromMm(-0.635)}));
+        QCOMPARE(session.symbols.at("MY_CHIP").pins[1].numberShift, (Point{0, fromMm(2.54)}));
+        QCOMPARE(session.symbols.at("MY_CHIP").pins[0].nameShift, Point{});
         QVERIFY(editor.open("MY_CHIP"));
+        QVERIFY(!rows->item(1, 9)->text().isEmpty());
         QCOMPARE(shown->count(), 3);  // all, unit 1, unit 2
         shown->setCurrentIndex(2);
         QCOMPARE(editor.canvas()->shownUnit(), 2);

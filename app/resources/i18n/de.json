@@ -1081,5 +1081,9 @@
  "Table: click where its upper left corner goes.": "Tabelle: dort klicken, wo ihre obere linke Ecke hinkommt.",
  "The first row in bold": "Erste Zeile fett",
  "This file is no PNG or JPEG picture.": "Diese Datei ist kein PNG- oder JPEG-Bild.",
- "Widths of the columns (mm)": "Breiten der Spalten (mm)"
+ "Widths of the columns (mm)": "Breiten der Spalten (mm)",
+ "Name moved": "Name verschoben",
+ "Number moved": "Nummer verschoben",
+ "This pin's name moved from where the names of all pins are, as x y; empty = not moved": "Der Name dieses Pins verschoben gegenüber den Namen aller Pins, als x y; leer = nicht verschoben",
+ "This pin's number moved from where the numbers of all pins are, as x y; empty = not moved": "Die Nummer dieses Pins verschoben gegenüber den Nummern aller Pins, als x y; leer = nicht verschoben"
 }

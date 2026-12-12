@@ -1081,5 +1081,9 @@
  "Table: click where its upper left corner goes.": "Tableau : cliquez où va son coin supérieur gauche.",
  "The first row in bold": "Première ligne en gras",
  "This file is no PNG or JPEG picture.": "Ce fichier n'est pas une image PNG ou JPEG.",
- "Widths of the columns (mm)": "Largeurs des colonnes (mm)"
+ "Widths of the columns (mm)": "Largeurs des colonnes (mm)",
+ "Name moved": "Nom déplacé",
+ "Number moved": "Numéro déplacé",
+ "This pin's name moved from where the names of all pins are, as x y; empty = not moved": "Le nom de cette broche déplacé par rapport à ceux de toutes les broches, en x y ; vide = non déplacé",
+ "This pin's number moved from where the numbers of all pins are, as x y; empty = not moved": "Le numéro de cette broche déplacé par rapport à ceux de toutes les broches, en x y ; vide = non déplacé"
 }

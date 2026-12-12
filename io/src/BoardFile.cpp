@@ -324,6 +324,8 @@ json symbolDefJson(const SymbolDef& symbol) {
         if (pin.hidden) entry["hidden"] = true;
         if (pin.type != PinType::Unspecified) entry["type"] = pinTypeName(pin.type);
         if (pin.unit != 0) entry["unit"] = pin.unit;
+        if (!(pin.nameShift == Point{})) entry["name_shift"] = point(pin.nameShift);
+        if (!(pin.numberShift == Point{})) entry["number_shift"] = point(pin.numberShift);
         pins.push_back(entry);
     }
     json graphics = json::array();
@@ -389,6 +391,8 @@ SymbolDef symbolDefFrom(const json& j) {
         pin.hidden = entry.value("hidden", false);
         pin.type = pinTypeFromName(entry.value("type", std::string()));
         pin.unit = entry.value("unit", 0);
+        if (entry.contains("name_shift")) pin.nameShift = toPoint(entry.at("name_shift"));
+        if (entry.contains("number_shift")) pin.numberShift = toPoint(entry.at("number_shift"));
         symbol.pins.push_back(pin);
     }
     for (const json& entry : j.value("graphics", json::array())) {
