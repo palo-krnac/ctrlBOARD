@@ -1118,5 +1118,18 @@
  "Transient (in time)": "Transitoire (dans le temps)",
  "Up to (s)": "Jusqu'à (s)",
  "ngspice was not found": "ngspice est introuvable",
- "ngspice": "ngspice"
+ "ngspice": "ngspice",
+ "EAGLE schematics and boards (*.sch *.brd)": "Schémas et cartes EAGLE (*.sch *.brd)",
+ "Import EAGLE Project": "Importer un projet EAGLE",
+ "Import EAGLE Project...": "Importer un projet EAGLE...",
+ "A part whose package is not in the file was left out.": "Un composant dont le boîtier n'est pas dans le fichier a été omis.",
+ "Arcs of tracks were laid as short straight pieces.": "Les arcs des pistes ont été posés en courts segments droits.",
+ "Copper drawn without a signal (plain) was left out.": "Le cuivre dessiné sans signal (plain) a été omis.",
+ "The board has no outline on the layer Dimension.": "La carte n'a pas de contour sur la couche Dimension.",
+ "A part whose device is not in the file was left out.": "Un composant dont le device n'est pas dans le fichier a été omis.",
+ "Frames and drawings placed as parts (no pins) were left out.": "Les cadres et dessins placés comme composants (sans broches) ont été omis.",
+ "The frames of the sheets were left out: the frame of ctrlBOARD is used.": "Les cadres des feuilles ont été omis : le cadre de ctrlBOARD est utilisé.",
+ "Buses came over as drawn lines with their names; check how their nets are named.": "Les bus sont venus comme des lignes dessinées avec leurs noms ; vérifiez le nommage de leurs réseaux.",
+ "The further sheets of EAGLE are sheets inside the first one; their nets meet by global names.": "Les autres feuilles d'EAGLE sont des feuilles dans la première ; leurs réseaux se rejoignent par des noms globaux.",
+ "Push Other Tracks Aside": "Repousser les autres pistes"
 }
