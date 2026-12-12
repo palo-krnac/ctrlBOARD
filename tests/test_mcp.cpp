@@ -12,6 +12,7 @@
 
 #include <nlohmann/json.hpp>
 
+#include "ctrlboard/io/Simulation.h"
 #include "ctrlboard/mcp/Server.h"
 #include "ctrlboard/mcp/Session.h"
 #include "ctrlboard/step/Step.h"
@@ -1057,6 +1058,18 @@ TEST_CASE("From a schematic to a routed board through the MCP tools") {
         REQUIRE(listed["tables"][0]["width"] == 40);
         call(server, "sch_erase", {{"images", {0}}, {"tables", {0}}});
         REQUIRE(call(server, "sch_info")["tables"].empty());
+    }
+    // A simulation: what makes no sense is refused; with ngspice at hand the operating point comes back.
+    {
+        const json noSource = rpc(server, "tools/call", {{"name", "sch_simulate"}, {"arguments", {{"analysis", "dc"}, {"step", "0.1"}}}});
+        REQUIRE((noSource.contains("error") || noSource["result"].value("isError", false)));
+        const json noNumber = rpc(server, "tools/call", {{"name", "sch_simulate"}, {"arguments", {{"analysis", "tran"}, {"step", "fast"}, {"stop", "1m"}}}});
+        REQUIRE((noNumber.contains("error") || noNumber["result"].value("isError", false)));
+        if (!ctrlboard::io::findNgspice().empty()) {
+            const json rest = call(server, "sch_simulate", {{"analysis", "op"}});
+            REQUIRE(rest["points"] == 1);
+            REQUIRE(rest["values"].is_object());
+        }
     }
 
     REQUIRE(call(server, "render_schematic_svg")["svg"].get<std::string>().find(">R2<") != std::string::npos);
