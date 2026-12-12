@@ -4,6 +4,7 @@
 #include <array>
 #include <fstream>
 #include <iterator>
+#include <sstream>
 #include <cctype>
 #include <cmath>
 #include <filesystem>
