@@ -103,11 +103,11 @@ void Theme::apply(QApplication& app, const QString& schemeId) {
     const QString qss = QString::fromLatin1(R"(
         QMainWindow, QMenuBar, QStatusBar, QDialog { background: %2; color: %3; }
         QMenuBar { border-bottom: 1px solid %4; padding: 2px 4px; }
-        QMenuBar::item { padding: 5px 10px; border-radius: 4px; }
+        QMenuBar::item { padding: 5px 10px; border-radius: 2px; }
         QMenuBar::item:selected, QMenu::item:selected { background: %6; color: %7; }
         QMenu { background: %1; color: %3; border: 1px solid %4; padding: 6px; }
         /* The icons stand in a column of their own, clear of the edge and of the text. */
-        QMenu::item { padding: 6px 28px 6px 22px; border-radius: 4px; }
+        QMenu::item { padding: 6px 28px 6px 22px; border-radius: 2px; }
         QMenu::icon { left: 9px; }
         QMenu::indicator { left: 9px; width: 14px; height: 14px; }
         QMenu::right-arrow { right: 8px; }
@@ -125,7 +125,7 @@ void Theme::apply(QApplication& app, const QString& schemeId) {
         QToolBar#boardTools, QToolBar#schematicTools { border-right: 1px solid %4; padding: 4px 3px; }
         QToolBar::separator:horizontal { background: %4; width: 1px; margin: 6px 5px; }
         QToolBar::separator:vertical { background: %4; height: 1px; margin: 5px 6px; }
-        QToolButton { color: %3; border: 1px solid transparent; border-radius: 4px; padding: 4px 7px; }
+        QToolButton { color: %3; border: 1px solid transparent; border-radius: 2px; padding: 4px 7px; }
         QToolButton:hover { border-color: %4; background: %8; }
         QToolButton:pressed, QToolButton:checked { background: %6; color: %7; border-color: %6; }
         QToolButton:disabled { color: %5; }
@@ -143,22 +143,22 @@ void Theme::apply(QApplication& app, const QString& schemeId) {
         QSplitter::handle:vertical { height: 5px; }
         QStatusBar { border-top: 1px solid %4; }
         QLineEdit, QAbstractSpinBox, QComboBox, QKeySequenceEdit {
-            background: %8; color: %3; border: 1px solid %4; border-radius: 4px; padding: 3px 6px;
+            background: %8; color: %3; border: 1px solid %4; border-radius: 2px; padding: 3px 6px;
             selection-background-color: %6; selection-color: %7; }
         QLineEdit:focus, QAbstractSpinBox:focus, QComboBox:focus { border-color: %6; }
         QComboBox QAbstractItemView { background: %1; color: %3; border: 1px solid %4;
                                       selection-background-color: %6; selection-color: %7; }
-        QPushButton { background: %8; color: %3; border: 1px solid %4; border-radius: 4px;
+        QPushButton { background: %8; color: %3; border: 1px solid %4; border-radius: 2px;
                       padding: 5px 14px; min-width: 64px; }
         QPushButton:hover { border-color: %6; }
         QPushButton:default { border-color: %6; }
         QPushButton:pressed { background: %6; color: %7; }
         QPushButton:disabled { color: %5; }
-        QGroupBox { border: 1px solid %4; border-radius: 6px; margin-top: 10px; padding: 10px 8px 8px 8px; }
+        QGroupBox { border: 1px solid %4; border-radius: 2px; margin-top: 10px; padding: 10px 8px 8px 8px; }
         QGroupBox::title { subcontrol-origin: margin; left: 10px; padding: 0 4px; color: %3; }
         QScrollBar:vertical { background: %2; width: 12px; margin: 0; }
         QScrollBar:horizontal { background: %2; height: 12px; margin: 0; }
-        QScrollBar::handle { background: %4; border-radius: 4px; min-height: 24px; min-width: 24px;
+        QScrollBar::handle { background: %4; border-radius: 2px; min-height: 24px; min-width: 24px;
                              margin: 2px; }
         QScrollBar::handle:hover { background: %5; }
         QScrollBar::add-line, QScrollBar::sub-line { width: 0; height: 0; }
@@ -168,7 +168,7 @@ void Theme::apply(QApplication& app, const QString& schemeId) {
         QListWidget#settingsMenu::item { padding: 9px 16px; border-left: 3px solid transparent; }
         QListWidget#settingsMenu::item:selected { background: %1; color: %3;
                                                   border-left: 3px solid %6; font-weight: 600; }
-        QFrame#contextBar { background: %2; border: 1px solid %4; border-radius: 6px; }
+        QFrame#contextBar { background: %2; border: 1px solid %4; border-radius: 2px; }
         QLabel#settingsTitle { font-size: 16px; font-weight: 600; }
         QLabel#settingsHint { color: %5; }
     )")
