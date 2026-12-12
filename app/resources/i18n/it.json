@@ -1130,5 +1130,6 @@
  "Frames and drawings placed as parts (no pins) were left out.": "Cornici e disegni posati come componenti (senza pin) sono stati omessi.",
  "The frames of the sheets were left out: the frame of ctrlBOARD is used.": "Le cornici dei fogli sono state omesse: si usa la cornice di ctrlBOARD.",
  "Buses came over as drawn lines with their names; check how their nets are named.": "I bus sono arrivati come linee disegnate con i loro nomi; controlla come sono nominate le loro reti.",
- "The further sheets of EAGLE are sheets inside the first one; their nets meet by global names.": "Gli altri fogli di EAGLE sono fogli dentro il primo; le loro reti si uniscono con nomi globali."
+ "The further sheets of EAGLE are sheets inside the first one; their nets meet by global names.": "Gli altri fogli di EAGLE sono fogli dentro il primo; le loro reti si uniscono con nomi globali.",
+ "Push Other Tracks Aside": "Spingi via le altre piste"
 }
