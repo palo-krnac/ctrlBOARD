@@ -652,7 +652,7 @@ std::string renderSchematicSvg(const Schematic& schematic, const DrawingStyle& s
 
     // The sheets inside this one: a box with its name above and its pins named inside.
     if (!schematic.boxes.empty()) {
-        svg << "<g id=\"sheets\" stroke=\"" << style.symbol << "\" stroke-width=\"0.35\" fill=\"" << style.symbolFill << "\" font-size=\"1.6\">\n";
+        svg << "<g id=\"sheets\" stroke=\"" << DrawingStyle::orElse(style.sheet, style.symbol) << "\" stroke-width=\"0.35\" fill=\"" << style.symbolFill << "\" font-size=\"1.6\">\n";
         for (const SchSheetBox& box : schematic.boxes) {
             svg << "<rect stroke-linejoin=\"miter\" x=\"" << X(box.position.x) << "\" y=\"" << Y(box.position.y + box.height) << "\" width=\"" << number(toMm(box.width))
                 << "\" height=\"" << number(toMm(box.height)) << "\"/>\n"
@@ -674,7 +674,7 @@ std::string renderSchematicSvg(const Schematic& schematic, const DrawingStyle& s
 
     // Drawings that are no part of the circuit, under everything else: dashed, in the colour of the notes.
     if (!schematic.drawings.empty()) {
-        svg << "<g id=\"drawings\" fill=\"none\" stroke=\"" << style.text << "\" stroke-width=\"0.2\" stroke-dasharray=\"1.2 0.8\">\n";
+        svg << "<g id=\"drawings\" fill=\"none\" stroke=\"" << DrawingStyle::orElse(style.notes, style.text) << "\" stroke-width=\"0.2\" stroke-dasharray=\"1.2 0.8\">\n";
         for (const SymbolGraphic& drawing : schematic.drawings) {
             // What a drawing says of its own line goes over the dashes of the group.
             std::string own;
@@ -683,7 +683,7 @@ std::string renderSchematicSvg(const Schematic& schematic, const DrawingStyle& s
             if (drawing.width > 0) own += " stroke-width=\"" + number(static_cast<double>(drawing.width) / 1e6) + "\"";
             if (!drawing.colour.empty()) own += " stroke=\"" + xml(drawing.colour) + "\"";
             if (drawing.filled && drawing.kind != SymbolGraphic::Kind::Line && drawing.kind != SymbolGraphic::Kind::Arc) {
-                own += " fill=\"" + (drawing.colour.empty() ? style.text : xml(drawing.colour)) + "\" fill-opacity=\"0.12\"";
+                own += " fill=\"" + (drawing.colour.empty() ? DrawingStyle::orElse(style.notes, style.text) : xml(drawing.colour)) + "\" fill-opacity=\"0.12\"";
             }
             if (drawing.kind == SymbolGraphic::Kind::Line) {
                 svg << "<line x1=\"" << X(drawing.a.x) << "\" y1=\"" << Y(drawing.a.y) << "\" x2=\"" << X(drawing.b.x) << "\" y2=\"" << Y(drawing.b.y) << "\"" << own << "/>\n";
@@ -703,13 +703,13 @@ std::string renderSchematicSvg(const Schematic& schematic, const DrawingStyle& s
         }
         svg << "</g>\n";
     }
-    svg << "<g id=\"wires\" stroke=\"" << style.wire << "\" stroke-width=\"0.3\" stroke-linecap=\"round\">\n";
+    svg << "<g id=\"wires\" stroke=\"" << style.wire << "\" stroke-width=\"" << number(style.wireWidth) << "\" stroke-linecap=\"round\">\n";
     for (const SchWire& wire : schematic.wires) {
         if (wire.bus) continue;
         svg << "<line x1=\"" << X(wire.a.x) << "\" y1=\"" << Y(wire.a.y) << "\" x2=\"" << X(wire.b.x) << "\" y2=\"" << Y(wire.b.y) << "\"/>\n";
     }
     svg << "</g>\n";
-    svg << "<g id=\"buses\" stroke=\"" << style.bus << "\" stroke-width=\"0.9\" stroke-linecap=\"round\">\n";
+    svg << "<g id=\"buses\" stroke=\"" << style.bus << "\" stroke-width=\"" << number(style.busWidth) << "\" stroke-linecap=\"round\">\n";
     for (const SchWire& wire : schematic.wires) {
         if (!wire.bus) continue;
         svg << "<line x1=\"" << X(wire.a.x) << "\" y1=\"" << Y(wire.a.y) << "\" x2=\"" << X(wire.b.x) << "\" y2=\"" << Y(wire.b.y) << "\"/>\n";
@@ -735,7 +735,7 @@ std::string renderSchematicSvg(const Schematic& schematic, const DrawingStyle& s
             }
         }
     }
-    svg << "<g id=\"junctions\" fill=\"" << style.wire << "\">\n";
+    svg << "<g id=\"junctions\" fill=\"" << DrawingStyle::orElse(style.junction, style.wire) << "\">\n";
     for (const auto& [at, count] : ends) {
         if (count >= 3) {
             svg << "<circle cx=\"" << X(at.first) << "\" cy=\"" << Y(at.second) << "\" r=\"0.55\"/>\n";
@@ -744,7 +744,7 @@ std::string renderSchematicSvg(const Schematic& schematic, const DrawingStyle& s
     svg << "</g>\n";
 
     // As KiCad draws its symbols: lines of 0.254 mm (10 mil), boxes with sharp corners.
-    svg << "<g id=\"symbols\" stroke=\"" << style.symbol << "\" stroke-width=\"0.254\" fill=\"none\" stroke-linecap=\"round\" stroke-linejoin=\"round\">\n";
+    svg << "<g id=\"symbols\" stroke=\"" << style.symbol << "\" stroke-width=\"" << number(style.symbolWidth) << "\" fill=\"none\" stroke-linecap=\"round\" stroke-linejoin=\"round\">\n";
     for (const SchSymbol& symbol : schematic.symbols) {
         const std::string tint = bodyTint(symbol, style);
         if (symbol.symbol.power) {
@@ -825,11 +825,12 @@ std::string renderSchematicSvg(const Schematic& schematic, const DrawingStyle& s
                 return upright ? " transform=\"rotate(-90 " + X(at.x) + " " + Y(at.y) + ")\"" : std::string();
             };
             if (!symbol.hideReference) {
-                svg << "<text x=\"" << X(places.reference.x) << "\" y=\"" << Y(places.reference.y) << "\" font-size=\"1.8\" font-weight=\"bold\" fill=\""
+                svg << "<text x=\"" << X(places.reference.x) << "\" y=\"" << Y(places.reference.y) << "\" font-size=\"" << number(style.referenceSize) << "\" font-weight=\"bold\" fill=\""
                     << style.reference << "\"" << turned(symbol.referenceUpright, places.reference) << ">" << xml(referenceText(symbol)) << "</text>\n";
             }
             if (!symbol.hideValue) {
-                svg << "<text x=\"" << X(places.value.x) << "\" y=\"" << Y(places.value.y) << "\"" << turned(symbol.valueUpright, places.value) << ">"
+                svg << "<text x=\"" << X(places.value.x) << "\" y=\"" << Y(places.value.y) << "\" font-size=\"" << number(style.valueSize) << "\" fill=\""
+                    << DrawingStyle::orElse(style.value, style.text) << "\"" << turned(symbol.valueUpright, places.value) << ">"
                     << xml(symbol.value) << "</text>\n";
             }
         } else if (!symbol.hideValue) {
@@ -861,17 +862,17 @@ std::string renderSchematicSvg(const Schematic& schematic, const DrawingStyle& s
                     // the names are not written
                 } else if (outside) {
                     const bool lies = numberPoint.y == joint.y;
-                    svg << "<text font-size=\"1.2\" text-anchor=\"" << (lies ? "middle" : "end") << "\" x=\""
+                    svg << "<text font-size=\"" << number(style.pinNameSize) << "\" fill=\"" << DrawingStyle::orElse(style.pinName, style.text) << "\" text-anchor=\"" << (lies ? "middle" : "end") << "\" x=\""
                         << number((static_cast<double>(numberPoint.x) - minX) / 1e6 - (lies ? 0.0 : 0.4)) << "\" y=\""
                         << number((maxY - static_cast<double>(numberPoint.y)) / 1e6 + (lies ? -0.3 : -0.5)) << "\">" << xml(pin.name) << "</text>\n";
                 } else if (namePoint.x == joint.x) {
                     // A pin that stands has its name written upwards, so that neighbours do not run into each other.
                     const double tx = (static_cast<double>(namePoint.x) - minX) / 1e6 + 0.4, ty = (maxY - static_cast<double>(namePoint.y)) / 1e6;
-                    svg << "<text font-size=\"1.2\" text-anchor=\"" << (namePoint.y < joint.y ? "end" : "start") << "\" transform=\"rotate(-90 "
+                    svg << "<text font-size=\"" << number(style.pinNameSize) << "\" fill=\"" << DrawingStyle::orElse(style.pinName, style.text) << "\" text-anchor=\"" << (namePoint.y < joint.y ? "end" : "start") << "\" transform=\"rotate(-90 "
                         << number(tx) << " " << number(ty) << ")\" x=\"" << number(tx) << "\" y=\"" << number(ty) << "\">" << xml(pin.name) << "</text>\n";
                 } else {
                     const char* anchor = namePoint.x > joint.x ? "start" : "end";
-                    svg << "<text font-size=\"1.2\" text-anchor=\"" << anchor << "\" x=\"" << X(namePoint.x) << "\" y=\""
+                    svg << "<text font-size=\"" << number(style.pinNameSize) << "\" fill=\"" << DrawingStyle::orElse(style.pinName, style.text) << "\" text-anchor=\"" << anchor << "\" x=\"" << X(namePoint.x) << "\" y=\""
                         << number((maxY - static_cast<double>(namePoint.y)) / 1e6 + 0.4) << "\">" << xml(pin.name) << "</text>\n";
                 }
                 if (symbol.symbol.hidePinNumbers) {
@@ -880,7 +881,7 @@ std::string renderSchematicSvg(const Schematic& schematic, const DrawingStyle& s
                 // Above a pin that lies flat, beside one that stands.
                 const bool flat = numberPoint.y == joint.y;
                 const bool under = outside && !symbol.symbol.hidePinNames;  // the name has the place above the pin
-                svg << "<text font-size=\"1\" fill=\"" << style.pinNumber << "\" text-anchor=\"" << (flat ? "middle" : "end") << "\" x=\""
+                svg << "<text font-size=\"" << number(style.pinNumberSize) << "\" fill=\"" << style.pinNumber << "\" text-anchor=\"" << (flat ? "middle" : "end") << "\" x=\""
                     << number((static_cast<double>(numberPoint.x) - minX) / 1e6 - (flat ? 0.0 : 0.4)) << "\" y=\""
                     << number((maxY - static_cast<double>(numberPoint.y)) / 1e6 + (flat ? (under ? 1.1 : -0.3) : (under ? 1.0 : 0.35))) << "\">" << xml(pin.number) << "</text>\n";
             }
@@ -889,7 +890,7 @@ std::string renderSchematicSvg(const Schematic& schematic, const DrawingStyle& s
     svg << "</g>\n";
 
     // Pins left open on purpose: a small cross.
-    svg << "<g id=\"no-connects\" stroke=\"" << style.pin << "\" stroke-width=\"0.25\" stroke-linecap=\"round\">\n";
+    svg << "<g id=\"no-connects\" stroke=\"" << DrawingStyle::orElse(style.noConnect, style.pin) << "\" stroke-width=\"0.25\" stroke-linecap=\"round\">\n";
     for (Point at : schematic.noConnects) {
         const double x = (static_cast<double>(at.x) - minX) / 1e6, y = (maxY - static_cast<double>(at.y)) / 1e6;
         svg << "<path d=\"M" << number(x - 0.7) << " " << number(y - 0.7) << " L" << number(x + 0.7) << " " << number(y + 0.7) << " M"
@@ -897,7 +898,7 @@ std::string renderSchematicSvg(const Schematic& schematic, const DrawingStyle& s
     }
     svg << "</g>\n";
     // Notes.
-    svg << "<g id=\"texts\" fill=\"" << style.text << "\">\n";
+    svg << "<g id=\"texts\" fill=\"" << DrawingStyle::orElse(style.notes, style.text) << "\">\n";
     for (const SchText& text : schematic.texts) {
         const double x = (static_cast<double>(text.at.x) - minX) / 1e6, y = (maxY - static_cast<double>(text.at.y)) / 1e6;
         svg << "<text x=\"" << number(x) << "\" y=\"" << number(y) << "\" font-size=\"" << number(static_cast<double>(text.size) / 1e6) << "\"";
@@ -905,7 +906,7 @@ std::string renderSchematicSvg(const Schematic& schematic, const DrawingStyle& s
         svg << ">" << xml(text.text) << "</text>\n";
     }
     svg << "</g>\n";
-    svg << "<g id=\"labels\" fill=\"" << style.label << "\" font-size=\"1.4\">\n";
+    svg << "<g id=\"labels\" fill=\"" << style.label << "\" font-size=\"" << number(style.labelSize) << "\">\n";
     for (const SchLabel& label : schematic.labels) {
         // A label on the end of a pin is written away from the symbol, so it
         // does not run into the pin's own texts.
@@ -914,8 +915,9 @@ std::string renderSchematicSvg(const Schematic& schematic, const DrawingStyle& s
         const double y = (maxY - static_cast<double>(label.at.y)) / 1e6;
         // The name sits on a flag that points at the place it names.
         const double w = static_cast<double>(label.net.size()) * 0.95 + 1.4, h = 1.15;
-        // A global name has a point at both ends and a light edge: it is known on every sheet.
-        const std::string edge = label.global ? " stroke=\"" + style.labelText + "\" stroke-width=\"0.25\"" : std::string();
+        // The flag has an edge in the colour of its letters; a global name has a point at both ends and a heavier edge:
+        // it is known on every sheet.
+        const std::string edge = " stroke=\"" + style.labelText + "\" stroke-width=\"" + (label.global ? "0.25" : "0.15") + "\" stroke-linejoin=\"miter\"";
         const auto flag = [&](double tip, double from, double to) {  // level flag: tip at x, body between from and to
             svg << "<polygon" << edge << " points=\"" << number(tip) << ',' << number(y) << ' ' << number(from) << ',' << number(y - h) << ' '
                 << number(to) << ',' << number(y - h) << ' ';
@@ -929,9 +931,9 @@ std::string renderSchematicSvg(const Schematic& schematic, const DrawingStyle& s
             flag(x, x - 1.0, x - 1.0 - w);
         } else if (away == 90 || away == 270) {
             const double middle = away == 90 ? y - 2.6 : y + 2.6;
-            svg << "<line stroke=\"" << style.label << "\" stroke-width=\"0.3\" x1=\"" << number(x) << "\" y1=\"" << number(y) << "\" x2=\""
+            svg << "<line stroke=\"" << style.wire << "\" stroke-width=\"" << number(style.wireWidth) << "\" x1=\"" << number(x) << "\" y1=\"" << number(y) << "\" x2=\""
                 << number(x) << "\" y2=\"" << number(middle) << "\"/>\n"
-                << "<rect" << edge << " stroke-linejoin=\"miter\" x=\"" << number(x - w / 2) << "\" y=\"" << number(middle - h) << "\" width=\"" << number(w)
+                << "<rect" << edge << " x=\"" << number(x - w / 2) << "\" y=\"" << number(middle - h) << "\" width=\"" << number(w)
                 << "\" height=\"" << number(2 * h) << "\"/>\n"
                 << "<text fill=\"" << style.labelText << "\" font-weight=\"bold\" text-anchor=\"middle\" x=\"" << number(x) << "\" y=\""
                 << number(middle + 0.5) << "\">";

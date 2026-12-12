@@ -296,9 +296,9 @@ void MainWindow::editSettings(int chapter) {
     SettingsDialog dialog(before, commands, this);
     dialog.showChapter(chapter);
     // Another look shows at once; Cancel puts the old one back.
-    const auto look = [this](const QString& scheme, const QString& colours, const QString& font) {
+    const auto look = [this](const QString& scheme, const QString& colours, const QString& font, const QString& changes) {
         Theme::apply(*qApp, scheme);
-        Appearance::apply(colours, font);
+        Appearance::apply(colours, font, changes);
         m_schematic->refresh();
         m_view->boardChanged();
         refreshLayers(true);
@@ -308,12 +308,12 @@ void MainWindow::editSettings(int chapter) {
         const Settings chosen = dialog.settings();
         chosen.save();
         applySettings();
-        look(chosen.scheme, chosen.drawingColours, chosen.drawingFont);
+        look(chosen.scheme, chosen.drawingColours, chosen.drawingFont, chosen.drawingChanges);
         if (chosen.language != before.language) {
             QMessageBox::information(this, tr("Language"), tr("The language changes when ctrlBOARD is started again."));
         }
     } else {
-        look(before.scheme, before.drawingColours, before.drawingFont);
+        look(before.scheme, before.drawingColours, before.drawingFont, before.drawingChanges);
     }
 }
 

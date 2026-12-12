@@ -183,7 +183,7 @@ TEST_CASE("Buses, notes and not-connected marks are drawn but carry no signal") 
     REQUIRE(loaded.schematic.texts[0].text == "Divider");
     REQUIRE(loaded.schematic.noConnects.size() == 2);
     const std::string svg = io::renderSchematicSvg(loaded.schematic);
-    REQUIRE(svg.find("#0a6cf0") != std::string::npos);
+    REQUIRE(svg.find(io::drawingStyle().bus) != std::string::npos);
     REQUIRE(svg.find("Divider") != std::string::npos);
 }
 
@@ -1122,7 +1122,45 @@ TEST_CASE("Pictures follow the chosen colours and font") {
     // An unknown id gives ctrlBOARD's own style; the two styles differ.
     REQUIRE(io::drawingStyle("nothing").id == "ctrlboard");
     REQUIRE(io::drawingStyle("classic").front != io::drawingStyle("ctrlboard").front);
-    REQUIRE(io::drawingStyleIds().size() == 2);
+    REQUIRE(io::drawingStyleIds() == std::vector<std::string>{"ctrlboard", "kicad", "classic"});
+    // KiCad's colours, as KiCad comes: dark red bodies on pale yellow, green wires.
+    const io::DrawingStyle& kicad = io::drawingStyle("kicad");
+    REQUIRE(kicad.symbol == "#840000");
+    REQUIRE(kicad.symbolFill == "#ffffc2");
+    REQUIRE(kicad.wire == "#008400");
+    const std::string drawn = io::renderSchematicSvg(schematic, kicad);
+    REQUIRE(drawn.find("#ffffc2") != std::string::npos);
+    REQUIRE(drawn.find("stroke-width=\"0.1524\"") != std::string::npos);   // KiCad's wires of 6 mil
+
+    // Every colour and size may be changed; what was changed is kept as a short list and read back.
+    io::DrawingStyle mine = io::drawingStyle("ctrlboard");
+    REQUIRE(io::styleChanges(mine, io::drawingStyle("ctrlboard")).empty());
+    mine.pinName = "#123456";
+    mine.inner[2] = "#abcdef";
+    mine.wireWidth = 0.4;
+    mine.referenceSize = 2.0;
+    const std::string changes = io::styleChanges(mine, io::drawingStyle("ctrlboard"));
+    REQUIRE(changes.find("\"pinName\":\"#123456\"") != std::string::npos);
+    REQUIRE(changes.find("\"inner3\":\"#abcdef\"") != std::string::npos);
+    const io::DrawingStyle back = io::styleWithChanges(io::drawingStyle("ctrlboard"), changes);
+    REQUIRE(back.pinName == "#123456");
+    REQUIRE(back.inner[2] == "#abcdef");
+    REQUIRE(back.wireWidth == 0.4);
+    REQUIRE(back.referenceSize == 2.0);
+    REQUIRE(back.wire == mine.wire);
+    REQUIRE(io::styleChanges(back, io::drawingStyle("ctrlboard")) == changes);
+    // Nonsense is left out: an unknown key, a colour that is not one, a size of nothing.
+    const io::DrawingStyle safe = io::styleWithChanges(io::drawingStyle("ctrlboard"), R"({"nothing":"#000000","wire":"green","busWidth":0,"pin":"#00ff00"})");
+    REQUIRE(safe.wire == io::drawingStyle("ctrlboard").wire);
+    REQUIRE(safe.busWidth == io::drawingStyle("ctrlboard").busWidth);
+    REQUIRE(safe.pin == "#00ff00");
+    REQUIRE(io::styleWithChanges(io::drawingStyle("kicad"), "not json").wire == "#008400");
+    // The changed colours and sizes are those the picture is drawn with.
+    io::DrawingStyle lettered = back;
+    lettered.font = "DejaVu Sans";   // a font of the system: the texts stay texts, their sizes can be read
+    const std::string changed = io::renderSchematicSvg(schematic, lettered);
+    REQUIRE(changed.find("stroke-width=\"0.4\"") != std::string::npos);
+    REQUIRE(changed.find("font-size=\"2\"") != std::string::npos);
 }
 
 namespace {

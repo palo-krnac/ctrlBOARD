@@ -3095,7 +3095,7 @@ private slots:
             scheme->setCurrentIndex(scheme->findData(settings.scheme));
             dialog.showChapter(0);
         }
-        QCOMPARE(dialog.findChild<QListWidget*>(QStringLiteral("chapters"))->count(), 3);
+        QCOMPARE(dialog.findChild<QListWidget*>(QStringLiteral("chapters"))->count(), 5);
         // Nothing touched: nothing to keep.
         QVERIFY(dialog.settings().shortcuts.empty());
         QVERIFY(dialog.settings().rotate == settings.rotate);
@@ -3390,6 +3390,102 @@ private slots:
         int tools = 0;
         for (QAction* action : bar->actions()) tools += action->isSeparator() ? 0 : 1;
         QCOMPARE(tools, 18);  // the keepout tool took the place of the keepout dialog
+    }
+
+    void everyColourAndSizeOfTheDrawingsIsSetAndKeptInProfiles() {
+        // Colours and Lines: every colour and size of the schematic and the board, seen at once in a picture,
+        // kept as the changes to the drawing colours chosen.
+        QTemporaryDir folder;
+        qputenv("CTRLBOARD_PROFILES", folder.filePath("profiles").toLocal8Bit());
+        Settings settings;
+        SettingsDialog dialog(settings, {});
+        dialog.resize(1000, 700);
+        dialog.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&dialog));
+        dialog.showChapter(3);
+        auto* preview = dialog.findChild<QLabel*>("colourPreview");
+        QVERIFY(preview && !preview->pixmap().isNull());
+        // A button for every colour and a field for every size io knows of.
+        for (const ctrlboard::io::StyleSetting& setting : ctrlboard::io::styleSettings()) {
+            const QString key = QString::fromLatin1(setting.key);
+            QVERIFY2(dialog.findChild<QPushButton*>("colour:" + key) || dialog.findChild<QDoubleSpinBox*>("size:" + key), setting.key);
+        }
+        QCOMPARE(dialog.colour("wire"), QColor(QString::fromStdString(ctrlboard::io::drawingStyle("ctrlboard").wire)));
+        QSignalSpy looks(&dialog, &SettingsDialog::appearanceChosen);
+        const QImage before = preview->pixmap().toImage();
+        dialog.setColour("symbolFill", QColor("#ff00ff"));
+        QCOMPARE(looks.count(), 1);
+        QVERIFY(looks.last().at(3).toString().contains("#ff00ff"));       // the window is told at once
+        QVERIFY(preview->pixmap().toImage() != before);                    // and the picture shows it
+        QCOMPARE(dialog.findChild<QPushButton*>("colour:symbolFill")->text(), QStringLiteral("#ff00ff"));
+        dialog.findChild<QDoubleSpinBox*>("size:wireWidth")->setValue(0.5);
+        dialog.setColour("inner2", QColor("#123456"));
+        Settings chosen = dialog.settings();
+        ctrlboard::io::DrawingStyle style = Appearance::styleOf(chosen.drawingColours, chosen.drawingChanges);
+        QCOMPARE(style.symbolFill, std::string("#ff00ff"));
+        QCOMPARE(style.wireWidth, 0.5);
+        QCOMPARE(style.inner[1], std::string("#123456"));
+        QCOMPARE(style.wire, ctrlboard::io::drawingStyle("ctrlboard").wire);   // what was not touched stays
+        // A colour that falls back on another shows the one it is drawn with.
+        QCOMPARE(dialog.colour("junction"), QColor(QString::fromStdString(style.junction)));
+
+        if (qEnvironmentVariableIsSet("CTRLBOARD_SAVE_PICTURES")) {
+            QTest::qWait(50);
+            dialog.grab().save(qEnvironmentVariable("CTRLBOARD_SAVE_PICTURES") + QStringLiteral("/settings-colours.png"));
+        }
+        // Profiles: the settings under a name, used again, carried in a file.
+        dialog.showChapter(4);
+        QVERIFY(dialog.saveProfile("Office"));
+        QVERIFY(Settings::profileNames().contains("Office"));
+        dialog.resetColours();                       // back to the colours as they come
+        QVERIFY(dialog.settings().drawingChanges.isEmpty());
+        dialog.findChild<QComboBox*>("drawingColours")->setCurrentIndex(dialog.findChild<QComboBox*>("drawingColours")->findData("kicad"));
+        emit dialog.findChild<QComboBox*>("drawingColours")->activated(1);
+        QCOMPARE(dialog.settings().drawingColours, QStringLiteral("kicad"));
+        QVERIFY(dialog.useProfile("Office"));        // everything as it was kept
+        chosen = dialog.settings();
+        QCOMPARE(chosen.drawingColours, QStringLiteral("ctrlboard"));
+        style = Appearance::styleOf(chosen.drawingColours, chosen.drawingChanges);
+        QCOMPARE(style.symbolFill, std::string("#ff00ff"));
+        QCOMPARE(style.wireWidth, 0.5);
+        QCOMPARE(dialog.findChild<QDoubleSpinBox*>("size:wireWidth")->value(), 0.5);   // the fields show it
+        QCOMPARE(dialog.findChild<QListWidget*>("profiles")->currentItem()->text(), QStringLiteral("Office"));
+        // Exported to a file of its own, and brought in again on another computer under the name of the file.
+        const QString file = folder.filePath("Palo at home.ctrlprofile");
+        QVERIFY(dialog.exportProfile("Office", file));
+        QVERIFY(dialog.removeProfile("Office"));
+        QVERIFY(!Settings::profileNames().contains("Office"));
+        QCOMPARE(dialog.importProfile(file), QStringLiteral("Palo at home"));
+        QVERIFY(Settings::profileNames().contains("Palo at home"));
+        QCOMPARE(Appearance::styleOf(dialog.settings().drawingColours, dialog.settings().drawingChanges).symbolFill, std::string("#ff00ff"));
+        // A file that is not a profile is not taken.
+        QFile other(folder.filePath("notes.ctrlprofile"));
+        QVERIFY(other.open(QIODevice::WriteOnly));
+        other.write("{\"something\": 1}");
+        other.close();
+        QVERIFY(dialog.importProfile(other.fileName()).isEmpty());
+        // Every setting goes into a profile and comes out of it as it was.
+        Settings full;
+        full.scheme = "light";
+        full.language = "de";
+        full.drawingColours = "kicad";
+        full.drawingFont = "KiCad";
+        full.drawingChanges = R"({"wire":"#00ff00"})";
+        full.rotate = {Qt::RightButton, Qt::AltModifier};
+        full.rotateSpeed = 0.8;
+        full.wheelStep = 30;
+        full.invertWheel = true;
+        full.zoomToCursor = false;
+        full.shortcuts["Fit"] = QKeySequence(Qt::Key_F5);
+        full.libraryFolders = {"libraries", "C:/parts"};
+        full.mcpPort = 9000;
+        full.mcpEnabled = false;
+        Settings read;
+        QVERIFY(Settings::fromJson(full.toJson(), read));
+        QCOMPARE(read.toJson(), full.toJson());
+        QCOMPARE(read.shortcuts.at("Fit"), QKeySequence(Qt::Key_F5));
+        QCOMPARE(read.rotate.button, Qt::RightButton);
+        qunsetenv("CTRLBOARD_PROFILES");
     }
 
     void theSheetsAreATreeOnTheLeftAndTheLayersAreOnTheRight() {
