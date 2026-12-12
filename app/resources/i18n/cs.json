@@ -984,5 +984,10 @@
  "Model placement": "Umístění modelu",
  "Offset (mm)": "Posun (mm)",
  "Rotation (°)": "Natočení (°)",
- "Scale": "Měřítko"
+ "Scale": "Měřítko",
+ "A click on the frame or the title block: the sheet, its paper and the title block.": "Klik na rámeček nebo rohové razítko: list, jeho papír a razítko.",
+ "Comment %1": "Poznámka %1",
+ "Sheet and Frame...": "List a rámeček...",
+ "Use the title block and the paper for all sheets": "Použít razítko a papír pro všechny listy",
+ "User size": "Vlastní rozměr"
 }

@@ -97,6 +97,8 @@ signals:
     void sheetChanged();
     // A part was double-clicked: edit it.
     void symbolActivated(int index);
+    // The frame of the sheet or its title block was clicked: its settings are asked for.
+    void frameActivated();
     // A net name, a text or a wire was double-clicked: show what it is.
     void itemActivated(SchematicView::Selection item);
 
@@ -179,6 +181,8 @@ private:
     // Selecting with a frame.
     bool m_banding = false;
     bool m_bandAdds = false;
+    bool m_bandOnFrame = false;   // the empty place pressed is on the frame of the sheet
+    bool m_overFrame = false;     // the mouse is over the frame: said once in the status bar
     QPoint m_bandFrom, m_bandTo;
 
     bool m_panning = false;

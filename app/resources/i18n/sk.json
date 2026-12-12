@@ -1054,5 +1054,10 @@
  "Model placement": "Umiestnenie modelu",
  "Offset (mm)": "Posun (mm)",
  "Rotation (°)": "Natočenie (°)",
- "Scale": "Mierka"
+ "Scale": "Mierka",
+ "A click on the frame or the title block: the sheet, its paper and the title block.": "Klik na rámik alebo rohovú pečiatku: list, jeho papier a pečiatka.",
+ "Comment %1": "Poznámka %1",
+ "Sheet and Frame...": "List a rámik...",
+ "Use the title block and the paper for all sheets": "Použiť pečiatku a papier pre všetky listy",
+ "User size": "Vlastný rozmer"
 }

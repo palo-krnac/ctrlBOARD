@@ -984,5 +984,10 @@
  "Model placement": "Colocación del modelo",
  "Offset (mm)": "Desplazamiento (mm)",
  "Rotation (°)": "Rotación (°)",
- "Scale": "Escala"
+ "Scale": "Escala",
+ "A click on the frame or the title block: the sheet, its paper and the title block.": "Un clic en el marco o el cajetín: la hoja, su papel y el cajetín.",
+ "Comment %1": "Comentario %1",
+ "Sheet and Frame...": "Hoja y marco...",
+ "Use the title block and the paper for all sheets": "Usar el cajetín y el papel en todas las hojas",
+ "User size": "Tamaño propio"
 }

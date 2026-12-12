@@ -984,5 +984,10 @@
  "Model placement": "Posizionamento del modello",
  "Offset (mm)": "Offset (mm)",
  "Rotation (°)": "Rotazione (°)",
- "Scale": "Scala"
+ "Scale": "Scala",
+ "A click on the frame or the title block: the sheet, its paper and the title block.": "Un clic sulla cornice o sul cartiglio: il foglio, la sua carta e il cartiglio.",
+ "Comment %1": "Commento %1",
+ "Sheet and Frame...": "Foglio e cornice...",
+ "Use the title block and the paper for all sheets": "Usa il cartiglio e la carta per tutti i fogli",
+ "User size": "Formato personalizzato"
 }

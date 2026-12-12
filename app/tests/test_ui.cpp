@@ -49,6 +49,7 @@
 #include "BoardSetup.h"
 #include "BoardView.h"
 #include "FrameEditor.h"
+#include "ctrlboard/io/Outputs.h"
 #include "LibraryEditor.h"
 #include "MainWindow.h"
 #include "GerberViewer.h"
@@ -3347,6 +3348,167 @@ private slots:
         QCOMPARE(tools, 18);  // the keepout tool took the place of the keepout dialog
     }
 
+    void eachPageShowsOnlyItsOwnMenusCommandsAndPanels() {
+        // As in KiCad, where the schematic, the board and the library editor each have their own menus.
+        MainWindow window;
+        window.resize(1280, 800);
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        const auto menu = [&](const QString& title) -> QAction* {
+            for (QAction* action : window.menuBar()->actions()) {
+                if (action->text() == title) return action;
+            }
+            return nullptr;
+        };
+        const auto command = [&](const char* name) { return window.findChild<QAction*>(QStringLiteral("cmd:") + QString::fromUtf8(name)); };
+        QVERIFY(menu("Board") && menu("Schematic") && menu("3D") && menu("Tools") && menu("File") && menu("Edit") && menu("View") && menu("Help"));
+        QDockWidget *layers = nullptr, *sheets = nullptr, *nets = nullptr, *properties = nullptr;
+        for (QDockWidget* dock : window.findChildren<QDockWidget*>()) {
+            if (dock->windowTitle() == QStringLiteral("Layers")) layers = dock;
+            if (dock->windowTitle() == QStringLiteral("Sheets")) sheets = dock;
+            if (dock->windowTitle() == QStringLiteral("Nets")) nets = dock;
+            if (dock->windowTitle() == QStringLiteral("Properties")) properties = dock;
+        }
+        QVERIFY(layers && sheets && nets && properties);
+
+        // The board.
+        QVERIFY(menu("Board")->isVisible() && menu("3D")->isVisible() && menu("Tools")->isVisible());
+        QVERIFY(!menu("Schematic")->isVisible());
+        for (const char* name : {"Fabrication Files...", "Gerber Viewer...", "Lock / Unlock", "Create Array...", "3D", "Autoroute", "Update from Schematic", "Check Rules"}) {
+            QVERIFY2(command(name)->isVisible(), name);
+        }
+        for (const char* name : {"Print the Schematic...", "Net Name", "Bus Aliases...", "Sheet and Frame...", "Export SPICE Netlist..."}) {
+            QVERIFY2(!command(name)->isVisible(), name);
+        }
+        QVERIFY(layers->isVisible() && nets->isVisible() && properties->isVisible() && !sheets->isVisible());
+
+        // The schematic: its own menu, no board, no 3D, the sheets instead of the layers.
+        window.showSchematic();
+        QVERIFY(menu("Schematic")->isVisible() && menu("Tools")->isVisible());
+        QVERIFY(!menu("Board")->isVisible() && !menu("3D")->isVisible());
+        for (const char* name : {"Print the Schematic...", "Net Name", "Bus Aliases...", "Sheet and Frame...", "Update from Schematic", "Check Rules",
+                                 "Place Part...", "Number New Parts", "Export PDF...", "Rotate", "Find..."}) {
+            QVERIFY2(command(name)->isVisible(), name);
+        }
+        for (const char* name : {"Fabrication Files...", "Gerber Viewer...", "Lock / Unlock", "Create Array...", "3D", "2D", "Autoroute", "Make a Panel...",
+                                 "Import Tracks of an External Router (SES)..."}) {
+            QVERIFY2(!command(name)->isVisible(), name);
+        }
+        QVERIFY(sheets->isVisible() && properties->isVisible() && !layers->isVisible() && !nets->isVisible());
+        // The properties of a symbol: no 3D model and no side of the board there.
+        QPushButton* modelButton = nullptr;
+        for (QPushButton* button : properties->findChildren<QPushButton*>()) {
+            if (button->text() == QStringLiteral("3D Model (STEP)...")) modelButton = button;
+        }
+        QVERIFY(modelButton && !modelButton->isVisible());
+        // The schematic's menu holds what is done with a schematic.
+        QMenu* schematicMenu = menu("Schematic")->menu();
+        QVERIFY(schematicMenu->actions().contains(command("Sheet and Frame...")));
+        QVERIFY(schematicMenu->actions().contains(command("Update from Schematic")));
+        // L is the net name on the schematic; the lock of the board, which has the same key, is not there to take it.
+        QVERIFY(command("Net Name")->shortcut() == QKeySequence(Qt::Key_L));
+        QVERIFY(!command("Lock / Unlock")->isVisible());
+
+        // The library: neither the board's nor the schematic's menus, and no panels.
+        window.showLibrary(QString());
+        QVERIFY(!menu("Board")->isVisible() && !menu("Schematic")->isVisible() && !menu("3D")->isVisible() && !menu("Tools")->isVisible());
+        QVERIFY(menu("File")->isVisible() && menu("Edit")->isVisible() && menu("View")->isVisible());
+        QVERIFY(command("Fit")->isVisible() && command("Undo")->isVisible() && !command("Find...")->isVisible());
+        QVERIFY(!layers->isVisible() && !sheets->isVisible() && !properties->isVisible());
+
+        // And back on the board, all of it as it was.
+        window.showBoard();
+        QVERIFY(menu("Board")->isVisible() && !menu("Schematic")->isVisible());
+        QVERIFY(command("Lock / Unlock")->isVisible() && !command("Net Name")->isVisible());
+        QVERIFY(layers->isVisible() && !sheets->isVisible());
+        QVERIFY(modelButton->isVisible());
+    }
+
+    void aClickOnTheFrameOfTheSheetOpensItsSettings() {
+        // A new project: an A4 sheet with a title block as KiCad has it. A click on the title block, or on the
+        // border, asks for the sheet: title, date, revision, company, nine comments, paper and frame.
+        MainWindow window;
+        window.resize(1280, 800);
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        window.showSchematic();
+        QTest::qWait(30);
+        ctrlboard::core::Schematic& schematic = window.session().board.schematic;
+        QCOMPARE(schematic.sheet.paper, std::string("A4"));
+        QCOMPARE(schematic.frame.name, std::string("Standard"));
+        auto* view = window.findChild<SchematicView*>();
+        view->fit();
+        const ctrlboard::io::SchematicFrame block = ctrlboard::io::titleBlockArea(schematic);
+        QVERIFY(block.maxX > block.minX);
+        const QPoint inBlock = view->toScreen({static_cast<Coord>((block.minX + block.maxX) / 2), static_cast<Coord>((block.minY + block.maxY) / 2)}).toPoint();
+
+        bool asked = false;
+        QTimer::singleShot(0, [&] {
+            auto* editor = qobject_cast<FrameEditor*>(QApplication::activeModalWidget());
+            if (!editor) return;
+            asked = true;
+            for (const char* field : {"title", "number", "revision", "date", "author", "company", "comment1", "comment5", "comment9"}) {
+                QVERIFY2(editor->field(QString::fromLatin1(field)), field);
+            }
+            QCOMPARE(editor->paperChoice()->currentData().toString(), QStringLiteral("A4"));
+            QVERIFY(editor->paperChoice()->findData(QStringLiteral("User")) >= 0);
+            QVERIFY(editor->paperChoice()->findData(QStringLiteral("D")) >= 0);
+            editor->field(QStringLiteral("title"))->setText(QStringLiteral("Power supply"));
+            editor->field(QStringLiteral("comment1"))->setText(QStringLiteral("Checked by Palo"));
+            editor->paperChoice()->setCurrentIndex(editor->paperChoice()->findData(QStringLiteral("A3")));
+            editor->accept();
+        });
+        QTest::mouseClick(view, Qt::LeftButton, Qt::NoModifier, inBlock);
+        QVERIFY(asked);
+        QCOMPARE(schematic.sheet.title, std::string("Power supply"));
+        QCOMPARE(schematic.sheet.comments[0], std::string("Checked by Palo"));
+        QCOMPARE(schematic.sheet.paper, std::string("A3"));
+        QVERIFY(window.session().undo());   // one step takes it back
+        QCOMPARE(schematic.sheet.paper, std::string("A4"));
+
+        // A drag that starts on the frame selects, as anywhere else; it does not ask for the sheet.
+        asked = false;
+        view->fit();
+        const ctrlboard::io::SchematicFrame again = ctrlboard::io::titleBlockArea(schematic);
+        const QPoint from = view->toScreen({static_cast<Coord>((again.minX + again.maxX) / 2), static_cast<Coord>((again.minY + again.maxY) / 2)}).toPoint();
+        QTimer::singleShot(0, [&] {
+            if (auto* editor = qobject_cast<QDialog*>(QApplication::activeModalWidget())) {
+                asked = true;
+                editor->reject();
+            }
+        });
+        QTest::mousePress(view, Qt::LeftButton, Qt::NoModifier, from);
+        QTest::mouseMove(view, from - QPoint(60, 40));
+        QTest::mouseRelease(view, Qt::LeftButton, Qt::NoModifier, from - QPoint(60, 40));
+        QTest::qWait(20);
+        QVERIFY(!asked);
+        // Nor does a click in the middle of the sheet.
+        const ctrlboard::io::SchematicFrame paper = ctrlboard::io::schematicFrame(schematic);
+        QTest::mouseClick(view, Qt::LeftButton, Qt::NoModifier,
+                          view->toScreen({static_cast<Coord>((paper.minX + paper.maxX) / 2), static_cast<Coord>((paper.minY + paper.maxY) / 2)}).toPoint());
+        QTest::qWait(20);
+        QVERIFY(!asked);
+
+        // "For all sheets": every sheet gets the paper and the title block, each keeps its own title.
+        ctrlboard::core::SchSheetBox box;
+        box.name = "power";
+        schematic.addSheet(box);
+        window.session().notify();
+        QTimer::singleShot(0, [&] {
+            auto* editor = qobject_cast<FrameEditor*>(QApplication::activeModalWidget());
+            if (!editor) return;
+            editor->field(QStringLiteral("company"))->setText(QStringLiteral("inovaea"));
+            editor->paperChoice()->setCurrentIndex(editor->paperChoice()->findData(QStringLiteral("A3")));
+            editor->findChild<QCheckBox*>(QStringLiteral("allSheets"))->setChecked(true);
+            editor->accept();
+        });
+        window.findChild<QAction*>(QStringLiteral("cmd:Sheet and Frame..."))->trigger();
+        QCOMPARE(schematic.children[0].sheet.company, std::string("inovaea"));
+        QCOMPARE(schematic.children[0].sheet.paper, std::string("A3"));
+        QCOMPARE(schematic.children[0].sheet.title, std::string("power"));
+        QCOMPARE(schematic.sheet.company, std::string("inovaea"));
+    }
+
     void theSheetsAreATreeOnTheLeftAndTheLayersAreOnTheRight() {
         MainWindow window;
         window.resize(1280, 800);
@@ -3367,6 +3529,10 @@ private slots:
         QCOMPARE(powerItem->text(0), QStringLiteral("power"));
         QCOMPARE(powerItem->child(0)->text(0), QStringLiteral("filter"));
 
+        // The tree belongs to the schematic: it is shown there, not beside the board.
+        QVERIFY(tree->parentWidget()->isHidden());
+        window.showSchematic();
+        QVERIFY(!tree->parentWidget()->isHidden());
         // A click opens the sheet, and the tree shows where one is.
         QCoreApplication::processEvents();
         QTest::mouseClick(tree->viewport(), Qt::LeftButton, Qt::NoModifier, tree->visualItemRect(powerItem->child(0)).center());
@@ -3384,6 +3550,7 @@ private slots:
         }
         QVERIFY(layers);
         QCOMPARE(window.dockWidgetArea(layers), Qt::RightDockWidgetArea);
+        QVERIFY(layers->isHidden());   // the layers are of the board
     }
 
     void theLimitsOfABoardMakerFillTheRulesAndAFindingCanBeLeftOut() {
@@ -4226,36 +4393,46 @@ private slots:
             QTest::mouseRelease(window.windowHandle(), Qt::LeftButton, Qt::NoModifier, from + by);
             QTest::qWait(30);
         };
+        // Each page has its panels: the layers and the nets beside the board, the sheets beside the schematic;
+        // the properties and the problems beside both. Every edge between them follows the mouse.
         for (int page = 0; page < 2; ++page) {   // the board, then the schematic
             if (page == 1) window.showSchematic();
             QTest::qWait(30);
+            QDockWidget* right = page == 0 ? layers : properties;
+            QDockWidget* left = page == 0 ? nets : sheets;
+            QVERIFY(right->isVisible() && left->isVisible() && properties->isVisible());
+            QCOMPARE(layers->isVisible(), page == 0);
+            QCOMPARE(nets->isVisible(), page == 0);
+            QCOMPARE(sheets->isVisible(), page == 1);
             // The right column: wider by its left edge, then narrower again.
-            int before = layers->width();
-            drag({layers->x() - 2, layers->y() + 60}, {-120, 0});
-            QVERIFY2(layers->width() >= before + 100, qPrintable(QStringLiteral("right column %1 -> %2").arg(before).arg(layers->width())));
-            QVERIFY(layers->isVisible() && properties->isVisible());
-            before = layers->width();
-            drag({layers->x() - 2, layers->y() + 60}, {90, 0});
-            QVERIFY(layers->width() <= before - 70);
-            QVERIFY(layers->isVisible());
+            int before = right->width();
+            drag({right->x() - 2, right->y() + 40}, {-120, 0});
+            QVERIFY2(right->width() >= before + 100, qPrintable(QStringLiteral("right column %1 -> %2").arg(before).arg(right->width())));
+            QVERIFY(right->isVisible() && properties->isVisible());
+            before = right->width();
+            drag({right->x() - 2, right->y() + 40}, {90, 0});
+            QVERIFY(right->width() <= before - 70);
+            QVERIFY(right->isVisible());
             // The left column, by its right edge.
-            before = sheets->width();
-            drag({sheets->x() + sheets->width() + 2, sheets->y() + 60}, {110, 0});
-            QVERIFY2(sheets->width() >= before + 90, qPrintable(QStringLiteral("left column %1 -> %2").arg(before).arg(sheets->width())));
-            before = sheets->width();
-            drag({sheets->x() + sheets->width() + 2, sheets->y() + 60}, {-80, 0});
-            QVERIFY(sheets->width() <= before - 60);
-            // The layers taller, by the edge under them; the properties give the room and stay in sight.
-            before = layers->height();
-            drag({layers->x() + 80, layers->y() + layers->height() + 2}, {0, 90});
-            QVERIFY2(layers->height() >= before + 70, qPrintable(QStringLiteral("layers %1 -> %2").arg(before).arg(layers->height())));
-            QVERIFY(properties->isVisible() && properties->height() >= 40);
-            drag({layers->x() + 80, layers->y() + layers->height() + 2}, {0, -90});
-            // And the nets against the sheets.
-            before = nets->height();
-            drag({nets->x() + 60, nets->y() - 2}, {0, -50});
-            QVERIFY(nets->height() >= before + 35);
-            drag({nets->x() + 60, nets->y() - 2}, {0, 50});
+            before = left->width();
+            drag({left->x() + left->width() + 2, left->y() + 60}, {110, 0});
+            QVERIFY2(left->width() >= before + 90, qPrintable(QStringLiteral("left column %1 -> %2").arg(before).arg(left->width())));
+            before = left->width();
+            drag({left->x() + left->width() + 2, left->y() + 60}, {-80, 0});
+            QVERIFY(left->width() <= before - 60);
+            // The upper panel on the right taller, by the edge under it; the one below gives the room and stays in sight.
+            QDockWidget* below = nullptr;
+            for (QDockWidget* dock : window.findChildren<QDockWidget*>()) {
+                if (dock != right && dock->isVisible() && window.dockWidgetArea(dock) == Qt::RightDockWidgetArea && dock->y() > right->y()) {
+                    if (!below || dock->y() < below->y()) below = dock;
+                }
+            }
+            QVERIFY(below);
+            before = right->height();
+            drag({right->x() + 80, right->y() + right->height() + 2}, {0, 90});
+            QVERIFY2(right->height() >= before + 70, qPrintable(QStringLiteral("upper panel %1 -> %2").arg(before).arg(right->height())));
+            QVERIFY(below->isVisible() && below->height() >= 40);
+            drag({right->x() + 80, right->y() + right->height() + 2}, {0, -90});
         }
         // The library: the pictures of the part are on top, in sight, and so is the button that stores it.
         window.showLibrary(QString());
@@ -4358,6 +4535,19 @@ private slots:
             small.showSchematic();
             QTest::qWait(50);
             small.grab().save(folder + QStringLiteral("/small-schematic.png"));
+            for (QAction* action : small.menuBar()->actions()) {
+                if (action->text() == QStringLiteral("Schematic") && action->menu()) {
+                    action->menu()->adjustSize();
+                    action->menu()->grab().save(folder + QStringLiteral("/menu-schematic-page.png"));
+                }
+            }
+            {
+                FrameEditor sheetDialog(small.session().board.schematic.sheet, small.session().board.schematic.frame, QStringLiteral("demo"));
+                sheetDialog.resize(1180, 760);
+                sheetDialog.show();
+                QTest::qWait(50);
+                sheetDialog.grab().save(folder + QStringLiteral("/sheet-dialog.png"));
+            }
             small.showLibrary(QStringLiteral("R_0402"));
             QTest::qWait(50);
             qInfo() << "with library: window minimum" << small.minimumSizeHint() << "size" << small.size();

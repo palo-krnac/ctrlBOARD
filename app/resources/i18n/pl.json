@@ -984,5 +984,10 @@
  "Model placement": "Położenie modelu",
  "Offset (mm)": "Przesunięcie (mm)",
  "Rotation (°)": "Obrót (°)",
- "Scale": "Skala"
+ "Scale": "Skala",
+ "A click on the frame or the title block: the sheet, its paper and the title block.": "Kliknięcie ramki lub tabliczki: arkusz, jego papier i tabliczka.",
+ "Comment %1": "Komentarz %1",
+ "Sheet and Frame...": "Arkusz i ramka...",
+ "Use the title block and the paper for all sheets": "Użyj tabliczki i papieru dla wszystkich arkuszy",
+ "User size": "Własny rozmiar"
 }
