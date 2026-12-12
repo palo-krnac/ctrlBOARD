@@ -987,5 +987,10 @@
  "Scale": "Skalierung",
  "This pad had no net: the track starts the net %1.": "Dieses Pad hatte kein Netz: die Leiterbahn beginnt das Netz %1.",
  "osifont, strokes (ISO 3098)": "osifont, Strichschrift (ISO 3098)",
- "KiCad, strokes (newstroke)": "KiCad, Strichschrift (newstroke)"
+ "KiCad, strokes (newstroke)": "KiCad, Strichschrift (newstroke)",
+ "A click on the frame or the title block: the sheet, its paper and the title block.": "Ein Klick auf den Rahmen oder das Schriftfeld: das Blatt, sein Papier und das Schriftfeld.",
+ "Comment %1": "Kommentar %1",
+ "Sheet and Frame...": "Blatt und Rahmen...",
+ "Use the title block and the paper for all sheets": "Schriftfeld und Papier für alle Blätter verwenden",
+ "User size": "Eigene Größe"
 }
