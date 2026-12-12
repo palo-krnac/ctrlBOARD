@@ -4,10 +4,33 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ## Nevydané
 
+- Nový vlastný štýl schémy „ctrlBOARD“ (predvolený): teplý papier, zelené vodiče, modré zbernice, bordové telesá so svetlou výplňou, petrolejové názvy, štítky sietí s bielym písmom a obrysom – čitateľný, pokojný, profesionálny. Pridané aj farby ako v KiCade („kicad“); „classic“ ostáva.
+- Nastavenia → Farby a čiary: každá farba schémy aj dosky (papier, rámik, vodiče, uzly, zbernice, obrysy a výplň telies, vývody, ich názvy a čísla, označenia, hodnoty, napájanie, štítky sietí, nezapojené vývody, hárky, poznámky, vrstvy medi, potlač…) a hrúbky čiar a veľkosti písma; zmena sa hneď ukáže na malej ukážkovej schéme aj v okne. „Späť na pôvodné farby“.
+- Nastavenia → Profily: všetky nastavenia (vzhľad, farby, písmo, myš, skratky, knižnice, MCP) pod menom; uložiť, použiť, zmazať, exportovať do súboru *.ctrlprofile a importovať na inom počítači.
+- MCP: obrázky aj vo farbách „kicad“.
+
+### Písmo výkresov a značky ako v KiCade
+
+- **Čiarové písmo ako v KiCade, v dvoch podobách** (Zobrazenie → Vzhľad → Písmo výkresov):
+  - **osifont, čiarové (ISO 3098)** – predvolené. Stredové čiary písma osifont (technické písmo podľa ISO 3098,
+    obdoba TGL 0-17 a DIN 6776), vypočítané z jeho obrysov: 924 znakov, všetky písmená slovenčiny, češtiny,
+    poľštiny, nemčiny, ukrajinčiny … aj Ω, µ, ±, °, ≤, ≥, √, ∞ a šípky.
+  - **KiCad, čiarové (newstroke)** – písmo, ktorým píše KiCad, rovnako vysoké ako osifont.
+  - Texty schémy, rámika, menoviek aj potlače dosky (obrazovka, PDF, SVG, Gerber, 3D) sa kreslia čiarami
+    okrúhleho pera, ako v KiCade; v SVG ostávajú slová ako názov čiary, dajú sa vyhľadať a skopírovať.
+  - Znak, ktorý jedno písmo nemá, sa vezme z druhého; potlač dosky predtým používala vlastné hrubé písmo
+    na mriežke 4 × 8 bez väčšiny znakov.
+  - Bežné písma systému ostávajú na výber (aj TGL 31034-1 a -2 a osifont ako bežné písmo); potlač dosky
+    sa vtedy píše čiarovým osifontom. Kto mal TGL 31034-1 len ako predvolené, dostane osifont.
+  - Dáta písiem robí `tools/stroke_fonts.py` (osifont: GPL 3 s výnimkou pre písma; newstroke: CC0).
+- **Značky ako v KiCade:** telá súčiastok (odpor, IO, …), rámčeky menoviek a listov majú ostré rohy, čiary
+  značiek 0,254 mm ako v knižniciach KiCadu (predtým 0,3 mm a zaoblenie 0,4 mm).
+
 ### Ostrejšie rohy
 
-- Zaoblenie rámikov, polí, tlačidiel, ponúk, skupín a posuvníkov je na minimum (2 body namiesto 4–6), štítky
-  v pohľade dosky 1 bod.
+- Rámiky, polia, tlačidlá, ponuky, skupiny, posuvníky aj štítky v pohľade dosky majú úplne ostré rohy (bez
+  zaoblenia, predtým 4–6 bodov).
+
 ### Každá stránka má svoje ponuky a panely; list a rámik ako v KiCade
 
 - **Ponuky a panely podľa stránky**, ako v KiCade:

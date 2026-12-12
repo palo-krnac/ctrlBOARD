@@ -49,7 +49,7 @@ int main(int argc, char* argv[]) {
 
     Theme::apply(app, settings.scheme);
     Appearance::loadFonts();
-    Appearance::apply(settings.drawingColours, settings.drawingFont);
+    Appearance::apply(settings.drawingColours, settings.drawingFont, settings.drawingChanges);
 
     MainWindow window;
     window.resize(1440, 900);
