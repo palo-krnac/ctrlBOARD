@@ -1,5 +1,7 @@
 #include <catch2/catch_test_macros.hpp>
 
+#include <cmath>
+#include <cstring>
 #include <fstream>
 #include <map>
 
@@ -14,6 +16,7 @@
 #include <algorithm>
 #include "ctrlboard/io/Fabrication.h"
 #include "ctrlboard/io/EagleImport.h"
+#include "ctrlboard/io/AltiumImport.h"
 #include "ctrlboard/io/KicadImport.h"
 #include "ctrlboard/io/Outputs.h"
 #include "helpers.h"
@@ -906,4 +909,276 @@ TEST_CASE("An EAGLE board and schematic come over") {
     }
     CHECK(grounded);
     CHECK_THROWS(io::importEagleSchematic("<notEagle/>"));
+}
+
+namespace {
+
+// A small OLE compound file: every stream in whole 512-byte sectors (no mini stream: its cutoff is 0).
+std::string compoundFile(const std::vector<std::pair<std::string, std::string>>& streams) {
+    // Directory: root, then storages and streams ("Board6/Data" makes "Board6" with "Data" in it).
+    struct Entry {
+        std::string name;
+        int type;
+        std::uint32_t left = 0xFFFFFFFF, right = 0xFFFFFFFF, child = 0xFFFFFFFF, start = 0xFFFFFFFE, size = 0;
+    };
+    std::vector<Entry> entries = {{"Root Entry", 5}};
+    std::vector<std::string> data;
+    std::map<std::string, std::size_t> storages;
+    const auto link = [&](std::size_t parent, std::size_t child) {
+        // Each new child hangs on the right of the last one.
+        if (entries[parent].child == 0xFFFFFFFF) {
+            entries[parent].child = static_cast<std::uint32_t>(child);
+            return;
+        }
+        std::size_t at = entries[parent].child;
+        while (entries[at].right != 0xFFFFFFFF) at = entries[at].right;
+        entries[at].right = static_cast<std::uint32_t>(child);
+    };
+    for (const auto& [path, bytes] : streams) {
+        std::size_t parent = 0;
+        std::string name = path;
+        if (const std::size_t slash = path.find('/'); slash != std::string::npos) {
+            const std::string storage = path.substr(0, slash);
+            if (!storages.count(storage)) {
+                storages[storage] = entries.size();
+                entries.push_back({storage, 1});
+                link(0, entries.size() - 1);
+            }
+            parent = storages[storage];
+            name = path.substr(slash + 1);
+        }
+        entries.push_back({name, 2});
+        entries.back().size = static_cast<std::uint32_t>(bytes.size());
+        data.push_back(bytes);
+        link(parent, entries.size() - 1);
+    }
+    // Sectors: 0 the FAT, then the directory, then the streams.
+    const std::size_t dirSectors = (entries.size() * 128 + 511) / 512;
+    std::vector<std::uint32_t> fat = {0xFFFFFFFD};
+    for (std::size_t i = 0; i < dirSectors; ++i) fat.push_back(i + 1 < dirSectors ? static_cast<std::uint32_t>(fat.size() + 1) : 0xFFFFFFFE);
+    std::string body;
+    std::size_t streamIndex = 0;
+    for (Entry& e : entries) {
+        if (e.type != 2) continue;
+        const std::string& bytes = data[streamIndex++];
+        const std::size_t count = std::max<std::size_t>(1, (bytes.size() + 511) / 512);
+        e.start = static_cast<std::uint32_t>(fat.size());
+        for (std::size_t i = 0; i < count; ++i) fat.push_back(i + 1 < count ? static_cast<std::uint32_t>(fat.size() + 1) : 0xFFFFFFFE);
+        std::string padded = bytes;
+        padded.resize(count * 512, '\0');
+        body += padded;
+    }
+    REQUIRE(fat.size() <= 128);
+    const auto put32 = [](std::string& out, std::size_t at, std::uint32_t v) { std::memcpy(&out[at], &v, 4); };
+    const auto put16 = [](std::string& out, std::size_t at, std::uint16_t v) { std::memcpy(&out[at], &v, 2); };
+    std::string header(512, '\0');
+    header.replace(0, 8, "\xD0\xCF\x11\xE0\xA1\xB1\x1A\xE1", 8);
+    put16(header, 0x1A, 3);
+    put16(header, 0x1C, 0xFFFE);
+    put16(header, 0x1E, 9);
+    put16(header, 0x20, 6);
+    put32(header, 0x2C, 1);
+    put32(header, 0x30, 1);
+    put32(header, 0x38, 0);   // every stream in sectors
+    put32(header, 0x3C, 0xFFFFFFFE);
+    put32(header, 0x44, 0xFFFFFFFE);
+    for (int i = 0; i < 109; ++i) put32(header, 0x4C + 4 * i, i == 0 ? 0 : 0xFFFFFFFF);
+    std::string fatSector(512, '\xFF');
+    for (std::size_t i = 0; i < fat.size(); ++i) put32(fatSector, 4 * i, fat[i]);
+    std::string dir(dirSectors * 512, '\0');
+    for (std::size_t i = 0; i < entries.size(); ++i) {
+        const std::size_t at = i * 128;
+        for (std::size_t k = 0; k < entries[i].name.size(); ++k) put16(dir, at + 2 * k, static_cast<unsigned char>(entries[i].name[k]));
+        put16(dir, at + 0x40, static_cast<std::uint16_t>(2 * entries[i].name.size() + 2));
+        dir[at + 0x42] = static_cast<char>(entries[i].type);
+        put32(dir, at + 0x44, entries[i].left);
+        put32(dir, at + 0x48, entries[i].right);
+        put32(dir, at + 0x4C, entries[i].child);
+        put32(dir, at + 0x74, entries[i].start);
+        put32(dir, at + 0x78, entries[i].size);
+    }
+    return header + fatSector + dir + body;
+}
+
+// Text records as Altium writes them: the length, then "|KEY=VALUE..." and a closing zero.
+std::string altiumRecords(const std::vector<std::string>& records) {
+    std::string out;
+    for (const std::string& r : records) {
+        const std::uint32_t n = static_cast<std::uint32_t>(r.size() + 1);
+        out.append(reinterpret_cast<const char*>(&n), 4);
+        out += r;
+        out += '\0';
+    }
+    return out;
+}
+
+template <typename T>
+void putBytes(std::string& out, std::size_t at, T v) {
+    if (out.size() < at + sizeof(T)) out.resize(at + sizeof(T), '\0');
+    std::memcpy(&out[at], &v, sizeof(T));
+}
+
+// A binary record of one part: its type, then the part with its length.
+std::string altiumBinary(int type, const std::vector<std::string>& parts) {
+    std::string out(1, static_cast<char>(type));
+    for (const std::string& p : parts) {
+        const std::uint32_t n = static_cast<std::uint32_t>(p.size());
+        out.append(reinterpret_cast<const char*>(&n), 4);
+        out += p;
+    }
+    return out;
+}
+
+// In Altium's unit: a ten thousandth of a mil.
+std::int32_t mils(double m) { return static_cast<std::int32_t>(std::llround(m * 10000)); }
+
+}  // namespace
+
+TEST_CASE("an Altium board comes over: outline, components with pads, tracks, vias and nets") {
+    const std::string boardData = altiumRecords({"|RECORD=Board|KIND0=0|VX0=1000mil|VY0=1000mil|KIND1=0|VX1=2000mil|VY1=1000mil"
+                                                 "|KIND2=0|VX2=2000mil|VY2=1500mil|KIND3=0|VX3=1000mil|VY3=1500mil"});
+    const std::string nets = altiumRecords({"|NAME=GND", "|NAME=VCC"});
+    const std::string components = altiumRecords({"|X=1200mil|Y=1200mil|ROTATION=90.000|LAYER=TOP|SOURCEDESIGNATOR=R1|PATTERN=R0603|COMMENT=10k",
+                                                  "|X=1800mil|Y=1300mil|ROTATION=0.000|LAYER=BOTTOM|SOURCEDESIGNATOR=C1|PATTERN=C0603|COMMENT=100n"});
+    // Pads: R1 pad 1 at (1200, 1230) on top, its net GND; C1 pad 1 at (1830, 1300) through hole, net VCC.
+    const auto pad = [](const std::string& name, int layer, int net, int component, double x, double y, double size, double hole, int shape) {
+        std::string d;
+        putBytes<std::uint8_t>(d, 0, static_cast<std::uint8_t>(layer));
+        putBytes<std::uint16_t>(d, 3, static_cast<std::uint16_t>(net));
+        putBytes<std::uint16_t>(d, 7, static_cast<std::uint16_t>(component));
+        putBytes<std::int32_t>(d, 13, mils(x));
+        putBytes<std::int32_t>(d, 17, mils(y));
+        putBytes<std::int32_t>(d, 21, mils(size));
+        putBytes<std::int32_t>(d, 25, mils(size));
+        putBytes<std::int32_t>(d, 45, mils(hole));
+        putBytes<std::uint8_t>(d, 49, static_cast<std::uint8_t>(shape));
+        putBytes<double>(d, 52, 0.0);
+        putBytes<std::uint8_t>(d, 60, 1);
+        d.resize(120, '\0');
+        return altiumBinary(2, {std::string(1, static_cast<char>(name.size())) + name, "", "", "", d, ""});
+    };
+    const std::string pads = pad("1", 1, 0, 0, 1200, 1230, 30, 0, 2) + pad("1", 74, 1, 1, 1830, 1300, 60, 35, 1) +
+                             pad("1", 33, 0xFFFF, 0xFFFF, 1500, 1400, 20, 0, 1);   // a logo of pads: left out
+    const auto track = [](int layer, int net, double x1, double y1, double x2, double y2, double width) {
+        std::string d;
+        putBytes<std::uint8_t>(d, 0, static_cast<std::uint8_t>(layer));
+        putBytes<std::uint16_t>(d, 3, static_cast<std::uint16_t>(net));
+        putBytes<std::uint16_t>(d, 7, 0xFFFF);
+        putBytes<std::int32_t>(d, 13, mils(x1));
+        putBytes<std::int32_t>(d, 17, mils(y1));
+        putBytes<std::int32_t>(d, 21, mils(x2));
+        putBytes<std::int32_t>(d, 25, mils(y2));
+        putBytes<std::int32_t>(d, 29, mils(width));
+        d.resize(49, '\0');
+        return altiumBinary(4, {d});
+    };
+    std::string via;
+    putBytes<std::uint8_t>(via, 0, 74);
+    putBytes<std::uint16_t>(via, 3, 1);
+    putBytes<std::int32_t>(via, 13, mils(1500));
+    putBytes<std::int32_t>(via, 17, mils(1300));
+    putBytes<std::int32_t>(via, 21, mils(24));
+    putBytes<std::int32_t>(via, 25, mils(12));
+    putBytes<std::uint8_t>(via, 29, 1);
+    putBytes<std::uint8_t>(via, 30, 32);
+    via.resize(60, '\0');
+    const std::string file = compoundFile({{"Board6/Data", boardData},
+                                           {"Nets6/Data", nets},
+                                           {"Components6/Data", components},
+                                           {"Pads6/Data", pads},
+                                           {"Tracks6/Data", track(32, 1, 1500, 1300, 1830, 1300, 10) + track(33, 0xFFFF, 1000, 1000, 1100, 1000, 5)},
+                                           {"Vias6/Data", altiumBinary(3, {via})}});
+    REQUIRE(io::readCompoundFile(file).size() == 6);
+    Board board;
+    io::KicadProjectReport report;
+    io::importAltiumBoard(file, board, &report);
+    // The outline's lower left corner is the origin: 1000 mil = 25.4 mm wide, 500 mil = 12.7 mm high.
+    REQUIRE(board.outline.size() == 4);
+    CHECK(board.outline[1] == Point{fromMm(25.4), 0});
+    CHECK(board.outline[2] == Point{fromMm(25.4), fromMm(12.7)});
+    REQUIRE(board.footprints.size() == 2);
+    const Footprint& r1 = board.footprints[0];
+    CHECK(r1.reference == "R1");
+    CHECK(r1.value == "10k");
+    CHECK(r1.name == "R0603");
+    CHECK(r1.rotation == 90);
+    CHECK(r1.position == Point{fromMm(5.08), fromMm(5.08)});
+    REQUIRE(r1.pads.size() == 1);
+    CHECK(r1.pads[0].type == PadType::Smd);
+    CHECK(r1.pads[0].shape == PadShape::Rect);
+    CHECK(board.nets[static_cast<std::size_t>(r1.pads[0].net)].name == "GND");
+    // Turned by 90 degrees, the pad 30 mil above the middle lies 30 mil along the footprint's own x.
+    CHECK(r1.pads[0].offset == Point{fromMm(0.762), 0});
+    const Footprint& c1 = board.footprints[1];
+    CHECK(c1.side == Side::Back);
+    REQUIRE(c1.pads.size() == 1);
+    CHECK(c1.pads[0].type == PadType::ThroughHole);
+    CHECK(c1.pads[0].shape == PadShape::Circle);
+    CHECK(c1.pads[0].drill == fromMm(0.889));
+    // On the back the footprint's own x runs the other way.
+    CHECK(c1.pads[0].offset == Point{-fromMm(0.762), 0});
+    CHECK(board.nets[static_cast<std::size_t>(c1.pads[0].net)].name == "VCC");
+    REQUIRE(board.tracks.size() == 1);
+    CHECK(board.tracks[0].layer == board.copperLayers - 1);
+    CHECK(board.nets[static_cast<std::size_t>(board.tracks[0].net)].name == "VCC");
+    CHECK(board.tracks[0].width == fromMm(0.254));
+    REQUIRE(board.drawings.size() == 1);   // the overlay line
+    REQUIRE(board.vias.size() == 1);
+    CHECK(board.vias[0].drill == fromMm(0.3048));
+    CHECK(board.vias[0].from == 0);   // through the whole board
+    CHECK(board.vias[0].to == -1);
+    CHECK(!report.notes.empty());
+    Board none;
+    CHECK_THROWS(io::importAltiumBoard("not a compound file", none));
+}
+
+TEST_CASE("an Altium schematic comes over: parts with pins, wires, net labels and power ports") {
+    // A resistor R1 at (100, 100) (tens of mils: 1000 mil) with pins left and right, a wire from its
+    // right pin to a net label, and a ground port under its left pin.
+    const std::string header = altiumRecords({
+        "|HEADER=Protel for Windows - Schematic Capture Binary File Version 5.0|WEIGHT=10",
+        "|RECORD=1|LIBREFERENCE=RES|CURRENTPARTID=1|PARTCOUNT=2|LOCATION.X=100|LOCATION.Y=100",   // 0
+        "|RECORD=2|OWNERINDEX=0|OWNERPARTID=1|DESIGNATOR=1|NAME=1|PINLENGTH=20|PINCONGLOMERATE=2|LOCATION.X=90|LOCATION.Y=100|ELECTRICAL=4",
+        "|RECORD=2|OWNERINDEX=0|OWNERPARTID=1|DESIGNATOR=2|NAME=2|PINLENGTH=20|PINCONGLOMERATE=0|LOCATION.X=110|LOCATION.Y=100|ELECTRICAL=4",
+        "|RECORD=14|OWNERINDEX=0|OWNERPARTID=1|LOCATION.X=90|LOCATION.Y=96|CORNER.X=110|CORNER.Y=104",
+        "|RECORD=34|OWNERINDEX=0|TEXT=R1",
+        "|RECORD=41|OWNERINDEX=0|NAME=Comment|TEXT=4k7",
+        "|RECORD=44|OWNERINDEX=0",   // 6
+        "|RECORD=45|OWNERINDEX=6|MODELNAME=R0603|MODELTYPE=PCBLIB|ISCURRENT=T",
+        "|RECORD=27|LOCATIONCOUNT=2|X1=130|Y1=100|X2=160|Y2=100",
+        "|RECORD=25|TEXT=OUT|LOCATION.X=160|LOCATION.Y=100",
+        "|RECORD=17|TEXT=GND|STYLE=4|ORIENTATION=3|LOCATION.X=70|LOCATION.Y=100",
+        "|RECORD=4|TEXT=A note|LOCATION.X=50|LOCATION.Y=50",
+    });
+    const std::string file = compoundFile({{"FileHeader", header}});
+    io::KicadProjectReport report;
+    const Schematic sheet = io::importAltiumSchematic(file, &report);
+    const SchSymbol* r1 = nullptr;
+    for (const SchSymbol& s : sheet.symbols) {
+        if (s.reference == "R1") r1 = &s;
+    }
+    REQUIRE(r1 != nullptr);
+    CHECK(r1->value == "4k7");
+    CHECK(r1->footprint == "R0603");
+    CHECK(r1->symbol.prefix == "R");
+    REQUIRE(r1->symbol.pins.size() == 2);
+    REQUIRE(r1->symbol.graphics.size() == 1);
+    // The pin's place where wires meet: its far end, 200 mil out from the body.
+    CHECK(Point{r1->position.x + r1->symbol.pins[1].at.x, r1->position.y + r1->symbol.pins[1].at.y} == Point{fromMm(33.02), fromMm(25.4)});
+    CHECK(r1->symbol.pins[1].angle == 180);
+    CHECK(sheet.wires.size() == 1);
+    REQUIRE(sheet.labels.size() == 1);
+    CHECK(sheet.labels[0].net == "OUT");
+    CHECK(sheet.texts.size() == 1);
+    // The pin 2 is on the net OUT, pin 1 on GND by the power port under it.
+    std::string net1, net2;
+    for (const SchNet& net : findSchematicNets(sheet).nets) {
+        for (const auto& [reference, pin] : net.pins) {
+            if (reference == "R1" && pin == "1") net1 = net.name;
+            if (reference == "R1" && pin == "2") net2 = net.name;
+        }
+    }
+    CHECK(net2 == "OUT");
+    CHECK(net1 == "GND");
+    CHECK_THROWS(io::importAltiumSchematic(compoundFile({{"Other", "x"}})));
 }

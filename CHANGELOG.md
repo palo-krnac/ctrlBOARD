@@ -11,6 +11,14 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 - Neodtláča sa: plôška, prekov, zamknutá cesta, cesta, ktorú by nová prekrížila, ani taká, čo by po odtlačení porušila pravidlá – vtedy nastúpi obchádzanie (ak je zapnuté).
 - Nástroje → **Odtláčať iné cesty** (predvolene zapnuté); MCP `track_add` s `shove: true`.
 
+### Import z Altium Designer (I-04, druhá časť)
+
+- Súbor → Importovať → **Altium Designer → Importovať projekt Altium...** (aj MCP `altium_project_import`): projekt .PrjPcb so všetkými listami a doskou, alebo samostatný .SchDoc či .PcbDoc (binárne súbory OLE, ako staré súbory Office – číta ich vlastný kód).
+- Doska: obrys (aj oblúky), použité vrstvy medi, súčiastky na vrchu aj spodku s plôškami (okrúhle, obdĺžnikové, osemuholníkové; SMD aj THT, neprekovené otvory), siete, cesty, oblúky po kúskoch, prekovy aj slepé/vnorené, polygóny ako rozliata meď, čiary potlače.
+- Schéma: súčiastky s vývodmi a kresbou svojej časti (aj viacdielne U1A/U1B ako jednotky), označenia, Comment ako hodnota, púzdro z modelu PCBLIB, vodiče, názvy sietí, napájacie porty ako napájacie symboly, porty, texty. Ďalšie listy ako listy v prvom; názvy sietí sú globálne ako v plochom projekte Altium.
+- Čo neprišlo (výplne, oblasti, texty dosky, obrázky, hierarchické symboly listov), povie správa po importe.
+- Overené na projekte eDP adaptéra (bunnie, z testovacích dát KiCadu): 115 súčiastok na doske, 1 290 ciest, 214 prekovov, 2 listy so 124 súčiastkami a 78 sieťami – rovnako ako doska.
+
 ### Import z EAGLE (I-04, prvá časť)
 
 - Súbor → Importovať → **EAGLE → Importovať projekt EAGLE...** (aj MCP `eagle_project_import`): schéma (.sch) a doska (.brd) rovnakého mena z EAGLE 6 a novšieho / Fusion Electronics (XML).
