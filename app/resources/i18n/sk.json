@@ -1121,5 +1121,20 @@
  "Comment %1": "Poznámka %1",
  "Sheet and Frame...": "List a rámik...",
  "Use the title block and the paper for all sheets": "Použiť pečiatku a papier pre všetky listy",
- "User size": "Vlastný rozmer"
+ "User size": "Vlastný rozmer",
+ "Automatic: away from the part, along the wire": "Automaticky: od súčiastky, pozdĺž vodiča",
+ "Down": "Dole",
+ "Flags of global net names": "Štítky globálnych názvov sietí",
+ "Global Net Name (Ctrl+L): the same net on every sheet": "Globálny názov siete (Ctrl+L): tá istá sieť na každom hárku",
+ "Global net name: click a wire or a pin. The same name is the same net on every sheet.": "Globálny názov siete: kliknite na vodič alebo vývod. Rovnaký názov je tá istá sieť na každom hárku.",
+ "Hierarchical Net Name (H): out of this sheet to the pin of its box": "Hierarchický názov siete (H): z tohto hárku na vývod jeho bloku",
+ "Hierarchical net name: click a wire or a pin. It takes the signal to the pin of the same name on the box of this sheet.": "Hierarchický názov siete: kliknite na vodič alebo vývod. Vedie signál na vývod s rovnakým názvom na bloku tohto hárku.",
+ "Hierarchical net names": "Hierarchické názvy sietí",
+ "Hierarchical: to the pin of the same name on this sheet's box": "Hierarchický: na vývod s rovnakým názvom na bloku tohto hárku",
+ "Letters and edges of the flags": "Písmo a okraje štítkov",
+ "Net name: click a wire or a pin. The name is written on the wire and known on this sheet.": "Názov siete: kliknite na vodič alebo vývod. Názov sa napíše na vodič a platí na tomto hárku.",
+ "Plain: known on this sheet, written on the wire": "Obyčajný: platí na tomto hárku, napísaný na vodiči",
+ "To the left": "Doľava",
+ "To the right": "Doprava",
+ "What the signal does, shown by the ends of the flag: an input points at the wire, an output away from it.": "Čo robí signál, ukazujú konce štítku: vstup ukazuje na vodič, výstup od neho."
 }

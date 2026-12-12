@@ -263,7 +263,9 @@ void SchematicView::setTool(Tool tool) {
     emit toolChanged();
     emit hint(tool == Tool::Wire        ? tr("Wire: click to start, click for each corner. It ends on a pin or a wire, or with a double-click or Esc. Space turns the corner, Backspace takes a piece back.")
               : tool == Tool::Bus       ? tr("Bus: click to start, click for each corner, double-click or Esc ends.")
-              : tool == Tool::Label     ? tr("Net name: click a wire or a pin.")
+              : tool == Tool::Label     ? tr("Net name: click a wire or a pin. The name is written on the wire and known on this sheet.")
+              : tool == Tool::GlobalLabel ? tr("Global net name: click a wire or a pin. The same name is the same net on every sheet.")
+              : tool == Tool::HierLabel ? tr("Hierarchical net name: click a wire or a pin. It takes the signal to the pin of the same name on the box of this sheet.")
               : tool == Tool::Place     ? tr("Click to place the part, R turns it, Esc ends.")
               : tool == Tool::Text      ? tr("Text: click where the note goes.")
               : tool == Tool::Line      ? tr("Line: click the start, then each corner; a double-click or Esc ends it. It is no part of the circuit.")
@@ -570,14 +572,9 @@ void SchematicView::tidy() {
 QRectF SchematicView::labelBox(int index) const {
     const Schematic& schematic = sheet();
     const SchLabel& label = schematic.labels[index];
-    const double x = static_cast<double>(label.at.x), y = static_cast<double>(label.at.y);
-    const double w = (static_cast<double>(label.net.size()) * 0.95 + 1.4) * 1e6, h = 1.15e6;
-    switch (labelDirection(schematic, label)) {
-        case 180: return QRectF(x - 1e6 - w, y - h, w + 1e6, 2 * h);
-        case 90: return QRectF(x - w / 2, y, w, 2.6e6 + h);
-        case 270: return QRectF(x - w / 2, y - 2.6e6 - h, w, 2.6e6 + h);
-        default: return QRectF(x, y - h, w + 1e6, 2 * h);
-    }
+    const LabelLayout layout = labelLayout(schematic, label, static_cast<Coord>(std::llround(Appearance::style().labelSize * 1e6)));
+    return QRectF(QPointF(static_cast<double>(layout.low.x), static_cast<double>(layout.low.y)),
+                  QPointF(static_cast<double>(layout.high.x), static_cast<double>(layout.high.y)));
 }
 
 // The room the reference or the value of a part takes, in nanometres.
@@ -614,7 +611,7 @@ void SchematicView::rotateSelected() {
     bool any = false;
     for (const Selection& item : m_selected) {
         any = any || item.kind == Selection::Kind::Symbol || item.kind == Selection::Kind::Text || item.kind == Selection::Kind::Reference ||
-              item.kind == Selection::Kind::Value || item.kind == Selection::Kind::Drawing;
+              item.kind == Selection::Kind::Value || item.kind == Selection::Kind::Drawing || item.kind == Selection::Kind::Label;
     }
     if (!any) {
         return;
@@ -626,6 +623,10 @@ void SchematicView::rotateSelected() {
             SchSymbol& symbol = schematic.symbols[item.index];
             symbol.rotation = (symbol.rotation + 90) % 360;
             repin(item.index, before);
+        } else if (item.kind == Selection::Kind::Label) {
+            // A quarter turn to the left from the way it runs now: right, up, left, down.
+            SchLabel& label = schematic.labels[item.index];
+            label.rotation = (labelDirection(schematic, label) + 90) % 360;
         } else if (item.kind == Selection::Kind::Text) {
             schematic.texts[item.index].rotation = schematic.texts[item.index].rotation == 90 ? 0 : 90;
         } else if (item.kind == Selection::Kind::Reference) {
@@ -665,13 +666,20 @@ void SchematicView::mirrorSelected() {
     Schematic& schematic = sheet();
     bool any = false;
     for (const Selection& item : m_selected) {
-        any = any || item.kind == Selection::Kind::Symbol || item.kind == Selection::Kind::Drawing;
+        any = any || item.kind == Selection::Kind::Symbol || item.kind == Selection::Kind::Drawing || item.kind == Selection::Kind::Label;
     }
     if (!any) {
         return;
     }
     m_session.checkpoint();
     for (const Selection& item : m_selected) {
+        if (item.kind == Selection::Kind::Label) {
+            // Left and right change places; a standing name stays.
+            SchLabel& label = schematic.labels[item.index];
+            const int now = labelDirection(schematic, label);
+            label.rotation = now == 0 ? 180 : now == 180 ? 0 : now;
+            continue;
+        }
         if (item.kind == Selection::Kind::Drawing) {
             // Left and right change places within the room the drawing takes; an arc then bows the other way.
             SymbolGraphic& drawing = schematic.drawings[item.index];
@@ -861,8 +869,19 @@ void SchematicView::addLabel(Point at, const std::string& net, bool global) {
     if (net.empty()) {
         return;
     }
+    SchLabel label;
+    label.net = net;
+    label.global = global;
+    addLabel(at, label);
+}
+
+void SchematicView::addLabel(Point at, SchLabel label) {
+    if (label.net.empty()) {
+        return;
+    }
     m_session.checkpoint();
-    sheet().labels.push_back({net, snapped(at), global});
+    label.at = snapped(at);
+    sheet().labels.push_back(label);
     finishEdit();
 }
 
@@ -971,6 +990,8 @@ void SchematicView::mousePressEvent(QMouseEvent* event) {
             return;
         }
         case Tool::Label:
+        case Tool::GlobalLabel:
+        case Tool::HierLabel:
             emit labelRequested(point);
             return;
         case Tool::Text:

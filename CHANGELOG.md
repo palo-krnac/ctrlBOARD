@@ -4,6 +4,18 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ## Nevydané
 
+### Názvy sietí ako v KiCade
+
+- Tri druhy názvov sietí: **obyčajný** (platí na svojom hárku, píše sa priamo na vodič, bez štítku), **globálny** (tá istá sieť na každom hárku, na štítku) a **hierarchický** (vedie signál z hárku na vývod s rovnakým názvom na jeho bloku o hárok vyššie; malá značka a názov za ňou).
+- Tvar globálneho a hierarchického názvu: vstup, výstup, obojsmerný, tri-state, pasívny – konce štítku ukazujú, kam signál ide (ako v KiCade).
+- Smer: automaticky (od súčiastky; na konci dosť dlhého vodiča sa obyčajný názov píše pozdĺž neho, inak za jeho koniec; na zvislom vodiči zvisle) alebo vpravo/hore/vľavo/dole. **R** otočí vybraný názov o štvrť otáčky, **X** ho prevráti vľavo/vpravo.
+- Nástroje vľavo: Názov siete (L), Globálny názov siete (Ctrl+L), Hierarchický názov siete (H); okno pri vkladaní a Vlastnosti majú druh, tvar a smer.
+- Šírka štítku podľa skutočného písma (nie odhadom podľa počtu znakov), kliknutie trafí názov presne tam, kde je nakreslený.
+- Kontrola schémy: hierarchický názov bez vývodu s rovnakým názvom na bloku hárku (alebo na hornom hárku) je chyba.
+- Import z KiCadu prenesie druh, tvar aj smer (uhol a zarovnanie) názvov; súbor ich ukladá.
+- MCP `sch_label`: `kind` (plain/global/hierarchical), `shape`, `direction`, a `index` na zmenu existujúceho názvu; `sch_info` ich vypisuje.
+- Farby: vlastná farba obyčajných a hierarchických názvov (Nastavenia → Farby a čiary); názvy vývodov blokov hárkov už nie sú v KiCad farbách biele (neviditeľné).
+
 - Nový vlastný štýl schémy „ctrlBOARD“ (predvolený): teplý papier, zelené vodiče, modré zbernice, bordové telesá so svetlou výplňou, petrolejové názvy, štítky sietí s bielym písmom a obrysom – čitateľný, pokojný, profesionálny. Pridané aj farby ako v KiCade („kicad“); „classic“ ostáva.
 - Nastavenia → Farby a čiary: každá farba schémy aj dosky (papier, rámik, vodiče, uzly, zbernice, obrysy a výplň telies, vývody, ich názvy a čísla, označenia, hodnoty, napájanie, štítky sietí, nezapojené vývody, hárky, poznámky, vrstvy medi, potlač…) a hrúbky čiar a veľkosti písma; zmena sa hneď ukáže na malej ukážkovej schéme aj v okne. „Späť na pôvodné farby“.
 - Nastavenia → Profily: všetky nastavenia (vzhľad, farby, písmo, myš, skratky, knižnice, MCP) pod menom; uložiť, použiť, zmazať, exportovať do súboru *.ctrlprofile a importovať na inom počítači.

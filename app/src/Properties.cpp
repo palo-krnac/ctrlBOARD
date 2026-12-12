@@ -379,6 +379,55 @@ bool editSymbol(QWidget* parent, ctrlboard::mcp::Session& session, Schematic& sh
     return true;
 }
 
+LabelForm labelForm(QFormLayout* form, QWidget* parent, const SchLabel& label, const QStringList& names) {
+    LabelForm fields;
+    fields.name = new QComboBox(parent);
+    fields.name->setObjectName(QStringLiteral("net"));
+    fields.name->setEditable(true);
+    fields.name->addItems(names);
+    fields.name->setCurrentText(text(label.net));
+    fields.name->setMinimumWidth(260);
+    fields.kind = new QComboBox(parent);
+    fields.kind->setObjectName(QStringLiteral("kind"));
+    fields.kind->addItem(tr("Plain: known on this sheet, written on the wire"), 0);
+    fields.kind->addItem(tr("Global: the same net on every sheet"), 1);
+    fields.kind->addItem(tr("Hierarchical: to the pin of the same name on this sheet's box"), 2);
+    fields.kind->setCurrentIndex(label.global ? 1 : label.hierarchical ? 2 : 0);
+    fields.shape = new QComboBox(parent);
+    fields.shape->setObjectName(QStringLiteral("shape"));
+    fields.shape->addItem(tr("Input"), static_cast<int>(LabelShape::Input));
+    fields.shape->addItem(tr("Output"), static_cast<int>(LabelShape::Output));
+    fields.shape->addItem(tr("Bidirectional"), static_cast<int>(LabelShape::Bidirectional));
+    fields.shape->addItem(tr("Tri-state"), static_cast<int>(LabelShape::TriState));
+    fields.shape->addItem(tr("Passive"), static_cast<int>(LabelShape::Passive));
+    fields.shape->setCurrentIndex(fields.shape->findData(static_cast<int>(label.shape)));
+    fields.shape->setToolTip(tr("What the signal does, shown by the ends of the flag: an input points at the wire, an output away from it."));
+    fields.direction = new QComboBox(parent);
+    fields.direction->setObjectName(QStringLiteral("direction"));
+    fields.direction->addItem(tr("Automatic: away from the part, along the wire"), -1);
+    fields.direction->addItem(tr("To the right"), 0);
+    fields.direction->addItem(tr("Up"), 90);
+    fields.direction->addItem(tr("To the left"), 180);
+    fields.direction->addItem(tr("Down"), 270);
+    fields.direction->setCurrentIndex(std::max(0, fields.direction->findData(label.rotation)));
+    const auto kindChanged = [shape = fields.shape, kind = fields.kind] { shape->setEnabled(kind->currentData().toInt() != 0); };
+    QObject::connect(fields.kind, &QComboBox::currentIndexChanged, fields.shape, kindChanged);
+    kindChanged();
+    form->addRow(tr("Name of the net"), fields.name);
+    form->addRow(tr("Kind"), fields.kind);
+    form->addRow(tr("Shape"), fields.shape);
+    form->addRow(tr("Direction"), fields.direction);
+    return fields;
+}
+
+void LabelForm::read(SchLabel& label) const {
+    label.net = name->currentText().trimmed().toStdString();
+    label.global = kind->currentData().toInt() == 1;
+    label.hierarchical = kind->currentData().toInt() == 2;
+    label.shape = static_cast<LabelShape>(shape->currentData().toInt());
+    label.rotation = direction->currentData().toInt();
+}
+
 bool editLabel(QWidget* parent, ctrlboard::mcp::Session& session, Schematic& sheet, int index, const QStringList& names) {
     if (index < 0 || index >= static_cast<int>(sheet.labels.size())) {
         return false;
@@ -386,19 +435,9 @@ bool editLabel(QWidget* parent, ctrlboard::mcp::Session& session, Schematic& she
     const SchLabel label = sheet.labels[static_cast<std::size_t>(index)];
     Window window(parent, tr("Net Name %1").arg(text(label.net)));
     QFormLayout* general = window.page(tr("General"));
-    auto* name = new QComboBox(&window.dialog);
-    name->setObjectName(QStringLiteral("net"));
-    name->setEditable(true);
-    name->addItems(names);
-    name->setCurrentText(text(label.net));
-    name->setMinimumWidth(260);
+    const LabelForm fields = labelForm(general, &window.dialog, label, names);
     auto* x = length(&window.dialog, "x", label.at.x);
     auto* y = length(&window.dialog, "y", label.at.y);
-    auto* global = new QCheckBox(tr("Global: the same net on every sheet"), &window.dialog);
-    global->setObjectName(QStringLiteral("global"));
-    global->setChecked(label.global);
-    general->addRow(tr("Name of the net"), name);
-    general->addRow(global);
     general->addRow(tr("X"), x);
     general->addRow(tr("Y"), y);
     // What the name joins: the pins of its net.
@@ -420,12 +459,14 @@ bool editLabel(QWidget* parent, ctrlboard::mcp::Session& session, Schematic& she
     if (!window.run()) {
         return false;
     }
-    const std::string net = name->currentText().trimmed().toStdString();
-    if (net.empty()) {
+    SchLabel changed = label;
+    fields.read(changed);
+    if (changed.net.empty()) {
         return false;
     }
+    changed.at = {fromMm(x->value()), fromMm(y->value())};
     session.checkpoint();
-    sheet.labels[static_cast<std::size_t>(index)] = {net, {fromMm(x->value()), fromMm(y->value())}, global->isChecked()};
+    sheet.labels[static_cast<std::size_t>(index)] = changed;
     session.notify();
     return true;
 }

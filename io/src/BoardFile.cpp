@@ -610,6 +610,9 @@ json schematicJson(const Schematic& schematic) {
     for (const SchLabel& label : schematic.labels) {
         labels.push_back({{"net", label.net}, {"at", point(label.at)}});
         if (label.global) labels.back()["global"] = true;
+        if (label.hierarchical) labels.back()["hierarchical"] = true;
+        if ((label.global || label.hierarchical) && label.shape != LabelShape::Bidirectional) labels.back()["shape"] = labelShapeName(label.shape);
+        if (label.rotation >= 0) labels.back()["rotation"] = label.rotation;
     }
     json result = {{"symbols", symbols}, {"wires", wires}, {"labels", labels}};
     if (!schematic.drawings.empty()) {
@@ -703,7 +706,11 @@ Schematic schematicFrom(const json& j) {
         schematic.drawings.push_back(drawing);
     }
     for (const json& label : j.value("labels", json::array())) {
-        schematic.labels.push_back({label.at("net").get<std::string>(), toPoint(label.at("at")), label.value("global", false)});
+        SchLabel read{label.at("net").get<std::string>(), toPoint(label.at("at")), label.value("global", false)};
+        read.hierarchical = label.value("hierarchical", false);
+        labelShapeNamed(label.value("shape", std::string("bidirectional")), read.shape);
+        read.rotation = label.value("rotation", -1);
+        schematic.labels.push_back(read);
     }
     for (const json& wire : j.value("buses", json::array())) {
         schematic.wires.push_back({{wire.at(0).get<Coord>(), wire.at(1).get<Coord>()}, {wire.at(2).get<Coord>(), wire.at(3).get<Coord>()}, true});

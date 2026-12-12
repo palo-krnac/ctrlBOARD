@@ -1052,5 +1052,20 @@
  "Comment %1": "Comentario %1",
  "Sheet and Frame...": "Hoja y marco...",
  "Use the title block and the paper for all sheets": "Usar el cajetín y el papel en todas las hojas",
- "User size": "Tamaño propio"
+ "User size": "Tamaño propio",
+ "Automatic: away from the part, along the wire": "Automático: lejos del componente, a lo largo del cable",
+ "Down": "Abajo",
+ "Flags of global net names": "Banderas de nombres de red globales",
+ "Global Net Name (Ctrl+L): the same net on every sheet": "Nombre de red global (Ctrl+L): la misma red en cada hoja",
+ "Global net name: click a wire or a pin. The same name is the same net on every sheet.": "Nombre de red global: haga clic en un cable o un pin. El mismo nombre es la misma red en cada hoja.",
+ "Hierarchical Net Name (H): out of this sheet to the pin of its box": "Nombre de red jerárquico (H): de esta hoja al pin de su caja",
+ "Hierarchical net name: click a wire or a pin. It takes the signal to the pin of the same name on the box of this sheet.": "Nombre de red jerárquico: haga clic en un cable o un pin. Lleva la señal al pin del mismo nombre en la caja de esta hoja.",
+ "Hierarchical net names": "Nombres de red jerárquicos",
+ "Hierarchical: to the pin of the same name on this sheet's box": "Jerárquico: al pin del mismo nombre en la caja de esta hoja",
+ "Letters and edges of the flags": "Letras y bordes de las banderas",
+ "Net name: click a wire or a pin. The name is written on the wire and known on this sheet.": "Nombre de red: haga clic en un cable o un pin. El nombre se escribe sobre el cable y vale en esta hoja.",
+ "Plain: known on this sheet, written on the wire": "Simple: vale en esta hoja, escrito sobre el cable",
+ "To the left": "A la izquierda",
+ "To the right": "A la derecha",
+ "What the signal does, shown by the ends of the flag: an input points at the wire, an output away from it.": "Lo que hace la señal lo muestran los extremos de la bandera: una entrada apunta al cable, una salida en sentido contrario."
 }

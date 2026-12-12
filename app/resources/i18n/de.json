@@ -1052,5 +1052,20 @@
  "Comment %1": "Kommentar %1",
  "Sheet and Frame...": "Blatt und Rahmen...",
  "Use the title block and the paper for all sheets": "Schriftfeld und Papier für alle Blätter verwenden",
- "User size": "Eigene Größe"
+ "User size": "Eigene Größe",
+ "Automatic: away from the part, along the wire": "Automatisch: weg vom Bauteil, entlang der Verbindung",
+ "Down": "Nach unten",
+ "Flags of global net names": "Fahnen globaler Netznamen",
+ "Global Net Name (Ctrl+L): the same net on every sheet": "Globaler Netzname (Strg+L): dasselbe Netz auf jedem Blatt",
+ "Global net name: click a wire or a pin. The same name is the same net on every sheet.": "Globaler Netzname: auf eine Verbindung oder einen Pin klicken. Derselbe Name ist auf jedem Blatt dasselbe Netz.",
+ "Hierarchical Net Name (H): out of this sheet to the pin of its box": "Hierarchischer Netzname (H): aus diesem Blatt zum Pin seines Kastens",
+ "Hierarchical net name: click a wire or a pin. It takes the signal to the pin of the same name on the box of this sheet.": "Hierarchischer Netzname: auf eine Verbindung oder einen Pin klicken. Er führt das Signal zum gleichnamigen Pin am Kasten dieses Blatts.",
+ "Hierarchical net names": "Hierarchische Netznamen",
+ "Hierarchical: to the pin of the same name on this sheet's box": "Hierarchisch: zum gleichnamigen Pin am Kasten dieses Blatts",
+ "Letters and edges of the flags": "Schrift und Ränder der Fahnen",
+ "Net name: click a wire or a pin. The name is written on the wire and known on this sheet.": "Netzname: auf eine Verbindung oder einen Pin klicken. Der Name steht auf der Verbindung und gilt auf diesem Blatt.",
+ "Plain: known on this sheet, written on the wire": "Einfach: gilt auf diesem Blatt, auf der Verbindung geschrieben",
+ "To the left": "Nach links",
+ "To the right": "Nach rechts",
+ "What the signal does, shown by the ends of the flag: an input points at the wire, an output away from it.": "Was das Signal tut, zeigen die Enden der Fahne: ein Eingang zeigt auf die Verbindung, ein Ausgang von ihr weg."
 }

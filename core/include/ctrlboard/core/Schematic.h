@@ -127,12 +127,29 @@ struct SchText {
 
 // A name given to whatever it sits on. Wires with the same label are one net
 // even when no line joins them.
+// What a global or hierarchical net name says of its signal, drawn as the ends of its flag: an input points
+// at the wire it names, an output away from it, a bidirectional or tri-state one both ways, a passive one
+// has square ends. As in KiCad.
+enum class LabelShape { Input, Output, Bidirectional, TriState, Passive };
+
 struct SchLabel {
     std::string net;
     Point at;
     // A global name is the same net on every sheet; a plain one is known on its own sheet only.
     bool global = false;
+    // A hierarchical name is the way a signal goes out of its sheet: it is joined to the pin of the same name
+    // on the box that stands for the sheet one sheet up. (A plain name with the name of a pin is joined too.)
+    bool hierarchical = false;
+    LabelShape shape = LabelShape::Bidirectional;
+    // The way the name runs from its place: 0 right, 90 up, 180 left, 270 down; -1 chosen by what it sits on.
+    int rotation = -1;
+    bool operator==(const SchLabel&) const = default;
 };
+
+// How a net name is called in files and over MCP: "input", "output", "bidirectional", "tristate",
+// "passive"; and back (false for an unknown name).
+const char* labelShapeName(LabelShape shape);
+bool labelShapeNamed(const std::string& name, LabelShape& shape);
 
 // ---- the sheet and its frame --------------------------------------------------
 // A frame is a drawing template: the border of the sheet and the title block
@@ -296,7 +313,8 @@ struct SchNet {
 
 struct SchProblem {
     // "unconnected_pin", "duplicate_reference", "two_names", "dangling_wire",
-    // "loose_label", "no_footprint", "sheet_pin_open", "sheet_pin_unused",
+    // "loose_label", "no_footprint", "sheet_pin_open", "sheet_pin_unused", "hierarchical_label_unconnected"
+    // (a hierarchical net name with no pin of its name on the box of its sheet),
     // and by the types of the pins: "output_conflict" (two outputs on one net),
     // "power_not_driven" (supply pins with nothing that supplies them: no supply output, no power
     //  symbol, and no passive part through which a supply could come),

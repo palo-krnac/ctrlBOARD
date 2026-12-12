@@ -1525,3 +1525,81 @@ TEST_CASE("A drawing on a sheet has a colour of its own") {
     CHECK(read.drawings[0].colour.empty());
     CHECK(read.drawings[1].colour == "#1e90ff");
 }
+
+TEST_CASE("Net names: plain on the wire, global on a flag, hierarchical after a sign; they turn and are kept") {
+    Schematic sheet;
+    sheet.wires.push_back({{0, 0}, {fromMm(25.4), 0}});           // long enough for a name
+    sheet.wires.push_back({{0, fromMm(10.16)}, {fromMm(2.54), fromMm(10.16)}});   // too short
+    sheet.wires.push_back({{fromMm(50.8), 0}, {fromMm(50.8), fromMm(25.4)}});     // standing
+    SchLabel plain{"SDA", {0, 0}};
+    SchLabel shortWire{"SCL", {0, fromMm(10.16)}};
+    SchLabel standing{"EN", {fromMm(50.8), fromMm(12.7)}};
+    SchLabel global{"VBUS", {fromMm(25.4), 0}, true};
+    global.shape = LabelShape::Input;
+    sheet.labels = {plain, shortWire, standing, global};
+
+    // On the end of a long wire a plain name is written along it; on a short one it goes off its end; on a
+    // standing wire it stands; a flag always goes off the end.
+    CHECK(labelDirection(sheet, sheet.labels[0]) == 0);
+    CHECK(labelDirection(sheet, sheet.labels[1]) == 180);
+    CHECK(labelDirection(sheet, sheet.labels[2]) == 90);
+    CHECK(labelDirection(sheet, sheet.labels[3]) == 0);
+    // Its own direction wins.
+    sheet.labels[0].rotation = 270;
+    CHECK(labelDirection(sheet, sheet.labels[0]) == 270);
+    sheet.labels[0].rotation = -1;
+
+    // A plain name has no outline and stands above its wire.
+    const LabelLayout written = labelLayout(sheet, sheet.labels[0], fromMm(1.4));
+    CHECK(written.outline.empty());
+    CHECK(written.textCentre.y > 0);
+    CHECK(written.textWidth > fromMm(2));
+    CHECK(written.low.x >= 0);
+    // An input flag points at its place; an output has a square end there and the point at the far end.
+    LabelLayout flag = labelLayout(sheet, sheet.labels[3], fromMm(1.4));
+    REQUIRE(!flag.outline.empty());
+    CHECK(flag.outline.front() == sheet.labels[3].at);
+    CHECK(flag.low.x == sheet.labels[3].at.x);
+    CHECK(flag.high.x - flag.low.x > flag.textWidth);
+    sheet.labels[3].shape = LabelShape::Output;
+    flag = labelLayout(sheet, sheet.labels[3], fromMm(1.4));
+    CHECK(flag.outline.front().x == sheet.labels[3].at.x);
+    CHECK(flag.outline.front().y != sheet.labels[3].at.y);
+    // A standing name is written upwards.
+    CHECK(labelLayout(sheet, sheet.labels[2], fromMm(1.4)).upright);
+    // A hierarchical name has its sign at its place.
+    SchLabel hier{"OUT", {fromMm(60.96), 0}};
+    hier.hierarchical = true;
+    const LabelLayout sign = labelLayout(sheet, hier, fromMm(1.4));
+    CHECK(sign.outline.size() == 4);
+
+    // The shapes by name, as in files and over MCP; KiCad's "unspecified" is passive.
+    for (LabelShape shape : {LabelShape::Input, LabelShape::Output, LabelShape::Bidirectional, LabelShape::TriState, LabelShape::Passive}) {
+        LabelShape back = LabelShape::Input;
+        CHECK(labelShapeNamed(labelShapeName(shape), back));
+        CHECK(back == shape);
+    }
+    LabelShape unspecified = LabelShape::Input;
+    CHECK(labelShapeNamed("unspecified", unspecified));
+    CHECK(unspecified == LabelShape::Passive);
+    CHECK_FALSE(labelShapeNamed("sideways", unspecified));
+
+    // Kept in the file with everything.
+    sheet.labels.push_back(hier);
+    sheet.labels.back().shape = LabelShape::TriState;
+    sheet.labels.back().rotation = 180;
+    Board board;
+    board.schematic = sheet;
+    const Schematic read = io::readBoard(io::writeBoard(board)).schematic;
+    REQUIRE(read.labels.size() == sheet.labels.size());
+    for (std::size_t i = 0; i < read.labels.size(); ++i) CHECK(read.labels[i] == sheet.labels[i]);
+
+    // A hierarchical name on the top sheet leads nowhere: the check says so.
+    const SchConnectivity checked = findSchematicNets(sheet);
+    CHECK(std::any_of(checked.problems.begin(), checked.problems.end(), [](const SchProblem& p) { return p.type == "hierarchical_label_unconnected"; }));
+
+    // The picture draws each the way of its kind: the plain name without a flag, the global one on a polygon.
+    const std::string svg = io::renderSchematicSvg(sheet, io::drawingStyle("ctrlboard"));
+    CHECK(svg.find(">SDA</title>") != std::string::npos);
+    CHECK(svg.find(">VBUS</title>") != std::string::npos);
+}

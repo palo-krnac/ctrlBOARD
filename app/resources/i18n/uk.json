@@ -1052,5 +1052,20 @@
  "Comment %1": "Коментар %1",
  "Sheet and Frame...": "Аркуш і рамка...",
  "Use the title block and the paper for all sheets": "Використати штамп і папір для всіх аркушів",
- "User size": "Власний розмір"
+ "User size": "Власний розмір",
+ "Automatic: away from the part, along the wire": "Автоматично: від компонента, уздовж провідника",
+ "Down": "Вниз",
+ "Flags of global net names": "Прапорці глобальних назв кіл",
+ "Global Net Name (Ctrl+L): the same net on every sheet": "Глобальна назва кола (Ctrl+L): те саме коло на кожному аркуші",
+ "Global net name: click a wire or a pin. The same name is the same net on every sheet.": "Глобальна назва кола: клацніть провідник або вивід. Однакова назва — те саме коло на кожному аркуші.",
+ "Hierarchical Net Name (H): out of this sheet to the pin of its box": "Ієрархічна назва кола (H): з цього аркуша до виводу його блоку",
+ "Hierarchical net name: click a wire or a pin. It takes the signal to the pin of the same name on the box of this sheet.": "Ієрархічна назва кола: клацніть провідник або вивід. Веде сигнал до виводу з тією ж назвою на блоці цього аркуша.",
+ "Hierarchical net names": "Ієрархічні назви кіл",
+ "Hierarchical: to the pin of the same name on this sheet's box": "Ієрархічна: до виводу з тією ж назвою на блоці цього аркуша",
+ "Letters and edges of the flags": "Літери та краї прапорців",
+ "Net name: click a wire or a pin. The name is written on the wire and known on this sheet.": "Назва кола: клацніть провідник або вивід. Назва пишеться на провіднику й діє на цьому аркуші.",
+ "Plain: known on this sheet, written on the wire": "Звичайна: діє на цьому аркуші, пишеться на провіднику",
+ "To the left": "Ліворуч",
+ "To the right": "Праворуч",
+ "What the signal does, shown by the ends of the flag: an input points at the wire, an output away from it.": "Що робить сигнал, показують кінці прапорця: вхід вказує на провідник, вихід — від нього."
 }

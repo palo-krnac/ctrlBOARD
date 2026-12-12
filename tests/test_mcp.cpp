@@ -1013,6 +1013,25 @@ TEST_CASE("From a schematic to a routed board through the MCP tools") {
     REQUIRE(nets.at("MID") == json::array({"J1.2", "R1.2", "R2.1"}));
     REQUIRE(nets.at("+5V") == json::array({"J1.1", "R1.1"}));
     REQUIRE(nets.at("GND") == json::array({"R2.2"}));
+    // The kind, the shape and the way of a net name are set and changed by its index.
+    {
+        int index = -1;
+        for (std::size_t i = 0; i < info["labels"].size(); ++i) {
+            if (info["labels"][i]["net"] == "MID") index = static_cast<int>(i);
+        }
+        REQUIRE(index >= 0);
+        REQUIRE(info["labels"][index]["kind"] == "plain");
+        call(server, "sch_label", {{"index", index}, {"kind", "global"}, {"shape", "output"}, {"direction", "left"}});
+        const json changed = call(server, "sch_info")["labels"][index];
+        REQUIRE(changed["kind"] == "global");
+        REQUIRE(changed["shape"] == "output");
+        REQUIRE(changed["direction"] == "left");
+        REQUIRE(changed["net"] == "MID");
+        call(server, "sch_label", {{"index", index}, {"kind", "plain"}, {"direction", "auto"}});
+        const json wrong = rpc(server, "tools/call", {{"name", "sch_label"}, {"arguments", {{"index", index}, {"shape", "sideways"}}}});
+        REQUIRE((wrong.contains("error") || wrong["result"].value("isError", false)));
+        callExpectingToolError(server, "sch_label", {{"index", 99}, {"kind", "global"}});
+    }
 
     REQUIRE(call(server, "render_schematic_svg")["svg"].get<std::string>().find(">R2<") != std::string::npos);
 

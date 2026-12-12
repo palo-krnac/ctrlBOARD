@@ -145,8 +145,10 @@ const ColourName kColourNames[] = {
     {"reference", QT_TRANSLATE_NOOP("SettingsDialog", "References (R1, U3)"), 0},
     {"value", QT_TRANSLATE_NOOP("SettingsDialog", "Values"), 0},
     {"power", QT_TRANSLATE_NOOP("SettingsDialog", "Power symbols"), 0},
-    {"label", QT_TRANSLATE_NOOP("SettingsDialog", "Flags of net names"), 0},
-    {"labelText", QT_TRANSLATE_NOOP("SettingsDialog", "Letters of net names"), 0},
+    {"netName", QT_TRANSLATE_NOOP("SettingsDialog", "Net names"), 0},
+    {"label", QT_TRANSLATE_NOOP("SettingsDialog", "Flags of global net names"), 0},
+    {"labelText", QT_TRANSLATE_NOOP("SettingsDialog", "Letters and edges of the flags"), 0},
+    {"hierLabel", QT_TRANSLATE_NOOP("SettingsDialog", "Hierarchical net names"), 0},
     {"noConnect", QT_TRANSLATE_NOOP("SettingsDialog", "Pins left open (×)"), 0},
     {"sheet", QT_TRANSLATE_NOOP("SettingsDialog", "Sheets inside the sheet"), 0},
     {"notes", QT_TRANSLATE_NOOP("SettingsDialog", "Notes and drawings"), 0},
@@ -187,6 +189,8 @@ std::string colourOf(const ctrlboard::io::DrawingStyle& style, const std::string
     if (key == "junction") return S::orElse(style.junction, style.wire);
     if (key == "noConnect") return S::orElse(style.noConnect, style.pin);
     if (key == "sheet") return S::orElse(style.sheet, style.symbol);
+    if (key == "netName") return S::orElse(style.netName, style.label);
+    if (key == "hierLabel") return S::orElse(style.hierLabel, S::orElse(style.sheet, style.symbol));
     for (const ctrlboard::io::StyleSetting& setting : ctrlboard::io::styleSettings()) {
         if (key == setting.key && setting.colour) return style.*setting.colour;
     }
@@ -240,6 +244,16 @@ ctrlboard::core::Schematic sampleSchematic() {
     schematic.wires.push_back({{rTop.x, out.y}, rTop});
     schematic.noConnects.push_back(open);
     schematic.labels.push_back({"SIGNAL", {out.x + fromMm(2.54), out.y}, false});
+    SchLabel global{"VBUS", {fromMm(-25.4), fromMm(7.62)}, true};
+    global.shape = LabelShape::Input;
+    global.rotation = 0;
+    schematic.labels.push_back(global);
+    schematic.wires.push_back({{fromMm(-25.4), fromMm(7.62)}, {pinAt(power, 0).x - fromMm(7.62), fromMm(7.62)}});
+    SchLabel out2{"LED", {pinAt(r, 1).x, pinAt(r, 1).y - fromMm(5.08)}};
+    out2.hierarchical = true;
+    out2.shape = LabelShape::Output;
+    schematic.wires.push_back({pinAt(r, 1), out2.at});
+    schematic.labels.push_back(out2);
     schematic.wires.push_back({{fromMm(-25.4), fromMm(-7.62)}, {fromMm(-17.78), fromMm(-7.62)}, true});
     schematic.texts.push_back({"Note", {fromMm(-25.4), fromMm(-12.7)}});
     return schematic;
