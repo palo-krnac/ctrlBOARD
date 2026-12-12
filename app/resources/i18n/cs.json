@@ -985,5 +985,7 @@
  "Offset (mm)": "Posun (mm)",
  "Rotation (°)": "Natočení (°)",
  "Scale": "Měřítko",
- "This pad had no net: the track starts the net %1.": "Tento vývod neměl síť: cesta zakládá síť %1."
+ "This pad had no net: the track starts the net %1.": "Tento vývod neměl síť: cesta zakládá síť %1.",
+ "osifont, strokes (ISO 3098)": "osifont, čárové (ISO 3098)",
+ "KiCad, strokes (newstroke)": "KiCad, čárové (newstroke)"
 }

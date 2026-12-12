@@ -11,7 +11,8 @@
 #include <QComboBox>
 #include <QDialogButtonBox>
 #include <QDoubleSpinBox>
-#include <QFontComboBox>
+#include <QComboBox>
+#include <QFontDatabase>
 #include <QFormLayout>
 #include <QGroupBox>
 #include <QHBoxLayout>
@@ -73,9 +74,17 @@ QWidget* SettingsDialog::appearancePage() {
         m_colours->addItem(QString::fromStdString(ctrlboard::io::drawingStyle(id).name), QString::fromStdString(id));
     }
     m_colours->setCurrentIndex(std::max(0, m_colours->findData(m_settings.drawingColours)));
-    m_font = new QFontComboBox(page);
-    m_font->setEditable(true);
-    m_font->setCurrentText(m_settings.drawingFont);
+    // The two letterings of strokes, as KiCad writes its texts, then every font of the system.
+    m_font = new QComboBox(page);
+    m_font->setObjectName(QStringLiteral("drawingFont"));
+    m_font->addItem(tr("osifont, strokes (ISO 3098)"), QStringLiteral("osifont"));
+    m_font->addItem(tr("KiCad, strokes (newstroke)"), QStringLiteral("KiCad"));
+    m_font->insertSeparator(m_font->count());
+    for (const QString& family : QFontDatabase::families()) {
+        if (family.compare(QStringLiteral("osifont"), Qt::CaseInsensitive) != 0) m_font->addItem(family, family);
+    }
+    if (m_font->findData(m_settings.drawingFont) < 0) m_font->addItem(m_settings.drawingFont, m_settings.drawingFont);
+    m_font->setCurrentIndex(m_font->findData(m_settings.drawingFont));
     m_language = new QComboBox(page);
     m_language->setObjectName(QStringLiteral("language"));
     m_language->addItem(tr("Language of the system"), QStringLiteral("auto"));
@@ -88,10 +97,10 @@ QWidget* SettingsDialog::appearancePage() {
     form->addRow(tr("Drawing font"), m_font);
     form->addRow(tr("Language"), m_language);
     form->addRow(new QLabel(tr("The language changes when ctrlBOARD is started again."), page));
-    const auto chosen = [this] { emit appearanceChosen(m_scheme->currentData().toString(), m_colours->currentData().toString(), m_font->currentText()); };
+    const auto chosen = [this] { emit appearanceChosen(m_scheme->currentData().toString(), m_colours->currentData().toString(), m_font->currentData().toString()); };
     connect(m_scheme, &QComboBox::activated, this, chosen);
     connect(m_colours, &QComboBox::activated, this, chosen);
-    connect(m_font, &QFontComboBox::currentTextChanged, this, chosen);
+    connect(m_font, &QComboBox::activated, this, chosen);
     return page;
 }
 
@@ -298,7 +307,7 @@ Settings SettingsDialog::settings() const {
     }
     result.scheme = m_scheme->currentData().toString();
     result.drawingColours = m_colours->currentData().toString();
-    result.drawingFont = m_font->currentText();
+    result.drawingFont = m_font->currentData().toString();
     result.language = m_language->currentData().toString();
     result.rotateSpeed = m_rotateSpeed->value();
     result.wheelStep = m_wheelStep->value();

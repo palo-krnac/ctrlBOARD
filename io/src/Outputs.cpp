@@ -16,6 +16,7 @@
 #include <vector>
 
 #include "ctrlboard/core/Copper.h"
+#include "ctrlboard/core/StrokeFont.h"
 
 namespace ctrlboard::io {
 namespace {
@@ -31,6 +32,152 @@ std::string number(double value) {
         text.pop_back();
     }
     return text == "-0" ? "0" : text;
+}
+
+// The texts of a picture written with a stroke lettering: each <text> becomes the strokes of a round
+// pen, as KiCad draws its texts. Size, anchor, colour, weight and turn are those of the text or of the
+// groups around it. The picture is ours, so a plain reading of its tags is enough.
+std::string strokedTexts(const std::string& svg, core::StrokeFace face) {
+    const auto attributes = [](const std::string& tag) {
+        std::map<std::string, std::string> found;
+        for (std::size_t i = 0; i < tag.size();) {
+            const std::size_t eq = tag.find("=\"", i);
+            if (eq == std::string::npos) break;
+            std::size_t start = eq;
+            while (start > 0 && (std::isalnum(static_cast<unsigned char>(tag[start - 1])) || tag[start - 1] == '-' || tag[start - 1] == ':')) --start;
+            const std::size_t end = tag.find('"', eq + 2);
+            if (end == std::string::npos) break;
+            found[tag.substr(start, eq - start)] = tag.substr(eq + 2, end - eq - 2);
+            i = end + 1;
+        }
+        return found;
+    };
+    const auto unescape = [](const std::string& text) {
+        std::string out;
+        for (std::size_t i = 0; i < text.size(); ++i) {
+            if (text[i] != '&') {
+                out += text[i];
+                continue;
+            }
+            const std::size_t end = text.find(';', i);
+            if (end == std::string::npos) {
+                out += text[i];
+                continue;
+            }
+            const std::string name = text.substr(i + 1, end - i - 1);
+            if (name == "amp") out += '&';
+            else if (name == "lt") out += '<';
+            else if (name == "gt") out += '>';
+            else if (name == "quot") out += '"';
+            else if (name == "apos") out += '\'';
+            else if (!name.empty() && name[0] == '#') {
+                const unsigned long code = name.size() > 1 && (name[1] == 'x' || name[1] == 'X') ? std::strtoul(name.c_str() + 2, nullptr, 16)
+                                                                                             : std::strtoul(name.c_str() + 1, nullptr, 10);
+                // Back to UTF-8.
+                if (code < 0x80) out += static_cast<char>(code);
+                else if (code < 0x800) out += static_cast<char>(0xC0 | (code >> 6)), out += static_cast<char>(0x80 | (code & 0x3F));
+                else if (code < 0x10000)
+                    out += static_cast<char>(0xE0 | (code >> 12)), out += static_cast<char>(0x80 | ((code >> 6) & 0x3F)), out += static_cast<char>(0x80 | (code & 0x3F));
+                else
+                    out += static_cast<char>(0xF0 | (code >> 18)), out += static_cast<char>(0x80 | ((code >> 12) & 0x3F)),
+                        out += static_cast<char>(0x80 | ((code >> 6) & 0x3F)), out += static_cast<char>(0x80 | (code & 0x3F));
+            } else {
+                out += text.substr(i, end - i + 1);
+            }
+            i = end;
+        }
+        return out;
+    };
+    const double cap = core::capHeightEm(face);
+    // The pen: as the lettering was drawn, and a heavier one for bold texts.
+    const double pen = face == core::StrokeFace::Osifont ? core::penEm(face) : cap / 8;
+    const double boldPen = pen * 1.55;
+    std::string out;
+    out.reserve(svg.size() * 2);
+    std::vector<std::map<std::string, std::string>> open;  // the elements around: their attributes
+    const auto inherited = [&](const std::map<std::string, std::string>& own, const std::string& name, const std::string& otherwise) {
+        if (const auto found = own.find(name); found != own.end()) return found->second;
+        for (auto it = open.rbegin(); it != open.rend(); ++it) {
+            if (const auto found = it->find(name); found != it->end()) return found->second;
+        }
+        return otherwise;
+    };
+    std::size_t i = 0;
+    while (i < svg.size()) {
+        const std::size_t lt = svg.find('<', i);
+        if (lt == std::string::npos) {
+            out.append(svg, i, std::string::npos);
+            break;
+        }
+        out.append(svg, i, lt - i);
+        const std::size_t gt = svg.find('>', lt);
+        if (gt == std::string::npos) {
+            out.append(svg, lt, std::string::npos);
+            break;
+        }
+        const std::string tag = svg.substr(lt, gt - lt + 1);
+        i = gt + 1;
+        if (tag.rfind("<?", 0) == 0 || tag.rfind("<!", 0) == 0) {
+            out += tag;
+            continue;
+        }
+        if (tag.rfind("</", 0) == 0) {
+            if (!open.empty()) open.pop_back();
+            out += tag;
+            continue;
+        }
+        const bool closed = tag.size() >= 2 && tag[tag.size() - 2] == '/';
+        const bool text = tag.rfind("<text", 0) == 0 && (tag.size() > 5 && (tag[5] == ' ' || tag[5] == '>'));
+        if (!text) {
+            if (!closed) open.push_back(attributes(tag));
+            out += tag;
+            continue;
+        }
+        const std::size_t end = svg.find("</text>", i);
+        if (end == std::string::npos) {
+            out += tag;
+            continue;
+        }
+        const std::string raw = svg.substr(i, end - i);
+        const std::string content = unescape(raw);
+        i = end + 7;
+        const std::map<std::string, std::string> own = attributes(tag);
+        const double size = std::atof(inherited(own, "font-size", "16").c_str());
+        const double x = std::atof(inherited(own, "x", "0").c_str()), y = std::atof(inherited(own, "y", "0").c_str());
+        const std::string anchor = inherited(own, "text-anchor", "start");
+        const std::string baseline = inherited(own, "dominant-baseline", "auto");
+        const std::string weight = inherited(own, "font-weight", "normal");
+        const bool bold = weight == "bold" || std::atoi(weight.c_str()) >= 600;
+        const core::EmText em = core::emText(content, face);
+        if (em.runs.empty()) continue;
+        // From the advance of the text: as a font would place it.
+        const double width = em.width * size;
+        const double left = anchor == "middle" ? x - width / 2 : anchor == "end" ? x - width : x;
+        const double base = baseline == "central" || baseline == "middle" ? y + cap * size / 2 : y;
+        std::string path;
+        for (const auto& run : em.runs) {
+            for (std::size_t k = 0; k < run.size(); ++k) {
+                path += k == 0 ? 'M' : 'L';
+                path += number(left + run[k].first * size);
+                path += ' ';
+                path += number(base - run[k].second * size);
+            }
+        }
+        out += "<path";
+        if (const auto found = own.find("class"); found != own.end()) out += " class=\"" + found->second + "\"";
+        if (const auto found = own.find("transform"); found != own.end()) out += " transform=\"" + found->second + "\"";
+        out += " fill=\"none\" stroke=\"" + inherited(own, "fill", "#000000") + "\" stroke-width=\"" + number((bold ? boldPen : pen) * size) +
+               "\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-dasharray=\"none\" d=\"" + path + "\">";
+        // The words stay in the picture as its title: to be found, read aloud and copied.
+        out += "<title>" + raw + "</title></path>";
+    }
+    return out;
+}
+
+// The picture as asked for: its texts as strokes when the font is a stroke lettering.
+std::string finished(std::string svg, const DrawingStyle& style) {
+    core::StrokeFace face;
+    return core::strokeFaceNamed(style.font, face) ? strokedTexts(svg, face) : svg;
 }
 
 std::string xml(const std::string& text) {
@@ -283,7 +430,7 @@ std::string renderSvg(const Board& board, const SvgOptions& options) {
         svg << "\"/>\n";
     }
     svg << "</svg>\n";
-    return svg.str();
+    return finished(svg.str(), style);
 }
 
 SchematicFrame schematicFrame(const Schematic& schematic) {
@@ -794,7 +941,7 @@ std::string renderSchematicSvg(const Schematic& schematic, const DrawingStyle& s
         svg << xml(label.net) << "</text>\n";
     }
     svg << "</g>\n</svg>\n";
-    return svg.str();
+    return finished(svg.str(), style);
 }
 
 namespace {

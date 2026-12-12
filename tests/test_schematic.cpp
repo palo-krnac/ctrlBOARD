@@ -192,8 +192,8 @@ TEST_CASE("The sheet has a frame with a title block that is filled in") {
     schematic.symbols = {part("R", "R1", 0, 0)};
     // As it comes: the name of the project is the title.
     std::string svg = io::renderSchematicSvg(schematic, io::drawingStyle(), "divider");
-    REQUIRE(svg.find(">divider</text>") != std::string::npos);
-    REQUIRE(svg.find(">ctrlBOARD</text>") != std::string::npos);
+    REQUIRE(svg.find(">divider</title>") != std::string::npos);
+    REQUIRE(svg.find(">ctrlBOARD</title>") != std::string::npos);
 
     // The full frame on A4: zones, and every field in its place.
     schematic.frame = builtinFrame("ctrlBOARD full");
@@ -210,7 +210,7 @@ TEST_CASE("The sheet has a frame with a title block that is filled in") {
     // The part lies on the sheet.
     REQUIRE((bounds.minX < 0 && bounds.maxX > 0 && bounds.minY < 0 && bounds.maxY > 0));
     svg = io::renderSchematicSvg(schematic, io::drawingStyle(), "divider");
-    for (const char* written : {">Voltage divider<", ">E-0042<", ">B<", ">Palo &lt;K&gt;<", ">divider<", ">1 / 1<", ">A4<", ">A</text>", ">6</text>"}) {
+    for (const char* written : {">Voltage divider<", ">E-0042<", ">B<", ">Palo &lt;K&gt;<", ">divider<", ">1 / 1<", ">A4<", ">A</title>", ">6</title>"}) {
         INFO(written);
         REQUIRE(svg.find(written) != std::string::npos);
     }

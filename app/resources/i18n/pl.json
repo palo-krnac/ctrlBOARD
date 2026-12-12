@@ -985,5 +985,7 @@
  "Offset (mm)": "Przesunięcie (mm)",
  "Rotation (°)": "Obrót (°)",
  "Scale": "Skala",
- "This pad had no net: the track starts the net %1.": "To pole nie miało sieci: ścieżka zakłada sieć %1."
+ "This pad had no net: the track starts the net %1.": "To pole nie miało sieci: ścieżka zakłada sieć %1.",
+ "osifont, strokes (ISO 3098)": "osifont, kreskowa (ISO 3098)",
+ "KiCad, strokes (newstroke)": "KiCad, kreskowa (newstroke)"
 }
