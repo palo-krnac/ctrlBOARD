@@ -235,6 +235,37 @@ void Session::saveOwnLibrary(const std::string& path) const {
     io::writeTextFile(path, io::writeLibrary(footprints, own));
 }
 
+const SymbolDef* Session::symbolFor(const Footprint& footprint) const {
+    if (footprint.name.empty()) return nullptr;
+    const auto bare = [](const std::string& name) {
+        const std::size_t colon = name.rfind(':');
+        return colon == std::string::npos ? name : name.substr(colon + 1);
+    };
+    // 1. A symbol whose parts get this footprint; the user's own before those of the libraries.
+    const SymbolDef* named = nullptr;
+    for (const auto& [name, symbol] : symbols) {
+        if (symbol.footprint.empty() || bare(symbol.footprint) != footprint.name) continue;
+        if (ownSymbols.count(name)) return &symbol;
+        if (!named) named = &symbol;
+    }
+    if (named) return named;
+    // 2. A symbol of the same name, as a module often is (ESP32-C6-MINI-1).
+    if (const auto same = symbols.find(footprint.name); same != symbols.end()) return &same->second;
+    // 3. The plain symbol of its kind, by how footprints are named, if the pins and the pads agree.
+    std::set<std::string> pads;
+    for (const Pad& pad : footprint.pads) {
+        if (pad.type != PadType::Mechanical && !pad.name.empty()) pads.insert(pad.name);
+    }
+    const std::pair<const char*, const char*> kinds[] = {{"LED_", "LED"}, {"CP_", "C"}, {"C_", "C"}, {"R_", "R"}, {"L_", "L"}, {"D_", "D"}};
+    for (const auto& [start, kind] : kinds) {
+        if (footprint.name.rfind(start, 0) != 0) continue;
+        const auto found = symbols.find(kind);
+        if (found != symbols.end() && found->second.pins.size() == pads.size()) return &found->second;
+        break;
+    }
+    return nullptr;
+}
+
 std::shared_ptr<const Mesh3> Session::findModel(const std::string& name) const {
     // Later libraries win, as with footprints of the same name.
     for (auto file = modelFiles.rbegin(); file != modelFiles.rend(); ++file) {

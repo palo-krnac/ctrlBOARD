@@ -725,7 +725,7 @@ bool editFootprint(QWidget* parent, ctrlboard::mcp::Session& session, int index)
 
     QFormLayout* previewPage = window.page(tr("Preview"));
     auto* preview = new PartPreview(&window.dialog);
-    preview->show(nullptr, &part, part.model ? part.model : session.findModel(part.modelName));
+    preview->show(session.symbolFor(part), &part, part.model ? part.model : session.findModel(part.modelName));
     previewPage->addRow(tr("3D model"), new QLabel(part.model || !part.modelName.empty() ? (part.modelName.empty() ? tr("built in") : text(part.modelName)) : tr("none"), &window.dialog));
     previewPage->addRow(preview);
 
