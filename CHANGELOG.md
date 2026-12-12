@@ -4,6 +4,12 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ## Nevydané
 
+### Cesty medzi súčiastkami bez schémy
+
+- **Cesta sa dá ťahať aj z vývodu, ktorý nemá sieť** (súčiastky položené priamo na dosku, bez schémy), ako v KiCade.
+  Vývod dostane novú sieť pomenovanú podľa seba (`Net-(R1-Pad2)`), a kam cestu dotiahneš, tam vývod
+  dostane tú istú sieť. Cesta končiaca na vývode, ktorý sieť už má, ju neprepíše. Ctrl+Z vráti cestu aj siete.
+
 ### Knižnica: umiestnenie 3D modelu ako v KiCade
 
 - V editore knižnice pribudlo **Umiestnenie modelu**: posun (mm), natočenie (°) a mierka, každé v osiach X, Y, Z –

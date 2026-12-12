@@ -984,5 +984,6 @@
  "Model placement": "Розміщення моделі",
  "Offset (mm)": "Зсув (мм)",
  "Rotation (°)": "Поворот (°)",
- "Scale": "Масштаб"
+ "Scale": "Масштаб",
+ "This pad had no net: the track starts the net %1.": "Цей контакт не мав кола: доріжка започатковує коло %1."
 }
