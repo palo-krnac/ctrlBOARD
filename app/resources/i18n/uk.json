@@ -1130,5 +1130,6 @@
  "Frames and drawings placed as parts (no pins) were left out.": "Рамки та малюнки, вставлені як компоненти (без виводів), пропущено.",
  "The frames of the sheets were left out: the frame of ctrlBOARD is used.": "Рамки аркушів пропущено: використовується рамка ctrlBOARD.",
  "Buses came over as drawn lines with their names; check how their nets are named.": "Шини перенесено як намальовані лінії з назвами; перевірте назви їхніх кіл.",
- "The further sheets of EAGLE are sheets inside the first one; their nets meet by global names.": "Інші аркуші EAGLE стали аркушами всередині першого; їхні кола з'єднуються глобальними назвами."
+ "The further sheets of EAGLE are sheets inside the first one; their nets meet by global names.": "Інші аркуші EAGLE стали аркушами всередині першого; їхні кола з'єднуються глобальними назвами.",
+ "Push Other Tracks Aside": "Відштовхувати інші доріжки"
 }

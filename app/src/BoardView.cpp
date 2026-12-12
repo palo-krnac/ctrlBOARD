@@ -1,6 +1,7 @@
 #include "BoardView.h"
 
 #include "ctrlboard/drc/Drc.h"
+#include "ctrlboard/route/Shove.h"
 #include "ctrlboard/route/Walk.h"
 
 #include <algorithm>
@@ -725,9 +726,19 @@ std::vector<Point> BoardView::routePath(Point cursor, bool* blocked) const {
     const Board& board = m_session.board;
     if (blocked) *blocked = false;
     m_neckFound = false;
+    m_shoveValid = false;
     const Point straight = routeEnd(cursor);
     if (ctrlboard::route::trackIsClear(board, m_routeNet, m_activeLayer, m_routeLast, straight)) {
         return {m_routeLast, straight};
+    }
+    if (m_shove && !(straight == m_routeLast)) {
+        // Straight on, the tracks in the way pushed aside.
+        const ctrlboard::route::Shove pushed = ctrlboard::route::shoveTracks(board, m_routeNet, m_activeLayer, m_routeLast, straight);
+        if (pushed.ok) {
+            m_shoveValid = true;
+            m_shoved = pushed.tracks;
+            return {m_routeLast, straight};
+        }
     }
     if (m_walk) {
         // Around what is in the way, to the pad under the cursor or to the cursor itself.
@@ -1436,6 +1447,10 @@ void BoardView::routeClick(Point cursor) {
         m_routeChanged = true;
     }
     const bool necked = m_neckFound && path.size() == 3;   // as routePath has just said
+    if (m_shoveValid) {
+        board.tracks = m_shoved;   // the tracks in the way, pushed aside
+        m_shoveValid = false;
+    }
     for (std::size_t i = 1; i < path.size(); ++i) {
         if (!(path[i - 1] == path[i])) {
             const bool narrow = necked && (i == 1) == m_neckAtStart;
@@ -1910,6 +1925,22 @@ void BoardView::paintEvent(QPaintEvent*) {
         }
         if (blocked) {
             colour = QColor(0xe5, 0x48, 0x4d, 200);  // no way within the rules
+        }
+        // The tracks it would push aside: where they go, and where they were faintly.
+        if (m_shoveValid && !blocked) {
+            const auto same = [](const Track& x, const Track& y) { return x.net == y.net && x.layer == y.layer && x.a == y.a && x.b == y.b; };
+            for (const Track& now : m_shoved) {
+                if (std::any_of(board.tracks.begin(), board.tracks.end(), [&](const Track& t) { return same(t, now); })) continue;
+                QColor pushed = layerColour(now.layer, board.copperLayers);
+                pushed.setAlpha(200);
+                painter.setPen(QPen(pushed, toMm(now.width), Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+                painter.drawLine(mm(now.a), mm(now.b));
+            }
+            for (const Track& was : board.tracks) {
+                if (std::any_of(m_shoved.begin(), m_shoved.end(), [&](const Track& t) { return same(t, was); })) continue;
+                painter.setPen(QPen(QColor(255, 255, 255, 90), toMm(was.width) * 0.4, Qt::DashLine, Qt::RoundCap));
+                painter.drawLine(mm(was.a), mm(was.b));
+            }
         }
         QPen pen(colour, toMm(board.trackWidthOn(m_routeNet, m_activeLayer)), Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin);
         painter.setPen(pen);

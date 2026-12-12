@@ -84,6 +84,9 @@ public:
     // looks for a way around what is in its way.
     bool walkAround() const { return m_walk; }
     void setWalkAround(bool on) { m_walk = on; }
+    // A track drawn by hand pushes tracks of other nets aside (before it looks for a way around them).
+    bool shoveTracks() const { return m_shove; }
+    void setShoveTracks(bool on) { m_shove = on; }
 
     // The grid parts and track corners land on, in nanometres, and whether it is drawn.
     ctrlboard::core::Coord grid() const { return m_grid; }
@@ -223,6 +226,10 @@ private:
     std::vector<std::pair<int, ctrlboard::core::Via>> m_groupVias;
     bool m_cursorInside = false;  // the mouse is over the view: the drawn cross is shown
     bool m_walk = true;
+    bool m_shove = true;
+    // What the tracks would be after the push of the track being drawn, as routePath has just worked out.
+    mutable bool m_shoveValid = false;
+    mutable std::vector<ctrlboard::core::Track> m_shoved;
     std::vector<ctrlboard::core::Point> m_routePreview;  // what a click would lay now
     bool m_routeBlocked = false;                         // no way within the rules: shown in red
     // Set by routePath: the piece leaves or reaches a pad narrowed, between neighbours too close for its width.
