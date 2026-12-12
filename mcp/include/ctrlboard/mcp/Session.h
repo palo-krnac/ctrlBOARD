@@ -53,6 +53,10 @@ struct Session {
     std::vector<std::shared_ptr<io::ModelFile>> modelFiles;
     // The model of this name from the model files, or nothing.
     std::shared_ptr<const core::Mesh3> findModel(const std::string& name) const;
+    // The schematic symbol of a footprint, to show beside it: one that names this footprint (the user's
+    // own first), one of the same name, or the plain symbol of its kind (R_0402 -> R, LED_0603 -> LED)
+    // when it has as many pins as the footprint has pads. Null when there is none.
+    const core::SymbolDef* symbolFor(const core::Footprint& footprint) const;
     // Reads the model of every part of the board that names one and has
     // none yet. Called after every edit.
     void resolveModels();

@@ -2815,6 +2815,47 @@ private slots:
         }
     }
 
+    void theLibraryShowsTheSymbolAFootprintIsUsedWith() {
+        // A footprint has no symbol of its own; beside it is shown the one it is placed with.
+        ctrlboard::mcp::Session session;
+        ctrlboard::core::Footprint resistor = session.library.at("R_0402");
+        const ctrlboard::core::SymbolDef* symbol = session.symbolFor(resistor);
+        QVERIFY(symbol);
+        QCOMPARE(symbol->name, std::string("R"));                   // by how the footprint is named
+        ctrlboard::core::Footprint odd = resistor;
+        odd.name = "R_ARRAY";
+        odd.pads.push_back(odd.pads.front());
+        odd.pads.back().name = "3";
+        QVERIFY(!session.symbolFor(odd));                           // three pads: not the plain resistor
+        odd.name = "XYZ_123";
+        QVERIFY(!session.symbolFor(odd));
+        // A symbol that names the footprint wins, one of the user's own before one of a library.
+        ctrlboard::core::SymbolDef library = session.symbols.at("R");
+        library.name = "R_US";
+        library.footprint = "Resistor_SMD:R_0402";
+        session.symbols[library.name] = library;
+        QCOMPARE(session.symbolFor(resistor)->name, std::string("R_US"));
+        ctrlboard::core::SymbolDef own = library;
+        own.name = "MY_R";
+        session.symbols[own.name] = own;
+        session.ownSymbols.insert(own.name);
+        QCOMPARE(session.symbolFor(resistor)->name, std::string("MY_R"));
+        // A symbol of the same name as the footprint, as a module.
+        ctrlboard::core::SymbolDef module = session.symbols.at("R");
+        module.name = "XYZ_123";
+        session.symbols[module.name] = module;
+        QCOMPARE(session.symbolFor(odd)->name, std::string("XYZ_123"));
+
+        // In the library editor the picture of the symbol is there for the footprint.
+        ctrlboard::mcp::Session fresh;
+        LibraryEditor editor(fresh);
+        editor.resize(1300, 700);
+        editor.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&editor));
+        QVERIFY(editor.open("R_0402"));
+        QVERIFY(editor.preview()->hasSymbol());
+    }
+
     void the3dPictureOfAPartIsTurnedMovedAndZoomed() {
         // In the library the model of a part is looked at from every side: the left button turns it, the
         // right one moves it, the wheel brings it nearer and a double click shows it as at first.
