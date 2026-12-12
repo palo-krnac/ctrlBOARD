@@ -24,7 +24,7 @@ struct DrawingStyle {
     std::string symbol;       // outlines of symbols and their pins
     std::string symbolFill;   // inside of a symbol body
     std::string text;         // references and values
-    std::string label;        // net names
+    std::string label;        // the flag a net name is written on
     std::string pinNumber;
 
     // Board.
@@ -43,7 +43,7 @@ struct DrawingStyle {
     std::string pin;          // pin lines and the dots where wires join them
     std::string reference;    // R1, U3
     std::string power;        // power symbols and the names of their nets
-    std::string labelText;    // text on the flag of a net name
+    std::string labelText;    // the letters and the edge of that flag
     std::string frame;        // border of the sheet and its title block
     // Bodies are tinted by the kind of part (passives, chips, connectors,
     // diodes, transistors), so a sheet reads at a glance.
@@ -57,6 +57,27 @@ struct DrawingStyle {
     std::string courtyard = "#d946a8";   // the room a part needs
     std::string drawing = "#9aa5b3";     // user drawings and comments
 
+    // More of the schematic, each of its own colour. Empty: as the colour named beside it.
+    std::string value;        // values of parts (as text)
+    std::string pinName;      // names of pins inside a body (as text)
+    std::string junction;     // the dot where wires join (as wire)
+    std::string noConnect;    // the cross of a pin left open (as pin)
+    std::string sheet;        // boxes of the sheets inside a sheet (as symbol)
+    std::string notes;        // texts and drawings on the sheet (as text)
+
+    // Lines and letters of the schematic, in millimetres.
+    double wireWidth = 0.3;
+    double busWidth = 0.9;
+    double symbolWidth = 0.254;   // outlines of the bodies and the pins
+    double referenceSize = 1.8;
+    double valueSize = 1.5;
+    double pinNameSize = 1.2;
+    double pinNumberSize = 1.0;
+    double labelSize = 1.4;
+
+    // The colour, or the one it falls back on when it is not set.
+    static const std::string& orElse(const std::string& own, const std::string& otherwise) { return own.empty() ? otherwise : own; }
+
     const std::string& layer(int layer, int layers) const {
         return layer == 0 ? front : layer == layers - 1 ? back : inner[(layer - 1) % 4];
     }
@@ -64,9 +85,21 @@ struct DrawingStyle {
     std::string fontFamily() const;
 };
 
-// "ctrlboard" (the default) and "classic" (red and blue copper, green wires).
+// "ctrlboard" (the default), "kicad" (KiCad's own colours) and "classic".
 std::vector<std::string> drawingStyleIds();
 // The style with this id; an unknown id gives the default one.
 const DrawingStyle& drawingStyle(const std::string& id = "ctrlboard");
+
+// Every setting of a style one may change, by its key in a file: a colour ("#rrggbb") or a number.
+struct StyleSetting {
+    const char* key;
+    std::string DrawingStyle::*colour = nullptr;
+    double DrawingStyle::*number = nullptr;
+};
+const std::vector<StyleSetting>& styleSettings();
+// What differs from the base style, as JSON ({"wire": "#00aa00", "wireWidth": 0.25}); and a style made of a base
+// with such changes. Keys it does not know and values that are not colours or numbers are left out.
+std::string styleChanges(const DrawingStyle& style, const DrawingStyle& base);
+DrawingStyle styleWithChanges(const DrawingStyle& base, const std::string& changes);
 
 }  // namespace ctrlboard::io

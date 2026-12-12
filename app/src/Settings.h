@@ -32,6 +32,8 @@ struct Settings {
     QString language = QStringLiteral("auto");  // "auto" or a language code such as "en"
     QString drawingColours = QStringLiteral("ctrlboard");  // colours of the schematic and the board, see io/Style.h
     QString drawingFont = QStringLiteral("osifont");          // font of the drawings: ISO 3098, built in
+    // Colours, lines and sizes changed from the drawing colours chosen, as JSON (see io::styleChanges); empty: none.
+    QString drawingChanges;
     // Where the libraries are read from. A folder that is not written from the root of a
     // disk is taken from where the program is installed, so "libraries" is the folder that
     // comes with the program wherever that was put; a copy of the program on a stick or in
@@ -46,4 +48,13 @@ struct Settings {
 
     static Settings load();
     void save() const;
+
+    // A profile: every setting, in a file of its own, to be kept, used again, carried to another computer.
+    QByteArray toJson() const;
+    // The settings of a profile; false when the text is not a profile of ctrlBOARD.
+    static bool fromJson(const QByteArray& json, Settings& settings);
+    // Where the profiles are kept (CTRLBOARD_PROFILES, if set), the names of those there, and each by its name.
+    static QString profileFolder();
+    static QStringList profileNames();
+    static QString profilePath(const QString& name);
 };

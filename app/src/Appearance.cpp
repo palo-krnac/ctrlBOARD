@@ -27,8 +27,12 @@ void Appearance::loadFonts() {
     }
 }
 
-void Appearance::apply(const QString& coloursId, const QString& fontFamily) {
-    g_style = ctrlboard::io::drawingStyle(coloursId.toStdString());
+ctrlboard::io::DrawingStyle Appearance::styleOf(const QString& coloursId, const QString& changes) {
+    return ctrlboard::io::styleWithChanges(ctrlboard::io::drawingStyle(coloursId.toStdString()), changes.toStdString());
+}
+
+void Appearance::apply(const QString& coloursId, const QString& fontFamily, const QString& changes) {
+    g_style = styleOf(coloursId, changes);
     g_family = fontFamily.isEmpty() ? QString::fromStdString(g_style.font) : fontFamily;
     ctrlboard::core::StrokeFace face = ctrlboard::core::StrokeFace::Osifont;
     if (ctrlboard::core::strokeFaceNamed(g_family.toStdString(), face)) {

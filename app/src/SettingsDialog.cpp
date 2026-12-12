@@ -1,5 +1,9 @@
 #include "SettingsDialog.h"
 
+#include "ctrlboard/core/Schematic.h"
+#include "ctrlboard/io/Outputs.h"
+#include "ctrlboard/io/Style.h"
+
 #include <algorithm>
 #include <map>
 
@@ -25,13 +29,23 @@
 #include <QSpinBox>
 #include <QStackedWidget>
 #include <QTableWidget>
+#include <QColorDialog>
+#include <QFile>
+#include <QFileDialog>
+#include <QFileInfo>
+#include <QInputDialog>
+#include <QMessageBox>
+#include <QPainter>
+#include <QScrollArea>
+#include <QSvgRenderer>
+#include <QDir>
 #include <QVBoxLayout>
 
 SettingsDialog::SettingsDialog(const Settings& settings, const std::vector<Command>& commands, QWidget* parent)
     : QDialog(parent), m_settings(settings), m_commands(commands) {
     setObjectName(QStringLiteral("settings"));
     setWindowTitle(tr("Settings"));
-    resize(860, 600);
+    resize(960, 680);
     auto* layout = new QVBoxLayout(this);
     auto* row = new QHBoxLayout;
     m_chapters = new QListWidget(this);
@@ -41,12 +55,13 @@ SettingsDialog::SettingsDialog(const Settings& settings, const std::vector<Comma
     row->addWidget(m_chapters);
     row->addWidget(m_pages, 1);
     layout->addLayout(row, 1);
+    m_changes = m_settings.drawingChanges;
     m_chapters->addItem(tr("Mouse"));
-    m_pages->addWidget(mousePage());
     m_chapters->addItem(tr("Keyboard Shortcuts"));
-    m_pages->addWidget(keyboardPage());
     m_chapters->addItem(tr("Appearance and Language"));
-    m_pages->addWidget(appearancePage());
+    m_chapters->addItem(tr("Colours and Lines"));
+    m_chapters->addItem(tr("Profiles"));
+    buildPages();
     connect(m_chapters, &QListWidget::currentRowChanged, m_pages, &QStackedWidget::setCurrentIndex);
     m_chapters->setCurrentRow(0);
     auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, this);
@@ -97,11 +112,419 @@ QWidget* SettingsDialog::appearancePage() {
     form->addRow(tr("Drawing font"), m_font);
     form->addRow(tr("Language"), m_language);
     form->addRow(new QLabel(tr("The language changes when ctrlBOARD is started again."), page));
-    const auto chosen = [this] { emit appearanceChosen(m_scheme->currentData().toString(), m_colours->currentData().toString(), m_font->currentData().toString()); };
-    connect(m_scheme, &QComboBox::activated, this, chosen);
-    connect(m_colours, &QComboBox::activated, this, chosen);
-    connect(m_font, &QComboBox::activated, this, chosen);
+    connect(m_scheme, &QComboBox::activated, this, [this] { lookChanged(); });
+    // Other drawing colours: the changes made to the ones before go with them.
+    connect(m_colours, &QComboBox::activated, this, [this] {
+        m_changes.clear();
+        showColours();
+        lookChanged();
+    });
+    connect(m_font, &QComboBox::activated, this, [this] { lookChanged(); });
     return page;
+}
+
+namespace {
+
+// What each setting of the drawings is called, in the order shown; 0 schematic, 1 board.
+struct ColourName {
+    const char* key;
+    const char* name;
+    int group;
+};
+const ColourName kColourNames[] = {
+    {"paper", QT_TRANSLATE_NOOP("SettingsDialog", "Paper"), 0},
+    {"frame", QT_TRANSLATE_NOOP("SettingsDialog", "Frame and title block"), 0},
+    {"wire", QT_TRANSLATE_NOOP("SettingsDialog", "Wires"), 0},
+    {"junction", QT_TRANSLATE_NOOP("SettingsDialog", "Junctions"), 0},
+    {"bus", QT_TRANSLATE_NOOP("SettingsDialog", "Buses"), 0},
+    {"symbol", QT_TRANSLATE_NOOP("SettingsDialog", "Outlines of the bodies"), 0},
+    {"symbolFill", QT_TRANSLATE_NOOP("SettingsDialog", "Inside of the bodies"), 0},
+    {"pin", QT_TRANSLATE_NOOP("SettingsDialog", "Pins"), 0},
+    {"pinName", QT_TRANSLATE_NOOP("SettingsDialog", "Names of the pins"), 0},
+    {"pinNumber", QT_TRANSLATE_NOOP("SettingsDialog", "Numbers of the pins"), 0},
+    {"reference", QT_TRANSLATE_NOOP("SettingsDialog", "References (R1, U3)"), 0},
+    {"value", QT_TRANSLATE_NOOP("SettingsDialog", "Values"), 0},
+    {"power", QT_TRANSLATE_NOOP("SettingsDialog", "Power symbols"), 0},
+    {"label", QT_TRANSLATE_NOOP("SettingsDialog", "Flags of net names"), 0},
+    {"labelText", QT_TRANSLATE_NOOP("SettingsDialog", "Letters of net names"), 0},
+    {"noConnect", QT_TRANSLATE_NOOP("SettingsDialog", "Pins left open (×)"), 0},
+    {"sheet", QT_TRANSLATE_NOOP("SettingsDialog", "Sheets inside the sheet"), 0},
+    {"notes", QT_TRANSLATE_NOOP("SettingsDialog", "Notes and drawings"), 0},
+    {"text", QT_TRANSLATE_NOOP("SettingsDialog", "Other texts"), 0},
+    {"wireWidth", QT_TRANSLATE_NOOP("SettingsDialog", "Width of the wires"), 0},
+    {"busWidth", QT_TRANSLATE_NOOP("SettingsDialog", "Width of the buses"), 0},
+    {"symbolWidth", QT_TRANSLATE_NOOP("SettingsDialog", "Width of the outlines and pins"), 0},
+    {"referenceSize", QT_TRANSLATE_NOOP("SettingsDialog", "Size of the references"), 0},
+    {"valueSize", QT_TRANSLATE_NOOP("SettingsDialog", "Size of the values"), 0},
+    {"pinNameSize", QT_TRANSLATE_NOOP("SettingsDialog", "Size of the pin names"), 0},
+    {"pinNumberSize", QT_TRANSLATE_NOOP("SettingsDialog", "Size of the pin numbers"), 0},
+    {"labelSize", QT_TRANSLATE_NOOP("SettingsDialog", "Size of the net names"), 0},
+    {"canvas", QT_TRANSLATE_NOOP("SettingsDialog", "Around the board"), 1},
+    {"board", QT_TRANSLATE_NOOP("SettingsDialog", "Board"), 1},
+    {"outline", QT_TRANSLATE_NOOP("SettingsDialog", "Board outline"), 1},
+    {"front", QT_TRANSLATE_NOOP("SettingsDialog", "Front copper"), 1},
+    {"back", QT_TRANSLATE_NOOP("SettingsDialog", "Back copper"), 1},
+    {"inner1", QT_TRANSLATE_NOOP("SettingsDialog", "Inner copper 1"), 1},
+    {"inner2", QT_TRANSLATE_NOOP("SettingsDialog", "Inner copper 2"), 1},
+    {"inner3", QT_TRANSLATE_NOOP("SettingsDialog", "Inner copper 3"), 1},
+    {"inner4", QT_TRANSLATE_NOOP("SettingsDialog", "Inner copper 4"), 1},
+    {"via", QT_TRANSLATE_NOOP("SettingsDialog", "Vias"), 1},
+    {"throughPad", QT_TRANSLATE_NOOP("SettingsDialog", "Through-hole pads"), 1},
+    {"airwire", QT_TRANSLATE_NOOP("SettingsDialog", "Connections to route"), 1},
+    {"boardText", QT_TRANSLATE_NOOP("SettingsDialog", "Texts on the board"), 1},
+    {"silk", QT_TRANSLATE_NOOP("SettingsDialog", "Silkscreen, front"), 1},
+    {"silkBack", QT_TRANSLATE_NOOP("SettingsDialog", "Silkscreen, back"), 1},
+    {"fab", QT_TRANSLATE_NOOP("SettingsDialog", "Fabrication outlines"), 1},
+    {"courtyard", QT_TRANSLATE_NOOP("SettingsDialog", "Courtyards"), 1},
+    {"drawing", QT_TRANSLATE_NOOP("SettingsDialog", "Drawings"), 1},
+};
+
+// A colour of the style by its key, as it is drawn: one not set is the colour it falls back on.
+std::string colourOf(const ctrlboard::io::DrawingStyle& style, const std::string& key) {
+    using S = ctrlboard::io::DrawingStyle;
+    if (key.size() == 6 && key.rfind("inner", 0) == 0) return style.inner[key[5] - '1'];
+    if (key == "value" || key == "pinName" || key == "notes") return S::orElse(key == "value" ? style.value : key == "pinName" ? style.pinName : style.notes, style.text);
+    if (key == "junction") return S::orElse(style.junction, style.wire);
+    if (key == "noConnect") return S::orElse(style.noConnect, style.pin);
+    if (key == "sheet") return S::orElse(style.sheet, style.symbol);
+    for (const ctrlboard::io::StyleSetting& setting : ctrlboard::io::styleSettings()) {
+        if (key == setting.key && setting.colour) return style.*setting.colour;
+    }
+    return "#000000";
+}
+
+// A small schematic that shows every colour: a resistor, a capacitor and an LED, a chip with named
+// pins, power, ground, a net name and a pin left open.
+ctrlboard::core::Schematic sampleSchematic() {
+    using namespace ctrlboard::core;
+    Schematic schematic;
+    schematic.frame = builtinFrame("None");
+    const auto place = [&](const SymbolDef& symbol, const std::string& reference, const std::string& value, double x, double y, int rotation = 0) {
+        SchSymbol part;
+        part.symbol = symbol;
+        part.reference = reference;
+        part.value = value;
+        part.position = {fromMm(x), fromMm(y)};
+        part.rotation = rotation;
+        schematic.symbols.push_back(part);
+        return schematic.symbols.size() - 1;
+    };
+    const auto& basic = builtinSymbols();
+    SymbolDef chip;
+    chip.name = "SENSOR";
+    chip.prefix = "U";
+    chip.graphics.push_back({SymbolGraphic::Kind::Rect, {fromMm(-5.08), fromMm(-5.08)}, {fromMm(5.08), fromMm(5.08)}});
+    chip.pins = {{"1", "VCC", {fromMm(-7.62), fromMm(2.54)}, 0, fromMm(2.54)},
+                 {"2", "GND", {fromMm(-7.62), fromMm(-2.54)}, 0, fromMm(2.54)},
+                 {"3", "OUT", {fromMm(7.62), fromMm(2.54)}, 180, fromMm(2.54)},
+                 {"4", "NC", {fromMm(7.62), fromMm(-2.54)}, 180, fromMm(2.54)}};
+    const std::size_t u = place(chip, "U1", "SENSOR", 0, 0);
+    const std::size_t r = place(basic.at("R"), "R1", "10k", 15.24, 0);
+    const std::size_t c = place(basic.at("C"), "C1", "100nF", -15.24, -2.54);
+    place(basic.at("LED"), "D1", "red", 25.4, 0);
+    const std::size_t power = place(basic.at("PWR"), "#PWR1", "+3V3", -12.7, 10.16);
+    place(basic.at("GND"), "#PWR2", "GND", -12.7, -10.16);
+    const auto pinAt = [&](std::size_t part, int index) {
+        const SchSymbol& symbol = schematic.symbols[part];
+        return pinPosition(symbol, symbol.symbol.pins[static_cast<std::size_t>(index)]);
+    };
+    const Point vcc = pinAt(u, 0), gnd = pinAt(u, 1), out = pinAt(u, 2), open = pinAt(u, 3);
+    const Point rTop = pinAt(r, 0);
+    schematic.wires.push_back({vcc, {pinAt(power, 0).x, vcc.y}});
+    schematic.wires.push_back({{pinAt(power, 0).x, vcc.y}, pinAt(power, 0)});
+    schematic.wires.push_back({gnd, {pinAt(power, 0).x, gnd.y}});
+    schematic.wires.push_back({{pinAt(power, 0).x, gnd.y}, {pinAt(power, 0).x, fromMm(-10.16)}});
+    schematic.wires.push_back({pinAt(c, 0), {pinAt(c, 0).x, vcc.y}});
+    schematic.wires.push_back({pinAt(c, 1), {pinAt(c, 1).x, gnd.y}});
+    schematic.wires.push_back({out, {rTop.x, out.y}});
+    schematic.wires.push_back({{rTop.x, out.y}, rTop});
+    schematic.noConnects.push_back(open);
+    schematic.labels.push_back({"SIGNAL", {out.x + fromMm(2.54), out.y}, false});
+    schematic.wires.push_back({{fromMm(-25.4), fromMm(-7.62)}, {fromMm(-17.78), fromMm(-7.62)}, true});
+    schematic.texts.push_back({"Note", {fromMm(-25.4), fromMm(-12.7)}});
+    return schematic;
+}
+
+}  // namespace
+
+ctrlboard::io::DrawingStyle SettingsDialog::currentStyle() const {
+    return ctrlboard::io::styleWithChanges(ctrlboard::io::drawingStyle(m_colours->currentData().toString().toStdString()), m_changes.toStdString());
+}
+
+QWidget* SettingsDialog::coloursPage() {
+    auto* page = new QWidget(this);
+    auto* column = new QVBoxLayout(page);
+    column->setContentsMargins(0, 0, 0, 0);
+    // The picture first: every change is seen at once.
+    m_preview = new QLabel(page);
+    m_preview->setObjectName(QStringLiteral("colourPreview"));
+    m_preview->setMinimumHeight(190);
+    m_preview->setAlignment(Qt::AlignCenter);
+    column->addWidget(m_preview);
+    auto* scroll = new QScrollArea(page);
+    scroll->setWidgetResizable(true);
+    scroll->setFrameShape(QFrame::NoFrame);
+    auto* inside = new QWidget(scroll);
+    auto* groups = new QHBoxLayout(inside);
+    QFormLayout* forms[2];
+    const QString titles[2] = {tr("Schematic"), tr("Board")};
+    for (int g = 0; g < 2; ++g) {
+        auto* box = new QGroupBox(titles[g], inside);
+        forms[g] = new QFormLayout(box);
+        groups->addWidget(box, 1, Qt::AlignTop);
+    }
+    m_colourButtons.clear();
+    m_sizeBoxes.clear();
+    for (const ColourName& entry : kColourNames) {
+        const std::string key = entry.key;
+        const QString name = tr(entry.name);
+        bool isNumber = false;
+        for (const ctrlboard::io::StyleSetting& setting : ctrlboard::io::styleSettings()) {
+            if (key == setting.key) isNumber = setting.number != nullptr;
+        }
+        if (isNumber) {
+            auto* box = new QDoubleSpinBox(inside);
+            box->setObjectName(QStringLiteral("size:") + QString::fromStdString(key));
+            box->setRange(0.05, 10);
+            box->setDecimals(3);
+            box->setSingleStep(key.find("Width") != std::string::npos ? 0.05 : 0.1);
+            box->setSuffix(QStringLiteral(" mm"));
+            connect(box, &QDoubleSpinBox::valueChanged, this, [this, key](double value) {
+                if (!m_showing) setSize(key, value);
+            });
+            m_sizeBoxes[key] = box;
+            forms[entry.group]->addRow(name, box);
+        } else {
+            auto* button = new QPushButton(inside);
+            button->setObjectName(QStringLiteral("colour:") + QString::fromStdString(key));
+            button->setMinimumWidth(110);
+            connect(button, &QPushButton::clicked, this, [this, key, name] {
+                const QColor chosen = QColorDialog::getColor(colour(key), this, name);
+                if (chosen.isValid()) setColour(key, chosen);
+            });
+            m_colourButtons[key] = button;
+            forms[entry.group]->addRow(name, button);
+        }
+    }
+    scroll->setWidget(inside);
+    column->addWidget(scroll, 1);
+    auto* reset = new QPushButton(tr("Back to the Colours as They Come"), page);
+    reset->setObjectName(QStringLiteral("resetColours"));
+    connect(reset, &QPushButton::clicked, this, &SettingsDialog::resetColours);
+    column->addWidget(reset, 0, Qt::AlignLeft);
+    return page;
+}
+
+void SettingsDialog::showColours() {
+    if (!m_preview) return;
+    const ctrlboard::io::DrawingStyle style = currentStyle();
+    m_showing = true;
+    for (const auto& [key, button] : m_colourButtons) {
+        const QColor shown(QString::fromStdString(colourOf(style, key)));
+        QPixmap swatch(28, 14);
+        swatch.fill(shown);
+        button->setIcon(QIcon(swatch));
+        button->setText(shown.name());
+    }
+    for (const auto& [key, box] : m_sizeBoxes) {
+        for (const ctrlboard::io::StyleSetting& setting : ctrlboard::io::styleSettings()) {
+            if (key == setting.key && setting.number) box->setValue(style.*setting.number);
+        }
+    }
+    m_showing = false;
+    // The small schematic in these colours, in the font chosen.
+    ctrlboard::io::DrawingStyle drawn = style;
+    drawn.font = m_font ? m_font->currentData().toString().toStdString() : style.font;
+    drawn.singleFont = true;
+    QSvgRenderer renderer(QByteArray::fromStdString(ctrlboard::io::renderSchematicSvg(sampleSchematic(), drawn)));
+    const QSize size(std::max(360, m_preview->width() - 8), std::max(170, m_preview->height() - 8));
+    QSizeF picture = renderer.defaultSize();
+    picture.scale(size, Qt::KeepAspectRatio);
+    QImage image(picture.toSize() * devicePixelRatio(), QImage::Format_ARGB32_Premultiplied);
+    image.setDevicePixelRatio(devicePixelRatio());
+    image.fill(QColor(QString::fromStdString(style.paper)));
+    QPainter painter(&image);
+    renderer.render(&painter, QRectF(QPointF(0, 0), picture));
+    painter.end();
+    m_preview->setPixmap(QPixmap::fromImage(image));
+}
+
+void SettingsDialog::lookChanged() {
+    showColours();
+    emit appearanceChosen(m_scheme->currentData().toString(), m_colours->currentData().toString(), m_font->currentData().toString(), m_changes);
+}
+
+QColor SettingsDialog::colour(const std::string& key) const { return QColor(QString::fromStdString(colourOf(currentStyle(), key))); }
+
+void SettingsDialog::setColour(const std::string& key, const QColor& chosen) {
+    ctrlboard::io::DrawingStyle style = currentStyle();
+    const std::string hex = chosen.name().toStdString();
+    if (key.size() == 6 && key.rfind("inner", 0) == 0) {
+        style.inner[key[5] - '1'] = hex;
+    } else {
+        for (const ctrlboard::io::StyleSetting& setting : ctrlboard::io::styleSettings()) {
+            if (key == setting.key && setting.colour) style.*setting.colour = hex;
+        }
+    }
+    m_changes = QString::fromStdString(ctrlboard::io::styleChanges(style, ctrlboard::io::drawingStyle(m_colours->currentData().toString().toStdString())));
+    lookChanged();
+}
+
+void SettingsDialog::setSize(const std::string& key, double millimetres) {
+    ctrlboard::io::DrawingStyle style = currentStyle();
+    for (const ctrlboard::io::StyleSetting& setting : ctrlboard::io::styleSettings()) {
+        if (key == setting.key && setting.number) style.*setting.number = millimetres;
+    }
+    m_changes = QString::fromStdString(ctrlboard::io::styleChanges(style, ctrlboard::io::drawingStyle(m_colours->currentData().toString().toStdString())));
+    lookChanged();
+}
+
+void SettingsDialog::resetColours() {
+    m_changes.clear();
+    lookChanged();
+}
+
+QWidget* SettingsDialog::profilesPage() {
+    auto* page = new QWidget(this);
+    auto* column = new QVBoxLayout(page);
+    auto* hint = new QLabel(tr("A profile keeps every setting - the look, the colours, the font, the mouse, the shortcuts, the "
+                               "libraries - under a name. Save several, change between them, take them to another computer."),
+                            page);
+    hint->setWordWrap(true);
+    column->addWidget(hint);
+    m_profiles = new QListWidget(page);
+    m_profiles->setObjectName(QStringLiteral("profiles"));
+    column->addWidget(m_profiles, 1);
+    auto* buttons = new QHBoxLayout;
+    const auto button = [&](const QString& text, const char* name) {
+        auto* b = new QPushButton(text, page);
+        b->setObjectName(QString::fromLatin1(name));
+        buttons->addWidget(b);
+        return b;
+    };
+    const auto selected = [this] { return m_profiles->currentItem() ? m_profiles->currentItem()->text() : QString(); };
+    connect(button(tr("Save as a Profile..."), "saveProfile"), &QPushButton::clicked, this, [this, selected] {
+        bool ok = false;
+        const QString name = QInputDialog::getText(this, tr("Profile"), tr("Name of the profile:"), QLineEdit::Normal, selected(), &ok).trimmed();
+        if (!ok || name.isEmpty()) return;
+        if (QFileInfo::exists(Settings::profilePath(name)) &&
+            QMessageBox::question(this, tr("Profile"), tr("The profile %1 is there already. Write over it?").arg(name)) != QMessageBox::Yes) {
+            return;
+        }
+        saveProfile(name);
+    });
+    connect(button(tr("Use"), "useProfile"), &QPushButton::clicked, this, [this, selected] {
+        if (!selected().isEmpty()) useProfile(selected());
+    });
+    connect(m_profiles, &QListWidget::itemDoubleClicked, this, [this](QListWidgetItem* item) { useProfile(item->text()); });
+    connect(button(tr("Delete"), "removeProfile"), &QPushButton::clicked, this, [this, selected] {
+        const QString name = selected();
+        if (!name.isEmpty() && QMessageBox::question(this, tr("Profile"), tr("Delete the profile %1? It cannot be taken back.").arg(name)) == QMessageBox::Yes) {
+            removeProfile(name);
+        }
+    });
+    connect(button(tr("Export..."), "exportProfile"), &QPushButton::clicked, this, [this, selected] {
+        const QString name = selected().isEmpty() ? tr("ctrlBOARD settings") : selected();
+        const QString path = QFileDialog::getSaveFileName(this, tr("Export the Profile"), QDir::home().filePath(name + QStringLiteral(".ctrlprofile")),
+                                                          tr("ctrlBOARD profile (*.ctrlprofile)"));
+        if (!path.isEmpty() && !exportProfile(selected(), path)) QMessageBox::warning(this, tr("Profile"), tr("The file could not be written."));
+    });
+    connect(button(tr("Import..."), "importProfile"), &QPushButton::clicked, this, [this] {
+        const QString path = QFileDialog::getOpenFileName(this, tr("Import a Profile"), QDir::homePath(), tr("ctrlBOARD profile (*.ctrlprofile)"));
+        if (!path.isEmpty() && importProfile(path).isEmpty()) QMessageBox::warning(this, tr("Profile"), tr("This is not a profile of ctrlBOARD."));
+    });
+    buttons->addStretch(1);
+    column->addLayout(buttons);
+    auto* where = new QLabel(tr("Kept in %1").arg(QDir::toNativeSeparators(Settings::profileFolder())), page);
+    where->setObjectName(QStringLiteral("settingsHint"));
+    where->setTextInteractionFlags(Qt::TextSelectableByMouse);
+    column->addWidget(where);
+    fillProfiles();
+    return page;
+}
+
+void SettingsDialog::fillProfiles(const QString& select) {
+    if (!m_profiles) return;
+    m_profiles->clear();
+    m_profiles->addItems(Settings::profileNames());
+    const QList<QListWidgetItem*> found = m_profiles->findItems(select, Qt::MatchExactly);
+    if (!found.isEmpty()) m_profiles->setCurrentItem(found.first());
+}
+
+bool SettingsDialog::saveProfile(const QString& name) {
+    QFile file(Settings::profilePath(name));
+    if (name.trimmed().isEmpty() || !file.open(QIODevice::WriteOnly | QIODevice::Truncate)) return false;
+    file.write(settings().toJson());
+    file.close();
+    fillProfiles(QFileInfo(file.fileName()).completeBaseName());
+    return true;
+}
+
+bool SettingsDialog::useProfile(const QString& name) {
+    QFile file(Settings::profilePath(name));
+    Settings read;
+    if (!file.open(QIODevice::ReadOnly) || !Settings::fromJson(file.readAll(), read)) return false;
+    m_settings = read;
+    m_changes = read.drawingChanges;
+    buildPages();
+    fillProfiles(name);
+    lookChanged();
+    return true;
+}
+
+bool SettingsDialog::removeProfile(const QString& name) {
+    const bool removed = QFile::remove(Settings::profilePath(name));
+    fillProfiles();
+    return removed;
+}
+
+bool SettingsDialog::exportProfile(const QString& name, const QString& path) const {
+    // A profile as it is kept, or, with none chosen, the settings in this window.
+    QByteArray text;
+    if (!name.isEmpty()) {
+        QFile kept(Settings::profilePath(name));
+        if (!kept.open(QIODevice::ReadOnly)) return false;
+        text = kept.readAll();
+    } else {
+        text = settings().toJson();
+    }
+    QFile file(path);
+    if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate)) return false;
+    return file.write(text) == text.size();
+}
+
+QString SettingsDialog::importProfile(const QString& path) {
+    QFile file(path);
+    Settings read;
+    if (!file.open(QIODevice::ReadOnly)) return QString();
+    const QByteArray text = file.readAll();
+    if (!Settings::fromJson(text, read)) return QString();
+    const QString name = QFileInfo(path).completeBaseName();
+    QFile kept(Settings::profilePath(name));
+    if (!kept.open(QIODevice::WriteOnly | QIODevice::Truncate)) return QString();
+    kept.write(text);
+    kept.close();
+    useProfile(name);
+    return name;
+}
+
+// The chapters, made anew from m_settings: when the window opens and when a profile is used.
+void SettingsDialog::buildPages() {
+    const int shown = m_pages->currentIndex();
+    while (m_pages->count() > 0) {
+        QWidget* old = m_pages->widget(0);
+        m_pages->removeWidget(old);
+        old->deleteLater();
+    }
+    m_preview = nullptr;
+    m_profiles = nullptr;
+    m_pages->addWidget(mousePage());
+    m_pages->addWidget(keyboardPage());
+    m_pages->addWidget(appearancePage());
+    m_pages->addWidget(coloursPage());
+    m_pages->addWidget(profilesPage());
+    if (shown >= 0) m_pages->setCurrentIndex(shown);
+    showColours();
 }
 
 QWidget* SettingsDialog::mousePage() {
@@ -308,6 +731,7 @@ Settings SettingsDialog::settings() const {
     result.scheme = m_scheme->currentData().toString();
     result.drawingColours = m_colours->currentData().toString();
     result.drawingFont = m_font->currentData().toString();
+    result.drawingChanges = m_changes;
     result.language = m_language->currentData().toString();
     result.rotateSpeed = m_rotateSpeed->value();
     result.wheelStep = m_wheelStep->value();

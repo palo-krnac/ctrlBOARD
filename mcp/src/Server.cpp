@@ -2449,7 +2449,7 @@ struct Server::Impl {
                            "connections as dashed lines. Returns the SVG text, or writes it to a file.",
             {{"path", str("File to write. Leave out to get the SVG text back.")},
              {"airwires", boolean("Draw the missing connections. Default true.")},
-             {"colours", {{"type", "string"}, {"enum", {"ctrlboard", "classic"}}, {"description", "Colours of the picture. Default ctrlboard."}}},
+             {"colours", {{"type", "string"}, {"enum", {"ctrlboard", "kicad", "classic"}}, {"description", "Colours of the picture: ctrlboard (own), kicad (as KiCad has them) or classic. Default ctrlboard."}}},
              {"font", str("Font of the texts: osifont (default; ISO 3098, drawn as strokes), KiCad (KiCad's stroke lettering) or a font of the system.")}},
             {}, false, [this](const json& args) {
                 io::SvgOptions options;
@@ -3669,7 +3669,7 @@ struct Server::Impl {
 
         add("render_schematic_svg", {"A picture of the schematic as SVG. Returns the SVG text, or writes it to a file.",
             {{"path", str("File to write. Leave out to get the SVG text back.")},
-             {"colours", {{"type", "string"}, {"enum", {"ctrlboard", "classic"}}, {"description", "Colours of the picture. Default ctrlboard."}}},
+             {"colours", {{"type", "string"}, {"enum", {"ctrlboard", "kicad", "classic"}}, {"description", "Colours of the picture: ctrlboard (own), kicad (as KiCad has them) or classic. Default ctrlboard."}}},
              {"font", str("Font of the texts: osifont (default; ISO 3098, drawn as strokes), KiCad (KiCad's stroke lettering) or a font of the system.")}},
             {}, false,
             [this](const json& args) {
@@ -3908,7 +3908,7 @@ struct Server::Impl {
              {"pitch", num("Degrees above the board, 5 to 90. Default 50.")},
              {"width", num("Pixels. Default 800.")}, {"height", num("Pixels. Default 500.")},
              {"parts", boolean("Draw the mechanical parts. Default true.")},
-             {"colours", {{"type", "string"}, {"enum", {"ctrlboard", "classic"}}}}},
+             {"colours", {{"type", "string"}, {"enum", {"ctrlboard", "kicad", "classic"}}}}},
             {}, false, [this](const json& args) {
                 io::SceneOptions options;
                 options.style = styleOf(args);
