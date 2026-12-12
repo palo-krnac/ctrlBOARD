@@ -40,6 +40,9 @@ public:
     QTableWidget* imagesTable() const { return m_images; }
     QComboBox* frameChoice() const { return m_frames; }
     QComboBox* paperChoice() const { return m_paper; }
+    // "Use for all sheets": the title block and the paper go to every sheet of the schematic, as KiCad's
+    // "Export to other sheets".
+    bool forAllSheets() const;
     QLineEdit* field(const QString& name) const;
     QString preview() const { return m_previewSvg; }
 
@@ -59,6 +62,10 @@ private:
     QLineEdit* m_company = nullptr;
     QComboBox* m_paper = nullptr;
     QComboBox* m_orientation = nullptr;
+    QDoubleSpinBox* m_userWidth = nullptr;
+    QDoubleSpinBox* m_userHeight = nullptr;
+    QLineEdit* m_comments[9] = {};
+    QCheckBox* m_allSheets = nullptr;
     QComboBox* m_frames = nullptr;
     QLineEdit* m_name = nullptr;
     QDoubleSpinBox* m_margin = nullptr;

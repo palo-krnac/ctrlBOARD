@@ -534,8 +534,16 @@ json sheetJson(const SheetInfo& sheet) {
     put("date", sheet.date);
     put("author", sheet.author);
     put("company", sheet.company);
+    json comments = json::array();
+    std::size_t used = 0;
+    for (std::size_t i = 0; i < sheet.comments.size(); ++i) {
+        if (!sheet.comments[i].empty()) used = i + 1;
+    }
+    for (std::size_t i = 0; i < used; ++i) comments.push_back(sheet.comments[i]);
+    if (used > 0) j["comments"] = comments;
     if (sheet.paper != "auto") {
         j["paper"] = sheet.paper;
+        if (sheet.paper == "User") j["user_size"] = {sheet.userWidth, sheet.userHeight};
         j["landscape"] = sheet.landscape;
         j["origin"] = point(sheet.origin);
     }
@@ -550,7 +558,14 @@ SheetInfo sheetFrom(const json& j) {
     sheet.date = j.value("date", "");
     sheet.author = j.value("author", "");
     sheet.company = j.value("company", "");
+    if (j.contains("comments") && j["comments"].is_array()) {
+        for (std::size_t i = 0; i < std::min<std::size_t>(9, j["comments"].size()); ++i) sheet.comments[i] = j["comments"][i].get<std::string>();
+    }
     sheet.paper = j.value("paper", std::string("auto"));
+    if (j.contains("user_size") && j["user_size"].is_array() && j["user_size"].size() == 2) {
+        sheet.userWidth = j["user_size"][0].get<double>();
+        sheet.userHeight = j["user_size"][1].get<double>();
+    }
     sheet.landscape = j.value("landscape", true);
     if (j.contains("origin")) sheet.origin = toPoint(j["origin"]);
     return sheet;

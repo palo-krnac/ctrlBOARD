@@ -984,5 +984,10 @@
  "Model placement": "Placement du modèle",
  "Offset (mm)": "Décalage (mm)",
  "Rotation (°)": "Rotation (°)",
- "Scale": "Échelle"
+ "Scale": "Échelle",
+ "A click on the frame or the title block: the sheet, its paper and the title block.": "Un clic sur le cadre ou le cartouche : la feuille, son papier et le cartouche.",
+ "Comment %1": "Commentaire %1",
+ "Sheet and Frame...": "Feuille et cadre...",
+ "Use the title block and the paper for all sheets": "Utiliser le cartouche et le papier pour toutes les feuilles",
+ "User size": "Taille personnalisée"
 }

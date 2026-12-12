@@ -406,6 +406,26 @@ std::string bodyTint(const SchSymbol& symbol, const DrawingStyle& style) {
 
 }  // namespace
 
+SchematicFrame titleBlockArea(const Schematic& schematic) {
+    const FrameTemplate& frame = schematic.frame;
+    if (frame.blockWidth <= 0 || frame.blockHeight <= 0) return {};
+    const SchematicFrame sheet = schematicFrame(schematic);
+    const double inner = (frame.margin + frame.gap) * 1e6;
+    // As the picture draws it: in the lower right corner, against the inner border.
+    return {sheet.maxX - inner - frame.blockWidth * 1e6, sheet.minY + inner, sheet.maxX - inner, sheet.minY + inner + frame.blockHeight * 1e6};
+}
+
+bool onSheetFrame(const Schematic& schematic, Point point, Coord slack) {
+    const double x = static_cast<double>(point.x), y = static_cast<double>(point.y), s = static_cast<double>(slack);
+    const SchematicFrame block = titleBlockArea(schematic);
+    if (block.maxX > block.minX && x >= block.minX - s && x <= block.maxX + s && y >= block.minY - s && y <= block.maxY + s) return true;
+    const SchematicFrame sheet = schematicFrame(schematic);
+    const double inner = (schematic.frame.margin + schematic.frame.gap) * 1e6 + s;
+    const bool onPaper = x >= sheet.minX && x <= sheet.maxX && y >= sheet.minY && y <= sheet.maxY;
+    const bool inside = x > sheet.minX + inner && x < sheet.maxX - inner && y > sheet.minY + inner && y < sheet.maxY - inner;
+    return onPaper && !inside;
+}
+
 std::string renderSchematicSvg(const Schematic& schematic, const DrawingStyle& style, const std::string& title, int sheetNumber, int sheetCount) {
     const SchematicFrame frame = schematicFrame(schematic);
     const double minX = frame.minX, minY = frame.minY, maxX = frame.maxX, maxY = frame.maxY;

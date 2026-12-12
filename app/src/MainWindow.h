@@ -54,6 +54,7 @@ public:
 
     bool openFile(const QString& path);
     void showSchematic();
+    void showBoard();
     // Opens the library tab on a footprint (or, failing that, a symbol) of this name.
     void showLibrary(const QString& name);
     BoardView* boardView() const { return m_view; }
@@ -105,6 +106,14 @@ private:
     void askText(ctrlboard::core::Point at);
     void placePower();
     void editSheet();
+    // What belongs to which page: a command, a menu or a panel is shown on its pages only, as in KiCad
+    // where the schematic, the board and the library each have their own menus.
+    enum PageMask { OnBoard = 1, OnSchematic = 2, OnLibrary = 4, OnAll = 7 };
+    int pageOfActions() const;   // the page the commands work on: the one in the window being worked in
+    int pageOfPanels() const;    // the page shown beside the panels of this window
+    void showPageItems();
+    std::vector<std::pair<QAction*, int>> m_pageActions;
+    std::vector<std::pair<QDockWidget*, int>> m_pagePanels;
     void readLibraries();
     void editLibraryFolders();
     void askSheet(ctrlboard::core::Point at);
@@ -177,6 +186,8 @@ private:
     QDoubleSpinBox* m_y = nullptr;
     QDoubleSpinBox* m_rotation = nullptr;
     QComboBox* m_side = nullptr;
+    class QFormLayout* m_propertyForm = nullptr;
+    QWidget* m_modelButtonsRow = nullptr;   // the buttons of the 3D model, as one row of the form
     QComboBox* m_variant = nullptr;      // which assembly variant the windows show
     QAction* m_variantAction = nullptr;  // its place in the toolbar; hidden while the board has no variants
     QCheckBox* m_doNotPlace = nullptr;

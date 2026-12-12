@@ -984,5 +984,10 @@
  "Model placement": "Розміщення моделі",
  "Offset (mm)": "Зсув (мм)",
  "Rotation (°)": "Поворот (°)",
- "Scale": "Масштаб"
+ "Scale": "Масштаб",
+ "A click on the frame or the title block: the sheet, its paper and the title block.": "Клацання на рамці або штампі: аркуш, його папір і штамп.",
+ "Comment %1": "Коментар %1",
+ "Sheet and Frame...": "Аркуш і рамка...",
+ "Use the title block and the paper for all sheets": "Використати штамп і папір для всіх аркушів",
+ "User size": "Власний розмір"
 }
