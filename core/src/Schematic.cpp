@@ -1,5 +1,6 @@
 #include "ctrlboard/core/Schematic.h"
 
+#include <sstream>
 #include <cmath>
 #include <algorithm>
 #include <functional>
@@ -1177,10 +1178,29 @@ std::vector<FrameTemplate> builtinFrames() {
                   caption(81, 27.3, "Sheet"),  {92, 30.4, "${SHEET} / ${SHEETS}", 2.6, false, false},
                   caption(105, 27.3, "${PAPER}")};
 
+    // As the title block KiCad draws: four comments over the company and the title, then the paper, the
+    // date and the revision, then the file and the sheet.
+    FrameTemplate standard;
+    standard.name = "Standard";
+    standard.margin = 10;
+    standard.gap = 2;
+    standard.zones = false;
+    standard.blockWidth = 110;
+    standard.blockHeight = 44;
+    standard.lines = {{0, 17, 110, 17, 0.15}, {0, 24, 110, 24, 0.15}, {0, 32, 110, 32, 0.15}, {0, 38, 110, 38, 0.15},
+                      {30, 32, 30, 38, 0.15}, {80, 32, 80, 38, 0.15}, {70, 38, 70, 44, 0.15}};
+    standard.texts = {{1, 3.6, "${COMMENT4}", 1.8, false, false},  {1, 7.6, "${COMMENT3}", 1.8, false, false},
+                      {1, 11.6, "${COMMENT2}", 1.8, false, false}, {1, 15.6, "${COMMENT1}", 1.8, false, false},
+                      {1, 21.8, "${COMPANY}", 2.4, true, false},
+                      caption(1, 26.3, "Title:"),                {12, 30.4, "${TITLE}", 3.0, true, false},
+                      {1, 36.2, "Size: ${PAPER}", 1.8, false, false}, {31, 36.2, "Date: ${DATE}", 1.8, false, false},
+                      {81, 36.2, "Rev: ${REV}", 1.8, false, false},
+                      {1, 42.2, "File: ${FILE}", 1.8, false, false},  {71, 42.2, "Sheet: ${SHEET}/${SHEETS}", 1.8, false, false}};
+
     FrameTemplate none;
     none.name = "None";
     none.blockWidth = none.blockHeight = 0;
-    return {simple, full, none};
+    return {simple, full, standard, none};
 }
 
 FrameTemplate builtinFrame(const std::string& name) {
@@ -1196,11 +1216,25 @@ FrameTemplate builtinFrame(const std::string& name) {
 const std::vector<PaperSize>& paperSizes() {
     static const std::vector<PaperSize> sizes = {{"A5", 210, 148},   {"A4", 297, 210},     {"A3", 420, 297},  {"A2", 594, 420},
                                                  {"A1", 841, 594},   {"A0", 1189, 841},    {"Letter", 279.4, 215.9},
-                                                 {"Legal", 355.6, 215.9}, {"Tabloid", 431.8, 279.4}};
+                                                 {"Legal", 355.6, 215.9}, {"Tabloid", 431.8, 279.4},
+                                                 {"A", 279.4, 215.9},     {"B", 431.8, 279.4},      {"C", 558.8, 431.8},
+                                                 {"D", 863.6, 558.8},     {"E", 1117.6, 863.6}};
     return sizes;
 }
 
+std::string paperFromKicad(const std::string& name) {
+    if (name == "USLetter") return "Letter";
+    if (name == "USLegal") return "Legal";
+    if (name == "USLedger") return "Tabloid";
+    return name;
+}
+
 std::pair<double, double> sheetSize(const SheetInfo& sheet) {
+    if (sheet.paper == "User") {
+        if (sheet.userWidth <= 0 || sheet.userHeight <= 0) return {0, 0};
+        const double longer = std::max(sheet.userWidth, sheet.userHeight), shorter = std::min(sheet.userWidth, sheet.userHeight);
+        return sheet.landscape ? std::pair{longer, shorter} : std::pair{shorter, longer};
+    }
     for (const PaperSize& size : paperSizes()) {
         if (size.name == sheet.paper) {
             return sheet.landscape ? std::pair{size.width, size.height} : std::pair{size.height, size.width};
@@ -1210,10 +1244,25 @@ std::pair<double, double> sheetSize(const SheetInfo& sheet) {
 }
 
 std::string frameText(const std::string& text, const SheetInfo& sheet, const std::string& file, int sheetNumber, int sheetCount) {
-    const std::pair<const char*, std::string> fields[] = {
+    std::string paper = sheet.paper == "auto" ? std::string() : sheet.paper;
+    if (sheet.paper == "User") {
+        const auto [w, h] = sheetSize(sheet);
+        std::ostringstream size;
+        size << w << " x " << h << " mm";
+        paper = size.str();
+    }
+    std::vector<std::pair<std::string, std::string>> fields = {
         {"${TITLE}", sheet.title.empty() ? file : sheet.title}, {"${NUMBER}", sheet.number}, {"${REV}", sheet.revision},
         {"${DATE}", sheet.date},  {"${AUTHOR}", sheet.author},  {"${COMPANY}", sheet.company}, {"${FILE}", file},
-        {"${PAPER}", sheet.paper == "auto" ? std::string() : sheet.paper}, {"${SHEET}", std::to_string(sheetNumber)}, {"${SHEETS}", std::to_string(sheetCount)}};
+        {"${PAPER}", paper}, {"${SHEET}", std::to_string(sheetNumber)}, {"${SHEETS}", std::to_string(sheetCount)},
+        // The names KiCad gives the same fields, so that its drawing sheets read as they are meant to.
+        {"${REVISION}", sheet.revision}, {"${ISSUE_DATE}", sheet.date}, {"${FILENAME}", file}, {"${#}", std::to_string(sheetNumber)},
+        {"${##}", std::to_string(sheetCount)}};
+    for (int i = 0; i < 9; ++i) {
+        fields.push_back({"${COMMENT" + std::to_string(i + 1) + "}", sheet.comments[static_cast<std::size_t>(i)]});
+    }
+    // The longer names first: ${##} is not read as ${#} and a "#".
+    std::stable_sort(fields.begin(), fields.end(), [](const auto& a, const auto& b) { return a.first.size() > b.first.size(); });
     std::string result = text;
     for (const auto& [key, value] : fields) {
         const std::string name = key;

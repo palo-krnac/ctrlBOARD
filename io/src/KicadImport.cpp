@@ -1081,8 +1081,15 @@ struct SchReader {
 
         // The paper: KiCad's page starts at its upper left corner.
         if (const Node* paper = root.child("paper")) {
-            schematic.sheet.paper = paper->value(0);
-            schematic.sheet.landscape = paper->value(1) != "portrait";
+            schematic.sheet.paper = paperFromKicad(paper->value(0));
+            if (schematic.sheet.paper == "User") {
+                // (paper "User" 431.8 279.4 [portrait])
+                schematic.sheet.userWidth = paper->number(1);
+                schematic.sheet.userHeight = paper->number(2);
+                schematic.sheet.landscape = paper->value(3) != "portrait" && schematic.sheet.userWidth >= schematic.sheet.userHeight;
+            } else {
+                schematic.sheet.landscape = paper->value(1) != "portrait";
+            }
             if (sheetSize(schematic.sheet).first <= 0) {
                 schematic.sheet.paper = "auto";
             } else {
@@ -1094,6 +1101,12 @@ struct SchReader {
             if (const Node* n = title->child("date")) schematic.sheet.date = n->value(0);
             if (const Node* n = title->child("rev")) schematic.sheet.revision = n->value(0);
             if (const Node* n = title->child("company")) schematic.sheet.company = n->value(0);
+            // (comment 1 "...") up to (comment 9 "...")
+            for (const Node& comment : title->items) {
+                if (comment.head() != "comment") continue;
+                const int number = static_cast<int>(comment.number(0));
+                if (number >= 1 && number <= 9) schematic.sheet.comments[static_cast<std::size_t>(number - 1)] = comment.value(1);
+            }
         }
 
         std::map<std::string, SymbolDef> library;

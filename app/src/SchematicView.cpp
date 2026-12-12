@@ -1184,6 +1184,7 @@ void SchematicView::mousePressEvent(QMouseEvent* event) {
         m_banding = true;
         m_bandAdds = adds;
         m_bandFrom = m_bandTo = event->pos();
+        m_bandOnFrame = !adds && ctrlboard::io::onSheetFrame(schematic, raw, static_cast<Coord>(4 / m_scale * 1e6));
         if (!adds) {
             select({});
         }
@@ -1408,6 +1409,16 @@ void SchematicView::mouseMoveEvent(QMouseEvent* event) {
         update();
         return;
     }
+    if (m_tool == Tool::Select && !m_dragging && !m_resizing) {
+        const bool over = ctrlboard::io::onSheetFrame(sheet(), toSchematic(event->position()), static_cast<Coord>(4 / m_scale * 1e6)) &&
+                          hit(toSchematic(event->position())).kind == Selection::Kind::None;
+        if (over != m_overFrame) {
+            m_overFrame = over;
+            if (over) emit hint(tr("A click on the frame or the title block: the sheet, its paper and the title block."));
+            if (over) setCursor(Qt::PointingHandCursor);
+            else cursorStyleChanged();
+        }
+    }
     if (m_resizing) {
         if (!m_resizeMoved) {
             m_session.checkpoint();
@@ -1445,7 +1456,14 @@ void SchematicView::mouseReleaseEvent(QMouseEvent* event) {
         if ((m_bandTo - m_bandFrom).manhattanLength() >= 4) {
             selectInside(QRectF(QPointF(static_cast<double>(a.x), static_cast<double>(a.y)), QPointF(static_cast<double>(b.x), static_cast<double>(b.y))).normalized(),
                          m_bandAdds);
+        } else if (m_bandOnFrame) {
+            // A click on the frame or the title block, not a drag from there: its settings.
+            m_bandOnFrame = false;
+            update();
+            emit frameActivated();
+            return;
         }
+        m_bandOnFrame = false;
         update();
     }
     if (event->button() == Qt::LeftButton && m_resizing) {

@@ -239,6 +239,69 @@ TEST_CASE("The sheet has a frame with a title block that is filled in") {
     REQUIRE(io::renderSchematicSvg(schematic, io::drawingStyle(), "divider").find(">divider<") == std::string::npos);
 }
 
+TEST_CASE("The title block has KiCad's fields and papers, and the frame can be clicked") {
+    Schematic schematic;
+    schematic.symbols = {part("R", "R1", 0, 0)};
+    schematic.frame = builtinFrame("Standard");
+    REQUIRE(schematic.frame.name == "Standard");
+    schematic.sheet.title = "Divider";
+    schematic.sheet.revision = "C";
+    schematic.sheet.comments[0] = "First note";
+    schematic.sheet.comments[3] = "Fourth note";
+    schematic.sheet.comments[8] = "Ninth";
+    schematic.sheet.paper = "A4";
+    io::centreSheet(schematic);
+    std::string svg = io::renderSchematicSvg(schematic, io::drawingStyle(), "divider");
+    for (const char* written : {">First note<", ">Fourth note<", ">Divider<", ">Rev: C<", ">Size: A4<", ">Sheet: 1/1<"}) {
+        INFO(written);
+        REQUIRE(svg.find(written) != std::string::npos);
+    }
+    // KiCad's names of the fields mean the same; ${##} is not read as ${#} with a "#" after it.
+    REQUIRE(frameText("${COMMENT9} ${REVISION} ${ISSUE_DATE} ${FILENAME} ${#}/${##}", schematic.sheet, "f", 2, 5) == "Ninth C  f 2/5");
+
+    // The papers of KiCad: the ANSI sizes, its US names, and a paper of one's own size.
+    schematic.sheet.paper = "D";
+    REQUIRE(sheetSize(schematic.sheet) == std::pair<double, double>{863.6, 558.8});
+    REQUIRE(paperFromKicad("USLetter") == "Letter");
+    REQUIRE(paperFromKicad("USLedger") == "Tabloid");
+    REQUIRE(paperFromKicad("A3") == "A3");
+    schematic.sheet.paper = "User";
+    REQUIRE(sheetSize(schematic.sheet) == std::pair<double, double>{0, 0});   // no size given yet
+    schematic.sheet.userWidth = 200;
+    schematic.sheet.userHeight = 400;
+    REQUIRE(sheetSize(schematic.sheet) == std::pair<double, double>{400, 200});   // laid wide
+    schematic.sheet.landscape = false;
+    REQUIRE(sheetSize(schematic.sheet) == std::pair<double, double>{200, 400});
+    REQUIRE(frameText("${PAPER}", schematic.sheet, "f") == "200 x 400 mm");
+
+    // All of it is kept in the file.
+    Board board;
+    board.setRectangularOutline(fromMm(30), fromMm(20));
+    board.schematic = schematic;
+    const Board loaded = io::readBoard(io::writeBoard(board));
+    REQUIRE(loaded.schematic.sheet == schematic.sheet);
+    REQUIRE(loaded.schematic.sheet.comments[8] == "Ninth");
+    REQUIRE(loaded.schematic.sheet.userHeight == 400);
+
+    // Where the title block is, and what is the frame: a click there asks for the settings of the sheet.
+    schematic.sheet.paper = "A4";
+    schematic.sheet.landscape = true;
+    io::centreSheet(schematic);
+    const io::SchematicFrame sheet = io::schematicFrame(schematic);
+    const io::SchematicFrame block = io::titleBlockArea(schematic);
+    REQUIRE(block.maxX - block.minX == 110e6);
+    REQUIRE(block.maxY - block.minY == 44e6);
+    REQUIRE(sheet.maxX - block.maxX == 12e6);   // margin and gap
+    REQUIRE(block.minY - sheet.minY == 12e6);
+    const auto at = [](double x, double y) { return Point{static_cast<Coord>(x), static_cast<Coord>(y)}; };
+    REQUIRE(io::onSheetFrame(schematic, at((block.minX + block.maxX) / 2, (block.minY + block.maxY) / 2)));   // in the title block
+    REQUIRE(io::onSheetFrame(schematic, at(sheet.minX + 5e6, (sheet.minY + sheet.maxY) / 2)));               // on the left border
+    REQUIRE(!io::onSheetFrame(schematic, at((sheet.minX + sheet.maxX) / 2, (sheet.minY + sheet.maxY) / 2)));   // in the middle of the drawing
+    REQUIRE(!io::onSheetFrame(schematic, at(sheet.minX - 5e6, sheet.minY)));                                  // off the paper
+    schematic.frame = builtinFrame("None");
+    REQUIRE(io::titleBlockArea(schematic).maxX == 0);
+}
+
 TEST_CASE("A bus carries its nets by their names, also into a sheet") {
     REQUIRE(busMembers("D[0..3]") == std::vector<std::string>{"D0", "D1", "D2", "D3"});
     REQUIRE(busMembers("A[2..0]_N") == std::vector<std::string>{"A2_N", "A1_N", "A0_N"});

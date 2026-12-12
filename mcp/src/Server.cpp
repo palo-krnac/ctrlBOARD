@@ -3447,14 +3447,18 @@ struct Server::Impl {
 
         add("sch_sheet", {"Fill in the title block of the schematic sheet, choose the paper and the frame. Only what is "
                           "given changes. A frame is a name of a frame that comes with the program (\"ctrlBOARD\", "
-                          "\"ctrlBOARD full\", \"None\") or an object that describes one: name, margin, gap, zones, "
+                          "\"ctrlBOARD full\", \"Standard\" as KiCad's, \"None\") or an object that describes one: name, margin, gap, zones, "
                           "zone_size, block [width, height], lines [[x1, y1, x2, y2, width]], texts [{at [x, y], text, "
                           "size, bold, accent}] in mm from the upper left corner of the title block, Y down. Texts may "
-                          "hold ${TITLE}, ${NUMBER}, ${REV}, ${DATE}, ${AUTHOR}, ${COMPANY}, ${FILE}, ${PAPER}, ${SHEET}, ${SHEETS}.",
+                          "hold ${TITLE}, ${NUMBER}, ${REV}, ${DATE}, ${AUTHOR}, ${COMPANY}, ${FILE}, ${PAPER}, ${SHEET}, ${SHEETS}, "
+                          "${COMMENT1} to ${COMMENT9}.",
             {{"title", str("Title of the sheet. Empty: the name of the project.")},
              {"number", str("Drawing number")}, {"revision", str("Revision")}, {"date", str("Date")},
              {"author", str("Who drew it")}, {"company", str("Company")},
-             {"paper", str("auto (the sheet grows with the drawing), A5, A4, A3, A2, A1, A0, Letter, Legal or Tabloid")},
+             {"paper", str("auto (the sheet grows with the drawing), A5, A4, A3, A2, A1, A0, Letter, Legal, Tabloid, A, B, C, D, E, "
+                           "or User with user_width and user_height")},
+             {"user_width", num("Width of a User paper in mm")}, {"user_height", num("Height of a User paper in mm")},
+             {"comments", json{{"type", "array"}, {"items", {{"type", "string"}}}, {"description", "Comment 1 to 9 of the title block (${COMMENT1}...)"}}},
              {"landscape", boolean("Wide (true, default) or tall sheet")},
              {"frame", json{{"description", "Name of a frame, or an object that describes one"}}}},
             {}, true, [this](const json& args) {
@@ -3466,19 +3470,27 @@ struct Server::Impl {
                 sheet.date = text(args, "date", sheet.date);
                 sheet.author = text(args, "author", sheet.author);
                 sheet.company = text(args, "company", sheet.company);
-                sheet.paper = text(args, "paper", sheet.paper);
+                sheet.paper = paperFromKicad(text(args, "paper", sheet.paper));
+                if (args.contains("user_width") && args["user_width"].is_number()) sheet.userWidth = args["user_width"].get<double>();
+                if (args.contains("user_height") && args["user_height"].is_number()) sheet.userHeight = args["user_height"].get<double>();
+                if (args.contains("comments") && args["comments"].is_array()) {
+                    for (std::size_t i = 0; i < 9; ++i) {
+                        sheet.comments[i] = i < args["comments"].size() && args["comments"][i].is_string() ? args["comments"][i].get<std::string>() : std::string();
+                    }
+                }
                 if (args.contains("landscape") && args["landscape"].is_boolean()) {
                     sheet.landscape = args["landscape"].get<bool>();
                 }
                 if (sheet.paper != "auto" && sheetSize(sheet).first <= 0) {
-                    throw ToolError("'paper' must be auto, A5, A4, A3, A2, A1, A0, Letter, Legal or Tabloid");
+                    throw ToolError(sheet.paper == "User" ? "A User paper needs user_width and user_height in mm"
+                                                          : "'paper' must be auto, A5, A4, A3, A2, A1, A0, Letter, Legal, Tabloid, A, B, C, D, E or User");
                 }
                 if (args.contains("frame")) {
                     if (args["frame"].is_string()) {
                         const std::string name = args["frame"].get<std::string>();
                         const FrameTemplate frame = builtinFrame(name);
                         if (frame.name != name) {
-                            throw ToolError("There is no frame '" + name + "'. Frames: ctrlBOARD, ctrlBOARD full, None");
+                            throw ToolError("There is no frame '" + name + "'. Frames: ctrlBOARD, ctrlBOARD full, Standard, None");
                         }
                         schematic.frame = frame;
                     } else if (args["frame"].is_object()) {

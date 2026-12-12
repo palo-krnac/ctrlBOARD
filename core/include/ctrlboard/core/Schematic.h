@@ -1,5 +1,6 @@
 #pragma once
 
+#include <array>
 #include <map>
 #include <string>
 #include <utility>
@@ -194,13 +195,20 @@ const std::vector<PaperSize>& paperSizes();
 // What is written into the title block, and the paper.
 struct SheetInfo {
     std::string title, number, revision, date, author, company;
-    // "auto": the sheet grows with the drawing. Else a name from paperSizes().
+    // Comments of the title block, as KiCad has them: ${COMMENT1} to ${COMMENT9}.
+    std::array<std::string, 9> comments;
+    // "auto": the sheet grows with the drawing; "User": a paper of userWidth x userHeight mm (as it lies,
+    // wide or tall by those two numbers). Else a name from paperSizes().
     std::string paper = "auto";
+    double userWidth = 0, userHeight = 0;
     bool landscape = true;
     Point origin;  // lower left corner of a sheet of a fixed size
     bool operator==(const SheetInfo&) const = default;
 };
 
+// The paper named as KiCad names it (USLetter, USLegal, USLedger, A, B, ...) under our name; other names
+// as they are.
+std::string paperFromKicad(const std::string& name);
 // Width and height of the sheet in mm; {0, 0} for "auto" or an unknown paper.
 std::pair<double, double> sheetSize(const SheetInfo& sheet);
 
