@@ -16,3 +16,18 @@ a DIN 6776), ktoré má všetky písmená jazykov programu (č, ď, ľ, ť …) 
 Písma TGL nemajú znaky č, ď, ĺ, ľ, ň, ŕ, ť a Ω; tie sa nimi kreslia náhradným bezpätkovým písmom.
 
 Písma sa dajú pridať aj bez zostavenia: do priečinka `fonts` vedľa programu.
+
+## Čiarové písmo
+
+Texty výkresov a potlače sa kreslia čiarami pera. Ich dáta sú v `core/src/StrokeFontData.inc`; robí ich
+`tools/stroke_fonts.py`:
+
+- **osifont** – stredové čiary písmen `osifont.ttf` (každé písmeno vykreslené veľké, stenčené na čiaru
+  široké jeden bod a prevedené na niekoľko rovných úsekov). Licencia ako osifont: GNU GPL 3 s výnimkou pre písma.
+- **newstroke** – čiarové písmo KiCadu (© 2010 Vladimir Uryvaev, CC0), zo súboru `common/newstroke_font.cpp`
+  zdrojov KiCadu, bez čínskych, japonských a kórejských znakov.
+
+```
+python3 tools/stroke_fonts.py --osifont app/resources/fonts/osifont.ttf \
+    --newstroke <kicad>/common/newstroke_font.cpp -o core/src/StrokeFontData.inc --sheet hárok.png
+```

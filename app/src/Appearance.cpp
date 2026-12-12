@@ -9,6 +9,8 @@
 #include <QDir>
 #include <QFontDatabase>
 
+#include "ctrlboard/core/StrokeFont.h"
+
 namespace {
 
 ctrlboard::io::DrawingStyle g_style = ctrlboard::io::drawingStyle();
@@ -28,9 +30,20 @@ void Appearance::loadFonts() {
 void Appearance::apply(const QString& coloursId, const QString& fontFamily) {
     g_style = ctrlboard::io::drawingStyle(coloursId.toStdString());
     g_family = fontFamily.isEmpty() ? QString::fromStdString(g_style.font) : fontFamily;
-    g_usedFamily = fontAvailable() ? g_family : QFont().family();
-    // The picture of the schematic is drawn by a renderer that takes one font name.
-    g_style.font = g_usedFamily.toStdString();
+    ctrlboard::core::StrokeFace face = ctrlboard::core::StrokeFace::Osifont;
+    if (ctrlboard::core::strokeFaceNamed(g_family.toStdString(), face)) {
+        // A lettering of strokes: the pictures write their texts as strokes in it, and so does the
+        // silkscreen. What the window writes itself (names, numbers on the canvas) is in osifont.
+        ctrlboard::core::setStrokeFace(face);
+        g_usedFamily = QStringLiteral("osifont");
+        g_style.font = g_family.toStdString();
+    } else {
+        // A font of the system: the silkscreen keeps the strokes of osifont, as a board needs strokes.
+        ctrlboard::core::setStrokeFace(ctrlboard::core::StrokeFace::Osifont);
+        g_usedFamily = fontAvailable() ? g_family : QFont().family();
+        // The picture of the schematic is drawn by a renderer that takes one font name.
+        g_style.font = g_usedFamily.toStdString();
+    }
     g_style.singleFont = true;
 }
 
@@ -44,7 +57,10 @@ QFont Appearance::font(int pixelSize) {
     return font;
 }
 
-bool Appearance::fontAvailable() { return QFontDatabase::families().contains(g_family, Qt::CaseInsensitive); }
+bool Appearance::fontAvailable() {
+    ctrlboard::core::StrokeFace face;
+    return ctrlboard::core::strokeFaceNamed(g_family.toStdString(), face) || QFontDatabase::families().contains(g_family, Qt::CaseInsensitive);
+}
 
 namespace {
 int g_cursor = -1;  // not read from the settings yet

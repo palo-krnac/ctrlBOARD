@@ -985,5 +985,7 @@
  "Offset (mm)": "Desplazamiento (mm)",
  "Rotation (°)": "Rotación (°)",
  "Scale": "Escala",
- "This pad had no net: the track starts the net %1.": "Este pad no tenía red: la pista inicia la red %1."
+ "This pad had no net: the track starts the net %1.": "Este pad no tenía red: la pista inicia la red %1.",
+ "osifont, strokes (ISO 3098)": "osifont, de trazos (ISO 3098)",
+ "KiCad, strokes (newstroke)": "KiCad, de trazos (newstroke)"
 }
