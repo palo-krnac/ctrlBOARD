@@ -1131,5 +1131,19 @@
  "The frames of the sheets were left out: the frame of ctrlBOARD is used.": "Se omitieron los marcos de las hojas: se usa el marco de ctrlBOARD.",
  "Buses came over as drawn lines with their names; check how their nets are named.": "Los buses vinieron como líneas dibujadas con sus nombres; compruebe cómo se llaman sus redes.",
  "The further sheets of EAGLE are sheets inside the first one; their nets meet by global names.": "Las demás hojas de EAGLE son hojas dentro de la primera; sus redes se unen por nombres globales.",
- "Push Other Tracks Aside": "Empujar otras pistas"
+ "Push Other Tracks Aside": "Empujar otras pistas",
+ "Import Altium Project...": "Importar proyecto de Altium...",
+ "Import Altium Project": "Importar proyecto de Altium",
+ "Altium projects, schematics and boards (*.PrjPcb *.SchDoc *.PcbDoc *.prjpcb *.schdoc *.pcbdoc)": "Proyectos, esquemas y placas de Altium (*.PrjPcb *.SchDoc *.PcbDoc *.prjpcb *.schdoc *.pcbdoc)",
+ "The board has no outline in the file.": "La placa no tiene contorno en el archivo.",
+ "Pads on layers other than copper (logos drawn of pads) were left out.": "Se omitieron los pads fuera del cobre (logotipos dibujados con pads).",
+ "Arcs came over as short straight pieces.": "Los arcos llegaron como tramos rectos cortos.",
+ "Fills, regions, texts and dimensions of the board were left out.": "Se omitieron rellenos, regiones, textos y cotas de la placa.",
+ "Sheet symbols (hierarchy) were left out: their sheets come as sheets inside the first one.": "Se omitieron los símbolos de hoja (jerarquía): sus hojas llegan como hojas dentro de la primera.",
+ "Pictures on the sheets were left out (they are not inside the file).": "Se omitieron las imágenes de las hojas (no están en el archivo).",
+ "Parts without pins (logos, frames) were left out.": "Se omitieron las piezas sin pines (logotipos, marcos).",
+ "Ports came over as global net names.": "Los puertos llegaron como nombres de red globales.",
+ "The board of the project was not found.": "No se encontró la placa del proyecto.",
+ "A sheet of the project was not found.": "No se encontró una hoja del proyecto.",
+ "Net labels are global: the sheets of the project are joined by them, as in a flat Altium project.": "Los nombres de red son globales: unen las hojas del proyecto como en un proyecto plano de Altium."
 }

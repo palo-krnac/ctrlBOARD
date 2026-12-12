@@ -1131,5 +1131,19 @@
  "The frames of the sheets were left out: the frame of ctrlBOARD is used.": "Rámečky listů byly vynechány: použije se rámeček ctrlBOARD.",
  "Buses came over as drawn lines with their names; check how their nets are named.": "Sběrnice přišly jako nakreslené čáry se svými názvy; zkontrolujte, jak jsou pojmenovány jejich sítě.",
  "The further sheets of EAGLE are sheets inside the first one; their nets meet by global names.": "Další listy EAGLE jsou listy v prvním; jejich sítě se spojují globálními názvy.",
- "Push Other Tracks Aside": "Odtlačovat jiné cesty"
+ "Push Other Tracks Aside": "Odtlačovat jiné cesty",
+ "Import Altium Project...": "Importovat projekt Altium...",
+ "Import Altium Project": "Importovat projekt Altium",
+ "Altium projects, schematics and boards (*.PrjPcb *.SchDoc *.PcbDoc *.prjpcb *.schdoc *.pcbdoc)": "Projekty, schémata a desky Altium (*.PrjPcb *.SchDoc *.PcbDoc *.prjpcb *.schdoc *.pcbdoc)",
+ "The board has no outline in the file.": "Deska nemá v souboru obrys.",
+ "Pads on layers other than copper (logos drawn of pads) were left out.": "Plošky mimo měď (loga kreslená ploškami) byly vynechány.",
+ "Arcs came over as short straight pieces.": "Oblouky přišly jako krátké rovné kousky.",
+ "Fills, regions, texts and dimensions of the board were left out.": "Výplně, oblasti, texty a kóty desky byly vynechány.",
+ "Sheet symbols (hierarchy) were left out: their sheets come as sheets inside the first one.": "Symboly listů (hierarchie) byly vynechány: jejich listy přijdou jako listy v prvním.",
+ "Pictures on the sheets were left out (they are not inside the file).": "Obrázky na listech byly vynechány (nejsou v souboru).",
+ "Parts without pins (logos, frames) were left out.": "Součástky bez vývodů (loga, rámy) byly vynechány.",
+ "Ports came over as global net names.": "Porty přišly jako globální názvy sítí.",
+ "The board of the project was not found.": "Deska projektu nebyla nalezena.",
+ "A sheet of the project was not found.": "List projektu nebyl nalezen.",
+ "Net labels are global: the sheets of the project are joined by them, as in a flat Altium project.": "Názvy sítí jsou globální: listy projektu se jimi spojují jako v plochém projektu Altium."
 }

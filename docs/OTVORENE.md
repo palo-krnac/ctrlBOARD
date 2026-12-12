@@ -109,7 +109,7 @@ Stav k 9. 12. 2026.
 | I-01 | S | Import KiCadu: 3D modely puzdier. |
 | I-02 | M | Import KiCadu: vyplnený tvar v medi mimo puzdier sa prevezme ako rozliata meď jeho obrysu – drží odstup od iných sietí, takže pri nich môže vyjsť menší než nakreslený. |
 | I-03 | M | Import KiCadu: vyskúšať na vlastných projektoch (zatiaľ tri ukážkové projekty KiCadu; kontrola v nich nájde už len jednotky nálezov). Šírka písma je len približná. |
-| I-04 | V | Import z EAGLE je (XML, schéma aj doska; overené na jednom projekte Adafruit). Chýba: import z Altium (binárne .SchDoc/.PcbDoc), v EAGLE zbernice ako zbernice (prídu ako čiary), presné umiestnenie popisiek sietí, frézovanie (Milling), vrstvy tRestrict/tKeepout ako zakázané oblasti, staršie binárne súbory EAGLE 5. |
+| I-04 | V | Import z EAGLE (XML) a Altium Designer (.PrjPcb/.SchDoc/.PcbDoc) je; overené na jednom projekte z každého. Chýba: v Altium výplne, oblasti a texty dosky, hierarchické symboly listov, obrázky, staršie súbory Protel/ASCII; v EAGLE zbernice ako zbernice (prídu ako čiary), frézovanie (Milling), vrstvy tRestrict/tKeepout ako zakázané oblasti, staršie binárne súbory EAGLE 5. |
 
 ## Okno programu
 
