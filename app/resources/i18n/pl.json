@@ -987,5 +987,10 @@
  "Scale": "Skala",
  "This pad had no net: the track starts the net %1.": "To pole nie miało sieci: ścieżka zakłada sieć %1.",
  "osifont, strokes (ISO 3098)": "osifont, kreskowa (ISO 3098)",
- "KiCad, strokes (newstroke)": "KiCad, kreskowa (newstroke)"
+ "KiCad, strokes (newstroke)": "KiCad, kreskowa (newstroke)",
+ "A click on the frame or the title block: the sheet, its paper and the title block.": "Kliknięcie ramki lub tabliczki: arkusz, jego papier i tabliczka.",
+ "Comment %1": "Komentarz %1",
+ "Sheet and Frame...": "Arkusz i ramka...",
+ "Use the title block and the paper for all sheets": "Użyj tabliczki i papieru dla wszystkich arkuszy",
+ "User size": "Własny rozmiar"
 }

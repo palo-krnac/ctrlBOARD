@@ -1057,5 +1057,10 @@
  "Scale": "Mierka",
  "This pad had no net: the track starts the net %1.": "Tento vývod nemal sieť: cesta zakladá sieť %1.",
  "osifont, strokes (ISO 3098)": "osifont, čiarové (ISO 3098)",
- "KiCad, strokes (newstroke)": "KiCad, čiarové (newstroke)"
+ "KiCad, strokes (newstroke)": "KiCad, čiarové (newstroke)",
+ "A click on the frame or the title block: the sheet, its paper and the title block.": "Klik na rámik alebo rohovú pečiatku: list, jeho papier a pečiatka.",
+ "Comment %1": "Poznámka %1",
+ "Sheet and Frame...": "List a rámik...",
+ "Use the title block and the paper for all sheets": "Použiť pečiatku a papier pre všetky listy",
+ "User size": "Vlastný rozmer"
 }
