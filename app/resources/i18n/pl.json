@@ -1069,5 +1069,17 @@
  "To the right": "W prawo",
  "What the signal does, shown by the ends of the flag: an input points at the wire, an output away from it.": "Co robi sygnał, pokazują końce flagi: wejście wskazuje na połączenie, wyjście od niego.",
  "Add Pins for the Hierarchical Names Inside": "Dodaj wyprowadzenia dla nazw hierarchicznych wewnątrz",
- "Every hierarchical net name inside has its pin already.": "Każda nazwa hierarchiczna wewnątrz ma już swoje wyprowadzenie."
+ "Every hierarchical net name inside has its pin already.": "Każda nazwa hierarchiczna wewnątrz ma już swoje wyprowadzenie.",
+ "Another File...": "Inny plik...",
+ "Height of the rows": "Wysokość wierszy",
+ "Picture (PNG, JPEG; no part of the circuit)": "Obraz (PNG, JPEG; nie jest częścią obwodu)",
+ "Picture": "Obraz",
+ "Picture: click where its lower left corner goes, then choose the file.": "Obraz: kliknij, gdzie ma być jego lewy dolny róg, potem wybierz plik.",
+ "Pictures (*.png *.jpg *.jpeg)": "Obrazy (*.png *.jpg *.jpeg)",
+ "Table (no part of the circuit)": "Tabela (nie jest częścią obwodu)",
+ "Table": "Tabela",
+ "Table: click where its upper left corner goes.": "Tabela: kliknij, gdzie ma być jej lewy górny róg.",
+ "The first row in bold": "Pierwszy wiersz pogrubiony",
+ "This file is no PNG or JPEG picture.": "Ten plik nie jest obrazem PNG ani JPEG.",
+ "Widths of the columns (mm)": "Szerokości kolumn (mm)"
 }

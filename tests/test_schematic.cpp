@@ -1662,3 +1662,73 @@ TEST_CASE("A sheet box gets pins for the hierarchical names inside, each with it
     const SchConnectivity nets = findSchematicNets(top);
     CHECK(std::none_of(nets.problems.begin(), nets.problems.end(), [](const SchProblem& p) { return p.type == "hierarchical_label_unconnected"; }));
 }
+
+namespace {
+// The head of a PNG file: enough to know its size and its dots per inch.
+std::string pngHead(unsigned width, unsigned height, unsigned pixelsPerMetre) {
+    const auto big = [](unsigned v) { return std::string{static_cast<char>(v >> 24), static_cast<char>(v >> 16), static_cast<char>(v >> 8), static_cast<char>(v)}; };
+    std::string png = "\x89PNG\r\n\x1a\n";
+    png += big(13) + "IHDR" + big(width) + big(height) + std::string("\x08\x02\x00\x00\x00", 5) + big(0);
+    if (pixelsPerMetre) png += big(9) + "pHYs" + big(pixelsPerMetre) + big(pixelsPerMetre) + std::string("\x01", 1) + big(0);
+    png += big(0) + "IEND" + big(0);
+    return png;
+}
+}  // namespace
+
+TEST_CASE("Pictures and tables on a sheet: their size, the file, the picture of the sheet") {
+    // 600 x 200 pixels at 300 dpi are 50.8 x 16.93 mm; without dpi 300 is taken; twice the scale is twice as big.
+    const std::string png = pngHead(600, 200, 11811);
+    int w = 0, h = 0;
+    double dpi = 0;
+    REQUIRE(imagePixels(png, w, h, dpi));
+    CHECK(w == 600);
+    CHECK(h == 200);
+    CHECK(std::abs(dpi - 300) < 0.1);
+    SchImage image = makeImage(png, {fromMm(10), fromMm(20)});
+    CHECK(std::abs(toMm(image.width) - 50.8) < 0.01);
+    CHECK(std::abs(makeImage(pngHead(600, 200, 0), {}).width - image.width) < fromMm(0.01));
+    CHECK(std::abs(toMm(makeImage(png, {}, 2).width) - 101.6) < 0.01);
+    // A JPEG with its density in the JFIF head (96 dpi) and its size in the frame.
+    const std::string jpeg = std::string("\xFF\xD8\xFF\xE0\x00\x10JFIF\x00\x01\x01\x01\x00\x60\x00\x60\x00\x00", 20) +
+                             std::string("\xFF\xC0\x00\x0B\x08\x00\x30\x00\x60\x01\x01\x11\x00", 13) + std::string("\xFF\xD9", 2);
+    CHECK(imageFormat(jpeg) == "jpeg");
+    REQUIRE(imagePixels(jpeg, w, h, dpi));
+    CHECK(w == 96);
+    CHECK(h == 48);
+    CHECK(dpi == 96);
+    CHECK(std::abs(toMm(makeImage(jpeg, {}).width) - 25.4) < 0.01);
+    CHECK(makeImage("not a picture", {}).data.empty());
+    // Base64 there and back, every length.
+    for (std::size_t n = 0; n < 7; ++n) CHECK(fromBase64(toBase64(png.substr(0, n))) == png.substr(0, n));
+    CHECK(toBase64("Man") == "TWFu");
+    CHECK(fromBase64("TWE=") == "Ma");
+
+    SchTable table;
+    table.at = {fromMm(100), fromMm(80)};
+    table.resize(2, 3);
+    table.cells[0] = {"Rev", "Date", "What"};
+    table.cells[1] = {"A", "2026-12-12", "First"};
+    CHECK(table.width() == 3 * fromMm(20));
+    CHECK(table.height() == 2 * fromMm(5.08));
+    table.resize(3, 2);   // a row more, a column less; what was there stays
+    CHECK(table.cells[1][1] == "2026-12-12");
+    CHECK(table.cells[2][0].empty());
+    table.resize(2, 3);
+    table.cells[0][2] = "What";
+
+    Schematic sheet;
+    sheet.images.push_back(image);
+    sheet.tables.push_back(table);
+    CHECK_FALSE(sheet.empty());
+    Board board;
+    board.schematic = sheet;
+    const Schematic read = io::readBoard(io::writeBoard(board)).schematic;
+    REQUIRE(read.images.size() == 1);
+    CHECK(read.images[0] == image);
+    REQUIRE(read.tables.size() == 1);
+    CHECK(read.tables[0] == table);
+    const std::string svg = io::renderSchematicSvg(sheet, io::drawingStyle("ctrlboard"));
+    CHECK(svg.find("<image ") != std::string::npos);
+    CHECK(svg.find("data:image/png;base64,") != std::string::npos);
+    CHECK(svg.find(">2026-12-12</title>") != std::string::npos);
+}

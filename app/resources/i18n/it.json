@@ -1069,5 +1069,17 @@
  "To the right": "A destra",
  "What the signal does, shown by the ends of the flag: an input points at the wire, an output away from it.": "Cosa fa il segnale lo mostrano le estremità della bandierina: un ingresso punta al filo, un'uscita dalla parte opposta.",
  "Add Pins for the Hierarchical Names Inside": "Aggiungi pin per i nomi gerarchici interni",
- "Every hierarchical net name inside has its pin already.": "Ogni nome di rete gerarchico interno ha già il suo pin."
+ "Every hierarchical net name inside has its pin already.": "Ogni nome di rete gerarchico interno ha già il suo pin.",
+ "Another File...": "Altro file...",
+ "Height of the rows": "Altezza delle righe",
+ "Picture (PNG, JPEG; no part of the circuit)": "Immagine (PNG, JPEG; non fa parte del circuito)",
+ "Picture": "Immagine",
+ "Picture: click where its lower left corner goes, then choose the file.": "Immagine: fai clic dove va il suo angolo in basso a sinistra, poi scegli il file.",
+ "Pictures (*.png *.jpg *.jpeg)": "Immagini (*.png *.jpg *.jpeg)",
+ "Table (no part of the circuit)": "Tabella (non fa parte del circuito)",
+ "Table": "Tabella",
+ "Table: click where its upper left corner goes.": "Tabella: fai clic dove va il suo angolo in alto a sinistra.",
+ "The first row in bold": "Prima riga in grassetto",
+ "This file is no PNG or JPEG picture.": "Questo file non è un'immagine PNG o JPEG.",
+ "Widths of the columns (mm)": "Larghezze delle colonne (mm)"
 }

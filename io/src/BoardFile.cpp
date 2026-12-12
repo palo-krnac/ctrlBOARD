@@ -639,6 +639,21 @@ json schematicJson(const Schematic& schematic) {
         }
         result["drawings"] = drawings;
     }
+    if (!schematic.images.empty()) {
+        json images = json::array();
+        for (const SchImage& image : schematic.images) {
+            images.push_back({{"at", point(image.at)}, {"width", image.width}, {"height", image.height}, {"data", toBase64(image.data)}});
+        }
+        result["images"] = images;
+    }
+    if (!schematic.tables.empty()) {
+        json tables = json::array();
+        for (const SchTable& table : schematic.tables) {
+            tables.push_back({{"at", point(table.at)}, {"columns", table.columns}, {"rows", table.rows}, {"cells", table.cells},
+                              {"text_size", table.textSize}, {"header", table.header}});
+        }
+        result["tables"] = tables;
+    }
     if (!buses.empty()) result["buses"] = buses;
     if (!texts.empty()) result["texts"] = texts;
     if (!noConnects.empty()) result["no_connects"] = noConnects;
@@ -712,6 +727,25 @@ Schematic schematicFrom(const json& j) {
         labelShapeNamed(label.value("shape", std::string("bidirectional")), read.shape);
         read.rotation = label.value("rotation", -1);
         schematic.labels.push_back(read);
+    }
+    for (const json& entry : j.value("images", json::array())) {
+        SchImage image;
+        image.at = toPoint(entry.at("at"));
+        image.width = entry.value("width", Coord{0});
+        image.height = entry.value("height", Coord{0});
+        image.data = fromBase64(entry.value("data", std::string()));
+        if (!image.data.empty() && image.width > 0 && image.height > 0) schematic.images.push_back(image);
+    }
+    for (const json& entry : j.value("tables", json::array())) {
+        SchTable table;
+        table.at = toPoint(entry.at("at"));
+        table.columns = entry.value("columns", std::vector<Coord>());
+        table.rows = entry.value("rows", std::vector<Coord>());
+        table.cells = entry.value("cells", std::vector<std::vector<std::string>>());
+        table.textSize = entry.value("text_size", table.textSize);
+        table.header = entry.value("header", true);
+        table.resize(static_cast<int>(table.rows.size()), static_cast<int>(table.columns.size()));   // every row as wide as the table
+        schematic.tables.push_back(table);
     }
     for (const json& wire : j.value("buses", json::array())) {
         schematic.wires.push_back({{wire.at(0).get<Coord>(), wire.at(1).get<Coord>()}, {wire.at(2).get<Coord>(), wire.at(3).get<Coord>()}, true});

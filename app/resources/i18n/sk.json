@@ -1138,5 +1138,17 @@
  "To the right": "Doprava",
  "What the signal does, shown by the ends of the flag: an input points at the wire, an output away from it.": "Čo robí signál, ukazujú konce štítku: vstup ukazuje na vodič, výstup od neho.",
  "Add Pins for the Hierarchical Names Inside": "Pridať vývody pre hierarchické názvy vnútri",
- "Every hierarchical net name inside has its pin already.": "Každý hierarchický názov vnútri už má svoj vývod."
+ "Every hierarchical net name inside has its pin already.": "Každý hierarchický názov vnútri už má svoj vývod.",
+ "Another File...": "Iný súbor...",
+ "Height of the rows": "Výška riadkov",
+ "Picture (PNG, JPEG; no part of the circuit)": "Obrázok (PNG, JPEG; nie je súčasťou obvodu)",
+ "Picture": "Obrázok",
+ "Picture: click where its lower left corner goes, then choose the file.": "Obrázok: kliknite, kam príde jeho ľavý dolný roh, potom vyberte súbor.",
+ "Pictures (*.png *.jpg *.jpeg)": "Obrázky (*.png *.jpg *.jpeg)",
+ "Table (no part of the circuit)": "Tabuľka (nie je súčasťou obvodu)",
+ "Table": "Tabuľka",
+ "Table: click where its upper left corner goes.": "Tabuľka: kliknite, kam príde jej ľavý horný roh.",
+ "The first row in bold": "Prvý riadok tučne",
+ "This file is no PNG or JPEG picture.": "Tento súbor nie je obrázok PNG ani JPEG.",
+ "Widths of the columns (mm)": "Šírky stĺpcov (mm)"
 }
