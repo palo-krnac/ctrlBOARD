@@ -989,5 +989,6 @@
  "Comment %1": "Komentarz %1",
  "Sheet and Frame...": "Arkusz i ramka...",
  "Use the title block and the paper for all sheets": "Użyj tabliczki i papieru dla wszystkich arkuszy",
- "User size": "Własny rozmiar"
+ "User size": "Własny rozmiar",
+ "This pad had no net: the track starts the net %1.": "To pole nie miało sieci: ścieżka zakłada sieć %1."
 }

@@ -1059,5 +1059,6 @@
  "Comment %1": "Poznámka %1",
  "Sheet and Frame...": "List a rámik...",
  "Use the title block and the paper for all sheets": "Použiť pečiatku a papier pre všetky listy",
- "User size": "Vlastný rozmer"
+ "User size": "Vlastný rozmer",
+ "This pad had no net: the track starts the net %1.": "Tento vývod nemal sieť: cesta zakladá sieť %1."
 }
