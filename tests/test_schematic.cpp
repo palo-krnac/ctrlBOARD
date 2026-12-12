@@ -1105,7 +1105,11 @@ TEST_CASE("Pictures follow the chosen colours and font") {
     Schematic schematic;
     schematic.symbols = {part("R", "R1", 0, 0)};
     const std::string own = io::renderSchematicSvg(schematic);
-    REQUIRE(own.find("TGL 31034-1") != std::string::npos);
+    REQUIRE(own.find("osifont") != std::string::npos);
+    // The body of a resistor as KiCad draws it: a box with sharp corners, lines of 0.254 mm.
+    REQUIRE(own.find("rx=") == std::string::npos);
+    REQUIRE(own.find("stroke-width=\"0.254\"") != std::string::npos);
+    REQUIRE(own.find("stroke-linejoin=\"miter\"") != std::string::npos);
     REQUIRE(own.find(io::drawingStyle("ctrlboard").wire) != std::string::npos);
 
     io::DrawingStyle classic = io::drawingStyle("classic");

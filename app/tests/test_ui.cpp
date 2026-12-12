@@ -64,6 +64,7 @@
 #include "Theme.h"
 #include "Icons.h"
 #include <QDir>
+#include <QFontMetricsF>
 #include <QMenuBar>
 #include <QScreen>
 #include <QScrollArea>
@@ -3843,7 +3844,13 @@ private slots:
     void theFontOfTheDrawingsComesWithTheProgram() {
         // No installation: the font is built in, and the drawings are written with it.
         QVERIFY(Appearance::fontAvailable());
-        QCOMPARE(QString::fromStdString(Appearance::style().font), QString("TGL 31034-1"));
+        QCOMPARE(QString::fromStdString(Appearance::style().font), QString("osifont"));
+        // It writes every letter of the languages of the program and the signs of electronics in itself,
+        // with nothing taken from another font.
+        const QFontMetricsF metrics(Appearance::font(20));
+        for (const QChar letter : QStringLiteral("čďĺľňŕťšžýáíéóúäôČĎĽŇŤŠŽÝÁÍÉÓÚÄÔěřůĚŘŮąęłńśźżĄĘŁŃŚŹŻäöüßÄÖÜàâçèêëîïœùûÿñ¿¡іїєґІЇЄҐΩµ±°×÷≤≥≈√∞Δπ←→↑↓")) {
+            QVERIFY2(metrics.inFontUcs4(letter.unicode()), qPrintable(QString(letter)));
+        }
     }
 
     void theSheetAndItsFrameAreEdited() {

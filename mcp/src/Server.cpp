@@ -2450,7 +2450,7 @@ struct Server::Impl {
             {{"path", str("File to write. Leave out to get the SVG text back.")},
              {"airwires", boolean("Draw the missing connections. Default true.")},
              {"colours", {{"type", "string"}, {"enum", {"ctrlboard", "classic"}}, {"description", "Colours of the picture. Default ctrlboard."}}},
-             {"font", str("Font of the texts. Default TGL 31034-1.")}},
+             {"font", str("Font of the texts. Default osifont (ISO 3098).")}},
             {}, false, [this](const json& args) {
                 io::SvgOptions options;
                 options.style = styleOf(args);
@@ -3670,7 +3670,7 @@ struct Server::Impl {
         add("render_schematic_svg", {"A picture of the schematic as SVG. Returns the SVG text, or writes it to a file.",
             {{"path", str("File to write. Leave out to get the SVG text back.")},
              {"colours", {{"type", "string"}, {"enum", {"ctrlboard", "classic"}}, {"description", "Colours of the picture. Default ctrlboard."}}},
-             {"font", str("Font of the texts. Default TGL 31034-1.")}},
+             {"font", str("Font of the texts. Default osifont (ISO 3098).")}},
             {}, false,
             [this](const json& args) {
                 // The sheet the sch_ tools are on, with its number among all sheets.

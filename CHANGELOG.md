@@ -4,6 +4,15 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ## Nevydané
 
+### Písmo výkresov a značky ako v KiCade
+
+- **Nové predvolené písmo výkresov: osifont** – technické písmo podľa ISO 3098 (obdoba TGL 0-17 a DIN 6776),
+  pribalené v programe. Na rozdiel od TGL 31034 má všetky písmená slovenčiny, češtiny, poľštiny, nemčiny,
+  ukrajinčiny … aj Ω, µ, ±, °, ≤, ≥ a šípky, takže sa nič nekreslí náhradným písmom. TGL 31034-1 a -2 ostávajú
+  na výber (Zobrazenie → Vzhľad); kto mal TGL 31034-1 len ako predvolené, dostane osifont, vybrané znova ostane.
+- **Značky ako v KiCade:** telá súčiastok (odpor, IO, …), rámčeky menoviek a listov majú ostré rohy, čiary
+  značiek 0,254 mm ako v knižniciach KiCadu (predtým 0,3 mm a zaoblenie 0,4 mm).
+
 ### Cesty medzi súčiastkami bez schémy
 
 - **Cesta sa dá ťahať aj z vývodu, ktorý nemá sieť** (súčiastky položené priamo na dosku, bez schémy), ako v KiCade.

@@ -13,7 +13,7 @@ struct DrawingStyle {
 
     // Lettering of the drawings. When the font is not installed, the next
     // one a system has is used.
-    std::string font = "TGL 31034-1";
+    std::string font = "osifont";   // ISO 3098 technical lettering, built into the program
     // Write only the font itself into pictures, without fallbacks. For
     // renderers that do not understand a list of fonts.
     bool singleFont = false;
