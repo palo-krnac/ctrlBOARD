@@ -1141,6 +1141,50 @@ private slots:
         QCOMPARE(view.tool(), BoardView::Tool::Pair);
     }
 
+    void aTrackJoinsPadsThatHaveNoNetAsInKicad() {
+        // Parts put on the board without a schematic: their pads belong to no net. A track from one to
+        // the other still goes, and the two pads and the track get a net of their own.
+        ctrlboard::mcp::Session session;
+        Board& board = session.board;
+        board.setRectangularOutline(fromMm(30), fromMm(20));
+        board.footprints = {chip("R1", 8, 10), chip("J1", 22, 10)};
+        const std::size_t netsBefore = board.nets.size();
+        BoardView view(session);
+        view.resize(900, 600);
+        view.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&view));
+        view.activateWindow();
+        view.setFocus();
+        view.setTool(BoardView::Tool::Route);
+        QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at(view, 8.8, 10));    // R1 pad 2
+        QVERIFY(view.isRouting());
+        const int net = board.footprints[0].pads[1].net;
+        QVERIFY(net > 0);
+        QCOMPARE(board.nets[static_cast<std::size_t>(net)].name, std::string("Net-(R1-Pad2)"));
+        QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at(view, 21.2, 10));   // J1 pad 1
+        QVERIFY(!board.tracks.empty());
+        QCOMPARE(board.footprints[1].pads[0].net, net);
+        for (const Track& track : board.tracks) QCOMPARE(track.net, net);
+        QVERIFY(!view.isRouting());                       // ended on the pad
+        QCOMPARE(board.footprints[0].pads[0].net, 0);     // the other pads are left as they were
+        QCOMPARE(board.footprints[1].pads[1].net, 0);
+        QCOMPARE(board.nets.size(), netsBefore + 1);
+
+        // A second track from the other pad of R1 to a pad that has a net takes that net.
+        board.footprints[1].pads[1].net = board.addNet("+5V");
+        QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at(view, 7.2, 10));    // R1 pad 1: a new net
+        const int second = board.footprints[0].pads[0].net;
+        QVERIFY(second > 0 && second != net);
+        QTest::keyClick(&view, Qt::Key_Escape);
+        // Ctrl+Z takes the track and the nets given back, one step at a time.
+        QVERIFY(session.undo());
+        QCOMPARE(board.footprints[0].pads[0].net, 0);
+        QVERIFY(session.undo());
+        QVERIFY(board.tracks.empty());
+        QCOMPARE(board.footprints[0].pads[1].net, 0);
+        QCOMPARE(board.footprints[1].pads[0].net, 0);
+    }
+
     void aTrackDrawnThroughAnAreaTakesItsTrackWidthThere() {
         ctrlboard::mcp::Session session;
         session.board = sample();

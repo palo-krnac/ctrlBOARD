@@ -626,6 +626,28 @@ BoardView::Anchor BoardView::anchorAt(Point point) const {
     return {};
 }
 
+int BoardView::giveNetToPadAt(Point point, int net) {
+    Board& board = m_session.board;
+    const Vec2 p = toVec(point);
+    const double reach = pixelsToNm(6);
+    for (Footprint& footprint : board.footprints) {
+        for (Pad& pad : footprint.pads) {
+            if (pad.type == PadType::Mechanical || distance(p, padShape(footprint, pad)) > reach) continue;
+            if (pad.net > 0) return 0;   // the first pad under the point has a net: it is the one anchorAt finds
+            if (net <= 0) {
+                // Named as KiCad names a net that has no name: after the part and its pad.
+                const std::string base = "Net-(" + footprint.reference + "-Pad" + pad.name + ")";
+                std::string name = base;
+                for (int n = 2; board.findNet(name) > 0; ++n) name = base + "_" + std::to_string(n);
+                net = board.addNet(name);
+            }
+            pad.net = net;
+            return net;
+        }
+    }
+    return 0;
+}
+
 Point BoardView::snapped(Point point) const {
     const double step = static_cast<double>(m_grid);
     return {static_cast<Coord>(std::llround(static_cast<double>(point.x) / step) * step),
@@ -1368,13 +1390,23 @@ void BoardView::deleteSelected() {
 void BoardView::routeClick(Point cursor) {
     Board& board = m_session.board;
     if (!m_routing) {
-        const Anchor anchor = anchorAt(cursor);
+        Anchor anchor = anchorAt(cursor);
+        if (anchor.found && anchor.net <= 0) {
+            // A pad of no net, as on a board drawn without a schematic: the track starts a net of its own.
+            m_session.checkpoint();
+            m_routeChanged = true;
+            anchor.net = giveNetToPadAt(cursor);
+            if (anchor.net > 0) {
+                emit hint(tr("This pad had no net: the track starts the net %1.").arg(QString::fromStdString(board.nets[static_cast<std::size_t>(anchor.net)].name)));
+            }
+        } else {
+            m_routeChanged = false;
+        }
         if (!anchor.found || anchor.net <= 0) {
             emit hint(tr("A track starts on a pad, a via or the end of a track that has a net."));
             return;
         }
         m_routing = true;
-        m_routeChanged = false;
         m_routeNet = anchor.net;
         m_routeLast = anchor.point;
         if (anchor.layer >= 0) {
@@ -1382,6 +1414,14 @@ void BoardView::routeClick(Point cursor) {
         }
         setHighlightedNet(m_routeNet);
         return;
+    }
+    // A click on a pad of no net brings that pad into the net of the track, and the track ends there.
+    if (const Anchor under = anchorAt(cursor); under.found && under.net <= 0) {
+        if (!m_routeChanged) {
+            m_session.checkpoint();
+            m_routeChanged = true;
+        }
+        giveNetToPadAt(cursor, m_routeNet);
     }
     // Looked up before the new track exists: its own end is not a place to land on.
     const Anchor target = anchorAt(cursor);
