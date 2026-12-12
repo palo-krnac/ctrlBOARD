@@ -4,6 +4,10 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ## Nevydané
 
+### Ostrejšie rohy
+
+- Zaoblenie rámikov, polí, tlačidiel, ponúk, skupín a posuvníkov je na minimum (2 body namiesto 4–6), štítky
+  v pohľade dosky 1 bod.
 ### Cesty medzi súčiastkami bez schémy
 
 - **Cesta sa dá ťahať aj z vývodu, ktorý nemá sieť** (súčiastky položené priamo na dosku, bez schémy), ako v KiCade.
