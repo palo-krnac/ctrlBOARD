@@ -1118,5 +1118,17 @@
  "Transient (in time)": "Перехідний процес (у часі)",
  "Up to (s)": "До (с)",
  "ngspice was not found": "ngspice не знайдено",
- "ngspice": "ngspice"
+ "ngspice": "ngspice",
+ "EAGLE schematics and boards (*.sch *.brd)": "Схеми та плати EAGLE (*.sch *.brd)",
+ "Import EAGLE Project": "Імпорт проєкту EAGLE",
+ "Import EAGLE Project...": "Імпортувати проєкт EAGLE...",
+ "A part whose package is not in the file was left out.": "Компонент, корпусу якого немає у файлі, пропущено.",
+ "Arcs of tracks were laid as short straight pieces.": "Дуги доріжок прокладено короткими прямими відрізками.",
+ "Copper drawn without a signal (plain) was left out.": "Мідь без сигналу (plain) пропущено.",
+ "The board has no outline on the layer Dimension.": "Плата не має контуру на шарі Dimension.",
+ "A part whose device is not in the file was left out.": "Компонент, пристрою якого немає у файлі, пропущено.",
+ "Frames and drawings placed as parts (no pins) were left out.": "Рамки та малюнки, вставлені як компоненти (без виводів), пропущено.",
+ "The frames of the sheets were left out: the frame of ctrlBOARD is used.": "Рамки аркушів пропущено: використовується рамка ctrlBOARD.",
+ "Buses came over as drawn lines with their names; check how their nets are named.": "Шини перенесено як намальовані лінії з назвами; перевірте назви їхніх кіл.",
+ "The further sheets of EAGLE are sheets inside the first one; their nets meet by global names.": "Інші аркуші EAGLE стали аркушами всередині першого; їхні кола з'єднуються глобальними назвами."
 }

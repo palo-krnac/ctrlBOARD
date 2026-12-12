@@ -2,6 +2,7 @@
 #include "LengthBox.h"
 #include "GerberViewer.h"
 #include "SimulationWindow.h"
+#include "ctrlboard/io/EagleImport.h"
 #include "LibraryPacks.h"
 
 #include "ctrlboard/core/Arrange.h"
@@ -534,6 +535,7 @@ void MainWindow::buildActions() {
     QMenu* import = file->addMenu(Icons::get(QStringLiteral("import")), tr("Import"));
     import->setObjectName(QStringLiteral("importMenu"));
     QMenu* fromKicad = import->addMenu(QStringLiteral("KiCad"));
+    QMenu* fromEagle = import->addMenu(QStringLiteral("EAGLE"));
     QMenu* fromRouter = import->addMenu(tr("External Router (Specctra)"));
     QMenu* fromDxf = import->addMenu(tr("CAD Drawing (DXF)"));
     // Library packs are unpacked into this folder; the program reads them at the next start.
@@ -564,6 +566,15 @@ void MainWindow::buildActions() {
                                                           tr("KiCad projects (*.kicad_pro *.kicad_sch *.kicad_pcb)"));
         if (!path.isEmpty()) {
             importKicadProject(path);
+        }
+    });
+    add(fromEagle, nullptr, "import", QT_TR_NOOP("Import EAGLE Project..."), {}, [this] {
+        if (!confirmDiscard()) {
+            return;
+        }
+        const QString path = QFileDialog::getOpenFileName(this, tr("Import EAGLE Project"), QString(), tr("EAGLE schematics and boards (*.sch *.brd)"));
+        if (!path.isEmpty()) {
+            importKicadProject(path);   // the file's ending says whose project it is
         }
     });
     file->addSeparator();
@@ -2563,12 +2574,16 @@ void MainWindow::tuneSelectedTrack() {
 bool MainWindow::importKicadProject(const QString& path) {
     io::KicadProjectReport report;
     core::Board board;
+    // An EAGLE schematic or board (.sch, .brd) or a KiCad project.
+    const QString ending = QFileInfo(path).suffix().toLower();
+    const bool eagle = ending == QStringLiteral("sch") || ending == QStringLiteral("brd");
+    const QString title = eagle ? tr("Import EAGLE Project") : tr("Import KiCad Project");
     QApplication::setOverrideCursor(Qt::WaitCursor);
     try {
-        board = io::importKicadProject(path.toStdString(), &report);
+        board = eagle ? io::importEagleProject(path.toStdString(), &report) : io::importKicadProject(path.toStdString(), &report);
     } catch (const std::exception& error) {
         QApplication::restoreOverrideCursor();
-        QMessageBox::warning(this, tr("Import KiCad Project"), QString::fromUtf8(error.what()));
+        QMessageBox::warning(this, title, QString::fromUtf8(error.what()));
         return false;
     }
     QApplication::restoreOverrideCursor();
@@ -2588,7 +2603,7 @@ bool MainWindow::importKicadProject(const QString& path) {
     for (const std::string& note : report.notes) {
         notes << QStringLiteral("• ") + tr(note.c_str());
     }
-    QMessageBox box(QMessageBox::Information, tr("Import KiCad Project"), text, QMessageBox::Ok, this);
+    QMessageBox box(QMessageBox::Information, title, text, QMessageBox::Ok, this);
     if (!notes.isEmpty()) {
         box.setInformativeText(notes.join(QStringLiteral("\n")));
     }

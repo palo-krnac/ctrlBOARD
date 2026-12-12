@@ -13,6 +13,7 @@
 #include "ctrlboard/io/GerberView.h"
 #include <algorithm>
 #include "ctrlboard/io/Fabrication.h"
+#include "ctrlboard/io/EagleImport.h"
 #include "ctrlboard/io/KicadImport.h"
 #include "ctrlboard/io/Outputs.h"
 #include "helpers.h"
@@ -743,4 +744,166 @@ TEST_CASE("A whole KiCad project comes over: the schematic with its sheets and t
         }
     }
     fs::remove_all(folder);
+}
+
+TEST_CASE("An EAGLE board and schematic come over") {
+    const std::string brd = R"(<?xml version="1.0" encoding="utf-8"?>
+<!DOCTYPE eagle SYSTEM "eagle.dtd">
+<eagle version="9.6.2"><drawing><layers><layer number="1" name="Top"/></layers><board>
+<plain>
+<wire x1="0" y1="0" x2="30" y2="0" width="0" layer="20"/>
+<wire x1="30" y1="0" x2="30" y2="20" width="0" layer="20"/>
+<wire x1="30" y1="20" x2="0" y2="20" width="0" layer="20" curve="0"/>
+<wire x1="0" y1="20" x2="0" y2="0" width="0" layer="20"/>
+<circle x="25" y="15" radius="1.5" width="0" layer="20"/>
+<text x="15" y="2" size="1.27" layer="21" align="center">A &amp; B</text>
+</plain>
+<libraries><library name="lib"><packages>
+<package name="R0603">
+<smd name="1" x="-0.8" y="0" dx="0.9" dy="1" layer="1" roundness="50"/>
+<smd name="2" x="0.8" y="0" dx="0.9" dy="1" layer="1"/>
+<wire x1="-1.5" y1="0.8" x2="1.5" y2="0.8" width="0.127" layer="21"/>
+<text x="0" y="1.2" size="0.8" layer="25" align="bottom-center">&gt;NAME</text>
+</package>
+<package name="HDR2">
+<pad name="1" x="-1.27" y="0" drill="1" shape="square"/>
+<pad name="2" x="1.27" y="0" drill="1" diameter="1.8" shape="octagon"/>
+<hole x="0" y="3" drill="2"/>
+</package>
+</packages></library></libraries>
+<designrules name="default"><param name="rvPadTop" value="0.25"/><param name="rlMinPadTop" value="10mil"/><param name="rlMaxPadTop" value="20mil"/></designrules>
+<elements>
+<element name="R1" library="lib" package="R0603" value="10k" x="10" y="10" rot="R90"/>
+<element name="R2" library="lib" package="R0603" value="1k" x="20" y="10" rot="MR90"/>
+<element name="J1" library="lib" package="HDR2" value="" x="10" y="5" smashed="yes"><attribute name="NAME" x="8" y="6" size="1" layer="25" display="off"/></element>
+</elements>
+<signals>
+<signal name="IN"><contactref element="R1" pad="1"/><contactref element="J1" pad="1"/>
+<wire x1="10" y1="9.2" x2="10" y2="5" width="0.3" layer="1"/>
+<wire x1="10" y1="5" x2="8.73" y2="5" width="0.3" layer="1" curve="90"/>
+<via x="12" y="12" extent="1-16" drill="0.4"/>
+<via x="13" y="12" extent="1-2" drill="0.3" diameter="0.6"/>
+<wire x1="12" y1="12" x2="13" y2="12" width="0.2" layer="2"/>
+</signal>
+<signal name="GND"><contactref element="R2" pad="2"/>
+<polygon width="0.254" layer="16" thermals="yes"><vertex x="1" y="1"/><vertex x="29" y="1"/><vertex x="29" y="19"/><vertex x="1" y="19"/></polygon>
+</signal>
+</signals></board></drawing></eagle>)";
+    Board board;
+    io::KicadProjectReport report;
+    io::importEagleBoard(brd, board, &report);
+    CHECK(board.outline.size() == 4);
+    REQUIRE(board.cutouts.size() == 1);   // the round hole drawn on Dimension
+    CHECK(board.copperLayers == 3);       // top, the inner layer 2 the signal uses, bottom
+    REQUIRE(board.footprints.size() == 3);
+    const Footprint& r1 = board.footprints[static_cast<std::size_t>(board.findFootprint("R1"))];
+    CHECK(r1.position == Point{fromMm(10), fromMm(10)});
+    CHECK(r1.rotation == 90);
+    CHECK(r1.pads[0].shape == PadShape::RoundRect);
+    CHECK(r1.pads[0].cornerRatio == 0.25);
+    CHECK(r1.pads[1].shape == PadShape::Rect);
+    CHECK(board.nets[static_cast<std::size_t>(r1.pads[0].net)].name == "IN");
+    // R1.1 at -0.8 turned by 90 degrees lies 0.8 mm under its middle.
+    CHECK(padPosition(r1, r1.pads[0]) == Point{fromMm(10), fromMm(9.2)});
+    const Footprint& r2 = board.footprints[static_cast<std::size_t>(board.findFootprint("R2"))];
+    CHECK(r2.side == Side::Back);
+    CHECK(r2.rotation == 270);   // turned, then mirrored
+    const Footprint& j1 = board.footprints[static_cast<std::size_t>(board.findFootprint("J1"))];
+    CHECK(j1.pads[0].type == PadType::ThroughHole);
+    CHECK(j1.pads[0].shape == PadShape::Rect);
+    CHECK(j1.pads[0].width == fromMm(1 + 2 * 0.254));   // drill 1 and a quarter of it each side, but at least 10 mil
+    CHECK(j1.pads[1].shape == PadShape::Polygon);
+    CHECK(j1.pads[1].outline.size() == 8);
+    CHECK(j1.pads[2].type == PadType::Mechanical);
+    // The name of J1 is switched off: it is not written.
+    CHECK(std::none_of(j1.graphics.begin(), j1.graphics.end(), [](const FootprintGraphic& g) { return g.text == "${REFERENCE}"; }));
+    CHECK(std::any_of(r1.graphics.begin(), r1.graphics.end(), [](const FootprintGraphic& g) { return g.text == "${REFERENCE}" && g.align == 0 && g.valign == -1; }));
+    // Tracks, the arc in pieces, vias through and blind, poured copper on the bottom.
+    CHECK(board.tracks.size() > 3);
+    REQUIRE(board.vias.size() == 2);
+    CHECK(board.vias[0].from == 0);
+    CHECK(board.vias[0].to == -1);
+    CHECK(board.vias[1].to == 1);
+    CHECK(board.vias[0].diameter == fromMm(0.4 + 2 * 0.254));
+    REQUIRE(board.zones.size() == 1);
+    CHECK(board.zones[0].layer == 2);
+    CHECK(board.nets[static_cast<std::size_t>(board.zones[0].net)].name == "GND");
+    REQUIRE(board.drawings.size() == 1);
+    CHECK(board.drawings[0].text == "A & B");
+
+    const std::string sch = R"(<?xml version="1.0" encoding="utf-8"?>
+<eagle version="9.6.2"><drawing><schematic>
+<libraries>
+<library name="lib"><symbols>
+<symbol name="R"><wire x1="-2.54" y1="-1" x2="2.54" y2="-1" width="0.254" layer="94"/><pin name="1" x="-5.08" y="0" visible="off" length="short" direction="pas"/><pin name="2" x="5.08" y="0" visible="off" length="short" direction="pas" rot="R180"/></symbol>
+<symbol name="NAND"><pin name="A" x="-7.62" y="2.54" length="middle" direction="in"/><pin name="Y" x="7.62" y="0" length="middle" direction="out" rot="R180"/></symbol>
+<symbol name="GND"><pin name="GND" x="0" y="0" visible="off" length="short" direction="sup" rot="R90"/></symbol>
+</symbols><devicesets>
+<deviceset name="R" prefix="R"><gates><gate name="G$1" symbol="R" x="0" y="0"/></gates><devices><device name="0603" package="R0603"><connects><connect gate="G$1" pin="1" pad="1"/><connect gate="G$1" pin="2" pad="2"/></connects></device></devices></deviceset>
+<deviceset name="7400" prefix="IC"><gates><gate name="A" symbol="NAND" x="0" y="0"/><gate name="B" symbol="NAND" x="0" y="10"/></gates><devices><device name="N" package="DIL14"><connects><connect gate="A" pin="A" pad="1"/><connect gate="A" pin="Y" pad="3"/><connect gate="B" pin="A" pad="4 5"/><connect gate="B" pin="Y" pad="6"/></connects></device></devices></deviceset>
+<deviceset name="GND"><gates><gate name="1" symbol="GND" x="0" y="0"/></gates><devices><device name=""/></devices></deviceset>
+</devicesets></library>
+</libraries>
+<parts>
+<part name="R1" library="lib" deviceset="R" device="0603" value="10k"><attribute name="MPN" value="RC0603"/></part>
+<part name="IC1" library="lib" deviceset="7400" device="N"/>
+<part name="GND1" library="lib" deviceset="GND" device=""/>
+</parts>
+<sheets>
+<sheet><instances>
+<instance part="R1" gate="G$1" x="10.16" y="10.16" rot="MR90"/>
+<instance part="IC1" gate="A" x="50.8" y="10.16"/>
+<instance part="IC1" gate="B" x="50.8" y="30.48"/>
+<instance part="GND1" gate="1" x="10.16" y="0"/>
+</instances>
+<nets>
+<net name="GND"><segment><pinref part="R1" gate="G$1" pin="1"/><pinref part="GND1" gate="1" pin="GND"/><wire x1="10.16" y1="5.08" x2="10.16" y2="0" width="0.1524" layer="91"/></segment></net>
+<net name="SIG"><segment><pinref part="R1" gate="G$1" pin="2"/><wire x1="10.16" y1="15.24" x2="10.16" y2="20.32" width="0.1524" layer="91"/><label x="10.16" y="20.32" size="1.778" layer="95"/></segment></net>
+</nets>
+<plain><text x="0" y="40" size="2.54" layer="97">Note</text></plain>
+</sheet>
+<sheet><nets><net name="SIG"><segment><wire x1="0" y1="0" x2="5.08" y2="0" width="0.1524" layer="91"/></segment></net></nets></sheet>
+</sheets></schematic></drawing></eagle>)";
+    const Schematic schematic = io::importEagleSchematic(sch, &report);
+    REQUIRE(schematic.symbols.size() == 4);
+    const int r = schematic.findSymbol("R1");
+    REQUIRE(r >= 0);
+    const SchSymbol& resistor = schematic.symbols[static_cast<std::size_t>(r)];
+    CHECK(resistor.value == "10k");
+    CHECK(resistor.footprint == "R0603");
+    CHECK(resistor.fields.at("mpn") == "RC0603");
+    CHECK(resistor.mirror);
+    CHECK(resistor.rotation == 90);
+    CHECK(resistor.symbol.hidePinNumbers);
+    // The two gates of the 7400 are two units of one part; a pin on two pads takes the first.
+    int units = 0;
+    for (const SchSymbol& symbol : schematic.symbols) {
+        if (symbol.reference == "IC1") {
+            ++units;
+            CHECK(symbol.symbol.units == 2);
+            for (const SymbolPin& pin : symbol.symbol.pins) {
+                if (symbol.unit == 2 && pin.name == "A") CHECK(pin.number == "4");
+                if (pin.name == "Y") CHECK(pin.type == PinType::Output);
+            }
+        }
+    }
+    CHECK(units == 2);
+    // The supply symbol joins GND by its value; its net name is not written again.
+    const auto power = std::find_if(schematic.symbols.begin(), schematic.symbols.end(), [](const SchSymbol& s) { return s.symbol.power; });
+    REQUIRE(power != schematic.symbols.end());
+    CHECK(power->value == "GND");
+    CHECK(std::none_of(schematic.labels.begin(), schematic.labels.end(), [](const SchLabel& l) { return l.net == "GND"; }));
+    // SIG runs over both sheets: a box for the second, and the name is global on both.
+    REQUIRE(schematic.children.size() == 1);
+    CHECK(std::any_of(schematic.labels.begin(), schematic.labels.end(), [](const SchLabel& l) { return l.net == "SIG" && l.global; }));
+    CHECK(std::any_of(schematic.children[0].labels.begin(), schematic.children[0].labels.end(), [](const SchLabel& l) { return l.net == "SIG" && l.global; }));
+    REQUIRE(schematic.texts.size() == 1);
+    CHECK(schematic.texts[0].text == "Note");
+    // The pins of R1 meet the wires: mirrored and turned, its pin 2 is down on GND.
+    bool grounded = false;
+    for (const SchNet& net : findSchematicNets(schematic).nets) {
+        if (net.name == "GND") grounded = std::find(net.pins.begin(), net.pins.end(), std::pair<std::string, std::string>{"R1", "2"}) != net.pins.end();
+    }
+    CHECK(grounded);
+    CHECK_THROWS(io::importEagleSchematic("<notEagle/>"));
 }

@@ -1118,5 +1118,17 @@
  "Transient (in time)": "Stan nieustalony (w czasie)",
  "Up to (s)": "Do (s)",
  "ngspice was not found": "Nie znaleziono ngspice",
- "ngspice": "ngspice"
+ "ngspice": "ngspice",
+ "EAGLE schematics and boards (*.sch *.brd)": "Schematy i płytki EAGLE (*.sch *.brd)",
+ "Import EAGLE Project": "Import projektu EAGLE",
+ "Import EAGLE Project...": "Importuj projekt EAGLE...",
+ "A part whose package is not in the file was left out.": "Pominięto element, którego obudowy nie ma w pliku.",
+ "Arcs of tracks were laid as short straight pieces.": "Łuki ścieżek ułożono jako krótkie proste odcinki.",
+ "Copper drawn without a signal (plain) was left out.": "Pominięto miedź narysowaną bez sygnału (plain).",
+ "The board has no outline on the layer Dimension.": "Płytka nie ma obrysu na warstwie Dimension.",
+ "A part whose device is not in the file was left out.": "Pominięto element, którego urządzenia nie ma w pliku.",
+ "Frames and drawings placed as parts (no pins) were left out.": "Pominięto ramki i rysunki wstawione jako elementy (bez wyprowadzeń).",
+ "The frames of the sheets were left out: the frame of ctrlBOARD is used.": "Pominięto ramki arkuszy: używana jest ramka ctrlBOARD.",
+ "Buses came over as drawn lines with their names; check how their nets are named.": "Magistrale przeniesiono jako narysowane linie z nazwami; sprawdź, jak nazwane są ich sieci.",
+ "The further sheets of EAGLE are sheets inside the first one; their nets meet by global names.": "Kolejne arkusze EAGLE są arkuszami wewnątrz pierwszego; ich sieci łączą się nazwami globalnymi."
 }
