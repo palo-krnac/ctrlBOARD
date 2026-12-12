@@ -28,6 +28,11 @@ struct SchematicFrame {
     double minX = 0, minY = 0, maxX = 0, maxY = 0;
 };
 SchematicFrame schematicFrame(const core::Schematic& schematic);
+// Where the title block lies on the sheet, in sheet coordinates (nm); all zero when the frame has none.
+SchematicFrame titleBlockArea(const core::Schematic& schematic);
+// Whether a point of the sheet is on its frame: in the title block, or on the border between the
+// edge of the paper and the inner border (a little more, so that a thin border is easy to hit).
+bool onSheetFrame(const core::Schematic& schematic, core::Point point, core::Coord slack = 0);
 // Puts a sheet of a fixed paper size around the drawing as it is now, on the grid.
 void centreSheet(core::Schematic& schematic);
 // Whether the drawing lies on its sheet. A sheet that grows with the drawing always fits.
