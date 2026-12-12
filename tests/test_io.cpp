@@ -536,6 +536,31 @@ TEST_CASE("A whole KiCad project comes over: the schematic with its sheets and t
     CHECK(top.symbols[r2].mirror);
     CHECK(top.symbols[r2].rotation == 180);
     CHECK(top.children[0].findSymbol("U7") >= 0);
+    // Net names keep their kind, their shape and the way they run.
+    {
+        const auto named = [](const Schematic& sheet, const std::string& net, Coord x) -> const SchLabel* {
+            for (const SchLabel& label : sheet.labels) {
+                if (label.net == net && label.at.x == x) return &label;
+            }
+            return nullptr;
+        };
+        const SchLabel* left = named(top, "MID", fromMm(45.72));
+        const SchLabel* right = named(top, "MID", fromMm(60.96));
+        const SchLabel* plain = named(top, "IN", fromMm(45.72));
+        const SchLabel* vin = named(top.children[0], "VIN", fromMm(85));
+        REQUIRE(left);
+        REQUIRE(right);
+        REQUIRE(plain);
+        REQUIRE(vin);
+        CHECK(left->global);
+        CHECK(left->rotation == 180);
+        CHECK(right->rotation == 0);
+        CHECK_FALSE(plain->global);
+        CHECK_FALSE(plain->hierarchical);
+        CHECK(vin->hierarchical);
+        CHECK(vin->shape == LabelShape::Input);
+        CHECK(vin->rotation == 180);
+    }
     // Drawings that are no part of the circuit come too: two lines, a frame, a circle, the frame of the text box.
     const std::vector<SymbolGraphic>& drawings = top.children[0].drawings;
     REQUIRE(drawings.size() == 6);

@@ -1052,5 +1052,20 @@
  "Comment %1": "Commento %1",
  "Sheet and Frame...": "Foglio e cornice...",
  "Use the title block and the paper for all sheets": "Usa il cartiglio e la carta per tutti i fogli",
- "User size": "Formato personalizzato"
+ "User size": "Formato personalizzato",
+ "Automatic: away from the part, along the wire": "Automatico: lontano dal componente, lungo il filo",
+ "Down": "In basso",
+ "Flags of global net names": "Bandierine dei nomi di rete globali",
+ "Global Net Name (Ctrl+L): the same net on every sheet": "Nome di rete globale (Ctrl+L): la stessa rete su ogni foglio",
+ "Global net name: click a wire or a pin. The same name is the same net on every sheet.": "Nome di rete globale: fai clic su un filo o un pin. Lo stesso nome è la stessa rete su ogni foglio.",
+ "Hierarchical Net Name (H): out of this sheet to the pin of its box": "Nome di rete gerarchico (H): da questo foglio al pin del suo blocco",
+ "Hierarchical net name: click a wire or a pin. It takes the signal to the pin of the same name on the box of this sheet.": "Nome di rete gerarchico: fai clic su un filo o un pin. Porta il segnale al pin con lo stesso nome sul blocco di questo foglio.",
+ "Hierarchical net names": "Nomi di rete gerarchici",
+ "Hierarchical: to the pin of the same name on this sheet's box": "Gerarchico: al pin con lo stesso nome sul blocco di questo foglio",
+ "Letters and edges of the flags": "Lettere e bordi delle bandierine",
+ "Net name: click a wire or a pin. The name is written on the wire and known on this sheet.": "Nome di rete: fai clic su un filo o un pin. Il nome è scritto sul filo e vale su questo foglio.",
+ "Plain: known on this sheet, written on the wire": "Semplice: vale su questo foglio, scritto sul filo",
+ "To the left": "A sinistra",
+ "To the right": "A destra",
+ "What the signal does, shown by the ends of the flag: an input points at the wire, an output away from it.": "Cosa fa il segnale lo mostrano le estremità della bandierina: un ingresso punta al filo, un'uscita dalla parte opposta."
 }

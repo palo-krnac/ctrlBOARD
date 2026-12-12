@@ -197,7 +197,7 @@ MainWindow::MainWindow() {
     const auto showTool = [this] {
         if (onSchematic()) {
             const SchematicView::Tool tool = m_schematic->tool();
-            (tool == SchematicView::Tool::Wire ? m_routeTool : tool == SchematicView::Tool::Label ? m_labelTool : m_selectTool)->setChecked(true);
+            (tool == SchematicView::Tool::Wire ? m_routeTool : SchematicView::isLabelTool(tool) ? m_labelTool : m_selectTool)->setChecked(true);
             for (const auto& [which, action] : m_schematicTools) {
                 action->setChecked(which == static_cast<int>(tool));
             }
@@ -3665,6 +3665,8 @@ void MainWindow::buildSchematicTools(QToolBar* bar) {
     tool("sch-bus", tr("Bus (B)"), SchematicView::Tool::Bus)->setShortcut(QKeySequence(Qt::SHIFT | Qt::Key_B));
     tool("sch-busentry", tr("Bus Entry (slanted wire from a bus; R turns it)"), SchematicView::Tool::BusEntry);
     tool("sch-label", tr("Net Name (L)"), SchematicView::Tool::Label);
+    tool("sch-global", tr("Global Net Name (Ctrl+L): the same net on every sheet"), SchematicView::Tool::GlobalLabel)->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_L));
+    tool("sch-hier", tr("Hierarchical Net Name (H): out of this sheet to the pin of its box"), SchematicView::Tool::HierLabel)->setShortcut(QKeySequence(Qt::Key_H));
     tool("sch-noconnect", tr("Not Connected (Q)"), SchematicView::Tool::NoConnect)->setShortcut(QKeySequence(Qt::Key_Q));
     tool("sch-text", tr("Text (T)"), SchematicView::Tool::Text)->setShortcut(QKeySequence(Qt::Key_T));
     tool("sch-line", tr("Line (no part of the circuit)"), SchematicView::Tool::Line);
@@ -3972,24 +3974,21 @@ void MainWindow::askLabel(core::Point at) {
     dialog.setObjectName(QStringLiteral("netName"));
     dialog.setWindowTitle(tr("Net Name"));
     auto* form = new QFormLayout(&dialog);
-    auto* name = new QComboBox(&dialog);
-    name->setObjectName(QStringLiteral("name"));
-    name->setEditable(true);
-    name->addItems(netNamesOffered());
-    name->setCurrentIndex(-1);
-    name->setMinimumWidth(260);
-    // A global name is the same net on every sheet; a plain one is known on its own sheet only.
-    auto* global = new QCheckBox(tr("Global: the same net on every sheet"), &dialog);
-    global->setObjectName(QStringLiteral("global"));
-    form->addRow(tr("Name of the net:"), name);
-    form->addRow(global);
+    // The tool chosen says which kind it is; it can still be changed here.
+    core::SchLabel label;
+    label.global = m_schematic->tool() == SchematicView::Tool::GlobalLabel;
+    label.hierarchical = m_schematic->tool() == SchematicView::Tool::HierLabel;
+    const properties::LabelForm fields = properties::labelForm(form, &dialog, label, netNamesOffered());
+    fields.name->setObjectName(QStringLiteral("name"));
+    fields.name->setCurrentIndex(-1);
     auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
     form->addRow(buttons);
     connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
     connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
-    name->setFocus();
-    if (dialog.exec() == QDialog::Accepted && !name->currentText().trimmed().isEmpty()) {
-        m_schematic->addLabel(at, name->currentText().trimmed().toStdString(), global->isChecked());
+    fields.name->setFocus();
+    if (dialog.exec() == QDialog::Accepted) {
+        fields.read(label);
+        if (!label.net.empty()) m_schematic->addLabel(at, label);
     }
 }
 

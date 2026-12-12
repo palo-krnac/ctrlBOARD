@@ -38,9 +38,24 @@ struct SymbolTexts {
 };
 SymbolTexts symbolTexts(const SchSymbol& symbol);
 
-// The way the flag of a net name points from its place: 0 right, 90 up, 180 left, 270 down.
-// On the end of a pin it points away from the part.
+// The way a net name runs from its place: 0 right, 90 up, 180 left, 270 down. Its own rotation when it
+// has one; else on the end of a pin away from the part, on the end of a wire along it when it is long enough for a plain name and away from it otherwise, on a
+// standing wire upwards and on any other place to the right.
 int labelDirection(const Schematic& schematic, const SchLabel& label);
+
+// Where a net name is drawn, in nanometres with Y up, for letters `size` tall (the height of a capital).
+// A plain name is written beside the wire, above it (or left of a standing one); a global name on a flag
+// whose ends show its shape; a hierarchical name after a small sign of its shape. The window, the
+// pictures and the PDF draw from this, and a click is found in `low`..`high`.
+struct LabelLayout {
+    int direction = 0;            // as labelDirection
+    std::vector<Point> outline;   // the flag or the sign, closed; empty for a plain name
+    Point textCentre;             // the middle of the letters
+    bool upright = false;         // written upwards (turned by 90 degrees)
+    Coord textWidth = 0;
+    Point low, high;              // the room it all takes
+};
+LabelLayout labelLayout(const Schematic& schematic, const SchLabel& label, Coord size);
 
 // ---- finding and replacing ------------------------------------------------------
 struct SchFindOptions {

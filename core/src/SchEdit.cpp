@@ -1,5 +1,7 @@
 #include "ctrlboard/core/SchEdit.h"
 
+#include "ctrlboard/core/StrokeFont.h"
+
 #include <algorithm>
 #include <cctype>
 #include <cmath>
@@ -183,6 +185,7 @@ SymbolTexts symbolTexts(const SchSymbol& symbol) {
 }
 
 int labelDirection(const Schematic& schematic, const SchLabel& label) {
+    if (label.rotation >= 0) return ((label.rotation % 360) + 360) % 360 / 90 * 90;
     for (const SchSymbol& symbol : schematic.symbols) {
         for (const SymbolPin& pin : symbol.symbol.pins) {
             if (pinPosition(symbol, pin) == label.at) {
@@ -198,7 +201,111 @@ int labelDirection(const Schematic& schematic, const SchLabel& label) {
             }
         }
     }
-    return 0;
+    // On the end of a wire: away from the wire, so the name does not lie on it. On a wire between its ends:
+    // along it.
+    bool standing = false, onWire = false;
+    for (const SchWire& wire : schematic.wires) {
+        const bool atA = wire.a == label.at, atB = wire.b == label.at;
+        if (atA || atB) {
+            const Point other = atA ? wire.b : wire.a;
+            // A plain name is written on the wire when the wire is long enough for it; a flag goes off its end.
+            const Coord length = std::abs(other.x - label.at.x) + std::abs(other.y - label.at.y);
+            const bool along = !label.global && !label.hierarchical && !wire.bus &&
+                               length >= textWidth(label.net, 1'400'000) + 2 * kSchematicGrid;
+            if (other.y == label.at.y) return (other.x > label.at.x) == along ? 0 : 180;
+            if (other.x == label.at.x) return (other.y > label.at.y) == along ? 90 : 270;
+            return other.x > label.at.x ? 180 : 0;
+        }
+        const bool vertical = wire.a.x == wire.b.x && wire.a.x == label.at.x &&
+                              label.at.y > std::min(wire.a.y, wire.b.y) && label.at.y < std::max(wire.a.y, wire.b.y);
+        const bool level = wire.a.y == wire.b.y && wire.a.y == label.at.y &&
+                           label.at.x > std::min(wire.a.x, wire.b.x) && label.at.x < std::max(wire.a.x, wire.b.x);
+        if (vertical) standing = true;
+        if (level) onWire = true;
+    }
+    return standing && !onWire ? 90 : 0;
+}
+
+LabelLayout labelLayout(const Schematic& schematic, const SchLabel& label, Coord size) {
+    LabelLayout layout;
+    layout.direction = labelDirection(schematic, label);
+    const double s = static_cast<double>(size);
+    const double width = static_cast<double>(textWidth(label.net, size));
+    layout.textWidth = static_cast<Coord>(width);
+    layout.upright = layout.direction == 90 || layout.direction == 270;
+    // u runs from the place the way the name runs, v across it: up beside a level name, left beside a standing one.
+    const double ux = layout.direction == 0 ? 1 : layout.direction == 180 ? -1 : 0;
+    const double uy = layout.direction == 90 ? 1 : layout.direction == 270 ? -1 : 0;
+    const double vx = layout.upright ? -1 : 0, vy = layout.upright ? 0 : 1;
+    const auto at = [&](double u, double v) {
+        return Point{label.at.x + static_cast<Coord>(std::llround(u * ux + v * vx)), label.at.y + static_cast<Coord>(std::llround(u * uy + v * vy))};
+    };
+    const double half = 0.75 * s;   // half the height of a flag
+    const auto inward = [](LabelShape shape) { return shape == LabelShape::Input || shape == LabelShape::Bidirectional || shape == LabelShape::TriState; };
+    const auto outward = [](LabelShape shape) { return shape == LabelShape::Output || shape == LabelShape::Bidirectional || shape == LabelShape::TriState; };
+    double textMiddle = 0, textAcross = 0;
+    if (label.global) {
+        // The flag: a point at the end where the signal goes in, the name between, a point where it goes out.
+        const double start = inward(label.shape) ? half : 0;
+        const double end = start + 0.5 * s + width + 0.5 * s;
+        layout.outline.push_back(inward(label.shape) ? at(0, 0) : at(0, -half));
+        if (!inward(label.shape)) layout.outline.push_back(at(0, half));
+        layout.outline.push_back(at(start, half));
+        layout.outline.push_back(at(end, half));
+        if (outward(label.shape)) layout.outline.push_back(at(end + half, 0));
+        layout.outline.push_back(at(end, -half));
+        layout.outline.push_back(at(start, -half));
+        textMiddle = (start + end) / 2;
+    } else if (label.hierarchical) {
+        // A small sign of the shape, a square of the height of the letters, and the name after it.
+        const double h = 0.5 * s, e = 2 * h;
+        switch (label.shape) {
+            case LabelShape::Input: layout.outline = {at(0, 0), at(h, h), at(e, h), at(e, -h), at(h, -h)}; break;
+            case LabelShape::Output: layout.outline = {at(0, h), at(h, h), at(e, 0), at(h, -h), at(0, -h)}; break;
+            case LabelShape::Passive: layout.outline = {at(0, h), at(e, h), at(e, -h), at(0, -h)}; break;
+            default: layout.outline = {at(0, 0), at(h, h), at(e, 0), at(h, -h)}; break;
+        }
+        textMiddle = e + 0.4 * s + width / 2;
+    } else {
+        // A plain name stands on the wire, a little above it, from its place on.
+        textMiddle = 0.25 * s + width / 2;
+        textAcross = 0.25 * s + s / 2;
+    }
+    layout.textCentre = at(textMiddle, textAcross);
+    // The room: the outline and the box of the letters.
+    std::vector<Point> corners = layout.outline;
+    corners.push_back(at(textMiddle - width / 2, textAcross - 0.65 * s));
+    corners.push_back(at(textMiddle + width / 2, textAcross + 0.65 * s));
+    corners.push_back(label.at);
+    layout.low = layout.high = corners.front();
+    for (Point p : corners) {
+        layout.low = {std::min(layout.low.x, p.x), std::min(layout.low.y, p.y)};
+        layout.high = {std::max(layout.high.x, p.x), std::max(layout.high.y, p.y)};
+    }
+    return layout;
+}
+
+const char* labelShapeName(LabelShape shape) {
+    switch (shape) {
+        case LabelShape::Input: return "input";
+        case LabelShape::Output: return "output";
+        case LabelShape::TriState: return "tristate";
+        case LabelShape::Passive: return "passive";
+        default: return "bidirectional";
+    }
+}
+
+bool labelShapeNamed(const std::string& name, LabelShape& shape) {
+    static const std::pair<const char*, LabelShape> names[] = {{"input", LabelShape::Input}, {"output", LabelShape::Output},
+        {"bidirectional", LabelShape::Bidirectional}, {"tristate", LabelShape::TriState}, {"tri_state", LabelShape::TriState},
+        {"passive", LabelShape::Passive}, {"unspecified", LabelShape::Passive}};
+    for (const auto& [n, s] : names) {
+        if (name == n) {
+            shape = s;
+            return true;
+        }
+    }
+    return false;
 }
 
 namespace {

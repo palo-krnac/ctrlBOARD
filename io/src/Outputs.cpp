@@ -453,7 +453,11 @@ SchematicFrame schematicFrame(const Schematic& schematic) {
         include(wire.a);
         include(wire.b);
     }
-    for (const SchLabel& label : schematic.labels) include(label.at);
+    for (const SchLabel& label : schematic.labels) {
+        const LabelLayout layout = labelLayout(schematic, label, 1'500'000);
+        include(layout.low);
+        include(layout.high);
+    }
     for (const SymbolGraphic& drawing : schematic.drawings) {
         if (drawing.kind == SymbolGraphic::Kind::Arc) include(arcMiddle(drawing.a, drawing.b, drawing.radius));
         if (drawing.kind == SymbolGraphic::Kind::Circle) {
@@ -685,7 +689,7 @@ std::string renderSchematicSvg(const Schematic& schematic, const DrawingStyle& s
                 const Coord dx = left ? 1'200'000 : right ? -1'200'000 : 0;
                 const Coord dy = left || right ? -550'000 : top ? -2'200'000 : 1'000'000;
                 svg << "<circle stroke=\"none\" fill=\"" << style.pin << "\" cx=\"" << X(pin.at.x) << "\" cy=\"" << Y(pin.at.y) << "\" r=\"0.45\"/>\n"
-                    << "<text stroke=\"none\" fill=\"" << style.label << "\" text-anchor=\"" << (left ? "start" : right ? "end" : "middle") << "\" x=\""
+                    << "<text stroke=\"none\" fill=\"" << DrawingStyle::orElse(style.hierLabel, DrawingStyle::orElse(style.sheet, style.symbol)) << "\" text-anchor=\"" << (left ? "start" : right ? "end" : "middle") << "\" x=\""
                     << X(pin.at.x + dx) << "\" y=\"" << Y(pin.at.y + dy) << "\">" << xml(pin.name) << "</text>\n";
             }
         }
@@ -926,41 +930,29 @@ std::string renderSchematicSvg(const Schematic& schematic, const DrawingStyle& s
         svg << ">" << xml(text.text) << "</text>\n";
     }
     svg << "</g>\n";
-    svg << "<g id=\"labels\" fill=\"" << style.label << "\" font-size=\"" << number(style.labelSize) << "\">\n";
+    // Net names: a plain one written on its wire, a global one on a flag, a hierarchical one after a sign of its
+    // shape (see core::labelLayout).
+    const Coord labelHeight = static_cast<Coord>(std::llround(style.labelSize * 1e6));
+    const std::string& plainColour = DrawingStyle::orElse(style.netName, style.label);
+    const std::string& hierColour = DrawingStyle::orElse(style.hierLabel, DrawingStyle::orElse(style.sheet, style.symbol));
+    svg << "<g id=\"labels\" font-size=\"" << number(style.labelSize) << "\" stroke-linejoin=\"miter\">\n";
     for (const SchLabel& label : schematic.labels) {
-        // A label on the end of a pin is written away from the symbol, so it
-        // does not run into the pin's own texts.
-        const int away = labelDirection(schematic, label);
-        const double x = (static_cast<double>(label.at.x) - minX) / 1e6;
-        const double y = (maxY - static_cast<double>(label.at.y)) / 1e6;
-        // The name sits on a flag that points at the place it names.
-        const double w = static_cast<double>(label.net.size()) * 0.95 + 1.4, h = 1.15;
-        // The flag has an edge in the colour of its letters; a global name has a point at both ends and a heavier edge:
-        // it is known on every sheet.
-        const std::string edge = " stroke=\"" + style.labelText + "\" stroke-width=\"" + (label.global ? "0.25" : "0.15") + "\" stroke-linejoin=\"miter\"";
-        const auto flag = [&](double tip, double from, double to) {  // level flag: tip at x, body between from and to
-            svg << "<polygon" << edge << " points=\"" << number(tip) << ',' << number(y) << ' ' << number(from) << ',' << number(y - h) << ' '
-                << number(to) << ',' << number(y - h) << ' ';
-            if (label.global) svg << number(to + (to > from ? 1.0 : -1.0)) << ',' << number(y) << ' ';
-            svg << number(to) << ',' << number(y + h) << ' ' << number(from) << ','
-                << number(y + h) << "\"/>\n"
-                << "<text fill=\"" << style.labelText << "\" font-weight=\"bold\" text-anchor=\"middle\" x=\"" << number((from + to) / 2)
-                << "\" y=\"" << number(y + 0.5) << "\">";
-        };
-        if (away == 180) {
-            flag(x, x - 1.0, x - 1.0 - w);
-        } else if (away == 90 || away == 270) {
-            const double middle = away == 90 ? y - 2.6 : y + 2.6;
-            svg << "<line stroke=\"" << style.wire << "\" stroke-width=\"" << number(style.wireWidth) << "\" x1=\"" << number(x) << "\" y1=\"" << number(y) << "\" x2=\""
-                << number(x) << "\" y2=\"" << number(middle) << "\"/>\n"
-                << "<rect" << edge << " x=\"" << number(x - w / 2) << "\" y=\"" << number(middle - h) << "\" width=\"" << number(w)
-                << "\" height=\"" << number(2 * h) << "\"/>\n"
-                << "<text fill=\"" << style.labelText << "\" font-weight=\"bold\" text-anchor=\"middle\" x=\"" << number(x) << "\" y=\""
-                << number(middle + 0.5) << "\">";
-        } else {
-            flag(x, x + 1.0, x + 1.0 + w);
+        const LabelLayout layout = labelLayout(schematic, label, labelHeight);
+        std::string letters = plainColour;
+        if (!layout.outline.empty()) {
+            const bool global = label.global;
+            letters = global ? style.labelText : hierColour;
+            svg << "<polygon stroke=\"" << (global ? style.labelText : hierColour) << "\" stroke-width=\"" << (global ? "0.2" : number(style.symbolWidth))
+                << "\" fill=\"" << (global ? style.label : "none") << "\" points=\"";
+            for (Point p : layout.outline) svg << X(p.x) << ',' << Y(p.y) << ' ';
+            svg << "\"/>\n";
         }
-        svg << xml(label.net) << "</text>\n";
+        // The letters, their middle on the layout's, the base line half a capital below it.
+        const double cx = (static_cast<double>(layout.textCentre.x) - minX) / 1e6, cy = (maxY - static_cast<double>(layout.textCentre.y)) / 1e6;
+        svg << "<text fill=\"" << letters << "\"" << (label.global ? " font-weight=\"bold\"" : "") << " text-anchor=\"middle\" x=\"" << number(cx)
+            << "\" y=\"" << number(cy + style.labelSize / 2) << "\"";
+        if (layout.upright) svg << " transform=\"rotate(-90 " << number(cx) << ' ' << number(cy) << ")\"";
+        svg << ">" << xml(label.net) << "</text>\n";
     }
     svg << "</g>\n</svg>\n";
     return finished(svg.str(), style);

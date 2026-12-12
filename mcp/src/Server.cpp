@@ -3045,17 +3045,54 @@ struct Server::Impl {
                 return json{{"wires_added", added}};
             }});
 
-        add("sch_label", {"Put a net name on a wire or a pin. Everything with the same name is one net, even "
-                          "without a line between.",
+        add("sch_label", {"Put a net name on a wire or a pin, or change one (index). Everything with the same name is one "
+                          "net, even without a line between. A plain name is known on its own sheet and is written on the "
+                          "wire; a global one is the same net on every sheet and stands on a flag; a hierarchical one takes "
+                          "the signal out of its sheet to the pin of the same name on the sheet's box one sheet up.",
             {{"net", str("Name of the net")}, {"x", num("X in mm")}, {"y", num("Y in mm")},
-             {"global", boolean("A global name is the same net on every sheet; without it the name is known on its own sheet only. Default false.")}},
-            {"net", "x", "y"}, true, [this](const json& args) {
-                const std::string net = text(args, "net");
-                if (net.empty()) {
-                    throw ParamError("'net' must not be empty");
+             {"kind", {{"type", "string"}, {"enum", {"plain", "global", "hierarchical"}}, {"description", "Default plain."}}},
+             {"global", boolean("Same as kind global.")},
+             {"shape", {{"type", "string"}, {"enum", {"input", "output", "bidirectional", "tristate", "passive"}},
+                        {"description", "What the signal does, drawn as the ends of a global or hierarchical name: an input points at "
+                                        "its wire, an output away. Default bidirectional."}}},
+             {"direction", {{"type", "string"}, {"enum", {"auto", "right", "up", "left", "down"}},
+                            {"description", "The way the name runs from its place. Default auto: away from the part or the wire it ends."}}},
+             {"index", integer("Change the net name with this index (from sch_info) instead of putting a new one; what is left out stays.")}},
+            {}, true, [this](const json& args) {
+                Schematic& schematic = sch();
+                const bool change = args.contains("index");
+                SchLabel label;
+                if (change) {
+                    const int index = args["index"].get<int>();
+                    if (index < 0 || index >= static_cast<int>(schematic.labels.size())) throw ToolError("No net name with this index on this sheet");
+                    label = schematic.labels[static_cast<std::size_t>(index)];
+                } else if (!args.contains("net") || !args.contains("x") || !args.contains("y")) {
+                    throw ParamError("'net', 'x' and 'y' are needed for a new net name");
                 }
-                sch().labels.push_back({net, schPoint(number(args, "x"), number(args, "y")), args.value("global", false)});
-                return json{{"labels", sch().labels.size()}};
+                if (args.contains("net")) label.net = text(args, "net");
+                if (label.net.empty()) throw ParamError("'net' must not be empty");
+                if (args.contains("x") || args.contains("y")) {
+                    label.at = schPoint(args.contains("x") ? number(args, "x") : toMm(label.at.x), args.contains("y") ? number(args, "y") : toMm(label.at.y));
+                }
+                if (args.contains("global")) label.global = args["global"].get<bool>(), label.hierarchical = label.hierarchical && !label.global;
+                if (args.contains("kind")) {
+                    const std::string kind = text(args, "kind");
+                    if (kind != "plain" && kind != "global" && kind != "hierarchical") throw ParamError("'kind' must be plain, global or hierarchical");
+                    label.global = kind == "global";
+                    label.hierarchical = kind == "hierarchical";
+                }
+                if (args.contains("shape") && !labelShapeNamed(text(args, "shape"), label.shape)) throw ParamError("Unknown 'shape'");
+                if (args.contains("direction")) {
+                    const std::string way = text(args, "direction");
+                    label.rotation = way == "right" ? 0 : way == "up" ? 90 : way == "left" ? 180 : way == "down" ? 270 : -1;
+                    if (way != "auto" && label.rotation < 0) throw ParamError("'direction' must be auto, right, up, left or down");
+                }
+                if (change) {
+                    schematic.labels[static_cast<std::size_t>(args["index"].get<int>())] = label;
+                } else {
+                    schematic.labels.push_back(label);
+                }
+                return json{{"labels", schematic.labels.size()}};
             }});
 
         add("sch_draw", {"Draw on the sheet something that is no part of the circuit: a line, a frame around a block, a circle.",
@@ -3609,8 +3646,11 @@ struct Server::Impl {
                 }
                 json labels = json::array();
                 for (const SchLabel& label : schematic.labels) {
-                    labels.push_back({{"net", label.net}, {"at", mmPoint(label.at)}});
+                    labels.push_back({{"net", label.net}, {"at", mmPoint(label.at)},
+                                      {"kind", label.global ? "global" : label.hierarchical ? "hierarchical" : "plain"},
+                                      {"direction", std::array<const char*, 4>{"right", "up", "left", "down"}[static_cast<std::size_t>(labelDirection(schematic, label) / 90)]}});
                     if (label.global) labels.back()["global"] = true;
+                    if (label.global || label.hierarchical) labels.back()["shape"] = labelShapeName(label.shape);
                 }
                 // Nets and problems are those of the whole drawing, all sheets together.
                 const SchConnectivity connectivity = findSchematicNets(board.schematic);

@@ -1052,5 +1052,20 @@
  "Comment %1": "Commentaire %1",
  "Sheet and Frame...": "Feuille et cadre...",
  "Use the title block and the paper for all sheets": "Utiliser le cartouche et le papier pour toutes les feuilles",
- "User size": "Taille personnalisée"
+ "User size": "Taille personnalisée",
+ "Automatic: away from the part, along the wire": "Automatique : loin du composant, le long du fil",
+ "Down": "Vers le bas",
+ "Flags of global net names": "Étiquettes des noms de réseau globaux",
+ "Global Net Name (Ctrl+L): the same net on every sheet": "Nom de réseau global (Ctrl+L) : le même réseau sur chaque feuille",
+ "Global net name: click a wire or a pin. The same name is the same net on every sheet.": "Nom de réseau global : cliquez sur un fil ou une broche. Le même nom est le même réseau sur chaque feuille.",
+ "Hierarchical Net Name (H): out of this sheet to the pin of its box": "Nom de réseau hiérarchique (H) : de cette feuille à la broche de son bloc",
+ "Hierarchical net name: click a wire or a pin. It takes the signal to the pin of the same name on the box of this sheet.": "Nom de réseau hiérarchique : cliquez sur un fil ou une broche. Il mène le signal à la broche de même nom sur le bloc de cette feuille.",
+ "Hierarchical net names": "Noms de réseau hiérarchiques",
+ "Hierarchical: to the pin of the same name on this sheet's box": "Hiérarchique : vers la broche de même nom sur le bloc de cette feuille",
+ "Letters and edges of the flags": "Lettres et bords des étiquettes",
+ "Net name: click a wire or a pin. The name is written on the wire and known on this sheet.": "Nom de réseau : cliquez sur un fil ou une broche. Le nom est écrit sur le fil et vaut sur cette feuille.",
+ "Plain: known on this sheet, written on the wire": "Simple : vaut sur cette feuille, écrit sur le fil",
+ "To the left": "Vers la gauche",
+ "To the right": "Vers la droite",
+ "What the signal does, shown by the ends of the flag: an input points at the wire, an output away from it.": "Ce que fait le signal est montré par les bouts de l'étiquette : une entrée pointe vers le fil, une sortie dans l'autre sens."
 }

@@ -1052,5 +1052,20 @@
  "Comment %1": "Komentarz %1",
  "Sheet and Frame...": "Arkusz i ramka...",
  "Use the title block and the paper for all sheets": "Użyj tabliczki i papieru dla wszystkich arkuszy",
- "User size": "Własny rozmiar"
+ "User size": "Własny rozmiar",
+ "Automatic: away from the part, along the wire": "Automatycznie: od elementu, wzdłuż połączenia",
+ "Down": "W dół",
+ "Flags of global net names": "Flagi globalnych nazw sieci",
+ "Global Net Name (Ctrl+L): the same net on every sheet": "Globalna nazwa sieci (Ctrl+L): ta sama sieć na każdym arkuszu",
+ "Global net name: click a wire or a pin. The same name is the same net on every sheet.": "Globalna nazwa sieci: kliknij połączenie lub wyprowadzenie. Ta sama nazwa to ta sama sieć na każdym arkuszu.",
+ "Hierarchical Net Name (H): out of this sheet to the pin of its box": "Hierarchiczna nazwa sieci (H): z tego arkusza do wyprowadzenia jego bloku",
+ "Hierarchical net name: click a wire or a pin. It takes the signal to the pin of the same name on the box of this sheet.": "Hierarchiczna nazwa sieci: kliknij połączenie lub wyprowadzenie. Prowadzi sygnał do wyprowadzenia o tej samej nazwie na bloku tego arkusza.",
+ "Hierarchical net names": "Hierarchiczne nazwy sieci",
+ "Hierarchical: to the pin of the same name on this sheet's box": "Hierarchiczna: do wyprowadzenia o tej samej nazwie na bloku tego arkusza",
+ "Letters and edges of the flags": "Litery i krawędzie flag",
+ "Net name: click a wire or a pin. The name is written on the wire and known on this sheet.": "Nazwa sieci: kliknij połączenie lub wyprowadzenie. Nazwa jest pisana na połączeniu i obowiązuje na tym arkuszu.",
+ "Plain: known on this sheet, written on the wire": "Zwykła: obowiązuje na tym arkuszu, pisana na połączeniu",
+ "To the left": "W lewo",
+ "To the right": "W prawo",
+ "What the signal does, shown by the ends of the flag: an input points at the wire, an output away from it.": "Co robi sygnał, pokazują końce flagi: wejście wskazuje na połączenie, wyjście od niego."
 }
