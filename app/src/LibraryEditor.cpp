@@ -961,7 +961,9 @@ void LibraryEditor::refreshPreview() {
         return footprint.model ? footprint.model : footprint.modelName.empty() ? nullptr : m_session.findModel(footprint.modelName);
     };
     if (m_kind == Kind::Footprint) {
-        m_preview->show(nullptr, m_footprint.pads.empty() ? nullptr : &m_footprint, modelOf(m_footprint));
+        // A footprint has no symbol of its own; the one it is used with is shown beside it, as it is placed.
+        m_preview->show(m_footprint.pads.empty() ? nullptr : m_session.symbolFor(m_footprint), m_footprint.pads.empty() ? nullptr : &m_footprint,
+                        modelOf(m_footprint));
         return;
     }
     const auto found = m_session.library.find(m_symbol.footprint);
