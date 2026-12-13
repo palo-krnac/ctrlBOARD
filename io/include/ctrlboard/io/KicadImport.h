@@ -99,7 +99,8 @@ struct KicadProjectReport {
     std::vector<std::string> notes;  // things that were not taken over, in words
 };
 
-// Reads the schematic of a KiCad project (a .kicad_sch file, KiCad 6 and later) with the sheets
+// Reads the schematic of a KiCad project (a .kicad_sch file of KiCad 6 and later, or a .sch of KiCad 5 and
+// before with the symbols of the project's cache library) with the sheets
 // below it. One-way, like the libraries. Parts come with their symbols as the schematic holds
 // them, their units, values, footprints and fields; wires, buses, net names, marks for open
 // pins, texts, the sheets in sheets with their pins, the paper and the title block.

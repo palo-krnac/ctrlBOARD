@@ -415,6 +415,203 @@ TEST_CASE("The title block of a KiCad schematic comes over with its comments and
     fs::remove_all(folder);
 }
 
+TEST_CASE("A KiCad 5 project comes over: its .sch sheets with the symbols of the cache library") {
+    namespace fs = std::filesystem;
+    const fs::path folder = fs::temp_directory_path() / "ctrlboard-kicad5-project";
+    fs::remove_all(folder);
+    fs::create_directories(folder);
+    const auto write = [&](const char* name, const std::string& text) { std::ofstream(folder / name) << text; };
+    // The cache: a resistor named as KiCad 5.1 writes it (Device_R for Device:R), a supply symbol, a chip named as KiCad 5.0 does.
+    write("legacy.5-cache.lib", R"(EESchema-LIBRARY Version 2.4
+#encoding utf-8
+DEF Device_R R 0 0 N Y 1 F N
+F0 "R" 80 0 50 V V C CNN
+F1 "Device_R" 0 0 50 V V C CNN
+F2 "" -70 0 50 V I C CNN
+DRAW
+S -40 -100 40 100 0 1 10 N
+X ~ 1 0 150 50 D 50 50 1 1 P
+X ~ 2 0 -150 50 U 50 50 1 1 P
+ENDDRAW
+ENDDEF
+DEF power_GND #PWR 0 0 Y Y 1 F P
+F0 "#PWR" 0 -250 50 H I C CNN
+F1 "power_GND" 0 -150 50 H V C CNN
+DRAW
+P 6 0 1 0 0 0 0 -50 50 -50 0 -100 -50 -50 0 -50 N
+X GND 1 0 0 0 D 50 50 1 1 W N
+ENDDRAW
+ENDDEF
+DEF Chip:REG U 0 40 Y Y 1 F N
+F0 "U" 0 200 50 H V C CNN
+F1 "Chip:REG" 0 -200 50 H V C CNN
+DRAW
+S -200 100 200 -100 0 1 10 f
+A 0 0 100 0 900 0 1 10 N 100 0 0 100
+X IN 1 -300 0 100 R 50 50 1 1 I
+X OUT 2 300 0 100 L 50 50 1 1 O
+ENDDRAW
+ENDDEF
+#End Library
+)");
+    write("legacy.5.sch", R"(EESchema Schematic File Version 4
+LIBS:legacy.5-cache
+EELAYER 26 0
+EELAYER END
+$Descr A4 11693 8268
+encoding utf-8
+Sheet 1 2
+Title "Legacy"
+Date ""
+Rev "3"
+Comp ""
+Comment1 "first"
+$EndDescr
+$Comp
+L Device:R R1
+U 1 1 5A000010
+P 2000 2000
+F 0 "R1" V 1950 2000 50  0000 C CNN
+F 1 "10k" V 2050 2000 50  0000 C CNN
+F 2 "Resistor_SMD:R_0603" V 2000 2000 50  0001 C CNN
+F 3 "" H 2000 2000 50  0001 C CNN
+F 4 "RC0603" H 2000 2000 50  0001 C CNN "MPN"
+	1    2000 2000
+	0    -1   -1   0
+$EndComp
+$Comp
+L power:GND #PWR01
+U 1 1 5A000011
+P 3500 3000
+F 0 "#PWR01" H 3500 2750 50  0001 C CNN
+F 1 "GND" H 3505 2827 50  0000 C CNN
+	1    3500 3000
+	1    0    0    -1
+$EndComp
+Wire Wire Line
+	1700 2000 1850 2000
+Wire Wire Line
+	2150 2000 2400 2000
+Wire Wire Line
+	2000 1500 3000 1500
+Text Label 1700 2000 2    50   ~ 0
+IN
+Text Label 2000 1500 0    50   ~ 0
+IN
+Text GLabel 2400 2000 0    50   Output ~ 0
+MID
+NoConn ~ 3500 3000
+Text Notes 1000 4000 0    60   ~ 0
+A note\nin two lines
+$Sheet
+S 3000 1300 600  500
+U 5A000001
+F0 "regulator" 60
+F1 "sub.sch" 60
+F2 "IN" I L 3000 1500 60
+$EndSheet
+$EndSCHEMATC
+)");
+    write("sub.sch", R"(EESchema Schematic File Version 4
+EELAYER 26 0
+EELAYER END
+$Descr A4 11693 8268
+$EndDescr
+$Comp
+L Chip:REG U?
+U 1 1 5B000007
+P 1300 1000
+AR Path="/5A000001/5B000007" Ref="U7"  Part="1"
+F 0 "U?" H 1300 1200 50  0000 C CNN
+F 1 "REG" H 1300 800 50  0000 C CNN
+	1    1300 1000
+	1    0    0    -1
+$EndComp
+Text HLabel 1000 1000 2    50   Input ~ 0
+IN
+Text GLabel 1600 1000 0    50   Output ~ 0
+MID
+$EndSCHEMATC
+)");
+    write("legacy.5.pro", "update=22/05/2018\n");
+    io::KicadProjectReport report;
+    Board board = io::importKicadProject((folder / "legacy.5.pro").string(), &report);
+    const Schematic& top = board.schematic;
+    CHECK(report.sheets == 2);
+    CHECK(top.sheet.paper == "A4");
+    CHECK(top.sheet.title == "Legacy");
+    CHECK(top.sheet.revision == "3");
+    CHECK(top.sheet.comments[0] == "first");
+    REQUIRE(top.boxes.size() == 1);
+    CHECK(top.boxes[0].name == "regulator");
+    REQUIRE(top.boxes[0].pins.size() == 1);
+    CHECK(top.boxes[0].pins[0].at == Point{fromMm(76.2), -fromMm(38.1)});
+    const int r1 = top.findSymbol("R1");
+    REQUIRE(r1 >= 0);
+    CHECK(top.symbols[r1].value == "10k");
+    CHECK(top.symbols[r1].footprint == "R_0603");
+    CHECK(top.symbols[r1].rotation == 90);
+    CHECK(top.symbols[r1].position == Point{fromMm(50.8), -fromMm(50.8)});
+    REQUIRE(top.children.size() == 1);
+    CHECK(top.children[0].findSymbol("U7") >= 0);  // the reference of this use of the sheet (AR), not "U?"
+    // The chip's arc comes over as an arc of a quarter circle.
+    const int u7 = top.children[0].findSymbol("U7");
+    REQUIRE(u7 >= 0);
+    CHECK(std::any_of(top.children[0].symbols[u7].symbol.graphics.begin(), top.children[0].symbols[u7].symbol.graphics.end(),
+                      [](const SymbolGraphic& g) { return g.kind == SymbolGraphic::Kind::Arc; }));
+    REQUIRE(top.texts.size() == 1);
+    CHECK(top.texts[0].text == "A note\nin two lines");
+    CHECK(top.noConnects.size() == 1);
+
+    const SchConnectivity nets = findSchematicNets(top);
+    const auto netOf = [&](const std::string& reference, const std::string& pin) {
+        for (const SchNet& net : nets.nets) {
+            for (const auto& [r, p] : net.pins) {
+                if (r == reference && p == pin) return net.name;
+            }
+        }
+        return std::string("?");
+    };
+    CHECK(netOf("R1", "1") == "IN");   // turned by 90°: pin 1 on the left
+    CHECK(netOf("R1", "2") == "MID");
+    CHECK(netOf("U7", "1") == "IN");   // into the sheet through its pin and the hierarchical label
+    CHECK(netOf("U7", "2") == "MID");  // a global label is known on every sheet
+    CHECK(io::schematicNetlist(top).components.size() == 2);
+}
+
+TEST_CASE("A board outline drawn in a footprint, with curves, or with arcs of KiCad 5 is read") {
+    // A 20 x 10 mm board: its outline drawn inside a footprint turned by 90°, one side a Bézier curve; an
+    // old-style arc (centre, start, angle) rounds a corner of the second board.
+    const std::string turned = R"((kicad_pcb (version 20240108)
+      (footprint "Outline" (layer "F.Cu") (at 100 100 90)
+        (fp_line (start -10 -5) (end 10 -5) (layer "Edge.Cuts"))
+        (fp_line (start 10 -5) (end 10 5) (layer "Edge.Cuts"))
+        (fp_curve (pts (xy 10 5) (xy 3 6) (xy -3 6) (xy -10 5)) (layer "Edge.Cuts"))
+        (fp_line (start -10 5) (end -10 -5) (layer "Edge.Cuts")))))";
+    Board board;
+    io::KicadProjectReport report;
+    io::importKicadBoard(turned, board, &report);
+    REQUIRE(board.outline.size() >= 4);
+    Coord minX = board.outline[0].x, maxX = minX, minY = board.outline[0].y, maxY = minY;
+    for (Point p : board.outline) minX = std::min(minX, p.x), maxX = std::max(maxX, p.x), minY = std::min(minY, p.y), maxY = std::max(maxY, p.y);
+    // Turned by 90°: 10 mm wide (plus the bulge of the curve) and 20 mm high.
+    CHECK(std::abs(toMm(maxY - minY) - 20) < 0.01);
+    CHECK(toMm(maxX - minX) > 10.5);
+    CHECK(toMm(maxX - minX) < 10.8);
+
+    const std::string rounded = R"((kicad_pcb (version 20171130)
+      (gr_line (start 0 0) (end 18 0) (layer Edge.Cuts) (width 0.1))
+      (gr_arc (start 18 2) (end 18 0) (angle 90) (layer Edge.Cuts) (width 0.1))
+      (gr_line (start 20 2) (end 20 10) (layer Edge.Cuts) (width 0.1))
+      (gr_line (start 20 10) (end 0 10) (layer Edge.Cuts) (width 0.1))
+      (gr_line (start 0 10) (end 0 0) (layer Edge.Cuts) (width 0.1))))";
+    Board second;
+    io::KicadProjectReport second_report;
+    io::importKicadBoard(rounded, second, &second_report);
+    CHECK(second.outline.size() > 5);
+    CHECK(std::none_of(second_report.notes.begin(), second_report.notes.end(), [](const std::string& n) { return n.find("outline") != std::string::npos; }));
+}
+
 TEST_CASE("A whole KiCad project comes over: the schematic with its sheets and the board") {
     namespace fs = std::filesystem;
     const fs::path folder = fs::temp_directory_path() / "ctrlboard-kicad-project";
