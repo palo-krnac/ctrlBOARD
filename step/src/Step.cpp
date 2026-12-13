@@ -23,6 +23,7 @@
 #include <TDataStd_Name.hxx>
 #include <TopoDS_Wire.hxx>
 #include <gp_Ax2.hxx>
+#include <GC_MakeArcOfCircle.hxx>
 #include <gp_Circ.hxx>
 #include <gp_Trsf.hxx>
 #include <BRepMesh_IncrementalMesh.hxx>
@@ -246,8 +247,32 @@ BoardStepResult writeBoardStep(const core::Board& board, const std::string& path
             face.Add(wire);
             ++result.holes;
         };
+        // A slot: two half circles joined by its long sides.
+        const auto mill = [&](Point a, Point b, Coord width) {
+            const double ax = toMm(a.x), ay = toMm(a.y), bx = toMm(b.x), by = toMm(b.y), r = toMm(width) / 2;
+            const double len = std::hypot(bx - ax, by - ay), nx = -(by - ay) / len * r, ny = (bx - ax) / len * r;
+            const gp_Pnt a1(ax + nx, ay + ny, 0), a2(ax - nx, ay - ny, 0), b1(bx + nx, by + ny, 0), b2(bx - nx, by - ny, 0);
+            const gp_Pnt aEnd(ax - (bx - ax) / len * r, ay - (by - ay) / len * r, 0), bEnd(bx + (bx - ax) / len * r, by + (by - ay) / len * r, 0);
+            BRepBuilderAPI_MakeWire wire;
+            wire.Add(BRepBuilderAPI_MakeEdge(a2, b2).Edge());
+            wire.Add(BRepBuilderAPI_MakeEdge(GC_MakeArcOfCircle(b2, bEnd, b1).Value()).Edge());
+            wire.Add(BRepBuilderAPI_MakeEdge(b1, a1).Edge());
+            wire.Add(BRepBuilderAPI_MakeEdge(GC_MakeArcOfCircle(a1, aEnd, a2).Value()).Edge());
+            TopoDS_Wire hole = wire.Wire();
+            hole.Reverse();
+            face.Add(hole);
+            ++result.holes;
+        };
         for (const Footprint& footprint : board.footprints) {
-            for (const Pad& pad : footprint.pads) drill(padPosition(footprint, pad), pad.drill);
+            for (const Pad& pad : footprint.pads) {
+                if (pad.drill <= 0) continue;
+                const PadHole hole = padHole(footprint, pad);
+                if (hole.slot()) {
+                    mill(hole.a, hole.b, hole.width);
+                } else {
+                    drill(hole.a, hole.width);
+                }
+            }
         }
         for (const Via& via : board.vias) {
             if (viaIsThrough(board, via)) drill(via.position, via.drill);  // a blind or buried via is not a hole through the board
