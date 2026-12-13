@@ -12,6 +12,12 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 - Model, ktorý starý projekt mierkoval pre .wrl (napr. 0.3937) alebo umiestňoval v palcoch (`at`), má pri štandardnom modeli
   KiCadu mierku 1 – SOIC-8 v STMBL bol predtým 2,5× menší a kryštál obrovský.
 
+### Straty a teplota tranzistora
+
+- Kalkulačky (Doska → Kalkulačky…) majú novú záložku **Straty tranzistora**: tranzistor zo schémy (súčiastky s poľom RDS(on) max – napr. EPC) alebo zadané hodnoty, pracovný bod polmostu (napätie, prúd, strieda, frekvencia, budenie hradla, plató, odpor obvodu hradla, mŕtvy čas, okolie, tepelný odpor puzdra do vzduchu) a výsledok: straty vedením (RDS(on) rastie s teplotou prechodu), pri zapnutí a vypnutí (z nábojov QGS a QGD a prúdu hradla), výstupným nábojom QOSS, v mŕtvom čase (synchrónny spínač), výkon budiča na hradle, ustálená teplota prechodu a puzdra a graf ohrevu prechodu v čase podľa Fosterovej siete z tepelného modelu.
+- Nástroj MCP `transistor_losses` počíta to isté pre súčiastku schémy (`reference`) alebo zadané polia.
+- Hodnoty polí sa čítajú s jednotkami a predponami (`7 mOhm at VGS 5 V`, `6 nC`, `1.414 K/W`).
+
 ### Projekty KiCad 5 a staršie, príklady STMBL a drony
 
 - `import-kicad` prenesie aj projekty KiCad 5 a staršie (.pro, .sch): listy schémy (súčiastky, vodiče, zbernice, uzly, nezapojené vývody, mená spojov, globálne a hierarchické návestia, poznámky, podlisty) so značkami z cache knižnice projektu (`-cache.lib`), z knižnice záchrany (`-rescue.lib`) a z vlastných knižníc, ktoré menuje `sym-lib-table`. Súčiastky na liste použitom viackrát dostanú svoje označenia z riadkov AR.
