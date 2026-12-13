@@ -15,6 +15,7 @@
 #include <fstream>
 #include <filesystem>
 #include <functional>
+#include "KicadLegacy.h"
 #include <cctype>
 #include <cstdlib>
 #include <stdexcept>
@@ -1089,7 +1090,37 @@ struct SchReader {
         if (depth > 16) {
             throw std::runtime_error("The sheets of " + path.string() + " lie in each other without end");
         }
-        const std::string text = readFile(path);
+        // A sheet of KiCad 5 or before (.sch) is first written as a KiCad 6 one, with the symbols of the
+        // project's cache library (and of a rescue library, where KiCad made one).
+        std::string text = readFile(path);
+        if (path.extension() == ".sch") {
+            if (!legacyRead) {
+                legacyRead = true;
+                std::vector<std::string> libraries;
+                for (const auto& entry : std::filesystem::directory_iterator(path.parent_path())) {
+                    const std::string name = entry.path().filename().string();
+                    if (entry.path().extension() == ".lib" && (name.find("-cache") != std::string::npos || name.find("-rescue") != std::string::npos)) {
+                        libraries.push_back(readFile(entry.path()));
+                    }
+                }
+                // Then the project's own libraries its sym-lib-table names (${KIPRJMOD}/...), for symbols the cache lacks.
+                const std::filesystem::path table = path.parent_path() / "sym-lib-table";
+                if (std::filesystem::exists(table)) {
+                    const std::string listed = readFile(table);
+                    const std::string mark = "${KIPRJMOD}/";
+                    for (std::size_t at = listed.find(mark); at != std::string::npos; at = listed.find(mark, at + 1)) {
+                        const std::size_t end = listed.find(')', at);
+                        const std::filesystem::path file = path.parent_path() / listed.substr(at + mark.size(), end - at - mark.size());
+                        if (file.extension() == ".lib" && std::filesystem::exists(file)) libraries.push_back(readFile(file));
+                    }
+                }
+                legacy = readLegacyLibraries(libraries);
+                if (libraries.empty()) note("The KiCad 5 project has no symbol cache library (-cache.lib); its parts are left out.");
+            }
+            std::vector<std::string> missing;
+            text = legacySchematicToKicad(text, legacy, "legacy-root", &missing);
+            for (const std::string& name : missing) note("The cache library does not hold the symbol " + name + "; parts of it are left out.");
+        }
         const Node root = Parser(text).parse("schematic");
         if (root.head() != "kicad_sch") {
             throw std::runtime_error(path.string() + " is not a KiCad schematic");
@@ -1474,6 +1505,8 @@ struct SchReader {
         }
     }
     bool implicit = false;
+    bool legacyRead = false;
+    LegacyLibrary legacy;
 };
 
 }  // namespace
@@ -1544,14 +1577,11 @@ void importKicadBoard(const std::string& text, Board& board, KicadProjectReport*
     };
     std::vector<Piece> pieces;
     std::vector<std::vector<Vec2>> closed;
-    const auto raw = [](const Node& node, std::size_t first = 0) { return Vec2{node.number(first) * 1e6, node.number(first + 1) * 1e6}; };
-    for (const Node& item : root.items) {
-        const std::string& kind = item.head();
-        if (kind.rfind("gr_", 0) != 0) continue;
-        const Node* layer = item.child("layer");
-        if (!layer || layer->value(0) != "Edge.Cuts") {
-            continue;  // drawings on the other layers are read once the board has its place
-        }
+    const auto plain = [](const Node& node, std::size_t first = 0) { return Vec2{node.number(first) * 1e6, node.number(first + 1) * 1e6}; };
+    // A drawing on Edge.Cuts outside the footprints, or inside one (some boards draw their outline as a
+    // footprint): there its points are turned and moved with the footprint.
+    const auto outlineOf = [&](const Node& item, const std::string& kind, const std::function<Vec2(Vec2)>& toBoard) {
+        const auto raw = [&](const Node& node, std::size_t first = 0) { return toBoard(plain(node, first)); };
         if (kind == "gr_line" && item.child("start") && item.child("end")) {
             pieces.push_back({raw(*item.child("start")), raw(*item.child("end"))});
         } else if (kind == "gr_rect" && item.child("start") && item.child("end")) {
@@ -1572,6 +1602,23 @@ void importKicadBoard(const std::string& text, Board& board, KicadProjectReport*
                 corners.push_back({c.x + r * std::cos(a), c.y + r * std::sin(a)});
             }
             closed.push_back(corners);
+        } else if (kind == "gr_curve" && item.child("pts")) {
+            // A cubic Bézier curve from its four points, as short straight pieces.
+            std::vector<Vec2> control;
+            for (const Node& point : item.child("pts")->items) {
+                if (point.head() == "xy") control.push_back(raw(point));
+            }
+            if (control.size() == 4) {
+                Vec2 last = control[0];
+                for (int i = 1; i <= 16; ++i) {
+                    const double t = i / 16.0, u = 1 - t;
+                    const double a = u * u * u, b = 3 * u * u * t, c = 3 * u * t * t, d = t * t * t;
+                    const Vec2 next{a * control[0].x + b * control[1].x + c * control[2].x + d * control[3].x,
+                                    a * control[0].y + b * control[1].y + c * control[2].y + d * control[3].y};
+                    pieces.push_back({last, next});
+                    last = next;
+                }
+            }
         } else if (kind == "gr_arc" && item.child("start") && item.child("mid") && item.child("end")) {
             const auto point = [&](const char* name) {
                 const Vec2 p = raw(*item.child(name));
@@ -1580,8 +1627,45 @@ void importKicadBoard(const std::string& text, Board& board, KicadProjectReport*
             for (const auto& [from, to] : arcChords(point("start"), point("mid"), point("end"))) {
                 pieces.push_back({toVec(from), toVec(to)});
             }
+        } else if (kind == "gr_arc" && item.child("start") && item.child("end") && item.child("angle")) {
+            // The old form (KiCad 5 and before): (start) is the centre, (end) the first point, turned by the angle.
+            const Vec2 centre = plain(*item.child("start")), first = plain(*item.child("end"));
+            const double sweep = item.child("angle")->number(0) * 3.14159265358979323846 / 180.0;
+            const int steps = std::max(4, static_cast<int>(std::ceil(std::abs(sweep) / (3.14159265358979323846 / 16))));
+            const double dx = first.x - centre.x, dy = first.y - centre.y;
+            Vec2 last = toBoard(first);
+            for (int i = 1; i <= steps; ++i) {
+                const double a = sweep * i / steps;
+                const Vec2 next = toBoard({centre.x + dx * std::cos(a) - dy * std::sin(a), centre.y + dx * std::sin(a) + dy * std::cos(a)});
+                pieces.push_back({last, next});
+                last = next;
+            }
+        }
+    };
+    for (const Node& item : root.items) {
+        const std::string& kind = item.head();
+        if (kind.rfind("gr_", 0) == 0) {
+            const Node* layer = item.child("layer");
+            if (layer && layer->value(0) == "Edge.Cuts") outlineOf(item, kind, [](Vec2 p) { return p; });
+            continue;  // drawings on the other layers are read once the board has its place
+        }
+        if ((kind != "footprint" && kind != "module") || !item.child("at")) continue;
+        const Node& at = *item.child("at");
+        const Vec2 origin = plain(at);
+        const double turn = (at.items.size() > 2 ? at.number(2) : 0.0) * 3.14159265358979323846 / 180;
+        const double c = std::cos(turn), sn = std::sin(turn);
+        for (const Node& drawing : item.items) {
+            const std::string& head = drawing.head();
+            if (head.rfind("fp_", 0) != 0) continue;
+            const Node* layer = drawing.child("layer");
+            if (!layer || layer->value(0) != "Edge.Cuts") continue;
+            // KiCad turns a footprint counter-clockwise on a sheet whose Y runs down.
+            outlineOf(drawing, "gr_" + head.substr(3), [&](Vec2 p) {
+                return Vec2{origin.x + p.x * c + p.y * sn, origin.y - p.x * sn + p.y * c};
+            });
         }
     }
+    const auto& raw = plain;  // from here on, points as the file has them
     // Lines are joined end to end into closed rings.
     const auto near = [](Vec2 p, Vec2 q) { return std::hypot(p.x - q.x, p.y - q.y) < 20'000; };  // 20 µm
     std::vector<char> used(pieces.size(), 0);
@@ -1907,8 +1991,12 @@ void importKicadBoard(const std::string& text, Board& board, KicadProjectReport*
 Board importKicadProject(const std::string& path, KicadProjectReport* report) {
     namespace fs = std::filesystem;
     const fs::path given(path);
+    // By name, not replace_extension: a project named "stmbl_5.0" has its files as stmbl_5.0.kicad_sch.
     const fs::path base = given.parent_path() / given.stem();
-    const fs::path schematic = fs::path(base).replace_extension(".kicad_sch"), pcb = fs::path(base).replace_extension(".kicad_pcb");
+    fs::path schematic = base.string() + ".kicad_sch";
+    const fs::path pcb = base.string() + ".kicad_pcb";
+    // A project of KiCad 5 or before has its schematic as .sch.
+    if (!fs::exists(schematic) && fs::exists(base.string() + ".sch")) schematic = base.string() + ".sch";
     if (!fs::exists(schematic) && !fs::exists(pcb)) {
         throw std::runtime_error("There is no " + schematic.filename().string() + " or " + pcb.filename().string() + " next to " + given.filename().string());
     }

@@ -72,7 +72,7 @@ struct DrawingStyle {
     double busWidth = 0.9;
     double symbolWidth = 0.254;   // outlines of the bodies and the pins
     double referenceSize = 1.8;
-    double valueSize = 1.5;
+    double valueSize = 1.8;       // as large as the references
     double pinNameSize = 1.2;
     double pinNumberSize = 1.0;
     double labelSize = 1.4;
