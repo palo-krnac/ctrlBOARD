@@ -214,6 +214,7 @@ json footprintJson(const Footprint& footprint, const Board* board, ModelTable* t
                       {"at", point(pad.offset)}, {"size", json::array({pad.width, pad.height})}};
         if (pad.rotation != 0) entry["rotation"] = pad.rotation;
         if (pad.drill != 0) entry["drill"] = pad.drill;
+        if (core::padSlot(pad)) entry["drill_height"] = pad.drillHeight;
         if (pad.shape == PadShape::RoundRect) entry["corner_ratio"] = pad.cornerRatio;
         if (pad.opposite) entry["opposite"] = true;
         if (pad.maskExpansion) entry["mask_expansion"] = *pad.maskExpansion;
@@ -298,6 +299,7 @@ Footprint footprintFrom(const json& j, Board* board, const ModelTable* table = n
         pad.height = entry.at("size").at(1).get<Coord>();
         pad.rotation = entry.value("rotation", 0.0);
         pad.drill = entry.value("drill", Coord{0});
+        pad.drillHeight = entry.value("drill_height", Coord{0});
         pad.cornerRatio = entry.value("corner_ratio", 0.25);
         pad.opposite = entry.value("opposite", false);
         if (entry.contains("mask_expansion")) pad.maskExpansion = entry["mask_expansion"].get<Coord>();

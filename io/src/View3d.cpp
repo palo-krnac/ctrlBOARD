@@ -475,9 +475,14 @@ Scene buildScene(const Board& board, const SceneOptions& options) {
     };
     for (const Footprint& footprint : board.footprints) {
         for (const Pad& p : footprint.pads) {
-            if (p.drill > 0) {
-                const Point at = padPosition(footprint, p);
-                hole({toMm(at.x), toMm(at.y)}, toMm(p.drill) / 2);
+            if (p.drill <= 0) continue;
+            const PadHole drilled = padHole(footprint, p);
+            if (drilled.slot()) {
+                const Shape slot = Shape::capsule(toVec(drilled.a), toVec(drilled.b), static_cast<double>(drilled.width) / 2);
+                build.copper(slot, top + 0.03, kHole, 0, true);
+                build.copper(slot, -0.03, kHole, 0, true);
+            } else {
+                hole({toMm(drilled.a.x), toMm(drilled.a.y)}, toMm(drilled.width) / 2);
             }
         }
     }

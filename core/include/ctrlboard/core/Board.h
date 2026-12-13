@@ -30,6 +30,9 @@ struct Pad {
     Coord height = 0;
     double rotation = 0;  // degrees, counter-clockwise
     Coord drill = 0;      // 0 for surface-mount pads
+    // An oblong hole (a slot, KiCad's "drill oval"): drill is its size along the pad's x, drillHeight
+    // along its y; 0 (or equal to drill) is a round hole.
+    Coord drillHeight = 0;
     // RoundRect: the radius of the corners as a part of the shorter side, 0 to 0.5 (KiCad's roundrect_rratio).
     double cornerRatio = 0.25;
     // Polygon: the corners of the pad around its middle, before it is turned: a rectangle with cut
@@ -600,6 +603,19 @@ int addLayerDimension(Board& board, Point a, Point b, Coord offset, DrawLayer la
 int refreshLayerDimensions(Board& board);
 // Rotation of a pad on the board, degrees in [0, 360).
 double padRotation(const Footprint& footprint, const Pad& pad);
+// The hole of a pad on the board: a round one has a == b; a slot runs from a to b (the middles of its
+// round ends) and is `width` across. Its length is the distance a-b plus width.
+struct PadHole {
+    Point a;
+    Point b;
+    Coord width = 0;
+    bool slot() const { return a.x != b.x || a.y != b.y; }
+};
+PadHole padHole(const Footprint& footprint, const Pad& pad);
+// True when the pad's hole is oblong.
+inline bool padSlot(const Pad& pad) { return pad.drill > 0 && pad.drillHeight > 0 && pad.drillHeight != pad.drill; }
+// The smaller size of a pad's hole: what the drill bit is.
+inline Coord padDrillWidth(const Pad& pad) { return padSlot(pad) ? std::min(pad.drill, pad.drillHeight) : pad.drill; }
 // The corners of a pad on the board: of a polygon pad its outline, of any other the rectangle around
 // it, turned and placed as the pad is. `grow` moves every edge outwards.
 std::vector<Point> padCorners(const Footprint& footprint, const Pad& pad, Coord grow = 0);

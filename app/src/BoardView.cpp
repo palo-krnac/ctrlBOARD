@@ -1870,7 +1870,10 @@ void BoardView::paintEvent(QPaintEvent*) {
         }
         const double drill = via ? static_cast<double>(board.vias[item.index].drill)
                                  : static_cast<double>(board.footprints[item.index].pads[item.padIndex].drill);
-        if (drill > 0) {
+        if (!via && drill > 0 && padSlot(board.footprints[item.index].pads[item.padIndex])) {
+            const PadHole hole = padHole(board.footprints[item.index], board.footprints[item.index].pads[item.padIndex]);
+            drawShape(painter, Shape::capsule(toVec(hole.a), toVec(hole.b), static_cast<double>(hole.width) / 2), canvas);
+        } else if (drill > 0) {
             const Vec2 centre = {(item.shape.min().x + item.shape.max().x) / 2, (item.shape.min().y + item.shape.max().y) / 2};
             drawShape(painter, Shape::circle(centre, drill / 2), canvas);
         }
