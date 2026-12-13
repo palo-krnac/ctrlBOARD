@@ -37,3 +37,16 @@ Typy bez puzdra skript do knižnice nedá; `IPM_PREVIEW=1` ich vyrobí aj bez pu
 - Mitsubishi Super Mini a Compact: modely nemajú doraz vývodov, modul je posadený tak, že vývody idú 3,5 mm pod povrch dosky – pred výrobou porovnaj s výkresom. Vývod 1 (UP) je vpravo, čísla idú doľava; vynechané čísla (2, 5, 8, 11, 17, 20) sú odstrihnuté vývody vnútri dvojíc, nie medzery.
 - Moduly s usmerňovačom a brzdou majú symbol z viacerých blokov (meniče, usmerňovač, brzda).
 - Montážne otvory modulu sú na vrstve F.Fab (kružnice), do dosky sa nevŕtajú.
+
+## Silan
+
+Katalógové listy Silan (aj s tabuľkou vývodov a výkresom puzdra) sú na silan.com.cn po overení e-mailom; zoznam typov, puzdier a odkazov je v `silan_parts.tsv`.
+
+- DIP-29A je puzdro Mitsubishi Mini DIPIPM TYPE-B (čísla 1–29 bez medzier), SDIP-26A/C/D je SLIMDIP – použijú sa ich puzdrá aj modely.
+- DIP-24HL (telo ako Super Mini) a DIP-27H (ako onsemi SPM27) sú nakreslené podľa výkresov Silan; ich 3D model vyrobí `gen3d` (jednoduché telo a vývody z rozmerov výkresu):
+
+```
+g++ -O1 -std=c++17 -w -I/usr/include/opencascade tools/ipm/gen3d.cpp -o tools/ipm/gen3d -lTKXDESTEP -lTKSTEP -lTKXCAF -lTKLCAF -lTKCAF -lTKXSBase -lTKPrim -lTKTopAlgo -lTKBRep -lTKG3d -lTKGeomBase -lTKMath -lTKernel -lTKCDF
+```
+
+Skript ho spustí sám (alebo cesta v `IPM_GEN3D`) a modely zapíše do priečinka s modelmi.

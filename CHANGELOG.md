@@ -27,6 +27,7 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 - Veľké vývody Large DIPIPM+ stoja na dvoch nožičkách: puzdro má pre každú nožičku plôšku s tým istým číslom. Výkonové vývody Large DIPIPM a Large DIPIPM+ majú podlhovasté otvory podľa katalógového listu.
 - Symboly Mitsubishi sú nakreslené ako vnútorná schéma v ich katalógových listoch (mená vývodov VUFB, VP1, VNC, FO, CIN, CFO, VOT…). Moduly s usmerňovačom a brzdou (DIPIPM+) majú tieto časti ako samostatné bloky symbolu: usmerňovač so vstupmi R, S, T vľavo a výstupmi P1, N1 vpravo, brzdový tranzistor s vlastným budičom vľavo a B, N(B) vpravo.
 - 3D modely Mitsubishi sú v knižnici so súhlasom, ktorý má autor programu; skript ich vie pre iné podmienky z knižnice vynechať.
+- **Silan** – 54 typov v štyroch puzdrách: DIP-24HL (SDM10–30G60…, SD15G60FA), SDIP-26 (SDM…L60…, rovnaké ako SLIMDIP), DIP-27H (SDM/SQM/SD…A/M…, 600–1200 V, ako onsemi SPM27) a DIP-29A (SDM…N60/N120, rovnaké ako Mitsubishi Mini DIPIPM). Vývody podľa katalógových listov Silan, puzdrá DIP-24HL a DIP-27H podľa ich výkresov s vygenerovaným 3D modelom. Symbol modulu, ktorý má nízku stranu na prvých vývodoch (DIP-27H), je kreslený ako u výrobcu: čísla odspodu, horná strana hore.
 - Knižnicu vyrába skript `tools/ipm/ipm_library.py`; ďalší výrobcovia (Mitsubishi, Silan, Invsemi, onsemi) sa doplnia do toho istého skriptu.
 
 ### Ťahanie položenej cesty myšou (drag)
