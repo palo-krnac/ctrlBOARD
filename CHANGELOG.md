@@ -4,6 +4,21 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ## Nevydané
 
+### Čísla vývodov v editore knižnice
+
+- Číslo vývodu stojí tesne nad svojou čiarou a je veľké podľa nastavenia „Veľkosť čísel vývodov“ (Nastavenia → kreslenie schémy), aj pri malom priblížení. Predtým malo stálu veľkosť v bodoch obrazovky a pri hustých vývodoch vyzeralo ako číslo vývodu nad ním.
+
+### Knižnica výkonových modulov IPM – Fuji Electric (K-08)
+
+- Nová knižnica `ctrlLIBRARY/fab_IPM` obsahuje všetkých 23 typov Fuji Small IPM X zo stránky výrobcu v štyroch puzdrách:
+  - P633A – 600 V, 15–35 A
+  - P633C – 650 V, 15–35 A
+  - P641 – 650 V, 20–40 A
+  - P642 – 650 V, 50–75 A
+- Každý typ má symbol nakreslený ako vnútorná schéma v katalógovom liste Fuji: riadiace vývody vľavo v poradí čísel (chýbajúce čísla ako medzery), budiče HVIC (jeden alebo jeden na fázu) a LVIC, bootstrap diódy s rezistorom, šesť IGBT so spätnými diódami ako tri polmosty, vpravo P, U, V, W a N(U/V/W). K tomu polia výrobca, MPN, napätie, prúd, popis, odkaz na katalógový list (PDF) a na stránku typu, puzdro s plôškami a 3D model výrobcu.
+- Plôšky sú na miestach špičiek vývodov odmeraných v STEP modeloch Fuji (odchýlka do 0,36 mm, čo je polovica šírky vývodu).
+- Knižnicu vyrába skript `tools/ipm/ipm_library.py`; ďalší výrobcovia (Mitsubishi, Silan, Invsemi, onsemi) sa doplnia do toho istého skriptu.
+
 ### Ťahanie položenej cesty myšou (drag)
 
 - Vybraná cesta sa dá chytiť myšou a posunúť do boku (ako drag v KiCade). Ide po mriežke a ráta sa len posun naprieč cestou.
