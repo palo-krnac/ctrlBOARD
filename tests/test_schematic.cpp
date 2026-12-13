@@ -1831,3 +1831,35 @@ TEST_CASE("The schematic is simulated with ngspice: the deck, the results read b
     broken.source = "VNONE";
     CHECK_FALSE(io::runSimulation(schematic, broken, {"OUT"}).error.empty());
 }
+
+TEST_CASE("A part brings its own SPICE model, written for PSpice") {
+    // The 1M of the divider as a subcircuit of a maker (EPC writes its models so): its text in the field
+    // spice_lib goes into the netlist once however many parts have it, and ngspice reads it in PSpice mode.
+    Schematic schematic;
+    schematic.symbols = {part("R", "V1", -10.16, 0), part("R", "R1", 0, 0), part("R", "U1", 10.16, 0), part("GND", "#PWR1", 20.32, -7.62),
+                         part("R", "U2", 30.48, 0)};
+    schematic.symbols[0].fields["spice_model"] = "DC 5";
+    schematic.symbols[1].value = "4k7";
+    const std::string model = ".subckt LOAD a b\n.param rload=1Meg\nGload a b Value {v(a,b)/(rload*(1+0*(Temp-25)))}\n.ends LOAD";
+    for (int i : {2, 4}) {
+        schematic.symbols[i].fields["spice_model"] = "LOAD";
+        schematic.symbols[i].fields["spice_lib"] = model;
+        schematic.symbols[i].fields["spice_dialect"] = "pspice";
+    }
+    // The two loads side by side: 500k.
+    schematic.labels = {{"IN", at(-10.16, 3.81)}, {"IN", at(0, 3.81)}, {"OUT", at(0, -3.81)}, {"OUT", at(10.16, 3.81)}, {"OUT", at(30.48, 3.81)}};
+    schematic.wires = {{at(-10.16, -3.81), at(-10.16, -7.62)}, {at(-10.16, -7.62), at(20.32, -7.62)}, {at(10.16, -3.81), at(10.16, -7.62)},
+                       {at(30.48, -3.81), at(30.48, -7.62)}, {at(30.48, -7.62), at(20.32, -7.62)}};
+    const std::string netlist = io::spiceNetlist(schematic, "load");
+    CHECK(netlist.find(".subckt LOAD a b") != std::string::npos);
+    CHECK(netlist.find(".subckt LOAD a b") == netlist.rfind(".subckt LOAD a b"));
+    CHECK(netlist.find("XU1 OUT 0 LOAD") != std::string::npos);
+    if (io::findNgspice().empty()) return;
+    io::SimAnalysis op;
+    const io::SimResult rest = io::runSimulation(schematic, op, {"OUT"});
+    INFO(rest.error + "\n" + rest.log);
+    REQUIRE(rest.error.empty());
+    const auto found = std::find(rest.names.begin(), rest.names.end(), "v(out)");
+    REQUIRE(found != rest.names.end());
+    CHECK(std::abs(rest.real[static_cast<std::size_t>(found - rest.names.begin())][0] - 5.0 * 5e5 / (5e5 + 4700)) < 1e-6);
+}
