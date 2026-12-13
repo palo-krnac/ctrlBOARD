@@ -1603,3 +1603,62 @@ TEST_CASE("Net names: plain on the wire, global on a flag, hierarchical after a 
     CHECK(svg.find(">SDA</title>") != std::string::npos);
     CHECK(svg.find(">VBUS</title>") != std::string::npos);
 }
+
+TEST_CASE("A sheet box gets pins for the hierarchical names inside, each with its shape") {
+    Schematic top;
+    SchSheetBox box;
+    box.name = "power";
+    box.position = {0, 0};
+    box.width = 8 * kSchematicGrid;
+    box.height = 3 * kSchematicGrid;   // room for two pins on a side
+    box.pins.push_back({"EN", {0, 2 * kSchematicGrid}});
+    top.boxes.push_back(box);
+    Schematic inside;
+    const auto hier = [&](const std::string& name, LabelShape shape) {
+        SchLabel label{name, {0, 0}};
+        label.hierarchical = true;
+        label.shape = shape;
+        inside.labels.push_back(label);
+    };
+    hier("EN", LabelShape::Input);
+    hier("VOUT", LabelShape::Output);
+    hier("A", LabelShape::Bidirectional);
+    hier("B", LabelShape::Passive);
+    hier("C", LabelShape::TriState);
+    inside.labels.push_back({"PLAIN", {0, 0}});   // a plain name makes no pin
+    top.children.push_back(inside);
+
+    CHECK(syncSheetPins(top, 0) == 4);
+    const SchSheetBox& done = top.boxes[0];
+    REQUIRE(done.pins.size() == 5);
+    CHECK(done.pins[0].shape == LabelShape::Input);   // the pin that was there takes the shape of its name
+    for (const SheetPin& pin : done.pins) {
+        const bool right = pin.at.x == done.position.x + done.width;
+        CHECK((right || pin.at.x == done.position.x));
+        CHECK(right == (pin.shape == LabelShape::Output));
+        CHECK(pin.at.y > done.position.y);
+        CHECK(pin.at.y < done.position.y + done.height);
+        for (const SheetPin& other : done.pins) CHECK((&other == &pin || !(other.at == pin.at)));
+    }
+    CHECK(done.height > 3 * kSchematicGrid);   // grown for four pins on the left
+    CHECK(syncSheetPins(top, 0) == 0);          // nothing more to add
+    CHECK(syncSheetPins(top, 5) == -1);
+
+    // The sign of an input pin points into the box; the name is written inside.
+    const SheetPin& en = done.pins[0];
+    CHECK(sheetPinDirection(done, en) == 0);
+    const LabelLayout layout = labelLayout(top, sheetPinLabel(done, en), fromMm(1.4));
+    CHECK(layout.textCentre.x > done.position.x);
+    REQUIRE(!layout.outline.empty());
+    CHECK_FALSE(layout.outline.front() == en.at);   // no point at the edge: it points inwards
+
+    // Kept in the file.
+    Board board;
+    board.schematic = top;
+    const Schematic read = io::readBoard(io::writeBoard(board)).schematic;
+    REQUIRE(read.boxes.size() == 1);
+    CHECK(read.boxes[0].pins == done.pins);
+    // The nets go through: the name inside and the pin are one net, so nothing is reported for them.
+    const SchConnectivity nets = findSchematicNets(top);
+    CHECK(std::none_of(nets.problems.begin(), nets.problems.end(), [](const SchProblem& p) { return p.type == "hierarchical_label_unconnected"; }));
+}

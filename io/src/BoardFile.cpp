@@ -652,6 +652,7 @@ json schematicJson(const Schematic& schematic) {
         json pins = json::array();
         for (const SheetPin& pin : box.pins) {
             pins.push_back({{"name", pin.name}, {"at", point(pin.at)}});
+            if (pin.shape != LabelShape::Bidirectional) pins.back()["shape"] = labelShapeName(pin.shape);
         }
         sheets.push_back({{"name", box.name}, {"at", point(box.position)}, {"size", json::array({box.width, box.height})},
                           {"pins", pins}, {"schematic", schematicJson(schematic.children[i])}});
@@ -743,7 +744,9 @@ Schematic schematicFrom(const json& j) {
             box.height = entry["size"][1].get<Coord>();
         }
         for (const json& pin : entry.value("pins", json::array())) {
-            box.pins.push_back({pin.value("name", ""), toPoint(pin.at("at"))});
+            SheetPin read{pin.value("name", ""), toPoint(pin.at("at"))};
+            labelShapeNamed(pin.value("shape", std::string("bidirectional")), read.shape);
+            box.pins.push_back(read);
         }
         schematic.boxes.push_back(box);
         schematic.children.push_back(entry.contains("schematic") ? schematicFrom(entry["schematic"]) : Schematic{});

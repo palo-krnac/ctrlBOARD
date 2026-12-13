@@ -708,7 +708,9 @@ void repeatAll(Schematic& sheet) {
         SchSheetBox& box = sheet.boxes[i];
         for (const SheetPin& pin : box.pins) {
             if (std::none_of(from.pins.begin(), from.pins.end(), [&](const SheetPin& own) { return own.name == pin.name; })) {
-                from.pins.push_back({pin.name, {pin.at.x - box.position.x + from.position.x, pin.at.y - box.position.y + from.position.y}});
+                SheetPin copied = pin;
+                copied.at = {pin.at.x - box.position.x + from.position.x, pin.at.y - box.position.y + from.position.y};
+                from.pins.push_back(copied);
             }
         }
     }
@@ -720,7 +722,13 @@ void repeatAll(Schematic& sheet) {
         std::vector<SheetPin> pins;
         for (const SheetPin& pin : from.pins) {
             const auto had = std::find_if(box.pins.begin(), box.pins.end(), [&](const SheetPin& own) { return own.name == pin.name; });
-            pins.push_back(had != box.pins.end() ? *had : SheetPin{pin.name, {pin.at.x - from.position.x + box.position.x, pin.at.y - from.position.y + box.position.y}});
+            SheetPin copied = pin;
+            if (had != box.pins.end()) {
+                copied.at = had->at;   // where it was put on this box; the shape follows the first box
+            } else {
+                copied.at = {pin.at.x - from.position.x + box.position.x, pin.at.y - from.position.y + box.position.y};
+            }
+            pins.push_back(copied);
         }
         box.pins = pins;
         box.width = std::max(box.width, from.width);
@@ -746,6 +754,62 @@ bool renameSheetBox(Schematic& sheet, int box, const std::string& name) {
         sheet.children[static_cast<std::size_t>(box)].sheet.title = name;
     }
     return true;
+}
+
+int sheetPinDirection(const SchSheetBox& box, const SheetPin& pin) {
+    if (pin.at.x <= box.position.x) return 0;
+    if (pin.at.x >= box.position.x + box.width) return 180;
+    if (pin.at.y >= box.position.y + box.height) return 270;
+    return 90;
+}
+
+SchLabel sheetPinLabel(const SchSheetBox& box, const SheetPin& pin) {
+    SchLabel label{pin.name, pin.at};
+    label.hierarchical = true;
+    label.rotation = sheetPinDirection(box, pin);
+    // Seen from outside an input goes in: its sign points into the box, away from the place, as an output
+    // name points away from its wire.
+    label.shape = pin.shape == LabelShape::Input ? LabelShape::Output : pin.shape == LabelShape::Output ? LabelShape::Input : pin.shape;
+    return label;
+}
+
+int syncSheetPins(Schematic& sheet, int index) {
+    if (index < 0 || index >= static_cast<int>(sheet.boxes.size()) || index >= static_cast<int>(sheet.children.size())) return -1;
+    SchSheetBox& box = sheet.boxes[static_cast<std::size_t>(index)];
+    const Schematic& inside = sheet.children[static_cast<std::size_t>(index)];
+    // The names inside, each once, in the order they were drawn.
+    std::vector<std::pair<std::string, LabelShape>> names;
+    for (const SchLabel& label : inside.labels) {
+        if (!label.hierarchical) continue;
+        if (std::none_of(names.begin(), names.end(), [&](const auto& n) { return n.first == label.net; })) names.push_back({label.net, label.shape});
+    }
+    int added = 0;
+    for (const auto& [name, shape] : names) {
+        const auto had = std::find_if(box.pins.begin(), box.pins.end(), [&](const SheetPin& pin) { return pin.name == name; });
+        if (had != box.pins.end()) {
+            had->shape = shape;
+            continue;
+        }
+        const bool right = shape == LabelShape::Output;
+        const Coord x = right ? box.position.x + box.width : box.position.x;
+        // The first free place on that edge from the top, one grid step apart; the box grows downwards.
+        for (Coord y = box.position.y + box.height - kSchematicGrid;; y -= kSchematicGrid) {
+            if (y <= box.position.y) {
+                const Coord more = box.position.y - y + kSchematicGrid;
+                for (SheetPin& pin : box.pins) {
+                    if (pin.at.y == box.position.y) pin.at.y -= more;   // pins on the bottom edge go down with it
+                }
+                box.position.y -= more;
+                box.height += more;
+            }
+            if (std::none_of(box.pins.begin(), box.pins.end(), [&](const SheetPin& pin) { return pin.at.y == y && pin.at.x == x; })) {
+                box.pins.push_back({name, {x, y}, shape});
+                ++added;
+                break;
+            }
+        }
+    }
+    return added;
 }
 
 bool removeSheetPin(Schematic& sheet, int box, const std::string& pin) {
