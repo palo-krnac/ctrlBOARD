@@ -28,6 +28,8 @@
 #include <QMessageBox>
 #include <QMouseEvent>
 #include <QPainter>
+#include <QPainterPath>
+#include <QPainterPathStroker>
 #include <QPlainTextEdit>
 #include <QPushButton>
 #include <QSpinBox>
@@ -989,7 +991,8 @@ void LibraryEditor::fillRows() {
             put(row, 5, mmText(pad.width));
             put(row, 6, mmText(pad.height));
             put(row, 7, QString::number(pad.rotation));
-            put(row, 8, mmText(pad.drill));
+            // A slot reads "2.85 x 1.35": its size along the pad's x and y.
+            put(row, 8, padSlot(pad) ? mmText(pad.drill) + QStringLiteral(" x ") + mmText(pad.drillHeight) : mmText(pad.drill));
             put(row, 9, pad.shape == PadShape::RoundRect ? QString::number(pad.cornerRatio * 100, 'g', 4) : QString());
             put(row, 10, pad.maskExpansion ? mmText(*pad.maskExpansion) : QString());
             put(row, 11, pad.pasteShrink ? mmText(*pad.pasteShrink) : QString());
@@ -1120,7 +1123,18 @@ void LibraryEditor::readTables() {
             pad.width = std::max<Coord>(0, mmValue(m_rows, row, 5));
             pad.height = std::max<Coord>(0, mmValue(m_rows, row, 6));
             pad.rotation = cell(m_rows, row, 7).replace(',', '.').toDouble();
-            pad.drill = std::max<Coord>(0, mmValue(m_rows, row, 8));
+            {
+                // One size for a round hole, two ("2.85 x 1.35") for a slot.
+                const QStringList sizes = cell(m_rows, row, 8).replace(QChar(0x00D7), 'x').replace('X', 'x').split('x', Qt::SkipEmptyParts);
+                const auto size = [&](const QString& text) {
+                    bool fine = false;
+                    const double millimetres = LengthBox::tableValue(text.trimmed(), &fine);
+                    return fine && millimetres > 0 ? fromMm(millimetres) : Coord{0};
+                };
+                pad.drill = sizes.isEmpty() ? 0 : size(sizes[0]);
+                pad.drillHeight = sizes.size() > 1 ? size(sizes[1]) : 0;
+                if (pad.drillHeight == pad.drill) pad.drillHeight = 0;
+            }
             // The openings of this pad alone: an empty cell leaves them to the footprint and the board.
             const auto own = [&](int column) -> std::optional<Coord> {
                 bool fine = false;
@@ -2567,7 +2581,24 @@ void PartCanvas::paintEvent(QPaintEvent*) {
                 }
             }
         }
-        if (pad.drill > 0) {
+        if (padSlot(pad)) {
+            // A slot: a round-ended stroke as wide as the slot between the middles of its ends.
+            Footprint alone;
+            const PadHole hole = padHole(alone, pad);
+            const QPointF a(toMm(hole.a.x), toMm(hole.a.y)), b(toMm(hole.b.x), toMm(hole.b.y));
+            painter.setPen(QPen(Appearance::colour(style.canvas), toMm(hole.width), Qt::SolidLine, Qt::RoundCap));
+            painter.drawLine(a, b);
+            if (pad.type == PadType::Mechanical) {
+                QPainterPathStroker stroker;
+                stroker.setWidth(toMm(hole.width));
+                stroker.setCapStyle(Qt::RoundCap);
+                QPainterPath path(a);
+                path.lineTo(b);
+                painter.setPen(QPen(Appearance::colour(style.outline), 0));
+                painter.setBrush(Qt::NoBrush);
+                painter.drawPath(stroker.createStroke(path));
+            }
+        } else if (pad.drill > 0) {
             painter.setPen(Qt::NoPen);
             painter.setBrush(Appearance::colour(style.canvas));
             painter.drawEllipse(QPointF(toMm(pad.offset.x), toMm(pad.offset.y)), toMm(pad.drill) / 2, toMm(pad.drill) / 2);

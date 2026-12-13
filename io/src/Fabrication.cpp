@@ -4,6 +4,7 @@
 #include <cmath>
 #include <cstdio>
 #include <map>
+#include <optional>
 #include <sstream>
 #include <tuple>
 #include <utility>
@@ -167,12 +168,14 @@ private:
 struct Hole {
     Point at;
     Coord diameter;
+    std::optional<Point> to;  // a slot: milled from `at` to `to` with a bit of `diameter` (G85)
 };
 
 // `first`..`last` are the copper layers the holes go through, counted from 1; `copperLayers` the board has.
 std::string excellon(std::vector<Hole> holes, bool plated, int first, int last, int copperLayers) {
     std::sort(holes.begin(), holes.end(), [](const Hole& a, const Hole& b) {
-        return std::tie(a.diameter, a.at.x, a.at.y) < std::tie(b.diameter, b.at.x, b.at.y);
+        const Point ae = a.to.value_or(a.at), be = b.to.value_or(b.at);
+        return std::tie(a.diameter, a.at.x, a.at.y, ae.x, ae.y) < std::tie(b.diameter, b.at.x, b.at.y, be.x, be.y);
     });
     std::map<Coord, int> tools;
     for (const Hole& hole : holes) {
@@ -201,8 +204,13 @@ std::string excellon(std::vector<Hole> holes, bool plated, int first, int last, 
             current = tool;
             out << "T" << tool << "\n";
         }
-        char buffer[64];
-        std::snprintf(buffer, sizeof buffer, "X%.4fY%.4f\n", toMm(hole.at.x), toMm(hole.at.y));
+        char buffer[96];
+        if (hole.to) {
+            // A slot as KiCad writes it: start, G85, end; the bit runs between them.
+            std::snprintf(buffer, sizeof buffer, "X%.4fY%.4fG85X%.4fY%.4f\n", toMm(hole.at.x), toMm(hole.at.y), toMm(hole.to->x), toMm(hole.to->y));
+        } else {
+            std::snprintf(buffer, sizeof buffer, "X%.4fY%.4f\n", toMm(hole.at.x), toMm(hole.at.y));
+        }
         out << buffer;
     }
     out << "M30\n";
@@ -364,7 +372,10 @@ std::map<std::string, std::string> fabricationFiles(const Board& board, const st
             if (pad.drill <= 0) {
                 continue;
             }
-            (pad.type == PadType::Mechanical ? nonPlated : plated).push_back({padPosition(footprint, pad), pad.drill});
+            const PadHole hole = padHole(footprint, pad);
+            Hole drilled{hole.a, hole.width, std::nullopt};
+            if (hole.slot()) drilled.to = hole.b;
+            (pad.type == PadType::Mechanical ? nonPlated : plated).push_back(drilled);
         }
     }
     files[name + "-PTH.drl"] = excellon(plated, true, 1, board.copperLayers, board.copperLayers);
