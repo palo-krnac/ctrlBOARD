@@ -13,6 +13,7 @@
 #include "ctrlboard/io/BoardFile.h"
 #include "ctrlboard/io/KicadImport.h"
 #include "ctrlboard/io/Outputs.h"
+#include "ctrlboard/io/Simulation.h"
 #include "helpers.h"
 
 using namespace ctrlboard::core;
@@ -1765,4 +1766,68 @@ TEST_CASE("The name and the number of one pin are moved on their own and turn wi
     const SymbolPin read = io::readBoard(io::writeBoard(board)).schematic.symbols[0].symbol.pins[0];
     CHECK(read.nameShift == Point{fromMm(2.54), 0});
     CHECK(read.numberShift == Point{0, fromMm(1.27)});
+}
+
+TEST_CASE("The schematic is simulated with ngspice: the deck, the results read back") {
+    // The divider of the netlist test: 5 V over 4k7 and 1M.
+    Schematic schematic;
+    schematic.symbols = {part("R", "V1", -10.16, 0), part("R", "R1", 0, 0), part("R", "R2", 10.16, 0), part("GND", "#PWR1", 20.32, -7.62)};
+    schematic.symbols[0].fields["spice_model"] = "DC 5 AC 1";
+    schematic.symbols[1].value = "4k7";
+    schematic.symbols[2].value = "1M";
+    schematic.labels = {{"IN", at(-10.16, 3.81)}, {"IN", at(0, 3.81)}, {"OUT", at(0, -3.81)}, {"OUT", at(10.16, 3.81)}};
+    schematic.wires = {{at(-10.16, -3.81), at(-10.16, -7.62)}, {at(-10.16, -7.62), at(20.32, -7.62)}, {at(10.16, -3.81), at(10.16, -7.62)}};
+    CHECK(io::spiceNodes(schematic) == std::vector<std::string>{"IN", "OUT"});
+    CHECK(io::spiceNode("GND") == "0");
+    CHECK(io::spiceNode("+3V3 rail") == "+3V3_rail");
+
+    io::SimAnalysis tran;
+    tran.kind = io::SimAnalysis::Kind::Tran;
+    tran.step = 1e-6;
+    tran.stop = 1e-3;
+    const std::string deck = io::simulationDeck(schematic, tran, {"OUT", "i(V1)"}, "/tmp/r.raw", "divider");
+    CHECK(deck.find("tran 1e-06 0.001\n") != std::string::npos);
+    CHECK(deck.find("write /tmp/r.raw v(OUT) i(V1)\n") != std::string::npos);
+    CHECK(deck.find(".endc\n.end\n") != std::string::npos);
+    io::SimAnalysis dc;
+    dc.kind = io::SimAnalysis::Kind::Dc;
+    dc.source = "V1";
+    dc.start = 0;
+    dc.stop = 5;
+    dc.step = 1;
+    CHECK(io::simulationDeck(schematic, dc, {}, "r.raw").find("dc V1 0 5 1\n") != std::string::npos);
+    CHECK(io::simulationDeck(schematic, dc, {}, "r.raw").find("write r.raw all\n") != std::string::npos);
+
+    // An ASCII raw file as ngspice writes it, complex values too.
+    const io::SimResult ac = io::parseSpiceRaw(
+        "Title: * x\nDate: now\nPlotname: AC Analysis\nFlags: complex\nNo. Variables: 2\nNo. Points: 2\nVariables:\n"
+        "\t0\tfrequency\tfrequency\n\t1\tv(out)\tvoltage\nValues:\n 0\t1.0e+01,0.0e+00\n\t9.9e-01,-6.2e-03\n\n 1\t1.0e+02,0.0e+00\n\t5.0e-01,-5.0e-01\n");
+    CHECK(ac.error.empty());
+    CHECK(ac.complex);
+    CHECK(ac.plot == "AC Analysis");
+    CHECK(ac.names == std::vector<std::string>{"frequency", "v(out)"});
+    REQUIRE(ac.points() == 2);
+    CHECK(ac.real[0][1] == 100);
+    CHECK(ac.imag[1][1] == -0.5);
+    CHECK_FALSE(io::parseSpiceRaw("nothing").error.empty());
+
+    // With ngspice at hand the divider is really worked out: OUT = 5 * 1M / (1M + 4k7).
+    if (io::findNgspice().empty()) return;
+    io::SimAnalysis op;
+    const io::SimResult rest = io::runSimulation(schematic, op, {"IN", "OUT"});
+    INFO(rest.error + "\n" + rest.log);
+    REQUIRE(rest.error.empty());
+    const auto column = [](const io::SimResult& result, const std::string& name) {
+        const auto found = std::find(result.names.begin(), result.names.end(), name);
+        REQUIRE(found != result.names.end());
+        return static_cast<std::size_t>(found - result.names.begin());
+    };
+    CHECK(std::abs(rest.real[column(rest, "v(out)")][0] - 5.0 * 1e6 / (1e6 + 4700)) < 1e-6);
+    const io::SimResult swept = io::runSimulation(schematic, dc, {"OUT"});
+    REQUIRE(swept.error.empty());
+    CHECK(swept.points() == 6);
+    CHECK(std::abs(swept.real[column(swept, "v(out)")].back() - 5.0 * 1e6 / (1e6 + 4700)) < 1e-6);
+    io::SimAnalysis broken = dc;
+    broken.source = "VNONE";
+    CHECK_FALSE(io::runSimulation(schematic, broken, {"OUT"}).error.empty());
 }
