@@ -146,7 +146,11 @@ def footprint(name, pkg):
         shape = 'rect' if k == first else ('circle' if abs(pw - ph) < 1e-6 else 'oval')
         out.append(f'  (pad {q(k)} thru_hole {shape} (at {x:.3f} {y:.3f}) (size {pw:.3f} {ph:.3f}) (drill {drill:.3f}) (layers "*.Cu" "*.Mask"))')
     cx, cy = pkg['centre']
-    out.append(f'  (model {q(pkg["step"])} (offset (xyz {-cx:.3f} {cy:.3f} {pkg["shoulder"]:.3f})) (scale (xyz 1 1 1)) (rotate (xyz 180 0 0)))')
+    if pkg.get('pins_down'):
+        # The model stands as it is mounted (pins towards -z): only moved, its pin stop onto the board.
+        out.append(f'  (model {q(pkg["step"])} (offset (xyz {-cx:.3f} {-cy:.3f} {-pkg["shoulder"]:.3f})) (scale (xyz 1 1 1)) (rotate (xyz 0 0 0)))')
+    else:
+        out.append(f'  (model {q(pkg["step"])} (offset (xyz {-cx:.3f} {cy:.3f} {pkg["shoulder"]:.3f})) (scale (xyz 1 1 1)) (rotate (xyz 180 0 0)))')
     out.append(')')
     return '\n'.join(out) + '\n'
 
@@ -197,6 +201,12 @@ def symbol(part):
     for k, r in roles.items():
         by_role.setdefault(r, []).append(k)
     control = sorted(k for k, r in roles.items() if not r.startswith(RIGHT_ROLES) and r != 'NC')
+    converter = 'AC:R' in by_role
+    brake = 'BRAKE' in by_role
+    # A brake has its own driver, fed by the control pins before the first high-side pin (DIPIPM+).
+    first_high = min(k for k, r in roles.items() if r.split(':')[0] in ('VB', 'VS', 'INH'))
+    brake_pins = [k for k in control if k < first_high] if brake else []
+    control = [k for k in control if k not in brake_pins]
     inner_nc = [k for k in by_role.get('NC', []) if control[0] < k < control[-1]]
     left = sorted(control + inner_nc)
     # As in the datasheet: one row per pin number, a missing number leaves its row empty.
@@ -207,7 +217,7 @@ def symbol(part):
     per_phase = 'VCCH:U' in by_role
     hv_kinds = ('VB', 'VS', 'INH')
     # High-side drivers: one box for all three, or one per phase.
-    coms = sorted(row_of[k] for k in by_role.get('COM', []))
+    coms = sorted(row_of[k] for k in by_role.get('COM', []) if k in row_of)
     def through_com(last):
         """A driver box ends with the ground pin that follows it right away, as the maker draws it."""
         after = [r for r in coms if r > last]
@@ -237,12 +247,8 @@ def symbol(part):
     low = {ph: first_low + 2 * i for i, ph in enumerate(phases)}
     out_row = {ph: out_first + i for i, ph in enumerate(phases)}
     n_row = {ph: low['W'] + 2 + i for i, ph in enumerate(phases)}
-    converter = 'AC:R' in by_role
-    brake = 'BRAKE' in by_role
-    conv_top = n_row['W'] + 2                                  # P1 rail of the converter
-    brake_gate = conv_top + 10 if converter else n_row['W'] + 3
-    lv_end = max(lv_end, low['W'] + 1, brake_gate + 1 if brake else 0)
-    bottom_row = max(n_row['W'], lv_end, (conv_top + 7) if converter else 0, (brake_gate + 2) if brake else 0)
+    lv_end = max(lv_end, low['W'] + 1)
+    bottom_row = max(n_row['W'], lv_end)
     outer_nc = len(by_role.get('NC', [])) - len(inner_nc)
     Y0 = round(((bottom_row + 1) * G) / 2 / G) * G
     y = lambda r: Y0 - r * G
@@ -270,6 +276,7 @@ def symbol(part):
         'L': [[(0, 6), (0, 0), (4, 0)]],
         'U': [[(0, 6), (0, 1), (1, 0), (3, 0), (4, 1), (4, 6)]],
         'W': [[(0, 6), (1, 0), (2, 4), (3, 0), (4, 6)]],
+        'P': [[(0, 0), (0, 6), (3, 6), (4, 5), (4, 4), (3, 3), (0, 3)]],
         ' ': [],
     }
     def text(t, cx, cy, size=1.6):
@@ -346,7 +353,7 @@ def symbol(part):
         if per_phase:
             supply = row(f'VCCH:{ph}')
         else:
-            supplies = [row_of[k] for k in by_role['VCCH']]
+            supplies = [row_of[k] for k in by_role['VCCH'] if k in row_of]
             supply = min(supplies, key=lambda r: abs(r - (hv_first + hv_last) / 2))
         bootstrap(L + 12.7 + (0 if per_phase else i * 2.54), y(supply), y(row(f'VB:{ph}')))
     # Half bridges.
@@ -377,32 +384,60 @@ def symbol(part):
     for ph in phases:
         put(f'OUT:{ph}', out_row[ph])
         put(f'N:{ph}', n_row[ph])
-    # Converter: three diode legs between the P1 and N1 rails, R, S, T from their middles.
-    if converter:
-        top, bot = conv_top, conv_top + 7
-        for i, (ph, ac) in enumerate(zip(phases, ('AC:R', 'AC:S', 'AC:T'))):
-            c, mid = col[ph] + 2.54, conv_top + 2 + i
-            diode_up(c, y(mid), y(top))
-            diode_up(c, y(bot), y(mid))
-            dot(c, y(mid))
-            dot(c, y(top))
-            dot(c, y(bot))
-            line((c, y(mid)), (R - 6.35, y(mid)))
-            put(ac, mid)
-        line((col['U'] + 2.54, y(top)), (R - 6.35, y(top)))
-        line((col['U'] + 2.54, y(bot)), (R - 6.35, y(bot)))
-        put('P1', top)
-        put('N1', bot)
-    if brake:
-        c = col['U']
-        switch(c, y(brake_gate), diode=False)
-        line((bx1, y(brake_gate)), (c - 3.05, y(brake_gate)))
-        line((c, y(brake_gate) + 2.54), (c, y(brake_gate - 1)), (R - 6.35, y(brake_gate - 1)))
-        line((c, y(brake_gate) - 2.54), (c, y(brake_gate + 1)), (R - 6.35, y(brake_gate + 1)))
-        put('BRAKE', brake_gate - 1)
-        put('NB', brake_gate + 1)
     for i, k in enumerate(sorted(k for k in by_role.get('NC', []) if k not in inner_nc)):
         pins.append((k, functions[k][0], functions[k][1], R + 5.08, y(-2 - i), 180))
+
+    units = [(g[:], pins[:], T, B, L, R)]
+
+    # Converter: its own unit, R S T in on the left, P1 and N1 out on the right, three diode legs between.
+    if converter:
+        g.clear(); pins.clear()
+        ox = units[-1][5] + 30.48                              # beside the block before it
+        cl, cr = ox, ox + 30.48
+        legs = [ox + 10.16, ox + 15.24, ox + 20.32]
+        top, bot = 0, 6
+        for i, ac in enumerate(('AC:R', 'AC:S', 'AC:T')):
+            c, mid = legs[i], 2 + i
+            diode_up(c, y(mid), y(top))
+            diode_up(c, y(bot), y(mid))
+            for r in (mid, top, bot):
+                dot(c, y(r))
+            line((cl + 5.08, y(mid)), (c, y(mid)))
+            for k in by_role[ac]:
+                pins.append((k, functions[k][0], functions[k][1], cl - 5.08, y(mid), 0))
+        line((legs[0], y(top)), (cr - 5.08, y(top)))
+        line((legs[0], y(bot)), (cr - 5.08, y(bot)))
+        for role, r in (('P1', top), ('N1', bot)):
+            for k in by_role[role]:
+                pins.append((k, functions[k][0], functions[k][1], cr + 5.08, y(r), 180))
+        units.append((g[:], pins[:], y(top - 1), y(bot + 1), cl, cr))
+    # Brake: its own unit, the driver's pins on the left, B (with its diode to P) and N(B) on the right.
+    if brake:
+        g.clear(); pins.clear()
+        ox = units[-1][5] + 30.48
+        bl, br = ox, ox + 38.1
+        rows = {k: k - brake_pins[0] for k in brake_pins}
+        gate = max(rows.values()) + 1
+        d0, d1 = bl + 10.16, bl + 20.32
+        rect(d0, y(-1) + G / 2, d1, y(gate) - G / 2)
+        text('LVIC', (d0 + d1) / 2, (y(-1) + y(gate)) / 2)
+        for k, r in rows.items():
+            line((bl + 5.08, y(r)), (d0, y(r)))
+            pins.append((k, functions[k][0], functions[k][1], bl - 5.08, y(r), 0))
+        c = bl + 25.4
+        switch(c, y(gate), diode=False)
+        line((d1, y(gate)), (c - 3.05, y(gate)))
+        node, low_end = gate - 2, gate + 2
+        line((c, y(gate) + 2.54), (c, y(node)), (br - 5.08, y(node)))
+        line((c, y(gate) - 2.54), (c, y(low_end)), (br - 5.08, y(low_end)))
+        dot(c, y(node))
+        diode_up(c, y(node), y(node - 3))                       # free-wheeling diode from B to P
+        line((c, y(node - 3)), (c + 2.54, y(node - 3)))
+        text('P', c + 4.2, y(node - 3))
+        for role, r in (('BRAKE', node), ('NB', low_end)):
+            for k in by_role[role]:
+                pins.append((k, functions[k][0], functions[k][1], br + 5.08, y(r), 180))
+        units.append((g[:], pins[:], y(node - 4), y(low_end + 1), bl, br))
 
     out = [f'  (symbol {q(part["name"])} (in_bom yes) (on_board yes)']
     props = [('Reference', 'U'), ('Value', part['name']), ('Footprint', FOOTPRINT_OF.get(pkg, pkg)), ('Datasheet', part['datasheet']),
@@ -412,16 +447,53 @@ def symbol(part):
         hide = ' hide' if n >= 2 else ''
         py = T + 2.54 if key == 'Reference' else (B - 2.54 if key == 'Value' else 0)
         out.append(f'    (property {q(key)} {q(value)} (at {L:.2f} {py:.2f} 0) (effects (font (size 1.27 1.27)) (justify left){hide}))')
-    out.append(f'    (symbol {q(part["name"] + "_0_1")}')
-    out.append(f'      (rectangle (start {L:.2f} {T:.2f}) (end {R:.2f} {B:.2f}) (stroke (width 0.254) (type default)) (fill (type background)))')
-    out.extend(g)
-    out.append('    )')
-    out.append(f'    (symbol {q(part["name"] + "_1_1")}')
-    for k, name, kind, px, py, angle in pins:
-        out.append(f'      (pin {kind} line (at {px:.2f} {py:.2f} {angle}) (length 5.08) (name {q(name)} (effects (font (size 1.27 1.27)))) (number {q(k)} (effects (font (size 1.27 1.27)))))')
-    out.append('    )')
+    def pin_lines(unit_pins):
+        return [f'      (pin {kind} line (at {px:.2f} {py:.2f} {angle}) (length 5.08) (name {q(name)} (effects (font (size 1.27 1.27)))) (number {q(k)} (effects (font (size 1.27 1.27)))))'
+                for k, name, kind, px, py, angle in unit_pins]
+    def frame(ut, ub, ul, ur):
+        return f'      (rectangle (start {ul:.2f} {ut:.2f}) (end {ur:.2f} {ub:.2f}) (stroke (width 0.254) (type default)) (fill (type background)))'
+    if len(units) == 1:
+        ug, upins, ut, ub, ul, ur = units[0]
+        out.append(f'    (symbol {q(part["name"] + "_0_1")}')
+        out.append(frame(ut, ub, ul, ur))
+        out.extend(ug)
+        out.append('    )')
+        out.append(f'    (symbol {q(part["name"] + "_1_1")}')
+        out.extend(pin_lines(upins))
+        out.append('    )')
+    else:
+        # One unit per block: the inverter, the converter, the brake.
+        for n, (ug, upins, ut, ub, ul, ur) in enumerate(units, 1):
+            out.append(f'    (symbol {q(part["name"] + f"_{n}_1")}')
+            out.append(frame(ut, ub, ul, ur))
+            out.extend(ug)
+            out.extend(pin_lines(upins))
+            out.append('    )')
     out.append('  )')
     return '\n'.join(out)
+
+def large_dipipm_pins():
+    """Large DIPIPM (79 x 31 mm), measured on the maker's model PSS75SA2FT and its datasheet (Fig. 9, PCB
+    through-hole pattern: 23 control pins, 7 x 5.08 + 15 x 2.54 from the end next to the right mounting
+    hole, 0.86 mm beyond it; power pins 7 x 10 mm). Pin 1 (UP) is at the right end of the control row,
+    the numbers run to the left; the numbers skipped (2, 5, 8, 11, 17, 20) are leads cut off inside a pair."""
+    pins = {}
+    order = [1, 3, 4, 6, 7, 9, 10, 12, 13, 14, 15, 16, 18, 19, 21, 22, 23, 24, 25, 26, 27, 28, 29]
+    steps = [2.54, 5.08, 2.54, 5.08, 2.54, 5.08, 2.54, 5.08, 2.54, 2.54, 5.08, 2.54, 5.08, 5.08, 2.54, 2.54, 2.54, 2.54, 2.54, 2.54, 2.54, 2.54]
+    x = 35.86
+    for i, k in enumerate(order):
+        pins[k] = (x, -18.099, 1.35, (1.9, 2.4))
+        if i < len(steps):
+            x -= steps[i]
+    for i, k in enumerate(range(34, 41)):   # NW at the left, P at the right
+        pins[k] = (-35.0 + 10.0 * i, 18.099, 2.3, (3.6, 3.6))
+    return pins
+
+PACKAGES.update({
+    'Mitsubishi_LargeDIPIPM': dict(pins=large_dipipm_pins(), body=(79.0, 31.0), holes=[(-35.0, 2.8, 4.5), (35.0, 2.8, 4.5)],
+                                   step='PSS75SA2FT.stp', centre=(0.0, 0.0), shoulder=-4.64, pins_down=True,
+                                   doc='Mitsubishi Electric Large DIPIPM Ver.6 / Ver.4 (datasheet PSS75SA2FT, Fig. 9 and 10)'),
+})
 
 # ---- Mitsubishi Electric DIPIPM ---------------------------------------------------------------------
 # Pin names as in the datasheets: VxFB / VxFS bootstrap supply and its reference, UP VP WP and UN VN WN the

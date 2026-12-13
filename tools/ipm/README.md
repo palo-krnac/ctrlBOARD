@@ -14,8 +14,12 @@ Program ctrlboard-cli musí byť zostavený s Open CASCADE. STEP modely sa do re
 | Fuji Electric | P633C | `6MBP15XSJ065-50_P633C_3D-CAD_outline.STEP` | 6MBP15/20/30/35XSJ065-50, …XSK065-50 |
 | Fuji Electric | P641 | `6MBP20XRVF065-50_P641_3D-CAD_outline.step` | 6MBP20/30/40XRVF065-50 |
 | Fuji Electric | P642 | `6MBP50XTA065-50_P642_3D-CAD_outline.stp` | 6MBP50/75XTA065-50, …XTC065-50 |
+| Mitsubishi Electric | Large DIPIPM | `PSS75SA2FT.stp` | PSS50/75SA2F6, PSS05–75SA2FT, PS21A79, PS21A7A, PS22A72–79 |
 
 Modely Fuji: stránka typu na products.fujielectric.com → CAD data → Product outline (3D-CAD).
+Model Mitsubishi Large DIPIPM: z balíka knižnice `LIB_PSS75SA2FT.zip` (priečinok `3D`).
+
+Typy bez modelu puzdra (zatiaľ ostatné rodiny Mitsubishi) skript do knižnice nedá; `IPM_PREVIEW=1` ich vyrobí aj bez puzdra, aby sa dali pozrieť symboly.
 
 ## Ako sú puzdrá urobené
 
@@ -23,4 +27,6 @@ Modely Fuji: stránka typu na products.fujielectric.com → CAD data → Product
 - Čísla a názvy vývodov sú z katalógových listov a aplikačných manuálov (P633A: MT6M08855, P633C: MT6M16945, P641: katalógový list 6MBP20XRVF065-50, P642: MT6M15234).
 - Puzdro je kreslené pri pohľade zhora s modulom na vrchnej strane (vývody dole cez dosku, chladič hore). Modul pod doskou s chladičom dole sa položí na spodnú stranu.
 - Otvory: vývody 0,6 × 0,4 mm → vŕtanie 1,0 mm; P641 riadiace 0,4 × 0,4 → 0,8 mm; P642 riadiace → 1,2 mm, výkonové 1,6 × 0,7 → 2,1 mm. Odporúčané otvory Fuji (MT6M16534) z textu nebolo možné prečítať – pred výrobou porovnaj.
+- Mitsubishi Large DIPIPM: otvory podľa katalógového listu (obr. 9): riadiace Ø 1,35 mm, výkonové odporúča podlhovasté 2,85 × 1,35 mm – sú okrúhle Ø 2,3 mm, kým ctrlBOARD nebude vŕtať podlhovasté otvory. Vývod 1 (UP) je vpravo, čísla idú doľava; vynechané čísla (2, 5, 8, 11, 17, 20) sú odstrihnuté vývody vnútri dvojíc, nie medzery.
+- Moduly s usmerňovačom a brzdou majú symbol z viacerých blokov (meniče, usmerňovač, brzda).
 - Montážne otvory modulu sú na vrstve F.Fab (kružnice), do dosky sa nevŕtajú.
