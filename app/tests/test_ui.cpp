@@ -3525,6 +3525,48 @@ private slots:
         QCOMPARE(session.board.tracks.size(), before + 1);
     }
 
+    void aDifferentialPairIsRoutedFromItsPadsByTheProgram() {
+        MainWindow window;
+        Board board;
+        board.setRectangularOutline(fromMm(40), fromMm(20));
+        const int plus = board.addNet("CLK_P"), minus = board.addNet("CLK_N");
+        board.rules.diffPairGap = fromMm(0.2);
+        for (const auto& [name, x] : std::vector<std::pair<std::string, double>>{{"J1", 6}, {"J2", 34}}) {
+            Footprint part;
+            part.reference = name;
+            part.position = {fromMm(x), fromMm(10)};
+            for (int i = 0; i < 2; ++i) {
+                Pad pad;
+                pad.name = std::to_string(i + 1);
+                pad.offset = {0, fromMm(i == 0 ? 0.4 : -0.4)};
+                pad.width = pad.height = fromMm(0.35);
+                pad.net = i == 0 ? plus : minus;
+                part.pads.push_back(pad);
+            }
+            board.footprints.push_back(part);
+        }
+        window.session().board = board;
+        window.session().notify();
+        window.resize(1300, 850);
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        QAction* action = window.findChild<QAction*>("cmd:Route Differential Pair Automatically...");
+        QVERIFY(action);
+        QTimer::singleShot(0, &window, [&] {
+            auto* dialog = window.findChild<QDialog*>("autoroutePair");
+            QVERIFY(dialog);
+            QCOMPARE(dialog->findChild<QComboBox*>("pair")->currentText(), QStringLiteral("CLK"));
+            dialog->accept();
+        });
+        action->trigger();
+        const Board& routed = window.session().board;
+        QVERIFY(routed.tracks.size() >= 2);
+        QVERIFY(findAirwires(routed).empty());
+        // One step back takes all of it away.
+        QVERIFY(window.session().undo());
+        QVERIFY(window.session().board.tracks.empty());
+    }
+
     void aTrackDrawnByHandPushesOtherTracksAside() {
         ctrlboard::mcp::Session session;
         session.board = sample();

@@ -40,7 +40,8 @@ struct DiffPair {
 std::vector<DiffPair> findDiffPairs(const Board& board);
 
 // How the two nets of a pair run together: where a track of one lies beside a track of the other
-// (parallel, on the same layer, no further apart than three times `gap`).
+// (parallel, on the same layer, no further apart than three times `gap`). A track that leaves a pad
+// of the pair is not counted: there the two come out of their pads as far apart as the part has them.
 struct DiffPairCoupling {
     double coupled = 0;   // nm of the positive net that have the negative beside them
     double off = 0;       // nm of that where the gap is not `gap`, by more than a tenth of it (10 um at least)
