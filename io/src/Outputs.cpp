@@ -458,6 +458,14 @@ SchematicFrame schematicFrame(const Schematic& schematic) {
         include(layout.low);
         include(layout.high);
     }
+    for (const SchImage& image : schematic.images) {
+        include(image.at);
+        include({image.at.x + image.width, image.at.y + image.height});
+    }
+    for (const SchTable& table : schematic.tables) {
+        include(table.at);
+        include({table.at.x + table.width(), table.at.y - table.height()});
+    }
     for (const SymbolGraphic& drawing : schematic.drawings) {
         if (drawing.kind == SymbolGraphic::Kind::Arc) include(arcMiddle(drawing.a, drawing.b, drawing.radius));
         if (drawing.kind == SymbolGraphic::Kind::Circle) {
@@ -693,6 +701,49 @@ std::string renderSchematicSvg(const Schematic& schematic, const DrawingStyle& s
                     << "\" y=\"" << number(cy + style.labelSize / 2) << "\"";
                 if (layout.upright) svg << " transform=\"rotate(-90 " << number(cx) << ' ' << number(cy) << ")\"";
                 svg << ">" << xml(pin.name) << "</text>\n";
+            }
+        }
+        svg << "</g>\n";
+    }
+
+    // Pictures, under everything else, as their bytes say.
+    for (const SchImage& image : schematic.images) {
+        const std::string format = imageFormat(image.data);
+        if (format.empty()) continue;
+        svg << "<image x=\"" << X(image.at.x) << "\" y=\"" << Y(image.at.y + image.height) << "\" width=\"" << number(toMm(image.width)) << "\" height=\""
+            << number(toMm(image.height)) << "\" preserveAspectRatio=\"none\" href=\"data:image/" << format << ";base64," << toBase64(image.data)
+            << "\" xlink:href=\"data:image/" << format << ";base64," << toBase64(image.data) << "\"/>\n";
+    }
+    // Tables: their lines in the colour of the notes, the letters of each cell from its left side, the first row bold.
+    for (const SchTable& table : schematic.tables) {
+        const std::string& colour = DrawingStyle::orElse(style.notes, style.text);
+        const double size = toMm(table.textSize);
+        svg << "<g class=\"table\" font-size=\"" << number(size) << "\">\n<rect fill=\"none\" stroke=\"" << colour << "\" stroke-width=\"0.25\" x=\""
+            << X(table.at.x) << "\" y=\"" << Y(table.at.y) << "\" width=\"" << number(toMm(table.width())) << "\" height=\"" << number(toMm(table.height())) << "\"/>\n";
+        Coord x = table.at.x;
+        for (std::size_t c = 0; c + 1 < table.columns.size(); ++c) {
+            x += table.columns[c];
+            svg << "<line stroke=\"" << colour << "\" stroke-width=\"0.15\" x1=\"" << X(x) << "\" y1=\"" << Y(table.at.y) << "\" x2=\"" << X(x) << "\" y2=\""
+                << Y(table.at.y - table.height()) << "\"/>\n";
+        }
+        Coord y = table.at.y;
+        for (std::size_t r = 0; r < table.rows.size(); ++r) {
+            const Coord top = y;
+            y -= table.rows[r];
+            if (r + 1 < table.rows.size()) {
+                svg << "<line stroke=\"" << colour << "\" stroke-width=\"" << (r == 0 && table.header ? "0.25" : "0.15") << "\" x1=\"" << X(table.at.x) << "\" y1=\"" << Y(y)
+                    << "\" x2=\"" << X(table.at.x + table.width()) << "\" y2=\"" << Y(y) << "\"/>\n";
+            }
+            Coord left = table.at.x;
+            for (std::size_t c = 0; c < table.columns.size(); ++c) {
+                const std::string& cell = r < table.cells.size() && c < table.cells[r].size() ? table.cells[r][c] : std::string();
+                if (!cell.empty()) {
+                    // The base line a third of a letter under the middle of the row.
+                    const double base = (maxY - static_cast<double>(top + y) / 2) / 1e6 + size * 0.45;
+                    svg << "<text fill=\"" << DrawingStyle::orElse(style.text, colour) << "\"" << (r == 0 && table.header ? " font-weight=\"bold\"" : "") << " x=\""
+                        << number((static_cast<double>(left) - minX) / 1e6 + size * 0.5) << "\" y=\"" << number(base) << "\">" << xml(cell) << "</text>\n";
+                }
+                left += table.columns[c];
             }
         }
         svg << "</g>\n";

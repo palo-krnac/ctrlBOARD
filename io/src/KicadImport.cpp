@@ -1218,8 +1218,54 @@ struct SchReader {
                 if (const Node* size = item.child("size")) {
                     schematic.drawings.push_back({SymbolGraphic::Kind::Rect, corner, {corner.x + fromMm(size->number(0)), corner.y - fromMm(size->number(1))}, 0, false});
                 }
-            } else if (kind == "image" || kind == "table" || kind == "rule_area" || kind == "netclass_flag" || kind == "directive_label") {
-                note("Pictures, tables and directives on the sheet are left out.");
+            } else if (kind == "image" && item.child("at") && item.child("data")) {
+                // The picture is placed by its middle; its bytes are Base64 in one or more strings.
+                std::string text;
+                for (const Node& part : item.child("data")->items) {
+                    if (!part.isList && part.text != "data") text += part.text;
+                }
+                const double scale = item.child("scale") ? item.child("scale")->number(0) : 1.0;
+                SchImage image = makeImage(fromBase64(text), {}, scale > 0 ? scale : 1.0);
+                if (image.data.empty()) {
+                    note("A picture on the sheet that is no PNG or JPEG is left out.");
+                } else {
+                    const Point middle = schPoint(*item.child("at"));
+                    image.at = {middle.x - image.width / 2, middle.y - image.height / 2};
+                    schematic.images.push_back(image);
+                }
+            } else if (kind == "table" && item.child("column_count") && item.child("cells")) {
+                SchTable table;
+                const int columns = std::max(1, static_cast<int>(item.child("column_count")->number(0)));
+                if (const Node* widths = item.child("column_widths")) {
+                    for (std::size_t n = 0; n + 1 < widths->items.size(); ++n) table.columns.push_back(fromMm(widths->number(n)));
+                }
+                if (const Node* heights = item.child("row_heights")) {
+                    for (std::size_t n = 0; n + 1 < heights->items.size(); ++n) table.rows.push_back(fromMm(heights->number(n)));
+                }
+                std::vector<std::string> texts;
+                bool first = true;
+                for (const Node& cell : item.child("cells")->items) {
+                    if (cell.head() != "table_cell") continue;
+                    texts.push_back(cell.value(0));
+                    if (first && cell.child("at")) table.at = schPoint(*cell.child("at"));
+                    if (first) {
+                        if (const Node* effects = cell.child("effects")) {
+                            if (const Node* font = effects->child("font")) {
+                                if (const Node* size = font->child("size")) table.textSize = fromMm(size->number(0));
+                            }
+                        }
+                    }
+                    first = false;
+                }
+                const int rows = std::max(static_cast<int>(table.rows.size()), (static_cast<int>(texts.size()) + columns - 1) / columns);
+                table.resize(rows, columns);
+                for (std::size_t n = 0; n < texts.size(); ++n) table.cells[n / static_cast<std::size_t>(columns)][n % static_cast<std::size_t>(columns)] = texts[n];
+                if (const Node* border = item.child("border")) {
+                    if (const Node* header = border->child("header")) table.header = header->value(0) != "no";
+                }
+                schematic.tables.push_back(table);
+            } else if (kind == "rule_area" || kind == "netclass_flag" || kind == "directive_label") {
+                note("Rule areas and directives on the sheet are left out.");
             }
         }
         // KiCad joins crossing wires only where a junction dot sits; here a wire joins another

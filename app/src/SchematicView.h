@@ -19,12 +19,12 @@ class SchematicView : public QWidget {
     Q_OBJECT
 
 public:
-    enum class Tool { Select, Wire, Bus, Label, Place, Text, NoConnect, Sheet, SheetPin, Line, Rect, Circle, Arc, BusEntry, Polygon, GlobalLabel, HierLabel };
+    enum class Tool { Select, Wire, Bus, Label, Place, Text, NoConnect, Sheet, SheetPin, Line, Rect, Circle, Arc, BusEntry, Polygon, GlobalLabel, HierLabel, Image, Table };
     static bool isLabelTool(Tool tool) { return tool == Tool::Label || tool == Tool::GlobalLabel || tool == Tool::HierLabel; }
 
     struct Selection {
         // Reference and Value are the two texts of a part; their index is the part's.
-        enum class Kind { None, Symbol, Wire, Label, Text, NoConnect, Sheet, Reference, Value, Drawing };
+        enum class Kind { None, Symbol, Wire, Label, Text, NoConnect, Sheet, Reference, Value, Drawing, Image, Table };
         Kind kind = Kind::None;
         int index = -1;
         bool operator==(const Selection& other) const { return kind == other.kind && index == other.index; }
@@ -75,6 +75,9 @@ public:
     void addLabel(ctrlboard::core::Point at, const std::string& net, bool global = false);
     // A net name as it is given, put on the grid point nearest to `at`.
     void addLabel(ctrlboard::core::Point at, ctrlboard::core::SchLabel label);
+    // A picture or a table put on the sheet: its lower left (picture) or upper left (table) corner goes to the grid point at `at`.
+    void addImage(ctrlboard::core::Point at, ctrlboard::core::SchImage image);
+    void addTable(ctrlboard::core::Point at, ctrlboard::core::SchTable table);
     bool addSheetPin(int box, ctrlboard::core::Point at, const std::string& name, ctrlboard::core::LabelShape shape);
 
     // Between schematic coordinates and pixels of this widget.
@@ -91,6 +94,8 @@ signals:
     void cursorMoved(double xMm, double yMm);
     // The Label tool was clicked here: ask for the name of the net.
     void labelRequested(ctrlboard::core::Point at);
+    void imageRequested(ctrlboard::core::Point at);
+    void tableRequested(ctrlboard::core::Point at);
     // The Text tool was clicked here: ask for the note.
     void textRequested(ctrlboard::core::Point at);
     // The Sheet tool was clicked here: ask for the name of the new sheet.
@@ -141,10 +146,12 @@ private:
         std::vector<ctrlboard::core::SchText> texts;
         std::vector<ctrlboard::core::Point> noConnects;
         std::vector<ctrlboard::core::SymbolGraphic> drawings;
+        std::vector<ctrlboard::core::SchImage> images;
+        std::vector<ctrlboard::core::SchTable> tables;
         std::vector<ctrlboard::core::SchSheetBox> boxes;  // each with the sheet it stands for
         std::vector<ctrlboard::core::Schematic> sheets;
         ctrlboard::core::Point origin;
-        bool empty() const { return symbols.empty() && wires.empty() && labels.empty() && texts.empty() && noConnects.empty() && drawings.empty() && boxes.empty(); }
+        bool empty() const { return symbols.empty() && wires.empty() && labels.empty() && texts.empty() && noConnects.empty() && drawings.empty() && images.empty() && tables.empty() && boxes.empty(); }
     };
 
     Selection hit(ctrlboard::core::Point point) const;
@@ -156,6 +163,7 @@ private:
     // The pins of a part went elsewhere (it was turned or mirrored): what sat on them follows.
     void repin(int symbol, const std::vector<ctrlboard::core::Point>& before);
     QRectF labelBox(int label) const;
+    QRectF objectBox(Selection item) const;
     QRectF symbolTextBox(int symbol, bool value) const;
     void tidy();
     void beginDrag();

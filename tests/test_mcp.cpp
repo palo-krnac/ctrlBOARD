@@ -1042,6 +1042,22 @@ TEST_CASE("From a schematic to a routed board through the MCP tools") {
         REQUIRE((wrong.contains("error") || wrong["result"].value("isError", false)));
         callExpectingToolError(server, "sch_label", {{"index", 99}, {"kind", "global"}});
     }
+    // A picture and a table on the sheet, listed by sch_info and removed by sch_erase.
+    {
+        const json picture = call(server, "sch_image", {{"data", "iVBORw0KGgoAAAANSUhEUgAAAlgAAADICAIAAAAAAAAAAAAAAElFTkQAAAAA"}, {"x", 100}, {"y", 0}, {"width", 25.4}});
+        REQUIRE(std::abs(picture["height"].get<double>() - 8.4667) < 0.01);
+        callExpectingToolError(server, "sch_image", {{"data", "bm90aGluZw=="}, {"x", 0}, {"y", 0}});
+        const json table = call(server, "sch_table", {{"x", 150}, {"y", 50}, {"cells", json::array({json::array({"Rev", "Date"}), json::array({"A", "2026-12-12"})})}});
+        REQUIRE(table["tables"] == 1);
+        call(server, "sch_table", {{"index", 0}, {"header", false}, {"columns", {10, 30}}});
+        const json listed = call(server, "sch_info");
+        REQUIRE(listed["images"].size() == 1);
+        REQUIRE(listed["images"][0]["format"] == "png");
+        REQUIRE(listed["tables"][0]["cells"][1][1] == "2026-12-12");
+        REQUIRE(listed["tables"][0]["width"] == 40);
+        call(server, "sch_erase", {{"images", {0}}, {"tables", {0}}});
+        REQUIRE(call(server, "sch_info")["tables"].empty());
+    }
 
     REQUIRE(call(server, "render_schematic_svg")["svg"].get<std::string>().find(">R2<") != std::string::npos);
 

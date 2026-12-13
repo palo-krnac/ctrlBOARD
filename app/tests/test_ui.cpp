@@ -5,6 +5,7 @@
 
 #include <QSignalSpy>
 #include <QInputDialog>
+#include <QTableWidgetItem>
 #include <QTimer>
 #include <QFileInfo>
 #include <QPrinter>
@@ -2036,6 +2037,82 @@ private slots:
         QVERIFY(editor.removeOwn("MY_SOIC-8"));
         QVERIFY(!session.library.count("MY_SOIC-8"));
         qunsetenv("CTRLBOARD_USER_LIBRARY");
+    }
+
+    void picturesAndTablesArePutOnTheSheetMovedEditedAndRemoved() {
+        ctrlboard::mcp::Session session;
+        Schematic& schematic = session.board.schematic;
+        SchematicView view(session);
+        view.resize(1000, 700);
+        view.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&view));
+        // A picture from a file the window draws itself.
+        QTemporaryDir folder;
+        QImage drawn(300, 100, QImage::Format_RGB32);
+        drawn.fill(Qt::darkCyan);
+        drawn.setDotsPerMeterX(11811);
+        drawn.setDotsPerMeterY(11811);
+        const QString path = folder.filePath("logo.png");
+        QVERIFY(drawn.save(path));
+        const SchImage picture = properties::readImageFile(&view, path);
+        QVERIFY(!picture.data.empty());
+        QVERIFY(std::abs(toMm(picture.width) - 25.4) < 0.05);
+        view.addImage({fromMm(10.16), fromMm(10.16)}, picture);
+        QCOMPARE(schematic.images.size(), std::size_t{1});
+        QCOMPARE(view.selection().kind, SchematicView::Selection::Kind::Image);
+        SchTable table;
+        table.resize(2, 2);
+        view.addTable({fromMm(60.96), fromMm(30.48)}, table);
+        QCOMPARE(view.selection().kind, SchematicView::Selection::Kind::Table);
+        view.fit();
+        const auto at = [&](Point p) { return view.toScreen(p).toPoint(); };
+        // A click inside the picture takes it, a drag moves it on the grid.
+        const Point middle{schematic.images[0].at.x + schematic.images[0].width / 2, schematic.images[0].at.y + schematic.images[0].height / 2};
+        QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at(middle));
+        QCOMPARE(view.selection().kind, SchematicView::Selection::Kind::Image);
+        const Point before = schematic.images[0].at;
+        const QPoint press = at(middle), release = at({middle.x + fromMm(5.08), middle.y});
+        QTest::mousePress(&view, Qt::LeftButton, Qt::NoModifier, press);
+        QTest::mouseMove(&view, (press + release) / 2);
+        QTest::mouseMove(&view, release);
+        QTest::mouseRelease(&view, Qt::LeftButton, Qt::NoModifier, release);
+        QCOMPARE(schematic.images[0].at, (Point{before.x + fromMm(5.08), before.y}));
+        // The table's window: cells, a row more, its widths.
+        QTimer::singleShot(0, [] {
+            auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget());
+            QVERIFY(dialog);
+            dialog->findChild<QSpinBox*>("rows")->setValue(3);
+            auto* cells = dialog->findChild<QTableWidget*>("cells");
+            QCOMPARE(cells->rowCount(), 3);
+            cells->setItem(0, 0, new QTableWidgetItem("Rev"));
+            cells->setItem(2, 1, new QTableWidgetItem("B"));
+            dialog->findChild<QLineEdit*>("columnWidths")->setText("12.7 30");
+            dialog->accept();
+        });
+        QVERIFY(properties::editTable(nullptr, session, schematic, 0));
+        QCOMPARE(schematic.tables[0].rows.size(), std::size_t{3});
+        QCOMPARE(QString::fromStdString(schematic.tables[0].cells[0][0]), QString("Rev"));
+        QCOMPARE(QString::fromStdString(schematic.tables[0].cells[2][1]), QString("B"));
+        QCOMPARE(schematic.tables[0].columns, (std::vector<Coord>{fromMm(12.7), fromMm(30)}));
+        if (qEnvironmentVariableIsSet("CTRLBOARD_SAVE_PICTURES")) {
+            view.refresh();
+            view.fit();
+            QTest::qWait(50);
+            view.grab().save(qEnvironmentVariable("CTRLBOARD_SAVE_PICTURES") + QStringLiteral("/sheet-image-table.png"));
+        }
+        // Copied and pasted, then everything removed and brought back.
+        view.select({SchematicView::Selection::Kind::Table, 0});
+        view.copySelected();
+        view.paste();
+        QCOMPARE(schematic.tables.size(), std::size_t{2});
+        view.selectAll();
+        view.deleteSelected();
+        QVERIFY(schematic.images.empty());
+        QVERIFY(schematic.tables.empty());
+        session.undo();
+        view.refresh();
+        QCOMPARE(schematic.tables.size(), std::size_t{2});
+        QCOMPARE(schematic.images.size(), std::size_t{1});
     }
 
     void wiresNamesAndTextsOfPartsAreMovedWithTheMouse() {
