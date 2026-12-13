@@ -44,6 +44,7 @@
 #include "ctrlboard/io/Specctra.h"
 #include "ctrlboard/route/Router.h"
 #include "ctrlboard/route/Shove.h"
+#include "ctrlboard/route/PairRoute.h"
 #include "ctrlboard/route/Walk.h"
 #include "ctrlboard/step/Step.h"
 
@@ -2061,6 +2062,34 @@ struct Server::Impl {
                                      " mm): the rule check will report it. Give the pair a class of nets with a smaller clearance.";
                 }
                 return result;
+            }});
+
+        add("diff_pair_autoroute", {"Route a differential pair from its pads by itself: both tracks side by side at the gap of the rules, "
+                                    "around everything in their way, down to another layer and back through two vias side by side "
+                                    "where that is the way, and both nets made equally long with small bumps on the shorter one. A net "
+                                    "with more than two pads is joined between its two pads furthest apart. Nothing is laid when the rules cannot be kept; the reason "
+                                    "is returned.",
+            {{"pair", str("Name of the pair, as in net_lengths (USB for USB_DP and USB_DM)")},
+             {"gap", num("Gap between the edges of the two tracks in mm. Default: what the class of the pair asks for.")},
+             {"width", num("Width of each track in mm. Default: the width of the positive net.")},
+             {"vias", boolean("May change the layer. Default true.")},
+             {"match", boolean("Even out the lengths of the two nets. Default true.")}},
+            {"pair"}, true, [this](const json& args) {
+                const std::string name = text(args, "pair");
+                const std::vector<DiffPair> pairs = findDiffPairs(board);
+                const auto pair = std::find_if(pairs.begin(), pairs.end(), [&](const DiffPair& known) { return known.name == name; });
+                if (pair == pairs.end()) throw ToolError("There is no differential pair named '" + name + "'. net_lengths lists the pairs.");
+                route::PairRouteOptions options;
+                if (args.contains("gap")) options.gap = length(args, "gap");
+                if (args.contains("width")) options.width = length(args, "width");
+                options.vias = args.value("vias", true);
+                options.match = args.value("match", true);
+                const route::PairRouteResult done = route::routeDiffPair(board, *pair, options);
+                if (!done.done) throw ToolError("The pair was not routed: " + done.reason);
+                json out = {{"tracks_added", done.tracks}, {"vias_added", done.vias}, {"positive_length", round3(done.positiveMm)},
+                            {"negative_length", round3(done.negativeMm)}, {"skew", round3(done.skewMm)}, {"bumps", done.bumps}};
+                if (!done.note.empty()) out["note"] = done.note;
+                return out;
             }});
 
         add("via_add", {"Place a via by hand. It joins all copper layers, or with from_layer and to_layer only those "
