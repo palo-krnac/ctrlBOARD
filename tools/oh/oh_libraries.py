@@ -2,13 +2,14 @@
 """Libraries of the open hardware projects in examples/ (oh_*): the footprints and symbols those projects use
 that the libraries of ctrlBOARD do not have, with their 3D models.
 
-    python3 tools/oh/oh_libraries.py <ctrlboard-cli> <sources> <examples> [models-cache]
+    KICAD_FOOTPRINTS=<kicad-footprints checkout> python3 tools/oh/oh_libraries.py <ctrlboard-cli> <sources> <examples> [models-cache]
 
 <sources> holds the clones of the projects (layout in GROUPS below), <examples> the imported boards
 (examples/stmbl, examples/drony). Footprints come from the projects' own .pretty folders, else from the
 boards in their .kicad_pcb (turned back to 0°, a part on the bottom flipped back to the top); symbols from the
-imported schematics. 3D models: the projects' own STEP files, and the STEP files of KiCad's standard models
-(github.com/KiCad/kicad-packages3D), found by name (older names too) and fetched once into the models cache.
+imported schematics. 3D models: the projects' own STEP files, and the original STEP files of KiCad's standard
+models (KiCad 10), found by name (older names too) or by a standard footprint with the same pads, placed on the
+footprint like on that one, and fetched once into the models cache.
 """
 import glob
 import json
@@ -18,6 +19,9 @@ import subprocess
 import sys
 import tempfile
 import urllib.request
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import kicad_match  # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 
@@ -32,7 +36,8 @@ def write_library(lib, path):
         out.write(',\n'.join('  ' + item(s) for s in lib['symbols']))
         out.write('\n ]\n}\n')
 
-KICAD_MODELS = 'https://raw.githubusercontent.com/KiCad/kicad-packages3D/master/'
+# KiCad 10 standard 3D models (kicad-packages3D 10.0.0, mirrored on GitHub by deepin-community).
+KICAD_MODELS = 'https://raw.githubusercontent.com/deepin-community/kicad-packages3d/53e881c42ba93fdd041b9d1e5dc495a0f5214457/'
 
 # library: (source note, license, [(board in examples, KiCad board, [project folders with .pretty / 3D])])
 GROUPS = {
@@ -155,50 +160,81 @@ METRIC = {'0201': '0603', '0402': '1005', '0603': '1608', '0805': '2012', '1206'
 # (the same pads and origin): the standard model's name.
 SAME_AS = {
     'Pin_Header_Straight_1x04': 'PinHeader_1x04_P2.54mm_Vertical', 'Pin_Header_Angled_1x02': 'PinHeader_1x02_P2.54mm_Horizontal',
-    'stmbl:Pin_Header_Angled_1x04': 'PinHeader_1x04_P2.54mm_Horizontal', 'Socket_Strip_Straight_1x04': 'PinSocket_1x04_P2.54mm_Vertical',
+    'stmbl:Pin_Header_Angled_1x04': 'PinHeader_1x04_P2.54mm_Horizontal', 'Pin_Header_Angled_1x04': 'PinHeader_1x04_P2.54mm_Horizontal', 'Socket_Strip_Straight_1x04': 'PinSocket_1x04_P2.54mm_Vertical',
     'Socket_Strip_Angled_2x06': 'PinSocket_2x06_P2.54mm_Horizontal', 'pinhead-1X03': 'PinHeader_1x03_P2.54mm_Vertical',
     'SMA_Standard': 'D_SMA', 'SMA_Handsoldering': 'D_SMA', 'do214ac': 'D_SMA', 'SOIC-8-N': 'SOIC-8_3.9x4.9mm_P1.27mm',
     'LED-0603': 'LED_0603_1608Metric', 'c_2220': 'C_2220_5650Metric', 'lqfp64_pad_mod': 'LQFP-64_10x10mm_P0.5mm',
 }
 
 
-# Parts no STEP file is found for, drawn as a body box with its pads (tools/ipm/gen3d, path in EPC_GEN3D):
-# the height of the body in mm. The body is the footprint's outline on F.Fab.
-GENERATED = {
-    'Diodes_PowerDI3333-8': 0.8, 'PDFN-8L_L6.0-W5.0-P1.27': 1.0, 'JST_SM08B-SRSS-TB': 2.9,
-    'CONN-SMD_SM06B-SRSS-TB-LF-SN': 2.9, 'CONN-SMD_SM03B-SRSS-TB-LF-SN-P': 2.9, 'CONN-SMD_4P-P1.00_SM04B-SRSS-TB-LF-SN': 2.9,
-    'CONN-TH_SM08B-SRSS-TB-LF-SN': 2.9, 'IND-SMD_L1.6-W0.8_FTC160865SR47MBCA': 0.8, 'SMD_INDUCTOR_32x25': 2.0,
-    'Crystal_SMD_0503_4Pads': 1.0, 'SOIC-7': 1.75, 'LED-0805-SIDE': 0.8, 'inductor_smd_8x5mm': 4.0, 'WSLP2726': 0.6,
-    'Crystal_5x3mm': 1.0, 'TSSOP-56-PP': 1.1, 'D2PAK-7-GDS': 4.4, 'SOIC-8-W': 2.0, 'c_tant_B': 1.9,
-}
+def model_span(content):
+    m = re.search(r'\(model\s', content)
+    if not m:
+        return None
+    d, j = 0, m.start()
+    while j < len(content):
+        if content[j] == '"':
+            j = content.index('"', j + 1)
+        elif content[j] == '(':
+            d += 1
+        elif content[j] == ')':
+            d -= 1
+            if d == 0:
+                return m.start(), j + 1
+        j += 1
+    return None
 
 
-def generated_model(content, height, target, gen3d):
-    """A box on the footprint's F.Fab outline (or its pads' extent) and its SMD pads, as STEP."""
-    xs, ys = [], []
-    for m in re.finditer(r'\((?:fp_line|fp_rect)\s+\(start\s+(-?[\d.]+)\s+(-?[\d.]+)\)\s+\(end\s+(-?[\d.]+)\s+(-?[\d.]+)\)[^()]*(?:\([^()]*\)[^()]*)*?\(layer\s+"?F\.Fab"?\)', content):
-        xs += [float(m.group(1)), float(m.group(3))]
-        ys += [float(m.group(2)), float(m.group(4))]
-    pads = [(float(m.group(1)), float(m.group(2)), float(m.group(4)), float(m.group(5)), m.group(3))
-            for m in re.finditer(r'\(pad\s+"?[^"\s]*"?\s+(?:smd|thru_hole)\s+\w+\s+\(at\s+(-?[\d.]+)\s+(-?[\d.]+)(?:\s+(-?[\d.]+))?\)\s+\(size\s+([\d.]+)\s+([\d.]+)\)', content)]
-    if not xs and pads:
-        for x, y, w, h, a in pads:
-            xs += [x - w / 2, x + w / 2]
-            ys += [y - h / 2, y + h / 2]
-    if not xs:
-        return False
-    x0, x1, y0, y1 = min(xs), max(xs), min(ys), max(ys)
-    lines = [f'body {(x0 + x1) / 2:.4f} {(y0 + y1) / 2:.4f} {x1 - x0:.4f} {y1 - y0:.4f} 0.05 {height}',
-             f'mark {x0 + 0.15 * (x1 - x0):.4f} {y0 + 0.15 * (y1 - y0):.4f} {min(0.3, 0.08 * (x1 - x0)):.3f} {height}']
-    for x, y, w, h, a in pads:
-        if a and abs(float(a)) % 180 == 90:
-            w, h = h, w
-        lines.append(f'pin {x:.4f} {y:.4f} {w * 0.9:.4f} {h * 0.9:.4f} 0 0.05')
-    spec = target + '.gen'
-    with open(spec, 'w') as f:
-        f.write('\n'.join(lines) + '\n')
-    subprocess.run([gen3d, spec, target, os.path.basename(target)[:-5]], stdout=subprocess.DEVNULL, check=True)
-    return os.path.exists(target)
+def keep_place(content):
+    """Offset (mm) and turn about z the footprint gives its model; a model of KiCad 4/5 placed with (at) in
+    inches or scaled for a .wrl is placed at the origin instead."""
+    model = kicad_match.model_of(content)
+    if not model:
+        return (0.0, 0.0, 0.0), 0.0
+    span = model_span(content)
+    if span and re.search(r'\(at\s', content[span[0]:span[1]]):
+        return (0.0, 0.0, 0.0), model[2][2]
+    return model[1], model[2][2]
+
+
+def set_model(content, name, place):
+    """The footprint with one 3D model: the STEP file `name`; place None keeps the footprint's own placement
+    (the project's own model), else (offset xyz, turn about z) with scale 1."""
+    span = model_span(content)
+    if place is None and span:
+        node = content[span[0]:span[1]]
+        node = re.sub(r'(\(model\s+)"?[^"\s()]+"?', lambda m: m.group(1) + json.dumps(name), node, count=1)
+        return content[:span[0]] + node + content[span[1]:]
+    (x, y, z), r = place or ((0.0, 0.0, 0.0), 0.0)
+    node = (f'(model {json.dumps(name)} (offset (xyz {x:g} {y:g} {z:g})) (scale (xyz 1 1 1)) '
+            f'(rotate (xyz 0 0 {r % 360:g})))')
+    # Remove every model the footprint has, then add the one.
+    while span:
+        content = content[:span[0]] + content[span[1]:]
+        span = model_span(content)
+    return content.rstrip().rstrip(')') + '\n  ' + node + '\n)\n'
+
+
+# Footprints of the projects matched by their pads to a standard footprint of these families only (a pad
+# pattern alone fits parts of many kinds): part of the project footprint's name (lower case) → name starts.
+FAMILIES = (
+    (('led',), ('LED_',)), (('crystal', 'xtal'), ('Crystal_SMD_',)), (('inductor', 'ind-smd'), ('L_',)),
+    (('c_tant', 'tant'), ('CP_EIA',)), (('c_radial',), ('CP_Radial', 'C_Radial')), (('c_2220',), ('C_2220',)),
+    (('soic', 'so-8'), ('SOIC-', 'SO-')), (('sot65p280', 'sot95p280', 'sot-23'), ('SOT-23', 'TSOT-23')),
+    (('tssop',), ('TSSOP', 'HTSSOP')), (('d2pak', 'to-263'), ('TO-263',)), (('picoblade', '53048'), ('Molex_PicoBlade',)),
+    (('-ph-', 'b4b-ph', 'b7b-ph'), ('JST_PH_',)), (('sm0', 'srss'), ('JST_SH_',)),
+    (('rm3.5', 'rm5.08'), ('TerminalBlock_',)), (('micro_jst',), ('JST_PH_', 'JST_ZH_')), (('rj45',), ('RJ45_',)),
+    (('usb_micro', 'usb-ux60'), ('USB_Micro-B',)), (('tssop-56-pp',), ('HTSSOP-56', 'TSSOP-56')), (('powerdi', 'pdfn', 'dfn'), ('Diodes_PowerDI', 'PDFN', 'DFN', 'TDSON')),
+)
+
+
+def hints(fp):
+    """Name starts of the standard footprints a project footprint may be matched to by its pads."""
+    n = fp.lower()
+    for keys, out in FAMILIES:
+        if any(k in n for k in keys):
+            return out
+    return ()
 
 
 def candidates(name):
@@ -262,7 +298,10 @@ def main():
         print(__doc__)
         return 2
     cli, sources, examples = sys.argv[1:4]
-    gen3d = os.environ.get('EPC_GEN3D', os.path.join(HERE, '..', 'ipm', 'gen3d'))
+    footprints = os.environ.get('KICAD_FOOTPRINTS')
+    if not footprints or not os.path.isdir(footprints):
+        print('KICAD_FOOTPRINTS: a checkout of KiCad 10 footprints (e.g. github.com/deepin-community/kicad-footprints)')
+        return 2
     cache = sys.argv[4] if len(sys.argv) > 4 else os.path.join(tempfile.gettempdir(), 'kicad-models')
     os.makedirs(cache, exist_ok=True)
     # The names of KiCad's standard models: kicad-packages3D-files.txt beside this script (git ls-tree of the
@@ -271,6 +310,8 @@ def main():
     for line in open(os.path.join(HERE, 'kicad-packages3D-files.txt')):
         line = line.strip()
         index.setdefault(os.path.splitext(os.path.basename(line))[0].lower(), line)
+    matcher = kicad_match.Index(footprints, set(index))
+    matched = {}
     repo = os.path.join(HERE, '..', '..')
     have_fp, have_sym = library_names([os.path.join(repo, 'libraries')], 'oh_')
     taken_fp, taken_sym = set(), set()
@@ -314,24 +355,27 @@ def main():
                     wrote[fp] = content
             for fp, content in wrote.items():
                 # Its 3D model: a STEP file of the project by the name the footprint gives (a .wrl's STEP
-                # twin), else KiCad's standard model by that name, by the footprint's name, or by their newer names.
+                # twin), else KiCad's standard model by that name, by the footprint's name, or by their newer
+                # names, else the model of a standard footprint with the same pads, placed like on it.
                 named = [os.path.splitext(os.path.basename(p))[0] for p in model_files(content)]
                 step = next((os.path.join(steps, n + e) for n in named + [fp] for e in ('.step', '.stp', '.STEP')
                              if os.path.exists(os.path.join(steps, n + e))), None)
+                place = None
                 if not step:
                     step = find_standard([c for n in named + [fp] for c in candidates(n)], index, cache)
-                    if step and not os.path.exists(os.path.join(steps, os.path.basename(step))):
-                        os.symlink(step, os.path.join(steps, os.path.basename(step)))
-                if not step and fp in GENERATED and gen3d and os.path.exists(gen3d):
-                    target = os.path.join(steps, re.sub(r'[^\w.+-]', '_', fp) + '_box.step')
-                    if generated_model(content, GENERATED[fp], target, gen3d):
-                        step = target
+                    if step:
+                        place = keep_place(content)
+                if not step:
+                    hit = matcher.match(content, hints(fp))
+                    if hit:
+                        step = find_standard([os.path.splitext(hit[1])[0]], index, cache)
+                        if step:
+                            place = (hit[3], hit[2])
+                            matched[fp] = hit[0]
+                if step and not os.path.exists(os.path.join(steps, os.path.basename(step))):
+                    os.symlink(step, os.path.join(steps, os.path.basename(step)))
                 if step:
-                    found = os.path.basename(step)
-                    if named:
-                        content = re.sub(r'(\(model\s+)"?[^"\s()]+"?', lambda m: m.group(1) + json.dumps(found), content, count=1)
-                    else:
-                        content = content.rstrip().rstrip(')') + f'\n  (model {json.dumps(found)} (offset (xyz 0 0 0)) (scale (xyz 1 1 1)) (rotate (xyz 0 0 0)))\n)\n'
+                    content = set_model(content, os.path.basename(step), place)
                 safe = re.sub(r'[^\w.+-]', '_', fp)
                 with open(os.path.join(mods, safe + '.kicad_mod'), 'w', encoding='utf-8') as f:
                     f.write(content)
@@ -359,6 +403,8 @@ def main():
             taken_fp |= {f['name'] for f in lib['footprints']}
             taken_sym |= {s['name'] for s in picked}
             print(f'{name}: footprints {len(lib["footprints"])} (3D {with_model}), symbols {len(picked)}')
+    for fp, std in sorted(matched.items()):
+        print(f'  {fp}: 3D model of {std}')
     return 0
 
 

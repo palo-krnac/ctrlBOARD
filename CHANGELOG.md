@@ -4,6 +4,14 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ## Nevydané
 
+### Originálne 3D modely v knižniciach oh_*
+
+- Knižnice `oh_STMBL`, `oh_OpenDrone`, `oh_VESC`, `oh_HADES` a príklady STMBL a drony už nemajú vygenerované kvádre: modely sú
+  originálne modely KiCadu 10. Puzdro projektu pod vlastným menom dostane model štandardného puzdra s rovnakými plôškami,
+  posunutý a otočený tak, ako sedí na ňom (`tools/oh/kicad_match.py`).
+- Model, ktorý starý projekt mierkoval pre .wrl (napr. 0.3937) alebo umiestňoval v palcoch (`at`), má pri štandardnom modeli
+  KiCadu mierku 1 – SOIC-8 v STMBL bol predtým 2,5× menší a kryštál obrovský.
+
 ### Projekty KiCad 5 a staršie, príklady STMBL a drony
 
 - `import-kicad` prenesie aj projekty KiCad 5 a staršie (.pro, .sch): listy schémy (súčiastky, vodiče, zbernice, uzly, nezapojené vývody, mená spojov, globálne a hierarchické návestia, poznámky, podlisty) so značkami z cache knižnice projektu (`-cache.lib`), z knižnice záchrany (`-rescue.lib`) a z vlastných knižníc, ktoré menuje `sym-lib-table`. Súčiastky na liste použitom viackrát dostanú svoje označenia z riadkov AR.
