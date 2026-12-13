@@ -4,6 +4,7 @@
 #include <cmath>
 
 #include <algorithm>
+#include <map>
 #include <string>
 
 #include "ctrlboard/core/Copper.h"
@@ -11,6 +12,7 @@
 #include "ctrlboard/io/BoardFile.h"
 #include "ctrlboard/route/Router.h"
 #include "ctrlboard/route/Walk.h"
+#include "ctrlboard/route/Shove.h"
 #include "ctrlboard/route/Tune.h"
 #include "ctrlboard/core/Length.h"
 #include "helpers.h"
@@ -913,4 +915,84 @@ TEST_CASE("The autorouter lays the tracks of an impedance class as wide as each 
         CHECK(violation.type != "short");
         CHECK(violation.type != "unconnected");
     }
+}
+
+TEST_CASE("A track drawn by hand pushes tracks of other nets aside") {
+    Board board;
+    board.setRectangularOutline(fromMm(40), fromMm(30));
+    const int a = board.addNet("A"), b = board.addNet("B"), c = board.addNet("C");
+    // B runs level along y = 10; C along y = 20 (far away), in two pieces with a corner.
+    board.tracks.push_back({b, 0, {fromMm(5), fromMm(10)}, {fromMm(35), fromMm(10)}, fromMm(0.25)});
+    board.tracks.push_back({c, 0, {fromMm(5), fromMm(20)}, {fromMm(20), fromMm(20)}, fromMm(0.25)});
+    board.tracks.push_back({c, 0, {fromMm(20), fromMm(20)}, {fromMm(35), fromMm(20)}, fromMm(0.25)});
+    // A new track of A just above B, too close for the rules: B is pushed down under it.
+    const Point from = {fromMm(12), fromMm(10.3)}, to = {fromMm(28), fromMm(10.3)};
+    REQUIRE_FALSE(route::trackIsClear(board, a, 0, from, to));
+    const route::Shove pushed = route::shoveTracks(board, a, 0, from, to);
+    REQUIRE(pushed.ok);
+    CHECK(pushed.moved == 1);
+    Board after = board;
+    after.tracks = pushed.tracks;
+    CHECK(route::trackIsClear(after, a, 0, from, to));
+    after.tracks.push_back({a, 0, from, to, after.trackWidthOf(a)});
+    // B still runs from its start to its end, one line of pieces along the eight directions, now under A.
+    std::vector<Track> bs;
+    for (const Track& t : after.tracks) {
+        if (t.net == b) bs.push_back(t);
+    }
+    REQUIRE(bs.size() >= 3);
+    for (const Track& t : bs) {
+        const Coord dx = std::abs(t.b.x - t.a.x), dy = std::abs(t.b.y - t.a.y);
+        CHECK((dx == 0 || dy == 0 || std::abs(dx - dy) < 10));
+        CHECK(std::max(t.a.y, t.b.y) <= fromMm(10.01));   // it went down, away from A
+    }
+    // One line: every corner is shared by two pieces, only the two ends are not.
+    std::map<std::pair<Coord, Coord>, int> ends;
+    for (const Track& t : bs) ++ends[{t.a.x, t.a.y}], ++ends[{t.b.x, t.b.y}];
+    int loose = 0;
+    for (const auto& [where, count] : ends) loose += count % 2;
+    CHECK(loose == 2);
+    CHECK(ends.count({fromMm(5), fromMm(10)}) == 1);
+    CHECK(ends.count({fromMm(35), fromMm(10)}) == 1);
+    // C was not touched.
+    CHECK(std::count_if(after.tracks.begin(), after.tracks.end(), [&](const Track& t) { return t.net == c; }) == 2);
+    for (const drc::Violation& violation : drc::check(after).violations) {
+        CHECK(violation.type != "clearance");
+        CHECK(violation.type != "short");
+    }
+    // A pushed track pushes on: C a little under B goes down too, the slant of C with it.
+    {
+        Board two = board;
+        two.tracks[1] = {c, 0, {fromMm(3), fromMm(9.5)}, {fromMm(18), fromMm(9.5)}, fromMm(0.25)};
+        two.tracks[2] = {c, 0, {fromMm(18), fromMm(9.5)}, {fromMm(22.5), fromMm(5)}, fromMm(0.25)};
+        two.tracks.push_back({c, 0, {fromMm(22.5), fromMm(5)}, {fromMm(37), fromMm(5)}, fromMm(0.25)});
+        REQUIRE(route::trackIsClear(two, c, 0, two.tracks[1].a, two.tracks[1].b, fromMm(0.25)));
+        const route::Shove chain = route::shoveTracks(two, a, 0, from, to);
+        REQUIRE(chain.ok);
+        CHECK(chain.moved >= 2);
+        Board pushedTwo = two;
+        pushedTwo.tracks = chain.tracks;
+        pushedTwo.tracks.push_back({a, 0, from, to, pushedTwo.trackWidthOf(a)});
+        for (const drc::Violation& violation : drc::check(pushedTwo).violations) {
+            CHECK(violation.type != "clearance");
+            CHECK(violation.type != "short");
+        }
+    }
+    // Pushed again from the other side, a track at a corner is followed through it.
+    const route::Shove corner = route::shoveTracks(board, a, 0, {fromMm(15), fromMm(19.7)}, {fromMm(25), fromMm(19.7)});
+    REQUIRE(corner.ok);
+    // What cannot be pushed stops it: a track that would be crossed, one that is locked, a via in the way.
+    CHECK_FALSE(route::shoveTracks(board, a, 0, {fromMm(20), fromMm(5)}, {fromMm(20), fromMm(15)}).ok);
+    Board locked = board;
+    locked.tracks[0].locked = true;
+    CHECK_FALSE(route::shoveTracks(locked, a, 0, from, to).ok);
+    Board withVia = board;
+    withVia.vias.push_back({b, {fromMm(20), fromMm(10.3)}, fromMm(0.6), fromMm(0.3)});
+    CHECK_FALSE(route::shoveTracks(withVia, a, 0, from, to).ok);
+    // A push into the edge of the board does not keep the rules: refused.
+    Board edge;
+    edge.setRectangularOutline(fromMm(40), fromMm(30));
+    const int ea = edge.addNet("A"), eb = edge.addNet("B");
+    edge.tracks.push_back({eb, 0, {fromMm(5), fromMm(0.5)}, {fromMm(35), fromMm(0.5)}, fromMm(0.25)});
+    CHECK_FALSE(route::shoveTracks(edge, ea, 0, {fromMm(12), fromMm(0.8)}, {fromMm(28), fromMm(0.8)}).ok);
 }

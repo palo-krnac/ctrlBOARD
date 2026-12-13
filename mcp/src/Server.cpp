@@ -42,6 +42,8 @@
 #include "ctrlboard/io/Dxf.h"
 #include "ctrlboard/io/Specctra.h"
 #include "ctrlboard/route/Router.h"
+#include "ctrlboard/route/Shove.h"
+#include "ctrlboard/route/Walk.h"
 #include "ctrlboard/step/Step.h"
 
 namespace ctrlboard::mcp {
@@ -1805,7 +1807,9 @@ struct Server::Impl {
              {"points", {{"type", "array"}, {"description", "Points [x, y] in mm, at least two"},
                          {"items", {{"type", "array"}, {"items", {{"type", "number"}}}}}}},
              {"width", num("Width in mm. Default: the width of the net; for a net whose class asks for an impedance, the width that has it on this layer.")},
-             {"locked", boolean("Lock it: it stays when the board is unrouted. Default false.")}},
+             {"locked", boolean("Lock it: it stays when the board is unrouted. Default false.")},
+             {"shove", boolean("Push tracks of other nets that are in the way aside, as KiCad's router does. Without it a track "
+                               "is laid where it is told even when it breaks the rules. Refused when they cannot be pushed.")}},
             {"net", "layer", "points"}, true, [this](const json& args) {
                 const int net = netOf(text(args, "net"));
                 const int layer = layerOf(text(args, "layer"));
@@ -1821,6 +1825,24 @@ struct Server::Impl {
                     }
                     path.push_back({fromMm(p[0].get<double>()), fromMm(p[1].get<double>())});
                 }
+                int pushed = 0;
+                if (args.value("shove", false)) {
+                    // Each piece in turn, on the board as the pieces before it left it.
+                    Board trial = board;
+                    for (std::size_t i = 1; i < path.size(); ++i) {
+                        if (route::trackIsClear(trial, net, layer, path[i - 1], path[i], width)) {
+                            trial.tracks.push_back({net, layer, path[i - 1], path[i], width});
+                            continue;
+                        }
+                        const route::Shove moved = route::shoveTracks(trial, net, layer, path[i - 1], path[i], width);
+                        if (!moved.ok) throw ToolError("The tracks in the way of the piece " + std::to_string(i) + " cannot be pushed aside");
+                        trial.tracks = moved.tracks;
+                        trial.tracks.push_back({net, layer, path[i - 1], path[i], width});
+                        pushed += moved.moved;
+                    }
+                    trial.tracks.erase(trial.tracks.end() - static_cast<std::ptrdiff_t>(path.size() - 1), trial.tracks.end());
+                    board.tracks = trial.tracks;
+                }
                 // Without a width of its own a track is as wide as the net is on the layer, and inside an area
                 // with a track width of its own as wide as that.
                 const std::size_t before = board.tracks.size();
@@ -1832,7 +1854,7 @@ struct Server::Impl {
                     }
                 }
                 for (std::size_t i = before; i < board.tracks.size(); ++i) board.tracks[i].locked = args.value("locked", false);
-                return json{{"tracks_added", board.tracks.size() - before}};
+                return json{{"tracks_added", board.tracks.size() - before}, {"tracks_pushed", pushed}};
             }});
 
         add("net_lengths", {"How long the tracks of each net are, and the differential pairs found by the names of the nets "
