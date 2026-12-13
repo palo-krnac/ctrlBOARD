@@ -38,6 +38,7 @@
 #include "ctrlboard/core/Length.h"
 #include "ctrlboard/io/Outputs.h"
 #include "ctrlboard/io/Simulation.h"
+#include "ctrlboard/io/EagleImport.h"
 #include "ctrlboard/io/Dxf.h"
 #include "ctrlboard/io/Specctra.h"
 #include "ctrlboard/route/Router.h"
@@ -764,6 +765,24 @@ struct Server::Impl {
                     throw ToolError(error.what());
                 }
                 return summary();
+            }});
+
+        add("eagle_project_import", {"Bring an EAGLE project over (EAGLE 6 and later, Fusion Electronics; XML files): its schematic "
+                                     "and its board, the .sch and the .brd of the same name. Replaces the current board. Returns what "
+                                     "came over and notes on what was left behind.",
+            {{"path", str("Path of the .sch or the .brd file")}}, {"path"}, true, [this](const json& args) {
+                io::KicadProjectReport report;
+                try {
+                    board = io::importEagleProject(text(args, "path"), &report);
+                    sheetPath.clear();
+                } catch (const std::exception& error) {
+                    throw ToolError(error.what());
+                }
+                json result = summary();
+                result["imported"] = {{"sheets", report.sheets}, {"parts", report.symbols}, {"wires", report.wires}, {"net_names", report.labels},
+                                      {"footprints", report.footprints}, {"tracks", report.tracks}, {"vias", report.vias}, {"zones", report.zones}};
+                result["notes"] = report.notes;
+                return result;
             }});
 
         add("kicad_project_import", {"Bring a whole KiCad project over (KiCad 6 and later): its schematic with all sheets and its board "
