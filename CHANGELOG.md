@@ -4,6 +4,13 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ## Nevydané
 
+### Projekty KiCad 5 a staršie, príklady STMBL a drony
+
+- `import-kicad` prenesie aj projekty KiCad 5 a staršie (.pro, .sch): listy schémy (súčiastky, vodiče, zbernice, uzly, nezapojené vývody, mená spojov, globálne a hierarchické návestia, poznámky, podlisty) so značkami z cache knižnice projektu (`-cache.lib`), z knižnice záchrany (`-rescue.lib`) a z vlastných knižníc, ktoré menuje `sym-lib-table`. Súčiastky na liste použitom viackrát dostanú svoje označenia z riadkov AR.
+- Obrys dosky sa načíta aj z kresieb na Edge.Cuts vo vnútri puzdra (niektoré dosky majú obrys ako puzdro), z Bézierových kriviek a zo starých oblúkov KiCad 5 (stred, začiatok, uhol).
+- Projekt s bodkou v mene (napr. `stmbl_5.0.kicad_pro`) sa už nájde – meno sa neskracovalo za poslednou bodkou.
+- Nové príklady: servoménič STMBL 4.0 (KiCad 5) a 5.0 (fork jstjst) v `examples/stmbl`, regulátory motorov OpenESC-20x20, OpenESC-30x30, VESC 4.12 a riadiace jednotky OpenFC-Lite, HADES v `examples/drony` – schéma aj doska, s licenciami pôvodných projektov.
+
 ### Čísla vývodov v editore knižnice
 
 - Číslo vývodu stojí tesne nad svojou čiarou a je veľké podľa nastavenia „Veľkosť čísel vývodov“ (Nastavenia → kreslenie schémy), aj pri malom priblížení. Predtým malo stálu veľkosť v bodoch obrazovky a pri hustých vývodoch vyzeralo ako číslo vývodu nad ním.

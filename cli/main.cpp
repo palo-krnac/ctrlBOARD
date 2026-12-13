@@ -38,7 +38,7 @@ void printUsage(std::ostream& out) {
         << "                            --field name=value        add a field to every part (repeatable)\n"
         << "                            --only-used-footprints    leave out footprints no symbol uses\n"
         << "                            --models <folder>         STEP files of the 3D models the footprints name; may be given more than once\n"
-        << "  ctrlboard-cli import-kicad <project.kicad_pro | .kicad_sch | .kicad_pcb> -o <board.ctrlboard>\n"
+        << "  ctrlboard-cli import-kicad <project.kicad_pro | .pro | .kicad_sch | .sch | .kicad_pcb> -o <board.ctrlboard>\n"
         << "                            Bring a whole KiCad project over: its schematic with all sheets and its board.\n"
         << "  ctrlboard-cli footprint-graphics <folder or file>... --into <library.ctrllib>\n"
         << "                            Give the footprints of a library their silkscreen, fabrication outline,\n"
