@@ -30,8 +30,10 @@ DrawingStyle ownStyle() {
     s.reference = "#0f5c63";
     s.value = "#34566e";
     s.text = "#2b3440";
-    s.label = "#0f5c63";       // the flag of a net name
+    s.label = "#0f5c63";       // the flag of a global net name
     s.labelText = "#ffffff";   // its letters
+    s.netName = "#0f5c63";     // a plain net name on its wire
+    s.hierLabel = "#7a2e8c";   // a hierarchical name, in the colour of the sheets
     s.power = "#b3261e";
     s.frame = "#5a6270";
     s.noConnect = "#1f4fa8";
@@ -80,6 +82,8 @@ DrawingStyle kicadStyle() {
     s.text = "#006464";
     s.label = "#ffffff";
     s.labelText = "#840000";
+    s.netName = "#000000";
+    s.hierLabel = "#725600";
     s.power = "#840000";
     s.frame = "#840000";
     s.noConnect = "#000084";
@@ -190,7 +194,7 @@ const std::vector<StyleSetting>& styleSettings() {
         {"paper", &S::paper}, {"frame", &S::frame}, {"wire", &S::wire}, {"junction", &S::junction}, {"bus", &S::bus},
         {"symbol", &S::symbol}, {"symbolFill", &S::symbolFill}, {"pin", &S::pin}, {"pinName", &S::pinName}, {"pinNumber", &S::pinNumber},
         {"reference", &S::reference}, {"value", &S::value}, {"power", &S::power}, {"label", &S::label}, {"labelText", &S::labelText},
-        {"noConnect", &S::noConnect}, {"sheet", &S::sheet}, {"text", &S::text}, {"notes", &S::notes},
+        {"netName", &S::netName}, {"hierLabel", &S::hierLabel}, {"noConnect", &S::noConnect}, {"sheet", &S::sheet}, {"text", &S::text}, {"notes", &S::notes},
         {"wireWidth", nullptr, &S::wireWidth}, {"busWidth", nullptr, &S::busWidth}, {"symbolWidth", nullptr, &S::symbolWidth},
         {"referenceSize", nullptr, &S::referenceSize}, {"valueSize", nullptr, &S::valueSize}, {"pinNameSize", nullptr, &S::pinNameSize},
         {"pinNumberSize", nullptr, &S::pinNumberSize}, {"labelSize", nullptr, &S::labelSize},

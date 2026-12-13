@@ -2096,9 +2096,10 @@ private slots:
         view.refresh();
         QCOMPARE(schematic.wires.size(), std::size_t{1});
 
-        // A net name is taken by its flag, not only by its tip.
+        // A net name is taken by its letters, not only by its place: a plain one is written just above its wire.
         const Point label = schematic.labels[0].at;
-        const QPoint flag = at({label.x + fromMm(2), label.y});
+        const int runs = labelDirection(schematic, schematic.labels[0]);
+        const QPoint flag = at({label.x + (runs == 180 ? -fromMm(1) : fromMm(1)), label.y + fromMm(1)});
         QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, flag);
         QCOMPARE(view.selection().kind, SchematicView::Selection::Kind::Label);
         drag(flag, flag + (at({label.x + kSchematicGrid, label.y}) - at(label)));
@@ -2370,6 +2371,29 @@ private slots:
         QCOMPARE(asked.count(), 1);
         view.addLabel(from, "MID");
         QCOMPARE(joined("R1.2", "R2.1"), QString("MID"));
+        // The global and the hierarchical name tools ask the same way.
+        for (SchematicView::Tool kind : {SchematicView::Tool::GlobalLabel, SchematicView::Tool::HierLabel}) {
+            view.setTool(kind);
+            QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at(from));
+        }
+        QCOMPARE(asked.count(), 3);
+        // R turns a selected name a quarter to the left, X turns it round; undo brings it back.
+        {
+            view.setTool(SchematicView::Tool::Select);
+            const int index = static_cast<int>(schematic.labels.size()) - 1;
+            const int before = labelDirection(schematic, schematic.labels.back());
+            view.select({SchematicView::Selection::Kind::Label, index});
+            view.rotateSelected();
+            QCOMPARE(schematic.labels.back().rotation, (before + 90) % 360);
+            session.undo();
+            view.refresh();
+            QCOMPARE(schematic.labels.back().rotation, -1);
+            view.select({SchematicView::Selection::Kind::Label, index});
+            view.mirrorSelected();
+            QCOMPARE(schematic.labels.back().rotation, before == 0 ? 180 : before == 180 ? 0 : before);
+            session.undo();
+            view.refresh();
+        }
 
         // A part is dragged and its wire comes along.
         view.setTool(SchematicView::Tool::Select);
@@ -2973,6 +2997,22 @@ private slots:
         fill([](QDialog* dialog) { dialog->findChild<QComboBox*>(QStringLiteral("net"))->setCurrentText(QStringLiteral("NEW")); });
         QVERIFY(properties::editLabel(nullptr, session, schematic, 0, {QStringLiteral("OLD")}));
         QCOMPARE(QString::fromStdString(schematic.labels[0].net), QStringLiteral("NEW"));
+        // The kind, the shape and the way it runs are chosen in the same window.
+        fill([](QDialog* dialog) {
+            auto* kind = dialog->findChild<QComboBox*>(QStringLiteral("kind"));
+            auto* shape = dialog->findChild<QComboBox*>(QStringLiteral("shape"));
+            QVERIFY(!shape->isEnabled());   // a plain name has no shape
+            kind->setCurrentIndex(kind->findData(2));
+            QVERIFY(shape->isEnabled());
+            shape->setCurrentIndex(shape->findData(static_cast<int>(LabelShape::Output)));
+            auto* direction = dialog->findChild<QComboBox*>(QStringLiteral("direction"));
+            direction->setCurrentIndex(direction->findData(90));
+        });
+        QVERIFY(properties::editLabel(nullptr, session, schematic, 0, {QStringLiteral("OLD")}));
+        QVERIFY(schematic.labels[0].hierarchical);
+        QVERIFY(!schematic.labels[0].global);
+        QCOMPARE(schematic.labels[0].shape, LabelShape::Output);
+        QCOMPARE(schematic.labels[0].rotation, 90);
 
         fill([](QDialog* dialog) {
             dialog->findChild<QLineEdit*>(QStringLiteral("text"))->setText(QStringLiteral("changed"));

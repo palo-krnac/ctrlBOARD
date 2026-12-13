@@ -77,6 +77,8 @@
     <file alias="sch-wire.svg">icons/sch-wire.svg</file>
     <file alias="sch-bus.svg">icons/sch-bus.svg</file>
     <file alias="sch-label.svg">icons/sch-label.svg</file>
+    <file alias="sch-global.svg">icons/sch-global.svg</file>
+    <file alias="sch-hier.svg">icons/sch-hier.svg</file>
     <file alias="sch-text.svg">icons/sch-text.svg</file>
     <file alias="sch-frame.svg">icons/sch-frame.svg</file>
     <file alias="sch-sheet.svg">icons/sch-sheet.svg</file>
