@@ -301,7 +301,7 @@
  "Import KiCad Netlist...": "Імпорт списку кіл KiCad...",
  "Import KiCad Project...": "Імпорт проєкту KiCad...",
  "Import KiCad Project": "Імпорт проєкту KiCad",
- "KiCad projects (*.kicad_pro *.kicad_sch *.kicad_pcb)": "Проєкти KiCad (*.kicad_pro *.kicad_sch *.kicad_pcb)",
+ "KiCad projects (*.kicad_pro *.kicad_sch *.kicad_pcb *.pro *.sch)": "Проєкти KiCad (*.kicad_pro *.kicad_sch *.kicad_pcb *.pro *.sch)",
  "Fabrication Files...": "Виробничі файли...",
  "Gerber Viewer...": "Переглядач Gerber...",
  "Export PDF...": "Експорт PDF...",
