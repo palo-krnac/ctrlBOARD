@@ -4,6 +4,13 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ## Nevydané
 
+### Ťahanie položenej cesty myšou (drag)
+
+- Vybraná cesta sa dá chytiť myšou a posunúť do boku (ako drag v KiCade). Ide po mriežke a ráta sa len posun naprieč cestou.
+- Susedné cesty sa posúvajú po svojej línii, takže ostanú v pôvodnom smere. Kde cesta končí na plôške, prekove alebo odbočke, pripojí ju kúsok pod 45°.
+- Ak je zapnuté Nástroje → Odtláčať iné cesty, ťahaná cesta odtlačí cesty a prekovy iných sietí. Tam, kde by porušila pravidlá, sa cesta zastaví na poslednom dovolenom mieste. Zamknutá cesta sa nehýbe.
+- Celé ťahanie sa vracia jedným krokom späť. MCP `track_drag` (cesta sa určí bodom na nej, `dx`/`dy` v mm).
+
 ### Autorouter vedie diferenciálne páry ako páry
 
 - Autorouter najprv vedie diferenciálne páry, ktoré ešte nemajú nič položené: každý ako pár vedľa seba s medzerou z pravidiel, s vyrovnanými dĺžkami. Až potom ostatné siete.

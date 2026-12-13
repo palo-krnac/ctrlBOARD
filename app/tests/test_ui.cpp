@@ -3605,6 +3605,44 @@ private slots:
         QVERIFY(window.session().board.vias.empty());
     }
 
+    void aLaidTrackIsDraggedAcrossItselfWithTheMouse() {
+        MainWindow window;
+        Board board;
+        board.setRectangularOutline(fromMm(40), fromMm(30));
+        const int a = board.addNet("A");
+        for (const auto& [name, x] : std::vector<std::pair<std::string, double>>{{"TP1", 5}, {"TP2", 30}}) {
+            Footprint point;
+            point.reference = name;
+            point.position = {fromMm(x), fromMm(10)};
+            Pad pad;
+            pad.name = "1";
+            pad.width = pad.height = fromMm(0.6);
+            pad.net = a;
+            point.pads.push_back(pad);
+            board.footprints.push_back(point);
+        }
+        board.tracks.push_back({a, 0, {fromMm(5), fromMm(10)}, {fromMm(30), fromMm(10)}, fromMm(0.25)});
+        window.session().board = board;
+        window.session().notify();
+        window.resize(1300, 850);
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        BoardView& view = *window.boardView();
+        view.fit();
+        QTest::mousePress(&view, Qt::LeftButton, {}, at(view, 17, 10));
+        QTest::mouseMove(&view, at(view, 17, 11));
+        QTest::mouseMove(&view, at(view, 17, 13));
+        QTest::mouseRelease(&view, Qt::LeftButton, {}, at(view, 17, 13));
+        const Board& after = window.session().board;
+        // Up by 3 mm, with a bend at each pad; still one net with nothing open.
+        QCOMPARE(after.tracks.size(), std::size_t{3});
+        QCOMPARE(after.tracks.back().a.y, fromMm(13));
+        QCOMPARE(after.tracks.back().b.y, fromMm(13));
+        QVERIFY(findAirwires(after).empty());
+        QVERIFY(window.session().undo());
+        QCOMPARE(window.session().board.tracks.size(), std::size_t{1});
+    }
+
     void aTrackDrawnByHandPushesOtherTracksAside() {
         ctrlboard::mcp::Session session;
         session.board = sample();

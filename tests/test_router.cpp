@@ -1265,3 +1265,46 @@ TEST_CASE("The autorouter routes a differential pair as a pair before the other 
     single.pairs = false;
     REQUIRE(route::autoroute(plain, single).pairs == 0);
 }
+
+TEST_CASE("A laid track is dragged across itself: its neighbours slide along, a bend joins a pad, others are pushed") {
+    Board board;
+    board.setRectangularOutline(fromMm(40), fromMm(30));
+    const int a = board.addNet("A"), b = board.addNet("B");
+    board.footprints.push_back(test::testPoint("TP1", 5, 10));
+    board.footprints.back().pads[0].net = a;
+    board.footprints.push_back(test::testPoint("TP2", 25, 15));
+    board.footprints.back().pads[0].net = a;
+    board.tracks.push_back({a, 0, {fromMm(5), fromMm(10)}, {fromMm(10), fromMm(10)}, fromMm(0.25)});
+    board.tracks.push_back({a, 0, {fromMm(10), fromMm(10)}, {fromMm(20), fromMm(10)}, fromMm(0.25)});
+    board.tracks.push_back({a, 0, {fromMm(20), fromMm(10)}, {fromMm(25), fromMm(15)}, fromMm(0.25)});
+    // Up by 2 mm; only the part across the track counts.
+    route::Drag drag = route::dragTrack(board, 1, {fromMm(0.7), fromMm(2)});
+    REQUIRE(drag.ok);
+    Board after = board;
+    after.tracks = drag.tracks;
+    const Track& moved = after.tracks.back();
+    CHECK(moved.a == Point{fromMm(12), fromMm(12)});   // a bend from the old corner, straight on was the track before
+    CHECK(moved.b == Point{fromMm(22), fromMm(12)});   // the slanted track slid along its line
+    CHECK(after.tracks.size() == 4);
+    CHECK(std::any_of(after.tracks.begin(), after.tracks.end(), [&](const Track& t) { return t.a == Point{fromMm(10), fromMm(10)} && t.b == moved.a; }));
+    CHECK(std::any_of(after.tracks.begin(), after.tracks.end(), [&](const Track& t) { return t.a == moved.b && t.b == Point{fromMm(25), fromMm(15)}; }));
+    CHECK(findAirwires(after).empty());
+    // B lies where the track goes: pushed aside, or the drag is refused without pushing.
+    board.tracks.push_back({b, 0, {fromMm(3), fromMm(12.3)}, {fromMm(16), fromMm(12.3)}, fromMm(0.25)});
+    board.tracks.push_back({b, 0, {fromMm(16), fromMm(12.3)}, {fromMm(16), fromMm(25)}, fromMm(0.25)});
+    CHECK_FALSE(route::dragTrack(board, 1, {0, fromMm(2)}, false).ok);
+    drag = route::dragTrack(board, 1, {0, fromMm(2)});
+    REQUIRE(drag.ok);
+    CHECK(drag.moved >= 1);
+    after.tracks = drag.tracks;
+    after.vias = drag.vias;
+    for (const drc::Violation& violation : drc::check(after).violations) {
+        INFO(violation.message);
+        CHECK(violation.type != "clearance");
+        CHECK(violation.type != "short");
+        CHECK(violation.type != "unconnected");
+    }
+    // A locked track stays.
+    board.tracks[1].locked = true;
+    CHECK_FALSE(route::dragTrack(board, 1, {0, fromMm(2)}).ok);
+}

@@ -20,6 +20,19 @@ struct Shove {
     std::vector<core::Via> vias;       // all vias of the board after the push
     int viasMoved = 0;
 };
+// Dragging a track that is laid already, as KiCad's drag does: the piece moves across itself by `by` (only
+// the part of it across the piece counts), the pieces it meets slide along their own lines so they keep
+// their directions, and where it ends on a pad, a via or a branch a 45 degree piece joins it to the old
+// end. With `shove` the tracks and vias of other nets in the way are pushed aside; without it the drag
+// is refused when the new place breaks the rules. A locked track does not move.
+struct Drag {
+    bool ok = false;
+    std::vector<core::Track> tracks;   // all tracks of the board after the drag; the dragged one is the last
+    std::vector<core::Via> vias;       // all vias after it
+    int moved = 0;                     // tracks and vias of other nets pushed aside
+};
+Drag dragTrack(const core::Board& board, int track, core::Point by, bool shove = true);
+
 // `width` 0: the width of the net on that layer.
 Shove shoveTracks(const core::Board& board, int net, int layer, core::Point a, core::Point b, core::Coord width = 0);
 

@@ -1173,5 +1173,6 @@
  "the pad under the body was left alone": "контакт під корпусом залишено без змін",
  "the part has too few pads to fan out": "у деталі замало контактів для виведення",
  "%1 differential pairs as pairs.": "%1 диференційних пар як пари.",
- "Pair %1 is not routed as a pair: %2": "Пару %1 не протрасовано як пару: %2"
+ "Pair %1 is not routed as a pair: %2": "Пару %1 не протрасовано як пару: %2",
+ "The track cannot go there: it would break the rules, or what is in the way cannot be pushed.": "Доріжка не може туди піти: вона порушила б правила, або те, що заважає, не можна відсунути."
 }
