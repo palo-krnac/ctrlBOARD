@@ -26,4 +26,20 @@ std::map<std::string, std::string> readCompoundFile(const std::string& bytes);
 void importAltiumBoard(const std::string& bytes, core::Board& board, KicadProjectReport* report = nullptr);
 core::Schematic importAltiumSchematic(const std::string& bytes, KicadProjectReport* report = nullptr);
 
+// Reads an Altium library: the footprints of a .PcbLib or the symbols of a .SchLib (both OLE compound
+// files). Footprints: the copper pads (round, rectangular, octagonal; through-hole and surface-mount),
+// lines and arcs of the overlay as silkscreen, a courtyard around the pads and the silkscreen, and the
+// openings of the mask and the stencil the maker draws as pads or regions of their own (solder-mask-
+// defined pads) as drawings on the mask and paste layers, beside the margins the pads have by hand.
+// Mechanical layers and 3D bodies are left out.
+// Symbols: pins, lines, rectangles, polylines, polygons, circles and arcs, the description and the
+// parameters as fields, the footprint the part names; a part of several parts becomes a symbol of
+// several units. What is left out is said in report->notes. Throws std::runtime_error when the bytes
+// are no Altium library.
+struct AltiumLibrary {
+    std::vector<core::Footprint> footprints;
+    std::vector<core::SymbolDef> symbols;
+};
+AltiumLibrary importAltiumLibrary(const std::string& bytes, KicadProjectReport* report = nullptr);
+
 }  // namespace ctrlboard::io
