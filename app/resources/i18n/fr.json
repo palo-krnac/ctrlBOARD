@@ -1171,5 +1171,7 @@
  "some balls got no via: a via of the rules does not fit between four balls, or they were joined already": "certaines billes n'ont pas reçu de via : un via des règles ne tient pas entre quatre billes, ou elles étaient déjà reliées",
  "some pads got no via: no room beyond the pad, or they were joined already": "certaines pastilles n'ont pas reçu de via : pas de place au-delà de la pastille, ou elles étaient déjà reliées",
  "the pad under the body was left alone": "la pastille sous le boîtier est restée telle quelle",
- "the part has too few pads to fan out": "le composant a trop peu de pastilles pour l'éventailler"
+ "the part has too few pads to fan out": "le composant a trop peu de pastilles pour l'éventailler",
+ "%1 differential pairs as pairs.": "%1 paires différentielles en paires.",
+ "Pair %1 is not routed as a pair: %2": "La paire %1 n'est pas routée en paire : %2"
 }

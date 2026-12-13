@@ -1171,5 +1171,7 @@
  "some balls got no via: a via of the rules does not fit between four balls, or they were joined already": "alcune sfere non hanno ricevuto un via: un via delle regole non entra tra quattro sfere, o erano già collegate",
  "some pads got no via: no room beyond the pad, or they were joined already": "alcuni pad non hanno ricevuto un via: non c'è spazio oltre il pad, o erano già collegati",
  "the pad under the body was left alone": "il pad sotto il corpo è rimasto com'era",
- "the part has too few pads to fan out": "il componente ha troppo pochi pad per il fanout"
+ "the part has too few pads to fan out": "il componente ha troppo pochi pad per il fanout",
+ "%1 differential pairs as pairs.": "%1 coppie differenziali come coppie.",
+ "Pair %1 is not routed as a pair: %2": "La coppia %1 non è instradata come coppia: %2"
 }

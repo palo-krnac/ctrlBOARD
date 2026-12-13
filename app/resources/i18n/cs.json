@@ -1171,5 +1171,7 @@
  "some balls got no via: a via of the rules does not fit between four balls, or they were joined already": "některé kuličky nedostaly prokovení: prokovení z pravidel se nevejde mezi čtyři kuličky, nebo už byly připojené",
  "some pads got no via: no room beyond the pad, or they were joined already": "některé plošky nedostaly prokovení: za ploškou není místo, nebo už byly připojené",
  "the pad under the body was left alone": "ploška pod tělem zůstala beze změny",
- "the part has too few pads to fan out": "součástka má k vyvedení příliš málo plošek"
+ "the part has too few pads to fan out": "součástka má k vyvedení příliš málo plošek",
+ "%1 differential pairs as pairs.": "%1 diferenciálních párů jako páry.",
+ "Pair %1 is not routed as a pair: %2": "Pár %1 není veden jako pár: %2"
 }
