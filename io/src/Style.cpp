@@ -44,7 +44,7 @@ DrawingStyle ownStyle() {
     s.busWidth = 0.75;
     s.symbolWidth = 0.254;
     s.referenceSize = 1.6;
-    s.valueSize = 1.4;
+    s.valueSize = 1.6;
     s.pinNameSize = 1.2;
     s.pinNumberSize = 1.0;
     s.labelSize = 1.4;
