@@ -224,6 +224,11 @@ def symbol(part):
     left = sorted(control + inner_nc)
     # As in the datasheet: one row per pin number, a missing number leaves its row empty.
     row_of = {k: k - left[0] for k in left}
+    # Low side first (DIP-27, SPM27): the maker draws the numbers upwards, the high side at the top.
+    first_inl = min((k for k, r in roles.items() if r.startswith('INL:')), default=None)
+    first_inh = min((k for k, r in roles.items() if r.startswith('INH:')), default=None)
+    if first_inl is not None and first_inh is not None and first_inl < first_inh:
+        row_of = {k: left[-1] - k for k in left}
     def row(role, n=0):
         return row_of[sorted(by_role[role])[n]]
     phases = ['U', 'V', 'W']
@@ -239,12 +244,14 @@ def symbol(part):
         groups = {ph: [row_of[k] for k, r in roles.items() if k in row_of and r.split(':')[0] in hv_kinds + ('VCCH',) and r.endswith(':' + ph)]
                   for ph in phases}
         starts = {ph: min(groups[ph]) for ph in phases}
-        ends = {'U': starts['V'] - 1, 'V': starts['W'] - 1, 'W': through_com(max(groups['W']))}
+        phases = sorted(phases, key=lambda ph: starts[ph])   # top to bottom as the pins come
+        ends = {ph: starts[phases[i + 1]] - 1 for i, ph in enumerate(phases[:-1])}
+        ends[phases[-1]] = through_com(max(groups[phases[-1]]))
         hv_boxes = [(starts[ph], ends[ph]) for ph in phases]
         ins = {ph: row(f'INH:{ph}') for ph in phases}
         ho = ins
-        vs = {ph: ins[ph] + 1 for ph in phases}
-        hv_first, hv_last = starts['U'], ends['W']
+        vs = {ph: ins[ph] + 1 if ins[ph] + 1 <= ends[ph] or ins[ph] == starts[ph] else ins[ph] - 1 for ph in phases}
+        hv_first, hv_last = starts[phases[0]], ends[phases[-1]]
     else:
         hv_rows = [row_of[k] for k, r in roles.items() if k in row_of and (r.split(':')[0] in hv_kinds or r == 'VCCH')]
         hv_first = min(hv_rows)
@@ -255,13 +262,14 @@ def symbol(part):
     lv_start = hv_last + 1
     lv_end = max(row_of.values())
     above = [r for r in row_of.values() if r < hv_first]      # control pins before the high side (DIPIPM+)
-    out_first = max(vs['W'] + 1, ho['W'] + 2)                 # below the last high-side switch
+    last = phases[-1]
+    out_first = max(vs[last] + 1, ho[last] + 2)                 # below the last high-side switch
     first_low = max(lv_start + 1, out_first + 4)
     low = {ph: first_low + 2 * i for i, ph in enumerate(phases)}
     out_row = {ph: out_first + i for i, ph in enumerate(phases)}
-    n_row = {ph: low['W'] + 2 + i for i, ph in enumerate(phases)}
-    lv_end = max(lv_end, low['W'] + 1)
-    bottom_row = max(n_row['W'], lv_end)
+    n_row = {ph: low[last] + 2 + i for i, ph in enumerate(phases)}
+    lv_end = max(lv_end, low[last] + 1)
+    bottom_row = max(n_row[last], lv_end)
     outer_nc = len(by_role.get('NC', [])) - len(inner_nc)
     Y0 = round(((bottom_row + 1) * G) / 2 / G) * G
     y = lambda r: Y0 - r * G
@@ -269,7 +277,7 @@ def symbol(part):
     L = -38.1
     names_end = L + 10.16
     bx0, bx1 = L + 20.32, L + 33.02
-    col = {'U': bx1 + 10.16, 'V': bx1 + 20.32, 'W': bx1 + 30.48}
+    col = {ph: bx1 + 10.16 * (i + 1) for i, ph in enumerate(phases)}
     R = bx1 + 45.72
     T, B = y(-2 - outer_nc if outer_nc else -2), y(bottom_row + 1)
     g = []
@@ -384,7 +392,7 @@ def symbol(part):
         dot(c, y(vs[ph]))
         dot(c, y(out_row[ph]))
         dot(c, y(-1))
-    line((col['U'], y(-1)), (R - 6.35, y(-1)))
+    line((col[phases[0]], y(-1)), (R - 6.35, y(-1)))
 
     pins = []
     for k in left:
@@ -716,6 +724,133 @@ for a in (35, 50, 75, 100):
     MEL_PARTS.append(mitsubishi(f'PSS{a}NE1CT', 'Mitsubishi_LargeDIPIPMPlus', 1200, a, 'Large DIPIPM+', 'dipipmplus', CI))
 PARTS.extend(MEL_PARTS)
 
+# ---- Silan (Hangzhou Silan Microelectronics) -----------------------------------------------------
+# Pin names as in Silan's datasheets ("brief datasheets", sections 管脚排列图 and 封装外形图). Silan's
+# packages follow known ones: DIP-29A is Mitsubishi's Mini DIPIPM TYPE-B, SDIP-26 is SLIMDIP; for the
+# others the footprint is drawn from Silan's outline drawing and a simple model is generated from it
+# (tools/ipm/gen3d.cpp).
+ROLE_NAMES.update({
+    'VBU': 'VB:U', 'VBV': 'VB:V', 'VBW': 'VB:W', 'VSU': 'VS:U', 'VSV': 'VS:V', 'VSW': 'VS:W',
+    'INUH': 'INH:U', 'INVH': 'INH:V', 'INWH': 'INH:W', 'INUL': 'INL:U', 'INVL': 'INL:V', 'INWL': 'INL:W',
+    'COM1': 'COM', 'COM2': 'COM',
+})
+
+def silan(table):
+    out = {}
+    for k, name in table.items():
+        role = ROLE_NAMES.get(name, '')
+        side = 'R' if role.startswith(RIGHT_ROLES) or name == 'NC' else 'L'
+        kind = ('no_connect' if name == 'NC' else 'power_out' if role.startswith('OUT:') else
+                'power_in' if role in ('P', 'VCCH', 'VCCL', 'COM') or role.startswith('VCCH:') else
+                'input' if role.startswith(('INH:', 'INL:')) or name in ('CSC',) else
+                'open_collector' if name.startswith('VFO') else 'output' if name == 'VOT' else 'passive')
+        out[k] = (name, kind, side)
+    return out
+
+SILAN_DIP24 = {**numbered('VBU VBV VBW INUH INVH INWH VCCH COM1 INUL INVL INWL VCCL VFO CSC COM2 VOT', first=2),
+               **numbered('NW NV NU W V U P NC', first=18)}
+SILAN_SDIP26 = numbered('VSU VBU VSV VBV VSW VBW INUH INVH INWH VCCH COM1 INUL INVL INWL VCCL VFO CSC COM2 VOT '
+                        'NW NV NU W V U P', first=2)
+def silan_dip27(pin7):
+    return numbered(f'VCCL COM INUL INVL INWL VFO {pin7} CSC INUH VCCH VBU VSU INVH VCCH VBV VSV INWH VCCH VBW VSW '
+                    'NU NV NW U V W P')
+SILAN_DIP29 = numbered('VSU VBU VCCH INUH VSV VBV VCCH INVH VSW VBW VCCH INWH VOT INUL INVL INWL VFO CFO CSC COM VCCL '
+                       'NW NV NU W V U P NC')
+FUNCTIONS.update({
+    'Silan_DIP-24HL': silan(SILAN_DIP24), 'Silan_SDIP-26': silan(SILAN_SDIP26), 'Silan_DIP-29A': silan(SILAN_DIP29),
+    'Silan_DIP-27H_VTS': silan(silan_dip27('VTS')), 'Silan_DIP-27H_CFOD': silan(silan_dip27('CFOD')),
+    'Silan_DIP-27H_VTH': silan(silan_dip27('VTH')),
+})
+FOOTPRINT_OF.update({'Silan_DIP-27H_VTS': 'Silan_DIP-27H', 'Silan_DIP-27H_CFOD': 'Silan_DIP-27H', 'Silan_DIP-27H_VTH': 'Silan_DIP-27H'})
+
+def silan_dip24_pins():
+    """DIP-24HL (38 x 24 mm, the body of Mitsubishi's Super Mini DIPIPM) from Silan's outline drawing:
+    control pins on a 1.778 mm grid of 21 places, 35.56 mm wide, pin 1 (two short cut leads, not led out)
+    at the right; pins 2-4 every second place, 5-17 in a row up to the left end. Power pins 18-25 on a
+    2.54 mm grid from the left. Rows 28.8 mm apart."""
+    pins = {}
+    for k, slot in zip(range(2, 18), [3, 5, 7] + list(range(8, 21))):
+        pins[k] = (round(17.78 - 1.778 * slot, 3), -14.4, 1.0, (1.4, 2.0))
+    for k, slot in zip(range(18, 26), [0, 1, 2, 4, 6, 8, 10, 14]):
+        pins[k] = (round(-17.78 + 2.54 * slot, 3), 14.4, 1.0, (2.0, 2.4))
+    return pins
+
+def silan_dip27_pins():
+    """DIP-27H (44 x 26.8 mm, like onsemi's SPM27) from Silan's outline drawing: control pins 20 (left) to 1
+    (right) at pitches B 2.05, C 2.531, A 1.778 (BCACBCACBCA, a free place, then A), measured from the
+    package centre (-19.694 ... +20.447); power pins P W V U every 7.62 mm from the left, NW NV NU every
+    4.0 mm at the right (-19.24 ... +19.24). Rows 27.9 mm apart."""
+    A, B, C = 1.778, 2.05, 2.531
+    steps = [B, C, A, C, B, C, A, C, B, C, A, 2 * A, A, A, A, A, A, A]   # from pin 20 to pin 2... and 1
+    x = -19.694
+    pins = {20: (x, -13.95, 1.0, (1.3, 2.0))}
+    for k, step in zip(range(19, 0, -1), steps + [A]):
+        x += step
+        pins[k] = (round(x, 3), -13.95, 1.0, (1.3 if k >= 9 and step < 1.9 else 1.4, 2.0))
+    for k, x in zip(range(21, 28), [19.24, 15.24, 11.24, 3.62, -4.0, -11.62, -19.24]):
+        pins[k] = (x, 13.95, 1.2, (2.4, 3.0))
+    return pins
+
+def silan_dip29_pins():
+    """DIP-29A: Mitsubishi's Mini DIPIPM TYPE-B, numbered 1-29 without gaps."""
+    b = mini_b_pins()
+    order = sorted(k for k in b if k < 30) + sorted(k for k in b if k > 30)
+    return {n: b[k] for n, k in enumerate(order, 1)}
+
+def silan_sdip26_pins():
+    return p641_pins()
+
+def gen_model(pkg, pins, body, height, lead, tip=3.5, mark=None):
+    """A simple model: body (w, h) of `height`, its bottom `lead - tip` above the board, and every pin a
+    0.5 mm lead from the body down to `tip` below the board top, with a stub from the body edge."""
+    w, h = body
+    z0 = lead - tip
+    lines = [f'body 0 0 {w} {h} {z0} {z0 + height}']
+    for k, (x, y, drill, pad) in sorted(pins.items()):
+        lw = 0.5 if (drill if not isinstance(drill, tuple) else drill[0]) <= 1.0 else 0.8
+        mid = z0 + height / 2
+        lines.append(f'pin {x} {y} {lw} 0.4 {-tip} {mid + 0.2}')
+        edge = h / 2 * (1 if y > 0 else -1)
+        lines.append(f'pin {x} {(y + edge) / 2} {lw} {abs(y - edge) + 0.4} {mid - 0.2} {mid + 0.2}')
+    if mark:
+        lines.append(f'mark {mark[0]} {mark[1]} 0.6 {z0 + height}')
+    return '\n'.join(lines) + '\n'
+
+PACKAGES.update({
+    'Silan_DIP-24HL': dict(pins=silan_dip24_pins(), body=(38.0, 24.0), holes=[(-19.0, 0.0, 3.2), (19.0, 0.0, 3.2)],
+                           step='Silan_DIP-24HL.stp', centre=(0.0, 0.0), shoulder=0.0, pins_down=True,
+                           gen=dict(height=3.5, lead=14.0, tip=5.5, mark=(16.0, -10.0)),
+                           doc='Silan DIP-24HL (Silan outline drawing; generated model)'),
+    'Silan_DIP-27H': dict(pins=silan_dip27_pins(), body=(44.0, 26.8), holes=[(-20.35, 0.0, 3.3), (20.35, 0.0, 3.3)],
+                          step='Silan_DIP-27H.stp', centre=(0.0, 0.0), shoulder=0.0, pins_down=True,
+                          gen=dict(height=5.5, lead=7.9, tip=3.5, mark=(18.0, -10.0)),
+                          doc='Silan DIP-27H (Silan outline drawing, like onsemi SPM27; generated model)'),
+    'Silan_DIP-29A': dict(pins=silan_dip29_pins(), body=(52.5, 31.0), holes=[],
+                          step='PSS20S71F6.stp', centre=(0.0, 0.0), shoulder=-1.35, pins_down=True,
+                          doc='Silan DIP-29A (the package of Mitsubishi Mini DIPIPM TYPE-B; its model)'),
+    'Silan_SDIP-26': dict(pins=silan_sdip26_pins(), body=(32.8, 18.8), holes=[],
+                          step='SLIMDIP-NORMAL.stp', centre=(0.0, 1.78), shoulder=5.3,
+                          doc='Silan SDIP-26A/C/D (the package of SLIMDIP; its model)'),
+})
+
+SILAN_PAGE = 'https://www.silan.com.cn/index.php/product/details/{}.html'
+def silan_part(name, package, volts, amps, page, datasheet, what='IPM 3-phase inverter', switch='igbt'):
+    return dict(name=name, package=package, maker='Silan', volts=volts, amps=amps, switch=switch,
+                description=f'{what} {volts} V {amps} A, Silan {package.split("_")[1]}',
+                datasheet=datasheet, page=SILAN_PAGE.format(page))
+
+def silan_parts():
+    """From tools/ipm/silan_parts.tsv: name, package, volts, amps, Silan page id, datasheet URL."""
+    parts = []
+    with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'silan_parts.tsv')) as f:
+        for line in f:
+            if line.strip() and not line.startswith('#'):
+                name, package, volts, amps, page, url, *rest = line.rstrip('\n').split('\t')
+                parts.append(silan_part(name, package, int(volts), int(amps), page, url,
+                                        switch='mosfet' if rest and rest[0] == 'mosfet' else 'igbt'))
+    return parts
+PARTS.extend(silan_parts())
+
 def main():
     if len(sys.argv) < 3:
         print(__doc__)
@@ -729,10 +864,18 @@ def main():
         # the model, and only a build with --private (for one's own use) puts it in.
         shared = os.path.join(work, 'models')
         os.makedirs(shared)
+        gen3d = os.environ.get('IPM_GEN3D', os.path.join(os.path.dirname(os.path.abspath(__file__)), 'gen3d'))
+        for name, pkg in PACKAGES.items():
+            if 'gen' in pkg and os.path.exists(gen3d):
+                spec = os.path.join(work, name + '.g')
+                with open(spec, 'w') as f:
+                    f.write(gen_model(name, pkg['pins'], pkg['body'], **pkg['gen']))
+                subprocess.run([gen3d, spec, os.path.join(models, pkg['step']), name], stdout=subprocess.DEVNULL, check=True)
         for pkg in PACKAGES.values():
             source = os.path.join(models, pkg['step'])
-            if os.path.exists(source) and (own or pkg.get('model_shared', True)):
-                os.symlink(os.path.abspath(source), os.path.join(shared, pkg['step']))
+            target = os.path.join(shared, pkg['step'])
+            if os.path.exists(source) and not os.path.exists(target) and (own or pkg.get('model_shared', True)):
+                os.symlink(os.path.abspath(source), target)
         pretty = os.path.join(work, 'IPM.pretty')
         os.makedirs(pretty)
         for name, pkg in PACKAGES.items():
