@@ -5210,6 +5210,15 @@ private slots:
         QVERIFY(dialog->findChild<QLabel*>("viaResult")->text().contains("1.90"));
         dialog->findChild<QDoubleSpinBox*>("viaCurrent")->setValue(5);
         QVERIFY(dialog->findChild<QLabel*>("viaResult")->text().contains(": 3 "));
+        // A transistor at 48 V, 10 A, 500 kHz with the values of EPC2045: 0.168 W turning on, a junction that settles.
+        auto* losses = dialog->findChild<QLabel*>("lossResult");
+        QVERIFY(losses);
+        QVERIFY(losses->text().contains("0.168"));
+        QVERIFY(losses->text().contains("°C"));
+        dialog->findChild<QDoubleSpinBox*>("loss:current")->setValue(20);
+        QVERIFY(!losses->text().contains("0.168"));
+        dialog->findChild<QLineEdit*>("loss:QGD")->clear();
+        QVERIFY(losses->text().contains("QGD"));  // named as missing
         dialog->close();
     }
 
