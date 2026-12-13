@@ -69,10 +69,11 @@ class Index:
             name = os.path.basename(path)[:-len('.kicad_mod')]
             self.by_count.setdefault(len(ps), []).append((name, ps, model))
 
-    def match(self, text, hints, tolerance=0.25):
+    def match(self, text, hints, tolerance=0.25, loose=False):
         """The best standard footprint for a footprint's text among those whose names start with one of
         `hints`: (name, model file, rotation of the model about z, offset of the model xyz as KiCad writes it),
-        or None. Pads must be of the same kind and of a similar size (within a factor of 1.6 each way)."""
+        or None. Pads must be of the same kind and of a similar size (within a factor of 1.6 each way), unless
+        `loose` (a footprint already known to be that part, e.g. a surface-mount variant of a pin header)."""
         mine = pads(text)
         if len(mine) < 2 or not hints:
             return None
@@ -111,7 +112,7 @@ class Index:
                         d = math.hypot(q[0] - p[1], q[1] - p[2])
                         worst = max(worst, d)
                         a, b = sorted((p[3], p[4])), sorted((q[2], q[3]))
-                        if worst > tolerance or q[4] != p[5] or not all(1 / 1.6 <= x / y <= 1.6 for x, y in zip(a, b)):
+                        if worst > tolerance or (not loose and (q[4] != p[5] or not all(1 / 1.6 <= x / y <= 1.6 for x, y in zip(a, b)))):
                             ok = False
                             break
                         size += abs(math.sqrt(q[2] * q[3]) - math.sqrt(p[3] * p[4]))
@@ -126,4 +127,5 @@ class Index:
         _, name, (file, off, rot), deg, dx, dy = best
         # The model's own offset (KiCad: y up) turned with the footprint, then moved like its pads.
         ox, oy = turn(off[0], -off[1], deg)
-        return name, file, rot[2] + deg, (round(ox + dx, 4), round(-(oy + dy), 4), off[2])
+        # KiCad turns a model clockwise for a positive angle: a turn of the pads counter-clockwise is subtracted.
+        return name, file, rot[2] - deg, (round(ox + dx, 4), round(-(oy + dy), 4), off[2])

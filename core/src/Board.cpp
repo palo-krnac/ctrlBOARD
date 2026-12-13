@@ -7,6 +7,7 @@
 #include <cctype>
 
 #include <cmath>
+#include <map>
 #include <stdexcept>
 #include <cstdio>
 
@@ -609,6 +610,46 @@ Point padPosition(const Footprint& footprint, const Pad& pad) {
     const double s = std::sin(angle);
     return {footprint.position.x + static_cast<Coord>(std::llround(x * c - y * s)),
             footprint.position.y + static_cast<Coord>(std::llround(x * s + y * c))};
+}
+
+PadFit padFit(const Footprint& from, const Footprint& to) {
+    if (from.pads.empty() || from.pads.size() != to.pads.size()) {
+        return {};
+    }
+    constexpr double kTolerance = 50000;  // 0.05 mm
+    std::map<std::string, int> names;
+    for (const Pad& pad : from.pads) ++names[pad.name];
+    bool named = true;
+    for (const Pad& pad : to.pads) {
+        const auto it = names.find(pad.name);
+        if (it == names.end() || it->second != 1 || pad.name.empty()) named = false;
+    }
+    for (const bool mirrored : {false, true}) {
+        for (const int turn : {0, 90, 180, 270}) {
+            const double angle = turn * 3.14159265358979323846 / 180.0;
+            const double c = std::round(std::cos(angle)), s = std::round(std::sin(angle));
+            std::vector<bool> used(to.pads.size(), false);
+            bool fits = true;
+            for (const Pad& pad : from.pads) {
+                const double px = mirrored ? -static_cast<double>(pad.offset.x) : static_cast<double>(pad.offset.x);
+                const double x = px * c - pad.offset.y * s, y = px * s + pad.offset.y * c;
+                int best = -1;
+                double bestDistance = kTolerance;
+                for (std::size_t i = 0; i < to.pads.size(); ++i) {
+                    if (used[i] || (named && to.pads[i].name != pad.name)) continue;
+                    const double d = std::hypot(to.pads[i].offset.x - x, to.pads[i].offset.y - y);
+                    if (d <= bestDistance) best = static_cast<int>(i), bestDistance = d;
+                }
+                if (best < 0) {
+                    fits = false;
+                    break;
+                }
+                used[static_cast<std::size_t>(best)] = true;
+            }
+            if (fits) return {turn, mirrored};
+        }
+    }
+    return {};
 }
 
 Point footprintPoint(const Footprint& footprint, Point local) {

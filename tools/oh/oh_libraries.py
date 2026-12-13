@@ -364,7 +364,10 @@ def main():
                 if not step:
                     step = find_standard([c for n in named + [fp] for c in candidates(n)], index, cache)
                     if step:
-                        place = keep_place(content)
+                        # Placed by the pads of KiCad's footprint of that name, when it has the same pads
+                        # (an older footprint of the same part may lie turned), else as the footprint says.
+                        hit = matcher.match(content, (os.path.splitext(os.path.basename(step))[0],), loose=True)
+                        place = (hit[3], hit[2]) if hit else keep_place(content)
                 if not step:
                     hit = matcher.match(content, hints(fp))
                     if hit:

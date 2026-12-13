@@ -13,6 +13,12 @@ Prvé vydanie s inštalátorom pre Windows, AppImage pre Linux a obrazom disku p
 - Knižnice `oh_STMBL`, `oh_OpenDrone`, `oh_VESC`, `oh_HADES` a príklady STMBL a drony už nemajú vygenerované kvádre: modely sú
   originálne modely KiCadu 10. Puzdro projektu pod vlastným menom dostane model štandardného puzdra s rovnakými plôškami,
   posunutý a otočený tak, ako sedí na ňom (`tools/oh/kicad_match.py`).
+- Model z knižnice sedí aj na súčiastke, ktorej plôšky ležia voči puzdru knižnice zrkadlovo alebo otočené (súčiastka
+  zo spodnej strany prenesená z KiCadu): „Dať súčiastkam 3D modely z knižnice“ (MCP `models_from_library`) model
+  zrkadlí a otočí podľa plôšok. Doteraz bol napr. modul IGBT v STMBL 5.0 vysunutý mimo svojich vývodov a konektory
+  na spodnej strane obrátené.
+- Model štandardného puzdra KiCadu nájdený podľa mena sa tiež umiestňuje podľa plôšok – staré puzdrá (napr.
+  `Socket_Strip_Angled_2x06`) ležia otočené oproti novým.
 - Model, ktorý starý projekt mierkoval pre .wrl (napr. 0.3937) alebo umiestňoval v palcoch (`at`), má pri štandardnom modeli
   KiCadu mierku 1 – SOIC-8 v STMBL bol predtým 2,5× menší a kryštál obrovský.
 
