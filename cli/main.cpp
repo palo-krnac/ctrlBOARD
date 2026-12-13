@@ -2,7 +2,7 @@
 //
 //   ctrlboard-cli mcp        run the Model Context Protocol server on stdin/stdout
 //   ctrlboard-cli convert-kicad <folder or file>... -o <library.ctrllib>
-//                            convert KiCad footprints and symbols to a ctrlBOARD library
+//                            convert KiCad (and Altium) footprints and symbols to a ctrlBOARD library
 //   ctrlboard-cli --version  print the version
 
 #include <algorithm>
@@ -18,6 +18,7 @@
 
 #include "ctrlboard/core/BasicLibrary.h"
 #include "ctrlboard/core/Schematic.h"
+#include "ctrlboard/io/AltiumImport.h"
 #include "ctrlboard/io/BoardFile.h"
 #include "ctrlboard/io/ModelFile.h"
 #include "ctrlboard/io/KicadImport.h"
@@ -33,11 +34,13 @@ void printUsage(std::ostream& out) {
         << "Usage:\n"
         << "  ctrlboard-cli mcp        Run the MCP server on stdin/stdout (for AI agents)\n"
         << "  ctrlboard-cli convert-kicad <folder or file>... -o <library.ctrllib>\n"
-        << "                            Convert KiCad footprints (.kicad_mod) and symbols (.kicad_sym),\n"
-        << "                            found in the folders and below them, to one ctrlBOARD library.\n"
+        << "                            Convert KiCad footprints (.kicad_mod) and symbols (.kicad_sym), and Altium\n"
+        << "                            libraries (.PcbLib, .SchLib), found in the folders and below them, to one\n"
+        << "                            ctrlBOARD library. A KiCad part replaces an Altium part of the same name.\n"
         << "                            --field name=value        add a field to every part (repeatable)\n"
         << "                            --only-used-footprints    leave out footprints no symbol uses\n"
         << "                            --models <folder>         STEP files of the 3D models the footprints name; may be given more than once\n"
+        << "                            --prefer-altium           an Altium part replaces a KiCad part of the same name\n"
         << "  ctrlboard-cli import-kicad <project.kicad_pro | .kicad_sch | .kicad_pcb> -o <board.ctrlboard>\n"
         << "                            Bring a whole KiCad project over: its schematic with all sheets and its board.\n"
         << "  ctrlboard-cli footprint-graphics <folder or file>... --into <library.ctrllib>\n"
@@ -72,7 +75,7 @@ std::filesystem::path userLibraryFolder() {
 
 int convertKicad(const std::vector<std::string>& inputs, const std::string& output,
                  const std::map<std::string, std::string>& fields, bool onlyUsedFootprints,
-                 const std::vector<std::string>& models) {
+                 const std::vector<std::string>& models, bool preferAltium) {
     std::unique_ptr<ctrlboard::step::ModelFinder> finder;
     if (!models.empty()) {
         if (!ctrlboard::step::available()) {
@@ -100,7 +103,20 @@ int convertKicad(const std::vector<std::string>& inputs, const std::string& outp
             files.push_back(input);
         }
     }
-    std::sort(files.begin(), files.end());
+    const auto lowerExtension = [](const fs::path& file) {
+        std::string extension = file.extension().string();
+        std::transform(extension.begin(), extension.end(), extension.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+        return extension;
+    };
+    const auto altium = [&](const fs::path& file) {
+        const std::string extension = lowerExtension(file);
+        return extension == ".pcblib" || extension == ".schlib";
+    };
+    // Altium libraries first, so that KiCad parts of the same name replace theirs (or last, to replace them).
+    std::sort(files.begin(), files.end(), [&](const fs::path& a, const fs::path& b) {
+        return altium(a) != altium(b) ? altium(a) != preferAltium : a < b;
+    });
+    std::map<std::string, bool> fromAltium;  // footprints whose 3D model is the STEP file of their name
 
     // Later files replace earlier ones of the same name.
     std::map<std::string, core::Footprint> footprints;
@@ -108,6 +124,27 @@ int convertKicad(const std::vector<std::string>& inputs, const std::string& outp
     int failed = 0;
     for (const fs::path& file : files) {
         const std::string extension = file.extension().string();
+        if (altium(file)) {
+            try {
+                io::KicadProjectReport report;
+                io::AltiumLibrary read = io::importAltiumLibrary(io::readTextFile(file.string()), &report);
+                for (core::Footprint& footprint : read.footprints) {
+                    fromAltium[footprint.name] = true;
+                    named.erase(footprint.name);
+                    footprints[footprint.name] = std::move(footprint);
+                }
+                for (core::SymbolDef& symbol : read.symbols) {
+                    symbols[symbol.name] = std::move(symbol);
+                }
+                for (const std::string& note : report.notes) {
+                    std::cerr << file.string() << ": " << note << '\n';
+                }
+            } catch (const std::exception& error) {
+                std::cerr << file.string() << ": " << error.what() << '\n';
+                ++failed;
+            }
+            continue;
+        }
         if (extension != ".kicad_mod" && extension != ".kicad_sym") {
             continue;
         }
@@ -121,6 +158,7 @@ int convertKicad(const std::vector<std::string>& inputs, const std::string& outp
                 if (finder) {
                     named[footprint.name] = io::kicadFootprintModel(text);  // read later, for the footprints that are kept
                 }
+                fromAltium.erase(footprint.name);
                 footprints[footprint.name] = std::move(footprint);
             } else {
                 for (core::SymbolDef& symbol : io::importKicadSymbols(text)) {
@@ -156,7 +194,40 @@ int convertKicad(const std::vector<std::string>& inputs, const std::string& outp
         for (const auto& [key, value] : fields) {
             footprint.fields.try_emplace(key, value);
         }
-        if (finder) {
+        if (finder && fromAltium.count(name)) {
+            // An Altium footprint names no file: the STEP file of its name, standing on the footprint as it
+            // is, or of the longest beginning of its name ("D0386T3" -> D0386.step, "D0606F_100V" -> D0606F.step).
+            std::string file = name;
+            for (std::size_t n = name.size(); n >= 3; --n) {
+                std::string candidate = name.substr(0, n);
+                std::string lowered = candidate;
+                std::transform(lowered.begin(), lowered.end(), lowered.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+                if (finder->nameStartingWith(candidate) == lowered) {
+                    file = candidate;
+                    break;
+                }
+            }
+            footprint.model = finder->find(file + ".step");
+            // A model drawn from its corner, not its middle: moved under the pads.
+            if (footprint.model && !footprint.pads.empty()) {
+                double lowX = 1e18, lowY = 1e18, highX = -1e18, highY = -1e18;
+                for (const core::Pad& pad : footprint.pads) {
+                    lowX = std::min(lowX, core::toMm(pad.offset.x)), highX = std::max(highX, core::toMm(pad.offset.x));
+                    lowY = std::min(lowY, core::toMm(pad.offset.y)), highY = std::max(highY, core::toMm(pad.offset.y));
+                }
+                const double padsX = (lowX + highX) / 2, padsY = (lowY + highY) / 2;
+                const auto& mesh = *footprint.model;
+                const double modelX = (mesh.min[0] + mesh.max[0]) / 2.0, modelY = (mesh.min[1] + mesh.max[1]) / 2.0;
+                const bool outside = padsX < mesh.min[0] || padsX > mesh.max[0] || padsY < mesh.min[1] || padsY > mesh.max[1];
+                if (outside) {
+                    step::Placement placement;
+                    placement.offset[0] = padsX - modelX;
+                    placement.offset[1] = padsY - modelY;
+                    footprint.model = finder->find(file + ".step", placement);
+                    std::copy(placement.offset, placement.offset + 3, footprint.modelPlacement.offset);
+                }
+            }
+        } else if (finder) {
             const io::KicadModel& model = named[name];
             step::Placement placement;
             std::copy(model.offset, model.offset + 3, placement.offset);
@@ -526,6 +597,7 @@ int main(int argc, char* argv[]) {
         std::string output;
         std::map<std::string, std::string> fields;
         bool onlyUsedFootprints = false;
+        bool preferAltium = false;
         std::vector<std::string> models;
         for (int i = 2; i < argc; ++i) {
             const std::string_view argument = argv[i];
@@ -541,6 +613,8 @@ int main(int argc, char* argv[]) {
                 models.push_back(argv[++i]);
             } else if (argument == "--only-used-footprints") {
                 onlyUsedFootprints = true;
+            } else if (argument == "--prefer-altium") {
+                preferAltium = true;
             } else {
                 inputs.emplace_back(argument);
             }
@@ -549,7 +623,7 @@ int main(int argc, char* argv[]) {
             printUsage(std::cerr);
             return 2;
         }
-        return convertKicad(inputs, output, fields, onlyUsedFootprints, models);
+        return convertKicad(inputs, output, fields, onlyUsedFootprints, models, preferAltium);
     }
     if (command == "--version" || command == "-v") {
         std::cout << CTRLBOARD_VERSION << '\n';
