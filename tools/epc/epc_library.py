@@ -170,25 +170,31 @@ def extra_footprints(folder, steps, gen3d):
     return made
 
 
-def box_symbol(name, left, right, footprint, prefix='U'):
-    """A plain box: pins on the left and on the right, numbers as given (several numbers of one name: the
-    first drawn, the others on it unseen)."""
+def placed_symbol(name, footprint, width, height, pins, prefix='U'):
+    """A box drawn as the manufacturer's block diagram: each pin (name, numbers, side L/R/T/B, place, type) at
+    its place in grid steps from the top (sides) or from the left (top and bottom). Several numbers of one
+    name: the first drawn, the others on it unseen; side 'X' are unseen pins inside the body (NC)."""
     G = 2540000
-    rows = max(len(left), len(right))
-    width = 15 * G
-    top = (rows // 2) * G
-    pins = []
-    for side, items in ((0, left), (1, right)):
-        for i, (numbers, pin, kind) in enumerate(items):
-            y = top - i * G
-            x = -width // 2 - 2 * G if side == 0 else width // 2 + 2 * G
-            for k, number in enumerate(numbers):
-                entry = {'angle': 0 if side == 0 else 180, 'at': [x, y], 'length': 2 * G, 'name': pin, 'number': str(number), 'type': kind}
-                if k:
-                    entry['hidden'] = True
-                pins.append(entry)
-    graphics = [{'rect': [-width // 2, top + G, width // 2, top - rows * G], 'filled': False}]
-    return {'name': name, 'prefix': prefix, 'footprint': footprint, 'pins': pins, 'graphics': graphics, 'fields': {}}
+    left, top = -width * G // 2, height * G // 2
+    out = []
+    for pin, numbers, side, place, kind in pins:
+        if side == 'L':
+            at, angle = [left - 2 * G, top - place * G], 0
+        elif side == 'R':
+            at, angle = [-left + 2 * G, top - place * G], 180
+        elif side == 'T':
+            at, angle = [left + place * G, top + 2 * G], 270
+        elif side == 'B':
+            at, angle = [left + place * G, -top - 2 * G], 90
+        else:
+            at, angle = [left + place * G, 0], 0
+        for k, number in enumerate(numbers):
+            entry = {'angle': angle, 'at': at, 'length': 0 if side == 'X' else 2 * G, 'name': pin, 'number': str(number), 'type': kind}
+            if k or side == 'X':
+                entry['hidden'] = True
+            out.append(entry)
+    graphics = [{'rect': [left, top, -left, -top], 'filled': False}]
+    return {'name': name, 'prefix': prefix, 'footprint': footprint, 'pins': out, 'graphics': graphics, 'fields': {}}
 
 
 def behavioral_model(zip_path, part, pins):
@@ -404,22 +410,19 @@ def main():
                 pins.append(pin)
             sym['pins'] = pins
             lib['symbols'].append(sym)
+        # The two ICs neither library has, drawn as the block diagrams of their datasheets.
+        sys.path.insert(0, HERE)
+        from block_diagrams import drawn_symbol
         if 'EPC33110' not in by_name:
-            names = EPC33110_PINS
-            numbers = lambda pin: [k for k, v in names.items() if v == pin]
-            left = [(numbers(n), n, 'input' if n.startswith(('HS', 'LS', 'SD')) else 'power_in')
-                    for n in ('HSIN1', 'LSIN1', 'HSIN2', 'LSIN2', 'HSIN3', 'LSIN3', 'SD/STB', 'VDRV', 'VDD1', 'VDD2', 'VDD3')]
-            right = [(numbers(n), n, 'power_in' if n in ('VIN', 'GND') else 'power_out' if n.startswith('SW') else 'passive')
-                     for n in ('VIN', 'VBOOT1', 'SW1', 'VBOOT2', 'SW2', 'VBOOT3', 'SW3', 'GND')]
-            sym = box_symbol('EPC33110', left, right, 'EPC33110_QFN')
+            kind = lambda n: 'input' if n.startswith(('HS', 'LS')) else 'bidirectional' if n == 'SD/STB' else \
+                'power_out' if n.startswith('SW') else 'passive' if n.startswith('VBOOT') else 'power_in'
+            sym = drawn_symbol('EPC33110', 'EPC33110_QFN', EPC33110_PINS, kind)
             sym['fields'] = {'description': '3-phase ePower Stage, 100 V'}
             lib['symbols'].append(sym)
         if 'uP1966E' not in by_name:
-            names = UP1966E_PINS
-            numbers = lambda pin: [k for k, v in names.items() if v == pin]
-            left = [(numbers(n), n, 'input' if n in ('HI', 'LI') else 'no_connect' if n == 'NC' else 'power_in') for n in ('HI', 'LI', 'VCC', 'GND', 'NC')]
-            right = [(numbers(n), n, 'output' if n[1:3] == 'GH' or n[1:3] == 'GL' else 'passive') for n in ('BOOT', 'UGH', 'UGL', 'PHASE', 'LGH', 'LGL')]
-            sym = box_symbol('uP1966E', left, right, 'WLCSP-12_1.6x1.6mm_P0.4mm')
+            kind = lambda n: 'input' if n in ('HI', 'LI') else 'output' if n[1:] in ('GH', 'GL') else \
+                'no_connect' if n == 'NC' else 'passive' if n in ('BOOT', 'PHASE') else 'power_in'
+            sym = drawn_symbol('uP1966E', 'WLCSP-12_1.6x1.6mm_P0.4mm', UP1966E_PINS, kind)
             sym['fields'] = {'description': 'dual-channel half-bridge gate driver for GaN FETs (uPI Semiconductor)', 'manufacturer': 'uPI Semiconductor'}
             lib['symbols'].append(sym)
         by_name = {x['name']: x for x in lib['symbols']}

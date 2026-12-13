@@ -11,6 +11,8 @@
 | NCP51810 | onsemi | QFN15 4 × 4 mm (case 485FN) | 98AON81104G, odporúčané plôšky |
 | STDRIVEG600 | STMicroelectronics | SO-16 3,9 × 9,9 mm | DS13548 Rev 1, str. 21 |
 
+Značky sú nakreslené podľa blokových schém z katalógových listov (`tools/epc/block_diagrams.py`, spoločné s uP1966E a EPC33110 vo `fab_EPC`).
+
 uP1966E (uPI, predáva EPC) je v `fab_EPC`. uP1969 chýba – katalógový list uPI sa dá stiahnuť len cez formulár.
 
 Model SPICE LMG1210 (TI SNOM677, LMG1210_TRANS.lib) je chránený autorským právom TI, preto v knižnici nie je; súčiastka má

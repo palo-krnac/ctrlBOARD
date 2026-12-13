@@ -356,6 +356,9 @@ json symbolDefJson(const SymbolDef& symbol) {
                 graphics.push_back({{"polygon", corners}, {"filled", graphic.filled}});
                 break;
             }
+            case SymbolGraphic::Kind::Text:  // centred on its point, the height of its letters
+                graphics.push_back({{"text", graphic.text}, {"at", json::array({graphic.a.x, graphic.a.y})}, {"size", graphic.radius}});
+                break;
         }
         if (graphic.unit != 0) graphics.back()["unit"] = graphic.unit;
     }
@@ -423,6 +426,11 @@ SymbolDef symbolDefFrom(const json& j) {
             graphic.kind = SymbolGraphic::Kind::Circle;
             graphic.a = {entry["circle"].at(0).get<Coord>(), entry["circle"].at(1).get<Coord>()};
             graphic.radius = entry["circle"].at(2).get<Coord>();
+        } else if (entry.contains("text") && entry["text"].is_string() && entry.contains("at")) {
+            graphic.kind = SymbolGraphic::Kind::Text;
+            graphic.text = entry["text"].get<std::string>();
+            graphic.a = {entry["at"].at(0).get<Coord>(), entry["at"].at(1).get<Coord>()};
+            graphic.radius = entry.value("size", Coord{1'270'000});
         } else {
             continue;
         }
