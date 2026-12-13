@@ -2,7 +2,11 @@
 """Builds the IPM library (libraries/ctrlLIBRARY/fab_IPM): footprints, symbols and 3D models of
 intelligent power modules, from the data below and the makers' STEP models.
 
-    tools/ipm/ipm_library.py <ctrlboard-cli> <folder with the STEP files> [<output .ctrllib>]
+    tools/ipm/ipm_library.py <ctrlboard-cli> <folder with the STEP files> [<output .ctrllib>] [--private]
+
+Mitsubishi Electric passes its CAD data (3D models included) on only with its consent; the author of
+ctrlBOARD has it for this library. A package marked model_shared=False keeps its model out of the library
+unless --private is given (a library one keeps for oneself).
 
 Pin places were measured on the makers' STEP models (pin tips) and checked against their outline
 drawings; pin numbers and names come from the datasheets and application manuals named per package.
@@ -119,10 +123,18 @@ for amps in (50, 75):
 def q(text):
     return '"' + str(text).replace('\\', '\\\\').replace('"', '\\"') + '"'
 
+def pin_list(pkg):
+    """(number, x, y, drill, pad) for every pad; a terminal on two legs has two pads of one number."""
+    pins = pkg['pins']
+    if isinstance(pins, dict):
+        return [(k,) + tuple(v) for k, v in sorted(pins.items())]
+    return sorted(pins, key=lambda p: (p[0], p[1]))
+
 def footprint(name, pkg):
     w, h = pkg['body']
-    xs = [p[0] for p in pkg['pins'].values()]
-    ys = [p[1] for p in pkg['pins'].values()]
+    pads = pin_list(pkg)
+    xs = [p[1] for p in pads]
+    ys = [p[2] for p in pads]
     out = [f'(footprint {q(name)} (version 20240108) (generator "ctrlboard-ipm")',
            '  (layer "F.Cu")',
            f'  (descr {q(pkg["doc"])})',
@@ -137,14 +149,15 @@ def footprint(name, pkg):
     for x, y, d in pkg['holes']:
         out.append(f'  (fp_circle (center {x:.3f} {y:.3f}) (end {x + d/2:.3f} {y:.3f}) (stroke (width 0.1) (type solid)) (fill none) (layer "F.Fab"))')
     # Pin 1 mark: a short line on the silkscreen beside the lowest pin number.
-    first = min(pkg['pins'])
-    fx, fy = pkg['pins'][first][0], pkg['pins'][first][1]
+    first = pads[0][0]
+    fx, fy = pads[0][1], pads[0][2]
     sy = fy + (1.8 if fy > 0 else -1.8)
     out.append(f'  (fp_line (start {fx - 0.6:.3f} {sy:.3f}) (end {fx + 0.6:.3f} {sy:.3f}) (stroke (width 0.25) (type solid)) (layer "F.SilkS"))')
-    for k in sorted(pkg['pins']):
-        x, y, drill, (pw, ph) = pkg['pins'][k]
+    for k, x, y, drill, (pw, ph) in pads:
         shape = 'rect' if k == first else ('circle' if abs(pw - ph) < 1e-6 else 'oval')
-        out.append(f'  (pad {q(k)} thru_hole {shape} (at {x:.3f} {y:.3f}) (size {pw:.3f} {ph:.3f}) (drill {drill:.3f}) (layers "*.Cu" "*.Mask"))')
+        # A pair of sizes is a slot (the maker's oblong hole), along the pad's x and y.
+        hole = f'(drill oval {drill[0]:.3f} {drill[1]:.3f})' if isinstance(drill, tuple) else f'(drill {drill:.3f})'
+        out.append(f'  (pad {q(k)} thru_hole {shape} (at {x:.3f} {y:.3f}) (size {pw:.3f} {ph:.3f}) {hole} (layers "*.Cu" "*.Mask"))')
     cx, cy = pkg['centre']
     if pkg.get('pins_down'):
         # The model stands as it is mounted (pins towards -z): only moved, its pin stop onto the board.
@@ -474,8 +487,8 @@ def symbol(part):
 
 def large_dipipm_pins():
     """Large DIPIPM (79 x 31 mm), measured on the maker's model PSS75SA2FT and its datasheet (Fig. 9, PCB
-    through-hole pattern: 23 control pins, 7 x 5.08 + 15 x 2.54 from the end next to the right mounting
-    hole, 0.86 mm beyond it; power pins 7 x 10 mm). Pin 1 (UP) is at the right end of the control row,
+    through-hole pattern: 23 control pins in holes of 1.35 mm, 7 x 5.08 + 15 x 2.54 from the end next to the
+    right mounting hole, 0.86 mm beyond it; power pins 7 x 10 mm in slots of 2.85 x 1.35 mm). Pin 1 (UP) is at the right end of the control row,
     the numbers run to the left; the numbers skipped (2, 5, 8, 11, 17, 20) are leads cut off inside a pair."""
     pins = {}
     order = [1, 3, 4, 6, 7, 9, 10, 12, 13, 14, 15, 16, 18, 19, 21, 22, 23, 24, 25, 26, 27, 28, 29]
@@ -486,10 +499,108 @@ def large_dipipm_pins():
         if i < len(steps):
             x -= steps[i]
     for i, k in enumerate(range(34, 41)):   # NW at the left, P at the right
-        pins[k] = (-35.0 + 10.0 * i, 18.099, 2.3, (3.6, 3.6))
+        pins[k] = (-35.0 + 10.0 * i, 18.099, (2.85, 1.35), (4.0, 2.4))   # slots as the datasheet asks
+    return pins
+
+def super_mini_pins():
+    """Super Mini DIPIPM (38 x 24 mm), measured on the maker's model PSS15S92F6-AG; numbers checked against
+    the maker's KiCad data. Control pins 2-17 left to right on the upper side, power pins 18 (NW) at the
+    right to 25 (NC) at the left on the lower side."""
+    pins = {}
+    xs = [-14.226, -10.670, -7.114, -3.558] + [-1.779 + 1.779 * i for i in range(12)]
+    for k, x in zip(range(2, 18), xs):
+        pins[k] = (round(x, 3), -14.702, 1.0, (1.4, 2.0))
+    for k, x in zip(range(18, 26), [17.789, 15.249, 12.709, 7.629, 2.549, -2.531, -7.611, -17.771]):
+        pins[k] = (x, 14.702, 1.0, (2.0, 2.4))
+    return pins
+
+def mini_b_pins():
+    """Mini DIPIPM TYPE-B (52.5 x 31 mm), measured on the maker's model PSS20S71F6; numbers checked against
+    the maker's KiCad data. Control pins 1-28 left to right in pairs (the skipped numbers are cut leads),
+    power pins 31 (NW) at the right to 38 (NC) at the left."""
+    pins = {}
+    xs = [-25.04, -23.26, -18.94, -17.16, -12.84, -11.06, -6.74, -4.96, -0.64, 1.14, 5.46, 7.24] + [10.80 + 1.78 * i for i in range(9)]
+    for k, x in zip([1, 3, 4, 6, 7, 9, 10, 12, 13, 15, 16, 18, 20, 21, 22, 23, 24, 25, 26, 27, 28], xs):
+        pins[k] = (round(x, 3), -17.95, 1.0, (1.4, 2.0))
+    # The power pins from the maker's package model of Mini DIPIPM Ver.7, where they stand straight.
+    for k, x in zip(range(31, 39), [24.63, 21.33, 18.03, 11.43, 3.81, -3.81, -11.43, -19.05]):
+        pins[k] = (x, 17.95, 1.3, (2.2, 2.6))
+    return pins
+
+def dipipm_plus_pins():
+    """DIPIPM+ (85 x 34 mm), measured on the maker's package model. Lower side left to right: P1, N1, N(B)
+    every 8 mm, then the control pins 4-25 (in groups; the gaps are 3.556 mm); upper side right to left:
+    NW, NV, NU every 3 mm, then W, V, U, P, B, T, S, R every 8 mm."""
+    pins = {}
+    xs = [1.916, 9.916, 17.916, 24.496, 26.274, 28.052, 31.608, 33.386, 36.942, 38.720, 42.276, 44.054] + [47.610 + 1.778 * i for i in range(13)]
+    cx, cy = 31.216, -63.58
+    for k, x in zip(range(1, 26), xs):
+        big = k <= 3
+        pins[k] = (round(x - cx, 3), round(-43.88 - cy, 3), 1.5 if big else 1.1, (2.6, 3.0) if big else (1.4, 2.2))
+    for k, x in zip(range(26, 37), [71.916, 68.916, 65.916, 57.916, 49.916, 41.916, 33.916, 25.916, 17.916, 9.916, 1.916]):
+        big = k >= 29
+        pins[k] = (round(x - cx, 3), round(-83.28 - cy, 3), 1.5 if big else 1.1, (2.6, 3.0) if big else (2.0, 2.6))
+    return pins
+
+def compact_pins():
+    """Compact DIPIPM (35.6 x 24.4 mm), measured on the maker's package model. The control pins 1-19 stand
+    in two staggered columns on one long side (1.27 mm apart along it), the bootstrap pairs 1-6 first;
+    the power pins 20 (NW) to 26 (P) on the other side. 27 (VNC) and 28 (VP1) are not led out."""
+    pins = {}
+    cx, cy = 12.2, 17.8
+    ys = [34.375, 33.105, 28.405, 27.135, 22.435, 21.165] + [16.465 - 1.27 * i for i in range(13)]
+    for k, y in zip(range(1, 20), ys):
+        x = -1.964 if k % 2 else -3.765
+        pins[k] = (round(x - cx, 3), round(y - cy, 3), 0.8, (1.4, 1.4))
+    for k, y in zip(range(20, 27), [1.7, 5.2, 8.7, 14.8, 20.9, 27.0, 33.4]):
+        pins[k] = (round(26.363 - cx, 3), round(y - cy, 3), 1.1, (2.0, 2.4))
+    return pins
+
+def large_dipipm_plus_pins():
+    """Large DIPIPM+ (114.5 x 43 mm), measured on the maker's package model. The big terminals stand on two
+    legs each: one pad per leg, both with the terminal's number. Lower side left to right: P1, N1, 3 (NC),
+    then the control pins 4-30 (20 is not led out); upper side right to left: NW, NV, NU on one leg each,
+    then W, V, U, P, 38 (NC, one leg), T, S, R."""
+    pins = []
+    cx, cy = 243.19, -307.9
+    lower, upper = -283.6 - cy, -332.2 - cy
+    def at(x):
+        return round(x - cx, 3)
+    leg = ((2.0, 1.1), (2.6, 2.0))   # slot and pad of a leg 1.5 x 0.7 mm
+    for k, (a, b) in ((1, (190.98, 193.78)), (2, (204.88, 207.68))):
+        pins += [(k, at(a), lower) + leg, (k, at(b), lower) + leg]
+    pins.append((3, at(212.6), lower) + leg)
+    xs = [221.15, 222.93, 224.71, 232.31, 234.09, 235.86, 243.46, 245.24, 247.02, 254.62, 256.4, 258.18,
+          265.78, 267.55, 269.33, 271.11] + [274.67 + 1.778 * i for i in range(10)]
+    for k, x in zip([n for n in range(4, 31) if n != 20], xs):
+        pins.append((k, at(x), lower, 1.0, (1.4, 2.0)))
+    for k, x in ((31, 296.82), (32, 292.92), (33, 289.02)):
+        pins.append((k, at(x), upper, (2.4, 1.1), (3.0, 2.0)))
+    for k, (a, b) in ((34, (276.27, 279.07)), (35, (263.67, 266.47)), (36, (251.07, 253.87)), (37, (238.47, 241.27)),
+                      (39, (214.32 + 0.75, 217.12 + 0.75)), (40, (201.72 + 0.75, 204.52 + 0.75)), (41, (189.12 + 0.75, 191.92 + 0.75))):
+        pins += [(k, at(a), upper) + leg, (k, at(b), upper) + leg]
+    pins.append((38, at(228.17), upper) + leg)
     return pins
 
 PACKAGES.update({
+    'Mitsubishi_LargeDIPIPMPlus': dict(pins=large_dipipm_plus_pins(), body=(114.5, 43.0), holes=[],
+                                       step='Large-DIPIPM+.stp', centre=(243.19, -307.9), shoulder=135.5,
+                                       doc='Mitsubishi Electric Large DIPIPM+ (package model Large-DIPIPM+)'),
+    'Mitsubishi_CompactDIPIPM': dict(pins=compact_pins(), body=(24.4, 35.6), holes=[],
+                                     step='Compact-DIPIPM.stp', centre=(12.2, 17.8), shoulder=6.6,
+                                     doc='Mitsubishi Electric Compact DIPIPM (package model Compact-DIPIPM)'),
+    'Mitsubishi_SLIMDIP': dict(pins=p641_pins(), body=(32.8, 18.8), holes=[],
+                               step='SLIMDIP-NORMAL.stp', centre=(0.0, 1.78), shoulder=5.3,
+                               doc='Mitsubishi Electric SLIMDIP (package model SLIMDIP-NORMAL); the same pins as Fuji P641'),
+    'Mitsubishi_DIPIPMPlus': dict(pins=dipipm_plus_pins(), body=(84.5, 34.0), holes=[],
+                                  step='DIPIPM+.stp', centre=(31.216, -63.58), shoulder=22.28,
+                                  doc='Mitsubishi Electric DIPIPM+ (package model DIPIPM+)'),
+    'Mitsubishi_SuperMiniDIPIPM': dict(pins=super_mini_pins(), body=(38.0, 24.0), holes=[],
+                                       step='PSS15S92F6-AG.stp', centre=(0.0, 0.0), shoulder=-8.79, pins_down=True,
+                                       doc='Mitsubishi Electric Super Mini DIPIPM Ver.6 / Ver.7 (model PSS15S92F6-AG)'),
+    'Mitsubishi_MiniDIPIPM_B': dict(pins=mini_b_pins(), body=(52.5, 31.0), holes=[],
+                                    step='PSS20S71F6.stp', centre=(0.0, 0.0), shoulder=-1.35, pins_down=True,
+                                    doc='Mitsubishi Electric Mini DIPIPM TYPE-B Ver.6 / Ver.7, 600 V and 1200 V (model PSS20S71F6)'),
     'Mitsubishi_LargeDIPIPM': dict(pins=large_dipipm_pins(), body=(79.0, 31.0), holes=[(-35.0, 2.8, 4.5), (35.0, 2.8, 4.5)],
                                    step='PSS75SA2FT.stp', centre=(0.0, 0.0), shoulder=-4.64, pins_down=True,
                                    doc='Mitsubishi Electric Large DIPIPM Ver.6 / Ver.4 (datasheet PSS75SA2FT, Fig. 9 and 10)'),
@@ -522,22 +633,22 @@ def numbered(names, first=1, skip=()):
         k += 1
     return out
 
-SUPER_MINI = numbered('VUFB VVFB VWFB UP VP WP VP1 VNC UN VN WN VN1 FO CIN VNC VOT NW NV NU W V U P', first=2)
+SUPER_MINI = numbered('VUFB VVFB VWFB UP VP WP VP1 VNC UN VN WN VN1 FO CIN VNC VOT NW NV NU W V U P NC', first=2)
 SUPER_MINI_E6 = {**SUPER_MINI, 17: 'NC'}
 SLIMDIP = numbered('VUFS VUFB VVFS VVFB VWFS VWFB UP VP WP VP1 VNC UN VN WN VN1 FO CIN VNC VOT NW NV NU W V U P', first=2)
-COMPACT = numbered('VUFS VUFB VVFS VVFB VWFS VWFB UP VP WP VP1 VNC UN VN WN VN1 FO CIN VNC VOT NW NV NU W V U P')
+COMPACT = numbered('VUFS VUFB VVFS VVFB VWFS VWFB UP VP WP VP1 VNC UN VN WN VN1 FO CIN VNC VOT NW NV NU W V U P')  # 27, 28 not led out
 MINI_CONTROL = {1: 'VUFS', 3: 'VUFB', 4: 'VP1', 6: 'UP', 7: 'VVFS', 9: 'VVFB', 10: 'VP1', 12: 'VP', 13: 'VWFS', 15: 'VWFB',
                 16: 'VP1', 18: 'WP', 20: 'VOT', 21: 'UN', 22: 'VN', 23: 'WN', 24: 'FO', 25: 'CFO', 26: 'CIN', 27: 'VNC', 28: 'VN1'}
 MINI_A = {**MINI_CONTROL, **numbered('P U V W NU NV NW', first=31)}
-MINI_B = {**MINI_CONTROL, **numbered('NW NV NU W V U P', first=31)}
+MINI_B = {**MINI_CONTROL, **numbered('NW NV NU W V U P NC', first=31)}
 LARGE = {1: 'UP', 3: 'VP1', 4: 'VUFB', 6: 'VUFS', 7: 'VP', 9: 'VP1', 10: 'VVFB', 12: 'VVFS', 13: 'WP', 14: 'VP1', 15: 'VPC',
          16: 'VWFB', 18: 'VWFS', 19: 'VSC', 21: 'VN1', 22: 'VNC', 23: 'VOT', 24: 'CIN', 25: 'CFO', 26: 'FO', 27: 'UN', 28: 'VN',
          29: 'WN', 34: 'NW', 35: 'NV', 36: 'NU', 37: 'W', 38: 'V', 39: 'U', 40: 'P'}
 DIPIPM_PLUS_CIB = numbered('P1 N1 N(B) VNC AIN VP1 VUFB VUFS VVFB VVFS VWFB VWFS UP VP WP VP1 UN VN WN FO VOT CIN CFO VN1 VNC '
                            'NW NV NU W V U P B T S R')
 DIPIPM_PLUS_CI = {k: ('NC' if k in (3, 5, 33) else v) for k, v in DIPIPM_PLUS_CIB.items()}
-LARGE_PLUS = numbered('P1 N1 NC VNC NC VP1 VUSC VUFB VUFS VVSC VVFB VVFS VWSC VWFB VWFS VP1 UP VP WP VSC UN VN WN VOT VN1 FO CFO '
-                      'CIN VSC VNC NW NV NU W V U P NC T S R')
+LARGE_PLUS = {k: v for k, v in numbered('P1 N1 NC VNC NC VP1 VUSC VUFB VUFS VVSC VVFB VVFS VWSC VWFB VWFS VP1 UP VP WP VSC UN VN WN VOT VN1 '
+                                         'FO CFO CIN VSC VNC NW NV NU W V U P NC T S R').items() if k != 20}  # 20 (a dummy VSC) is not led out
 
 FUNCTIONS.update({
     'Mitsubishi_SuperMiniDIPIPM': mel(SUPER_MINI), 'Mitsubishi_SuperMiniDIPIPM_E6': mel(SUPER_MINI_E6),
@@ -609,9 +720,19 @@ def main():
     if len(sys.argv) < 3:
         print(__doc__)
         return 2
-    cli, models = sys.argv[1], sys.argv[2]
-    output = sys.argv[3] if len(sys.argv) > 3 else os.path.join(os.path.dirname(__file__), '..', '..', 'libraries', 'ctrlLIBRARY', 'fab_IPM.ctrllib')
+    own = '--private' in sys.argv
+    args = [a for a in sys.argv[1:] if a != '--private']
+    cli, models = args[0], args[1]
+    output = args[2] if len(args) > 2 else os.path.join(os.path.dirname(__file__), '..', '..', 'libraries', 'ctrlLIBRARY', 'fab_IPM.ctrllib')
     with tempfile.TemporaryDirectory() as work:
+        # Models whose maker forbids passing them on stay out of the shared library: the footprint names
+        # the model, and only a build with --private (for one's own use) puts it in.
+        shared = os.path.join(work, 'models')
+        os.makedirs(shared)
+        for pkg in PACKAGES.values():
+            source = os.path.join(models, pkg['step'])
+            if os.path.exists(source) and (own or pkg.get('model_shared', True)):
+                os.symlink(os.path.abspath(source), os.path.join(shared, pkg['step']))
         pretty = os.path.join(work, 'IPM.pretty')
         os.makedirs(pretty)
         for name, pkg in PACKAGES.items():
@@ -623,7 +744,7 @@ def main():
             f.write('\n'.join(symbol(p) for p in ready))
             f.write('\n)\n')
         return subprocess.call([cli, 'convert-kicad', pretty, os.path.join(work, 'IPM.kicad_sym'), '-o', os.path.abspath(output),
-                                '--models', models, '--field', 'source=ctrlLIBRARY, fab_IPM'])
+                                '--models', shared, '--field', 'source=ctrlLIBRARY, fab_IPM'])
 
 if __name__ == '__main__':
     sys.exit(main())
