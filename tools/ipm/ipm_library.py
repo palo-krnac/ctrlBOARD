@@ -98,7 +98,8 @@ def fuji(part, package, volts, amps, toh):
     features = 'temperature output, self shutdown on overheating (TOH)' if toh else 'temperature output'
     return dict(name=part, package=package, maker='Fuji Electric', volts=volts, amps=amps,
                 description=f'IPM 3-phase inverter {volts} V {amps} A, X series Small IPM, {package.split("_")[1]}, {features}',
-                datasheet=f'https://products.fujielectric.com/en/semiconductor/detail/{part}/')
+                datasheet=f'https://americas.fujielectric.com/wp-content/uploads/2026/06/{part}.pdf',
+                page=f'https://products.fujielectric.com/en/semiconductor/detail/{part}/')
 
 PARTS = []
 for amps in (15, 20, 30, 35):
@@ -301,7 +302,7 @@ def symbol(part):
     out = [f'  (symbol {q(part["name"])} (in_bom yes) (on_board yes)']
     props = [('Reference', 'U'), ('Value', part['name']), ('Footprint', pkg), ('Datasheet', part['datasheet']),
              ('Description', part['description']), ('Manufacturer', part['maker']), ('MPN', part['name']),
-             ('Voltage', f'{part["volts"]} V'), ('Current', f'{part["amps"]} A')]
+             ('Voltage', f'{part["volts"]} V'), ('Current', f'{part["amps"]} A'), ('Product page', part['page'])]
     for n, (key, value) in enumerate(props):
         hide = ' hide' if n >= 2 else ''
         py = T + 2.54 if key == 'Reference' else (B - 2.54 if key == 'Value' else 0)
