@@ -48,7 +48,11 @@ cmake --build --preset qt
 ctest --preset qt
 ```
 
-Hotový balík pre Windows (priečinok aj inštalátor) vyrába CI pri každom pull requeste; je medzi artefaktmi behu.
+Hotové balíky vyrába CI pri ručnom spustení (Actions → CI → Run workflow) a pri značke verzie; sú medzi artefaktmi behu, pri verzii aj vo vydaní:
+
+- **Windows** – priečinok (zip) aj inštalátor `ctrlBOARD-<verzia>-windows-x64-setup.exe`.
+- **Linux** – `ctrlBOARD-<verzia>-linux-x86_64.AppImage`: jeden súbor s Qt aj Open CASCADE; `chmod +x` a spustiť.
+- **macOS** – `ctrlBOARD-<verzia>-macos-arm64.dmg`: ctrlBOARD.app pretiahnuť do Aplikácií. Nie je podpísaný účtom Apple, preto ho prvýkrát treba otvoriť pravým klikom → Otvoriť.
 
 ## Okno aplikácie
 
