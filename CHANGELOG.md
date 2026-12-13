@@ -6,8 +6,9 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ### Knižnica EPC – tranzistory eGaN a ePower Stage (K-08)
 
-- Nová knižnica `ctrlLIBRARY/fab_EPC`: 116 súčiastok EPC (eGaN FET, polmosty, ePower Stage, rad-hard EPC7xxx) v 55 puzdrách s 3D modelmi EPC. Puzdrá a značky sú z knižnice EPC pre Altium (2026 Q4, najnovšie plôšky), čo v nej nie je, z knižnice EPC pre KiCad; súčiastky, ktoré nie sú v žiadnej, ale majú rovnaký čip a plôšky ako iná, dostali jej značku a puzdro (overené podľa ich katalógových listov).
-- Každá súčiastka má parametre zo stránky EPC (VDS, VGS max, RDS(on), ID, pulzný prúd, QG, QGS, QGD, QOSS, stav, puzdro), katalógový list, stránku súčiastky, odkazy na modely PSPICE, TSPICE, LTspice, Spectre, tepelný model a PLECS, tepelné odpory RthJB, RthJC a Fosterove siete z tepelného modelu (pre výpočty) a poznámky EPC k montáži a návrhu (Appnote_GaNassembly, Using GaN). 76 súčiastok má celý PSpice model a dá sa simulovať v ngspice.
+- Nová knižnica `ctrlLIBRARY/fab_EPC`: 123 súčiastok EPC (eGaN FET, polmosty, ePower Stage, rad-hard EPC7xxx, varianty _55 s olovnatou spájkou, budič uP1966E) v 60 puzdrách s 3D modelmi. Puzdrá a značky sú z knižnice EPC pre Altium (2026 Q4, najnovšie plôšky), čo v nej nie je, z knižnice EPC pre KiCad; súčiastky, ktoré nie sú v žiadnej, ale majú rovnaký čip a plôšky ako iná, dostali jej značku a puzdro (overené podľa ich katalógových listov).
+- Každá súčiastka má parametre zo stránky EPC (VDS, VGS max, RDS(on), ID, pulzný prúd, QG, QGS, QGD, QOSS, stav, puzdro), katalógový list, stránku súčiastky, odkazy na modely PSPICE, TSPICE, LTspice, Spectre, tepelný model a PLECS, tepelné odpory RthJB, RthJC a Fosterove siete z tepelného modelu (pre výpočty) a poznámky EPC k montáži a návrhu (Appnote_GaNassembly, Using GaN). 86 súčiastok má celý model (PSpice, pri integrovaných obvodoch behaviorálny model EPC pre LTspice alebo PSpice) a dá sa simulovať v ngspice.
+- Holé čipy EPC2090, EPC2091, EPC2092 (medené stĺpiky, na hybridné obvody a moduly) majú puzdro z bodov ich výkresu (plôška = stĺpik, maska presne nad ním, bez pasty) a jednoduchý 3D model; EPC33110 (3-fázový ePower Stage) má plôšky obkreslené z odporúčanej plošky v katalógovom liste; uP1966E (uPI, WLCSP 1,6 x 1,6) podľa svojho katalógového listu.
 - Knižnicu vyrába `tools/epc/epc_library.py` (pozri `tools/epc/README.md`).
 
 ### Knižnice Altium (.PcbLib, .SchLib)
@@ -21,7 +22,7 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ### Simulácia s modelmi výrobcov
 
-- Model, ktorý si súčiastka nesie v poli `spice_lib` (text `.subckt` alebo `.model`), ide do netlistu – každý raz. Pole `spice_dialect = pspice` spustí ngspice v režime PSpice (modely EPC a iných výrobcov napísané pre PSpice).
+- Model, ktorý si súčiastka nesie v poli `spice_lib` (text `.subckt` alebo `.model`), ide do netlistu – každý raz. Pole `spice_dialect` (`pspice`, `ltspice`) spustí ngspice v režime toho simulátora (modely EPC a iných výrobcov).
 
 ### Čísla vývodov v editore knižnice
 

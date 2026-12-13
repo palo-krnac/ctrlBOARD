@@ -53,7 +53,180 @@ SAME_AS = {
     'EPC7020': ('EPC2034C', {}), 'EPC2934C': ('EPC2034C', {}),         # BGA 4.6 x 2.6, D0386
     'EPC23108': ('EPC23102', {}), 'EPC23110': ('EPC23102', {}),        # QFN 3.5 x 5, D0727
     'EPC23109': ('EPC23102', {'1': 'PWM', '2': 'EN'}), 'EPC23111': ('EPC23102', {'1': 'PWM', '2': 'EN'}),
+    'EPC2901C_55': ('EPC2001C', {}), 'EPC29215_55': ('EPC2215', {}),   # the same dies with 95Pb/5Sn solder
 }
+
+# Bare dies with copper pillars (EPC2090, EPC2091, EPC2092): for hybrid circuits and modules, not for a board
+# (their datasheets say so). From the datasheet's solder bump view: columns of bumps from the left, each from
+# the bottom, numbered on; the pad is the bump, the land pattern mirrors the bump view top to bottom.
+def _die(size, bump, columns, gate=(1,)):
+    pads, k = [], 1
+    for x, ys in columns:
+        for y in ys:
+            pads.append((k, x / 1000, y / 1000))
+            k += 1
+    return dict(size=size, bump=bump, pads=pads, gate=gate)
+
+_odd = lambda first, step, n: [first + step * i for i in range(n)]
+DIES = {
+    'EPC2090': _die((2.30, 1.45), (0.150, 0.180),
+                    [(-997.5 + 285 * c, ([-560, 0, 280, 560] if c == 0 else _odd(-560, 280, 5)) if c % 2 == 0 else _odd(-420, 280, 4))
+                     for c in range(8)]),
+    'EPC2092': _die((3.725, 1.45), (0.150, 0.180),
+                    [(-1710 + 285 * c, ([-560, 0, 280, 560] if c == 0 else _odd(-560, 280, 5)) if c % 2 == 0 else _odd(-420, 280, 4))
+                     for c in range(13)]),
+    'EPC2091': _die((3.23, 2.88), (0.150, 0.150),
+                    [(-1425 + 285 * c, ([-1125] + _odd(-625, 250, 8) if c == 0 else _odd(-1125, 250, 10)) if c % 2 == 0 else _odd(-1250, 250, 11))
+                     for c in range(11)]),
+}
+DIE_DRAIN = {  # which bumps are drain (the rest but the gate are source), as the datasheets list them
+    'EPC2090': [(5, 8), (14, 17), (23, 26), (32, 35)],
+    'EPC2091': [(10, 20), (31, 41), (52, 62), (73, 83), (94, 104)],
+    'EPC2092': [(5, 8), (14, 17), (23, 26), (32, 35), (41, 44), (50, 53)],
+}
+
+# EPC33110 (3-phase ePower Stage, QFN 6 x 6.5 x 0.65 mm): the pads traced from the recommended land pattern of
+# its datasheet (EPC33110_land.json, mm, y up), the pins from its pinout table.
+EPC33110_PINS = {1: 'VDD2', 2: 'VIN', 3: 'SD/STB', 4: 'VDRV', 5: 'HSIN3', 6: 'LSIN3', 7: 'VDD3', 8: 'GND', 9: 'SW3', 10: 'VBOOT3',
+                 11: 'SW2', 12: 'VBOOT2', 13: 'SW1', 14: 'VBOOT1', 15: 'HSIN1', 16: 'LSIN1', 17: 'VDD1', 18: 'HSIN2', 19: 'LSIN2',
+                 20: 'VIN', 21: 'GND'}
+# uP1966E (uPI Semiconductor, sold by EPC): dual GaN gate driver in WLCSP 1.6 x 1.6, 12 balls at 0.4 mm. Top
+# view from the layout example of its datasheet: row D at the top, A at the bottom, column 4 at the left.
+UP1966E_PINS = {'A1': 'LGL', 'A2': 'GND', 'A3': 'VCC', 'A4': 'LI', 'B1': 'LGH', 'B4': 'HI', 'C1': 'PHASE', 'C4': 'NC',
+                'D1': 'UGL', 'D2': 'UGH', 'D3': 'BOOT', 'D4': 'PHASE'}
+
+
+def extra_footprints(folder, steps, gen3d):
+    """KiCad footprints (and simple STEP models) of what neither EPC library has: the bare dies, EPC33110 and
+    the uP1966E driver. KiCad's Y runs down."""
+    os.makedirs(folder, exist_ok=True)
+    made = []
+
+    def model(name, lines):
+        if not gen3d or not os.path.exists(gen3d):
+            return
+        spec = os.path.join(folder, name + '.gen')
+        with open(spec, 'w') as f:
+            f.write('\n'.join(lines) + '\n')
+        subprocess.run([gen3d, spec, os.path.join(steps, name + '.step'), name], stdout=subprocess.DEVNULL, check=True)
+
+    def write(name, descr, pads, body, courtyard, extra=''):
+        w, h = body
+        cw, ch = courtyard
+        text = [f'(footprint "{name}" (version 20240108) (generator "ctrlboard-epc") (layer "F.Cu")',
+                f'  (descr "{descr}")', '  (attr smd)',
+                f'  (fp_text reference "REF**" (at 0 {-ch / 2 - 0.6:.3f}) (layer "F.SilkS") (effects (font (size 0.5 0.5) (thickness 0.08))))',
+                f'  (fp_text value "{name}" (at 0 {ch / 2 + 0.6:.3f}) (layer "F.Fab") (effects (font (size 0.5 0.5) (thickness 0.08))))',
+                f'  (fp_rect (start {-w / 2:.4f} {-h / 2:.4f}) (end {w / 2:.4f} {h / 2:.4f}) (stroke (width 0.05) (type solid)) (fill none) (layer "F.Fab"))',
+                f'  (fp_rect (start {-cw / 2:.4f} {-ch / 2:.4f}) (end {cw / 2:.4f} {ch / 2:.4f}) (stroke (width 0.05) (type solid)) (fill none) (layer "F.CrtYd"))']
+        text += pads
+        if extra:
+            text.append(extra)
+        text.append(f'  (model "{name}.step" (offset (xyz 0 0 0)) (scale (xyz 1 1 1)) (rotate (xyz 0 0 0)))')
+        text.append(')')
+        with open(os.path.join(folder, name + '.kicad_mod'), 'w') as f:
+            f.write('\n'.join(text) + '\n')
+        made.append(name)
+
+    # The dies: a pad as large as the bump, the mask open over it exactly, no paste (the pillar has its solder).
+    for part, die in DIES.items():
+        name = f'{part}_DIE'
+        bw, bh = die['bump']
+        pads = [f'  (pad "{k}" smd {"oval" if bw != bh else "circle"} (at {x:.4f} {y:.4f}) (size {bw} {bh}) (layers "F.Cu" "F.Mask") (solder_mask_margin 0))'
+                for k, x, y in die['pads']]
+        w, h = die['size']
+        g = die['pads'][0]
+        write(name, f'EPC {part} bare die with copper pillars, {w} x {h} mm, for hybrid circuits and modules (bump view of the datasheet mirrored)',
+              pads, (w, h), (w + 0.2, h + 0.2),
+              f'  (fp_circle (center {g[1] - bw:.4f} {g[2]:.4f}) (end {g[1] - bw + 0.04:.4f} {g[2]:.4f}) (stroke (width 0.05) (type solid)) (fill solid) (layer "F.Fab"))')
+        model(name, [f'body 0 0 {w} {h} 0.088 0.606'] + [f'pin {x} {y} {bw} {bh} 0 0.088' for _, x, y in die['pads']] +
+              [f'mark {g[1]} {g[2]} 0.08 0.606'])
+    # EPC33110: the traced pads as polygons around their middles.
+    land = json.load(open(os.path.join(HERE, 'EPC33110_land.json')))
+    pads = []
+    for k, pts in sorted(land.items(), key=lambda kv: int(kv[0])):
+        xs = [p[0] for p in pts]
+        ys = [p[1] for p in pts]
+        cx, cy = (min(xs) + max(xs)) / 2, (min(ys) + max(ys)) / 2
+        poly = ' '.join(f'(xy {x - cx:.4f} {-(y - cy):.4f})' for x, y in pts)
+        pads.append(f'  (pad "{k}" smd custom (at {cx:.4f} {-cy:.4f}) (size 0.2 0.2) (layers "F.Cu" "F.Paste" "F.Mask")'
+                    f' (options (clearance outline) (anchor rect)) (primitives (gr_poly (pts {poly}) (width 0) (fill yes))))')
+    write('EPC33110_QFN', 'EPC33110 QFN 6 x 6.5 x 0.65 mm, pads traced from the recommended land pattern of the datasheet',
+          pads, (6.0, 6.5), (6.8, 7.3), '  (fp_circle (center -3.35 3.55) (end -3.29 3.55) (stroke (width 0.12) (type solid)) (fill solid) (layer "F.SilkS"))')
+    model('EPC33110_QFN', ['body 0 0 6.0 6.5 0.02 0.65', 'mark -2.6 2.9 0.15 0.65'] +
+          [f'pin {(min(p[0] for p in pts) + max(p[0] for p in pts)) / 2} {-(min(p[1] for p in pts) + max(p[1] for p in pts)) / 2} '
+           f'{max(p[0] for p in pts) - min(p[0] for p in pts)} {max(p[1] for p in pts) - min(p[1] for p in pts)} 0 0.02'
+           for pts in land.values()])
+    # uP1966E: WLCSP 1.6 x 1.6, balls 0.225-0.305 mm, 0.4 mm apart.
+    pads = []
+    for ball in UP1966E_PINS:
+        x = (2.5 - int(ball[1])) * 0.4
+        y = -('ABCD'.index(ball[0]) - 1.5) * 0.4      # row A at the bottom: KiCad's Y runs down
+        pads.append(f'  (pad "{ball}" smd circle (at {x:.3f} {y:.3f}) (size 0.25 0.25) (layers "F.Cu" "F.Paste" "F.Mask"))')
+    write('WLCSP-12_1.6x1.6mm_P0.4mm', 'uPI WLCSP1.6x1.6-12B (uP1966E), balls 0.4 mm apart', pads, (1.6, 1.6), (2.0, 2.0),
+          '  (fp_circle (center 0.95 0.95) (end 1.0 0.95) (stroke (width 0.1) (type solid)) (fill solid) (layer "F.SilkS"))')
+    model('WLCSP-12_1.6x1.6mm_P0.4mm', ['body 0 0 1.6 1.6 0.2 0.6', 'mark 0.6 0.6 0.08 0.6'] +
+          [f'pin {(2.5 - int(b[1])) * 0.4} {-("ABCD".index(b[0]) - 1.5) * 0.4} 0.27 0.27 0 0.2' for b in UP1966E_PINS])
+    return made
+
+
+def box_symbol(name, left, right, footprint, prefix='U'):
+    """A plain box: pins on the left and on the right, numbers as given (several numbers of one name: the
+    first drawn, the others on it unseen)."""
+    G = 2540000
+    rows = max(len(left), len(right))
+    width = 15 * G
+    top = (rows // 2) * G
+    pins = []
+    for side, items in ((0, left), (1, right)):
+        for i, (numbers, pin, kind) in enumerate(items):
+            y = top - i * G
+            x = -width // 2 - 2 * G if side == 0 else width // 2 + 2 * G
+            for k, number in enumerate(numbers):
+                entry = {'angle': 0 if side == 0 else 180, 'at': [x, y], 'length': 2 * G, 'name': pin, 'number': str(number), 'type': kind}
+                if k:
+                    entry['hidden'] = True
+                pins.append(entry)
+    graphics = [{'rect': [-width // 2, top + G, width // 2, top - rows * G], 'filled': False}]
+    return {'name': name, 'prefix': prefix, 'footprint': footprint, 'pins': pins, 'graphics': graphics, 'fields': {}}
+
+
+def behavioral_model(zip_path, part, pins):
+    """An IC's behavioral model from EPC's zip (LTspice or PSpice): the subcircuit whose name is the part's,
+    its ports joined to the pins of the same name (VSS is the ground pin, VIN the input of a laser driver)."""
+    import zipfile
+    if not zip_path.lower().endswith('.zip'):
+        texts = [open(zip_path, encoding='latin-1').read()] if os.path.exists(zip_path) else []
+    else:
+        try:
+            archive = zipfile.ZipFile(zip_path)
+        except (OSError, zipfile.BadZipFile):
+            return None
+        texts = [archive.read(m).decode('latin-1') for m in archive.namelist()
+                 if m.lower().endswith(('.net', '.lib', '.cir')) and not m.lower().endswith('_sim.cir')]
+    for text in texts:
+        text = text.replace('\r\n', '\n').replace('\r', '\n')
+        # LTspice writes where it drew each block after a lone $: not SPICE.
+        text = re.sub(r'[ \t]\$(?:[ \t].*)?$', '', text, flags=re.M).strip() + '\n'
+        for name, ports in re.findall(r'^\.subckt\s+(\S+)\s+([^\n]*)', text, re.M | re.I):
+            if not name.lower().startswith(part.lower()):
+                continue
+            by_name = {}
+            for number, pin in pins:
+                by_name.setdefault(pin.lower(), number)
+            aliases = {'vss': ['vss', 'gnd', 'pgnd', 'agnd'], 'vin': ['vin', 'in+'], 'lgout': ['lgout'], 'enb': ['enb', 'en'],
+                       'gatein': ['g'], 'drain1': ['d1'], 'drain2': ['d2'], 'source': ['s'], 'sourcein': ['s']}
+            order = []
+            for port in ports.split():
+                if '=' in port:
+                    break
+                number = next((by_name[a] for a in aliases.get(port.lower(), [port.lower()]) if a in by_name), None)
+                if number is None:
+                    return None
+                order.append(number)
+            return dict(spice_model=name, spice_pins=' '.join(order), spice_lib=text,
+                        spice_dialect='ltspice' if 'ltspice' in zip_path.lower() else 'pspice')
+    return None
 
 
 def rds(cell):
@@ -169,8 +342,7 @@ def main():
     if len(sys.argv) < 3:
         print(__doc__)
         return 2
-    # EPC2090, EPC2091 and EPC2092 are copper-pillar dies for packaging, not for a board (their datasheets say
-    # so): they have no land pattern and stay out.
+
     cli, downloads = sys.argv[1], sys.argv[2]
     output = sys.argv[3] if len(sys.argv) > 3 else os.path.join(HERE, '..', '..', 'libraries', 'ctrlLIBRARY', 'fab_EPC.ctrllib')
     d = lambda *p: os.path.join(downloads, *p)
@@ -188,7 +360,10 @@ def main():
                 if f.lower().endswith('.step'):
                     shutil.copy(os.path.join(folder, f), os.path.join(steps, f))
         raw = os.path.join(work, 'raw.ctrllib')
-        subprocess.run([cli, 'convert-kicad', d('altium'), d('kicad', 'KiFootprints'), d('kicad', 'KiSymbols'),
+        gen3d = os.environ.get('EPC_GEN3D', os.path.join(HERE, '..', 'ipm', 'gen3d'))
+        extra = os.path.join(work, 'extra')
+        extra_footprints(extra, steps, gen3d)
+        subprocess.run([cli, 'convert-kicad', d('altium'), d('kicad', 'KiFootprints'), d('kicad', 'KiSymbols'), extra,
                         '--prefer-altium', '--models', steps, '-o', raw], check=True)
         lib = json.load(open(raw))
         models_file = raw[:-len('.ctrllib')] + '.ctrlmodels'
@@ -209,8 +384,47 @@ def main():
 
         # The parts of the web that only have a twin in the libraries.
         by_name = {x['name']: x for x in lib['symbols']}
+        # The bare dies: the drawing of a single transistor, its pins all the bumps (one of each kind seen).
+        template = by_name.get('EPC2366')
+        for part, die in DIES.items():
+            if part in by_name or not template:
+                continue
+            sym = json.loads(json.dumps(template))
+            sym['name'], sym['footprint'], sym['fields'] = part, f'{part}_DIE', {'description': f'bare die with copper pillars, {die["size"][0]} x {die["size"][1]} mm'}
+            at = {p['name']: (p['at'], p['angle'], p['length']) for p in template['pins']}
+            drains = {k for a, b in DIE_DRAIN[part] for k in range(a, b + 1)}
+            pins, seen = [], set()
+            for k, _, _ in die['pads']:
+                role = 'G' if k in die['gate'] else 'D' if k in drains else 'S'
+                place, angle, length = at[role]
+                pin = {'angle': angle, 'at': place, 'length': length, 'name': role, 'number': str(k), 'type': 'passive'}
+                if role in seen:
+                    pin['hidden'] = True
+                seen.add(role)
+                pins.append(pin)
+            sym['pins'] = pins
+            lib['symbols'].append(sym)
+        if 'EPC33110' not in by_name:
+            names = EPC33110_PINS
+            numbers = lambda pin: [k for k, v in names.items() if v == pin]
+            left = [(numbers(n), n, 'input' if n.startswith(('HS', 'LS', 'SD')) else 'power_in')
+                    for n in ('HSIN1', 'LSIN1', 'HSIN2', 'LSIN2', 'HSIN3', 'LSIN3', 'SD/STB', 'VDRV', 'VDD1', 'VDD2', 'VDD3')]
+            right = [(numbers(n), n, 'power_in' if n in ('VIN', 'GND') else 'power_out' if n.startswith('SW') else 'passive')
+                     for n in ('VIN', 'VBOOT1', 'SW1', 'VBOOT2', 'SW2', 'VBOOT3', 'SW3', 'GND')]
+            sym = box_symbol('EPC33110', left, right, 'EPC33110_QFN')
+            sym['fields'] = {'description': '3-phase ePower Stage, 100 V'}
+            lib['symbols'].append(sym)
+        if 'uP1966E' not in by_name:
+            names = UP1966E_PINS
+            numbers = lambda pin: [k for k, v in names.items() if v == pin]
+            left = [(numbers(n), n, 'input' if n in ('HI', 'LI') else 'no_connect' if n == 'NC' else 'power_in') for n in ('HI', 'LI', 'VCC', 'GND', 'NC')]
+            right = [(numbers(n), n, 'output' if n[1:3] == 'GH' or n[1:3] == 'GL' else 'passive') for n in ('BOOT', 'UGH', 'UGL', 'PHASE', 'LGH', 'LGL')]
+            sym = box_symbol('uP1966E', left, right, 'WLCSP-12_1.6x1.6mm_P0.4mm')
+            sym['fields'] = {'description': 'dual-channel half-bridge gate driver for GaN FETs (uPI Semiconductor)', 'manufacturer': 'uPI Semiconductor'}
+            lib['symbols'].append(sym)
+        by_name = {x['name']: x for x in lib['symbols']}
         for part, (twin, renamed) in SAME_AS.items():
-            if part in by_name or twin not in by_name or part not in info:
+            if part in by_name or twin not in by_name or (part not in info and part not in table):
                 continue
             copy = json.loads(json.dumps(by_name[twin]))
             copy['name'] = part
@@ -241,12 +455,16 @@ def main():
             case = f.get('case') or sym.get('footprint', '')
             f.clear()
             f.update(keep)
-            f.update({'manufacturer': 'EPC', 'mpn': name, 'source': 'ctrlLIBRARY, fab_EPC', 'Case': case})
+            f.update({'manufacturer': 'uPI Semiconductor (sold by EPC)' if name.startswith('uP') else 'EPC', 'mpn': name,
+                      'source': 'ctrlLIBRARY, fab_EPC', 'Case': case})
             if digikey:
                 f['Digi-Key'] = digikey[0]
             page = info.get(name, {})
             f['Product page'] = f'{BASE}/epc/products/gan-fets-and-ics/{name.lower()}'
-            ds = page.get('ds') or ''
+            # The datasheet the product page links (some pages were not read: then EPC's usual place).
+            ds = links.get(name, {}).get('ds') or page.get('ds') or ''
+            if not ds and (name in info or name in table):
+                ds = f'/epc/documents/datasheets/{name}_datasheet.pdf'
             if ds:
                 f['datasheet'] = ds if ds.startswith('http') else BASE + ds.replace(' ', '%20')
             # The status of the web page (Active, Preferred, Engr, NDO...), else that of the library.
@@ -288,13 +506,23 @@ def main():
                         f.update(model)
                         f['spice_dialect'] = 'pspice'
                         simulated += 1
+            if 'spice_lib' not in f:
+                # An IC: the behavioral model of its own zip, for LTspice or PSpice.
+                for url in [m.get('pspice', '')] + list(m.get('ltspice', [])):
+                    if url and ('behavioral' in url.lower() or name.lower() in url.lower()) and present(url):
+                        path = d('models', url.split('/documents/')[-1].replace('%20', ' '))
+                        model = behavioral_model(path, name, [(p['number'], p['name']) for p in sym['pins']])
+                        if model:
+                            f.update(model)
+                            simulated += 1
+                            break
             f['Assembly guide'] = ASSEMBLY
             f['Design guide'] = DESIGN
             f['Design note'] = DESIGN_NOTE
             used[name] = True
         write_library(lib, output)
         shutil.copy(models_file, output[:-len('.ctrllib')] + '.ctrlmodels')
-    missing = sorted(p for p in info if p not in used and p not in ('EPC2090', 'EPC2091', 'EPC2092'))
+    missing = sorted(p for p in set(info) | set(table) if p not in used)
     print(f'symbols: {len(lib["symbols"])}, footprints: {len(lib["footprints"])}, with a PSpice model for simulation: {simulated}')
     print('on the web but in neither library:', ' '.join(missing))
     return 0

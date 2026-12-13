@@ -39,14 +39,17 @@ Priečinok obsahuje:
 - **Poznámky EPC** ku každej súčiastke a puzdru: `Assembly guide` (Appnote_GaNassembly.pdf) a `Design
   guide` (Using_GaN_r4.pdf) s krátkym výťahom (`Assembly note`, `Design note`).
 
+- **Čo nie je v knižniciach EPC**, dorába skript sám (3D model cez `tools/ipm/gen3d`, cesta v `EPC_GEN3D`):
+  holé čipy EPC2090, EPC2091, EPC2092 (medené stĺpiky – na hybridné obvody a moduly; plôška = stĺpik podľa
+  pohľadu na stĺpiky z katalógového listu, zrkadlené), EPC33110 (plôšky obkreslené z odporúčanej plošky,
+  `EPC33110_land.json`) a budič uP1966E (uPI, WLCSP 1,6 x 1,6, 12 guličiek).
+- Integrované obvody majú behaviorálny model EPC (LTspice alebo PSpice) v poli `spice_lib`
+  (`spice_dialect = ltspice` – ngspice ho číta v režime LTspice).
+
 ## Čo chýba
 
-- EPC33110 (3-fázový ePower Stage, QFN 6,5 x 6, vzorky) – tvar plôšok z katalógového listu ešte nie je
-  nakreslený; EPC33111 nemá na stránke ani katalógový list.
-- EPC2090, EPC2091, EPC2092 sú čipy s medenými stĺpikmi na puzdrenie, nie na dosku (píše to ich katalógový
-  list) – v knižnici nie sú.
-- Integrované obvody (EPC2152, EPC21601, EPC21603, EPC21701, EPC23101 …) majú behaviorálne modely len
-  ako odkaz (zip pre LTspice / PSpice), nie v poli `spice_lib`.
+- EPC33111 nemá na stránke katalógový list; EPC2152 model nemá (port Vboot modelu nie je vývodom značky).
+- EPC33110: pasta celými plôškami – šablóna EPC je v katalógovom liste len obrázok.
 
 Súbory EPC (puzdrá, značky, 3D modely, SPICE modely) ostávajú vlastníctvom EPC; stránka EPC neuvádza
 povolenie ich ďalej šíriť – pozri poznámku v `libraries/README.md`.
