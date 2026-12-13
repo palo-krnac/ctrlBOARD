@@ -737,6 +737,7 @@ std::vector<Point> BoardView::routePath(Point cursor, bool* blocked) const {
         if (pushed.ok) {
             m_shoveValid = true;
             m_shoved = pushed.tracks;
+            m_shovedVias = pushed.vias;
             return {m_routeLast, straight};
         }
     }
@@ -1449,6 +1450,7 @@ void BoardView::routeClick(Point cursor) {
     const bool necked = m_neckFound && path.size() == 3;   // as routePath has just said
     if (m_shoveValid) {
         board.tracks = m_shoved;   // the tracks in the way, pushed aside
+        board.vias = m_shovedVias; // and the vias, stepped aside
         m_shoveValid = false;
     }
     for (std::size_t i = 1; i < path.size(); ++i) {
@@ -1935,6 +1937,15 @@ void BoardView::paintEvent(QPaintEvent*) {
                 pushed.setAlpha(200);
                 painter.setPen(QPen(pushed, toMm(now.width), Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
                 painter.drawLine(mm(now.a), mm(now.b));
+            }
+            // Vias that step aside: where they go.
+            for (std::size_t i = 0; i < m_shovedVias.size() && i < board.vias.size(); ++i) {
+                if (m_shovedVias[i].position == board.vias[i].position) continue;
+                const Via& now = m_shovedVias[i];
+                const double radius = toMm(now.diameter > 0 ? now.diameter : board.viaDiameterOf(now.net)) / 2;
+                painter.setPen(QPen(QColor(255, 255, 255, 200), radius * 0.3));
+                painter.setBrush(Qt::NoBrush);
+                painter.drawEllipse(mm(now.position), radius, radius);
             }
             for (const Track& was : board.tracks) {
                 if (std::any_of(m_shoved.begin(), m_shoved.end(), [&](const Track& t) { return same(t, was); })) continue;

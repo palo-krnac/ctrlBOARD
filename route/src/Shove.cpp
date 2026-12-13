@@ -5,6 +5,7 @@
 #include <map>
 #include <set>
 
+#include "ctrlboard/core/Copper.h"
 #include "ctrlboard/route/Walk.h"
 
 namespace ctrlboard::route {
@@ -65,13 +66,41 @@ namespace {
 
 // Bends every track of another net that comes too close to the track `net` a->b out of its way. The pieces
 // made are added at the end of `tracks`, and their places put into `bent`. False when one cannot be bent.
-bool pushOne(const Board& board, std::vector<Track>& tracks, std::vector<std::size_t>& bent, int& moved, int net, int layer, Point a, Point b, Coord width) {
+bool pushOne(const Board& board, std::vector<Track>& tracks, std::vector<Via>& vias, std::vector<std::size_t>& bent, std::vector<std::size_t>& shifted, int& moved,
+             int net, int layer, Point a, Point b, Coord width) {
     const Vec2 va = toVec(a), vb = toVec(b);
-    // Vias of other nets in the way are not moved: the push is not for them.
-    for (const Via& via : board.vias) {
+    // A via of another net in the way steps aside, straight away from the pushing track, and the tracks that
+    // end on it follow it. Not a locked one, and not one that sits in a pad of its net.
+    for (std::size_t v = 0; v < vias.size(); ++v) {
+        Via& via = vias[v];
         if (via.net == net || !viaOnLayer(board, via, layer)) continue;
         const double need = width / 2.0 + via.diameter / 2.0 + static_cast<double>(board.clearanceBetween(net, via.net));
-        if (pointSegmentDistance(toVec(via.position), va, vb) < need) return false;
+        const Vec2 at = toVec(via.position);
+        if (pointSegmentDistance(at, va, vb) >= need - 1) continue;
+        if (via.locked) return false;
+        for (const Footprint& part : board.footprints) {
+            for (const Pad& pad : part.pads) {
+                if (pad.net == via.net && distance(at, padShape(part, pad)) <= 0) return false;
+            }
+        }
+        // The nearest point of the pushing track, and from there out to the via.
+        const double lx = vb.x - va.x, ly = vb.y - va.y, l2 = lx * lx + ly * ly;
+        const double t = l2 > 0 ? std::clamp(((at.x - va.x) * lx + (at.y - va.y) * ly) / l2, 0.0, 1.0) : 0.0;
+        const Vec2 q{va.x + lx * t, va.y + ly * t};
+        const double off = std::hypot(at.x - q.x, at.y - q.y);
+        if (off < 1) return false;   // right on the track: no side to go to
+        const Point to = snap({q.x + (at.x - q.x) / off * (need + 2000), q.y + (at.y - q.y) / off * (need + 2000)});
+        for (std::size_t i = 0; i < tracks.size(); ++i) {
+            Track& t2 = tracks[i];
+            if (t2.net != via.net || (!(t2.a == via.position) && !(t2.b == via.position))) continue;
+            if (t2.locked) return false;
+            if (t2.a == via.position) t2.a = to;
+            if (t2.b == via.position) t2.b = to;
+            if (std::find(bent.begin(), bent.end(), i) == bent.end()) bent.push_back(i);
+        }
+        via.position = to;
+        if (std::find(shifted.begin(), shifted.end(), v) == shifted.end()) shifted.push_back(v);
+        ++moved;
     }
     for (std::size_t first = 0; first < tracks.size(); ++first) {
         const Track start = tracks[first];
@@ -96,7 +125,7 @@ bool pushOne(const Board& board, std::vector<Track>& tracks, std::vector<std::si
                     if (t.layer == layer && t.net == start.net && (t.a == corner || t.b == corner)) found = i, ++count;
                 }
                 if (count != 1) return false;   // a pad, a via or a branch at a corner that must move
-                for (const Via& via : board.vias) {
+                for (const Via& via : vias) {
                     if (via.position == corner) return false;
                 }
                 const Track& next = tracks[found];
@@ -204,11 +233,12 @@ Shove shoveTracks(const Board& board, int net, int layer, Point a, Point b, Coor
     Shove result;
     if (width <= 0) width = board.trackWidthOn(net, layer);
     std::vector<Track> tracks = board.tracks;
-    std::vector<std::size_t> bent;
+    std::vector<Via> vias = board.vias;
+    std::vector<std::size_t> bent, shifted;
     int moved = 0;
     // The new track pushes; then each bent piece pushes in turn, so a push goes on into the next track. Bent
     // pieces are not pushed by the new track's own net again; a few rounds at most.
-    if (!pushOne(board, tracks, bent, moved, net, layer, a, b, width)) return result;
+    if (!pushOne(board, tracks, vias, bent, shifted, moved, net, layer, a, b, width)) return result;
     for (int round = 0; round < 6; ++round) {
         bool more = false;
         const std::vector<std::size_t> pieces = bent;
@@ -217,19 +247,48 @@ Shove shoveTracks(const Board& board, int net, int layer, Point a, Point b, Coor
             const Track piece = tracks[place];
             Board around = board;
             around.tracks = tracks;
+            around.vias = vias;
             around.tracks.push_back({net, layer, a, b, width});
             if (trackIsClear(around, piece.net, piece.layer, piece.a, piece.b, piece.width)) continue;
             // The pushed piece pushes on; the new track itself is not a thing it may push.
             const int before = moved;
-            if (!pushOne(board, tracks, bent, moved, piece.net, piece.layer, piece.a, piece.b, piece.width)) return result;
+            if (!pushOne(board, tracks, vias, bent, shifted, moved, piece.net, piece.layer, piece.a, piece.b, piece.width)) return result;
             more = more || moved > before;
             break;   // the places have changed: looked at again from the start
         }
         if (!more) break;
     }
-    // Everything must keep the rules now: the new track and every piece that was bent.
+    // A track that a moved via left slanted is laid again along the eight directions: a straight and a
+    // slanted piece, whichever way round keeps the rules.
+    for (std::size_t v : shifted) {
+        const Point at = vias[v].position;
+        for (std::size_t i = 0; i < tracks.size(); ++i) {
+            const Track t = tracks[i];
+            if (t.net != vias[v].net || (!(t.a == at) && !(t.b == at))) continue;
+            const Coord dx = t.b.x - t.a.x, dy = t.b.y - t.a.y;
+            if (dx == 0 || dy == 0 || std::abs(std::abs(dx) - std::abs(dy)) < 10) continue;
+            const Coord m = std::min(std::abs(dx), std::abs(dy)), sx = dx > 0 ? 1 : -1, sy = dy > 0 ? 1 : -1;
+            Board around = board;
+            around.tracks = tracks;
+            around.tracks.erase(around.tracks.begin() + static_cast<std::ptrdiff_t>(i));
+            around.vias = vias;
+            around.tracks.push_back({net, layer, a, b, width});
+            for (const Point corner : {Point{t.a.x + sx * m, t.a.y + sy * m}, Point{t.b.x - sx * m, t.b.y - sy * m}}) {
+                if (!trackIsClear(around, t.net, t.layer, t.a, corner, t.width) || !trackIsClear(around, t.net, t.layer, corner, t.b, t.width)) continue;
+                Track first = t, second = t;
+                first.b = corner;
+                second.a = corner;
+                tracks[i] = first;
+                tracks.push_back(second);
+                bent.push_back(tracks.size() - 1);
+                break;
+            }
+        }
+    }
+    // Everything must keep the rules now: the new track, every piece that was bent and every via moved.
     Board after = board;
     after.tracks = tracks;
+    after.vias = vias;
     if (!trackIsClear(after, net, layer, a, b, width)) return result;
     after.tracks.push_back({net, layer, a, b, width});
     for (std::size_t place : bent) {
@@ -237,9 +296,17 @@ Shove shoveTracks(const Board& board, int net, int layer, Point a, Point b, Coor
         const Track& t = tracks[place];
         if (!trackIsClear(after, t.net, t.layer, t.a, t.b, t.width)) return result;
     }
+    for (std::size_t v : shifted) {
+        const Via& via = vias[v];
+        for (int l = 0; l < board.copperLayers; ++l) {
+            if (viaOnLayer(board, via, l) && !trackIsClear(after, via.net, l, via.position, via.position, via.diameter > 0 ? via.diameter : board.viaDiameterOf(via.net))) return result;
+        }
+    }
     result.ok = true;
     result.moved = moved;
+    result.viasMoved = static_cast<int>(shifted.size());
     result.tracks = tracks;
+    result.vias = vias;
     return result;
 }
 

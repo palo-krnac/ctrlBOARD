@@ -230,6 +230,7 @@ private:
     // What the tracks would be after the push of the track being drawn, as routePath has just worked out.
     mutable bool m_shoveValid = false;
     mutable std::vector<ctrlboard::core::Track> m_shoved;
+    mutable std::vector<ctrlboard::core::Via> m_shovedVias;
     std::vector<ctrlboard::core::Point> m_routePreview;  // what a click would lay now
     bool m_routeBlocked = false;                         // no way within the rules: shown in red
     // Set by routePath: the piece leaves or reaches a pad narrowed, between neighbours too close for its width.

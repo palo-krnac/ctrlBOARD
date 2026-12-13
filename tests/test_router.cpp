@@ -1187,3 +1187,51 @@ TEST_CASE("A BGA and a 0.4 mm QFN are fanned out: dog bones and staggered vias t
     clean(coarse);
     REQUIRE(route::fanout(coarse, 7).vias == 0);   // no such part
 }
+
+TEST_CASE("A track drawn by hand moves a via of another net aside, with the tracks that end on it") {
+    Board board;
+    board.setRectangularOutline(fromMm(40), fromMm(30));
+    const int a = board.addNet("A"), b = board.addNet("B");
+    // B comes down to a via at (20, 11) on the top and goes on on the bottom.
+    Via via;
+    via.net = b;
+    via.position = {fromMm(20), fromMm(11)};
+    via.diameter = fromMm(0.6);
+    via.drill = fromMm(0.3);
+    board.vias.push_back(via);
+    board.tracks.push_back({b, 0, {fromMm(20), fromMm(20)}, via.position, fromMm(0.25)});
+    board.tracks.push_back({b, 1, via.position, {fromMm(30), fromMm(11)}, fromMm(0.25)});
+    // A new track of A along y = 10.4 passes too close to the via.
+    const Point from = {fromMm(10), fromMm(10.4)}, to = {fromMm(30), fromMm(10.4)};
+    REQUIRE_FALSE(route::trackIsClear(board, a, 0, from, to));
+    const route::Shove pushed = route::shoveTracks(board, a, 0, from, to);
+    REQUIRE(pushed.ok);
+    CHECK(pushed.viasMoved == 1);
+    REQUIRE(pushed.vias.size() == 1);
+    const Point moved = pushed.vias[0].position;
+    CHECK(moved.x == fromMm(20));   // straight up, away from the track
+    CHECK(moved.y > fromMm(11));
+    // Both tracks of B still end on it, and every piece of B runs along the eight directions.
+    int ending = 0;
+    for (const Track& t : pushed.tracks) {
+        if (t.net != b) continue;
+        ending += t.a == moved || t.b == moved;
+        const Coord dx = std::abs(t.b.x - t.a.x), dy = std::abs(t.b.y - t.a.y);
+        CHECK((dx == 0 || dy == 0 || std::abs(dx - dy) < 10));
+    }
+    CHECK(ending == 2);
+    Board after = board;
+    after.tracks = pushed.tracks;
+    after.vias = pushed.vias;
+    after.tracks.push_back({a, 0, from, to, after.trackWidthOf(a)});
+    for (const drc::Violation& violation : drc::check(after).violations) {
+        INFO(violation.message);
+        CHECK(violation.type != "clearance");
+        CHECK(violation.type != "short");
+        CHECK(violation.type != "unconnected");
+    }
+    // A locked via stays: then nothing is pushed.
+    Board locked = board;
+    locked.vias[0].locked = true;
+    CHECK_FALSE(route::shoveTracks(locked, a, 0, from, to).ok);
+}

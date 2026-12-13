@@ -4,6 +4,12 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ## Nevydané
 
+### Odtláčanie, druhá časť (R-01)
+
+- Ťahaná cesta odtlačí aj **prekov inej siete**: prekov ustúpi priamo od cesty a cesty, ktoré na ňom končia (na všetkých vrstvách), idú s ním. Ak by cesta od prekovu ostala šikmo, položí sa znovu ako rovný a šikmý kúsok pod 45°.
+- Neodtláča sa zamknutý prekov ani prekov v plôške; v náhľade je nové miesto prekovu vyznačené krúžkom.
+- MCP `track_add` s `shove: true` posúva prekovy tiež.
+
 ### Vyvedenie BGA a jemných puzdier – fanout (R-09)
 
 - Doska → **Vyviesť vybranú súčiastku (fanout)** (aj MCP `fanout`): každá plôška so sieťou dostane krátku cestu a prekov, aby jej sieť mohla pokračovať na inej vrstve.
