@@ -1828,8 +1828,9 @@ struct Server::Impl {
                          {"items", {{"type", "array"}, {"items", {{"type", "number"}}}}}}},
              {"width", num("Width in mm. Default: the width of the net; for a net whose class asks for an impedance, the width that has it on this layer.")},
              {"locked", boolean("Lock it: it stays when the board is unrouted. Default false.")},
-             {"shove", boolean("Push tracks of other nets that are in the way aside, as KiCad's router does. Without it a track "
-                               "is laid where it is told even when it breaks the rules. Refused when they cannot be pushed.")}},
+             {"shove", boolean("Push tracks of other nets that are in the way aside, as KiCad's router does; vias of other nets "
+                               "step aside with the tracks that end on them. Without it a track is laid where it is told even "
+                               "when it breaks the rules. Refused when they cannot be pushed.")}},
             {"net", "layer", "points"}, true, [this](const json& args) {
                 const int net = netOf(text(args, "net"));
                 const int layer = layerOf(text(args, "layer"));
@@ -1857,11 +1858,13 @@ struct Server::Impl {
                         const route::Shove moved = route::shoveTracks(trial, net, layer, path[i - 1], path[i], width);
                         if (!moved.ok) throw ToolError("The tracks in the way of the piece " + std::to_string(i) + " cannot be pushed aside");
                         trial.tracks = moved.tracks;
+                        trial.vias = moved.vias;
                         trial.tracks.push_back({net, layer, path[i - 1], path[i], width});
                         pushed += moved.moved;
                     }
                     trial.tracks.erase(trial.tracks.end() - static_cast<std::ptrdiff_t>(path.size() - 1), trial.tracks.end());
                     board.tracks = trial.tracks;
+                    board.vias = trial.vias;
                 }
                 // Without a width of its own a track is as wide as the net is on the layer, and inside an area
                 // with a track width of its own as wide as that.
