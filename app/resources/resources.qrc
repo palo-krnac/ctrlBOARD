@@ -1,4 +1,7 @@
 <RCC>
+  <qresource prefix="/app">
+    <file alias="ctrlBOARD.svg">ctrlBOARD.svg</file>
+  </qresource>
   <qresource prefix="/icons">
     <file alias="lock.svg">icons/lock.svg</file>
     <file alias="brd-track.svg">icons/brd-track.svg</file>
