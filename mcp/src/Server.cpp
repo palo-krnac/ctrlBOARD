@@ -328,6 +328,8 @@ void Session::resolveModels() {
 
 int Session::modelsFromLibrary() {
     int given = 0;
+    // One turned (or mirrored) copy of a model for all the parts that need the same.
+    std::map<std::pair<const Mesh3*, int>, std::shared_ptr<const Mesh3>> turned;
     for (Footprint& footprint : board.footprints) {
         const auto found = library.find(footprint.name);
         if (footprint.model || found == library.end()) {
@@ -337,6 +339,15 @@ int Session::modelsFromLibrary() {
         footprint.modelName = found->second.modelName;
         if (!footprint.model && !footprint.modelName.empty()) {
             footprint.model = findModel(footprint.modelName);
+        }
+        // The library's footprint may lie mirrored or turned against this one (a part on the back
+        // imported from KiCad lies mirrored): the model is put the same way.
+        footprint.modelPlacement = found->second.modelPlacement;
+        const PadFit fit = padFit(found->second, footprint);
+        if (footprint.model && fit.turn >= 0 && !fit.identity()) {
+            auto& copy = turned[{footprint.model.get(), fit.turn + (fit.mirrored ? 1000 : 0)}];
+            if (!copy) copy = fittedMesh(*footprint.model, fit.turn, fit.mirrored);
+            footprint.model = copy;
         }
         given += footprint.model ? 1 : 0;
     }
