@@ -4,6 +4,7 @@
 #include "SimulationWindow.h"
 #include "ctrlboard/io/EagleImport.h"
 #include "ctrlboard/io/AltiumImport.h"
+#include "ctrlboard/route/PairRoute.h"
 #include "LibraryPacks.h"
 
 #include "ctrlboard/core/Arrange.h"
@@ -991,6 +992,7 @@ void MainWindow::buildActions() {
         m_view->setTool(BoardView::Tool::Pair);
         m_view->setFocus();
     });
+    add(board, nullptr, "brd-pair", QT_TR_NOOP("Route Differential Pair Automatically..."), {}, [this] { autorouteDiffPair(); });
     add(board, nullptr, "brd-pour", QT_TR_NOOP("Add Copper Pour..."), {}, [this] { addPour(); });
     add(board, nullptr, "brd-keepout", QT_TR_NOOP("Draw Keepout Area"), {}, [this] {
         showPage(m_boardPage);
@@ -2527,6 +2529,57 @@ void MainWindow::importFootprints() {
 }
 
 // Folds the selected track into a meander, so that its net gets the length asked for.
+// A pair routed from its pads by the program: around what is in the way, through vias where it must, evened out.
+void MainWindow::autorouteDiffPair() {
+    core::Board& board = m_session.board;
+    const std::vector<core::DiffPair> pairs = core::findDiffPairs(board);
+    const QString title = tr("Route Differential Pair Automatically");
+    if (pairs.empty()) {
+        QMessageBox::information(this, title, tr("The board has no differential pair: two nets named alike ending in P and N, + and -, or DP and DM."));
+        return;
+    }
+    QDialog dialog(this);
+    dialog.setObjectName(QStringLiteral("autoroutePair"));
+    dialog.setWindowTitle(title);
+    auto* form = new QFormLayout(&dialog);
+    auto* which = new QComboBox(&dialog);
+    which->setObjectName(QStringLiteral("pair"));
+    for (const core::DiffPair& pair : pairs) which->addItem(QString::fromStdString(pair.name));
+    form->addRow(tr("Pair"), which);
+    auto* vias = new QCheckBox(tr("May change the layer through two vias"), &dialog);
+    vias->setObjectName(QStringLiteral("vias"));
+    vias->setChecked(true);
+    form->addRow(vias);
+    auto* match = new QCheckBox(tr("Make both nets equally long"), &dialog);
+    match->setObjectName(QStringLiteral("match"));
+    match->setChecked(true);
+    form->addRow(match);
+    auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
+    form->addRow(buttons);
+    connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
+    connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+    if (dialog.exec() != QDialog::Accepted) {
+        return;
+    }
+    route::PairRouteOptions options;
+    options.vias = vias->isChecked();
+    options.match = match->isChecked();
+    core::Board changed = board;
+    QApplication::setOverrideCursor(Qt::WaitCursor);
+    const route::PairRouteResult done = route::routeDiffPair(changed, pairs[static_cast<std::size_t>(which->currentIndex())], options);
+    QApplication::restoreOverrideCursor();
+    if (!done.done) {
+        QMessageBox::information(this, title, tr("The pair was not routed: %1.").arg(tr(done.reason.c_str())));
+        return;
+    }
+    m_session.checkpoint();
+    board = changed;
+    m_view->select({});
+    m_session.notify();
+    statusBar()->showMessage(tr("The pair is routed: %1 tracks, %2 vias; %3 mm and %4 mm long.")
+                                 .arg(done.tracks).arg(done.vias).arg(done.positiveMm, 0, 'f', 3).arg(done.negativeMm, 0, 'f', 3), 10000);
+}
+
 void MainWindow::tuneSelectedTrack() {
     core::Board& board = m_session.board;
     const BoardView::Selection picked = m_view->selection();

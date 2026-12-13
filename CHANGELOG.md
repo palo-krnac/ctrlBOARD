@@ -4,6 +4,16 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ## Nevydané
 
+### Diferenciálne páry vedené automaticky (R-04)
+
+- Doska → **Viesť diferenciálny pár automaticky...** (aj MCP `diff_pair_autoroute`): pár sa vedie od plôšok jedného konca k plôškam druhého sám – obe cesty vedľa seba s medzerou z pravidiel, okolo všetkého, čo stojí v ceste.
+- Kde treba, pár prejde na inú vrstvu dvoma prekovmi vedľa seba a vráti sa. Z plôšok vyjde rovno von, za koncom plôšky sa pod 45° stiahne k páru a pri druhom konci sa znovu rozostúpi.
+- Keď sú kladná a záporná plôška na dvoch koncoch naopak, pár súčiastku obíde a príde z druhej strany. Keď na to nie je miesto, povie, že by sa cesty museli skrížiť.
+- Na konci obe siete vyrovná na rovnakú dĺžku malými vlnkami na kratšej (aj na viacerých úsekoch).
+- Sieť s viac ako dvoma plôškami (USB-C má každú linku dvakrát) sa spojí medzi dvoma najvzdialenejšími plôškami; ostatné nechá autorouteru.
+- Kontrola medzery páru (`diff_pair_gap`) už nepočíta úsek, ktorý vychádza z plôšky – tam idú cesty od seba tak, ako má plôšky súčiastka.
+- Nepoloží nič, čo by porušilo pravidlá, a povie prečo.
+
 ### Inštalátory pre Linux a macOS (O-06)
 
 - CI pri ručnom spustení a pri značke verzie vyrobí okrem balíkov pre Windows aj **AppImage pre Linux** (Qt, Open CASCADE, knižnice a príklady v jednom súbore) a **disk .dmg pre macOS** (ctrlBOARD.app aj s nástrojom ctrlboard-cli). Pri značke verzie pribudnú do vydania.

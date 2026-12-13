@@ -1,6 +1,7 @@
 add_library(ctrlboard_route STATIC
   src/Router.cpp
   src/Walk.cpp
+  src/PairRoute.cpp
   src/Tune.cpp
   src/Shove.cpp
 )

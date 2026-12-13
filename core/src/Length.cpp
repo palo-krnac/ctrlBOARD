@@ -1,5 +1,7 @@
 #include "ctrlboard/core/Length.h"
 
+#include "ctrlboard/core/Copper.h"
+
 #include <algorithm>
 
 #include <cmath>
@@ -97,13 +99,27 @@ DiffPairCoupling diffPairCoupling(const Board& board, const DiffPair& pair, Coor
     if (gap <= 0) return result;
     const double wanted = static_cast<double>(gap), allowed = std::max(10'000.0, wanted / 10), reach = 3 * wanted;
     double furthest = 0;
+    // The piece of a track that leaves a pad is not held to the gap: there the two come out of pads
+    // that stand as far apart as the part has them, before they close up to the pair.
+    std::vector<Shape> pads;
+    for (const Footprint& part : board.footprints) {
+        for (const Pad& pad : part.pads) {
+            if (pad.net == pair.positive || pad.net == pair.negative) pads.push_back(padShape(part, pad));
+        }
+    }
+    const auto leavesPad = [&](const Track& track) {
+        for (const Shape& pad : pads) {
+            if (distance(toVec(track.a), pad) <= 0 || distance(toVec(track.b), pad) <= 0) return true;
+        }
+        return false;
+    };
     for (const Track& p : board.tracks) {
-        if (p.net != pair.positive || p.teardrop) continue;
+        if (p.net != pair.positive || p.teardrop || leavesPad(p)) continue;
         const double px = static_cast<double>(p.b.x - p.a.x), py = static_cast<double>(p.b.y - p.a.y), length = std::hypot(px, py);
         if (length <= 0) continue;
         const double ux = px / length, uy = py / length;
         for (const Track& n : board.tracks) {
-            if (n.net != pair.negative || n.teardrop || n.layer != p.layer) continue;
+            if (n.net != pair.negative || n.teardrop || n.layer != p.layer || leavesPad(n)) continue;
             const double nx = static_cast<double>(n.b.x - n.a.x), ny = static_cast<double>(n.b.y - n.a.y), other = std::hypot(nx, ny);
             if (other <= 0 || std::abs(ux * ny - uy * nx) / other > 0.02) continue;  // not parallel
             // The stretch of p that has n beside it: n laid along p.
