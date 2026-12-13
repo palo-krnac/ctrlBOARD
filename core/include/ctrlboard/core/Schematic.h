@@ -35,7 +35,7 @@ struct SymbolPin {
 };
 
 struct SymbolGraphic {
-    enum class Kind { Line, Rect, Circle, Arc, Polygon };
+    enum class Kind { Line, Rect, Circle, Arc, Polygon, Text };
     Kind kind = Kind::Line;
     Point a;           // line start, rectangle corner, circle centre, start of an arc
     Point b;           // line end, opposite rectangle corner, end of an arc
@@ -53,6 +53,9 @@ struct SymbolGraphic {
     std::string colour;
     // Polygon: its corners, a closed shape; a and b are not used.
     std::vector<Point> points;
+    // Text (a label inside a symbol, such as the blocks of a manufacturer's block diagram): what is written,
+    // centred on a and always upright; radius is the height of its letters.
+    std::string text;
 };
 
 // The points that say how much room a drawing takes and that move with it: the corners of a polygon, the
