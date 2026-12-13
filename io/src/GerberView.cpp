@@ -462,6 +462,26 @@ GerberImage readDrill(const std::string& text) {
             if (rest && *rest == 'C') tools[tool] = std::strtod(rest + 1, nullptr);
             else if (!header) current = tool;
             if (rest && *rest != 'C' && header) current = tool;
+        } else if ((line[0] == 'X' || line[0] == 'Y') && line.find("G85") != std::string::npos) {
+            // A slot: from one point to the other with the current bit (X..Y..G85X..Y..).
+            const std::size_t g = line.find("G85");
+            const auto read = [&](const std::string& part, double& px, double& py) {
+                const std::size_t ax = part.find('X'), ay = part.find('Y');
+                if (ax != std::string::npos) px = std::strtod(part.c_str() + ax + 1, nullptr) * unit;
+                if (ay != std::string::npos) py = std::strtod(part.c_str() + ay + 1, nullptr) * unit;
+            };
+            if (line.find('.') == std::string::npos) {
+                ++image.notUnderstood;
+                continue;
+            }
+            read(line.substr(0, g), x, y);
+            const double x0 = x, y0 = y;
+            read(line.substr(g + 3), x, y);
+            GerberImage::Stroke slot;
+            slot.a = {static_cast<Coord>(std::llround(x0)), static_cast<Coord>(std::llround(y0))};
+            slot.b = {static_cast<Coord>(std::llround(x)), static_cast<Coord>(std::llround(y))};
+            slot.width = static_cast<Coord>(std::llround((tools.count(current) ? tools[current] : 0.3) * unit));
+            image.strokes.push_back(slot);
         } else if (line[0] == 'X' || line[0] == 'Y') {
             const std::size_t py = line.find('Y');
             if (line[0] == 'X') x = std::strtod(line.c_str() + 1, nullptr) * unit;

@@ -419,11 +419,31 @@ Footprint footprintFromNode(const Node& root, bool onBack) {
             pad.height = fromMm(size->number(1));
         }
         if (const Node* drill = item.child("drill")) {
-            // (drill 0.8) or (drill oval 0.8 1.2): the first number is used.
-            pad.drill = fromMm(drill->value(0) == "oval" ? drill->number(1) : drill->number(0));
+            // (drill 0.8), or (drill oval 0.8 1.2): a slot 0.8 along the pad's x and 1.2 along its y.
+            if (drill->value(0) == "oval") {
+                pad.drill = fromMm(drill->number(1));
+                pad.drillHeight = fromMm(drill->number(2));
+                if (pad.drillHeight <= 0 || pad.drillHeight == pad.drill) pad.drillHeight = 0;
+            } else {
+                pad.drill = fromMm(drill->number(0));
+            }
         }
         if (pad.width <= 0 || pad.height <= 0) {
             continue;
+        }
+        // The mask and the stencil: the pad's own margins, and none where its layers have no mask or paste
+        // (the maker draws the openings on F.Mask and F.Paste, as for solder-mask-defined pads).
+        if (const Node* margin = item.child("solder_mask_margin")) pad.maskExpansion = fromMm(margin->number(0));
+        if (const Node* margin = item.child("solder_paste_margin")) pad.pasteShrink = -fromMm(margin->number(0));
+        if (const Node* layers = item.child("layers")) {
+            bool mask = false, paste = false;
+            for (std::size_t i = 1; i < layers->items.size(); ++i) {
+                const std::string& name = layers->items[i].text;
+                mask = mask || name.find(".Mask") != std::string::npos;
+                paste = paste || name.find(".Paste") != std::string::npos;
+            }
+            if (!mask) pad.maskExpansion = -std::max(pad.width, pad.height);
+            if (!paste && pad.type == PadType::Smd) pad.noPaste = true;
         }
         // Shapes that are no box, circle or stadium become the polygon of their corners (KiCad's Y points down).
         const Coord halfW = pad.width / 2, halfH = pad.height / 2;

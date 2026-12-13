@@ -735,3 +735,90 @@ TEST_CASE("The Gerber reader draws aperture macros and polygon apertures") {
         }
     }
 }
+
+TEST_CASE("A slot comes from KiCad, is kept in the file, drilled with G85 and read back as a stroke") {
+    const Footprint read = io::importKicadFootprint(R"((footprint "Slot" (layer "F.Cu")
+  (pad "1" thru_hole oval (at 0 0) (size 3.6 2.2) (drill oval 2.85 1.35) (layers "*.Cu" "*.Mask"))
+  (pad "2" thru_hole oval (at 10 0 90) (size 3.6 2.2) (drill oval 2.85 1.35) (layers "*.Cu" "*.Mask"))
+  (pad "3" thru_hole circle (at 20 0) (size 2 2) (drill 1) (layers "*.Cu" "*.Mask"))))");
+    REQUIRE(read.pads.size() == 3);
+    REQUIRE(read.pads[0].drill == fromMm(2.85));
+    REQUIRE(read.pads[0].drillHeight == fromMm(1.35));
+    REQUIRE(padSlot(read.pads[0]));
+    REQUIRE_FALSE(padSlot(read.pads[2]));
+    REQUIRE(padDrillWidth(read.pads[0]) == fromMm(1.35));
+
+    Board board;
+    board.name = "slot";
+    board.setRectangularOutline(fromMm(40), fromMm(20));
+    Footprint placed = read;
+    placed.reference = "J1";
+    placed.position = {fromMm(5), fromMm(10)};
+    board.footprints.push_back(placed);
+
+    // Along the pad's x: the slot runs 1.5 mm (2.85 - 1.35) between the middles of its round ends.
+    const PadHole flat = padHole(board.footprints[0], board.footprints[0].pads[0]);
+    REQUIRE(flat.slot());
+    REQUIRE(flat.width == fromMm(1.35));
+    REQUIRE(flat.b.x - flat.a.x == fromMm(1.5));
+    REQUIRE(flat.a.y == flat.b.y);
+    // The pad turned by 90 degrees turns its slot with it.
+    const PadHole turned = padHole(board.footprints[0], board.footprints[0].pads[1]);
+    REQUIRE(std::abs(turned.a.x - turned.b.x) <= 1);
+    REQUIRE(std::abs(turned.b.y - turned.a.y) == fromMm(1.5));
+
+    const Board again = io::readBoard(io::writeBoard(board));
+    REQUIRE(again.footprints[0].pads[0].drillHeight == fromMm(1.35));
+    REQUIRE(again.footprints[0].pads[2].drillHeight == 0);
+
+    const std::map<std::string, std::string> files = io::fabricationFiles(board, "slot");
+    const std::string& drill = files.at("slot-PTH.drl");
+    REQUIRE(has(drill, "C1.350"));
+    REQUIRE(has(drill, "X4.2500Y10.0000G85X5.7500Y10.0000"));
+    REQUIRE(count(drill, "G85") == 2);
+    const io::GerberImage image = io::readDrill(drill);
+    REQUIRE(image.notUnderstood == 0);
+    REQUIRE(image.strokes.size() == 2);
+    REQUIRE(image.flashes.size() == 1);
+    REQUIRE(image.strokes[0].width == fromMm(1.35));
+}
+
+TEST_CASE("Openings a footprint draws on the mask and paste layers go into those files, a pad shrunk away gives none") {
+    // Solder-mask-defined bumps (EPC): the pad itself opens nothing, the opening is drawn smaller than the copper.
+    Board board;
+    board.name = "bump";
+    board.setRectangularOutline(fromMm(10), fromMm(10));
+    Footprint part;
+    part.reference = "Q1";
+    part.position = {fromMm(5), fromMm(5)};
+    Pad pad;
+    pad.name = "1";
+    pad.type = PadType::Smd;
+    pad.shape = PadShape::Circle;
+    pad.width = pad.height = fromMm(0.4);
+    pad.maskExpansion = -fromMm(0.4);
+    pad.pasteShrink = fromMm(0.3);
+    part.pads.push_back(pad);
+    FootprintGraphic mask;
+    mask.kind = FootprintGraphic::Kind::Polygon;
+    mask.layer = DrawLayer::Mask;
+    mask.filled = true;
+    mask.points = {{-fromMm(0.15), -fromMm(0.15)}, {fromMm(0.15), -fromMm(0.15)}, {fromMm(0.15), fromMm(0.15)}, {-fromMm(0.15), fromMm(0.15)}};
+    part.graphics.push_back(mask);
+    FootprintGraphic paste;
+    paste.kind = FootprintGraphic::Kind::Circle;
+    paste.layer = DrawLayer::Paste;
+    paste.filled = true;
+    paste.radius = fromMm(0.12);
+    part.graphics.push_back(paste);
+    board.footprints.push_back(part);
+    const auto files = io::fabricationFiles(board, "bump");
+    const std::string& maskFile = files.at("bump-F_Mask.gbr");
+    REQUIRE_FALSE(has(maskFile, "C,0.400000"));                 // the pad opens nothing itself
+    REQUIRE(count(maskFile, "G36*") == 1);                        // the drawn opening
+    REQUIRE(has(maskFile, "X4850000Y4850000D01*"));
+    const std::string& pasteFile = files.at("bump-F_Paste.gbr");
+    REQUIRE(has(pasteFile, "C,0.240000*%"));                     // the drawn window, not the shrunk pad
+    REQUIRE(count(pasteFile, "D03*") == 1);
+    REQUIRE(files.at("bump-B_Mask.gbr").find("G36*") == std::string::npos);
+}
