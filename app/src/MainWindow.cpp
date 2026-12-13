@@ -3228,9 +3228,16 @@ void MainWindow::autoroute() {
             lines << tr("Net %1 is not routed: %2").arg(QString::fromStdString(board.nets[net.net].name), QString::fromStdString(net.reason));
         }
     }
+    for (const std::string& note : result.pairNotes) {
+        // "USB: why": the pair was routed as two nets instead.
+        const std::size_t colon = note.find(": ");
+        const QString why = colon == std::string::npos ? QString() : tr(note.substr(colon + 2).c_str());
+        lines << tr("Pair %1 is not routed as a pair: %2").arg(QString::fromStdString(note.substr(0, colon)), why);
+    }
     showProblems(lines, {});
     statusBar()->showMessage((result.stopped ? tr("Stopped. ") : QString()) +
-                             tr("Routed %1 nets, %2 failed, in %3 s.").arg(result.routed).arg(result.failed).arg(result.seconds, 0, 'f', 1), 10000);
+                             tr("Routed %1 nets, %2 failed, in %3 s.").arg(result.routed).arg(result.failed).arg(result.seconds, 0, 'f', 1) +
+                             (result.pairs > 0 ? QStringLiteral(" ") + tr("%1 differential pairs as pairs.").arg(result.pairs) : QString()), 10000);
 }
 
 void MainWindow::unrouteAll() {

@@ -1,4 +1,6 @@
 #include "ctrlboard/route/Router.h"
+#include "ctrlboard/route/PairRoute.h"
+#include "ctrlboard/core/Length.h"
 
 #include <algorithm>
 #include <array>
@@ -1449,8 +1451,29 @@ private:
 }  // namespace
 
 Result autoroute(Board& board, const Options& options) {
+    int pairs = 0;
+    std::vector<std::string> notes;
+    if (options.pairs) {
+        const auto wanted = [&](int net) { return options.nets.empty() || std::find(options.nets.begin(), options.nets.end(), net) != options.nets.end(); };
+        std::set<int> open;
+        for (const core::Airwire& wire : core::findAirwires(board)) open.insert(wire.net);
+        for (const core::DiffPair& pair : core::findDiffPairs(board)) {
+            if (!wanted(pair.positive) || !wanted(pair.negative) || !open.count(pair.positive) || !open.count(pair.negative)) continue;
+            // Only a pair with nothing laid yet: what is there was laid on purpose.
+            if (std::any_of(board.tracks.begin(), board.tracks.end(), [&](const core::Track& t) { return t.net == pair.positive || t.net == pair.negative; })) continue;
+            const PairRouteResult done = routeDiffPair(board, pair);
+            if (done.done) {
+                ++pairs;
+            } else {
+                notes.push_back(pair.name + ": " + done.reason);
+            }
+        }
+    }
     Router router(board, options);
-    return router.run();
+    Result result = router.run();
+    result.pairs = pairs;
+    result.pairNotes = notes;
+    return result;
 }
 
 }  // namespace ctrlboard::route

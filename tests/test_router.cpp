@@ -1235,3 +1235,33 @@ TEST_CASE("A track drawn by hand moves a via of another net aside, with the trac
     locked.vias[0].locked = true;
     CHECK_FALSE(route::shoveTracks(locked, a, 0, from, to).ok);
 }
+
+TEST_CASE("The autorouter routes a differential pair as a pair before the other nets") {
+    Board board;
+    board.setRectangularOutline(fromMm(60), fromMm(30));
+    const int plus = board.addNet("USB_DP"), minus = board.addNet("USB_DM"), other = board.addNet("LED");
+    board.rules.diffPairGap = fromMm(0.2);
+    board.footprints.push_back(pairEnd("J1", 8, 15, plus, minus));
+    board.footprints.push_back(pairEnd("J2", 52, 18, plus, minus));
+    board.footprints.push_back(test::chip("R1", 30, 5, 90));
+    board.footprints.back().pads[0].net = other;
+    board.footprints.back().pads[1].net = 0;
+    board.footprints.push_back(test::chip("R2", 30, 25, 90));
+    board.footprints.back().pads[0].net = other;
+    Board plain = board;
+    const route::Result result = route::autoroute(board);
+    REQUIRE(result.pairs == 1);
+    REQUIRE(result.failed == 0);
+    const DiffPair pair = findDiffPairs(board).at(0);
+    REQUIRE(diffPairCoupling(board, pair, board.rules.diffPairGap).coupled > 30e6);
+    for (const drc::Violation& violation : drc::check(board).violations) {
+        INFO(violation.message);
+        REQUIRE(violation.type != "clearance");
+        REQUIRE(violation.type != "unconnected");
+        REQUIRE(violation.type != "diff_pair_gap");
+    }
+    // Without it the two are routed one by one.
+    route::Options single;
+    single.pairs = false;
+    REQUIRE(route::autoroute(plain, single).pairs == 0);
+}

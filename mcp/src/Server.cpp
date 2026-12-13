@@ -2512,9 +2512,11 @@ struct Server::Impl {
             {{"nets", strings("Names of the nets to route. Leave out to route everything that is open.")},
              {"grid", num("Routing grid in mm. Default 0.1. Smaller reaches finer pads and is slower.")},
              {"via_cost", num("What a via costs, as track length in mm. Default 3. Higher gives fewer vias.")},
-             {"max_ripups", num("How many times a routed net may be taken out to let another through")}},
+             {"max_ripups", num("How many times a routed net may be taken out to let another through")},
+             {"pairs", boolean("Route differential pairs first, each as a pair side by side at the gap of the rules. Default true.")}},
             {}, true, [this](const json& args) {
                 route::Options options;
+                options.pairs = args.value("pairs", true);
                 if (args.contains("grid")) options.grid = length(args, "grid");
                 if (args.contains("via_cost")) options.viaCostMm = number(args, "via_cost");
                 if (args.contains("max_ripups")) options.maxRipups = static_cast<int>(number(args, "max_ripups"));
@@ -2538,8 +2540,10 @@ struct Server::Impl {
                     }
                     nets.push_back(entry);
                 }
-                return json{{"routed", result.routed}, {"failed", result.failed}, {"ripups", result.ripups},
-                            {"seconds", round3(result.seconds)}, {"nets", nets}};
+                json out = {{"routed", result.routed}, {"failed", result.failed}, {"ripups", result.ripups},
+                            {"seconds", round3(result.seconds)}, {"nets", nets}, {"pairs_routed", result.pairs}};
+                if (!result.pairNotes.empty()) out["pair_notes"] = result.pairNotes;
+                return out;
             }});
 
         add("drc_check", {"Run the design rule check: clearance (by net class), short circuits, board edge, holes, widths, "
