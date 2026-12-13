@@ -45,6 +45,7 @@
 #include "ctrlboard/route/Router.h"
 #include "ctrlboard/route/Shove.h"
 #include "ctrlboard/route/PairRoute.h"
+#include "ctrlboard/route/Fanout.h"
 #include "ctrlboard/route/Walk.h"
 #include "ctrlboard/step/Step.h"
 
@@ -2062,6 +2063,28 @@ struct Server::Impl {
                                      " mm): the rule check will report it. Give the pair a class of nets with a smaller clearance.";
                 }
                 return result;
+            }});
+
+        add("fanout", {"Fan a part out: each pad with a net gets a short track and a via, so its net can go on on another "
+                       "layer. A ball grid (BGA) gets a via between four balls towards the corner of its quarter (dog bone); "
+                       "the outer ring is left to escape on its own layer unless outer_rings is 0. Pads along the sides "
+                       "(QFN, QFP) get a track straight out and a via beyond the pad, staggered in two rows. Nothing is laid "
+                       "that breaks the rules; what got nothing is counted as skipped.",
+            {{"reference", str("Reference of the part, for example U1")},
+             {"outer_rings", {{"type", "integer"}, {"description", "BGA: outer rings of balls left without vias. Default 1."}}},
+             {"via_diameter", num("Via diameter in mm. Default: the rules.")},
+             {"via_drill", num("Via drill in mm. Default: the rules.")}},
+            {"reference"}, true, [this](const json& args) {
+                const std::string reference = text(args, "reference");
+                const int index = board.findFootprint(reference);
+                if (index < 0) throw ToolError("There is no part " + reference);
+                route::FanoutOptions options;
+                options.outerRings = args.value("outer_rings", 1);
+                if (args.contains("via_diameter")) options.viaDiameter = length(args, "via_diameter");
+                if (args.contains("via_drill")) options.viaDrill = length(args, "via_drill");
+                const route::FanoutResult done = route::fanout(board, index, options);
+                if (done.kind.empty()) throw ToolError("The part was not fanned out: " + (done.notes.empty() ? std::string() : done.notes.front()));
+                return json{{"kind", done.kind}, {"vias_added", done.vias}, {"tracks_added", done.tracks}, {"skipped", done.skipped}, {"notes", done.notes}};
             }});
 
         add("diff_pair_autoroute", {"Route a differential pair from its pads by itself: both tracks side by side at the gap of the rules, "
