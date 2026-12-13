@@ -2442,13 +2442,20 @@ void PartCanvas::paintEvent(QPaintEvent*) {
             const QPointF numberBy = QPointF(static_cast<double>(pin.numberShift.x), -static_cast<double>(pin.numberShift.y)) / 1e6 * m_scale;
             const QPointF middle = (from + to) / 2 + numberBy;
             const bool stands = std::abs(from.x() - to.x()) < 0.5;
+            // The number is as large as the schematic writes it and sits just above its own pin line, so
+            // that on close pins it is not taken for the number of the pin above.
+            const double numberPixels = std::max(6.0, style.pinNumberSize * m_scale);
+            const double gap = 0.25 * m_scale;
+            QFont numberFont = painter.font();
+            numberFont.setPixelSize(static_cast<int>(std::lround(numberPixels)));
             if (stands) {
                 const bool down = to.y() > from.y();      // the body is below the joint
                 painter.save();
-                painter.translate(middle.x() - 3, middle.y());
+                painter.translate(middle.x() - gap, middle.y());
                 painter.rotate(-90);
                 painter.setPen(numberColour);
-                painter.drawText(QRectF(-100, -16, 200, 14), Qt::AlignCenter, number);
+                painter.setFont(numberFont);
+                painter.drawText(QRectF(-100, -numberPixels * 1.3, 200, numberPixels * 1.3), Qt::AlignHCenter | Qt::AlignBottom, number);
                 painter.restore();
                 painter.save();
                 painter.translate(to.x() + 4 + nameBy.x(), to.y() + (down ? 6 : -6) + nameBy.y());
@@ -2459,7 +2466,10 @@ void PartCanvas::paintEvent(QPaintEvent*) {
             } else {
                 const bool right = to.x() > from.x();     // the body is to the right of the joint
                 painter.setPen(numberColour);
-                painter.drawText(QRectF(middle.x() - 100, middle.y() - 18, 200, 16), Qt::AlignCenter, number);
+                const QFont before = painter.font();
+                painter.setFont(numberFont);
+                painter.drawText(QRectF(middle.x() - 100, middle.y() - gap - numberPixels * 1.3, 200, numberPixels * 1.3), Qt::AlignHCenter | Qt::AlignBottom, number);
+                painter.setFont(before);
                 painter.setPen(nameColour);
                 painter.drawText(QRectF(right ? to.x() + 6 + nameBy.x() : to.x() - 306 + nameBy.x(), to.y() - 8 + nameBy.y(), 300, 16), (right ? Qt::AlignLeft : Qt::AlignRight) | Qt::AlignVCenter, name);
             }
