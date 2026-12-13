@@ -1538,6 +1538,16 @@ std::string spiceNetlist(const core::Schematic& schematic, const std::string& ti
     };
     std::ostringstream out;
     out << "* " << (title.empty() ? "ctrlBOARD" : title) << "\n";
+    // The models the parts bring with them (field spice_lib: the text of a .subckt or a .model), each once.
+    std::vector<std::string> libraries;
+    for (const std::string& reference : order) {
+        const auto found = parts[reference].symbol->fields.find("spice_lib");
+        if (found == parts[reference].symbol->fields.end() || found->second.empty()) continue;
+        if (std::find(libraries.begin(), libraries.end(), found->second) == libraries.end()) libraries.push_back(found->second);
+    }
+    for (const std::string& library : libraries) {
+        out << library << (library.back() == '\n' ? "" : "\n");
+    }
     for (const std::string& reference : order) {
         Part& part = parts[reference];
         const core::SchSymbol& symbol = *part.symbol;

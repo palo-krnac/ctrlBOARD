@@ -76,6 +76,7 @@ public:
         const Point centre = padPosition(footprint, pad);
         const Coord w = pad.width + 2 * grow;
         const Coord h = pad.height + 2 * grow;
+        if (w <= 0 || h <= 0) return;  // shrunk away: the pad has no opening of its own
         const double angle = padRotation(footprint, pad);
         const double radians = angle * 3.14159265358979323846 / 180.0;
 
@@ -273,6 +274,28 @@ std::map<std::string, std::string> fabricationFiles(const Board& board, const st
                 if (board.hasPaste(footprint, pad)) {
                     paste.pad(footprint, pad, -board.pasteShrinkOf(footprint, pad));
                 }
+            }
+        }
+        // Openings in the mask and the stencil that the footprint draws itself (solder-mask-defined pads,
+        // a stencil split into windows).
+        for (const PlacedGraphic& placed : placedGraphics(board)) {
+            const FootprintGraphic& g = *placed.graphic;
+            if ((g.layer != DrawLayer::Mask && g.layer != DrawLayer::Paste) || placed.back == front) continue;
+            Gerber& into = g.layer == DrawLayer::Mask ? mask : paste;
+            if (g.kind == FootprintGraphic::Kind::Polygon && placed.points.size() >= 3) {
+                if (g.filled || g.width <= 0) {
+                    into.region(placed.points);
+                    // The stroke around a filled polygon widens it, as in KiCad.
+                    if (g.width > 0) {
+                        for (std::size_t i = 0; i < placed.points.size(); ++i) into.line(placed.points[i], placed.points[(i + 1) % placed.points.size()], g.width);
+                    }
+                } else {
+                    for (std::size_t i = 0; i < placed.points.size(); ++i) into.line(placed.points[i], placed.points[(i + 1) % placed.points.size()], g.width);
+                }
+            } else if (g.kind == FootprintGraphic::Kind::Circle && !placed.points.empty()) {
+                into.circle(placed.points[0], 2 * g.radius + (g.filled ? 0 : g.width));
+            } else if ((g.kind == FootprintGraphic::Kind::Line || g.kind == FootprintGraphic::Kind::Arc) && placed.points.size() >= 2) {
+                for (std::size_t i = 1; i < placed.points.size(); ++i) into.line(placed.points[i - 1], placed.points[i], std::max<Coord>(g.width, 1000));
             }
         }
         if (!board.rules.viasCovered) {
