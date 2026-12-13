@@ -4,6 +4,25 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ## Nevydané
 
+### Knižnica EPC – tranzistory eGaN a ePower Stage (K-08)
+
+- Nová knižnica `ctrlLIBRARY/fab_EPC`: 116 súčiastok EPC (eGaN FET, polmosty, ePower Stage, rad-hard EPC7xxx) v 55 puzdrách s 3D modelmi EPC. Puzdrá a značky sú z knižnice EPC pre Altium (2026 Q4, najnovšie plôšky), čo v nej nie je, z knižnice EPC pre KiCad; súčiastky, ktoré nie sú v žiadnej, ale majú rovnaký čip a plôšky ako iná, dostali jej značku a puzdro (overené podľa ich katalógových listov).
+- Každá súčiastka má parametre zo stránky EPC (VDS, VGS max, RDS(on), ID, pulzný prúd, QG, QGS, QGD, QOSS, stav, puzdro), katalógový list, stránku súčiastky, odkazy na modely PSPICE, TSPICE, LTspice, Spectre, tepelný model a PLECS, tepelné odpory RthJB, RthJC a Fosterove siete z tepelného modelu (pre výpočty) a poznámky EPC k montáži a návrhu (Appnote_GaNassembly, Using GaN). 76 súčiastok má celý PSpice model a dá sa simulovať v ngspice.
+- Knižnicu vyrába `tools/epc/epc_library.py` (pozri `tools/epc/README.md`).
+
+### Knižnice Altium (.PcbLib, .SchLib)
+
+- `ctrlboard-cli convert-kicad` číta aj knižnice Altium: puzdrá (plôšky, potlač, dvorček okolo plôšok, okraje masky a pasty plôšok zadané ručne, otvory masky a šablóny nakreslené ako samostatné plôšky alebo oblasti) a značky (vývody aj v binárnom zápise knižníc, čiary, obdĺžniky, mnohouholníky, kruhy, oblúky, popis, parametre, puzdro). Vývody položené na sebe (veľa vývodov drainu tranzistora) sa kreslia raz, ostatné sú skryté. `--prefer-altium` dá prednosť súčiastke z Altia pred rovnomennou z KiCadu. Puzdro z Altia dostane STEP model svojho mena (alebo najdlhšieho začiatku mena), model kreslený od rohu sa posunie pod plôšky.
+
+### Maska a pasta presne podľa výrobcu
+
+- Import KiCad berie okraje masky a pasty jednotlivých plôšok (`solder_mask_margin`, `solder_paste_margin`) a plôška bez vrstvy masky alebo pasty nemá otvor. Doteraz mali všetky plôšky okraj podľa pravidiel dosky – plôšky definované maskou (EPC, čipy BGA) vyšli nesprávne.
+- Otvory, ktoré puzdro kreslí na vrstvách masky a pasty (mnohouholníky, kruhy, čiary), idú do Gerberov masky a pasty; plôška zmenšená zápornym okrajom na nič nedá žiadny otvor.
+
+### Simulácia s modelmi výrobcov
+
+- Model, ktorý si súčiastka nesie v poli `spice_lib` (text `.subckt` alebo `.model`), ide do netlistu – každý raz. Pole `spice_dialect = pspice` spustí ngspice v režime PSpice (modely EPC a iných výrobcov napísané pre PSpice).
+
 ### Čísla vývodov v editore knižnice
 
 - Číslo vývodu stojí tesne nad svojou čiarou a je veľké podľa nastavenia „Veľkosť čísel vývodov“ (Nastavenia → kreslenie schémy), aj pri malom priblížení. Predtým malo stálu veľkosť v bodoch obrazovky a pri hustých vývodoch vyzeralo ako číslo vývodu nad ním.

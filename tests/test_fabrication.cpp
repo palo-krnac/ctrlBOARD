@@ -782,3 +782,43 @@ TEST_CASE("A slot comes from KiCad, is kept in the file, drilled with G85 and re
     REQUIRE(image.flashes.size() == 1);
     REQUIRE(image.strokes[0].width == fromMm(1.35));
 }
+
+TEST_CASE("Openings a footprint draws on the mask and paste layers go into those files, a pad shrunk away gives none") {
+    // Solder-mask-defined bumps (EPC): the pad itself opens nothing, the opening is drawn smaller than the copper.
+    Board board;
+    board.name = "bump";
+    board.setRectangularOutline(fromMm(10), fromMm(10));
+    Footprint part;
+    part.reference = "Q1";
+    part.position = {fromMm(5), fromMm(5)};
+    Pad pad;
+    pad.name = "1";
+    pad.type = PadType::Smd;
+    pad.shape = PadShape::Circle;
+    pad.width = pad.height = fromMm(0.4);
+    pad.maskExpansion = -fromMm(0.4);
+    pad.pasteShrink = fromMm(0.3);
+    part.pads.push_back(pad);
+    FootprintGraphic mask;
+    mask.kind = FootprintGraphic::Kind::Polygon;
+    mask.layer = DrawLayer::Mask;
+    mask.filled = true;
+    mask.points = {{-fromMm(0.15), -fromMm(0.15)}, {fromMm(0.15), -fromMm(0.15)}, {fromMm(0.15), fromMm(0.15)}, {-fromMm(0.15), fromMm(0.15)}};
+    part.graphics.push_back(mask);
+    FootprintGraphic paste;
+    paste.kind = FootprintGraphic::Kind::Circle;
+    paste.layer = DrawLayer::Paste;
+    paste.filled = true;
+    paste.radius = fromMm(0.12);
+    part.graphics.push_back(paste);
+    board.footprints.push_back(part);
+    const auto files = io::fabricationFiles(board, "bump");
+    const std::string& maskFile = files.at("bump-F_Mask.gbr");
+    REQUIRE_FALSE(has(maskFile, "C,0.400000"));                 // the pad opens nothing itself
+    REQUIRE(count(maskFile, "G36*") == 1);                        // the drawn opening
+    REQUIRE(has(maskFile, "X4850000Y4850000D01*"));
+    const std::string& pasteFile = files.at("bump-F_Paste.gbr");
+    REQUIRE(has(pasteFile, "C,0.240000*%"));                     // the drawn window, not the shrunk pad
+    REQUIRE(count(pasteFile, "D03*") == 1);
+    REQUIRE(files.at("bump-B_Mask.gbr").find("G36*") == std::string::npos);
+}

@@ -221,7 +221,7 @@ std::map<std::string, std::string> readCompoundFile(const std::string& d) {
 namespace {
 
 // Altium's layers: 1 top, 2..31 middle, 32 bottom, 33/34 overlay, 74 all copper layers.
-constexpr int kTop = 1, kBottom = 32, kTopOverlay = 33, kBottomOverlay = 34, kMultiLayer = 74;
+constexpr int kTop = 1, kBottom = 32, kTopOverlay = 33, kBottomOverlay = 34, kTopPaste = 35, kBottomPaste = 36, kTopSolder = 37, kBottomSolder = 38, kMultiLayer = 74;
 int layerNamed(const std::string& name) {
     if (name == "TOP") return kTop;
     if (name == "BOTTOM") return kBottom;
@@ -863,6 +863,406 @@ Board importAltiumProject(const std::string& path, KicadProjectReport* report) {
     }
     if (first && pcb.empty()) throw std::runtime_error("The project names no schematic or board that could be read");
     return board;
+}
+
+
+// ---- libraries ----------------------------------------------------------------------------------------
+
+namespace {
+
+// The records of a footprint in a .PcbLib: its name, then primitives as in a board, each a type byte
+// and its parts (a pad six, the others one).
+std::vector<Binary> footprintRecords(const std::string& data) {
+    std::vector<Binary> out;
+    if (data.size() < 4) return out;
+    std::size_t at = 4 + u32(data, 0);
+    while (at < data.size()) {
+        Binary record;
+        record.type = u8(data, at++);
+        if (record.type == 0) break;
+        const int parts = record.type == 2 ? 6 : 1;
+        for (int p = 0; p < parts && at + 4 <= data.size(); ++p) {
+            const std::uint32_t n = u32(data, at);
+            at += 4;
+            if (at + n > data.size()) return out;
+            record.parts.push_back(data.substr(at, n));
+            at += n;
+        }
+        if (static_cast<int>(record.parts.size()) != parts) break;
+        out.push_back(std::move(record));
+    }
+    return out;
+}
+
+// A string written with its length in the byte before it.
+std::string pascal(const std::string& d, std::size_t& at) {
+    const std::size_t n = u8(d, at);
+    std::string text = d.substr(std::min(d.size(), at + 1), n);
+    at += 1 + n;
+    return utf8(text);
+}
+
+// A pin of a .SchLib, which the library keeps as a binary record: the same keys as a pin of a schematic.
+std::map<std::string, std::string> binaryPin(const std::string& d) {
+    std::map<std::string, std::string> p;
+    if (d.size() < 26 || u32(d, 0) != 2) return p;
+    p["RECORD"] = "2";
+    p["OWNERPARTID"] = std::to_string(static_cast<std::int16_t>(u16(d, 5)));
+    p["OWNERPARTDISPLAYMODE"] = std::to_string(u8(d, 7));
+    std::size_t at = 12;
+    pascal(d, at);  // a description
+    ++at;           // unknown
+    p["ELECTRICAL"] = std::to_string(u8(d, at));
+    p["PINCONGLOMERATE"] = std::to_string(u8(d, at + 1));
+    p["PINLENGTH"] = std::to_string(static_cast<std::int16_t>(u16(d, at + 2)));
+    p["LOCATION.X"] = std::to_string(static_cast<std::int16_t>(u16(d, at + 4)));
+    p["LOCATION.Y"] = std::to_string(static_cast<std::int16_t>(u16(d, at + 6)));
+    at += 12;
+    p["NAME"] = pascal(d, at);
+    p["DESIGNATOR"] = pascal(d, at);
+    return p;
+}
+
+Footprint libraryFootprint(const std::string& name, const std::string& data, const std::function<void(const std::string&)>& note) {
+    Footprint part;
+    part.name = name;
+    Coord minX = 0, minY = 0, maxX = 0, maxY = 0;
+    bool any = false;
+    const auto extend = [&](Point p, Coord half) {
+        if (!any) minX = maxX = p.x, minY = maxY = p.y, any = true;
+        minX = std::min(minX, p.x - half), maxX = std::max(maxX, p.x + half);
+        minY = std::min(minY, p.y - half), maxY = std::max(maxY, p.y + half);
+    };
+    const auto silk = [&](int layer, Point a, Point b, Coord width) {
+        if (layer != kTopOverlay && layer != kBottomOverlay) return;
+        FootprintGraphic line;
+        line.kind = FootprintGraphic::Kind::Line;
+        line.layer = DrawLayer::Silkscreen;
+        line.width = width;
+        line.a = a;
+        line.b = b;
+        line.back = layer == kBottomOverlay;
+        part.graphics.push_back(line);
+        extend(a, width / 2);
+        extend(b, width / 2);
+    };
+    bool mechanical = false, regions = false;
+    // Openings of the mask and the stencil drawn as pads or regions of their own, front and back.
+    struct Opening {
+        Point at;
+        Coord width = 0, height = 0;
+        double rotation = 0;
+        bool round = false;
+        std::vector<Point> outline;  // a region
+        bool mask = false, back = false;
+    };
+    std::vector<Opening> openings;
+    for (const Binary& r : footprintRecords(data)) {
+        if (r.type == 2) {
+            const std::string& d = r.parts[4];
+            if (d.size() < 70) continue;
+            const int layer = u8(d, 0);
+            if (layer == kTopPaste || layer == kBottomPaste || layer == kTopSolder || layer == kBottomSolder) {
+                Opening o;
+                o.at = {unit(i32(d, 13)), unit(i32(d, 17))};
+                o.width = unit(i32(d, 21));
+                o.height = unit(i32(d, 25));
+                o.rotation = std::fmod(f64(d, 52) + 360, 360);
+                o.round = u8(d, 49) == 1;
+                o.mask = layer == kTopSolder || layer == kBottomSolder;
+                o.back = layer == kBottomPaste || layer == kBottomSolder;
+                openings.push_back(o);
+                continue;
+            }
+            if (!(layer >= kTop && layer <= kBottom) && layer != kMultiLayer) continue;
+            Pad pad;
+            const std::string& padName = r.parts[0];
+            pad.name = utf8(padName.empty() ? std::string() : padName.substr(1, static_cast<std::size_t>(u8(padName, 0))));
+            const Point at{unit(i32(d, 13)), unit(i32(d, 17))};
+            pad.width = unit(i32(d, 21));
+            pad.height = unit(i32(d, 25));
+            pad.drill = unit(i32(d, 45));
+            const int shape = u8(d, 49);
+            pad.rotation = std::fmod(f64(d, 52) + 360, 360);
+            const bool plated = u8(d, 60) != 0;
+            pad.type = pad.drill > 0 ? (plated ? PadType::ThroughHole : PadType::Mechanical) : PadType::Smd;
+            pad.shape = shape == 1 ? (pad.width == pad.height ? PadShape::Circle : PadShape::Oval) : PadShape::Rect;
+            if (shape == 3) {
+                pad.shape = PadShape::Polygon;
+                const double cut = std::min(pad.width, pad.height) * 0.25;
+                const double w = pad.width / 2.0, h = pad.height / 2.0;
+                for (const auto& [x, y] : std::vector<std::pair<double, double>>{{w - cut, h}, {-w + cut, h}, {-w, h - cut}, {-w, -h + cut}, {-w + cut, -h}, {w - cut, -h}, {w, -h + cut}, {w, h - cut}}) {
+                    pad.outline.push_back({static_cast<Coord>(std::llround(x)), static_cast<Coord>(std::llround(y))});
+                }
+            }
+            if (pad.type == PadType::Mechanical) pad.shape = PadShape::Circle, pad.width = pad.height = pad.drill;
+            pad.offset = at;
+            pad.opposite = pad.type == PadType::Smd && layer == kBottom;
+            // The pad's own margins when the maker set them by hand (mode 2), else the board's rules.
+            if (d.size() >= 103) {
+                if (u8(d, 101) == 2) pad.pasteShrink = -unit(i32(d, 86));
+                if (u8(d, 102) == 2) pad.maskExpansion = unit(i32(d, 90));
+            }
+            extend(at, std::max(pad.width, pad.height) / 2);
+            part.pads.push_back(pad);
+        } else if (r.type == 4) {
+            const std::string& d = r.parts[0];
+            if (d.size() < 33) continue;
+            const int layer = u8(d, 0);
+            if (layer >= 57) mechanical = true;
+            silk(layer, {unit(i32(d, 13)), unit(i32(d, 17))}, {unit(i32(d, 21)), unit(i32(d, 25))}, unit(i32(d, 29)));
+        } else if (r.type == 1) {
+            const std::string& d = r.parts[0];
+            if (d.size() < 45) continue;
+            const int layer = u8(d, 0);
+            if (layer >= 57) mechanical = true;
+            const std::vector<Point> run = arcRun({unit(i32(d, 13)), unit(i32(d, 17))}, unit(i32(d, 21)), f64(d, 25), f64(d, 33));
+            for (std::size_t i = 1; i < run.size(); ++i) silk(layer, run[i - 1], run[i], unit(i32(d, 41)));
+        } else if (r.type == 11) {
+            // A region: its layer, then its keys, then the corners as pairs of doubles.
+            const std::string& d = r.parts[0];
+            const int layer = u8(d, 0);
+            if (d.size() < 22 || !(layer == kTopPaste || layer == kBottomPaste || layer == kTopSolder || layer == kBottomSolder)) {
+                regions = true;
+                continue;
+            }
+            std::size_t at = 18;
+            at += 4 + u32(d, at);
+            const std::uint32_t count = u32(d, at);
+            at += 4;
+            Opening o;
+            for (std::uint32_t k = 0; k < count && at + 16 <= d.size(); ++k, at += 16) {
+                o.outline.push_back({static_cast<Coord>(std::llround(f64(d, at) * 2.54)), static_cast<Coord>(std::llround(f64(d, at + 8) * 2.54))});
+            }
+            if (o.outline.size() < 3) continue;
+            o.mask = layer == kTopSolder || layer == kBottomSolder;
+            o.back = layer == kBottomPaste || layer == kBottomSolder;
+            openings.push_back(o);
+        } else if (r.type == 6) {
+            regions = true;
+        }
+    }
+    // The openings the maker draws besides the pads, as drawings on the mask and paste layers; the
+    // pads keep their own margins.
+    for (const bool mask : {true, false}) {
+        std::vector<const Opening*> mine;
+        for (const Opening& o : openings) if (o.mask == mask) mine.push_back(&o);
+        for (const Opening* o : mine) {
+            FootprintGraphic g;
+            g.kind = FootprintGraphic::Kind::Polygon;
+            g.layer = mask ? DrawLayer::Mask : DrawLayer::Paste;
+            g.back = o->back;
+            g.filled = true;
+            if (!o->outline.empty()) {
+                g.points = o->outline;
+            } else {
+                // A box or a stadium around its middle, turned.
+                const double a = o->rotation * kPi / 180, ca = std::cos(a), sa = std::sin(a);
+                const double w = o->width / 2.0, h = o->height / 2.0;
+                std::vector<std::pair<double, double>> local;
+                if (o->round) {
+                    const double r = std::min(w, h);
+                    const double dx = w - r, dy = h - r;
+                    for (int q = 0; q < 4; ++q) {
+                        const double cx = (q == 0 || q == 3) ? dx : -dx, cy = q < 2 ? dy : -dy;
+                        for (int k = 0; k <= 6; ++k) {
+                            const double t = (q * 90 + k * 15) * kPi / 180;
+                            local.push_back({cx + r * std::cos(t), cy + r * std::sin(t)});
+                        }
+                    }
+                } else {
+                    local = {{w, h}, {-w, h}, {-w, -h}, {w, -h}};
+                }
+                for (const auto& [x, y] : local) {
+                    g.points.push_back({o->at.x + static_cast<Coord>(std::llround(x * ca - y * sa)), o->at.y + static_cast<Coord>(std::llround(x * sa + y * ca))});
+                }
+            }
+            part.graphics.push_back(g);
+        }
+    }
+    if (mechanical) note("Mechanical layers (assembly drawings, 3D bodies) were left out.");
+    if (regions) note("Regions and fills of footprints were left out.");
+    if (any) {
+        // The courtyard: a rectangle a quarter of a millimetre around the pads and the silkscreen.
+        const Coord m = fromMm(0.25);
+        FootprintGraphic box;
+        box.kind = FootprintGraphic::Kind::Polygon;
+        box.layer = DrawLayer::Courtyard;
+        box.width = fromMm(0.05);
+        box.points = {{minX - m, minY - m}, {maxX + m, minY - m}, {maxX + m, maxY + m}, {minX - m, maxY + m}};
+        part.graphics.push_back(box);
+    }
+    FootprintGraphic reference;
+    reference.kind = FootprintGraphic::Kind::Text;
+    reference.layer = DrawLayer::Fabrication;
+    reference.text = "${REFERENCE}";
+    reference.size = fromMm(0.8);
+    reference.width = fromMm(0.12);
+    part.graphics.push_back(reference);
+    return part;
+}
+
+SymbolDef librarySymbol(const std::string& data, const std::function<void(const std::string&)>& note) {
+    // The records: text ones as in a schematic, pins as binary records.
+    std::vector<std::map<std::string, std::string>> records;
+    for (std::size_t at = 0; at + 4 <= data.size();) {
+        const std::uint32_t head = u32(data, at);
+        const std::uint32_t n = head & 0xFFFFFF;
+        at += 4;
+        if (at + n > data.size()) break;
+        std::string bytes = data.substr(at, n);
+        at += n;
+        if ((head >> 24) == 1) {
+            auto pin = binaryPin(bytes);
+            if (!pin.empty()) records.push_back(std::move(pin));
+            continue;
+        }
+        while (!bytes.empty() && bytes.back() == '\0') bytes.pop_back();
+        records.push_back(properties(bytes));
+    }
+    SymbolDef symbol;
+    if (records.empty() || get(records.front(), "RECORD") != "1") return symbol;
+    const auto& head = records.front();
+    symbol.name = get(head, "LIBREFERENCE", get(head, "DESIGNITEMID"));
+    symbol.units = std::max(1, static_cast<int>(number(head, "PARTCOUNT", 2)) - 1);
+    const std::string description = get(head, "COMPONENTDESCRIPTION");
+    if (!description.empty()) symbol.fields["description"] = description;
+    const auto at = [&](const std::map<std::string, std::string>& r, const std::string& x = "LOCATION.X", const std::string& y = "LOCATION.Y") {
+        return sheetPoint(r, x, y);
+    };
+    for (const auto& r : records) {
+        const std::string kind = get(r, "RECORD");
+        if (number(r, "OWNERPARTDISPLAYMODE", 0) != 0) continue;
+        const int partId = static_cast<int>(number(r, "OWNERPARTID", -1));
+        const int unitOf = symbol.units > 1 && partId > 0 ? partId : 0;
+        if (kind == "2") {
+            const int bits = static_cast<int>(number(r, "PINCONGLOMERATE"));
+            const int way = bits & 3;
+            const Coord pinLength = static_cast<Coord>(std::llround((number(r, "PINLENGTH") + number(r, "PINLENGTH_FRAC") / 100000) * 254'000));
+            const Point root = at(r);
+            const Point end{root.x + (way == 0 ? pinLength : way == 2 ? -pinLength : 0), root.y + (way == 1 ? pinLength : way == 3 ? -pinLength : 0)};
+            SymbolPin pin;
+            pin.number = get(r, "DESIGNATOR");
+            pin.name = get(r, "NAME");
+            pin.at = onGrid(end);
+            pin.angle = way == 0 ? 180 : way == 1 ? 270 : way == 2 ? 0 : 90;
+            pin.length = pinLength;
+            pin.hidden = (bits & 0x04) != 0;
+            const int electrical = static_cast<int>(number(r, "ELECTRICAL"));
+            static const PinType types[] = {PinType::Input, PinType::Bidirectional, PinType::Output, PinType::OpenCollector, PinType::Passive,
+                                            PinType::TriState, PinType::OpenCollector, PinType::PowerIn};
+            pin.type = electrical >= 0 && electrical < 8 ? types[electrical] : PinType::Unspecified;
+            pin.unit = unitOf;
+            symbol.pins.push_back(pin);
+        } else if (kind == "13" || kind == "14" || kind == "10") {
+            SymbolGraphic g;
+            g.kind = kind == "13" ? SymbolGraphic::Kind::Line : SymbolGraphic::Kind::Rect;
+            g.a = at(r);
+            g.b = at(r, "CORNER.X", "CORNER.Y");
+            g.unit = unitOf;
+            symbol.graphics.push_back(g);
+        } else if (kind == "6" || kind == "7") {
+            const int count = static_cast<int>(number(r, "LOCATIONCOUNT"));
+            std::vector<Point> points;
+            for (int k = 1; k <= count; ++k) points.push_back(at(r, "X" + std::to_string(k), "Y" + std::to_string(k)));
+            if (kind == "7" && points.size() >= 3) {
+                SymbolGraphic g;
+                g.kind = SymbolGraphic::Kind::Polygon;
+                g.points = points;
+                g.filled = yes(r, "ISSOLID");
+                g.unit = unitOf;
+                symbol.graphics.push_back(g);
+            } else {
+                for (std::size_t k = 1; k < points.size(); ++k) symbol.graphics.push_back({SymbolGraphic::Kind::Line, points[k - 1], points[k], 0, false, unitOf});
+            }
+        } else if (kind == "8" || kind == "12") {
+            const Point c = at(r);
+            const Coord radius = static_cast<Coord>(std::llround((number(r, "RADIUS") + number(r, "RADIUS_FRAC") / 100000) * 254'000));
+            const double from = number(r, "STARTANGLE"), to = number(r, "ENDANGLE", 360);
+            if (kind == "8" || std::abs(to - from) >= 359.9 || std::abs(to - from) < 0.01) {
+                SymbolGraphic g;
+                g.kind = SymbolGraphic::Kind::Circle;
+                g.a = c;
+                g.radius = radius;
+                g.filled = kind == "8" && yes(r, "ISSOLID");
+                g.unit = unitOf;
+                symbol.graphics.push_back(g);
+            } else {
+                const std::vector<Point> run = arcRun(c, radius, from, to);
+                for (std::size_t k = 1; k < run.size(); ++k) symbol.graphics.push_back({SymbolGraphic::Kind::Line, run[k - 1], run[k], 0, false, unitOf});
+            }
+        } else if (kind == "34") {
+            std::string prefix = get(r, "TEXT");
+            while (!prefix.empty() && (prefix.back() == '?' || std::isdigit(static_cast<unsigned char>(prefix.back())))) prefix.pop_back();
+            if (!prefix.empty()) symbol.prefix = prefix;
+        } else if (kind == "41") {
+            std::string name = get(r, "NAME");
+            const std::string text = get(r, "TEXT");
+            std::transform(name.begin(), name.end(), name.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+            if (text.empty() || text == "*" || text.front() == '=' || name == "comment" || name == "designator") continue;
+            if (name == "mfgpn" || name == "manufacturer part number" || name == "mpn" || name == "part number") symbol.fields["mpn"] = text;
+            else if (name == "mfg" || name == "manufacturer") symbol.fields["manufacturer"] = text;
+            else if (name == "value") symbol.value = text;
+            else symbol.fields[name] = text;
+        } else if (kind == "45") {
+            if (get(r, "MODELTYPE") == "PCBLIB" && (symbol.footprint.empty() || yes(r, "ISCURRENT"))) symbol.footprint = get(r, "MODELNAME");
+        } else if (kind == "4") {
+            note("Texts of symbols were left out.");
+        }
+    }
+    // Pins stacked on one another (the many drain bumps of a transistor): one is drawn, the others join
+    // there unseen, so that their numbers are not written over each other.
+    for (std::size_t i = 0; i < symbol.pins.size(); ++i) {
+        for (std::size_t k = 0; k < i; ++k) {
+            const SymbolPin& a = symbol.pins[k];
+            if (!a.hidden && a.at == symbol.pins[i].at && a.unit == symbol.pins[i].unit) {
+                symbol.pins[i].hidden = true;
+                break;
+            }
+        }
+    }
+    return symbol;
+}
+
+}  // namespace
+
+AltiumLibrary importAltiumLibrary(const std::string& bytes, KicadProjectReport* report) {
+    const std::map<std::string, std::string> streams = readCompoundFile(bytes);
+    if (streams.empty()) throw std::runtime_error("This is no Altium library (.PcbLib or .SchLib)");
+    std::set<std::string> said;
+    const std::function<void(const std::string&)> note = [&](const std::string& words) {
+        if (report && said.insert(words).second) report->notes.push_back(words);
+    };
+    AltiumLibrary library;
+    const bool pcb = streams.count("Library/Data") > 0;
+    for (const auto& [path, data] : streams) {
+        const std::size_t slash = path.find('/');
+        if (slash == std::string::npos || path.substr(slash) != "/Data") continue;
+        const std::string storage = path.substr(0, slash);
+        if (storage == "Library" || storage == "FileHeader") continue;
+        if (pcb) {
+            // The name: the PATTERN of its parameters (the storage name may be cut short), else the one in the data.
+            std::string name;
+            const auto parameters = streams.find(storage + "/Parameters");
+            if (parameters == streams.end()) continue;  // no footprint: file information and the like
+            {
+                const auto records = textRecords(parameters->second);
+                if (!records.empty()) name = get(records.front(), "PATTERN");
+            }
+            if (name.empty() && data.size() > 4) {
+                std::size_t at = 4;
+                name = pascal(data, at);
+            }
+            if (name.empty()) name = storage;
+            library.footprints.push_back(libraryFootprint(name, data, note));
+        } else {
+            SymbolDef symbol = librarySymbol(data, note);
+            if (!symbol.name.empty()) library.symbols.push_back(std::move(symbol));
+        }
+    }
+    if (library.footprints.empty() && library.symbols.empty()) throw std::runtime_error("The Altium library holds no footprints or symbols that could be read");
+    if (report) report->footprints += static_cast<int>(library.footprints.size());
+    return library;
 }
 
 }  // namespace ctrlboard::io
