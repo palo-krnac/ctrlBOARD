@@ -8,6 +8,12 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 - Číslo vývodu stojí tesne nad svojou čiarou a je veľké podľa nastavenia „Veľkosť čísel vývodov“ (Nastavenia → kreslenie schémy), aj pri malom priblížení. Predtým malo stálu veľkosť v bodoch obrazovky a pri hustých vývodoch vyzeralo ako číslo vývodu nad ním.
 
+### Podlhovasté otvory (sloty) plôšok
+
+- Plôška môže mať podlhovastý otvor (frézovaný slot): v tabuľke plôšok editora knižnice sa zadá ako „2,85 x 1,35“ (rozmer pozdĺž osí plôšky), v MCP nástroji footprint_create cez `drill_height`. KiCad `(drill oval …)` sa načíta celý (doteraz sa vzal len prvý rozmer).
+- Vŕtacie súbory Excellon majú sloty ako G85 (tak ich píše KiCad); prehliadač Gerber ich načíta späť ako ťah. Otvor sa kreslí na doske, v editore knižnice, v SVG a DXF, v 3D náhľade a v exporte STEP (doska s podlhovastým otvorom).
+- Kontrola návrhu: najmenší otvor sa meria na užšej strane slotu, medzikružie na každej strane plôšky zvlášť, vzdialenosť otvorov a odstup medi od otvorov bez medi po celej dĺžke slotu.
+
 ### Knižnica výkonových modulov IPM – Fuji Electric (K-08)
 
 - Nová knižnica `ctrlLIBRARY/fab_IPM` obsahuje všetkých 23 typov Fuji Small IPM X zo stránky výrobcu v štyroch puzdrách:
@@ -17,9 +23,10 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
   - P642 – 650 V, 50–75 A
 - Každý typ má symbol nakreslený ako vnútorná schéma v katalógovom liste Fuji: riadiace vývody vľavo v poradí čísel (chýbajúce čísla ako medzery), budiče HVIC (jeden alebo jeden na fázu) a LVIC, bootstrap diódy s rezistorom, šesť IGBT so spätnými diódami ako tri polmosty, vpravo P, U, V, W a N(U/V/W). K tomu polia výrobca, MPN, napätie, prúd, popis, odkaz na katalógový list (PDF) a na stránku typu, puzdro s plôškami a 3D model výrobcu.
 - Plôšky sú na miestach špičiek vývodov odmeraných v STEP modeloch Fuji (odchýlka do 0,36 mm, čo je polovica šírky vývodu).
-- **Mitsubishi Large DIPIPM** (Ver.6 PSS50/75SA2F6, PSS05–75SA2FT a Ver.4 PS21A79, PS21A7A, PS22A72–79, 15 typov) má puzdro `Mitsubishi_LargeDIPIPM` podľa modelu PSS75SA2FT a odporúčaných otvorov z katalógového listu (obr. 9): 23 riadiacich vývodov, vývod 1 (UP) vpravo, 7 výkonových po 10 mm. Plôšky ležia pod špičkami vývodov modelu (riadiace presne, výkonové do 0,82 mm – rohy 1,5 mm širokých vývodov). Katalógový list odporúča pre výkonové vývody podlhovasté otvory 2,85 × 1,35 mm; ctrlBOARD zatiaľ podlhovasté otvory nevŕta, preto sú okrúhle Ø 2,3 mm.
+- **Mitsubishi DIPIPM** – 77 typov v siedmich puzdrách, každé podľa 3D modelu výrobcu (plôšky overené pod špičkami vývodov modelu): Super Mini DIPIPM (Ver.6/Ver.7 E6 aj F6, SiC PSF15/25S92F6), SLIMDIP (S, M, L, W, X, Z, SiC PSF15SG1G6, PSH15SG1G6; rovnaké vývody ako Fuji P641), Compact DIPIPM (PSS30/50SF1F6), Mini DIPIPM TYPE-B (PSS20–50S71F6, S73F6, 1200 V S72FT a S73FT), Large DIPIPM (Ver.6 aj Ver.4 – výrobca pre ne dáva ten istý model), DIPIPM+ (CIB aj CI) a Large DIPIPM+. Čísla vývodov sú skontrolované proti KiCad dátam Mitsubishi, kde ich výrobca dáva.
+- Veľké vývody Large DIPIPM+ stoja na dvoch nožičkách: puzdro má pre každú nožičku plôšku s tým istým číslom. Výkonové vývody Large DIPIPM a Large DIPIPM+ majú podlhovasté otvory podľa katalógového listu.
 - Symboly Mitsubishi sú nakreslené ako vnútorná schéma v ich katalógových listoch (mená vývodov VUFB, VP1, VNC, FO, CIN, CFO, VOT…). Moduly s usmerňovačom a brzdou (DIPIPM+) majú tieto časti ako samostatné bloky symbolu: usmerňovač so vstupmi R, S, T vľavo a výstupmi P1, N1 vpravo, brzdový tranzistor s vlastným budičom vľavo a B, N(B) vpravo.
-- Pripravené sú ďalšie Mitsubishi typy (Super Mini, SLIMDIP, Compact, Mini, DIPIPM+, Large DIPIPM+, spolu 66); do knižnice pribudnú s 3D modelmi ich puzdier.
+- 3D modely Mitsubishi sú v knižnici so súhlasom, ktorý má autor programu; skript ich vie pre iné podmienky z knižnice vynechať.
 - Knižnicu vyrába skript `tools/ipm/ipm_library.py`; ďalší výrobcovia (Mitsubishi, Silan, Invsemi, onsemi) sa doplnia do toho istého skriptu.
 
 ### Ťahanie položenej cesty myšou (drag)
