@@ -162,6 +162,45 @@ SAME_AS = {
 }
 
 
+# Parts no STEP file is found for, drawn as a body box with its pads (tools/ipm/gen3d, path in EPC_GEN3D):
+# the height of the body in mm. The body is the footprint's outline on F.Fab.
+GENERATED = {
+    'Diodes_PowerDI3333-8': 0.8, 'PDFN-8L_L6.0-W5.0-P1.27': 1.0, 'JST_SM08B-SRSS-TB': 2.9,
+    'CONN-SMD_SM06B-SRSS-TB-LF-SN': 2.9, 'CONN-SMD_SM03B-SRSS-TB-LF-SN-P': 2.9, 'CONN-SMD_4P-P1.00_SM04B-SRSS-TB-LF-SN': 2.9,
+    'CONN-TH_SM08B-SRSS-TB-LF-SN': 2.9, 'IND-SMD_L1.6-W0.8_FTC160865SR47MBCA': 0.8, 'SMD_INDUCTOR_32x25': 2.0,
+    'Crystal_SMD_0503_4Pads': 1.0, 'SOIC-7': 1.75, 'LED-0805-SIDE': 0.8, 'inductor_smd_8x5mm': 4.0, 'WSLP2726': 0.6,
+    'Crystal_5x3mm': 1.0, 'TSSOP-56-PP': 1.1, 'D2PAK-7-GDS': 4.4, 'SOIC-8-W': 2.0, 'c_tant_B': 1.9,
+}
+
+
+def generated_model(content, height, target, gen3d):
+    """A box on the footprint's F.Fab outline (or its pads' extent) and its SMD pads, as STEP."""
+    xs, ys = [], []
+    for m in re.finditer(r'\((?:fp_line|fp_rect)\s+\(start\s+(-?[\d.]+)\s+(-?[\d.]+)\)\s+\(end\s+(-?[\d.]+)\s+(-?[\d.]+)\)[^()]*(?:\([^()]*\)[^()]*)*?\(layer\s+"?F\.Fab"?\)', content):
+        xs += [float(m.group(1)), float(m.group(3))]
+        ys += [float(m.group(2)), float(m.group(4))]
+    pads = [(float(m.group(1)), float(m.group(2)), float(m.group(4)), float(m.group(5)), m.group(3))
+            for m in re.finditer(r'\(pad\s+"?[^"\s]*"?\s+(?:smd|thru_hole)\s+\w+\s+\(at\s+(-?[\d.]+)\s+(-?[\d.]+)(?:\s+(-?[\d.]+))?\)\s+\(size\s+([\d.]+)\s+([\d.]+)\)', content)]
+    if not xs and pads:
+        for x, y, w, h, a in pads:
+            xs += [x - w / 2, x + w / 2]
+            ys += [y - h / 2, y + h / 2]
+    if not xs:
+        return False
+    x0, x1, y0, y1 = min(xs), max(xs), min(ys), max(ys)
+    lines = [f'body {(x0 + x1) / 2:.4f} {(y0 + y1) / 2:.4f} {x1 - x0:.4f} {y1 - y0:.4f} 0.05 {height}',
+             f'mark {x0 + 0.15 * (x1 - x0):.4f} {y0 + 0.15 * (y1 - y0):.4f} {min(0.3, 0.08 * (x1 - x0)):.3f} {height}']
+    for x, y, w, h, a in pads:
+        if a and abs(float(a)) % 180 == 90:
+            w, h = h, w
+        lines.append(f'pin {x:.4f} {y:.4f} {w * 0.9:.4f} {h * 0.9:.4f} 0 0.05')
+    spec = target + '.gen'
+    with open(spec, 'w') as f:
+        f.write('\n'.join(lines) + '\n')
+    subprocess.run([gen3d, spec, target, os.path.basename(target)[:-5]], stdout=subprocess.DEVNULL, check=True)
+    return os.path.exists(target)
+
+
 def candidates(name):
     """Names a model of KiCad's standard library may have for an older footprint or model name."""
     out = [name] + ([SAME_AS[name]] if name in SAME_AS else [])
@@ -223,6 +262,7 @@ def main():
         print(__doc__)
         return 2
     cli, sources, examples = sys.argv[1:4]
+    gen3d = os.environ.get('EPC_GEN3D', os.path.join(HERE, '..', 'ipm', 'gen3d'))
     cache = sys.argv[4] if len(sys.argv) > 4 else os.path.join(tempfile.gettempdir(), 'kicad-models')
     os.makedirs(cache, exist_ok=True)
     # The names of KiCad's standard models: kicad-packages3D-files.txt beside this script (git ls-tree of the
@@ -276,12 +316,16 @@ def main():
                 # Its 3D model: a STEP file of the project by the name the footprint gives (a .wrl's STEP
                 # twin), else KiCad's standard model by that name, by the footprint's name, or by their newer names.
                 named = [os.path.splitext(os.path.basename(p))[0] for p in model_files(content)]
-                step = next((os.path.join(steps, n + e) for n in named for e in ('.step', '.stp', '.STEP')
+                step = next((os.path.join(steps, n + e) for n in named + [fp] for e in ('.step', '.stp', '.STEP')
                              if os.path.exists(os.path.join(steps, n + e))), None)
                 if not step:
                     step = find_standard([c for n in named + [fp] for c in candidates(n)], index, cache)
                     if step and not os.path.exists(os.path.join(steps, os.path.basename(step))):
                         os.symlink(step, os.path.join(steps, os.path.basename(step)))
+                if not step and fp in GENERATED and gen3d and os.path.exists(gen3d):
+                    target = os.path.join(steps, re.sub(r'[^\w.+-]', '_', fp) + '_box.step')
+                    if generated_model(content, GENERATED[fp], target, gen3d):
+                        step = target
                 if step:
                     found = os.path.basename(step)
                     if named:

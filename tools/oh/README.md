@@ -14,6 +14,7 @@
 - **3D modely**: STEP súbory projektov, inak štandardné modely KiCadu z github.com/KiCad/kicad-packages3D podľa mena
   puzdra či modelu, aj starších mien (`C_0805` → `C_0805_2012Metric`, `_Pitch` → `_P`, tabuľka `SAME_AS`).
   Zoznam súborov tej knižnice je `kicad-packages3D-files.txt` (`git ls-tree`), modely sa stiahnu raz do cache.
-  Zrkadlo na GitHube je staršie ako knižnica KiCad na GitLabe, preto modely novších puzdier (napr. JST SH) chýbajú.
+  Zrkadlo na GitHube je staršie ako knižnica KiCad na GitLabe, preto modely novších puzdier (napr. JST SH) chýbajú;
+  pre puzdrá z tabuľky `GENERATED` vyrobí `tools/ipm/gen3d` (cesta v `EPC_GEN3D`) kváder podľa obrysu F.Fab s plôškami.
 
 Každá súčiastka má polia `source` a `license` pôvodného projektu.

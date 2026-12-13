@@ -2,8 +2,9 @@
 
 Známe otvorené návrhy elektroniky dronov, prenesené z KiCadu príkazom `ctrlboard-cli import-kicad` – schéma so
 všetkými listami aj doska. 3D modely sú z knižníc ctrlBOARD, aj z `oh_OpenDrone`, `oh_VESC` a `oh_HADES`, kam išli súčiastky projektov, ktoré
-iné knižnice nemali – s vlastnými 3D modelmi projektov a štandardnými modelmi KiCadu. Bez modelu ostali hlavne
-logá, testovacie body, prepojky, obrys a konektory JST SH, ktorých modely zrkadlo knižnice KiCad na GitHube nemá.
+iné knižnice nemali – s vlastnými 3D modelmi projektov a štandardnými modelmi KiCadu. Kde model nie je (napr. tranzistory PowerDI3333,
+konektory JST SH), je jednoduchý kváder podľa obrysu puzdra. Bez modelu ostali logá, testovacie body a plôšky, prepojky
+a obrys.
 
 ## Regulátory motorov (ESC)
 
