@@ -2,6 +2,7 @@
 #include "LengthBox.h"
 #include "GerberViewer.h"
 #include "SimulationWindow.h"
+#include "TransistorLoss.h"
 #include "ctrlboard/io/EagleImport.h"
 #include "ctrlboard/io/AltiumImport.h"
 #include "ctrlboard/route/PairRoute.h"
@@ -1387,6 +1388,8 @@ void MainWindow::buildActions() {
         for (QDoubleSpinBox* spin : {viaDrill, plating, viaRise, through, viaAmps}) connect(spin, &QDoubleSpinBox::valueChanged, dialog, vias);
         vias();
         tabs->addTab(viaPage, tr("Via"));
+        // The losses of a transistor in a half bridge, from the datasheet values of a part of the schematic.
+        tabs->addTab(transistorLossPage(m_session.board.schematic, dialog), tr("Transistor Losses"));
         dialog->show();
     });
     add(board, nullptr, "", QT_TR_NOOP("Placement Rotations..."), {}, [this] {
