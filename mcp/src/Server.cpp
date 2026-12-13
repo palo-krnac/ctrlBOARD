@@ -4,6 +4,7 @@
 #include <array>
 #include <fstream>
 #include <iterator>
+#include <sstream>
 #include <cctype>
 #include <cmath>
 #include <filesystem>
@@ -36,6 +37,7 @@
 #include "ctrlboard/route/Tune.h"
 #include "ctrlboard/core/Length.h"
 #include "ctrlboard/io/Outputs.h"
+#include "ctrlboard/io/Simulation.h"
 #include "ctrlboard/io/Dxf.h"
 #include "ctrlboard/io/Specctra.h"
 #include "ctrlboard/route/Router.h"
@@ -3220,6 +3222,68 @@ struct Server::Impl {
                     schematic.tables.push_back(table);
                 }
                 return json{{"tables", schematic.tables.size()}, {"width", toMm(table.width())}, {"height", toMm(table.height())}};
+            }});
+
+        add("sch_simulate", {"Simulate the schematic with ngspice (it must be installed): the operating point, a DC sweep of a "
+                             "source, the frequency response (AC) or the course in time (transient). The parts need SPICE "
+                             "values: a source gets the field spice_model, for example \"DC 5\" or \"DC 0 AC 1 PULSE(0 5 0 1n 1n 1m 2m)\". "
+                             "Returns the values of the probes; long results are thinned to about 'max_points'.",
+            {{"analysis", {{"type", "string"}, {"enum", {"op", "dc", "ac", "tran"}}}},
+             {"source", str("dc: the source swept, for example V1")},
+             {"start", str("dc: from (V); ac: from (Hz). SPICE numbers: 10, 1k, 2.2meg")},
+             {"stop", str("dc: to; ac: to (Hz); tran: up to (s), for example 1m")},
+             {"step", str("dc: the step; tran: the step in time, for example 1u")},
+             {"points", integer("ac: points per decade. Default 20.")},
+             {"probes", {{"type", "array"}, {"items", {{"type", "string"}}}, {"description", "Nets (OUT) or what ngspice writes (i(V1)). Default: all."}}},
+             {"max_points", integer("At most this many points come back. Default 200.")},
+             {"ngspice", str("Path of ngspice when it is not found on its own")}},
+            {"analysis"}, false, [this](const json& args) {
+                io::SimAnalysis analysis;
+                const std::string kind = text(args, "analysis");
+                analysis.kind = kind == "dc" ? io::SimAnalysis::Kind::Dc : kind == "ac" ? io::SimAnalysis::Kind::Ac : kind == "tran" ? io::SimAnalysis::Kind::Tran
+                                                                                                                       : io::SimAnalysis::Kind::Op;
+                const auto value = [&](const char* key, double otherwise) {
+                    if (!args.contains(key)) return otherwise;
+                    double read = 0;
+                    const std::string written = args[key].is_string() ? args[key].get<std::string>() : args[key].dump();
+                    if (!io::spiceNumber(written, read)) throw ParamError(std::string("'") + key + "' is no number");
+                    return read;
+                };
+                analysis.source = args.value("source", std::string());
+                analysis.start = value("start", analysis.kind == io::SimAnalysis::Kind::Ac ? 10 : 0);
+                analysis.stop = value("stop", 0);
+                analysis.step = value("step", 0);
+                analysis.points = args.value("points", 20);
+                if (analysis.kind == io::SimAnalysis::Kind::Dc && (analysis.source.empty() || analysis.step == 0)) throw ParamError("dc needs 'source' and 'step'");
+                if (analysis.kind == io::SimAnalysis::Kind::Ac && analysis.stop <= analysis.start) throw ParamError("ac needs 'stop' above 'start'");
+                if (analysis.kind == io::SimAnalysis::Kind::Tran && (analysis.step <= 0 || analysis.stop <= analysis.step)) throw ParamError("tran needs 'step' and a longer 'stop'");
+                std::vector<std::string> probes;
+                for (const json& probe : args.value("probes", json::array())) probes.push_back(probe.get<std::string>());
+                const io::SimResult result = io::runSimulation(board.schematic, analysis, probes, args.value("ngspice", std::string()), board.name);
+                if (!result.error.empty()) {
+                    std::string said;
+                    std::istringstream lines(result.log);
+                    for (std::string line; std::getline(lines, line);) {
+                        if (line.find("rror") != std::string::npos || line.find("unknown") != std::string::npos) said += "\n" + line;
+                    }
+                    throw ToolError(result.error + said);
+                }
+                const std::size_t most = static_cast<std::size_t>(std::max(2, args.value("max_points", 200)));
+                const std::size_t every = std::max<std::size_t>(1, (result.points() + most - 1) / most);
+                json values = json::object();
+                for (std::size_t v = 0; v < result.names.size(); ++v) {
+                    json column = json::array();
+                    for (std::size_t i = 0; i < result.points(); i += every) {
+                        if (result.complex && v > 0) {
+                            column.push_back({{"db", 20 * std::log10(std::max(1e-30, std::hypot(result.real[v][i], result.imag[v][i])))},
+                                              {"deg", std::atan2(result.imag[v][i], result.real[v][i]) * 57.29577951308232}});
+                        } else {
+                            column.push_back(result.real[v][i]);
+                        }
+                    }
+                    values[result.names[v]] = column;
+                }
+                return json{{"plot", result.plot}, {"points", result.points()}, {"values", values}};
             }});
 
         add("sch_draw", {"Draw on the sheet something that is no part of the circuit: a line, a frame around a block, a circle.",

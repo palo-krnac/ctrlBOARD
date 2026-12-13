@@ -1,4 +1,5 @@
 #include "ctrlboard/io/Outputs.h"
+#include "ctrlboard/io/Simulation.h"
 
 #include "ctrlboard/core/SchEdit.h"
 
@@ -1495,14 +1496,7 @@ std::string spiceValue(const std::string& value) {
 std::string spiceNetlist(const core::Schematic& schematic, const std::string& title, const std::string& extra) {
     const core::Schematic flat = core::flattenSchematic(schematic);
     const core::SchConnectivity nets = core::findSchematicNets(schematic);
-    const auto node = [](const std::string& name) {
-        std::string upper;
-        for (char c : name) upper += static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
-        if (upper == "GND" || upper == "0" || upper == "VSS" || upper == "AGND" || upper == "DGND") return std::string("0");
-        std::string clean;
-        for (char c : name) clean += std::isalnum(static_cast<unsigned char>(c)) || c == '_' || c == '+' || c == '-' || c == '.' ? c : '_';
-        return clean.empty() ? std::string("N") : clean;
-    };
+    const auto node = [](const std::string& name) { return spiceNode(name); };
     std::map<std::pair<std::string, std::string>, std::string> nodeOf;
     for (const core::SchNet& net : nets.nets) {
         for (const auto& pin : net.pins) nodeOf[pin] = node(net.name);
