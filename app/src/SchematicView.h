@@ -19,7 +19,8 @@ class SchematicView : public QWidget {
     Q_OBJECT
 
 public:
-    enum class Tool { Select, Wire, Bus, Label, Place, Text, NoConnect, Sheet, SheetPin, Line, Rect, Circle, Arc, BusEntry, Polygon };
+    enum class Tool { Select, Wire, Bus, Label, Place, Text, NoConnect, Sheet, SheetPin, Line, Rect, Circle, Arc, BusEntry, Polygon, GlobalLabel, HierLabel };
+    static bool isLabelTool(Tool tool) { return tool == Tool::Label || tool == Tool::GlobalLabel || tool == Tool::HierLabel; }
 
     struct Selection {
         // Reference and Value are the two texts of a part; their index is the part's.
@@ -72,6 +73,8 @@ public:
     void mirrorSelected();
     void deleteSelected();
     void addLabel(ctrlboard::core::Point at, const std::string& net, bool global = false);
+    // A net name as it is given, put on the grid point nearest to `at`.
+    void addLabel(ctrlboard::core::Point at, ctrlboard::core::SchLabel label);
 
     // Between schematic coordinates and pixels of this widget.
     QPointF toScreen(ctrlboard::core::Point point) const;

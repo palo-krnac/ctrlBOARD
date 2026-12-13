@@ -24,7 +24,7 @@ struct DrawingStyle {
     std::string symbol;       // outlines of symbols and their pins
     std::string symbolFill;   // inside of a symbol body
     std::string text;         // references and values
-    std::string label;        // the flag a net name is written on
+    std::string label;        // the flag a global net name is written on
     std::string pinNumber;
 
     // Board.
@@ -64,6 +64,8 @@ struct DrawingStyle {
     std::string noConnect;    // the cross of a pin left open (as pin)
     std::string sheet;        // boxes of the sheets inside a sheet (as symbol)
     std::string notes;        // texts and drawings on the sheet (as text)
+    std::string netName;      // a plain net name, written on its wire (as label)
+    std::string hierLabel;    // a hierarchical net name and its sign (as sheet)
 
     // Lines and letters of the schematic, in millimetres.
     double wireWidth = 0.3;

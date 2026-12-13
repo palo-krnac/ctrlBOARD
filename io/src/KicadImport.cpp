@@ -1147,11 +1147,28 @@ struct SchReader {
                 junctions.push_back(schPoint(*item.child("at")));
             } else if (kind == "no_connect" && item.child("at")) {
                 schematic.noConnects.push_back(schPoint(*item.child("at")));
-            } else if ((kind == "label" || kind == "hierarchical_label") && item.child("at")) {
-                // A hierarchical label is the name the pin of the sheet's box ties to.
-                schematic.labels.push_back({item.value(0), schPoint(*item.child("at"))});
-            } else if (kind == "global_label" && item.child("at")) {
-                schematic.labels.push_back({item.value(0), schPoint(*item.child("at")), true});
+            } else if ((kind == "label" || kind == "hierarchical_label" || kind == "global_label") && item.child("at")) {
+                // A hierarchical label is the name the pin of the sheet's box ties to; a global one the same net everywhere.
+                SchLabel label{item.value(0), schPoint(*item.child("at")), kind == "global_label"};
+                label.hierarchical = kind == "hierarchical_label";
+                if (const Node* shape = item.child("shape")) labelShapeNamed(shape->value(0), label.shape);
+                // The way it runs: the angle, and (justify right) when the text ends at its place.
+                const int angle = ((static_cast<int>(std::lround(item.child("at")->number(2))) % 360) + 360) % 360 / 90 * 90;
+                bool right = false, justified = false;
+                if (const Node* effects = item.child("effects")) {
+                    if (const Node* justify = effects->child("justify")) {
+                        for (std::size_t n = 0; n + 1 < justify->items.size(); ++n) {
+                            if (justify->value(n) == "right") right = true, justified = true;
+                            if (justify->value(n) == "left") justified = true;
+                        }
+                    }
+                }
+                if (justified) {
+                    label.rotation = angle % 180 == 0 ? (right ? 180 : 0) : (right ? 270 : 90);
+                } else {
+                    label.rotation = angle;
+                }
+                schematic.labels.push_back(label);
             } else if (kind == "text" && item.child("at")) {
                 SchText note;
                 note.text = item.value(0);

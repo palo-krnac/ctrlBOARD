@@ -542,6 +542,13 @@ void flattenInto(const Schematic& sheet, const std::string& path, Schematic& fla
     std::set<std::string> used;
     for (SchLabel label : sheet.labels) {
         label.at = moved(label.at);
+        // A hierarchical name goes out of its sheet only through a pin of the same name on the sheet's box.
+        if (label.hierarchical && !ownPins.count(label.net)) {
+            problems.push_back({"hierarchical_label_unconnected",
+                                path.empty() ? "the hierarchical net name " + label.net + " is on the top sheet, which has no box to lead to"
+                                             : "the sheet " + path + " has no pin " + label.net + " for its hierarchical net name",
+                                label.at, path});
+        }
         if (label.global) {
             flat.labels.push_back(label);  // the same name on every sheet: it is not told apart by the sheet
         } else if (ownPins.count(label.net)) {
@@ -935,7 +942,15 @@ SchConnectivity findSchematicNets(const Schematic& schematic) {
         return findSchematicNets(plain);  // the same drawing, each bus named by its signals
     }
     if (schematic.children.empty()) {
-        return flatNets(schematic);
+        SchConnectivity result = flatNets(schematic);
+        // A drawing of one sheet has no box for a hierarchical name to lead to.
+        for (const SchLabel& label : schematic.labels) {
+            if (label.hierarchical) {
+                result.problems.push_back({"hierarchical_label_unconnected",
+                                           "the hierarchical net name " + label.net + " is on the top sheet, which has no box to lead to", label.at});
+            }
+        }
+        return result;
     }
     Schematic flat;
     int counter = 0;
