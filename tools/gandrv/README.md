@@ -15,6 +15,8 @@ Značky sú nakreslené podľa blokových schém z katalógových listov (`tools
 
 uP1966E (uPI, predáva EPC) je v `fab_EPC`. uP1969 chýba – katalógový list uPI sa dá stiahnuť len cez formulár.
 
-Model SPICE LMG1210 (TI SNOM677, LMG1210_TRANS.lib) je chránený autorským právom TI, preto v knižnici nie je; súčiastka má
-`spice_model`, `spice_pins` a `spice_dialect`, takže stačí vložiť text súboru do poľa `spice_lib`. Overené v ngspice
-(režim PWM, VIN 12 V: VDD 5,0 V, LO a HO 5 V striedavo).
+Model SPICE LMG1210 (TI SNOM677, `models/LMG1210_TRANS.lib`) je v súčiastke (`spice_lib`, `spice_model`, `spice_pins`,
+`spice_dialect` pspice). Overené v ngspice na netliste z programu: režim PWM, VIN 12 V → VDD 5,0 V, LO a HO 5 V striedavo.
+Model spája HS_DAP, LS_DAP a NC_0..2 so zemou cez 1 mΩ, preto majú v netliste vlastné uzly (inak by skratovali spínaný HS);
+HS_3 je na vývode 9. Pri prudko spínanom HS (48 V za 2–10 ns, ideálne zdroje) sa model TI v ngspice zasekne
+(„timestep too small“) – treba reálnejšie zapojenie (kondenzátor bootstrapu, odpory v hradle).
