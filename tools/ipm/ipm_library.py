@@ -150,57 +150,109 @@ def footprint(name, pkg):
     out.append(')')
     return '\n'.join(out) + '\n'
 
+# ---- roles of pins ----------------------------------------------------------------------------------
+# The drawing works on what a pin does, whatever the maker calls it.
+ROLE_NAMES = {
+    # Fuji
+    'VB(U)': 'VB:U', 'VB(V)': 'VB:V', 'VB(W)': 'VB:W', 'VS(U)': 'VS:U', 'VS(V)': 'VS:V', 'VS(W)': 'VS:W',
+    'IN(HU)': 'INH:U', 'IN(HV)': 'INH:V', 'IN(HW)': 'INH:W', 'IN(LU)': 'INL:U', 'IN(LV)': 'INL:V', 'IN(LW)': 'INL:W',
+    'VCCH': 'VCCH', 'VCCH(U)': 'VCCH:U', 'VCCH(V)': 'VCCH:V', 'VCCH(W)': 'VCCH:W', 'VCCL': 'VCCL', 'COM': 'COM',
+    'N(U)': 'N:U', 'N(V)': 'N:V', 'N(W)': 'N:W',
+    # Mitsubishi
+    'VUFB': 'VB:U', 'VVFB': 'VB:V', 'VWFB': 'VB:W', 'VUFS': 'VS:U', 'VVFS': 'VS:V', 'VWFS': 'VS:W',
+    'UP': 'INH:U', 'VP': 'INH:V', 'WP': 'INH:W', 'UN': 'INL:U', 'VN': 'INL:V', 'WN': 'INL:W',
+    'VP1': 'VCCH', 'VN1': 'VCCL', 'VNC': 'COM', 'NU': 'N:U', 'NV': 'N:V', 'NW': 'N:W',
+    # both
+    'P': 'P', 'U': 'OUT:U', 'V': 'OUT:V', 'W': 'OUT:W',
+    # converter and brake (DIPIPM+)
+    'R': 'AC:R', 'S': 'AC:S', 'T': 'AC:T', 'P1': 'P1', 'N1': 'N1', 'B': 'BRAKE', 'N(B)': 'NB',
+}
+RIGHT_ROLES = ('P', 'OUT:', 'N:', 'AC:', 'P1', 'N1', 'BRAKE', 'NB')
+
+def roles_of(functions):
+    """number -> role; three high-side supplies become one per phase, by the phase pin just before each."""
+    roles = {k: ROLE_NAMES.get(name, 'OTHER') for k, (name, kind, side) in functions.items()}
+    vcch = sorted(k for k in roles if roles[k] == 'VCCH')
+    if len(vcch) == 3:
+        for k in vcch:
+            before = [n for n in sorted(roles) if n < k and roles[n].split(':')[0] in ('VB', 'VS', 'INH') and ':' in roles[n]]
+            roles[k] = 'VCCH:' + roles[before[-1]].split(':')[1]
+    for k, (name, kind, side) in functions.items():
+        if kind == 'no_connect':
+            roles[k] = 'NC'
+    return roles
+
 def symbol(part):
     """The module's inside drawn as the maker draws it in the datasheet ("Terminal assign and Internal
     circuit"): the control pins on the left in the order of their numbers into the gate drivers (one HVIC
-    or one per phase, and the LVIC), the bootstrap diodes from the high-side supply to VB, the six IGBTs
-    with their free-wheeling diodes as a staircase of three half bridges, and on the right P, U, V, W and
-    the three N emitters."""
+    or one per phase, and the LVIC), the bootstrap diodes from the high-side supply to VB, the six power
+    switches with their free-wheeling diodes as a staircase of three half bridges, on the right P, U, V,
+    W and the three N emitters; a converter bridge and a brake switch below when the module has them."""
     pkg = part['package']
     functions = FUNCTIONS[pkg]
+    roles = roles_of(functions)
+    mosfet = part.get('switch') == 'mosfet'
     G = 2.54
-    by_name = {}
-    for k, (name, kind, side) in functions.items():
-        by_name.setdefault(name, []).append(k)
-    left = sorted(k for k, (name, kind, side) in functions.items() if side == 'L' or name.startswith(('VB(', 'VS(')) or kind == 'no_connect')
-    left = [k for k in left if functions[k][2] == 'L' or functions[k][0].startswith(('VB(', 'VS('))]
+    by_role = {}
+    for k, r in roles.items():
+        by_role.setdefault(r, []).append(k)
+    control = sorted(k for k, r in roles.items() if not r.startswith(RIGHT_ROLES) and r != 'NC')
+    inner_nc = [k for k in by_role.get('NC', []) if control[0] < k < control[-1]]
+    left = sorted(control + inner_nc)
     # As in the datasheet: one row per pin number, a missing number leaves its row empty.
     row_of = {k: k - left[0] for k in left}
-    def row(name, n=0):
-        return row_of[by_name[name][n]]
+    def row(role, n=0):
+        return row_of[sorted(by_role[role])[n]]
     phases = ['U', 'V', 'W']
-    per_phase_vcc = 'VCCH(U)' in by_name
+    per_phase = 'VCCH:U' in by_role
+    hv_kinds = ('VB', 'VS', 'INH')
     # High-side drivers: one box for all three, or one per phase.
-    first_com = min(row_of[k] for k in by_name['COM'])
-    if per_phase_vcc:
-        starts = {ph: row(f'IN(H{ph})') for ph in phases}
-        ends = {'U': starts['V'] - 1, 'V': starts['W'] - 1, 'W': max(row('VS(W)'), first_com)}
+    coms = sorted(row_of[k] for k in by_role.get('COM', []))
+    def through_com(last):
+        """A driver box ends with the ground pin that follows it right away, as the maker draws it."""
+        after = [r for r in coms if r > last]
+        return after[0] if after and after[0] - last <= 2 else last
+    if per_phase:
+        groups = {ph: [row_of[k] for k, r in roles.items() if k in row_of and r.split(':')[0] in hv_kinds + ('VCCH',) and r.endswith(':' + ph)]
+                  for ph in phases}
+        starts = {ph: min(groups[ph]) for ph in phases}
+        ends = {'U': starts['V'] - 1, 'V': starts['W'] - 1, 'W': through_com(max(groups['W']))}
         hv_boxes = [(starts[ph], ends[ph]) for ph in phases]
-        ho = {ph: starts[ph] for ph in phases}
-        vs = {ph: starts[ph] + 1 for ph in phases}
-        lv_start = ends['W'] + 1
+        ins = {ph: row(f'INH:{ph}') for ph in phases}
+        ho = ins
+        vs = {ph: ins[ph] + 1 for ph in phases}
+        hv_first, hv_last = starts['U'], ends['W']
     else:
-        hv_boxes = [(0, first_com)]
-        ho = {ph: 2 * i for i, ph in enumerate(phases)}
-        vs = {ph: 2 * i + 1 for i, ph in enumerate(phases)}
-        lv_start = first_com + 1
+        hv_rows = [row_of[k] for k, r in roles.items() if k in row_of and (r.split(':')[0] in hv_kinds or r == 'VCCH')]
+        hv_first = min(hv_rows)
+        hv_last = max(through_com(max(hv_rows)), hv_first + 5)
+        hv_boxes = [(hv_first, hv_last)]
+        ho = {ph: hv_first + 2 * i for i, ph in enumerate(phases)}
+        vs = {ph: hv_first + 2 * i + 1 for i, ph in enumerate(phases)}
+    lv_start = hv_last + 1
     lv_end = max(row_of.values())
-    first_low = max(lv_start + 1, vs['W'] + 5)
+    above = [r for r in row_of.values() if r < hv_first]      # control pins before the high side (DIPIPM+)
+    out_first = max(vs['W'] + 1, ho['W'] + 2)                 # below the last high-side switch
+    first_low = max(lv_start + 1, out_first + 4)
     low = {ph: first_low + 2 * i for i, ph in enumerate(phases)}
-    out_row = {ph: vs['W'] + 1 + i for i, ph in enumerate(phases)}
-    lv_end = max(lv_end, low['W'] + 1)
+    out_row = {ph: out_first + i for i, ph in enumerate(phases)}
     n_row = {ph: low['W'] + 2 + i for i, ph in enumerate(phases)}
-    bottom_row = max(n_row['W'], max(row_of.values()))
-    has_nc = any(kind == 'no_connect' for (_, kind, _) in functions.values())
-    Y0 = round(((bottom_row + 1) * G) / 2 / G) * G       # rows centred on the origin, on the grid
+    converter = 'AC:R' in by_role
+    brake = 'BRAKE' in by_role
+    conv_top = n_row['W'] + 2                                  # P1 rail of the converter
+    brake_gate = conv_top + 10 if converter else n_row['W'] + 3
+    lv_end = max(lv_end, low['W'] + 1, brake_gate + 1 if brake else 0)
+    bottom_row = max(n_row['W'], lv_end, (conv_top + 7) if converter else 0, (brake_gate + 2) if brake else 0)
+    outer_nc = len(by_role.get('NC', [])) - len(inner_nc)
+    Y0 = round(((bottom_row + 1) * G) / 2 / G) * G
     y = lambda r: Y0 - r * G
 
     L = -38.1
-    names_end = L + 10.16                 # pin names are written inside up to here
-    bx0, bx1 = L + 20.32, L + 33.02       # driver boxes
+    names_end = L + 10.16
+    bx0, bx1 = L + 20.32, L + 33.02
     col = {'U': bx1 + 10.16, 'V': bx1 + 20.32, 'W': bx1 + 30.48}
     R = bx1 + 45.72
-    T, B = y(-3 if has_nc else -2), y(bottom_row + 1)
+    T, B = y(-2 - outer_nc if outer_nc else -2), y(bottom_row + 1)
     g = []
     def line(*pts, w=0.254):
         g.append('      (polyline (pts ' + ' '.join(f'(xy {px:.2f} {py:.2f})' for px, py in pts) + f') (stroke (width {w}) (type default)) (fill (type none)))')
@@ -227,25 +279,48 @@ def symbol(part):
             for stroke in STROKES[ch]:
                 line(*[(x0 + n * 6 * k + px * k, cy - 3 * k + py * k) for px, py in stroke], w=0.2)
 
-    def igbt(c, gy):
-        """Gate at the left at height gy, collector (c, gy + 2.54), emitter (c, gy - 2.54), diode beside."""
+    def switch(c, gy, diode=True):
+        """Gate at the left at height gy, collector/drain (c, gy + 2.54), emitter/source (c, gy - 2.54)."""
         line((c - 3.05, gy - 1.27), (c - 3.05, gy + 1.27))
-        line((c - 2.4, gy - 1.9), (c - 2.4, gy + 1.9), w=0.508)
-        line((c - 2.4, gy + 0.76), (c, gy + 1.52), (c, gy + 2.54))
-        line((c - 2.4, gy - 0.76), (c, gy - 1.52), (c, gy - 2.54))
-        poly((c - 0.45, gy - 1.0), (c, gy - 1.52), (c - 0.8, gy - 1.62))
-        line((c, gy + 2.03), (c + 2.54, gy + 2.03), (c + 2.54, gy + 0.76))
-        poly((c + 1.78, gy - 0.76), (c + 3.3, gy - 0.76), (c + 2.54, gy + 0.76), (c + 1.78, gy - 0.76))
-        line((c + 1.78, gy + 0.76), (c + 3.3, gy + 0.76))
-        line((c + 2.54, gy - 0.76), (c + 2.54, gy - 2.03), (c, gy - 2.03))
-        dot(c, gy + 2.03)
-        dot(c, gy - 2.03)
+        if mosfet:
+            for a, b in ((-1.9, -0.9), (-0.5, 0.5), (0.9, 1.9)):
+                line((c - 2.4, gy + a), (c - 2.4, gy + b), w=0.508)
+            line((c - 2.4, gy + 1.4), (c, gy + 1.4), (c, gy + 2.54))
+            line((c - 2.4, gy - 1.4), (c, gy - 1.4), (c, gy - 2.54))
+            line((c - 2.4, gy), (c, gy), (c, gy - 1.4))
+            poly((c - 2.3, gy), (c - 1.5, gy + 0.4), (c - 1.5, gy - 0.4))
+        else:
+            line((c - 2.4, gy - 1.9), (c - 2.4, gy + 1.9), w=0.508)
+            line((c - 2.4, gy + 0.76), (c, gy + 1.52), (c, gy + 2.54))
+            line((c - 2.4, gy - 0.76), (c, gy - 1.52), (c, gy - 2.54))
+            poly((c - 0.45, gy - 1.0), (c, gy - 1.52), (c - 0.8, gy - 1.62))
+        if diode:
+            line((c, gy + 2.03), (c + 2.54, gy + 2.03), (c + 2.54, gy + 0.76))
+            poly((c + 1.78, gy - 0.76), (c + 3.3, gy - 0.76), (c + 2.54, gy + 0.76), (c + 1.78, gy - 0.76))
+            line((c + 1.78, gy + 0.76), (c + 3.3, gy + 0.76))
+            line((c + 2.54, gy - 0.76), (c + 2.54, gy - 2.03), (c, gy - 2.03))
+            dot(c, gy + 2.03)
+            dot(c, gy - 2.03)
+
+    def diode_up(x, ya, yc):
+        """A diode from the anode at ya to the cathode at yc on the line x."""
+        d = 1 if yc > ya else -1
+        m = (ya + yc) / 2
+        h = min(0.6, abs(yc - ya) / 4)
+        line((x, ya), (x, m - d * h))
+        poly((x - 0.76, m - d * h), (x + 0.76, m - d * h), (x, m + d * h), (x - 0.76, m - d * h))
+        line((x - 0.76, m + d * h), (x + 0.76, m + d * h))
+        line((x, m + d * h), (x, yc))
 
     def bootstrap(x, ya, yc):
         """Bootstrap diode with its resistor from the supply (anode, ya) to VB (cathode, yc), upright."""
         d = 1 if yc > ya else -1
         m = (ya + yc) / 2
-        # resistor 0.8 x 1.4 then diode 1.1 high, centred between the two rows
+        if abs(yc - ya) < 4.5:            # neighbouring pins: the diode alone, as the maker draws it there
+            diode_up(x, ya, yc)
+            dot(x, ya)
+            dot(x, yc)
+            return
         line((x, ya), (x, m - d * 1.6))
         g.append(f'      (rectangle (start {x - 0.4:.2f} {m - d * 1.6:.2f}) (end {x + 0.4:.2f} {m - d * 0.4:.2f}) (stroke (width 0.2) (type default)) (fill (type none)))')
         line((x, m - d * 0.4), (x, m - d * 0.2))
@@ -256,8 +331,11 @@ def symbol(part):
         dot(x, yc)
 
     # Control pins: a line from the names into their driver.
-    for r in row_of.values():
-        line((names_end, y(r)), (bx0, y(r)))
+    for k, r in row_of.items():
+        if k not in inner_nc:
+            line((names_end, y(r)), (bx0, y(r)))
+    if above:
+        hv_boxes[0] = (min(above), hv_boxes[0][1])
     for r0, r1 in hv_boxes:
         rect(bx0, y(r0) + G / 2, bx1, y(r1) - G / 2)
         text('HVIC', (bx0 + bx1) / 2, (y(r0) + y(r1)) / 2)
@@ -265,13 +343,17 @@ def symbol(part):
     text('LVIC', (bx0 + bx1) / 2, (y(lv_start) + y(lv_end)) / 2)
     # Bootstrap diodes from the high-side supply to each VB.
     for i, ph in enumerate(phases):
-        supply = row(f'VCCH({ph})') if per_phase_vcc else row('VCCH')
-        bootstrap(L + 12.7 + (0 if per_phase_vcc else i * 2.54), y(supply), y(row(f'VB({ph})')))
+        if per_phase:
+            supply = row(f'VCCH:{ph}')
+        else:
+            supplies = [row_of[k] for k in by_role['VCCH']]
+            supply = min(supplies, key=lambda r: abs(r - (hv_first + hv_last) / 2))
+        bootstrap(L + 12.7 + (0 if per_phase else i * 2.54), y(supply), y(row(f'VB:{ph}')))
     # Half bridges.
     for ph in phases:
         c = col[ph]
-        igbt(c, y(ho[ph]))
-        igbt(c, y(low[ph]))
+        switch(c, y(ho[ph]))
+        switch(c, y(low[ph]))
         line((bx1, y(ho[ph])), (c - 3.05, y(ho[ph])))          # HO
         line((bx1, y(vs[ph])), (c, y(vs[ph])))                  # VS, from the emitter
         line((bx1, y(low[ph])), (c - 3.05, y(low[ph])))        # LO
@@ -288,19 +370,42 @@ def symbol(part):
     for k in left:
         name, kind, _ = functions[k]
         pins.append((k, name, kind, L - 5.08, y(row_of[k]), 0))
-    def put(name, r):
-        for k in by_name.get(name, []):
-            pins.append((k, name, functions[k][1], R + 5.08, y(r), 180))
+    def put(role, r):
+        for k in by_role.get(role, []):
+            pins.append((k, functions[k][0], functions[k][1], R + 5.08, y(r), 180))
     put('P', -1)
     for ph in phases:
-        put(ph, out_row[ph])
-        put(f'N({ph})', n_row[ph])
-    for k, (name, kind, side) in functions.items():
-        if kind == 'no_connect':
-            pins.append((k, name, kind, R + 5.08, y(-2), 180))
+        put(f'OUT:{ph}', out_row[ph])
+        put(f'N:{ph}', n_row[ph])
+    # Converter: three diode legs between the P1 and N1 rails, R, S, T from their middles.
+    if converter:
+        top, bot = conv_top, conv_top + 7
+        for i, (ph, ac) in enumerate(zip(phases, ('AC:R', 'AC:S', 'AC:T'))):
+            c, mid = col[ph] + 2.54, conv_top + 2 + i
+            diode_up(c, y(mid), y(top))
+            diode_up(c, y(bot), y(mid))
+            dot(c, y(mid))
+            dot(c, y(top))
+            dot(c, y(bot))
+            line((c, y(mid)), (R - 6.35, y(mid)))
+            put(ac, mid)
+        line((col['U'] + 2.54, y(top)), (R - 6.35, y(top)))
+        line((col['U'] + 2.54, y(bot)), (R - 6.35, y(bot)))
+        put('P1', top)
+        put('N1', bot)
+    if brake:
+        c = col['U']
+        switch(c, y(brake_gate), diode=False)
+        line((bx1, y(brake_gate)), (c - 3.05, y(brake_gate)))
+        line((c, y(brake_gate) + 2.54), (c, y(brake_gate - 1)), (R - 6.35, y(brake_gate - 1)))
+        line((c, y(brake_gate) - 2.54), (c, y(brake_gate + 1)), (R - 6.35, y(brake_gate + 1)))
+        put('BRAKE', brake_gate - 1)
+        put('NB', brake_gate + 1)
+    for i, k in enumerate(sorted(k for k in by_role.get('NC', []) if k not in inner_nc)):
+        pins.append((k, functions[k][0], functions[k][1], R + 5.08, y(-2 - i), 180))
 
     out = [f'  (symbol {q(part["name"])} (in_bom yes) (on_board yes)']
-    props = [('Reference', 'U'), ('Value', part['name']), ('Footprint', pkg), ('Datasheet', part['datasheet']),
+    props = [('Reference', 'U'), ('Value', part['name']), ('Footprint', FOOTPRINT_OF.get(pkg, pkg)), ('Datasheet', part['datasheet']),
              ('Description', part['description']), ('Manufacturer', part['maker']), ('MPN', part['name']),
              ('Voltage', f'{part["volts"]} V'), ('Current', f'{part["amps"]} A'), ('Product page', part['page'])]
     for n, (key, value) in enumerate(props):
@@ -318,6 +423,116 @@ def symbol(part):
     out.append('  )')
     return '\n'.join(out)
 
+# ---- Mitsubishi Electric DIPIPM ---------------------------------------------------------------------
+# Pin names as in the datasheets: VxFB / VxFS bootstrap supply and its reference, UP VP WP and UN VN WN the
+# inputs, VP1 / VN1 the 15 V supplies, VNC the control ground, FO fault output, CFO fault pulse width
+# capacitor, CIN short-circuit sense input, VOT temperature output, NU NV NW the low-side emitters.
+def mel(table):
+    kinds = {'VUFB': 'passive', 'VVFB': 'passive', 'VWFB': 'passive', 'VUFS': 'passive', 'VVFS': 'passive', 'VWFS': 'passive',
+             'UP': 'input', 'VP': 'input', 'WP': 'input', 'UN': 'input', 'VN': 'input', 'WN': 'input', 'AIN': 'input',
+             'VP1': 'power_in', 'VN1': 'power_in', 'VNC': 'power_in', 'VPC': 'power_in', 'FO': 'open_collector', 'CFO': 'passive',
+             'CIN': 'input', 'VOT': 'output', 'VSC': 'passive', 'VUSC': 'passive', 'VVSC': 'passive', 'VWSC': 'passive',
+             'NU': 'passive', 'NV': 'passive', 'NW': 'passive', 'N(B)': 'passive', 'B': 'passive', 'P': 'power_in', 'P1': 'power_out',
+             'N1': 'power_out', 'U': 'power_out', 'V': 'power_out', 'W': 'power_out', 'R': 'power_in', 'S': 'power_in', 'T': 'power_in',
+             'NC': 'no_connect'}
+    out = {}
+    for k, name in table.items():
+        side = 'R' if ROLE_NAMES.get(name, '').startswith(RIGHT_ROLES) or name == 'NC' else 'L'
+        out[k] = (name, kinds[name], side)
+    return out
+
+def numbered(names, first=1, skip=()):
+    out, k = {}, first
+    for name in names.split():
+        while k in skip:
+            k += 1
+        out[k] = name
+        k += 1
+    return out
+
+SUPER_MINI = numbered('VUFB VVFB VWFB UP VP WP VP1 VNC UN VN WN VN1 FO CIN VNC VOT NW NV NU W V U P', first=2)
+SUPER_MINI_E6 = {**SUPER_MINI, 17: 'NC'}
+SLIMDIP = numbered('VUFS VUFB VVFS VVFB VWFS VWFB UP VP WP VP1 VNC UN VN WN VN1 FO CIN VNC VOT NW NV NU W V U P', first=2)
+COMPACT = numbered('VUFS VUFB VVFS VVFB VWFS VWFB UP VP WP VP1 VNC UN VN WN VN1 FO CIN VNC VOT NW NV NU W V U P')
+MINI_CONTROL = {1: 'VUFS', 3: 'VUFB', 4: 'VP1', 6: 'UP', 7: 'VVFS', 9: 'VVFB', 10: 'VP1', 12: 'VP', 13: 'VWFS', 15: 'VWFB',
+                16: 'VP1', 18: 'WP', 20: 'VOT', 21: 'UN', 22: 'VN', 23: 'WN', 24: 'FO', 25: 'CFO', 26: 'CIN', 27: 'VNC', 28: 'VN1'}
+MINI_A = {**MINI_CONTROL, **numbered('P U V W NU NV NW', first=31)}
+MINI_B = {**MINI_CONTROL, **numbered('NW NV NU W V U P', first=31)}
+LARGE = {1: 'UP', 3: 'VP1', 4: 'VUFB', 6: 'VUFS', 7: 'VP', 9: 'VP1', 10: 'VVFB', 12: 'VVFS', 13: 'WP', 14: 'VP1', 15: 'VPC',
+         16: 'VWFB', 18: 'VWFS', 19: 'VSC', 21: 'VN1', 22: 'VNC', 23: 'VOT', 24: 'CIN', 25: 'CFO', 26: 'FO', 27: 'UN', 28: 'VN',
+         29: 'WN', 34: 'NW', 35: 'NV', 36: 'NU', 37: 'W', 38: 'V', 39: 'U', 40: 'P'}
+DIPIPM_PLUS_CIB = numbered('P1 N1 N(B) VNC AIN VP1 VUFB VUFS VVFB VVFS VWFB VWFS UP VP WP VP1 UN VN WN FO VOT CIN CFO VN1 VNC '
+                           'NW NV NU W V U P B T S R')
+DIPIPM_PLUS_CI = {k: ('NC' if k in (3, 5, 33) else v) for k, v in DIPIPM_PLUS_CIB.items()}
+LARGE_PLUS = numbered('P1 N1 NC VNC NC VP1 VUSC VUFB VUFS VVSC VVFB VVFS VWSC VWFB VWFS VP1 UP VP WP VSC UN VN WN VOT VN1 FO CFO '
+                      'CIN VSC VNC NW NV NU W V U P NC T S R')
+
+FUNCTIONS.update({
+    'Mitsubishi_SuperMiniDIPIPM': mel(SUPER_MINI), 'Mitsubishi_SuperMiniDIPIPM_E6': mel(SUPER_MINI_E6),
+    'Mitsubishi_SLIMDIP': mel(SLIMDIP), 'Mitsubishi_CompactDIPIPM': mel(COMPACT),
+    'Mitsubishi_MiniDIPIPM_A': mel(MINI_A), 'Mitsubishi_MiniDIPIPM_B': mel(MINI_B),
+    'Mitsubishi_LargeDIPIPM': mel(LARGE), 'Mitsubishi_DIPIPMPlus_CIB': mel(DIPIPM_PLUS_CIB),
+    'Mitsubishi_DIPIPMPlus_CI': mel(DIPIPM_PLUS_CI), 'Mitsubishi_LargeDIPIPMPlus': mel(LARGE_PLUS),
+})
+# The E6 Super Mini differs only in pin 17; both use one footprint.
+FOOTPRINT_OF = {'Mitsubishi_SuperMiniDIPIPM_E6': 'Mitsubishi_SuperMiniDIPIPM',
+                'Mitsubishi_DIPIPMPlus_CIB': 'Mitsubishi_DIPIPMPlus', 'Mitsubishi_DIPIPMPlus_CI': 'Mitsubishi_DIPIPMPlus'}
+
+MEL_DATASHEETS = 'https://www.mitsubishielectric.com/semiconductors/powerdevices/datasheets/dipipm/'
+MEL_SERIES = 'https://www.mitsubishielectric.com/semiconductors/powerdevices/products/ipm-dipipm/'
+
+def mitsubishi(part, package, volts, amps, series, folder, what, switch='igbt', sheet=None):
+    return dict(name=part, package=package, maker='Mitsubishi Electric', volts=volts, amps=amps, switch=switch,
+                description=f'{what} {volts} V {amps} A, {series}',
+                datasheet=MEL_DATASHEETS + folder + '/' + (sheet or part.lower()) + '_e.pdf',
+                page=MEL_SERIES + {'Super Mini DIPIPM': 'super_mini_dipipm', 'SiC Super Mini DIPIPM': 'sic_super_mini_dipipm',
+                                   'SLIMDIP': 'slimdip', 'SiC SLIMDIP': 'sic_slimdip', 'Compact DIPIPM': 'compact_dipipm',
+                                   'Mini DIPIPM': 'mini_dipipm', 'Large DIPIPM': 'large_dipipm', 'DIPIPM+': 'dipipm_plus',
+                                   'Large DIPIPM+': 'dipipm_plus'}[series.split(' Ver')[0]] + '/')
+
+INV = 'IPM 3-phase inverter'
+MEL_PARTS = []
+for a in (5, 10, 15, 20, 30, 35):
+    MEL_PARTS.append(mitsubishi(f'PSS{a:02d}S92F6', 'Mitsubishi_SuperMiniDIPIPM', 600, a, 'Super Mini DIPIPM Ver.6', 's-mini/ver6', INV + ', temperature output (VOT)', sheet=f'pss{a:02d}s92e(f)6-ag'))
+    MEL_PARTS.append(mitsubishi(f'PSS{a:02d}S92E6', 'Mitsubishi_SuperMiniDIPIPM_E6', 600, a, 'Super Mini DIPIPM Ver.6', 's-mini/ver6', INV + ', overheat protection (OT)', sheet=f'pss{a:02d}s92e(f)6-ag'))
+for a in (15, 20, 30, 40):
+    MEL_PARTS.append(mitsubishi(f'PSS{a}S93F6', 'Mitsubishi_SuperMiniDIPIPM', 600, a, 'Super Mini DIPIPM Ver.7', 's-mini/ver7', INV + ', temperature output (VOT)', sheet=f'pss{a}s93e(f)6-ag'))
+    MEL_PARTS.append(mitsubishi(f'PSS{a}S93E6', 'Mitsubishi_SuperMiniDIPIPM_E6', 600, a, 'Super Mini DIPIPM Ver.7', 's-mini/ver7', INV + ', overheat protection (OT)', sheet=f'pss{a}s93e(f)6-ag'))
+for a in (15, 25):
+    MEL_PARTS.append(mitsubishi(f'PSF{a}S92F6', 'Mitsubishi_SuperMiniDIPIPM', 600, a, 'SiC Super Mini DIPIPM', 's-mini/ver6', INV + ', full SiC MOSFET', switch='mosfet'))
+for t, a, note in (('S', 5, 'OT'), ('M', 10, 'OT'), ('L', 15, 'VOT'), ('W', 15, 'RC-IGBT, OT'), ('X', 20, 'RC-IGBT, OT'), ('Z', 30, 'OT')):
+    MEL_PARTS.append(mitsubishi(f'SLIMDIP-{t}', 'Mitsubishi_SLIMDIP', 600, a, 'SLIMDIP', 'slimdip', f'{INV}, {note}'))
+MEL_PARTS.append(mitsubishi('PSF15SG1G6', 'Mitsubishi_SLIMDIP', 600, 15, 'SiC SLIMDIP', 'slimdip', INV + ', full SiC MOSFET', switch='mosfet'))
+MEL_PARTS.append(mitsubishi('PSH15SG1G6', 'Mitsubishi_SLIMDIP', 600, 15, 'SiC SLIMDIP', 'slimdip', INV + ', hybrid SiC MOSFET + RC-IGBT'))
+for a in (30, 50):
+    MEL_PARTS.append(mitsubishi(f'PSS{a}SF1F6', 'Mitsubishi_CompactDIPIPM', 600, a, 'Compact DIPIPM', 'compactdipipm', INV + ', RC-IGBT'))
+for a in (5, 10, 15, 20):
+    MEL_PARTS.append(mitsubishi(f'PSS{a:02d}S51F6', 'Mitsubishi_MiniDIPIPM_A', 600, a, 'Mini DIPIPM Ver.6', 'mini/ver6', INV))
+for a in (20, 30, 50):
+    MEL_PARTS.append(mitsubishi(f'PSS{a}S71F6', 'Mitsubishi_MiniDIPIPM_B', 600, a, 'Mini DIPIPM Ver.6', 'mini/ver6', INV))
+    MEL_PARTS.append(mitsubishi(f'PSS{a}S73F6', 'Mitsubishi_MiniDIPIPM_B', 600, a, 'Mini DIPIPM Ver.7', 'mini/ver7', INV))
+for a in (5, 10):
+    MEL_PARTS.append(mitsubishi(f'PSS{a:02d}S72FT', 'Mitsubishi_MiniDIPIPM_B', 1200, a, 'Mini DIPIPM Ver.6', 'mini/ver6', INV))
+for a in (5, 10, 15, 25):
+    MEL_PARTS.append(mitsubishi(f'PSS{a:02d}S73FT', 'Mitsubishi_MiniDIPIPM_B', 1200, a, 'Mini DIPIPM Ver.7', 'mini/ver7', INV))
+for a in (50, 75):
+    MEL_PARTS.append(mitsubishi(f'PSS{a}SA2F6', 'Mitsubishi_LargeDIPIPM', 600, a, 'Large DIPIPM Ver.6', 'large/ver6', INV))
+for a in (5, 10, 15, 25, 35, 50, 75):
+    MEL_PARTS.append(mitsubishi(f'PSS{a:02d}SA2FT', 'Mitsubishi_LargeDIPIPM', 1200, a, 'Large DIPIPM Ver.6', 'large/ver6', INV))
+for part, v, a in (('PS21A79', 600, 50), ('PS21A7A', 600, 75), ('PS22A72', 1200, 5), ('PS22A73', 1200, 10), ('PS22A74', 1200, 15),
+                   ('PS22A76', 1200, 25), ('PS22A78-E', 1200, 50), ('PS22A79', 1200, 75)):
+    MEL_PARTS.append(mitsubishi(part, 'Mitsubishi_LargeDIPIPM', v, a, 'Large DIPIPM Ver.4', 'large/ver4', INV))
+CIB = 'IPM converter + inverter + brake (CIB)'
+CI = 'IPM converter + inverter (CI)'
+MEL_PARTS.append(mitsubishi('PSS50MC1F6', 'Mitsubishi_DIPIPMPlus_CIB', 600, 50, 'DIPIPM+', 'dipipmplus', CIB))
+MEL_PARTS.append(mitsubishi('PSS50NC1F6', 'Mitsubishi_DIPIPMPlus_CI', 600, 50, 'DIPIPM+', 'dipipmplus', CI))
+for a in (5, 10, 15, 25, 35):
+    MEL_PARTS.append(mitsubishi(f'PSS{a:02d}MC1FT', 'Mitsubishi_DIPIPMPlus_CIB', 1200, a, 'DIPIPM+', 'dipipmplus', CIB))
+    MEL_PARTS.append(mitsubishi(f'PSS{a:02d}NC1FT', 'Mitsubishi_DIPIPMPlus_CI', 1200, a, 'DIPIPM+', 'dipipmplus', CI))
+for a in (35, 50, 75, 100):
+    MEL_PARTS.append(mitsubishi(f'PSS{a}NE1CT', 'Mitsubishi_LargeDIPIPMPlus', 1200, a, 'Large DIPIPM+', 'dipipmplus', CI))
+PARTS.extend(MEL_PARTS)
+
 def main():
     if len(sys.argv) < 3:
         print(__doc__)
@@ -332,7 +547,8 @@ def main():
                 f.write(footprint(name, pkg))
         with open(os.path.join(work, 'IPM.kicad_sym'), 'w') as f:
             f.write('(kicad_symbol_lib (version 20231120) (generator "ctrlboard-ipm")\n')
-            f.write('\n'.join(symbol(p) for p in PARTS))
+            ready = [p for p in PARTS if FOOTPRINT_OF.get(p['package'], p['package']) in PACKAGES or os.environ.get('IPM_PREVIEW')]
+            f.write('\n'.join(symbol(p) for p in ready))
             f.write('\n)\n')
         return subprocess.call([cli, 'convert-kicad', pretty, os.path.join(work, 'IPM.kicad_sym'), '-o', os.path.abspath(output),
                                 '--models', models, '--field', 'source=ctrlLIBRARY, fab_IPM'])
