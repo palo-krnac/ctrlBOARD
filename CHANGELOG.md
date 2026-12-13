@@ -4,6 +4,10 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ## Nevydané
 
+### Posun názvu a čísla jedného vývodu (S-02)
+
+- V editore knižnice má tabuľka vývodov značky stĺpce **Posun názvu** a **Posun čísla** (x y v jednotkách okna): názov alebo číslo jedného vývodu sa posunie zo spoločného miesta – napr. názov, ktorý zasahuje do kresby. Posun sa otáča a zrkadlí so súčiastkou, kreslí sa v schéme, v PDF aj v editore a ukladá sa do súboru.
+
 ### Obrázky a tabuľky v schéme (S-07)
 
 - Nástroj **Obrázok**: PNG alebo JPEG na liste (logo, fotka, nákres konektora); veľkosť podľa súboru (DPI, inak 300 ako KiCad), uloží sa priamo do projektu. Vo Vlastnostiach poloha, šírka (výška drží pomer) a iný súbor.
