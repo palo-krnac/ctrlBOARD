@@ -75,6 +75,7 @@ public:
     void addLabel(ctrlboard::core::Point at, const std::string& net, bool global = false);
     // A net name as it is given, put on the grid point nearest to `at`.
     void addLabel(ctrlboard::core::Point at, ctrlboard::core::SchLabel label);
+    bool addSheetPin(int box, ctrlboard::core::Point at, const std::string& name, ctrlboard::core::LabelShape shape);
 
     // Between schematic coordinates and pixels of this widget.
     QPointF toScreen(ctrlboard::core::Point point) const;

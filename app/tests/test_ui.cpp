@@ -5022,6 +5022,37 @@ private slots:
         });
         properties->trigger();
         QCOMPARE(top.boxes[0].pins.size(), std::size_t{2});
+
+        // Pins for the hierarchical names inside the sheet, brought in by a button: an output on the right edge.
+        {
+            Schematic& inside = window.session().board.schematic.children[0];
+            SchLabel out{"OUT", {fromMm(50.8), 0}};
+            out.hierarchical = true;
+            out.shape = LabelShape::Output;
+            SchLabel in{"IN", {0, 0}};
+            in.hierarchical = true;
+            in.shape = LabelShape::Input;
+            inside.labels.push_back(out);
+            inside.labels.push_back(in);
+        }
+        schematic->select({SchematicView::Selection::Kind::Sheet, 0});
+        QTimer::singleShot(0, &window, [&] {
+            auto* dialog = window.findChild<QDialog*>("sheetBox");
+            auto* pins = dialog->findChild<QListWidget*>("pins");
+            dialog->findChild<QPushButton*>("syncPins")->click();
+            QCOMPARE(pins->count(), 3);
+            QVERIFY(!pins->findItems("OUT", Qt::MatchExactly).isEmpty());
+            dialog->accept();
+        });
+        properties->trigger();
+        QCOMPARE(top.boxes[0].pins.size(), std::size_t{3});
+        const SheetPin& added = top.boxes[0].pins.back();
+        QCOMPARE(QString::fromStdString(added.name), QString("OUT"));
+        QCOMPARE(added.shape, LabelShape::Output);
+        QCOMPARE(added.at.x, top.boxes[0].position.x + top.boxes[0].width);   // on the right edge
+        QCOMPARE(top.boxes[0].pins[0].shape, LabelShape::Input);                 // IN took the shape of its name
+        QCOMPARE(top.boxes[1].pins.size(), std::size_t{3});                       // the box that repeats follows
+        QVERIFY(QString::fromStdString(ctrlboard::io::renderSchematicSvg(top)).contains(">OUT</title>"));
     }
 
     void anOpeningForTheSelectedPartIsCutIntoTheEnclosure() {

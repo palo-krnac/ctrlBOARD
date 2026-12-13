@@ -4,6 +4,13 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ## Nevydané
 
+### Vývody blokov hárkov s tvarom
+
+- Vývod bloku hárku má tvar ako hierarchický názov (vstup, výstup, obojsmerný, tri-state, pasívny); na okraji bloku je jeho značka – vstup ukazuje do bloku – a názov vnútri za ňou (ako v KiCade).
+- Okno Vývod hárku ponúkne hierarchické názvy z vnútra hárku, ktoré ešte nemajú vývod, a prevezme ich tvar.
+- Okno hárku: **Pridať vývody pre hierarchické názvy vnútri** – výstupy na pravý okraj, ostatné na ľavý, na voľné miesta po rastri; blok sa podľa potreby predĺži; existujúce vývody prevezmú tvar svojho názvu. Bloky, ktoré hárok opakujú, idú s ním.
+- Tvar vývodov sa ukladá do súboru a prenáša z KiCadu; MCP `sch_sheet_add` (pins s `shape`), nový `sch_sheet_sync`, `sch_info` vypisuje tvar.
+
 ### Názvy sietí ako v KiCade
 
 - Tri druhy názvov sietí: **obyčajný** (platí na svojom hárku, píše sa priamo na vodič, bez štítku), **globálny** (tá istá sieť na každom hárku, na štítku) a **hierarchický** (vedie signál z hárku na vývod s rovnakým názvom na jeho bloku o hárok vyššie; malá značka a názov za ňou).
