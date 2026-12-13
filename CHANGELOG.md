@@ -4,6 +4,11 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ## Nevydané
 
+### Autorouter vedie diferenciálne páry ako páry
+
+- Autorouter najprv vedie diferenciálne páry, ktoré ešte nemajú nič položené: každý ako pár vedľa seba s medzerou z pravidiel, s vyrovnanými dĺžkami. Až potom ostatné siete.
+- Pár, ktorý sa ako pár nezmestí, vedie ako dve samostatné siete a v zozname problémov povie prečo. MCP `autoroute` má voľbu `pairs` (predvolene zapnuté) a vracia `pairs_routed`.
+
 ### Odtláčanie, druhá časť (R-01)
 
 - Ťahaná cesta odtlačí aj **prekov inej siete**: prekov ustúpi priamo od cesty a cesty, ktoré na ňom končia (na všetkých vrstvách), idú s ním. Ak by cesta od prekovu ostala šikmo, položí sa znovu ako rovný a šikmý kúsok pod 45°.

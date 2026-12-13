@@ -24,6 +24,10 @@ struct Options {
     // returns false the router stops: what is routed stays, the rest is reported as not routed.
     // It is called from the thread the router runs in.
     std::function<bool(int done, int total)> progress;
+    // Differential pairs (USB_DP/USB_DM, CLK_P/CLK_N) are routed first, each as a pair side by side at the
+    // gap of the rules (routeDiffPair), before the other nets take the room. A pair that does not fit as a
+    // pair is left to the router as two nets.
+    bool pairs = true;
 };
 
 struct NetResult {
@@ -41,6 +45,8 @@ struct Result {
     int ripups = 0;
     double seconds = 0;
     bool stopped = false;  // the progress call asked to stop
+    int pairs = 0;         // differential pairs routed as pairs
+    std::vector<std::string> pairNotes;   // "USB: why it was not routed as a pair"
 };
 
 // Routes the open connections of the board. Tracks and vias that are already

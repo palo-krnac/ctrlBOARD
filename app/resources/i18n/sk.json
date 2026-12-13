@@ -1240,5 +1240,7 @@
  "some balls got no via: a via of the rules does not fit between four balls, or they were joined already": "niektoré guličky nedostali prekov: prekov z pravidiel sa nezmestí medzi štyri guličky, alebo už boli pripojené",
  "some pads got no via: no room beyond the pad, or they were joined already": "niektoré plôšky nedostali prekov: za plôškou nie je miesto, alebo už boli pripojené",
  "the pad under the body was left alone": "plôška pod telom ostala bez zmeny",
- "the part has too few pads to fan out": "súčiastka má na vyvedenie primálo plôšok"
+ "the part has too few pads to fan out": "súčiastka má na vyvedenie primálo plôšok",
+ "%1 differential pairs as pairs.": "%1 diferenciálnych párov ako páry.",
+ "Pair %1 is not routed as a pair: %2": "Pár %1 nie je vedený ako pár: %2"
 }
