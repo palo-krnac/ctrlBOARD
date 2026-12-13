@@ -141,11 +141,13 @@ PARTS = [
       'Supply': 'VIN 6-18 V (internal LDO to 5 V) or VDD 5 V', 'Package': 'WQFN-19 4 x 3 x 0.8 mm (RVR)',
       'Product page': 'https://www.ti.com/product/LMG1210', 'datasheet': 'https://www.ti.com/lit/gpn/lmg1210',
       'PSPICE model': 'https://www.ti.com/lit/zip/snom677',
-      # TI's model (C) TI, all rights reserved: not copied here. Paste LMG1210_TRANS.lib of the zip into the
-      # field spice_lib and the part simulates (checked in ngspice: PWM mode, LO and HO 5 V, VDD 5.0 V from VIN 12 V).
+      # TI's transient model (SNOM677, models/LMG1210_TRANS.lib), checked in ngspice from the program's netlist:
+      # PWM mode, VIN 12 V gives VDD 5.0 V, LO and HO 5 V in turn. The model ties HS_DAP, LS_DAP and NC_0..2 to
+      # ground through 1 mOhm: they get nodes of their own (names that are no pin), or a switching HS would be
+      # shorted. HS_3 goes on pin 9 too (NC1 left out: with a node of its own the run crawls).
       'spice_model': 'LMG1210', 'spice_dialect': 'pspice',
-      'spice_pins': '12 10 19 9 13 16 14 21 20 2 8 5 6 4 3 7 18 1 11 15 17',
-      'Model note': 'Download the PSPICE model (SNOM677), paste LMG1210_TRANS.lib into the field spice_lib',
+      'spice_pins': '12 10 19 9 13 16 9 HS_DAP 20_DAP 2 8 5 6 4 3 7 18 NC_0 NC_1 NC_2 17',
+      'spice_lib': open(os.path.join(HERE, 'models', 'LMG1210_TRANS.lib'), encoding='latin-1').read(),
       'Layout note': 'Both thermal pads soldered (VSS and HS), vias 0.2 mm in them optional; HO-LO capacitance < 1 pF, keep HS copper small'}),
     ('NCP51810', NCP51810_PINS, 'QFN-15_4x4mm_P0.5mm_onsemi_485FN',
      {'description': '150 V half-bridge driver for GaN HEMT, 1/2 A, regulated 5.2 V gate rails, programmable dead time',
