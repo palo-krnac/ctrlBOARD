@@ -5,6 +5,7 @@
 #include "ctrlboard/io/EagleImport.h"
 #include "ctrlboard/io/AltiumImport.h"
 #include "ctrlboard/route/PairRoute.h"
+#include "ctrlboard/route/Fanout.h"
 #include "LibraryPacks.h"
 
 #include "ctrlboard/core/Arrange.h"
@@ -993,6 +994,7 @@ void MainWindow::buildActions() {
         m_view->setFocus();
     });
     add(board, nullptr, "brd-pair", QT_TR_NOOP("Route Differential Pair Automatically..."), {}, [this] { autorouteDiffPair(); });
+    add(board, nullptr, "brd-via", QT_TR_NOOP("Fan Out Selected Part"), {}, [this] { fanoutSelectedPart(); });
     add(board, nullptr, "brd-pour", QT_TR_NOOP("Add Copper Pour..."), {}, [this] { addPour(); });
     add(board, nullptr, "brd-keepout", QT_TR_NOOP("Draw Keepout Area"), {}, [this] {
         showPage(m_boardPage);
@@ -2578,6 +2580,30 @@ void MainWindow::autorouteDiffPair() {
     m_session.notify();
     statusBar()->showMessage(tr("The pair is routed: %1 tracks, %2 vias; %3 mm and %4 mm long.")
                                  .arg(done.tracks).arg(done.vias).arg(done.positiveMm, 0, 'f', 3).arg(done.negativeMm, 0, 'f', 3), 10000);
+}
+
+// Every pad of the selected part with a net gets a short track and a via: a BGA its dog bones, a QFN its staggered vias.
+void MainWindow::fanoutSelectedPart() {
+    const BoardView::Selection picked = m_view->selection();
+    if (onSchematic() || onLibrary() || picked.kind != BoardView::Selection::Kind::Footprint || picked.index >= static_cast<int>(m_session.board.footprints.size())) {
+        statusBar()->showMessage(tr("Select the part to fan out: a BGA, QFN or QFP."), 6000);
+        return;
+    }
+    core::Board changed = m_session.board;
+    QApplication::setOverrideCursor(Qt::WaitCursor);
+    const route::FanoutResult done = route::fanout(changed, picked.index);
+    QApplication::restoreOverrideCursor();
+    QStringList notes;
+    for (const std::string& note : done.notes) notes << tr(note.c_str());
+    if (done.vias == 0) {
+        QMessageBox::information(this, tr("Fan Out Selected Part"),
+                                 tr("Nothing was laid.") + (notes.isEmpty() ? QString() : QStringLiteral("\n") + notes.join(QStringLiteral("\n"))));
+        return;
+    }
+    m_session.checkpoint();
+    m_session.board = changed;
+    m_session.notify();
+    statusBar()->showMessage(tr("%1 vias with their tracks; %2 pads got none.").arg(done.vias).arg(done.skipped), 10000);
 }
 
 void MainWindow::tuneSelectedTrack() {

@@ -1163,5 +1163,13 @@
  "the way found leaves no room for the tracks to come together from their pads": "der gefundene Weg lässt keinen Platz, damit die Bahnen von ihren Pads zum Paar zusammenfinden",
  "the tracks cannot leave the pads at the width and gap of the pair (the pads are too close to their neighbours)": "die Bahnen können die Pads nicht in Breite und Abstand des Paars verlassen (die Pads liegen zu nah an ihren Nachbarn)",
  "the tracks laid would come too close to other copper": "die verlegten Bahnen kämen anderem Kupfer zu nahe",
- "the vias of the layer change would come too close to other copper": "die Vias des Lagenwechsels kämen anderem Kupfer zu nahe"
+ "the vias of the layer change would come too close to other copper": "die Vias des Lagenwechsels kämen anderem Kupfer zu nahe",
+ "%1 vias with their tracks; %2 pads got none.": "%1 Vias mit ihren Leiterbahnen; %2 Pads bekamen keines.",
+ "Fan Out Selected Part": "Gewähltes Bauteil auffächern (Fanout)",
+ "Nothing was laid.": "Nichts wurde verlegt.",
+ "Select the part to fan out: a BGA, QFN or QFP.": "Wählen Sie das aufzufächernde Bauteil: ein BGA, QFN oder QFP.",
+ "some balls got no via: a via of the rules does not fit between four balls, or they were joined already": "manche Balls bekamen kein Via: ein Via der Regeln passt nicht zwischen vier Balls, oder sie waren schon verbunden",
+ "some pads got no via: no room beyond the pad, or they were joined already": "manche Pads bekamen kein Via: kein Platz hinter dem Pad, oder sie waren schon verbunden",
+ "the pad under the body was left alone": "das Pad unter dem Gehäuse blieb unverändert",
+ "the part has too few pads to fan out": "das Bauteil hat zu wenige Pads zum Auffächern"
 }

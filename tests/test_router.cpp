@@ -14,6 +14,7 @@
 #include "ctrlboard/route/Walk.h"
 #include "ctrlboard/route/Shove.h"
 #include "ctrlboard/route/PairRoute.h"
+#include "ctrlboard/route/Fanout.h"
 #include "ctrlboard/route/Tune.h"
 #include "ctrlboard/core/Length.h"
 #include "helpers.h"
@@ -1080,4 +1081,109 @@ TEST_CASE("A differential pair is routed around what is in its way, through vias
     Board tight = board;
     tight.rules.diffPairGap = tight.rules.clearance / 2;
     REQUIRE(!route::routeDiffPair(tight, pair).done);
+}
+
+TEST_CASE("A BGA and a 0.4 mm QFN are fanned out: dog bones and staggered vias that keep the rules") {
+    Board board;
+    board.setRectangularOutline(fromMm(40), fromMm(20));
+    board.rules.clearance = fromMm(0.1);
+    board.rules.minTrackWidth = fromMm(0.1);
+    board.rules.viaDiameter = fromMm(0.4);
+    board.rules.viaDrill = fromMm(0.2);
+    // 6 x 6 balls of 0.4 mm at 0.8 mm.
+    Footprint bga;
+    bga.reference = "U1";
+    bga.position = {fromMm(10), fromMm(10)};
+    for (int i = 0; i < 6; ++i) {
+        for (int j = 0; j < 6; ++j) {
+            Pad pad;
+            pad.name = std::string(1, static_cast<char>('A' + j)) + std::to_string(i + 1);
+            pad.shape = PadShape::Circle;
+            pad.width = pad.height = fromMm(0.4);
+            pad.offset = {fromMm((i - 2.5) * 0.8), fromMm((j - 2.5) * 0.8)};
+            pad.net = board.addNet("B" + pad.name);
+            bga.pads.push_back(pad);
+        }
+    }
+    board.footprints.push_back(bga);
+    // 32 pads at 0.4 mm on four sides, and the pad under the body.
+    Footprint qfn;
+    qfn.reference = "U2";
+    qfn.position = {fromMm(28), fromMm(10)};
+    qfn.rotation = 90;
+    for (int side = 0; side < 4; ++side) {
+        for (int k = 0; k < 8; ++k) {
+            Pad pad;
+            pad.name = std::to_string(side * 8 + k + 1);
+            const double along = (k - 3.5) * 0.4;
+            pad.width = side % 2 == 0 ? fromMm(0.7) : fromMm(0.2);
+            pad.height = side % 2 == 0 ? fromMm(0.2) : fromMm(0.7);
+            pad.offset = side == 0 ? Point{fromMm(2), fromMm(along)} : side == 1 ? Point{fromMm(along), fromMm(2)}
+                       : side == 2 ? Point{fromMm(-2), fromMm(along)} : Point{fromMm(along), fromMm(-2)};
+            pad.net = board.addNet("Q" + pad.name);
+            qfn.pads.push_back(pad);
+        }
+    }
+    Pad thermal;
+    thermal.name = "33";
+    thermal.width = thermal.height = fromMm(2.6);
+    thermal.net = board.addNet("GND");
+    qfn.pads.push_back(thermal);
+    board.footprints.push_back(qfn);
+    const auto clean = [](const Board& which) {
+        for (const drc::Violation& violation : drc::check(which).violations) {
+            if (violation.type == "unconnected" || violation.type == "paste_ratio") continue;
+            INFO(violation.type << ": " << violation.message);
+            REQUIRE(false);
+        }
+    };
+
+    route::FanoutResult done = route::fanout(board, 0);
+    REQUIRE(done.kind == "bga");
+    REQUIRE(done.vias == 16);   // the inner 4 x 4; the outer ring escapes on the top
+    REQUIRE(done.skipped == 0);
+    // Each via sits in the middle between four balls, towards the corner of its quarter.
+    for (const Via& via : board.vias) {
+        const double x = toMm(via.position.x) - 10, y = toMm(via.position.y) - 10;
+        REQUIRE(std::abs(std::remainder(x, 0.8)) < 1e-6);
+        REQUIRE(std::abs(std::remainder(y, 0.8)) < 1e-6);
+    }
+    clean(board);
+    // Again: every ball is joined already, nothing more is laid.
+    REQUIRE(route::fanout(board, 0).vias == 0);
+    route::FanoutOptions all;
+    all.outerRings = 0;
+    Board every = board;
+    every.vias.clear();
+    every.tracks.clear();
+    REQUIRE(route::fanout(every, 0, all).vias == 36);
+    clean(every);
+
+    done = route::fanout(board, 1);
+    REQUIRE(done.kind == "row");
+    REQUIRE(done.vias == 32);
+    REQUIRE(done.notes.at(0).find("under the body") != std::string::npos);
+    clean(board);
+    // The vias of neighbours stand in two rows: no two of them closer than the rules allow.
+    for (std::size_t i = 16; i < board.vias.size(); ++i) {
+        for (std::size_t k = i + 1; k < board.vias.size(); ++k) {
+            const double apart = std::hypot(static_cast<double>(board.vias[i].position.x - board.vias[k].position.x),
+                                            static_cast<double>(board.vias[i].position.y - board.vias[k].position.y));
+            REQUIRE(apart >= static_cast<double>(board.rules.viaDiameter + board.rules.clearance) - 1);
+        }
+    }
+    // With vias wider than the rules let pass between the pads, only what fits is laid.
+    Board coarse = board;
+    coarse.vias.clear();
+    coarse.tracks.clear();
+    coarse.rules.clearance = fromMm(0.15);
+    route::FanoutOptions big;
+    big.viaDiameter = fromMm(0.6);
+    big.viaDrill = fromMm(0.3);
+    done = route::fanout(coarse, 1, big);
+    REQUIRE(done.vias > 0);
+    REQUIRE(done.vias < 32);
+    REQUIRE(done.skipped == 32 - done.vias);
+    clean(coarse);
+    REQUIRE(route::fanout(coarse, 7).vias == 0);   // no such part
 }
