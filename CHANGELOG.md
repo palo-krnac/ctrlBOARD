@@ -4,6 +4,12 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ## Nevydané
 
+### Straty a teplota tranzistora
+
+- Kalkulačky (Doska → Kalkulačky…) majú novú záložku **Straty tranzistora**: tranzistor zo schémy (súčiastky s poľom RDS(on) max – napr. EPC) alebo zadané hodnoty, pracovný bod polmostu (napätie, prúd, strieda, frekvencia, budenie hradla, plató, odpor obvodu hradla, mŕtvy čas, okolie, tepelný odpor puzdra do vzduchu) a výsledok: straty vedením (RDS(on) rastie s teplotou prechodu), pri zapnutí a vypnutí (z nábojov QGS a QGD a prúdu hradla), výstupným nábojom QOSS, v mŕtvom čase (synchrónny spínač), výkon budiča na hradle, ustálená teplota prechodu a puzdra a graf ohrevu prechodu v čase podľa Fosterovej siete z tepelného modelu.
+- Nástroj MCP `transistor_losses` počíta to isté pre súčiastku schémy (`reference`) alebo zadané polia.
+- Hodnoty polí sa čítajú s jednotkami a predponami (`7 mOhm at VGS 5 V`, `6 nC`, `1.414 K/W`).
+
 ### Čísla vývodov v editore knižnice
 
 - Číslo vývodu stojí tesne nad svojou čiarou a je veľké podľa nastavenia „Veľkosť čísel vývodov“ (Nastavenia → kreslenie schémy), aj pri malom priblížení. Predtým malo stálu veľkosť v bodoch obrazovky a pri hustých vývodoch vyzeralo ako číslo vývodu nad ním.
