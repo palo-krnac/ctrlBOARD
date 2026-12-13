@@ -13,7 +13,8 @@ drawings; pin numbers and names come from the datasheets and application manuals
 Footprints are seen from the top with the module on the top side (pins down through the board); a
 module mounted under the board with its heat sink below is placed on the back side.
 """
-import os, subprocess, sys, tempfile
+import os
+import re, subprocess, sys, tempfile
 
 MM = 1.0
 
@@ -138,7 +139,7 @@ def footprint(name, pkg):
     out = [f'(footprint {q(name)} (version 20240108) (generator "ctrlboard-ipm")',
            '  (layer "F.Cu")',
            f'  (descr {q(pkg["doc"])})',
-           '  (attr through_hole)',
+           f'  (attr {"smd" if all(p[3] == 0 for p in pads) else "through_hole"})',
            f'  (fp_text reference "REF**" (at 0 {-h/2 - 1.5:.3f}) (layer "F.SilkS") (effects (font (size 1 1) (thickness 0.15))))',
            f'  (fp_text value {q(name)} (at 0 0) (layer "F.Fab") (effects (font (size 1 1) (thickness 0.15))))',
            f'  (fp_rect (start {-w/2:.3f} {-h/2:.3f}) (end {w/2:.3f} {h/2:.3f}) (stroke (width 0.1) (type solid)) (fill none) (layer "F.Fab"))',
@@ -156,6 +157,9 @@ def footprint(name, pkg):
     for k, x, y, drill, (pw, ph) in pads:
         shape = 'rect' if k == first else ('circle' if abs(pw - ph) < 1e-6 else 'oval')
         # A pair of sizes is a slot (the maker's oblong hole), along the pad's x and y.
+        if drill == 0:   # a gull-wing lead of a surface-mount module
+            out.append(f'  (pad {q(k)} smd {"rect" if k == first else "roundrect"} (at {x:.3f} {y:.3f}) (size {pw:.3f} {ph:.3f}) (layers "F.Cu" "F.Paste" "F.Mask"))')
+            continue
         hole = f'(drill oval {drill[0]:.3f} {drill[1]:.3f})' if isinstance(drill, tuple) else f'(drill {drill:.3f})'
         out.append(f'  (pad {q(k)} thru_hole {shape} (at {x:.3f} {y:.3f}) (size {pw:.3f} {ph:.3f}) {hole} (layers "*.Cu" "*.Mask"))')
     cx, cy = pkg['centre']
@@ -184,7 +188,7 @@ ROLE_NAMES = {
     # converter and brake (DIPIPM+)
     'R': 'AC:R', 'S': 'AC:S', 'T': 'AC:T', 'P1': 'P1', 'N1': 'N1', 'B': 'BRAKE', 'N(B)': 'NB',
 }
-RIGHT_ROLES = ('P', 'OUT:', 'N:', 'AC:', 'P1', 'N1', 'BRAKE', 'NB')
+RIGHT_ROLES = ('P', 'OUT:', 'N:', 'AC:', 'P1', 'N1', 'BRAKE', 'NB', 'PFC:')
 
 def roles_of(functions):
     """number -> role; three high-side supplies become one per phase, by the phase pin just before each."""
@@ -199,14 +203,30 @@ def roles_of(functions):
             roles[k] = 'NC'
     return roles
 
-def symbol(part):
+def symbol(part, functions=None, x_off=0.0, units_only=False):
     """The module's inside drawn as the maker draws it in the datasheet ("Terminal assign and Internal
     circuit"): the control pins on the left in the order of their numbers into the gate drivers (one HVIC
     or one per phase, and the LVIC), the bootstrap diodes from the high-side supply to VB, the six power
     switches with their free-wheeling diodes as a staircase of three half bridges, on the right P, U, V,
     W and the three N emitters; a converter bridge and a brake switch below when the module has them."""
     pkg = part['package']
-    functions = FUNCTIONS[pkg]
+    if functions is None and pkg in DUAL:
+        # Two inverters in one module (Silan DIP-T46A): a unit each, the pins named as the maker does.
+        units = []
+        for n, sub in enumerate(DUAL[pkg]):
+            plain = {k: (sub[k][1], kind, side) for k, (name, kind, side) in silan({k: v[1] for k, v in sub.items()}).items()}
+            got = symbol(part, plain, x_off=n * 160.02, units_only=True)
+            for ug, upins, *rest in got:
+                units.append((ug, [(k, sub[k][0], kind, px, py, a) for k, name, kind, px, py, a in upins], *rest))
+        return symbol_text(part, pkg, units)
+    if functions is None and pkg in RENAMED:
+        # Pins the drawing knows by another name (Silan SOP-37H: U1 and U2 are both U, P1 and P2 both P).
+        real = FUNCTIONS[pkg]
+        plain = {k: (RENAMED[pkg].get(k, name), kind, side) for k, (name, kind, side) in real.items()}
+        units = symbol(part, plain, units_only=True)
+        return symbol_text(part, pkg, [(ug, [(k, real[k][0], kind, px, py, a) for k, name, kind, px, py, a in upins], *rest)
+                                       for ug, upins, *rest in units])
+    functions = FUNCTIONS[pkg] if functions is None else functions
     roles = roles_of(functions)
     mosfet = part.get('switch') == 'mosfet'
     G = 2.54
@@ -229,6 +249,14 @@ def symbol(part):
     first_inh = min((k for k, r in roles.items() if r.startswith('INH:')), default=None)
     if first_inl is not None and first_inh is not None and first_inl < first_inh:
         row_of = {k: left[-1] - k for k in left}
+    # A long run of numbers on the other side (Silan DIP-2V: VB pins among the power pins) leaves one
+    # empty row, not many.
+    squeezed, previous = {}, None
+    for k in sorted(row_of, key=lambda n: row_of[n]):
+        r = row_of[k]
+        squeezed[k] = r if previous is None else squeezed[previous] + min(r - row_of[previous], 2)
+        previous = k
+    row_of = squeezed
     def row(role, n=0):
         return row_of[sorted(by_role[role])[n]]
     phases = ['U', 'V', 'W']
@@ -241,7 +269,7 @@ def symbol(part):
         after = [r for r in coms if r > last]
         return after[0] if after and after[0] - last <= 2 else last
     if per_phase:
-        groups = {ph: [row_of[k] for k, r in roles.items() if k in row_of and r.split(':')[0] in hv_kinds + ('VCCH',) and r.endswith(':' + ph)]
+        groups = {ph: [row_of[k] for k, r in roles.items() if k in row_of and r.split(':')[0] in hv_kinds + ('VCCH',) + (('INL',) if 'VCCL' not in by_role else ()) and r.endswith(':' + ph)]
                   for ph in phases}
         starts = {ph: min(groups[ph]) for ph in phases}
         phases = sorted(phases, key=lambda ph: starts[ph])   # top to bottom as the pins come
@@ -259,6 +287,15 @@ def symbol(part):
         hv_boxes = [(hv_first, hv_last)]
         ho = {ph: hv_first + 2 * i for i, ph in enumerate(phases)}
         vs = {ph: hv_first + 2 * i + 1 for i, ph in enumerate(phases)}
+    # Three half-bridge drivers (VCC, HIN, LIN, VB, COM each, no LVIC): every box drives its low switch too.
+    half_bridge = per_phase and 'VCCL' not in by_role and any(r.startswith('INL:') for r in roles.values())
+    # One driver for all six switches (Silan SOP-30, SOP-2V...): a single box, no LVIC.
+    single = not per_phase and 'VCCL' not in by_role and any(r.startswith('INL:') for r in roles.values())
+    # A motor controller with its own MCU (Silan SOP-37H): no gate inputs, one box drives all six switches.
+    mcu = not any(r.startswith('INH:') for r in roles.values())
+    if single or mcu:
+        hv_last = max(row_of.values())
+        hv_boxes = [(min(row_of.values()), hv_last)]
     lv_start = hv_last + 1
     lv_end = max(row_of.values())
     above = [r for r in row_of.values() if r < hv_first]      # control pins before the high side (DIPIPM+)
@@ -274,12 +311,13 @@ def symbol(part):
     Y0 = round(((bottom_row + 1) * G) / 2 / G) * G
     y = lambda r: Y0 - r * G
 
-    L = -38.1
+    L = -38.1 + x_off
     names_end = L + 10.16
     bx0, bx1 = L + 20.32, L + 33.02
     col = {ph: bx1 + 10.16 * (i + 1) for i, ph in enumerate(phases)}
     R = bx1 + 45.72
-    T, B = y(-2 - outer_nc if outer_nc else -2), y(bottom_row + 1)
+    right_twins = sum(max(0, len(v) - 1) for r, v in by_role.items() if r.startswith(RIGHT_ROLES) and not r.startswith('PFC:'))
+    T, B = y(-2 - outer_nc if outer_nc else -2), y(bottom_row + 1 + right_twins)
     g = []
     def line(*pts, w=0.254):
         g.append('      (polyline (pts ' + ' '.join(f'(xy {px:.2f} {py:.2f})' for px, py in pts) + f') (stroke (width {w}) (type default)) (fill (type none)))')
@@ -298,6 +336,7 @@ def symbol(part):
         'U': [[(0, 6), (0, 1), (1, 0), (3, 0), (4, 1), (4, 6)]],
         'W': [[(0, 6), (1, 0), (2, 4), (3, 0), (4, 6)]],
         'P': [[(0, 0), (0, 6), (3, 6), (4, 5), (4, 4), (3, 3), (0, 3)]],
+        'M': [[(0, 0), (0, 6), (2, 3), (4, 6), (4, 0)]],
         ' ': [],
     }
     def text(t, cx, cy, size=1.6):
@@ -364,11 +403,19 @@ def symbol(part):
             line((names_end, y(r)), (bx0, y(r)))
     if above:
         hv_boxes[0] = (min(above), hv_boxes[0][1])
+    if mcu:
+        hv_boxes = [(hv_boxes[0][0], max(hv_boxes[0][1], low[last] + 1))]
     for r0, r1 in hv_boxes:
         rect(bx0, y(r0) + G / 2, bx1, y(r1) - G / 2)
-        text('HVIC', (bx0 + bx1) / 2, (y(r0) + y(r1)) / 2)
-    rect(bx0, y(lv_start) + G / 2, bx1, y(lv_end) - G / 2)
-    text('LVIC', (bx0 + bx1) / 2, (y(lv_start) + y(lv_end)) / 2)
+        text('MCU' if mcu else 'HVIC', (bx0 + bx1) / 2, (y(r0) + y(r1)) / 2)
+    if single or mcu:
+        pass
+    elif not half_bridge:
+        rect(bx0, y(lv_start) + G / 2, bx1, y(lv_end) - G / 2)
+        text('LVIC', (bx0 + bx1) / 2, (y(lv_start) + y(lv_end)) / 2)
+    elif lv_start <= max(row_of.values()):
+        # Pins after the drivers (shared ground, fault, current sense) end at a box of their own.
+        rect(bx0, y(lv_start) + G / 2, bx1, y(max(row_of.values())) - G / 2)
     # Bootstrap diodes from the high-side supply to each VB.
     for i, ph in enumerate(phases):
         if per_phase:
@@ -376,7 +423,9 @@ def symbol(part):
         else:
             supplies = [row_of[k] for k in by_role['VCCH'] if k in row_of]
             supply = min(supplies, key=lambda r: abs(r - (hv_first + hv_last) / 2))
-        bootstrap(L + 12.7 + (0 if per_phase else i * 2.54), y(supply), y(row(f'VB:{ph}')))
+        spans = [sorted((row(f'VCCH:{q}') if per_phase else supply, row(f'VB:{q}'))) for q in phases]
+        overlap = any(a[0] < b[1] and b[0] < a[1] for n, a in enumerate(spans) for b in spans[n + 1:])
+        bootstrap(L + 12.7 + (0 if per_phase and not overlap else i * 2.54), y(supply), y(row(f'VB:{ph}')))
     # Half bridges.
     for ph in phases:
         c = col[ph]
@@ -384,7 +433,13 @@ def symbol(part):
         switch(c, y(low[ph]))
         line((bx1, y(ho[ph])), (c - 3.05, y(ho[ph])))          # HO
         line((bx1, y(vs[ph])), (c, y(vs[ph])))                  # VS, from the emitter
-        line((bx1, y(low[ph])), (c - 3.05, y(low[ph])))        # LO
+        if half_bridge or single:
+            # LO from the phase's own driver: out at its LIN row, down beside the drivers to the switch.
+            lin = row(f'INL:{ph}')
+            xw = bx1 + 1.27 * (1 + phases.index(ph))
+            line((bx1, y(lin) - 0.635), (xw, y(lin) - 0.635), (xw, y(low[ph])), (c - 3.05, y(low[ph])))
+        else:
+            line((bx1, y(low[ph])), (c - 3.05, y(low[ph])))    # LO
         line((c, y(-1)), (c, y(ho[ph]) + 2.54))                 # collector to the P rail
         line((c, y(vs[ph])), (c, y(low[ph]) + 2.54))            # output node
         line((c, y(out_row[ph])), (R - 6.35, y(out_row[ph])))
@@ -398,13 +453,27 @@ def symbol(part):
     for k in left:
         name, kind, _ = functions[k]
         pins.append((k, name, kind, L - 5.08, y(row_of[k]), 0))
+    extra = [bottom_row + 1]
     def put(role, r):
-        for k in by_role.get(role, []):
-            pins.append((k, functions[k][0], functions[k][1], R + 5.08, y(r), 180))
+        for n, k in enumerate(sorted(by_role.get(role, []))):
+            if n:
+                # A second pin of the same terminal (two P, two NU): below the others, joined to the first.
+                extra[0] += 1
+                line((R - 6.35, y(r)), (R - 3.81, y(r)), (R - 3.81, y(extra[0])), (R - 6.35 + 6.35, y(extra[0])))
+                dot(R - 3.81, y(r))
+                pins.append((k, functions[k][0], functions[k][1], R + 5.08, y(extra[0]), 180))
+            else:
+                pins.append((k, functions[k][0], functions[k][1], R + 5.08, y(r), 180))
     put('P', -1)
     for ph in phases:
         put(f'OUT:{ph}', out_row[ph])
         put(f'N:{ph}', n_row[ph])
+    if 'N:ALL' in by_role:
+        # One N for the three low-side emitters (Silan DIP-Q25A).
+        line((R - 6.35, y(n_row[phases[0]])), (R - 6.35, y(n_row[phases[-1]])))
+        for ph in phases[1:]:
+            dot(R - 6.35, y(n_row[ph]))
+        put('N:ALL', n_row[phases[-1]])
     for i, k in enumerate(sorted(k for k in by_role.get('NC', []) if k not in inner_nc)):
         pins.append((k, functions[k][0], functions[k][1], R + 5.08, y(-2 - i), 180))
 
@@ -460,6 +529,40 @@ def symbol(part):
                 pins.append((k, functions[k][0], functions[k][1], br + 5.08, y(r), 180))
         units.append((g[:], pins[:], y(node - 4), y(low_end + 1), bl, br))
 
+    # PFC (Silan DIP-U33A): its own unit, the gate on the left, the switch and the boost diode, PF+ and PF- out.
+    if 'PFC:G' in by_role:
+        g.clear(); pins.clear()
+        ox = units[-1][5] + 30.48
+        pl, pr = ox, ox + 30.48
+        c, gate = pl + 15.24, 4
+        switch(c, y(gate))
+        line((pl + 8.89, y(gate)), (c - 3.05, y(gate)))
+        node, low_end = gate - 2, gate + 2
+        line((c, y(gate) + 2.54), (c, y(node)), (pr - 5.08, y(node)))
+        line((c, y(gate) - 2.54), (c, y(low_end)), (pr - 5.08, y(low_end)))
+        dot(c, y(node))
+        cx = c + 7.62
+        dot(cx, y(node))
+        diode_up(cx, y(node), y(node - 3))                     # boost diode from PF+1 to PF+2
+        line((cx, y(node - 3)), (pr - 5.08, y(node - 3)))
+        for k in by_role['PFC:G']:
+            pins.append((k, functions[k][0], functions[k][1], pl - 5.08, y(gate), 0))
+        rows = {'PFC:K': node - 3, 'PFC:C': node, 'PFC:E': low_end}
+        for role, r in rows.items():
+            for n, k in enumerate(sorted(by_role.get(role, []))):
+                if n:
+                    line((pr - 5.08, y(r)), (pr - 2.54, y(r)), (pr - 2.54, y(r + 1)), (pr, y(r + 1)))
+                    dot(pr - 2.54, y(r))
+                    pins.append((k, functions[k][0], functions[k][1], pr + 5.08, y(r + 1), 180))
+                else:
+                    pins.append((k, functions[k][0], functions[k][1], pr + 5.08, y(r), 180))
+        units.append((g[:], pins[:], y(node - 4), y(low_end + 2), pl, pr))
+    if units_only:
+        return units
+    return symbol_text(part, pkg, units)
+
+def symbol_text(part, pkg, units):
+    T, B, L = units[0][2], units[0][3], units[0][4]
     out = [f'  (symbol {q(part["name"])} (in_bom yes) (on_board yes)']
     props = [('Reference', 'U'), ('Value', part['name']), ('Footprint', FOOTPRINT_OF.get(pkg, pkg)), ('Datasheet', part['datasheet']),
              ('Description', part['description']), ('Manufacturer', part['maker']), ('MPN', part['name']),
@@ -732,7 +835,8 @@ PARTS.extend(MEL_PARTS)
 ROLE_NAMES.update({
     'VBU': 'VB:U', 'VBV': 'VB:V', 'VBW': 'VB:W', 'VSU': 'VS:U', 'VSV': 'VS:V', 'VSW': 'VS:W',
     'INUH': 'INH:U', 'INVH': 'INH:V', 'INWH': 'INH:W', 'INUL': 'INL:U', 'INVL': 'INL:V', 'INWL': 'INL:W',
-    'COM1': 'COM', 'COM2': 'COM',
+    'COM1': 'COM', 'COM2': 'COM', 'VCCU': 'VCCH:U', 'VCCV': 'VCCH:V', 'VCCW': 'VCCH:W',
+    'GATE': 'PFC:G', 'PF-': 'PFC:E', 'PF+1': 'PFC:C', 'PF+2': 'PFC:K', 'VFO': 'OTHER', 'N': 'N:ALL', 'U/VSU': 'OUT:U', 'V/VSV': 'OUT:V', 'W/VSW': 'OUT:W', 'P(1)': 'P', 'P(2)': 'P', 'VCC': 'VCCH',
 })
 
 def silan(table):
@@ -761,6 +865,158 @@ FUNCTIONS.update({
     'Silan_DIP-27H_VTS': silan(silan_dip27('VTS')), 'Silan_DIP-27H_CFOD': silan(silan_dip27('CFOD')),
     'Silan_DIP-27H_VTH': silan(silan_dip27('VTH')),
 })
+SILAN_DIP25 = numbered('P U/VSU NU V/VSV NV W/VSW NW COM FO/SDW/VTS CSC VCCW INWL INWH VBW /SDV VCCV INVL INVH VBV '
+                       '/SDU VCCU INUL INUH COM VBU')
+def silan_dip23(pin11):
+    return numbered(f'COM VBU VCCU INUH INUL NC VBV VCCV INVH INVL {pin11} VBW VCCW INWH INWL NC P U/VSU NU NV V/VSV NW W/VSW')
+def silan_dip2v(pin16):
+    return numbered(f'NU COM INUH INUL VCCU INVH INVL VCCV VOT CSC VFO/SD INWH INWL VCCW COM {pin16} U/VSU VBU VBV V/VSV NV NW '
+                    'W/VSW VBW P')
+SILAN_SOP30 = numbered('NC NC NC DIAG VCC VREG SD COM CSC INWL INVL INUL INWH INVH INUH COM NC NC NC NW W/VSW VBW P(1) P(2) VBV '
+                       'V/VSV NV NU VBU U/VSU')
+FUNCTIONS.update({
+    'Silan_DIP-25': silan(SILAN_DIP25), 'Silan_SOP-30A': silan(SILAN_SOP30),
+    'Silan_DIP-23E_VTH': silan(silan_dip23('VTH')), 'Silan_DIP-23E_NC': silan(silan_dip23('NC')),
+    'Silan_SOP-23H_VTH': silan(silan_dip23('VTH')), 'Silan_SOP-23H_NC': silan(silan_dip23('NC')),
+    'Silan_DIP-2VA_NU': silan(silan_dip2v('NU')), 'Silan_DIP-2VB_NU': silan(silan_dip2v('NU')),
+    'Silan_DIP-2VC_NU': silan(silan_dip2v('NU')), 'Silan_DIP-2VC_NC': silan(silan_dip2v('NC')),
+    'Silan_SOP-2V_NU': silan(silan_dip2v('NU')),
+})
+FOOTPRINT_OF.update({'Silan_DIP-23E_VTH': 'Silan_DIP-23E', 'Silan_DIP-23E_NC': 'Silan_DIP-23E', 'Silan_SOP-23H_VTH': 'Silan_SOP-23H',
+                     'Silan_SOP-23H_NC': 'Silan_SOP-23H', 'Silan_DIP-2VA_NU': 'Silan_DIP-2VA', 'Silan_DIP-2VB_NU': 'Silan_DIP-2VB',
+                     'Silan_DIP-2VC_NU': 'Silan_DIP-2VC', 'Silan_DIP-2VC_NC': 'Silan_DIP-2VC', 'Silan_SOP-2V_NU': 'Silan_SOP-2V'})
+
+def silan_dip25_pins():
+    """DIP-25B/E (32 x 15 mm) from Silan's outline drawing: pins 25 (left) to 8 on a 1.3 mm grid of 23
+    places, 28.6 mm wide around the centre; pins 1-7 on a 3.9 mm grid from 13.0 mm left of the centre
+    (one place free between 5 and 6). Rows 18 mm apart."""
+    pins = {}
+    for k, slot in {25: 0, 24: 2, 23: 3, 22: 4, 21: 5, 20: 6, 19: 8, 18: 10, 17: 11, 16: 12, 15: 13, 14: 15, 13: 17, 12: 18,
+                    11: 19, 10: 20, 9: 21, 8: 22}.items():
+        pins[k] = (round(-14.3 + 1.3 * slot, 3), -9.0, 0.8, (1.0, 2.0))
+    for k, slot in {1: 0, 2: 1, 3: 2, 4: 3, 5: 4, 6: 6, 7: 7}.items():
+        pins[k] = (round(-13.0 + 3.9 * slot, 3), 9.0, 1.0, (2.2, 2.4))
+    return pins
+
+SILAN_23_BOTTOM = [-12.225, -8.325, -4.425, -2.475, 1.425, 9.225, 13.125]
+def silan_dip23_pins(smd=False):
+    """DIP-23E / SOP-23H (29 x 12 mm, like onsemi's SPM5) from Silan's outline drawing: pins 1-16 every
+    1.778 mm, 26.67 mm wide around the centre; 17-23 below from 12.225 mm left to 13.125 mm right of the
+    centre (3.9 mm apart, 19-20 1.95 mm). DIP rows 14 mm apart; SOP leads 17 mm from tip to tip."""
+    y, pins = (7.95 if smd else 7.0), {}
+    for k in range(1, 17):
+        pins[k] = (round(-13.335 + 1.778 * (k - 1), 3), -y, 0 if smd else 0.9, (1.0, 2.2) if smd else (1.3, 2.0))
+    for k, x in zip(range(17, 24), SILAN_23_BOTTOM):
+        pins[k] = (x, y, 0 if smd else 1.0, (1.2, 2.2) if smd else (1.6, 2.2))
+    return pins
+
+SILAN_2V_BOTTOM = [-12.75, -10.972, -3.372, -1.594, 2.206, 3.984, 7.784, 9.562, 13.362]
+def silan_dip2v_pins(smd=False):
+    """DIP-2VA/B/C / SOP-2V (29 x 12 mm) from Silan's outline drawings: pins 1-16 every 1.778 mm around the
+    centre; 17-25 below in pairs 1.778 mm apart, 3.8 mm between pairs (7.6 mm after 18). DIP rows about
+    14.2 mm apart; SOP leads 17 mm from tip to tip."""
+    y, pins = (8.0 if smd else 7.1), {}
+    for k in range(1, 17):
+        pins[k] = (round(-13.335 + 1.778 * (k - 1), 3), -y, 0 if smd else 0.9, (1.0, 2.0) if smd else (1.3, 2.0))
+    for k, x in zip(range(17, 26), SILAN_2V_BOTTOM):
+        pins[k] = (x, y, 0 if smd else 0.9, (1.0, 2.0) if smd else (1.3, 2.0))
+    return pins
+
+def silan_sop30_pins():
+    """SOP-30A (20 x 11 mm) from Silan's outline drawing: pins 1-19 every 1.0 mm along the lower side,
+    20 (right) to 30 (left) along the upper side in pairs 1.0 mm apart with 2.7 mm between pairs; leads
+    14.2 mm from tip to tip."""
+    pins = {k: (round(-9.0 + 1.0 * (k - 1), 3), 6.65, 0, (0.6, 1.8)) for k in range(1, 20)}
+    for k, x in zip(range(30, 19, -1), [-9.3, -8.3, -5.6, -4.6, -1.9, -0.9, 1.8, 2.8, 5.5, 6.5, 9.2]):
+        pins[k] = (x, -6.65, 0, (0.8, 1.8))
+    return pins
+
+SILAN_Q25 = {k: v for k, v in numbered('NC VSU VBU VSV VBV VSW VBW INUH INVH INWH VCCH INUL INVL INWL VCCL VFO CSC COM VOT '
+                                         'N W V U P P').items() if k != 1}
+FUNCTIONS['Silan_DIP-Q25A'] = silan(SILAN_Q25)
+
+def silan_q25_pins():
+    """DIP-Q25A (32 x 15 mm) from Silan's outline drawing: pin 1 is cut off; pins 2-7 in pairs 1.25 mm
+    apart with 3.5 mm between pairs, then 8-19 every 1.2 mm, pin 2 12.3 mm left and pin 19 15.15 mm right
+    of the centre; power pins 25 (left) to 20 at -13.3, -7.05, -1.95, 2.55, 7.05 and 13.3 mm. Rows 18 mm
+    apart."""
+    xs, x = [], -12.3
+    for gap in [0, 1.25, 3.5, 1.25, 3.5, 1.25, 3.5] + [1.2] * 11:
+        x += gap
+        xs.append(round(x, 3))
+    pins = {k: (x, -9.0, 0.8, (1.0, 2.0)) for k, x in zip(range(2, 20), xs)}
+    for k, x in zip(range(25, 19, -1), [-13.3, -7.05, -1.95, 2.55, 7.05, 13.3]):
+        pins[k] = (x, 9.0, 1.5, (2.4, 2.6))
+    return pins
+
+DUAL = {}
+SILAN_U33 = numbered('VOT COM CSC VFO VCCL INWL INVL INUL VCCH INWH INVH INUH VSW VBW VSV VBV VSU VBU VCCH COM NC GATE PF- NC '
+                     'PF+1 PF+1 PF+2 P P U V W N')
+FUNCTIONS['Silan_DIP-U33A'] = silan(SILAN_U33)
+SILAN_T46 = numbered('VOT2 COM2 INW2L INV2L INU2L VCC2 INW2H INV2H INU2H VSW2 VBW2 VSV2 VBV2 VSU2 VBU2 VSU1 VBU1 VSV1 VBV1 VSW1 '
+                     'VBW1 INU1H INV1H INW1H VCC1 INU1L INV1L INW1L VFO CSC COM1 VOT1 NW2 NV2 NU2 W2 V2 U2 P2 P1 U1 V1 W1 NU1 '
+                     'NV1 NW1')
+def _plain(name, n):
+    """The maker's name of a pin of inverter n as the drawing knows it: INU1H -> INUH, VSW2 -> VSW, P1 -> P."""
+    import re
+    m = re.fullmatch(r'(IN[UVW])%d([HL])' % n, name)
+    if m:
+        return m.group(1) + m.group(2)
+    return name[:-1] if name.endswith(str(n)) else name
+FUNCTIONS['Silan_DIP-T46A'] = silan({k: ('VFO' if v == 'VFO' else v) for k, v in SILAN_T46.items()})
+DUAL['Silan_DIP-T46A'] = [{k: (v, _plain(v, n)) for k, v in SILAN_T46.items()
+                           if v.endswith(str(n)) or re.fullmatch(r'IN[UVW]%d[HL]' % n, v) or (n == 1 and v in ('VFO', 'CSC'))}
+                          for n in (1, 2)]
+
+def silan_u33_pins():
+    """DIP-U33A (44.6 x 20.5 mm, 47.6 mm over the ears) measured on Silan's outline drawing: pin 1 at the
+    right of the control row, 2-12 every 1.15 mm, then pairs 3.45 mm apart, PF- and its neighbour as wide
+    leads at the left end; power pins 25 (left) to 33 about 5.3 mm apart. Rows 23.9 mm apart."""
+    top = [22.0, 20.7, 19.55, 18.4, 17.25, 16.1, 14.95, 13.8, 12.65, 11.5, 10.35, 9.2, 5.8, 4.65, 1.15, 0.0, -3.45,
+           -4.6, -8.0, -9.15, -10.3, -11.45, -16.25, -21.5]
+    pins = {k: (x, -11.95, 0.75, (0.95, 2.0)) for k, x in zip(range(1, 25), top)}
+    for k in (23, 24):
+        pins[k] = (pins[k][0], -11.95, (2.2, 0.8), (2.8, 1.6))
+    for k, x in zip(range(25, 34), [-22.2, -16.05, -10.75, -5.3, 0.0, 5.3, 10.55, 15.9, 21.15]):
+        pins[k] = (x, 11.95, 1.4, (2.2, 2.6))
+    return pins
+
+def silan_t46_pins():
+    """DIP-T46A (49.2 x 17 mm, 52.2 mm over the ears) measured on Silan's outline drawing: pins 1-9 and
+    22-32 every 1.15 mm at the ends of the control row, the bootstrap pairs 10-21 between; power pins 33
+    (left) to 46 at 2.2 / 4.5 mm (3.85 mm between P2 and P1). Rows 20 mm apart."""
+    top = [-25.4, -24.2, -23.05, -21.85, -20.7, -19.55, -18.4, -17.25, -16.05, -12.8, -11.65, -8.35, -7.2, -3.9,
+           -2.75, 0.5, 1.65, 4.95, 6.1, 9.35, 10.5, 13.8, 14.95, 16.1, 17.25, 18.4, 19.55, 20.7, 21.9, 23.05, 24.2,
+           25.4]
+    pins = {k: (x, -10.0, 0.75, (0.95, 1.8)) for k, x in zip(range(1, 33), top)}
+    x = -24.325
+    for k, gap in zip(range(33, 47), [0, 2.2, 2.2, 4.5, 4.5, 4.5, 4.5, 3.85, 4.5, 4.5, 4.5, 4.5, 2.2, 2.2]):
+        x += gap
+        pins[k] = (round(x, 3), 10.0, 0.9, (1.6, 2.2))
+    return pins
+
+RENAMED = {}
+SILAN_SOP37 = {
+    'Silan_SOP-37H_DAS': 'VCCH SCLK NC SDA CCW FG FGS COM1 HWN HWP HVN HVP HUN HUP VREG VCCL RT COM2 VSP PCT PC FOB SNS PGND',
+    'Silan_SOP-37H_DBSA1': 'VCCH NC VCCH NC PA8 PA9 PA10 COM PC2 PA13 PA14 PA7 PA6 PA5 PA4 PA3 VDD VSS LDO PA2 PA1 NC VCCL VOT/PA0',
+}
+for _pkg, _control in SILAN_SOP37.items():
+    _table = numbered(_control + ' NW NV NU U2 V2 W VBW VBV V1 P1 U1 VBU P2')
+    FUNCTIONS[_pkg] = silan(_table)
+    FOOTPRINT_OF[_pkg] = 'Silan_SOP-37H'
+    RENAMED[_pkg] = {k: {'U1': 'U', 'U2': 'U', 'V1': 'V', 'V2': 'V', 'P1': 'P', 'P2': 'P', 'COM1': 'COM', 'COM2': 'COM',
+                         'PGND': 'COM', 'VSS': 'COM'}[v] for k, v in _table.items()
+                     if v in ('U1', 'U2', 'V1', 'V2', 'P1', 'P2', 'COM1', 'COM2', 'PGND', 'VSS')}
+
+def silan_sop37_pins():
+    """SOP-37H (22 x 11.4 mm, 0.8 mm pitch) from Silan's outline drawing: pins 1-27 along the lower side
+    from the left, the ten power pins on the upper side in places of the same grid, 28 (U2) at the right
+    to 37 (P2) at the left; leads 14.1 mm from tip to tip."""
+    pins = {k: (round(-10.4 + 0.8 * (k - 1), 3), 6.7, 0, (0.5, 1.6)) for k in range(1, 28)}
+    for k, slot in zip(range(28, 38), [26, 22, 18, 16, 13, 11, 8, 5, 3, 0]):
+        pins[k] = (round(-10.4 + 0.8 * slot, 3), -6.7, 0, (0.5, 1.6))
+    return pins
+
 FOOTPRINT_OF.update({'Silan_DIP-27H_VTS': 'Silan_DIP-27H', 'Silan_DIP-27H_CFOD': 'Silan_DIP-27H', 'Silan_DIP-27H_VTH': 'Silan_DIP-27H'})
 
 def silan_dip24_pins():
@@ -800,12 +1056,24 @@ def silan_dip29_pins():
 def silan_sdip26_pins():
     return p641_pins()
 
-def gen_model(pkg, pins, body, height, lead, tip=3.5, mark=None):
+def gen_model(pkg, pins, body, height, lead, tip=3.5, mark=None, smd=False):
     """A simple model: body (w, h) of `height`, its bottom `lead - tip` above the board, and every pin a
     0.5 mm lead from the body down to `tip` below the board top, with a stub from the body edge."""
     w, h = body
     z0 = lead - tip
     lines = [f'body 0 0 {w} {h} {z0} {z0 + height}']
+    if smd:
+        # Gull-wing leads: out of the body's side at half its height, down, and along the pad.
+        for k, (x, y, drill, pad) in sorted(pins.items()):
+            edge = h / 2 * (1 if y > 0 else -1)
+            out = y + (pad[1] / 2 - 0.3) * (1 if y > 0 else -1)
+            mid = z0 + height / 2
+            lines.append(f'pin {x} {(edge + y) / 2} 0.5 {abs(y - edge) + 0.15} {mid - 0.1} {mid + 0.1}')
+            lines.append(f'pin {x} {y} 0.5 0.15 0 {mid + 0.1}')
+            lines.append(f'pin {x} {(y + out) / 2} 0.5 {abs(out - y) + 0.15} 0 0.15')
+        if mark:
+            lines.append(f'mark {mark[0]} {mark[1]} 0.6 {z0 + height}')
+        return '\n'.join(lines) + '\n'
     for k, (x, y, drill, pad) in sorted(pins.items()):
         lw = 0.5 if (drill if not isinstance(drill, tuple) else drill[0]) <= 1.0 else 0.8
         mid = z0 + height / 2
@@ -825,6 +1093,52 @@ PACKAGES.update({
                           step='Silan_DIP-27H.stp', centre=(0.0, 0.0), shoulder=0.0, pins_down=True,
                           gen=dict(height=5.5, lead=7.9, tip=3.5, mark=(18.0, -10.0)),
                           doc='Silan DIP-27H (Silan outline drawing, like onsemi SPM27; generated model)'),
+    'Silan_DIP-25': dict(pins=silan_dip25_pins(), body=(32.0, 15.0), holes=[(-16.0, 0.0, 3.2), (16.0, 0.0, 3.2)],
+                         step='Silan_DIP-25.stp', centre=(0.0, 0.0), shoulder=0.0, pins_down=True,
+                         gen=dict(height=3.5, lead=9.5, tip=5.5, mark=(-14.0, -5.5)),
+                         doc='Silan DIP-25B / DIP-25E (Silan outline drawing; generated model)'),
+    'Silan_DIP-23E': dict(pins=silan_dip23_pins(), body=(29.0, 12.0), holes=[],
+                          step='Silan_DIP-23E.stp', centre=(0.0, 0.0), shoulder=0.0, pins_down=True,
+                          gen=dict(height=3.1, lead=5.5, tip=3.5, mark=(-12.5, -4.0)),
+                          doc='Silan DIP-23E (Silan outline drawing, like onsemi SPM5; generated model)'),
+    'Silan_SOP-23H': dict(pins=silan_dip23_pins(smd=True), body=(29.0, 12.0), holes=[],
+                          step='Silan_SOP-23H.stp', centre=(0.0, 0.0), shoulder=0.0, pins_down=True,
+                          gen=dict(height=3.1, lead=0.2, tip=0.0, mark=(-12.5, -4.0), smd=True),
+                          doc='Silan SOP-23H (Silan outline drawing; generated model)'),
+    'Silan_DIP-2VA': dict(pins=silan_dip2v_pins(), body=(29.0, 12.0), holes=[(-14.5, 0.0, 3.2), (14.5, 0.0, 3.2)],
+                          step='Silan_DIP-2V.stp', centre=(0.0, 0.0), shoulder=0.0, pins_down=True,
+                          gen=dict(height=3.6, lead=8.0, tip=3.5, mark=(-12.0, -3.5)),
+                          doc='Silan DIP-2VA (Silan outline drawing; generated model)'),
+    'Silan_DIP-2VB': dict(pins=silan_dip2v_pins(), body=(29.0, 12.0), holes=[(-14.5, 0.0, 3.2), (14.5, 0.0, 3.2)],
+                          step='Silan_DIP-2V.stp', centre=(0.0, 0.0), shoulder=0.0, pins_down=True,
+                          doc='Silan DIP-2VB (Silan outline drawing; generated model)'),
+    'Silan_DIP-2VC': dict(pins=silan_dip2v_pins(), body=(29.0, 12.0), holes=[(-14.5, 0.0, 3.2), (14.5, 0.0, 3.2)],
+                          step='Silan_DIP-2V.stp', centre=(0.0, 0.0), shoulder=0.0, pins_down=True,
+                          doc='Silan DIP-2VC (Silan outline drawing; generated model)'),
+    'Silan_SOP-2V': dict(pins=silan_dip2v_pins(smd=True), body=(29.0, 12.0), holes=[],
+                         step='Silan_SOP-2V.stp', centre=(0.0, 0.0), shoulder=0.0, pins_down=True,
+                         gen=dict(height=3.15, lead=0.2, tip=0.0, mark=(-12.0, -3.5), smd=True),
+                         doc='Silan SOP-2V (Silan outline drawing; generated model)'),
+    'Silan_SOP-30A': dict(pins=silan_sop30_pins(), body=(20.0, 11.0), holes=[],
+                          step='Silan_SOP-30A.stp', centre=(0.0, 0.0), shoulder=0.0, pins_down=True,
+                          gen=dict(height=2.0, lead=0.3, tip=0.0, mark=(-8.5, 3.5), smd=True),
+                          doc='Silan SOP-30A (Silan outline drawing; generated model)'),
+    'Silan_DIP-U33A': dict(pins=silan_u33_pins(), body=(44.6, 20.5), holes=[(-22.3, 0.0, 3.2), (22.3, 0.0, 3.2)],
+                           step='Silan_DIP-U33A.stp', centre=(0.0, 0.0), shoulder=0.0, pins_down=True,
+                           gen=dict(height=3.6, lead=10.5, tip=5.5, mark=(20.5, -8.0)),
+                           doc='Silan DIP-U33A (Silan outline drawing; generated model)'),
+    'Silan_DIP-T46A': dict(pins=silan_t46_pins(), body=(49.2, 17.0), holes=[(-24.6, 0.0, 3.2), (24.6, 0.0, 3.2)],
+                           step='Silan_DIP-T46A.stp', centre=(0.0, 0.0), shoulder=0.0, pins_down=True,
+                           gen=dict(height=3.6, lead=10.8, tip=5.5, mark=(-23.0, -6.0)),
+                           doc='Silan DIP-T46A (Silan outline drawing; generated model)'),
+    'Silan_SOP-37H': dict(pins=silan_sop37_pins(), body=(22.0, 11.4), holes=[],
+                          step='Silan_SOP-37H.stp', centre=(0.0, 0.0), shoulder=0.0, pins_down=True,
+                          gen=dict(height=2.1, lead=0.25, tip=0.0, mark=(-9.5, 4.0), smd=True),
+                          doc='Silan SOP-37H (Silan outline drawing; generated model)'),
+    'Silan_DIP-Q25A': dict(pins=silan_q25_pins(), body=(32.0, 15.0), holes=[(-16.0, 0.0, 3.2), (16.0, 0.0, 3.2)],
+                           step='Silan_DIP-Q25A.stp', centre=(0.0, 0.0), shoulder=0.0, pins_down=True,
+                           gen=dict(height=3.6, lead=9.5, tip=5.5, mark=(-14.0, -5.5)),
+                           doc='Silan DIP-Q25A (Silan outline drawing; generated model)'),
     'Silan_DIP-29A': dict(pins=silan_dip29_pins(), body=(52.5, 31.0), holes=[],
                           step='PSS20S71F6.stp', centre=(0.0, 0.0), shoulder=-1.35, pins_down=True,
                           doc='Silan DIP-29A (the package of Mitsubishi Mini DIPIPM TYPE-B; its model)'),
@@ -847,6 +1161,7 @@ def silan_parts():
             if line.strip() and not line.startswith('#'):
                 name, package, volts, amps, page, url, *rest = line.rstrip('\n').split('\t')
                 parts.append(silan_part(name, package, int(volts), int(amps), page, url,
+                                        what=rest[1] if len(rest) > 1 else 'IPM 3-phase inverter',
                                         switch='mosfet' if rest and rest[0] == 'mosfet' else 'igbt'))
     return parts
 PARTS.extend(silan_parts())

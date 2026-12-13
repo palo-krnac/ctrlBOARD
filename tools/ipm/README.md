@@ -43,7 +43,9 @@ Typy bez puzdra skript do knižnice nedá; `IPM_PREVIEW=1` ich vyrobí aj bez pu
 Katalógové listy Silan (aj s tabuľkou vývodov a výkresom puzdra) sú na silan.com.cn po overení e-mailom; zoznam typov, puzdier a odkazov je v `silan_parts.tsv`.
 
 - DIP-29A je puzdro Mitsubishi Mini DIPIPM TYPE-B (čísla 1–29 bez medzier), SDIP-26A/C/D je SLIMDIP – použijú sa ich puzdrá aj modely.
-- DIP-24HL (telo ako Super Mini) a DIP-27H (ako onsemi SPM27) sú nakreslené podľa výkresov Silan; ich 3D model vyrobí `gen3d` (jednoduché telo a vývody z rozmerov výkresu):
+- Ostatné puzdrá (DIP-24HL, DIP-27H, DIP-25B/E, DIP-23E, SOP-23H, DIP-2VA/B/C, SOP-2V, SOP-30A, SOP-37H, DIP-Q25A, DIP-U33A, DIP-T46A) sú nakreslené podľa výkresov Silan; rozostupy DIP-Q25A, DIP-U33A, DIP-T46A a SOP-37H sú odmerané z obrázka výkresu (kóty tam nie sú pre každý vývod).
+- Varianty vývodov jedného puzdra majú vlastnú tabuľku (`Silan_DIP-27H_VTS/CFOD/VTH`, `Silan_DIP-23E_VTH/NC`, `Silan_DIP-2VC_NU/NC`, `Silan_SOP-37H_DAS/DBSA1`); stĺpec `package` v `silan_parts.tsv` určuje tabuľku, puzdro z nej vyplýva.
+- 3D model týchto puzdier vyrobí `gen3d` (jednoduché telo a vývody z rozmerov výkresu, pri SOP vývody do strany):
 
 ```
 g++ -O1 -std=c++17 -w -I/usr/include/opencascade tools/ipm/gen3d.cpp -o tools/ipm/gen3d -lTKXDESTEP -lTKSTEP -lTKXCAF -lTKLCAF -lTKCAF -lTKXSBase -lTKPrim -lTKTopAlgo -lTKBRep -lTKG3d -lTKGeomBase -lTKMath -lTKernel -lTKCDF
