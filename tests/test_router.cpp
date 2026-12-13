@@ -13,6 +13,7 @@
 #include "ctrlboard/route/Router.h"
 #include "ctrlboard/route/Walk.h"
 #include "ctrlboard/route/Shove.h"
+#include "ctrlboard/route/PairRoute.h"
 #include "ctrlboard/route/Tune.h"
 #include "ctrlboard/core/Length.h"
 #include "helpers.h"
@@ -995,4 +996,88 @@ TEST_CASE("A track drawn by hand pushes tracks of other nets aside") {
     const int ea = edge.addNet("A"), eb = edge.addNet("B");
     edge.tracks.push_back({eb, 0, {fromMm(5), fromMm(0.5)}, {fromMm(35), fromMm(0.5)}, fromMm(0.25)});
     CHECK_FALSE(route::shoveTracks(edge, ea, 0, {fromMm(12), fromMm(0.8)}, {fromMm(28), fromMm(0.8)}).ok);
+}
+
+namespace {
+
+// Two small pads of a pair, 0.8 mm apart one above the other: the end of a connector.
+Footprint pairEnd(const std::string& reference, double x, double y, int plus, int minus, bool swapped = false) {
+    Footprint part;
+    part.reference = reference;
+    part.name = "PAIR";
+    part.position = {fromMm(x), fromMm(y)};
+    for (int i = 0; i < 2; ++i) {
+        Pad pad;
+        pad.name = std::to_string(i + 1);
+        pad.offset = {0, fromMm(i == 0 ? 0.4 : -0.4)};
+        pad.width = pad.height = fromMm(0.35);
+        pad.net = (i == 0) != swapped ? plus : minus;
+        part.pads.push_back(pad);
+    }
+    return part;
+}
+
+}  // namespace
+
+TEST_CASE("A differential pair is routed around what is in its way, through vias where it must, and evened out") {
+    Board board;
+    board.setRectangularOutline(fromMm(60), fromMm(30));
+    const int plus = board.addNet("USB_DP"), minus = board.addNet("USB_DM"), other = board.addNet("WALL");
+    board.rules.diffPairGap = fromMm(0.2);
+    board.footprints.push_back(pairEnd("J1", 8, 15, plus, minus));
+    board.footprints.push_back(pairEnd("J2", 52, 18, plus, minus));
+    // A block in the middle on the top: the pair goes around it.
+    board.tracks.push_back({other, 0, {fromMm(30), fromMm(10)}, {fromMm(30), fromMm(22)}, fromMm(1)});
+    const DiffPair pair = findDiffPairs(board).at(0);
+    Board around = board;
+    route::PairRouteResult done = route::routeDiffPair(around, pair);
+    INFO(done.reason);
+    REQUIRE(done.done);
+    REQUIRE(done.vias == 0);
+    requireClean(around);
+    // Both nets are complete; the two tracks run as a pair at the gap of the rules.
+    for (const Airwire& wire : findAirwires(around)) REQUIRE((wire.net != plus && wire.net != minus));
+    const DiffPairCoupling coupling = diffPairCoupling(around, pair, board.rules.diffPairGap);
+    REQUIRE(coupling.coupled > 30e6);
+    REQUIRE(coupling.off < 2e6);
+    REQUIRE(done.skewMm <= 0.025 + 1e-6);
+
+    // A wall across the whole top: the pair goes down to the bottom through two vias and back up.
+    Board walled = board;
+    walled.tracks.back() = {other, 0, {fromMm(30), fromMm(0.8)}, {fromMm(30), fromMm(29.2)}, fromMm(1)};
+    done = route::routeDiffPair(walled, pair);
+    INFO(done.reason);
+    REQUIRE(done.done);
+    REQUIRE(done.vias == 4);
+    requireClean(walled);
+    for (const Airwire& wire : findAirwires(walled)) REQUIRE((wire.net != plus && wire.net != minus));
+    // Without vias there is no way: nothing is laid, and it says why.
+    Board stuck = board;
+    stuck.tracks.back() = walled.tracks[0];
+    route::PairRouteOptions noVias;
+    noVias.vias = false;
+    done = route::routeDiffPair(stuck, pair, noVias);
+    REQUIRE(!done.done);
+    REQUIRE(done.reason.find("no way") != std::string::npos);
+    REQUIRE(stuck.tracks.size() == board.tracks.size());
+
+    // Pads the other way round at one end: the pair goes around that part and comes in from its other side.
+    Board crossed = board;
+    crossed.footprints[1] = pairEnd("J2", 52, 18, plus, minus, true);
+    done = route::routeDiffPair(crossed, pair);
+    INFO(done.reason);
+    REQUIRE(done.done);
+    requireClean(crossed);
+    for (const Airwire& wire : findAirwires(crossed)) REQUIRE((wire.net != plus && wire.net != minus));
+    // With no room behind either part it cannot: the tracks would have to cross.
+    Board cornered = board;
+    cornered.footprints[0] = pairEnd("J1", 1.2, 15, plus, minus);
+    cornered.footprints[1] = pairEnd("J2", 58.8, 18, plus, minus, true);
+    done = route::routeDiffPair(cornered, pair);
+    REQUIRE(!done.done);
+    REQUIRE(done.reason.find("cross") != std::string::npos);
+    // A gap under the clearance between the nets is refused.
+    Board tight = board;
+    tight.rules.diffPairGap = tight.rules.clearance / 2;
+    REQUIRE(!route::routeDiffPair(tight, pair).done);
 }
