@@ -1582,3 +1582,37 @@ TEST_CASE("A polygon is drawn on a sheet through the server") {
     const std::string drawn = call(server, "render_schematic_svg")["svg"].get<std::string>();
     REQUIRE(drawn.find("<polygon") != std::string::npos);
 }
+
+TEST_CASE("The losses of a transistor of the schematic come from the values in its fields") {
+    Server server;
+    call(server, "board_new", {{"name", "t"}, {"width", 20}, {"height", 20}});
+    call(server, "sch_place", {{"symbol", "R"}, {"x", 25.4}, {"y", 50.8}, {"value", "EPC2045"}});
+    // The datasheet values of EPC2045 as the library writes them.
+    call(server, "sch_update", {{"reference", "R1"}, {"fields", {{"mpn", "EPC2045"}, {"RDS(on) max", "7 mOhm at VGS 5 V"}, {"QG", "6 nC"}, {"QGS", "1.9 nC"},
+                                                                 {"QGD", "0.8 nC"}, {"QOSS", "25 nC"}, {"RthJC", "1.414 K/W"}, {"Voltage", "100 V"},
+                                                                 {"Thermal Foster JC", "1.08,0.00374; 0.238,0.00304; 0.0935,0.000444"}}}});
+    const json result = call(server, "transistor_losses", {{"reference", "R1"}, {"bus_voltage", 48}, {"current", 10}, {"duty", 0.5}, {"frequency", 500000}});
+    REQUIRE(result["part"] == "EPC2045");
+    // Switching: (QGS/2 + QGD) / ((5 - 2.5) V / 2 ohm) = 1.4 ns each way; 0.5 * 48 V * 10 A * 1.4 ns * 500 kHz = 0.168 W.
+    REQUIRE(result["switching_ns"]["turn_on"].get<double>() == Catch::Approx(1.4).margin(0.01));
+    REQUIRE(result["losses_w"]["turn_on"].get<double>() == Catch::Approx(0.168).margin(0.001));
+    REQUIRE(result["losses_w"]["output_charge"].get<double>() == Catch::Approx(0.3).margin(0.001));
+    REQUIRE(result["gate_drive_w"].get<double>() == Catch::Approx(0.015).margin(0.001));
+    REQUIRE(result["settles"] == true);
+    // The junction is the air plus the losses through RthJC and the 20 K/W to the air, with RDS(on) as warm as it.
+    const double total = result["losses_w"]["total"].get<double>();
+    REQUIRE(result["junction_c"].get<double>() == Catch::Approx(25 + total * 21.414).margin(0.1));
+    REQUIRE(result["rds_on_hot_mohm"].get<double>() == Catch::Approx(7 * (1 + 0.005 * (result["junction_c"].get<double>() - 25))).margin(0.02));
+    REQUIRE(result["heating"].size() == 10);  // a point a decade, 1 us to 1000 s
+    REQUIRE_FALSE(result.contains("missing_fields"));
+    // As the synchronous switch: no switching losses, the dead time instead (2 V * 10 A * 2 * 10 ns * 500 kHz).
+    const json soft = call(server, "transistor_losses", {{"reference", "R1"}, {"hard_switched", false}});
+    REQUIRE(soft["losses_w"]["turn_on"].get<double>() == 0);
+    REQUIRE(soft["losses_w"]["dead_time"].get<double>() == Catch::Approx(0.2).margin(0.001));
+    // Too much for the cooling: it does not settle.
+    REQUIRE(call(server, "transistor_losses", {{"reference", "R1"}, {"current", 100}, {"rth_case_ambient", 200}})["settles"] == false);
+    // Values given without a part; those missing are named.
+    const json given = call(server, "transistor_losses", {{"fields", {{"RDS(on) max", "10 mOhm"}}}, {"bus_voltage", 90}, {"current", 1}});
+    REQUIRE(given["missing_fields"].size() == 5);
+    callExpectingToolError(server, "transistor_losses", {{"reference", "Q9"}});
+}

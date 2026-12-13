@@ -16,6 +16,7 @@ add_library(ctrlboard_ui STATIC
   src/GerberViewer.cpp
   src/SimulationWindow.h
   src/SimulationWindow.cpp
+  src/TransistorLoss.cpp
   src/LibraryPacks.h
   src/LibraryPacks.cpp
   src/FrameEditor.h
