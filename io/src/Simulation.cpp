@@ -192,15 +192,18 @@ SimResult runSimulation(const core::Schematic& schematic, const SimAnalysis& ana
         std::ofstream deck(deckPath);
         deck << simulationDeck(schematic, analysis, probes, "result.raw", title);
     }
-    // Models written for PSpice (field spice_dialect = pspice): ngspice reads them in its PSpice mode.
+    // Models written for PSpice or LTspice (field spice_dialect): ngspice reads them in that simulator's mode.
     const core::Schematic flat = core::flattenSchematic(schematic);
-    const bool pspice = std::any_of(flat.symbols.begin(), flat.symbols.end(), [](const core::SchSymbol& symbol) {
+    bool pspice = false, ltspice = false;
+    for (const core::SchSymbol& symbol : flat.symbols) {
         const auto found = symbol.fields.find("spice_dialect");
-        return found != symbol.fields.end() && found->second == "pspice";
-    });
-    if (pspice) {
+        if (found == symbol.fields.end()) continue;
+        pspice = pspice || found->second == "pspice";
+        ltspice = ltspice || found->second == "ltspice";
+    }
+    if (pspice || ltspice) {
         std::ofstream init(folder / ".spiceinit");
-        init << "set ngbehavior=psa\n";
+        init << "set ngbehavior=" << (ltspice ? "ltpsa" : "psa") << "\n";
     }
     // In the folder of the deck, so that the results are written there whatever its path is.
 #ifdef _WIN32
