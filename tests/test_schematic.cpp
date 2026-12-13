@@ -1732,3 +1732,37 @@ TEST_CASE("Pictures and tables on a sheet: their size, the file, the picture of 
     CHECK(svg.find("data:image/png;base64,") != std::string::npos);
     CHECK(svg.find(">2026-12-12</title>") != std::string::npos);
 }
+
+TEST_CASE("The name and the number of one pin are moved on their own and turn with the part") {
+    SymbolDef chip;
+    chip.name = "CHIP";
+    chip.prefix = "U";
+    chip.graphics.push_back({SymbolGraphic::Kind::Rect, {fromMm(-5.08), fromMm(-5.08)}, {fromMm(5.08), fromMm(5.08)}});
+    chip.pins = {{"1", "VCCX", {fromMm(-7.62), fromMm(2.54)}, 0, fromMm(2.54)}, {"2", "GNDY", {fromMm(-7.62), fromMm(-2.54)}, 0, fromMm(2.54)}};
+    Schematic sheet;
+    SchSymbol part;
+    part.symbol = chip;
+    part.reference = "U1";
+    sheet.symbols.push_back(part);
+    // Where a text is written in the picture: the x and y of the <text> that holds it (before the strokes).
+    const auto place = [](const std::string& svg, const std::string& words) {
+        const std::size_t end = svg.find(">" + words + "</title>");
+        REQUIRE(end != std::string::npos);
+        const std::size_t start = svg.rfind("<path", end);
+        return svg.substr(start, end - start);
+    };
+    io::DrawingStyle style = io::drawingStyle("ctrlboard");
+    const std::string before = io::renderSchematicSvg(sheet, style);
+    sheet.symbols[0].symbol.pins[0].nameShift = {fromMm(2.54), 0};
+    sheet.symbols[0].symbol.pins[0].numberShift = {0, fromMm(1.27)};
+    const std::string after = io::renderSchematicSvg(sheet, style);
+    CHECK(place(before, "VCCX") != place(after, "VCCX"));    // that name moved
+    CHECK(place(before, "GNDY") == place(after, "GNDY"));    // the other did not
+    CHECK(place(before, "1") != place(after, "1"));
+    // Kept in the file.
+    Board board;
+    board.schematic = sheet;
+    const SymbolPin read = io::readBoard(io::writeBoard(board)).schematic.symbols[0].symbol.pins[0];
+    CHECK(read.nameShift == Point{fromMm(2.54), 0});
+    CHECK(read.numberShift == Point{0, fromMm(1.27)});
+}
