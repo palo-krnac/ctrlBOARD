@@ -4,6 +4,17 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ## Nevydané
 
+### Knižnica výkonových modulov IPM – Fuji Electric (K-08)
+
+- Nová knižnica `ctrlLIBRARY/fab_IPM` obsahuje všetkých 23 typov Fuji Small IPM X zo stránky výrobcu v štyroch puzdrách:
+  - P633A – 600 V, 15–35 A
+  - P633C – 650 V, 15–35 A
+  - P641 – 650 V, 20–40 A
+  - P642 – 650 V, 50–75 A
+- Každý typ má symbol s funkciami vývodov (vstupy a napájanie vľavo, P/U/V/W/N a bootstrap vpravo), polia výrobca, MPN, napätie, prúd, popis a odkaz na stránku typu, puzdro s plôškami a 3D model výrobcu.
+- Plôšky sú na miestach špičiek vývodov odmeraných v STEP modeloch Fuji (odchýlka do 0,36 mm, čo je polovica šírky vývodu).
+- Knižnicu vyrába skript `tools/ipm/ipm_library.py`; ďalší výrobcovia (Mitsubishi, Silan, Invsemi, onsemi) sa doplnia do toho istého skriptu.
+
 ### Ťahanie položenej cesty myšou (drag)
 
 - Vybraná cesta sa dá chytiť myšou a posunúť do boku (ako drag v KiCade). Ide po mriežke a ráta sa len posun naprieč cestou.
