@@ -1,8 +1,9 @@
 # Drony – regulátory motorov (ESC) a riadiace jednotky (FC)
 
 Známe otvorené návrhy elektroniky dronov, prenesené z KiCadu príkazom `ctrlboard-cli import-kicad` – schéma so
-všetkými listami aj doska. 3D modely sú priradené z knižníc ctrlBOARD podľa mien puzdier; väčšina vlastných puzdier
-týchto projektov ich zatiaľ nemá.
+všetkými listami aj doska. 3D modely sú z knižníc ctrlBOARD, aj z `oh_OpenDrone`, `oh_VESC` a `oh_HADES`, kam išli súčiastky projektov, ktoré
+iné knižnice nemali – s vlastnými 3D modelmi projektov a štandardnými modelmi KiCadu. Bez modelu ostali hlavne
+logá, testovacie body, prepojky, obrys a konektory JST SH, ktorých modely zrkadlo knižnice KiCad na GitHube nemá.
 
 ## Regulátory motorov (ESC)
 

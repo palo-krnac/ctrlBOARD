@@ -3,7 +3,7 @@
 [STMBL](https://github.com/rene-dev/stmbl) je otvorený servoménič na prestavbu CNC strojov a robotov: priemyselné
 AC a DC servomotory do 320 V a 1–2 kW, STM32F4 (riadenie) a STM32F3 (výkonová časť), spätná väzba z rezolvera,
 enkodéra či Sin/Cos. Obe dosky sú prenesené z KiCadu príkazom `ctrlboard-cli import-kicad` – schéma so všetkými
-listami aj doska; 3D modely sú priradené z knižníc ctrlBOARD podľa mien puzdier (časť ich chýba).
+listami aj doska; 3D modely sú z knižníc ctrlBOARD, aj z `oh_STMBL`, kam išli súčiastky projektu, ktoré iné knižnice nemali (4.0: 364 súčiastok s modelom, 69 bez – logá, testovacie body, prepojky a puzdrá, ku ktorým model nie je).
 
 | Súbor | Zdroj | Formát KiCad | Schéma | Doska |
 |---|---|---|---|---|
