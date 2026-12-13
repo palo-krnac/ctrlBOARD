@@ -1,0 +1,43 @@
+#!/usr/bin/env bash
+# Makes ctrlBOARD-<version>-linux-x86_64.AppImage from the build in build/qt:
+# the program, the command line tool, Qt, Open CASCADE and every library they
+# need, with the libraries, examples and fonts beside the program.
+# Needs qmake of the Qt used for the build on PATH (install-qt-action puts it there).
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+version=$(sed -n 's/^project(ctrlBOARD VERSION \([0-9.]*\).*/\1/p' CMakeLists.txt)
+[ -n "$version" ] || { echo "No version in CMakeLists.txt"; exit 1; }
+
+rm -rf AppDir appimage-out && mkdir -p AppDir/usr/bin appimage-out
+cp build/qt/app/ctrlBOARD build/qt/cli/ctrlboard-cli AppDir/usr/bin/
+# The program looks for these beside itself.
+cp -r libraries examples AppDir/usr/bin/
+mkdir -p AppDir/usr/bin/fonts
+
+tools=$PWD/.appimage-tools
+mkdir -p "$tools"
+for tool in linuxdeploy-x86_64.AppImage linuxdeploy-plugin-qt-x86_64.AppImage; do
+  [ -x "$tools/$tool" ] || {
+    case $tool in
+      linuxdeploy-x86_64.AppImage) url=https://github.com/linuxdeploy/linuxdeploy/releases/download/continuous/$tool ;;
+      *) url=https://github.com/linuxdeploy/linuxdeploy-plugin-qt/releases/download/continuous/$tool ;;
+    esac
+    curl -fsSL -o "$tools/$tool" "$url"
+    chmod +x "$tools/$tool"
+  }
+done
+# The runners have no FUSE: the tools unpack themselves instead.
+export APPIMAGE_EXTRACT_AND_RUN=1
+export PATH="$tools:$PATH"
+# The offscreen platform too, so the program can be checked without a screen.
+export EXTRA_PLATFORM_PLUGINS="libqoffscreen.so;libqwayland-generic.so"
+export EXTRA_QT_MODULES="svg"
+export LDAI_OUTPUT="appimage-out/ctrlBOARD-$version-linux-x86_64.AppImage"
+export OUTPUT="$LDAI_OUTPUT"
+"$tools/linuxdeploy-x86_64.AppImage" --appdir AppDir \
+  --executable AppDir/usr/bin/ctrlBOARD --executable AppDir/usr/bin/ctrlboard-cli \
+  --desktop-file packaging/linux/ctrlboard.desktop \
+  --icon-file packaging/ctrlBOARD.png --icon-filename ctrlboard \
+  --plugin qt --output appimage
+[ -f "$OUTPUT" ] || { echo "The AppImage was not made"; exit 1; }
+echo "$OUTPUT"

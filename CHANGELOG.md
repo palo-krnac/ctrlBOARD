@@ -4,6 +4,13 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ## Nevydané
 
+### Inštalátory pre Linux a macOS (O-06)
+
+- CI pri ručnom spustení a pri značke verzie vyrobí okrem balíkov pre Windows aj **AppImage pre Linux** (Qt, Open CASCADE, knižnice a príklady v jednom súbore) a **disk .dmg pre macOS** (ctrlBOARD.app aj s nástrojom ctrlboard-cli). Pri značke verzie pribudnú do vydania.
+- Oba balíky CI hneď skúša: zabalený program sa spustí a nakreslí okno.
+- Program má vlastnú ikonu (okno, menu v Linuxe, Dock v macOS).
+- macOS: balík nie je podpísaný účtom Apple – prvé spustenie pravým klikom → Otvoriť.
+
 ### Odtláčanie spojov pri ťahaní (R-01)
 
 - Cesta ťahaná rukou **odtlačí cesty iných sietí** zo svojej cesty ako v KiCade: zasiahnutá cesta sa ohne okolo novej v odstupe podľa pravidiel, po smeroch 0/45/90°, a za ňou sa vráti na svoju pôvodnú dráhu. Odtlačená cesta môže ďalej odtlačiť ďalšiu.

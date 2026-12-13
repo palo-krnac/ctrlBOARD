@@ -1,0 +1,14 @@
+[Desktop Entry]
+Type=Application
+Name=ctrlBOARD
+GenericName=PCB and Schematic Editor
+GenericName[sk]=Návrh schém a plošných spojov
+GenericName[cs]=Návrh schémat a plošných spojů
+GenericName[de]=Schaltplan- und Platinen-Editor
+Comment=Design schematics and printed circuit boards
+Comment[sk]=Kreslenie schém a návrh plošných spojov
+Exec=ctrlBOARD %f
+Icon=ctrlboard
+Terminal=false
+Categories=Development;Electronics;Engineering;
+Keywords=PCB;schematic;EDA;Gerber;KiCad;
