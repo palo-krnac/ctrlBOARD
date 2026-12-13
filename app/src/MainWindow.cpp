@@ -566,7 +566,7 @@ void MainWindow::buildActions() {
             return;
         }
         const QString path = QFileDialog::getOpenFileName(this, tr("Import KiCad Project"), QString(),
-                                                          tr("KiCad projects (*.kicad_pro *.kicad_sch *.kicad_pcb)"));
+                                                          tr("KiCad projects (*.kicad_pro *.kicad_sch *.kicad_pcb *.pro *.sch)"));
         if (!path.isEmpty()) {
             importKicadProject(path);
         }
