@@ -1163,5 +1163,13 @@
  "the way found leaves no room for the tracks to come together from their pads": "znaleziona droga nie zostawia miejsca, by ścieżki od padów zeszły się w parę",
  "the tracks cannot leave the pads at the width and gap of the pair (the pads are too close to their neighbours)": "ścieżki nie wyjdą z padów w szerokości i z odstępem pary (pady są zbyt blisko sąsiadów)",
  "the tracks laid would come too close to other copper": "położone ścieżki zbliżyłyby się do innej miedzi",
- "the vias of the layer change would come too close to other copper": "przelotki zmiany warstwy zbliżyłyby się do innej miedzi"
+ "the vias of the layer change would come too close to other copper": "przelotki zmiany warstwy zbliżyłyby się do innej miedzi",
+ "%1 vias with their tracks; %2 pads got none.": "%1 przelotek ze ścieżkami; %2 padów nie dostało nic.",
+ "Fan Out Selected Part": "Wyprowadź wybrany element (fanout)",
+ "Nothing was laid.": "Nic nie położono.",
+ "Select the part to fan out: a BGA, QFN or QFP.": "Wybierz element do wyprowadzenia: BGA, QFN lub QFP.",
+ "some balls got no via: a via of the rules does not fit between four balls, or they were joined already": "niektóre kulki nie dostały przelotki: przelotka z reguł nie mieści się między czterema kulkami albo były już połączone",
+ "some pads got no via: no room beyond the pad, or they were joined already": "niektóre pady nie dostały przelotki: brak miejsca za padem albo były już połączone",
+ "the pad under the body was left alone": "pad pod obudową pozostał bez zmian",
+ "the part has too few pads to fan out": "element ma za mało padów do wyprowadzenia"
 }

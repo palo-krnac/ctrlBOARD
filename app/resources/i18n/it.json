@@ -1163,5 +1163,13 @@
  "the way found leaves no room for the tracks to come together from their pads": "il percorso trovato non lascia spazio alle piste per unirsi dai loro pad",
  "the tracks cannot leave the pads at the width and gap of the pair (the pads are too close to their neighbours)": "le piste non possono uscire dai pad con la larghezza e la distanza della coppia (i pad sono troppo vicini ai vicini)",
  "the tracks laid would come too close to other copper": "le piste posate sarebbero troppo vicine ad altro rame",
- "the vias of the layer change would come too close to other copper": "i via del cambio di strato sarebbero troppo vicini ad altro rame"
+ "the vias of the layer change would come too close to other copper": "i via del cambio di strato sarebbero troppo vicini ad altro rame",
+ "%1 vias with their tracks; %2 pads got none.": "%1 via con le loro piste; %2 pad non ne hanno ricevuto.",
+ "Fan Out Selected Part": "Fanout del componente selezionato",
+ "Nothing was laid.": "Non è stato posato nulla.",
+ "Select the part to fan out: a BGA, QFN or QFP.": "Selezionate il componente da sbrogliare: un BGA, QFN o QFP.",
+ "some balls got no via: a via of the rules does not fit between four balls, or they were joined already": "alcune sfere non hanno ricevuto un via: un via delle regole non entra tra quattro sfere, o erano già collegate",
+ "some pads got no via: no room beyond the pad, or they were joined already": "alcuni pad non hanno ricevuto un via: non c'è spazio oltre il pad, o erano già collegati",
+ "the pad under the body was left alone": "il pad sotto il corpo è rimasto com'era",
+ "the part has too few pads to fan out": "il componente ha troppo pochi pad per il fanout"
 }

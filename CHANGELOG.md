@@ -4,6 +4,13 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ## Nevydané
 
+### Vyvedenie BGA a jemných puzdier – fanout (R-09)
+
+- Doska → **Vyviesť vybranú súčiastku (fanout)** (aj MCP `fanout`): každá plôška so sieťou dostane krátku cestu a prekov, aby jej sieť mohla pokračovať na inej vrstve.
+- **BGA**: prekov v strede medzi štyrmi guličkami, smerom do rohu svojej štvrtiny („psia kosť“). Vonkajší rad guličiek ostáva na vrchnej vrstve (v MCP `outer_rings`, 0 = všetky).
+- **QFN, QFP** (aj rozteč 0,4 mm): cesta rovno von zo strany a prekov za plôškou; prekovy susedov striedavo v dvoch radoch, lebo prekov je širší než rozteč. Plôška pod telom sa nechá tak.
+- Nič, čo by porušilo pravidlá, sa nepoloží; plôšky bez miesta sa spočítajú. V MCP sa dá dať menší prekov pre jemné puzdrá (`via_diameter`, `via_drill`).
+
 ### Diferenciálne páry vedené automaticky (R-04)
 
 - Doska → **Viesť diferenciálny pár automaticky...** (aj MCP `diff_pair_autoroute`): pár sa vedie od plôšok jedného konca k plôškam druhého sám – obe cesty vedľa seba s medzerou z pravidiel, okolo všetkého, čo stojí v ceste.

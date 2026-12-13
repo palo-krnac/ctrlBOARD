@@ -1232,5 +1232,13 @@
  "the way found leaves no room for the tracks to come together from their pads": "nájdená cesta nenechá miesto, aby sa cesty od plôšok spojili do páru",
  "the tracks cannot leave the pads at the width and gap of the pair (the pads are too close to their neighbours)": "cesty nevyjdú z plôšok v šírke a s medzerou páru (plôšky sú príliš blízko susedov)",
  "the tracks laid would come too close to other copper": "položené cesty by sa priblížili inej medi",
- "the vias of the layer change would come too close to other copper": "prekovy zmeny vrstvy by sa priblížili inej medi"
+ "the vias of the layer change would come too close to other copper": "prekovy zmeny vrstvy by sa priblížili inej medi",
+ "%1 vias with their tracks; %2 pads got none.": "%1 prekovov s cestami; %2 plôšok nedostalo nič.",
+ "Fan Out Selected Part": "Vyviesť vybranú súčiastku (fanout)",
+ "Nothing was laid.": "Nič sa nepoložilo.",
+ "Select the part to fan out: a BGA, QFN or QFP.": "Vyberte súčiastku na vyvedenie: BGA, QFN alebo QFP.",
+ "some balls got no via: a via of the rules does not fit between four balls, or they were joined already": "niektoré guličky nedostali prekov: prekov z pravidiel sa nezmestí medzi štyri guličky, alebo už boli pripojené",
+ "some pads got no via: no room beyond the pad, or they were joined already": "niektoré plôšky nedostali prekov: za plôškou nie je miesto, alebo už boli pripojené",
+ "the pad under the body was left alone": "plôška pod telom ostala bez zmeny",
+ "the part has too few pads to fan out": "súčiastka má na vyvedenie primálo plôšok"
 }
