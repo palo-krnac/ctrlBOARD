@@ -1,5 +1,6 @@
 #include <QApplication>
 #include <QCommandLineParser>
+#include <QIcon>
 #include <QLibraryInfo>
 #include <QTimer>
 #include <QTranslator>
@@ -16,6 +17,9 @@ int main(int argc, char* argv[]) {
     QApplication::setApplicationName("ctrlBOARD");
     QApplication::setOrganizationName("ctrl32");
     QApplication::setApplicationVersion(CTRLBOARD_VERSION);
+    QApplication::setWindowIcon(QIcon(QStringLiteral(":/app/ctrlBOARD.svg")));
+    // On Linux the window finds its icon and its menu entry by this name (ctrlboard.desktop).
+    QGuiApplication::setDesktopFileName(QStringLiteral("ctrlboard"));
 
     // The window is written in English; any other language comes from a table.
     const Settings settings = Settings::load();
