@@ -1311,7 +1311,8 @@ struct Server::Impl {
                                                   {"x", num("mm")}, {"y", num("mm")},
                                                   {"width", num("mm")}, {"height", num("mm")},
                                                   {"rotation", num("Degrees")},
-                                                  {"drill", num("Hole diameter in mm, for through_hole and mechanical")}}},
+                                                  {"drill", num("Hole diameter in mm, for through_hole and mechanical; with drill_height the slot's size along the pad's x")},
+                                                  {"drill_height", num("An oblong hole (slot): its size along the pad's y in mm; drill is then its size along x")}}},
                                   {"required", {"x", "y", "width", "height"}}}}}},
              {"graphics", {{"type", "array"},
                            {"description", "Drawings on the other layers, in mm: silkscreen outline, fabrication outline, courtyard, texts. "
@@ -1373,6 +1374,8 @@ struct Server::Impl {
                     }
                     pad.rotation = number(entry, "rotation", 0);
                     pad.drill = fromMm(std::max(0.0, number(entry, "drill", 0)));
+                    pad.drillHeight = fromMm(std::max(0.0, number(entry, "drill_height", 0)));
+                    if (pad.drillHeight == pad.drill) pad.drillHeight = 0;
                     if (pad.type != PadType::Smd && pad.drill <= 0) {
                         throw ToolError("Pad '" + pad.name + "' needs a 'drill'");
                     }

@@ -66,7 +66,7 @@ SymbolDef twoPin(const std::string& name, const std::string& prefix, std::vector
 
 std::vector<Point> graphicCorners(const SymbolGraphic& graphic) {
     if (graphic.kind == SymbolGraphic::Kind::Polygon) return graphic.points;
-    if (graphic.kind == SymbolGraphic::Kind::Circle) return {graphic.a};
+    if (graphic.kind == SymbolGraphic::Kind::Circle || graphic.kind == SymbolGraphic::Kind::Text) return {graphic.a};
     return {graphic.a, graphic.b};
 }
 

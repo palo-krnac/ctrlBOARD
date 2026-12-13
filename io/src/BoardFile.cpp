@@ -214,6 +214,7 @@ json footprintJson(const Footprint& footprint, const Board* board, ModelTable* t
                       {"at", point(pad.offset)}, {"size", json::array({pad.width, pad.height})}};
         if (pad.rotation != 0) entry["rotation"] = pad.rotation;
         if (pad.drill != 0) entry["drill"] = pad.drill;
+        if (core::padSlot(pad)) entry["drill_height"] = pad.drillHeight;
         if (pad.shape == PadShape::RoundRect) entry["corner_ratio"] = pad.cornerRatio;
         if (pad.opposite) entry["opposite"] = true;
         if (pad.maskExpansion) entry["mask_expansion"] = *pad.maskExpansion;
@@ -298,6 +299,7 @@ Footprint footprintFrom(const json& j, Board* board, const ModelTable* table = n
         pad.height = entry.at("size").at(1).get<Coord>();
         pad.rotation = entry.value("rotation", 0.0);
         pad.drill = entry.value("drill", Coord{0});
+        pad.drillHeight = entry.value("drill_height", Coord{0});
         pad.cornerRatio = entry.value("corner_ratio", 0.25);
         pad.opposite = entry.value("opposite", false);
         if (entry.contains("mask_expansion")) pad.maskExpansion = entry["mask_expansion"].get<Coord>();
@@ -354,6 +356,9 @@ json symbolDefJson(const SymbolDef& symbol) {
                 graphics.push_back({{"polygon", corners}, {"filled", graphic.filled}});
                 break;
             }
+            case SymbolGraphic::Kind::Text:  // centred on its point, the height of its letters
+                graphics.push_back({{"text", graphic.text}, {"at", json::array({graphic.a.x, graphic.a.y})}, {"size", graphic.radius}});
+                break;
         }
         if (graphic.unit != 0) graphics.back()["unit"] = graphic.unit;
     }
@@ -421,6 +426,11 @@ SymbolDef symbolDefFrom(const json& j) {
             graphic.kind = SymbolGraphic::Kind::Circle;
             graphic.a = {entry["circle"].at(0).get<Coord>(), entry["circle"].at(1).get<Coord>()};
             graphic.radius = entry["circle"].at(2).get<Coord>();
+        } else if (entry.contains("text") && entry["text"].is_string() && entry.contains("at")) {
+            graphic.kind = SymbolGraphic::Kind::Text;
+            graphic.text = entry["text"].get<std::string>();
+            graphic.a = {entry["at"].at(0).get<Coord>(), entry["at"].at(1).get<Coord>()};
+            graphic.radius = entry.value("size", Coord{1'270'000});
         } else {
             continue;
         }

@@ -53,6 +53,8 @@ struct Hole {
     int footprint = -1;  // -1: a via
     std::string name;
     int first = 0, last = -1;  // the copper layers it is drilled through; last -1: the whole board
+    Point to{};          // a slot runs from `at` to `to`; a round hole has to == at
+    bool slot = false;
     bool meets(const Hole& other) const { return last < 0 || other.last < 0 || (first <= other.last && other.first <= last); }
 };
 
@@ -60,6 +62,7 @@ std::vector<Hole> drilledHoles(const core::Board& board) {
     std::vector<Hole> holes;
     for (std::size_t v = 0; v < board.vias.size(); ++v) {
         holes.push_back({board.vias[v].position, static_cast<double>(board.vias[v].drill) / 2, -1, "via " + std::to_string(v)});
+        holes.back().to = board.vias[v].position;
         if (!core::viaIsThrough(board, board.vias[v])) {
             holes.back().first = core::viaFirstLayer(board, board.vias[v]);
             holes.back().last = core::viaLastLayer(board, board.vias[v]);
@@ -68,8 +71,11 @@ std::vector<Hole> drilledHoles(const core::Board& board) {
     for (std::size_t f = 0; f < board.footprints.size(); ++f) {
         for (const core::Pad& pad : board.footprints[f].pads) {
             if (pad.drill > 0) {
-                holes.push_back({core::padPosition(board.footprints[f], pad), static_cast<double>(pad.drill) / 2, static_cast<int>(f),
+                const core::PadHole hole = core::padHole(board.footprints[f], pad);
+                holes.push_back({hole.a, static_cast<double>(hole.width) / 2, static_cast<int>(f),
                                  "the hole of " + board.footprints[f].reference + "." + pad.name});
+                holes.back().to = hole.b;
+                holes.back().slot = hole.slot();
             }
         }
     }
@@ -465,7 +471,8 @@ Report check(const core::Board& board) {
             if (pad.type != core::PadType::Mechanical || pad.drill <= 0) {
                 continue;
             }
-            const Shape hole = Shape::circle(core::toVec(core::padPosition(board.footprints[f], pad)), static_cast<double>(pad.drill) / 2);
+            const core::PadHole drilled = core::padHole(board.footprints[f], pad);
+            const Shape hole = Shape::capsule(core::toVec(drilled.a), core::toVec(drilled.b), static_cast<double>(drilled.width) / 2);
             for (const CopperItem& item : items) {
                 if ((item.kind == CopperItem::Kind::Pad && item.index == static_cast<int>(f)) || !boxesNear(item.shape, hole, holeGap)) {
                     continue;
@@ -526,12 +533,15 @@ Report check(const core::Board& board) {
             }
             const Point at = core::padPosition(footprint, pad);
             const std::string name = footprint.reference + "." + pad.name;
-            if (pad.drill < rules.minHole) {
-                add("hole_size", "the hole of " + name + " is " + mm(static_cast<double>(pad.drill)) + ", minimum is " +
-                    mm(static_cast<double>(rules.minHole)), at, -1, core::toMm(pad.drill), core::toMm(rules.minHole));
+            const core::Coord bit = core::padDrillWidth(pad);   // a slot is milled with a bit as wide as the slot
+            if (bit < rules.minHole) {
+                add("hole_size", "the hole of " + name + " is " + mm(static_cast<double>(bit)) + ", minimum is " +
+                    mm(static_cast<double>(rules.minHole)), at, -1, core::toMm(bit), core::toMm(rules.minHole));
             }
             if (pad.type == core::PadType::ThroughHole) {
-                const double ring = static_cast<double>(std::min(pad.width, pad.height) - pad.drill) / 2;
+                // Across each side of the pad: a slot is measured against the pad side it runs along.
+                const core::Coord holeX = pad.drill, holeY = core::padSlot(pad) ? pad.drillHeight : pad.drill;
+                const double ring = static_cast<double>(std::min(pad.width - holeX, pad.height - holeY)) / 2;
                 if (ring + kTolerance < static_cast<double>(rules.minAnnularRing)) {
                     add("annular_ring", "pad " + name + " has a ring of " + mm(ring) + ", minimum is " +
                         mm(static_cast<double>(rules.minAnnularRing)), at, -1, ring / 1e6, core::toMm(rules.minAnnularRing));
@@ -549,7 +559,9 @@ Report check(const core::Board& board) {
             if ((a.footprint >= 0 && a.footprint == b.footprint) || !a.meets(b)) {
                 continue;  // and two holes in different depths of the board never meet
             }
-            const double gap = std::hypot(static_cast<double>(a.at.x - b.at.x), static_cast<double>(a.at.y - b.at.y)) - a.radius - b.radius;
+            const double gap = (a.slot || b.slot ? core::segmentDistance(core::toVec(a.at), core::toVec(a.to), core::toVec(b.at), core::toVec(b.to))
+                                                 : std::hypot(static_cast<double>(a.at.x - b.at.x), static_cast<double>(a.at.y - b.at.y))) -
+                               a.radius - b.radius;
             if (gap + kTolerance < wall) {
                 add("hole_to_hole", a.name + " and " + b.name + " are " + (gap <= 0 ? std::string("drilled into each other") : mm(gap) + " apart") +
                     ", rule is " + mm(wall), {(a.at.x + b.at.x) / 2, (a.at.y + b.at.y) / 2}, -1, gap / 1e6, wall / 1e6);

@@ -140,7 +140,8 @@ std::vector<Shape> mechanicalHoles(const Board& board) {
     for (const Footprint& footprint : board.footprints) {
         for (const Pad& pad : footprint.pads) {
             if (pad.type == PadType::Mechanical && pad.drill > 0) {
-                holes.push_back(Shape::circle(toVec(padPosition(footprint, pad)), static_cast<double>(pad.drill) / 2));
+                const PadHole hole = padHole(footprint, pad);
+                holes.push_back(Shape::capsule(toVec(hole.a), toVec(hole.b), static_cast<double>(hole.width) / 2));
             }
         }
     }

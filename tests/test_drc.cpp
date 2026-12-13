@@ -879,3 +879,41 @@ TEST_CASE("A micro via is judged by the micro via of the rules") {
     board.rules.microViaDrill = 0;
     REQUIRE(io::writeBoard(board).find("micro_via") == std::string::npos);
 }
+
+TEST_CASE("A slot is judged by its narrow side and by its whole length") {
+    Board board;
+    board.setRectangularOutline(fromMm(40), fromMm(20));
+    Footprint part;
+    part.reference = "J1";
+    part.position = {fromMm(10), fromMm(10)};
+    Pad pad;
+    pad.name = "1";
+    pad.type = PadType::ThroughHole;
+    pad.shape = PadShape::Oval;
+    pad.width = fromMm(3.6);
+    pad.height = fromMm(2.2);
+    pad.drill = fromMm(2.85);
+    pad.drillHeight = fromMm(1.35);
+    part.pads.push_back(pad);
+    board.footprints.push_back(part);
+    const auto count = [&](const std::string& type) {
+        int n = 0;
+        for (const drc::Violation& v : drc::check(board).violations) n += v.type == type;
+        return n;
+    };
+    // 0.375 mm of copper along the slot, 0.425 mm across it.
+    REQUIRE(count("annular_ring") == 0);
+    board.footprints[0].pads[0].width = fromMm(3.0);   // 0.075 mm left at the ends
+    REQUIRE(count("annular_ring") == 1);
+    board.footprints[0].pads[0].width = fromMm(3.6);
+
+    // A via beside the end of the slot: near the end, though far from the middle of the hole.
+    Via via;
+    via.position = {fromMm(10) + fromMm(1.425) + fromMm(0.1) + fromMm(0.15), fromMm(10)};
+    via.diameter = fromMm(0.6);
+    via.drill = fromMm(0.3);
+    board.vias.push_back(via);
+    REQUIRE(count("hole_to_hole") == 1);
+    board.vias[0].position.x += fromMm(1.0);
+    REQUIRE(count("hole_to_hole") == 0);
+}
