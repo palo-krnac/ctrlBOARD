@@ -79,7 +79,7 @@ QStringList padShapes() {
     return {LibraryEditor::tr("Rectangle"), LibraryEditor::tr("Circle"), LibraryEditor::tr("Oval"), LibraryEditor::tr("Rounded rectangle"), LibraryEditor::tr("Polygon")};
 }
 QStringList directions() { return {LibraryEditor::tr("Body to the right"), LibraryEditor::tr("Body above"), LibraryEditor::tr("Body to the left"), LibraryEditor::tr("Body below")}; }
-QStringList graphicKinds() { return {LibraryEditor::tr("Line"), LibraryEditor::tr("Rectangle"), LibraryEditor::tr("Circle"), LibraryEditor::tr("Arc"), LibraryEditor::tr("Polygon")}; }
+QStringList graphicKinds() { return {LibraryEditor::tr("Line"), LibraryEditor::tr("Rectangle"), LibraryEditor::tr("Circle"), LibraryEditor::tr("Arc"), LibraryEditor::tr("Polygon"), LibraryEditor::tr("Text")}; }
 // The drawing layers of a footprint, front and back: "F.SilkS", "B.SilkS", "F.Fab"...
 QStringList drawLayerChoices() {
     QStringList names;
@@ -2431,6 +2431,15 @@ void PartCanvas::paintEvent(QPaintEvent*) {
                 QPolygonF shape;
                 for (Point corner : graphic.points) shape << toScreen(corner);
                 painter.drawPolygon(shape);
+            } else if (graphic.kind == SymbolGraphic::Kind::Text) {
+                // Centred on its point, as large as the schematic writes it.
+                QFont font = painter.font();
+                font.setPixelSize(std::max(1, static_cast<int>(std::lround(toMm(graphic.radius) * m_scale))));
+                painter.save();
+                painter.setFont(font);
+                painter.setPen(Appearance::colour(style.symbol));
+                painter.drawText(QRectF(a - QPointF(500, 200), QSizeF(1000, 400)), Qt::AlignCenter, QString::fromStdString(graphic.text));
+                painter.restore();
             } else {
                 painter.drawEllipse(a, toMm(graphic.radius) * m_scale, toMm(graphic.radius) * m_scale);
             }
@@ -2447,6 +2456,9 @@ void PartCanvas::paintEvent(QPaintEvent*) {
             }
             painter.setPen(QPen(colour, selected ? outline + 1.5 : outline, Qt::SolidLine, Qt::FlatCap));
             painter.drawLine(from, to);
+            // An unseen pin is a faint line only (its number and name come with it when it is picked): those
+            // stacked on a drawn pin (extra grounds, a thermal pad) would write their numbers over its own.
+            if (pin.hidden && !selected) continue;
             const QColor numberColour = Appearance::colour(style.pinNumber);
             const QColor nameColour = Appearance::colour(ctrlboard::io::DrawingStyle::orElse(style.pinName, style.text));
             // The number sits on the pin line, the name inside the body; on a pin that stands both are written upwards.

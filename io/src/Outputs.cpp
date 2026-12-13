@@ -856,6 +856,12 @@ std::string renderSchematicSvg(const Schematic& schematic, const DrawingStyle& s
                     svg << X(p.x) << "," << Y(p.y) << " ";
                 }
                 svg << "\"/>\n";
+            } else if (graphic.kind == SymbolGraphic::Kind::Text) {
+                // Upright whichever way the part is turned, its middle on the point (the baseline a third
+                // of the letters lower).
+                const double size = toMm(graphic.radius > 0 ? graphic.radius : 1'270'000);
+                svg << "<text stroke=\"none\" fill=\"" << (symbol.symbol.power ? style.power : style.symbol) << "\" font-size=\"" << number(size)
+                    << "\" text-anchor=\"middle\" x=\"" << X(a.x) << "\" y=\"" << number((maxY - static_cast<double>(a.y)) / 1e6 + size * 0.35) << "\">" << xml(graphic.text) << "</text>\n";
             } else {
                 svg << "<circle" << fill << " cx=\"" << X(a.x) << "\" cy=\"" << Y(a.y) << "\" r=\"" << number(toMm(graphic.radius)) << "\"/>\n";
             }

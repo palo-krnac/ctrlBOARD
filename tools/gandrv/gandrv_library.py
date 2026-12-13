@@ -20,7 +20,8 @@ import tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, '..', 'epc'))
-from epc_library import box_symbol, write_library  # noqa: E402
+from epc_library import write_library  # noqa: E402
+from block_diagrams import drawn_symbol  # noqa: E402
 
 DESIGN_NOTE = ('GaN gate: keep the gate loop and the power loop short and apart, the driver next to the transistor; '
                'bootstrap and supply capacitors right at the pins; return path on the first inner layer')
@@ -122,25 +123,19 @@ def footprints(folder, steps, gen3d):
           [f'pin {(x / abs(x)) * 2.0} {y} 0.25 0.42 0.22 0.85' for x, y in pins3d])
 
 
-def symbol(name, pins, left, right, footprint):
+KINDS = {'input': ('PWM/LI', 'EN/HI', 'DHL', 'DLH', 'LIN', 'HIN', 'EN', 'DT'), 'bidirectional': ('SD/OD',),
+         'output': ('HO', 'LO', 'HOSRC', 'HOSNK', 'LOSRC', 'LOSNK', 'HON', 'HOFF', 'LON', 'LOFF'),
+         'power_out': ('VDDH', 'VDDL', 'VDD@LMG1210'), 'passive': ('BST', 'HB', 'HS', 'SW', 'OUT', 'BOOT', 'VBST')}
+
+def symbol(name, pins, footprint):
+    """Pins and inside drawn as the block diagram of the datasheet (tools/epc/block_diagrams.py)."""
     kind = lambda n: ('no_connect' if n.startswith('NC') else
-                      'input' if n in ('PWM/LI', 'EN/HI', 'DHL', 'DLH', 'LIN', 'HIN', 'EN', 'DT', 'SD/OD') else
-                      'output' if n in ('HO', 'LO', 'HOSRC', 'HOSNK', 'LOSRC', 'LOSNK', 'HON', 'HOFF', 'LON', 'LOFF', 'VDDH', 'VDDL') else
-                      'power_in')
-    numbers = lambda n: [k for k, v in pins.items() if v == n]
-    # Every pin its own row: one name on several pins (VSS, HS, NC) shows all their numbers.
-    rows = lambda names: [([k], n, kind(n)) for n in names for k in numbers(n)]
-    sym = box_symbol(name, rows(left), rows(right), footprint)
-    if name == 'STDRIVEG600':
-        for p in sym['pins']:
-            if p['name'] == 'SD/OD':
-                p['type'] = 'bidirectional'
-    return sym
+                      next((k for k, names in KINDS.items() if n in names or f'{n}@{name}' in names), 'power_in'))
+    return drawn_symbol(name, footprint, pins, kind)
 
 
 PARTS = [
-    ('LMG1210', LMG1210_PINS, ['PWM/LI', 'EN/HI', 'DHL', 'DLH', 'VIN', 'VDD', 'VSS', 'NC', 'NC1'],
-     ['HB', 'HO', 'HS', 'BST', 'LO'], 'WQFN-19_4x3mm_P0.5mm_TI_RVR',
+    ('LMG1210', LMG1210_PINS, 'WQFN-19_4x3mm_P0.5mm_TI_RVR',
      {'description': '200 V half-bridge driver for GaN FETs, 1.5/3 A, 50 MHz, adjustable dead time, internal 5 V LDO',
       'manufacturer': 'Texas Instruments', 'Voltage': '200 V', 'Drive current': '1.5 A source / 3 A sink',
       'Supply': 'VIN 6-18 V (internal LDO to 5 V) or VDD 5 V', 'Package': 'WQFN-19 4 x 3 x 0.8 mm (RVR)',
@@ -152,16 +147,14 @@ PARTS = [
       'spice_pins': '12 10 19 9 13 16 14 21 20 2 8 5 6 4 3 7 18 1 11 15 17',
       'Model note': 'Download the PSPICE model (SNOM677), paste LMG1210_TRANS.lib into the field spice_lib',
       'Layout note': 'Both thermal pads soldered (VSS and HS), vias 0.2 mm in them optional; HO-LO capacitance < 1 pF, keep HS copper small'}),
-    ('NCP51810', NCP51810_PINS, ['HIN', 'LIN', 'EN', 'DT', 'VDD', 'SGND'],
-     ['VBST', 'VDDH', 'HOSRC', 'HOSNK', 'SW', 'VDDL', 'LOSRC', 'LOSNK', 'PGND'], 'QFN-15_4x4mm_P0.5mm_onsemi_485FN',
+    ('NCP51810', NCP51810_PINS, 'QFN-15_4x4mm_P0.5mm_onsemi_485FN',
      {'description': '150 V half-bridge driver for GaN HEMT, 1/2 A, regulated 5.2 V gate rails, programmable dead time',
       'manufacturer': 'onsemi', 'mpn': 'NCP51810AMNTWG', 'Voltage': '150 V', 'Drive current': '1 A source / 2 A sink',
       'Supply': 'VDD 12 V (UVLO 8.5/8 V)', 'Package': 'QFN15 4 x 4 x 0.85 mm (case 485FN)',
       'Product page': 'https://www.onsemi.com/products/power-management/gate-drivers/ncp51810',
       'datasheet': 'https://www.onsemi.com/download/data-sheet/pdf/ncp51810-d.pdf',
       'Layout note': 'CVDD > 100 nF ceramic at VDD-SGND; VDDH and VDDL capacitors at their pins; separate source/sink resistors per output'}),
-    ('STDRIVEG600', STDRIVEG600_PINS, ['HIN', 'LIN', 'SD/OD', 'VCC', 'PVCC', 'SGND', 'NC'],
-     ['BOOT', 'HON', 'HOFF', 'OUT', 'LON', 'LOFF', 'PGND'], 'SOIC-16_3.9x9.9mm_P1.27mm_ST',
+    ('STDRIVEG600', STDRIVEG600_PINS, 'SOIC-16_3.9x9.9mm_P1.27mm_ST',
      {'description': '600 V half-bridge driver for GaN and Si FETs, 5.5/6 A at 15 V, separate on/off outputs, interlock, SD/OD',
       'manufacturer': 'STMicroelectronics', 'Voltage': '600 V (bus up to 500 V)',
       'Drive current': '1.3/2.4 A at 6 V, 5.5/6 A at 15 V (source/sink)', 'Supply': 'VCC, PVCC 5-20 V',
@@ -186,8 +179,8 @@ def main():
         subprocess.run([cli, 'convert-kicad', kicad, '--models', steps, '-o', raw], check=True, stdout=subprocess.DEVNULL)
         lib = json.load(open(raw))
         lib['symbols'] = []
-        for name, pins, left, right, fp, fields in PARTS:
-            sym = symbol(name, pins, left, right, fp)
+        for name, pins, fp, fields in PARTS:
+            sym = symbol(name, pins, fp)
             sym['fields'] = dict(fields)
             sym['fields'].setdefault('mpn', name)
             sym['fields'].update({'source': 'ctrlLIBRARY, fab_GaN_DRV', 'Case': fp, 'Design note': DESIGN_NOTE})

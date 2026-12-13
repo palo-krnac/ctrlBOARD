@@ -1863,3 +1863,40 @@ TEST_CASE("A part brings its own SPICE model, written for PSpice") {
     REQUIRE(found != rest.names.end());
     CHECK(std::abs(rest.real[static_cast<std::size_t>(found - rest.names.begin())][0] - 5.0 * 5e5 / (5e5 + 4700)) < 1e-6);
 }
+
+TEST_CASE("A symbol can write names inside its body, as a block diagram has them") {
+    SymbolDef chip;
+    chip.name = "DRIVER";
+    chip.graphics.push_back({SymbolGraphic::Kind::Rect, {-5'080'000, 2'540'000}, {5'080'000, -2'540'000}});
+    SymbolGraphic label;
+    label.kind = SymbolGraphic::Kind::Text;
+    label.a = {1'270'000, 0};
+    label.radius = 1'000'000;
+    label.text = "LDO & UVLO";
+    chip.graphics.push_back(label);
+    // It goes through the library file as it was.
+    const std::vector<SymbolDef> read = io::readLibrarySymbols(io::writeLibrary({}, {chip}));
+    REQUIRE(read.size() == 1);
+    REQUIRE(read[0].graphics.size() == 2);
+    const SymbolGraphic& back = read[0].graphics[1];
+    REQUIRE(back.kind == SymbolGraphic::Kind::Text);
+    REQUIRE(back.text == "LDO & UVLO");
+    REQUIRE(back.a == Point{1'270'000, 0});
+    REQUIRE(back.radius == 1'000'000);
+    // The sheet writes it, upright even on a turned part, in the colour of the body's lines.
+    Schematic schematic;
+    SchSymbol placed;
+    placed.symbol = read[0];
+    placed.reference = "U1";
+    placed.rotation = 90;
+    schematic.symbols.push_back(placed);
+    // In a font of the system, so that the text stays a <text> (osifont and KiCad's lettering become strokes).
+    io::DrawingStyle style = io::drawingStyle();
+    style.font = "DejaVu Sans";
+    const std::string svg = io::renderSchematicSvg(schematic, style);
+    const std::size_t at = svg.find(">LDO &amp; UVLO</text>");
+    REQUIRE(at != std::string::npos);
+    const std::size_t start = svg.rfind("<text", at);
+    REQUIRE(svg.substr(start, at - start).find("rotate") == std::string::npos);
+    REQUIRE(svg.substr(start, at - start).find("text-anchor=\"middle\"") != std::string::npos);
+}
