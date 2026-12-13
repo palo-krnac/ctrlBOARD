@@ -3567,6 +3567,44 @@ private slots:
         QVERIFY(window.session().board.tracks.empty());
     }
 
+    void theSelectedPartIsFannedOut() {
+        MainWindow window;
+        Board board;
+        board.setRectangularOutline(fromMm(20), fromMm(20));
+        board.rules.clearance = fromMm(0.1);
+        board.rules.viaDiameter = fromMm(0.4);
+        board.rules.viaDrill = fromMm(0.2);
+        Footprint bga;
+        bga.reference = "U1";
+        bga.position = {fromMm(10), fromMm(10)};
+        for (int i = 0; i < 4; ++i) {
+            for (int j = 0; j < 4; ++j) {
+                Pad pad;
+                pad.name = std::to_string(i * 4 + j + 1);
+                pad.shape = PadShape::Circle;
+                pad.width = pad.height = fromMm(0.4);
+                pad.offset = {fromMm((i - 1.5) * 0.8), fromMm((j - 1.5) * 0.8)};
+                pad.net = board.addNet("N" + pad.name);
+                bga.pads.push_back(pad);
+            }
+        }
+        board.footprints.push_back(bga);
+        window.session().board = board;
+        window.session().notify();
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        QAction* action = window.findChild<QAction*>("cmd:Fan Out Selected Part");
+        QVERIFY(action);
+        action->trigger();   // nothing selected: nothing happens
+        QVERIFY(window.session().board.vias.empty());
+        window.boardView()->select({BoardView::Selection::Kind::Footprint, 0});
+        action->trigger();
+        QCOMPARE(window.session().board.vias.size(), std::size_t{4});   // the inner 2 x 2
+        QCOMPARE(window.session().board.tracks.size(), std::size_t{4});
+        QVERIFY(window.session().undo());
+        QVERIFY(window.session().board.vias.empty());
+    }
+
     void aTrackDrawnByHandPushesOtherTracksAside() {
         ctrlboard::mcp::Session session;
         session.board = sample();

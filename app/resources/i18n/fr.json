@@ -1163,5 +1163,13 @@
  "the way found leaves no room for the tracks to come together from their pads": "le chemin trouvé ne laisse pas de place aux pistes pour se rejoindre depuis leurs pastilles",
  "the tracks cannot leave the pads at the width and gap of the pair (the pads are too close to their neighbours)": "les pistes ne peuvent pas quitter les pastilles à la largeur et l'écart de la paire (les pastilles sont trop près de leurs voisines)",
  "the tracks laid would come too close to other copper": "les pistes posées seraient trop près d'un autre cuivre",
- "the vias of the layer change would come too close to other copper": "les vias du changement de couche seraient trop près d'un autre cuivre"
+ "the vias of the layer change would come too close to other copper": "les vias du changement de couche seraient trop près d'un autre cuivre",
+ "%1 vias with their tracks; %2 pads got none.": "%1 vias avec leurs pistes ; %2 pastilles n'en ont pas reçu.",
+ "Fan Out Selected Part": "Éventailler le composant sélectionné (fanout)",
+ "Nothing was laid.": "Rien n'a été posé.",
+ "Select the part to fan out: a BGA, QFN or QFP.": "Sélectionnez le composant à éventailler : un BGA, QFN ou QFP.",
+ "some balls got no via: a via of the rules does not fit between four balls, or they were joined already": "certaines billes n'ont pas reçu de via : un via des règles ne tient pas entre quatre billes, ou elles étaient déjà reliées",
+ "some pads got no via: no room beyond the pad, or they were joined already": "certaines pastilles n'ont pas reçu de via : pas de place au-delà de la pastille, ou elles étaient déjà reliées",
+ "the pad under the body was left alone": "la pastille sous le boîtier est restée telle quelle",
+ "the part has too few pads to fan out": "le composant a trop peu de pastilles pour l'éventailler"
 }
