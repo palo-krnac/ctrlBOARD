@@ -4,6 +4,18 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ## Nevydané
 
+## 0.1.0 – 2026-12-13
+
+Prvé vydanie s inštalátorom pre Windows, AppImage pre Linux a obrazom disku pre macOS.
+
+### Originálne 3D modely v knižniciach oh_*
+
+- Knižnice `oh_STMBL`, `oh_OpenDrone`, `oh_VESC`, `oh_HADES` a príklady STMBL a drony už nemajú vygenerované kvádre: modely sú
+  originálne modely KiCadu 10. Puzdro projektu pod vlastným menom dostane model štandardného puzdra s rovnakými plôškami,
+  posunutý a otočený tak, ako sedí na ňom (`tools/oh/kicad_match.py`).
+- Model, ktorý starý projekt mierkoval pre .wrl (napr. 0.3937) alebo umiestňoval v palcoch (`at`), má pri štandardnom modeli
+  KiCadu mierku 1 – SOIC-8 v STMBL bol predtým 2,5× menší a kryštál obrovský.
+
 ### Straty a teplota tranzistora
 
 - Kalkulačky (Doska → Kalkulačky…) majú novú záložku **Straty tranzistora**: tranzistor zo schémy (súčiastky s poľom RDS(on) max – napr. EPC) alebo zadané hodnoty, pracovný bod polmostu (napätie, prúd, strieda, frekvencia, budenie hradla, plató, odpor obvodu hradla, mŕtvy čas, okolie, tepelný odpor puzdra do vzduchu) a výsledok: straty vedením (RDS(on) rastie s teplotou prechodu), pri zapnutí a vypnutí (z nábojov QGS a QGD a prúdu hradla), výstupným nábojom QOSS, v mŕtvom čase (synchrónny spínač), výkon budiča na hradle, ustálená teplota prechodu a puzdra a graf ohrevu prechodu v čase podľa Fosterovej siete z tepelného modelu.
