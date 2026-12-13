@@ -1173,5 +1173,6 @@
  "the pad under the body was left alone": "la pastille sous le boîtier est restée telle quelle",
  "the part has too few pads to fan out": "le composant a trop peu de pastilles pour l'éventailler",
  "%1 differential pairs as pairs.": "%1 paires différentielles en paires.",
- "Pair %1 is not routed as a pair: %2": "La paire %1 n'est pas routée en paire : %2"
+ "Pair %1 is not routed as a pair: %2": "La paire %1 n'est pas routée en paire : %2",
+ "The track cannot go there: it would break the rules, or what is in the way cannot be pushed.": "La piste ne peut pas aller là : elle enfreindrait les règles, ou ce qui gêne ne peut pas être repoussé."
 }

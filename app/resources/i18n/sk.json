@@ -1242,5 +1242,6 @@
  "the pad under the body was left alone": "plôška pod telom ostala bez zmeny",
  "the part has too few pads to fan out": "súčiastka má na vyvedenie primálo plôšok",
  "%1 differential pairs as pairs.": "%1 diferenciálnych párov ako páry.",
- "Pair %1 is not routed as a pair: %2": "Pár %1 nie je vedený ako pár: %2"
+ "Pair %1 is not routed as a pair: %2": "Pár %1 nie je vedený ako pár: %2",
+ "The track cannot go there: it would break the rules, or what is in the way cannot be pushed.": "Cesta tam ísť nemôže: porušila by pravidlá, alebo to, čo jej stojí v ceste, sa nedá odtlačiť."
 }

@@ -1173,5 +1173,6 @@
  "the pad under the body was left alone": "pad pod obudową pozostał bez zmian",
  "the part has too few pads to fan out": "element ma za mało padów do wyprowadzenia",
  "%1 differential pairs as pairs.": "%1 par różnicowych jako pary.",
- "Pair %1 is not routed as a pair: %2": "Para %1 nie jest poprowadzona jako para: %2"
+ "Pair %1 is not routed as a pair: %2": "Para %1 nie jest poprowadzona jako para: %2",
+ "The track cannot go there: it would break the rules, or what is in the way cannot be pushed.": "Ścieżka nie może tam iść: złamałaby reguły albo tego, co stoi na drodze, nie da się odepchnąć."
 }

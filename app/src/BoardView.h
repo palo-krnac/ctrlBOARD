@@ -224,6 +224,10 @@ private:
     // The tracks and vias of the group being dragged, as they were when the drag began.
     std::vector<std::pair<int, ctrlboard::core::Track>> m_groupTracks;
     std::vector<std::pair<int, ctrlboard::core::Via>> m_groupVias;
+    // A laid track being dragged across itself: its place, and the tracks and vias as they were.
+    int m_dragTrackIndex = -1;
+    std::vector<ctrlboard::core::Track> m_dragTracks;
+    std::vector<ctrlboard::core::Via> m_dragVias;
     bool m_cursorInside = false;  // the mouse is over the view: the drawn cross is shown
     bool m_walk = true;
     bool m_shove = true;

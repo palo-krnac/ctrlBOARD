@@ -42,7 +42,7 @@ Stav k 9. 12. 2026.
 
 | Značka | Veľ. | Čo treba |
 | --- | --- | --- |
-| R-01 | S | Odtláčanie pri ťahaní spoja je (cesty iných sietí sa ohnú okolo novej aj reťazovo, prekovy iných sietí ustúpia aj s cestami). Chýba: odtláčanie pri ťahaní diferenciálneho páru a pri dorovnaní dĺžky, ťahanie (drag) už položenej cesty s odtláčaním, vyhladenie zbytočných zalomení po viacerých odtlačeniach, skúška na veľkej doske (rýchlosť). |
+| R-01 | S | Odtláčanie pri ťahaní spoja je (cesty iných sietí sa ohnú okolo novej aj reťazovo, prekovy iných sietí ustúpia aj s cestami). Chýba: odtláčanie pri ťahaní diferenciálneho páru a pri dorovnaní dĺžky, ťahanie rohu cesty (drag len celého úseku), vyhladenie zbytočných zalomení po viacerých odtlačeniach, skúška na veľkej doske (rýchlosť). |
 | R-02 | S | Zúženie spoja pri plôške: autorouter aj ručné ťahanie vyjdú z plôšky (alebo na ňu prídu) medzi tesnými susedmi najužším spojom z pravidiel a rozšíria sa hneď, ako je miesto. Zúženie nemá vlastnú šírku ani dĺžku v pravidlách (berie sa najužší spoj a najviac 3 mm) a pri ťahaní funguje len na rovnom úseku, nie pri obchádzaní prekážok. |
 | R-03 | M | Interaktívny router: zmerať a zrýchliť na veľkej doske. |
 | R-04 | S | Diferenciálne páry: automatické vedenie od plôšok k plôškam je (Doska → Viesť diferenciálny pár automaticky, MCP `diff_pair_autoroute`: okolo prekážok, zmena vrstvy dvoma prekovmi, vyrovnanie dĺžok). Chýba: ručné ťahanie páru jedným ťahom sa ešte nevyhýba prekážkam (to robí len automatické), prekovy páru len priechodné, nekontroluje sa, aká časť páru nejde vedľa seba vôbec. |
