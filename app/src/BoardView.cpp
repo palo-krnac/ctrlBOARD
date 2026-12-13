@@ -880,6 +880,15 @@ void BoardView::mousePressEvent(QMouseEvent* event) {
             if (static_cast<int>(i) == m_selection.index || (m_dragDrawing.group != 0 && other.group == m_dragDrawing.group)) m_dragDrawings.push_back({static_cast<int>(i), other});
         }
     }
+    if (m_selection.kind == Selection::Kind::Track && !m_session.board.tracks[static_cast<std::size_t>(m_selection.index)].locked) {
+        // A laid track is dragged across itself; the board as it was is the start of every step of the drag.
+        m_dragging = true;
+        m_dragMoved = false;
+        m_dragFrom = event->pos();
+        m_dragTrackIndex = m_selection.index;
+        m_dragTracks = m_session.board.tracks;
+        m_dragVias = m_session.board.vias;
+    }
     if (m_selection.kind == Selection::Kind::Footprint) {
         m_dragging = true;
         m_dragMoved = false;
@@ -960,6 +969,32 @@ void BoardView::mouseMoveEvent(QMouseEvent* event) {
         update();
         return;
     }
+    if (m_dragging && m_selection.kind == Selection::Kind::Track && m_dragTrackIndex >= 0) {
+        const QPoint delta = event->pos() - m_dragFrom;
+        if (!m_dragMoved && delta.manhattanLength() < 4) {
+            return;
+        }
+        Board start = m_session.board;
+        start.tracks = m_dragTracks;
+        start.vias = m_dragVias;
+        // Across the track, to the grid.
+        const Point to = snapped({fromMm(delta.x() / m_scale), -fromMm(delta.y() / m_scale)});
+        const ctrlboard::route::Drag drag = ctrlboard::route::dragTrack(start, m_dragTrackIndex, to, m_shove);
+        if (!drag.ok) {
+            emit hint(tr("The track cannot go there: it would break the rules, or what is in the way cannot be pushed."));
+            return;   // it stays where it was last allowed
+        }
+        if (!m_dragMoved) {
+            m_session.checkpoint();
+            m_dragMoved = true;
+        }
+        m_session.board.tracks = drag.tracks;
+        m_session.board.vias = drag.vias;
+        m_selection = {Selection::Kind::Track, static_cast<int>(drag.tracks.size()) - 1};
+        emit selectionChanged();
+        update();
+        return;
+    }
     if (m_dragging && m_selection.kind == Selection::Kind::Footprint &&
         m_selection.index < static_cast<int>(m_session.board.footprints.size())) {
         const QPoint delta = event->pos() - m_dragFrom;
@@ -1017,6 +1052,9 @@ void BoardView::mouseReleaseEvent(QMouseEvent* event) {
     if (event->button() == Qt::LeftButton && m_dragging) {
         m_dragging = false;
         m_dragCorner = -1;
+        m_dragTrackIndex = -1;
+        m_dragTracks.clear();
+        m_dragVias.clear();
         if (m_dragMoved) {
             finishEdit();
         }
