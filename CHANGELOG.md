@@ -4,6 +4,13 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ## Nevydané
 
+### Odtláčanie spojov pri ťahaní (R-01)
+
+- Cesta ťahaná rukou **odtlačí cesty iných sietí** zo svojej cesty ako v KiCade: zasiahnutá cesta sa ohne okolo novej v odstupe podľa pravidiel, po smeroch 0/45/90°, a za ňou sa vráti na svoju pôvodnú dráhu. Odtlačená cesta môže ďalej odtlačiť ďalšiu.
+- Kým sa ťahá, náhľad ukáže, kam sa cesty posunú (pôvodná poloha čiarkovane). Odtlačenie a nová cesta sú jeden krok späť.
+- Neodtláča sa: plôška, prekov, zamknutá cesta, cesta, ktorú by nová prekrížila, ani taká, čo by po odtlačení porušila pravidlá – vtedy nastúpi obchádzanie (ak je zapnuté).
+- Nástroje → **Odtláčať iné cesty** (predvolene zapnuté); MCP `track_add` s `shove: true`.
+
 ### Import z EAGLE (I-04, prvá časť)
 
 - Súbor → Importovať → **EAGLE → Importovať projekt EAGLE...** (aj MCP `eagle_project_import`): schéma (.sch) a doska (.brd) rovnakého mena z EAGLE 6 a novšieho / Fusion Electronics (XML).

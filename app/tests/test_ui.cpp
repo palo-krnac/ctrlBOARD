@@ -3525,6 +3525,42 @@ private slots:
         QCOMPARE(session.board.tracks.size(), before + 1);
     }
 
+    void aTrackDrawnByHandPushesOtherTracksAside() {
+        ctrlboard::mcp::Session session;
+        session.board = sample();
+        Board& board = session.board;
+        // A track of another net hangs down into the way right of R1 pad 2 (8.8, 10): along it a little above.
+        const int other = board.addNet("OTHER");
+        board.tracks.push_back({other, 0, {fromMm(12), fromMm(16)}, {fromMm(12), fromMm(10.35)}, fromMm(0.25)});
+        board.tracks.push_back({other, 0, {fromMm(12), fromMm(10.35)}, {fromMm(18), fromMm(10.35)}, fromMm(0.25)});
+        board.tracks.push_back({other, 0, {fromMm(18), fromMm(10.35)}, {fromMm(18), fromMm(16)}, fromMm(0.25)});
+        BoardView view(session);
+        view.resize(900, 600);
+        view.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&view));
+        QVERIFY(view.shoveTracks());   // on unless switched off
+        view.setTool(BoardView::Tool::Route);
+        QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at(view, 8.8, 10));
+        QTest::mouseMove(&view, at(view, 15, 10));
+        QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at(view, 15, 10));
+        // The new track goes straight; OTHER is bent up out of its way, in one piece from end to end.
+        QCOMPARE(board.tracks.back().a, (Point{fromMm(8.8), fromMm(10)}));
+        QCOMPARE(board.tracks.back().b, (Point{fromMm(15), fromMm(10)}));
+        int pieces = 0;
+        for (const Track& t : board.tracks) {
+            if (t.net != other) continue;
+            ++pieces;
+            QVERIFY(std::min(t.a.y, t.b.y) >= fromMm(10.35) - 10);
+        }
+        QVERIFY(pieces > 3);
+        for (const ctrlboard::drc::Violation& violation : ctrlboard::drc::check(board).violations) {
+            QVERIFY2(violation.type != "clearance" && violation.type != "short", violation.message.c_str());
+        }
+        QCOMPARE(session.undoStack.size(), std::size_t{1});   // the push and the track are one step back
+        session.undo();
+        QCOMPARE(session.board.tracks.size(), std::size_t{3});
+    }
+
     void aUnitIsSwitchedAndTextsAreTurnedInTheProperties() {
         ctrlboard::mcp::Session session;
         Schematic& schematic = session.board.schematic;

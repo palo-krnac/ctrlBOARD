@@ -916,6 +916,17 @@ void MainWindow::buildActions() {
         }
     });
     {
+        // KiCad's router pushes what is in its way aside; here too, before it looks for a way around.
+        QAction* shove = add(tools, nullptr, "", QT_TR_NOOP("Push Other Tracks Aside"), {}, [] {});
+        shove->setCheckable(true);
+        shove->setChecked(QSettings().value(QStringLiteral("board/shove"), true).toBool());
+        m_view->setShoveTracks(shove->isChecked());
+        connect(shove, &QAction::toggled, this, [this](bool on) {
+            m_view->setShoveTracks(on);
+            QSettings().setValue(QStringLiteral("board/shove"), on);
+        });
+    }
+    {
         QAction* walk = add(tools, nullptr, "", QT_TR_NOOP("Route Around Obstacles"), {}, [] {});
         walk->setCheckable(true);
         walk->setChecked(QSettings().value(QStringLiteral("board/walkAround"), true).toBool());
@@ -1751,6 +1762,7 @@ void MainWindow::buildActions() {
     only(m_routeTool, both);
     only(m_labelTool, S);
     only(command("Route Around Obstacles"), B);
+    only(command("Push Other Tracks Aside"), B);
     // View: the 3D picture is of the board.
     for (const char* name : {"3D", "2D", "3D in Its Own Window"}) only(command(name), B);
 

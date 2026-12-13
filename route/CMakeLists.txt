@@ -2,6 +2,7 @@ add_library(ctrlboard_route STATIC
   src/Router.cpp
   src/Walk.cpp
   src/Tune.cpp
+  src/Shove.cpp
 )
 add_library(ctrlboard::route ALIAS ctrlboard_route)
 
