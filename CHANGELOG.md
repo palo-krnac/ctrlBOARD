@@ -4,6 +4,10 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ## Nevydané
 
+## 0.1.0 – 2026-12-13
+
+Prvé vydanie s inštalátorom pre Windows, AppImage pre Linux a obrazom disku pre macOS.
+
 ### Originálne 3D modely v knižniciach oh_*
 
 - Knižnice `oh_STMBL`, `oh_OpenDrone`, `oh_VESC`, `oh_HADES` a príklady STMBL a drony už nemajú vygenerované kvádre: modely sú
