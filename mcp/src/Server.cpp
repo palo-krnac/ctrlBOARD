@@ -2068,6 +2068,35 @@ struct Server::Impl {
                 return result;
             }});
 
+        add("track_drag", {"Drag a laid track across itself, as KiCad's drag does: the piece moves sideways, the tracks it "
+                           "meets slide along their own lines, and where it ends on a pad, a via or a branch a 45 degree piece "
+                           "joins it. Only the part of the move across the track counts. With shove (default) tracks and vias "
+                           "of other nets in the way are pushed aside; refused when the rules cannot be kept.",
+            {{"net", str("Name of the net of the track")}, {"x", num("X of a point on the track, in mm")}, {"y", num("Y of that point, in mm")},
+             {"dx", num("Move in x, mm")}, {"dy", num("Move in y, mm")},
+             {"shove", boolean("Push what is in the way aside. Default true.")}},
+            {"net", "x", "y", "dx", "dy"}, true, [this](const json& args) {
+                const int net = netOf(text(args, "net"));
+                const Vec2 at = {number(args, "x") * 1e6, number(args, "y") * 1e6};
+                int track = -1;
+                double nearest = 1e300;
+                for (std::size_t i = 0; i < board.tracks.size(); ++i) {
+                    if (board.tracks[i].net != net || board.tracks[i].teardrop) continue;
+                    const double away = pointSegmentDistance(at, toVec(board.tracks[i].a), toVec(board.tracks[i].b));
+                    if (away < nearest) nearest = away, track = static_cast<int>(i);
+                }
+                if (track < 0 || nearest > static_cast<double>(board.tracks[static_cast<std::size_t>(track)].width) + 200'000) {
+                    throw ToolError("There is no track of the net " + text(args, "net") + " at that point");
+                }
+                const route::Drag drag = route::dragTrack(board, track, {fromMm(number(args, "dx")), fromMm(number(args, "dy"))}, args.value("shove", true));
+                if (!drag.ok) throw ToolError("The track cannot be dragged there: it is locked, too short for the bends, or the rules cannot be kept");
+                board.tracks = drag.tracks;
+                board.vias = drag.vias;
+                if (!board.zones.empty()) fillZones(board);
+                const Track& moved = board.tracks.back();
+                return json{{"from", mmPoint(moved.a)}, {"to", mmPoint(moved.b)}, {"pushed", drag.moved}};
+            }});
+
         add("fanout", {"Fan a part out: each pad with a net gets a short track and a via, so its net can go on on another "
                        "layer. A ball grid (BGA) gets a via between four balls towards the corner of its quarter (dog bone); "
                        "the outer ring is left to escape on its own layer unless outer_rings is 0. Pads along the sides "

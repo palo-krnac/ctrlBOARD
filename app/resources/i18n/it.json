@@ -1173,5 +1173,6 @@
  "the pad under the body was left alone": "il pad sotto il corpo è rimasto com'era",
  "the part has too few pads to fan out": "il componente ha troppo pochi pad per il fanout",
  "%1 differential pairs as pairs.": "%1 coppie differenziali come coppie.",
- "Pair %1 is not routed as a pair: %2": "La coppia %1 non è instradata come coppia: %2"
+ "Pair %1 is not routed as a pair: %2": "La coppia %1 non è instradata come coppia: %2",
+ "The track cannot go there: it would break the rules, or what is in the way cannot be pushed.": "La pista non può andare lì: violerebbe le regole, oppure ciò che è d'intralcio non si può spingere via."
 }

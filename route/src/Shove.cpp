@@ -310,4 +310,105 @@ Shove shoveTracks(const Board& board, int net, int layer, Point a, Point b, Coor
     return result;
 }
 
+Drag dragTrack(const Board& board, int index, Point by, bool shove) {
+    Drag result;
+    if (index < 0 || index >= static_cast<int>(board.tracks.size())) return result;
+    const Track t = board.tracks[static_cast<std::size_t>(index)];
+    if (t.locked) return result;
+    const Vec2 a = toVec(t.a), b = toVec(t.b);
+    const double length = std::hypot(b.x - a.x, b.y - a.y);
+    if (length < 1) return result;
+    const Vec2 u{(b.x - a.x) / length, (b.y - a.y) / length}, n{-u.y, u.x};
+    const double across = static_cast<double>(by.x) * n.x + static_cast<double>(by.y) * n.y;
+    if (std::abs(across) < 1) return result;
+    const Vec2 s{n.x * across, n.y * across};
+    std::vector<Track> tracks = board.tracks;
+    std::vector<std::size_t> changed = {static_cast<std::size_t>(index)};
+    Track moved = t;
+    // Each end: a single track of the net meeting it slides along its own line; else a 45 degree piece
+    // from the old end joins the moved one.
+    for (const bool atA : {true, false}) {
+        const Point end = atA ? t.a : t.b;
+        std::vector<std::size_t> meeting;
+        for (std::size_t i = 0; i < tracks.size(); ++i) {
+            if (static_cast<int>(i) != index && tracks[i].net == t.net && tracks[i].layer == t.layer && (tracks[i].a == end || tracks[i].b == end)) meeting.push_back(i);
+        }
+        bool onVia = false;
+        for (const Via& via : board.vias) onVia = onVia || via.position == end;
+        const Vec2 shifted{toVec(end).x + s.x, toVec(end).y + s.y};
+        // The other track's line, when one track meets this end and does not run on in the same line.
+        bool slide = meeting.size() == 1 && !onVia;
+        Vec2 f{}, d{};
+        if (slide) {
+            const Track& other = tracks[meeting.front()];
+            f = toVec(other.a == end ? other.b : other.a);
+            d = {toVec(end).x - f.x, toVec(end).y - f.y};
+            slide = std::abs(d.x * u.y - d.y * u.x) > 1e-6 * std::hypot(d.x, d.y);
+            // Sliding works only while the other track keeps a piece of its length; past its far end a
+            // bend joins instead.
+            if (slide) {
+                const double k = ((shifted.x - f.x) * u.y - (shifted.y - f.y) * u.x) / (d.x * u.y - d.y * u.x);
+                slide = k > 0.05;
+            }
+        }
+        if (slide) {
+            Track& other = tracks[meeting.front()];
+            if (other.locked) return result;
+            // Where the moved line crosses the line of the other track.
+            const double k = ((shifted.x - f.x) * u.y - (shifted.y - f.y) * u.x) / (d.x * u.y - d.y * u.x);
+            const Point p = snap({f.x + d.x * k, f.y + d.y * k});
+            if (other.a == end) other.a = p; else other.b = p;
+            changed.push_back(meeting.front());
+            (atA ? moved.a : moved.b) = p;
+        } else {
+            // From the old end at 45 degrees into the moved line.
+            const double inward = atA ? 1.0 : -1.0;
+            const Vec2 corner{shifted.x + u.x * std::abs(across) * inward, shifted.y + u.y * std::abs(across) * inward};
+            if (2 * std::abs(across) >= length) return result;   // too short to take both bends
+            const Point p = snap(corner);
+            Track join = t;
+            join.a = end;
+            join.b = p;
+            tracks.push_back(join);
+            changed.push_back(tracks.size() - 1);
+            (atA ? moved.a : moved.b) = p;
+        }
+    }
+    tracks[static_cast<std::size_t>(index)] = moved;
+    // The pieces that changed are taken out; the rest of the board makes room for them one by one, or
+    // without pushing they must fit as they are. The pieces come back at the end, the dragged one last.
+    std::vector<Track> pieces;
+    std::sort(changed.begin(), changed.end());
+    changed.erase(std::unique(changed.begin(), changed.end()), changed.end());
+    for (std::size_t place : changed) {
+        if (place != static_cast<std::size_t>(index)) pieces.push_back(tracks[place]);
+    }
+    pieces.push_back(moved);
+    for (auto it = changed.rbegin(); it != changed.rend(); ++it) tracks.erase(tracks.begin() + static_cast<std::ptrdiff_t>(*it));
+    Board work = board;
+    work.tracks = tracks;
+    const auto withPieces = [&](const Board& base) {
+        Board all = base;
+        all.tracks.insert(all.tracks.end(), pieces.begin(), pieces.end());
+        return all;
+    };
+    for (const Track& piece : pieces) {
+        if (trackIsClear(withPieces(work), piece.net, piece.layer, piece.a, piece.b, piece.width)) continue;
+        if (!shove) return result;
+        const Shove pushed = shoveTracks(work, piece.net, piece.layer, piece.a, piece.b, piece.width);
+        if (!pushed.ok) return result;
+        work.tracks = pushed.tracks;
+        work.vias = pushed.vias;
+        result.moved += pushed.moved;
+    }
+    const Board after = withPieces(work);
+    for (const Track& piece : pieces) {
+        if (!trackIsClear(after, piece.net, piece.layer, piece.a, piece.b, piece.width)) return result;
+    }
+    result.ok = true;
+    result.tracks = after.tracks;
+    result.vias = after.vias;
+    return result;
+}
+
 }  // namespace ctrlboard::route
