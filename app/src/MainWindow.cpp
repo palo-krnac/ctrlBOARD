@@ -226,6 +226,21 @@ MainWindow::MainWindow() {
     });
     connect(m_schematic, &SchematicView::labelRequested, this, &MainWindow::askLabel);
     connect(m_schematic, &SchematicView::textRequested, this, &MainWindow::askText);
+    connect(m_schematic, &SchematicView::imageRequested, this, [this](core::Point at) {
+        const QString path = QFileDialog::getOpenFileName(this, tr("Picture"), QString(), tr("Pictures (*.png *.jpg *.jpeg)"));
+        if (path.isEmpty()) return;
+        const core::SchImage image = properties::readImageFile(this, path);
+        if (!image.data.empty()) m_schematic->addImage(at, image);
+    });
+    connect(m_schematic, &SchematicView::tableRequested, this, [this](core::Point at) {
+        // A new table of three rows and three columns; its cells are typed in its window.
+        core::SchTable table;
+        table.resize(3, 3);
+        m_schematic->addTable(at, table);
+        const int index = static_cast<int>(m_schematic->sheet().tables.size()) - 1;
+        if (!properties::editTable(this, m_session, m_schematic->sheet(), index)) return;
+        m_schematic->refresh();
+    });
     connect(m_schematic, &SchematicView::sheetRequested, this, &MainWindow::askSheet);
     connect(m_schematic, &SchematicView::sheetPinRequested, this, &MainWindow::askSheetPin);
     connect(m_schematic, &SchematicView::sheetChanged, this, [this] {
@@ -3669,6 +3684,8 @@ void MainWindow::buildSchematicTools(QToolBar* bar) {
     tool("sch-hier", tr("Hierarchical Net Name (H): out of this sheet to the pin of its box"), SchematicView::Tool::HierLabel)->setShortcut(QKeySequence(Qt::Key_H));
     tool("sch-noconnect", tr("Not Connected (Q)"), SchematicView::Tool::NoConnect)->setShortcut(QKeySequence(Qt::Key_Q));
     tool("sch-text", tr("Text (T)"), SchematicView::Tool::Text)->setShortcut(QKeySequence(Qt::Key_T));
+    tool("sch-image", tr("Picture (PNG, JPEG; no part of the circuit)"), SchematicView::Tool::Image);
+    tool("sch-table", tr("Table (no part of the circuit)"), SchematicView::Tool::Table);
     tool("sch-line", tr("Line (no part of the circuit)"), SchematicView::Tool::Line);
     tool("sch-rect", tr("Frame (no part of the circuit)"), SchematicView::Tool::Rect);
     tool("sch-circle", tr("Circle (no part of the circuit)"), SchematicView::Tool::Circle);
@@ -4298,6 +4315,8 @@ void MainWindow::editProperties() {
             case SchematicView::Selection::Kind::Text: properties::editText(this, m_session, sheet, picked.index); break;
             case SchematicView::Selection::Kind::Wire: properties::editWire(this, m_session, sheet, picked.index); break;
             case SchematicView::Selection::Kind::Drawing: properties::editSheetDrawing(this, m_session, sheet, picked.index); break;
+            case SchematicView::Selection::Kind::Image: properties::editImage(this, m_session, sheet, picked.index); break;
+            case SchematicView::Selection::Kind::Table: properties::editTable(this, m_session, sheet, picked.index); break;
             case SchematicView::Selection::Kind::Sheet: {
                 // The box of a sheet: its name and its pins. The boxes that repeat it follow the new name
                 // and lose a pin together with it.

@@ -4,6 +4,14 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ## Nevydané
 
+### Obrázky a tabuľky v schéme (S-07)
+
+- Nástroj **Obrázok**: PNG alebo JPEG na liste (logo, fotka, nákres konektora); veľkosť podľa súboru (DPI, inak 300 ako KiCad), uloží sa priamo do projektu. Vo Vlastnostiach poloha, šírka (výška drží pomer) a iný súbor.
+- Nástroj **Tabuľka**: zoznam revízií, tabuľka vývodov, nastavenia; bunky sa píšu v mriežke vo Vlastnostiach, počet riadkov a stĺpcov, šírky stĺpcov, výška riadkov, písmo, prvý riadok tučne.
+- Obe sa vyberajú, ťahajú po rastri, kopírujú, mažú a vracajú späť ako ostatné kresby; sú v obrázku, PDF aj SVG schémy.
+- Import z KiCadu prenesie obrázky (podľa mierky, umiestnené stredom) aj tabuľky (šírky, výšky, texty, hlavička).
+- MCP: `sch_image` (súbor alebo Base64, šírka), `sch_table` (bunky, šírky, `index` na zmenu), `sch_info` ich vypisuje, `sch_erase` maže.
+
 ### Vývody blokov hárkov s tvarom
 
 - Vývod bloku hárku má tvar ako hierarchický názov (vstup, výstup, obojsmerný, tri-state, pasívny); na okraji bloku je jeho značka – vstup ukazuje do bloku – a názov vnútri za ňou (ako v KiCade).

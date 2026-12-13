@@ -2,6 +2,8 @@
 
 #include <algorithm>
 #include <array>
+#include <fstream>
+#include <iterator>
 #include <cctype>
 #include <cmath>
 #include <filesystem>
@@ -18,6 +20,7 @@
 
 #include "ctrlboard/core/Arrange.h"
 #include "ctrlboard/core/SchEdit.h"
+#include "ctrlboard/core/StrokeFont.h"
 #include "ctrlboard/core/Teardrops.h"
 #include "ctrlboard/core/Board.h"
 #include "ctrlboard/mcp/Session.h"
@@ -3126,6 +3129,99 @@ struct Server::Impl {
                 return json{{"labels", schematic.labels.size()}};
             }});
 
+        add("sch_image", {"Put a picture (PNG or JPEG) on the sheet: a logo, a photo, a drawing. It is no part of the circuit "
+                          "and is kept inside the project file.",
+            {{"path", str("The picture file")}, {"data", str("Or the picture's bytes in Base64")},
+             {"x", num("X of its lower left corner in mm")}, {"y", num("Y of it")},
+             {"width", num("Width on the paper in mm; the height follows. Leave out for the size the file says (300 dpi when it says none).")}},
+            {"x", "y"}, true, [this](const json& args) {
+                std::string bytes;
+                if (args.contains("path")) {
+                    std::ifstream file(text(args, "path"), std::ios::binary);
+                    if (!file) throw ToolError("The file '" + text(args, "path") + "' cannot be read");
+                    bytes.assign(std::istreambuf_iterator<char>(file), {});
+                } else if (args.contains("data")) {
+                    bytes = fromBase64(text(args, "data"));
+                }
+                SchImage image = makeImage(bytes, schPoint(number(args, "x"), number(args, "y")));
+                if (image.data.empty()) throw ToolError("This is no PNG or JPEG picture");
+                if (args.contains("width")) {
+                    const double width = number(args, "width");
+                    if (width <= 0) throw ParamError("'width' must be more than 0");
+                    image.height = static_cast<Coord>(std::llround(static_cast<double>(image.height) * fromMm(width) / static_cast<double>(image.width)));
+                    image.width = fromMm(width);
+                }
+                sch().images.push_back(image);
+                return json{{"index", sch().images.size() - 1}, {"width", toMm(image.width)}, {"height", toMm(image.height)}};
+            }});
+
+        add("sch_table", {"Put a table on the sheet (revisions, pin list, settings), or change one (index). It is no part of the circuit.",
+            {{"cells", {{"type", "array"}, {"description", "Rows of cells: [[\"Rev\", \"Date\"], [\"A\", \"2026-12-12\"]]"}}},
+             {"x", num("X of its upper left corner in mm")}, {"y", num("Y of it")},
+             {"columns", {{"type", "array"}, {"items", {{"type", "number"}}}, {"description", "Width of each column in mm. Default: by the longest text."}}},
+             {"row_height", num("Height of the rows in mm. Default 5.08.")},
+             {"text_size", num("Height of the letters in mm. Default 1.27.")},
+             {"header", boolean("The first row in bold. Default true.")},
+             {"index", integer("Change the table with this index instead of putting a new one.")}},
+            {}, true, [this](const json& args) {
+                Schematic& schematic = sch();
+                SchTable table;
+                const bool change = args.contains("index");
+                if (change) {
+                    const int index = args["index"].get<int>();
+                    if (index < 0 || index >= static_cast<int>(schematic.tables.size())) throw ToolError("No table with this index on this sheet");
+                    table = schematic.tables[static_cast<std::size_t>(index)];
+                } else if (!args.contains("cells") || !args.contains("x") || !args.contains("y")) {
+                    throw ParamError("'cells', 'x' and 'y' are needed for a new table");
+                }
+                if (args.contains("x") || args.contains("y")) {
+                    table.at = schPoint(args.contains("x") ? number(args, "x") : toMm(table.at.x), args.contains("y") ? number(args, "y") : toMm(table.at.y));
+                }
+                if (args.contains("text_size")) table.textSize = fromMm(number(args, "text_size"));
+                if (args.contains("header")) table.header = args["header"].get<bool>();
+                if (args.contains("cells")) {
+                    if (!args["cells"].is_array() || args["cells"].empty()) throw ParamError("'cells' must be a list of rows");
+                    std::size_t columns = 1;
+                    for (const json& row : args["cells"]) {
+                        if (!row.is_array()) throw ParamError("each row of 'cells' must be a list");
+                        columns = std::max(columns, row.size());
+                    }
+                    table.cells.clear();
+                    table.resize(static_cast<int>(args["cells"].size()), static_cast<int>(columns));
+                    for (std::size_t r = 0; r < args["cells"].size(); ++r) {
+                        for (std::size_t c = 0; c < args["cells"][r].size(); ++c) {
+                            const json& cell = args["cells"][r][c];
+                            table.cells[r][c] = cell.is_string() ? cell.get<std::string>() : cell.dump();
+                        }
+                    }
+                    if (!args.contains("columns")) {
+                        // As wide as the longest text of the column and a little more.
+                        for (std::size_t c = 0; c < columns; ++c) {
+                            Coord widest = 0;
+                            for (const auto& row : table.cells) widest = std::max(widest, textWidth(row[c], table.textSize));
+                            table.columns[c] = std::max<Coord>(5'080'000, (widest + table.textSize * 2 + 1'270'000) / 1'270'000 * 1'270'000);
+                        }
+                    }
+                }
+                if (args.contains("columns")) {
+                    const json& widths = args["columns"];
+                    for (std::size_t c = 0; c < std::min(widths.size(), table.columns.size()); ++c) {
+                        if (!widths[c].is_number() || widths[c].get<double>() <= 0) throw ParamError("each column width must be more than 0");
+                        table.columns[c] = fromMm(widths[c].get<double>());
+                    }
+                }
+                if (args.contains("row_height")) {
+                    if (number(args, "row_height") <= 0) throw ParamError("'row_height' must be more than 0");
+                    for (Coord& row : table.rows) row = fromMm(number(args, "row_height"));
+                }
+                if (change) {
+                    schematic.tables[static_cast<std::size_t>(args["index"].get<int>())] = table;
+                } else {
+                    schematic.tables.push_back(table);
+                }
+                return json{{"tables", schematic.tables.size()}, {"width", toMm(table.width())}, {"height", toMm(table.height())}};
+            }});
+
         add("sch_draw", {"Draw on the sheet something that is no part of the circuit: a line, a frame around a block, a circle.",
             {{"kind", {{"type", "string"}, {"enum", {"line", "rect", "circle", "arc", "polygon"}}}},
              {"bow", num("arc: the height of the bow over the line from the start to the end in mm, positive to the left of that way")},
@@ -3650,13 +3746,15 @@ struct Server::Impl {
                 return json{{"net", net}, {"labels_added", added}};
             }});
 
-        add("sch_erase", {"Remove wires and labels from the schematic, by their index in sch_info, or all of them.",
+        add("sch_erase", {"Remove wires, labels, pictures and tables from the schematic, by their index in sch_info, or all wires and labels.",
             {{"wires", {{"type", "array"}, {"items", {{"type", "number"}}}, {"description", "Indices of wires"}}},
              {"labels", {{"type", "array"}, {"items", {{"type", "number"}}}, {"description", "Indices of labels"}}},
+             {"images", {{"type", "array"}, {"items", {{"type", "number"}}}, {"description", "Indices of pictures"}}},
+             {"tables", {{"type", "array"}, {"items", {{"type", "number"}}}, {"description", "Indices of tables"}}},
              {"all", boolean("Remove every wire and label")}},
             {}, true, [this](const json& args) {
                 Schematic& schematic = sch();
-                const std::size_t before = schematic.wires.size() + schematic.labels.size();
+                const std::size_t before = schematic.wires.size() + schematic.labels.size() + schematic.images.size() + schematic.tables.size();
                 if (args.value("all", false)) {
                     schematic.wires.clear();
                     schematic.labels.clear();
@@ -3680,8 +3778,10 @@ struct Server::Impl {
                     };
                     erase("wires", schematic.wires);
                     erase("labels", schematic.labels);
+                    erase("images", schematic.images);
+                    erase("tables", schematic.tables);
                 }
-                return json{{"removed", before - schematic.wires.size() - schematic.labels.size()}};
+                return json{{"removed", before - schematic.wires.size() - schematic.labels.size() - schematic.images.size() - schematic.tables.size()}};
             }});
 
         add("sch_info", {"The schematic: parts with their pin positions, wires, labels, the nets worked out "
@@ -3720,6 +3820,14 @@ struct Server::Impl {
                     if (!problem.sheet.empty()) entry["sheet"] = problem.sheet;
                     problems.push_back(entry);
                 }
+                json images = json::array();
+                for (const SchImage& image : schematic.images) {
+                    images.push_back({{"at", mmPoint(image.at)}, {"width", toMm(image.width)}, {"height", toMm(image.height)}, {"format", imageFormat(image.data)}});
+                }
+                json tables = json::array();
+                for (const SchTable& table : schematic.tables) {
+                    tables.push_back({{"at", mmPoint(table.at)}, {"width", toMm(table.width())}, {"height", toMm(table.height())}, {"cells", table.cells}});
+                }
                 json sheets = json::array();
                 for (const SchSheetBox& box : schematic.boxes) {
                     json pins = json::array();
@@ -3734,7 +3842,7 @@ struct Server::Impl {
                     all.push_back(sheetPathName(board.schematic, path));
                 }
                 return json{{"sheet", sheetPathName(board.schematic, sheetPath)}, {"all_sheets", all}, {"sheets", sheets},
-                            {"parts", parts}, {"wires", wires}, {"labels", labels}, {"nets", nets}, {"problems", problems}};
+                            {"parts", parts}, {"wires", wires}, {"labels", labels}, {"images", images}, {"tables", tables}, {"nets", nets}, {"problems", problems}};
             }});
 
         add("sch_to_board", {"Bring the board in line with the schematic. New parts get their footprint from the "
