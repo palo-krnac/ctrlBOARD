@@ -150,35 +150,169 @@ def footprint(name, pkg):
     return '\n'.join(out) + '\n'
 
 def symbol(part):
+    """The module's inside drawn as the maker draws it in the datasheet ("Terminal assign and Internal
+    circuit"): the control pins on the left in the order of their numbers into the gate drivers (one HVIC
+    or one per phase, and the LVIC), the bootstrap diodes from the high-side supply to VB, the six IGBTs
+    with their free-wheeling diodes as a staircase of three half bridges, and on the right P, U, V, W and
+    the three N emitters."""
     pkg = part['package']
     functions = FUNCTIONS[pkg]
-    left = [k for k in functions if functions[k][2] == 'L']
-    right = [k for k in functions if functions[k][2] == 'R']
-    order = lambda ks: ks   # as listed: grouped by function
-    rows = max(len(left), len(right))
-    step = 2.54
-    top = (rows - 1) * step / 2
-    width = 15.24
+    G = 2.54
+    by_name = {}
+    for k, (name, kind, side) in functions.items():
+        by_name.setdefault(name, []).append(k)
+    left = sorted(k for k, (name, kind, side) in functions.items() if side == 'L' or name.startswith(('VB(', 'VS(')) or kind == 'no_connect')
+    left = [k for k in left if functions[k][2] == 'L' or functions[k][0].startswith(('VB(', 'VS('))]
+    # As in the datasheet: one row per pin number, a missing number leaves its row empty.
+    row_of = {k: k - left[0] for k in left}
+    def row(name, n=0):
+        return row_of[by_name[name][n]]
+    phases = ['U', 'V', 'W']
+    per_phase_vcc = 'VCCH(U)' in by_name
+    # High-side drivers: one box for all three, or one per phase.
+    first_com = min(row_of[k] for k in by_name['COM'])
+    if per_phase_vcc:
+        starts = {ph: row(f'IN(H{ph})') for ph in phases}
+        ends = {'U': starts['V'] - 1, 'V': starts['W'] - 1, 'W': max(row('VS(W)'), first_com)}
+        hv_boxes = [(starts[ph], ends[ph]) for ph in phases]
+        ho = {ph: starts[ph] for ph in phases}
+        vs = {ph: starts[ph] + 1 for ph in phases}
+        lv_start = ends['W'] + 1
+    else:
+        hv_boxes = [(0, first_com)]
+        ho = {ph: 2 * i for i, ph in enumerate(phases)}
+        vs = {ph: 2 * i + 1 for i, ph in enumerate(phases)}
+        lv_start = first_com + 1
+    lv_end = max(row_of.values())
+    first_low = max(lv_start + 1, vs['W'] + 5)
+    low = {ph: first_low + 2 * i for i, ph in enumerate(phases)}
+    out_row = {ph: vs['W'] + 1 + i for i, ph in enumerate(phases)}
+    lv_end = max(lv_end, low['W'] + 1)
+    n_row = {ph: low['W'] + 2 + i for i, ph in enumerate(phases)}
+    bottom_row = max(n_row['W'], max(row_of.values()))
+    has_nc = any(kind == 'no_connect' for (_, kind, _) in functions.values())
+    Y0 = round(((bottom_row + 1) * G) / 2 / G) * G       # rows centred on the origin, on the grid
+    y = lambda r: Y0 - r * G
+
+    L = -38.1
+    names_end = L + 10.16                 # pin names are written inside up to here
+    bx0, bx1 = L + 20.32, L + 33.02       # driver boxes
+    col = {'U': bx1 + 10.16, 'V': bx1 + 20.32, 'W': bx1 + 30.48}
+    R = bx1 + 45.72
+    T, B = y(-3 if has_nc else -2), y(bottom_row + 1)
+    g = []
+    def line(*pts, w=0.254):
+        g.append('      (polyline (pts ' + ' '.join(f'(xy {px:.2f} {py:.2f})' for px, py in pts) + f') (stroke (width {w}) (type default)) (fill (type none)))')
+    def poly(*pts, fill='outline'):
+        g.append('      (polyline (pts ' + ' '.join(f'(xy {px:.2f} {py:.2f})' for px, py in pts) + f') (stroke (width 0.254) (type default)) (fill (type {fill})))')
+    def rect(x0, y0, x1, y1):
+        g.append(f'      (rectangle (start {x0:.2f} {y0:.2f}) (end {x1:.2f} {y1:.2f}) (stroke (width 0.254) (type default)) (fill (type background)))')
+    def dot(px, py):
+        g.append(f'      (circle (center {px:.2f} {py:.2f}) (radius 0.4) (stroke (width 0) (type default)) (fill (type outline)))')
+    STROKES = {
+        'H': [[(0, 0), (0, 6)], [(4, 0), (4, 6)], [(0, 3), (4, 3)]],
+        'V': [[(0, 6), (2, 0), (4, 6)]],
+        'I': [[(2, 0), (2, 6)], [(1, 0), (3, 0)], [(1, 6), (3, 6)]],
+        'C': [[(4, 5), (3, 6), (1, 6), (0, 5), (0, 1), (1, 0), (3, 0), (4, 1)]],
+        'L': [[(0, 6), (0, 0), (4, 0)]],
+        'U': [[(0, 6), (0, 1), (1, 0), (3, 0), (4, 1), (4, 6)]],
+        'W': [[(0, 6), (1, 0), (2, 4), (3, 0), (4, 6)]],
+        ' ': [],
+    }
+    def text(t, cx, cy, size=1.6):
+        k = size / 6
+        x0 = cx - (len(t) * 6 * k - 2 * k) / 2
+        for n, ch in enumerate(t):
+            for stroke in STROKES[ch]:
+                line(*[(x0 + n * 6 * k + px * k, cy - 3 * k + py * k) for px, py in stroke], w=0.2)
+
+    def igbt(c, gy):
+        """Gate at the left at height gy, collector (c, gy + 2.54), emitter (c, gy - 2.54), diode beside."""
+        line((c - 3.05, gy - 1.27), (c - 3.05, gy + 1.27))
+        line((c - 2.4, gy - 1.9), (c - 2.4, gy + 1.9), w=0.508)
+        line((c - 2.4, gy + 0.76), (c, gy + 1.52), (c, gy + 2.54))
+        line((c - 2.4, gy - 0.76), (c, gy - 1.52), (c, gy - 2.54))
+        poly((c - 0.45, gy - 1.0), (c, gy - 1.52), (c - 0.8, gy - 1.62))
+        line((c, gy + 2.03), (c + 2.54, gy + 2.03), (c + 2.54, gy + 0.76))
+        poly((c + 1.78, gy - 0.76), (c + 3.3, gy - 0.76), (c + 2.54, gy + 0.76), (c + 1.78, gy - 0.76))
+        line((c + 1.78, gy + 0.76), (c + 3.3, gy + 0.76))
+        line((c + 2.54, gy - 0.76), (c + 2.54, gy - 2.03), (c, gy - 2.03))
+        dot(c, gy + 2.03)
+        dot(c, gy - 2.03)
+
+    def bootstrap(x, ya, yc):
+        """Bootstrap diode with its resistor from the supply (anode, ya) to VB (cathode, yc), upright."""
+        d = 1 if yc > ya else -1
+        m = (ya + yc) / 2
+        # resistor 0.8 x 1.4 then diode 1.1 high, centred between the two rows
+        line((x, ya), (x, m - d * 1.6))
+        g.append(f'      (rectangle (start {x - 0.4:.2f} {m - d * 1.6:.2f}) (end {x + 0.4:.2f} {m - d * 0.4:.2f}) (stroke (width 0.2) (type default)) (fill (type none)))')
+        line((x, m - d * 0.4), (x, m - d * 0.2))
+        poly((x - 0.6, m - d * 0.2), (x + 0.6, m - d * 0.2), (x, m + d * 0.9), (x - 0.6, m - d * 0.2))
+        line((x - 0.6, m + d * 0.9), (x + 0.6, m + d * 0.9))
+        line((x, m + d * 0.9), (x, yc))
+        dot(x, ya)
+        dot(x, yc)
+
+    # Control pins: a line from the names into their driver.
+    for r in row_of.values():
+        line((names_end, y(r)), (bx0, y(r)))
+    for r0, r1 in hv_boxes:
+        rect(bx0, y(r0) + G / 2, bx1, y(r1) - G / 2)
+        text('HVIC', (bx0 + bx1) / 2, (y(r0) + y(r1)) / 2)
+    rect(bx0, y(lv_start) + G / 2, bx1, y(lv_end) - G / 2)
+    text('LVIC', (bx0 + bx1) / 2, (y(lv_start) + y(lv_end)) / 2)
+    # Bootstrap diodes from the high-side supply to each VB.
+    for i, ph in enumerate(phases):
+        supply = row(f'VCCH({ph})') if per_phase_vcc else row('VCCH')
+        bootstrap(L + 12.7 + (0 if per_phase_vcc else i * 2.54), y(supply), y(row(f'VB({ph})')))
+    # Half bridges.
+    for ph in phases:
+        c = col[ph]
+        igbt(c, y(ho[ph]))
+        igbt(c, y(low[ph]))
+        line((bx1, y(ho[ph])), (c - 3.05, y(ho[ph])))          # HO
+        line((bx1, y(vs[ph])), (c, y(vs[ph])))                  # VS, from the emitter
+        line((bx1, y(low[ph])), (c - 3.05, y(low[ph])))        # LO
+        line((c, y(-1)), (c, y(ho[ph]) + 2.54))                 # collector to the P rail
+        line((c, y(vs[ph])), (c, y(low[ph]) + 2.54))            # output node
+        line((c, y(out_row[ph])), (R - 6.35, y(out_row[ph])))
+        line((c, y(low[ph]) - 2.54), (c, y(n_row[ph])), (R - 6.35, y(n_row[ph])))
+        dot(c, y(vs[ph]))
+        dot(c, y(out_row[ph]))
+        dot(c, y(-1))
+    line((col['U'], y(-1)), (R - 6.35, y(-1)))
+
+    pins = []
+    for k in left:
+        name, kind, _ = functions[k]
+        pins.append((k, name, kind, L - 5.08, y(row_of[k]), 0))
+    def put(name, r):
+        for k in by_name.get(name, []):
+            pins.append((k, name, functions[k][1], R + 5.08, y(r), 180))
+    put('P', -1)
+    for ph in phases:
+        put(ph, out_row[ph])
+        put(f'N({ph})', n_row[ph])
+    for k, (name, kind, side) in functions.items():
+        if kind == 'no_connect':
+            pins.append((k, name, kind, R + 5.08, y(-2), 180))
+
     out = [f'  (symbol {q(part["name"])} (in_bom yes) (on_board yes)']
     props = [('Reference', 'U'), ('Value', part['name']), ('Footprint', pkg), ('Datasheet', part['datasheet']),
              ('Description', part['description']), ('Manufacturer', part['maker']), ('MPN', part['name']),
              ('Voltage', f'{part["volts"]} V'), ('Current', f'{part["amps"]} A')]
-    for i, (key, value) in enumerate(props):
-        hide = ' hide' if i >= 2 else ''
-        y = top + 3.81 if key == 'Reference' else (-top - 3.81 if key == 'Value' else 0)
-        out.append(f'    (property {q(key)} {q(value)} (at 0 {y:.2f} 0) (effects (font (size 1.27 1.27)){hide}))')
+    for n, (key, value) in enumerate(props):
+        hide = ' hide' if n >= 2 else ''
+        py = T + 2.54 if key == 'Reference' else (B - 2.54 if key == 'Value' else 0)
+        out.append(f'    (property {q(key)} {q(value)} (at {L:.2f} {py:.2f} 0) (effects (font (size 1.27 1.27)) (justify left){hide}))')
     out.append(f'    (symbol {q(part["name"] + "_0_1")}')
-    out.append(f'      (rectangle (start {-width/2:.2f} {top + step:.2f}) (end {width/2:.2f} {-top - step:.2f}) (stroke (width 0.254) (type default)) (fill (type background)))')
+    out.append(f'      (rectangle (start {L:.2f} {T:.2f}) (end {R:.2f} {B:.2f}) (stroke (width 0.254) (type default)) (fill (type background)))')
+    out.extend(g)
     out.append('    )')
     out.append(f'    (symbol {q(part["name"] + "_1_1")}')
-    for side, keys in (('L', order(left)), ('R', order(right))):
-        for i, k in enumerate(keys):
-            name, kind, _ = functions[k]
-            y = top - i * step
-            x = -width / 2 - 5.08 if side == 'L' else width / 2 + 5.08
-            angle = 0 if side == 'L' else 180
-            hidden = ' hide' if kind == 'no_connect' else ''
-            out.append(f'      (pin {kind} line (at {x:.2f} {y:.2f} {angle}) (length 5.08){hidden} (name {q(name)} (effects (font (size 1.27 1.27)))) (number {q(k)} (effects (font (size 1.27 1.27)))))')
+    for k, name, kind, px, py, angle in pins:
+        out.append(f'      (pin {kind} line (at {px:.2f} {py:.2f} {angle}) (length 5.08) (name {q(name)} (effects (font (size 1.27 1.27)))) (number {q(k)} (effects (font (size 1.27 1.27)))))')
     out.append('    )')
     out.append('  )')
     return '\n'.join(out)

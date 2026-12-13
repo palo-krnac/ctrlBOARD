@@ -11,7 +11,7 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
   - P633C – 650 V, 15–35 A
   - P641 – 650 V, 20–40 A
   - P642 – 650 V, 50–75 A
-- Každý typ má symbol s funkciami vývodov (vstupy a napájanie vľavo, P/U/V/W/N a bootstrap vpravo), polia výrobca, MPN, napätie, prúd, popis a odkaz na stránku typu, puzdro s plôškami a 3D model výrobcu.
+- Každý typ má symbol nakreslený ako vnútorná schéma v katalógovom liste Fuji: riadiace vývody vľavo v poradí čísel (chýbajúce čísla ako medzery), budiče HVIC (jeden alebo jeden na fázu) a LVIC, bootstrap diódy s rezistorom, šesť IGBT so spätnými diódami ako tri polmosty, vpravo P, U, V, W a N(U/V/W). K tomu polia výrobca, MPN, napätie, prúd, popis, odkaz na stránku typu, puzdro s plôškami a 3D model výrobcu.
 - Plôšky sú na miestach špičiek vývodov odmeraných v STEP modeloch Fuji (odchýlka do 0,36 mm, čo je polovica šírky vývodu).
 - Knižnicu vyrába skript `tools/ipm/ipm_library.py`; ďalší výrobcovia (Mitsubishi, Silan, Invsemi, onsemi) sa doplnia do toho istého skriptu.
 
