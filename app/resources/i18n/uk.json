@@ -1171,5 +1171,7 @@
  "some balls got no via: a via of the rules does not fit between four balls, or they were joined already": "деякі кульки не отримали перехідного отвору: отвір за правилами не вміщується між чотирма кульками, або вони вже з'єднані",
  "some pads got no via: no room beyond the pad, or they were joined already": "деякі контакти не отримали перехідного отвору: немає місця за контактом, або вони вже з'єднані",
  "the pad under the body was left alone": "контакт під корпусом залишено без змін",
- "the part has too few pads to fan out": "у деталі замало контактів для виведення"
+ "the part has too few pads to fan out": "у деталі замало контактів для виведення",
+ "%1 differential pairs as pairs.": "%1 диференційних пар як пари.",
+ "Pair %1 is not routed as a pair: %2": "Пару %1 не протрасовано як пару: %2"
 }

@@ -1171,5 +1171,7 @@
  "some balls got no via: a via of the rules does not fit between four balls, or they were joined already": "niektóre kulki nie dostały przelotki: przelotka z reguł nie mieści się między czterema kulkami albo były już połączone",
  "some pads got no via: no room beyond the pad, or they were joined already": "niektóre pady nie dostały przelotki: brak miejsca za padem albo były już połączone",
  "the pad under the body was left alone": "pad pod obudową pozostał bez zmian",
- "the part has too few pads to fan out": "element ma za mało padów do wyprowadzenia"
+ "the part has too few pads to fan out": "element ma za mało padów do wyprowadzenia",
+ "%1 differential pairs as pairs.": "%1 par różnicowych jako pary.",
+ "Pair %1 is not routed as a pair: %2": "Para %1 nie jest poprowadzona jako para: %2"
 }

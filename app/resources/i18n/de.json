@@ -1171,5 +1171,7 @@
  "some balls got no via: a via of the rules does not fit between four balls, or they were joined already": "manche Balls bekamen kein Via: ein Via der Regeln passt nicht zwischen vier Balls, oder sie waren schon verbunden",
  "some pads got no via: no room beyond the pad, or they were joined already": "manche Pads bekamen kein Via: kein Platz hinter dem Pad, oder sie waren schon verbunden",
  "the pad under the body was left alone": "das Pad unter dem Gehäuse blieb unverändert",
- "the part has too few pads to fan out": "das Bauteil hat zu wenige Pads zum Auffächern"
+ "the part has too few pads to fan out": "das Bauteil hat zu wenige Pads zum Auffächern",
+ "%1 differential pairs as pairs.": "%1 differenzielle Paare als Paare.",
+ "Pair %1 is not routed as a pair: %2": "Paar %1 ist nicht als Paar verlegt: %2"
 }
