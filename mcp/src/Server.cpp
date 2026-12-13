@@ -39,6 +39,7 @@
 #include "ctrlboard/io/Outputs.h"
 #include "ctrlboard/io/Simulation.h"
 #include "ctrlboard/io/EagleImport.h"
+#include "ctrlboard/io/AltiumImport.h"
 #include "ctrlboard/io/Dxf.h"
 #include "ctrlboard/io/Specctra.h"
 #include "ctrlboard/route/Router.h"
@@ -767,6 +768,23 @@ struct Server::Impl {
                     throw ToolError(error.what());
                 }
                 return summary();
+            }});
+
+        add("altium_project_import", {"Bring an Altium Designer project over: a .PrjPcb with its schematic sheets and board, or one "
+                                      ".SchDoc or .PcbDoc. Replaces the current board. Returns what came over and notes on what was left behind.",
+            {{"path", str("Path of the .PrjPcb, .SchDoc or .PcbDoc file")}}, {"path"}, true, [this](const json& args) {
+                io::KicadProjectReport report;
+                try {
+                    board = io::importAltiumProject(text(args, "path"), &report);
+                    sheetPath.clear();
+                } catch (const std::exception& error) {
+                    throw ToolError(error.what());
+                }
+                json result = summary();
+                result["imported"] = {{"sheets", report.sheets}, {"parts", report.symbols}, {"wires", report.wires}, {"net_names", report.labels},
+                                      {"footprints", report.footprints}, {"tracks", report.tracks}, {"vias", report.vias}, {"zones", report.zones}};
+                result["notes"] = report.notes;
+                return result;
             }});
 
         add("eagle_project_import", {"Bring an EAGLE project over (EAGLE 6 and later, Fusion Electronics; XML files): its schematic "

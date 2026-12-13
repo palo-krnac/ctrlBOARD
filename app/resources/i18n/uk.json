@@ -1131,5 +1131,19 @@
  "The frames of the sheets were left out: the frame of ctrlBOARD is used.": "Рамки аркушів пропущено: використовується рамка ctrlBOARD.",
  "Buses came over as drawn lines with their names; check how their nets are named.": "Шини перенесено як намальовані лінії з назвами; перевірте назви їхніх кіл.",
  "The further sheets of EAGLE are sheets inside the first one; their nets meet by global names.": "Інші аркуші EAGLE стали аркушами всередині першого; їхні кола з'єднуються глобальними назвами.",
- "Push Other Tracks Aside": "Відштовхувати інші доріжки"
+ "Push Other Tracks Aside": "Відштовхувати інші доріжки",
+ "Import Altium Project...": "Імпортувати проєкт Altium...",
+ "Import Altium Project": "Імпортувати проєкт Altium",
+ "Altium projects, schematics and boards (*.PrjPcb *.SchDoc *.PcbDoc *.prjpcb *.schdoc *.pcbdoc)": "Проєкти, схеми та плати Altium (*.PrjPcb *.SchDoc *.PcbDoc *.prjpcb *.schdoc *.pcbdoc)",
+ "The board has no outline in the file.": "Плата не має контуру у файлі.",
+ "Pads on layers other than copper (logos drawn of pads) were left out.": "Площадки поза міддю (логотипи, намальовані площадками) пропущено.",
+ "Arcs came over as short straight pieces.": "Дуги прийшли як короткі прямі відрізки.",
+ "Fills, regions, texts and dimensions of the board were left out.": "Заливки, області, тексти та розміри плати пропущено.",
+ "Sheet symbols (hierarchy) were left out: their sheets come as sheets inside the first one.": "Символи аркушів (ієрархію) пропущено: їхні аркуші прийдуть як аркуші в першому.",
+ "Pictures on the sheets were left out (they are not inside the file).": "Зображення на аркушах пропущено (їх немає у файлі).",
+ "Parts without pins (logos, frames) were left out.": "Деталі без виводів (логотипи, рамки) пропущено.",
+ "Ports came over as global net names.": "Порти прийшли як глобальні назви кіл.",
+ "The board of the project was not found.": "Плату проєкту не знайдено.",
+ "A sheet of the project was not found.": "Аркуш проєкту не знайдено.",
+ "Net labels are global: the sheets of the project are joined by them, as in a flat Altium project.": "Назви кіл глобальні: вони з'єднують аркуші проєкту, як у плоскому проєкті Altium."
 }

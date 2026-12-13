@@ -3,6 +3,7 @@
 #include "GerberViewer.h"
 #include "SimulationWindow.h"
 #include "ctrlboard/io/EagleImport.h"
+#include "ctrlboard/io/AltiumImport.h"
 #include "LibraryPacks.h"
 
 #include "ctrlboard/core/Arrange.h"
@@ -575,6 +576,17 @@ void MainWindow::buildActions() {
         const QString path = QFileDialog::getOpenFileName(this, tr("Import EAGLE Project"), QString(), tr("EAGLE schematics and boards (*.sch *.brd)"));
         if (!path.isEmpty()) {
             importKicadProject(path);   // the file's ending says whose project it is
+        }
+    });
+    QMenu* fromAltium = import->addMenu(QStringLiteral("Altium Designer"));
+    add(fromAltium, nullptr, "import", QT_TR_NOOP("Import Altium Project..."), {}, [this] {
+        if (!confirmDiscard()) {
+            return;
+        }
+        const QString path = QFileDialog::getOpenFileName(this, tr("Import Altium Project"), QString(),
+                                                          tr("Altium projects, schematics and boards (*.PrjPcb *.SchDoc *.PcbDoc *.prjpcb *.schdoc *.pcbdoc)"));
+        if (!path.isEmpty()) {
+            importKicadProject(path);
         }
     });
     file->addSeparator();
@@ -2589,10 +2601,13 @@ bool MainWindow::importKicadProject(const QString& path) {
     // An EAGLE schematic or board (.sch, .brd) or a KiCad project.
     const QString ending = QFileInfo(path).suffix().toLower();
     const bool eagle = ending == QStringLiteral("sch") || ending == QStringLiteral("brd");
-    const QString title = eagle ? tr("Import EAGLE Project") : tr("Import KiCad Project");
+    const bool altium = ending == QStringLiteral("prjpcb") || ending == QStringLiteral("schdoc") || ending == QStringLiteral("pcbdoc");
+    const QString title = eagle ? tr("Import EAGLE Project") : altium ? tr("Import Altium Project") : tr("Import KiCad Project");
     QApplication::setOverrideCursor(Qt::WaitCursor);
     try {
-        board = eagle ? io::importEagleProject(path.toStdString(), &report) : io::importKicadProject(path.toStdString(), &report);
+        board = eagle    ? io::importEagleProject(path.toStdString(), &report)
+                : altium ? io::importAltiumProject(path.toStdString(), &report)
+                         : io::importKicadProject(path.toStdString(), &report);
     } catch (const std::exception& error) {
         QApplication::restoreOverrideCursor();
         QMessageBox::warning(this, title, QString::fromUtf8(error.what()));

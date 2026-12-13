@@ -1,0 +1,868 @@
+#include "ctrlboard/io/AltiumImport.h"
+
+#include <algorithm>
+#include <cmath>
+#include <cstdint>
+#include <cstring>
+#include <filesystem>
+#include <fstream>
+#include <functional>
+#include <set>
+#include <sstream>
+#include <stdexcept>
+
+#include "ctrlboard/core/SchEdit.h"
+#include "ctrlboard/core/Zones.h"
+
+namespace ctrlboard::io {
+
+using namespace ctrlboard::core;
+
+namespace {
+
+constexpr double kPi = 3.14159265358979323846;
+
+std::uint32_t u32(const std::string& d, std::size_t at) {
+    if (at + 4 > d.size()) return 0;
+    std::uint32_t v;
+    std::memcpy(&v, d.data() + at, 4);
+    return v;
+}
+std::int32_t i32(const std::string& d, std::size_t at) { return static_cast<std::int32_t>(u32(d, at)); }
+std::uint16_t u16(const std::string& d, std::size_t at) {
+    if (at + 2 > d.size()) return 0;
+    std::uint16_t v;
+    std::memcpy(&v, d.data() + at, 2);
+    return v;
+}
+std::uint8_t u8(const std::string& d, std::size_t at) { return at < d.size() ? static_cast<std::uint8_t>(d[at]) : 0; }
+double f64(const std::string& d, std::size_t at) {
+    if (at + 8 > d.size()) return 0;
+    double v;
+    std::memcpy(&v, d.data() + at, 8);
+    return v;
+}
+
+// Windows-1252 text as UTF-8 (Latin-1 for the letters above 0x9F, which is where they differ little).
+std::string utf8(const std::string& text) {
+    std::string out;
+    for (unsigned char c : text) {
+        if (c < 0x80) {
+            out += static_cast<char>(c);
+        } else {
+            out += static_cast<char>(0xC0 | (c >> 6));
+            out += static_cast<char>(0x80 | (c & 0x3F));
+        }
+    }
+    return out;
+}
+
+// "|KEY=VALUE|KEY=VALUE" as a map; %UTF8%KEY wins over KEY.
+std::map<std::string, std::string> properties(const std::string& record) {
+    std::map<std::string, std::string> out, wide;
+    std::size_t at = 0;
+    while (at < record.size()) {
+        const std::size_t end = std::min(record.find('|', at + 1), record.size());
+        const std::string item = record.substr(at + (record[at] == '|' ? 1 : 0), end - at - (record[at] == '|' ? 1 : 0));
+        const std::size_t equals = item.find('=');
+        if (equals != std::string::npos) {
+            std::string key = item.substr(0, equals);
+            std::transform(key.begin(), key.end(), key.begin(), [](unsigned char c) { return static_cast<char>(std::toupper(c)); });
+            if (key.rfind("%UTF8%", 0) == 0) {
+                wide[key.substr(6)] = item.substr(equals + 1);
+            } else {
+                out[key] = utf8(item.substr(equals + 1));
+            }
+        }
+        at = end;
+    }
+    for (auto& [key, value] : wide) out[key] = value;
+    return out;
+}
+
+std::string get(const std::map<std::string, std::string>& p, const std::string& key, const std::string& otherwise = {}) {
+    const auto found = p.find(key);
+    return found == p.end() ? otherwise : found->second;
+}
+double number(const std::map<std::string, std::string>& p, const std::string& key, double otherwise = 0) {
+    const std::string text = get(p, key);
+    if (text.empty()) return otherwise;
+    char* end = nullptr;
+    const double value = std::strtod(text.c_str(), &end);
+    return end == text.c_str() ? otherwise : value;
+}
+bool yes(const std::map<std::string, std::string>& p, const std::string& key) {
+    const std::string text = get(p, key);
+    return text == "T" || text == "TRUE";
+}
+
+// A length with its unit as Altium writes it: "12.5mil", "0.3mm"; mils when nothing is said.
+Coord length(const std::string& text) {
+    if (text.empty()) return 0;
+    char* end = nullptr;
+    const double value = std::strtod(text.c_str(), &end);
+    const std::string unit = end;
+    if (unit.rfind("mm", 0) == 0) return static_cast<Coord>(std::llround(value * 1e6));
+    return static_cast<Coord>(std::llround(value * 25'400));
+}
+
+// The text records of a stream: [length][|KEY=VALUE...] one after the other.
+std::vector<std::map<std::string, std::string>> textRecords(const std::string& data) {
+    std::vector<std::map<std::string, std::string>> out;
+    for (std::size_t at = 0; at + 4 <= data.size();) {
+        const std::uint32_t n = u32(data, at) & 0xFFFFFF;
+        at += 4;
+        if (at + n > data.size()) break;
+        std::string text = data.substr(at, n);
+        while (!text.empty() && text.back() == '\0') text.pop_back();
+        out.push_back(properties(text));
+        at += n;
+    }
+    return out;
+}
+
+// Altium's own unit: a ten thousandth of a mil, 2.54 nm.
+Coord unit(std::int32_t value) { return static_cast<Coord>(std::llround(value * 2.54)); }
+
+}  // namespace
+
+// ---- OLE compound files ------------------------------------------------------------------------------
+
+std::map<std::string, std::string> readCompoundFile(const std::string& d) {
+    std::map<std::string, std::string> streams;
+    if (d.size() < 512 || d.compare(0, 8, "\xD0\xCF\x11\xE0\xA1\xB1\x1A\xE1") != 0) return streams;
+    const std::size_t sector = std::size_t{1} << u16(d, 0x1E), mini = std::size_t{1} << u16(d, 0x20);
+    const std::uint32_t fatSectors = u32(d, 0x2C), firstDir = u32(d, 0x30), cutoff = u32(d, 0x38), firstMiniFat = u32(d, 0x3C);
+    std::uint32_t difatNext = u32(d, 0x44), difatCount = u32(d, 0x48);
+    constexpr std::uint32_t kEnd = 0xFFFFFFFA;
+    const auto sectorAt = [&](std::uint32_t n) { return (static_cast<std::size_t>(n) + 1) * sector; };
+    std::vector<std::uint32_t> difat;
+    for (int i = 0; i < 109; ++i) difat.push_back(u32(d, 0x4C + 4 * i));
+    for (int guard = 0; difatNext < kEnd && difatCount > 0 && guard < 10000; ++guard, --difatCount) {
+        const std::size_t at = sectorAt(difatNext);
+        for (std::size_t i = 0; i + 1 < sector / 4; ++i) difat.push_back(u32(d, at + 4 * i));
+        difatNext = u32(d, at + sector - 4);
+    }
+    std::vector<std::uint32_t> fat;
+    for (std::uint32_t i = 0; i < fatSectors && i < difat.size(); ++i) {
+        const std::size_t at = sectorAt(difat[i]);
+        for (std::size_t k = 0; k < sector / 4; ++k) fat.push_back(u32(d, at + 4 * k));
+    }
+    const auto chain = [&](std::uint32_t start, std::size_t most) {
+        std::string out;
+        for (std::size_t guard = 0; start < kEnd && start < fat.size() && guard < fat.size() && out.size() < most; ++guard) {
+            const std::size_t at = sectorAt(start);
+            if (at >= d.size()) break;
+            out += d.substr(at, std::min(sector, d.size() - at));
+            start = fat[start];
+        }
+        return out;
+    };
+    const std::string dir = chain(firstDir, std::string::npos);
+    struct Entry {
+        std::string name;
+        int type = 0;
+        std::uint32_t left = 0, right = 0, child = 0, start = 0;
+        std::uint64_t size = 0;
+    };
+    std::vector<Entry> entries;
+    for (std::size_t at = 0; at + 128 <= dir.size(); at += 128) {
+        Entry e;
+        const std::uint16_t nameLength = u16(dir, at + 0x40);
+        for (std::size_t i = 0; i + 2 <= nameLength && i < 64; i += 2) {
+            const std::uint16_t c = u16(dir, at + i);
+            if (c == 0) break;
+            if (c < 0x80) e.name += static_cast<char>(c);
+            else if (c < 0x800) e.name += static_cast<char>(0xC0 | (c >> 6)), e.name += static_cast<char>(0x80 | (c & 0x3F));
+            else e.name += static_cast<char>(0xE0 | (c >> 12)), e.name += static_cast<char>(0x80 | ((c >> 6) & 0x3F)), e.name += static_cast<char>(0x80 | (c & 0x3F));
+        }
+        e.type = u8(dir, at + 0x42);
+        e.left = u32(dir, at + 0x44);
+        e.right = u32(dir, at + 0x48);
+        e.child = u32(dir, at + 0x4C);
+        e.start = u32(dir, at + 0x74);
+        e.size = u32(dir, at + 0x78);
+        entries.push_back(e);
+    }
+    if (entries.empty()) return streams;
+    const std::string ministream = chain(entries[0].start, static_cast<std::size_t>(entries[0].size));
+    const std::string miniFatBytes = firstMiniFat < kEnd ? chain(firstMiniFat, std::string::npos) : std::string();
+    std::vector<std::uint32_t> miniFat;
+    for (std::size_t i = 0; i + 4 <= miniFatBytes.size(); i += 4) miniFat.push_back(u32(miniFatBytes, i));
+    const auto read = [&](const Entry& e) {
+        if (e.size < cutoff) {
+            std::string out;
+            std::uint32_t s = e.start;
+            for (std::size_t guard = 0; s < kEnd && s < miniFat.size() && guard < miniFat.size() && out.size() < e.size; ++guard) {
+                const std::size_t at = static_cast<std::size_t>(s) * mini;
+                if (at >= ministream.size()) break;
+                out += ministream.substr(at, std::min(mini, ministream.size() - at));
+                s = miniFat[s];
+            }
+            return out.substr(0, static_cast<std::size_t>(e.size));
+        }
+        return chain(e.start, static_cast<std::size_t>(e.size)).substr(0, static_cast<std::size_t>(e.size));
+    };
+    std::set<std::uint32_t> visited;
+    const std::function<void(std::uint32_t, const std::string&)> walk = [&](std::uint32_t i, const std::string& prefix) {
+        if (i >= entries.size() || !visited.insert(i).second) return;
+        const Entry& e = entries[i];
+        walk(e.left, prefix);
+        walk(e.right, prefix);
+        if (e.type == 2) streams[prefix + e.name] = read(e);
+        if (e.type == 1) walk(e.child, prefix + e.name + "/");
+    };
+    walk(entries[0].child, "");
+    return streams;
+}
+
+// ---- the board -----------------------------------------------------------------------------------------
+
+namespace {
+
+// Altium's layers: 1 top, 2..31 middle, 32 bottom, 33/34 overlay, 74 all copper layers.
+constexpr int kTop = 1, kBottom = 32, kTopOverlay = 33, kBottomOverlay = 34, kMultiLayer = 74;
+int layerNamed(const std::string& name) {
+    if (name == "TOP") return kTop;
+    if (name == "BOTTOM") return kBottom;
+    if (name.rfind("MID", 0) == 0) return 1 + std::atoi(name.c_str() + 3);
+    if (name == "TOPOVERLAY") return kTopOverlay;
+    if (name == "BOTTOMOVERLAY") return kBottomOverlay;
+    if (name == "MULTILAYER") return kMultiLayer;
+    return 0;
+}
+
+// Binary records: a type byte, then sub-records each with its length before it.
+struct Binary {
+    int type = 0;
+    std::vector<std::string> parts;
+};
+std::vector<Binary> binaryRecords(const std::string& data, int partsEach) {
+    std::vector<Binary> out;
+    for (std::size_t at = 0; at < data.size();) {
+        Binary record;
+        record.type = u8(data, at++);
+        for (int p = 0; p < partsEach && at + 4 <= data.size(); ++p) {
+            const std::uint32_t n = u32(data, at);
+            at += 4;
+            if (at + n > data.size()) return out;
+            record.parts.push_back(data.substr(at, n));
+            at += n;
+        }
+        if (static_cast<int>(record.parts.size()) != partsEach) break;
+        out.push_back(std::move(record));
+    }
+    return out;
+}
+
+std::vector<Point> arcRun(Point centre, Coord radius, double from, double to) {
+    // Degrees counter-clockwise from `from` to `to`, a piece every 10 degrees at most.
+    double sweep = to - from;
+    while (sweep <= 0) sweep += 360;
+    const int steps = std::max(2, static_cast<int>(std::ceil(sweep / 10)));
+    std::vector<Point> points;
+    for (int i = 0; i <= steps; ++i) {
+        const double a = (from + sweep * i / steps) * kPi / 180;
+        points.push_back({centre.x + static_cast<Coord>(std::llround(radius * std::cos(a))), centre.y + static_cast<Coord>(std::llround(radius * std::sin(a)))});
+    }
+    return points;
+}
+
+// The corners of an outline written as KIND0, VX0, VY0 (and for an arc CX, CY, R, SA, EA).
+std::vector<Point> outlineOf(const std::map<std::string, std::string>& p) {
+    std::vector<Point> points;
+    for (int i = 0;; ++i) {
+        const std::string n = std::to_string(i);
+        if (!p.count("VX" + n)) break;
+        const Point v{length(get(p, "VX" + n)), length(get(p, "VY" + n))};
+        if (get(p, "KIND" + n) == "1") {
+            const Point c{length(get(p, "CX" + n)), length(get(p, "CY" + n))};
+            const Coord r = length(get(p, "R" + n));
+            std::vector<Point> run = arcRun(c, r, number(p, "SA" + n), number(p, "EA" + n));
+            // The arc runs from the vertex: its nearer end first.
+            const auto near = [&](Point q) { return std::hypot(static_cast<double>(q.x - v.x), static_cast<double>(q.y - v.y)); };
+            if (near(run.back()) < near(run.front())) std::reverse(run.begin(), run.end());
+            points.insert(points.end(), run.begin(), run.end());
+        } else {
+            points.push_back(v);
+        }
+    }
+    // Without repeated corners.
+    std::vector<Point> clean;
+    for (Point q : points) {
+        if (clean.empty() || std::abs(clean.back().x - q.x) > 1000 || std::abs(clean.back().y - q.y) > 1000) clean.push_back(q);
+    }
+    while (clean.size() > 2 && std::abs(clean.front().x - clean.back().x) <= 1000 && std::abs(clean.front().y - clean.back().y) <= 1000) clean.pop_back();
+    return clean;
+}
+
+}  // namespace
+
+void importAltiumBoard(const std::string& bytes, Board& board, KicadProjectReport* report) {
+    const std::map<std::string, std::string> streams = readCompoundFile(bytes);
+    if (!streams.count("Board6/Data")) throw std::runtime_error("This is no Altium board (.PcbDoc)");
+    std::set<std::string> said;
+    const auto note = [&](const std::string& words) {
+        if (report && said.insert(words).second) report->notes.push_back(words);
+    };
+    const auto stream = [&](const std::string& name) {
+        const auto found = streams.find(name);
+        return found == streams.end() ? std::string() : found->second;
+    };
+
+    // The outline.
+    const auto boardRecords = textRecords(stream("Board6/Data"));
+    if (!boardRecords.empty()) board.outline = outlineOf(boardRecords.front());
+    if (board.outline.size() < 3) {
+        board.outline.clear();
+        note("The board has no outline in the file.");
+    }
+
+    // Nets, in their order: tracks and pads name them by that index.
+    board.nets.resize(1);
+    std::vector<int> netOf;
+    for (const auto& net : textRecords(stream("Nets6/Data"))) netOf.push_back(board.addNet(get(net, "NAME")));
+    const auto net = [&](std::uint16_t index) { return index < netOf.size() ? netOf[index] : 0; };
+
+    // The copper layers used, in their order from the top.
+    std::set<int> used = {kTop, kBottom};
+    const auto pads = binaryRecords(stream("Pads6/Data"), 6);
+    const auto tracks = binaryRecords(stream("Tracks6/Data"), 1);
+    const auto arcs = binaryRecords(stream("Arcs6/Data"), 1);
+    const auto vias = binaryRecords(stream("Vias6/Data"), 1);
+    for (const auto* list : {&tracks, &arcs}) {
+        for (const Binary& r : *list) {
+            const int layer = u8(r.parts[0], 0);
+            if (layer >= kTop && layer <= kBottom) used.insert(layer);
+        }
+    }
+    const std::vector<int> copper(used.begin(), used.end());
+    board.copperLayers = static_cast<int>(copper.size());
+    const auto copperIndex = [&](int layer) {
+        const auto found = std::find(copper.begin(), copper.end(), layer);
+        return found == copper.end() ? -1 : static_cast<int>(found - copper.begin());
+    };
+
+    // Components as footprints, in their order.
+    std::vector<int> footprintOf;
+    for (const auto& c : textRecords(stream("Components6/Data"))) {
+        Footprint part;
+        part.reference = get(c, "SOURCEDESIGNATOR");
+        part.name = get(c, "PATTERN");
+        part.position = {length(get(c, "X")), length(get(c, "Y"))};
+        part.rotation = std::fmod(number(c, "ROTATION") + 360, 360);
+        part.side = get(c, "LAYER") == "BOTTOM" ? Side::Back : Side::Front;
+        part.locked = yes(c, "LOCKED");
+        const std::string comment = get(c, "COMMENT");
+        if (!comment.empty() && comment != "*") part.value = comment;
+        footprintOf.push_back(static_cast<int>(board.footprints.size()));
+        board.footprints.push_back(part);
+    }
+    // A place on the board in the footprint's own coordinates.
+    const auto local = [&](const Footprint& part, Point at) {
+        const double angle = -part.rotation * kPi / 180;
+        const double dx = static_cast<double>(at.x - part.position.x), dy = static_cast<double>(at.y - part.position.y);
+        double x = dx * std::cos(angle) - dy * std::sin(angle);
+        const double y = dx * std::sin(angle) + dy * std::cos(angle);
+        if (part.side == Side::Back) x = -x;
+        return Point{static_cast<Coord>(std::llround(x)), static_cast<Coord>(std::llround(y))};
+    };
+    const auto componentOf = [&](std::uint16_t index) -> Footprint* {
+        return index < footprintOf.size() ? &board.footprints[static_cast<std::size_t>(footprintOf[index])] : nullptr;
+    };
+
+    // Pads: the main data is in the fifth part of each record.
+    int freePads = 0;
+    for (const Binary& r : pads) {
+        const std::string& name = r.parts[0];
+        const std::string& d = r.parts[4];
+        if (d.size() < 70) continue;
+        Pad pad;
+        pad.name = utf8(name.empty() ? std::string() : name.substr(1, static_cast<std::size_t>(u8(name, 0))));
+        const int layer = u8(d, 0);
+        if (!(layer >= kTop && layer <= kBottom) && layer != kMultiLayer) {
+            note("Pads on layers other than copper (logos drawn of pads) were left out.");
+            continue;
+        }
+        pad.net = net(u16(d, 3));
+        const std::uint16_t component = u16(d, 7);
+        const Point at{unit(i32(d, 13)), unit(i32(d, 17))};
+        const Coord width = unit(i32(d, 21)), height = unit(i32(d, 25));
+        const Coord hole = unit(i32(d, 45));
+        const int shape = u8(d, 49);
+        const double direction = f64(d, 52);
+        const bool plated = u8(d, 60) != 0;
+        pad.width = width;
+        pad.height = height;
+        pad.drill = hole;
+        pad.type = hole > 0 ? (plated ? PadType::ThroughHole : PadType::Mechanical) : PadType::Smd;
+        if (shape == 1) {
+            pad.shape = width == height ? PadShape::Circle : PadShape::Oval;
+        } else if (shape == 3) {
+            pad.shape = PadShape::Polygon;
+            const double cut = std::min(width, height) * 0.25;
+            const double w = width / 2.0, h = height / 2.0;
+            for (const auto& [x, y] : std::vector<std::pair<double, double>>{{w - cut, h}, {-w + cut, h}, {-w, h - cut}, {-w, -h + cut}, {-w + cut, -h}, {w - cut, -h}, {w, -h + cut}, {w, h - cut}}) {
+                pad.outline.push_back({static_cast<Coord>(std::llround(x)), static_cast<Coord>(std::llround(y))});
+            }
+        } else {
+            pad.shape = PadShape::Rect;
+        }
+        if (pad.type == PadType::Mechanical) pad.shape = PadShape::Circle, pad.width = pad.height = hole;
+        Footprint* part = componentOf(component);
+        if (!part) {
+            // A pad of no component: one of its own, as KiCad does.
+            Footprint alone;
+            alone.reference = "PAD" + std::to_string(++freePads);
+            alone.name = "Pad";
+            alone.position = at;
+            pad.rotation = direction;
+            board.footprints.push_back(alone);
+            part = &board.footprints.back();
+            if (layer == kBottom) part->side = Side::Back;
+            pad.offset = {};
+            part->pads.push_back(pad);
+            continue;
+        }
+        pad.offset = local(*part, at);
+        pad.rotation = part->side == Side::Back ? std::fmod(part->rotation - direction + 720, 360) : std::fmod(direction - part->rotation + 720, 360);
+        // A surface-mount pad on the other side than its component.
+        pad.opposite = pad.type == PadType::Smd && ((layer == kBottom) != (part->side == Side::Back));
+        part->pads.push_back(pad);
+    }
+
+    // Tracks and arcs: copper with a net, lines of the overlay of a component, of the board.
+    const auto layTrack = [&](int layer, int netIndex, Point a, Point b, Coord width, std::uint16_t component) {
+        if (layer >= kTop && layer <= kBottom) {
+            if (!(a == b)) board.tracks.push_back({netIndex, copperIndex(layer), a, b, width});
+            return;
+        }
+        if (layer != kTopOverlay && layer != kBottomOverlay) return;
+        FootprintGraphic line;
+        line.kind = FootprintGraphic::Kind::Line;
+        line.layer = DrawLayer::Silkscreen;
+        line.width = width;
+        if (Footprint* part = componentOf(component)) {
+            line.a = local(*part, a);
+            line.b = local(*part, b);
+            line.back = (layer == kBottomOverlay) != (part->side == Side::Back);
+            part->graphics.push_back(line);
+        } else {
+            line.a = a;
+            line.b = b;
+            line.back = layer == kBottomOverlay;
+            board.drawings.push_back(line);
+        }
+    };
+    for (const Binary& r : tracks) {
+        const std::string& d = r.parts[0];
+        if (d.size() < 33) continue;
+        layTrack(u8(d, 0), net(u16(d, 3)), {unit(i32(d, 13)), unit(i32(d, 17))}, {unit(i32(d, 21)), unit(i32(d, 25))}, unit(i32(d, 29)), u16(d, 7));
+    }
+    int arcCount = 0;
+    for (const Binary& r : arcs) {
+        const std::string& d = r.parts[0];
+        if (d.size() < 41) continue;
+        const std::vector<Point> run = arcRun({unit(i32(d, 13)), unit(i32(d, 17))}, unit(i32(d, 21)), f64(d, 25), f64(d, 33));
+        const Coord width = unit(i32(d, 41));
+        for (std::size_t i = 1; i < run.size(); ++i) layTrack(u8(d, 0), net(u16(d, 3)), run[i - 1], run[i], width, u16(d, 7));
+        ++arcCount;
+    }
+    if (arcCount) note("Arcs came over as short straight pieces.");
+    for (const Binary& r : vias) {
+        const std::string& d = r.parts[0];
+        if (d.size() < 31) continue;
+        Via via;
+        via.net = net(u16(d, 3));
+        via.position = {unit(i32(d, 13)), unit(i32(d, 17))};
+        via.diameter = unit(i32(d, 21));
+        via.drill = unit(i32(d, 25));
+        const int from = copperIndex(u8(d, 29)), to = copperIndex(u8(d, 30));
+        if (from >= 0 && to >= 0 && !(std::min(from, to) == 0 && std::max(from, to) == board.copperLayers - 1)) {
+            via.from = std::min(from, to);
+            via.to = std::max(from, to);
+        }
+        board.vias.push_back(via);
+    }
+
+    // Polygons: copper poured on a layer for a net.
+    for (const auto& p : textRecords(stream("Polygons6/Data"))) {
+        const int layer = copperIndex(layerNamed(get(p, "LAYER")));
+        if (layer < 0 || get(p, "POLYGONTYPE", "Polygon") != "Polygon") continue;
+        Zone zone;
+        zone.layer = layer;
+        const std::string netText = get(p, "NET");
+        zone.net = netText.empty() ? 0 : net(static_cast<std::uint16_t>(std::atoi(netText.c_str())));
+        zone.outline = outlineOf(p);
+        if (zone.outline.size() < 3) continue;
+        zone.minWidth = std::max<Coord>(length(get(p, "TRACKWIDTH", "10mil")), fromMm(0.1));
+        zone.keepIslands = !yes(p, "REMOVEDEAD");
+        zone.padConnection = Zone::PadConnection::Thermal;
+        board.zones.push_back(zone);
+    }
+    for (const char* skipped : {"Fills6/Data", "Regions6/Data", "ShapeBasedRegions6/Data", "Texts6/Data", "Dimensions6/Data"}) {
+        if (!stream(skipped).empty()) {
+            note("Fills, regions, texts and dimensions of the board were left out.");
+            break;
+        }
+    }
+
+    // Everything moved so that the lower left corner of the board is the origin.
+    if (!board.outline.empty()) {
+        Coord minX = board.outline.front().x, minY = board.outline.front().y;
+        for (Point p : board.outline) minX = std::min(minX, p.x), minY = std::min(minY, p.y);
+        const auto shift = [&](Point& p) { p = {p.x - minX, p.y - minY}; };
+        for (Point& p : board.outline) shift(p);
+        for (Footprint& part : board.footprints) shift(part.position);
+        for (Track& track : board.tracks) shift(track.a), shift(track.b);
+        for (Via& via : board.vias) shift(via.position);
+        for (Zone& zone : board.zones) for (Point& p : zone.outline) shift(p);
+        for (FootprintGraphic& g : board.drawings) shift(g.a), shift(g.b);
+    }
+    // Every footprint writes its reference on the silkscreen, over its middle.
+    for (Footprint& part : board.footprints) {
+        FootprintGraphic name;
+        name.kind = FootprintGraphic::Kind::Text;
+        name.layer = DrawLayer::Fabrication;
+        name.text = "${REFERENCE}";
+        name.size = fromMm(0.8);
+        name.width = fromMm(0.12);
+        part.graphics.push_back(name);
+    }
+    if (report) {
+        report->footprints += static_cast<int>(board.footprints.size());
+        report->tracks += static_cast<int>(board.tracks.size());
+        report->vias += static_cast<int>(board.vias.size());
+        report->zones += static_cast<int>(board.zones.size());
+    }
+    fillZones(board);
+}
+
+// ---- the schematic ------------------------------------------------------------------------------------
+
+namespace {
+
+// A place on the sheet: in tens of mils, with a fraction in hundred thousandths of that.
+Point sheetPoint(const std::map<std::string, std::string>& p, const std::string& x = "LOCATION.X", const std::string& y = "LOCATION.Y") {
+    const double fx = number(p, x) + number(p, x + "_FRAC") / 100000, fy = number(p, y) + number(p, y + "_FRAC") / 100000;
+    return {static_cast<Coord>(std::llround(fx * 254'000)), static_cast<Coord>(std::llround(fy * 254'000))};
+}
+// The grid of the schematic is 1.27 mm; Altium draws on 100 mil (2.54 mm): its places fall on it.
+Point onGrid(Point p) { return {(p.x + (p.x >= 0 ? kSchematicGrid / 2 : -kSchematicGrid / 2)) / kSchematicGrid * kSchematicGrid, (p.y + (p.y >= 0 ? kSchematicGrid / 2 : -kSchematicGrid / 2)) / kSchematicGrid * kSchematicGrid}; }
+
+}  // namespace
+
+Schematic importAltiumSchematic(const std::string& bytes, KicadProjectReport* report) {
+    const std::map<std::string, std::string> streams = readCompoundFile(bytes);
+    const auto header = streams.find("FileHeader");
+    if (header == streams.end()) throw std::runtime_error("This is no Altium schematic (.SchDoc)");
+    std::set<std::string> said;
+    const auto note = [&](const std::string& words) {
+        if (report && said.insert(words).second) report->notes.push_back(words);
+    };
+    std::vector<std::map<std::string, std::string>> records = textRecords(header->second);
+    if (!records.empty() && records.front().count("HEADER")) records.erase(records.begin());   // owner indices count from after it
+
+    Schematic sheet;
+    // Components: each record of type 1 is one placed part (one unit of a part of several).
+    struct Part {
+        std::size_t index;
+        SchSymbol symbol;
+        int partId = 1;
+        std::string designator, comment, footprint;
+    };
+    std::map<std::size_t, Part> parts;
+    for (std::size_t i = 0; i < records.size(); ++i) {
+        const auto& r = records[i];
+        if (get(r, "RECORD") != "1") continue;
+        Part part;
+        part.index = i;
+        part.partId = static_cast<int>(number(r, "CURRENTPARTID", 1));
+        part.symbol.symbol.name = get(r, "LIBREFERENCE", get(r, "DESIGNITEMID", "PART"));
+        part.symbol.symbol.units = std::max(1, static_cast<int>(number(r, "PARTCOUNT", 2)) - 1);
+        part.symbol.position = onGrid(sheetPoint(r));
+        part.symbol.unit = std::max(1, part.partId);
+        parts[i] = part;
+    }
+    // Implementation lists (44) belong to a part; their models (45) name the footprint.
+    std::map<std::size_t, std::size_t> listOwner;
+    for (std::size_t i = 0; i < records.size(); ++i) {
+        if (get(records[i], "RECORD") == "44") listOwner[i] = static_cast<std::size_t>(number(records[i], "OWNERINDEX", -1));
+    }
+    const auto ownerPart = [&](const std::map<std::string, std::string>& r) -> Part* {
+        const double owner = number(r, "OWNERINDEX", -1);
+        if (owner < 0) return nullptr;
+        const auto found = parts.find(static_cast<std::size_t>(owner));
+        return found == parts.end() ? nullptr : &found->second;
+    };
+    // What a part draws: only the records of its own part (or of all parts) and of the first display mode.
+    const auto ownDrawing = [&](const std::map<std::string, std::string>& r, const Part& part) {
+        const int partId = static_cast<int>(number(r, "OWNERPARTID", -1));
+        return (partId <= 0 || partId == part.partId) && number(r, "OWNERPARTDISPLAYMODE", 0) == 0;
+    };
+    int sheetPorts = 0;
+    for (std::size_t i = 0; i < records.size(); ++i) {
+        const auto& r = records[i];
+        const std::string kind = get(r, "RECORD");
+        Part* part = ownerPart(r);
+        const auto rel = [&](Point p) { return part ? Point{p.x - part->symbol.position.x, p.y - part->symbol.position.y} : p; };
+        if (kind == "2" && part) {
+            if (!ownDrawing(r, *part)) continue;
+            // The pin runs from its place by its length: the far end is where wires join.
+            const int bits = static_cast<int>(number(r, "PINCONGLOMERATE"));
+            const int way = bits & 3;
+            const Coord pinLength = static_cast<Coord>(std::llround((number(r, "PINLENGTH") + number(r, "PINLENGTH_FRAC") / 100000) * 254'000));
+            const Point root = sheetPoint(r);
+            const Point end{root.x + (way == 0 ? pinLength : way == 2 ? -pinLength : 0), root.y + (way == 1 ? pinLength : way == 3 ? -pinLength : 0)};
+            SymbolPin pin;
+            pin.number = get(r, "DESIGNATOR");
+            pin.name = get(r, "NAME");
+            pin.at = rel(onGrid(end));
+            pin.angle = way == 0 ? 180 : way == 1 ? 270 : way == 2 ? 0 : 90;
+            pin.length = pinLength;
+            pin.hidden = (bits & 0x04) != 0;
+            const int electrical = static_cast<int>(number(r, "ELECTRICAL"));
+            static const PinType types[] = {PinType::Input, PinType::Bidirectional, PinType::Output, PinType::OpenCollector, PinType::Passive,
+                                            PinType::TriState, PinType::OpenCollector, PinType::PowerIn};
+            pin.type = electrical >= 0 && electrical < 8 ? types[electrical] : PinType::Unspecified;
+            part->symbol.symbol.pins.push_back(pin);
+        } else if ((kind == "13" || kind == "6" || kind == "7" || kind == "14" || kind == "10" || kind == "12" || kind == "8") && part) {
+            if (!ownDrawing(r, *part)) continue;
+            SymbolGraphic g;
+            if (kind == "13") {
+                g.kind = SymbolGraphic::Kind::Line;
+                g.a = rel(sheetPoint(r));
+                g.b = rel(sheetPoint(r, "CORNER.X", "CORNER.Y"));
+            } else if (kind == "14" || kind == "10") {
+                g.kind = SymbolGraphic::Kind::Rect;
+                g.a = rel(sheetPoint(r));
+                g.b = rel(sheetPoint(r, "CORNER.X", "CORNER.Y"));
+                g.filled = false;
+            } else if (kind == "6" || kind == "7") {
+                const int count = static_cast<int>(number(r, "LOCATIONCOUNT"));
+                std::vector<Point> points;
+                for (int k = 1; k <= count; ++k) points.push_back(rel(sheetPoint(r, "X" + std::to_string(k), "Y" + std::to_string(k))));
+                if (points.size() < 2) continue;
+                if (kind == "7" && points.size() >= 3) {
+                    g.kind = SymbolGraphic::Kind::Polygon;
+                    g.points = points;
+                    g.filled = yes(r, "ISSOLID");
+                } else {
+                    for (std::size_t k = 1; k < points.size(); ++k) part->symbol.symbol.graphics.push_back({SymbolGraphic::Kind::Line, points[k - 1], points[k]});
+                    continue;
+                }
+            } else if (kind == "8") {
+                g.kind = SymbolGraphic::Kind::Circle;
+                g.a = rel(sheetPoint(r));
+                g.radius = static_cast<Coord>(std::llround(number(r, "RADIUS") * 254'000));
+                g.filled = yes(r, "ISSOLID");
+            } else {
+                // An arc around its middle from the start angle to the end angle, counter-clockwise.
+                const Point c = rel(sheetPoint(r));
+                const Coord radius = static_cast<Coord>(std::llround((number(r, "RADIUS") + number(r, "RADIUS_FRAC") / 100000) * 254'000));
+                const double from = number(r, "STARTANGLE"), to = number(r, "ENDANGLE", 360);
+                if (std::abs(to - from) >= 359.9 || std::abs(to - from) < 0.01) {
+                    g.kind = SymbolGraphic::Kind::Circle;
+                    g.a = c;
+                    g.radius = radius;
+                } else {
+                    const std::vector<Point> run = arcRun(c, radius, from, to);
+                    for (std::size_t k = 1; k < run.size(); ++k) part->symbol.symbol.graphics.push_back({SymbolGraphic::Kind::Line, run[k - 1], run[k]});
+                    continue;
+                }
+            }
+            part->symbol.symbol.graphics.push_back(g);
+        } else if (kind == "34" && part) {
+            part->designator = get(r, "TEXT");
+        } else if (kind == "41" && part) {
+            const std::string name = get(r, "NAME");
+            const std::string text = get(r, "TEXT");
+            std::string lower = name;
+            std::transform(lower.begin(), lower.end(), lower.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+            if (lower == "comment") part->comment = text;
+            else if (lower == "value" && part->comment.empty()) part->comment = text;
+            else if (!text.empty() && text != "*" && lower != "designator") part->symbol.fields[lower == "manufacturer part number" || lower == "mpn" || lower == "part number" ? "mpn" : lower] = text;
+        } else if (kind == "45") {
+            const double owner = number(r, "OWNERINDEX", -1);
+            const auto list = listOwner.find(static_cast<std::size_t>(owner));
+            if (list != listOwner.end() && get(r, "MODELTYPE") == "PCBLIB") {
+                const auto found = parts.find(list->second);
+                if (found != parts.end() && (found->second.footprint.empty() || yes(r, "ISCURRENT"))) found->second.footprint = get(r, "MODELNAME");
+            }
+        } else if (kind == "27") {
+            const int count = static_cast<int>(number(r, "LOCATIONCOUNT"));
+            std::vector<Point> points;
+            for (int k = 1; k <= count; ++k) points.push_back(onGrid(sheetPoint(r, "X" + std::to_string(k), "Y" + std::to_string(k))));
+            for (std::size_t k = 1; k < points.size(); ++k) {
+                if (!(points[k - 1] == points[k])) sheet.wires.push_back({points[k - 1], points[k]});
+            }
+        } else if (kind == "26") {
+            const int count = static_cast<int>(number(r, "LOCATIONCOUNT"));
+            std::vector<Point> points;
+            for (int k = 1; k <= count; ++k) points.push_back(onGrid(sheetPoint(r, "X" + std::to_string(k), "Y" + std::to_string(k))));
+            for (std::size_t k = 1; k < points.size(); ++k) sheet.wires.push_back({points[k - 1], points[k], true});
+        } else if (kind == "25") {
+            sheet.labels.push_back({get(r, "TEXT"), onGrid(sheetPoint(r))});
+        } else if (kind == "18") {
+            // A port: a name that leaves the sheet. Its wire meets it at one of its ends.
+            SchLabel port{get(r, "NAME"), onGrid(sheetPoint(r)), true};
+            const int io = static_cast<int>(number(r, "IOTYPE"));
+            port.shape = io == 1 ? LabelShape::Output : io == 2 ? LabelShape::Input : io == 3 ? LabelShape::Bidirectional : LabelShape::Passive;
+            const Coord width = static_cast<Coord>(std::llround(number(r, "WIDTH") * 254'000));
+            const int style = static_cast<int>(number(r, "STYLE"));
+            const bool upright = style >= 4;   // top, bottom, top-bottom
+            // The end that a wire touches.
+            const Point other{port.at.x + (upright ? 0 : width), port.at.y + (upright ? width : 0)};
+            bool farEnd = false;
+            for (const auto& w : records) {
+                if (get(w, "RECORD") != "27") continue;
+                for (int k = 1; k <= static_cast<int>(number(w, "LOCATIONCOUNT")); ++k) {
+                    if (onGrid(sheetPoint(w, "X" + std::to_string(k), "Y" + std::to_string(k))) == other) farEnd = true;
+                }
+            }
+            if (farEnd) port.at = other;
+            sheet.labels.push_back(port);
+            ++sheetPorts;
+        } else if (kind == "17") {
+            // A power port: a power symbol of its net.
+            const std::string text = get(r, "TEXT");
+            const int style = static_cast<int>(number(r, "STYLE"));
+            std::string upper = text;
+            std::transform(upper.begin(), upper.end(), upper.begin(), [](unsigned char c) { return static_cast<char>(std::toupper(c)); });
+            const bool ground = style == 4 || style == 5 || style == 6 || upper.find("GND") != std::string::npos;
+            const SymbolDef def = builtinSymbols().at(ground ? "GND" : "PWR");
+            SchSymbol power = makeSchSymbol(sheet, def);
+            power.value = text;
+            power.reference = "#PWR" + std::to_string(i);
+            power.position = onGrid(sheetPoint(r));
+            // ORIENTATION: the way the symbol points from its place (0 right, 1 up, 2 left, 3 down).
+            const int way = static_cast<int>(number(r, "ORIENTATION"));
+            const int pointsTo = way * 90;
+            power.rotation = ((pointsTo - (ground ? 270 : 90)) % 360 + 360) % 360;
+            sheet.symbols.push_back(power);
+        } else if (kind == "29") {
+            // A junction: wires that end on a wire join there anyway.
+        } else if (kind == "4" && number(r, "OWNERINDEX", -1) < 0) {
+            SchText text;
+            text.text = get(r, "TEXT");
+            text.at = sheetPoint(r);
+            text.rotation = static_cast<int>(number(r, "ORIENTATION")) % 2 == 1 ? 90 : 0;
+            if (!text.text.empty()) sheet.texts.push_back(text);
+        } else if (kind == "15") {
+            note("Sheet symbols (hierarchy) were left out: their sheets come as sheets inside the first one.");
+        } else if (kind == "30") {
+            note("Pictures on the sheets were left out (they are not inside the file).");
+        }
+    }
+    // The parts, with their symbols: the pin numbers made unique, the prefix from the designator.
+    for (auto& [index, part] : parts) {
+        SchSymbol& placed = part.symbol;
+        SymbolDef& def = placed.symbol;
+        if (def.pins.empty()) {
+            note("Parts without pins (logos, frames) were left out.");
+            continue;
+        }
+        placed.reference = part.designator;
+        std::string prefix;
+        for (char c : part.designator) {
+            if (std::isalpha(static_cast<unsigned char>(c))) prefix += c; else break;
+        }
+        def.prefix = prefix.empty() ? "U" : prefix;
+        placed.value = part.comment == "*" || part.comment.empty() ? def.name : part.comment;
+        if (!placed.value.empty() && placed.value.front() == '=') placed.value = def.name;
+        placed.footprint = part.footprint;
+        def.footprint = part.footprint;
+        // A part of several units (Altium shows them as U1A, U1B): one reference, each placed unit with its own pins.
+        const int units = std::max(1, static_cast<int>(number(records[index], "PARTCOUNT", 2)) - 1);
+        def.units = units;
+        placed.unit = units > 1 ? std::clamp(part.partId, 1, units) : 1;
+        for (SymbolPin& pin : def.pins) pin.unit = units > 1 ? placed.unit : 0;
+        for (SymbolGraphic& g : def.graphics) g.unit = units > 1 ? placed.unit : 0;
+        sheet.symbols.push_back(placed);
+    }
+    if (sheetPorts) note("Ports came over as global net names.");
+    if (report) {
+        report->sheets += 1;
+        report->symbols += static_cast<int>(sheet.symbols.size());
+        report->wires += static_cast<int>(sheet.wires.size());
+        report->labels += static_cast<int>(sheet.labels.size());
+    }
+    return sheet;
+}
+
+namespace {
+
+std::string readFile(const std::filesystem::path& path) {
+    std::ifstream file(path, std::ios::binary);
+    if (!file) throw std::runtime_error("The file " + path.string() + " cannot be read");
+    return {std::istreambuf_iterator<char>(file), {}};
+}
+
+}  // namespace
+
+Board importAltiumProject(const std::string& path, KicadProjectReport* report) {
+    namespace fs = std::filesystem;
+    const fs::path given(path);
+    std::string ending = given.extension().string();
+    std::transform(ending.begin(), ending.end(), ending.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    std::vector<fs::path> sheets;
+    fs::path pcb;
+    if (ending == ".prjpcb") {
+        // [DocumentN] DocumentPath=power.SchDoc
+        std::istringstream lines(readFile(given));
+        for (std::string line; std::getline(lines, line);) {
+            if (!line.empty() && line.back() == '\r') line.pop_back();
+            if (line.rfind("DocumentPath=", 0) != 0) continue;
+            std::string file = line.substr(13);
+            std::replace(file.begin(), file.end(), '\\', '/');
+            const fs::path document = given.parent_path() / file;
+            std::string kind = document.extension().string();
+            std::transform(kind.begin(), kind.end(), kind.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+            if (kind == ".schdoc") sheets.push_back(document);
+            if (kind == ".pcbdoc" && pcb.empty()) pcb = document;
+        }
+    } else if (ending == ".schdoc") {
+        sheets.push_back(given);
+    } else if (ending == ".pcbdoc") {
+        pcb = given;
+    } else {
+        throw std::runtime_error("Not an Altium project, schematic or board: " + path);
+    }
+    Board board;
+    board.name = given.stem().string();
+    if (!pcb.empty()) {
+        if (fs::exists(pcb)) importAltiumBoard(readFile(pcb), board, report);
+        else if (report) report->notes.push_back("The board of the project was not found.");
+    }
+    bool first = true;
+    for (const fs::path& sheetPath : sheets) {
+        if (!fs::exists(sheetPath)) {
+            if (report) report->notes.push_back("A sheet of the project was not found.");
+            continue;
+        }
+        Schematic read = importAltiumSchematic(readFile(sheetPath), report);
+        if (first) {
+            board.schematic = std::move(read);
+            board.schematic.sheet.title = sheetPath.stem().string();
+            first = false;
+            continue;
+        }
+        // A further sheet: a box on the first; its net labels are known by name on every sheet.
+        for (SchLabel& label : read.labels) label.global = true;
+        SchSheetBox box;
+        box.name = sheetPath.stem().string();
+        const std::size_t count = board.schematic.boxes.size();
+        box.position = {fromMm(-60.96), fromMm(-20.32) - static_cast<Coord>(count) * fromMm(17.78)};
+        board.schematic.addSheet(box);
+        board.schematic.children.back() = std::move(read);
+    }
+    if (sheets.size() > 1) {
+        // Net labels of the first sheet too: Altium's flat projects join them by name over all sheets.
+        for (SchLabel& label : board.schematic.labels) label.global = true;
+        if (report) report->notes.push_back("Net labels are global: the sheets of the project are joined by them, as in a flat Altium project.");
+    }
+    if (first && pcb.empty()) throw std::runtime_error("The project names no schematic or board that could be read");
+    return board;
+}
+
+}  // namespace ctrlboard::io
