@@ -13,9 +13,38 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 - Hodnoty súčiastok v schéme sú napísané rovnakým písmom ako ich označenie (rovnako veľké a tučné).
 - Nové príklady: servoménič STMBL 4.0 (KiCad 5) a 5.0 (fork jstjst) v `examples/stmbl`, regulátory motorov OpenESC-20x20, OpenESC-30x30, VESC 4.12 a riadiace jednotky OpenFC-Lite, HADES v `examples/drony` – schéma aj doska, s licenciami pôvodných projektov.
 
+### Knižnica EPC – tranzistory eGaN a ePower Stage (K-08)
+
+- Značka môže mať vo vnútri nápisy (nový druh kresby „Text“: v knižnici `{"text", "at", "size"}`, na hárku vždy vzpriamený, v SVG/PDF aj v editore knižníc). Editor knižníc už pri skrytých vývodoch nepíše ich čísla a mená (len slabá čiara; ukáže ich po vybratí) – skryté vývody poukladané na viditeľnom (ďalšie zeme, tepelná plôška) sa neprepisovali cez jeho číslo.
+- Značky budičov GaN (LMG1210, NCP51810, STDRIVEG600, uP1966E, EPC33110) sú nakreslené podľa blokových schém výrobcov: vývody tam, kde ich má katalógový list, a vo vnútri bloky (vstupy so Schmittovým klopným obvodom, logika, posun úrovne, budiče, výstupné tranzistory, regulátory, UVLO); mená vývodov stoja nad ich čiarami mimo tela. Kresby sú v `tools/epc/block_diagrams.py`.
+- Nová knižnica `ctrlLIBRARY/fab_GaN_DRV`: budiče polmostov pre tranzistory GaN – TI LMG1210 (WQFN-19 RVR s dvoma tepelnými plôškami, pasta 83 %), onsemi NCP51810 (QFN15 4 × 4), ST STDRIVEG600 (SO-16). Plôšky podľa odporúčaných obrazcov z katalógových listov, jednoduché vygenerované 3D modely, polia s odkazmi na katalógový list, stránku výrobcu a poznámkami k návrhu dosky. LMG1210 má v sebe model PSpice od TI (SNOM677) s priradenými vývodmi, overený v ngspice. Generátor `tools/gandrv/gandrv_library.py`.
+- Nová knižnica `ctrlLIBRARY/fab_EPC`: 123 súčiastok EPC (eGaN FET, polmosty, ePower Stage, rad-hard EPC7xxx, varianty _55 s olovnatou spájkou, budič uP1966E) v 60 puzdrách s 3D modelmi. Puzdrá a značky sú z knižnice EPC pre Altium (2026 Q4, najnovšie plôšky), čo v nej nie je, z knižnice EPC pre KiCad; súčiastky, ktoré nie sú v žiadnej, ale majú rovnaký čip a plôšky ako iná, dostali jej značku a puzdro (overené podľa ich katalógových listov).
+- Každá súčiastka má parametre zo stránky EPC (VDS, VGS max, RDS(on), ID, pulzný prúd, QG, QGS, QGD, QOSS, stav, puzdro), katalógový list, stránku súčiastky, odkazy na modely PSPICE, TSPICE, LTspice, Spectre, tepelný model a PLECS, tepelné odpory RthJB, RthJC a Fosterove siete z tepelného modelu (pre výpočty) a poznámky EPC k montáži a návrhu (Appnote_GaNassembly, Using GaN). 86 súčiastok má celý model (PSpice, pri integrovaných obvodoch behaviorálny model EPC pre LTspice alebo PSpice) a dá sa simulovať v ngspice.
+- Holé čipy EPC2090, EPC2091, EPC2092 (medené stĺpiky, na hybridné obvody a moduly) majú puzdro z bodov ich výkresu (plôška = stĺpik, maska presne nad ním, bez pasty) a jednoduchý 3D model; EPC33110 (3-fázový ePower Stage) má plôšky obkreslené z odporúčanej plošky v katalógovom liste; uP1966E (uPI, WLCSP 1,6 x 1,6) podľa svojho katalógového listu.
+- Knižnicu vyrába `tools/epc/epc_library.py` (pozri `tools/epc/README.md`).
+
+### Knižnice Altium (.PcbLib, .SchLib)
+
+- `ctrlboard-cli convert-kicad` číta aj knižnice Altium: puzdrá (plôšky, potlač, dvorček okolo plôšok, okraje masky a pasty plôšok zadané ručne, otvory masky a šablóny nakreslené ako samostatné plôšky alebo oblasti) a značky (vývody aj v binárnom zápise knižníc, čiary, obdĺžniky, mnohouholníky, kruhy, oblúky, popis, parametre, puzdro). Vývody položené na sebe (veľa vývodov drainu tranzistora) sa kreslia raz, ostatné sú skryté. `--prefer-altium` dá prednosť súčiastke z Altia pred rovnomennou z KiCadu. Puzdro z Altia dostane STEP model svojho mena (alebo najdlhšieho začiatku mena), model kreslený od rohu sa posunie pod plôšky.
+
+### Maska a pasta presne podľa výrobcu
+
+- Import KiCad berie okraje masky a pasty jednotlivých plôšok (`solder_mask_margin`, `solder_paste_margin`) a plôška bez vrstvy masky alebo pasty nemá otvor. Doteraz mali všetky plôšky okraj podľa pravidiel dosky – plôšky definované maskou (EPC, čipy BGA) vyšli nesprávne.
+- Otvory, ktoré puzdro kreslí na vrstvách masky a pasty (mnohouholníky, kruhy, čiary), idú do Gerberov masky a pasty; plôška zmenšená zápornym okrajom na nič nedá žiadny otvor.
+
+### Simulácia s modelmi výrobcov
+
+- Model, ktorý si súčiastka nesie v poli `spice_lib` (text `.subckt` alebo `.model`), ide do netlistu – každý raz. Pole `spice_dialect` (`pspice`, `ltspice`) spustí ngspice v režime toho simulátora (modely EPC a iných výrobcov).
+
 ### Čísla vývodov v editore knižnice
 
 - Číslo vývodu stojí tesne nad svojou čiarou a je veľké podľa nastavenia „Veľkosť čísel vývodov“ (Nastavenia → kreslenie schémy), aj pri malom priblížení. Predtým malo stálu veľkosť v bodoch obrazovky a pri hustých vývodoch vyzeralo ako číslo vývodu nad ním.
+
+### Podlhovasté otvory (sloty) plôšok
+
+- Plôška môže mať podlhovastý otvor (frézovaný slot): v tabuľke plôšok editora knižnice sa zadá ako „2,85 x 1,35“ (rozmer pozdĺž osí plôšky), v MCP nástroji footprint_create cez `drill_height`. KiCad `(drill oval …)` sa načíta celý (doteraz sa vzal len prvý rozmer).
+- Vŕtacie súbory Excellon majú sloty ako G85 (tak ich píše KiCad); prehliadač Gerber ich načíta späť ako ťah. Otvor sa kreslí na doske, v editore knižnice, v SVG a DXF, v 3D náhľade a v exporte STEP (doska s podlhovastým otvorom).
+- Kontrola návrhu: najmenší otvor sa meria na užšej strane slotu, medzikružie na každej strane plôšky zvlášť, vzdialenosť otvorov a odstup medi od otvorov bez medi po celej dĺžke slotu.
 
 ### Knižnica výkonových modulov IPM – Fuji Electric (K-08)
 
@@ -26,6 +55,13 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
   - P642 – 650 V, 50–75 A
 - Každý typ má symbol nakreslený ako vnútorná schéma v katalógovom liste Fuji: riadiace vývody vľavo v poradí čísel (chýbajúce čísla ako medzery), budiče HVIC (jeden alebo jeden na fázu) a LVIC, bootstrap diódy s rezistorom, šesť IGBT so spätnými diódami ako tri polmosty, vpravo P, U, V, W a N(U/V/W). K tomu polia výrobca, MPN, napätie, prúd, popis, odkaz na katalógový list (PDF) a na stránku typu, puzdro s plôškami a 3D model výrobcu.
 - Plôšky sú na miestach špičiek vývodov odmeraných v STEP modeloch Fuji (odchýlka do 0,36 mm, čo je polovica šírky vývodu).
+- **Mitsubishi DIPIPM** – 77 typov v siedmich puzdrách, každé podľa 3D modelu výrobcu (plôšky overené pod špičkami vývodov modelu): Super Mini DIPIPM (Ver.6/Ver.7 E6 aj F6, SiC PSF15/25S92F6), SLIMDIP (S, M, L, W, X, Z, SiC PSF15SG1G6, PSH15SG1G6; rovnaké vývody ako Fuji P641), Compact DIPIPM (PSS30/50SF1F6), Mini DIPIPM TYPE-B (PSS20–50S71F6, S73F6, 1200 V S72FT a S73FT), Large DIPIPM (Ver.6 aj Ver.4 – výrobca pre ne dáva ten istý model), DIPIPM+ (CIB aj CI) a Large DIPIPM+. Čísla vývodov sú skontrolované proti KiCad dátam Mitsubishi, kde ich výrobca dáva.
+- Veľké vývody Large DIPIPM+ stoja na dvoch nožičkách: puzdro má pre každú nožičku plôšku s tým istým číslom. Výkonové vývody Large DIPIPM a Large DIPIPM+ majú podlhovasté otvory podľa katalógového listu.
+- Symboly Mitsubishi sú nakreslené ako vnútorná schéma v ich katalógových listoch (mená vývodov VUFB, VP1, VNC, FO, CIN, CFO, VOT…). Moduly s usmerňovačom a brzdou (DIPIPM+) majú tieto časti ako samostatné bloky symbolu: usmerňovač so vstupmi R, S, T vľavo a výstupmi P1, N1 vpravo, brzdový tranzistor s vlastným budičom vľavo a B, N(B) vpravo.
+- 3D modely Mitsubishi sú v knižnici so súhlasom, ktorý má autor programu; skript ich vie pre iné podmienky z knižnice vynechať.
+- **Silan** – všetkých 104 typov zo stránky výrobcu (97 položiek, DIP/SOP varianty DIP-23E/SOP-23H ako samostatné typy) v 16 puzdrách: DIP-24HL, SDIP-26 (ako SLIMDIP), DIP-27H (ako onsemi SPM27), DIP-29A (ako Mitsubishi Mini DIPIPM), DIP-25B/E, DIP-23E, DIP-2VA/B/C, DIP-Q25A, DIP-U33A (menič + PFC), DIP-T46A (dva meniče) a SMD puzdrá SOP-23H, SOP-2V, SOP-30A, SOP-37H (s MCU). Vývody podľa tabuliek v katalógových listoch Silan, rozostupy podľa výkresov puzdier; puzdrá, pre ktoré nie je model iného výrobcu, majú 3D model vygenerovaný z rozmerov výkresu (`gen3d`).
+- Symboly Silan podľa vnútornej schémy výrobcu: tri budiče polmostov (HVIC pre každú fázu bez LVIC), jeden budič pre všetkých šesť tranzistorov (SOP-30A, SOP-2V), MOSFET namiesto IGBT, kde ich modul má, spoločný N pre tri emitory (DIP-Q25A), PFC ako samostatný blok so vstupom GATE vľavo a PF+1, PF+2, PF- vpravo (DIP-U33A), dva meniče ako dva bloky symbolu (DIP-T46A) a modul s vlastným MCU ako jeden riadiaci blok (SOP-37H). Symbol modulu, ktorý má nízku stranu na prvých vývodoch (DIP-27H), je kreslený ako u výrobcu: čísla odspodu, horná strana hore.
+- Puzdrá ctrlBOARD vedia SMD moduly (plôšky `smd`, model s vývodmi do strany); všetkých 16 puzdier Silan prejde DRC s predvolenými pravidlami.
 - Knižnicu vyrába skript `tools/ipm/ipm_library.py`; ďalší výrobcovia (Mitsubishi, Silan, Invsemi, onsemi) sa doplnia do toho istého skriptu.
 
 ### Ťahanie položenej cesty myšou (drag)

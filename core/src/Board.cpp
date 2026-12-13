@@ -1270,6 +1270,28 @@ double padRotation(const Footprint& footprint, const Pad& pad) {
     return angle;
 }
 
+PadHole padHole(const Footprint& footprint, const Pad& pad) {
+    PadHole hole;
+    const Point centre = padPosition(footprint, pad);
+    hole.a = hole.b = centre;
+    hole.width = padDrillWidth(pad);
+    if (!padSlot(pad)) {
+        return hole;
+    }
+    // From the middle to the middle of one round end, along the longer side of the hole, turned as the
+    // pad's corners are (padCorners).
+    const double half = static_cast<double>(std::max(pad.drill, pad.drillHeight) - hole.width) / 2;
+    const double lx = pad.drill > pad.drillHeight ? half : 0, ly = pad.drill > pad.drillHeight ? 0 : half;
+    const bool back = footprint.side == Side::Back;
+    const double angle = padRotation(footprint, pad) * 3.14159265358979323846 / 180.0;
+    const double c = std::cos(angle), s = std::sin(angle);
+    const double x = back ? -lx : lx;
+    const Coord dx = static_cast<Coord>(std::llround(x * c - ly * s)), dy = static_cast<Coord>(std::llround(x * s + ly * c));
+    hole.a = {centre.x - dx, centre.y - dy};
+    hole.b = {centre.x + dx, centre.y + dy};
+    return hole;
+}
+
 int padLayer(const Board& board, const Footprint& footprint, const Pad& pad) {
     if (pad.type != PadType::Smd) {
         return -1;

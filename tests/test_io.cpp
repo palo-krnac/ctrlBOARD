@@ -1379,3 +1379,135 @@ TEST_CASE("an Altium schematic comes over: parts with pins, wires, net labels an
     CHECK(net1 == "GND");
     CHECK_THROWS(io::importAltiumSchematic(compoundFile({{"Other", "x"}})));
 }
+
+TEST_CASE("an Altium library comes over: footprints with their mask and paste openings, symbols with binary pins") {
+    // A footprint as EPC draws it: two copper pads with their own margins set by hand, and besides them the
+    // openings of the mask and the stencil as pads on those layers (solder-mask-defined pads), and an overlay line.
+    const auto pad = [](const std::string& name, int layer, double x, double size, int shape, double paste, double mask, bool byHand) {
+        std::string d;
+        putBytes<std::uint8_t>(d, 0, static_cast<std::uint8_t>(layer));
+        putBytes<std::uint16_t>(d, 7, 0xFFFF);
+        putBytes<std::int32_t>(d, 13, mils(x));
+        putBytes<std::int32_t>(d, 17, 0);
+        putBytes<std::int32_t>(d, 21, mils(size));
+        putBytes<std::int32_t>(d, 25, mils(size));
+        putBytes<std::uint8_t>(d, 49, static_cast<std::uint8_t>(shape));
+        putBytes<double>(d, 52, 0.0);
+        putBytes<std::int32_t>(d, 86, mils(paste));
+        putBytes<std::int32_t>(d, 90, mils(mask));
+        putBytes<std::uint8_t>(d, 101, byHand ? 2 : 1);
+        putBytes<std::uint8_t>(d, 102, byHand ? 2 : 1);
+        d.resize(120, '\0');
+        return altiumBinary(2, {std::string(1, static_cast<char>(name.size())) + name, "", "", "", d, ""});
+    };
+    std::string line;
+    putBytes<std::uint8_t>(line, 0, 33);
+    putBytes<std::int32_t>(line, 13, mils(-20));
+    putBytes<std::int32_t>(line, 17, mils(10));
+    putBytes<std::int32_t>(line, 21, mils(20));
+    putBytes<std::int32_t>(line, 25, mils(10));
+    putBytes<std::int32_t>(line, 29, mils(5));
+    line.resize(49, '\0');
+    const std::string name = "BUMP2";
+    std::string data(4, '\0');
+    putBytes<std::uint32_t>(data, 0, static_cast<std::uint32_t>(name.size() + 1));
+    data += static_cast<char>(name.size()) + name;
+    data += pad("1", 1, -10, 16, 1, -20, -5, true) + pad("2", 1, 10, 16, 1, -20, -5, true) +
+            pad("", 37, -10, 12, 1, 0, 0, false) + pad("", 37, 10, 12, 1, 0, 0, false) + pad("", 35, -10, 12, 1, 0, 0, false) + altiumBinary(4, {line});
+    const std::string pcbLib = compoundFile({{"Library/Data", altiumRecords({"|HEADER=PCB 6.0 Binary Library File"})},
+                                             {"BUMP2/Parameters", altiumRecords({"|PATTERN=BUMP2|HEIGHT=25mil"})},
+                                             {"BUMP2/Data", data},
+                                             {"FileVersionInfo/Data", altiumRecords({"|COUNT=1"})}});
+    io::KicadProjectReport report;
+    const io::AltiumLibrary footprints = io::importAltiumLibrary(pcbLib, &report);
+    REQUIRE(footprints.footprints.size() == 1);
+    CHECK(footprints.symbols.empty());
+    const Footprint& bump = footprints.footprints[0];
+    CHECK(bump.name == "BUMP2");
+    REQUIRE(bump.pads.size() == 2);   // the openings are no pads
+    CHECK(bump.pads[0].type == PadType::Smd);
+    CHECK(bump.pads[0].shape == PadShape::Circle);
+    CHECK(bump.pads[0].offset == Point{-fromMm(0.254), 0});
+    // The pad's own margins: the mask 5 mil inside the copper, no paste of its own (20 mil inside).
+    CHECK(bump.pads[0].maskExpansion == -fromMm(0.127));
+    CHECK(bump.pads[0].pasteShrink == fromMm(0.508));
+    // The openings drawn on the mask (two) and the stencil (one), the overlay line, the courtyard.
+    const auto on = [&](DrawLayer layer) {
+        return std::count_if(bump.graphics.begin(), bump.graphics.end(), [&](const FootprintGraphic& g) { return g.layer == layer; });
+    };
+    CHECK(on(DrawLayer::Mask) == 2);
+    CHECK(on(DrawLayer::Paste) == 1);
+    CHECK(on(DrawLayer::Silkscreen) == 1);
+    CHECK(on(DrawLayer::Courtyard) == 1);
+
+    // A symbol: its pins are binary records (the length with a 1 in its top byte), the rest text records.
+    const auto binaryPin = [](const std::string& number, const std::string& pinName, int x, int y, int way) {
+        std::string d;
+        putBytes<std::int32_t>(d, 0, 2);
+        putBytes<std::int16_t>(d, 5, 1);
+        d.resize(12, '\0');
+        d += '\0';            // no description
+        d += '\0';
+        d += static_cast<char>(4);                     // passive
+        d += static_cast<char>(way);
+        putBytes<std::int16_t>(d, d.size(), 10);       // 100 mil long
+        putBytes<std::int16_t>(d, d.size(), static_cast<std::int16_t>(x));
+        putBytes<std::int16_t>(d, d.size(), static_cast<std::int16_t>(y));
+        putBytes<std::int32_t>(d, d.size(), 0);
+        d += static_cast<char>(pinName.size()) + pinName;
+        d += static_cast<char>(number.size()) + number;
+        d += '\0';
+        std::string out(4, '\0');
+        putBytes<std::uint32_t>(out, 0, static_cast<std::uint32_t>(d.size()) | (1u << 24));
+        return out + d;
+    };
+    const std::string q = altiumRecords({"|RECORD=1|LibReference=Q1|ComponentDescription=40V 88A|PartCount=2|CurrentPartId=1",
+                                         "|RECORD=13|OwnerPartId=1|Location.X=-10|Corner.X=10"}) +
+                          binaryPin("1", "G", -20, 0, 2) + binaryPin("2", "D", 0, 20, 1) + binaryPin("3", "S", 0, -20, 3) +
+                          binaryPin("4", "S", 0, -20, 3) +   // a second source bump on the first
+                          altiumRecords({"|RECORD=34|OwnerPartId=-1|Text=Q?|Name=Designator",
+                                         "|RECORD=41|OwnerPartId=-1|Text=EPC|Name=MFG", "|RECORD=41|OwnerPartId=-1|Text==MFGPN|Name=Comment",
+                                         "|RECORD=44", "|RECORD=45|ModelName=BUMP2|ModelType=PCBLIB|IsCurrent=T"});
+    const io::AltiumLibrary symbols = io::importAltiumLibrary(compoundFile({{"FileHeader", altiumRecords({"|HEADER=Protel for Windows - Schematic Library Editor Binary File Version 5.0"})},
+                                                                           {"Q1/Data", q}}));
+    REQUIRE(symbols.symbols.size() == 1);
+    const SymbolDef& fet = symbols.symbols[0];
+    CHECK(fet.name == "Q1");
+    CHECK(fet.prefix == "Q");
+    CHECK(fet.footprint == "BUMP2");
+    CHECK(fet.fields.at("description") == "40V 88A");
+    CHECK(fet.fields.at("manufacturer") == "EPC");
+    REQUIRE(fet.pins.size() == 4);
+    CHECK_FALSE(fet.pins[2].hidden);
+    CHECK(fet.pins[3].hidden);   // stacked on pin 3: joins there unseen
+    // The gate points left from (-200 mil, 0): wires join it 100 mil further out, and it looks right at the body.
+    CHECK(fet.pins[0].name == "G");
+    CHECK(fet.pins[0].number == "1");
+    CHECK(fet.pins[0].at == Point{-fromMm(7.62), 0});
+    CHECK(fet.pins[0].angle == 0);
+    CHECK(fet.pins[0].type == PinType::Passive);
+    CHECK(fet.pins[1].at == Point{0, fromMm(7.62)});
+    CHECK(fet.pins[2].at == Point{0, -fromMm(7.62)});
+    CHECK(fet.graphics.size() == 1);
+    CHECK_THROWS(io::importAltiumLibrary("not a library"));
+}
+
+TEST_CASE("A KiCad footprint keeps the margins of its pads and the openings it draws on the mask and paste layers") {
+    const Footprint footprint = io::importKicadFootprint(R"((footprint "Bumps" (layer "F.Cu")
+  (pad "1" smd roundrect (at -0.5 0) (size 0.4 0.4) (layers "F.Cu" "F.Paste" "F.Mask") (roundrect_rratio 0.15)
+    (solder_mask_margin -0.135) (solder_paste_margin -0.475))
+  (pad "2" smd rect (at 0.5 0) (size 0.4 0.4) (layers "F.Cu"))
+  (fp_poly (pts (xy -0.65 -0.15) (xy -0.35 -0.15) (xy -0.35 0.15) (xy -0.65 0.15)) (stroke (width 0) (type solid)) (fill solid) (layer "F.Mask"))
+  (fp_circle (center -0.5 0) (end -0.38 0) (stroke (width 0) (type solid)) (fill solid) (layer "F.Paste"))
+))");
+    REQUIRE(footprint.pads.size() == 2);
+    CHECK(footprint.pads[0].maskExpansion == -fromMm(0.135));
+    CHECK(footprint.pads[0].pasteShrink == fromMm(0.475));
+    CHECK_FALSE(footprint.pads[0].noPaste);
+    // A pad without mask or paste layers has no opening of its own.
+    CHECK(footprint.pads[1].noPaste);
+    REQUIRE(footprint.pads[1].maskExpansion);
+    CHECK(*footprint.pads[1].maskExpansion <= -fromMm(0.4));
+    CHECK(std::count_if(footprint.graphics.begin(), footprint.graphics.end(), [](const FootprintGraphic& g) { return g.layer == DrawLayer::Mask; }) == 1);
+    CHECK(std::count_if(footprint.graphics.begin(), footprint.graphics.end(), [](const FootprintGraphic& g) { return g.layer == DrawLayer::Paste; }) == 1);
+}

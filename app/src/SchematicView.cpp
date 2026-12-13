@@ -1907,6 +1907,13 @@ void SchematicView::paintEvent(QPaintEvent*) {
                 QPolygonF curve;
                 for (Point p : arcPoints(graphic.a, graphic.b, graphic.radius)) curve << toScreen(symbolPoint(ghost, p));
                 painter.drawPolyline(curve);
+            } else if (graphic.kind == SymbolGraphic::Kind::Text) {
+                QFont font = painter.font();
+                font.setPixelSize(std::max(1, static_cast<int>(std::lround(toMm(graphic.radius) * m_scale))));
+                painter.save();
+                painter.setFont(font);
+                painter.drawText(QRectF(a - QPointF(500, 200), QSizeF(1000, 400)), Qt::AlignCenter, QString::fromStdString(graphic.text));
+                painter.restore();
             } else {
                 painter.drawEllipse(a, toMm(graphic.radius) * m_scale, toMm(graphic.radius) * m_scale);
             }
