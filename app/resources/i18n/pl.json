@@ -1131,5 +1131,19 @@
  "The frames of the sheets were left out: the frame of ctrlBOARD is used.": "Pominięto ramki arkuszy: używana jest ramka ctrlBOARD.",
  "Buses came over as drawn lines with their names; check how their nets are named.": "Magistrale przeniesiono jako narysowane linie z nazwami; sprawdź, jak nazwane są ich sieci.",
  "The further sheets of EAGLE are sheets inside the first one; their nets meet by global names.": "Kolejne arkusze EAGLE są arkuszami wewnątrz pierwszego; ich sieci łączą się nazwami globalnymi.",
- "Push Other Tracks Aside": "Odpychaj inne ścieżki"
+ "Push Other Tracks Aside": "Odpychaj inne ścieżki",
+ "Import Altium Project...": "Importuj projekt Altium...",
+ "Import Altium Project": "Importuj projekt Altium",
+ "Altium projects, schematics and boards (*.PrjPcb *.SchDoc *.PcbDoc *.prjpcb *.schdoc *.pcbdoc)": "Projekty, schematy i płytki Altium (*.PrjPcb *.SchDoc *.PcbDoc *.prjpcb *.schdoc *.pcbdoc)",
+ "The board has no outline in the file.": "Płytka nie ma w pliku obrysu.",
+ "Pads on layers other than copper (logos drawn of pads) were left out.": "Pady poza miedzią (logo rysowane padami) pominięto.",
+ "Arcs came over as short straight pieces.": "Łuki przyszły jako krótkie proste odcinki.",
+ "Fills, regions, texts and dimensions of the board were left out.": "Wypełnienia, obszary, teksty i wymiary płytki pominięto.",
+ "Sheet symbols (hierarchy) were left out: their sheets come as sheets inside the first one.": "Symbole arkuszy (hierarchia) pominięto: ich arkusze przyjdą jako arkusze w pierwszym.",
+ "Pictures on the sheets were left out (they are not inside the file).": "Obrazy na arkuszach pominięto (nie ma ich w pliku).",
+ "Parts without pins (logos, frames) were left out.": "Części bez wyprowadzeń (logo, ramki) pominięto.",
+ "Ports came over as global net names.": "Porty przyszły jako globalne nazwy sieci.",
+ "The board of the project was not found.": "Nie znaleziono płytki projektu.",
+ "A sheet of the project was not found.": "Nie znaleziono arkusza projektu.",
+ "Net labels are global: the sheets of the project are joined by them, as in a flat Altium project.": "Nazwy sieci są globalne: łączą arkusze projektu jak w płaskim projekcie Altium."
 }
