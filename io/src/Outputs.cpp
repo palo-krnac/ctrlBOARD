@@ -318,10 +318,15 @@ std::string renderSvg(const Board& board, const SvgOptions& options) {
         const std::string& colour = item.kind == CopperItem::Kind::Via ? style.via : style.throughPad;
         double drill = 0;
         Vec2 centre = {(s.min().x + s.max().x) / 2, (s.min().y + s.max().y) / 2};
+        Vec2 slotA = centre, slotB = centre;
         if (item.kind == CopperItem::Kind::Via) {
             drill = static_cast<double>(board.vias[item.index].drill);
         } else {
-            drill = static_cast<double>(board.footprints[item.index].pads[item.padIndex].drill);
+            const Footprint& footprint = board.footprints[item.index];
+            const PadHole hole = padHole(footprint, footprint.pads[item.padIndex]);
+            drill = static_cast<double>(hole.width);
+            slotA = toVec(hole.a);
+            slotB = toVec(hole.b);
         }
         if (s.kind == Shape::Kind::Polygon) {
             svg << "<polygon fill=\"" << colour << "\" points=\"";
@@ -335,7 +340,10 @@ std::string renderSvg(const Board& board, const SvgOptions& options) {
                 << "\" x1=\"" << X(s.a.x) << "\" y1=\"" << Y(s.a.y) << "\" x2=\"" << X(s.b.x) << "\" y2=\"" << Y(s.b.y)
                 << "\"/>\n";
         }
-        if (drill > 0) {
+        if (drill > 0 && (slotA.x != slotB.x || slotA.y != slotB.y)) {
+            svg << "<line stroke=\"" << style.canvas << "\" stroke-linecap=\"round\" stroke-width=\"" << number(drill / 1e6) << "\" x1=\""
+                << X(slotA.x) << "\" y1=\"" << Y(slotA.y) << "\" x2=\"" << X(slotB.x) << "\" y2=\"" << Y(slotB.y) << "\"/>\n";
+        } else if (drill > 0) {
             svg << "<circle fill=\"" << style.canvas << "\" cx=\"" << X(centre.x) << "\" cy=\"" << Y(centre.y) << "\" r=\""
                 << number(drill / 2e6) << "\"/>\n";
         }
@@ -1591,7 +1599,27 @@ std::string boardDxf(const Board& board) {
     }
     for (const Footprint& footprint : board.footprints) {
         for (const Pad& pad : footprint.pads) {
-            if (pad.drill > 0) circle("Drill", padPosition(footprint, pad), pad.drill / 2);
+            if (pad.drill <= 0) continue;
+            const PadHole hole = padHole(footprint, pad);
+            if (!hole.slot()) {
+                circle("Drill", hole.a, hole.width / 2);
+                continue;
+            }
+            // A slot: its two long sides and two half circles at the ends.
+            const double dx = static_cast<double>(hole.b.x - hole.a.x), dy = static_cast<double>(hole.b.y - hole.a.y), len = std::hypot(dx, dy);
+            const double r = static_cast<double>(hole.width) / 2, nx = -dy / len * r, ny = dx / len * r;
+            const auto at = [](Point p, double ox, double oy) { return Point{p.x + static_cast<Coord>(std::llround(ox)), p.y + static_cast<Coord>(std::llround(oy))}; };
+            line("Drill", at(hole.a, nx, ny), at(hole.b, nx, ny));
+            line("Drill", at(hole.a, -nx, -ny), at(hole.b, -nx, -ny));
+            const double base = std::atan2(dy, dx);
+            for (int end = 0; end < 2; ++end) {
+                const Point c = end ? hole.b : hole.a;
+                const double from = base + (end ? -1.5707963267948966 : 1.5707963267948966);
+                for (int i = 0; i < 16; ++i) {
+                    const double t0 = from + 3.141592653589793 * i / 16, t1 = from + 3.141592653589793 * (i + 1) / 16;
+                    line("Drill", at(c, r * std::cos(t0), r * std::sin(t0)), at(c, r * std::cos(t1), r * std::sin(t1)));
+                }
+            }
         }
     }
     for (const Via& via : board.vias) circle("Drill", via.position, via.drill / 2);
