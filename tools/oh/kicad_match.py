@@ -1,0 +1,129 @@
+"""Finding a footprint of KiCad's standard library with the same pads as a footprint of a project, to give the
+project's footprint the 3D model of the standard one, placed on it.
+
+The standard footprints come from a checkout of KiCad's footprint library (kicad-footprints, the .pretty
+folders); a footprint matches when it has as many pads and every pad lies, after turning the footprint by a
+multiple of 90° and moving it, within a tolerance of the pad of the same number (pads without numbers: of the
+nearest pad)."""
+
+import glob
+import math
+import os
+import re
+
+PAD = re.compile(r'\(pad\s+("[^"]*"|[^\s()]+)\s+(\w+)\s+\w+\s+\(at\s+(-?[\d.]+)\s+(-?[\d.]+)(?:\s+-?[\d.]+)?\s*\)\s+'
+                 r'\(size\s+([\d.]+)\s+([\d.]+)\s*\)')
+MODEL = re.compile(r'\(model\s+"?([^"\s()]+)"?\s*(.*?)\n\s*\)\s*(?=\(|\)|$)', re.S)
+XYZ = r'\(%s\s+\(xyz\s+(-?[\d.e+-]+)\s+(-?[\d.e+-]+)\s+(-?[\d.e+-]+)\s*\)'
+
+
+def pads(text):
+    """The pads of a footprint: (number, x, y, w, h, kind), number '' when the pad has none; kind smd,
+    thru_hole or np_thru_hole."""
+    out = []
+    for m in PAD.finditer(text):
+        number = m.group(1).strip('"')
+        kind = 'smd' if m.group(2) in ('smd', 'connect') else m.group(2)
+        out.append((number, float(m.group(3)), float(m.group(4)), float(m.group(5)), float(m.group(6)), kind))
+    return out
+
+
+def model_of(text):
+    """The first 3D model of a footprint: (file name without folder, offset xyz, rotate xyz)."""
+    m = re.search(r'\(model\s+"?([^"\s()]+)', text)
+    if not m:
+        return None
+    rest = text[m.end():m.end() + 400]
+    off = re.search(XYZ % 'offset', rest)
+    rot = re.search(XYZ % 'rotate', rest)
+    return (os.path.basename(m.group(1)),
+            tuple(float(v) for v in off.groups()) if off else (0.0, 0.0, 0.0),
+            tuple(float(v) for v in rot.groups()) if rot else (0.0, 0.0, 0.0))
+
+
+def turn(x, y, deg):
+    """A point of the board (y down) turned counter-clockwise as seen from above."""
+    a = math.radians(deg)
+    return x * math.cos(a) + y * math.sin(a), -x * math.sin(a) + y * math.cos(a)
+
+
+def centre(ps):
+    xs = [p[1] for p in ps]
+    ys = [p[2] for p in ps]
+    return (min(xs) + max(xs)) / 2, (min(ys) + max(ys)) / 2
+
+
+class Index:
+    def __init__(self, root, models):
+        """root: a checkout of kicad-footprints; models: names (lower case, no extension) of the STEP files
+        there are."""
+        self.by_count = {}
+        for path in glob.glob(os.path.join(root, '*.pretty', '*.kicad_mod')):
+            text = open(path, encoding='utf-8', errors='replace').read()
+            model = model_of(text)
+            if not model or os.path.splitext(model[0])[0].lower() not in models:
+                continue
+            ps = pads(text)
+            if not ps:
+                continue
+            name = os.path.basename(path)[:-len('.kicad_mod')]
+            self.by_count.setdefault(len(ps), []).append((name, ps, model))
+
+    def match(self, text, hints, tolerance=0.25):
+        """The best standard footprint for a footprint's text among those whose names start with one of
+        `hints`: (name, model file, rotation of the model about z, offset of the model xyz as KiCad writes it),
+        or None. Pads must be of the same kind and of a similar size (within a factor of 1.6 each way)."""
+        mine = pads(text)
+        if len(mine) < 2 or not hints:
+            return None
+        ca = centre(mine)
+        numbered = all(p[0] for p in mine) and len({p[0] for p in mine}) == len(mine)
+        best = None
+        for count in (len(mine), len(mine) + 1):
+            for name, theirs, model in self.by_count.get(count, []):
+                if not any(name.lower().startswith(h.lower()) for h in hints):
+                    continue
+                for deg in (0, 90, 180, 270):
+                    t = [(p[0], *turn(p[1], p[2], deg), *((p[4], p[3]) if deg % 180 else (p[3], p[4])), p[5])
+                         for p in theirs]
+                    cb = centre(t)
+                    if count != len(mine) and numbered:
+                        # One pad more on theirs (e.g. SOIC-8 for a SOIC-7): centre on the pads both have.
+                        common = [p for p in t if p[0] in {q[0] for q in mine}]
+                        if len(common) != len(mine):
+                            continue
+                        cb = centre(common)
+                        ca2 = centre(mine)
+                    else:
+                        ca2 = ca
+                    dx, dy = ca2[0] - cb[0], ca2[1] - cb[1]
+                    pos = {p[0]: (p[1] + dx, p[2] + dy, p[3], p[4], p[5]) for p in t}
+                    worst, size = 0.0, 0.0
+                    ok = True
+                    for p in mine:
+                        if numbered and p[0] in pos:
+                            q = pos[p[0]]
+                        elif numbered:
+                            ok = False
+                            break
+                        else:
+                            q = min(pos.values(), key=lambda q: (q[0] - p[1]) ** 2 + (q[1] - p[2]) ** 2)
+                        d = math.hypot(q[0] - p[1], q[1] - p[2])
+                        worst = max(worst, d)
+                        a, b = sorted((p[3], p[4])), sorted((q[2], q[3]))
+                        if worst > tolerance or q[4] != p[5] or not all(1 / 1.6 <= x / y <= 1.6 for x, y in zip(a, b)):
+                            ok = False
+                            break
+                        size += abs(math.sqrt(q[2] * q[3]) - math.sqrt(p[3] * p[4]))
+                    if not ok:
+                        continue
+                    hint = next(i for i, h in enumerate(hints) if name.lower().startswith(h.lower()))
+                    key = (hint, count != len(mine), round(worst, 2), size, len(name))
+                    if best is None or key < best[0]:
+                        best = (key, name, model, deg, dx, dy)
+        if not best:
+            return None
+        _, name, (file, off, rot), deg, dx, dy = best
+        # The model's own offset (KiCad: y up) turned with the footprint, then moved like its pads.
+        ox, oy = turn(off[0], -off[1], deg)
+        return name, file, rot[2] + deg, (round(ox + dx, 4), round(-(oy + dy), 4), off[2])
