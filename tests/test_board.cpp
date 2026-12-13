@@ -1,4 +1,5 @@
 #include "ctrlboard/core/Calc.h"
+#include "ctrlboard/core/PowerLoss.h"
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
@@ -1405,4 +1406,25 @@ TEST_CASE("Placing all parts anew leaves a connector that reaches over the edge 
     REQUIRE(outside.atEdge.empty());
     REQUIRE(outside.placed == 1);
     REQUIRE(again.footprints[0].position == Point{fromMm(2), fromMm(10)});
+}
+
+TEST_CASE("The values of the fields of a transistor are read with their units, the Foster network too") {
+    namespace loss = ctrlboard::core::loss;
+    REQUIRE(loss::quantity("7 mOhm at VGS 5 V") == Catch::Approx(0.007));
+    REQUIRE(loss::quantity("6 nC") == Catch::Approx(6e-9));
+    REQUIRE(loss::quantity("8.519 K/W") == Catch::Approx(8.519));
+    REQUIRE(loss::quantity("100 V") == Catch::Approx(100));
+    REQUIRE(loss::quantity("500 kHz") == Catch::Approx(5e5));
+    REQUIRE(loss::quantity("2 µs") == Catch::Approx(2e-6));
+    REQUIRE(std::isnan(loss::quantity("none")));
+    const auto foster = loss::fosterOf("1.08,0.00374; 0.238,0.00304; 0.0935,0.000444");
+    REQUIRE(foster.size() == 3);
+    REQUIRE(foster[1].first == Catch::Approx(0.238));
+    // The Foster network ends at RthJC (1.414 K/W) and has risen by 1 - 1/e of its first term after its tau.
+    REQUIRE(loss::zth(foster, 100) == Catch::Approx(1.4115).margin(1e-4));
+    REQUIRE(loss::zth({{1.0, 0.01}}, 0.01) == Catch::Approx(1 - std::exp(-1.0)));
+    std::vector<std::string> missing;
+    const loss::Transistor t = loss::transistorFrom({{"RDS(on) max", "3.2 mOhm"}, {"QG", "10.5 nC"}}, &missing);
+    REQUIRE(t.rds == Catch::Approx(0.0032));
+    REQUIRE(missing == std::vector<std::string>{"QGS", "QGD", "QOSS", "RthJC"});
 }
