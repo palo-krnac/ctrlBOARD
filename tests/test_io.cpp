@@ -1556,3 +1556,29 @@ TEST_CASE("a file is saved whole or not at all, also in a folder named with diac
     CHECK_THROWS(io::saveBoard(board, folder + "/nie je/doska.ctrlboard"));
     fs::remove_all(fs::path(folder).parent_path());
 }
+
+TEST_CASE("A KiCad library kept as a folder of symbol files is read as one, a symbol extending one in another file") {
+    const std::string parent = R"KICAD((kicad_symbol_lib (version 20251024)
+  (symbol "STM32G030C_6-8_Tx" (property "Reference" "U" (at 0 0 0)) (property "Value" "STM32G030C_6-8_Tx" (at 0 0 0))
+    (property "Footprint" "Package_QFP:LQFP-48_7x7mm_P0.5mm" (at 0 0 0))
+    (symbol "STM32G030C_6-8_Tx_0_1" (rectangle (start -10 10) (end 10 -10) (stroke (width 0.254)) (fill (type background))))
+    (symbol "STM32G030C_6-8_Tx_1_1"
+      (pin power_in line (at 0 12.7 270) (length 2.54) (name "VDD" (effects (font (size 1.27 1.27)))) (number "1" (effects (font (size 1.27 1.27)))))
+      (pin bidirectional line (at -12.7 0 0) (length 2.54) (name "PA0" (effects (font (size 1.27 1.27)))) (number "2" (effects (font (size 1.27 1.27))))))))
+)KICAD";
+    const std::string derived = R"KICAD((kicad_symbol_lib (version 20251024)
+  (symbol "STM32G030C6Tx" (extends "STM32G030C_6-8_Tx") (property "Reference" "U" (at 0 0 0)) (property "Value" "STM32G030C6Tx" (at 0 0 0))
+    (property "Datasheet" "https://www.st.com/resource/en/datasheet/stm32g030c6.pdf" (at 0 0 0)))
+)
+)KICAD";
+    // Read file by file, the derived symbol has nothing to draw; read as a folder, it has its parent's pins.
+    const auto alone = ctrlboard::io::importKicadSymbols(derived);
+    REQUIRE(alone.size() == 1);
+    CHECK(alone[0].pins.empty());
+    const auto folder = ctrlboard::io::importKicadSymbolFolder({derived, parent});
+    REQUIRE(folder.size() == 2);
+    const auto found = std::find_if(folder.begin(), folder.end(), [](const auto& s) { return s.name == "STM32G030C6Tx"; });
+    REQUIRE(found != folder.end());
+    CHECK(found->pins.size() == 2);
+    CHECK(found->footprint == "LQFP-48_7x7mm_P0.5mm");
+}
