@@ -3619,10 +3619,34 @@ private slots:
         action->trigger();   // nothing selected: nothing happens
         QVERIFY(window.session().board.vias.empty());
         window.boardView()->select({BoardView::Selection::Kind::Footprint, 0});
+        // The window asks how: as it comes, dog bones for the inner 2 x 2.
+        QTimer::singleShot(0, [] {
+            auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget());
+            QVERIFY(dialog && dialog->objectName() == "fanout");
+            QCOMPARE(dialog->findChild<QSpinBox*>("outerRings")->value(), 1);
+            QVERIFY(!dialog->findChild<QCheckBox*>("microVias")->isEnabled());   // two layers, no micro vias in the rules
+            dialog->accept();
+        });
         action->trigger();
         QCOMPARE(window.session().board.vias.size(), std::size_t{4});   // the inner 2 x 2
         QCOMPARE(window.session().board.tracks.size(), std::size_t{4});
         QVERIFY(window.session().undo());
+        QVERIFY(window.session().board.vias.empty());
+        // Every ball with a via in it: sixteen vias, no tracks.
+        QTimer::singleShot(0, [] {
+            auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget());
+            QVERIFY(dialog);
+            dialog->findChild<QSpinBox*>("outerRings")->setValue(0);
+            dialog->findChild<QCheckBox*>("viaInPad")->setChecked(true);
+            dialog->accept();
+        });
+        action->trigger();
+        QCOMPARE(window.session().board.vias.size(), std::size_t{16});
+        QVERIFY(window.session().board.tracks.empty());
+        // Cancel lays nothing.
+        QVERIFY(window.session().undo());
+        QTimer::singleShot(0, [] { qobject_cast<QDialog*>(QApplication::activeModalWidget())->reject(); });
+        action->trigger();
         QVERIFY(window.session().board.vias.empty());
     }
 

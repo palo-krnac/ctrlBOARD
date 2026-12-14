@@ -1,4 +1,5 @@
 #include "ctrlboard/route/Router.h"
+#include "ctrlboard/route/Fanout.h"
 #include "ctrlboard/route/PairRoute.h"
 #include "ctrlboard/core/Length.h"
 
@@ -50,7 +51,8 @@ const int kDy[8] = {0, 1, 1, 1, 0, -1, -1, -1};
 // A place where new copper may join a conductor: a pad, the end of a track, a via.
 struct Attach {
     Point point;
-    int layer = -1;  // -1 = every layer
+    int layer = -1;  // -1 = every layer from firstLayer to lastLayer
+    int firstLayer = 0, lastLayer = 1 << 20;   // a blind or buried via reaches only its own layers
     bool isPad = false;
     Shape pad;
     std::string name;
@@ -659,16 +661,17 @@ private:
             if (item.kind == CopperItem::Kind::Pad) {
                 const core::Footprint& footprint = m_board.footprints[item.index];
                 const core::Pad& pad = footprint.pads[item.padIndex];
-                points.push_back({core::padPosition(footprint, pad), item.layer, true, item.shape,
+                points.push_back({core::padPosition(footprint, pad), item.layer, 0, 1 << 20, true, item.shape,
                                   footprint.reference + "." + pad.name});
             } else if (item.kind == CopperItem::Kind::Zone) {
                 continue;  // poured copper is joined anywhere on it, see zoneSeeds
             } else if (item.kind == CopperItem::Kind::Track) {
                 const core::Track& track = m_board.tracks[item.index];
-                points.push_back({track.a, track.layer, false, {}, "track"});
-                points.push_back({track.b, track.layer, false, {}, "track"});
+                points.push_back({track.a, track.layer, 0, 1 << 20, false, {}, "track"});
+                points.push_back({track.b, track.layer, 0, 1 << 20, false, {}, "track"});
             } else {
-                points.push_back({m_board.vias[item.index].position, -1, false, {}, "via"});
+                const core::Via& via = m_board.vias[item.index];
+                points.push_back({via.position, -1, core::viaFirstLayer(m_board, via), core::viaLastLayer(m_board, via), false, {}, "via"});
             }
         }
         return points;
@@ -714,7 +717,7 @@ private:
                 }
                 const int cell = y * m_width + x;
                 for (int layer = 0; layer < m_layers; ++layer) {
-                    if (attach.layer >= 0 && attach.layer != layer) {
+                    if ((attach.layer >= 0 && attach.layer != layer) || layer < attach.firstLayer || layer > attach.lastLayer) {
                         continue;
                     }
                     const int node = layer * m_cells + cell;
@@ -1453,6 +1456,21 @@ private:
 Result autoroute(Board& board, const Options& options) {
     int pairs = 0;
     std::vector<std::string> notes;
+    // Ball grids first: their inner balls reach the other layers through vias of their own.
+    int fanoutVias = 0;
+    std::vector<std::string> fanoutNotes;
+    std::vector<std::pair<std::string, FanoutResult>> fanouts;
+    if (options.fanout && options.nets.empty()) {
+        for (int f = 0; f < static_cast<int>(board.footprints.size()); ++f) {
+            if (!isBallGrid(board, f)) continue;
+            const FanoutResult done = fanoutForRouting(board, f);
+            fanoutVias += done.vias;
+            std::string note = board.footprints[static_cast<std::size_t>(f)].reference + ": " + std::to_string(done.vias) + " vias";
+            for (const std::string& line : done.notes) note += "; " + line;
+            fanoutNotes.push_back(note);
+            fanouts.emplace_back(board.footprints[static_cast<std::size_t>(f)].reference, done);
+        }
+    }
     if (options.pairs) {
         const auto wanted = [&](int net) { return options.nets.empty() || std::find(options.nets.begin(), options.nets.end(), net) != options.nets.end(); };
         std::set<int> open;
@@ -1473,6 +1491,9 @@ Result autoroute(Board& board, const Options& options) {
     Result result = router.run();
     result.pairs = pairs;
     result.pairNotes = notes;
+    result.fanoutVias = fanoutVias;
+    result.fanoutNotes = fanoutNotes;
+    result.fanouts = fanouts;
     return result;
 }
 

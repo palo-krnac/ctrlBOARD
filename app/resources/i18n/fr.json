@@ -1228,5 +1228,22 @@
  "Never": "Jamais",
  "Copy of unsaved changes every": "Copie des modifications non enregistrées toutes les",
  "The copy is kept in %1 and deleted when the board is saved or closed. If ctrlBOARD ends without saving (a crash, a power cut), it offers the copy at the next start.": "La copie est conservée dans %1 et supprimée lorsque la carte est enregistrée ou fermée. Si ctrlBOARD se ferme sans enregistrer (plantage, coupure de courant), il propose la copie au prochain démarrage.",
- "A board is saved whole or not at all: the file is written beside the old one and takes its place only when it is complete.": "Une carte est enregistrée en entier ou pas du tout : le fichier est écrit à côté de l’ancien et ne le remplace que lorsqu’il est complet."
+ "A board is saved whole or not at all: the file is written beside the old one and takes its place only when it is complete.": "Une carte est enregistrée en entier ou pas du tout : le fichier est écrit à côté de l’ancien et ne le remplace que lorsqu’il est complet.",
+ "%1 was fanned out: %2 vias. %3": "%1 a été éclaté : %2 vias. %3",
+ "A ball grid: each ball gets a via between four balls (dog bone), towards the corner of its quarter.": "Matrice de billes : chaque bille reçoit un via entre quatre billes (dog bone), vers le coin de son quart.",
+ "A board of more than two layers whose rules give micro vias (Board Setup).": "Une carte de plus de deux couches dont les règles prévoient des microvias (Configuration de la carte).",
+ "Micro vias to the next layer": "Microvias vers la couche suivante",
+ "Outer rings left to escape on their layer": "Rangées extérieures sortant sur leur couche",
+ "Pads along the sides: each gets a track out and a via beyond the pad.": "Pastilles sur les côtés : chacune reçoit une piste vers l’extérieur et un via au-delà de la pastille.",
+ "Pitch of the thermal vias": "Pas des vias thermiques",
+ "Thermal vias into the pad under the body": "Vias thermiques dans la pastille sous le boîtier",
+ "Via in the pad, without a track (the maker must fill and cap it)": "Via dans la pastille, sans piste (le fabricant doit le remplir et le boucher)",
+ "micro vias need a board of more than two layers whose rules give their size (Board Setup)": "les microvias nécessitent une carte de plus de deux couches dont les règles donnent leur taille (Configuration de la carte)",
+ "some balls got no via: it is wider than the ball, comes too close to another net, or they were joined already": "certaines billes n’ont pas reçu de via : il est plus large que la bille, trop proche d’un autre réseau, ou elles étaient déjà reliées",
+ "some pads got no via: it is wider than the pad, comes too close to another net, or they were joined already": "certaines pastilles n’ont pas reçu de via : il est plus large que la pastille, trop proche d’un autre réseau, ou elles étaient déjà reliées",
+ "some pads are narrower than the via: no via was put into them": "certaines pastilles sont plus étroites que le via : aucun via n’y a été placé",
+ "the part has no pad under the body for thermal vias": "le composant n’a pas de pastille sous le boîtier pour des vias thermiques",
+ "vias in pads: the board maker must fill and cap them (IPC-4761 type VII)": "vias dans les pastilles : le fabricant de la carte doit les remplir et les boucher (IPC-4761 type VII)",
+ "micro vias from the layer of the pads to the next one": "microvias de la couche des pastilles vers la suivante",
+ "the vias of the rules do not fit between the balls: a micro via in each ball": "les vias des règles ne tiennent pas entre les billes : un microvia dans chaque bille"
 }
