@@ -1329,5 +1329,15 @@
  "%1: Z %2, G %3, X %4 mm - pads %5 x %6 mm, %7 mm apart": "%1: Z %2, G %3, X %4 mm – Pads %5 × %6 mm, %7 mm Abstand",
  "along Y: Z %1, G %2, X %3 mm": "entlang Y: Z %1, G %2, X %3 mm",
  "Check: %1": "Prüfen: %1",
- "Cannot be worked out: %1": "Nicht berechenbar: %1"
+ "Cannot be worked out: %1": "Nicht berechenbar: %1",
+ "SOT-23, SOT-223 (gull-wing, unlike sides)": "SOT-23, SOT-223 (Gull-Wing, ungleiche Seiten)",
+ "BGA (ball grid)": "BGA (Ball Grid)",
+ "SOT-23: 2 (4 places, 1 on the right); SOT-23-5: 5 (6 places)": "SOT-23: 2 (4 Plätze, 1 rechts); SOT-23-5: 5 (6 Plätze)",
+ "Collapsing balls (the usual ones); off: lands larger than the ball, for vias in the lands": "Kollabierende Balls (die üblichen); aus: Pads größer als der Ball, für Vias in den Pads",
+ "SOT: places in the right row": "SOT: Plätze in der rechten Reihe",
+ "SOT: lead width of the right row (tab)": "SOT: Anschlussbreite der rechten Reihe (Kühlfahne)",
+ "BGA: balls in a row": "BGA: Balls pro Reihe",
+ "BGA: ball diameter (nominal)": "BGA: Balldurchmesser (nominal)",
+ "%1: lands %2 mm across": "%1: Pads mit %2 mm Durchmesser",
+ "tab: X %1 mm": "Kühlfahne: X %1 mm"
 }

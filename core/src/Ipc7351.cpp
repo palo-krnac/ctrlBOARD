@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <iterator>
 #include <stdexcept>
 
 namespace ctrlboard::core::ipc {
@@ -131,6 +132,33 @@ Land land(const LandInput& in) {
     return result;
 }
 
+double bgaLand(double ball, bool collapsing, std::string* note) {
+    // Nominal ball, land nominal, land most.
+    struct Row { double ball, nominal, most; };
+    static const Row collapsingRows[] = {
+        {0.15, 0.13, 0.15}, {0.17, 0.15, 0.18}, {0.20, 0.17, 0.20}, {0.25, 0.20, 0.20}, {0.30, 0.25, 0.25},
+        {0.35, 0.28, 0.33}, {0.40, 0.30, 0.35}, {0.45, 0.35, 0.40}, {0.50, 0.40, 0.45}, {0.55, 0.40, 0.50},
+        {0.60, 0.45, 0.50}, {0.65, 0.50, 0.55}, {0.75, 0.55, 0.60}};
+    static const Row solidRows[] = {
+        {0.15, 0.16, 0.19}, {0.17, 0.18, 0.21}, {0.20, 0.21, 0.24}, {0.25, 0.28, 0.33}, {0.30, 0.33, 0.38},
+        {0.40, 0.45, 0.50}, {0.45, 0.50, 0.55}, {0.50, 0.55, 0.60}, {0.55, 0.65, 0.70}, {0.60, 0.70, 0.75},
+        {0.75, 0.85, 0.90}};
+    const Row* rows = collapsing ? collapsingRows : solidRows;
+    const std::size_t count = collapsing ? std::size(collapsingRows) : std::size(solidRows);
+    if (ball < rows[0].ball - 1e-9) throw std::invalid_argument("balls smaller than 0.15 mm are not in the tables of IPC-7351B: give the land size");
+    if (ball > rows[count - 1].ball + 0.1) throw std::invalid_argument("balls larger than 0.85 mm are not in the tables of IPC-7351B: give the land size");
+    const Row* row = &rows[0];
+    for (std::size_t i = 0; i < count; ++i) {
+        if (rows[i].ball <= ball + 1e-9) row = &rows[i];
+    }
+    if (note && std::abs(row->ball - ball) > 1e-9) {
+        char text[160];
+        std::snprintf(text, sizeof text, "a ball of %.3g mm is not in the table: the row of %.3g mm was used", ball, row->ball);
+        *note = text;
+    }
+    return row->most;
+}
+
 Lead leadOf(Family family) {
     switch (family) {
         case Family::Resistor: case Family::Capacitor: case Family::Inductor: case Family::Diode: return Lead::Chip;
@@ -138,6 +166,8 @@ Lead leadOf(Family family) {
         case Family::Soic: case Family::Sop: case Family::Qfp: return Lead::GullWing;
         case Family::Soj: case Family::Plcc: return Lead::JLead;
         case Family::Son: case Family::Qfn: return Lead::FlatNoLead;
+        case Family::Sot: return Lead::GullWing;
+        case Family::Bga: return Lead::GullWing;   // not used: balls have a table of their own
     }
     return Lead::GullWing;
 }
@@ -146,9 +176,17 @@ namespace {
 
 bool isChip(Family family) { return leadOf(family) == Lead::Chip || family == Family::TantalumCapacitor; }
 bool fourSides(Family family) { return family == Family::Qfp || family == Family::Qfn || family == Family::Plcc; }
+int padCount(const Package& p) {
+    int skipped = 0;
+    for (int place : p.skip) skipped += place >= 1 && place <= p.pins ? 1 : 0;
+    return p.pins - skipped;
+}
 bool noLead(Family family) { return family == Family::Son || family == Family::Qfn; }
 
 double bodyX(const Package& p) { return p.bodyX > 0 ? p.bodyX : (isChip(p.family) || noLead(p.family)) ? p.span.nominal() : 0; }
+int bgaColumns(const Package& p) {
+    return std::max(1, p.columns > 0 ? p.columns : static_cast<int>(std::lround(std::sqrt(static_cast<double>(p.pins)))));
+}
 double bodyY(const Package& p) {
     if (p.bodyY > 0) return p.bodyY;
     if (isChip(p.family)) return p.width.nominal();
@@ -183,7 +221,14 @@ std::string ipcName(const Package& p) {
         case Family::Plcc: prefix = "PLCC"; break;
         case Family::Son: prefix = "SON"; break;
         case Family::Qfn: prefix = "QFN"; break;
+        case Family::Sot: prefix = "SOT"; break;
         default: break;
+    }
+    if (p.family == Family::Bga) {
+        // BGA + balls + C (collapsing) or N + pitch P + columns X rows _ body X X body Y X height.
+        const int columns = bgaColumns(p), rows = (p.pins + columns - 1) / columns;
+        return "BGA" + std::to_string(padCount(p)) + (p.collapsing ? "C" : "N") + hundredths(p.pitch) + "P" + std::to_string(columns) + "X" +
+               std::to_string(rows) + "_" + hundredths(p.bodyX) + "X" + hundredths(p.bodyY) + height + density;
     }
     std::string name = prefix + hundredths(p.pitch) + "P";
     if (noLead(p.family)) {
@@ -193,11 +238,42 @@ std::string ipcName(const Package& p) {
     } else {
         name += hundredths(p.span.nominal());
     }
-    const int pads = p.pins + (p.thermalX > 0 && p.thermalY > 0 ? 1 : 0);
+    const int pads = padCount(p) + (p.thermalX > 0 && p.thermalY > 0 ? 1 : 0);
     return name + height + "-" + std::to_string(pads) + density;
 }
 
 PackageSpec ipcPackage(const Package& p, std::vector<Land>* lands) {
+    if (p.family == Family::Bga) {
+        if (p.pins < 1 || p.pins > 10000) throw std::invalid_argument("a ball grid has 1 to 10000 places");
+        if (p.pitch <= 0) throw std::invalid_argument("the pitch is missing");
+        if (p.ball <= 0) throw std::invalid_argument("the ball diameter is missing");
+        if (p.bodyX <= 0 || p.bodyY <= 0) throw std::invalid_argument("the body size is missing");
+        std::string note;
+        Land l;
+        l.x = l.z = bgaLand(p.ball, p.collapsing, &note);
+        if (!note.empty()) l.notes.push_back(note);
+        if (l.x >= p.pitch) throw std::invalid_argument("the lands would be wider than the pitch");
+        if (p.pitch - l.x < 0.1) l.notes.push_back("less than 0.1 mm of copper between neighbouring lands: check it against the board maker's rules");
+        if (!p.collapsing) l.notes.push_back("lands larger than the ball: usually filled vias in the lands (IPC-4761 type VII)");
+        const int columns = bgaColumns(p), rows = (p.pins + columns - 1) / columns;
+        if ((columns - 1) * p.pitch + l.x > p.bodyX + 1e-9 || (rows - 1) * p.pitch + l.x > p.bodyY + 1e-9) {
+            throw std::invalid_argument("the grid of balls does not fit on the body");
+        }
+        l.courtyard = p.density == Density::Most ? 2.0 : p.density == Density::Least ? 0.5 : 1.0;
+        PackageSpec spec;
+        spec.name = ipcName(p);
+        spec.pads.kind = PadPattern::Kind::Grid;
+        spec.pads.pins = p.pins;
+        spec.pads.columns = columns;
+        spec.pads.pitch = fromMm(p.pitch);
+        spec.pads.padWidth = spec.pads.padLength = fromMm(l.x);
+        spec.pads.skip = p.skip;
+        spec.bodyWidth = fromMm(p.bodyX);
+        spec.bodyHeight = fromMm(p.bodyY);
+        spec.courtyardMargin = fromMm(l.courtyard);
+        if (lands) *lands = {l};
+        return spec;
+    }
     const Lead lead = leadOf(p.family);
     const bool chip = isChip(p.family), four = fourSides(p.family);
     if (chip && p.pins != 2) throw std::invalid_argument("a chip has two pads");
@@ -207,9 +283,15 @@ PackageSpec ipcPackage(const Package& p, std::vector<Land>* lands) {
         across = p.pinsAcross > 0 ? p.pinsAcross : p.pins / 4;
         sides = (p.pins - 2 * across) / 2;
         if (across < 1 || sides < 1 || 2 * across + 2 * sides != p.pins) throw std::invalid_argument("the pads do not split evenly over the four sides");
+    } else if (!chip && p.secondRow >= 0) {
+        if (p.secondRow < 1 || p.secondRow >= p.pins) throw std::invalid_argument("both rows need a place at least");
     } else if (!chip && (p.pins < 2 || p.pins % 2 != 0)) {
         throw std::invalid_argument("two rows need an even number of pads");
     }
+    for (int place : p.skip) {
+        if (place < 1 || place > p.pins) throw std::invalid_argument("a place left without a pad is not in the pattern");
+    }
+    if (!p.skip.empty() && padCount(p) < 1) throw std::invalid_argument("no pad is left");
     if (p.pins > 2000) throw std::invalid_argument("2000 pads at most");
     const double bx = bodyX(p), by = bodyY(p);
     if (bx <= 0) throw std::invalid_argument("the body size along X is missing");
@@ -266,6 +348,19 @@ PackageSpec ipcPackage(const Package& p, std::vector<Land>* lands) {
         spec.pads.span = fromMm(alongX.span());
         spec.pads.padLength = fromMm(alongX.padLength());
         spec.pads.padWidth = fromMm(alongX.x);
+        spec.pads.skip = p.skip;
+        if (!four && p.secondRow >= 0) {
+            spec.pads.secondRow = p.secondRow;
+            if (p.secondWidth.given()) {
+                // The tab: the same lead span and length, its own width.
+                LandInput tab = in;
+                tab.width = p.secondWidth;
+                tab.pitch = 0;
+                const Land wide = land(tab);
+                spec.pads.secondPadWidth = fromMm(wide.x);
+                alongY = wide;
+            }
+        }
         if (four) {
             spec.pads.pinsAcross = p.pinsAcross > 0 ? across : 0;
             if (alongY.z != alongX.z || alongY.g != alongX.g || alongY.x != alongX.x) {
@@ -291,7 +386,7 @@ PackageSpec ipcPackage(const Package& p, std::vector<Land>* lands) {
     if (lands) {
         lands->clear();
         lands->push_back(alongX);
-        if (four) lands->push_back(alongY);
+        if (four || (p.secondRow >= 0 && p.secondWidth.given())) lands->push_back(alongY);
     }
     return spec;
 }

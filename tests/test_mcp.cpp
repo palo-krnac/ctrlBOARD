@@ -257,6 +257,14 @@ TEST_CASE("Moving a part, hand-drawn copper and the outputs for manufacturing") 
                                                       {"lead_length", {0.3, 0.5}}, {"lead_width", {0.18, 0.3}}, {"thermal_x", 1.6}, {"thermal_y", 2.6}});
     REQUIRE(oblong["pads"] == 21);
     REQUIRE(oblong["lands"].size() == 2);
+    const json sot = call(server, "footprint_ipc", {{"family", "sot"}, {"pins", 4}, {"second_row", 1}, {"skip", {2}}, {"pitch", 0.95}, {"span", {2.6, 3.0}},
+                                                   {"lead_length", {0.3, 0.6}}, {"lead_width", {0.3, 0.5}}, {"body_x", 1.6}, {"body_y", 2.9}});
+    REQUIRE(sot["pads"] == 3);
+    REQUIRE(sot["name"] == "SOT95P280-3N");
+    const json grid = call(server, "footprint_ipc", {{"family", "bga"}, {"pins", 64}, {"pitch", 0.8}, {"ball", 0.45}, {"body_x", 7}, {"body_y", 7}});
+    REQUIRE(grid["pads"] == 64);
+    REQUIRE(grid["lands"][0]["x"].get<double>() == Catch::Approx(0.4));
+    callExpectingToolError(server, "footprint_ipc", {{"family", "bga"}, {"pins", 64}, {"pitch", 0.8}, {"body_x", 7}, {"body_y", 7}});
     callExpectingToolError(server, "footprint_ipc", {{"family", "soic"}, {"pins", 8}, {"pitch", 1.27}, {"span", {5.8, 6.2}}, {"lead_width", {0.31, 0.51}}, {"body_x", 3.9}, {"body_y", 4.9}});
     callExpectingToolError(server, "footprint_ipc", {{"family", "soic"}, {"pins", 8}, {"pitch", 1.27}, {"span", {6.2, 5.8}}, {"lead_length", {0.4, 1.27}}, {"lead_width", {0.31, 0.51}}});
     // Unlike sides in the plain pattern too: 4 pads on the bottom and the top, 6 on the left and the right.
