@@ -70,6 +70,7 @@ struct Transistor {
     std::string name;
     double rds = 0;       // RDS(on) at 25 °C, the maximum of the datasheet
     double qg = 0, qgs = 0, qgd = 0, qoss = 0;
+    double qrr = 0;       // the reverse recovery charge of the body diode (silicon MOSFETs; GaN has none)
     double voltage = 0, current = 0;  // the ratings
     double rthJC = 0, rthJB = 0;
     std::vector<std::pair<double, double>> fosterJC, fosterJB;  // (R, tau)
@@ -95,6 +96,7 @@ inline Transistor transistorFrom(const std::map<std::string, std::string>& field
     t.qgs = get("QGS", true);
     t.qgd = get("QGD", true);
     t.qoss = get("QOSS", true);
+    t.qrr = get("QRR", false);
     t.voltage = get("Voltage", false);
     t.current = get("Current", false);
     t.rthJC = get("RthJC", true);
@@ -125,6 +127,7 @@ struct Operation {
 
 struct Losses {
     double conduction = 0, turnOn = 0, turnOff = 0, outputCharge = 0, deadTime = 0;
+    double reverseRecovery = 0;  // the other switch's body diode recovering into this one as it turns on
     double total = 0;      // W in the transistor
     double gateDrive = 0;  // W the driver spends on the gate (mostly in the driver, not in the transistor)
     double riseTime = 0, fallTime = 0;  // s, of the voltage and current crossing at turn-on and turn-off
@@ -154,6 +157,7 @@ inline Losses losses(const Transistor& t, const Operation& op) {
         out.turnOn = 0.5 * v * i * out.riseTime * f;
         out.turnOff = 0.5 * v * i * out.fallTime * f;
         out.outputCharge = 0.5 * t.qoss * v * f;  // the output capacitance emptied into the channel
+        out.reverseRecovery = t.qrr * v * f;      // the recovery charge of the opposite diode, at the bus
     } else {
         out.deadTime = op.reverseDrop * i * 2 * op.deadTime * f;
     }
@@ -164,7 +168,7 @@ inline Losses losses(const Transistor& t, const Operation& op) {
     for (int n = 0; n < 200; ++n) {
         out.rdsHot = t.rds * (1 + op.rdsRise * (junction - 25));
         out.conduction = i * i * out.rdsHot * op.duty;
-        out.total = out.conduction + out.turnOn + out.turnOff + out.outputCharge + out.deadTime;
+        out.total = out.conduction + out.turnOn + out.turnOff + out.outputCharge + out.deadTime + out.reverseRecovery;
         const double next = op.ambient + out.total * rthJA;
         if (next > 1000 || !std::isfinite(next)) {
             out.converged = false;
@@ -186,6 +190,149 @@ inline Losses losses(const Transistor& t, const Operation& op) {
         const double rise = out.total * (zth(network, s) + op.rthCaseAmbient * (1 - std::exp(-s / std::max(op.caseTimeConstant, 1e-6))));
         out.heating.push_back({s, op.ambient + rise});
     }
+    return out;
+}
+
+// The conditions a datasheet value was measured at, from its text: "0.45 mJ at 300 V, 15 A" -> (300, 15).
+// Zero where the text does not say.
+inline std::pair<double, double> conditionsOf(const std::string& text) {
+    double volts = 0, amps = 0;
+    const std::size_t at = text.find("at ");
+    const std::string rest = at == std::string::npos ? std::string() : text.substr(at + 3);
+    std::size_t i = 0;
+    while (i < rest.size()) {
+        while (i < rest.size() && !std::isdigit(static_cast<unsigned char>(rest[i]))) ++i;
+        if (i >= rest.size()) break;
+        std::size_t used = 0;
+        double value = 0;
+        try {
+            value = std::stod(rest.substr(i), &used);
+        } catch (...) {
+            break;
+        }
+        std::size_t j = i + used;
+        while (j < rest.size() && rest[j] == ' ') ++j;
+        if (j < rest.size() && rest[j] == 'V' && volts == 0) volts = value;
+        else if (j < rest.size() && rest[j] == 'A' && amps == 0) amps = value;
+        i = j + 1;
+    }
+    return {volts, amps};
+}
+
+// An IGBT with its free-wheeling diode, one switch of an inverter or of an IPM, by the datasheet values.
+struct Igbt {
+    std::string name;
+    double vce0 = 0, rce = 0;     // VCE(sat) = vce0 + rce * I, at 25 °C
+    double vf0 = 0, rf = 0;       // VF of the diode = vf0 + rf * I
+    double eon = 0, eoff = 0, err = 0;     // J per pulse at the reference
+    double eVoltage = 0, eCurrent = 0;     // the reference of the energies
+    double rthIgbt = 0, rthDiode = 0;      // K/W junction to case, of one IGBT and one diode
+    double voltage = 0, current = 0;       // the ratings
+    double satRise = 0.004;       // the rise of VCE(sat) per K above 25 °C (trench IGBTs: about 0.3-0.5 %/K)
+};
+
+// The IGBT of a part by its fields: "VCE(sat)" ("1.65 V at 15 A"), "VCE0" (the knee; without it two thirds of
+// VCE(sat) at its current, the usual line of a trench IGBT), the same for the diode ("VF", "VF0"), "Eon",
+// "Eoff", "Err" ("0.45 mJ at 300 V, 15 A"), "RthJC" and "RthJC diode" (per switch, K/W).
+inline Igbt igbtFrom(const std::map<std::string, std::string>& fields, std::vector<std::string>* missing = nullptr) {
+    Igbt t;
+    const auto text = [&](const char* name) {
+        const auto found = fields.find(name);
+        return found == fields.end() ? std::string() : found->second;
+    };
+    const auto get = [&](const char* name, bool needed) {
+        const double value = quantity(text(name));
+        if (std::isnan(value)) {
+            if (needed && missing) missing->push_back(name);
+            return 0.0;
+        }
+        return value;
+    };
+    if (const auto mpn = fields.find("mpn"); mpn != fields.end()) t.name = mpn->second;
+    t.voltage = get("Voltage", false);
+    t.current = get("Current", false);
+    const auto line = [&](const char* drop, const char* knee, double& v0, double& r) {
+        const double v = get(drop, true);
+        double at = conditionsOf(text(drop)).second;
+        if (at <= 0) at = t.current;
+        v0 = std::isnan(quantity(text(knee))) ? v * 2 / 3 : quantity(text(knee));
+        r = at > 0 && v > v0 ? (v - v0) / at : 0;
+    };
+    line("VCE(sat)", "VCE0", t.vce0, t.rce);
+    line("VF", "VF0", t.vf0, t.rf);
+    t.eon = get("Eon", true);
+    t.eoff = get("Eoff", true);
+    t.err = get("Err", true);
+    for (const char* name : {"Eon", "Eoff", "Err"}) {
+        const auto [v, i] = conditionsOf(text(name));
+        if (t.eVoltage <= 0 && v > 0) t.eVoltage = v;
+        if (t.eCurrent <= 0 && i > 0) t.eCurrent = i;
+    }
+    if (t.eCurrent <= 0) t.eCurrent = t.current;
+    if (t.eVoltage <= 0) t.eVoltage = t.voltage / 2;
+    t.rthIgbt = get("RthJC", true);
+    t.rthDiode = get("RthJC diode", false);
+    if (t.rthDiode <= 0) t.rthDiode = t.rthIgbt * 1.6;  // a smaller chip: about this much more
+    return t;
+}
+
+// A three-phase inverter with sine modulation (a motor drive, an IPM).
+struct Inverter {
+    double busVoltage = 300;   // V
+    double current = 10;       // A RMS of the phase current
+    double frequency = 10e3;   // Hz of the switching
+    double modulation = 0.9;   // the peak phase voltage over half the bus (0..1, 1.15 with third harmonic)
+    double powerFactor = 0.85; // cos phi of the load
+    double ambient = 40;       // °C
+    double rthCaseAmbient = 0.5;  // K/W of the whole module (or of one switch's share) from the case to the air
+    bool caseShared = true;    // the six switches warm one case (an IPM, a six-pack); false: one switch alone
+};
+
+struct InverterLosses {
+    double igbtConduction = 0, igbtSwitching = 0, diodeConduction = 0, diodeRecovery = 0;  // W per switch
+    double igbt = 0, diode = 0, perSwitch = 0, total = 0;  // W: one IGBT, one diode, one switch, all six
+    double peak = 0;                         // A, the peak of the phase current
+    double caseTemperature = 0, igbtJunction = 0, diodeJunction = 0;  // °C, steady
+    double efficiency = 0;                   // of the inverter, by the power it delivers
+    bool converged = true;
+};
+
+// The losses by the usual averages over a period of the output (Infineon, Semikron application notes):
+// conduction with the forward lines, switching with the energies scaled by voltage and current over the
+// half wave (1/pi of the peak), the forward drops rising with the junction temperature.
+inline InverterLosses inverterLosses(const Igbt& t, const Inverter& op) {
+    InverterLosses out;
+    const double pi = 3.14159265358979323846;
+    const double peak = std::sqrt(2.0) * std::abs(op.current), m = op.modulation, pf = op.powerFactor;
+    out.peak = peak;
+    const double scale = (t.eVoltage > 0 ? op.busVoltage / t.eVoltage : 1) * (t.eCurrent > 0 ? peak / t.eCurrent : 1);
+    out.igbtSwitching = op.frequency / pi * (t.eon + t.eoff) * scale;
+    out.diodeRecovery = op.frequency / pi * t.err * scale;
+    double tIgbt = op.ambient, tDiode = op.ambient;
+    for (int n = 0; n < 200; ++n) {
+        // VCE(sat) of a trench IGBT rises with its temperature; the drop of a fast diode at load current
+        // changes little (it falls at small currents and rises at large ones): taken as it is.
+        const double hot = 1 + t.satRise * (tIgbt - 25);
+        out.igbtConduction = ((1 / (2 * pi) + m * pf / 8) * t.vce0 * peak + (1.0 / 8 + m * pf / (3 * pi)) * t.rce * peak * peak) * hot;
+        out.diodeConduction = std::max(0.0, (1 / (2 * pi) - m * pf / 8) * t.vf0 * peak + (1.0 / 8 - m * pf / (3 * pi)) * t.rf * peak * peak);
+        out.igbt = out.igbtConduction + out.igbtSwitching;
+        out.diode = out.diodeConduction + out.diodeRecovery;
+        out.perSwitch = out.igbt + out.diode;
+        out.total = 6 * out.perSwitch;
+        out.caseTemperature = op.ambient + (op.caseShared ? out.total : out.perSwitch) * op.rthCaseAmbient;
+        const double nextI = out.caseTemperature + out.igbt * t.rthIgbt, nextD = out.caseTemperature + out.diode * t.rthDiode;
+        if (!std::isfinite(nextI) || nextI > 1000) {
+            out.converged = false;
+            tIgbt = nextI, tDiode = nextD;
+            break;
+        }
+        const bool settled = std::abs(nextI - tIgbt) < 1e-4 && std::abs(nextD - tDiode) < 1e-4;
+        tIgbt = nextI, tDiode = nextD;
+        if (settled) break;
+    }
+    out.igbtJunction = tIgbt, out.diodeJunction = tDiode;
+    const double delivered = 3 * (m * op.busVoltage / 2 / std::sqrt(2.0)) * std::abs(op.current) * pf;
+    out.efficiency = delivered > 0 ? delivered / (delivered + out.total) : 0;
     return out;
 }
 

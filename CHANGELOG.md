@@ -8,6 +8,16 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 Prvé vydanie s inštalátorom pre Windows, AppImage pre Linux a obrazom disku pre macOS.
 
+### Straty meniča s IGBT a IPM, spätné zotavenie diódy
+
+- Kalkulačky majú novú záložku **Straty meniča (IGBT, IPM)**: trojfázový menič so sínusovou moduláciou – vedenie IGBT
+  a diódy podľa ich priamok (VCE(sat), VCE0, VF, VF0) spriemerované cez periódu výstupu, spínacie energie Eon, Eoff a Err
+  prepočítané na napätie zbernice a prúd, na jeden spínač aj na všetkých šesť; teplota puzdra a prechodov IGBT aj diódy
+  (VCE(sat) rastie s teplotou), účinnosť meniča. Súčiastka zo schémy s týmito poľami alebo hodnoty napísané ručne.
+  MCP `inverter_losses`.
+- Straty tranzistora v polmoste rátajú aj spätné zotavenie diódy protiľahlého spínača pri tvrdom zapnutí
+  (pole `QRR`, kremíkové MOSFET-y); MCP `transistor_losses` ho vracia ako `reverse_recovery`.
+
 ### Export STEP so skutočnými tvarmi súčiastok (T-03)
 
 - Súčiastky idú do STEP so tvarom svojho 3D modelu namiesto kvádra: každý model raz ako diel z rovinných plôch

@@ -1390,6 +1390,7 @@ void MainWindow::buildActions() {
         tabs->addTab(viaPage, tr("Via"));
         // The losses of a transistor in a half bridge, from the datasheet values of a part of the schematic.
         tabs->addTab(transistorLossPage(m_session.board.schematic, dialog), tr("Transistor Losses"));
+        tabs->addTab(inverterLossPage(m_session.board.schematic, dialog), tr("Inverter Losses (IGBT, IPM)"));
         dialog->show();
     });
     add(board, nullptr, "", QT_TR_NOOP("Placement Rotations..."), {}, [this] {

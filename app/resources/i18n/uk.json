@@ -1198,5 +1198,17 @@
  "Junction %1 °C, case %2 °C (steady)": "Перехід %1 °C, корпус %2 °C (усталено)",
  "The losses grow faster than the cooling takes them away: the transistor overheats": "Втрати зростають швидше, ніж охолодження їх відводить: транзистор перегріється",
  "Missing values (taken as 0): %1": "Відсутні значення (взято як 0): %1",
- "The bus is above 80 % of the voltage rating": "Напруга шини понад 80 % номінальної напруги"
+ "The bus is above 80 % of the voltage rating": "Напруга шини понад 80 % номінальної напруги",
+ "Inverter Losses (IGBT, IPM)": "Втрати інвертора (IGBT, IPM)",
+ "Recovery of the opposite body diode: %1 W\n": "Відновлення протилежного діода: %1 W\n",
+ "IGBT or IPM": "IGBT або IPM",
+ "The six switches warm one case (an IPM, a six-pack)": "Шість ключів нагрівають один корпус (IPM, шестірка)",
+ "Phase current (RMS)": "Фазний струм (діючий)",
+ "Modulation index": "Індекс модуляції",
+ "Power factor (cos φ)": "Коефіцієнт потужності (cos φ)",
+ "Case to the air (heat sink)": "Корпус до повітря (радіатор)",
+ "Per switch: IGBT conduction %1 W, switching %2 W; diode conduction %3 W, recovery %4 W\nOne switch %5 W, all six %6 W; peak current %7 A; efficiency %8 %\n": "На ключ: провідність IGBT %1 W, перемикання %2 W; провідність діода %3 W, відновлення %4 W\nОдин ключ %5 W, усі шість %6 W; піковий струм %7 A; ККД %8 %\n",
+ "Case %1 °C, IGBT junction %2 °C, diode junction %3 °C (steady)": "Корпус %1 °C, перехід IGBT %2 °C, перехід діода %3 °C (усталений)",
+ "The losses grow faster than the cooling takes them away: the module overheats": "Втрати ростуть швидше, ніж охолодження їх відводить: модуль перегрівається",
+ "The peak current is above the current rating": "Піковий струм перевищує номінальний"
 }

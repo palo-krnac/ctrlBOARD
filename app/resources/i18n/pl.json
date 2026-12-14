@@ -1198,5 +1198,17 @@
  "Junction %1 °C, case %2 °C (steady)": "Złącze %1 °C, obudowa %2 °C (ustalone)",
  "The losses grow faster than the cooling takes them away: the transistor overheats": "Straty rosną szybciej, niż chłodzenie je odprowadza: tranzystor się przegrzeje",
  "Missing values (taken as 0): %1": "Brakujące wartości (przyjęte jako 0): %1",
- "The bus is above 80 % of the voltage rating": "Napięcie szyny przekracza 80 % napięcia znamionowego"
+ "The bus is above 80 % of the voltage rating": "Napięcie szyny przekracza 80 % napięcia znamionowego",
+ "Inverter Losses (IGBT, IPM)": "Straty falownika (IGBT, IPM)",
+ "Recovery of the opposite body diode: %1 W\n": "Odzyskiwanie przeciwległej diody: %1 W\n",
+ "IGBT or IPM": "IGBT lub IPM",
+ "The six switches warm one case (an IPM, a six-pack)": "Sześć łączników grzeje jedną obudowę (IPM, six-pack)",
+ "Phase current (RMS)": "Prąd fazowy (skuteczny)",
+ "Modulation index": "Współczynnik modulacji",
+ "Power factor (cos φ)": "Współczynnik mocy (cos φ)",
+ "Case to the air (heat sink)": "Obudowa do powietrza (radiator)",
+ "Per switch: IGBT conduction %1 W, switching %2 W; diode conduction %3 W, recovery %4 W\nOne switch %5 W, all six %6 W; peak current %7 A; efficiency %8 %\n": "Na łącznik: przewodzenie IGBT %1 W, przełączanie %2 W; przewodzenie diody %3 W, odzyskiwanie %4 W\nJeden łącznik %5 W, wszystkie sześć %6 W; prąd szczytowy %7 A; sprawność %8 %\n",
+ "Case %1 °C, IGBT junction %2 °C, diode junction %3 °C (steady)": "Obudowa %1 °C, złącze IGBT %2 °C, złącze diody %3 °C (ustalone)",
+ "The losses grow faster than the cooling takes them away: the module overheats": "Straty rosną szybciej, niż chłodzenie je odprowadza: moduł się przegrzewa",
+ "The peak current is above the current rating": "Prąd szczytowy przekracza prąd znamionowy"
 }

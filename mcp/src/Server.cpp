@@ -3460,8 +3460,9 @@ struct Server::Impl {
 
         add("transistor_losses", {"The losses of a transistor switching in a half bridge and the temperature of its junction, from the "
                                   "datasheet values in the fields of a part of the schematic (RDS(on) max, QG, QGS, QGD, QOSS, RthJC, "
-                                  "Thermal Foster JC - the EPC parts have them) or given in 'fields'. Conduction, switching (by the gate "
-                                  "charges and the gate current), output charge, dead time and gate drive; the steady junction "
+                                  "Thermal Foster JC - the EPC parts have them; QRR for the body diode of a silicon MOSFET) or given in "
+                                  "'fields'. Conduction, switching (by the gate charges and the gate current), output charge, reverse "
+                                  "recovery of the opposite diode, dead time and gate drive; the steady junction "
                                   "temperature with RDS(on) rising with it, and how the junction warms up. Estimates, not a simulation.",
             {{"reference", str("A part of the schematic, on any sheet, for example Q1")},
              {"fields", {{"type", "object"}, {"description", "Values to use in place of (or without) the part's fields, as the fields write them: {\"RDS(on) max\": \"7 mOhm\", \"QG\": \"6 nC\"...}"}}},
@@ -3524,7 +3525,8 @@ struct Server::Impl {
                 }
                 json result = {{"part", transistor.name.empty() ? reference : transistor.name},
                                {"losses_w", {{"conduction", w(l.conduction)}, {"turn_on", w(l.turnOn)}, {"turn_off", w(l.turnOff)},
-                                             {"output_charge", w(l.outputCharge)}, {"dead_time", w(l.deadTime)}, {"total", w(l.total)}}},
+                                             {"output_charge", w(l.outputCharge)}, {"dead_time", w(l.deadTime)},
+                                             {"reverse_recovery", w(l.reverseRecovery)}, {"total", w(l.total)}}},
                                {"gate_drive_w", w(l.gateDrive)},
                                {"switching_ns", {{"turn_on", std::round(l.riseTime * 1e11) / 100}, {"turn_off", std::round(l.fallTime * 1e11) / 100}}},
                                {"rds_on_hot_mohm", std::round(l.rdsHot * 1e5) / 100},
@@ -3532,6 +3534,72 @@ struct Server::Impl {
                                {"settles", l.converged}, {"heating", heating}};
                 if (!missing.empty()) result["missing_fields"] = missing;
                 if (transistor.voltage > 0 && op.busVoltage > 0.8 * transistor.voltage) result["warning"] = "The bus is above 80 % of the transistor's voltage rating";
+                return result;
+            }});
+
+        add("inverter_losses", {"The losses of the IGBTs and diodes of a three-phase inverter with sine modulation (a motor drive, an "
+                                "IPM) and their temperatures, from the datasheet values in the fields of a part of the schematic or "
+                                "given in 'fields': VCE(sat) ('1.65 V at 15 A'), VCE0 (the knee, else 2/3 of VCE(sat)), VF, VF0, Eon, "
+                                "Eoff, Err ('0.45 mJ at 300 V, 15 A'), RthJC and RthJC diode (K/W per switch). Conduction by the "
+                                "forward lines averaged over the output period, switching and recovery energies scaled by bus voltage "
+                                "and current; per switch and for all six, the case and junction temperatures. Estimates, not a simulation.",
+            {{"reference", str("A part of the schematic, on any sheet, for example U12")},
+             {"fields", {{"type", "object"}, {"description", "Values to use in place of (or without) the part's fields, as the fields write them"}}},
+             {"bus_voltage", num("V of the DC bus. Default 300.")}, {"current", num("A RMS of the phase current. Default 10.")},
+             {"frequency", num("Hz of the switching. Default 10000.")},
+             {"modulation", num("The peak phase voltage over half the bus, 0..1.15. Default 0.9.")},
+             {"power_factor", num("cos phi of the load. Default 0.85.")}, {"ambient", num("°C. Default 40.")},
+             {"rth_case_ambient", num("K/W from the case to the air (heat sink and paste). Default 0.5.")},
+             {"case_shared", boolean("All six switches warm one case (an IPM, a six-pack). Default true; false: one switch alone.")}},
+            {}, false, [this](const json& args) {
+                std::map<std::string, std::string> fields;
+                const std::string reference = args.value("reference", std::string());
+                if (!reference.empty()) {
+                    const SchSymbol* found = nullptr;
+                    std::function<void(const Schematic&)> look = [&](const Schematic& sheet) {
+                        for (const SchSymbol& symbol : sheet.symbols) {
+                            if (symbol.reference == reference) found = &symbol;
+                        }
+                        for (const Schematic& child : sheet.children) {
+                            if (!found) look(child);
+                        }
+                    };
+                    look(board.schematic);
+                    if (!found) throw ToolError("The schematic has no part " + reference);
+                    fields = found->symbol.fields;
+                    for (const auto& [key, value] : found->fields) fields[key] = value;
+                }
+                if (args.contains("fields") && args["fields"].is_object()) {
+                    for (const auto& [key, value] : args["fields"].items()) fields[key] = value.is_string() ? value.get<std::string>() : value.dump();
+                }
+                if (fields.empty()) throw ParamError("Give 'reference' or 'fields'");
+                std::vector<std::string> missing;
+                const core::loss::Igbt igbt = core::loss::igbtFrom(fields, &missing);
+                core::loss::Inverter op;
+                const auto set = [&](const char* key, double& into) {
+                    if (args.contains(key) && args[key].is_number()) into = args[key].get<double>();
+                };
+                set("bus_voltage", op.busVoltage);
+                set("current", op.current);
+                set("frequency", op.frequency);
+                set("modulation", op.modulation);
+                set("power_factor", op.powerFactor);
+                set("ambient", op.ambient);
+                set("rth_case_ambient", op.rthCaseAmbient);
+                op.caseShared = args.value("case_shared", true);
+                const core::loss::InverterLosses l = core::loss::inverterLosses(igbt, op);
+                const auto w = [](double watts) { return std::round(watts * 1e3) / 1e3; };
+                const auto c = [](double celsius) { return std::round(celsius * 10) / 10; };
+                json result = {{"part", igbt.name.empty() ? reference : igbt.name},
+                               {"per_switch_w", {{"igbt_conduction", w(l.igbtConduction)}, {"igbt_switching", w(l.igbtSwitching)},
+                                                 {"diode_conduction", w(l.diodeConduction)}, {"diode_recovery", w(l.diodeRecovery)},
+                                                 {"igbt", w(l.igbt)}, {"diode", w(l.diode)}, {"switch", w(l.perSwitch)}}},
+                               {"total_w", w(l.total)}, {"peak_current_a", std::round(l.peak * 100) / 100},
+                               {"case_c", c(l.caseTemperature)}, {"igbt_junction_c", c(l.igbtJunction)}, {"diode_junction_c", c(l.diodeJunction)},
+                               {"efficiency", std::round(l.efficiency * 10000) / 10000}, {"settles", l.converged}};
+                if (!missing.empty()) result["missing_fields"] = missing;
+                if (igbt.voltage > 0 && op.busVoltage > 0.8 * igbt.voltage) result["warning"] = "The bus is above 80 % of the voltage rating";
+                if (igbt.current > 0 && l.peak > igbt.current) result["warning_current"] = "The peak current is above the current rating";
                 return result;
             }});
 

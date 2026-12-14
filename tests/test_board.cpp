@@ -1428,3 +1428,46 @@ TEST_CASE("The values of the fields of a transistor are read with their units, t
     REQUIRE(t.rds == Catch::Approx(0.0032));
     REQUIRE(missing == std::vector<std::string>{"QGS", "QGD", "QOSS", "RthJC"});
 }
+
+TEST_CASE("An IGBT switch of a three-phase inverter loses by its forward lines and its switching energies") {
+    using namespace ctrlboard::core::loss;
+    const std::map<std::string, std::string> fields = {
+        {"mpn", "TEST-IGBT"}, {"VCE(sat)", "1.65 V at 15 A"}, {"VCE0", "0.8 V"}, {"VF", "1.7 V at 15 A"}, {"VF0", "0.9 V"},
+        {"Eon", "0.4 mJ at 300 V, 15 A"}, {"Eoff", "0.5 mJ at 300 V, 15 A"}, {"Err", "0.2 mJ at 300 V, 15 A"},
+        {"RthJC", "2 K/W"}, {"RthJC diode", "3 K/W"}, {"Voltage", "600 V"}, {"Current", "15 A"}};
+    std::vector<std::string> missing;
+    const Igbt t = igbtFrom(fields, &missing);
+    CHECK(missing.empty());
+    CHECK(t.rce == Catch::Approx(0.85 / 15));
+    CHECK(t.eVoltage == Catch::Approx(300));
+    CHECK(t.eCurrent == Catch::Approx(15));
+    CHECK(conditionsOf("0.45 mJ at 300 V, 15 A") == std::pair<double, double>{300, 15});
+    Inverter op;  // 300 V, 10 A RMS, 10 kHz, m 0.9, cos phi 0.85, 40 °C, 0.5 K/W for the module
+    const InverterLosses l = inverterLosses(t, op);
+    CHECK(l.peak == Catch::Approx(14.142).epsilon(1e-4));
+    CHECK(l.igbtSwitching == Catch::Approx(2.7009).epsilon(1e-4));
+    CHECK(l.diodeRecovery == Catch::Approx(0.6002).epsilon(1e-4));
+    CHECK(l.igbtConduction == Catch::Approx(6.6230).epsilon(1e-4));
+    CHECK(l.diodeConduction == Catch::Approx(1.2761).epsilon(1e-4));
+    CHECK(l.total == Catch::Approx(67.20).epsilon(1e-3));
+    CHECK(l.caseTemperature == Catch::Approx(73.60).epsilon(1e-3));
+    CHECK(l.igbtJunction == Catch::Approx(92.25).epsilon(1e-3));
+    CHECK(l.diodeJunction == Catch::Approx(79.23).epsilon(1e-3));
+    CHECK(l.efficiency == Catch::Approx(0.9731).epsilon(1e-3));
+    CHECK(l.converged);
+    // Missing energies are named; the lines without a knee take two thirds of the drop.
+    std::vector<std::string> lacking;
+    const Igbt bare = igbtFrom({{"VCE(sat)", "1.5 V at 10 A"}}, &lacking);
+    CHECK(bare.vce0 == Catch::Approx(1.0));
+    CHECK(std::find(lacking.begin(), lacking.end(), "Eon") != lacking.end());
+}
+
+TEST_CASE("A silicon MOSFET pays the recovery of the opposite body diode when it switches on hard") {
+    using namespace ctrlboard::core::loss;
+    Transistor t;
+    t.rds = 0.01, t.qgs = 5e-9, t.qgd = 3e-9, t.qrr = 100e-9;
+    Operation op;  // 48 V, 500 kHz, hard switched
+    CHECK(losses(t, op).reverseRecovery == Catch::Approx(100e-9 * 48 * 500e3));
+    op.hardSwitched = false;
+    CHECK(losses(t, op).reverseRecovery == 0);
+}

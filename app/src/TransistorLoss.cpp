@@ -101,7 +101,7 @@ QWidget* transistorLossPage(const Schematic& schematic, QWidget* parent) {
     form->addRow(tr("Transistor"), part);
 
     // The datasheet values, as the fields write them: filled from the part, and can be changed.
-    const char* names[] = {"RDS(on) max", "QG", "QGS", "QGD", "QOSS", "RthJC", "Thermal Foster JC", "Voltage"};
+    const char* names[] = {"RDS(on) max", "QG", "QGS", "QGD", "QOSS", "QRR", "RthJC", "Thermal Foster JC", "Voltage"};
     std::map<std::string, QLineEdit*> values;
     auto* dataRow = new QWidget(page);
     auto* dataForm = new QFormLayout(dataRow);
@@ -187,6 +187,7 @@ QWidget* transistorLossPage(const Schematic& schematic, QWidget* parent) {
                            .arg(l.conduction, 0, 'f', 3).arg(l.turnOn, 0, 'f', 3).arg(l.turnOff, 0, 'f', 3).arg(l.outputCharge, 0, 'f', 3)
                            .arg(l.deadTime, 0, 'f', 3).arg(l.total, 0, 'f', 3).arg(l.gateDrive, 0, 'f', 3)
                            .arg(l.riseTime * 1e9, 0, 'f', 2).arg(l.fallTime * 1e9, 0, 'f', 2).arg(l.rdsHot * 1000, 0, 'f', 2);
+        if (l.reverseRecovery > 0) text += tr("Recovery of the opposite body diode: %1 W\n").arg(l.reverseRecovery, 0, 'f', 3);
         text += l.converged ? tr("Junction %1 °C, case %2 °C (steady)").arg(l.junction, 0, 'f', 1).arg(l.caseTemperature, 0, 'f', 1)
                             : tr("The losses grow faster than the cooling takes them away: the transistor overheats");
         if (!missing.empty()) {
@@ -211,6 +212,138 @@ QWidget* transistorLossPage(const Schematic& schematic, QWidget* parent) {
     for (const auto& [name, edit] : values) QObject::connect(edit, &QLineEdit::textChanged, page, compute);
     for (QDoubleSpinBox* spin : {bus, amps, duty, khz, drive, plateau, rg, dead, ambient, rth}) QObject::connect(spin, &QDoubleSpinBox::valueChanged, page, compute);
     QObject::connect(hard, &QCheckBox::toggled, page, compute);
+    compute();
+    return page;
+}
+
+QWidget* inverterLossPage(const Schematic& schematic, QWidget* parent) {
+    auto* page = new QWidget(parent);
+    page->setObjectName(QStringLiteral("inverterLossPage"));
+    auto* layout = new QVBoxLayout(page);
+    auto* form = new QFormLayout;
+    layout->addLayout(form);
+
+    // The parts of the schematic with IGBT values, else every part that says it is an IGBT or an IPM.
+    std::map<std::string, std::map<std::string, std::string>> parts;
+    std::function<void(const Schematic&)> look = [&](const Schematic& sheet) {
+        for (const SchSymbol& symbol : sheet.symbols) {
+            std::map<std::string, std::string> fields = symbol.symbol.fields;
+            for (const auto& [key, value] : symbol.fields) fields[key] = value;
+            const auto description = fields.find("description");
+            const bool named = description != fields.end() && (description->second.find("IPM") != std::string::npos ||
+                                                               description->second.find("IGBT") != std::string::npos);
+            if (fields.count("VCE(sat)") || named) parts[symbol.reference] = fields;
+        }
+        for (const Schematic& child : sheet.children) look(child);
+    };
+    look(schematic);
+    auto* part = new QComboBox(page);
+    part->setObjectName(QStringLiteral("inverterPart"));
+    part->addItem(tr("Values typed in"));
+    for (const auto& [reference, fields] : parts) {
+        const auto mpn = fields.find("mpn");
+        part->addItem(QString::fromStdString(reference + (mpn != fields.end() ? "  " + mpn->second : std::string())), QString::fromStdString(reference));
+    }
+    form->addRow(tr("IGBT or IPM"), part);
+
+    const char* names[] = {"VCE(sat)", "VCE0", "VF", "VF0", "Eon", "Eoff", "Err", "RthJC", "RthJC diode", "Voltage", "Current"};
+    std::map<std::string, QLineEdit*> values;
+    auto* dataRow = new QWidget(page);
+    auto* dataForm = new QFormLayout(dataRow);
+    dataForm->setContentsMargins(0, 0, 0, 0);
+    for (const char* name : names) {
+        auto* edit = new QLineEdit(dataRow);
+        edit->setObjectName(QStringLiteral("inverter:") + QString::fromLatin1(name));
+        values[name] = edit;
+        dataForm->addRow(QString::fromLatin1(name), edit);
+    }
+    // A 600 V 15 A small IPM as an example, values of the kind its datasheet gives.
+    const std::pair<const char*, const char*> example[] = {{"VCE(sat)", "1.65 V at 15 A"}, {"VCE0", "0.8 V"}, {"VF", "1.7 V at 15 A"}, {"VF0", "0.9 V"},
+                                                           {"Eon", "0.4 mJ at 300 V, 15 A"}, {"Eoff", "0.5 mJ at 300 V, 15 A"}, {"Err", "0.2 mJ at 300 V, 15 A"},
+                                                           {"RthJC", "2 K/W"}, {"RthJC diode", "3 K/W"}, {"Voltage", "600 V"}, {"Current", "15 A"}};
+    for (const auto& [name, value] : example) values[name]->setText(QString::fromUtf8(value));
+    form->addRow(dataRow);
+
+    const auto box = [page](const char* name, double low, double high, double value, int decimals, const QString& suffix) {
+        auto* spin = new QDoubleSpinBox(page);
+        spin->setObjectName(QStringLiteral("inverter:") + QString::fromLatin1(name));
+        spin->setRange(low, high);
+        spin->setDecimals(decimals);
+        spin->setValue(value);
+        spin->setSuffix(suffix);
+        return spin;
+    };
+    auto* bus = box("bus", 0, 3000, 300, 1, tr(" V"));
+    auto* amps = box("current", 0, 3000, 10, 2, tr(" A"));
+    auto* khz = box("frequency", 0.1, 200, 10, 1, tr(" kHz"));
+    auto* modulation = box("modulation", 0, 1.15, 0.9, 2, QString());
+    auto* pf = box("pf", -1, 1, 0.85, 2, QString());
+    auto* ambient = box("ambient", -55, 150, 40, 1, tr(" °C"));
+    auto* rth = box("rthca", 0, 100, 0.5, 3, tr(" K/W"));
+    auto* shared = new QCheckBox(tr("The six switches warm one case (an IPM, a six-pack)"), page);
+    shared->setObjectName(QStringLiteral("inverter:shared"));
+    shared->setChecked(true);
+    form->addRow(tr("Bus voltage"), bus);
+    form->addRow(tr("Phase current (RMS)"), amps);
+    form->addRow(tr("Switching frequency"), khz);
+    form->addRow(tr("Modulation index"), modulation);
+    form->addRow(tr("Power factor (cos φ)"), pf);
+    form->addRow(tr("Air around"), ambient);
+    form->addRow(tr("Case to the air (heat sink)"), rth);
+    form->addRow(shared);
+
+    auto* result = new QLabel(page);
+    result->setObjectName(QStringLiteral("inverterResult"));
+    result->setTextInteractionFlags(Qt::TextSelectableByMouse);
+    result->setWordWrap(true);
+    layout->addWidget(result);
+    layout->addStretch();
+
+    const auto compute = [=] {
+        std::map<std::string, std::string> fields;
+        for (const auto& [name, edit] : values) fields[name] = edit->text().toStdString();
+        std::vector<std::string> missing;
+        const loss::Igbt igbt = loss::igbtFrom(fields, &missing);
+        loss::Inverter op;
+        op.busVoltage = bus->value();
+        op.current = amps->value();
+        op.frequency = khz->value() * 1000;
+        op.modulation = modulation->value();
+        op.powerFactor = pf->value();
+        op.ambient = ambient->value();
+        op.rthCaseAmbient = rth->value();
+        op.caseShared = shared->isChecked();
+        const loss::InverterLosses l = loss::inverterLosses(igbt, op);
+        QString text = tr("Per switch: IGBT conduction %1 W, switching %2 W; diode conduction %3 W, recovery %4 W\n"
+                          "One switch %5 W, all six %6 W; peak current %7 A; efficiency %8 %\n")
+                           .arg(l.igbtConduction, 0, 'f', 2).arg(l.igbtSwitching, 0, 'f', 2).arg(l.diodeConduction, 0, 'f', 2)
+                           .arg(l.diodeRecovery, 0, 'f', 2).arg(l.perSwitch, 0, 'f', 2).arg(l.total, 0, 'f', 1).arg(l.peak, 0, 'f', 1)
+                           .arg(l.efficiency * 100, 0, 'f', 2);
+        text += l.converged ? tr("Case %1 °C, IGBT junction %2 °C, diode junction %3 °C (steady)")
+                                  .arg(l.caseTemperature, 0, 'f', 1).arg(l.igbtJunction, 0, 'f', 1).arg(l.diodeJunction, 0, 'f', 1)
+                            : tr("The losses grow faster than the cooling takes them away: the module overheats");
+        if (!missing.empty()) {
+            QStringList list;
+            for (const std::string& name : missing) list << QString::fromStdString(name);
+            text += QStringLiteral("\n") + tr("Missing values (taken as 0): %1").arg(list.join(QStringLiteral(", ")));
+        }
+        if (igbt.voltage > 0 && op.busVoltage > 0.8 * igbt.voltage) text += QStringLiteral("\n") + tr("The bus is above 80 % of the voltage rating");
+        if (igbt.current > 0 && l.peak > igbt.current) text += QStringLiteral("\n") + tr("The peak current is above the current rating");
+        result->setText(text);
+    };
+    QObject::connect(part, &QComboBox::currentIndexChanged, page, [=](int index) {
+        const std::string reference = part->itemData(index).toString().toStdString();
+        const auto found = parts.find(reference);
+        if (found == parts.end()) return;
+        for (const auto& [name, edit] : values) {
+            const auto field = found->second.find(name);
+            edit->setText(field == found->second.end() ? QString() : QString::fromStdString(field->second));
+        }
+        compute();
+    });
+    for (const auto& [name, edit] : values) QObject::connect(edit, &QLineEdit::textChanged, page, compute);
+    for (QDoubleSpinBox* spin : {bus, amps, khz, modulation, pf, ambient, rth}) QObject::connect(spin, &QDoubleSpinBox::valueChanged, page, compute);
+    QObject::connect(shared, &QCheckBox::toggled, page, compute);
     compute();
     return page;
 }
