@@ -100,7 +100,7 @@ Stav k 9. 12. 2026.
 | T-04 | S | Kóty, ktoré držia hodnotu aj pri ďalších zmenách; kóty k plôškam, otvorom a hranám modelu. |
 | T-05 | S | Krabička: veko a obdĺžnikové otvory v stenách a vo veku (okno vlastností krabičky – kláves E – aj MCP). Otvor pre vybranú súčiastku (konektor, spínač) sa vyreže jedným príkazom do najbližšej steny podľa tela jej 3D modelu (3D → Otvor v krabičke pre vybranú súčiastku, MCP `mech_opening_for`). Zostáva: okrúhle otvory; otvor sa berie podľa kvádra okolo modelu, nie podľa jeho skutočného tvaru, a pri viacerých krabičkách sa berie prvá. |
 | T-06 | S | Kontrola kolízií: doska sa berie skutočným obrysom a výrezmi; súčiastky a diely sú stále kvádre okolo modelu (presný tvar siete trojuholníkov len pri vložených modeloch). |
-| T-07 | V | Plátno a 3D kreslené grafickou kartou (teraz procesor; veľké dosky a modely budú pomalé). |
+| T-07 | V | Plátno a 3D kreslené grafickou kartou (teraz procesor). Doska sa medzitým kreslí 30× rýchlejšie aj procesorom (STMBL 5.0: 3,5 s → 0,12 s na snímku na pomalom dvojjadrovom stroji): spojitosť medi sa hľadá zametaním namiesto porovnania každej dvojice, chýbajúce spoje a obrysy medi sa pamätajú, kým sa meď nezmení, kreslí sa len to, čo je v okne, a kontrola dvorov preskočí súčiastky, ktorých dvory sú ďaleko. Grafická karta by pomohla najmä pri ťahaní na veľkých doskách (obrysy sa vtedy robia znova pri každom pohybe). |
 
 ## Import
 

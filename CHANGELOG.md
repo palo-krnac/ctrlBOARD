@@ -4,6 +4,21 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ## Nevydané
 
+### Doska sa kreslí 30× rýchlejšie (T-07)
+
+- Veľké dosky sa kreslili sekundy na každú snímku (STMBL 5.0: 3,5 s, Hades 1,4 s na pomalom dvojjadrovom stroji) –
+  posun a priblíženie boli trhané. Teraz 0,12 s a 0,13 s:
+  - spojitosť medi (ktorá meď sa dotýka ktorej) sa hľadá zametaním zoradených obdĺžnikov namiesto porovnania každej
+    dvojice kúskov – rozliata meď má tisíce kúskov; skupiny vychádzajú do bodky rovnaké ako doteraz (test proti
+    pôvodnému spôsobu na všetkých ukážkových doskách), takže chýbajúce spoje, kontrola pravidiel aj autorouter dávajú
+    tie isté výsledky – a rýchlejšie;
+  - chýbajúce spoje a obrysy medi každej vrstvy sa pamätajú, kým sa meď nezmení (pozná sa podľa celej medi dosky),
+    a meď sa kreslí ako vyplnené obrysy namiesto ťahov s okrúhlymi koncami;
+  - kreslí sa len meď, ktorá je v okne;
+  - kontrola súčiastok, ktoré si stoja v dvore, porovná obrysy dvorov len pri súčiastkach, ktorých obdĺžniky dvorov sa
+    stretnú.
+- Prekrývajúca sa meď jednej vrstvy má rovnomernú farbu (doteraz bola v prekryve tmavšia).
+
 ### Rýchlejšie čítanie knižníc (K-07)
 
 - Knižnice sa čítajú vedľa okna: okno sa dá používať hneď, súčiastky pribudnú naraz, keď sú prečítané všetky
