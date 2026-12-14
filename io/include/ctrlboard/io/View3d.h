@@ -47,6 +47,9 @@ struct Triangle {
     std::uint32_t colour = 0;  // 0xrrggbb
     float opacity = 1;
     std::uint32_t id = 0;
+    // The way the surface faces at each corner, for a curved surface lit smoothly across its triangles;
+    // all zero for a flat triangle, lit by its own face.
+    Vec3 na, nb, nc;
 };
 
 struct Line {

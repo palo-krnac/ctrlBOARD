@@ -70,7 +70,14 @@ struct Builder {
                      {points[i + 1].x, points[i + 1].y, z}, colour, id);
         }
     }
-    void disc(Vec2 centre, double r, double z, std::uint32_t colour, std::uint32_t id, int sides = 14) {
+    // How many straight sides a circle of radius r (mm) needs so that no side stands off the true circle by
+    // more than 4 µm: a small via stays a few triangles, a 3 mm hole looks round up close.
+    static int sidesFor(double r) {
+        const double step = 2 * std::acos(std::max(-1.0, 1 - 0.004 / std::max(r, 1e-3)));
+        return std::clamp(static_cast<int>(std::ceil(2 * kPi / step)), 12, 160);
+    }
+    void disc(Vec2 centre, double r, double z, std::uint32_t colour, std::uint32_t id, int sides = 0) {
+        if (sides <= 0) sides = sidesFor(r);
         std::vector<Vec2> points;
         for (int i = 0; i < sides; ++i) {
             const double a = 2 * kPi * i / sides;
@@ -518,8 +525,9 @@ Scene buildScene(const Board& board, const SceneOptions& options) {
                 for (std::size_t i = 1; i < placed.points.size(); ++i) ribbon(placed.points[i - 1], placed.points[i], g.width, placed.back);
             } else if (g.kind == FootprintGraphic::Kind::Circle) {
                 Point previous = {placed.points[0].x + g.radius, placed.points[0].y};
-                for (int i = 1; i <= 24; ++i) {
-                    const double a = 2 * 3.14159265358979323846 * i / 24;
+                const int sides = Builder::sidesFor(toMm(g.radius));
+                for (int i = 1; i <= sides; ++i) {
+                    const double a = 2 * 3.14159265358979323846 * i / sides;
                     const Point next = {placed.points[0].x + static_cast<Coord>(std::llround(g.radius * std::cos(a))),
                                         placed.points[0].y + static_cast<Coord>(std::llround(g.radius * std::sin(a)))};
                     ribbon(previous, next, g.width, placed.back);
@@ -545,10 +553,19 @@ Scene buildScene(const Board& board, const SceneOptions& options) {
         }
         const std::uint32_t id = pickId(Pick::Footprint, static_cast<int>(i));
         const Mesh3& m = *footprint.model;
+        const bool smooth = m.normals.size() == m.vertices.size();
+        // Directions turn with the part but do not move: the difference of two placed points.
+        const Vec3 origin = modelPoint(board, footprint, {0, 0, 0});
+        const auto direction = [&](const float* n) { return sub(modelPoint(board, footprint, {n[0], n[1], n[2]}), origin); };
         for (std::size_t t = 0; t < m.triangles(); ++t) {
             const float* v = &m.vertices[t * 9];
             build.triangle(modelPoint(board, footprint, {v[0], v[1], v[2]}), modelPoint(board, footprint, {v[3], v[4], v[5]}),
                            modelPoint(board, footprint, {v[6], v[7], v[8]}), tint(m.colours[t], id), id);
+            if (smooth) {
+                Triangle& added = scene.triangles.back();
+                const float* n = &m.normals[t * 9];
+                added.na = direction(n), added.nb = direction(n + 3), added.nc = direction(n + 6);
+            }
         }
     }
 
@@ -640,7 +657,14 @@ Frame render(const Scene& scene, const Camera& camera, std::uint32_t background,
         colour[i * 3] = (background >> 16) & 0xff, colour[i * 3 + 1] = (background >> 8) & 0xff, colour[i * 3 + 2] = background & 0xff;
     }
 
-    const auto fill = [&](Vec3 a, Vec3 b, Vec3 c, std::uint32_t rgb, float opacity, std::uint32_t id, bool solid, bool onTop) {
+    // A triangle in one colour, or with a colour at each corner blended across it (rgbB, rgbC; a smooth
+    // surface lit corner by corner).
+    const auto fill = [&](Vec3 a, Vec3 b, Vec3 c, std::uint32_t rgb, float opacity, std::uint32_t id, bool solid, bool onTop,
+                          std::uint32_t rgbB = 0xffffffff, std::uint32_t rgbC = 0xffffffff) {
+        const bool blend = rgbB != 0xffffffff;
+        const double ra = (rgb >> 16) & 0xff, ga = (rgb >> 8) & 0xff, ba = rgb & 0xff;
+        const double rb = blend ? (rgbB >> 16) & 0xff : ra, gb = blend ? (rgbB >> 8) & 0xff : ga, bb = blend ? rgbB & 0xff : ba;
+        const double rc = blend ? (rgbC >> 16) & 0xff : ra, gc = blend ? (rgbC >> 8) & 0xff : ga, bc = blend ? rgbC & 0xff : ba;
         const double area = (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
         if (std::abs(area) < 1e-9) {
             return;
@@ -650,7 +674,7 @@ Frame render(const Scene& scene, const Camera& camera, std::uint32_t background,
         const int y0 = std::max(0, static_cast<int>(std::floor(std::min({a.y, b.y, c.y}))));
         const int y1 = std::min(h - 1, static_cast<int>(std::ceil(std::max({a.y, b.y, c.y}))));
         const double inv = 1.0 / area;
-        const unsigned char r = (rgb >> 16) & 0xff, g = (rgb >> 8) & 0xff, bl = rgb & 0xff;
+        const unsigned char r0 = (rgb >> 16) & 0xff, g0 = (rgb >> 8) & 0xff, b0 = rgb & 0xff;
         // The three weights of a point change by a fixed step from point to point.
         const double step0 = -(c.y - b.y) * inv, step1 = -(a.y - c.y) * inv;
         const float zStep = static_cast<float>(step0 * a.z + step1 * b.z - (step0 + step1) * c.z);
@@ -674,6 +698,13 @@ Frame render(const Scene& scene, const Camera& camera, std::uint32_t background,
                     continue;
                 }
                 unsigned char* out = &colour[at * 3];
+                unsigned char r = r0, g = g0, bl = b0;
+                if (blend) {
+                    const double w2 = 1 - w0 - w1;
+                    r = static_cast<unsigned char>(std::clamp(w0 * ra + w1 * rb + w2 * rc, 0.0, 255.0));
+                    g = static_cast<unsigned char>(std::clamp(w0 * ga + w1 * gb + w2 * gc, 0.0, 255.0));
+                    bl = static_cast<unsigned char>(std::clamp(w0 * ba + w1 * bb + w2 * bc, 0.0, 255.0));
+                }
                 if (solid) {
                     out[0] = r, out[1] = g, out[2] = bl;
                     depth[at] = onTop ? -infinity : z;
@@ -695,11 +726,21 @@ Frame render(const Scene& scene, const Camera& camera, std::uint32_t background,
         return s;
     };
     const Vec3 light = {0.33, -0.44, 0.83};
-    const auto shade = [&](const Triangle& t) {
-        const Vec3 n = cross(sub(t.b, t.a), sub(t.c, t.a));
+    const auto litBy = [&](Vec3 n, std::uint32_t rgb) {
         const double length = std::sqrt(dot(n, n));
         const double lit = length > 0 ? std::abs(dot(n, light)) / length : 1;
-        return scaled(t.colour, 0.55 + 0.5 * lit);
+        return scaled(rgb, 0.55 + 0.5 * lit);
+    };
+    const auto shade = [&](const Triangle& t) { return litBy(cross(sub(t.b, t.a), sub(t.c, t.a)), t.colour); };
+    const auto smooth = [](const Triangle& t) { return dot(t.na, t.na) > 0 && dot(t.nb, t.nb) > 0 && dot(t.nc, t.nc) > 0; };
+    // fill() weighs the corners a, b, c with w0, w1 and the rest: the colours go in that order.
+    const auto draw = [&](const Triangle& t, float opacity, bool solid) {
+        if (smooth(t)) {
+            fill(screen(t.a), screen(t.b), screen(t.c), litBy(t.na, t.colour), opacity, t.id, solid, false,
+                 litBy(t.nb, t.colour), litBy(t.nc, t.colour));
+        } else {
+            fill(screen(t.a), screen(t.b), screen(t.c), shade(t), opacity, t.id, solid, false);
+        }
     };
 
     std::vector<const Triangle*> glass;
@@ -708,7 +749,7 @@ Frame render(const Scene& scene, const Camera& camera, std::uint32_t background,
             glass.push_back(&t);
             continue;
         }
-        fill(screen(t.a), screen(t.b), screen(t.c), shade(t), 1, t.id, true, false);
+        draw(t, 1, true);
     }
     const auto drawLine = [&](const Line& line) {
         Vec3 a = screen(line.a), b = screen(line.b);
@@ -735,7 +776,7 @@ Frame render(const Scene& scene, const Camera& camera, std::uint32_t background,
     const auto far = [&](const Triangle* t) { return dot(add(add(t->a, t->b), t->c), basis.forward); };
     std::sort(glass.begin(), glass.end(), [&](const Triangle* a, const Triangle* b) { return far(a) > far(b); });
     for (const Triangle* t : glass) {
-        fill(screen(t->a), screen(t->b), screen(t->c), shade(*t), t->opacity, t->id, false, false);
+        draw(*t, t->opacity, false);
     }
     for (const Line& line : scene.lines) {
         if (pickKind(line.id) == Pick::Dimension) {
