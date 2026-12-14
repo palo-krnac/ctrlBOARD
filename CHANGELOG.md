@@ -18,7 +18,11 @@ Prvé vydanie s inštalátorom pre Windows, AppImage pre Linux a obrazom disku p
   zrkadlí a otočí podľa plôšok. Doteraz bol napr. modul IGBT v STMBL 5.0 vysunutý mimo svojich vývodov a konektory
   na spodnej strane obrátené.
 - Model štandardného puzdra KiCadu nájdený podľa mena sa tiež umiestňuje podľa plôšok – staré puzdrá (napr.
-  `Socket_Strip_Angled_2x06`) ležia otočené oproti novým.
+  `Socket_Strip_Angled_2x06`) ležia otočené oproti novým; otočenie starého modelu .wrl sa už neprenáša (puzdrá
+  SOIC-8 v STMBL boli otočené o 90°). Plôšky sa párujú podľa čísel, montážne plôšky s iným menom (JST SH: P1/P2 a MP)
+  podľa polohy; plôšky len pre pastu sa nerátajú. Kde projekt sám zmenšil či zväčšil model blízkeho puzdra (HADES),
+  ostáva jeho mierka.
+- Nové modely: tranzistory D2PAK-7 vo VESC 4.12 (TO-263-7), kryštály 5 × 3,2 mm (STMBL, VESC).
 - Model, ktorý starý projekt mierkoval pre .wrl (napr. 0.3937) alebo umiestňoval v palcoch (`at`), má pri štandardnom modeli
   KiCadu mierku 1 – SOIC-8 v STMBL bol predtým 2,5× menší a kryštál obrovský.
 
