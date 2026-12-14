@@ -3,6 +3,8 @@
 
 #include <cstring>
 #include <filesystem>
+#include <fstream>
+#include <iterator>
 #include <tuple>
 
 #include "ctrlboard/core/BasicLibrary.h"
@@ -680,4 +682,48 @@ TEST_CASE("A curved surface is lit smoothly across its triangles, a sharp edge s
     // The upright face keeps its own way at that corner: the edge between it and the others is sharp.
     const float* upright = &done->normals[18];
     CHECK(std::abs(upright[2]) < 0.01f);
+}
+
+TEST_CASE("Components go into the STEP file with the shapes of their models, placed as on the board") {
+    if (!step::available()) {
+        SUCCEED("This build has no Open CASCADE");
+        return;
+    }
+    Board board;
+    board.setRectangularOutline(fromMm(40), fromMm(30));
+    // A model: one triangle standing off the origin, 2 mm along X and 1 mm high, so that a turn or a flip shows.
+    Mesh3 mesh;
+    mesh.vertices = {1, 0, 0, 3, 0, 0, 3, 1, 1};
+    mesh.source = "wedge.step";
+    const auto model = finishMesh(std::move(mesh));
+    Footprint top = test::chip("U1", 10, 10);
+    top.model = model;
+    top.rotation = 90;  // +X of the model points to +Y of the board
+    Footprint bottom = test::chip("U2", 30, 20);
+    bottom.model = model;
+    bottom.side = Side::Back;  // turned over: +X of the model points to -X, up points down
+    board.footprints = {top, bottom};
+    const std::string path = (std::filesystem::temp_directory_path() / "ctrlboard-parts.step").string();
+    const step::BoardStepResult written = step::writeBoardStep(board, path, true);
+    CHECK(written.parts == 2);
+    const std::shared_ptr<const Mesh3> back = step::readStep(path);
+    // The two placed triangles, besides the board (0..40 x 0..30 x 0..1.6).
+    bool topFound = false, bottomFound = false;
+    for (std::size_t t = 0; t < back->triangles(); ++t) {
+        const float* v = &back->vertices[t * 9];
+        for (int k = 0; k < 3; ++k) {
+            const double x = v[k * 3], y = v[k * 3 + 1], z = v[k * 3 + 2];
+            // U1: model (3, 1, 1) turned a quarter -> (-1, 3) + (10, 10), 1 mm above the top of the board.
+            if (std::abs(x - 9) < 0.01 && std::abs(y - 13) < 0.01 && std::abs(z - 2.6) < 0.01) topFound = true;
+            // U2: model (3, 1, 1) mirrored -> (-3, 1) + (30, 20), 1 mm below the bottom.
+            if (std::abs(x - 27) < 0.01 && std::abs(y - 21) < 0.01 && std::abs(z + 1) < 0.01) bottomFound = true;
+        }
+    }
+    CHECK(topFound);
+    CHECK(bottomFound);
+    std::ifstream in(path);
+    const std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+    CHECK(text.find("NEXT_ASSEMBLY_USAGE_OCCURRENCE('U1'") != std::string::npos);
+    CHECK(text.find("NEXT_ASSEMBLY_USAGE_OCCURRENCE('U2'") != std::string::npos);
+    CHECK(text.find("PRODUCT('wedge.step'") != std::string::npos);
 }

@@ -3,6 +3,14 @@
 #include "ctrlboard/core/Model3d.h"
 
 #include <algorithm>
+#include <vector>
+#include <string>
+#include <map>
+#include <iterator>
+#include <fstream>
+#include <cstdlib>
+#include <cstdio>
+#include <array>
 #include <cctype>
 #include <cmath>
 #include <filesystem>
@@ -211,6 +219,200 @@ std::shared_ptr<const core::Mesh3> readStepFile(const std::string& path, const P
 
 }  // namespace
 
+namespace {
+// The components as their models: the triangles of each model once, as a part of planar faces (each face a
+// triangle on its plane), and each component as an occurrence of its part in an assembly, placed and named by
+// its reference. Written by hand after the board: Open CASCADE turns every triangle into a full face with
+// edges (2.5 kB each); a face bounded by a poly loop takes a tenth of that. Returns how many were written.
+int appendComponents(const core::Board& board, const std::string& path) {
+    using namespace ctrlboard::core;
+    std::string text;
+    {
+        std::ifstream in(path, std::ios::binary);
+        text.assign(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
+    }
+    // Things of the file Open CASCADE wrote: the highest entity number, an application context and a
+    // representation context in millimetres.
+    long next = 0;
+    for (std::size_t at = text.find("\n#"); at != std::string::npos; at = text.find("\n#", at + 1)) {
+        next = std::max(next, std::strtol(text.c_str() + at + 2, nullptr, 10));
+    }
+    const auto idOf = [&](const std::string& marker) -> long {
+        const std::size_t found = text.find(marker);
+        if (found == std::string::npos) return 0;
+        const std::size_t hash = text.rfind("\n#", found);
+        return hash == std::string::npos ? 0 : std::strtol(text.c_str() + hash + 2, nullptr, 10);
+    };
+    const long application = idOf("APPLICATION_CONTEXT(");
+    const long context = idOf("GEOMETRIC_REPRESENTATION_CONTEXT(3)");
+    const std::size_t data = text.rfind("ENDSEC;");
+    if (!application || !context || data == std::string::npos) return 0;
+
+    std::string out;
+    out.reserve(1 << 20);
+    const auto entity = [&](const std::string& body) {
+        ++next;
+        out += '#' + std::to_string(next) + '=' + body + ";\n";
+        return next;
+    };
+    const auto ref = [](long id) { return '#' + std::to_string(id); };
+    const auto number = [](double value) {
+        if (std::abs(value) < 1e-9) value = 0;
+        // STEP wants a point in every real and no exponent of its own form here: fixed digits, trailing zeros off.
+        char buffer[48];
+        std::snprintf(buffer, sizeof buffer, "%.6f", value);
+        std::string s = buffer;
+        while (!s.empty() && s.back() == '0') s.pop_back();
+        if (s == "-0.") s = "0.";
+        return s;
+    };
+    const auto point = [&](double x, double y, double z) {
+        return entity("CARTESIAN_POINT('',(" + number(x) + ',' + number(y) + ',' + number(z) + "))");
+    };
+    const auto direction = [&](double x, double y, double z) {
+        return entity("DIRECTION('',(" + number(x) + ',' + number(y) + ',' + number(z) + "))");
+    };
+    const auto placement = [&](double x, double y, double z, double zx, double zy, double zz, double xx, double xy, double xz) {
+        const long at = point(x, y, z), axis = direction(zx, zy, zz), across = direction(xx, xy, xz);
+        return entity("AXIS2_PLACEMENT_3D(''," + ref(at) + ',' + ref(axis) + ',' + ref(across) + ')');
+    };
+    const auto product = [&](const std::string& name, long& definition) {
+        const long productContext = entity("PRODUCT_CONTEXT(''," + ref(application) + ",'mechanical')");
+        const long item = entity("PRODUCT('" + name + "','" + name + "',''," + "(" + ref(productContext) + "))");
+        const long formation = entity("PRODUCT_DEFINITION_FORMATION('',''," + ref(item) + ')');
+        const long definitionContext = entity("PRODUCT_DEFINITION_CONTEXT('part definition'," + ref(application) + ",'design')");
+        definition = entity("PRODUCT_DEFINITION('design',''," + ref(formation) + ',' + ref(definitionContext) + ')');
+        return entity("PRODUCT_DEFINITION_SHAPE('',''," + ref(definition) + ')');
+    };
+    const auto clean = [](std::string name) {
+        for (char& c : name) {
+            if (c == '\'' || c == '\\' || static_cast<unsigned char>(c) < 32 || static_cast<unsigned char>(c) > 126) c = '_';
+        }
+        return name;
+    };
+    std::vector<long> styled;
+    const auto style = [&](long item, std::uint32_t rgb) {
+        const long colour = entity("COLOUR_RGB(''," + number(((rgb >> 16) & 0xff) / 255.0) + ',' + number(((rgb >> 8) & 0xff) / 255.0) + ',' +
+                                   number((rgb & 0xff) / 255.0) + ')');
+        const long fill = entity("FILL_AREA_STYLE_COLOUR(''," + ref(colour) + ')');
+        const long area = entity("FILL_AREA_STYLE('',(" + ref(fill) + "))");
+        const long surface = entity("SURFACE_STYLE_FILL_AREA(" + ref(area) + ')');
+        const long side = entity("SURFACE_SIDE_STYLE('',(" + ref(surface) + "))");
+        const long usage = entity("SURFACE_STYLE_USAGE(.BOTH.," + ref(side) + ')');
+        const long assignment = entity("PRESENTATION_STYLE_ASSIGNMENT((" + ref(usage) + "))");
+        styled.push_back(entity("STYLED_ITEM('color',(" + ref(assignment) + ")," + ref(item) + ')'));
+    };
+
+    // The parts: one for each model.
+    struct Part {
+        long definition = 0, representation = 0, origin = 0;
+    };
+    std::map<const Mesh3*, Part> parts;
+    const auto partOf = [&](const Mesh3& mesh, const std::string& name) {
+        const auto known = parts.find(&mesh);
+        if (known != parts.end()) return known->second;
+        Part part;
+        const long shape = product(clean(name), part.definition);
+        part.origin = placement(0, 0, 0, 0, 0, 1, 1, 0, 0);
+        // The faces by colour: a surface model each, so that each can carry its colour.
+        std::map<std::uint32_t, std::vector<std::size_t>> byColour;
+        for (std::size_t t = 0; t < mesh.triangles(); ++t) byColour[mesh.colours[t]].push_back(t);
+        std::map<std::array<float, 3>, long> points;
+        std::map<std::array<long, 4>, long> planes;
+        std::vector<long> models;
+        for (const auto& [colour, triangles] : byColour) {
+            std::string faces;
+            for (const std::size_t t : triangles) {
+                const float* v = &mesh.vertices[t * 9];
+                long corner[3];
+                for (int k = 0; k < 3; ++k) {
+                    const std::array<float, 3> key{v[k * 3], v[k * 3 + 1], v[k * 3 + 2]};
+                    auto found = points.find(key);
+                    if (found == points.end()) found = points.emplace(key, point(key[0], key[1], key[2])).first;
+                    corner[k] = found->second;
+                }
+                if (corner[0] == corner[1] || corner[1] == corner[2] || corner[0] == corner[2]) continue;
+                const double ux = v[3] - v[0], uy = v[4] - v[1], uz = v[5] - v[2], wx = v[6] - v[0], wy = v[7] - v[1], wz = v[8] - v[2];
+                double nx = uy * wz - uz * wy, ny = uz * wx - ux * wz, nz = ux * wy - uy * wx;
+                const double area = std::sqrt(nx * nx + ny * ny + nz * nz), along = std::sqrt(ux * ux + uy * uy + uz * uz);
+                if (area < 1e-12 || along < 1e-9) continue;
+                nx /= area, ny /= area, nz /= area;
+                // Triangles on one plane share it (the flat sides of a body are a few planes).
+                const double offset = nx * v[0] + ny * v[1] + nz * v[2];
+                const std::array<long, 4> planeKey{std::lround(nx * 1e5), std::lround(ny * 1e5), std::lround(nz * 1e5), std::lround(offset * 1e4)};
+                auto plane = planes.find(planeKey);
+                if (plane == planes.end()) {
+                    const long axis = direction(nx, ny, nz), across = direction(ux / along, uy / along, uz / along);
+                    const long frame = entity("AXIS2_PLACEMENT_3D(''," + ref(corner[0]) + ',' + ref(axis) + ',' + ref(across) + ')');
+                    plane = planes.emplace(planeKey, entity("PLANE(''," + ref(frame) + ')')).first;
+                }
+                const long loop = entity("POLY_LOOP('',(" + ref(corner[0]) + ',' + ref(corner[1]) + ',' + ref(corner[2]) + "))");
+                const long bound = entity("FACE_OUTER_BOUND(''," + ref(loop) + ",.T.)");
+                const long face = entity("FACE_SURFACE('',(" + ref(bound) + ")," + ref(plane->second) + ",.T.)");
+                faces += (faces.empty() ? "" : ",") + ref(face);
+            }
+            if (faces.empty()) continue;
+            const long shell = entity("OPEN_SHELL('',(" + faces + "))");
+            const long model = entity("SHELL_BASED_SURFACE_MODEL('',(" + ref(shell) + "))");
+            style(model, colour);
+            models.push_back(model);
+        }
+        std::string items;
+        for (const long model : models) items += ref(model) + ',';
+        part.representation = entity("SHAPE_REPRESENTATION('" + clean(name) + "',(" + items + ref(part.origin) + ")," + ref(context) + ')');
+        entity("SHAPE_DEFINITION_REPRESENTATION(" + ref(shape) + ',' + ref(part.representation) + ')');
+        parts.emplace(&mesh, part);
+        return part;
+    };
+
+    // The assembly of the components, each placed as on the board (on the back turned over about the Y axis).
+    long assembly = 0;
+    const long assemblyShape = product("components", assembly);
+    const long assemblyOrigin = placement(0, 0, 0, 0, 0, 1, 1, 0, 0);
+    struct Occurrence {
+        const Footprint* footprint;
+        Part part;
+        long at;
+    };
+    std::vector<Occurrence> occurrences;
+    for (const Footprint& footprint : board.footprints) {
+        if (!footprint.model || footprint.doNotPlace || footprint.model->vertices.empty()) continue;
+        const Part part = partOf(*footprint.model, footprint.model->source.empty() ? footprint.name : footprint.model->source);
+        const double a = footprint.rotation * 3.14159265358979323846 / 180.0, c = std::cos(a), s = std::sin(a);
+        const bool front = footprint.side == Side::Front;
+        const long at = placement(toMm(footprint.position.x), toMm(footprint.position.y), front ? toMm(board.thickness) : 0, 0, 0,
+                                  front ? 1 : -1, front ? c : -c, front ? s : -s, 0);
+        occurrences.push_back({&footprint, part, at});
+    }
+    if (occurrences.empty()) return 0;
+    std::string items;
+    for (const Occurrence& o : occurrences) items += ref(o.at) + ',';
+    const long assemblyRepresentation =
+        entity("SHAPE_REPRESENTATION('components',(" + items + ref(assemblyOrigin) + ")," + ref(context) + ')');
+    entity("SHAPE_DEFINITION_REPRESENTATION(" + ref(assemblyShape) + ',' + ref(assemblyRepresentation) + ')');
+    for (const Occurrence& o : occurrences) {
+        const std::string name = clean(o.footprint->reference.empty() ? o.footprint->name : o.footprint->reference);
+        const long transformation = entity("ITEM_DEFINED_TRANSFORMATION(''," + std::string("''") + ',' + ref(o.part.origin) + ',' + ref(o.at) + ')');
+        const long relation = entity("( REPRESENTATION_RELATIONSHIP(''," + std::string("''") + ',' + ref(o.part.representation) + ',' +
+                                     ref(assemblyRepresentation) + ") REPRESENTATION_RELATIONSHIP_WITH_TRANSFORMATION(" + ref(transformation) +
+                                     ") SHAPE_REPRESENTATION_RELATIONSHIP() )");
+        const long usage = entity("NEXT_ASSEMBLY_USAGE_OCCURRENCE('" + name + "','" + name + "',''," + ref(assembly) + ',' +
+                                  ref(o.part.definition) + ",$)");
+        const long shape = entity("PRODUCT_DEFINITION_SHAPE('Placement','Placement of an item'," + ref(usage) + ')');
+        entity("CONTEXT_DEPENDENT_SHAPE_REPRESENTATION(" + ref(relation) + ',' + ref(shape) + ')');
+    }
+    std::string styles;
+    for (const long s : styled) styles += (styles.empty() ? "" : ",") + ref(s);
+    if (!styles.empty()) entity("MECHANICAL_DESIGN_GEOMETRIC_PRESENTATION_REPRESENTATION('',(" + styles + ")," + ref(context) + ')');
+
+    text.insert(data, out);
+    std::ofstream file(path, std::ios::binary | std::ios::trunc);
+    file << text;
+    if (!file) throw std::runtime_error("Cannot write the STEP file " + path);
+    return static_cast<int>(occurrences.size());
+}
+}  // namespace
+
 BoardStepResult writeBoardStep(const core::Board& board, const std::string& path, bool parts) {
     using namespace ctrlboard::core;
     BoardStepResult result;
@@ -300,10 +502,6 @@ BoardStepResult writeBoardStep(const core::Board& board, const std::string& path
             ++result.parts;
         };
         if (parts) {
-            for (const Footprint& footprint : board.footprints) {
-                Box3 box;
-                if (!footprint.doNotPlace && bodyBox(board, footprint, box)) block(box, footprint.reference, 0.25, 0.25, 0.27);
-            }
             for (const MechPart& part : board.parts) {
                 if (part.kind != MechPart::Kind::Box) continue;
                 int piece = 0;
@@ -318,6 +516,8 @@ BoardStepResult writeBoardStep(const core::Board& board, const std::string& path
         if (!writer.Transfer(document, STEPControl_AsIs) || writer.Write(path.c_str()) != IFSelect_RetDone) {
             throw std::runtime_error("Cannot write the STEP file " + path);
         }
+        // The components with their true shapes, after the board.
+        if (parts) result.parts += appendComponents(board, path);
     } catch (const Standard_Failure& failure) {
         throw std::runtime_error(std::string("The board could not be made into a solid: ") + failure.GetMessageString());
     }
