@@ -1018,6 +1018,16 @@ std::vector<SymbolDef> symbolsFromNode(const Node& root) {
 
 }  // namespace
 
+std::vector<SymbolDef> importKicadSymbolFolder(const std::vector<std::string>& texts) {
+    std::string body = "(kicad_symbol_lib\n";
+    for (const std::string& text : texts) {
+        const std::size_t first = text.find("(symbol ");
+        const std::size_t last = text.rfind(')');
+        if (first != std::string::npos && last != std::string::npos && last > first) body += text.substr(first, last - first) + "\n";
+    }
+    return importKicadSymbols(body + ")\n");
+}
+
 Netlist schematicNetlist(const Schematic& schematic) {
     Netlist netlist;
     // The parts of all sheets.

@@ -101,9 +101,31 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
   stránkou UTF-8 (Windows 10 1903 a novšie), takže súbory s diakritikou v ceste sa otvárajú a ukladajú správne
   (doteraz sa cesta prekladala cez kódovú stránku systému). Test s takou cestou beží aj na Windows v CI.
 
+### Knižnica NXP MCX
+
+- Nová knižnica `fab_NXP_MCX`: MCX N947, N946, N547, N546 vo VFBGA184 (9 × 9 mm, 0,5 mm) a HLQFP100, MCX A153, A152, A143,
+  A142 v HVQFN32, HVQFN48 a LQFP64 – 20 vlastných značiek nakreslených z tabuliek vývodov NXP (ECAD značky MCXN947
+  a MCXA153; ostatné typy majú podľa katalógových listov MCXNx4x a MCXA153/A152/A143/A142 rovnaké rozloženie vývodov),
+  s odkazom na katalógový list. MCX N v častiach: každý port (P0 … P5) zvlášť, systém/USB/analóg a napájanie (VDD vľavo,
+  VSS vpravo); MCX A v jednej časti (porty vľavo a vpravo, napájanie hore, zem dole). Druhy vývodov: porty vstup/výstup,
+  napájanie, RESET vstup. Termálna plôška HLQFP100 je vývod 0 (VSS) ako v katalógovom liste, exponovaná plôška HVQFN je
+  VSS; mená vývodov podľa katalógového listu (P1_8, nie PIO1_8; VSS, nie VSS_3).
+- Puzdrá s 3D modelom: VFBGA184 nakreslená z mapy guličiek NXP na čistej mriežke 0,5 mm s modelom z rozmerov (SOT2172-1,
+  výška 0,86 mm), HLQFP100 (SOT2229-1), HVQFN48 (SOT619-28) a LQFP64 zo stôp a modelov KiCadu 10. Stopa HVQFN32
+  (SOT617-29) zatiaľ chýba – treba výkres NXP s veľkosťou exponovanej plôšky.
+
 ## 0.1.0 – 2026-12-13
 
 Prvé vydanie s inštalátorom pre Windows, AppImage pre Linux a obrazom disku pre macOS.
+
+### Knižnice STM32
+
+- Nové knižnice `fab_STM32_*`: všetky mikrokontroléry STM32 z knižníc KiCadu 10 – 2 820 značiek, každá rada vo vlastnej
+  knižnici (C0, F0 … H7, L0 … U5, WB, WL, MP1), s odkazom na katalógový list ST. 117 puzdier v `fab_STM32_packages`, všetky
+  s 3D modelom: originálne modely KiCadu 10; pre puzdrá, ku ktorým KiCad model nemá (väčšina BGA a WLCSP od ST),
+  model z rozmerov puzdra a plôšok stopy – telo, gulička na každej plôške, značka A1 (`tools/stm32/gen_packages.py`).
+- `ctrlboard-cli convert-kicad` číta knižnice značiek KiCadu 8+ uložené ako priečinok (`.kicad_symdir`, súbor na
+  značku) ako jednu knižnicu: odvodená značka (`extends`) z iného súboru dostane vývody a kresbu rodiča.
 
 ### Straty meniča s IGBT a IPM, spätné zotavenie diódy
 
