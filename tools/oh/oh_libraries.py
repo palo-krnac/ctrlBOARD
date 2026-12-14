@@ -233,10 +233,10 @@ FAMILIES = (
     (('led',), ('LED_',)), (('crystal', 'xtal'), ('Crystal_SMD_',)), (('inductor', 'ind-smd'), ('L_',)),
     (('c_tant', 'tant'), ('CP_EIA',)), (('c_radial',), ('CP_Radial', 'C_Radial')), (('c_2220',), ('C_2220',)),
     (('soic', 'so-8'), ('SOIC-', 'SO-')), (('sot65p280', 'sot95p280', 'sot-23'), ('SOT-23', 'TSOT-23')),
-    (('tssop',), ('TSSOP', 'HTSSOP')), (('d2pak-7', 'to-263-7'), ('TO-263-7_TabPin4', 'TO-263-7'), 1.0), (('d2pak', 'to-263'), ('TO-263',), 1.0), (('picoblade', '53048'), ('Molex_PicoBlade',)),
+    (('tssop',), ('HTSSOP', 'TSSOP'), 0.4), (('d2pak-7', 'to-263-7'), ('TO-263-7_TabPin4', 'TO-263-7'), 1.0), (('d2pak', 'to-263'), ('TO-263',), 1.0), (('picoblade', '53048'), ('Molex_PicoBlade',)),
     (('-ph-', 'b4b-ph', 'b7b-ph'), ('JST_PH_',)), (('sm0', 'srss'), ('JST_SH_',)),
     (('rm3.5', 'rm5.08'), ('TerminalBlock_',)), (('micro_jst',), ('JST_PH_', 'JST_ZH_')), (('rj45',), ('RJ45_',)),
-    (('usb_micro', 'usb-ux60'), ('USB_Micro-B',)), (('tssop-56-pp',), ('HTSSOP-56', 'TSSOP-56')), (('powerdi', 'pdfn', 'dfn'), ('Diodes_PowerDI', 'PDFN', 'DFN', 'TDSON')),
+    (('usb_micro', 'usb-ux60'), ('USB_Micro-B',)), (('tssop-56-pp',), ('HTSSOP-56', 'TSSOP-56'), 0.4), (('powerdi', 'pdfn', 'dfn'), ('Diodes_PowerDI', 'PDFN', 'DFN', 'TDSON')),
 )
 
 

@@ -51,7 +51,8 @@ Prvé vydanie s inštalátorom pre Windows, AppImage pre Linux a obrazom disku p
   SOIC-8 v STMBL boli otočené o 90°). Plôšky sa párujú podľa čísel, montážne plôšky s iným menom (JST SH: P1/P2 a MP)
   podľa polohy; plôšky len pre pastu sa nerátajú. Kde projekt sám zmenšil či zväčšil model blízkeho puzdra (HADES),
   ostáva jeho mierka.
-- Nové modely: tranzistory D2PAK-7 vo VESC 4.12 (TO-263-7), kryštály 5 × 3,2 mm (STMBL, VESC).
+- Nové modely: tranzistory D2PAK-7 vo VESC 4.12 (TO-263-7), kryštály 5 × 3,2 mm (STMBL, VESC), budič DRV8302 vo VESC
+  (HTSSOP-56 s plôškou; puzdro, ktoré nemá odkrytú plôšku, sa páruje aj s puzdrom s ňou).
 - Model súčiastky sa berie z knižnice jej puzdra: rôzne knižnice majú model rovnakého mena (napr.
   `SOIC-8_3.9x4.9mm_P1.27mm.step`) umiestnený pre svoje puzdro inak a doteraz vyhrala posledná načítaná – puzdrá
   SOIC, SOP, SOT-23 a LQFP tak ležali otočené či obrátene.
