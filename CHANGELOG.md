@@ -23,6 +23,13 @@ Prvé vydanie s inštalátorom pre Windows, AppImage pre Linux a obrazom disku p
   podľa polohy; plôšky len pre pastu sa nerátajú. Kde projekt sám zmenšil či zväčšil model blízkeho puzdra (HADES),
   ostáva jeho mierka.
 - Nové modely: tranzistory D2PAK-7 vo VESC 4.12 (TO-263-7), kryštály 5 × 3,2 mm (STMBL, VESC).
+- Model súčiastky sa berie z knižnice jej puzdra: rôzne knižnice majú model rovnakého mena (napr.
+  `SOIC-8_3.9x4.9mm_P1.27mm.step`) umiestnený pre svoje puzdro inak a doteraz vyhrala posledná načítaná – puzdrá
+  SOIC, SOP, SOT-23 a LQFP tak ležali otočené či obrátene.
+- Model na súčiastke zo spodnej strany sedí aj vtedy, keď má puzdro o plôšku či dve viac alebo menej (odkrytá plôška
+  nakreslená inak) a keď majú niektoré plôšky rovnaké meno (párujú sa podľa mena tie, ktoré ho majú jedinečné).
+- tools/oh: z viacerých puzdier rovnakého mena v projekte sa berie to, s ktorým je nakreslená doska; vlastný STEP
+  projektu sa umiestni tak, ako ho umiestňuje kresba puzdra, ktorá ho menuje (nie podľa starého .wrl).
 - Model, ktorý starý projekt mierkoval pre .wrl (napr. 0.3937) alebo umiestňoval v palcoch (`at`), má pri štandardnom modeli
   KiCadu mierku 1 – SOIC-8 v STMBL bol predtým 2,5× menší a kryštál obrovský.
 
