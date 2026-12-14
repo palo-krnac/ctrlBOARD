@@ -109,6 +109,7 @@ private:
     void markChanged();
     void showPartState();
     void askPattern();
+    void askIpc();
     void askBox();
 
     ctrlboard::mcp::Session& m_session;
@@ -159,6 +160,7 @@ private:
     QWidget* m_graphicsButtons = nullptr;
     QTableWidget* m_fields = nullptr;
     QPushButton* m_pattern = nullptr;
+    QPushButton* m_ipc = nullptr;      // a whole footprint by IPC-7351 from the drawing of the package
     QPushButton* m_addText = nullptr;
     QPushButton* m_addShape = nullptr;  // "+ Arc" of a symbol, "+ Polygon" of a footprint
     QPushButton* m_addFootprintArc = nullptr;

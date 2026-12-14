@@ -4,6 +4,26 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ## Nevydané
 
+### Puzdrá podľa IPC-7351B (K-04)
+
+- **Editor knižnice → tlačidlo Podľa IPC-7351…:** celé puzdro z rozmerov vo výkrese katalógového listu. Zadáte najmenšiu
+  a najväčšiu hodnotu rozpätia vývodov, dĺžky a šírky vývodu (a výšku, telo, plôšku pod telom) a program vypočíta
+  plôšky rovnicami normy: Z = Lmin + 2JT + √(CL² + F² + P²), G = Smax − 2JH − √(…), X = Wmin + 2JS + √(…),
+  s tolerančným súčtom RMS ako v norme, spájkovými hranami podľa typu vývodu a výrobnou (F = 0,1 mm) a osadzovacou
+  (P = 0,05 mm) toleranciou. Výsledok sa ukazuje už pri písaní; čo sa vypočítať nedá (vývod širší ako rozostup,
+  rady narážajúce v rohoch), povie prečo a OK sa nedá stlačiť.
+- **Druhy:** čipové R, C, L, D (pod 0603 s jemnejšími hranami a krokom 0,02 mm), tantalové (lisované), SOIC, SOP
+  (SSOP, TSSOP, MSOP; jemný rozostup ≤ 0,625 mm so zápornou bočnou hranou), QFP, SOJ, PLCC, SON/DFN, QFN (aj
+  s vývodmi odsadenými od okraja tela). **Tri úrovne hustoty** A (najviac materiálu), B (nominálna), C (najmenej)
+  aj s presahom obvodu súčiastky (courtyard) 0,5 / 0,25 / 0,1 mm.
+- **Názov podľa IPC-7351:** SOIC127P600X175-8N, QFP50P1200X1200X160-64N, QFN50P500X500X100-33N, RESC2012X65N…
+- **Plôška pod telom:** plôšky QFN/SON sa pri päte skrátia, aby od nej ostalo 0,2 mm (s poznámkou).
+- **Štyri strany s nerovnakými stranami** (napr. QFN 3 × 4 mm so 6 a 4 plôškami na strane) – aj v sprievodcovi
+  plôškami a v MCP (`pins_across`, `span_y`).
+- Overené: SOIC-8 (JEDEC MS-012AA), LQFP-64 10 × 10, QFN-32 5 × 5 a rezistor 0805 dávajú presne tie plôšky, aké
+  má knižnica KiCadu, ktorá ich počíta tými istými rovnicami z tých istých výkresov.
+- MCP: `footprint_ipc` (rozmery ako [najmenej, najviac]), vracia Z, G, X, rozpätie, poznámky.
+
 ### Cena súčiastok s množstevnými zľavami (V-02)
 
 - **Súbor → Export → Cena súčiastok:** koľko stoja súčiastky dosky pre zvolený počet dosiek. Každý riadok
