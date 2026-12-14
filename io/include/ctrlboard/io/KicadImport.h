@@ -34,6 +34,9 @@ KicadModel kicadFootprintModel(const std::string& text);
 // The units of a part with several units are drawn together as one symbol.
 // Throws std::runtime_error when the text is not a symbol library.
 std::vector<core::SymbolDef> importKicadSymbols(const std::string& text);
+// The symbols of a KiCad 8+ library kept as a folder (.kicad_symdir), one file per symbol: the texts of its
+// files read as one library, so that a symbol may extend one in another file.
+std::vector<core::SymbolDef> importKicadSymbolFolder(const std::vector<std::string>& texts);
 
 // What a schematic says about the board: the parts and how their pins are joined.
 struct NetlistComponent {
