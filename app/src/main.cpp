@@ -75,6 +75,10 @@ int main(int argc, char* argv[]) {
     if (parser.isSet(solid)) {
         window.boardView()->set3d(true);
     }
+    // Work left unsaved by a start that crashed: offered once the window is up.
+    if (!parser.isSet(screenshot) && !parser.isSet(pdf)) {
+        QTimer::singleShot(0, &window, [&window] { window.offerRecovery(); });
+    }
 
     if (parser.isSet(pdf)) {
         QString error;

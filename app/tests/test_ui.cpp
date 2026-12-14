@@ -44,6 +44,9 @@
 #include <QCryptographicHash>
 #include <QStatusBar>
 #include <QTemporaryDir>
+#include <QMessageBox>
+#include <QSysInfo>
+#include "Recovery.h"
 #include <QtTest>
 
 #include "Appearance.h"
@@ -3334,7 +3337,19 @@ private slots:
             scheme->setCurrentIndex(scheme->findData(settings.scheme));
             dialog.showChapter(0);
         }
-        QCOMPARE(dialog.findChild<QListWidget*>(QStringLiteral("chapters"))->count(), 5);
+        QCOMPARE(dialog.findChild<QListWidget*>(QStringLiteral("chapters"))->count(), 6);
+        // Saving: the copies of unsaved work every two minutes as it comes; 0 is never, and it is kept.
+        {
+            auto* autosave = dialog.findChild<QSpinBox*>(QStringLiteral("autosaveMinutes"));
+            QVERIFY(autosave);
+            QCOMPARE(autosave->value(), Settings{}.autosaveMinutes);
+            QCOMPARE(Settings{}.autosaveMinutes, 2);
+            autosave->setValue(0);
+            QCOMPARE(dialog.settings().autosaveMinutes, 0);
+            Settings copy;
+            QVERIFY(Settings::fromJson(dialog.settings().toJson(), copy) && copy.autosaveMinutes == 0);
+            autosave->setValue(settings.autosaveMinutes);
+        }
         // Nothing touched: nothing to keep.
         QVERIFY(dialog.settings().shortcuts.empty());
         QVERIFY(dialog.settings().rotate == settings.rotate);
@@ -5536,12 +5551,121 @@ private slots:
         QVERIFY(session.undo());
         QVERIFY(session.board.tracks.empty());
     }
+
+    void unsavedWorkIsCopiedAndRecoveredAfterACrash() {
+        const QDir copies(Recovery::folder());
+        const auto files = [&] { return copies.entryList({"*.ctrlboard", "*.json"}, QDir::Files).size(); };
+        QTemporaryDir folder;
+        const QString path = folder.filePath("doska.ctrlboard");
+        ctrlboard::io::saveBoard(sample(), path.toStdString());
+        {
+            MainWindow window;
+            QVERIFY(window.openFile(path));
+            // Nothing changed: no copy.
+            QVERIFY(!window.keepCopy());
+            QCOMPARE(files(), 0);
+            // A change: a copy of the board and what it is, kept while the window lives and not offered meanwhile.
+            window.boardView()->select({BoardView::Selection::Kind::Footprint, 0});
+            window.boardView()->rotateSelected();
+            QVERIFY(window.keepCopy());
+            QCOMPARE(files(), 2);
+            QVERIFY(!window.keepCopy());   // the same board again: written once
+            QVERIFY(Recovery::orphans().empty());
+            QCOMPARE(ctrlboard::io::readBoard(Recovery::read(window.recovery().id())).footprints[0].rotation, 90.0);
+            // Saved: the copy goes.
+            window.findChild<QAction*>("cmd:Save")->trigger();
+            QCOMPARE(files(), 0);
+            QCOMPARE(ctrlboard::io::loadBoard(path.toStdString()).footprints[0].rotation, 90.0);
+            // Changed again and the window closed without saving, on purpose: no copy is left behind either.
+            window.boardView()->rotateSelected();
+            QVERIFY(window.keepCopy());
+        }
+        QCOMPARE(files(), 0);
+        QCOMPARE(copies.entryList({"*.lock"}, QDir::Files).size(), 0);
+
+        // A crash: the copy and its description stay, the program that held them is gone (its lock names a
+        // process that does not run).
+        ctrlboard::core::Board lost = sample();
+        lost.footprints[0].rotation = 180;
+        const std::string lostText = ctrlboard::io::writeBoard(lost);
+        QVERIFY(QDir().mkpath(copies.path()));
+        const auto leave = [&](const QString& id, const QString& name, const QString& file, const QString& made) {
+            QFile board(copies.filePath(id + ".ctrlboard"));
+            QVERIFY(board.open(QIODevice::WriteOnly));
+            board.write(QByteArray::fromStdString(lostText));
+            QFile about(copies.filePath(id + ".json"));
+            QVERIFY(about.open(QIODevice::WriteOnly));
+            about.write(QJsonDocument(QJsonObject{{"name", name}, {"path", file}, {"made", made}}).toJson());
+        };
+        leave("crash-1", "doska.ctrlboard", path, "2026-12-14T10:00:00.000Z");
+        leave("crash-2", "Untitled", "", "2026-12-14T11:00:00.000Z");
+        {
+            QFile lock(copies.filePath("crash-2.lock"));
+            QVERIFY(lock.open(QIODevice::WriteOnly));
+            lock.write("2147483000\nctrlBOARD-tests\n" + QSysInfo::machineHostName().toUtf8() + "\n");
+        }
+        // A copy of a window that runs is not offered.
+        Recovery running;
+        QVERIFY(running.store(lostText, "running", ""));
+        std::vector<Recovery::Entry> left = Recovery::orphans();
+        QCOMPARE(left.size(), std::size_t(2));
+        QCOMPARE(left[0].id, QString("crash-2"));   // the newest first
+        QCOMPARE(left[0].path, QString());
+        QCOMPARE(left[1].path, path);
+        QVERIFY(left[1].fileSaved.isValid());       // the file was saved after the copy was made: told
+        QVERIFY(left[1].fileSaved > left[1].made);
+
+        MainWindow window;
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        // The window offers them; Later leaves them for the next start.
+        QTimer::singleShot(0, [] {
+            auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget());
+            QVERIFY(dialog && dialog->objectName() == "recovery");
+            QCOMPARE(dialog->findChild<QListWidget*>("copies")->count(), 2);
+            QVERIFY(dialog->findChild<QListWidget*>("copies")->item(1)->text().contains("doska.ctrlboard"));
+            dialog->findChild<QPushButton*>("later")->click();
+        });
+        window.offerRecovery();
+        QCOMPARE(Recovery::orphans().size(), std::size_t(2));
+        // Delete Copy asks first; the copy of the board never saved goes.
+        QTimer::singleShot(0, [] {
+            auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget());
+            QVERIFY(dialog);
+            QTimer::singleShot(0, [] {
+                auto* box = qobject_cast<QMessageBox*>(QApplication::activeModalWidget());
+                QVERIFY(box);
+                box->button(QMessageBox::Yes)->click();
+            });
+            dialog->findChild<QPushButton*>("delete")->click();
+            // ... then Recover takes the other one.
+            QCOMPARE(dialog->findChild<QListWidget*>("copies")->count(), 1);
+            dialog->findChild<QPushButton*>("recover")->click();
+        });
+        window.offerRecovery();
+        // The board of the copy, unsaved, under its file; the copy is now the window's own.
+        QCOMPARE(window.session().board.footprints[0].rotation, 180.0);
+        QVERIFY(window.windowTitle().startsWith("doska.ctrlboard *"));
+        QVERIFY(Recovery::orphans().empty());
+        QVERIFY(window.recovery().hasCopy());
+        QVERIFY(!QFileInfo::exists(copies.filePath("crash-1.json")));
+        QVERIFY(!QFileInfo::exists(copies.filePath("crash-2.json")));
+        // Saved: it goes to its file and no copy is left.
+        window.findChild<QAction*>("cmd:Save")->trigger();
+        QCOMPARE(ctrlboard::io::loadBoard(path.toStdString()).footprints[0].rotation, 180.0);
+        QVERIFY(!window.recovery().hasCopy());
+        QVERIFY(!window.windowTitle().contains('*'));
+    }
+
 };
 
 int main(int argc, char* argv[]) {
     QApplication app(argc, argv);
     QApplication::setOrganizationName("ctrl32-tests");
     QApplication::setApplicationName("ctrlBOARD-tests");
+    // Copies for recovery of the windows the tests open: in a folder of their own, not among the user's.
+    const QTemporaryDir recovery;
+    qputenv("CTRLBOARD_RECOVERY", recovery.path().toUtf8());
     Theme::apply(app, "dark");
     Appearance::loadFonts();
     Appearance::apply("ctrlboard", "");

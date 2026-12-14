@@ -4,6 +4,23 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ## Nevydané
 
+### Automatické ukladanie, obnova po páde, bezpečné ukladanie
+
+- **Kópia neuložených zmien:** každé 2 minúty (Nastavenia → Ukladanie, 0 = nikdy) sa doska so zmenami, ktoré nie sú
+  uložené, zapíše ako kópia do priečinka údajov programu (`recovery`; iný priečinok: premenná `CTRLBOARD_RECOVERY`).
+  Rovnaká doska sa nezapisuje znova; po uložení, otvorení inej dosky alebo zatvorení okna sa kópia zmaže.
+- **Obnova po páde:** ak sa ctrlBOARD ukončí bez uloženia (pád, výpadok prúdu, zabitý proces), pri ďalšom štarte
+  ponúkne okno **Obnoviť neuloženú prácu** so zoznamom kópií (doska, súbor, čas kópie; upozorní, ak bol súbor uložený
+  neskôr než kópia): **Obnoviť** otvorí kópiu ako neuloženú dosku pod jej súborom, **Zmazať kópiu** (s otázkou)
+  a **Neskôr**. Kópiu okna, ktoré ešte beží (druhé spustenie programu), neponúka – každé okno drží zámok svojej kópie.
+  Overené aj naozajstným pádom (`kill -9`) a novým štartom.
+- **Bezpečné ukladanie:** doska, knižnica a ostatné súbory sa zapisujú vedľa pôvodného súboru (`.saving`) a ten
+  nahradia až celé – pád alebo plný disk uprostred ukladania nechá súbor taký, aký bol. Súbor len na čítanie sa
+  neprepíše, odkaz (symlink) ostane odkazom, súbor držaný iným programom na Windows sa prepíše kopírovaním.
+- **Cesty s diakritikou na Windows** (napr. `C:\Users\Pavol Krnáč\Dokumenty`): programy majú manifest s kódovou
+  stránkou UTF-8 (Windows 10 1903 a novšie), takže súbory s diakritikou v ceste sa otvárajú a ukladajú správne
+  (doteraz sa cesta prekladala cez kódovú stránku systému). Test s takou cestou beží aj na Windows v CI.
+
 ## 0.1.0 – 2026-12-13
 
 Prvé vydanie s inštalátorom pre Windows, AppImage pre Linux a obrazom disku pre macOS.

@@ -11,6 +11,13 @@ set(CMAKE_POSITION_INDEPENDENT_CODE ON)
 set(CTRLBOARD_BUILD_APP "AUTO" CACHE STRING "Build the Qt 6 desktop application (AUTO, ON, OFF)")
 option(CTRLBOARD_BUILD_TESTS "Build the unit tests" ON)
 
+# Windows: every program gets the manifest that makes the narrow file functions take UTF-8 paths.
+function(ctrlboard_utf8_paths target)
+  if(WIN32)
+    target_sources(${target} PRIVATE ${CMAKE_SOURCE_DIR}/cmake/utf8.manifest)
+  endif()
+endfunction()
+
 if(MSVC)
   add_compile_options(/W4 /utf-8)
 else()

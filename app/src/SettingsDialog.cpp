@@ -1,5 +1,7 @@
 #include "SettingsDialog.h"
 
+#include "Recovery.h"
+
 #include "ctrlboard/core/Schematic.h"
 #include "ctrlboard/io/Outputs.h"
 #include "ctrlboard/io/Style.h"
@@ -61,6 +63,7 @@ SettingsDialog::SettingsDialog(const Settings& settings, const std::vector<Comma
     m_chapters->addItem(tr("Appearance and Language"));
     m_chapters->addItem(tr("Colours and Lines"));
     m_chapters->addItem(tr("Profiles"));
+    m_chapters->addItem(tr("Saving"));
     buildPages();
     connect(m_chapters, &QListWidget::currentRowChanged, m_pages, &QStackedWidget::setCurrentIndex);
     m_chapters->setCurrentRow(0);
@@ -522,6 +525,28 @@ QString SettingsDialog::importProfile(const QString& path) {
     return name;
 }
 
+// Saving: how often a copy of unsaved work is kept for the case the program ends without saving it.
+QWidget* SettingsDialog::savingPage() {
+    auto* page = new QWidget(this);
+    auto* form = new QFormLayout(page);
+    m_autosave = new QSpinBox(page);
+    m_autosave->setObjectName(QStringLiteral("autosaveMinutes"));
+    m_autosave->setRange(0, 60);
+    m_autosave->setSuffix(tr(" min"));
+    m_autosave->setSpecialValueText(tr("Never"));
+    m_autosave->setValue(m_settings.autosaveMinutes);
+    form->addRow(tr("Copy of unsaved changes every"), m_autosave);
+    auto* about = new QLabel(tr("The copy is kept in %1 and deleted when the board is saved or closed. If ctrlBOARD ends without "
+                                "saving (a crash, a power cut), it offers the copy at the next start.")
+                                 .arg(QDir::toNativeSeparators(Recovery::folder())), page);
+    about->setWordWrap(true);
+    form->addRow(about);
+    auto* whole = new QLabel(tr("A board is saved whole or not at all: the file is written beside the old one and takes its place only when it is complete."), page);
+    whole->setWordWrap(true);
+    form->addRow(whole);
+    return page;
+}
+
 // The chapters, made anew from m_settings: when the window opens and when a profile is used.
 void SettingsDialog::buildPages() {
     const int shown = m_pages->currentIndex();
@@ -537,6 +562,7 @@ void SettingsDialog::buildPages() {
     m_pages->addWidget(appearancePage());
     m_pages->addWidget(coloursPage());
     m_pages->addWidget(profilesPage());
+    m_pages->addWidget(savingPage());
     if (shown >= 0) m_pages->setCurrentIndex(shown);
     showColours();
 }
@@ -747,6 +773,7 @@ Settings SettingsDialog::settings() const {
     result.drawingFont = m_font->currentData().toString();
     result.drawingChanges = m_changes;
     result.language = m_language->currentData().toString();
+    result.autosaveMinutes = m_autosave->value();
     result.rotateSpeed = m_rotateSpeed->value();
     result.wheelStep = m_wheelStep->value();
     result.invertWheel = m_invertWheel->isChecked();

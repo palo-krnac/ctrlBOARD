@@ -1511,3 +1511,48 @@ TEST_CASE("A KiCad footprint keeps the margins of its pads and the openings it d
     CHECK(std::count_if(footprint.graphics.begin(), footprint.graphics.end(), [](const FootprintGraphic& g) { return g.layer == DrawLayer::Mask; }) == 1);
     CHECK(std::count_if(footprint.graphics.begin(), footprint.graphics.end(), [](const FootprintGraphic& g) { return g.layer == DrawLayer::Paste; }) == 1);
 }
+
+TEST_CASE("a file is saved whole or not at all, also in a folder named with diacritics") {
+    namespace fs = std::filesystem;
+    // Written as the program keeps paths: UTF-8 (on Windows the manifest makes the narrow functions take it).
+    const std::string folder = (fs::temp_directory_path() / "ctrlboard-saving").string() + "/Pavol Krn\xC3\xA1\xC4\x8D";
+    fs::remove_all(fs::path(folder).parent_path());
+    fs::create_directories(fs::path(folder));
+    const std::string path = folder + "/doska \xC5\xA1\xC4\xBE.ctrlboard";
+
+    using namespace ctrlboard;
+    core::Board board;
+    board.name = "Doska";
+    board.setRectangularOutline(core::fromMm(30), core::fromMm(20));
+    io::saveBoard(board, path);
+    REQUIRE(io::loadBoard(path).name == "Doska");
+    // Saved again over it: the new text is there and nothing is left beside it.
+    board.name = "Doska 2";
+    io::saveBoard(board, path);
+    CHECK(io::loadBoard(path).name == "Doska 2");
+    CHECK(!fs::exists(fs::path(path + ".saving")));
+    int files = 0;
+    for (const auto& entry : fs::directory_iterator(fs::path(folder))) files += entry.is_regular_file() ? 1 : 0;
+    CHECK(files == 1);
+
+#ifndef _WIN32
+    // A file only to be read is not written over, and stays as it was.
+    {
+        fs::permissions(fs::path(path), fs::perms::owner_write | fs::perms::group_write | fs::perms::others_write, fs::perm_options::remove);
+        board.name = "Doska 3";
+        CHECK_THROWS(io::saveBoard(board, path));
+        CHECK(io::loadBoard(path).name == "Doska 2");
+        fs::permissions(fs::path(path), fs::perms::owner_write, fs::perm_options::add);
+    }
+    // A link stays a link: the file it points to gets the text.
+    const std::string link = folder + "/link.ctrlboard";
+    fs::create_symlink(fs::path(path).filename(), fs::path(link));
+    board.name = "Cez odkaz";
+    io::saveBoard(board, link);
+    CHECK(fs::is_symlink(fs::path(link)));
+    CHECK(io::loadBoard(path).name == "Cez odkaz");
+#endif
+    // Into a folder that is not there: an error, and no file.
+    CHECK_THROWS(io::saveBoard(board, folder + "/nie je/doska.ctrlboard"));
+    fs::remove_all(fs::path(folder).parent_path());
+}
