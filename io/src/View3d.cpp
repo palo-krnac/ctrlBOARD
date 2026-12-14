@@ -70,7 +70,14 @@ struct Builder {
                      {points[i + 1].x, points[i + 1].y, z}, colour, id);
         }
     }
-    void disc(Vec2 centre, double r, double z, std::uint32_t colour, std::uint32_t id, int sides = 14) {
+    // How many straight sides a circle of radius r (mm) needs so that no side stands off the true circle by
+    // more than 4 µm: a small via stays a few triangles, a 3 mm hole looks round up close.
+    static int sidesFor(double r) {
+        const double step = 2 * std::acos(std::max(-1.0, 1 - 0.004 / std::max(r, 1e-3)));
+        return std::clamp(static_cast<int>(std::ceil(2 * kPi / step)), 12, 160);
+    }
+    void disc(Vec2 centre, double r, double z, std::uint32_t colour, std::uint32_t id, int sides = 0) {
+        if (sides <= 0) sides = sidesFor(r);
         std::vector<Vec2> points;
         for (int i = 0; i < sides; ++i) {
             const double a = 2 * kPi * i / sides;
@@ -518,8 +525,9 @@ Scene buildScene(const Board& board, const SceneOptions& options) {
                 for (std::size_t i = 1; i < placed.points.size(); ++i) ribbon(placed.points[i - 1], placed.points[i], g.width, placed.back);
             } else if (g.kind == FootprintGraphic::Kind::Circle) {
                 Point previous = {placed.points[0].x + g.radius, placed.points[0].y};
-                for (int i = 1; i <= 24; ++i) {
-                    const double a = 2 * 3.14159265358979323846 * i / 24;
+                const int sides = Builder::sidesFor(toMm(g.radius));
+                for (int i = 1; i <= sides; ++i) {
+                    const double a = 2 * 3.14159265358979323846 * i / sides;
                     const Point next = {placed.points[0].x + static_cast<Coord>(std::llround(g.radius * std::cos(a))),
                                         placed.points[0].y + static_cast<Coord>(std::llround(g.radius * std::sin(a)))};
                     ribbon(previous, next, g.width, placed.back);

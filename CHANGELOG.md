@@ -8,6 +8,15 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 Prvé vydanie s inštalátorom pre Windows, AppImage pre Linux a obrazom disku pre macOS.
 
+### Okrúhle tvary v 3D
+
+- Otvory, okrúhle plôšky, konce ciest a kružnice potlače majú v 3D toľko strán, koľko ich kruh daného polomeru
+  potrebuje (odchýlka od kruhu najviac 4 µm) – doteraz vždy 14 strán a 24 pri kružniciach, takže väčšie otvory boli
+  viditeľne mnohouholníky.
+- Modely zo súborov STEP sa delia na trojuholníky jemnejšie (uhlová odchýlka 0,2 rad namiesto 0,5): okrúhle telá
+  (kondenzátory, konektory) majú 32 strán namiesto 13. Platí pre modely prevedené odteraz; knižnice `oh_*` sú
+  prevedené nanovo (súbory modelov asi 2,3× väčšie), ostatné pribalené knižnice zatiaľ nie.
+
 ### Originálne 3D modely v knižniciach oh_*
 
 - Knižnice `oh_STMBL`, `oh_OpenDrone`, `oh_VESC`, `oh_HADES` a príklady STMBL a drony už nemajú vygenerované kvádre: modely sú
