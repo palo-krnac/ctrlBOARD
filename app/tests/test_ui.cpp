@@ -1596,6 +1596,56 @@ private slots:
         QVERIFY(window.openFile(path));
     }
 
+    void aFootprintIsWorkedOutByIpc7351() {
+        QTemporaryDir folder;
+        qputenv("CTRLBOARD_USER_LIBRARY", folder.filePath("own.ctrllib").toLocal8Bit());
+        ctrlboard::mcp::Session session;
+        LibraryEditor editor(session);
+        editor.resize(1300, 700);
+        editor.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&editor));
+        editor.startNew("new");
+        auto* button = editor.findChild<QPushButton*>("ipcButton");
+        QVERIFY(button && button->isVisible());
+        // An LQFP-64, 10 x 10 mm: lead span 11.8 to 12.2, leads 0.45 to 0.75 long and 0.17 to 0.27 wide.
+        bool seen = false;
+        QTimer::singleShot(0, [&] {
+            auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget());
+            QVERIFY(dialog && dialog->objectName() == "ipcPattern");
+            const auto set = [&](const char* name, double value) { dialog->findChild<QDoubleSpinBox*>(name)->setValue(value); };
+            dialog->findChild<QComboBox*>("family")->setCurrentIndex(7);
+            dialog->findChild<QSpinBox*>("pins")->setValue(64);
+            set("pitch", 0.5);
+            set("spanMin", 11.8);
+            set("spanMax", 12.2);
+            set("leadLengthMin", 0.45);
+            set("leadLengthMax", 0.75);
+            set("leadWidthMin", 0.17);
+            set("leadWidthMax", 0.27);
+            set("bodyX", 10);
+            set("bodyY", 10);
+            set("height", 1.6);
+            auto* result = dialog->findChild<QLabel*>("result");
+            QVERIFY2(result->text().startsWith("QFP50P1200X1200X160-64N"), qPrintable(result->text()));
+            QVERIFY(result->text().contains("12.9"));
+            // A lead wider than the pitch cannot be worked out: OK is off until it is right again.
+            set("leadWidthMax", 0.6);
+            QVERIFY(!dialog->findChild<QDialogButtonBox*>()->button(QDialogButtonBox::Ok)->isEnabled());
+            set("leadWidthMax", 0.27);
+            QVERIFY(dialog->findChild<QDialogButtonBox*>()->button(QDialogButtonBox::Ok)->isEnabled());
+            seen = true;
+            dialog->accept();
+        });
+        button->click();
+        QVERIFY(seen);
+        QCOMPARE(editor.footprint().pads.size(), std::size_t{64});
+        QCOMPARE(editor.footprint().pads[0].offset, (Point{-fromMm(5.675), fromMm(3.75)}));
+        QCOMPARE(editor.footprint().pads[0].width, fromMm(1.55));
+        QVERIFY(std::any_of(editor.footprint().graphics.begin(), editor.footprint().graphics.end(),
+                            [](const FootprintGraphic& g) { return g.layer == DrawLayer::Courtyard; }));
+        QCOMPARE(editor.findChild<QLineEdit*>("partName")->text(), QStringLiteral("QFP50P1200X1200X160-64N"));
+    }
+
     void footprintsAndSymbolsAreMadeInTheLibraryEditor() {
         QTemporaryDir folder;
         const QString file = folder.filePath("own.ctrllib");
