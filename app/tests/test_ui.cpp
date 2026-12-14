@@ -1969,6 +1969,11 @@ private slots:
         QVERIFY(editor.open("MY_CHIP"));
         QVERIFY(!rows->item(1, 9)->text().isEmpty());
         QCOMPARE(shown->count(), 3);  // all, unit 1, unit 2
+        // Opened, it shows its first unit (all of them lie over each other); all of them can still be chosen.
+        QCOMPARE(editor.canvas()->shownUnit(), 1);
+        QCOMPARE(shown->currentIndex(), 1);
+        shown->setCurrentIndex(0);
+        QCOMPARE(editor.canvas()->shownUnit(), 0);
         shown->setCurrentIndex(2);
         QCOMPARE(editor.canvas()->shownUnit(), 2);
 
