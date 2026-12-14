@@ -35,8 +35,14 @@ void PartPreview::show(const core::SymbolDef* symbol, const core::Footprint* foo
         core::Schematic sheet;
         sheet.frame = core::builtinFrame("None");
         sheet.sheet.paper = "auto";
+        // A part of several units (a processor with its ports, a quad gate) shows its first: the units
+        // lie over each other otherwise.
         core::SchSymbol placed;
-        placed.symbol = *symbol;
+        if (symbol->units > 1) {
+            placed = core::makeSchSymbol(sheet, *symbol, 1);
+        } else {
+            placed.symbol = *symbol;
+        }
         placed.reference = symbol->prefix + "?";
         placed.value = symbol->value;
         sheet.symbols.push_back(placed);

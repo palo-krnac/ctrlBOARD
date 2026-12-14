@@ -11,6 +11,10 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
   prvé; poradie, v ktorom sa pridávajú (súčiastka neskoršieho súboru vyhrá), je rovnaké ako doteraz. Všetky pribalené
   knižnice (45 MB, 85 súborov) na dvojjadrovom stroji za 0,73 s namiesto 1,48 s. Rovnako v MCP (`ctrlboard-cli mcp`).
 - `--library` a `--screenshot` čakajú, kým sú knižnice prečítané.
+- Editor značiek a náhľad: značka z viacerých častí (procesor po portoch, štvoritý hradlový obvod) sa otvorí na prvej
+  časti – všetky časti cez seba ostávajú na výber („Všetky časti“). Mená vývodov sa v editore píšu takou veľkosťou
+  a s takým odstupom od vývodu ako na liste: čo sa zmestí do tela v editore, zmestí sa aj vo výkrese (doteraz boli
+  pri oddialení väčšie a dlhé mená sa orezali).
 
 ### Automatické ukladanie, obnova po páde, bezpečné ukladanie
 
