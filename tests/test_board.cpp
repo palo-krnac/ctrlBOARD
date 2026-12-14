@@ -7,6 +7,8 @@
 
 #include "ctrlboard/core/StrokeFont.h"
 #include <array>
+#include <map>
+#include <numeric>
 #include <filesystem>
 #include "ctrlboard/core/Model3d.h"
 #include "ctrlboard/core/BasicLibrary.h"
@@ -1470,4 +1472,67 @@ TEST_CASE("A silicon MOSFET pays the recovery of the opposite body diode when it
     CHECK(losses(t, op).reverseRecovery == Catch::Approx(100e-9 * 48 * 500e3));
     op.hardSwitched = false;
     CHECK(losses(t, op).reverseRecovery == 0);
+}
+
+namespace {
+
+// Connectivity as it was found before the sweep: every pair of a net tried, joined at once.
+std::vector<int> groupsPairByPair(const ctrlboard::core::Board& board) {
+    using namespace ctrlboard::core;
+    const std::vector<CopperItem> items = collectCopper(board);
+    const int count = static_cast<int>(items.size());
+    std::vector<int> parent(count);
+    std::iota(parent.begin(), parent.end(), 0);
+    const auto root = [&](int i) {
+        while (parent[i] != i) i = parent[i] = parent[parent[i]];
+        return i;
+    };
+    std::map<int, std::vector<int>> byNet;
+    for (int i = 0; i < count; ++i) {
+        if (items[i].net > 0) byNet[items[i].net].push_back(i);
+    }
+    for (const auto& [net, members] : byNet) {
+        for (std::size_t a = 0; a < members.size(); ++a) {
+            for (std::size_t b = a + 1; b < members.size(); ++b) {
+                const CopperItem& first = items[members[a]];
+                const CopperItem& second = items[members[b]];
+                if (first.sharesLayer(second) && first.shape.min().x <= second.shape.max().x + 1 && second.shape.min().x <= first.shape.max().x + 1 &&
+                    first.shape.min().y <= second.shape.max().y + 1 && second.shape.min().y <= first.shape.max().y + 1 &&
+                    distance(first.shape, second.shape) <= 1.0) {
+                    parent[root(members[a])] = root(members[b]);
+                }
+            }
+        }
+    }
+    std::vector<int> group(count);
+    for (int i = 0; i < count; ++i) group[i] = root(i);
+    return group;
+}
+
+}  // namespace
+
+TEST_CASE("connectivity found by a sweep gives the very groups every pair tried one by one gave") {
+    using namespace ctrlboard;
+    // A board of pours, tracks, vias and pads: the example of the eval board, and a made-up one with stacked items.
+    core::Board board;
+    board.setRectangularOutline(core::fromMm(40), core::fromMm(30));
+    const int gnd = board.addNet("GND"), sig = board.addNet("SIG");
+    for (int i = 0; i < 30; ++i) {
+        const double x = 2 + i * 1.2;
+        board.tracks.push_back({i % 3 ? gnd : sig, i % 2, {core::fromMm(x), core::fromMm(5)}, {core::fromMm(x + 1.3), core::fromMm(5 + (i % 4))}, core::fromMm(0.3)});
+        core::Via via;
+        via.position = {core::fromMm(x), core::fromMm(5)};
+        via.net = i % 3 ? gnd : sig;
+        board.vias.push_back(via);
+    }
+    const std::vector<int> expected = groupsPairByPair(board);
+    REQUIRE(core::findConnectivity(board).group == expected);
+
+    const std::string example = std::string(CTRLBOARD_TEST_DATA) + "/../../examples/ctrl32-eval/";
+    for (const auto& entry : std::filesystem::directory_iterator(example)) {
+        if (entry.path().extension() != ".ctrlboard") continue;
+        const core::Board real = io::loadBoard(entry.path().string());
+        INFO(entry.path().filename().string());
+        CHECK(core::findConnectivity(real).group == groupsPairByPair(real));
+    }
 }
