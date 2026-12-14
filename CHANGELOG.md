@@ -8,6 +8,15 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 Prvé vydanie s inštalátorom pre Windows, AppImage pre Linux a obrazom disku pre macOS.
 
+### Knižnice STM32
+
+- Nové knižnice `fab_STM32_*`: všetky mikrokontroléry STM32 z knižníc KiCadu 10 – 2 820 značiek, každá rada vo vlastnej
+  knižnici (C0, F0 … H7, L0 … U5, WB, WL, MP1), s odkazom na katalógový list ST. 117 puzdier v `fab_STM32_packages`, všetky
+  s 3D modelom: originálne modely KiCadu 10; pre puzdrá, ku ktorým KiCad model nemá (väčšina BGA a WLCSP od ST),
+  model z rozmerov puzdra a plôšok stopy – telo, gulička na každej plôške, značka A1 (`tools/stm32/gen_packages.py`).
+- `ctrlboard-cli convert-kicad` číta knižnice značiek KiCadu 8+ uložené ako priečinok (`.kicad_symdir`, súbor na
+  značku) ako jednu knižnicu: odvodená značka (`extends`) z iného súboru dostane vývody a kresbu rodiča.
+
 ### Straty meniča s IGBT a IPM, spätné zotavenie diódy
 
 - Kalkulačky majú novú záložku **Straty meniča (IGBT, IPM)**: trojfázový menič so sínusovou moduláciou – vedenie IGBT
