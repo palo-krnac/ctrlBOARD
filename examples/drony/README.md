@@ -4,7 +4,7 @@ Známe otvorené návrhy elektroniky dronov, prenesené z KiCadu príkazom `ctrl
 všetkými listami aj doska. 3D modely sú z knižníc ctrlBOARD, aj z `oh_OpenDrone`, `oh_VESC` a `oh_HADES`, kam išli súčiastky projektov, ktoré
 iné knižnice nemali – s vlastnými 3D modelmi projektov a originálnymi modelmi KiCadu 10 (aj pre puzdrá pod iným menom, ktoré
 majú rovnaké plôšky ako štandardné puzdro KiCadu). Bez modelu ostali logá, testovacie body a plôšky, prepojky, obrys a
-súčiastky, ku ktorým originálny model nie je (napr. D2PAK-7, TSSOP-56 s plôškou, Molex PicoBlade 53048, Vishay WSLP2726).
+súčiastky, ku ktorým originálny model nie je (napr. TSSOP-56 s plôškou, Molex PicoBlade 53048, Vishay WSLP2726).
 
 ## Regulátory motorov (ESC)
 

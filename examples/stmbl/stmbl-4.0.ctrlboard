@@ -17121,23 +17121,6 @@
     }
    ],
    "model": "SOIC-8_3.9x4.9mm_P1.27mm.step",
-   "model_placement": {
-    "offset": [
-     0.0,
-     0.0,
-     0.0
-    ],
-    "rotate": [
-     0.0,
-     0.0,
-     270.0
-    ],
-    "scale": [
-     1.0,
-     1.0,
-     1.0
-    ]
-   },
    "name": "SOIC-8-N",
    "pads": [
     {
@@ -17404,23 +17387,6 @@
     }
    ],
    "model": "SOIC-8_3.9x4.9mm_P1.27mm.step",
-   "model_placement": {
-    "offset": [
-     0.0,
-     0.0,
-     0.0
-    ],
-    "rotate": [
-     0.0,
-     0.0,
-     270.0
-    ],
-    "scale": [
-     1.0,
-     1.0,
-     1.0
-    ]
-   },
    "name": "SOIC-8-N",
    "pads": [
     {
@@ -17687,23 +17653,6 @@
     }
    ],
    "model": "SOIC-8_3.9x4.9mm_P1.27mm.step",
-   "model_placement": {
-    "offset": [
-     0.0,
-     0.0,
-     0.0
-    ],
-    "rotate": [
-     0.0,
-     0.0,
-     270.0
-    ],
-    "scale": [
-     1.0,
-     1.0,
-     1.0
-    ]
-   },
    "name": "SOIC-8-N",
    "pads": [
     {
@@ -17971,23 +17920,6 @@
     }
    ],
    "model": "SOIC-8_3.9x4.9mm_P1.27mm.step",
-   "model_placement": {
-    "offset": [
-     0.0,
-     0.0,
-     0.0
-    ],
-    "rotate": [
-     0.0,
-     0.0,
-     270.0
-    ],
-    "scale": [
-     1.0,
-     1.0,
-     1.0
-    ]
-   },
    "name": "SOIC-8-N",
    "pads": [
     {
@@ -18255,23 +18187,6 @@
     }
    ],
    "model": "SOIC-8_3.9x4.9mm_P1.27mm.step",
-   "model_placement": {
-    "offset": [
-     0.0,
-     0.0,
-     0.0
-    ],
-    "rotate": [
-     0.0,
-     0.0,
-     270.0
-    ],
-    "scale": [
-     1.0,
-     1.0,
-     1.0
-    ]
-   },
    "name": "SOIC-8-N",
    "pads": [
     {
@@ -18538,23 +18453,6 @@
     }
    ],
    "model": "SOIC-8_3.9x4.9mm_P1.27mm.step",
-   "model_placement": {
-    "offset": [
-     0.0,
-     0.0,
-     0.0
-    ],
-    "rotate": [
-     0.0,
-     0.0,
-     270.0
-    ],
-    "scale": [
-     1.0,
-     1.0,
-     1.0
-    ]
-   },
    "name": "SOIC-8-N",
    "pads": [
     {
@@ -18821,23 +18719,6 @@
     }
    ],
    "model": "SOIC-8_3.9x4.9mm_P1.27mm.step",
-   "model_placement": {
-    "offset": [
-     0.0,
-     0.0,
-     0.0
-    ],
-    "rotate": [
-     0.0,
-     0.0,
-     270.0
-    ],
-    "scale": [
-     1.0,
-     1.0,
-     1.0
-    ]
-   },
    "name": "SOIC-8-N",
    "pads": [
     {
@@ -19104,23 +18985,6 @@
     }
    ],
    "model": "SOIC-8_3.9x4.9mm_P1.27mm.step",
-   "model_placement": {
-    "offset": [
-     0.0,
-     0.0,
-     0.0
-    ],
-    "rotate": [
-     0.0,
-     0.0,
-     270.0
-    ],
-    "scale": [
-     1.0,
-     1.0,
-     1.0
-    ]
-   },
    "name": "SOIC-8-N",
    "pads": [
     {
@@ -19387,23 +19251,6 @@
     }
    ],
    "model": "SOIC-8_3.9x4.9mm_P1.27mm.step",
-   "model_placement": {
-    "offset": [
-     0.0,
-     0.0,
-     0.0
-    ],
-    "rotate": [
-     0.0,
-     0.0,
-     270.0
-    ],
-    "scale": [
-     1.0,
-     1.0,
-     1.0
-    ]
-   },
    "name": "SOIC-8-N",
    "pads": [
     {
@@ -19670,23 +19517,6 @@
     }
    ],
    "model": "SOIC-8_3.9x4.9mm_P1.27mm.step",
-   "model_placement": {
-    "offset": [
-     0.0,
-     0.0,
-     0.0
-    ],
-    "rotate": [
-     0.0,
-     0.0,
-     270.0
-    ],
-    "scale": [
-     1.0,
-     1.0,
-     1.0
-    ]
-   },
    "name": "SOIC-8-N",
    "pads": [
     {
@@ -19953,23 +19783,6 @@
     }
    ],
    "model": "SOIC-8_3.9x4.9mm_P1.27mm.step",
-   "model_placement": {
-    "offset": [
-     0.0,
-     0.0,
-     0.0
-    ],
-    "rotate": [
-     0.0,
-     0.0,
-     270.0
-    ],
-    "scale": [
-     1.0,
-     1.0,
-     1.0
-    ]
-   },
    "name": "SOIC-8-N",
    "pads": [
     {
@@ -20236,23 +20049,6 @@
     }
    ],
    "model": "SOIC-8_3.9x4.9mm_P1.27mm.step",
-   "model_placement": {
-    "offset": [
-     0.0,
-     0.0,
-     0.0
-    ],
-    "rotate": [
-     0.0,
-     0.0,
-     270.0
-    ],
-    "scale": [
-     1.0,
-     1.0,
-     1.0
-    ]
-   },
    "name": "SOIC-8-N",
    "pads": [
     {
@@ -20519,23 +20315,6 @@
     }
    ],
    "model": "SOIC-8_3.9x4.9mm_P1.27mm.step",
-   "model_placement": {
-    "offset": [
-     0.0,
-     0.0,
-     0.0
-    ],
-    "rotate": [
-     0.0,
-     0.0,
-     270.0
-    ],
-    "scale": [
-     1.0,
-     1.0,
-     1.0
-    ]
-   },
    "name": "SOIC-8-N",
    "pads": [
     {

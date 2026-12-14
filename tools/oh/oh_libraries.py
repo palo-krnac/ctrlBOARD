@@ -186,27 +186,32 @@ def model_span(content):
 
 
 def keep_place(content):
-    """Offset (mm) and turn about z the footprint gives its model; a model of KiCad 4/5 placed with (at) in
-    inches or scaled for a .wrl is placed at the origin instead."""
+    """Offset (mm), turn about z and scale the footprint gives its model. A model of KiCad 4/5 placed with
+    (at) in inches sits at the origin; the scale 0.3937 of an inch-based .wrl is 1 for a STEP file."""
     model = kicad_match.model_of(content)
     if not model:
         return (0.0, 0.0, 0.0), 0.0
     span = model_span(content)
-    if span and re.search(r'\(at\s', content[span[0]:span[1]]):
-        return (0.0, 0.0, 0.0), model[2][2]
-    return model[1], model[2][2]
+    node = content[span[0]:span[1]] if span else ''
+    scale = re.search(r'\(scale\s+\(xyz\s+(-?[\d.e+-]+)\s+(-?[\d.e+-]+)\s+(-?[\d.e+-]+)\s*\)', node)
+    scale = tuple(float(v) for v in scale.groups()) if scale else (1.0, 1.0, 1.0)
+    if all(abs(v - 0.3937) < 0.001 for v in scale):
+        scale = (1.0, 1.0, 1.0)
+    offset = (0.0, 0.0, 0.0) if re.search(r'\(at\s', node) else model[1]
+    return offset, model[2][2], scale
 
 
 def set_model(content, name, place):
     """The footprint with one 3D model: the STEP file `name`; place None keeps the footprint's own placement
-    (the project's own model), else (offset xyz, turn about z) with scale 1."""
+    (the project's own model), else (offset xyz, turn about z[, scale xyz])."""
     span = model_span(content)
     if place is None and span:
         node = content[span[0]:span[1]]
         node = re.sub(r'(\(model\s+)"?[^"\s()]+"?', lambda m: m.group(1) + json.dumps(name), node, count=1)
         return content[:span[0]] + node + content[span[1]:]
-    (x, y, z), r = place or ((0.0, 0.0, 0.0), 0.0)
-    node = (f'(model {json.dumps(name)} (offset (xyz {x:g} {y:g} {z:g})) (scale (xyz 1 1 1)) '
+    (x, y, z), r, *scale = place or ((0.0, 0.0, 0.0), 0.0)
+    sx, sy, sz = scale[0] if scale else (1.0, 1.0, 1.0)
+    node = (f'(model {json.dumps(name)} (offset (xyz {x:g} {y:g} {z:g})) (scale (xyz {sx:g} {sy:g} {sz:g})) '
             f'(rotate (xyz 0 0 {r % 360:g})))')
     # Remove every model the footprint has, then add the one.
     while span:
@@ -221,7 +226,7 @@ FAMILIES = (
     (('led',), ('LED_',)), (('crystal', 'xtal'), ('Crystal_SMD_',)), (('inductor', 'ind-smd'), ('L_',)),
     (('c_tant', 'tant'), ('CP_EIA',)), (('c_radial',), ('CP_Radial', 'C_Radial')), (('c_2220',), ('C_2220',)),
     (('soic', 'so-8'), ('SOIC-', 'SO-')), (('sot65p280', 'sot95p280', 'sot-23'), ('SOT-23', 'TSOT-23')),
-    (('tssop',), ('TSSOP', 'HTSSOP')), (('d2pak', 'to-263'), ('TO-263',)), (('picoblade', '53048'), ('Molex_PicoBlade',)),
+    (('tssop',), ('TSSOP', 'HTSSOP')), (('d2pak-7', 'to-263-7'), ('TO-263-7_TabPin4', 'TO-263-7'), 1.0), (('d2pak', 'to-263'), ('TO-263',), 1.0), (('picoblade', '53048'), ('Molex_PicoBlade',)),
     (('-ph-', 'b4b-ph', 'b7b-ph'), ('JST_PH_',)), (('sm0', 'srss'), ('JST_SH_',)),
     (('rm3.5', 'rm5.08'), ('TerminalBlock_',)), (('micro_jst',), ('JST_PH_', 'JST_ZH_')), (('rj45',), ('RJ45_',)),
     (('usb_micro', 'usb-ux60'), ('USB_Micro-B',)), (('tssop-56-pp',), ('HTSSOP-56', 'TSSOP-56')), (('powerdi', 'pdfn', 'dfn'), ('Diodes_PowerDI', 'PDFN', 'DFN', 'TDSON')),
@@ -229,12 +234,13 @@ FAMILIES = (
 
 
 def hints(fp):
-    """Name starts of the standard footprints a project footprint may be matched to by its pads."""
+    """Name starts of the standard footprints a project footprint may be matched to by its pads, and how far
+    (mm) a pad may lie from its match: further for a family whose makers draw their own land patterns."""
     n = fp.lower()
-    for keys, out in FAMILIES:
+    for keys, out, *tolerance in FAMILIES:
         if any(k in n for k in keys):
-            return out
-    return ()
+            return out, (tolerance[0] if tolerance else 0.25)
+    return (), 0.25
 
 
 def candidates(name):
@@ -365,11 +371,22 @@ def main():
                     step = find_standard([c for n in named + [fp] for c in candidates(n)], index, cache)
                     if step:
                         # Placed by the pads of KiCad's footprint of that name, when it has the same pads
-                        # (an older footprint of the same part may lie turned), else as the footprint says.
-                        hit = matcher.match(content, (os.path.splitext(os.path.basename(step))[0],), loose=True)
-                        place = (hit[3], hit[2]) if hit else keep_place(content)
+                        # (an older footprint of the same part may lie turned).
+                        hit = matcher.match(content, (os.path.splitext(os.path.basename(step))[0],), tolerance=0.4,
+                                            loose=True)
+                        # Without a fit, as on KiCad's footprint: an old footprint's placement was made for
+                        # another model file (a .wrl turned or scaled its own way).
+                        if hit:
+                            place = (hit[3], hit[2])
+                        elif os.path.splitext(os.path.basename(step))[0].lower() in [n.lower() for n in named]:
+                            # The footprint names this very model: as it places it (some projects scale a near
+                            # model to fit their part).
+                            place = keep_place(content)
+                        else:
+                            place = ((0.0, 0.0, 0.0), 0.0)
                 if not step:
-                    hit = matcher.match(content, hints(fp))
+                    family, tolerance = hints(fp)
+                    hit = matcher.match(content, family, tolerance)
                     if hit:
                         step = find_standard([os.path.splitext(hit[1])[0]], index, cache)
                         if step:
