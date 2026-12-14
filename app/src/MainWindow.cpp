@@ -2758,8 +2758,47 @@ void MainWindow::fanoutSelectedPart() {
         return;
     }
     core::Board changed = m_session.board;
+    const bool grid = route::isBallGrid(changed, picked.index);
+    const bool microReady = changed.copperLayers > 2 && changed.rules.microViaDiameter > 0 && changed.rules.microViaDrill > 0;
+    // How: the usual dog bones and vias beside the pads, or vias in the pads, micro vias, thermal vias.
+    QDialog dialog(this);
+    dialog.setObjectName(QStringLiteral("fanout"));
+    dialog.setWindowTitle(tr("Fan Out Selected Part"));
+    auto* form = new QFormLayout(&dialog);
+    form->addRow(new QLabel(grid ? tr("A ball grid: each ball gets a via between four balls (dog bone), towards the corner of its quarter.")
+                                 : tr("Pads along the sides: each gets a track out and a via beyond the pad."), &dialog));
+    auto* rings = new QSpinBox(&dialog);
+    rings->setObjectName(QStringLiteral("outerRings"));
+    rings->setRange(0, 10);
+    rings->setValue(1);
+    if (grid) form->addRow(tr("Outer rings left to escape on their layer"), rings);
+    auto* inPad = new QCheckBox(tr("Via in the pad, without a track (the maker must fill and cap it)"), &dialog);
+    inPad->setObjectName(QStringLiteral("viaInPad"));
+    form->addRow(inPad);
+    auto* micro = new QCheckBox(tr("Micro vias to the next layer"), &dialog);
+    micro->setObjectName(QStringLiteral("microVias"));
+    micro->setEnabled(microReady);
+    if (!microReady) micro->setToolTip(tr("A board of more than two layers whose rules give micro vias (Board Setup)."));
+    form->addRow(micro);
+    auto* heat = new QCheckBox(tr("Thermal vias into the pad under the body"), &dialog);
+    heat->setObjectName(QStringLiteral("thermalVias"));
+    form->addRow(heat);
+    QDoubleSpinBox* pitch = lengthBox(1.0, 0.3, 5, 0.1);
+    pitch->setObjectName(QStringLiteral("thermalPitch"));
+    form->addRow(tr("Pitch of the thermal vias"), pitch);
+    auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
+    form->addRow(buttons);
+    connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
+    connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+    if (dialog.exec() != QDialog::Accepted) return;
+    route::FanoutOptions options;
+    options.outerRings = rings->value();
+    options.viaInPad = inPad->isChecked();
+    options.microVias = micro->isEnabled() && micro->isChecked();
+    options.thermalVias = heat->isChecked();
+    options.thermalPitch = fromMm(pitch->value());
     QApplication::setOverrideCursor(Qt::WaitCursor);
-    const route::FanoutResult done = route::fanout(changed, picked.index);
+    const route::FanoutResult done = route::fanout(changed, picked.index, options);
     QApplication::restoreOverrideCursor();
     QStringList notes;
     for (const std::string& note : done.notes) notes << tr(note.c_str());
@@ -2771,7 +2810,8 @@ void MainWindow::fanoutSelectedPart() {
     m_session.checkpoint();
     m_session.board = changed;
     m_session.notify();
-    statusBar()->showMessage(tr("%1 vias with their tracks; %2 pads got none.").arg(done.vias).arg(done.skipped), 10000);
+    statusBar()->showMessage(tr("%1 vias with their tracks; %2 pads got none.").arg(done.vias).arg(done.skipped) +
+                                 (notes.isEmpty() ? QString() : QStringLiteral(" ") + notes.join(QStringLiteral("; "))), 15000);
 }
 
 void MainWindow::tuneSelectedTrack() {
@@ -3401,6 +3441,12 @@ void MainWindow::autoroute() {
         const std::size_t colon = note.find(": ");
         const QString why = colon == std::string::npos ? QString() : tr(note.substr(colon + 2).c_str());
         lines << tr("Pair %1 is not routed as a pair: %2").arg(QString::fromStdString(note.substr(0, colon)), why);
+    }
+    // What the fan-out of the ball grids did before the routing.
+    for (const auto& [reference, done] : result.fanouts) {
+        QStringList notes;
+        for (const std::string& note : done.notes) notes << tr(note.c_str());
+        lines << tr("%1 was fanned out: %2 vias. %3").arg(QString::fromStdString(reference)).arg(done.vias).arg(notes.join(QStringLiteral("; ")));
     }
     showProblems(lines, {});
     statusBar()->showMessage((result.stopped ? tr("Stopped. ") : QString()) +

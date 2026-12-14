@@ -1228,5 +1228,22 @@
  "Never": "Nikdy",
  "Copy of unsaved changes every": "Kopie neuložených změn každých",
  "The copy is kept in %1 and deleted when the board is saved or closed. If ctrlBOARD ends without saving (a crash, a power cut), it offers the copy at the next start.": "Kopie se ukládá do %1 a smaže se, když se deska uloží nebo zavře. Pokud se ctrlBOARD ukončí bez uložení (pád programu, výpadek proudu), při dalším spuštění kopii nabídne.",
- "A board is saved whole or not at all: the file is written beside the old one and takes its place only when it is complete.": "Deska se uloží celá, nebo vůbec: soubor se zapíše vedle starého a nahradí ho, až když je úplný."
+ "A board is saved whole or not at all: the file is written beside the old one and takes its place only when it is complete.": "Deska se uloží celá, nebo vůbec: soubor se zapíše vedle starého a nahradí ho, až když je úplný.",
+ "%1 was fanned out: %2 vias. %3": "%1 je vyvedena: %2 prokovů. %3",
+ "A ball grid: each ball gets a via between four balls (dog bone), towards the corner of its quarter.": "Mřížka kuliček: každá kulička dostane prokov mezi čtyřmi kuličkami (psí kost), směrem k rohu své čtvrtiny.",
+ "A board of more than two layers whose rules give micro vias (Board Setup).": "Deska s více než dvěma vrstvami, jejíž pravidla mají mikroprokovy (Nastavení desky).",
+ "Micro vias to the next layer": "Mikroprokovy do sousední vrstvy",
+ "Outer rings left to escape on their layer": "Vnější řady vyvedené po své vrstvě",
+ "Pads along the sides: each gets a track out and a via beyond the pad.": "Plošky po stranách: každá dostane cestu ven a prokov za ploškou.",
+ "Pitch of the thermal vias": "Rozteč tepelných prokovů",
+ "Thermal vias into the pad under the body": "Tepelné prokovy do plošky pod tělem",
+ "Via in the pad, without a track (the maker must fill and cap it)": "Prokov v plošce, bez cesty (výrobce jej musí vyplnit a zakrýt)",
+ "micro vias need a board of more than two layers whose rules give their size (Board Setup)": "mikroprokovy potřebují desku s více než dvěma vrstvami, jejíž pravidla udávají jejich velikost (Nastavení desky)",
+ "some balls got no via: it is wider than the ball, comes too close to another net, or they were joined already": "některé kuličky nedostaly prokov: je širší než kulička, je příliš blízko jiné síti, nebo už byly připojeny",
+ "some pads got no via: it is wider than the pad, comes too close to another net, or they were joined already": "některé plošky nedostaly prokov: je širší než ploška, je příliš blízko jiné síti, nebo už byly připojeny",
+ "some pads are narrower than the via: no via was put into them": "některé plošky jsou užší než prokov: prokov do nich nebyl vložen",
+ "the part has no pad under the body for thermal vias": "součástka nemá plošku pod tělem pro tepelné prokovy",
+ "vias in pads: the board maker must fill and cap them (IPC-4761 type VII)": "prokovy v ploškách: výrobce desky je musí vyplnit a zakrýt (IPC-4761 typ VII)",
+ "micro vias from the layer of the pads to the next one": "mikroprokovy z vrstvy plošek do sousední vrstvy",
+ "the vias of the rules do not fit between the balls: a micro via in each ball": "prokovy z pravidel se nevejdou mezi kuličky: mikroprokov v každé kuličce"
 }

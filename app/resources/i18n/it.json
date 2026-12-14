@@ -1228,5 +1228,22 @@
  "Never": "Mai",
  "Copy of unsaved changes every": "Copia delle modifiche non salvate ogni",
  "The copy is kept in %1 and deleted when the board is saved or closed. If ctrlBOARD ends without saving (a crash, a power cut), it offers the copy at the next start.": "La copia è conservata in %1 ed eliminata quando la scheda viene salvata o chiusa. Se ctrlBOARD si chiude senza salvare (un arresto anomalo, un’interruzione di corrente), propone la copia all’avvio successivo.",
- "A board is saved whole or not at all: the file is written beside the old one and takes its place only when it is complete.": "Una scheda viene salvata per intero o per niente: il file viene scritto accanto al vecchio e lo sostituisce solo quando è completo."
+ "A board is saved whole or not at all: the file is written beside the old one and takes its place only when it is complete.": "Una scheda viene salvata per intero o per niente: il file viene scritto accanto al vecchio e lo sostituisce solo quando è completo.",
+ "%1 was fanned out: %2 vias. %3": "%1 è stato sbrogliato: %2 via. %3",
+ "A ball grid: each ball gets a via between four balls (dog bone), towards the corner of its quarter.": "Griglia di sfere: ogni sfera riceve un via tra quattro sfere (dog bone), verso l’angolo del suo quarto.",
+ "A board of more than two layers whose rules give micro vias (Board Setup).": "Una scheda con più di due strati le cui regole prevedono microvia (Impostazioni della scheda).",
+ "Micro vias to the next layer": "Microvia verso lo strato successivo",
+ "Outer rings left to escape on their layer": "Anelli esterni che escono sul loro strato",
+ "Pads along the sides: each gets a track out and a via beyond the pad.": "Pad sui lati: ognuno riceve una pista verso l’esterno e un via oltre il pad.",
+ "Pitch of the thermal vias": "Passo dei via termici",
+ "Thermal vias into the pad under the body": "Via termici nel pad sotto il corpo",
+ "Via in the pad, without a track (the maker must fill and cap it)": "Via nel pad, senza pista (il produttore deve riempirlo e chiuderlo)",
+ "micro vias need a board of more than two layers whose rules give their size (Board Setup)": "i microvia richiedono una scheda con più di due strati le cui regole ne indicano la dimensione (Impostazioni della scheda)",
+ "some balls got no via: it is wider than the ball, comes too close to another net, or they were joined already": "alcune sfere non hanno ricevuto un via: è più largo della sfera, è troppo vicino a un’altra rete, o erano già collegate",
+ "some pads got no via: it is wider than the pad, comes too close to another net, or they were joined already": "alcuni pad non hanno ricevuto un via: è più largo del pad, è troppo vicino a un’altra rete, o erano già collegati",
+ "some pads are narrower than the via: no via was put into them": "alcuni pad sono più stretti del via: non vi è stato inserito alcun via",
+ "the part has no pad under the body for thermal vias": "il componente non ha un pad sotto il corpo per i via termici",
+ "vias in pads: the board maker must fill and cap them (IPC-4761 type VII)": "via nei pad: il produttore della scheda deve riempirli e chiuderli (IPC-4761 tipo VII)",
+ "micro vias from the layer of the pads to the next one": "microvia dallo strato dei pad a quello successivo",
+ "the vias of the rules do not fit between the balls: a micro via in each ball": "i via delle regole non entrano tra le sfere: un microvia in ogni sfera"
 }

@@ -1684,3 +1684,26 @@ TEST_CASE("Library files are read several at once and added in the order of thei
     REQUIRE(session.footprintLibrary.at("Part_0_479") == "lib00");
     REQUIRE(session.library.size() == 1 + 40 * (12 + 11 + 10 + 9 + 8 + 7 + 6 + 5 + 4 + 3 + 2 + 1));
 }
+
+TEST_CASE("An agent puts thermal vias into the pad under a QFN and lets the router fan ball grids out") {
+    ctrlboard::mcp::Session session;
+    Server server(session);
+    call(server, "board_new", {{"width", 30}, {"height", 20}});
+    call(server, "footprint_place", {{"footprint", "QFN-32-1EP_5x5mm_P0.5mm_EP3.45x3.45mm"}, {"reference", "U1"}, {"x", 15}, {"y", 10}});
+    ctrlboard::core::Footprint& qfn = session.board.footprints.back();
+    const int gnd = session.board.addNet("GND");
+    for (ctrlboard::core::Pad& pad : qfn.pads) {
+        if (pad.name == "33") pad.net = gnd;
+    }
+    const json done = call(server, "fanout", {{"reference", "U1"}, {"thermal_vias", true}, {"thermal_pitch", 1.2}, {"via_diameter", 0.5}, {"via_drill", 0.25}});
+    REQUIRE(done["thermal_vias"].get<int>() == 9);   // 3 x 3 at 1.2 mm: the outer ones 1.2 + 0.25 mm from the middle, inside 1.725
+    REQUIRE(done["vias_added"].get<int>() == 9);
+    for (const ctrlboard::core::Via& via : session.board.vias) REQUIRE(via.net == gnd);
+    // Micro vias on a board of two layers: refused with the reason, nothing laid.
+    const json micro = call(server, "fanout", {{"reference", "U1"}, {"micro_vias", true}, {"via_in_pad", true}});
+    REQUIRE(micro["vias_added"].get<int>() == 0);
+    REQUIRE(micro["notes"].dump().find("more than two layers") != std::string::npos);
+    // The router reports what its fan-out did (here: no ball grid, nothing).
+    const json routed = call(server, "autoroute", {{"fanout", true}});
+    REQUIRE(!routed.contains("fanout_notes"));
+}

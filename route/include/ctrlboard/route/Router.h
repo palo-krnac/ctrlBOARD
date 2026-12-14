@@ -5,6 +5,7 @@
 #include <vector>
 
 #include "ctrlboard/core/Board.h"
+#include "ctrlboard/route/Fanout.h"
 
 namespace ctrlboard::route {
 
@@ -28,6 +29,9 @@ struct Options {
     // gap of the rules (routeDiffPair), before the other nets take the room. A pair that does not fit as a
     // pair is left to the router as two nets.
     bool pairs = true;
+    // Ball grids (BGA) are fanned out first, as fanoutForRouting does: dog bones, or micro vias in the balls
+    // where the vias do not fit between them. Only when every net is routed (nets is empty).
+    bool fanout = true;
 };
 
 struct NetResult {
@@ -47,6 +51,10 @@ struct Result {
     bool stopped = false;  // the progress call asked to stop
     int pairs = 0;         // differential pairs routed as pairs
     std::vector<std::string> pairNotes;   // "USB: why it was not routed as a pair"
+    int fanoutVias = 0;                   // vias the fan-out of ball grids laid
+    std::vector<std::string> fanoutNotes; // "U3: what the fan-out did"
+    // The same by part: its reference and what its fan-out did.
+    std::vector<std::pair<std::string, FanoutResult>> fanouts;
 };
 
 // Routes the open connections of the board. Tracks and vias that are already

@@ -4,6 +4,23 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ## Nevydané
 
+### BGA: prekovy v plôškach, mikroprekovy, tepelné prekovy, vyvedenie v autorouteri (R-09)
+
+- **Vyviesť vybranú súčiastku** má okno volieb: vonkajšie rady BGA nechané na svojej vrstve, **prekov v plôške** bez
+  cesty (pre jemné BGA, kde sa nič nezmestí medzi guličky; výsledok pripomenie, že výrobca ich musí vyplniť a zakryť –
+  IPC-4761 typ VII), **mikroprekovy** z vrstvy plôšok do susednej (na doske s viac ako dvoma vrstvami s mikroprekovmi
+  v pravidlách), **tepelné prekovy** v mriežke do plôšky pod telom (QFN, výkonové súčiastky) s voliteľným rozostupom.
+  Prekov širší než plôška sa do nej nevloží. MCP `fanout`: `via_in_pad`, `micro_vias`, `thermal_vias`, `thermal_pitch`.
+- **Autorouter vyvedie BGA sám** pred ťahaním (voľba `fanout`, predvolene zapnutá; len keď sa ťahajú všetky siete):
+  psie kosti prekovmi z pravidiel, a kde sa nezmestia medzi guličky (napr. 0,5 mm ako NXP VFBGA184) a doska má
+  mikroprekovy, mikroprekov v každej guličke. Čo urobil, ukáže v zozname problémov; MCP vráti `fanout_vias`
+  a `fanout_notes`.
+- Oprava autoroutera: od slepého alebo vnoreného prekovu ťahal aj po vrstvách, do ktorých prekov nesiaha.
+- Výrobné podklady: keď má doska prekovy v plôškach alebo mikroprekovy, pribudne súbor `<názov>-via-notes.txt` pre
+  výrobcu – koľko prekovov v plôškach a s akým vrtákom (vyplniť a zakryť, IPC-4761 typ VII) a mikroprekovy po
+  dvojiciach vrstiev (vŕtané laserom, s menom ich vŕtacieho súboru). Prekov v plôške sa pozná sám (prekov tej istej
+  siete v plôške na vonkajšej vrstve), aj keď ho niekto položil ručne.
+
 ### Doska sa kreslí 30× rýchlejšie (T-07)
 
 - Veľké dosky sa kreslili sekundy na každú snímku (STMBL 5.0: 3,5 s, Hades 1,4 s na pomalom dvojjadrovom stroji) –
