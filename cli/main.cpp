@@ -122,8 +122,31 @@ int convertKicad(const std::vector<std::string>& inputs, const std::string& outp
     std::map<std::string, core::Footprint> footprints;
     std::map<std::string, core::SymbolDef> symbols;
     int failed = 0;
+    // KiCad 8 and later keep a library as a folder of one file per symbol (.kicad_symdir); a symbol there may
+    // extend one in another file of the folder. The files of a folder are read as one library.
+    std::map<fs::path, std::vector<std::string>> folders;
+    for (const fs::path& file : files) {
+        if (file.extension() != ".kicad_sym" || file.parent_path().extension() != ".kicad_symdir") continue;
+        try {
+            folders[file.parent_path()].push_back(io::readTextFile(file.string()));
+        } catch (const std::exception& error) {
+            std::cerr << file.string() << ": " << error.what() << '\n';
+            ++failed;
+        }
+    }
+    for (const auto& [folder, texts] : folders) {
+        try {
+            for (core::SymbolDef& symbol : io::importKicadSymbolFolder(texts)) {
+                symbols[symbol.name] = std::move(symbol);
+            }
+        } catch (const std::exception& error) {
+            std::cerr << folder.string() << ": " << error.what() << '\n';
+            ++failed;
+        }
+    }
     for (const fs::path& file : files) {
         const std::string extension = file.extension().string();
+        if (extension == ".kicad_sym" && file.parent_path().extension() == ".kicad_symdir") continue;  // read with its folder
         if (altium(file)) {
             try {
                 io::KicadProjectReport report;
