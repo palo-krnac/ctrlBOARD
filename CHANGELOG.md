@@ -4,6 +4,17 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ## Nevydané
 
+### Knižnica NXP MCX
+
+- Nová knižnica `fab_NXP_MCX`: MCX N947, N946, N547, N546 vo VFBGA184 (9 × 9 mm, 0,5 mm) a HLQFP100, MCX A153, A152, A143,
+  A142 v HVQFN32, HVQFN48 a LQFP64 – 20 značiek z oficiálnych ECAD značiek NXP pre MCXN947 a MCXA153 (ostatné typy majú
+  podľa katalógových listov MCXNx4x a MCXA153/A152/A143/A142 rovnaké rozloženie vývodov), s odkazom na katalógový list.
+  Vývody BGA majú druhy (napájanie, vstup/výstup) podľa značky HLQFP; termálna plôška HLQFP100 je vývod 0 (VSS) ako
+  v katalógovom liste, exponovaná plôška HVQFN je VSS.
+- Puzdrá s 3D modelom: VFBGA184 nakreslená z mapy guličiek NXP na čistej mriežke 0,5 mm s modelom z rozmerov (SOT2172-1,
+  výška 0,86 mm), HLQFP100 (SOT2229-1), HVQFN48 (SOT619-28) a LQFP64 zo stôp a modelov KiCadu 10. Stopa HVQFN32
+  (SOT617-29) zatiaľ chýba – treba výkres NXP s veľkosťou exponovanej plôšky.
+
 ## 0.1.0 – 2026-12-13
 
 Prvé vydanie s inštalátorom pre Windows, AppImage pre Linux a obrazom disku pre macOS.
