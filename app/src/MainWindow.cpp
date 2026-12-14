@@ -676,7 +676,7 @@ void MainWindow::buildActions() {
             QApplication::setOverrideCursor(Qt::WaitCursor);
             const ctrlboard::step::BoardStepResult written = ctrlboard::step::writeBoardStep(m_session.board, path.toStdString());
             QApplication::restoreOverrideCursor();
-            statusBar()->showMessage(tr("STEP written: the board with %1 holes and %2 blocks of parts: %3").arg(written.holes).arg(written.parts).arg(QDir::toNativeSeparators(path)), 10000);
+            statusBar()->showMessage(tr("STEP written: the board with %1 holes, %2 components and parts: %3").arg(written.holes).arg(written.parts).arg(QDir::toNativeSeparators(path)), 10000);
         } catch (const std::exception& error) {
             QApplication::restoreOverrideCursor();
             QMessageBox::warning(this, tr("Export STEP"), QString::fromUtf8(error.what()));

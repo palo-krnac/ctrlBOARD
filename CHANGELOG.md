@@ -8,6 +8,13 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 Prvé vydanie s inštalátorom pre Windows, AppImage pre Linux a obrazom disku pre macOS.
 
+### Export STEP so skutočnými tvarmi súčiastok (T-03)
+
+- Súčiastky idú do STEP so tvarom svojho 3D modelu namiesto kvádra: každý model raz ako diel z rovinných plôch
+  (trojuholníky, plochy jednej roviny zdieľajú rovinu), každá súčiastka ako výskyt v zostave „components“ pomenovaný
+  označením (U1, C5...), umiestnený ako na doske (spodná strana otočená okolo osi Y), s farbami modelu. STMBL 4.0:
+  386 súčiastok, 24 MB, 1,4 s. Overené načítaním cez Open CASCADE (rovnaké jadro ako FreeCAD).
+
 ### Okrúhle tvary v 3D
 
 - Otvory, okrúhle plôšky, konce ciest a kružnice potlače majú v 3D toľko strán, koľko ich kruh daného polomeru

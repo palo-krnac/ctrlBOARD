@@ -317,7 +317,7 @@
  "Export STEP...": "Export STEP...",
  "Export STEP": "Export STEP",
  "STEP model (*.step *.stp)": "Model STEP (*.step *.stp)",
- "STEP written: the board with %1 holes and %2 blocks of parts: %3": "STEP zapsán: deska s %1 otvory a %2 kvádry součástek: %3",
+ "STEP written: the board with %1 holes, %2 components and parts: %3": "STEP zapsán: deska s %1 otvory, %2 součástkami a díly: %3",
  "Export for an External Router (DSN)...": "Export pro externí router (DSN)...",
  "Export for an External Router": "Export pro externí router",
  "Specctra design (*.dsn)": "Návrh Specctra (*.dsn)",

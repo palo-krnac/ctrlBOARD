@@ -317,7 +317,7 @@
  "Export STEP...": "Exportar STEP...",
  "Export STEP": "Exportar STEP",
  "STEP model (*.step *.stp)": "Modelo STEP (*.step *.stp)",
- "STEP written: the board with %1 holes and %2 blocks of parts: %3": "STEP escrito: la placa con %1 taladros y %2 bloques de componentes: %3",
+ "STEP written: the board with %1 holes, %2 components and parts: %3": "STEP escrito: la placa con %1 taladros, %2 componentes y piezas: %3",
  "Export for an External Router (DSN)...": "Exportar para un router externo (DSN)...",
  "Export for an External Router": "Exportar para un router externo",
  "Specctra design (*.dsn)": "Diseño Specctra (*.dsn)",
