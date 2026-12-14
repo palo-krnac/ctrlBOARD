@@ -124,7 +124,8 @@ struct Reader {
             box.Get(x0, y0, z0, x1, y1, z1);
             size = std::max({x1 - x0, y1 - y0, z1 - z0, 0.1});
         }
-        BRepMesh_IncrementalMesh mesher(shape, std::clamp(size * 0.004, 0.01, 0.2), false, 0.5, true);
+        // Angular deflection 0.2 rad: a round body (capacitor, connector shell) has 32 sides, not 13.
+        BRepMesh_IncrementalMesh mesher(shape, std::clamp(size * 0.004, 0.01, 0.2), false, 0.2, true);
 
         for (TopExp_Explorer explorer(shape, TopAbs_FACE); explorer.More(); explorer.Next()) {
             const TopoDS_Face face = TopoDS::Face(explorer.Current());
