@@ -43,6 +43,10 @@ struct ModelPlacement {
 // (a scale of zero is taken as a thousandth, so nothing is divided by zero).
 std::shared_ptr<const Mesh3> placedMesh(const Mesh3& mesh, const ModelPlacement& placement);
 std::shared_ptr<const Mesh3> unplacedMesh(const Mesh3& mesh, const ModelPlacement& placement);
+// The model mirrored left to right (x to -x, its triangles kept facing out) when `mirrored`, then turned
+// about z by `turn` degrees as a footprint turns: to lie on a copy of its footprint whose pads padFit()
+// found mirrored and turned so.
+std::shared_ptr<const Mesh3> fittedMesh(const Mesh3& mesh, int turn, bool mirrored);
 
 // A mechanical part around the board: an enclosure, a heat sink, a display.
 // It is seen in the 3D view only and never reaches the manufacturing files.

@@ -3,6 +3,7 @@
 
 #include <cstring>
 #include <filesystem>
+#include <tuple>
 
 #include "ctrlboard/core/BasicLibrary.h"
 #include "ctrlboard/core/Model3d.h"
@@ -582,4 +583,80 @@ TEST_CASE("A block in the notch of an L-shaped board, or through a cut-out, does
     for (const Collision& collision : findCollisions(board)) hits.push_back(collision.first == "board" ? collision.second : collision.first);
     std::sort(hits.begin(), hits.end());
     CHECK(hits == std::vector<std::string>{"in the board", "on the edge of the window"});
+}
+
+TEST_CASE("A model of a library footprint is fitted to a copy of the footprint whose pads lie turned or mirrored", "[3d]") {
+    // Two pads at (0, 0) and (2, 0) mm and one at (0, 1) mm; a slab over the first two, 3 mm long along X.
+    Footprint library;
+    for (const auto& [name, x, y] : {std::tuple{"1", 0.0, 0.0}, std::tuple{"2", 2.0, 0.0}, std::tuple{"3", 0.0, 1.0}}) {
+        Pad pad;
+        pad.name = name;
+        pad.offset = {fromMm(x), fromMm(y)};
+        pad.width = pad.height = fromMm(0.5);
+        library.pads.push_back(pad);
+    }
+    Mesh3 slab;
+    const float c[3][3] = {{-0.5f, -0.5f, 0}, {2.5f, -0.5f, 0}, {2.5f, 0.5f, 1}};
+    for (const auto& corner : c) slab.vertices.insert(slab.vertices.end(), {corner[0], corner[1], corner[2]});
+    const auto model = finishMesh(std::move(slab));
+
+    CHECK(padFit(library, library).identity());
+    // The copy turned a quarter counter-clockwise (Y goes up): pad 2 at (0, 2).
+    Footprint turned = library;
+    for (Pad& pad : turned.pads) pad.offset = {-pad.offset.y, pad.offset.x};
+    PadFit fit = padFit(library, turned);
+    CHECK(fit.turn == 90);
+    CHECK_FALSE(fit.mirrored);
+    auto fitted = fittedMesh(*model, fit.turn, fit.mirrored);
+    CHECK(fitted->min[1] == Approx(-0.5).margin(1e-5));
+    CHECK(fitted->max[1] == Approx(2.5).margin(1e-5));
+    CHECK(fitted->min[0] == Approx(-0.5).margin(1e-5));
+
+    // The copy mirrored left to right, as a part on the back imported from KiCad: pad 2 at (-2, 0).
+    Footprint mirrored = library;
+    for (Pad& pad : mirrored.pads) pad.offset.x = -pad.offset.x;
+    fit = padFit(library, mirrored);
+    CHECK(fit.turn == 0);
+    CHECK(fit.mirrored);
+    fitted = fittedMesh(*model, fit.turn, fit.mirrored);
+    CHECK(fitted->min[0] == Approx(-2.5).margin(1e-5));
+    CHECK(fitted->max[0] == Approx(0.5).margin(1e-5));
+    // The triangle still faces up after mirroring (counter-clockwise seen from above).
+    const auto& v = fitted->vertices;
+    const double cross = (v[3] - v[0]) * (v[7] - v[1]) - (v[4] - v[1]) * (v[6] - v[0]);
+    const double crossBefore = (model->vertices[3] - model->vertices[0]) * (model->vertices[7] - model->vertices[1]) -
+                               (model->vertices[4] - model->vertices[1]) * (model->vertices[6] - model->vertices[0]);
+    CHECK((cross > 0) == (crossBefore > 0));
+
+    // Pads named once on each side go by name even when other pads share a name (two pads "5" of an
+    // exposed pad): a mirrored square part is mirrored, not left as it is.
+    Footprint square;
+    for (const auto& [name, x, y] : {std::tuple{"1", -1.0, 1.0}, std::tuple{"2", -1.0, -1.0}, std::tuple{"3", 1.0, -1.0},
+                                     std::tuple{"4", 1.0, 1.0}, std::tuple{"5", 0.0, 0.3}, std::tuple{"5", 0.0, -0.3}}) {
+        Pad pad;
+        pad.name = name;
+        pad.offset = {fromMm(x), fromMm(y)};
+        square.pads.push_back(pad);
+    }
+    Footprint squareBack = square;
+    for (Pad& pad : squareBack.pads) pad.offset.x = -pad.offset.x;
+    fit = padFit(square, squareBack);
+    CHECK(fit.turn == 0);
+    CHECK(fit.mirrored);
+    // The copy without one of them (its exposed pad drawn as one pad): still found, either way round.
+    squareBack.pads.pop_back();
+    fit = padFit(square, squareBack);
+    CHECK(fit.turn == 0);
+    CHECK(fit.mirrored);
+    squareBack = square;
+    for (Pad& pad : squareBack.pads) pad.offset = {-pad.offset.y, pad.offset.x};  // a quarter turn
+    square.pads.pop_back();
+    fit = padFit(square, squareBack);
+    CHECK(fit.turn == 90);
+    CHECK_FALSE(fit.mirrored);
+
+    // Pads that do not fit in any way.
+    Footprint other = library;
+    other.pads[2].offset = {fromMm(1), fromMm(1)};
+    CHECK(padFit(library, other).turn == -1);
 }

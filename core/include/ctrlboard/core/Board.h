@@ -485,6 +485,17 @@ public:
 
 // Board position of a pad.
 Point padPosition(const Footprint& footprint, const Pad& pad);
+// How the pads of `from` lie against the pads of `to` in their own coordinates: mirrored left to right
+// (x to -x) or not, then turned by 0, 90, 180 or 270 degrees as Footprint::rotation turns, within 0.05 mm,
+// pad by pad of the same name where the names tell the pads apart. turn is -1 when nothing fits. Two copies
+// of one footprint can differ so: a part on the back imported from KiCad keeps its pads mirrored against
+// the same footprint of a library.
+struct PadFit {
+    int turn = -1;
+    bool mirrored = false;
+    bool identity() const { return turn == 0 && !mirrored; }
+};
+PadFit padFit(const Footprint& from, const Footprint& to);
 // A point of the footprint's own coordinates on the board.
 Point footprintPoint(const Footprint& footprint, Point local);
 // "F.SilkS", "B.Fab": the name of a drawing layer on one side, and back from the name.

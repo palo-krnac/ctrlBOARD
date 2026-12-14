@@ -200,6 +200,24 @@ std::shared_ptr<const Mesh3> moved(const Mesh3& mesh, const ModelPlacement& plac
 }
 }  // namespace
 
+std::shared_ptr<const Mesh3> fittedMesh(const Mesh3& mesh, int turn, bool mirrored) {
+    Mesh3 result;
+    result.vertices = mesh.vertices;
+    result.colours = mesh.colours;
+    result.source = mesh.source;
+    if (mirrored) {
+        for (std::size_t i = 0; i + 8 < result.vertices.size(); i += 9) {
+            result.vertices[i] = -result.vertices[i], result.vertices[i + 3] = -result.vertices[i + 3];
+            result.vertices[i + 6] = -result.vertices[i + 6];
+            for (int k = 0; k < 3; ++k) std::swap(result.vertices[i + 3 + k], result.vertices[i + 6 + k]);
+        }
+    }
+    // Pads turn counter-clockwise (Y goes up); a model's placement turns clockwise, as KiCad's does.
+    ModelPlacement placement;
+    placement.rotate[2] = -turn;
+    return placedMesh(result, placement);
+}
+
 std::shared_ptr<const Mesh3> placedMesh(const Mesh3& mesh, const ModelPlacement& placement) { return moved(mesh, placement, false); }
 std::shared_ptr<const Mesh3> unplacedMesh(const Mesh3& mesh, const ModelPlacement& placement) { return moved(mesh, placement, true); }
 

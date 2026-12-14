@@ -177,6 +177,7 @@ int Session::loadLibraries(const std::string& folder) {
             models.replace_extension(".ctrlmodels");
             if (fs::exists(models, error)) {
                 modelFiles.push_back(std::make_shared<io::ModelFile>(models.string()));
+                modelFileOf[from] = modelFiles.back();
             }
             ++read;
         } catch (const std::exception&) {
@@ -210,6 +211,7 @@ void Session::resetLibraries() {
     footprintLibrary.clear();
     symbolLibrary.clear();
     modelFiles.clear();
+    modelFileOf.clear();
 }
 
 bool Session::loadOwnLibrary(const std::string& path) {
@@ -278,7 +280,14 @@ const SymbolDef* Session::symbolFor(const Footprint& footprint) const {
     return nullptr;
 }
 
-std::shared_ptr<const Mesh3> Session::findModel(const std::string& name) const {
+std::shared_ptr<const Mesh3> Session::findModel(const std::string& name, const std::string& footprint) const {
+    if (!footprint.empty()) {
+        const auto library = footprintLibrary.find(footprint);
+        const auto file = library == footprintLibrary.end() ? modelFileOf.end() : modelFileOf.find(library->second);
+        if (file != modelFileOf.end() && file->second->has(name)) {
+            return file->second->load(name);
+        }
+    }
     // Later libraries win, as with footprints of the same name.
     for (auto file = modelFiles.rbegin(); file != modelFiles.rend(); ++file) {
         if ((*file)->has(name)) {
@@ -321,13 +330,15 @@ void Session::refreshTeardrops() {
 void Session::resolveModels() {
     for (Footprint& footprint : board.footprints) {
         if (!footprint.model && !footprint.modelName.empty()) {
-            footprint.model = findModel(footprint.modelName);
+            footprint.model = findModel(footprint.modelName, footprint.name);
         }
     }
 }
 
 int Session::modelsFromLibrary() {
     int given = 0;
+    // One turned (or mirrored) copy of a model for all the parts that need the same.
+    std::map<std::pair<std::shared_ptr<const Mesh3>, int>, std::shared_ptr<const Mesh3>> turned;  // keeps the source alive, so its address is never reused
     for (Footprint& footprint : board.footprints) {
         const auto found = library.find(footprint.name);
         if (footprint.model || found == library.end()) {
@@ -336,7 +347,16 @@ int Session::modelsFromLibrary() {
         footprint.model = found->second.model;
         footprint.modelName = found->second.modelName;
         if (!footprint.model && !footprint.modelName.empty()) {
-            footprint.model = findModel(footprint.modelName);
+            footprint.model = findModel(footprint.modelName, footprint.name);
+        }
+        // The library's footprint may lie mirrored or turned against this one (a part on the back
+        // imported from KiCad lies mirrored): the model is put the same way.
+        footprint.modelPlacement = found->second.modelPlacement;
+        const PadFit fit = padFit(found->second, footprint);
+        if (footprint.model && fit.turn >= 0 && !fit.identity()) {
+            auto& copy = turned[{footprint.model, fit.turn + (fit.mirrored ? 1000 : 0)}];
+            if (!copy) copy = fittedMesh(*footprint.model, fit.turn, fit.mirrored);
+            footprint.model = copy;
         }
         given += footprint.model ? 1 : 0;
     }

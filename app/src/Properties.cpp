@@ -319,7 +319,7 @@ bool editSymbol(QWidget* parent, ctrlboard::mcp::Session& session, Schematic& sh
         const Footprint* pattern = found == session.library.end() ? nullptr : &found->second;
         std::shared_ptr<const Mesh3> model;
         if (pattern) {
-            model = pattern->model ? pattern->model : session.findModel(pattern->modelName);
+            model = pattern->model ? pattern->model : session.findModel(pattern->modelName, pattern->name);
         }
         preview->show(&part.symbol, pattern, model);
     };
@@ -899,7 +899,7 @@ bool editFootprint(QWidget* parent, ctrlboard::mcp::Session& session, int index)
 
     QFormLayout* previewPage = window.page(tr("Preview"));
     auto* preview = new PartPreview(&window.dialog);
-    preview->show(session.symbolFor(part), &part, part.model ? part.model : session.findModel(part.modelName));
+    preview->show(session.symbolFor(part), &part, part.model ? part.model : session.findModel(part.modelName, part.name));
     previewPage->addRow(tr("3D model"), new QLabel(part.model || !part.modelName.empty() ? (part.modelName.empty() ? tr("built in") : text(part.modelName)) : tr("none"), &window.dialog));
     previewPage->addRow(preview);
 
