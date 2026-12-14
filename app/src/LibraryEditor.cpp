@@ -893,7 +893,7 @@ bool LibraryEditor::open(const QString& name) {
         }
         m_footprint = found->second;
         if (!m_footprint.model && !m_footprint.modelName.empty()) {
-            m_footprint.model = m_session.findModel(m_footprint.modelName);
+            m_footprint.model = m_session.findModel(m_footprint.modelName, m_footprint.name);
         }
         // The model as it was before it was put on the footprint, so the numbers can be changed.
         m_modelSource = m_footprint.model ? ctrlboard::core::unplacedMesh(*m_footprint.model, m_footprint.modelPlacement) : nullptr;
@@ -963,7 +963,7 @@ void LibraryEditor::loadPart() {
 void LibraryEditor::refreshPreview() {
     if (!m_preview) return;
     const auto modelOf = [&](const Footprint& footprint) {
-        return footprint.model ? footprint.model : footprint.modelName.empty() ? nullptr : m_session.findModel(footprint.modelName);
+        return footprint.model ? footprint.model : footprint.modelName.empty() ? nullptr : m_session.findModel(footprint.modelName, footprint.name);
     };
     if (m_kind == Kind::Footprint) {
         // A footprint has no symbol of its own; the one it is used with is shown beside it, as it is placed.

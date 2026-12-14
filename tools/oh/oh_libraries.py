@@ -185,6 +185,13 @@ def model_span(content):
     return None
 
 
+def same_pads(a, b):
+    """True when two footprints have the same pads by name and place (within 0.05 mm)."""
+    pa = sorted((p[0], round(p[1], 1), round(p[2], 1)) for p in kicad_match.pads(a))
+    pb = sorted((p[0], round(p[1], 1), round(p[2], 1)) for p in kicad_match.pads(b))
+    return pa == pb
+
+
 def keep_place(content):
     """Offset (mm), turn about z and scale the footprint gives its model. A model of KiCad 4/5 placed with
     (at) in inches sits at the origin; the scale 0.3937 of an inch-based .wrl is 1 for a STEP file."""
@@ -327,6 +334,9 @@ def main():
             os.makedirs(mods)
             os.makedirs(steps)
             symbols, used, wrote = {}, set(), {}
+            # Every drawing of a footprint in the projects (several libraries, the boards): to find the one
+            # that places a STEP file the footprint chosen does not name (a .wrl in an older copy).
+            others, placed_in = {}, {}
             for board, pcb, folders in projects:
                 data = json.load(open(os.path.join(examples, board)))
                 used |= {f['name'] for f in data['footprints'] if f.get('name')}
@@ -336,6 +346,7 @@ def main():
                 for folder in folders:
                     for mod in glob.glob(os.path.join(sources, folder, '**', '*.pretty', '*.kicad_mod'), recursive=True):
                         pretty.setdefault(os.path.basename(mod)[:-len('.kicad_mod')], mod)
+                        others.setdefault(os.path.basename(mod)[:-len('.kicad_mod')], []).append(mod)
                     for step in glob.glob(os.path.join(sources, folder, '**', '*.st*p'), recursive=True):
                         if step.lower().endswith(('.step', '.stp')):
                             target = os.path.join(steps, os.path.basename(step))
@@ -349,14 +360,20 @@ def main():
                     lib_node, back = to_library(node)
                     if fp not in instances or (instances[fp][1] and not back):
                         instances[fp] = (lib_node, back)
+                    placed_in.setdefault(fp, []).append(lib_node)
                 for fp in used:
                     if not fp or fp in have_fp or fp in taken_fp or fp in wrote:
                         continue
+                    content = None
                     if fp in pretty:
                         content = open(pretty[fp], encoding='utf-8', errors='replace').read()
-                    elif fp in instances:
+                        # A project may keep several footprints of one name (a breakout board's own library):
+                        # the one the board was drawn with is the one whose pads it has.
+                        if fp in instances and not same_pads(content, instances[fp][0]):
+                            content = None
+                    if content is None and fp in instances:
                         content = instances[fp][0]
-                    else:
+                    if content is None:
                         continue
                     wrote[fp] = content
             for fp, content in wrote.items():
@@ -367,6 +384,15 @@ def main():
                 step = next((os.path.join(steps, n + e) for n in named + [fp] for e in ('.step', '.stp', '.STEP')
                              if os.path.exists(os.path.join(steps, n + e))), None)
                 place = None
+                if step and os.path.splitext(os.path.basename(step))[0] not in named:
+                    # A STEP file of the project the footprint does not name: placed as by a drawing of the
+                    # footprint that does (or at the origin): the .wrl's placement is for the .wrl.
+                    place = ((0.0, 0.0, 0.0), 0.0)
+                    texts = [open(m, encoding='utf-8', errors='replace').read() for m in others.get(fp, [])]
+                    for text in texts + placed_in.get(fp, []):
+                        if os.path.basename(step) in [os.path.basename(m) for m in model_files(text)] and same_pads(text, content):
+                            place = keep_place(text)
+                            break
                 if not step:
                     step = find_standard([c for n in named + [fp] for c in candidates(n)], index, cache)
                     if step:

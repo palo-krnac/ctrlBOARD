@@ -130,11 +130,42 @@ class Index:
                     key = (hint, count != len(mine), round(worst, 2), size, len(name))
                     if best is None or key < best[0]:
                         best = (key, name, model, deg, dx, dy)
-        if not best:
+        if not best and by_name:
             # Pads numbered another way (crystals: makers number the corners differently): by position alone.
-            return self.match(text, hints, tolerance, loose, False) if by_name else None
+            hit = self.match(text, hints, tolerance, loose, False)
+            if hit or not loose:
+                return hit
+            # A footprint known to be the part, drawn with another land pattern (pads further out or in):
+            # turned so that every pad of the same name lies on the same side of the middle.
+            return self.match_sides(mine, hints)
+        if not best:
+            return None
         _, name, (file, off, rot), deg, dx, dy = best
         # The model's own offset (KiCad: y up) turned with the footprint, then moved like its pads.
         ox, oy = turn(off[0], -off[1], deg)
         # KiCad turns a model clockwise for a positive angle: a turn of the pads counter-clockwise is subtracted.
         return name, file, rot[2] - deg, (round(ox + dx, 4), round(-(oy + dy), 4), off[2])
+
+
+    def match_sides(self, mine, hints):
+        names = {p[0]: p for p in mine if p[0] and sum(1 for q in mine if q[0] == p[0]) == 1}
+        if len(names) < 3:
+            return None
+        ca = centre(mine)
+        for count in (len(mine), len(mine) + 1):
+            for name, theirs, model in self.by_count.get(count, []):
+                if not any(name.lower().startswith(h.lower()) for h in hints):
+                    continue
+                for deg in (0, 90, 180, 270):
+                    t = {p[0]: turn(p[1], p[2], deg) for p in theirs if p[0] in names}
+                    if len(t) != len(names):
+                        continue
+                    cb = centre([(n, x, y) for n, (x, y) in t.items()])
+                    side = lambda v: 0 if abs(v) < 0.2 else (1 if v > 0 else -1)
+                    if all(side(names[n][1] - ca[0]) == side(x - cb[0]) and side(names[n][2] - ca[1]) == side(y - cb[1])
+                           for n, (x, y) in t.items()):
+                        file, off, rot = model
+                        dx, dy = ca[0] - cb[0], ca[1] - cb[1]
+                        ox, oy = turn(off[0], -off[1], deg)
+                        return name, file, rot[2] - deg, (round(ox + dx, 4), round(-(oy + dy), 4), off[2])
+        return None

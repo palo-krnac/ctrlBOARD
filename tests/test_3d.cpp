@@ -628,6 +628,33 @@ TEST_CASE("A model of a library footprint is fitted to a copy of the footprint w
                                (model->vertices[4] - model->vertices[1]) * (model->vertices[6] - model->vertices[0]);
     CHECK((cross > 0) == (crossBefore > 0));
 
+    // Pads named once on each side go by name even when other pads share a name (two pads "5" of an
+    // exposed pad): a mirrored square part is mirrored, not left as it is.
+    Footprint square;
+    for (const auto& [name, x, y] : {std::tuple{"1", -1.0, 1.0}, std::tuple{"2", -1.0, -1.0}, std::tuple{"3", 1.0, -1.0},
+                                     std::tuple{"4", 1.0, 1.0}, std::tuple{"5", 0.0, 0.3}, std::tuple{"5", 0.0, -0.3}}) {
+        Pad pad;
+        pad.name = name;
+        pad.offset = {fromMm(x), fromMm(y)};
+        square.pads.push_back(pad);
+    }
+    Footprint squareBack = square;
+    for (Pad& pad : squareBack.pads) pad.offset.x = -pad.offset.x;
+    fit = padFit(square, squareBack);
+    CHECK(fit.turn == 0);
+    CHECK(fit.mirrored);
+    // The copy without one of them (its exposed pad drawn as one pad): still found, either way round.
+    squareBack.pads.pop_back();
+    fit = padFit(square, squareBack);
+    CHECK(fit.turn == 0);
+    CHECK(fit.mirrored);
+    squareBack = square;
+    for (Pad& pad : squareBack.pads) pad.offset = {-pad.offset.y, pad.offset.x};  // a quarter turn
+    square.pads.pop_back();
+    fit = padFit(square, squareBack);
+    CHECK(fit.turn == 90);
+    CHECK_FALSE(fit.mirrored);
+
     // Pads that do not fit in any way.
     Footprint other = library;
     other.pads[2].offset = {fromMm(1), fromMm(1)};
