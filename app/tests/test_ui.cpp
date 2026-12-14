@@ -126,6 +126,26 @@ Board sample() {
 
 QPoint at(const BoardView& view, double xMm, double yMm) { return view.toScreen({fromMm(xMm), fromMm(yMm)}).toPoint(); }
 
+// The pixel nearest to a point whose own place on the board is nearest to it: a whole pixel lies up to half a
+// pixel off, which at a small zoom is more than half the 0.05 mm grid and would snap to the next line of it.
+QPoint atExactly(const BoardView& view, double xMm, double yMm) {
+    const QPoint first = at(view, xMm, yMm);
+    QPoint best = first;
+    double off = 1e18;
+    for (int dx = -1; dx <= 1; ++dx) {
+        for (int dy = -1; dy <= 1; ++dy) {
+            const QPoint pixel = first + QPoint(dx, dy);
+            const Point there = view.toBoard(pixel);
+            const double d = std::hypot(toMm(there.x) - xMm, toMm(there.y) - yMm);
+            if (d < off) {
+                off = d;
+                best = pixel;
+            }
+        }
+    }
+    return best;
+}
+
 }  // namespace
 
 class UiTest : public QObject {
@@ -3649,10 +3669,10 @@ private slots:
         QVERIFY(QTest::qWaitForWindowExposed(&window));
         BoardView& view = *window.boardView();
         view.fit();
-        QTest::mousePress(&view, Qt::LeftButton, {}, at(view, 17, 10));
-        QTest::mouseMove(&view, at(view, 17, 11));
-        QTest::mouseMove(&view, at(view, 17, 13));
-        QTest::mouseRelease(&view, Qt::LeftButton, {}, at(view, 17, 13));
+        QTest::mousePress(&view, Qt::LeftButton, {}, atExactly(view, 17, 10));
+        QTest::mouseMove(&view, atExactly(view, 17, 11));
+        QTest::mouseMove(&view, atExactly(view, 17, 13));
+        QTest::mouseRelease(&view, Qt::LeftButton, {}, atExactly(view, 17, 13));
         const Board& after = window.session().board;
         // Up by 3 mm, with a bend at each pad; still one net with nothing open.
         QCOMPARE(after.tracks.size(), std::size_t{3});
