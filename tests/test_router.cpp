@@ -1308,3 +1308,182 @@ TEST_CASE("A laid track is dragged across itself: its neighbours slide along, a 
     board.tracks[1].locked = true;
     CHECK_FALSE(route::dragTrack(board, 1, {0, fromMm(2)}).ok);
 }
+
+namespace {
+
+// A ball grid of n x n balls at this pitch, each ball its own net (names A1, B2 ...).
+Footprint ballGrid(Board& board, const std::string& reference, double x, double y, int n, double pitch, double ball) {
+    Footprint bga;
+    bga.reference = reference;
+    bga.position = {fromMm(x), fromMm(y)};
+    for (int i = 0; i < n; ++i) {
+        for (int j = 0; j < n; ++j) {
+            Pad pad;
+            pad.name = std::string(1, static_cast<char>('A' + j)) + std::to_string(i + 1);
+            pad.shape = PadShape::Circle;
+            pad.width = pad.height = fromMm(ball);
+            pad.offset = {fromMm((i - (n - 1) / 2.0) * pitch), fromMm((j - (n - 1) / 2.0) * pitch)};
+            pad.net = board.addNet(reference + "_" + pad.name);
+            bga.pads.push_back(pad);
+        }
+    }
+    return bga;
+}
+
+// Clean but for what a fan-out leaves on purpose: balls not joined yet, and fine balls whose paste opening
+// is small for a stencil (a matter of the stencil, not of the fan-out).
+void fannedClean(const Board& board) {
+    for (const drc::Violation& violation : drc::check(board).violations) {
+        if (violation.type == "unconnected" || violation.type == "paste_ratio" || violation.type == "dangling_track") continue;
+        INFO(violation.type << ": " << violation.message);
+        REQUIRE(false);
+    }
+}
+
+Board fourLayers(double width, double height) {
+    Board board;
+    board.copperLayers = 4;
+    board.setRectangularOutline(fromMm(width), fromMm(height));
+    setStackup(board, defaultStackup(4, fromMm(1.6)));
+    board.rules.clearance = fromMm(0.1);
+    board.rules.minTrackWidth = fromMm(0.1);
+    board.rules.trackWidth = fromMm(0.1);
+    board.rules.viaDiameter = fromMm(0.45);
+    board.rules.viaDrill = fromMm(0.2);
+    board.rules.microViaDiameter = fromMm(0.25);
+    board.rules.microViaDrill = fromMm(0.1);
+    return board;
+}
+
+}  // namespace
+
+TEST_CASE("A fine BGA gets micro vias in its balls, a QFN thermal vias in its pad: all inside the rules") {
+    // 0.5 mm balls of 0.3 mm (as NXP's VFBGA184): a via of 0.45 mm cannot stand between four balls.
+    Board board = fourLayers(30, 20);
+    board.footprints.push_back(ballGrid(board, "U1", 10, 10, 6, 0.5, 0.3));
+    route::FanoutResult done = route::fanout(board, 0);
+    REQUIRE(done.kind == "bga");
+    REQUIRE(done.vias == 0);
+    REQUIRE(done.skipped == 16);
+
+    // A micro via in each inner ball, from the top to the first inner layer, no track.
+    route::FanoutOptions micro;
+    micro.viaInPad = true;
+    micro.microVias = true;
+    done = route::fanout(board, 0, micro);
+    REQUIRE(done.vias == 16);
+    REQUIRE(done.tracks == 0);
+    REQUIRE(board.tracks.empty());
+    for (const Via& via : board.vias) {
+        REQUIRE(via.from == 0);
+        REQUIRE(via.to == 1);
+        REQUIRE(viaIsMicro(board, via));
+        REQUIRE(via.diameter == fromMm(0.25));
+        const Footprint& part = board.footprints[0];
+        REQUIRE(std::any_of(part.pads.begin(), part.pads.end(), [&](const Pad& pad) { return padPosition(part, pad) == via.position && pad.net == via.net; }));
+    }
+    REQUIRE(std::any_of(done.notes.begin(), done.notes.end(), [](const std::string& note) { return note.find("fill and cap") != std::string::npos; }));
+    fannedClean(board);
+
+    // A via wider than the ball is not put into it; on two layers there are no micro vias.
+    Board wide = fourLayers(30, 20);
+    wide.footprints.push_back(ballGrid(wide, "U1", 10, 10, 6, 0.5, 0.3));
+    route::FanoutOptions through;
+    through.viaInPad = true;
+    done = route::fanout(wide, 0, through);
+    REQUIRE(done.vias == 0);
+    REQUIRE(std::any_of(done.notes.begin(), done.notes.end(), [](const std::string& note) { return note.find("narrower than the via") != std::string::npos; }));
+    Board two = wide;
+    two.copperLayers = 2;
+    setStackup(two, defaultStackup(2, fromMm(1.6)));
+    done = route::fanout(two, 0, micro);
+    REQUIRE(done.vias == 0);
+    REQUIRE(done.notes.front().find("more than two layers") != std::string::npos);
+
+    // The router's own fan-out picks the micro vias here, and dog bones where vias fit (0.8 mm balls).
+    Board both = fourLayers(40, 20);
+    both.footprints.push_back(ballGrid(both, "U1", 10, 10, 6, 0.5, 0.3));
+    both.footprints.push_back(ballGrid(both, "U2", 28, 10, 6, 0.8, 0.4));
+    done = route::fanoutForRouting(both, 0);
+    REQUIRE(done.vias == 16);
+    REQUIRE(done.notes.front().find("micro via in each ball") != std::string::npos);
+    done = route::fanoutForRouting(both, 1);
+    REQUIRE(done.vias == 16);
+    REQUIRE(done.tracks == 16);
+    REQUIRE(route::isBallGrid(both, 1));
+    fannedClean(both);
+
+    // Thermal vias: a grid inside the pad under a QFN, through the board, each well inside the pad.
+    Board qfn = fourLayers(30, 20);
+    Footprint part;
+    part.reference = "U3";
+    part.position = {fromMm(15), fromMm(10)};
+    for (int side = 0; side < 4; ++side) {
+        for (int k = 0; k < 6; ++k) {
+            Pad pad;
+            pad.name = std::to_string(side * 6 + k + 1);
+            const double along = (k - 2.5) * 0.5;
+            pad.width = side % 2 == 0 ? fromMm(0.8) : fromMm(0.25);
+            pad.height = side % 2 == 0 ? fromMm(0.25) : fromMm(0.8);
+            pad.offset = side == 0 ? Point{fromMm(2.4), fromMm(along)} : side == 1 ? Point{fromMm(along), fromMm(2.4)}
+                       : side == 2 ? Point{fromMm(-2.4), fromMm(along)} : Point{fromMm(along), fromMm(-2.4)};
+            part.pads.push_back(pad);
+        }
+    }
+    Pad under;
+    under.name = "25";
+    under.width = under.height = fromMm(3.0);
+    under.net = qfn.addNet("GND");
+    part.pads.push_back(under);
+    qfn.footprints.push_back(part);
+    route::FanoutOptions heat;
+    heat.thermalVias = true;
+    heat.thermalPitch = fromMm(1.0);
+    done = route::fanout(qfn, 0, heat);
+    REQUIRE(done.thermalVias == 9);   // 3 x 3 at 1 mm in a pad of 3 mm, vias of 0.45 mm
+    REQUIRE(done.vias == 9);
+    for (const Via& via : qfn.vias) {
+        REQUIRE(via.net == under.net);
+        REQUIRE(viaIsThrough(qfn, via));
+        REQUIRE(std::abs(toMm(via.position.x) - 15) + 0.225 <= 1.5 + 1e-9);
+        REQUIRE(std::abs(toMm(via.position.y) - 10) + 0.225 <= 1.5 + 1e-9);
+    }
+    fannedClean(qfn);
+}
+
+TEST_CASE("The autorouter fans a fine BGA out by itself and routes its balls through the micro vias") {
+    Board board = fourLayers(30, 20);
+    board.footprints.push_back(ballGrid(board, "U1", 8, 10, 4, 0.5, 0.3));
+    // Each ball goes to a test point of its own on the right.
+    std::vector<int> balls;
+    for (const Pad& pad : board.footprints[0].pads) balls.push_back(pad.net);
+    for (std::size_t i = 0; i < balls.size(); ++i) {
+        board.footprints.push_back(test::testPoint("TP" + std::to_string(i + 1), 24, 3 + static_cast<double>(i) * 0.9, 0.5));
+        board.footprints.back().pads[0].net = balls[i];
+    }
+    REQUIRE(findAirwires(board).size() == 16);
+    route::Options options;
+    options.grid = fromMm(0.05);
+    const route::Result result = route::autoroute(board, options);
+    INFO((result.fanoutNotes.empty() ? std::string() : result.fanoutNotes.front()));
+    REQUIRE(result.fanoutVias == 4);   // the 2 x 2 inside the outer ring
+    REQUIRE(result.fanoutNotes.front().find("micro via in each ball") != std::string::npos);
+    for (const route::NetResult& net : result.nets) {
+        if (!net.routed) UNSCOPED_INFO(board.nets[static_cast<std::size_t>(net.net)].name << ": " << net.reason);
+    }
+    REQUIRE(result.failed == 0);
+    REQUIRE(findAirwires(board).empty());
+    fannedClean(board);
+    // The inner balls leave on the first inner layer, where their micro vias come down.
+    for (const Via& via : board.vias) {
+        if (!viaIsMicro(board, via)) continue;
+        REQUIRE(std::any_of(board.tracks.begin(), board.tracks.end(), [&](const Track& track) { return track.net == via.net && track.layer == 1; }));
+    }
+    // Without its own fan-out the router does not lay those vias.
+    Board plain = fourLayers(30, 20);
+    plain.footprints = board.footprints;
+    plain.nets = board.nets;
+    route::Options without = options;
+    without.fanout = false;
+    REQUIRE(route::autoroute(plain, without).fanoutVias == 0);
+}

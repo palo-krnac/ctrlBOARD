@@ -23,6 +23,7 @@ struct PadAt {
     int layer = 0;     // copper layer of a surface pad; the first one for a pad through all
     core::Shape shape;
     double area = 0;
+    bool through = false;   // a pad through every layer
 };
 
 Point rounded(Vec2 v) { return {static_cast<Coord>(std::llround(v.x)), static_cast<Coord>(std::llround(v.y))}; }
@@ -46,16 +47,18 @@ Coord smallestStep(const std::vector<Coord>& sorted) {
     return step;
 }
 
-}   // namespace
+// The pads of a part, the pad under the body set apart, and the rows and columns they stand in.
+struct Layout {
+    std::vector<PadAt> pads, outer, under;   // all, those around, the pad(s) under the body
+    std::vector<Coord> columns, rows;
+    double middleX = 0, middleY = 0;
+    bool grid = false;
+};
 
-FanoutResult fanout(core::Board& board, int footprint, const FanoutOptions& options) {
-    FanoutResult result;
-    if (footprint < 0 || footprint >= static_cast<int>(board.footprints.size())) {
-        result.notes.push_back("there is no such part");
-        return result;
-    }
+const Coord kTolerance = core::fromMm(0.01);
+
+bool lay(const core::Board& board, int footprint, Layout& out, std::vector<std::string>& notes) {
     const core::Footprint& part = board.footprints[static_cast<std::size_t>(footprint)];
-    std::vector<PadAt> pads;
     for (const core::CopperItem& item : core::collectCopper(board)) {
         if (item.kind != core::CopperItem::Kind::Pad || item.index != footprint) continue;
         const core::Pad& pad = part.pads[static_cast<std::size_t>(item.padIndex)];
@@ -66,40 +69,88 @@ FanoutResult fanout(core::Board& board, int footprint, const FanoutOptions& opti
         p.local = pad.offset;
         p.at = core::padPosition(part, pad);
         p.layer = item.layer >= 0 ? item.layer : 0;
+        p.through = item.layer < 0;
         p.shape = item.shape;
         const Vec2 low = item.shape.min(), high = item.shape.max();
         p.area = (high.x - low.x) * (high.y - low.y);
         // A pad through every layer is listed once.
-        if (std::none_of(pads.begin(), pads.end(), [&](const PadAt& known) { return known.index == p.index; })) pads.push_back(p);
+        if (std::none_of(out.pads.begin(), out.pads.end(), [&](const PadAt& known) { return known.index == p.index; })) out.pads.push_back(p);
     }
-    if (pads.size() < 4) {
-        result.notes.push_back("the part has too few pads to fan out");
-        return result;
+    if (out.pads.size() < 4) {
+        notes.push_back("the part has too few pads to fan out");
+        return false;
     }
     // The pad under the body: much larger than the others, near the middle.
     std::vector<double> areas;
-    for (const PadAt& p : pads) areas.push_back(p.area);
+    for (const PadAt& p : out.pads) areas.push_back(p.area);
     std::nth_element(areas.begin(), areas.begin() + static_cast<long>(areas.size() / 2), areas.end());
     const double typical = areas[areas.size() / 2];
-    std::vector<PadAt> outer;
-    for (const PadAt& p : pads) {
-        if (p.area > 4 * typical && pads.size() > 4) continue;
-        outer.push_back(p);
+    for (const PadAt& p : out.pads) {
+        (p.area > 4 * typical && out.pads.size() > 4 ? out.under : out.outer).push_back(p);
     }
-    if (outer.size() < pads.size()) result.notes.push_back("the pad under the body was left alone");
-
-    // Where the part is: its middle, from the pads.
     std::vector<Coord> xs, ys;
-    for (const PadAt& p : outer) xs.push_back(p.local.x), ys.push_back(p.local.y);
-    const Coord tolerance = core::fromMm(0.01);
-    const std::vector<Coord> columns = distinct(xs, tolerance), rows = distinct(ys, tolerance);
-    const double middleX = (static_cast<double>(columns.front()) + static_cast<double>(columns.back())) / 2;
-    const double middleY = (static_cast<double>(rows.front()) + static_cast<double>(rows.back())) / 2;
-    const bool grid = columns.size() >= 3 && rows.size() >= 3 && outer.size() * 2 >= columns.size() * rows.size();
+    for (const PadAt& p : out.outer) xs.push_back(p.local.x), ys.push_back(p.local.y);
+    out.columns = distinct(xs, kTolerance);
+    out.rows = distinct(ys, kTolerance);
+    out.middleX = (static_cast<double>(out.columns.front()) + static_cast<double>(out.columns.back())) / 2;
+    out.middleY = (static_cast<double>(out.rows.front()) + static_cast<double>(out.rows.back())) / 2;
+    out.grid = out.columns.size() >= 3 && out.rows.size() >= 3 && out.outer.size() * 2 >= out.columns.size() * out.rows.size();
+    return true;
+}
+
+// Whether a circle of this radius around the point lies inside the shape.
+bool holds(const core::Shape& shape, Vec2 centre, double radius) {
+    if (shape.kind == core::Shape::Kind::Rect) {
+        const Vec2 low = shape.min(), high = shape.max();
+        return centre.x - radius >= low.x && centre.x + radius <= high.x && centre.y - radius >= low.y && centre.y + radius <= high.y;
+    }
+    if (shape.kind == core::Shape::Kind::Polygon) {
+        if (shape.points.size() < 3) return false;
+        bool inside = false;
+        for (std::size_t i = 0, j = shape.points.size() - 1; i < shape.points.size(); j = i++) {
+            const Vec2 a = shape.points[i], b = shape.points[j];
+            if ((a.y > centre.y) != (b.y > centre.y) && centre.x < (b.x - a.x) * (centre.y - a.y) / (b.y - a.y) + a.x) inside = !inside;
+            if (core::pointSegmentDistance(centre, a, b) < radius) return false;
+        }
+        return inside;
+    }
+    return core::pointSegmentDistance(centre, shape.a, shape.b) + radius <= shape.r;
+}
+
+}   // namespace
+
+bool isBallGrid(const core::Board& board, int footprint) {
+    if (footprint < 0 || footprint >= static_cast<int>(board.footprints.size())) return false;
+    Layout layout;
+    std::vector<std::string> notes;
+    return lay(board, footprint, layout, notes) && layout.grid;
+}
+
+FanoutResult fanout(core::Board& board, int footprint, const FanoutOptions& options) {
+    FanoutResult result;
+    if (footprint < 0 || footprint >= static_cast<int>(board.footprints.size())) {
+        result.notes.push_back("there is no such part");
+        return result;
+    }
+    const core::Footprint& part = board.footprints[static_cast<std::size_t>(footprint)];
+    Layout layout;
+    if (!lay(board, footprint, layout, result.notes)) return result;
+    const std::vector<PadAt>& outer = layout.outer;
+    if (!layout.under.empty() && !options.thermalVias) result.notes.push_back("the pad under the body was left alone");
+    const std::vector<Coord>& columns = layout.columns;
+    const std::vector<Coord>& rows = layout.rows;
+    const double middleX = layout.middleX, middleY = layout.middleY;
+    const bool grid = layout.grid;
+    const Coord tolerance = kTolerance;
     result.kind = grid ? "bga" : "row";
 
-    const Coord viaDiameter = options.viaDiameter > 0 ? options.viaDiameter : board.rules.viaDiameter;
-    const Coord viaDrill = options.viaDrill > 0 ? options.viaDrill : board.rules.viaDrill;
+    const bool microReady = board.copperLayers > 2 && board.rules.microViaDiameter > 0 && board.rules.microViaDrill > 0;
+    if (options.microVias && !microReady) {
+        result.notes.push_back("micro vias need a board of more than two layers whose rules give their size (Board Setup)");
+        return result;
+    }
+    const Coord viaDiameter = options.viaDiameter > 0 ? options.viaDiameter : options.microVias ? board.rules.microViaDiameter : board.rules.viaDiameter;
+    const Coord viaDrill = options.viaDrill > 0 ? options.viaDrill : options.microVias ? board.rules.microViaDrill : board.rules.viaDrill;
     core::Board work = board;
     // A direction of the footprint's own coordinates on the board.
     const auto onBoard = [&](Vec2 local) {
@@ -117,20 +168,47 @@ FanoutResult fanout(core::Board& board, int footprint, const FanoutOptions& opti
         }
         return false;
     };
-    // A track from the pad and a via at its end, when both keep the rules against everything laid so far.
+    // A via of the options for a pad: through the board, or a micro via from the pad's layer to the next.
+    const auto viaFor = [&](const PadAt& p, Point at, bool micro) {
+        core::Via v;
+        v.net = p.net;
+        v.position = at;
+        v.diameter = viaDiameter;
+        v.drill = viaDrill;
+        if (micro) core::setViaLayers(work, v, p.layer, p.layer == 0 ? 1 : p.layer - 1);
+        return v;
+    };
+    // Whether a via keeps the rules on every layer it reaches.
+    const auto viaClear = [&](const core::Board& trial, const core::Via& v) {
+        for (int layer = core::viaFirstLayer(trial, v); layer <= core::viaLastLayer(trial, v); ++layer) {
+            if (!trackIsClear(trial, v.net, layer, v.position, v.position, v.diameter)) return false;
+        }
+        return true;
+    };
+    int tooLarge = 0;
+    // A track from the pad and a via at its end (or the via in the pad), when both keep the rules against
+    // everything laid so far.
     const auto tryLay = [&](const PadAt& p, Point via) {
+        const bool micro = options.microVias && !p.through;
+        if (options.viaInPad) {
+            // In the pad: as wide as the pad at most, so it does not reach past it.
+            const Vec2 low = p.shape.min(), high = p.shape.max();
+            if (static_cast<double>(viaDiameter) > std::min(high.x - low.x, high.y - low.y) + 1) {
+                ++tooLarge;
+                return false;
+            }
+            core::Board trial = work;
+            trial.vias.push_back(viaFor(p, p.at, micro));
+            if (!viaClear(trial, trial.vias.back())) return false;
+            work = std::move(trial);
+            return true;
+        }
         Coord width = work.trackWidthOn(p.net, p.layer);
         for (int attempt = 0; attempt < 2; ++attempt) {
             core::Board trial = work;
-            core::Via v;
-            v.net = p.net;
-            v.position = via;
-            v.diameter = viaDiameter;
-            v.drill = viaDrill;
-            trial.vias.push_back(v);
+            trial.vias.push_back(viaFor(p, via, micro));
             trial.tracks.push_back({p.net, p.layer, p.at, via, width});
-            bool clear = trackIsClear(trial, p.net, p.layer, p.at, via, width);
-            for (int layer = 0; clear && layer < trial.copperLayers; ++layer) clear = trackIsClear(trial, p.net, layer, via, via, viaDiameter);
+            const bool clear = trackIsClear(trial, p.net, p.layer, p.at, via, width) && viaClear(trial, trial.vias.back());
             if (clear) {
                 work = std::move(trial);
                 return true;
@@ -140,6 +218,10 @@ FanoutResult fanout(core::Board& board, int footprint, const FanoutOptions& opti
             width = board.rules.minTrackWidth;
         }
         return false;
+    };
+    const auto laid = [&] {
+        ++result.vias;
+        if (!options.viaInPad) ++result.tracks;
     };
 
     if (grid) {
@@ -160,13 +242,13 @@ FanoutResult fanout(core::Board& board, int footprint, const FanoutOptions& opti
                 rounded({static_cast<double>(p.local.x) + sx * static_cast<double>(stepX) / 2, static_cast<double>(p.local.y) + sy * static_cast<double>(stepY) / 2});
             const Point via = core::footprintPoint(part, local);
             if (tryLay(p, via)) {
-                ++result.vias;
-                ++result.tracks;
+                laid();
             } else {
                 ++result.skipped;
             }
         }
-        if (result.skipped > 0) result.notes.push_back("some balls got no via: a via of the rules does not fit between four balls, or they were joined already");
+        if (result.skipped > 0) result.notes.push_back(options.viaInPad ? "some balls got no via: it is wider than the ball, comes too close to another net, or they were joined already"
+                                                                         : "some balls got no via: a via of the rules does not fit between four balls, or they were joined already");
     } else {
         // Each pad on the side it is nearest to, out from that side; along a side every other via further out.
         std::map<int, std::vector<const PadAt*>> sides;   // 0 right, 1 top, 2 left, 3 bottom (own coordinates)
@@ -194,27 +276,86 @@ FanoutResult fanout(core::Board& board, int footprint, const FanoutOptions& opti
                 const double near = reach + static_cast<double>(board.rules.clearance + viaDiameter / 2);
                 const double far = near + static_cast<double>(viaDiameter + board.rules.clearance);
                 const double first = i % 2 == 0 ? near : far, second = i % 2 == 0 ? far : near;
-                bool laid = false;
+                bool done = false;
                 for (const double out : {first, second}) {
                     if (tryLay(p, rounded({p.at.x + n.x * out, p.at.y + n.y * out}))) {
-                        laid = true;
+                        done = true;
                         break;
                     }
+                    if (options.viaInPad) break;   // the pad has one middle
                 }
-                if (laid) {
-                    ++result.vias;
-                    ++result.tracks;
+                if (done) {
+                    laid();
                 } else {
                     ++result.skipped;
                 }
             }
         }
-        if (result.skipped > 0) result.notes.push_back("some pads got no via: no room beyond the pad, or they were joined already");
+        if (result.skipped > 0) result.notes.push_back(options.viaInPad ? "some pads got no via: it is wider than the pad, comes too close to another net, or they were joined already"
+                                                                         : "some pads got no via: no room beyond the pad, or they were joined already");
+    }
+    if (tooLarge > 0) result.notes.push_back("some pads are narrower than the via: no via was put into them");
+
+    // Vias through the pad under the body, in a grid inside it, to take its heat down.
+    if (options.thermalVias) {
+        const Coord thermalDiameter = options.viaDiameter > 0 ? options.viaDiameter : board.rules.viaDiameter;
+        const Coord thermalDrill = options.viaDrill > 0 ? options.viaDrill : board.rules.viaDrill;
+        const double pitch = static_cast<double>(std::max(options.thermalPitch, thermalDrill + board.rules.holeToHole));
+        for (const PadAt& p : layout.under) {
+            if (p.net <= 0) continue;
+            const Vec2 low = p.shape.min(), high = p.shape.max();
+            const double r = static_cast<double>(thermalDiameter) / 2;
+            const int nx = static_cast<int>(std::floor((high.x - low.x - 2 * r) / pitch)) + 1;
+            const int ny = static_cast<int>(std::floor((high.y - low.y - 2 * r) / pitch)) + 1;
+            const Vec2 centre{(low.x + high.x) / 2, (low.y + high.y) / 2};
+            for (int i = 0; i < nx; ++i) {
+                for (int j = 0; j < ny; ++j) {
+                    const Vec2 at{centre.x + (i - (nx - 1) / 2.0) * pitch, centre.y + (j - (ny - 1) / 2.0) * pitch};
+                    if (!holds(p.shape, at, r)) continue;
+                    core::Board trial = work;
+                    core::Via v;
+                    v.net = p.net;
+                    v.position = rounded(at);
+                    v.diameter = thermalDiameter;
+                    v.drill = thermalDrill;
+                    trial.vias.push_back(v);
+                    if (!viaClear(trial, v)) continue;
+                    work = std::move(trial);
+                    ++result.thermalVias;
+                    ++result.vias;
+                }
+            }
+        }
+        if (layout.under.empty()) result.notes.push_back("the part has no pad under the body for thermal vias");
     }
     if (result.vias > 0) {
+        if (options.viaInPad) result.notes.push_back("vias in pads: the board maker must fill and cap them (IPC-4761 type VII)");
+        if (options.microVias) result.notes.push_back("micro vias from the layer of the pads to the next one");
         board = std::move(work);
         if (!board.zones.empty()) core::fillZones(board);
     }
+    return result;
+}
+
+FanoutResult fanoutForRouting(core::Board& board, int footprint) {
+    core::Board dogBones = board;
+    FanoutResult result = fanout(dogBones, footprint);
+    if (result.kind != "bga") return result;
+    const bool microReady = board.copperLayers > 2 && board.rules.microViaDiameter > 0 && board.rules.microViaDrill > 0;
+    if (result.skipped > 0 && microReady) {
+        // The vias of the rules do not fit between the balls: a micro via in each ball, if that gets more out.
+        FanoutOptions inPad;
+        inPad.viaInPad = true;
+        inPad.microVias = true;
+        core::Board micro = board;
+        FanoutResult inPads = fanout(micro, footprint, inPad);
+        if (inPads.vias > result.vias) {
+            inPads.notes.insert(inPads.notes.begin(), "the vias of the rules do not fit between the balls: a micro via in each ball");
+            board = std::move(micro);
+            return inPads;
+        }
+    }
+    board = std::move(dogBones);
     return result;
 }
 
