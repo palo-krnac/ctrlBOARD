@@ -5657,6 +5657,31 @@ private slots:
         QVERIFY(!window.windowTitle().contains('*'));
     }
 
+
+    void theLibrariesAreReadBesideTheWindow() {
+        QTemporaryDir folder;
+        std::vector<ctrlboard::core::Footprint> footprints;
+        for (int i = 0; i < 6; ++i) {
+            ctrlboard::core::Footprint part = ctrlboard::core::basicFootprints().at("R_0603");
+            part.name = "Beside_" + std::to_string(i);
+            footprints.push_back(part);
+            ctrlboard::io::writeTextFile(folder.filePath(QStringLiteral("lib%1.ctrllib").arg(i)).toStdString(),
+                                         ctrlboard::io::writeLibrary(footprints, {}, false));
+        }
+        qputenv("CTRLBOARD_LIBRARIES", folder.path().toUtf8());
+        {
+            MainWindow window;
+            QSignalSpy ready(&window, &MainWindow::librariesReady);
+            window.show();
+            QVERIFY(QTest::qWaitForWindowExposed(&window));
+            // The window is up and answers while the files are read; then the parts are all there.
+            QVERIFY(ready.count() == 1 || ready.wait(10000));
+            QCOMPARE(window.session().library.count("Beside_5"), std::size_t(1));
+            QCOMPARE(window.session().footprintLibrary.at("Beside_0"), std::string("lib5"));   // the last file wins
+        }
+        qputenv("CTRLBOARD_LIBRARIES", "none");
+    }
+
 };
 
 int main(int argc, char* argv[]) {
