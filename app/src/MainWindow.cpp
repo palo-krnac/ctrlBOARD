@@ -435,9 +435,17 @@ void MainWindow::librariesRead(std::vector<std::vector<mcp::Session::LibraryFile
     m_session.resetLibraries();
     for (std::vector<mcp::Session::LibraryFile>& folder : read) m_session.addLibraries(std::move(folder));
     m_session.loadOwnLibrary(LibraryEditor::ownLibraryPath().toStdString());  // last: the user's parts win over bundled ones
+    const auto withModels = [this] {
+        return std::count_if(m_session.board.footprints.begin(), m_session.board.footprints.end(), [](const core::Footprint& f) { return f.model != nullptr; });
+    };
+    const auto before = withModels();
     m_session.resolveModels();
     m_library->refreshList();
-    sessionChanged();   // parts of the board opened meanwhile get their 3D models
+    // Parts of a board opened meanwhile that got their 3D models now: drawn again.
+    if (withModels() != before) {
+        m_view->boardChanged();
+        if (m_view3dWindow && m_view3dWindow->isVisible()) m_view3dWindow->boardChanged();
+    }
     statusBar()->showMessage(tr("Libraries: %1 footprints, %2 symbols.").arg(m_session.library.size()).arg(m_session.symbols.size()) +
                                  (missing.isEmpty() || qEnvironmentVariableIsSet("CTRLBOARD_USER_LIBRARY") ? QString()
                                       : QStringLiteral(" ") + tr("Not found: %1").arg(missing.join(QStringLiteral(", ")))),
