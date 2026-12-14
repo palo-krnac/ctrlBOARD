@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<!-- Paths and texts of the program are UTF-8. Windows gives the narrow (char) functions of the system and
+     of the C runtime its own code page; this makes it UTF-8 (Windows 10 1903 and later), so that a file in
+     C:\Users\Pavol Krnáč\Dokumenty opens and saves like any other. -->
+<assembly manifestVersion="1.0" xmlns="urn:schemas-microsoft-com:asm.v1">
+  <application xmlns="urn:schemas-microsoft-com:asm.v3">
+    <windowsSettings>
+      <activeCodePage xmlns="http://schemas.microsoft.com/SMI/2019/WindowsSettings">UTF-8</activeCodePage>
+    </windowsSettings>
+  </application>
+</assembly>

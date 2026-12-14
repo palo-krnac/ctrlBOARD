@@ -43,6 +43,8 @@ struct Settings {
     static QString libraryFolderPath(const QString& folder);
     // A folder as it is kept in the list: relative when it lies where the program is installed.
     static QString libraryFolderEntry(const QString& path);
+    // Minutes between copies of unsaved work, offered after a crash at the next start (see Recovery); 0: none.
+    int autosaveMinutes = 2;
     int mcpPort = 8765;                         // where the MCP server listens on this computer
     bool mcpEnabled = true;
 

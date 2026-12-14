@@ -36,6 +36,7 @@ add_library(ctrlboard_ui STATIC
   src/Icons.cpp
   src/Settings.h
   src/Settings.cpp
+  src/Recovery.cpp
   src/Appearance.h
   src/Appearance.cpp
   src/Translator.h
@@ -73,6 +74,7 @@ qt_add_executable(ctrlboard
   ${CTRLBOARD_FONTS_QRC}
 )
 target_link_libraries(ctrlboard PRIVATE ctrlboard_ui)
+ctrlboard_utf8_paths(ctrlboard)
 
 # The libraries that come with the program sit in a folder beside it.
 add_custom_command(TARGET ctrlboard POST_BUILD
@@ -95,6 +97,7 @@ if(CTRLBOARD_BUILD_TESTS)
       ${CTRLBOARD_FONTS_QRC}
     )
     target_link_libraries(ctrlboard_ui_tests PRIVATE ctrlboard_ui Qt6::Test)
+    ctrlboard_utf8_paths(ctrlboard_ui_tests)
     add_test(NAME ctrlboard_ui_tests COMMAND ctrlboard_ui_tests)
     # No screen is needed: Qt draws into memory.
     # The tests work with the built-in library only: the big ones take seconds to read.

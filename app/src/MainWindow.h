@@ -1,5 +1,6 @@
 #pragma once
 
+#include <memory>
 #include <utility>
 #include <vector>
 #include <QMainWindow>
@@ -7,6 +8,7 @@
 
 #include "ctrlboard/drc/Drc.h"
 #include "ctrlboard/mcp/Session.h"
+#include "Recovery.h"
 
 class QPrinter;
 class QToolBar;
@@ -24,6 +26,7 @@ class QLineEdit;
 class QListWidget;
 class QPushButton;
 class QTableWidget;
+class QTimer;
 class QTreeWidget;
 
 class MainWindow : public QMainWindow {
@@ -51,6 +54,16 @@ public:
     // Returns the number of pages printed.
     int printSchematic(QPrinter& printer) const;
     MainWindow();
+    ~MainWindow() override;
+
+    // Keeps a copy of the board for recovery when it has changes not saved and not copied yet; true when
+    // it wrote one. The timer of the settings calls it (Settings::autosaveMinutes).
+    bool keepCopy();
+    Recovery& recovery() { return *m_recovery; }
+    // Copies left behind by a crash: offered in a window to recover, delete or leave for later.
+    void offerRecovery();
+    // Opens a copy left behind as the board of this window, unsaved, under the file it is a copy of.
+    bool recoverCopy(const Recovery::Entry& entry);
 
     bool openFile(const QString& path);
     void showSchematic();
@@ -160,6 +173,11 @@ private:
     McpHttpServer* m_mcp = nullptr;
     QString m_path;
     std::string m_saved;   // the board as it was last saved, to tell whether it changed
+    std::unique_ptr<Recovery> m_recovery;   // the copy of unsaved work of this window
+    std::string m_copied;                   // the board as it was last copied for recovery
+    QTimer* m_autosave = nullptr;
+    // The board is as in its file (saved, opened, new): no copy for recovery is needed.
+    void boardInFile();
     bool m_refreshing = false;
 
     QAction* m_undo = nullptr;
