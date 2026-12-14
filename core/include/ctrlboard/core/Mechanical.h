@@ -18,6 +18,11 @@ struct Mesh3 {
     float min[3] = {0, 0, 0};            // the room the model takes
     float max[3] = {0, 0, 0};
     std::string source;                  // name of the file it was read from
+    // The direction the surface faces at each corner (nine numbers per triangle, unit length): along a
+    // curved surface the corners shared by triangles that meet at a small angle (under 40°) face the same
+    // way, so a cylinder is lit as round, not as a row of flat strips; at sharp edges each face keeps its own.
+    // Filled by finishMesh(); empty means flat triangles.
+    std::vector<float> normals;
 
     std::size_t triangles() const { return vertices.size() / 9; }
 };
