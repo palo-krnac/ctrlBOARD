@@ -1707,3 +1707,34 @@ TEST_CASE("An agent puts thermal vias into the pad under a QFN and lets the rout
     const json routed = call(server, "autoroute", {{"fanout", true}});
     REQUIRE(!routed.contains("fanout_notes"));
 }
+
+TEST_CASE("An agent keeps supplier offers with the board and prices it for a batch, quantity discounts included") {
+    ctrlboard::mcp::Session session;
+    Server server(session);
+    call(server, "board_new", {{"width", 30}, {"height", 20}});
+    for (int i = 1; i <= 4; ++i) {
+        call(server, "footprint_place", {{"footprint", "R_0603"}, {"reference", "R" + std::to_string(i)}, {"x", 5 + i * 3}, {"y", 10}});
+        session.board.footprints.back().value = "10k";
+        session.board.footprints.back().fields["mpn"] = "RC0603FR-0710KL";
+    }
+    const json kept = call(server, "offers_set", {{"offers", json::array({{{"mpn", "RC0603FR-0710KL"}, {"supplier", "Mouser"}, {"sku", "603-RC0603FR-0710KL"},
+                                                                          {"stock", 50000}, {"breaks", json::array({json::array({1, 0.09}), json::array({100, 0.008})})}}})}});
+    REQUIRE(kept["offers_kept"].get<int>() == 1);
+    call(server, "offers_set", {{"csv", "Supplier,SKU,MPN,Currency,Qty 1,Price 1,Qty 2,Price 2\nTME,RC0603-10K,RC0603FR-0710KL,EUR,1,0.05,1000,0.004\n"}});
+    REQUIRE(session.board.offers.size() == 2);
+    // 20 boards: 80 pieces. Mouser: 80 x 0.09 = 7.20, or 100 x 0.008 = 0.80. TME: 80 x 0.05 = 4.00, or 1000 x 0.004 = 4.00.
+    const json cost = call(server, "bom_cost", {{"boards", 20}});
+    REQUIRE(cost["lines"].size() == 1);
+    CHECK(cost["lines"][0]["supplier"] == "Mouser");
+    CHECK(cost["lines"][0]["bought"] == 100);
+    CHECK(cost["lines"][0]["more_for_less"] == true);
+    CHECK(cost["total"].get<double>() == Catch::Approx(0.80));
+    CHECK(cost["per_board"].get<double>() == Catch::Approx(0.04));
+    // Kept in the file, offered back as a table.
+    REQUIRE(ctrlboard::io::readBoard(ctrlboard::io::writeBoard(session.board)).offers.size() == 2);
+    CHECK(call(server, "offers_list", {{"format", "csv"}})["csv"].get<std::string>().find("TME,RC0603-10K,RC0603FR-0710KL") != std::string::npos);
+    // A break that is not a pair is refused.
+    const json bad = rpc(server, "tools/call", {{"name", "offers_set"}, {"arguments", {{"offers", json::array({{{"mpn", "X"}, {"breaks", json::array({5})}}})}}}});
+    CHECK(bad["error"]["code"] == -32602);
+    CHECK(bad["error"]["message"].get<std::string>().find("[quantity, unit price]") != std::string::npos);
+}

@@ -4,6 +4,22 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ## Nevydané
 
+### Cena súčiastok s množstevnými zľavami (V-02)
+
+- **Súbor → Export → Cena súčiastok:** koľko stoja súčiastky dosky pre zvolený počet dosiek. Každý riadok
+  kusovníka sa kúpi u dodávateľa, kde stojí spolu najmenej: **množstevné zľavy** (cena podľa počtu kusov), najmenší
+  počet a krok predaja (kotúč po 4 000) a ak sú viac kusov na ďalšom stupni spolu lacnejšie (90 × 0,10 = 9,00, ale
+  100 × 0,08 = 8,00), kúpi sa viac – v tabuľke s poznámkou. Dodávateľ, ktorý má dosť na sklade, má prednosť; inak
+  riadok ukáže, že je málo na sklade. Rezerva pre osadzovanie (percentá a najmenej kusov na riadok), mena výpočtu
+  a kurzy iných mien. Spolu za všetky dosky aj za jednu, riadky bez ceny s dôvodom. Tabuľka sa uloží ako .xlsx/.csv.
+- **Ponuky sa držia s doskou** (v súbore dosky, s dátumom), takže výpočet sa dá zopakovať a poslať ďalej. Prídu
+  z tabuľky akéhokoľvek dodávateľa (Importovať ponuky; aj s bodkočiarkami a desatinnou čiarkou, ako ju uloží
+  tabuľkový program; Exportovať ponuky dá šablónu so všetkými číslami súčiastok) alebo **z Mouseru** cez jeho
+  vyhľadávacie API s kľúčom vášho účtu (desať čísiel na jednu otázku; ceny čítané aj v tvare „0,09 €“).
+- Riadok sa páruje s ponukou podľa čísla výrobcu (pole `mpn`), inak podľa čísla dodávateľa (`supplier_pn`).
+- MCP: `offers_set` (objekty alebo tabuľka), `offers_list`, `bom_cost` (počet dosiek, rezerva, mena, kurzy, súbor).
+- Spojenie s Mouserom je overené len na zapísanej odpovedi jeho API – naozajstné volanie potrebuje kľúč.
+
 ### BGA: prekovy v plôškach, mikroprekovy, tepelné prekovy, vyvedenie v autorouteri (R-09)
 
 - **Vyviesť vybranú súčiastku** má okno volieb: vonkajšie rady BGA nechané na svojej vrstve, **prekov v plôške** bez

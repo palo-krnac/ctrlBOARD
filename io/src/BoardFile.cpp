@@ -1047,6 +1047,21 @@ std::string writeBoard(const Board& board) {
     if (!board.placementRotations.empty()) {
         j["placement_rotations"] = board.placementRotations;
     }
+    if (!board.offers.empty()) {
+        j["offers"] = json::array();
+        for (const Offer& offer : board.offers) {
+            json entry = {{"mpn", offer.mpn}, {"supplier", offer.supplier}, {"currency", offer.currency}};
+            if (!offer.sku.empty()) entry["sku"] = offer.sku;
+            if (!offer.url.empty()) entry["url"] = offer.url;
+            if (!offer.fetched.empty()) entry["fetched"] = offer.fetched;
+            if (offer.stock >= 0) entry["stock"] = offer.stock;
+            if (offer.minimum != 1) entry["minimum"] = offer.minimum;
+            if (offer.multiple != 1) entry["multiple"] = offer.multiple;
+            entry["breaks"] = json::array();
+            for (const PriceBreak& price : offer.breaks) entry["breaks"].push_back({price.quantity, price.unitPrice});
+            j["offers"].push_back(entry);
+        }
+    }
     if (!board.variants.empty()) {
         for (const Board::Variant& variant : board.variants) {
             j["variants"].push_back({{"name", variant.name}, {"not_placed", variant.notPlaced}, {"values", variant.values}});
@@ -1310,6 +1325,22 @@ Board readBoard(const std::string& text) {
         board.teardrops = j.value("teardrops", false);
         board.shownVariant = j.value("shown_variant", std::string());
         if (j.contains("placement_rotations")) board.placementRotations = j["placement_rotations"].get<std::map<std::string, double>>();
+        for (const json& entry : j.value("offers", json::array())) {
+            Offer offer;
+            offer.mpn = entry.value("mpn", "");
+            offer.supplier = entry.value("supplier", "");
+            offer.sku = entry.value("sku", "");
+            offer.currency = entry.value("currency", "EUR");
+            offer.url = entry.value("url", "");
+            offer.fetched = entry.value("fetched", "");
+            offer.stock = entry.value("stock", -1);
+            offer.minimum = std::max(1, entry.value("minimum", 1));
+            offer.multiple = std::max(1, entry.value("multiple", 1));
+            for (const json& price : entry.value("breaks", json::array())) {
+                if (price.is_array() && price.size() == 2) offer.breaks.push_back({price[0].get<int>(), price[1].get<double>()});
+            }
+            if (!offer.mpn.empty() || !offer.sku.empty()) board.offers.push_back(offer);
+        }
         for (const json& entry : j.value("variants", json::array())) {
             Board::Variant variant;
             variant.name = entry.value("name", "");

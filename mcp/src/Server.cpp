@@ -2734,6 +2734,126 @@ struct Server::Impl {
                 return deliver(args, "csv", table);
             }});
 
+        add("offers_set", {"Keep with the board what suppliers ask for its parts: prices by quantity (quantity discounts), stock, "
+                           "the fewest pieces sold and the step. Give 'offers' (objects) or 'csv' (Supplier, SKU, MPN, Currency, Stock, "
+                           "Minimum, Multiple, URL, Fetched, then Qty/Price pairs). An offer replaces one of the same supplier and "
+                           "number; 'replace' drops all kept offers first. bom_cost then prices the board.",
+            {{"offers", {{"type", "array"}, {"description", "Objects: mpn (or sku), supplier, sku, currency (default EUR), stock, minimum, "
+                                                            "multiple, url, fetched (date), breaks: [[quantity, unit price], ...]"},
+                         {"items", {{"type", "object"}}}}},
+             {"csv", str("The offers as a table instead")},
+             {"replace", boolean("Drop the offers kept so far. Default false.")}},
+            {}, true, [this](const json& args) {
+                std::vector<core::Offer> given;
+                std::vector<int> skipped;
+                if (args.contains("csv")) given = io::offersFromCsv(text(args, "csv"), &skipped);
+                for (const json& entry : args.value("offers", json::array())) {
+                    core::Offer offer;
+                    offer.mpn = entry.value("mpn", "");
+                    offer.supplier = entry.value("supplier", "");
+                    offer.sku = entry.value("sku", "");
+                    offer.currency = entry.value("currency", "EUR");
+                    offer.url = entry.value("url", "");
+                    offer.fetched = entry.value("fetched", "");
+                    offer.stock = entry.value("stock", -1);
+                    offer.minimum = std::max(1, entry.value("minimum", 1));
+                    offer.multiple = std::max(1, entry.value("multiple", 1));
+                    for (const json& price : entry.value("breaks", json::array())) {
+                        if (!price.is_array() || price.size() != 2 || !price[0].is_number() || !price[1].is_number()) {
+                            throw ParamError("each break is [quantity, unit price]");
+                        }
+                        offer.breaks.push_back({price[0].get<int>(), price[1].get<double>()});
+                    }
+                    std::sort(offer.breaks.begin(), offer.breaks.end(), [](const core::PriceBreak& a, const core::PriceBreak& b) { return a.quantity < b.quantity; });
+                    if ((offer.mpn.empty() && offer.sku.empty()) || offer.breaks.empty()) throw ParamError("an offer needs mpn or sku and at least one break");
+                    given.push_back(offer);
+                }
+                if (given.empty() && !args.value("replace", false)) throw ParamError("give 'offers' or 'csv' with at least one offer");
+                std::vector<core::Offer>& kept = board.offers;
+                if (args.value("replace", false)) kept.clear();
+                for (const core::Offer& offer : given) {
+                    const auto same = std::find_if(kept.begin(), kept.end(), [&](const core::Offer& old) {
+                        return old.supplier == offer.supplier && old.mpn == offer.mpn && old.sku == offer.sku;
+                    });
+                    if (same != kept.end()) {
+                        *same = offer;
+                    } else {
+                        kept.push_back(offer);
+                    }
+                }
+                json out = {{"offers_kept", kept.size()}, {"offers_given", given.size()}};
+                if (!skipped.empty()) out["rows_skipped"] = skipped;
+                return out;
+            }});
+
+        add("offers_list", {"The offers kept with the board (see offers_set), as objects or as CSV.",
+            {{"format", {{"type", "string"}, {"enum", {"json", "csv"}}, {"description", "Default json."}}}}, {}, false,
+            [this](const json& args) {
+                const std::vector<core::Offer>& kept = board.offers;
+                if (text(args, "format", "json") == "csv") return json{{"csv", io::offersCsv(kept)}};
+                json list = json::array();
+                for (const core::Offer& offer : kept) {
+                    json breaks = json::array();
+                    for (const core::PriceBreak& price : offer.breaks) breaks.push_back({price.quantity, price.unitPrice});
+                    list.push_back({{"mpn", offer.mpn}, {"supplier", offer.supplier}, {"sku", offer.sku}, {"currency", offer.currency},
+                                    {"stock", offer.stock}, {"minimum", offer.minimum}, {"multiple", offer.multiple}, {"url", offer.url},
+                                    {"fetched", offer.fetched}, {"breaks", breaks}});
+                }
+                return json{{"offers", list}};
+            }});
+
+        add("bom_cost", {"What the parts cost for so many boards, from the offers kept with the board (offers_set): each line of the "
+                         "bill of materials bought where it costs least in all - quantity discounts, the supplier's minimum and step "
+                         "considered (when the next break makes more pieces cheaper in all, more are bought), suppliers with stock "
+                         "first. Lines are matched by the field mpn, else supplier_pn. Returns the lines and the total, or writes the "
+                         "table (csv or xlsx).",
+            {{"boards", num("How many boards. Default 1.")},
+             {"spare_percent", num("Spare pieces for the assembler, in percent. Default 0.")},
+             {"spare_minimum", num("At least so many spare pieces a line. Default 0.")},
+             {"currency", str("The currency of the costing. Default EUR.")},
+             {"rates", {{"type", "object"}, {"description", "What one unit of another currency is in it, {\"USD\": 0.92}. Offers in a currency without a rate are not used."}}},
+             {"variant", str("Assembly variant (see variant_set). Leave out for the board as it is.")},
+             {"path", str("Write the table to this file")},
+             {"format", {{"type", "string"}, {"enum", {"csv", "xlsx"}}, {"description", "With 'path'. Default csv."}}}},
+            {}, false, [this](const json& args) {
+                core::CostOptions options;
+                options.boards = std::max(1, static_cast<int>(args.value("boards", 1.0)));
+                options.sparePercent = std::max(0.0, args.value("spare_percent", 0.0));
+                options.spareMinimum = std::max(0, static_cast<int>(args.value("spare_minimum", 0.0)));
+                options.currency = text(args, "currency", "EUR");
+                for (const auto& [currency, value] : args.value("rates", json::object()).items()) {
+                    if (!value.is_number() || value.get<double>() <= 0) throw ParamError("each rate is a number above 0");
+                    options.rates[currency] = value.get<double>();
+                }
+                const core::Board priced = variantBoard(args);
+                const core::BomCost cost = io::costBom(priced, priced.offers, options);
+                if (args.contains("path")) {
+                    const std::string table = io::bomCostCsv(cost);
+                    if (text(args, "format", "csv") == "xlsx") return deliver(args, "xlsx", io::xlsxFromCsv(table, "Cost"));
+                    return deliver(args, "csv", table);
+                }
+                json lines = json::array();
+                for (const core::CostLine& line : cost.lines) {
+                    json entry = {{"references", line.references}, {"value", line.value}, {"mpn", line.mpn}, {"per_board", line.perBoard}, {"needed", line.needed}};
+                    if (line.purchase && line.offer) {
+                        entry["supplier"] = line.offer->supplier;
+                        entry["sku"] = line.offer->sku;
+                        entry["bought"] = line.purchase->quantity;
+                        entry["price_from"] = line.purchase->priceFrom;
+                        entry["unit_price"] = line.purchase->unitPrice;
+                        entry["offer_currency"] = line.offer->currency;
+                        entry["total"] = line.total;
+                        if (line.purchase->moreForLess) entry["more_for_less"] = true;
+                        if (line.purchase->shortOfStock) entry["short_of_stock"] = true;
+                    } else {
+                        entry["note"] = line.note;
+                    }
+                    lines.push_back(entry);
+                }
+                return json{{"lines", lines}, {"boards", cost.boards}, {"currency", cost.currency}, {"total", cost.total},
+                            {"per_board", cost.perBoard}, {"priced", cost.priced}, {"unpriced", cost.unpriced}, {"short_of_stock", cost.shortOfStock}};
+            }});
+
         add("placement_rotation", {"The table that turns parts in the placement file: an assembler's reel holds a part "
                                    "differently than its footprint is drawn. Give 'footprint' and 'degrees' to set a row, "
                                    "'remove' to drop it; without arguments the table is returned. A part's own field "
