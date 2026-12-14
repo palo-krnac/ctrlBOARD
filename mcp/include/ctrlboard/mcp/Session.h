@@ -48,6 +48,19 @@ struct Session {
     // Returns how many files were read; files that cannot be read are skipped.
     int loadLibraries(const std::string& folder);
 
+    // The library files of a folder and below it, read but not yet added: several files at once, on as
+    // many cores as the computer has. Touches no session, so it may run beside the window.
+    struct LibraryFile {
+        std::string name;   // the file's name without its ending: the library's name
+        std::vector<core::Footprint> footprints;
+        std::vector<core::SymbolDef> symbols;
+        std::shared_ptr<io::ModelFile> models;   // the .ctrlmodels file beside it, if there is one
+    };
+    static std::vector<LibraryFile> readLibraryFolder(const std::string& folder);
+    // Adds files read so, in their order (by path): a part of a later file wins over one of the same name.
+    // Returns how many files were added.
+    int addLibraries(std::vector<LibraryFile>&& files);
+
     // The model files (.ctrlmodels) of the loaded libraries. Models are read
     // from them when a part that names one is placed.
     std::vector<std::shared_ptr<io::ModelFile>> modelFiles;

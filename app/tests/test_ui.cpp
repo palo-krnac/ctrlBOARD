@@ -126,6 +126,7 @@ Board sample() {
 
 QPoint at(const BoardView& view, double xMm, double yMm) { return view.toScreen({fromMm(xMm), fromMm(yMm)}).toPoint(); }
 
+
 }  // namespace
 
 class UiTest : public QObject {
@@ -1969,6 +1970,11 @@ private slots:
         QVERIFY(editor.open("MY_CHIP"));
         QVERIFY(!rows->item(1, 9)->text().isEmpty());
         QCOMPARE(shown->count(), 3);  // all, unit 1, unit 2
+        // Opened, it shows its first unit (all of them lie over each other); all of them can still be chosen.
+        QCOMPARE(editor.canvas()->shownUnit(), 1);
+        QCOMPARE(shown->currentIndex(), 1);
+        shown->setCurrentIndex(0);
+        QCOMPARE(editor.canvas()->shownUnit(), 0);
         shown->setCurrentIndex(2);
         QCOMPARE(editor.canvas()->shownUnit(), 2);
 
@@ -3644,10 +3650,21 @@ private slots:
         QVERIFY(QTest::qWaitForWindowExposed(&window));
         BoardView& view = *window.boardView();
         view.fit();
-        QTest::mousePress(&view, Qt::LeftButton, {}, at(view, 17, 10));
-        QTest::mouseMove(&view, at(view, 17, 11));
-        QTest::mouseMove(&view, at(view, 17, 13));
-        QTest::mouseRelease(&view, Qt::LeftButton, {}, at(view, 17, 13));
+        // The drag goes by whole pixels: zoomed in until a pixel is far less than the 0.05 mm grid, so that
+        // 3 mm in pixels is 3 mm on the board, whatever size the window takes on this system.
+        const auto pixelsPerMm = [&] { return view.toScreen({fromMm(17), fromMm(10)}).y() - view.toScreen({fromMm(17), fromMm(11)}).y(); };
+        for (int i = 0; i < 40 && pixelsPerMm() < 60; ++i) {
+            const QPointF middle = view.toScreen({fromMm(17), fromMm(11.5)});
+            QWheelEvent wheel(middle, view.mapToGlobal(middle), QPoint(), QPoint(0, 120), Qt::NoButton, Qt::NoModifier, Qt::NoScrollPhase, false);
+            QApplication::sendEvent(&view, &wheel);
+        }
+        QVERIFY(pixelsPerMm() >= 60);
+        const QPoint press = at(view, 17, 10);
+        const int up = static_cast<int>(std::lround(3 * pixelsPerMm()));
+        QTest::mousePress(&view, Qt::LeftButton, {}, press);
+        QTest::mouseMove(&view, press - QPoint(0, up / 3));
+        QTest::mouseMove(&view, press - QPoint(0, up));
+        QTest::mouseRelease(&view, Qt::LeftButton, {}, press - QPoint(0, up));
         const Board& after = window.session().board;
         // Up by 3 mm, with a bend at each pad; still one net with nothing open.
         QCOMPARE(after.tracks.size(), std::size_t{3});
@@ -5655,6 +5672,31 @@ private slots:
         QCOMPARE(ctrlboard::io::loadBoard(path.toStdString()).footprints[0].rotation, 180.0);
         QVERIFY(!window.recovery().hasCopy());
         QVERIFY(!window.windowTitle().contains('*'));
+    }
+
+
+    void theLibrariesAreReadBesideTheWindow() {
+        QTemporaryDir folder;
+        std::vector<ctrlboard::core::Footprint> footprints;
+        for (int i = 0; i < 6; ++i) {
+            ctrlboard::core::Footprint part = ctrlboard::core::basicFootprints().at("R_0603");
+            part.name = "Beside_" + std::to_string(i);
+            footprints.push_back(part);
+            ctrlboard::io::writeTextFile(folder.filePath(QStringLiteral("lib%1.ctrllib").arg(i)).toStdString(),
+                                         ctrlboard::io::writeLibrary(footprints, {}, false));
+        }
+        qputenv("CTRLBOARD_LIBRARIES", folder.path().toUtf8());
+        {
+            MainWindow window;
+            QSignalSpy ready(&window, &MainWindow::librariesReady);
+            window.show();
+            QVERIFY(QTest::qWaitForWindowExposed(&window));
+            // The window is up and answers while the files are read; then the parts are all there.
+            QVERIFY(ready.count() == 1 || ready.wait(10000));
+            QCOMPARE(window.session().library.count("Beside_5"), std::size_t(1));
+            QCOMPARE(window.session().footprintLibrary.at("Beside_0"), std::string("lib5"));   // the last file wins
+        }
+        qputenv("CTRLBOARD_LIBRARIES", "none");
     }
 
 };

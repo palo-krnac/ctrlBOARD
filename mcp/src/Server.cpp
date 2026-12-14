@@ -1,6 +1,9 @@
 #include "ctrlboard/mcp/Server.h"
 
 #include <algorithm>
+#include <thread>
+#include <optional>
+#include <atomic>
 #include <array>
 #include <fstream>
 #include <iterator>
@@ -146,45 +149,76 @@ json mmPoint(Point p) { return json::array({round3(toMm(p.x)), round3(toMm(p.y))
 
 }  // namespace
 
-int Session::loadLibraries(const std::string& folder) {
+int Session::loadLibraries(const std::string& folder) { return addLibraries(readLibraryFolder(folder)); }
+
+std::vector<Session::LibraryFile> Session::readLibraryFolder(const std::string& folder) {
     namespace fs = std::filesystem;
     std::error_code error;
-    std::vector<fs::path> files;
+    std::vector<fs::path> paths;
     for (const fs::directory_entry& entry : fs::recursive_directory_iterator(folder, error)) {
         if (entry.is_regular_file(error) && entry.path().extension() == ".ctrllib") {
-            files.push_back(entry.path());
+            paths.push_back(entry.path());
         }
     }
-    std::sort(files.begin(), files.end());
-    int read = 0;
-    for (const fs::path& file : files) {
-        try {
-            const std::string content = io::readTextFile(file.string());
-            const std::string from = file.stem().string();
-            std::vector<Footprint> footprints;
-            std::vector<SymbolDef> symbolDefs;
-            io::readLibraryParts(content, footprints, symbolDefs);
-            for (Footprint& footprint : footprints) {
-                footprintLibrary[footprint.name] = from;
-                library[footprint.name] = std::move(footprint);
+    std::sort(paths.begin(), paths.end());
+    // Each file is read by itself; the threads take the next file not yet taken, the biggest first, so that
+    // a big file at the end does not keep the others waiting.
+    std::vector<std::optional<LibraryFile>> read(paths.size());
+    std::vector<std::size_t> order(paths.size());
+    std::vector<std::uintmax_t> sizes(paths.size());
+    for (std::size_t i = 0; i < paths.size(); ++i) {
+        order[i] = i;
+        sizes[i] = fs::file_size(paths[i], error);
+        if (error) sizes[i] = 0;
+    }
+    std::stable_sort(order.begin(), order.end(), [&](std::size_t a, std::size_t b) { return sizes[a] > sizes[b]; });
+    std::atomic<std::size_t> next{0};
+    const auto work = [&] {
+        for (std::size_t taken = next++; taken < order.size(); taken = next++) {
+            const fs::path& path = paths[order[taken]];
+            try {
+                LibraryFile file;
+                file.name = path.stem().string();
+                io::readLibraryParts(io::readTextFile(path.string()), file.footprints, file.symbols);
+                // The 3D models of the library are in a file of the same name beside it.
+                fs::path models = path;
+                models.replace_extension(".ctrlmodels");
+                std::error_code missing;
+                if (fs::exists(models, missing)) file.models = std::make_shared<io::ModelFile>(models.string());
+                read[order[taken]] = std::move(file);
+            } catch (const std::exception&) {
+                // A damaged library file does not stop the others from loading.
             }
-            for (SymbolDef& symbol : symbolDefs) {
-                symbolLibrary[symbol.name] = from;
-                symbols[symbol.name] = std::move(symbol);
-            }
-            // The 3D models of the library are in a file of the same name beside it.
-            fs::path models = file;
-            models.replace_extension(".ctrlmodels");
-            if (fs::exists(models, error)) {
-                modelFiles.push_back(std::make_shared<io::ModelFile>(models.string()));
-                modelFileOf[from] = modelFiles.back();
-            }
-            ++read;
-        } catch (const std::exception&) {
-            // A damaged library file does not stop the others from loading.
+        }
+    };
+    const std::size_t threads = std::min<std::size_t>(paths.size(), std::max(1u, std::thread::hardware_concurrency()));
+    std::vector<std::thread> helpers;
+    for (std::size_t i = 1; i < threads; ++i) helpers.emplace_back(work);
+    work();
+    for (std::thread& helper : helpers) helper.join();
+    std::vector<LibraryFile> files;
+    for (std::optional<LibraryFile>& file : read) {
+        if (file) files.push_back(std::move(*file));
+    }
+    return files;
+}
+
+int Session::addLibraries(std::vector<LibraryFile>&& files) {
+    for (LibraryFile& file : files) {
+        for (Footprint& footprint : file.footprints) {
+            footprintLibrary[footprint.name] = file.name;
+            library[footprint.name] = std::move(footprint);
+        }
+        for (SymbolDef& symbol : file.symbols) {
+            symbolLibrary[symbol.name] = file.name;
+            symbols[symbol.name] = std::move(symbol);
+        }
+        if (file.models) {
+            modelFiles.push_back(file.models);
+            modelFileOf[file.name] = file.models;
         }
     }
-    return read;
+    return static_cast<int>(files.size());
 }
 
 std::string Session::libraryOfFootprint(const std::string& name) const {
