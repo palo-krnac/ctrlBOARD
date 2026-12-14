@@ -5723,6 +5723,62 @@ private slots:
         qputenv("CTRLBOARD_LIBRARIES", "none");
     }
 
+
+    void thePartsArePricedWithQuantityDiscounts() {
+        MainWindow window;
+        Board board;
+        board.setRectangularOutline(fromMm(30), fromMm(20));
+        for (int i = 1; i <= 4; ++i) {
+            Footprint part = ctrlboard::core::basicFootprints().at("R_0603");
+            part.reference = "R" + std::to_string(i);
+            part.value = "10k";
+            part.fields["mpn"] = "RC0603FR-0710KL";
+            board.footprints.push_back(part);
+        }
+        Footprint other = ctrlboard::core::basicFootprints().at("R_0603");
+        other.reference = "R5";
+        other.value = "1k";
+        board.footprints.push_back(other);
+        ctrlboard::core::Offer offer;
+        offer.mpn = "RC0603FR-0710KL";
+        offer.supplier = "Mouser";
+        offer.sku = "603-RC0603FR-0710KL";
+        offer.stock = 50000;
+        offer.fetched = "2026-12-14";
+        offer.breaks = {{1, 0.09}, {100, 0.008}};
+        board.offers = {offer};
+        window.session().board = board;
+        window.session().notify();
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        QAction* action = window.findChild<QAction*>("cmd:Cost of the Parts...");
+        QVERIFY(action);
+        QTimer::singleShot(0, [] {
+            auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget());
+            QVERIFY(dialog && dialog->objectName() == "bomCost");
+            dialog->findChild<QLineEdit*>("currency")->setText("EUR");
+            dialog->findChild<QDoubleSpinBox*>("sparePercent")->setValue(0);
+            dialog->findChild<QSpinBox*>("spareMinimum")->setValue(0);
+            // 20 boards: 80 pieces; 100 at 0.008 cost less than 80 at 0.09.
+            dialog->findChild<QSpinBox*>("boards")->setValue(20);
+            auto* lines = dialog->findChild<QTableWidget*>("lines");
+            QCOMPARE(lines->rowCount(), 2);
+            QCOMPARE(lines->item(0, 0)->text(), QString("R1 R2 R3 R4"));
+            QCOMPARE(lines->item(0, 3)->text(), QString("80"));
+            QCOMPARE(lines->item(0, 5)->text(), QString("100"));
+            QVERIFY(lines->item(0, 9)->text().contains("cost less in all"));
+            QVERIFY(lines->item(1, 9)->text().contains("part number"));
+            const QString summary = dialog->findChild<QLabel*>("summary")->text();
+            QVERIFY(summary.contains(QLocale().toString(0.8, 'f', 4)));
+            QVERIFY(summary.contains("1 lines have no price"));
+            // Two boards: 8 pieces at 0.09 = 0.72 < 100 x 0.008 = 0.80.
+            dialog->findChild<QSpinBox*>("boards")->setValue(2);
+            QCOMPARE(lines->item(0, 5)->text(), QString("8"));
+            dialog->accept();
+        });
+        action->trigger();
+    }
+
 };
 
 int main(int argc, char* argv[]) {

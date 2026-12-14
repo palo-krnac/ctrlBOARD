@@ -17,6 +17,7 @@ add_library(ctrlboard_ui STATIC
   src/SimulationWindow.h
   src/SimulationWindow.cpp
   src/TransistorLoss.cpp
+  src/BomCost.cpp
   src/LibraryPacks.h
   src/LibraryPacks.cpp
   src/FrameEditor.h
