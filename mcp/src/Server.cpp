@@ -29,6 +29,7 @@
 #include "ctrlboard/core/Board.h"
 #include "ctrlboard/mcp/Session.h"
 #include "ctrlboard/core/Copper.h"
+#include "ctrlboard/core/Ipc7351.h"
 #include "ctrlboard/core/Model3d.h"
 #include "ctrlboard/io/Stl.h"
 #include "ctrlboard/io/View3d.h"
@@ -1292,6 +1293,8 @@ struct Server::Impl {
              {"through_hole", boolean("Through-hole pads: round, pad_width across, the first one square. Default false.")},
              {"drill", num("Hole diameter of through-hole pads")},
              {"skip", {{"type", "array"}, {"items", {{"type", "integer"}}}, {"description", "Places of the pattern left without a pad, counted from 1 in the order of numbering; the numbers go on without them. SOT-23-5: two_rows, pins 6, skip [5]."}}},
+             {"pins_across", num("four_sides with unlike sides: pads on the bottom and on the top side each, the rest split over left and right. Default: a quarter.")},
+             {"span_y", num("four_sides: distance between the centres of the bottom and the top row, when it differs from 'span'")},
              {"second_row", num("two_rows with unlike sides: how many of the places stand in the right row. SOT-223: pins 4, second_row 1.")},
              {"second_pad_width", num("two_rows: pad size along the row for the pads of the right row, when it differs (the tab of SOT-223)")},
              {"body_width", num("Body size along X")}, {"body_height", num("Body size along Y")},
@@ -1320,7 +1323,16 @@ struct Server::Impl {
                     if (spec.pads.secondRow < 0 || spec.pads.secondRow > static_cast<int>(number(args, "pins"))) throw ToolError("'second_row' must be between 0 and 'pins'");
                     spec.pads.secondPadWidth = fromMm(number(args, "second_pad_width", 0));
                 }
-                if (spec.pads.pins < group || spec.pads.pins > 2000 || (spec.pads.secondRow < 0 && spec.pads.pins % group != 0)) {
+                if (pattern == "four_sides") {
+                    spec.pads.pinsAcross = static_cast<int>(number(args, "pins_across", 0));
+                    spec.pads.spanY = fromMm(number(args, "span_y", 0));
+                    if (spec.pads.pinsAcross < 0 || spec.pads.spanY < 0) throw ToolError("'pins_across' and 'span_y' must not be negative");
+                    if (spec.pads.pinsAcross > 0) {
+                        const int rest = spec.pads.pins - 2 * spec.pads.pinsAcross;
+                        if (rest < 2 || rest % 2 != 0) throw ToolError("'pins' less twice 'pins_across' must leave an even number of pads, two at least, for the left and the right side");
+                    }
+                }
+                if (spec.pads.pins > 2000 || (spec.pads.pinsAcross == 0 && (spec.pads.pins < group || (spec.pads.secondRow < 0 && spec.pads.pins % group != 0)))) {
                     throw ToolError("'pins' must be a multiple of " + std::to_string(group) + " for this pattern, 2000 at most");
                 }
                 spec.pads.pitch = fromMm(number(args, "pitch"));
@@ -1346,6 +1358,101 @@ struct Server::Impl {
                 library[footprint.name] = footprint;
                 session.ownFootprints.insert(footprint.name);
                 return json{{"name", footprint.name}, {"pads", footprint.pads.size()}, {"graphics", footprint.graphics.size()}};
+            }});
+
+        add("footprint_ipc", {"Make a footprint by IPC-7351B from the dimensions in the drawing of a package and add it to the "
+                              "session library: the pads are worked out from the lead span, lead length and lead width with "
+                              "their tolerances, the solder fillets the standard asks for and the tolerances of making the board "
+                              "and placing the part; the courtyard excess and the name (SOIC127P600X175-8N...) follow the standard "
+                              "too. Give each dimension as [least, most] in mm, or as one number when it has no tolerance. "
+                              "Returns the name, Z (outer edge to outer edge of opposite pads), G (inner edge to inner edge), "
+                              "X (pad width), the pad size and span, and notes about anything to check.",
+            {{"family", {{"type", "string"}, {"enum", {"resistor", "capacitor", "inductor", "diode", "tantalum", "soic", "sop", "qfp", "soj", "plcc", "son", "qfn"}},
+                         {"description", "resistor, capacitor, inductor, diode = chips with end terminations (0402 and up); tantalum = molded body with leads bent under; "
+                                         "soic (1.27 mm pitch), sop (TSSOP, MSOP, SSOP), qfp = gull-wing; soj, plcc = J-lead; son (DFN), qfn = no leads"}}},
+             {"density", {{"type", "string"}, {"enum", {"most", "nominal", "least"}}, {"description", "Level A (most material: hand or wave soldering, rugged), B (nominal, the default), C (least: dense boards)"}}},
+             {"pins", num("Pads of the leads, without the pad under the body. Chips: 2.")},
+             {"pins_across", num("qfp, qfn, plcc with unlike sides: pads on the bottom and on the top side each. Default: a quarter.")},
+             {"pitch", num("Lead pitch, mm (not for chips)")},
+             {"span", {{"description", "Lead span tip to tip along X, mm (E or HD in the drawing); chips and son/qfn: the body length (D)"}}},
+             {"span_y", {{"description", "qfp, qfn, plcc with unlike sides: the lead span along Y"}}},
+             {"lead_length", {{"description", "Length of the lead on the pad (L); chips: of the termination"}}},
+             {"lead_width", {{"description", "Lead width (b); chips: the body width or the termination width"}}},
+             {"inside", {{"description", "Instead of lead_length: the span between the inner ends of the leads or terminations"}}},
+             {"pull_back", {{"description", "son, qfn: how far the terminations stop short of the body edge"}}},
+             {"body_x", num("Body size along X (across the rows), mm. Chips and son/qfn: from span when left out")},
+             {"body_y", num("Body size along Y, mm. Chips: from lead_width; qfn: as body_x")},
+             {"height", num("Most height of the part, mm: goes into the name")},
+             {"thermal_x", num("Pad under the body (exposed pad), size along X, mm")},
+             {"thermal_y", num("Pad under the body, size along Y, mm")},
+             {"name", str("Name of the footprint. Default: the IPC-7351 name")},
+             {"fabrication_tolerance", num("F, mm. Default 0.1")},
+             {"placement_tolerance", num("P, mm. Default 0.05")}},
+            {"family", "span", "lead_width"}, true, [this](const json& args) {
+                namespace ipc = ctrlboard::core::ipc;
+                const auto dim = [&](const char* key) {
+                    ipc::Dim d;
+                    if (!args.contains(key)) return d;
+                    const json& v = args[key];
+                    if (v.is_number()) {
+                        d.min = d.max = v.get<double>();
+                    } else if (v.is_array() && v.size() == 2 && v[0].is_number() && v[1].is_number()) {
+                        d.min = v[0].get<double>();
+                        d.max = v[1].get<double>();
+                    } else {
+                        throw ParamError(std::string("'") + key + "' must be a number or [least, most]");
+                    }
+                    if (d.max <= 0 || d.min < 0 || d.min > d.max) throw ToolError(std::string("'") + key + "' must be [least, most] with 0 <= least <= most and most > 0");
+                    return d;
+                };
+                static const std::map<std::string, ipc::Family> families = {
+                    {"resistor", ipc::Family::Resistor}, {"capacitor", ipc::Family::Capacitor}, {"inductor", ipc::Family::Inductor},
+                    {"diode", ipc::Family::Diode}, {"tantalum", ipc::Family::TantalumCapacitor}, {"soic", ipc::Family::Soic},
+                    {"sop", ipc::Family::Sop}, {"qfp", ipc::Family::Qfp}, {"soj", ipc::Family::Soj}, {"plcc", ipc::Family::Plcc},
+                    {"son", ipc::Family::Son}, {"qfn", ipc::Family::Qfn}};
+                const auto family = families.find(text(args, "family"));
+                if (family == families.end()) throw ParamError("'family' must be one of resistor, capacitor, inductor, diode, tantalum, soic, sop, qfp, soj, plcc, son, qfn");
+                ipc::Package package;
+                package.family = family->second;
+                const std::string density = args.value("density", std::string("nominal"));
+                if (density != "most" && density != "nominal" && density != "least") throw ParamError("'density' must be most, nominal or least");
+                package.density = density == "most" ? ipc::Density::Most : density == "least" ? ipc::Density::Least : ipc::Density::Nominal;
+                const bool chip = ipc::leadOf(package.family) == ipc::Lead::Chip || package.family == ipc::Family::TantalumCapacitor;
+                package.pins = static_cast<int>(number(args, "pins", chip ? 2 : 0));
+                package.pinsAcross = static_cast<int>(number(args, "pins_across", 0));
+                package.pitch = number(args, "pitch", 0);
+                package.span = dim("span");
+                package.spanY = dim("span_y");
+                package.length = dim("lead_length");
+                package.width = dim("lead_width");
+                package.inside = dim("inside");
+                package.pullBack = dim("pull_back");
+                package.bodyX = number(args, "body_x", 0);
+                package.bodyY = number(args, "body_y", 0);
+                package.height = number(args, "height", 0);
+                package.thermalX = number(args, "thermal_x", 0);
+                package.thermalY = number(args, "thermal_y", 0);
+                package.fabrication = number(args, "fabrication_tolerance", 0.1);
+                package.placement = number(args, "placement_tolerance", 0.05);
+                std::vector<ipc::Land> lands;
+                PackageSpec spec;
+                try {
+                    spec = ipc::ipcPackage(package, &lands);
+                } catch (const std::invalid_argument& e) {
+                    throw ToolError(std::string("IPC-7351: ") + e.what());
+                }
+                const std::string ipcName = spec.name;
+                if (args.contains("name")) spec.name = text(args, "name");
+                if (spec.name.empty()) throw ParamError("'name' must not be empty");
+                const Footprint footprint = makePackage(spec);
+                library[footprint.name] = footprint;
+                session.ownFootprints.insert(footprint.name);
+                json landsOut = json::array(), notes = json::array();
+                for (const ipc::Land& l : lands) {
+                    landsOut.push_back({{"z", l.z}, {"g", l.g}, {"x", l.x}, {"pad_length", l.padLength()}, {"span", l.span()}, {"courtyard", l.courtyard}});
+                    for (const std::string& note : l.notes) notes.push_back(note);
+                }
+                return json{{"name", footprint.name}, {"ipc_name", ipcName}, {"pads", footprint.pads.size()}, {"lands", landsOut}, {"notes", notes}};
             }});
 
         add("footprint_define", {"Make a footprint from a list of pads and add it to the session library as one of "

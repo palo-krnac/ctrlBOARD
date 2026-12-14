@@ -75,6 +75,13 @@ struct PadPattern {
     Coord secondPadWidth = 0;
     // Grid: how many pads stand in a row; the rows follow from `pins`. Pads are round, padWidth across.
     int columns = 0;
+    // FourSides with unlike sides: pads on the bottom and the top side each (0 = a quarter of them,
+    // the rest on the left and the right side), the distance between the centres of the bottom and
+    // the top row, and the size of their pads (0 = as along X).
+    int pinsAcross = 0;
+    Coord spanY = 0;
+    Coord padLengthY = 0;
+    Coord padWidthY = 0;
 };
 std::vector<Pad> makePads(const PadPattern& pattern);
 

@@ -127,12 +127,24 @@ std::vector<Pad> makePads(const PadPattern& pattern) {
             }
         }
     } else {
-        const int side = pattern.pins / 4;
-        const double reach = (side - 1) / 2.0 * pitch;
-        for (int i = 0; i < side; ++i) add(-half, reach - i * pitch, true);    // left, top to bottom
-        for (int i = 0; i < side; ++i) add(-reach + i * pitch, -half, false);  // bottom, left to right
-        for (int i = 0; i < side; ++i) add(half, -reach + i * pitch, true);    // right, bottom to top
-        for (int i = 0; i < side; ++i) add(reach - i * pitch, half, false);    // top, right to left
+        const int across = pattern.pinsAcross > 0 ? pattern.pinsAcross : pattern.pins / 4;
+        const int side = pattern.pinsAcross > 0 ? (pattern.pins - 2 * across) / 2 : pattern.pins / 4;
+        const double reach = (side - 1) / 2.0 * pitch, reachAcross = (across - 1) / 2.0 * pitch;
+        const double halfY = pattern.spanY > 0 ? static_cast<double>(pattern.spanY) / 2 : half;
+        // The bottom and the top row: pads of their own size, if they have one.
+        const Coord lengthY = pattern.padLengthY > 0 ? pattern.padLengthY : pattern.padLength;
+        const Coord widthY = pattern.padWidthY > 0 ? pattern.padWidthY : pattern.padWidth;
+        const auto addY = [&](double x, double y) {
+            const std::size_t before = pads.size();
+            add(x, y, false);
+            if (pads.size() == before || through) return;
+            pads.back().width = widthY;
+            pads.back().height = lengthY;
+        };
+        for (int i = 0; i < side; ++i) add(-half, reach - i * pitch, true);            // left, top to bottom
+        for (int i = 0; i < across; ++i) addY(-reachAcross + i * pitch, -halfY);       // bottom, left to right
+        for (int i = 0; i < side; ++i) add(half, -reach + i * pitch, true);             // right, bottom to top
+        for (int i = 0; i < across; ++i) addY(reachAcross - i * pitch, halfY);         // top, right to left
     }
     return pads;
 }

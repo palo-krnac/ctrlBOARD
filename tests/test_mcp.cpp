@@ -240,6 +240,30 @@ TEST_CASE("Moving a part, hand-drawn copper and the outputs for manufacturing") 
     REQUIRE(package["graphics"].get<int>() > 10);
     callExpectingToolError(server, "footprint_package", {{"name", "odd"}, {"pattern", "four_sides"}, {"pins", 6}, {"pitch", 0.5}, {"span", 3},
                                                          {"pad_length", 0.8}, {"pad_width", 0.25}, {"body_width", 3}, {"body_height", 3}});
+    // The same package by IPC-7351B from the drawing (JEDEC MS-012AA): the pads are worked out.
+    const json soic = call(server, "footprint_ipc", {{"family", "soic"}, {"pins", 8}, {"pitch", 1.27}, {"span", {5.8, 6.2}}, {"lead_length", {0.4, 1.27}},
+                                                    {"lead_width", {0.31, 0.51}}, {"body_x", 3.9}, {"body_y", 4.9}, {"height", 1.75}});
+    REQUIRE(soic["name"] == "SOIC127P600X175-8N");
+    REQUIRE(soic["pads"] == 8);
+    REQUIRE(soic["lands"][0]["z"].get<double>() == Catch::Approx(6.9));
+    REQUIRE(soic["lands"][0]["g"].get<double>() == Catch::Approx(3.0));
+    REQUIRE(soic["lands"][0]["x"].get<double>() == Catch::Approx(0.6));
+    const json chip = call(server, "footprint_ipc", {{"family", "capacitor"}, {"density", "most"}, {"span", {1.85, 2.15}}, {"lead_width", {1.1, 1.4}},
+                                                    {"lead_length", {0.15, 0.65}}, {"name", "C_0805_most"}});
+    REQUIRE(chip["name"] == "C_0805_most");
+    REQUIRE(chip["ipc_name"] == "CAPC2012M");
+    REQUIRE(chip["lands"][0]["z"].get<double>() > 2.85);
+    const json oblong = call(server, "footprint_ipc", {{"family", "qfn"}, {"pins", 20}, {"pins_across", 4}, {"pitch", 0.5}, {"span", {2.9, 3.1}}, {"span_y", {3.9, 4.1}},
+                                                      {"lead_length", {0.3, 0.5}}, {"lead_width", {0.18, 0.3}}, {"thermal_x", 1.6}, {"thermal_y", 2.6}});
+    REQUIRE(oblong["pads"] == 21);
+    REQUIRE(oblong["lands"].size() == 2);
+    callExpectingToolError(server, "footprint_ipc", {{"family", "soic"}, {"pins", 8}, {"pitch", 1.27}, {"span", {5.8, 6.2}}, {"lead_width", {0.31, 0.51}}, {"body_x", 3.9}, {"body_y", 4.9}});
+    callExpectingToolError(server, "footprint_ipc", {{"family", "soic"}, {"pins", 8}, {"pitch", 1.27}, {"span", {6.2, 5.8}}, {"lead_length", {0.4, 1.27}}, {"lead_width", {0.31, 0.51}}});
+    // Unlike sides in the plain pattern too: 4 pads on the bottom and the top, 6 on the left and the right.
+    REQUIRE(call(server, "footprint_package", {{"name", "QFN-20_3x4"}, {"pattern", "four_sides"}, {"pins", 20}, {"pins_across", 4}, {"pitch", 0.5}, {"span", 3}, {"span_y", 4},
+                                               {"pad_length", 0.8}, {"pad_width", 0.25}, {"body_width", 3}, {"body_height", 4}})["pads"] == 20);
+    callExpectingToolError(server, "footprint_package", {{"name", "odd"}, {"pattern", "four_sides"}, {"pins", 20}, {"pins_across", 10}, {"pitch", 0.5}, {"span", 3},
+                                                         {"pad_length", 0.8}, {"pad_width", 0.25}, {"body_width", 3}, {"body_height", 4}});
     callExpectingToolError(server, "variant_set", {{"name", "wrong"}, {"not_placed", {"R99"}}});
     // Another part number in the variant, and the variant shown in the windows.
     const json numbered = call(server, "variant_set", {{"name", "basic"}, {"fields", {{"R2", {{"mpn", "RC0603-BASIC"}}}}}, {"show", true}});
