@@ -32,7 +32,7 @@ sys.path.insert(0, os.path.join(REPO, 'tools', 'stm32'))
 import gen_packages  # noqa: E402
 
 MODELS = 'https://raw.githubusercontent.com/deepin-community/kicad-packages3d/53e881c42ba93fdd041b9d1e5dc495a0f5214457/'
-NXP_LICENSE = 'NXP ECAD data (community.nxp.com, MCX ECAD Schematic Symbols)'
+SOURCE = 'drawn by ctrlBOARD from the pin table of NXP\'s MCX ECAD symbols and datasheet'
 KICAD_LICENSE = 'CC-BY-SA-4.0 with the KiCad library exception for designs'
 DS_N = 'https://www.nxp.com/docs/en/data-sheet/MCXNx4xDS.pdf'
 DS_A = 'https://www.nxp.com/docs/en/data-sheet/MCXAP64M96FS3.pdf'
@@ -83,6 +83,123 @@ def bga_footprint(nxp):
     out.append(f'\t(model "{BGA}.step" (offset (xyz 0 0 0)) (scale (xyz 1 1 1)) (rotate (xyz 0 0 0)))')
     out.append(')')
     return '\n'.join(out) + '\n'
+
+
+G = 2540000  # grid of the pins, 2.54 mm
+CHAR = 0.8  # mm a letter of the pin names takes (1.27 mm font)
+
+
+def pin_table(symbol):
+    """[(number, name)] of a symbol of NXP, the names as the datasheet writes them."""
+    pins = [(p['number'], re.sub(r'^PIO(\d+_\d+)', r'P\1', p['name'])) for p in symbol['pins']]
+    pins = [(n, 'VSS' if name == 'EP' else name) for n, name in pins]  # the exposed pad of the HVQFN is its ground
+    if symbol['name'].endswith('VNLT') and not any(n == '0' for n, _ in pins):
+        pins.append(('0', 'VSS'))  # "HLQFP package pin 0 is the thermal pad on the bottom of the package"
+    # NXP numbers the supply balls of the BGA (VSS_1 ... VSS_18); they are VSS, VDD_P2 ... in the datasheet.
+    count = {}
+    for _, name in pins:
+        base = re.sub(r'_\d+$', '', name)
+        count[base] = count.get(base, 0) + 1
+    out = []
+    for n, name in pins:
+        base = re.sub(r'_\d+$', '', name)
+        if base != name and base.startswith(('VDD', 'VSS')) and count[base] > 1:
+            name = base
+        out.append((n, name))
+    return out
+
+
+def port(name):
+    m = re.match(r'P(\d+)_(\d+)(?:/|$)', name)
+    return (int(m.group(1)), int(m.group(2))) if m else None
+
+
+def kind(name):
+    first = name.split('/')[0]
+    if port(name):
+        return 'bidirectional'
+    if first.startswith(('VDD', 'VSS', 'VREFH', 'VREFL', 'VBAT')):
+        return 'power_in'
+    if first.upper() == 'RESET_B':
+        return 'input'
+    if first.startswith(('USB', 'XTAL', 'EXTAL')) and not first.endswith('VBUS'):
+        return 'bidirectional'
+    return 'passive'
+
+
+def order(pins):
+    def key(p):
+        q = port(p[1])
+        return (q or (999, 0), [int(s) if s.isdigit() else s for s in re.split(r'(\d+)', p[1])])
+    return sorted(pins, key=key)
+
+
+def groups(pins):
+    """Supplies, grounds, the other pins without a port, and the ports one by one."""
+    supply = order([p for p in pins if kind(p[1]) == 'power_in' and not p[1].startswith(('VSS', 'VREFL'))])
+    ground = order([p for p in pins if p[1].startswith(('VSS', 'VREFL'))])
+    other = order([p for p in pins if not port(p[1]) and kind(p[1]) != 'power_in'])
+    ports = {}
+    for p in order([p for p in pins if port(p[1])]):
+        ports.setdefault(port(p[1])[0], []).append(p)
+    return supply, ground, other, [ports[k] for k in sorted(ports)]
+
+
+def rows(column):
+    return sum(len(g) for g in column) + max(0, len(column) - 1)
+
+
+def unit(left, right, title, number, out):
+    """A box with the groups of the left and right column (a free row between groups), its title at the top."""
+    def wide(column):
+        names = [name for g in column for _, name in g]
+        return max([len(n) for n in names] or [0]) * CHAR
+    inner = wide(left) + wide(right) + (5.08 if left and right else 2.54)
+    inner = max(inner, len(title) * CHAR * 1.3 + 5.08, 20.32)
+    half = -(-inner / 2 // 2.54) * 2.54 * 1e6
+    height = max(rows(left), rows(right)) + 2  # the title row and a free row at the bottom
+    top = (height // 2 + 1) * G
+    bottom = top - (height + 1) * G
+    out['graphics'].append({'filled': False, 'rect': [-half, top, half, bottom], **({'unit': number} if number else {})})
+    out['graphics'].append({'at': [0, top - G], 'size': 1270000, 'text': title, **({'unit': number} if number else {})})
+    for column, side in ((left, -1), (right, 1)):
+        y = top - 2 * G
+        for i, g in enumerate(column):
+            if i:
+                y -= G
+            for n, name in g:
+                pin = {'angle': 0 if side < 0 else 180, 'at': [side * (half + G), y], 'length': G,
+                       'name': name, 'number': n, 'type': kind(name)}
+                if number:
+                    pin['unit'] = number
+                out['pins'].append(pin)
+                y -= G
+
+
+def draw(name, pins, units):
+    """A symbol of our own from the pin table: with units, one per port, one of the other pins and one of the
+    supplies; without, ports on the left (and the right, when they are many), supplies at the top right, grounds
+    at the bottom right."""
+    s = {'name': name, 'value': name, 'prefix': 'U', 'pins': [], 'graphics': []}
+    supply, ground, other, ports = groups(pins)
+    if units:
+        number = 1
+        for g in ports:
+            unit([g], [], f'P{port(g[0][1])[0]}', number, s)
+            number += 1
+        analog = [p for p in other if p[1].startswith('ANA')]
+        rest = [p for p in other if not p[1].startswith('ANA')]
+        unit([rest] if rest else [], [analog] if analog else [], 'SYSTEM, USB, ANALOG', number, s)
+        unit([supply], [ground], 'POWER', number + 1, s)
+        s['units'] = number + 1
+    else:
+        total = sum(len(g) for g in ports)
+        left, right = [], []
+        for g in ports:
+            (left if sum(len(x) for x in left) + len(g) / 2 <= total / 2 or not left else right).append(g)
+        right = [supply] + ([other] if other else []) + right + [ground]
+        unit(left, right, name, 0, s)
+    return s
 
 
 def fetch(cache, path):
@@ -140,61 +257,28 @@ def main():
             fields.update({'license': 'GPL-3.0 (ctrlBOARD); ball map from NXP', 'source': 'NXP MCX N947 ECAD footprint, NXP SOT2172-1'})
         else:
             fields.update({'license': KICAD_LICENSE, 'source': 'KiCad 10 libraries (kicad-footprints, kicad-packages3D)'})
-    by_name = {s['name']: s for s in lib['symbols']}
+    # NXP's symbols give the pin tables only: number and name of every pin (as the datasheet's pinout has them).
+    tables = {s['name']: pin_table(s) for s in lib['symbols']}
     symbols = []
-
-    # MCX N: the HLQFP symbol gives the kinds of the pins; NXP's BGA symbol draws them all passive.
-    nlqfp = by_name['MCXN947VNLT']
-    # NXP names the ports PIO1_8 in the HLQFP symbol and P1_8 in the BGA one; the datasheet says P1_8.
-    for p in nlqfp['pins']:
-        p['name'] = re.sub(r'^PIO(\d+_\d+)', r'P\1', p['name'])
-    kinds = {p['name'].split('/')[0]: p['type'] for p in nlqfp['pins']}
-    for s in lib['symbols']:
-        for p in s['pins']:
-            first = p['name'].split('/')[0]
-            base = re.sub(r'_\d+$', '', first)
-            if re.match(r'P\d+_\d+$', first):
-                p['type'] = kinds.get(first, 'bidirectional') if s is not nlqfp else p['type']
-            elif base.startswith(('VDD', 'VSS', 'VREF', 'VBAT')):
-                p['type'] = 'power_in'
-            elif first == 'EP':
-                p['name'], p['type'] = 'VSS', 'power_in'  # the exposed pad is the ground of the HVQFN
-            elif first == 'RESET_b':
-                p['type'] = 'input'
-            elif first in kinds and s['name'] == 'MCXN947VDFT':
-                p['type'] = kinds[first]
-    # Thermal pad of the HLQFP100: pin 0, VSS, beside the VSS pin 33.
-    vss = next(p for p in nlqfp['pins'] if p['number'] == '33')
-    pad = dict(vss)
-    taken = {tuple(p['at']) for p in nlqfp['pins'] if p.get('unit') == vss.get('unit')}
-    rect = next(g['rect'] for g in nlqfp['graphics'] if 'rect' in g and g.get('unit') == vss.get('unit'))
-    low, high = min(rect[1], rect[3]) + 2540000, max(rect[1], rect[3]) - 2540000
-    y = next(vss['at'][1] + 2540000 * k for k in (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14)
-             if low <= vss['at'][1] + 2540000 * k <= high and (vss['at'][0], vss['at'][1] + 2540000 * k) not in taken)
-    pad.update({'number': '0', 'name': 'VSS', 'type': 'power_in', 'at': [vss['at'][0], y]})
-    nlqfp['pins'].append(pad)
-
     for part, (flash, ram, has) in N_PARTS.items():
         for suffix, (package, footprint) in N_PACKAGES.items():
-            s = json.loads(json.dumps(by_name['MCXN947' + suffix]))
-            s['name'] = s['value'] = part + suffix
+            s = draw(part + suffix, tables['MCXN947' + suffix], units=True)
             s['footprint'] = footprint
-            note = '' if part == 'MCXN947' else '; pins drawn as MCXN947: functions the part lacks are not available'
+            note = '' if part == 'MCXN947' else '; pin functions as MCXN947: those the part lacks are not available'
             s['fields'] = {'manufacturer': 'NXP', 'datasheet': DS_N,
                            'description': f'NXP MCX {part[3:]}, dual Arm Cortex-M33 150 MHz, {flash} KB flash, {ram} KB SRAM, {has}, {package}{note}',
                            'keywords': 'NXP MCX N MCXN94x MCXN54x Cortex-M33 ' + package.split()[0],
-                           'license': NXP_LICENSE, 'source': 'NXP MCXN.kicad_sym (MCXN947' + suffix + ')'}
+                           'source': SOURCE + ' (MCXN947' + suffix + ')'}
             symbols.append(s)
     for part, (flash, ram, mhz) in A_PARTS.items():
         for suffix, (package, footprint) in A_PACKAGES.items():
-            s = json.loads(json.dumps(by_name['MCXA153' + suffix]))
-            s['name'] = s['value'] = part + suffix
+            s = draw(part + suffix, tables['MCXA153' + suffix], units=False)
             s['footprint'] = footprint
-            note = '' if part == 'MCXA153' else '; pins drawn as MCXA153'
+            note = '' if part == 'MCXA153' else '; pin functions as MCXA153'
             s['fields'] = {'manufacturer': 'NXP', 'datasheet': DS_A,
                            'description': f'NXP MCX {part[3:]}, Arm Cortex-M33 {mhz} MHz, {flash} KB flash, {ram} KB SRAM, USB FS, {package}{note}',
                            'keywords': 'NXP MCX A MCXA14x MCXA15x Cortex-M33 ' + package.split()[0],
-                           'license': NXP_LICENSE, 'source': 'NXP MCXA.kicad_sym (MCXA153' + suffix + ')'}
+                           'source': SOURCE + ' (MCXA153' + suffix + ')'}
             symbols.append(s)
     lib['symbols'] = symbols
     with open(out, 'w', encoding='utf-8') as f:
