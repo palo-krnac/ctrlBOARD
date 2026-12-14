@@ -1,6 +1,6 @@
 ; Installer of ctrlBOARD for Windows (Inno Setup 6). CI runs it over the "dist"
 ; folder that holds the program with Qt and the Visual C++ runtime:
-;   set CTRLBOARD_VERSION=0.1.0
+;   set CTRLBOARD_VERSION=0.2.0
 ;   ISCC.exe tools\installer\ctrlBOARD.iss
 ; The result is installer-out\ctrlBOARD-<version>-windows-x64-setup.exe.
 
