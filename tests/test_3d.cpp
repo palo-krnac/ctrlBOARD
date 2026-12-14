@@ -660,3 +660,24 @@ TEST_CASE("A model of a library footprint is fitted to a copy of the footprint w
     other.pads[2].offset = {fromMm(1), fromMm(1)};
     CHECK(padFit(library, other).turn == -1);
 }
+
+TEST_CASE("A curved surface is lit smoothly across its triangles, a sharp edge stays sharp", "[3d]") {
+    // Two triangles meeting at 20° (a piece of a cylinder) and a third standing up at 90° on the far edge.
+    Mesh3 mesh;
+    const float s = std::sin(20.0f * 3.14159265f / 180), c = std::cos(20.0f * 3.14159265f / 180);
+    const float triangles[3][9] = {{0, 0, 0, 1, 0, 0, 0, 1, 0},
+                                   {1, 0, 0, 1 + c, 0, s, 0, 1, 0},
+                                   {1, 0, 0, 0, 1, 0, 1, 0, 1}};
+    for (const auto& t : triangles) mesh.vertices.insert(mesh.vertices.end(), t, t + 9);
+    const auto done = finishMesh(std::move(mesh));
+    REQUIRE(done->normals.size() == done->vertices.size());
+    // The shared corner (1, 0, 0) of the first two faces one way on both, between their own two ways.
+    const float* first = &done->normals[3];
+    const float* second = &done->normals[9];
+    for (int k = 0; k < 3; ++k) CHECK(first[k] == Catch::Approx(second[k]).margin(1e-5));
+    CHECK(first[2] > 0.05f);
+    CHECK(first[2] < 0.99f);
+    // The upright face keeps its own way at that corner: the edge between it and the others is sharp.
+    const float* upright = &done->normals[18];
+    CHECK(std::abs(upright[2]) < 0.01f);
+}

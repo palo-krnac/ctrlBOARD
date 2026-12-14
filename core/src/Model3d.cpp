@@ -1,6 +1,7 @@
 #include "ctrlboard/core/Model3d.h"
 
 #include <algorithm>
+#include <unordered_map>
 #include <cmath>
 #include <cstdlib>
 #include <stdexcept>
@@ -133,9 +134,56 @@ bool moveAnchor(Board& board, const DimAnchor& anchor, char axis, double mm) {
 
 }  // namespace
 
+namespace {
+void smoothNormals(Mesh3& mesh) {
+    const std::size_t count = mesh.triangles();
+    std::vector<float> faces(count * 3);
+    for (std::size_t t = 0; t < count; ++t) {
+        const float* v = &mesh.vertices[t * 9];
+        const double ux = v[3] - v[0], uy = v[4] - v[1], uz = v[5] - v[2];
+        const double wx = v[6] - v[0], wy = v[7] - v[1], wz = v[8] - v[2];
+        double nx = uy * wz - uz * wy, ny = uz * wx - ux * wz, nz = ux * wy - uy * wx;
+        const double length = std::sqrt(nx * nx + ny * ny + nz * nz);
+        if (length > 0) nx /= length, ny /= length, nz /= length;
+        faces[t * 3] = static_cast<float>(nx), faces[t * 3 + 1] = static_cast<float>(ny), faces[t * 3 + 2] = static_cast<float>(nz);
+    }
+    // The triangles that meet at each point (positions within a tenth of a micrometre are one point).
+    std::unordered_map<std::uint64_t, std::vector<std::uint32_t>> at;
+    const auto key = [](const float* p) {
+        const auto q = [](float value) { return static_cast<std::uint64_t>(std::llround(value * 1e4) & 0x1fffff); };
+        return q(p[0]) | (q(p[1]) << 21) | (q(p[2]) << 42);
+    };
+    at.reserve(count * 2);
+    for (std::size_t t = 0; t < count; ++t) {
+        for (int k = 0; k < 3; ++k) at[key(&mesh.vertices[t * 9 + k * 3])].push_back(static_cast<std::uint32_t>(t));
+    }
+    constexpr double kSmooth = 0.766;  // cos 40°
+    mesh.normals.assign(count * 9, 0.0f);
+    for (std::size_t t = 0; t < count; ++t) {
+        const float* own = &faces[t * 3];
+        for (int k = 0; k < 3; ++k) {
+            double sx = 0, sy = 0, sz = 0;
+            for (const std::uint32_t other : at[key(&mesh.vertices[t * 9 + k * 3])]) {
+                const float* n = &faces[other * 3];
+                const double cosine = own[0] * n[0] + own[1] * n[1] + own[2] * n[2];
+                if (cosine >= kSmooth) sx += n[0], sy += n[1], sz += n[2];
+            }
+            const double length = std::sqrt(sx * sx + sy * sy + sz * sz);
+            float* out = &mesh.normals[t * 9 + k * 3];
+            if (length > 0) {
+                out[0] = static_cast<float>(sx / length), out[1] = static_cast<float>(sy / length), out[2] = static_cast<float>(sz / length);
+            } else {
+                out[0] = own[0], out[1] = own[1], out[2] = own[2];
+            }
+        }
+    }
+}
+}  // namespace
+
 std::shared_ptr<const Mesh3> finishMesh(Mesh3 mesh) {
     mesh.vertices.resize(mesh.vertices.size() / 9 * 9);
     mesh.colours.resize(mesh.triangles(), 0x8d99a8);
+    smoothNormals(mesh);
     for (std::size_t i = 0; i < mesh.vertices.size(); ++i) {
         const int axis = static_cast<int>(i % 3);
         if (i < 3) {
