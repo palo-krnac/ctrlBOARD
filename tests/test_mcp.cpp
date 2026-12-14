@@ -1640,3 +1640,47 @@ TEST_CASE("The losses of the IGBTs of a three-phase inverter come from the value
     REQUIRE(given["missing_fields"].size() >= 4);
     callExpectingToolError(server, "inverter_losses", {{"reference", "Q9"}});
 }
+
+TEST_CASE("Library files are read several at once and added in the order of their paths") {
+    namespace fs = std::filesystem;
+    using namespace ctrlboard;
+    TempFolder folder;
+    fs::create_directories(fs::path(folder.path) / "b");
+    // Twelve files, more than there are threads; the later ones by path are the smaller ones, so the
+    // threads finish them first: still the part of the last file by path wins, as when read one by one.
+    for (int i = 0; i < 12; ++i) {
+        std::vector<core::Footprint> footprints;
+        std::vector<core::SymbolDef> symbols;
+        core::Footprint shared = core::basicFootprints().at("R_0603");
+        shared.name = "Shared";
+        shared.value = "from " + std::to_string(i);
+        footprints.push_back(shared);
+        for (int k = 0; k < (12 - i) * 40; ++k) {   // the earlier files are the bigger ones
+            core::Footprint own = shared;
+            own.name = "Part_" + std::to_string(i) + "_" + std::to_string(k);
+            footprints.push_back(own);
+        }
+        core::SymbolDef symbol = core::basicSymbols().at("R");
+        symbol.name = "SharedSymbol";
+        symbol.value = std::to_string(i);
+        symbols.push_back(symbol);
+        char name[32];
+        std::snprintf(name, sizeof name, "lib%02d.ctrllib", i);
+        const fs::path where = i >= 10 ? fs::path(folder.path) / "b" / name : fs::path(folder.path) / name;
+        io::writeTextFile(where.string(), io::writeLibrary(footprints, symbols, false));
+    }
+    // One damaged file does not stop the others.
+    io::writeTextFile((fs::path(folder.path) / "lib05x.ctrllib").string(), "{ damaged");
+
+    mcp::Session session;
+    session.library.clear();
+    session.symbols.clear();
+    REQUIRE(session.loadLibraries(folder.path.string()) == 12);
+    // Paths sort part by part: b/lib10 and b/lib11 come before lib00, so lib09 is the last and wins.
+    REQUIRE(session.library.at("Shared").value == "from 9");
+    REQUIRE(session.footprintLibrary.at("Shared") == "lib09");
+    REQUIRE(session.symbols.at("SharedSymbol").value == "9");
+    REQUIRE(session.library.count("Part_0_479") == 1);
+    REQUIRE(session.footprintLibrary.at("Part_0_479") == "lib00");
+    REQUIRE(session.library.size() == 1 + 40 * (12 + 11 + 10 + 9 + 8 + 7 + 6 + 5 + 4 + 3 + 2 + 1));
+}

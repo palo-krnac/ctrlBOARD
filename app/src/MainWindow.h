@@ -26,6 +26,7 @@ class QLineEdit;
 class QListWidget;
 class QPushButton;
 class QTableWidget;
+class QThread;
 class QTimer;
 class QTreeWidget;
 
@@ -72,6 +73,10 @@ public:
     void showLibrary(const QString& name);
     BoardView* boardView() const { return m_view; }
     ctrlboard::mcp::Session& session() { return m_session; }
+
+signals:
+    // The libraries are read (at the start, after the library folders changed).
+    void librariesReady();
 
 protected:
     void closeEvent(QCloseEvent* event) override;
@@ -128,6 +133,10 @@ private:
     std::vector<std::pair<QAction*, int>> m_pageActions;
     std::vector<std::pair<QDockWidget*, int>> m_pagePanels;
     void readLibraries();
+    // The parts read from the library folders (a list per folder, in their order) become the library.
+    void librariesRead(std::vector<std::vector<ctrlboard::mcp::Session::LibraryFile>>&& read, const QStringList& missing);
+    int m_libraryReading = 0;
+    QList<QThread*> m_libraryThreads;
     void editLibraryFolders();
     void askSheet(ctrlboard::core::Point at);
     void askSheetPin(int box, ctrlboard::core::Point at);

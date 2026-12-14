@@ -56,6 +56,7 @@
 #include <QFileInfo>
 #include <QFontComboBox>
 #include <QTableWidget>
+#include <QThread>
 #include <QTimer>
 #include <QPointer>
 #include <QGuiApplication>
@@ -296,7 +297,14 @@ MainWindow::MainWindow() {
 }
 
 // The mouse and the shortcuts as the settings say.
-MainWindow::~MainWindow() = default;   // the copy for recovery goes with the window (see Recovery)
+MainWindow::~MainWindow() {
+    // A reading of the libraries still going: it touches nothing of the window, but is let finish.
+    for (QThread* thread : m_libraryThreads) {
+        thread->wait();
+        delete thread;
+    }
+    // The copy for recovery goes with the window (see Recovery).
+}
 
 void MainWindow::applySettings() {
     const Settings settings = Settings::load();
@@ -393,26 +401,56 @@ void MainWindow::readLibraries() {
         }
     }
     folders.removeDuplicates();
-    statusBar()->showMessage(tr("Reading the libraries..."));
-    QApplication::setOverrideCursor(Qt::WaitCursor);
-    QApplication::processEvents();
-    m_session.resetLibraries();
     QStringList missing;
+    std::vector<std::string> found;
     for (const QString& folder : folders) {
         if (QDir(folder).exists()) {
-            m_session.loadLibraries(folder.toStdString());
+            found.push_back(folder.toStdString());
         } else if (folder != QStringLiteral("none")) {
             missing << QDir::toNativeSeparators(folder);
         }
     }
+    const int reading = ++m_libraryReading;   // a newer reading makes this one's result void
+    auto read = std::make_shared<std::vector<std::vector<mcp::Session::LibraryFile>>>();
+    if (found.empty()) {
+        librariesRead(std::move(*read), missing);
+        return;
+    }
+    // Read beside the window, several files at once: the window can be used meanwhile, and the parts
+    // come in together when all are read.
+    statusBar()->showMessage(tr("Reading the libraries..."));
+    QThread* thread = QThread::create([found, read] {
+        for (const std::string& folder : found) read->push_back(mcp::Session::readLibraryFolder(folder));
+    });
+    m_libraryThreads.push_back(thread);
+    connect(thread, &QThread::finished, this, [this, thread, reading, read, missing] {
+        m_libraryThreads.removeAll(thread);
+        thread->deleteLater();
+        if (reading == m_libraryReading) librariesRead(std::move(*read), missing);
+    });
+    thread->start();
+}
+
+void MainWindow::librariesRead(std::vector<std::vector<mcp::Session::LibraryFile>>&& read, const QStringList& missing) {
+    m_session.resetLibraries();
+    for (std::vector<mcp::Session::LibraryFile>& folder : read) m_session.addLibraries(std::move(folder));
     m_session.loadOwnLibrary(LibraryEditor::ownLibraryPath().toStdString());  // last: the user's parts win over bundled ones
+    const auto withModels = [this] {
+        return std::count_if(m_session.board.footprints.begin(), m_session.board.footprints.end(), [](const core::Footprint& f) { return f.model != nullptr; });
+    };
+    const auto before = withModels();
     m_session.resolveModels();
     m_library->refreshList();
-    QApplication::restoreOverrideCursor();
+    // Parts of a board opened meanwhile that got their 3D models now: drawn again.
+    if (withModels() != before) {
+        m_view->boardChanged();
+        if (m_view3dWindow && m_view3dWindow->isVisible()) m_view3dWindow->boardChanged();
+    }
     statusBar()->showMessage(tr("Libraries: %1 footprints, %2 symbols.").arg(m_session.library.size()).arg(m_session.symbols.size()) +
                                  (missing.isEmpty() || qEnvironmentVariableIsSet("CTRLBOARD_USER_LIBRARY") ? QString()
                                       : QStringLiteral(" ") + tr("Not found: %1").arg(missing.join(QStringLiteral(", ")))),
                              8000);
+    emit librariesReady();
 }
 
 // The folders the libraries are read from, kept in the settings.
