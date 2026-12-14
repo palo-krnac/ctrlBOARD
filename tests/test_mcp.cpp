@@ -1616,3 +1616,27 @@ TEST_CASE("The losses of a transistor of the schematic come from the values in i
     REQUIRE(given["missing_fields"].size() == 5);
     callExpectingToolError(server, "transistor_losses", {{"reference", "Q9"}});
 }
+
+TEST_CASE("The losses of the IGBTs of a three-phase inverter come from the values in the fields of a part") {
+    Server server;
+    call(server, "board_new", {{"name", "t"}, {"width", 20}, {"height", 20}});
+    call(server, "sch_place", {{"symbol", "R"}, {"x", 25.4}, {"y", 50.8}, {"value", "IPM"}});
+    call(server, "sch_update", {{"reference", "R1"}, {"fields", {{"mpn", "TEST-IPM"}, {"VCE(sat)", "1.65 V at 15 A"}, {"VCE0", "0.8 V"},
+                                                                 {"VF", "1.7 V at 15 A"}, {"VF0", "0.9 V"}, {"Eon", "0.4 mJ at 300 V, 15 A"},
+                                                                 {"Eoff", "0.5 mJ at 300 V, 15 A"}, {"Err", "0.2 mJ at 300 V, 15 A"},
+                                                                 {"RthJC", "2 K/W"}, {"RthJC diode", "3 K/W"}, {"Voltage", "600 V"}, {"Current", "15 A"}}}});
+    const json result = call(server, "inverter_losses", {{"reference", "R1"}});
+    REQUIRE(result["part"] == "TEST-IPM");
+    // f/pi (Eon + Eoff) at 14.14 A peak against the 15 A of the datasheet: 2.70 W.
+    REQUIRE(result["per_switch_w"]["igbt_switching"].get<double>() == Catch::Approx(2.701).margin(0.002));
+    REQUIRE(result["total_w"].get<double>() == Catch::Approx(67.2).margin(0.05));
+    REQUIRE(result["igbt_junction_c"].get<double>() == Catch::Approx(92.2).margin(0.1));
+    REQUIRE(result["settles"] == true);
+    REQUIRE_FALSE(result.contains("missing_fields"));
+    REQUIRE_FALSE(result.contains("warning_current"));
+    // 20 A RMS peaks at 28 A, above the 15 A of the part.
+    REQUIRE(call(server, "inverter_losses", {{"reference", "R1"}, {"current", 20}}).contains("warning_current"));
+    const json given = call(server, "inverter_losses", {{"fields", {{"VCE(sat)", "2 V at 10 A"}}}});
+    REQUIRE(given["missing_fields"].size() >= 4);
+    callExpectingToolError(server, "inverter_losses", {{"reference", "Q9"}});
+}

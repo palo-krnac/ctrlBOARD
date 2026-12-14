@@ -1267,5 +1267,17 @@
  "Junction %1 °C, case %2 °C (steady)": "Prechod %1 °C, puzdro %2 °C (ustálené)",
  "The losses grow faster than the cooling takes them away: the transistor overheats": "Straty rastú rýchlejšie, než ich chladenie odvedie: tranzistor sa prehreje",
  "Missing values (taken as 0): %1": "Chýbajúce hodnoty (počítané ako 0): %1",
- "The bus is above 80 % of the voltage rating": "Napätie zbernice je nad 80 % menovitého napätia"
+ "The bus is above 80 % of the voltage rating": "Napätie zbernice je nad 80 % menovitého napätia",
+ "Inverter Losses (IGBT, IPM)": "Straty meniča (IGBT, IPM)",
+ "Recovery of the opposite body diode: %1 W\n": "Spätné zotavenie protiľahlej diódy: %1 W\n",
+ "IGBT or IPM": "IGBT alebo IPM",
+ "The six switches warm one case (an IPM, a six-pack)": "Šesť spínačov ohrieva jedno puzdro (IPM, šestica)",
+ "Phase current (RMS)": "Fázový prúd (efektívny)",
+ "Modulation index": "Index modulácie",
+ "Power factor (cos φ)": "Účinník (cos φ)",
+ "Case to the air (heat sink)": "Puzdro do vzduchu (chladič)",
+ "Per switch: IGBT conduction %1 W, switching %2 W; diode conduction %3 W, recovery %4 W\nOne switch %5 W, all six %6 W; peak current %7 A; efficiency %8 %\n": "Na spínač: vedenie IGBT %1 W, spínanie %2 W; vedenie diódy %3 W, zotavenie %4 W\nJeden spínač %5 W, všetkých šesť %6 W; špičkový prúd %7 A; účinnosť %8 %\n",
+ "Case %1 °C, IGBT junction %2 °C, diode junction %3 °C (steady)": "Puzdro %1 °C, prechod IGBT %2 °C, prechod diódy %3 °C (ustálené)",
+ "The losses grow faster than the cooling takes them away: the module overheats": "Straty rastú rýchlejšie, než ich chladenie odvedie: modul sa prehreje",
+ "The peak current is above the current rating": "Špičkový prúd je nad menovitým prúdom"
 }
