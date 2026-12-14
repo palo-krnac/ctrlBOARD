@@ -1228,5 +1228,22 @@
  "Never": "Nigdy",
  "Copy of unsaved changes every": "Kopia niezapisanych zmian co",
  "The copy is kept in %1 and deleted when the board is saved or closed. If ctrlBOARD ends without saving (a crash, a power cut), it offers the copy at the next start.": "Kopia jest przechowywana w %1 i usuwana po zapisaniu lub zamknięciu płytki. Jeśli ctrlBOARD zakończy działanie bez zapisu (awaria, zanik zasilania), przy następnym uruchomieniu zaproponuje kopię.",
- "A board is saved whole or not at all: the file is written beside the old one and takes its place only when it is complete.": "Płytka zapisuje się w całości albo wcale: plik jest zapisywany obok starego i zastępuje go dopiero, gdy jest kompletny."
+ "A board is saved whole or not at all: the file is written beside the old one and takes its place only when it is complete.": "Płytka zapisuje się w całości albo wcale: plik jest zapisywany obok starego i zastępuje go dopiero, gdy jest kompletny.",
+ "%1 was fanned out: %2 vias. %3": "%1 została wyprowadzona: %2 przelotek. %3",
+ "A ball grid: each ball gets a via between four balls (dog bone), towards the corner of its quarter.": "Siatka kulek: każda kulka dostaje przelotkę między czterema kulkami (psia kość), w stronę rogu swojej ćwiartki.",
+ "A board of more than two layers whose rules give micro vias (Board Setup).": "Płytka o więcej niż dwóch warstwach, której reguły mają mikroprzelotki (Ustawienia płytki).",
+ "Micro vias to the next layer": "Mikroprzelotki do następnej warstwy",
+ "Outer rings left to escape on their layer": "Zewnętrzne rzędy wyprowadzone na swojej warstwie",
+ "Pads along the sides: each gets a track out and a via beyond the pad.": "Pady po bokach: każdy dostaje ścieżkę na zewnątrz i przelotkę za padem.",
+ "Pitch of the thermal vias": "Rozstaw przelotek termicznych",
+ "Thermal vias into the pad under the body": "Przelotki termiczne w padzie pod obudową",
+ "Via in the pad, without a track (the maker must fill and cap it)": "Przelotka w padzie, bez ścieżki (producent musi ją wypełnić i zakryć)",
+ "micro vias need a board of more than two layers whose rules give their size (Board Setup)": "mikroprzelotki wymagają płytki o więcej niż dwóch warstwach, której reguły podają ich rozmiar (Ustawienia płytki)",
+ "some balls got no via: it is wider than the ball, comes too close to another net, or they were joined already": "niektóre kulki nie dostały przelotki: jest szersza niż kulka, jest za blisko innej sieci, albo były już połączone",
+ "some pads got no via: it is wider than the pad, comes too close to another net, or they were joined already": "niektóre pady nie dostały przelotki: jest szersza niż pad, jest za blisko innej sieci, albo były już połączone",
+ "some pads are narrower than the via: no via was put into them": "niektóre pady są węższe niż przelotka: nie umieszczono w nich przelotki",
+ "the part has no pad under the body for thermal vias": "element nie ma pada pod obudową na przelotki termiczne",
+ "vias in pads: the board maker must fill and cap them (IPC-4761 type VII)": "przelotki w padach: producent płytki musi je wypełnić i zakryć (IPC-4761 typ VII)",
+ "micro vias from the layer of the pads to the next one": "mikroprzelotki z warstwy padów do następnej",
+ "the vias of the rules do not fit between the balls: a micro via in each ball": "przelotki z reguł nie mieszczą się między kulkami: mikroprzelotka w każdej kulce"
 }

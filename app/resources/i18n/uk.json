@@ -1228,5 +1228,22 @@
  "Never": "Ніколи",
  "Copy of unsaved changes every": "Копія незбережених змін кожні",
  "The copy is kept in %1 and deleted when the board is saved or closed. If ctrlBOARD ends without saving (a crash, a power cut), it offers the copy at the next start.": "Копія зберігається в %1 і видаляється, коли плату збережено або закрито. Якщо ctrlBOARD завершить роботу без збереження (збій, вимкнення живлення), він запропонує копію під час наступного запуску.",
- "A board is saved whole or not at all: the file is written beside the old one and takes its place only when it is complete.": "Плата зберігається повністю або не зберігається зовсім: файл записується поруч зі старим і замінює його лише тоді, коли він повний."
+ "A board is saved whole or not at all: the file is written beside the old one and takes its place only when it is complete.": "Плата зберігається повністю або не зберігається зовсім: файл записується поруч зі старим і замінює його лише тоді, коли він повний.",
+ "%1 was fanned out: %2 vias. %3": "%1 розведено: %2 перехідних отворів. %3",
+ "A ball grid: each ball gets a via between four balls (dog bone), towards the corner of its quarter.": "Сітка кульок: кожна кулька отримує перехідний отвір між чотирма кульками (dog bone), у бік кута своєї чверті.",
+ "A board of more than two layers whose rules give micro vias (Board Setup).": "Плата з більш ніж двома шарами, правила якої мають мікроотвори (Налаштування плати).",
+ "Micro vias to the next layer": "Мікроотвори до сусіднього шару",
+ "Outer rings left to escape on their layer": "Зовнішні ряди виводяться своїм шаром",
+ "Pads along the sides: each gets a track out and a via beyond the pad.": "Контактні площадки по боках: кожна отримує доріжку назовні та перехідний отвір за площадкою.",
+ "Pitch of the thermal vias": "Крок теплових перехідних отворів",
+ "Thermal vias into the pad under the body": "Теплові перехідні отвори в площадку під корпусом",
+ "Via in the pad, without a track (the maker must fill and cap it)": "Перехідний отвір у площадці, без доріжки (виробник має його заповнити й закрити)",
+ "micro vias need a board of more than two layers whose rules give their size (Board Setup)": "мікроотвори потребують плати з більш ніж двома шарами, правила якої задають їхній розмір (Налаштування плати)",
+ "some balls got no via: it is wider than the ball, comes too close to another net, or they were joined already": "деякі кульки не отримали перехідного отвору: він ширший за кульку, надто близько до іншого кола, або вони вже були з’єднані",
+ "some pads got no via: it is wider than the pad, comes too close to another net, or they were joined already": "деякі площадки не отримали перехідного отвору: він ширший за площадку, надто близько до іншого кола, або вони вже були з’єднані",
+ "some pads are narrower than the via: no via was put into them": "деякі площадки вужчі за перехідний отвір: у них його не поставлено",
+ "the part has no pad under the body for thermal vias": "компонент не має площадки під корпусом для теплових перехідних отворів",
+ "vias in pads: the board maker must fill and cap them (IPC-4761 type VII)": "перехідні отвори в площадках: виробник плати має їх заповнити й закрити (IPC-4761 тип VII)",
+ "micro vias from the layer of the pads to the next one": "мікроотвори з шару площадок до сусіднього",
+ "the vias of the rules do not fit between the balls: a micro via in each ball": "перехідні отвори з правил не вміщуються між кульками: мікроотвір у кожній кульці"
 }

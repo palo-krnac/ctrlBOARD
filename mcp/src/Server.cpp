@@ -2158,12 +2158,19 @@ struct Server::Impl {
         add("fanout", {"Fan a part out: each pad with a net gets a short track and a via, so its net can go on on another "
                        "layer. A ball grid (BGA) gets a via between four balls towards the corner of its quarter (dog bone); "
                        "the outer ring is left to escape on its own layer unless outer_rings is 0. Pads along the sides "
-                       "(QFN, QFP) get a track straight out and a via beyond the pad, staggered in two rows. Nothing is laid "
+                       "(QFN, QFP) get a track straight out and a via beyond the pad, staggered in two rows. via_in_pad puts the via "
+                       "into the pad itself (fine BGAs where nothing fits between the balls; the maker must fill and cap such vias), "
+                       "micro_vias makes them laser vias to the next layer (boards of more than two layers whose rules give micro vias), "
+                       "thermal_vias puts a grid of vias into the pad under the body. Nothing is laid "
                        "that breaks the rules; what got nothing is counted as skipped.",
             {{"reference", str("Reference of the part, for example U1")},
              {"outer_rings", {{"type", "integer"}, {"description", "BGA: outer rings of balls left without vias. Default 1."}}},
              {"via_diameter", num("Via diameter in mm. Default: the rules.")},
-             {"via_drill", num("Via drill in mm. Default: the rules.")}},
+             {"via_drill", num("Via drill in mm. Default: the rules.")},
+             {"via_in_pad", boolean("The via in the middle of each pad, without a track. Default false.")},
+             {"micro_vias", boolean("Micro vias from the pad's layer to the next one. Default false.")},
+             {"thermal_vias", boolean("A grid of vias in the pad under the body. Default false.")},
+             {"thermal_pitch", num("Pitch of the thermal vias in mm. Default 1.0.")}},
             {"reference"}, true, [this](const json& args) {
                 const std::string reference = text(args, "reference");
                 const int index = board.findFootprint(reference);
@@ -2172,9 +2179,14 @@ struct Server::Impl {
                 options.outerRings = args.value("outer_rings", 1);
                 if (args.contains("via_diameter")) options.viaDiameter = length(args, "via_diameter");
                 if (args.contains("via_drill")) options.viaDrill = length(args, "via_drill");
+                options.viaInPad = args.value("via_in_pad", false);
+                options.microVias = args.value("micro_vias", false);
+                options.thermalVias = args.value("thermal_vias", false);
+                if (args.contains("thermal_pitch")) options.thermalPitch = length(args, "thermal_pitch");
                 const route::FanoutResult done = route::fanout(board, index, options);
                 if (done.kind.empty()) throw ToolError("The part was not fanned out: " + (done.notes.empty() ? std::string() : done.notes.front()));
-                return json{{"kind", done.kind}, {"vias_added", done.vias}, {"tracks_added", done.tracks}, {"skipped", done.skipped}, {"notes", done.notes}};
+                return json{{"kind", done.kind}, {"vias_added", done.vias}, {"tracks_added", done.tracks}, {"skipped", done.skipped},
+                            {"thermal_vias", done.thermalVias}, {"notes", done.notes}};
             }});
 
         add("diff_pair_autoroute", {"Route a differential pair from its pads by itself: both tracks side by side at the gap of the rules, "
@@ -2600,10 +2612,13 @@ struct Server::Impl {
              {"grid", num("Routing grid in mm. Default 0.1. Smaller reaches finer pads and is slower.")},
              {"via_cost", num("What a via costs, as track length in mm. Default 3. Higher gives fewer vias.")},
              {"max_ripups", num("How many times a routed net may be taken out to let another through")},
-             {"pairs", boolean("Route differential pairs first, each as a pair side by side at the gap of the rules. Default true.")}},
+             {"pairs", boolean("Route differential pairs first, each as a pair side by side at the gap of the rules. Default true.")},
+             {"fanout", boolean("Fan ball grids (BGA) out first: dog bones, or micro vias in the balls where vias do not fit between them. "
+                                "Only when every net is routed. Default true.")}},
             {}, true, [this](const json& args) {
                 route::Options options;
                 options.pairs = args.value("pairs", true);
+                options.fanout = args.value("fanout", true);
                 if (args.contains("grid")) options.grid = length(args, "grid");
                 if (args.contains("via_cost")) options.viaCostMm = number(args, "via_cost");
                 if (args.contains("max_ripups")) options.maxRipups = static_cast<int>(number(args, "max_ripups"));
@@ -2630,6 +2645,10 @@ struct Server::Impl {
                 json out = {{"routed", result.routed}, {"failed", result.failed}, {"ripups", result.ripups},
                             {"seconds", round3(result.seconds)}, {"nets", nets}, {"pairs_routed", result.pairs}};
                 if (!result.pairNotes.empty()) out["pair_notes"] = result.pairNotes;
+                if (!result.fanoutNotes.empty()) {
+                    out["fanout_vias"] = result.fanoutVias;
+                    out["fanout_notes"] = result.fanoutNotes;
+                }
                 return out;
             }});
 
