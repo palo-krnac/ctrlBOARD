@@ -5219,6 +5219,18 @@ private slots:
         QVERIFY(!losses->text().contains("0.168"));
         dialog->findChild<QLineEdit*>("loss:QGD")->clear();
         QVERIFY(losses->text().contains("QGD"));  // named as missing
+        // A silicon MOSFET with the recovery charge of its body diode pays it at every hard turn-on.
+        dialog->findChild<QLineEdit*>("loss:QRR")->setText(QStringLiteral("100 nC"));
+        QVERIFY(losses->text().contains("2.400"));  // 100 nC * 48 V * 500 kHz
+        // The inverter page: a 600 V 15 A IPM at 300 V, 10 A RMS, 10 kHz loses 67 W in all, its IGBTs at 92 °C.
+        auto* inverter = dialog->findChild<QLabel*>("inverterResult");
+        QVERIFY(inverter);
+        QVERIFY(inverter->text().contains("67.2"));
+        QVERIFY(inverter->text().contains("92.2"));
+        dialog->findChild<QDoubleSpinBox*>("inverter:current")->setValue(20);  // 28 A peak
+        QVERIFY(!inverter->text().contains("67.2"));
+        dialog->findChild<QLineEdit*>("inverter:Eon")->clear();
+        QVERIFY(inverter->text().contains("Eon"));  // named as missing
         dialog->close();
     }
 

@@ -317,7 +317,7 @@
  "Export STEP...": "Exporter en STEP...",
  "Export STEP": "Exporter en STEP",
  "STEP model (*.step *.stp)": "Modèle STEP (*.step *.stp)",
- "STEP written: the board with %1 holes and %2 blocks of parts: %3": "STEP écrit : la carte avec %1 trous et %2 blocs de composants : %3",
+ "STEP written: the board with %1 holes, %2 components and parts: %3": "STEP écrit : la carte avec %1 trous, %2 composants et pièces : %3",
  "Export for an External Router (DSN)...": "Exporter pour un routeur externe (DSN)...",
  "Export for an External Router": "Exporter pour un routeur externe",
  "Specctra design (*.dsn)": "Conception Specctra (*.dsn)",
@@ -1198,5 +1198,17 @@
  "Junction %1 °C, case %2 °C (steady)": "Jonction %1 °C, boîtier %2 °C (régime établi)",
  "The losses grow faster than the cooling takes them away: the transistor overheats": "Les pertes croissent plus vite que le refroidissement ne les évacue : le transistor surchauffe",
  "Missing values (taken as 0): %1": "Valeurs manquantes (prises à 0) : %1",
- "The bus is above 80 % of the voltage rating": "La tension du bus dépasse 80 % de la tension nominale"
+ "The bus is above 80 % of the voltage rating": "La tension du bus dépasse 80 % de la tension nominale",
+ "Inverter Losses (IGBT, IPM)": "Pertes de l’onduleur (IGBT, IPM)",
+ "Recovery of the opposite body diode: %1 W\n": "Recouvrement de la diode opposée : %1 W\n",
+ "IGBT or IPM": "IGBT ou IPM",
+ "The six switches warm one case (an IPM, a six-pack)": "Les six interrupteurs chauffent un même boîtier (IPM, six-pack)",
+ "Phase current (RMS)": "Courant de phase (efficace)",
+ "Modulation index": "Indice de modulation",
+ "Power factor (cos φ)": "Facteur de puissance (cos φ)",
+ "Case to the air (heat sink)": "Boîtier vers l’air (dissipateur)",
+ "Per switch: IGBT conduction %1 W, switching %2 W; diode conduction %3 W, recovery %4 W\nOne switch %5 W, all six %6 W; peak current %7 A; efficiency %8 %\n": "Par interrupteur : conduction IGBT %1 W, commutation %2 W ; conduction diode %3 W, recouvrement %4 W\nUn interrupteur %5 W, les six %6 W ; courant crête %7 A ; rendement %8 %\n",
+ "Case %1 °C, IGBT junction %2 °C, diode junction %3 °C (steady)": "Boîtier %1 °C, jonction IGBT %2 °C, jonction diode %3 °C (régime établi)",
+ "The losses grow faster than the cooling takes them away: the module overheats": "Les pertes croissent plus vite que le refroidissement ne les évacue : le module surchauffe",
+ "The peak current is above the current rating": "Le courant crête dépasse le courant nominal"
 }
