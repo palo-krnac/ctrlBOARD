@@ -2,7 +2,10 @@
 
 Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR znamená nové funkcie a PATCH opravy; formát súborov sa môže medzi verziami MINOR zmeniť.
 
-## Nevydané
+## 0.2.0 – 2026-12-14
+
+Automatické ukladanie a obnova po páde, 30× rýchlejšie kreslenie veľkých dosiek, rýchlejšie knižnice, BGA
+vyvedenie s mikroprekovmi, cena súčiastok s množstevnými zľavami, puzdrá podľa IPC-7351B, knižnica NXP MCX.
 
 ### Puzdrá podľa IPC-7351B (K-04)
 
@@ -16,6 +19,11 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
   (SSOP, TSSOP, MSOP; jemný rozostup ≤ 0,625 mm so zápornou bočnou hranou), QFP, SOJ, PLCC, SON/DFN, QFN (aj
   s vývodmi odsadenými od okraja tela). **Tri úrovne hustoty** A (najviac materiálu), B (nominálna), C (najmenej)
   aj s presahom obvodu súčiastky (courtyard) 0,5 / 0,25 / 0,1 mm.
+- **SOT-23, SOT-23-5, SOT-223:** rady s vynechanými miestami, vlastným počtom miest v pravom rade a širokým
+  chladiacim vývodom (SOT95P280X145-5N…).
+- **BGA z priemeru guľky:** plôška podľa tabuliek IPC-7351B pre zmršťujúce sa guľky (bežné) aj nezmršťujúce sa
+  (plôška väčšia ako guľka, pre prekovy v plôškach); guľka medzi riadkami tabuľky berie riadok menšej guľky
+  (s poznámkou); presah 2,0 / 1,0 / 0,5 mm podľa úrovne; názov BGA99C80P10X10_900X900X120N.
 - **Názov podľa IPC-7351:** SOIC127P600X175-8N, QFP50P1200X1200X160-64N, QFN50P500X500X100-33N, RESC2012X65N…
 - **Plôška pod telom:** plôšky QFN/SON sa pri päte skrátia, aby od nej ostalo 0,2 mm (s poznámkou).
 - **Štyri strany s nerovnakými stranami** (napr. QFN 3 × 4 mm so 6 a 4 plôškami na strane) – aj v sprievodcovi
