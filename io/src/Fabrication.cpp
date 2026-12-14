@@ -1,5 +1,7 @@
 #include "ctrlboard/io/Fabrication.h"
 
+#include "ctrlboard/core/Copper.h"
+
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -403,6 +405,45 @@ std::map<std::string, std::string> fabricationFiles(const Board& board, const st
     }
     files[name + "-PTH.drl"] = excellon(plated, true, 1, board.copperLayers, board.copperLayers);
     files[name + "-NPTH.drl"] = excellon(nonPlated, false, 1, board.copperLayers, board.copperLayers);
+    // What the board house must know of the vias beyond the drill files: vias in pads are filled and capped
+    // (or the solder runs down them), micro vias are drilled by laser.
+    {
+        std::map<Coord, int> inPads;                          // by drill
+        std::map<std::pair<int, int>, std::map<Coord, int>> micro;   // by layers, then by drill
+        const std::vector<CopperItem> copper = collectCopper(board);
+        for (const Via& via : board.vias) {
+            if (viaIsMicro(board, via)) ++micro[{viaFirstLayer(board, via), viaLastLayer(board, via)}][via.drill];
+            const bool inPad = std::any_of(copper.begin(), copper.end(), [&](const CopperItem& item) {
+                return item.kind == CopperItem::Kind::Pad && item.layer >= 0 && item.net == via.net && viaOnLayer(board, via, item.layer) &&
+                       distance(toVec(via.position), item.shape) <= 0;
+            });
+            if (inPad) ++inPads[via.drill];
+        }
+        if (!inPads.empty() || !micro.empty()) {
+            const auto mm = [](Coord value) {
+                char buffer[32];
+                std::snprintf(buffer, sizeof buffer, "%.3f", toMm(value));
+                return std::string(buffer);
+            };
+            std::ostringstream text;
+            text << "Notes on the vias of " << name << " for the board house\n\n";
+            if (!inPads.empty()) {
+                int all = 0;
+                for (const auto& [drill, count] : inPads) all += count;
+                text << "Vias in pads: " << all << ". Fill them and cap them flat (IPC-4761 type VII), so that no solder runs down.\n";
+                for (const auto& [drill, count] : inPads) text << "  " << count << " x drill " << mm(drill) << " mm\n";
+                text << "\n";
+            }
+            for (const auto& [span, drills] : micro) {
+                int all = 0;
+                for (const auto& [drill, count] : drills) all += count;
+                text << "Micro vias from " << board.layerName(span.first) << " to " << board.layerName(span.second) << ": " << all
+                     << ", laser drilled (drill file " << name << "-PTH-" << fileLayer(board.layerName(span.first)) << "-" << fileLayer(board.layerName(span.second)) << ".drl).\n";
+                for (const auto& [drill, count] : drills) text << "  " << count << " x drill " << mm(drill) << " mm\n";
+            }
+            files[name + "-via-notes.txt"] = text.str();
+        }
+    }
     if (!board.stackup.empty() && stackupProblem(board.stackup, board.copperLayers).empty()) {
         // The build the board was designed for, for the board house to read. Only one the designer
         // set: the usual build is an assumption of the program, not something to ask of the maker.

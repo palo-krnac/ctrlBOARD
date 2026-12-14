@@ -16,6 +16,10 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
   mikroprekovy, mikroprekov v každej guličke. Čo urobil, ukáže v zozname problémov; MCP vráti `fanout_vias`
   a `fanout_notes`.
 - Oprava autoroutera: od slepého alebo vnoreného prekovu ťahal aj po vrstvách, do ktorých prekov nesiaha.
+- Výrobné podklady: keď má doska prekovy v plôškach alebo mikroprekovy, pribudne súbor `<názov>-via-notes.txt` pre
+  výrobcu – koľko prekovov v plôškach a s akým vrtákom (vyplniť a zakryť, IPC-4761 typ VII) a mikroprekovy po
+  dvojiciach vrstiev (vŕtané laserom, s menom ich vŕtacieho súboru). Prekov v plôške sa pozná sám (prekov tej istej
+  siete v plôške na vonkajšej vrstve), aj keď ho niekto položil ručne.
 
 ### Doska sa kreslí 30× rýchlejšie (T-07)
 

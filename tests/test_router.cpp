@@ -15,6 +15,7 @@
 #include "ctrlboard/route/Shove.h"
 #include "ctrlboard/route/PairRoute.h"
 #include "ctrlboard/route/Fanout.h"
+#include "ctrlboard/io/Fabrication.h"
 #include "ctrlboard/route/Tune.h"
 #include "ctrlboard/core/Length.h"
 #include "helpers.h"
@@ -1384,6 +1385,16 @@ TEST_CASE("A fine BGA gets micro vias in its balls, a QFN thermal vias in its pa
     }
     REQUIRE(std::any_of(done.notes.begin(), done.notes.end(), [](const std::string& note) { return note.find("fill and cap") != std::string::npos; }));
     fannedClean(board);
+    // The board house is told: a file of notes beside the drill files.
+    {
+        const auto files = io::fabricationFiles(board, "bga");
+        REQUIRE(files.count("bga-via-notes.txt") == 1);
+        const std::string& notes = files.at("bga-via-notes.txt");
+        CHECK(notes.find("Vias in pads: 16. Fill them and cap them flat (IPC-4761 type VII)") != std::string::npos);
+        CHECK(notes.find("16 x drill 0.100 mm") != std::string::npos);
+        CHECK(notes.find("Micro vias from F.Cu to In1.Cu: 16, laser drilled") != std::string::npos);
+        REQUIRE(files.count("bga-PTH-F_Cu-In1_Cu.drl") == 1);
+    }
 
     // A via wider than the ball is not put into it; on two layers there are no micro vias.
     Board wide = fourLayers(30, 20);
@@ -1410,6 +1421,14 @@ TEST_CASE("A fine BGA gets micro vias in its balls, a QFN thermal vias in its pa
     done = route::fanoutForRouting(both, 1);
     REQUIRE(done.vias == 16);
     REQUIRE(done.tracks == 16);
+    {
+        // Dog bones are vias beside the balls: nothing to tell beyond the micro vias of U1.
+        Board bones = fourLayers(40, 20);
+        bones.footprints.push_back(ballGrid(bones, "U2", 28, 10, 6, 0.8, 0.4));
+        route::fanoutForRouting(bones, 0);
+        REQUIRE(!bones.vias.empty());
+        REQUIRE(io::fabricationFiles(bones, "b").count("b-via-notes.txt") == 0);
+    }
     REQUIRE(route::isBallGrid(both, 1));
     fannedClean(both);
 
