@@ -51,8 +51,12 @@ struct Session {
     // The model files (.ctrlmodels) of the loaded libraries. Models are read
     // from them when a part that names one is placed.
     std::vector<std::shared_ptr<io::ModelFile>> modelFiles;
-    // The model of this name from the model files, or nothing.
-    std::shared_ptr<const core::Mesh3> findModel(const std::string& name) const;
+    // The model of this name from the model files, or nothing. Given the footprint that names it, the
+    // model file of that footprint's own library comes first: libraries may hold models of the same name
+    // placed differently for their own footprints.
+    std::shared_ptr<const core::Mesh3> findModel(const std::string& name, const std::string& footprint = {}) const;
+    // The model file of each library, by the library's name.
+    std::map<std::string, std::shared_ptr<io::ModelFile>> modelFileOf;
     // The schematic symbol of a footprint, to show beside it: one that names this footprint (the user's
     // own first), one of the same name, or the plain symbol of its kind (R_0402 -> R, LED_0603 -> LED)
     // when it has as many pins as the footprint has pads. Null when there is none.

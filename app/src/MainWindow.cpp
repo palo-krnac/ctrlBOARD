@@ -4115,7 +4115,7 @@ void MainWindow::placeSymbol() {
             const auto footprint = m_session.library.find(found->second.footprint);
             std::shared_ptr<const core::Mesh3> model;
             if (footprint != m_session.library.end() && !footprint->second.model && !footprint->second.modelName.empty()) {
-                model = m_session.findModel(footprint->second.modelName);
+                model = m_session.findModel(footprint->second.modelName, footprint->second.name);
             }
             preview->show(&found->second, footprint != m_session.library.end() ? &footprint->second : nullptr, model);
             value->setText(QString::fromStdString(found->second.power && found->second.name != "GND" ? std::string("+3V3") : found->second.value));

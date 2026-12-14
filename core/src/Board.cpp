@@ -6,7 +6,9 @@
 
 #include <cctype>
 
+#include <algorithm>
 #include <cmath>
+#include <map>
 #include <stdexcept>
 #include <cstdio>
 
@@ -609,6 +611,64 @@ Point padPosition(const Footprint& footprint, const Pad& pad) {
     const double s = std::sin(angle);
     return {footprint.position.x + static_cast<Coord>(std::llround(x * c - y * s)),
             footprint.position.y + static_cast<Coord>(std::llround(x * s + y * c))};
+}
+
+PadFit padFit(const Footprint& from, const Footprint& to) {
+    // A pad or two more on one side (an exposed pad drawn as one pad or as none, a mounting pad left out)
+    // still fits: the pads of the side with fewer must each find their place on the other.
+    const std::size_t fewer = std::min(from.pads.size(), to.pads.size()), more = std::max(from.pads.size(), to.pads.size());
+    if (fewer < 2 || more - fewer > 2) {
+        return {};
+    }
+    constexpr double kTolerance = 50000;  // 0.05 mm
+    // Pads whose name is on one pad of each side are matched by name, the others to the nearest pad.
+    std::map<std::string, int> fromNames, toNames;
+    for (const Pad& pad : from.pads) ++fromNames[pad.name];
+    for (const Pad& pad : to.pads) ++toNames[pad.name];
+    const auto named = [&](const std::string& name) {
+        if (name.empty()) return false;
+        const auto a = fromNames.find(name), b = toNames.find(name);
+        return a != fromNames.end() && b != toNames.end() && a->second == 1 && b->second == 1;
+    };
+    for (const bool mirrored : {false, true}) {
+        for (const int turn : {0, 90, 180, 270}) {
+            const double angle = turn * 3.14159265358979323846 / 180.0;
+            const double c = std::round(std::cos(angle)), s = std::round(std::sin(angle));
+            std::vector<bool> used(to.pads.size(), false);
+            bool fits = true;
+            // Each pad of `from` turned onto `to`; with fewer pads on `to`, each of those taken back onto `from`
+            // instead (the inverse: turned back, then mirrored).
+            const bool forward = from.pads.size() <= to.pads.size();
+            const std::vector<Pad>& own = forward ? from.pads : to.pads;
+            const std::vector<Pad>& other = forward ? to.pads : from.pads;
+            used.assign(other.size(), false);
+            for (const Pad& pad : own) {
+                double x, y;
+                if (forward) {
+                    const double px = mirrored ? -static_cast<double>(pad.offset.x) : static_cast<double>(pad.offset.x);
+                    x = px * c - pad.offset.y * s, y = px * s + pad.offset.y * c;
+                } else {
+                    const double bx = pad.offset.x * c + pad.offset.y * s, by = -pad.offset.x * s + pad.offset.y * c;
+                    x = mirrored ? -bx : bx, y = by;
+                }
+                int best = -1;
+                double bestDistance = kTolerance;
+                const bool byName = named(pad.name);
+                for (std::size_t i = 0; i < other.size(); ++i) {
+                    if (used[i] || (byName ? other[i].name != pad.name : named(other[i].name))) continue;
+                    const double d = std::hypot(other[i].offset.x - x, other[i].offset.y - y);
+                    if (d <= bestDistance) best = static_cast<int>(i), bestDistance = d;
+                }
+                if (best < 0) {
+                    fits = false;
+                    break;
+                }
+                used[static_cast<std::size_t>(best)] = true;
+            }
+            if (fits) return {turn, mirrored};
+        }
+    }
+    return {};
 }
 
 Point footprintPoint(const Footprint& footprint, Point local) {
