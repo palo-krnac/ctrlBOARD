@@ -81,6 +81,8 @@ enum class Family {
     Soic, Sop, Qfp,                                 // gull-wing
     Soj, Plcc,                                      // J-lead
     Son, Qfn,                                       // no-lead
+    Sot,                                            // SOT-23, SOT-223...: gull-wing rows of unlike sides
+    Bga,                                            // ball grid
 };
 struct Package {
     Family family = Family::Soic;
@@ -98,7 +100,22 @@ struct Package {
     double height = 0;           // most height, for the name; 0 = left out of the name
     double thermalX = 0, thermalY = 0;   // the pad under the body (most size of the exposed pad), 0 = none
     double fabrication = 0.1, placement = 0.05;
+    // Two rows of unlike sides (SOT-23, SOT-223): places of the pattern without a pad, counted as the
+    // pattern numbers them (1 at the top left, down the left side, up the right one); how many places
+    // stand in the right row (-1 = half); the lead width of the right row when it differs (the tab).
+    std::vector<int> skip;
+    int secondRow = -1;
+    Dim secondWidth;
+    // BGA: `pins` places in rows of `columns` balls (0 = square), `ball` the nominal ball diameter,
+    // collapsing balls (the usual ones) or not.
+    int columns = 0;
+    double ball = 0;
+    bool collapsing = true;
 };
+// The land of a ball by IPC-7351B tables 14-5 and 14-6: the most size of the land variation, as
+// section 14.4.2 asks. A ball between two rows of the table takes the row of the smaller one.
+// `note` gets a line when the ball is not a row of the table. Throws outside the table.
+double bgaLand(double ball, bool collapsing, std::string* note = nullptr);
 Lead leadOf(Family family);
 std::string ipcName(const Package& package);
 // The footprint spec with the IPC land pattern; `lands` gets the land along X (and along Y for

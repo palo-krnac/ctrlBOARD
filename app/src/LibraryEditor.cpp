@@ -1622,10 +1622,12 @@ void LibraryEditor::askIpc() {
     family->setObjectName(QStringLiteral("family"));
     family->addItems({tr("Chip resistor"), tr("Chip capacitor"), tr("Chip inductor"), tr("Chip diode"), tr("Tantalum capacitor (molded)"),
                       tr("SOIC (gull-wing, 1.27 mm)"), tr("SOP, SSOP, TSSOP, MSOP (gull-wing)"), tr("QFP (gull-wing, four sides)"),
-                      tr("SOJ (J-lead)"), tr("PLCC (J-lead, four sides)"), tr("SON, DFN (no leads)"), tr("QFN (no leads, four sides)")});
+                      tr("SOJ (J-lead)"), tr("PLCC (J-lead, four sides)"), tr("SON, DFN (no leads)"), tr("QFN (no leads, four sides)"),
+                      tr("SOT-23, SOT-223 (gull-wing, unlike sides)"), tr("BGA (ball grid)")});
     static const ipc::Family families[] = {ipc::Family::Resistor, ipc::Family::Capacitor, ipc::Family::Inductor, ipc::Family::Diode,
                                            ipc::Family::TantalumCapacitor, ipc::Family::Soic, ipc::Family::Sop, ipc::Family::Qfp,
-                                           ipc::Family::Soj, ipc::Family::Plcc, ipc::Family::Son, ipc::Family::Qfn};
+                                           ipc::Family::Soj, ipc::Family::Plcc, ipc::Family::Son, ipc::Family::Qfn,
+                                           ipc::Family::Sot, ipc::Family::Bga};
     family->setCurrentIndex(5);
     auto* density = new QComboBox(&dialog);
     density->setObjectName(QStringLiteral("density"));
@@ -1667,7 +1669,26 @@ void LibraryEditor::askIpc() {
     auto [lengthRow, lengthMin, lengthMax] = pair("leadLength", 0.4, 1.27);
     auto [widthRow, widthMin, widthMax] = pair("leadWidth", 0.31, 0.51);
     auto [pullRow, pullMin, pullMax] = pair("pullBack", 0, 0);
-    for (LengthBox* box : {spanYMin, spanYMax, pullMin, pullMax}) box->setSpecialValueText(tr("none"));
+    auto [tabRow, tabMin, tabMax] = pair("tabWidth", 0, 0);
+    for (LengthBox* box : {spanYMin, spanYMax, pullMin, pullMax, tabMin, tabMax}) box->setSpecialValueText(tr("none"));
+    // SOT and BGA: places without a pad, the places of the right row, balls.
+    auto* skip = new QLineEdit(&dialog);
+    skip->setObjectName(QStringLiteral("skip"));
+    skip->setPlaceholderText(tr("SOT-23: 2 (4 places, 1 on the right); SOT-23-5: 5 (6 places)"));
+    auto* secondRow = new QSpinBox(&dialog);
+    secondRow->setObjectName(QStringLiteral("secondRow"));
+    secondRow->setRange(-1, 1000);
+    secondRow->setValue(-1);
+    secondRow->setSpecialValueText(tr("half"));
+    auto* columns = new QSpinBox(&dialog);
+    columns->setObjectName(QStringLiteral("columns"));
+    columns->setRange(0, 100);
+    columns->setSpecialValueText(tr("square"));
+    auto* ball = length("ball", 0);
+    ball->setSpecialValueText(tr("none"));
+    auto* collapsing = new QCheckBox(tr("Collapsing balls (the usual ones); off: lands larger than the ball, for vias in the lands"), &dialog);
+    collapsing->setObjectName(QStringLiteral("collapsing"));
+    collapsing->setChecked(true);
     auto* bodyX = length("bodyX", 3.9);
     auto* bodyY = length("bodyY", 4.9);
     auto* height = length("height", 1.75);
@@ -1691,6 +1712,12 @@ void LibraryEditor::askIpc() {
     form->addRow(tr("Lead length (L)"), lengthRow);
     form->addRow(tr("Lead width (b; chips: body width)"), widthRow);
     form->addRow(tr("SON, QFN: pull back from the body edge"), pullRow);
+    form->addRow(tr("Places without a pad"), skip);
+    form->addRow(tr("SOT: places in the right row"), secondRow);
+    form->addRow(tr("SOT: lead width of the right row (tab)"), tabRow);
+    form->addRow(tr("BGA: balls in a row"), columns);
+    form->addRow(tr("BGA: ball diameter (nominal)"), ball);
+    form->addRow(collapsing);
     form->addRow(tr("Body along X"), bodyX);
     form->addRow(tr("Body along Y"), bodyY);
     form->addRow(tr("Height (most)"), height);
@@ -1734,6 +1761,24 @@ void LibraryEditor::askIpc() {
         package.height = height->value();
         package.thermalX = thermalX->value();
         package.thermalY = thermalY->value();
+        for (const QString& place : skip->text().split(QRegularExpression(QStringLiteral("[^0-9]+")), Qt::SkipEmptyParts)) package.skip.push_back(place.toInt());
+        const bool sot = package.family == ipc::Family::Sot, bga = package.family == ipc::Family::Bga;
+        if (sot) {
+            package.secondRow = secondRow->value();
+            package.secondWidth = dim(tabMin, tabMax);
+        }
+        if (bga) {
+            package.columns = columns->value();
+            package.ball = ball->value();
+            package.collapsing = collapsing->isChecked();
+        }
+        skip->setEnabled(sot || bga);
+        secondRow->setEnabled(sot);
+        tabRow->setEnabled(sot);
+        columns->setEnabled(bga);
+        ball->setEnabled(bga);
+        collapsing->setEnabled(bga);
+        for (QWidget* w : {spanRow, lengthRow, widthRow}) w->setEnabled(!bga);
         pins->setEnabled(!chip);
         pitch->setEnabled(!chip);
         const bool four = package.family == ipc::Family::Qfp || package.family == ipc::Family::Qfn || package.family == ipc::Family::Plcc;
@@ -1743,10 +1788,17 @@ void LibraryEditor::askIpc() {
         try {
             spec = ipc::ipcPackage(package, &lands);
             error.clear();
-            QStringList lines{tr("%1: Z %2, G %3, X %4 mm - pads %5 x %6 mm, %7 mm apart")
-                                  .arg(QString::fromStdString(spec.name)).arg(lands[0].z).arg(lands[0].g).arg(lands[0].x)
-                                  .arg(lands[0].padLength()).arg(lands[0].x).arg(lands[0].span())};
-            if (lands.size() > 1 && (lands[1].z != lands[0].z || lands[1].g != lands[0].g || lands[1].x != lands[0].x)) {
+            QStringList lines;
+            if (bga) {
+                lines << tr("%1: lands %2 mm across").arg(QString::fromStdString(spec.name)).arg(lands[0].x);
+            } else {
+                lines << tr("%1: Z %2, G %3, X %4 mm - pads %5 x %6 mm, %7 mm apart")
+                             .arg(QString::fromStdString(spec.name)).arg(lands[0].z).arg(lands[0].g).arg(lands[0].x)
+                             .arg(lands[0].padLength()).arg(lands[0].x).arg(lands[0].span());
+            }
+            if (lands.size() > 1 && sot) {
+                lines << tr("tab: X %1 mm").arg(lands[1].x);
+            } else if (lands.size() > 1 && (lands[1].z != lands[0].z || lands[1].g != lands[0].g || lands[1].x != lands[0].x)) {
                 lines << tr("along Y: Z %1, G %2, X %3 mm").arg(lands[1].z).arg(lands[1].g).arg(lands[1].x);
             }
             for (const ipc::Land& l : lands) {
@@ -1762,9 +1814,11 @@ void LibraryEditor::askIpc() {
         buttons->button(QDialogButtonBox::Ok)->setEnabled(error.isEmpty());
     };
     for (QComboBox* box : {family, density}) connect(box, &QComboBox::currentIndexChanged, &dialog, work);
-    for (QSpinBox* box : {pins, across}) connect(box, &QSpinBox::valueChanged, &dialog, work);
+    for (QSpinBox* box : {pins, across, secondRow, columns}) connect(box, &QSpinBox::valueChanged, &dialog, work);
+    connect(skip, &QLineEdit::textChanged, &dialog, work);
+    connect(collapsing, &QCheckBox::toggled, &dialog, work);
     for (LengthBox* box : {pitch, spanMin, spanMax, spanYMin, spanYMax, lengthMin, lengthMax, widthMin, widthMax, pullMin, pullMax,
-                           bodyX, bodyY, height, thermalX, thermalY}) {
+                           bodyX, bodyY, height, thermalX, thermalY, tabMin, tabMax, ball}) {
         connect(box, &QDoubleSpinBox::valueChanged, &dialog, work);
     }
     work();

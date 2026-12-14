@@ -1367,9 +1367,11 @@ struct Server::Impl {
                               "too. Give each dimension as [least, most] in mm, or as one number when it has no tolerance. "
                               "Returns the name, Z (outer edge to outer edge of opposite pads), G (inner edge to inner edge), "
                               "X (pad width), the pad size and span, and notes about anything to check.",
-            {{"family", {{"type", "string"}, {"enum", {"resistor", "capacitor", "inductor", "diode", "tantalum", "soic", "sop", "qfp", "soj", "plcc", "son", "qfn"}},
+            {{"family", {{"type", "string"}, {"enum", {"resistor", "capacitor", "inductor", "diode", "tantalum", "soic", "sop", "qfp", "soj", "plcc", "son", "qfn", "sot", "bga"}},
                          {"description", "resistor, capacitor, inductor, diode = chips with end terminations (0402 and up); tantalum = molded body with leads bent under; "
-                                         "soic (1.27 mm pitch), sop (TSSOP, MSOP, SSOP), qfp = gull-wing; soj, plcc = J-lead; son (DFN), qfn = no leads"}}},
+                                         "soic (1.27 mm pitch), sop (TSSOP, MSOP, SSOP), qfp = gull-wing; soj, plcc = J-lead; son (DFN), qfn = no leads; "
+                                         "sot = gull-wing rows of unlike sides (SOT-23: pins 4, second_row 1, skip [2]; SOT-23-5: pins 6, skip [5]; SOT-223: pins 4, second_row 1, second_lead_width the tab); "
+                                         "bga = ball grid from the ball diameter"}}},
              {"density", {{"type", "string"}, {"enum", {"most", "nominal", "least"}}, {"description", "Level A (most material: hand or wave soldering, rugged), B (nominal, the default), C (least: dense boards)"}}},
              {"pins", num("Pads of the leads, without the pad under the body. Chips: 2.")},
              {"pins_across", num("qfp, qfn, plcc with unlike sides: pads on the bottom and on the top side each. Default: a quarter.")},
@@ -1385,10 +1387,16 @@ struct Server::Impl {
              {"height", num("Most height of the part, mm: goes into the name")},
              {"thermal_x", num("Pad under the body (exposed pad), size along X, mm")},
              {"thermal_y", num("Pad under the body, size along Y, mm")},
+             {"skip", {{"type", "array"}, {"items", {{"type", "integer"}}}, {"description", "sot, bga: places of the pattern without a pad, counted from 1 in the order of numbering (bga: row by row from A1)"}}},
+             {"second_row", num("sot: how many places stand in the right row")},
+             {"second_lead_width", {{"description", "sot: lead width of the right row when it differs (the tab of SOT-223)"}}},
+             {"columns", num("bga: balls in a row. Default: a square grid")},
+             {"ball", num("bga: nominal ball diameter, mm")},
+             {"collapsing", boolean("bga: collapsing balls (the usual ones; default true). false = lands larger than the ball, for vias in the lands")},
              {"name", str("Name of the footprint. Default: the IPC-7351 name")},
              {"fabrication_tolerance", num("F, mm. Default 0.1")},
              {"placement_tolerance", num("P, mm. Default 0.05")}},
-            {"family", "span", "lead_width"}, true, [this](const json& args) {
+            {"family"}, true, [this](const json& args) {
                 namespace ipc = ctrlboard::core::ipc;
                 const auto dim = [&](const char* key) {
                     ipc::Dim d;
@@ -1409,9 +1417,9 @@ struct Server::Impl {
                     {"resistor", ipc::Family::Resistor}, {"capacitor", ipc::Family::Capacitor}, {"inductor", ipc::Family::Inductor},
                     {"diode", ipc::Family::Diode}, {"tantalum", ipc::Family::TantalumCapacitor}, {"soic", ipc::Family::Soic},
                     {"sop", ipc::Family::Sop}, {"qfp", ipc::Family::Qfp}, {"soj", ipc::Family::Soj}, {"plcc", ipc::Family::Plcc},
-                    {"son", ipc::Family::Son}, {"qfn", ipc::Family::Qfn}};
+                    {"son", ipc::Family::Son}, {"qfn", ipc::Family::Qfn}, {"sot", ipc::Family::Sot}, {"bga", ipc::Family::Bga}};
                 const auto family = families.find(text(args, "family"));
-                if (family == families.end()) throw ParamError("'family' must be one of resistor, capacitor, inductor, diode, tantalum, soic, sop, qfp, soj, plcc, son, qfn");
+                if (family == families.end()) throw ParamError("'family' must be one of resistor, capacitor, inductor, diode, tantalum, soic, sop, qfp, soj, plcc, son, qfn, sot, bga");
                 ipc::Package package;
                 package.family = family->second;
                 const std::string density = args.value("density", std::string("nominal"));
@@ -1434,6 +1442,21 @@ struct Server::Impl {
                 package.thermalY = number(args, "thermal_y", 0);
                 package.fabrication = number(args, "fabrication_tolerance", 0.1);
                 package.placement = number(args, "placement_tolerance", 0.05);
+                if (args.contains("skip")) {
+                    if (!args["skip"].is_array()) throw ParamError("'skip' must be a list of numbers");
+                    for (const json& place : args["skip"]) {
+                        if (!place.is_number_integer()) throw ParamError("'skip' must be a list of whole numbers");
+                        package.skip.push_back(place.get<int>());
+                    }
+                }
+                package.secondRow = static_cast<int>(number(args, "second_row", -1));
+                package.secondWidth = dim("second_lead_width");
+                package.columns = static_cast<int>(number(args, "columns", 0));
+                package.ball = number(args, "ball", 0);
+                package.collapsing = args.value("collapsing", true);
+                if (package.family != ipc::Family::Bga && (!package.span.given() || !package.width.given())) {
+                    throw ToolError("'span' and 'lead_width' are needed for this family");
+                }
                 std::vector<ipc::Land> lands;
                 PackageSpec spec;
                 try {

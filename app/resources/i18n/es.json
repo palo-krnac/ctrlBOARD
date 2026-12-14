@@ -1329,5 +1329,15 @@
  "%1: Z %2, G %3, X %4 mm - pads %5 x %6 mm, %7 mm apart": "%1: Z %2, G %3, X %4 mm – pads %5 × %6 mm, a %7 mm",
  "along Y: Z %1, G %2, X %3 mm": "en Y: Z %1, G %2, X %3 mm",
  "Check: %1": "Compruebe: %1",
- "Cannot be worked out: %1": "No se puede calcular: %1"
+ "Cannot be worked out: %1": "No se puede calcular: %1",
+ "SOT-23, SOT-223 (gull-wing, unlike sides)": "SOT-23, SOT-223 (gull-wing, lados desiguales)",
+ "BGA (ball grid)": "BGA (rejilla de bolas)",
+ "SOT-23: 2 (4 places, 1 on the right); SOT-23-5: 5 (6 places)": "SOT-23: 2 (4 posiciones, 1 a la derecha); SOT-23-5: 5 (6 posiciones)",
+ "Collapsing balls (the usual ones); off: lands larger than the ball, for vias in the lands": "Bolas colapsables (las habituales); desactivado: pads mayores que la bola, para vías en los pads",
+ "SOT: places in the right row": "SOT: posiciones en la fila derecha",
+ "SOT: lead width of the right row (tab)": "SOT: ancho del terminal de la fila derecha (lengüeta)",
+ "BGA: balls in a row": "BGA: bolas por fila",
+ "BGA: ball diameter (nominal)": "BGA: diámetro de bola (nominal)",
+ "%1: lands %2 mm across": "%1: pads de %2 mm de diámetro",
+ "tab: X %1 mm": "lengüeta: X %1 mm"
 }

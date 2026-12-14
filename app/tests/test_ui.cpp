@@ -1644,6 +1644,26 @@ private slots:
         QVERIFY(std::any_of(editor.footprint().graphics.begin(), editor.footprint().graphics.end(),
                             [](const FootprintGraphic& g) { return g.layer == DrawLayer::Courtyard; }));
         QCOMPARE(editor.findChild<QLineEdit*>("partName")->text(), QStringLiteral("QFP50P1200X1200X160-64N"));
+        // A BGA from its ball: 8 x 8 balls of 0.45 mm at 0.8 mm, the corner A1 left out.
+        QTimer::singleShot(0, [&] {
+            auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget());
+            QVERIFY(dialog);
+            dialog->findChild<QComboBox*>("family")->setCurrentIndex(13);
+            dialog->findChild<QSpinBox*>("pins")->setValue(64);
+            dialog->findChild<QLineEdit*>("skip")->setText("1");
+            dialog->findChild<QDoubleSpinBox*>("pitch")->setValue(0.8);
+            dialog->findChild<QDoubleSpinBox*>("ball")->setValue(0.45);
+            dialog->findChild<QDoubleSpinBox*>("bodyX")->setValue(7);
+            dialog->findChild<QDoubleSpinBox*>("bodyY")->setValue(7);
+            dialog->findChild<QDoubleSpinBox*>("height")->setValue(1.2);
+            auto* result = dialog->findChild<QLabel*>("result");
+            QVERIFY2(result->text().startsWith("BGA63C80P8X8_700X700X120N"), qPrintable(result->text()));
+            dialog->accept();
+        });
+        button->click();
+        QCOMPARE(editor.footprint().pads.size(), std::size_t{63});
+        QCOMPARE(editor.footprint().pads[0].name, std::string("A2"));
+        QCOMPARE(editor.footprint().pads[0].width, fromMm(0.4));
     }
 
     void footprintsAndSymbolsAreMadeInTheLibraryEditor() {

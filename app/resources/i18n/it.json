@@ -1329,5 +1329,15 @@
  "%1: Z %2, G %3, X %4 mm - pads %5 x %6 mm, %7 mm apart": "%1: Z %2, G %3, X %4 mm – pad %5 × %6 mm, a %7 mm",
  "along Y: Z %1, G %2, X %3 mm": "lungo Y: Z %1, G %2, X %3 mm",
  "Check: %1": "Controlla: %1",
- "Cannot be worked out: %1": "Impossibile calcolare: %1"
+ "Cannot be worked out: %1": "Impossibile calcolare: %1",
+ "SOT-23, SOT-223 (gull-wing, unlike sides)": "SOT-23, SOT-223 (gull-wing, lati disuguali)",
+ "BGA (ball grid)": "BGA (griglia di sfere)",
+ "SOT-23: 2 (4 places, 1 on the right); SOT-23-5: 5 (6 places)": "SOT-23: 2 (4 posizioni, 1 a destra); SOT-23-5: 5 (6 posizioni)",
+ "Collapsing balls (the usual ones); off: lands larger than the ball, for vias in the lands": "Sfere collassabili (le solite); disattivato: pad più grandi della sfera, per via nei pad",
+ "SOT: places in the right row": "SOT: posizioni nella fila destra",
+ "SOT: lead width of the right row (tab)": "SOT: larghezza del terminale della fila destra (aletta)",
+ "BGA: balls in a row": "BGA: sfere per fila",
+ "BGA: ball diameter (nominal)": "BGA: diametro della sfera (nominale)",
+ "%1: lands %2 mm across": "%1: pad di %2 mm di diametro",
+ "tab: X %1 mm": "aletta: X %1 mm"
 }

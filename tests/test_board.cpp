@@ -1694,3 +1694,99 @@ TEST_CASE("IPC-7351B land patterns are worked out from the dimensions of the pac
     wrong.pins = 32;   // eight a side would meet the next row at the corners
     CHECK_THROWS_WITH(ipc::ipcPackage(wrong), "the rows of pads run into each other at the corners");
 }
+
+TEST_CASE("IPC-7351B: SOT packages with unlike sides and ball grids") {
+    namespace ipc = ctrlboard::core::ipc;
+    using Catch::Approx;
+    // SOT-23-5 (JEDEC MO-178 AA): three leads down the left, two at the ends of the right.
+    ipc::Package sot;
+    sot.family = ipc::Family::Sot;
+    sot.pins = 6;
+    sot.skip = {5};
+    sot.pitch = 0.95;
+    sot.span = {2.6, 3.0};
+    sot.length = {0.3, 0.6};
+    sot.width = {0.3, 0.5};
+    sot.bodyX = 1.6;
+    sot.bodyY = 2.9;
+    sot.height = 1.45;
+    std::vector<ipc::Land> lands;
+    const PackageSpec spec = ipc::ipcPackage(sot, &lands);
+    // Z = 2.6 + 0.7 + sqrt(0.4^2 + 0.1^2 + 0.05^2) = 3.715; S = 1.4..2.4 with an RMS tolerance of
+    // 0.583, G = 2.19 - 0.7 - 0.594 = 0.898; X = 0.3 + 0.06 + 0.229 = 0.589.
+    CHECK(lands[0].z == Approx(3.7));
+    CHECK(lands[0].g == Approx(0.9));
+    CHECK(lands[0].x == Approx(0.6));
+    CHECK(spec.name == "SOT95P280X145-5N");
+    const std::vector<Pad> pads = makePackage(spec).pads;
+    REQUIRE(pads.size() == 5);
+    CHECK(pads[3].name == "4");
+    CHECK(pads[3].offset == Point{fromMm(1.15), -fromMm(0.95)});
+    CHECK(pads[4].offset == Point{fromMm(1.15), fromMm(0.95)});
+
+    // SOT-23 (TO-236): pads 1 and 2 on the left, 3 in the middle of the right.
+    ipc::Package three = sot;
+    three.pins = 4;
+    three.secondRow = 1;
+    three.skip = {2};
+    three.pitch = 0.95;
+    const std::vector<Pad> trio = makePackage(ipc::ipcPackage(three)).pads;
+    REQUIRE(trio.size() == 3);
+    CHECK(trio[0].offset.y == fromMm(0.95));
+    CHECK(trio[1].offset.y == -fromMm(0.95));
+    CHECK(trio[2].offset == Point{fromMm(1.15), 0});
+    CHECK(ipc::ipcName(three) == "SOT95P280X145-3N");
+
+    // SOT-223: three leads on the left, the tab on the right with its own width.
+    ipc::Package tab;
+    tab.family = ipc::Family::Sot;
+    tab.pins = 4;
+    tab.secondRow = 1;
+    tab.pitch = 2.3;
+    tab.span = {6.7, 7.3};
+    tab.length = {0.75, 1.1};
+    tab.width = {0.6, 0.84};
+    tab.secondWidth = {2.9, 3.1};
+    tab.bodyX = 3.5;
+    tab.bodyY = 6.5;
+    std::vector<ipc::Land> two;
+    const std::vector<Pad> sot223 = makePackage(ipc::ipcPackage(tab, &two)).pads;
+    REQUIRE(two.size() == 2);
+    REQUIRE(sot223.size() == 4);
+    CHECK(sot223[3].height == fromMm(two[1].x));
+    CHECK(two[1].x > 3.0);
+    CHECK(sot223[0].height == fromMm(two[0].x));
+
+    // Ball grids: the land is the most size of the land variation of IPC-7351B for the ball.
+    CHECK(ipc::bgaLand(0.5, true) == Approx(0.45));
+    CHECK(ipc::bgaLand(0.3, true) == Approx(0.25));
+    CHECK(ipc::bgaLand(0.3, false) == Approx(0.38));
+    std::string note;
+    CHECK(ipc::bgaLand(0.242, true, &note) == Approx(0.20));   // between rows: the smaller ball
+    CHECK_FALSE(note.empty());
+    CHECK_THROWS(ipc::bgaLand(0.1, true));
+    ipc::Package bga;
+    bga.family = ipc::Family::Bga;
+    bga.pins = 100;
+    bga.columns = 10;
+    bga.pitch = 0.8;
+    bga.ball = 0.4;
+    bga.bodyX = bga.bodyY = 9;
+    bga.height = 1.2;
+    bga.skip = {1};
+    std::vector<ipc::Land> ball;
+    const PackageSpec grid = ipc::ipcPackage(bga, &ball);
+    CHECK(grid.name == "BGA99C80P10X10_900X900X120N");
+    CHECK(ball[0].courtyard == Approx(1.0));
+    const std::vector<Pad> balls = makePackage(grid).pads;
+    REQUIRE(balls.size() == 99);
+    CHECK(balls[0].name == "A2");
+    CHECK(balls[0].width == fromMm(0.35));
+    CHECK(balls[0].shape == PadShape::Circle);
+    ipc::Package tight = bga;
+    tight.pitch = 0.35;   // lands of 0.35 mm would touch
+    CHECK_THROWS_WITH(ipc::ipcPackage(tight), "the lands would be wider than the pitch");
+    tight = bga;
+    tight.bodyX = 5;
+    CHECK_THROWS_WITH(ipc::ipcPackage(tight), "the grid of balls does not fit on the body");
+}

@@ -1329,5 +1329,15 @@
  "%1: Z %2, G %3, X %4 mm - pads %5 x %6 mm, %7 mm apart": "%1: Z %2, G %3, X %4 мм – площадки %5 × %6 мм, на відстані %7 мм",
  "along Y: Z %1, G %2, X %3 mm": "уздовж Y: Z %1, G %2, X %3 мм",
  "Check: %1": "Перевірте: %1",
- "Cannot be worked out: %1": "Неможливо обчислити: %1"
+ "Cannot be worked out: %1": "Неможливо обчислити: %1",
+ "SOT-23, SOT-223 (gull-wing, unlike sides)": "SOT-23, SOT-223 (gull-wing, нерівні сторони)",
+ "BGA (ball grid)": "BGA (матриця кульок)",
+ "SOT-23: 2 (4 places, 1 on the right); SOT-23-5: 5 (6 places)": "SOT-23: 2 (4 місця, 1 праворуч); SOT-23-5: 5 (6 місць)",
+ "Collapsing balls (the usual ones); off: lands larger than the ball, for vias in the lands": "Кульки, що осідають (звичайні); вимкнено: площадки більші за кульку, для перехідних отворів у площадках",
+ "SOT: places in the right row": "SOT: місць у правому ряду",
+ "SOT: lead width of the right row (tab)": "SOT: ширина виводу правого ряду (тепловідвід)",
+ "BGA: balls in a row": "BGA: кульок у ряду",
+ "BGA: ball diameter (nominal)": "BGA: діаметр кульки (номінальний)",
+ "%1: lands %2 mm across": "%1: площадки діаметром %2 мм",
+ "tab: X %1 mm": "тепловідвід: X %1 мм"
 }
