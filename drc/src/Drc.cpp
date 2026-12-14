@@ -262,6 +262,11 @@ std::vector<CourtyardClash> courtyardClashes(const core::Board& board) {
             if (yards[i].back != yards[j].back || yards[i].footprint == yards[j].footprint) {
                 continue;
             }
+            // The ring of a courtyard lies in its box: boxes apart, rooms apart. Most pairs end here, without
+            // the rings being compared.
+            if (boxGap(yards[i], yards[j]) > 0) {
+                continue;
+            }
             if (yardGap(yards[i], yards[j]) < -1000) {  // more than a micrometre deep
                 clashes[i] = clashes[j] = 1;
             }
