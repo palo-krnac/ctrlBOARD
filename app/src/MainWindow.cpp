@@ -1,4 +1,6 @@
 #include "MainWindow.h"
+
+#include "BomCost.h"
 #include <QLocale>
 #include "LengthBox.h"
 #include "GerberViewer.h"
@@ -650,6 +652,10 @@ void MainWindow::buildActions() {
     QMenu* exportMenu = file->addMenu(Icons::get(QStringLiteral("export")), tr("Export"));
     exportMenu->setObjectName(QStringLiteral("exportMenu"));
     QAction* fabrication = add(exportMenu, nullptr, "file-export", QT_TR_NOOP("Fabrication Files..."), {}, [this] { exportFabrication(); });
+    add(exportMenu, nullptr, "", QT_TR_NOOP("Cost of the Parts..."), {}, [this] {
+        BomCostDialog dialog(m_session, this);
+        dialog.exec();
+    });
     exportMenu->addSeparator();
     add(file, nullptr, "stack-2", QT_TR_NOOP("Gerber Viewer..."), {}, [this] {
         // The files of this board as they would be written now, read back as the maker's machines read them.
