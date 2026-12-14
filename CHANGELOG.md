@@ -8,6 +8,23 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 Prvé vydanie s inštalátorom pre Windows, AppImage pre Linux a obrazom disku pre macOS.
 
+### Straty meniča s IGBT a IPM, spätné zotavenie diódy
+
+- Kalkulačky majú novú záložku **Straty meniča (IGBT, IPM)**: trojfázový menič so sínusovou moduláciou – vedenie IGBT
+  a diódy podľa ich priamok (VCE(sat), VCE0, VF, VF0) spriemerované cez periódu výstupu, spínacie energie Eon, Eoff a Err
+  prepočítané na napätie zbernice a prúd, na jeden spínač aj na všetkých šesť; teplota puzdra a prechodov IGBT aj diódy
+  (VCE(sat) rastie s teplotou), účinnosť meniča. Súčiastka zo schémy s týmito poľami alebo hodnoty napísané ručne.
+  MCP `inverter_losses`.
+- Straty tranzistora v polmoste rátajú aj spätné zotavenie diódy protiľahlého spínača pri tvrdom zapnutí
+  (pole `QRR`, kremíkové MOSFET-y); MCP `transistor_losses` ho vracia ako `reverse_recovery`.
+
+### Export STEP so skutočnými tvarmi súčiastok (T-03)
+
+- Súčiastky idú do STEP so tvarom svojho 3D modelu namiesto kvádra: každý model raz ako diel z rovinných plôch
+  (trojuholníky, plochy jednej roviny zdieľajú rovinu), každá súčiastka ako výskyt v zostave „components“ pomenovaný
+  označením (U1, C5...), umiestnený ako na doske (spodná strana otočená okolo osi Y), s farbami modelu. STMBL 4.0:
+  386 súčiastok, 24 MB, 1,4 s. Overené načítaním cez Open CASCADE (rovnaké jadro ako FreeCAD).
+
 ### Okrúhle tvary v 3D
 
 - Otvory, okrúhle plôšky, konce ciest a kružnice potlače majú v 3D toľko strán, koľko ich kruh daného polomeru
@@ -34,7 +51,8 @@ Prvé vydanie s inštalátorom pre Windows, AppImage pre Linux a obrazom disku p
   SOIC-8 v STMBL boli otočené o 90°). Plôšky sa párujú podľa čísel, montážne plôšky s iným menom (JST SH: P1/P2 a MP)
   podľa polohy; plôšky len pre pastu sa nerátajú. Kde projekt sám zmenšil či zväčšil model blízkeho puzdra (HADES),
   ostáva jeho mierka.
-- Nové modely: tranzistory D2PAK-7 vo VESC 4.12 (TO-263-7), kryštály 5 × 3,2 mm (STMBL, VESC).
+- Nové modely: tranzistory D2PAK-7 vo VESC 4.12 (TO-263-7), kryštály 5 × 3,2 mm (STMBL, VESC), budič DRV8302 vo VESC
+  (HTSSOP-56 s plôškou; puzdro, ktoré nemá odkrytú plôšku, sa páruje aj s puzdrom s ňou).
 - Model súčiastky sa berie z knižnice jej puzdra: rôzne knižnice majú model rovnakého mena (napr.
   `SOIC-8_3.9x4.9mm_P1.27mm.step`) umiestnený pre svoje puzdro inak a doteraz vyhrala posledná načítaná – puzdrá
   SOIC, SOP, SOT-23 a LQFP tak ležali otočené či obrátene.

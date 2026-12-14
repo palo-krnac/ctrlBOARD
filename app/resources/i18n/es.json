@@ -317,7 +317,7 @@
  "Export STEP...": "Exportar STEP...",
  "Export STEP": "Exportar STEP",
  "STEP model (*.step *.stp)": "Modelo STEP (*.step *.stp)",
- "STEP written: the board with %1 holes and %2 blocks of parts: %3": "STEP escrito: la placa con %1 taladros y %2 bloques de componentes: %3",
+ "STEP written: the board with %1 holes, %2 components and parts: %3": "STEP escrito: la placa con %1 taladros, %2 componentes y piezas: %3",
  "Export for an External Router (DSN)...": "Exportar para un router externo (DSN)...",
  "Export for an External Router": "Exportar para un router externo",
  "Specctra design (*.dsn)": "Diseño Specctra (*.dsn)",
@@ -1198,5 +1198,17 @@
  "Junction %1 °C, case %2 °C (steady)": "Unión %1 °C, encapsulado %2 °C (estable)",
  "The losses grow faster than the cooling takes them away: the transistor overheats": "Las pérdidas crecen más rápido de lo que la refrigeración las evacua: el transistor se sobrecalienta",
  "Missing values (taken as 0): %1": "Valores que faltan (tomados como 0): %1",
- "The bus is above 80 % of the voltage rating": "La tensión del bus supera el 80 % de la tensión nominal"
+ "The bus is above 80 % of the voltage rating": "La tensión del bus supera el 80 % de la tensión nominal",
+ "Inverter Losses (IGBT, IPM)": "Pérdidas del inversor (IGBT, IPM)",
+ "Recovery of the opposite body diode: %1 W\n": "Recuperación del diodo opuesto: %1 W\n",
+ "IGBT or IPM": "IGBT o IPM",
+ "The six switches warm one case (an IPM, a six-pack)": "Los seis interruptores calientan un mismo encapsulado (IPM, six-pack)",
+ "Phase current (RMS)": "Corriente de fase (eficaz)",
+ "Modulation index": "Índice de modulación",
+ "Power factor (cos φ)": "Factor de potencia (cos φ)",
+ "Case to the air (heat sink)": "Encapsulado al aire (disipador)",
+ "Per switch: IGBT conduction %1 W, switching %2 W; diode conduction %3 W, recovery %4 W\nOne switch %5 W, all six %6 W; peak current %7 A; efficiency %8 %\n": "Por interruptor: conducción IGBT %1 W, conmutación %2 W; conducción del diodo %3 W, recuperación %4 W\nUn interruptor %5 W, los seis %6 W; corriente de pico %7 A; rendimiento %8 %\n",
+ "Case %1 °C, IGBT junction %2 °C, diode junction %3 °C (steady)": "Encapsulado %1 °C, unión IGBT %2 °C, unión del diodo %3 °C (estable)",
+ "The losses grow faster than the cooling takes them away: the module overheats": "Las pérdidas crecen más rápido de lo que la refrigeración las evacua: el módulo se sobrecalienta",
+ "The peak current is above the current rating": "La corriente de pico supera la corriente nominal"
 }

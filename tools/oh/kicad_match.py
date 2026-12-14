@@ -83,7 +83,7 @@ class Index:
             return None
         mine_once = {n for n in {p[0] for p in mine} if n and sum(1 for q in mine if q[0] == n) == 1} if by_name else set()
         best = None
-        for count in (len(mine), len(mine) + 1):
+        for count in (len(mine), len(mine) + 1, len(mine) - 1):
             for name, theirs, model in self.by_count.get(count, []):
                 if not any(name.lower().startswith(h.lower()) for h in hints):
                     continue
@@ -91,7 +91,7 @@ class Index:
                 # Pads told apart by the same name on both sides (e.g. 1..8 of a connector whose mounting pads
                 # are named differently) are matched by name, the others to the nearest pad.
                 common = mine_once & theirs_once
-                if count != len(mine) and by_name and len(common) != len(mine):
+                if count > len(mine) and by_name and len(common) != len(mine):
                     continue  # one pad more on theirs: where every pad of mine has its namesake, or by position
                 for deg in (0, 90, 180, 270):
                     t = [(p[0], *turn(p[1], p[2], deg), *((p[4], p[3]) if deg % 180 else (p[3], p[4])), p[5])
@@ -106,7 +106,9 @@ class Index:
                     used = set()
                     worst, size = 0.0, 0.0
                     ok = True
-                    for p in sorted(mine, key=lambda p: p[0] not in common):
+                    # One pad fewer on theirs: the largest of mine (an exposed pad they draw without) has no match.
+                    largest = max(mine, key=lambda p: p[3] * p[4]) if count < len(mine) else None
+                    for p in sorted((p for p in mine if p is not largest), key=lambda p: p[0] not in common):
                         if p[0] in common:
                             i = next(i for i, q in enumerate(placed) if q[0] == p[0])
                         else:
