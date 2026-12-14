@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "ctrlboard/core/Geometry.h"
+#include "ctrlboard/core/Pricing.h"
 #include "ctrlboard/core/Mechanical.h"
 #include "ctrlboard/core/Schematic.h"
 
@@ -361,6 +362,9 @@ public:
         bool operator==(const Variant&) const = default;
     };
     std::vector<Variant> variants;
+    // What suppliers ask for the parts, with their quantity discounts (see Pricing.h): kept with the board so
+    // that its costing can be done again as it was. Each offer names the part number it is for.
+    std::vector<Offer> offers;
     // The variant the windows show: its parts not placed are crossed out in the schematic and left
     // out of the 3D view. Empty = the board as it is.
     std::string shownVariant;
