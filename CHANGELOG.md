@@ -7,6 +7,12 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 Automatické ukladanie a obnova po páde, 30× rýchlejšie kreslenie veľkých dosiek, rýchlejšie knižnice, BGA
 vyvedenie s mikroprekovmi, cena súčiastok s množstevnými zľavami, puzdrá podľa IPC-7351B, knižnica NXP MCX.
 
+### Otočenia pre JLCPCB jedným kliknutím (V-03)
+
+- **Doska → Otočenia pri osadzovaní → Opravy pre JLCPCB:** pridá 76 riadkov, o koľko sa súčiastky puzdier KiCadu
+  v osadzovacom súbore otočia, aby ich JLCPCB osadil správne (SOT-23 −90°, SOIC 270°, QFN 270° …; podľa tabuľky
+  JLCKicadTools). Riadky, ktoré v tabuľke už sú, ostanú. MCP: `placement_rotation` s `preset: "jlcpcb"`.
+
 ### Import z KiCadu s 3D modelmi (I-01)
 
 - Pri importe projektu KiCad dostanú súčiastky 3D modely: z knižníc programu, keď majú puzdro rovnakého mena,

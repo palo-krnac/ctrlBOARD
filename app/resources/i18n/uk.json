@@ -1369,5 +1369,7 @@
  "DigiKey did not let the application in: %1": "DigiKey не допустив застосунок: %1",
  "Asking DigiKey...": "Запитую DigiKey...",
  "Fill in the account of at least one supplier: Mouser, Farnell, TME or DigiKey.": "Заповніть обліковий запис хоча б одного постачальника: Mouser, Farnell, TME або DigiKey.",
- "3D models: %1 of %2 parts.": "3D-моделі: %1 з %2 компонентів."
+ "3D models: %1 of %2 parts.": "3D-моделі: %1 з %2 компонентів.",
+ "JLCPCB's Corrections": "Виправлення для JLCPCB",
+ "Adds the rows JLCPCB's assembly needs for KiCad's footprints (SOT-23, SOIC, QFN ...); rows already here stay": "Додає рядки, потрібні монтажу JLCPCB для посадкових місць KiCad (SOT-23, SOIC, QFN ...); наявні рядки залишаються"
 }

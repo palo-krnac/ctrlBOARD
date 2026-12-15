@@ -1369,5 +1369,7 @@
  "DigiKey did not let the application in: %1": "DigiKey aplikaci nepustil: %1",
  "Asking DigiKey...": "Ptám se DigiKey...",
  "Fill in the account of at least one supplier: Mouser, Farnell, TME or DigiKey.": "Vyplňte účet alespoň jednoho dodavatele: Mouser, Farnell, TME nebo DigiKey.",
- "3D models: %1 of %2 parts.": "3D modely: %1 z %2 součástek."
+ "3D models: %1 of %2 parts.": "3D modely: %1 z %2 součástek.",
+ "JLCPCB's Corrections": "Opravy pro JLCPCB",
+ "Adds the rows JLCPCB's assembly needs for KiCad's footprints (SOT-23, SOIC, QFN ...); rows already here stay": "Přidá řádky, které osazování v JLCPCB potřebuje pro pouzdra KiCadu (SOT-23, SOIC, QFN ...); řádky, které tu už jsou, zůstanou"
 }

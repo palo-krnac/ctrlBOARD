@@ -5458,6 +5458,21 @@ private slots:
         QCOMPARE(window.session().board.placementRotations.at("SOT-23*"), 180.0);
         QVERIFY(window.session().undo());
         QVERIFY(window.session().board.placementRotations.empty());
+        // JLCPCB's corrections in one click; a row typed first stays as it is.
+        QTimer::singleShot(0, &window, [&] {
+            auto* dialog = window.findChild<QDialog*>("placementRotations");
+            QVERIFY(dialog);
+            auto* table = dialog->findChild<QTableWidget*>("rotations");
+            dialog->findChild<QPushButton*>("add")->click();
+            table->item(0, 0)->setText("SOT-23*");
+            table->item(0, 1)->setText("180");
+            dialog->findChild<QPushButton*>("jlcpcb")->click();
+            QVERIFY(table->rowCount() > 40);
+            dialog->accept();
+        });
+        action->trigger();
+        QCOMPARE(window.session().board.placementRotations.at("SOT-23*"), 180.0);
+        QCOMPARE(window.session().board.placementRotations.at("SOIC-*"), 270.0);
     }
 
     void theBoxOfASheetIsRenamedAndLosesAPinInItsWindow() {
