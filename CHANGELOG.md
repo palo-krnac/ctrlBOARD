@@ -7,6 +7,14 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 Automatické ukladanie a obnova po páde, 30× rýchlejšie kreslenie veľkých dosiek, rýchlejšie knižnice, BGA
 vyvedenie s mikroprekovmi, cena súčiastok s množstevnými zľavami, puzdrá podľa IPC-7351B, knižnica NXP MCX.
 
+### Import z EAGLE: zakázané oblasti a frézovanie (I-04)
+
+- Oblasti tRestrict a bRestrict prídu ako zakázané oblasti medi na hornej a spodnej vrstve, tKeepout a bKeepout ako
+  oblasti bez súčiastok – z dosky aj z puzdier (na súčiastke na spodku si strany vymenia). Obdĺžniky, mnohouholníky,
+  kruhy aj hrubé čiary.
+- Uzavreté čiary na vrstve Milling sú výrezy v doske ako tie na Dimension. Oblasti vRestrict (len bez prekovov)
+  neprejdú, s poznámkou.
+
 ### Otočenia pre JLCPCB jedným kliknutím (V-03)
 
 - **Doska → Otočenia pri osadzovaní → Opravy pre JLCPCB:** pridá 76 riadkov, o koľko sa súčiastky puzdier KiCadu

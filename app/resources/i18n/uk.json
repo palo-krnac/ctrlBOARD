@@ -1371,5 +1371,6 @@
  "Fill in the account of at least one supplier: Mouser, Farnell, TME or DigiKey.": "Заповніть обліковий запис хоча б одного постачальника: Mouser, Farnell, TME або DigiKey.",
  "3D models: %1 of %2 parts.": "3D-моделі: %1 з %2 компонентів.",
  "JLCPCB's Corrections": "Виправлення для JLCPCB",
- "Adds the rows JLCPCB's assembly needs for KiCad's footprints (SOT-23, SOIC, QFN ...); rows already here stay": "Додає рядки, потрібні монтажу JLCPCB для посадкових місць KiCad (SOT-23, SOIC, QFN ...); наявні рядки залишаються"
+ "Adds the rows JLCPCB's assembly needs for KiCad's footprints (SOT-23, SOIC, QFN ...); rows already here stay": "Додає рядки, потрібні монтажу JLCPCB для посадкових місць KiCad (SOT-23, SOIC, QFN ...); наявні рядки залишаються",
+ "Areas without vias (vRestrict) were left out: tracks may still go there, only vias may not.": "Області без перехідних отворів (vRestrict) пропущено: доріжки там можуть проходити, лише перехідні отвори ні."
 }
