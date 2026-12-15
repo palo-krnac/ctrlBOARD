@@ -3031,8 +3031,13 @@ struct Server::Impl {
                                    "placement_rotation is added on top.",
             {{"footprint", str("Name of the footprint, or its beginning followed by a star, for example SOT-23*")},
              {"degrees", num("Degrees added to the rotation of every such part, counter-clockwise")},
-             {"remove", boolean("Remove the row of this footprint")}},
+             {"remove", boolean("Remove the row of this footprint")},
+             {"preset", {{"type", "string"}, {"enum", {"jlcpcb"}}, {"description", "Add the rows an assembler needs for KiCad's footprints: jlcpcb (SOT-23, SOIC, QFN ...). Rows already in the table stay as they are."}}}},
             {}, true, [this](const json& args) {
+                if (args.contains("preset")) {
+                    if (text(args, "preset") != "jlcpcb") throw ParamError("'preset' must be jlcpcb");
+                    for (const auto& [key, degrees] : io::jlcpcbPlacementRotations()) board.placementRotations.try_emplace(key, degrees);
+                }
                 if (args.contains("footprint")) {
                     const std::string key = text(args, "footprint");
                     if (key.empty()) throw ToolError("The name of the footprint must not be empty");
