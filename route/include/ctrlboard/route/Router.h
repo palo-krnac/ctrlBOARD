@@ -32,6 +32,9 @@ struct Options {
     // Ball grids (BGA) are fanned out first, as fanoutForRouting does: dog bones, or micro vias in the balls
     // where the vias do not fit between them. Only when every net is routed (nets is empty).
     bool fanout = true;
+    // The finished tracks are straightened: jogs and stairs the grid left are laid again from corner to
+    // corner at 0, 45 and 90 degrees where that keeps the rules (never longer than before).
+    bool smooth = true;
 };
 
 struct NetResult {
@@ -64,5 +67,13 @@ struct Result {
 // its work comes out clean. Throws std::runtime_error when the board is too
 // large for the chosen grid.
 Result autoroute(core::Board& board, const Options& options = {});
+
+// Straightens tracks: each run of the given tracks of one width on one layer, with nothing else of its
+// net at its corners (no pad, via or other track), is laid again from corner to corner the shortest way
+// at 0, 45 and 90 degrees - straight or with one bend - wherever that keeps the clearance, edge,
+// cutout and keepout rules. A run is never made longer. Tracks not given are left as they are; the
+// tracks of the board are renumbered. Returns how many tracks fewer the board has. Poured copper is
+// not poured again.
+int straighten(core::Board& board, const std::vector<std::size_t>& tracks);
 
 }  // namespace ctrlboard::route

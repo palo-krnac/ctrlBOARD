@@ -1339,5 +1339,9 @@
  "BGA: balls in a row": "BGA: кульок у ряду",
  "BGA: ball diameter (nominal)": "BGA: діаметр кульки (номінальний)",
  "%1: lands %2 mm across": "%1: площадки діаметром %2 мм",
- "tab: X %1 mm": "тепловідвід: X %1 мм"
+ "tab: X %1 mm": "тепловідвід: X %1 мм",
+ "Straighten Tracks": "Вирівняти доріжки",
+ "Nothing to straighten: the tracks are as short as the rules let them be.": "Нічого вирівнювати: доріжки такі короткі, як дозволяють правила.",
+ "Tracks straightened: %1 fewer pieces.": "Доріжки вирівняно: на %1 відрізків менше.",
+ "Tracks of %1 straightened: %2 fewer pieces.": "Доріжки кола %1 вирівняно: на %2 відрізків менше."
 }

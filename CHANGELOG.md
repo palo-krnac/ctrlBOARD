@@ -7,6 +7,20 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 Automatické ukladanie a obnova po páde, 30× rýchlejšie kreslenie veľkých dosiek, rýchlejšie knižnice, BGA
 vyvedenie s mikroprekovmi, cena súčiastok s množstevnými zľavami, puzdrá podľa IPC-7351B, knižnica NXP MCX.
 
+### Autorouter dvakrát rýchlejší, vyrovnané spoje (R-08, R-12)
+
+- **Na veľkých doskách dvakrát rýchlejší:** STMBL 4.0 (2 vrstvy, 433 súčiastok) 380 s → 190 s a spojí o dve siete
+  viac (224 z 230), STMBL 5.0 560 s → 260 s (230 z 243, o jednu menej). Hľadanie voľnej cesty sa vzdá pri obchádzke
+  dlhšej ako trojnásobok priamej a 25 mm, kým sa dajú iné siete vytrhnúť a smerovať znova (prázdne hľadanie po celej
+  doske bolo väčšinu času); sieť sa najprv smeruje v okne okolo svojich plôšok a až potom po celej doske; spojitosť
+  sa hľadá len pre smerovanú sieť.
+- **Vyrovnané spoje:** po smerovaní sa schody a zbytočné zalomenia, ktoré zostali z mriežky, položia znova od rohu
+  k rohu pod 0, 45 a 90° (rovno alebo s jedným ohybom), kde to pravidlá dovolia – nikdy dlhšie, mimo výrezov, zakázaných
+  oblastí a rozliatej medi iných sietí; odbočky a prekovy na spoji ostanú na mieste. Ak by sa rozliata meď predsa
+  oddelila od plôšky, sieť dostane spoje späť.
+- **Doska → Vyrovnať spoje:** to isté pre sieť vybraného spoja alebo pre všetky (aj spoje kreslené rukou;
+  zamknuté ostanú). MCP `tracks_straighten`.
+
 ### Puzdrá podľa IPC-7351B (K-04)
 
 - **Editor knižnice → tlačidlo Podľa IPC-7351…:** celé puzdro z rozmerov vo výkrese katalógového listu. Zadáte najmenšiu
