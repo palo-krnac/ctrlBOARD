@@ -11,7 +11,12 @@ vyvedenie s mikroprekovmi, cena súčiastok s množstevnými zľavami, puzdrá p
 
 - Výplne (Fills) dosky z Altia: na medi ako meď svojej siete (rozliata meď ich obrysu), na vrstve Overlay ako
   vyplnený tvar potlače (aj v puzdre), na vrstve Keep-Out ako zakázaná oblasť medi; otočené výplne s otočením.
-  Oblasti (Regions) a texty dosky zatiaľ neprejdú, s poznámkou.
+- Oblasti (Regions) z Altia, s oblúkmi (ShapeBasedRegions6) a s otvormi: na medi meď svojej siete, na
+  prekrytí vyplnená potlač, zakázané oblasti (Keep-Out, aj na jednej vrstve medi), výrezy dosky. Kúsky výplne
+  rozliatych polygónov sa preskočia – polygóny sa rozlejú nanovo.
+- Texty z Altia: na potlači dosky aj súčiastok (označenie a komentár ako `${REFERENCE}`/`${VALUE}`, skryté
+  sa vynechajú), v medi ako cesty bez siete; špeciálny reťazec `.Layer_Name` sa nahradí menom vrstvy.
+  Skúšané na skutočných doskách (HiFive1, Fastino, eDP adaptér, Nano XL Link). Kóty zatiaľ neprejdú.
 
 ### Import z EAGLE: zakázané oblasti a frézovanie (I-04)
 

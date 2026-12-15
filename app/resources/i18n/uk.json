@@ -1373,5 +1373,8 @@
  "JLCPCB's Corrections": "Виправлення для JLCPCB",
  "Adds the rows JLCPCB's assembly needs for KiCad's footprints (SOT-23, SOIC, QFN ...); rows already here stay": "Додає рядки, потрібні монтажу JLCPCB для посадкових місць KiCad (SOT-23, SOIC, QFN ...); наявні рядки залишаються",
  "Areas without vias (vRestrict) were left out: tracks may still go there, only vias may not.": "Області без перехідних отворів (vRestrict) пропущено: доріжки там можуть проходити, лише перехідні отвори ні.",
- "Regions, texts and dimensions of the board were left out.": "Області, тексти й розміри плати пропущено."
+ "Regions on mask, paste and mechanical layers and cutouts of poured copper were left out.": "Області на шарах маски, пасти й механічних шарах та вирізи заливки міді пропущено.",
+ "Texts on mask, paste and mechanical layers were left out.": "Тексти на шарах маски, пасти й механічних шарах пропущено.",
+ "Special strings of Altium other than the name, comment and layer (.PCB_Revision and the like) stay as written.": "Спеціальні рядки Altium, крім позначення, коментаря й шару (.PCB_Revision тощо), залишено як є.",
+ "Dimensions of the board were left out.": "Розміри плати пропущено."
 }

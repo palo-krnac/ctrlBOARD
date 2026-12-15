@@ -1373,5 +1373,8 @@
  "JLCPCB's Corrections": "Korrekturen für JLCPCB",
  "Adds the rows JLCPCB's assembly needs for KiCad's footprints (SOT-23, SOIC, QFN ...); rows already here stay": "Fügt die Zeilen hinzu, die die Bestückung bei JLCPCB für KiCad-Footprints braucht (SOT-23, SOIC, QFN ...); vorhandene Zeilen bleiben",
  "Areas without vias (vRestrict) were left out: tracks may still go there, only vias may not.": "Bereiche ohne Vias (vRestrict) wurden ausgelassen: Leiterbahnen dürfen dort verlaufen, nur Vias nicht.",
- "Regions, texts and dimensions of the board were left out.": "Bereiche, Texte und Bemaßungen der Leiterplatte wurden ausgelassen."
+ "Regions on mask, paste and mechanical layers and cutouts of poured copper were left out.": "Bereiche auf Masken-, Pasten- und mechanischen Lagen sowie Aussparungen von Kupferflächen wurden ausgelassen.",
+ "Texts on mask, paste and mechanical layers were left out.": "Texte auf Masken-, Pasten- und mechanischen Lagen wurden ausgelassen.",
+ "Special strings of Altium other than the name, comment and layer (.PCB_Revision and the like) stay as written.": "Sonderzeichenfolgen von Altium außer Bezeichner, Kommentar und Lage (.PCB_Revision u. ä.) bleiben wie geschrieben.",
+ "Dimensions of the board were left out.": "Bemaßungen der Leiterplatte wurden ausgelassen."
 }
