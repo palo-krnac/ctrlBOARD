@@ -11,6 +11,7 @@
 #include "ctrlboard/io/BoardFile.h"
 #include "ctrlboard/core/BasicLibrary.h"
 #include "ctrlboard/io/Fabrication.h"
+#include "ctrlboard/io/Ipc2581.h"
 #include <cstdio>
 #include <sstream>
 #include "ctrlboard/io/KicadImport.h"
@@ -821,4 +822,69 @@ TEST_CASE("Openings a footprint draws on the mask and paste layers go into those
     REQUIRE(has(pasteFile, "C,0.240000*%"));                     // the drawn window, not the shrunk pad
     REQUIRE(count(pasteFile, "D03*") == 1);
     REQUIRE(files.at("bump-B_Mask.gbr").find("G36*") == std::string::npos);
+}
+
+TEST_CASE("The board as one IPC-2581 file: layers, packages, nets, copper, holes, slots and the bill of materials") {
+    Board board = sample();
+    // A slot, a cutout, a pour and a part number besides what the sample has.
+    Footprint slotted;
+    slotted.reference = "J2";
+    slotted.name = "SLOT";
+    slotted.position = {fromMm(20), fromMm(15)};
+    Pad slot;
+    slot.name = "1";
+    slot.type = PadType::ThroughHole;
+    slot.shape = PadShape::Oval;
+    slot.width = fromMm(1.6);
+    slot.height = fromMm(3.0);
+    slot.drill = fromMm(0.8);
+    slot.drillHeight = fromMm(2.2);
+    slotted.pads.push_back(slot);
+    board.footprints.push_back(slotted);
+    board.footprints[0].fields["mpn"] = "RC0603FR-0710KL";
+    board.cutouts.push_back({{fromMm(26), fromMm(12)}, {fromMm(28), fromMm(12)}, {fromMm(28), fromMm(14)}, {fromMm(26), fromMm(14)}});
+    const int net = board.findNet("A");
+    board.footprints[0].pads[1].net = net;
+
+    const std::string xml = io::ipc2581(board, "sample");
+    CHECK(has(xml, "<IPC-2581 revision=\"C\" xmlns=\"http://webstds.ipc.org/2581\""));
+    CHECK(xml.substr(xml.size() - 12) == "</IPC-2581>\n");
+    // Copper on two layers, mask, paste and the drill through the board.
+    CHECK(has(xml, "<Layer name=\"F.Cu\" layerFunction=\"SIGNAL\" side=\"TOP\""));
+    CHECK(has(xml, "<Layer name=\"B.Cu\" layerFunction=\"SIGNAL\" side=\"BOTTOM\""));
+    CHECK(has(xml, "layerFunction=\"SOLDERMASK\" side=\"TOP\""));
+    CHECK(has(xml, "<Layer name=\"DRILL_1_2\" layerFunction=\"DRILL\" side=\"ALL\" polarity=\"POSITIVE\"><Span fromLayer=\"F.Cu\" toLayer=\"B.Cu\"/>"));
+    // A part for each footprint, the one on the back mirrored; packages shared by footprints alike.
+    CHECK(count(xml, "<Component ") == 5);
+    CHECK(has(xml, "refDes=\"R2\" packageRef=\"R_0603\" part=\"4k7 1%\" layerRef=\"B.Cu\" mountType=\"SMT\"><Xform rotation=\"90\" mirror=\"true\"/>"));
+    CHECK(count(xml, "<Package name=\"R_0603\"") == 1);
+    CHECK(has(xml, "part=\"RC0603FR-0710KL\""));
+    // The net with the pin it joins; tracks on both layers, the via on both, its hole.
+    CHECK(has(xml, "<LogicalNet name=\"A\"><PinRef componentRef=\"R1\" pin=\"2\"/></LogicalNet>"));
+    CHECK(count(xml, "<Line startX=\"5.8\" startY=\"5\" endX=\"8\" endY=\"7.2\">") == 1);
+    CHECK(count(xml, "padUsage=\"VIA\"") == 2);
+    CHECK(has(xml, "diameter=\"0.3\" platingStatus=\"VIA\""));
+    CHECK(has(xml, "diameter=\"3.2\" platingStatus=\"NONPLATED\""));
+    CHECK(has(xml, "diameter=\"1\" platingStatus=\"PLATED\""));
+    // The slot as a cavity as long as the hole, turned the way it runs.
+    CHECK(count(xml, "<SlotCavity ") == 1);
+    CHECK(has(xml, "<Oval width=\"2.2\" height=\"0.8\"/>"));
+    // The outline with its cutout, and a line of the bill of materials for each kind of part.
+    CHECK(has(xml, "<Profile><Polygon>"));
+    CHECK(count(xml, "<Cutout>") == 1);
+    CHECK(count(xml, "<BomItem ") == 5);
+    CHECK(has(xml, "OEMDesignNumberRef=\"RC0603FR-0710KL\" quantity=\"1\""));
+
+    // Checked against the schema of IPC-2581C where xmllint is there to do it.
+    namespace fs = std::filesystem;
+    const fs::path schema = fs::path(CTRLBOARD_TEST_DATA) / "ipc2581" / "IPC-2581C.xsd";
+    const fs::path file = fs::temp_directory_path() / "ctrlboard-ipc2581-test.xml";
+    { std::ofstream(file) << xml; }
+#ifndef _WIN32
+    if (std::system("xmllint --version >/dev/null 2>&1") == 0) {
+        const std::string command = "xmllint --noout --schema '" + schema.string() + "' '" + file.string() + "' >/dev/null 2>&1";
+        CHECK(std::system(command.c_str()) == 0);
+    }
+#endif
+    fs::remove(file);
 }

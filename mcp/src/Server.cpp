@@ -37,6 +37,7 @@
 #include "ctrlboard/drc/Drc.h"
 #include "ctrlboard/io/BoardFile.h"
 #include "ctrlboard/io/Fabrication.h"
+#include "ctrlboard/io/Ipc2581.h"
 #include "ctrlboard/io/KicadImport.h"
 #include "ctrlboard/route/Tune.h"
 #include "ctrlboard/core/Length.h"
@@ -3212,6 +3213,17 @@ struct Server::Impl {
                 return deliver(args, "pos", io::placementPos(board, side == "front" ? Side::Front : Side::Back));
             }});
 
+        add("export_ipc2581", {"Write the board as one IPC-2581 revision C file (XML): layers and stack, outline, packages and "
+                               "components, nets, the copper of every layer by net, mask, paste, silkscreen, holes and the bill of "
+                               "materials. export_fabrication writes it too, beside the Gerber files.",
+            {{"path", str("File to write, for example board-ipc2581.xml. Leave out to get the XML back.")}},
+            {}, false, [this](const json& args) {
+                const std::string xml = io::ipc2581(board, board.name.empty() ? "board" : board.name);
+                if (!args.contains("path")) return json{{"xml", xml}};
+                io::writeTextFile(text(args, "path"), xml);
+                return json{{"path", text(args, "path")}, {"bytes", xml.size()}};
+            }});
+
         add("export_fabrication", {"Write everything needed to have the board made and assembled into a "
                                    "folder: Gerber files for copper, solder mask, paste and outline, Excellon "
                                    "drill files, the bill of materials and the placement files (CSV and "
@@ -3235,6 +3247,7 @@ struct Server::Impl {
                 files[name + "-top.pos"] = io::placementPos(board, Side::Front);
                 files[name + "-bottom.pos"] = io::placementPos(board, Side::Back);
                 files[name + ".ipc"] = io::ipcD356(board);  // the netlist for the electrical test
+                files[name + "-ipc2581.xml"] = io::ipc2581(board, name);  // all of it in one file, for houses that read IPC-2581
                 // Each assembly variant gets a bill of materials and placement files of its own.
                 for (const Board::Variant& variant : board.variants) {
                     const Board built = board.withVariant(variant.name);

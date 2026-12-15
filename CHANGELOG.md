@@ -7,6 +7,17 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 Automatické ukladanie a obnova po páde, 30× rýchlejšie kreslenie veľkých dosiek, rýchlejšie knižnice, BGA
 vyvedenie s mikroprekovmi, cena súčiastok s množstevnými zľavami, puzdrá podľa IPC-7351B, knižnica NXP MCX.
 
+### IPC-2581 – celá doska v jednom súbore pre výrobcu (V-07)
+
+- **Súbor → Export → Výrobné súbory** a MCP `export_fabrication` pridajú `<doska>-ipc2581.xml`: IPC-2581 revízie C
+  so všetkým naraz – vrstvy medi, masky, pasty a potlače, vrtanie pre každý rozsah vrstiev (aj slepé a vnorené
+  prekovy), stack (meď a dielektrikum), obrys s výrezmi, puzdrá s vývodmi a ich tvarmi, súčiastky na svojej strane
+  (zo spodnej zrkadlené), siete s vývodmi, ktoré spájajú, meď každej vrstvy po sieťach (plôšky, spoje, prekovy,
+  rozliata meď), otvory pokovené a nepokovené, drážky, kusovník s hodnotou, výrobcom a číslom výrobcu.
+- Samostatne: MCP `export_ipc2581`.
+- Súbor prejde schémou IPC-2581C (všetkých 12 ukážkových dosiek; test ho kontroluje cez xmllint, kde je).
+  V programe výrobcu ani v prehliadači IPC-2581 ešte overený nie je.
+
 ### Autorouter dvakrát rýchlejší, vyrovnané spoje (R-08, R-12)
 
 - **Na veľkých doskách dvakrát rýchlejší:** STMBL 4.0 (2 vrstvy, 433 súčiastok) 380 s → 190 s a spojí o dve siete
