@@ -1234,6 +1234,109 @@ std::int32_t mils(double m) { return static_cast<std::int32_t>(std::llround(m * 
 
 }  // namespace
 
+TEST_CASE("an Altium board's regions and texts come over") {
+    const std::string boardData = altiumRecords({"|RECORD=Board|KIND0=0|VX0=1000mil|VY0=1000mil|KIND1=0|VX1=2000mil|VY1=1000mil"
+                                                 "|KIND2=0|VX2=2000mil|VY2=1500mil|KIND3=0|VX3=1000mil|VY3=1500mil"});
+    const std::string nets = altiumRecords({"|NAME=GND", "|NAME=VCC"});
+    const std::string components = altiumRecords({"|X=1200mil|Y=1200mil|ROTATION=0.000|LAYER=TOP|SOURCEDESIGNATOR=R1|PATTERN=R0603|COMMENT=10k|NAMEON=TRUE",
+                                                  "|X=1800mil|Y=1300mil|ROTATION=0.000|LAYER=TOP|SOURCEDESIGNATOR=R2|PATTERN=R0603|NAMEON=FALSE"});
+    // A region as ShapeBasedRegions6 writes it: corners with arcs, the first again at the end, then holes.
+    const auto region = [](int layer, int flags2, int net, int polygon, const std::string& props, const std::vector<std::pair<double, double>>& corners,
+                           const std::vector<std::vector<std::pair<double, double>>>& holes) {
+        std::string d;
+        putBytes<std::uint8_t>(d, 0, static_cast<std::uint8_t>(layer));
+        putBytes<std::uint8_t>(d, 2, static_cast<std::uint8_t>(flags2));
+        putBytes<std::uint16_t>(d, 3, static_cast<std::uint16_t>(net));
+        putBytes<std::uint16_t>(d, 5, static_cast<std::uint16_t>(polygon));
+        putBytes<std::uint16_t>(d, 7, 0xFFFF);
+        putBytes<std::uint16_t>(d, 14, static_cast<std::uint16_t>(holes.size()));
+        putBytes<std::uint32_t>(d, 18, static_cast<std::uint32_t>(props.size() + 1));
+        d += props + '\0';
+        putBytes<std::uint32_t>(d, d.size(), static_cast<std::uint32_t>(corners.size()));
+        for (std::size_t i = 0; i <= corners.size(); ++i) {
+            const auto [x, y] = corners[i % corners.size()];
+            const std::size_t at = d.size();
+            putBytes<std::uint8_t>(d, at, 0);
+            putBytes<std::int32_t>(d, at + 1, mils(x));
+            putBytes<std::int32_t>(d, at + 5, mils(y));
+            d.resize(at + 37, '\0');
+        }
+        for (const auto& hole : holes) {
+            putBytes<std::uint32_t>(d, d.size(), static_cast<std::uint32_t>(hole.size()));
+            for (const auto [x, y] : hole) {
+                putBytes<double>(d, d.size(), x * 10000);
+                putBytes<double>(d, d.size(), y * 10000);
+            }
+        }
+        return altiumBinary(11, {d});
+    };
+    const auto square = [](double x, double y, double size) {
+        return std::vector<std::pair<double, double>>{{x, y}, {x + size, y}, {x + size, y + size}, {x, y + size}};
+    };
+    const std::string regions = region(1, 0, 1, 0xFFFF, "|KIND=0", square(1100, 1100, 200), {square(1150, 1150, 100)}) +
+                                region(1, 0, 0, 0, "|KIND=0", square(1100, 1100, 50), {}) +                    // the fill of a pour: skipped
+                                region(74, 0, 0xFFFF, 0xFFFF, "|KIND=0|ISBOARDCUTOUT=TRUE", square(1500, 1100, 100), {}) +
+                                region(1, 2, 0xFFFF, 0xFFFF, "|KIND=0", square(1700, 1100, 100), {}) +       // a keep-out on top
+                                region(37, 0, 0xFFFF, 0xFFFF, "|KIND=0", square(1700, 1300, 50), {});        // solder mask: left out
+    const auto text = [](int layer, int component, double x, double y, const std::string& words, bool designator) {
+        std::string d;
+        putBytes<std::uint8_t>(d, 0, static_cast<std::uint8_t>(layer));
+        putBytes<std::uint16_t>(d, 7, static_cast<std::uint16_t>(component));
+        putBytes<std::int32_t>(d, 13, mils(x));
+        putBytes<std::int32_t>(d, 17, mils(y));
+        putBytes<std::int32_t>(d, 21, mils(50));
+        putBytes<double>(d, 27, 90.0);
+        putBytes<std::int32_t>(d, 36, mils(8));
+        putBytes<std::uint8_t>(d, 41, designator ? 1 : 0);
+        d.resize(123, '\0');
+        return altiumBinary(5, {d, std::string(1, static_cast<char>(words.size())) + words});
+    };
+    const std::string texts = text(33, 0xFFFF, 1100, 1400, "HELLO", false) + text(33, 0, 1250, 1200, "R1", true) +
+                              text(33, 1, 1850, 1300, "R2", true) +       // its name is hidden
+                              text(32, 0xFFFF, 1400, 1400, "X", false) +   // letters in copper on the bottom
+                              text(33, 0xFFFF, 1100, 1450, "'.Layer_Name'", false);
+    const std::string file = compoundFile({{"Board6/Data", boardData},
+                                           {"Nets6/Data", nets},
+                                           {"Components6/Data", components},
+                                           {"ShapeBasedRegions6/Data", regions},
+                                           {"Texts6/Data", texts}});
+    Board board;
+    io::KicadProjectReport report;
+    io::importAltiumBoard(file, board, &report);
+    // The copper region of VCC with its hole joined to the outline by a cut.
+    REQUIRE(board.zones.size() == 1);
+    CHECK(board.nets[static_cast<std::size_t>(board.zones[0].net)].name == "VCC");
+    CHECK(board.zones[0].layer == 0);
+    CHECK(board.zones[0].outline.size() == 10);
+    CHECK(std::count(board.zones[0].outline.begin(), board.zones[0].outline.end(), Point{fromMm(3.81), fromMm(3.81)}) == 2);   // the hole's corner, where the cut meets it
+    REQUIRE(board.cutouts.size() == 1);
+    CHECK(board.cutouts[0][0] == Point{fromMm(12.7), fromMm(2.54)});
+    REQUIRE(board.keepouts.size() == 1);
+    CHECK(board.keepouts[0].layer == 0);
+    // Texts: one on the board, the shown name of R1 at its place, none for R2; the copper letters as tracks.
+    REQUIRE(board.drawings.size() == 2);
+    CHECK(board.drawings[0].kind == FootprintGraphic::Kind::Text);
+    CHECK(board.drawings[0].text == "HELLO");
+    CHECK(board.drawings[1].text == "Top Overlay");   // the special string of the layer's name
+    CHECK(board.drawings[0].size == fromMm(1.27));
+    CHECK(board.drawings[0].rotation == 90);
+    CHECK(board.drawings[0].align == -1);
+    const auto names = [](const Footprint& part) {
+        return std::count_if(part.graphics.begin(), part.graphics.end(), [](const FootprintGraphic& g) {
+            return g.kind == FootprintGraphic::Kind::Text && g.layer == DrawLayer::Silkscreen && g.text == "${REFERENCE}";
+        });
+    };
+    REQUIRE(board.footprints.size() == 2);
+    CHECK(names(board.footprints[0]) == 1);
+    CHECK(names(board.footprints[1]) == 0);
+    const auto r1name = std::find_if(board.footprints[0].graphics.begin(), board.footprints[0].graphics.end(),
+                                     [](const FootprintGraphic& g) { return g.layer == DrawLayer::Silkscreen; });
+    CHECK(r1name->a == Point{fromMm(1.27), 0});
+    CHECK(!board.tracks.empty());
+    CHECK(std::all_of(board.tracks.begin(), board.tracks.end(), [&](const Track& t) { return t.layer == board.copperLayers - 1 && t.net == 0; }));
+    CHECK(std::find(report.notes.begin(), report.notes.end(), "Regions on mask, paste and mechanical layers and cutouts of poured copper were left out.") != report.notes.end());
+}
+
 TEST_CASE("an Altium board comes over: outline, components with pads, tracks, vias and nets") {
     const std::string boardData = altiumRecords({"|RECORD=Board|KIND0=0|VX0=1000mil|VY0=1000mil|KIND1=0|VX1=2000mil|VY1=1000mil"
                                                  "|KIND2=0|VX2=2000mil|VY2=1500mil|KIND3=0|VX3=1000mil|VY3=1500mil"});

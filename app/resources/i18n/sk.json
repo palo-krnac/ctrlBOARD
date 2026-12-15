@@ -1442,5 +1442,8 @@
  "JLCPCB's Corrections": "Opravy pre JLCPCB",
  "Adds the rows JLCPCB's assembly needs for KiCad's footprints (SOT-23, SOIC, QFN ...); rows already here stay": "Pridá riadky, ktoré osadzovanie v JLCPCB potrebuje pre puzdrá KiCadu (SOT-23, SOIC, QFN ...); riadky, ktoré tu už sú, ostanú",
  "Areas without vias (vRestrict) were left out: tracks may still go there, only vias may not.": "Oblasti bez prekovov (vRestrict) neprešli: spoje tam ísť smú, len prekovy nie.",
- "Regions, texts and dimensions of the board were left out.": "Oblasti, texty a kóty dosky neprešli."
+ "Regions on mask, paste and mechanical layers and cutouts of poured copper were left out.": "Oblasti na vrstvách masky, pasty a mechanických vrstvách a výrezy rozliatej medi neprešli.",
+ "Texts on mask, paste and mechanical layers were left out.": "Texty na vrstvách masky, pasty a mechanických vrstvách neprešli.",
+ "Special strings of Altium other than the name, comment and layer (.PCB_Revision and the like) stay as written.": "Špeciálne reťazce Altia okrem označenia, komentára a vrstvy (.PCB_Revision a podobné) zostali tak, ako sú napísané.",
+ "Dimensions of the board were left out.": "Kóty dosky neprešli."
 }
