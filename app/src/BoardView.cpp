@@ -1,5 +1,9 @@
 #include "BoardView.h"
 
+#include <array>
+
+#include <cstring>
+
 #include "ctrlboard/drc/Drc.h"
 #include "ctrlboard/route/Shove.h"
 #include "ctrlboard/route/Walk.h"
@@ -56,6 +60,101 @@ void drawShape(QPainter& painter, const Shape& shape, const QColor& colour) {
     } else {
         painter.drawLine(mm(shape.a), mm(shape.b));
     }
+}
+
+constexpr double kHalfTurn = 3.14159265358979323846;
+
+// A shape as one closed outline, always counter-clockwise, so that outlines of one colour filled together
+// (non-zero winding) cover what each covers and never cancel where they overlap. Arcs in steps that stay
+// within 2 µm of the true circle.
+QPolygonF outlineOf(const Shape& shape) {
+    const auto steps = [](double radius, double turn) {
+        if (radius <= 0) return 1;
+        const double step = 2 * std::acos(std::max(-1.0, 1 - 2000.0 / radius));   // the chord stays within 2 µm
+        return std::clamp(static_cast<int>(std::ceil(turn / std::max(step, 1e-6))), 2, 90);
+    };
+    QPolygonF outline;
+    const auto arc = [&](Vec2 centre, double radius, double from, double turn) {
+        const int n = steps(radius, turn);
+        for (int i = 0; i <= n; ++i) {
+            const double angle = from + turn * i / n;
+            outline << QPointF((centre.x + radius * std::cos(angle)) / 1e6, (centre.y + radius * std::sin(angle)) / 1e6);
+        }
+    };
+    if (shape.kind == Shape::Kind::Polygon) {
+        for (Vec2 p : shape.points) outline << mm(p);
+        double area = 0;
+        for (int i = 0, j = static_cast<int>(outline.size()) - 1; i < outline.size(); j = i++) {
+            area += outline[j].x() * outline[i].y() - outline[i].x() * outline[j].y();
+        }
+        if (area < 0) std::reverse(outline.begin(), outline.end());
+        return outline;
+    }
+    if (shape.kind == Shape::Kind::Rect) {
+        const double x0 = std::min(shape.a.x, shape.b.x), x1 = std::max(shape.a.x, shape.b.x);
+        const double y0 = std::min(shape.a.y, shape.b.y), y1 = std::max(shape.a.y, shape.b.y);
+        const double r = std::min({shape.r, (x1 - x0) / 2, (y1 - y0) / 2});
+        if (r <= 0) {
+            outline << QPointF(x0 / 1e6, y0 / 1e6) << QPointF(x1 / 1e6, y0 / 1e6) << QPointF(x1 / 1e6, y1 / 1e6) << QPointF(x0 / 1e6, y1 / 1e6);
+            return outline;
+        }
+        arc({x1 - r, y0 + r}, r, -kHalfTurn / 2, kHalfTurn / 2);
+        arc({x1 - r, y1 - r}, r, 0, kHalfTurn / 2);
+        arc({x0 + r, y1 - r}, r, kHalfTurn / 2, kHalfTurn / 2);
+        arc({x0 + r, y0 + r}, r, kHalfTurn, kHalfTurn / 2);
+        return outline;
+    }
+    // A capsule: around the far end, then around the near one.
+    const double dx = shape.b.x - shape.a.x, dy = shape.b.y - shape.a.y;
+    if (dx == 0 && dy == 0) {
+        arc(shape.a, shape.r, 0, 2 * kHalfTurn);
+        outline.removeLast();
+        return outline;
+    }
+    const double along = std::atan2(dy, dx);
+    arc(shape.b, shape.r, along - kHalfTurn / 2, kHalfTurn);
+    arc(shape.a, shape.r, along + kHalfTurn / 2, kHalfTurn);
+    return outline;
+}
+
+bool isConvex(const QPolygonF& outline) {
+    int sign = 0;
+    const int n = static_cast<int>(outline.size());
+    for (int i = 0; i < n; ++i) {
+        const QPointF a = outline[i], b = outline[(i + 1) % n], c = outline[(i + 2) % n];
+        const double cross = (b.x() - a.x()) * (c.y() - b.y()) - (b.y() - a.y()) * (c.x() - b.x());
+        if (std::abs(cross) < 1e-12) continue;
+        const int now = cross > 0 ? 1 : -1;
+        if (sign != 0 && now != sign) return false;
+        sign = now;
+    }
+    return true;
+}
+
+// A number that changes when any copper changes: where it is, how large, its layer and net, and which pad,
+// track, via or piece of pour it is.
+std::size_t copperKey(const std::vector<CopperItem>& copper, int layers) {
+    std::size_t key = 1469598103934665603ull;
+    const auto mix = [&](double value) {
+        std::int64_t bits = 0;
+        std::memcpy(&bits, &value, sizeof bits);
+        key = (key ^ static_cast<std::size_t>(bits)) * 1099511628211ull;
+    };
+    mix(layers);
+    mix(static_cast<double>(copper.size()));
+    for (const CopperItem& item : copper) {
+        for (double value : {static_cast<double>(item.kind), static_cast<double>(item.net), static_cast<double>(item.layer),
+                             static_cast<double>(item.firstLayer), static_cast<double>(item.lastLayer), static_cast<double>(item.index),
+                             static_cast<double>(item.padIndex), static_cast<double>(item.shape.kind), item.shape.a.x, item.shape.a.y,
+                             item.shape.b.x, item.shape.b.y, item.shape.r, static_cast<double>(item.shape.points.size())}) {
+            mix(value);
+        }
+        for (Vec2 p : item.shape.points) {
+            mix(p.x);
+            mix(p.y);
+        }
+    }
+    return key == 0 ? 1 : key;
 }
 
 // The box around the pads of a footprint, in nanometres.
@@ -1747,6 +1846,26 @@ void BoardView::routeFinish() {
 
 // ---- painting -----------------------------------------------------------------
 
+const BoardView::CopperPicture& BoardView::copperPicture(const std::vector<CopperItem>& copper) const {
+    const Board& board = m_session.board;
+    const std::size_t key = copperKey(copper, board.copperLayers);
+    if (key == m_copperPicture.key && m_highlightedNet == m_copperPicture.highlighted) return m_copperPicture;
+    if (key != m_copperPicture.key) m_copperPicture.airwires = findAirwires(board);
+    m_copperPicture.key = key;
+    m_copperPicture.highlighted = m_highlightedNet;
+    m_copperPicture.layers.clear();
+    for (const CopperItem& item : copper) {
+        if (item.layer < 0 || item.kind == CopperItem::Kind::Via) continue;   // through-hole copper is drawn by itself
+        const int group = (item.kind == CopperItem::Kind::Zone ? 0 : 2) + (m_highlightedNet > 0 && item.net == m_highlightedNet ? 1 : 0);
+        CopperPicture::Piece piece;
+        piece.outline = outlineOf(item.shape);
+        piece.box = piece.outline.boundingRect();
+        piece.convex = item.shape.kind != Shape::Kind::Polygon || isConvex(piece.outline);
+        m_copperPicture.layers[item.layer][static_cast<std::size_t>(group)].push_back(std::move(piece));
+    }
+    return m_copperPicture;
+}
+
 void BoardView::paintEvent(QPaintEvent*) {
     if (m_3d) {
         paint3d();
@@ -1808,10 +1927,15 @@ void BoardView::paintEvent(QPaintEvent*) {
         painter.drawPoints(points.constData(), static_cast<int>(points.size()));
     }
 
+    // What the window shows, in millimetres (Y up), with a margin.
+    const QRectF seen(QPointF(m_centreX - width() / 2.0 / m_scale - 1, m_centreY - height() / 2.0 / m_scale - 1),
+                      QPointF(m_centreX + width() / 2.0 / m_scale + 1, m_centreY + height() / 2.0 / m_scale + 1));
     const std::vector<CopperItem> copper = collectCopper(board);
-    const auto colourOf = [&](const CopperItem& item, int layer, int alpha) {
+    const CopperPicture& picture = copperPicture(copper);
+    // The net picked is lighter; with one picked, the others fade.
+    const auto colourOf = [&](bool picked, int layer, int alpha) {
         QColor colour = layerColour(layer, board.copperLayers);
-        if (m_highlightedNet > 0 && item.net == m_highlightedNet) {
+        if (picked) {
             colour = colour.lighter(170);
         } else if (m_highlightedNet > 0) {
             alpha = alpha / 2;
@@ -1831,16 +1955,24 @@ void BoardView::paintEvent(QPaintEvent*) {
         order.push_back(m_activeLayer);
     }
     for (int layer : order) {
-        for (const CopperItem& item : copper) {
-            if (item.kind == CopperItem::Kind::Zone && item.layer == layer) {
-                drawShape(painter, item.shape, colourOf(item, layer, 90));
+        const auto found = picture.layers.find(layer);
+        if (found == picture.layers.end()) continue;
+        // Pour first, then pads and tracks; of each the other nets, then the net picked on top.
+        for (int group = 0; group < 4; ++group) {
+            const auto& pieces = found->second[static_cast<std::size_t>(group)];
+            if (pieces.empty()) continue;
+            painter.setPen(Qt::NoPen);
+            painter.setBrush(colourOf(group % 2 == 1, layer, group < 2 ? 90 : 225));
+            for (const CopperPicture::Piece& piece : pieces) {
+                if (!seen.intersects(piece.box)) continue;   // outside the window
+                if (piece.convex) {
+                    painter.drawConvexPolygon(piece.outline);
+                } else {
+                    painter.drawPolygon(piece.outline);
+                }
             }
         }
-        for (const CopperItem& item : copper) {
-            if (item.layer == layer && item.kind != CopperItem::Kind::Zone && item.kind != CopperItem::Kind::Via) {
-                drawShape(painter, item.shape, colourOf(item, layer, 225));
-            }
-        }
+        painter.setBrush(Qt::NoBrush);
     }
 
     // Copper on every layer: through-hole pads and vias, with their holes.
@@ -1848,6 +1980,8 @@ void BoardView::paintEvent(QPaintEvent*) {
         if (item.layer >= 0) {
             continue;
         }
+        const Vec2 low = item.shape.min(), high = item.shape.max();
+        if (!seen.intersects(QRectF(QPointF(low.x / 1e6, low.y / 1e6), QPointF(high.x / 1e6, high.y / 1e6)))) continue;   // outside the window
         const bool via = item.kind == CopperItem::Kind::Via;
         QColor colour = Appearance::colour(via ? style.via : style.throughPad);
         if (m_highlightedNet > 0 && item.net != m_highlightedNet) {
@@ -1953,7 +2087,7 @@ void BoardView::paintEvent(QPaintEvent*) {
     airwireColour.setAlpha(170);
     QPen airwire(airwireColour, 0, Qt::DashLine);
     painter.setPen(airwire);
-    for (const Airwire& wire : findAirwires(board)) {
+    for (const Airwire& wire : picture.airwires) {
         painter.drawLine(mm(wire.from), mm(wire.to));
     }
 

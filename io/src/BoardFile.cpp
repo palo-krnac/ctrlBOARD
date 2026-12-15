@@ -1,6 +1,7 @@
 #include "ctrlboard/io/BoardFile.h"
 
 #include <algorithm>
+#include <filesystem>
 #include <fstream>
 #include <sstream>
 #include <stdexcept>
@@ -1450,7 +1451,7 @@ std::vector<SymbolDef> readLibrarySymbols(const std::string& text) {
 }
 
 std::string readTextFile(const std::string& path) {
-    std::ifstream file(path, std::ios::binary);
+    std::ifstream file(std::filesystem::path(path), std::ios::binary);
     if (!file) {
         throw std::runtime_error("Cannot open " + path);
     }
@@ -1459,11 +1460,62 @@ std::string readTextFile(const std::string& path) {
     return text.str();
 }
 
-void writeTextFile(const std::string& path, const std::string& text) {
-    std::ofstream file(path, std::ios::binary);
+namespace {
+
+// The text in the file, written straight over what it held.
+void writeInPlace(const std::filesystem::path& path, const std::string& text, const std::string& name) {
+    std::ofstream file(path, std::ios::binary | std::ios::trunc);
     file << text;
+    file.close();
     if (!file) {
-        throw std::runtime_error("Cannot write " + path);
+        throw std::runtime_error("Cannot write " + name);
+    }
+}
+
+}  // namespace
+
+// The text goes to a file beside the one named, and only when all of it is there does that file take the
+// name: a crash, a full disk or a lost network drive in the middle of saving leaves the file as it was.
+void writeTextFile(const std::string& name, const std::string& text) {
+    namespace fs = std::filesystem;
+    fs::path path(name);
+    std::error_code error;
+    // A link stays a link: the file it points to gets the text.
+    if (fs::is_symlink(path, error)) {
+        const fs::path target = fs::read_symlink(path, error);
+        if (!error) path = target.is_absolute() ? target : path.parent_path() / target;
+    }
+    const fs::file_status status = fs::status(path, error);
+    const bool existed = !error && fs::exists(status);
+    if (existed && (status.permissions() & fs::perms::owner_write) == fs::perms::none) {
+        throw std::runtime_error("Cannot write " + name + ": the file is read-only");
+    }
+    fs::path part = path;
+    part += ".saving";
+    {
+        std::ofstream file(part, std::ios::binary | std::ios::trunc);
+        if (!file) {
+            // A folder where no new file may be made, though the file itself may be written.
+            writeInPlace(path, text, name);
+            return;
+        }
+        file << text;
+        file.close();
+        if (!file) {
+            fs::remove(part, error);
+            throw std::runtime_error("Cannot write " + name);
+        }
+    }
+    if (existed) fs::permissions(part, status.permissions(), error);
+    std::error_code renamed;
+    fs::rename(part, path, renamed);
+    if (renamed) {
+        // Windows refuses to replace a file another program holds open (a virus scanner, a backup):
+        // the text is copied over it instead.
+        std::error_code copied;
+        fs::copy_file(part, path, fs::copy_options::overwrite_existing, copied);
+        fs::remove(part, error);
+        if (copied) throw std::runtime_error("Cannot write " + name + ": " + copied.message());
     }
 }
 

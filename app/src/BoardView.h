@@ -1,5 +1,7 @@
 #pragma once
 
+#include <array>
+#include <map>
 #include <vector>
 
 #include <QColor>
@@ -7,11 +9,13 @@
 #include <QWidget>
 
 #include <QImage>
+#include <QPainterPath>
 #include <QTimer>
 
 #include "Settings.h"
 #include "ctrlboard/core/Arrange.h"
 #include "ctrlboard/core/Board.h"
+#include "ctrlboard/core/Copper.h"
 #include "ctrlboard/io/View3d.h"
 #include "ctrlboard/mcp/Session.h"
 
@@ -175,6 +179,25 @@ protected:
     void keyPressEvent(QKeyEvent* event) override;
 
 private:
+    // The copper of each layer as filled outlines, made once and kept while the copper stays the same: a
+    // board of thousands of pieces of pour is drawn by filling a few outlines instead of stroking each piece.
+    // Also the missing connections, which take finding which copper touches which.
+    struct CopperPicture {
+        std::size_t key = 0;   // what the copper was (see copperKey); 0 = nothing kept
+        int highlighted = -1;
+        // By layer: [pour, pads and tracks] x [other nets, the net picked], each piece's outline and whether
+        // it is convex (drawn the quick way).
+        struct Piece {
+            QPolygonF outline;
+            QRectF box;
+            bool convex = true;
+        };
+        std::map<int, std::array<std::vector<Piece>, 4>> layers;
+        std::vector<ctrlboard::core::Airwire> airwires;
+    };
+    mutable CopperPicture m_copperPicture;
+    const CopperPicture& copperPicture(const std::vector<ctrlboard::core::CopperItem>& copper) const;
+
     // Something a track can start or end on.
     struct Anchor {
         bool found = false;

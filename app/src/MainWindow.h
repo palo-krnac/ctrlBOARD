@@ -1,5 +1,6 @@
 #pragma once
 
+#include <memory>
 #include <utility>
 #include <vector>
 #include <QMainWindow>
@@ -7,6 +8,7 @@
 
 #include "ctrlboard/drc/Drc.h"
 #include "ctrlboard/mcp/Session.h"
+#include "Recovery.h"
 
 class QPrinter;
 class QToolBar;
@@ -24,6 +26,8 @@ class QLineEdit;
 class QListWidget;
 class QPushButton;
 class QTableWidget;
+class QThread;
+class QTimer;
 class QTreeWidget;
 
 class MainWindow : public QMainWindow {
@@ -51,6 +55,16 @@ public:
     // Returns the number of pages printed.
     int printSchematic(QPrinter& printer) const;
     MainWindow();
+    ~MainWindow() override;
+
+    // Keeps a copy of the board for recovery when it has changes not saved and not copied yet; true when
+    // it wrote one. The timer of the settings calls it (Settings::autosaveMinutes).
+    bool keepCopy();
+    Recovery& recovery() { return *m_recovery; }
+    // Copies left behind by a crash: offered in a window to recover, delete or leave for later.
+    void offerRecovery();
+    // Opens a copy left behind as the board of this window, unsaved, under the file it is a copy of.
+    bool recoverCopy(const Recovery::Entry& entry);
 
     bool openFile(const QString& path);
     void showSchematic();
@@ -59,6 +73,10 @@ public:
     void showLibrary(const QString& name);
     BoardView* boardView() const { return m_view; }
     ctrlboard::mcp::Session& session() { return m_session; }
+
+signals:
+    // The libraries are read (at the start, after the library folders changed).
+    void librariesReady();
 
 protected:
     void closeEvent(QCloseEvent* event) override;
@@ -115,6 +133,10 @@ private:
     std::vector<std::pair<QAction*, int>> m_pageActions;
     std::vector<std::pair<QDockWidget*, int>> m_pagePanels;
     void readLibraries();
+    // The parts read from the library folders (a list per folder, in their order) become the library.
+    void librariesRead(std::vector<std::vector<ctrlboard::mcp::Session::LibraryFile>>&& read, const QStringList& missing);
+    int m_libraryReading = 0;
+    QList<QThread*> m_libraryThreads;
     void editLibraryFolders();
     void askSheet(ctrlboard::core::Point at);
     void askSheetPin(int box, ctrlboard::core::Point at);
@@ -160,6 +182,11 @@ private:
     McpHttpServer* m_mcp = nullptr;
     QString m_path;
     std::string m_saved;   // the board as it was last saved, to tell whether it changed
+    std::unique_ptr<Recovery> m_recovery;   // the copy of unsaved work of this window
+    std::string m_copied;                   // the board as it was last copied for recovery
+    QTimer* m_autosave = nullptr;
+    // The board is as in its file (saved, opened, new): no copy for recovery is needed.
+    void boardInFile();
     bool m_refreshing = false;
 
     QAction* m_undo = nullptr;
