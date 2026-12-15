@@ -1375,6 +1375,130 @@ std::vector<Offer> offersFromMouser(const std::string& text, const std::string& 
     return offers;
 }
 
+namespace {
+// A number written as a number or as text.
+double numberIn(const nlohmann::json& value, double otherwise) {
+    if (value.is_number()) return value.get<double>();
+    if (value.is_string()) {
+        const double read = readPrice(value.get<std::string>());
+        return read >= 0 ? read : otherwise;
+    }
+    return otherwise;
+}
+const nlohmann::json& member(const nlohmann::json& object, const char* name) {
+    static const nlohmann::json none;
+    if (!object.is_object()) return none;
+    const auto found = object.find(name);
+    return found == object.end() ? none : *found;
+}
+std::string textIn(const nlohmann::json& object, const char* name) {
+    const nlohmann::json& value = member(object, name);
+    return value.is_string() ? value.get<std::string>() : value.is_number() ? value.dump() : std::string();
+}
+void sortBreaks(Offer& offer) {
+    std::sort(offer.breaks.begin(), offer.breaks.end(), [](const PriceBreak& a, const PriceBreak& b) { return a.quantity < b.quantity; });
+    offer.breaks.erase(std::unique(offer.breaks.begin(), offer.breaks.end(), [](const PriceBreak& a, const PriceBreak& b) { return a.quantity == b.quantity; }), offer.breaks.end());
+}
+}  // namespace
+
+std::vector<Offer> offersFromFarnell(const std::string& text, const std::string& fetched, const std::string& currency) {
+    std::vector<Offer> offers;
+    const nlohmann::json answer = nlohmann::json::parse(text, nullptr, false);
+    if (answer.is_discarded() || !answer.is_object()) return offers;
+    // The search by maker's number answers in manufacturerPartNumberSearchReturn, by element14 number in
+    // premierFarnellPartNumberReturn, by keyword in keywordSearchReturn: the products are the same.
+    for (const char* group : {"manufacturerPartNumberSearchReturn", "premierFarnellPartNumberReturn", "keywordSearchReturn"}) {
+        for (const nlohmann::json& product : member(member(answer, group), "products")) {
+            if (!product.is_object()) continue;
+            Offer offer;
+            offer.supplier = "Farnell";
+            offer.mpn = textIn(product, "translatedManufacturerPartNumber");
+            offer.sku = textIn(product, "sku");
+            offer.url = textIn(product, "productURL");
+            offer.currency = currency.empty() ? "EUR" : currency;
+            offer.fetched = fetched;
+            offer.minimum = std::max(1, static_cast<int>(numberIn(member(product, "translatedMinimumOrderQuality"), 1)));
+            offer.multiple = std::max(1, static_cast<int>(numberIn(member(product, "orderMultiples"), 1)));
+            const nlohmann::json& stock = member(product, "stock");
+            offer.stock = stock.is_object() ? static_cast<int>(numberIn(member(stock, "level"), -1)) : -1;
+            for (const nlohmann::json& price : member(product, "prices")) {
+                const int from = static_cast<int>(numberIn(member(price, "from"), 0));
+                const double cost = numberIn(member(price, "cost"), -1);
+                if (from > 0 && cost >= 0) offer.breaks.push_back({from, cost});
+            }
+            sortBreaks(offer);
+            if ((!offer.mpn.empty() || !offer.sku.empty()) && !offer.breaks.empty()) offers.push_back(offer);
+        }
+    }
+    return offers;
+}
+
+std::vector<Offer> offersFromTme(const std::string& text, const std::string& fetched) {
+    std::vector<Offer> offers;
+    const nlohmann::json answer = nlohmann::json::parse(text, nullptr, false);
+    if (answer.is_discarded() || !answer.is_object()) return offers;
+    for (const nlohmann::json& element : member(member(answer, "data"), "elements")) {
+        if (!element.is_object()) continue;
+        Offer offer;
+        offer.supplier = "TME";
+        offer.sku = textIn(element, "symbol");
+        offer.fetched = fetched;
+        offer.url = offer.sku.empty() ? std::string() : "https://www.tme.eu/details/" + offer.sku;
+        offer.stock = member(element, "stock_quantity").is_null() ? -1 : static_cast<int>(numberIn(member(element, "stock_quantity"), -1));
+        const nlohmann::json& prices = member(element, "prices");
+        if (!textIn(prices, "currency").empty()) offer.currency = textIn(prices, "currency");
+        for (const nlohmann::json& price : member(prices, "elements")) {
+            const int amount = static_cast<int>(numberIn(member(price, "amount"), 0));
+            const double each = numberIn(member(price, "price"), -1);
+            if (amount > 0 && each >= 0) offer.breaks.push_back({amount, each});
+        }
+        sortBreaks(offer);
+        // TME sells from the first step of its prices.
+        if (!offer.breaks.empty()) offer.minimum = std::max(1, offer.breaks.front().quantity);
+        if (!offer.sku.empty() && !offer.breaks.empty()) offers.push_back(offer);
+    }
+    return offers;
+}
+
+std::vector<Offer> offersFromDigikey(const std::string& text, const std::string& fetched, const std::string& currency) {
+    std::vector<Offer> offers;
+    const nlohmann::json answer = nlohmann::json::parse(text, nullptr, false);
+    if (answer.is_discarded() || !answer.is_object()) return offers;
+    std::string used = textIn(member(answer, "SearchLocaleUsed"), "Currency");
+    if (used.empty()) used = currency.empty() ? "USD" : currency;
+    // ProductDetails answers with one Product, KeywordSearch with a list of them.
+    std::vector<nlohmann::json> products;
+    if (member(answer, "Product").is_object()) products.push_back(member(answer, "Product"));
+    for (const nlohmann::json& product : member(answer, "Products")) products.push_back(product);
+    for (const nlohmann::json& product : products) {
+        const std::string mpn = textIn(product, "ManufacturerProductNumber");
+        const std::string url = textIn(product, "ProductUrl");
+        for (const nlohmann::json& variation : member(product, "ProductVariations")) {
+            Offer offer;
+            offer.supplier = "DigiKey";
+            offer.mpn = mpn;
+            offer.sku = textIn(variation, "DigiKeyProductNumber");
+            offer.url = url;
+            offer.currency = used;
+            offer.fetched = fetched;
+            offer.minimum = std::max(1, static_cast<int>(numberIn(member(variation, "MinimumOrderQuantity"), 1)));
+            const nlohmann::json& stock = member(variation, "QuantityAvailableforPackageType");
+            offer.stock = stock.is_null() ? -1 : static_cast<int>(numberIn(stock, -1));
+            // A reel is sold in whole reels: its smallest step is its step.
+            const std::string package = textIn(member(variation, "PackageType"), "Name");
+            for (const nlohmann::json& price : member(variation, "StandardPricing")) {
+                const int quantity = static_cast<int>(numberIn(member(price, "BreakQuantity"), 0));
+                const double each = numberIn(member(price, "UnitPrice"), -1);
+                if (quantity > 0 && each >= 0) offer.breaks.push_back({quantity, each});
+            }
+            sortBreaks(offer);
+            if (package.find("Tape & Reel") != std::string::npos && !offer.breaks.empty()) offer.multiple = offer.breaks.front().quantity;
+            if ((!offer.mpn.empty() || !offer.sku.empty()) && !offer.breaks.empty()) offers.push_back(offer);
+        }
+    }
+    return offers;
+}
+
 std::string bomCostCsv(const BomCost& cost) {
     const auto money = [](double value) {
         char buffer[32];

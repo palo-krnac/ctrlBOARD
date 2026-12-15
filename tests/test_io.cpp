@@ -1787,3 +1787,63 @@ TEST_CASE("A KiCad library kept as a folder of symbol files is read as one, a sy
     CHECK(found->pins.size() == 2);
     CHECK(found->footprint == "LQFP-48_7x7mm_P0.5mm");
 }
+
+TEST_CASE("Offers are read from the answers of Farnell, TME and DigiKey") {
+    using namespace ctrlboard;
+    // element14 product search by maker's number (JSON), prices in the currency of the store.
+    const std::string farnell = R"({"manufacturerPartNumberSearchReturn":{"numberOfResults":1,"products":[{
+        "sku":"9330364","displayName":"RES 10K 0603","translatedManufacturerPartNumber":"MCWR06X1002FTL",
+        "productURL":"https://sk.farnell.com/9330364","translatedMinimumOrderQuality":10,"packSize":1,
+        "prices":[{"to":99,"from":10,"cost":0.0123},{"to":499,"from":100,"cost":"0,0062"},{"to":1000000,"from":500,"cost":0.0041}],
+        "stock":{"level":125000}}]}})";
+    const auto fromFarnell = io::offersFromFarnell(farnell, "2026-12-15", "EUR");
+    REQUIRE(fromFarnell.size() == 1);
+    CHECK(fromFarnell[0].supplier == "Farnell");
+    CHECK(fromFarnell[0].mpn == "MCWR06X1002FTL");
+    CHECK(fromFarnell[0].sku == "9330364");
+    CHECK(fromFarnell[0].minimum == 10);
+    CHECK(fromFarnell[0].stock == 125000);
+    REQUIRE(fromFarnell[0].breaks.size() == 3);
+    CHECK(fromFarnell[0].breaks[1].quantity == 100);
+    CHECK(fromFarnell[0].breaks[1].unitPrice == Catch::Approx(0.0062));
+    CHECK(fromFarnell[0].currency == "EUR");
+
+    // TME products/data with the scopes prices and stock.
+    const std::string tme = R"({"status":"OK","data":{"elements":[{"symbol":"RC0603FR-0710KL","stock_quantity":250000,
+        "unit":{"id":"pcs","short_name":"pcs"},
+        "prices":{"elements":[{"amount":100,"price":0.0071,"special":false},{"amount":1000,"price":0.0031,"special":false},{"amount":5000,"price":0.0024,"special":false}],
+                  "tax":{"type":"VAT","rate":23},"currency":"EUR","type":"NET"}}]}})";
+    const auto fromTme = io::offersFromTme(tme, "2026-12-15");
+    REQUIRE(fromTme.size() == 1);
+    CHECK(fromTme[0].supplier == "TME");
+    CHECK(fromTme[0].sku == "RC0603FR-0710KL");
+    CHECK(fromTme[0].minimum == 100);
+    CHECK(fromTme[0].stock == 250000);
+    CHECK(fromTme[0].currency == "EUR");
+    CHECK(fromTme[0].breaks.back().unitPrice == Catch::Approx(0.0024));
+
+    // DigiKey ProductDetails v4: one offer for cut tape and one for the reel, which is sold in whole reels.
+    const std::string digikey = R"J({"Product":{"ManufacturerProductNumber":"RC0603FR-0710KL","QuantityAvailable":7557063,
+        "ProductUrl":"https://www.digikey.sk/en/products/detail/yageo/RC0603FR-0710KL/726880",
+        "ProductVariations":[
+          {"DigiKeyProductNumber":"311-10.0KHRCT-ND","PackageType":{"Id":2,"Name":"Cut Tape (CT) & Digi-Reel®"},
+           "StandardPricing":[{"BreakQuantity":1,"UnitPrice":0.1,"TotalPrice":0.1},{"BreakQuantity":10,"UnitPrice":0.021,"TotalPrice":0.21}],
+           "QuantityAvailableforPackageType":4215,"MinimumOrderQuantity":1},
+          {"DigiKeyProductNumber":"311-10.0KHRTR-ND","PackageType":{"Id":1,"Name":"Tape & Reel (TR)"},
+           "StandardPricing":[{"BreakQuantity":5000,"UnitPrice":0.00384,"TotalPrice":19.2}],
+           "QuantityAvailableforPackageType":100000,"MinimumOrderQuantity":5000}]},
+        "SearchLocaleUsed":{"Site":"SK","Language":"en","Currency":"EUR"}})J";
+    const auto fromDigikey = io::offersFromDigikey(digikey, "2026-12-15", "USD");
+    REQUIRE(fromDigikey.size() == 2);
+    CHECK(fromDigikey[0].sku == "311-10.0KHRCT-ND");
+    CHECK(fromDigikey[0].currency == "EUR");
+    CHECK(fromDigikey[0].stock == 4215);
+    CHECK(fromDigikey[0].multiple == 1);
+    CHECK(fromDigikey[1].minimum == 5000);
+    CHECK(fromDigikey[1].multiple == 5000);
+    CHECK(fromDigikey[1].mpn == "RC0603FR-0710KL");
+    // Nothing from answers that are errors or not JSON at all.
+    CHECK(io::offersFromFarnell(R"({"Fault":{"Code":"403"}})", "", "EUR").empty());
+    CHECK(io::offersFromTme("<html>", "").empty());
+    CHECK(io::offersFromDigikey(R"({"ErrorMessage":"Unauthorized"})", "", "EUR").empty());
+}

@@ -60,7 +60,13 @@ vyvedenie s mikroprekovmi, cena súčiastok s množstevnými zľavami, puzdrá p
   vyhľadávacie API s kľúčom vášho účtu (desať čísiel na jednu otázku; ceny čítané aj v tvare „0,09 €“).
 - Riadok sa páruje s ponukou podľa čísla výrobcu (pole `mpn`), inak podľa čísla dodávateľa (`supplier_pn`).
 - MCP: `offers_set` (objekty alebo tabuľka), `offers_list`, `bom_cost` (počet dosiek, rezerva, mena, kurzy, súbor).
-- Spojenie s Mouserom je overené len na zapísanej odpovedi jeho API – naozajstné volanie potrebuje kľúč.
+- **Ceny od dodávateľov** jedným tlačidlom z Mouseru, **Farnellu** (element14: kľúč a obchod, napr. sk.farnell.com;
+  mena podľa obchodu), **TME** (nové API s tokenom a tajomstvom aplikácie, 50 čísiel na otázku, ceny a sklad pre
+  krajinu dodania) a **DigiKey** (aplikácia s client id a secret; strihaná páska aj celý kotúč ako dve ponuky, kotúč
+  sa kupuje po celých kotúčoch). Pýta sa len tých, ktorých účet je vyplnený, a berie len súčiastky s presne tým
+  číslom výrobcu.
+- Spojenie s dodávateľmi je overené na zapísaných odpovediach ich API a na skúšobnom serveri, ktorý odpovedá ako oni
+  (adresa, kľúče, hlavičky) – naozajstné volanie potrebuje vaše účty.
 
 ### BGA: prekovy v plôškach, mikroprekovy, tepelné prekovy, vyvedenie v autorouteri (R-09)
 
