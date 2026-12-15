@@ -1,4 +1,5 @@
 #include "MainWindow.h"
+#include <QLocale>
 #include "LengthBox.h"
 #include "GerberViewer.h"
 #include "SimulationWindow.h"
@@ -55,6 +56,7 @@
 #include <QFileInfo>
 #include <QFontComboBox>
 #include <QTableWidget>
+#include <QThread>
 #include <QTimer>
 #include <QPointer>
 #include <QGuiApplication>
@@ -127,6 +129,12 @@ MainWindow::MainWindow() {
     m_session.board.schematic.sheet.paper = "A4";   // a new project: an A4 sheet with a title block as KiCad draws it
     m_session.board.schematic.frame = core::builtinFrame("Standard");
     m_saved = io::writeBoard(m_session.board);
+
+    // A copy of unsaved work every few minutes, for the case the program ends without saving.
+    m_recovery = std::make_unique<Recovery>();
+    m_autosave = new QTimer(this);
+    m_autosave->setObjectName(QStringLiteral("autosave"));
+    connect(m_autosave, &QTimer::timeout, this, [this] { keepCopy(); });
 
     m_view = new BoardView(m_session, this);
     m_schematic = new SchematicView(m_session, this);
@@ -289,8 +297,23 @@ MainWindow::MainWindow() {
 }
 
 // The mouse and the shortcuts as the settings say.
+MainWindow::~MainWindow() {
+    // A reading of the libraries still going: it touches nothing of the window, but is let finish.
+    for (QThread* thread : m_libraryThreads) {
+        thread->wait();
+        delete thread;
+    }
+    // The copy for recovery goes with the window (see Recovery).
+}
+
 void MainWindow::applySettings() {
     const Settings settings = Settings::load();
+    if (settings.autosaveMinutes > 0) {
+        m_autosave->start(settings.autosaveMinutes * 60'000);
+    } else {
+        m_autosave->stop();
+        boardInFile();   // no copies: an old one would only be offered by mistake
+    }
     m_view->setNavigation(settings);
     if (m_view3dWindow) m_view3dWindow->setNavigation(settings);
     m_schematic->setWheel(settings.wheelStep, settings.invertWheel, settings.zoomToCursor);
@@ -378,26 +401,56 @@ void MainWindow::readLibraries() {
         }
     }
     folders.removeDuplicates();
-    statusBar()->showMessage(tr("Reading the libraries..."));
-    QApplication::setOverrideCursor(Qt::WaitCursor);
-    QApplication::processEvents();
-    m_session.resetLibraries();
     QStringList missing;
+    std::vector<std::string> found;
     for (const QString& folder : folders) {
         if (QDir(folder).exists()) {
-            m_session.loadLibraries(folder.toStdString());
+            found.push_back(folder.toStdString());
         } else if (folder != QStringLiteral("none")) {
             missing << QDir::toNativeSeparators(folder);
         }
     }
+    const int reading = ++m_libraryReading;   // a newer reading makes this one's result void
+    auto read = std::make_shared<std::vector<std::vector<mcp::Session::LibraryFile>>>();
+    if (found.empty()) {
+        librariesRead(std::move(*read), missing);
+        return;
+    }
+    // Read beside the window, several files at once: the window can be used meanwhile, and the parts
+    // come in together when all are read.
+    statusBar()->showMessage(tr("Reading the libraries..."));
+    QThread* thread = QThread::create([found, read] {
+        for (const std::string& folder : found) read->push_back(mcp::Session::readLibraryFolder(folder));
+    });
+    m_libraryThreads.push_back(thread);
+    connect(thread, &QThread::finished, this, [this, thread, reading, read, missing] {
+        m_libraryThreads.removeAll(thread);
+        thread->deleteLater();
+        if (reading == m_libraryReading) librariesRead(std::move(*read), missing);
+    });
+    thread->start();
+}
+
+void MainWindow::librariesRead(std::vector<std::vector<mcp::Session::LibraryFile>>&& read, const QStringList& missing) {
+    m_session.resetLibraries();
+    for (std::vector<mcp::Session::LibraryFile>& folder : read) m_session.addLibraries(std::move(folder));
     m_session.loadOwnLibrary(LibraryEditor::ownLibraryPath().toStdString());  // last: the user's parts win over bundled ones
+    const auto withModels = [this] {
+        return std::count_if(m_session.board.footprints.begin(), m_session.board.footprints.end(), [](const core::Footprint& f) { return f.model != nullptr; });
+    };
+    const auto before = withModels();
     m_session.resolveModels();
     m_library->refreshList();
-    QApplication::restoreOverrideCursor();
+    // Parts of a board opened meanwhile that got their 3D models now: drawn again.
+    if (withModels() != before) {
+        m_view->boardChanged();
+        if (m_view3dWindow && m_view3dWindow->isVisible()) m_view3dWindow->boardChanged();
+    }
     statusBar()->showMessage(tr("Libraries: %1 footprints, %2 symbols.").arg(m_session.library.size()).arg(m_session.symbols.size()) +
                                  (missing.isEmpty() || qEnvironmentVariableIsSet("CTRLBOARD_USER_LIBRARY") ? QString()
                                       : QStringLiteral(" ") + tr("Not found: %1").arg(missing.join(QStringLiteral(", ")))),
                              8000);
+    emit librariesReady();
 }
 
 // The folders the libraries are read from, kept in the settings.
@@ -2361,6 +2414,113 @@ bool MainWindow::confirmDiscard() {
     return answer == QMessageBox::Discard;
 }
 
+void MainWindow::boardInFile() {
+    m_recovery->clear();
+    m_copied.clear();
+}
+
+bool MainWindow::keepCopy() {
+    const std::string text = io::writeBoard(m_session.board);
+    if (text == m_saved) {
+        if (m_recovery->hasCopy()) boardInFile();   // changed back to what the file holds
+        return false;
+    }
+    if (text == m_copied && m_recovery->hasCopy()) return false;
+    const QString name = m_path.isEmpty() ? QString::fromStdString(m_session.board.name) : QFileInfo(m_path).fileName();
+    if (!m_recovery->store(text, name, m_path)) {
+        statusBar()->showMessage(tr("No copy of the unsaved changes could be written to %1.").arg(QDir::toNativeSeparators(Recovery::folder())), 8000);
+        return false;
+    }
+    m_copied = text;
+    return true;
+}
+
+void MainWindow::offerRecovery() {
+    std::vector<Recovery::Entry> entries = Recovery::orphans();
+    if (entries.empty()) return;
+    QDialog dialog(this);
+    dialog.setObjectName(QStringLiteral("recovery"));
+    dialog.setWindowTitle(tr("Recover Unsaved Work"));
+    auto* column = new QVBoxLayout(&dialog);
+    auto* about = new QLabel(tr("ctrlBOARD ended without saving these boards. A copy of their last changes was kept:"), &dialog);
+    about->setWordWrap(true);
+    column->addWidget(about);
+    auto* list = new QListWidget(&dialog);
+    list->setObjectName(QStringLiteral("copies"));
+    const auto fill = [&] {
+        list->clear();
+        for (const Recovery::Entry& entry : entries) {
+            QString line = tr("%1 – copy of %2").arg(entry.name, QLocale().toString(entry.made, QLocale::ShortFormat));
+            line += QStringLiteral("\n") + (entry.path.isEmpty() ? tr("never saved") : QDir::toNativeSeparators(entry.path));
+            // Saved after the copy was made (by another start of the program, by hand): the copy may be older than the file.
+            if (entry.fileSaved.isValid() && entry.fileSaved > entry.made) {
+                line += QStringLiteral("\n") + tr("The file was saved later, %1: the copy may be older than the file.").arg(QLocale().toString(entry.fileSaved, QLocale::ShortFormat));
+            }
+            list->addItem(line);
+        }
+        list->setCurrentRow(0);
+    };
+    fill();
+    column->addWidget(list, 1);
+    auto* buttons = new QDialogButtonBox(&dialog);
+    QPushButton* recover = buttons->addButton(tr("Recover"), QDialogButtonBox::AcceptRole);
+    recover->setObjectName(QStringLiteral("recover"));
+    QPushButton* remove = buttons->addButton(tr("Delete Copy"), QDialogButtonBox::DestructiveRole);
+    remove->setObjectName(QStringLiteral("delete"));
+    QPushButton* later = buttons->addButton(tr("Later"), QDialogButtonBox::RejectRole);
+    later->setObjectName(QStringLiteral("later"));
+    recover->setDefault(true);
+    column->addWidget(buttons);
+    connect(recover, &QPushButton::clicked, &dialog, [&] {
+        const int row = list->currentRow();
+        if (row < 0) return;
+        if (recoverCopy(entries[static_cast<std::size_t>(row)])) dialog.accept();
+    });
+    connect(remove, &QPushButton::clicked, &dialog, [&] {
+        const int row = list->currentRow();
+        if (row < 0) return;
+        if (QMessageBox::question(&dialog, tr("Delete Copy"), tr("Delete the copy of %1? Its unsaved changes are then lost.").arg(entries[static_cast<std::size_t>(row)].name)) != QMessageBox::Yes) return;
+        Recovery::discard(entries[static_cast<std::size_t>(row)].id);
+        entries.erase(entries.begin() + row);
+        if (entries.empty()) {
+            dialog.accept();
+        } else {
+            fill();
+        }
+    });
+    connect(later, &QPushButton::clicked, &dialog, &QDialog::reject);
+    dialog.resize(640, 320);
+    dialog.exec();
+}
+
+bool MainWindow::recoverCopy(const Recovery::Entry& entry) {
+    if (!confirmDiscard()) return false;
+    const std::string text = Recovery::read(entry.id);
+    core::Board board;
+    try {
+        if (text.empty()) throw std::runtime_error(tr("The copy cannot be read.").toStdString());
+        board = io::readBoard(text);
+    } catch (const std::exception& error) {
+        QMessageBox::warning(this, tr("Recover Unsaved Work"), QString::fromUtf8(error.what()));
+        return false;
+    }
+    m_session.board = board;
+    m_session.undoStack.clear();
+    m_session.redoStack.clear();
+    m_path = entry.path;
+    m_saved.clear();   // not saved: Save writes it to its file, closing asks
+    // The copy becomes this window's own: kept again at once, the one left behind deleted.
+    boardInFile();
+    keepCopy();
+    Recovery::discard(entry.id);
+    m_view->select({});
+    m_session.notify();
+    m_view->fit();
+    statusBar()->showMessage(tr("Recovered from the copy of %1. Save the board to keep the changes in its file.")
+                                 .arg(QLocale().toString(entry.made, QLocale::ShortFormat)), 15000);
+    return true;
+}
+
 void MainWindow::newBoard() {
     if (!confirmDiscard()) {
         return;
@@ -2396,6 +2556,7 @@ void MainWindow::newBoard() {
     m_session.redoStack.clear();
     m_path.clear();
     m_saved = io::writeBoard(board);
+    boardInFile();
     m_view->select({});
     m_session.notify();
     m_view->fit();
@@ -2422,6 +2583,7 @@ bool MainWindow::openFile(const QString& path) {
     m_session.redoStack.clear();
     m_path = path;
     m_saved = io::writeBoard(m_session.board);
+    boardInFile();
     m_view->select({});
     m_session.notify();
     m_view->fit();
@@ -2439,6 +2601,7 @@ bool MainWindow::save() {
         return false;
     }
     m_saved = io::writeBoard(m_session.board);
+    boardInFile();
     refreshTitle();
     return true;
 }
@@ -2501,6 +2664,7 @@ void MainWindow::defaultPanelSizes() {
 
 void MainWindow::closeEvent(QCloseEvent* event) {
     if (confirmDiscard()) {
+        boardInFile();   // saved, or given up on purpose: nothing to recover
         // The size of the window and where the panels are, for the next start.
         QSettings settings;
         settings.setValue(QStringLiteral("window/geometry2"), saveGeometry());

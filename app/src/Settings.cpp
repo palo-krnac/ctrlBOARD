@@ -1,5 +1,7 @@
 #include "Settings.h"
 
+#include <algorithm>
+
 #include <QCoreApplication>
 #include <QDir>
 #include <QFileInfo>
@@ -25,6 +27,7 @@ Settings Settings::load() {
     }
     settings.drawingChanges = stored.value(QStringLiteral("drawing/changes"), settings.drawingChanges).toString();
     settings.libraryFolders = stored.value(QStringLiteral("libraries/folders"), settings.libraryFolders).toStringList();
+    settings.autosaveMinutes = std::clamp(stored.value(QStringLiteral("saving/autosaveMinutes"), settings.autosaveMinutes).toInt(), 0, 60);
     settings.mcpPort = stored.value(QStringLiteral("mcp/port"), settings.mcpPort).toInt();
     settings.mcpEnabled = stored.value(QStringLiteral("mcp/enabled"), settings.mcpEnabled).toBool();
     const auto binding = [&](const QString& key, MouseBinding fallback) {
@@ -56,6 +59,7 @@ void Settings::save() const {
     stored.setValue(QStringLiteral("drawing/fontChosen"), true);   // chosen with osifont already the default
     stored.setValue(QStringLiteral("drawing/changes"), drawingChanges);
     stored.setValue(QStringLiteral("libraries/folders"), libraryFolders);
+    stored.setValue(QStringLiteral("saving/autosaveMinutes"), autosaveMinutes);
     stored.setValue(QStringLiteral("mcp/port"), mcpPort);
     stored.setValue(QStringLiteral("mcp/enabled"), mcpEnabled);
     const auto binding = [&](const QString& key, MouseBinding value) {
@@ -114,6 +118,7 @@ QByteArray Settings::toJson() const {
     for (const auto& [command, sequence] : shortcuts) keys[command] = sequence.toString(QKeySequence::PortableText);
     json[QStringLiteral("shortcuts")] = keys;
     json[QStringLiteral("libraryFolders")] = QJsonArray::fromStringList(libraryFolders);
+    json[QStringLiteral("saving")] = QJsonObject{{QStringLiteral("autosaveMinutes"), autosaveMinutes}};
     json[QStringLiteral("mcp")] = QJsonObject{{QStringLiteral("port"), mcpPort}, {QStringLiteral("enabled"), mcpEnabled}};
     return QJsonDocument(json).toJson(QJsonDocument::Indented);
 }
@@ -159,6 +164,7 @@ bool Settings::fromJson(const QByteArray& text, Settings& settings) {
     const QJsonObject mcp = json.value(QStringLiteral("mcp")).toObject();
     read.mcpPort = mcp.value(QStringLiteral("port")).toInt(read.mcpPort);
     read.mcpEnabled = mcp.value(QStringLiteral("enabled")).toBool(read.mcpEnabled);
+    read.autosaveMinutes = std::clamp(json.value(QStringLiteral("saving")).toObject().value(QStringLiteral("autosaveMinutes")).toInt(read.autosaveMinutes), 0, 60);
     settings = read;
     return true;
 }

@@ -179,20 +179,36 @@ Connectivity findConnectivity(const Board& board) {
             byNet[result.items[i].net].push_back(i);
         }
     }
+    // The boxes of the shapes once (a polygon's box walks all its corners).
+    std::vector<Vec2> low(count), high(count);
+    for (int i = 0; i < count; ++i) {
+        low[i] = result.items[i].shape.min();
+        high[i] = result.items[i].shape.max();
+    }
     for (const auto& [net, members] : byNet) {
-        for (std::size_t a = 0; a < members.size(); ++a) {
-            const CopperItem& first = result.items[members[a]];
-            for (std::size_t b = a + 1; b < members.size(); ++b) {
-                const CopperItem& second = result.items[members[b]];
-                // Comparing the boxes first skips nearly every pair of a large pour.
-                if (first.sharesLayer(second) && first.shape.min().x <= second.shape.max().x + 1 &&
-                    second.shape.min().x <= first.shape.max().x + 1 &&
-                    first.shape.min().y <= second.shape.max().y + 1 &&
-                    second.shape.min().y <= first.shape.max().y + 1 &&
-                    distance(first.shape, second.shape) <= 1.0) {
-                    parent[findRoot(parent, members[a])] = findRoot(parent, members[b]);
+        // Pairs whose boxes meet, found by a sweep along x (a large pour has thousands of pieces: comparing every
+        // pair took seconds). They are joined in the order every pair used to be tried in, so that each group
+        // keeps the same root as before and what is built on the groups (airwires) stays the same.
+        std::vector<std::size_t> byLeft(members.size());
+        std::iota(byLeft.begin(), byLeft.end(), std::size_t{0});
+        std::sort(byLeft.begin(), byLeft.end(), [&](std::size_t a, std::size_t b) { return low[members[a]].x < low[members[b]].x; });
+        std::vector<std::pair<std::size_t, std::size_t>> touching;   // positions in members, the smaller first
+        for (std::size_t s = 0; s < byLeft.size(); ++s) {
+            const int i = members[byLeft[s]];
+            for (std::size_t u = s + 1; u < byLeft.size(); ++u) {
+                const int j = members[byLeft[u]];
+                if (low[j].x > high[i].x + 1) break;   // sorted by left edge: none further on reaches back
+                if (low[i].y > high[j].y + 1 || low[j].y > high[i].y + 1) continue;
+                const CopperItem& first = result.items[i];
+                const CopperItem& second = result.items[j];
+                if (first.sharesLayer(second) && distance(first.shape, second.shape) <= 1.0) {
+                    touching.emplace_back(std::min(byLeft[s], byLeft[u]), std::max(byLeft[s], byLeft[u]));
                 }
             }
+        }
+        std::sort(touching.begin(), touching.end());
+        for (const auto& [a, b] : touching) {
+            parent[findRoot(parent, members[a])] = findRoot(parent, members[b]);
         }
     }
     result.group.resize(count);

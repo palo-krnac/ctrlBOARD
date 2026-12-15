@@ -24,6 +24,7 @@ add_executable(ctrlboard_tests
 target_link_libraries(ctrlboard_tests PRIVATE ctrlboard::core ctrlboard::io ctrlboard::drc ctrlboard::route
   ctrlboard::mcp nlohmann_json::nlohmann_json Catch2::Catch2WithMain)
 
+ctrlboard_utf8_paths(ctrlboard_tests)
 target_compile_definitions(ctrlboard_tests PRIVATE CTRLBOARD_TEST_DATA="${CMAKE_CURRENT_SOURCE_DIR}/data")
 
 include(Catch)

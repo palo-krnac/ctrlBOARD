@@ -38,7 +38,7 @@ public:
     SettingsDialog(const Settings& settings, const std::vector<Command>& commands, QWidget* parent = nullptr);
 
     // Opens the chapter with this number: 0 the mouse, 1 the keyboard, 2 appearance and language,
-    // 3 colours and lines, 4 profiles.
+    // 3 colours and lines, 4 profiles, 5 saving.
     void showChapter(int chapter);
 
     // Colours and sizes of the drawings, by their keys (see io::styleSettings): as a click on a
@@ -71,6 +71,7 @@ private:
     QWidget* appearancePage();
     QWidget* coloursPage();
     QWidget* profilesPage();
+    QWidget* savingPage();
     void buildPages();
     void checkShortcuts();
     void showColours();      // the buttons, the numbers and the picture as the style now is
@@ -94,6 +95,7 @@ private:
     QComboBox* m_colours = nullptr;
     QComboBox* m_font = nullptr;   // the font of the drawings: the stroke letterings first, then the fonts of the system
     QComboBox* m_language = nullptr;
+    QSpinBox* m_autosave = nullptr;
     QString m_changes;   // the colours and sizes changed, as JSON
     std::map<std::string, QPushButton*> m_colourButtons;
     std::map<std::string, QDoubleSpinBox*> m_sizeBoxes;

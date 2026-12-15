@@ -4,6 +4,50 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ## Nevydané
 
+### Doska sa kreslí 30× rýchlejšie (T-07)
+
+- Veľké dosky sa kreslili sekundy na každú snímku (STMBL 5.0: 3,5 s, Hades 1,4 s na pomalom dvojjadrovom stroji) –
+  posun a priblíženie boli trhané. Teraz 0,12 s a 0,13 s:
+  - spojitosť medi (ktorá meď sa dotýka ktorej) sa hľadá zametaním zoradených obdĺžnikov namiesto porovnania každej
+    dvojice kúskov – rozliata meď má tisíce kúskov; skupiny vychádzajú do bodky rovnaké ako doteraz (test proti
+    pôvodnému spôsobu na všetkých ukážkových doskách), takže chýbajúce spoje, kontrola pravidiel aj autorouter dávajú
+    tie isté výsledky – a rýchlejšie;
+  - chýbajúce spoje a obrysy medi každej vrstvy sa pamätajú, kým sa meď nezmení (pozná sa podľa celej medi dosky),
+    a meď sa kreslí ako vyplnené obrysy namiesto ťahov s okrúhlymi koncami;
+  - kreslí sa len meď, ktorá je v okne;
+  - kontrola súčiastok, ktoré si stoja v dvore, porovná obrysy dvorov len pri súčiastkach, ktorých obdĺžniky dvorov sa
+    stretnú.
+- Prekrývajúca sa meď jednej vrstvy má rovnomernú farbu (doteraz bola v prekryve tmavšia).
+
+### Rýchlejšie čítanie knižníc (K-07)
+
+- Knižnice sa čítajú vedľa okna: okno sa dá používať hneď, súčiastky pribudnú naraz, keď sú prečítané všetky
+  (stavový riadok „Čítam knižnice...“). Súbory knižníc sa čítajú viaceré naraz na všetkých jadrách procesora, najväčšie
+  prvé; poradie, v ktorom sa pridávajú (súčiastka neskoršieho súboru vyhrá), je rovnaké ako doteraz. Všetky pribalené
+  knižnice (45 MB, 85 súborov) na dvojjadrovom stroji za 0,73 s namiesto 1,48 s. Rovnako v MCP (`ctrlboard-cli mcp`).
+- `--library` a `--screenshot` čakajú, kým sú knižnice prečítané.
+- Editor značiek a náhľad: značka z viacerých častí (procesor po portoch, štvoritý hradlový obvod) sa otvorí na prvej
+  časti – všetky časti cez seba ostávajú na výber („Všetky časti“). Mená vývodov sa v editore píšu takou veľkosťou
+  a s takým odstupom od vývodu ako na liste: čo sa zmestí do tela v editore, zmestí sa aj vo výkrese (doteraz boli
+  pri oddialení väčšie a dlhé mená sa orezali).
+
+### Automatické ukladanie, obnova po páde, bezpečné ukladanie
+
+- **Kópia neuložených zmien:** každé 2 minúty (Nastavenia → Ukladanie, 0 = nikdy) sa doska so zmenami, ktoré nie sú
+  uložené, zapíše ako kópia do priečinka údajov programu (`recovery`; iný priečinok: premenná `CTRLBOARD_RECOVERY`).
+  Rovnaká doska sa nezapisuje znova; po uložení, otvorení inej dosky alebo zatvorení okna sa kópia zmaže.
+- **Obnova po páde:** ak sa ctrlBOARD ukončí bez uloženia (pád, výpadok prúdu, zabitý proces), pri ďalšom štarte
+  ponúkne okno **Obnoviť neuloženú prácu** so zoznamom kópií (doska, súbor, čas kópie; upozorní, ak bol súbor uložený
+  neskôr než kópia): **Obnoviť** otvorí kópiu ako neuloženú dosku pod jej súborom, **Zmazať kópiu** (s otázkou)
+  a **Neskôr**. Kópiu okna, ktoré ešte beží (druhé spustenie programu), neponúka – každé okno drží zámok svojej kópie.
+  Overené aj naozajstným pádom (`kill -9`) a novým štartom.
+- **Bezpečné ukladanie:** doska, knižnica a ostatné súbory sa zapisujú vedľa pôvodného súboru (`.saving`) a ten
+  nahradia až celé – pád alebo plný disk uprostred ukladania nechá súbor taký, aký bol. Súbor len na čítanie sa
+  neprepíše, odkaz (symlink) ostane odkazom, súbor držaný iným programom na Windows sa prepíše kopírovaním.
+- **Cesty s diakritikou na Windows** (napr. `C:\Users\Pavol Krnáč\Dokumenty`): programy majú manifest s kódovou
+  stránkou UTF-8 (Windows 10 1903 a novšie), takže súbory s diakritikou v ceste sa otvárajú a ukladajú správne
+  (doteraz sa cesta prekladala cez kódovú stránku systému). Test s takou cestou beží aj na Windows v CI.
+
 ### Knižnica NXP MCX
 
 - Nová knižnica `fab_NXP_MCX`: MCX N947, N946, N547, N546 vo VFBGA184 (9 × 9 mm, 0,5 mm) a HLQFP100, MCX A153, A152, A143,

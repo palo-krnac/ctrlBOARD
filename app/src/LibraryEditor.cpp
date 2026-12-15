@@ -903,6 +903,9 @@ bool LibraryEditor::open(const QString& name) {
             return false;
         }
         m_symbol = found->second;
+        // Another symbol: one of several units is shown unit by unit, the first to begin with (all of them
+        // lie over each other); "All units" stays to be chosen.
+        if (m_symbol.units > 1 || m_canvas->shownUnit() > 0) m_canvas->setShownUnit(m_symbol.units > 1 ? 1 : 0);
     }
     m_changed = false;
     loadPart();
@@ -2444,7 +2447,11 @@ void PartCanvas::paintEvent(QPaintEvent*) {
                 painter.drawEllipse(a, toMm(graphic.radius) * m_scale, toMm(graphic.radius) * m_scale);
             }
         }
-        painter.setFont(Appearance::font(static_cast<int>(std::clamp(m_scale * 1.2, 9.0, 15.0))));
+        // The names as large as the schematic writes them, so that what fits the body here fits it on the sheet.
+        QFont nameFont = Appearance::font(9);
+        nameFont.setPixelSize(static_cast<int>(std::lround(std::max(6.0, style.pinNameSize * m_scale))));
+        painter.setFont(nameFont);
+        const double nameIn = std::max(2.0, static_cast<double>(m_symbol.pinNameOffset) / 1e6 * m_scale);   // into the body
         for (std::size_t i = 0; i < m_symbol.pins.size(); ++i) {
             const SymbolPin& pin = m_symbol.pins[i];
             if (!shown(pin.unit)) continue;
@@ -2484,10 +2491,11 @@ void PartCanvas::paintEvent(QPaintEvent*) {
                 painter.drawText(QRectF(-100, -numberPixels * 1.3, 200, numberPixels * 1.3), Qt::AlignHCenter | Qt::AlignBottom, number);
                 painter.restore();
                 painter.save();
-                painter.translate(to.x() + 4 + nameBy.x(), to.y() + (down ? 6 : -6) + nameBy.y());
+                painter.translate(to.x() + nameBy.x(), to.y() + (down ? nameIn : -nameIn) + nameBy.y());
                 painter.rotate(-90);
                 painter.setPen(nameColour);
-                painter.drawText(QRectF(down ? -300 : 0, -14, 300, 14), (down ? Qt::AlignRight : Qt::AlignLeft) | Qt::AlignVCenter, name);
+                const double tall = nameFont.pixelSize() * 1.4;
+                painter.drawText(QRectF(down ? -100000 : 0, -tall / 2, 100000, tall), (down ? Qt::AlignRight : Qt::AlignLeft) | Qt::AlignVCenter, name);
                 painter.restore();
             } else {
                 const bool right = to.x() > from.x();     // the body is to the right of the joint
@@ -2497,7 +2505,9 @@ void PartCanvas::paintEvent(QPaintEvent*) {
                 painter.drawText(QRectF(middle.x() - 100, middle.y() - gap - numberPixels * 1.3, 200, numberPixels * 1.3), Qt::AlignHCenter | Qt::AlignBottom, number);
                 painter.setFont(before);
                 painter.setPen(nameColour);
-                painter.drawText(QRectF(right ? to.x() + 6 + nameBy.x() : to.x() - 306 + nameBy.x(), to.y() - 8 + nameBy.y(), 300, 16), (right ? Qt::AlignLeft : Qt::AlignRight) | Qt::AlignVCenter, name);
+                const double tall = nameFont.pixelSize() * 1.4;
+                painter.drawText(QRectF(right ? to.x() + nameIn + nameBy.x() : to.x() - nameIn - 100000 + nameBy.x(), to.y() - tall / 2 + nameBy.y(), 100000, tall),
+                                 (right ? Qt::AlignLeft : Qt::AlignRight) | Qt::AlignVCenter, name);
             }
         }
         return;
