@@ -5,6 +5,12 @@
 // Offers come from a table (any supplier, by hand) or from Mouser's search API with the user's key.
 
 #include <QDialog>
+#include <QByteArray>
+
+#include <string>
+#include <vector>
+
+#include "ctrlboard/core/Pricing.h"
 
 namespace ctrlboard::mcp {
 class Session;
@@ -14,6 +20,7 @@ class QDoubleSpinBox;
 class QLabel;
 class QLineEdit;
 class QNetworkAccessManager;
+class QNetworkRequest;
 class QSpinBox;
 class QTableWidget;
 
@@ -26,8 +33,21 @@ public:
     void recompute();
     // Offers of Mouser for every part number of the board, asked ten at a time; returns how many offers came.
     int fetchFromMouser();
+    // The same from Farnell (element14 key and store), TME (token and secret of a TME API application) and
+    // DigiKey (client id and secret of a DigiKey API application): returns how many offers came.
+    int fetchFromFarnell();
+    int fetchFromTme();
+    int fetchFromDigikey();
+    // From every supplier whose account is filled in; returns how many offers came in all.
+    int fetchFromSuppliers();
 
 private:
+    // The part numbers (field mpn) of the parts that are placed, each once.
+    std::vector<std::string> partNumbers() const;
+    // Waits for an answer: its body, or empty with `error` set.
+    QByteArray ask(const QNetworkRequest& request, const QByteArray& verb, const QByteArray& body, QString* error);
+    // Offers found are kept with the board: an offer of the same supplier and numbers is replaced.
+    void keep(const std::vector<ctrlboard::core::Offer>& found);
     void importOffers();
     void exportOffers();
     void saveTable();
@@ -38,6 +58,13 @@ private:
     QLineEdit* m_currency = nullptr;
     QLineEdit* m_rates = nullptr;
     QLineEdit* m_mouserKey = nullptr;
+    QLineEdit* m_farnellKey = nullptr;
+    QLineEdit* m_farnellStore = nullptr;
+    QLineEdit* m_tmeToken = nullptr;
+    QLineEdit* m_tmeSecret = nullptr;
+    QLineEdit* m_digikeyId = nullptr;
+    QLineEdit* m_digikeySecret = nullptr;
+    QLineEdit* m_country = nullptr;
     QTableWidget* m_table = nullptr;
     QLabel* m_summary = nullptr;
     QNetworkAccessManager* m_network = nullptr;

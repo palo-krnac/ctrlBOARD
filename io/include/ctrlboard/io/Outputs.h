@@ -74,6 +74,17 @@ std::vector<core::Offer> offersFromCsv(const std::string& text, std::vector<int>
 // The offers in an answer of Mouser's search API (SearchResults.Parts: PriceBreaks, Min, Mult,
 // AvailabilityInStock ...), each dated 'fetched'. A price written for the reader ("0,09 €", "$1.234,50") is read.
 std::vector<core::Offer> offersFromMouser(const std::string& json, const std::string& fetched);
+// The offers in an answer of the element14 (Farnell, Newark) product search API by manufacturer part number
+// (manufacturerPartNumberSearchReturn.products: sku, prices from/to/cost, stock.level, translatedMinimumOrderQuality),
+// priced in 'currency' - the API does not say which currency its store sells in.
+std::vector<core::Offer> offersFromFarnell(const std::string& json, const std::string& fetched, const std::string& currency);
+// The offers in an answer of TME's products/data (data.elements: symbol, stock_quantity, prices.elements amount/price,
+// prices.currency). The TME symbol is the supplier's part number; the part number of the maker is not in the answer.
+std::vector<core::Offer> offersFromTme(const std::string& json, const std::string& fetched);
+// The offers in an answer of DigiKey's ProductDetails (Product v4): one offer for each packaging of the product
+// (ProductVariations: DigiKeyProductNumber, StandardPricing, MinimumOrderQuantity, QuantityAvailableforPackageType),
+// in the currency of SearchLocaleUsed, else 'currency'.
+std::vector<core::Offer> offersFromDigikey(const std::string& json, const std::string& fetched, const std::string& currency);
 // A price as a supplier writes it: currency signs and spaces left out. With both "." and ",", the later one is
 // the decimal point ("$1,234.56", "1.234,56 €"); one of them once is the decimal point ("0,09 €"); one of them
 // more than once separates thousands. -1 when there is no number.

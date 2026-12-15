@@ -30,6 +30,8 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QDialogButtonBox>
+#include <QTcpServer>
+#include <QTcpSocket>
 #include <QSettings>
 #include <QLabel>
 #include <QTabWidget>
@@ -56,6 +58,7 @@
 #include "FrameEditor.h"
 #include "ctrlboard/io/Outputs.h"
 #include "LibraryEditor.h"
+#include "BomCost.h"
 #include "MainWindow.h"
 #include "GerberViewer.h"
 #include "LibraryPacks.h"
@@ -5823,6 +5826,94 @@ private slots:
         qputenv("CTRLBOARD_LIBRARIES", "none");
     }
 
+
+    void pricesComeFromFarnellTmeAndDigikey() {
+        // The three suppliers' APIs stand in for themselves on this computer, answering as they do.
+        QTcpServer server;
+        QVERIFY(server.listen(QHostAddress::LocalHost));
+        QStringList asked;
+        connect(&server, &QTcpServer::newConnection, &server, [&] {
+            QTcpSocket* socket = server.nextPendingConnection();
+            auto* text = new QByteArray;
+            connect(socket, &QTcpSocket::readyRead, socket, [socket, text, &asked] {
+                *text += socket->readAll();
+                const int end = text->indexOf("\r\n\r\n");
+                if (end < 0) return;
+                const QByteArray head = text->left(end);
+                const int length = QRegularExpression(QStringLiteral("(?i)content-length: *(\\d+)")).match(QString::fromUtf8(head)).captured(1).toInt();
+                if (text->size() < end + 4 + length) return;
+                const QByteArray body = text->mid(end + 4, length);
+                asked << QString::fromUtf8(head + "\n" + body);
+                const QString line = QString::fromUtf8(head.left(head.indexOf("\r\n")));
+                QByteArray answer;
+                if (line.contains(QStringLiteral("/auth/token")) || line.contains(QStringLiteral("/oauth2/token"))) {
+                    answer = R"({"access_token":"granted","token_type":"Bearer","expires_in":300})";
+                } else if (line.contains(QStringLiteral("/catalog/products"))) {
+                    answer = R"({"manufacturerPartNumberSearchReturn":{"numberOfResults":2,"products":[
+                        {"sku":"9330364","translatedManufacturerPartNumber":"RC0603FR-0710KL","translatedMinimumOrderQuality":10,
+                         "prices":[{"from":10,"to":99,"cost":0.012},{"from":100,"to":999999,"cost":0.006}],"stock":{"level":9000}},
+                        {"sku":"1111111","translatedManufacturerPartNumber":"RC0603FR-0710KLX","prices":[{"from":1,"to":9,"cost":0.5}],"stock":{"level":1}}]}})";
+                } else if (line.contains(QStringLiteral("/products/data"))) {
+                    answer = R"({"status":"OK","data":{"elements":[{"symbol":"RC0603FR-0710KL","stock_quantity":250000,
+                        "prices":{"elements":[{"amount":100,"price":0.0071},{"amount":1000,"price":0.0031}],"currency":"EUR","type":"NET"}}]}})";
+                } else if (line.contains(QStringLiteral("/productdetails"))) {
+                    answer = R"J({"Product":{"ManufacturerProductNumber":"RC0603FR-0710KL","ProductVariations":[
+                        {"DigiKeyProductNumber":"311-10.0KHRCT-ND","PackageType":{"Name":"Cut Tape (CT)"},"StandardPricing":[{"BreakQuantity":1,"UnitPrice":0.1}],
+                         "QuantityAvailableforPackageType":4215,"MinimumOrderQuantity":1}]},"SearchLocaleUsed":{"Currency":"EUR"}})J";
+                }
+                const QByteArray status = answer.isEmpty() ? "404 Not Found" : "200 OK";
+                socket->write("HTTP/1.1 " + status + "\r\nContent-Type: application/json\r\nContent-Length: " + QByteArray::number(answer.size()) +
+                              "\r\nConnection: close\r\n\r\n" + answer);
+                socket->disconnectFromHost();
+                delete text;
+            });
+        });
+        const QByteArray here = "http://127.0.0.1:" + QByteArray::number(server.serverPort());
+        qputenv("CTRLBOARD_SUPPLIER_FARNELL_URL", here);
+        qputenv("CTRLBOARD_SUPPLIER_TME_URL", here);
+        qputenv("CTRLBOARD_SUPPLIER_DIGIKEY_URL", here);
+        {
+            QSettings stored;
+            for (const char* key : {"mouserKey", "farnellKey", "tmeToken", "tmeSecret", "digikeyId", "digikeySecret"}) stored.remove(QStringLiteral("cost/") + QLatin1String(key));
+        }
+        ctrlboard::mcp::Session session;
+        session.board.setRectangularOutline(fromMm(30), fromMm(20));
+        Footprint part = ctrlboard::core::basicFootprints().at("R_0603");
+        part.reference = "R1";
+        part.fields["mpn"] = "RC0603FR-0710KL";
+        session.board.footprints.push_back(part);
+        BomCostDialog dialog(session);
+        dialog.findChild<QLineEdit*>("farnellKey")->setText("key-f");
+        dialog.findChild<QLineEdit*>("farnellStore")->setText("sk.farnell.com");
+        dialog.findChild<QLineEdit*>("tmeToken")->setText("token-t");
+        dialog.findChild<QLineEdit*>("tmeSecret")->setText("secret-t");
+        dialog.findChild<QLineEdit*>("digikeyId")->setText("id-d");
+        dialog.findChild<QLineEdit*>("digikeySecret")->setText("secret-d");
+        QCOMPARE(dialog.fetchFromSuppliers(), 3);
+        std::set<std::string> suppliers;
+        for (const auto& offer : session.board.offers) suppliers.insert(offer.supplier);
+        QCOMPARE(suppliers, (std::set<std::string>{"Farnell", "TME", "DigiKey"}));
+        // Only the part asked for, not the like-named one Farnell's search also found.
+        QCOMPARE(std::count_if(session.board.offers.begin(), session.board.offers.end(), [](const auto& offer) { return offer.sku == "1111111"; }), 0L);
+        // TME's offer knows the maker's number it was asked under.
+        QVERIFY(std::any_of(session.board.offers.begin(), session.board.offers.end(), [](const auto& offer) { return offer.supplier == "TME" && offer.mpn == "RC0603FR-0710KL"; }));
+        // What was asked: Farnell by the maker's number in the store, TME and DigiKey with their tokens.
+        const QString all = asked.join(QStringLiteral("\n----\n"));
+        QVERIFY2(all.contains(QStringLiteral("term=manuPartNum:RC0603FR-0710KL")) && all.contains(QStringLiteral("storeInfo.id=sk.farnell.com")), qPrintable(all));
+        QVERIFY(all.contains(QStringLiteral("callInfo.apiKey=key-f")));
+        QVERIFY(all.contains(QStringLiteral("Authorization: Basic ") + QString::fromLatin1(QByteArray("token-t:secret-t").toBase64())));
+        QVERIFY(all.contains(QStringLiteral("grant_type=client_credentials")));
+        QVERIFY(all.contains(QStringLiteral("/products/data?symbols")));
+        QVERIFY(all.contains(QStringLiteral("scope")) && all.contains(QStringLiteral("country=SK")));
+        QVERIFY(all.contains(QStringLiteral("client_id=id-d")));
+        QVERIFY(all.contains(QStringLiteral("/products/v4/search/RC0603FR-0710KL/productdetails")));
+        QVERIFY(all.contains(QStringLiteral("X-DIGIKEY-Client-Id: id-d"), Qt::CaseInsensitive));
+        QVERIFY(all.contains(QStringLiteral("Authorization: Bearer granted")));
+        // The cheapest of them all for 1 piece and for 1000 is worked out from these offers.
+        dialog.recompute();
+        QVERIFY(!dialog.findChild<QLabel*>("summary")->text().isEmpty());
+        for (const char* name : {"CTRLBOARD_SUPPLIER_FARNELL_URL", "CTRLBOARD_SUPPLIER_TME_URL", "CTRLBOARD_SUPPLIER_DIGIKEY_URL"}) qunsetenv(name);
+    }
 
     void thePartsArePricedWithQuantityDiscounts() {
         MainWindow window;
