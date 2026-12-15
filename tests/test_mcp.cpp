@@ -126,6 +126,9 @@ TEST_CASE("An agent builds a board, routes it and gets a clean check") {
 
     info = call(server, "board_info");
     REQUIRE(info["open_connections"] == 0);
+    // Straightening what the router laid changes nothing that is joined.
+    REQUIRE(call(server, "tracks_straighten")["tracks_fewer"].get<int>() >= 0);
+    REQUIRE(call(server, "board_info")["open_connections"] == 0);
     // R4 is on the back, so at least one via was needed.
     REQUIRE(info["vias"].get<int>() >= 1);
 

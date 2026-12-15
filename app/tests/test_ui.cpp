@@ -3658,6 +3658,36 @@ private slots:
         QVERIFY(window.session().board.tracks.empty());
     }
 
+    void stairsOfTracksAreStraightened() {
+        MainWindow window;
+        Board board;
+        board.setRectangularOutline(fromMm(30), fromMm(20));
+        const int net = board.addNet("A");
+        // A stair from (2, 2) to (20, 11): little steps of 1 mm across and 0.5 mm up.
+        Point at{fromMm(2), fromMm(2)};
+        for (int k = 0; k < 18; ++k) {
+            const Point across{at.x + fromMm(1), at.y};
+            const Point up{across.x, across.y + fromMm(0.5)};
+            board.tracks.push_back({net, 0, at, across, fromMm(0.25)});
+            board.tracks.push_back({net, 0, across, up, fromMm(0.25)});
+            at = up;
+        }
+        window.session().board = board;
+        window.session().notify();
+        window.findChild<QAction*>("cmd:Straighten Tracks")->trigger();
+        QVERIFY(window.session().board.tracks.size() < 4);
+        // The ends stay where they were.
+        const auto has = [&](Point p) {
+            return std::any_of(window.session().board.tracks.begin(), window.session().board.tracks.end(), [&](const Track& t) { return t.a == p || t.b == p; });
+        };
+        QVERIFY(has({fromMm(2), fromMm(2)}));
+        QVERIFY(has({fromMm(20), fromMm(11)}));
+        // Once more: nothing left to do, and the board stays.
+        const std::size_t now = window.session().board.tracks.size();
+        window.findChild<QAction*>("cmd:Straighten Tracks")->trigger();
+        QCOMPARE(window.session().board.tracks.size(), now);
+    }
+
     void theSelectedPartIsFannedOut() {
         MainWindow window;
         Board board;
