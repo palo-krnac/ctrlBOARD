@@ -103,6 +103,7 @@
 #include "ctrlboard/core/Zones.h"
 #include "ctrlboard/io/BoardFile.h"
 #include "ctrlboard/io/Fabrication.h"
+#include "ctrlboard/io/Ipc2581.h"
 #include "ctrlboard/io/KicadImport.h"
 #include "ctrlboard/route/Tune.h"
 #include "ctrlboard/core/Length.h"
@@ -3816,6 +3817,7 @@ void MainWindow::exportFabrication() {
     files[name + "-top.pos"] = io::placementPos(board, core::Side::Front);
     files[name + "-bottom.pos"] = io::placementPos(board, core::Side::Back);
     files[name + ".ipc"] = io::ipcD356(board);  // the netlist for the electrical test
+    files[name + "-ipc2581.xml"] = io::ipc2581(board, name);  // all of it in one file, for houses that read IPC-2581
     // Each assembly variant gets a bill of materials and placement files of its own.
     for (const core::Board::Variant& variant : board.variants) {
         const core::Board built = board.withVariant(variant.name);

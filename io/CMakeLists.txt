@@ -1,6 +1,7 @@
 add_library(ctrlboard_io STATIC
   src/BoardFile.cpp
   src/Fabrication.cpp
+  src/Ipc2581.cpp
   src/KicadImport.cpp
   src/KicadLegacy.cpp
   src/EagleImport.cpp
