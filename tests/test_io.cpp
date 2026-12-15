@@ -1847,3 +1847,52 @@ TEST_CASE("Offers are read from the answers of Farnell, TME and DigiKey") {
     CHECK(io::offersFromTme("<html>", "").empty());
     CHECK(io::offersFromDigikey(R"({"ErrorMessage":"Unauthorized"})", "", "EUR").empty());
 }
+
+TEST_CASE("EAGLE's areas kept free of copper and of parts, and milled openings, come over") {
+    const std::string brd = R"(<?xml version="1.0" encoding="utf-8"?>
+<eagle version="9.6.2"><drawing><board>
+<plain>
+<wire x1="0" y1="0" x2="40" y2="0" width="0" layer="20"/>
+<wire x1="40" y1="0" x2="40" y2="30" width="0" layer="20"/>
+<wire x1="40" y1="30" x2="0" y2="30" width="0" layer="20"/>
+<wire x1="0" y1="30" x2="0" y2="0" width="0" layer="20"/>
+<wire x1="30" y1="20" x2="34" y2="20" width="0" layer="46"/>
+<wire x1="34" y1="20" x2="34" y2="24" width="0" layer="46"/>
+<wire x1="34" y1="24" x2="30" y2="24" width="0" layer="46"/>
+<wire x1="30" y1="24" x2="30" y2="20" width="0" layer="46"/>
+<rectangle x1="2" y1="2" x2="8" y2="6" layer="41"/>
+<polygon width="0" layer="42"><vertex x="10" y="2"/><vertex x="16" y="2"/><vertex x="13" y="8"/></polygon>
+<circle x="20" y="15" radius="2" width="0" layer="39"/>
+<rectangle x1="2" y1="20" x2="4" y2="22" layer="43"/>
+</plain>
+<libraries><library name="lib"><packages>
+<package name="ANT"><smd name="1" x="0" y="0" dx="1" dy="1" layer="1"/><rectangle x1="1" y1="-2" x2="5" y2="2" layer="41"/></package>
+</packages></library></libraries>
+<elements>
+<element name="A1" library="lib" package="ANT" value="" x="20" y="25"/>
+<element name="A2" library="lib" package="ANT" value="" x="10" y="25" rot="MR0"/>
+</elements>
+<signals><signal name="RF"><contactref element="A1" pad="1"/></signal></signals>
+</board></drawing></eagle>)";
+    Board board;
+    io::KicadProjectReport report;
+    io::importEagleBoard(brd, board, &report);
+    REQUIRE(board.outline.size() == 4);
+    CHECK(board.cutouts.size() == 1);   // the milled square
+    REQUIRE(board.keepouts.size() == 5);
+    const int last = board.copperLayers - 1;
+    // tRestrict on the front copper, bRestrict on the back, tKeepout for parts on the front side.
+    CHECK(board.keepouts[0].layer == 0);
+    CHECK(board.keepouts[0].copper);
+    CHECK(board.keepouts[0].outline.size() == 4);
+    CHECK(board.keepouts[1].layer == last);
+    CHECK(board.keepouts[1].outline.size() == 3);
+    CHECK_FALSE(board.keepouts[2].copper);
+    CHECK(board.keepouts[2].parts);
+    // In the packages: where the part stands, and on the other side for the mirrored one.
+    int front = 0, back = 0;
+    for (std::size_t k = 3; k < board.keepouts.size(); ++k) (board.keepouts[k].layer == 0 ? front : back) += 1;
+    CHECK(front == 1);
+    CHECK(back == 1);
+    CHECK(std::any_of(report.notes.begin(), report.notes.end(), [](const std::string& note) { return note.find("vRestrict") != std::string::npos; }));
+}

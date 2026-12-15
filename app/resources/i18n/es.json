@@ -1371,5 +1371,6 @@
  "Fill in the account of at least one supplier: Mouser, Farnell, TME or DigiKey.": "Rellene la cuenta de al menos un proveedor: Mouser, Farnell, TME o DigiKey.",
  "3D models: %1 of %2 parts.": "Modelos 3D: %1 de %2 componentes.",
  "JLCPCB's Corrections": "Correcciones de JLCPCB",
- "Adds the rows JLCPCB's assembly needs for KiCad's footprints (SOT-23, SOIC, QFN ...); rows already here stay": "Añade las filas que el montaje de JLCPCB necesita para las huellas de KiCad (SOT-23, SOIC, QFN ...); las filas existentes se mantienen"
+ "Adds the rows JLCPCB's assembly needs for KiCad's footprints (SOT-23, SOIC, QFN ...); rows already here stay": "Añade las filas que el montaje de JLCPCB necesita para las huellas de KiCad (SOT-23, SOIC, QFN ...); las filas existentes se mantienen",
+ "Areas without vias (vRestrict) were left out: tracks may still go there, only vias may not.": "Las áreas sin vías (vRestrict) se omitieron: las pistas pueden pasar por ellas, solo las vías no."
 }

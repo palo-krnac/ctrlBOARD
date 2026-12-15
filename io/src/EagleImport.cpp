@@ -339,7 +339,8 @@ void importEagleBoard(const std::string& text, Board& board, KicadProjectReport*
     std::vector<std::pair<Point, Point>> pieces;
     std::vector<std::vector<Point>> closed;
     const auto onDimension = [&](const Element& item, const std::function<Point(Point)>& placed) {
-        if (item.attr("layer") != "20") return;
+        // Dimension (20) and Milling (46): a closed milled line inside the board is a cutout.
+        if (item.attr("layer") != "20" && item.attr("layer") != "46") return;
         if (item.name == "wire") {
             const std::vector<Point> run = arcPieces(placed(at(item, "x1", "y1")), placed(at(item, "x2", "y2")), item.number("curve"));
             for (std::size_t i = 1; i < run.size(); ++i) pieces.push_back({run[i - 1], run[i]});
@@ -354,9 +355,55 @@ void importEagleBoard(const std::string& text, Board& board, KicadProjectReport*
             closed.push_back({a, {b.x, a.y}, b, {a.x, b.y}});
         }
     };
+    // Areas kept free: tRestrict / bRestrict (41, 42) of copper, tKeepout / bKeepout (39, 40) of parts; on the
+    // board and in the packages, whose layers swap sides on a part on the bottom.
+    struct Restrict {
+        bool copper = true;
+        bool bottom = false;
+        std::vector<Point> outline;
+    };
+    std::vector<Restrict> restricts;
+    bool viaRestrict = false;
+    const auto onRestrict = [&](const Element& item, const std::function<Point(Point)>& placed, bool mirrored) {
+        int layer = std::atoi(item.attr("layer").c_str());
+        if (layer == 43) {
+            viaRestrict = true;
+            return;
+        }
+        if (layer < 39 || layer > 42) return;
+        if (mirrored) layer = layer % 2 == 1 ? layer + 1 : layer - 1;
+        Restrict area;
+        area.copper = layer >= 41;
+        area.bottom = layer == 40 || layer == 42;
+        if (item.name == "rectangle") {
+            const Point a = placed(at(item, "x1", "y1")), b = placed(at(item, "x2", "y2"));
+            area.outline = {a, {b.x, a.y}, b, {a.x, b.y}};
+        } else if (item.name == "polygon") {
+            for (const Element& vertex : item.children) {
+                if (vertex.name == "vertex") area.outline.push_back(placed(at(vertex)));
+            }
+        } else if (item.name == "circle") {
+            const Point c = placed(at(item));
+            const double r = item.number("radius") * 1e6 + item.number("width") * 5e5;
+            for (int i = 0; i < 36; ++i) area.outline.push_back({c.x + static_cast<Coord>(std::llround(r * std::cos(i * kPi / 18))), c.y + static_cast<Coord>(std::llround(r * std::sin(i * kPi / 18)))});
+        } else if (item.name == "wire" && item.number("width") > 0) {
+            // A thick line: the band it covers.
+            const Point a = placed(at(item, "x1", "y1")), b = placed(at(item, "x2", "y2"));
+            const double dx = static_cast<double>(b.x - a.x), dy = static_cast<double>(b.y - a.y), length = std::hypot(dx, dy);
+            if (length <= 0) return;
+            const double half = item.number("width") * 5e5;
+            const Coord nx = static_cast<Coord>(std::llround(-dy / length * half)), ny = static_cast<Coord>(std::llround(dx / length * half));
+            const Coord ex = static_cast<Coord>(std::llround(dx / length * half)), ey = static_cast<Coord>(std::llround(dy / length * half));
+            area.outline = {{a.x - ex + nx, a.y - ey + ny}, {b.x + ex + nx, b.y + ey + ny}, {b.x + ex - nx, b.y + ey - ny}, {a.x - ex - nx, a.y - ey - ny}};
+        }
+        if (area.outline.size() >= 3) restricts.push_back(std::move(area));
+    };
     const auto same = [](Point p) { return p; };
     if (const Element* plain = brd->child("plain")) {
-        for (const Element& item : plain->children) onDimension(item, same);
+        for (const Element& item : plain->children) {
+            onDimension(item, same);
+            onRestrict(item, same, false);
+        }
     }
 
     // The packages of the libraries in the file.
@@ -541,7 +588,10 @@ void importEagleBoard(const std::string& text, Board& board, KicadProjectReport*
                 if (library.attr("name") != element.attr("library") || !library.child("packages")) continue;
                 for (const Element& package : library.child("packages")->children) {
                     if (package.attr("name") != element.attr("package")) continue;
-                    for (const Element& item : package.children) onDimension(item, [&](Point p) { return footprintPoint(part, p); });
+                    for (const Element& item : package.children) {
+                        onDimension(item, [&](Point p) { return footprintPoint(part, p); });
+                        onRestrict(item, [&](Point p) { return footprintPoint(part, p); }, part.side == Side::Back);
+                    }
                 }
             }
             board.footprints.push_back(part);
@@ -669,6 +719,16 @@ void importEagleBoard(const std::string& text, Board& board, KicadProjectReport*
     for (Track& track : board.tracks) shift(track.a), shift(track.b);
     for (Via& via : board.vias) shift(via.position);
     for (Zone& zone : board.zones) for (Point& p : zone.outline) shift(p);
+    for (Restrict& area : restricts) {
+        for (Point& p : area.outline) shift(p);
+        Keepout keepout;
+        keepout.outline = area.outline;
+        keepout.layer = area.bottom ? board.copperLayers - 1 : 0;
+        keepout.copper = area.copper;
+        keepout.parts = !area.copper;
+        board.keepouts.push_back(keepout);
+    }
+    if (viaRestrict) note("Areas without vias (vRestrict) were left out: tracks may still go there, only vias may not.");
 
     // Texts and lines of the board itself on the silkscreen.
     if (const Element* plain = brd->child("plain")) {
