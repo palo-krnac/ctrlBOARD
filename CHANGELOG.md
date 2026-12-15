@@ -7,6 +7,12 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 Automatické ukladanie a obnova po páde, 30× rýchlejšie kreslenie veľkých dosiek, rýchlejšie knižnice, BGA
 vyvedenie s mikroprekovmi, cena súčiastok s množstevnými zľavami, puzdrá podľa IPC-7351B, knižnica NXP MCX.
 
+### Import z Altia: výplne (I-04)
+
+- Výplne (Fills) dosky z Altia: na medi ako meď svojej siete (rozliata meď ich obrysu), na vrstve Overlay ako
+  vyplnený tvar potlače (aj v puzdre), na vrstve Keep-Out ako zakázaná oblasť medi; otočené výplne s otočením.
+  Oblasti (Regions) a texty dosky zatiaľ neprejdú, s poznámkou.
+
 ### Import z EAGLE: zakázané oblasti a frézovanie (I-04)
 
 - Oblasti tRestrict a bRestrict prídu ako zakázané oblasti medi na hornej a spodnej vrstve, tKeepout a bKeepout ako

@@ -1282,13 +1282,29 @@ TEST_CASE("an Altium board comes over: outline, components with pads, tracks, vi
     putBytes<std::uint8_t>(via, 29, 1);
     putBytes<std::uint8_t>(via, 30, 32);
     via.resize(60, '\0');
+    // Fills: copper of VCC on the bottom, a keep-out, a filled square of the overlay turned by 45°.
+    const auto fill = [](int layer, int net, double x1, double y1, double x2, double y2, double turn) {
+        std::string d;
+        putBytes<std::uint8_t>(d, 0, static_cast<std::uint8_t>(layer));
+        putBytes<std::uint16_t>(d, 3, static_cast<std::uint16_t>(net));
+        putBytes<std::uint16_t>(d, 7, 0xFFFF);
+        putBytes<std::int32_t>(d, 13, mils(x1));
+        putBytes<std::int32_t>(d, 17, mils(y1));
+        putBytes<std::int32_t>(d, 21, mils(x2));
+        putBytes<std::int32_t>(d, 25, mils(y2));
+        putBytes<double>(d, 29, turn);
+        d.resize(46, '\0');
+        return altiumBinary(6, {d});
+    };
+    const std::string fills = fill(32, 1, 1100, 1100, 1300, 1200, 0) + fill(56, 0xFFFF, 1900, 1400, 1950, 1450, 0) + fill(33, 0xFFFF, 1600, 1100, 1700, 1200, 45);
     const std::string file = compoundFile({{"Board6/Data", boardData},
                                            {"Nets6/Data", nets},
                                            {"Components6/Data", components},
                                            {"Pads6/Data", pads},
                                            {"Tracks6/Data", track(32, 1, 1500, 1300, 1830, 1300, 10) + track(33, 0xFFFF, 1000, 1000, 1100, 1000, 5)},
-                                           {"Vias6/Data", altiumBinary(3, {via})}});
-    REQUIRE(io::readCompoundFile(file).size() == 6);
+                                           {"Vias6/Data", altiumBinary(3, {via})},
+                                           {"Fills6/Data", fills}});
+    REQUIRE(io::readCompoundFile(file).size() == 7);
     Board board;
     io::KicadProjectReport report;
     io::importAltiumBoard(file, board, &report);
@@ -1322,7 +1338,21 @@ TEST_CASE("an Altium board comes over: outline, components with pads, tracks, vi
     CHECK(board.tracks[0].layer == board.copperLayers - 1);
     CHECK(board.nets[static_cast<std::size_t>(board.tracks[0].net)].name == "VCC");
     CHECK(board.tracks[0].width == fromMm(0.254));
-    REQUIRE(board.drawings.size() == 1);   // the overlay line
+    REQUIRE(board.drawings.size() == 2);   // the overlay line and the filled square
+    CHECK(board.drawings[1].kind == FootprintGraphic::Kind::Polygon);
+    CHECK(board.drawings[1].filled);
+    // Turned by 45°: a corner of the 100 mil square at its middle plus 70.7 mil along y.
+    CHECK(std::any_of(board.drawings[1].points.begin(), board.drawings[1].points.end(), [](Point p) {
+        return std::abs(p.x - fromMm((1650 - 1000) * 0.0254)) < 2000 && std::abs(p.y - fromMm((1150 + 70.7107 - 1000) * 0.0254)) < 2000;
+    }));
+    // The copper fill: copper of VCC on the bottom where the fill is; the keep-out fill: no copper there.
+    REQUIRE(board.zones.size() == 1);
+    CHECK(board.nets[static_cast<std::size_t>(board.zones[0].net)].name == "VCC");
+    CHECK(board.zones[0].layer == board.copperLayers - 1);
+    CHECK(board.zones[0].outline[0] == Point{fromMm(2.54), fromMm(2.54)});
+    REQUIRE(board.keepouts.size() == 1);
+    CHECK(board.keepouts[0].layer == -1);
+    CHECK(board.keepouts[0].outline[0] == Point{fromMm(22.86), fromMm(10.16)});
     REQUIRE(board.vias.size() == 1);
     CHECK(board.vias[0].drill == fromMm(0.3048));
     CHECK(board.vias[0].from == 0);   // through the whole board

@@ -1372,5 +1372,6 @@
  "3D models: %1 of %2 parts.": "Modele 3D: %1 z %2 elementów.",
  "JLCPCB's Corrections": "Poprawki dla JLCPCB",
  "Adds the rows JLCPCB's assembly needs for KiCad's footprints (SOT-23, SOIC, QFN ...); rows already here stay": "Dodaje wiersze potrzebne montażowi w JLCPCB dla footprintów KiCada (SOT-23, SOIC, QFN ...); istniejące wiersze pozostają",
- "Areas without vias (vRestrict) were left out: tracks may still go there, only vias may not.": "Obszary bez przelotek (vRestrict) pominięto: ścieżki mogą tam biec, tylko przelotki nie."
+ "Areas without vias (vRestrict) were left out: tracks may still go there, only vias may not.": "Obszary bez przelotek (vRestrict) pominięto: ścieżki mogą tam biec, tylko przelotki nie.",
+ "Regions, texts and dimensions of the board were left out.": "Obszary, teksty i wymiary płytki pominięto."
 }
