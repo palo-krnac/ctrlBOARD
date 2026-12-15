@@ -1339,5 +1339,9 @@
  "BGA: balls in a row": "BGA : billes par rangée",
  "BGA: ball diameter (nominal)": "BGA : diamètre de bille (nominal)",
  "%1: lands %2 mm across": "%1 : pastilles de %2 mm de diamètre",
- "tab: X %1 mm": "languette : X %1 mm"
+ "tab: X %1 mm": "languette : X %1 mm",
+ "Straighten Tracks": "Redresser les pistes",
+ "Nothing to straighten: the tracks are as short as the rules let them be.": "Rien à redresser : les pistes sont aussi courtes que les règles le permettent.",
+ "Tracks straightened: %1 fewer pieces.": "Pistes redressées : %1 segments en moins.",
+ "Tracks of %1 straightened: %2 fewer pieces.": "Pistes de %1 redressées : %2 segments en moins."
 }

@@ -1055,6 +1055,7 @@ void MainWindow::buildActions() {
     });
     add(board, nullptr, "brd-pair", QT_TR_NOOP("Route Differential Pair Automatically..."), {}, [this] { autorouteDiffPair(); });
     add(board, nullptr, "brd-via", QT_TR_NOOP("Fan Out Selected Part"), {}, [this] { fanoutSelectedPart(); });
+    add(board, nullptr, "brd-track", QT_TR_NOOP("Straighten Tracks"), {}, [this] { straightenTracks(); });
     add(board, nullptr, "brd-pour", QT_TR_NOOP("Add Copper Pour..."), {}, [this] { addPour(); });
     add(board, nullptr, "brd-keepout", QT_TR_NOOP("Draw Keepout Area"), {}, [this] {
         showPage(m_boardPage);
@@ -2818,6 +2819,32 @@ void MainWindow::fanoutSelectedPart() {
     m_session.notify();
     statusBar()->showMessage(tr("%1 vias with their tracks; %2 pads got none.").arg(done.vias).arg(done.skipped) +
                                  (notes.isEmpty() ? QString() : QStringLiteral(" ") + notes.join(QStringLiteral("; "))), 15000);
+}
+
+// Jogs and stairs laid again from corner to corner: the net of the selected track, or every net.
+void MainWindow::straightenTracks() {
+    if (onSchematic() || onLibrary()) return;
+    core::Board changed = m_session.board;
+    const BoardView::Selection picked = m_view->selection();
+    const int net = picked.kind == BoardView::Selection::Kind::Track && picked.index < static_cast<int>(changed.tracks.size())
+                        ? changed.tracks[static_cast<std::size_t>(picked.index)].net : -1;
+    std::vector<std::size_t> tracks;
+    for (std::size_t t = 0; t < changed.tracks.size(); ++t) {
+        if ((net < 0 || changed.tracks[t].net == net) && !changed.tracks[t].locked) tracks.push_back(t);
+    }
+    QApplication::setOverrideCursor(Qt::WaitCursor);
+    const int fewer = route::straighten(changed, tracks);
+    if (fewer != 0 && !changed.zones.empty()) core::fillZones(changed);
+    QApplication::restoreOverrideCursor();
+    if (fewer <= 0) {
+        statusBar()->showMessage(tr("Nothing to straighten: the tracks are as short as the rules let them be."), 8000);
+        return;
+    }
+    m_session.checkpoint();
+    m_session.board = changed;
+    m_session.notify();
+    statusBar()->showMessage(net < 0 ? tr("Tracks straightened: %1 fewer pieces.").arg(fewer)
+                                     : tr("Tracks of %1 straightened: %2 fewer pieces.").arg(QString::fromStdString(changed.nets[static_cast<std::size_t>(net)].name)).arg(fewer), 10000);
 }
 
 void MainWindow::tuneSelectedTrack() {

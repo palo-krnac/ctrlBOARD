@@ -1339,5 +1339,9 @@
  "BGA: balls in a row": "BGA: bolas por fila",
  "BGA: ball diameter (nominal)": "BGA: diámetro de bola (nominal)",
  "%1: lands %2 mm across": "%1: pads de %2 mm de diámetro",
- "tab: X %1 mm": "lengüeta: X %1 mm"
+ "tab: X %1 mm": "lengüeta: X %1 mm",
+ "Straighten Tracks": "Enderezar pistas",
+ "Nothing to straighten: the tracks are as short as the rules let them be.": "Nada que enderezar: las pistas son tan cortas como permiten las reglas.",
+ "Tracks straightened: %1 fewer pieces.": "Pistas enderezadas: %1 tramos menos.",
+ "Tracks of %1 straightened: %2 fewer pieces.": "Pistas de %1 enderezadas: %2 tramos menos."
 }
