@@ -399,6 +399,15 @@ int Session::modelsFromLibrary() {
     return given;
 }
 
+int Session::modelsForKicadBoard(const std::string& projectFolder) {
+    modelsFromLibrary();
+    std::vector<std::string> folders;
+    if (!projectFolder.empty()) folders.push_back(projectFolder);
+    for (const std::string& folder : step::kicadModelFolders()) folders.push_back(folder);
+    step::kicadModels(board, folders);
+    return static_cast<int>(std::count_if(board.footprints.begin(), board.footprints.end(), [](const Footprint& footprint) { return footprint.model != nullptr; }));
+}
+
 void Session::checkpoint() {
     undoStack.push_back(board);
     if (undoStack.size() > kUndoLevels) {
@@ -875,7 +884,18 @@ struct Server::Impl {
                 } catch (const std::exception& error) {
                     throw ToolError(error.what());
                 }
+                const int naming = static_cast<int>(std::count_if(board.footprints.begin(), board.footprints.end(), [](const Footprint& footprint) {
+                    return !footprint.modelName.empty() && step::namesKicadModel(footprint.modelName);
+                }));
+                const int modelled = session.modelsForKicadBoard(std::filesystem::path(text(args, "path")).parent_path().string());
                 json result = summary();
+                result["with_model"] = modelled;
+                if (naming > 0) {
+                    const int open = static_cast<int>(std::count_if(board.footprints.begin(), board.footprints.end(), [](const Footprint& footprint) {
+                        return !footprint.model && step::namesKicadModel(footprint.modelName);
+                    }));
+                    if (open > 0) report.notes.push_back(std::to_string(open) + " footprints name a 3D model that is neither in the libraries nor in KiCad's model folders on this computer.");
+                }
                 result["imported"] = {{"sheets", report.sheets}, {"parts", report.symbols}, {"wires", report.wires}, {"net_names", report.labels},
                                       {"footprints", report.footprints}, {"tracks", report.tracks}, {"vias", report.vias}, {"zones", report.zones}};
                 result["notes"] = report.notes;

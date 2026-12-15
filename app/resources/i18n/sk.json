@@ -1437,5 +1437,6 @@
  "Type the client id and the client secret of your DigiKey API application first.": "Najprv zadajte client id a client secret vašej aplikácie DigiKey API.",
  "DigiKey did not let the application in: %1": "DigiKey aplikáciu nepustil: %1",
  "Asking DigiKey...": "Pýtam sa DigiKey...",
- "Fill in the account of at least one supplier: Mouser, Farnell, TME or DigiKey.": "Vyplňte účet aspoň jedného dodávateľa: Mouser, Farnell, TME alebo DigiKey."
+ "Fill in the account of at least one supplier: Mouser, Farnell, TME or DigiKey.": "Vyplňte účet aspoň jedného dodávateľa: Mouser, Farnell, TME alebo DigiKey.",
+ "3D models: %1 of %2 parts.": "3D modely: %1 z %2 súčiastok."
 }

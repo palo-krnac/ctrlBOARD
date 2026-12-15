@@ -727,3 +727,46 @@ TEST_CASE("Components go into the STEP file with the shapes of their models, pla
     CHECK(text.find("NEXT_ASSEMBLY_USAGE_OCCURRENCE('U2'") != std::string::npos);
     CHECK(text.find("PRODUCT('wedge.step'") != std::string::npos);
 }
+
+TEST_CASE("A board from KiCad gets the STEP models its footprints name, those on the back turned as their pads", "[3d][step]") {
+    if (!step::available()) {
+        SUCCEED("This build has no Open CASCADE: nothing to check");
+        return;
+    }
+    // Two chip resistors, one on each side, whose footprints name a model in KiCad's folder, 1 mm off along x.
+    const std::string text = R"((kicad_pcb (version 20240108)
+      (net 0 "")
+      (footprint "Resistor_SMD:R_0603" (layer "F.Cu") (at 10 10)
+        (pad "1" smd rect (at -0.8 0) (size 0.8 0.9) (layers "F.Cu"))
+        (pad "2" smd rect (at 0.8 0) (size 0.8 0.9) (layers "F.Cu"))
+        (model "${KICAD8_3DMODEL_DIR}/Resistor_SMD.3dshapes/R_0603.wrl" (offset (xyz 1 0 0)) (scale (xyz 1 1 1)) (rotate (xyz 0 0 0))))
+      (footprint "Resistor_SMD:R_0603" (layer "B.Cu") (at 20 10)
+        (pad "1" smd rect (at 0.8 0 180) (size 0.8 0.9) (layers "B.Cu"))
+        (pad "2" smd rect (at -0.8 0 180) (size 0.8 0.9) (layers "B.Cu"))
+        (model "${KICAD8_3DMODEL_DIR}/Resistor_SMD.3dshapes/R_0603.wrl" (offset (xyz 1 0 0)) (scale (xyz 1 1 1)) (rotate (xyz 0 0 0))))
+      (footprint "Unknown:Part" (layer "F.Cu") (at 30 10)
+        (pad "1" smd rect (at 0 0) (size 1 1) (layers "F.Cu"))
+        (model "${KIPRJMOD}/models/nothing_like_it.step"))))";
+    Board board;
+    io::KicadProjectReport report;
+    io::importKicadBoard(text, board, &report);
+    REQUIRE(board.footprints.size() == 3);
+    CHECK(board.footprints[0].modelName == "${KICAD8_3DMODEL_DIR}/Resistor_SMD.3dshapes/R_0603.wrl");
+    CHECK(board.footprints[0].modelPlacement.offset[0] == Approx(1));
+    CHECK(step::namesKicadModel(board.footprints[0].modelName));
+    CHECK_FALSE(step::namesKicadModel("R_0603.step"));
+    // KiCad's model folder: here the test data with the STEP file of the same name.
+    CHECK(step::kicadModels(board, {std::string(CTRLBOARD_TEST_DATA)}) == 2);
+    REQUIRE(board.footprints[0].model);
+    REQUIRE(board.footprints[1].model);
+    CHECK_FALSE(board.footprints[2].model);
+    // Moved 1 mm along x on the front; the one on the back is turned half round, as its pads are.
+    CHECK(board.footprints[0].model->min[0] == Approx(0.2));
+    CHECK(board.footprints[0].model->max[0] == Approx(1.8));
+    CHECK(board.footprints[1].model->min[0] == Approx(-1.8));
+    CHECK(board.footprints[1].model->max[0] == Approx(-0.2));
+    // Kept with the board when it is saved.
+    const Board again = io::readBoard(io::writeBoard(board));
+    CHECK(again.footprints[0].model);
+    CHECK(again.footprints[0].model->max[0] == Approx(1.8));
+}
