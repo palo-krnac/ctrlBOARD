@@ -7,6 +7,13 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 Automatické ukladanie a obnova po páde, 30× rýchlejšie kreslenie veľkých dosiek, rýchlejšie knižnice, BGA
 vyvedenie s mikroprekovmi, cena súčiastok s množstevnými zľavami, puzdrá podľa IPC-7351B, knižnica NXP MCX.
 
+### ngspice pribalený (S-17)
+
+- Inštalátor pre Windows a AppImage pre Linux pribalia simulátor **ngspice** (licencia BSD) do priečinka `spice`
+  vedľa programu – simulácia ide bez inštalovania ďalšieho programu. Program ho hľadá najprv tam, potom v PATH
+  a na obvyklých miestach; na macOS aj v Homebrew (`brew install ngspice`), lebo program spustený z Findera PATH
+  shellu nemá. Keď sa ngspice pri zostavení nepodarí stiahnuť, inštalátor sa urobí aj tak (bez neho).
+
 ### IPC-2581 – celá doska v jednom súbore pre výrobcu (V-07)
 
 - **Súbor → Export → Výrobné súbory** a MCP `export_fabrication` pridajú `<doska>-ipc2581.xml`: IPC-2581 revízie C

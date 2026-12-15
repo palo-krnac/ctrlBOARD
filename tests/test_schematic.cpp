@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <filesystem>
+#include <fstream>
 #include <map>
 #include <string>
 
@@ -1899,4 +1900,19 @@ TEST_CASE("A symbol can write names inside its body, as a block diagram has them
     const std::size_t start = svg.rfind("<text", at);
     REQUIRE(svg.substr(start, at - start).find("rotate") == std::string::npos);
     REQUIRE(svg.substr(start, at - start).find("text-anchor=\"middle\"") != std::string::npos);
+}
+
+TEST_CASE("ngspice beside the program is found before any other") {
+    namespace fs = std::filesystem;
+    std::error_code error;
+    const fs::path self = fs::read_symlink("/proc/self/exe", error);
+    if (error) return;   // only where the program can tell its own place this way; the others are checked by hand
+    const fs::path folder = self.parent_path() / "spice" / "bin";
+    const bool there = fs::exists(folder);
+    fs::create_directories(folder);
+    const fs::path program = folder / "ngspice";
+    { std::ofstream(program) << "#!/bin/sh\n"; }
+    CHECK(ctrlboard::io::findNgspice() == program.string());
+    fs::remove(program);
+    if (!there) fs::remove_all(self.parent_path() / "spice");
 }
