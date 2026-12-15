@@ -221,7 +221,7 @@ std::map<std::string, std::string> readCompoundFile(const std::string& d) {
 namespace {
 
 // Altium's layers: 1 top, 2..31 middle, 32 bottom, 33/34 overlay, 74 all copper layers.
-constexpr int kTop = 1, kBottom = 32, kTopOverlay = 33, kBottomOverlay = 34, kTopPaste = 35, kBottomPaste = 36, kTopSolder = 37, kBottomSolder = 38, kMultiLayer = 74;
+constexpr int kTop = 1, kBottom = 32, kTopOverlay = 33, kBottomOverlay = 34, kTopPaste = 35, kBottomPaste = 36, kTopSolder = 37, kBottomSolder = 38, kKeepOut = 56, kMultiLayer = 74;
 int layerNamed(const std::string& name) {
     if (name == "TOP") return kTop;
     if (name == "BOTTOM") return kBottom;
@@ -500,9 +500,55 @@ void importAltiumBoard(const std::string& bytes, Board& board, KicadProjectRepor
         zone.padConnection = Zone::PadConnection::Thermal;
         board.zones.push_back(zone);
     }
-    for (const char* skipped : {"Fills6/Data", "Regions6/Data", "ShapeBasedRegions6/Data", "Texts6/Data", "Dimensions6/Data"}) {
+    // Fills: rectangles, turned about their middle. On copper they are copper of their net (poured copper of
+    // their outline), on the overlay drawings, on the keep-out layer areas kept free of copper.
+    for (const Binary& r : binaryRecords(stream("Fills6/Data"), 1)) {
+        const std::string& d = r.parts[0];
+        if (d.size() < 37) continue;
+        const int layer = u8(d, 0);
+        const Point a{unit(i32(d, 13)), unit(i32(d, 17))}, b{unit(i32(d, 21)), unit(i32(d, 25))};
+        const double turn = f64(d, 29) * kPi / 180;
+        const double cx = (static_cast<double>(a.x) + static_cast<double>(b.x)) / 2, cy = (static_cast<double>(a.y) + static_cast<double>(b.y)) / 2;
+        std::vector<Point> corners;
+        for (const Point& corner : {a, Point{b.x, a.y}, b, Point{a.x, b.y}}) {
+            const double x = static_cast<double>(corner.x) - cx, y = static_cast<double>(corner.y) - cy;
+            corners.push_back({static_cast<Coord>(std::llround(cx + x * std::cos(turn) - y * std::sin(turn))),
+                               static_cast<Coord>(std::llround(cy + x * std::sin(turn) + y * std::cos(turn)))});
+        }
+        if (layer >= kTop && layer <= kBottom) {
+            Zone zone;
+            zone.layer = copperIndex(layer);
+            zone.net = net(u16(d, 3));
+            zone.outline = corners;
+            zone.minWidth = fromMm(0.1);
+            zone.keepIslands = true;
+            zone.padConnection = Zone::PadConnection::Solid;
+            if (zone.layer >= 0) board.zones.push_back(zone);
+        } else if (layer == kKeepOut) {
+            Keepout keepout;
+            keepout.outline = corners;
+            keepout.layer = -1;
+            board.keepouts.push_back(keepout);
+        } else if (layer == kTopOverlay || layer == kBottomOverlay) {
+            FootprintGraphic shape;
+            shape.kind = FootprintGraphic::Kind::Polygon;
+            shape.layer = DrawLayer::Silkscreen;
+            shape.filled = true;
+            if (Footprint* part = componentOf(u16(d, 7))) {
+                for (Point& p : corners) p = local(*part, p);
+                shape.points = corners;
+                shape.back = (layer == kBottomOverlay) != (part->side == Side::Back);
+                part->graphics.push_back(shape);
+            } else {
+                shape.points = corners;
+                shape.back = layer == kBottomOverlay;
+                board.drawings.push_back(shape);
+            }
+        }
+    }
+    for (const char* skipped : {"Regions6/Data", "ShapeBasedRegions6/Data", "Texts6/Data", "Dimensions6/Data"}) {
         if (!stream(skipped).empty()) {
-            note("Fills, regions, texts and dimensions of the board were left out.");
+            note("Regions, texts and dimensions of the board were left out.");
             break;
         }
     }
@@ -517,7 +563,11 @@ void importAltiumBoard(const std::string& bytes, Board& board, KicadProjectRepor
         for (Track& track : board.tracks) shift(track.a), shift(track.b);
         for (Via& via : board.vias) shift(via.position);
         for (Zone& zone : board.zones) for (Point& p : zone.outline) shift(p);
-        for (FootprintGraphic& g : board.drawings) shift(g.a), shift(g.b);
+        for (FootprintGraphic& g : board.drawings) {
+            shift(g.a), shift(g.b);
+            for (Point& p : g.points) shift(p);
+        }
+        for (Keepout& keepout : board.keepouts) for (Point& p : keepout.outline) shift(p);
     }
     // Every footprint writes its reference on the silkscreen, over its middle.
     for (Footprint& part : board.footprints) {
