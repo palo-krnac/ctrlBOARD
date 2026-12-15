@@ -2934,12 +2934,14 @@ bool MainWindow::importKicadProject(const QString& path) {
         QMessageBox::warning(this, title, QString::fromUtf8(error.what()));
         return false;
     }
-    QApplication::restoreOverrideCursor();
     m_session.board = board;
+    // The 3D models: from the libraries, else the STEP files the KiCad footprints name.
+    const int modelled = !eagle && !altium ? m_session.modelsForKicadBoard(QFileInfo(path).absolutePath().toStdString()) : 0;
+    QApplication::restoreOverrideCursor();
     m_session.undoStack.clear();
     m_session.redoStack.clear();
     m_path.clear();
-    m_saved = io::writeBoard(board);
+    m_saved = io::writeBoard(m_session.board);
     m_view->select({});
     m_schematic->openSheet({});
     m_session.notify();
@@ -2947,6 +2949,7 @@ bool MainWindow::importKicadProject(const QString& path) {
     m_schematic->fit();
     QString text = tr("Schematic: %1 sheets, %2 parts, %3 wires.\nBoard: %4 footprints, %5 tracks, %6 vias, %7 zones.")
                        .arg(report.sheets).arg(report.symbols).arg(report.wires).arg(report.footprints).arg(report.tracks).arg(report.vias).arg(report.zones);
+    if (!eagle && !altium && report.footprints > 0) text += QStringLiteral("\n") + tr("3D models: %1 of %2 parts.").arg(modelled).arg(report.footprints);
     QStringList notes;
     for (const std::string& note : report.notes) {
         notes << QStringLiteral("• ") + tr(note.c_str());

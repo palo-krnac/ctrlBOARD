@@ -1368,5 +1368,6 @@
  "Type the client id and the client secret of your DigiKey API application first.": "Спершу введіть client id і client secret вашого застосунку DigiKey API.",
  "DigiKey did not let the application in: %1": "DigiKey не допустив застосунок: %1",
  "Asking DigiKey...": "Запитую DigiKey...",
- "Fill in the account of at least one supplier: Mouser, Farnell, TME or DigiKey.": "Заповніть обліковий запис хоча б одного постачальника: Mouser, Farnell, TME або DigiKey."
+ "Fill in the account of at least one supplier: Mouser, Farnell, TME or DigiKey.": "Заповніть обліковий запис хоча б одного постачальника: Mouser, Farnell, TME або DigiKey.",
+ "3D models: %1 of %2 parts.": "3D-моделі: %1 з %2 компонентів."
 }

@@ -1368,5 +1368,6 @@
  "Type the client id and the client secret of your DigiKey API application first.": "Saisissez d'abord le client id et le client secret de votre application API DigiKey.",
  "DigiKey did not let the application in: %1": "DigiKey n'a pas accepté l'application : %1",
  "Asking DigiKey...": "Interrogation de DigiKey...",
- "Fill in the account of at least one supplier: Mouser, Farnell, TME or DigiKey.": "Remplissez le compte d'au moins un fournisseur : Mouser, Farnell, TME ou DigiKey."
+ "Fill in the account of at least one supplier: Mouser, Farnell, TME or DigiKey.": "Remplissez le compte d'au moins un fournisseur : Mouser, Farnell, TME ou DigiKey.",
+ "3D models: %1 of %2 parts.": "Modèles 3D : %1 sur %2 composants."
 }

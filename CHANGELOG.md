@@ -7,6 +7,14 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 Automatické ukladanie a obnova po páde, 30× rýchlejšie kreslenie veľkých dosiek, rýchlejšie knižnice, BGA
 vyvedenie s mikroprekovmi, cena súčiastok s množstevnými zľavami, puzdrá podľa IPC-7351B, knižnica NXP MCX.
 
+### Import z KiCadu s 3D modelmi (I-01)
+
+- Pri importe projektu KiCad dostanú súčiastky 3D modely: z knižníc programu, keď majú puzdro rovnakého mena,
+  inak zo súborov STEP, ktoré ich puzdrá v KiCade menujú (`${KICAD9_3DMODEL_DIR}/…/SOIC-8.wrl` → `SOIC-8.step`),
+  hľadaných v priečinku projektu a v priečinkoch modelov KiCadu na počítači – s posunom, otočením a mierkou
+  z KiCadu; súčiastka na spodku sa otočí ako jej plôšky. Okno importu povie, koľko súčiastok model má; modely sa
+  uložia s doskou. Rovnako v MCP (`kicad_project_import` vráti `with_model`) a v `ctrlboard-cli import-kicad`.
+
 ### ngspice pribalený (S-17)
 
 - Inštalátor pre Windows a AppImage pre Linux pribalia simulátor **ngspice** (licencia BSD) do priečinka `spice`

@@ -107,7 +107,7 @@ Stav k 9. 12. 2026.
 
 | Značka | Veľ. | Čo treba |
 | --- | --- | --- |
-| I-01 | S | Import KiCadu: 3D modely puzdier. |
+| I-01 | M | Import KiCadu: 3D modely puzdier sa dajú z knižníc (puzdro rovnakého mena) a inak zo súborov STEP, ktoré puzdro menuje, z priečinka projektu a z priečinkov modelov KiCadu na počítači (premenné KICADx_3DMODEL_DIR, obvyklé miesta inštalácie); súčiastka na spodku sa otočí o 180° ako jej plôšky (zistené na importovaných doskách STMBL, VESC, OpenESC). Model VRML (.wrl) sa nahrádza súborom .step rovnakého mena; samotný VRML sa nečíta. Neoverené so skutočnou inštaláciou KiCadu (tu nie je). |
 | I-02 | M | Import KiCadu: vyplnený tvar v medi mimo puzdier sa prevezme ako rozliata meď jeho obrysu – drží odstup od iných sietí, takže pri nich môže vyjsť menší než nakreslený. |
 | I-03 | M | Import KiCadu: vyskúšať na vlastných projektoch (zatiaľ tri ukážkové projekty KiCadu; kontrola v nich nájde už len jednotky nálezov). Šírka písma je len približná. |
 | I-04 | V | Import z EAGLE (XML) a Altium Designer (.PrjPcb/.SchDoc/.PcbDoc) je; overené na jednom projekte z každého. Chýba: v Altium výplne, oblasti a texty dosky, hierarchické symboly listov, obrázky, staršie súbory Protel/ASCII; v EAGLE zbernice ako zbernice (prídu ako čiary), frézovanie (Milling), vrstvy tRestrict/tKeepout ako zakázané oblasti, staršie binárne súbory EAGLE 5. |
@@ -128,7 +128,7 @@ Stav k 9. 12. 2026.
 
 | Značka | Veľ. | Čo treba |
 | --- | --- | --- |
-| E-01 | V | Doska S3: prepojiť. Súčasné rozmiestnenie (94 z 96 súčiastok na prednej strane, 171 prekrytí dvorov) sa prepojiť nedá: autorouter spojí 48 z 86 sietí a viac pokusov o preloženie nepomáha (skúšané 10×, 30× a 100× viac). Pokus z 11. 12. 2026, neuložený do príkladu: nové rozmiestnenie na obe strany (`autoplace all, both_sides, rotate, channel 0,15, grid 0,25`) bez prekrytí a skratov, GND na In1 a +3V3 na In2 ako rozliata meď → 57 z 86 sietí, 56 nespojených spojov namiesto 180. Rozhodnúť: osadenie z oboch strán a vnútorné napájacie vrstvy; zvyšok prepojiť ručne alebo po R-07. |
+| E-01 | V | Doska S3: prepojiť. Overené 15. 12.: chýbajúce siete zlyhajú aj pri prechode cez iné siete – cesty blokujú plôšky (súčiastky 0,15 mm od seba), nie preplnenie spojmi; ani vyjednávanie (PathFinder, 30 kôl), ani viac vytrhávania, ani jemnejšia mriežka (0,05 mm: 56 z 86) to nevyriešia. Automatické rozmiestnenie na obe strany dá 56 z 86 a 7 súčiastkam miesto nenájde. Treba rozhodnúť: menej súčiastok, väčšia doska, súčiastky aj na spodku, alebo HDI (mikroprekovy, prekovy v plôškach). Súčasné rozmiestnenie (94 z 96 súčiastok na prednej strane, 171 prekrytí dvorov) sa prepojiť nedá: autorouter spojí 48 z 86 sietí a viac pokusov o preloženie nepomáha (skúšané 10×, 30× a 100× viac). Pokus z 11. 12. 2026, neuložený do príkladu: nové rozmiestnenie na obe strany (`autoplace all, both_sides, rotate, channel 0,15, grid 0,25`) bez prekrytí a skratov, GND na In1 a +3V3 na In2 ako rozliata meď → 57 z 86 sietí, 56 nespojených spojov namiesto 180. Rozhodnúť: osadenie z oboch strán a vnútorné napájacie vrstvy; zvyšok prepojiť ručne alebo po R-07. |
 | E-02 | V | Dosky PICO, RP, S31, P4: rozmiestnenie a prepojenie (sú len schémy). |
 | E-03 | V | Nosná doska ctrl32. |
 | E-04 | M | P4: overiť delič DCDC 100k/120k, FB_DCDC a EN_DCDC, vývod 54 VDD_HP_1 na 1,1 V. |
