@@ -3,6 +3,7 @@
 #include <vector>
 
 #include "ctrlboard/core/Board.h"
+#include "ctrlboard/core/Copper.h"
 
 namespace ctrlboard::route {
 
@@ -15,6 +16,19 @@ namespace ctrlboard::route {
 bool trackIsClear(const core::Board& board, int net, int layer, core::Point a, core::Point b);
 // The same for a track of a width of its own.
 bool trackIsClear(const core::Board& board, int net, int layer, core::Point a, core::Point b, core::Coord width);
+
+// trackIsClear for many tracks against one board that does not change in between: its copper is
+// gathered once. The board must outlive the check and stay as it was.
+class ClearanceCheck {
+public:
+    explicit ClearanceCheck(const core::Board& board);
+    bool track(int net, int layer, core::Point a, core::Point b, core::Coord width) const;
+
+private:
+    const core::Board& m_board;
+    std::vector<core::CopperItem> m_copper;
+    std::vector<core::Shape> m_holes;
+};
 
 // A straight track from `a` to `b` that has no room at its full width where it leaves a pad at `a`
 // (or reaches one at `b`) between close neighbours: it may run there at the narrowest width of the

@@ -1369,6 +1369,18 @@ TEST_CASE("Footprints are locked, lined up, spread and repeated through the serv
     REQUIRE(call(server, "board_info")["footprints"] == 7);
 }
 
+TEST_CASE("A corner of a track is dragged through the server") {
+    Server server;
+    TempFolder folder;
+    setUp(server, folder);
+    call(server, "track_add", {{"net", "SIG"}, {"layer", "F.Cu"}, {"points", {{10, 11}, {15, 11}, {15, 17}}}});
+    const json moved = call(server, "track_corner_drag", {{"net", "SIG"}, {"x", 15}, {"y", 11}, {"to_x", 17}, {"to_y", 13}});
+    CHECK(moved["pushed"] == 0);
+    CHECK(moved["tracks"].get<int>() >= 3);
+    // The loose end of the track is no corner.
+    CHECK(callExpectingToolError(server, "track_corner_drag", {{"net", "SIG"}, {"x", 10}, {"y", 11}, {"to_x", 11}, {"to_y", 12}}).find("corner") != std::string::npos);
+}
+
 TEST_CASE("Thermal reliefs, keepout areas and teardrops are set through the server") {
     Server server;
     TempFolder folder;

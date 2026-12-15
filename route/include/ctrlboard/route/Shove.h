@@ -32,8 +32,20 @@ struct Drag {
     int moved = 0;                     // tracks and vias of other nets pushed aside
 };
 Drag dragTrack(const core::Board& board, int track, core::Point by, bool shove = true);
+// Dragging a corner of a laid track to `to`, as KiCad's corner drag does: the two tracks that meet there
+// follow it from their far ends, each laid along the eight directions (straight, or straight and 45
+// degrees, keeping its old direction where it leaves the far end). Only a corner of exactly two tracks of
+// one net, width and layer, with no via or pad on it; locked tracks do not move. With `shove` what is in
+// the way is pushed aside; without it the drag is refused when the rules break. The moved pieces come last.
+Drag dragCorner(const core::Board& board, int track, bool atB, core::Point to, bool shove = true);
 
 // `width` 0: the width of the net on that layer.
+// After a push, corners the pushes left for nothing (a track that comes back up between two pushes and
+// goes down again) are taken out where a shorter way keeps the rules.
 Shove shoveTracks(const core::Board& board, int net, int layer, core::Point a, core::Point b, core::Coord width = 0);
+// Several new tracks at once, of one or more nets (the two tracks of a differential pair): each in turn
+// pushes what is in its way. The new tracks, and every track and via of their nets, are never pushed.
+// `tracks` in the result holds the board's tracks without the new ones.
+Shove shoveMany(const core::Board& board, const std::vector<core::Track>& laid);
 
 }  // namespace ctrlboard::route

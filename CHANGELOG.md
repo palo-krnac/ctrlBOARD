@@ -7,6 +7,19 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 Automatické ukladanie a obnova po páde, 30× rýchlejšie kreslenie veľkých dosiek, rýchlejšie knižnice, BGA
 vyvedenie s mikroprekovmi, cena súčiastok s množstevnými zľavami, puzdrá podľa IPC-7351B, knižnica NXP MCX.
 
+### Odtláčanie a ťahanie ciest (R-01)
+
+- Diferenciálny pár pri ťahaní odtláča cesty a prekovy iných sietí z cesty oboch svojich ciest naraz; jeho
+  vlastné cesty sa nikdy neodtláčajú. Krok späť (Backspace) vráti aj odtlačené cesty.
+- Roh cesty sa dá ťahať myšou (chytiť pri konci úseku, kde sa stretajú presne dve cesty siete): obe
+  cesty ho nasledujú zo svojich vzdialených koncov po ôsmich smeroch, s odtláčaním. MCP `track_corner_drag`.
+- Po odtlačení sa zbytočné zalomenia vyhladia – cesta, ktorá sa medzi dvoma odtlačeniami vráti hore a
+  znova klesne, ostane dole. Len kratšie a najviac 1 mm od pôvodnej cesty, takže úmyselné obchádzky ostanú.
+- Oprava: odtlačenie, ktoré cestu neodsunulo dosť ďaleko, ju ohýbalo donekonečna a program zamrzol
+  (na STMBL 5.0); teraz najviac 32 ohnutí, potom sa odmietne.
+- Rýchlejšie: meď dosky sa pri kontrolách zbiera raz namiesto pri každej ceste – na STMBL 5.0 priemerne
+  40 ms na odtlačenie namiesto 137 ms.
+
 ### Import z Altia: výplne (I-04)
 
 - Výplne (Fills) dosky z Altia: na medi ako meď svojej siete (rozliata meď ich obrysu), na vrstve Overlay ako
