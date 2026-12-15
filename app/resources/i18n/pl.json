@@ -1339,5 +1339,9 @@
  "BGA: balls in a row": "BGA: kulek w rzędzie",
  "BGA: ball diameter (nominal)": "BGA: średnica kulki (nominalna)",
  "%1: lands %2 mm across": "%1: pola o średnicy %2 mm",
- "tab: X %1 mm": "radiator: X %1 mm"
+ "tab: X %1 mm": "radiator: X %1 mm",
+ "Straighten Tracks": "Wyprostuj ścieżki",
+ "Nothing to straighten: the tracks are as short as the rules let them be.": "Nie ma czego prostować: ścieżki są tak krótkie, jak pozwalają reguły.",
+ "Tracks straightened: %1 fewer pieces.": "Ścieżki wyprostowane: o %1 odcinków mniej.",
+ "Tracks of %1 straightened: %2 fewer pieces.": "Ścieżki sieci %1 wyprostowane: o %2 odcinków mniej."
 }

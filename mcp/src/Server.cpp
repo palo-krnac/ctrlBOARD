@@ -2734,6 +2734,26 @@ struct Server::Impl {
                 return json{{"removed", before - board.tracks.size() - board.vias.size()}};
             }});
 
+        add("tracks_straighten", {"Straighten tracks: jogs and stairs are laid again from corner to corner the shortest way at "
+                                  "0, 45 and 90 degrees, straight or with one bend, wherever that keeps the rules. Only runs of tracks "
+                                  "of one width on one layer with nothing else of the net at their corners change; a run is never "
+                                  "made longer. Locked tracks stay as they are.",
+            {{"nets", strings("Names of the nets. Leave out for every net.")}}, {}, true,
+            [this](const json& args) {
+                std::set<int> nets;
+                const bool all = !args.contains("nets");
+                if (!all) {
+                    for (const std::string& name : args["nets"].get<std::vector<std::string>>()) nets.insert(netOf(name));
+                }
+                std::vector<std::size_t> tracks;
+                for (std::size_t t = 0; t < board.tracks.size(); ++t) {
+                    if ((all || nets.count(board.tracks[t].net)) && !board.tracks[t].locked) tracks.push_back(t);
+                }
+                const int fewer = route::straighten(board, tracks);
+                if (fewer != 0) fillZones(board);
+                return json{{"tracks_fewer", fewer}, {"tracks", board.tracks.size()}};
+            }});
+
         add("autoroute", {"Route the open connections automatically. Tracks and vias already on the board "
                           "are kept. Everything it adds keeps the design rules. The result lists every net: "
                           "routed or not, and for a net that failed, the reason. When nets fail, move parts "

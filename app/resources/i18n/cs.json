@@ -1339,5 +1339,9 @@
  "BGA: balls in a row": "BGA: kuliček v řadě",
  "BGA: ball diameter (nominal)": "BGA: průměr kuličky (nominální)",
  "%1: lands %2 mm across": "%1: plošky o průměru %2 mm",
- "tab: X %1 mm": "chladicí vývod: X %1 mm"
+ "tab: X %1 mm": "chladicí vývod: X %1 mm",
+ "Straighten Tracks": "Vyrovnat spoje",
+ "Nothing to straighten: the tracks are as short as the rules let them be.": "Není co vyrovnat: spoje jsou tak krátké, jak to pravidla dovolí.",
+ "Tracks straightened: %1 fewer pieces.": "Spoje vyrovnány: o %1 kousků méně.",
+ "Tracks of %1 straightened: %2 fewer pieces.": "Spoje sítě %1 vyrovnány: o %2 kousků méně."
 }

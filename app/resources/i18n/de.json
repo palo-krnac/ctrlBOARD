@@ -1339,5 +1339,9 @@
  "BGA: balls in a row": "BGA: Balls pro Reihe",
  "BGA: ball diameter (nominal)": "BGA: Balldurchmesser (nominal)",
  "%1: lands %2 mm across": "%1: Pads mit %2 mm Durchmesser",
- "tab: X %1 mm": "Kühlfahne: X %1 mm"
+ "tab: X %1 mm": "Kühlfahne: X %1 mm",
+ "Straighten Tracks": "Leiterbahnen begradigen",
+ "Nothing to straighten: the tracks are as short as the rules let them be.": "Nichts zu begradigen: die Leiterbahnen sind so kurz, wie die Regeln es zulassen.",
+ "Tracks straightened: %1 fewer pieces.": "Leiterbahnen begradigt: %1 Stücke weniger.",
+ "Tracks of %1 straightened: %2 fewer pieces.": "Leiterbahnen von %1 begradigt: %2 Stücke weniger."
 }

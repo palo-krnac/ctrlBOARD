@@ -1339,5 +1339,9 @@
  "BGA: balls in a row": "BGA: sfere per fila",
  "BGA: ball diameter (nominal)": "BGA: diametro della sfera (nominale)",
  "%1: lands %2 mm across": "%1: pad di %2 mm di diametro",
- "tab: X %1 mm": "aletta: X %1 mm"
+ "tab: X %1 mm": "aletta: X %1 mm",
+ "Straighten Tracks": "Raddrizza le piste",
+ "Nothing to straighten: the tracks are as short as the rules let them be.": "Niente da raddrizzare: le piste sono corte quanto le regole consentono.",
+ "Tracks straightened: %1 fewer pieces.": "Piste raddrizzate: %1 tratti in meno.",
+ "Tracks of %1 straightened: %2 fewer pieces.": "Piste di %1 raddrizzate: %2 tratti in meno."
 }

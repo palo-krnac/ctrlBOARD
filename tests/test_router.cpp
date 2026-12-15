@@ -1506,3 +1506,106 @@ TEST_CASE("The autorouter fans a fine BGA out by itself and routes its balls thr
     without.fanout = false;
     REQUIRE(route::autoroute(plain, without).fanoutVias == 0);
 }
+
+TEST_CASE("Finished tracks are straightened at 45 degree steps and never longer and keep out of keepouts and cutouts") {
+    const auto make = [] {
+        Board board;
+        board.setRectangularOutline(fromMm(40), fromMm(30));
+        board.copperLayers = 1;
+        board.footprints = {test::chip("R1", 5, 6), test::chip("R2", 33, 23)};
+        test::connect(board, "A", "R1", "2");
+        test::connect(board, "A", "R2", "1");
+        // A keepout and a cutout in the way: the way winds round them.
+        Keepout keepout;
+        keepout.layer = 0;
+        keepout.outline = {{fromMm(12), fromMm(4)}, {fromMm(18), fromMm(4)}, {fromMm(18), fromMm(20)}, {fromMm(12), fromMm(20)}};
+        board.keepouts.push_back(keepout);
+        board.cutouts.push_back({{fromMm(22), fromMm(12)}, {fromMm(28), fromMm(12)}, {fromMm(28), fromMm(28)}, {fromMm(22), fromMm(28)}});
+        return board;
+    };
+    const auto length = [](const Board& board) {
+        double sum = 0;
+        for (const Track& track : board.tracks) sum += std::hypot(static_cast<double>(track.a.x - track.b.x), static_cast<double>(track.a.y - track.b.y));
+        return sum;
+    };
+    Board rough = make(), smooth = make();
+    route::Options plain;
+    plain.smooth = false;
+    REQUIRE(route::autoroute(rough, plain).routed == 1);
+    REQUIRE(route::autoroute(smooth).routed == 1);
+    requireClean(smooth);
+    CHECK(smooth.tracks.size() <= rough.tracks.size());
+    CHECK(length(smooth) <= length(rough) + 1);
+    for (const Track& track : smooth.tracks) {
+        const Coord dx = std::abs(track.b.x - track.a.x), dy = std::abs(track.b.y - track.a.y);
+        // At 0, 45 or 90 degrees, but for the short pieces from a pad to the grid.
+        if (std::hypot(static_cast<double>(dx), static_cast<double>(dy)) > static_cast<double>(fromMm(0.2))) {
+            CHECK((dx == 0 || dy == 0 || dx == dy));
+        }
+    }
+}
+
+TEST_CASE("Stairs and jogs of a track are straightened without coming closer to other copper") {
+    Board board;
+    board.setRectangularOutline(fromMm(40), fromMm(30));
+    board.footprints = {test::chip("R1", 5, 10), test::chip("R2", 35, 20)};
+    test::connect(board, "A", "R1", "2");
+    test::connect(board, "A", "R2", "1");
+    const int a = board.findNet("A");
+    const Point start = padPosition(board.footprints[0], board.footprints[0].pads[1]);
+    const Point end = padPosition(board.footprints[1], board.footprints[1].pads[0]);
+    // A stair of little steps from one pad to the other, as a grid leaves it.
+    std::vector<Point> points{start};
+    Point at = start;
+    while (at.x < end.x - fromMm(1) || at.y < end.y) {
+        if (at.x < end.x - fromMm(1)) at.x += fromMm(1);
+        points.push_back(at);
+        if (at.y < end.y) {
+            at.y = std::min(end.y, at.y + fromMm(0.5));
+            points.push_back(at);
+        }
+    }
+    points.push_back(end);
+    std::vector<std::size_t> made;
+    for (std::size_t k = 1; k < points.size(); ++k) {
+        if (points[k] == points[k - 1]) continue;
+        made.push_back(board.tracks.size());
+        board.tracks.push_back({a, 0, points[k - 1], points[k], fromMm(0.25)});
+    }
+    // A track of another net drawn by hand, close to where a straight track would go.
+    const int b = board.addNet("B");
+    board.tracks.push_back({b, 0, {fromMm(18), fromMm(13)}, {fromMm(22), fromMm(17)}, fromMm(0.25)});
+    const auto length = [&](const Board& on) {
+        double sum = 0;
+        for (const Track& track : on.tracks) {
+            if (track.net == a) sum += std::hypot(static_cast<double>(track.a.x - track.b.x), static_cast<double>(track.a.y - track.b.y));
+        }
+        return sum;
+    };
+    const std::size_t before = board.tracks.size();
+    const double longBefore = length(board);
+    const int fewer = route::straighten(board, made);
+    CHECK(fewer > 10);
+    CHECK(board.tracks.size() + static_cast<std::size_t>(fewer) == before);
+    CHECK(length(board) <= longBefore + 1);
+    CHECK(firstProblem(board).empty());
+    CHECK(findAirwires(board).empty());
+    for (const Track& track : board.tracks) {
+        const Coord dx = std::abs(track.b.x - track.a.x), dy = std::abs(track.b.y - track.a.y);
+        CHECK((dx == 0 || dy == 0 || dx == dy));
+    }
+    // The track by hand is where it was.
+    CHECK(std::count_if(board.tracks.begin(), board.tracks.end(), [&](const Track& track) { return track.net == b; }) == 1);
+}
+
+TEST_CASE("The conductors of one net are the same whether found for that net or for the whole board") {
+    const Board board = io::loadBoard(std::string(CTRLBOARD_TEST_DATA) + "/../../examples/ctrl32-eval/ctrl32-eval-s3.ctrlboard");
+    const Connectivity all = findConnectivity(board);
+    for (int net = 1; net < static_cast<int>(board.nets.size()); net += 7) {
+        const Connectivity one = findConnectivity(board, net);
+        REQUIRE(one.items.size() == all.items.size());
+        for (std::size_t i = 0; i < all.items.size(); ++i) {
+            if (all.items[i].net == net) CHECK(one.group[i] == all.group[i]);
+        }
+    }
+}
