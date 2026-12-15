@@ -153,6 +153,23 @@ jobs:
           Copy-Item libraries dist -Recurse
           # The example projects, to open from the program folder.
           Copy-Item examples dist -Recurse
+          # ngspice for the simulation, beside the program (spice\bin\ngspice_con.exe; BSD licence). Without it
+          # the program still works and asks for an installed ngspice, so a failed download is only a warning.
+          try {
+            $spice = '45.2'
+            Invoke-WebRequest -UserAgent 'Wget' -MaximumRedirection 10 -OutFile ngspice.7z `
+              -Uri "https://downloads.sourceforge.net/project/ngspice/ng-spice-rework/$spice/ngspice-${spice}_64.7z"
+            7z x ngspice.7z -ongspice-out -y | Out-Null
+            $console = Get-ChildItem ngspice-out -Recurse -Filter ngspice_con.exe | Select-Object -First 1
+            if ($console) {
+              Copy-Item $console.Directory.Parent.FullName dist/spice -Recurse
+              if (-not (Test-Path dist/spice/bin/ngspice_con.exe)) { Write-Warning "ngspice was not copied" }
+            } else {
+              Write-Warning "ngspice_con.exe is not in the archive: ngspice is not bundled"
+            }
+          } catch {
+            Write-Warning "ngspice is not bundled: $_"
+          }
           New-Item -ItemType Directory dist/fonts | Out-Null
           windeployqt --release dist/ctrlBOARD.exe
 
@@ -206,6 +223,8 @@ jobs:
         if: runner.os == 'Linux' && (github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/v'))
         run: |
           sudo apt-get -o Acquire::Retries=5 install -y libfuse2t64 desktop-file-utils || true
+          # ngspice goes into the AppImage when it can be had (packaging/linux/appimage.sh).
+          sudo apt-get -o Acquire::Retries=5 install -y ngspice || true
           packaging/linux/appimage.sh
           # The packed program starts and draws its window without a screen.
           image=$(ls appimage-out/*.AppImage)

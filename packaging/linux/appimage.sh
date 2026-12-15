@@ -14,6 +14,17 @@ cp build/qt/app/ctrlBOARD build/qt/cli/ctrlboard-cli AppDir/usr/bin/
 cp -r libraries examples AppDir/usr/bin/
 mkdir -p AppDir/usr/bin/fonts
 
+# ngspice for the simulation, beside the program in spice/bin (the program looks there first), with the
+# libraries it needs. Without it the AppImage still works and uses an installed ngspice.
+spice=()
+if command -v ngspice >/dev/null 2>&1; then
+  mkdir -p AppDir/usr/bin/spice/bin
+  cp "$(command -v ngspice)" AppDir/usr/bin/spice/bin/ngspice
+  spice=(--executable AppDir/usr/bin/spice/bin/ngspice)
+else
+  echo "ngspice is not installed: the AppImage goes without it"
+fi
+
 tools=$PWD/.appimage-tools
 mkdir -p "$tools"
 for tool in linuxdeploy-x86_64.AppImage linuxdeploy-plugin-qt-x86_64.AppImage; do
@@ -35,7 +46,7 @@ export EXTRA_QT_MODULES="svg"
 export LDAI_OUTPUT="appimage-out/ctrlBOARD-$version-linux-x86_64.AppImage"
 export OUTPUT="$LDAI_OUTPUT"
 "$tools/linuxdeploy-x86_64.AppImage" --appdir AppDir \
-  --executable AppDir/usr/bin/ctrlBOARD --executable AppDir/usr/bin/ctrlboard-cli \
+  --executable AppDir/usr/bin/ctrlBOARD --executable AppDir/usr/bin/ctrlboard-cli ${spice[@]+"${spice[@]}"} \
   --desktop-file packaging/linux/ctrlboard.desktop \
   --icon-file packaging/ctrlBOARD.png --icon-filename ctrlboard \
   --plugin qt --output appimage
