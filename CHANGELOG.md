@@ -18,6 +18,15 @@ vyvedenie s mikroprekovmi, cena súčiastok s množstevnými zľavami, puzdrá p
   (`via_span`).
 - Oprava: zakázaná oblasť medi na jednej vrstve hlásila aj slepý prekov, ktorý cez tú vrstvu nejde.
 
+### Zakázané oblasti len pre prekovy alebo len pre rozliatu meď
+
+- Zakázaná oblasť môže púšťať spoje alebo prekovy (okno oblasti: „a bez spojov“, „a bez prekovov“,
+  MCP `keepout_add` s `tracks`, `vias`); rozliata meď ostáva vonku vždy. Autorouter, ručné ťahanie,
+  kontrola pravidiel aj export Specctra (via_keepout, wire_keepout) sa podľa toho riadia.
+- Import z KiCadu prevezme, čo oblasť zakazuje (spoje, prekovy, rozliatu meď, puzdrá); predtým bola každá
+  zakázaná oblasť zakázaná pre všetko. Ukážky STMBL a drony sú opravené podľa zdrojových súborov
+  KiCadu – na STMBL 5.0 autorouter spojí 237 z 243 sietí namiesto 230.
+
 ### Diferenciálne páry: obchádzanie, slepé prekovy, oddelená dĺžka, meander páru (R-04, R-05)
 
 - Ručne ťahaný pár: kúsok, ktorý narazí na prekážku, sa najprv pokúsi odtlačiť, čo mu stojí v ceste,

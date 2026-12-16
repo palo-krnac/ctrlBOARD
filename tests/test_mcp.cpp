@@ -1445,7 +1445,13 @@ TEST_CASE("Thermal reliefs, keepout areas and teardrops are set through the serv
     const json keepouts = call(server, "keepout_add", {{"outline", {{10, 2}, {14, 2}, {14, 8}, {10, 8}}}, {"layer", "F.Cu"}});
     REQUIRE(keepouts.size() == 1);
     REQUIRE(keepouts[0]["layer"] == "F.Cu");
+    REQUIRE(keepouts[0]["tracks"] == true);
     REQUIRE(call(server, "board_info")["keepouts"].size() == 1);
+    // An area for vias only.
+    const json viasOnly = call(server, "keepout_add", {{"outline", {{30, 2}, {34, 2}, {34, 8}, {30, 8}}}, {"tracks", false}});
+    REQUIRE(viasOnly[1]["tracks"] == false);
+    REQUIRE(viasOnly[1]["vias"] == true);
+    call(server, "keepout_remove", {{"index", 1}});
 
     // A track across the area is reported.
     call(server, "track_add", {{"net", "N1"}, {"layer", "F.Cu"}, {"points", {{5.5, 5}, {20, 5}}}, {"width", 0.25}});

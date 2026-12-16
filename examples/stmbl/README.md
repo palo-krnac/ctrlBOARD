@@ -18,4 +18,5 @@ Kontrola prenosu: všetky vývody súčiastok schémy (4.0: 1173, 5.0: 1207) sú
 ## Licencia
 
 STMBL je pod licenciou GNU GPL v3 ([LICENSE-GPL-3.0.txt](LICENSE-GPL-3.0.txt)), fork jstjst tiež. Súbory tu sú
-tie isté návrhy, len prevedené do formátu ctrlBOARD (13. 12. 2026); obsah návrhu nie je zmenený.
+tie isté návrhy, len prevedené do formátu ctrlBOARD (13. 12. 2026); obsah návrhu nie je zmenený. 16. 12. 2026 boli
+zakázané oblasti doplnené o to, čo podľa zdrojového súboru KiCadu naozaj zakazujú (niektoré púšťajú spoje).

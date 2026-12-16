@@ -583,29 +583,30 @@ private:
             }
             // Areas the user keeps free of copper.
             for (const core::Keepout& keepout : m_board.keepouts) {
-                if (keepout.outline.size() < 3 || !keepout.copper) {
+                if (keepout.outline.size() < 3 || (!keepout.keepsTracks() && !keepout.keepsVias())) {
                     continue;
                 }
+                const bool tracks = keepout.keepsTracks(), vias = keepout.keepsVias();
                 for (int cell = 0; cell < m_cells; ++cell) {
                     if (m_inside[cell] && core::insidePolygon({cellX(cell % m_width), cellY(cell / m_width)}, keepout.outline)) {
-                        m_via[cell] = kHard;
+                        if (vias) m_via[cell] = kHard;
                         for (int layer = 0; layer < m_layers; ++layer) {
                             if (keepout.layer < 0 || keepout.layer == layer) {
-                                m_track[static_cast<std::size_t>(layer) * m_cells + cell] = kHard;
-                                if (spans) viaOn(layer)[cell] = kHard;
+                                if (tracks) m_track[static_cast<std::size_t>(layer) * m_cells + cell] = kHard;
+                                if (spans && vias) viaOn(layer)[cell] = kHard;
                             }
                         }
                     }
                 }
                 for (std::size_t i = 0; i < keepout.outline.size(); ++i) {
                     const Shape side = Shape::capsule(core::toVec(keepout.outline[i]), core::toVec(keepout.outline[(i + 1) % keepout.outline.size()]), 0);
-                    for (int layer = 0; layer < m_layers; ++layer) {
+                    for (int layer = 0; tracks && layer < m_layers; ++layer) {
                         if (keepout.layer < 0 || keepout.layer == layer) {
                             mark(&m_track[static_cast<std::size_t>(layer) * m_cells], side, widened(halfOn[static_cast<std::size_t>(layer)]), kHard);
                         }
                     }
-                    mark(m_via.data(), side, halfVia + kSlack, kHard);
-                    for (int layer = 0; spans && layer < m_layers; ++layer) {
+                    if (vias) mark(m_via.data(), side, halfVia + kSlack, kHard);
+                    for (int layer = 0; spans && vias && layer < m_layers; ++layer) {
                         if (keepout.layer < 0 || keepout.layer == layer) mark(viaOn(layer), side, halfVia + kSlack, kHard);
                     }
                 }
@@ -1610,7 +1611,7 @@ private:
             if (crosses(cutout, static_cast<double>(m_board.rules.edgeClearance))) return false;
         }
         for (const core::Keepout& keepout : m_board.keepouts) {
-            if (keepout.copper && (keepout.layer < 0 || keepout.layer == layer) && crosses(keepout.outline, 0)) return false;
+            if (keepout.keepsTracks() && (keepout.layer < 0 || keepout.layer == layer) && crosses(keepout.outline, 0)) return false;
         }
         return true;
     }

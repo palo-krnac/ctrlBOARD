@@ -346,6 +346,19 @@ TEST_CASE("An area where parts are not allowed") {
     board.keepouts[0].copper = true;
     REQUIRE(count(drc::check(board), "keepout") == 1);
 
+    // An area where only vias (or only poured copper) are kept out lets the track through, not a via.
+    board.keepouts[0].tracks = false;
+    REQUIRE(count(drc::check(board), "keepout") == 0);
+    board.vias.push_back({0, {fromMm(10), fromMm(10)}, fromMm(0.6), fromMm(0.3)});
+    REQUIRE(count(drc::check(board), "keepout") == 1);
+    board.keepouts[0].vias = false;
+    REQUIRE(count(drc::check(board), "keepout") == 0);
+    const std::string kept = (std::filesystem::temp_directory_path() / "ctrlboard-keepout-vias.ctrlboard").string();
+    io::saveBoard(board, kept);
+    REQUIRE(io::loadBoard(kept).keepouts == board.keepouts);
+    board.vias.pop_back();
+    board.keepouts[0].tracks = board.keepouts[0].vias = true;
+
     const std::string path = (std::filesystem::temp_directory_path() / "ctrlboard-keepout-parts.ctrlboard").string();
     board.keepouts[0].copper = false;
     io::saveBoard(board, path);

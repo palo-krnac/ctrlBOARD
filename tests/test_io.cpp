@@ -721,6 +721,12 @@ TEST_CASE("A whole KiCad project comes over: the schematic with its sheets and t
         (polygon (pts (xy 100 100) (xy 130 100) (xy 130 120) (xy 100 120))))
       (zone (net 0) (net_name "") (layers "F&B.Cu") (keepout (tracks not_allowed) (vias not_allowed) (copperpour not_allowed))
         (polygon (pts (xy 125 115) (xy 129 115) (xy 129 119) (xy 125 119))))
+      (zone (net 0) (net_name "") (layer "F.Cu") (keepout (tracks allowed) (vias not_allowed) (copperpour not_allowed))
+        (polygon (pts (xy 101 115) (xy 104 115) (xy 104 119) (xy 101 119))))
+      (zone (net 0) (net_name "") (layer "B.Cu") (keepout (tracks allowed) (vias allowed) (copperpour not_allowed) (footprints not_allowed))
+        (polygon (pts (xy 105 115) (xy 108 115) (xy 108 119) (xy 105 119))))
+      (zone (net 0) (net_name "") (layer "B.Cu") (keepout (tracks allowed) (vias allowed) (copperpour allowed))
+        (polygon (pts (xy 109 115) (xy 112 115) (xy 112 119) (xy 109 119))))
     ))");
 
     io::KicadProjectReport report;
@@ -938,8 +944,19 @@ TEST_CASE("A whole KiCad project comes over: the schematic with its sheets and t
     CHECK(board.zones[0].padConnection == Zone::PadConnection::Thermal);
     CHECK(board.zones[0].thermalGap == fromMm(0.4));
     CHECK(!board.zones[0].fill.empty());
-    REQUIRE(board.keepouts.size() == 1);
+    // What each keepout forbids comes along; one that forbids nothing is left out.
+    REQUIRE(board.keepouts.size() == 3);
     CHECK(board.keepouts[0].layer == -1);
+    CHECK(board.keepouts[0].keepsTracks());
+    CHECK(board.keepouts[0].keepsVias());
+    CHECK(!board.keepouts[0].parts);
+    CHECK(board.keepouts[1].layer == 0);
+    CHECK(!board.keepouts[1].keepsTracks());
+    CHECK(board.keepouts[1].keepsVias());
+    CHECK(board.keepouts[2].copper);   // poured copper
+    CHECK(!board.keepouts[2].keepsTracks());
+    CHECK(!board.keepouts[2].keepsVias());
+    CHECK(board.keepouts[2].parts);
     // The schematic and the board agree: every pin lies on the net the board has its pad on.
     for (const Footprint& part : board.footprints) {
         for (const Pad& pad : part.pads) {

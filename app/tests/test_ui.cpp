@@ -1340,6 +1340,34 @@ private slots:
         QCOMPARE(board.ruleAreas[0].trackWidth, fromMm(0.15));
     }
 
+    void aKeepoutAreaMayLetTracksOrViasThrough() {
+        ctrlboard::mcp::Session session;
+        Board& board = session.board;
+        board.setRectangularOutline(fromMm(30), fromMm(20));
+        Keepout area;
+        area.outline = {{fromMm(5), fromMm(5)}, {fromMm(10), fromMm(5)}, {fromMm(10), fromMm(10)}};
+        board.keepouts.push_back(area);
+        QTimer::singleShot(0, [] {
+            auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget());
+            if (!dialog) return;
+            auto* copper = dialog->findChild<QCheckBox*>(QStringLiteral("copper"));
+            auto* tracks = dialog->findChild<QCheckBox*>(QStringLiteral("tracks"));
+            auto* vias = dialog->findChild<QCheckBox*>(QStringLiteral("vias"));
+            QVERIFY(copper && tracks && vias);
+            QVERIFY(tracks->isChecked() && vias->isChecked());
+            tracks->setChecked(false);
+            copper->setChecked(false);
+            QVERIFY(!vias->isEnabled());   // only with copper
+            copper->setChecked(true);
+            QVERIFY(vias->isEnabled());
+            dialog->accept();
+        });
+        QVERIFY(properties::editKeepout(nullptr, session, 0));
+        QVERIFY(board.keepouts[0].copper);
+        QVERIFY(!board.keepouts[0].keepsTracks());
+        QVERIFY(board.keepouts[0].keepsVias());
+    }
+
     void aTrackLeavesAPadNarrowedBetweenCloseNeighbours() {
         // Three tall pads 0.5 mm apart; the track of the middle one is 0.6 wide and has no room between the other two.
         ctrlboard::mcp::Session session;

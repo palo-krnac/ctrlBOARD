@@ -760,7 +760,6 @@
  "Every layer": "Każda warstwa",
  "as on the rest of the board": "jak na reszcie płytki",
  "Keepout Area": "Strefa zakazana",
- "No tracks, vias and poured copper": "Bez ścieżek, przelotek i wylewki miedzi",
  "No parts (on the side of an outer layer, or on both sides)": "Bez elementów (po stronie warstwy zewnętrznej albo po obu stronach)",
  "Corners": "Rogi",
  "X (mm)": "X (mm)",
@@ -1426,5 +1425,8 @@
  "The two tracks of a differential pair run apart for too long": "Dwie ścieżki pary różnicowej biegną osobno zbyt długo",
  "Both tracks of the pair together, side by side (length of the pair)": "Obie ścieżki pary razem, obok siebie (długość pary)",
  "Differential pair: length run apart (0 = not checked)": "Para różnicowa: długość prowadzona osobno (0 = nie sprawdzane)",
- "The pair is %1 mm long now, with %2 bumps.": "Para ma teraz %1 mm długości, z %2 falami."
+ "The pair is %1 mm long now, with %2 bumps.": "Para ma teraz %1 mm długości, z %2 falami.",
+ "No copper: poured copper stays out": "Bez miedzi: wylewana miedź zostaje na zewnątrz",
+ "and no tracks": "i bez ścieżek",
+ "and no vias": "i bez przelotek"
 }

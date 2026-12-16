@@ -760,7 +760,6 @@
  "Every layer": "Todas las capas",
  "as on the rest of the board": "como en el resto de la placa",
  "Keepout Area": "Área prohibida",
- "No tracks, vias and poured copper": "Sin pistas, vías ni plano de cobre",
  "No parts (on the side of an outer layer, or on both sides)": "Sin componentes (en la cara de una capa exterior, o en ambas caras)",
  "Corners": "Esquinas",
  "X (mm)": "X (mm)",
@@ -1426,5 +1425,8 @@
  "The two tracks of a differential pair run apart for too long": "Las dos pistas de un par diferencial van separadas demasiado tiempo",
  "Both tracks of the pair together, side by side (length of the pair)": "Ambas pistas del par juntas, una al lado de otra (longitud del par)",
  "Differential pair: length run apart (0 = not checked)": "Par diferencial: longitud separada (0 = no se comprueba)",
- "The pair is %1 mm long now, with %2 bumps.": "El par mide ahora %1 mm, con %2 ondas."
+ "The pair is %1 mm long now, with %2 bumps.": "El par mide ahora %1 mm, con %2 ondas.",
+ "No copper: poured copper stays out": "Sin cobre: el cobre vertido queda fuera",
+ "and no tracks": "y sin pistas",
+ "and no vias": "y sin vías"
 }

@@ -760,7 +760,6 @@
  "Every layer": "Toutes les couches",
  "as on the rest of the board": "comme sur le reste de la carte",
  "Keepout Area": "Zone interdite",
- "No tracks, vias and poured copper": "Ni pistes, ni vias, ni plan de cuivre",
  "No parts (on the side of an outer layer, or on both sides)": "Pas de composants (du côté d'une couche externe, ou des deux côtés)",
  "Corners": "Coins",
  "X (mm)": "X (mm)",
@@ -1426,5 +1425,8 @@
  "The two tracks of a differential pair run apart for too long": "Les deux pistes d'une paire différentielle restent séparées trop longtemps",
  "Both tracks of the pair together, side by side (length of the pair)": "Les deux pistes de la paire ensemble, côte à côte (longueur de la paire)",
  "Differential pair: length run apart (0 = not checked)": "Paire différentielle : longueur séparée (0 = non vérifiée)",
- "The pair is %1 mm long now, with %2 bumps.": "La paire mesure maintenant %1 mm, avec %2 ondulations."
+ "The pair is %1 mm long now, with %2 bumps.": "La paire mesure maintenant %1 mm, avec %2 ondulations.",
+ "No copper: poured copper stays out": "Pas de cuivre : le cuivre coulé reste dehors",
+ "and no tracks": "et pas de pistes",
+ "and no vias": "et pas de vias"
 }

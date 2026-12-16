@@ -760,7 +760,6 @@
  "Every layer": "Jede Lage",
  "as on the rest of the board": "wie auf dem Rest der Platine",
  "Keepout Area": "Sperrfläche",
- "No tracks, vias and poured copper": "Keine Leiterbahnen, Vias und Kupferflächen",
  "No parts (on the side of an outer layer, or on both sides)": "Keine Bauteile (auf der Seite einer Außenlage oder auf beiden Seiten)",
  "Corners": "Ecken",
  "X (mm)": "X (mm)",
@@ -1426,5 +1425,8 @@
  "The two tracks of a differential pair run apart for too long": "Die zwei Leiterbahnen eines differentiellen Paars laufen zu lange getrennt",
  "Both tracks of the pair together, side by side (length of the pair)": "Beide Leiterbahnen des Paars zusammen, nebeneinander (Länge des Paars)",
  "Differential pair: length run apart (0 = not checked)": "Differentielles Paar: getrennt geführte Länge (0 = nicht geprüft)",
- "The pair is %1 mm long now, with %2 bumps.": "Das Paar ist jetzt %1 mm lang, mit %2 Bögen."
+ "The pair is %1 mm long now, with %2 bumps.": "Das Paar ist jetzt %1 mm lang, mit %2 Bögen.",
+ "No copper: poured copper stays out": "Kein Kupfer: Kupferflächen bleiben draußen",
+ "and no tracks": "und keine Leiterbahnen",
+ "and no vias": "und keine Durchkontaktierungen"
 }

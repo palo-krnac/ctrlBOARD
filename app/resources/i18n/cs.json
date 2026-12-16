@@ -760,7 +760,6 @@
  "Every layer": "Každá vrstva",
  "as on the rest of the board": "jako na zbytku desky",
  "Keepout Area": "Zakázaná oblast",
- "No tracks, vias and poured copper": "Žádné spoje, prokovy ani rozlitá měď",
  "No parts (on the side of an outer layer, or on both sides)": "Žádné součástky (na straně vnější vrstvy, nebo na obou stranách)",
  "Corners": "Rohy",
  "X (mm)": "X (mm)",
@@ -1426,5 +1425,8 @@
  "The two tracks of a differential pair run apart for too long": "Dva spoje diferenciálního páru vedou příliš dlouho odděleně",
  "Both tracks of the pair together, side by side (length of the pair)": "Oba spoje páru spolu, vedle sebe (délka páru)",
  "Differential pair: length run apart (0 = not checked)": "Diferenciální pár: délka vedená odděleně (0 = nekontroluje se)",
- "The pair is %1 mm long now, with %2 bumps.": "Pár má teď %1 mm, s %2 vlnami."
+ "The pair is %1 mm long now, with %2 bumps.": "Pár má teď %1 mm, s %2 vlnami.",
+ "No copper: poured copper stays out": "Bez mědi: rozlitá měď zůstane venku",
+ "and no tracks": "a bez spojů",
+ "and no vias": "a bez prokovů"
 }

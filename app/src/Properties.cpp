@@ -1087,14 +1087,30 @@ bool editKeepout(QWidget* parent, ctrlboard::mcp::Session& session, int index) {
     layer->addItem(tr("Every layer"), -1);
     for (int i = 0; i < board.copperLayers; ++i) layer->addItem(text(board.layerName(i)), i);
     layer->setCurrentIndex(area.layer < 0 ? 0 : area.layer + 1);
-    auto* copper = new QCheckBox(tr("No tracks, vias and poured copper"), &window.dialog);
+    auto* copper = new QCheckBox(tr("No copper: poured copper stays out"), &window.dialog);
     copper->setObjectName(QStringLiteral("copper"));
     copper->setChecked(area.copper);
+    auto* noTracks = new QCheckBox(tr("and no tracks"), &window.dialog);
+    noTracks->setObjectName(QStringLiteral("tracks"));
+    noTracks->setChecked(area.tracks);
+    auto* noVias = new QCheckBox(tr("and no vias"), &window.dialog);
+    noVias->setObjectName(QStringLiteral("vias"));
+    noVias->setChecked(area.vias);
+    for (QCheckBox* box : {noTracks, noVias}) {
+        box->setEnabled(area.copper);
+        QObject::connect(copper, &QCheckBox::toggled, box, &QWidget::setEnabled);
+    }
     auto* parts = new QCheckBox(tr("No parts (on the side of an outer layer, or on both sides)"), &window.dialog);
     parts->setObjectName(QStringLiteral("parts"));
     parts->setChecked(area.parts);
     general->addRow(tr("Layer"), layer);
     general->addRow(copper);
+    auto* which = new QHBoxLayout;
+    which->addSpacing(20);
+    which->addWidget(noTracks);
+    which->addWidget(noVias);
+    which->addStretch(1);
+    general->addRow(which);
     general->addRow(parts);
 
     QFormLayout* cornerPage = window.page(tr("Corners"));
@@ -1146,6 +1162,8 @@ bool editKeepout(QWidget* parent, ctrlboard::mcp::Session& session, int index) {
     Keepout& changed = board.keepouts[static_cast<std::size_t>(index)];
     changed.layer = layer->currentData().toInt();
     changed.copper = copper->isChecked();
+    changed.tracks = noTracks->isChecked();
+    changed.vias = noVias->isChecked();
     changed.parts = parts->isChecked();
     changed.outline = outline;
     session.notify();

@@ -1100,6 +1100,8 @@ std::string writeBoard(const Board& board) {
             for (Point p : keepout.outline) entry["outline"].push_back(point(p));
             if (!keepout.copper) entry["copper"] = false;
             if (keepout.parts) entry["parts"] = true;
+            if (!keepout.tracks) entry["tracks"] = false;
+            if (!keepout.vias) entry["vias"] = false;
             j["keepouts"].push_back(entry);
         }
     }
@@ -1396,6 +1398,8 @@ Board readBoard(const std::string& text) {
             for (const json& p : k.value("outline", json::array())) keepout.outline.push_back(toPoint(p));
             keepout.copper = k.value("copper", true);
             keepout.parts = k.value("parts", false);
+            keepout.tracks = k.value("tracks", true);
+            keepout.vias = k.value("vias", true);
             board.keepouts.push_back(keepout);
         }
         if (j.contains("schematic")) {

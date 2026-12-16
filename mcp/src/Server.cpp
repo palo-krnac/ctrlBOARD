@@ -735,7 +735,8 @@ struct Server::Impl {
                 area.push_back(mmPoint(p));
             }
             keepouts.push_back({{"index", i}, {"layer", board.keepouts[i].layer < 0 ? std::string("all") : board.layerName(board.keepouts[i].layer)},
-                                {"copper", board.keepouts[i].copper}, {"parts", board.keepouts[i].parts}, {"outline", area}});
+                                {"copper", board.keepouts[i].copper}, {"tracks", board.keepouts[i].keepsTracks()}, {"vias", board.keepouts[i].keepsVias()},
+                                {"parts", board.keepouts[i].parts}, {"outline", area}});
         }
         json cutouts = json::array();
         for (std::size_t i = 0; i < board.cutouts.size(); ++i) {
@@ -2564,12 +2565,16 @@ struct Server::Impl {
             {{"outline", {{"type", "array"}, {"description", "Corners [x, y] in mm, at least three"},
                           {"items", {{"type", "array"}, {"items", {{"type", "number"}}}}}}},
              {"layer", str("Copper layer, for example F.Cu. Leave out for every copper layer.")},
-             {"copper", boolean("Tracks, vias and poured copper are kept out. Default true.")},
+             {"copper", boolean("Copper is kept out: poured copper always, and tracks and vias unless allowed below. Default true.")},
+             {"tracks", boolean("With copper: tracks are kept out too. Default true; false lets tracks through (an area for vias or pours only).")},
+             {"vias", boolean("With copper: vias are kept out too. Default true.")},
              {"parts", boolean("Parts are kept out: on the side of an outer layer, on both sides when no layer is given. Default false.")}},
             {"outline"}, true, [this](const json& args) {
                 Keepout keepout;
                 keepout.copper = args.value("copper", true);
                 keepout.parts = args.value("parts", false);
+                keepout.tracks = args.value("tracks", true);
+                keepout.vias = args.value("vias", true);
                 if (!keepout.copper && !keepout.parts) {
                     throw ToolError("An area that keeps out neither copper nor parts does nothing");
                 }
