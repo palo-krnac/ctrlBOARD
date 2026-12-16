@@ -4,6 +4,7 @@
 #include <string>
 
 #include "ctrlboard/core/Board.h"
+#include "ctrlboard/core/Pricing.h"
 #include "ctrlboard/io/Style.h"
 
 namespace ctrlboard::io {
@@ -53,6 +54,41 @@ std::string bomCsv(const core::Board& board);
 // per group, the designators separated by commas, parts not placed left out; the LCSC number is the
 // field lcsc, or supplier_pn when it looks like one (C followed by digits).
 std::string bomCsv(const core::Board& board, const std::string& maker);
+
+// What the parts of a board cost for so many boards, from the offers: each line of the bill of materials
+// (equal parts, as in bomCsv; parts not placed, fiducials and bare holes left out) bought where it costs least
+// in all, quantity discounts and the supplier's minimum and step considered. A line is matched to offers by its
+// part number (field mpn), else by the supplier's number (field supplier_pn).
+core::BomCost costBom(const core::Board& board, const std::vector<core::Offer>& offers, const core::CostOptions& options = {});
+// The costing as CSV: a row per line with the supplier, pieces bought, price of a piece and the line's total,
+// then the total and the price of one board.
+std::string bomCostCsv(const core::BomCost& cost);
+
+// Offers of any supplier as CSV, to be read with offersFromCsv: Supplier, SKU, MPN, Currency, Stock, Minimum,
+// Multiple, URL, Fetched, then quantity and price of each break in pairs (Qty 1, Price 1, Qty 2, Price 2, ...).
+std::string offersCsv(const std::vector<core::Offer>& offers);
+// Offers from such a table (a spreadsheet made by hand, a supplier's quote). Prices may be written with a
+// decimal comma; empty stock is not known. Rows without a part number or without a price are skipped, and
+// their numbers (from 2, the header being 1) go to 'skipped' when given.
+std::vector<core::Offer> offersFromCsv(const std::string& text, std::vector<int>* skipped = nullptr);
+// The offers in an answer of Mouser's search API (SearchResults.Parts: PriceBreaks, Min, Mult,
+// AvailabilityInStock ...), each dated 'fetched'. A price written for the reader ("0,09 €", "$1.234,50") is read.
+std::vector<core::Offer> offersFromMouser(const std::string& json, const std::string& fetched);
+// The offers in an answer of the element14 (Farnell, Newark) product search API by manufacturer part number
+// (manufacturerPartNumberSearchReturn.products: sku, prices from/to/cost, stock.level, translatedMinimumOrderQuality),
+// priced in 'currency' - the API does not say which currency its store sells in.
+std::vector<core::Offer> offersFromFarnell(const std::string& json, const std::string& fetched, const std::string& currency);
+// The offers in an answer of TME's products/data (data.elements: symbol, stock_quantity, prices.elements amount/price,
+// prices.currency). The TME symbol is the supplier's part number; the part number of the maker is not in the answer.
+std::vector<core::Offer> offersFromTme(const std::string& json, const std::string& fetched);
+// The offers in an answer of DigiKey's ProductDetails (Product v4): one offer for each packaging of the product
+// (ProductVariations: DigiKeyProductNumber, StandardPricing, MinimumOrderQuantity, QuantityAvailableforPackageType),
+// in the currency of SearchLocaleUsed, else 'currency'.
+std::vector<core::Offer> offersFromDigikey(const std::string& json, const std::string& fetched, const std::string& currency);
+// A price as a supplier writes it: currency signs and spaces left out. With both "." and ",", the later one is
+// the decimal point ("$1,234.56", "1.234,56 €"); one of them once is the decimal point ("0,09 €"); one of them
+// more than once separates thousands. -1 when there is no number.
+double readPrice(const std::string& text);
 
 // Placement file for a pick-and-place machine as CSV: one row per part to
 // place, with the centre in millimetres, rotation in degrees and side.

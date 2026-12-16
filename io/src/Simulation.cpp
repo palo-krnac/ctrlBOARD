@@ -1,5 +1,18 @@
 #include "ctrlboard/io/Simulation.h"
 
+#ifdef _WIN32
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#elif defined(__APPLE__)
+#include <mach-o/dyld.h>
+#endif
+#include <cstdint>
+#include <iterator>
 #include <algorithm>
 #include <cctype>
 #include <chrono>
@@ -140,6 +153,28 @@ bool spiceNumber(const std::string& text, double& value) {
     return rest.empty() || std::isalpha(static_cast<unsigned char>(rest.front())) != 0;
 }
 
+namespace {
+// The folder of the running program, or empty when it cannot be told.
+std::filesystem::path programFolder() {
+    std::error_code error;
+#ifdef _WIN32
+    wchar_t buffer[32768];
+    const DWORD length = GetModuleFileNameW(nullptr, buffer, static_cast<DWORD>(std::size(buffer)));
+    if (length == 0 || length >= std::size(buffer)) return {};
+    return std::filesystem::path(std::wstring(buffer, length)).parent_path();
+#elif defined(__APPLE__)
+    char buffer[4096];
+    std::uint32_t size = sizeof buffer;
+    if (_NSGetExecutablePath(buffer, &size) != 0) return {};
+    const std::filesystem::path real = std::filesystem::weakly_canonical(buffer, error);
+    return error ? std::filesystem::path(buffer).parent_path() : real.parent_path();
+#else
+    const std::filesystem::path self = std::filesystem::read_symlink("/proc/self/exe", error);
+    return error ? std::filesystem::path() : self.parent_path();
+#endif
+}
+}  // namespace
+
 std::string findNgspice() {
     const char* path = std::getenv("PATH");
 #ifdef _WIN32
@@ -150,6 +185,11 @@ std::string findNgspice() {
     const std::vector<std::string> names = {"ngspice"};
 #endif
     std::vector<std::filesystem::path> folders;
+    // The one the installer puts beside the program comes first: spice/bin in the program's folder.
+    if (const std::filesystem::path own = programFolder(); !own.empty()) {
+        folders.push_back(own / "spice" / "bin");
+        folders.push_back(own / "spice");
+    }
     if (path) {
         std::string all = path;
         for (std::size_t from = 0; from <= all.size();) {
@@ -158,6 +198,11 @@ std::string findNgspice() {
             from = to + 1;
         }
     }
+#ifdef __APPLE__
+    // A program started from the Finder does not get the PATH of the shell: where Homebrew puts it.
+    folders.emplace_back("/opt/homebrew/bin");
+    folders.emplace_back("/usr/local/bin");
+#endif
 #ifdef _WIN32
     folders.emplace_back("C:/Program Files/Spice64/bin");
     folders.emplace_back("C:/Spice64/bin");

@@ -126,6 +126,9 @@ TEST_CASE("An agent builds a board, routes it and gets a clean check") {
 
     info = call(server, "board_info");
     REQUIRE(info["open_connections"] == 0);
+    // Straightening what the router laid changes nothing that is joined.
+    REQUIRE(call(server, "tracks_straighten")["tracks_fewer"].get<int>() >= 0);
+    REQUIRE(call(server, "board_info")["open_connections"] == 0);
     // R4 is on the back, so at least one via was needed.
     REQUIRE(info["vias"].get<int>() >= 1);
 
@@ -240,6 +243,38 @@ TEST_CASE("Moving a part, hand-drawn copper and the outputs for manufacturing") 
     REQUIRE(package["graphics"].get<int>() > 10);
     callExpectingToolError(server, "footprint_package", {{"name", "odd"}, {"pattern", "four_sides"}, {"pins", 6}, {"pitch", 0.5}, {"span", 3},
                                                          {"pad_length", 0.8}, {"pad_width", 0.25}, {"body_width", 3}, {"body_height", 3}});
+    // The same package by IPC-7351B from the drawing (JEDEC MS-012AA): the pads are worked out.
+    const json soic = call(server, "footprint_ipc", {{"family", "soic"}, {"pins", 8}, {"pitch", 1.27}, {"span", {5.8, 6.2}}, {"lead_length", {0.4, 1.27}},
+                                                    {"lead_width", {0.31, 0.51}}, {"body_x", 3.9}, {"body_y", 4.9}, {"height", 1.75}});
+    REQUIRE(soic["name"] == "SOIC127P600X175-8N");
+    REQUIRE(soic["pads"] == 8);
+    REQUIRE(soic["lands"][0]["z"].get<double>() == Catch::Approx(6.9));
+    REQUIRE(soic["lands"][0]["g"].get<double>() == Catch::Approx(3.0));
+    REQUIRE(soic["lands"][0]["x"].get<double>() == Catch::Approx(0.6));
+    const json chip = call(server, "footprint_ipc", {{"family", "capacitor"}, {"density", "most"}, {"span", {1.85, 2.15}}, {"lead_width", {1.1, 1.4}},
+                                                    {"lead_length", {0.15, 0.65}}, {"name", "C_0805_most"}});
+    REQUIRE(chip["name"] == "C_0805_most");
+    REQUIRE(chip["ipc_name"] == "CAPC2012M");
+    REQUIRE(chip["lands"][0]["z"].get<double>() > 2.85);
+    const json oblong = call(server, "footprint_ipc", {{"family", "qfn"}, {"pins", 20}, {"pins_across", 4}, {"pitch", 0.5}, {"span", {2.9, 3.1}}, {"span_y", {3.9, 4.1}},
+                                                      {"lead_length", {0.3, 0.5}}, {"lead_width", {0.18, 0.3}}, {"thermal_x", 1.6}, {"thermal_y", 2.6}});
+    REQUIRE(oblong["pads"] == 21);
+    REQUIRE(oblong["lands"].size() == 2);
+    const json sot = call(server, "footprint_ipc", {{"family", "sot"}, {"pins", 4}, {"second_row", 1}, {"skip", {2}}, {"pitch", 0.95}, {"span", {2.6, 3.0}},
+                                                   {"lead_length", {0.3, 0.6}}, {"lead_width", {0.3, 0.5}}, {"body_x", 1.6}, {"body_y", 2.9}});
+    REQUIRE(sot["pads"] == 3);
+    REQUIRE(sot["name"] == "SOT95P280-3N");
+    const json grid = call(server, "footprint_ipc", {{"family", "bga"}, {"pins", 64}, {"pitch", 0.8}, {"ball", 0.45}, {"body_x", 7}, {"body_y", 7}});
+    REQUIRE(grid["pads"] == 64);
+    REQUIRE(grid["lands"][0]["x"].get<double>() == Catch::Approx(0.4));
+    callExpectingToolError(server, "footprint_ipc", {{"family", "bga"}, {"pins", 64}, {"pitch", 0.8}, {"body_x", 7}, {"body_y", 7}});
+    callExpectingToolError(server, "footprint_ipc", {{"family", "soic"}, {"pins", 8}, {"pitch", 1.27}, {"span", {5.8, 6.2}}, {"lead_width", {0.31, 0.51}}, {"body_x", 3.9}, {"body_y", 4.9}});
+    callExpectingToolError(server, "footprint_ipc", {{"family", "soic"}, {"pins", 8}, {"pitch", 1.27}, {"span", {6.2, 5.8}}, {"lead_length", {0.4, 1.27}}, {"lead_width", {0.31, 0.51}}});
+    // Unlike sides in the plain pattern too: 4 pads on the bottom and the top, 6 on the left and the right.
+    REQUIRE(call(server, "footprint_package", {{"name", "QFN-20_3x4"}, {"pattern", "four_sides"}, {"pins", 20}, {"pins_across", 4}, {"pitch", 0.5}, {"span", 3}, {"span_y", 4},
+                                               {"pad_length", 0.8}, {"pad_width", 0.25}, {"body_width", 3}, {"body_height", 4}})["pads"] == 20);
+    callExpectingToolError(server, "footprint_package", {{"name", "odd"}, {"pattern", "four_sides"}, {"pins", 20}, {"pins_across", 10}, {"pitch", 0.5}, {"span", 3},
+                                                         {"pad_length", 0.8}, {"pad_width", 0.25}, {"body_width", 3}, {"body_height", 4}});
     callExpectingToolError(server, "variant_set", {{"name", "wrong"}, {"not_placed", {"R99"}}});
     // Another part number in the variant, and the variant shown in the windows.
     const json numbered = call(server, "variant_set", {{"name", "basic"}, {"fields", {{"R2", {{"mpn", "RC0603-BASIC"}}}}}, {"show", true}});
@@ -268,10 +303,10 @@ TEST_CASE("Moving a part, hand-drawn copper and the outputs for manufacturing") 
         ofVariant += file.get<std::string>().find("-basic-") != std::string::npos;
     }
     REQUIRE(ofVariant == 7);  // the bill as CSV and as a workbook, placement, two .pos files, the two files for JLCPCB
-    REQUIRE(written["files"].size() == 17 + 7);
+    REQUIRE(written["files"].size() == 18 + 7);   // with the IPC-2581 file
     // Packed into one file for the factory as well, when asked.
     const json packed = call(server, "export_fabrication", {{"folder", folder.file("zip-fab")}, {"zip", true}});
-    REQUIRE(packed["files"].size() == 17 + 7 + 1);
+    REQUIRE(packed["files"].size() == 18 + 7 + 1);
 
     call(server, "export_placement", {{"path", folder.file("placement.csv")}});
     std::ifstream file(folder.file("placement.csv"));
@@ -320,8 +355,9 @@ TEST_CASE("From a KiCad netlist to manufacturing files in one session") {
 
     const json fabrication = call(server, "export_fabrication", {{"folder", folder.file("fab")}});
     REQUIRE(fabrication["drc_clean"] == true);
-    REQUIRE(fabrication["files"].size() == 17);  // with the netlist for the electrical test
-    for (const char* name : {"net_demo-F_Cu.gbr", "net_demo-PTH.drl", "net_demo-bom.csv", "net_demo-top.pos",
+    REQUIRE(call(server, "export_ipc2581")["xml"].get<std::string>().find("<IPC-2581 revision=\"C\"") != std::string::npos);
+    REQUIRE(fabrication["files"].size() == 18);  // with the netlist for the electrical test and the IPC-2581 file
+    for (const char* name : {"net_demo-ipc2581.xml", "net_demo-F_Cu.gbr", "net_demo-PTH.drl", "net_demo-bom.csv", "net_demo-top.pos",
                              "net_demo-bottom.pos"}) {
         INFO(name);
         REQUIRE(std::filesystem::exists(folder.path / "fab" / name));
@@ -1683,4 +1719,58 @@ TEST_CASE("Library files are read several at once and added in the order of thei
     REQUIRE(session.library.count("Part_0_479") == 1);
     REQUIRE(session.footprintLibrary.at("Part_0_479") == "lib00");
     REQUIRE(session.library.size() == 1 + 40 * (12 + 11 + 10 + 9 + 8 + 7 + 6 + 5 + 4 + 3 + 2 + 1));
+}
+
+TEST_CASE("An agent puts thermal vias into the pad under a QFN and lets the router fan ball grids out") {
+    ctrlboard::mcp::Session session;
+    Server server(session);
+    call(server, "board_new", {{"width", 30}, {"height", 20}});
+    call(server, "footprint_place", {{"footprint", "QFN-32-1EP_5x5mm_P0.5mm_EP3.45x3.45mm"}, {"reference", "U1"}, {"x", 15}, {"y", 10}});
+    ctrlboard::core::Footprint& qfn = session.board.footprints.back();
+    const int gnd = session.board.addNet("GND");
+    for (ctrlboard::core::Pad& pad : qfn.pads) {
+        if (pad.name == "33") pad.net = gnd;
+    }
+    const json done = call(server, "fanout", {{"reference", "U1"}, {"thermal_vias", true}, {"thermal_pitch", 1.2}, {"via_diameter", 0.5}, {"via_drill", 0.25}});
+    REQUIRE(done["thermal_vias"].get<int>() == 9);   // 3 x 3 at 1.2 mm: the outer ones 1.2 + 0.25 mm from the middle, inside 1.725
+    REQUIRE(done["vias_added"].get<int>() == 9);
+    for (const ctrlboard::core::Via& via : session.board.vias) REQUIRE(via.net == gnd);
+    // Micro vias on a board of two layers: refused with the reason, nothing laid.
+    const json micro = call(server, "fanout", {{"reference", "U1"}, {"micro_vias", true}, {"via_in_pad", true}});
+    REQUIRE(micro["vias_added"].get<int>() == 0);
+    REQUIRE(micro["notes"].dump().find("more than two layers") != std::string::npos);
+    // The router reports what its fan-out did (here: no ball grid, nothing).
+    const json routed = call(server, "autoroute", {{"fanout", true}});
+    REQUIRE(!routed.contains("fanout_notes"));
+}
+
+TEST_CASE("An agent keeps supplier offers with the board and prices it for a batch, quantity discounts included") {
+    ctrlboard::mcp::Session session;
+    Server server(session);
+    call(server, "board_new", {{"width", 30}, {"height", 20}});
+    for (int i = 1; i <= 4; ++i) {
+        call(server, "footprint_place", {{"footprint", "R_0603"}, {"reference", "R" + std::to_string(i)}, {"x", 5 + i * 3}, {"y", 10}});
+        session.board.footprints.back().value = "10k";
+        session.board.footprints.back().fields["mpn"] = "RC0603FR-0710KL";
+    }
+    const json kept = call(server, "offers_set", {{"offers", json::array({{{"mpn", "RC0603FR-0710KL"}, {"supplier", "Mouser"}, {"sku", "603-RC0603FR-0710KL"},
+                                                                          {"stock", 50000}, {"breaks", json::array({json::array({1, 0.09}), json::array({100, 0.008})})}}})}});
+    REQUIRE(kept["offers_kept"].get<int>() == 1);
+    call(server, "offers_set", {{"csv", "Supplier,SKU,MPN,Currency,Qty 1,Price 1,Qty 2,Price 2\nTME,RC0603-10K,RC0603FR-0710KL,EUR,1,0.05,1000,0.004\n"}});
+    REQUIRE(session.board.offers.size() == 2);
+    // 20 boards: 80 pieces. Mouser: 80 x 0.09 = 7.20, or 100 x 0.008 = 0.80. TME: 80 x 0.05 = 4.00, or 1000 x 0.004 = 4.00.
+    const json cost = call(server, "bom_cost", {{"boards", 20}});
+    REQUIRE(cost["lines"].size() == 1);
+    CHECK(cost["lines"][0]["supplier"] == "Mouser");
+    CHECK(cost["lines"][0]["bought"] == 100);
+    CHECK(cost["lines"][0]["more_for_less"] == true);
+    CHECK(cost["total"].get<double>() == Catch::Approx(0.80));
+    CHECK(cost["per_board"].get<double>() == Catch::Approx(0.04));
+    // Kept in the file, offered back as a table.
+    REQUIRE(ctrlboard::io::readBoard(ctrlboard::io::writeBoard(session.board)).offers.size() == 2);
+    CHECK(call(server, "offers_list", {{"format", "csv"}})["csv"].get<std::string>().find("TME,RC0603-10K,RC0603FR-0710KL") != std::string::npos);
+    // A break that is not a pair is refused.
+    const json bad = rpc(server, "tools/call", {{"name", "offers_set"}, {"arguments", {{"offers", json::array({{{"mpn", "X"}, {"breaks", json::array({5})}}})}}}});
+    CHECK(bad["error"]["code"] == -32602);
+    CHECK(bad["error"]["message"].get<std::string>().find("[quantity, unit price]") != std::string::npos);
 }

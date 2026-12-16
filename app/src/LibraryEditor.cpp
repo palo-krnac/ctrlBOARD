@@ -2,8 +2,11 @@
 #include "LengthBox.h"
 #include "PartPreview.h"
 
+#include "ctrlboard/core/Ipc7351.h"
+
 #include <algorithm>
 #include <cmath>
+#include <tuple>
 
 #include <QApplication>
 #include <QComboBox>
@@ -187,6 +190,7 @@ LibraryEditor::LibraryEditor(ctrlboard::mcp::Session& session, QWidget* parent) 
     auto* form = new QFormLayout(right);
     form->setRowWrapPolicy(QFormLayout::WrapLongRows);
     m_name = new QLineEdit(right);
+    m_name->setObjectName(QStringLiteral("partName"));
     m_model = new QLabel(right);
     m_model->setWordWrap(true);
     m_modelButtons = new QWidget(right);
@@ -263,6 +267,10 @@ LibraryEditor::LibraryEditor(ctrlboard::mcp::Session& session, QWidget* parent) 
     rowButtons->addWidget(add);
     rowButtons->addWidget(drop);
     rowButtons->addWidget(m_pattern);
+    m_ipc = new QPushButton(tr("By IPC-7351..."), right);
+    m_ipc->setObjectName(QStringLiteral("ipcButton"));
+    m_ipc->setToolTip(tr("The whole footprint from the dimensions in the drawing of the package: the pads are worked out by IPC-7351B"));
+    rowButtons->addWidget(m_ipc);
     m_graphicsLabel = new QLabel(tr("Drawing"), right);
     m_graphics = new QTableWidget(right);
     m_graphics->verticalHeader()->hide();
@@ -522,6 +530,7 @@ LibraryEditor::LibraryEditor(ctrlboard::mcp::Session& session, QWidget* parent) 
     connect(add, &QPushButton::clicked, this, &LibraryEditor::addRow);
     connect(drop, &QPushButton::clicked, this, &LibraryEditor::removeSelectedRow);
     connect(m_pattern, &QPushButton::clicked, this, [this] { m_kind == Kind::Footprint ? askPattern() : askBox(); });
+    connect(m_ipc, &QPushButton::clicked, this, &LibraryEditor::askIpc);
     connect(dropGraphic, &QPushButton::clicked, this, [this] {
         const int row = m_graphics->currentRow();
         if (m_kind == Kind::Symbol && row >= 0 && row < static_cast<int>(m_symbol.graphics.size())) {
@@ -661,6 +670,7 @@ void LibraryEditor::setKind(Kind kind) {
     m_addCourtyard->setVisible(!symbol);
     m_graphicsLabel->setText(symbol ? tr("Drawing") : tr("Drawing on the layers: silkscreen, fabrication, courtyard..."));
     m_pattern->setText(symbol ? tr("Box from a pin list...") : tr("Pads in a pattern..."));
+    m_ipc->setVisible(!symbol);
 
     m_loading = true;
     if (symbol) {
@@ -1597,6 +1607,232 @@ void LibraryEditor::askPattern() {
         markChanged();
         m_canvas->fit();
     }
+}
+
+// A whole footprint by IPC-7351B: the dimensions of the drawing of the package with their least and
+// most values go in, the pads, the body, the silkscreen, the courtyard and the IPC name come out.
+// What is worked out shows below the fields while they are filled in.
+void LibraryEditor::askIpc() {
+    namespace ipc = ctrlboard::core::ipc;
+    QDialog dialog(this);
+    dialog.setObjectName(QStringLiteral("ipcPattern"));
+    dialog.setWindowTitle(tr("Footprint by IPC-7351"));
+    auto* form = new QFormLayout(&dialog);
+    auto* family = new QComboBox(&dialog);
+    family->setObjectName(QStringLiteral("family"));
+    family->addItems({tr("Chip resistor"), tr("Chip capacitor"), tr("Chip inductor"), tr("Chip diode"), tr("Tantalum capacitor (molded)"),
+                      tr("SOIC (gull-wing, 1.27 mm)"), tr("SOP, SSOP, TSSOP, MSOP (gull-wing)"), tr("QFP (gull-wing, four sides)"),
+                      tr("SOJ (J-lead)"), tr("PLCC (J-lead, four sides)"), tr("SON, DFN (no leads)"), tr("QFN (no leads, four sides)"),
+                      tr("SOT-23, SOT-223 (gull-wing, unlike sides)"), tr("BGA (ball grid)")});
+    static const ipc::Family families[] = {ipc::Family::Resistor, ipc::Family::Capacitor, ipc::Family::Inductor, ipc::Family::Diode,
+                                           ipc::Family::TantalumCapacitor, ipc::Family::Soic, ipc::Family::Sop, ipc::Family::Qfp,
+                                           ipc::Family::Soj, ipc::Family::Plcc, ipc::Family::Son, ipc::Family::Qfn,
+                                           ipc::Family::Sot, ipc::Family::Bga};
+    family->setCurrentIndex(5);
+    auto* density = new QComboBox(&dialog);
+    density->setObjectName(QStringLiteral("density"));
+    density->addItems({tr("A: most material (hand or wave soldering)"), tr("B: nominal"), tr("C: least material (dense boards)")});
+    density->setCurrentIndex(1);
+    auto* pins = new QSpinBox(&dialog);
+    pins->setObjectName(QStringLiteral("pins"));
+    pins->setRange(2, 2000);
+    pins->setValue(8);
+    auto* across = new QSpinBox(&dialog);
+    across->setObjectName(QStringLiteral("pinsAcross"));
+    across->setRange(0, 1000);
+    across->setSpecialValueText(tr("a quarter"));
+    const auto length = [&](const char* name, double value) {
+        auto* box = new LengthBox(&dialog);
+        box->setObjectName(QString::fromLatin1(name));
+        box->setRange(0, 200);
+        box->setDecimals(3);
+        box->setSingleStep(0.05);
+        box->setValue(value);
+        return box;
+    };
+    // A dimension of the drawing: least and most; a field left at 0 is not given.
+    const auto pair = [&](const char* name, double least, double most) {
+        auto* row = new QWidget(&dialog);
+        auto* layout = new QHBoxLayout(row);
+        layout->setContentsMargins(0, 0, 0, 0);
+        LengthBox* low = length((std::string(name) + "Min").c_str(), least);
+        LengthBox* high = length((std::string(name) + "Max").c_str(), most);
+        layout->addWidget(new QLabel(tr("least"), row));
+        layout->addWidget(low);
+        layout->addWidget(new QLabel(tr("most"), row));
+        layout->addWidget(high);
+        return std::make_tuple(row, low, high);
+    };
+    auto* pitch = length("pitch", 1.27);
+    auto [spanRow, spanMin, spanMax] = pair("span", 5.8, 6.2);
+    auto [spanYRow, spanYMin, spanYMax] = pair("spanY", 0, 0);
+    auto [lengthRow, lengthMin, lengthMax] = pair("leadLength", 0.4, 1.27);
+    auto [widthRow, widthMin, widthMax] = pair("leadWidth", 0.31, 0.51);
+    auto [pullRow, pullMin, pullMax] = pair("pullBack", 0, 0);
+    auto [tabRow, tabMin, tabMax] = pair("tabWidth", 0, 0);
+    for (LengthBox* box : {spanYMin, spanYMax, pullMin, pullMax, tabMin, tabMax}) box->setSpecialValueText(tr("none"));
+    // SOT and BGA: places without a pad, the places of the right row, balls.
+    auto* skip = new QLineEdit(&dialog);
+    skip->setObjectName(QStringLiteral("skip"));
+    skip->setPlaceholderText(tr("SOT-23: 2 (4 places, 1 on the right); SOT-23-5: 5 (6 places)"));
+    auto* secondRow = new QSpinBox(&dialog);
+    secondRow->setObjectName(QStringLiteral("secondRow"));
+    secondRow->setRange(-1, 1000);
+    secondRow->setValue(-1);
+    secondRow->setSpecialValueText(tr("half"));
+    auto* columns = new QSpinBox(&dialog);
+    columns->setObjectName(QStringLiteral("columns"));
+    columns->setRange(0, 100);
+    columns->setSpecialValueText(tr("square"));
+    auto* ball = length("ball", 0);
+    ball->setSpecialValueText(tr("none"));
+    auto* collapsing = new QCheckBox(tr("Collapsing balls (the usual ones); off: lands larger than the ball, for vias in the lands"), &dialog);
+    collapsing->setObjectName(QStringLiteral("collapsing"));
+    collapsing->setChecked(true);
+    auto* bodyX = length("bodyX", 3.9);
+    auto* bodyY = length("bodyY", 4.9);
+    auto* height = length("height", 1.75);
+    auto* thermalX = length("thermalX", 0);
+    auto* thermalY = length("thermalY", 0);
+    for (QDoubleSpinBox* box : {bodyX, bodyY, height, thermalX, thermalY}) box->setSpecialValueText(tr("none"));
+    auto* useName = new QCheckBox(tr("Name the footprint as IPC-7351 does"), &dialog);
+    useName->setObjectName(QStringLiteral("useName"));
+    useName->setChecked(m_footprint.pads.empty());
+    auto* result = new QLabel(&dialog);
+    result->setObjectName(QStringLiteral("result"));
+    result->setWordWrap(true);
+    result->setTextInteractionFlags(Qt::TextSelectableByMouse);
+    form->addRow(tr("Package"), family);
+    form->addRow(tr("Density level"), density);
+    form->addRow(tr("Pads"), pins);
+    form->addRow(tr("Four sides: pads on the bottom and the top"), across);
+    form->addRow(tr("Pitch (e)"), pitch);
+    form->addRow(tr("Lead span along X (E; chips, SON, QFN: body length D)"), spanRow);
+    form->addRow(tr("Four sides: lead span along Y"), spanYRow);
+    form->addRow(tr("Lead length (L)"), lengthRow);
+    form->addRow(tr("Lead width (b; chips: body width)"), widthRow);
+    form->addRow(tr("SON, QFN: pull back from the body edge"), pullRow);
+    form->addRow(tr("Places without a pad"), skip);
+    form->addRow(tr("SOT: places in the right row"), secondRow);
+    form->addRow(tr("SOT: lead width of the right row (tab)"), tabRow);
+    form->addRow(tr("BGA: balls in a row"), columns);
+    form->addRow(tr("BGA: ball diameter (nominal)"), ball);
+    form->addRow(collapsing);
+    form->addRow(tr("Body along X"), bodyX);
+    form->addRow(tr("Body along Y"), bodyY);
+    form->addRow(tr("Height (most)"), height);
+    form->addRow(tr("Pad under the body, X"), thermalX);
+    form->addRow(tr("Pad under the body, Y"), thermalY);
+    form->addRow(useName);
+    form->addRow(result);
+    form->addRow(new QLabel(tr("Take the least and the most value of each dimension from the drawing in the datasheet.\n"
+                               "The pads and drawings the footprint has now are replaced."), &dialog));
+    auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
+    form->addRow(buttons);
+    connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
+    connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+
+    const auto dim = [](QDoubleSpinBox* low, QDoubleSpinBox* high) {
+        ipc::Dim d;
+        if (high->value() <= 0) return d;
+        d.min = low->value() > 0 ? low->value() : high->value();
+        d.max = high->value();
+        return d;
+    };
+    ipc::Package package;
+    PackageSpec spec;
+    std::vector<ipc::Land> lands;
+    QString error;
+    const auto work = [&] {
+        package = {};
+        package.family = families[family->currentIndex()];
+        package.density = static_cast<ipc::Density>(density->currentIndex());
+        const bool chip = ipc::leadOf(package.family) == ipc::Lead::Chip || package.family == ipc::Family::TantalumCapacitor;
+        package.pins = chip ? 2 : pins->value();
+        package.pinsAcross = across->value();
+        package.pitch = pitch->value();
+        package.span = dim(spanMin, spanMax);
+        package.spanY = dim(spanYMin, spanYMax);
+        package.length = dim(lengthMin, lengthMax);
+        package.width = dim(widthMin, widthMax);
+        package.pullBack = dim(pullMin, pullMax);
+        package.bodyX = bodyX->value();
+        package.bodyY = bodyY->value();
+        package.height = height->value();
+        package.thermalX = thermalX->value();
+        package.thermalY = thermalY->value();
+        for (const QString& place : skip->text().split(QRegularExpression(QStringLiteral("[^0-9]+")), Qt::SkipEmptyParts)) package.skip.push_back(place.toInt());
+        const bool sot = package.family == ipc::Family::Sot, bga = package.family == ipc::Family::Bga;
+        if (sot) {
+            package.secondRow = secondRow->value();
+            package.secondWidth = dim(tabMin, tabMax);
+        }
+        if (bga) {
+            package.columns = columns->value();
+            package.ball = ball->value();
+            package.collapsing = collapsing->isChecked();
+        }
+        skip->setEnabled(sot || bga);
+        secondRow->setEnabled(sot);
+        tabRow->setEnabled(sot);
+        columns->setEnabled(bga);
+        ball->setEnabled(bga);
+        collapsing->setEnabled(bga);
+        for (QWidget* w : {spanRow, lengthRow, widthRow}) w->setEnabled(!bga);
+        pins->setEnabled(!chip);
+        pitch->setEnabled(!chip);
+        const bool four = package.family == ipc::Family::Qfp || package.family == ipc::Family::Qfn || package.family == ipc::Family::Plcc;
+        across->setEnabled(four);
+        spanYRow->setEnabled(four);
+        pullRow->setEnabled(package.family == ipc::Family::Son || package.family == ipc::Family::Qfn);
+        try {
+            spec = ipc::ipcPackage(package, &lands);
+            error.clear();
+            QStringList lines;
+            if (bga) {
+                lines << tr("%1: lands %2 mm across").arg(QString::fromStdString(spec.name)).arg(lands[0].x);
+            } else {
+                lines << tr("%1: Z %2, G %3, X %4 mm - pads %5 x %6 mm, %7 mm apart")
+                             .arg(QString::fromStdString(spec.name)).arg(lands[0].z).arg(lands[0].g).arg(lands[0].x)
+                             .arg(lands[0].padLength()).arg(lands[0].x).arg(lands[0].span());
+            }
+            if (lands.size() > 1 && sot) {
+                lines << tr("tab: X %1 mm").arg(lands[1].x);
+            } else if (lands.size() > 1 && (lands[1].z != lands[0].z || lands[1].g != lands[0].g || lands[1].x != lands[0].x)) {
+                lines << tr("along Y: Z %1, G %2, X %3 mm").arg(lands[1].z).arg(lands[1].g).arg(lands[1].x);
+            }
+            for (const ipc::Land& l : lands) {
+                for (const std::string& note : l.notes) lines << tr("Check: %1").arg(QString::fromStdString(note));
+            }
+            result->setStyleSheet(QString());
+            result->setText(lines.join('\n'));
+        } catch (const std::invalid_argument& e) {
+            error = QString::fromStdString(e.what());
+            result->setStyleSheet(QStringLiteral("color: #c0392b"));
+            result->setText(tr("Cannot be worked out: %1").arg(error));
+        }
+        buttons->button(QDialogButtonBox::Ok)->setEnabled(error.isEmpty());
+    };
+    for (QComboBox* box : {family, density}) connect(box, &QComboBox::currentIndexChanged, &dialog, work);
+    for (QSpinBox* box : {pins, across, secondRow, columns}) connect(box, &QSpinBox::valueChanged, &dialog, work);
+    connect(skip, &QLineEdit::textChanged, &dialog, work);
+    connect(collapsing, &QCheckBox::toggled, &dialog, work);
+    for (LengthBox* box : {pitch, spanMin, spanMax, spanYMin, spanYMax, lengthMin, lengthMax, widthMin, widthMax, pullMin, pullMax,
+                           bodyX, bodyY, height, thermalX, thermalY, tabMin, tabMax, ball}) {
+        connect(box, &QDoubleSpinBox::valueChanged, &dialog, work);
+    }
+    work();
+    if (dialog.exec() != QDialog::Accepted) return;
+    work();
+    if (!error.isEmpty()) return;
+    const Footprint made = makePackage(spec);
+    m_footprint.pads = made.pads;
+    m_footprint.graphics = made.graphics;
+    if (useName->isChecked()) m_name->setText(QString::fromStdString(spec.name));
+    fillRows();
+    fillGraphics();
+    markChanged();
+    m_canvas->fit();
 }
 
 void LibraryEditor::askBox() {

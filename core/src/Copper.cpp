@@ -164,7 +164,9 @@ std::string describe(const Board& board, const CopperItem& item) {
     return {};
 }
 
-Connectivity findConnectivity(const Board& board) {
+Connectivity findConnectivity(const Board& board) { return findConnectivity(board, -1); }
+
+Connectivity findConnectivity(const Board& board, int onlyNet) {
     Connectivity result;
     result.items = collectCopper(board);
     const int count = static_cast<int>(result.items.size());
@@ -175,7 +177,7 @@ Connectivity findConnectivity(const Board& board) {
     // that touches is a short circuit, which the design rule check reports.
     std::map<int, std::vector<int>> byNet;
     for (int i = 0; i < count; ++i) {
-        if (result.items[i].net > 0) {
+        if (result.items[i].net > 0 && (onlyNet < 0 || result.items[i].net == onlyNet)) {
             byNet[result.items[i].net].push_back(i);
         }
     }

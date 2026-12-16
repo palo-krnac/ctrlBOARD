@@ -2,7 +2,106 @@
 
 Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR znamená nové funkcie a PATCH opravy; formát súborov sa môže medzi verziami MINOR zmeniť.
 
-## Nevydané
+## 0.2.0 – 2026-12-14
+
+Automatické ukladanie a obnova po páde, 30× rýchlejšie kreslenie veľkých dosiek, rýchlejšie knižnice, BGA
+vyvedenie s mikroprekovmi, cena súčiastok s množstevnými zľavami, puzdrá podľa IPC-7351B, knižnica NXP MCX.
+
+### ngspice pribalený (S-17)
+
+- Inštalátor pre Windows a AppImage pre Linux pribalia simulátor **ngspice** (licencia BSD) do priečinka `spice`
+  vedľa programu – simulácia ide bez inštalovania ďalšieho programu. Program ho hľadá najprv tam, potom v PATH
+  a na obvyklých miestach; na macOS aj v Homebrew (`brew install ngspice`), lebo program spustený z Findera PATH
+  shellu nemá. Keď sa ngspice pri zostavení nepodarí stiahnuť, inštalátor sa urobí aj tak (bez neho).
+
+### IPC-2581 – celá doska v jednom súbore pre výrobcu (V-07)
+
+- **Súbor → Export → Výrobné súbory** a MCP `export_fabrication` pridajú `<doska>-ipc2581.xml`: IPC-2581 revízie C
+  so všetkým naraz – vrstvy medi, masky, pasty a potlače, vrtanie pre každý rozsah vrstiev (aj slepé a vnorené
+  prekovy), stack (meď a dielektrikum), obrys s výrezmi, puzdrá s vývodmi a ich tvarmi, súčiastky na svojej strane
+  (zo spodnej zrkadlené), siete s vývodmi, ktoré spájajú, meď každej vrstvy po sieťach (plôšky, spoje, prekovy,
+  rozliata meď), otvory pokovené a nepokovené, drážky, kusovník s hodnotou, výrobcom a číslom výrobcu.
+- Samostatne: MCP `export_ipc2581`.
+- Súbor prejde schémou IPC-2581C (všetkých 12 ukážkových dosiek; test ho kontroluje cez xmllint, kde je).
+  V programe výrobcu ani v prehliadači IPC-2581 ešte overený nie je.
+
+### Autorouter dvakrát rýchlejší, vyrovnané spoje (R-08, R-12)
+
+- **Na veľkých doskách dvakrát rýchlejší:** STMBL 4.0 (2 vrstvy, 433 súčiastok) 380 s → 190 s a spojí o dve siete
+  viac (224 z 230), STMBL 5.0 560 s → 260 s (230 z 243, o jednu menej). Hľadanie voľnej cesty sa vzdá pri obchádzke
+  dlhšej ako trojnásobok priamej a 25 mm, kým sa dajú iné siete vytrhnúť a smerovať znova (prázdne hľadanie po celej
+  doske bolo väčšinu času); sieť sa najprv smeruje v okne okolo svojich plôšok a až potom po celej doske; spojitosť
+  sa hľadá len pre smerovanú sieť.
+- **Vyrovnané spoje:** po smerovaní sa schody a zbytočné zalomenia, ktoré zostali z mriežky, položia znova od rohu
+  k rohu pod 0, 45 a 90° (rovno alebo s jedným ohybom), kde to pravidlá dovolia – nikdy dlhšie, mimo výrezov, zakázaných
+  oblastí a rozliatej medi iných sietí; odbočky a prekovy na spoji ostanú na mieste. Ak by sa rozliata meď predsa
+  oddelila od plôšky, sieť dostane spoje späť.
+- **Doska → Vyrovnať spoje:** to isté pre sieť vybraného spoja alebo pre všetky (aj spoje kreslené rukou;
+  zamknuté ostanú). MCP `tracks_straighten`.
+
+### Puzdrá podľa IPC-7351B (K-04)
+
+- **Editor knižnice → tlačidlo Podľa IPC-7351…:** celé puzdro z rozmerov vo výkrese katalógového listu. Zadáte najmenšiu
+  a najväčšiu hodnotu rozpätia vývodov, dĺžky a šírky vývodu (a výšku, telo, plôšku pod telom) a program vypočíta
+  plôšky rovnicami normy: Z = Lmin + 2JT + √(CL² + F² + P²), G = Smax − 2JH − √(…), X = Wmin + 2JS + √(…),
+  s tolerančným súčtom RMS ako v norme, spájkovými hranami podľa typu vývodu a výrobnou (F = 0,1 mm) a osadzovacou
+  (P = 0,05 mm) toleranciou. Výsledok sa ukazuje už pri písaní; čo sa vypočítať nedá (vývod širší ako rozostup,
+  rady narážajúce v rohoch), povie prečo a OK sa nedá stlačiť.
+- **Druhy:** čipové R, C, L, D (pod 0603 s jemnejšími hranami a krokom 0,02 mm), tantalové (lisované), SOIC, SOP
+  (SSOP, TSSOP, MSOP; jemný rozostup ≤ 0,625 mm so zápornou bočnou hranou), QFP, SOJ, PLCC, SON/DFN, QFN (aj
+  s vývodmi odsadenými od okraja tela). **Tri úrovne hustoty** A (najviac materiálu), B (nominálna), C (najmenej)
+  aj s presahom obvodu súčiastky (courtyard) 0,5 / 0,25 / 0,1 mm.
+- **SOT-23, SOT-23-5, SOT-223:** rady s vynechanými miestami, vlastným počtom miest v pravom rade a širokým
+  chladiacim vývodom (SOT95P280X145-5N…).
+- **BGA z priemeru guľky:** plôška podľa tabuliek IPC-7351B pre zmršťujúce sa guľky (bežné) aj nezmršťujúce sa
+  (plôška väčšia ako guľka, pre prekovy v plôškach); guľka medzi riadkami tabuľky berie riadok menšej guľky
+  (s poznámkou); presah 2,0 / 1,0 / 0,5 mm podľa úrovne; názov BGA99C80P10X10_900X900X120N.
+- **Názov podľa IPC-7351:** SOIC127P600X175-8N, QFP50P1200X1200X160-64N, QFN50P500X500X100-33N, RESC2012X65N…
+- **Plôška pod telom:** plôšky QFN/SON sa pri päte skrátia, aby od nej ostalo 0,2 mm (s poznámkou).
+- **Štyri strany s nerovnakými stranami** (napr. QFN 3 × 4 mm so 6 a 4 plôškami na strane) – aj v sprievodcovi
+  plôškami a v MCP (`pins_across`, `span_y`).
+- Overené: SOIC-8 (JEDEC MS-012AA), LQFP-64 10 × 10, QFN-32 5 × 5 a rezistor 0805 dávajú presne tie plôšky, aké
+  má knižnica KiCadu, ktorá ich počíta tými istými rovnicami z tých istých výkresov.
+- MCP: `footprint_ipc` (rozmery ako [najmenej, najviac]), vracia Z, G, X, rozpätie, poznámky.
+
+### Cena súčiastok s množstevnými zľavami (V-02)
+
+- **Súbor → Export → Cena súčiastok:** koľko stoja súčiastky dosky pre zvolený počet dosiek. Každý riadok
+  kusovníka sa kúpi u dodávateľa, kde stojí spolu najmenej: **množstevné zľavy** (cena podľa počtu kusov), najmenší
+  počet a krok predaja (kotúč po 4 000) a ak sú viac kusov na ďalšom stupni spolu lacnejšie (90 × 0,10 = 9,00, ale
+  100 × 0,08 = 8,00), kúpi sa viac – v tabuľke s poznámkou. Dodávateľ, ktorý má dosť na sklade, má prednosť; inak
+  riadok ukáže, že je málo na sklade. Rezerva pre osadzovanie (percentá a najmenej kusov na riadok), mena výpočtu
+  a kurzy iných mien. Spolu za všetky dosky aj za jednu, riadky bez ceny s dôvodom. Tabuľka sa uloží ako .xlsx/.csv.
+- **Ponuky sa držia s doskou** (v súbore dosky, s dátumom), takže výpočet sa dá zopakovať a poslať ďalej. Prídu
+  z tabuľky akéhokoľvek dodávateľa (Importovať ponuky; aj s bodkočiarkami a desatinnou čiarkou, ako ju uloží
+  tabuľkový program; Exportovať ponuky dá šablónu so všetkými číslami súčiastok) alebo **z Mouseru** cez jeho
+  vyhľadávacie API s kľúčom vášho účtu (desať čísiel na jednu otázku; ceny čítané aj v tvare „0,09 €“).
+- Riadok sa páruje s ponukou podľa čísla výrobcu (pole `mpn`), inak podľa čísla dodávateľa (`supplier_pn`).
+- MCP: `offers_set` (objekty alebo tabuľka), `offers_list`, `bom_cost` (počet dosiek, rezerva, mena, kurzy, súbor).
+- **Ceny od dodávateľov** jedným tlačidlom z Mouseru, **Farnellu** (element14: kľúč a obchod, napr. sk.farnell.com;
+  mena podľa obchodu), **TME** (nové API s tokenom a tajomstvom aplikácie, 50 čísiel na otázku, ceny a sklad pre
+  krajinu dodania) a **DigiKey** (aplikácia s client id a secret; strihaná páska aj celý kotúč ako dve ponuky, kotúč
+  sa kupuje po celých kotúčoch). Pýta sa len tých, ktorých účet je vyplnený, a berie len súčiastky s presne tým
+  číslom výrobcu.
+- Spojenie s dodávateľmi je overené na zapísaných odpovediach ich API a na skúšobnom serveri, ktorý odpovedá ako oni
+  (adresa, kľúče, hlavičky) – naozajstné volanie potrebuje vaše účty.
+
+### BGA: prekovy v plôškach, mikroprekovy, tepelné prekovy, vyvedenie v autorouteri (R-09)
+
+- **Vyviesť vybranú súčiastku** má okno volieb: vonkajšie rady BGA nechané na svojej vrstve, **prekov v plôške** bez
+  cesty (pre jemné BGA, kde sa nič nezmestí medzi guličky; výsledok pripomenie, že výrobca ich musí vyplniť a zakryť –
+  IPC-4761 typ VII), **mikroprekovy** z vrstvy plôšok do susednej (na doske s viac ako dvoma vrstvami s mikroprekovmi
+  v pravidlách), **tepelné prekovy** v mriežke do plôšky pod telom (QFN, výkonové súčiastky) s voliteľným rozostupom.
+  Prekov širší než plôška sa do nej nevloží. MCP `fanout`: `via_in_pad`, `micro_vias`, `thermal_vias`, `thermal_pitch`.
+- **Autorouter vyvedie BGA sám** pred ťahaním (voľba `fanout`, predvolene zapnutá; len keď sa ťahajú všetky siete):
+  psie kosti prekovmi z pravidiel, a kde sa nezmestia medzi guličky (napr. 0,5 mm ako NXP VFBGA184) a doska má
+  mikroprekovy, mikroprekov v každej guličke. Čo urobil, ukáže v zozname problémov; MCP vráti `fanout_vias`
+  a `fanout_notes`.
+- Oprava autoroutera: od slepého alebo vnoreného prekovu ťahal aj po vrstvách, do ktorých prekov nesiaha.
+- Výrobné podklady: keď má doska prekovy v plôškach alebo mikroprekovy, pribudne súbor `<názov>-via-notes.txt` pre
+  výrobcu – koľko prekovov v plôškach a s akým vrtákom (vyplniť a zakryť, IPC-4761 typ VII) a mikroprekovy po
+  dvojiciach vrstiev (vŕtané laserom, s menom ich vŕtacieho súboru). Prekov v plôške sa pozná sám (prekov tej istej
+  siete v plôške na vonkajšej vrstve), aj keď ho niekto položil ručne.
 
 ### Doska sa kreslí 30× rýchlejšie (T-07)
 

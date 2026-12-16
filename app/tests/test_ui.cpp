@@ -30,6 +30,8 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QDialogButtonBox>
+#include <QTcpServer>
+#include <QTcpSocket>
 #include <QSettings>
 #include <QLabel>
 #include <QTabWidget>
@@ -56,6 +58,7 @@
 #include "FrameEditor.h"
 #include "ctrlboard/io/Outputs.h"
 #include "LibraryEditor.h"
+#include "BomCost.h"
 #include "MainWindow.h"
 #include "GerberViewer.h"
 #include "LibraryPacks.h"
@@ -1594,6 +1597,76 @@ private slots:
         // Leave without the "unsaved changes" question.
         view->deleteSelected();
         QVERIFY(window.openFile(path));
+    }
+
+    void aFootprintIsWorkedOutByIpc7351() {
+        QTemporaryDir folder;
+        qputenv("CTRLBOARD_USER_LIBRARY", folder.filePath("own.ctrllib").toLocal8Bit());
+        ctrlboard::mcp::Session session;
+        LibraryEditor editor(session);
+        editor.resize(1300, 700);
+        editor.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&editor));
+        editor.startNew("new");
+        auto* button = editor.findChild<QPushButton*>("ipcButton");
+        QVERIFY(button && button->isVisible());
+        // An LQFP-64, 10 x 10 mm: lead span 11.8 to 12.2, leads 0.45 to 0.75 long and 0.17 to 0.27 wide.
+        bool seen = false;
+        QTimer::singleShot(0, [&] {
+            auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget());
+            QVERIFY(dialog && dialog->objectName() == "ipcPattern");
+            const auto set = [&](const char* name, double value) { dialog->findChild<QDoubleSpinBox*>(name)->setValue(value); };
+            dialog->findChild<QComboBox*>("family")->setCurrentIndex(7);
+            dialog->findChild<QSpinBox*>("pins")->setValue(64);
+            set("pitch", 0.5);
+            set("spanMin", 11.8);
+            set("spanMax", 12.2);
+            set("leadLengthMin", 0.45);
+            set("leadLengthMax", 0.75);
+            set("leadWidthMin", 0.17);
+            set("leadWidthMax", 0.27);
+            set("bodyX", 10);
+            set("bodyY", 10);
+            set("height", 1.6);
+            auto* result = dialog->findChild<QLabel*>("result");
+            QVERIFY2(result->text().startsWith("QFP50P1200X1200X160-64N"), qPrintable(result->text()));
+            QVERIFY(result->text().contains("12.9"));
+            // A lead wider than the pitch cannot be worked out: OK is off until it is right again.
+            set("leadWidthMax", 0.6);
+            QVERIFY(!dialog->findChild<QDialogButtonBox*>()->button(QDialogButtonBox::Ok)->isEnabled());
+            set("leadWidthMax", 0.27);
+            QVERIFY(dialog->findChild<QDialogButtonBox*>()->button(QDialogButtonBox::Ok)->isEnabled());
+            seen = true;
+            dialog->accept();
+        });
+        button->click();
+        QVERIFY(seen);
+        QCOMPARE(editor.footprint().pads.size(), std::size_t{64});
+        QCOMPARE(editor.footprint().pads[0].offset, (Point{-fromMm(5.675), fromMm(3.75)}));
+        QCOMPARE(editor.footprint().pads[0].width, fromMm(1.55));
+        QVERIFY(std::any_of(editor.footprint().graphics.begin(), editor.footprint().graphics.end(),
+                            [](const FootprintGraphic& g) { return g.layer == DrawLayer::Courtyard; }));
+        QCOMPARE(editor.findChild<QLineEdit*>("partName")->text(), QStringLiteral("QFP50P1200X1200X160-64N"));
+        // A BGA from its ball: 8 x 8 balls of 0.45 mm at 0.8 mm, the corner A1 left out.
+        QTimer::singleShot(0, [&] {
+            auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget());
+            QVERIFY(dialog);
+            dialog->findChild<QComboBox*>("family")->setCurrentIndex(13);
+            dialog->findChild<QSpinBox*>("pins")->setValue(64);
+            dialog->findChild<QLineEdit*>("skip")->setText("1");
+            dialog->findChild<QDoubleSpinBox*>("pitch")->setValue(0.8);
+            dialog->findChild<QDoubleSpinBox*>("ball")->setValue(0.45);
+            dialog->findChild<QDoubleSpinBox*>("bodyX")->setValue(7);
+            dialog->findChild<QDoubleSpinBox*>("bodyY")->setValue(7);
+            dialog->findChild<QDoubleSpinBox*>("height")->setValue(1.2);
+            auto* result = dialog->findChild<QLabel*>("result");
+            QVERIFY2(result->text().startsWith("BGA63C80P8X8_700X700X120N"), qPrintable(result->text()));
+            dialog->accept();
+        });
+        button->click();
+        QCOMPARE(editor.footprint().pads.size(), std::size_t{63});
+        QCOMPARE(editor.footprint().pads[0].name, std::string("A2"));
+        QCOMPARE(editor.footprint().pads[0].width, fromMm(0.4));
     }
 
     void footprintsAndSymbolsAreMadeInTheLibraryEditor() {
@@ -3588,6 +3661,36 @@ private slots:
         QVERIFY(window.session().board.tracks.empty());
     }
 
+    void stairsOfTracksAreStraightened() {
+        MainWindow window;
+        Board board;
+        board.setRectangularOutline(fromMm(30), fromMm(20));
+        const int net = board.addNet("A");
+        // A stair from (2, 2) to (20, 11): little steps of 1 mm across and 0.5 mm up.
+        Point at{fromMm(2), fromMm(2)};
+        for (int k = 0; k < 18; ++k) {
+            const Point across{at.x + fromMm(1), at.y};
+            const Point up{across.x, across.y + fromMm(0.5)};
+            board.tracks.push_back({net, 0, at, across, fromMm(0.25)});
+            board.tracks.push_back({net, 0, across, up, fromMm(0.25)});
+            at = up;
+        }
+        window.session().board = board;
+        window.session().notify();
+        window.findChild<QAction*>("cmd:Straighten Tracks")->trigger();
+        QVERIFY(window.session().board.tracks.size() < 4);
+        // The ends stay where they were.
+        const auto has = [&](Point p) {
+            return std::any_of(window.session().board.tracks.begin(), window.session().board.tracks.end(), [&](const Track& t) { return t.a == p || t.b == p; });
+        };
+        QVERIFY(has({fromMm(2), fromMm(2)}));
+        QVERIFY(has({fromMm(20), fromMm(11)}));
+        // Once more: nothing left to do, and the board stays.
+        const std::size_t now = window.session().board.tracks.size();
+        window.findChild<QAction*>("cmd:Straighten Tracks")->trigger();
+        QCOMPARE(window.session().board.tracks.size(), now);
+    }
+
     void theSelectedPartIsFannedOut() {
         MainWindow window;
         Board board;
@@ -3619,10 +3722,34 @@ private slots:
         action->trigger();   // nothing selected: nothing happens
         QVERIFY(window.session().board.vias.empty());
         window.boardView()->select({BoardView::Selection::Kind::Footprint, 0});
+        // The window asks how: as it comes, dog bones for the inner 2 x 2.
+        QTimer::singleShot(0, [] {
+            auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget());
+            QVERIFY(dialog && dialog->objectName() == "fanout");
+            QCOMPARE(dialog->findChild<QSpinBox*>("outerRings")->value(), 1);
+            QVERIFY(!dialog->findChild<QCheckBox*>("microVias")->isEnabled());   // two layers, no micro vias in the rules
+            dialog->accept();
+        });
         action->trigger();
         QCOMPARE(window.session().board.vias.size(), std::size_t{4});   // the inner 2 x 2
         QCOMPARE(window.session().board.tracks.size(), std::size_t{4});
         QVERIFY(window.session().undo());
+        QVERIFY(window.session().board.vias.empty());
+        // Every ball with a via in it: sixteen vias, no tracks.
+        QTimer::singleShot(0, [] {
+            auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget());
+            QVERIFY(dialog);
+            dialog->findChild<QSpinBox*>("outerRings")->setValue(0);
+            dialog->findChild<QCheckBox*>("viaInPad")->setChecked(true);
+            dialog->accept();
+        });
+        action->trigger();
+        QCOMPARE(window.session().board.vias.size(), std::size_t{16});
+        QVERIFY(window.session().board.tracks.empty());
+        // Cancel lays nothing.
+        QVERIFY(window.session().undo());
+        QTimer::singleShot(0, [] { qobject_cast<QDialog*>(QApplication::activeModalWidget())->reject(); });
+        action->trigger();
         QVERIFY(window.session().board.vias.empty());
     }
 
@@ -5697,6 +5824,150 @@ private slots:
             QCOMPARE(window.session().footprintLibrary.at("Beside_0"), std::string("lib5"));   // the last file wins
         }
         qputenv("CTRLBOARD_LIBRARIES", "none");
+    }
+
+
+    void pricesComeFromFarnellTmeAndDigikey() {
+        // The three suppliers' APIs stand in for themselves on this computer, answering as they do.
+        QTcpServer server;
+        QVERIFY(server.listen(QHostAddress::LocalHost));
+        QStringList asked;
+        connect(&server, &QTcpServer::newConnection, &server, [&] {
+            QTcpSocket* socket = server.nextPendingConnection();
+            auto* text = new QByteArray;
+            connect(socket, &QTcpSocket::readyRead, socket, [socket, text, &asked] {
+                *text += socket->readAll();
+                const int end = text->indexOf("\r\n\r\n");
+                if (end < 0) return;
+                const QByteArray head = text->left(end);
+                const int length = QRegularExpression(QStringLiteral("(?i)content-length: *(\\d+)")).match(QString::fromUtf8(head)).captured(1).toInt();
+                if (text->size() < end + 4 + length) return;
+                const QByteArray body = text->mid(end + 4, length);
+                asked << QString::fromUtf8(head + "\n" + body);
+                const QString line = QString::fromUtf8(head.left(head.indexOf("\r\n")));
+                QByteArray answer;
+                if (line.contains(QStringLiteral("/auth/token")) || line.contains(QStringLiteral("/oauth2/token"))) {
+                    answer = R"({"access_token":"granted","token_type":"Bearer","expires_in":300})";
+                } else if (line.contains(QStringLiteral("/catalog/products"))) {
+                    answer = R"({"manufacturerPartNumberSearchReturn":{"numberOfResults":2,"products":[
+                        {"sku":"9330364","translatedManufacturerPartNumber":"RC0603FR-0710KL","translatedMinimumOrderQuality":10,
+                         "prices":[{"from":10,"to":99,"cost":0.012},{"from":100,"to":999999,"cost":0.006}],"stock":{"level":9000}},
+                        {"sku":"1111111","translatedManufacturerPartNumber":"RC0603FR-0710KLX","prices":[{"from":1,"to":9,"cost":0.5}],"stock":{"level":1}}]}})";
+                } else if (line.contains(QStringLiteral("/products/data"))) {
+                    answer = R"({"status":"OK","data":{"elements":[{"symbol":"RC0603FR-0710KL","stock_quantity":250000,
+                        "prices":{"elements":[{"amount":100,"price":0.0071},{"amount":1000,"price":0.0031}],"currency":"EUR","type":"NET"}}]}})";
+                } else if (line.contains(QStringLiteral("/productdetails"))) {
+                    answer = R"J({"Product":{"ManufacturerProductNumber":"RC0603FR-0710KL","ProductVariations":[
+                        {"DigiKeyProductNumber":"311-10.0KHRCT-ND","PackageType":{"Name":"Cut Tape (CT)"},"StandardPricing":[{"BreakQuantity":1,"UnitPrice":0.1}],
+                         "QuantityAvailableforPackageType":4215,"MinimumOrderQuantity":1}]},"SearchLocaleUsed":{"Currency":"EUR"}})J";
+                }
+                const QByteArray status = answer.isEmpty() ? "404 Not Found" : "200 OK";
+                socket->write("HTTP/1.1 " + status + "\r\nContent-Type: application/json\r\nContent-Length: " + QByteArray::number(answer.size()) +
+                              "\r\nConnection: close\r\n\r\n" + answer);
+                socket->disconnectFromHost();
+                delete text;
+            });
+        });
+        const QByteArray here = "http://127.0.0.1:" + QByteArray::number(server.serverPort());
+        qputenv("CTRLBOARD_SUPPLIER_FARNELL_URL", here);
+        qputenv("CTRLBOARD_SUPPLIER_TME_URL", here);
+        qputenv("CTRLBOARD_SUPPLIER_DIGIKEY_URL", here);
+        {
+            QSettings stored;
+            for (const char* key : {"mouserKey", "farnellKey", "tmeToken", "tmeSecret", "digikeyId", "digikeySecret"}) stored.remove(QStringLiteral("cost/") + QLatin1String(key));
+        }
+        ctrlboard::mcp::Session session;
+        session.board.setRectangularOutline(fromMm(30), fromMm(20));
+        Footprint part = ctrlboard::core::basicFootprints().at("R_0603");
+        part.reference = "R1";
+        part.fields["mpn"] = "RC0603FR-0710KL";
+        session.board.footprints.push_back(part);
+        BomCostDialog dialog(session);
+        dialog.findChild<QLineEdit*>("farnellKey")->setText("key-f");
+        dialog.findChild<QLineEdit*>("farnellStore")->setText("sk.farnell.com");
+        dialog.findChild<QLineEdit*>("tmeToken")->setText("token-t");
+        dialog.findChild<QLineEdit*>("tmeSecret")->setText("secret-t");
+        dialog.findChild<QLineEdit*>("digikeyId")->setText("id-d");
+        dialog.findChild<QLineEdit*>("digikeySecret")->setText("secret-d");
+        QCOMPARE(dialog.fetchFromSuppliers(), 3);
+        std::set<std::string> suppliers;
+        for (const auto& offer : session.board.offers) suppliers.insert(offer.supplier);
+        QCOMPARE(suppliers, (std::set<std::string>{"Farnell", "TME", "DigiKey"}));
+        // Only the part asked for, not the like-named one Farnell's search also found.
+        QCOMPARE(std::count_if(session.board.offers.begin(), session.board.offers.end(), [](const auto& offer) { return offer.sku == "1111111"; }), 0L);
+        // TME's offer knows the maker's number it was asked under.
+        QVERIFY(std::any_of(session.board.offers.begin(), session.board.offers.end(), [](const auto& offer) { return offer.supplier == "TME" && offer.mpn == "RC0603FR-0710KL"; }));
+        // What was asked: Farnell by the maker's number in the store, TME and DigiKey with their tokens.
+        const QString all = asked.join(QStringLiteral("\n----\n"));
+        QVERIFY2(all.contains(QStringLiteral("term=manuPartNum:RC0603FR-0710KL")) && all.contains(QStringLiteral("storeInfo.id=sk.farnell.com")), qPrintable(all));
+        QVERIFY(all.contains(QStringLiteral("callInfo.apiKey=key-f")));
+        QVERIFY(all.contains(QStringLiteral("Authorization: Basic ") + QString::fromLatin1(QByteArray("token-t:secret-t").toBase64())));
+        QVERIFY(all.contains(QStringLiteral("grant_type=client_credentials")));
+        QVERIFY(all.contains(QStringLiteral("/products/data?symbols")));
+        QVERIFY(all.contains(QStringLiteral("scope")) && all.contains(QStringLiteral("country=SK")));
+        QVERIFY(all.contains(QStringLiteral("client_id=id-d")));
+        QVERIFY(all.contains(QStringLiteral("/products/v4/search/RC0603FR-0710KL/productdetails")));
+        QVERIFY(all.contains(QStringLiteral("X-DIGIKEY-Client-Id: id-d"), Qt::CaseInsensitive));
+        QVERIFY(all.contains(QStringLiteral("Authorization: Bearer granted")));
+        // The cheapest of them all for 1 piece and for 1000 is worked out from these offers.
+        dialog.recompute();
+        QVERIFY(!dialog.findChild<QLabel*>("summary")->text().isEmpty());
+        for (const char* name : {"CTRLBOARD_SUPPLIER_FARNELL_URL", "CTRLBOARD_SUPPLIER_TME_URL", "CTRLBOARD_SUPPLIER_DIGIKEY_URL"}) qunsetenv(name);
+    }
+
+    void thePartsArePricedWithQuantityDiscounts() {
+        MainWindow window;
+        Board board;
+        board.setRectangularOutline(fromMm(30), fromMm(20));
+        for (int i = 1; i <= 4; ++i) {
+            Footprint part = ctrlboard::core::basicFootprints().at("R_0603");
+            part.reference = "R" + std::to_string(i);
+            part.value = "10k";
+            part.fields["mpn"] = "RC0603FR-0710KL";
+            board.footprints.push_back(part);
+        }
+        Footprint other = ctrlboard::core::basicFootprints().at("R_0603");
+        other.reference = "R5";
+        other.value = "1k";
+        board.footprints.push_back(other);
+        ctrlboard::core::Offer offer;
+        offer.mpn = "RC0603FR-0710KL";
+        offer.supplier = "Mouser";
+        offer.sku = "603-RC0603FR-0710KL";
+        offer.stock = 50000;
+        offer.fetched = "2026-12-14";
+        offer.breaks = {{1, 0.09}, {100, 0.008}};
+        board.offers = {offer};
+        window.session().board = board;
+        window.session().notify();
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        QAction* action = window.findChild<QAction*>("cmd:Cost of the Parts...");
+        QVERIFY(action);
+        QTimer::singleShot(0, [] {
+            auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget());
+            QVERIFY(dialog && dialog->objectName() == "bomCost");
+            dialog->findChild<QLineEdit*>("currency")->setText("EUR");
+            dialog->findChild<QDoubleSpinBox*>("sparePercent")->setValue(0);
+            dialog->findChild<QSpinBox*>("spareMinimum")->setValue(0);
+            // 20 boards: 80 pieces; 100 at 0.008 cost less than 80 at 0.09.
+            dialog->findChild<QSpinBox*>("boards")->setValue(20);
+            auto* lines = dialog->findChild<QTableWidget*>("lines");
+            QCOMPARE(lines->rowCount(), 2);
+            QCOMPARE(lines->item(0, 0)->text(), QString("R1 R2 R3 R4"));
+            QCOMPARE(lines->item(0, 3)->text(), QString("80"));
+            QCOMPARE(lines->item(0, 5)->text(), QString("100"));
+            QVERIFY(lines->item(0, 9)->text().contains("cost less in all"));
+            QVERIFY(lines->item(1, 9)->text().contains("part number"));
+            const QString summary = dialog->findChild<QLabel*>("summary")->text();
+            QVERIFY(summary.contains(QLocale().toString(0.8, 'f', 4)));
+            QVERIFY(summary.contains("1 lines have no price"));
+            // Two boards: 8 pieces at 0.09 = 0.72 < 100 x 0.008 = 0.80.
+            dialog->findChild<QSpinBox*>("boards")->setValue(2);
+            QCOMPARE(lines->item(0, 5)->text(), QString("8"));
+            dialog->accept();
+        });
+        action->trigger();
     }
 
 };

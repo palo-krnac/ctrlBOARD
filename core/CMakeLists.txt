@@ -12,6 +12,8 @@ add_library(ctrlboard_core STATIC
   src/Teardrops.cpp
   src/Model3d.cpp
   src/BasicLibrary.cpp
+  src/Pricing.cpp
+  src/Ipc7351.cpp
 )
 add_library(ctrlboard::core ALIAS ctrlboard_core)
 

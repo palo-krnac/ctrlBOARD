@@ -15,6 +15,7 @@
 #include "ctrlboard/route/Shove.h"
 #include "ctrlboard/route/PairRoute.h"
 #include "ctrlboard/route/Fanout.h"
+#include "ctrlboard/io/Fabrication.h"
 #include "ctrlboard/route/Tune.h"
 #include "ctrlboard/core/Length.h"
 #include "helpers.h"
@@ -1307,4 +1308,304 @@ TEST_CASE("A laid track is dragged across itself: its neighbours slide along, a 
     // A locked track stays.
     board.tracks[1].locked = true;
     CHECK_FALSE(route::dragTrack(board, 1, {0, fromMm(2)}).ok);
+}
+
+namespace {
+
+// A ball grid of n x n balls at this pitch, each ball its own net (names A1, B2 ...).
+Footprint ballGrid(Board& board, const std::string& reference, double x, double y, int n, double pitch, double ball) {
+    Footprint bga;
+    bga.reference = reference;
+    bga.position = {fromMm(x), fromMm(y)};
+    for (int i = 0; i < n; ++i) {
+        for (int j = 0; j < n; ++j) {
+            Pad pad;
+            pad.name = std::string(1, static_cast<char>('A' + j)) + std::to_string(i + 1);
+            pad.shape = PadShape::Circle;
+            pad.width = pad.height = fromMm(ball);
+            pad.offset = {fromMm((i - (n - 1) / 2.0) * pitch), fromMm((j - (n - 1) / 2.0) * pitch)};
+            pad.net = board.addNet(reference + "_" + pad.name);
+            bga.pads.push_back(pad);
+        }
+    }
+    return bga;
+}
+
+// Clean but for what a fan-out leaves on purpose: balls not joined yet, and fine balls whose paste opening
+// is small for a stencil (a matter of the stencil, not of the fan-out).
+void fannedClean(const Board& board) {
+    for (const drc::Violation& violation : drc::check(board).violations) {
+        if (violation.type == "unconnected" || violation.type == "paste_ratio" || violation.type == "dangling_track") continue;
+        INFO(violation.type << ": " << violation.message);
+        REQUIRE(false);
+    }
+}
+
+Board fourLayers(double width, double height) {
+    Board board;
+    board.copperLayers = 4;
+    board.setRectangularOutline(fromMm(width), fromMm(height));
+    setStackup(board, defaultStackup(4, fromMm(1.6)));
+    board.rules.clearance = fromMm(0.1);
+    board.rules.minTrackWidth = fromMm(0.1);
+    board.rules.trackWidth = fromMm(0.1);
+    board.rules.viaDiameter = fromMm(0.45);
+    board.rules.viaDrill = fromMm(0.2);
+    board.rules.microViaDiameter = fromMm(0.25);
+    board.rules.microViaDrill = fromMm(0.1);
+    return board;
+}
+
+}  // namespace
+
+TEST_CASE("A fine BGA gets micro vias in its balls, a QFN thermal vias in its pad: all inside the rules") {
+    // 0.5 mm balls of 0.3 mm (as NXP's VFBGA184): a via of 0.45 mm cannot stand between four balls.
+    Board board = fourLayers(30, 20);
+    board.footprints.push_back(ballGrid(board, "U1", 10, 10, 6, 0.5, 0.3));
+    route::FanoutResult done = route::fanout(board, 0);
+    REQUIRE(done.kind == "bga");
+    REQUIRE(done.vias == 0);
+    REQUIRE(done.skipped == 16);
+
+    // A micro via in each inner ball, from the top to the first inner layer, no track.
+    route::FanoutOptions micro;
+    micro.viaInPad = true;
+    micro.microVias = true;
+    done = route::fanout(board, 0, micro);
+    REQUIRE(done.vias == 16);
+    REQUIRE(done.tracks == 0);
+    REQUIRE(board.tracks.empty());
+    for (const Via& via : board.vias) {
+        REQUIRE(via.from == 0);
+        REQUIRE(via.to == 1);
+        REQUIRE(viaIsMicro(board, via));
+        REQUIRE(via.diameter == fromMm(0.25));
+        const Footprint& part = board.footprints[0];
+        REQUIRE(std::any_of(part.pads.begin(), part.pads.end(), [&](const Pad& pad) { return padPosition(part, pad) == via.position && pad.net == via.net; }));
+    }
+    REQUIRE(std::any_of(done.notes.begin(), done.notes.end(), [](const std::string& note) { return note.find("fill and cap") != std::string::npos; }));
+    fannedClean(board);
+    // The board house is told: a file of notes beside the drill files.
+    {
+        const auto files = io::fabricationFiles(board, "bga");
+        REQUIRE(files.count("bga-via-notes.txt") == 1);
+        const std::string& notes = files.at("bga-via-notes.txt");
+        CHECK(notes.find("Vias in pads: 16. Fill them and cap them flat (IPC-4761 type VII)") != std::string::npos);
+        CHECK(notes.find("16 x drill 0.100 mm") != std::string::npos);
+        CHECK(notes.find("Micro vias from F.Cu to In1.Cu: 16, laser drilled") != std::string::npos);
+        REQUIRE(files.count("bga-PTH-F_Cu-In1_Cu.drl") == 1);
+    }
+
+    // A via wider than the ball is not put into it; on two layers there are no micro vias.
+    Board wide = fourLayers(30, 20);
+    wide.footprints.push_back(ballGrid(wide, "U1", 10, 10, 6, 0.5, 0.3));
+    route::FanoutOptions through;
+    through.viaInPad = true;
+    done = route::fanout(wide, 0, through);
+    REQUIRE(done.vias == 0);
+    REQUIRE(std::any_of(done.notes.begin(), done.notes.end(), [](const std::string& note) { return note.find("narrower than the via") != std::string::npos; }));
+    Board two = wide;
+    two.copperLayers = 2;
+    setStackup(two, defaultStackup(2, fromMm(1.6)));
+    done = route::fanout(two, 0, micro);
+    REQUIRE(done.vias == 0);
+    REQUIRE(done.notes.front().find("more than two layers") != std::string::npos);
+
+    // The router's own fan-out picks the micro vias here, and dog bones where vias fit (0.8 mm balls).
+    Board both = fourLayers(40, 20);
+    both.footprints.push_back(ballGrid(both, "U1", 10, 10, 6, 0.5, 0.3));
+    both.footprints.push_back(ballGrid(both, "U2", 28, 10, 6, 0.8, 0.4));
+    done = route::fanoutForRouting(both, 0);
+    REQUIRE(done.vias == 16);
+    REQUIRE(done.notes.front().find("micro via in each ball") != std::string::npos);
+    done = route::fanoutForRouting(both, 1);
+    REQUIRE(done.vias == 16);
+    REQUIRE(done.tracks == 16);
+    {
+        // Dog bones are vias beside the balls: nothing to tell beyond the micro vias of U1.
+        Board bones = fourLayers(40, 20);
+        bones.footprints.push_back(ballGrid(bones, "U2", 28, 10, 6, 0.8, 0.4));
+        route::fanoutForRouting(bones, 0);
+        REQUIRE(!bones.vias.empty());
+        REQUIRE(io::fabricationFiles(bones, "b").count("b-via-notes.txt") == 0);
+    }
+    REQUIRE(route::isBallGrid(both, 1));
+    fannedClean(both);
+
+    // Thermal vias: a grid inside the pad under a QFN, through the board, each well inside the pad.
+    Board qfn = fourLayers(30, 20);
+    Footprint part;
+    part.reference = "U3";
+    part.position = {fromMm(15), fromMm(10)};
+    for (int side = 0; side < 4; ++side) {
+        for (int k = 0; k < 6; ++k) {
+            Pad pad;
+            pad.name = std::to_string(side * 6 + k + 1);
+            const double along = (k - 2.5) * 0.5;
+            pad.width = side % 2 == 0 ? fromMm(0.8) : fromMm(0.25);
+            pad.height = side % 2 == 0 ? fromMm(0.25) : fromMm(0.8);
+            pad.offset = side == 0 ? Point{fromMm(2.4), fromMm(along)} : side == 1 ? Point{fromMm(along), fromMm(2.4)}
+                       : side == 2 ? Point{fromMm(-2.4), fromMm(along)} : Point{fromMm(along), fromMm(-2.4)};
+            part.pads.push_back(pad);
+        }
+    }
+    Pad under;
+    under.name = "25";
+    under.width = under.height = fromMm(3.0);
+    under.net = qfn.addNet("GND");
+    part.pads.push_back(under);
+    qfn.footprints.push_back(part);
+    route::FanoutOptions heat;
+    heat.thermalVias = true;
+    heat.thermalPitch = fromMm(1.0);
+    done = route::fanout(qfn, 0, heat);
+    REQUIRE(done.thermalVias == 9);   // 3 x 3 at 1 mm in a pad of 3 mm, vias of 0.45 mm
+    REQUIRE(done.vias == 9);
+    for (const Via& via : qfn.vias) {
+        REQUIRE(via.net == under.net);
+        REQUIRE(viaIsThrough(qfn, via));
+        REQUIRE(std::abs(toMm(via.position.x) - 15) + 0.225 <= 1.5 + 1e-9);
+        REQUIRE(std::abs(toMm(via.position.y) - 10) + 0.225 <= 1.5 + 1e-9);
+    }
+    fannedClean(qfn);
+}
+
+TEST_CASE("The autorouter fans a fine BGA out by itself and routes its balls through the micro vias") {
+    Board board = fourLayers(30, 20);
+    board.footprints.push_back(ballGrid(board, "U1", 8, 10, 4, 0.5, 0.3));
+    // Each ball goes to a test point of its own on the right.
+    std::vector<int> balls;
+    for (const Pad& pad : board.footprints[0].pads) balls.push_back(pad.net);
+    for (std::size_t i = 0; i < balls.size(); ++i) {
+        board.footprints.push_back(test::testPoint("TP" + std::to_string(i + 1), 24, 3 + static_cast<double>(i) * 0.9, 0.5));
+        board.footprints.back().pads[0].net = balls[i];
+    }
+    REQUIRE(findAirwires(board).size() == 16);
+    route::Options options;
+    options.grid = fromMm(0.05);
+    const route::Result result = route::autoroute(board, options);
+    INFO((result.fanoutNotes.empty() ? std::string() : result.fanoutNotes.front()));
+    REQUIRE(result.fanoutVias == 4);   // the 2 x 2 inside the outer ring
+    REQUIRE(result.fanoutNotes.front().find("micro via in each ball") != std::string::npos);
+    for (const route::NetResult& net : result.nets) {
+        if (!net.routed) UNSCOPED_INFO(board.nets[static_cast<std::size_t>(net.net)].name << ": " << net.reason);
+    }
+    REQUIRE(result.failed == 0);
+    REQUIRE(findAirwires(board).empty());
+    fannedClean(board);
+    // The inner balls leave on the first inner layer, where their micro vias come down.
+    for (const Via& via : board.vias) {
+        if (!viaIsMicro(board, via)) continue;
+        REQUIRE(std::any_of(board.tracks.begin(), board.tracks.end(), [&](const Track& track) { return track.net == via.net && track.layer == 1; }));
+    }
+    // Without its own fan-out the router does not lay those vias.
+    Board plain = fourLayers(30, 20);
+    plain.footprints = board.footprints;
+    plain.nets = board.nets;
+    route::Options without = options;
+    without.fanout = false;
+    REQUIRE(route::autoroute(plain, without).fanoutVias == 0);
+}
+
+TEST_CASE("Finished tracks are straightened at 45 degree steps and never longer and keep out of keepouts and cutouts") {
+    const auto make = [] {
+        Board board;
+        board.setRectangularOutline(fromMm(40), fromMm(30));
+        board.copperLayers = 1;
+        board.footprints = {test::chip("R1", 5, 6), test::chip("R2", 33, 23)};
+        test::connect(board, "A", "R1", "2");
+        test::connect(board, "A", "R2", "1");
+        // A keepout and a cutout in the way: the way winds round them.
+        Keepout keepout;
+        keepout.layer = 0;
+        keepout.outline = {{fromMm(12), fromMm(4)}, {fromMm(18), fromMm(4)}, {fromMm(18), fromMm(20)}, {fromMm(12), fromMm(20)}};
+        board.keepouts.push_back(keepout);
+        board.cutouts.push_back({{fromMm(22), fromMm(12)}, {fromMm(28), fromMm(12)}, {fromMm(28), fromMm(28)}, {fromMm(22), fromMm(28)}});
+        return board;
+    };
+    const auto length = [](const Board& board) {
+        double sum = 0;
+        for (const Track& track : board.tracks) sum += std::hypot(static_cast<double>(track.a.x - track.b.x), static_cast<double>(track.a.y - track.b.y));
+        return sum;
+    };
+    Board rough = make(), smooth = make();
+    route::Options plain;
+    plain.smooth = false;
+    REQUIRE(route::autoroute(rough, plain).routed == 1);
+    REQUIRE(route::autoroute(smooth).routed == 1);
+    requireClean(smooth);
+    CHECK(smooth.tracks.size() <= rough.tracks.size());
+    CHECK(length(smooth) <= length(rough) + 1);
+    for (const Track& track : smooth.tracks) {
+        const Coord dx = std::abs(track.b.x - track.a.x), dy = std::abs(track.b.y - track.a.y);
+        // At 0, 45 or 90 degrees, but for the short pieces from a pad to the grid.
+        if (std::hypot(static_cast<double>(dx), static_cast<double>(dy)) > static_cast<double>(fromMm(0.2))) {
+            CHECK((dx == 0 || dy == 0 || dx == dy));
+        }
+    }
+}
+
+TEST_CASE("Stairs and jogs of a track are straightened without coming closer to other copper") {
+    Board board;
+    board.setRectangularOutline(fromMm(40), fromMm(30));
+    board.footprints = {test::chip("R1", 5, 10), test::chip("R2", 35, 20)};
+    test::connect(board, "A", "R1", "2");
+    test::connect(board, "A", "R2", "1");
+    const int a = board.findNet("A");
+    const Point start = padPosition(board.footprints[0], board.footprints[0].pads[1]);
+    const Point end = padPosition(board.footprints[1], board.footprints[1].pads[0]);
+    // A stair of little steps from one pad to the other, as a grid leaves it.
+    std::vector<Point> points{start};
+    Point at = start;
+    while (at.x < end.x - fromMm(1) || at.y < end.y) {
+        if (at.x < end.x - fromMm(1)) at.x += fromMm(1);
+        points.push_back(at);
+        if (at.y < end.y) {
+            at.y = std::min(end.y, at.y + fromMm(0.5));
+            points.push_back(at);
+        }
+    }
+    points.push_back(end);
+    std::vector<std::size_t> made;
+    for (std::size_t k = 1; k < points.size(); ++k) {
+        if (points[k] == points[k - 1]) continue;
+        made.push_back(board.tracks.size());
+        board.tracks.push_back({a, 0, points[k - 1], points[k], fromMm(0.25)});
+    }
+    // A track of another net drawn by hand, close to where a straight track would go.
+    const int b = board.addNet("B");
+    board.tracks.push_back({b, 0, {fromMm(18), fromMm(13)}, {fromMm(22), fromMm(17)}, fromMm(0.25)});
+    const auto length = [&](const Board& on) {
+        double sum = 0;
+        for (const Track& track : on.tracks) {
+            if (track.net == a) sum += std::hypot(static_cast<double>(track.a.x - track.b.x), static_cast<double>(track.a.y - track.b.y));
+        }
+        return sum;
+    };
+    const std::size_t before = board.tracks.size();
+    const double longBefore = length(board);
+    const int fewer = route::straighten(board, made);
+    CHECK(fewer > 10);
+    CHECK(board.tracks.size() + static_cast<std::size_t>(fewer) == before);
+    CHECK(length(board) <= longBefore + 1);
+    CHECK(firstProblem(board).empty());
+    CHECK(findAirwires(board).empty());
+    for (const Track& track : board.tracks) {
+        const Coord dx = std::abs(track.b.x - track.a.x), dy = std::abs(track.b.y - track.a.y);
+        CHECK((dx == 0 || dy == 0 || dx == dy));
+    }
+    // The track by hand is where it was.
+    CHECK(std::count_if(board.tracks.begin(), board.tracks.end(), [&](const Track& track) { return track.net == b; }) == 1);
+}
+
+TEST_CASE("The conductors of one net are the same whether found for that net or for the whole board") {
+    const Board board = io::loadBoard(std::string(CTRLBOARD_TEST_DATA) + "/../../examples/ctrl32-eval/ctrl32-eval-s3.ctrlboard");
+    const Connectivity all = findConnectivity(board);
+    for (int net = 1; net < static_cast<int>(board.nets.size()); net += 7) {
+        const Connectivity one = findConnectivity(board, net);
+        REQUIRE(one.items.size() == all.items.size());
+        for (std::size_t i = 0; i < all.items.size(); ++i) {
+            if (all.items[i].net == net) CHECK(one.group[i] == all.group[i]);
+        }
+    }
 }

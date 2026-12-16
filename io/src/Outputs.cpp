@@ -1,4 +1,6 @@
 #include "ctrlboard/io/Outputs.h"
+
+#include <nlohmann/json.hpp>
 #include "ctrlboard/io/Simulation.h"
 
 #include "ctrlboard/core/SchEdit.h"
@@ -1036,10 +1038,19 @@ bool isBareHole(const Footprint& footprint) {
 }
 }  // namespace
 
-std::string bomCsv(const Board& board) {
-    // Parts are equal when everything a buyer cares about is equal.
-    using Key = std::tuple<bool, std::string, std::string, std::string, std::string, std::string, std::string>;
-    std::map<Key, std::vector<std::string>> groups;
+namespace {
+
+// Parts are equal when everything a buyer cares about is equal.
+using BomKey = std::tuple<bool, std::string, std::string, std::string, std::string, std::string, std::string>;
+struct BomRow {
+    BomKey key;   // not placed, value, footprint, manufacturer, mpn, supplier, supplier_pn
+    std::vector<std::string> references;
+};
+
+// The lines of the bill of materials: groups of equal parts, those placed first, each in the order of its first
+// reference.
+std::vector<BomRow> bomRows(const Board& board) {
+    std::map<BomKey, std::vector<std::string>> groups;
     for (const Footprint& footprint : board.footprints) {
         if (isFiducial(footprint)) continue;  // a mark, nothing to buy
         if (isBareHole(footprint)) continue;  // a hole for a pin or a screw, nothing to buy either
@@ -1047,27 +1058,29 @@ std::string bomCsv(const Board& board) {
                 field(footprint, "mpn"), field(footprint, "supplier"), field(footprint, "supplier_pn")}]
             .push_back(footprint.reference);
     }
-    struct Row {
-        Key key;
-        std::vector<std::string> references;
-    };
-    std::vector<Row> rows;
+    std::vector<BomRow> rows;
     for (auto& [key, references] : groups) {
         std::sort(references.begin(), references.end(),
                   [](const std::string& a, const std::string& b) { return splitReference(a) < splitReference(b); });
         rows.push_back({key, references});
     }
-    std::sort(rows.begin(), rows.end(), [](const Row& a, const Row& b) {
+    std::sort(rows.begin(), rows.end(), [](const BomRow& a, const BomRow& b) {
         if (std::get<0>(a.key) != std::get<0>(b.key)) {
             return !std::get<0>(a.key);
         }
         return splitReference(a.references.front()) < splitReference(b.references.front());
     });
+    return rows;
+}
 
+}  // namespace
+
+std::string bomCsv(const Board& board) {
+    const std::vector<BomRow> rows = bomRows(board);
     std::ostringstream out;
     out << "Item,Quantity,References,Value,Footprint,Manufacturer,MPN,Supplier,Supplier PN,Description,Datasheet,DNP\n";
     int item = 0;
-    for (const Row& row : rows) {
+    for (const BomRow& row : rows) {
         std::string references;
         for (const std::string& reference : row.references) {
             references += (references.empty() ? "" : " ") + reference;
@@ -1079,6 +1092,441 @@ std::string bomCsv(const Board& board) {
             << csv(std::get<5>(row.key)) << ',' << csv(std::get<6>(row.key)) << ',' << csv(field(first, "description")) << ','
             << csv(field(first, "datasheet")) << ',' << (std::get<0>(row.key) ? "DNP" : "") << '\n';
     }
+    return out.str();
+}
+
+namespace {
+
+std::string lowered(std::string text) {
+    // Part numbers are compared without case and the spaces around them.
+    const auto first = text.find_first_not_of(" \t"), last = text.find_last_not_of(" \t");
+    text = first == std::string::npos ? std::string() : text.substr(first, last - first + 1);
+    for (char& c : text) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    return text;
+}
+
+}  // namespace
+
+BomCost costBom(const Board& board, const std::vector<Offer>& offers, const CostOptions& options) {
+    BomCost cost;
+    cost.boards = std::max(1, options.boards);
+    cost.currency = options.currency;
+    // What a unit of a currency is in the currency of the costing; 0 when it cannot be told.
+    const auto rate = [&](const std::string& currency) {
+        if (currency == options.currency) return 1.0;
+        const auto found = options.rates.find(currency);
+        return found == options.rates.end() ? 0.0 : found->second;
+    };
+    for (const BomRow& row : bomRows(board)) {
+        if (std::get<0>(row.key)) continue;   // not placed: not bought
+        CostLine line;
+        line.references = row.references;
+        line.value = std::get<1>(row.key);
+        line.footprint = std::get<2>(row.key);
+        line.manufacturer = std::get<3>(row.key);
+        line.mpn = std::get<4>(row.key);
+        line.supplierPn = std::get<6>(row.key);
+        line.perBoard = static_cast<int>(row.references.size());
+        const int parts = line.perBoard * cost.boards;
+        const int spare = std::max(options.spareMinimum, static_cast<int>(std::ceil(parts * options.sparePercent / 100.0 - 1e-9)));
+        line.needed = parts + std::max(0, spare);
+        const std::string mpn = lowered(line.mpn), sku = lowered(line.supplierPn);
+        if (mpn.empty() && sku.empty()) {
+            line.note = "no part number (field mpn or supplier_pn)";
+        } else {
+            bool any = false, foreign = false;
+            for (const Offer& offer : offers) {
+                const bool match = (!mpn.empty() && lowered(offer.mpn) == mpn) || (!sku.empty() && lowered(offer.sku) == sku);
+                if (!match) continue;
+                any = true;
+                const double inCurrency = rate(offer.currency);
+                if (inCurrency <= 0) {
+                    foreign = true;
+                    continue;
+                }
+                const std::optional<Purchase> purchase = cheapestPurchase(offer, line.needed);
+                if (!purchase) continue;
+                const double total = purchase->total * inCurrency;
+                // In stock before short of it, then the cheaper.
+                const bool better = !line.purchase || (line.purchase->shortOfStock && !purchase->shortOfStock) ||
+                                    (line.purchase->shortOfStock == purchase->shortOfStock && total < line.total - 1e-9);
+                if (better) {
+                    line.offer = offer;
+                    line.purchase = purchase;
+                    line.total = total;
+                }
+            }
+            if (!line.purchase) {
+                line.note = !any ? "no offer for this part" : foreign ? "the offers are in a currency without a rate" : "the offers have no prices";
+            }
+        }
+        if (line.purchase) {
+            ++cost.priced;
+            cost.total += line.total;
+            if (line.purchase->shortOfStock) ++cost.shortOfStock;
+        } else {
+            ++cost.unpriced;
+        }
+        cost.lines.push_back(std::move(line));
+    }
+    cost.perBoard = cost.total / cost.boards;
+    return cost;
+}
+
+double readPrice(const std::string& text) {
+    std::string kept;
+    for (const char c : text) {
+        if (std::isdigit(static_cast<unsigned char>(c)) || c == '.' || c == ',') kept += c;
+    }
+    if (kept.empty() || std::none_of(kept.begin(), kept.end(), [](char c) { return std::isdigit(static_cast<unsigned char>(c)); })) return -1;
+    const auto dots = std::count(kept.begin(), kept.end(), '.'), commas = std::count(kept.begin(), kept.end(), ',');
+    char decimal = 0;
+    if (dots > 0 && commas > 0) {
+        decimal = kept.find_last_of('.') > kept.find_last_of(',') ? '.' : ',';
+    } else if (dots == 1) {
+        decimal = '.';
+    } else if (commas == 1) {
+        decimal = ',';
+    }
+    std::string number;
+    for (const char c : kept) {
+        if (std::isdigit(static_cast<unsigned char>(c))) {
+            number += c;
+        } else if (c == decimal) {
+            number += '.';
+        }
+    }
+    try {
+        return std::stod(number);
+    } catch (const std::exception&) {
+        return -1;
+    }
+}
+
+namespace {
+
+// The cells of a CSV line, quotes taken off ("" in quotes is one "). Separated by commas, or by semicolons as
+// a spreadsheet writes them where the comma is the decimal point.
+std::vector<std::string> csvCells(const std::string& line, char separator) {
+    std::vector<std::string> cells(1);
+    bool quoted = false;
+    for (std::size_t i = 0; i < line.size(); ++i) {
+        const char c = line[i];
+        if (quoted) {
+            if (c == '"' && i + 1 < line.size() && line[i + 1] == '"') {
+                cells.back() += '"';
+                ++i;
+            } else if (c == '"') {
+                quoted = false;
+            } else {
+                cells.back() += c;
+            }
+        } else if (c == '"') {
+            quoted = true;
+        } else if (c == separator) {
+            cells.emplace_back();
+        } else if (c != '\r') {
+            cells.back() += c;
+        }
+    }
+    return cells;
+}
+
+std::string trimmed(const std::string& text) {
+    const auto first = text.find_first_not_of(" \t"), last = text.find_last_not_of(" \t");
+    return first == std::string::npos ? std::string() : text.substr(first, last - first + 1);
+}
+
+int wholeOr(const std::string& text, int otherwise) {
+    std::string digits;
+    for (const char c : text) {
+        if (std::isdigit(static_cast<unsigned char>(c))) digits += c;
+    }
+    if (digits.empty()) return otherwise;
+    try {
+        return std::stoi(digits);
+    } catch (const std::exception&) {
+        return otherwise;
+    }
+}
+
+}  // namespace
+
+std::string offersCsv(const std::vector<Offer>& offers) {
+    std::size_t most = 0;
+    for (const Offer& offer : offers) most = std::max(most, offer.breaks.size());
+    std::ostringstream out;
+    out << "Supplier,SKU,MPN,Currency,Stock,Minimum,Multiple,URL,Fetched";
+    for (std::size_t i = 1; i <= std::max<std::size_t>(most, 3); ++i) out << ",Qty " << i << ",Price " << i;
+    out << '\n';
+    for (const Offer& offer : offers) {
+        out << csv(offer.supplier) << ',' << csv(offer.sku) << ',' << csv(offer.mpn) << ',' << csv(offer.currency) << ','
+            << (offer.stock >= 0 ? std::to_string(offer.stock) : std::string()) << ',' << offer.minimum << ',' << offer.multiple << ','
+            << csv(offer.url) << ',' << csv(offer.fetched);
+        for (const PriceBreak& price : offer.breaks) {
+            char buffer[32];
+            std::snprintf(buffer, sizeof buffer, "%.6g", price.unitPrice);
+            out << ',' << price.quantity << ',' << buffer;
+        }
+        out << '\n';
+    }
+    return out.str();
+}
+
+std::vector<Offer> offersFromCsv(const std::string& text, std::vector<int>* skipped) {
+    std::vector<Offer> offers;
+    std::istringstream lines(text);
+    std::string line;
+    int number = 0;
+    std::map<std::string, std::size_t> column;   // by the header's name, without case
+    std::size_t firstBreak = 9;
+    char separator = ',';
+    while (std::getline(lines, line)) {
+        ++number;
+        if (number == 1 && line.size() >= 3 && static_cast<unsigned char>(line[0]) == 0xEF) line = line.substr(3);   // a byte-order mark
+        if (number == 1 && std::count(line.begin(), line.end(), ';') > std::count(line.begin(), line.end(), ',')) separator = ';';
+        const std::vector<std::string> cells = csvCells(line, separator);
+        if (number == 1) {
+            bool breaksFound = false;
+            for (std::size_t i = 0; i < cells.size(); ++i) {
+                std::string name = trimmed(cells[i]);
+                for (char& c : name) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+                column[name] = i;
+                if (name.rfind("qty", 0) == 0 && !breaksFound) {
+                    firstBreak = i;   // the breaks begin at the first "Qty" column
+                    breaksFound = true;
+                }
+            }
+            if (!column.count("mpn") && !column.count("sku")) {
+                // No header: the columns in the order offersCsv writes them.
+                column = {{"supplier", 0}, {"sku", 1}, {"mpn", 2}, {"currency", 3}, {"stock", 4}, {"minimum", 5}, {"multiple", 6}, {"url", 7}, {"fetched", 8}};
+                firstBreak = 9;
+            } else {
+                continue;
+            }
+        }
+        if (trimmed(line).empty()) continue;
+        const auto cell = [&](const std::string& name) {
+            const auto found = column.find(name);
+            return found == column.end() || found->second >= cells.size() ? std::string() : trimmed(cells[found->second]);
+        };
+        Offer offer;
+        offer.supplier = cell("supplier");
+        offer.sku = cell("sku");
+        offer.mpn = cell("mpn");
+        offer.currency = cell("currency").empty() ? "EUR" : cell("currency");
+        offer.stock = cell("stock").empty() ? -1 : wholeOr(cell("stock"), -1);
+        offer.minimum = std::max(1, wholeOr(cell("minimum"), 1));
+        offer.multiple = std::max(1, wholeOr(cell("multiple"), 1));
+        offer.url = cell("url");
+        offer.fetched = cell("fetched");
+        for (std::size_t i = firstBreak; i + 1 < cells.size(); i += 2) {
+            const std::string quantity = trimmed(cells[i]), price = trimmed(cells[i + 1]);
+            if (quantity.empty() || price.empty()) continue;
+            const int pieces = wholeOr(quantity, 0);
+            const double each = readPrice(price);
+            if (pieces > 0 && each >= 0) offer.breaks.push_back({pieces, each});
+        }
+        std::sort(offer.breaks.begin(), offer.breaks.end(), [](const PriceBreak& a, const PriceBreak& b) { return a.quantity < b.quantity; });
+        if ((offer.mpn.empty() && offer.sku.empty()) || offer.breaks.empty()) {
+            if (skipped) skipped->push_back(number);
+            continue;
+        }
+        offers.push_back(offer);
+    }
+    return offers;
+}
+
+std::vector<Offer> offersFromMouser(const std::string& text, const std::string& fetched) {
+    std::vector<Offer> offers;
+    const nlohmann::json answer = nlohmann::json::parse(text, nullptr, false);
+    if (answer.is_discarded() || !answer.is_object()) return offers;
+    const nlohmann::json results = answer.value("SearchResults", nlohmann::json::object());
+    if (!results.is_object()) return offers;
+    // Numbers come as text ("1", "125000") or as numbers.
+    const auto whole = [](const nlohmann::json& value, int otherwise) {
+        if (value.is_number_integer()) return value.get<int>();
+        if (value.is_string()) return wholeOr(value.get<std::string>(), otherwise);
+        return otherwise;
+    };
+    for (const nlohmann::json& part : results.value("Parts", nlohmann::json::array())) {
+        if (!part.is_object()) continue;
+        Offer offer;
+        offer.supplier = "Mouser";
+        offer.mpn = part.value("ManufacturerPartNumber", "");
+        offer.sku = part.value("MouserPartNumber", "");
+        offer.url = part.value("ProductDetailUrl", "");
+        offer.fetched = fetched;
+        offer.minimum = std::max(1, whole(part.value("Min", nlohmann::json()), 1));
+        offer.multiple = std::max(1, whole(part.value("Mult", nlohmann::json()), 1));
+        const nlohmann::json inStock = part.value("AvailabilityInStock", nlohmann::json());
+        offer.stock = inStock.is_null() ? -1 : whole(inStock, -1);
+        if (offer.stock < 0 && part.value("Availability", "").find("In Stock") != std::string::npos) offer.stock = wholeOr(part.value("Availability", ""), -1);
+        for (const nlohmann::json& price : part.value("PriceBreaks", nlohmann::json::array())) {
+            const int quantity = whole(price.value("Quantity", nlohmann::json()), 0);
+            const nlohmann::json written = price.value("Price", nlohmann::json());
+            const double each = written.is_number() ? written.get<double>() : written.is_string() ? readPrice(written.get<std::string>()) : -1;
+            if (quantity > 0 && each >= 0) offer.breaks.push_back({quantity, each});
+            if (price.contains("Currency") && price["Currency"].is_string()) offer.currency = price["Currency"].get<std::string>();
+        }
+        std::sort(offer.breaks.begin(), offer.breaks.end(), [](const PriceBreak& a, const PriceBreak& b) { return a.quantity < b.quantity; });
+        if ((!offer.mpn.empty() || !offer.sku.empty()) && !offer.breaks.empty()) offers.push_back(offer);
+    }
+    return offers;
+}
+
+namespace {
+// A number written as a number or as text.
+double numberIn(const nlohmann::json& value, double otherwise) {
+    if (value.is_number()) return value.get<double>();
+    if (value.is_string()) {
+        const double read = readPrice(value.get<std::string>());
+        return read >= 0 ? read : otherwise;
+    }
+    return otherwise;
+}
+const nlohmann::json& member(const nlohmann::json& object, const char* name) {
+    static const nlohmann::json none;
+    if (!object.is_object()) return none;
+    const auto found = object.find(name);
+    return found == object.end() ? none : *found;
+}
+std::string textIn(const nlohmann::json& object, const char* name) {
+    const nlohmann::json& value = member(object, name);
+    return value.is_string() ? value.get<std::string>() : value.is_number() ? value.dump() : std::string();
+}
+void sortBreaks(Offer& offer) {
+    std::sort(offer.breaks.begin(), offer.breaks.end(), [](const PriceBreak& a, const PriceBreak& b) { return a.quantity < b.quantity; });
+    offer.breaks.erase(std::unique(offer.breaks.begin(), offer.breaks.end(), [](const PriceBreak& a, const PriceBreak& b) { return a.quantity == b.quantity; }), offer.breaks.end());
+}
+}  // namespace
+
+std::vector<Offer> offersFromFarnell(const std::string& text, const std::string& fetched, const std::string& currency) {
+    std::vector<Offer> offers;
+    const nlohmann::json answer = nlohmann::json::parse(text, nullptr, false);
+    if (answer.is_discarded() || !answer.is_object()) return offers;
+    // The search by maker's number answers in manufacturerPartNumberSearchReturn, by element14 number in
+    // premierFarnellPartNumberReturn, by keyword in keywordSearchReturn: the products are the same.
+    for (const char* group : {"manufacturerPartNumberSearchReturn", "premierFarnellPartNumberReturn", "keywordSearchReturn"}) {
+        for (const nlohmann::json& product : member(member(answer, group), "products")) {
+            if (!product.is_object()) continue;
+            Offer offer;
+            offer.supplier = "Farnell";
+            offer.mpn = textIn(product, "translatedManufacturerPartNumber");
+            offer.sku = textIn(product, "sku");
+            offer.url = textIn(product, "productURL");
+            offer.currency = currency.empty() ? "EUR" : currency;
+            offer.fetched = fetched;
+            offer.minimum = std::max(1, static_cast<int>(numberIn(member(product, "translatedMinimumOrderQuality"), 1)));
+            offer.multiple = std::max(1, static_cast<int>(numberIn(member(product, "orderMultiples"), 1)));
+            const nlohmann::json& stock = member(product, "stock");
+            offer.stock = stock.is_object() ? static_cast<int>(numberIn(member(stock, "level"), -1)) : -1;
+            for (const nlohmann::json& price : member(product, "prices")) {
+                const int from = static_cast<int>(numberIn(member(price, "from"), 0));
+                const double cost = numberIn(member(price, "cost"), -1);
+                if (from > 0 && cost >= 0) offer.breaks.push_back({from, cost});
+            }
+            sortBreaks(offer);
+            if ((!offer.mpn.empty() || !offer.sku.empty()) && !offer.breaks.empty()) offers.push_back(offer);
+        }
+    }
+    return offers;
+}
+
+std::vector<Offer> offersFromTme(const std::string& text, const std::string& fetched) {
+    std::vector<Offer> offers;
+    const nlohmann::json answer = nlohmann::json::parse(text, nullptr, false);
+    if (answer.is_discarded() || !answer.is_object()) return offers;
+    for (const nlohmann::json& element : member(member(answer, "data"), "elements")) {
+        if (!element.is_object()) continue;
+        Offer offer;
+        offer.supplier = "TME";
+        offer.sku = textIn(element, "symbol");
+        offer.fetched = fetched;
+        offer.url = offer.sku.empty() ? std::string() : "https://www.tme.eu/details/" + offer.sku;
+        offer.stock = member(element, "stock_quantity").is_null() ? -1 : static_cast<int>(numberIn(member(element, "stock_quantity"), -1));
+        const nlohmann::json& prices = member(element, "prices");
+        if (!textIn(prices, "currency").empty()) offer.currency = textIn(prices, "currency");
+        for (const nlohmann::json& price : member(prices, "elements")) {
+            const int amount = static_cast<int>(numberIn(member(price, "amount"), 0));
+            const double each = numberIn(member(price, "price"), -1);
+            if (amount > 0 && each >= 0) offer.breaks.push_back({amount, each});
+        }
+        sortBreaks(offer);
+        // TME sells from the first step of its prices.
+        if (!offer.breaks.empty()) offer.minimum = std::max(1, offer.breaks.front().quantity);
+        if (!offer.sku.empty() && !offer.breaks.empty()) offers.push_back(offer);
+    }
+    return offers;
+}
+
+std::vector<Offer> offersFromDigikey(const std::string& text, const std::string& fetched, const std::string& currency) {
+    std::vector<Offer> offers;
+    const nlohmann::json answer = nlohmann::json::parse(text, nullptr, false);
+    if (answer.is_discarded() || !answer.is_object()) return offers;
+    std::string used = textIn(member(answer, "SearchLocaleUsed"), "Currency");
+    if (used.empty()) used = currency.empty() ? "USD" : currency;
+    // ProductDetails answers with one Product, KeywordSearch with a list of them.
+    std::vector<nlohmann::json> products;
+    if (member(answer, "Product").is_object()) products.push_back(member(answer, "Product"));
+    for (const nlohmann::json& product : member(answer, "Products")) products.push_back(product);
+    for (const nlohmann::json& product : products) {
+        const std::string mpn = textIn(product, "ManufacturerProductNumber");
+        const std::string url = textIn(product, "ProductUrl");
+        for (const nlohmann::json& variation : member(product, "ProductVariations")) {
+            Offer offer;
+            offer.supplier = "DigiKey";
+            offer.mpn = mpn;
+            offer.sku = textIn(variation, "DigiKeyProductNumber");
+            offer.url = url;
+            offer.currency = used;
+            offer.fetched = fetched;
+            offer.minimum = std::max(1, static_cast<int>(numberIn(member(variation, "MinimumOrderQuantity"), 1)));
+            const nlohmann::json& stock = member(variation, "QuantityAvailableforPackageType");
+            offer.stock = stock.is_null() ? -1 : static_cast<int>(numberIn(stock, -1));
+            // A reel is sold in whole reels: its smallest step is its step.
+            const std::string package = textIn(member(variation, "PackageType"), "Name");
+            for (const nlohmann::json& price : member(variation, "StandardPricing")) {
+                const int quantity = static_cast<int>(numberIn(member(price, "BreakQuantity"), 0));
+                const double each = numberIn(member(price, "UnitPrice"), -1);
+                if (quantity > 0 && each >= 0) offer.breaks.push_back({quantity, each});
+            }
+            sortBreaks(offer);
+            if (package.find("Tape & Reel") != std::string::npos && !offer.breaks.empty()) offer.multiple = offer.breaks.front().quantity;
+            if ((!offer.mpn.empty() || !offer.sku.empty()) && !offer.breaks.empty()) offers.push_back(offer);
+        }
+    }
+    return offers;
+}
+
+std::string bomCostCsv(const BomCost& cost) {
+    const auto money = [](double value) {
+        char buffer[32];
+        std::snprintf(buffer, sizeof buffer, "%.4f", value);
+        return std::string(buffer);
+    };
+    std::ostringstream out;
+    out << "Item,References,Value,Footprint,Manufacturer,MPN,Per board,Needed,Supplier,Supplier PN,Bought,Price from,Unit price,Line total,Currency,Stock,Note\n";
+    int item = 0;
+    for (const CostLine& line : cost.lines) {
+        std::string references;
+        for (const std::string& reference : line.references) references += (references.empty() ? "" : " ") + reference;
+        out << ++item << ',' << csv(references) << ',' << csv(line.value) << ',' << csv(line.footprint) << ',' << csv(line.manufacturer) << ','
+            << csv(line.mpn) << ',' << line.perBoard << ',' << line.needed << ',';
+        if (line.purchase && line.offer) {
+            std::string note;
+            if (line.purchase->moreForLess) note = "more pieces bought: they cost less in all";
+            if (line.purchase->shortOfStock) note += std::string(note.empty() ? "" : "; ") + "short of stock";
+            out << csv(line.offer->supplier) << ',' << csv(line.offer->sku) << ',' << line.purchase->quantity << ',' << line.purchase->priceFrom << ','
+                << money(line.purchase->unitPrice) << ',' << money(line.total) << ',' << csv(cost.currency) << ','
+                << (line.offer->stock >= 0 ? std::to_string(line.offer->stock) : std::string()) << ',' << csv(note) << '\n';
+        } else {
+            out << ",,,,,,,," << csv(line.note) << '\n';
+        }
+    }
+    out << ",Total for " << cost.boards << (cost.boards == 1 ? " board" : " boards") << ",,,,,,,,,,,," << money(cost.total) << ',' << csv(cost.currency) << ",,"
+        << (cost.unpriced > 0 ? csv(std::to_string(cost.unpriced) + " lines without a price") : std::string()) << '\n';
+    out << ",One board,,,,,,,,,,,," << money(cost.perBoard) << ',' << csv(cost.currency) << ",,\n";
     return out.str();
 }
 
