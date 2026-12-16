@@ -1408,8 +1408,9 @@ struct Server::Impl {
                               "too. Give each dimension as [least, most] in mm, or as one number when it has no tolerance. "
                               "Returns the name, Z (outer edge to outer edge of opposite pads), G (inner edge to inner edge), "
                               "X (pad width), the pad size and span, and notes about anything to check.",
-            {{"family", {{"type", "string"}, {"enum", {"resistor", "capacitor", "inductor", "diode", "tantalum", "soic", "sop", "qfp", "soj", "plcc", "son", "qfn", "sot", "bga"}},
+            {{"family", {{"type", "string"}, {"enum", {"resistor", "capacitor", "inductor", "diode", "tantalum", "melf_resistor", "melf_diode", "soic", "sop", "qfp", "soj", "plcc", "son", "qfn", "sot", "bga"}},
                          {"description", "resistor, capacitor, inductor, diode = chips with end terminations (0402 and up); tantalum = molded body with leads bent under; "
+                                         "melf_resistor, melf_diode = cylindrical end caps (MELF, MiniMELF: span = body length, lead_width = diameter, lead_length = end cap); "
                                          "soic (1.27 mm pitch), sop (TSSOP, MSOP, SSOP), qfp = gull-wing; soj, plcc = J-lead; son (DFN), qfn = no leads; "
                                          "sot = gull-wing rows of unlike sides (SOT-23: pins 4, second_row 1, skip [2]; SOT-23-5: pins 6, skip [5]; SOT-223: pins 4, second_row 1, second_lead_width the tab); "
                                          "bga = ball grid from the ball diameter"}}},
@@ -1435,6 +1436,7 @@ struct Server::Impl {
              {"ball", num("bga: nominal ball diameter, mm")},
              {"collapsing", boolean("bga: collapsing balls (the usual ones; default true). false = lands larger than the ball, for vias in the lands")},
              {"name", str("Name of the footprint. Default: the IPC-7351 name")},
+             {"rounded", boolean("Pads with rounded corners as IPC-7351C asks (radius a quarter of the shorter side, 0.25 mm at most). Default false")},
              {"fabrication_tolerance", num("F, mm. Default 0.1")},
              {"placement_tolerance", num("P, mm. Default 0.05")}},
             {"family"}, true, [this](const json& args) {
@@ -1456,18 +1458,20 @@ struct Server::Impl {
                 };
                 static const std::map<std::string, ipc::Family> families = {
                     {"resistor", ipc::Family::Resistor}, {"capacitor", ipc::Family::Capacitor}, {"inductor", ipc::Family::Inductor},
-                    {"diode", ipc::Family::Diode}, {"tantalum", ipc::Family::TantalumCapacitor}, {"soic", ipc::Family::Soic},
+                    {"diode", ipc::Family::Diode}, {"tantalum", ipc::Family::TantalumCapacitor}, {"melf_resistor", ipc::Family::MelfResistor},
+                    {"melf_diode", ipc::Family::MelfDiode}, {"soic", ipc::Family::Soic},
                     {"sop", ipc::Family::Sop}, {"qfp", ipc::Family::Qfp}, {"soj", ipc::Family::Soj}, {"plcc", ipc::Family::Plcc},
                     {"son", ipc::Family::Son}, {"qfn", ipc::Family::Qfn}, {"sot", ipc::Family::Sot}, {"bga", ipc::Family::Bga}};
                 const auto family = families.find(text(args, "family"));
-                if (family == families.end()) throw ParamError("'family' must be one of resistor, capacitor, inductor, diode, tantalum, soic, sop, qfp, soj, plcc, son, qfn, sot, bga");
+                if (family == families.end()) throw ParamError("'family' must be one of resistor, capacitor, inductor, diode, tantalum, melf_resistor, melf_diode, soic, sop, qfp, soj, plcc, son, qfn, sot, bga");
                 ipc::Package package;
                 package.family = family->second;
                 const std::string density = args.value("density", std::string("nominal"));
                 if (density != "most" && density != "nominal" && density != "least") throw ParamError("'density' must be most, nominal or least");
                 package.density = density == "most" ? ipc::Density::Most : density == "least" ? ipc::Density::Least : ipc::Density::Nominal;
-                const bool chip = ipc::leadOf(package.family) == ipc::Lead::Chip || package.family == ipc::Family::TantalumCapacitor;
+                const bool chip = ipc::leadOf(package.family) == ipc::Lead::Chip || package.family == ipc::Family::TantalumCapacitor || ipc::leadOf(package.family) == ipc::Lead::Melf;
                 package.pins = static_cast<int>(number(args, "pins", chip ? 2 : 0));
+                package.rounded = args.value("rounded", false);
                 package.pinsAcross = static_cast<int>(number(args, "pins_across", 0));
                 package.pitch = number(args, "pitch", 0);
                 package.span = dim("span");

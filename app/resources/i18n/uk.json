@@ -1388,5 +1388,8 @@
  "Previous Copper Layer": "Попередній шар міді",
  "Front Copper": "Мідь зверху",
  "Back Copper": "Мідь знизу",
- "Dimensions other than linear ones (angles, radii, leaders, datums) were left out.": "Розміри, крім лінійних (кути, радіуси, виноски, бази), пропущено."
+ "Dimensions other than linear ones (angles, radii, leaders, datums) were left out.": "Розміри, крім лінійних (кути, радіуси, виноски, бази), пропущено.",
+ "MELF resistor (cylindrical end caps)": "Резистор MELF (циліндричні ковпачки)",
+ "MELF diode (cylindrical end caps)": "Діод MELF (циліндричні ковпачки)",
+ "Rounded corners (IPC-7351C: a quarter of the shorter side, 0.25 mm at most)": "Заокруглені кути (IPC-7351C: чверть коротшої сторони, не більше 0,25 мм)"
 }

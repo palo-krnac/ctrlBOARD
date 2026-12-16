@@ -1621,14 +1621,16 @@ void LibraryEditor::askIpc() {
     auto* family = new QComboBox(&dialog);
     family->setObjectName(QStringLiteral("family"));
     family->addItems({tr("Chip resistor"), tr("Chip capacitor"), tr("Chip inductor"), tr("Chip diode"), tr("Tantalum capacitor (molded)"),
+                      tr("MELF resistor (cylindrical end caps)"), tr("MELF diode (cylindrical end caps)"),
                       tr("SOIC (gull-wing, 1.27 mm)"), tr("SOP, SSOP, TSSOP, MSOP (gull-wing)"), tr("QFP (gull-wing, four sides)"),
                       tr("SOJ (J-lead)"), tr("PLCC (J-lead, four sides)"), tr("SON, DFN (no leads)"), tr("QFN (no leads, four sides)"),
                       tr("SOT-23, SOT-223 (gull-wing, unlike sides)"), tr("BGA (ball grid)")});
     static const ipc::Family families[] = {ipc::Family::Resistor, ipc::Family::Capacitor, ipc::Family::Inductor, ipc::Family::Diode,
-                                           ipc::Family::TantalumCapacitor, ipc::Family::Soic, ipc::Family::Sop, ipc::Family::Qfp,
+                                           ipc::Family::TantalumCapacitor, ipc::Family::MelfResistor, ipc::Family::MelfDiode,
+                                           ipc::Family::Soic, ipc::Family::Sop, ipc::Family::Qfp,
                                            ipc::Family::Soj, ipc::Family::Plcc, ipc::Family::Son, ipc::Family::Qfn,
                                            ipc::Family::Sot, ipc::Family::Bga};
-    family->setCurrentIndex(5);
+    family->setCurrentIndex(7);   // SOIC
     auto* density = new QComboBox(&dialog);
     density->setObjectName(QStringLiteral("density"));
     density->addItems({tr("A: most material (hand or wave soldering)"), tr("B: nominal"), tr("C: least material (dense boards)")});
@@ -1695,6 +1697,8 @@ void LibraryEditor::askIpc() {
     auto* thermalX = length("thermalX", 0);
     auto* thermalY = length("thermalY", 0);
     for (QDoubleSpinBox* box : {bodyX, bodyY, height, thermalX, thermalY}) box->setSpecialValueText(tr("none"));
+    auto* rounded = new QCheckBox(tr("Rounded corners (IPC-7351C: a quarter of the shorter side, 0.25 mm at most)"), &dialog);
+    rounded->setObjectName(QStringLiteral("rounded"));
     auto* useName = new QCheckBox(tr("Name the footprint as IPC-7351 does"), &dialog);
     useName->setObjectName(QStringLiteral("useName"));
     useName->setChecked(m_footprint.pads.empty());
@@ -1723,6 +1727,7 @@ void LibraryEditor::askIpc() {
     form->addRow(tr("Height (most)"), height);
     form->addRow(tr("Pad under the body, X"), thermalX);
     form->addRow(tr("Pad under the body, Y"), thermalY);
+    form->addRow(rounded);
     form->addRow(useName);
     form->addRow(result);
     form->addRow(new QLabel(tr("Take the least and the most value of each dimension from the drawing in the datasheet.\n"
@@ -1747,8 +1752,9 @@ void LibraryEditor::askIpc() {
         package = {};
         package.family = families[family->currentIndex()];
         package.density = static_cast<ipc::Density>(density->currentIndex());
-        const bool chip = ipc::leadOf(package.family) == ipc::Lead::Chip || package.family == ipc::Family::TantalumCapacitor;
+        const bool chip = ipc::leadOf(package.family) == ipc::Lead::Chip || package.family == ipc::Family::TantalumCapacitor || ipc::leadOf(package.family) == ipc::Lead::Melf;
         package.pins = chip ? 2 : pins->value();
+        package.rounded = rounded->isChecked();
         package.pinsAcross = across->value();
         package.pitch = pitch->value();
         package.span = dim(spanMin, spanMax);
@@ -1817,6 +1823,7 @@ void LibraryEditor::askIpc() {
     for (QSpinBox* box : {pins, across, secondRow, columns}) connect(box, &QSpinBox::valueChanged, &dialog, work);
     connect(skip, &QLineEdit::textChanged, &dialog, work);
     connect(collapsing, &QCheckBox::toggled, &dialog, work);
+    connect(rounded, &QCheckBox::toggled, &dialog, work);
     for (LengthBox* box : {pitch, spanMin, spanMax, spanYMin, spanYMax, lengthMin, lengthMax, widthMin, widthMax, pullMin, pullMax,
                            bodyX, bodyY, height, thermalX, thermalY, tabMin, tabMax, ball}) {
         connect(box, &QDoubleSpinBox::valueChanged, &dialog, work);

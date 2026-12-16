@@ -18,6 +18,13 @@ vyvedenie s mikroprekovmi, cena súčiastok s množstevnými zľavami, puzdrá p
   (`via_span`).
 - Oprava: zakázaná oblasť medi na jednej vrstve hlásila aj slepý prekov, ktorý cez tú vrstvu nejde.
 
+### Sprievodca puzdrami IPC: MELF a zaoblené rohy (K-04)
+
+- Puzdrá MELF (rezistory a diódy s valcovými čiapočkami: MELF, MiniMELF, MicroMELF) podľa IPC-7351B,
+  tabuľka 3-9, s názvom RESMELF/DIOMELF; prepočítané ručne na MiniMELF (Z 4,50, G 2,25, X 1,75 mm).
+- Voľba zaoblených rohov plôšok podľa IPC-7351C (polomer štvrtina kratšej strany, najviac 0,25 mm), aj
+  pre plôšku pod telom; v sprievodcovi aj v MCP `footprint_ipc rounded`.
+
 ### Kusovník a osadenie pre PCBWay (V-01)
 
 - Výrobné súbory majú aj `-bom-pcbway.csv` (Designator, Quantity, Value, Footprint, Package, MPN, DNP,

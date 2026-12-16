@@ -69,6 +69,12 @@ Footprint dualRow(const std::string& name, int pins, double pitch, double rowX, 
 
 }  // namespace
 
+double ipcCornerRatio(Coord width, Coord height) {
+    const double shorter = static_cast<double>(std::min(width, height));
+    if (shorter <= 0) return 0.25;
+    return std::min(0.25 * shorter, 250'000.0) / shorter;
+}
+
 std::vector<Pad> makePads(const PadPattern& pattern) {
     std::vector<Pad> pads;
     const bool through = pattern.type != PadType::Smd;
@@ -90,6 +96,10 @@ std::vector<Pad> makePads(const PadPattern& pattern) {
         } else {
             pad.width = acrossX ? pattern.padLength : widthNow;
             pad.height = acrossX ? widthNow : pattern.padLength;
+            if (pattern.roundedCorners && pattern.kind != PadPattern::Kind::Grid) {
+                pad.shape = PadShape::RoundRect;
+                pad.cornerRatio = ipcCornerRatio(pad.width, pad.height);
+            }
         }
         pads.push_back(pad);
     };
@@ -270,6 +280,10 @@ Footprint makePackage(const PackageSpec& spec) {
         under.name = std::to_string(spec.pads.firstNumber + static_cast<int>(footprint.pads.size()));
         under.width = spec.thermalWidth;
         under.height = spec.thermalHeight;
+        if (spec.pads.roundedCorners) {
+            under.shape = PadShape::RoundRect;
+            under.cornerRatio = ipcCornerRatio(under.width, under.height);
+        }
         footprint.pads.push_back(under);
     }
     dressFootprint(footprint, spec.bodyWidth, spec.bodyHeight, spec.courtyardMargin);

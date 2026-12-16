@@ -1388,5 +1388,8 @@
  "Previous Copper Layer": "Poprzednia warstwa miedzi",
  "Front Copper": "Miedź na górze",
  "Back Copper": "Miedź na dole",
- "Dimensions other than linear ones (angles, radii, leaders, datums) were left out.": "Wymiary inne niż liniowe (kąty, promienie, odnośniki, punkty bazowe) pominięto."
+ "Dimensions other than linear ones (angles, radii, leaders, datums) were left out.": "Wymiary inne niż liniowe (kąty, promienie, odnośniki, punkty bazowe) pominięto.",
+ "MELF resistor (cylindrical end caps)": "Rezystor MELF (cylindryczne końcówki)",
+ "MELF diode (cylindrical end caps)": "Dioda MELF (cylindryczne końcówki)",
+ "Rounded corners (IPC-7351C: a quarter of the shorter side, 0.25 mm at most)": "Zaokrąglone narożniki (IPC-7351C: ćwierć krótszego boku, najwyżej 0,25 mm)"
 }

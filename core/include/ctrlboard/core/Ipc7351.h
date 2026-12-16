@@ -31,6 +31,7 @@ enum class Lead {
     PullBack,      // QFN, SON whose terminations stop short of the body edge
     Castellated,   // half holes on the edge of a module
     Molded,        // tantalum capacitors and molded bodies with leads bent under (SMA, SOD-123F...)
+    Melf,          // cylindrical end caps: MELF, MiniMELF, MicroMELF resistors and diodes
 };
 
 // A dimension from the drawing of a package: least and most. A nominal value with a tolerance is
@@ -78,6 +79,7 @@ Land land(const LandInput& input);
 enum class Family {
     Resistor, Capacitor, Inductor, Diode,          // chips: RESC, CAPC, INDC, DIOC
     TantalumCapacitor,                             // CAPMP
+    MelfResistor, MelfDiode,                       // cylindrical end caps: RESMELF, DIOMELF (span = body length, width = diameter, length = end cap)
     Soic, Sop, Qfp,                                 // gull-wing
     Soj, Plcc,                                      // J-lead
     Son, Qfn,                                       // no-lead
@@ -106,6 +108,9 @@ struct Package {
     std::vector<int> skip;
     int secondRow = -1;
     Dim secondWidth;
+    // Pads with rounded corners, as IPC-7351C asks of new land patterns: a radius of a quarter of the
+    // shorter side, 0.25 mm at most. Off: sharp corners, as IPC-7351B draws them.
+    bool rounded = false;
     // BGA: `pins` places in rows of `columns` balls (0 = square), `ball` the nominal ball diameter,
     // collapsing balls (the usual ones) or not.
     int columns = 0;
