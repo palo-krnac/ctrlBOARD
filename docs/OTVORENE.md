@@ -117,7 +117,7 @@ Stav k 9. 12. 2026.
 | Značka | Veľ. | Čo treba |
 | --- | --- | --- |
 | O-01 | M | Overiť na Windows zmenu šírky bočných panelov. |
-| O-04 | M | Predvoľby skratiek KiCad, Altium a EAGLE menia len hlavné klávesy (otočenie, prevrátenie, zobraziť všetko, kontroly); nástroje, ktoré tu nemajú príkaz v ponuke, sa nimi nenastavia. |
+| O-04 | M | Predvoľby skratiek KiCad, Altium a EAGLE menia hlavné klávesy (otočenie, prevrátenie, zobraziť všetko, kontroly) a od 16. 12. aj prekovy a vrstvy: Nástroje → Vrstvy a prekovy (V, Shift+V, +, −, Page Up, Page Down ako v KiCade; Altium `*` na ďalšiu vrstvu), dajú sa meniť v nastaveniach. Chýba: Backspace a Enter v nástrojoch (krok späť, dokončiť) a skratky v schéme (napr. lomítko na zmenu zalomenia) nie sú príkazy v ponuke, preto sa ich klávesy nedajú zmeniť. |
 | O-05 | S | Okno je preložené do slovenčiny, češtiny, nemčiny, poľštiny, španielčiny, francúzštiny, taliančiny a ukrajinčiny. Preklady okrem slovenčiny nevidel rodený hovoriaci: treba ich prejsť a opraviť odborné výrazy. Ďalšie jazyky podľa záujmu. |
 | O-06 | M | Inštalátory pre Linux (AppImage) a macOS (.dmg) vyrába CI. Chýba: podpis a notarizácia pre macOS (treba účet Apple Developer), balík .dmg pre Intel Mac (runner je arm64), balíky .deb/.rpm a Flathub. |
 | O-07 | S | Všetko z 8. 12. 2026 ručne preklikať myšou; overené je testami a snímkami okna. |

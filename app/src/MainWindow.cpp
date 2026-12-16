@@ -1011,6 +1011,27 @@ void MainWindow::buildActions() {
             QSettings().setValue(QStringLiteral("board/walkAround"), on);
         });
     }
+    {
+        // Vias and copper layers by keys, as in KiCad (V, +, -, Page Up, Page Down); the keys can be changed in
+        // the settings like any other. While a track is drawn a change of layer lays a via.
+        QMenu* layers = tools->addMenu(tr("Layers and Vias"));
+        const auto onBoard = [this](auto what) {
+            return [this, what] {
+                if (!onSchematic()) what();
+            };
+        };
+        add(layers, nullptr, "", QT_TR_NOOP("Via While Drawing"), QKeySequence(Qt::Key_V), onBoard([this] { m_view->viaWhileDrawing(false); }));
+        add(layers, nullptr, "", QT_TR_NOOP("Via to the Next Layer Only"), QKeySequence(Qt::SHIFT | Qt::Key_V), onBoard([this] { m_view->viaWhileDrawing(true); }));
+        add(layers, nullptr, "", QT_TR_NOOP("Next Copper Layer"), QKeySequence(Qt::Key_Plus), onBoard([this] {
+            m_view->changeLayer((m_view->activeLayer() + 1) % std::max(1, m_session.board.copperLayers));
+        }));
+        add(layers, nullptr, "", QT_TR_NOOP("Previous Copper Layer"), QKeySequence(Qt::Key_Minus), onBoard([this] {
+            const int layers = std::max(1, m_session.board.copperLayers);
+            m_view->changeLayer((m_view->activeLayer() + layers - 1) % layers);
+        }));
+        add(layers, nullptr, "", QT_TR_NOOP("Front Copper"), QKeySequence(Qt::Key_PageUp), onBoard([this] { m_view->changeLayer(0); }));
+        add(layers, nullptr, "", QT_TR_NOOP("Back Copper"), QKeySequence(Qt::Key_PageDown), onBoard([this] { m_view->changeLayer(m_session.board.copperLayers - 1); }));
+    }
     for (QAction* action : {m_selectTool, m_routeTool, m_labelTool}) {
         action->setCheckable(true);
         toolGroup->addAction(action);

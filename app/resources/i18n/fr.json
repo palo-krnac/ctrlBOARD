@@ -1381,5 +1381,12 @@
  "The blind and buried vias the maker drills, by copper layers counted from the front: 1-2, 2-3. The autorouter uses them besides through vias; the rule check reports a via between other layers. Empty: any.": "Les vias borgnes et enterrés que le fabricant perce, par couches de cuivre comptées depuis le dessus : 1-2, 2-3. Le routeur automatique les utilise en plus des vias traversants ; la vérification des règles signale un via entre d'autres couches. Vide : tous.",
  "Blind and buried vias (layers)": "Vias borgnes et enterrés (couches)",
  "Blind and buried vias are pairs of two different copper layers of the board, not both outer ones, like 1-2, 2-3: %1": "Les vias borgnes et enterrés sont des paires de deux couches de cuivre différentes de la carte, pas les deux externes, comme 1-2, 2-3 : %1",
- "A blind or buried via joins layers the maker does not drill": "Un via borgne ou enterré relie des couches que le fabricant ne perce pas"
+ "A blind or buried via joins layers the maker does not drill": "Un via borgne ou enterré relie des couches que le fabricant ne perce pas",
+ "Layers and Vias": "Couches et vias",
+ "Via While Drawing": "Via pendant le tracé",
+ "Via to the Next Layer Only": "Via vers la couche suivante seulement",
+ "Next Copper Layer": "Couche de cuivre suivante",
+ "Previous Copper Layer": "Couche de cuivre précédente",
+ "Front Copper": "Cuivre dessus",
+ "Back Copper": "Cuivre dessous"
 }
