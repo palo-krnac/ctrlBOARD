@@ -18,6 +18,12 @@ vyvedenie s mikroprekovmi, cena súčiastok s množstevnými zľavami, puzdrá p
   (`via_span`).
 - Oprava: zakázaná oblasť medi na jednej vrstve hlásila aj slepý prekov, ktorý cez tú vrstvu nejde.
 
+### Klávesy pri kreslení ako príkazy (O-04)
+
+- Nástroje → Pri kreslení: Dokončiť kreslenie (Enter), Vziať späť posledný úsek (Backspace) a Prepnúť roh
+  drôtu (/) – ich klávesy sa dajú zmeniť v nastaveniach. Platia, len keď má klávesnicu doska alebo schéma.
+- Enter teraz dokončí aj spoj a diferenciálny pár ťahaný na doske a drôt v schéme (ako Esc).
+
 ### Hľadanie spojov na doske (S-12)
 
 - Hľadanie na doske (a MCP `board_find`) nájde aj spoje: podľa mena siete alebo podľa celého mena vrstvy

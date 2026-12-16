@@ -1396,6 +1396,53 @@ private slots:
         QCOMPARE(board.vias[0].group, 0);
     }
 
+    void theKeysWhileDrawingAreCommandsThatKeepToTheDrawing() {
+        MainWindow window;
+        window.session().board = sample();
+        window.session().notify();
+        window.resize(1300, 850);
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        window.activateWindow();
+        auto* view = window.findChild<BoardView*>();
+        QAction* finish = window.findChild<QAction*>("cmd:Finish Drawing");
+        QAction* back = window.findChild<QAction*>("cmd:Take Back the Last Piece");
+        QAction* corner = window.findChild<QAction*>("cmd:Switch the Corner of the Wire");
+        QVERIFY(view && finish && back && corner);
+        QCOMPARE(finish->shortcut(), QKeySequence(Qt::Key_Return));
+        QCOMPARE(back->shortcut(), QKeySequence(Qt::Key_Backspace));
+        QCOMPARE(corner->shortcut(), QKeySequence(Qt::Key_Slash));
+        // Only while the board or the schematic has the keyboard: fields of the panels keep Enter and Backspace.
+        QCOMPARE(back->shortcutContext(), Qt::WidgetWithChildrenShortcut);
+        QVERIFY(view->actions().contains(back));
+        view->setFocus();
+        QSignalSpy backs(back, &QAction::triggered), finishes(finish, &QAction::triggered);
+        Board& board = window.session().board;
+        view->setAreaKind(BoardView::AreaKind::Cutout);
+        view->setTool(BoardView::Tool::Keepout);
+        QTest::mouseClick(view, Qt::LeftButton, Qt::NoModifier, at(*view, 12, 2));
+        QTest::mouseClick(view, Qt::LeftButton, Qt::NoModifier, at(*view, 18, 2));
+        QTest::mouseClick(view, Qt::LeftButton, Qt::NoModifier, at(*view, 30, 2));   // a corner too far
+        QTest::keyClick(view, Qt::Key_Backspace);
+        QCOMPARE(backs.count(), 1);
+        QTest::mouseClick(view, Qt::LeftButton, Qt::NoModifier, at(*view, 18, 5));
+        QTest::keyClick(view, Qt::Key_Return);
+        QCOMPARE(finishes.count(), 1);
+        QCOMPARE(board.cutouts.size(), std::size_t{1});
+        QCOMPARE(board.cutouts[0].size(), std::size_t{3});
+        QVERIFY(std::none_of(board.cutouts[0].begin(), board.cutouts[0].end(), [](const Point& p) { return p.x > fromMm(25); }));  // taken back
+        // Given another key, the command goes by it; Enter on the board still finishes as before.
+        finish->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_J));
+        view->setTool(BoardView::Tool::Keepout);
+        QTest::mouseClick(view, Qt::LeftButton, Qt::NoModifier, at(*view, 12, 15));
+        QTest::mouseClick(view, Qt::LeftButton, Qt::NoModifier, at(*view, 18, 15));
+        QTest::mouseClick(view, Qt::LeftButton, Qt::NoModifier, at(*view, 18, 18));
+        QTest::keyClick(view, Qt::Key_J, Qt::ControlModifier);
+        QCOMPARE(board.cutouts.size(), std::size_t{2});
+        QVERIFY(!view->finishDrawing());   // nothing drawn now
+        QVERIFY(!view->stepBack());
+    }
+
     void layersAndViasHaveCommandsWithKeys() {
         MainWindow window;
         window.session().board = sample();
@@ -2519,6 +2566,19 @@ private slots:
         QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at({free.x + 8 * kSchematicGrid, free.y}));
         QCOMPARE(schematic.wires.size(), wires + 1);  // two pieces in a line became one wire
         QCOMPARE(view.tool(), SchematicView::Tool::Wire);
+        // Enter finishes the wire: the next click starts a new one and lays nothing.
+        QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at({free.x, free.y + 6 * kSchematicGrid}));
+        QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at({free.x + 4 * kSchematicGrid, free.y + 6 * kSchematicGrid}));
+        const std::size_t laid = schematic.wires.size();
+        QVERIFY(laid > wires + 1);
+        QVERIFY(view.switchCorner());   // while wiring the corner goes to the other side
+        QVERIFY(view.switchCorner());   // and back
+        QTest::keyClick(&view, Qt::Key_Return);
+        QVERIFY(!view.switchCorner());
+        QVERIFY(!view.stepBack());
+        QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at({free.x, free.y + 10 * kSchematicGrid}));
+        QCOMPARE(schematic.wires.size(), laid);
+        view.setTool(SchematicView::Tool::Select);
 
         // A frame that is no part of the circuit: two corners; then it is taken by its line, moved and deleted.
         view.setTool(SchematicView::Tool::Rect);
@@ -2527,7 +2587,7 @@ private slots:
         QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at(corner));
         QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at(opposite));
         QCOMPARE(schematic.drawings.size(), std::size_t{1});
-        QCOMPARE(schematic.wires.size(), wires + 1);
+        QCOMPARE(schematic.wires.size(), laid);
         view.setTool(SchematicView::Tool::Select);
         const QPoint edge = at({corner.x + 4 * kSchematicGrid, corner.y});
         QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, edge);

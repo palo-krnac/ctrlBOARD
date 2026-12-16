@@ -1406,5 +1406,9 @@
  "%1 tracks and %2 vias belong to the group of %3 now.": "%1 доріжок і %2 перехідних отворів тепер належать до групи %3.",
  "Vias and tracks are found by the name of their net, tracks also by a copper layer named in full (B.Cu); drawings by what they are (line, arc, circle, polygon) or by their layer (F.SilkS, Dwgs.User)": "Перехідні отвори й доріжки шукаються за назвою їхнього кола, доріжки також за повною назвою шару міді (B.Cu); рисунки за тим, чим вони є (line, arc, circle, polygon), або за шаром (F.SilkS, Dwgs.User)",
  "tracks": "доріжки",
- "%1 mm, %2 pieces": "%1 мм, %2 відрізків"
+ "%1 mm, %2 pieces": "%1 мм, %2 відрізків",
+ "Finish Drawing": "Завершити креслення",
+ "Take Back the Last Piece": "Забрати останній відрізок",
+ "Switch the Corner of the Wire": "Перемкнути кут проводу",
+ "While Drawing": "Під час креслення"
 }
