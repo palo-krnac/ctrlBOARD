@@ -18,6 +18,12 @@ vyvedenie s mikroprekovmi, cena súčiastok s množstevnými zľavami, puzdrá p
   (`via_span`).
 - Oprava: zakázaná oblasť medi na jednej vrstve hlásila aj slepý prekov, ktorý cez tú vrstvu nejde.
 
+### Kontrola kusovníka voči ponukám dodávateľov (C-05)
+
+- Nová kontrola `mpn_not_offered` (predvolene vypnutá, ako ostatné kontroly kusovníka): keď sú s doskou
+  uložené ponuky dodávateľov, nahlási súčiastku, ktorej číslo (MPN alebo číslo dodávateľa) žiadna ponuka
+  nemá – často preklep – a súčiastku, ktorú nikto nemá na sklade.
+
 ### Zaoblenie rohov spojov (R-08)
 
 - Doska → Zaobliť rohy spojov… (MCP `tracks_round_corners`): roh dvoch spojov jednej siete, šírky a

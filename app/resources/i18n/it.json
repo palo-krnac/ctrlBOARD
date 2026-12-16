@@ -1396,5 +1396,6 @@
  "Round Track Corners": "Arrotonda gli angoli delle piste",
  "Radius of the arcs (mm). The tracks of the selected one's net, or all when no track is selected:": "Raggio degli archi (mm). Le piste della rete di quella selezionata, o tutte se nessuna è selezionata:",
  "No corner could be rounded: none with room for an arc that keeps the rules.": "Nessun angolo si è potuto arrotondare: non c'è spazio per un arco che rispetti le regole.",
- "Corners rounded: %1.": "Angoli arrotondati: %1."
+ "Corners rounded: %1.": "Angoli arrotondati: %1.",
+ "No supplier's offer kept with the board is for the part, or none has it in stock": "Nessuna offerta di fornitore salvata con la scheda riguarda il componente, o nessuno lo ha in magazzino"
 }

@@ -1396,5 +1396,6 @@
  "Round Track Corners": "Leiterbahnecken abrunden",
  "Radius of the arcs (mm). The tracks of the selected one's net, or all when no track is selected:": "Radius der Bögen (mm). Die Leiterbahnen des Netzes der gewählten, oder alle, wenn keine gewählt ist:",
  "No corner could be rounded: none with room for an arc that keeps the rules.": "Keine Ecke ließ sich abrunden: nirgends ist Platz für einen Bogen, der die Regeln einhält.",
- "Corners rounded: %1.": "Abgerundete Ecken: %1."
+ "Corners rounded: %1.": "Abgerundete Ecken: %1.",
+ "No supplier's offer kept with the board is for the part, or none has it in stock": "Kein mit der Leiterplatte gespeichertes Lieferantenangebot gilt für das Bauteil, oder keiner hat es auf Lager"
 }
