@@ -18,6 +18,17 @@ vyvedenie s mikroprekovmi, cena súčiastok s množstevnými zľavami, puzdrá p
   (`via_span`).
 - Oprava: zakázaná oblasť medi na jednej vrstve hlásila aj slepý prekov, ktorý cez tú vrstvu nejde.
 
+### Export ODB++ (V-07)
+
+- Výrobné súbory majú aj úlohu ODB++ 8.1 v jednom ZIP (`-odb.zip`; MCP `export_odb`): matica vrstiev od
+  vrchu po spodok, obrys s výrezmi, meď každej vrstvy (plôšky, spoje, prekovy, rozliata meď), maska,
+  pasta, potlač, otvory a drážky (pokovené, nepokovené, prekovy), vŕtacia vrstva pre každý rozsah
+  slepých a vnorených prekovov, súčiastky na oboch stranách s vývodmi a v eda/data siete s tým, čo spájajú,
+  a puzdrá s vývodmi.
+- Každá ukážková doska prejde kontrolou súdržnosti úlohy (každá vrstva má svoj súbor, počty prvkov,
+  symboly a atribúty sedia, obrysy idú správnym smerom, siete a vývody ukazujú na existujúce prvky). V
+  programe výrobcu ani v prehliadači ODB++ to overené nie je.
+
 ### Import z Altia: kóty (I-04)
 
 - Dĺžkové kóty z Altia: merajú v smere svojho uhla medzi dvoma bodmi, čiara kóty ide tam, kde v Altiu;
