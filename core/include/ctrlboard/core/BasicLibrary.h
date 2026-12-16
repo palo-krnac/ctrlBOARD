@@ -82,7 +82,12 @@ struct PadPattern {
     Coord spanY = 0;
     Coord padLengthY = 0;
     Coord padWidthY = 0;
+    // Surface-mount pads (and the pad under the body) with rounded corners, as IPC-7351C asks: a radius
+    // of a quarter of the shorter side, 0.25 mm at most.
+    bool roundedCorners = false;
 };
+// The corner ratio of a rounded pad of that size by IPC-7351C (radius 25 % of the shorter side, 0.25 mm at most).
+double ipcCornerRatio(Coord width, Coord height);
 std::vector<Pad> makePads(const PadPattern& pattern);
 
 // A whole footprint from the dimensions of a package: the pads of a pattern, a pad under the body

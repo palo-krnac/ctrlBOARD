@@ -1457,5 +1457,8 @@
  "Previous Copper Layer": "Predošlá vrstva medi",
  "Front Copper": "Meď hore",
  "Back Copper": "Meď dole",
- "Dimensions other than linear ones (angles, radii, leaders, datums) were left out.": "Kóty okrem dĺžkových (uhly, polomery, odkazy, vzťažné body) neprešli."
+ "Dimensions other than linear ones (angles, radii, leaders, datums) were left out.": "Kóty okrem dĺžkových (uhly, polomery, odkazy, vzťažné body) neprešli.",
+ "MELF resistor (cylindrical end caps)": "Rezistor MELF (valcové čiapočky)",
+ "MELF diode (cylindrical end caps)": "Dióda MELF (valcové čiapočky)",
+ "Rounded corners (IPC-7351C: a quarter of the shorter side, 0.25 mm at most)": "Zaoblené rohy (IPC-7351C: štvrtina kratšej strany, najviac 0,25 mm)"
 }

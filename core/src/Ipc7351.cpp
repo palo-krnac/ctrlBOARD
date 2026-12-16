@@ -86,6 +86,12 @@ Fillets fillets(Lead lead, Density density, double pitch, double bodyLength) {
             f.heel = pick(density, {0.05, 0.15, 0.25});
             f.side = pick(density, {-0.15, -0.05, 0.05});
             break;
+        case Lead::Melf:
+            // IPC-7351B table 3-9, cylindrical end caps.
+            f.toe = pick(density, {0.2, 0.4, 0.6});
+            f.heel = pick(density, {0.02, 0.1, 0.2});
+            f.side = pick(density, {0.01, 0.05, 0.1});
+            break;
         case Lead::Molded:
             f.toe = pick(density, {0.07, 0.15, 0.25});
             f.heel = pick(density, {0.2, 0.5, 0.8});
@@ -163,6 +169,7 @@ Lead leadOf(Family family) {
     switch (family) {
         case Family::Resistor: case Family::Capacitor: case Family::Inductor: case Family::Diode: return Lead::Chip;
         case Family::TantalumCapacitor: return Lead::Molded;
+        case Family::MelfResistor: case Family::MelfDiode: return Lead::Melf;
         case Family::Soic: case Family::Sop: case Family::Qfp: return Lead::GullWing;
         case Family::Soj: case Family::Plcc: return Lead::JLead;
         case Family::Son: case Family::Qfn: return Lead::FlatNoLead;
@@ -174,7 +181,7 @@ Lead leadOf(Family family) {
 
 namespace {
 
-bool isChip(Family family) { return leadOf(family) == Lead::Chip || family == Family::TantalumCapacitor; }
+bool isChip(Family family) { return leadOf(family) == Lead::Chip || family == Family::TantalumCapacitor || leadOf(family) == Lead::Melf; }
 bool fourSides(Family family) { return family == Family::Qfp || family == Family::Qfn || family == Family::Plcc; }
 int padCount(const Package& p) {
     int skipped = 0;
@@ -209,7 +216,10 @@ std::string ipcName(const Package& p) {
     const std::string height = p.height > 0 ? "X" + hundredths(p.height) : std::string();
     if (isChip(p.family)) {
         const char* prefix = p.family == Family::Resistor ? "RESC" : p.family == Family::Capacitor ? "CAPC"
-                           : p.family == Family::Inductor ? "INDC" : p.family == Family::Diode ? "DIOC" : "CAPMP";
+                           : p.family == Family::Inductor ? "INDC" : p.family == Family::Diode ? "DIOC"
+                           : p.family == Family::MelfResistor ? "RESMELF" : p.family == Family::MelfDiode ? "DIOMELF" : "CAPMP";
+        // A MELF is named by its length and diameter alone: the diameter is its height.
+        if (leadOf(p.family) == Lead::Melf) return prefix + tenths(bodyX(p)) + tenths(bodyY(p)) + density;
         return prefix + tenths(bodyX(p)) + tenths(bodyY(p)) + height + density;
     }
     const char* prefix = "";
@@ -331,6 +341,7 @@ PackageSpec ipcPackage(const Package& p, std::vector<Land>* lands) {
 
     PackageSpec spec;
     spec.name = ipcName(p);
+    spec.pads.roundedCorners = p.rounded;
     spec.bodyWidth = fromMm(bx);
     spec.bodyHeight = fromMm(by);
     spec.courtyardMargin = fromMm(alongX.courtyard);

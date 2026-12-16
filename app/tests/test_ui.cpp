@@ -1668,7 +1668,7 @@ private slots:
             auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget());
             QVERIFY(dialog && dialog->objectName() == "ipcPattern");
             const auto set = [&](const char* name, double value) { dialog->findChild<QDoubleSpinBox*>(name)->setValue(value); };
-            dialog->findChild<QComboBox*>("family")->setCurrentIndex(7);
+            dialog->findChild<QComboBox*>("family")->setCurrentIndex(9);   // QFP
             dialog->findChild<QSpinBox*>("pins")->setValue(64);
             set("pitch", 0.5);
             set("spanMin", 11.8);
@@ -1703,7 +1703,7 @@ private slots:
         QTimer::singleShot(0, [&] {
             auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget());
             QVERIFY(dialog);
-            dialog->findChild<QComboBox*>("family")->setCurrentIndex(13);
+            dialog->findChild<QComboBox*>("family")->setCurrentIndex(15);   // BGA
             dialog->findChild<QSpinBox*>("pins")->setValue(64);
             dialog->findChild<QLineEdit*>("skip")->setText("1");
             dialog->findChild<QDoubleSpinBox*>("pitch")->setValue(0.8);
@@ -1719,6 +1719,29 @@ private slots:
         QCOMPARE(editor.footprint().pads.size(), std::size_t{63});
         QCOMPARE(editor.footprint().pads[0].name, std::string("A2"));
         QCOMPARE(editor.footprint().pads[0].width, fromMm(0.4));
+        // A MiniMELF diode (3.5 x 1.5 mm, end caps 0.25 to 0.5 mm) with rounded corners.
+        QTimer::singleShot(0, [&] {
+            auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget());
+            QVERIFY(dialog);
+            dialog->findChild<QComboBox*>("family")->setCurrentIndex(6);   // MELF diode
+            const auto set = [&](const char* name, double value) { dialog->findChild<QDoubleSpinBox*>(name)->setValue(value); };
+            set("spanMin", 3.3);
+            set("spanMax", 3.7);
+            set("leadWidthMin", 1.4);
+            set("leadWidthMax", 1.6);
+            set("leadLengthMin", 0.25);
+            set("leadLengthMax", 0.5);
+            set("bodyX", 0);
+            set("bodyY", 0);
+            dialog->findChild<QCheckBox*>("rounded")->setChecked(true);
+            auto* result = dialog->findChild<QLabel*>("result");
+            QVERIFY2(result->text().startsWith("DIOMELF3515N"), qPrintable(result->text()));
+            dialog->accept();
+        });
+        button->click();
+        QCOMPARE(editor.footprint().pads.size(), std::size_t{2});
+        QCOMPARE(editor.footprint().pads[0].shape, PadShape::RoundRect);
+        QCOMPARE(editor.footprint().pads[0].width, fromMm(1.125));   // (Z - G) / 2 = (4.50 - 2.25) / 2
     }
 
     void footprintsAndSymbolsAreMadeInTheLibraryEditor() {

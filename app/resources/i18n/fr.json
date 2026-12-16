@@ -1388,5 +1388,8 @@
  "Previous Copper Layer": "Couche de cuivre précédente",
  "Front Copper": "Cuivre dessus",
  "Back Copper": "Cuivre dessous",
- "Dimensions other than linear ones (angles, radii, leaders, datums) were left out.": "Les cotes autres que linéaires (angles, rayons, renvois, références) ont été ignorées."
+ "Dimensions other than linear ones (angles, radii, leaders, datums) were left out.": "Les cotes autres que linéaires (angles, rayons, renvois, références) ont été ignorées.",
+ "MELF resistor (cylindrical end caps)": "Résistance MELF (embouts cylindriques)",
+ "MELF diode (cylindrical end caps)": "Diode MELF (embouts cylindriques)",
+ "Rounded corners (IPC-7351C: a quarter of the shorter side, 0.25 mm at most)": "Coins arrondis (IPC-7351C : un quart du petit côté, 0,25 mm au plus)"
 }
