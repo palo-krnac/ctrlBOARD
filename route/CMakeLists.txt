@@ -5,6 +5,7 @@ add_library(ctrlboard_route STATIC
   src/Fanout.cpp
   src/Tune.cpp
   src/Shove.cpp
+  src/Corners.cpp
 )
 add_library(ctrlboard::route ALIAS ctrlboard_route)
 

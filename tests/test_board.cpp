@@ -1790,3 +1790,52 @@ TEST_CASE("IPC-7351B: SOT packages with unlike sides and ball grids") {
     tight.bodyX = 5;
     CHECK_THROWS_WITH(ipc::ipcPackage(tight), "the grid of balls does not fit on the body");
 }
+
+TEST_CASE("IPC-7351B: MELF end caps, and pads with rounded corners by IPC-7351C") {
+    namespace ipc = ctrlboard::core::ipc;
+    // A MiniMELF diode (SOD-80): 3.3 to 3.7 mm long, 1.4 to 1.6 mm across, end caps 0.25 to 0.5 mm.
+    ipc::Package melf;
+    melf.family = ipc::Family::MelfDiode;
+    melf.pins = 2;
+    melf.span = {3.3, 3.7};
+    melf.width = {1.4, 1.6};
+    melf.length = {0.25, 0.5};
+    std::vector<ipc::Land> lands;
+    const PackageSpec spec = ipc::ipcPackage(melf, &lands);
+    CHECK(spec.name == "DIOMELF3515N");
+    // Worked by hand with table 3-9 (toe 0.4, heel 0.1, side 0.05 at level B), F 0.1, P 0.05:
+    // Z = 3.3 + 0.8 + sqrt(0.4^2 + 0.0125) = 4.515 -> 4.50; S = 2.3..3.2 with RMS 0.534,
+    // G = 3.017 - 0.2 - sqrt(0.285 + 0.0125) = 2.272 -> 2.25; X = 1.4 + 0.1 + sqrt(0.04 + 0.0125) = 1.729 -> 1.75.
+    REQUIRE(lands.size() == 1);
+    CHECK(lands[0].z == Catch::Approx(4.5));
+    CHECK(lands[0].g == Catch::Approx(2.25));
+    CHECK(lands[0].x == Catch::Approx(1.75));
+    CHECK(lands[0].courtyard == Catch::Approx(0.25));
+    melf.family = ipc::Family::MelfResistor;
+    melf.density = ipc::Density::Most;
+    CHECK(ipc::ipcPackage(melf).name == "RESMELF3515M");
+    CHECK(ipc::fillets(ipc::Lead::Melf, ipc::Density::Least).toe == Catch::Approx(0.2));
+    CHECK(ipc::fillets(ipc::Lead::Melf, ipc::Density::Most).heel == Catch::Approx(0.2));
+
+    // Rounded corners: a quarter of the shorter side, 0.25 mm at most - on the pads under the body too.
+    CHECK(ipcCornerRatio(fromMm(0.6), fromMm(1.5)) == Catch::Approx(0.25));
+    CHECK(ipcCornerRatio(fromMm(2.0), fromMm(1.125)) == Catch::Approx(0.25 / 1.125));
+    ipc::Package qfn;
+    qfn.family = ipc::Family::Qfn;
+    qfn.pins = 16;
+    qfn.pitch = 0.5;
+    qfn.span = {2.9, 3.1};
+    qfn.width = {0.18, 0.3};
+    qfn.length = {0.3, 0.5};
+    qfn.thermalX = qfn.thermalY = 1.7;
+    qfn.rounded = true;
+    const Footprint rounded = makePackage(ipc::ipcPackage(qfn));
+    REQUIRE(rounded.pads.size() == 17);
+    for (const Pad& pad : rounded.pads) {
+        CHECK(pad.shape == PadShape::RoundRect);
+        CHECK(pad.cornerRatio * static_cast<double>(std::min(pad.width, pad.height)) <= 250'000.0 + 1);
+    }
+    CHECK(rounded.pads.back().cornerRatio == Catch::Approx(0.25 / 1.7));   // the pad under the body: 0.25 mm
+    qfn.rounded = false;
+    CHECK(makePackage(ipc::ipcPackage(qfn)).pads[0].shape == PadShape::Rect);
+}

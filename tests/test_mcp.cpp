@@ -1385,6 +1385,16 @@ TEST_CASE("Blind and buried vias are named in the rules through the server") {
     CHECK(call(server, "rules_set", {{"via_spans", json::array()}}).value("via_spans", json::array()).empty());
 }
 
+TEST_CASE("Corners of tracks are rounded through the server") {
+    Server server;
+    TempFolder folder;
+    setUp(server, folder);
+    call(server, "track_add", {{"net", "SIG"}, {"layer", "F.Cu"}, {"points", {{10, 11}, {15, 11}, {15, 17}}}});
+    const json rounded = call(server, "tracks_round_corners", {{"radius", 1.5}, {"nets", {"SIG"}}});
+    CHECK(rounded["corners_rounded"] == 1);
+    CHECK(rpc(server, "tools/call", {{"name", "tracks_round_corners"}, {"arguments", {{"radius", 0}}}})["error"]["code"] == -32602);
+}
+
 TEST_CASE("A corner of a track is dragged through the server") {
     Server server;
     TempFolder folder;

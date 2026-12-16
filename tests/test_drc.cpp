@@ -296,6 +296,26 @@ TEST_CASE("Mask and paste openings of one part and one pad, the stencil and the 
     board.footprints[1].fields["supplier_pn"] = "C25744";
     REQUIRE(count(drc::check(board), "missing_manufacturer") == 2);
     REQUIRE(count(drc::check(board), "missing_supplier") == 2);
+
+    // Against the suppliers' offers kept with the board, when asked: a number no supplier has, one nobody
+    // has in stock. Parts 1 and 2 carry RC0402FR-0710KL; part 1 also the LCSC number C25744.
+    board.rules.severity["mpn_not_offered"] = Severity::Warning;
+    REQUIRE(count(drc::check(board), "mpn_not_offered") == 0);   // no offers kept: nothing to check against
+    Offer mouser;
+    mouser.supplier = "Mouser";
+    mouser.mpn = "RC0402FR-0710KL";
+    mouser.stock = 0;
+    mouser.breaks = {{1, 0.1}};
+    board.offers = {mouser};
+    REQUIRE(count(drc::check(board), "mpn_not_offered") == 2);   // offered, but nowhere in stock
+    board.offers[0].stock = 5000;
+    REQUIRE(count(drc::check(board), "mpn_not_offered") == 0);
+    board.footprints[2].fields["mpn"] = "RC0402FR-0710KLX";        // a typing error
+    const drc::Report typo = drc::check(board);
+    REQUIRE(count(typo, "mpn_not_offered") == 1);
+    REQUIRE(std::any_of(typo.violations.begin(), typo.violations.end(), [](const drc::Violation& v) { return v.message.find("no supplier offers RC0402FR-0710KLX") != std::string::npos; }));
+    board.rules.severity.erase("mpn_not_offered");
+    REQUIRE(count(drc::check(board), "mpn_not_offered") == 0);   // off unless asked for
 }
 
 TEST_CASE("An area where parts are not allowed") {
@@ -553,7 +573,7 @@ TEST_CASE("Parts in each other's room, silkscreen over pads and loose track ends
     REQUIRE(count(report, "dangling_track") == 1);
     board.tracks[0].b = {fromMm(9.2), fromMm(7)};
     REQUIRE(count(drc::check(board), "dangling_track") == 0);
-    REQUIRE(drc::checkTypes().size() == 32);
+    REQUIRE(drc::checkTypes().size() == 33);
 }
 
 TEST_CASE("A pad beside a hole of its own footprint is the footprint's matter") {

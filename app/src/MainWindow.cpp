@@ -1079,6 +1079,7 @@ void MainWindow::buildActions() {
     add(board, nullptr, "brd-pair", QT_TR_NOOP("Route Differential Pair Automatically..."), {}, [this] { autorouteDiffPair(); });
     add(board, nullptr, "brd-via", QT_TR_NOOP("Fan Out Selected Part"), {}, [this] { fanoutSelectedPart(); });
     add(board, nullptr, "brd-track", QT_TR_NOOP("Straighten Tracks"), {}, [this] { straightenTracks(); });
+    add(board, nullptr, "brd-track", QT_TR_NOOP("Round Track Corners..."), {}, [this] { roundTrackCorners(); });
     add(board, nullptr, "brd-pour", QT_TR_NOOP("Add Copper Pour..."), {}, [this] { addPour(); });
     add(board, nullptr, "brd-keepout", QT_TR_NOOP("Draw Keepout Area"), {}, [this] {
         showPage(m_boardPage);
@@ -2881,6 +2882,38 @@ void MainWindow::straightenTracks() {
     m_session.notify();
     statusBar()->showMessage(net < 0 ? tr("Tracks straightened: %1 fewer pieces.").arg(fewer)
                                      : tr("Tracks of %1 straightened: %2 fewer pieces.").arg(QString::fromStdString(changed.nets[static_cast<std::size_t>(net)].name)).arg(fewer), 10000);
+}
+
+void MainWindow::roundTrackCorners() {
+    if (onSchematic() || onLibrary()) return;
+    // The radius: the last one used, 1 mm the first time.
+    QSettings settings;
+    bool ok = false;
+    const double radius = QInputDialog::getDouble(this, tr("Round Track Corners"),
+                                                  tr("Radius of the arcs (mm). The tracks of the selected one's net, or all when no track is selected:"),
+                                                  settings.value(QStringLiteral("tracks/cornerRadius"), 1.0).toDouble(), 0.05, 100, 2, &ok);
+    if (!ok) return;
+    settings.setValue(QStringLiteral("tracks/cornerRadius"), radius);
+    core::Board changed = m_session.board;
+    const BoardView::Selection picked = m_view->selection();
+    const int net = picked.kind == BoardView::Selection::Kind::Track && picked.index < static_cast<int>(changed.tracks.size())
+                        ? changed.tracks[static_cast<std::size_t>(picked.index)].net : -1;
+    std::vector<std::size_t> tracks;
+    for (std::size_t t = 0; t < changed.tracks.size(); ++t) {
+        if ((net < 0 || changed.tracks[t].net == net) && !changed.tracks[t].locked) tracks.push_back(t);
+    }
+    QApplication::setOverrideCursor(Qt::WaitCursor);
+    const int rounded = route::roundCorners(changed, tracks, fromMm(radius));
+    if (rounded != 0 && !changed.zones.empty()) core::fillZones(changed);
+    QApplication::restoreOverrideCursor();
+    if (rounded <= 0) {
+        statusBar()->showMessage(tr("No corner could be rounded: none with room for an arc that keeps the rules."), 8000);
+        return;
+    }
+    m_session.checkpoint();
+    m_session.board = changed;
+    m_session.notify();
+    statusBar()->showMessage(tr("Corners rounded: %1.").arg(rounded), 10000);
 }
 
 void MainWindow::tuneSelectedTrack() {
