@@ -987,6 +987,23 @@ void BoardView::mousePressEvent(QMouseEvent* event) {
         m_dragTrackIndex = m_selection.index;
         m_dragTracks = m_session.board.tracks;
         m_dragVias = m_session.board.vias;
+        // Near one of its ends, where exactly one other track of its net goes on: the corner is dragged.
+        m_dragTrackCorner = false;
+        const Track& pressed = m_session.board.tracks[static_cast<std::size_t>(m_selection.index)];
+        const double near = std::max(static_cast<double>(pressed.width), static_cast<double>(fromMm(6 / m_scale)));
+        for (const bool atB : {false, true}) {
+            const Point end = atB ? pressed.b : pressed.a;
+            if (std::hypot(static_cast<double>(point.x - end.x), static_cast<double>(point.y - end.y)) > near) continue;
+            const auto others = std::count_if(m_session.board.tracks.begin(), m_session.board.tracks.end(), [&](const Track& t) {
+                return t.net == pressed.net && t.layer == pressed.layer && (t.a == end || t.b == end);
+            });
+            const bool onVia = std::any_of(m_session.board.vias.begin(), m_session.board.vias.end(), [&](const Via& v) { return v.position == end; });
+            if (others == 2 && !onVia) {
+                m_dragTrackCorner = true;
+                m_dragCornerAtB = atB;
+                break;
+            }
+        }
     }
     if (m_selection.kind == Selection::Kind::Footprint) {
         m_dragging = true;
@@ -1076,9 +1093,10 @@ void BoardView::mouseMoveEvent(QMouseEvent* event) {
         Board start = m_session.board;
         start.tracks = m_dragTracks;
         start.vias = m_dragVias;
-        // Across the track, to the grid.
-        const Point to = snapped({fromMm(delta.x() / m_scale), -fromMm(delta.y() / m_scale)});
-        const ctrlboard::route::Drag drag = ctrlboard::route::dragTrack(start, m_dragTrackIndex, to, m_shove);
+        // A corner goes where the mouse is, on the grid; a track moves across itself, by a step of the grid.
+        const ctrlboard::route::Drag drag =
+            m_dragTrackCorner ? ctrlboard::route::dragCorner(start, m_dragTrackIndex, m_dragCornerAtB, snapped(toBoard(event->pos())), m_shove)
+                              : ctrlboard::route::dragTrack(start, m_dragTrackIndex, snapped({fromMm(delta.x() / m_scale), -fromMm(delta.y() / m_scale)}), m_shove);
         if (!drag.ok) {
             emit hint(tr("The track cannot go there: it would break the rules, or what is in the way cannot be pushed."));
             return;   // it stays where it was last allowed
@@ -1152,6 +1170,7 @@ void BoardView::mouseReleaseEvent(QMouseEvent* event) {
         m_dragging = false;
         m_dragCorner = -1;
         m_dragTrackIndex = -1;
+        m_dragTrackCorner = false;
         m_dragTracks.clear();
         m_dragVias.clear();
         if (m_dragMoved) {
@@ -1688,19 +1707,33 @@ bool BoardView::pairLay(const std::vector<Point>& axis, const Point* endPads) {
     if (!m_pairChanged) {
         m_session.checkpoint();
         m_pairChanged = true;
-        m_pairTracksFrom = board.tracks.size();
+        m_pairBaseTracks = board.tracks;
+        m_pairBaseVias = board.vias;
     }
-    board.tracks.resize(m_pairTracksFrom);   // the stroke so far is laid anew, so every corner is a corner of both
+    // The stroke so far is laid anew, so every corner is a corner of both.
+    std::vector<Track> laid;
     for (int half = 0; half < 2; ++half) {
         const std::vector<Point>& path = (half == 0) == positiveLeft ? paths.left : paths.right;
         const int net = m_pairNets[half];
         const auto piece = [&](Point a, Point b) {
-            if (!(a == b)) board.tracks.push_back({net, m_activeLayer, a, b, width});
+            if (!(a == b)) laid.push_back({net, m_activeLayer, a, b, width});
         };
         if (m_pairFromPads) piece(m_pairPads[half], path.front());
         for (std::size_t i = 1; i < path.size(); ++i) piece(path[i - 1], path[i]);
         if (endPads) piece(path.back(), endPads[half]);
     }
+    board.tracks = m_pairBaseTracks;
+    board.vias = m_pairBaseVias;
+    if (m_shove) {
+        // Both tracks push what is in their way aside; where that cannot be done they are laid as they are
+        // and the rule check shows what is in the way.
+        const ctrlboard::route::Shove pushed = ctrlboard::route::shoveMany(board, laid);
+        if (pushed.ok) {
+            board.tracks = pushed.tracks;
+            board.vias = pushed.vias;
+        }
+    }
+    board.tracks.insert(board.tracks.end(), laid.begin(), laid.end());
     return true;
 }
 
@@ -1782,7 +1815,8 @@ void BoardView::pairVia() {
     m_pairPads[1] = vias[1];
     m_pairFromPads = true;
     m_pairAxis = {end};
-    m_pairTracksFrom = board.tracks.size();
+    m_pairBaseTracks = board.tracks;
+    m_pairBaseVias = board.vias;
     update();
 }
 
@@ -1792,7 +1826,8 @@ void BoardView::pairBack() {
     if (m_pairAxis.size() >= 2) {
         pairLay(m_pairAxis, nullptr);
     } else if (m_pairChanged) {
-        m_session.board.tracks.resize(m_pairTracksFrom);
+        m_session.board.tracks = m_pairBaseTracks;
+        m_session.board.vias = m_pairBaseVias;
     }
     update();
 }

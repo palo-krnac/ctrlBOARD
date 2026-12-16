@@ -607,4 +607,69 @@ std::shared_ptr<const core::Mesh3> ModelFinder::find(const std::string& named, c
     return model;
 }
 
+std::vector<std::string> kicadModelFolders() {
+    std::vector<std::string> folders;
+    const auto add = [&](const std::string& folder) {
+        std::error_code error;
+        if (!folder.empty() && std::filesystem::is_directory(folder, error) && std::find(folders.begin(), folders.end(), folder) == folders.end()) {
+            folders.push_back(folder);
+        }
+    };
+    for (const char* variable : {"KICAD10_3DMODEL_DIR", "KICAD9_3DMODEL_DIR", "KICAD8_3DMODEL_DIR", "KICAD7_3DMODEL_DIR", "KICAD6_3DMODEL_DIR", "KISYS3DMOD"}) {
+        if (const char* value = std::getenv(variable)) add(value);
+    }
+#ifdef _WIN32
+    for (const char* version : {"10.0", "9.0", "8.0", "7.0", "6.0"}) add(std::string("C:/Program Files/KiCad/") + version + "/share/kicad/3dmodels");
+#elif defined(__APPLE__)
+    add("/Applications/KiCad/KiCad.app/Contents/SharedSupport/3dmodels");
+    if (const char* home = std::getenv("HOME")) add(std::string(home) + "/Library/Application Support/kicad/3dmodels");
+#else
+    add("/usr/share/kicad/3dmodels");
+    add("/usr/local/share/kicad/3dmodels");
+    add("/usr/share/kicad-packages3D");
+    if (const char* home = std::getenv("HOME")) add(std::string(home) + "/.local/share/kicad/3dmodels");
+#endif
+    return folders;
+}
+
+bool namesKicadModel(const std::string& modelName) {
+    if (modelName.find("${") != std::string::npos || modelName.find('/') != std::string::npos || modelName.find('\\') != std::string::npos) return true;
+    std::string lowered = modelName;
+    std::transform(lowered.begin(), lowered.end(), lowered.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    for (const char* ending : {".wrl", ".wrz"}) {
+        const std::string tail = ending;
+        if (lowered.size() > tail.size() && lowered.compare(lowered.size() - tail.size(), tail.size(), tail) == 0) return true;
+    }
+    return false;
+}
+
+int kicadModels(core::Board& board, const std::vector<std::string>& folders) {
+    bool wanted = false;
+    for (const core::Footprint& footprint : board.footprints) wanted = wanted || (!footprint.model && namesKicadModel(footprint.modelName));
+    if (!wanted || folders.empty()) return 0;
+    ModelFinder finder(folders.front());
+    for (std::size_t i = 1; i < folders.size(); ++i) finder.addFolder(folders[i]);
+    if (finder.filesFound() == 0) return 0;
+    int given = 0;
+    std::map<const core::Mesh3*, std::shared_ptr<const core::Mesh3>> turned;   // one turned copy for all the parts on the back alike
+    for (core::Footprint& footprint : board.footprints) {
+        if (footprint.model || !namesKicadModel(footprint.modelName)) continue;
+        Placement placement;
+        std::copy(footprint.modelPlacement.offset, footprint.modelPlacement.offset + 3, placement.offset);
+        std::copy(footprint.modelPlacement.rotate, footprint.modelPlacement.rotate + 3, placement.rotate);
+        std::copy(footprint.modelPlacement.scale, footprint.modelPlacement.scale + 3, placement.scale);
+        std::shared_ptr<const core::Mesh3> model = finder.find(footprint.modelName, placement);
+        if (!model) continue;
+        if (footprint.side == core::Side::Back) {
+            auto& copy = turned[model.get()];
+            if (!copy) copy = core::fittedMesh(*model, 180, false);
+            model = copy;
+        }
+        footprint.model = model;
+        footprint.modelName.clear();   // its own model now, kept with the board
+        ++given;
+    }
+    return given;
+}
+
 }  // namespace ctrlboard::step

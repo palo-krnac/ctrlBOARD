@@ -888,3 +888,30 @@ TEST_CASE("The board as one IPC-2581 file: layers, packages, nets, copper, holes
 #endif
     fs::remove(file);
 }
+
+TEST_CASE("JLCPCB's corrections of the turn of parts fill the table and turn the parts in the placement file") {
+    const std::map<std::string, double> rows = io::jlcpcbPlacementRotations();
+    CHECK(rows.at("SOT-23*") == -90);
+    CHECK(rows.at("SOIC-*") == 270);
+    CHECK(rows.at("SOP-18_*") == 0);
+    CHECK(rows.at("SOP-*") == 270);
+    Board board;
+    board.setRectangularOutline(fromMm(20), fromMm(20));
+    Footprint sot;
+    sot.reference = "Q1";
+    sot.name = "SOT-23";
+    sot.rotation = 90;
+    board.footprints.push_back(sot);
+    Footprint sop = sot;
+    sop.reference = "U1";
+    sop.name = "SOP-18_7.0x12.5mm_P1.27mm";
+    board.footprints.push_back(sop);
+    Footprint chip = sot;
+    chip.reference = "R1";
+    chip.name = "R_0603_1608Metric";
+    board.footprints.push_back(chip);
+    board.placementRotations = rows;
+    CHECK(io::placementRotation(board, board.footprints[0]) == 0);     // 90 - 90
+    CHECK(io::placementRotation(board, board.footprints[1]) == 90);    // the longer row SOP-18_ wins over SOP-
+    CHECK(io::placementRotation(board, board.footprints[2]) == 90);    // a chip has no row
+}

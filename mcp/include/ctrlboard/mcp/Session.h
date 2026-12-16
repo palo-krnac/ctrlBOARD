@@ -81,6 +81,10 @@ struct Session {
     // Gives every part of the board that has no 3D model the model of the
     // footprint of the same name in the library. Returns how many got one.
     int modelsFromLibrary();
+    // After a board came from KiCad: models from the library for the footprints it has (modelsFromLibrary),
+    // then for the others the STEP files their KiCad models name, from the project's folder and KiCad's
+    // model folders (step::kicadModels). Returns how many parts have a model now.
+    int modelsForKicadBoard(const std::string& projectFolder);
 
     // Called after the board, the library or the undo history changed.
     std::function<void()> onChange;

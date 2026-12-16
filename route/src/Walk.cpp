@@ -25,6 +25,12 @@ bool trackIsClear(const core::Board& board, int net, int layer, Point a, Point b
     return segmentFree(fieldOf(board, net, layer, 0, width), core::toVec(a), core::toVec(b));
 }
 
+ClearanceCheck::ClearanceCheck(const core::Board& board) : m_board(board), m_copper(core::collectCopper(board)), m_holes(core::mechanicalHoles(board)) {}
+
+bool ClearanceCheck::track(int net, int layer, Point a, Point b, core::Coord width) const {
+    return segmentFree(fieldFrom(m_board, m_copper, m_holes, net, layer, 0, width), core::toVec(a), core::toVec(b));
+}
+
 Neck neckDown(const core::Board& board, int net, int layer, Point a, Point b, bool padAtA, bool padAtB, core::Coord reach) {
     Neck neck;
     const core::Coord full = board.trackWidthOn(net, layer), narrow = board.rules.minTrackWidth;
