@@ -1294,7 +1294,8 @@ TEST_CASE("an Altium board's regions and texts come over") {
     const std::string texts = text(33, 0xFFFF, 1100, 1400, "HELLO", false) + text(33, 0, 1250, 1200, "R1", true) +
                               text(33, 1, 1850, 1300, "R2", true) +       // its name is hidden
                               text(32, 0xFFFF, 1400, 1400, "X", false) +   // letters in copper on the bottom
-                              text(33, 0xFFFF, 1100, 1450, "'.Layer_Name'", false);
+                              text(33, 0xFFFF, 1100, 1450, "'.Layer_Name'", false) +
+                              text(33, 0xFFFF, 1100, 1480, "Rev '.PCB_Revision'", false);   // a parameter of the project
     // Dimensions: two bytes and a block of properties each. A linear one measuring along x the 300 mil
     // between two points (the second also 100 mil higher), its line 200 mil below; and a radial one.
     const auto dimension = [](const std::string& props) {
@@ -1326,7 +1327,7 @@ TEST_CASE("an Altium board's regions and texts come over") {
     REQUIRE(board.keepouts.size() == 1);
     CHECK(board.keepouts[0].layer == 0);
     // Texts: one on the board, the shown name of R1 at its place, none for R2; the copper letters as tracks.
-    REQUIRE(std::count_if(board.drawings.begin(), board.drawings.end(), [](const FootprintGraphic& g) { return g.group == 0; }) == 2);   // and the dimension's
+    REQUIRE(std::count_if(board.drawings.begin(), board.drawings.end(), [](const FootprintGraphic& g) { return g.group == 0; }) == 3);   // and the dimension's
     CHECK(board.drawings[0].kind == FootprintGraphic::Kind::Text);
     CHECK(board.drawings[0].text == "HELLO");
     CHECK(board.drawings[1].text == "Top Overlay");   // the special string of the layer's name
@@ -1359,6 +1360,26 @@ TEST_CASE("an Altium board's regions and texts come over") {
         return g.kind == FootprintGraphic::Kind::Line && g.a.y == 0 && g.b.y == 0 && std::min(g.a.x, g.b.x) == fromMm(2.54) && std::max(g.a.x, g.b.x) == fromMm(10.16);
     }));
     CHECK(std::find(report.notes.begin(), report.notes.end(), "Dimensions other than linear ones (angles, radii, leaders, datums) were left out.") != report.notes.end());
+    // A parameter of the project: as written and said so without the project, filled in with it.
+    CHECK(board.drawings[2].text == "Rev '.PCB_Revision'");
+    CHECK(std::find(report.notes.begin(), report.notes.end(), "Special strings of Altium other than the name, comment and layer (.PCB_Revision and the like) stay as written.") != report.notes.end());
+    Board withProject;
+    io::KicadProjectReport projectReport;
+    io::importAltiumBoard(file, withProject, &projectReport, {{"PCB_Revision", "B"}, {"Designer", "P. K."}});
+    CHECK(withProject.drawings[2].text == "Rev B");
+    CHECK(std::find(projectReport.notes.begin(), projectReport.notes.end(), "Special strings of Altium other than the name, comment and layer (.PCB_Revision and the like) stay as written.") == projectReport.notes.end());
+    // The same through the project file, which names the board and holds the parameters.
+    {
+        namespace fs = std::filesystem;
+        const fs::path folder = fs::temp_directory_path() / "ctrlboard-altium-project";
+        fs::create_directories(folder);
+        std::ofstream(folder / "demo.PcbDoc", std::ios::binary) << file;
+        std::ofstream(folder / "demo.PrjPcb", std::ios::binary) << "[Design]\r\nVersion=1.0\r\n\r\n[Document1]\r\nDocumentPath=demo.PcbDoc\r\n\r\n"
+                                                                    "[Parameter1]\r\nName=PCB_Revision\r\nValue=C\r\n";
+        const Board project = io::importAltiumProject((folder / "demo.PrjPcb").string());
+        CHECK(project.drawings[2].text == "Rev C");
+        fs::remove_all(folder);
+    }
 }
 
 TEST_CASE("an Altium board comes over: outline, components with pads, tracks, vias and nets") {

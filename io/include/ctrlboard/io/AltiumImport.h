@@ -23,7 +23,10 @@ core::Board importAltiumProject(const std::string& path, KicadProjectReport* rep
 
 // The streams of an OLE compound file by their paths ("Board6/Data"); empty when it is none.
 std::map<std::string, std::string> readCompoundFile(const std::string& bytes);
-void importAltiumBoard(const std::string& bytes, core::Board& board, KicadProjectReport* report = nullptr);
+// The board of a .PcbDoc. `parameters`: those of its project (Name, Value), for the special strings of texts
+// that name them ('.PCB_Revision').
+void importAltiumBoard(const std::string& bytes, core::Board& board, KicadProjectReport* report = nullptr,
+                       const std::map<std::string, std::string>& parameters = {});
 core::Schematic importAltiumSchematic(const std::string& bytes, KicadProjectReport* report = nullptr);
 
 // Reads an Altium library: the footprints of a .PcbLib or the symbols of a .SchLib (both OLE compound

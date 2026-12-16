@@ -25,6 +25,11 @@ vyvedenie s mikroprekovmi, cena súčiastok s množstevnými zľavami, puzdrá p
   mount_type, v mm) – tak, ako ich píše vlastný doplnok PCBWay pre KiCad; aj pre každý variant osadenia.
   Package a MPN sa berú z polí `package` a `mpn`.
 
+### Import z Altia: parametre projektu v textoch (I-04)
+
+- Texty dosky so špeciálnym reťazcom parametra projektu (`'.PCB_Revision'`, `.Designer` …) dostanú jeho
+  hodnotu z `.PrjPcb` (sekcie `[ParameterN]`); bez projektu ostanú napísané a import to povie.
+
 ### Export ODB++ (V-07)
 
 - Výrobné súbory majú aj úlohu ODB++ 8.1 v jednom ZIP (`-odb.zip`; MCP `export_odb`): matica vrstiev od

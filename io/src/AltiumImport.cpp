@@ -330,7 +330,7 @@ std::vector<Point> withHoles(std::vector<Point> outline, const std::vector<std::
     return outline;
 }
 
-void importAltiumBoard(const std::string& bytes, Board& board, KicadProjectReport* report) {
+void importAltiumBoard(const std::string& bytes, Board& board, KicadProjectReport* report, const std::map<std::string, std::string>& parameters) {
     const std::map<std::string, std::string> streams = readCompoundFile(bytes);
     if (!streams.count("Board6/Data")) throw std::runtime_error("This is no Altium board (.PcbDoc)");
     std::set<std::string> said;
@@ -702,6 +702,16 @@ void importAltiumBoard(const std::string& bytes, Board& board, KicadProjectRepor
                                     : layer == kBottomOverlay ? "Bottom Overlay" : "Mid-Layer " + std::to_string(layer - 1);
         for (const std::string special : {"'.Layer_Name'", ".Layer_Name"}) {
             for (std::size_t at = words.find(special); at != std::string::npos; at = words.find(special, at + layerName.size())) words.replace(at, special.size(), layerName);
+        }
+        // The parameters of the project ('.PCB_Revision'), by name in any case, quoted inside a text or the whole text.
+        for (const auto& [parameter, value] : parameters) {
+            const auto lower = [](std::string text) {
+                std::transform(text.begin(), text.end(), text.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+                return text;
+            };
+            const std::string quoted = lower("'." + parameter + "'");
+            for (std::size_t at = lower(words).find(quoted); at != std::string::npos; at = lower(words).find(quoted, at + value.size())) words.replace(at, quoted.size(), value);
+            if (lower(words) == lower("." + parameter)) words = value;
         }
         if (words.find("'.") != std::string::npos || (words.size() > 1 && words[0] == '.' && std::isalpha(static_cast<unsigned char>(words[1]))))
             note("Special strings of Altium other than the name, comment and layer (.PCB_Revision and the like) stay as written.");
@@ -1113,11 +1123,21 @@ Board importAltiumProject(const std::string& path, KicadProjectReport* report) {
     std::transform(ending.begin(), ending.end(), ending.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
     std::vector<fs::path> sheets;
     fs::path pcb;
+    std::map<std::string, std::string> parameters;
     if (ending == ".prjpcb") {
-        // [DocumentN] DocumentPath=power.SchDoc
+        // [DocumentN] DocumentPath=power.SchDoc; [ParameterN] Name=PCB_Revision, Value=A
         std::istringstream lines(readFile(given));
+        bool inParameter = false;
+        std::string parameterName;
         for (std::string line; std::getline(lines, line);) {
             if (!line.empty() && line.back() == '\r') line.pop_back();
+            if (!line.empty() && line.front() == '[') {
+                inParameter = line.rfind("[Parameter", 0) == 0;
+                parameterName.clear();
+                continue;
+            }
+            if (inParameter && line.rfind("Name=", 0) == 0) parameterName = line.substr(5);
+            if (inParameter && line.rfind("Value=", 0) == 0 && !parameterName.empty()) parameters[parameterName] = line.substr(6);
             if (line.rfind("DocumentPath=", 0) != 0) continue;
             std::string file = line.substr(13);
             std::replace(file.begin(), file.end(), '\\', '/');
@@ -1137,7 +1157,7 @@ Board importAltiumProject(const std::string& path, KicadProjectReport* report) {
     Board board;
     board.name = given.stem().string();
     if (!pcb.empty()) {
-        if (fs::exists(pcb)) importAltiumBoard(readFile(pcb), board, report);
+        if (fs::exists(pcb)) importAltiumBoard(readFile(pcb), board, report, parameters);
         else if (report) report->notes.push_back("The board of the project was not found.");
     }
     bool first = true;
