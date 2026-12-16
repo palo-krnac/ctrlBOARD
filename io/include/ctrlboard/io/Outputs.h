@@ -121,6 +121,9 @@ std::string fiducialsCsv(const core::Board& board);
 double placementRotation(const core::Footprint& footprint);
 // The same with the table of the board (Board::placementRotations) added: a correction for every part of a footprint.
 double placementRotation(const core::Board& board, const core::Footprint& footprint);
+// The corrections JLCPCB's assembly needs for KiCad's footprints, as rows of Board::placementRotations
+// (degrees counter-clockwise added to the part's own turn): SOT-23 -90, SOIC 270, QFN 270 ...
+std::map<std::string, double> jlcpcbPlacementRotations();
 
 // The netlist of the board in the IPC-D-356 format, for the electrical test at the factory: every pad
 // and every via with its net, its place, its hole and its size. Lengths in 0.001 mm.

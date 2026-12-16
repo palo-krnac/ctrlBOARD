@@ -1368,5 +1368,13 @@
  "Type the client id and the client secret of your DigiKey API application first.": "Escriba primero el client id y el client secret de su aplicación de la API de DigiKey.",
  "DigiKey did not let the application in: %1": "DigiKey no admitió la aplicación: %1",
  "Asking DigiKey...": "Consultando a DigiKey...",
- "Fill in the account of at least one supplier: Mouser, Farnell, TME or DigiKey.": "Rellene la cuenta de al menos un proveedor: Mouser, Farnell, TME o DigiKey."
+ "Fill in the account of at least one supplier: Mouser, Farnell, TME or DigiKey.": "Rellene la cuenta de al menos un proveedor: Mouser, Farnell, TME o DigiKey.",
+ "3D models: %1 of %2 parts.": "Modelos 3D: %1 de %2 componentes.",
+ "JLCPCB's Corrections": "Correcciones de JLCPCB",
+ "Adds the rows JLCPCB's assembly needs for KiCad's footprints (SOT-23, SOIC, QFN ...); rows already here stay": "Añade las filas que el montaje de JLCPCB necesita para las huellas de KiCad (SOT-23, SOIC, QFN ...); las filas existentes se mantienen",
+ "Areas without vias (vRestrict) were left out: tracks may still go there, only vias may not.": "Las áreas sin vías (vRestrict) se omitieron: las pistas pueden pasar por ellas, solo las vías no.",
+ "Regions on mask, paste and mechanical layers and cutouts of poured copper were left out.": "Se omitieron las regiones en capas de máscara, pasta y mecánicas y los recortes del cobre vertido.",
+ "Texts on mask, paste and mechanical layers were left out.": "Se omitieron los textos en capas de máscara, pasta y mecánicas.",
+ "Special strings of Altium other than the name, comment and layer (.PCB_Revision and the like) stay as written.": "Las cadenas especiales de Altium, salvo el designador, el comentario y la capa (.PCB_Revision y similares), quedan tal como están escritas.",
+ "Dimensions of the board were left out.": "Se omitieron las cotas de la placa."
 }

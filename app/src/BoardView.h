@@ -249,6 +249,9 @@ private:
     std::vector<std::pair<int, ctrlboard::core::Via>> m_groupVias;
     // A laid track being dragged across itself: its place, and the tracks and vias as they were.
     int m_dragTrackIndex = -1;
+    // Pressed on a corner of the track (where it meets exactly one other of its net): that corner is dragged.
+    bool m_dragTrackCorner = false;
+    bool m_dragCornerAtB = false;
     std::vector<ctrlboard::core::Track> m_dragTracks;
     std::vector<ctrlboard::core::Via> m_dragVias;
     bool m_cursorInside = false;  // the mouse is over the view: the drawn cross is shown
@@ -272,7 +275,10 @@ private:
     int m_pairNets[2] = {0, 0};
     ctrlboard::core::Point m_pairPads[2];
     std::vector<ctrlboard::core::Point> m_pairAxis;
-    std::size_t m_pairTracksFrom = 0;
+    // The tracks and vias before the stroke of the pair since its start or its last vias: each click lays the
+    // stroke anew on them, pushing what is in its way aside when pushing is on.
+    std::vector<ctrlboard::core::Track> m_pairBaseTracks;
+    std::vector<ctrlboard::core::Via> m_pairBaseVias;
     double m_yaw = -30, m_pitch = 50;
     ctrlboard::io::Frame m_frame;
     QImage m_image;

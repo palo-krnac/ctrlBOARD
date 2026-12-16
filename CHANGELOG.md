@@ -7,6 +7,52 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 Automatické ukladanie a obnova po páde, 30× rýchlejšie kreslenie veľkých dosiek, rýchlejšie knižnice, BGA
 vyvedenie s mikroprekovmi, cena súčiastok s množstevnými zľavami, puzdrá podľa IPC-7351B, knižnica NXP MCX.
 
+### Odtláčanie a ťahanie ciest (R-01)
+
+- Diferenciálny pár pri ťahaní odtláča cesty a prekovy iných sietí z cesty oboch svojich ciest naraz; jeho
+  vlastné cesty sa nikdy neodtláčajú. Krok späť (Backspace) vráti aj odtlačené cesty.
+- Roh cesty sa dá ťahať myšou (chytiť pri konci úseku, kde sa stretajú presne dve cesty siete): obe
+  cesty ho nasledujú zo svojich vzdialených koncov po ôsmich smeroch, s odtláčaním. MCP `track_corner_drag`.
+- Po odtlačení sa zbytočné zalomenia vyhladia – cesta, ktorá sa medzi dvoma odtlačeniami vráti hore a
+  znova klesne, ostane dole. Len kratšie a najviac 1 mm od pôvodnej cesty, takže úmyselné obchádzky ostanú.
+- Oprava: odtlačenie, ktoré cestu neodsunulo dosť ďaleko, ju ohýbalo donekonečna a program zamrzol
+  (na STMBL 5.0); teraz najviac 32 ohnutí, potom sa odmietne.
+- Rýchlejšie: meď dosky sa pri kontrolách zbiera raz namiesto pri každej ceste – na STMBL 5.0 priemerne
+  40 ms na odtlačenie namiesto 137 ms.
+
+### Import z Altia: výplne (I-04)
+
+- Výplne (Fills) dosky z Altia: na medi ako meď svojej siete (rozliata meď ich obrysu), na vrstve Overlay ako
+  vyplnený tvar potlače (aj v puzdre), na vrstve Keep-Out ako zakázaná oblasť medi; otočené výplne s otočením.
+- Oblasti (Regions) z Altia, s oblúkmi (ShapeBasedRegions6) a s otvormi: na medi meď svojej siete, na
+  prekrytí vyplnená potlač, zakázané oblasti (Keep-Out, aj na jednej vrstve medi), výrezy dosky. Kúsky výplne
+  rozliatych polygónov sa preskočia – polygóny sa rozlejú nanovo.
+- Texty z Altia: na potlači dosky aj súčiastok (označenie a komentár ako `${REFERENCE}`/`${VALUE}`, skryté
+  sa vynechajú), v medi ako cesty bez siete; špeciálny reťazec `.Layer_Name` sa nahradí menom vrstvy.
+  Skúšané na skutočných doskách (HiFive1, Fastino, eDP adaptér, Nano XL Link). Kóty zatiaľ neprejdú.
+
+### Import z EAGLE: zakázané oblasti a frézovanie (I-04)
+
+- Oblasti tRestrict a bRestrict prídu ako zakázané oblasti medi na hornej a spodnej vrstve, tKeepout a bKeepout ako
+  oblasti bez súčiastok – z dosky aj z puzdier (na súčiastke na spodku si strany vymenia). Obdĺžniky, mnohouholníky,
+  kruhy aj hrubé čiary.
+- Uzavreté čiary na vrstve Milling sú výrezy v doske ako tie na Dimension. Oblasti vRestrict (len bez prekovov)
+  neprejdú, s poznámkou.
+
+### Otočenia pre JLCPCB jedným kliknutím (V-03)
+
+- **Doska → Otočenia pri osadzovaní → Opravy pre JLCPCB:** pridá 76 riadkov, o koľko sa súčiastky puzdier KiCadu
+  v osadzovacom súbore otočia, aby ich JLCPCB osadil správne (SOT-23 −90°, SOIC 270°, QFN 270° …; podľa tabuľky
+  JLCKicadTools). Riadky, ktoré v tabuľke už sú, ostanú. MCP: `placement_rotation` s `preset: "jlcpcb"`.
+
+### Import z KiCadu s 3D modelmi (I-01)
+
+- Pri importe projektu KiCad dostanú súčiastky 3D modely: z knižníc programu, keď majú puzdro rovnakého mena,
+  inak zo súborov STEP, ktoré ich puzdrá v KiCade menujú (`${KICAD9_3DMODEL_DIR}/…/SOIC-8.wrl` → `SOIC-8.step`),
+  hľadaných v priečinku projektu a v priečinkoch modelov KiCadu na počítači – s posunom, otočením a mierkou
+  z KiCadu; súčiastka na spodku sa otočí ako jej plôšky. Okno importu povie, koľko súčiastok model má; modely sa
+  uložia s doskou. Rovnako v MCP (`kicad_project_import` vráti `with_model`) a v `ctrlboard-cli import-kicad`.
+
 ### ngspice pribalený (S-17)
 
 - Inštalátor pre Windows a AppImage pre Linux pribalia simulátor **ngspice** (licencia BSD) do priečinka `spice`

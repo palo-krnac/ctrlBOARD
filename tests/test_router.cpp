@@ -920,6 +920,121 @@ TEST_CASE("The autorouter lays the tracks of an impedance class as wide as each 
     }
 }
 
+namespace {
+
+// The tracks of a net as one line along the eight directions from `from` to `to`: no loose corner, no
+// two pieces in one line at a corner, nothing slanted at another angle.
+void checkOneLine(const Board& board, int net, Point from, Point to) {
+    std::vector<Track> pieces;
+    for (const Track& t : board.tracks) {
+        if (t.net == net) pieces.push_back(t);
+    }
+    std::map<std::pair<Coord, Coord>, std::vector<std::size_t>> at;
+    for (std::size_t i = 0; i < pieces.size(); ++i) {
+        const Track& t = pieces[i];
+        const Coord dx = std::abs(t.b.x - t.a.x), dy = std::abs(t.b.y - t.a.y);
+        CHECK((dx == 0 || dy == 0 || std::abs(dx - dy) < 10));
+        at[{t.a.x, t.a.y}].push_back(i);
+        at[{t.b.x, t.b.y}].push_back(i);
+    }
+    for (const auto& [where, list] : at) {
+        const bool end = where == std::pair{from.x, from.y} || where == std::pair{to.x, to.y};
+        CHECK(list.size() == (end ? 1u : 2u));
+        if (list.size() != 2) continue;
+        const Point p{where.first, where.second};
+        const Track& u = pieces[list[0]];
+        const Track& v = pieces[list[1]];
+        const Point q = u.a == p ? u.b : u.a, r = v.a == p ? v.b : v.a;
+        const double cross = static_cast<double>(q.x - p.x) * static_cast<double>(r.y - p.y) - static_cast<double>(q.y - p.y) * static_cast<double>(r.x - p.x);
+        CHECK(std::abs(cross) > 1e6);   // a real corner, not two pieces of one straight
+    }
+}
+
+}  // namespace
+
+TEST_CASE("Pushes one after another leave no stairs; a pair pushes as one; a corner is dragged") {
+    Board board;
+    board.setRectangularOutline(fromMm(40), fromMm(30));
+    const int a = board.addNet("A"), b = board.addNet("B");
+    board.tracks.push_back({b, 0, {fromMm(5), fromMm(10)}, {fromMm(35), fromMm(10)}, fromMm(0.25)});
+    // Two pushes from above side by side with a gap between: B does not come back up in the gap for
+    // nothing, it stays down under both in one line.
+    const route::Shove first = route::shoveTracks(board, a, 0, {fromMm(12), fromMm(10.3)}, {fromMm(28), fromMm(10.3)});
+    REQUIRE(first.ok);
+    Board once = board;
+    once.tracks = first.tracks;
+    once.tracks.push_back({a, 0, {fromMm(12), fromMm(10.3)}, {fromMm(28), fromMm(10.3)}, once.trackWidthOf(a)});
+    const route::Shove second = route::shoveTracks(once, a, 0, {fromMm(29), fromMm(10.3)}, {fromMm(33), fromMm(10.3)});
+    REQUIRE(second.ok);
+    Board twice = once;
+    twice.tracks = second.tracks;
+    twice.tracks.push_back({a, 0, {fromMm(29), fromMm(10.3)}, {fromMm(33), fromMm(10.3)}, twice.trackWidthOf(a)});
+    checkOneLine(twice, b, {fromMm(5), fromMm(10)}, {fromMm(35), fromMm(10)});
+    CHECK(std::count_if(twice.tracks.begin(), twice.tracks.end(), [&](const Track& t) { return t.net == b; }) <= 5);   // down once, up once
+    for (const drc::Violation& violation : drc::check(twice).violations) {
+        CHECK(violation.type != "clearance");
+        CHECK(violation.type != "short");
+    }
+
+    // A differential pair laid across B's way pushes it beyond both tracks; the pair keeps its tracks.
+    Board pairBoard;
+    pairBoard.setRectangularOutline(fromMm(40), fromMm(30));
+    const int p = pairBoard.addNet("D_P"), n = pairBoard.addNet("D_N"), o = pairBoard.addNet("O");
+    pairBoard.tracks.push_back({o, 0, {fromMm(5), fromMm(10)}, {fromMm(35), fromMm(10)}, fromMm(0.25)});
+    const std::vector<Track> pair = {{p, 0, {fromMm(12), fromMm(10.2)}, {fromMm(28), fromMm(10.2)}, fromMm(0.2)},
+                                     {n, 0, {fromMm(12), fromMm(10.6)}, {fromMm(28), fromMm(10.6)}, fromMm(0.2)}};
+    const route::Shove both = route::shoveMany(pairBoard, pair);
+    REQUIRE(both.ok);
+    CHECK(both.moved >= 1);
+    Board laid = pairBoard;
+    laid.tracks = both.tracks;
+    CHECK(std::none_of(laid.tracks.begin(), laid.tracks.end(), [&](const Track& t) { return t.net == p || t.net == n; }));
+    laid.tracks.insert(laid.tracks.end(), pair.begin(), pair.end());
+    for (const drc::Violation& violation : drc::check(laid).violations) {
+        CHECK(violation.type != "clearance");
+        CHECK(violation.type != "short");
+    }
+    checkOneLine(laid, o, {fromMm(5), fromMm(10)}, {fromMm(35), fromMm(10)});
+    // A track of the pair already laid in the way of the other is never pushed: refused.
+    Board inWay = pairBoard;
+    inWay.tracks.push_back({n, 0, {fromMm(12), fromMm(20.1)}, {fromMm(28), fromMm(20.1)}, fromMm(0.2)});
+    CHECK_FALSE(route::shoveMany(inWay, {{p, 0, {fromMm(12), fromMm(20)}, {fromMm(28), fromMm(20)}, fromMm(0.2)}}).ok);
+
+    // A corner dragged: A runs (5,5)-(20,5)-(20,20); its corner goes to (24,8), B's short track there is pushed.
+    Board cornerBoard;
+    cornerBoard.setRectangularOutline(fromMm(40), fromMm(30));
+    const int ca = cornerBoard.addNet("A"), cb = cornerBoard.addNet("B");
+    cornerBoard.tracks.push_back({ca, 0, {fromMm(5), fromMm(5)}, {fromMm(20), fromMm(5)}, fromMm(0.25)});
+    cornerBoard.tracks.push_back({ca, 0, {fromMm(20), fromMm(5)}, {fromMm(20), fromMm(20)}, fromMm(0.25)});
+    const route::Drag dragged = route::dragCorner(cornerBoard, 0, true, {fromMm(24), fromMm(8)});
+    REQUIRE(dragged.ok);
+    Board moved = cornerBoard;
+    moved.tracks = dragged.tracks;
+    checkOneLine(moved, ca, {fromMm(5), fromMm(5)}, {fromMm(20), fromMm(20)});
+    CHECK(std::any_of(moved.tracks.begin(), moved.tracks.end(), [&](const Track& t) { return t.net == ca && (t.a == Point{fromMm(24), fromMm(8)} || t.b == Point{fromMm(24), fromMm(8)}); }));
+    // With a via of B beside the new corner: the via steps aside, or without shove the drag is refused.
+    cornerBoard.vias.push_back({cb, {fromMm(24.4), fromMm(8.4)}, fromMm(0.6), fromMm(0.3)});
+    const route::Drag into = route::dragCorner(cornerBoard, 0, true, {fromMm(24), fromMm(8)});
+    REQUIRE(into.ok);
+    CHECK(into.moved >= 1);
+    Board pushedB = cornerBoard;
+    pushedB.tracks = into.tracks;
+    pushedB.vias = into.vias;
+    for (const drc::Violation& violation : drc::check(pushedB).violations) {
+        CHECK(violation.type != "clearance");
+        CHECK(violation.type != "short");
+    }
+    CHECK_FALSE(route::dragCorner(cornerBoard, 0, true, {fromMm(24), fromMm(8)}, false).ok);
+    // Not a corner of two tracks: the loose end, a via on it, a branch.
+    CHECK_FALSE(route::dragCorner(cornerBoard, 0, false, {fromMm(6), fromMm(8)}).ok);
+    Board viaBoard = cornerBoard;
+    viaBoard.vias.push_back({ca, {fromMm(20), fromMm(5)}, fromMm(0.6), fromMm(0.3)});
+    CHECK_FALSE(route::dragCorner(viaBoard, 0, true, {fromMm(24), fromMm(8)}).ok);
+    Board branch = cornerBoard;
+    branch.tracks.push_back({ca, 0, {fromMm(20), fromMm(5)}, {fromMm(20), fromMm(1)}, fromMm(0.25)});
+    CHECK_FALSE(route::dragCorner(branch, 0, true, {fromMm(24), fromMm(8)}).ok);
+}
+
 TEST_CASE("A track drawn by hand pushes tracks of other nets aside") {
     Board board;
     board.setRectangularOutline(fromMm(40), fromMm(30));
