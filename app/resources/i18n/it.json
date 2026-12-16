@@ -1406,5 +1406,9 @@
  "%1 tracks and %2 vias belong to the group of %3 now.": "%1 piste e %2 via appartengono ora al gruppo %3.",
  "Vias and tracks are found by the name of their net, tracks also by a copper layer named in full (B.Cu); drawings by what they are (line, arc, circle, polygon) or by their layer (F.SilkS, Dwgs.User)": "I via e le piste si trovano dal nome della loro net, le piste anche dal nome completo di un layer di rame (B.Cu); i disegni da ciò che sono (line, arc, circle, polygon) o dal loro layer (F.SilkS, Dwgs.User)",
  "tracks": "piste",
- "%1 mm, %2 pieces": "%1 mm, %2 tratti"
+ "%1 mm, %2 pieces": "%1 mm, %2 tratti",
+ "Finish Drawing": "Termina il disegno",
+ "Take Back the Last Piece": "Togli l'ultimo tratto",
+ "Switch the Corner of the Wire": "Cambia l'angolo del filo",
+ "While Drawing": "Durante il disegno"
 }

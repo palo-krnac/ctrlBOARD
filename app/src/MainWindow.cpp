@@ -1054,6 +1054,28 @@ void MainWindow::buildActions() {
         add(layers, nullptr, "", QT_TR_NOOP("Front Copper"), QKeySequence(Qt::Key_PageUp), onBoard([this] { m_view->changeLayer(0); }));
         add(layers, nullptr, "", QT_TR_NOOP("Back Copper"), QKeySequence(Qt::Key_PageDown), onBoard([this] { m_view->changeLayer(m_session.board.copperLayers - 1); }));
     }
+    {
+        // What the keys do while something is drawn (Enter, Backspace, / as in KiCad), as commands so their
+        // keys can be changed. They act only while the board or the schematic has the keyboard, so
+        // Enter and Backspace still work in the fields of the panels.
+        QMenu* drawing = tools->addMenu(tr("While Drawing"));
+        const auto inView = [this](QAction* action) {
+            action->setShortcutContext(Qt::WidgetWithChildrenShortcut);
+            m_view->addAction(action);
+            m_schematic->addAction(action);
+        };
+        inView(add(drawing, nullptr, "", QT_TR_NOOP("Finish Drawing"), QKeySequence(Qt::Key_Return), [this] {
+            if (onSchematic()) m_schematic->finishDrawing();
+            else if (!onLibrary()) m_view->finishDrawing();
+        }));
+        inView(add(drawing, nullptr, "", QT_TR_NOOP("Take Back the Last Piece"), QKeySequence(Qt::Key_Backspace), [this] {
+            if (onSchematic()) m_schematic->stepBack();
+            else if (!onLibrary()) m_view->stepBack();
+        }));
+        inView(add(drawing, nullptr, "", QT_TR_NOOP("Switch the Corner of the Wire"), QKeySequence(Qt::Key_Slash), [this] {
+            if (onSchematic()) m_schematic->switchCorner();
+        }));
+    }
     for (QAction* action : {m_selectTool, m_routeTool, m_labelTool}) {
         action->setCheckable(true);
         toolGroup->addAction(action);

@@ -125,6 +125,10 @@ public:
     // Another copper layer to work on. While a track is drawn a via takes it there: a blind or buried one
     // when the rules list one between the two layers, else a through via. Not while a pair is drawn.
     void changeLayer(int layer);
+    // While drawing (a polygon, an area, a pair): the last corner or piece is taken back. False when nothing was being drawn.
+    bool stepBack();
+    // The polygon or area drawn is closed, the track or pair being laid is finished. False when nothing was being drawn.
+    bool finishDrawing();
 
     Selection selection() const { return m_selection; }
     void select(Selection selection);

@@ -1365,29 +1365,49 @@ void BoardView::keepoutFinish() {
     update();
 }
 
-void BoardView::keyPressEvent(QKeyEvent* event) {
-    if (m_tool == Tool::Keepout && (event->key() == Qt::Key_Return || event->key() == Qt::Key_Enter)) {
-        keepoutFinish();
-        return;
-    }
-    if (m_tool == Tool::Draw && m_drawKind == DrawKind::Polygon && (event->key() == Qt::Key_Return || event->key() == Qt::Key_Enter)) {
-        drawFinish();
-        return;
-    }
-    if (m_tool == Tool::Draw && m_drawKind == DrawKind::Polygon && event->key() == Qt::Key_Backspace && !m_drawPoints.empty()) {
+bool BoardView::stepBack() {
+    if (m_tool == Tool::Draw && m_drawKind == DrawKind::Polygon && !m_drawPoints.empty()) {
         m_drawPoints.pop_back();
         update();
-        return;
+        return true;
     }
-    if (m_tool == Tool::Keepout && event->key() == Qt::Key_Backspace && !m_keepoutCorners.empty()) {
+    if (m_tool == Tool::Keepout && !m_keepoutCorners.empty()) {
         m_keepoutCorners.pop_back();
         update();
-        return;
+        return true;
     }
-    if (m_pairing && event->key() == Qt::Key_Backspace) {
+    if (m_pairing) {
         pairBack();
-        return;
+        return true;
     }
+    return false;
+}
+
+bool BoardView::finishDrawing() {
+    if (m_tool == Tool::Keepout && !m_keepoutCorners.empty()) {
+        keepoutFinish();
+        return true;
+    }
+    if (m_tool == Tool::Draw && m_drawKind == DrawKind::Polygon && !m_drawPoints.empty()) {
+        drawFinish();
+        return true;
+    }
+    if (m_pairing) {
+        pairFinish();
+        return true;
+    }
+    if (m_routing) {
+        routeFinish();
+        return true;
+    }
+    return false;
+}
+
+void BoardView::keyPressEvent(QKeyEvent* event) {
+    // The keys of these are commands of the window (Tools -> While Drawing), which can be given other keys;
+    // these are for when the command has none.
+    if ((event->key() == Qt::Key_Return || event->key() == Qt::Key_Enter) && finishDrawing()) return;
+    if (event->key() == Qt::Key_Backspace && stepBack()) return;
     if (m_pairing && event->key() == Qt::Key_V) {
         pairVia();
         return;

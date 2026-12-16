@@ -1475,5 +1475,9 @@
  "%1 tracks and %2 vias belong to the group of %3 now.": "%1 spojov a %2 prekovov teraz patrí do skupiny %3.",
  "Vias and tracks are found by the name of their net, tracks also by a copper layer named in full (B.Cu); drawings by what they are (line, arc, circle, polygon) or by their layer (F.SilkS, Dwgs.User)": "Prekovy a spoje sa hľadajú podľa mena siete, spoje aj podľa celého mena vrstvy medi (B.Cu); kresby podľa toho, čo sú (line, arc, circle, polygon), alebo podľa vrstvy (F.SilkS, Dwgs.User)",
  "tracks": "spoje",
- "%1 mm, %2 pieces": "%1 mm, %2 úsekov"
+ "%1 mm, %2 pieces": "%1 mm, %2 úsekov",
+ "Finish Drawing": "Dokončiť kreslenie",
+ "Take Back the Last Piece": "Vziať späť posledný úsek",
+ "Switch the Corner of the Wire": "Prepnúť roh drôtu",
+ "While Drawing": "Pri kreslení"
 }

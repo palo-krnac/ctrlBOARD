@@ -1406,5 +1406,9 @@
  "%1 tracks and %2 vias belong to the group of %3 now.": "%1 Leiterbahnen und %2 Vias gehören jetzt zur Gruppe %3.",
  "Vias and tracks are found by the name of their net, tracks also by a copper layer named in full (B.Cu); drawings by what they are (line, arc, circle, polygon) or by their layer (F.SilkS, Dwgs.User)": "Durchkontaktierungen und Leiterbahnen werden über den Namen ihres Netzes gefunden, Leiterbahnen auch über den vollen Namen einer Kupferlage (B.Cu); Zeichnungen über ihre Art (line, arc, circle, polygon) oder ihre Lage (F.SilkS, Dwgs.User)",
  "tracks": "Leiterbahnen",
- "%1 mm, %2 pieces": "%1 mm, %2 Stücke"
+ "%1 mm, %2 pieces": "%1 mm, %2 Stücke",
+ "Finish Drawing": "Zeichnen abschließen",
+ "Take Back the Last Piece": "Letztes Stück zurücknehmen",
+ "Switch the Corner of the Wire": "Ecke des Drahts umschalten",
+ "While Drawing": "Beim Zeichnen"
 }
