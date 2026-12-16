@@ -12,6 +12,7 @@
 #include <QHBoxLayout>
 #include <QHeaderView>
 #include <QLabel>
+#include <QLineEdit>
 #include <QMessageBox>
 #include <QPushButton>
 #include <QRegularExpression>
@@ -139,6 +140,15 @@ BoardSetup::BoardSetup(const Board& board, QWidget* parent)
     viasCovered->setObjectName(QStringLiteral("vias_covered"));
     viasCovered->setChecked(rules.viasCovered);
     maker->addRow(viasCovered);
+    // Blind and buried vias by their copper layers counted from the front: "1-2, 2-3".
+    QStringList spans;
+    for (const auto& [first, last] : rules.viaSpans) spans << QStringLiteral("%1-%2").arg(first + 1).arg(last + 1);
+    auto* viaSpans = new QLineEdit(spans.join(QStringLiteral(", ")), rulesPage);
+    viaSpans->setObjectName(QStringLiteral("via_spans"));
+    viaSpans->setPlaceholderText(tr("any"));
+    viaSpans->setToolTip(tr("The blind and buried vias the maker drills, by copper layers counted from the front: 1-2, 2-3. "
+                            "The autorouter uses them besides through vias; the rule check reports a via between other layers. Empty: any."));
+    maker->addRow(tr("Blind and buried vias (layers)"), viaSpans);
     tabs->addTab(scrolled(rulesPage), tr("Rules"));
 
     // ---- net classes ------------------------------------------------------------
@@ -360,6 +370,19 @@ Rules BoardSetup::rules(QString* problem) const {
         *problem = tr("A micro via needs a diameter and a smaller drill, or neither.");
     }
     if (const auto* covered = findChild<QCheckBox*>(QStringLiteral("vias_covered"))) rules.viasCovered = covered->isChecked();
+    if (const auto* spans = findChild<QLineEdit*>(QStringLiteral("via_spans"))) {
+        rules.viaSpans.clear();
+        for (const QString& part : spans->text().split(QRegularExpression(QStringLiteral("[,;\\s]+")), Qt::SkipEmptyParts)) {
+            const QRegularExpressionMatch pair = QRegularExpression(QStringLiteral("^(\\d+)-(\\d+)$")).match(part);
+            int first = pair.hasMatch() ? pair.captured(1).toInt() - 1 : -1, last = pair.hasMatch() ? pair.captured(2).toInt() - 1 : -1;
+            if (first > last) std::swap(first, last);
+            if (first < 0 || last >= m_copperLayers || first == last || (first == 0 && last == m_copperLayers - 1)) {
+                if (problem) *problem = tr("Blind and buried vias are pairs of two different copper layers of the board, not both outer ones, like 1-2, 2-3: %1").arg(part);
+                continue;
+            }
+            if (std::find(rules.viaSpans.begin(), rules.viaSpans.end(), std::pair{first, last}) == rules.viaSpans.end()) rules.viaSpans.push_back({first, last});
+        }
+    }
     rules.minTrackWidth = value("min_track_width");
     rules.minViaDiameter = value("min_via_diameter");
     rules.minViaDrill = value("min_via_drill");

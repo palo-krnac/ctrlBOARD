@@ -3915,6 +3915,32 @@ private slots:
         QCOMPARE(session.undoStack.size(), steps + 1);
     }
 
+    void blindViasAreNamedInTheBoardSetup() {
+        Board board;
+        board.copperLayers = 4;
+        board.rules.viaSpans = {{0, 1}};
+        BoardSetup setup(board);
+        auto* spans = setup.findChild<QLineEdit*>("via_spans");
+        QVERIFY(spans);
+        QCOMPARE(spans->text(), QStringLiteral("1-2"));
+        spans->setText(QStringLiteral("1-2, 3-2 ,2-3"));
+        QString problem;
+        Rules rules = setup.rules(&problem);
+        QVERIFY(problem.isEmpty());
+        QVERIFY((rules.viaSpans == std::vector<std::pair<int, int>>{{0, 1}, {1, 2}}));
+        spans->setText(QStringLiteral("1-4"));   // a through via
+        setup.rules(&problem);
+        QVERIFY(!problem.isEmpty());
+        problem.clear();
+        spans->setText(QStringLiteral("2-5"));   // beyond the board
+        setup.rules(&problem);
+        QVERIFY(!problem.isEmpty());
+        problem.clear();
+        spans->clear();
+        rules = setup.rules(&problem);
+        QVERIFY(problem.isEmpty() && rules.viaSpans.empty());
+    }
+
     void aUnitIsSwitchedAndTextsAreTurnedInTheProperties() {
         ctrlboard::mcp::Session session;
         Schematic& schematic = session.board.schematic;

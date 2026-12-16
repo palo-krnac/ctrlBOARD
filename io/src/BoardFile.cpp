@@ -930,6 +930,11 @@ std::string writeBoard(const Board& board) {
         j["rules"]["micro_via_drill"] = board.rules.microViaDrill;
     }
     if (!board.rules.viasCovered) j["rules"]["vias_covered"] = false;
+    if (!board.rules.viaSpans.empty()) {
+        json spans = json::array();
+        for (const auto& [first, last] : board.rules.viaSpans) spans.push_back({first, last});
+        j["rules"]["via_spans"] = spans;
+    }
     if (!board.rules.classes.empty()) {
         json classes = json::array();
         for (const NetClass& netClass : board.rules.classes) {
@@ -1184,6 +1189,14 @@ Board readBoard(const std::string& text) {
                     rules.microViaDiameter = diameter;
                     rules.microViaDrill = drill;
                 }
+            }
+            // Blind and buried vias the maker drills: pairs of copper layers within the board, first before last.
+            for (const json& span : r.value("via_spans", json::array())) {
+                if (!span.is_array() || span.size() != 2 || !span[0].is_number_integer() || !span[1].is_number_integer()) continue;
+                int first = span[0].get<int>(), last = span[1].get<int>();
+                if (first > last) std::swap(first, last);
+                if (first < 0 || last >= board.copperLayers || first == last) continue;
+                if (std::find(rules.viaSpans.begin(), rules.viaSpans.end(), std::pair{first, last}) == rules.viaSpans.end()) rules.viaSpans.push_back({first, last});
             }
             for (const json& entry : r.value("classes", json::array())) {
                 NetClass netClass;

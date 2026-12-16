@@ -35,6 +35,10 @@ struct Options {
     // The finished tracks are straightened: jogs and stairs the grid left are laid again from corner to
     // corner at 0, 45 and 90 degrees where that keeps the rules (never longer than before).
     bool smooth = true;
+    // The blind and buried vias of the rules (Rules::viaSpans) are used where a through via has no room or
+    // costs more: a via from the top to an inner layer leaves the layers under it free. A via between two
+    // neighbouring layers is a micro via when the rules give one.
+    bool blindVias = true;
 };
 
 struct NetResult {
