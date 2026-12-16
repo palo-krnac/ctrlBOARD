@@ -38,6 +38,7 @@
 #include "ctrlboard/io/BoardFile.h"
 #include "ctrlboard/io/Fabrication.h"
 #include "ctrlboard/io/Ipc2581.h"
+#include "ctrlboard/io/Odb.h"
 #include "ctrlboard/io/KicadImport.h"
 #include "ctrlboard/route/Tune.h"
 #include "ctrlboard/core/Length.h"
@@ -762,6 +763,10 @@ struct Server::Impl {
                       {"mask_expansion", toMm(r.maskExpansion)}, {"paste_shrink", toMm(r.pasteShrink)}, {"mask_bridge", toMm(r.maskBridge)},
                       {"stencil_thickness", toMm(r.stencilThickness)}, {"paste_area_ratio", r.pasteAreaRatio}, {"paste_aspect_ratio", r.pasteAspectRatio},
                       {"excluded", r.excluded.size()}};
+        if (!r.viaSpans.empty()) {
+            rules["via_spans"] = json::array();
+            for (const auto& [first, last] : r.viaSpans) rules["via_spans"].push_back({board.layerName(first), board.layerName(last)});
+        }
         if (std::any_of(r.layerUse.begin(), r.layerUse.end(), [](LayerUse use) { return use != LayerUse::Any; })) {
             rules["layer_use"] = json::object();
             for (int layer = 0; layer < board.copperLayers && layer < static_cast<int>(r.layerUse.size()); ++layer) {
@@ -1036,6 +1041,9 @@ struct Server::Impl {
              {"stencil_thickness", num("Thickness of the paste stencil the paste openings are checked against; 0 = not checked. Default 0.12")},
              {"paste_area_ratio", num("Least area ratio of a paste opening (floor over walls). Default 0.66 (IPC-7525)")},
              {"paste_aspect_ratio", num("Least width of a paste opening over the stencil thickness. Default 1.5")},
+             {"via_spans", {{"type", "array"}, {"items", {{"type", "array"}, {"items", {{"type", "string"}}}}},
+                            {"description", "The blind and buried vias the maker drills, each as its first and last copper layer, e.g. [[\"F.Cu\", \"In1.Cu\"], [\"In1.Cu\", \"In2.Cu\"]]. "
+                                            "The autorouter uses them besides through vias; the rule check reports a via that joins other layers. [] = any (the autorouter lays through vias only)."}}},
              {"layer_use", {{"type", "object"}, {"description", "What each copper layer is for when autorouting, by layer name: 'any', 'horizontal' (tracks left-right; the other way costs double), 'vertical', or 'power' (signals only when there is no other way). Example: {\"F.Cu\": \"horizontal\", \"B.Cu\": \"vertical\", \"In1.Cu\": \"power\"}"}}},
              {"checks", {{"type", "object"}, {"description", "Kind of finding to error, warning or ignore, for example {\"silk_over_pad\": \"ignore\"}"}}}},
             {}, true, [this](const json& args) {
@@ -1092,6 +1100,18 @@ struct Server::Impl {
                         if (what != "any" && what != "horizontal" && what != "vertical" && what != "power") throw ParamError("A layer is for 'any', 'horizontal', 'vertical' or 'power'");
                         r.layerUse[static_cast<std::size_t>(layerOf(name))] =
                             what == "horizontal" ? LayerUse::Horizontal : what == "vertical" ? LayerUse::Vertical : what == "power" ? LayerUse::Power : LayerUse::Any;
+                    }
+                }
+                if (args.contains("via_spans")) {
+                    if (!args["via_spans"].is_array()) throw ParamError("'via_spans' must be a list of [first layer, last layer]");
+                    r.viaSpans.clear();
+                    for (const json& span : args["via_spans"]) {
+                        if (!span.is_array() || span.size() != 2 || !span[0].is_string() || !span[1].is_string()) throw ParamError("Each via span is [first layer, last layer], by name");
+                        int first = layerOf(span[0].get<std::string>()), last = layerOf(span[1].get<std::string>());
+                        if (first > last) std::swap(first, last);
+                        if (first == last) throw ParamError("A via joins two different layers");
+                        if (first == 0 && last == board.copperLayers - 1) throw ParamError("From the front to the back is a through via: it is always allowed");
+                        if (std::find(r.viaSpans.begin(), r.viaSpans.end(), std::pair{first, last}) == r.viaSpans.end()) r.viaSpans.push_back({first, last});
                     }
                 }
                 if (r.viaDrill >= r.viaDiameter) {
@@ -2819,11 +2839,13 @@ struct Server::Impl {
              {"max_ripups", num("How many times a routed net may be taken out to let another through")},
              {"pairs", boolean("Route differential pairs first, each as a pair side by side at the gap of the rules. Default true.")},
              {"fanout", boolean("Fan ball grids (BGA) out first: dog bones, or micro vias in the balls where vias do not fit between them. "
-                                "Only when every net is routed. Default true.")}},
+                                "Only when every net is routed. Default true.")},
+             {"blind_vias", boolean("Use the blind and buried vias of the rules (rules_set via_spans) besides through vias. Default true.")}},
             {}, true, [this](const json& args) {
                 route::Options options;
                 options.pairs = args.value("pairs", true);
                 options.fanout = args.value("fanout", true);
+                options.blindVias = args.value("blind_vias", true);
                 if (args.contains("grid")) options.grid = length(args, "grid");
                 if (args.contains("via_cost")) options.viaCostMm = number(args, "via_cost");
                 if (args.contains("max_ripups")) options.maxRipups = static_cast<int>(number(args, "max_ripups"));
@@ -3283,6 +3305,16 @@ struct Server::Impl {
                 return json{{"path", text(args, "path")}, {"bytes", xml.size()}};
             }});
 
+        add("export_odb", {"Write the board as an ODB++ job (version 8.1) packed in one ZIP file: the matrix of layers, the "
+                           "outline, the copper of every layer, mask, paste, silkscreen, holes and slots, the parts with their "
+                           "pins and the nets with what each joins. export_fabrication writes it too, beside the Gerber files.",
+            {{"path", str("ZIP file to write, for example board-odb.zip")}},
+            {"path"}, false, [this](const json& args) {
+                const std::string zip = io::odbArchive(board, board.name.empty() ? "board" : board.name);
+                io::writeTextFile(text(args, "path"), zip);
+                return json{{"path", text(args, "path")}, {"bytes", zip.size()}};
+            }});
+
         add("export_fabrication", {"Write everything needed to have the board made and assembled into a "
                                    "folder: Gerber files for copper, solder mask, paste and outline, Excellon "
                                    "drill files, the bill of materials and the placement files (CSV and "
@@ -3307,6 +3339,7 @@ struct Server::Impl {
                 files[name + "-bottom.pos"] = io::placementPos(board, Side::Back);
                 files[name + ".ipc"] = io::ipcD356(board);  // the netlist for the electrical test
                 files[name + "-ipc2581.xml"] = io::ipc2581(board, name);  // all of it in one file, for houses that read IPC-2581
+                files[name + "-odb.zip"] = io::odbArchive(board, name);    // and as an ODB++ job, for houses that read that
                 // Each assembly variant gets a bill of materials and placement files of its own.
                 for (const Board::Variant& variant : board.variants) {
                     const Board built = board.withVariant(variant.name);

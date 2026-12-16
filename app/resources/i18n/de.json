@@ -1376,5 +1376,17 @@
  "Regions on mask, paste and mechanical layers and cutouts of poured copper were left out.": "Bereiche auf Masken-, Pasten- und mechanischen Lagen sowie Aussparungen von Kupferflächen wurden ausgelassen.",
  "Texts on mask, paste and mechanical layers were left out.": "Texte auf Masken-, Pasten- und mechanischen Lagen wurden ausgelassen.",
  "Special strings of Altium other than the name, comment and layer (.PCB_Revision and the like) stay as written.": "Sonderzeichenfolgen von Altium außer Bezeichner, Kommentar und Lage (.PCB_Revision u. ä.) bleiben wie geschrieben.",
- "Dimensions of the board were left out.": "Bemaßungen der Leiterplatte wurden ausgelassen."
+ "any": "beliebig",
+ "The blind and buried vias the maker drills, by copper layers counted from the front: 1-2, 2-3. The autorouter uses them besides through vias; the rule check reports a via between other layers. Empty: any.": "Die Blind- und Buried-Vias, die der Hersteller bohrt, nach Kupferlagen von oben gezählt: 1-2, 2-3. Der Autorouter nutzt sie neben durchgehenden Vias; die Regelprüfung meldet ein Via zwischen anderen Lagen. Leer: beliebig.",
+ "Blind and buried vias (layers)": "Blind- und Buried-Vias (Lagen)",
+ "Blind and buried vias are pairs of two different copper layers of the board, not both outer ones, like 1-2, 2-3: %1": "Blind- und Buried-Vias sind Paare zweier verschiedener Kupferlagen der Leiterplatte, nicht beide außen, etwa 1-2, 2-3: %1",
+ "A blind or buried via joins layers the maker does not drill": "Ein Blind- oder Buried-Via verbindet Lagen, die der Hersteller nicht bohrt",
+ "Layers and Vias": "Lagen und Vias",
+ "Via While Drawing": "Via beim Zeichnen",
+ "Via to the Next Layer Only": "Via nur zur nächsten Lage",
+ "Next Copper Layer": "Nächste Kupferlage",
+ "Previous Copper Layer": "Vorherige Kupferlage",
+ "Front Copper": "Kupfer oben",
+ "Back Copper": "Kupfer unten",
+ "Dimensions other than linear ones (angles, radii, leaders, datums) were left out.": "Bemaßungen außer linearen (Winkel, Radien, Hinweislinien, Bezugspunkte) wurden ausgelassen."
 }

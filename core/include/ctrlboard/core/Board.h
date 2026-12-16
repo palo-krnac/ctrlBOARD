@@ -284,6 +284,10 @@ struct Rules {
     // and smaller than the maker's other vias. Both 0: the board has none, such a via is a via as any.
     Coord microViaDiameter = 0;
     Coord microViaDrill = 0;
+    // The blind and buried vias the maker drills, by first and last copper layer (0 = top), e.g. {0, 1}
+    // and {1, 2}: the autorouter uses them besides through vias, and the rule check reports a via that
+    // joins other layers. Empty: any (the autorouter then lays through vias only).
+    std::vector<std::pair<int, int>> viaSpans;
     // Vias are covered by the solder mask (tented). When false, the mask is opened over every via.
     bool viasCovered = true;
     // The opening in the solder mask is larger than the pad by this much on every side; the opening

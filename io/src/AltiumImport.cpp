@@ -330,7 +330,7 @@ std::vector<Point> withHoles(std::vector<Point> outline, const std::vector<std::
     return outline;
 }
 
-void importAltiumBoard(const std::string& bytes, Board& board, KicadProjectReport* report) {
+void importAltiumBoard(const std::string& bytes, Board& board, KicadProjectReport* report, const std::map<std::string, std::string>& parameters) {
     const std::map<std::string, std::string> streams = readCompoundFile(bytes);
     if (!streams.count("Board6/Data")) throw std::runtime_error("This is no Altium board (.PcbDoc)");
     std::set<std::string> said;
@@ -703,6 +703,16 @@ void importAltiumBoard(const std::string& bytes, Board& board, KicadProjectRepor
         for (const std::string special : {"'.Layer_Name'", ".Layer_Name"}) {
             for (std::size_t at = words.find(special); at != std::string::npos; at = words.find(special, at + layerName.size())) words.replace(at, special.size(), layerName);
         }
+        // The parameters of the project ('.PCB_Revision'), by name in any case, quoted inside a text or the whole text.
+        for (const auto& [parameter, value] : parameters) {
+            const auto lower = [](std::string text) {
+                std::transform(text.begin(), text.end(), text.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+                return text;
+            };
+            const std::string quoted = lower("'." + parameter + "'");
+            for (std::size_t at = lower(words).find(quoted); at != std::string::npos; at = lower(words).find(quoted, at + value.size())) words.replace(at, quoted.size(), value);
+            if (lower(words) == lower("." + parameter)) words = value;
+        }
         if (words.find("'.") != std::string::npos || (words.size() > 1 && words[0] == '.' && std::isalpha(static_cast<unsigned char>(words[1]))))
             note("Special strings of Altium other than the name, comment and layer (.PCB_Revision and the like) stay as written.");
         if (words.empty()) continue;
@@ -757,7 +767,53 @@ void importAltiumBoard(const std::string& bytes, Board& board, KicadProjectRepor
             board.drawings.push_back(text);
         }
     }
-    if (!stream("Dimensions6/Data").empty()) note("Dimensions of the board were left out.");
+    // Linear dimensions: two reference points measured along ANGLE, the dimension line through X1, Y1.
+    // Each record is two bytes and a block of properties. Drawn after the board is moved to the origin.
+    struct Measure {
+        Point a, b;
+        Coord offset = 0;
+        DrawLayer layer = DrawLayer::Drawings;
+        bool back = false;
+        Coord textSize = 0;
+    };
+    std::vector<Measure> measures;
+    int otherDimensions = 0;
+    {
+        const std::string data = stream("Dimensions6/Data");
+        for (std::size_t at = 0; at + 6 <= data.size();) {
+            const std::uint32_t n = u32(data, at + 2);
+            at += 6;
+            if (at + n > data.size()) break;
+            std::string text = data.substr(at, n);
+            at += n;
+            while (!text.empty() && text.back() == '\0') text.pop_back();
+            const auto p = properties(text);
+            if (get(p, "DIMENSIONKIND") != "1" || number(p, "REFERENCES_COUNT") < 2) {
+                ++otherDimensions;
+                continue;
+            }
+            const Point first{length(get(p, "REFERENCE0POINTX")), length(get(p, "REFERENCE0POINTY"))};
+            const Point second{length(get(p, "REFERENCE1POINTX")), length(get(p, "REFERENCE1POINTY"))};
+            const double turn = number(p, "ANGLE") * kPi / 180, dx = std::cos(turn), dy = std::sin(turn);
+            const double along = static_cast<double>(second.x - first.x) * dx + static_cast<double>(second.y - first.y) * dy;
+            if (std::abs(along) < 1000) continue;
+            Measure m;
+            m.a = first;
+            m.b = {first.x + static_cast<Coord>(std::llround(along * dx)), first.y + static_cast<Coord>(std::llround(along * dy))};
+            // The dimension line goes through X1, Y1: how far that is to the left of the way from a to b.
+            const double sign = along > 0 ? 1 : -1;
+            const Point line{length(get(p, "X1")), length(get(p, "Y1"))};
+            m.offset = static_cast<Coord>(std::llround((static_cast<double>(line.x - first.x) * -dy + static_cast<double>(line.y - first.y) * dx) * sign));
+            const std::string layer = get(p, "LAYER");
+            if (layer == "TOPOVERLAY" || layer == "BOTTOMOVERLAY") {
+                m.layer = DrawLayer::Silkscreen;
+                m.back = layer == "BOTTOMOVERLAY";
+            }
+            m.textSize = length(get(p, "TEXTHEIGHT", "60mil"));
+            measures.push_back(m);
+        }
+    }
+    if (otherDimensions) note("Dimensions other than linear ones (angles, radii, leaders, datums) were left out.");
 
     // Everything moved so that the lower left corner of the board is the origin.
     if (!board.outline.empty()) {
@@ -775,7 +831,10 @@ void importAltiumBoard(const std::string& bytes, Board& board, KicadProjectRepor
         }
         for (Keepout& keepout : board.keepouts) for (Point& p : keepout.outline) shift(p);
         for (auto& cutout : board.cutouts) for (Point& p : cutout) shift(p);
+        for (Measure& m : measures) shift(m.a), shift(m.b);
     }
+    // The dimensions, holding on to what their ends lie on (a pad, a part, a corner of the outline).
+    for (const Measure& m : measures) addLayerDimension(board, m.a, m.b, m.offset, m.layer, m.back, m.textSize > 0 ? m.textSize : fromMm(1.5));
     // Every footprint writes its reference on the silkscreen, over its middle.
     for (Footprint& part : board.footprints) {
         FootprintGraphic name;
@@ -1064,11 +1123,21 @@ Board importAltiumProject(const std::string& path, KicadProjectReport* report) {
     std::transform(ending.begin(), ending.end(), ending.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
     std::vector<fs::path> sheets;
     fs::path pcb;
+    std::map<std::string, std::string> parameters;
     if (ending == ".prjpcb") {
-        // [DocumentN] DocumentPath=power.SchDoc
+        // [DocumentN] DocumentPath=power.SchDoc; [ParameterN] Name=PCB_Revision, Value=A
         std::istringstream lines(readFile(given));
+        bool inParameter = false;
+        std::string parameterName;
         for (std::string line; std::getline(lines, line);) {
             if (!line.empty() && line.back() == '\r') line.pop_back();
+            if (!line.empty() && line.front() == '[') {
+                inParameter = line.rfind("[Parameter", 0) == 0;
+                parameterName.clear();
+                continue;
+            }
+            if (inParameter && line.rfind("Name=", 0) == 0) parameterName = line.substr(5);
+            if (inParameter && line.rfind("Value=", 0) == 0 && !parameterName.empty()) parameters[parameterName] = line.substr(6);
             if (line.rfind("DocumentPath=", 0) != 0) continue;
             std::string file = line.substr(13);
             std::replace(file.begin(), file.end(), '\\', '/');
@@ -1088,7 +1157,7 @@ Board importAltiumProject(const std::string& path, KicadProjectReport* report) {
     Board board;
     board.name = given.stem().string();
     if (!pcb.empty()) {
-        if (fs::exists(pcb)) importAltiumBoard(readFile(pcb), board, report);
+        if (fs::exists(pcb)) importAltiumBoard(readFile(pcb), board, report, parameters);
         else if (report) report->notes.push_back("The board of the project was not found.");
     }
     bool first = true;

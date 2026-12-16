@@ -7,6 +7,55 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 Automatické ukladanie a obnova po páde, 30× rýchlejšie kreslenie veľkých dosiek, rýchlejšie knižnice, BGA
 vyvedenie s mikroprekovmi, cena súčiastok s množstevnými zľavami, puzdrá podľa IPC-7351B, knižnica NXP MCX.
 
+### Slepé a vnorené prekovy v autorouteri (D-09)
+
+- V pravidlách sa dá napísať, ktoré slepé a vnorené prekovy výrobca vŕta (Nastavenie dosky → Pravidlá →
+  „Slepé a vnorené prekovy (vrstvy)“, napr. `1-2, 2-3`; MCP `rules_set via_spans`; uloží sa so súborom).
+- Autorouter ich použije popri priechodných: kde priechodný nemá miesto alebo vyjde drahšie, položí
+  najkratší z dovolených, ktorý spojí obe vrstvy; medzi susednými vrstvami ako mikro prekov podľa pravidiel.
+  Vypnúť sa dá voľbou `blind_vias` (MCP `autoroute`).
+- Kontrola pravidiel nahlási slepý alebo vnorený prekov medzi vrstvami, ktoré pravidlá neuvádzajú
+  (`via_span`).
+- Oprava: zakázaná oblasť medi na jednej vrstve hlásila aj slepý prekov, ktorý cez tú vrstvu nejde.
+
+### Kusovník a osadenie pre PCBWay (V-01)
+
+- Výrobné súbory majú aj `-bom-pcbway.csv` (Designator, Quantity, Value, Footprint, Package, MPN, DNP,
+  Mount_Type) a `-pos-pcbway.csv` (pos_x, pos_y, rotation, side, designator, mpn, pack, footprint, value,
+  mount_type, v mm) – tak, ako ich píše vlastný doplnok PCBWay pre KiCad; aj pre každý variant osadenia.
+  Package a MPN sa berú z polí `package` a `mpn`.
+
+### Import z Altia: parametre projektu v textoch (I-04)
+
+- Texty dosky so špeciálnym reťazcom parametra projektu (`'.PCB_Revision'`, `.Designer` …) dostanú jeho
+  hodnotu z `.PrjPcb` (sekcie `[ParameterN]`); bez projektu ostanú napísané a import to povie.
+
+### Export ODB++ (V-07)
+
+- Výrobné súbory majú aj úlohu ODB++ 8.1 v jednom ZIP (`-odb.zip`; MCP `export_odb`): matica vrstiev od
+  vrchu po spodok, obrys s výrezmi, meď každej vrstvy (plôšky, spoje, prekovy, rozliata meď), maska,
+  pasta, potlač, otvory a drážky (pokovené, nepokovené, prekovy), vŕtacia vrstva pre každý rozsah
+  slepých a vnorených prekovov, súčiastky na oboch stranách s vývodmi a v eda/data siete s tým, čo spájajú,
+  a puzdrá s vývodmi.
+- Každá ukážková doska prejde kontrolou súdržnosti úlohy (každá vrstva má svoj súbor, počty prvkov,
+  symboly a atribúty sedia, obrysy idú správnym smerom, siete a vývody ukazujú na existujúce prvky). V
+  programe výrobcu ani v prehliadači ODB++ to overené nie je.
+
+### Import z Altia: kóty (I-04)
+
+- Dĺžkové kóty z Altia: merajú v smere svojho uhla medzi dvoma bodmi, čiara kóty ide tam, kde v Altiu;
+  konce sa chytia plôšky, súčiastky alebo rohu obrysu, takže kóta ich sleduje. Mechanické vrstvy idú do
+  kresieb, Overlay do potlače. Uhlové, polomerové a odkazové kóty zatiaľ nie (s poznámkou). Na HiFive1
+  vyjdú rozmery dosky 68,58 × 53,34 mm, ako má Arduino.
+
+### Klávesy pre vrstvy a prekovy (O-04)
+
+- Nástroje → Vrstvy a prekovy: Prekov pri ťahaní (V), Prekov len na ďalšiu vrstvu (Shift+V), Ďalšia a
+  Predošlá vrstva medi (+, −), Meď hore a dole (Page Up, Page Down) – ako v KiCade, dajú sa zmeniť v
+  nastaveniach klávesov; predvoľba Altium dáva `*` na ďalšiu vrstvu.
+- Pri ťahaní cesty zmena vrstvy položí prekov: slepý alebo vnorený, keď ho pravidlá medzi tými dvoma
+  vrstvami uvádzajú, inak priechodný. Prekov siete, ktorý tam už je a spája obe vrstvy, sa použije.
+
 ### Odtláčanie a ťahanie ciest (R-01)
 
 - Diferenciálny pár pri ťahaní odtláča cesty a prekovy iných sietí z cesty oboch svojich ciest naraz; jeho

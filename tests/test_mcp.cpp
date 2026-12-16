@@ -302,11 +302,11 @@ TEST_CASE("Moving a part, hand-drawn copper and the outputs for manufacturing") 
     for (const json& file : written["files"]) {
         ofVariant += file.get<std::string>().find("-basic-") != std::string::npos;
     }
-    REQUIRE(ofVariant == 7);  // the bill as CSV and as a workbook, placement, two .pos files, the two files for JLCPCB
-    REQUIRE(written["files"].size() == 18 + 7);   // with the IPC-2581 file
+    REQUIRE(ofVariant == 9);  // the bill as CSV and as a workbook, placement, two .pos files, two files each for JLCPCB and PCBWay
+    REQUIRE(written["files"].size() == 21 + 9);   // with the IPC-2581 file and the ODB++ job
     // Packed into one file for the factory as well, when asked.
     const json packed = call(server, "export_fabrication", {{"folder", folder.file("zip-fab")}, {"zip", true}});
-    REQUIRE(packed["files"].size() == 18 + 7 + 1);
+    REQUIRE(packed["files"].size() == 21 + 9 + 1);
 
     call(server, "export_placement", {{"path", folder.file("placement.csv")}});
     std::ifstream file(folder.file("placement.csv"));
@@ -356,8 +356,10 @@ TEST_CASE("From a KiCad netlist to manufacturing files in one session") {
     const json fabrication = call(server, "export_fabrication", {{"folder", folder.file("fab")}});
     REQUIRE(fabrication["drc_clean"] == true);
     REQUIRE(call(server, "export_ipc2581")["xml"].get<std::string>().find("<IPC-2581 revision=\"C\"") != std::string::npos);
-    REQUIRE(fabrication["files"].size() == 18);  // with the netlist for the electrical test and the IPC-2581 file
-    for (const char* name : {"net_demo-ipc2581.xml", "net_demo-F_Cu.gbr", "net_demo-PTH.drl", "net_demo-bom.csv", "net_demo-top.pos",
+    REQUIRE(fabrication["files"].size() == 21);  // with the netlist for the electrical test, the IPC-2581 file and the ODB++ job
+    const json odb = call(server, "export_odb", {{"path", folder.file("job.zip")}});
+    REQUIRE(odb["bytes"].get<std::size_t>() > 1000);
+    for (const char* name : {"net_demo-odb.zip", "net_demo-ipc2581.xml", "net_demo-F_Cu.gbr", "net_demo-PTH.drl", "net_demo-bom.csv", "net_demo-top.pos",
                              "net_demo-bottom.pos"}) {
         INFO(name);
         REQUIRE(std::filesystem::exists(folder.path / "fab" / name));
@@ -1367,6 +1369,20 @@ TEST_CASE("Footprints are locked, lined up, spread and repeated through the serv
     REQUIRE(made["created"] == json::array({"R5", "R6", "R7"}));
     REQUIRE(call(server, "footprint_update", {{"reference", "R7"}})["at"] == json::array({8.0, 13.0}));
     REQUIRE(call(server, "board_info")["footprints"] == 7);
+}
+
+TEST_CASE("Blind and buried vias are named in the rules through the server") {
+    Server server;
+    call(server, "board_new", {{"name", "hdi"}, {"width", 30}, {"height", 20}, {"layers", 4}});
+    // (json::array: a list of pairs of strings would be read as an object)
+    const json set = call(server, "rules_set", {{"via_spans", json::array({json::array({"F.Cu", "In1.Cu"}), json::array({"In2.Cu", "In1.Cu"})})}});
+    REQUIRE(set["via_spans"].size() == 2);
+    CHECK(set["via_spans"][1][0] == "In1.Cu");
+    CHECK(set["via_spans"][1][1] == "In2.Cu");
+    // From the front to the back is a through via; one layer is no via.
+    CHECK(rpc(server, "tools/call", {{"name", "rules_set"}, {"arguments", {{"via_spans", json::array({json::array({"F.Cu", "B.Cu"})})}}}})["error"]["code"] == -32602);
+    CHECK(rpc(server, "tools/call", {{"name", "rules_set"}, {"arguments", {{"via_spans", json::array({json::array({"F.Cu", "F.Cu"})})}}}})["error"]["code"] == -32602);
+    CHECK(call(server, "rules_set", {{"via_spans", json::array()}}).value("via_spans", json::array()).empty());
 }
 
 TEST_CASE("A corner of a track is dragged through the server") {
