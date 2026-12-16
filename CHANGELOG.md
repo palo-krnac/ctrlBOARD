@@ -18,6 +18,16 @@ vyvedenie s mikroprekovmi, cena súčiastok s množstevnými zľavami, puzdrá p
   (`via_span`).
 - Oprava: zakázaná oblasť medi na jednej vrstve hlásila aj slepý prekov, ktorý cez tú vrstvu nejde.
 
+### Panel s mostíkmi a myšacími zúbkami (V-04)
+
+- Súbor → Vytvoriť panel má voľbu Delenie: V-drážky ako doteraz, alebo mostíky s myšacími zúbkami.
+  Okolo každej dosky sa vyfrézuje drážka (výrezy panelu), okraje sú rám okolo celého panelu a dosky
+  visia na mostíkoch; každý má rad otvorov bez medi pozdĺž hrany dosky (MB1, MB2…, nejdú do kusovníka
+  ani do súboru pre osadzovanie). Šírka a počet mostíkov, priemer a rozostup otvorov sa dajú zvoliť.
+- Mostík sa po hrane posunie tam, kde sú otvory dosť ďaleko od medi; kde také miesto nie je, program
+  to povie a kontrola pravidiel panelu vymenuje plôšky.
+- MCP `board_panel` s `parting: tabs`, `tab_width`, `tabs_per_edge`, `bite_drill`, `bite_spacing`.
+
 ### Klávesy pri kreslení ako príkazy (O-04)
 
 - Nástroje → Pri kreslení: Dokončiť kreslenie (Enter), Vziať späť posledný úsek (Backspace) a Prepnúť roh

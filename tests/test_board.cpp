@@ -5,6 +5,7 @@
 #include <catch2/matchers/catch_matchers.hpp>
 
 #include <cmath>
+#include <functional>
 
 #include "ctrlboard/core/StrokeFont.h"
 #include <array>
@@ -1161,6 +1162,95 @@ TEST_CASE("A via joins the whole board or only some of its layers") {
     REQUIRE(viaFirstLayer(flipped, flipped.vias[0]) == 2);
     REQUIRE(viaLastLayer(flipped, flipped.vias[0]) == 3);
     (void)other;
+}
+
+TEST_CASE("A panel of a board to be broken off tabs with mouse bites") {
+    Board board;
+    board.setRectangularOutline(fromMm(20), fromMm(10));
+    board.footprints = {test::chip("R1", 5, 5), test::chip("R2", 15, 5)};
+    board.cutouts.push_back({{fromMm(1), fromMm(8)}, {fromMm(2), fromMm(8)}, {fromMm(2), fromMm(9)}});
+    PanelOptions options;
+    options.columns = 3;
+    options.rows = 2;
+    options.parting = PanelOptions::Parting::Tabs;
+    options.gap = fromMm(2);
+    Board panel;
+    const PanelResult made = makePanel(board, options, panel);
+    INFO(made.reason);
+    REQUIRE(made.done);
+    REQUIRE(made.width == fromMm(78));   // frame 5 + 3 boards of 20 + 4 slots of 2 + frame 5
+    REQUIRE(made.height == fromMm(36));  // frame 5 + 2 boards of 10 + 3 slots of 2 + frame 5
+    REQUIRE(panel.footprints[10].position == Point{fromMm(56), fromMm(24)});  // R1 of the last copy
+    // One tab on each edge: 9 across the rows of slot, 8 across the columns; 7 holes of 0.5 mm in 5 mm.
+    REQUIRE(made.tabs == 17);
+    REQUIRE(made.bites == 24 * 7);  // a row of holes for every board edge a tab joins
+    // No V-cuts.
+    REQUIRE(std::none_of(panel.drawings.begin(), panel.drawings.end(), [](const FootprintGraphic& g) { return g.text == "V-CUT"; }));
+    // The slots: the 6 cut-outs of the copies and 12 crosses; inside the panel, clear of every board,
+    // and as much as the lattice of slots less the tabs.
+    REQUIRE(panel.cutouts.size() == 6 + 12);
+    const auto onBoard = [&](double x, double y) {
+        for (int row = 0; row < 2; ++row) {
+            for (int column = 0; column < 3; ++column) {
+                const double left = 7 + column * 22, low = 7 + row * 12;
+                if (x > left + 1e-9 && x < left + 20 - 1e-9 && y > low + 1e-9 && y < low + 10 - 1e-9) return true;
+            }
+        }
+        return false;
+    };
+    double area = 0;
+    for (std::size_t c = 6; c < panel.cutouts.size(); ++c) {
+        const std::vector<Point>& slot = panel.cutouts[c];
+        REQUIRE(slot.size() >= 4);
+        double twice = 0;
+        for (std::size_t k = 0; k < slot.size(); ++k) {
+            const Point p = slot[k], q = slot[(k + 1) % slot.size()];
+            REQUIRE((p.x == q.x || p.y == q.y));
+            REQUIRE(p.x > fromMm(5) - 1);
+            REQUIRE(p.x < fromMm(73) + 1);
+            REQUIRE(p.y > fromMm(5) - 1);
+            REQUIRE(p.y < fromMm(31) + 1);
+            // The middle of every side is in the slot, on no board.
+            REQUIRE_FALSE(onBoard(toMm((p.x + q.x) / 2), toMm((p.y + q.y) / 2)));
+            twice += toMm(p.x) * toMm(q.y) - toMm(q.x) * toMm(p.y);
+        }
+        area += std::abs(twice) / 2;
+    }
+    REQUIRE(area == Catch::Approx(68.0 * 26 - 6 * 200 - 17 * 5 * 2).margin(1e-6));
+    // The holes: on the edges of the boards, no copper.
+    int holes = 0;
+    for (const Footprint& part : panel.footprints) {
+        if (part.reference.rfind("MB", 0) != 0) continue;
+        for (const Pad& pad : part.pads) {
+            ++holes;
+            REQUIRE(pad.type == PadType::Mechanical);
+            REQUIRE(pad.drill == fromMm(0.5));
+            const Point at = padPosition(part, pad);
+            const double x = toMm(at.x), y = toMm(at.y);
+            const bool onEdgeX = std::fmod(x - 7 + 22, 22) < 1e-9 || std::abs(std::fmod(x - 7 + 22, 22) - 20) < 1e-9;
+            const bool onEdgeY = std::fmod(y - 7 + 12, 12) < 1e-9 || std::abs(std::fmod(y - 7 + 12, 12) - 10) < 1e-9;
+            REQUIRE((onEdgeX || onEdgeY));
+        }
+    }
+    REQUIRE(holes == made.bites);
+    // Nothing to buy or to place.
+    REQUIRE(ctrlboard::io::bomCsv(panel).find("MB1") == std::string::npos);
+    REQUIRE(ctrlboard::io::placementCsv(panel).find("MB1") == std::string::npos);
+    // Two tabs on an edge: one more piece of slot between them on each edge along the width.
+    PanelOptions two = options;
+    two.tabsPerEdge = 2;
+    two.tabWidth = fromMm(3);
+    Board twice;
+    REQUIRE(makePanel(board, two, twice).done);
+    REQUIRE(twice.cutouts.size() == 6 + 12 + 9 + 8);
+    // What does not fit is told and nothing is made.
+    for (const auto& change : std::vector<std::function<void(PanelOptions&)>>{
+             [](PanelOptions& o) { o.gap = fromMm(0.5); }, [](PanelOptions& o) { o.rail = fromMm(2); },
+             [](PanelOptions& o) { o.tabWidth = fromMm(12); }, [](PanelOptions& o) { o.biteSpacing = fromMm(0.4); }}) {
+        PanelOptions wrong = options;
+        change(wrong);
+        REQUIRE_FALSE(makePanel(board, wrong, twice).done);
+    }
 }
 
 TEST_CASE("A panel of a board to be parted along V-cuts") {

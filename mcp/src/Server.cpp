@@ -3234,7 +3234,9 @@ struct Server::Impl {
         }});
 
         add("board_panel", {"Write a panel of this board to a new board file: the board repeated in columns and rows, to be "
-                            "parted along V-cuts after assembly (lines on Dwgs.User). Only for a rectangular board. The board "
+                            "parted after assembly along V-cuts (lines on Dwgs.User) or, with parting=tabs, broken off tabs across "
+                            "a milled slot round every board, each tab with a row of holes (mouse bites, footprints MB1...) along "
+                            "the board edges it joins; the rails then go round the panel as a frame. Only for a rectangular board. The board "
                             "in the session stays as it is; open the panel file to check it and to export its fabrication files. "
                             "The nets of every copy but the first get #2, #3... after their names.",
             {{"path", str("File to write the panel to (.ctrlboard)")},
@@ -3242,15 +3244,28 @@ struct Server::Impl {
              {"gap", num("Waste strip between the boards in mm. Default 0 (boards share the V-cut).")},
              {"rail", num("Strip along the bottom and the top for the machines to hold, in mm. Default 5; 0 = none.")},
              {"fiducials", boolean("Three marks for the cameras of the assembly line in the rails (FID1...; on the back too when the board has parts there). Needs rails of 3 mm.")},
-             {"tooling_hole", num("Diameter in mm of four holes without copper in the rails for the pins that hold the panel (PH1...PH4). 0 = none, the default. Needs rails 2 mm wider than the hole.")}},
+             {"tooling_hole", num("Diameter in mm of four holes without copper in the rails for the pins that hold the panel (PH1...PH4). 0 = none, the default. Needs rails 2 mm wider than the hole.")},
+             {"parting", str("vcut (the default) or tabs")},
+             {"tab_width", num("With tabs: width of a tab in mm. Default 5.")},
+             {"tabs_per_edge", num("With tabs: tabs on each board edge. Default 0 = one for every 60 mm of edge begun.")},
+             {"bite_drill", num("With tabs: diameter of the mouse-bite holes in mm. Default 0.5.")},
+             {"bite_spacing", num("With tabs: centre-to-centre distance of the holes in mm. Default 0.75.")}},
             {"path"}, false, [this](const json& args) {
                 PanelOptions options;
                 options.fiducials = args.value("fiducials", false);
                 options.toolingHole = fromMm(number(args, "tooling_hole", 0));
                 options.columns = static_cast<int>(number(args, "columns", 2));
                 options.rows = static_cast<int>(number(args, "rows", 2));
-                options.gap = fromMm(number(args, "gap", 0));
+                const std::string parting = args.value("parting", std::string("vcut"));
+                if (parting != "vcut" && parting != "tabs") throw ParamError("parting is vcut or tabs");
+                const bool tabs = parting == "tabs";
+                options.parting = tabs ? PanelOptions::Parting::Tabs : PanelOptions::Parting::VCut;
+                options.gap = fromMm(number(args, "gap", tabs ? 2 : 0));
                 options.rail = fromMm(number(args, "rail", 5));
+                options.tabWidth = fromMm(number(args, "tab_width", 5));
+                options.tabsPerEdge = static_cast<int>(number(args, "tabs_per_edge", 0));
+                options.biteDrill = fromMm(number(args, "bite_drill", 0.5));
+                options.biteSpacing = fromMm(number(args, "bite_spacing", 0.75));
                 Board panel;
                 const PanelResult made = makePanel(board, options, panel);
                 if (!made.done) throw ToolError("No panel was made: " + made.reason);
@@ -3259,7 +3274,14 @@ struct Server::Impl {
                 } catch (const std::exception& error) {
                     throw ToolError(error.what());
                 }
-                return json{{"path", text(args, "path")}, {"boards", made.boards}, {"width", toMm(made.width)}, {"height", toMm(made.height)}};
+                json answer{{"path", text(args, "path")}, {"boards", made.boards}, {"width", toMm(made.width)}, {"height", toMm(made.height)}};
+                if (tabs) {
+                    answer["tabs"] = made.tabs;
+                    answer["bites"] = made.bites;
+                    // Places where the holes could not keep clear of the copper: the rule check of the panel names the pads.
+                    answer["tabs_on_copper"] = made.tabsOnCopper;
+                }
+                return answer;
             }});
 
         add("export_step", {"Write the board as a STEP file for a mechanical CAD program: the board as one solid with its cut-outs "

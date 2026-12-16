@@ -1410,5 +1410,17 @@
  "Finish Drawing": "Zeichnen abschließen",
  "Take Back the Last Piece": "Letztes Stück zurücknehmen",
  "Switch the Corner of the Wire": "Ecke des Drahts umschalten",
- "While Drawing": "Beim Zeichnen"
+ "While Drawing": "Beim Zeichnen",
+ "V-cuts": "V-Ritzungen",
+ "Tabs with mouse bites": "Stege mit Mouse Bites",
+ "Parted by": "Getrennt durch",
+ "one for every 60 mm": "einer je angefangene 60 mm",
+ "Width of a tab": "Breite eines Stegs",
+ "Tabs on a board edge": "Stege an einer Leiterplattenkante",
+ "Holes of the mouse bites": "Bohrungen der Mouse Bites",
+ "Holes apart, centre to centre": "Abstand der Bohrungen (Mitte zu Mitte)",
+ "Slot milled round each board": "Um jede Leiterplatte gefräster Schlitz",
+ "Frame round the panel": "Rahmen um den Nutzen",
+ "The panel is written to a file of its own and this board stays as it is.\nThe boards hang on tabs across the slot; each tab has a row of holes along the board edge,\nmoved along it where the holes would come near copper.": "Der Nutzen wird in eine eigene Datei geschrieben, diese Leiterplatte bleibt, wie sie ist.\nDie Leiterplatten hängen an Stegen über dem Schlitz; jeder Steg hat eine Lochreihe entlang der Kante,\nentlang der Kante verschoben, wo die Löcher dem Kupfer nahe kämen.",
+ "On %1 board edges no place along the edge kept the holes of a tab clear of the copper.\nThe rule check of the panel names the pads; fewer or narrower tabs may fit.": "An %1 Leiterplattenkanten hielt keine Stelle entlang der Kante die Löcher eines Stegs vom Kupfer frei.\nDie Regelprüfung des Nutzens nennt die Pads; weniger oder schmalere Stege passen vielleicht."
 }

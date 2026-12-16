@@ -682,11 +682,33 @@ void MainWindow::buildActions() {
             count->setValue(2);
         }
         auto* gap = lengthBox(0, 0, 50, 0.5);
+        gap->setObjectName(QStringLiteral("gap"));
         auto* rail = lengthBox(5, 0, 50, 0.5);
+        auto* parting = new QComboBox(&dialog);
+        parting->setObjectName(QStringLiteral("parting"));
+        parting->addItems({tr("V-cuts"), tr("Tabs with mouse bites")});
         form->addRow(tr("Boards side by side"), columns);
         form->addRow(tr("Boards above each other"), rows);
-        form->addRow(tr("Waste strip between the boards"), gap);
-        form->addRow(tr("Strip along the bottom and the top"), rail);
+        form->addRow(tr("Parted by"), parting);
+        auto* gapLabel = new QLabel(tr("Waste strip between the boards"), &dialog);
+        form->addRow(gapLabel, gap);
+        auto* railLabel = new QLabel(tr("Strip along the bottom and the top"), &dialog);
+        form->addRow(railLabel, rail);
+        // The tabs: their width and number on an edge, the holes along the board edges.
+        auto* tabWidth = lengthBox(5, 1, 20, 0.5);
+        tabWidth->setObjectName(QStringLiteral("tabWidth"));
+        auto* tabCount = new QSpinBox(&dialog);
+        tabCount->setObjectName(QStringLiteral("tabsPerEdge"));
+        tabCount->setRange(0, 20);
+        tabCount->setSpecialValueText(tr("one for every 60 mm"));
+        auto* biteDrill = lengthBox(0.5, 0.2, 1.5, 0.05);
+        biteDrill->setObjectName(QStringLiteral("biteDrill"));
+        auto* biteSpacing = lengthBox(0.75, 0.25, 3, 0.05);
+        biteSpacing->setObjectName(QStringLiteral("biteSpacing"));
+        form->addRow(tr("Width of a tab"), tabWidth);
+        form->addRow(tr("Tabs on a board edge"), tabCount);
+        form->addRow(tr("Holes of the mouse bites"), biteDrill);
+        form->addRow(tr("Holes apart, centre to centre"), biteSpacing);
         auto* marks = new QCheckBox(tr("Marks for the cameras in the strips (three fiducials)"), &dialog);
         marks->setObjectName(QStringLiteral("fiducials"));
         auto* holes = new QCheckBox(tr("Tooling holes in the strips, diameter"), &dialog);
@@ -697,8 +719,22 @@ void MainWindow::buildActions() {
         connect(holes, &QCheckBox::toggled, holeSize, &QWidget::setEnabled);
         form->addRow(marks);
         form->addRow(holes, holeSize);
-        form->addRow(new QLabel(tr("The panel is written to a file of its own and this board stays as it is.\n"
-                                   "The boards are parted along V-cuts, drawn on the layer Dwgs.User."), &dialog));
+        auto* note = new QLabel(&dialog);
+        form->addRow(note);
+        const auto showParting = [=](int index) {
+            const bool tabs = index == 1;
+            for (QWidget* field : std::initializer_list<QWidget*>{tabWidth, tabCount, biteDrill, biteSpacing}) field->setEnabled(tabs);
+            gapLabel->setText(tabs ? tr("Slot milled round each board") : tr("Waste strip between the boards"));
+            railLabel->setText(tabs ? tr("Frame round the panel") : tr("Strip along the bottom and the top"));
+            if (tabs && gap->value() < 1) gap->setValue(2);
+            note->setText(tabs ? tr("The panel is written to a file of its own and this board stays as it is.\n"
+                                    "The boards hang on tabs across the slot; each tab has a row of holes along the board edge,\n"
+                                    "moved along it where the holes would come near copper.")
+                               : tr("The panel is written to a file of its own and this board stays as it is.\n"
+                                    "The boards are parted along V-cuts, drawn on the layer Dwgs.User."));
+        };
+        connect(parting, &QComboBox::currentIndexChanged, &dialog, showParting);
+        showParting(0);
         auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
         form->addRow(buttons);
         connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
@@ -711,6 +747,11 @@ void MainWindow::buildActions() {
         options.rail = fromMm(rail->value());
         options.fiducials = marks->isChecked();
         options.toolingHole = holes->isChecked() ? fromMm(holeSize->value()) : 0;
+        options.parting = parting->currentIndex() == 1 ? core::PanelOptions::Parting::Tabs : core::PanelOptions::Parting::VCut;
+        options.tabWidth = fromMm(tabWidth->value());
+        options.tabsPerEdge = tabCount->value();
+        options.biteDrill = fromMm(biteDrill->value());
+        options.biteSpacing = fromMm(biteSpacing->value());
         core::Board panel;
         const core::PanelResult made = core::makePanel(m_session.board, options, panel);
         if (!made.done) {
@@ -725,6 +766,11 @@ void MainWindow::buildActions() {
             io::saveBoard(panel, path.toStdString());
             statusBar()->showMessage(tr("Panel of %1 boards, %2 x %3 mm, written: %4").arg(made.boards).arg(core::toMm(made.width), 0, 'f', 2)
                                          .arg(core::toMm(made.height), 0, 'f', 2).arg(QDir::toNativeSeparators(path)), 12000);
+            if (made.tabsOnCopper > 0) {
+                QMessageBox::warning(this, tr("Make a Panel"),
+                                     tr("On %1 board edges no place along the edge kept the holes of a tab clear of the copper.\n"
+                                        "The rule check of the panel names the pads; fewer or narrower tabs may fit.").arg(made.tabsOnCopper));
+            }
         } catch (const std::exception& error) {
             QMessageBox::warning(this, tr("Make a Panel"), QString::fromUtf8(error.what()));
         }

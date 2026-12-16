@@ -53,7 +53,7 @@ struct PlaceResult {
 PlaceResult autoPlace(Board& board, const PlaceOptions& options = {});
 
 // A panel: the board repeated in columns and rows on one piece of material, to be parted along
-// V-cuts after assembly. Only a board with a rectangular outline can be parted so. `rail` adds a
+// V-cuts or broken off tabs after assembly. Only a board with a rectangular outline can be parted so. `rail` adds a
 // strip along the bottom and the top for the machines to hold; `gap` leaves a waste strip between
 // the boards. The V-cut lines are drawn on the layer Dwgs.User. The copies keep their references;
 // the nets of every copy but the first get "#2", "#3"... after their names, so the copies are not
@@ -67,12 +67,29 @@ struct PanelOptions {
     // without copper for the pins that hold the panel. 0 = no holes. Both need rails wide enough.
     bool fiducials = false;
     Coord toolingHole = 0;
+    // How the boards are parted. V-cuts: the boards lie side by side (or `gap` apart) and are scored.
+    // Tabs: a slot `gap` wide (1 mm at least, 2 mm usual) is milled round every board, the rails go round
+    // the whole panel as a frame, and each board hangs on tabs across the slot. Every tab has a row of
+    // holes without copper ("mouse bites") along each board edge it joins, the centres of the holes on the
+    // edge, where it snaps off. The tabs are spread evenly and each moved along its edge as little as it
+// takes for its holes to keep the hole clearance of the rules from the copper of the board. The slots
+// are cut-outs of the panel; the holes are footprints MB1, MB2...
+    enum class Parting { VCut, Tabs };
+    Parting parting = Parting::VCut;
+    Coord tabWidth = fromMm(5);
+    int tabsPerEdge = 0;                 // 0 = one for every 60 mm of edge begun, as many as fit
+    Coord biteDrill = fromMm(0.5);
+    Coord biteSpacing = fromMm(0.75);    // centre to centre
 };
 struct PanelResult {
     bool done = false;
     std::string reason;       // why not
     Coord width = 0, height = 0;
     int boards = 0;
+    int tabs = 0, bites = 0;  // with tabs: how many tabs and holes
+    // Tab places (one for each edge, not for each copy) where no place along the edge kept the holes clear
+    // of the copper of the board; the rule check will name the pads.
+    int tabsOnCopper = 0;
 };
 PanelResult makePanel(const Board& board, const PanelOptions& options, Board& panel);
 
