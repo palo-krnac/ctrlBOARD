@@ -1396,5 +1396,6 @@
  "Round Track Corners": "Zaoblit rohy spojů",
  "Radius of the arcs (mm). The tracks of the selected one's net, or all when no track is selected:": "Poloměr oblouků (mm). Spoje sítě vybraného spoje, nebo všechny, když není vybrán žádný:",
  "No corner could be rounded: none with room for an arc that keeps the rules.": "Žádný roh nešlo zaoblit: nikde není místo pro oblouk, který dodrží pravidla.",
- "Corners rounded: %1.": "Zaoblené rohy: %1."
+ "Corners rounded: %1.": "Zaoblené rohy: %1.",
+ "No supplier's offer kept with the board is for the part, or none has it in stock": "Žádná nabídka dodavatele uložená s deskou není pro tuto součástku, nebo ji nikdo nemá skladem"
 }

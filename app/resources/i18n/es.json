@@ -1396,5 +1396,6 @@
  "Round Track Corners": "Redondear esquinas de pistas",
  "Radius of the arcs (mm). The tracks of the selected one's net, or all when no track is selected:": "Radio de los arcos (mm). Las pistas de la red de la seleccionada, o todas si no hay ninguna seleccionada:",
  "No corner could be rounded: none with room for an arc that keeps the rules.": "No se pudo redondear ninguna esquina: no hay sitio para un arco que cumpla las reglas.",
- "Corners rounded: %1.": "Esquinas redondeadas: %1."
+ "Corners rounded: %1.": "Esquinas redondeadas: %1.",
+ "No supplier's offer kept with the board is for the part, or none has it in stock": "Ninguna oferta de proveedor guardada con la placa es para la pieza, o nadie la tiene en existencia"
 }
