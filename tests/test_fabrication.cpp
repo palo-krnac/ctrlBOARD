@@ -180,6 +180,25 @@ TEST_CASE("The netlist for the electrical test, the turned placement and the arc
         REQUIRE(book.find("<autoFilter ref=\"A1:C2\"/>") != std::string::npos);
         std::ofstream((std::filesystem::temp_directory_path() / "ctrlboard-bom-test.xlsx").string(), std::ios::binary) << book;
         REQUIRE(io::assemblyExtras(assembled, "x").count("x-cpl-jlcpcb.csv") == 1);
+
+        // As PCBWay's own KiCad plugin writes them: equal parts in one row, a part not placed in a row of its
+        // own; every placed part in the placement with its side, mount type, part number and package.
+        assembled.footprints[0].fields["mpn"] = "RC0603FR-0710KL";
+        assembled.footprints[1].fields["mpn"] = "RC0603FR-0710KL";
+        assembled.footprints[0].fields["package"] = "0603";
+        assembled.footprints[1].fields["package"] = "0603";
+        const std::string pcbwayBill = io::bomCsv(assembled, "pcbway");
+        REQUIRE(pcbwayBill.rfind("Designator,Quantity,Value,Footprint,Package,MPN,DNP,Mount_Type\n", 0) == 0);
+        REQUIRE(pcbwayBill.find("\"R1, R2\",2,10k," + assembled.footprints[0].name + ",0603,RC0603FR-0710KL,,smt\n") != std::string::npos);
+        REQUIRE(pcbwayBill.find("R3,1,10k," + assembled.footprints[0].name + ",,,Yes,smt\n") != std::string::npos);
+        const std::string pcbwayPlaces = io::placementCsv(assembled, "pcbway");
+        REQUIRE(pcbwayPlaces.rfind("pos_x,pos_y,rotation,side,designator,mpn,pack,footprint,value,mount_type\n", 0) == 0);
+        INFO(pcbwayPlaces);
+        assembled.footprints[1].rotation = 0;
+        REQUIRE(io::placementCsv(assembled, "pcbway").find("\n12,4,0,bottom,R2,RC0603FR-0710KL,0603," + assembled.footprints[0].name + ",10k,smt\n") != std::string::npos);
+        REQUIRE(pcbwayPlaces.find("R3") == std::string::npos);
+        REQUIRE(io::assemblyExtras(assembled, "x").count("x-bom-pcbway.csv") == 1);
+        REQUIRE(io::assemblyExtras(assembled, "x").count("x-pos-pcbway.csv") == 1);
     }
 
     // The archive: a header for each file, the files as they are, the directory with their count at the end.

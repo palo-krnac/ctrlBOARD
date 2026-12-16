@@ -18,6 +18,13 @@ vyvedenie s mikroprekovmi, cena súčiastok s množstevnými zľavami, puzdrá p
   (`via_span`).
 - Oprava: zakázaná oblasť medi na jednej vrstve hlásila aj slepý prekov, ktorý cez tú vrstvu nejde.
 
+### Kusovník a osadenie pre PCBWay (V-01)
+
+- Výrobné súbory majú aj `-bom-pcbway.csv` (Designator, Quantity, Value, Footprint, Package, MPN, DNP,
+  Mount_Type) a `-pos-pcbway.csv` (pos_x, pos_y, rotation, side, designator, mpn, pack, footprint, value,
+  mount_type, v mm) – tak, ako ich píše vlastný doplnok PCBWay pre KiCad; aj pre každý variant osadenia.
+  Package a MPN sa berú z polí `package` a `mpn`.
+
 ### Export ODB++ (V-07)
 
 - Výrobné súbory majú aj úlohu ODB++ 8.1 v jednom ZIP (`-odb.zip`; MCP `export_odb`): matica vrstiev od
