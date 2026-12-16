@@ -48,5 +48,12 @@ Neck neckDown(const core::Board& board, int net, int layer, core::Point a, core:
 // A track along it passes trackIsClear. Empty when there is no way within reach, or when
 // `from` or `to` itself has no room for the track.
 std::vector<core::Point> walkAround(const core::Board& board, int net, int layer, core::Point from, core::Point to);
+// The same for a track of a width of its own.
+std::vector<core::Point> walkAround(const core::Board& board, int net, int layer, core::Point from, core::Point to, core::Coord width);
+
+// For a differential pair drawn by hand: the line between its two tracks, taken as one track `fat`
+// wide (both tracks and the gap) to which the copper of both nets is its own.
+bool pairIsClear(const core::Board& board, int positive, int negative, int layer, core::Point a, core::Point b, core::Coord fat);
+std::vector<core::Point> walkAroundPair(const core::Board& board, int positive, int negative, int layer, core::Point from, core::Point to, core::Coord fat);
 
 }  // namespace ctrlboard::route

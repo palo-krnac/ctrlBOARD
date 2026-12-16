@@ -1706,7 +1706,7 @@ std::vector<Point> BoardView::pairAxisTo(Point cursor) const {
     return axis;
 }
 
-bool BoardView::pairLay(const std::vector<Point>& axis, const Point* endPads) {
+bool BoardView::pairLay(const std::vector<Point>& axis, const Point* endPads, bool* pushedAll) {
     Board& board = m_session.board;
     if (axis.size() < 2) return false;
     // As wide and as far apart as the class of the pair asks for on this layer.
@@ -1752,6 +1752,7 @@ bool BoardView::pairLay(const std::vector<Point>& axis, const Point* endPads) {
             board.tracks = pushed.tracks;
             board.vias = pushed.vias;
         }
+        if (pushedAll) *pushedAll = pushed.ok;
     }
     board.tracks.insert(board.tracks.end(), laid.begin(), laid.end());
     return true;
@@ -1793,6 +1794,34 @@ void BoardView::pairClick(Point cursor) {
         axis = pairAxisTo(cursor);
     }
     if (axis.size() == m_pairAxis.size()) return;
+    // A piece that runs into something: as with one track, what is in the way is pushed aside when that
+    // is on and goes; else, with walking around on, the piece goes round it, both tracks together.
+    if (m_walk) {
+        const Coord width = board.trackWidthOn(m_pairNets[0], m_activeLayer);
+        const Coord fat = pairGapOn(board, m_pairNets[0], m_pairNets[1], m_activeLayer, width) + 2 * width;
+        const Point from = m_pairAxis.back(), to = axis.back();
+        // Checked against the board as it was before this stroke; the stroke itself is laid again anyway.
+        Board before = board;
+        if (m_pairChanged) {
+            before.tracks = m_pairBaseTracks;
+            before.vias = m_pairBaseVias;
+        }
+        bool pushedAll = false;
+        if (!ctrlboard::route::pairIsClear(before, m_pairNets[0], m_pairNets[1], m_activeLayer, from, to, fat) &&
+            !(m_shove && pairLay(axis, ends ? endPads : nullptr, &pushedAll) && pushedAll)) {
+            const std::vector<Point> around = ctrlboard::route::walkAroundPair(before, m_pairNets[0], m_pairNets[1], m_activeLayer, from, to, fat);
+            if (around.size() >= 2) {
+                std::vector<Point> walked = m_pairAxis;
+                walked.insert(walked.end(), around.begin() + 1, around.end());
+                if (pairLay(walked, ends ? endPads : nullptr)) {
+                    m_pairAxis = walked;
+                    if (ends) pairFinish();
+                    else update();
+                    return;
+                }
+            }
+        }
+    }
     if (!pairLay(axis, ends ? endPads : nullptr)) {
         emit hint(tr("The two tracks cannot turn like this here: the corner is too sharp or the piece before it too short."));
         return;
@@ -1805,9 +1834,14 @@ void BoardView::pairClick(Point cursor) {
     }
 }
 
-void BoardView::pairVia() {
+void BoardView::pairVia(int toLayer, bool blind) {
     Board& board = m_session.board;
     if (board.copperLayers < 2) return;
+    const int next = toLayer >= 0 ? toLayer : (m_activeLayer == 0 ? board.copperLayers - 1 : 0);
+    if (next == m_activeLayer) return;
+    const int first = std::min(next, m_activeLayer), last = std::max(next, m_activeLayer);
+    const bool listed = std::find(board.rules.viaSpans.begin(), board.rules.viaSpans.end(), std::pair{first, last}) != board.rules.viaSpans.end();
+    const bool partial = (blind || listed) && !(first == 0 && last == board.copperLayers - 1);
     if (m_pairAxis.size() < 2) {
         emit hint(tr("Lay a piece of the pair first: the two vias go at its end."));
         return;
@@ -1827,10 +1861,15 @@ void BoardView::pairVia() {
                      {end.x - static_cast<Coord>(std::llround(nx * sign)), end.y - static_cast<Coord>(std::llround(ny * sign))}};
     if (!pairLay(m_pairAxis, vias)) return;
     for (int half = 0; half < 2; ++half) {
-        board.vias.push_back({m_pairNets[half], vias[half], board.viaDiameterOf(m_pairNets[half]), board.viaDrillOf(m_pairNets[half])});
+        Via via{m_pairNets[half], vias[half], board.viaDiameterOf(m_pairNets[half]), board.viaDrillOf(m_pairNets[half])};
+        if (partial) {
+            setViaLayers(board, via, first, last);
+            sizeIfMicro(board, via);
+        }
+        board.vias.push_back(via);
     }
-    // The pair goes on from the two vias on the other side; what is laid so far stays as it is.
-    setActiveLayer(m_activeLayer == 0 ? board.copperLayers - 1 : 0);
+    // The pair goes on from the two vias on the other layer; what is laid so far stays as it is.
+    setActiveLayer(next);
     m_pairPads[0] = vias[0];
     m_pairPads[1] = vias[1];
     m_pairFromPads = true;
@@ -1889,7 +1928,9 @@ void BoardView::routeVia(bool toNextLayer) {
 
 void BoardView::viaWhileDrawing(bool toNextLayer) {
     if (m_pairing) {
-        pairVia();
+        const Board& board = m_session.board;
+        if (toNextLayer && board.copperLayers > 2) pairVia(m_activeLayer + 1 < board.copperLayers ? m_activeLayer + 1 : m_activeLayer - 1, true);
+        else pairVia();
     } else if (m_routing) {
         routeVia(toNextLayer);
     }
@@ -1898,7 +1939,11 @@ void BoardView::viaWhileDrawing(bool toNextLayer) {
 void BoardView::changeLayer(int layer) {
     Board& board = m_session.board;
     layer = std::clamp(layer, 0, std::max(0, board.copperLayers - 1));
-    if (layer == m_activeLayer || m_pairing) return;
+    if (layer == m_activeLayer) return;
+    if (m_pairing) {
+        pairVia(layer);
+        return;
+    }
     if (!m_routing) {
         setActiveLayer(layer);
         return;

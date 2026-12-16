@@ -3056,13 +3056,14 @@ void MainWindow::tuneSelectedTrack() {
     const int net = board.tracks[static_cast<std::size_t>(picked.index)].net;
     const double now = core::netLength(board, net) / 1e6;
     // The other half of a pair says how long this one should be.
-    double wanted = now;
+    double wanted = now, pairLength = 0;
     QString partner;
     for (const core::DiffPair& pair : core::findDiffPairs(board)) {
         if (pair.positive == net || pair.negative == net) {
             const int other = pair.positive == net ? pair.negative : pair.positive;
             partner = QString::fromStdString(board.nets[static_cast<std::size_t>(other)].name);
             wanted = std::max(now, core::netLength(board, other) / 1e6);
+            pairLength = (now + core::netLength(board, other) / 1e6) / 2;
         }
     }
     QDialog dialog(this);
@@ -3090,6 +3091,12 @@ void MainWindow::tuneSelectedTrack() {
     cutCorners->addItems({tr("Right-angled"), tr("Cut at 45°"), tr("Rounded")});
     cutCorners->setCurrentIndex(1);
     form->addRow(tr("Corners of the meander"), cutCorners);
+    // A pair as a whole: both tracks folded together, the length that of the pair.
+    auto* together = new QCheckBox(tr("Both tracks of the pair together, side by side (length of the pair)"), &dialog);
+    together->setObjectName(QStringLiteral("pair"));
+    together->setVisible(!partner.isEmpty());
+    form->addRow(together);
+    connect(together, &QCheckBox::toggled, &dialog, [=](bool on) { target->setValue(on ? pairLength : wanted); });
     auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
     form->addRow(buttons);
     connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
@@ -3098,7 +3105,9 @@ void MainWindow::tuneSelectedTrack() {
         return;
     }
     core::Board changed = board;
-    const route::TuneResult result = route::tuneLength(changed, picked.index, fromMm(target->value()), fromMm(amplitude->value()), 0, static_cast<route::Corners>(cutCorners->currentIndex()));
+    const route::Corners corners = static_cast<route::Corners>(cutCorners->currentIndex());
+    const route::TuneResult result = together->isChecked() ? route::tunePairLength(changed, picked.index, fromMm(target->value()), fromMm(amplitude->value()), 0, corners)
+                                                           : route::tuneLength(changed, picked.index, fromMm(target->value()), fromMm(amplitude->value()), 0, corners);
     if (!result.done) {
         QMessageBox::information(this, dialog.windowTitle(), tr("The track was not changed: %1.").arg(QString::fromStdString(result.reason)));
         return;
@@ -3110,7 +3119,8 @@ void MainWindow::tuneSelectedTrack() {
     }
     m_view->select({});
     m_session.notify();
-    statusBar()->showMessage(tr("The net is %1 mm long now, with %2 bumps.").arg(result.lengthMm, 0, 'f', 3).arg(result.bumps), 8000);
+    statusBar()->showMessage((together->isChecked() ? tr("The pair is %1 mm long now, with %2 bumps.") : tr("The net is %1 mm long now, with %2 bumps."))
+                                 .arg(result.lengthMm, 0, 'f', 3).arg(result.bumps), 8000);
 }
 
 // A whole KiCad project becomes a new, unsaved board with its schematic.

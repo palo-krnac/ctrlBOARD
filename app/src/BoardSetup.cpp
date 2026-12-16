@@ -87,6 +87,7 @@ BoardSetup::BoardSetup(const Board& board, QWidget* parent)
     row(gaps, tr("Between parts (courtyards)"), "courtyard_clearance", rules.courtyardClearance, 0);
     row(gaps, tr("Differential pair: difference in length"), "diff_pair_skew", rules.diffPairSkew, 0);
     row(gaps, tr("Differential pair: gap between its tracks (0 = not checked)"), "diff_pair_gap", rules.diffPairGap, 0);
+    row(gaps, tr("Differential pair: length run apart (0 = not checked)"), "diff_pair_uncoupled", rules.diffPairUncoupled, 0);
     QFormLayout* maker = group(tr("What the manufacturer makes"));
     row(maker, tr("Narrowest track"), "min_track_width", rules.minTrackWidth, 0.05);
     row(maker, tr("Smallest via"), "min_via_diameter", rules.minViaDiameter, 0.1);
@@ -364,6 +365,7 @@ Rules BoardSetup::rules(QString* problem) const {
     rules.courtyardClearance = value("courtyard_clearance");
     rules.diffPairSkew = value("diff_pair_skew");
     rules.diffPairGap = value("diff_pair_gap");
+    rules.diffPairUncoupled = value("diff_pair_uncoupled");
     rules.microViaDiameter = value("micro_via_diameter");
     rules.microViaDrill = value("micro_via_drill");
     if (problem && ((rules.microViaDiameter > 0) != (rules.microViaDrill > 0) || (rules.microViaDrill > 0 && rules.microViaDrill >= rules.microViaDiameter))) {

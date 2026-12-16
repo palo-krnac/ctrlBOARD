@@ -1422,5 +1422,9 @@
  "Slot milled round each board": "Паз, фрезерований навколо кожної плати",
  "Frame round the panel": "Рамка навколо панелі",
  "The panel is written to a file of its own and this board stays as it is.\nThe boards hang on tabs across the slot; each tab has a row of holes along the board edge,\nmoved along it where the holes would come near copper.": "Панель записується в окремий файл, а ця плата лишається як є.\nПлати тримаються на перемичках через паз; кожна перемичка має ряд отворів уздовж краю плати,\nзсунутий уздовж нього там, де отвори підійшли б близько до міді.",
- "On %1 board edges no place along the edge kept the holes of a tab clear of the copper.\nThe rule check of the panel names the pads; fewer or narrower tabs may fit.": "На %1 краях плати жодне місце вздовж краю не втримало отвори перемички далеко від міді.\nПеревірка правил панелі назве контактні майданчики; можливо, вмістяться менше або вужчі перемички."
+ "On %1 board edges no place along the edge kept the holes of a tab clear of the copper.\nThe rule check of the panel names the pads; fewer or narrower tabs may fit.": "На %1 краях плати жодне місце вздовж краю не втримало отвори перемички далеко від міді.\nПеревірка правил панелі назве контактні майданчики; можливо, вмістяться менше або вужчі перемички.",
+ "The two tracks of a differential pair run apart for too long": "Дві доріжки диференційної пари йдуть окремо задовго",
+ "Both tracks of the pair together, side by side (length of the pair)": "Обидві доріжки пари разом, поруч (довжина пари)",
+ "Differential pair: length run apart (0 = not checked)": "Диференційна пара: довжина окремо (0 = не перевіряється)",
+ "The pair is %1 mm long now, with %2 bumps.": "Пара тепер має довжину %1 мм, з %2 хвилями."
 }

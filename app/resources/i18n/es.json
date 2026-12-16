@@ -1422,5 +1422,9 @@
  "Slot milled round each board": "Ranura fresada alrededor de cada placa",
  "Frame round the panel": "Marco alrededor del panel",
  "The panel is written to a file of its own and this board stays as it is.\nThe boards hang on tabs across the slot; each tab has a row of holes along the board edge,\nmoved along it where the holes would come near copper.": "El panel se escribe en un archivo propio y esta placa queda como está.\nLas placas cuelgan de pestañas sobre la ranura; cada pestaña tiene una fila de taladros a lo largo del borde,\ndesplazada por él donde los taladros quedarían cerca del cobre.",
- "On %1 board edges no place along the edge kept the holes of a tab clear of the copper.\nThe rule check of the panel names the pads; fewer or narrower tabs may fit.": "En %1 bordes de la placa ningún lugar del borde mantuvo los taladros de una pestaña lejos del cobre.\nLa comprobación de reglas del panel nombra los pads; quizá quepan menos pestañas o más estrechas."
+ "On %1 board edges no place along the edge kept the holes of a tab clear of the copper.\nThe rule check of the panel names the pads; fewer or narrower tabs may fit.": "En %1 bordes de la placa ningún lugar del borde mantuvo los taladros de una pestaña lejos del cobre.\nLa comprobación de reglas del panel nombra los pads; quizá quepan menos pestañas o más estrechas.",
+ "The two tracks of a differential pair run apart for too long": "Las dos pistas de un par diferencial van separadas demasiado tiempo",
+ "Both tracks of the pair together, side by side (length of the pair)": "Ambas pistas del par juntas, una al lado de otra (longitud del par)",
+ "Differential pair: length run apart (0 = not checked)": "Par diferencial: longitud separada (0 = no se comprueba)",
+ "The pair is %1 mm long now, with %2 bumps.": "El par mide ahora %1 mm, con %2 ondas."
 }

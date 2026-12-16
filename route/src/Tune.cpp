@@ -154,6 +154,199 @@ TuneResult tuneLength(core::Board& board, int index, Coord target, Coord amplitu
     return result;
 }
 
+TuneResult tunePairLength(core::Board& board, int index, Coord target, Coord amplitude, Coord spacing, Corners corners) {
+    TuneResult result;
+    if (index < 0 || index >= static_cast<int>(board.tracks.size())) {
+        result.reason = "there is no such track";
+        return result;
+    }
+    const core::Track first = board.tracks[static_cast<std::size_t>(index)];
+    core::DiffPair pair;
+    bool inPair = false;
+    for (const core::DiffPair& known : core::findDiffPairs(board)) {
+        if (known.positive == first.net || known.negative == first.net) pair = known, inPair = true;
+    }
+    if (!inPair) {
+        result.reason = "the track is not of a differential pair";
+        return result;
+    }
+    const int otherNet = first.net == pair.positive ? pair.negative : pair.positive;
+    const double dx = static_cast<double>(first.b.x - first.a.x), dy = static_cast<double>(first.b.y - first.a.y), length = std::hypot(dx, dy);
+    if (length <= 0) {
+        result.reason = "the track has no length";
+        return result;
+    }
+    const double ux = dx / length, uy = dy / length, nx = -uy, ny = ux;
+    // The track of the other net beside it: parallel, on the same layer, the longest stretch alongside.
+    int partner = -1;
+    double from = 0, to = 0, across = 0;
+    for (std::size_t i = 0; i < board.tracks.size(); ++i) {
+        const core::Track& other = board.tracks[i];
+        if (other.net != otherNet || other.layer != first.layer || other.teardrop) continue;
+        const double ox = static_cast<double>(other.b.x - other.a.x), oy = static_cast<double>(other.b.y - other.a.y), span = std::hypot(ox, oy);
+        if (span <= 0 || std::abs(ux * oy - uy * ox) / span > 1e-6) continue;   // not parallel
+        const double side = static_cast<double>(other.a.x - first.a.x) * nx + static_cast<double>(other.a.y - first.a.y) * ny;
+        const double between = std::abs(side) - static_cast<double>(first.width + other.width) / 2;
+        if (between < 0 || between > static_cast<double>(std::max<Coord>(3 * board.clearanceBetween(first.net, otherNet), core::fromMm(0.6)))) continue;
+        const double a = static_cast<double>(other.a.x - first.a.x) * ux + static_cast<double>(other.a.y - first.a.y) * uy;
+        const double b = static_cast<double>(other.b.x - first.a.x) * ux + static_cast<double>(other.b.y - first.a.y) * uy;
+        const double low = std::max(0.0, std::min(a, b)), high = std::min(length, std::max(a, b));
+        if (high - low > to - from) partner = static_cast<int>(i), from = low, to = high, across = side;
+    }
+    if (partner < 0) {
+        result.reason = "no track of the other net of the pair runs beside it";
+        return result;
+    }
+    const core::Track second = board.tracks[static_cast<std::size_t>(partner)];
+    const double before = (core::netLength(board, pair.positive) + core::netLength(board, pair.negative)) / 2;
+    result.lengthMm = before / 1e6;
+    const double extra = static_cast<double>(target) - before;
+    if (extra < 1'000) {
+        result.reason = "the pair is as long as asked for already";
+        return result;
+    }
+    if (first.width != second.width) {
+        result.reason = "the two tracks are not equally wide";
+        return result;
+    }
+    // From the line between them to the middle of each track.
+    const double half = std::abs(across) / 2;
+    const double fat = 2 * half + static_cast<double>(first.width);
+    const double gap = static_cast<double>(spacing > 0 ? spacing : static_cast<Coord>(std::llround(fat + static_cast<double>(board.clearanceOf(first.net)) + static_cast<double>(first.width))));
+    if (gap < fat + static_cast<double>(board.clearanceBetween(first.net, otherNet))) {
+        result.reason = "the bumps must be as wide as both tracks with their gap and the clearance";
+        return result;
+    }
+    const double high = static_cast<double>(std::max<Coord>(amplitude, static_cast<Coord>(std::llround(2 * fat))));
+    const double shorter = 4 * cornerSaving(corners);
+    // Corners large enough for the inner track to get round them.
+    double cut = corners != Corners::Square ? std::max(std::min(gap / 2, high / 4), 0.0) : 0;
+    const int bumps = static_cast<int>(std::ceil(extra / (2 * high - shorter * cut)));
+    const double needed = (2 * bumps + 1) * gap;
+    const double stretch = to - from;
+    if (stretch < needed) {
+        const int room = std::max(0, static_cast<int>((stretch / gap - 1) / 2));
+        result.reason = "the stretch where the two run side by side is too short: it holds " + std::to_string(room) + " bumps, which adds " +
+                        std::to_string(room * 2 * high / 1e6).substr(0, 5) + " mm at most; pick a longer stretch or a larger height";
+        return result;
+    }
+    double height = (extra / bumps + shorter * cut) / 2;
+    if (height < 2 * cut) {
+        cut = extra / bumps / (4 - shorter);
+        height = 2 * cut;
+    }
+    // Points of the line between the two, by how far along the first track and how far up from the line.
+    const double mx = nx * across / 2, my = ny * across / 2;
+    const auto centre = [&](double along, double up, double side) {
+        return Point{first.a.x + static_cast<Coord>(std::llround(ux * along + mx + nx * up * side)), first.a.y + static_cast<Coord>(std::llround(uy * along + my + ny * up * side))};
+    };
+    const auto build = [&](double side) {
+        std::vector<Point> path = {centre(from, 0, side)};
+        const auto put = [&](double along, double up) { path.push_back(centre(along, up, side)); };
+        const double quarter = 3.14159265358979323846 / 2;
+        const auto arc = [&](double centreAlong, double centreUp, double fromAngle, double toAngle) {
+            for (int piece = 1; piece <= kArcPieces; ++piece) {
+                const double angle = fromAngle + (toAngle - fromAngle) * piece / kArcPieces;
+                put(centreAlong + cut * std::cos(angle), centreUp + cut * std::sin(angle));
+            }
+        };
+        const double start0 = from + (stretch - needed) / 2 + gap;
+        for (int i = 0; i < bumps; ++i) {
+            const double start = start0 + i * 2 * gap;
+            if (cut > 0 && corners == Corners::Round) {
+                put(start - cut, 0);
+                arc(start - cut, cut, -quarter, 0);
+                put(start, height - cut);
+                arc(start + cut, height - cut, 2 * quarter, quarter);
+                put(start + gap - cut, height);
+                arc(start + gap - cut, height - cut, quarter, 0);
+                put(start + gap, cut);
+                arc(start + gap + cut, cut, 2 * quarter, 3 * quarter);
+            } else if (cut > 0) {
+                put(start - cut, 0);
+                put(start, cut);
+                put(start, height - cut);
+                put(start + cut, height);
+                put(start + gap - cut, height);
+                put(start + gap, height - cut);
+                put(start + gap, cut);
+                put(start + gap + cut, 0);
+            } else {
+                put(start, 0);
+                put(start, height);
+                put(start + gap, height);
+                put(start + gap, 0);
+            }
+        }
+        put(to, 0);
+        return path;
+    };
+    core::Board without = board;
+    for (const int gone : {std::max(index, partner), std::min(index, partner)}) without.tracks.erase(without.tracks.begin() + gone);
+    std::string trouble = "there is no room for the meander of the pair on either side";
+    for (const double side : {1.0, -1.0}) {
+        core::PairPaths paths;
+        try {
+            paths = core::offsetPair(build(side), static_cast<Coord>(std::llround(half)));
+        } catch (const std::invalid_argument&) {
+            trouble = "the two tracks cannot turn so tightly: give the bumps more height or width";
+            continue;
+        }
+        // The first track is on the side of the line it was on; the left of the line looks the way the first track runs.
+        const bool firstLeft = across < 0;
+        const std::vector<Point>& mine = firstLeft ? paths.left : paths.right;
+        const std::vector<Point>& theirs = firstLeft ? paths.right : paths.left;
+        // Each track: from its own start to the meander, the meander, on to its own end.
+        const auto laid = [&](const core::Track& track, const std::vector<Point>& path) {
+            std::vector<core::Track> pieces;
+            const double sa = static_cast<double>(track.a.x - first.a.x) * ux + static_cast<double>(track.a.y - first.a.y) * uy;
+            const double sb = static_cast<double>(track.b.x - first.a.x) * ux + static_cast<double>(track.b.y - first.a.y) * uy;
+            const Point low = sa <= sb ? track.a : track.b, highEnd = sa <= sb ? track.b : track.a;
+            std::vector<Point> points = {low};
+            points.insert(points.end(), path.begin(), path.end());
+            points.push_back(highEnd);
+            core::Track piece = track;
+            for (std::size_t i = 1; i < points.size(); ++i) {
+                if (points[i - 1] == points[i]) continue;
+                piece.a = points[i - 1];
+                piece.b = points[i];
+                pieces.push_back(piece);
+            }
+            return pieces;
+        };
+        const std::vector<core::Track> newFirst = laid(first, mine), newSecond = laid(second, theirs);
+        bool clear = true;
+        for (const std::vector<core::Track>* pieces : {&newFirst, &newSecond}) {
+            for (const core::Track& piece : *pieces) {
+                if (!clear) break;
+                // Against everything but the pair's own new copper, which is laid at its gap.
+                clear = trackIsClear(without, piece.net, piece.layer, piece.a, piece.b, piece.width);
+                if (!clear) break;
+                const double own = static_cast<double>(board.clearanceOf(piece.net));
+                const core::Shape shape = core::Shape::capsule(core::toVec(piece.a), core::toVec(piece.b), static_cast<double>(piece.width) / 2);
+                for (const core::Track& other : without.tracks) {
+                    if (other.net != piece.net || other.layer != piece.layer) continue;
+                    if (other.a == piece.a || other.a == piece.b || other.b == piece.a || other.b == piece.b) continue;
+                    if (core::distance(shape, core::Shape::capsule(core::toVec(other.a), core::toVec(other.b), static_cast<double>(other.width) / 2)) < own) {
+                        clear = false;
+                        break;
+                    }
+                }
+            }
+        }
+        if (!clear) continue;
+        board.tracks = without.tracks;
+        board.tracks.insert(board.tracks.end(), newFirst.begin(), newFirst.end());
+        board.tracks.insert(board.tracks.end(), newSecond.begin(), newSecond.end());
+        result.done = true;
+        result.bumps = bumps;
+        result.lengthMm = (core::netLength(board, pair.positive) + core::netLength(board, pair.negative)) / 2 / 1e6;
+        return result;
+    }
+    result.reason = trouble;
+    return result;
+}
+
 namespace {
 
 // How much longer a meander can make a straight track at most: as tuneLength() counts it.
