@@ -1391,5 +1391,10 @@
  "Dimensions other than linear ones (angles, radii, leaders, datums) were left out.": "Bemaßungen außer linearen (Winkel, Radien, Hinweislinien, Bezugspunkte) wurden ausgelassen.",
  "MELF resistor (cylindrical end caps)": "MELF-Widerstand (zylindrische Endkappen)",
  "MELF diode (cylindrical end caps)": "MELF-Diode (zylindrische Endkappen)",
- "Rounded corners (IPC-7351C: a quarter of the shorter side, 0.25 mm at most)": "Abgerundete Ecken (IPC-7351C: ein Viertel der kürzeren Seite, höchstens 0,25 mm)"
+ "Rounded corners (IPC-7351C: a quarter of the shorter side, 0.25 mm at most)": "Abgerundete Ecken (IPC-7351C: ein Viertel der kürzeren Seite, höchstens 0,25 mm)",
+ "Round Track Corners...": "Leiterbahnecken abrunden...",
+ "Round Track Corners": "Leiterbahnecken abrunden",
+ "Radius of the arcs (mm). The tracks of the selected one's net, or all when no track is selected:": "Radius der Bögen (mm). Die Leiterbahnen des Netzes der gewählten, oder alle, wenn keine gewählt ist:",
+ "No corner could be rounded: none with room for an arc that keeps the rules.": "Keine Ecke ließ sich abrunden: nirgends ist Platz für einen Bogen, der die Regeln einhält.",
+ "Corners rounded: %1.": "Abgerundete Ecken: %1."
 }

@@ -18,6 +18,13 @@ vyvedenie s mikroprekovmi, cena súčiastok s množstevnými zľavami, puzdrá p
   (`via_span`).
 - Oprava: zakázaná oblasť medi na jednej vrstve hlásila aj slepý prekov, ktorý cez tú vrstvu nejde.
 
+### Zaoblenie rohov spojov (R-08)
+
+- Doska → Zaobliť rohy spojov… (MCP `tracks_round_corners`): roh dvoch spojov jednej siete, šírky a
+  vrstvy bez prekovu, plôšky a tretieho spoja sa nahradí oblúkom zadaného polomeru z krátkych úsekov
+  (najviac 15° na úsek). Oblúk zoberie najviac polovicu každého spoja, takže krátky spoj dostane menší
+  polomer; roh, kde by oblúk porušil pravidlá, ostane. Spoje vybranej siete, alebo všetky.
+
 ### Sprievodca puzdrami IPC: MELF a zaoblené rohy (K-04)
 
 - Puzdrá MELF (rezistory a diódy s valcovými čiapočkami: MELF, MiniMELF, MicroMELF) podľa IPC-7351B,
