@@ -30,10 +30,12 @@ struct Field {
     std::vector<std::vector<Point>> keepouts;
 };
 
-inline Field fieldOf(const core::Board& board, int net, int layer, double extra, core::Coord width = 0) {
+// The same from copper gathered before (collectCopper and mechanicalHoles of the same board).
+inline Field fieldFrom(const core::Board& board, const std::vector<core::CopperItem>& copper, const std::vector<Shape>& holes, int net, int layer, double extra,
+                       core::Coord width = 0) {
     Field field;
     const double half = static_cast<double>(width > 0 ? width : board.trackWidthOn(net, layer)) / 2 + extra;
-    for (const core::CopperItem& item : core::collectCopper(board)) {
+    for (const core::CopperItem& item : copper) {
         if (item.kind == core::CopperItem::Kind::Zone || !item.onLayer(layer)) {
             continue;
         }
@@ -44,7 +46,7 @@ inline Field fieldOf(const core::Board& board, int net, int layer, double extra,
         // In an area with rules of its own the clearance of that area counts for what lies in it.
         field.obstacles.push_back({item.shape, half + static_cast<double>(board.clearanceAround(net, item.net, item.shape, layer))});
     }
-    for (const Shape& hole : core::mechanicalHoles(board)) {
+    for (const Shape& hole : holes) {
         field.obstacles.push_back({hole, half + static_cast<double>(board.rules.holeClearance)});
     }
     field.outline = board.outline;
@@ -62,6 +64,10 @@ inline Field fieldOf(const core::Board& board, int net, int layer, double extra,
         }
     }
     return field;
+}
+
+inline Field fieldOf(const core::Board& board, int net, int layer, double extra, core::Coord width = 0) {
+    return fieldFrom(board, core::collectCopper(board), core::mechanicalHoles(board), net, layer, extra, width);
 }
 
 inline bool pointFree(const Field& field, Vec2 p) {

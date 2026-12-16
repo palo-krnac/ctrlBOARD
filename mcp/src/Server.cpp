@@ -399,6 +399,15 @@ int Session::modelsFromLibrary() {
     return given;
 }
 
+int Session::modelsForKicadBoard(const std::string& projectFolder) {
+    modelsFromLibrary();
+    std::vector<std::string> folders;
+    if (!projectFolder.empty()) folders.push_back(projectFolder);
+    for (const std::string& folder : step::kicadModelFolders()) folders.push_back(folder);
+    step::kicadModels(board, folders);
+    return static_cast<int>(std::count_if(board.footprints.begin(), board.footprints.end(), [](const Footprint& footprint) { return footprint.model != nullptr; }));
+}
+
 void Session::checkpoint() {
     undoStack.push_back(board);
     if (undoStack.size() > kUndoLevels) {
@@ -875,7 +884,18 @@ struct Server::Impl {
                 } catch (const std::exception& error) {
                     throw ToolError(error.what());
                 }
+                const int naming = static_cast<int>(std::count_if(board.footprints.begin(), board.footprints.end(), [](const Footprint& footprint) {
+                    return !footprint.modelName.empty() && step::namesKicadModel(footprint.modelName);
+                }));
+                const int modelled = session.modelsForKicadBoard(std::filesystem::path(text(args, "path")).parent_path().string());
                 json result = summary();
+                result["with_model"] = modelled;
+                if (naming > 0) {
+                    const int open = static_cast<int>(std::count_if(board.footprints.begin(), board.footprints.end(), [](const Footprint& footprint) {
+                        return !footprint.model && step::namesKicadModel(footprint.modelName);
+                    }));
+                    if (open > 0) report.notes.push_back(std::to_string(open) + " footprints name a 3D model that is neither in the libraries nor in KiCad's model folders on this computer.");
+                }
                 result["imported"] = {{"sheets", report.sheets}, {"parts", report.symbols}, {"wires", report.wires}, {"net_names", report.labels},
                                       {"footprints", report.footprints}, {"tracks", report.tracks}, {"vias", report.vias}, {"zones", report.zones}};
                 result["notes"] = report.notes;
@@ -2286,6 +2306,40 @@ struct Server::Impl {
                 return json{{"from", mmPoint(moved.a)}, {"to", mmPoint(moved.b)}, {"pushed", drag.moved}};
             }});
 
+        add("track_corner_drag", {"Drag a corner of a laid track to a new place, as KiCad's corner drag does: the two tracks "
+                                  "that meet there follow it from their far ends, each laid along the eight directions. Only a "
+                                  "corner of exactly two tracks of one net and width, with no via or pad on it. With shove "
+                                  "(default) tracks and vias of other nets in the way are pushed aside; refused when the rules cannot be kept.",
+            {{"net", str("Name of the net of the track")}, {"x", num("X of the corner, in mm")}, {"y", num("Y of the corner, in mm")},
+             {"to_x", num("New x of the corner, mm")}, {"to_y", num("New y of the corner, mm")},
+             {"shove", boolean("Push what is in the way aside. Default true.")}},
+            {"net", "x", "y", "to_x", "to_y"}, true, [this](const json& args) {
+                const int net = netOf(text(args, "net"));
+                const Vec2 at = {number(args, "x") * 1e6, number(args, "y") * 1e6};
+                int track = -1;
+                bool atB = false;
+                double nearest = 1e300;
+                for (std::size_t i = 0; i < board.tracks.size(); ++i) {
+                    const Track& t = board.tracks[i];
+                    if (t.net != net || t.teardrop) continue;
+                    for (const bool b : {false, true}) {
+                        const Vec2 end = toVec(b ? t.b : t.a);
+                        const double away = std::hypot(end.x - at.x, end.y - at.y);
+                        if (away < nearest) nearest = away, track = static_cast<int>(i), atB = b;
+                    }
+                }
+                if (track < 0 || nearest > 200'000) throw ToolError("There is no corner of a track of the net " + text(args, "net") + " at that point");
+                const route::Drag drag = route::dragCorner(board, track, atB, {fromMm(number(args, "to_x")), fromMm(number(args, "to_y"))}, args.value("shove", true));
+                if (!drag.ok) {
+                    throw ToolError("The corner cannot be dragged there: it is no corner of two tracks (a via, a pad or a branch is on it), "
+                                    "a track is locked, or the rules cannot be kept");
+                }
+                board.tracks = drag.tracks;
+                board.vias = drag.vias;
+                if (!board.zones.empty()) fillZones(board);
+                return json{{"pushed", drag.moved}, {"tracks", board.tracks.size()}};
+            }});
+
         add("fanout", {"Fan a part out: each pad with a net gets a short track and a via, so its net can go on on another "
                        "layer. A ball grid (BGA) gets a via between four balls towards the corner of its quarter (dog bone); "
                        "the outer ring is left to escape on its own layer unless outer_rings is 0. Pads along the sides "
@@ -3011,8 +3065,13 @@ struct Server::Impl {
                                    "placement_rotation is added on top.",
             {{"footprint", str("Name of the footprint, or its beginning followed by a star, for example SOT-23*")},
              {"degrees", num("Degrees added to the rotation of every such part, counter-clockwise")},
-             {"remove", boolean("Remove the row of this footprint")}},
+             {"remove", boolean("Remove the row of this footprint")},
+             {"preset", {{"type", "string"}, {"enum", {"jlcpcb"}}, {"description", "Add the rows an assembler needs for KiCad's footprints: jlcpcb (SOT-23, SOIC, QFN ...). Rows already in the table stay as they are."}}}},
             {}, true, [this](const json& args) {
+                if (args.contains("preset")) {
+                    if (text(args, "preset") != "jlcpcb") throw ParamError("'preset' must be jlcpcb");
+                    for (const auto& [key, degrees] : io::jlcpcbPlacementRotations()) board.placementRotations.try_emplace(key, degrees);
+                }
                 if (args.contains("footprint")) {
                     const std::string key = text(args, "footprint");
                     if (key.empty()) throw ToolError("The name of the footprint must not be empty");

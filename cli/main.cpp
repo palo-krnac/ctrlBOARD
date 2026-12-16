@@ -550,8 +550,13 @@ int main(int argc, char* argv[]) {
         }
         try {
             ctrlboard::io::KicadProjectReport report;
-            const ctrlboard::core::Board board = ctrlboard::io::importKicadProject(input, &report);
+            ctrlboard::core::Board board = ctrlboard::io::importKicadProject(input, &report);
+            // The STEP files the footprints name, from the project's folder and KiCad's model folders.
+            std::vector<std::string> folders{std::filesystem::path(input).parent_path().string()};
+            for (const std::string& folder : ctrlboard::step::kicadModelFolders()) folders.push_back(folder);
+            const int modelled = ctrlboard::step::kicadModels(board, folders);
             ctrlboard::io::saveBoard(board, output);
+            std::cout << "3D models: " << modelled << " of " << board.footprints.size() << " parts\n";
             std::cout << "Schematic: " << report.sheets << " sheets, " << report.symbols << " parts, " << report.wires << " wires, " << report.labels
                       << " net names\nBoard: " << report.footprints << " footprints, " << report.tracks << " tracks, " << report.vias << " vias, "
                       << report.zones << " zones, " << board.copperLayers << " copper layers\n";

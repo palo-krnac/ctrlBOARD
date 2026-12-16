@@ -3,6 +3,7 @@
 #include <map>
 #include <memory>
 #include <string>
+#include <vector>
 
 #include "ctrlboard/core/Board.h"
 #include "ctrlboard/core/Mechanical.h"
@@ -62,5 +63,17 @@ private:
     int m_missing = 0;
     int m_unreadable = 0;
 };
+
+// The folders KiCad keeps its 3D models in on this computer: those its environment variables name
+// (KICAD9_3DMODEL_DIR ... KICAD6_3DMODEL_DIR, KISYS3DMOD) and the usual places of an installed KiCad.
+std::vector<std::string> kicadModelFolders();
+
+// Models for the footprints of a board imported from KiCad: each that has none and names a KiCad model
+// (modelName "${KICAD9_3DMODEL_DIR}/Package_SO.3dshapes/SOIC-8.wrl" with its modelPlacement) gets the
+// STEP file of that name found below `folders`, placed as KiCad places it. A part on the back is turned
+// half round, as the importer turns its pads. Returns how many got a model.
+int kicadModels(core::Board& board, const std::vector<std::string>& folders);
+// True when a footprint's modelName is a KiCad model path, not the name of a model in a library.
+bool namesKicadModel(const std::string& modelName);
 
 }  // namespace ctrlboard::step
