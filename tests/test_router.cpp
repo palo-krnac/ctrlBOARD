@@ -4,6 +4,7 @@
 #include <cmath>
 
 #include <algorithm>
+#include <numeric>
 #include <map>
 #include <string>
 
@@ -1792,4 +1793,59 @@ TEST_CASE("The autorouter uses the blind vias of the rules where through vias ha
     CHECK(spans(check) == 0);
     check.rules.viaSpans.clear();   // none listed: any
     CHECK(spans(check) == 0);
+}
+
+TEST_CASE("Corners of tracks are rounded where the rules allow") {
+    Board board;
+    board.setRectangularOutline(fromMm(40), fromMm(30));
+    const int a = board.addNet("A"), b = board.addNet("B");
+    // An L of A: (5,5)-(20,5)-(20,20); a Z of A with a 45-degree piece; a lone track of B.
+    board.tracks.push_back({a, 0, {fromMm(5), fromMm(5)}, {fromMm(20), fromMm(5)}, fromMm(0.25)});
+    board.tracks.push_back({a, 0, {fromMm(20), fromMm(5)}, {fromMm(20), fromMm(20)}, fromMm(0.25)});
+    board.tracks.push_back({a, 0, {fromMm(5), fromMm(25)}, {fromMm(10), fromMm(25)}, fromMm(0.25)});
+    board.tracks.push_back({a, 0, {fromMm(10), fromMm(25)}, {fromMm(13), fromMm(22)}, fromMm(0.25)});
+    board.tracks.push_back({b, 0, {fromMm(30), fromMm(5)}, {fromMm(30), fromMm(20)}, fromMm(0.25)});
+    Board rounded = board;
+    std::vector<std::size_t> all(rounded.tracks.size());
+    std::iota(all.begin(), all.end(), 0);
+    CHECK(route::roundCorners(rounded, all, fromMm(2)) == 2);
+    // The L: no corner at (20,5) any more; the arc starts 2 mm before it and ends 2 mm after it, its
+    // middle 2 * (sqrt 2 - 1) mm inside the old corner.
+    const auto touches = [&](Point p) {
+        return std::any_of(rounded.tracks.begin(), rounded.tracks.end(), [&](const Track& t) { return t.a == p || t.b == p; });
+    };
+    CHECK_FALSE(touches({fromMm(20), fromMm(5)}));
+    CHECK(touches({fromMm(18), fromMm(5)}));
+    CHECK(touches({fromMm(20), fromMm(7)}));
+    double nearest = 1e18;
+    for (const Track& t : rounded.tracks) {
+        for (Point p : {t.a, t.b}) nearest = std::min(nearest, std::hypot(static_cast<double>(p.x - fromMm(20)), static_cast<double>(p.y - fromMm(5))));
+    }
+    CHECK(std::abs(nearest - static_cast<double>(fromMm(2)) * (std::sqrt(2.0) - 1)) < static_cast<double>(fromMm(0.02)));
+    // Pieces of at most 15 degrees: 90 degrees in 6.
+    CHECK(std::count_if(rounded.tracks.begin(), rounded.tracks.end(), [](const Track& t) { return t.net == 1; }) == 2 + 6 + 2 + 3 + 0);
+    // The net still joins its ends; the tracks of B are as they were; nothing breaks the rules.
+    CHECK(touches({fromMm(5), fromMm(5)}));
+    CHECK(touches({fromMm(20), fromMm(20)}));
+    CHECK(std::count_if(rounded.tracks.begin(), rounded.tracks.end(), [&](const Track& t) { return t.net == b; }) == 1);
+    for (const drc::Violation& violation : drc::check(rounded).violations) {
+        CHECK(violation.type != "clearance");
+        CHECK(violation.type != "short");
+    }
+
+    // A via in the inside of the corner, where the arc would pass: that corner stays.
+    Board blocked = board;
+    blocked.vias.push_back({b, {fromMm(19.2), fromMm(5.8)}, fromMm(0.6), fromMm(0.3)});
+    CHECK(route::roundCorners(blocked, all, fromMm(2)) == 1);   // only the Z
+    CHECK(std::any_of(blocked.tracks.begin(), blocked.tracks.end(), [](const Track& t) { return t.b == Point{fromMm(20), fromMm(5)}; }));
+    // A via at the corner itself, or a radius of 0: nothing.
+    Board onVia = board;
+    onVia.vias.push_back({a, {fromMm(20), fromMm(5)}, fromMm(0.6), fromMm(0.3)});
+    CHECK(route::roundCorners(onVia, all, fromMm(2)) == 1);
+    Board none = board;
+    CHECK(route::roundCorners(none, all, 0) == 0);
+    // A short track gets a smaller radius: the arc takes half of it at most.
+    Board shortOne = board;
+    CHECK(route::roundCorners(shortOne, all, fromMm(50)) == 2);
+    for (const drc::Violation& violation : drc::check(shortOne).violations) CHECK(violation.type != "clearance");
 }

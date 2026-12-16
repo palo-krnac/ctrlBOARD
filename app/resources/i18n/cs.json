@@ -1391,5 +1391,10 @@
  "Dimensions other than linear ones (angles, radii, leaders, datums) were left out.": "Kóty kromě délkových (úhly, poloměry, odkazy, vztažné body) nebyly převzaty.",
  "MELF resistor (cylindrical end caps)": "Rezistor MELF (válcové čepičky)",
  "MELF diode (cylindrical end caps)": "Dioda MELF (válcové čepičky)",
- "Rounded corners (IPC-7351C: a quarter of the shorter side, 0.25 mm at most)": "Zaoblené rohy (IPC-7351C: čtvrtina kratší strany, nejvýše 0,25 mm)"
+ "Rounded corners (IPC-7351C: a quarter of the shorter side, 0.25 mm at most)": "Zaoblené rohy (IPC-7351C: čtvrtina kratší strany, nejvýše 0,25 mm)",
+ "Round Track Corners...": "Zaoblit rohy spojů...",
+ "Round Track Corners": "Zaoblit rohy spojů",
+ "Radius of the arcs (mm). The tracks of the selected one's net, or all when no track is selected:": "Poloměr oblouků (mm). Spoje sítě vybraného spoje, nebo všechny, když není vybrán žádný:",
+ "No corner could be rounded: none with room for an arc that keeps the rules.": "Žádný roh nešlo zaoblit: nikde není místo pro oblouk, který dodrží pravidla.",
+ "Corners rounded: %1.": "Zaoblené rohy: %1."
 }

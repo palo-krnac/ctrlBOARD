@@ -1391,5 +1391,10 @@
  "Dimensions other than linear ones (angles, radii, leaders, datums) were left out.": "Wymiary inne niż liniowe (kąty, promienie, odnośniki, punkty bazowe) pominięto.",
  "MELF resistor (cylindrical end caps)": "Rezystor MELF (cylindryczne końcówki)",
  "MELF diode (cylindrical end caps)": "Dioda MELF (cylindryczne końcówki)",
- "Rounded corners (IPC-7351C: a quarter of the shorter side, 0.25 mm at most)": "Zaokrąglone narożniki (IPC-7351C: ćwierć krótszego boku, najwyżej 0,25 mm)"
+ "Rounded corners (IPC-7351C: a quarter of the shorter side, 0.25 mm at most)": "Zaokrąglone narożniki (IPC-7351C: ćwierć krótszego boku, najwyżej 0,25 mm)",
+ "Round Track Corners...": "Zaokrąglij narożniki ścieżek...",
+ "Round Track Corners": "Zaokrąglij narożniki ścieżek",
+ "Radius of the arcs (mm). The tracks of the selected one's net, or all when no track is selected:": "Promień łuków (mm). Ścieżki sieci wybranej ścieżki albo wszystkie, gdy żadna nie jest wybrana:",
+ "No corner could be rounded: none with room for an arc that keeps the rules.": "Żadnego narożnika nie dało się zaokrąglić: nigdzie nie ma miejsca na łuk zgodny z regułami.",
+ "Corners rounded: %1.": "Zaokrąglone narożniki: %1."
 }

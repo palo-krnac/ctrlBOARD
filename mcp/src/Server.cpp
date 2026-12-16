@@ -2833,6 +2833,28 @@ struct Server::Impl {
                 return json{{"tracks_fewer", fewer}, {"tracks", board.tracks.size()}};
             }});
 
+        add("tracks_round_corners", {"Round the corners of tracks: where two tracks of one net, width and layer meet with no via, pad "
+                                     "or third track there, the corner becomes an arc of the radius laid as short straight pieces (one "
+                                     "for every 15 degrees). An arc takes at most half of each track, so a short track gets a smaller "
+                                     "radius; a corner whose arc would break the rules stays. Locked tracks stay as they are.",
+            {{"radius", num("Radius of the arcs, mm")}, {"nets", strings("Names of the nets. Leave out for every net.")}}, {"radius"}, true,
+            [this](const json& args) {
+                const double radius = number(args, "radius");
+                if (radius <= 0 || radius > 100) throw ParamError("'radius' must be more than 0 and at most 100 mm");
+                std::set<int> nets;
+                const bool all = !args.contains("nets");
+                if (!all) {
+                    for (const std::string& name : args["nets"].get<std::vector<std::string>>()) nets.insert(netOf(name));
+                }
+                std::vector<std::size_t> tracks;
+                for (std::size_t t = 0; t < board.tracks.size(); ++t) {
+                    if ((all || nets.count(board.tracks[t].net)) && !board.tracks[t].locked) tracks.push_back(t);
+                }
+                const int rounded = route::roundCorners(board, tracks, fromMm(radius));
+                if (rounded != 0) fillZones(board);
+                return json{{"corners_rounded", rounded}, {"tracks", board.tracks.size()}};
+            }});
+
         add("autoroute", {"Route the open connections automatically. Tracks and vias already on the board "
                           "are kept. Everything it adds keeps the design rules. The result lists every net: "
                           "routed or not, and for a net that failed, the reason. When nets fail, move parts "

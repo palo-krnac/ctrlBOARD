@@ -1320,6 +1320,32 @@ private slots:
         QVERIFY(!view.grab().isNull());
     }
 
+    void cornersOfTracksAreRoundedFromTheMenu() {
+        MainWindow window;
+        Board& board = window.session().board;
+        board = Board{};
+        board.setRectangularOutline(fromMm(40), fromMm(30));
+        const int a = board.addNet("A");
+        board.tracks.push_back({a, 0, {fromMm(5), fromMm(5)}, {fromMm(20), fromMm(5)}, fromMm(0.25)});
+        board.tracks.push_back({a, 0, {fromMm(20), fromMm(5)}, {fromMm(20), fromMm(20)}, fromMm(0.25)});
+        window.session().notify();
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        QAction* round = window.findChild<QAction*>("cmd:Round Track Corners...");
+        QVERIFY(round);
+        const std::size_t steps = window.session().undoStack.size();
+        QTimer::singleShot(0, [&] {
+            auto* dialog = qobject_cast<QInputDialog*>(QApplication::activeModalWidget());
+            QVERIFY(dialog);
+            dialog->setDoubleValue(2.0);
+            dialog->accept();
+        });
+        round->trigger();
+        QCOMPARE(board.tracks.size(), std::size_t(2 + 6));   // the two shortened, the arc in six pieces
+        QVERIFY(std::none_of(board.tracks.begin(), board.tracks.end(), [](const Track& t) { return t.a == Point{fromMm(20), fromMm(5)} || t.b == Point{fromMm(20), fromMm(5)}; }));
+        QCOMPARE(window.session().undoStack.size(), steps + 1);
+    }
+
     void layersAndViasHaveCommandsWithKeys() {
         MainWindow window;
         window.session().board = sample();

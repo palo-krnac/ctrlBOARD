@@ -1391,5 +1391,10 @@
  "Dimensions other than linear ones (angles, radii, leaders, datums) were left out.": "Se omitieron las cotas que no son lineales (ángulos, radios, referencias, datums).",
  "MELF resistor (cylindrical end caps)": "Resistencia MELF (casquillos cilíndricos)",
  "MELF diode (cylindrical end caps)": "Diodo MELF (casquillos cilíndricos)",
- "Rounded corners (IPC-7351C: a quarter of the shorter side, 0.25 mm at most)": "Esquinas redondeadas (IPC-7351C: un cuarto del lado menor, 0,25 mm como máximo)"
+ "Rounded corners (IPC-7351C: a quarter of the shorter side, 0.25 mm at most)": "Esquinas redondeadas (IPC-7351C: un cuarto del lado menor, 0,25 mm como máximo)",
+ "Round Track Corners...": "Redondear esquinas de pistas...",
+ "Round Track Corners": "Redondear esquinas de pistas",
+ "Radius of the arcs (mm). The tracks of the selected one's net, or all when no track is selected:": "Radio de los arcos (mm). Las pistas de la red de la seleccionada, o todas si no hay ninguna seleccionada:",
+ "No corner could be rounded: none with room for an arc that keeps the rules.": "No se pudo redondear ninguna esquina: no hay sitio para un arco que cumpla las reglas.",
+ "Corners rounded: %1.": "Esquinas redondeadas: %1."
 }
