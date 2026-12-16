@@ -1991,6 +1991,39 @@ struct Server::Impl {
                 return json{{"group", group}, {"flipped", flipped}};
             }});
 
+        add("group_add_route", {"Put a route by hand into a group of footprints, so it is moved, turned and flipped with it: the "
+                                "track of the net nearest to the point (within 1 mm) and the tracks and vias it goes on through, up to "
+                                "pads and branches. With remove=true the route is taken out of its group instead (reference not needed).",
+            {{"reference", str("Reference of a footprint of the group")}, {"net", str("Name of the net of the track")},
+             {"x", num("X of a point on the track, in mm")}, {"y", num("Y of a point on the track, in mm")},
+             {"single", boolean("Only that one track, not the whole route. Default false.")},
+             {"remove", boolean("Take the route out of its group. Default false.")}},
+            {"net", "x", "y"}, true, [this](const json& args) {
+                const int net = netOf(text(args, "net"));
+                const Vec2 at = {number(args, "x") * 1e6, number(args, "y") * 1e6};
+                int track = -1;
+                double nearest = 1e6;  // 1 mm
+                for (std::size_t i = 0; i < board.tracks.size(); ++i) {
+                    const Track& candidate = board.tracks[i];
+                    if (candidate.net != net || candidate.teardrop) continue;
+                    const double gap = pointSegmentDistance(at, toVec(candidate.a), toVec(candidate.b));
+                    if (gap <= nearest) nearest = gap, track = static_cast<int>(i);
+                }
+                if (track < 0) throw ToolError("No track of '" + text(args, "net") + "' within 1 mm of the point");
+                int group = 0;
+                if (!args.value("remove", false)) {
+                    const int index = board.findFootprint(text(args, "reference"));
+                    if (index < 0) throw ToolError("There is no footprint '" + text(args, "reference") + "'");
+                    group = board.footprints[static_cast<std::size_t>(index)].group;
+                    if (group == 0) throw ToolError("'" + text(args, "reference") + "' is in no group; footprint_group makes one");
+                }
+                Board::Route route;
+                if (args.value("single", false)) route.tracks = {static_cast<std::size_t>(track)};
+                else route = board.routeOf(static_cast<std::size_t>(track));
+                const int changed = board.setCopperGroup(route.tracks, route.vias, group);
+                return json{{"group", group}, {"tracks", route.tracks.size()}, {"vias", route.vias.size()}, {"changed", changed}};
+            }});
+
         add("footprint_remove", {"Remove a footprint from the board.",
             {{"reference", str("Reference of the footprint")}}, {"reference"}, true, [this](const json& args) {
                 const std::string reference = text(args, "reference");
@@ -4128,8 +4161,9 @@ struct Server::Impl {
             }});
 
         add("board_find", {"Find a text on the board: footprints by reference, value, footprint name or a field; nets by name and "
-                           "their vias; texts drawn on the board; other drawings by what they are (line, arc, circle, polygon) or "
-                           "by their layer (F.SilkS, Dwgs.User). Changes nothing; see board_replace_text.",
+                           "their vias and tracks (the tracks by route: one entry for tracks laid one after another, with their "
+                           "length); tracks also by a copper layer named in full (B.Cu); texts drawn on the board; other drawings by "
+                           "what they are (line, arc, circle, polygon) or by their layer (F.SilkS, Dwgs.User). Changes nothing; see board_replace_text.",
             {{"text", str("What to look for")},
              {"match_case", boolean("Capital and small letters are told apart. Default false.")},
              {"whole", boolean("The whole text must be the same, not a part of it. Default false.")}},
@@ -4148,6 +4182,22 @@ struct Server::Impl {
                     vias.push_back({{"index", index}, {"net", board.nets[static_cast<std::size_t>(via.net)].name}, {"at", mmPoint(via.position)}});
                     if (!viaIsThrough(board, via)) vias.back()["layers"] = {board.layerName(viaFirstLayer(board, via)), board.layerName(viaLastLayer(board, via))};
                 }
+                json routes = json::array();
+                for (const std::vector<int>& route : tracksByRoute(board, findTracks(board, what, matchCase, whole))) {
+                    if (routes.size() >= 500) break;
+                    double length = 0;
+                    std::set<int> layers;
+                    for (int index : route) {
+                        const Track& track = board.tracks[static_cast<std::size_t>(index)];
+                        length += std::hypot(static_cast<double>(track.b.x - track.a.x), static_cast<double>(track.b.y - track.a.y));
+                        layers.insert(track.layer);
+                    }
+                    json names = json::array();
+                    for (int layer : layers) names.push_back(board.layerName(layer));
+                    const Track& first = board.tracks[static_cast<std::size_t>(route.front())];
+                    routes.push_back({{"net", board.nets[static_cast<std::size_t>(first.net)].name}, {"layers", names}, {"tracks", route.size()},
+                                      {"length", std::round(length / 1e3) / 1e3}, {"at", mmPoint(first.a)}, {"first_index", route.front()}});
+                }
                 for (int index : findBoardTexts(board, what, matchCase, whole)) {
                     const FootprintGraphic& drawing = board.drawings[static_cast<std::size_t>(index)];
                     texts.push_back({{"index", index}, {"text", drawing.text}, {"layer", drawLayerName(drawing.layer, drawing.back)}, {"at", mmPoint(drawing.a)}});
@@ -4156,7 +4206,7 @@ struct Server::Impl {
                     const FootprintGraphic& drawing = board.drawings[static_cast<std::size_t>(index)];
                     drawings.push_back({{"index", index}, {"kind", boardDrawingKind(drawing)}, {"layer", drawLayerName(drawing.layer, drawing.back)}});
                 }
-                return json{{"footprints", footprints}, {"nets", nets}, {"vias", vias}, {"texts", texts}, {"drawings", drawings}};
+                return json{{"footprints", footprints}, {"nets", nets}, {"vias", vias}, {"routes", routes}, {"texts", texts}, {"drawings", drawings}};
             }});
 
         add("board_replace_text", {"Put another text in place of one in the texts drawn on the board itself. The values and fields of "

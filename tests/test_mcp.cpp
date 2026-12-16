@@ -224,6 +224,16 @@ TEST_CASE("Moving a part, hand-drawn copper and the outputs for manufacturing") 
     call(server, "undo");
     REQUIRE(call(server, "group_flip", {{"reference", "R1"}})["flipped"] == 2 + copper);
     call(server, "undo");
+    // A route laid later is put into the group by hand and moved with it, then taken out again.
+    call(server, "track_add", {{"net", "GND"}, {"layer", "F.Cu"}, {"points", {{12, 15}, {16, 15}, {16, 18}}}});
+    const json joined = call(server, "group_add_route", {{"reference", "R1"}, {"net", "GND"}, {"x", 14}, {"y", 15.05}});
+    REQUIRE(joined["tracks"] == 2);
+    REQUIRE(joined["changed"] == 2);
+    REQUIRE(call(server, "group_move", {{"reference", "R2"}, {"dx", 1}})["moved"] == 2 + copper + 2);
+    REQUIRE(call(server, "group_add_route", {{"net", "GND"}, {"x", 17}, {"y", 16}, {"single", true}, {"remove", true}})["changed"] == 1);
+    callExpectingToolError(server, "group_add_route", {{"reference", "R3"}, {"net", "GND"}, {"x", 14}, {"y", 15}});
+    callExpectingToolError(server, "group_add_route", {{"reference", "R1"}, {"net", "GND"}, {"x", 50}, {"y", 50}});
+    for (int i = 0; i < 4; ++i) call(server, "undo");
     callExpectingToolError(server, "group_flip", {{"reference", "R3"}});
     callExpectingToolError(server, "group_rotate", {{"reference", "R3"}});
     callExpectingToolError(server, "group_move", {{"reference", "R3"}, {"dx", 1}});
@@ -627,6 +637,12 @@ TEST_CASE("A blind via is placed through the MCP tools") {
     REQUIRE(found["vias"].size() == 3);
     REQUIRE(found["vias"][1]["layers"] == json::array({"F.Cu", "In1.Cu"}));
     REQUIRE_FALSE(found["vias"][0].contains("layers"));
+    // The tracks of SIG by route, with their length.
+    call(server, "track_add", {{"net", "SIG"}, {"layer", "F.Cu"}, {"points", {{2, 25}, {6, 25}, {6, 28}}}});
+    const json routes = call(server, "board_find", {{"text", "SIG"}, {"whole", true}})["routes"];
+    REQUIRE_FALSE(routes.empty());
+    REQUIRE(std::any_of(routes.begin(), routes.end(), [](const json& route) { return route["tracks"] == 2 && route["length"] == 7.0 && route["layers"] == json::array({"F.Cu"}); }));
+    REQUIRE(call(server, "board_find", {{"text", "In2.Cu"}})["routes"].empty());
 }
 
 TEST_CASE("The board is searched and its texts replaced through the MCP tools") {

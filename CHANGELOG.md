@@ -18,6 +18,21 @@ vyvedenie s mikroprekovmi, cena súčiastok s množstevnými zľavami, puzdrá p
   (`via_span`).
 - Oprava: zakázaná oblasť medi na jednej vrstve hlásila aj slepý prekov, ktorý cez tú vrstvu nejde.
 
+### Hľadanie spojov na doske (S-12)
+
+- Hľadanie na doske (a MCP `board_find`) nájde aj spoje: podľa mena siete alebo podľa celého mena vrstvy
+  medi (B.Cu, In1.Cu). Spoje sú v zozname po cestách – jeden riadok s dĺžkou, počtom úsekov a vrstvami;
+  vybraný riadok označí prvý spoj cesty a posunie naň okno.
+
+### Spoje do skupiny ručne (D-11)
+
+- Úpravy → Pridať do skupiny…: vybraný spoj ide do skupiny súčiastok s celou svojou cestou (spoje
+  za sebou na vrstve alebo cez prekov, až po plôšky a rozvetvenia), vybraný prekov sám; potom sa hýbe,
+  otáča a preklápa so skupinou. Pri viacerých skupinách sa vyberá podľa označení súčiastok.
+- Zrušiť skupinu s vybraným spojom vyberie zo skupiny jeho cestu, s prekovom ten prekov; súčiastky
+  ostanú skupinou.
+- MCP `group_add_route` (aj `single` – len jeden spoj, a `remove` – vybrať zo skupiny).
+
 ### Kontrola kusovníka voči ponukám dodávateľov (C-05)
 
 - Nová kontrola `mpn_not_offered` (predvolene vypnutá, ako ostatné kontroly kusovníka): keď sú s doskou

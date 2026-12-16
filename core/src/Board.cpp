@@ -130,6 +130,72 @@ int Board::ungroupCopper(int group) {
     return left;
 }
 
+Board::Route Board::routeOf(std::size_t start) const {
+    Route route;
+    if (start >= tracks.size()) return route;
+    const int net = tracks[start].net;
+    const auto inPad = [&](Point p) {
+        for (const Footprint& footprint : footprints) {
+            for (const Pad& pad : footprint.pads) {
+                if (pad.net == net && distance(toVec(p), padShape(footprint, pad)) <= 0.0) return true;
+            }
+        }
+        return false;
+    };
+    // The via of the net at a point, or -1.
+    const auto viaAt = [&](Point p) {
+        for (std::size_t i = 0; i < vias.size(); ++i) {
+            if (vias[i].net == net && vias[i].position == p) return static_cast<int>(i);
+        }
+        return -1;
+    };
+    std::vector<bool> taken(tracks.size(), false), viaTaken(vias.size(), false);
+    std::vector<std::size_t> open{start};
+    taken[start] = true;
+    while (!open.empty()) {
+        const std::size_t at = open.back();
+        open.pop_back();
+        route.tracks.push_back(at);
+        for (Point end : {tracks[at].a, tracks[at].b}) {
+            if (inPad(end)) continue;
+            const int via = viaAt(end);
+            // The tracks that meet here: on the layer of this one, or on any layer the via joins.
+            std::vector<std::size_t> meeting;
+            for (std::size_t i = 0; i < tracks.size(); ++i) {
+                const Track& other = tracks[i];
+                if (i == at || other.net != net || other.teardrop || (other.a != end && other.b != end)) continue;
+                const bool joined = other.layer == tracks[at].layer ||
+                                    (via >= 0 && viaOnLayer(*this, vias[static_cast<std::size_t>(via)], other.layer) &&
+                                     viaOnLayer(*this, vias[static_cast<std::size_t>(via)], tracks[at].layer));
+                if (joined) meeting.push_back(i);
+            }
+            if (meeting.size() != 1) continue;  // the end of the route, or a branch
+            if (via >= 0 && !viaTaken[static_cast<std::size_t>(via)]) {
+                viaTaken[static_cast<std::size_t>(via)] = true;
+                route.vias.push_back(static_cast<std::size_t>(via));
+            }
+            if (!taken[meeting[0]]) {
+                taken[meeting[0]] = true;
+                open.push_back(meeting[0]);
+            }
+        }
+    }
+    std::sort(route.tracks.begin(), route.tracks.end());
+    std::sort(route.vias.begin(), route.vias.end());
+    return route;
+}
+
+int Board::setCopperGroup(const std::vector<std::size_t>& trackIndices, const std::vector<std::size_t>& viaIndices, int group) {
+    int changed = 0;
+    for (std::size_t index : trackIndices) {
+        if (index < tracks.size() && !tracks[index].teardrop && tracks[index].group != group) tracks[index].group = group, ++changed;
+    }
+    for (std::size_t index : viaIndices) {
+        if (index < vias.size() && vias[index].group != group) vias[index].group = group, ++changed;
+    }
+    return changed;
+}
+
 int Board::moveGroup(int group, Point by) {
     if (group == 0 || (by.x == 0 && by.y == 0)) return 0;
     int moved = 0;

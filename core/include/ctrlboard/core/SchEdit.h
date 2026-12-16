@@ -89,6 +89,12 @@ std::vector<int> findNets(const Board& board, const std::string& what, bool matc
 std::vector<int> findBoardTexts(const Board& board, const std::string& what, bool matchCase = false, bool whole = false);
 // The vias of the nets with the text in their name.
 std::vector<int> findVias(const Board& board, const std::string& what, bool matchCase = false, bool whole = false);
+// The tracks of the nets with the text in their name, and all tracks of a copper layer named in full
+// ("B.Cu", "In1.Cu"). Teardrops are left out.
+std::vector<int> findTracks(const Board& board, const std::string& what, bool matchCase = false, bool whole = false);
+// Tracks found put together by route (Board::routeOf), each route only with the tracks that were found,
+// in the order of their first track.
+std::vector<std::vector<int>> tracksByRoute(const Board& board, const std::vector<int>& tracks);
 // The drawings of the board that are no text, by what they are and where: "line", "arc", "circle",
 // "polygon" or the name of their layer ("F.SilkS", "Dwgs.User").
 std::vector<int> findBoardDrawings(const Board& board, const std::string& what, bool matchCase = false, bool whole = false);

@@ -960,6 +960,23 @@ TEST_CASE("Vias and drawings are found on the board, and its texts are given ano
     REQUIRE(core::findVias(board, "GND", true, true).size() == 2);
     REQUIRE(core::findVias(board, "gnd", true).empty());
     REQUIRE(core::findVias(board, "").empty());
+    // Tracks by their net or by a copper layer named in full, put together by route.
+    board.tracks.push_back({gnd, 0, {fromMm(1), fromMm(5)}, {fromMm(5), fromMm(5)}, fromMm(0.2)});    // 0
+    board.tracks.push_back({gnd, 1, {fromMm(5), fromMm(5)}, {fromMm(5), fromMm(9)}, fromMm(0.2)});    // 1: through via 0
+    board.tracks.push_back({clk, 1, {fromMm(9), fromMm(5)}, {fromMm(9), fromMm(15)}, fromMm(0.2)});   // 2
+    board.tracks.push_back({gnd, 0, {fromMm(20), fromMm(5)}, {fromMm(25), fromMm(5)}, fromMm(0.2)});  // 3: apart
+    Track drop = board.tracks[3];
+    drop.teardrop = true;
+    board.tracks.push_back(drop);                                                                      // 4
+    REQUIRE(core::findTracks(board, "gnd") == std::vector<int>{0, 1, 3});
+    REQUIRE(core::findTracks(board, "B.Cu") == std::vector<int>{1, 2});
+    REQUIRE(core::findTracks(board, "b.cu", true).empty());
+    REQUIRE(core::findTracks(board, "Cu").empty());   // a layer only named in full
+    REQUIRE(core::findTracks(board, "").empty());
+    REQUIRE(core::tracksByRoute(board, core::findTracks(board, "gnd")) == std::vector<std::vector<int>>{{0, 1}, {3}});
+    // A layer cuts a route through a via to what lies on it.
+    REQUIRE(core::tracksByRoute(board, core::findTracks(board, "F.Cu")) == std::vector<std::vector<int>>{{0}, {3}});
+    board.tracks.clear();
     // Drawings by what they are or by their layer; a text is found by what it says, not as a drawing.
     REQUIRE(core::findBoardDrawings(board, "line") == std::vector<int>{0});
     REQUIRE(core::findBoardDrawings(board, "arc") == std::vector<int>{1});

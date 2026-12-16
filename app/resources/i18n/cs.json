@@ -926,7 +926,6 @@
  "Length group": "Délková skupina",
  "Keep as the group": "Uložit jako skupinu",
  "The length group %1 is removed; its tracks stay as they are.": "Délková skupina %1 je odebrána; její spoje zůstávají, jak jsou.",
- "Vias are found by the name of their net; drawings by what they are (line, arc, circle, polygon) or by their layer (F.SilkS, Dwgs.User)": "Prokovy se hledají podle jména sítě; kresby podle toho, co jsou (line, arc, circle, polygon), nebo podle vrstvy (F.SilkS, Dwgs.User)",
  "in the texts drawn on the board": "v textech nakreslených na desce",
  "Replaced in %1 texts of the board.": "Nahrazeno v %1 textech desky.",
  "via": "prokov",
@@ -1397,5 +1396,15 @@
  "Radius of the arcs (mm). The tracks of the selected one's net, or all when no track is selected:": "Poloměr oblouků (mm). Spoje sítě vybraného spoje, nebo všechny, když není vybrán žádný:",
  "No corner could be rounded: none with room for an arc that keeps the rules.": "Žádný roh nešlo zaoblit: nikde není místo pro oblouk, který dodrží pravidla.",
  "Corners rounded: %1.": "Zaoblené rohy: %1.",
- "No supplier's offer kept with the board is for the part, or none has it in stock": "Žádná nabídka dodavatele uložená s deskou není pro tuto součástku, nebo ji nikdo nemá skladem"
+ "No supplier's offer kept with the board is for the part, or none has it in stock": "Žádná nabídka dodavatele uložená s deskou není pro tuto součástku, nebo ji nikdo nemá skladem",
+ "%1 tracks and vias are out of the group.": "%1 spojů a prokovů je mimo skupinu.",
+ "Add to a Group...": "Přidat do skupiny...",
+ "Select a track or a via first; a track goes with its whole route up to the pads.": "Nejprve vyberte spoj nebo prokov; spoj jde s celou svou cestou až k ploškám.",
+ "There is no group of footprints yet; select footprints and use Group (Ctrl+G).": "Zatím není žádná skupina součástek; vyberte součástky a použijte Seskupit (Ctrl+G).",
+ "Add to a Group": "Přidat do skupiny",
+ "The group of footprints:": "Skupina součástek:",
+ "%1 tracks and %2 vias belong to the group of %3 now.": "%1 spojů a %2 prokovů teď patří do skupiny %3.",
+ "Vias and tracks are found by the name of their net, tracks also by a copper layer named in full (B.Cu); drawings by what they are (line, arc, circle, polygon) or by their layer (F.SilkS, Dwgs.User)": "Prokovy a spoje se hledají podle jména sítě, spoje i podle celého jména vrstvy mědi (B.Cu); kresby podle toho, co jsou (line, arc, circle, polygon), nebo podle vrstvy (F.SilkS, Dwgs.User)",
+ "tracks": "spoje",
+ "%1 mm, %2 pieces": "%1 mm, %2 úseků"
 }
