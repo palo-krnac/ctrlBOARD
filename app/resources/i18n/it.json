@@ -1376,7 +1376,6 @@
  "Regions on mask, paste and mechanical layers and cutouts of poured copper were left out.": "Le regioni sugli strati di maschera, pasta e meccanici e i ritagli del rame versato sono stati tralasciati.",
  "Texts on mask, paste and mechanical layers were left out.": "I testi sugli strati di maschera, pasta e meccanici sono stati tralasciati.",
  "Special strings of Altium other than the name, comment and layer (.PCB_Revision and the like) stay as written.": "Le stringhe speciali di Altium diverse da designatore, commento e strato (.PCB_Revision e simili) restano come scritte.",
- "Dimensions of the board were left out.": "Le quote della scheda sono state tralasciate.",
  "any": "qualsiasi",
  "The blind and buried vias the maker drills, by copper layers counted from the front: 1-2, 2-3. The autorouter uses them besides through vias; the rule check reports a via between other layers. Empty: any.": "I via ciechi e sepolti che il produttore fora, per strati di rame contati dall'alto: 1-2, 2-3. L'autorouter li usa oltre ai via passanti; il controllo delle regole segnala un via tra altri strati. Vuoto: qualsiasi.",
  "Blind and buried vias (layers)": "Via ciechi e sepolti (strati)",
@@ -1388,5 +1387,6 @@
  "Next Copper Layer": "Strato di rame successivo",
  "Previous Copper Layer": "Strato di rame precedente",
  "Front Copper": "Rame superiore",
- "Back Copper": "Rame inferiore"
+ "Back Copper": "Rame inferiore",
+ "Dimensions other than linear ones (angles, radii, leaders, datums) were left out.": "Le quote diverse da quelle lineari (angoli, raggi, richiami, riferimenti) sono state tralasciate."
 }

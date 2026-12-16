@@ -1295,11 +1295,23 @@ TEST_CASE("an Altium board's regions and texts come over") {
                               text(33, 1, 1850, 1300, "R2", true) +       // its name is hidden
                               text(32, 0xFFFF, 1400, 1400, "X", false) +   // letters in copper on the bottom
                               text(33, 0xFFFF, 1100, 1450, "'.Layer_Name'", false);
+    // Dimensions: two bytes and a block of properties each. A linear one measuring along x the 300 mil
+    // between two points (the second also 100 mil higher), its line 200 mil below; and a radial one.
+    const auto dimension = [](const std::string& props) {
+        std::string d("\x01\x00", 2);
+        putBytes<std::uint32_t>(d, 2, static_cast<std::uint32_t>(props.size() + 1));
+        return d + props + '\0';
+    };
+    const std::string dimensions =
+        dimension("|LAYER=MECHANICAL2|DIMENSIONKIND=1|X1=1200mil|Y1=1000mil|ANGLE= 0.0E+0000|TEXTHEIGHT=40mil|REFERENCES_COUNT=2"
+                  "|REFERENCE0POINTX=1100mil|REFERENCE0POINTY=1200mil|REFERENCE1POINTX=1400mil|REFERENCE1POINTY=1300mil") +
+        dimension("|LAYER=MECHANICAL2|DIMENSIONKIND=3|X1=1200mil|Y1=1000mil|REFERENCES_COUNT=1|REFERENCE0POINTX=1100mil|REFERENCE0POINTY=1200mil");
     const std::string file = compoundFile({{"Board6/Data", boardData},
                                            {"Nets6/Data", nets},
                                            {"Components6/Data", components},
                                            {"ShapeBasedRegions6/Data", regions},
-                                           {"Texts6/Data", texts}});
+                                           {"Texts6/Data", texts},
+                                           {"Dimensions6/Data", dimensions}});
     Board board;
     io::KicadProjectReport report;
     io::importAltiumBoard(file, board, &report);
@@ -1314,7 +1326,7 @@ TEST_CASE("an Altium board's regions and texts come over") {
     REQUIRE(board.keepouts.size() == 1);
     CHECK(board.keepouts[0].layer == 0);
     // Texts: one on the board, the shown name of R1 at its place, none for R2; the copper letters as tracks.
-    REQUIRE(board.drawings.size() == 2);
+    REQUIRE(std::count_if(board.drawings.begin(), board.drawings.end(), [](const FootprintGraphic& g) { return g.group == 0; }) == 2);   // and the dimension's
     CHECK(board.drawings[0].kind == FootprintGraphic::Kind::Text);
     CHECK(board.drawings[0].text == "HELLO");
     CHECK(board.drawings[1].text == "Top Overlay");   // the special string of the layer's name
@@ -1335,6 +1347,18 @@ TEST_CASE("an Altium board's regions and texts come over") {
     CHECK(!board.tracks.empty());
     CHECK(std::all_of(board.tracks.begin(), board.tracks.end(), [&](const Track& t) { return t.layer == board.copperLayers - 1 && t.net == 0; }));
     CHECK(std::find(report.notes.begin(), report.notes.end(), "Regions on mask, paste and mechanical layers and cutouts of poured copper were left out.") != report.notes.end());
+    // The linear dimension: 7.62 mm along x, from (100, 200) mil, its line 5.08 mm below; the radial one is noted.
+    // (its ends lie on nothing, so it is drawings of one group that do not follow anything)
+    const auto value = std::find_if(board.drawings.begin(), board.drawings.end(), [](const FootprintGraphic& g) { return g.kind == FootprintGraphic::Kind::Text && g.text == "7.62"; });
+    REQUIRE(value != board.drawings.end());
+    CHECK(value->group != 0);
+    CHECK(value->layer == DrawLayer::Drawings);
+    CHECK(value->size == fromMm(1.016));
+    // The dimension line lies 5.08 mm below the points, at y = 0, from x = 2.54 to 10.16 mm.
+    CHECK(std::any_of(board.drawings.begin(), board.drawings.end(), [](const FootprintGraphic& g) {
+        return g.kind == FootprintGraphic::Kind::Line && g.a.y == 0 && g.b.y == 0 && std::min(g.a.x, g.b.x) == fromMm(2.54) && std::max(g.a.x, g.b.x) == fromMm(10.16);
+    }));
+    CHECK(std::find(report.notes.begin(), report.notes.end(), "Dimensions other than linear ones (angles, radii, leaders, datums) were left out.") != report.notes.end());
 }
 
 TEST_CASE("an Altium board comes over: outline, components with pads, tracks, vias and nets") {

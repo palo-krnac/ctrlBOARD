@@ -757,7 +757,53 @@ void importAltiumBoard(const std::string& bytes, Board& board, KicadProjectRepor
             board.drawings.push_back(text);
         }
     }
-    if (!stream("Dimensions6/Data").empty()) note("Dimensions of the board were left out.");
+    // Linear dimensions: two reference points measured along ANGLE, the dimension line through X1, Y1.
+    // Each record is two bytes and a block of properties. Drawn after the board is moved to the origin.
+    struct Measure {
+        Point a, b;
+        Coord offset = 0;
+        DrawLayer layer = DrawLayer::Drawings;
+        bool back = false;
+        Coord textSize = 0;
+    };
+    std::vector<Measure> measures;
+    int otherDimensions = 0;
+    {
+        const std::string data = stream("Dimensions6/Data");
+        for (std::size_t at = 0; at + 6 <= data.size();) {
+            const std::uint32_t n = u32(data, at + 2);
+            at += 6;
+            if (at + n > data.size()) break;
+            std::string text = data.substr(at, n);
+            at += n;
+            while (!text.empty() && text.back() == '\0') text.pop_back();
+            const auto p = properties(text);
+            if (get(p, "DIMENSIONKIND") != "1" || number(p, "REFERENCES_COUNT") < 2) {
+                ++otherDimensions;
+                continue;
+            }
+            const Point first{length(get(p, "REFERENCE0POINTX")), length(get(p, "REFERENCE0POINTY"))};
+            const Point second{length(get(p, "REFERENCE1POINTX")), length(get(p, "REFERENCE1POINTY"))};
+            const double turn = number(p, "ANGLE") * kPi / 180, dx = std::cos(turn), dy = std::sin(turn);
+            const double along = static_cast<double>(second.x - first.x) * dx + static_cast<double>(second.y - first.y) * dy;
+            if (std::abs(along) < 1000) continue;
+            Measure m;
+            m.a = first;
+            m.b = {first.x + static_cast<Coord>(std::llround(along * dx)), first.y + static_cast<Coord>(std::llround(along * dy))};
+            // The dimension line goes through X1, Y1: how far that is to the left of the way from a to b.
+            const double sign = along > 0 ? 1 : -1;
+            const Point line{length(get(p, "X1")), length(get(p, "Y1"))};
+            m.offset = static_cast<Coord>(std::llround((static_cast<double>(line.x - first.x) * -dy + static_cast<double>(line.y - first.y) * dx) * sign));
+            const std::string layer = get(p, "LAYER");
+            if (layer == "TOPOVERLAY" || layer == "BOTTOMOVERLAY") {
+                m.layer = DrawLayer::Silkscreen;
+                m.back = layer == "BOTTOMOVERLAY";
+            }
+            m.textSize = length(get(p, "TEXTHEIGHT", "60mil"));
+            measures.push_back(m);
+        }
+    }
+    if (otherDimensions) note("Dimensions other than linear ones (angles, radii, leaders, datums) were left out.");
 
     // Everything moved so that the lower left corner of the board is the origin.
     if (!board.outline.empty()) {
@@ -775,7 +821,10 @@ void importAltiumBoard(const std::string& bytes, Board& board, KicadProjectRepor
         }
         for (Keepout& keepout : board.keepouts) for (Point& p : keepout.outline) shift(p);
         for (auto& cutout : board.cutouts) for (Point& p : cutout) shift(p);
+        for (Measure& m : measures) shift(m.a), shift(m.b);
     }
+    // The dimensions, holding on to what their ends lie on (a pad, a part, a corner of the outline).
+    for (const Measure& m : measures) addLayerDimension(board, m.a, m.b, m.offset, m.layer, m.back, m.textSize > 0 ? m.textSize : fromMm(1.5));
     // Every footprint writes its reference on the silkscreen, over its middle.
     for (Footprint& part : board.footprints) {
         FootprintGraphic name;
