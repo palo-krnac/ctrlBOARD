@@ -1376,5 +1376,17 @@
  "Regions on mask, paste and mechanical layers and cutouts of poured copper were left out.": "Les régions sur les couches de masque, de pâte et mécaniques et les découpes des plans de cuivre ont été ignorées.",
  "Texts on mask, paste and mechanical layers were left out.": "Les textes sur les couches de masque, de pâte et mécaniques ont été ignorés.",
  "Special strings of Altium other than the name, comment and layer (.PCB_Revision and the like) stay as written.": "Les chaînes spéciales d'Altium autres que le repère, le commentaire et la couche (.PCB_Revision et similaires) restent telles qu'écrites.",
- "Dimensions of the board were left out.": "Les cotes de la carte ont été ignorées."
+ "any": "toutes",
+ "The blind and buried vias the maker drills, by copper layers counted from the front: 1-2, 2-3. The autorouter uses them besides through vias; the rule check reports a via between other layers. Empty: any.": "Les vias borgnes et enterrés que le fabricant perce, par couches de cuivre comptées depuis le dessus : 1-2, 2-3. Le routeur automatique les utilise en plus des vias traversants ; la vérification des règles signale un via entre d'autres couches. Vide : tous.",
+ "Blind and buried vias (layers)": "Vias borgnes et enterrés (couches)",
+ "Blind and buried vias are pairs of two different copper layers of the board, not both outer ones, like 1-2, 2-3: %1": "Les vias borgnes et enterrés sont des paires de deux couches de cuivre différentes de la carte, pas les deux externes, comme 1-2, 2-3 : %1",
+ "A blind or buried via joins layers the maker does not drill": "Un via borgne ou enterré relie des couches que le fabricant ne perce pas",
+ "Layers and Vias": "Couches et vias",
+ "Via While Drawing": "Via pendant le tracé",
+ "Via to the Next Layer Only": "Via vers la couche suivante seulement",
+ "Next Copper Layer": "Couche de cuivre suivante",
+ "Previous Copper Layer": "Couche de cuivre précédente",
+ "Front Copper": "Cuivre dessus",
+ "Back Copper": "Cuivre dessous",
+ "Dimensions other than linear ones (angles, radii, leaders, datums) were left out.": "Les cotes autres que linéaires (angles, rayons, renvois, références) ont été ignorées."
 }

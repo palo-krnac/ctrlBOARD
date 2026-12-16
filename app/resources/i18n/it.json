@@ -1376,5 +1376,17 @@
  "Regions on mask, paste and mechanical layers and cutouts of poured copper were left out.": "Le regioni sugli strati di maschera, pasta e meccanici e i ritagli del rame versato sono stati tralasciati.",
  "Texts on mask, paste and mechanical layers were left out.": "I testi sugli strati di maschera, pasta e meccanici sono stati tralasciati.",
  "Special strings of Altium other than the name, comment and layer (.PCB_Revision and the like) stay as written.": "Le stringhe speciali di Altium diverse da designatore, commento e strato (.PCB_Revision e simili) restano come scritte.",
- "Dimensions of the board were left out.": "Le quote della scheda sono state tralasciate."
+ "any": "qualsiasi",
+ "The blind and buried vias the maker drills, by copper layers counted from the front: 1-2, 2-3. The autorouter uses them besides through vias; the rule check reports a via between other layers. Empty: any.": "I via ciechi e sepolti che il produttore fora, per strati di rame contati dall'alto: 1-2, 2-3. L'autorouter li usa oltre ai via passanti; il controllo delle regole segnala un via tra altri strati. Vuoto: qualsiasi.",
+ "Blind and buried vias (layers)": "Via ciechi e sepolti (strati)",
+ "Blind and buried vias are pairs of two different copper layers of the board, not both outer ones, like 1-2, 2-3: %1": "I via ciechi e sepolti sono coppie di due strati di rame diversi della scheda, non entrambi esterni, come 1-2, 2-3: %1",
+ "A blind or buried via joins layers the maker does not drill": "Un via cieco o sepolto unisce strati che il produttore non fora",
+ "Layers and Vias": "Strati e via",
+ "Via While Drawing": "Via durante il tracciamento",
+ "Via to the Next Layer Only": "Via solo allo strato successivo",
+ "Next Copper Layer": "Strato di rame successivo",
+ "Previous Copper Layer": "Strato di rame precedente",
+ "Front Copper": "Rame superiore",
+ "Back Copper": "Rame inferiore",
+ "Dimensions other than linear ones (angles, radii, leaders, datums) were left out.": "Le quote diverse da quelle lineari (angoli, raggi, richiami, riferimenti) sono state tralasciate."
 }

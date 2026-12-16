@@ -297,6 +297,7 @@ const std::vector<CheckType>& checkTypes() {
         {"via_drill", "A via drill is smaller than the minimum", Severity::Error},
         {"via_diameter", "A via is smaller than the minimum", Severity::Error},
         {"annular_ring", "Too little copper is left around a drilled hole", Severity::Error},
+        {"via_span", "A blind or buried via joins layers the maker does not drill", Severity::Error},
         {"hole_size", "A pad hole is smaller than the minimum", Severity::Error},
         {"hole_to_hole", "Two drilled holes are too close", Severity::Error},
         {"courtyard_overlap", "Two parts stand in each other's room", Severity::Error},
@@ -524,6 +525,17 @@ Report check(const core::Board& board) {
         if (via.diameter < across) {
             add("via_diameter", "via " + std::to_string(v) + " is " + mm(static_cast<double>(via.diameter)) + " across, minimum is " +
                 mm(static_cast<double>(across)), via.position, -1, core::toMm(via.diameter), core::toMm(across));
+        }
+        // A blind or buried via only between the layers the maker drills, when the rules name them.
+        if (!rules.viaSpans.empty() && !core::viaIsThrough(board, via)) {
+            const int first = core::viaFirstLayer(board, via), last = core::viaLastLayer(board, via);
+            const bool drilled = std::any_of(rules.viaSpans.begin(), rules.viaSpans.end(), [&](const std::pair<int, int>& span) {
+                return std::min(span.first, span.second) == first && std::max(span.first, span.second) == last;
+            });
+            if (!drilled) {
+                add("via_span", "via " + std::to_string(v) + " joins copper layers " + std::to_string(first + 1) + " to " + std::to_string(last + 1) +
+                    ", which the rules do not list as drilled", via.position, first, 0, 0);
+            }
         }
         const double ring = static_cast<double>(via.diameter - via.drill) / 2;
         if (ring + kTolerance < static_cast<double>(around)) {
@@ -939,6 +951,7 @@ Report check(const core::Board& board) {
         }
         for (std::size_t v = 0; v < board.vias.size(); ++v) {
             const core::Via& via = board.vias[v];
+            if (keepout.layer >= 0 && !core::viaOnLayer(board, via, keepout.layer)) continue;   // a blind or buried via under or over it
             if (touches(Shape::circle(core::toVec(via.position), static_cast<double>(via.diameter) / 2), via.position)) {
                 add("keepout", "via " + std::to_string(v) + " of " + board.nets[via.net].name + " is in a keepout area", via.position, -1, 0, 0);
             }

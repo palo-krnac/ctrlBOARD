@@ -52,7 +52,9 @@ std::string renderSchematicSvg(const core::Schematic& schematic, const DrawingSt
 std::string bomCsv(const core::Board& board);
 // The same as an assembler wants it. "jlcpcb": Comment, Designator, Footprint, LCSC Part # - one row
 // per group, the designators separated by commas, parts not placed left out; the LCSC number is the
-// field lcsc, or supplier_pn when it looks like one (C followed by digits).
+// field lcsc, or supplier_pn when it looks like one (C followed by digits). "pcbway": Designator, Quantity,
+// Value, Footprint, Package, MPN, DNP, Mount_Type, as PCBWay's own KiCad plugin writes it (Package and MPN
+// from the fields package and mpn; parts not placed in rows of their own with DNP Yes).
 std::string bomCsv(const core::Board& board, const std::string& maker);
 
 // What the parts of a board cost for so many boards, from the offers: each line of the bill of materials
@@ -95,12 +97,14 @@ double readPrice(const std::string& text);
 // Parts marked "do not place" and parts without surface-mount pads are left out.
 std::string placementCsv(const core::Board& board);
 // "jlcpcb": Designator, Mid X, Mid Y, Layer (Top/Bottom), Rotation - the CPL file of JLCPCB.
+// "pcbway": pos_x, pos_y, rotation, side (top/bottom), designator, mpn, pack, footprint, value, mount_type
+// (smt/tht) - as PCBWay's KiCad plugin writes it; through-hole parts too.
 std::string placementCsv(const core::Board& board, const std::string& maker);
 
 // A CSV table as an Excel workbook (.xlsx) with one sheet: numbers stay numbers, everything else is text.
 std::string xlsxFromCsv(const std::string& csv, const std::string& sheet = "Sheet1");
 // The bill of materials as a workbook, and the files of the makers the program knows by name
-// (name-bom.xlsx, name-bom-jlcpcb.csv, name-cpl-jlcpcb.csv), to be added to the fabrication files.
+// (name-bom.xlsx, name-bom-jlcpcb.csv, name-cpl-jlcpcb.csv, name-bom-pcbway.csv, name-pos-pcbway.csv), to be added to the fabrication files.
 std::map<std::string, std::string> assemblyExtras(const core::Board& board, const std::string& name);
 
 // Placement file in the KiCad .pos text format, which OpenPnP reads

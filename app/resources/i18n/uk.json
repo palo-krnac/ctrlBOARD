@@ -1376,5 +1376,17 @@
  "Regions on mask, paste and mechanical layers and cutouts of poured copper were left out.": "Області на шарах маски, пасти й механічних шарах та вирізи заливки міді пропущено.",
  "Texts on mask, paste and mechanical layers were left out.": "Тексти на шарах маски, пасти й механічних шарах пропущено.",
  "Special strings of Altium other than the name, comment and layer (.PCB_Revision and the like) stay as written.": "Спеціальні рядки Altium, крім позначення, коментаря й шару (.PCB_Revision тощо), залишено як є.",
- "Dimensions of the board were left out.": "Розміри плати пропущено."
+ "any": "будь-які",
+ "The blind and buried vias the maker drills, by copper layers counted from the front: 1-2, 2-3. The autorouter uses them besides through vias; the rule check reports a via between other layers. Empty: any.": "Сліпі та приховані перехідні отвори, які свердлить виробник, за шарами міді, рахуючи згори: 1-2, 2-3. Авторутер використовує їх поряд із наскрізними; перевірка правил повідомить про отвір між іншими шарами. Порожньо: будь-які.",
+ "Blind and buried vias (layers)": "Сліпі та приховані отвори (шари)",
+ "Blind and buried vias are pairs of two different copper layers of the board, not both outer ones, like 1-2, 2-3: %1": "Сліпі та приховані отвори — це пари двох різних шарів міді плати, не обидва зовнішні, наприклад 1-2, 2-3: %1",
+ "A blind or buried via joins layers the maker does not drill": "Сліпий або прихований отвір з'єднує шари, які виробник не свердлить",
+ "Layers and Vias": "Шари й перехідні отвори",
+ "Via While Drawing": "Отвір під час креслення",
+ "Via to the Next Layer Only": "Отвір лише до наступного шару",
+ "Next Copper Layer": "Наступний шар міді",
+ "Previous Copper Layer": "Попередній шар міді",
+ "Front Copper": "Мідь зверху",
+ "Back Copper": "Мідь знизу",
+ "Dimensions other than linear ones (angles, radii, leaders, datums) were left out.": "Розміри, крім лінійних (кути, радіуси, виноски, бази), пропущено."
 }

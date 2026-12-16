@@ -1867,6 +1867,42 @@ void BoardView::routeVia(bool toNextLayer) {
     update();
 }
 
+void BoardView::viaWhileDrawing(bool toNextLayer) {
+    if (m_pairing) {
+        pairVia();
+    } else if (m_routing) {
+        routeVia(toNextLayer);
+    }
+}
+
+void BoardView::changeLayer(int layer) {
+    Board& board = m_session.board;
+    layer = std::clamp(layer, 0, std::max(0, board.copperLayers - 1));
+    if (layer == m_activeLayer || m_pairing) return;
+    if (!m_routing) {
+        setActiveLayer(layer);
+        return;
+    }
+    if (!m_routeChanged) {
+        m_session.checkpoint();
+        m_routeChanged = true;
+    }
+    Via via{m_routeNet, m_routeLast, board.viaDiameterOf(m_routeNet), board.viaDrillOf(m_routeNet)};
+    const int first = std::min(layer, m_activeLayer), last = std::max(layer, m_activeLayer);
+    const bool listed = std::find(board.rules.viaSpans.begin(), board.rules.viaSpans.end(), std::pair{first, last}) != board.rules.viaSpans.end();
+    if (listed && !(first == 0 && last == board.copperLayers - 1)) {
+        setViaLayers(board, via, first, last);
+        sizeIfMicro(board, via);
+    }
+    // A via of the net already standing there that joins both layers is used.
+    const bool there = std::any_of(board.vias.begin(), board.vias.end(), [&](const Via& v) {
+        return v.net == m_routeNet && v.position == m_routeLast && viaOnLayer(board, v, first) && viaOnLayer(board, v, last);
+    });
+    if (!there) board.vias.push_back(via);
+    setActiveLayer(layer);
+    update();
+}
+
 void BoardView::routeFinish() {
     if (!m_routing) {
         return;

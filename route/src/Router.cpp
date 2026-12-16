@@ -84,6 +84,14 @@ public:
             throw std::runtime_error("The routing grid must be at least 0.01 mm");
         }
         m_layers = board.copperLayers;
+        // The blind and buried vias of the rules that are not through vias, first layer before last.
+        if (options.blindVias) {
+            for (auto [from, to] : board.rules.viaSpans) {
+                if (from > to) std::swap(from, to);
+                if (from < 0 || to >= m_layers || from == to || (from == 0 && to == m_layers - 1)) continue;
+                if (std::find(m_spans.begin(), m_spans.end(), std::pair{from, to}) == m_spans.end()) m_spans.push_back({from, to});
+            }
+        }
         m_madeTrack.assign(board.tracks.size(), 0);
         m_madeVia.assign(board.vias.size(), 0);
         for (const core::Zone& zone : board.zones) {
@@ -508,15 +516,29 @@ private:
         // without copper, cutouts and keepouts - is worked out once for each such pair and copied after that.
         std::vector<double> sizes = halfOn;
         sizes.push_back(halfVia);
+        // With blind vias a via has a grid of its own on each layer as well: what is in the way of a via there.
+        const bool spans = !m_spans.empty();
+        const auto viaOn = [&](int layer) { return &m_viaOn[static_cast<std::size_t>(layer) * m_cells]; };
+        // Marks what keeps a via away on every layer: the through grid and, with blind vias, each layer's.
+        const auto markVia = [&](const Shape& shape, double reach, std::uint8_t level, int onlyLayer) {
+            if (onlyLayer < 0) mark(m_via.data(), shape, reach, level);
+            if (!spans) return;
+            for (int layer = 0; layer < m_layers; ++layer) {
+                if (onlyLayer < 0 || onlyLayer == layer) mark(viaOn(layer), shape, reach, level);
+            }
+        };
         if (const auto base = m_baseGrids.find(sizes); base != m_baseGrids.end()) {
-            m_track = base->second.first;
-            m_via = base->second.second;
+            m_track = base->second.track;
+            m_via = base->second.via;
+            m_viaOn = base->second.viaOn;
         } else {
             m_track.assign(static_cast<std::size_t>(m_cells) * m_layers, kFree);
             m_via.assign(m_cells, kFree);
+            m_viaOn.assign(spans ? static_cast<std::size_t>(m_cells) * m_layers : 0, kFree);
             for (int cell = 0; cell < m_cells; ++cell) {
                 if (!m_inside[cell]) {
                     m_via[cell] = kHard;
+                    for (int layer = 0; spans && layer < m_layers; ++layer) viaOn(layer)[cell] = kHard;
                     for (int layer = 0; layer < m_layers; ++layer) {
                         m_track[static_cast<std::size_t>(layer) * m_cells + cell] = kHard;
                     }
@@ -528,13 +550,13 @@ private:
                 for (int layer = 0; layer < m_layers; ++layer) {
                     mark(&m_track[static_cast<std::size_t>(layer) * m_cells], side, widened(edge + halfOn[static_cast<std::size_t>(layer)]), kHard);
                 }
-                mark(m_via.data(), side, edge + halfVia + kSlack, kHard);
+                markVia(side, edge + halfVia + kSlack, kHard, -1);
             }
             for (const Shape& hole : core::mechanicalHoles(m_board)) {
                 for (int layer = 0; layer < m_layers; ++layer) {
                     mark(&m_track[static_cast<std::size_t>(layer) * m_cells], hole, widened(holeGap + halfOn[static_cast<std::size_t>(layer)]), kHard);
                 }
-                mark(m_via.data(), hole, holeGap + halfVia + kSlack, kHard);
+                markVia(hole, holeGap + halfVia + kSlack, kHard, -1);
             }
             // The openings cut through the board: nothing inside, and the edge clearance around them.
             for (const std::vector<Point>& cutout : m_board.cutouts) {
@@ -545,6 +567,7 @@ private:
                 for (int cell = 0; cell < m_cells; ++cell) {
                     if (m_inside[cell] && core::insidePolygon({cellX(cell % m_width), cellY(cell / m_width)}, cutout)) {
                         m_via[cell] = kHard;
+                        for (int layer = 0; spans && layer < m_layers; ++layer) viaOn(layer)[cell] = kHard;
                         for (int layer = 0; layer < m_layers; ++layer) {
                             m_track[static_cast<std::size_t>(layer) * m_cells + cell] = kHard;
                         }
@@ -555,7 +578,7 @@ private:
                     for (int layer = 0; layer < m_layers; ++layer) {
                         mark(&m_track[static_cast<std::size_t>(layer) * m_cells], side, widened(edgeGap + halfOn[static_cast<std::size_t>(layer)]), kHard);
                     }
-                    mark(m_via.data(), side, edgeGap + halfVia + kSlack, kHard);
+                    markVia(side, edgeGap + halfVia + kSlack, kHard, -1);
                 }
             }
             // Areas the user keeps free of copper.
@@ -569,6 +592,7 @@ private:
                         for (int layer = 0; layer < m_layers; ++layer) {
                             if (keepout.layer < 0 || keepout.layer == layer) {
                                 m_track[static_cast<std::size_t>(layer) * m_cells + cell] = kHard;
+                                if (spans) viaOn(layer)[cell] = kHard;
                             }
                         }
                     }
@@ -581,9 +605,12 @@ private:
                         }
                     }
                     mark(m_via.data(), side, halfVia + kSlack, kHard);
+                    for (int layer = 0; spans && layer < m_layers; ++layer) {
+                        if (keepout.layer < 0 || keepout.layer == layer) mark(viaOn(layer), side, halfVia + kSlack, kHard);
+                    }
                 }
             }
-            m_baseGrids[sizes] = {m_track, m_via};
+            m_baseGrids[sizes] = {m_track, m_via, m_viaOn};
         }
         // Outside the window nothing is free, and copper that lies there is not marked.
         Vec2 windowLow{-1e300, -1e300}, windowHigh{1e300, 1e300};
@@ -597,6 +624,7 @@ private:
                     }
                     const int cell = y * m_width + x;
                     m_via[cell] = kHard;
+                    for (int layer = 0; spans && layer < m_layers; ++layer) viaOn(layer)[cell] = kHard;
                     for (int layer = 0; layer < m_layers; ++layer) m_track[static_cast<std::size_t>(layer) * m_cells + cell] = kHard;
                 }
             }
@@ -630,6 +658,8 @@ private:
                 // solder would run into the hole.
                 if (isPad && item.layer >= 0) {
                     markPad(m_via.data(), pad, item.shape, halfVia + kSlack, kHard);
+                    // A buried via under it is no via in the pad: only the pad's own layer.
+                    if (spans && item.layer < m_layers) markPad(viaOn(item.layer), pad, item.shape, halfVia + kSlack, kHard);
                 }
                 continue;
             }
@@ -651,20 +681,31 @@ private:
             } else {
                 markLaid(m_via.data(), item, clearance + halfVia + kSlack, level);
             }
+            for (int layer = 0; spans && layer < m_layers; ++layer) {
+                if (!item.onLayer(layer)) continue;
+                if (isPad) {
+                    markPad(viaOn(layer), pad, item.shape, clearance + halfVia + kSlack, level);
+                } else {
+                    markLaid(viaOn(layer), item, clearance + halfVia + kSlack, level);
+                }
+            }
         }
         // A new via keeps the wall between drilled holes from every hole there is, of any net:
         // the holes of vias and of through-hole pads.
         const double wall = static_cast<double>(m_board.rules.holeToHole);
         if (wall > 0) {
             const double ownDrill = static_cast<double>(m_board.viaDrillOf(net)) / 2;
+            // Holes are kept apart on every layer: a blind hole and a through one near it are drilled into one board.
+            const auto markHole = [&](const Shape& hole) {
+                markCapsule(m_via.data(), hole, wall + ownDrill + kSlack, kHard);
+                for (int layer = 0; spans && layer < m_layers; ++layer) markCapsule(viaOn(layer), hole, wall + ownDrill + kSlack, kHard);
+            };
             for (const core::Via& via : m_board.vias) {
-                markCapsule(m_via.data(), Shape::circle(core::toVec(via.position), static_cast<double>(via.drill) / 2), wall + ownDrill + kSlack, kHard);
+                markHole(Shape::circle(core::toVec(via.position), static_cast<double>(via.drill) / 2));
             }
             for (const core::Footprint& footprint : m_board.footprints) {
                 for (const core::Pad& pad : footprint.pads) {
-                    if (pad.drill > 0) {
-                        markCapsule(m_via.data(), Shape::circle(core::toVec(core::padPosition(footprint, pad)), static_cast<double>(pad.drill) / 2), wall + ownDrill + kSlack, kHard);
-                    }
+                    if (pad.drill > 0) markHole(Shape::circle(core::toVec(core::padPosition(footprint, pad)), static_cast<double>(pad.drill) / 2));
                 }
             }
         }
@@ -968,19 +1009,52 @@ private:
                     open.emplace(cost + step + estimate(next % m_cells), next);
                 }
             }
-            // Change layer through a via.
-            if (m_layers > 1 && m_via[cell] <= allowed) {
+            // Change layer through a via - not right after one: one via takes the track to any layer it joins.
+            const bool afterVia = m_direction[node] == kByVia;
+            // Not a second via a step or two after the last one of this very track: the two holes
+            // would be drilled into each other. The way back is short, so this costs little.
+            const auto viaNearBy = [&]() {
+                for (int back = node, steps = 0; steps < viaReach && m_parent[back] >= 0; ++steps) {
+                    const int before = m_parent[back];
+                    if (before % m_cells == back % m_cells && before % m_cells != cell) return true;  // a layer change close by
+                    back = before;
+                }
+                return false;
+            };
+            // Blind and buried vias: the layers they join must be free there, the others need not be.
+            if (!m_spans.empty() && !afterVia) {
+                bool checkedNear = false, near = false;
+                for (const auto& [first, last] : m_spans) {
+                    if (layer < first || layer > last) continue;
+                    bool free = true, soft = false;
+                    for (int other = first; other <= last && free; ++other) {
+                        const std::uint8_t track = m_track[other * m_cells + cell], hole = m_viaOn[static_cast<std::size_t>(other) * m_cells + cell];
+                        free = track <= allowed && hole <= allowed;
+                        soft = soft || hole == kSoft;
+                    }
+                    if (!free) continue;
+                    if (!checkedNear) near = viaNearBy(), checkedNear = true;
+                    if (near) break;
+                    const float step = viaCost + (soft ? kSoftPenalty : 0.0f);
+                    for (int other = first; other <= last; ++other) {
+                        const int next = other * m_cells + cell;
+                        if (other == layer) continue;
+                        touch(next);
+                        if (cost + step < m_cost[next]) {
+                            m_cost[next] = cost + step;
+                            m_parent[next] = node;
+                            m_direction[next] = kByVia;
+                            open.emplace(cost + step + estimate(cell), next);
+                        }
+                    }
+                }
+            }
+            if (m_layers > 1 && !afterVia && m_via[cell] <= allowed) {
                 bool free = true;
                 for (int other = 0; other < m_layers && free; ++other) {
                     free = m_track[other * m_cells + cell] <= allowed;
                 }
-                // Not a second via a step or two after the last one of this very track: the two holes
-                // would be drilled into each other. The way back is short, so this costs little.
-                for (int back = node, steps = 0; free && steps < viaReach && m_parent[back] >= 0; ++steps) {
-                    const int before = m_parent[back];
-                    if (before % m_cells == back % m_cells && before % m_cells != cell) free = false;  // a layer change close by
-                    back = before;
-                }
+                if (free && viaNearBy()) free = false;
                 if (free) {
                     const float step = viaCost + (m_via[cell] == kSoft ? kSoftPenalty : 0.0f);
                     for (int other = 0; other < m_layers; ++other) {
@@ -990,7 +1064,7 @@ private:
                         if (cost + step < m_cost[next]) {
                             m_cost[next] = cost + step;
                             m_parent[next] = node;
-                            m_direction[next] = -1;
+                            m_direction[next] = kByVia;
                             open.emplace(cost + step + estimate(cell), next);
                         }
                     }
@@ -1042,13 +1116,34 @@ private:
                     return via.net == net && via.position == at && core::viaOnLayer(m_board, via, above) && core::viaOnLayer(m_board, via, below);
                 });
                 if (!there) {
-                    m_board.vias.push_back({net, at, m_board.viaDiameterOf(net), m_board.viaDrillOf(net)});
+                    core::Via via{net, at, m_board.viaDiameterOf(net), m_board.viaDrillOf(net)};
+                    // The shortest blind or buried via of the rules that joins both layers and has room
+                    // there, else a through via.
+                    const int cell = path[i] % m_cells;
+                    int bestFirst = 0, bestLast = m_layers - 1;
+                    for (const auto& [first, last] : m_spans) {
+                        if (first > std::min(above, below) || last < std::max(above, below) || last - first >= bestLast - bestFirst) continue;
+                        bool free = true;
+                        for (int layer = first; layer <= last && free; ++layer) {
+                            free = m_track[layer * m_cells + cell] <= kSoft && m_viaOn[static_cast<std::size_t>(layer) * m_cells + cell] <= kSoft;
+                        }
+                        if (free) bestFirst = first, bestLast = last;
+                    }
+                    if (bestFirst != 0 || bestLast != m_layers - 1) {
+                        core::setViaLayers(m_board, via, bestFirst, bestLast);
+                        core::sizeIfMicro(m_board, via);
+                    }
+                    m_board.vias.push_back(via);
                     m_madeVia.push_back(1);
                     // The next connection of this net keeps the wall between holes from this via too;
                     // the grids are built once for a net, before its first connection.
                     if (m_board.rules.holeToHole > 0) {
                         const double drill = static_cast<double>(m_board.viaDrillOf(net)) / 2;
-                        mark(m_via.data(), Shape::circle(core::toVec(at), drill), static_cast<double>(m_board.rules.holeToHole) + drill + kSlack, kHard);
+                        const Shape hole = Shape::circle(core::toVec(at), drill);
+                        mark(m_via.data(), hole, static_cast<double>(m_board.rules.holeToHole) + drill + kSlack, kHard);
+                        for (int layer = 0; !m_spans.empty() && layer < m_layers; ++layer) {
+                            mark(&m_viaOn[static_cast<std::size_t>(layer) * m_cells], hole, static_cast<double>(m_board.rules.holeToHole) + drill + kSlack, kHard);
+                        }
                     }
                 }
                 start = i;
@@ -1836,6 +1931,9 @@ private:
     std::vector<std::uint8_t> m_inside;
     std::vector<std::uint8_t> m_track;  // per layer and cell: may a track centre be here
     std::vector<std::uint8_t> m_via;    // per cell: may a via centre be here
+    std::vector<std::uint8_t> m_viaOn;  // the same per layer and cell, for blind and buried vias (only with m_spans)
+    std::vector<std::pair<int, int>> m_spans;   // the blind and buried vias of the rules, first and last layer
+    static constexpr std::int8_t kByVia = -2;   // m_direction of a node reached through a via
     std::vector<CopperItem> m_copper;   // the copper of the board when the current net started
     std::vector<Vec2> m_copperLow, m_copperHigh;  // the boxes around those pieces
     // Those pieces by the square of the board they reach into (with the largest clearance around them).
@@ -1870,7 +1968,10 @@ private:
         }
     };
     std::unordered_map<std::array<double, 6>, std::vector<int>, KeyHash> m_laidCells;   // markLaid: cells of a capsule and a reach
-    std::map<std::vector<double>, std::pair<std::vector<std::uint8_t>, std::vector<std::uint8_t>>> m_baseGrids;  // by half track on each layer and half via
+    struct BaseGrids {
+        std::vector<std::uint8_t> track, via, viaOn;
+    };
+    std::map<std::vector<double>, BaseGrids> m_baseGrids;  // by half track on each layer and half via
     std::vector<std::uint8_t> m_zoneWhole;            // the pour covers the whole board
     std::set<int> m_zoneNets;        // nets with poured copper
     std::vector<float> m_history;    // per node: extra cost of cells nets have fought over

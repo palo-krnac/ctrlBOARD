@@ -104,6 +104,7 @@
 #include "ctrlboard/io/BoardFile.h"
 #include "ctrlboard/io/Fabrication.h"
 #include "ctrlboard/io/Ipc2581.h"
+#include "ctrlboard/io/Odb.h"
 #include "ctrlboard/io/KicadImport.h"
 #include "ctrlboard/route/Tune.h"
 #include "ctrlboard/core/Length.h"
@@ -1010,6 +1011,27 @@ void MainWindow::buildActions() {
             m_view->setWalkAround(on);
             QSettings().setValue(QStringLiteral("board/walkAround"), on);
         });
+    }
+    {
+        // Vias and copper layers by keys, as in KiCad (V, +, -, Page Up, Page Down); the keys can be changed in
+        // the settings like any other. While a track is drawn a change of layer lays a via.
+        QMenu* layers = tools->addMenu(tr("Layers and Vias"));
+        const auto onBoard = [this](auto what) {
+            return [this, what] {
+                if (!onSchematic()) what();
+            };
+        };
+        add(layers, nullptr, "", QT_TR_NOOP("Via While Drawing"), QKeySequence(Qt::Key_V), onBoard([this] { m_view->viaWhileDrawing(false); }));
+        add(layers, nullptr, "", QT_TR_NOOP("Via to the Next Layer Only"), QKeySequence(Qt::SHIFT | Qt::Key_V), onBoard([this] { m_view->viaWhileDrawing(true); }));
+        add(layers, nullptr, "", QT_TR_NOOP("Next Copper Layer"), QKeySequence(Qt::Key_Plus), onBoard([this] {
+            m_view->changeLayer((m_view->activeLayer() + 1) % std::max(1, m_session.board.copperLayers));
+        }));
+        add(layers, nullptr, "", QT_TR_NOOP("Previous Copper Layer"), QKeySequence(Qt::Key_Minus), onBoard([this] {
+            const int layers = std::max(1, m_session.board.copperLayers);
+            m_view->changeLayer((m_view->activeLayer() + layers - 1) % layers);
+        }));
+        add(layers, nullptr, "", QT_TR_NOOP("Front Copper"), QKeySequence(Qt::Key_PageUp), onBoard([this] { m_view->changeLayer(0); }));
+        add(layers, nullptr, "", QT_TR_NOOP("Back Copper"), QKeySequence(Qt::Key_PageDown), onBoard([this] { m_view->changeLayer(m_session.board.copperLayers - 1); }));
     }
     for (QAction* action : {m_selectTool, m_routeTool, m_labelTool}) {
         action->setCheckable(true);
@@ -3834,6 +3856,7 @@ void MainWindow::exportFabrication() {
     files[name + "-bottom.pos"] = io::placementPos(board, core::Side::Back);
     files[name + ".ipc"] = io::ipcD356(board);  // the netlist for the electrical test
     files[name + "-ipc2581.xml"] = io::ipc2581(board, name);  // all of it in one file, for houses that read IPC-2581
+    files[name + "-odb.zip"] = io::odbArchive(board, name);    // and as an ODB++ job
     // Each assembly variant gets a bill of materials and placement files of its own.
     for (const core::Board::Variant& variant : board.variants) {
         const core::Board built = board.withVariant(variant.name);
