@@ -1320,6 +1320,58 @@ private slots:
         QVERIFY(!view.grab().isNull());
     }
 
+    void layersAndViasHaveCommandsWithKeys() {
+        MainWindow window;
+        window.session().board = sample();
+        window.session().board.copperLayers = 4;
+        window.session().board.rules.viaSpans = {{0, 1}};
+        window.session().notify();
+        window.resize(1300, 850);
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        Board& board = window.session().board;
+        auto* view = window.findChild<BoardView*>();
+        QVERIFY(view);
+        QAction* next = window.findChild<QAction*>("cmd:Next Copper Layer");
+        QAction* previous = window.findChild<QAction*>("cmd:Previous Copper Layer");
+        QAction* back = window.findChild<QAction*>("cmd:Back Copper");
+        QAction* frontLayer = window.findChild<QAction*>("cmd:Front Copper");
+        QAction* via = window.findChild<QAction*>("cmd:Via While Drawing");
+        QVERIFY(next && previous && back && frontLayer && via);
+        QCOMPARE(next->shortcut(), QKeySequence(Qt::Key_Plus));
+        QCOMPARE(back->shortcut(), QKeySequence(Qt::Key_PageDown));
+        QCOMPARE(via->shortcut(), QKeySequence(Qt::Key_V));
+        // Not drawing: the layer to work on changes, round the board.
+        QCOMPARE(view->activeLayer(), 0);
+        next->trigger();
+        QCOMPARE(view->activeLayer(), 1);
+        previous->trigger();
+        previous->trigger();
+        QCOMPARE(view->activeLayer(), 3);
+        frontLayer->trigger();
+        QCOMPARE(view->activeLayer(), 0);
+        via->trigger();   // nothing drawn: no via
+        QVERIFY(board.vias.empty());
+        // Drawing a track: to In1 by the blind via of the rules, to the back by a through via.
+        view->setTool(BoardView::Tool::Route);
+        QTest::mouseClick(view, Qt::LeftButton, Qt::NoModifier, at(*view, 8.8, 10));
+        QTest::mouseClick(view, Qt::LeftButton, Qt::NoModifier, at(*view, 11, 10));
+        QVERIFY(!board.tracks.empty());
+        next->trigger();
+        QCOMPARE(view->activeLayer(), 1);
+        QCOMPARE(board.vias.size(), std::size_t(1));
+        QCOMPARE(ctrlboard::core::viaFirstLayer(board, board.vias[0]), 0);
+        QCOMPARE(ctrlboard::core::viaLastLayer(board, board.vias[0]), 1);
+        QTest::mouseClick(view, Qt::LeftButton, Qt::NoModifier, at(*view, 13, 10));
+        QCOMPARE(board.tracks.back().layer, 1);
+        back->trigger();
+        QCOMPARE(view->activeLayer(), 3);
+        QCOMPARE(board.vias.size(), std::size_t(2));
+        QVERIFY(ctrlboard::core::viaIsThrough(board, board.vias[1]));
+        QTest::mouseClick(view, Qt::LeftButton, Qt::NoModifier, at(*view, 15, 10));
+        QCOMPARE(board.tracks.back().layer, 3);
+    }
+
     void shiftVPlacesAViaOnlyToTheNextLayer() {
         ctrlboard::mcp::Session session;
         session.board = sample();

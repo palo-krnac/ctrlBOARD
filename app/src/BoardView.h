@@ -119,6 +119,12 @@ public:
     void setDrawRowVisible(int row, bool visible);
     int activeLayer() const { return m_activeLayer; }
     void setActiveLayer(int layer);
+    // A via where the track or pair being drawn has come to (V; with toNextLayer to the next layer only).
+    // Nothing when nothing is being drawn.
+    void viaWhileDrawing(bool toNextLayer);
+    // Another copper layer to work on. While a track is drawn a via takes it there: a blind or buried one
+    // when the rules list one between the two layers, else a through via. Not while a pair is drawn.
+    void changeLayer(int layer);
 
     Selection selection() const { return m_selection; }
     void select(Selection selection);

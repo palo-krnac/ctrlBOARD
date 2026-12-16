@@ -18,6 +18,14 @@ vyvedenie s mikroprekovmi, cena súčiastok s množstevnými zľavami, puzdrá p
   (`via_span`).
 - Oprava: zakázaná oblasť medi na jednej vrstve hlásila aj slepý prekov, ktorý cez tú vrstvu nejde.
 
+### Klávesy pre vrstvy a prekovy (O-04)
+
+- Nástroje → Vrstvy a prekovy: Prekov pri ťahaní (V), Prekov len na ďalšiu vrstvu (Shift+V), Ďalšia a
+  Predošlá vrstva medi (+, −), Meď hore a dole (Page Up, Page Down) – ako v KiCade, dajú sa zmeniť v
+  nastaveniach klávesov; predvoľba Altium dáva `*` na ďalšiu vrstvu.
+- Pri ťahaní cesty zmena vrstvy položí prekov: slepý alebo vnorený, keď ho pravidlá medzi tými dvoma
+  vrstvami uvádzajú, inak priechodný. Prekov siete, ktorý tam už je a spája obe vrstvy, sa použije.
+
 ### Odtláčanie a ťahanie ciest (R-01)
 
 - Diferenciálny pár pri ťahaní odtláča cesty a prekovy iných sietí z cesty oboch svojich ciest naraz; jeho

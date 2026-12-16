@@ -1381,5 +1381,12 @@
  "The blind and buried vias the maker drills, by copper layers counted from the front: 1-2, 2-3. The autorouter uses them besides through vias; the rule check reports a via between other layers. Empty: any.": "Przelotki ślepe i zagrzebane, które wierci producent, według warstw miedzi liczonych od góry: 1-2, 2-3. Autorouter używa ich obok przelotek przechodzących; kontrola reguł zgłosi przelotkę między innymi warstwami. Puste: dowolne.",
  "Blind and buried vias (layers)": "Przelotki ślepe i zagrzebane (warstwy)",
  "Blind and buried vias are pairs of two different copper layers of the board, not both outer ones, like 1-2, 2-3: %1": "Przelotki ślepe i zagrzebane to pary dwóch różnych warstw miedzi płytki, nie obie zewnętrzne, np. 1-2, 2-3: %1",
- "A blind or buried via joins layers the maker does not drill": "Przelotka ślepa lub zagrzebana łączy warstwy, których producent nie wierci"
+ "A blind or buried via joins layers the maker does not drill": "Przelotka ślepa lub zagrzebana łączy warstwy, których producent nie wierci",
+ "Layers and Vias": "Warstwy i przelotki",
+ "Via While Drawing": "Przelotka podczas rysowania",
+ "Via to the Next Layer Only": "Przelotka tylko do następnej warstwy",
+ "Next Copper Layer": "Następna warstwa miedzi",
+ "Previous Copper Layer": "Poprzednia warstwa miedzi",
+ "Front Copper": "Miedź na górze",
+ "Back Copper": "Miedź na dole"
 }

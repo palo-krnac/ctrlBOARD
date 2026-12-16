@@ -694,7 +694,8 @@ QWidget* SettingsDialog::keyboardPage() {
         std::map<QString, QKeySequence> keys;
         if (program == QLatin1String("kicad")) {
             // KiCad: F flips a part to the other side, Home fits the view, Alt+3 opens the 3D view. The keys
-            // for tracks, wires, rotating, properties and the schematic tools are the same here as there.
+            // for tracks, wires, rotating, properties, vias (V), layers (+, -, Page Up, Page Down) and the
+            // schematic tools are the same here as there.
             keys = {
                 {QStringLiteral("Flip / Mirror"), QKeySequence(Qt::Key_F)},
                 {QStringLiteral("Fit"), QKeySequence(Qt::Key_Home)},
@@ -716,6 +717,8 @@ QWidget* SettingsDialog::keyboardPage() {
                 {QStringLiteral("Check Rules"), QKeySequence(Qt::Key_T, Qt::Key_D, Qt::Key_R)},
                 {QStringLiteral("Properties..."), QKeySequence(Qt::Key_F11)},
                 {QStringLiteral("Check Collisions"), QKeySequence(Qt::SHIFT | Qt::Key_F11)},
+                // * takes the track being drawn to the next signal layer, with a via.
+                {QStringLiteral("Next Copper Layer"), QKeySequence(Qt::Key_Asterisk)},
             };
         } else {
             // EAGLE: Alt+F2 fits the window, F9 and F10 undo and redo; the checks move to Shift.
