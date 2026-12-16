@@ -1906,7 +1906,21 @@ void importKicadBoard(const std::string& text, Board& board, KicadProjectReport*
             for (FootprintGraphic& graphic : part.graphics) {
                 if (graphic.kind == FootprintGraphic::Kind::Text) graphic.rotation -= part.rotation;  // written as it stands on the board
             }
-            if (item.child("model")) note("3D models named by the footprints are not read; give the parts models from the library.");
+            // The 3D model the footprint names and how it sits: read later from the libraries or from KiCad's
+            // model folders (step::kicadModels), as a part on the back turned half round as its pads are.
+            if (const Node* model = item.child("model")) {
+                part.modelName = model->value(0);
+                const auto three = [&](const char* name, double* into) {
+                    const Node* group = model->child(name);
+                    const Node* xyz = group ? group->child("xyz") : nullptr;
+                    if (xyz) {
+                        for (std::size_t i = 0; i < 3; ++i) into[i] = xyz->number(i);
+                    }
+                };
+                three("offset", part.modelPlacement.offset);
+                three("rotate", part.modelPlacement.rotate);
+                three("scale", part.modelPlacement.scale);
+            }
             board.footprints.push_back(part);
             if (report) ++report->footprints;
         } else if (kind == "segment" && item.child("start") && item.child("end")) {

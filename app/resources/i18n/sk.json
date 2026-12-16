@@ -1437,5 +1437,13 @@
  "Type the client id and the client secret of your DigiKey API application first.": "Najprv zadajte client id a client secret vašej aplikácie DigiKey API.",
  "DigiKey did not let the application in: %1": "DigiKey aplikáciu nepustil: %1",
  "Asking DigiKey...": "Pýtam sa DigiKey...",
- "Fill in the account of at least one supplier: Mouser, Farnell, TME or DigiKey.": "Vyplňte účet aspoň jedného dodávateľa: Mouser, Farnell, TME alebo DigiKey."
+ "Fill in the account of at least one supplier: Mouser, Farnell, TME or DigiKey.": "Vyplňte účet aspoň jedného dodávateľa: Mouser, Farnell, TME alebo DigiKey.",
+ "3D models: %1 of %2 parts.": "3D modely: %1 z %2 súčiastok.",
+ "JLCPCB's Corrections": "Opravy pre JLCPCB",
+ "Adds the rows JLCPCB's assembly needs for KiCad's footprints (SOT-23, SOIC, QFN ...); rows already here stay": "Pridá riadky, ktoré osadzovanie v JLCPCB potrebuje pre puzdrá KiCadu (SOT-23, SOIC, QFN ...); riadky, ktoré tu už sú, ostanú",
+ "Areas without vias (vRestrict) were left out: tracks may still go there, only vias may not.": "Oblasti bez prekovov (vRestrict) neprešli: spoje tam ísť smú, len prekovy nie.",
+ "Regions on mask, paste and mechanical layers and cutouts of poured copper were left out.": "Oblasti na vrstvách masky, pasty a mechanických vrstvách a výrezy rozliatej medi neprešli.",
+ "Texts on mask, paste and mechanical layers were left out.": "Texty na vrstvách masky, pasty a mechanických vrstvách neprešli.",
+ "Special strings of Altium other than the name, comment and layer (.PCB_Revision and the like) stay as written.": "Špeciálne reťazce Altia okrem označenia, komentára a vrstvy (.PCB_Revision a podobné) zostali tak, ako sú napísané.",
+ "Dimensions of the board were left out.": "Kóty dosky neprešli."
 }

@@ -1481,10 +1481,23 @@ void MainWindow::buildActions() {
         auto* more = new QPushButton(tr("Add a Row"), &dialog);
         more->setObjectName(QStringLiteral("add"));
         auto* fewer = new QPushButton(tr("Remove the Row"), &dialog);
+        auto* jlcpcb = new QPushButton(tr("JLCPCB's Corrections"), &dialog);
+        jlcpcb->setObjectName(QStringLiteral("jlcpcb"));
+        jlcpcb->setToolTip(tr("Adds the rows JLCPCB's assembly needs for KiCad's footprints (SOT-23, SOIC, QFN ...); rows already here stay"));
         row->addWidget(more);
         row->addWidget(fewer);
         row->addStretch(1);
+        row->addWidget(jlcpcb);
         outer->addLayout(row);
+        connect(jlcpcb, &QPushButton::clicked, &dialog, [table, addRow] {
+            std::set<QString> there;
+            for (int r = 0; r < table->rowCount(); ++r) {
+                if (table->item(r, 0)) there.insert(table->item(r, 0)->text().trimmed());
+            }
+            for (const auto& [name, degrees] : io::jlcpcbPlacementRotations()) {
+                if (!there.count(QString::fromStdString(name))) addRow(QString::fromStdString(name), degrees);
+            }
+        });
         connect(more, &QPushButton::clicked, &dialog, [this, addRow] {
             // The footprint of the selected part is offered.
             const BoardView::Selection picked = m_view->selection();
@@ -2934,12 +2947,14 @@ bool MainWindow::importKicadProject(const QString& path) {
         QMessageBox::warning(this, title, QString::fromUtf8(error.what()));
         return false;
     }
-    QApplication::restoreOverrideCursor();
     m_session.board = board;
+    // The 3D models: from the libraries, else the STEP files the KiCad footprints name.
+    const int modelled = !eagle && !altium ? m_session.modelsForKicadBoard(QFileInfo(path).absolutePath().toStdString()) : 0;
+    QApplication::restoreOverrideCursor();
     m_session.undoStack.clear();
     m_session.redoStack.clear();
     m_path.clear();
-    m_saved = io::writeBoard(board);
+    m_saved = io::writeBoard(m_session.board);
     m_view->select({});
     m_schematic->openSheet({});
     m_session.notify();
@@ -2947,6 +2962,7 @@ bool MainWindow::importKicadProject(const QString& path) {
     m_schematic->fit();
     QString text = tr("Schematic: %1 sheets, %2 parts, %3 wires.\nBoard: %4 footprints, %5 tracks, %6 vias, %7 zones.")
                        .arg(report.sheets).arg(report.symbols).arg(report.wires).arg(report.footprints).arg(report.tracks).arg(report.vias).arg(report.zones);
+    if (!eagle && !altium && report.footprints > 0) text += QStringLiteral("\n") + tr("3D models: %1 of %2 parts.").arg(modelled).arg(report.footprints);
     QStringList notes;
     for (const std::string& note : report.notes) {
         notes << QStringLiteral("• ") + tr(note.c_str());

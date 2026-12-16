@@ -3838,6 +3838,83 @@ private slots:
         QCOMPARE(session.board.tracks.size(), std::size_t{3});
     }
 
+    void aPairPushesTracksAsideAndACornerIsDragged() {
+        // The pair of aDifferentialPairIsLaidInOneStroke, with a track of another net bent down close above its way.
+        ctrlboard::mcp::Session session;
+        Board& board = session.board;
+        board.setRectangularOutline(fromMm(40), fromMm(20));
+        const int p = board.addNet("USB_DP"), n = board.addNet("USB_DM"), other = board.addNet("OTHER");
+        board.rules.clearance = fromMm(0.15);
+        board.rules.diffPairGap = fromMm(0.15);
+        board.rules.trackWidth = fromMm(0.2);
+        Footprint footprint;
+        footprint.reference = "J1";
+        footprint.position = {fromMm(8), fromMm(6)};
+        Pad plus;
+        plus.name = "1";
+        plus.offset = {0, fromMm(0.5)};
+        plus.width = plus.height = fromMm(0.5);
+        plus.net = p;
+        Pad minus = plus;
+        minus.name = "2";
+        minus.offset = {0, -fromMm(0.5)};
+        minus.net = n;
+        footprint.pads = {plus, minus};
+        board.footprints.push_back(footprint);
+        board.tracks.push_back({other, 0, {fromMm(11), fromMm(14)}, {fromMm(11), fromMm(6.45)}, fromMm(0.2)});
+        board.tracks.push_back({other, 0, {fromMm(11), fromMm(6.45)}, {fromMm(14), fromMm(6.45)}, fromMm(0.2)});
+        board.tracks.push_back({other, 0, {fromMm(14), fromMm(6.45)}, {fromMm(14), fromMm(14)}, fromMm(0.2)});
+        const std::vector<Track> before = board.tracks;
+        BoardView view(session);
+        view.resize(1000, 600);
+        view.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&view));
+        view.activateWindow();
+        view.setFocus();
+        view.setTool(BoardView::Tool::Pair);
+        QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at(view, 8, 6.5));
+        QVERIFY(view.layingPair());
+        QTest::mouseMove(&view, at(view, 18, 6));
+        QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at(view, 18, 6));
+        // OTHER went up out of the way of both tracks; nothing breaks the clearance.
+        Coord lowest = fromMm(100);
+        for (const Track& t : board.tracks) {
+            if (t.net == other) lowest = std::min({lowest, t.a.y, t.b.y});
+        }
+        QVERIFY(lowest > fromMm(6.5));
+        QVERIFY(std::count_if(board.tracks.begin(), board.tracks.end(), [&](const Track& t) { return t.net == p || t.net == n; }) == 4);
+        for (const ctrlboard::drc::Violation& violation : ctrlboard::drc::check(board).violations) {
+            QVERIFY2(violation.type != "clearance" && violation.type != "short", violation.message.c_str());
+        }
+        // The corner taken back: OTHER is where it was.
+        QTest::keyClick(&view, Qt::Key_Backspace);
+        QCOMPARE(board.tracks.size(), before.size());
+        for (std::size_t i = 0; i < before.size(); ++i) QCOMPARE(board.tracks[i].b, before[i].b);
+        QTest::keyClick(&view, Qt::Key_Escape);
+        QVERIFY(!view.layingPair());
+
+        // OTHER's lower left corner is taken and dragged 2 mm right and 2 mm up: both its tracks follow,
+        // along the eight directions, in one step back.
+        view.setTool(BoardView::Tool::Select);
+        const std::size_t steps = session.undoStack.size();
+        QTest::mousePress(&view, Qt::LeftButton, Qt::NoModifier, at(view, 11, 6.45));
+        QTest::mouseMove(&view, at(view, 12, 7.5));
+        QTest::mouseMove(&view, at(view, 13, 8.45));
+        QTest::mouseRelease(&view, Qt::LeftButton, Qt::NoModifier, at(view, 13, 8.45));
+        bool atCorner = false;
+        int pieces = 0;
+        for (const Track& t : board.tracks) {
+            if (t.net != other) continue;
+            ++pieces;
+            const Coord dx = std::abs(t.b.x - t.a.x), dy = std::abs(t.b.y - t.a.y);
+            QVERIFY(dx == 0 || dy == 0 || std::abs(dx - dy) < 10);
+            atCorner = atCorner || std::abs(t.b.x - fromMm(13)) < fromMm(0.06) && std::abs(t.b.y - fromMm(8.45)) < fromMm(0.06);
+        }
+        QVERIFY(atCorner);
+        QVERIFY(pieces >= 4);
+        QCOMPARE(session.undoStack.size(), steps + 1);
+    }
+
     void aUnitIsSwitchedAndTextsAreTurnedInTheProperties() {
         ctrlboard::mcp::Session session;
         Schematic& schematic = session.board.schematic;
@@ -5458,6 +5535,21 @@ private slots:
         QCOMPARE(window.session().board.placementRotations.at("SOT-23*"), 180.0);
         QVERIFY(window.session().undo());
         QVERIFY(window.session().board.placementRotations.empty());
+        // JLCPCB's corrections in one click; a row typed first stays as it is.
+        QTimer::singleShot(0, &window, [&] {
+            auto* dialog = window.findChild<QDialog*>("placementRotations");
+            QVERIFY(dialog);
+            auto* table = dialog->findChild<QTableWidget*>("rotations");
+            dialog->findChild<QPushButton*>("add")->click();
+            table->item(0, 0)->setText("SOT-23*");
+            table->item(0, 1)->setText("180");
+            dialog->findChild<QPushButton*>("jlcpcb")->click();
+            QVERIFY(table->rowCount() > 40);
+            dialog->accept();
+        });
+        action->trigger();
+        QCOMPARE(window.session().board.placementRotations.at("SOT-23*"), 180.0);
+        QCOMPARE(window.session().board.placementRotations.at("SOIC-*"), 270.0);
     }
 
     void theBoxOfASheetIsRenamedAndLosesAPinInItsWindow() {

@@ -1,6 +1,7 @@
 #include "ctrlboard/io/AltiumImport.h"
 
 #include <algorithm>
+#include <cctype>
 #include <cmath>
 #include <cstdint>
 #include <cstring>
@@ -221,7 +222,7 @@ std::map<std::string, std::string> readCompoundFile(const std::string& d) {
 namespace {
 
 // Altium's layers: 1 top, 2..31 middle, 32 bottom, 33/34 overlay, 74 all copper layers.
-constexpr int kTop = 1, kBottom = 32, kTopOverlay = 33, kBottomOverlay = 34, kTopPaste = 35, kBottomPaste = 36, kTopSolder = 37, kBottomSolder = 38, kMultiLayer = 74;
+constexpr int kTop = 1, kBottom = 32, kTopOverlay = 33, kBottomOverlay = 34, kTopPaste = 35, kBottomPaste = 36, kTopSolder = 37, kBottomSolder = 38, kKeepOut = 56, kMultiLayer = 74;
 int layerNamed(const std::string& name) {
     if (name == "TOP") return kTop;
     if (name == "BOTTOM") return kBottom;
@@ -298,6 +299,37 @@ std::vector<Point> outlineOf(const std::map<std::string, std::string>& p) {
 
 }  // namespace
 
+// A polygon with holes as one outline: each hole joined to the outline by a cut of no width from its
+// nearest corner, run the other way round, so poured copper and filled drawings leave it open.
+std::vector<Point> withHoles(std::vector<Point> outline, const std::vector<std::vector<Point>>& holes) {
+    const auto area = [](const std::vector<Point>& ring) {
+        double twice = 0;
+        for (std::size_t i = 0; i < ring.size(); ++i) {
+            const Point a = ring[i], b = ring[(i + 1) % ring.size()];
+            twice += static_cast<double>(a.x) * static_cast<double>(b.y) - static_cast<double>(b.x) * static_cast<double>(a.y);
+        }
+        return twice;
+    };
+    const bool counter = area(outline) > 0;
+    for (std::vector<Point> hole : holes) {
+        if (hole.size() < 3 || outline.size() < 3) continue;
+        if ((area(hole) > 0) == counter) std::reverse(hole.begin(), hole.end());
+        std::size_t bestI = 0, bestJ = 0;
+        double best = -1;
+        for (std::size_t i = 0; i < outline.size(); ++i) {
+            for (std::size_t j = 0; j < hole.size(); ++j) {
+                const double d = std::hypot(static_cast<double>(outline[i].x - hole[j].x), static_cast<double>(outline[i].y - hole[j].y));
+                if (best < 0 || d < best) best = d, bestI = i, bestJ = j;
+            }
+        }
+        std::vector<Point> joined(outline.begin(), outline.begin() + static_cast<std::ptrdiff_t>(bestI) + 1);
+        for (std::size_t k = 0; k <= hole.size(); ++k) joined.push_back(hole[(bestJ + k) % hole.size()]);
+        joined.insert(joined.end(), outline.begin() + static_cast<std::ptrdiff_t>(bestI), outline.end());
+        outline = std::move(joined);
+    }
+    return outline;
+}
+
 void importAltiumBoard(const std::string& bytes, Board& board, KicadProjectReport* report) {
     const std::map<std::string, std::string> streams = readCompoundFile(bytes);
     if (!streams.count("Board6/Data")) throw std::runtime_error("This is no Altium board (.PcbDoc)");
@@ -345,7 +377,10 @@ void importAltiumBoard(const std::string& bytes, Board& board, KicadProjectRepor
 
     // Components as footprints, in their order.
     std::vector<int> footprintOf;
+    std::vector<bool> nameShown, commentShown;
     for (const auto& c : textRecords(stream("Components6/Data"))) {
+        nameShown.push_back(get(c, "NAMEON", "TRUE") != "FALSE");
+        commentShown.push_back(yes(c, "COMMENTON"));
         Footprint part;
         part.reference = get(c, "SOURCEDESIGNATOR");
         part.name = get(c, "PATTERN");
@@ -500,12 +535,229 @@ void importAltiumBoard(const std::string& bytes, Board& board, KicadProjectRepor
         zone.padConnection = Zone::PadConnection::Thermal;
         board.zones.push_back(zone);
     }
-    for (const char* skipped : {"Fills6/Data", "Regions6/Data", "ShapeBasedRegions6/Data", "Texts6/Data", "Dimensions6/Data"}) {
-        if (!stream(skipped).empty()) {
-            note("Fills, regions, texts and dimensions of the board were left out.");
-            break;
+    // Fills: rectangles, turned about their middle. On copper they are copper of their net (poured copper of
+    // their outline), on the overlay drawings, on the keep-out layer areas kept free of copper.
+    for (const Binary& r : binaryRecords(stream("Fills6/Data"), 1)) {
+        const std::string& d = r.parts[0];
+        if (d.size() < 37) continue;
+        const int layer = u8(d, 0);
+        const Point a{unit(i32(d, 13)), unit(i32(d, 17))}, b{unit(i32(d, 21)), unit(i32(d, 25))};
+        const double turn = f64(d, 29) * kPi / 180;
+        const double cx = (static_cast<double>(a.x) + static_cast<double>(b.x)) / 2, cy = (static_cast<double>(a.y) + static_cast<double>(b.y)) / 2;
+        std::vector<Point> corners;
+        for (const Point& corner : {a, Point{b.x, a.y}, b, Point{a.x, b.y}}) {
+            const double x = static_cast<double>(corner.x) - cx, y = static_cast<double>(corner.y) - cy;
+            corners.push_back({static_cast<Coord>(std::llround(cx + x * std::cos(turn) - y * std::sin(turn))),
+                               static_cast<Coord>(std::llround(cy + x * std::sin(turn) + y * std::cos(turn)))});
+        }
+        if (layer >= kTop && layer <= kBottom) {
+            Zone zone;
+            zone.layer = copperIndex(layer);
+            zone.net = net(u16(d, 3));
+            zone.outline = corners;
+            zone.minWidth = fromMm(0.1);
+            zone.keepIslands = true;
+            zone.padConnection = Zone::PadConnection::Solid;
+            if (zone.layer >= 0) board.zones.push_back(zone);
+        } else if (layer == kKeepOut) {
+            Keepout keepout;
+            keepout.outline = corners;
+            keepout.layer = -1;
+            board.keepouts.push_back(keepout);
+        } else if (layer == kTopOverlay || layer == kBottomOverlay) {
+            FootprintGraphic shape;
+            shape.kind = FootprintGraphic::Kind::Polygon;
+            shape.layer = DrawLayer::Silkscreen;
+            shape.filled = true;
+            if (Footprint* part = componentOf(u16(d, 7))) {
+                for (Point& p : corners) p = local(*part, p);
+                shape.points = corners;
+                shape.back = (layer == kBottomOverlay) != (part->side == Side::Back);
+                part->graphics.push_back(shape);
+            } else {
+                shape.points = corners;
+                shape.back = layer == kBottomOverlay;
+                board.drawings.push_back(shape);
+            }
         }
     }
+    // Regions: polygons, with holes. Altium writes them twice, with arcs (ShapeBasedRegions6) and as
+    // straight pieces (Regions6); the first is taken when it is there. Pieces of the fill of a poured
+    // polygon (it is poured anew here) are skipped.
+    const bool shapeBased = !stream("ShapeBasedRegions6/Data").empty();
+    int skippedRegions = 0;
+    for (const Binary& r : binaryRecords(stream(shapeBased ? "ShapeBasedRegions6/Data" : "Regions6/Data"), 1)) {
+        const std::string& d = r.parts[0];
+        if (d.size() < 22) continue;
+        const int layer = u8(d, 0);
+        const bool keepout = u8(d, 2) == 2;
+        const std::uint16_t polygon = u16(d, 5), component = u16(d, 7);
+        const int holeCount = u16(d, 14);
+        std::size_t at = 18;
+        const std::uint32_t textLength = u32(d, at);
+        at += 4;
+        if (at + textLength > d.size()) continue;
+        std::string text = d.substr(at, textLength);
+        while (!text.empty() && text.back() == '\0') text.pop_back();
+        const auto props = properties(text);
+        at += textLength;
+        const int kind = static_cast<int>(number(props, "KIND"));
+        std::vector<Point> outline;
+        const std::uint32_t count = u32(d, at) + (shapeBased ? 1 : 0);
+        at += 4;
+        for (std::uint32_t i = 0; i < count; ++i) {
+            if (shapeBased) {
+                if (at + 37 > d.size()) break;
+                const Point v{unit(i32(d, at + 1)), unit(i32(d, at + 5))};
+                if (u8(d, at) != 0) {
+                    std::vector<Point> run = arcRun({unit(i32(d, at + 9)), unit(i32(d, at + 13))}, unit(i32(d, at + 17)), f64(d, at + 21), f64(d, at + 29));
+                    const auto near = [&](Point q) { return std::hypot(static_cast<double>(q.x - v.x), static_cast<double>(q.y - v.y)); };
+                    if (near(run.back()) < near(run.front())) std::reverse(run.begin(), run.end());
+                    outline.insert(outline.end(), run.begin(), run.end());
+                } else {
+                    outline.push_back(v);
+                }
+                at += 37;
+            } else {
+                if (at + 16 > d.size()) break;
+                outline.push_back({static_cast<Coord>(std::llround(f64(d, at) * 2.54)), static_cast<Coord>(std::llround(f64(d, at + 8) * 2.54))});
+                at += 16;
+            }
+        }
+        std::vector<std::vector<Point>> holes;
+        for (int h = 0; h < holeCount && at + 4 <= d.size(); ++h) {
+            const std::uint32_t n = u32(d, at);
+            at += 4;
+            std::vector<Point> hole;
+            for (std::uint32_t i = 0; i < n && at + 16 <= d.size(); ++i, at += 16) {
+                hole.push_back({static_cast<Coord>(std::llround(f64(d, at) * 2.54)), static_cast<Coord>(std::llround(f64(d, at + 8) * 2.54))});
+            }
+            holes.push_back(hole);
+        }
+        // Without repeated corners (an arc's end is the next corner).
+        std::vector<Point> clean;
+        for (Point q : outline) {
+            if (clean.empty() || std::abs(clean.back().x - q.x) > 1000 || std::abs(clean.back().y - q.y) > 1000) clean.push_back(q);
+        }
+        while (clean.size() > 2 && std::abs(clean.front().x - clean.back().x) <= 1000 && std::abs(clean.front().y - clean.back().y) <= 1000) clean.pop_back();
+        if (clean.size() < 3) continue;
+        if (polygon != 0xFFFF && !keepout) continue;   // a piece of a poured polygon's fill
+        if (kind == 0 && yes(props, "ISBOARDCUTOUT")) {
+            board.cutouts.push_back(clean);
+        } else if (keepout || layer == kKeepOut) {
+            Keepout area;
+            area.outline = clean;
+            area.layer = layer == kKeepOut || layer == kMultiLayer ? -1 : copperIndex(layer);
+            if (layer == kKeepOut || layer == kMultiLayer || area.layer >= 0) board.keepouts.push_back(area);
+        } else if (kind == 0 && layer >= kTop && layer <= kBottom && copperIndex(layer) >= 0) {
+            Zone zone;
+            zone.layer = copperIndex(layer);
+            zone.net = net(u16(d, 3));
+            zone.outline = withHoles(clean, holes);
+            zone.minWidth = fromMm(0.1);
+            zone.keepIslands = true;
+            zone.padConnection = Zone::PadConnection::Solid;
+            board.zones.push_back(zone);
+        } else if (kind == 0 && (layer == kTopOverlay || layer == kBottomOverlay)) {
+            FootprintGraphic shape;
+            shape.kind = FootprintGraphic::Kind::Polygon;
+            shape.layer = DrawLayer::Silkscreen;
+            shape.filled = true;
+            shape.points = withHoles(clean, holes);
+            if (Footprint* part = componentOf(component)) {
+                for (Point& p : shape.points) p = local(*part, p);
+                shape.back = (layer == kBottomOverlay) != (part->side == Side::Back);
+                part->graphics.push_back(shape);
+            } else {
+                shape.back = layer == kBottomOverlay;
+                board.drawings.push_back(shape);
+            }
+        } else {
+            ++skippedRegions;
+        }
+    }
+    if (skippedRegions) note("Regions on mask, paste and mechanical layers and cutouts of poured copper were left out.");
+
+    // Texts, in the pen's lettering (TrueType texts too). A footprint's name and comment are its reference and value.
+    for (const Binary& r : binaryRecords(stream("Texts6/Data"), 2)) {
+        const std::string& d = r.parts[0];
+        if (d.size() < 40 || r.parts[1].empty()) continue;
+        std::string words = utf8(r.parts[1].substr(1, std::min<std::size_t>(u8(r.parts[1], 0), r.parts[1].size() - 1)));
+        const int layer = u8(d, 0);
+        const std::uint16_t component = u16(d, 7);
+        const bool comment = d.size() > 41 && u8(d, 40) != 0, designator = d.size() > 41 && u8(d, 41) != 0;
+        if (designator) {
+            if (component < nameShown.size() && !nameShown[component]) continue;
+            words = "${REFERENCE}";
+        } else if (comment) {
+            if (component < commentShown.size() && !commentShown[component]) continue;
+            words = "${VALUE}";
+        } else if (words == ".Designator") {
+            words = "${REFERENCE}";
+        } else if (words == ".Comment") {
+            words = "${VALUE}";
+        }
+        // Altium's special strings: the layer's name is known here, the project's parameters are not.
+        const std::string layerName = layer == kTop ? "Top Layer" : layer == kBottom ? "Bottom Layer" : layer == kTopOverlay ? "Top Overlay"
+                                    : layer == kBottomOverlay ? "Bottom Overlay" : "Mid-Layer " + std::to_string(layer - 1);
+        for (const std::string special : {"'.Layer_Name'", ".Layer_Name"}) {
+            for (std::size_t at = words.find(special); at != std::string::npos; at = words.find(special, at + layerName.size())) words.replace(at, special.size(), layerName);
+        }
+        if (words.find("'.") != std::string::npos || (words.size() > 1 && words[0] == '.' && std::isalpha(static_cast<unsigned char>(words[1]))))
+            note("Special strings of Altium other than the name, comment and layer (.PCB_Revision and the like) stay as written.");
+        if (words.empty()) continue;
+        FootprintGraphic text;
+        text.kind = FootprintGraphic::Kind::Text;
+        text.text = words;
+        text.a = {unit(i32(d, 13)), unit(i32(d, 17))};
+        text.size = unit(i32(d, 21));
+        text.rotation = std::fmod(f64(d, 27) + 360, 360);
+        text.width = unit(i32(d, 36));
+        text.align = -1;   // Altium places a text by the lower left corner of its letters
+        text.valign = -1;
+        const bool mirrored = u8(d, 35) != 0;
+        if (layer >= kTop && layer <= kBottom) {
+            // Letters in copper: tracks of no net.
+            const int copperLayer = copperIndex(layer);
+            if (copperLayer < 0) continue;
+            text.back = copperLayer == board.copperLayers - 1;
+            text.mirrored = mirrored != text.back;
+            PlacedGraphic placed;
+            placed.graphic = &text;
+            placed.back = text.back;
+            placed.points = {text.a};
+            placed.text = words;
+            placed.rotation = text.rotation;
+            Track track;
+            track.layer = copperLayer;
+            track.width = textPenWidth(text);
+            for (const auto& [from, to] : placedTextStrokes(placed)) {
+                if (from == to) continue;
+                track.a = from;
+                track.b = to;
+                board.tracks.push_back(track);
+            }
+            continue;
+        }
+        if (layer != kTopOverlay && layer != kBottomOverlay) {
+            note("Texts on mask, paste and mechanical layers were left out.");
+            continue;
+        }
+        text.layer = DrawLayer::Silkscreen;
+        if (Footprint* part = componentOf(component)) {
+            text.a = local(*part, text.a);
+            text.back = (layer == kBottomOverlay) != (part->side == Side::Back);
+            text.mirrored = mirrored != (layer == kBottomOverlay);
+            text.rotation = std::fmod(text.rotation - part->rotation + 720, 360);   // written as it stands on the board
+            part->graphics.push_back(text);
+        } else {
+            if (words == "${REFERENCE}" || words == "${VALUE}") continue;
+            text.back = layer == kBottomOverlay;
+            text.mirrored = mirrored != text.back;
+            board.drawings.push_back(text);
+        }
+    }
+    if (!stream("Dimensions6/Data").empty()) note("Dimensions of the board were left out.");
 
     // Everything moved so that the lower left corner of the board is the origin.
     if (!board.outline.empty()) {
@@ -517,7 +769,12 @@ void importAltiumBoard(const std::string& bytes, Board& board, KicadProjectRepor
         for (Track& track : board.tracks) shift(track.a), shift(track.b);
         for (Via& via : board.vias) shift(via.position);
         for (Zone& zone : board.zones) for (Point& p : zone.outline) shift(p);
-        for (FootprintGraphic& g : board.drawings) shift(g.a), shift(g.b);
+        for (FootprintGraphic& g : board.drawings) {
+            shift(g.a), shift(g.b);
+            for (Point& p : g.points) shift(p);
+        }
+        for (Keepout& keepout : board.keepouts) for (Point& p : keepout.outline) shift(p);
+        for (auto& cutout : board.cutouts) for (Point& p : cutout) shift(p);
     }
     // Every footprint writes its reference on the silkscreen, over its middle.
     for (Footprint& part : board.footprints) {
