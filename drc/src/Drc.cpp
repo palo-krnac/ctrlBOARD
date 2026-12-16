@@ -313,6 +313,7 @@ const std::vector<CheckType>& checkTypes() {
         {"impedance", "Tracks of a net do not have the impedance its class asks for", Severity::Warning},
         {"mask_bridge", "The strip of solder mask between two pads is thinner than the maker can leave", Severity::Warning},
         {"missing_mpn", "A part that is placed has no manufacturer part number (field mpn)", Severity::Ignore},
+        {"mpn_not_offered", "No supplier's offer kept with the board is for the part, or none has it in stock", Severity::Ignore},
         {"missing_manufacturer", "A part that is placed names no manufacturer (field manufacturer)", Severity::Ignore},
         {"missing_supplier", "A part that is placed has no supplier part number (field supplier_pn)", Severity::Ignore},
         {"mpn_conflict", "The same manufacturer part number stands at parts of different value or footprint", Severity::Warning},
@@ -1018,6 +1019,32 @@ Report check(const core::Board& board) {
             const auto found = footprint.fields.find(field);
             if (!footprint.doNotPlace && !footprint.pads.empty() && (found == footprint.fields.end() || found->second.empty())) {
                 add(type, footprint.reference + " (" + footprint.value + ") " + what, footprint.position, -1, 0, 0);
+            }
+        }
+    }
+    // Against the suppliers' offers kept with the board (fetched or read from a table): a part number no
+    // supplier has - often a typing error - and one nobody has in stock.
+    if (!board.offers.empty() && severityOf(board, "mpn_not_offered") != core::Severity::Ignore) {
+        for (const core::Footprint& footprint : board.footprints) {
+            if (footprint.doNotPlace || footprint.pads.empty()) continue;
+            const auto field = [&](const char* key) {
+                const auto found = footprint.fields.find(key);
+                return found == footprint.fields.end() ? std::string() : found->second;
+            };
+            const std::string mpn = field("mpn"), sku = field("supplier_pn");
+            if (mpn.empty() && sku.empty()) continue;
+            bool offered = false, inStock = false;
+            for (const core::Offer& offer : board.offers) {
+                if ((!mpn.empty() && offer.mpn == mpn) || (!sku.empty() && offer.sku == sku)) {
+                    offered = true;
+                    inStock = inStock || offer.stock != 0;   // -1: not known, taken as there
+                }
+            }
+            const std::string number = mpn.empty() ? sku : mpn;
+            if (!offered) {
+                add("mpn_not_offered", footprint.reference + " (" + footprint.value + "): no supplier offers " + number + " - check the part number", footprint.position, -1, 0, 0);
+            } else if (!inStock) {
+                add("mpn_not_offered", footprint.reference + " (" + footprint.value + "): no supplier has " + number + " in stock", footprint.position, -1, 0, 0);
             }
         }
     }

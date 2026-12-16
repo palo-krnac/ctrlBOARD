@@ -150,6 +150,7 @@ private:
     void autorouteDiffPair();
     void fanoutSelectedPart();
     void straightenTracks();
+    void roundTrackCorners();
     bool importKicadProject(const QString& path);
     void editSettings(int chapter = 0);
     bool pageActive(const QWidget* page) const;
