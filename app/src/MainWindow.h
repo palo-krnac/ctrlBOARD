@@ -149,6 +149,7 @@ private:
     void tuneSelectedTrack();
     void autorouteDiffPair();
     void fanoutSelectedPart();
+    void straightenTracks();
     bool importKicadProject(const QString& path);
     void editSettings(int chapter = 0);
     bool pageActive(const QWidget* page) const;

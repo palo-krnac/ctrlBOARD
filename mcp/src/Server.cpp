@@ -29,6 +29,7 @@
 #include "ctrlboard/core/Board.h"
 #include "ctrlboard/mcp/Session.h"
 #include "ctrlboard/core/Copper.h"
+#include "ctrlboard/core/Ipc7351.h"
 #include "ctrlboard/core/Model3d.h"
 #include "ctrlboard/io/Stl.h"
 #include "ctrlboard/io/View3d.h"
@@ -36,6 +37,7 @@
 #include "ctrlboard/drc/Drc.h"
 #include "ctrlboard/io/BoardFile.h"
 #include "ctrlboard/io/Fabrication.h"
+#include "ctrlboard/io/Ipc2581.h"
 #include "ctrlboard/io/KicadImport.h"
 #include "ctrlboard/route/Tune.h"
 #include "ctrlboard/core/Length.h"
@@ -1292,6 +1294,8 @@ struct Server::Impl {
              {"through_hole", boolean("Through-hole pads: round, pad_width across, the first one square. Default false.")},
              {"drill", num("Hole diameter of through-hole pads")},
              {"skip", {{"type", "array"}, {"items", {{"type", "integer"}}}, {"description", "Places of the pattern left without a pad, counted from 1 in the order of numbering; the numbers go on without them. SOT-23-5: two_rows, pins 6, skip [5]."}}},
+             {"pins_across", num("four_sides with unlike sides: pads on the bottom and on the top side each, the rest split over left and right. Default: a quarter.")},
+             {"span_y", num("four_sides: distance between the centres of the bottom and the top row, when it differs from 'span'")},
              {"second_row", num("two_rows with unlike sides: how many of the places stand in the right row. SOT-223: pins 4, second_row 1.")},
              {"second_pad_width", num("two_rows: pad size along the row for the pads of the right row, when it differs (the tab of SOT-223)")},
              {"body_width", num("Body size along X")}, {"body_height", num("Body size along Y")},
@@ -1320,7 +1324,16 @@ struct Server::Impl {
                     if (spec.pads.secondRow < 0 || spec.pads.secondRow > static_cast<int>(number(args, "pins"))) throw ToolError("'second_row' must be between 0 and 'pins'");
                     spec.pads.secondPadWidth = fromMm(number(args, "second_pad_width", 0));
                 }
-                if (spec.pads.pins < group || spec.pads.pins > 2000 || (spec.pads.secondRow < 0 && spec.pads.pins % group != 0)) {
+                if (pattern == "four_sides") {
+                    spec.pads.pinsAcross = static_cast<int>(number(args, "pins_across", 0));
+                    spec.pads.spanY = fromMm(number(args, "span_y", 0));
+                    if (spec.pads.pinsAcross < 0 || spec.pads.spanY < 0) throw ToolError("'pins_across' and 'span_y' must not be negative");
+                    if (spec.pads.pinsAcross > 0) {
+                        const int rest = spec.pads.pins - 2 * spec.pads.pinsAcross;
+                        if (rest < 2 || rest % 2 != 0) throw ToolError("'pins' less twice 'pins_across' must leave an even number of pads, two at least, for the left and the right side");
+                    }
+                }
+                if (spec.pads.pins > 2000 || (spec.pads.pinsAcross == 0 && (spec.pads.pins < group || (spec.pads.secondRow < 0 && spec.pads.pins % group != 0)))) {
                     throw ToolError("'pins' must be a multiple of " + std::to_string(group) + " for this pattern, 2000 at most");
                 }
                 spec.pads.pitch = fromMm(number(args, "pitch"));
@@ -1346,6 +1359,124 @@ struct Server::Impl {
                 library[footprint.name] = footprint;
                 session.ownFootprints.insert(footprint.name);
                 return json{{"name", footprint.name}, {"pads", footprint.pads.size()}, {"graphics", footprint.graphics.size()}};
+            }});
+
+        add("footprint_ipc", {"Make a footprint by IPC-7351B from the dimensions in the drawing of a package and add it to the "
+                              "session library: the pads are worked out from the lead span, lead length and lead width with "
+                              "their tolerances, the solder fillets the standard asks for and the tolerances of making the board "
+                              "and placing the part; the courtyard excess and the name (SOIC127P600X175-8N...) follow the standard "
+                              "too. Give each dimension as [least, most] in mm, or as one number when it has no tolerance. "
+                              "Returns the name, Z (outer edge to outer edge of opposite pads), G (inner edge to inner edge), "
+                              "X (pad width), the pad size and span, and notes about anything to check.",
+            {{"family", {{"type", "string"}, {"enum", {"resistor", "capacitor", "inductor", "diode", "tantalum", "soic", "sop", "qfp", "soj", "plcc", "son", "qfn", "sot", "bga"}},
+                         {"description", "resistor, capacitor, inductor, diode = chips with end terminations (0402 and up); tantalum = molded body with leads bent under; "
+                                         "soic (1.27 mm pitch), sop (TSSOP, MSOP, SSOP), qfp = gull-wing; soj, plcc = J-lead; son (DFN), qfn = no leads; "
+                                         "sot = gull-wing rows of unlike sides (SOT-23: pins 4, second_row 1, skip [2]; SOT-23-5: pins 6, skip [5]; SOT-223: pins 4, second_row 1, second_lead_width the tab); "
+                                         "bga = ball grid from the ball diameter"}}},
+             {"density", {{"type", "string"}, {"enum", {"most", "nominal", "least"}}, {"description", "Level A (most material: hand or wave soldering, rugged), B (nominal, the default), C (least: dense boards)"}}},
+             {"pins", num("Pads of the leads, without the pad under the body. Chips: 2.")},
+             {"pins_across", num("qfp, qfn, plcc with unlike sides: pads on the bottom and on the top side each. Default: a quarter.")},
+             {"pitch", num("Lead pitch, mm (not for chips)")},
+             {"span", {{"description", "Lead span tip to tip along X, mm (E or HD in the drawing); chips and son/qfn: the body length (D)"}}},
+             {"span_y", {{"description", "qfp, qfn, plcc with unlike sides: the lead span along Y"}}},
+             {"lead_length", {{"description", "Length of the lead on the pad (L); chips: of the termination"}}},
+             {"lead_width", {{"description", "Lead width (b); chips: the body width or the termination width"}}},
+             {"inside", {{"description", "Instead of lead_length: the span between the inner ends of the leads or terminations"}}},
+             {"pull_back", {{"description", "son, qfn: how far the terminations stop short of the body edge"}}},
+             {"body_x", num("Body size along X (across the rows), mm. Chips and son/qfn: from span when left out")},
+             {"body_y", num("Body size along Y, mm. Chips: from lead_width; qfn: as body_x")},
+             {"height", num("Most height of the part, mm: goes into the name")},
+             {"thermal_x", num("Pad under the body (exposed pad), size along X, mm")},
+             {"thermal_y", num("Pad under the body, size along Y, mm")},
+             {"skip", {{"type", "array"}, {"items", {{"type", "integer"}}}, {"description", "sot, bga: places of the pattern without a pad, counted from 1 in the order of numbering (bga: row by row from A1)"}}},
+             {"second_row", num("sot: how many places stand in the right row")},
+             {"second_lead_width", {{"description", "sot: lead width of the right row when it differs (the tab of SOT-223)"}}},
+             {"columns", num("bga: balls in a row. Default: a square grid")},
+             {"ball", num("bga: nominal ball diameter, mm")},
+             {"collapsing", boolean("bga: collapsing balls (the usual ones; default true). false = lands larger than the ball, for vias in the lands")},
+             {"name", str("Name of the footprint. Default: the IPC-7351 name")},
+             {"fabrication_tolerance", num("F, mm. Default 0.1")},
+             {"placement_tolerance", num("P, mm. Default 0.05")}},
+            {"family"}, true, [this](const json& args) {
+                namespace ipc = ctrlboard::core::ipc;
+                const auto dim = [&](const char* key) {
+                    ipc::Dim d;
+                    if (!args.contains(key)) return d;
+                    const json& v = args[key];
+                    if (v.is_number()) {
+                        d.min = d.max = v.get<double>();
+                    } else if (v.is_array() && v.size() == 2 && v[0].is_number() && v[1].is_number()) {
+                        d.min = v[0].get<double>();
+                        d.max = v[1].get<double>();
+                    } else {
+                        throw ParamError(std::string("'") + key + "' must be a number or [least, most]");
+                    }
+                    if (d.max <= 0 || d.min < 0 || d.min > d.max) throw ToolError(std::string("'") + key + "' must be [least, most] with 0 <= least <= most and most > 0");
+                    return d;
+                };
+                static const std::map<std::string, ipc::Family> families = {
+                    {"resistor", ipc::Family::Resistor}, {"capacitor", ipc::Family::Capacitor}, {"inductor", ipc::Family::Inductor},
+                    {"diode", ipc::Family::Diode}, {"tantalum", ipc::Family::TantalumCapacitor}, {"soic", ipc::Family::Soic},
+                    {"sop", ipc::Family::Sop}, {"qfp", ipc::Family::Qfp}, {"soj", ipc::Family::Soj}, {"plcc", ipc::Family::Plcc},
+                    {"son", ipc::Family::Son}, {"qfn", ipc::Family::Qfn}, {"sot", ipc::Family::Sot}, {"bga", ipc::Family::Bga}};
+                const auto family = families.find(text(args, "family"));
+                if (family == families.end()) throw ParamError("'family' must be one of resistor, capacitor, inductor, diode, tantalum, soic, sop, qfp, soj, plcc, son, qfn, sot, bga");
+                ipc::Package package;
+                package.family = family->second;
+                const std::string density = args.value("density", std::string("nominal"));
+                if (density != "most" && density != "nominal" && density != "least") throw ParamError("'density' must be most, nominal or least");
+                package.density = density == "most" ? ipc::Density::Most : density == "least" ? ipc::Density::Least : ipc::Density::Nominal;
+                const bool chip = ipc::leadOf(package.family) == ipc::Lead::Chip || package.family == ipc::Family::TantalumCapacitor;
+                package.pins = static_cast<int>(number(args, "pins", chip ? 2 : 0));
+                package.pinsAcross = static_cast<int>(number(args, "pins_across", 0));
+                package.pitch = number(args, "pitch", 0);
+                package.span = dim("span");
+                package.spanY = dim("span_y");
+                package.length = dim("lead_length");
+                package.width = dim("lead_width");
+                package.inside = dim("inside");
+                package.pullBack = dim("pull_back");
+                package.bodyX = number(args, "body_x", 0);
+                package.bodyY = number(args, "body_y", 0);
+                package.height = number(args, "height", 0);
+                package.thermalX = number(args, "thermal_x", 0);
+                package.thermalY = number(args, "thermal_y", 0);
+                package.fabrication = number(args, "fabrication_tolerance", 0.1);
+                package.placement = number(args, "placement_tolerance", 0.05);
+                if (args.contains("skip")) {
+                    if (!args["skip"].is_array()) throw ParamError("'skip' must be a list of numbers");
+                    for (const json& place : args["skip"]) {
+                        if (!place.is_number_integer()) throw ParamError("'skip' must be a list of whole numbers");
+                        package.skip.push_back(place.get<int>());
+                    }
+                }
+                package.secondRow = static_cast<int>(number(args, "second_row", -1));
+                package.secondWidth = dim("second_lead_width");
+                package.columns = static_cast<int>(number(args, "columns", 0));
+                package.ball = number(args, "ball", 0);
+                package.collapsing = args.value("collapsing", true);
+                if (package.family != ipc::Family::Bga && (!package.span.given() || !package.width.given())) {
+                    throw ToolError("'span' and 'lead_width' are needed for this family");
+                }
+                std::vector<ipc::Land> lands;
+                PackageSpec spec;
+                try {
+                    spec = ipc::ipcPackage(package, &lands);
+                } catch (const std::invalid_argument& e) {
+                    throw ToolError(std::string("IPC-7351: ") + e.what());
+                }
+                const std::string ipcName = spec.name;
+                if (args.contains("name")) spec.name = text(args, "name");
+                if (spec.name.empty()) throw ParamError("'name' must not be empty");
+                const Footprint footprint = makePackage(spec);
+                library[footprint.name] = footprint;
+                session.ownFootprints.insert(footprint.name);
+                json landsOut = json::array(), notes = json::array();
+                for (const ipc::Land& l : lands) {
+                    landsOut.push_back({{"z", l.z}, {"g", l.g}, {"x", l.x}, {"pad_length", l.padLength()}, {"span", l.span()}, {"courtyard", l.courtyard}});
+                    for (const std::string& note : l.notes) notes.push_back(note);
+                }
+                return json{{"name", footprint.name}, {"ipc_name", ipcName}, {"pads", footprint.pads.size()}, {"lands", landsOut}, {"notes", notes}};
             }});
 
         add("footprint_define", {"Make a footprint from a list of pads and add it to the session library as one of "
@@ -2158,12 +2289,19 @@ struct Server::Impl {
         add("fanout", {"Fan a part out: each pad with a net gets a short track and a via, so its net can go on on another "
                        "layer. A ball grid (BGA) gets a via between four balls towards the corner of its quarter (dog bone); "
                        "the outer ring is left to escape on its own layer unless outer_rings is 0. Pads along the sides "
-                       "(QFN, QFP) get a track straight out and a via beyond the pad, staggered in two rows. Nothing is laid "
+                       "(QFN, QFP) get a track straight out and a via beyond the pad, staggered in two rows. via_in_pad puts the via "
+                       "into the pad itself (fine BGAs where nothing fits between the balls; the maker must fill and cap such vias), "
+                       "micro_vias makes them laser vias to the next layer (boards of more than two layers whose rules give micro vias), "
+                       "thermal_vias puts a grid of vias into the pad under the body. Nothing is laid "
                        "that breaks the rules; what got nothing is counted as skipped.",
             {{"reference", str("Reference of the part, for example U1")},
              {"outer_rings", {{"type", "integer"}, {"description", "BGA: outer rings of balls left without vias. Default 1."}}},
              {"via_diameter", num("Via diameter in mm. Default: the rules.")},
-             {"via_drill", num("Via drill in mm. Default: the rules.")}},
+             {"via_drill", num("Via drill in mm. Default: the rules.")},
+             {"via_in_pad", boolean("The via in the middle of each pad, without a track. Default false.")},
+             {"micro_vias", boolean("Micro vias from the pad's layer to the next one. Default false.")},
+             {"thermal_vias", boolean("A grid of vias in the pad under the body. Default false.")},
+             {"thermal_pitch", num("Pitch of the thermal vias in mm. Default 1.0.")}},
             {"reference"}, true, [this](const json& args) {
                 const std::string reference = text(args, "reference");
                 const int index = board.findFootprint(reference);
@@ -2172,9 +2310,14 @@ struct Server::Impl {
                 options.outerRings = args.value("outer_rings", 1);
                 if (args.contains("via_diameter")) options.viaDiameter = length(args, "via_diameter");
                 if (args.contains("via_drill")) options.viaDrill = length(args, "via_drill");
+                options.viaInPad = args.value("via_in_pad", false);
+                options.microVias = args.value("micro_vias", false);
+                options.thermalVias = args.value("thermal_vias", false);
+                if (args.contains("thermal_pitch")) options.thermalPitch = length(args, "thermal_pitch");
                 const route::FanoutResult done = route::fanout(board, index, options);
                 if (done.kind.empty()) throw ToolError("The part was not fanned out: " + (done.notes.empty() ? std::string() : done.notes.front()));
-                return json{{"kind", done.kind}, {"vias_added", done.vias}, {"tracks_added", done.tracks}, {"skipped", done.skipped}, {"notes", done.notes}};
+                return json{{"kind", done.kind}, {"vias_added", done.vias}, {"tracks_added", done.tracks}, {"skipped", done.skipped},
+                            {"thermal_vias", done.thermalVias}, {"notes", done.notes}};
             }});
 
         add("diff_pair_autoroute", {"Route a differential pair from its pads by itself: both tracks side by side at the gap of the rules, "
@@ -2592,6 +2735,26 @@ struct Server::Impl {
                 return json{{"removed", before - board.tracks.size() - board.vias.size()}};
             }});
 
+        add("tracks_straighten", {"Straighten tracks: jogs and stairs are laid again from corner to corner the shortest way at "
+                                  "0, 45 and 90 degrees, straight or with one bend, wherever that keeps the rules. Only runs of tracks "
+                                  "of one width on one layer with nothing else of the net at their corners change; a run is never "
+                                  "made longer. Locked tracks stay as they are.",
+            {{"nets", strings("Names of the nets. Leave out for every net.")}}, {}, true,
+            [this](const json& args) {
+                std::set<int> nets;
+                const bool all = !args.contains("nets");
+                if (!all) {
+                    for (const std::string& name : args["nets"].get<std::vector<std::string>>()) nets.insert(netOf(name));
+                }
+                std::vector<std::size_t> tracks;
+                for (std::size_t t = 0; t < board.tracks.size(); ++t) {
+                    if ((all || nets.count(board.tracks[t].net)) && !board.tracks[t].locked) tracks.push_back(t);
+                }
+                const int fewer = route::straighten(board, tracks);
+                if (fewer != 0) fillZones(board);
+                return json{{"tracks_fewer", fewer}, {"tracks", board.tracks.size()}};
+            }});
+
         add("autoroute", {"Route the open connections automatically. Tracks and vias already on the board "
                           "are kept. Everything it adds keeps the design rules. The result lists every net: "
                           "routed or not, and for a net that failed, the reason. When nets fail, move parts "
@@ -2600,10 +2763,13 @@ struct Server::Impl {
              {"grid", num("Routing grid in mm. Default 0.1. Smaller reaches finer pads and is slower.")},
              {"via_cost", num("What a via costs, as track length in mm. Default 3. Higher gives fewer vias.")},
              {"max_ripups", num("How many times a routed net may be taken out to let another through")},
-             {"pairs", boolean("Route differential pairs first, each as a pair side by side at the gap of the rules. Default true.")}},
+             {"pairs", boolean("Route differential pairs first, each as a pair side by side at the gap of the rules. Default true.")},
+             {"fanout", boolean("Fan ball grids (BGA) out first: dog bones, or micro vias in the balls where vias do not fit between them. "
+                                "Only when every net is routed. Default true.")}},
             {}, true, [this](const json& args) {
                 route::Options options;
                 options.pairs = args.value("pairs", true);
+                options.fanout = args.value("fanout", true);
                 if (args.contains("grid")) options.grid = length(args, "grid");
                 if (args.contains("via_cost")) options.viaCostMm = number(args, "via_cost");
                 if (args.contains("max_ripups")) options.maxRipups = static_cast<int>(number(args, "max_ripups"));
@@ -2630,6 +2796,10 @@ struct Server::Impl {
                 json out = {{"routed", result.routed}, {"failed", result.failed}, {"ripups", result.ripups},
                             {"seconds", round3(result.seconds)}, {"nets", nets}, {"pairs_routed", result.pairs}};
                 if (!result.pairNotes.empty()) out["pair_notes"] = result.pairNotes;
+                if (!result.fanoutNotes.empty()) {
+                    out["fanout_vias"] = result.fanoutVias;
+                    out["fanout_notes"] = result.fanoutNotes;
+                }
                 return out;
             }});
 
@@ -2713,6 +2883,126 @@ struct Server::Impl {
                     return deliver(args, "xlsx", io::xlsxFromCsv(table, "BOM"));
                 }
                 return deliver(args, "csv", table);
+            }});
+
+        add("offers_set", {"Keep with the board what suppliers ask for its parts: prices by quantity (quantity discounts), stock, "
+                           "the fewest pieces sold and the step. Give 'offers' (objects) or 'csv' (Supplier, SKU, MPN, Currency, Stock, "
+                           "Minimum, Multiple, URL, Fetched, then Qty/Price pairs). An offer replaces one of the same supplier and "
+                           "number; 'replace' drops all kept offers first. bom_cost then prices the board.",
+            {{"offers", {{"type", "array"}, {"description", "Objects: mpn (or sku), supplier, sku, currency (default EUR), stock, minimum, "
+                                                            "multiple, url, fetched (date), breaks: [[quantity, unit price], ...]"},
+                         {"items", {{"type", "object"}}}}},
+             {"csv", str("The offers as a table instead")},
+             {"replace", boolean("Drop the offers kept so far. Default false.")}},
+            {}, true, [this](const json& args) {
+                std::vector<core::Offer> given;
+                std::vector<int> skipped;
+                if (args.contains("csv")) given = io::offersFromCsv(text(args, "csv"), &skipped);
+                for (const json& entry : args.value("offers", json::array())) {
+                    core::Offer offer;
+                    offer.mpn = entry.value("mpn", "");
+                    offer.supplier = entry.value("supplier", "");
+                    offer.sku = entry.value("sku", "");
+                    offer.currency = entry.value("currency", "EUR");
+                    offer.url = entry.value("url", "");
+                    offer.fetched = entry.value("fetched", "");
+                    offer.stock = entry.value("stock", -1);
+                    offer.minimum = std::max(1, entry.value("minimum", 1));
+                    offer.multiple = std::max(1, entry.value("multiple", 1));
+                    for (const json& price : entry.value("breaks", json::array())) {
+                        if (!price.is_array() || price.size() != 2 || !price[0].is_number() || !price[1].is_number()) {
+                            throw ParamError("each break is [quantity, unit price]");
+                        }
+                        offer.breaks.push_back({price[0].get<int>(), price[1].get<double>()});
+                    }
+                    std::sort(offer.breaks.begin(), offer.breaks.end(), [](const core::PriceBreak& a, const core::PriceBreak& b) { return a.quantity < b.quantity; });
+                    if ((offer.mpn.empty() && offer.sku.empty()) || offer.breaks.empty()) throw ParamError("an offer needs mpn or sku and at least one break");
+                    given.push_back(offer);
+                }
+                if (given.empty() && !args.value("replace", false)) throw ParamError("give 'offers' or 'csv' with at least one offer");
+                std::vector<core::Offer>& kept = board.offers;
+                if (args.value("replace", false)) kept.clear();
+                for (const core::Offer& offer : given) {
+                    const auto same = std::find_if(kept.begin(), kept.end(), [&](const core::Offer& old) {
+                        return old.supplier == offer.supplier && old.mpn == offer.mpn && old.sku == offer.sku;
+                    });
+                    if (same != kept.end()) {
+                        *same = offer;
+                    } else {
+                        kept.push_back(offer);
+                    }
+                }
+                json out = {{"offers_kept", kept.size()}, {"offers_given", given.size()}};
+                if (!skipped.empty()) out["rows_skipped"] = skipped;
+                return out;
+            }});
+
+        add("offers_list", {"The offers kept with the board (see offers_set), as objects or as CSV.",
+            {{"format", {{"type", "string"}, {"enum", {"json", "csv"}}, {"description", "Default json."}}}}, {}, false,
+            [this](const json& args) {
+                const std::vector<core::Offer>& kept = board.offers;
+                if (text(args, "format", "json") == "csv") return json{{"csv", io::offersCsv(kept)}};
+                json list = json::array();
+                for (const core::Offer& offer : kept) {
+                    json breaks = json::array();
+                    for (const core::PriceBreak& price : offer.breaks) breaks.push_back({price.quantity, price.unitPrice});
+                    list.push_back({{"mpn", offer.mpn}, {"supplier", offer.supplier}, {"sku", offer.sku}, {"currency", offer.currency},
+                                    {"stock", offer.stock}, {"minimum", offer.minimum}, {"multiple", offer.multiple}, {"url", offer.url},
+                                    {"fetched", offer.fetched}, {"breaks", breaks}});
+                }
+                return json{{"offers", list}};
+            }});
+
+        add("bom_cost", {"What the parts cost for so many boards, from the offers kept with the board (offers_set): each line of the "
+                         "bill of materials bought where it costs least in all - quantity discounts, the supplier's minimum and step "
+                         "considered (when the next break makes more pieces cheaper in all, more are bought), suppliers with stock "
+                         "first. Lines are matched by the field mpn, else supplier_pn. Returns the lines and the total, or writes the "
+                         "table (csv or xlsx).",
+            {{"boards", num("How many boards. Default 1.")},
+             {"spare_percent", num("Spare pieces for the assembler, in percent. Default 0.")},
+             {"spare_minimum", num("At least so many spare pieces a line. Default 0.")},
+             {"currency", str("The currency of the costing. Default EUR.")},
+             {"rates", {{"type", "object"}, {"description", "What one unit of another currency is in it, {\"USD\": 0.92}. Offers in a currency without a rate are not used."}}},
+             {"variant", str("Assembly variant (see variant_set). Leave out for the board as it is.")},
+             {"path", str("Write the table to this file")},
+             {"format", {{"type", "string"}, {"enum", {"csv", "xlsx"}}, {"description", "With 'path'. Default csv."}}}},
+            {}, false, [this](const json& args) {
+                core::CostOptions options;
+                options.boards = std::max(1, static_cast<int>(args.value("boards", 1.0)));
+                options.sparePercent = std::max(0.0, args.value("spare_percent", 0.0));
+                options.spareMinimum = std::max(0, static_cast<int>(args.value("spare_minimum", 0.0)));
+                options.currency = text(args, "currency", "EUR");
+                for (const auto& [currency, value] : args.value("rates", json::object()).items()) {
+                    if (!value.is_number() || value.get<double>() <= 0) throw ParamError("each rate is a number above 0");
+                    options.rates[currency] = value.get<double>();
+                }
+                const core::Board priced = variantBoard(args);
+                const core::BomCost cost = io::costBom(priced, priced.offers, options);
+                if (args.contains("path")) {
+                    const std::string table = io::bomCostCsv(cost);
+                    if (text(args, "format", "csv") == "xlsx") return deliver(args, "xlsx", io::xlsxFromCsv(table, "Cost"));
+                    return deliver(args, "csv", table);
+                }
+                json lines = json::array();
+                for (const core::CostLine& line : cost.lines) {
+                    json entry = {{"references", line.references}, {"value", line.value}, {"mpn", line.mpn}, {"per_board", line.perBoard}, {"needed", line.needed}};
+                    if (line.purchase && line.offer) {
+                        entry["supplier"] = line.offer->supplier;
+                        entry["sku"] = line.offer->sku;
+                        entry["bought"] = line.purchase->quantity;
+                        entry["price_from"] = line.purchase->priceFrom;
+                        entry["unit_price"] = line.purchase->unitPrice;
+                        entry["offer_currency"] = line.offer->currency;
+                        entry["total"] = line.total;
+                        if (line.purchase->moreForLess) entry["more_for_less"] = true;
+                        if (line.purchase->shortOfStock) entry["short_of_stock"] = true;
+                    } else {
+                        entry["note"] = line.note;
+                    }
+                    lines.push_back(entry);
+                }
+                return json{{"lines", lines}, {"boards", cost.boards}, {"currency", cost.currency}, {"total", cost.total},
+                            {"per_board", cost.perBoard}, {"priced", cost.priced}, {"unpriced", cost.unpriced}, {"short_of_stock", cost.shortOfStock}};
             }});
 
         add("placement_rotation", {"The table that turns parts in the placement file: an assembler's reel holds a part "
@@ -2923,6 +3213,17 @@ struct Server::Impl {
                 return deliver(args, "pos", io::placementPos(board, side == "front" ? Side::Front : Side::Back));
             }});
 
+        add("export_ipc2581", {"Write the board as one IPC-2581 revision C file (XML): layers and stack, outline, packages and "
+                               "components, nets, the copper of every layer by net, mask, paste, silkscreen, holes and the bill of "
+                               "materials. export_fabrication writes it too, beside the Gerber files.",
+            {{"path", str("File to write, for example board-ipc2581.xml. Leave out to get the XML back.")}},
+            {}, false, [this](const json& args) {
+                const std::string xml = io::ipc2581(board, board.name.empty() ? "board" : board.name);
+                if (!args.contains("path")) return json{{"xml", xml}};
+                io::writeTextFile(text(args, "path"), xml);
+                return json{{"path", text(args, "path")}, {"bytes", xml.size()}};
+            }});
+
         add("export_fabrication", {"Write everything needed to have the board made and assembled into a "
                                    "folder: Gerber files for copper, solder mask, paste and outline, Excellon "
                                    "drill files, the bill of materials and the placement files (CSV and "
@@ -2946,6 +3247,7 @@ struct Server::Impl {
                 files[name + "-top.pos"] = io::placementPos(board, Side::Front);
                 files[name + "-bottom.pos"] = io::placementPos(board, Side::Back);
                 files[name + ".ipc"] = io::ipcD356(board);  // the netlist for the electrical test
+                files[name + "-ipc2581.xml"] = io::ipc2581(board, name);  // all of it in one file, for houses that read IPC-2581
                 // Each assembly variant gets a bill of materials and placement files of its own.
                 for (const Board::Variant& variant : board.variants) {
                     const Board built = board.withVariant(variant.name);

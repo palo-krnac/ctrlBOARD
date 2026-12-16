@@ -51,6 +51,9 @@ struct Connectivity {
 };
 
 Connectivity findConnectivity(const Board& board);
+// The same, joined only for the copper of one net: the pieces of other nets are each their own group.
+// The groups of that net are the very ones findConnectivity gives.
+Connectivity findConnectivity(const Board& board, int onlyNet);
 
 // A missing connection: two pads of the same net that are not joined yet.
 struct Airwire {

@@ -1,3 +1,4 @@
+#include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
 #include <cmath>
@@ -8,6 +9,8 @@
 #include <filesystem>
 
 #include "ctrlboard/core/StrokeFont.h"
+#include "ctrlboard/core/BasicLibrary.h"
+#include "ctrlboard/io/Outputs.h"
 #include <catch2/matchers/catch_matchers.hpp>
 #include <catch2/matchers/catch_matchers_string.hpp>
 
@@ -1557,6 +1560,208 @@ TEST_CASE("a file is saved whole or not at all, also in a folder named with diac
     fs::remove_all(fs::path(folder).parent_path());
 }
 
+TEST_CASE("the cheapest purchase takes quantity discounts, the minimum, the step and the stock into account") {
+    using namespace ctrlboard::core;
+    Offer offer;
+    offer.breaks = {{1, 0.10}, {100, 0.08}, {1000, 0.05}};
+    // 90 at 0.10 is 9.00; 100 at 0.08 is 8.00: 100 are bought.
+    std::optional<Purchase> bought = cheapestPurchase(offer, 90);
+    REQUIRE(bought);
+    CHECK(bought->quantity == 100);
+    CHECK(bought->unitPrice == Catch::Approx(0.08));
+    CHECK(bought->total == Catch::Approx(8.0));
+    CHECK(bought->priceFrom == 100);
+    CHECK(bought->moreForLess);
+    // 50 at 0.10 is 5.00, less than 100 at 0.08: 50.
+    bought = cheapestPurchase(offer, 50);
+    CHECK(bought->quantity == 50);
+    CHECK(!bought->moreForLess);
+    // 700 at 0.08 is 56.00, 1000 at 0.05 is 50.00: 1000.
+    CHECK(cheapestPurchase(offer, 700)->quantity == 1000);
+    // 600 at 0.08 is 48.00: kept.
+    CHECK(cheapestPurchase(offer, 600)->quantity == 600);
+    // The minimum and the step (a reel of 4000, sold by 4000).
+    Offer reel;
+    reel.minimum = 4000;
+    reel.multiple = 4000;
+    reel.breaks = {{4000, 0.004}, {12000, 0.003}};
+    bought = cheapestPurchase(reel, 10);
+    CHECK(bought->quantity == 4000);
+    CHECK(!bought->moreForLess);
+    CHECK(cheapestPurchase(reel, 4001)->quantity == 8000);
+    CHECK(cheapestPurchase(reel, 9000)->quantity == 12000);   // 9000 rounded up to the step is 12000, already the cheaper break
+    // The first break above one piece: fewer cannot be bought.
+    Offer tens;
+    tens.breaks = {{10, 1.0}};
+    CHECK(cheapestPurchase(tens, 3)->quantity == 10);
+    // Out of stock above 95 pieces: the 100 that would be cheaper cannot be had, 90 at 0.10 are bought.
+    offer.stock = 95;
+    bought = cheapestPurchase(offer, 90);
+    CHECK(bought->quantity == 90);
+    CHECK(!bought->shortOfStock);
+    // Fewer in stock than needed: bought all the same, marked.
+    offer.stock = 20;
+    bought = cheapestPurchase(offer, 50);
+    CHECK(bought->quantity == 50);
+    CHECK(bought->shortOfStock);
+    // Nothing needed, no prices: nothing.
+    CHECK(!cheapestPurchase(offer, 0));
+    CHECK(!cheapestPurchase(Offer{}, 5));
+}
+
+TEST_CASE("a board is costed from the offers kept with it, line by line, at the cheapest supplier") {
+    using namespace ctrlboard;
+    core::Board board;
+    board.setRectangularOutline(core::fromMm(30), core::fromMm(20));
+    const auto part = [&](const std::string& reference, const std::string& value, const std::string& mpn, const std::string& sku = {}) {
+        core::Footprint footprint = core::basicFootprints().at("R_0603");
+        footprint.reference = reference;
+        footprint.value = value;
+        if (!mpn.empty()) footprint.fields["mpn"] = mpn;
+        if (!sku.empty()) footprint.fields["supplier_pn"] = sku;
+        board.footprints.push_back(footprint);
+    };
+    for (int i = 1; i <= 9; ++i) part("R" + std::to_string(i), "10k", "RC0603FR-0710KL");
+    part("R10", "1k", "", "C21190");
+    part("R11", "4k7", "");
+    part("R12", "2k2", "NOPE-1");
+    part("R13", "10k", "RC0603FR-0710KL");
+    board.footprints.back().doNotPlace = true;   // not placed: not bought
+
+    core::Offer mouser;
+    mouser.mpn = "RC0603FR-0710KL";
+    mouser.supplier = "Mouser";
+    mouser.sku = "603-RC0603FR-0710KL";
+    mouser.stock = 100000;
+    mouser.breaks = {{1, 0.09}, {10, 0.019}, {100, 0.008}};
+    core::Offer tme = mouser;
+    tme.supplier = "TME";
+    tme.currency = "PLN";
+    tme.breaks = {{1, 0.30}, {100, 0.02}};
+    core::Offer lcsc;
+    lcsc.mpn = "0603WAF1001T5E";
+    lcsc.sku = "C21190";
+    lcsc.supplier = "LCSC";
+    lcsc.currency = "USD";
+    lcsc.minimum = 100;
+    lcsc.multiple = 100;
+    lcsc.breaks = {{100, 0.0011}, {1000, 0.0007}};
+    board.offers = {mouser, tme, lcsc};
+
+    // Kept in the file.
+    const core::Board read = io::readBoard(io::writeBoard(board));
+    REQUIRE(read.offers.size() == 3);
+    CHECK(read.offers[1].currency == "PLN");
+    CHECK(read.offers[2].minimum == 100);
+    CHECK(read.offers[2].breaks[1].quantity == 1000);
+    CHECK(read.offers[0].stock == 100000);
+
+    core::CostOptions options;
+    options.boards = 10;
+    options.rates = {{"USD", 0.9}};   // no rate for PLN: TME is left out
+    const core::BomCost cost = io::costBom(read, read.offers, options);
+    REQUIRE(cost.lines.size() == 4);   // 10k, 1k, 4k7, 2k2; the 10k not placed left out
+    const core::CostLine& tenK = cost.lines[0];
+    CHECK(tenK.perBoard == 9);
+    CHECK(tenK.needed == 90);
+    REQUIRE(tenK.purchase);
+    CHECK(tenK.offer->supplier == "Mouser");
+    CHECK(tenK.purchase->quantity == 100);   // 90 x 0.019 = 1.71 > 100 x 0.008 = 0.80
+    CHECK(tenK.total == Catch::Approx(0.80));
+    const core::CostLine& oneK = cost.lines[1];
+    CHECK(oneK.offer->supplier == "LCSC");   // by the supplier's number
+    CHECK(oneK.purchase->quantity == 100);   // 10 needed, sold by 100
+    CHECK(oneK.total == Catch::Approx(100 * 0.0011 * 0.9));
+    CHECK(cost.lines[2].note == "no part number (field mpn or supplier_pn)");
+    CHECK(cost.lines[3].note == "no offer for this part");
+    CHECK(cost.priced == 2);
+    CHECK(cost.unpriced == 2);
+    CHECK(cost.total == Catch::Approx(0.80 + 0.099));
+    CHECK(cost.perBoard == Catch::Approx((0.80 + 0.099) / 10));
+    // With a rate for PLN, TME's 100 x 0.02 PLN = 2 PLN = 0.47 EUR is cheaper than Mouser's 0.80 EUR.
+    options.rates["PLN"] = 0.235;
+    CHECK(io::costBom(read, read.offers, options).lines[0].offer->supplier == "TME");
+    // Spares: 5 % more, at least 5 more pieces a line.
+    options.sparePercent = 5;
+    options.spareMinimum = 5;
+    const core::BomCost spared = io::costBom(read, read.offers, options);
+    CHECK(spared.lines[0].needed == 90 + 5);   // 5 % of 90 is 4.5 -> 5
+    CHECK(spared.lines[1].needed == 10 + 5);
+
+    const std::string table = io::bomCostCsv(cost);
+    CHECK(table.find("1,R1 R2 R3 R4 R5 R6 R7 R8 R9,10k,R_0603") != std::string::npos);
+    CHECK(table.find("Mouser,603-RC0603FR-0710KL,100,100,0.0080,0.8000,EUR,100000,more pieces bought: they cost less in all") != std::string::npos);
+    CHECK(table.find(",Total for 10 boards,") != std::string::npos);
+    CHECK(table.find("2 lines without a price") != std::string::npos);
+}
+
+TEST_CASE("offers are read from a table of any supplier and from Mouser's answer, prices as they write them") {
+    using namespace ctrlboard;
+    CHECK(io::readPrice("0,09 €") == Catch::Approx(0.09));
+    CHECK(io::readPrice("$1,234.56") == Catch::Approx(1234.56));
+    CHECK(io::readPrice("1.234,56 EUR") == Catch::Approx(1234.56));
+    CHECK(io::readPrice("0.0123") == Catch::Approx(0.0123));
+    CHECK(io::readPrice("1,234,567") == Catch::Approx(1234567));
+    CHECK(io::readPrice("12") == Catch::Approx(12));
+    CHECK(io::readPrice("n/a") == -1);
+
+    // As offersCsv writes them, and back.
+    core::Offer offer;
+    offer.supplier = "TME";
+    offer.sku = "RC0603FR-10K";
+    offer.mpn = "RC0603FR-0710KL";
+    offer.currency = "PLN";
+    offer.stock = 5000;
+    offer.minimum = 10;
+    offer.multiple = 10;
+    offer.url = "https://www.tme.eu/x";
+    offer.fetched = "2026-12-14";
+    offer.breaks = {{10, 0.3}, {100, 0.02}, {1000, 0.012}};
+    const std::vector<core::Offer> again = io::offersFromCsv(io::offersCsv({offer}));
+    REQUIRE(again.size() == 1);
+    CHECK(again[0].supplier == "TME");
+    CHECK(again[0].mpn == "RC0603FR-0710KL");
+    CHECK(again[0].stock == 5000);
+    CHECK(again[0].multiple == 10);
+    REQUIRE(again[0].breaks.size() == 3);
+    CHECK(again[0].breaks[2].quantity == 1000);
+    CHECK(again[0].breaks[2].unitPrice == Catch::Approx(0.012));
+
+    // A sheet made by hand in a spreadsheet: semicolons, decimal commas, columns in another order, a row
+    // without a price and one without a part number.
+    std::vector<int> skipped;
+    const std::vector<core::Offer> sheet = io::offersFromCsv(
+        "MPN;Supplier;Currency;Qty 1;Price 1;Qty 2;Price 2\n"
+        "GRM188R71H104KA93D;TME;EUR;10;0,0123;100;0,0062\n"
+        "NO-PRICE;TME;EUR;;;;\n"
+        ";TME;EUR;1;0,5;;\n",
+        &skipped);
+    REQUIRE(sheet.size() == 1);
+    CHECK(sheet[0].mpn == "GRM188R71H104KA93D");
+    CHECK(sheet[0].breaks[1].unitPrice == Catch::Approx(0.0062));
+    CHECK(sheet[0].stock == -1);
+    CHECK(skipped == std::vector<int>{3, 4});
+
+    // Mouser's search answer, prices written for a European reader.
+    const std::string answer = R"({"Errors":[],"SearchResults":{"NumberOfResult":1,"Parts":[{
+        "Availability":"125000 In Stock","AvailabilityInStock":"125000","Manufacturer":"YAGEO",
+        "ManufacturerPartNumber":"RC0603FR-0710KL","Min":"1","Mult":"1","MouserPartNumber":"603-RC0603FR-0710KL",
+        "PriceBreaks":[{"Quantity":1,"Price":"0,09 €","Currency":"EUR"},{"Quantity":10,"Price":"0,019 €","Currency":"EUR"},
+                       {"Quantity":100,"Price":"0,008 €","Currency":"EUR"}],
+        "ProductDetailUrl":"https://eu.mouser.com/ProductDetail/603-RC0603FR-0710KL"},
+        {"ManufacturerPartNumber":"OBSOLETE-1","MouserPartNumber":"1-X","PriceBreaks":[]}]}})";
+    const std::vector<core::Offer> mouser = io::offersFromMouser(answer, "2026-12-14");
+    REQUIRE(mouser.size() == 1);   // the part without prices is left out
+    CHECK(mouser[0].supplier == "Mouser");
+    CHECK(mouser[0].sku == "603-RC0603FR-0710KL");
+    CHECK(mouser[0].stock == 125000);
+    CHECK(mouser[0].currency == "EUR");
+    CHECK(mouser[0].fetched == "2026-12-14");
+    REQUIRE(mouser[0].breaks.size() == 3);
+    CHECK(mouser[0].breaks[2].unitPrice == Catch::Approx(0.008));
+    CHECK(io::offersFromMouser("not json", "x").empty());
+}
+
 TEST_CASE("A KiCad library kept as a folder of symbol files is read as one, a symbol extending one in another file") {
     const std::string parent = R"KICAD((kicad_symbol_lib (version 20251024)
   (symbol "STM32G030C_6-8_Tx" (property "Reference" "U" (at 0 0 0)) (property "Value" "STM32G030C_6-8_Tx" (at 0 0 0))
@@ -1581,4 +1786,64 @@ TEST_CASE("A KiCad library kept as a folder of symbol files is read as one, a sy
     REQUIRE(found != folder.end());
     CHECK(found->pins.size() == 2);
     CHECK(found->footprint == "LQFP-48_7x7mm_P0.5mm");
+}
+
+TEST_CASE("Offers are read from the answers of Farnell, TME and DigiKey") {
+    using namespace ctrlboard;
+    // element14 product search by maker's number (JSON), prices in the currency of the store.
+    const std::string farnell = R"({"manufacturerPartNumberSearchReturn":{"numberOfResults":1,"products":[{
+        "sku":"9330364","displayName":"RES 10K 0603","translatedManufacturerPartNumber":"MCWR06X1002FTL",
+        "productURL":"https://sk.farnell.com/9330364","translatedMinimumOrderQuality":10,"packSize":1,
+        "prices":[{"to":99,"from":10,"cost":0.0123},{"to":499,"from":100,"cost":"0,0062"},{"to":1000000,"from":500,"cost":0.0041}],
+        "stock":{"level":125000}}]}})";
+    const auto fromFarnell = io::offersFromFarnell(farnell, "2026-12-15", "EUR");
+    REQUIRE(fromFarnell.size() == 1);
+    CHECK(fromFarnell[0].supplier == "Farnell");
+    CHECK(fromFarnell[0].mpn == "MCWR06X1002FTL");
+    CHECK(fromFarnell[0].sku == "9330364");
+    CHECK(fromFarnell[0].minimum == 10);
+    CHECK(fromFarnell[0].stock == 125000);
+    REQUIRE(fromFarnell[0].breaks.size() == 3);
+    CHECK(fromFarnell[0].breaks[1].quantity == 100);
+    CHECK(fromFarnell[0].breaks[1].unitPrice == Catch::Approx(0.0062));
+    CHECK(fromFarnell[0].currency == "EUR");
+
+    // TME products/data with the scopes prices and stock.
+    const std::string tme = R"({"status":"OK","data":{"elements":[{"symbol":"RC0603FR-0710KL","stock_quantity":250000,
+        "unit":{"id":"pcs","short_name":"pcs"},
+        "prices":{"elements":[{"amount":100,"price":0.0071,"special":false},{"amount":1000,"price":0.0031,"special":false},{"amount":5000,"price":0.0024,"special":false}],
+                  "tax":{"type":"VAT","rate":23},"currency":"EUR","type":"NET"}}]}})";
+    const auto fromTme = io::offersFromTme(tme, "2026-12-15");
+    REQUIRE(fromTme.size() == 1);
+    CHECK(fromTme[0].supplier == "TME");
+    CHECK(fromTme[0].sku == "RC0603FR-0710KL");
+    CHECK(fromTme[0].minimum == 100);
+    CHECK(fromTme[0].stock == 250000);
+    CHECK(fromTme[0].currency == "EUR");
+    CHECK(fromTme[0].breaks.back().unitPrice == Catch::Approx(0.0024));
+
+    // DigiKey ProductDetails v4: one offer for cut tape and one for the reel, which is sold in whole reels.
+    const std::string digikey = R"J({"Product":{"ManufacturerProductNumber":"RC0603FR-0710KL","QuantityAvailable":7557063,
+        "ProductUrl":"https://www.digikey.sk/en/products/detail/yageo/RC0603FR-0710KL/726880",
+        "ProductVariations":[
+          {"DigiKeyProductNumber":"311-10.0KHRCT-ND","PackageType":{"Id":2,"Name":"Cut Tape (CT) & Digi-Reel®"},
+           "StandardPricing":[{"BreakQuantity":1,"UnitPrice":0.1,"TotalPrice":0.1},{"BreakQuantity":10,"UnitPrice":0.021,"TotalPrice":0.21}],
+           "QuantityAvailableforPackageType":4215,"MinimumOrderQuantity":1},
+          {"DigiKeyProductNumber":"311-10.0KHRTR-ND","PackageType":{"Id":1,"Name":"Tape & Reel (TR)"},
+           "StandardPricing":[{"BreakQuantity":5000,"UnitPrice":0.00384,"TotalPrice":19.2}],
+           "QuantityAvailableforPackageType":100000,"MinimumOrderQuantity":5000}]},
+        "SearchLocaleUsed":{"Site":"SK","Language":"en","Currency":"EUR"}})J";
+    const auto fromDigikey = io::offersFromDigikey(digikey, "2026-12-15", "USD");
+    REQUIRE(fromDigikey.size() == 2);
+    CHECK(fromDigikey[0].sku == "311-10.0KHRCT-ND");
+    CHECK(fromDigikey[0].currency == "EUR");
+    CHECK(fromDigikey[0].stock == 4215);
+    CHECK(fromDigikey[0].multiple == 1);
+    CHECK(fromDigikey[1].minimum == 5000);
+    CHECK(fromDigikey[1].multiple == 5000);
+    CHECK(fromDigikey[1].mpn == "RC0603FR-0710KL");
+    // Nothing from answers that are errors or not JSON at all.
+    CHECK(io::offersFromFarnell(R"({"Fault":{"Code":"403"}})", "", "EUR").empty());
+    CHECK(io::offersFromTme("<html>", "").empty());
+    CHECK(io::offersFromDigikey(R"({"ErrorMessage":"Unauthorized"})", "", "EUR").empty());
 }

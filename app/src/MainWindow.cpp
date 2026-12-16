@@ -1,4 +1,6 @@
 #include "MainWindow.h"
+
+#include "BomCost.h"
 #include <QLocale>
 #include "LengthBox.h"
 #include "GerberViewer.h"
@@ -101,6 +103,7 @@
 #include "ctrlboard/core/Zones.h"
 #include "ctrlboard/io/BoardFile.h"
 #include "ctrlboard/io/Fabrication.h"
+#include "ctrlboard/io/Ipc2581.h"
 #include "ctrlboard/io/KicadImport.h"
 #include "ctrlboard/route/Tune.h"
 #include "ctrlboard/core/Length.h"
@@ -650,6 +653,10 @@ void MainWindow::buildActions() {
     QMenu* exportMenu = file->addMenu(Icons::get(QStringLiteral("export")), tr("Export"));
     exportMenu->setObjectName(QStringLiteral("exportMenu"));
     QAction* fabrication = add(exportMenu, nullptr, "file-export", QT_TR_NOOP("Fabrication Files..."), {}, [this] { exportFabrication(); });
+    add(exportMenu, nullptr, "", QT_TR_NOOP("Cost of the Parts..."), {}, [this] {
+        BomCostDialog dialog(m_session, this);
+        dialog.exec();
+    });
     exportMenu->addSeparator();
     add(file, nullptr, "stack-2", QT_TR_NOOP("Gerber Viewer..."), {}, [this] {
         // The files of this board as they would be written now, read back as the maker's machines read them.
@@ -1049,6 +1056,7 @@ void MainWindow::buildActions() {
     });
     add(board, nullptr, "brd-pair", QT_TR_NOOP("Route Differential Pair Automatically..."), {}, [this] { autorouteDiffPair(); });
     add(board, nullptr, "brd-via", QT_TR_NOOP("Fan Out Selected Part"), {}, [this] { fanoutSelectedPart(); });
+    add(board, nullptr, "brd-track", QT_TR_NOOP("Straighten Tracks"), {}, [this] { straightenTracks(); });
     add(board, nullptr, "brd-pour", QT_TR_NOOP("Add Copper Pour..."), {}, [this] { addPour(); });
     add(board, nullptr, "brd-keepout", QT_TR_NOOP("Draw Keepout Area"), {}, [this] {
         showPage(m_boardPage);
@@ -2758,8 +2766,47 @@ void MainWindow::fanoutSelectedPart() {
         return;
     }
     core::Board changed = m_session.board;
+    const bool grid = route::isBallGrid(changed, picked.index);
+    const bool microReady = changed.copperLayers > 2 && changed.rules.microViaDiameter > 0 && changed.rules.microViaDrill > 0;
+    // How: the usual dog bones and vias beside the pads, or vias in the pads, micro vias, thermal vias.
+    QDialog dialog(this);
+    dialog.setObjectName(QStringLiteral("fanout"));
+    dialog.setWindowTitle(tr("Fan Out Selected Part"));
+    auto* form = new QFormLayout(&dialog);
+    form->addRow(new QLabel(grid ? tr("A ball grid: each ball gets a via between four balls (dog bone), towards the corner of its quarter.")
+                                 : tr("Pads along the sides: each gets a track out and a via beyond the pad."), &dialog));
+    auto* rings = new QSpinBox(&dialog);
+    rings->setObjectName(QStringLiteral("outerRings"));
+    rings->setRange(0, 10);
+    rings->setValue(1);
+    if (grid) form->addRow(tr("Outer rings left to escape on their layer"), rings);
+    auto* inPad = new QCheckBox(tr("Via in the pad, without a track (the maker must fill and cap it)"), &dialog);
+    inPad->setObjectName(QStringLiteral("viaInPad"));
+    form->addRow(inPad);
+    auto* micro = new QCheckBox(tr("Micro vias to the next layer"), &dialog);
+    micro->setObjectName(QStringLiteral("microVias"));
+    micro->setEnabled(microReady);
+    if (!microReady) micro->setToolTip(tr("A board of more than two layers whose rules give micro vias (Board Setup)."));
+    form->addRow(micro);
+    auto* heat = new QCheckBox(tr("Thermal vias into the pad under the body"), &dialog);
+    heat->setObjectName(QStringLiteral("thermalVias"));
+    form->addRow(heat);
+    QDoubleSpinBox* pitch = lengthBox(1.0, 0.3, 5, 0.1);
+    pitch->setObjectName(QStringLiteral("thermalPitch"));
+    form->addRow(tr("Pitch of the thermal vias"), pitch);
+    auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
+    form->addRow(buttons);
+    connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
+    connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+    if (dialog.exec() != QDialog::Accepted) return;
+    route::FanoutOptions options;
+    options.outerRings = rings->value();
+    options.viaInPad = inPad->isChecked();
+    options.microVias = micro->isEnabled() && micro->isChecked();
+    options.thermalVias = heat->isChecked();
+    options.thermalPitch = fromMm(pitch->value());
     QApplication::setOverrideCursor(Qt::WaitCursor);
-    const route::FanoutResult done = route::fanout(changed, picked.index);
+    const route::FanoutResult done = route::fanout(changed, picked.index, options);
     QApplication::restoreOverrideCursor();
     QStringList notes;
     for (const std::string& note : done.notes) notes << tr(note.c_str());
@@ -2771,7 +2818,34 @@ void MainWindow::fanoutSelectedPart() {
     m_session.checkpoint();
     m_session.board = changed;
     m_session.notify();
-    statusBar()->showMessage(tr("%1 vias with their tracks; %2 pads got none.").arg(done.vias).arg(done.skipped), 10000);
+    statusBar()->showMessage(tr("%1 vias with their tracks; %2 pads got none.").arg(done.vias).arg(done.skipped) +
+                                 (notes.isEmpty() ? QString() : QStringLiteral(" ") + notes.join(QStringLiteral("; "))), 15000);
+}
+
+// Jogs and stairs laid again from corner to corner: the net of the selected track, or every net.
+void MainWindow::straightenTracks() {
+    if (onSchematic() || onLibrary()) return;
+    core::Board changed = m_session.board;
+    const BoardView::Selection picked = m_view->selection();
+    const int net = picked.kind == BoardView::Selection::Kind::Track && picked.index < static_cast<int>(changed.tracks.size())
+                        ? changed.tracks[static_cast<std::size_t>(picked.index)].net : -1;
+    std::vector<std::size_t> tracks;
+    for (std::size_t t = 0; t < changed.tracks.size(); ++t) {
+        if ((net < 0 || changed.tracks[t].net == net) && !changed.tracks[t].locked) tracks.push_back(t);
+    }
+    QApplication::setOverrideCursor(Qt::WaitCursor);
+    const int fewer = route::straighten(changed, tracks);
+    if (fewer != 0 && !changed.zones.empty()) core::fillZones(changed);
+    QApplication::restoreOverrideCursor();
+    if (fewer <= 0) {
+        statusBar()->showMessage(tr("Nothing to straighten: the tracks are as short as the rules let them be."), 8000);
+        return;
+    }
+    m_session.checkpoint();
+    m_session.board = changed;
+    m_session.notify();
+    statusBar()->showMessage(net < 0 ? tr("Tracks straightened: %1 fewer pieces.").arg(fewer)
+                                     : tr("Tracks of %1 straightened: %2 fewer pieces.").arg(QString::fromStdString(changed.nets[static_cast<std::size_t>(net)].name)).arg(fewer), 10000);
 }
 
 void MainWindow::tuneSelectedTrack() {
@@ -3402,6 +3476,12 @@ void MainWindow::autoroute() {
         const QString why = colon == std::string::npos ? QString() : tr(note.substr(colon + 2).c_str());
         lines << tr("Pair %1 is not routed as a pair: %2").arg(QString::fromStdString(note.substr(0, colon)), why);
     }
+    // What the fan-out of the ball grids did before the routing.
+    for (const auto& [reference, done] : result.fanouts) {
+        QStringList notes;
+        for (const std::string& note : done.notes) notes << tr(note.c_str());
+        lines << tr("%1 was fanned out: %2 vias. %3").arg(QString::fromStdString(reference)).arg(done.vias).arg(notes.join(QStringLiteral("; ")));
+    }
     showProblems(lines, {});
     statusBar()->showMessage((result.stopped ? tr("Stopped. ") : QString()) +
                              tr("Routed %1 nets, %2 failed, in %3 s.").arg(result.routed).arg(result.failed).arg(result.seconds, 0, 'f', 1) +
@@ -3737,6 +3817,7 @@ void MainWindow::exportFabrication() {
     files[name + "-top.pos"] = io::placementPos(board, core::Side::Front);
     files[name + "-bottom.pos"] = io::placementPos(board, core::Side::Back);
     files[name + ".ipc"] = io::ipcD356(board);  // the netlist for the electrical test
+    files[name + "-ipc2581.xml"] = io::ipc2581(board, name);  // all of it in one file, for houses that read IPC-2581
     // Each assembly variant gets a bill of materials and placement files of its own.
     for (const core::Board::Variant& variant : board.variants) {
         const core::Board built = board.withVariant(variant.name);

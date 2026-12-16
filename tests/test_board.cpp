@@ -2,6 +2,7 @@
 #include "ctrlboard/core/PowerLoss.h"
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/matchers/catch_matchers.hpp>
 
 #include <cmath>
 
@@ -12,6 +13,7 @@
 #include <filesystem>
 #include "ctrlboard/core/Model3d.h"
 #include "ctrlboard/core/BasicLibrary.h"
+#include "ctrlboard/core/Ipc7351.h"
 #include "ctrlboard/core/Arrange.h"
 #include "ctrlboard/core/Copper.h"
 #include "ctrlboard/core/Length.h"
@@ -1535,4 +1537,256 @@ TEST_CASE("connectivity found by a sweep gives the very groups every pair tried 
         INFO(entry.path().filename().string());
         CHECK(core::findConnectivity(real).group == groupsPairByPair(real));
     }
+}
+
+TEST_CASE("IPC-7351B land patterns are worked out from the dimensions of the package") {
+    namespace ipc = ctrlboard::core::ipc;
+    using Catch::Approx;
+    const auto padsOf = [](const ipc::Package& package) { return makePackage(ipc::ipcPackage(package)).pads; };
+    // The very pads of KiCad's library, which works them out by the same equations from the same
+    // drawings: SOIC-8 (JEDEC MS-012AA), LQFP-64 10 x 10 mm, QFN-32 5 x 5 mm, resistor 0805.
+    ipc::Package soic;
+    soic.family = ipc::Family::Soic;
+    soic.pins = 8;
+    soic.pitch = 1.27;
+    soic.span = {5.8, 6.2};
+    soic.length = {0.4, 1.27};
+    soic.width = {0.31, 0.51};
+    soic.bodyX = 3.9;
+    soic.bodyY = 4.9;
+    soic.height = 1.75;
+    std::vector<ipc::Land> lands;
+    const PackageSpec soicSpec = ipc::ipcPackage(soic, &lands);
+    REQUIRE(lands.size() == 1);
+    CHECK(lands[0].z == Approx(6.9));
+    CHECK(lands[0].g == Approx(3.0));
+    CHECK(lands[0].x == Approx(0.6));
+    CHECK(soicSpec.name == "SOIC127P600X175-8N");
+    const std::vector<Pad> soicPads = makePackage(soicSpec).pads;
+    REQUIRE(soicPads.size() == 8);
+    CHECK(soicPads[0].offset == Point{-fromMm(2.475), fromMm(1.905)});
+    CHECK(soicPads[0].width == fromMm(1.95));
+    CHECK(soicPads[0].height == fromMm(0.6));
+
+    ipc::Package lqfp;
+    lqfp.family = ipc::Family::Qfp;
+    lqfp.pins = 64;
+    lqfp.pitch = 0.5;
+    lqfp.span = {11.8, 12.2};
+    lqfp.length = {0.45, 0.75};
+    lqfp.width = {0.17, 0.27};
+    lqfp.bodyX = lqfp.bodyY = 10;
+    lqfp.height = 1.6;
+    const std::vector<Pad> lqfpPads = padsOf(lqfp);
+    REQUIRE(lqfpPads.size() == 64);
+    CHECK(lqfpPads[0].offset == Point{-fromMm(5.675), fromMm(3.75)});
+    CHECK(lqfpPads[0].width == fromMm(1.55));
+    CHECK(lqfpPads[0].height == fromMm(0.3));
+    CHECK(lqfpPads[16].offset == Point{-fromMm(3.75), -fromMm(5.675)});   // the bottom row, pads standing
+    CHECK(lqfpPads[16].height == fromMm(1.55));
+    CHECK(ipc::ipcName(lqfp) == "QFP50P1200X1200X160-64N");
+
+    ipc::Package qfn;
+    qfn.family = ipc::Family::Qfn;
+    qfn.pins = 32;
+    qfn.pitch = 0.5;
+    qfn.span = {4.9, 5.1};
+    qfn.length = {0.3, 0.5};
+    qfn.width = {0.18, 0.3};
+    qfn.height = 1.0;
+    qfn.thermalX = qfn.thermalY = 3.45;
+    const std::vector<Pad> qfnPads = padsOf(qfn);
+    REQUIRE(qfnPads.size() == 33);
+    CHECK(qfnPads[0].offset == Point{-fromMm(2.4375), fromMm(1.75)});
+    CHECK(qfnPads[0].width == fromMm(0.875));
+    CHECK(qfnPads[0].height == fromMm(0.25));
+    CHECK(qfnPads[32].width == fromMm(3.45));
+    CHECK(ipc::ipcName(qfn) == "QFN50P500X500X100-33N");
+
+    ipc::Package r0805;
+    r0805.family = ipc::Family::Resistor;
+    r0805.pins = 2;
+    r0805.span = {1.85, 2.15};
+    r0805.width = {1.1, 1.4};
+    r0805.length = {0.15, 0.65};
+    r0805.height = 0.65;
+    const std::vector<Pad> rPads = padsOf(r0805);
+    REQUIRE(rPads.size() == 2);
+    CHECK(rPads[0].offset == Point{-fromMm(0.9125), 0});
+    CHECK(rPads[0].width == fromMm(1.025));
+    CHECK(rPads[0].height == fromMm(1.4));
+    CHECK(ipc::ipcName(r0805) == "RESC2012X65N");
+
+    // Most material gives larger pads than nominal, nominal larger than least, and a wider courtyard.
+    std::vector<ipc::Land> most, least;
+    soic.density = ipc::Density::Most;
+    ipc::ipcPackage(soic, &most);
+    soic.density = ipc::Density::Least;
+    ipc::ipcPackage(soic, &least);
+    CHECK(most[0].z > lands[0].z);
+    CHECK(lands[0].z > least[0].z);
+    CHECK(most[0].g < lands[0].g);
+    CHECK(most[0].courtyard == Approx(0.5));
+    CHECK(least[0].courtyard == Approx(0.1));
+    CHECK(ipc::ipcName(soic).back() == 'L');
+    // Chips below 0603 get the fillets of small parts and a finer step: 0402 (1005 metric).
+    const ipc::Fillets small = ipc::fillets(ipc::Lead::Chip, ipc::Density::Nominal, 0, 1.0);
+    CHECK(small.toe == Approx(0.2));
+    CHECK(small.round == Approx(0.02));
+    // Fine pitch gull-wings have a negative side fillet.
+    CHECK(ipc::fillets(ipc::Lead::GullWing, ipc::Density::Nominal, 0.5).side == Approx(-0.02));
+    CHECK(ipc::fillets(ipc::Lead::GullWing, ipc::Density::Nominal, 0.65).side == Approx(0.03));
+
+    // A QFN whose pad under the body comes within 0.2 mm of the pads: they are shortened at the heel.
+    ipc::Package tight = qfn;
+    tight.thermalX = tight.thermalY = 3.8;
+    std::vector<ipc::Land> shortened;
+    ipc::ipcPackage(tight, &shortened);
+    CHECK(shortened[0].g == Approx(4.2));
+    CHECK(shortened[0].z == Approx(5.75));
+    CHECK_FALSE(shortened[0].notes.empty());
+
+    // Unlike sides: a QFN 3 x 4 mm with 4 pads on the bottom and top, 6 on the left and right.
+    ipc::Package oblong = qfn;
+    oblong.pins = 20;
+    oblong.pinsAcross = 4;
+    oblong.span = {2.9, 3.1};
+    oblong.spanY = {3.9, 4.1};
+    oblong.thermalX = 1.6;
+    oblong.thermalY = 2.6;
+    std::vector<ipc::Land> two;
+    const PackageSpec oblongSpec = ipc::ipcPackage(oblong, &two);
+    REQUIRE(two.size() == 2);
+    CHECK(two[1].z - two[0].z == Approx(1.0));
+    CHECK(oblongSpec.name == "QFN50P300X400X100-21N");
+    const std::vector<Pad> oblongPads = makePackage(oblongSpec).pads;
+    REQUIRE(oblongPads.size() == 21);
+    CHECK(oblongPads[0].offset.x == -fromMm(two[0].span() / 2));
+    CHECK(oblongPads[0].offset.y == fromMm(1.25));
+    CHECK(oblongPads[6].offset == Point{-fromMm(0.75), -fromMm(two[1].span() / 2)});
+    CHECK(oblongPads[10].offset.x == fromMm(two[0].span() / 2));
+    CHECK(oblongPads[19].offset == Point{-fromMm(0.75), fromMm(two[1].span() / 2)});
+
+    // Terminations pulled back from the body edge: no toe fillet is asked for, and the tips stand
+    // 0.2 mm further in - 4.7 + 0 + sqrt(0.2^2 + 0.1^2 + 0.05^2) = 4.93, so 4.95 against 5.75.
+    ipc::Package back = qfn;
+    back.thermalX = back.thermalY = 0;
+    back.pins = 24;
+    back.pullBack = {0.1, 0.1};
+    std::vector<ipc::Land> pulled;
+    ipc::ipcPackage(back, &pulled);
+    CHECK(pulled[0].z == Approx(4.95));
+
+    // Dimensions that make no sense are refused, with what is wrong.
+    ipc::Package wrong = soic;
+    wrong.width = {};
+    CHECK_THROWS_WITH(ipc::ipcPackage(wrong), "the lead width is missing");
+    wrong = soic;
+    wrong.length = {3.2, 3.5};
+    CHECK_THROWS_WITH(ipc::ipcPackage(wrong), "the leads are longer than half the span");
+    wrong = soic;
+    wrong.pins = 7;
+    CHECK_THROWS_WITH(ipc::ipcPackage(wrong), "two rows need an even number of pads");
+    wrong = lqfp;
+    wrong.width = {0.45, 0.55};
+    CHECK_THROWS_WITH(ipc::ipcPackage(wrong), "the pads would be wider than the pitch");
+    wrong = back;
+    wrong.pins = 32;   // eight a side would meet the next row at the corners
+    CHECK_THROWS_WITH(ipc::ipcPackage(wrong), "the rows of pads run into each other at the corners");
+}
+
+TEST_CASE("IPC-7351B: SOT packages with unlike sides and ball grids") {
+    namespace ipc = ctrlboard::core::ipc;
+    using Catch::Approx;
+    // SOT-23-5 (JEDEC MO-178 AA): three leads down the left, two at the ends of the right.
+    ipc::Package sot;
+    sot.family = ipc::Family::Sot;
+    sot.pins = 6;
+    sot.skip = {5};
+    sot.pitch = 0.95;
+    sot.span = {2.6, 3.0};
+    sot.length = {0.3, 0.6};
+    sot.width = {0.3, 0.5};
+    sot.bodyX = 1.6;
+    sot.bodyY = 2.9;
+    sot.height = 1.45;
+    std::vector<ipc::Land> lands;
+    const PackageSpec spec = ipc::ipcPackage(sot, &lands);
+    // Z = 2.6 + 0.7 + sqrt(0.4^2 + 0.1^2 + 0.05^2) = 3.715; S = 1.4..2.4 with an RMS tolerance of
+    // 0.583, G = 2.19 - 0.7 - 0.594 = 0.898; X = 0.3 + 0.06 + 0.229 = 0.589.
+    CHECK(lands[0].z == Approx(3.7));
+    CHECK(lands[0].g == Approx(0.9));
+    CHECK(lands[0].x == Approx(0.6));
+    CHECK(spec.name == "SOT95P280X145-5N");
+    const std::vector<Pad> pads = makePackage(spec).pads;
+    REQUIRE(pads.size() == 5);
+    CHECK(pads[3].name == "4");
+    CHECK(pads[3].offset == Point{fromMm(1.15), -fromMm(0.95)});
+    CHECK(pads[4].offset == Point{fromMm(1.15), fromMm(0.95)});
+
+    // SOT-23 (TO-236): pads 1 and 2 on the left, 3 in the middle of the right.
+    ipc::Package three = sot;
+    three.pins = 4;
+    three.secondRow = 1;
+    three.skip = {2};
+    three.pitch = 0.95;
+    const std::vector<Pad> trio = makePackage(ipc::ipcPackage(three)).pads;
+    REQUIRE(trio.size() == 3);
+    CHECK(trio[0].offset.y == fromMm(0.95));
+    CHECK(trio[1].offset.y == -fromMm(0.95));
+    CHECK(trio[2].offset == Point{fromMm(1.15), 0});
+    CHECK(ipc::ipcName(three) == "SOT95P280X145-3N");
+
+    // SOT-223: three leads on the left, the tab on the right with its own width.
+    ipc::Package tab;
+    tab.family = ipc::Family::Sot;
+    tab.pins = 4;
+    tab.secondRow = 1;
+    tab.pitch = 2.3;
+    tab.span = {6.7, 7.3};
+    tab.length = {0.75, 1.1};
+    tab.width = {0.6, 0.84};
+    tab.secondWidth = {2.9, 3.1};
+    tab.bodyX = 3.5;
+    tab.bodyY = 6.5;
+    std::vector<ipc::Land> two;
+    const std::vector<Pad> sot223 = makePackage(ipc::ipcPackage(tab, &two)).pads;
+    REQUIRE(two.size() == 2);
+    REQUIRE(sot223.size() == 4);
+    CHECK(sot223[3].height == fromMm(two[1].x));
+    CHECK(two[1].x > 3.0);
+    CHECK(sot223[0].height == fromMm(two[0].x));
+
+    // Ball grids: the land is the most size of the land variation of IPC-7351B for the ball.
+    CHECK(ipc::bgaLand(0.5, true) == Approx(0.45));
+    CHECK(ipc::bgaLand(0.3, true) == Approx(0.25));
+    CHECK(ipc::bgaLand(0.3, false) == Approx(0.38));
+    std::string note;
+    CHECK(ipc::bgaLand(0.242, true, &note) == Approx(0.20));   // between rows: the smaller ball
+    CHECK_FALSE(note.empty());
+    CHECK_THROWS(ipc::bgaLand(0.1, true));
+    ipc::Package bga;
+    bga.family = ipc::Family::Bga;
+    bga.pins = 100;
+    bga.columns = 10;
+    bga.pitch = 0.8;
+    bga.ball = 0.4;
+    bga.bodyX = bga.bodyY = 9;
+    bga.height = 1.2;
+    bga.skip = {1};
+    std::vector<ipc::Land> ball;
+    const PackageSpec grid = ipc::ipcPackage(bga, &ball);
+    CHECK(grid.name == "BGA99C80P10X10_900X900X120N");
+    CHECK(ball[0].courtyard == Approx(1.0));
+    const std::vector<Pad> balls = makePackage(grid).pads;
+    REQUIRE(balls.size() == 99);
+    CHECK(balls[0].name == "A2");
+    CHECK(balls[0].width == fromMm(0.35));
+    CHECK(balls[0].shape == PadShape::Circle);
+    ipc::Package tight = bga;
+    tight.pitch = 0.35;   // lands of 0.35 mm would touch
+    CHECK_THROWS_WITH(ipc::ipcPackage(tight), "the lands would be wider than the pitch");
+    tight = bga;
+    tight.bodyX = 5;
+    CHECK_THROWS_WITH(ipc::ipcPackage(tight), "the grid of balls does not fit on the body");
 }
