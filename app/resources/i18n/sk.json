@@ -1479,5 +1479,17 @@
  "Finish Drawing": "Dokončiť kreslenie",
  "Take Back the Last Piece": "Vziať späť posledný úsek",
  "Switch the Corner of the Wire": "Prepnúť roh drôtu",
- "While Drawing": "Pri kreslení"
+ "While Drawing": "Pri kreslení",
+ "V-cuts": "V-drážky",
+ "Tabs with mouse bites": "Mostíky s myšacími zúbkami",
+ "Parted by": "Delenie",
+ "one for every 60 mm": "jeden na každých 60 mm",
+ "Width of a tab": "Šírka mostíka",
+ "Tabs on a board edge": "Mostíky na hrane dosky",
+ "Holes of the mouse bites": "Otvory myšacích zúbkov",
+ "Holes apart, centre to centre": "Rozostup otvorov (stred od stredu)",
+ "Slot milled round each board": "Drážka frézovaná okolo každej dosky",
+ "Frame round the panel": "Rám okolo panelu",
+ "The panel is written to a file of its own and this board stays as it is.\nThe boards hang on tabs across the slot; each tab has a row of holes along the board edge,\nmoved along it where the holes would come near copper.": "Panel sa zapíše do vlastného súboru a táto doska ostane, ako je.\nDosky visia na mostíkoch cez drážku; každý mostík má rad otvorov pozdĺž hrany dosky,\nposunutý po nej tam, kde by otvory prišli blízko k medi.",
+ "On %1 board edges no place along the edge kept the holes of a tab clear of the copper.\nThe rule check of the panel names the pads; fewer or narrower tabs may fit.": "Na %1 hranách dosky žiadne miesto pozdĺž hrany neudržalo otvory mostíka mimo medi.\nKontrola pravidiel panelu vymenuje plôšky; menej alebo užších mostíkov sa možno zmestí."
 }

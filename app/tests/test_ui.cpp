@@ -1443,6 +1443,38 @@ private slots:
         QVERIFY(!view->stepBack());
     }
 
+    void thePanelDialogOffersTabsWithMouseBites() {
+        MainWindow window;
+        window.session().board.setRectangularOutline(fromMm(20), fromMm(10));
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        QAction* panel = window.findChild<QAction*>("cmd:Make a Panel...");
+        QVERIFY(panel);
+        bool seen = false;
+        QTimer::singleShot(0, &window, [&] {
+            auto* dialog = window.findChild<QDialog*>("panel");
+            QVERIFY(dialog);
+            auto* parting = dialog->findChild<QComboBox*>("parting");
+            auto* gap = dialog->findChild<QDoubleSpinBox*>("gap");
+            auto* tabWidth = dialog->findChild<QDoubleSpinBox*>("tabWidth");
+            auto* bites = dialog->findChild<QDoubleSpinBox*>("biteDrill");
+            QVERIFY(parting && gap && tabWidth && bites);
+            QCOMPARE(parting->count(), 2);
+            QVERIFY(!tabWidth->isEnabled());   // V-cuts first
+            QCOMPARE(gap->value(), 0.0);
+            parting->setCurrentIndex(1);
+            QVERIFY(tabWidth->isEnabled());
+            QVERIFY(bites->isEnabled());
+            QCOMPARE(gap->value(), 2.0);       // a slot needs room for the cutter
+            parting->setCurrentIndex(0);
+            QVERIFY(!bites->isEnabled());
+            seen = true;
+            dialog->reject();
+        });
+        panel->trigger();
+        QVERIFY(seen);
+    }
+
     void layersAndViasHaveCommandsWithKeys() {
         MainWindow window;
         window.session().board = sample();

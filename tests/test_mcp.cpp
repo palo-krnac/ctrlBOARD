@@ -1659,6 +1659,15 @@ TEST_CASE("A panel with marks and tooling holes is written through the server") 
     // The board of the session is as it was; rails too narrow for the hole are refused with the reason.
     REQUIRE(call(server, "footprint_list")["footprints"].empty());
     REQUIRE(callExpectingToolError(server, "board_panel", {{"path", file.string()}, {"columns", 3}, {"rail", 4}, {"tooling_hole", 3}}).find("rails") != std::string::npos);
+    // With tabs: a slot of 2 mm round every board, a tab on each edge, the holes along the board edges.
+    const json tabbed = call(server, "board_panel", {{"path", file.string()}, {"columns", 3}, {"rows", 2}, {"parting", "tabs"}});
+    REQUIRE(tabbed["width"] == 78.0);
+    REQUIRE(tabbed["tabs"] == 17);
+    REQUIRE(tabbed["bites"] == 24 * 7);
+    REQUIRE(tabbed["tabs_on_copper"] == 0);
+    REQUIRE(ctrlboard::io::loadBoard(file.string()).cutouts.size() == 12);
+    REQUIRE(callExpectingToolError(server, "board_panel", {{"path", file.string()}, {"parting", "tabs"}, {"gap", 0.5}}).find("slot") != std::string::npos);
+    REQUIRE(rpc(server, "tools/call", {{"name", "board_panel"}, {"arguments", {{"path", file.string()}, {"parting", "laser"}}}})["error"]["code"] == -32602);
     std::filesystem::remove(file);
 }
 

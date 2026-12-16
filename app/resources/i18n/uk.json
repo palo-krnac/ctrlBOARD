@@ -1410,5 +1410,17 @@
  "Finish Drawing": "Завершити креслення",
  "Take Back the Last Piece": "Забрати останній відрізок",
  "Switch the Corner of the Wire": "Перемкнути кут проводу",
- "While Drawing": "Під час креслення"
+ "While Drawing": "Під час креслення",
+ "V-cuts": "V-надрізи",
+ "Tabs with mouse bites": "Перемички з mouse bites",
+ "Parted by": "Розділення",
+ "one for every 60 mm": "одна на кожні початі 60 мм",
+ "Width of a tab": "Ширина перемички",
+ "Tabs on a board edge": "Перемички на краю плати",
+ "Holes of the mouse bites": "Отвори mouse bites",
+ "Holes apart, centre to centre": "Відстань між отворами (центр до центру)",
+ "Slot milled round each board": "Паз, фрезерований навколо кожної плати",
+ "Frame round the panel": "Рамка навколо панелі",
+ "The panel is written to a file of its own and this board stays as it is.\nThe boards hang on tabs across the slot; each tab has a row of holes along the board edge,\nmoved along it where the holes would come near copper.": "Панель записується в окремий файл, а ця плата лишається як є.\nПлати тримаються на перемичках через паз; кожна перемичка має ряд отворів уздовж краю плати,\nзсунутий уздовж нього там, де отвори підійшли б близько до міді.",
+ "On %1 board edges no place along the edge kept the holes of a tab clear of the copper.\nThe rule check of the panel names the pads; fewer or narrower tabs may fit.": "На %1 краях плати жодне місце вздовж краю не втримало отвори перемички далеко від міді.\nПеревірка правил панелі назве контактні майданчики; можливо, вмістяться менше або вужчі перемички."
 }

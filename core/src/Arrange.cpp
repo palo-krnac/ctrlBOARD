@@ -399,6 +399,104 @@ PlaceResult autoPlace(Board& board, const PlaceOptions& options) {
     return result;
 }
 
+namespace {
+
+// A rectilinear outline without repeated corners or corners in the middle of a straight side.
+std::vector<Point> tidyOutline(const std::vector<Point>& corners) {
+    std::vector<Point> kept;
+    for (Point p : corners) {
+        if (kept.empty() || kept.back() != p) kept.push_back(p);
+    }
+    while (kept.size() > 1 && kept.front() == kept.back()) kept.pop_back();
+    bool changed = true;
+    while (changed && kept.size() > 3) {
+        changed = false;
+        for (std::size_t i = 0; i < kept.size(); ++i) {
+            const Point a = kept[(i + kept.size() - 1) % kept.size()], b = kept[i], c = kept[(i + 1) % kept.size()];
+            if ((a.x == b.x && b.x == c.x) || (a.y == b.y && b.y == c.y)) {
+                kept.erase(kept.begin() + static_cast<std::ptrdiff_t>(i));
+                changed = true;
+                break;
+            }
+        }
+    }
+    return kept;
+}
+
+// The slots round the boards of a panel with tabs, as cut-outs, and the mouse bites of the tabs.
+// The slots form a lattice: strips along the rows and columns, crossing in squares. Every edge of a
+// board has a tab at least, so the lattice falls apart into crosses (a square with an arm up to the
+// nearest tab each way) and the pieces between two tabs of an edge.
+// The tabs of a strip are given from the start of each of its edges: `rowTabs[j]` for the strips along
+// the rows (j = 0 below the first row of boards), `columnTabs[i]` for those along the columns.
+void addTabs(Board& panel, PanelResult& result, const PanelOptions& options, Coord w, Coord h,
+             const std::vector<std::vector<Coord>>& rowTabs, const std::vector<std::vector<Coord>>& columnTabs) {
+    const Coord frame = options.rail, g = options.gap, half = options.tabWidth / 2;
+    const int columns = options.columns, rows = options.rows;
+    const auto columnX = [&](int i) { return frame + static_cast<Coord>(i) * (w + g); };  // left side of vertical strip i
+    const auto rowY = [&](int j) { return frame + static_cast<Coord>(j) * (h + g); };     // low side of horizontal strip j
+    for (int j = 0; j <= rows; ++j) {
+        for (int i = 0; i <= columns; ++i) {
+            const Coord x0 = columnX(i), x1 = x0 + g, y0 = rowY(j), y1 = y0 + g;
+            // Each arm reaches from the square to the nearest tab of its edge.
+            const std::vector<Coord>& across = rowTabs[static_cast<std::size_t>(j)];
+            const std::vector<Coord>& along = columnTabs[static_cast<std::size_t>(i)];
+            const Coord left = i > 0 ? w - across.back() - half : 0, right = i < columns ? across.front() - half : 0;
+            const Coord down = j > 0 ? h - along.back() - half : 0, up = j < rows ? along.front() - half : 0;
+            panel.cutouts.push_back(tidyOutline({{x0, y0 - down}, {x1, y0 - down}, {x1, y0}, {x1 + right, y0}, {x1 + right, y1}, {x1, y1},
+                                                 {x1, y1 + up}, {x0, y1 + up}, {x0, y1}, {x0 - left, y1}, {x0 - left, y0}, {x0, y0}}));
+        }
+    }
+    // The pieces of slot between two tabs of an edge.
+    const auto between = [&](const std::vector<Coord>& middles, auto&& piece) {
+        for (std::size_t k = 0; k + 1 < middles.size(); ++k) piece(middles[k] + half, middles[k + 1] - half);
+    };
+    int number = 0;
+    // A tab across a strip, `across` the direction of the strip; the rows of holes lie along the board edges it joins.
+    const auto tab = [&](Point middle, bool horizontalStrip, bool boardBefore, bool boardAfter) {
+        ++result.tabs;
+        Footprint bites;
+        bites.name = "MouseBites";
+        bites.reference = "MB" + std::to_string(++number);
+        bites.position = middle;
+        const int count = static_cast<int>((options.tabWidth - options.biteDrill) / options.biteSpacing) + 1;
+        const Coord first = -static_cast<Coord>(count - 1) * options.biteSpacing / 2;
+        for (const auto& [wanted, edge] : {std::pair{boardBefore, -g / 2}, std::pair{boardAfter, g - g / 2}}) {
+            if (!wanted) continue;
+            for (int k = 0; k < count; ++k) {
+                Pad hole;
+                hole.name = std::to_string(bites.pads.size() + 1);
+                hole.type = PadType::Mechanical;
+                hole.shape = PadShape::Circle;
+                hole.width = hole.height = hole.drill = options.biteDrill;
+                const Coord along = first + static_cast<Coord>(k) * options.biteSpacing;
+                hole.offset = horizontalStrip ? Point{along, edge} : Point{edge, along};
+                bites.pads.push_back(hole);
+                ++result.bites;
+            }
+        }
+        panel.footprints.push_back(std::move(bites));
+    };
+    for (int j = 0; j <= rows; ++j) {
+        for (int i = 0; i < columns; ++i) {
+            const Coord start = columnX(i) + g, y0 = rowY(j);
+            const std::vector<Coord>& middles = rowTabs[static_cast<std::size_t>(j)];
+            between(middles, [&](Coord a, Coord b) { panel.cutouts.push_back({{start + a, y0}, {start + b, y0}, {start + b, y0 + g}, {start + a, y0 + g}}); });
+            for (Coord middle : middles) tab({start + middle, y0 + g / 2}, true, j > 0, j < rows);
+        }
+    }
+    for (int i = 0; i <= columns; ++i) {
+        for (int j = 0; j < rows; ++j) {
+            const Coord start = rowY(j) + g, x0 = columnX(i);
+            const std::vector<Coord>& middles = columnTabs[static_cast<std::size_t>(i)];
+            between(middles, [&](Coord a, Coord b) { panel.cutouts.push_back({{x0, start + a}, {x0 + g, start + a}, {x0 + g, start + b}, {x0, start + b}}); });
+            for (Coord middle : middles) tab({x0 + g / 2, start + middle}, false, i > 0, i < columns);
+        }
+    }
+}
+
+}  // namespace
+
 PanelResult makePanel(const Board& board, const PanelOptions& options, Board& panel) {
     PanelResult result;
     if (options.columns < 1 || options.rows < 1 || options.columns * options.rows > 400 || options.gap < 0 || options.rail < 0) {
@@ -406,19 +504,115 @@ PanelResult makePanel(const Board& board, const PanelOptions& options, Board& pa
         return result;
     }
     if (board.outline.size() != 4) {
-        result.reason = "only a board with a rectangular outline can be parted by V-cuts";
+        result.reason = "only a board with a rectangular outline can be put on a panel";
         return result;
     }
     Coord left = board.outline[0].x, right = left, bottom = board.outline[0].y, top = bottom;
     for (Point p : board.outline) left = std::min(left, p.x), right = std::max(right, p.x), bottom = std::min(bottom, p.y), top = std::max(top, p.y);
     for (Point p : board.outline) {
         if ((p.x != left && p.x != right) || (p.y != bottom && p.y != top)) {
-            result.reason = "only a board with a rectangular outline can be parted by V-cuts";
+            result.reason = "only a board with a rectangular outline can be put on a panel";
             return result;
         }
     }
     const Coord w = right - left, h = top - bottom;
-    const Coord panelWidth = options.columns * w + (options.columns - 1) * options.gap;
+    const bool tabs = options.parting == PanelOptions::Parting::Tabs;
+    // With tabs the rails are a frame round the panel, and a slot runs round every board.
+    const Coord frame = tabs ? options.rail : 0;
+    const Coord slot = tabs ? options.gap : 0;
+    const Coord panelWidth = tabs ? 2 * frame + options.columns * w + (options.columns + 1) * slot
+                                  : options.columns * w + (options.columns - 1) * options.gap;
+    // The copper of the board, for the mouse bites to keep clear of.
+    std::vector<Shape> copper;
+    if (tabs) {
+        for (const Footprint& footprint : board.footprints) {
+            for (const Pad& pad : footprint.pads) {
+                if (pad.type != PadType::Mechanical) copper.push_back(padShape(footprint, pad));
+            }
+        }
+        for (const Track& track : board.tracks) copper.push_back(Shape::capsule(toVec(track.a), toVec(track.b), static_cast<double>(track.width) / 2));
+        for (const Via& via : board.vias) copper.push_back(Shape::capsule(toVec(via.position), toVec(via.position), static_cast<double>(via.diameter) / 2));
+    }
+    const int biteCount = options.biteSpacing > 0 ? static_cast<int>((options.tabWidth - options.biteDrill) / options.biteSpacing) + 1 : 0;
+    // Are the holes of a tab at `middle` along an edge clear of the copper? `edges` are the board edges the tab
+    // joins: for each, where it starts and which way it runs.
+    struct Edge {
+        Point start;
+        bool horizontal;
+    };
+    const auto clearAt = [&](Coord middle, const std::vector<Edge>& edges) {
+        const double reach = static_cast<double>(board.rules.holeClearance) + static_cast<double>(options.biteDrill) / 2 + 2.0;
+        for (const Edge& edge : edges) {
+            for (int k = 0; k < biteCount; ++k) {
+                const Coord along = middle - static_cast<Coord>(biteCount - 1) * options.biteSpacing / 2 + static_cast<Coord>(k) * options.biteSpacing;
+                const Vec2 hole = toVec(edge.horizontal ? Point{edge.start.x + along, edge.start.y} : Point{edge.start.x, edge.start.y + along});
+                for (const Shape& shape : copper) {
+                    if (distance(hole, shape) < reach) return false;
+                }
+            }
+        }
+        return true;
+    };
+    // Where the tabs of an edge of `length` are: their middles from the start of the edge. Evenly spread,
+    // each moved along the edge as little as it takes for its holes to keep clear of the copper.
+    std::string tabTrouble;
+    int tabsOnCopper = 0;
+    const auto tabsAlong = [&](Coord length, const std::vector<Edge>& edges) {
+        std::vector<Coord> middles;
+        int count = options.tabsPerEdge > 0 ? options.tabsPerEdge : 1 + static_cast<int>(length / fromMm(60));
+        // Between two tabs, and from a corner to a tab, there is 1 mm of slot at least.
+        const Coord room = options.tabWidth + fromMm(1);
+        count = std::min<int>(count, static_cast<int>((length - fromMm(1)) / room));
+        if (count < 1) {
+            tabTrouble = "an edge of " + std::to_string(toMm(length)).substr(0, 5) + " mm is too short for tabs " + std::to_string(toMm(options.tabWidth)).substr(0, 4) + " mm wide";
+            return middles;
+        }
+        const Coord half = options.tabWidth / 2;
+        for (int k = 0; k < count; ++k) {
+            const Coord wanted = static_cast<Coord>(std::llround(static_cast<double>(length) * (k + 0.5) / count));
+            // Between the tab before and the end of the edge, leaving room for the tabs after it.
+            const Coord low = middles.empty() ? fromMm(1) + half : middles.back() + room;
+            const Coord high = length - fromMm(1) - half - static_cast<Coord>(count - 1 - k) * room;
+            Coord chosen = std::clamp(wanted, low, std::max(low, high));
+            bool clear = edges.empty() || clearAt(chosen, edges);
+            for (Coord step = fromMm(0.25); !clear && step <= length; step += fromMm(0.25)) {
+                for (const Coord tried : {wanted - step, wanted + step}) {
+                    if (tried < low || tried > high || !clearAt(tried, edges)) continue;
+                    chosen = tried, clear = true;
+                    break;
+                }
+                if (wanted - step < low && wanted + step > high) break;
+            }
+            if (!clear) ++tabsOnCopper;
+            middles.push_back(chosen);
+        }
+        return middles;
+    };
+    if (tabs) {
+        if (options.gap < fromMm(1) || options.gap > fromMm(10)) {
+            result.reason = "with tabs the slot (gap) is 1 to 10 mm wide";
+            return result;
+        }
+        if (options.rail < fromMm(3)) {
+            result.reason = "with tabs the rails are a frame round the panel, 3 mm wide at least";
+            return result;
+        }
+        if (options.tabWidth < fromMm(1) || options.tabWidth > fromMm(20) || options.tabsPerEdge < 0 || options.tabsPerEdge > 20) {
+            result.reason = "tabs are 1 to 20 mm wide, at most 20 on an edge";
+            return result;
+        }
+        if (options.biteDrill < fromMm(0.2) || options.biteDrill > fromMm(1.5) || options.biteSpacing <= options.biteDrill ||
+            options.biteSpacing > fromMm(3) || options.biteDrill > options.tabWidth) {
+            result.reason = "mouse bites are holes of 0.2 to 1.5 mm, set farther apart than they are wide (at most 3 mm) and not wider than the tab";
+            return result;
+        }
+        tabsAlong(w, {});
+        tabsAlong(h, {});
+        if (!tabTrouble.empty()) {
+            result.reason = tabTrouble;
+            return result;
+        }
+    }
     if (options.toolingHole < 0 || options.toolingHole > fromMm(10)) {
         result.reason = "a tooling hole is 10 mm at most";
         return result;
@@ -435,8 +629,9 @@ PanelResult makePanel(const Board& board, const PanelOptions& options, Board& pa
         result.reason = "marks and tooling holes need a panel 30 mm wide at least";
         return result;
     }
-    result.width = options.columns * w + (options.columns - 1) * options.gap;
-    result.height = options.rows * h + (options.rows - 1) * options.gap + 2 * options.rail;
+    result.width = panelWidth;
+    result.height = tabs ? 2 * frame + options.rows * h + (options.rows + 1) * slot
+                         : options.rows * h + (options.rows - 1) * options.gap + 2 * options.rail;
 
     panel = board;
     panel.name = board.name + " panel " + std::to_string(options.columns) + "x" + std::to_string(options.rows);
@@ -458,7 +653,8 @@ PanelResult makePanel(const Board& board, const PanelOptions& options, Board& pa
     for (const FootprintGraphic& drawing : board.drawings) groups = std::max(groups, drawing.group);
     for (int row = 0; row < options.rows; ++row) {
         for (int column = 0; column < options.columns; ++column, ++copy) {
-            const Point by{column * (w + options.gap) - left, options.rail + row * (h + options.gap) - bottom};
+            const Point by = tabs ? Point{frame + slot + column * (w + slot) - left, frame + slot + row * (h + slot) - bottom}
+                                  : Point{column * (w + options.gap) - left, options.rail + row * (h + options.gap) - bottom};
             const auto moved = [&](Point p) { return Point{p.x + by.x, p.y + by.y}; };
             const auto movedAll = [&](std::vector<Point> points) {
                 for (Point& p : points) p = moved(p);
@@ -512,6 +708,25 @@ PanelResult makePanel(const Board& board, const PanelOptions& options, Board& pa
             }
         }
     }
+    if (tabs) {
+        // The board edges by name: below (lowest y), above, left, right.
+        const Edge below{{left, bottom}, true}, above{{left, top}, true}, leftEdge{{left, bottom}, false}, rightEdge{{right, bottom}, false};
+        std::vector<std::vector<Coord>> rowTabs, columnTabs;
+        for (int j = 0; j <= options.rows; ++j) {
+            std::vector<Edge> edges;
+            if (j > 0) edges.push_back(above);           // the board below the strip ends here
+            if (j < options.rows) edges.push_back(below);  // the board above it starts here
+            rowTabs.push_back(tabsAlong(w, edges));
+        }
+        for (int i = 0; i <= options.columns; ++i) {
+            std::vector<Edge> edges;
+            if (i > 0) edges.push_back(rightEdge);
+            if (i < options.columns) edges.push_back(leftEdge);
+            columnTabs.push_back(tabsAlong(h, edges));
+        }
+        result.tabsOnCopper = tabsOnCopper;
+        addTabs(panel, result, options, w, h, rowTabs, columnTabs);
+    } else {
     // Where the panel is cut: a line across it at every edge of a board that is not an edge of the panel.
     FootprintGraphic cut;
     cut.kind = FootprintGraphic::Kind::Line;
@@ -544,6 +759,7 @@ PanelResult makePanel(const Board& board, const PanelOptions& options, Board& pa
         note.size = fromMm(1.5);
         note.a = {result.width / 2, options.rail / 2};
         panel.drawings.push_back(note);
+    }
     }
     // For the assembly line, in the rails: holes for the pins nearest to the corners, the marks inside them.
     // Three marks, not four: the corner without one tells which way round the panel lies.

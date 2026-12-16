@@ -1410,5 +1410,17 @@
  "Finish Drawing": "Terminer le dessin",
  "Take Back the Last Piece": "Reprendre le dernier segment",
  "Switch the Corner of the Wire": "Basculer le coin du fil",
- "While Drawing": "Pendant le dessin"
+ "While Drawing": "Pendant le dessin",
+ "V-cuts": "Rainures en V",
+ "Tabs with mouse bites": "Ponts avec mouse bites",
+ "Parted by": "Séparé par",
+ "one for every 60 mm": "un par tranche de 60 mm commencée",
+ "Width of a tab": "Largeur d'un pont",
+ "Tabs on a board edge": "Ponts sur un bord de la carte",
+ "Holes of the mouse bites": "Trous des mouse bites",
+ "Holes apart, centre to centre": "Écart des trous (centre à centre)",
+ "Slot milled round each board": "Fente fraisée autour de chaque carte",
+ "Frame round the panel": "Cadre autour du panneau",
+ "The panel is written to a file of its own and this board stays as it is.\nThe boards hang on tabs across the slot; each tab has a row of holes along the board edge,\nmoved along it where the holes would come near copper.": "Le panneau est écrit dans un fichier à part et cette carte reste telle quelle.\nLes cartes tiennent par des ponts au-dessus de la fente ; chaque pont a une rangée de trous le long du bord,\ndéplacée le long de celui-ci là où les trous viendraient près du cuivre.",
+ "On %1 board edges no place along the edge kept the holes of a tab clear of the copper.\nThe rule check of the panel names the pads; fewer or narrower tabs may fit.": "Sur %1 bords de carte, aucune place le long du bord n'a gardé les trous d'un pont à l'écart du cuivre.\nLa vérification des règles du panneau nomme les pastilles ; moins de ponts ou des ponts plus étroits pourraient passer."
 }
