@@ -1445,5 +1445,10 @@
  "Regions on mask, paste and mechanical layers and cutouts of poured copper were left out.": "Oblasti na vrstvách masky, pasty a mechanických vrstvách a výrezy rozliatej medi neprešli.",
  "Texts on mask, paste and mechanical layers were left out.": "Texty na vrstvách masky, pasty a mechanických vrstvách neprešli.",
  "Special strings of Altium other than the name, comment and layer (.PCB_Revision and the like) stay as written.": "Špeciálne reťazce Altia okrem označenia, komentára a vrstvy (.PCB_Revision a podobné) zostali tak, ako sú napísané.",
- "Dimensions of the board were left out.": "Kóty dosky neprešli."
+ "Dimensions of the board were left out.": "Kóty dosky neprešli.",
+ "any": "ľubovoľné",
+ "The blind and buried vias the maker drills, by copper layers counted from the front: 1-2, 2-3. The autorouter uses them besides through vias; the rule check reports a via between other layers. Empty: any.": "Slepé a vnorené prekovy, ktoré výrobca vŕta, podľa vrstiev medi počítaných zhora: 1-2, 2-3. Autorouter ich použije popri priechodných; kontrola pravidiel nahlási prekov medzi inými vrstvami. Prázdne: ľubovoľné.",
+ "Blind and buried vias (layers)": "Slepé a vnorené prekovy (vrstvy)",
+ "Blind and buried vias are pairs of two different copper layers of the board, not both outer ones, like 1-2, 2-3: %1": "Slepé a vnorené prekovy sú dvojice dvoch rôznych vrstiev medi dosky, nie obe vonkajšie, napríklad 1-2, 2-3: %1",
+ "A blind or buried via joins layers the maker does not drill": "Slepý alebo vnorený prekov spája vrstvy, ktoré výrobca nevŕta"
 }

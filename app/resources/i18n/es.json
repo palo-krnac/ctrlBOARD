@@ -1376,5 +1376,10 @@
  "Regions on mask, paste and mechanical layers and cutouts of poured copper were left out.": "Se omitieron las regiones en capas de máscara, pasta y mecánicas y los recortes del cobre vertido.",
  "Texts on mask, paste and mechanical layers were left out.": "Se omitieron los textos en capas de máscara, pasta y mecánicas.",
  "Special strings of Altium other than the name, comment and layer (.PCB_Revision and the like) stay as written.": "Las cadenas especiales de Altium, salvo el designador, el comentario y la capa (.PCB_Revision y similares), quedan tal como están escritas.",
- "Dimensions of the board were left out.": "Se omitieron las cotas de la placa."
+ "Dimensions of the board were left out.": "Se omitieron las cotas de la placa.",
+ "any": "cualquiera",
+ "The blind and buried vias the maker drills, by copper layers counted from the front: 1-2, 2-3. The autorouter uses them besides through vias; the rule check reports a via between other layers. Empty: any.": "Las vías ciegas y enterradas que taladra el fabricante, por capas de cobre contadas desde arriba: 1-2, 2-3. El autorruteador las usa además de las pasantes; la comprobación de reglas señala una vía entre otras capas. Vacío: cualquiera.",
+ "Blind and buried vias (layers)": "Vías ciegas y enterradas (capas)",
+ "Blind and buried vias are pairs of two different copper layers of the board, not both outer ones, like 1-2, 2-3: %1": "Las vías ciegas y enterradas son pares de dos capas de cobre distintas de la placa, no ambas exteriores, como 1-2, 2-3: %1",
+ "A blind or buried via joins layers the maker does not drill": "Una vía ciega o enterrada une capas que el fabricante no taladra"
 }

@@ -1724,3 +1724,72 @@ TEST_CASE("The conductors of one net are the same whether found for that net or 
         }
     }
 }
+
+TEST_CASE("The autorouter uses the blind vias of the rules where through vias have no room") {
+    // Four layers. The front is cut by a wall of keepout across the board, the two lower layers are kept
+    // free of copper everywhere: no through via has room, a blind via from the front to In1 does.
+    const auto make = [](std::vector<std::pair<int, int>> spans) {
+        Board board;
+        board.copperLayers = 4;
+        board.setRectangularOutline(fromMm(30), fromMm(20));
+        board.footprints = {test::testPoint("A", 5, 10), test::testPoint("B", 25, 10)};
+        test::connect(board, "SIG", "A", "1");
+        test::connect(board, "SIG", "B", "1");
+        const auto area = [&](int layer, double x0, double y0, double x1, double y1) {
+            Keepout keepout;
+            keepout.layer = layer;
+            keepout.outline = {{fromMm(x0), fromMm(y0)}, {fromMm(x1), fromMm(y0)}, {fromMm(x1), fromMm(y1)}, {fromMm(x0), fromMm(y1)}};
+            board.keepouts.push_back(keepout);
+        };
+        area(0, 14, -1, 16, 21);
+        area(2, -1, -1, 31, 21);
+        area(3, -1, -1, 31, 21);
+        board.rules.microViaDiameter = fromMm(0.3);
+        board.rules.microViaDrill = fromMm(0.15);
+        board.rules.minViaDrill = fromMm(0.15);
+        board.rules.viaSpans = std::move(spans);
+        return board;
+    };
+    Board blind = make({{0, 1}, {1, 2}});
+    const route::Result result = route::autoroute(blind);
+    REQUIRE(result.failed == 0);
+    REQUIRE(blind.vias.size() == 2);
+    for (const Via& via : blind.vias) {
+        CHECK(viaFirstLayer(blind, via) == 0);
+        CHECK(viaLastLayer(blind, via) == 1);
+        CHECK(via.diameter == fromMm(0.3));   // between neighbouring layers: a micro via
+        CHECK(via.drill == fromMm(0.15));
+    }
+    requireClean(blind);
+    // Saved and read again, the spans stay.
+    const std::string path = (std::filesystem::temp_directory_path() / "ctrlboard-via-spans.ctrlboard").string();
+    io::saveBoard(blind, path);
+    const Board again = io::loadBoard(path);
+    CHECK(again.rules.viaSpans == std::vector<std::pair<int, int>>{{0, 1}, {1, 2}});
+    std::filesystem::remove(path);
+
+    // Without blind vias, or with one only through a layer kept free, there is no way.
+    Board through = make({});
+    CHECK(route::autoroute(through).failed == 1);
+    Board deep = make({{0, 2}});
+    CHECK(route::autoroute(deep).failed == 1);
+    Board off = make({{0, 1}});
+    route::Options noBlind;
+    noBlind.blindVias = false;
+    CHECK(route::autoroute(off, noBlind).failed == 1);
+
+    // A blind via between layers the rules do not list is reported; listed, it is not.
+    Board check = make({{0, 1}});
+    Via buried{check.findNet("SIG"), {fromMm(10), fromMm(5)}, fromMm(0.6), fromMm(0.3)};
+    setViaLayers(check, buried, 1, 2);
+    check.vias.push_back(buried);
+    const auto spans = [](const Board& b) {
+        const drc::Report report = drc::check(b);
+        return std::count_if(report.violations.begin(), report.violations.end(), [](const drc::Violation& v) { return v.type == "via_span"; });
+    };
+    CHECK(spans(check) == 1);
+    check.rules.viaSpans.push_back({1, 2});
+    CHECK(spans(check) == 0);
+    check.rules.viaSpans.clear();   // none listed: any
+    CHECK(spans(check) == 0);
+}

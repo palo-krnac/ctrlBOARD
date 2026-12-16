@@ -1369,6 +1369,20 @@ TEST_CASE("Footprints are locked, lined up, spread and repeated through the serv
     REQUIRE(call(server, "board_info")["footprints"] == 7);
 }
 
+TEST_CASE("Blind and buried vias are named in the rules through the server") {
+    Server server;
+    call(server, "board_new", {{"name", "hdi"}, {"width", 30}, {"height", 20}, {"layers", 4}});
+    // (json::array: a list of pairs of strings would be read as an object)
+    const json set = call(server, "rules_set", {{"via_spans", json::array({json::array({"F.Cu", "In1.Cu"}), json::array({"In2.Cu", "In1.Cu"})})}});
+    REQUIRE(set["via_spans"].size() == 2);
+    CHECK(set["via_spans"][1][0] == "In1.Cu");
+    CHECK(set["via_spans"][1][1] == "In2.Cu");
+    // From the front to the back is a through via; one layer is no via.
+    CHECK(rpc(server, "tools/call", {{"name", "rules_set"}, {"arguments", {{"via_spans", json::array({json::array({"F.Cu", "B.Cu"})})}}}})["error"]["code"] == -32602);
+    CHECK(rpc(server, "tools/call", {{"name", "rules_set"}, {"arguments", {{"via_spans", json::array({json::array({"F.Cu", "F.Cu"})})}}}})["error"]["code"] == -32602);
+    CHECK(call(server, "rules_set", {{"via_spans", json::array()}}).value("via_spans", json::array()).empty());
+}
+
 TEST_CASE("A corner of a track is dragged through the server") {
     Server server;
     TempFolder folder;

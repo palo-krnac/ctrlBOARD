@@ -7,6 +7,17 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 Automatické ukladanie a obnova po páde, 30× rýchlejšie kreslenie veľkých dosiek, rýchlejšie knižnice, BGA
 vyvedenie s mikroprekovmi, cena súčiastok s množstevnými zľavami, puzdrá podľa IPC-7351B, knižnica NXP MCX.
 
+### Slepé a vnorené prekovy v autorouteri (D-09)
+
+- V pravidlách sa dá napísať, ktoré slepé a vnorené prekovy výrobca vŕta (Nastavenie dosky → Pravidlá →
+  „Slepé a vnorené prekovy (vrstvy)“, napr. `1-2, 2-3`; MCP `rules_set via_spans`; uloží sa so súborom).
+- Autorouter ich použije popri priechodných: kde priechodný nemá miesto alebo vyjde drahšie, položí
+  najkratší z dovolených, ktorý spojí obe vrstvy; medzi susednými vrstvami ako mikro prekov podľa pravidiel.
+  Vypnúť sa dá voľbou `blind_vias` (MCP `autoroute`).
+- Kontrola pravidiel nahlási slepý alebo vnorený prekov medzi vrstvami, ktoré pravidlá neuvádzajú
+  (`via_span`).
+- Oprava: zakázaná oblasť medi na jednej vrstve hlásila aj slepý prekov, ktorý cez tú vrstvu nejde.
+
 ### Odtláčanie a ťahanie ciest (R-01)
 
 - Diferenciálny pár pri ťahaní odtláča cesty a prekovy iných sietí z cesty oboch svojich ciest naraz; jeho
