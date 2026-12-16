@@ -926,7 +926,6 @@
  "Length group": "Група довжини",
  "Keep as the group": "Зберегти як групу",
  "The length group %1 is removed; its tracks stay as they are.": "Групу довжини %1 прибрано; її доріжки лишаються як є.",
- "Vias are found by the name of their net; drawings by what they are (line, arc, circle, polygon) or by their layer (F.SilkS, Dwgs.User)": "Перехідні отвори шукаються за назвою їхнього кола; рисунки за тим, чим вони є (line, arc, circle, polygon), або за шаром (F.SilkS, Dwgs.User)",
  "in the texts drawn on the board": "у текстах, намальованих на платі",
  "Replaced in %1 texts of the board.": "Замінено в %1 текстах плати.",
  "via": "перехідний отвір",
@@ -1397,5 +1396,15 @@
  "Radius of the arcs (mm). The tracks of the selected one's net, or all when no track is selected:": "Радіус дуг (мм). Доріжки мережі вибраної або всі, коли нічого не вибрано:",
  "No corner could be rounded: none with room for an arc that keeps the rules.": "Жоден кут не вдалося заокруглити: немає місця для дуги, що дотримується правил.",
  "Corners rounded: %1.": "Заокруглено кутів: %1.",
- "No supplier's offer kept with the board is for the part, or none has it in stock": "Жодна пропозиція постачальника, збережена з платою, не стосується деталі, або ні в кого її немає на складі"
+ "No supplier's offer kept with the board is for the part, or none has it in stock": "Жодна пропозиція постачальника, збережена з платою, не стосується деталі, або ні в кого її немає на складі",
+ "%1 tracks and vias are out of the group.": "%1 доріжок і перехідних отворів поза групою.",
+ "Add to a Group...": "Додати до групи...",
+ "Select a track or a via first; a track goes with its whole route up to the pads.": "Спершу виберіть доріжку або перехідний отвір; доріжка йде з усім своїм шляхом аж до контактних майданчиків.",
+ "There is no group of footprints yet; select footprints and use Group (Ctrl+G).": "Ще немає жодної групи посадкових місць; виберіть їх і скористайтеся «Згрупувати» (Ctrl+G).",
+ "Add to a Group": "Додати до групи",
+ "The group of footprints:": "Група посадкових місць:",
+ "%1 tracks and %2 vias belong to the group of %3 now.": "%1 доріжок і %2 перехідних отворів тепер належать до групи %3.",
+ "Vias and tracks are found by the name of their net, tracks also by a copper layer named in full (B.Cu); drawings by what they are (line, arc, circle, polygon) or by their layer (F.SilkS, Dwgs.User)": "Перехідні отвори й доріжки шукаються за назвою їхнього кола, доріжки також за повною назвою шару міді (B.Cu); рисунки за тим, чим вони є (line, arc, circle, polygon), або за шаром (F.SilkS, Dwgs.User)",
+ "tracks": "доріжки",
+ "%1 mm, %2 pieces": "%1 мм, %2 відрізків"
 }

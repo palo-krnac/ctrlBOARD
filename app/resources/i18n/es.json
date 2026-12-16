@@ -926,7 +926,6 @@
  "Length group": "Grupo de longitud",
  "Keep as the group": "Guardar como grupo",
  "The length group %1 is removed; its tracks stay as they are.": "El grupo de longitud %1 se ha quitado; sus pistas quedan como están.",
- "Vias are found by the name of their net; drawings by what they are (line, arc, circle, polygon) or by their layer (F.SilkS, Dwgs.User)": "Las vías se encuentran por el nombre de su red; los dibujos por lo que son (line, arc, circle, polygon) o por su capa (F.SilkS, Dwgs.User)",
  "in the texts drawn on the board": "en los textos dibujados en la placa",
  "Replaced in %1 texts of the board.": "Reemplazado en %1 textos de la placa.",
  "via": "vía",
@@ -1397,5 +1396,15 @@
  "Radius of the arcs (mm). The tracks of the selected one's net, or all when no track is selected:": "Radio de los arcos (mm). Las pistas de la red de la seleccionada, o todas si no hay ninguna seleccionada:",
  "No corner could be rounded: none with room for an arc that keeps the rules.": "No se pudo redondear ninguna esquina: no hay sitio para un arco que cumpla las reglas.",
  "Corners rounded: %1.": "Esquinas redondeadas: %1.",
- "No supplier's offer kept with the board is for the part, or none has it in stock": "Ninguna oferta de proveedor guardada con la placa es para la pieza, o nadie la tiene en existencia"
+ "No supplier's offer kept with the board is for the part, or none has it in stock": "Ninguna oferta de proveedor guardada con la placa es para la pieza, o nadie la tiene en existencia",
+ "%1 tracks and vias are out of the group.": "%1 pistas y vías quedan fuera del grupo.",
+ "Add to a Group...": "Añadir a un grupo...",
+ "Select a track or a via first; a track goes with its whole route up to the pads.": "Seleccione primero una pista o una vía; una pista va con toda su ruta hasta los pads.",
+ "There is no group of footprints yet; select footprints and use Group (Ctrl+G).": "Aún no hay ningún grupo de huellas; seleccione huellas y use Agrupar (Ctrl+G).",
+ "Add to a Group": "Añadir a un grupo",
+ "The group of footprints:": "El grupo de huellas:",
+ "%1 tracks and %2 vias belong to the group of %3 now.": "%1 pistas y %2 vías pertenecen ahora al grupo %3.",
+ "Vias and tracks are found by the name of their net, tracks also by a copper layer named in full (B.Cu); drawings by what they are (line, arc, circle, polygon) or by their layer (F.SilkS, Dwgs.User)": "Las vías y las pistas se encuentran por el nombre de su red, las pistas también por el nombre completo de una capa de cobre (B.Cu); los dibujos por lo que son (line, arc, circle, polygon) o por su capa (F.SilkS, Dwgs.User)",
+ "tracks": "pistas",
+ "%1 mm, %2 pieces": "%1 mm, %2 tramos"
 }

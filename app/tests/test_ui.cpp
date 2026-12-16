@@ -1346,6 +1346,56 @@ private slots:
         QCOMPARE(window.session().undoStack.size(), steps + 1);
     }
 
+    void aRouteIsAddedToAGroupAndTakenOutFromTheMenu() {
+        MainWindow window;
+        Board& board = window.session().board;
+        board = Board{};
+        board.setRectangularOutline(fromMm(40), fromMm(30));
+        const int a = board.addNet("A");
+        for (const char* reference : {"R1", "R2"}) {
+            Footprint footprint;
+            footprint.reference = reference;
+            footprint.position = {fromMm(reference[1] == '1' ? 5 : 15), fromMm(5)};
+            board.footprints.push_back(footprint);
+        }
+        board.tracks.push_back({a, 0, {fromMm(5), fromMm(15)}, {fromMm(20), fromMm(15)}, fromMm(0.25)});
+        board.tracks.push_back({a, 0, {fromMm(20), fromMm(15)}, {fromMm(20), fromMm(25)}, fromMm(0.25)});
+        board.vias.push_back({a, {fromMm(30), fromMm(25)}, fromMm(0.6), fromMm(0.3)});
+        window.session().notify();
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        auto* view = window.findChild<BoardView*>();
+        QAction* add = window.findChild<QAction*>("cmd:Add to a Group...");
+        QAction* ungroup = window.findChild<QAction*>("cmd:Ungroup");
+        QVERIFY(view && add && ungroup);
+        // No group yet: nothing changes.
+        view->select({BoardView::Selection::Kind::Track, 0});
+        add->trigger();
+        QCOMPARE(board.tracks[0].group, 0);
+        const int group = board.freeGroup();
+        board.footprints[0].group = board.footprints[1].group = group;
+        window.session().notify();
+        const std::size_t steps = window.session().undoStack.size();
+        view->select({BoardView::Selection::Kind::Track, 0});
+        add->trigger();
+        QCOMPARE(board.tracks[0].group, group);
+        QCOMPARE(board.tracks[1].group, group);   // the rest of the route came along
+        QCOMPARE(window.session().undoStack.size(), steps + 1);
+        view->select({BoardView::Selection::Kind::Via, 0});
+        add->trigger();
+        QCOMPARE(board.vias[0].group, group);
+        // Ungroup with a track selected takes its route out; the footprints stay a group.
+        view->select({BoardView::Selection::Kind::Track, 1});
+        ungroup->trigger();
+        QCOMPARE(board.tracks[0].group, 0);
+        QCOMPARE(board.tracks[1].group, 0);
+        QCOMPARE(board.vias[0].group, group);
+        QCOMPARE(board.footprints[0].group, group);
+        view->select({BoardView::Selection::Kind::Via, 0});
+        ungroup->trigger();
+        QCOMPARE(board.vias[0].group, 0);
+    }
+
     void layersAndViasHaveCommandsWithKeys() {
         MainWindow window;
         window.session().board = sample();
@@ -5019,6 +5069,18 @@ private slots:
             results->setCurrentItem(via);
             QCOMPARE(view->selection().kind, BoardView::Selection::Kind::Via);
             QCOMPARE(view->selection().index, static_cast<int>(board.vias.size()) - 1);
+            // The tracks of the net: one row for the route of two pieces, its first one selected.
+            board.tracks.push_back({board.vias.back().net, 0, {fromMm(33), fromMm(27)}, {fromMm(36), fromMm(27)}, fromMm(0.2)});
+            board.tracks.push_back({board.vias.back().net, 0, {fromMm(36), fromMm(27)}, {fromMm(36), fromMm(28)}, fromMm(0.2)});
+            what->setText(QString());
+            what->setText(QString::fromStdString(net));
+            QTreeWidgetItem* route = rowOf(QStringLiteral("tracks"));
+            QVERIFY(route);
+            QVERIFY(route->text(2).startsWith(QStringLiteral("4.00 mm")));
+            results->setCurrentItem(route);
+            QCOMPARE(view->selection().kind, BoardView::Selection::Kind::Track);
+            QCOMPARE(view->selection().index, static_cast<int>(board.tracks.size()) - 2);
+            board.tracks.resize(board.tracks.size() - 2);
             what->setText("Dwgs.User");
             QTreeWidgetItem* drawing = rowOf("drawing");
             QVERIFY(drawing);

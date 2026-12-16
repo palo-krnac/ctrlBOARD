@@ -795,6 +795,52 @@ TEST_CASE("A dimension holds on to a corner of a cutout and keeps it when the ri
     REQUIRE(board.layerDimensions.size() == 1);
 }
 
+TEST_CASE("A route is put into a group by hand, up to its pads and branches") {
+    Board board;
+    board.setRectangularOutline(fromMm(60), fromMm(40));
+    board.footprints = {test::chip("R1", 10, 10), test::chip("R2", 20, 10), test::chip("R3", 40, 30)};
+    const int net = board.addNet("A");
+    const int other = board.addNet("B");
+    for (Footprint& footprint : board.footprints) footprint.pads[1].net = net, footprint.pads[0].net = net;
+    const auto track = [&](int onNet, int layer, double ax, double ay, double bx, double by) {
+        board.tracks.push_back({onNet, layer, {fromMm(ax), fromMm(ay)}, {fromMm(bx), fromMm(by)}, fromMm(0.2)});
+    };
+    track(net, 0, 20.8, 10, 25, 10);    // 0: from the pad of R2
+    track(net, 1, 25, 10, 30, 20);      // 1: on the back, through the via
+    track(net, 1, 30, 20, 39.2, 30);    // 2: on to the pad of R3
+    track(net, 1, 30, 20, 30, 25);      // 3: a branch
+    track(other, 0, 25, 10, 25, 5);     // 4: another net meets the via's place
+    board.vias.push_back({net, {fromMm(25), fromMm(10)}, fromMm(0.6), fromMm(0.3)});
+
+    Board::Route route = board.routeOf(0);
+    REQUIRE(route.tracks == std::vector<std::size_t>{0, 1});  // ends at the branch
+    REQUIRE(route.vias == std::vector<std::size_t>{0});
+    REQUIRE(board.routeOf(1).tracks == std::vector<std::size_t>{0, 1});
+    REQUIRE(board.routeOf(4).tracks == std::vector<std::size_t>{4});
+    REQUIRE(board.routeOf(99).tracks.empty());
+    // Without the branch it goes on up to the pad of R3, and not through it.
+    board.tracks.erase(board.tracks.begin() + 3);
+    track(net, 1, 39.2, 30, 45, 30);   // 4: from the pad of R3 on
+    route = board.routeOf(0);
+    REQUIRE(route.tracks == std::vector<std::size_t>{0, 1, 2});
+    // Into the group of R1 and R2, then moved with it; a teardrop is left alone.
+    const int group = board.freeGroup();
+    board.footprints[0].group = board.footprints[1].group = group;
+    REQUIRE(board.setCopperGroup(route.tracks, route.vias, group) == 4);
+    REQUIRE(board.setCopperGroup(route.tracks, route.vias, group) == 0);
+    REQUIRE(board.tracks[4].group == 0);
+    board.moveGroup(group, {fromMm(1), 0});
+    REQUIRE(board.tracks[2].b == Point{fromMm(40.2), fromMm(30)});
+    REQUIRE(board.vias[0].position == Point{fromMm(26), fromMm(10)});
+    REQUIRE(board.setCopperGroup({0, 1, 2}, {0}, 0) == 4);
+    board.tracks[0].teardrop = true;
+    REQUIRE(board.setCopperGroup({0}, {}, group) == 0);
+    // Without the via the back track does not join the front one.
+    board.tracks[0].teardrop = false;
+    board.vias.clear();
+    REQUIRE(board.routeOf(0).tracks == std::vector<std::size_t>{0});
+}
+
 TEST_CASE("The tracks and vias between the footprints of a group join it and move with it") {
     Board board;
     board.setRectangularOutline(fromMm(60), fromMm(40));

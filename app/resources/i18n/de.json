@@ -926,7 +926,6 @@
  "Length group": "Längengruppe",
  "Keep as the group": "Als Gruppe speichern",
  "The length group %1 is removed; its tracks stay as they are.": "Die Längengruppe %1 ist entfernt; ihre Leiterbahnen bleiben, wie sie sind.",
- "Vias are found by the name of their net; drawings by what they are (line, arc, circle, polygon) or by their layer (F.SilkS, Dwgs.User)": "Durchkontaktierungen werden über den Namen ihres Netzes gefunden; Zeichnungen über ihre Art (line, arc, circle, polygon) oder ihre Lage (F.SilkS, Dwgs.User)",
  "in the texts drawn on the board": "in den Texten auf der Platine",
  "Replaced in %1 texts of the board.": "In %1 Texten der Platine ersetzt.",
  "via": "Durchkontaktierung",
@@ -1397,5 +1396,15 @@
  "Radius of the arcs (mm). The tracks of the selected one's net, or all when no track is selected:": "Radius der Bögen (mm). Die Leiterbahnen des Netzes der gewählten, oder alle, wenn keine gewählt ist:",
  "No corner could be rounded: none with room for an arc that keeps the rules.": "Keine Ecke ließ sich abrunden: nirgends ist Platz für einen Bogen, der die Regeln einhält.",
  "Corners rounded: %1.": "Abgerundete Ecken: %1.",
- "No supplier's offer kept with the board is for the part, or none has it in stock": "Kein mit der Leiterplatte gespeichertes Lieferantenangebot gilt für das Bauteil, oder keiner hat es auf Lager"
+ "No supplier's offer kept with the board is for the part, or none has it in stock": "Kein mit der Leiterplatte gespeichertes Lieferantenangebot gilt für das Bauteil, oder keiner hat es auf Lager",
+ "%1 tracks and vias are out of the group.": "%1 Leiterbahnen und Vias sind aus der Gruppe genommen.",
+ "Add to a Group...": "Zu einer Gruppe hinzufügen...",
+ "Select a track or a via first; a track goes with its whole route up to the pads.": "Zuerst eine Leiterbahn oder ein Via auswählen; eine Leiterbahn kommt mit ihrem ganzen Weg bis zu den Pads.",
+ "There is no group of footprints yet; select footprints and use Group (Ctrl+G).": "Es gibt noch keine Bauteilgruppe; Bauteile auswählen und Gruppieren (Strg+G) verwenden.",
+ "Add to a Group": "Zu einer Gruppe hinzufügen",
+ "The group of footprints:": "Die Bauteilgruppe:",
+ "%1 tracks and %2 vias belong to the group of %3 now.": "%1 Leiterbahnen und %2 Vias gehören jetzt zur Gruppe %3.",
+ "Vias and tracks are found by the name of their net, tracks also by a copper layer named in full (B.Cu); drawings by what they are (line, arc, circle, polygon) or by their layer (F.SilkS, Dwgs.User)": "Durchkontaktierungen und Leiterbahnen werden über den Namen ihres Netzes gefunden, Leiterbahnen auch über den vollen Namen einer Kupferlage (B.Cu); Zeichnungen über ihre Art (line, arc, circle, polygon) oder ihre Lage (F.SilkS, Dwgs.User)",
+ "tracks": "Leiterbahnen",
+ "%1 mm, %2 pieces": "%1 mm, %2 Stücke"
 }
