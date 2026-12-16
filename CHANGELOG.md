@@ -18,6 +18,17 @@ vyvedenie s mikroprekovmi, cena súčiastok s množstevnými zľavami, puzdrá p
   (`via_span`).
 - Oprava: zakázaná oblasť medi na jednej vrstve hlásila aj slepý prekov, ktorý cez tú vrstvu nejde.
 
+### Diferenciálne páry: obchádzanie, slepé prekovy, oddelená dĺžka, meander páru (R-04, R-05)
+
+- Ručne ťahaný pár: kúsok, ktorý narazí na prekážku, sa najprv pokúsi odtlačiť, čo mu stojí v ceste,
+  a inak ju obíde oboma spojmi naraz (pri zapnutom obchádzaní).
+- Prekovy páru: zmena vrstvy počas ťahania páru (+, −, Page Up, Page Down) dá dva prekovy; ak majú
+  pravidlá pre tie vrstvy slepé rozpätie, alebo pri Shift+V, sú slepé.
+- Nová kontrola `diff_pair_uncoupled` s pravidlom „Diferenciálny pár: dĺžka vedená oddelene“ (Nastavenie
+  dosky, MCP `rules_set`): ako dlho idú spoje páru každý sám, vrátane vývodov z plôšok.
+- Meander páru: oba spoje sa poskladajú spolu a ostanú vedľa seba (okno Dorovnať dĺžku – „Oba spoje páru
+  spolu“, MCP `track_tune_length` s `pair: true`); obe siete pribudnú rovnako.
+
 ### Panel s mostíkmi a myšacími zúbkami (V-04)
 
 - Súbor → Vytvoriť panel má voľbu Delenie: V-drážky ako doteraz, alebo mostíky s myšacími zúbkami.

@@ -1,6 +1,7 @@
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
+#include "ctrlboard/core/Length.h"
 #include "ctrlboard/io/BoardFile.h"
 
 #include <algorithm>
@@ -619,6 +620,15 @@ TEST_CASE("A meander with round corners through the MCP tools") {
     REQUIRE(tuned["length"].get<double>() == Catch::Approx(50).margin(0.001));
     REQUIRE(session.board.tracks.size() > 20);
     callExpectingToolError(server, "track_tune_length", {{"net", "CLK"}, {"x", 6}, {"y", 15}, {"target", 60}, {"corners", "wavy"}});
+    // Both tracks of a pair together.
+    using ctrlboard::core::fromMm;
+    const int p = session.board.addNet("USB_P"), n = session.board.addNet("USB_N");
+    session.board.tracks.push_back({p, 0, {fromMm(5), fromMm(25)}, {fromMm(45), fromMm(25)}, fromMm(0.2)});
+    session.board.tracks.push_back({n, 0, {fromMm(5), fromMm(25.35)}, {fromMm(45), fromMm(25.35)}, fromMm(0.2)});
+    const json pair = call(server, "track_tune_length", {{"net", "USB_N"}, {"x", 20}, {"y", 25.35}, {"target", 44}, {"corners", "45"}, {"pair", true}});
+    REQUIRE(pair["length"].get<double>() == Catch::Approx(44).margin(0.02));
+    REQUIRE(ctrlboard::core::netLength(session.board, p) == Catch::Approx(ctrlboard::core::netLength(session.board, n)).margin(0.02e6));
+    REQUIRE(callExpectingToolError(server, "track_tune_length", {{"net", "CLK"}, {"x", 6}, {"y", 15}, {"target", 60}, {"pair", true}}).find("pair") != std::string::npos);
 }
 
 TEST_CASE("A blind via is placed through the MCP tools") {

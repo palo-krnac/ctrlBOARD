@@ -280,6 +280,9 @@ struct Rules {
     Coord diffPairSkew = fromMm(0.5);
     // The gap the two tracks of a differential pair are to keep where they run side by side; 0 = not checked.
     Coord diffPairGap = 0;
+    // How long the tracks of a differential pair may run apart (not side by side), out of the pads
+    // included; 0 = not checked.
+    Coord diffPairUncoupled = 0;
     // A micro via: one between two neighbouring layers of a board of more than two, drilled by laser
     // and smaller than the maker's other vias. Both 0: the board has none, such a via is a via as any.
     Coord microViaDiameter = 0;

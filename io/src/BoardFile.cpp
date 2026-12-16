@@ -925,6 +925,7 @@ std::string writeBoard(const Board& board) {
                   {"courtyard_clearance", board.rules.courtyardClearance},
                   {"diff_pair_skew", board.rules.diffPairSkew}};
     if (board.rules.diffPairGap > 0) j["rules"]["diff_pair_gap"] = board.rules.diffPairGap;
+    if (board.rules.diffPairUncoupled > 0) j["rules"]["diff_pair_uncoupled"] = board.rules.diffPairUncoupled;
     if (board.rules.microViaDiameter > 0 && board.rules.microViaDrill > 0) {
         j["rules"]["micro_via_diameter"] = board.rules.microViaDiameter;
         j["rules"]["micro_via_drill"] = board.rules.microViaDrill;
@@ -1182,6 +1183,7 @@ Board readBoard(const std::string& text) {
             rules.courtyardClearance = r.value("courtyard_clearance", rules.courtyardClearance);
             rules.diffPairSkew = r.value("diff_pair_skew", rules.diffPairSkew);
             rules.diffPairGap = r.value("diff_pair_gap", json(0)).is_number_integer() ? std::max<Coord>(0, r.value("diff_pair_gap", Coord{0})) : 0;
+            rules.diffPairUncoupled = r.value("diff_pair_uncoupled", json(0)).is_number_integer() ? std::max<Coord>(0, r.value("diff_pair_uncoupled", Coord{0})) : 0;
             rules.viasCovered = r.value("vias_covered", true);
             if (r.value("micro_via_diameter", json(0)).is_number_integer() && r.value("micro_via_drill", json(0)).is_number_integer()) {
                 const Coord diameter = r.value("micro_via_diameter", Coord{0}), drill = r.value("micro_via_drill", Coord{0});

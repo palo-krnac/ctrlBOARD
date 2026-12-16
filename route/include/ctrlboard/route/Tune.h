@@ -26,6 +26,15 @@ struct TuneResult {
 TuneResult tuneLength(core::Board& board, int track, core::Coord target, core::Coord amplitude = core::fromMm(1.5), core::Coord spacing = 0,
                       Corners corners = Corners::Square);
 
+// The same for both tracks of a differential pair at once: `track` (of either net) and the track of the
+// other net that runs beside it are folded together, the line between them into bumps and each track
+// at its distance from it, so the two stay side by side all the way. Both nets grow alike (each bump
+// turns as often to the left as to the right); `target` is the length the pair should have, the mean
+// of its two nets. The bumps are `spacing` wide (0: room for both tracks and the gap, and the
+// clearance between neighbouring bumps) and take the stretch where the two run beside each other.
+TuneResult tunePairLength(core::Board& board, int track, core::Coord target, core::Coord amplitude = core::fromMm(1.5), core::Coord spacing = 0,
+                          Corners corners = Corners::Cut);
+
 // A group of nets brought to one length: every net shorter than the longest of them (or than `target`,
 // when that is given and longer) is folded as above, on its longest straight track that has room -
 // a bus of data lines, the lanes of a memory. Nets within `tolerance` of the length are left alone.

@@ -758,7 +758,7 @@ struct Server::Impl {
                       {"min_via_diameter", toMm(r.minViaDiameter)}, {"min_annular_ring", toMm(r.minAnnularRing)},
                       {"min_hole", toMm(r.minHole)}, {"hole_to_hole", toMm(r.holeToHole)},
                       {"silk_clearance", toMm(r.silkClearance)}, {"courtyard_clearance", toMm(r.courtyardClearance)},
-                      {"diff_pair_skew", toMm(r.diffPairSkew)}, {"diff_pair_gap", toMm(r.diffPairGap)},
+                      {"diff_pair_skew", toMm(r.diffPairSkew)}, {"diff_pair_gap", toMm(r.diffPairGap)}, {"diff_pair_uncoupled", toMm(r.diffPairUncoupled)},
                       {"micro_via_diameter", toMm(r.microViaDiameter)}, {"micro_via_drill", toMm(r.microViaDrill)}, {"vias_covered", r.viasCovered},
                       {"mask_expansion", toMm(r.maskExpansion)}, {"paste_shrink", toMm(r.pasteShrink)}, {"mask_bridge", toMm(r.maskBridge)},
                       {"stencil_thickness", toMm(r.stencilThickness)}, {"paste_area_ratio", r.pasteAreaRatio}, {"paste_aspect_ratio", r.pasteAspectRatio},
@@ -1031,6 +1031,7 @@ struct Server::Impl {
              {"courtyard_clearance", num("Room between the courtyards of two parts; 0 = they may touch")},
              {"diff_pair_skew", num("By how much the two nets of a differential pair may differ in length; 0 = not checked")},
              {"diff_pair_gap", num("The gap the two tracks of a differential pair keep where they run side by side; 0 = not checked")},
+             {"diff_pair_uncoupled", num("How long the tracks of a differential pair may run apart, not side by side (pieces out of the pads included); 0 = not checked")},
              {"micro_via_diameter", num("Diameter of a micro via: a via between two neighbouring layers gets it and is judged by it. With micro_via_drill; both 0 = the board has no micro vias")},
              {"micro_via_drill", num("Drill of a micro via")},
              {"vias_covered", boolean("Vias are covered by the solder mask (default). False opens the mask over every via.")},
@@ -1077,6 +1078,7 @@ struct Server::Impl {
                 set("courtyard_clearance", r.courtyardClearance, true);
                 set("diff_pair_skew", r.diffPairSkew, true);
                 set("diff_pair_gap", r.diffPairGap, true);
+                set("diff_pair_uncoupled", r.diffPairUncoupled, true);
                 set("micro_via_diameter", r.microViaDiameter, true);
                 set("micro_via_drill", r.microViaDrill, true);
                 if ((r.microViaDiameter > 0) != (r.microViaDrill > 0) || (r.microViaDrill > 0 && r.microViaDrill >= r.microViaDiameter)) {
@@ -2176,7 +2178,9 @@ struct Server::Impl {
              {"target", num("Length the net should have, in mm")},
              {"amplitude", num("Greatest height of a bump in mm. Default 1.5.")},
              {"spacing", num("Width of a bump and the room between two, in mm. Default: three track widths.")},
-             {"corners", {{"type", "string"}, {"enum", {"square", "45", "round"}}, {"description", "Corners of the bumps: square, cut at 45 degrees, or round (quarter circles laid as short straight pieces). Default square."}}}},
+             {"corners", {{"type", "string"}, {"enum", {"square", "45", "round"}}, {"description", "Corners of the bumps: square, cut at 45 degrees, or round (quarter circles laid as short straight pieces). Default square."}}},
+             {"pair", boolean("Fold the track together with the track of the other net of its differential pair beside it, so the two stay "
+                              "side by side; 'target' is then the length of the pair, the mean of its two nets. Default false.")}},
             {"net", "x", "y", "target"}, true, [this](const json& args) {
                 const int net = netOf(text(args, "net"));
                 const Vec2 at = {number(args, "x") * 1e6, number(args, "y") * 1e6};
@@ -2190,9 +2194,11 @@ struct Server::Impl {
                 if (best < 0 || nearest > static_cast<double>(board.tracks[static_cast<std::size_t>(best)].width) + 200'000) {
                     throw ToolError("There is no track of the net " + text(args, "net") + " at that point");
                 }
-                const route::TuneResult result = route::tuneLength(board, best, length(args, "target"),
-                                                                   args.contains("amplitude") ? length(args, "amplitude") : fromMm(1.5),
-                                                                   args.contains("spacing") ? length(args, "spacing") : 0, cornersOf(text(args, "corners", "square")));
+                const Coord amplitude = args.contains("amplitude") ? length(args, "amplitude") : fromMm(1.5);
+                const Coord spacing = args.contains("spacing") ? length(args, "spacing") : 0;
+                const route::TuneResult result = args.value("pair", false)
+                                                     ? route::tunePairLength(board, best, length(args, "target"), amplitude, spacing, cornersOf(text(args, "corners", "square")))
+                                                     : route::tuneLength(board, best, length(args, "target"), amplitude, spacing, cornersOf(text(args, "corners", "square")));
                 if (!result.done) {
                     throw ToolError("The track was not changed: " + result.reason);
                 }

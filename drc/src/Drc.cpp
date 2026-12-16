@@ -310,6 +310,7 @@ const std::vector<CheckType>& checkTypes() {
         {"diff_pair_skew", "The two nets of a differential pair differ too much in length", Severity::Warning},
         {"length_group", "A net of a length group is not as long as the group asks", Severity::Warning},
         {"diff_pair_gap", "The two tracks of a differential pair do not keep their gap", Severity::Warning},
+        {"diff_pair_uncoupled", "The two tracks of a differential pair run apart for too long", Severity::Warning},
         {"impedance", "Tracks of a net do not have the impedance its class asks for", Severity::Warning},
         {"mask_bridge", "The strip of solder mask between two pads is thinner than the maker can leave", Severity::Warning},
         {"missing_mpn", "A part that is placed has no manufacturer part number (field mpn)", Severity::Ignore},
@@ -618,6 +619,19 @@ Report check(const core::Board& board) {
             add("diff_pair_gap", "the pair " + pair.name + ": along " + mm(coupling.off) + " of the " + mm(coupling.coupled) + " the two run side by side, the gap is not " +
                 mm(static_cast<double>(rules.diffPairGap)) + "; the furthest off is " + mm(coupling.worst),
                 coupling.at, -1, coupling.worst / 1e6, static_cast<double>(rules.diffPairGap) / 1e6);
+        }
+    }
+
+    // Differential pairs: not side by side for longer than the rules allow.
+    if (rules.diffPairUncoupled > 0) {
+        for (const core::DiffPair& pair : core::findDiffPairs(board)) {
+            if (core::netLength(board, pair.positive) <= 0 || core::netLength(board, pair.negative) <= 0) continue;
+            // Beside means within three gaps; without a gap in the rules within 0.6 mm.
+            const core::Coord reach = rules.diffPairGap > 0 ? 3 * rules.diffPairGap : core::fromMm(0.6);
+            const core::DiffPairUncoupled apart = core::diffPairUncoupled(board, pair, reach);
+            if (apart.length <= static_cast<double>(rules.diffPairUncoupled) + kTolerance) continue;
+            add("diff_pair_uncoupled", "the pair " + pair.name + ": the tracks run apart for " + mm(apart.length) + ", rule is " +
+                mm(static_cast<double>(rules.diffPairUncoupled)), apart.at, -1, apart.length / 1e6, static_cast<double>(rules.diffPairUncoupled) / 1e6);
         }
     }
 
