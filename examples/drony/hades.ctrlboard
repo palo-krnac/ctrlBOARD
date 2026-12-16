@@ -49350,7 +49350,9 @@
      60581266,
      26797000
     ]
-   ]
+   ],
+   "tracks": false,
+   "vias": false
   },
   {
    "layer": "F.Cu",
@@ -49403,7 +49405,9 @@
      31625266,
      15875000
     ]
-   ]
+   ],
+   "tracks": false,
+   "vias": false
   },
   {
    "layer": "In1.Cu",
@@ -49576,7 +49580,9 @@
      60581266,
      33909000
     ]
-   ]
+   ],
+   "tracks": false,
+   "vias": false
   },
   {
    "layer": "In1.Cu",
@@ -49733,7 +49739,9 @@
      32514266,
      22987000
     ]
-   ]
+   ],
+   "tracks": false,
+   "vias": false
   }
  ],
  "name": "Hades",

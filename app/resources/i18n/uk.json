@@ -760,7 +760,6 @@
  "Every layer": "Кожен шар",
  "as on the rest of the board": "як на решті плати",
  "Keepout Area": "Заборонена зона",
- "No tracks, vias and poured copper": "Без доріжок, перехідних отворів і заливки міддю",
  "No parts (on the side of an outer layer, or on both sides)": "Без компонентів (на боці зовнішнього шару або на обох боках)",
  "Corners": "Кути",
  "X (mm)": "X (мм)",
@@ -1426,5 +1425,8 @@
  "The two tracks of a differential pair run apart for too long": "Дві доріжки диференційної пари йдуть окремо задовго",
  "Both tracks of the pair together, side by side (length of the pair)": "Обидві доріжки пари разом, поруч (довжина пари)",
  "Differential pair: length run apart (0 = not checked)": "Диференційна пара: довжина окремо (0 = не перевіряється)",
- "The pair is %1 mm long now, with %2 bumps.": "Пара тепер має довжину %1 мм, з %2 хвилями."
+ "The pair is %1 mm long now, with %2 bumps.": "Пара тепер має довжину %1 мм, з %2 хвилями.",
+ "No copper: poured copper stays out": "Без міді: залита мідь лишається зовні",
+ "and no tracks": "і без доріжок",
+ "and no vias": "і без перехідних отворів"
 }

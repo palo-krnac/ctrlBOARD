@@ -725,7 +725,6 @@
  "Find...": "Hľadať...",
  "Keepout Area": "Zakázaná oblasť",
  "Every layer": "Všetky vrstvy",
- "No tracks, vias and poured copper": "Bez spojov, prekovov a rozliatej medi",
  "No parts (on the side of an outer layer, or on both sides)": "Bez súčiastok (na strane vonkajšej vrstvy, alebo na oboch stranách)",
  "Corners": "Rohy",
  "X (mm)": "X (mm)",
@@ -1495,5 +1494,8 @@
  "The two tracks of a differential pair run apart for too long": "Dva spoje diferenciálneho páru idú príliš dlho oddelene",
  "Both tracks of the pair together, side by side (length of the pair)": "Oba spoje páru spolu, vedľa seba (dĺžka páru)",
  "Differential pair: length run apart (0 = not checked)": "Diferenciálny pár: dĺžka vedená oddelene (0 = nekontroluje sa)",
- "The pair is %1 mm long now, with %2 bumps.": "Pár má teraz %1 mm, pribudlo %2 vĺn."
+ "The pair is %1 mm long now, with %2 bumps.": "Pár má teraz %1 mm, pribudlo %2 vĺn.",
+ "No copper: poured copper stays out": "Bez medi: rozliata meď ostane vonku",
+ "and no tracks": "a bez spojov",
+ "and no vias": "a bez prekovov"
 }

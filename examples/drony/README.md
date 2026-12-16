@@ -41,4 +41,5 @@ cache knižnica HADES nemá značku TMP100, preto ten snímač v schéme chýba.
 - HADES FCS: © 2019 Philip Salmony, BSD 3-Clause ([LICENSE-HADES-BSD-3-Clause.txt](LICENSE-HADES-BSD-3-Clause.txt)).
 
 Zmena oproti zdroju: návrhy sú len prevedené do formátu ctrlBOARD (13. 12. 2026) a doplnené o 3D modely z knižníc
-ctrlBOARD; obsah návrhu (schéma, plôšky, spoje) nie je zmenený.
+ctrlBOARD; obsah návrhu (schéma, plôšky, spoje) nie je zmenený. 16. 12. 2026 boli zakázané oblasti doplnené o to,
+čo podľa zdrojového súboru KiCadu naozaj zakazujú (tie v týchto návrhoch zakazujú len rozliatu meď).

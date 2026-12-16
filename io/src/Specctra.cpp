@@ -131,8 +131,9 @@ std::string specctraDsn(const Board& board) {
         out << "))\n";
     }
     for (const Keepout& keepout : board.keepouts) {
-        if (!keepout.copper || keepout.outline.size() < 3) continue;
-        out << "    (keepout \"\" (polygon " << (keepout.layer < 0 ? std::string("signal") : layer(keepout.layer)) << " 0";
+        if ((!keepout.keepsTracks() && !keepout.keepsVias()) || keepout.outline.size() < 3) continue;
+        // Specctra: a keepout keeps out both, a via_keepout vias only, a wire_keepout tracks only.
+        out << (keepout.keepsTracks() && keepout.keepsVias() ? "    (keepout \"\" (polygon " : keepout.keepsVias() ? "    (via_keepout \"\" (polygon " : "    (wire_keepout \"\" (polygon ") << (keepout.layer < 0 ? std::string("signal") : layer(keepout.layer)) << " 0";
         corners(out, keepout.outline);
         out << "))\n";
     }

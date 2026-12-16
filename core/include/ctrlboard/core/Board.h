@@ -217,6 +217,12 @@ struct Keepout {
     // parts on one outer layer holds for that side of the board, on every layer for both sides.
     bool copper = true;
     bool parts = false;
+    // With copper: poured copper is always kept out; tracks and vias each unless allowed here, as
+    // KiCad's keepouts that forbid only vias, or only poured copper, have it.
+    bool tracks = true;
+    bool vias = true;
+    bool keepsTracks() const { return copper && tracks; }
+    bool keepsVias() const { return copper && vias; }
     bool operator==(const Keepout&) const = default;
 };
 

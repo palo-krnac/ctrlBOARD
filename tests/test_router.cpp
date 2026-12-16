@@ -1720,6 +1720,31 @@ TEST_CASE("Finished tracks are straightened at 45 degree steps and never longer 
     }
 }
 
+TEST_CASE("Tracks go through an area that keeps out only vias or poured copper") {
+    const auto make = [](bool keepTracks) {
+        Board board;
+        board.setRectangularOutline(fromMm(40), fromMm(30));
+        board.footprints = {test::chip("R1", 5, 15), test::chip("R2", 35, 15)};
+        test::connect(board, "A", "R1", "2");
+        test::connect(board, "A", "R2", "1");
+        Keepout keepout;
+        keepout.outline = {{fromMm(15), fromMm(-1)}, {fromMm(25), fromMm(-1)}, {fromMm(25), fromMm(31)}, {fromMm(15), fromMm(31)}};   // across the whole board
+        keepout.tracks = keepTracks;
+        board.keepouts.push_back(keepout);
+        return board;
+    };
+    Board open = make(false), closed = make(true);
+    REQUIRE(route::autoroute(open).routed == 1);
+    REQUIRE(ctrlboard::drc::check(open).violations.empty());
+    // Straight across, no via in the area.
+    double length = 0;
+    for (const Track& track : open.tracks) length += std::hypot(static_cast<double>(track.a.x - track.b.x), static_cast<double>(track.a.y - track.b.y));
+    REQUIRE(length < fromMm(31));
+    for (const Via& via : open.vias) REQUIRE((via.position.x < fromMm(15) || via.position.x > fromMm(25)));
+    // Kept out: across the whole height there is no way on any layer.
+    REQUIRE(route::autoroute(closed).routed == 0);
+}
+
 TEST_CASE("Stairs and jogs of a track are straightened without coming closer to other copper") {
     Board board;
     board.setRectangularOutline(fromMm(40), fromMm(30));

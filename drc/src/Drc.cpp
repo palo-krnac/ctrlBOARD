@@ -953,7 +953,7 @@ Report check(const core::Board& board) {
         if (!keepout.copper) {
             continue;
         }
-        for (std::size_t t = 0; t < board.tracks.size(); ++t) {
+        for (std::size_t t = 0; keepout.tracks && t < board.tracks.size(); ++t) {
             const core::Track& track = board.tracks[t];
             if (keepout.layer >= 0 && keepout.layer != track.layer) {
                 continue;
@@ -964,7 +964,7 @@ Report check(const core::Board& board) {
                     {(track.a.x + track.b.x) / 2, (track.a.y + track.b.y) / 2}, track.layer, 0, 0);
             }
         }
-        for (std::size_t v = 0; v < board.vias.size(); ++v) {
+        for (std::size_t v = 0; keepout.vias && v < board.vias.size(); ++v) {
             const core::Via& via = board.vias[v];
             if (keepout.layer >= 0 && !core::viaOnLayer(board, via, keepout.layer)) continue;   // a blind or buried via under or over it
             if (touches(Shape::circle(core::toVec(via.position), static_cast<double>(via.diameter) / 2), via.position)) {
