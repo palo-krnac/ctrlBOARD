@@ -1376,7 +1376,6 @@
  "Regions on mask, paste and mechanical layers and cutouts of poured copper were left out.": "Obszary na warstwach maski, pasty i mechanicznych oraz wycięcia wylewek miedzi pominięto.",
  "Texts on mask, paste and mechanical layers were left out.": "Teksty na warstwach maski, pasty i mechanicznych pominięto.",
  "Special strings of Altium other than the name, comment and layer (.PCB_Revision and the like) stay as written.": "Specjalne ciągi Altium poza oznaczeniem, komentarzem i warstwą (.PCB_Revision i podobne) pozostały tak, jak zapisano.",
- "Dimensions of the board were left out.": "Wymiary płytki pominięto.",
  "any": "dowolne",
  "The blind and buried vias the maker drills, by copper layers counted from the front: 1-2, 2-3. The autorouter uses them besides through vias; the rule check reports a via between other layers. Empty: any.": "Przelotki ślepe i zagrzebane, które wierci producent, według warstw miedzi liczonych od góry: 1-2, 2-3. Autorouter używa ich obok przelotek przechodzących; kontrola reguł zgłosi przelotkę między innymi warstwami. Puste: dowolne.",
  "Blind and buried vias (layers)": "Przelotki ślepe i zagrzebane (warstwy)",
@@ -1388,5 +1387,6 @@
  "Next Copper Layer": "Następna warstwa miedzi",
  "Previous Copper Layer": "Poprzednia warstwa miedzi",
  "Front Copper": "Miedź na górze",
- "Back Copper": "Miedź na dole"
+ "Back Copper": "Miedź na dole",
+ "Dimensions other than linear ones (angles, radii, leaders, datums) were left out.": "Wymiary inne niż liniowe (kąty, promienie, odnośniki, punkty bazowe) pominięto."
 }

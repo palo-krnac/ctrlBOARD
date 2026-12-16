@@ -18,6 +18,13 @@ vyvedenie s mikroprekovmi, cena súčiastok s množstevnými zľavami, puzdrá p
   (`via_span`).
 - Oprava: zakázaná oblasť medi na jednej vrstve hlásila aj slepý prekov, ktorý cez tú vrstvu nejde.
 
+### Import z Altia: kóty (I-04)
+
+- Dĺžkové kóty z Altia: merajú v smere svojho uhla medzi dvoma bodmi, čiara kóty ide tam, kde v Altiu;
+  konce sa chytia plôšky, súčiastky alebo rohu obrysu, takže kóta ich sleduje. Mechanické vrstvy idú do
+  kresieb, Overlay do potlače. Uhlové, polomerové a odkazové kóty zatiaľ nie (s poznámkou). Na HiFive1
+  vyjdú rozmery dosky 68,58 × 53,34 mm, ako má Arduino.
+
 ### Klávesy pre vrstvy a prekovy (O-04)
 
 - Nástroje → Vrstvy a prekovy: Prekov pri ťahaní (V), Prekov len na ďalšiu vrstvu (Shift+V), Ďalšia a
