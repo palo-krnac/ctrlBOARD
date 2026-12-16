@@ -12,6 +12,8 @@
 #include "ctrlboard/core/BasicLibrary.h"
 #include "ctrlboard/io/Fabrication.h"
 #include "ctrlboard/io/Ipc2581.h"
+#include "ctrlboard/io/Odb.h"
+#include "ctrlboard/core/Zones.h"
 #include <cstdio>
 #include <sstream>
 #include "ctrlboard/io/KicadImport.h"
@@ -914,4 +916,246 @@ TEST_CASE("JLCPCB's corrections of the turn of parts fill the table and turn the
     CHECK(io::placementRotation(board, board.footprints[0]) == 0);     // 90 - 90
     CHECK(io::placementRotation(board, board.footprints[1]) == 90);    // the longer row SOP-18_ wins over SOP-
     CHECK(io::placementRotation(board, board.footprints[2]) == 90);    // a chip has no row
+}
+
+namespace {
+
+// The lines of a file of an ODB++ job.
+std::vector<std::string> odbLines(const std::string& text) {
+    std::vector<std::string> lines;
+    std::istringstream in(text);
+    for (std::string line; std::getline(in, line);) lines.push_back(line);
+    return lines;
+}
+std::vector<std::string> odbWords(const std::string& line) {
+    std::vector<std::string> words;
+    std::istringstream in(line.substr(0, line.find(';')));
+    for (std::string word; in >> word;) words.push_back(word);
+    return words;
+}
+
+// Checks an ODB++ job the way a reader takes it apart: every layer of the matrix has its file, every
+// features file counts its features and names the symbols and attributes it uses, surfaces run the right
+// way round, and every reference of eda/data and of the component files points at something there.
+void checkOdbJob(const std::map<std::string, std::string>& files, const std::string& job) {
+    INFO("ODB++ job " << job);
+    REQUIRE(files.count(job + "/matrix/matrix"));
+    REQUIRE(files.count(job + "/misc/info"));
+    REQUIRE(files.count(job + "/steps/pcb/stephdr"));
+    REQUIRE(files.count(job + "/steps/pcb/profile"));
+    REQUIRE(files.count(job + "/steps/pcb/eda/data"));
+    // The matrix: layers by name and type.
+    std::map<std::string, std::string> typeOf;
+    std::string name, type;
+    for (const std::string& line : odbLines(files.at(job + "/matrix/matrix"))) {
+        const std::string trimmed = line.substr(line.find_first_not_of(' ') == std::string::npos ? line.size() : line.find_first_not_of(' '));
+        if (trimmed.rfind("NAME=", 0) == 0) name = trimmed.substr(5);
+        if (trimmed.rfind("TYPE=", 0) == 0) type = trimmed.substr(5);
+        if (trimmed == "}" && !type.empty()) {
+            CHECK(typeOf.emplace(name, type).second);   // names are unique
+            for (const char c : name) CHECK(((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '-' || c == '_' || c == '+' || c == '.'));
+            type.clear();
+        }
+    }
+    REQUIRE(typeOf.size() >= 10);
+    // Each features file.
+    std::map<std::string, int> featureCount;
+    const auto checkFeatures = [&](const std::string& path) {
+        INFO(path);
+        int declared = -1, symbols = 0, attributes = 0, records = 0;
+        bool inSurface = false;
+        for (const std::string& line : odbLines(files.at(path))) {
+            const std::vector<std::string> w = odbWords(line);
+            if (w.empty() || line[0] == '#') continue;
+            if (w[0] == "F") declared = std::stoi(w[1]);
+            else if (w[0][0] == '$') {
+                CHECK(std::stoi(w[0].substr(1)) == symbols++);
+            } else if (w[0][0] == '@') {
+                CHECK(std::stoi(w[0].substr(1)) == attributes++);
+            } else if (w[0] == "L") {
+                ++records;
+                REQUIRE(w.size() == 8);
+                CHECK(std::stoi(w[5]) < symbols);
+            } else if (w[0] == "P") {
+                ++records;
+                REQUIRE(w.size() == 8);
+                CHECK(std::stoi(w[3]) < symbols);
+                CHECK(w[6] == "8");
+            } else if (w[0] == "S") {
+                ++records;
+                inSurface = true;
+            } else if (w[0] == "SE") {
+                CHECK(inSurface);
+                inSurface = false;
+            }
+            // The attributes of a feature name only attributes of the file.
+            const auto semicolon = line.find(';');
+            if (semicolon != std::string::npos && (w[0] == "L" || w[0] == "P" || w[0] == "S")) {
+                std::istringstream list(line.substr(semicolon + 1));
+                for (std::string item; std::getline(list, item, ',');) {
+                    if (item.empty() || item == ";") continue;
+                    CHECK(std::stoi(item.substr(0, item.find('='))) < attributes);
+                }
+            }
+        }
+        CHECK_FALSE(inSurface);
+        CHECK(declared == records);
+        return records;
+    };
+    for (const auto& [layerName, layerType] : typeOf) {
+        if (layerType == "COMPONENT") {
+            REQUIRE(files.count(job + "/steps/pcb/layers/" + layerName + "/components"));
+        } else {
+            REQUIRE(files.count(job + "/steps/pcb/layers/" + layerName + "/features"));
+            featureCount[layerName] = checkFeatures(job + "/steps/pcb/layers/" + layerName + "/features");
+        }
+    }
+    CHECK(checkFeatures(job + "/steps/pcb/profile") == 1);
+    // Surfaces: islands clockwise, holes counter-clockwise.
+    for (const auto& [path, text] : files) {
+        std::vector<std::pair<double, double>> ring;
+        bool island = true;
+        for (const std::string& line : odbLines(text)) {
+            const std::vector<std::string> w = odbWords(line);
+            if (w.empty()) continue;
+            if (w[0] == "OB") {
+                ring = {{std::stod(w[1]), std::stod(w[2])}};
+                island = w[3] == "I";
+            } else if (w[0] == "OS") {
+                ring.push_back({std::stod(w[1]), std::stod(w[2])});
+            } else if (w[0] == "OE") {
+                double twice = 0;
+                for (std::size_t i = 0; i + 1 < ring.size(); ++i) twice += ring[i].first * ring[i + 1].second - ring[i + 1].first * ring[i].second;
+                INFO(path);
+                CHECK((island ? twice < 0 : twice > 0));
+                CHECK(ring.front() == ring.back());   // closed
+            }
+        }
+    }
+    // eda/data: layers, nets and their subnets with the features they are; packages.
+    std::vector<std::string> edaLayers;
+    std::vector<std::vector<std::vector<std::string>>> subnets;   // net -> subnet -> its head
+    int packages = 0;
+    for (const std::string& line : odbLines(files.at(job + "/steps/pcb/eda/data"))) {
+        const std::vector<std::string> w = odbWords(line);
+        if (w.empty() || line[0] == '#') continue;
+        if (w[0] == "LYR") edaLayers.assign(w.begin() + 1, w.end());
+        else if (w[0] == "NET") subnets.emplace_back();
+        else if (w[0] == "SNT") {
+            REQUIRE_FALSE(subnets.empty());
+            subnets.back().push_back(std::vector<std::string>(w.begin() + 1, w.end()));
+        } else if (w[0] == "FID") {
+            REQUIRE(w.size() == 4);
+            const std::size_t layer = std::stoul(w[2]);
+            REQUIRE(layer < edaLayers.size());
+            const std::string& layerType = typeOf.at(edaLayers[layer]);
+            CHECK((w[1] == "C" ? (layerType == "SIGNAL" || layerType == "POWER_GROUND") : layerType == "DRILL"));
+            CHECK(std::stoi(w[3]) < featureCount.at(edaLayers[layer]));
+        } else if (w[0] == "PKG") ++packages;
+    }
+    REQUIRE(subnets.size() >= 1);
+    // The parts: each names a package, each pin the net and the subnet that is that very pin.
+    for (const char* side : {"comp_+_top", "comp_+_bot"}) {
+        int component = -1;
+        for (const std::string& line : odbLines(files.at(job + "/steps/pcb/layers/" + side + "/components"))) {
+            const std::vector<std::string> w = odbWords(line);
+            if (w.empty() || line[0] == '#') continue;
+            if (w[0] == "CMP") {
+                ++component;
+                REQUIRE(w.size() == 8);
+                CHECK(std::stoi(w[1]) < packages);
+                CHECK(w[5] == (std::string(side) == "comp_+_top" ? "N" : "M"));
+            } else if (w[0] == "TOP") {
+                REQUIRE(w.size() == 9);
+                const std::size_t net = std::stoul(w[6]), subnet = std::stoul(w[7]);
+                REQUIRE(net < subnets.size());
+                REQUIRE(subnet < subnets[net].size());
+                const std::vector<std::string>& head = subnets[net][subnet];
+                REQUIRE(head.size() == 4);
+                CHECK(head[0] == "TOP");
+                CHECK(head[1] == (std::string(side) == "comp_+_top" ? "T" : "B"));
+                CHECK(std::stoi(head[2]) == component);
+                CHECK(head[3] == w[1]);
+            }
+        }
+    }
+}
+
+}  // namespace
+
+TEST_CASE("The board as an ODB++ job: matrix, layers, profile, parts and nets that hold together") {
+    Board board = sample();
+    // A slot, a cutout, a pour, a blind via on four layers besides what the sample has.
+    board.copperLayers = 4;
+    Footprint slotted;
+    slotted.reference = "J2";
+    slotted.name = "SLOT";
+    slotted.position = {fromMm(20), fromMm(15)};
+    Pad slot;
+    slot.name = "1";
+    slot.type = PadType::ThroughHole;
+    slot.shape = PadShape::Oval;
+    slot.width = fromMm(1.6);
+    slot.height = fromMm(3.0);
+    slot.drill = fromMm(0.8);
+    slot.drillHeight = fromMm(2.2);
+    slotted.pads.push_back(slot);
+    board.footprints.push_back(slotted);
+    board.cutouts.push_back({{fromMm(26), fromMm(12)}, {fromMm(28), fromMm(12)}, {fromMm(28), fromMm(14)}, {fromMm(26), fromMm(14)}});
+    Via blind{board.findNet("A"), {fromMm(14), fromMm(4)}, fromMm(0.3), fromMm(0.15)};
+    setViaLayers(board, blind, 0, 1);
+    board.vias.push_back(blind);
+    Zone pour;
+    pour.net = board.findNet("A");
+    pour.layer = 2;
+    pour.outline = {{fromMm(1), fromMm(1)}, {fromMm(10), fromMm(1)}, {fromMm(10), fromMm(8)}, {fromMm(1), fromMm(8)}};
+    board.zones.push_back(pour);
+    fillZones(board);
+    const auto files = io::odbFiles(board, "Sample Board");
+    checkOdbJob(files, "sample_board");
+    const std::string matrix = files.at("sample_board/matrix/matrix");
+    // Four copper layers between the masks, the drill through the board and the one of the blind via.
+    CHECK(has(matrix, "NAME=top\n"));
+    CHECK(has(matrix, "NAME=in1\n"));
+    CHECK(has(matrix, "NAME=in2\n"));
+    CHECK(has(matrix, "NAME=bottom\n"));
+    CHECK(has(matrix, "NAME=drill\n   OLD_NAME=\n   POLARITY=POSITIVE\n   START_NAME=top\n   END_NAME=bottom\n"));
+    CHECK(has(matrix, "NAME=drill_top-in1\n"));
+    CHECK(matrix.find("NAME=smt") < matrix.find("NAME=top\n"));
+    CHECK(matrix.find("NAME=bottom\n") < matrix.find("NAME=smb"));
+    // The holes: plated, not plated, vias by the attribute .drill; the slot as a line.
+    const std::string drill = files.at("sample_board/steps/pcb/layers/drill/features");
+    CHECK(has(drill, "@0 .drill"));
+    CHECK(has(drill, " ;0=0\n"));
+    CHECK(has(drill, " ;0=1\n"));
+    CHECK(has(drill, " ;0=2\n"));
+    CHECK(has(drill, "\nL 20 14.3 20 15.7 "));
+    CHECK(has(files.at("sample_board/steps/pcb/layers/drill_top-in1/features"), "\nP 14 4 "));
+    // The profile with its cutout as a hole, the parts on their sides, the poured copper of net A.
+    CHECK(count(files.at("sample_board/steps/pcb/profile"), " H\n") == 1);
+    CHECK(count(files.at("sample_board/steps/pcb/layers/comp_+_bot/components"), "\nCMP ") == 1);
+    CHECK(has(files.at("sample_board/steps/pcb/layers/comp_+_bot/components"), " 270 M R2 "));   // 90 counter-clockwise: 270 clockwise
+    CHECK(has(files.at("sample_board/steps/pcb/eda/data"), "NET A ;;\nSNT VIA\nFID C 0 "));   // net A joins no pin here: its vias first, then its tracks
+    CHECK(count(files.at("sample_board/steps/pcb/layers/in2/features"), "\nL ") > 5);
+    // As one archive, the files under the job's folder.
+    const std::string zip = io::odbArchive(board, "Sample Board");
+    CHECK(zip.substr(0, 4) == std::string("PK\x03\x04", 4));
+    CHECK(has(zip, "sample_board/steps/pcb/eda/data"));
+}
+
+TEST_CASE("Every example board makes an ODB++ job that holds together") {
+    namespace fs = std::filesystem;
+    int checked = 0;
+    for (const auto& entry : fs::recursive_directory_iterator(fs::path(CTRLBOARD_TEST_DATA) / ".." / ".." / "examples")) {
+        if (entry.path().extension() != ".ctrlboard") continue;
+        const Board board = io::loadBoard(entry.path().string());
+        INFO(entry.path().string());
+        checkOdbJob(io::odbFiles(board, entry.path().stem().string()), [&] {
+            std::string n;
+            for (const char c : entry.path().stem().string()) n += (c >= 'A' && c <= 'Z') ? static_cast<char>(c - 'A' + 'a') : ((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '-' || c == '_' || c == '+' || c == '.') ? c : '_';
+            return n;
+        }());
+        ++checked;
+    }
+    CHECK(checked >= 12);
 }

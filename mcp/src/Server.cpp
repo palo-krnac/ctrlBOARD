@@ -38,6 +38,7 @@
 #include "ctrlboard/io/BoardFile.h"
 #include "ctrlboard/io/Fabrication.h"
 #include "ctrlboard/io/Ipc2581.h"
+#include "ctrlboard/io/Odb.h"
 #include "ctrlboard/io/KicadImport.h"
 #include "ctrlboard/route/Tune.h"
 #include "ctrlboard/core/Length.h"
@@ -3304,6 +3305,16 @@ struct Server::Impl {
                 return json{{"path", text(args, "path")}, {"bytes", xml.size()}};
             }});
 
+        add("export_odb", {"Write the board as an ODB++ job (version 8.1) packed in one ZIP file: the matrix of layers, the "
+                           "outline, the copper of every layer, mask, paste, silkscreen, holes and slots, the parts with their "
+                           "pins and the nets with what each joins. export_fabrication writes it too, beside the Gerber files.",
+            {{"path", str("ZIP file to write, for example board-odb.zip")}},
+            {"path"}, false, [this](const json& args) {
+                const std::string zip = io::odbArchive(board, board.name.empty() ? "board" : board.name);
+                io::writeTextFile(text(args, "path"), zip);
+                return json{{"path", text(args, "path")}, {"bytes", zip.size()}};
+            }});
+
         add("export_fabrication", {"Write everything needed to have the board made and assembled into a "
                                    "folder: Gerber files for copper, solder mask, paste and outline, Excellon "
                                    "drill files, the bill of materials and the placement files (CSV and "
@@ -3328,6 +3339,7 @@ struct Server::Impl {
                 files[name + "-bottom.pos"] = io::placementPos(board, Side::Back);
                 files[name + ".ipc"] = io::ipcD356(board);  // the netlist for the electrical test
                 files[name + "-ipc2581.xml"] = io::ipc2581(board, name);  // all of it in one file, for houses that read IPC-2581
+                files[name + "-odb.zip"] = io::odbArchive(board, name);    // and as an ODB++ job, for houses that read that
                 // Each assembly variant gets a bill of materials and placement files of its own.
                 for (const Board::Variant& variant : board.variants) {
                     const Board built = board.withVariant(variant.name);
