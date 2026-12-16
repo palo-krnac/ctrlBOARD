@@ -1608,7 +1608,63 @@ std::string placementPos(const Board& board, Side side) {
     return out.str();
 }
 
+namespace {
+
+// PCBWay's own KiCad plugin (github.com/pcbway/PCBWay-Plug-in-for-Kicad) writes its bill of materials as
+// Designator, Quantity, Value, Footprint, Package, MPN, DNP, Mount_Type - equal parts in one row, the
+// designators parted by ", ", a part not placed in a row of its own - and its placement as pos_x, pos_y,
+// rotation, side, designator, mpn, pack, footprint, value, mount_type in millimetres, Y up.
+bool throughHole(const Footprint& footprint) {
+    return std::none_of(footprint.pads.begin(), footprint.pads.end(), [](const Pad& pad) { return pad.type == PadType::Smd; });
+}
+
+std::string pcbwayBom(const Board& board) {
+    std::map<std::tuple<std::string, std::string, std::string, std::string, std::string>, std::vector<std::string>> groups;
+    for (const Footprint& footprint : board.footprints) {
+        if (isFiducial(footprint) || footprint.pads.empty() || isBareHole(footprint)) continue;
+        // A part not placed: a row of its own, keyed by its reference.
+        groups[{footprint.doNotPlace ? footprint.reference : std::string(), footprint.value, footprint.name, field(footprint, "package"), field(footprint, "mpn")}].push_back(footprint.reference);
+    }
+    std::vector<std::pair<std::tuple<std::string, std::string, std::string, std::string, std::string>, std::vector<std::string>>> rows(groups.begin(), groups.end());
+    for (auto& row : rows) {
+        std::sort(row.second.begin(), row.second.end(), [](const std::string& a, const std::string& b) { return splitReference(a) < splitReference(b); });
+    }
+    std::sort(rows.begin(), rows.end(), [](const auto& a, const auto& b) { return splitReference(a.second.front()) < splitReference(b.second.front()); });
+    std::ostringstream out;
+    out << "Designator,Quantity,Value,Footprint,Package,MPN,DNP,Mount_Type\n";
+    for (const auto& [key, references] : rows) {
+        std::string list;
+        for (const std::string& reference : references) list += (list.empty() ? "" : ", ") + reference;
+        const Footprint* first = nullptr;
+        for (const Footprint& footprint : board.footprints) {
+            if (footprint.reference == references.front()) first = &footprint;
+        }
+        out << csv(list) << ',' << references.size() << ',' << csv(std::get<1>(key)) << ',' << csv(std::get<2>(key)) << ',' << csv(std::get<3>(key)) << ','
+            << csv(std::get<4>(key)) << ',' << (std::get<0>(key).empty() ? "" : "Yes") << ',' << (first && throughHole(*first) ? "tht" : "smt") << '\n';
+    }
+    return out.str();
+}
+
+std::string pcbwayPlacement(const Board& board) {
+    std::vector<const Footprint*> parts;
+    for (const Footprint& footprint : board.footprints) {
+        if (!footprint.doNotPlace && !isFiducial(footprint) && !footprint.pads.empty() && !isBareHole(footprint)) parts.push_back(&footprint);
+    }
+    std::sort(parts.begin(), parts.end(), [](const Footprint* a, const Footprint* b) { return splitReference(a->reference) < splitReference(b->reference); });
+    std::ostringstream out;
+    out << "pos_x,pos_y,rotation,side,designator,mpn,pack,footprint,value,mount_type\n";
+    for (const Footprint* part : parts) {
+        out << number(toMm(part->position.x)) << ',' << number(toMm(part->position.y)) << ',' << number(part->rotation) << ','
+            << (part->side == Side::Front ? "top" : "bottom") << ',' << csv(part->reference) << ',' << csv(field(*part, "mpn")) << ',' << csv(field(*part, "package")) << ','
+            << csv(part->name) << ',' << csv(part->value) << ',' << (throughHole(*part) ? "tht" : "smt") << '\n';
+    }
+    return out.str();
+}
+
+}  // namespace
+
 std::string bomCsv(const Board& board, const std::string& maker) {
+    if (maker == "pcbway") return pcbwayBom(board);
     if (maker != "jlcpcb") return bomCsv(board);
     const auto lcsc = [](const Footprint& footprint) {
         std::string number = field(footprint, "lcsc");
@@ -1641,6 +1697,7 @@ std::string bomCsv(const Board& board, const std::string& maker) {
 }
 
 std::string placementCsv(const Board& board, const std::string& maker) {
+    if (maker == "pcbway") return pcbwayPlacement(board);
     if (maker != "jlcpcb") return placementCsv(board);
     std::ostringstream out;
     out << "Designator,Mid X,Mid Y,Layer,Rotation\n";
@@ -1749,7 +1806,9 @@ std::string xlsxFromCsv(const std::string& text, const std::string& sheet) {
 std::map<std::string, std::string> assemblyExtras(const Board& board, const std::string& name) {
     return {{name + "-bom.xlsx", xlsxFromCsv(bomCsv(board), "BOM")},
             {name + "-bom-jlcpcb.csv", bomCsv(board, "jlcpcb")},
-            {name + "-cpl-jlcpcb.csv", placementCsv(board, "jlcpcb")}};
+            {name + "-cpl-jlcpcb.csv", placementCsv(board, "jlcpcb")},
+            {name + "-bom-pcbway.csv", bomCsv(board, "pcbway")},
+            {name + "-pos-pcbway.csv", placementCsv(board, "pcbway")}};
 }
 
 std::map<std::string, double> jlcpcbPlacementRotations() {

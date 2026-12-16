@@ -302,11 +302,11 @@ TEST_CASE("Moving a part, hand-drawn copper and the outputs for manufacturing") 
     for (const json& file : written["files"]) {
         ofVariant += file.get<std::string>().find("-basic-") != std::string::npos;
     }
-    REQUIRE(ofVariant == 7);  // the bill as CSV and as a workbook, placement, two .pos files, the two files for JLCPCB
-    REQUIRE(written["files"].size() == 19 + 7);   // with the IPC-2581 file and the ODB++ job
+    REQUIRE(ofVariant == 9);  // the bill as CSV and as a workbook, placement, two .pos files, two files each for JLCPCB and PCBWay
+    REQUIRE(written["files"].size() == 21 + 9);   // with the IPC-2581 file and the ODB++ job
     // Packed into one file for the factory as well, when asked.
     const json packed = call(server, "export_fabrication", {{"folder", folder.file("zip-fab")}, {"zip", true}});
-    REQUIRE(packed["files"].size() == 19 + 7 + 1);
+    REQUIRE(packed["files"].size() == 21 + 9 + 1);
 
     call(server, "export_placement", {{"path", folder.file("placement.csv")}});
     std::ifstream file(folder.file("placement.csv"));
@@ -356,7 +356,7 @@ TEST_CASE("From a KiCad netlist to manufacturing files in one session") {
     const json fabrication = call(server, "export_fabrication", {{"folder", folder.file("fab")}});
     REQUIRE(fabrication["drc_clean"] == true);
     REQUIRE(call(server, "export_ipc2581")["xml"].get<std::string>().find("<IPC-2581 revision=\"C\"") != std::string::npos);
-    REQUIRE(fabrication["files"].size() == 19);  // with the netlist for the electrical test, the IPC-2581 file and the ODB++ job
+    REQUIRE(fabrication["files"].size() == 21);  // with the netlist for the electrical test, the IPC-2581 file and the ODB++ job
     const json odb = call(server, "export_odb", {{"path", folder.file("job.zip")}});
     REQUIRE(odb["bytes"].get<std::size_t>() > 1000);
     for (const char* name : {"net_demo-odb.zip", "net_demo-ipc2581.xml", "net_demo-F_Cu.gbr", "net_demo-PTH.drl", "net_demo-bom.csv", "net_demo-top.pos",
