@@ -18,6 +18,11 @@ vyvedenie s mikroprekovmi, cena súčiastok s množstevnými zľavami, puzdrá p
   (`via_span`).
 - Oprava: zakázaná oblasť medi na jednej vrstve hlásila aj slepý prekov, ktorý cez tú vrstvu nejde.
 
+### Kóty k plôškam a otvorom (T-04)
+
+- Kóta podľa mien ponúka aj plôšky (J1.3): ich stred, okraje medi a okraje otvoru. Daná hodnota posunie
+  súčiastku, ktorej plôška to je. MCP `dimension_add` s plôškou a okrajmi `hole_min`, `hole_max`.
+
 ### Okrúhle otvory v krabičke (T-05)
 
 - Otvor v stene alebo vo veku krabičky môže byť okrúhly (kruh alebo elipsa vo vnútri šírky a výšky):

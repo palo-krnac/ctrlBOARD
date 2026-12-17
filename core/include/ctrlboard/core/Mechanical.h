@@ -97,11 +97,14 @@ struct MechPart {
 
 // One end of a dimension.
 struct DimAnchor {
-    enum class Kind { Board, Footprint, Part };
+    enum class Kind { Board, Footprint, Part, Pad };
     Kind kind = Kind::Board;
-    std::string name;             // reference of the footprint or name of the part
+    // Reference of the footprint, name of the part, or reference and pad with a dot between ("J1.3").
+    std::string name;
     // "centre", "min", "max" along the axis of the dimension; for a hollow
-    // part also "inner_min" and "inner_max" (the inside of its walls).
+    // part also "inner_min" and "inner_max" (the inside of its walls); for a pad
+    // with a hole also "hole_min" and "hole_max" (the edges of the hole).
+    // A pad's min and max are the edges of its copper; up, its copper face.
     std::string edge = "centre";
 };
 

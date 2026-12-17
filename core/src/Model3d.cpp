@@ -1,4 +1,5 @@
 #include "ctrlboard/core/Model3d.h"
+#include "ctrlboard/core/Copper.h"
 
 #include <algorithm>
 #include <unordered_map>
@@ -114,13 +115,31 @@ MechPart& partOf(Board& board, const std::string& name) {
     return board.parts[index];
 }
 
+// The footprint and pad of "J1.3"; null when there is none.
+const Footprint* padOf(const Board& board, const std::string& name, const Pad*& found) {
+    const std::size_t dot = name.rfind('.');
+    if (dot == std::string::npos) return nullptr;
+    const int index = board.findFootprint(name.substr(0, dot));
+    if (index < 0) return nullptr;
+    const Footprint& footprint = board.footprints[static_cast<std::size_t>(index)];
+    for (const Pad& pad : footprint.pads) {
+        if (pad.name == name.substr(dot + 1)) {
+            found = &pad;
+            return &footprint;
+        }
+    }
+    return nullptr;
+}
+
 // Moves what the anchor stands for; false when it cannot move.
 bool moveAnchor(Board& board, const DimAnchor& anchor, char axis, double mm) {
-    if (anchor.kind == DimAnchor::Kind::Footprint) {
+    if (anchor.kind == DimAnchor::Kind::Footprint || anchor.kind == DimAnchor::Kind::Pad) {
         if (axis == 'z') {
             return false;
         }
-        Footprint& footprint = board.footprints[board.findFootprint(anchor.name)];
+        // A pad moves with its footprint.
+        const std::string reference = anchor.kind == DimAnchor::Kind::Pad ? anchor.name.substr(0, anchor.name.rfind('.')) : anchor.name;
+        Footprint& footprint = board.footprints[board.findFootprint(reference)];
         (axis == 'x' ? footprint.position.x : footprint.position.y) += fromMm(mm);
         return true;
     }
@@ -487,9 +506,13 @@ double anchorPosition(const Board& board, const DimAnchor& anchor, char axis) {
     }
     const std::string& edge = anchor.edge;
     const bool inner = edge == "inner_min" || edge == "inner_max";
-    const bool low = edge == "min" || edge == "inner_min";
-    if (edge != "centre" && edge != "min" && edge != "max" && !inner) {
-        throw std::runtime_error("The edge of a dimension is centre, min, max, inner_min or inner_max");
+    const bool hole = edge == "hole_min" || edge == "hole_max";
+    const bool low = edge == "min" || edge == "inner_min" || edge == "hole_min";
+    if (edge != "centre" && edge != "min" && edge != "max" && !inner && !hole) {
+        throw std::runtime_error("The edge of a dimension is centre, min, max, inner_min, inner_max, hole_min or hole_max");
+    }
+    if (hole && anchor.kind != DimAnchor::Kind::Pad) {
+        throw std::runtime_error("Only a pad has the edges of a hole");
     }
     Bounds3 bounds;
     Vec3 centre;
@@ -516,6 +539,27 @@ double anchorPosition(const Board& board, const DimAnchor& anchor, char axis) {
                 centre.z = box.centre.z;
             } else {
                 bounds = {centre, centre};
+            }
+            break;
+        }
+        case DimAnchor::Kind::Pad: {
+            const Pad* pad = nullptr;
+            const Footprint* footprint = padOf(board, anchor.name, pad);
+            if (!footprint) {
+                throw std::runtime_error("There is no pad '" + anchor.name + "' on the board (reference.pad, J1.3)");
+            }
+            const Vec2 at = toVec(padPosition(*footprint, *pad));
+            const bool through = pad->drill > 0;
+            const double z = footprint->side == Side::Front ? toMm(board.thickness) : 0.0;
+            centre = {at.x / 1e6, at.y / 1e6, through ? toMm(board.thickness) / 2 : z};
+            if (hole) {
+                if (pad->drill <= 0) throw std::runtime_error("The pad '" + anchor.name + "' has no hole");
+                const double r = toMm(pad->drill) / 2;
+                bounds = {{centre.x - r, centre.y - r, 0}, {centre.x + r, centre.y + r, toMm(board.thickness)}};
+            } else {
+                const Shape shape = padShape(*footprint, *pad);
+                const Vec2 lowCorner = shape.min(), highCorner = shape.max();
+                bounds = {{lowCorner.x / 1e6, lowCorner.y / 1e6, through ? 0.0 : z}, {highCorner.x / 1e6, highCorner.y / 1e6, through ? toMm(board.thickness) : z}};
             }
             break;
         }
@@ -597,8 +641,10 @@ Dimension dimensionBetween(const Board& board, DimAnchor first, Vec3 firstClick,
 
 void dropBrokenDimensions(Board& board) {
     const auto gone = [&](const DimAnchor& anchor) {
+        const Pad* pad = nullptr;
         return (anchor.kind == DimAnchor::Kind::Footprint && board.findFootprint(anchor.name) < 0) ||
-               (anchor.kind == DimAnchor::Kind::Part && board.findPart(anchor.name) < 0);
+               (anchor.kind == DimAnchor::Kind::Part && board.findPart(anchor.name) < 0) ||
+               (anchor.kind == DimAnchor::Kind::Pad && !padOf(board, anchor.name, pad));
     };
     std::erase_if(board.dimensions, [&](const Dimension& d) { return gone(d.from) || gone(d.to); });
 }

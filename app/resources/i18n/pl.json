@@ -1431,5 +1431,7 @@
  "Move X (mm)": "Przesunięcie X (mm)",
  "Move Y (mm)": "Przesunięcie Y (mm)",
  "Round Opening in the Enclosure for the Selected Part": "Okrągły otwór w obudowie dla zaznaczonego elementu",
- "Along: the middle of the opening from the middle of the wall. Up: its middle above the floor.\nOn the lid, along is X and up is Y from the middle of the lid.\nCircle: the opening is a circle (an ellipse) inside the width and the height.": "Wzdłuż: środek otworu od środka ścianki. W górę: jego środek nad dnem.\nNa pokrywie wzdłuż to X, a w górę to Y od środka pokrywy.\nOkrąg: otwór jest kołem (elipsa) w obrębie szerokości i wysokości."
+ "Along: the middle of the opening from the middle of the wall. Up: its middle above the floor.\nOn the lid, along is X and up is Y from the middle of the lid.\nCircle: the opening is a circle (an ellipse) inside the width and the height.": "Wzdłuż: środek otworu od środka ścianki. W górę: jego środek nad dnem.\nNa pokrywie wzdłuż to X, a w górę to Y od środka pokrywy.\nOkrąg: otwór jest kołem (elipsa) w obrębie szerokości i wysokości.",
+ "Low edge of the hole of a pad": "Dolna krawędź otworu pada",
+ "High edge of the hole of a pad": "Górna krawędź otworu pada"
 }

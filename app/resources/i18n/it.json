@@ -1431,5 +1431,7 @@
  "Move X (mm)": "Spostamento X (mm)",
  "Move Y (mm)": "Spostamento Y (mm)",
  "Round Opening in the Enclosure for the Selected Part": "Apertura tonda nel contenitore per il componente selezionato",
- "Along: the middle of the opening from the middle of the wall. Up: its middle above the floor.\nOn the lid, along is X and up is Y from the middle of the lid.\nCircle: the opening is a circle (an ellipse) inside the width and the height.": "Lungo: il centro dell'apertura dal centro della parete. In alto: il suo centro sopra il fondo.\nSul coperchio, lungo è X e in alto è Y dal centro del coperchio.\nCerchio: l'apertura è un cerchio (un'ellisse) dentro larghezza e altezza."
+ "Along: the middle of the opening from the middle of the wall. Up: its middle above the floor.\nOn the lid, along is X and up is Y from the middle of the lid.\nCircle: the opening is a circle (an ellipse) inside the width and the height.": "Lungo: il centro dell'apertura dal centro della parete. In alto: il suo centro sopra il fondo.\nSul coperchio, lungo è X e in alto è Y dal centro del coperchio.\nCerchio: l'apertura è un cerchio (un'ellisse) dentro larghezza e altezza.",
+ "Low edge of the hole of a pad": "Bordo basso del foro di un pad",
+ "High edge of the hole of a pad": "Bordo alto del foro di un pad"
 }

@@ -5236,6 +5236,12 @@ void MainWindow::addDimension() {
         for (const core::MechPart& part : board.parts) {
             box->addItem(QString::fromStdString(part.name), QStringLiteral("part"));
         }
+        // The pads last, each as reference.pad: a dimension to the copper or the hole of a pad.
+        for (const core::Footprint& footprint : board.footprints) {
+            for (const core::Pad& pad : footprint.pads) {
+                if (!pad.name.empty()) box->addItem(QString::fromStdString(footprint.reference + "." + pad.name), QStringLiteral("pad"));
+            }
+        }
     };
     const auto edges = [&](QComboBox* box) {
         box->addItem(tr("Centre"), QStringLiteral("centre"));
@@ -5243,12 +5249,18 @@ void MainWindow::addDimension() {
         box->addItem(tr("High side (right, top)"), QStringLiteral("max"));
         box->addItem(tr("Inside of the low wall"), QStringLiteral("inner_min"));
         box->addItem(tr("Inside of the high wall"), QStringLiteral("inner_max"));
+        box->addItem(tr("Low edge of the hole of a pad"), QStringLiteral("hole_min"));
+        box->addItem(tr("High edge of the hole of a pad"), QStringLiteral("hole_max"));
     };
     auto* from = new QComboBox(&dialog);
     auto* fromEdge = new QComboBox(&dialog);
     auto* to = new QComboBox(&dialog);
     auto* toEdge = new QComboBox(&dialog);
     things(from), things(to), edges(fromEdge), edges(toEdge);
+    from->setObjectName(QStringLiteral("from"));
+    to->setObjectName(QStringLiteral("to"));
+    fromEdge->setObjectName(QStringLiteral("fromEdge"));
+    toEdge->setObjectName(QStringLiteral("toEdge"));
     fromEdge->setCurrentIndex(1);
     // The selected thing is the one to be placed.
     const BoardView::Selection selection = m_view->selection();
@@ -5285,6 +5297,7 @@ void MainWindow::addDimension() {
         const QString kind = thing->currentData().toString();
         result.kind = kind == QStringLiteral("footprint") ? core::DimAnchor::Kind::Footprint
                       : kind == QStringLiteral("part")    ? core::DimAnchor::Kind::Part
+                      : kind == QStringLiteral("pad")     ? core::DimAnchor::Kind::Pad
                                                           : core::DimAnchor::Kind::Board;
         if (result.kind != core::DimAnchor::Kind::Board) {
             result.name = thing->currentText().toStdString();

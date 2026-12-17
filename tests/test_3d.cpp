@@ -168,6 +168,52 @@ TEST_CASE("A dimension measures, and setting it moves the part", "[3d]") {
     CHECK_THROWS(setDimension(board, {"D6", boardEdge("max"), part("U1", "max"), 'z'}, 5));
 }
 
+TEST_CASE("A dimension to the copper or the hole of a pad", "[3d]") {
+    Board board = smallBoard();
+    // A mounting hole: a pad 3 mm across with a 2 mm hole, its footprint at x 10.
+    Footprint mount;
+    mount.reference = "H1";
+    mount.position = {fromMm(10), fromMm(10)};
+    Pad ring;
+    ring.name = "1";
+    ring.shape = PadShape::Circle;
+    ring.width = ring.height = fromMm(3);
+    ring.drill = fromMm(2);
+    ring.type = PadType::ThroughHole;
+    ring.offset = {fromMm(1), 0};
+    mount.pads.push_back(ring);
+    board.footprints.push_back(mount);
+    const auto pad = [](const char* name, const char* edge) {
+        DimAnchor anchor;
+        anchor.kind = DimAnchor::Kind::Pad;
+        anchor.name = name;
+        anchor.edge = edge;
+        return anchor;
+    };
+    CHECK(measure(board, {"P1", boardEdge("min"), pad("H1.1", "centre"), 'x'}) == Approx(11));
+    CHECK(measure(board, {"P2", boardEdge("min"), pad("H1.1", "min"), 'x'}) == Approx(9.5));
+    CHECK(measure(board, {"P3", boardEdge("min"), pad("H1.1", "hole_min"), 'x'}) == Approx(10));
+    CHECK(measure(board, {"P4", pad("H1.1", "hole_min"), pad("H1.1", "hole_max"), 'y'}) == Approx(2));
+    // Set: the footprint of the pad moves.
+    setDimension(board, {"P5", boardEdge("min"), pad("H1.1", "hole_min"), 'x'}, 4);
+    CHECK(board.footprints.back().position.x == fromMm(4));
+    // No such pad, no hole, a hole edge of something else.
+    CHECK_THROWS(measure(board, {"P6", boardEdge("min"), pad("H1.9", "centre"), 'x'}));
+    CHECK_THROWS(measure(board, {"P7", boardEdge("min"), pad("H1", "centre"), 'x'}));
+    board.footprints.back().pads[0].drill = 0;
+    CHECK_THROWS(measure(board, {"P8", boardEdge("min"), pad("H1.1", "hole_min"), 'x'}));
+    CHECK_THROWS(measure(board, {"P9", boardEdge("min"), part("U1", "hole_min"), 'x'}));
+    // Kept in the file; gone with its footprint.
+    board.dimensions.push_back({"P1", boardEdge("min"), pad("H1.1", "centre"), 'x'});
+    const Board read = io::readBoard(io::writeBoard(board));
+    REQUIRE(read.dimensions.size() == 1);
+    CHECK(read.dimensions[0].to.kind == DimAnchor::Kind::Pad);
+    CHECK(read.dimensions[0].to.name == "H1.1");
+    board.footprints.pop_back();
+    dropBrokenDimensions(board);
+    CHECK(board.dimensions.empty());
+}
+
 TEST_CASE("An enclosure is made around the board and takes dimensions to its walls", "[3d]") {
     Board board = smallBoard();
     board.parts.push_back(makeEnclosure(board, "box", fromMm(0.5), fromMm(2), fromMm(20), fromMm(3)));

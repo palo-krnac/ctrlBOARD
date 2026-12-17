@@ -625,8 +625,10 @@ struct Server::Impl {
             anchor.kind = DimAnchor::Kind::Footprint;
         } else if (board.findPart(thing) >= 0) {
             anchor.kind = DimAnchor::Kind::Part;
+        } else if (thing.find('.') != std::string::npos && board.findFootprint(thing.substr(0, thing.rfind('.'))) >= 0) {
+            anchor.kind = DimAnchor::Kind::Pad;   // reference.pad, J1.3
         } else {
-            throw ToolError("'" + thing + "' is neither \"board\", a footprint on the board nor a mechanical part");
+            throw ToolError("'" + thing + "' is neither \"board\", a footprint on the board, a pad (J1.3) nor a mechanical part");
         }
         return anchor;
     }
@@ -4954,15 +4956,16 @@ struct Server::Impl {
         add("dimension_add", {"Add a dimension between two things along one axis. A thing is \"board\", the "
                               "reference of a footprint or the name of a mechanical part. The edge is centre "
                               "(of a footprint: its origin), min or max (the low or high side of the thing along "
-                              "the axis), or inner_min / inner_max (inside of the walls of an enclosure). The "
+                              "the axis), inner_min / inner_max (inside of the walls of an enclosure), or for a pad (J1.3) min / max of its "
+                              "copper and hole_min / hole_max of its hole. The "
                               "dimension shows position of 'to' minus position of 'from'. With 'value' the thing "
                               "at 'to' is moved at once so the dimension shows it. Example: U1 5 mm from the left "
                               "board edge: from board, from_edge min, to U1, to_edge min, axis x, value 5.",
             {{"name", str("Name of the dimension. Left out: D1, D2, ...")},
-             {"from", str("board, a footprint reference or a part name")},
-             {"from_edge", {{"type", "string"}, {"enum", {"centre", "min", "max", "inner_min", "inner_max"}}}},
-             {"to", str("board, a footprint reference or a part name")},
-             {"to_edge", {{"type", "string"}, {"enum", {"centre", "min", "max", "inner_min", "inner_max"}}}},
+             {"from", str("board, a footprint reference, a pad (reference.pad, J1.3) or a part name")},
+             {"from_edge", {{"type", "string"}, {"enum", {"centre", "min", "max", "inner_min", "inner_max", "hole_min", "hole_max"}}}},
+             {"to", str("board, a footprint reference, a pad (reference.pad, J1.3) or a part name")},
+             {"to_edge", {{"type", "string"}, {"enum", {"centre", "min", "max", "inner_min", "inner_max", "hole_min", "hole_max"}}}},
              {"axis", {{"type", "string"}, {"enum", {"x", "y", "z"}}}},
              {"value", num("Distance in mm to set at once")}},
             {"from", "to", "axis"}, true, [this](const json& args) {

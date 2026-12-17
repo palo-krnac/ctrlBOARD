@@ -1500,5 +1500,7 @@
  "Move X (mm)": "Posun X (mm)",
  "Move Y (mm)": "Posun Y (mm)",
  "Round Opening in the Enclosure for the Selected Part": "Okrúhly otvor v krabičke pre vybranú súčiastku",
- "Along: the middle of the opening from the middle of the wall. Up: its middle above the floor.\nOn the lid, along is X and up is Y from the middle of the lid.\nCircle: the opening is a circle (an ellipse) inside the width and the height.": "Pozdĺž: stred otvoru od stredu steny. Hore: jeho stred nad dnom.\nNa veku je pozdĺž X a hore Y od stredu veka.\nKruh: otvor je kruh (elipsa) vo vnútri šírky a výšky."
+ "Along: the middle of the opening from the middle of the wall. Up: its middle above the floor.\nOn the lid, along is X and up is Y from the middle of the lid.\nCircle: the opening is a circle (an ellipse) inside the width and the height.": "Pozdĺž: stred otvoru od stredu steny. Hore: jeho stred nad dnom.\nNa veku je pozdĺž X a hore Y od stredu veka.\nKruh: otvor je kruh (elipsa) vo vnútri šírky a výšky.",
+ "Low edge of the hole of a pad": "Nižší okraj otvoru plôšky",
+ "High edge of the hole of a pad": "Vyšší okraj otvoru plôšky"
 }

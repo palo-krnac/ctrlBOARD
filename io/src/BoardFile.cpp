@@ -809,6 +809,7 @@ json anchorJson(const DimAnchor& anchor) {
         case DimAnchor::Kind::Board: j["board"] = true; break;
         case DimAnchor::Kind::Footprint: j["footprint"] = anchor.name; break;
         case DimAnchor::Kind::Part: j["part"] = anchor.name; break;
+        case DimAnchor::Kind::Pad: j["pad"] = anchor.name; break;
     }
     return j;
 }
@@ -822,6 +823,9 @@ DimAnchor anchorFrom(const json& j) {
     } else if (j.contains("part")) {
         anchor.kind = DimAnchor::Kind::Part;
         anchor.name = j["part"].get<std::string>();
+    } else if (j.contains("pad")) {
+        anchor.kind = DimAnchor::Kind::Pad;
+        anchor.name = j["pad"].get<std::string>();
     }
     return anchor;
 }
