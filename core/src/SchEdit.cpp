@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <cstdlib>
 #include <cmath>
 
 namespace ctrlboard::core {
@@ -481,11 +482,30 @@ std::vector<int> findTracks(const Board& board, const std::string& what, bool ma
     for (int layer = 0; layer < static_cast<int>(layerNamed.size()); ++layer) {
         layerNamed[static_cast<std::size_t>(layer)] = !occurrences(board.layerName(layer), what, layerOptions).empty();
     }
+    // A width: a number of millimetres, with "mm" or without ("0.25", "0,25 mm").
+    Coord width = -1;
+    {
+        std::string number;
+        std::size_t at = 0;
+        while (at < what.size() && std::isspace(static_cast<unsigned char>(what[at]))) ++at;
+        while (at < what.size() && (std::isdigit(static_cast<unsigned char>(what[at])) || what[at] == '.' || what[at] == ',')) {
+            number += what[at] == ',' ? '.' : what[at];
+            ++at;
+        }
+        while (at < what.size() && std::isspace(static_cast<unsigned char>(what[at]))) ++at;
+        std::string rest = what.substr(at);
+        while (!rest.empty() && std::isspace(static_cast<unsigned char>(rest.back()))) rest.pop_back();
+        if (!number.empty() && std::count(number.begin(), number.end(), '.') <= 1 && number != "." && (rest.empty() || rest == "mm" || rest == "MM")) {
+            const double value = std::strtod(number.c_str(), nullptr);
+            if (value > 0 && value < 100) width = static_cast<Coord>(std::llround(value * 1e6));
+        }
+    }
     for (std::size_t i = 0; i < board.tracks.size(); ++i) {
         const Track& track = board.tracks[i];
         if (track.teardrop) continue;
         const bool onLayer = track.layer >= 0 && track.layer < static_cast<int>(layerNamed.size()) && layerNamed[static_cast<std::size_t>(track.layer)];
-        if (onLayer || std::find(nets.begin(), nets.end(), track.net) != nets.end()) found.push_back(static_cast<int>(i));
+        const bool ofWidth = width > 0 && std::llabs(track.width - width) <= 500;   // to half a micrometre
+        if (onLayer || ofWidth || std::find(nets.begin(), nets.end(), track.net) != nets.end()) found.push_back(static_cast<int>(i));
     }
     return found;
 }
