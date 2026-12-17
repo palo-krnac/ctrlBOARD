@@ -60,7 +60,7 @@ TEST_CASE("The edge of poured copper follows what it goes around: a smooth outli
     test::connect(board, "SIG", "S1", "1");
     fillZones(board);
     // Around the round pad of the other net the copper runs along a circle: strokes that slant.
-    const Vec2 pad{fromMm(12.03), fromMm(12.07)};
+    const Vec2 pad{static_cast<double>(fromMm(12.03)), static_cast<double>(fromMm(12.07))};
     int around = 0;
     for (const auto& [from, to] : board.zones[0].fill) {
         const bool slanted = from.x != to.x && from.y != to.y;
