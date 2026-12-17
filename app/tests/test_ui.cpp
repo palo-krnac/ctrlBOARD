@@ -927,6 +927,23 @@ private slots:
         QTest::mouseRelease(canvas, Qt::LeftButton, Qt::NoModifier, n);
         QVERIFY(editor.footprint().pads[0].offset != before.offset);
         QCOMPARE(editor.footprint().pads[0].outline, after.outline);
+        // With Alt: a click on a corner takes it away, a click on a side puts one there.
+        {
+            const ctrlboard::core::Pad pad = editor.footprint().pads[0];
+            const std::vector<Point> now = ctrlboard::core::padCorners(editor.footprint(), pad, 0);
+            QTest::mouseClick(canvas, Qt::LeftButton, Qt::AltModifier, canvas->toScreen(now[5]).toPoint());
+            QCOMPARE(editor.footprint().pads[0].outline.size(), std::size_t{7});
+            QCOMPARE(editor.footprint().pads[0].outline[5], pad.outline[6]);
+            QCOMPARE(editor.footprint().pads[0].offset, pad.offset);  // nothing moved
+            const std::vector<Point> seven = ctrlboard::core::padCorners(editor.footprint(), editor.footprint().pads[0], 0);
+            const Point half{(seven[0].x + seven[1].x) / 2, (seven[0].y + seven[1].y) / 2};
+            QTest::mouseClick(canvas, Qt::LeftButton, Qt::AltModifier, canvas->toScreen(half).toPoint());
+            QCOMPARE(editor.footprint().pads[0].outline.size(), std::size_t{8});
+            const Point added = ctrlboard::core::padCorners(editor.footprint(), editor.footprint().pads[0], 0)[1];
+            QVERIFY(std::abs(toMm(added.x) - toMm(half.x)) < 0.06);
+            QVERIFY(std::abs(toMm(added.y) - toMm(half.y)) < 0.06);
+            QCOMPARE(editor.footprint().pads[0].offset, pad.offset);
+        }
     }
 
     void aLengthFieldShowsTheChosenUnitsAndKeepsMillimetres() {
@@ -2284,6 +2301,15 @@ private slots:
                 addShape->click();
                 QCOMPARE(editor.footprint().graphics.size(), had + 3);
                 QCOMPARE(editor.footprint().graphics.back().kind, FootprintGraphic::Kind::Polygon);
+                // Its corners are written in the table, and written there they change it.
+                {
+                    auto* table = editor.graphicsTable();
+                    const int row = table->rowCount() - 1;
+                    QCOMPARE(table->item(row, 8)->text().count(QLatin1Char(';')), 2);
+                    table->item(row, 8)->setText("-1 -1; 1 -1; 1 1; -1 1");
+                    QCOMPARE(editor.footprint().graphics.back().points,
+                             (std::vector<Point>{{-fromMm(1), -fromMm(1)}, {fromMm(1), -fromMm(1)}, {fromMm(1), fromMm(1)}, {-fromMm(1), fromMm(1)}}));
+                }
                 // An arc: "+ Arc" adds half a circle for the table; with the mouse its start, its end and a point it passes.
                 {
                     auto* addArc = editor.findChild<QPushButton*>("addFootprintArc");
@@ -2443,15 +2469,23 @@ private slots:
                 QTest::mouseClick(canvas, Qt::LeftButton, Qt::AltModifier, canvas->toScreen(c0).toPoint());
                 QCOMPARE(editor.symbol().graphics.back().points.size(), std::size_t{3});  // three stay
             }
-            // Its row says what it is; marking it filled in the table leaves its corners alone.
+            // Its row writes its corners; marking it filled in the table leaves them alone.
             auto* drawings = editor.graphicsTable();
             const int row = drawings->rowCount() - 1;
-            QVERIFY(drawings->item(row, 5)->text().contains("3"));
+            QCOMPARE(drawings->item(row, 5)->text().count(QLatin1Char(';')), 2);
             drawings->item(row, 6)->setText(drawings->item(0, 6)->text() == "No" ? "Yes" : drawings->item(row, 6)->text());
             QVERIFY(editor.save());
             const SymbolGraphic& kept = session.symbols.at("MY_CHIP").graphics.back();
             QCOMPARE(kept.kind, SymbolGraphic::Kind::Polygon);
             QCOMPARE(kept.points, (std::vector<Point>{c0, c1, up}));
+            // Corners written in the table: four now; words that are no corners leave them as they were.
+            drawings->item(row, 5)->setText("0 0; 2.54 0; 2.54 2.54; 0 2.54");
+            QCOMPARE(editor.symbol().graphics.back().points,
+                     (std::vector<Point>{{0, 0}, {fromMm(2.54), 0}, {fromMm(2.54), fromMm(2.54)}, {0, fromMm(2.54)}}));
+            drawings->item(row, 5)->setText("a corner");
+            QCOMPARE(editor.symbol().graphics.back().points.size(), std::size_t{4});
+            QVERIFY(editor.save());
+            QCOMPARE(session.symbols.at("MY_CHIP").graphics.back().points.size(), std::size_t{4});
             // Without the mouse the button adds a triangle.
             addPolygon->click();
             QCOMPARE(editor.symbol().graphics.back().kind, SymbolGraphic::Kind::Polygon);
