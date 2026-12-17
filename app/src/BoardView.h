@@ -209,7 +209,25 @@ private:
     // The picture of what changes seldom, drawn by paintEvent and kept while baseDrawingKey stays the same.
     QImage m_base;
     std::size_t m_baseKey = 0;
-    std::size_t baseDrawingKey(const std::vector<ctrlboard::core::CopperItem>& copper) const;
+    std::size_t baseDrawingKey(const ctrlboard::core::Board& board, const std::vector<ctrlboard::core::CopperItem>& copper) const;
+    const CopperPicture& copperPicture(const ctrlboard::core::Board& board, const std::vector<ctrlboard::core::CopperItem>& copper,
+                                       CopperPicture& cache, bool withAirwires) const;
+    // While parts are dragged: the board without them (the picture under the drag is drawn from it), the
+    // missing connections that do not touch them, and the pads of each net that stay, for the lines the
+    // dragged pads reach out with.
+    struct DragStill {
+        bool valid = false;
+        ctrlboard::core::Board board;
+        std::vector<ctrlboard::core::CopperItem> copper;
+        CopperPicture picture;
+        std::vector<ctrlboard::core::Airwire> airwires;
+        std::map<int, std::vector<ctrlboard::core::Point>> padsOfNet;
+    };
+    DragStill m_still;
+    void makeStill();
+    void drawMoving(QPainter& painter, const std::vector<ctrlboard::core::CopperItem>& copper,
+                    const std::vector<ctrlboard::core::PlacedGraphic>& drawings, const std::vector<int>& order) const;
+    void drawPlacedGraphic(QPainter& painter, const ctrlboard::core::PlacedGraphic& placed) const;
     const CopperPicture& copperPicture(const std::vector<ctrlboard::core::CopperItem>& copper) const;
 
     // Something a track can start or end on.

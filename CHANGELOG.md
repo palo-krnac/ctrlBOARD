@@ -9,6 +9,9 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 - Doska, meď, mriežka, potlač a prekryté dvory sa kreslia do obrázka, ktorý sa drží, kým sa nezmenia.
   Pohyb myši, výber, ťahanie spoja a zvýraznenie siete sú na veľkej doske asi 6× rýchlejšie
   (STMBL 5.0: 11 ms namiesto 73 ms na snímku); obraz je pixel po pixeli rovnaký.
+- Ťahanie súčiastky na veľkej doske je asi 7× rýchlejšie (STMBL 5.0: 27 ms namiesto 204 ms na pohyb):
+  zvyšok dosky sa nakreslí raz a ťahané súčiastky nad ním. Ich chýbajúce spoje vedú počas ťahania
+  k najbližšej plôške siete; presné sa ukážu po pustení.
 
 ### Doplnky (O-08)
 
