@@ -4,6 +4,17 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ## Nevydané
 
+### Knižnica NXP MCX z katalógových listov (K-09)
+
+- `fab_NXP_MCX` má 78 značiek (predtým 20): pribudli MCX N537, N536, N527, N526, N247, typy T (N947T … N247T, N557T, N556T),
+  MCX N236/N235 a MCX A345/A346/A355/A356/A365/A366 vo WFBGA169, LQFP144, LQFP100 a LQFP64.
+- Tabuľky vývodov rady MCX N sa berú z katalógového listu NXP (Rev. 9), nie z ECAD značky: HLQFP100 má pre N54x/N53x/
+  N52x/N24x vlastné rozloženie (doteraz mali N547/N546 rozloženie N947) a vývod 83 je VDD (ECAD značka mala VSS).
+  Typy HLQFP100 sa volajú …VKLT ako v katalógovom liste (NXP nimi nahradilo …VNLT).
+- Mená vývodov nesú funkcie ALT a analógové funkcie z tabuľky NXP; vývody NC sú typu „nezapojený“.
+- Nové stopy: WFBGA169 7 × 7 mm (plná mriežka 13 × 13, 0,5 mm) s 3D modelom, LQFP144 a LQFP100 KiCadu s modelmi.
+- `tools/nxp/mcx_pinouts.py` číta tabuľky z PDF (a priloženej tabuľky .xlsx pri N23x) do `tools/nxp/mcx_pinouts.json`.
+
 ### Rohy mnohouholníka v tabuľke kresieb (K-01)
 
 - V editore knižnice sa rohy kresleného mnohouholníka puzdra aj značky píšu v tabuľke kresieb ako „x y; x y; x y“.
