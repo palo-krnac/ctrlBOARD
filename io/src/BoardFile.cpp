@@ -152,6 +152,7 @@ json graphicsJson(const std::vector<FootprintGraphic>& list) {
                 if (g.align != 0) entry["align"] = g.align < 0 ? "left" : "right";
                 if (g.valign != 0) entry["valign"] = g.valign < 0 ? "bottom" : "top";
                 if (g.mirrored) entry["mirrored"] = true;
+                if (!g.font.empty()) entry["font"] = g.font;
                 break;
         }
         graphics.push_back(entry);
@@ -199,6 +200,7 @@ std::vector<FootprintGraphic> graphicsFrom(const json& list) {
                 g.valign = valign == "bottom" ? -1 : valign == "top" ? 1 : 0;
             }
             g.mirrored = entry.value("mirrored", false);
+            g.font = entry.value("font", std::string());
         } else {
             continue;
         }
@@ -809,6 +811,7 @@ json anchorJson(const DimAnchor& anchor) {
         case DimAnchor::Kind::Board: j["board"] = true; break;
         case DimAnchor::Kind::Footprint: j["footprint"] = anchor.name; break;
         case DimAnchor::Kind::Part: j["part"] = anchor.name; break;
+        case DimAnchor::Kind::Pad: j["pad"] = anchor.name; break;
     }
     return j;
 }
@@ -822,6 +825,9 @@ DimAnchor anchorFrom(const json& j) {
     } else if (j.contains("part")) {
         anchor.kind = DimAnchor::Kind::Part;
         anchor.name = j["part"].get<std::string>();
+    } else if (j.contains("pad")) {
+        anchor.kind = DimAnchor::Kind::Pad;
+        anchor.name = j["pad"].get<std::string>();
     }
     return anchor;
 }
@@ -847,7 +853,9 @@ json partJson(const MechPart& part) {
         if (part.wall > 0) j["wall"] = part.wall;
         if (part.lid) j["lid"] = true;
         for (const MechPart::Opening& opening : part.openings) {
-            j["openings"].push_back({{"side", opening.side}, {"along", opening.along}, {"up", opening.up}, {"size", json::array({opening.width, opening.height})}});
+            json entry{{"side", opening.side}, {"along", opening.along}, {"up", opening.up}, {"size", json::array({opening.width, opening.height})}};
+            if (opening.round) entry["round"] = true;
+            j["openings"].push_back(entry);
         }
     }
     return j;
@@ -891,6 +899,7 @@ MechPart partFrom(const json& j) {
                 opening.width = entry["size"][0].get<Coord>();
                 opening.height = entry["size"][1].get<Coord>();
             }
+            opening.round = entry.value("round", false);
             part.openings.push_back(opening);
         }
     }
@@ -998,6 +1007,7 @@ std::string writeBoard(const Board& board) {
                              {"diameter", via.diameter}, {"drill", via.drill}});
         if (via.locked) j["vias"].back()["locked"] = true;
         if (via.group != 0) j["vias"].back()["group"] = via.group;
+        if (via.id > 0) j["vias"].back()["id"] = via.id;
         if (!viaIsThrough(board, via)) {
             j["vias"].back()["layers"] = {board.layerName(viaFirstLayer(board, via)), board.layerName(viaLastLayer(board, via))};
         }
@@ -1018,6 +1028,7 @@ std::string writeBoard(const Board& board) {
             }
             for (Point p : zone.outline) entry["outline"].push_back(point(p));
             if (zone.keepIslands) entry["keep_islands"] = true;
+            if (zone.solid) entry["solid"] = true;
             j["zones"].push_back(entry);
         }
     }
@@ -1031,6 +1042,8 @@ std::string writeBoard(const Board& board) {
             if (!e.footprint.empty()) {
                 out["footprint"] = e.footprint;
                 out["local"] = point(e.local);
+            } else if (e.via > 0) {
+                out["via"] = e.via;
             } else if (e.outline >= 0) {
                 out["outline"] = e.outline;
                 if (e.cutout >= 0) out["cutout"] = e.cutout;
@@ -1049,6 +1062,11 @@ std::string writeBoard(const Board& board) {
     if (board.teardrops) j["teardrops"] = true;
     if (!board.variants.empty()) {
         j["variants"] = json::array();
+    }
+    if (!board.placementOffsets.empty()) {
+        json offsets = json::object();
+        for (const auto& [key, offset] : board.placementOffsets) offsets[key] = json::array({offset.x, offset.y});
+        j["placement_offsets"] = offsets;
     }
     if (!board.placementRotations.empty()) {
         j["placement_rotations"] = board.placementRotations;
@@ -1263,6 +1281,7 @@ Board readBoard(const std::string& text) {
             via.drill = v.at("drill").get<Coord>();
             via.locked = v.value("locked", false);
             via.group = v.value("group", json(0)).is_number_integer() ? v.value("group", 0) : 0;
+            via.id = v.value("id", json(0)).is_number_integer() ? std::max(0, v.value("id", 0)) : 0;
             if (v.contains("layers") && v["layers"].is_array() && v["layers"].size() == 2 && v["layers"][0].is_string() && v["layers"][1].is_string()) {
                 // The layers a blind or buried via joins; what does not fit the board stays a through via.
                 const int from = board.findLayer(v["layers"][0].get<std::string>()), to = board.findLayer(v["layers"][1].get<std::string>());
@@ -1284,6 +1303,7 @@ Board readBoard(const std::string& text) {
             zone.thermalGap = z.value("thermal_gap", zone.thermalGap);
             zone.spokeWidth = z.value("spoke_width", zone.spokeWidth);
             zone.keepIslands = z.value("keep_islands", false);
+            zone.solid = z.value("solid", json(false)).is_boolean() && z.value("solid", false);
             for (const json& p : z.value("outline", json::array())) zone.outline.push_back(toPoint(p));
             board.zones.push_back(zone);
         }
@@ -1306,6 +1326,7 @@ Board readBoard(const std::string& text) {
                 out.at = toPoint(e.at("at"));
                 out.footprint = e.value("footprint", std::string());
                 if (!out.footprint.empty()) out.local = toPoint(e.at("local"));
+                else if (e.value("via", json(0)).is_number_integer() && e.value("via", 0) > 0) out.via = e.value("via", 0);
                 else {
                     out.outline = e.value("outline", -1);
                     out.cutout = e.value("cutout", json(-1)).is_number_integer() ? e.value("cutout", -1) : -1;
@@ -1342,6 +1363,13 @@ Board readBoard(const std::string& text) {
         board.teardrops = j.value("teardrops", false);
         board.shownVariant = j.value("shown_variant", std::string());
         if (j.contains("placement_rotations")) board.placementRotations = j["placement_rotations"].get<std::map<std::string, double>>();
+        if (j.contains("placement_offsets") && j["placement_offsets"].is_object()) {
+            for (const auto& [key, offset] : j["placement_offsets"].items()) {
+                if (offset.is_array() && offset.size() == 2 && offset[0].is_number_integer() && offset[1].is_number_integer()) {
+                    board.placementOffsets[key] = {offset[0].get<Coord>(), offset[1].get<Coord>()};
+                }
+            }
+        }
         for (const json& entry : j.value("offers", json::array())) {
             Offer offer;
             offer.mpn = entry.value("mpn", "");

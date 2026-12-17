@@ -780,7 +780,6 @@
  "Height (mm)": "Висота (мм)",
  "Add an Opening": "Додати отвір",
  "Remove the Opening": "Вилучити отвір",
- "Along: the middle of the opening from the middle of the wall. Up: its middle above the floor.\nOn the lid, along is X and up is Y from the middle of the lid.": "Уздовж: центр отвору від центра стінки. Вгору: його центр над дном.\nНа кришці уздовж — це X, а вгору — це Y від центра кришки.",
  "Wire: click to start, click for each corner. It ends on a pin or a wire, or with a double-click or Esc. Space turns the corner, Backspace takes a piece back.": "Провідник: клацніть, щоб почати, клацайте для кожного кута. Він закінчується на виводі чи провіднику, або подвійним клацанням чи Esc. Пробіл повертає кут, Backspace прибирає відрізок.",
  "Bus: click to start, click for each corner, double-click or Esc ends.": "Шина: клацніть, щоб почати, клацайте для кожного кута, подвійне клацання або Esc завершує.",
  "Net name: click a wire or a pin.": "Назва кола: клацніть провідник або вивід.",
@@ -1428,5 +1427,13 @@
  "The pair is %1 mm long now, with %2 bumps.": "Пара тепер має довжину %1 мм, з %2 хвилями.",
  "No copper: poured copper stays out": "Без міді: залита мідь лишається зовні",
  "and no tracks": "і без доріжок",
- "and no vias": "і без перехідних отворів"
+ "and no vias": "і без перехідних отворів",
+ "Move X (mm)": "Зсув X (мм)",
+ "Move Y (mm)": "Зсув Y (мм)",
+ "Round Opening in the Enclosure for the Selected Part": "Круглий отвір у корпусі для вибраної деталі",
+ "Along: the middle of the opening from the middle of the wall. Up: its middle above the floor.\nOn the lid, along is X and up is Y from the middle of the lid.\nCircle: the opening is a circle (an ellipse) inside the width and the height.": "Уздовж: центр отвору від центра стінки. Вгору: його центр над дном.\nНа кришці уздовж — це X, а вгору — це Y від центра кришки.\nКоло: отвір — коло (еліпс) у межах ширини й висоти.",
+ "Low edge of the hole of a pad": "Нижній край отвору майданчика",
+ "High edge of the hole of a pad": "Верхній край отвору майданчика",
+ "Strokes of a pen": "Штрихи пера",
+ "Lettering": "Шрифт"
 }

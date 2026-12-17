@@ -780,7 +780,6 @@
  "Height (mm)": "Höhe (mm)",
  "Add an Opening": "Öffnung hinzufügen",
  "Remove the Opening": "Öffnung entfernen",
- "Along: the middle of the opening from the middle of the wall. Up: its middle above the floor.\nOn the lid, along is X and up is Y from the middle of the lid.": "Entlang: die Mitte der Öffnung von der Wandmitte aus. Hoch: ihre Mitte über dem Boden.\nAuf dem Deckel ist entlang X und hoch Y von der Deckelmitte aus.",
  "Wire: click to start, click for each corner. It ends on a pin or a wire, or with a double-click or Esc. Space turns the corner, Backspace takes a piece back.": "Draht: Klick beginnt, Klick für jede Ecke. Er endet an einem Pin oder Draht, per Doppelklick oder Esc. Die Leertaste dreht die Ecke, Backspace nimmt ein Stück zurück.",
  "Bus: click to start, click for each corner, double-click or Esc ends.": "Bus: Klick beginnt, Klick für jede Ecke, Doppelklick oder Esc beendet.",
  "Net name: click a wire or a pin.": "Netzname: einen Draht oder Pin anklicken.",
@@ -1428,5 +1427,13 @@
  "The pair is %1 mm long now, with %2 bumps.": "Das Paar ist jetzt %1 mm lang, mit %2 Bögen.",
  "No copper: poured copper stays out": "Kein Kupfer: Kupferflächen bleiben draußen",
  "and no tracks": "und keine Leiterbahnen",
- "and no vias": "und keine Durchkontaktierungen"
+ "and no vias": "und keine Durchkontaktierungen",
+ "Move X (mm)": "Versatz X (mm)",
+ "Move Y (mm)": "Versatz Y (mm)",
+ "Round Opening in the Enclosure for the Selected Part": "Runde Öffnung im Gehäuse für das ausgewählte Bauteil",
+ "Along: the middle of the opening from the middle of the wall. Up: its middle above the floor.\nOn the lid, along is X and up is Y from the middle of the lid.\nCircle: the opening is a circle (an ellipse) inside the width and the height.": "Entlang: die Mitte der Öffnung von der Wandmitte aus. Hoch: ihre Mitte über dem Boden.\nAuf dem Deckel ist entlang X und hoch Y von der Deckelmitte aus.\nKreis: die Öffnung ist ein Kreis (eine Ellipse) innerhalb von Breite und Höhe.",
+ "Low edge of the hole of a pad": "Untere Kante der Bohrung eines Pads",
+ "High edge of the hole of a pad": "Obere Kante der Bohrung eines Pads",
+ "Strokes of a pen": "Striche eines Stifts",
+ "Lettering": "Schrift"
 }

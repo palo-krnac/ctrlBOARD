@@ -97,6 +97,7 @@
 #include "Translator.h"
 #include "ctrlboard/core/Copper.h"
 #include "ctrlboard/core/Model3d.h"
+#include "ctrlboard/core/OutlineFont.h"
 #include "ctrlboard/io/Stl.h"
 #include "ctrlboard/step/Step.h"
 #include "ctrlboard/core/Teardrops.h"
@@ -1577,17 +1578,31 @@ void MainWindow::buildActions() {
                                    "in the placement files; a name may end with * for all footprints that start so (SOT-23*)."), &dialog);
         note->setWordWrap(true);
         outer->addWidget(note);
-        auto* table = new QTableWidget(0, 2, &dialog);
+        // Footprint, degrees, and the move of the part in the frame of the footprint (x right, y up as drawn).
+        auto* table = new QTableWidget(0, 4, &dialog);
         table->setObjectName(QStringLiteral("rotations"));
-        table->setHorizontalHeaderLabels({tr("Footprint"), tr("Degrees")});
+        table->setHorizontalHeaderLabels({tr("Footprint"), tr("Degrees"), tr("Move X (mm)"), tr("Move Y (mm)")});
         table->horizontalHeader()->setSectionResizeMode(0, QHeaderView::Stretch);
-        const auto addRow = [table](const QString& name, double degrees) {
+        const auto addRow = [table](const QString& name, double degrees, double moveX = 0, double moveY = 0) {
             const int row = table->rowCount();
             table->insertRow(row);
             table->setItem(row, 0, new QTableWidgetItem(name));
             table->setItem(row, 1, new QTableWidgetItem(QString::number(degrees)));
+            table->setItem(row, 2, new QTableWidgetItem(QString::number(moveX)));
+            table->setItem(row, 3, new QTableWidgetItem(QString::number(moveY)));
         };
-        for (const auto& [name, degrees] : m_session.board.placementRotations) addRow(QString::fromStdString(name), degrees);
+        {
+            std::set<std::string> names;
+            for (const auto& [name, degrees] : m_session.board.placementRotations) names.insert(name);
+            for (const auto& [name, offset] : m_session.board.placementOffsets) names.insert(name);
+            for (const std::string& name : names) {
+                const auto turn = m_session.board.placementRotations.find(name);
+                const auto move = m_session.board.placementOffsets.find(name);
+                addRow(QString::fromStdString(name), turn != m_session.board.placementRotations.end() ? turn->second : 0,
+                       move != m_session.board.placementOffsets.end() ? core::toMm(move->second.x) : 0,
+                       move != m_session.board.placementOffsets.end() ? core::toMm(move->second.y) : 0);
+            }
+        }
         outer->addWidget(table, 1);
         auto* row = new QHBoxLayout;
         auto* more = new QPushButton(tr("Add a Row"), &dialog);
@@ -1606,8 +1621,11 @@ void MainWindow::buildActions() {
             for (int r = 0; r < table->rowCount(); ++r) {
                 if (table->item(r, 0)) there.insert(table->item(r, 0)->text().trimmed());
             }
+            const std::map<std::string, core::Point> moves = io::jlcpcbPlacementOffsets();
             for (const auto& [name, degrees] : io::jlcpcbPlacementRotations()) {
-                if (!there.count(QString::fromStdString(name))) addRow(QString::fromStdString(name), degrees);
+                if (there.count(QString::fromStdString(name))) continue;
+                const auto move = moves.find(name);
+                addRow(QString::fromStdString(name), degrees, move != moves.end() ? core::toMm(move->second.x) : 0, move != moves.end() ? core::toMm(move->second.y) : 0);
             }
         });
         connect(more, &QPushButton::clicked, &dialog, [this, addRow] {
@@ -1625,15 +1643,27 @@ void MainWindow::buildActions() {
         connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
         if (dialog.exec() != QDialog::Accepted) return;
         std::map<std::string, double> rotations;
+        std::map<std::string, core::Point> offsets;
+        const auto valueAt = [table](int r, int column, bool& fine) {
+            fine = table->item(r, column) != nullptr;
+            if (!fine) return 0.0;
+            const QString text = QString(table->item(r, column)->text()).trimmed().replace(QLatin1Char(','), QLatin1Char('.'));
+            if (text.isEmpty()) return 0.0;
+            return text.toDouble(&fine);
+        };
         for (int r = 0; r < table->rowCount(); ++r) {
             const QString name = table->item(r, 0) ? table->item(r, 0)->text().trimmed() : QString();
-            bool fine = false;
-            const double degrees = table->item(r, 1) ? QString(table->item(r, 1)->text()).replace(QLatin1Char(','), QLatin1Char('.')).toDouble(&fine) : 0;
-            if (!name.isEmpty() && fine) rotations[name.toStdString()] = degrees;
+            bool fine = false, fineX = false, fineY = false;
+            const double degrees = valueAt(r, 1, fine);
+            const double moveX = valueAt(r, 2, fineX), moveY = valueAt(r, 3, fineY);
+            if (name.isEmpty() || !fine) continue;
+            rotations[name.toStdString()] = degrees;
+            if (fineX && fineY && (moveX != 0 || moveY != 0)) offsets[name.toStdString()] = {fromMm(moveX), fromMm(moveY)};
         }
-        if (rotations != m_session.board.placementRotations) {
+        if (rotations != m_session.board.placementRotations || offsets != m_session.board.placementOffsets) {
             m_session.checkpoint();
             m_session.board.placementRotations = rotations;
+            m_session.board.placementOffsets = offsets;
             m_session.notify();
         }
     });
@@ -1840,8 +1870,9 @@ void MainWindow::buildActions() {
         m_view->setFocus();
     });
     add(solid, nullptr, "", QT_TR_NOOP("Dimension by Names..."), {}, [this] { addDimension(); });
-    add(solid, nullptr, "", QT_TR_NOOP("Opening in the Enclosure for the Selected Part"), {}, [this] {
-        // The enclosure is the one tray of the board; the parts are those selected on the board or in 3D.
+    const auto cutOpenings = [this](bool round) {
+        // Each part gets its opening in the enclosure it is inside (else the first); the parts are those
+        // selected on the board or in 3D.
         core::Board& board = m_session.board;
         int enclosure = -1;
         for (std::size_t i = 0; i < board.parts.size(); ++i) {
@@ -1860,27 +1891,34 @@ void MainWindow::buildActions() {
             statusBar()->showMessage(tr("Select the part the opening is for: a connector, a switch, a display."), 8000);
             return;
         }
-        std::vector<core::MechPart::Opening> cut;
+        std::vector<std::pair<int, core::MechPart::Opening>> cut;
         QStringList without;
         for (int index : chosen) {
             if (index < 0 || index >= static_cast<int>(board.footprints.size())) continue;
+            const core::Footprint& footprint = board.footprints[static_cast<std::size_t>(index)];
+            const int into = core::enclosureOf(board, footprint);
             core::MechPart::Opening opening;
-            if (core::openingFor(board, board.parts[static_cast<std::size_t>(enclosure)], board.footprints[static_cast<std::size_t>(index)], core::fromMm(0.3), opening)) {
-                cut.push_back(opening);
+            if (core::openingFor(board, board.parts[static_cast<std::size_t>(into)], footprint, core::fromMm(0.3), opening)) {
+                if (round) {
+                    opening.round = true;
+                    opening.width = opening.height = std::max(opening.width, opening.height);
+                }
+                cut.push_back({into, opening});
             } else {
-                without << QString::fromStdString(board.footprints[static_cast<std::size_t>(index)].reference);
+                without << QString::fromStdString(footprint.reference);
             }
         }
         if (!cut.empty()) {
             m_session.checkpoint();
-            core::MechPart& part = board.parts[static_cast<std::size_t>(enclosure)];
-            part.openings.insert(part.openings.end(), cut.begin(), cut.end());
+            for (const auto& [into, opening] : cut) board.parts[static_cast<std::size_t>(into)].openings.push_back(opening);
             m_session.notify();
         }
         QString message = tr("Openings cut: %1.").arg(cut.size());
         if (!without.isEmpty()) message += QLatin1Char(' ') + tr("No 3D model, so no opening: %1.").arg(without.join(QStringLiteral(", ")));
         statusBar()->showMessage(message, 10000);
-    });
+    };
+    add(solid, nullptr, "", QT_TR_NOOP("Opening in the Enclosure for the Selected Part"), {}, [cutOpenings] { cutOpenings(false); });
+    add(solid, nullptr, "", QT_TR_NOOP("Round Opening in the Enclosure for the Selected Part"), {}, [cutOpenings] { cutOpenings(true); });
     add(solid, nullptr, "", QT_TR_NOOP("3D Models from the Library"), {}, [this] {
         m_session.checkpoint();
         const int given = m_session.modelsFromLibrary();
@@ -3463,6 +3501,20 @@ void MainWindow::editBoardDrawing(int index) {
     form->addRow(tr("Layer"), layer);
     form->addRow(tr("Text"), text);
     form->addRow(tr("Height of the letters"), size);
+    // The lettering: the pen's strokes, or a font drawn as outlines (those that come with ctrlBOARD, those of this machine).
+    auto* font = new QComboBox(&dialog);
+    font->setObjectName(QStringLiteral("font"));
+    font->setEditable(true);
+    font->addItem(tr("Strokes of a pen"), QString());
+    for (const std::string& name : core::outlineFontNames()) font->addItem(QString::fromStdString(name), QString::fromStdString(name));
+    if (drawing.font.empty()) {
+        font->setCurrentIndex(0);
+    } else {
+        const int known = font->findData(QString::fromStdString(drawing.font));
+        if (known >= 0) font->setCurrentIndex(known);
+        else font->setEditText(QString::fromStdString(drawing.font));
+    }
+    form->addRow(tr("Lettering"), font);
     form->addRow(tr("Rotation"), rotation);
     auto* align = new QComboBox(&dialog);
     align->setObjectName(QStringLiteral("align"));
@@ -3487,7 +3539,7 @@ void MainWindow::editBoardDrawing(int index) {
     // Only the rows the chosen kind uses can be filled in.
     const auto show = [&] {
         const int chosen = kind->currentIndex();
-        for (QWidget* field : {static_cast<QWidget*>(text), static_cast<QWidget*>(size), static_cast<QWidget*>(rotation), static_cast<QWidget*>(align), static_cast<QWidget*>(mirrored)}) field->setEnabled(chosen == 0);
+        for (QWidget* field : {static_cast<QWidget*>(text), static_cast<QWidget*>(size), static_cast<QWidget*>(rotation), static_cast<QWidget*>(align), static_cast<QWidget*>(mirrored), static_cast<QWidget*>(font)}) field->setEnabled(chosen == 0);
         x2->setEnabled(chosen == 1 || chosen == 2 || chosen == 4);
         y2->setEnabled(chosen == 1 || chosen == 2 || chosen == 4);
         radius->setEnabled(chosen == 3 || chosen == 4);
@@ -3515,6 +3567,9 @@ void MainWindow::editBoardDrawing(int index) {
         made.align = align->currentIndex() - 1;
         made.valign = valign->currentIndex() - 1;
         made.mirrored = mirrored->isChecked();
+        // A name typed in, or one of the list; the first row is the pen.
+        const QString typed = font->currentText().trimmed();
+        made.font = font->currentIndex() == 0 && typed == font->itemText(0) ? std::string() : (font->findText(typed) >= 0 ? font->itemData(font->findText(typed)).toString() : typed).toStdString();
         made.a = a;
     } else if (chosen == 1) {
         if (a == b) return;
@@ -5199,6 +5254,12 @@ void MainWindow::addDimension() {
         for (const core::MechPart& part : board.parts) {
             box->addItem(QString::fromStdString(part.name), QStringLiteral("part"));
         }
+        // The pads last, each as reference.pad: a dimension to the copper or the hole of a pad.
+        for (const core::Footprint& footprint : board.footprints) {
+            for (const core::Pad& pad : footprint.pads) {
+                if (!pad.name.empty()) box->addItem(QString::fromStdString(footprint.reference + "." + pad.name), QStringLiteral("pad"));
+            }
+        }
     };
     const auto edges = [&](QComboBox* box) {
         box->addItem(tr("Centre"), QStringLiteral("centre"));
@@ -5206,12 +5267,18 @@ void MainWindow::addDimension() {
         box->addItem(tr("High side (right, top)"), QStringLiteral("max"));
         box->addItem(tr("Inside of the low wall"), QStringLiteral("inner_min"));
         box->addItem(tr("Inside of the high wall"), QStringLiteral("inner_max"));
+        box->addItem(tr("Low edge of the hole of a pad"), QStringLiteral("hole_min"));
+        box->addItem(tr("High edge of the hole of a pad"), QStringLiteral("hole_max"));
     };
     auto* from = new QComboBox(&dialog);
     auto* fromEdge = new QComboBox(&dialog);
     auto* to = new QComboBox(&dialog);
     auto* toEdge = new QComboBox(&dialog);
     things(from), things(to), edges(fromEdge), edges(toEdge);
+    from->setObjectName(QStringLiteral("from"));
+    to->setObjectName(QStringLiteral("to"));
+    fromEdge->setObjectName(QStringLiteral("fromEdge"));
+    toEdge->setObjectName(QStringLiteral("toEdge"));
     fromEdge->setCurrentIndex(1);
     // The selected thing is the one to be placed.
     const BoardView::Selection selection = m_view->selection();
@@ -5248,6 +5315,7 @@ void MainWindow::addDimension() {
         const QString kind = thing->currentData().toString();
         result.kind = kind == QStringLiteral("footprint") ? core::DimAnchor::Kind::Footprint
                       : kind == QStringLiteral("part")    ? core::DimAnchor::Kind::Part
+                      : kind == QStringLiteral("pad")     ? core::DimAnchor::Kind::Pad
                                                           : core::DimAnchor::Kind::Board;
         if (result.kind != core::DimAnchor::Kind::Board) {
             result.name = thing->currentText().toStdString();

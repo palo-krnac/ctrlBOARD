@@ -780,7 +780,6 @@
  "Height (mm)": "Hauteur (mm)",
  "Add an Opening": "Ajouter une ouverture",
  "Remove the Opening": "Retirer l'ouverture",
- "Along: the middle of the opening from the middle of the wall. Up: its middle above the floor.\nOn the lid, along is X and up is Y from the middle of the lid.": "Le long : le centre de l'ouverture depuis le centre de la paroi. Vers le haut : son centre au-dessus du fond.\nSur le couvercle, le long est X et vers le haut est Y depuis le centre du couvercle.",
  "Wire: click to start, click for each corner. It ends on a pin or a wire, or with a double-click or Esc. Space turns the corner, Backspace takes a piece back.": "Fil : cliquez pour commencer, cliquez à chaque coin. Il finit sur une broche ou un fil, ou par un double-clic ou Échap. Espace tourne le coin, Retour arrière reprend un morceau.",
  "Bus: click to start, click for each corner, double-click or Esc ends.": "Bus : cliquez pour commencer, cliquez à chaque coin, un double-clic ou Échap termine.",
  "Net name: click a wire or a pin.": "Nom de net : cliquez sur un fil ou une broche.",
@@ -1428,5 +1427,13 @@
  "The pair is %1 mm long now, with %2 bumps.": "La paire mesure maintenant %1 mm, avec %2 ondulations.",
  "No copper: poured copper stays out": "Pas de cuivre : le cuivre coulé reste dehors",
  "and no tracks": "et pas de pistes",
- "and no vias": "et pas de vias"
+ "and no vias": "et pas de vias",
+ "Move X (mm)": "Décalage X (mm)",
+ "Move Y (mm)": "Décalage Y (mm)",
+ "Round Opening in the Enclosure for the Selected Part": "Ouverture ronde dans le boîtier pour la pièce sélectionnée",
+ "Along: the middle of the opening from the middle of the wall. Up: its middle above the floor.\nOn the lid, along is X and up is Y from the middle of the lid.\nCircle: the opening is a circle (an ellipse) inside the width and the height.": "Le long : le centre de l'ouverture depuis le centre de la paroi. Vers le haut : son centre au-dessus du fond.\nSur le couvercle, le long est X et vers le haut est Y depuis le centre du couvercle.\nCercle : l'ouverture est un cercle (une ellipse) dans la largeur et la hauteur.",
+ "Low edge of the hole of a pad": "Bord bas du trou d'une pastille",
+ "High edge of the hole of a pad": "Bord haut du trou d'une pastille",
+ "Strokes of a pen": "Traits d'une plume",
+ "Lettering": "Écriture"
 }

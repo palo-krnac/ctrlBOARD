@@ -1,4 +1,5 @@
 #include "ctrlboard/core/Model3d.h"
+#include "ctrlboard/core/Copper.h"
 
 #include <algorithm>
 #include <unordered_map>
@@ -114,13 +115,31 @@ MechPart& partOf(Board& board, const std::string& name) {
     return board.parts[index];
 }
 
+// The footprint and pad of "J1.3"; null when there is none.
+const Footprint* padOf(const Board& board, const std::string& name, const Pad*& found) {
+    const std::size_t dot = name.rfind('.');
+    if (dot == std::string::npos) return nullptr;
+    const int index = board.findFootprint(name.substr(0, dot));
+    if (index < 0) return nullptr;
+    const Footprint& footprint = board.footprints[static_cast<std::size_t>(index)];
+    for (const Pad& pad : footprint.pads) {
+        if (pad.name == name.substr(dot + 1)) {
+            found = &pad;
+            return &footprint;
+        }
+    }
+    return nullptr;
+}
+
 // Moves what the anchor stands for; false when it cannot move.
 bool moveAnchor(Board& board, const DimAnchor& anchor, char axis, double mm) {
-    if (anchor.kind == DimAnchor::Kind::Footprint) {
+    if (anchor.kind == DimAnchor::Kind::Footprint || anchor.kind == DimAnchor::Kind::Pad) {
         if (axis == 'z') {
             return false;
         }
-        Footprint& footprint = board.footprints[board.findFootprint(anchor.name)];
+        // A pad moves with its footprint.
+        const std::string reference = anchor.kind == DimAnchor::Kind::Pad ? anchor.name.substr(0, anchor.name.rfind('.')) : anchor.name;
+        Footprint& footprint = board.footprints[board.findFootprint(reference)];
         (axis == 'x' ? footprint.position.x : footprint.position.y) += fromMm(mm);
         return true;
     }
@@ -312,13 +331,28 @@ std::vector<Box3> partBoxes(const MechPart& part) {
     struct Rect { double u0, u1, v0, v1; };
     const auto pieces = [&](const char* side, Rect whole) {
         std::vector<Rect> left{whole};
+        // The holes of the openings: a rectangle, or a round one as strips across it, each as wide as
+        // the circle is where it is widest within the strip, so the circle is clear all round.
+        std::vector<Rect> holes;
         for (const MechPart::Opening& opening : part.openings) {
             if (opening.side != side || opening.width <= 0 || opening.height <= 0) continue;
             const double mid = (whole.u0 + whole.u1) / 2;
             const bool isLid = std::string(side) == "lid";
-            const Rect hole{mid + toMm(opening.along) - toMm(opening.width) / 2, mid + toMm(opening.along) + toMm(opening.width) / 2,
-                            (isLid ? (whole.v0 + whole.v1) / 2 : 0) + toMm(opening.up) - toMm(opening.height) / 2,
-                            (isLid ? (whole.v0 + whole.v1) / 2 : 0) + toMm(opening.up) + toMm(opening.height) / 2};
+            const double uc = mid + toMm(opening.along), vc = (isLid ? (whole.v0 + whole.v1) / 2 : 0) + toMm(opening.up);
+            const double hu = toMm(opening.width) / 2, hv = toMm(opening.height) / 2;
+            if (!opening.round) {
+                holes.push_back({uc - hu, uc + hu, vc - hv, vc + hv});
+                continue;
+            }
+            const int strips = std::clamp(static_cast<int>(std::ceil(2 * hv / 0.25)), 8, 64);
+            for (int k = 0; k < strips; ++k) {
+                const double v0 = vc - hv + 2 * hv * k / strips, v1 = vc - hv + 2 * hv * (k + 1) / strips;
+                const double nearest = (v0 <= vc && vc <= v1) ? 0.0 : std::min(std::abs(v0 - vc), std::abs(v1 - vc));
+                const double half = hu * std::sqrt(std::max(0.0, 1 - (nearest / hv) * (nearest / hv)));
+                holes.push_back({uc - half, uc + half, v0, v1});
+            }
+        }
+        for (const Rect& hole : holes) {
             std::vector<Rect> next;
             for (const Rect& r : left) {
                 if (hole.u0 >= r.u1 || hole.u1 <= r.u0 || hole.v0 >= r.v1 || hole.v1 <= r.v0) {
@@ -379,6 +413,28 @@ bool openingFor(const Board& board, const MechPart& enclosure, const Footprint& 
     opening.up = fromMm((z0 + z1) / 2);
     opening.height = fromMm(z1 - z0 + 2 * room);
     return true;
+}
+
+int enclosureOf(const Board& board, const Footprint& footprint) {
+    Box3 body;
+    Vec3 middle;
+    if (bodyBox(board, footprint, body)) {
+        middle = body.centre;
+    } else {
+        middle = {toMm(footprint.position.x), toMm(footprint.position.y), 0};
+    }
+    int first = -1;
+    for (std::size_t i = 0; i < board.parts.size(); ++i) {
+        const MechPart& part = board.parts[i];
+        if (part.kind != MechPart::Kind::Box || part.wall <= 0) continue;
+        if (first < 0) first = static_cast<int>(i);
+        const Vec3 local = turned({middle.x - toMm(part.position.x), middle.y - toMm(part.position.y), 0}, -part.rotation);
+        const double z = middle.z - toMm(part.z);
+        if (std::abs(local.x) < toMm(part.sizeX) / 2 && std::abs(local.y) < toMm(part.sizeY) / 2 && z > -1 && z < toMm(part.sizeZ) + toMm(part.wall)) {
+            return static_cast<int>(i);
+        }
+    }
+    return first;
 }
 
 Bounds3 boxBounds(const Box3& box) {
@@ -450,9 +506,13 @@ double anchorPosition(const Board& board, const DimAnchor& anchor, char axis) {
     }
     const std::string& edge = anchor.edge;
     const bool inner = edge == "inner_min" || edge == "inner_max";
-    const bool low = edge == "min" || edge == "inner_min";
-    if (edge != "centre" && edge != "min" && edge != "max" && !inner) {
-        throw std::runtime_error("The edge of a dimension is centre, min, max, inner_min or inner_max");
+    const bool hole = edge == "hole_min" || edge == "hole_max";
+    const bool low = edge == "min" || edge == "inner_min" || edge == "hole_min";
+    if (edge != "centre" && edge != "min" && edge != "max" && !inner && !hole) {
+        throw std::runtime_error("The edge of a dimension is centre, min, max, inner_min, inner_max, hole_min or hole_max");
+    }
+    if (hole && anchor.kind != DimAnchor::Kind::Pad) {
+        throw std::runtime_error("Only a pad has the edges of a hole");
     }
     Bounds3 bounds;
     Vec3 centre;
@@ -479,6 +539,27 @@ double anchorPosition(const Board& board, const DimAnchor& anchor, char axis) {
                 centre.z = box.centre.z;
             } else {
                 bounds = {centre, centre};
+            }
+            break;
+        }
+        case DimAnchor::Kind::Pad: {
+            const Pad* pad = nullptr;
+            const Footprint* footprint = padOf(board, anchor.name, pad);
+            if (!footprint) {
+                throw std::runtime_error("There is no pad '" + anchor.name + "' on the board (reference.pad, J1.3)");
+            }
+            const Vec2 at = toVec(padPosition(*footprint, *pad));
+            const bool through = pad->drill > 0;
+            const double z = footprint->side == Side::Front ? toMm(board.thickness) : 0.0;
+            centre = {at.x / 1e6, at.y / 1e6, through ? toMm(board.thickness) / 2 : z};
+            if (hole) {
+                if (pad->drill <= 0) throw std::runtime_error("The pad '" + anchor.name + "' has no hole");
+                const double r = toMm(pad->drill) / 2;
+                bounds = {{centre.x - r, centre.y - r, 0}, {centre.x + r, centre.y + r, toMm(board.thickness)}};
+            } else {
+                const Shape shape = padShape(*footprint, *pad);
+                const Vec2 lowCorner = shape.min(), highCorner = shape.max();
+                bounds = {{lowCorner.x / 1e6, lowCorner.y / 1e6, through ? 0.0 : z}, {highCorner.x / 1e6, highCorner.y / 1e6, through ? toMm(board.thickness) : z}};
             }
             break;
         }
@@ -560,8 +641,10 @@ Dimension dimensionBetween(const Board& board, DimAnchor first, Vec3 firstClick,
 
 void dropBrokenDimensions(Board& board) {
     const auto gone = [&](const DimAnchor& anchor) {
+        const Pad* pad = nullptr;
         return (anchor.kind == DimAnchor::Kind::Footprint && board.findFootprint(anchor.name) < 0) ||
-               (anchor.kind == DimAnchor::Kind::Part && board.findPart(anchor.name) < 0);
+               (anchor.kind == DimAnchor::Kind::Part && board.findPart(anchor.name) < 0) ||
+               (anchor.kind == DimAnchor::Kind::Pad && !padOf(board, anchor.name, pad));
     };
     std::erase_if(board.dimensions, [&](const Dimension& d) { return gone(d.from) || gone(d.to); });
 }
@@ -601,6 +684,21 @@ bool onOutline(const Board& board, const Box3& box) {
 
 }  // namespace
 
+// Whether a triangle of a footprint's 3D model lies in a box (on the board, the model placed as it is drawn).
+static bool modelHitsBox(const Board& board, const Footprint& footprint, const Box3& box) {
+    if (!footprint.model) return false;
+    const std::vector<float>& m = footprint.model->vertices;
+    for (std::size_t i = 0; i + 8 < m.size(); i += 9) {
+        Vec3 v[3];
+        for (int k = 0; k < 3; ++k) {
+            const Vec3 world = modelPoint(board, footprint, {m[i + 3 * k], m[i + 3 * k + 1], m[i + 3 * k + 2]});
+            v[k] = turned(sub(world, box.centre), -box.rotation);
+        }
+        if (triangleInBox(v[0], v[1], v[2], box.half)) return true;
+    }
+    return false;
+}
+
 std::vector<Collision> findCollisions(const Board& board) {
     struct Solid {
         std::string name;
@@ -608,6 +706,7 @@ std::vector<Collision> findCollisions(const Board& board) {
         const MechPart* mesh = nullptr;
         bool onBoard = false;  // the board and what is soldered to it
         Bounds3 bounds;
+        const Footprint* model = nullptr;   // a component with a 3D model: its true shape decides
     };
     std::vector<Solid> solids;
     const auto grow = [](Solid& solid) {
@@ -636,6 +735,7 @@ std::vector<Collision> findCollisions(const Board& board) {
         Box3 box;
         if (bodyBox(board, footprint, box)) {
             Solid solid{footprint.reference, {shrunk(box)}, nullptr, true, {}};
+            if (footprint.model && footprint.model->triangles() > 0) solid.model = &footprint;
             grow(solid);
             solids.push_back(solid);
         }
@@ -692,6 +792,18 @@ std::vector<Collision> findCollisions(const Board& board) {
                         }
                     }
                 }
+            }
+            // The boxes touch; a component with a model touches only where a triangle of it lies in the
+            // other's box. Of two components either way will do: one may stand inside the other, where
+            // no triangle of the outer one reaches the inner one's box.
+            if (hit && (a.model || b.model) && !a.mesh && !b.mesh && a.name != "board") {
+                const auto shapeHits = [&](const Solid& shaped, const Solid& other) {
+                    for (const Box3& box : other.boxes) {
+                        if (modelHitsBox(board, *shaped.model, box)) return true;
+                    }
+                    return false;
+                };
+                hit = (a.model && shapeHits(a, b)) || (b.model && shapeHits(b, a));
             }
             if (hit) {
                 found.push_back({a.name, b.name, at});

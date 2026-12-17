@@ -79,6 +79,10 @@ struct MechPart {
         Coord along = 0;            // middle of the opening along the wall, from the middle of the wall (lid: along X)
         Coord up = 0;               // its middle above the base of the part (lid: along Y from the middle)
         Coord width = 0, height = 0;
+        // Round: a circle (an ellipse when width and height differ) inside width × height, for a jack, an
+        // LED, a round button. The wall keeps it as thin stair steps all round the outside of the circle
+        // (a step at most 0.25 mm high), so the 3D view, the STEP file and the collisions all show it.
+        bool round = false;
         bool operator==(const Opening&) const = default;
     };
     std::vector<Opening> openings;
@@ -93,11 +97,14 @@ struct MechPart {
 
 // One end of a dimension.
 struct DimAnchor {
-    enum class Kind { Board, Footprint, Part };
+    enum class Kind { Board, Footprint, Part, Pad };
     Kind kind = Kind::Board;
-    std::string name;             // reference of the footprint or name of the part
+    // Reference of the footprint, name of the part, or reference and pad with a dot between ("J1.3").
+    std::string name;
     // "centre", "min", "max" along the axis of the dimension; for a hollow
-    // part also "inner_min" and "inner_max" (the inside of its walls).
+    // part also "inner_min" and "inner_max" (the inside of its walls); for a pad
+    // with a hole also "hole_min" and "hole_max" (the edges of the hole).
+    // A pad's min and max are the edges of its copper; up, its copper face.
     std::string edge = "centre";
 };
 

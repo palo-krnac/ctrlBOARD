@@ -84,14 +84,18 @@ struct FootprintGraphic {
     // Text: up and down against its place - 0 around it, -1 it stands on it, 1 it hangs under it.
     int valign = 0;
     bool mirrored = false;
+    // Text: the lettering. Empty: the strokes of a pen (see StrokeFont.h). Else a font drawn as outlines -
+    // "Sans", "Sans Bold", a font of the system or a path of a .ttf file (see OutlineFont.h) - filled with
+    // strokes of a fine pen; `width` is then not used.
+    std::string font;
     // Drawings of the board with the same number other than 0 are one thing: a dimension with its
     // arrows and its number. They are moved and deleted together.
     int group = 0;
 };
 
 // One end of a dimension drawn on a layer, and what it holds on to: a footprint (the end keeps its
-// place on the footprint when that is moved, turned or put on the other side), a corner of the
-// outline, or nothing.
+// place on the footprint when that is moved, turned or put on the other side), a via (the end keeps
+// to its centre), a corner of the outline, or nothing.
 struct DimensionEnd {
     std::string footprint;  // reference of the footprint; empty when the end is on no footprint
     Point local;            // on a footprint: the place in the footprint's own coordinates
@@ -99,7 +103,9 @@ struct DimensionEnd {
     Point at;               // where the end was when the dimension was drawn last
     int cutout = -1;        // the cutout whose corner `outline` is; -1: the outline of the board
     int corners = 0;        // how many corners that outline or cutout had: when it has another number, the corner is looked for where it was
-    bool held() const { return !footprint.empty() || outline >= 0; }
+    int via = 0;            // the id of the via the end is on (Via::id), or 0
+    int viaIndex = -1;      // from dimensionEndAt(): the via under the end, which may have no id yet
+    bool held() const { return !footprint.empty() || outline >= 0 || via > 0 || viaIndex >= 0; }
 };
 
 // A dimension on a layer that follows what it measures. Its drawings are those of board.drawings
@@ -182,6 +188,9 @@ struct Via {
     // outer layer to an inner one is blind, one between inner layers buried.
     int from = 0;
     int to = -1;
+    // A number that stays with the via when it is moved, for what holds on to it (the end of a
+    // dimension). 0: none yet; given when something first holds on to the via.
+    int id = 0;
 };
 
 // Poured copper: an area of one layer filled with copper of one net, kept
@@ -204,6 +213,10 @@ struct Zone {
     // Pieces of the fill that touch no copper of the net are dropped, unless the pour is a shape
     // drawn in copper for its own sake (a logo, a shield land): then they are kept.
     bool keepIslands = false;
+    // Copper drawn as it is (a filled shape of KiCad, a fill or a solid region of Altium): the fill is
+    // the whole outline, and keeps no clearance to other copper, to the edge of the board or to holes.
+    // Where it comes too close to them the rule check says so, as it would for a track.
+    bool solid = false;
     std::vector<std::pair<Point, Point>> fill;  // worked out, not edited by hand
 };
 
@@ -387,6 +400,10 @@ public:
     // part lies differently at each assembler than the footprint is drawn. The key is the name of
     // the footprint, or its beginning followed by a star ("SOT-23*"); the longest fitting key counts.
     std::map<std::string, double> placementRotations;
+    // By how much the placement file moves the parts of a footprint: the centre of the reel's part is not
+    // the origin of the footprint. Given in the footprint's own frame, in nm (x right, y up as drawn,
+    // KiCad's position files' frame), so it turns and flips with the part. Keys as above.
+    std::map<std::string, Point> placementOffsets;
     // The board has teardrops and keeps them: they are laid anew whenever tracks, vias or parts change.
     bool teardrops = false;
     int findVariant(const std::string& variantName) const;

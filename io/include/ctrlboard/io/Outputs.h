@@ -128,6 +128,11 @@ double placementRotation(const core::Board& board, const core::Footprint& footpr
 // The corrections JLCPCB's assembly needs for KiCad's footprints, as rows of Board::placementRotations
 // (degrees counter-clockwise added to the part's own turn): SOT-23 -90, SOIC 270, QFN 270 ...
 std::map<std::string, double> jlcpcbPlacementRotations();
+// The rows of JLCKicadTools' table that also move the part, as rows of Board::placementOffsets.
+std::map<std::string, core::Point> jlcpcbPlacementOffsets();
+// Where the placement files put a part: its position moved by the row of Board::placementOffsets
+// that fits its footprint (the longest fitting key), turned and flipped with the part.
+core::Point placementPosition(const core::Board& board, const core::Footprint& footprint);
 
 // The netlist of the board in the IPC-D-356 format, for the electrical test at the factory: every pad
 // and every via with its net, its place, its hole and its size. Lengths in 0.001 mm.

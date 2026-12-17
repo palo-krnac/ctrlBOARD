@@ -151,7 +151,7 @@ void fillZone(Board& board, std::size_t index, bool keepLoosePieces) {
     }
     raster.free.assign(static_cast<std::size_t>(raster.width) * raster.height, 0);
     raster.keepInside(area, true);
-    if (boardOutline && &area != &board.outline) {
+    if (boardOutline && &area != &board.outline && !zone.solid) {
         raster.keepInside(board.outline, false);
     }
 
@@ -166,31 +166,32 @@ void fillZone(Board& board, std::size_t index, bool keepLoosePieces) {
         raster.block(Shape::capsule(toVec(area[i]), toVec(area[(i + 1) % area.size()]), 0),
                      &area == &board.outline ? widened(edge + radius) : radius);
     }
-    if (boardOutline && &area != &board.outline) {
+    if (boardOutline && &area != &board.outline && !zone.solid) {
         for (std::size_t i = 0; i < board.outline.size(); ++i) {
             raster.block(Shape::capsule(toVec(board.outline[i]), toVec(board.outline[(i + 1) % board.outline.size()]), 0),
                          widened(edge + radius));
         }
     }
-    for (const Shape& hole : mechanicalHoles(board)) {
+    // Copper drawn as it is stops only at its own outline.
+    const std::vector<CopperItem> copper = zone.solid ? std::vector<CopperItem>{} : collectCopper(board);
+    for (const Shape& hole : zone.solid ? std::vector<Shape>{} : mechanicalHoles(board)) {
         raster.block(hole, widened(static_cast<double>(board.rules.holeClearance) + radius));
     }
     for (const std::vector<Point>& cutout : board.cutouts) {
-        if (cutout.size() < 3) continue;
+        if (cutout.size() < 3 || zone.solid) continue;
         raster.clearInside(cutout);
         for (std::size_t i = 0; i < cutout.size(); ++i) {
             raster.block(Shape::capsule(toVec(cutout[i]), toVec(cutout[(i + 1) % cutout.size()]), 0), widened(edge + radius));
         }
     }
     for (const Keepout& keepout : board.keepouts) {
-        if (keepout.copper && (keepout.layer < 0 || keepout.layer == zone.layer) && keepout.outline.size() >= 3) {
+        if (!zone.solid && keepout.copper && (keepout.layer < 0 || keepout.layer == zone.layer) && keepout.outline.size() >= 3) {
             raster.clearInside(keepout.outline);
             for (std::size_t i = 0; i < keepout.outline.size(); ++i) {
                 raster.block(Shape::capsule(toVec(keepout.outline[i]), toVec(keepout.outline[(i + 1) % keepout.outline.size()]), 0), widened(radius));
             }
         }
     }
-    const std::vector<CopperItem> copper = collectCopper(board);
     for (const CopperItem& item : copper) {
         if (item.net != zone.net && item.onLayer(zone.layer)) {
             // An area with a wider clearance around this copper is kept; a tighter one is used for copper wholly inside it.
