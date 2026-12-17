@@ -1,6 +1,7 @@
 #include "ctrlboard/io/AltiumImport.h"
 
 #include <algorithm>
+#include <cstdio>
 #include <cctype>
 #include <cmath>
 #include <cstdint>
@@ -777,6 +778,15 @@ void importAltiumBoard(const std::string& bytes, Board& board, KicadProjectRepor
         Coord textSize = 0;
     };
     std::vector<Measure> measures;
+    // A radial dimension: a leader from the point on the arc to the text, the text "R" and the radius.
+    struct Radius {
+        Point onArc, text;
+        double radius = 0;   // nm
+        DrawLayer layer = DrawLayer::Drawings;
+        bool back = false;
+        Coord textSize = 0, lineWidth = 0;
+    };
+    std::vector<Radius> radii;
     int otherDimensions = 0;
     {
         const std::string data = stream("Dimensions6/Data");
@@ -788,6 +798,23 @@ void importAltiumBoard(const std::string& bytes, Board& board, KicadProjectRepor
             at += n;
             while (!text.empty() && text.back() == '\0') text.pop_back();
             const auto p = properties(text);
+            // Radial (kind 3): reference 0 is the centre of the arc, reference 1 a point on it.
+            if (get(p, "DIMENSIONKIND") == "3" && number(p, "REFERENCES_COUNT") >= 2) {
+                Radius r;
+                const Point centre{length(get(p, "REFERENCE0POINTX")), length(get(p, "REFERENCE0POINTY"))};
+                r.onArc = {length(get(p, "REFERENCE1POINTX")), length(get(p, "REFERENCE1POINTY"))};
+                r.radius = std::hypot(static_cast<double>(r.onArc.x - centre.x), static_cast<double>(r.onArc.y - centre.y));
+                r.text = {length(get(p, "TEXTX")), length(get(p, "TEXTY"))};
+                const std::string layer = get(p, "LAYER");
+                if (layer == "TOPOVERLAY" || layer == "BOTTOMOVERLAY") {
+                    r.layer = DrawLayer::Silkscreen;
+                    r.back = layer == "BOTTOMOVERLAY";
+                }
+                r.textSize = length(get(p, "TEXTHEIGHT", "60mil"));
+                r.lineWidth = length(get(p, "LINEWIDTH", "10mil"));
+                if (r.radius > 1000) radii.push_back(r);
+                continue;
+            }
             if (get(p, "DIMENSIONKIND") != "1" || number(p, "REFERENCES_COUNT") < 2) {
                 ++otherDimensions;
                 continue;
@@ -813,7 +840,7 @@ void importAltiumBoard(const std::string& bytes, Board& board, KicadProjectRepor
             measures.push_back(m);
         }
     }
-    if (otherDimensions) note("Dimensions other than linear ones (angles, radii, leaders, datums) were left out.");
+    if (otherDimensions) note("Dimensions other than linear and radial ones (angles, leaders, datums, diameters) were left out.");
 
     // Everything moved so that the lower left corner of the board is the origin.
     if (!board.outline.empty()) {
@@ -832,6 +859,29 @@ void importAltiumBoard(const std::string& bytes, Board& board, KicadProjectRepor
         for (Keepout& keepout : board.keepouts) for (Point& p : keepout.outline) shift(p);
         for (auto& cutout : board.cutouts) for (Point& p : cutout) shift(p);
         for (Measure& m : measures) shift(m.a), shift(m.b);
+        for (Radius& r : radii) shift(r.onArc), shift(r.text);
+    }
+    // Radial dimensions as drawings: they hold on to nothing, the arc they measure does not move apart.
+    for (const Radius& r : radii) {
+        FootprintGraphic leader;
+        leader.kind = FootprintGraphic::Kind::Line;
+        leader.layer = r.layer;
+        leader.back = r.back;
+        leader.a = r.onArc;
+        leader.b = r.text;
+        leader.width = r.lineWidth > 0 ? r.lineWidth : fromMm(0.15);
+        board.drawings.push_back(leader);
+        FootprintGraphic label = leader;
+        label.kind = FootprintGraphic::Kind::Text;
+        label.a = r.text;
+        label.b = {};
+        char value[32];
+        std::snprintf(value, sizeof value, "R%.2f mm", r.radius / 1e6);
+        label.text = value;
+        label.size = r.textSize > 0 ? r.textSize : fromMm(1.5);
+        label.width = std::max<Coord>(label.size / 8, fromMm(0.1));
+        label.mirrored = r.back;
+        board.drawings.push_back(label);
     }
     // The dimensions, holding on to what their ends lie on (a pad, a part, a corner of the outline).
     for (const Measure& m : measures) addLayerDimension(board, m.a, m.b, m.offset, m.layer, m.back, m.textSize > 0 ? m.textSize : fromMm(1.5));
