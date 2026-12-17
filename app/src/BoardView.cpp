@@ -1,4 +1,6 @@
 #include "BoardView.h"
+
+#include <QGuiApplication>
 #include "View3dGl.h"
 
 #include <array>
@@ -178,6 +180,8 @@ QRectF padBox(const Footprint& footprint) {
 }  // namespace
 
 BoardView::BoardView(ctrlboard::mcp::Session& session, QWidget* parent) : QWidget(parent), m_session(session) {
+    m_zoomTimer.setInterval(15);
+    connect(&m_zoomTimer, &QTimer::timeout, this, [this] { zoomStep(); });
     m_sharpen.setSingleShot(true);
     m_sharpen.setInterval(160);
     connect(&m_sharpen, &QTimer::timeout, this, [this] {
@@ -308,10 +312,51 @@ void BoardView::wheelEvent(QWheelEvent* event) {
     // The point under the cursor stays where it is, or the middle of the view.
     m_autoFit = false;
     const QPointF anchor = m_nav.zoomToCursor ? event->position() : QPointF(width() / 2.0, height() / 2.0);
+    const double from = m_zoomTarget > 0 && m_zoomTimer.isActive() ? m_zoomTarget : m_scale;
+    const double target = std::clamp(from * wheelFactor(event->angleDelta().y()), 0.5, 2000.0);
+    if (!smoothZoom()) {
+        zoomAbout(anchor, target);
+        return;
+    }
+    // A notch of the wheel is spread over a few pictures, so the view glides instead of jumping.
+    m_zoomTarget = target;
+    m_zoomAnchor = anchor;
+    if (!m_zoomTimer.isActive()) {
+        m_zoomTimer.start();
+        zoomStep();
+    }
+}
+
+// Whether a notch of the wheel glides: not where nobody looks (the tests' offscreen platform), not when
+// CTRLBOARD_NO_SMOOTH_ZOOM is set.
+bool BoardView::smoothZoom() {
+    if (qEnvironmentVariableIsSet("CTRLBOARD_NO_SMOOTH_ZOOM")) return false;
+    if (qEnvironmentVariableIsSet("CTRLBOARD_SMOOTH_ZOOM")) return true;
+    return QGuiApplication::platformName() != QLatin1String("offscreen") && QGuiApplication::platformName() != QLatin1String("minimal");
+}
+
+// One picture of the glide: a good part of the way that is left, the last bit at once.
+void BoardView::zoomStep() {
+    if (m_zoomTarget <= 0) {
+        m_zoomTimer.stop();
+        return;
+    }
+    const double left = std::log(m_zoomTarget / m_scale);
+    if (std::abs(left) < 0.01) {
+        zoomAbout(m_zoomAnchor, m_zoomTarget);
+        m_zoomTarget = 0;
+        m_zoomTimer.stop();
+        return;
+    }
+    zoomAbout(m_zoomAnchor, m_scale * std::exp(left * 0.45));
+}
+
+// Zooms to `scale` with the point under `anchor` staying where it is.
+void BoardView::zoomAbout(QPointF anchor, double scale) {
     if (m_3d) {
         const double top = toMm(m_session.board.thickness);
         const Vec3 before = camera().unproject(anchor.x(), anchor.y(), top);
-        m_scale = std::clamp(m_scale * wheelFactor(event->angleDelta().y()), 0.5, 2000.0);
+        m_scale = scale;
         const Vec3 after = camera().unproject(anchor.x(), anchor.y(), top);
         m_centreX += before.x - after.x;
         m_centreY += before.y - after.y;
@@ -321,7 +366,7 @@ void BoardView::wheelEvent(QWheelEvent* event) {
         return;
     }
     const Point before = toBoard(anchor);
-    m_scale = std::clamp(m_scale * wheelFactor(event->angleDelta().y()), 0.5, 2000.0);
+    m_scale = scale;
     const Point after = toBoard(anchor);
     m_centreX += toMm(before.x - after.x);
     m_centreY += toMm(before.y - after.y);

@@ -34,6 +34,8 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 - Ťahanie súčiastky na veľkej doske je asi 7× rýchlejšie (STMBL 5.0: 27 ms namiesto 204 ms na pohyb):
   zvyšok dosky sa nakreslí raz a ťahané súčiastky nad ním. Ich chýbajúce spoje vedú počas ťahania
   k najbližšej plôške siete; presné sa ukážu po pustení.
+- Jeden krok kolieska sa rozloží do niekoľkých snímok (asi 0,1 s), pohľad sa približuje plynule a bod pod
+  myšou ostáva na mieste; ďalší krok počas toho pokračuje odtiaľ, kam mal ísť predošlý.
 - Posun a zväčšovanie kolieskom sú plynulejšie: obrázok dosky sa posúva a naťahuje s pohľadom a ostro sa
   nakreslí, keď sa pohľad zastaví (STMBL 5.0: posun 12 ms namiesto 74 ms, koliesko 18 ms namiesto 98 ms).
 
