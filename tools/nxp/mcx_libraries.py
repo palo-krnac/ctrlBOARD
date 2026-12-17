@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
-"""The library of NXP's MCX microcontrollers (fab_NXP_MCX): the symbols NXP publishes for KiCad (MCX A153, MCX N947),
-the parts of the same families with the same pinout made from them, and their packages with 3D models.
+"""The library of NXP's MCX microcontrollers (fab_NXP_MCX): symbols drawn here from the pin tables of NXP's datasheets
+(tools/nxp/mcx_pinouts.json, made by mcx_pinouts.py) and of NXP's KiCad symbols (MCX A153), and their packages
+with 3D models.
 
     python3 tools/nxp/mcx_libraries.py <ctrlboard-cli> <NXP ECAD folder> <kicad-footprints> <models cache>
 
@@ -8,13 +9,21 @@ the parts of the same families with the same pinout made from them, and their pa
 MCXN.pretty/BGA184_0P5_9X9_SM.kicad_mod), https://community.nxp.com/t5/MCX-Microcontrollers-Knowledge/
 ECAD-Schematic-Symbols-for-MCX-A153-and-MCX-N947/ta-p/1805022
 
-- MCX N94x/N54x (datasheet MCXNx4xDS): MCXN947, N946, N547, N546 share the pinout of each package; NXP's symbols of
-  the MCXN947 serve all four. VFBGA184 (SOT2172-1, 9 x 9 mm, 0.5 mm): the footprint is drawn here from the ball map
-  of NXP's footprint, its 3D model made from it (gen_packages.py). HLQFP100 (SOT2229-1): KiCad's footprint of that
-  package, its thermal pad numbered 0 as the datasheet does ("HLQFP package pin 0 is the thermal pad"), VSS.
-- MCX A15x/A14x (datasheet MCXAP64M96FS3): MCXA153, A152, A143, A142 share the pinout of each package.
-  HVQFN48 (SOT619-28) and LQFP64 (SOT1699-1): KiCad's footprints and models. HVQFN32 (SOT617-29): the footprint
-  waits for NXP's drawing of the package (size of the exposed pad); the symbols name it already.
+- MCX N94x/N55x/N54x/N53x/N52x/N24x and their T parts (MCXNP184M150F70 Rev. 9, MCXNTP184M170F70 Rev. 2.0): the
+  VFBGA184 has one pinout for all, the HLQFP100 one for the N94x and one for the rest. VFBGA184 (SOT2172-1, 98ASA01888D,
+  9 x 9 mm, 0.5 mm): the footprint is drawn here from the ball map of NXP's footprint, its 3D model made from it
+  (gen_packages.py). HLQFP100 (98ASA02131D; the parts ...VKLT, which replace ...VNLT): KiCad's footprint of the
+  LQFP100 with an exposed pad, the pad numbered 0 as the datasheet does, VSS.
+- MCX N235/N236 (MCXN23x Rev. 3): VFBGA184 and HLQFP100 as above, their own pinout (the spreadsheet attached to the
+  datasheet).
+- MCX A345/346/355/356/365/366 (MCXAP144M240F60 Rev. 6): LQFP144 (20 x 20 mm), LQFP100 (14 x 14 mm), LQFP64
+  (10 x 10 mm) from KiCad's footprints and models; WFBGA169 (98ASA02230D, 7 x 7 x 0.8 mm, 0.5 mm, a full 13 x 13 grid)
+  drawn here, its model made by gen_packages.py. The LQFP100 and LQFP64 of the A36x and of the A34x/A35x differ.
+- MCX A15x/A14x (datasheet MCXAP64M96FS3): MCXA153, A152, A143, A142 share the pinout of each package (NXP's
+  symbols of the MCXA153). HVQFN48 (SOT619-28) and LQFP64 (SOT1699-1): KiCad's footprints and models. HVQFN32
+  (SOT617-29): the footprint waits for NXP's drawing of the package (size of the exposed pad); the symbols name it.
+- Not drawn: the WLCSP123 and HDQFP172 packages of the MCX N (their footprints need NXP's drawings 98ASA02243D and
+  98ASA01107D), so the MCXN246 (WLCSP123 only) is missing.
 """
 import json
 import os
@@ -34,25 +43,85 @@ import gen_packages  # noqa: E402
 MODELS = 'https://raw.githubusercontent.com/deepin-community/kicad-packages3d/53e881c42ba93fdd041b9d1e5dc495a0f5214457/'
 SOURCE = 'drawn by ctrlBOARD from the pin table of NXP\'s MCX ECAD symbols and datasheet'
 KICAD_LICENSE = 'CC-BY-SA-4.0 with the KiCad library exception for designs'
-DS_N = 'https://www.nxp.com/docs/en/data-sheet/MCXNx4xDS.pdf'
+DS_N = 'https://www.nxp.com/docs/en/data-sheet/MCXNP184M150F70.pdf'
+DS_NT = 'https://www.nxp.com/docs/en/data-sheet/MCXNTP184M170F70.pdf'
+DS_N23 = 'https://www.nxp.com/docs/en/data-sheet/MCXN23x.pdf'
+DS_A3 = 'https://www.nxp.com/docs/en/data-sheet/MCXAP144M240F60.pdf'
 DS_A = 'https://www.nxp.com/docs/en/data-sheet/MCXAP64M96FS3.pdf'
+PINOUTS = os.path.join(HERE, 'mcx_pinouts.json')
 
 BGA = 'NXP_VFBGA-184_9x9mm_Layout17x17_P0.5mm'
 HLQFP = 'NXP_HLQFP-100-1EP_14x14mm_P0.5mm_EP6.9x6.9mm'
 QFN48 = 'VQFN-48-1EP_7x7mm_P0.5mm_EP4.2x4.2mm'
 LQFP64 = 'LQFP-64_10x10mm_P0.5mm'
 QFN32 = 'NXP_HVQFN-32-1EP_5x5mm_P0.5mm_SOT617-29'
+LQFP100 = 'LQFP-100_14x14mm_P0.5mm'
+LQFP144 = 'LQFP-144_20x20mm_P0.5mm'
+WBGA = 'NXP_WFBGA-169_7x7mm_Layout13x13_P0.5mm'
 
-# Part: (flash kB, SRAM kB, what it has); from NXP's fact sheets MCXNFS and MCXAFS.
+# Part: (flash kB, SRAM kB, cores, what it has, pinout of its HLQFP100, its packages); from the tables "Ordering
+# information" and "Feature comparison" of the datasheets.
 N_PARTS = {
-    'MCXN947': (2048, 512, 'NPU, PLC, USB HS, 2x 12b + 1x 14b DAC, 3 op amps, 2x CAN FD'),
-    'MCXN946': (1024, 352, 'NPU, USB HS, 2x 12b + 1x 14b DAC, 3 op amps, 2x CAN FD'),
-    'MCXN547': (2048, 512, 'NPU, USB HS, 1x 12b DAC, 1x CAN FD'),
-    'MCXN546': (1024, 352, 'NPU, USB HS, 1x 12b DAC, 1x CAN FD'),
+    'MCXN947': (2048, 512, 2, 'NPU, PowerQuad, USB HS + FS, Ethernet, 2x CAN FD', 'N94', 'DK'),
+    'MCXN946': (1024, 352, 2, 'NPU, PowerQuad, USB HS + FS, Ethernet, 2x CAN FD', 'N94', 'DK'),
+    'MCXN547': (2048, 512, 2, 'NPU, PowerQuad, USB HS + FS, Ethernet, 1x CAN FD', 'N5', 'DK'),
+    'MCXN546': (1024, 352, 2, 'NPU, PowerQuad, USB HS + FS, Ethernet, 1x CAN FD', 'N5', 'DK'),
+    'MCXN537': (2048, 512, 2, 'NPU, PowerQuad, USB HS, 1x CAN FD', 'N5', 'DK'),
+    'MCXN536': (1024, 352, 2, 'NPU, PowerQuad, USB HS, 1x CAN FD', 'N5', 'DK'),
+    'MCXN527': (2048, 512, 2, 'PowerQuad, USB HS + FS', 'N5', 'DK'),
+    'MCXN526': (1024, 352, 2, 'PowerQuad, USB HS + FS', 'N5', 'DK'),
+    'MCXN247': (2048, 512, 1, 'USB HS, Ethernet, 2x CAN FD', 'N5', 'DK'),
 }
+NT_PARTS = {
+    'MCXN947T': (2048, 512, 2, 'NPU, PowerQuad, USB HS + FS, Ethernet, 2x CAN FD', 'N94', 'DK'),
+    'MCXN946T': (1024, 352, 2, 'NPU, PowerQuad, USB HS + FS, Ethernet, 2x CAN FD', 'N94', 'DK'),
+    'MCXN557T': (2048, 512, 2, 'NPU, PowerQuad, USB HS + FS, Ethernet, 1x CAN FD', 'N5', 'D'),
+    'MCXN556T': (1024, 512, 2, 'NPU, PowerQuad, USB HS + FS, Ethernet, 1x CAN FD', 'N5', 'D'),
+    'MCXN547T': (2048, 512, 2, 'NPU, PowerQuad, USB HS + FS, Ethernet, 1x CAN FD', 'N5', 'DK'),
+    'MCXN546T': (1024, 352, 2, 'NPU, PowerQuad, USB HS + FS, Ethernet, 1x CAN FD', 'N5', 'DK'),
+    'MCXN537T': (2048, 512, 2, 'NPU, PowerQuad, USB HS, 1x CAN FD', 'N5', 'DK'),
+    'MCXN536T': (1024, 352, 2, 'NPU, PowerQuad, USB HS, 1x CAN FD', 'N5', 'DK'),
+    'MCXN527T': (2048, 512, 2, 'PowerQuad, USB HS + FS', 'N5', 'DK'),
+    'MCXN526T': (1024, 352, 2, 'PowerQuad, USB HS + FS', 'N5', 'DK'),
+    'MCXN247T': (2048, 512, 1, 'USB HS, Ethernet, 2x CAN FD', 'N5', 'DK'),
+}
+N23_PARTS = {'MCXN236': (1024, 352), 'MCXN235': (512, 192)}
+# Part: (MHz, flash kB, SRAM kB)
+A3_PARTS = {'MCXA345': (180, 512, 128), 'MCXA346': (180, 1024, 256), 'MCXA355': (240, 512, 128),
+            'MCXA356': (240, 1024, 256), 'MCXA365': (240, 512, 128), 'MCXA366': (240, 1024, 256)}
 A_PARTS = {'MCXA153': (128, 32, 96), 'MCXA152': (64, 16, 96), 'MCXA143': (128, 32, 48), 'MCXA142': (64, 16, 48)}
-N_PACKAGES = {'VDFT': ('VFBGA184 9x9 mm 0.5 mm', BGA), 'VNLT': ('HLQFP100 14x14 mm 0.5 mm', HLQFP)}
+N_PACKAGES = {'D': ('VDFT', 'VFBGA184 9x9 mm 0.5 mm', BGA), 'K': ('VKLT', 'HLQFP100 14x14 mm 0.5 mm', HLQFP)}
+A3_PACKAGES = {'VPN': ('WFBGA169', 'WFBGA169 7x7 mm 0.5 mm', WBGA), 'VLQ': ('LQFP144', 'LQFP144 20x20 mm 0.5 mm', LQFP144),
+               'VLL': ('LQFP100', 'LQFP100 14x14 mm 0.5 mm', LQFP100), 'VLH': ('LQFP64', 'LQFP64 10x10 mm 0.5 mm', LQFP64)}
 A_PACKAGES = {'VFM': ('HVQFN32 5x5 mm', QFN32), 'VFT': ('HVQFN48 7x7 mm', QFN48), 'VLH': ('LQFP64 10x10 mm', LQFP64)}
+ROWS = 'ABCDEFGHJKLMNPRTUVWY'  # the rows of a ball grid, without I, O, Q, S, X, Z
+
+
+def wfbga_footprint():
+    """WFBGA169 of the MCX A3x: 7 x 7 x 0.8 mm, a full 13 x 13 grid of 0.5 mm, ball A1 at the top left (98ASA02230D);
+    pads of 0.25 mm, NSMD, as KiCad's footprints of 0.5 mm grids have them."""
+    out = [f'(footprint "{WBGA}"', '\t(version 20240108)', '\t(generator "ctrlBOARD")', '\t(layer "F.Cu")',
+           '\t(descr "WFBGA169, 7 x 7 x 0.8 mm body, 0.5 mm pitch, full 13 x 13 grid (NXP 98ASA02230D, MCX A34x/A35x/A36x)")',
+           '\t(tags "BGA 169 0.5 WFBGA NXP MCX A34x A35x A36x")',
+           '\t(property "Reference" "REF**" (at 0 -4.6 0) (layer "F.SilkS") (effects (font (size 1 1) (thickness 0.15))))',
+           f'\t(property "Value" "{WBGA}" (at 0 4.6 0) (layer "F.Fab") (effects (font (size 1 1) (thickness 0.15))))',
+           '\t(attr smd)']
+    h = 3.5
+    fab = [(-h + 0.7, -h), (h, -h), (h, h), (-h, h), (-h, -h + 0.7)]
+    for a, b in zip(fab, fab[1:] + fab[:1]):
+        out.append(f'\t(fp_line (start {a[0]} {a[1]}) (end {b[0]} {b[1]}) (stroke (width 0.1) (type solid)) (layer "F.Fab"))')
+    t = h + 0.11
+    for a, b in (((-t, -t + 0.7), (-t, t)), ((-t, t), (t, t)), ((t, t), (t, -t)), ((t, -t), (-t + 0.7, -t)), ((-t, -t + 0.4), (-t + 0.4, -t))):
+        out.append(f'\t(fp_line (start {a[0]:.2f} {a[1]:.2f}) (end {b[0]:.2f} {b[1]:.2f}) (stroke (width 0.12) (type solid)) (layer "F.SilkS"))')
+    out.append('\t(fp_rect (start -4.5 -4.5) (end 4.5 4.5) (stroke (width 0.05) (type solid)) (fill none) (layer "F.CrtYd"))')
+    out.append('\t(fp_text user "${REFERENCE}" (at 0 0 0) (layer "F.Fab") (effects (font (size 1 1) (thickness 0.15))))')
+    for r in range(13):
+        for c in range(13):
+            x, y = (c - 6) * 0.5, (r - 6) * 0.5
+            out.append(f'\t(pad "{ROWS[r]}{c + 1}" smd circle (at {x:g} {y:g}) (size 0.25 0.25) (layers "F.Cu" "F.Paste" "F.Mask"))')
+    out.append(f'\t(model "{WBGA}.step" (offset (xyz 0 0 0)) (scale (xyz 1 1 1)) (rotate (xyz 0 0 0)))')
+    out.append(')')
+    return '\n'.join(out) + '\n'
 
 
 def bga_footprint(nxp):
@@ -116,6 +185,8 @@ def port(name):
 
 def kind(name):
     first = name.split('/')[0]
+    if first == 'NC':
+        return 'no_connect'
     if port(name):
         return 'bidirectional'
     if first.startswith(('VDD', 'VSS', 'VREFH', 'VREFL', 'VBAT')):
@@ -188,8 +259,9 @@ def draw(name, pins, units):
             unit([g], [], f'P{port(g[0][1])[0]}', number, s)
             number += 1
         analog = [p for p in other if p[1].startswith('ANA')]
-        rest = [p for p in other if not p[1].startswith('ANA')]
-        unit([rest] if rest else [], [analog] if analog else [], 'SYSTEM, USB, ANALOG', number, s)
+        unconnected = [p for p in other if kind(p[1]) == 'no_connect']
+        rest = [p for p in other if not p[1].startswith('ANA') and kind(p[1]) != 'no_connect']
+        unit([g for g in (rest, unconnected) if g], [analog] if analog else [], 'SYSTEM, USB, ANALOG', number, s)
         unit([supply], [ground], 'POWER', number + 1, s)
         s['units'] = number + 1
     else:
@@ -240,8 +312,14 @@ def main():
         text = text.replace(f'Package_DFN_QFN.3dshapes/{QFN48}.step', 'Package_DFN_QFN.3dshapes/VQFN-48-1EP_7x7mm_P0.5mm_EP4.1x4.1mm.step')
         open(os.path.join(pretty, QFN48 + '.kicad_mod'), 'w', encoding='utf-8').write(text)
         fetch(cache, 'Package_DFN_QFN.3dshapes/VQFN-48-1EP_7x7mm_P0.5mm_EP4.1x4.1mm.step')
-        shutil.copy(os.path.join(footprints, 'Package_QFP.pretty', LQFP64 + '.kicad_mod'), pretty)
-        fetch(cache, f'Package_QFP.3dshapes/{LQFP64}.step')
+        for name in (LQFP64, LQFP100, LQFP144):
+            shutil.copy(os.path.join(footprints, 'Package_QFP.pretty', name + '.kicad_mod'), pretty)
+            fetch(cache, f'Package_QFP.3dshapes/{name}.step')
+        # WFBGA169 (98ASA02230D): 0.8 mm high on the board with its balls.
+        with open(os.path.join(pretty, WBGA + '.kicad_mod'), 'w', encoding='utf-8') as f:
+            f.write(wfbga_footprint())
+        gen_packages.HEIGHT['WFBGA'] = 0.8 - stand
+        gen_packages.write_step(gen_packages.model(os.path.join(pretty, WBGA + '.kicad_mod')), os.path.join(made, WBGA + '.step'), WBGA)
 
         raw = os.path.join(work, 'raw.ctrllib')
         subprocess.run([cli, 'convert-kicad', os.path.join(nxp, 'MCXN.kicad_sym'), os.path.join(nxp, 'MCXA.kicad_sym'), pretty,
@@ -255,21 +333,57 @@ def main():
         fields.pop('manufacturer', None)
         if fp['name'] == BGA:
             fields.update({'license': 'GPL-3.0 (ctrlBOARD); ball map from NXP', 'source': 'NXP MCX N947 ECAD footprint, NXP SOT2172-1'})
+        elif fp['name'] == WBGA:
+            fields.update({'license': 'GPL-3.0 (ctrlBOARD)', 'source': 'NXP MCXAP144M240F60 (WFBGA169 7 x 7 x 0.8 mm, 0.5 mm, 13 x 13), 98ASA02230D'})
         else:
-            fields.update({'license': KICAD_LICENSE, 'source': 'KiCad 10 libraries (kicad-footprints, kicad-packages3D)'})
-    # NXP's symbols give the pin tables only: number and name of every pin (as the datasheet's pinout has them).
-    tables = {s['name']: pin_table(s) for s in lib['symbols']}
+            fields.update({'license': KICAD_LICENSE, 'source': 'KiCad 10 libraries (kicad-footprints, kicad-packages3d)'})
+    balls = {p['name'] for fp in lib['footprints'] if fp['name'] == BGA for p in fp['pads']}
+    pinouts = json.load(open(PINOUTS, encoding='utf-8'))
+
+    def sheet(family, key, footprint):
+        """[(number, name)] of a table of mcx_pinouts.json; every pad of the footprint has its pin, and no more."""
+        pins = [(n, name) for n, name in pinouts[family]['tables'][key]]
+        pads = {p['name'] for fp in lib['footprints'] if fp['name'] == footprint for p in fp['pads'] if p['name']}
+        if {n for n, _ in pins} != pads:
+            raise SystemExit(f'{family} {key}: the pins {sorted({n for n, _ in pins} ^ pads)} and the pads of {footprint} differ')
+        return pins
+
     symbols = []
-    for part, (flash, ram, has) in N_PARTS.items():
-        for suffix, (package, footprint) in N_PACKAGES.items():
-            s = draw(part + suffix, tables['MCXN947' + suffix], units=True)
-            s['footprint'] = footprint
-            note = '' if part == 'MCXN947' else '; pin functions as MCXN947: those the part lacks are not available'
-            s['fields'] = {'manufacturer': 'NXP', 'datasheet': DS_N,
-                           'description': f'NXP MCX {part[3:]}, dual Arm Cortex-M33 150 MHz, {flash} KB flash, {ram} KB SRAM, {has}, {package}{note}',
-                           'keywords': 'NXP MCX N MCXN94x MCXN54x Cortex-M33 ' + package.split()[0],
-                           'source': SOURCE + ' (MCXN947' + suffix + ')'}
-            symbols.append(s)
+
+    def add(name, pins, footprint, datasheet, description, keywords, source):
+        s = draw(name, pins, units=True)
+        s['footprint'] = footprint
+        s['fields'] = {'manufacturer': 'NXP', 'datasheet': datasheet, 'description': description, 'keywords': keywords,
+                       'source': source}
+        symbols.append(s)
+
+    for parts, datasheet, mhz in ((N_PARTS, DS_N, '150 MHz'), (NT_PARTS, DS_NT, '150 MHz (170 MHz at 0 to 105 °C)')):
+        for part, (flash, ram, cores, has, hlqfp, packages) in parts.items():
+            for p in packages:
+                suffix, package, footprint = N_PACKAGES[p]
+                key = 'VFBGA184' if p == 'D' else 'HLQFP100-' + hlqfp
+                core = 'dual Arm Cortex-M33' if cores == 2 else 'Arm Cortex-M33'
+                add(part + suffix, sheet('MCXN', key, footprint), footprint, datasheet,
+                    f'NXP MCX {part[3:]}, {core} {mhz}, {flash} KB flash, {ram} KB SRAM, {has}, {package}',
+                    'NXP MCX N MCXN94x MCXN5xx MCXN24x Cortex-M33 ' + package.split()[0],
+                    f'drawn by ctrlBOARD from the pin table of {pinouts["MCXN"]["source"]}')
+    for part, (flash, ram) in N23_PARTS.items():
+        for p in 'DK':
+            suffix, package, footprint = N_PACKAGES[p]
+            add(part + suffix, sheet('MCXN23', package.split()[0], footprint), footprint, DS_N23,
+                f'NXP MCX {part[3:]}, Arm Cortex-M33 150 MHz, {flash} KB flash, {ram} KB SRAM, USB HS, 2x CAN FD, {package}',
+                'NXP MCX N MCXN23x Cortex-M33 ' + package.split()[0],
+                f'drawn by ctrlBOARD from the pin table of {pinouts["MCXN23"]["source"]}')
+    for part, (mhz, flash, ram) in A3_PARTS.items():
+        for suffix, (key, package, footprint) in A3_PACKAGES.items():
+            if key in ('LQFP100', 'LQFP64'):
+                key += '-A36' if part.startswith('MCXA36') else '-A34'
+            add(part + suffix, sheet('MCXA3', key, footprint), footprint, DS_A3,
+                f'NXP MCX {part[3:]}, Arm Cortex-M33 {mhz} MHz, {flash} KB flash, {ram} KB SRAM, {package}',
+                'NXP MCX A MCXA34x MCXA35x MCXA36x Cortex-M33 ' + package.split()[0],
+                f'drawn by ctrlBOARD from the pin table of {pinouts["MCXA3"]["source"]}')
+    # NXP's symbols give the pin tables of the MCX A15x/A14x: number and name of every pin.
+    tables = {s['name']: pin_table(s) for s in lib['symbols']}
     for part, (flash, ram, mhz) in A_PARTS.items():
         for suffix, (package, footprint) in A_PACKAGES.items():
             s = draw(part + suffix, tables['MCXA153' + suffix], units=False)
@@ -280,6 +394,8 @@ def main():
                            'keywords': 'NXP MCX A MCXA14x MCXA15x Cortex-M33 ' + package.split()[0],
                            'source': SOURCE + ' (MCXA153' + suffix + ')'}
             symbols.append(s)
+    if len(balls) != 184:
+        raise SystemExit(f'{BGA}: {len(balls)} balls')
     lib['symbols'] = symbols
     with open(out, 'w', encoding='utf-8') as f:
         json.dump(lib, f, ensure_ascii=False, separators=(',', ':'))
