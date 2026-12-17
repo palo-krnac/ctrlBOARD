@@ -1835,15 +1835,15 @@ void importKicadBoard(const std::string& text, Board& board, KicadProjectReport*
                 } else if (graphic.kind == FootprintGraphic::Kind::Polygon && !graphic.filled) {
                     for (std::size_t i = 0; i < graphic.points.size(); ++i) lay(graphic.points[i], graphic.points[(i + 1) % graphic.points.size()]);
                 } else {
-                    // A filled shape in copper: a copper pour of its outline, of the net the shape names (or
-                    // of none). As any pour it keeps the clearance to other nets, so it may come out a
-                    // little smaller than drawn where it runs close to them.
+                    // A filled shape in copper: copper of its outline, of the net the shape names (or of
+                    // none), drawn as it is - no clearance cut from it, as in KiCad.
                     Zone pour;
                     pour.layer = copperLayer;
                     pour.net = netOf(item);
                     pour.padConnection = Zone::PadConnection::Solid;
                     pour.minWidth = fromMm(0.1);
                     pour.keepIslands = true;  // it stands where it was drawn, joined to something or not
+                    pour.solid = true;
                     if (graphic.kind == FootprintGraphic::Kind::Polygon) {
                         pour.outline = graphic.points;
                     } else if (graphic.kind == FootprintGraphic::Kind::Circle) {
@@ -1857,7 +1857,7 @@ void importKicadBoard(const std::string& text, Board& board, KicadProjectReport*
                     if (pour.outline.size() >= 3) {
                         board.zones.push_back(pour);
                         if (report) ++report->zones;
-                        note("Filled shapes drawn in copper outside the footprints became copper pours of their outline.");
+                        note("Filled shapes drawn in copper outside the footprints became copper of their outline, drawn as it is.");
                     }
                 }
             }

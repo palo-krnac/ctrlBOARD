@@ -935,6 +935,7 @@ TEST_CASE("A whole KiCad project comes over: the schematic with its sheets and t
     CHECK(board.zones[0].net == 0);
     CHECK(!board.zones[0].fill.empty());  // it stands alone and stays
     CHECK(board.zones[0].keepIslands);
+    CHECK(board.zones[0].solid);  // drawn as it is, without clearance cut from it
     {
         const std::string kept = (std::filesystem::temp_directory_path() / "ctrlboard-copper-shape.ctrlboard").string();
         io::saveBoard(board, kept);
@@ -942,6 +943,7 @@ TEST_CASE("A whole KiCad project comes over: the schematic with its sheets and t
         REQUIRE(again.zones.size() == 2);
         CHECK(again.zones[0].net == 0);
         CHECK(again.zones[0].keepIslands);
+        CHECK(again.zones[0].solid);
         CHECK(!again.zones[0].fill.empty());
     }
     std::swap(board.zones[0], board.zones[1]);

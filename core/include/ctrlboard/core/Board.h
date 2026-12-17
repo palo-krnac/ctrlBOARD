@@ -213,6 +213,10 @@ struct Zone {
     // Pieces of the fill that touch no copper of the net are dropped, unless the pour is a shape
     // drawn in copper for its own sake (a logo, a shield land): then they are kept.
     bool keepIslands = false;
+    // Copper drawn as it is (a filled shape of KiCad, a fill or a solid region of Altium): the fill is
+    // the whole outline, and keeps no clearance to other copper, to the edge of the board or to holes.
+    // Where it comes too close to them the rule check says so, as it would for a track.
+    bool solid = false;
     std::vector<std::pair<Point, Point>> fill;  // worked out, not edited by hand
 };
 

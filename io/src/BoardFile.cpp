@@ -1028,6 +1028,7 @@ std::string writeBoard(const Board& board) {
             }
             for (Point p : zone.outline) entry["outline"].push_back(point(p));
             if (zone.keepIslands) entry["keep_islands"] = true;
+            if (zone.solid) entry["solid"] = true;
             j["zones"].push_back(entry);
         }
     }
@@ -1302,6 +1303,7 @@ Board readBoard(const std::string& text) {
             zone.thermalGap = z.value("thermal_gap", zone.thermalGap);
             zone.spokeWidth = z.value("spoke_width", zone.spokeWidth);
             zone.keepIslands = z.value("keep_islands", false);
+            zone.solid = z.value("solid", json(false)).is_boolean() && z.value("solid", false);
             for (const json& p : z.value("outline", json::array())) zone.outline.push_back(toPoint(p));
             board.zones.push_back(zone);
         }

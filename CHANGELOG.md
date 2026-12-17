@@ -18,6 +18,12 @@ vyvedenie s mikroprekovmi, cena súčiastok s množstevnými zľavami, puzdrá p
   (`via_span`).
 - Oprava: zakázaná oblasť medi na jednej vrstve hlásila aj slepý prekov, ktorý cez tú vrstvu nejde.
 
+### Meď nakreslená tak, ako je (I-02)
+
+- Vyplnený tvar v medi z KiCadu a výplň či plná oblasť (Fill, Region) z Altia sa prenesú ako meď
+  presne svojho obrysu: neodsadzuje sa od iných sietí, okraja dosky ani otvorov, tak ako v pôvodnom
+  programe. Kde sa iných sietí dotkne, nahlási to kontrola pravidiel. V súbore kľúč `solid` pri ploche medi.
+
 ### Kóta na prekove (D-12)
 
 - Koniec kóty na vrstve položený na prekov drží na jeho strede: posunutý prekov kóta nasleduje.
