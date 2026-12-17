@@ -20,6 +20,14 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 - Hľadanie na doske (a MCP `board_find`) nájde spoje aj podľa šírky v milimetroch: „0.25“, „0,25 mm“.
 
+### Rozliata meď ako mnohouholníky
+
+- Rozliata meď sa počíta ako v KiCade: obrys zóny mínus prekážky zväčšené o odstup (knižnica Clipper2),
+  oblúky z úsekov s odchýlkou do 5 µm, potom zúžená o polovicu najužšej medi. Okraj je hladký – už nie
+  schodíky z vodorovných ťahov. Ťahy idú po obryse každého kusu a riadkami cez neho; v okne sa kreslí ako
+  jedna plocha.
+- Odstupy dodržiava s rezervou 6 µm; ostrovy bez spojenia so sieťou sa vynechajú ako doteraz.
+
 ### 3D pohľad na grafickej karte (T-07)
 
 - 3D pohľad kreslí grafická karta (OpenGL): kovové vývody a plôšky sa lesknú, maska je lesklá, púzdra

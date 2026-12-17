@@ -54,19 +54,21 @@ bool anyStrokeAbove(const Board& board, double y) {
 
 }  // namespace
 
-TEST_CASE("The edge of poured copper follows what it goes around, finer than its rows") {
+TEST_CASE("The edge of poured copper follows what it goes around: a smooth outline, not steps of its rows") {
     Board board = poured();
     board.footprints.push_back(test::testPoint("S1", 12.03, 12.07));
     test::connect(board, "SIG", "S1", "1");
     fillZones(board);
-    const Coord pitch = std::max<Coord>(board.zones[0].minWidth / 2, 10'000);
-    int fine = 0;
+    // Around the round pad of the other net the copper runs along a circle: strokes that slant.
+    const Vec2 pad{fromMm(12.03), fromMm(12.07)};
+    int around = 0;
     for (const auto& [from, to] : board.zones[0].fill) {
-        fine += from.x % pitch != 0 || to.x % pitch != 0;
-        REQUIRE(from.x <= to.x);
+        const bool slanted = from.x != to.x && from.y != to.y;
+        const double near = std::hypot(static_cast<double>(from.x) - pad.x, static_cast<double>(from.y) - pad.y);
+        around += slanted && near < fromMm(2);
     }
-    REQUIRE(fine > 4);     // the ends beside the round pad stand between the cells
-    requireClean(board);  // and keep the clearance all the same
+    REQUIRE(around > 8);
+    requireClean(board);  // and they keep the clearance all the same
 }
 
 TEST_CASE("Poured copper keeps the wider clearance of an area with its own rules") {

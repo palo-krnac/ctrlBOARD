@@ -2,307 +2,304 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdlib>
 #include <cstdint>
+#include <functional>
+#include <map>
 #include <numeric>
 
 #include "ctrlboard/core/Copper.h"
+#include "clipper2/clipper.h"
 
 namespace ctrlboard::core {
 namespace {
 
-constexpr double kSlack = 2.0;  // nanometres kept beyond every rule, against rounding
 
-int findRoot(std::vector<int>& parent, int i) {
-    while (parent[i] != i) {
-        parent[i] = parent[parent[i]];
-        i = parent[i];
-    }
-    return i;
+// Poured copper is worked out as polygons, as KiCad does: the area of the zone, less what it must keep
+// away from, each grown by its clearance; the piece that is left is opened by half the narrowest copper,
+// so that nothing thinner stays. The copper is written as strokes of that width: along the outline of
+// every piece and in rows across it, so that its edge is the smooth outline itself.
+using Clipper2Lib::Path64;
+using Clipper2Lib::Paths64;
+using Clipper2Lib::Point64;
+
+constexpr double kArc = 5'000;      // nm: the most a curve cut into straight pieces stands off the true curve (as KiCad)
+constexpr double kMargin = 6'000;   // nm: added to every distance kept, so that the straight pieces never come closer
+
+Point64 at(Vec2 p) { return Point64(static_cast<int64_t>(std::llround(p.x)), static_cast<int64_t>(std::llround(p.y))); }
+Path64 pathOf(const std::vector<Point>& polygon) {
+    Path64 path;
+    for (Point p : polygon) path.push_back(Point64(p.x, p.y));
+    return path;
 }
 
-// A grid of cells over the zone; a cell is free when a stroke may pass its centre.
-struct Raster {
-    Coord pitch = 0;
-    Coord originX = 0, originY = 0;
-    int width = 0, height = 0;
-    std::vector<std::uint8_t> free;
-    // What was blocked, kept so that the ends of the strokes can be found finer than the cells.
-    struct Obstacle {
-        Shape shape;
-        double reach = 0;
-        bool hasSpokes = false;
-        Vec2 spokes;
-        double spoke = 0;
+// Shapes grown by distances, put together by distance so that each distance is grown in one go.
+struct Grower {
+    struct Group {
+        Paths64 open;    // lines and points, grown with round ends
+        Paths64 closed;  // outlines, grown with round corners
     };
-    std::vector<Obstacle> obstacles;
+    std::map<int64_t, Group> groups;  // by the distance grown, in nm
 
-    double x(int ix) const { return static_cast<double>(originX + static_cast<Coord>(ix) * pitch); }
-    double y(int iy) const { return static_cast<double>(originY + static_cast<Coord>(iy) * pitch); }
-
-    // Marks the cells inside the polygon as free (`inside`) or clears those outside.
-    void keepInside(const std::vector<Point>& polygon, bool first) {
-        const double p = static_cast<double>(pitch);
-        std::vector<std::uint8_t> row(width);
-        for (int iy = 0; iy < height; ++iy) {
-            std::fill(row.begin(), row.end(), 0);
-            std::vector<double> crossings;
-            for (std::size_t i = 0; i < polygon.size(); ++i) {
-                const Vec2 a = toVec(polygon[i]);
-                const Vec2 b = toVec(polygon[(i + 1) % polygon.size()]);
-                if ((a.y > y(iy)) != (b.y > y(iy))) {
-                    crossings.push_back(a.x + (b.x - a.x) * (y(iy) - a.y) / (b.y - a.y));
-                }
-            }
-            std::sort(crossings.begin(), crossings.end());
-            for (std::size_t c = 0; c + 1 < crossings.size(); c += 2) {
-                const int from = std::max(0, static_cast<int>(std::ceil((crossings[c] - static_cast<double>(originX)) / p)));
-                const int to = std::min(width - 1, static_cast<int>(std::floor((crossings[c + 1] - static_cast<double>(originX)) / p)));
-                for (int ix = from; ix <= to; ++ix) {
-                    row[ix] = 1;
-                }
-            }
-            for (int ix = 0; ix < width; ++ix) {
-                std::uint8_t& cell = free[static_cast<std::size_t>(iy) * width + ix];
-                cell = first ? row[ix] : (cell && row[ix]);
-            }
+    // The shape grown by `grow`: everything within `grow` of it (and a margin more).
+    void add(const Shape& shape, double grow) {
+        if (shape.kind == Shape::Kind::Capsule) {
+            Group& group = groups[std::llround(shape.r + grow + kMargin)];
+            Path64 line{at(shape.a)};
+            if (std::hypot(shape.b.x - shape.a.x, shape.b.y - shape.a.y) > 1) line.push_back(at(shape.b));
+            group.open.push_back(line);
+        } else if (shape.kind == Shape::Kind::Rect) {
+            // A rectangle with round corners is the rectangle inside them grown by their radius.
+            const double r = std::min({shape.r, (shape.b.x - shape.a.x) / 2, (shape.b.y - shape.a.y) / 2});
+            const Vec2 low{shape.a.x + r, shape.a.y + r}, high{shape.b.x - r, shape.b.y - r};
+            Group& group = groups[std::llround(r + grow + kMargin)];
+            group.closed.push_back({at(low), at({high.x, low.y}), at(high), at({low.x, high.y})});
+        } else if (shape.points.size() >= 3) {
+            Group& group = groups[std::llround(grow + kMargin)];
+            Path64 path;
+            for (Vec2 p : shape.points) path.push_back(at(p));
+            if (Clipper2Lib::Area(path) < 0) std::reverse(path.begin(), path.end());
+            group.closed.push_back(path);
         }
     }
-
-    // Clears every cell inside the polygon.
-    void clearInside(const std::vector<Point>& polygon) {
-        for (int iy = 0; iy < height; ++iy) {
-            std::vector<double> crossings;
-            for (std::size_t i = 0; i < polygon.size(); ++i) {
-                const Vec2 a = toVec(polygon[i]);
-                const Vec2 b = toVec(polygon[(i + 1) % polygon.size()]);
-                if ((a.y > y(iy)) != (b.y > y(iy))) {
-                    crossings.push_back(a.x + (b.x - a.x) * (y(iy) - a.y) / (b.y - a.y));
-                }
-            }
-            std::sort(crossings.begin(), crossings.end());
-            for (std::size_t c = 0; c + 1 < crossings.size(); c += 2) {
-                const int from = std::max(0, static_cast<int>(std::ceil((crossings[c] - static_cast<double>(originX)) / static_cast<double>(pitch))));
-                const int to = std::min(width - 1, static_cast<int>(std::floor((crossings[c + 1] - static_cast<double>(originX)) / static_cast<double>(pitch))));
-                for (int ix = from; ix <= to; ++ix) {
-                    free[static_cast<std::size_t>(iy) * width + ix] = 0;
-                }
-            }
-        }
+    // A polygon grown by `grow`.
+    void add(const Path64& polygon, double grow) {
+        if (polygon.size() < 3) return;
+        Path64 path = polygon;
+        if (Clipper2Lib::Area(path) < 0) std::reverse(path.begin(), path.end());
+        groups[std::llround(grow + kMargin)].closed.push_back(path);
     }
-
-    // Clears every cell whose centre is closer than `reach` to the shape. With
-    // `spokes`, cells within `spoke` of the upright or the level line through
-    // that point are left alone: the four spokes of a thermal relief.
-    void block(const Shape& shape, double reach, const Vec2* spokes = nullptr, double spoke = 0) {
-        obstacles.push_back({shape, reach, spokes != nullptr, spokes ? *spokes : Vec2{}, spoke});
-        const double p = static_cast<double>(pitch);
-        const int x0 = std::max(0, static_cast<int>(std::floor((shape.min().x - reach - static_cast<double>(originX)) / p)));
-        const int x1 = std::min(width - 1, static_cast<int>(std::ceil((shape.max().x + reach - static_cast<double>(originX)) / p)));
-        const int y0 = std::max(0, static_cast<int>(std::floor((shape.min().y - reach - static_cast<double>(originY)) / p)));
-        const int y1 = std::min(height - 1, static_cast<int>(std::ceil((shape.max().y + reach - static_cast<double>(originY)) / p)));
-        for (int iy = y0; iy <= y1; ++iy) {
-            for (int ix = x0; ix <= x1; ++ix) {
-                std::uint8_t& cell = free[static_cast<std::size_t>(iy) * width + ix];
-                if (cell && distance({x(ix), y(iy)}, shape) < reach) {
-                    if (spokes && (std::fabs(x(ix) - spokes->x) <= spoke || std::fabs(y(iy) - spokes->y) <= spoke)) {
-                        continue;
-                    }
-                    cell = 0;
-                }
-            }
+    Paths64 result() const {
+        Paths64 all;
+        for (const auto& [delta, group] : groups) {
+            Clipper2Lib::ClipperOffset offset(2.0, kArc);
+            if (!group.open.empty()) offset.AddPaths(group.open, Clipper2Lib::JoinType::Round, Clipper2Lib::EndType::Round);
+            if (!group.closed.empty()) offset.AddPaths(group.closed, Clipper2Lib::JoinType::Round, Clipper2Lib::EndType::Polygon);
+            Paths64 grown;
+            offset.Execute(static_cast<double>(delta), grown);
+            all.insert(all.end(), grown.begin(), grown.end());
         }
+        return all;
     }
 };
 
-struct Run {
-    int row = 0;
-    int from = 0;
-    int to = 0;
-    double fromX = 0, toX = 0;  // where the stroke really ends: finer than the cells, for a smooth edge
-};
+// How far a point is from the nearest side of the paths.
+double distanceToPaths(Vec2 p, const Paths64& paths) {
+    double best = 1e300;
+    for (const Path64& path : paths) {
+        for (std::size_t i = 0; i < path.size(); ++i) {
+            const Point64& a = path[i];
+            const Point64& b = path[(i + 1) % path.size()];
+            best = std::min(best, pointSegmentDistance(p, {static_cast<double>(a.x), static_cast<double>(a.y)}, {static_cast<double>(b.x), static_cast<double>(b.y)}));
+        }
+    }
+    return best;
+}
 
-void fillZone(Board& board, std::size_t index, bool keepLoosePieces) {
+// Whether a point is inside a piece: inside its outline and outside its holes.
+bool insidePiece(Vec2 p, const Paths64& piece) {
+    int inside = 0;
+    const Point64 q = at(p);
+    for (const Path64& path : piece) {
+        if (Clipper2Lib::PointInPolygon(q, path) != Clipper2Lib::PointInPolygonResult::IsOutside) inside ^= 1;
+    }
+    return inside != 0;
+}
+
+// `poured`: the copper of the zones poured before this one in the same pass, as polygons, by zone.
+void fillZone(Board& board, std::size_t index, bool keepLoosePieces, std::vector<Paths64>& poured) {
     Zone& zone = board.zones[index];
     zone.fill.clear();
+    zone.filled.clear();
     const bool boardOutline = board.outline.size() >= 3;
     const std::vector<Point>& area = zone.outline.size() >= 3 ? zone.outline : board.outline;
     if (area.size() < 3 || zone.minWidth <= 0 || zone.layer < 0 || zone.layer >= board.copperLayers) {
         return;
     }
-
-    Coord minX = area[0].x, maxX = area[0].x, minY = area[0].y, maxY = area[0].y;
-    for (Point p : area) {
-        minX = std::min(minX, p.x);
-        maxX = std::max(maxX, p.x);
-        minY = std::min(minY, p.y);
-        maxY = std::max(maxY, p.y);
-    }
-
-    // Rows half a stroke apart: neighbouring strokes overlap and the fill is solid.
-    Raster raster;
     const double radius = static_cast<double>(zone.minWidth) / 2;
-    raster.pitch = std::max<Coord>(zone.minWidth / 2, 10'000);
-    raster.originX = (minX / raster.pitch) * raster.pitch;
-    raster.originY = (minY / raster.pitch) * raster.pitch;
-    raster.width = static_cast<int>((maxX - raster.originX) / raster.pitch) + 1;
-    raster.height = static_cast<int>((maxY - raster.originY) / raster.pitch) + 1;
-    if (static_cast<double>(raster.width) * raster.height > 60e6) {
-        return;  // too fine for this area; the zone stays empty and the DRC reports its net as open
-    }
-    raster.free.assign(static_cast<std::size_t>(raster.width) * raster.height, 0);
-    raster.keepInside(area, true);
-    if (boardOutline && &area != &board.outline && !zone.solid) {
-        raster.keepInside(board.outline, false);
-    }
-
-    // A stroke is checked at cell centres. Between two neighbouring centres it
-    // can be closer to an obstacle than at either, by at most this much.
-    const double pitch = static_cast<double>(raster.pitch);
-    const auto widened = [&](double reach) { return std::sqrt(reach * reach + pitch * pitch / 4) + kSlack; };
-
     const double edge = static_cast<double>(board.rules.edgeClearance);
-    for (std::size_t i = 0; i < area.size(); ++i) {
-        // The copper reaches the zone outline but does not go over it.
-        raster.block(Shape::capsule(toVec(area[i]), toVec(area[(i + 1) % area.size()]), 0),
-                     &area == &board.outline ? widened(edge + radius) : radius);
-    }
-    if (boardOutline && &area != &board.outline && !zone.solid) {
-        for (std::size_t i = 0; i < board.outline.size(); ++i) {
-            raster.block(Shape::capsule(toVec(board.outline[i]), toVec(board.outline[(i + 1) % board.outline.size()]), 0),
-                         widened(edge + radius));
-        }
-    }
-    // Copper drawn as it is stops only at its own outline.
-    const std::vector<CopperItem> copper = zone.solid ? std::vector<CopperItem>{} : collectCopper(board);
-    for (const Shape& hole : zone.solid ? std::vector<Shape>{} : mechanicalHoles(board)) {
-        raster.block(hole, widened(static_cast<double>(board.rules.holeClearance) + radius));
-    }
-    for (const std::vector<Point>& cutout : board.cutouts) {
-        if (cutout.size() < 3 || zone.solid) continue;
-        raster.clearInside(cutout);
-        for (std::size_t i = 0; i < cutout.size(); ++i) {
-            raster.block(Shape::capsule(toVec(cutout[i]), toVec(cutout[(i + 1) % cutout.size()]), 0), widened(edge + radius));
-        }
-    }
-    for (const Keepout& keepout : board.keepouts) {
-        if (!zone.solid && keepout.copper && (keepout.layer < 0 || keepout.layer == zone.layer) && keepout.outline.size() >= 3) {
-            raster.clearInside(keepout.outline);
-            for (std::size_t i = 0; i < keepout.outline.size(); ++i) {
-                raster.block(Shape::capsule(toVec(keepout.outline[i]), toVec(keepout.outline[(i + 1) % keepout.outline.size()]), 0), widened(radius));
-            }
-        }
-    }
-    for (const CopperItem& item : copper) {
-        if (item.net != zone.net && item.onLayer(zone.layer)) {
-            // An area with a wider clearance around this copper is kept; a tighter one is used for copper wholly inside it.
-            const Coord gap = board.clearanceAround(zone.net, item.net, item.shape, zone.layer);
-            raster.block(item.shape, widened(static_cast<double>(gap) + radius));
-        } else if (item.net == zone.net && item.onLayer(zone.layer) && item.kind == CopperItem::Kind::Pad &&
-                   zone.padConnection != Zone::PadConnection::Solid) {
-            if (zone.padConnection == Zone::PadConnection::None) {
-                raster.block(item.shape, widened(static_cast<double>(board.rules.clearance) + radius));
-            } else {
-                // Four spokes through the middle of the pad stay; the rest of a ring around it is cleared.
-                const Vec2 middle{(item.shape.min().x + item.shape.max().x) / 2, (item.shape.min().y + item.shape.max().y) / 2};
-                const double spoke = std::max(static_cast<double>(zone.spokeWidth) / 2 - radius, pitch * 0.51);
-                raster.block(item.shape, widened(static_cast<double>(zone.thermalGap) + radius), &middle, spoke);
-            }
-        }
-    }
-
-    // Runs of free cells in each row become strokes.
-    std::vector<Run> runs;
-    std::vector<int> rowStart(raster.height + 1, 0);
-    for (int iy = 0; iy < raster.height; ++iy) {
-        rowStart[iy] = static_cast<int>(runs.size());
-        for (int ix = 0; ix < raster.width; ++ix) {
-            if (!raster.free[static_cast<std::size_t>(iy) * raster.width + ix]) {
-                continue;
-            }
-            int end = ix;
-            while (end + 1 < raster.width && raster.free[static_cast<std::size_t>(iy) * raster.width + end + 1]) {
-                ++end;
-            }
-            runs.push_back({iy, ix, end, raster.x(ix), raster.x(end)});
-            ix = end;
-        }
-    }
-    rowStart[raster.height] = static_cast<int>(runs.size());
-
-    // A smooth edge: each end of a stroke is moved from the last free cell towards the first blocked
-    // one as far as everything that blocks allows. The same test as for the cells, so the rules hold:
-    // two tested points of a stroke are never further apart than one cell.
-    {
-        std::vector<std::vector<int>> near(static_cast<std::size_t>(raster.height));
-        for (std::size_t o = 0; o < raster.obstacles.size(); ++o) {
-            const Raster::Obstacle& obstacle = raster.obstacles[o];
-            const int y0 = std::max(0, static_cast<int>(std::floor((obstacle.shape.min().y - obstacle.reach - static_cast<double>(raster.originY)) / pitch)));
-            const int y1 = std::min(raster.height - 1, static_cast<int>(std::ceil((obstacle.shape.max().y + obstacle.reach - static_cast<double>(raster.originY)) / pitch)));
-            for (int iy = y0; iy <= y1; ++iy) near[static_cast<std::size_t>(iy)].push_back(static_cast<int>(o));
-        }
-        const auto freeAt = [&](double px, int row) {
-            const double py = raster.y(row);
-            for (int o : near[static_cast<std::size_t>(row)]) {
-                const Raster::Obstacle& obstacle = raster.obstacles[static_cast<std::size_t>(o)];
-                if (px < obstacle.shape.min().x - obstacle.reach || px > obstacle.shape.max().x + obstacle.reach) continue;
-                if (obstacle.hasSpokes && (std::fabs(px - obstacle.spokes.x) <= obstacle.spoke || std::fabs(py - obstacle.spokes.y) <= obstacle.spoke)) continue;
-                if (distance({px, py}, obstacle.shape) < obstacle.reach) return false;
-            }
-            return true;
-        };
-        for (Run& run : runs) {
-            for (const bool left : {true, false}) {
-                const int beyond = left ? run.from - 1 : run.to + 1;
-                if (beyond < 0 || beyond >= raster.width) continue;
-                double good = left ? run.fromX : run.toX, bad = raster.x(beyond);
-                for (int step = 0; step < 4; ++step) {
-                    const double middle = (good + bad) / 2;
-                    (freeAt(middle, run.row) ? good : bad) = middle;
-                }
-                (left ? run.fromX : run.toX) = good;
-            }
-        }
-    }
-    const auto shapeOf = [&](const Run& run) {
-        return Shape::capsule({run.fromX, raster.y(run.row)}, {run.toX, raster.y(run.row)}, radius);
+    const auto inset = [&](const Paths64& paths, double by) {
+        return Clipper2Lib::InflatePaths(paths, -by, Clipper2Lib::JoinType::Round, Clipper2Lib::EndType::Polygon, 2.0, kArc);
     };
 
-    // Join the strokes that touch, then keep only the pieces that reach a
-    // pad, track or via of the net: copper joined to nothing is left out.
-    const int count = static_cast<int>(runs.size());
-    std::vector<int> parent(count);
-    std::iota(parent.begin(), parent.end(), 0);
-    for (int iy = 0; iy + 1 < raster.height; ++iy) {
-        for (int a = rowStart[iy]; a < rowStart[iy + 1]; ++a) {
-            for (int b = rowStart[iy + 1]; b < rowStart[iy + 2]; ++b) {
-                if (runs[b].from > runs[a].to + 2) {
+    // Where copper may be: the zone, inside the board and away from its edge.
+    Paths64 region = Clipper2Lib::Union(Paths64{pathOf(area)}, Clipper2Lib::FillRule::EvenOdd);
+    if (&area == &board.outline && !zone.solid) {
+        region = inset(region, edge + kMargin);
+    } else if (boardOutline && !zone.solid) {
+        region = Clipper2Lib::Intersect(region, inset(Paths64{pathOf(board.outline)}, edge + kMargin), Clipper2Lib::FillRule::NonZero);
+    }
+
+    // What it keeps away from, each grown by its distance. Copper drawn as it is (solid) stops only at its own outline.
+    // Only what comes near the zone counts: its box, widened by the widest distance kept.
+    const Clipper2Lib::Rect64 zoneBox = Clipper2Lib::GetBounds(region);
+    Coord widest = std::max({board.rules.clearance, board.rules.holeClearance, board.rules.edgeClearance, zone.thermalGap});
+    for (const NetClass& rules : board.rules.classes) widest = std::max(widest, rules.clearance);
+    for (const RuleArea& rules : board.ruleAreas) widest = std::max(widest, rules.clearance);
+    const double reachOut = 1e6 + 2 * static_cast<double>(widest) + 10 * radius;
+    const auto near = [&](Vec2 low, Vec2 high) {
+        return high.x >= static_cast<double>(zoneBox.left) - reachOut && low.x <= static_cast<double>(zoneBox.right) + reachOut &&
+               high.y >= static_cast<double>(zoneBox.top) - reachOut && low.y <= static_cast<double>(zoneBox.bottom) + reachOut;
+    };
+    const auto nearPath = [&](const Path64& path) {
+        const Clipper2Lib::Rect64 b = Clipper2Lib::GetBounds(path);
+        return near({static_cast<double>(b.left), static_cast<double>(b.top)}, {static_cast<double>(b.right), static_cast<double>(b.bottom)});
+    };
+    Grower away;
+    std::vector<CopperItem> copper;
+    if (!zone.solid) {
+        for (const Shape& hole : mechanicalHoles(board)) {
+            if (near(hole.min(), hole.max())) away.add(hole, static_cast<double>(board.rules.holeClearance));
+        }
+        for (const std::vector<Point>& cutout : board.cutouts) {
+            if (cutout.size() >= 3) away.add(pathOf(cutout), edge);
+        }
+        for (const Keepout& keepout : board.keepouts) {
+            if (keepout.copper && (keepout.layer < 0 || keepout.layer == zone.layer) && keepout.outline.size() >= 3) away.add(pathOf(keepout.outline), 0);
+        }
+        copper = collectCopper(board);
+        // The copper of zones poured before, of other nets on this layer: their polygons, grown by the widest
+        // clearance any of their strokes asks for.
+        std::map<int, Coord> pouredGap;
+        for (const CopperItem& item : copper) {
+            if (item.kind != CopperItem::Kind::Zone || item.net == zone.net || !item.onLayer(zone.layer)) continue;
+            Coord& gap = pouredGap[item.index];
+            gap = std::max(gap, board.clearanceAround(zone.net, item.net, item.shape, zone.layer));
+        }
+        for (const auto& [other, gap] : pouredGap) {
+            if (other >= 0 && other < static_cast<int>(poured.size()) && !poured[static_cast<std::size_t>(other)].empty()) {
+                for (const Path64& path : poured[static_cast<std::size_t>(other)]) {
+                    if (nearPath(path)) away.add(path, static_cast<double>(gap));
+                }
+            } else {
+                for (const CopperItem& item : copper) {
+                    if (item.kind == CopperItem::Kind::Zone && item.index == other) away.add(item.shape, static_cast<double>(gap));
+                }
+            }
+        }
+        for (const CopperItem& item : copper) {
+            if (!item.onLayer(zone.layer) || item.kind == CopperItem::Kind::Zone || !near(item.shape.min(), item.shape.max())) continue;
+            if (item.net != zone.net) {
+                // An area with a wider clearance around this copper is kept; a tighter one is used for copper wholly inside it.
+                away.add(item.shape, static_cast<double>(board.clearanceAround(zone.net, item.net, item.shape, zone.layer)));
+            } else if (item.kind == CopperItem::Kind::Pad && zone.padConnection == Zone::PadConnection::None) {
+                away.add(item.shape, static_cast<double>(board.rules.clearance));
+            }
+        }
+    }
+    Paths64 kept = away.result();
+    // Thermal relief: around each pad of the net a gap, crossed by four spokes through the middle of the pad.
+    if (!zone.solid && zone.padConnection == Zone::PadConnection::Thermal) {
+        for (const CopperItem& item : copper) {
+            if (item.net != zone.net || !item.onLayer(zone.layer) || item.kind != CopperItem::Kind::Pad) continue;
+            Grower ring;
+            ring.add(item.shape, static_cast<double>(zone.thermalGap));
+            const Vec2 low = item.shape.min(), high = item.shape.max();
+            const Vec2 middle{(low.x + high.x) / 2, (low.y + high.y) / 2};
+            const double reach = std::max(high.x - low.x, high.y - low.y) / 2 + static_cast<double>(zone.thermalGap) + 2 * radius + kMargin;
+            const double half = std::max(static_cast<double>(zone.spokeWidth) / 2, radius + 1'000);
+            const Paths64 spokes{
+                {at({middle.x - reach, middle.y - half}), at({middle.x + reach, middle.y - half}), at({middle.x + reach, middle.y + half}), at({middle.x - reach, middle.y + half})},
+                {at({middle.x - half, middle.y - reach}), at({middle.x + half, middle.y - reach}), at({middle.x + half, middle.y + reach}), at({middle.x - half, middle.y + reach})}};
+            const Paths64 gap = Clipper2Lib::Difference(ring.result(), spokes, Clipper2Lib::FillRule::NonZero);
+            kept.insert(kept.end(), gap.begin(), gap.end());
+        }
+    }
+    const Paths64 free = Clipper2Lib::Difference(region, kept, Clipper2Lib::FillRule::NonZero);
+
+    // The middle lines of the strokes: the free copper shrunk by half the narrowest copper. What is too
+    // narrow for it is gone; every stroke of that width along it stays inside the free copper.
+    Clipper2Lib::PolyTree64 pieces;
+    {
+        Clipper2Lib::ClipperOffset offset(2.0, kArc);
+        offset.AddPaths(free, Clipper2Lib::JoinType::Round, Clipper2Lib::EndType::Polygon);
+        offset.Execute(-(radius + 500), pieces);
+    }
+
+    // Each piece with its holes; one that reaches no pad, track or via of the net is left out.
+    std::vector<Paths64> kept_pieces;
+    std::vector<const Clipper2Lib::PolyPath64*> outers;
+    const std::function<void(const Clipper2Lib::PolyPath64&)> walk = [&](const Clipper2Lib::PolyPath64& node) {
+        for (std::size_t i = 0; i < node.Count(); ++i) {
+            const Clipper2Lib::PolyPath64& child = *node[i];
+            if (!child.IsHole()) outers.push_back(&child);
+            walk(child);
+        }
+    };
+    walk(pieces);
+    for (const Clipper2Lib::PolyPath64* outer : outers) {
+        Paths64 piece{outer->Polygon()};
+        for (std::size_t i = 0; i < outer->Count(); ++i) piece.push_back((*outer)[i]->Polygon());
+        bool anchored = keepLoosePieces || zone.keepIslands || zone.solid;
+        for (std::size_t i = 0; !anchored && i < copper.size(); ++i) {
+            const CopperItem& item = copper[i];
+            if (item.net != zone.net || !item.onLayer(zone.layer) || item.kind == CopperItem::Kind::Zone) continue;
+            const Vec2 low = item.shape.min(), high = item.shape.max();
+            std::vector<Vec2> probes{{(low.x + high.x) / 2, (low.y + high.y) / 2}};
+            if (item.shape.kind == Shape::Kind::Capsule) probes.insert(probes.end(), {item.shape.a, item.shape.b});
+            for (Vec2 p : probes) {
+                if (insidePiece(p, piece) || distanceToPaths(p, piece) <= radius + item.shape.r + 1'000) {
+                    anchored = true;
                     break;
                 }
-                if (runs[b].to + 2 >= runs[a].from && distance(shapeOf(runs[a]), shapeOf(runs[b])) <= 1.0) {
-                    parent[findRoot(parent, a)] = findRoot(parent, b);
+            }
+            // A pad or track that only touches the piece with its edge.
+            if (!anchored) {
+                const Path64& outline = piece.front();
+                Clipper2Lib::Rect64 box = Clipper2Lib::GetBounds(outline);
+                if (high.x + radius >= static_cast<double>(box.left) && low.x - radius <= static_cast<double>(box.right) &&
+                    high.y + radius >= static_cast<double>(box.top) && low.y - radius <= static_cast<double>(box.bottom)) {
+                    for (const Path64& path : piece) {
+                        for (std::size_t k = 0; !anchored && k < path.size(); ++k) {
+                            const Point64& a = path[k];
+                            const Point64& b = path[(k + 1) % path.size()];
+                            const Shape stroke = Shape::capsule({static_cast<double>(a.x), static_cast<double>(a.y)}, {static_cast<double>(b.x), static_cast<double>(b.y)}, radius);
+                            anchored = distance(stroke, item.shape) <= 1.0;
+                        }
+                    }
                 }
             }
         }
+        if (anchored) kept_pieces.push_back(std::move(piece));
     }
-    std::vector<std::uint8_t> anchored(count, 0);
-    for (const CopperItem& item : copper) {
-        if (item.net != zone.net || !item.onLayer(zone.layer) || item.kind == CopperItem::Kind::Zone) {
-            continue;
+
+    // The copper itself, for the zones poured after this one: the middle lines grown by half the stroke.
+    if (index < poured.size()) {
+        Paths64 middles;
+        for (const Paths64& piece : kept_pieces) middles.insert(middles.end(), piece.begin(), piece.end());
+        poured[index] = Clipper2Lib::InflatePaths(middles, radius, Clipper2Lib::JoinType::Round, Clipper2Lib::EndType::Polygon, 2.0, kArc);
+        for (const Path64& path : poured[index]) {
+            std::vector<Point>& ring = zone.filled.emplace_back();
+            for (const Point64& p : path) ring.push_back({static_cast<Coord>(p.x), static_cast<Coord>(p.y)});
         }
-        const int y0 = std::max(0, static_cast<int>(std::floor((item.shape.min().y - radius - static_cast<double>(raster.originY)) / pitch)));
-        const int y1 = std::min(raster.height - 1, static_cast<int>(std::ceil((item.shape.max().y + radius - static_cast<double>(raster.originY)) / pitch)));
-        for (int iy = y0; iy <= y1; ++iy) {
-            for (int r = rowStart[iy]; r < rowStart[iy + 1]; ++r) {
-                if (distance(shapeOf(runs[r]), item.shape) <= 1.0) {
-                    anchored[findRoot(parent, r)] = 1;
-                }
+    }
+    // Strokes along every outline and hole, then rows across, a little closer than a stroke is wide.
+    const double pitch = std::max(1.6 * radius, 10'000.0);
+    for (const Paths64& piece : kept_pieces) {
+        for (const Path64& path : piece) {
+            for (std::size_t k = 0; k < path.size(); ++k) {
+                const Point64& a = path[k];
+                const Point64& b = path[(k + 1) % path.size()];
+                zone.fill.push_back({{static_cast<Coord>(a.x), static_cast<Coord>(a.y)}, {static_cast<Coord>(b.x), static_cast<Coord>(b.y)}});
             }
         }
-    }
-    for (int r = 0; r < count; ++r) {
-        if (keepLoosePieces || zone.keepIslands || anchored[findRoot(parent, r)]) {
-            zone.fill.push_back({{static_cast<Coord>(std::llround(runs[r].fromX)), raster.originY + static_cast<Coord>(runs[r].row) * raster.pitch},
-                                 {static_cast<Coord>(std::llround(runs[r].toX)), raster.originY + static_cast<Coord>(runs[r].row) * raster.pitch}});
+        const Clipper2Lib::Rect64 box = Clipper2Lib::GetBounds(piece.front());
+        for (double y = static_cast<double>(box.top) + pitch / 2; y < static_cast<double>(box.bottom); y += pitch) {
+            std::vector<double> crossings;
+            for (const Path64& path : piece) {
+                for (std::size_t k = 0; k < path.size(); ++k) {
+                    const Point64& a = path[k];
+                    const Point64& b = path[(k + 1) % path.size()];
+                    if ((static_cast<double>(a.y) > y) != (static_cast<double>(b.y) > y)) {
+                        crossings.push_back(static_cast<double>(a.x) + static_cast<double>(b.x - a.x) * (y - static_cast<double>(a.y)) / static_cast<double>(b.y - a.y));
+                    }
+                }
+            }
+            std::sort(crossings.begin(), crossings.end());
+            for (std::size_t c = 0; c + 1 < crossings.size(); c += 2) {
+                const Coord from = static_cast<Coord>(std::llround(crossings[c])), to = static_cast<Coord>(std::llround(crossings[c + 1]));
+                if (to > from) zone.fill.push_back({{from, static_cast<Coord>(std::llround(y))}, {to, static_cast<Coord>(std::llround(y))}});
+            }
         }
     }
 }
@@ -312,13 +309,15 @@ void fillZone(Board& board, std::size_t index, bool keepLoosePieces) {
 void clearZoneFills(Board& board) {
     for (Zone& zone : board.zones) {
         zone.fill.clear();
+        zone.filled.clear();
     }
 }
 
 void fillZones(Board& board, bool keepLoosePieces) {
     clearZoneFills(board);
+    std::vector<Paths64> poured(board.zones.size());
     for (std::size_t i = 0; i < board.zones.size(); ++i) {
-        fillZone(board, i, keepLoosePieces);
+        fillZone(board, i, keepLoosePieces, poured);
     }
 }
 

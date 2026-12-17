@@ -15,6 +15,10 @@ add_library(ctrlboard_core STATIC
   src/Pricing.cpp
   src/Ipc7351.cpp
   src/OutlineFont.cpp
+  # Polygons cut and grown for poured copper (Clipper2, Boost licence: src/third_party/clipper2/LICENSE).
+  src/third_party/clipper2/clipper.engine.cpp
+  src/third_party/clipper2/clipper.offset.cpp
+  src/third_party/clipper2/clipper.rectclip.cpp
 )
 add_library(ctrlboard::core ALIAS ctrlboard_core)
 
@@ -32,7 +36,7 @@ foreach(font IN ITEMS DejaVuSans DejaVuSans-Bold)
   target_sources(ctrlboard_core PRIVATE "${out}")
 endforeach()
 
-target_include_directories(ctrlboard_core PUBLIC include)
+target_include_directories(ctrlboard_core PUBLIC include PRIVATE src/third_party/clipper2)
 target_compile_definitions(ctrlboard_core PUBLIC
   CTRLBOARD_VERSION="${PROJECT_VERSION}"
 )
