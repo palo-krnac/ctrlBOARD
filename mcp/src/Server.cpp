@@ -31,6 +31,7 @@
 #include "ctrlboard/core/Copper.h"
 #include "ctrlboard/core/Ipc7351.h"
 #include "ctrlboard/core/Model3d.h"
+#include "ctrlboard/core/OutlineFont.h"
 #include "ctrlboard/io/Stl.h"
 #include "ctrlboard/io/View3d.h"
 #include "ctrlboard/core/Zones.h"
@@ -625,8 +626,10 @@ struct Server::Impl {
             anchor.kind = DimAnchor::Kind::Footprint;
         } else if (board.findPart(thing) >= 0) {
             anchor.kind = DimAnchor::Kind::Part;
+        } else if (thing.find('.') != std::string::npos && board.findFootprint(thing.substr(0, thing.rfind('.'))) >= 0) {
+            anchor.kind = DimAnchor::Kind::Pad;   // reference.pad, J1.3
         } else {
-            throw ToolError("'" + thing + "' is neither \"board\", a footprint on the board nor a mechanical part");
+            throw ToolError("'" + thing + "' is neither \"board\", a footprint on the board, a pad (J1.3) nor a mechanical part");
         }
         return anchor;
     }
@@ -681,6 +684,7 @@ struct Server::Impl {
                     opening.width = fromMm(number(entry, "width"));
                     opening.height = fromMm(number(entry, "height"));
                     if (opening.width <= 0 || opening.height <= 0) throw ToolError("An opening needs a width and a height above 0");
+                    opening.round = entry.value("round", false);
                     openings.push_back(opening);
                 }
                 part.openings = openings;
@@ -2605,6 +2609,8 @@ struct Server::Impl {
              {"align", {{"type", "string"}, {"enum", {"left", "centre", "right"}}, {"description", "text: it begins at its place (left), stands around it (centre, the default) or ends there (right)"}}},
              {"valign", {{"type", "string"}, {"enum", {"bottom", "middle", "top"}}, {"description", "text: it stands on its place (bottom), around it (middle, the default) or hangs under it (top)"}}},
              {"mirrored", boolean("text: written mirrored on its own side, so that it reads right through the board")},
+             {"font", str("text: a font drawn as outlines - Sans, Sans Bold (they come with ctrlBOARD), a font of the system by name (Arial) or "
+                          "a path of a .ttf file - filled with strokes of a fine pen. Left out: the strokes of a pen (osifont).")},
              {"x1", num("X of the text, of the start of a line, of one corner of a rect, of the middle of a circle")}, {"y1", num("Y of it")},
              {"x2", num("X of the end of a line or of the opposite corner")}, {"y2", num("Y of it")},
              {"radius", num("circle: its radius in mm")},
@@ -2631,6 +2637,7 @@ struct Server::Impl {
                     drawing.align = align == "left" ? -1 : align == "right" ? 1 : 0;
                     drawing.valign = valign == "bottom" ? -1 : valign == "top" ? 1 : 0;
                     drawing.mirrored = args.value("mirrored", false);
+                    drawing.font = text(args, "font", "");
                     drawing.a = at("x1", "y1");
                 } else if (kind == "line") {
                     drawing.kind = FootprintGraphic::Kind::Line;
@@ -2713,6 +2720,11 @@ struct Server::Impl {
                     if (drawing.align != 0) entry["align"] = drawing.align < 0 ? "left" : "right";
                     if (drawing.valign != 0) entry["valign"] = drawing.valign < 0 ? "bottom" : "top";
                     if (drawing.mirrored) entry["mirrored"] = true;
+                    if (!drawing.font.empty()) {
+                        entry["font"] = drawing.font;
+                        // A font not on this machine is written in Sans.
+                        if (outlineFontUsed(drawing.font) != drawing.font && outlineFontUsed(drawing.font) == "Sans") entry["font_used"] = "Sans";
+                    }
                 }
                 if (drawing.kind != FootprintGraphic::Kind::Polygon) entry["at"] = mmPoint(drawing.a);
                 list.push_back(entry);
@@ -3158,24 +3170,32 @@ struct Server::Impl {
             {{"footprint", str("Name of the footprint, or its beginning followed by a star, for example SOT-23*")},
              {"degrees", num("Degrees added to the rotation of every such part, counter-clockwise")},
              {"remove", boolean("Remove the row of this footprint")},
-             {"preset", {{"type", "string"}, {"enum", {"jlcpcb"}}, {"description", "Add the rows an assembler needs for KiCad's footprints: jlcpcb (SOT-23, SOIC, QFN ...). Rows already in the table stay as they are."}}}},
+             {"offset_x", num("Move of every such part in mm, in the frame of the footprint (x right as drawn); turns and flips with the part. Default 0.")},
+             {"offset_y", num("Move in mm along y of the footprint (up as drawn). Default 0.")},
+             {"preset", {{"type", "string"}, {"enum", {"jlcpcb"}}, {"description", "Add the rows an assembler needs for KiCad's footprints: jlcpcb (SOT-23, SOIC, QFN ..., and the two that also move the part). Rows already in the table stay as they are."}}}},
             {}, true, [this](const json& args) {
                 if (args.contains("preset")) {
                     if (text(args, "preset") != "jlcpcb") throw ParamError("'preset' must be jlcpcb");
                     for (const auto& [key, degrees] : io::jlcpcbPlacementRotations()) board.placementRotations.try_emplace(key, degrees);
+                    for (const auto& [key, offset] : io::jlcpcbPlacementOffsets()) board.placementOffsets.try_emplace(key, offset);
                 }
                 if (args.contains("footprint")) {
                     const std::string key = text(args, "footprint");
                     if (key.empty()) throw ToolError("The name of the footprint must not be empty");
                     if (args.value("remove", false)) {
-                        if (!board.placementRotations.count(key)) throw ToolError("The table has no row for " + key);
+                        if (!board.placementRotations.count(key) && !board.placementOffsets.count(key)) throw ToolError("The table has no row for " + key);
                         board.placementRotations.erase(key);
+                        board.placementOffsets.erase(key);
                     } else {
-                        const double degrees = number(args, "degrees");
-                        board.placementRotations[key] = degrees;
+                        board.placementRotations[key] = number(args, "degrees", 0);
+                        const Point offset{fromMm(number(args, "offset_x", 0)), fromMm(number(args, "offset_y", 0))};
+                        if (offset.x != 0 || offset.y != 0) board.placementOffsets[key] = offset;
+                        else board.placementOffsets.erase(key);
                     }
                 }
-                return json{{"rotations", board.placementRotations}};
+                json offsets = json::object();
+                for (const auto& [key, offset] : board.placementOffsets) offsets[key] = {toMm(offset.x), toMm(offset.y)};
+                return json{{"rotations", board.placementRotations}, {"offsets", offsets}};
             }});
 
         add("variant_set", {"Make or change an assembly variant: the same board built with other parts. A variant names the "
@@ -4825,7 +4845,7 @@ struct Server::Impl {
              {"size_x", num("Outer size along X in mm")}, {"size_y", num("Outer size along Y in mm")},
              {"size_z", num("Outer height in mm")}, {"wall", num("Wall and floor thickness of an enclosure in mm. Default 2.")},
              {"lid", boolean("Enclosure: closed by a lid as thick as its walls, lying on top of them")},
-             {"openings", {{"type", "array"}, {"description", "Enclosure: openings cut through a wall or the lid, each {side: left|right|near|far|lid, along: middle along the wall from the middle of the wall in mm (lid: along X), up: middle above the base of the part in mm (lid: along Y from the middle), width, height}. Replaces the openings the part had."}}},
+             {"openings", {{"type", "array"}, {"description", "Enclosure: openings cut through a wall or the lid, each {side: left|right|near|far|lid, along: middle along the wall from the middle of the wall in mm (lid: along X), up: middle above the base of the part in mm (lid: along Y from the middle), width, height, round: true for a circle (an ellipse) inside width x height}. Replaces the openings the part had."}}},
              {"gap", num("Enclosure made to fit: room between board edge and walls in mm. Default 0.5.")},
              {"standoff", num("Enclosure made to fit: height of the board above the floor in mm. Default 3.")},
              {"path", str("The STEP or STL file")}, {"scale", num("STL: multiply the file's numbers to get mm. Default 1.")},
@@ -4884,7 +4904,7 @@ struct Server::Impl {
              {"rotation", num("Degrees")}, {"size_x", num("mm")}, {"size_y", num("mm")}, {"size_z", num("mm")},
              {"wall", num("mm; 0 = solid")}, {"colour", str("#rrggbb")}, {"opacity", num("0.1 to 1")},
              {"lid", boolean("Enclosure: closed by a lid as thick as its walls, lying on top of them")},
-             {"openings", {{"type", "array"}, {"description", "Enclosure: openings cut through a wall or the lid, each {side: left|right|near|far|lid, along: middle along the wall from the middle of the wall in mm (lid: along X), up: middle above the base of the part in mm (lid: along Y from the middle), width, height}. Replaces the openings the part had."}}}},
+             {"openings", {{"type", "array"}, {"description", "Enclosure: openings cut through a wall or the lid, each {side: left|right|near|far|lid, along: middle along the wall from the middle of the wall in mm (lid: along X), up: middle above the base of the part in mm (lid: along Y from the middle), width, height, round: true for a circle (an ellipse) inside width x height}. Replaces the openings the part had."}}}},
             {"name"}, true, [this](const json& args) {
                 MechPart& part = partOf(text(args, "name"));
                 applyPartValues(part, args);
@@ -4894,10 +4914,16 @@ struct Server::Impl {
         add("mech_opening_for", {"Cut the opening a placed component needs through a wall of an enclosure: the wall its body is "
                                  "nearest to, as wide and as high as the body of its 3D model with some room around. For a "
                                  "connector, a switch or a display that has to be reached from outside. The component needs a 3D model.",
-            {{"name", str("Name of the enclosure")}, {"reference", str("Reference of the component")},
-             {"room", num("mm of room around the body on every side. Default 0.3")}},
-            {"name", "reference"}, true, [this](const json& args) {
-                MechPart& part = partOf(text(args, "name"));
+            {{"name", str("Name of the enclosure. Default: the enclosure the component is inside, else the first one")}, {"reference", str("Reference of the component")},
+             {"room", num("mm of room around the body on every side. Default 0.3")},
+             {"round", boolean("A round opening (a jack, an LED, a round button): a circle as wide as the larger side of the body, with the room. Default false.")}},
+            {"reference"}, true, [this](const json& args) {
+                const Footprint& component = footprintOf(text(args, "reference"));
+                if (!args.contains("name")) {
+                    const int enclosure = enclosureOf(board, component);
+                    if (enclosure < 0) throw ToolError("The board has no enclosure");
+                }
+                MechPart& part = args.contains("name") ? partOf(text(args, "name")) : board.parts[static_cast<std::size_t>(enclosureOf(board, component))];
                 const Footprint& footprint = footprintOf(text(args, "reference"));
                 const double room = args.value("room", 0.3);
                 if (room < 0 || room > 20) throw ParamError("'room' must be between 0 and 20 mm");
@@ -4906,8 +4932,12 @@ struct Server::Impl {
                     throw ToolError(part.kind != MechPart::Kind::Box || part.wall <= 0 ? "'" + part.name + "' is no enclosure: it has no walls"
                                                                                         : footprint.reference + " has no 3D model, so its height is not known");
                 }
+                if (args.value("round", false)) {
+                    opening.round = true;
+                    opening.width = opening.height = std::max(opening.width, opening.height);
+                }
                 part.openings.push_back(opening);
-                return json{{"side", opening.side}, {"along", round3(toMm(opening.along))}, {"up", round3(toMm(opening.up))},
+                return json{{"enclosure", part.name}, {"round", opening.round}, {"side", opening.side}, {"along", round3(toMm(opening.along))}, {"up", round3(toMm(opening.up))},
                             {"width", round3(toMm(opening.width))}, {"height", round3(toMm(opening.height))}, {"openings", part.openings.size()}};
             }});
 
@@ -4935,15 +4965,16 @@ struct Server::Impl {
         add("dimension_add", {"Add a dimension between two things along one axis. A thing is \"board\", the "
                               "reference of a footprint or the name of a mechanical part. The edge is centre "
                               "(of a footprint: its origin), min or max (the low or high side of the thing along "
-                              "the axis), or inner_min / inner_max (inside of the walls of an enclosure). The "
+                              "the axis), inner_min / inner_max (inside of the walls of an enclosure), or for a pad (J1.3) min / max of its "
+                              "copper and hole_min / hole_max of its hole. The "
                               "dimension shows position of 'to' minus position of 'from'. With 'value' the thing "
                               "at 'to' is moved at once so the dimension shows it. Example: U1 5 mm from the left "
                               "board edge: from board, from_edge min, to U1, to_edge min, axis x, value 5.",
             {{"name", str("Name of the dimension. Left out: D1, D2, ...")},
-             {"from", str("board, a footprint reference or a part name")},
-             {"from_edge", {{"type", "string"}, {"enum", {"centre", "min", "max", "inner_min", "inner_max"}}}},
-             {"to", str("board, a footprint reference or a part name")},
-             {"to_edge", {{"type", "string"}, {"enum", {"centre", "min", "max", "inner_min", "inner_max"}}}},
+             {"from", str("board, a footprint reference, a pad (reference.pad, J1.3) or a part name")},
+             {"from_edge", {{"type", "string"}, {"enum", {"centre", "min", "max", "inner_min", "inner_max", "hole_min", "hole_max"}}}},
+             {"to", str("board, a footprint reference, a pad (reference.pad, J1.3) or a part name")},
+             {"to_edge", {{"type", "string"}, {"enum", {"centre", "min", "max", "inner_min", "inner_max", "hole_min", "hole_max"}}}},
              {"axis", {{"type", "string"}, {"enum", {"x", "y", "z"}}}},
              {"value", num("Distance in mm to set at once")}},
             {"from", "to", "axis"}, true, [this](const json& args) {

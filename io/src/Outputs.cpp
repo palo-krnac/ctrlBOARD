@@ -1596,11 +1596,12 @@ std::string placementPos(const Board& board, Side side) {
         if (rotation < 0) {
             rotation += 360.0;
         }
-        const double x = toMm(part->position.x) * (side == Side::Back ? -1.0 : 1.0);
+        const Point at = placementPosition(board, *part);
+        const double x = toMm(at.x) * (side == Side::Back ? -1.0 : 1.0);
         char line[512];
         // The numbers always carry a decimal point: OpenPnP expects one.
         std::snprintf(line, sizeof line, "%-9s %-9s %-22s %10.4f %10.4f %9.4f %s\n", word(part->reference).c_str(),
-                      word(part->value).c_str(), word(part->name).c_str(), x == 0 ? 0.0 : x, toMm(part->position.y),
+                      word(part->value).c_str(), word(part->name).c_str(), x == 0 ? 0.0 : x, toMm(at.y),
                       rotation, side == Side::Front ? "top" : "bottom");
         out << line;
     }
@@ -1702,7 +1703,8 @@ std::string placementCsv(const Board& board, const std::string& maker) {
     std::ostringstream out;
     out << "Designator,Mid X,Mid Y,Layer,Rotation\n";
     for (const Footprint* part : placedParts(board)) {
-        out << csv(part->reference) << ',' << number(toMm(part->position.x)) << ',' << number(toMm(part->position.y)) << ','
+        const Point at = placementPosition(board, *part);
+        out << csv(part->reference) << ',' << number(toMm(at.x)) << ',' << number(toMm(at.y)) << ','
             << (part->side == Side::Front ? "Top" : "Bottom") << ',' << number(placementRotation(board, *part)) << '\n';
     }
     return out.str();
@@ -1813,9 +1815,11 @@ std::map<std::string, std::string> assemblyExtras(const Board& board, const std:
 
 std::map<std::string, double> jlcpcbPlacementRotations() {
     // From the table of JLCKicadTools by Matthew Lai (GPL-3.0, github.com/matthewlai/JLCKicadTools,
-    // cpl_rotations_db.csv), for KiCad's footprint names: its patterns written as names with a star, the two
-    // rows that also move the part (USB_C_Receptacle_XKB_U262, PinHeader_2x05_P1.27mm) left out.
+    // cpl_rotations_db.csv), for KiCad's footprint names: its patterns written as names with a star; the two
+    // rows that also move the part are here with their turn, their move in jlcpcbPlacementOffsets.
     return {
+        {"USB_C_Receptacle_XKB_U262-16XN-4BVC11*", 0},
+        {"PinHeader_2x05_P1.27mm_Vertical*", 90},
         {"R_Array_Convex_*", 90},
         {"R_Array_Concave_*", 90},
         {"SOT-223*", 180},
@@ -1894,18 +1898,43 @@ std::map<std::string, double> jlcpcbPlacementRotations() {
         {"WSON-8-1EP_6x5mm_P1.27mm*", -90}};
 }
 
-double placementRotation(const Board& board, const Footprint& footprint) {
-    double extra = 0;
+std::map<std::string, Point> jlcpcbPlacementOffsets() {
+    // The same table, its columns Offset X and Offset Y (mm, in the frame of KiCad's position file).
+    return {{"USB_C_Receptacle_XKB_U262-16XN-4BVC11*", {fromMm(1.44), 0}},
+            {"PinHeader_2x05_P1.27mm_Vertical*", {fromMm(2.54), fromMm(0.635)}}};
+}
+
+namespace {
+// The row of a table whose key fits the footprint best: the name itself, or the longest beginning with a star.
+template <typename Value>
+const Value* bestRow(const std::map<std::string, Value>& table, const Footprint& footprint) {
+    const Value* found = nullptr;
     std::size_t best = 0;
-    for (const auto& [key, degrees] : board.placementRotations) {
+    for (const auto& [key, value] : table) {
         const bool start = !key.empty() && key.back() == '*';
         const std::string stem = start ? key.substr(0, key.size() - 1) : key;
         const bool fits = start ? footprint.name.compare(0, stem.size(), stem) == 0 : footprint.name == key;
         if (fits && key.size() + 1 > best) {
             best = key.size() + 1;
-            extra = degrees;
+            found = &value;
         }
     }
+    return found;
+}
+}  // namespace
+
+Point placementPosition(const Board& board, const Footprint& footprint) {
+    const Point* offset = bestRow(board.placementOffsets, footprint);
+    if (!offset || (offset->x == 0 && offset->y == 0)) return footprint.position;
+    // As a pad at that offset would lie: turned with the part, mirrored on the back.
+    Pad at;
+    at.offset = *offset;
+    return padPosition(footprint, at);
+}
+
+double placementRotation(const Board& board, const Footprint& footprint) {
+    const double* row = bestRow(board.placementRotations, footprint);
+    const double extra = row ? *row : 0;
     const double rotation = std::fmod(placementRotation(footprint) + extra, 360.0);
     return rotation < 0 ? rotation + 360.0 : rotation;
 }
@@ -2052,8 +2081,9 @@ std::string placementCsv(const Board& board) {
     std::ostringstream out;
     out << "Reference,Value,Footprint,X (mm),Y (mm),Rotation,Side\n";
     for (const Footprint* part : parts) {
+        const Point at = placementPosition(board, *part);
         out << csv(part->reference) << ',' << csv(part->value) << ',' << csv(part->name) << ','
-            << number(toMm(part->position.x)) << ',' << number(toMm(part->position.y)) << ','
+            << number(toMm(at.x)) << ',' << number(toMm(at.y)) << ','
             << number(placementRotation(board, *part)) << ',' << (part->side == Side::Front ? "front" : "back") << '\n';
     }
     return out.str();

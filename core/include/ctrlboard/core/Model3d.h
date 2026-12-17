@@ -41,6 +41,9 @@ Vec3 partPoint(const MechPart& part, Vec3 local);
 // and as high as the body of its 3D model with `spare` of room on every side. False when the component
 // has no 3D model (its height is not known then) or the part is no enclosure.
 bool openingFor(const Board& board, const MechPart& enclosure, const Footprint& footprint, Coord spare, MechPart::Opening& opening);
+// The enclosure (a Box with walls) a part is inside: the one whose inside holds the middle of the body of
+// its 3D model, or of its footprint without a model; with none holding it, the first enclosure; -1 if none.
+int enclosureOf(const Board& board, const Footprint& footprint);
 
 Bounds3 partBounds(const MechPart& part);
 Bounds3 boardBounds(const Board& board);

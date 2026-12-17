@@ -1,5 +1,7 @@
 #include "ctrlboard/io/KicadImport.h"
 
+#include "ctrlboard/core/OutlineFont.h"
+
 #include "ctrlboard/core/Schematic.h"
 
 #include "ctrlboard/core/Zones.h"
@@ -314,6 +316,17 @@ void readFootprintGraphics(const Node& root, Footprint& footprint) {
                         if (tall > 0 && wide > 0) graphic.stretch = std::clamp(0.85 * wide / tall, 0.3, 3.0);
                     }
                     if (const Node* thickness = font->child("thickness")) graphic.width = fromMm(thickness->number(0));
+                    // (face "Arial"): a font drawn as outlines (KiCad 7 and later). Its letters take the width they
+                    // have, so only the ratio of the size is kept; bold when asked and the font has a bold face.
+                    if (const Node* face = font->child("face"); face && !face->value(0).empty()) {
+                        graphic.font = face->value(0);
+                        if (const Node* size = font->child("size"); size && size->number(0) > 0 && size->number(1) > 0) {
+                            graphic.stretch = std::clamp(size->number(1) / size->number(0), 0.3, 3.0);
+                        }
+                        const Node* bold = font->child("bold");
+                        const bool heavy = bold && (bold->items.size() < 2 || bold->value(0) != "no");
+                        if (heavy && outlineFontAvailable(graphic.font + " Bold")) graphic.font += " Bold";
+                    }
                 }
                 // (justify left|right top|bottom mirror): where the text stands against its place, and written mirrored.
                 if (const Node* justify = effects->child("justify")) {
@@ -1822,15 +1835,15 @@ void importKicadBoard(const std::string& text, Board& board, KicadProjectReport*
                 } else if (graphic.kind == FootprintGraphic::Kind::Polygon && !graphic.filled) {
                     for (std::size_t i = 0; i < graphic.points.size(); ++i) lay(graphic.points[i], graphic.points[(i + 1) % graphic.points.size()]);
                 } else {
-                    // A filled shape in copper: a copper pour of its outline, of the net the shape names (or
-                    // of none). As any pour it keeps the clearance to other nets, so it may come out a
-                    // little smaller than drawn where it runs close to them.
+                    // A filled shape in copper: copper of its outline, of the net the shape names (or of
+                    // none), drawn as it is - no clearance cut from it, as in KiCad.
                     Zone pour;
                     pour.layer = copperLayer;
                     pour.net = netOf(item);
                     pour.padConnection = Zone::PadConnection::Solid;
                     pour.minWidth = fromMm(0.1);
                     pour.keepIslands = true;  // it stands where it was drawn, joined to something or not
+                    pour.solid = true;
                     if (graphic.kind == FootprintGraphic::Kind::Polygon) {
                         pour.outline = graphic.points;
                     } else if (graphic.kind == FootprintGraphic::Kind::Circle) {
@@ -1844,7 +1857,7 @@ void importKicadBoard(const std::string& text, Board& board, KicadProjectReport*
                     if (pour.outline.size() >= 3) {
                         board.zones.push_back(pour);
                         if (report) ++report->zones;
-                        note("Filled shapes drawn in copper outside the footprints became copper pours of their outline.");
+                        note("Filled shapes drawn in copper outside the footprints became copper of their outline, drawn as it is.");
                     }
                 }
             }

@@ -706,6 +706,7 @@ TEST_CASE("A whole KiCad project comes over: the schematic with its sheets and t
       (gr_text "LOGO" (at 105 103 0) (layer "F.SilkS") (effects (font (size 1.5 1.5) (thickness 0.2))))
       (gr_text "LEFT" (at 105 106 0) (layer "F.SilkS") (effects (font (size 1 1) (thickness 0.15)) (justify left bottom)))
       (gr_text "UNDER" (at 105 108 0) (layer "B.SilkS") (effects (font (size 1 1) (thickness 0.15)) (justify right mirror)))
+      (gr_text "PRINTED" (at 105 110 0) (layer "F.SilkS") (effects (font (face "DejaVu Sans") (size 1 1.2) (thickness 0.15) (bold yes))))
       (gr_text "THROUGH" (at 105 110 0) (layer "F.SilkS") (effects (font (size 1 1) (thickness 0.15)) (justify mirror)))
       (gr_line (start 101 101) (end 129 101) (layer "Dwgs.User") (stroke (width 0.1) (type solid)))
       (gr_rect (start 102 112) (end 106 116) (layer "User.1") (stroke (width 0.1) (type solid)))
@@ -878,7 +879,7 @@ TEST_CASE("A whole KiCad project comes over: the schematic with its sheets and t
     // line and a frame on user layers. The hole in the outline is an opening cut through the board.
     std::map<std::string, int> drawn;
     for (const FootprintGraphic& graphic : board.drawings) ++drawn[drawLayerName(graphic.layer, graphic.back)];
-    CHECK(drawn["F.SilkS"] == 3);
+    CHECK(drawn["F.SilkS"] == 4);
     CHECK(drawn["Dwgs.User"] == 2);  // KiCad's numbered user layers are drawings too
     CHECK(drawn["Edge.Cuts"] == 0);
     REQUIRE(board.cutouts.size() == 1);
@@ -898,6 +899,10 @@ TEST_CASE("A whole KiCad project comes over: the schematic with its sheets and t
     CHECK(textOf("LOGO").valign == 0);
     CHECK_FALSE(textOf("LEFT").mirrored);
     CHECK(textOf("UNDER").align == 1);
+    CHECK(textOf("UNDER").font.empty());
+    // A font drawn as outlines comes over by name, bold when the font has a bold face; its size keeps its ratio.
+    CHECK(textOf("PRINTED").font == "DejaVu Sans Bold");
+    CHECK(std::abs(textOf("PRINTED").stretch - 1.2) < 1e-9);
     CHECK_FALSE(textOf("UNDER").mirrored);  // on the back every text is mirrored; that is the usual
     CHECK(textOf("THROUGH").mirrored);
     CHECK(logo->a == Point{fromMm(5), fromMm(17)});
@@ -930,6 +935,7 @@ TEST_CASE("A whole KiCad project comes over: the schematic with its sheets and t
     CHECK(board.zones[0].net == 0);
     CHECK(!board.zones[0].fill.empty());  // it stands alone and stays
     CHECK(board.zones[0].keepIslands);
+    CHECK(board.zones[0].solid);  // drawn as it is, without clearance cut from it
     {
         const std::string kept = (std::filesystem::temp_directory_path() / "ctrlboard-copper-shape.ctrlboard").string();
         io::saveBoard(board, kept);
@@ -937,6 +943,7 @@ TEST_CASE("A whole KiCad project comes over: the schematic with its sheets and t
         REQUIRE(again.zones.size() == 2);
         CHECK(again.zones[0].net == 0);
         CHECK(again.zones[0].keepIslands);
+        CHECK(again.zones[0].solid);
         CHECK(!again.zones[0].fill.empty());
     }
     std::swap(board.zones[0], board.zones[1]);
@@ -1323,7 +1330,9 @@ TEST_CASE("an Altium board's regions and texts come over") {
     const std::string dimensions =
         dimension("|LAYER=MECHANICAL2|DIMENSIONKIND=1|X1=1200mil|Y1=1000mil|ANGLE= 0.0E+0000|TEXTHEIGHT=40mil|REFERENCES_COUNT=2"
                   "|REFERENCE0POINTX=1100mil|REFERENCE0POINTY=1200mil|REFERENCE1POINTX=1400mil|REFERENCE1POINTY=1300mil") +
-        dimension("|LAYER=MECHANICAL2|DIMENSIONKIND=3|X1=1200mil|Y1=1000mil|REFERENCES_COUNT=1|REFERENCE0POINTX=1100mil|REFERENCE0POINTY=1200mil");
+        dimension("|LAYER=MECHANICAL2|DIMENSIONKIND=3|X1=1200mil|Y1=1000mil|TEXTX=1500mil|TEXTY=1300mil|TEXTHEIGHT=40mil|LINEWIDTH=8mil|REFERENCES_COUNT=2"
+                  "|REFERENCE0POINTX=1100mil|REFERENCE0POINTY=1200mil|REFERENCE1POINTX=1300mil|REFERENCE1POINTY=1200mil") +
+        dimension("|LAYER=MECHANICAL2|DIMENSIONKIND=2|X1=1200mil|Y1=1000mil|REFERENCES_COUNT=2|REFERENCE0POINTX=1100mil|REFERENCE0POINTY=1200mil");
     const std::string file = compoundFile({{"Board6/Data", boardData},
                                            {"Nets6/Data", nets},
                                            {"Components6/Data", components},
@@ -1344,7 +1353,7 @@ TEST_CASE("an Altium board's regions and texts come over") {
     REQUIRE(board.keepouts.size() == 1);
     CHECK(board.keepouts[0].layer == 0);
     // Texts: one on the board, the shown name of R1 at its place, none for R2; the copper letters as tracks.
-    REQUIRE(std::count_if(board.drawings.begin(), board.drawings.end(), [](const FootprintGraphic& g) { return g.group == 0; }) == 3);   // and the dimension's
+    REQUIRE(std::count_if(board.drawings.begin(), board.drawings.end(), [](const FootprintGraphic& g) { return g.group == 0; }) == 5);   // and the radial dimension's leader and text
     CHECK(board.drawings[0].kind == FootprintGraphic::Kind::Text);
     CHECK(board.drawings[0].text == "HELLO");
     CHECK(board.drawings[1].text == "Top Overlay");   // the special string of the layer's name
@@ -1376,7 +1385,16 @@ TEST_CASE("an Altium board's regions and texts come over") {
     CHECK(std::any_of(board.drawings.begin(), board.drawings.end(), [](const FootprintGraphic& g) {
         return g.kind == FootprintGraphic::Kind::Line && g.a.y == 0 && g.b.y == 0 && std::min(g.a.x, g.b.x) == fromMm(2.54) && std::max(g.a.x, g.b.x) == fromMm(10.16);
     }));
-    CHECK(std::find(report.notes.begin(), report.notes.end(), "Dimensions other than linear ones (angles, radii, leaders, datums) were left out.") != report.notes.end());
+    // The radial one: a leader from the point on the arc to the text, and the radius, 200 mil.
+    const auto radius = std::find_if(board.drawings.begin(), board.drawings.end(), [](const FootprintGraphic& g) { return g.kind == FootprintGraphic::Kind::Text && g.text == "R5.08 mm"; });
+    REQUIRE(radius != board.drawings.end());
+    CHECK(radius->a == Point{fromMm(12.7), fromMm(7.62)});
+    CHECK(radius->size == fromMm(1.016));
+    CHECK(std::any_of(board.drawings.begin(), board.drawings.end(), [](const FootprintGraphic& g) {
+        return g.kind == FootprintGraphic::Kind::Line && g.a == Point{fromMm(7.62), fromMm(5.08)} && g.b == Point{fromMm(12.7), fromMm(7.62)} && g.width == fromMm(0.2032);
+    }));
+    // The angular one is left out, and said so.
+    CHECK(std::find(report.notes.begin(), report.notes.end(), "Dimensions other than linear and radial ones (angles, leaders, datums, diameters) were left out.") != report.notes.end());
     // A parameter of the project: as written and said so without the project, filled in with it.
     CHECK(board.drawings[2].text == "Rev '.PCB_Revision'");
     CHECK(std::find(report.notes.begin(), report.notes.end(), "Special strings of Altium other than the name, comment and layer (.PCB_Revision and the like) stay as written.") != report.notes.end());

@@ -370,6 +370,13 @@ TEST_CASE("From a KiCad netlist to manufacturing files in one session") {
     REQUIRE(fabrication["files"].size() == 21);  // with the netlist for the electrical test, the IPC-2581 file and the ODB++ job
     const json odb = call(server, "export_odb", {{"path", folder.file("job.zip")}});
     REQUIRE(odb["bytes"].get<std::size_t>() > 1000);
+    // The table of the placement files: JLCPCB's rows with their two moves, a row of one's own with a move.
+    const json table = call(server, "placement_rotation", {{"preset", "jlcpcb"}});
+    REQUIRE(table["offsets"].size() == 2);
+    REQUIRE(table["offsets"]["USB_C_Receptacle_XKB_U262-16XN-4BVC11*"][0] == 1.44);
+    const json mine = call(server, "placement_rotation", {{"footprint", "MY_CONN*"}, {"degrees", 90}, {"offset_y", -0.5}});
+    REQUIRE(mine["offsets"]["MY_CONN*"][1] == -0.5);
+    REQUIRE(call(server, "placement_rotation", {{"footprint", "MY_CONN*"}, {"remove", true}})["offsets"].size() == 2);
     for (const char* name : {"net_demo-odb.zip", "net_demo-ipc2581.xml", "net_demo-F_Cu.gbr", "net_demo-PTH.drl", "net_demo-bom.csv", "net_demo-top.pos",
                              "net_demo-bottom.pos"}) {
         INFO(name);
@@ -1247,6 +1254,11 @@ TEST_CASE("An agent builds the board into an enclosure with dimensions") {
     REQUIRE(call(server, "footprint_list")["footprints"][0]["at"] == json::array({6.5, 10.0}));
     call(server, "dimension_set", {{"name", "D1"}, {"value", 8}});
     REQUIRE(call(server, "footprint_list")["footprints"][0]["at"][0] == 8.0);
+    // To a pad: the copper of R1's pad 1, its low side.
+    const json toPad = call(server, "dimension_add", {{"name", "pad"}, {"from", "board"}, {"from_edge", "min"}, {"to", "R1.1"}, {"to_edge", "min"}, {"axis", "x"}});
+    REQUIRE(toPad["value"].get<double>() < 8.0);
+    REQUIRE(callExpectingToolError(server, "dimension_add", {{"from", "board"}, {"to", "R1.1"}, {"to_edge", "hole_min"}, {"axis", "x"}}).find("hole") != std::string::npos);
+    call(server, "dimension_remove", {{"name", "pad"}});
 
     // The header is 8.5 mm tall: the rim of a 12 mm tray is below its top.
     const json rim = call(server, "dimension_add", {{"name", "rim"}, {"from", "J1"}, {"from_edge", "max"}, {"to", "box"},
@@ -1267,6 +1279,14 @@ TEST_CASE("An agent builds the board into an enclosure with dimensions") {
         REQUIRE((refused.contains("error") || refused["result"].value("isError", false)));
     }
     REQUIRE(call(server, "mech_list")["parts"][0]["openings"] == 1);
+    // Round, and the enclosure found by itself: a circle as wide as the larger side.
+    const json round = call(server, "mech_opening_for", {{"reference", "J1"}, {"room", 0.5}, {"round", true}});
+    REQUIRE(round["enclosure"] == "box");
+    REQUIRE(round["round"] == true);
+    REQUIRE(round["width"] == 11.2);
+    REQUIRE(round["height"] == 11.2);
+    call(server, "mech_update", {{"name", "box"}, {"openings", {{{"side", "lid"}, {"width", 6}, {"height", 6}, {"round", true}}}}});
+    REQUIRE(session.board.parts[0].openings.at(0).round);
     call(server, "mech_update", {{"name", "box"}, {"openings", json::array()}});
 
     // A lid on the rim runs into the header; a lower header fits.

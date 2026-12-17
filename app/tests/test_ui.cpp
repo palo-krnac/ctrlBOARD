@@ -276,6 +276,11 @@ private slots:
             QCOMPARE(dialog->findChild<QComboBox*>("valign")->currentIndex(), 1);
             dialog->findChild<QComboBox*>("valign")->setCurrentIndex(0);
             dialog->findChild<QComboBox*>("align")->setCurrentIndex(2);
+            // In the font that comes with ctrlBOARD, bold.
+            auto* font = dialog->findChild<QComboBox*>("font");
+            QVERIFY(font);
+            QCOMPARE(font->currentIndex(), 0);
+            font->setCurrentIndex(font->findText("Sans Bold"));
             dialog->accept();
         });
         action->trigger();
@@ -283,6 +288,7 @@ private slots:
         QCOMPARE(board.drawings[1].kind, FootprintGraphic::Kind::Text);
         QCOMPARE(board.drawings[1].valign, -1);
         QCOMPARE(board.drawings[1].align, 1);
+        QCOMPARE(board.drawings[1].font, std::string("Sans Bold"));
         QVERIFY(window.session().undo());
         QCOMPARE(board.drawings.size(), std::size_t{1});
         // It is picked by its stroke, dragged 2 mm up, and deleted.
@@ -1610,6 +1616,45 @@ private slots:
         QVERIFY(seen);
         QVERIFY(std::abs(ctrlboard::core::netLength(board, p) - 46e6) < 0.03e6);
         QVERIFY(std::abs(ctrlboard::core::netLength(board, n) - 46e6) < 0.03e6);
+    }
+
+    void aDimensionIsTakenToTheHoleOfAPad() {
+        MainWindow window;
+        Board& board = window.session().board;
+        board = Board{};
+        board.setRectangularOutline(fromMm(30), fromMm(20));
+        Footprint mount;
+        mount.reference = "H1";
+        mount.position = {fromMm(10), fromMm(10)};
+        Pad ring;
+        ring.name = "1";
+        ring.width = ring.height = fromMm(3);
+        ring.drill = fromMm(2);
+        ring.type = PadType::ThroughHole;
+        mount.pads = {ring};
+        board.footprints.push_back(mount);
+        window.session().notify();
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        QAction* add = window.findChild<QAction*>("cmd:Dimension by Names...");
+        QVERIFY(add);
+        QTimer::singleShot(0, &window, [] {
+            auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget());
+            QVERIFY(dialog);
+            auto* to = dialog->findChild<QComboBox*>("to");
+            auto* toEdge = dialog->findChild<QComboBox*>("toEdge");
+            QVERIFY(to && toEdge);
+            const int pad = to->findText("H1.1");
+            QVERIFY(pad > 0);
+            to->setCurrentIndex(pad);
+            toEdge->setCurrentIndex(toEdge->findData(QStringLiteral("hole_min")));
+            dialog->accept();
+        });
+        add->trigger();
+        QCOMPARE(board.dimensions.size(), std::size_t{1});
+        QCOMPARE(board.dimensions[0].to.kind, ctrlboard::core::DimAnchor::Kind::Pad);
+        QCOMPARE(board.dimensions[0].to.edge, std::string("hole_min"));
+        QVERIFY(std::abs(ctrlboard::core::measure(board, board.dimensions[0]) - 9.0) < 1e-6);
     }
 
     void thePanelDialogOffersTabsWithMouseBites() {
@@ -5454,6 +5499,8 @@ private slots:
             QCOMPARE(table->rowCount(), 1);
             qobject_cast<QComboBox*>(table->cellWidget(0, 0))->setCurrentIndex(3);  // the far wall
             table->item(0, 3)->setText("12,5");
+            QCOMPARE(table->item(0, 5)->checkState(), Qt::Unchecked);
+            table->item(0, 5)->setCheckState(Qt::Checked);   // round
             dialog->accept();
         });
         QVERIFY(properties::editEnclosure(nullptr, session, 0));
@@ -5463,6 +5510,7 @@ private slots:
         QCOMPARE(box.openings[0].side, std::string("far"));
         QCOMPARE(box.openings[0].width, fromMm(12.5));
         QCOMPARE(box.openings[0].height, fromMm(5));
+        QVERIFY(box.openings[0].round);
         // A solid block has no such window.
         session.board.parts[0].wall = 0;
         QVERIFY(!properties::editEnclosure(nullptr, session, 0));
@@ -6000,6 +6048,25 @@ private slots:
         action->trigger();
         QCOMPARE(window.session().board.placementRotations.at("SOT-23*"), 180.0);
         QCOMPARE(window.session().board.placementRotations.at("SOIC-*"), 270.0);
+        // The two rows that also move the part bring their move along, and it shows in the window again.
+        QCOMPARE(window.session().board.placementOffsets.size(), std::size_t{2});
+        QCOMPARE(window.session().board.placementOffsets.at("USB_C_Receptacle_XKB_U262-16XN-4BVC11*"), (Point{fromMm(1.44), 0}));
+        QTimer::singleShot(0, &window, [&] {
+            auto* dialog = window.findChild<QDialog*>("placementRotations");
+            QVERIFY(dialog);
+            auto* table = dialog->findChild<QTableWidget*>("rotations");
+            bool shown = false;
+            for (int r = 0; r < table->rowCount(); ++r) {
+                if (table->item(r, 0)->text() == "PinHeader_2x05_P1.27mm_Vertical*") {
+                    shown = table->item(r, 2)->text() == "2.54" && table->item(r, 3)->text() == "0.635";
+                    table->item(r, 3)->setText("");   // an empty cell is no move
+                }
+            }
+            QVERIFY(shown);
+            dialog->accept();
+        });
+        action->trigger();
+        QCOMPARE(window.session().board.placementOffsets.at("PinHeader_2x05_P1.27mm_Vertical*"), (Point{fromMm(2.54), 0}));
     }
 
     void theBoxOfASheetIsRenamedAndLosesAPinInItsWindow() {
@@ -6127,6 +6194,15 @@ private slots:
         QVERIFY(window.statusBar()->currentMessage().contains(QString::fromStdString(window.session().board.footprints[1].reference)));
         QVERIFY(window.session().undo());
         QVERIFY(window.session().board.parts[0].openings.empty());
+        // Round: a circle as wide as the larger side.
+        QAction* round = window.findChild<QAction*>("cmd:Round Opening in the Enclosure for the Selected Part");
+        QVERIFY(round);
+        view->select({BoardView::Selection::Kind::Footprint, 0});
+        round->trigger();
+        QCOMPARE(window.session().board.parts[0].openings.size(), std::size_t{1});
+        QVERIFY(window.session().board.parts[0].openings[0].round);
+        QCOMPARE(window.session().board.parts[0].openings[0].width, window.session().board.parts[0].openings[0].height);
+        QVERIFY(window.session().board.parts[0].openings[0].width >= fromMm(3.6));
     }
 
     void assemblyVariantsAreEditedInTheirWindow() {

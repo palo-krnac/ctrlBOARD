@@ -2,6 +2,7 @@
 #include "ctrlboard/core/Calc.h"
 #include "ctrlboard/core/Copper.h"
 #include "ctrlboard/core/Schematic.h"
+#include "ctrlboard/core/OutlineFont.h"
 #include "ctrlboard/core/StrokeFont.h"
 
 #include <cctype>
@@ -308,6 +309,15 @@ bool endNow(const Board& board, const DimensionEnd& end, Point& now) {
         now = footprintPoint(board.footprints[static_cast<std::size_t>(index)], end.local);
         return true;
     }
+    if (end.via > 0) {
+        for (const Via& via : board.vias) {
+            if (via.id == end.via) {
+                now = via.position;
+                return true;
+            }
+        }
+        return false;  // deleted, or ripped up and laid anew by the router: the end stays where it was
+    }
     if (end.outline >= 0) {
         if (end.cutout >= static_cast<int>(board.cutouts.size())) return false;
         const std::vector<Point>& ring = end.cutout >= 0 ? board.cutouts[static_cast<std::size_t>(end.cutout)] : board.outline;
@@ -353,6 +363,16 @@ DimensionEnd dimensionEndAt(const Board& board, Point point) {
             return end;
         }
     }
+    for (std::size_t i = 0; i < board.vias.size(); ++i) {
+        const Via& via = board.vias[i];
+        const double dx = static_cast<double>(point.x - via.position.x), dy = static_cast<double>(point.y - via.position.y);
+        if (std::hypot(dx, dy) <= static_cast<double>(via.diameter) / 2.0 + 1.0) {
+            end.via = via.id;
+            end.viaIndex = static_cast<int>(i);
+            end.at = via.position;  // the centre: a via is measured from the middle of its hole
+            return end;
+        }
+    }
     for (std::size_t i = 0; i < board.outline.size(); ++i) {
         if (board.outline[i] == point) {
             end.outline = static_cast<int>(i);
@@ -377,6 +397,18 @@ int addLayerDimension(Board& board, Point a, Point b, Coord offset, DrawLayer la
     LayerDimension dimension;
     dimension.a = follow ? dimensionEndAt(board, a) : DimensionEnd{{}, {}, -1, a};
     dimension.b = follow ? dimensionEndAt(board, b) : DimensionEnd{{}, {}, -1, b};
+    // A via held on to gets its number now: the first free one.
+    for (DimensionEnd* end : {&dimension.a, &dimension.b}) {
+        if (end->viaIndex < 0 || end->viaIndex >= static_cast<int>(board.vias.size())) continue;
+        Via& via = board.vias[static_cast<std::size_t>(end->viaIndex)];
+        if (via.id <= 0) {
+            int highest = 0;
+            for (const Via& other : board.vias) highest = std::max(highest, other.id);
+            via.id = highest + 1;
+        }
+        end->via = via.id;
+        end->viaIndex = -1;
+    }
     const std::vector<FootprintGraphic> made = dimensionDrawings(dimension.a.at, dimension.b.at, offset, layer, back, textSize);
     if (made.empty()) {
         return 0;
@@ -1170,10 +1202,15 @@ std::vector<std::pair<Point, Point>> placedTextStrokes(const PlacedGraphic& plac
     const int align = placed.graphic->align;
     const bool mirrored = placed.back != placed.graphic->mirrored;
     const int valign = placed.graphic->valign;
+    const std::string& font = placed.graphic->font;
+    const auto write = [&](Point centre, double rotation) {
+        return font.empty() ? textStrokes(placed.text, centre, height, rotation, mirrored)
+                            : outlineTextStrokes(placed.text, font, centre, height, rotation, mirrored, outlinePen(height));
+    };
     if (std::abs(stretch - 1) > 1e-6 || align != 0 || valign != 0) {
         // Narrower or wider letters, or a text that begins or ends at its place: laid out flat around
         // the origin, squeezed along the line, moved along it, then turned and put in place.
-        std::vector<std::pair<Point, Point>> strokes = textStrokes(placed.text, {0, 0}, height, 0, mirrored);
+        std::vector<std::pair<Point, Point>> strokes = write({0, 0}, 0);
         double shift = 0;
         if (align != 0 && !strokes.empty()) {
             Coord low = strokes[0].first.x, high = low;
@@ -1202,7 +1239,7 @@ std::vector<std::pair<Point, Point>> placedTextStrokes(const PlacedGraphic& plac
         for (auto& [from, to] : strokes) from = put(from), to = put(to);
         return strokes;
     }
-    return textStrokes(placed.text, placed.points[0], height, placed.rotation, mirrored);
+    return write(placed.points[0], placed.rotation);
 }
 
 const std::vector<RuleProfile>& ruleProfiles() {
@@ -1329,6 +1366,7 @@ std::vector<FootprintGraphic> dimensionDrawings(Point a, Point b, Coord offset, 
 
 Coord textPenWidth(const FootprintGraphic& graphic) {
     const Coord height = graphic.size > 0 ? graphic.size : fromMm(1.0);
+    if (!graphic.font.empty()) return outlinePen(height);
     return graphic.width > 0 ? graphic.width : std::max<Coord>(height * 15 / 100, 80'000);
 }
 

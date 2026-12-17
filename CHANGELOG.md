@@ -2,10 +2,11 @@
 
 Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR znamená nové funkcie a PATCH opravy; formát súborov sa môže medzi verziami MINOR zmeniť.
 
-## 0.2.0 – 2026-12-14
+## 0.2.0 – 2026-12-17
 
 Automatické ukladanie a obnova po páde, 30× rýchlejšie kreslenie veľkých dosiek, rýchlejšie knižnice, BGA
-vyvedenie s mikroprekovmi, cena súčiastok s množstevnými zľavami, puzdrá podľa IPC-7351B, knižnica NXP MCX.
+vyvedenie s mikroprekovmi, cena súčiastok s množstevnými zľavami, puzdrá podľa IPC-7351B, knižnica NXP MCX,
+písmo TrueType na doske, okrúhle otvory v krabičke, posuny pre osadzovanie, kóty k plôškam a prekovom.
 
 ### Slepé a vnorené prekovy v autorouteri (D-09)
 
@@ -17,6 +18,55 @@ vyvedenie s mikroprekovmi, cena súčiastok s množstevnými zľavami, puzdrá p
 - Kontrola pravidiel nahlási slepý alebo vnorený prekov medzi vrstvami, ktoré pravidlá neuvádzajú
   (`via_span`).
 - Oprava: zakázaná oblasť medi na jednej vrstve hlásila aj slepý prekov, ktorý cez tú vrstvu nejde.
+
+### Meď nakreslená tak, ako je (I-02)
+
+- Vyplnený tvar v medi z KiCadu a výplň či plná oblasť (Fill, Region) z Altia sa prenesú ako meď
+  presne svojho obrysu: neodsadzuje sa od iných sietí, okraja dosky ani otvorov, tak ako v pôvodnom
+  programe. Kde sa iných sietí dotkne, nahlási to kontrola pravidiel. V súbore kľúč `solid` pri ploche medi.
+
+### Kóta na prekove (D-12)
+
+- Koniec kóty na vrstve položený na prekov drží na jeho strede: posunutý prekov kóta nasleduje.
+  Prekov na to dostane stále číslo, ktoré sa ukladá do súboru; zmazaný prekov kótu pustí.
+
+### Písmo kreslené obrysmi (D-05)
+
+- Text na doske môže byť v písme TrueType/OpenType: v okne textu voľba Písmo – Sans a Sans Bold
+  (DejaVu Sans, ide s programom), písmo systému podľa mena alebo cesta k súboru .ttf; MCP `drawing_add`
+  s `font`. Import z KiCadu prevezme písmo textu (`face`), aj tučné, ak ho písmo má.
+- Text sa vyplní ťahmi jemného pera, takže ho Gerber, 3D, kontrola pravidiel aj ostatné výstupy berú
+  bez zmeny. Písmo, ktoré na počítači nie je, sa napíše v Sans.
+
+### Kolízie podľa tvaru 3D modelu (T-06)
+
+- Kontrola kolízií berie súčiastku s 3D modelom podľa jej skutočného tvaru, nie podľa kvádra okolo neho:
+  konektor v tvare L pri stene krabičky už nehlási kolíziu, kde ho stena len obchádza.
+
+### Polomerové kóty z Altia (I-04)
+
+- Import z Altium Designer prevezme aj polomerové kóty: odkazová čiara od bodu na oblúku k textu
+  a text „R… mm“ (na HiFive1 tri). Ostatné druhy kót sú vynechané s poznámkou.
+
+### Kóty k plôškam a otvorom (T-04)
+
+- Kóta podľa mien ponúka aj plôšky (J1.3): ich stred, okraje medi a okraje otvoru. Daná hodnota posunie
+  súčiastku, ktorej plôška to je. MCP `dimension_add` s plôškou a okrajmi `hole_min`, `hole_max`.
+
+### Okrúhle otvory v krabičke (T-05)
+
+- Otvor v stene alebo vo veku krabičky môže byť okrúhly (kruh alebo elipsa vo vnútri šírky a výšky):
+  stĺpec Kruh v okne krabičky, 3D → Okrúhly otvor v krabičke pre vybranú súčiastku, MCP `round`. Stena ho
+  drží ako tenké schodíky tesne okolo kruhu, takže ho ukáže 3D, STEP aj kontrola kolízií.
+- Otvor pre vybranú súčiastku ide do krabičky, v ktorej súčiastka je, nie vždy do prvej (MCP
+  `mech_opening_for` bez `name`).
+
+### Posuny súčiastok v súbore pre osadzovanie (V-03)
+
+- Okno Otočenia pre osadzovanie má stĺpce Posun X a Posun Y: posun stredu súčiastky v rámci púzdra, ktorý
+  sa otáča a zrkadlí so súčiastkou; platí pre všetky súbory pre osadzovanie okrem PCBWay (tam ide poloha
+  bez opráv). Tlačidlo Opravy pre JLCPCB pridá aj dva riadky JLCKicadTools s posunom. MCP
+  `placement_rotation` s `offset_x`, `offset_y`.
 
 ### Zakázané oblasti len pre prekovy alebo len pre rozliatu meď
 
