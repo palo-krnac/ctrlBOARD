@@ -6000,6 +6000,25 @@ private slots:
         action->trigger();
         QCOMPARE(window.session().board.placementRotations.at("SOT-23*"), 180.0);
         QCOMPARE(window.session().board.placementRotations.at("SOIC-*"), 270.0);
+        // The two rows that also move the part bring their move along, and it shows in the window again.
+        QCOMPARE(window.session().board.placementOffsets.size(), std::size_t{2});
+        QCOMPARE(window.session().board.placementOffsets.at("USB_C_Receptacle_XKB_U262-16XN-4BVC11*"), (Point{fromMm(1.44), 0}));
+        QTimer::singleShot(0, &window, [&] {
+            auto* dialog = window.findChild<QDialog*>("placementRotations");
+            QVERIFY(dialog);
+            auto* table = dialog->findChild<QTableWidget*>("rotations");
+            bool shown = false;
+            for (int r = 0; r < table->rowCount(); ++r) {
+                if (table->item(r, 0)->text() == "PinHeader_2x05_P1.27mm_Vertical*") {
+                    shown = table->item(r, 2)->text() == "2.54" && table->item(r, 3)->text() == "0.635";
+                    table->item(r, 3)->setText("");   // an empty cell is no move
+                }
+            }
+            QVERIFY(shown);
+            dialog->accept();
+        });
+        action->trigger();
+        QCOMPARE(window.session().board.placementOffsets.at("PinHeader_2x05_P1.27mm_Vertical*"), (Point{fromMm(2.54), 0}));
     }
 
     void theBoxOfASheetIsRenamedAndLosesAPinInItsWindow() {

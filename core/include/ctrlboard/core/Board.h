@@ -387,6 +387,10 @@ public:
     // part lies differently at each assembler than the footprint is drawn. The key is the name of
     // the footprint, or its beginning followed by a star ("SOT-23*"); the longest fitting key counts.
     std::map<std::string, double> placementRotations;
+    // By how much the placement file moves the parts of a footprint: the centre of the reel's part is not
+    // the origin of the footprint. Given in the footprint's own frame, in nm (x right, y up as drawn,
+    // KiCad's position files' frame), so it turns and flips with the part. Keys as above.
+    std::map<std::string, Point> placementOffsets;
     // The board has teardrops and keeps them: they are laid anew whenever tracks, vias or parts change.
     bool teardrops = false;
     int findVariant(const std::string& variantName) const;

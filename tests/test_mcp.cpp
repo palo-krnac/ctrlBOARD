@@ -370,6 +370,13 @@ TEST_CASE("From a KiCad netlist to manufacturing files in one session") {
     REQUIRE(fabrication["files"].size() == 21);  // with the netlist for the electrical test, the IPC-2581 file and the ODB++ job
     const json odb = call(server, "export_odb", {{"path", folder.file("job.zip")}});
     REQUIRE(odb["bytes"].get<std::size_t>() > 1000);
+    // The table of the placement files: JLCPCB's rows with their two moves, a row of one's own with a move.
+    const json table = call(server, "placement_rotation", {{"preset", "jlcpcb"}});
+    REQUIRE(table["offsets"].size() == 2);
+    REQUIRE(table["offsets"]["USB_C_Receptacle_XKB_U262-16XN-4BVC11*"][0] == 1.44);
+    const json mine = call(server, "placement_rotation", {{"footprint", "MY_CONN*"}, {"degrees", 90}, {"offset_y", -0.5}});
+    REQUIRE(mine["offsets"]["MY_CONN*"][1] == -0.5);
+    REQUIRE(call(server, "placement_rotation", {{"footprint", "MY_CONN*"}, {"remove", true}})["offsets"].size() == 2);
     for (const char* name : {"net_demo-odb.zip", "net_demo-ipc2581.xml", "net_demo-F_Cu.gbr", "net_demo-PTH.drl", "net_demo-bom.csv", "net_demo-top.pos",
                              "net_demo-bottom.pos"}) {
         INFO(name);

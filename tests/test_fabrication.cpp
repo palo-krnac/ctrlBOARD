@@ -935,6 +935,37 @@ TEST_CASE("JLCPCB's corrections of the turn of parts fill the table and turn the
     CHECK(io::placementRotation(board, board.footprints[0]) == 0);     // 90 - 90
     CHECK(io::placementRotation(board, board.footprints[1]) == 90);    // the longer row SOP-18_ wins over SOP-
     CHECK(io::placementRotation(board, board.footprints[2]) == 90);    // a chip has no row
+
+    // The two rows that also move the part: the move turns with the part and is mirrored on the back.
+    const std::map<std::string, Point> moves = io::jlcpcbPlacementOffsets();
+    REQUIRE(moves.size() == 2);
+    CHECK(moves.at("PinHeader_2x05_P1.27mm_Vertical*") == Point{fromMm(2.54), fromMm(0.635)});
+    CHECK(rows.at("PinHeader_2x05_P1.27mm_Vertical*") == 90);
+    board.placementOffsets = moves;
+    Footprint usb = sot;
+    usb.reference = "J1";
+    usb.name = "USB_C_Receptacle_XKB_U262-16XN-4BVC11";
+    usb.position = {fromMm(10), fromMm(5)};
+    usb.rotation = 0;
+    Pad pin;
+    pin.name = "A1";
+    pin.width = pin.height = fromMm(0.3);
+    usb.pads = {pin};
+    board.footprints.push_back(usb);
+    CHECK(io::placementPosition(board, board.footprints[3]) == Point{fromMm(11.44), fromMm(5)});
+    board.footprints[3].rotation = 90;
+    CHECK(io::placementPosition(board, board.footprints[3]) == Point{fromMm(10), fromMm(6.44)});
+    board.footprints[3].rotation = 0;
+    board.footprints[3].side = Side::Back;
+    CHECK(io::placementPosition(board, board.footprints[3]) == Point{fromMm(8.56), fromMm(5)});
+    CHECK(io::placementPosition(board, board.footprints[2]) == board.footprints[2].position);   // no row: where it is
+    // All placement files take the moved place.
+    board.footprints[3].side = Side::Front;
+    CHECK(io::placementCsv(board).find(",11.44,5,") != std::string::npos);
+    CHECK(io::placementCsv(board, "jlcpcb").find("J1,11.44,5,Top") != std::string::npos);
+    CHECK(io::placementPos(board, Side::Front).find("11.4400") != std::string::npos);
+    // Kept with the board.
+    CHECK(io::readBoard(io::writeBoard(board)).placementOffsets == moves);
 }
 
 namespace {

@@ -1428,5 +1428,7 @@
  "The pair is %1 mm long now, with %2 bumps.": "Пара тепер має довжину %1 мм, з %2 хвилями.",
  "No copper: poured copper stays out": "Без міді: залита мідь лишається зовні",
  "and no tracks": "і без доріжок",
- "and no vias": "і без перехідних отворів"
+ "and no vias": "і без перехідних отворів",
+ "Move X (mm)": "Зсув X (мм)",
+ "Move Y (mm)": "Зсув Y (мм)"
 }

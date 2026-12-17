@@ -1428,5 +1428,7 @@
  "The pair is %1 mm long now, with %2 bumps.": "Para ma teraz %1 mm długości, z %2 falami.",
  "No copper: poured copper stays out": "Bez miedzi: wylewana miedź zostaje na zewnątrz",
  "and no tracks": "i bez ścieżek",
- "and no vias": "i bez przelotek"
+ "and no vias": "i bez przelotek",
+ "Move X (mm)": "Przesunięcie X (mm)",
+ "Move Y (mm)": "Przesunięcie Y (mm)"
 }
