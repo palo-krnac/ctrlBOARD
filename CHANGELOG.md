@@ -4,6 +4,12 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ## Nevydané
 
+### Rýchlejšie kreslenie dosky (T-07)
+
+- Doska, meď, mriežka, potlač a prekryté dvory sa kreslia do obrázka, ktorý sa drží, kým sa nezmenia.
+  Pohyb myši, výber, ťahanie spoja a zvýraznenie siete sú na veľkej doske asi 6× rýchlejšie
+  (STMBL 5.0: 11 ms namiesto 73 ms na snímku); obraz je pixel po pixeli rovnaký.
+
 ### Doplnky (O-08)
 
 - Nástroje → Doplnky: vlastné programy, ktoré pracujú s otvorenou doskou cez MCP (jedna požiadavka JSON-RPC

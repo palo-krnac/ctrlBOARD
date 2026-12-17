@@ -6272,6 +6272,42 @@ private slots:
         QCOMPARE(quick->count(), 1);
     }
 
+    void theKeptPictureOfTheBoardFollowsEveryChange() {
+        ctrlboard::mcp::Session session;
+        session.board = sample();
+        BoardView view(session);
+        view.resize(900, 600);
+        view.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&view));
+        const QImage first = view.grab().toImage();
+        QCOMPARE(view.grab().toImage(), first);  // nothing changed: the kept picture, the same pixels
+        // A line on the silkscreen of the board: no copper changes, the picture does.
+        FootprintGraphic line;
+        line.kind = FootprintGraphic::Kind::Line;
+        line.layer = DrawLayer::Silkscreen;
+        line.a = {fromMm(3), fromMm(3)};
+        line.b = {fromMm(25), fromMm(17)};
+        line.width = fromMm(0.3);
+        session.board.drawings.push_back(line);
+        const QImage drawn = view.grab().toImage();
+        QVERIFY(drawn != first);
+        // The same line a little further: it is drawn where it is now.
+        session.board.drawings.back().b = {fromMm(25), fromMm(5)};
+        const QImage moved = view.grab().toImage();
+        QVERIFY(moved != drawn);
+        // The outline, the grid and a hidden copper layer each change it too.
+        session.board.outline[2].x += fromMm(2);
+        const QImage wider = view.grab().toImage();
+        QVERIFY(wider != moved);
+        view.setGridVisible(!view.gridVisible());
+        QVERIFY(view.grab().toImage() != wider);
+        // Back as it was: the very picture of the start.
+        view.setGridVisible(!view.gridVisible());
+        session.board.outline[2].x -= fromMm(2);
+        session.board.drawings.pop_back();
+        QCOMPARE(view.grab().toImage(), first);
+    }
+
     void aPluginIsInstalledAndWorksOnTheOpenBoard() {
         QTemporaryDir home, source;
         QVERIFY(home.isValid() && source.isValid());

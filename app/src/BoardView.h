@@ -206,6 +206,10 @@ private:
         std::vector<ctrlboard::core::Airwire> airwires;
     };
     mutable CopperPicture m_copperPicture;
+    // The picture of what changes seldom, drawn by paintEvent and kept while baseDrawingKey stays the same.
+    QImage m_base;
+    std::size_t m_baseKey = 0;
+    std::size_t baseDrawingKey(const std::vector<ctrlboard::core::CopperItem>& copper) const;
     const CopperPicture& copperPicture(const std::vector<ctrlboard::core::CopperItem>& copper) const;
 
     // Something a track can start or end on.
