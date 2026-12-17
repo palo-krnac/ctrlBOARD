@@ -5454,6 +5454,8 @@ private slots:
             QCOMPARE(table->rowCount(), 1);
             qobject_cast<QComboBox*>(table->cellWidget(0, 0))->setCurrentIndex(3);  // the far wall
             table->item(0, 3)->setText("12,5");
+            QCOMPARE(table->item(0, 5)->checkState(), Qt::Unchecked);
+            table->item(0, 5)->setCheckState(Qt::Checked);   // round
             dialog->accept();
         });
         QVERIFY(properties::editEnclosure(nullptr, session, 0));
@@ -5463,6 +5465,7 @@ private slots:
         QCOMPARE(box.openings[0].side, std::string("far"));
         QCOMPARE(box.openings[0].width, fromMm(12.5));
         QCOMPARE(box.openings[0].height, fromMm(5));
+        QVERIFY(box.openings[0].round);
         // A solid block has no such window.
         session.board.parts[0].wall = 0;
         QVERIFY(!properties::editEnclosure(nullptr, session, 0));
@@ -6146,6 +6149,15 @@ private slots:
         QVERIFY(window.statusBar()->currentMessage().contains(QString::fromStdString(window.session().board.footprints[1].reference)));
         QVERIFY(window.session().undo());
         QVERIFY(window.session().board.parts[0].openings.empty());
+        // Round: a circle as wide as the larger side.
+        QAction* round = window.findChild<QAction*>("cmd:Round Opening in the Enclosure for the Selected Part");
+        QVERIFY(round);
+        view->select({BoardView::Selection::Kind::Footprint, 0});
+        round->trigger();
+        QCOMPARE(window.session().board.parts[0].openings.size(), std::size_t{1});
+        QVERIFY(window.session().board.parts[0].openings[0].round);
+        QCOMPARE(window.session().board.parts[0].openings[0].width, window.session().board.parts[0].openings[0].height);
+        QVERIFY(window.session().board.parts[0].openings[0].width >= fromMm(3.6));
     }
 
     void assemblyVariantsAreEditedInTheirWindow() {

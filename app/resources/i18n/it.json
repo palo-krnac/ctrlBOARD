@@ -780,7 +780,6 @@
  "Height (mm)": "Altezza (mm)",
  "Add an Opening": "Aggiungi un'apertura",
  "Remove the Opening": "Rimuovi l'apertura",
- "Along: the middle of the opening from the middle of the wall. Up: its middle above the floor.\nOn the lid, along is X and up is Y from the middle of the lid.": "Lungo: il centro dell'apertura dal centro della parete. In alto: il suo centro sopra il fondo.\nSul coperchio, lungo è X e in alto è Y dal centro del coperchio.",
  "Wire: click to start, click for each corner. It ends on a pin or a wire, or with a double-click or Esc. Space turns the corner, Backspace takes a piece back.": "Filo: clic per iniziare, clic per ogni angolo. Termina su un pin o un filo, oppure con un doppio clic o Esc. Spazio gira l'angolo, Backspace toglie un tratto.",
  "Bus: click to start, click for each corner, double-click or Esc ends.": "Bus: clic per iniziare, clic per ogni angolo, doppio clic o Esc termina.",
  "Net name: click a wire or a pin.": "Nome net: fare clic su un filo o un pin.",
@@ -1430,5 +1429,7 @@
  "and no tracks": "e niente piste",
  "and no vias": "e niente via",
  "Move X (mm)": "Spostamento X (mm)",
- "Move Y (mm)": "Spostamento Y (mm)"
+ "Move Y (mm)": "Spostamento Y (mm)",
+ "Round Opening in the Enclosure for the Selected Part": "Apertura tonda nel contenitore per il componente selezionato",
+ "Along: the middle of the opening from the middle of the wall. Up: its middle above the floor.\nOn the lid, along is X and up is Y from the middle of the lid.\nCircle: the opening is a circle (an ellipse) inside the width and the height.": "Lungo: il centro dell'apertura dal centro della parete. In alto: il suo centro sopra il fondo.\nSul coperchio, lungo è X e in alto è Y dal centro del coperchio.\nCerchio: l'apertura è un cerchio (un'ellisse) dentro larghezza e altezza."
 }

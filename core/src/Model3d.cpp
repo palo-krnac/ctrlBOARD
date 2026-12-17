@@ -312,13 +312,28 @@ std::vector<Box3> partBoxes(const MechPart& part) {
     struct Rect { double u0, u1, v0, v1; };
     const auto pieces = [&](const char* side, Rect whole) {
         std::vector<Rect> left{whole};
+        // The holes of the openings: a rectangle, or a round one as strips across it, each as wide as
+        // the circle is where it is widest within the strip, so the circle is clear all round.
+        std::vector<Rect> holes;
         for (const MechPart::Opening& opening : part.openings) {
             if (opening.side != side || opening.width <= 0 || opening.height <= 0) continue;
             const double mid = (whole.u0 + whole.u1) / 2;
             const bool isLid = std::string(side) == "lid";
-            const Rect hole{mid + toMm(opening.along) - toMm(opening.width) / 2, mid + toMm(opening.along) + toMm(opening.width) / 2,
-                            (isLid ? (whole.v0 + whole.v1) / 2 : 0) + toMm(opening.up) - toMm(opening.height) / 2,
-                            (isLid ? (whole.v0 + whole.v1) / 2 : 0) + toMm(opening.up) + toMm(opening.height) / 2};
+            const double uc = mid + toMm(opening.along), vc = (isLid ? (whole.v0 + whole.v1) / 2 : 0) + toMm(opening.up);
+            const double hu = toMm(opening.width) / 2, hv = toMm(opening.height) / 2;
+            if (!opening.round) {
+                holes.push_back({uc - hu, uc + hu, vc - hv, vc + hv});
+                continue;
+            }
+            const int strips = std::clamp(static_cast<int>(std::ceil(2 * hv / 0.25)), 8, 64);
+            for (int k = 0; k < strips; ++k) {
+                const double v0 = vc - hv + 2 * hv * k / strips, v1 = vc - hv + 2 * hv * (k + 1) / strips;
+                const double nearest = (v0 <= vc && vc <= v1) ? 0.0 : std::min(std::abs(v0 - vc), std::abs(v1 - vc));
+                const double half = hu * std::sqrt(std::max(0.0, 1 - (nearest / hv) * (nearest / hv)));
+                holes.push_back({uc - half, uc + half, v0, v1});
+            }
+        }
+        for (const Rect& hole : holes) {
             std::vector<Rect> next;
             for (const Rect& r : left) {
                 if (hole.u0 >= r.u1 || hole.u1 <= r.u0 || hole.v0 >= r.v1 || hole.v1 <= r.v0) {
@@ -379,6 +394,28 @@ bool openingFor(const Board& board, const MechPart& enclosure, const Footprint& 
     opening.up = fromMm((z0 + z1) / 2);
     opening.height = fromMm(z1 - z0 + 2 * room);
     return true;
+}
+
+int enclosureOf(const Board& board, const Footprint& footprint) {
+    Box3 body;
+    Vec3 middle;
+    if (bodyBox(board, footprint, body)) {
+        middle = body.centre;
+    } else {
+        middle = {toMm(footprint.position.x), toMm(footprint.position.y), 0};
+    }
+    int first = -1;
+    for (std::size_t i = 0; i < board.parts.size(); ++i) {
+        const MechPart& part = board.parts[i];
+        if (part.kind != MechPart::Kind::Box || part.wall <= 0) continue;
+        if (first < 0) first = static_cast<int>(i);
+        const Vec3 local = turned({middle.x - toMm(part.position.x), middle.y - toMm(part.position.y), 0}, -part.rotation);
+        const double z = middle.z - toMm(part.z);
+        if (std::abs(local.x) < toMm(part.sizeX) / 2 && std::abs(local.y) < toMm(part.sizeY) / 2 && z > -1 && z < toMm(part.sizeZ) + toMm(part.wall)) {
+            return static_cast<int>(i);
+        }
+    }
+    return first;
 }
 
 Bounds3 boxBounds(const Box3& box) {

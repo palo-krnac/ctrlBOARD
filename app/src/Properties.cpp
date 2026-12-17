@@ -1187,10 +1187,10 @@ bool editEnclosure(QWidget* parent, ctrlboard::mcp::Session& session, int index)
     QFormLayout* openPage = window.page(tr("Openings"));
     const QStringList sides = {QStringLiteral("left"), QStringLiteral("right"), QStringLiteral("near"), QStringLiteral("far"), QStringLiteral("lid")};
     const QStringList sideNames = {tr("Left wall"), tr("Right wall"), tr("Near wall"), tr("Far wall"), tr("Lid")};
-    auto* table = new QTableWidget(0, 5, &window.dialog);
+    auto* table = new QTableWidget(0, 6, &window.dialog);
     table->setObjectName(QStringLiteral("openings"));
     const auto in = [](const QString& name) { return name + QStringLiteral(" (") + LengthBox::units() + QLatin1Char(')'); };
-    table->setHorizontalHeaderLabels({tr("Where"), in(tr("Along")), in(tr("Up")), in(tr("Width")), in(tr("Height"))});
+    table->setHorizontalHeaderLabels({tr("Where"), in(tr("Along")), in(tr("Up")), in(tr("Width")), in(tr("Height")), tr("Circle")});
     table->horizontalHeader()->setStretchLastSection(true);
     const auto addRow = [table, sides, sideNames](const ctrlboard::core::MechPart::Opening& opening) {
         const int row = table->rowCount();
@@ -1201,6 +1201,10 @@ bool editEnclosure(QWidget* parent, ctrlboard::mcp::Session& session, int index)
         table->setCellWidget(row, 0, side);
         const Coord values[] = {opening.along, opening.up, opening.width, opening.height};
         for (int column = 1; column < 5; ++column) table->setItem(row, column, new QTableWidgetItem(LengthBox::tableText(toMm(values[column - 1]))));
+        auto* round = new QTableWidgetItem;
+        round->setFlags(Qt::ItemIsUserCheckable | Qt::ItemIsEnabled | Qt::ItemIsSelectable);
+        round->setCheckState(opening.round ? Qt::Checked : Qt::Unchecked);
+        table->setItem(row, 5, round);
     };
     for (const ctrlboard::core::MechPart::Opening& opening : part.openings) addRow(opening);
     openPage->addRow(table);
@@ -1223,7 +1227,8 @@ bool editEnclosure(QWidget* parent, ctrlboard::mcp::Session& session, int index)
     buttons->addStretch(1);
     openPage->addRow(buttons);
     openPage->addRow(new QLabel(tr("Along: the middle of the opening from the middle of the wall. Up: its middle above the floor.\n"
-                                   "On the lid, along is X and up is Y from the middle of the lid."), &window.dialog));
+                                   "On the lid, along is X and up is Y from the middle of the lid.\n"
+                                   "Circle: the opening is a circle (an ellipse) inside the width and the height."), &window.dialog));
 
     if (!window.run()) {
         return false;
@@ -1240,6 +1245,7 @@ bool editEnclosure(QWidget* parent, ctrlboard::mcp::Session& session, int index)
         opening.up = fromMm(number(2));
         opening.width = fromMm(number(3));
         opening.height = fromMm(number(4));
+        opening.round = table->item(row, 5) && table->item(row, 5)->checkState() == Qt::Checked;
         if (opening.width > 0 && opening.height > 0) openings.push_back(opening);
     }
     session.checkpoint();

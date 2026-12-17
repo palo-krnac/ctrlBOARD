@@ -461,9 +461,29 @@ TEST_CASE("An enclosure with a lid and an opening in a wall") {
     REQUIRE(solidAt(5, -14, 15));        // and above it
     REQUIRE(solidAt(0, 0, 21));          // the lid
     REQUIRE_FALSE(solidAt(0, 0, 10));    // the room inside
-    // A round hole for a cable in the lid is its square: the lid is four pieces around it.
+    // A square hole for a cable in the lid: the lid is four pieces around it.
     box.openings.push_back({"lid", 0, 0, fromMm(8), fromMm(8)});
     REQUIRE(partBoxes(box).size() == 12);
+    // A round hole for a jack, 8 mm across, in the far wall: the circle is clear all round, and the wall
+    // stands close outside it (steps of at most 0.25 mm).
+    MechPart::Opening jack{"far", fromMm(-8), fromMm(10), fromMm(8), fromMm(8)};
+    jack.round = true;
+    box.openings.push_back(jack);
+    const std::vector<Box3> withJack = partBoxes(box);
+    const auto solidThere = [&](double x, double y, double z) {
+        for (const Box3& b : withJack) {
+            if (std::abs(x - b.centre.x) <= b.half.x + 1e-9 && std::abs(y - b.centre.y) <= b.half.y + 1e-9 && std::abs(z - b.centre.z) <= b.half.z + 1e-9) return true;
+        }
+        return false;
+    };
+    for (int step = 0; step < 72; ++step) {
+        const double angle = step * 3.14159265358979323846 / 36;
+        for (const double r : {0.0, 2.0, 3.9}) REQUIRE_FALSE(solidThere(-8 + r * std::cos(angle), 14, 10 + r * std::sin(angle)));
+        // Outside the circle by more than a step: wall, except near the left and right ends of the circle, where
+        // a strip is as wide as the circle is at its middle (an ellipse strip covers its widest point).
+        if (std::abs(std::sin(angle)) > 0.2) REQUIRE(solidThere(-8 + 4.6 * std::cos(angle), 14, 10 + 4.6 * std::sin(angle)));
+    }
+    REQUIRE(solidThere(-8 - 4.3, 14, 10 - 4.3));   // the corners of the square around the circle are wall
 
     Board board;
     board.setRectangularOutline(fromMm(30), fromMm(20));
@@ -473,6 +493,22 @@ TEST_CASE("An enclosure with a lid and an opening in a wall") {
     const Board read = ctrlboard::io::loadBoard(path);
     REQUIRE(read.parts[0].lid);
     REQUIRE(read.parts[0].openings == box.openings);
+    REQUIRE(read.parts[0].openings.back().round);
+
+    // Which enclosure a part is in: the one round it, else the first.
+    MechPart other = box;
+    other.name = "second";
+    other.position = {fromMm(100), 0};
+    board.parts.push_back(other);
+    Footprint inside;
+    inside.reference = "J1";
+    inside.position = {fromMm(100), fromMm(2)};
+    REQUIRE(enclosureOf(board, inside) == 1);
+    inside.position = {fromMm(2), fromMm(2)};
+    REQUIRE(enclosureOf(board, inside) == 0);
+    inside.position = {fromMm(300), 0};
+    REQUIRE(enclosureOf(board, inside) == 0);
+    REQUIRE(enclosureOf(Board{}, inside) == -1);
 }
 
 TEST_CASE("A text that begins or ends at its place, and one written mirrored") {

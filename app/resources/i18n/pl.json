@@ -780,7 +780,6 @@
  "Height (mm)": "Wysokość (mm)",
  "Add an Opening": "Dodaj otwór",
  "Remove the Opening": "Usuń otwór",
- "Along: the middle of the opening from the middle of the wall. Up: its middle above the floor.\nOn the lid, along is X and up is Y from the middle of the lid.": "Wzdłuż: środek otworu od środka ścianki. W górę: jego środek nad dnem.\nNa pokrywie wzdłuż to X, a w górę to Y od środka pokrywy.",
  "Wire: click to start, click for each corner. It ends on a pin or a wire, or with a double-click or Esc. Space turns the corner, Backspace takes a piece back.": "Przewód: kliknij, aby zacząć, kliknij dla każdego rogu. Kończy się na wyprowadzeniu lub przewodzie, dwuklikiem lub Esc. Spacja obraca róg, Backspace cofa kawałek.",
  "Bus: click to start, click for each corner, double-click or Esc ends.": "Magistrala: kliknij, aby zacząć, kliknij dla każdego rogu, dwuklik lub Esc kończy.",
  "Net name: click a wire or a pin.": "Nazwa sieci: kliknij przewód lub wyprowadzenie.",
@@ -1430,5 +1429,7 @@
  "and no tracks": "i bez ścieżek",
  "and no vias": "i bez przelotek",
  "Move X (mm)": "Przesunięcie X (mm)",
- "Move Y (mm)": "Przesunięcie Y (mm)"
+ "Move Y (mm)": "Przesunięcie Y (mm)",
+ "Round Opening in the Enclosure for the Selected Part": "Okrągły otwór w obudowie dla zaznaczonego elementu",
+ "Along: the middle of the opening from the middle of the wall. Up: its middle above the floor.\nOn the lid, along is X and up is Y from the middle of the lid.\nCircle: the opening is a circle (an ellipse) inside the width and the height.": "Wzdłuż: środek otworu od środka ścianki. W górę: jego środek nad dnem.\nNa pokrywie wzdłuż to X, a w górę to Y od środka pokrywy.\nOkrąg: otwór jest kołem (elipsa) w obrębie szerokości i wysokości."
 }
