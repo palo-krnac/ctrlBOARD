@@ -18,6 +18,11 @@ vyvedenie s mikroprekovmi, cena súčiastok s množstevnými zľavami, puzdrá p
   (`via_span`).
 - Oprava: zakázaná oblasť medi na jednej vrstve hlásila aj slepý prekov, ktorý cez tú vrstvu nejde.
 
+### Polomerové kóty z Altia (I-04)
+
+- Import z Altium Designer prevezme aj polomerové kóty: odkazová čiara od bodu na oblúku k textu
+  a text „R… mm“ (na HiFive1 tri). Ostatné druhy kót sú vynechané s poznámkou.
+
 ### Kóty k plôškam a otvorom (T-04)
 
 - Kóta podľa mien ponúka aj plôšky (J1.3): ich stred, okraje medi a okraje otvoru. Daná hodnota posunie
