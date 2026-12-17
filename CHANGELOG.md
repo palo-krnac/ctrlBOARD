@@ -2,10 +2,11 @@
 
 Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR znamená nové funkcie a PATCH opravy; formát súborov sa môže medzi verziami MINOR zmeniť.
 
-## 0.2.0 – 2026-12-14
+## 0.2.0 – 2026-12-17
 
 Automatické ukladanie a obnova po páde, 30× rýchlejšie kreslenie veľkých dosiek, rýchlejšie knižnice, BGA
-vyvedenie s mikroprekovmi, cena súčiastok s množstevnými zľavami, puzdrá podľa IPC-7351B, knižnica NXP MCX.
+vyvedenie s mikroprekovmi, cena súčiastok s množstevnými zľavami, puzdrá podľa IPC-7351B, knižnica NXP MCX,
+písmo TrueType na doske, okrúhle otvory v krabičke, posuny pre osadzovanie, kóty k plôškam a prekovom.
 
 ### Slepé a vnorené prekovy v autorouteri (D-09)
 
