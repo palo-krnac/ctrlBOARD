@@ -18,6 +18,14 @@ vyvedenie s mikroprekovmi, cena súčiastok s množstevnými zľavami, puzdrá p
   (`via_span`).
 - Oprava: zakázaná oblasť medi na jednej vrstve hlásila aj slepý prekov, ktorý cez tú vrstvu nejde.
 
+### Písmo kreslené obrysmi (D-05)
+
+- Text na doske môže byť v písme TrueType/OpenType: v okne textu voľba Písmo – Sans a Sans Bold
+  (DejaVu Sans, ide s programom), písmo systému podľa mena alebo cesta k súboru .ttf; MCP `drawing_add`
+  s `font`. Import z KiCadu prevezme písmo textu (`face`), aj tučné, ak ho písmo má.
+- Text sa vyplní ťahmi jemného pera, takže ho Gerber, 3D, kontrola pravidiel aj ostatné výstupy berú
+  bez zmeny. Písmo, ktoré na počítači nie je, sa napíše v Sans.
+
 ### Kolízie podľa tvaru 3D modelu (T-06)
 
 - Kontrola kolízií berie súčiastku s 3D modelom podľa jej skutočného tvaru, nie podľa kvádra okolo neho:

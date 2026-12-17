@@ -2,6 +2,7 @@
 #include "ctrlboard/core/Calc.h"
 #include "ctrlboard/core/Copper.h"
 #include "ctrlboard/core/Schematic.h"
+#include "ctrlboard/core/OutlineFont.h"
 #include "ctrlboard/core/StrokeFont.h"
 
 #include <cctype>
@@ -1170,10 +1171,15 @@ std::vector<std::pair<Point, Point>> placedTextStrokes(const PlacedGraphic& plac
     const int align = placed.graphic->align;
     const bool mirrored = placed.back != placed.graphic->mirrored;
     const int valign = placed.graphic->valign;
+    const std::string& font = placed.graphic->font;
+    const auto write = [&](Point centre, double rotation) {
+        return font.empty() ? textStrokes(placed.text, centre, height, rotation, mirrored)
+                            : outlineTextStrokes(placed.text, font, centre, height, rotation, mirrored, outlinePen(height));
+    };
     if (std::abs(stretch - 1) > 1e-6 || align != 0 || valign != 0) {
         // Narrower or wider letters, or a text that begins or ends at its place: laid out flat around
         // the origin, squeezed along the line, moved along it, then turned and put in place.
-        std::vector<std::pair<Point, Point>> strokes = textStrokes(placed.text, {0, 0}, height, 0, mirrored);
+        std::vector<std::pair<Point, Point>> strokes = write({0, 0}, 0);
         double shift = 0;
         if (align != 0 && !strokes.empty()) {
             Coord low = strokes[0].first.x, high = low;
@@ -1202,7 +1208,7 @@ std::vector<std::pair<Point, Point>> placedTextStrokes(const PlacedGraphic& plac
         for (auto& [from, to] : strokes) from = put(from), to = put(to);
         return strokes;
     }
-    return textStrokes(placed.text, placed.points[0], height, placed.rotation, mirrored);
+    return write(placed.points[0], placed.rotation);
 }
 
 const std::vector<RuleProfile>& ruleProfiles() {
@@ -1329,6 +1335,7 @@ std::vector<FootprintGraphic> dimensionDrawings(Point a, Point b, Coord offset, 
 
 Coord textPenWidth(const FootprintGraphic& graphic) {
     const Coord height = graphic.size > 0 ? graphic.size : fromMm(1.0);
+    if (!graphic.font.empty()) return outlinePen(height);
     return graphic.width > 0 ? graphic.width : std::max<Coord>(height * 15 / 100, 80'000);
 }
 

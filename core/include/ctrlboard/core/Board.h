@@ -84,6 +84,10 @@ struct FootprintGraphic {
     // Text: up and down against its place - 0 around it, -1 it stands on it, 1 it hangs under it.
     int valign = 0;
     bool mirrored = false;
+    // Text: the lettering. Empty: the strokes of a pen (see StrokeFont.h). Else a font drawn as outlines -
+    // "Sans", "Sans Bold", a font of the system or a path of a .ttf file (see OutlineFont.h) - filled with
+    // strokes of a fine pen; `width` is then not used.
+    std::string font;
     // Drawings of the board with the same number other than 0 are one thing: a dimension with its
     // arrows and its number. They are moved and deleted together.
     int group = 0;

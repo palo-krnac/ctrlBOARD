@@ -1433,5 +1433,7 @@
  "Round Opening in the Enclosure for the Selected Part": "Kulatý otvor v krabičce pro vybranou součástku",
  "Along: the middle of the opening from the middle of the wall. Up: its middle above the floor.\nOn the lid, along is X and up is Y from the middle of the lid.\nCircle: the opening is a circle (an ellipse) inside the width and the height.": "Podél: střed otvoru od středu stěny. Nahoru: jeho střed nade dnem.\nNa víku je podél X a nahoru Y od středu víka.\nKruh: otvor je kruh (elipsa) uvnitř šířky a výšky.",
  "Low edge of the hole of a pad": "Nižší okraj otvoru plošky",
- "High edge of the hole of a pad": "Vyšší okraj otvoru plošky"
+ "High edge of the hole of a pad": "Vyšší okraj otvoru plošky",
+ "Strokes of a pen": "Tahy pera",
+ "Lettering": "Písmo"
 }

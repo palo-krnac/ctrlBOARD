@@ -175,7 +175,7 @@ ctrlBOARD má vlastný formát knižníc (`.ctrllib`: puzdrá aj symboly, jeden 
 
 ## Vzhľad
 
-Výkresy majú vlastné farby (medeno-oranžová a tyrkysová meď na bridlicovej doske, schéma v grafitovej a modrej) a technické písmo osifont podľa ISO 3098 (na výber aj TGL 31034). V okne sa oboje mení v Zobrazenie → Vzhľad, v obrázkoch cez MCP voľbami `colours` a `font`. Pôvodné farby sú dostupné ako „Classic“. Súbory písma patria do `app/resources/fonts/` alebo do priečinka `fonts` vedľa programu.
+Výkresy majú vlastné farby (medeno-oranžová a tyrkysová meď na bridlicovej doske, schéma v grafitovej a modrej) a technické písmo osifont podľa ISO 3098 (na výber aj TGL 31034). V okne sa oboje mení v Zobrazenie → Vzhľad, v obrázkoch cez MCP voľbami `colours` a `font`. Pôvodné farby sú dostupné ako „Classic“. Súbory písma patria do `app/resources/fonts/` alebo do priečinka `fonts` vedľa programu. Texty na doske môžu byť aj v písme kreslenom obrysmi: s programom ide DejaVu Sans (licencia Bitstream Vera, `core/fonts/LICENSE-DejaVu.txt`), čítané knižnicou stb_truetype (verejné vlastníctvo / MIT, `core/src/third_party/stb_truetype.h`).
 
 ## Výstupy pre výrobu
 
