@@ -52547,7 +52547,9 @@
      24640801,
      300000
     ]
-   ]
+   ],
+   "tracks": false,
+   "vias": false
   }
  ],
  "name": "4in1-mini",

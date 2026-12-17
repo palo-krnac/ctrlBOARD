@@ -346,6 +346,19 @@ TEST_CASE("An area where parts are not allowed") {
     board.keepouts[0].copper = true;
     REQUIRE(count(drc::check(board), "keepout") == 1);
 
+    // An area where only vias (or only poured copper) are kept out lets the track through, not a via.
+    board.keepouts[0].tracks = false;
+    REQUIRE(count(drc::check(board), "keepout") == 0);
+    board.vias.push_back({0, {fromMm(10), fromMm(10)}, fromMm(0.6), fromMm(0.3)});
+    REQUIRE(count(drc::check(board), "keepout") == 1);
+    board.keepouts[0].vias = false;
+    REQUIRE(count(drc::check(board), "keepout") == 0);
+    const std::string kept = (std::filesystem::temp_directory_path() / "ctrlboard-keepout-vias.ctrlboard").string();
+    io::saveBoard(board, kept);
+    REQUIRE(io::loadBoard(kept).keepouts == board.keepouts);
+    board.vias.pop_back();
+    board.keepouts[0].tracks = board.keepouts[0].vias = true;
+
     const std::string path = (std::filesystem::temp_directory_path() / "ctrlboard-keepout-parts.ctrlboard").string();
     board.keepouts[0].copper = false;
     io::saveBoard(board, path);
@@ -573,7 +586,7 @@ TEST_CASE("Parts in each other's room, silkscreen over pads and loose track ends
     REQUIRE(count(report, "dangling_track") == 1);
     board.tracks[0].b = {fromMm(9.2), fromMm(7)};
     REQUIRE(count(drc::check(board), "dangling_track") == 0);
-    REQUIRE(drc::checkTypes().size() == 33);
+    REQUIRE(drc::checkTypes().size() == 34);
 }
 
 TEST_CASE("A pad beside a hole of its own footprint is the footprint's matter") {
@@ -850,6 +863,40 @@ TEST_CASE("A class asks for a differential impedance: the gap of its pairs comes
     const Board loaded = io::readBoard(io::writeBoard(board));
     REQUIRE(loaded.rules.classes[0].diffImpedance == 90);
     REQUIRE(loaded.rules == board.rules);
+}
+
+TEST_CASE("A differential pair that runs apart for too long is found") {
+    Board board;
+    board.setRectangularOutline(fromMm(60), fromMm(30));
+    const int p = board.addNet("USB_P"), n = board.addNet("USB_N");
+    const Coord width = fromMm(0.2);
+    // Side by side 0.2 mm apart from x 10 to 30; then P goes on alone for 8 mm, N turns away for 5 mm.
+    board.tracks.push_back({p, 0, {fromMm(10), fromMm(10)}, {fromMm(30), fromMm(10)}, width});
+    board.tracks.push_back({n, 0, {fromMm(10), fromMm(10.4)}, {fromMm(30), fromMm(10.4)}, width});
+    board.tracks.push_back({p, 0, {fromMm(30), fromMm(10)}, {fromMm(38), fromMm(10)}, width});
+    board.tracks.push_back({n, 0, {fromMm(30), fromMm(10.4)}, {fromMm(30), fromMm(15.4)}, width});
+    // N on another layer beside P is not beside it.
+    board.tracks.push_back({n, 1, {fromMm(30), fromMm(10.4)}, {fromMm(38), fromMm(10.4)}, width});
+    const core::DiffPair pair = core::findDiffPairs(board).at(0);
+    const core::DiffPairUncoupled apart = core::diffPairUncoupled(board, pair, fromMm(0.6));
+    REQUIRE(apart.length == Catch::Approx(13e6).margin(1e3));   // N: 5 down + 8 on the back
+    REQUIRE(core::diffPairUncoupled(board, pair, fromMm(0.6)).at.x > fromMm(30));
+    const auto hits = [&] {
+        int found = 0;
+        for (const drc::Violation& violation : drc::check(board).violations) found += violation.type == "diff_pair_uncoupled";
+        return found;
+    };
+    REQUIRE(hits() == 0);   // off unless the rules ask
+    board.rules.diffPairUncoupled = fromMm(10);
+    REQUIRE(hits() == 1);
+    board.rules.diffPairUncoupled = fromMm(15);
+    REQUIRE(hits() == 0);
+    // Too far apart to count as beside: everything of both is apart.
+    board.rules.diffPairUncoupled = fromMm(10);
+    REQUIRE(core::diffPairUncoupled(board, pair, fromMm(0.1)).length == Catch::Approx(33e6).margin(1e3));
+    // Kept in the file; not written when off.
+    REQUIRE(io::readBoard(io::writeBoard(board)).rules.diffPairUncoupled == fromMm(10));
+    REQUIRE(io::writeBoard(Board{}).find("diff_pair_uncoupled") == std::string::npos);
 }
 
 TEST_CASE("A micro via is judged by the micro via of the rules") {

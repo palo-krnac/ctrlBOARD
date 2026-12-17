@@ -217,6 +217,12 @@ struct Keepout {
     // parts on one outer layer holds for that side of the board, on every layer for both sides.
     bool copper = true;
     bool parts = false;
+    // With copper: poured copper is always kept out; tracks and vias each unless allowed here, as
+    // KiCad's keepouts that forbid only vias, or only poured copper, have it.
+    bool tracks = true;
+    bool vias = true;
+    bool keepsTracks() const { return copper && tracks; }
+    bool keepsVias() const { return copper && vias; }
     bool operator==(const Keepout&) const = default;
 };
 
@@ -280,6 +286,9 @@ struct Rules {
     Coord diffPairSkew = fromMm(0.5);
     // The gap the two tracks of a differential pair are to keep where they run side by side; 0 = not checked.
     Coord diffPairGap = 0;
+    // How long the tracks of a differential pair may run apart (not side by side), out of the pads
+    // included; 0 = not checked.
+    Coord diffPairUncoupled = 0;
     // A micro via: one between two neighbouring layers of a board of more than two, drilled by laser
     // and smaller than the maker's other vias. Both 0: the board has none, such a via is a via as any.
     Coord microViaDiameter = 0;
@@ -453,6 +462,17 @@ public:
     int groupCopper(int group);
     // Takes the tracks and vias of a group out of it. Returns how many there were.
     int ungroupCopper(int group);
+    // The route a track is part of: the tracks of its net that meet it end to end, on its layer or
+    // through a via of the net at the meeting point, one after another, with those vias. It ends at
+    // pads (a point within a pad of the net) and where three tracks meet, so a branch is not taken.
+    struct Route {
+        std::vector<std::size_t> tracks;
+        std::vector<std::size_t> vias;
+    };
+    Route routeOf(std::size_t track) const;
+    // Puts tracks and vias by hand into a group of footprints (or takes them out with 0); they are then
+    // moved, turned and flipped with it. Teardrops are left alone. Returns how many changed.
+    int setCopperGroup(const std::vector<std::size_t>& trackIndices, const std::vector<std::size_t>& viaIndices, int group);
     // Moves a group as a whole: its footprints, tracks and vias. Locked ones stay. Returns how many things moved.
     int moveGroup(int group, Point by);
     // Turns a group a quarter counter-clockwise as one block around a point: its footprints go round the

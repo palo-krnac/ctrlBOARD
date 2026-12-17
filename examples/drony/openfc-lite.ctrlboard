@@ -28960,7 +28960,9 @@
      15053301,
      13819960
     ]
-   ]
+   ],
+   "tracks": false,
+   "vias": false
   },
   {
    "layer": "F.Cu",
@@ -29045,7 +29047,9 @@
      14970657,
      14720660
     ]
-   ]
+   ],
+   "tracks": false,
+   "vias": false
   }
  ],
  "name": "OpenFC",

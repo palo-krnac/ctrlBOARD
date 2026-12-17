@@ -1152,6 +1152,111 @@ private slots:
         QCOMPARE(view.tool(), BoardView::Tool::Pair);
     }
 
+    void aPairDrawnByHandGoesRoundWhatIsInItsWayAndTakesBlindVias() {
+        ctrlboard::mcp::Session session;
+        Board& board = session.board;
+        board.setRectangularOutline(fromMm(40), fromMm(20));
+        const int p = board.addNet("USB_DP"), n = board.addNet("USB_DM"), gnd = board.addNet("GND");
+        board.rules.clearance = fromMm(0.15);
+        board.rules.diffPairGap = fromMm(0.15);
+        board.rules.trackWidth = fromMm(0.2);
+        Footprint connector;
+        connector.reference = "J1";
+        connector.position = {fromMm(8), fromMm(6)};
+        Pad plus;
+        plus.name = "1";
+        plus.offset = {0, fromMm(0.5)};
+        plus.width = plus.height = fromMm(0.5);
+        plus.net = p;
+        Pad minus = plus;
+        minus.name = "2";
+        minus.offset = {0, -fromMm(0.5)};
+        minus.net = n;
+        connector.pads = {plus, minus};
+        board.footprints.push_back(connector);
+        // A pad of another net right in the way: it cannot be pushed aside.
+        Footprint post;
+        post.reference = "TP1";
+        post.position = {fromMm(15), fromMm(6)};
+        Pad block;
+        block.name = "1";
+        block.width = block.height = fromMm(1.5);
+        block.net = gnd;
+        post.pads = {block};
+        board.footprints.push_back(post);
+        BoardView view(session);
+        view.resize(1000, 600);
+        view.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&view));
+        view.activateWindow();
+        view.setFocus();
+        view.setTool(BoardView::Tool::Pair);
+        QVERIFY(view.walkAround());
+        QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at(view, 8, 6.5));
+        QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at(view, 22, 6));
+        QVERIFY(view.layingPair());
+        QVERIFY(board.tracks.size() > 4);   // more corners than a straight piece
+        for (const ctrlboard::drc::Violation& violation : ctrlboard::drc::check(board).violations) {
+            QVERIFY2(violation.type != "clearance" && violation.type != "short", violation.message.c_str());
+        }
+        // Both tracks reach the cursor (each a little to its side of the line).
+        for (const int net : {p, n}) {
+            Coord furthest = 0;
+            for (const ctrlboard::core::Track& t : board.tracks) {
+                if (t.net == net) furthest = std::max({furthest, t.a.x, t.b.x});
+            }
+            QVERIFY(std::abs(furthest - fromMm(22)) <= fromMm(0.3));
+        }
+        QTest::keyClick(&view, Qt::Key_Escape);
+        QVERIFY(session.undo());
+        QVERIFY(board.tracks.empty());
+        // Without walking around the piece goes straight and the rule check shows the pad in the way.
+        view.setWalkAround(false);
+        QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at(view, 8, 6.5));
+        QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at(view, 22, 6));
+        QCOMPARE(board.tracks.size(), std::size_t(4));
+        QTest::keyClick(&view, Qt::Key_Escape);
+        QVERIFY(session.undo());
+        view.setWalkAround(true);
+
+        // On four layers with a blind span from the front to In1: a change of layer while laying the pair
+        // sets two blind vias, the pair goes on on In1.
+        board.copperLayers = 4;
+        board.rules.viaSpans = {{0, 1}};
+        QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at(view, 8, 6.5));
+        QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at(view, 12, 6));
+        view.changeLayer(1);
+        QCOMPARE(board.vias.size(), std::size_t(2));
+        QCOMPARE(view.activeLayer(), 1);
+        for (const ctrlboard::core::Via& via : board.vias) {
+            QVERIFY(ctrlboard::core::viaOnLayer(board, via, 0));
+            QVERIFY(ctrlboard::core::viaOnLayer(board, via, 1));
+            QVERIFY(!ctrlboard::core::viaOnLayer(board, via, 3));
+        }
+        QTest::keyClick(&view, Qt::Key_Escape);
+        QVERIFY(session.undo());
+        QVERIFY(board.vias.empty());
+        // Shift+V: to the next layer only, though the rules list no such span... the vias join two layers.
+        board.rules.viaSpans.clear();
+        view.setActiveLayer(0);
+        QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at(view, 8, 6.5));
+        QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at(view, 12, 6));
+        view.viaWhileDrawing(true);
+        QCOMPARE(board.vias.size(), std::size_t(2));
+        QCOMPARE(view.activeLayer(), 1);
+        QVERIFY(!ctrlboard::core::viaOnLayer(board, board.vias[0], 2));
+        // The plain V: through vias, to the back.
+        QTest::keyClick(&view, Qt::Key_Escape);
+        QVERIFY(session.undo());
+        view.setActiveLayer(0);
+        QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at(view, 8, 6.5));
+        QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at(view, 12, 6));
+        view.viaWhileDrawing(false);
+        QCOMPARE(view.activeLayer(), 3);
+        QVERIFY(ctrlboard::core::viaOnLayer(board, board.vias[0], 2));
+        QTest::keyClick(&view, Qt::Key_Escape);
+    }
+
     void aTrackJoinsPadsThatHaveNoNetAsInKicad() {
         // Parts put on the board without a schematic: their pads belong to no net. A track from one to
         // the other still goes, and the two pads and the track get a net of their own.
@@ -1233,6 +1338,34 @@ private slots:
         });
         QVERIFY(properties::editRuleArea(nullptr, session, 0));
         QCOMPARE(board.ruleAreas[0].trackWidth, fromMm(0.15));
+    }
+
+    void aKeepoutAreaMayLetTracksOrViasThrough() {
+        ctrlboard::mcp::Session session;
+        Board& board = session.board;
+        board.setRectangularOutline(fromMm(30), fromMm(20));
+        Keepout area;
+        area.outline = {{fromMm(5), fromMm(5)}, {fromMm(10), fromMm(5)}, {fromMm(10), fromMm(10)}};
+        board.keepouts.push_back(area);
+        QTimer::singleShot(0, [] {
+            auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget());
+            if (!dialog) return;
+            auto* copper = dialog->findChild<QCheckBox*>(QStringLiteral("copper"));
+            auto* tracks = dialog->findChild<QCheckBox*>(QStringLiteral("tracks"));
+            auto* vias = dialog->findChild<QCheckBox*>(QStringLiteral("vias"));
+            QVERIFY(copper && tracks && vias);
+            QVERIFY(tracks->isChecked() && vias->isChecked());
+            tracks->setChecked(false);
+            copper->setChecked(false);
+            QVERIFY(!vias->isEnabled());   // only with copper
+            copper->setChecked(true);
+            QVERIFY(vias->isEnabled());
+            dialog->accept();
+        });
+        QVERIFY(properties::editKeepout(nullptr, session, 0));
+        QVERIFY(board.keepouts[0].copper);
+        QVERIFY(!board.keepouts[0].keepsTracks());
+        QVERIFY(board.keepouts[0].keepsVias());
     }
 
     void aTrackLeavesAPadNarrowedBetweenCloseNeighbours() {
@@ -1344,6 +1477,171 @@ private slots:
         QCOMPARE(board.tracks.size(), std::size_t(2 + 6));   // the two shortened, the arc in six pieces
         QVERIFY(std::none_of(board.tracks.begin(), board.tracks.end(), [](const Track& t) { return t.a == Point{fromMm(20), fromMm(5)} || t.b == Point{fromMm(20), fromMm(5)}; }));
         QCOMPARE(window.session().undoStack.size(), steps + 1);
+    }
+
+    void aRouteIsAddedToAGroupAndTakenOutFromTheMenu() {
+        MainWindow window;
+        Board& board = window.session().board;
+        board = Board{};
+        board.setRectangularOutline(fromMm(40), fromMm(30));
+        const int a = board.addNet("A");
+        for (const char* reference : {"R1", "R2"}) {
+            Footprint footprint;
+            footprint.reference = reference;
+            footprint.position = {fromMm(reference[1] == '1' ? 5 : 15), fromMm(5)};
+            board.footprints.push_back(footprint);
+        }
+        board.tracks.push_back({a, 0, {fromMm(5), fromMm(15)}, {fromMm(20), fromMm(15)}, fromMm(0.25)});
+        board.tracks.push_back({a, 0, {fromMm(20), fromMm(15)}, {fromMm(20), fromMm(25)}, fromMm(0.25)});
+        board.vias.push_back({a, {fromMm(30), fromMm(25)}, fromMm(0.6), fromMm(0.3)});
+        window.session().notify();
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        auto* view = window.findChild<BoardView*>();
+        QAction* add = window.findChild<QAction*>("cmd:Add to a Group...");
+        QAction* ungroup = window.findChild<QAction*>("cmd:Ungroup");
+        QVERIFY(view && add && ungroup);
+        // No group yet: nothing changes.
+        view->select({BoardView::Selection::Kind::Track, 0});
+        add->trigger();
+        QCOMPARE(board.tracks[0].group, 0);
+        const int group = board.freeGroup();
+        board.footprints[0].group = board.footprints[1].group = group;
+        window.session().notify();
+        const std::size_t steps = window.session().undoStack.size();
+        view->select({BoardView::Selection::Kind::Track, 0});
+        add->trigger();
+        QCOMPARE(board.tracks[0].group, group);
+        QCOMPARE(board.tracks[1].group, group);   // the rest of the route came along
+        QCOMPARE(window.session().undoStack.size(), steps + 1);
+        view->select({BoardView::Selection::Kind::Via, 0});
+        add->trigger();
+        QCOMPARE(board.vias[0].group, group);
+        // Ungroup with a track selected takes its route out; the footprints stay a group.
+        view->select({BoardView::Selection::Kind::Track, 1});
+        ungroup->trigger();
+        QCOMPARE(board.tracks[0].group, 0);
+        QCOMPARE(board.tracks[1].group, 0);
+        QCOMPARE(board.vias[0].group, group);
+        QCOMPARE(board.footprints[0].group, group);
+        view->select({BoardView::Selection::Kind::Via, 0});
+        ungroup->trigger();
+        QCOMPARE(board.vias[0].group, 0);
+    }
+
+    void theKeysWhileDrawingAreCommandsThatKeepToTheDrawing() {
+        MainWindow window;
+        window.session().board = sample();
+        window.session().notify();
+        window.resize(1300, 850);
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        window.activateWindow();
+        auto* view = window.findChild<BoardView*>();
+        QAction* finish = window.findChild<QAction*>("cmd:Finish Drawing");
+        QAction* back = window.findChild<QAction*>("cmd:Take Back the Last Piece");
+        QAction* corner = window.findChild<QAction*>("cmd:Switch the Corner of the Wire");
+        QVERIFY(view && finish && back && corner);
+        QCOMPARE(finish->shortcut(), QKeySequence(Qt::Key_Return));
+        QCOMPARE(back->shortcut(), QKeySequence(Qt::Key_Backspace));
+        QCOMPARE(corner->shortcut(), QKeySequence(Qt::Key_Slash));
+        // Only while the board or the schematic has the keyboard: fields of the panels keep Enter and Backspace.
+        QCOMPARE(back->shortcutContext(), Qt::WidgetWithChildrenShortcut);
+        QVERIFY(view->actions().contains(back));
+        view->setFocus();
+        QSignalSpy backs(back, &QAction::triggered), finishes(finish, &QAction::triggered);
+        Board& board = window.session().board;
+        view->setAreaKind(BoardView::AreaKind::Cutout);
+        view->setTool(BoardView::Tool::Keepout);
+        QTest::mouseClick(view, Qt::LeftButton, Qt::NoModifier, at(*view, 12, 2));
+        QTest::mouseClick(view, Qt::LeftButton, Qt::NoModifier, at(*view, 18, 2));
+        QTest::mouseClick(view, Qt::LeftButton, Qt::NoModifier, at(*view, 30, 2));   // a corner too far
+        QTest::keyClick(view, Qt::Key_Backspace);
+        QCOMPARE(backs.count(), 1);
+        QTest::mouseClick(view, Qt::LeftButton, Qt::NoModifier, at(*view, 18, 5));
+        QTest::keyClick(view, Qt::Key_Return);
+        QCOMPARE(finishes.count(), 1);
+        QCOMPARE(board.cutouts.size(), std::size_t{1});
+        QCOMPARE(board.cutouts[0].size(), std::size_t{3});
+        QVERIFY(std::none_of(board.cutouts[0].begin(), board.cutouts[0].end(), [](const Point& p) { return p.x > fromMm(25); }));  // taken back
+        // Given another key, the command goes by it; Enter on the board still finishes as before.
+        finish->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_J));
+        view->setTool(BoardView::Tool::Keepout);
+        QTest::mouseClick(view, Qt::LeftButton, Qt::NoModifier, at(*view, 12, 15));
+        QTest::mouseClick(view, Qt::LeftButton, Qt::NoModifier, at(*view, 18, 15));
+        QTest::mouseClick(view, Qt::LeftButton, Qt::NoModifier, at(*view, 18, 18));
+        QTest::keyClick(view, Qt::Key_J, Qt::ControlModifier);
+        QCOMPARE(board.cutouts.size(), std::size_t{2});
+        QVERIFY(!view->finishDrawing());   // nothing drawn now
+        QVERIFY(!view->stepBack());
+    }
+
+    void bothTracksOfAPairAreTunedTogetherFromTheDialog() {
+        MainWindow window;
+        Board& board = window.session().board;
+        board = Board{};
+        board.setRectangularOutline(fromMm(60), fromMm(30));
+        board.rules.clearance = fromMm(0.15);
+        const int p = board.addNet("USB_P"), n = board.addNet("USB_N");
+        board.tracks.push_back({p, 0, {fromMm(5), fromMm(10)}, {fromMm(45), fromMm(10)}, fromMm(0.2)});
+        board.tracks.push_back({n, 0, {fromMm(5), fromMm(10.35)}, {fromMm(45), fromMm(10.35)}, fromMm(0.2)});
+        window.session().notify();
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        auto* view = window.findChild<BoardView*>();
+        QAction* tune = window.findChild<QAction*>("cmd:Tune Length of the Selected Track...");
+        QVERIFY(view && tune);
+        view->select({BoardView::Selection::Kind::Track, 0});
+        bool seen = false;
+        QTimer::singleShot(0, &window, [&] {
+            auto* dialog = window.findChild<QDialog*>("tuneLength");
+            QVERIFY(dialog);
+            auto* together = dialog->findChild<QCheckBox*>("pair");
+            auto* target = dialog->findChild<QDoubleSpinBox*>("target");
+            QVERIFY(together && target);
+            QVERIFY(!together->isHidden());
+            together->setChecked(true);
+            QCOMPARE(target->value(), 40.0);   // the length of the pair
+            target->setValue(46);
+            seen = true;
+            dialog->accept();
+        });
+        tune->trigger();
+        QVERIFY(seen);
+        QVERIFY(std::abs(ctrlboard::core::netLength(board, p) - 46e6) < 0.03e6);
+        QVERIFY(std::abs(ctrlboard::core::netLength(board, n) - 46e6) < 0.03e6);
+    }
+
+    void thePanelDialogOffersTabsWithMouseBites() {
+        MainWindow window;
+        window.session().board.setRectangularOutline(fromMm(20), fromMm(10));
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        QAction* panel = window.findChild<QAction*>("cmd:Make a Panel...");
+        QVERIFY(panel);
+        bool seen = false;
+        QTimer::singleShot(0, &window, [&] {
+            auto* dialog = window.findChild<QDialog*>("panel");
+            QVERIFY(dialog);
+            auto* parting = dialog->findChild<QComboBox*>("parting");
+            auto* gap = dialog->findChild<QDoubleSpinBox*>("gap");
+            auto* tabWidth = dialog->findChild<QDoubleSpinBox*>("tabWidth");
+            auto* bites = dialog->findChild<QDoubleSpinBox*>("biteDrill");
+            QVERIFY(parting && gap && tabWidth && bites);
+            QCOMPARE(parting->count(), 2);
+            QVERIFY(!tabWidth->isEnabled());   // V-cuts first
+            QCOMPARE(gap->value(), 0.0);
+            parting->setCurrentIndex(1);
+            QVERIFY(tabWidth->isEnabled());
+            QVERIFY(bites->isEnabled());
+            QCOMPARE(gap->value(), 2.0);       // a slot needs room for the cutter
+            parting->setCurrentIndex(0);
+            QVERIFY(!bites->isEnabled());
+            seen = true;
+            dialog->reject();
+        });
+        panel->trigger();
+        QVERIFY(seen);
     }
 
     void layersAndViasHaveCommandsWithKeys() {
@@ -2469,6 +2767,19 @@ private slots:
         QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at({free.x + 8 * kSchematicGrid, free.y}));
         QCOMPARE(schematic.wires.size(), wires + 1);  // two pieces in a line became one wire
         QCOMPARE(view.tool(), SchematicView::Tool::Wire);
+        // Enter finishes the wire: the next click starts a new one and lays nothing.
+        QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at({free.x, free.y + 6 * kSchematicGrid}));
+        QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at({free.x + 4 * kSchematicGrid, free.y + 6 * kSchematicGrid}));
+        const std::size_t laid = schematic.wires.size();
+        QVERIFY(laid > wires + 1);
+        QVERIFY(view.switchCorner());   // while wiring the corner goes to the other side
+        QVERIFY(view.switchCorner());   // and back
+        QTest::keyClick(&view, Qt::Key_Return);
+        QVERIFY(!view.switchCorner());
+        QVERIFY(!view.stepBack());
+        QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at({free.x, free.y + 10 * kSchematicGrid}));
+        QCOMPARE(schematic.wires.size(), laid);
+        view.setTool(SchematicView::Tool::Select);
 
         // A frame that is no part of the circuit: two corners; then it is taken by its line, moved and deleted.
         view.setTool(SchematicView::Tool::Rect);
@@ -2477,7 +2788,7 @@ private slots:
         QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at(corner));
         QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at(opposite));
         QCOMPARE(schematic.drawings.size(), std::size_t{1});
-        QCOMPARE(schematic.wires.size(), wires + 1);
+        QCOMPARE(schematic.wires.size(), laid);
         view.setTool(SchematicView::Tool::Select);
         const QPoint edge = at({corner.x + 4 * kSchematicGrid, corner.y});
         QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, edge);
@@ -5019,6 +5330,18 @@ private slots:
             results->setCurrentItem(via);
             QCOMPARE(view->selection().kind, BoardView::Selection::Kind::Via);
             QCOMPARE(view->selection().index, static_cast<int>(board.vias.size()) - 1);
+            // The tracks of the net: one row for the route of two pieces, its first one selected.
+            board.tracks.push_back({board.vias.back().net, 0, {fromMm(33), fromMm(27)}, {fromMm(36), fromMm(27)}, fromMm(0.2)});
+            board.tracks.push_back({board.vias.back().net, 0, {fromMm(36), fromMm(27)}, {fromMm(36), fromMm(28)}, fromMm(0.2)});
+            what->setText(QString());
+            what->setText(QString::fromStdString(net));
+            QTreeWidgetItem* route = rowOf(QStringLiteral("tracks"));
+            QVERIFY(route);
+            QVERIFY(route->text(2).startsWith(QStringLiteral("4.00 mm")));
+            results->setCurrentItem(route);
+            QCOMPARE(view->selection().kind, BoardView::Selection::Kind::Track);
+            QCOMPARE(view->selection().index, static_cast<int>(board.tracks.size()) - 2);
+            board.tracks.resize(board.tracks.size() - 2);
             what->setText("Dwgs.User");
             QTreeWidgetItem* drawing = rowOf("drawing");
             QVERIFY(drawing);

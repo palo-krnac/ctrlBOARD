@@ -18,6 +18,57 @@ vyvedenie s mikroprekovmi, cena súčiastok s množstevnými zľavami, puzdrá p
   (`via_span`).
 - Oprava: zakázaná oblasť medi na jednej vrstve hlásila aj slepý prekov, ktorý cez tú vrstvu nejde.
 
+### Zakázané oblasti len pre prekovy alebo len pre rozliatu meď
+
+- Zakázaná oblasť môže púšťať spoje alebo prekovy (okno oblasti: „a bez spojov“, „a bez prekovov“,
+  MCP `keepout_add` s `tracks`, `vias`); rozliata meď ostáva vonku vždy. Autorouter, ručné ťahanie,
+  kontrola pravidiel aj export Specctra (via_keepout, wire_keepout) sa podľa toho riadia.
+- Import z KiCadu prevezme, čo oblasť zakazuje (spoje, prekovy, rozliatu meď, puzdrá); predtým bola každá
+  zakázaná oblasť zakázaná pre všetko. Ukážky STMBL a drony sú opravené podľa zdrojových súborov
+  KiCadu – na STMBL 5.0 autorouter spojí 237 z 243 sietí namiesto 230.
+
+### Diferenciálne páry: obchádzanie, slepé prekovy, oddelená dĺžka, meander páru (R-04, R-05)
+
+- Ručne ťahaný pár: kúsok, ktorý narazí na prekážku, sa najprv pokúsi odtlačiť, čo mu stojí v ceste,
+  a inak ju obíde oboma spojmi naraz (pri zapnutom obchádzaní).
+- Prekovy páru: zmena vrstvy počas ťahania páru (+, −, Page Up, Page Down) dá dva prekovy; ak majú
+  pravidlá pre tie vrstvy slepé rozpätie, alebo pri Shift+V, sú slepé.
+- Nová kontrola `diff_pair_uncoupled` s pravidlom „Diferenciálny pár: dĺžka vedená oddelene“ (Nastavenie
+  dosky, MCP `rules_set`): ako dlho idú spoje páru každý sám, vrátane vývodov z plôšok.
+- Meander páru: oba spoje sa poskladajú spolu a ostanú vedľa seba (okno Dorovnať dĺžku – „Oba spoje páru
+  spolu“, MCP `track_tune_length` s `pair: true`); obe siete pribudnú rovnako.
+
+### Panel s mostíkmi a myšacími zúbkami (V-04)
+
+- Súbor → Vytvoriť panel má voľbu Delenie: V-drážky ako doteraz, alebo mostíky s myšacími zúbkami.
+  Okolo každej dosky sa vyfrézuje drážka (výrezy panelu), okraje sú rám okolo celého panelu a dosky
+  visia na mostíkoch; každý má rad otvorov bez medi pozdĺž hrany dosky (MB1, MB2…, nejdú do kusovníka
+  ani do súboru pre osadzovanie). Šírka a počet mostíkov, priemer a rozostup otvorov sa dajú zvoliť.
+- Mostík sa po hrane posunie tam, kde sú otvory dosť ďaleko od medi; kde také miesto nie je, program
+  to povie a kontrola pravidiel panelu vymenuje plôšky.
+- MCP `board_panel` s `parting: tabs`, `tab_width`, `tabs_per_edge`, `bite_drill`, `bite_spacing`.
+
+### Klávesy pri kreslení ako príkazy (O-04)
+
+- Nástroje → Pri kreslení: Dokončiť kreslenie (Enter), Vziať späť posledný úsek (Backspace) a Prepnúť roh
+  drôtu (/) – ich klávesy sa dajú zmeniť v nastaveniach. Platia, len keď má klávesnicu doska alebo schéma.
+- Enter teraz dokončí aj spoj a diferenciálny pár ťahaný na doske a drôt v schéme (ako Esc).
+
+### Hľadanie spojov na doske (S-12)
+
+- Hľadanie na doske (a MCP `board_find`) nájde aj spoje: podľa mena siete alebo podľa celého mena vrstvy
+  medi (B.Cu, In1.Cu). Spoje sú v zozname po cestách – jeden riadok s dĺžkou, počtom úsekov a vrstvami;
+  vybraný riadok označí prvý spoj cesty a posunie naň okno.
+
+### Spoje do skupiny ručne (D-11)
+
+- Úpravy → Pridať do skupiny…: vybraný spoj ide do skupiny súčiastok s celou svojou cestou (spoje
+  za sebou na vrstve alebo cez prekov, až po plôšky a rozvetvenia), vybraný prekov sám; potom sa hýbe,
+  otáča a preklápa so skupinou. Pri viacerých skupinách sa vyberá podľa označení súčiastok.
+- Zrušiť skupinu s vybraným spojom vyberie zo skupiny jeho cestu, s prekovom ten prekov; súčiastky
+  ostanú skupinou.
+- MCP `group_add_route` (aj `single` – len jeden spoj, a `remove` – vybrať zo skupiny).
+
 ### Kontrola kusovníka voči ponukám dodávateľov (C-05)
 
 - Nová kontrola `mpn_not_offered` (predvolene vypnutá, ako ostatné kontroly kusovníka): keď sú s doskou

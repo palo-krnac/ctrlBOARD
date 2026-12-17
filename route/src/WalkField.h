@@ -59,7 +59,7 @@ inline Field fieldFrom(const core::Board& board, const std::vector<core::CopperI
         }
     }
     for (const core::Keepout& keepout : board.keepouts) {
-        if (keepout.copper && keepout.outline.size() >= 3 && (keepout.layer < 0 || keepout.layer == layer)) {
+        if (keepout.keepsTracks() && keepout.outline.size() >= 3 && (keepout.layer < 0 || keepout.layer == layer)) {
             field.keepouts.push_back(keepout.outline);
         }
     }
