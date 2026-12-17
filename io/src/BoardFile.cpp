@@ -1007,6 +1007,7 @@ std::string writeBoard(const Board& board) {
                              {"diameter", via.diameter}, {"drill", via.drill}});
         if (via.locked) j["vias"].back()["locked"] = true;
         if (via.group != 0) j["vias"].back()["group"] = via.group;
+        if (via.id > 0) j["vias"].back()["id"] = via.id;
         if (!viaIsThrough(board, via)) {
             j["vias"].back()["layers"] = {board.layerName(viaFirstLayer(board, via)), board.layerName(viaLastLayer(board, via))};
         }
@@ -1040,6 +1041,8 @@ std::string writeBoard(const Board& board) {
             if (!e.footprint.empty()) {
                 out["footprint"] = e.footprint;
                 out["local"] = point(e.local);
+            } else if (e.via > 0) {
+                out["via"] = e.via;
             } else if (e.outline >= 0) {
                 out["outline"] = e.outline;
                 if (e.cutout >= 0) out["cutout"] = e.cutout;
@@ -1277,6 +1280,7 @@ Board readBoard(const std::string& text) {
             via.drill = v.at("drill").get<Coord>();
             via.locked = v.value("locked", false);
             via.group = v.value("group", json(0)).is_number_integer() ? v.value("group", 0) : 0;
+            via.id = v.value("id", json(0)).is_number_integer() ? std::max(0, v.value("id", 0)) : 0;
             if (v.contains("layers") && v["layers"].is_array() && v["layers"].size() == 2 && v["layers"][0].is_string() && v["layers"][1].is_string()) {
                 // The layers a blind or buried via joins; what does not fit the board stays a through via.
                 const int from = board.findLayer(v["layers"][0].get<std::string>()), to = board.findLayer(v["layers"][1].get<std::string>());
@@ -1320,6 +1324,7 @@ Board readBoard(const std::string& text) {
                 out.at = toPoint(e.at("at"));
                 out.footprint = e.value("footprint", std::string());
                 if (!out.footprint.empty()) out.local = toPoint(e.at("local"));
+                else if (e.value("via", json(0)).is_number_integer() && e.value("via", 0) > 0) out.via = e.value("via", 0);
                 else {
                     out.outline = e.value("outline", -1);
                     out.cutout = e.value("cutout", json(-1)).is_number_integer() ? e.value("cutout", -1) : -1;

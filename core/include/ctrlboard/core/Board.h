@@ -94,8 +94,8 @@ struct FootprintGraphic {
 };
 
 // One end of a dimension drawn on a layer, and what it holds on to: a footprint (the end keeps its
-// place on the footprint when that is moved, turned or put on the other side), a corner of the
-// outline, or nothing.
+// place on the footprint when that is moved, turned or put on the other side), a via (the end keeps
+// to its centre), a corner of the outline, or nothing.
 struct DimensionEnd {
     std::string footprint;  // reference of the footprint; empty when the end is on no footprint
     Point local;            // on a footprint: the place in the footprint's own coordinates
@@ -103,7 +103,9 @@ struct DimensionEnd {
     Point at;               // where the end was when the dimension was drawn last
     int cutout = -1;        // the cutout whose corner `outline` is; -1: the outline of the board
     int corners = 0;        // how many corners that outline or cutout had: when it has another number, the corner is looked for where it was
-    bool held() const { return !footprint.empty() || outline >= 0; }
+    int via = 0;            // the id of the via the end is on (Via::id), or 0
+    int viaIndex = -1;      // from dimensionEndAt(): the via under the end, which may have no id yet
+    bool held() const { return !footprint.empty() || outline >= 0 || via > 0 || viaIndex >= 0; }
 };
 
 // A dimension on a layer that follows what it measures. Its drawings are those of board.drawings
@@ -186,6 +188,9 @@ struct Via {
     // outer layer to an inner one is blind, one between inner layers buried.
     int from = 0;
     int to = -1;
+    // A number that stays with the via when it is moved, for what holds on to it (the end of a
+    // dimension). 0: none yet; given when something first holds on to the via.
+    int id = 0;
 };
 
 // Poured copper: an area of one layer filled with copper of one net, kept

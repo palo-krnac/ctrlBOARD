@@ -18,6 +18,11 @@ vyvedenie s mikroprekovmi, cena súčiastok s množstevnými zľavami, puzdrá p
   (`via_span`).
 - Oprava: zakázaná oblasť medi na jednej vrstve hlásila aj slepý prekov, ktorý cez tú vrstvu nejde.
 
+### Kóta na prekove (D-12)
+
+- Koniec kóty na vrstve položený na prekov drží na jeho strede: posunutý prekov kóta nasleduje.
+  Prekov na to dostane stále číslo, ktoré sa ukladá do súboru; zmazaný prekov kótu pustí.
+
 ### Písmo kreslené obrysmi (D-05)
 
 - Text na doske môže byť v písme TrueType/OpenType: v okne textu voľba Písmo – Sans a Sans Bold
