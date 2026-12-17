@@ -41,7 +41,15 @@ done
 export APPIMAGE_EXTRACT_AND_RUN=1
 export PATH="$tools:$PATH"
 # The offscreen platform too, so the program can be checked without a screen.
-export EXTRA_PLATFORM_PLUGINS="libqoffscreen.so;libqwayland-generic.so"
+# Wayland when this Qt has it (newer Qt keeps it in a module of its own); X11 is always there.
+plugins="${QT_ROOT_DIR:+$QT_ROOT_DIR/plugins}"
+[ -n "$plugins" ] || plugins=$(qmake6 -query QT_INSTALL_PLUGINS 2>/dev/null || qmake -query QT_INSTALL_PLUGINS 2>/dev/null || true)
+if [ -n "$plugins" ] && [ -f "$plugins/platforms/libqwayland-generic.so" ]; then
+  export EXTRA_PLATFORM_PLUGINS="libqoffscreen.so;libqwayland-generic.so"
+else
+  echo "Qt has no Wayland platform plugin here: the AppImage runs on X11 (and XWayland)."
+  export EXTRA_PLATFORM_PLUGINS="libqoffscreen.so"
+fi
 export EXTRA_QT_MODULES="svg"
 export LDAI_OUTPUT="appimage-out/ctrlBOARD-$version-linux-x86_64.AppImage"
 export OUTPUT="$LDAI_OUTPUT"
