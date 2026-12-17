@@ -13,6 +13,7 @@
 #include <numeric>
 #include <filesystem>
 #include "ctrlboard/core/Model3d.h"
+#include "ctrlboard/core/OutlineFont.h"
 #include "ctrlboard/core/BasicLibrary.h"
 #include "ctrlboard/core/Ipc7351.h"
 #include "ctrlboard/core/Arrange.h"
@@ -2010,4 +2011,73 @@ TEST_CASE("IPC-7351B: MELF end caps, and pads with rounded corners by IPC-7351C"
     CHECK(rounded.pads.back().cornerRatio == Catch::Approx(0.25 / 1.7));   // the pad under the body: 0.25 mm
     qfn.rounded = false;
     CHECK(makePackage(ipc::ipcPackage(qfn)).pads[0].shape == PadShape::Rect);
+}
+
+TEST_CASE("A text in a font drawn as outlines is filled with strokes of a fine pen") {
+    REQUIRE(outlineFontAvailable("Sans"));
+    REQUIRE(outlineFontAvailable("Sans Bold"));
+    REQUIRE(outlineFontAvailable("DejaVu Sans"));
+    REQUIRE_FALSE(outlineFontAvailable("No Such Font 1234"));
+    REQUIRE(outlineFontUsed("No Such Font 1234") == "Sans");
+    REQUIRE(outlineFontUsed("sans bold") == "Sans Bold");
+    REQUIRE(outlineFontNames().at(0) == "Sans");
+    REQUIRE(outlinePen(fromMm(2)) == fromMm(0.05));
+    REQUIRE(outlinePen(fromMm(0.5)) == fromMm(0.04));
+
+    // A capital I, 2 mm tall, around (10, 10): a bar. Every point inside it is covered by the pen, nothing
+    // reaches beyond it by more than a rounding.
+    const Coord height = fromMm(2), pen = outlinePen(height);
+    const std::vector<std::pair<Point, Point>> strokes = outlineTextStrokes("I", "Sans", {fromMm(10), fromMm(10)}, height);
+    REQUIRE(strokes.size() > 20);
+    Coord low = strokes[0].first.y, high = low, left = strokes[0].first.x, right = left;
+    for (const auto& [a, b] : strokes) {
+        low = std::min({low, a.y, b.y}), high = std::max({high, a.y, b.y});
+        left = std::min({left, a.x, b.x}), right = std::max({right, a.x, b.x});
+    }
+    // The ink is the capital's height and lies around the place.
+    REQUIRE(std::abs((high - low + pen) - height) < fromMm(0.03));
+    REQUIRE(std::abs((low + high) / 2 - fromMm(10)) < fromMm(0.03));
+    REQUIRE(std::abs((left + right) / 2 - fromMm(10)) < fromMm(0.01));
+    const auto covered = [&](double x, double y) {
+        for (const auto& [a, b] : strokes) {
+            if (pointSegmentDistance({x, y}, toVec(a), toVec(b)) <= static_cast<double>(pen) / 2 + 1) return true;
+        }
+        return false;
+    };
+    const double stemLeft = static_cast<double>(left) - static_cast<double>(pen) / 2, stemRight = static_cast<double>(right) + static_cast<double>(pen) / 2;
+    for (double y = static_cast<double>(low); y <= static_cast<double>(high); y += 37'000) {
+        for (double x = stemLeft + 15'000; x <= stemRight - 15'000; x += 23'000) REQUIRE(covered(x, y));
+    }
+    REQUIRE_FALSE(covered(stemRight + 20'000, fromMm(10)));
+    REQUIRE_FALSE(covered(stemLeft - 20'000, fromMm(10)));
+    // An O has a hole: its middle stays empty.
+    const std::vector<std::pair<Point, Point>> o = outlineTextStrokes("O", "Sans", {0, 0}, height);
+    for (const auto& [a, b] : o) REQUIRE(pointSegmentDistance({0, 0}, toVec(a), toVec(b)) > static_cast<double>(pen));
+    // Turned by 90 degrees the bar stands across; mirrored it is the same bar.
+    const auto turned = outlineTextStrokes("I", "Sans", {0, 0}, height, 90);
+    Coord turnedWide = 0;
+    for (const auto& [a, b] : turned) turnedWide = std::max({turnedWide, std::abs(a.x), std::abs(b.x)});
+    REQUIRE(std::abs(2 * turnedWide + pen - height) < fromMm(0.03));
+    // A font not on this machine is written in Sans.
+    REQUIRE(outlineTextStrokes("Hello", "No Such Font 1234", {0, 0}, height) == outlineTextStrokes("Hello", "Sans", {0, 0}, height));
+
+    // As the text of a drawing: its pen is the fine pen, and it keeps its font in the file.
+    Board board;
+    board.setRectangularOutline(fromMm(30), fromMm(20));
+    FootprintGraphic text;
+    text.kind = FootprintGraphic::Kind::Text;
+    text.text = "ctrlBOARD";
+    text.size = height;
+    text.a = {fromMm(15), fromMm(10)};
+    text.font = "Sans Bold";
+    text.width = fromMm(0.3);
+    board.drawings.push_back(text);
+    REQUIRE(textPenWidth(board.drawings[0]) == pen);
+    const std::vector<PlacedGraphic> placed = placedGraphics(board);
+    const auto drawn = std::find_if(placed.begin(), placed.end(), [](const PlacedGraphic& g) { return g.graphic && g.graphic->kind == FootprintGraphic::Kind::Text; });
+    REQUIRE(drawn != placed.end());
+    REQUIRE(placedTextStrokes(*drawn) == outlineTextStrokes("ctrlBOARD", "Sans Bold", {fromMm(15), fromMm(10)}, height));
+    REQUIRE(ctrlboard::io::readBoard(ctrlboard::io::writeBoard(board)).drawings[0].font == "Sans Bold");
+    board.drawings[0].font.clear();
+    REQUIRE(ctrlboard::io::writeBoard(board).find("\"font\"") == std::string::npos);
 }

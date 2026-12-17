@@ -97,6 +97,7 @@
 #include "Translator.h"
 #include "ctrlboard/core/Copper.h"
 #include "ctrlboard/core/Model3d.h"
+#include "ctrlboard/core/OutlineFont.h"
 #include "ctrlboard/io/Stl.h"
 #include "ctrlboard/step/Step.h"
 #include "ctrlboard/core/Teardrops.h"
@@ -3500,6 +3501,20 @@ void MainWindow::editBoardDrawing(int index) {
     form->addRow(tr("Layer"), layer);
     form->addRow(tr("Text"), text);
     form->addRow(tr("Height of the letters"), size);
+    // The lettering: the pen's strokes, or a font drawn as outlines (those that come with ctrlBOARD, those of this machine).
+    auto* font = new QComboBox(&dialog);
+    font->setObjectName(QStringLiteral("font"));
+    font->setEditable(true);
+    font->addItem(tr("Strokes of a pen"), QString());
+    for (const std::string& name : core::outlineFontNames()) font->addItem(QString::fromStdString(name), QString::fromStdString(name));
+    if (drawing.font.empty()) {
+        font->setCurrentIndex(0);
+    } else {
+        const int known = font->findData(QString::fromStdString(drawing.font));
+        if (known >= 0) font->setCurrentIndex(known);
+        else font->setEditText(QString::fromStdString(drawing.font));
+    }
+    form->addRow(tr("Lettering"), font);
     form->addRow(tr("Rotation"), rotation);
     auto* align = new QComboBox(&dialog);
     align->setObjectName(QStringLiteral("align"));
@@ -3524,7 +3539,7 @@ void MainWindow::editBoardDrawing(int index) {
     // Only the rows the chosen kind uses can be filled in.
     const auto show = [&] {
         const int chosen = kind->currentIndex();
-        for (QWidget* field : {static_cast<QWidget*>(text), static_cast<QWidget*>(size), static_cast<QWidget*>(rotation), static_cast<QWidget*>(align), static_cast<QWidget*>(mirrored)}) field->setEnabled(chosen == 0);
+        for (QWidget* field : {static_cast<QWidget*>(text), static_cast<QWidget*>(size), static_cast<QWidget*>(rotation), static_cast<QWidget*>(align), static_cast<QWidget*>(mirrored), static_cast<QWidget*>(font)}) field->setEnabled(chosen == 0);
         x2->setEnabled(chosen == 1 || chosen == 2 || chosen == 4);
         y2->setEnabled(chosen == 1 || chosen == 2 || chosen == 4);
         radius->setEnabled(chosen == 3 || chosen == 4);
@@ -3552,6 +3567,9 @@ void MainWindow::editBoardDrawing(int index) {
         made.align = align->currentIndex() - 1;
         made.valign = valign->currentIndex() - 1;
         made.mirrored = mirrored->isChecked();
+        // A name typed in, or one of the list; the first row is the pen.
+        const QString typed = font->currentText().trimmed();
+        made.font = font->currentIndex() == 0 && typed == font->itemText(0) ? std::string() : (font->findText(typed) >= 0 ? font->itemData(font->findText(typed)).toString() : typed).toStdString();
         made.a = a;
     } else if (chosen == 1) {
         if (a == b) return;

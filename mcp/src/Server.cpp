@@ -31,6 +31,7 @@
 #include "ctrlboard/core/Copper.h"
 #include "ctrlboard/core/Ipc7351.h"
 #include "ctrlboard/core/Model3d.h"
+#include "ctrlboard/core/OutlineFont.h"
 #include "ctrlboard/io/Stl.h"
 #include "ctrlboard/io/View3d.h"
 #include "ctrlboard/core/Zones.h"
@@ -2608,6 +2609,8 @@ struct Server::Impl {
              {"align", {{"type", "string"}, {"enum", {"left", "centre", "right"}}, {"description", "text: it begins at its place (left), stands around it (centre, the default) or ends there (right)"}}},
              {"valign", {{"type", "string"}, {"enum", {"bottom", "middle", "top"}}, {"description", "text: it stands on its place (bottom), around it (middle, the default) or hangs under it (top)"}}},
              {"mirrored", boolean("text: written mirrored on its own side, so that it reads right through the board")},
+             {"font", str("text: a font drawn as outlines - Sans, Sans Bold (they come with ctrlBOARD), a font of the system by name (Arial) or "
+                          "a path of a .ttf file - filled with strokes of a fine pen. Left out: the strokes of a pen (osifont).")},
              {"x1", num("X of the text, of the start of a line, of one corner of a rect, of the middle of a circle")}, {"y1", num("Y of it")},
              {"x2", num("X of the end of a line or of the opposite corner")}, {"y2", num("Y of it")},
              {"radius", num("circle: its radius in mm")},
@@ -2634,6 +2637,7 @@ struct Server::Impl {
                     drawing.align = align == "left" ? -1 : align == "right" ? 1 : 0;
                     drawing.valign = valign == "bottom" ? -1 : valign == "top" ? 1 : 0;
                     drawing.mirrored = args.value("mirrored", false);
+                    drawing.font = text(args, "font", "");
                     drawing.a = at("x1", "y1");
                 } else if (kind == "line") {
                     drawing.kind = FootprintGraphic::Kind::Line;
@@ -2716,6 +2720,11 @@ struct Server::Impl {
                     if (drawing.align != 0) entry["align"] = drawing.align < 0 ? "left" : "right";
                     if (drawing.valign != 0) entry["valign"] = drawing.valign < 0 ? "bottom" : "top";
                     if (drawing.mirrored) entry["mirrored"] = true;
+                    if (!drawing.font.empty()) {
+                        entry["font"] = drawing.font;
+                        // A font not on this machine is written in Sans.
+                        if (outlineFontUsed(drawing.font) != drawing.font && outlineFontUsed(drawing.font) == "Sans") entry["font_used"] = "Sans";
+                    }
                 }
                 if (drawing.kind != FootprintGraphic::Kind::Polygon) entry["at"] = mmPoint(drawing.a);
                 list.push_back(entry);

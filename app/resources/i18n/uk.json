@@ -1433,5 +1433,7 @@
  "Round Opening in the Enclosure for the Selected Part": "Круглий отвір у корпусі для вибраної деталі",
  "Along: the middle of the opening from the middle of the wall. Up: its middle above the floor.\nOn the lid, along is X and up is Y from the middle of the lid.\nCircle: the opening is a circle (an ellipse) inside the width and the height.": "Уздовж: центр отвору від центра стінки. Вгору: його центр над дном.\nНа кришці уздовж — це X, а вгору — це Y від центра кришки.\nКоло: отвір — коло (еліпс) у межах ширини й висоти.",
  "Low edge of the hole of a pad": "Нижній край отвору майданчика",
- "High edge of the hole of a pad": "Верхній край отвору майданчика"
+ "High edge of the hole of a pad": "Верхній край отвору майданчика",
+ "Strokes of a pen": "Штрихи пера",
+ "Lettering": "Шрифт"
 }

@@ -276,6 +276,11 @@ private slots:
             QCOMPARE(dialog->findChild<QComboBox*>("valign")->currentIndex(), 1);
             dialog->findChild<QComboBox*>("valign")->setCurrentIndex(0);
             dialog->findChild<QComboBox*>("align")->setCurrentIndex(2);
+            // In the font that comes with ctrlBOARD, bold.
+            auto* font = dialog->findChild<QComboBox*>("font");
+            QVERIFY(font);
+            QCOMPARE(font->currentIndex(), 0);
+            font->setCurrentIndex(font->findText("Sans Bold"));
             dialog->accept();
         });
         action->trigger();
@@ -283,6 +288,7 @@ private slots:
         QCOMPARE(board.drawings[1].kind, FootprintGraphic::Kind::Text);
         QCOMPARE(board.drawings[1].valign, -1);
         QCOMPARE(board.drawings[1].align, 1);
+        QCOMPARE(board.drawings[1].font, std::string("Sans Bold"));
         QVERIFY(window.session().undo());
         QCOMPARE(board.drawings.size(), std::size_t{1});
         // It is picked by its stroke, dragged 2 mm up, and deleted.
