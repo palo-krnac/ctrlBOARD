@@ -1,6 +1,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <algorithm>
+#include <cmath>
 #include <string>
 
 #include "ctrlboard/core/Copper.h"
@@ -160,6 +161,48 @@ TEST_CASE("A zone with its own outline stays inside it") {
         REQUIRE(from.y >= fromMm(2));
         REQUIRE(from.y <= fromMm(8));
     }
+}
+
+TEST_CASE("Copper drawn as it is fills its whole outline and keeps no clearance") {
+    Board board;
+    board.setRectangularOutline(fromMm(20), fromMm(20));
+    const int other = board.addNet("SIG");
+    Track track;
+    track.net = other;
+    track.layer = 0;
+    track.width = fromMm(0.3);
+    track.a = {fromMm(0), fromMm(5)};
+    track.b = {fromMm(20), fromMm(5)};
+    board.tracks.push_back(track);
+    Zone shape;
+    shape.layer = 0;
+    shape.minWidth = fromMm(0.1);
+    shape.keepIslands = true;
+    shape.outline = {{fromMm(2), fromMm(2)}, {fromMm(8), fromMm(2)}, {fromMm(8), fromMm(8)}, {fromMm(2), fromMm(8)}};
+    board.zones.push_back(shape);
+    const auto rowsAt = [&](Coord y) {
+        int found = 0;
+        for (const auto& [from, to] : board.zones[0].fill) {
+            if (std::abs(from.y - y) <= fromMm(0.05) && from.x <= fromMm(2.06) && to.x >= fromMm(7.94)) ++found;
+        }
+        return found;
+    };
+    // As a pour it keeps away from the track of the other net.
+    fillZones(board);
+    REQUIRE(rowsAt(fromMm(5)) == 0);
+    // Drawn as it is, the row across the track is whole, and nothing reaches past the outline.
+    board.zones[0].solid = true;
+    fillZones(board);
+    REQUIRE(rowsAt(fromMm(5)) > 0);
+    for (const auto& [from, to] : board.zones[0].fill) {
+        REQUIRE(from.x >= fromMm(2) - 1);
+        REQUIRE(to.x <= fromMm(8) + 1);
+        REQUIRE(from.y >= fromMm(2) - 1);
+        REQUIRE(from.y <= fromMm(8) + 1);
+    }
+    // The rule check reports where it touches the other net.
+    const drc::Report report = drc::check(board);
+    REQUIRE(report.violations.size() > 0);
 }
 
 TEST_CASE("Copper keeps away from mounting holes") {

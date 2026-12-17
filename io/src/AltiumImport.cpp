@@ -558,6 +558,7 @@ void importAltiumBoard(const std::string& bytes, Board& board, KicadProjectRepor
             zone.outline = corners;
             zone.minWidth = fromMm(0.1);
             zone.keepIslands = true;
+            zone.solid = true;  // a fill or a solid region is copper as drawn
             zone.padConnection = Zone::PadConnection::Solid;
             if (zone.layer >= 0) board.zones.push_back(zone);
         } else if (layer == kKeepOut) {
@@ -657,6 +658,7 @@ void importAltiumBoard(const std::string& bytes, Board& board, KicadProjectRepor
             zone.outline = withHoles(clean, holes);
             zone.minWidth = fromMm(0.1);
             zone.keepIslands = true;
+            zone.solid = true;  // a fill or a solid region is copper as drawn
             zone.padConnection = Zone::PadConnection::Solid;
             board.zones.push_back(zone);
         } else if (kind == 0 && (layer == kTopOverlay || layer == kBottomOverlay)) {
