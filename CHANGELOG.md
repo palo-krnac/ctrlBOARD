@@ -18,6 +18,11 @@ vyvedenie s mikroprekovmi, cena súčiastok s množstevnými zľavami, puzdrá p
   (`via_span`).
 - Oprava: zakázaná oblasť medi na jednej vrstve hlásila aj slepý prekov, ktorý cez tú vrstvu nejde.
 
+### Kolízie podľa tvaru 3D modelu (T-06)
+
+- Kontrola kolízií berie súčiastku s 3D modelom podľa jej skutočného tvaru, nie podľa kvádra okolo neho:
+  konektor v tvare L pri stene krabičky už nehlási kolíziu, kde ho stena len obchádza.
+
 ### Polomerové kóty z Altia (I-04)
 
 - Import z Altium Designer prevezme aj polomerové kóty: odkazová čiara od bodu na oblúku k textu
