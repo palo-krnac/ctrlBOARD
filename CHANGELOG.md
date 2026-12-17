@@ -4,6 +4,14 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ## Nevydané
 
+### Kresby na liste spolu (S-07)
+
+- Viac vybraných kresieb na liste schémy sa otáča a zrkadlí spolu ako jeden celok; kruh ide s nimi.
+
+### Hľadanie spojov podľa šírky (S-12)
+
+- Hľadanie na doske (a MCP `board_find`) nájde spoje aj podľa šírky v milimetroch: „0.25“, „0,25 mm“.
+
 ### Rýchlejšie kreslenie dosky (T-07)
 
 - Doska, meď, mriežka, potlač a prekryté dvory sa kreslia do obrázka, ktorý sa drží, kým sa nezmenia.

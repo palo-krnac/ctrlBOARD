@@ -1531,5 +1531,6 @@
  "Run Plugin": "Spustiť doplnok",
  "%1 is a program that runs on this computer with your rights and can change the open board. Run it only when you know where it comes from.\n\nIt starts: %2": "%1 je program, ktorý beží na tomto počítači s vašimi právami a môže meniť otvorenú dosku. Spustite ho, len ak viete, odkiaľ pochádza.\n\nSpustí sa: %2",
  "Run, and Do Not Ask Again for This Version": "Spustiť a pri tejto verzii sa už nepýtať",
- "Running %1...": "Beží %1..."
+ "Running %1...": "Beží %1...",
+ "Vias and tracks are found by the name of their net, tracks also by a copper layer named in full (B.Cu) or by their width in millimetres (0.25); drawings by what they are (line, arc, circle, polygon) or by their layer (F.SilkS, Dwgs.User)": "Prekovy a spoje sa hľadajú podľa mena siete, spoje aj podľa celého mena vrstvy medi (B.Cu) alebo podľa šírky v milimetroch (0.25); kresby podľa toho, čo sú (line, arc, circle, polygon), alebo podľa vrstvy (F.SilkS, Dwgs.User)"
 }

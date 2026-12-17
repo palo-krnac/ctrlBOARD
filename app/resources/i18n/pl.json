@@ -1462,5 +1462,6 @@
  "Run Plugin": "Uruchom wtyczkę",
  "%1 is a program that runs on this computer with your rights and can change the open board. Run it only when you know where it comes from.\n\nIt starts: %2": "%1 to program, który działa na tym komputerze z Twoimi uprawnieniami i może zmieniać otwartą płytkę. Uruchom go tylko wtedy, gdy wiesz, skąd pochodzi.\n\nUruchomi: %2",
  "Run, and Do Not Ask Again for This Version": "Uruchom i nie pytaj więcej dla tej wersji",
- "Running %1...": "Działa %1..."
+ "Running %1...": "Działa %1...",
+ "Vias and tracks are found by the name of their net, tracks also by a copper layer named in full (B.Cu) or by their width in millimetres (0.25); drawings by what they are (line, arc, circle, polygon) or by their layer (F.SilkS, Dwgs.User)": "Przelotki i ścieżki znajduje się po nazwie ich sieci, ścieżki także po pełnej nazwie warstwy miedzi (B.Cu) albo po szerokości w milimetrach (0.25); rysunki po tym, czym są (line, arc, circle, polygon), albo po warstwie (F.SilkS, Dwgs.User)"
 }

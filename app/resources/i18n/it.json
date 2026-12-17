@@ -1462,5 +1462,6 @@
  "Run Plugin": "Esegui plugin",
  "%1 is a program that runs on this computer with your rights and can change the open board. Run it only when you know where it comes from.\n\nIt starts: %2": "%1 è un programma che gira su questo computer con i tuoi permessi e può modificare la scheda aperta. Eseguilo solo se sai da dove proviene.\n\nAvvia: %2",
  "Run, and Do Not Ask Again for This Version": "Esegui e non chiedere più per questa versione",
- "Running %1...": "%1 in esecuzione..."
+ "Running %1...": "%1 in esecuzione...",
+ "Vias and tracks are found by the name of their net, tracks also by a copper layer named in full (B.Cu) or by their width in millimetres (0.25); drawings by what they are (line, arc, circle, polygon) or by their layer (F.SilkS, Dwgs.User)": "I via e le piste si trovano dal nome della loro net, le piste anche dal nome completo di un layer di rame (B.Cu) o dalla loro larghezza in millimetri (0.25); i disegni da ciò che sono (line, arc, circle, polygon) o dal loro layer (F.SilkS, Dwgs.User)"
 }
