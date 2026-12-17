@@ -42,6 +42,9 @@ inline std::uint32_t pickId(Pick kind, int index) {
 inline Pick pickKind(std::uint32_t id) { return static_cast<Pick>(id >> 24); }
 inline int pickIndex(std::uint32_t id) { return static_cast<int>(id & 0xffffff); }
 
+// What a surface is made of, for how it shines when drawn by the graphics card.
+enum class Material : std::uint8_t { Matte = 0, Mask = 1, Metal = 2, Plastic = 3 };
+
 struct Triangle {
     Vec3 a, b, c;
     std::uint32_t colour = 0;  // 0xrrggbb
@@ -50,6 +53,7 @@ struct Triangle {
     // The way the surface faces at each corner, for a curved surface lit smoothly across its triangles;
     // all zero for a flat triangle, lit by its own face.
     Vec3 na, nb, nc;
+    Material material = Material::Matte;
 };
 
 struct Line {
@@ -96,6 +100,10 @@ struct DimensionDrawing {
     bool valid = false;     // false when a thing it names is gone
 };
 DimensionDrawing dimensionDrawing(const core::Board& board, int index);
+
+// The directions of the camera in the board's millimetres: to the right of the picture, up in it, and
+// into it (the way it looks).
+void cameraAxes(const Camera& camera, Vec3& right, Vec3& up, Vec3& forward);
 
 // A camera that shows the whole scene.
 Camera fitCamera(const Scene& scene, int width, int height, double yaw = -30, double pitch = 50);

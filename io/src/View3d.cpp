@@ -35,6 +35,15 @@ double dot(Vec3 a, Vec3 b) { return a.x * b.x + a.y * b.y + a.z * b.z; }
 struct Basis {
     Vec3 right, up, forward;
 };
+Basis basisOf(const Camera& camera);
+}  // namespace
+
+void cameraAxes(const Camera& camera, Vec3& right, Vec3& up, Vec3& forward) {
+    const Basis b = basisOf(camera);
+    right = b.right, up = b.up, forward = b.forward;
+}
+
+namespace {
 Basis basisOf(const Camera& camera) {
     const double yaw = camera.yaw * kPi / 180.0;
     const double pitch = std::clamp(camera.pitch, -90.0, 90.0) * kPi / 180.0;
@@ -545,6 +554,7 @@ Scene buildScene(const Board& board, const SceneOptions& options) {
         }
     }
 
+    const std::size_t firstModel = scene.triangles.size();
     // The components: each one that has a 3D model, as its model. One without a model is not drawn.
     for (std::size_t i = 0; i < board.footprints.size(); ++i) {
         const Footprint& footprint = board.footprints[i];
@@ -590,6 +600,25 @@ Scene buildScene(const Board& board, const SceneOptions& options) {
                 }
             }
         }
+    }
+
+    // What each surface is made of. The board's own surfaces by their colours; the components by theirs:
+    // grey and pale ones are tin, nickel or silver, yellow-brown ones gold or brass, the rest plastic.
+    for (std::size_t t = 0; t < scene.triangles.size(); ++t) {
+        Triangle& triangle = scene.triangles[t];
+        const std::uint32_t c = triangle.colour;
+        if (t < firstModel) {
+            triangle.material = c == kMask || c == kMaskCopper || c == kMaskPour ? Material::Mask
+                                : c == kTin                                       ? Material::Metal
+                                                                                  : Material::Matte;
+            continue;
+        }
+        const double r = ((c >> 16) & 0xff) / 255.0, g = ((c >> 8) & 0xff) / 255.0, b = (c & 0xff) / 255.0;
+        const double high = std::max({r, g, b}), low = std::min({r, g, b});
+        const double saturation = high > 0 ? (high - low) / high : 0;
+        const bool pale = saturation < 0.14 && high > 0.55;
+        const bool golden = r >= g && g > b && saturation > 0.25 && saturation < 0.75 && high > 0.45 && (r - g) < 0.35;
+        triangle.material = pale || golden ? Material::Metal : Material::Plastic;
     }
 
     // Dimensions.
