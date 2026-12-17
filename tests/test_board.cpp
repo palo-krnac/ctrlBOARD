@@ -775,6 +775,56 @@ TEST_CASE("A dimension on a layer follows the footprint and the outline corner i
     REQUIRE(number(second) == "30.41");  // hypot(30, 5)
 }
 
+TEST_CASE("A dimension on a layer holds on to a via and follows it when it is moved") {
+    Board board;
+    board.setRectangularOutline(fromMm(30), fromMm(20));
+    const int net = board.addNet("GND");
+    board.vias.push_back(Via{net, {fromMm(10), fromMm(5)}, fromMm(0.6), fromMm(0.3)});
+    board.vias.push_back(Via{net, {fromMm(20), fromMm(5)}, fromMm(0.6), fromMm(0.3)});
+    // Anywhere on the copper of the via: the end is its centre.
+    const DimensionEnd onVia = dimensionEndAt(board, {fromMm(10.2), fromMm(5)});
+    REQUIRE(onVia.held());
+    REQUIRE(onVia.viaIndex == 0);
+    REQUIRE(onVia.at == Point{fromMm(10), fromMm(5)});
+    REQUIRE(addLayerDimension(board, {0, 0}, {fromMm(10), fromMm(5)}, fromMm(-3), DrawLayer::Drawings, false) == 8);
+    REQUIRE(board.vias[0].id == 1);
+    REQUIRE(board.vias[1].id == 0);  // a number only for a via something holds on to
+    REQUIRE(board.layerDimensions.size() == 1);
+    REQUIRE(board.layerDimensions[0].b.via == 1);
+    // A second dimension on the other via gets the next number.
+    REQUIRE(addLayerDimension(board, {fromMm(30), 0}, {fromMm(20), fromMm(5)}, fromMm(3), DrawLayer::Drawings, false) == 8);
+    REQUIRE(board.vias[1].id == 2);
+    const auto numberOf = [&](int group) {
+        for (const FootprintGraphic& drawing : board.drawings) {
+            if (drawing.group == group && drawing.kind == FootprintGraphic::Kind::Text) return drawing.text;
+        }
+        return std::string("none");
+    };
+    const int first = board.layerDimensions[0].group;
+    REQUIRE(numberOf(first) == "11.18");  // hypot(10, 5)
+    // The vias change places in the list and the first is moved: the dimension finds it by its number.
+    std::swap(board.vias[0], board.vias[1]);
+    board.vias[1].position = {fromMm(12), fromMm(5)};
+    REQUIRE(refreshLayerDimensions(board) == 1);
+    REQUIRE(numberOf(first) == "13.00");  // hypot(12, 5)
+    // Kept in the file: the via's number and what the end holds on to.
+    const std::string path = (std::filesystem::temp_directory_path() / "ctrlboard_via_dimension.ctrlboard").string();
+    ctrlboard::io::saveBoard(board, path);
+    Board read = ctrlboard::io::loadBoard(path);
+    std::filesystem::remove(path);
+    REQUIRE(read.layerDimensions.size() == 2);
+    REQUIRE(read.layerDimensions[0].b.via == 1);
+    REQUIRE(read.vias[1].id == 1);
+    read.vias[1].position = {fromMm(12), fromMm(9)};
+    REQUIRE(refreshLayerDimensions(read) == 1);
+    // A deleted via lets go: the end stays where it was.
+    read.vias.erase(read.vias.begin() + 1);
+    refreshLayerDimensions(read);
+    REQUIRE(read.layerDimensions.size() == 2);
+    REQUIRE_FALSE(read.layerDimensions[0].b.held());
+    REQUIRE(read.layerDimensions[0].b.at == Point{fromMm(12), fromMm(9)});
+}
+
 TEST_CASE("A dimension holds on to a corner of a cutout and keeps it when the ring gets another corner") {
     Board board;
     board.setRectangularOutline(fromMm(30), fromMm(20));

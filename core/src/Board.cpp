@@ -309,6 +309,15 @@ bool endNow(const Board& board, const DimensionEnd& end, Point& now) {
         now = footprintPoint(board.footprints[static_cast<std::size_t>(index)], end.local);
         return true;
     }
+    if (end.via > 0) {
+        for (const Via& via : board.vias) {
+            if (via.id == end.via) {
+                now = via.position;
+                return true;
+            }
+        }
+        return false;  // deleted, or ripped up and laid anew by the router: the end stays where it was
+    }
     if (end.outline >= 0) {
         if (end.cutout >= static_cast<int>(board.cutouts.size())) return false;
         const std::vector<Point>& ring = end.cutout >= 0 ? board.cutouts[static_cast<std::size_t>(end.cutout)] : board.outline;
@@ -354,6 +363,16 @@ DimensionEnd dimensionEndAt(const Board& board, Point point) {
             return end;
         }
     }
+    for (std::size_t i = 0; i < board.vias.size(); ++i) {
+        const Via& via = board.vias[i];
+        const double dx = static_cast<double>(point.x - via.position.x), dy = static_cast<double>(point.y - via.position.y);
+        if (std::hypot(dx, dy) <= static_cast<double>(via.diameter) / 2.0 + 1.0) {
+            end.via = via.id;
+            end.viaIndex = static_cast<int>(i);
+            end.at = via.position;  // the centre: a via is measured from the middle of its hole
+            return end;
+        }
+    }
     for (std::size_t i = 0; i < board.outline.size(); ++i) {
         if (board.outline[i] == point) {
             end.outline = static_cast<int>(i);
@@ -378,6 +397,18 @@ int addLayerDimension(Board& board, Point a, Point b, Coord offset, DrawLayer la
     LayerDimension dimension;
     dimension.a = follow ? dimensionEndAt(board, a) : DimensionEnd{{}, {}, -1, a};
     dimension.b = follow ? dimensionEndAt(board, b) : DimensionEnd{{}, {}, -1, b};
+    // A via held on to gets its number now: the first free one.
+    for (DimensionEnd* end : {&dimension.a, &dimension.b}) {
+        if (end->viaIndex < 0 || end->viaIndex >= static_cast<int>(board.vias.size())) continue;
+        Via& via = board.vias[static_cast<std::size_t>(end->viaIndex)];
+        if (via.id <= 0) {
+            int highest = 0;
+            for (const Via& other : board.vias) highest = std::max(highest, other.id);
+            via.id = highest + 1;
+        }
+        end->via = via.id;
+        end->viaIndex = -1;
+    }
     const std::vector<FootprintGraphic> made = dimensionDrawings(dimension.a.at, dimension.b.at, offset, layer, back, textSize);
     if (made.empty()) {
         return 0;
