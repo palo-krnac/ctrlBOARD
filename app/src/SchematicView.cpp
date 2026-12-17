@@ -1640,23 +1640,61 @@ void SchematicView::mouseDoubleClickEvent(QMouseEvent* event) {
     }
 }
 
+bool SchematicView::stepBack() {
+    if (m_tool == Tool::Polygon && !m_corners.empty()) {
+        m_corners.pop_back();
+        m_drawing = !m_corners.empty();
+        if (m_drawing) m_drawFrom = m_corners.back();
+        update();
+        return true;
+    }
+    if (m_wiring) {
+        // The last piece is taken back; with none left the wire is given up.
+        if (m_wireSteps.empty()) {
+            m_wiring = false;
+        } else {
+            sheet().wires.resize(m_wireSteps.back().wires);
+            m_wireLast = m_wireSteps.back().from;
+            m_wireLevelFirst = m_wireSteps.back().levelFirst;
+            m_wireSteps.pop_back();
+            refresh();
+        }
+        update();
+        return true;
+    }
+    return false;
+}
+
+bool SchematicView::finishDrawing() {
+    if (m_tool == Tool::Polygon && !m_corners.empty()) {
+        closePolygon();
+        return true;
+    }
+    if (m_wiring) {
+        wireFinish();
+        return true;
+    }
+    return false;
+}
+
+bool SchematicView::switchCorner() {
+    if (!m_wiring) return false;
+    m_wireLevelFirst = !m_wireLevelFirst;  // the corner goes to the other side
+    update();
+    return true;
+}
+
 void SchematicView::keyPressEvent(QKeyEvent* event) {
     if (m_tool == Tool::BusEntry && event->key() == Qt::Key_R) {
         m_entryTurn = (m_entryTurn + 1) % 4;
         update();
         return;
     }
-    if (m_tool == Tool::Polygon && (event->key() == Qt::Key_Return || event->key() == Qt::Key_Enter)) {
-        closePolygon();
-        return;
-    }
-    if (m_tool == Tool::Polygon && event->key() == Qt::Key_Backspace && !m_corners.empty()) {
-        m_corners.pop_back();
-        m_drawing = !m_corners.empty();
-        if (m_drawing) m_drawFrom = m_corners.back();
-        update();
-        return;
-    }
+    // The keys of these are commands of the window (Tools -> While Drawing), which can be given other keys;
+    // these are for when the command has none.
+    if ((event->key() == Qt::Key_Return || event->key() == Qt::Key_Enter) && finishDrawing()) return;
+    if (event->key() == Qt::Key_Backspace && stepBack()) return;
+    if ((event->key() == Qt::Key_Slash || event->key() == Qt::Key_Space) && switchCorner()) return;
     if (event->key() == Qt::Key_Escape) {
         if (m_wiring) {
             wireFinish();
@@ -1671,25 +1709,7 @@ void SchematicView::keyPressEvent(QKeyEvent* event) {
         }
         return;
     }
-    if (m_wiring && event->key() == Qt::Key_Backspace) {
-        // The last piece is taken back; with none left the wire is given up.
-        if (m_wireSteps.empty()) {
-            m_wiring = false;
-        } else {
-            sheet().wires.resize(m_wireSteps.back().wires);
-            m_wireLast = m_wireSteps.back().from;
-            m_wireLevelFirst = m_wireSteps.back().levelFirst;
-            m_wireSteps.pop_back();
-            refresh();
-        }
-        update();
-        return;
-    }
-    if (m_wiring && (event->key() == Qt::Key_Slash || event->key() == Qt::Key_Space)) {
-        m_wireLevelFirst = !m_wireLevelFirst;  // the corner goes to the other side
-        update();
-        return;
-    }
+
     if (event->matches(QKeySequence::Copy)) {
         copySelected();
         return;

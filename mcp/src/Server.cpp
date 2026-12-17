@@ -735,7 +735,8 @@ struct Server::Impl {
                 area.push_back(mmPoint(p));
             }
             keepouts.push_back({{"index", i}, {"layer", board.keepouts[i].layer < 0 ? std::string("all") : board.layerName(board.keepouts[i].layer)},
-                                {"copper", board.keepouts[i].copper}, {"parts", board.keepouts[i].parts}, {"outline", area}});
+                                {"copper", board.keepouts[i].copper}, {"tracks", board.keepouts[i].keepsTracks()}, {"vias", board.keepouts[i].keepsVias()},
+                                {"parts", board.keepouts[i].parts}, {"outline", area}});
         }
         json cutouts = json::array();
         for (std::size_t i = 0; i < board.cutouts.size(); ++i) {
@@ -758,7 +759,7 @@ struct Server::Impl {
                       {"min_via_diameter", toMm(r.minViaDiameter)}, {"min_annular_ring", toMm(r.minAnnularRing)},
                       {"min_hole", toMm(r.minHole)}, {"hole_to_hole", toMm(r.holeToHole)},
                       {"silk_clearance", toMm(r.silkClearance)}, {"courtyard_clearance", toMm(r.courtyardClearance)},
-                      {"diff_pair_skew", toMm(r.diffPairSkew)}, {"diff_pair_gap", toMm(r.diffPairGap)},
+                      {"diff_pair_skew", toMm(r.diffPairSkew)}, {"diff_pair_gap", toMm(r.diffPairGap)}, {"diff_pair_uncoupled", toMm(r.diffPairUncoupled)},
                       {"micro_via_diameter", toMm(r.microViaDiameter)}, {"micro_via_drill", toMm(r.microViaDrill)}, {"vias_covered", r.viasCovered},
                       {"mask_expansion", toMm(r.maskExpansion)}, {"paste_shrink", toMm(r.pasteShrink)}, {"mask_bridge", toMm(r.maskBridge)},
                       {"stencil_thickness", toMm(r.stencilThickness)}, {"paste_area_ratio", r.pasteAreaRatio}, {"paste_aspect_ratio", r.pasteAspectRatio},
@@ -1031,6 +1032,7 @@ struct Server::Impl {
              {"courtyard_clearance", num("Room between the courtyards of two parts; 0 = they may touch")},
              {"diff_pair_skew", num("By how much the two nets of a differential pair may differ in length; 0 = not checked")},
              {"diff_pair_gap", num("The gap the two tracks of a differential pair keep where they run side by side; 0 = not checked")},
+             {"diff_pair_uncoupled", num("How long the tracks of a differential pair may run apart, not side by side (pieces out of the pads included); 0 = not checked")},
              {"micro_via_diameter", num("Diameter of a micro via: a via between two neighbouring layers gets it and is judged by it. With micro_via_drill; both 0 = the board has no micro vias")},
              {"micro_via_drill", num("Drill of a micro via")},
              {"vias_covered", boolean("Vias are covered by the solder mask (default). False opens the mask over every via.")},
@@ -1077,6 +1079,7 @@ struct Server::Impl {
                 set("courtyard_clearance", r.courtyardClearance, true);
                 set("diff_pair_skew", r.diffPairSkew, true);
                 set("diff_pair_gap", r.diffPairGap, true);
+                set("diff_pair_uncoupled", r.diffPairUncoupled, true);
                 set("micro_via_diameter", r.microViaDiameter, true);
                 set("micro_via_drill", r.microViaDrill, true);
                 if ((r.microViaDiameter > 0) != (r.microViaDrill > 0) || (r.microViaDrill > 0 && r.microViaDrill >= r.microViaDiameter)) {
@@ -1991,6 +1994,39 @@ struct Server::Impl {
                 return json{{"group", group}, {"flipped", flipped}};
             }});
 
+        add("group_add_route", {"Put a route by hand into a group of footprints, so it is moved, turned and flipped with it: the "
+                                "track of the net nearest to the point (within 1 mm) and the tracks and vias it goes on through, up to "
+                                "pads and branches. With remove=true the route is taken out of its group instead (reference not needed).",
+            {{"reference", str("Reference of a footprint of the group")}, {"net", str("Name of the net of the track")},
+             {"x", num("X of a point on the track, in mm")}, {"y", num("Y of a point on the track, in mm")},
+             {"single", boolean("Only that one track, not the whole route. Default false.")},
+             {"remove", boolean("Take the route out of its group. Default false.")}},
+            {"net", "x", "y"}, true, [this](const json& args) {
+                const int net = netOf(text(args, "net"));
+                const Vec2 at = {number(args, "x") * 1e6, number(args, "y") * 1e6};
+                int track = -1;
+                double nearest = 1e6;  // 1 mm
+                for (std::size_t i = 0; i < board.tracks.size(); ++i) {
+                    const Track& candidate = board.tracks[i];
+                    if (candidate.net != net || candidate.teardrop) continue;
+                    const double gap = pointSegmentDistance(at, toVec(candidate.a), toVec(candidate.b));
+                    if (gap <= nearest) nearest = gap, track = static_cast<int>(i);
+                }
+                if (track < 0) throw ToolError("No track of '" + text(args, "net") + "' within 1 mm of the point");
+                int group = 0;
+                if (!args.value("remove", false)) {
+                    const int index = board.findFootprint(text(args, "reference"));
+                    if (index < 0) throw ToolError("There is no footprint '" + text(args, "reference") + "'");
+                    group = board.footprints[static_cast<std::size_t>(index)].group;
+                    if (group == 0) throw ToolError("'" + text(args, "reference") + "' is in no group; footprint_group makes one");
+                }
+                Board::Route route;
+                if (args.value("single", false)) route.tracks = {static_cast<std::size_t>(track)};
+                else route = board.routeOf(static_cast<std::size_t>(track));
+                const int changed = board.setCopperGroup(route.tracks, route.vias, group);
+                return json{{"group", group}, {"tracks", route.tracks.size()}, {"vias", route.vias.size()}, {"changed", changed}};
+            }});
+
         add("footprint_remove", {"Remove a footprint from the board.",
             {{"reference", str("Reference of the footprint")}}, {"reference"}, true, [this](const json& args) {
                 const std::string reference = text(args, "reference");
@@ -2143,7 +2179,9 @@ struct Server::Impl {
              {"target", num("Length the net should have, in mm")},
              {"amplitude", num("Greatest height of a bump in mm. Default 1.5.")},
              {"spacing", num("Width of a bump and the room between two, in mm. Default: three track widths.")},
-             {"corners", {{"type", "string"}, {"enum", {"square", "45", "round"}}, {"description", "Corners of the bumps: square, cut at 45 degrees, or round (quarter circles laid as short straight pieces). Default square."}}}},
+             {"corners", {{"type", "string"}, {"enum", {"square", "45", "round"}}, {"description", "Corners of the bumps: square, cut at 45 degrees, or round (quarter circles laid as short straight pieces). Default square."}}},
+             {"pair", boolean("Fold the track together with the track of the other net of its differential pair beside it, so the two stay "
+                              "side by side; 'target' is then the length of the pair, the mean of its two nets. Default false.")}},
             {"net", "x", "y", "target"}, true, [this](const json& args) {
                 const int net = netOf(text(args, "net"));
                 const Vec2 at = {number(args, "x") * 1e6, number(args, "y") * 1e6};
@@ -2157,9 +2195,11 @@ struct Server::Impl {
                 if (best < 0 || nearest > static_cast<double>(board.tracks[static_cast<std::size_t>(best)].width) + 200'000) {
                     throw ToolError("There is no track of the net " + text(args, "net") + " at that point");
                 }
-                const route::TuneResult result = route::tuneLength(board, best, length(args, "target"),
-                                                                   args.contains("amplitude") ? length(args, "amplitude") : fromMm(1.5),
-                                                                   args.contains("spacing") ? length(args, "spacing") : 0, cornersOf(text(args, "corners", "square")));
+                const Coord amplitude = args.contains("amplitude") ? length(args, "amplitude") : fromMm(1.5);
+                const Coord spacing = args.contains("spacing") ? length(args, "spacing") : 0;
+                const route::TuneResult result = args.value("pair", false)
+                                                     ? route::tunePairLength(board, best, length(args, "target"), amplitude, spacing, cornersOf(text(args, "corners", "square")))
+                                                     : route::tuneLength(board, best, length(args, "target"), amplitude, spacing, cornersOf(text(args, "corners", "square")));
                 if (!result.done) {
                     throw ToolError("The track was not changed: " + result.reason);
                 }
@@ -2525,12 +2565,16 @@ struct Server::Impl {
             {{"outline", {{"type", "array"}, {"description", "Corners [x, y] in mm, at least three"},
                           {"items", {{"type", "array"}, {"items", {{"type", "number"}}}}}}},
              {"layer", str("Copper layer, for example F.Cu. Leave out for every copper layer.")},
-             {"copper", boolean("Tracks, vias and poured copper are kept out. Default true.")},
+             {"copper", boolean("Copper is kept out: poured copper always, and tracks and vias unless allowed below. Default true.")},
+             {"tracks", boolean("With copper: tracks are kept out too. Default true; false lets tracks through (an area for vias or pours only).")},
+             {"vias", boolean("With copper: vias are kept out too. Default true.")},
              {"parts", boolean("Parts are kept out: on the side of an outer layer, on both sides when no layer is given. Default false.")}},
             {"outline"}, true, [this](const json& args) {
                 Keepout keepout;
                 keepout.copper = args.value("copper", true);
                 keepout.parts = args.value("parts", false);
+                keepout.tracks = args.value("tracks", true);
+                keepout.vias = args.value("vias", true);
                 if (!keepout.copper && !keepout.parts) {
                     throw ToolError("An area that keeps out neither copper nor parts does nothing");
                 }
@@ -3201,7 +3245,9 @@ struct Server::Impl {
         }});
 
         add("board_panel", {"Write a panel of this board to a new board file: the board repeated in columns and rows, to be "
-                            "parted along V-cuts after assembly (lines on Dwgs.User). Only for a rectangular board. The board "
+                            "parted after assembly along V-cuts (lines on Dwgs.User) or, with parting=tabs, broken off tabs across "
+                            "a milled slot round every board, each tab with a row of holes (mouse bites, footprints MB1...) along "
+                            "the board edges it joins; the rails then go round the panel as a frame. Only for a rectangular board. The board "
                             "in the session stays as it is; open the panel file to check it and to export its fabrication files. "
                             "The nets of every copy but the first get #2, #3... after their names.",
             {{"path", str("File to write the panel to (.ctrlboard)")},
@@ -3209,15 +3255,28 @@ struct Server::Impl {
              {"gap", num("Waste strip between the boards in mm. Default 0 (boards share the V-cut).")},
              {"rail", num("Strip along the bottom and the top for the machines to hold, in mm. Default 5; 0 = none.")},
              {"fiducials", boolean("Three marks for the cameras of the assembly line in the rails (FID1...; on the back too when the board has parts there). Needs rails of 3 mm.")},
-             {"tooling_hole", num("Diameter in mm of four holes without copper in the rails for the pins that hold the panel (PH1...PH4). 0 = none, the default. Needs rails 2 mm wider than the hole.")}},
+             {"tooling_hole", num("Diameter in mm of four holes without copper in the rails for the pins that hold the panel (PH1...PH4). 0 = none, the default. Needs rails 2 mm wider than the hole.")},
+             {"parting", str("vcut (the default) or tabs")},
+             {"tab_width", num("With tabs: width of a tab in mm. Default 5.")},
+             {"tabs_per_edge", num("With tabs: tabs on each board edge. Default 0 = one for every 60 mm of edge begun.")},
+             {"bite_drill", num("With tabs: diameter of the mouse-bite holes in mm. Default 0.5.")},
+             {"bite_spacing", num("With tabs: centre-to-centre distance of the holes in mm. Default 0.75.")}},
             {"path"}, false, [this](const json& args) {
                 PanelOptions options;
                 options.fiducials = args.value("fiducials", false);
                 options.toolingHole = fromMm(number(args, "tooling_hole", 0));
                 options.columns = static_cast<int>(number(args, "columns", 2));
                 options.rows = static_cast<int>(number(args, "rows", 2));
-                options.gap = fromMm(number(args, "gap", 0));
+                const std::string parting = args.value("parting", std::string("vcut"));
+                if (parting != "vcut" && parting != "tabs") throw ParamError("parting is vcut or tabs");
+                const bool tabs = parting == "tabs";
+                options.parting = tabs ? PanelOptions::Parting::Tabs : PanelOptions::Parting::VCut;
+                options.gap = fromMm(number(args, "gap", tabs ? 2 : 0));
                 options.rail = fromMm(number(args, "rail", 5));
+                options.tabWidth = fromMm(number(args, "tab_width", 5));
+                options.tabsPerEdge = static_cast<int>(number(args, "tabs_per_edge", 0));
+                options.biteDrill = fromMm(number(args, "bite_drill", 0.5));
+                options.biteSpacing = fromMm(number(args, "bite_spacing", 0.75));
                 Board panel;
                 const PanelResult made = makePanel(board, options, panel);
                 if (!made.done) throw ToolError("No panel was made: " + made.reason);
@@ -3226,7 +3285,14 @@ struct Server::Impl {
                 } catch (const std::exception& error) {
                     throw ToolError(error.what());
                 }
-                return json{{"path", text(args, "path")}, {"boards", made.boards}, {"width", toMm(made.width)}, {"height", toMm(made.height)}};
+                json answer{{"path", text(args, "path")}, {"boards", made.boards}, {"width", toMm(made.width)}, {"height", toMm(made.height)}};
+                if (tabs) {
+                    answer["tabs"] = made.tabs;
+                    answer["bites"] = made.bites;
+                    // Places where the holes could not keep clear of the copper: the rule check of the panel names the pads.
+                    answer["tabs_on_copper"] = made.tabsOnCopper;
+                }
+                return answer;
             }});
 
         add("export_step", {"Write the board as a STEP file for a mechanical CAD program: the board as one solid with its cut-outs "
@@ -4128,8 +4194,9 @@ struct Server::Impl {
             }});
 
         add("board_find", {"Find a text on the board: footprints by reference, value, footprint name or a field; nets by name and "
-                           "their vias; texts drawn on the board; other drawings by what they are (line, arc, circle, polygon) or "
-                           "by their layer (F.SilkS, Dwgs.User). Changes nothing; see board_replace_text.",
+                           "their vias and tracks (the tracks by route: one entry for tracks laid one after another, with their "
+                           "length); tracks also by a copper layer named in full (B.Cu); texts drawn on the board; other drawings by "
+                           "what they are (line, arc, circle, polygon) or by their layer (F.SilkS, Dwgs.User). Changes nothing; see board_replace_text.",
             {{"text", str("What to look for")},
              {"match_case", boolean("Capital and small letters are told apart. Default false.")},
              {"whole", boolean("The whole text must be the same, not a part of it. Default false.")}},
@@ -4148,6 +4215,22 @@ struct Server::Impl {
                     vias.push_back({{"index", index}, {"net", board.nets[static_cast<std::size_t>(via.net)].name}, {"at", mmPoint(via.position)}});
                     if (!viaIsThrough(board, via)) vias.back()["layers"] = {board.layerName(viaFirstLayer(board, via)), board.layerName(viaLastLayer(board, via))};
                 }
+                json routes = json::array();
+                for (const std::vector<int>& route : tracksByRoute(board, findTracks(board, what, matchCase, whole))) {
+                    if (routes.size() >= 500) break;
+                    double length = 0;
+                    std::set<int> layers;
+                    for (int index : route) {
+                        const Track& track = board.tracks[static_cast<std::size_t>(index)];
+                        length += std::hypot(static_cast<double>(track.b.x - track.a.x), static_cast<double>(track.b.y - track.a.y));
+                        layers.insert(track.layer);
+                    }
+                    json names = json::array();
+                    for (int layer : layers) names.push_back(board.layerName(layer));
+                    const Track& first = board.tracks[static_cast<std::size_t>(route.front())];
+                    routes.push_back({{"net", board.nets[static_cast<std::size_t>(first.net)].name}, {"layers", names}, {"tracks", route.size()},
+                                      {"length", std::round(length / 1e3) / 1e3}, {"at", mmPoint(first.a)}, {"first_index", route.front()}});
+                }
                 for (int index : findBoardTexts(board, what, matchCase, whole)) {
                     const FootprintGraphic& drawing = board.drawings[static_cast<std::size_t>(index)];
                     texts.push_back({{"index", index}, {"text", drawing.text}, {"layer", drawLayerName(drawing.layer, drawing.back)}, {"at", mmPoint(drawing.a)}});
@@ -4156,7 +4239,7 @@ struct Server::Impl {
                     const FootprintGraphic& drawing = board.drawings[static_cast<std::size_t>(index)];
                     drawings.push_back({{"index", index}, {"kind", boardDrawingKind(drawing)}, {"layer", drawLayerName(drawing.layer, drawing.back)}});
                 }
-                return json{{"footprints", footprints}, {"nets", nets}, {"vias", vias}, {"texts", texts}, {"drawings", drawings}};
+                return json{{"footprints", footprints}, {"nets", nets}, {"vias", vias}, {"routes", routes}, {"texts", texts}, {"drawings", drawings}};
             }});
 
         add("board_replace_text", {"Put another text in place of one in the texts drawn on the board itself. The values and fields of "

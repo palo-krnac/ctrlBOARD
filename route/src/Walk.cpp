@@ -62,6 +62,40 @@ Neck neckDown(const core::Board& board, int net, int layer, Point a, Point b, bo
 }
 
 std::vector<Point> walkAround(const core::Board& board, int net, int layer, Point from, Point to) {
+    return walkAround(board, net, layer, from, to, 0);
+}
+
+namespace {
+// The board with the negative net of a pair made the positive one: the copper of both is the pair's own.
+core::Board pairAsOne(const core::Board& board, int positive, int negative) {
+    core::Board merged = board;
+    for (core::Footprint& part : merged.footprints) {
+        for (core::Pad& pad : part.pads) {
+            if (pad.net == negative) pad.net = positive;
+        }
+    }
+    for (core::Track& track : merged.tracks) {
+        if (track.net == negative) track.net = positive;
+    }
+    for (core::Via& via : merged.vias) {
+        if (via.net == negative) via.net = positive;
+    }
+    for (core::Zone& zone : merged.zones) {
+        if (zone.net == negative) zone.net = positive;
+    }
+    return merged;
+}
+}  // namespace
+
+bool pairIsClear(const core::Board& board, int positive, int negative, int layer, Point a, Point b, core::Coord fat) {
+    return trackIsClear(pairAsOne(board, positive, negative), positive, layer, a, b, fat);
+}
+
+std::vector<Point> walkAroundPair(const core::Board& board, int positive, int negative, int layer, Point from, Point to, core::Coord fat) {
+    return walkAround(pairAsOne(board, positive, negative), positive, layer, from, to, fat);
+}
+
+std::vector<Point> walkAround(const core::Board& board, int net, int layer, Point from, Point to, core::Coord trackWidth) {
     if (from == to) {
         return {};
     }
@@ -73,7 +107,7 @@ std::vector<Point> walkAround(const core::Board& board, int net, int layer, Poin
     while ((span + 2 * margin) / step > 700) {
         step *= 2;
     }
-    const Field field = fieldOf(board, net, layer, 2'000);  // two micrometres to spare for rounding
+    const Field field = fieldOf(board, net, layer, 2'000, trackWidth);  // two micrometres to spare for rounding
     const double left = std::min(from.x, to.x) - margin, bottom = std::min(from.y, to.y) - margin;
     const int offsetX = static_cast<int>(std::ceil((static_cast<double>(from.x) - left) / step));
     const int offsetY = static_cast<int>(std::ceil((static_cast<double>(from.y) - bottom) / step));
@@ -190,7 +224,7 @@ std::vector<Point> walkAround(const core::Board& board, int net, int layer, Poin
     }
     if (exactEnd) path.push_back(to);
     // What is handed back has been looked at once more, piece by piece, against the rules themselves.
-    const Field exact = fieldOf(board, net, layer, 0);
+    const Field exact = fieldOf(board, net, layer, 0, trackWidth);
     for (std::size_t i = 1; i < path.size(); ++i) {
         if (!segmentFree(exact, core::toVec(path[i - 1]), core::toVec(path[i]))) {
             return {};

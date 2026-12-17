@@ -1,6 +1,7 @@
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
+#include "ctrlboard/core/Length.h"
 #include "ctrlboard/io/BoardFile.h"
 
 #include <algorithm>
@@ -224,6 +225,16 @@ TEST_CASE("Moving a part, hand-drawn copper and the outputs for manufacturing") 
     call(server, "undo");
     REQUIRE(call(server, "group_flip", {{"reference", "R1"}})["flipped"] == 2 + copper);
     call(server, "undo");
+    // A route laid later is put into the group by hand and moved with it, then taken out again.
+    call(server, "track_add", {{"net", "GND"}, {"layer", "F.Cu"}, {"points", {{12, 15}, {16, 15}, {16, 18}}}});
+    const json joined = call(server, "group_add_route", {{"reference", "R1"}, {"net", "GND"}, {"x", 14}, {"y", 15.05}});
+    REQUIRE(joined["tracks"] == 2);
+    REQUIRE(joined["changed"] == 2);
+    REQUIRE(call(server, "group_move", {{"reference", "R2"}, {"dx", 1}})["moved"] == 2 + copper + 2);
+    REQUIRE(call(server, "group_add_route", {{"net", "GND"}, {"x", 17}, {"y", 16}, {"single", true}, {"remove", true}})["changed"] == 1);
+    callExpectingToolError(server, "group_add_route", {{"reference", "R3"}, {"net", "GND"}, {"x", 14}, {"y", 15}});
+    callExpectingToolError(server, "group_add_route", {{"reference", "R1"}, {"net", "GND"}, {"x", 50}, {"y", 50}});
+    for (int i = 0; i < 4; ++i) call(server, "undo");
     callExpectingToolError(server, "group_flip", {{"reference", "R3"}});
     callExpectingToolError(server, "group_rotate", {{"reference", "R3"}});
     callExpectingToolError(server, "group_move", {{"reference", "R3"}, {"dx", 1}});
@@ -609,6 +620,15 @@ TEST_CASE("A meander with round corners through the MCP tools") {
     REQUIRE(tuned["length"].get<double>() == Catch::Approx(50).margin(0.001));
     REQUIRE(session.board.tracks.size() > 20);
     callExpectingToolError(server, "track_tune_length", {{"net", "CLK"}, {"x", 6}, {"y", 15}, {"target", 60}, {"corners", "wavy"}});
+    // Both tracks of a pair together.
+    using ctrlboard::core::fromMm;
+    const int p = session.board.addNet("USB_P"), n = session.board.addNet("USB_N");
+    session.board.tracks.push_back({p, 0, {fromMm(5), fromMm(25)}, {fromMm(45), fromMm(25)}, fromMm(0.2)});
+    session.board.tracks.push_back({n, 0, {fromMm(5), fromMm(25.35)}, {fromMm(45), fromMm(25.35)}, fromMm(0.2)});
+    const json pair = call(server, "track_tune_length", {{"net", "USB_N"}, {"x", 20}, {"y", 25.35}, {"target", 44}, {"corners", "45"}, {"pair", true}});
+    REQUIRE(pair["length"].get<double>() == Catch::Approx(44).margin(0.02));
+    REQUIRE(ctrlboard::core::netLength(session.board, p) == Catch::Approx(ctrlboard::core::netLength(session.board, n)).margin(0.02e6));
+    REQUIRE(callExpectingToolError(server, "track_tune_length", {{"net", "CLK"}, {"x", 6}, {"y", 15}, {"target", 60}, {"pair", true}}).find("pair") != std::string::npos);
 }
 
 TEST_CASE("A blind via is placed through the MCP tools") {
@@ -627,6 +647,12 @@ TEST_CASE("A blind via is placed through the MCP tools") {
     REQUIRE(found["vias"].size() == 3);
     REQUIRE(found["vias"][1]["layers"] == json::array({"F.Cu", "In1.Cu"}));
     REQUIRE_FALSE(found["vias"][0].contains("layers"));
+    // The tracks of SIG by route, with their length.
+    call(server, "track_add", {{"net", "SIG"}, {"layer", "F.Cu"}, {"points", {{2, 25}, {6, 25}, {6, 28}}}});
+    const json routes = call(server, "board_find", {{"text", "SIG"}, {"whole", true}})["routes"];
+    REQUIRE_FALSE(routes.empty());
+    REQUIRE(std::any_of(routes.begin(), routes.end(), [](const json& route) { return route["tracks"] == 2 && route["length"] == 7.0 && route["layers"] == json::array({"F.Cu"}); }));
+    REQUIRE(call(server, "board_find", {{"text", "In2.Cu"}})["routes"].empty());
 }
 
 TEST_CASE("The board is searched and its texts replaced through the MCP tools") {
@@ -1419,7 +1445,13 @@ TEST_CASE("Thermal reliefs, keepout areas and teardrops are set through the serv
     const json keepouts = call(server, "keepout_add", {{"outline", {{10, 2}, {14, 2}, {14, 8}, {10, 8}}}, {"layer", "F.Cu"}});
     REQUIRE(keepouts.size() == 1);
     REQUIRE(keepouts[0]["layer"] == "F.Cu");
+    REQUIRE(keepouts[0]["tracks"] == true);
     REQUIRE(call(server, "board_info")["keepouts"].size() == 1);
+    // An area for vias only.
+    const json viasOnly = call(server, "keepout_add", {{"outline", {{30, 2}, {34, 2}, {34, 8}, {30, 8}}}, {"tracks", false}});
+    REQUIRE(viasOnly[1]["tracks"] == false);
+    REQUIRE(viasOnly[1]["vias"] == true);
+    call(server, "keepout_remove", {{"index", 1}});
 
     // A track across the area is reported.
     call(server, "track_add", {{"net", "N1"}, {"layer", "F.Cu"}, {"points", {{5.5, 5}, {20, 5}}}, {"width", 0.25}});
@@ -1643,6 +1675,15 @@ TEST_CASE("A panel with marks and tooling holes is written through the server") 
     // The board of the session is as it was; rails too narrow for the hole are refused with the reason.
     REQUIRE(call(server, "footprint_list")["footprints"].empty());
     REQUIRE(callExpectingToolError(server, "board_panel", {{"path", file.string()}, {"columns", 3}, {"rail", 4}, {"tooling_hole", 3}}).find("rails") != std::string::npos);
+    // With tabs: a slot of 2 mm round every board, a tab on each edge, the holes along the board edges.
+    const json tabbed = call(server, "board_panel", {{"path", file.string()}, {"columns", 3}, {"rows", 2}, {"parting", "tabs"}});
+    REQUIRE(tabbed["width"] == 78.0);
+    REQUIRE(tabbed["tabs"] == 17);
+    REQUIRE(tabbed["bites"] == 24 * 7);
+    REQUIRE(tabbed["tabs_on_copper"] == 0);
+    REQUIRE(ctrlboard::io::loadBoard(file.string()).cutouts.size() == 12);
+    REQUIRE(callExpectingToolError(server, "board_panel", {{"path", file.string()}, {"parting", "tabs"}, {"gap", 0.5}}).find("slot") != std::string::npos);
+    REQUIRE(rpc(server, "tools/call", {{"name", "board_panel"}, {"arguments", {{"path", file.string()}, {"parting", "laser"}}}})["error"]["code"] == -32602);
     std::filesystem::remove(file);
 }
 

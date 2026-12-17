@@ -121,6 +121,12 @@ protected:
 public:
     // The cursor chosen in View -> Cursor has changed.
     void cursorStyleChanged();
+    // While drawing a wire or a polygon: the last piece or corner is taken back. False when nothing was being drawn.
+    bool stepBack();
+    // The polygon is closed, the wire finished. False when nothing was being drawn.
+    bool finishDrawing();
+    // The corner of the wire being drawn goes to the other side. False when no wire is being drawn.
+    bool switchCorner();
 
 protected:
     void leaveEvent(QEvent* event) override;

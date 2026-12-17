@@ -1968,12 +1968,21 @@ void importKicadBoard(const std::string& text, Board& board, KicadProjectReport*
                 for (std::size_t i = 1; i < several->items.size(); ++i) layers.push_back(several->items[i].text);
             }
             const bool everyLayer = std::any_of(layers.begin(), layers.end(), [](const std::string& l) { return l == "*.Cu" || l == "F&B.Cu"; });
-            if (item.child("keepout")) {
-                if (everyLayer || layers.size() != 1) {
-                    board.keepouts.push_back({-1, outline});
-                } else {
-                    board.keepouts.push_back({layerOf(layers.front()), outline});
-                }
+            if (const Node* rules = item.child("keepout")) {
+                Keepout keepout{everyLayer || layers.size() != 1 ? -1 : layerOf(layers.front()), outline};
+                // What it forbids: (tracks not_allowed) (vias not_allowed) (copperpour not_allowed) (footprints not_allowed).
+                const auto forbids = [&](const char* what, bool otherwise) {
+                    const Node* flag = rules->child(what);
+                    return flag ? flag->value(0) == "not_allowed" : otherwise;
+                };
+                keepout.tracks = forbids("tracks", true);
+                keepout.vias = forbids("vias", true);
+                const bool pour = forbids("copperpour", true);
+                keepout.copper = keepout.tracks || keepout.vias || pour;
+                keepout.parts = forbids("footprints", false);
+                if (!keepout.copper && !keepout.parts) continue;   // forbids nothing we keep
+                if (!keepout.copper) keepout.tracks = keepout.vias = true;
+                board.keepouts.push_back(keepout);
                 continue;
             }
             Zone zone;

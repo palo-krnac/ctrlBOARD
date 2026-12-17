@@ -50,6 +50,16 @@ struct DiffPairCoupling {
 };
 DiffPairCoupling diffPairCoupling(const Board& board, const DiffPair& pair, Coord gap);
 
+// How much of a differential pair does not run side by side: for each of its nets, the length of its
+// tracks with no track of the other net beside them (parallel, on the same layer, at most `reach`
+// apart copper to copper), pieces out of pads included; the larger of the two, and the middle of the
+// longest such stretch.
+struct DiffPairUncoupled {
+    double length = 0;  // nm
+    Point at;
+};
+DiffPairUncoupled diffPairUncoupled(const Board& board, const DiffPair& pair, Coord reach);
+
 // The two tracks of a pair from the line between them: each goes `distance` to a side of `centre`,
 // `left` on the left seen along it, and turns where the centre line turns, so the two stay side by
 // side round every corner. Points of the centre line that repeat or lie on a straight run are left

@@ -146,6 +146,53 @@ DiffPairCoupling diffPairCoupling(const Board& board, const DiffPair& pair, Coor
     return result;
 }
 
+DiffPairUncoupled diffPairUncoupled(const Board& board, const DiffPair& pair, Coord reach) {
+    DiffPairUncoupled result;
+    double longest = 0;
+    for (const auto& [one, other] : {std::pair{pair.positive, pair.negative}, std::pair{pair.negative, pair.positive}}) {
+        double apart = 0;
+        for (const Track& p : board.tracks) {
+            if (p.net != one || p.teardrop) continue;
+            const double px = static_cast<double>(p.b.x - p.a.x), py = static_cast<double>(p.b.y - p.a.y), length = std::hypot(px, py);
+            if (length <= 0) continue;
+            const double ux = px / length, uy = py / length;
+            // The stretches of p that have the other net beside them, put together.
+            std::vector<std::pair<double, double>> beside;
+            for (const Track& n : board.tracks) {
+                if (n.net != other || n.teardrop || n.layer != p.layer) continue;
+                const double nx = static_cast<double>(n.b.x - n.a.x), ny = static_cast<double>(n.b.y - n.a.y), span = std::hypot(nx, ny);
+                if (span <= 0 || std::abs(ux * ny - uy * nx) / span > 0.02) continue;  // not parallel
+                const double across = std::abs(static_cast<double>(n.a.x - p.a.x) * -uy + static_cast<double>(n.a.y - p.a.y) * ux);
+                if (across - static_cast<double>(p.width + n.width) / 2 > static_cast<double>(reach)) continue;
+                const double a = static_cast<double>(n.a.x - p.a.x) * ux + static_cast<double>(n.a.y - p.a.y) * uy;
+                const double b = static_cast<double>(n.b.x - p.a.x) * ux + static_cast<double>(n.b.y - p.a.y) * uy;
+                const double from = std::max(0.0, std::min(a, b)), to = std::min(length, std::max(a, b));
+                if (to > from) beside.push_back({from, to});
+            }
+            std::sort(beside.begin(), beside.end());
+            // The gaps between them are apart.
+            double reached = 0;
+            const auto gapUpTo = [&](double until) {
+                if (until - reached > 1'000) {
+                    apart += until - reached;
+                    if (until - reached > longest) {
+                        longest = until - reached;
+                        const double middle = (reached + until) / 2;
+                        result.at = {p.a.x + static_cast<Coord>(std::llround(ux * middle)), p.a.y + static_cast<Coord>(std::llround(uy * middle))};
+                    }
+                }
+            };
+            for (const auto& [from, to] : beside) {
+                if (from > reached) gapUpTo(from);
+                reached = std::max(reached, to);
+            }
+            gapUpTo(length);
+        }
+        result.length = std::max(result.length, apart);
+    }
+    return result;
+}
+
 PairPaths offsetPair(const std::vector<Point>& centre, Coord distance) {
     // The corners of the line: no point twice, none in the middle of a straight run.
     std::vector<Point> line;

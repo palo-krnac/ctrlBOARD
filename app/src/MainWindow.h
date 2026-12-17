@@ -151,6 +151,8 @@ private:
     void fanoutSelectedPart();
     void straightenTracks();
     void roundTrackCorners();
+    // Puts the selected track with its route, or the selected via, into a group of footprints.
+    void addCopperToGroup();
     bool importKicadProject(const QString& path);
     void editSettings(int chapter = 0);
     bool pageActive(const QWidget* page) const;

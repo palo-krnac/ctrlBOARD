@@ -682,11 +682,33 @@ void MainWindow::buildActions() {
             count->setValue(2);
         }
         auto* gap = lengthBox(0, 0, 50, 0.5);
+        gap->setObjectName(QStringLiteral("gap"));
         auto* rail = lengthBox(5, 0, 50, 0.5);
+        auto* parting = new QComboBox(&dialog);
+        parting->setObjectName(QStringLiteral("parting"));
+        parting->addItems({tr("V-cuts"), tr("Tabs with mouse bites")});
         form->addRow(tr("Boards side by side"), columns);
         form->addRow(tr("Boards above each other"), rows);
-        form->addRow(tr("Waste strip between the boards"), gap);
-        form->addRow(tr("Strip along the bottom and the top"), rail);
+        form->addRow(tr("Parted by"), parting);
+        auto* gapLabel = new QLabel(tr("Waste strip between the boards"), &dialog);
+        form->addRow(gapLabel, gap);
+        auto* railLabel = new QLabel(tr("Strip along the bottom and the top"), &dialog);
+        form->addRow(railLabel, rail);
+        // The tabs: their width and number on an edge, the holes along the board edges.
+        auto* tabWidth = lengthBox(5, 1, 20, 0.5);
+        tabWidth->setObjectName(QStringLiteral("tabWidth"));
+        auto* tabCount = new QSpinBox(&dialog);
+        tabCount->setObjectName(QStringLiteral("tabsPerEdge"));
+        tabCount->setRange(0, 20);
+        tabCount->setSpecialValueText(tr("one for every 60 mm"));
+        auto* biteDrill = lengthBox(0.5, 0.2, 1.5, 0.05);
+        biteDrill->setObjectName(QStringLiteral("biteDrill"));
+        auto* biteSpacing = lengthBox(0.75, 0.25, 3, 0.05);
+        biteSpacing->setObjectName(QStringLiteral("biteSpacing"));
+        form->addRow(tr("Width of a tab"), tabWidth);
+        form->addRow(tr("Tabs on a board edge"), tabCount);
+        form->addRow(tr("Holes of the mouse bites"), biteDrill);
+        form->addRow(tr("Holes apart, centre to centre"), biteSpacing);
         auto* marks = new QCheckBox(tr("Marks for the cameras in the strips (three fiducials)"), &dialog);
         marks->setObjectName(QStringLiteral("fiducials"));
         auto* holes = new QCheckBox(tr("Tooling holes in the strips, diameter"), &dialog);
@@ -697,8 +719,22 @@ void MainWindow::buildActions() {
         connect(holes, &QCheckBox::toggled, holeSize, &QWidget::setEnabled);
         form->addRow(marks);
         form->addRow(holes, holeSize);
-        form->addRow(new QLabel(tr("The panel is written to a file of its own and this board stays as it is.\n"
-                                   "The boards are parted along V-cuts, drawn on the layer Dwgs.User."), &dialog));
+        auto* note = new QLabel(&dialog);
+        form->addRow(note);
+        const auto showParting = [=](int index) {
+            const bool tabs = index == 1;
+            for (QWidget* field : std::initializer_list<QWidget*>{tabWidth, tabCount, biteDrill, biteSpacing}) field->setEnabled(tabs);
+            gapLabel->setText(tabs ? tr("Slot milled round each board") : tr("Waste strip between the boards"));
+            railLabel->setText(tabs ? tr("Frame round the panel") : tr("Strip along the bottom and the top"));
+            if (tabs && gap->value() < 1) gap->setValue(2);
+            note->setText(tabs ? tr("The panel is written to a file of its own and this board stays as it is.\n"
+                                    "The boards hang on tabs across the slot; each tab has a row of holes along the board edge,\n"
+                                    "moved along it where the holes would come near copper.")
+                               : tr("The panel is written to a file of its own and this board stays as it is.\n"
+                                    "The boards are parted along V-cuts, drawn on the layer Dwgs.User."));
+        };
+        connect(parting, &QComboBox::currentIndexChanged, &dialog, showParting);
+        showParting(0);
         auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
         form->addRow(buttons);
         connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
@@ -711,6 +747,11 @@ void MainWindow::buildActions() {
         options.rail = fromMm(rail->value());
         options.fiducials = marks->isChecked();
         options.toolingHole = holes->isChecked() ? fromMm(holeSize->value()) : 0;
+        options.parting = parting->currentIndex() == 1 ? core::PanelOptions::Parting::Tabs : core::PanelOptions::Parting::VCut;
+        options.tabWidth = fromMm(tabWidth->value());
+        options.tabsPerEdge = tabCount->value();
+        options.biteDrill = fromMm(biteDrill->value());
+        options.biteSpacing = fromMm(biteSpacing->value());
         core::Board panel;
         const core::PanelResult made = core::makePanel(m_session.board, options, panel);
         if (!made.done) {
@@ -725,6 +766,11 @@ void MainWindow::buildActions() {
             io::saveBoard(panel, path.toStdString());
             statusBar()->showMessage(tr("Panel of %1 boards, %2 x %3 mm, written: %4").arg(made.boards).arg(core::toMm(made.width), 0, 'f', 2)
                                          .arg(core::toMm(made.height), 0, 'f', 2).arg(QDir::toNativeSeparators(path)), 12000);
+            if (made.tabsOnCopper > 0) {
+                QMessageBox::warning(this, tr("Make a Panel"),
+                                     tr("On %1 board edges no place along the edge kept the holes of a tab clear of the copper.\n"
+                                        "The rule check of the panel names the pads; fewer or narrower tabs may fit.").arg(made.tabsOnCopper));
+            }
         } catch (const std::exception& error) {
             QMessageBox::warning(this, tr("Make a Panel"), QString::fromUtf8(error.what()));
         }
@@ -923,6 +969,24 @@ void MainWindow::buildActions() {
             const BoardView::Selection picked = activeView()->selection();
             const int drawingGroup = picked.kind == BoardView::Selection::Kind::Drawing && picked.index < static_cast<int>(board.drawings.size())
                                          ? board.drawings[static_cast<std::size_t>(picked.index)].group : 0;
+            // A selected track leaves its group with its route, a selected via alone.
+            if (chosen.empty() && picked.kind == BoardView::Selection::Kind::Track && picked.index >= 0 && picked.index < static_cast<int>(board.tracks.size())) {
+                if (board.tracks[static_cast<std::size_t>(picked.index)].group == 0) return;
+                m_session.checkpoint();
+                const core::Board::Route route = board.routeOf(static_cast<std::size_t>(picked.index));
+                const int left = board.setCopperGroup(route.tracks, route.vias, 0);
+                m_session.notify();
+                statusBar()->showMessage(tr("%1 tracks and vias are out of the group.").arg(left), 5000);
+                return;
+            }
+            if (chosen.empty() && picked.kind == BoardView::Selection::Kind::Via && picked.index >= 0 && picked.index < static_cast<int>(board.vias.size())) {
+                if (board.vias[static_cast<std::size_t>(picked.index)].group == 0) return;
+                m_session.checkpoint();
+                board.vias[static_cast<std::size_t>(picked.index)].group = 0;
+                m_session.notify();
+                statusBar()->showMessage(tr("%1 tracks and vias are out of the group.").arg(1), 5000);
+                return;
+            }
             const bool any = drawingGroup != 0 || std::any_of(chosen.begin(), chosen.end(), [&](int index) { return board.footprints[static_cast<std::size_t>(index)].group != 0; });
             if (!any) return;
             m_session.checkpoint();
@@ -939,6 +1003,9 @@ void MainWindow::buildActions() {
                 }
             }
             m_session.notify();
+        });
+        add(edit, nullptr, "group-add", QT_TR_NOOP("Add to a Group..."), {}, [this, onBoard] {
+            if (onBoard()) addCopperToGroup();
         });
         add(edit, nullptr, "brd-array", QT_TR_NOOP("Create Array..."), {}, [this, onBoard] {
             if (!onBoard() || m_view->selection().kind != BoardView::Selection::Kind::Footprint) {
@@ -1032,6 +1099,28 @@ void MainWindow::buildActions() {
         }));
         add(layers, nullptr, "", QT_TR_NOOP("Front Copper"), QKeySequence(Qt::Key_PageUp), onBoard([this] { m_view->changeLayer(0); }));
         add(layers, nullptr, "", QT_TR_NOOP("Back Copper"), QKeySequence(Qt::Key_PageDown), onBoard([this] { m_view->changeLayer(m_session.board.copperLayers - 1); }));
+    }
+    {
+        // What the keys do while something is drawn (Enter, Backspace, / as in KiCad), as commands so their
+        // keys can be changed. They act only while the board or the schematic has the keyboard, so
+        // Enter and Backspace still work in the fields of the panels.
+        QMenu* drawing = tools->addMenu(tr("While Drawing"));
+        const auto inView = [this](QAction* action) {
+            action->setShortcutContext(Qt::WidgetWithChildrenShortcut);
+            m_view->addAction(action);
+            m_schematic->addAction(action);
+        };
+        inView(add(drawing, nullptr, "", QT_TR_NOOP("Finish Drawing"), QKeySequence(Qt::Key_Return), [this] {
+            if (onSchematic()) m_schematic->finishDrawing();
+            else if (!onLibrary()) m_view->finishDrawing();
+        }));
+        inView(add(drawing, nullptr, "", QT_TR_NOOP("Take Back the Last Piece"), QKeySequence(Qt::Key_Backspace), [this] {
+            if (onSchematic()) m_schematic->stepBack();
+            else if (!onLibrary()) m_view->stepBack();
+        }));
+        inView(add(drawing, nullptr, "", QT_TR_NOOP("Switch the Corner of the Wire"), QKeySequence(Qt::Key_Slash), [this] {
+            if (onSchematic()) m_schematic->switchCorner();
+        }));
     }
     for (QAction* action : {m_selectTool, m_routeTool, m_labelTool}) {
         action->setCheckable(true);
@@ -1869,7 +1958,7 @@ void MainWindow::buildActions() {
     only(fromDxf->menuAction(), B);
     // Edit: the selection of a drawing; arranging parts is for the board.
     for (const char* name : {"Find...", "Properties...", "Rotate", "Flip / Mirror", "Delete"}) only(command(name), both);
-    for (const char* name : {"Lock / Unlock", "Group", "Ungroup", "Create Array..."}) only(command(name), B);
+    for (const char* name : {"Lock / Unlock", "Group", "Ungroup", "Add to a Group...", "Create Array..."}) only(command(name), B);
     for (QAction* action : edit->actions()) {
         if (action->menu()) only(action, B);   // Align, Distribute
     }
@@ -2884,6 +2973,47 @@ void MainWindow::straightenTracks() {
                                      : tr("Tracks of %1 straightened: %2 fewer pieces.").arg(QString::fromStdString(changed.nets[static_cast<std::size_t>(net)].name)).arg(fewer), 10000);
 }
 
+void MainWindow::addCopperToGroup() {
+    core::Board& board = m_session.board;
+    const BoardView::Selection picked = activeView()->selection();
+    const bool track = picked.kind == BoardView::Selection::Kind::Track && picked.index >= 0 && picked.index < static_cast<int>(board.tracks.size());
+    const bool via = picked.kind == BoardView::Selection::Kind::Via && picked.index >= 0 && picked.index < static_cast<int>(board.vias.size());
+    if (!track && !via) {
+        statusBar()->showMessage(tr("Select a track or a via first; a track goes with its whole route up to the pads."), 6000);
+        return;
+    }
+    // The groups of footprints, each named by its first few references.
+    std::map<int, QStringList> groups;
+    for (const core::Footprint& footprint : board.footprints) {
+        if (footprint.group != 0) groups[footprint.group] << QString::fromStdString(footprint.reference);
+    }
+    if (groups.empty()) {
+        statusBar()->showMessage(tr("There is no group of footprints yet; select footprints and use Group (Ctrl+G)."), 6000);
+        return;
+    }
+    std::vector<int> numbers;
+    QStringList names;
+    for (auto& [number, references] : groups) {
+        references.sort();
+        numbers.push_back(number);
+        names << (references.size() > 4 ? QStringList(references.mid(0, 4)).join(QStringLiteral(", ")) + QStringLiteral(", …") : references.join(QStringLiteral(", ")));
+    }
+    int group = numbers.front();
+    if (numbers.size() > 1) {
+        bool ok = false;
+        const QString name = QInputDialog::getItem(this, tr("Add to a Group"), tr("The group of footprints:"), names, 0, false, &ok);
+        if (!ok) return;
+        group = numbers[static_cast<std::size_t>(std::max<qsizetype>(0, names.indexOf(name)))];
+    }
+    m_session.checkpoint();
+    core::Board::Route route;
+    if (track) route = board.routeOf(static_cast<std::size_t>(picked.index));
+    else route.vias = {static_cast<std::size_t>(picked.index)};
+    board.setCopperGroup(route.tracks, route.vias, group);
+    m_session.notify();
+    statusBar()->showMessage(tr("%1 tracks and %2 vias belong to the group of %3 now.").arg(route.tracks.size()).arg(route.vias.size()).arg(names[static_cast<qsizetype>(std::find(numbers.begin(), numbers.end(), group) - numbers.begin())]), 6000);
+}
+
 void MainWindow::roundTrackCorners() {
     if (onSchematic() || onLibrary()) return;
     // The radius: the last one used, 1 mm the first time.
@@ -2926,13 +3056,14 @@ void MainWindow::tuneSelectedTrack() {
     const int net = board.tracks[static_cast<std::size_t>(picked.index)].net;
     const double now = core::netLength(board, net) / 1e6;
     // The other half of a pair says how long this one should be.
-    double wanted = now;
+    double wanted = now, pairLength = 0;
     QString partner;
     for (const core::DiffPair& pair : core::findDiffPairs(board)) {
         if (pair.positive == net || pair.negative == net) {
             const int other = pair.positive == net ? pair.negative : pair.positive;
             partner = QString::fromStdString(board.nets[static_cast<std::size_t>(other)].name);
             wanted = std::max(now, core::netLength(board, other) / 1e6);
+            pairLength = (now + core::netLength(board, other) / 1e6) / 2;
         }
     }
     QDialog dialog(this);
@@ -2960,6 +3091,12 @@ void MainWindow::tuneSelectedTrack() {
     cutCorners->addItems({tr("Right-angled"), tr("Cut at 45°"), tr("Rounded")});
     cutCorners->setCurrentIndex(1);
     form->addRow(tr("Corners of the meander"), cutCorners);
+    // A pair as a whole: both tracks folded together, the length that of the pair.
+    auto* together = new QCheckBox(tr("Both tracks of the pair together, side by side (length of the pair)"), &dialog);
+    together->setObjectName(QStringLiteral("pair"));
+    together->setVisible(!partner.isEmpty());
+    form->addRow(together);
+    connect(together, &QCheckBox::toggled, &dialog, [=](bool on) { target->setValue(on ? pairLength : wanted); });
     auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
     form->addRow(buttons);
     connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
@@ -2968,7 +3105,9 @@ void MainWindow::tuneSelectedTrack() {
         return;
     }
     core::Board changed = board;
-    const route::TuneResult result = route::tuneLength(changed, picked.index, fromMm(target->value()), fromMm(amplitude->value()), 0, static_cast<route::Corners>(cutCorners->currentIndex()));
+    const route::Corners corners = static_cast<route::Corners>(cutCorners->currentIndex());
+    const route::TuneResult result = together->isChecked() ? route::tunePairLength(changed, picked.index, fromMm(target->value()), fromMm(amplitude->value()), 0, corners)
+                                                           : route::tuneLength(changed, picked.index, fromMm(target->value()), fromMm(amplitude->value()), 0, corners);
     if (!result.done) {
         QMessageBox::information(this, dialog.windowTitle(), tr("The track was not changed: %1.").arg(QString::fromStdString(result.reason)));
         return;
@@ -2980,7 +3119,8 @@ void MainWindow::tuneSelectedTrack() {
     }
     m_view->select({});
     m_session.notify();
-    statusBar()->showMessage(tr("The net is %1 mm long now, with %2 bumps.").arg(result.lengthMm, 0, 'f', 3).arg(result.bumps), 8000);
+    statusBar()->showMessage((together->isChecked() ? tr("The pair is %1 mm long now, with %2 bumps.") : tr("The net is %1 mm long now, with %2 bumps."))
+                                 .arg(result.lengthMm, 0, 'f', 3).arg(result.bumps), 8000);
 }
 
 // A whole KiCad project becomes a new, unsaved board with its schematic.
@@ -4646,7 +4786,7 @@ void MainWindow::findOnBoard() {
     auto* what = new QLineEdit(dialog);
     what->setObjectName(QStringLiteral("what"));
     what->setPlaceholderText(tr("Reference, value, footprint, a field such as the part number, a net or a text"));
-    what->setToolTip(tr("Vias are found by the name of their net; drawings by what they are (line, arc, circle, polygon) or by their layer (F.SilkS, Dwgs.User)"));
+    what->setToolTip(tr("Vias and tracks are found by the name of their net, tracks also by a copper layer named in full (B.Cu); drawings by what they are (line, arc, circle, polygon) or by their layer (F.SilkS, Dwgs.User)"));
     form->addRow(tr("Find"), what);
     // The texts drawn on the board can be given another text; what the parts say comes from the schematic.
     auto* with = new QLineEdit(dialog);
@@ -4696,6 +4836,22 @@ void MainWindow::findOnBoard() {
                                                       QStringLiteral("%1, %2").arg(toMm(via.position.x), 0, 'f', 2).arg(toMm(via.position.y), 0, 'f', 2), QString()});
             row->setData(0, Qt::UserRole + 3, index + 1);
         }
+        // The tracks of the nets found (or of a copper layer named in full), one row for each route.
+        const std::vector<std::vector<int>> routes = core::tracksByRoute(m_session.board, core::findTracks(m_session.board, what->text().toStdString()));
+        for (const std::vector<int>& route : routes) {
+            double length = 0;
+            QStringList layers;
+            for (int index : route) {
+                const core::Track& track = m_session.board.tracks[static_cast<std::size_t>(index)];
+                length += std::hypot(static_cast<double>(track.b.x - track.a.x), static_cast<double>(track.b.y - track.a.y));
+                const QString layer = QString::fromStdString(m_session.board.layerName(track.layer));
+                if (!layers.contains(layer)) layers << layer;
+            }
+            const core::Track& first = m_session.board.tracks[static_cast<std::size_t>(route.front())];
+            auto* row = new QTreeWidgetItem(results, {QString::fromStdString(m_session.board.nets[static_cast<std::size_t>(first.net)].name), tr("tracks"),
+                                                      tr("%1 mm, %2 pieces").arg(length / 1e6, 0, 'f', 2).arg(route.size()), layers.join(QStringLiteral(", "))});
+            row->setData(0, Qt::UserRole + 4, route.front() + 1);
+        }
         const std::vector<int> drawings = core::findBoardDrawings(m_session.board, what->text().toStdString());
         for (int index : drawings) {
             const core::FootprintGraphic& drawing = m_session.board.drawings[static_cast<std::size_t>(index)];
@@ -4705,7 +4861,7 @@ void MainWindow::findOnBoard() {
                                                       drawing.back ? tr("Back") : tr("Front")});
             row->setData(0, Qt::UserRole + 2, index + 1);
         }
-        const std::size_t all = found.size() + nets.size() + texts.size() + vias.size() + drawings.size();
+        const std::size_t all = found.size() + nets.size() + texts.size() + vias.size() + routes.size() + drawings.size();
         count->setText(what->text().isEmpty() ? QString() : tr("Found: %1").arg(all));
         if (all == 1) results->setCurrentItem(results->topLevelItem(0));
     };
@@ -4736,6 +4892,14 @@ void MainWindow::findOnBoard() {
                     }
                 }
             }
+            return;
+        }
+        if (const int track = row->data(0, Qt::UserRole + 4).toInt(); track > 0 && track <= static_cast<int>(m_session.board.tracks.size())) {
+            // The first track of the route is selected; the window goes to its middle.
+            const core::Track& first = m_session.board.tracks[static_cast<std::size_t>(track - 1)];
+            showPage(m_boardPage);
+            m_view->select({BoardView::Selection::Kind::Track, track - 1});
+            m_view->zoomTo({(first.a.x + first.b.x) / 2, (first.a.y + first.b.y) / 2});
             return;
         }
         if (const int via = row->data(0, Qt::UserRole + 3).toInt(); via > 0 && via <= static_cast<int>(m_session.board.vias.size())) {

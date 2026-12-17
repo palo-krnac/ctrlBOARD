@@ -470,6 +470,44 @@ std::vector<int> findVias(const Board& board, const std::string& what, bool matc
     return found;
 }
 
+std::vector<int> findTracks(const Board& board, const std::string& what, bool matchCase, bool whole) {
+    std::vector<int> found;
+    if (what.empty()) return found;
+    const std::vector<int> nets = findNets(board, what, matchCase, whole);
+    SchFindOptions layerOptions;
+    layerOptions.matchCase = matchCase;
+    layerOptions.whole = true;  // "Cu" alone would be every layer
+    std::vector<bool> layerNamed(static_cast<std::size_t>(std::max(board.copperLayers, 2)), false);
+    for (int layer = 0; layer < static_cast<int>(layerNamed.size()); ++layer) {
+        layerNamed[static_cast<std::size_t>(layer)] = !occurrences(board.layerName(layer), what, layerOptions).empty();
+    }
+    for (std::size_t i = 0; i < board.tracks.size(); ++i) {
+        const Track& track = board.tracks[i];
+        if (track.teardrop) continue;
+        const bool onLayer = track.layer >= 0 && track.layer < static_cast<int>(layerNamed.size()) && layerNamed[static_cast<std::size_t>(track.layer)];
+        if (onLayer || std::find(nets.begin(), nets.end(), track.net) != nets.end()) found.push_back(static_cast<int>(i));
+    }
+    return found;
+}
+
+std::vector<std::vector<int>> tracksByRoute(const Board& board, const std::vector<int>& tracks) {
+    std::vector<std::vector<int>> routes;
+    std::vector<bool> wanted(board.tracks.size(), false), done(board.tracks.size(), false);
+    for (int index : tracks) {
+        if (index >= 0 && index < static_cast<int>(board.tracks.size())) wanted[static_cast<std::size_t>(index)] = true;
+    }
+    for (int index : tracks) {
+        if (index < 0 || index >= static_cast<int>(board.tracks.size()) || done[static_cast<std::size_t>(index)]) continue;
+        std::vector<int> route;
+        for (std::size_t member : board.routeOf(static_cast<std::size_t>(index)).tracks) {
+            if (wanted[member] && !done[member]) done[member] = true, route.push_back(static_cast<int>(member));
+        }
+        if (!done[static_cast<std::size_t>(index)]) done[static_cast<std::size_t>(index)] = true, route.push_back(index);
+        routes.push_back(std::move(route));
+    }
+    return routes;
+}
+
 std::string boardDrawingKind(const FootprintGraphic& drawing) {
     switch (drawing.kind) {
         case FootprintGraphic::Kind::Line: return "line";

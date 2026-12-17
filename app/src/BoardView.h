@@ -125,6 +125,10 @@ public:
     // Another copper layer to work on. While a track is drawn a via takes it there: a blind or buried one
     // when the rules list one between the two layers, else a through via. Not while a pair is drawn.
     void changeLayer(int layer);
+    // While drawing (a polygon, an area, a pair): the last corner or piece is taken back. False when nothing was being drawn.
+    bool stepBack();
+    // The polygon or area drawn is closed, the track or pair being laid is finished. False when nothing was being drawn.
+    bool finishDrawing();
 
     Selection selection() const { return m_selection; }
     void select(Selection selection);
@@ -232,11 +236,15 @@ private:
     void pairClick(ctrlboard::core::Point cursor);
     void pairFinish();
     void pairBack();
-    void pairVia();
+    // Two vias side by side at the end of the pair; it goes on on `toLayer` (-1: from the front to the back
+    // and back again). To a layer the rules have a blind or buried span for, or with `blind`, the vias
+    // join only the two layers.
+    void pairVia(int toLayer = -1, bool blind = false);
     // The line between the two tracks with the place under the cursor as its next corner.
     std::vector<ctrlboard::core::Point> pairAxisTo(ctrlboard::core::Point cursor) const;
     // Lays the pair along the line anew; false (and nothing changed) when it cannot turn like that.
-    bool pairLay(const std::vector<ctrlboard::core::Point>& axis, const ctrlboard::core::Point* endPads);
+    // `pushedAll`: false when shoving was on and could not clear the way for both tracks (they are laid anyway).
+    bool pairLay(const std::vector<ctrlboard::core::Point>& axis, const ctrlboard::core::Point* endPads, bool* pushedAll = nullptr);
     bool pairPads(const Anchor& anchor, ctrlboard::core::Point pads[2]) const;
 
     void paint3d();

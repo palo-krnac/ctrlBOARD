@@ -480,6 +480,65 @@ TEST_CASE("The two tracks of a differential pair keep the gap the rules ask for"
     REQUIRE(io::writeBoard(Board{}).find("diff_pair_gap") == std::string::npos);
 }
 
+TEST_CASE("Both tracks of a differential pair are folded together and stay side by side") {
+    for (const route::Corners corners : {route::Corners::Square, route::Corners::Cut, route::Corners::Round}) {
+        Board board;
+        board.setRectangularOutline(fromMm(60), fromMm(30));
+        board.rules.clearance = fromMm(0.15);
+        board.rules.diffPairGap = fromMm(0.15);
+        const int p = board.addNet("USB_P"), n = board.addNet("USB_N"), gnd = board.addNet("GND");
+        const Coord width = fromMm(0.2);
+        board.tracks.push_back({p, 0, {fromMm(5), fromMm(10)}, {fromMm(10), fromMm(10)}, width});    // 0: before
+        board.tracks.push_back({p, 0, {fromMm(10), fromMm(10)}, {fromMm(50), fromMm(10)}, width});   // 1
+        board.tracks.push_back({n, 0, {fromMm(50), fromMm(10.35)}, {fromMm(10), fromMm(10.35)}, width});   // 2: the other way round
+        // Something of another net just below the pair: the meander goes up.
+        board.tracks.push_back({gnd, 0, {fromMm(5), fromMm(9.4)}, {fromMm(55), fromMm(9.4)}, width});
+        const double p0 = netLength(board, p), n0 = netLength(board, n);
+        const double before = (p0 + n0) / 2;
+        const route::TuneResult tuned = route::tunePairLength(board, 1, static_cast<Coord>(std::llround(before + 6e6)), fromMm(1.5), 0, corners);
+        INFO(tuned.reason);
+        REQUIRE(tuned.done);
+        REQUIRE(std::abs(tuned.lengthMm * 1e6 - (before + 6e6)) < 0.02e6);
+        // Each net grew by the same.
+        REQUIRE(std::abs((netLength(board, p) - p0) - (netLength(board, n) - n0)) < 0.02e6);
+        // Side by side all along the meander, at the gap; nothing breaks a rule.
+        const DiffPair pair = findDiffPairs(board).at(0);
+        const DiffPairCoupling coupling = diffPairCoupling(board, pair, fromMm(0.15));
+        REQUIRE(coupling.off < 0.05e6);
+        // Apart only on the piece before the pair meets (5 mm) and where the outer track rounds a corner of a bump.
+        REQUIRE(diffPairUncoupled(board, pair, fromMm(0.45)).length <= 5e6 + tuned.bumps * 4 * 0.35e6 + 0.1e6);
+        for (const drc::Violation& violation : drc::check(board).violations) {
+            REQUIRE(violation.type != "clearance");
+            REQUIRE(violation.type != "short");
+        }
+        // Each net is still one line: two loose ends.
+        for (const int net : {p, n}) {
+            std::map<std::pair<Coord, Coord>, int> ends;
+            for (const Track& track : board.tracks) {
+                if (track.net != net) continue;
+                ++ends[{track.a.x, track.a.y}];
+                ++ends[{track.b.x, track.b.y}];
+            }
+            REQUIRE(std::count_if(ends.begin(), ends.end(), [](const auto& end) { return end.second == 1; }) == 2);
+        }
+        // Up, away from GND.
+        for (const Track& track : board.tracks) {
+            if (track.net == p || track.net == n) REQUIRE(std::min(track.a.y, track.b.y) >= fromMm(9.9));
+        }
+    }
+    // What cannot be: no pair, no partner beside, too short a stretch.
+    Board board;
+    board.setRectangularOutline(fromMm(60), fromMm(30));
+    const int p = board.addNet("USB_P"), n = board.addNet("USB_N"), other = board.addNet("SIG");
+    board.tracks.push_back({other, 0, {fromMm(10), fromMm(20)}, {fromMm(50), fromMm(20)}, fromMm(0.2)});
+    REQUIRE_FALSE(route::tunePairLength(board, 0, fromMm(100)).done);
+    board.tracks.push_back({p, 0, {fromMm(10), fromMm(10)}, {fromMm(14), fromMm(10)}, fromMm(0.2)});
+    REQUIRE(route::tunePairLength(board, 1, fromMm(100)).reason.find("beside") != std::string::npos);
+    board.tracks.push_back({n, 0, {fromMm(10), fromMm(10.35)}, {fromMm(14), fromMm(10.35)}, fromMm(0.2)});
+    REQUIRE(route::tunePairLength(board, 1, fromMm(30)).reason.find("too short") != std::string::npos);
+    REQUIRE(route::tunePairLength(board, 1, fromMm(2)).reason.find("as long") != std::string::npos);
+}
+
 TEST_CASE("What one track cannot hold is folded into several tracks of the net") {
     Board board;
     board.setRectangularOutline(fromMm(80), fromMm(60));
@@ -1659,6 +1718,31 @@ TEST_CASE("Finished tracks are straightened at 45 degree steps and never longer 
             CHECK((dx == 0 || dy == 0 || dx == dy));
         }
     }
+}
+
+TEST_CASE("Tracks go through an area that keeps out only vias or poured copper") {
+    const auto make = [](bool keepTracks) {
+        Board board;
+        board.setRectangularOutline(fromMm(40), fromMm(30));
+        board.footprints = {test::chip("R1", 5, 15), test::chip("R2", 35, 15)};
+        test::connect(board, "A", "R1", "2");
+        test::connect(board, "A", "R2", "1");
+        Keepout keepout;
+        keepout.outline = {{fromMm(15), fromMm(-1)}, {fromMm(25), fromMm(-1)}, {fromMm(25), fromMm(31)}, {fromMm(15), fromMm(31)}};   // across the whole board
+        keepout.tracks = keepTracks;
+        board.keepouts.push_back(keepout);
+        return board;
+    };
+    Board open = make(false), closed = make(true);
+    REQUIRE(route::autoroute(open).routed == 1);
+    REQUIRE(ctrlboard::drc::check(open).violations.empty());
+    // Straight across, no via in the area.
+    double length = 0;
+    for (const Track& track : open.tracks) length += std::hypot(static_cast<double>(track.a.x - track.b.x), static_cast<double>(track.a.y - track.b.y));
+    REQUIRE(length < fromMm(31));
+    for (const Via& via : open.vias) REQUIRE((via.position.x < fromMm(15) || via.position.x > fromMm(25)));
+    // Kept out: across the whole height there is no way on any layer.
+    REQUIRE(route::autoroute(closed).routed == 0);
 }
 
 TEST_CASE("Stairs and jogs of a track are straightened without coming closer to other copper") {
