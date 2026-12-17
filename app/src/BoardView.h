@@ -209,6 +209,7 @@ private:
     // The picture of what changes seldom, drawn by paintEvent and kept while baseDrawingKey stays the same.
     QImage m_base;
     std::size_t m_baseKey = 0;
+    double m_baseScale = 0, m_baseCentreX = 0, m_baseCentreY = 0;  // the view the kept picture was drawn in
     std::size_t baseDrawingKey(const ctrlboard::core::Board& board, const std::vector<ctrlboard::core::CopperItem>& copper) const;
     const CopperPicture& copperPicture(const ctrlboard::core::Board& board, const std::vector<ctrlboard::core::CopperItem>& copper,
                                        CopperPicture& cache, bool withAirwires) const;
