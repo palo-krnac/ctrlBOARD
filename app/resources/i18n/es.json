@@ -1431,5 +1431,7 @@
  "Move X (mm)": "Desplazamiento X (mm)",
  "Move Y (mm)": "Desplazamiento Y (mm)",
  "Round Opening in the Enclosure for the Selected Part": "Abertura redonda en la caja para la pieza seleccionada",
- "Along: the middle of the opening from the middle of the wall. Up: its middle above the floor.\nOn the lid, along is X and up is Y from the middle of the lid.\nCircle: the opening is a circle (an ellipse) inside the width and the height.": "A lo largo: el centro de la abertura desde el centro de la pared. Arriba: su centro sobre el fondo.\nEn la tapa, a lo largo es X y arriba es Y desde el centro de la tapa.\nCírculo: la abertura es un círculo (una elipse) dentro del ancho y el alto."
+ "Along: the middle of the opening from the middle of the wall. Up: its middle above the floor.\nOn the lid, along is X and up is Y from the middle of the lid.\nCircle: the opening is a circle (an ellipse) inside the width and the height.": "A lo largo: el centro de la abertura desde el centro de la pared. Arriba: su centro sobre el fondo.\nEn la tapa, a lo largo es X y arriba es Y desde el centro de la tapa.\nCírculo: la abertura es un círculo (una elipse) dentro del ancho y el alto.",
+ "Low edge of the hole of a pad": "Borde bajo del taladro de un pad",
+ "High edge of the hole of a pad": "Borde alto del taladro de un pad"
 }

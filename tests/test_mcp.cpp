@@ -1254,6 +1254,11 @@ TEST_CASE("An agent builds the board into an enclosure with dimensions") {
     REQUIRE(call(server, "footprint_list")["footprints"][0]["at"] == json::array({6.5, 10.0}));
     call(server, "dimension_set", {{"name", "D1"}, {"value", 8}});
     REQUIRE(call(server, "footprint_list")["footprints"][0]["at"][0] == 8.0);
+    // To a pad: the copper of R1's pad 1, its low side.
+    const json toPad = call(server, "dimension_add", {{"name", "pad"}, {"from", "board"}, {"from_edge", "min"}, {"to", "R1.1"}, {"to_edge", "min"}, {"axis", "x"}});
+    REQUIRE(toPad["value"].get<double>() < 8.0);
+    REQUIRE(callExpectingToolError(server, "dimension_add", {{"from", "board"}, {"to", "R1.1"}, {"to_edge", "hole_min"}, {"axis", "x"}}).find("hole") != std::string::npos);
+    call(server, "dimension_remove", {{"name", "pad"}});
 
     // The header is 8.5 mm tall: the rim of a 12 mm tray is below its top.
     const json rim = call(server, "dimension_add", {{"name", "rim"}, {"from", "J1"}, {"from_edge", "max"}, {"to", "box"},

@@ -1612,6 +1612,45 @@ private slots:
         QVERIFY(std::abs(ctrlboard::core::netLength(board, n) - 46e6) < 0.03e6);
     }
 
+    void aDimensionIsTakenToTheHoleOfAPad() {
+        MainWindow window;
+        Board& board = window.session().board;
+        board = Board{};
+        board.setRectangularOutline(fromMm(30), fromMm(20));
+        Footprint mount;
+        mount.reference = "H1";
+        mount.position = {fromMm(10), fromMm(10)};
+        Pad ring;
+        ring.name = "1";
+        ring.width = ring.height = fromMm(3);
+        ring.drill = fromMm(2);
+        ring.type = PadType::ThroughHole;
+        mount.pads = {ring};
+        board.footprints.push_back(mount);
+        window.session().notify();
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        QAction* add = window.findChild<QAction*>("cmd:Dimension by Names...");
+        QVERIFY(add);
+        QTimer::singleShot(0, &window, [] {
+            auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget());
+            QVERIFY(dialog);
+            auto* to = dialog->findChild<QComboBox*>("to");
+            auto* toEdge = dialog->findChild<QComboBox*>("toEdge");
+            QVERIFY(to && toEdge);
+            const int pad = to->findText("H1.1");
+            QVERIFY(pad > 0);
+            to->setCurrentIndex(pad);
+            toEdge->setCurrentIndex(toEdge->findData(QStringLiteral("hole_min")));
+            dialog->accept();
+        });
+        add->trigger();
+        QCOMPARE(board.dimensions.size(), std::size_t{1});
+        QCOMPARE(board.dimensions[0].to.kind, ctrlboard::core::DimAnchor::Kind::Pad);
+        QCOMPARE(board.dimensions[0].to.edge, std::string("hole_min"));
+        QVERIFY(std::abs(ctrlboard::core::measure(board, board.dimensions[0]) - 9.0) < 1e-6);
+    }
+
     void thePanelDialogOffersTabsWithMouseBites() {
         MainWindow window;
         window.session().board.setRectangularOutline(fromMm(20), fromMm(10));

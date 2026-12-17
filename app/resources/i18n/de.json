@@ -1431,5 +1431,7 @@
  "Move X (mm)": "Versatz X (mm)",
  "Move Y (mm)": "Versatz Y (mm)",
  "Round Opening in the Enclosure for the Selected Part": "Runde Öffnung im Gehäuse für das ausgewählte Bauteil",
- "Along: the middle of the opening from the middle of the wall. Up: its middle above the floor.\nOn the lid, along is X and up is Y from the middle of the lid.\nCircle: the opening is a circle (an ellipse) inside the width and the height.": "Entlang: die Mitte der Öffnung von der Wandmitte aus. Hoch: ihre Mitte über dem Boden.\nAuf dem Deckel ist entlang X und hoch Y von der Deckelmitte aus.\nKreis: die Öffnung ist ein Kreis (eine Ellipse) innerhalb von Breite und Höhe."
+ "Along: the middle of the opening from the middle of the wall. Up: its middle above the floor.\nOn the lid, along is X and up is Y from the middle of the lid.\nCircle: the opening is a circle (an ellipse) inside the width and the height.": "Entlang: die Mitte der Öffnung von der Wandmitte aus. Hoch: ihre Mitte über dem Boden.\nAuf dem Deckel ist entlang X und hoch Y von der Deckelmitte aus.\nKreis: die Öffnung ist ein Kreis (eine Ellipse) innerhalb von Breite und Höhe.",
+ "Low edge of the hole of a pad": "Untere Kante der Bohrung eines Pads",
+ "High edge of the hole of a pad": "Obere Kante der Bohrung eines Pads"
 }
