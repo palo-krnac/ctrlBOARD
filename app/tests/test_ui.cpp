@@ -6461,6 +6461,39 @@ private slots:
         QCOMPARE(card.render(scene, 1, camera, 0x101418, 2).size(), QSize(1280, 800));
     }
 
+    void aNotchOfTheWheelGlidesAndKeepsThePointUnderTheMouse() {
+        qputenv("CTRLBOARD_SMOOTH_ZOOM", "1");
+        ctrlboard::mcp::Session session;
+        session.board = sample();
+        BoardView view(session);
+        view.resize(900, 600);
+        view.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&view));
+        const QPoint mouse(300, 200);
+        const Point under = view.toBoard(mouse);
+        const double before = view.scale();
+        QWheelEvent wheel(mouse, view.mapToGlobal(mouse), QPoint(), QPoint(0, 120), Qt::NoButton, Qt::NoModifier, Qt::NoScrollPhase, false);
+        QCoreApplication::sendEvent(&view, &wheel);
+        // The first picture is part of the way, not all of it.
+        const double first = view.scale();
+        QVERIFY(first > before);
+        QTRY_VERIFY_WITH_TIMEOUT(view.scale() > first, 1000);
+        QTest::qWait(500);
+        const double end = view.scale();
+        const double notch = end / before;  // one notch, all of it
+        QVERIFY(notch > 1.05);
+        // Two notches quickly after each other go on from where the first would end.
+        QCoreApplication::sendEvent(&view, &wheel);
+        QCoreApplication::sendEvent(&view, &wheel);
+        QTest::qWait(600);
+        QVERIFY(std::abs(view.scale() / end - notch * notch) < 0.02);
+        // The point under the mouse stayed there all along.
+        const Point still = view.toBoard(mouse);
+        QVERIFY(std::abs(toMm(still.x - under.x)) < 0.02);
+        QVERIFY(std::abs(toMm(still.y - under.y)) < 0.02);
+        qunsetenv("CTRLBOARD_SMOOTH_ZOOM");
+    }
+
     void aPluginIsInstalledAndWorksOnTheOpenBoard() {
         QTemporaryDir home, source;
         QVERIFY(home.isValid() && source.isValid());

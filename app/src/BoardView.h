@@ -28,6 +28,7 @@ class BoardView : public QWidget {
     Q_OBJECT
 
 public:
+    double scale() const { return m_scale; }  // pixels per millimetre
     enum class Tool { Select, Route, Dimension, Keepout, Draw, Pair };
     // The Pair tool lays both tracks of a differential pair in one stroke: a click on a pad or a
     // track end of one of its nets starts between the two, every further click is a corner of the
@@ -341,6 +342,12 @@ private:
     ctrlboard::io::Scene m_scene;
     bool m_sceneStale = true;
     std::vector<QRect> m_dimensionLabels; // where the values of the dimensions are written
+    QTimer m_zoomTimer;                   // the glide of a notch of the wheel
+    double m_zoomTarget = 0;              // the scale the glide goes to; 0 = none
+    QPointF m_zoomAnchor;
+    void zoomStep();
+    void zoomAbout(QPointF anchor, double scale);
+    static bool smoothZoom();
     QTimer m_sharpen;                     // draws the smooth picture once the view rests
     ctrlboard::core::Vec3 m_dragStart3d;  // where on the board plane the drag began
     ctrlboard::core::Coord m_dragOriginZ = 0;
