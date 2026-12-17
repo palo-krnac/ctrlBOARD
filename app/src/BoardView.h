@@ -9,6 +9,7 @@
 #include <QWidget>
 
 #include <QImage>
+#include <memory>
 #include <QPainterPath>
 #include <QTimer>
 
@@ -17,6 +18,7 @@
 #include "ctrlboard/core/Board.h"
 #include "ctrlboard/core/Copper.h"
 #include "ctrlboard/io/View3d.h"
+#include "View3dGl.h"
 #include "ctrlboard/mcp/Session.h"
 
 // The picture of the board: pan, zoom, select, move parts, draw tracks.
@@ -319,6 +321,11 @@ private:
     double m_yaw = -30, m_pitch = 50;
     ctrlboard::io::Frame m_frame;
     QImage m_image;
+    QSize m_frameSize;                    // the size of the view m_image was drawn for
+    bool m_pickStale = true;              // m_frame does not hold the picture shown (it came from the card)
+    unsigned m_sceneGeneration = 0;       // counts the scenes built, for the card to know when to take a new one
+    std::unique_ptr<GlRenderer> m_gl = GlRenderer::wanted() ? std::make_unique<GlRenderer>() : nullptr;
+    void ensurePickFrame();
     bool m_frameStale = true;
     int m_frameSamples = 0;
     bool m_orbiting = false;

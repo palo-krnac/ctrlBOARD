@@ -1,4 +1,5 @@
 #include "BoardView.h"
+#include "View3dGl.h"
 
 #include <array>
 
@@ -2898,16 +2899,40 @@ void BoardView::renderFrame(int samples) {
         const Board& shown = m_session.board;
         m_scene = shown.findVariant(shown.shownVariant) >= 0 ? buildScene(shown.withVariant(shown.shownVariant), options) : buildScene(shown, options);
         m_sceneStale = false;
+        ++m_sceneGeneration;
+    }
+    m_frameSize = size();
+    m_frameStale = false;
+    // Drawn by the graphics card when it can; what is where for the mouse is then found when it is asked for.
+    if (m_gl && GlRenderer::wanted()) {
+        QImage picture = m_gl->render(m_scene, m_sceneGeneration, camera(), colourOf(Appearance::style().canvas), devicePixelRatioF());
+        if (!picture.isNull()) {
+            m_image = std::move(picture);
+            m_pickStale = true;
+            return;
+        }
+        qWarning("ctrlBOARD: the 3D view is drawn without the graphics card (%s)", qPrintable(m_gl->problem()));
+        m_gl.reset();
     }
     m_frame = ctrlboard::io::render(m_scene, camera(), colourOf(Appearance::style().canvas), samples);
     m_frameSamples = samples;
     m_image = QImage(m_frame.rgb.data(), m_frame.width, m_frame.height, m_frame.width * 3, QImage::Format_RGB888);
-    m_frameStale = false;
+    m_pickStale = false;
+}
+
+// What is where in the 3D view, point by point, for the mouse: drawn by io::render, also when the picture
+// itself comes from the graphics card.
+void BoardView::ensurePickFrame() {
+    if (m_frameStale || m_frameSize != size()) renderFrame(m_fast ? 1 : 2);
+    if (m_pickStale || m_frame.width != width() || m_frame.height != height()) {
+        m_frame = ctrlboard::io::render(m_scene, camera(), ctrlboard::io::colourOf(Appearance::style().canvas), 1);
+        m_pickStale = false;
+    }
 }
 
 void BoardView::paint3d() {
     const Board& board = m_session.board;
-    if (m_frameStale || m_frame.width != width() || m_frame.height != height()) {
+    if (m_frameStale || m_frameSize != size()) {
         renderFrame(m_fast ? 1 : 2);
     }
     QPainter painter(this);
@@ -2966,9 +2991,7 @@ void BoardView::paint3d() {
 
 BoardView::Selection BoardView::pick3d(QPoint point) {
     using namespace ctrlboard::io;
-    if (m_frameStale || m_frame.width != width() || m_frame.height != height()) {
-        renderFrame(m_fast ? 1 : 2);
-    }
+    ensurePickFrame();
     for (std::size_t i = 0; i < m_dimensionLabels.size(); ++i) {
         if (m_dimensionLabels[i].contains(point)) {
             return {Selection::Kind::Dimension, static_cast<int>(i)};
@@ -3094,9 +3117,7 @@ void BoardView::move3d(QMouseEvent* event) {
 void BoardView::dimensionClick(QPoint point, bool height) {
     using namespace ctrlboard::io;
     Board& board = m_session.board;
-    if (m_frameStale || m_frame.width != width() || m_frame.height != this->height()) {
-        renderFrame(2);
-    }
+    ensurePickFrame();
     if (point.x() < 0 || point.y() < 0 || point.x() >= m_frame.width || point.y() >= m_frame.height) {
         return;
     }

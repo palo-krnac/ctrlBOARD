@@ -27,6 +27,8 @@ add_library(ctrlboard_ui STATIC
   src/LibraryEditor.h
   src/LibraryEditor.cpp
   src/PartPreview.cpp
+  src/View3dGl.h
+  src/View3dGl.cpp
   src/Properties.h
   src/SettingsDialog.h
   src/SettingsDialog.cpp
@@ -56,6 +58,8 @@ target_link_libraries(ctrlboard_ui PUBLIC
   Qt6::Svg
   Qt6::Network
   Qt6::PrintSupport
+  Qt6::OpenGL
+  Qt6::OpenGLWidgets
 )
 
 # Fonts dropped into resources/fonts are built into the program.

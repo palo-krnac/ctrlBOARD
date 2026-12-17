@@ -53,9 +53,9 @@ add_subdirectory(cli)    # headless command line tool, hosts the MCP server
 
 if(NOT CTRLBOARD_BUILD_APP STREQUAL "OFF")
   if(CTRLBOARD_BUILD_APP STREQUAL "ON")
-    find_package(Qt6 REQUIRED COMPONENTS Widgets Svg Network PrintSupport)
+    find_package(Qt6 REQUIRED COMPONENTS Widgets Svg Network PrintSupport OpenGL OpenGLWidgets)
   else()
-    find_package(Qt6 QUIET COMPONENTS Widgets Svg Network PrintSupport)
+    find_package(Qt6 QUIET COMPONENTS Widgets Svg Network PrintSupport OpenGL OpenGLWidgets)
   endif()
   if(Qt6_FOUND)
     add_subdirectory(app)   # desktop application, also serves MCP on the open board

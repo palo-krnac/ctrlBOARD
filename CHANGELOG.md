@@ -20,6 +20,12 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 - Hľadanie na doske (a MCP `board_find`) nájde spoje aj podľa šírky v milimetroch: „0.25“, „0,25 mm“.
 
+### 3D pohľad na grafickej karte (T-07)
+
+- 3D pohľad kreslí grafická karta (OpenGL): kovové vývody a plôšky sa lesknú, maska je lesklá, púzdra
+  majú mäkký lesk plastu, súčiastky vrhajú tiene na dosku a hrany sú vyhladené.
+- Kde OpenGL nie je (vzdialená plocha, starý ovládač), kreslí procesor ako doteraz.
+
 ### Rýchlejšie kreslenie dosky (T-07)
 
 - Doska, meď, mriežka, potlač a prekryté dvory sa kreslia do obrázka, ktorý sa drží, kým sa nezmenia.
