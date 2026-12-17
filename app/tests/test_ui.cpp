@@ -6339,6 +6339,38 @@ private slots:
         QCOMPARE(after, fresh);
     }
 
+    void whilePannedOrZoomedTheKeptPictureMovesAndIsDrawnAnewWhenTheViewRests() {
+        ctrlboard::mcp::Session session;
+        session.board = sample();
+        BoardView view(session);
+        view.resize(900, 600);
+        view.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&view));
+        view.grab();
+        const auto fresh = [&] {
+            qputenv("CTRLBOARD_NO_PAINT_CACHE", "1");
+            const QImage image = view.grab().toImage();
+            qunsetenv("CTRLBOARD_NO_PAINT_CACHE");
+            return image;
+        };
+        // Zoomed in with the wheel: the picture follows at once, roughly, and sharp once the wheel rests.
+        const QPoint middle(450, 300);
+        QWheelEvent wheel(middle, view.mapToGlobal(middle), QPoint(), QPoint(0, 240), Qt::NoButton, Qt::NoModifier, Qt::NoScrollPhase, false);
+        QCoreApplication::sendEvent(&view, &wheel);
+        const QImage quick = view.grab().toImage();
+        const QImage sharp = fresh();
+        QCOMPARE(quick.size(), sharp.size());
+        QTest::qWait(400);
+        QCOMPARE(view.grab().toImage(), sharp);
+        // Panned with the middle button: the same.
+        QTest::mousePress(&view, Qt::MiddleButton, Qt::NoModifier, middle);
+        QTest::mouseMove(&view, middle + QPoint(40, 25));
+        QTest::mouseRelease(&view, Qt::MiddleButton, Qt::NoModifier, middle + QPoint(40, 25));
+        const QImage panned = fresh();
+        QTest::qWait(400);
+        QCOMPARE(view.grab().toImage(), panned);
+    }
+
     void aPluginIsInstalledAndWorksOnTheOpenBoard() {
         QTemporaryDir home, source;
         QVERIFY(home.isValid() && source.isValid());

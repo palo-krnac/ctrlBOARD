@@ -324,6 +324,8 @@ void BoardView::wheelEvent(QWheelEvent* event) {
     const Point after = toBoard(anchor);
     m_centreX += toMm(before.x - after.x);
     m_centreY += toMm(before.y - after.y);
+    m_fast = true;  // the kept picture is stretched until the wheel rests
+    m_sharpen.start();
     update();
 }
 
@@ -1045,6 +1047,8 @@ void BoardView::mouseMoveEvent(QMouseEvent* event) {
         m_autoFit = false;
         m_centreX -= delta.x() / m_scale;
         m_centreY += delta.y() / m_scale;
+        m_fast = true;  // the kept picture is moved until the view rests
+        m_sharpen.start();
         update();
         return;
     }
@@ -2158,9 +2162,6 @@ std::size_t BoardView::baseDrawingKey(const Board& board, const std::vector<Copp
         mix(static_cast<double>(p.x));
         mix(static_cast<double>(p.y));
     };
-    mix(m_scale);
-    mix(m_centreX);
-    mix(m_centreY);
     mix(width());
     mix(height());
     mix(devicePixelRatioF());
@@ -2250,12 +2251,20 @@ void BoardView::paintEvent(QPaintEvent*) {
     const qreal ratio = devicePixelRatioF();
     const QSize pixels(qRound(width() * ratio), qRound(height() * ratio));
     const std::size_t baseKey = baseDrawingKey(kept, keptCopper) ^ (dragging ? 0x9e3779b97f4a7c15ull : 0);
-    const bool rebuild = baseKey != m_baseKey || m_base.size() != pixels || qEnvironmentVariableIsSet("CTRLBOARD_NO_PAINT_CACHE");
+    const bool sameView = m_baseScale == m_scale && m_baseCentreX == m_centreX && m_baseCentreY == m_centreY;
+    const bool sameContent = baseKey == m_baseKey && m_base.size() == pixels && !qEnvironmentVariableIsSet("CTRLBOARD_NO_PAINT_CACHE");
+    // While the view is panned or zoomed, the kept picture is moved and stretched with it; it is drawn anew
+    // when the view rests (m_sharpen).
+    const bool stretched = sameContent && !sameView && m_fast;
+    const bool rebuild = !sameContent || (!sameView && !stretched);
     QPainter base;
     if (rebuild) {
         m_base = QImage(pixels, QImage::Format_ARGB32_Premultiplied);
         m_base.setDevicePixelRatio(ratio);
         m_baseKey = baseKey;
+        m_baseScale = m_scale;
+        m_baseCentreX = m_centreX;
+        m_baseCentreY = m_centreY;
         base.begin(&m_base);
         base.fillRect(rect(), canvas);
         base.setRenderHint(QPainter::Antialiasing);
@@ -2432,6 +2441,15 @@ void BoardView::paintEvent(QPaintEvent*) {
     // The picture under everything else, in pixels of the widget.
     painter.save();
     painter.resetTransform();
+    if (stretched) {
+        // Where the board was in the kept picture, to where it is now.
+        painter.fillRect(rect(), canvas);
+        const double k = m_scale / m_baseScale;
+        painter.translate(width() / 2.0 + (m_baseCentreX - m_centreX) * m_scale, height() / 2.0 - (m_baseCentreY - m_centreY) * m_scale);
+        painter.scale(k, k);
+        painter.translate(-width() / 2.0, -height() / 2.0);
+        painter.setRenderHint(QPainter::SmoothPixmapTransform, false);
+    }
     painter.drawImage(QPointF(0, 0), m_base);
     painter.restore();
     if (dragging) {
