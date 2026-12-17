@@ -1869,8 +1869,9 @@ void MainWindow::buildActions() {
         m_view->setFocus();
     });
     add(solid, nullptr, "", QT_TR_NOOP("Dimension by Names..."), {}, [this] { addDimension(); });
-    add(solid, nullptr, "", QT_TR_NOOP("Opening in the Enclosure for the Selected Part"), {}, [this] {
-        // The enclosure is the one tray of the board; the parts are those selected on the board or in 3D.
+    const auto cutOpenings = [this](bool round) {
+        // Each part gets its opening in the enclosure it is inside (else the first); the parts are those
+        // selected on the board or in 3D.
         core::Board& board = m_session.board;
         int enclosure = -1;
         for (std::size_t i = 0; i < board.parts.size(); ++i) {
@@ -1889,27 +1890,34 @@ void MainWindow::buildActions() {
             statusBar()->showMessage(tr("Select the part the opening is for: a connector, a switch, a display."), 8000);
             return;
         }
-        std::vector<core::MechPart::Opening> cut;
+        std::vector<std::pair<int, core::MechPart::Opening>> cut;
         QStringList without;
         for (int index : chosen) {
             if (index < 0 || index >= static_cast<int>(board.footprints.size())) continue;
+            const core::Footprint& footprint = board.footprints[static_cast<std::size_t>(index)];
+            const int into = core::enclosureOf(board, footprint);
             core::MechPart::Opening opening;
-            if (core::openingFor(board, board.parts[static_cast<std::size_t>(enclosure)], board.footprints[static_cast<std::size_t>(index)], core::fromMm(0.3), opening)) {
-                cut.push_back(opening);
+            if (core::openingFor(board, board.parts[static_cast<std::size_t>(into)], footprint, core::fromMm(0.3), opening)) {
+                if (round) {
+                    opening.round = true;
+                    opening.width = opening.height = std::max(opening.width, opening.height);
+                }
+                cut.push_back({into, opening});
             } else {
-                without << QString::fromStdString(board.footprints[static_cast<std::size_t>(index)].reference);
+                without << QString::fromStdString(footprint.reference);
             }
         }
         if (!cut.empty()) {
             m_session.checkpoint();
-            core::MechPart& part = board.parts[static_cast<std::size_t>(enclosure)];
-            part.openings.insert(part.openings.end(), cut.begin(), cut.end());
+            for (const auto& [into, opening] : cut) board.parts[static_cast<std::size_t>(into)].openings.push_back(opening);
             m_session.notify();
         }
         QString message = tr("Openings cut: %1.").arg(cut.size());
         if (!without.isEmpty()) message += QLatin1Char(' ') + tr("No 3D model, so no opening: %1.").arg(without.join(QStringLiteral(", ")));
         statusBar()->showMessage(message, 10000);
-    });
+    };
+    add(solid, nullptr, "", QT_TR_NOOP("Opening in the Enclosure for the Selected Part"), {}, [cutOpenings] { cutOpenings(false); });
+    add(solid, nullptr, "", QT_TR_NOOP("Round Opening in the Enclosure for the Selected Part"), {}, [cutOpenings] { cutOpenings(true); });
     add(solid, nullptr, "", QT_TR_NOOP("3D Models from the Library"), {}, [this] {
         m_session.checkpoint();
         const int given = m_session.modelsFromLibrary();

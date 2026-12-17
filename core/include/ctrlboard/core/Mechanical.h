@@ -79,6 +79,10 @@ struct MechPart {
         Coord along = 0;            // middle of the opening along the wall, from the middle of the wall (lid: along X)
         Coord up = 0;               // its middle above the base of the part (lid: along Y from the middle)
         Coord width = 0, height = 0;
+        // Round: a circle (an ellipse when width and height differ) inside width × height, for a jack, an
+        // LED, a round button. The wall keeps it as thin stair steps all round the outside of the circle
+        // (a step at most 0.25 mm high), so the 3D view, the STEP file and the collisions all show it.
+        bool round = false;
         bool operator==(const Opening&) const = default;
     };
     std::vector<Opening> openings;

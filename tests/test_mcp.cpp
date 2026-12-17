@@ -1274,6 +1274,14 @@ TEST_CASE("An agent builds the board into an enclosure with dimensions") {
         REQUIRE((refused.contains("error") || refused["result"].value("isError", false)));
     }
     REQUIRE(call(server, "mech_list")["parts"][0]["openings"] == 1);
+    // Round, and the enclosure found by itself: a circle as wide as the larger side.
+    const json round = call(server, "mech_opening_for", {{"reference", "J1"}, {"room", 0.5}, {"round", true}});
+    REQUIRE(round["enclosure"] == "box");
+    REQUIRE(round["round"] == true);
+    REQUIRE(round["width"] == 11.2);
+    REQUIRE(round["height"] == 11.2);
+    call(server, "mech_update", {{"name", "box"}, {"openings", {{{"side", "lid"}, {"width", 6}, {"height", 6}, {"round", true}}}}});
+    REQUIRE(session.board.parts[0].openings.at(0).round);
     call(server, "mech_update", {{"name", "box"}, {"openings", json::array()}});
 
     // A lid on the rim runs into the header; a lower header fits.

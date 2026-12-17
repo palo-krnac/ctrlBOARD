@@ -847,7 +847,9 @@ json partJson(const MechPart& part) {
         if (part.wall > 0) j["wall"] = part.wall;
         if (part.lid) j["lid"] = true;
         for (const MechPart::Opening& opening : part.openings) {
-            j["openings"].push_back({{"side", opening.side}, {"along", opening.along}, {"up", opening.up}, {"size", json::array({opening.width, opening.height})}});
+            json entry{{"side", opening.side}, {"along", opening.along}, {"up", opening.up}, {"size", json::array({opening.width, opening.height})}};
+            if (opening.round) entry["round"] = true;
+            j["openings"].push_back(entry);
         }
     }
     return j;
@@ -891,6 +893,7 @@ MechPart partFrom(const json& j) {
                 opening.width = entry["size"][0].get<Coord>();
                 opening.height = entry["size"][1].get<Coord>();
             }
+            opening.round = entry.value("round", false);
             part.openings.push_back(opening);
         }
     }

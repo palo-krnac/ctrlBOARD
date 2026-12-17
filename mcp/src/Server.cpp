@@ -681,6 +681,7 @@ struct Server::Impl {
                     opening.width = fromMm(number(entry, "width"));
                     opening.height = fromMm(number(entry, "height"));
                     if (opening.width <= 0 || opening.height <= 0) throw ToolError("An opening needs a width and a height above 0");
+                    opening.round = entry.value("round", false);
                     openings.push_back(opening);
                 }
                 part.openings = openings;
@@ -4833,7 +4834,7 @@ struct Server::Impl {
              {"size_x", num("Outer size along X in mm")}, {"size_y", num("Outer size along Y in mm")},
              {"size_z", num("Outer height in mm")}, {"wall", num("Wall and floor thickness of an enclosure in mm. Default 2.")},
              {"lid", boolean("Enclosure: closed by a lid as thick as its walls, lying on top of them")},
-             {"openings", {{"type", "array"}, {"description", "Enclosure: openings cut through a wall or the lid, each {side: left|right|near|far|lid, along: middle along the wall from the middle of the wall in mm (lid: along X), up: middle above the base of the part in mm (lid: along Y from the middle), width, height}. Replaces the openings the part had."}}},
+             {"openings", {{"type", "array"}, {"description", "Enclosure: openings cut through a wall or the lid, each {side: left|right|near|far|lid, along: middle along the wall from the middle of the wall in mm (lid: along X), up: middle above the base of the part in mm (lid: along Y from the middle), width, height, round: true for a circle (an ellipse) inside width x height}. Replaces the openings the part had."}}},
              {"gap", num("Enclosure made to fit: room between board edge and walls in mm. Default 0.5.")},
              {"standoff", num("Enclosure made to fit: height of the board above the floor in mm. Default 3.")},
              {"path", str("The STEP or STL file")}, {"scale", num("STL: multiply the file's numbers to get mm. Default 1.")},
@@ -4892,7 +4893,7 @@ struct Server::Impl {
              {"rotation", num("Degrees")}, {"size_x", num("mm")}, {"size_y", num("mm")}, {"size_z", num("mm")},
              {"wall", num("mm; 0 = solid")}, {"colour", str("#rrggbb")}, {"opacity", num("0.1 to 1")},
              {"lid", boolean("Enclosure: closed by a lid as thick as its walls, lying on top of them")},
-             {"openings", {{"type", "array"}, {"description", "Enclosure: openings cut through a wall or the lid, each {side: left|right|near|far|lid, along: middle along the wall from the middle of the wall in mm (lid: along X), up: middle above the base of the part in mm (lid: along Y from the middle), width, height}. Replaces the openings the part had."}}}},
+             {"openings", {{"type", "array"}, {"description", "Enclosure: openings cut through a wall or the lid, each {side: left|right|near|far|lid, along: middle along the wall from the middle of the wall in mm (lid: along X), up: middle above the base of the part in mm (lid: along Y from the middle), width, height, round: true for a circle (an ellipse) inside width x height}. Replaces the openings the part had."}}}},
             {"name"}, true, [this](const json& args) {
                 MechPart& part = partOf(text(args, "name"));
                 applyPartValues(part, args);
@@ -4902,10 +4903,16 @@ struct Server::Impl {
         add("mech_opening_for", {"Cut the opening a placed component needs through a wall of an enclosure: the wall its body is "
                                  "nearest to, as wide and as high as the body of its 3D model with some room around. For a "
                                  "connector, a switch or a display that has to be reached from outside. The component needs a 3D model.",
-            {{"name", str("Name of the enclosure")}, {"reference", str("Reference of the component")},
-             {"room", num("mm of room around the body on every side. Default 0.3")}},
-            {"name", "reference"}, true, [this](const json& args) {
-                MechPart& part = partOf(text(args, "name"));
+            {{"name", str("Name of the enclosure. Default: the enclosure the component is inside, else the first one")}, {"reference", str("Reference of the component")},
+             {"room", num("mm of room around the body on every side. Default 0.3")},
+             {"round", boolean("A round opening (a jack, an LED, a round button): a circle as wide as the larger side of the body, with the room. Default false.")}},
+            {"reference"}, true, [this](const json& args) {
+                const Footprint& component = footprintOf(text(args, "reference"));
+                if (!args.contains("name")) {
+                    const int enclosure = enclosureOf(board, component);
+                    if (enclosure < 0) throw ToolError("The board has no enclosure");
+                }
+                MechPart& part = args.contains("name") ? partOf(text(args, "name")) : board.parts[static_cast<std::size_t>(enclosureOf(board, component))];
                 const Footprint& footprint = footprintOf(text(args, "reference"));
                 const double room = args.value("room", 0.3);
                 if (room < 0 || room > 20) throw ParamError("'room' must be between 0 and 20 mm");
@@ -4914,8 +4921,12 @@ struct Server::Impl {
                     throw ToolError(part.kind != MechPart::Kind::Box || part.wall <= 0 ? "'" + part.name + "' is no enclosure: it has no walls"
                                                                                         : footprint.reference + " has no 3D model, so its height is not known");
                 }
+                if (args.value("round", false)) {
+                    opening.round = true;
+                    opening.width = opening.height = std::max(opening.width, opening.height);
+                }
                 part.openings.push_back(opening);
-                return json{{"side", opening.side}, {"along", round3(toMm(opening.along))}, {"up", round3(toMm(opening.up))},
+                return json{{"enclosure", part.name}, {"round", opening.round}, {"side", opening.side}, {"along", round3(toMm(opening.along))}, {"up", round3(toMm(opening.up))},
                             {"width", round3(toMm(opening.width))}, {"height", round3(toMm(opening.height))}, {"openings", part.openings.size()}};
             }});
 

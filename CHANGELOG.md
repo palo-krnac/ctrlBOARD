@@ -18,6 +18,14 @@ vyvedenie s mikroprekovmi, cena súčiastok s množstevnými zľavami, puzdrá p
   (`via_span`).
 - Oprava: zakázaná oblasť medi na jednej vrstve hlásila aj slepý prekov, ktorý cez tú vrstvu nejde.
 
+### Okrúhle otvory v krabičke (T-05)
+
+- Otvor v stene alebo vo veku krabičky môže byť okrúhly (kruh alebo elipsa vo vnútri šírky a výšky):
+  stĺpec Kruh v okne krabičky, 3D → Okrúhly otvor v krabičke pre vybranú súčiastku, MCP `round`. Stena ho
+  drží ako tenké schodíky tesne okolo kruhu, takže ho ukáže 3D, STEP aj kontrola kolízií.
+- Otvor pre vybranú súčiastku ide do krabičky, v ktorej súčiastka je, nie vždy do prvej (MCP
+  `mech_opening_for` bez `name`).
+
 ### Posuny súčiastok v súbore pre osadzovanie (V-03)
 
 - Okno Otočenia pre osadzovanie má stĺpce Posun X a Posun Y: posun stredu súčiastky v rámci púzdra, ktorý
