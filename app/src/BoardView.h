@@ -204,6 +204,7 @@ private:
             QPolygonF outline;
             QRectF box;
             bool convex = true;
+            QPainterPath path;  // poured copper: its outlines and holes at once, drawn in place of the outline
         };
         std::map<int, std::array<std::vector<Piece>, 4>> layers;
         std::vector<ctrlboard::core::Airwire> airwires;

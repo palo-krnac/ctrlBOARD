@@ -2044,14 +2044,33 @@ const BoardView::CopperPicture& BoardView::copperPicture(const Board& board, con
     m_copperPicture.key = key;
     m_copperPicture.highlighted = m_highlightedNet;
     m_copperPicture.layers.clear();
+    // Poured copper whose outlines are known is drawn as one surface; strokes laid over each other would show.
+    const auto outlined = [&](const CopperItem& item) {
+        return item.kind == CopperItem::Kind::Zone && item.index >= 0 && item.index < static_cast<int>(board.zones.size()) &&
+               !board.zones[static_cast<std::size_t>(item.index)].filled.empty();
+    };
     for (const CopperItem& item : copper) {
-        if (item.layer < 0 || item.kind == CopperItem::Kind::Via) continue;   // through-hole copper is drawn by itself
+        if (item.layer < 0 || item.kind == CopperItem::Kind::Via || outlined(item)) continue;   // through-hole copper is drawn by itself
         const int group = (item.kind == CopperItem::Kind::Zone ? 0 : 2) + (m_highlightedNet > 0 && item.net == m_highlightedNet ? 1 : 0);
         CopperPicture::Piece piece;
         piece.outline = outlineOf(item.shape);
         piece.box = piece.outline.boundingRect();
         piece.convex = item.shape.kind != Shape::Kind::Polygon || isConvex(piece.outline);
         m_copperPicture.layers[item.layer][static_cast<std::size_t>(group)].push_back(std::move(piece));
+    }
+    for (const Zone& zone : board.zones) {
+        if (zone.filled.empty() || zone.fill.empty() || zone.layer < 0 || zone.layer >= board.copperLayers) continue;
+        CopperPicture::Piece piece;
+        piece.path.setFillRule(Qt::OddEvenFill);
+        for (const std::vector<Point>& ring : zone.filled) {
+            QPolygonF polygon;
+            for (Point p : ring) polygon << QPointF(toMm(p.x), toMm(p.y));
+            if (!polygon.isEmpty()) polygon << polygon.front();
+            piece.path.addPolygon(polygon);
+        }
+        piece.box = piece.path.boundingRect();
+        const int group = m_highlightedNet > 0 && zone.net == m_highlightedNet ? 1 : 0;
+        m_copperPicture.layers[zone.layer][static_cast<std::size_t>(group)].push_back(std::move(piece));
     }
     return m_copperPicture;
 }
@@ -2408,7 +2427,12 @@ void BoardView::paintEvent(QPaintEvent*) {
             base.setBrush(colourOf(group % 2 == 1, layer, group < 2 ? 90 : 225));
             for (const CopperPicture::Piece& piece : pieces) {
                 if (!seen.intersects(piece.box)) continue;   // outside the window
-                if (piece.convex) {
+                if (!piece.path.isEmpty()) {
+                    // One surface where strokes lay over each other: a little stronger, to look as before.
+                    base.setBrush(colourOf(group % 2 == 1, layer, 150));
+                    base.drawPath(piece.path);
+                    base.setBrush(colourOf(group % 2 == 1, layer, group < 2 ? 90 : 225));
+                } else if (piece.convex) {
                     base.drawConvexPolygon(piece.outline);
                 } else {
                     base.drawPolygon(piece.outline);

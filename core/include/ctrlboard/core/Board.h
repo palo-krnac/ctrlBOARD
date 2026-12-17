@@ -218,6 +218,9 @@ struct Zone {
     // Where it comes too close to them the rule check says so, as it would for a track.
     bool solid = false;
     std::vector<std::pair<Point, Point>> fill;  // worked out, not edited by hand
+    // Worked out with the fill: the outlines of its copper, pieces and their holes (even-odd), for drawing it
+    // as one smooth surface. Empty where the fill came from somewhere else; the strokes are what counts.
+    std::vector<std::vector<Point>> filled;
 };
 
 // An area where copper is not allowed: zone fills stay out of it, the
