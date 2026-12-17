@@ -11,6 +11,7 @@
 #include "ctrlboard/route/PairRoute.h"
 #include "ctrlboard/route/Fanout.h"
 #include "LibraryPacks.h"
+#include "Plugins.h"
 
 #include "ctrlboard/core/Arrange.h"
 #include "ctrlboard/io/Dxf.h"
@@ -1129,6 +1130,37 @@ void MainWindow::buildActions() {
     }
     m_selectTool->setChecked(true);
     bar->addSeparator();
+
+    // Plugins: programs of the user's that work on the open board over MCP. The menu lists the ones
+    // installed each time it opens.
+    tools->addSeparator();
+    QMenu* pluginMenu = tools->addMenu(tr("Plugins"));
+    pluginMenu->setObjectName(QStringLiteral("pluginMenu"));
+    const auto openPlugins = [this](const QString& id) {
+        PluginsDialog dialog(m_session, plugins::folder(), this);
+        if (!id.isEmpty()) {
+            const std::vector<plugins::Plugin> all = plugins::installed(plugins::folder());
+            for (std::size_t i = 0; i < all.size(); ++i) {
+                if (all[i].id == id) dialog.run(static_cast<int>(i));
+            }
+        }
+        dialog.exec();
+    };
+    connect(pluginMenu, &QMenu::aboutToShow, this, [this, pluginMenu, openPlugins] {
+        pluginMenu->clear();
+        QAction* manage = pluginMenu->addAction(tr("Plugin Manager..."));
+        connect(manage, &QAction::triggered, this, [openPlugins] { openPlugins({}); });
+        const std::vector<plugins::Plugin> all = plugins::installed(plugins::folder());
+        if (!all.empty()) pluginMenu->addSeparator();
+        for (const plugins::Plugin& plugin : all) {
+            QAction* run = pluginMenu->addAction(plugin.name);
+            run->setToolTip(plugin.description);
+            const QString id = plugin.id;
+            connect(run, &QAction::triggered, this, [openPlugins, id] { openPlugins(id); });
+        }
+    });
+    // A menu with nothing in it until it opens would not open on some systems.
+    pluginMenu->addAction(tr("Plugin Manager..."));
 
     QMenu* board = menuBar()->addMenu(tr("Board"));
     add(board, nullptr, "sch-to-brd", QT_TR_NOOP("Update from Schematic"), QKeySequence(Qt::Key_F8), [this] { updateBoardFromSchematic(); });

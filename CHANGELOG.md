@@ -2,6 +2,15 @@
 
 Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR znamená nové funkcie a PATCH opravy; formát súborov sa môže medzi verziami MINOR zmeniť.
 
+## Nevydané
+
+### Doplnky (O-08)
+
+- Nástroje → Doplnky: vlastné programy, ktoré pracujú s otvorenou doskou cez MCP (jedna požiadavka JSON-RPC
+  na riadok na štandardnom vstupe a výstupe). Zmeny sa hneď ukážu a dajú sa vrátiť späť.
+- Správca doplnkov: inštalácia z priečinka, spustenie, zastavenie, odstránenie, výpis doplnku; pred prvým
+  spustením verzie sa pýta. Príklad `examples/plugins/board-stamp`, popis v docs/PLUGINS.md.
+
 ## 0.2.0 – 2026-12-17
 
 Automatické ukladanie a obnova po páde, 30× rýchlejšie kreslenie veľkých dosiek, rýchlejšie knižnice, BGA

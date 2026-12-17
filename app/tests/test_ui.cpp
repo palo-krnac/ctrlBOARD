@@ -62,6 +62,7 @@
 #include "MainWindow.h"
 #include "GerberViewer.h"
 #include "LibraryPacks.h"
+#include "Plugins.h"
 #include "ctrlboard/io/Fabrication.h"
 #include "PartPreview.h"
 #include "McpHttpServer.h"
@@ -6269,6 +6270,84 @@ private slots:
         QVERIFY(window.session().board.variants.empty());
         window.session().notify();
         QCOMPARE(quick->count(), 1);
+    }
+
+    void aPluginIsInstalledAndWorksOnTheOpenBoard() {
+        QTemporaryDir home, source;
+        QVERIFY(home.isValid() && source.isValid());
+        const auto put = [](const QString& path, const QByteArray& bytes) {
+            QFile file(path);
+            QVERIFY(file.open(QIODevice::WriteOnly));
+            file.write(bytes);
+        };
+        // What a plugin.json must say.
+        QString problem;
+        QVERIFY(plugins::parseManifest("{\"id\":\"../up\",\"command\":\"x\"}", &problem).id.isEmpty());
+        QVERIFY(!problem.isEmpty());
+        QVERIFY(plugins::parseManifest("{\"id\":\"quiet\"}").id.isEmpty());
+        QVERIFY(plugins::parseManifest("not json").id.isEmpty());
+        const plugins::Plugin split = plugins::parseManifest("{\"id\":\"two\",\"command\":\"tool --fast \\\"a b\\\"\"}");
+        QCOMPARE(split.command, QStringList({"tool", "--fast", "a b"}));
+
+        // A plugin in Python that writes a text on the board.
+        QString python = QStandardPaths::findExecutable(QStringLiteral("python3"));
+        if (python.isEmpty()) python = QStandardPaths::findExecutable(QStringLiteral("python"));
+        put(source.filePath("plugin.json"),
+            QJsonDocument(QJsonObject{{"id", "writer"}, {"name", "Writer"}, {"version", "1"}, {"description", "Writes a word."},
+                                      {"command", QJsonArray{python.isEmpty() ? QStringLiteral("python3") : python, "write.py"}}})
+                .toJson());
+        put(source.filePath("write.py"),
+            "import json, sys\n"
+            "def call(i, method, params):\n"
+            "    sys.stdout.write(json.dumps({\"jsonrpc\": \"2.0\", \"id\": i, \"method\": method, \"params\": params}) + chr(10))\n"
+            "    sys.stdout.flush()\n"
+            "    return json.loads(sys.stdin.readline())\n"
+            "call(1, \"initialize\", {})\n"
+            "answer = call(2, \"tools/call\", {\"name\": \"drawing_add\", \"arguments\": {\"kind\": \"text\", \"text\": \"PLUGIN\", \"x1\": 5, \"y1\": 5}})\n"
+            "print(\"drawn\" if \"result\" in answer else answer, file=sys.stderr)\n");
+        QVERIFY(QDir().mkpath(source.filePath("data")));
+        put(source.filePath("data/note.txt"), "kept with the plugin");
+        const plugins::Plugin done = plugins::install(source.path(), home.path(), &problem);
+        QCOMPARE(done.id, QStringLiteral("writer"));
+        QVERIFY(QFile::exists(home.filePath("writer/data/note.txt")));
+        QCOMPARE(plugins::installed(home.path()).size(), std::size_t(1));
+        QCOMPARE(plugins::commandLine(done).last(), QDir::cleanPath(home.filePath("writer/write.py")));
+        // A folder that is no plugin is neither listed nor removed.
+        QVERIFY(QDir().mkpath(home.filePath("other")));
+        QVERIFY(!plugins::remove(home.path(), QStringLiteral("other")));
+        QVERIFY(QDir(home.filePath("other")).exists());
+        QCOMPARE(plugins::installed(home.path()).size(), std::size_t(1));
+        // Installed again: the new copy replaces the old one.
+        put(source.filePath("data/note.txt"), "newer");
+        QVERIFY(!plugins::install(source.path(), home.path()).id.isEmpty());
+        QFile note(home.filePath("writer/data/note.txt"));
+        QVERIFY(note.open(QIODevice::ReadOnly));
+        QCOMPARE(note.readAll(), QByteArray("newer"));
+        note.close();
+        QVERIFY(!QDir(home.filePath("writer.new")).exists());
+
+        ctrlboard::mcp::Session session;
+        session.board = sample();
+        const std::size_t before = session.board.drawings.size();
+        PluginsDialog dialog(session, home.path());
+        QCOMPARE(dialog.pluginCount(), 1);
+        if (!python.isEmpty()) {
+            dialog.run(0, true);
+            QTRY_VERIFY_WITH_TIMEOUT(!dialog.busy(), 30000);
+            QTRY_VERIFY(dialog.log().contains(QStringLiteral("exit code 0")));
+            QVERIFY(dialog.log().contains(QStringLiteral("drawn")));
+            QCOMPARE(session.board.drawings.size(), before + 1);
+            QCOMPARE(session.board.drawings.back().text, std::string("PLUGIN"));
+        }
+        // A program that is not there: the window says so.
+        put(home.filePath("writer/plugin.json"), "{\"id\":\"writer\",\"name\":\"Writer\",\"command\":[\"no-such-program-ctrlboard\"]}");
+        PluginsDialog broken(session, home.path());
+        broken.run(0, true);
+        QTRY_VERIFY_WITH_TIMEOUT(broken.log().contains(QStringLiteral("could not be started")), 10000);
+        broken.removePlugin(0);
+        QCOMPARE(broken.pluginCount(), 0);
+        QVERIFY(broken.changed());
+        QVERIFY(!QDir(home.filePath("writer")).exists());
     }
 
     void anAgentWorksOnTheOpenBoardOverHttp() {

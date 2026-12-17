@@ -120,7 +120,7 @@ Stav k 9. 12. 2026.
 | O-05 | S | Okno je preložené do slovenčiny, češtiny, nemčiny, poľštiny, španielčiny, francúzštiny, taliančiny a ukrajinčiny. Preklady okrem slovenčiny nevidel rodený hovoriaci: treba ich prejsť a opraviť odborné výrazy. Ďalšie jazyky podľa záujmu. |
 | O-06 | M | Inštalátory pre Linux (AppImage) a macOS (.dmg) vyrába CI. Chýba: podpis a notarizácia pre macOS (treba účet Apple Developer), balík .dmg pre Intel Mac (runner je arm64), balíky .deb/.rpm a Flathub. |
 | O-07 | S | Všetko z 8. 12. 2026 ručne preklikať myšou; overené je testami a snímkami okna. |
-| O-08 | S | Správca doplnkov. |
+| O-08 | M | Správca doplnkov je od 17. 12. (Nástroje → Doplnky: doplnok je priečinok s `plugin.json`, program sa s doskou rozpráva cez MCP na stdin/stdout, inštalácia z priečinka, otázka pred prvým spustením, príklad `examples/plugins/board-stamp`, docs/PLUGINS.md). Chýba: katalóg doplnkov na sieti (ako balíky knižníc) a inštalácia zo zip súboru; doplnok sa spúšťa len nad doskou, nie nad schémou zvlášť. |
 | O-09 | M | Automatické ukladanie a obnova po páde sú pre dosku so schémou; okno knižnice a rámčekov ukladá hneď, kópie nepotrebuje. Cesty s diakritikou na Windows zaisťuje manifest UTF-8 – Windows 10 staršie než 1903 ho nepoznajú (tam ostáva kódová stránka systému). Obnovu po páde preklikať na Windows (O-07). |
 
 ## Projekt ctrl32 eval

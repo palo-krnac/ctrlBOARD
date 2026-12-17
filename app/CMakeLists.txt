@@ -20,6 +20,8 @@ add_library(ctrlboard_ui STATIC
   src/BomCost.cpp
   src/LibraryPacks.h
   src/LibraryPacks.cpp
+  src/Plugins.h
+  src/Plugins.cpp
   src/FrameEditor.h
   src/FrameEditor.cpp
   src/LibraryEditor.h
