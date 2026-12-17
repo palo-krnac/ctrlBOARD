@@ -20,7 +20,8 @@ mkdir -p "$app/Contents/MacOS/fonts"
 # The icon.
 iconset=dmg-out/ctrlBOARD.iconset
 mkdir -p "$iconset"
-for size in 16 32 64 128 256 512; do
+# Only the sizes an iconset may hold: newer iconutil refuses the set when it finds any other file.
+for size in 16 32 128 256 512; do
   sips -s format png -z $size $size packaging/ctrlBOARD-1024.png --out "$iconset/icon_${size}x${size}.png" >/dev/null
   double=$((size * 2))
   sips -s format png -z $double $double packaging/ctrlBOARD-1024.png --out "$iconset/icon_${size}x${size}@2x.png" >/dev/null
