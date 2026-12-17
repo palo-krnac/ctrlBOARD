@@ -684,6 +684,21 @@ bool onOutline(const Board& board, const Box3& box) {
 
 }  // namespace
 
+// Whether a triangle of a footprint's 3D model lies in a box (on the board, the model placed as it is drawn).
+static bool modelHitsBox(const Board& board, const Footprint& footprint, const Box3& box) {
+    if (!footprint.model) return false;
+    const std::vector<float>& m = footprint.model->vertices;
+    for (std::size_t i = 0; i + 8 < m.size(); i += 9) {
+        Vec3 v[3];
+        for (int k = 0; k < 3; ++k) {
+            const Vec3 world = modelPoint(board, footprint, {m[i + 3 * k], m[i + 3 * k + 1], m[i + 3 * k + 2]});
+            v[k] = turned(sub(world, box.centre), -box.rotation);
+        }
+        if (triangleInBox(v[0], v[1], v[2], box.half)) return true;
+    }
+    return false;
+}
+
 std::vector<Collision> findCollisions(const Board& board) {
     struct Solid {
         std::string name;
@@ -691,6 +706,7 @@ std::vector<Collision> findCollisions(const Board& board) {
         const MechPart* mesh = nullptr;
         bool onBoard = false;  // the board and what is soldered to it
         Bounds3 bounds;
+        const Footprint* model = nullptr;   // a component with a 3D model: its true shape decides
     };
     std::vector<Solid> solids;
     const auto grow = [](Solid& solid) {
@@ -719,6 +735,7 @@ std::vector<Collision> findCollisions(const Board& board) {
         Box3 box;
         if (bodyBox(board, footprint, box)) {
             Solid solid{footprint.reference, {shrunk(box)}, nullptr, true, {}};
+            if (footprint.model && footprint.model->triangles() > 0) solid.model = &footprint;
             grow(solid);
             solids.push_back(solid);
         }
@@ -775,6 +792,18 @@ std::vector<Collision> findCollisions(const Board& board) {
                         }
                     }
                 }
+            }
+            // The boxes touch; a component with a model touches only where a triangle of it lies in the
+            // other's box. Of two components either way will do: one may stand inside the other, where
+            // no triangle of the outer one reaches the inner one's box.
+            if (hit && (a.model || b.model) && !a.mesh && !b.mesh && a.name != "board") {
+                const auto shapeHits = [&](const Solid& shaped, const Solid& other) {
+                    for (const Box3& box : other.boxes) {
+                        if (modelHitsBox(board, *shaped.model, box)) return true;
+                    }
+                    return false;
+                };
+                hit = (a.model && shapeHits(a, b)) || (b.model && shapeHits(b, a));
             }
             if (hit) {
                 found.push_back({a.name, b.name, at});

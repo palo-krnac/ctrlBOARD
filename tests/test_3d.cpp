@@ -295,6 +295,33 @@ TEST_CASE("Collisions are found between bodies, parts and the board", "[3d]") {
         board.footprints[0].side = Side::Back;  // on the other side there is room
         CHECK(findCollisions(board).empty());
     }
+    SECTION("a component is taken by the shape of its model, not by the box around it") {
+        // An L of two arms, 10 x 2 and 2 x 10 mm, 3 mm high; a block stands in the corner the L leaves free.
+        Mesh3 shape;
+        for (const auto& arm : {std::array<float, 4>{0, 0, 10, 2}, std::array<float, 4>{0, 0, 2, 10}}) {
+            const std::shared_ptr<const Mesh3> block = test::blockModel(arm[2], arm[3], 3);
+            for (std::size_t i = 0; i < block->vertices.size(); i += 3) {
+                shape.vertices.push_back(block->vertices[i] + arm[2] / 2);
+                shape.vertices.push_back(block->vertices[i + 1] + arm[3] / 2);
+                shape.vertices.push_back(block->vertices[i + 2]);
+            }
+            shape.colours.insert(shape.colours.end(), block->colours.begin(), block->colours.end());
+        }
+        board.footprints[1].model = finishMesh(std::move(shape));
+        board.footprints[1].position = {fromMm(20), fromMm(10)};
+        MechPart post;
+        post.name = "post";
+        post.kind = MechPart::Kind::Box;
+        post.position = {fromMm(26), fromMm(16)};   // in the free corner, inside the box around the L
+        post.z = fromMm(1.6);
+        post.sizeX = post.sizeY = fromMm(3);
+        post.sizeZ = fromMm(2);
+        board.parts.push_back(post);
+        CHECK(findCollisions(board).empty());
+        board.parts[0].position = {fromMm(26), fromMm(11)};   // on the arm along x
+        REQUIRE(findCollisions(board).size() == 1);
+        CHECK(findCollisions(board)[0].first == "U1");
+    }
     SECTION("a component too tall for the lid") {
         MechPart lid;
         lid.name = "lid";
