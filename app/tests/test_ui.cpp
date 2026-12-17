@@ -3013,6 +3013,36 @@ private slots:
             QCOMPARE(schematic.drawings[0].a, circle.a);
             QCOMPARE(schematic.drawings[0].radius, circle.radius);
         }
+        // Both together turn as one: the circle goes round with the arc, the room they take keeps its lower left
+        // corner, everything stays on the grid and four turns bring both back.
+        {
+            const std::vector<SymbolGraphic> before = schematic.drawings;
+            view.selectAll();
+            QCOMPARE(view.selected().size(), std::size_t{2});
+            const auto box = [&] {
+                std::pair<Point, Point> all = SchematicView::drawingBox(schematic.drawings[0]);
+                const auto other = SchematicView::drawingBox(schematic.drawings[1]);
+                all.first = {std::min(all.first.x, other.first.x), std::min(all.first.y, other.first.y)};
+                return all.first;
+            };
+            const Point low = box();
+            view.rotateSelected();
+            QCOMPARE(box(), low);
+            // The arc stands now, turned about the room of both: its ends are where the turn of both puts them.
+            QCOMPARE(schematic.drawings[1].a.x, schematic.drawings[1].b.x);
+            QCOMPARE(schematic.drawings[0].a.x % kSchematicGrid, Coord{0});
+            QCOMPARE(schematic.drawings[1].b.y % kSchematicGrid, Coord{0});
+            for (int i = 0; i < 3; ++i) view.rotateSelected();
+            QCOMPARE(schematic.drawings[0].a, before[0].a);
+            QCOMPARE(schematic.drawings[1].a, before[1].a);
+            QCOMPARE(schematic.drawings[1].b, before[1].b);
+            // Mirrored together: within the room of both, twice back to the start.
+            view.mirrorSelected();
+            QVERIFY(!(schematic.drawings[0].a == before[0].a));  // the circle goes over with the arc
+            view.mirrorSelected();
+            QCOMPARE(schematic.drawings[0].a, before[0].a);
+            QCOMPARE(schematic.drawings[1].radius, before[1].radius);
+        }
     }
 
     void theSchematicIsDrawnWithTheMouse() {

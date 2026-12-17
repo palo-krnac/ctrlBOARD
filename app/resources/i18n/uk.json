@@ -1462,5 +1462,6 @@
  "Run Plugin": "Запустити плагін",
  "%1 is a program that runs on this computer with your rights and can change the open board. Run it only when you know where it comes from.\n\nIt starts: %2": "%1 — це програма, яка працює на цьому комп'ютері з вашими правами й може змінювати відкриту плату. Запускайте її, лише якщо знаєте, звідки вона.\n\nЗапускає: %2",
  "Run, and Do Not Ask Again for This Version": "Запустити й більше не питати для цієї версії",
- "Running %1...": "Виконується %1..."
+ "Running %1...": "Виконується %1...",
+ "Vias and tracks are found by the name of their net, tracks also by a copper layer named in full (B.Cu) or by their width in millimetres (0.25); drawings by what they are (line, arc, circle, polygon) or by their layer (F.SilkS, Dwgs.User)": "Перехідні отвори й доріжки шукаються за назвою їхнього кола, доріжки також за повною назвою шару міді (B.Cu) або за шириною в міліметрах (0.25); рисунки за тим, чим вони є (line, arc, circle, polygon), або за шаром (F.SilkS, Dwgs.User)"
 }

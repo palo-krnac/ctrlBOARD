@@ -4873,7 +4873,7 @@ void MainWindow::findOnBoard() {
     auto* what = new QLineEdit(dialog);
     what->setObjectName(QStringLiteral("what"));
     what->setPlaceholderText(tr("Reference, value, footprint, a field such as the part number, a net or a text"));
-    what->setToolTip(tr("Vias and tracks are found by the name of their net, tracks also by a copper layer named in full (B.Cu); drawings by what they are (line, arc, circle, polygon) or by their layer (F.SilkS, Dwgs.User)"));
+    what->setToolTip(tr("Vias and tracks are found by the name of their net, tracks also by a copper layer named in full (B.Cu) or by their width in millimetres (0.25); drawings by what they are (line, arc, circle, polygon) or by their layer (F.SilkS, Dwgs.User)"));
     form->addRow(tr("Find"), what);
     // The texts drawn on the board can be given another text; what the parts say comes from the schematic.
     auto* with = new QLineEdit(dialog);

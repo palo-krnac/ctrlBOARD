@@ -656,7 +656,23 @@ void SchematicView::rotateSelected() {
         return;
     }
     m_session.checkpoint();
+    // Several drawings turn together, as one: about the room they take all together.
+    const std::vector<int> drawings = selectedDrawings();
+    if (drawings.size() > 1) {
+        const auto [low, high] = drawingsBox(drawings);
+        (void)high;
+        const auto turned = [](Point p) { return Point{-p.y, p.x}; };
+        for (int index : drawings) {
+            SymbolGraphic& drawing = schematic.drawings[static_cast<std::size_t>(index)];
+            drawing.a = turned(drawing.a);
+            if (drawing.kind != SymbolGraphic::Kind::Circle) drawing.b = turned(drawing.b);
+            for (Point& corner : drawing.points) corner = turned(corner);
+        }
+        const Point now = drawingsBox(drawings).first;
+        for (int index : drawings) moveGraphic(schematic.drawings[static_cast<std::size_t>(index)], {low.x - now.x, low.y - now.y});
+    }
     for (const Selection& item : m_selected) {
+        if (item.kind == Selection::Kind::Drawing && drawings.size() > 1) continue;
         if (item.kind == Selection::Kind::Symbol) {
             const std::vector<Point> before = pinsOf(item.index);
             SchSymbol& symbol = schematic.symbols[item.index];
@@ -701,6 +717,29 @@ std::pair<Point, Point> SchematicView::drawingBox(const SymbolGraphic& drawing) 
     return {low, high};
 }
 
+// The drawings of the sheet that are selected, each once.
+std::vector<int> SchematicView::selectedDrawings() const {
+    std::vector<int> found;
+    for (const Selection& item : m_selected) {
+        if (item.kind == Selection::Kind::Drawing && item.index >= 0 && item.index < static_cast<int>(sheet().drawings.size()) &&
+            std::find(found.begin(), found.end(), item.index) == found.end()) {
+            found.push_back(item.index);
+        }
+    }
+    return found;
+}
+
+// The room several drawings take together.
+std::pair<Point, Point> SchematicView::drawingsBox(const std::vector<int>& drawings) const {
+    std::pair<Point, Point> box = drawingBox(sheet().drawings[static_cast<std::size_t>(drawings.front())]);
+    for (int index : drawings) {
+        const auto [low, high] = drawingBox(sheet().drawings[static_cast<std::size_t>(index)]);
+        box.first = {std::min(box.first.x, low.x), std::min(box.first.y, low.y)};
+        box.second = {std::max(box.second.x, high.x), std::max(box.second.y, high.y)};
+    }
+    return box;
+}
+
 void SchematicView::mirrorSelected() {
     Schematic& schematic = sheet();
     bool any = false;
@@ -711,7 +750,21 @@ void SchematicView::mirrorSelected() {
         return;
     }
     m_session.checkpoint();
+    // Several drawings are mirrored together, within the room they take all together.
+    const std::vector<int> drawings = selectedDrawings();
+    if (drawings.size() > 1) {
+        const auto [low, high] = drawingsBox(drawings);
+        const auto flipped = [&](Point p) { return Point{low.x + high.x - p.x, p.y}; };
+        for (int index : drawings) {
+            SymbolGraphic& drawing = schematic.drawings[static_cast<std::size_t>(index)];
+            drawing.a = flipped(drawing.a);
+            if (drawing.kind != SymbolGraphic::Kind::Circle) drawing.b = flipped(drawing.b);
+            for (Point& corner : drawing.points) corner = flipped(corner);
+            if (drawing.kind == SymbolGraphic::Kind::Arc) drawing.radius = -drawing.radius;
+        }
+    }
     for (const Selection& item : m_selected) {
+        if (item.kind == Selection::Kind::Drawing && drawings.size() > 1) continue;
         if (item.kind == Selection::Kind::Label) {
             // Left and right change places; a standing name stays.
             SchLabel& label = schematic.labels[item.index];
