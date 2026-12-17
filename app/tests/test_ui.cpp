@@ -6308,6 +6308,37 @@ private slots:
         QCOMPARE(view.grab().toImage(), first);
     }
 
+    void aDraggedPartIsDrawnOverThePictureOfTheRest() {
+        ctrlboard::mcp::Session session;
+        session.board = sample();
+        BoardView view(session);
+        view.resize(900, 600);
+        view.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&view));
+        const Footprint& r1 = session.board.footprints[0];
+        const QPoint oldPad = view.toScreen(padPosition(r1, r1.pads[0])).toPoint();
+        const QImage before = view.grab().toImage();
+        // Drag R1 five millimetres to the right and three up, and look at it before letting go.
+        QTest::mousePress(&view, Qt::LeftButton, Qt::NoModifier, at(view, 8, 10));
+        QTest::mouseMove(&view, at(view, 10, 11));
+        QTest::mouseMove(&view, at(view, 13, 13));
+        const QPoint newPad = view.toScreen(padPosition(r1, r1.pads[0])).toPoint();
+        QVERIFY(newPad != oldPad);
+        const QImage during = view.grab().toImage();
+        QTest::mouseRelease(&view, Qt::LeftButton, Qt::NoModifier, at(view, 13, 13));
+        const QImage after = view.grab().toImage();
+        // The pad is where the part is now, and gone from where it was, while dragging as after.
+        QCOMPARE(during.pixel(newPad), after.pixel(newPad));
+        QVERIFY(during.pixel(newPad) != before.pixel(newPad));
+        QCOMPARE(during.pixel(oldPad), after.pixel(oldPad));
+        QVERIFY(during.pixel(oldPad) != before.pixel(oldPad));
+        // Let go, the picture is drawn of the whole board again: as it is drawn without the kept picture.
+        qputenv("CTRLBOARD_NO_PAINT_CACHE", "1");
+        const QImage fresh = view.grab().toImage();
+        qunsetenv("CTRLBOARD_NO_PAINT_CACHE");
+        QCOMPARE(after, fresh);
+    }
+
     void aPluginIsInstalledAndWorksOnTheOpenBoard() {
         QTemporaryDir home, source;
         QVERIFY(home.isValid() && source.isValid());
