@@ -4215,7 +4215,7 @@ struct Server::Impl {
 
         add("board_find", {"Find a text on the board: footprints by reference, value, footprint name or a field; nets by name and "
                            "their vias and tracks (the tracks by route: one entry for tracks laid one after another, with their "
-                           "length); tracks also by a copper layer named in full (B.Cu); texts drawn on the board; other drawings by "
+                           "length); tracks also by a copper layer named in full (B.Cu) or by their width in mm (0.25); texts drawn on the board; other drawings by "
                            "what they are (line, arc, circle, polygon) or by their layer (F.SilkS, Dwgs.User). Changes nothing; see board_replace_text.",
             {{"text", str("What to look for")},
              {"match_case", boolean("Capital and small letters are told apart. Default false.")},

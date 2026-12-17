@@ -324,6 +324,8 @@ void BoardView::wheelEvent(QWheelEvent* event) {
     const Point after = toBoard(anchor);
     m_centreX += toMm(before.x - after.x);
     m_centreY += toMm(before.y - after.y);
+    m_fast = true;  // the kept picture is stretched until the wheel rests
+    m_sharpen.start();
     update();
 }
 
@@ -1045,6 +1047,8 @@ void BoardView::mouseMoveEvent(QMouseEvent* event) {
         m_autoFit = false;
         m_centreX -= delta.x() / m_scale;
         m_centreY += delta.y() / m_scale;
+        m_fast = true;  // the kept picture is moved until the view rests
+        m_sharpen.start();
         update();
         return;
     }
@@ -1983,10 +1987,14 @@ void BoardView::routeFinish() {
 // ---- painting -----------------------------------------------------------------
 
 const BoardView::CopperPicture& BoardView::copperPicture(const std::vector<CopperItem>& copper) const {
-    const Board& board = m_session.board;
+    return copperPicture(m_session.board, copper, m_copperPicture, true);
+}
+
+const BoardView::CopperPicture& BoardView::copperPicture(const Board& board, const std::vector<CopperItem>& copper, CopperPicture& m_copperPicture,
+                                                         bool withAirwires) const {
     const std::size_t key = copperKey(copper, board.copperLayers);
     if (key == m_copperPicture.key && m_highlightedNet == m_copperPicture.highlighted) return m_copperPicture;
-    if (key != m_copperPicture.key) m_copperPicture.airwires = findAirwires(board);
+    if (key != m_copperPicture.key) m_copperPicture.airwires = withAirwires ? findAirwires(board) : std::vector<Airwire>{};
     m_copperPicture.key = key;
     m_copperPicture.highlighted = m_highlightedNet;
     m_copperPicture.layers.clear();
@@ -2002,6 +2010,223 @@ const BoardView::CopperPicture& BoardView::copperPicture(const std::vector<Coppe
     return m_copperPicture;
 }
 
+// A drawing of a footprint or of the board in its place: lines, arcs, circles and polygons; texts are drawn apart.
+void BoardView::drawPlacedGraphic(QPainter& painter, const PlacedGraphic& placed) const {
+    const FootprintGraphic& g = *placed.graphic;
+    if (g.kind == FootprintGraphic::Kind::Text) return;
+    if (!graphicVisible(placed)) return;
+    QColor colour = drawRowColour({placed.graphic->layer, placed.back, false});
+    if (placed.back) colour.setAlpha(150);
+    const QPen pen(colour, std::max(toMm(g.width), 0.05), Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin);
+    if (g.kind == FootprintGraphic::Kind::Line) {
+        painter.setPen(pen);
+        painter.drawLine(mm(placed.points[0]), mm(placed.points[1]));
+    } else if (g.kind == FootprintGraphic::Kind::Arc) {
+        QPolygonF way;
+        for (Point p : placed.points) way << mm(p);
+        painter.setPen(pen);
+        painter.setBrush(Qt::NoBrush);
+        painter.drawPolyline(way);
+    } else if (g.kind == FootprintGraphic::Kind::Circle) {
+        painter.setPen(g.filled ? Qt::NoPen : pen);
+        painter.setBrush(g.filled ? QBrush(colour) : QBrush(Qt::NoBrush));
+        painter.drawEllipse(mm(placed.points[0]), toMm(g.radius), toMm(g.radius));
+    } else {
+        QPolygonF polygon;
+        for (Point p : placed.points) polygon << mm(p);
+        painter.setPen(g.filled ? Qt::NoPen : pen);
+        painter.setBrush(g.filled ? QBrush(colour) : QBrush(Qt::NoBrush));
+        painter.drawPolygon(polygon);
+    }
+    painter.setBrush(Qt::NoBrush);
+}
+
+// The board as it is without the parts being dragged (and the tracks and vias that go with them), made once
+// when a drag begins: the picture kept under the drag is drawn from it.
+void BoardView::makeStill() {
+    const Board& board = m_session.board;
+    DragStill still;
+    still.valid = true;
+    std::vector<char> moving(board.footprints.size(), 0);
+    for (int f : m_group) {
+        if (f >= 0 && f < static_cast<int>(moving.size())) moving[static_cast<std::size_t>(f)] = 1;
+    }
+    std::set<int> tracks, vias;
+    for (const auto& [index, was] : m_groupTracks) tracks.insert(index);
+    for (const auto& [index, was] : m_groupVias) vias.insert(index);
+    // The missing connections drawn last, before the drag: those that do not touch a part being dragged stay.
+    for (const Airwire& wire : m_copperPicture.airwires) {
+        const auto stays = [&](int f) { return f < 0 || f >= static_cast<int>(moving.size()) || !moving[static_cast<std::size_t>(f)]; };
+        if (stays(wire.fromFootprint) && stays(wire.toFootprint)) still.airwires.push_back(wire);
+    }
+    std::set<int> poured;
+    for (const Zone& zone : board.zones) poured.insert(zone.net);
+    for (std::size_t f = 0; f < board.footprints.size(); ++f) {
+        if (moving[f]) continue;
+        for (const Pad& pad : board.footprints[f].pads) {
+            if (pad.net > 0 && !poured.count(pad.net)) still.padsOfNet[pad.net].push_back(padPosition(board.footprints[f], pad));
+        }
+    }
+    still.board = board;
+    Board& rest = still.board;
+    for (std::size_t f = rest.footprints.size(); f-- > 0;) {
+        if (moving[f]) rest.footprints.erase(rest.footprints.begin() + static_cast<std::ptrdiff_t>(f));
+    }
+    for (std::size_t t = rest.tracks.size(); t-- > 0;) {
+        if (tracks.count(static_cast<int>(t))) rest.tracks.erase(rest.tracks.begin() + static_cast<std::ptrdiff_t>(t));
+    }
+    for (std::size_t v = rest.vias.size(); v-- > 0;) {
+        if (vias.count(static_cast<int>(v))) rest.vias.erase(rest.vias.begin() + static_cast<std::ptrdiff_t>(v));
+    }
+    still.copper = collectCopper(rest);
+    m_still = std::move(still);
+}
+
+// The parts being dragged, with their tracks and vias, over the kept picture of the rest.
+void BoardView::drawMoving(QPainter& painter, const std::vector<CopperItem>& copper, const std::vector<PlacedGraphic>& drawings,
+                           const std::vector<int>& order) const {
+    const Board& board = m_session.board;
+    const ctrlboard::io::DrawingStyle& style = Appearance::style();
+    const QColor canvas = Appearance::colour(style.canvas);
+    std::vector<char> moving(board.footprints.size(), 0);
+    for (int f : m_group) {
+        if (f >= 0 && f < static_cast<int>(moving.size())) moving[static_cast<std::size_t>(f)] = 1;
+    }
+    std::set<int> tracks, vias;
+    for (const auto& [index, was] : m_groupTracks) tracks.insert(index);
+    for (const auto& [index, was] : m_groupVias) vias.insert(index);
+    const auto isMoving = [&](const CopperItem& item) {
+        switch (item.kind) {
+            case CopperItem::Kind::Pad: return item.index >= 0 && item.index < static_cast<int>(moving.size()) && moving[static_cast<std::size_t>(item.index)] != 0;
+            case CopperItem::Kind::Track: return tracks.count(item.index) > 0;
+            case CopperItem::Kind::Via: return vias.count(item.index) > 0;
+            default: return false;
+        }
+    };
+    const auto fade = [&](QColor colour, bool picked) {
+        if (picked) colour = colour.lighter(170);
+        else if (m_highlightedNet > 0) colour.setAlpha(colour.alpha() / 2);
+        return colour;
+    };
+    for (int layer : order) {
+        QColor colour = layerColour(layer, board.copperLayers);
+        colour.setAlpha(225);
+        for (const CopperItem& item : copper) {
+            if (item.layer != layer || !isMoving(item)) continue;
+            drawShape(painter, item.shape, fade(colour, m_highlightedNet > 0 && item.net == m_highlightedNet));
+        }
+    }
+    for (const CopperItem& item : copper) {
+        if (item.layer >= 0 || !isMoving(item)) continue;
+        const bool via = item.kind == CopperItem::Kind::Via;
+        QColor colour = Appearance::colour(via ? style.via : style.throughPad);
+        if (m_highlightedNet > 0 && item.net != m_highlightedNet) colour.setAlpha(120);
+        drawShape(painter, item.shape, colour);
+        const double drill = via ? static_cast<double>(board.vias[static_cast<std::size_t>(item.index)].drill)
+                                 : static_cast<double>(board.footprints[static_cast<std::size_t>(item.index)].pads[static_cast<std::size_t>(item.padIndex)].drill);
+        if (!via && drill > 0 && padSlot(board.footprints[static_cast<std::size_t>(item.index)].pads[static_cast<std::size_t>(item.padIndex)])) {
+            const Footprint& footprint = board.footprints[static_cast<std::size_t>(item.index)];
+            const PadHole hole = padHole(footprint, footprint.pads[static_cast<std::size_t>(item.padIndex)]);
+            drawShape(painter, Shape::capsule(toVec(hole.a), toVec(hole.b), static_cast<double>(hole.width) / 2), canvas);
+        } else if (drill > 0) {
+            const Vec2 centre = {(item.shape.min().x + item.shape.max().x) / 2, (item.shape.min().y + item.shape.max().y) / 2};
+            drawShape(painter, Shape::circle(centre, drill / 2), canvas);
+        }
+    }
+    // Holes without copper.
+    for (int f : m_group) {
+        if (f < 0 || f >= static_cast<int>(board.footprints.size())) continue;
+        const Footprint& footprint = board.footprints[static_cast<std::size_t>(f)];
+        for (const Pad& pad : footprint.pads) {
+            if (pad.type != PadType::Mechanical || pad.drill <= 0) continue;
+            drawShape(painter, Shape::circle(toVec(padPosition(footprint, pad)), static_cast<double>(pad.drill) / 2), canvas);
+        }
+    }
+    for (const PlacedGraphic& placed : drawings) {
+        if (placed.footprint >= 0 && placed.footprint < static_cast<int>(moving.size()) && moving[static_cast<std::size_t>(placed.footprint)]) {
+            drawPlacedGraphic(painter, placed);
+        }
+    }
+}
+
+// Everything the picture kept by paintEvent depends on: the copper, the rest of the board that is drawn
+// into it, what is shown and how, and the view. A change of any of it draws the picture again.
+std::size_t BoardView::baseDrawingKey(const Board& board, const std::vector<CopperItem>& copper) const {
+    std::size_t key = copperKey(copper, board.copperLayers);
+    const auto mix = [&](double value) {
+        std::int64_t bits = 0;
+        std::memcpy(&bits, &value, sizeof bits);
+        key = (key ^ static_cast<std::size_t>(bits)) * 1099511628211ull;
+    };
+    const auto point = [&](Point p) {
+        mix(static_cast<double>(p.x));
+        mix(static_cast<double>(p.y));
+    };
+    mix(width());
+    mix(height());
+    mix(devicePixelRatioF());
+    mix(m_highlightedNet);
+    mix(m_activeLayer);
+    mix(m_gridVisible ? 1 : 0);
+    mix(static_cast<double>(m_grid));
+    for (bool hidden : m_hidden) mix(hidden ? 1 : 0);
+    mix(-1);
+    for (bool hidden : m_hiddenDrawRows) mix(hidden ? 1 : 0);
+    mix(-2);
+    const ctrlboard::io::DrawingStyle& style = Appearance::style();
+    for (const std::string* colour : {&style.canvas, &style.board, &style.outline, &style.front, &style.back, &style.inner[0], &style.inner[1],
+                                      &style.inner[2], &style.inner[3], &style.via, &style.throughPad, &style.boardText, &style.silk,
+                                      &style.silkBack, &style.fab, &style.courtyard}) {
+        mix(static_cast<double>(std::hash<std::string>{}(*colour)));
+    }
+    for (Point p : board.outline) point(p);
+    mix(-3);
+    for (const std::vector<Point>& cutout : board.cutouts) {
+        for (Point p : cutout) point(p);
+        mix(-4);
+    }
+    // The drawings of the footprints and of the board, and the holes without copper.
+    for (const Footprint& footprint : board.footprints) {
+        point(footprint.position);
+        mix(footprint.rotation);
+        mix(static_cast<double>(footprint.side));
+        mix(footprint.doNotPlace ? 1 : 0);
+        for (const Pad& pad : footprint.pads) {
+            point(pad.offset);
+            mix(pad.rotation);
+            mix(static_cast<double>(pad.drillHeight));
+            mix(static_cast<double>(pad.width));
+            mix(static_cast<double>(pad.height));
+            mix(static_cast<double>(pad.drill));
+            mix(static_cast<double>(pad.type));
+        }
+        mix(-5);
+        for (const FootprintGraphic& graphic : footprint.graphics) {
+            mix(static_cast<double>(graphic.kind));
+            mix(static_cast<double>(graphic.layer));
+            mix(graphic.back ? 1 : 0);
+            point(graphic.a);
+            point(graphic.b);
+            mix(static_cast<double>(graphic.width));
+            mix(static_cast<double>(graphic.radius));
+            mix(graphic.filled ? 1 : 0);
+            for (Point p : graphic.points) point(p);
+        }
+    }
+    for (const FootprintGraphic& graphic : board.drawings) {
+        mix(static_cast<double>(graphic.kind));
+        mix(static_cast<double>(graphic.layer));
+        mix(graphic.back ? 1 : 0);
+        point(graphic.a);
+        point(graphic.b);
+        mix(static_cast<double>(graphic.width));
+        mix(static_cast<double>(graphic.radius));
+        mix(graphic.filled ? 1 : 0);
+        for (Point p : graphic.points) point(p);
+    }
+    return key == 0 ? 1 : key;
+}
+
 void BoardView::paintEvent(QPaintEvent*) {
     if (m_3d) {
         paint3d();
@@ -2010,8 +2235,44 @@ void BoardView::paintEvent(QPaintEvent*) {
     const Board& board = m_session.board;
     const ctrlboard::io::DrawingStyle& style = Appearance::style();
     const QColor canvas = Appearance::colour(style.canvas);
+    // What changes seldom - the board, the grid, the copper and the drawings of the footprints - is drawn
+    // into a picture kept while none of it changes; moving the mouse, picking and drawing a track then only
+    // draw what lies on top of it.
+    const std::vector<CopperItem> copper = collectCopper(board);
+    // While parts are dragged, the picture is of the board without them, and they are drawn over it.
+    const bool dragging = m_dragging && m_dragMoved && m_selection.kind == Selection::Kind::Footprint && !m_group.empty();
+    if (!dragging) {
+        m_still = DragStill{};
+    } else if (!m_still.valid) {
+        makeStill();
+    }
+    const Board& kept = dragging ? m_still.board : board;
+    const std::vector<CopperItem>& keptCopper = dragging ? m_still.copper : copper;
+    const qreal ratio = devicePixelRatioF();
+    const QSize pixels(qRound(width() * ratio), qRound(height() * ratio));
+    const std::size_t baseKey = baseDrawingKey(kept, keptCopper) ^ (dragging ? 0x9e3779b97f4a7c15ull : 0);
+    const bool sameView = m_baseScale == m_scale && m_baseCentreX == m_centreX && m_baseCentreY == m_centreY;
+    const bool sameContent = baseKey == m_baseKey && m_base.size() == pixels && !qEnvironmentVariableIsSet("CTRLBOARD_NO_PAINT_CACHE");
+    // While the view is panned or zoomed, the kept picture is moved and stretched with it; it is drawn anew
+    // when the view rests (m_sharpen).
+    const bool stretched = sameContent && !sameView && m_fast;
+    const bool rebuild = !sameContent || (!sameView && !stretched);
+    QPainter base;
+    if (rebuild) {
+        m_base = QImage(pixels, QImage::Format_ARGB32_Premultiplied);
+        m_base.setDevicePixelRatio(ratio);
+        m_baseKey = baseKey;
+        m_baseScale = m_scale;
+        m_baseCentreX = m_centreX;
+        m_baseCentreY = m_centreY;
+        base.begin(&m_base);
+        base.fillRect(rect(), canvas);
+        base.setRenderHint(QPainter::Antialiasing);
+        base.translate(width() / 2.0, height() / 2.0);
+        base.scale(m_scale, -m_scale);
+        base.translate(-m_centreX, -m_centreY);
+    }
     QPainter painter(this);
-    painter.fillRect(rect(), canvas);
     painter.setRenderHint(QPainter::Antialiasing);
 
     // Board coordinates: millimetres, Y up.
@@ -2020,26 +2281,26 @@ void BoardView::paintEvent(QPaintEvent*) {
     painter.scale(m_scale, -m_scale);
     painter.translate(-m_centreX, -m_centreY);
 
-    if (board.outline.size() >= 3) {
+    if (rebuild && kept.outline.size() >= 3) {
         QPolygonF outline;
-        for (Point p : board.outline) {
+        for (Point p : kept.outline) {
             outline << mm(p);
         }
-        painter.setBrush(Appearance::colour(style.board));
+        base.setBrush(Appearance::colour(style.board));
         QPen pen(Appearance::colour(style.outline), 0);
-        painter.setPen(pen);
-        painter.drawPolygon(outline);
+        base.setPen(pen);
+        base.drawPolygon(outline);
         // Where the board is cut through, the background shows.
-        painter.setBrush(Appearance::colour(style.canvas));
-        for (const std::vector<Point>& cutout : board.cutouts) {
+        base.setBrush(Appearance::colour(style.canvas));
+        for (const std::vector<Point>& cutout : kept.cutouts) {
             QPolygonF opening;
             for (Point p : cutout) opening << mm(p);
-            painter.drawPolygon(opening);
+            base.drawPolygon(opening);
         }
     }
 
     // The grid: dots, thinned out until they stand far enough apart to be of use.
-    if (m_gridVisible) {
+    if (rebuild && m_gridVisible) {
         double step = toMm(m_grid);
         for (const double factor : {2.0, 2.5, 2.0}) {
             if (step * m_scale >= 12) break;
@@ -2051,7 +2312,7 @@ void BoardView::paintEvent(QPaintEvent*) {
         QPen pen(dots, 0);
         pen.setWidthF(1.5 / m_scale);
         pen.setCapStyle(Qt::RoundCap);
-        painter.setPen(pen);
+        base.setPen(pen);
         const double left = m_centreX - width() / 2.0 / m_scale, right = m_centreX + width() / 2.0 / m_scale;
         const double low = m_centreY - height() / 2.0 / m_scale, high = m_centreY + height() / 2.0 / m_scale;
         QVector<QPointF> points;
@@ -2060,17 +2321,16 @@ void BoardView::paintEvent(QPaintEvent*) {
                 points << QPointF(x, y);
             }
         }
-        painter.drawPoints(points.constData(), static_cast<int>(points.size()));
+        base.drawPoints(points.constData(), static_cast<int>(points.size()));
     }
 
     // What the window shows, in millimetres (Y up), with a margin.
     const QRectF seen(QPointF(m_centreX - width() / 2.0 / m_scale - 1, m_centreY - height() / 2.0 / m_scale - 1),
                       QPointF(m_centreX + width() / 2.0 / m_scale + 1, m_centreY + height() / 2.0 / m_scale + 1));
-    const std::vector<CopperItem> copper = collectCopper(board);
-    const CopperPicture& picture = copperPicture(copper);
+    const CopperPicture& picture = dragging ? copperPicture(kept, keptCopper, m_still.picture, false) : copperPicture(keptCopper);
     // The net picked is lighter; with one picked, the others fade.
     const auto colourOf = [&](bool picked, int layer, int alpha) {
-        QColor colour = layerColour(layer, board.copperLayers);
+        QColor colour = layerColour(layer, kept.copperLayers);
         if (picked) {
             colour = colour.lighter(170);
         } else if (m_highlightedNet > 0) {
@@ -2082,7 +2342,7 @@ void BoardView::paintEvent(QPaintEvent*) {
 
     // Back to front, the active layer last so it lies on top.
     std::vector<int> order;
-    for (int layer = board.copperLayers - 1; layer >= 0; --layer) {
+    for (int layer = kept.copperLayers - 1; layer >= 0; --layer) {
         if (layer != m_activeLayer && layerVisible(layer)) {
             order.push_back(layer);
         }
@@ -2091,28 +2351,30 @@ void BoardView::paintEvent(QPaintEvent*) {
         order.push_back(m_activeLayer);
     }
     for (int layer : order) {
+        if (!rebuild) break;
         const auto found = picture.layers.find(layer);
         if (found == picture.layers.end()) continue;
         // Pour first, then pads and tracks; of each the other nets, then the net picked on top.
         for (int group = 0; group < 4; ++group) {
             const auto& pieces = found->second[static_cast<std::size_t>(group)];
             if (pieces.empty()) continue;
-            painter.setPen(Qt::NoPen);
-            painter.setBrush(colourOf(group % 2 == 1, layer, group < 2 ? 90 : 225));
+            base.setPen(Qt::NoPen);
+            base.setBrush(colourOf(group % 2 == 1, layer, group < 2 ? 90 : 225));
             for (const CopperPicture::Piece& piece : pieces) {
                 if (!seen.intersects(piece.box)) continue;   // outside the window
                 if (piece.convex) {
-                    painter.drawConvexPolygon(piece.outline);
+                    base.drawConvexPolygon(piece.outline);
                 } else {
-                    painter.drawPolygon(piece.outline);
+                    base.drawPolygon(piece.outline);
                 }
             }
         }
-        painter.setBrush(Qt::NoBrush);
+        base.setBrush(Qt::NoBrush);
     }
 
     // Copper on every layer: through-hole pads and vias, with their holes.
-    for (const CopperItem& item : copper) {
+    for (const CopperItem& item : keptCopper) {
+        if (!rebuild) break;
         if (item.layer >= 0) {
             continue;
         }
@@ -2123,76 +2385,75 @@ void BoardView::paintEvent(QPaintEvent*) {
         if (m_highlightedNet > 0 && item.net != m_highlightedNet) {
             colour.setAlpha(120);
         }
-        drawShape(painter, item.shape, colour);
+        drawShape(base, item.shape, colour);
         if (via && item.lastLayer >= 0) {
             // A blind or buried via shows the two layers it joins: a half in the colour of each.
             const Vec2 middle = {(item.shape.min().x + item.shape.max().x) / 2, (item.shape.min().y + item.shape.max().y) / 2};
             const double radius = (item.shape.max().x - item.shape.min().x) / 2;
             const QRectF box(mm(Vec2{middle.x - radius, middle.y + radius}), mm(Vec2{middle.x + radius, middle.y - radius}));
-            painter.setPen(Qt::NoPen);
+            base.setPen(Qt::NoPen);
             for (int half = 0; half < 2; ++half) {
-                QColor part = layerColour(half == 0 ? item.firstLayer : item.lastLayer, board.copperLayers);
+                QColor part = layerColour(half == 0 ? item.firstLayer : item.lastLayer, kept.copperLayers);
                 part.setAlpha(colour.alpha());
-                painter.setBrush(part);
-                painter.drawPie(box.normalized(), (half == 0 ? 90 : 270) * 16, 180 * 16);
+                base.setBrush(part);
+                base.drawPie(box.normalized(), (half == 0 ? 90 : 270) * 16, 180 * 16);
             }
-            painter.setBrush(Qt::NoBrush);
+            base.setBrush(Qt::NoBrush);
         }
-        const double drill = via ? static_cast<double>(board.vias[item.index].drill)
-                                 : static_cast<double>(board.footprints[item.index].pads[item.padIndex].drill);
-        if (!via && drill > 0 && padSlot(board.footprints[item.index].pads[item.padIndex])) {
-            const PadHole hole = padHole(board.footprints[item.index], board.footprints[item.index].pads[item.padIndex]);
-            drawShape(painter, Shape::capsule(toVec(hole.a), toVec(hole.b), static_cast<double>(hole.width) / 2), canvas);
+        const double drill = via ? static_cast<double>(kept.vias[item.index].drill)
+                                 : static_cast<double>(kept.footprints[item.index].pads[item.padIndex].drill);
+        if (!via && drill > 0 && padSlot(kept.footprints[item.index].pads[item.padIndex])) {
+            const PadHole hole = padHole(kept.footprints[item.index], kept.footprints[item.index].pads[item.padIndex]);
+            drawShape(base, Shape::capsule(toVec(hole.a), toVec(hole.b), static_cast<double>(hole.width) / 2), canvas);
         } else if (drill > 0) {
             const Vec2 centre = {(item.shape.min().x + item.shape.max().x) / 2, (item.shape.min().y + item.shape.max().y) / 2};
-            drawShape(painter, Shape::circle(centre, drill / 2), canvas);
+            drawShape(base, Shape::circle(centre, drill / 2), canvas);
         }
     }
-    for (const Shape& hole : mechanicalHoles(board)) {
-        drawShape(painter, hole, canvas);
+    for (const Shape& hole : rebuild ? mechanicalHoles(kept) : std::vector<Shape>{}) {
+        drawShape(base, hole, canvas);
     }
 
     // Missing connections.
     // Silkscreen, fabrication outlines and courtyards of the footprints.
     const std::vector<PlacedGraphic> drawings = placedGraphics(board);
-    {
-        const auto colourFor = [&](const PlacedGraphic& placed) {
-            QColor colour = drawRowColour({placed.graphic->layer, placed.back, false});
-            if (placed.back) colour.setAlpha(150);
-            return colour;
-        };
-        for (const PlacedGraphic& placed : drawings) {
-            const FootprintGraphic& g = *placed.graphic;
-            if (g.kind == FootprintGraphic::Kind::Text) continue;
-            if (!graphicVisible(placed)) continue;
-            const QColor colour = colourFor(placed);
-            const QPen pen(colour, std::max(toMm(g.width), 0.05), Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin);
-            if (g.kind == FootprintGraphic::Kind::Line) {
-                painter.setPen(pen);
-                painter.drawLine(mm(placed.points[0]), mm(placed.points[1]));
-            } else if (g.kind == FootprintGraphic::Kind::Arc) {
-                QPolygonF way;
-                for (Point p : placed.points) way << mm(p);
-                painter.setPen(pen);
-                painter.setBrush(Qt::NoBrush);
-                painter.drawPolyline(way);
-            } else if (g.kind == FootprintGraphic::Kind::Circle) {
-                painter.setPen(g.filled ? Qt::NoPen : pen);
-                painter.setBrush(g.filled ? QBrush(colour) : QBrush(Qt::NoBrush));
-                painter.drawEllipse(mm(placed.points[0]), toMm(g.radius), toMm(g.radius));
-            } else {
-                QPolygonF polygon;
-                for (Point p : placed.points) polygon << mm(p);
-                painter.setPen(g.filled ? Qt::NoPen : pen);
-                painter.setBrush(g.filled ? QBrush(colour) : QBrush(Qt::NoBrush));
-                painter.drawPolygon(polygon);
-            }
-        }
-        painter.setBrush(Qt::NoBrush);
+    if (rebuild) {
+        const std::vector<PlacedGraphic> keptDrawings = dragging ? placedGraphics(kept) : std::vector<PlacedGraphic>{};
+        for (const PlacedGraphic& placed : dragging ? keptDrawings : drawings) drawPlacedGraphic(base, placed);
+        base.setBrush(Qt::NoBrush);
     }
 
     // Parts that stand in each other's room: both rooms are filled, see-through, in the colour of the courtyards.
-    {
+    // While parts are dragged, over the picture: the rooms change with every step.
+    if (rebuild && !dragging) {
+        QColor fill = Appearance::colour(style.courtyard);
+        fill.setAlpha(90);
+        base.setPen(Qt::NoPen);
+        base.setBrush(fill);
+        for (const ctrlboard::drc::CourtyardClash& clash : ctrlboard::drc::courtyardClashes(kept)) {
+            QPolygonF room;
+            for (const Vec2& corner : clash.corners) room << QPointF(corner.x / 1e6, corner.y / 1e6);
+            base.drawPolygon(room);
+        }
+        base.setBrush(Qt::NoBrush);
+    }
+    if (rebuild) base.end();
+    // The picture under everything else, in pixels of the widget.
+    painter.save();
+    painter.resetTransform();
+    if (stretched) {
+        // Where the board was in the kept picture, to where it is now.
+        painter.fillRect(rect(), canvas);
+        const double k = m_scale / m_baseScale;
+        painter.translate(width() / 2.0 + (m_baseCentreX - m_centreX) * m_scale, height() / 2.0 - (m_baseCentreY - m_centreY) * m_scale);
+        painter.scale(k, k);
+        painter.translate(-width() / 2.0, -height() / 2.0);
+        painter.setRenderHint(QPainter::SmoothPixmapTransform, false);
+    }
+    painter.drawImage(QPointF(0, 0), m_base);
+    painter.restore();
+    if (dragging) {
+        drawMoving(painter, copper, drawings, order);
         QColor fill = Appearance::colour(style.courtyard);
         fill.setAlpha(90);
         painter.setPen(Qt::NoPen);
@@ -2223,8 +2484,31 @@ void BoardView::paintEvent(QPaintEvent*) {
     airwireColour.setAlpha(170);
     QPen airwire(airwireColour, 0, Qt::DashLine);
     painter.setPen(airwire);
-    for (const Airwire& wire : picture.airwires) {
+    for (const Airwire& wire : dragging ? m_still.airwires : picture.airwires) {
         painter.drawLine(mm(wire.from), mm(wire.to));
+    }
+    if (dragging) {
+        // The pads being dragged reach for the nearest pad of their net that stays; the exact missing
+        // connections are found again when the drag ends.
+        for (int f : m_group) {
+            if (f < 0 || f >= static_cast<int>(board.footprints.size())) continue;
+            const Footprint& footprint = board.footprints[static_cast<std::size_t>(f)];
+            for (const Pad& pad : footprint.pads) {
+                const auto found = m_still.padsOfNet.find(pad.net);
+                if (pad.net <= 0 || found == m_still.padsOfNet.end()) continue;
+                const Point from = padPosition(footprint, pad);
+                const Point* nearest = nullptr;
+                double best = 1e300;
+                for (const Point& other : found->second) {
+                    const double d = std::hypot(static_cast<double>(other.x - from.x), static_cast<double>(other.y - from.y));
+                    if (d < best) {
+                        best = d;
+                        nearest = &other;
+                    }
+                }
+                if (nearest) painter.drawLine(mm(from), mm(*nearest));
+            }
+        }
     }
 
     // The track being drawn.

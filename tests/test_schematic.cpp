@@ -973,6 +973,14 @@ TEST_CASE("Vias and drawings are found on the board, and its texts are given ano
     REQUIRE(core::findTracks(board, "b.cu", true).empty());
     REQUIRE(core::findTracks(board, "Cu").empty());   // a layer only named in full
     REQUIRE(core::findTracks(board, "").empty());
+    // By width, in millimetres.
+    board.tracks[2].width = fromMm(0.5);
+    REQUIRE(core::findTracks(board, "0.5") == std::vector<int>{2});
+    REQUIRE(core::findTracks(board, "0,5 mm") == std::vector<int>{2});
+    REQUIRE(core::findTracks(board, " 0.2mm ") == std::vector<int>{0, 1, 3});
+    REQUIRE(core::findTracks(board, "0.3").empty());
+    REQUIRE(core::findTracks(board, "0.5 inch").empty());
+    board.tracks[2].width = fromMm(0.2);
     REQUIRE(core::tracksByRoute(board, core::findTracks(board, "gnd")) == std::vector<std::vector<int>>{{0, 1}, {3}});
     // A layer cuts a route through a via to what lies on it.
     REQUIRE(core::tracksByRoute(board, core::findTracks(board, "F.Cu")) == std::vector<std::vector<int>>{{0}, {3}});

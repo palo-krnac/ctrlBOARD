@@ -2,6 +2,42 @@
 
 Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR znamená nové funkcie a PATCH opravy; formát súborov sa môže medzi verziami MINOR zmeniť.
 
+## Nevydané
+
+### Rohy mnohouholníka v tabuľke kresieb (K-01)
+
+- V editore knižnice sa rohy kresleného mnohouholníka puzdra aj značky píšu v tabuľke kresieb ako „x y; x y; x y“.
+
+### Rohy plôšky mnohouholník myšou (D-01)
+
+- V editore knižnice Alt+klik na stranu plôšky mnohouholník pridá roh, Alt+klik na roh ho odoberie (najmenej tri ostanú).
+
+### Kresby na liste spolu (S-07)
+
+- Viac vybraných kresieb na liste schémy sa otáča a zrkadlí spolu ako jeden celok; kruh ide s nimi.
+
+### Hľadanie spojov podľa šírky (S-12)
+
+- Hľadanie na doske (a MCP `board_find`) nájde spoje aj podľa šírky v milimetroch: „0.25“, „0,25 mm“.
+
+### Rýchlejšie kreslenie dosky (T-07)
+
+- Doska, meď, mriežka, potlač a prekryté dvory sa kreslia do obrázka, ktorý sa drží, kým sa nezmenia.
+  Pohyb myši, výber, ťahanie spoja a zvýraznenie siete sú na veľkej doske asi 6× rýchlejšie
+  (STMBL 5.0: 11 ms namiesto 73 ms na snímku); obraz je pixel po pixeli rovnaký.
+- Ťahanie súčiastky na veľkej doske je asi 7× rýchlejšie (STMBL 5.0: 27 ms namiesto 204 ms na pohyb):
+  zvyšok dosky sa nakreslí raz a ťahané súčiastky nad ním. Ich chýbajúce spoje vedú počas ťahania
+  k najbližšej plôške siete; presné sa ukážu po pustení.
+- Posun a zväčšovanie kolieskom sú plynulejšie: obrázok dosky sa posúva a naťahuje s pohľadom a ostro sa
+  nakreslí, keď sa pohľad zastaví (STMBL 5.0: posun 12 ms namiesto 74 ms, koliesko 18 ms namiesto 98 ms).
+
+### Doplnky (O-08)
+
+- Nástroje → Doplnky: vlastné programy, ktoré pracujú s otvorenou doskou cez MCP (jedna požiadavka JSON-RPC
+  na riadok na štandardnom vstupe a výstupe). Zmeny sa hneď ukážu a dajú sa vrátiť späť.
+- Správca doplnkov: inštalácia z priečinka, spustenie, zastavenie, odstránenie, výpis doplnku; pred prvým
+  spustením verzie sa pýta. Príklad `examples/plugins/board-stamp`, popis v docs/PLUGINS.md.
+
 ## 0.2.0 – 2026-12-17
 
 Automatické ukladanie a obnova po páde, 30× rýchlejšie kreslenie veľkých dosiek, rýchlejšie knižnice, BGA

@@ -62,6 +62,7 @@
 #include "MainWindow.h"
 #include "GerberViewer.h"
 #include "LibraryPacks.h"
+#include "Plugins.h"
 #include "ctrlboard/io/Fabrication.h"
 #include "PartPreview.h"
 #include "McpHttpServer.h"
@@ -926,6 +927,23 @@ private slots:
         QTest::mouseRelease(canvas, Qt::LeftButton, Qt::NoModifier, n);
         QVERIFY(editor.footprint().pads[0].offset != before.offset);
         QCOMPARE(editor.footprint().pads[0].outline, after.outline);
+        // With Alt: a click on a corner takes it away, a click on a side puts one there.
+        {
+            const ctrlboard::core::Pad pad = editor.footprint().pads[0];
+            const std::vector<Point> now = ctrlboard::core::padCorners(editor.footprint(), pad, 0);
+            QTest::mouseClick(canvas, Qt::LeftButton, Qt::AltModifier, canvas->toScreen(now[5]).toPoint());
+            QCOMPARE(editor.footprint().pads[0].outline.size(), std::size_t{7});
+            QCOMPARE(editor.footprint().pads[0].outline[5], pad.outline[6]);
+            QCOMPARE(editor.footprint().pads[0].offset, pad.offset);  // nothing moved
+            const std::vector<Point> seven = ctrlboard::core::padCorners(editor.footprint(), editor.footprint().pads[0], 0);
+            const Point half{(seven[0].x + seven[1].x) / 2, (seven[0].y + seven[1].y) / 2};
+            QTest::mouseClick(canvas, Qt::LeftButton, Qt::AltModifier, canvas->toScreen(half).toPoint());
+            QCOMPARE(editor.footprint().pads[0].outline.size(), std::size_t{8});
+            const Point added = ctrlboard::core::padCorners(editor.footprint(), editor.footprint().pads[0], 0)[1];
+            QVERIFY(std::abs(toMm(added.x) - toMm(half.x)) < 0.06);
+            QVERIFY(std::abs(toMm(added.y) - toMm(half.y)) < 0.06);
+            QCOMPARE(editor.footprint().pads[0].offset, pad.offset);
+        }
     }
 
     void aLengthFieldShowsTheChosenUnitsAndKeepsMillimetres() {
@@ -2283,6 +2301,15 @@ private slots:
                 addShape->click();
                 QCOMPARE(editor.footprint().graphics.size(), had + 3);
                 QCOMPARE(editor.footprint().graphics.back().kind, FootprintGraphic::Kind::Polygon);
+                // Its corners are written in the table, and written there they change it.
+                {
+                    auto* table = editor.graphicsTable();
+                    const int row = table->rowCount() - 1;
+                    QCOMPARE(table->item(row, 8)->text().count(QLatin1Char(';')), 2);
+                    table->item(row, 8)->setText("-1 -1; 1 -1; 1 1; -1 1");
+                    QCOMPARE(editor.footprint().graphics.back().points,
+                             (std::vector<Point>{{-fromMm(1), -fromMm(1)}, {fromMm(1), -fromMm(1)}, {fromMm(1), fromMm(1)}, {-fromMm(1), fromMm(1)}}));
+                }
                 // An arc: "+ Arc" adds half a circle for the table; with the mouse its start, its end and a point it passes.
                 {
                     auto* addArc = editor.findChild<QPushButton*>("addFootprintArc");
@@ -2442,15 +2469,23 @@ private slots:
                 QTest::mouseClick(canvas, Qt::LeftButton, Qt::AltModifier, canvas->toScreen(c0).toPoint());
                 QCOMPARE(editor.symbol().graphics.back().points.size(), std::size_t{3});  // three stay
             }
-            // Its row says what it is; marking it filled in the table leaves its corners alone.
+            // Its row writes its corners; marking it filled in the table leaves them alone.
             auto* drawings = editor.graphicsTable();
             const int row = drawings->rowCount() - 1;
-            QVERIFY(drawings->item(row, 5)->text().contains("3"));
+            QCOMPARE(drawings->item(row, 5)->text().count(QLatin1Char(';')), 2);
             drawings->item(row, 6)->setText(drawings->item(0, 6)->text() == "No" ? "Yes" : drawings->item(row, 6)->text());
             QVERIFY(editor.save());
             const SymbolGraphic& kept = session.symbols.at("MY_CHIP").graphics.back();
             QCOMPARE(kept.kind, SymbolGraphic::Kind::Polygon);
             QCOMPARE(kept.points, (std::vector<Point>{c0, c1, up}));
+            // Corners written in the table: four now; words that are no corners leave them as they were.
+            drawings->item(row, 5)->setText("0 0; 2.54 0; 2.54 2.54; 0 2.54");
+            QCOMPARE(editor.symbol().graphics.back().points,
+                     (std::vector<Point>{{0, 0}, {fromMm(2.54), 0}, {fromMm(2.54), fromMm(2.54)}, {0, fromMm(2.54)}}));
+            drawings->item(row, 5)->setText("a corner");
+            QCOMPARE(editor.symbol().graphics.back().points.size(), std::size_t{4});
+            QVERIFY(editor.save());
+            QCOMPARE(session.symbols.at("MY_CHIP").graphics.back().points.size(), std::size_t{4});
             // Without the mouse the button adds a triangle.
             addPolygon->click();
             QCOMPARE(editor.symbol().graphics.back().kind, SymbolGraphic::Kind::Polygon);
@@ -3011,6 +3046,36 @@ private slots:
             view.rotateSelected();
             QCOMPARE(schematic.drawings[0].a, circle.a);
             QCOMPARE(schematic.drawings[0].radius, circle.radius);
+        }
+        // Both together turn as one: the circle goes round with the arc, the room they take keeps its lower left
+        // corner, everything stays on the grid and four turns bring both back.
+        {
+            const std::vector<SymbolGraphic> before = schematic.drawings;
+            view.selectAll();
+            QCOMPARE(view.selected().size(), std::size_t{2});
+            const auto box = [&] {
+                std::pair<Point, Point> all = SchematicView::drawingBox(schematic.drawings[0]);
+                const auto other = SchematicView::drawingBox(schematic.drawings[1]);
+                all.first = {std::min(all.first.x, other.first.x), std::min(all.first.y, other.first.y)};
+                return all.first;
+            };
+            const Point low = box();
+            view.rotateSelected();
+            QCOMPARE(box(), low);
+            // The arc stands now, turned about the room of both: its ends are where the turn of both puts them.
+            QCOMPARE(schematic.drawings[1].a.x, schematic.drawings[1].b.x);
+            QCOMPARE(schematic.drawings[0].a.x % kSchematicGrid, Coord{0});
+            QCOMPARE(schematic.drawings[1].b.y % kSchematicGrid, Coord{0});
+            for (int i = 0; i < 3; ++i) view.rotateSelected();
+            QCOMPARE(schematic.drawings[0].a, before[0].a);
+            QCOMPARE(schematic.drawings[1].a, before[1].a);
+            QCOMPARE(schematic.drawings[1].b, before[1].b);
+            // Mirrored together: within the room of both, twice back to the start.
+            view.mirrorSelected();
+            QVERIFY(!(schematic.drawings[0].a == before[0].a));  // the circle goes over with the arc
+            view.mirrorSelected();
+            QCOMPARE(schematic.drawings[0].a, before[0].a);
+            QCOMPARE(schematic.drawings[1].radius, before[1].radius);
         }
     }
 
@@ -6269,6 +6334,183 @@ private slots:
         QVERIFY(window.session().board.variants.empty());
         window.session().notify();
         QCOMPARE(quick->count(), 1);
+    }
+
+    void theKeptPictureOfTheBoardFollowsEveryChange() {
+        ctrlboard::mcp::Session session;
+        session.board = sample();
+        BoardView view(session);
+        view.resize(900, 600);
+        view.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&view));
+        const QImage first = view.grab().toImage();
+        QCOMPARE(view.grab().toImage(), first);  // nothing changed: the kept picture, the same pixels
+        // A line on the silkscreen of the board: no copper changes, the picture does.
+        FootprintGraphic line;
+        line.kind = FootprintGraphic::Kind::Line;
+        line.layer = DrawLayer::Silkscreen;
+        line.a = {fromMm(3), fromMm(3)};
+        line.b = {fromMm(25), fromMm(17)};
+        line.width = fromMm(0.3);
+        session.board.drawings.push_back(line);
+        const QImage drawn = view.grab().toImage();
+        QVERIFY(drawn != first);
+        // The same line a little further: it is drawn where it is now.
+        session.board.drawings.back().b = {fromMm(25), fromMm(5)};
+        const QImage moved = view.grab().toImage();
+        QVERIFY(moved != drawn);
+        // The outline, the grid and a hidden copper layer each change it too.
+        session.board.outline[2].x += fromMm(2);
+        const QImage wider = view.grab().toImage();
+        QVERIFY(wider != moved);
+        view.setGridVisible(!view.gridVisible());
+        QVERIFY(view.grab().toImage() != wider);
+        // Back as it was: the very picture of the start.
+        view.setGridVisible(!view.gridVisible());
+        session.board.outline[2].x -= fromMm(2);
+        session.board.drawings.pop_back();
+        QCOMPARE(view.grab().toImage(), first);
+    }
+
+    void aDraggedPartIsDrawnOverThePictureOfTheRest() {
+        ctrlboard::mcp::Session session;
+        session.board = sample();
+        BoardView view(session);
+        view.resize(900, 600);
+        view.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&view));
+        const Footprint& r1 = session.board.footprints[0];
+        const QPoint oldPad = view.toScreen(padPosition(r1, r1.pads[0])).toPoint();
+        const QImage before = view.grab().toImage();
+        // Drag R1 five millimetres to the right and three up, and look at it before letting go.
+        QTest::mousePress(&view, Qt::LeftButton, Qt::NoModifier, at(view, 8, 10));
+        QTest::mouseMove(&view, at(view, 10, 11));
+        QTest::mouseMove(&view, at(view, 13, 13));
+        const QPoint newPad = view.toScreen(padPosition(r1, r1.pads[0])).toPoint();
+        QVERIFY(newPad != oldPad);
+        const QImage during = view.grab().toImage();
+        QTest::mouseRelease(&view, Qt::LeftButton, Qt::NoModifier, at(view, 13, 13));
+        const QImage after = view.grab().toImage();
+        // The pad is where the part is now, and gone from where it was, while dragging as after.
+        QCOMPARE(during.pixel(newPad), after.pixel(newPad));
+        QVERIFY(during.pixel(newPad) != before.pixel(newPad));
+        QCOMPARE(during.pixel(oldPad), after.pixel(oldPad));
+        QVERIFY(during.pixel(oldPad) != before.pixel(oldPad));
+        // Let go, the picture is drawn of the whole board again: as it is drawn without the kept picture.
+        qputenv("CTRLBOARD_NO_PAINT_CACHE", "1");
+        const QImage fresh = view.grab().toImage();
+        qunsetenv("CTRLBOARD_NO_PAINT_CACHE");
+        QCOMPARE(after, fresh);
+    }
+
+    void whilePannedOrZoomedTheKeptPictureMovesAndIsDrawnAnewWhenTheViewRests() {
+        ctrlboard::mcp::Session session;
+        session.board = sample();
+        BoardView view(session);
+        view.resize(900, 600);
+        view.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&view));
+        view.grab();
+        const auto fresh = [&] {
+            qputenv("CTRLBOARD_NO_PAINT_CACHE", "1");
+            const QImage image = view.grab().toImage();
+            qunsetenv("CTRLBOARD_NO_PAINT_CACHE");
+            return image;
+        };
+        // Zoomed in with the wheel: the picture follows at once, roughly, and sharp once the wheel rests.
+        const QPoint middle(450, 300);
+        QWheelEvent wheel(middle, view.mapToGlobal(middle), QPoint(), QPoint(0, 240), Qt::NoButton, Qt::NoModifier, Qt::NoScrollPhase, false);
+        QCoreApplication::sendEvent(&view, &wheel);
+        const QImage quick = view.grab().toImage();
+        const QImage sharp = fresh();
+        QCOMPARE(quick.size(), sharp.size());
+        QTest::qWait(400);
+        QCOMPARE(view.grab().toImage(), sharp);
+        // Panned with the middle button: the same.
+        QTest::mousePress(&view, Qt::MiddleButton, Qt::NoModifier, middle);
+        QTest::mouseMove(&view, middle + QPoint(40, 25));
+        QTest::mouseRelease(&view, Qt::MiddleButton, Qt::NoModifier, middle + QPoint(40, 25));
+        const QImage panned = fresh();
+        QTest::qWait(400);
+        QCOMPARE(view.grab().toImage(), panned);
+    }
+
+    void aPluginIsInstalledAndWorksOnTheOpenBoard() {
+        QTemporaryDir home, source;
+        QVERIFY(home.isValid() && source.isValid());
+        const auto put = [](const QString& path, const QByteArray& bytes) {
+            QFile file(path);
+            QVERIFY(file.open(QIODevice::WriteOnly));
+            file.write(bytes);
+        };
+        // What a plugin.json must say.
+        QString problem;
+        QVERIFY(plugins::parseManifest("{\"id\":\"../up\",\"command\":\"x\"}", &problem).id.isEmpty());
+        QVERIFY(!problem.isEmpty());
+        QVERIFY(plugins::parseManifest("{\"id\":\"quiet\"}").id.isEmpty());
+        QVERIFY(plugins::parseManifest("not json").id.isEmpty());
+        const plugins::Plugin split = plugins::parseManifest("{\"id\":\"two\",\"command\":\"tool --fast \\\"a b\\\"\"}");
+        QCOMPARE(split.command, QStringList({"tool", "--fast", "a b"}));
+
+        // A plugin in Python that writes a text on the board.
+        QString python = QStandardPaths::findExecutable(QStringLiteral("python3"));
+        if (python.isEmpty()) python = QStandardPaths::findExecutable(QStringLiteral("python"));
+        put(source.filePath("plugin.json"),
+            QJsonDocument(QJsonObject{{"id", "writer"}, {"name", "Writer"}, {"version", "1"}, {"description", "Writes a word."},
+                                      {"command", QJsonArray{python.isEmpty() ? QStringLiteral("python3") : python, "write.py"}}})
+                .toJson());
+        put(source.filePath("write.py"),
+            "import json, sys\n"
+            "def call(i, method, params):\n"
+            "    sys.stdout.write(json.dumps({\"jsonrpc\": \"2.0\", \"id\": i, \"method\": method, \"params\": params}) + chr(10))\n"
+            "    sys.stdout.flush()\n"
+            "    return json.loads(sys.stdin.readline())\n"
+            "call(1, \"initialize\", {})\n"
+            "answer = call(2, \"tools/call\", {\"name\": \"drawing_add\", \"arguments\": {\"kind\": \"text\", \"text\": \"PLUGIN\", \"x1\": 5, \"y1\": 5}})\n"
+            "print(\"drawn\" if \"result\" in answer else answer, file=sys.stderr)\n");
+        QVERIFY(QDir().mkpath(source.filePath("data")));
+        put(source.filePath("data/note.txt"), "kept with the plugin");
+        const plugins::Plugin done = plugins::install(source.path(), home.path(), &problem);
+        QCOMPARE(done.id, QStringLiteral("writer"));
+        QVERIFY(QFile::exists(home.filePath("writer/data/note.txt")));
+        QCOMPARE(plugins::installed(home.path()).size(), std::size_t(1));
+        QCOMPARE(plugins::commandLine(done).last(), QDir::cleanPath(home.filePath("writer/write.py")));
+        // A folder that is no plugin is neither listed nor removed.
+        QVERIFY(QDir().mkpath(home.filePath("other")));
+        QVERIFY(!plugins::remove(home.path(), QStringLiteral("other")));
+        QVERIFY(QDir(home.filePath("other")).exists());
+        QCOMPARE(plugins::installed(home.path()).size(), std::size_t(1));
+        // Installed again: the new copy replaces the old one.
+        put(source.filePath("data/note.txt"), "newer");
+        QVERIFY(!plugins::install(source.path(), home.path()).id.isEmpty());
+        QFile note(home.filePath("writer/data/note.txt"));
+        QVERIFY(note.open(QIODevice::ReadOnly));
+        QCOMPARE(note.readAll(), QByteArray("newer"));
+        note.close();
+        QVERIFY(!QDir(home.filePath("writer.new")).exists());
+
+        ctrlboard::mcp::Session session;
+        session.board = sample();
+        const std::size_t before = session.board.drawings.size();
+        PluginsDialog dialog(session, home.path());
+        QCOMPARE(dialog.pluginCount(), 1);
+        if (!python.isEmpty()) {
+            dialog.run(0, true);
+            QTRY_VERIFY_WITH_TIMEOUT(!dialog.busy(), 30000);
+            QTRY_VERIFY(dialog.log().contains(QStringLiteral("exit code 0")));
+            QVERIFY(dialog.log().contains(QStringLiteral("drawn")));
+            QCOMPARE(session.board.drawings.size(), before + 1);
+            QCOMPARE(session.board.drawings.back().text, std::string("PLUGIN"));
+        }
+        // A program that is not there: the window says so.
+        put(home.filePath("writer/plugin.json"), "{\"id\":\"writer\",\"name\":\"Writer\",\"command\":[\"no-such-program-ctrlboard\"]}");
+        PluginsDialog broken(session, home.path());
+        broken.run(0, true);
+        QTRY_VERIFY_WITH_TIMEOUT(broken.log().contains(QStringLiteral("could not be started")), 10000);
+        broken.removePlugin(0);
+        QCOMPARE(broken.pluginCount(), 0);
+        QVERIFY(broken.changed());
+        QVERIFY(!QDir(home.filePath("writer")).exists());
     }
 
     void anAgentWorksOnTheOpenBoardOverHttp() {

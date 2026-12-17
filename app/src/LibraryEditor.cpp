@@ -1,4 +1,6 @@
 #include "LibraryEditor.h"
+
+#include <optional>
 #include "LengthBox.h"
 #include "PartPreview.h"
 
@@ -625,15 +627,17 @@ void LibraryEditor::labelColumns() {
         m_rows->horizontalHeaderItem(10)->setToolTip(tr("This pin's number moved from where the numbers of all pins are, as x y; empty = not moved"));
         m_graphics->setHorizontalHeaderLabels({tr("Kind"), in(QStringLiteral("X1")), in(QStringLiteral("Y1")), in(QStringLiteral("X2")), in(QStringLiteral("Y2")),
                                                in(tr("Radius / Bow")), tr("Filled"), tr("Unit")});
+        m_graphics->horizontalHeaderItem(5)->setToolTip(tr("Of a polygon: its corners, as x y; x y; x y"));
     } else {
         m_rows->setHorizontalHeaderLabels({tr("Pad"), tr("Type"), tr("Shape"), in(QStringLiteral("X")), in(QStringLiteral("Y")), in(tr("Width")), in(tr("Height")),
                                            tr("Rotation"), in(tr("Drill")), tr("Corners %"), in(tr("Mask +")), in(tr("Paste -")), tr("No paste"), in(tr("Outline of a polygon"))});
         m_rows->horizontalHeaderItem(10)->setToolTip(tr("Mask opening larger than this pad by this much; empty = as the footprint or the board says"));
         m_rows->horizontalHeaderItem(11)->setToolTip(tr("Paste opening smaller than this pad by this much; empty = as the footprint or the board says"));
         m_rows->horizontalHeaderItem(12)->setToolTip(tr("Anything written here: the pad gets no opening in the paste stencil"));
-        m_rows->horizontalHeaderItem(13)->setToolTip(tr("Polygon pads: the corners around the middle of the pad, as x y; x y; x y"));
+        m_rows->horizontalHeaderItem(13)->setToolTip(tr("Polygon pads: the corners around the middle of the pad, as x y; x y; x y. In the picture a corner is dragged to move it; Alt and a click on a side adds a corner, Alt and a click on a corner takes it away"));
         m_graphics->setHorizontalHeaderLabels({tr("Layer"), tr("Kind"), in(QStringLiteral("X1")), in(QStringLiteral("Y1")), in(QStringLiteral("X2")), in(QStringLiteral("Y2")),
                                                in(tr("Radius")), in(tr("Width")), tr("Text"), in(tr("Size"))});
+        m_graphics->horizontalHeaderItem(8)->setToolTip(tr("Of a polygon: its corners, as x y; x y; x y"));
     }
 }
 
@@ -1047,18 +1051,43 @@ void LibraryEditor::fillRows() {
     m_loading = false;
 }
 
+namespace {
+
+// The corners of a polygon as the tables write them: "x y; x y; x y", in the unit shown.
+QString cornersText(const std::vector<Point>& points) {
+    QStringList corners;
+    for (Point p : points) corners << mmText(p.x) + QLatin1Char(' ') + mmText(p.y);
+    return corners.join(QStringLiteral("; "));
+}
+
+// The corners written in a cell, when they are three or more good pairs.
+std::optional<std::vector<Point>> cornersFrom(const QString& text) {
+    std::vector<Point> corners;
+    for (const QString& pair : text.split(QLatin1Char(';'), Qt::SkipEmptyParts)) {
+        const QStringList numbers = pair.simplified().split(QLatin1Char(' '), Qt::SkipEmptyParts);
+        bool xFine = false, yFine = false;
+        const double x = LengthBox::tableValue(numbers.value(0), &xFine), y = LengthBox::tableValue(numbers.value(1), &yFine);
+        if (numbers.size() != 2 || !xFine || !yFine) return std::nullopt;
+        corners.push_back({fromMm(x), fromMm(y)});
+    }
+    if (corners.size() < 3) return std::nullopt;
+    return corners;
+}
+
+}  // namespace
+
 void LibraryEditor::fillGraphics() {
     m_loading = true;
     if (m_kind == Kind::Symbol) {
         m_graphics->setRowCount(static_cast<int>(m_symbol.graphics.size()));
         for (int row = 0; row < m_graphics->rowCount(); ++row) {
             const SymbolGraphic& graphic = m_symbol.graphics[row];
-            // A polygon has its corners, not two ends: the table tells how many; they are moved in the picture.
+            // A polygon has its corners, not two ends: they are written where a circle has its radius, as x y; x y; x y.
             const bool polygon = graphic.kind == SymbolGraphic::Kind::Polygon;
             const QString values[7] = {graphicKinds()[static_cast<int>(graphic.kind)],
                                        polygon ? QString() : mmText(graphic.a.x), polygon ? QString() : mmText(graphic.a.y),
                                        polygon ? QString() : mmText(graphic.b.x), polygon ? QString() : mmText(graphic.b.y),
-                                       polygon ? tr("%1 corners").arg(graphic.points.size()) : mmText(graphic.radius), yesNo()[graphic.filled ? 1 : 0]};
+                                       polygon ? cornersText(graphic.points) : mmText(graphic.radius), yesNo()[graphic.filled ? 1 : 0]};
             for (int column = 0; column < 7; ++column) {
                 m_graphics->setItem(row, column, new QTableWidgetItem(values[column]));
             }
@@ -1081,7 +1110,7 @@ void LibraryEditor::fillGraphics() {
                                         line ? mmText(graphic.b.y) : QString(),
                                         graphic.kind == FootprintGraphic::Kind::Circle || arc ? mmText(graphic.radius) : QString(),  // of an arc: its bow
                                         mmText(graphic.width),
-                                        text ? QString::fromStdString(graphic.text) : polygon ? tr("%1 corners").arg(graphic.points.size()) : QString(),
+                                        text ? QString::fromStdString(graphic.text) : polygon ? cornersText(graphic.points) : QString(),
                                         text ? mmText(graphic.size) : QString()};
             for (int column = 0; column < 10; ++column) {
                 m_graphics->setItem(row, column, new QTableWidgetItem(values[column]));
@@ -1203,6 +1232,9 @@ void LibraryEditor::readTables() {
             } else if (kind == FootprintGraphic::Kind::Text) {
                 graphic.text = cell(m_graphics, row, 8).toStdString();
                 graphic.size = std::max<Coord>(fromMm(0.3), mmValue(m_graphics, row, 9));
+            } else if (kind == FootprintGraphic::Kind::Polygon) {
+                // The corners as written; when they are not three good pairs, they stay as they were.
+                if (const std::optional<std::vector<Point>> corners = cornersFrom(cell(m_graphics, row, 8))) graphic.points = *corners;
             }
         }
     } else {
@@ -1236,7 +1268,7 @@ void LibraryEditor::readTables() {
         m_symbol.graphics.resize(static_cast<std::size_t>(m_graphics->rowCount()));
         for (int row = 0; row < m_graphics->rowCount(); ++row) {
             SymbolGraphic& graphic = m_symbol.graphics[row];
-            // A polygon stays a polygon and keeps its corners: the table has no cells for them. Nothing else
+            // A polygon stays a polygon; its corners are written where the radius of others is. Nothing else
             // becomes a polygon by its name alone either.
             const bool polygon = graphic.kind == SymbolGraphic::Kind::Polygon && graphic.points.size() >= 3;
             const auto chosen = static_cast<SymbolGraphic::Kind>(choice(m_graphics, row, 0, graphicKinds()));
@@ -1246,6 +1278,10 @@ void LibraryEditor::readTables() {
                 graphic.a = {mmValue(m_graphics, row, 1), mmValue(m_graphics, row, 2)};
                 graphic.b = {mmValue(m_graphics, row, 3), mmValue(m_graphics, row, 4)};
                 graphic.radius = std::max<Coord>(0, mmValue(m_graphics, row, 5));
+            } else if (const std::optional<std::vector<Point>> corners = cornersFrom(cell(m_graphics, row, 5))) {
+                // The corners as written; when they are not three good pairs, they stay as they were.
+                graphic.points = *corners;
+                graphic.a = graphic.points.front();
             }
             graphic.filled = choice(m_graphics, row, 6, yesNo()) == 1;
             graphic.unit = std::max(0, cell(m_graphics, row, 7).trimmed().toInt());
@@ -2468,6 +2504,63 @@ void PartCanvas::mousePressEvent(QMouseEvent* event) {
     m_origin = m_symbolMode ? m_symbol.pins[found].at : m_footprint.pads[found].offset;
     // Taken by a corner, a polygon pad has that corner pulled; taken anywhere else, it is moved.
     m_dragCorner = -1;
+    // With Alt on a polygon pad, as on a drawn polygon: a click on a corner takes it away (three stay at least),
+    // a click near a side puts a new corner there.
+    if (!m_symbolMode && (event->modifiers() & Qt::AltModifier) && m_footprint.pads[found].shape == PadShape::Polygon &&
+        m_footprint.pads[found].outline.size() >= 3) {
+        m_dragging = false;
+        Pad& pad = m_footprint.pads[found];
+        const std::vector<Point> corners = ctrlboard::core::padCorners(m_footprint, pad, 0);
+        bool changed = false;
+        std::size_t onCorner = corners.size();
+        for (std::size_t i = 0; i < corners.size(); ++i) {
+            if (QLineF(toScreen(corners[i]), event->position()).length() <= 7) onCorner = i;
+        }
+        if (onCorner < corners.size() && corners.size() == pad.outline.size()) {
+            if (pad.outline.size() > 3) {
+                pad.outline.erase(pad.outline.begin() + static_cast<std::ptrdiff_t>(onCorner));
+                changed = true;
+            }
+        } else if (corners.size() == pad.outline.size()) {
+            const QPointF at = event->position();
+            std::size_t side = 0;
+            double nearest = 1e300;
+            for (std::size_t i = 0; i < corners.size(); ++i) {
+                const QPointF a = toScreen(corners[i]), b = toScreen(corners[(i + 1) % corners.size()]);
+                const QPointF ab = b - a;
+                const double length2 = ab.x() * ab.x() + ab.y() * ab.y();
+                const double t = length2 > 0 ? std::clamp(((at.x() - a.x()) * ab.x() + (at.y() - a.y()) * ab.y()) / length2, 0.0, 1.0) : 0.0;
+                const double away = QLineF(at, a + t * ab).length();
+                if (away < nearest) {
+                    nearest = away;
+                    side = i;
+                }
+            }
+            // The new corner on the grid, kept around the middle of the pad and unturned, as the outline is.
+            const Point to = snappedPoint(event->position());
+            const Point centre = ctrlboard::core::padPosition(m_footprint, pad);
+            const double angle = -ctrlboard::core::padRotation(m_footprint, pad) * 3.14159265358979323846 / 180.0;
+            const double x = static_cast<double>(to.x - centre.x), y = static_cast<double>(to.y - centre.y);
+            const Point fresh{static_cast<Coord>(std::llround(x * std::cos(angle) - y * std::sin(angle))),
+                              static_cast<Coord>(std::llround(x * std::sin(angle) + y * std::cos(angle)))};
+            if (!(fresh == pad.outline[side]) && !(fresh == pad.outline[(side + 1) % pad.outline.size()])) {
+                pad.outline.insert(pad.outline.begin() + static_cast<std::ptrdiff_t>(side + 1), fresh);
+                changed = true;
+            }
+        }
+        if (changed) {
+            Coord left = pad.outline[0].x, right = left, bottom = pad.outline[0].y, top = bottom;
+            for (Point p : pad.outline) {
+                left = std::min(left, p.x), right = std::max(right, p.x);
+                bottom = std::min(bottom, p.y), top = std::max(top, p.y);
+            }
+            pad.width = 2 * std::max(std::abs(left), std::abs(right));
+            pad.height = 2 * std::max(std::abs(bottom), std::abs(top));
+            emit moved();
+        }
+        update();
+        return;
+    }
     if (!m_symbolMode && m_footprint.pads[found].shape == PadShape::Polygon && m_footprint.pads[found].outline.size() >= 3) {
         const std::vector<Point> corners = ctrlboard::core::padCorners(m_footprint, m_footprint.pads[found], 0);
         for (std::size_t i = 0; i < corners.size(); ++i) {
