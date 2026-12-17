@@ -1428,5 +1428,7 @@
  "The pair is %1 mm long now, with %2 bumps.": "El par mide ahora %1 mm, con %2 ondas.",
  "No copper: poured copper stays out": "Sin cobre: el cobre vertido queda fuera",
  "and no tracks": "y sin pistas",
- "and no vias": "y sin vías"
+ "and no vias": "y sin vías",
+ "Move X (mm)": "Desplazamiento X (mm)",
+ "Move Y (mm)": "Desplazamiento Y (mm)"
 }

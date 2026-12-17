@@ -1577,17 +1577,31 @@ void MainWindow::buildActions() {
                                    "in the placement files; a name may end with * for all footprints that start so (SOT-23*)."), &dialog);
         note->setWordWrap(true);
         outer->addWidget(note);
-        auto* table = new QTableWidget(0, 2, &dialog);
+        // Footprint, degrees, and the move of the part in the frame of the footprint (x right, y up as drawn).
+        auto* table = new QTableWidget(0, 4, &dialog);
         table->setObjectName(QStringLiteral("rotations"));
-        table->setHorizontalHeaderLabels({tr("Footprint"), tr("Degrees")});
+        table->setHorizontalHeaderLabels({tr("Footprint"), tr("Degrees"), tr("Move X (mm)"), tr("Move Y (mm)")});
         table->horizontalHeader()->setSectionResizeMode(0, QHeaderView::Stretch);
-        const auto addRow = [table](const QString& name, double degrees) {
+        const auto addRow = [table](const QString& name, double degrees, double moveX = 0, double moveY = 0) {
             const int row = table->rowCount();
             table->insertRow(row);
             table->setItem(row, 0, new QTableWidgetItem(name));
             table->setItem(row, 1, new QTableWidgetItem(QString::number(degrees)));
+            table->setItem(row, 2, new QTableWidgetItem(QString::number(moveX)));
+            table->setItem(row, 3, new QTableWidgetItem(QString::number(moveY)));
         };
-        for (const auto& [name, degrees] : m_session.board.placementRotations) addRow(QString::fromStdString(name), degrees);
+        {
+            std::set<std::string> names;
+            for (const auto& [name, degrees] : m_session.board.placementRotations) names.insert(name);
+            for (const auto& [name, offset] : m_session.board.placementOffsets) names.insert(name);
+            for (const std::string& name : names) {
+                const auto turn = m_session.board.placementRotations.find(name);
+                const auto move = m_session.board.placementOffsets.find(name);
+                addRow(QString::fromStdString(name), turn != m_session.board.placementRotations.end() ? turn->second : 0,
+                       move != m_session.board.placementOffsets.end() ? core::toMm(move->second.x) : 0,
+                       move != m_session.board.placementOffsets.end() ? core::toMm(move->second.y) : 0);
+            }
+        }
         outer->addWidget(table, 1);
         auto* row = new QHBoxLayout;
         auto* more = new QPushButton(tr("Add a Row"), &dialog);
@@ -1606,8 +1620,11 @@ void MainWindow::buildActions() {
             for (int r = 0; r < table->rowCount(); ++r) {
                 if (table->item(r, 0)) there.insert(table->item(r, 0)->text().trimmed());
             }
+            const std::map<std::string, core::Point> moves = io::jlcpcbPlacementOffsets();
             for (const auto& [name, degrees] : io::jlcpcbPlacementRotations()) {
-                if (!there.count(QString::fromStdString(name))) addRow(QString::fromStdString(name), degrees);
+                if (there.count(QString::fromStdString(name))) continue;
+                const auto move = moves.find(name);
+                addRow(QString::fromStdString(name), degrees, move != moves.end() ? core::toMm(move->second.x) : 0, move != moves.end() ? core::toMm(move->second.y) : 0);
             }
         });
         connect(more, &QPushButton::clicked, &dialog, [this, addRow] {
@@ -1625,15 +1642,27 @@ void MainWindow::buildActions() {
         connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
         if (dialog.exec() != QDialog::Accepted) return;
         std::map<std::string, double> rotations;
+        std::map<std::string, core::Point> offsets;
+        const auto valueAt = [table](int r, int column, bool& fine) {
+            fine = table->item(r, column) != nullptr;
+            if (!fine) return 0.0;
+            const QString text = QString(table->item(r, column)->text()).trimmed().replace(QLatin1Char(','), QLatin1Char('.'));
+            if (text.isEmpty()) return 0.0;
+            return text.toDouble(&fine);
+        };
         for (int r = 0; r < table->rowCount(); ++r) {
             const QString name = table->item(r, 0) ? table->item(r, 0)->text().trimmed() : QString();
-            bool fine = false;
-            const double degrees = table->item(r, 1) ? QString(table->item(r, 1)->text()).replace(QLatin1Char(','), QLatin1Char('.')).toDouble(&fine) : 0;
-            if (!name.isEmpty() && fine) rotations[name.toStdString()] = degrees;
+            bool fine = false, fineX = false, fineY = false;
+            const double degrees = valueAt(r, 1, fine);
+            const double moveX = valueAt(r, 2, fineX), moveY = valueAt(r, 3, fineY);
+            if (name.isEmpty() || !fine) continue;
+            rotations[name.toStdString()] = degrees;
+            if (fineX && fineY && (moveX != 0 || moveY != 0)) offsets[name.toStdString()] = {fromMm(moveX), fromMm(moveY)};
         }
-        if (rotations != m_session.board.placementRotations) {
+        if (rotations != m_session.board.placementRotations || offsets != m_session.board.placementOffsets) {
             m_session.checkpoint();
             m_session.board.placementRotations = rotations;
+            m_session.board.placementOffsets = offsets;
             m_session.notify();
         }
     });

@@ -18,6 +18,13 @@ vyvedenie s mikroprekovmi, cena súčiastok s množstevnými zľavami, puzdrá p
   (`via_span`).
 - Oprava: zakázaná oblasť medi na jednej vrstve hlásila aj slepý prekov, ktorý cez tú vrstvu nejde.
 
+### Posuny súčiastok v súbore pre osadzovanie (V-03)
+
+- Okno Otočenia pre osadzovanie má stĺpce Posun X a Posun Y: posun stredu súčiastky v rámci púzdra, ktorý
+  sa otáča a zrkadlí so súčiastkou; platí pre všetky súbory pre osadzovanie okrem PCBWay (tam ide poloha
+  bez opráv). Tlačidlo Opravy pre JLCPCB pridá aj dva riadky JLCKicadTools s posunom. MCP
+  `placement_rotation` s `offset_x`, `offset_y`.
+
 ### Zakázané oblasti len pre prekovy alebo len pre rozliatu meď
 
 - Zakázaná oblasť môže púšťať spoje alebo prekovy (okno oblasti: „a bez spojov“, „a bez prekovov“,

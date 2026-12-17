@@ -1050,6 +1050,11 @@ std::string writeBoard(const Board& board) {
     if (!board.variants.empty()) {
         j["variants"] = json::array();
     }
+    if (!board.placementOffsets.empty()) {
+        json offsets = json::object();
+        for (const auto& [key, offset] : board.placementOffsets) offsets[key] = json::array({offset.x, offset.y});
+        j["placement_offsets"] = offsets;
+    }
     if (!board.placementRotations.empty()) {
         j["placement_rotations"] = board.placementRotations;
     }
@@ -1342,6 +1347,13 @@ Board readBoard(const std::string& text) {
         board.teardrops = j.value("teardrops", false);
         board.shownVariant = j.value("shown_variant", std::string());
         if (j.contains("placement_rotations")) board.placementRotations = j["placement_rotations"].get<std::map<std::string, double>>();
+        if (j.contains("placement_offsets") && j["placement_offsets"].is_object()) {
+            for (const auto& [key, offset] : j["placement_offsets"].items()) {
+                if (offset.is_array() && offset.size() == 2 && offset[0].is_number_integer() && offset[1].is_number_integer()) {
+                    board.placementOffsets[key] = {offset[0].get<Coord>(), offset[1].get<Coord>()};
+                }
+            }
+        }
         for (const json& entry : j.value("offers", json::array())) {
             Offer offer;
             offer.mpn = entry.value("mpn", "");

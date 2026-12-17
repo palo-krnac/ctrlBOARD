@@ -3158,24 +3158,32 @@ struct Server::Impl {
             {{"footprint", str("Name of the footprint, or its beginning followed by a star, for example SOT-23*")},
              {"degrees", num("Degrees added to the rotation of every such part, counter-clockwise")},
              {"remove", boolean("Remove the row of this footprint")},
-             {"preset", {{"type", "string"}, {"enum", {"jlcpcb"}}, {"description", "Add the rows an assembler needs for KiCad's footprints: jlcpcb (SOT-23, SOIC, QFN ...). Rows already in the table stay as they are."}}}},
+             {"offset_x", num("Move of every such part in mm, in the frame of the footprint (x right as drawn); turns and flips with the part. Default 0.")},
+             {"offset_y", num("Move in mm along y of the footprint (up as drawn). Default 0.")},
+             {"preset", {{"type", "string"}, {"enum", {"jlcpcb"}}, {"description", "Add the rows an assembler needs for KiCad's footprints: jlcpcb (SOT-23, SOIC, QFN ..., and the two that also move the part). Rows already in the table stay as they are."}}}},
             {}, true, [this](const json& args) {
                 if (args.contains("preset")) {
                     if (text(args, "preset") != "jlcpcb") throw ParamError("'preset' must be jlcpcb");
                     for (const auto& [key, degrees] : io::jlcpcbPlacementRotations()) board.placementRotations.try_emplace(key, degrees);
+                    for (const auto& [key, offset] : io::jlcpcbPlacementOffsets()) board.placementOffsets.try_emplace(key, offset);
                 }
                 if (args.contains("footprint")) {
                     const std::string key = text(args, "footprint");
                     if (key.empty()) throw ToolError("The name of the footprint must not be empty");
                     if (args.value("remove", false)) {
-                        if (!board.placementRotations.count(key)) throw ToolError("The table has no row for " + key);
+                        if (!board.placementRotations.count(key) && !board.placementOffsets.count(key)) throw ToolError("The table has no row for " + key);
                         board.placementRotations.erase(key);
+                        board.placementOffsets.erase(key);
                     } else {
-                        const double degrees = number(args, "degrees");
-                        board.placementRotations[key] = degrees;
+                        board.placementRotations[key] = number(args, "degrees", 0);
+                        const Point offset{fromMm(number(args, "offset_x", 0)), fromMm(number(args, "offset_y", 0))};
+                        if (offset.x != 0 || offset.y != 0) board.placementOffsets[key] = offset;
+                        else board.placementOffsets.erase(key);
                     }
                 }
-                return json{{"rotations", board.placementRotations}};
+                json offsets = json::object();
+                for (const auto& [key, offset] : board.placementOffsets) offsets[key] = {toMm(offset.x), toMm(offset.y)};
+                return json{{"rotations", board.placementRotations}, {"offsets", offsets}};
             }});
 
         add("variant_set", {"Make or change an assembly variant: the same board built with other parts. A variant names the "

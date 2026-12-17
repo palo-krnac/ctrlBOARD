@@ -1428,5 +1428,7 @@
  "The pair is %1 mm long now, with %2 bumps.": "Pár má teď %1 mm, s %2 vlnami.",
  "No copper: poured copper stays out": "Bez mědi: rozlitá měď zůstane venku",
  "and no tracks": "a bez spojů",
- "and no vias": "a bez prokovů"
+ "and no vias": "a bez prokovů",
+ "Move X (mm)": "Posun X (mm)",
+ "Move Y (mm)": "Posun Y (mm)"
 }
