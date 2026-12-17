@@ -10,6 +10,8 @@
 #include "ctrlboard/drc/Drc.h"
 #include "ctrlboard/io/BoardFile.h"
 #include "ctrlboard/io/Fabrication.h"
+#include "ctrlboard/io/Ipc2581.h"
+#include "ctrlboard/io/Odb.h"
 #include "ctrlboard/route/Router.h"
 #include "helpers.h"
 
@@ -301,10 +303,10 @@ TEST_CASE("Zones are saved with the board and poured again when it is read") {
     REQUIRE(loaded.zones[0].outline.size() == 3);
     REQUIRE(loaded.zones[0].fill.size() == strokes);
 
-    // The pour is in the Gerber file of its layer and not in the other.
+    // The pour is in the Gerber file of its layer, as filled regions, and not in the other.
     const auto files = io::fabricationFiles(loaded, "z");
-    REQUIRE(files.at("z-F_Cu.gbr").find("C,0.300000*%") != std::string::npos);
-    REQUIRE(files.at("z-B_Cu.gbr").find("C,0.300000*%") == std::string::npos);
+    REQUIRE(files.at("z-F_Cu.gbr").find("G36*") != std::string::npos);
+    REQUIRE(files.at("z-B_Cu.gbr").find("G36*") == std::string::npos);
 }
 
 TEST_CASE("Routing a finished board once more makes it shorter, never worse") {
@@ -433,4 +435,63 @@ TEST_CASE("Teardrops widen a track where it ends in a via and come out again") {
     REQUIRE(removeTeardrops(board) == 0);
     REQUIRE(board.tracks.size() == 1);
     REQUIRE_FALSE(io::readBoard(io::writeBoard(board)).tracks[0].teardrop);
+}
+
+namespace {
+double areaOf(const std::vector<Point>& ring) {
+    double sum = 0;
+    for (std::size_t i = 0; i < ring.size(); ++i) {
+        const Point a = ring[i], b = ring[(i + 1) % ring.size()];
+        sum += static_cast<double>(a.x) * static_cast<double>(b.y) - static_cast<double>(b.x) * static_cast<double>(a.y);
+    }
+    return std::abs(sum) / 2;
+}
+}  // namespace
+
+TEST_CASE("Poured copper goes to the factory as filled areas with holes, or as pieces without holes for Gerber") {
+    Board board = poured();
+    for (int i = 0; i < 4; ++i) {
+        board.footprints.push_back(test::testPoint("S" + std::to_string(i + 1), 4 + 4 * i, 14 + 0.3 * i));
+        test::connect(board, "SIG" + std::to_string(i), "S" + std::to_string(i + 1), "1");
+    }
+    fillZones(board);
+    const std::vector<ZoneArea> areas = zoneAreas(board.zones[0]);
+    REQUIRE(areas.size() == 1);
+    REQUIRE(areas[0].holes.size() == 4);  // a hole around every pad of another net
+    double copper = areaOf(areas[0].outline);
+    for (const auto& hole : areas[0].holes) copper -= areaOf(hole);
+
+    // Without holes the pieces cover the same copper, no more and no less.
+    const std::vector<std::vector<Point>> surfaces = zoneSurfaces(board.zones[0]);
+    REQUIRE(surfaces.size() > 1);
+    double pieces = 0;
+    for (const auto& surface : surfaces) pieces += areaOf(surface);
+    REQUIRE(std::abs(pieces - copper) < copper * 1e-9);
+
+    // Gerber: regions, not thousands of strokes.
+    const auto files = io::fabricationFiles(board, "t");
+    const std::string& front = files.at("t-F_Cu.gbr");
+    std::size_t regions = 0;
+    for (std::size_t at = front.find("G36*"); at != std::string::npos; at = front.find("G36*", at + 1)) ++regions;
+    REQUIRE(regions == surfaces.size());
+    REQUIRE(front.size() < 60'000);
+
+    // ODB++: one surface, its holes in it; IPC-2581: one contour with four cutouts.
+    std::string odb;
+    for (const auto& [path, text] : io::odbFiles(board, "t")) {
+        if (path.find("/layers/top/features") != std::string::npos || path.find("layers/l1") != std::string::npos) odb += text;
+    }
+    std::size_t holes = 0;
+    for (std::size_t at = odb.find(" H\n"); at != std::string::npos; at = odb.find(" H\n", at + 1)) ++holes;
+    REQUIRE(holes == 4);
+    const std::string xml = io::ipc2581(board, "t");
+    std::size_t cutouts = 0;
+    for (std::size_t at = xml.find("<Cutout>"); at != std::string::npos; at = xml.find("<Cutout>", at + 1)) ++cutouts;
+    REQUIRE(cutouts == 4);
+
+    // A zone whose outlines are not known (copper read from another program) still goes out as its strokes.
+    board.zones[0].filled.clear();
+    REQUIRE(zoneSurfaces(board.zones[0]).empty());
+    const std::string strokes = io::fabricationFiles(board, "t").at("t-F_Cu.gbr");
+    REQUIRE(strokes.find("G36*") == std::string::npos);
 }

@@ -4,6 +4,14 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ## Nevydané
 
+### Rozliata meď v súboroch pre výrobu ako plochy (D-17)
+
+- Gerber: rozliata meď je zapísaná ako vyplnené oblasti G36/G37, nie tisíce ťahov – plochy s dierami sa rozrežú cez
+  diery na časti bez dier, ktoré sa presne dotýkajú; súbor je menší a výrobca vidí hladký okraj.
+- ODB++: plocha s dierami (S … OB I / OB H), IPC-2581: obrys s výrezmi (Contour / Cutout).
+- Meď prevzatá z iného programu (bez vypočítaných obrysov) ide naďalej ako ťahy.
+- Testy MCP majú každý svoj dočasný priečinok: pri behu vedľa seba sa už nebijú (test kusovníka občas zlyhal).
+
 ### Knižnica NXP MCX z katalógových listov (K-09)
 
 - `fab_NXP_MCX` má 78 značiek (predtým 20): pribudli MCX N537, N536, N527, N526, N247, typy T (N947T … N247T, N557T, N556T),
