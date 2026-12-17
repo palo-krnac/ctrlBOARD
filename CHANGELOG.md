@@ -4,6 +4,14 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ## Nevydané
 
+### Rohy mnohouholníka v tabuľke kresieb (K-01)
+
+- V editore knižnice sa rohy kresleného mnohouholníka puzdra aj značky píšu v tabuľke kresieb ako „x y; x y; x y“.
+
+### Rohy plôšky mnohouholník myšou (D-01)
+
+- V editore knižnice Alt+klik na stranu plôšky mnohouholník pridá roh, Alt+klik na roh ho odoberie (najmenej tri ostanú).
+
 ### Kresby na liste spolu (S-07)
 
 - Viac vybraných kresieb na liste schémy sa otáča a zrkadlí spolu ako jeden celok; kruh ide s nimi.
