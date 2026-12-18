@@ -22,6 +22,73 @@ struct Face {
     double pen = 0;
 };
 
+// A pen outline thinned to its middle line grows a short spur out of every sharp corner (the two
+// points at the top of M, the tip of A and V, the bottoms of W): the middle lines of the two strokes
+// meet a little inside the corner, and the rest of the corner becomes a stroke of its own. Where a
+// short stroke leaves a point where two others meet at a sharp angle, pointing straight out of that
+// angle, and ends free, the two strokes are drawn on to its end instead and the spur goes.
+void sharpenCorners(Glyph& glyph) {
+    using P = std::pair<int, int>;
+    const auto dist = [](P a, P b) { return std::hypot(a.first - b.first, a.second - b.second); };
+    const auto length = [&](const std::vector<P>& run) {
+        double sum = 0;
+        for (std::size_t i = 1; i < run.size(); ++i) sum += dist(run[i - 1], run[i]);
+        return sum;
+    };
+    const auto unit = [](double x, double y) {
+        const double l = std::hypot(x, y);
+        return l > 0 ? std::pair<double, double>{x / l, y / l} : std::pair<double, double>{0, 0};
+    };
+    auto& runs = glyph.runs;
+    for (bool changed = true; changed;) {
+        changed = false;
+        for (std::size_t i = 0; i < runs.size() && !changed; ++i) {
+            const auto& spur = runs[i];
+            if (spur.size() < 2 || length(spur) >= 110) continue;
+            for (int end = 0; end < 2 && !changed; ++end) {
+                const P joint = end == 0 ? spur.front() : spur.back();
+                const P tip = end == 0 ? spur.back() : spur.front();
+                bool tipFree = true;
+                for (std::size_t j = 0; j < runs.size(); ++j) {
+                    if (j == i) continue;
+                    for (const P& p : runs[j]) tipFree = tipFree && dist(p, tip) > 4;
+                }
+                if (!tipFree) continue;
+                // The strokes leaving the joint: their direction to a point 100 further on.
+                struct Arm {
+                    std::size_t run, at;
+                    std::pair<double, double> to;
+                };
+                std::vector<Arm> arms;
+                for (std::size_t j = 0; j < runs.size(); ++j) {
+                    if (j == i) continue;
+                    const auto& run = runs[j];
+                    for (std::size_t k = 0; k < run.size(); ++k) {
+                        if (dist(run[k], joint) > 4) continue;
+                        for (int step : {-1, 1}) {
+                            const long next = static_cast<long>(k) + step;
+                            if (next < 0 || next >= static_cast<long>(run.size())) continue;
+                            long at = next;
+                            while (at + step >= 0 && at + step < static_cast<long>(run.size()) && dist(run[static_cast<std::size_t>(at)], joint) < 100) at += step;
+                            const P far = run[static_cast<std::size_t>(at)];
+                            arms.push_back({j, k, unit(far.first - joint.first, far.second - joint.second)});
+                        }
+                    }
+                }
+                if (arms.size() != 2) continue;
+                const double between = arms[0].to.first * arms[1].to.first + arms[0].to.second * arms[1].to.second;
+                if (between < std::cos(100 * 3.14159265358979 / 180)) continue;  // not a sharp corner
+                const auto middle = unit(arms[0].to.first + arms[1].to.first, arms[0].to.second + arms[1].to.second);
+                const auto out = unit(tip.first - joint.first, tip.second - joint.second);
+                if (-(out.first * middle.first + out.second * middle.second) < std::cos(30 * 3.14159265358979 / 180)) continue;
+                for (const Arm& arm : arms) runs[arm.run][arm.at] = tip;
+                runs.erase(runs.begin() + static_cast<std::ptrdiff_t>(i));
+                changed = true;
+            }
+        }
+    }
+}
+
 Face read(const int* data, std::size_t count, int pen) {
     Face face;
     std::size_t i = 0;
@@ -37,6 +104,7 @@ Face read(const int* data, std::size_t count, int pen) {
             for (int p = 0; p < points && i + 1 < count; ++p, i += 2) run.emplace_back(data[i], data[i + 1]);
             glyph.runs.push_back(std::move(run));
         }
+        sharpenCorners(glyph);
         face.glyphs.emplace(code, std::move(glyph));
     }
     int low = std::numeric_limits<int>::max(), high = std::numeric_limits<int>::min();
@@ -49,8 +117,16 @@ Face read(const int* data, std::size_t count, int pen) {
     return face;
 }
 
+// osifont's asterisk does not survive the thinning (its three strokes cross in one blot): drawn again
+// as osifont draws it, a level stroke and two slanted ones through the middle.
+Face osifontFace() {
+    Face face = read(kOsifontData, sizeof(kOsifontData) / sizeof(kOsifontData[0]), kOsifontPen);
+    face.glyphs[U'*'].runs = {{{88, 290}, {378, 290}}, {{125, 186}, {341, 398}}, {{125, 398}, {341, 186}}};
+    return face;
+}
+
 const Face& faceOf(StrokeFace which) {
-    static const Face osifont = read(kOsifontData, sizeof(kOsifontData) / sizeof(kOsifontData[0]), kOsifontPen);
+    static const Face osifont = osifontFace();
     static const Face newstroke = read(kNewstrokeData, sizeof(kNewstrokeData) / sizeof(kNewstrokeData[0]), kNewstrokePen);
     return which == StrokeFace::Newstroke ? newstroke : osifont;
 }

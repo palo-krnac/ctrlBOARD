@@ -3724,7 +3724,7 @@ struct Server::Impl {
                 symbol.fields = symbol.symbol.fields;  // manufacturer, datasheet, parameters: the part starts with them
                 symbol.position = schPoint(number(args, "x"), number(args, "y"));
                 if (symbol.symbol.power) {
-                    symbol.value = symbol.symbol.name == "GND" ? "GND" : "";
+                    symbol.value = core::groundNetOf(symbol.symbol);
                 }
                 applySymbolFields(symbol, args);
                 if (symbol.symbol.power && symbol.value.empty()) {

@@ -308,6 +308,19 @@ void SchematicView::select(Selection selection) {
     update();
 }
 
+void SchematicView::selectSymbols(const std::vector<int>& indices) {
+    m_selected.clear();
+    for (int index : indices) {
+        if (index >= 0 && index < static_cast<int>(sheet().symbols.size())) m_selected.push_back({Selection::Kind::Symbol, index});
+    }
+    if (!m_selected.empty()) {
+        const Point at = sheet().symbols[static_cast<std::size_t>(m_selected.front().index)].position;
+        if (!rect().adjusted(20, 20, -20, -20).contains(toScreen(at).toPoint())) showAt(at);
+    }
+    emit selectionChanged();
+    update();
+}
+
 bool SchematicView::isSelected(Selection item) const {
     return std::find(m_selected.begin(), m_selected.end(), item) != m_selected.end();
 }
