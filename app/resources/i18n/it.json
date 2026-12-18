@@ -1474,5 +1474,8 @@
  "Align Items to Grid": "Allinea alla griglia",
  "Everything on this sheet is on the grid already.": "Tutto su questo foglio è già sulla griglia.",
  "%1 things were put on the grid.": "%1 elementi messi sulla griglia.",
- "Flip Board View": "Vista dal basso"
+ "Flip Board View": "Vista dal basso",
+ "%1 parts are not numbered yet (R?). Number them now?": "%1 componenti non sono ancora numerati (R?). Numerarli ora?",
+ "Break Wire": "Spezza filo",
+ "No wire runs under the cursor to break.": "Nessun filo sotto il cursore da spezzare."
 }

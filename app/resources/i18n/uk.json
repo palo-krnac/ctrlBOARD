@@ -1474,5 +1474,8 @@
  "Align Items to Grid": "Вирівняти по сітці",
  "Everything on this sheet is on the grid already.": "Усе на цьому аркуші вже на сітці.",
  "%1 things were put on the grid.": "На сітку поставлено: %1.",
- "Flip Board View": "Вигляд знизу"
+ "Flip Board View": "Вигляд знизу",
+ "%1 parts are not numbered yet (R?). Number them now?": "%1 деталей ще не пронумеровано (R?). Пронумерувати зараз?",
+ "Break Wire": "Розірвати провід",
+ "No wire runs under the cursor to break.": "Під курсором немає проводу, який можна розірвати."
 }

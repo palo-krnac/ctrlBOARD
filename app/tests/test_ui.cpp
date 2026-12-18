@@ -2817,6 +2817,40 @@ private slots:
         QVERIFY(!schematic.wires.empty());
         QCOMPARE(schematic.wires.front().a, pin);
         QCOMPARE(schematic.wires.front().b.x, pin.x);  // the first piece runs upright
+
+        // W4: with the select tool, a click on the open end of a pin starts a wire there (KiCad's auto-start);
+        // when it is finished the tool is the select tool again.
+        schematic.wires.clear();
+        view.setTool(SchematicView::Tool::Select);
+        session.notify();
+        view.refresh();
+        const Point other = pinPosition(schematic.symbols[0], schematic.symbols[0].symbol.pins[1]);
+        QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at(other));
+        QCOMPARE(view.tool(), SchematicView::Tool::Wire);
+        const Point away = {other.x + 4 * kSchematicGrid, other.y};
+        QTest::mouseMove(&view, at(away));
+        QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at(away));
+        QTest::keyClick(&view, Qt::Key_Escape);
+        QCOMPARE(view.tool(), SchematicView::Tool::Select);
+        QVERIFY(!schematic.wires.empty());
+        QCOMPARE(schematic.wires.front().a, other);
+
+        // W2: the part is dragged; the wire on its pin stays on the pin, its far end stays where it was.
+        const Point farEnd = schematic.wires.front().b;
+        const Point body = schematic.symbols[0].position;
+        QTest::mousePress(&view, Qt::LeftButton, Qt::NoModifier, at(body));
+        QTest::mouseMove(&view, at({body.x, body.y + 4 * kSchematicGrid}));
+        QTest::mouseMove(&view, at({body.x, body.y + 8 * kSchematicGrid}));
+        QTest::mouseRelease(&view, Qt::LeftButton, Qt::NoModifier, at({body.x, body.y + 8 * kSchematicGrid}));
+        QCOMPARE(schematic.symbols[0].position.y, body.y + 8 * kSchematicGrid);
+        const Point moved1 = pinPosition(schematic.symbols[0], schematic.symbols[0].symbol.pins[1]);
+        bool onPin = false, farStays = false;
+        for (const SchWire& wire : schematic.wires) {
+            onPin = onPin || wire.a == moved1 || wire.b == moved1;
+            farStays = farStays || wire.a == farEnd || wire.b == farEnd;
+        }
+        QVERIFY(onPin);
+        QVERIFY(farStays);
     }
 
     // Checks taken from KiCad's fixes of undo and redo (docs/kicad-opravy.csv, U1-U15).

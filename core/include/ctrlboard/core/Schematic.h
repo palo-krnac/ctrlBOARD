@@ -399,6 +399,10 @@ std::vector<SchProblem> offGridPins(const Schematic& schematic);
 // Returns how many things moved.
 int alignToGrid(Schematic& sheet);
 
+// As KiCad's Break Wire: the wire running through the point becomes two wires meeting there (so one half can be
+// dragged on its own). False when no wire runs through the point, or it ends there.
+bool breakWire(Schematic& sheet, Point at);
+
 // Keeps the sheets that repeat another one the same as it: what is drawn on one is on all of them,
 // each with its own references. `edited` is the sheet that was just changed (the boxes to go through
 // from the top); the others of its group follow it. Call after every edit of the schematic.

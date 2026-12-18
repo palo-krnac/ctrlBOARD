@@ -210,6 +210,9 @@ private:
     Tool m_tool = Tool::Select;
     std::vector<Selection> m_selected;
     ctrlboard::core::Point m_cursor;
+public:
+    ctrlboard::core::Point cursorPoint() const { return m_cursor; }
+private:
     Clipboard m_clipboard;
 
     // Selecting with a frame.
@@ -243,7 +246,8 @@ private:
     std::vector<ctrlboard::core::Point> m_dragAnchors, m_dragFixed;
 
     bool m_wiring = false;
-    bool m_postureSet = false;  // the way of the next piece of wire is chosen (by the mouse or by the key)
+    bool m_postureSet = false;
+    bool m_autoWire = false;  // the wire was started by a click on an open end: then back to selecting  // the way of the next piece of wire is chosen (by the mouse or by the key)
     bool m_drawing = false;                 // a line or a frame is being drawn: its first point is set
     ctrlboard::core::Point m_drawFrom;
     std::vector<ctrlboard::core::Point> m_corners;  // a polygon is being drawn: the corners clicked so far

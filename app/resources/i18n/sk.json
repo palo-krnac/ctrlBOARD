@@ -1543,5 +1543,8 @@
  "Align Items to Grid": "Zarovnať na mriežku",
  "Everything on this sheet is on the grid already.": "Všetko na tomto liste už je na mriežke.",
  "%1 things were put on the grid.": "Na mriežku sa posunulo: %1.",
- "Flip Board View": "Pohľad zospodu"
+ "Flip Board View": "Pohľad zospodu",
+ "%1 parts are not numbered yet (R?). Number them now?": "%1 súčiastok ešte nemá číslo (R?). Očíslovať ich teraz?",
+ "Break Wire": "Prerušiť drôt",
+ "No wire runs under the cursor to break.": "Pod kurzorom nie je drôt, ktorý by sa dal prerušiť."
 }

@@ -461,6 +461,20 @@ SchConnectivity flatNets(const Schematic& schematic) {
         }
     }
 
+    // A net name lying where two wires cross (neither ending there): which wire it names cannot be told; KiCad
+    // warns of it.
+    for (int l = 0; l < labelCount; ++l) {
+        const Point at = schematic.labels[l].at;
+        int through = 0;
+        for (int w = 0; w < wireCount; ++w) {
+            const SchWire& wire = schematic.wires[w];
+            if (!wire.bus && onSegment(at, wire.a, wire.b) && !(wire.a == at) && !(wire.b == at)) ++through;
+        }
+        if (through >= 2) {
+            result.problems.push_back({"label_multiple_wires", "the net name " + schematic.labels[l].net + " lies where wires cross", at});
+        }
+    }
+
     // Wire ends that touch nothing.
     for (int w = 0; w < wireCount; ++w) {
         if (schematic.wires[w].bus) {
@@ -491,12 +505,15 @@ SchConnectivity flatNets(const Schematic& schematic) {
         if (symbol.symbol.power) {
             continue;
         }
-        const auto found = seen.find(symbol.reference);
+        // As KiCad: U1 and u1 are one reference (the board and the fabrication files cannot tell them apart).
+        std::string key = symbol.reference;
+        std::transform(key.begin(), key.end(), key.begin(), [](unsigned char c) { return static_cast<char>(std::toupper(c)); });
+        const auto found = seen.find(key);
         if (found == seen.end()) {
-            seen[symbol.reference] = {symbol.symbol.name, {symbol.unit}};
+            seen[key] = {symbol.symbol.name, {symbol.unit}};
         } else {
             const bool otherUnit = symbol.symbol.units > 1 && found->second.first == symbol.symbol.name && found->second.second.insert(symbol.unit).second;
-            if (!otherUnit && reported.insert(symbol.reference).second) {
+            if (!otherUnit && reported.insert(key).second) {
                 result.problems.push_back({"duplicate_reference", "the reference " + symbol.reference + " is used more than once", symbol.position});
             }
         }
@@ -1538,6 +1555,19 @@ std::vector<SchProblem> offGridPins(const Schematic& schematic) {
     std::vector<SchProblem> found;
     collectOffGrid(schematic, "", found);
     return found;
+}
+
+bool breakWire(Schematic& sheet, Point at) {
+    for (std::size_t w = 0; w < sheet.wires.size(); ++w) {
+        SchWire wire = sheet.wires[w];
+        if (!onSegment(at, wire.a, wire.b) || wire.a == at || wire.b == at) continue;
+        SchWire second = wire;
+        second.a = at;
+        sheet.wires[w].b = at;
+        sheet.wires.insert(sheet.wires.begin() + static_cast<std::ptrdiff_t>(w) + 1, second);
+        return true;
+    }
+    return false;
 }
 
 int alignToGrid(Schematic& sheet) {
