@@ -4,6 +4,15 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ## Nevydané
 
+### Autorouter: vyjednávané preťaženie (R-07)
+
+- Signálové siete sa najprv smerujú spolu: smú ležať cez seba za malú cenu, siete v prekryve sa smerujú znova a cena
+  prekrytia rastie, kým sa nikde neprekrývajú (PathFinder). Vytrhávanie po jednej sieti dokončí len to, čo zostane.
+- Cesta von z plôšky medzi blízkymi susedmi (vývody QFP 0,5 mm) je vyhradená pre jej sieť: iné siete ju nezatarasia.
+- Pripojenie vývodov k rozliatej medi cez signály sa vráti, ak by po ňom zostalo nespojených viac signálov.
+- STMBL 5.0: 242 z 243 sietí (predtým 234), STMBL 4.0: 227 z 230 (predtým 218).
+- Voľba `negotiateRounds` (0 = bez vyjednávania).
+
 ### Rozliata meď v 3D ako plocha
 
 - 3D pohľad (grafická karta aj procesor) kreslí rozliatu meď ako jej plochu s hladkým okrajom, nie ťahmi bez

@@ -214,9 +214,18 @@ TEST_CASE("A routed net is taken out and routed again when it blocks another") {
     test::connect(board, "A", "A1", "1");
     test::connect(board, "A", "A2", "1");
 
-    const route::Result result = route::autoroute(board);
+    // Taken out and routed again one by one (without the negotiation that comes first by default).
+    Board byRipUp = board;
+    route::Options ripUp;
+    ripUp.negotiateRounds = 0;
+    const route::Result result = route::autoroute(byRipUp, ripUp);
     REQUIRE(result.failed == 0);
     REQUIRE(result.ripups >= 1);
+    requireClean(byRipUp);
+
+    // Negotiated: B first lies over A's way out at a small price, then gives way as overlapping gets dearer.
+    const route::Result negotiated = route::autoroute(board);
+    REQUIRE(negotiated.failed == 0);
     requireClean(board);
 }
 

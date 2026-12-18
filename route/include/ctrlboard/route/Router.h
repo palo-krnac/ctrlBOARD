@@ -39,6 +39,11 @@ struct Options {
     // costs more: a via from the top to an inner layer leaves the layers under it free. A via between two
     // neighbouring layers is a micro via when the rules give one.
     bool blindVias = true;
+    // Negotiated congestion (PathFinder) before the nets are taken out and routed again one by one: every
+    // net is first routed letting its tracks lie over other nets' tracks at a small price; the nets that
+    // overlap are routed again, the price of overlapping rising each round and the cells they fought over
+    // getting dearer for good, until none overlap or the rounds run out. 0 = no negotiation.
+    int negotiateRounds = 30;
 };
 
 struct NetResult {
