@@ -2502,20 +2502,9 @@ void BoardView::paintEvent(QPaintEvent*) {
         base.setBrush(Qt::NoBrush);
     }
 
-    // Parts that stand in each other's room: both rooms are filled, see-through, in the colour of the courtyards.
-    // While parts are dragged, over the picture: the rooms change with every step.
-    if (rebuild && !dragging) {
-        QColor fill = Appearance::colour(style.courtyard);
-        fill.setAlpha(90);
-        base.setPen(Qt::NoPen);
-        base.setBrush(fill);
-        for (const ctrlboard::drc::CourtyardClash& clash : ctrlboard::drc::courtyardClashes(kept)) {
-            QPolygonF room;
-            for (const Vec2& corner : clash.corners) room << QPointF(corner.x / 1e6, corner.y / 1e6);
-            base.drawPolygon(room);
-        }
-        base.setBrush(Qt::NoBrush);
-    }
+    // Parts that stand in each other's room: both rooms are filled, see-through, in the colour of the courtyards
+    // - as KiCad does it, only while parts are moved (over the picture: the rooms change with every step). At
+    // rest a crowded board would be pink all over; the rule check lists the clashes.
     if (rebuild) base.end();
     // The picture under everything else, in pixels of the widget.
     painter.save();
@@ -2537,10 +2526,24 @@ void BoardView::paintEvent(QPaintEvent*) {
         fill.setAlpha(90);
         painter.setPen(Qt::NoPen);
         painter.setBrush(fill);
-        for (const ctrlboard::drc::CourtyardClash& clash : ctrlboard::drc::courtyardClashes(board)) {
+        // Only the parts moved and those they run into: the clashes the rest of the board has already are not
+        // news while moving one part.
+        const std::vector<ctrlboard::drc::CourtyardClash> clashes = ctrlboard::drc::courtyardClashes(board);
+        const auto roomOf = [](const ctrlboard::drc::CourtyardClash& clash) {
             QPolygonF room;
             for (const Vec2& corner : clash.corners) room << QPointF(corner.x / 1e6, corner.y / 1e6);
-            painter.drawPolygon(room);
+            return room;
+        };
+        std::vector<QRectF> moving;
+        for (const ctrlboard::drc::CourtyardClash& clash : clashes) {
+            if (std::find(m_group.begin(), m_group.end(), clash.footprint) != m_group.end()) moving.push_back(roomOf(clash).boundingRect());
+        }
+        for (const ctrlboard::drc::CourtyardClash& clash : clashes) {
+            const QPolygonF room = roomOf(clash);
+            const bool moved = std::find(m_group.begin(), m_group.end(), clash.footprint) != m_group.end();
+            if (moved || std::any_of(moving.begin(), moving.end(), [&](const QRectF& box) { return box.intersects(room.boundingRect()); })) {
+                painter.drawPolygon(room);
+            }
         }
         painter.setBrush(Qt::NoBrush);
     }
@@ -2757,8 +2760,10 @@ void BoardView::paintEvent(QPaintEvent*) {
         painter.drawPolyline(line);
     }
 
-    // What is selected, outlined in white.
-    QPen marker(Qt::white, 0);
+    // What is selected, outlined in white and lit up: its pads brighter and its room tinted, so it stands out
+    // on a crowded board as in KiCad (a thin line alone was lost among the drawings).
+    QPen marker(Qt::white, 2);
+    marker.setCosmetic(true);
     painter.setBrush(Qt::NoBrush);
     if (m_selection.kind == Selection::Kind::Footprint && m_selection.index < static_cast<int>(board.footprints.size())) {
         const double grow = 0.25;
@@ -2766,16 +2771,20 @@ void BoardView::paintEvent(QPaintEvent*) {
             if (index >= static_cast<int>(board.footprints.size())) {
                 continue;
             }
+            const Footprint& footprint = board.footprints[index];
             // A locked footprint has a dashed frame.
             QPen pen = marker;
-            if (board.footprints[index].locked) {
+            if (footprint.locked) {
                 pen.setStyle(Qt::DashLine);
                 pen.setColor(QColor(255, 190, 80));
             }
-            const QRectF box = padBox(board.footprints[index]);
+            for (const Pad& pad : footprint.pads) drawShape(painter, padShape(footprint, pad), QColor(255, 255, 255, 110));
+            const QRectF box = padBox(footprint);
             painter.setPen(pen);
+            painter.setBrush(QColor(255, 255, 255, 28));
             painter.drawRect(QRectF(box.left() / 1e6 - grow, box.top() / 1e6 - grow, box.width() / 1e6 + 2 * grow,
                                     box.height() / 1e6 + 2 * grow));
+            painter.setBrush(Qt::NoBrush);
         }
     } else if (m_selection.kind == Selection::Kind::Track && m_selection.index < static_cast<int>(board.tracks.size())) {
         const Track& track = board.tracks[m_selection.index];

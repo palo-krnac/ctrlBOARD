@@ -159,7 +159,7 @@ std::vector<Pad> makePads(const PadPattern& pattern) {
     return pads;
 }
 
-void dressFootprint(Footprint& footprint, Coord bodyWidth, Coord bodyHeight, Coord courtyardMargin) {
+void dressFootprint(Footprint& footprint, Coord bodyWidth, Coord bodyHeight, Coord courtyardMargin, bool firstPinMark) {
     const auto mine = [](const FootprintGraphic& g) {
         return !g.back && (g.layer == DrawLayer::Fabrication || g.layer == DrawLayer::Silkscreen || g.layer == DrawLayer::Courtyard);
     };
@@ -232,7 +232,7 @@ void dressFootprint(Footprint& footprint, Coord bodyWidth, Coord bodyHeight, Coo
     silk({sx, -sy}, {-sx, -sy});
     silk({-sx, -sy}, {-sx, sy});
     // Pin 1: a dot outside the body beside the first pad, clear of every pad.
-    if (!footprint.pads.empty()) {
+    if (firstPinMark && !footprint.pads.empty()) {
         const Pad& first = footprint.pads.front();
         FootprintGraphic dot;
         dot.kind = FootprintGraphic::Kind::Circle;
@@ -333,17 +333,21 @@ std::map<std::string, Footprint> basicFootprints() {
     const auto add = [&](Footprint footprint) { library[footprint.name] = std::move(footprint); };
 
     // Chip parts: pad width (along the part), pad height, distance of the pad centres from the middle.
+    // With the size of the body (EIA), for the outline on the fabrication layer, the silkscreen and the courtyard
+    // a KiCad footprint has too: bare pads alone could not be told apart or kept apart on the board.
     struct Chip {
         const char* size;
-        double padWidth, padHeight, centre;
+        double padWidth, padHeight, centre, bodyLength, bodyWidth;
     };
-    for (const Chip& chip : {Chip{"0402", 0.55, 0.6, 0.5}, Chip{"0603", 0.8, 0.9, 0.8}, Chip{"0805", 1.0, 1.3, 0.95},
-                             Chip{"1206", 1.15, 1.7, 1.475}, Chip{"1210", 1.15, 2.6, 1.475}, Chip{"2010", 1.2, 2.6, 2.4},
-                             Chip{"2512", 1.4, 3.3, 3.0}}) {
+    for (const Chip& chip : {Chip{"0402", 0.55, 0.6, 0.5, 1.0, 0.5}, Chip{"0603", 0.8, 0.9, 0.8, 1.6, 0.8}, Chip{"0805", 1.0, 1.3, 0.95, 2.0, 1.25},
+                             Chip{"1206", 1.15, 1.7, 1.475, 3.2, 1.6}, Chip{"1210", 1.15, 2.6, 1.475, 3.2, 2.5}, Chip{"2010", 1.2, 2.6, 2.4, 5.0, 2.5},
+                             Chip{"2512", 1.4, 3.3, 3.0, 6.3, 3.2}}) {
         for (const char* kind : {"R", "C", "L", "LED", "D"}) {
             Footprint footprint = named(std::string(kind) + "_" + chip.size);
             footprint.pads = {smd("1", -chip.centre, 0, chip.padWidth, chip.padHeight),
                               smd("2", chip.centre, 0, chip.padWidth, chip.padHeight)};
+            const bool polarised = std::string(kind) == "D" || std::string(kind) == "LED";
+            dressFootprint(footprint, fromMm(chip.bodyLength), fromMm(chip.bodyWidth), fromMm(0.25), polarised);
             add(footprint);
         }
     }

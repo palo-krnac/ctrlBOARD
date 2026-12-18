@@ -176,6 +176,12 @@ private:
     QRectF objectBox(Selection item) const;
     QRectF symbolTextBox(int symbol, bool value) const;
     void tidy();
+    void findLooseEnds();
+    QPoint m_mouseAt{-1, -1};  // where the mouse was last seen over the view
+    bool m_floating = false;  // what was pasted or is moved with M hangs on the cursor until a click
+    void startFloating(bool checkpoint);
+    void endFloating(bool keep);
+    std::vector<ctrlboard::core::Point> m_looseWireEnds, m_loosePins;
     void beginDrag();
     void dragBy(ctrlboard::core::Point delta);
     void selectInside(QRectF box, bool add);
@@ -231,6 +237,7 @@ private:
     std::vector<ctrlboard::core::Point> m_dragAnchors, m_dragFixed;
 
     bool m_wiring = false;
+    bool m_postureSet = false;  // the way of the next piece of wire is chosen (by the mouse or by the key)
     bool m_drawing = false;                 // a line or a frame is being drawn: its first point is set
     ctrlboard::core::Point m_drawFrom;
     std::vector<ctrlboard::core::Point> m_corners;  // a polygon is being drawn: the corners clicked so far

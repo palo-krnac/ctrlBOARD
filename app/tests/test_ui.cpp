@@ -2757,6 +2757,66 @@ private slots:
         QCOMPARE(schematic.images.size(), std::size_t{1});
     }
 
+    void whatIsPastedHangsOnTheCursorAndAWireGoesTheWayTheMouseWent() {
+        ctrlboard::mcp::Session session;
+        Schematic& schematic = session.board.schematic;
+        SchSymbol part = makeSchSymbol(schematic, builtinSymbols().at("R"));
+        part.position = {fromMm(50.8), fromMm(50.8)};
+        schematic.symbols.push_back(part);
+        SchematicView view(session);
+        view.resize(1000, 700);
+        view.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&view));
+        const auto at = [&](Point p) { return view.toScreen(p).toPoint(); };
+
+        // Pasted: the copy follows the mouse and stays where the click puts it, as in KiCad.
+        view.select({SchematicView::Selection::Kind::Symbol, 0});
+        view.copySelected();
+        const QPoint start = at({fromMm(76.2), fromMm(50.8)});
+        QTest::mouseMove(&view, start);
+        view.paste();
+        QCOMPARE(schematic.symbols.size(), std::size_t{2});
+        const Point pasted = schematic.symbols[1].position;
+        const QPoint later = start + QPoint(0, 120);
+        QTest::mouseMove(&view, start + QPoint(0, 60));
+        QTest::mouseMove(&view, later);
+        QVERIFY(schematic.symbols[1].position.y < pasted.y);  // it went down with the mouse
+        const Point moved = schematic.symbols[1].position;
+        QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, later);
+        QTest::mouseMove(&view, later + QPoint(80, 0));
+        QCOMPARE(schematic.symbols[1].position, moved);  // put down: it no longer follows
+        // Esc takes a paste back.
+        view.paste();
+        QCOMPARE(schematic.symbols.size(), std::size_t{3});
+        QTest::keyClick(&view, Qt::Key_Escape);
+        QCOMPARE(schematic.symbols.size(), std::size_t{2});
+        // M picks what is selected up and moves it.
+        view.select({SchematicView::Selection::Kind::Symbol, 1});
+        QTest::mouseMove(&view, later);
+        QTest::keyClick(&view, Qt::Key_M);
+        QTest::mouseMove(&view, later + QPoint(60, 0));
+        QTest::mouseMove(&view, later + QPoint(120, 0));
+        QVERIFY(schematic.symbols[1].position.x > moved.x);
+        QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, later + QPoint(120, 0));
+
+        // A wire from a pin that points sideways, the mouse going down first and then to the left: its first
+        // piece goes down, not through the part.
+        schematic.wires.clear();
+        Point pin = pinPosition(schematic.symbols[0], schematic.symbols[0].symbol.pins[0]);
+        view.setTool(SchematicView::Tool::Wire);
+        QTest::mouseMove(&view, at(pin));
+        QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at(pin));
+        const Point below = {pin.x, pin.y - 4 * kSchematicGrid};
+        const Point end = {pin.x - 6 * kSchematicGrid, pin.y - 4 * kSchematicGrid};
+        QTest::mouseMove(&view, at(below));
+        QTest::mouseMove(&view, at(end));
+        QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at(end));
+        QTest::keyClick(&view, Qt::Key_Escape);
+        QVERIFY(!schematic.wires.empty());
+        QCOMPARE(schematic.wires.front().a, pin);
+        QCOMPARE(schematic.wires.front().b.x, pin.x);  // the first piece runs upright
+    }
+
     void wiresNamesAndTextsOfPartsAreMovedWithTheMouse() {
         ctrlboard::mcp::Session session;
         Schematic& schematic = session.board.schematic;

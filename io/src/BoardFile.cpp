@@ -784,7 +784,13 @@ Schematic schematicFrom(const json& j) {
         schematic.noConnects.push_back(toPoint(at));
     }
     if (j.contains("sheet")) schematic.sheet = sheetFrom(j["sheet"]);
-    if (j.contains("frame")) schematic.frame = frameFrom(j["frame"]);
+    if (j.contains("frame")) {
+        schematic.frame = frameFrom(j["frame"]);
+        // The standard frame as it was before it had its zones: it gets them, as it is drawn now.
+        FrameTemplate older = builtinFrame("Standard");
+        older.zones = false;
+        if (schematic.frame == older) schematic.frame.zones = true;
+    }
     for (const json& entry : j.value("sheets", json::array())) {
         SchSheetBox box;
         box.name = entry.value("name", "");

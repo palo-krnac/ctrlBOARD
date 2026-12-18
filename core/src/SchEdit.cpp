@@ -176,6 +176,14 @@ SymbolTexts symbolTexts(const SchSymbol& symbol) {
     } else if (texts.box) {
         texts.reference = {left, top + 600'000};
         texts.value = {left, bottom - 1'800'000};
+    } else if (symbol.symbol.pins.size() == 2 &&
+               symbolPoint(symbol, symbol.symbol.pins[0].at).y == symbolPoint(symbol, symbol.symbol.pins[1].at).y) {
+        // Lying across (turned a quarter): written over it, in the middle, as KiCad places the fields; on
+        // the right they would lie on a pin.
+        texts.centred = true;
+        const Coord middle = (left + right) / 2;
+        texts.reference = {middle, top + 2'400'000};
+        texts.value = {middle, top + 600'000};
     } else {
         texts.reference = {right + 800'000, symbol.position.y + 300'000};
         texts.value = {right + 800'000, symbol.position.y - 1'500'000};

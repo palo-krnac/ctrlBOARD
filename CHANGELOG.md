@@ -4,6 +4,20 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ## Nevydané
 
+### Audit podľa KiCadu – drobnosti, ktoré brzdili prácu (docs/AUDIT-KICAD.md)
+- Výber súčiastky: „R“ + Enter dá rezistor – výsledky sa radia ako v KiCade, šípky idú zoznamom aj z poľa hľadania.
+- Súčiastka bez hodnoty dostane názov symbolu; generické R, C, L, D, LED začínajú s footprintom 0603.
+- Čipové footprinty základnej knižnice majú obrys tela, potlač a courtyard (D a LED aj bodku pinu 1).
+- Drôt ide najprv tým smerom, ktorým sa pohla myš – už nejde cez súčiastku.
+- Voľný koniec drôtu má štvorček, nepripojený pin krúžok (len na obrazovke), ako v KiCade.
+- Vložené a duplikované visí na kurzore až do kliku, Esc ho vráti; M presúva vybrané.
+- Po otočení ležia texty dvojpinovej súčiastky nad ňou, nie cez pin.
+- Panel Vlastnosti bez výberu neukazuje polia s číslami predošlej veci.
+- V okne súčiastky sú najprv footprinty jej druhu a s rovnakým počtom padov; písanie hľadá v celom názve.
+- Doska: vybraná súčiastka je dobre vidno; prekryté courtyardy sa vyfarbia len počas presunu.
+- Okná na ukladanie a export sa otvárajú vedľa dosky, inak tam, kde sa naposledy ukladalo, inak v Dokumentoch.
+- Rámik výkresu má dookola čísla stĺpcov a písmená riadkov, ako v KiCade.
+
 ### Krížové označovanie medzi schémou a doskou
 - Súčiastka označená v schéme sa označí aj na doske – v 2D aj v okne 3D – a naopak; ak je mimo okna, posunie sa
   do neho. Súčiastka z dosky, ktorá je na inom liste schémy, otvorí ten list. Funguje aj vtedy, keď sú schéma,

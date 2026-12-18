@@ -637,7 +637,10 @@ std::string renderSchematicSvg(const Schematic& schematic, const DrawingStyle& s
         const double innerWidth = width - 2 * inner, innerHeight = height - 2 * inner;
         const int columns = std::max(1, static_cast<int>(std::lround(innerWidth / sheet.zoneSize)));
         const int rows = std::max(1, static_cast<int>(std::lround(innerHeight / sheet.zoneSize)));
-        const double letter = std::min(3.0, sheet.gap * 0.6);
+        // The capitals as tall as KiCad writes them (1.3 mm in its 2 mm gap): the font size is the em, of
+        // which a capital takes about two thirds.
+        const double capital = std::min(3.0, sheet.gap * 0.65);
+        const double letter = capital / 0.66;
         for (int i = 0; i < columns; ++i) {
             const double x = inner + innerWidth * i / columns;
             if (i > 0) {
@@ -645,7 +648,7 @@ std::string renderSchematicSvg(const Schematic& schematic, const DrawingStyle& s
                     << "<line x1=\"" << number(x) << "\" y1=\"" << number(height - inner) << "\" x2=\"" << number(x) << "\" y2=\"" << number(height - outer) << "\" stroke-width=\"0.15\"/>\n";
             }
             const double middle = x + innerWidth / columns / 2;
-            for (double y : {outer + sheet.gap / 2 + letter * 0.36, height - outer - sheet.gap / 2 + letter * 0.36}) {
+            for (double y : {outer + sheet.gap / 2 + capital / 2, height - outer - sheet.gap / 2 + capital / 2}) {
                 zoneNames << "<text x=\"" << number(middle) << "\" y=\"" << number(y) << "\" font-size=\"" << number(letter) << "\" text-anchor=\"middle\">" << i + 1 << "</text>\n";
             }
         }
@@ -655,7 +658,7 @@ std::string renderSchematicSvg(const Schematic& schematic, const DrawingStyle& s
                 svg << "<line x1=\"" << number(outer) << "\" y1=\"" << number(y) << "\" x2=\"" << number(inner) << "\" y2=\"" << number(y) << "\" stroke-width=\"0.15\"/>\n"
                     << "<line x1=\"" << number(width - inner) << "\" y1=\"" << number(y) << "\" x2=\"" << number(width - outer) << "\" y2=\"" << number(y) << "\" stroke-width=\"0.15\"/>\n";
             }
-            const double middle = y + innerHeight / rows / 2 + letter * 0.36;
+            const double middle = y + innerHeight / rows / 2 + capital / 2;
             const char name = static_cast<char>('A' + i % 26);
             for (double x : {outer + sheet.gap / 2, width - outer - sheet.gap / 2}) {
                 zoneNames << "<text x=\"" << number(x) << "\" y=\"" << number(middle) << "\" font-size=\"" << number(letter) << "\" text-anchor=\"middle\">" << name << "</text>\n";
@@ -919,12 +922,13 @@ std::string renderSchematicSvg(const Schematic& schematic, const DrawingStyle& s
             const auto turned = [&](bool upright, Point at) {
                 return upright ? " transform=\"rotate(-90 " + X(at.x) + " " + Y(at.y) + ")\"" : std::string();
             };
+            const std::string anchor = places.centred ? " text-anchor=\"middle\"" : "";
             if (!symbol.hideReference) {
-                svg << "<text x=\"" << X(places.reference.x) << "\" y=\"" << Y(places.reference.y) << "\" font-size=\"" << number(style.referenceSize) << "\" font-weight=\"bold\" fill=\""
+                svg << "<text" << anchor << " x=\"" << X(places.reference.x) << "\" y=\"" << Y(places.reference.y) << "\" font-size=\"" << number(style.referenceSize) << "\" font-weight=\"bold\" fill=\""
                     << style.reference << "\"" << turned(symbol.referenceUpright, places.reference) << ">" << xml(referenceText(symbol)) << "</text>\n";
             }
             if (!symbol.hideValue) {
-                svg << "<text x=\"" << X(places.value.x) << "\" y=\"" << Y(places.value.y) << "\" font-size=\"" << number(style.valueSize) << "\" font-weight=\"bold\" fill=\""
+                svg << "<text" << anchor << " x=\"" << X(places.value.x) << "\" y=\"" << Y(places.value.y) << "\" font-size=\"" << number(style.valueSize) << "\" font-weight=\"bold\" fill=\""
                     << DrawingStyle::orElse(style.value, style.text) << "\"" << turned(symbol.valueUpright, places.value) << ">"
                     << xml(symbol.value) << "</text>\n";
             }

@@ -1465,5 +1465,6 @@
  "Running %1...": "Виконується %1...",
  "Vias and tracks are found by the name of their net, tracks also by a copper layer named in full (B.Cu) or by their width in millimetres (0.25); drawings by what they are (line, arc, circle, polygon) or by their layer (F.SilkS, Dwgs.User)": "Перехідні отвори й доріжки шукаються за назвою їхнього кола, доріжки також за повною назвою шару міді (B.Cu) або за шириною в міліметрах (0.25); рисунки за тим, чим вони є (line, arc, circle, polygon), або за шаром (F.SilkS, Dwgs.User)",
  "Polygon pads: the corners around the middle of the pad, as x y; x y; x y. In the picture a corner is dragged to move it; Alt and a click on a side adds a corner, Alt and a click on a corner takes it away": "Багатокутні площадки: кути навколо центра площадки, як x y; x y; x y. На малюнку кут переміщують перетягуванням; Alt і клацання на стороні додає кут, Alt і клацання на куті його прибирає",
- "Of a polygon: its corners, as x y; x y; x y": "Багатокутника: його кути як x y; x y; x y"
+ "Of a polygon: its corners, as x y; x y; x y": "Багатокутника: його кути як x y; x y; x y",
+ "Click to put it down, R turns it, Esc takes it back.": "Клацніть, щоб покласти, R повертає, Esc скасовує."
 }

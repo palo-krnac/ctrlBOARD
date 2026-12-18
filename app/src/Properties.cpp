@@ -1,7 +1,10 @@
+#include "Folders.h"
 #include "Properties.h"
 
 #include "LengthBox.h"
 
+#include <set>
+#include <QCompleter>
 #include <QCheckBox>
 #include <QColorDialog>
 #include <QComboBox>
@@ -184,8 +187,30 @@ bool editSymbol(QWidget* parent, ctrlboard::mcp::Session& session, Schematic& sh
     footprint->setEditable(true);
     footprint->setInsertPolicy(QComboBox::NoInsert);
     footprint->setMinimumWidth(320);
-    for (const auto& [name, entry] : session.library) {
-        footprint->addItem(text(name));
+    // The footprints that fit the symbol come first, as KiCad filters them: as many pads as the symbol has
+    // pins and a name of its kind (R_0603 for a resistor R); then the rest. Typing finds a name anywhere in it.
+    {
+        const std::string prefix = part.symbol.prefix.empty() ? part.symbol.name : part.symbol.prefix;
+        std::set<std::string> pinNumbers;
+        for (const ctrlboard::core::SymbolPin& pin : part.symbol.pins) pinNumbers.insert(pin.number);
+        std::vector<std::string> fitting, others;
+        for (const auto& [name, entry] : session.library) {
+            std::set<std::string> padNumbers;
+            for (const ctrlboard::core::Pad& pad : entry.pads) {
+                if (!pad.name.empty()) padNumbers.insert(pad.name);
+            }
+            const bool kind = !prefix.empty() && name.rfind(prefix + "_", 0) == 0;
+            const bool pins = !pinNumbers.empty() && padNumbers.size() == pinNumbers.size();
+            (kind && pins ? fitting : others).push_back(name);
+        }
+        for (const std::string& name : fitting) footprint->addItem(text(name));
+        if (!fitting.empty() && !others.empty()) footprint->insertSeparator(footprint->count());
+        for (const std::string& name : others) footprint->addItem(text(name));
+        auto* finder = new QCompleter(footprint->model(), footprint);
+        finder->setCaseSensitivity(Qt::CaseInsensitive);
+        finder->setFilterMode(Qt::MatchContains);
+        finder->setCompletionMode(QCompleter::PopupCompletion);
+        footprint->setCompleter(finder);
     }
     footprint->setCurrentText(text(part.footprint));
     auto* x = length(&window.dialog, "x", part.position.x);
@@ -725,7 +750,7 @@ bool editImage(QWidget* parent, ctrlboard::mcp::Session& session, Schematic& she
     auto* other = new QPushButton(tr("Another File..."), &window.dialog);
     other->setObjectName(QStringLiteral("otherFile"));
     QObject::connect(other, &QPushButton::clicked, &window.dialog, [&] {
-        const QString path = QFileDialog::getOpenFileName(&window.dialog, tr("Picture"), QString(), tr("Pictures (*.png *.jpg *.jpeg)"));
+        const QString path = QFileDialog::getOpenFileName(&window.dialog, tr("Picture"), lastFolder(), tr("Pictures (*.png *.jpg *.jpeg)"));
         if (path.isEmpty()) return;
         const SchImage read = readImageFile(&window.dialog, path);
         if (read.data.empty()) return;
