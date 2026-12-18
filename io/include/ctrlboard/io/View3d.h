@@ -115,8 +115,10 @@ struct Frame {
     std::vector<float> depth;          // how far each point is (Camera::project), infinite where nothing is
 };
 
-// `samples` 2 smooths the edges (four times the work), 1 is for while the view moves.
-Frame render(const Scene& scene, const Camera& camera, std::uint32_t background, int samples = 2);
+// `samples` 2 smooths the edges (four times the work), 1 is for while the view moves. `lit`: lit as the
+// graphics card lights it (two lights, the shine of each material, shadows from the key light); without it
+// each surface is lit flat by one light (quicker, for what only needs the ids).
+Frame render(const Scene& scene, const Camera& camera, std::uint32_t background, int samples = 2, bool lit = true);
 
 std::string encodePng(const Frame& frame);
 

@@ -843,3 +843,35 @@ TEST_CASE("A board from KiCad gets the STEP models its footprints name, those on
     CHECK(again.footprints[0].model);
     CHECK(again.footprints[0].model->max[0] == Approx(1.8));
 }
+
+TEST_CASE("Without the graphics card the 3D picture is lit as the card lights it, a block throwing its shadow", "[3d]") {
+    // A grey floor, 40 mm square, and a block 4 mm high standing on its middle.
+    io::Scene scene;
+    const auto quad = [&](io::Vec3 a, io::Vec3 b, io::Vec3 c, io::Vec3 d, std::uint32_t colour, std::uint32_t id) {
+        scene.triangles.push_back({a, b, c, colour, 1, id});
+        scene.triangles.push_back({a, c, d, colour, 1, id});
+    };
+    quad({-20, -20, 0}, {20, -20, 0}, {20, 20, 0}, {-20, 20, 0}, 0x808080, 1);
+    const double h = 4, r = 3;
+    quad({-r, -r, h}, {r, -r, h}, {r, r, h}, {-r, r, h}, 0x404040, 2);
+    quad({-r, -r, 0}, {r, -r, 0}, {r, -r, h}, {-r, -r, h}, 0x404040, 2);
+    quad({r, -r, 0}, {r, r, 0}, {r, r, h}, {r, -r, h}, 0x404040, 2);
+    quad({r, r, 0}, {-r, r, 0}, {-r, r, h}, {r, r, h}, 0x404040, 2);
+    quad({-r, r, 0}, {-r, -r, 0}, {-r, -r, h}, {-r, r, h}, 0x404040, 2);
+    scene.bounds = {{-20, -20, 0}, {20, 20, h}};
+    const io::Camera camera = io::fitCamera(scene, 400, 400, -30, 50);
+    const io::Frame flat = io::render(scene, camera, 0x101010, 1, false);
+    const io::Frame lit = io::render(scene, camera, 0x101010, 1, true);
+    REQUIRE(flat.ids == lit.ids);  // what is where does not depend on the light
+
+    // On the floor, the light is the same everywhere flat; lit, a part of it lies in the block's shadow.
+    const auto brightness = [](const io::Frame& f, std::size_t at) { return f.rgb[at * 3] + f.rgb[at * 3 + 1] + f.rgb[at * 3 + 2]; };
+    int darkest = 1000, brightest = 0, flatLow = 1000, flatHigh = 0;
+    for (std::size_t at = 0; at < lit.ids.size(); ++at) {
+        if (lit.ids[at] != 1) continue;
+        darkest = std::min(darkest, brightness(lit, at)), brightest = std::max(brightest, brightness(lit, at));
+        flatLow = std::min(flatLow, brightness(flat, at)), flatHigh = std::max(flatHigh, brightness(flat, at));
+    }
+    CHECK(flatHigh - flatLow <= 3);
+    CHECK(darkest < brightest * 0.8);  // a quarter of the key light, seen through the gamma of the screen
+}
