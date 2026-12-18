@@ -9,6 +9,7 @@
 #include <QKeyEvent>
 #include <QLineF>
 #include <QMouseEvent>
+#include <QCursor>
 #include <QPainter>
 #include <QWheelEvent>
 
@@ -227,10 +228,56 @@ void SchematicView::refresh() {
         m_frame = ctrlboard::io::schematicFrame(schematic);
     }
     pruneSelection();
+    if (m_floating && m_selected.empty()) m_floating = m_dragging = false;  // undone under the cursor
+    findLooseEnds();
     if (m_autoFit) {
         fit();
     }
     update();
+}
+
+// As KiCad shows them on the screen (not on paper): a wire end that touches nothing gets a small square, a pin
+// nothing is joined to a small circle. So a wire that stops short of a pin is seen at once.
+void SchematicView::findLooseEnds() {
+    const Schematic& schematic = sheet();
+    m_looseWireEnds.clear();
+    m_loosePins.clear();
+    std::vector<Point> pins;
+    for (const SchSymbol& symbol : schematic.symbols) {
+        for (const SymbolPin& pin : symbol.symbol.pins) {
+            if (!pin.hidden) pins.push_back(pinPosition(symbol, pin));
+        }
+    }
+    std::vector<Point> boxPins;
+    for (const SchSheetBox& box : schematic.boxes) {
+        for (const SheetPin& pin : box.pins) boxPins.push_back(pin.at);
+    }
+    const auto has = [](const std::vector<Point>& points, Point p) { return std::find(points.begin(), points.end(), p) != points.end(); };
+    const auto labelled = [&](Point p) {
+        return std::any_of(schematic.labels.begin(), schematic.labels.end(), [&](const SchLabel& label) { return label.at == p; }) ||
+               has(schematic.noConnects, p);
+    };
+    for (std::size_t w = 0; w < schematic.wires.size(); ++w) {
+        const SchWire& wire = schematic.wires[w];
+        for (Point end : {wire.a, wire.b}) {
+            bool touches = has(pins, end) || has(boxPins, end) || labelled(end);
+            for (std::size_t other = 0; other < schematic.wires.size() && !touches; ++other) {
+                touches = other != w && onSegment(end, schematic.wires[other].a, schematic.wires[other].b);
+            }
+            // A net name somewhere along a wire lets it end there freely.
+            for (const SchLabel& label : schematic.labels) {
+                touches = touches || (!wire.bus && onSegment(label.at, wire.a, wire.b));
+            }
+            if (!touches) m_looseWireEnds.push_back(end);
+        }
+    }
+    for (std::size_t i = 0; i < pins.size(); ++i) {
+        const Point at = pins[i];
+        bool joined = labelled(at) || has(boxPins, at);
+        for (std::size_t other = 0; other < pins.size() && !joined; ++other) joined = other != i && pins[other] == at;
+        for (const SchWire& wire : schematic.wires) joined = joined || (!wire.bus && onSegment(at, wire.a, wire.b));
+        if (!joined) m_loosePins.push_back(at);
+    }
 }
 
 void SchematicView::fit() {
@@ -258,6 +305,7 @@ void SchematicView::finishEdit() {
 // ---- state --------------------------------------------------------------------
 
 void SchematicView::setTool(Tool tool) {
+    if (m_floating) endFloating(true);
     wireFinish();
     m_corners.clear();
     m_tool = tool;
@@ -295,6 +343,7 @@ void SchematicView::startPlacing(const SymbolDef& symbol, const std::string& val
 }
 
 void SchematicView::select(Selection selection) {
+    if (m_floating) endFloating(true);  // something else is picked: what hung on the cursor stays where it is
     m_selected.clear();
     if (selection.kind != Selection::Kind::None) {
         m_selected.push_back(selection);
@@ -668,7 +717,7 @@ void SchematicView::rotateSelected() {
     if (!any) {
         return;
     }
-    m_session.checkpoint();
+    if (!m_floating) m_session.checkpoint();  // what hangs on the cursor turns within its paste or move
     // Several drawings turn together, as one: about the room they take all together.
     const std::vector<int> drawings = selectedDrawings();
     if (drawings.size() > 1) {
@@ -714,6 +763,11 @@ void SchematicView::rotateSelected() {
             const Point now = drawingBox(drawing).first;
             moveGraphic(drawing, {low.x - now.x, low.y - now.y});
         }
+    }
+    if (m_floating) {
+        // It goes on hanging on the cursor from where it is now.
+        m_dragFrom = rect().contains(m_mouseAt) ? m_mouseAt : mapFromGlobal(QCursor::pos());
+        beginDrag();
     }
     finishEdit();
 }
@@ -957,6 +1011,37 @@ void SchematicView::paste() {
     }
     emit selectionChanged();
     finishEdit();
+    startFloating(false);
+}
+
+// What was pasted (or is moved with M) hangs on the cursor until a click puts it down, as in KiCad; Esc
+// takes it back: a paste is undone, a move goes back where it was.
+void SchematicView::startFloating(bool checkpoint) {
+    if (m_selected.empty() || !isVisible()) return;
+    if (checkpoint) m_session.checkpoint();
+    m_floating = true;
+    m_dragging = true;
+    m_dragMoved = true;
+    m_autoFit = false;
+    m_dragFrom = rect().contains(m_mouseAt) ? m_mouseAt : mapFromGlobal(QCursor::pos());
+    beginDrag();
+    emit hint(tr("Click to put it down, R turns it, Esc takes it back."));
+}
+
+void SchematicView::endFloating(bool keep) {
+    if (!m_floating) return;
+    m_floating = false;
+    m_dragging = false;
+    m_dragEnds = 15;
+    if (keep) {
+        tidy();
+        finishEdit();
+    } else {
+        m_session.undo();
+        m_selected.clear();
+        emit selectionChanged();
+        refresh();
+    }
 }
 
 void SchematicView::duplicateSelected() {
@@ -1032,6 +1117,7 @@ void SchematicView::wireClick(Point point) {
         m_wireLast = point;
         m_wireSteps.clear();
         m_wireLevelFirst = !pinUprightAt(point);  // a wire leaves a pin the way the pin points
+        m_postureSet = false;
         return;
     }
     if (point == m_wireLast) {
@@ -1057,6 +1143,7 @@ void SchematicView::wireClick(Point point) {
     schematic.wires.push_back({m_wireLast, point, m_wireBus});
     m_wireLast = point;
     m_wireLevelFirst = !lastLevel;  // and goes on across the piece just drawn
+    m_postureSet = false;
     if (lands) {
         wireFinish();
     } else {
@@ -1094,6 +1181,10 @@ void SchematicView::wheelEvent(QWheelEvent* event) {
 
 void SchematicView::mousePressEvent(QMouseEvent* event) {
     setFocus();
+    if (m_floating) {
+        endFloating(event->button() == Qt::LeftButton);
+        return;
+    }
     if (event->button() == Qt::MiddleButton || event->button() == Qt::RightButton) {
         if (event->button() == Qt::RightButton && m_wiring) {
             wireFinish();
@@ -1561,9 +1652,21 @@ void SchematicView::resizeTo(Point corner) {
 }
 
 void SchematicView::mouseMoveEvent(QMouseEvent* event) {
+    m_mouseAt = event->pos();
     m_cursor = snapped(toSchematic(event->position()));
     emit cursorMoved(toMm(m_cursor.x), toMm(m_cursor.y));
     m_cursorInside = true;
+    // As in KiCad, the first piece of a wire goes the way the mouse first went from the last corner:
+    // down and then left makes a wire that goes down first. Back on the corner, the choice is open again.
+    if (m_wiring && !m_postureSet) {
+        const Coord dx = std::abs(m_cursor.x - m_wireLast.x), dy = std::abs(m_cursor.y - m_wireLast.y);
+        if (dx != dy) {
+            m_wireLevelFirst = dx > dy;
+            m_postureSet = true;
+        }
+    } else if (m_wiring && m_cursor == m_wireLast) {
+        m_postureSet = false;
+    }
     if (Appearance::cursor() != Appearance::Cursor::Pointer) update();  // the drawn cross follows the mouse
     if (m_panning) {
         const QPoint delta = event->pos() - m_panFrom;
@@ -1746,6 +1849,7 @@ bool SchematicView::finishDrawing() {
 bool SchematicView::switchCorner() {
     if (!m_wiring) return false;
     m_wireLevelFirst = !m_wireLevelFirst;  // the corner goes to the other side
+    m_postureSet = true;                     // and stays there whatever the mouse does
     update();
     return true;
 }
@@ -1761,6 +1865,14 @@ void SchematicView::keyPressEvent(QKeyEvent* event) {
     if ((event->key() == Qt::Key_Return || event->key() == Qt::Key_Enter) && finishDrawing()) return;
     if (event->key() == Qt::Key_Backspace && stepBack()) return;
     if ((event->key() == Qt::Key_Slash || event->key() == Qt::Key_Space) && switchCorner()) return;
+    if (event->key() == Qt::Key_Escape && m_floating) {
+        endFloating(false);
+        return;
+    }
+    if (event->key() == Qt::Key_M && event->modifiers() == Qt::NoModifier && m_tool == Tool::Select && !m_selected.empty() && !m_dragging) {
+        startFloating(true);
+        return;
+    }
     if (event->key() == Qt::Key_Escape) {
         if (m_wiring) {
             wireFinish();
@@ -1950,6 +2062,15 @@ void SchematicView::paintEvent(QPaintEvent*) {
         } else {
             painter.drawLine(toScreen(m_drawFrom), toScreen(m_cursor));
         }
+    }
+    // Loose ends, on the screen only.
+    {
+        const double size = std::max(3.0, 0.4 * m_scale);
+        painter.setBrush(Qt::NoBrush);
+        painter.setPen(QPen(Appearance::colour(Appearance::style().wire), 1.2));
+        for (Point end : m_looseWireEnds) painter.drawRect(QRectF(toScreen(end) - QPointF(size, size), QSizeF(2 * size, 2 * size)));
+        painter.setPen(QPen(Appearance::colour(Appearance::style().pin), 1.2));
+        for (Point at : m_loosePins) painter.drawEllipse(toScreen(at), size, size);
     }
     // The wire being drawn: from the last corner to the cursor.
     if (m_wiring) {

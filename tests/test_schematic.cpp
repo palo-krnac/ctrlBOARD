@@ -1965,3 +1965,34 @@ TEST_CASE("Power symbols are drawn with the pen of the wires") {
     const std::string svg = io::renderSchematicSvg(sheet, style);
     REQUIRE(svg.find("stroke=\"" + style.power + "\" stroke-width=\"0.27\"") != std::string::npos);
 }
+
+TEST_CASE("A part named by no value takes the name of its symbol, and a part lying across is written over") {
+    const auto symbols = builtinSymbols();
+    Schematic sheet;
+    SymbolDef unnamed = symbols.at("R");
+    unnamed.value.clear();
+    REQUIRE(makeSchSymbol(sheet, unnamed).value == "R");
+    SchSymbol part = makeSchSymbol(sheet, symbols.at("C"));
+    part.position = {fromMm(50.8), fromMm(50.8)};
+    const SymbolTexts upright = symbolTexts(part);
+    REQUIRE_FALSE(upright.centred);
+    part.rotation = 90;
+    const Point a = pinPosition(part, part.symbol.pins[0]), b = pinPosition(part, part.symbol.pins[1]);
+    REQUIRE(a.y == b.y);  // the capacitor stands upright; turned, it lies across
+    const SymbolTexts across = symbolTexts(part);
+    REQUIRE(across.centred);
+    // Both texts over the part, between its pins: not on a pin.
+    REQUIRE(across.reference.y > std::max(a.y, part.position.y));
+    REQUIRE(across.value.y > std::max(a.y, part.position.y));
+    REQUIRE(across.reference.x > std::min(a.x, b.x));
+    REQUIRE(across.reference.x < std::max(a.x, b.x));
+}
+
+TEST_CASE("The standard frame has numbers along the top and letters down the sides, as KiCad's sheet") {
+    Schematic sheet;
+    sheet.frame = builtinFrame("Standard");
+    REQUIRE(sheet.frame.zones);
+    const std::string svg = io::renderSchematicSvg(sheet);
+    // Written in the stroke font: each letter carries its text as a title.
+    for (const char* name : {"<title>1</title>", "<title>2</title>", "<title>A</title>", "<title>B</title>"}) REQUIRE(svg.find(name) != std::string::npos);
+}

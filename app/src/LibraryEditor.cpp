@@ -1,3 +1,4 @@
+#include "Folders.h"
 #include "LibraryEditor.h"
 
 #include <optional>
@@ -203,7 +204,7 @@ LibraryEditor::LibraryEditor(ctrlboard::mcp::Session& session, QWidget* parent) 
     modelLayout->addWidget(pickModel);
     modelLayout->addWidget(dropModel);
     connect(pickModel, &QPushButton::clicked, this, [this] {
-        const QString path = QFileDialog::getOpenFileName(this, tr("3D Model"), QString(), tr("STEP models (*.step *.stp)"));
+        const QString path = QFileDialog::getOpenFileName(this, tr("3D Model"), lastFolder(), tr("STEP models (*.step *.stp)"));
         if (path.isEmpty()) {
             return;
         }

@@ -159,6 +159,8 @@ private:
     bool pageActive(const QWidget* page) const;
     void showPage(QWidget* page);
     void detachPage(QWidget* page);
+    QString startFolder() const;
+    static void keepFolder(const QString& file);
     // Cross-probing, as KiCad does it: a part selected in the schematic is selected on the board (2D and the
     // 3D window) too, and one selected on the board in the schematic, on its sheet.
     void probeFromSchematic();

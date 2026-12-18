@@ -178,7 +178,8 @@ SchSymbol makeSchSymbol(const Schematic& schematic, const SymbolDef& symbol, int
     part.symbol = symbolUnit(symbol, part.unit);
     part.reference = schematic.nextReference(symbol.prefix);
     part.footprint = symbol.footprint;
-    part.value = symbol.value;
+    // As in KiCad: a part whose symbol names no value is valued by the name of its symbol (Conn_01x04).
+    part.value = symbol.value.empty() ? symbol.name : symbol.value;
     part.fields = symbol.fields;
     if (symbol.power) {
         part.value = groundNetOf(symbol);
@@ -1151,6 +1152,9 @@ std::map<std::string, SymbolDef> builtinSymbols() {
     symbols["LED"] = twoPin("LED", "D", led);
     symbols["LED"].pins[0].name = "K";
     symbols["LED"].pins[1].name = "A";
+    // A footprint to start with, so a part reaches the board without a stop on the way: the 0603 chip of its
+    // kind from the basic library. Changed in the part's window, as any footprint.
+    for (const char* kind : {"R", "C", "L", "LED", "D"}) symbols[kind].footprint = std::string(kind) + "_0603";
 
     SymbolDef ground;
     ground.name = "GND";
@@ -1278,7 +1282,8 @@ std::vector<FrameTemplate> builtinFrames() {
     standard.name = "Standard";
     standard.margin = 10;
     standard.gap = 2;
-    standard.zones = false;
+    // Numbers along the top and bottom, letters down the sides, every 50 mm, as KiCad's sheet has them.
+    standard.zones = true;
     standard.blockWidth = 110;
     standard.blockHeight = 44;
     standard.lines = {{0, 17, 110, 17, 0.15}, {0, 24, 110, 24, 0.15}, {0, 32, 110, 32, 0.15}, {0, 38, 110, 38, 0.15},
