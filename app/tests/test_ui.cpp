@@ -77,6 +77,9 @@
 #include "Theme.h"
 #include "Icons.h"
 #include <QDir>
+#include <QDragEnterEvent>
+#include <QDropEvent>
+#include <QUrl>
 #include <QFontMetricsF>
 #include <QMenuBar>
 #include <QScreen>
@@ -2817,6 +2820,45 @@ private slots:
         QVERIFY(!schematic.wires.empty());
         QCOMPARE(schematic.wires.front().a, pin);
         QCOMPARE(schematic.wires.front().b.x, pin.x);  // the first piece runs upright
+
+        // W4: with the select tool, a click on the open end of a pin starts a wire there (KiCad's auto-start);
+        // when it is finished the tool is the select tool again.
+        schematic.wires.clear();
+        view.setTool(SchematicView::Tool::Select);
+        session.notify();
+        view.refresh();
+        const Point other = pinPosition(schematic.symbols[0], schematic.symbols[0].symbol.pins[1]);
+        QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at(other));
+        QCOMPARE(view.tool(), SchematicView::Tool::Wire);
+        const Point away = {other.x + 4 * kSchematicGrid, other.y};
+        QTest::mouseMove(&view, at(away));
+        QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at(away));
+        QTest::keyClick(&view, Qt::Key_Escape);
+        QCOMPARE(view.tool(), SchematicView::Tool::Select);
+        QVERIFY(!schematic.wires.empty());
+        QCOMPARE(schematic.wires.front().a, other);
+
+        // W2: the part is dragged; the wire on its pin stays on the pin, its far end stays where it was.
+        const Point farEnd = schematic.wires.front().b;
+        SchLabel name;
+        name.net = "SIG";
+        name.at = farEnd;
+        schematic.labels.push_back(name);
+        const Point body = schematic.symbols[0].position;
+        QTest::mousePress(&view, Qt::LeftButton, Qt::NoModifier, at(body));
+        QTest::mouseMove(&view, at({body.x, body.y + 4 * kSchematicGrid}));
+        QTest::mouseMove(&view, at({body.x, body.y + 8 * kSchematicGrid}));
+        QTest::mouseRelease(&view, Qt::LeftButton, Qt::NoModifier, at({body.x, body.y + 8 * kSchematicGrid}));
+        QCOMPARE(schematic.symbols[0].position.y, body.y + 8 * kSchematicGrid);
+        const Point moved1 = pinPosition(schematic.symbols[0], schematic.symbols[0].symbol.pins[1]);
+        bool onPin = false, farStays = false;
+        for (const SchWire& wire : schematic.wires) {
+            onPin = onPin || wire.a == moved1 || wire.b == moved1;
+            farStays = farStays || wire.a == farEnd || wire.b == farEnd;
+        }
+        QVERIFY(onPin);
+        QVERIFY(farStays);
+        QCOMPARE(schematic.labels.back().at, farEnd);  // the net name at the far end stays with it
     }
 
     // Checks taken from KiCad's fixes of undo and redo (docs/kicad-opravy.csv, U1-U15).
@@ -3079,6 +3121,400 @@ private slots:
         QTest::keySequence(rows, QKeySequence::Paste);
         QCOMPARE(editor->footprint().pads.size(), std::size_t{3});
         QCOMPARE(editor->footprint().pads[2].name, std::string("A3"));
+        // S6: Delete on a cell empties the cell, not the whole pad.
+        rows->setCurrentCell(2, 0);
+        rows->setRangeSelected(QTableWidgetSelectionRange(2, 0, 2, 0), true);
+        QTest::keyClick(rows, Qt::Key_Delete);
+        QCOMPARE(editor->footprint().pads.size(), std::size_t{3});
+        QCOMPARE(editor->footprint().pads[2].name, std::string());
+    }
+
+    // Checks taken from KiCad's fixes of rotating and mirroring (docs/kicad-opravy.csv, R1-R12).
+    void aBlockTurnsAndMirrorsAsOneAndTheBoardIsSeenFromBelow() {
+        ctrlboard::mcp::Session session;
+        Schematic& schematic = session.board.schematic;
+        for (int i = 0; i < 2; ++i) {
+            SchSymbol part = makeSchSymbol(schematic, builtinSymbols().at("R"));
+            part.position = {fromMm(50.8 + 15.24 * i), fromMm(101.6)};
+            schematic.symbols.push_back(part);
+        }
+        const auto pin = [&](int s, int p) { return pinPosition(schematic.symbols[static_cast<std::size_t>(s)], schematic.symbols[static_cast<std::size_t>(s)].symbol.pins[static_cast<std::size_t>(p)]); };
+        // A wire from the top pin of the first to the top pin of the second, with a bend up.
+        const Point a = pin(0, 0), b = pin(1, 0);
+        const Point up = {a.x, a.y + 5 * kSchematicGrid}, over = {b.x, a.y + 5 * kSchematicGrid};
+        schematic.wires = {{a, up}, {up, over}, {over, b}};
+        SchematicView view(session);
+        view.resize(1000, 700);
+        view.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&view));
+        const auto joined = [&] {
+            // Both parts are still on the ends of the wire: one net.
+            const SchConnectivity nets = findSchematicNets(session.board.schematic);
+            for (const SchNet& net : nets.nets) {
+                int on = 0;
+                for (const auto& [ref, number] : net.pins) on += (ref == "R1" || ref == "R2") ? 1 : 0;
+                if (on == 2) return true;
+            }
+            return false;
+        };
+        QVERIFY(joined());
+        const double apart = std::hypot(static_cast<double>(schematic.symbols[1].position.x - schematic.symbols[0].position.x),
+                                        static_cast<double>(schematic.symbols[1].position.y - schematic.symbols[0].position.y));
+        // R1, R3: all of it turned: one block, the parts still as far apart, the wire still on both pins.
+        view.selectAll();
+        view.rotateSelected();
+        QCOMPARE(session.board.schematic.symbols[0].rotation, 90);
+        QCOMPARE(session.board.schematic.symbols[0].position.x, session.board.schematic.symbols[1].position.x);  // now one above the other
+        QCOMPARE(std::hypot(static_cast<double>(session.board.schematic.symbols[1].position.x - session.board.schematic.symbols[0].position.x),
+                            static_cast<double>(session.board.schematic.symbols[1].position.y - session.board.schematic.symbols[0].position.y)), apart);
+        QVERIFY(joined());
+        for (const SchSymbol& symbol : session.board.schematic.symbols) {
+            QCOMPARE(symbol.position.x % 1'270'000, Coord{0});  // on the 1.27 mm grid everything sits on
+            QCOMPARE(symbol.position.y % 1'270'000, Coord{0});
+        }
+        // Mirrored as a block: still joined. Four turns bring it back.
+        view.mirrorSelected();
+        QVERIFY(joined());
+        view.mirrorSelected();
+        for (int i = 0; i < 3; ++i) view.rotateSelected();
+        QCOMPARE(session.board.schematic.symbols[0].rotation, 0);
+        QVERIFY(joined());
+        // R7: with nothing selected, turning does nothing.
+        const std::size_t steps = session.undoStack.size();
+        view.select({});
+        view.rotateSelected();
+        view.mirrorSelected();
+        QCOMPARE(session.undoStack.size(), steps);
+
+        // R6: the board seen from below: left and right change places, a point under the mouse is still that point.
+        Board& board = session.board;
+        board.setRectangularOutline(fromMm(40), fromMm(30));
+        BoardView boardView(session);
+        boardView.resize(800, 600);
+        boardView.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&boardView));
+        boardView.fit();
+        const Point leftPoint{fromMm(5), fromMm(15)}, rightPoint{fromMm(35), fromMm(15)};
+        QVERIFY(boardView.toScreen(leftPoint).x() < boardView.toScreen(rightPoint).x());
+        boardView.setFlipped(true);
+        QVERIFY(boardView.toScreen(leftPoint).x() > boardView.toScreen(rightPoint).x());
+        const Point back = boardView.toBoard(boardView.toScreen(leftPoint));
+        QVERIFY(std::abs(back.x - leftPoint.x) < fromMm(0.01) && std::abs(back.y - leftPoint.y) < fromMm(0.01));
+        // The command of the window turns the board of the window over, and back.
+        MainWindow window;
+        window.resize(1000, 700);
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        auto* shown = window.findChild<BoardView*>();
+        QAction* flip = window.findChild<QAction*>("cmd:Flip Board View");
+        QVERIFY(flip && shown);
+        flip->trigger();
+        QVERIFY(shown->flipped() && flip->isChecked());
+        flip->trigger();
+        QVERIFY(!shown->flipped() && !flip->isChecked());
+    }
+
+    // Checks taken from KiCad's fixes of snapping and the grid (docs/kicad-opravy.csv, S1-S6).
+    void escapeInTheMiddleOfADragPutsItBack() {
+        // As KiCad: Esc while dragging gives the drag up; nothing is left to undo or redo.
+        ctrlboard::mcp::Session session;
+        Board& board = session.board;
+        board.setRectangularOutline(fromMm(40), fromMm(30));
+        Footprint part = session.library.at("R_0603");
+        part.reference = "R1";
+        part.position = {fromMm(20), fromMm(15)};
+        board.footprints.push_back(part);
+        BoardView view(session);
+        view.resize(800, 600);
+        view.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&view));
+        view.fit();
+        const auto at = [&](Point p) { return view.toScreen(p).toPoint(); };
+        const Point was = board.footprints[0].position;
+        QTest::mousePress(&view, Qt::LeftButton, Qt::NoModifier, at(was));
+        QTest::mouseMove(&view, at({was.x + fromMm(2), was.y}));
+        QTest::mouseMove(&view, at({was.x + fromMm(5), was.y + fromMm(3)}));
+        QVERIFY(!(board.footprints[0].position == was));
+        QTest::keyClick(&view, Qt::Key_Escape);
+        QCOMPARE(session.board.footprints[0].position, was);
+        QTest::mouseRelease(&view, Qt::LeftButton, Qt::NoModifier, at({was.x + fromMm(5), was.y + fromMm(3)}));
+        QCOMPARE(session.board.footprints[0].position, was);
+        QVERIFY(session.undoStack.empty());
+        QVERIFY(session.redoStack.empty());
+
+        // The same in the schematic.
+        ctrlboard::mcp::Session drawn;
+        Schematic& schematic = drawn.board.schematic;
+        SchSymbol symbol = makeSchSymbol(schematic, builtinSymbols().at("R"));
+        symbol.position = {fromMm(50.8), fromMm(50.8)};
+        schematic.symbols.push_back(symbol);
+        SchematicView sheetView(drawn);
+        sheetView.resize(1000, 700);
+        sheetView.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&sheetView));
+        const auto on = [&](Point p) { return sheetView.toScreen(p).toPoint(); };
+        const Point body = schematic.symbols[0].position;
+        QTest::mousePress(&sheetView, Qt::LeftButton, Qt::NoModifier, on(body));
+        QTest::mouseMove(&sheetView, on({body.x, body.y + 4 * kSchematicGrid}));
+        QTest::mouseMove(&sheetView, on({body.x, body.y + 8 * kSchematicGrid}));
+        QVERIFY(!(drawn.board.schematic.symbols[0].position == body));
+        QTest::keyClick(&sheetView, Qt::Key_Escape);
+        QTest::mouseRelease(&sheetView, Qt::LeftButton, Qt::NoModifier, on({body.x, body.y + 8 * kSchematicGrid}));
+        QCOMPARE(drawn.board.schematic.symbols[0].position, body);
+        QVERIFY(drawn.undoStack.empty());
+        QVERIFY(drawn.redoStack.empty());
+
+        // D8: a frame over half of the part, drawn to the right, takes nothing (the part is not wholly inside);
+        // the same frame drawn to the left takes it, as it touches it.
+        const QPoint corner = on({body.x - 4 * kSchematicGrid, body.y + 6 * kSchematicGrid});
+        const QPoint across = on({body.x, body.y - 6 * kSchematicGrid});
+        const auto frame = [&](QPoint from, QPoint to) {
+            sheetView.select({});
+            QTest::mousePress(&sheetView, Qt::LeftButton, Qt::NoModifier, from);
+            QTest::mouseMove(&sheetView, (from + to) / 2);
+            QTest::mouseMove(&sheetView, to);
+            QTest::mouseRelease(&sheetView, Qt::LeftButton, Qt::NoModifier, to);
+            return sheetView.selected().size();
+        };
+        QCOMPARE(frame(corner, across), std::size_t{0});
+        QCOMPARE(frame(QPoint(across.x(), corner.y()), QPoint(corner.x(), across.y())), std::size_t{1});
+
+        // D4: a locked footprint is not dragged.
+        view.select({BoardView::Selection::Kind::Footprint, 0});
+        view.toggleLockSelected();
+        QVERIFY(session.board.footprints[0].locked);
+        QTest::mousePress(&view, Qt::LeftButton, Qt::NoModifier, at(was));
+        QTest::mouseMove(&view, at({was.x + fromMm(2), was.y}));
+        QTest::mouseMove(&view, at({was.x + fromMm(5), was.y}));
+        QTest::mouseRelease(&view, Qt::LeftButton, Qt::NoModifier, at({was.x + fromMm(5), was.y}));
+        QCOMPARE(session.board.footprints[0].position, was);
+
+        // D8 on the board: half of the pads in a frame drawn to the right is not enough; drawn to the left it is.
+        const auto band = [&](Point from, Point to) {
+            view.select({});
+            QTest::mousePress(&view, Qt::LeftButton, Qt::NoModifier, at(from));
+            QTest::mouseMove(&view, (at(from) + at(to)) / 2);
+            QTest::mouseMove(&view, at(to));
+            QTest::mouseRelease(&view, Qt::LeftButton, Qt::NoModifier, at(to));
+            return view.selection().kind == BoardView::Selection::Kind::Footprint;
+        };
+        QVERIFY(!band({was.x - fromMm(4), was.y + fromMm(4)}, {was.x, was.y - fromMm(4)}));
+        QVERIFY(band({was.x, was.y + fromMm(4)}, {was.x - fromMm(4), was.y - fromMm(4)}));
+        QVERIFY(band({was.x - fromMm(4), was.y + fromMm(4)}, {was.x + fromMm(4), was.y - fromMm(4)}));
+    }
+
+    void moveExactlyAndDeleteInTheMiddleOfAMove() {
+        ctrlboard::mcp::Session session;
+        Board& board = session.board;
+        board.setRectangularOutline(fromMm(40), fromMm(30));
+        Footprint part = session.library.at("R_0603");
+        part.reference = "R1";
+        part.position = {fromMm(20), fromMm(15)};
+        board.footprints.push_back(part);
+        BoardView view(session);
+        view.resize(800, 600);
+        view.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&view));
+        view.fit();
+        const auto at = [&](Point p) { return view.toScreen(p).toPoint(); };
+        // V2: Move Exactly moves by the distance typed, in one step of undo.
+        view.select({BoardView::Selection::Kind::Footprint, 0});
+        QVERIFY(view.moveSelectedBy({fromMm(1.25), fromMm(-2)}));
+        QCOMPARE(session.board.footprints[0].position, (Point{fromMm(21.25), fromMm(13)}));
+        QCOMPARE(session.undoStack.size(), std::size_t{1});
+        session.undo();
+        QCOMPARE(session.board.footprints[0].position, (Point{fromMm(20), fromMm(15)}));
+        session.undoStack.clear();
+        session.redoStack.clear();
+        // V1: Delete in the middle of a drag deletes the part; one undo brings it back where it was.
+        const Point was = session.board.footprints[0].position;
+        view.select({BoardView::Selection::Kind::Footprint, 0});
+        QTest::mousePress(&view, Qt::LeftButton, Qt::NoModifier, at(was));
+        QTest::mouseMove(&view, at({was.x + fromMm(2), was.y}));
+        QTest::mouseMove(&view, at({was.x + fromMm(4), was.y}));
+        view.deleteSelected();
+        QTest::mouseRelease(&view, Qt::LeftButton, Qt::NoModifier, at({was.x + fromMm(4), was.y}));
+        QVERIFY(session.board.footprints.empty());
+        QCOMPARE(session.undoStack.size(), std::size_t{1});
+        session.undo();
+        QCOMPARE(session.board.footprints.size(), std::size_t{1});
+        QCOMPARE(session.board.footprints[0].position, was);
+
+        // V1: M picks the selected part up, it follows the mouse without a button, a click puts it down;
+        // Esc instead puts it back and it stays selected.
+        session.undoStack.clear();
+        session.redoStack.clear();
+        view.select({BoardView::Selection::Kind::Footprint, 0});
+        QTest::mouseMove(&view, at(was));
+        QTest::keyClick(&view, Qt::Key_M);
+        QTest::mouseMove(&view, at({was.x + fromMm(1), was.y}));
+        QTest::mouseMove(&view, at({was.x + fromMm(3), was.y}));
+        QVERIFY(std::abs(session.board.footprints[0].position.x - (was.x + fromMm(3))) <= fromMm(0.6));
+        QTest::keyClick(&view, Qt::Key_Escape);
+        QCOMPARE(session.board.footprints[0].position, was);
+        QCOMPARE(view.selection().kind, BoardView::Selection::Kind::Footprint);
+        QVERIFY(session.undoStack.empty());
+        QTest::mouseMove(&view, at(was));
+        QTest::keyClick(&view, Qt::Key_M);
+        QTest::mouseMove(&view, at({was.x + fromMm(1), was.y}));
+        QTest::mouseMove(&view, at({was.x + fromMm(3), was.y}));
+        QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at({was.x + fromMm(3), was.y}));
+        QTest::mouseMove(&view, at({was.x + fromMm(6), was.y}));
+        QVERIFY(session.board.footprints[0].position.x > was.x + fromMm(2));
+        QVERIFY(session.board.footprints[0].position.x < was.x + fromMm(4));  // put down: it no longer follows
+        QCOMPARE(session.undoStack.size(), std::size_t{1});
+
+        // V5: Get and Move brings the footprint to the cursor; a click puts it there.
+        const Point target = {fromMm(8), fromMm(8)};
+        QTest::mouseMove(&view, at(target));
+        QVERIFY(view.getAndMove(0));
+        QVERIFY(std::abs(session.board.footprints[0].position.x - target.x) <= fromMm(0.6));
+        QVERIFY(std::abs(session.board.footprints[0].position.y - target.y) <= fromMm(0.6));
+        QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at(target));
+        QVERIFY(std::abs(session.board.footprints[0].position.x - target.x) <= fromMm(0.6));
+        QCOMPARE(session.undoStack.size(), std::size_t{2});
+
+        // In the schematic the distance is rounded to the grid; Delete while a copy hangs on the cursor drops it.
+        ctrlboard::mcp::Session drawn;
+        Schematic& schematic = drawn.board.schematic;
+        SchSymbol symbol = makeSchSymbol(schematic, builtinSymbols().at("R"));
+        symbol.position = {fromMm(50.8), fromMm(50.8)};
+        schematic.symbols.push_back(symbol);
+        SchematicView sheetView(drawn);
+        sheetView.resize(1000, 700);
+        sheetView.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&sheetView));
+        sheetView.select({SchematicView::Selection::Kind::Symbol, 0});
+        QVERIFY(sheetView.moveSelectedBy({fromMm(2.6), 0}));
+        QCOMPARE(drawn.board.schematic.symbols[0].position, (Point{fromMm(50.8 + 2.54), fromMm(50.8)}));
+        sheetView.select({SchematicView::Selection::Kind::Symbol, 0});
+        sheetView.copySelected();
+        sheetView.paste();
+        QCOMPARE(drawn.board.schematic.symbols.size(), std::size_t{2});
+        sheetView.deleteSelected();
+        QCOMPARE(drawn.board.schematic.symbols.size(), std::size_t{1});
+        QVERIFY(!sheetView.busy());
+    }
+
+    void selectConnectionAndSelectAll() {
+        // S3: from one wire, Select Connection takes every wire joined to it, and not a wire elsewhere.
+        ctrlboard::mcp::Session drawn;
+        Schematic& schematic = drawn.board.schematic;
+        const Coord g = kSchematicGrid;
+        schematic.wires = {{{0, 0}, {4 * g, 0}}, {{4 * g, 0}, {4 * g, 4 * g}}, {{2 * g, 0}, {2 * g, -3 * g}}, {{10 * g, 0}, {14 * g, 0}}};
+        SchematicView sheetView(drawn);
+        sheetView.select({SchematicView::Selection::Kind::Wire, 0});
+        sheetView.selectConnection();
+        QCOMPARE(sheetView.selected().size(), std::size_t{3});
+        for (const auto& item : sheetView.selected()) QVERIFY(item.index != 3);
+        // S4: Select All on the board takes every footprint.
+        ctrlboard::mcp::Session session;
+        Footprint part = session.library.at("R_0603");
+        for (int i = 0; i < 3; ++i) {
+            part.reference = "R" + std::to_string(i + 1);
+            part.position = {fromMm(5 + 5 * i), fromMm(5)};
+            session.board.footprints.push_back(part);
+        }
+        session.board.footprints[2].side = Side::Back;
+        BoardView view(session);
+        view.selectAll();
+        QCOMPARE(view.selectedFootprints().size(), std::size_t{3});
+        // S1: with the back copper hidden, a part on the back is neither clicked nor taken by Select All.
+        session.board.setRectangularOutline(fromMm(25), fromMm(10));
+        view.resize(800, 600);
+        view.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&view));
+        view.fit();
+        view.setLayerVisible(session.board.copperLayers - 1, false);
+        view.select({});
+        QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, view.toScreen(session.board.footprints[2].position).toPoint());
+        QCOMPARE(view.selection().kind, BoardView::Selection::Kind::None);
+        QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, view.toScreen(session.board.footprints[0].position).toPoint());
+        QCOMPARE(view.selection().kind, BoardView::Selection::Kind::Footprint);
+        view.selectAll();
+        QCOMPARE(view.selectedFootprints().size(), std::size_t{2});
+        // Zoom to Selection: the selected part comes to the middle of the view, bigger than before.
+        view.select({BoardView::Selection::Kind::Footprint, 1});
+        const double before = QLineF(view.toScreen({fromMm(0), 0}), view.toScreen({fromMm(1), 0})).length();
+        QVERIFY(view.zoomToSelection());
+        const QPointF middle = view.toScreen(session.board.footprints[1].position);
+        QVERIFY(std::abs(middle.x() - view.width() / 2.0) < 30 && std::abs(middle.y() - view.height() / 2.0) < 30);
+        QVERIFY(QLineF(view.toScreen({fromMm(0), 0}), view.toScreen({fromMm(1), 0})).length() > before);
+        view.select({});
+        QVERIFY(!view.zoomToSelection());
+    }
+
+    void aBoardDroppedOnTheWindowIsOpened() {
+        // As KiCad: a file dragged from the file manager onto the window is opened.
+        Board saved;
+        saved.name = "dropped";
+        saved.setRectangularOutline(fromMm(30), fromMm(20));
+        const QString path = QDir::temp().filePath(QStringLiteral("ctrlboard-drop-test.ctrlboard"));
+        ctrlboard::io::saveBoard(saved, path.toStdString());
+        MainWindow window;
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        QMimeData data;
+        data.setUrls({QUrl::fromLocalFile(path)});
+        QDragEnterEvent enter(QPoint(50, 50), Qt::CopyAction, &data, Qt::LeftButton, Qt::NoModifier);
+        QApplication::sendEvent(&window, &enter);
+        QVERIFY(enter.isAccepted());
+        QDropEvent drop(QPointF(50, 50), Qt::CopyAction, &data, Qt::LeftButton, Qt::NoModifier);
+        QApplication::sendEvent(&window, &drop);
+        QCOMPARE(window.session().board.name, std::string("dropped"));
+        // Anything else is not taken.
+        QMimeData other;
+        other.setUrls({QUrl::fromLocalFile(QDir::temp().filePath(QStringLiteral("notes.txt")))});
+        QDragEnterEvent refused(QPoint(50, 50), Qt::CopyAction, &other, Qt::LeftButton, Qt::NoModifier);
+        refused.setAccepted(false);
+        QApplication::sendEvent(&window, &refused);
+        QVERIFY(!refused.isAccepted());
+        QFile::remove(path);
+    }
+
+    void drawingSnapsToThingsAndToEighthsAndArrowsNudge() {
+        ctrlboard::mcp::Session session;
+        Board& board = session.board;
+        board.setRectangularOutline(fromMm(40), fromMm(30));
+        Footprint part = session.library.at("R_0603");
+        part.reference = "R1";
+        part.position = {fromMm(20), fromMm(15)};
+        board.footprints.push_back(part);
+        BoardView view(session);
+        view.resize(800, 600);
+        view.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&view));
+        view.fit();
+        const auto at = [&](Point p) { return view.toScreen(p).toPoint(); };
+        // S1: a line drawn from near a pad starts on the pad's centre, not on the grid beside it.
+        view.setDrawing(BoardView::DrawKind::Line, DrawLayer::Drawings, false);
+        view.setTool(BoardView::Tool::Draw);
+        const Point pad = padPosition(board.footprints[0], board.footprints[0].pads[0]);
+        const std::size_t before = board.drawings.size();
+        QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at(pad) + QPoint(2, 1));
+        // S2: the second point keeps to 45 degrees: a slightly slanted pull gives a level line ...
+        const Point far = {pad.x + fromMm(8), pad.y + fromMm(0.6)};
+        QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at(far));
+        QCOMPARE(board.drawings.size(), before + 1);
+        QCOMPARE(board.drawings.back().a, pad);
+        QCOMPARE(board.drawings.back().b.y, pad.y);
+        // ... and with Ctrl the line goes where the mouse is.
+        const Point start = {fromMm(5), fromMm(5)}, slant = {fromMm(13), fromMm(6)};
+        QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at(start));
+        QTest::mouseClick(&view, Qt::LeftButton, Qt::ControlModifier, at(slant));
+        QVERIFY(board.drawings.back().b.y != board.drawings.back().a.y);
+        // S3: arrows move the selected footprint one step of the grid.
+        view.setTool(BoardView::Tool::Select);
+        view.select({BoardView::Selection::Kind::Footprint, 0});
+        const Point was = board.footprints[0].position;
+        QTest::keyClick(&view, Qt::Key_Right);
+        QVERIFY(session.board.footprints[0].position.x > was.x);
+        QCOMPARE(session.board.footprints[0].position.y, was.y);
+        QTest::keyClick(&view, Qt::Key_Up);
+        QVERIFY(session.board.footprints[0].position.y > was.y);
+        QVERIFY(session.undo());
+        QVERIFY(session.undo());
+        QCOMPARE(session.board.footprints[0].position, was);
     }
 
     void wiresNamesAndTextsOfPartsAreMovedWithTheMouse() {

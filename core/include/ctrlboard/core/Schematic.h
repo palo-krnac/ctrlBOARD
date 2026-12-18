@@ -369,7 +369,9 @@ struct SchProblem {
     //  symbol, and no passive part through which a supply could come),
     // "input_not_driven" (inputs with nothing that drives them),
     // "no_connect_connected" (a pin that must stay open is wired),
-    // "bus_member" (a wire enters a named bus without the name of one of its nets)
+    // "bus_member" (a wire enters a named bus without the name of one of its nets),
+    // "label_multiple_wires" (a net name where wires cross), "global_label_single" (a global name placed only
+    // once), "label_local_global" (a plain name spelled as a global name of another sheet)
     std::string type;
     std::string message;
     Point at;
@@ -390,6 +392,22 @@ struct SchConnectivity {
 // only ("power/EN" seen from outside), power symbols are known everywhere, and
 // the pins of a sheet box carry nets between a sheet and the one above it.
 SchConnectivity findSchematicNets(const Schematic& schematic);
+
+// Pins whose ends are not on the 1.27 mm grid the wires are drawn on (KiCad's off-grid ERC warning): a wire drawn
+// to such a pin stops beside it. "off_grid" problems, with the sheet each is on.
+std::vector<SchProblem> offGridPins(const Schematic& schematic);
+// Puts what is on the sheet on the 1.27 mm grid, as KiCad's Align Items to Grid: each part so that its first pin
+// lands on the grid (the wires on its pins go along), then the ends of wires, net names, notes and marks.
+// Returns how many things moved.
+int alignToGrid(Schematic& sheet);
+
+// As KiCad's Break Wire: the wire running through the point becomes two wires meeting there (so one half can be
+// dragged on its own). False when no wire runs through the point, or it ends there.
+bool breakWire(Schematic& sheet, Point at);
+
+// The next name of a row of net names, as KiCad's auto-increment: the last number in the name goes up by one
+// ("D7" -> "D8", "A9_N" -> "A10_N"); a name without a number is given back as it is.
+std::string nextName(const std::string& name);
 
 // Keeps the sheets that repeat another one the same as it: what is drawn on one is on all of them,
 // each with its own references. `edited` is the sheet that was just changed (the boxes to go through

@@ -1996,3 +1996,104 @@ TEST_CASE("The standard frame has numbers along the top and letters down the sid
     // Written in the stroke font: each letter carries its text as a title.
     for (const char* name : {"<title>1</title>", "<title>2</title>", "<title>A</title>", "<title>B</title>"}) REQUIRE(svg.find(name) != std::string::npos);
 }
+
+TEST_CASE("Pins off the grid are found and Align Items to Grid puts them on it with their wires") {
+    Schematic sheet;
+    SchSymbol part = makeSchSymbol(sheet, builtinSymbols().at("R"));
+    part.position = {fromMm(50.8) + 300'000, fromMm(50.8) + 200'000};  // as from another program
+    sheet.symbols.push_back(part);
+    const Point pin = pinPosition(sheet.symbols[0], sheet.symbols[0].symbol.pins[0]);
+    sheet.wires.push_back({pin, {pin.x, pin.y + fromMm(10)}});
+    const std::vector<SchProblem> off = offGridPins(sheet);
+    REQUIRE(off.size() == 2);
+    REQUIRE(off[0].type == "off_grid");
+    REQUIRE(alignToGrid(sheet) > 0);
+    REQUIRE(offGridPins(sheet).empty());
+    // The wire still ends on the pin.
+    REQUIRE(sheet.wires[0].a == pinPosition(sheet.symbols[0], sheet.symbols[0].symbol.pins[0]));
+    REQUIRE(alignToGrid(sheet) == 0);
+}
+
+TEST_CASE("U1 and u1 are one reference, as KiCad takes them") {
+    Schematic sheet;
+    SchSymbol a = makeSchSymbol(sheet, builtinSymbols().at("R"));
+    a.reference = "R1";
+    a.position = {fromMm(25.4), fromMm(25.4)};
+    SchSymbol b = a;
+    b.reference = "r1";
+    b.position = {fromMm(50.8), fromMm(25.4)};
+    sheet.symbols = {a, b};
+    const auto problems = findSchematicNets(sheet).problems;
+    REQUIRE(std::any_of(problems.begin(), problems.end(), [](const SchProblem& p) { return p.type == "duplicate_reference"; }));
+}
+
+TEST_CASE("Two wires ending on a pin get a junction dot, as in KiCad") {
+    Schematic sheet;
+    SchSymbol part = makeSchSymbol(sheet, builtinSymbols().at("R"));
+    part.position = {fromMm(50.8), fromMm(50.8)};
+    sheet.symbols.push_back(part);
+    const Point pin = pinPosition(sheet.symbols[0], sheet.symbols[0].symbol.pins[0]);
+    const auto dots = [&] {
+        const std::string svg = io::renderSchematicSvg(sheet);
+        const std::size_t group = svg.find("id=\"junctions\"");
+        REQUIRE(group != std::string::npos);
+        const std::size_t end = svg.find("</g>", group);
+        std::size_t count = 0;
+        for (std::size_t at = svg.find("<circle", group); at != std::string::npos && at < end; at = svg.find("<circle", at + 1)) ++count;
+        return count;
+    };
+    sheet.wires.push_back({pin, {pin.x - fromMm(5.08), pin.y}});
+    REQUIRE(dots() == 0);  // one wire on a pin: no dot
+    sheet.wires.push_back({pin, {pin.x + fromMm(5.08), pin.y}});
+    REQUIRE(dots() == 1);  // two wires and the pin
+}
+
+TEST_CASE("A net name where two wires cross is reported") {
+    Schematic sheet;
+    sheet.wires = {{{0, fromMm(10.16)}, {fromMm(20.32), fromMm(10.16)}}, {{fromMm(10.16), 0}, {fromMm(10.16), fromMm(20.32)}}};
+    SchLabel label;
+    label.net = "X";
+    label.at = {fromMm(10.16), fromMm(10.16)};
+    sheet.labels.push_back(label);
+    const auto problems = findSchematicNets(sheet).problems;
+    REQUIRE(std::any_of(problems.begin(), problems.end(), [](const SchProblem& p) { return p.type == "label_multiple_wires"; }));
+}
+
+TEST_CASE("Break Wire makes two wires meeting at the point") {
+    Schematic sheet;
+    sheet.wires = {{{0, 0}, {fromMm(10.16), 0}}};
+    REQUIRE_FALSE(breakWire(sheet, {0, 0}));
+    REQUIRE_FALSE(breakWire(sheet, {fromMm(5.08), fromMm(2.54)}));
+    REQUIRE(breakWire(sheet, {fromMm(5.08), 0}));
+    REQUIRE(sheet.wires.size() == 2);
+    REQUIRE(sheet.wires[0].b == Point{fromMm(5.08), 0});
+    REQUIRE(sheet.wires[1].a == Point{fromMm(5.08), 0});
+    REQUIRE(sheet.wires[1].b == Point{fromMm(10.16), 0});
+}
+
+TEST_CASE("The next net name of a row goes up by one, as KiCad's increment") {
+    REQUIRE(nextName("D7") == "D8");
+    REQUIRE(nextName("D9") == "D10");
+    REQUIRE(nextName("A9_N") == "A10_N");
+    REQUIRE(nextName("CLK") == "CLK");
+    REQUIRE(nextName("Č9ž") == "Č10ž");
+    REQUIRE(nextName("") == "");
+}
+
+TEST_CASE("A global net name placed once is reported, as KiCad does") {
+    Schematic sheet;
+    sheet.wires = {{{0, 0}, {fromMm(10.16), 0}}};
+    SchLabel label;
+    label.net = "SDA";
+    label.global = true;
+    label.at = {0, 0};
+    sheet.labels.push_back(label);
+    const auto has = [](const Schematic& s, const char* type) {
+        const auto problems = findSchematicNets(s).problems;
+        return std::any_of(problems.begin(), problems.end(), [&](const SchProblem& p) { return p.type == type; });
+    };
+    REQUIRE(has(sheet, "global_label_single"));
+    label.at = {fromMm(10.16), 0};
+    sheet.labels.push_back(label);
+    REQUIRE_FALSE(has(sheet, "global_label_single"));
+}

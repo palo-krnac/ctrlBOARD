@@ -4,6 +4,34 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ## Nevydané
 
+### Prechod opráv KiCadu – číslovanie a drôty
+- F8 (prenos na dosku) sa najprv opýta, či očíslovať nečíslované súčiastky (R?).
+- Rovnaké označenie s inou veľkosťou písmen (U1 a u1) kontrola hlási ako zdvojené, ako KiCad.
+- Bodka spoja aj tam, kde na pin prídu dva drôty.
+- Klik nástrojom výberu na otvorený koniec pinu alebo drôtu začne kresliť drôt; po dokončení sa vráti výber.
+- Nový príkaz Schéma → Prerušiť drôt.
+- Kontrola hlási návestie siete položené na krížení dvoch drôtov.
+
+### Prechod opráv KiCadu – návestia sietí
+- Okno mena siete ponúkne meno o jedno vyššie ako posledné (D7 → D8), ako KiCad.
+- Kontrola hlási globálne meno položené len raz a obyčajné meno, ktoré je inde globálne.
+
+### Prechod opráv KiCadu – ťahanie
+- Esc počas ťahania vráti všetko na pôvodné miesto (doska aj schéma).
+- Súbor pretiahnutý do okna sa otvorí alebo naimportuje.
+- Výber rámikom ako v KiCade: doprava len celé vnútri, doľava aj to, čoho sa dotkne.
+
+### Prechod opráv KiCadu – presun
+- Na doske kláves M: vybrané púzdra visia na kurzore do kliknutia, Esc ich vráti.
+- Úpravy → Presunúť presne... (Ctrl+Shift+M) v schéme aj na doske.
+- Úpravy → Priniesť a presunúť púzdro... podľa označenia.
+- Delete počas presunu zmaže to, čo sa hýbe, jedným krokom späť.
+
+### Prechod opráv KiCadu – výber
+- Úpravy → Označiť všetko (Ctrl+A) aj na doske; v tabuľkách knižnice označí bunky.
+- Úpravy → Označiť spojenie (Ctrl+4) v schéme a Priblížiť na výber v schéme aj na doske.
+- Súčiastka na skrytej strane dosky sa už nedá vybrať klikom.
+
 ### Prechod opráv KiCadu – Späť/Znova a Kopírovanie (docs/kicad-opravy.csv)
 - Ctrl+Z počas kreslenia drôtu, mnohouholníka alebo trasy vezme posledný kúsok (trasa na doske nemala krok späť vôbec);
   počas ťahania Ctrl+Z nerobí nič a Znova počas kreslenia čaká.
@@ -14,6 +42,17 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 - Tabuľky pinov, padov, kresieb a polí v knižnici kopírujú a vkladajú bunky ako tabuľkový procesor; riadky navyše
   sú nové piny a pady.
 - Ponuka Úpravy má Vystrihnúť, Kopírovať, Vložiť, Duplikovať.
+
+### Prechod opráv KiCadu – Otáčanie a Mriežka
+- Viac vybraných vecí v schéme (aj s drôtmi) sa otáča a zrkadlí ako jeden blok okolo stredu na mriežke; drôty ostanú
+  na pinoch. Predtým sa každá súčiastka otočila na mieste a drôty ostali.
+- R počas ťahania otočí a ťahá sa ďalej.
+- Zobraziť → Pohľad zospodu (Flip Board View).
+- Kreslenie na doske sa prichytí na pady, rohy obrysu, prekovy, konce ciest a kresieb; čiary idú pod 0/45/90°,
+  Ctrl dovolí ľubovoľný uhol; klik na prvý roh uzavrie mnohouholník.
+- Šípky posunú vybrané o krok mriežky (doska aj schéma).
+- Schéma → Zarovnať na mriežku; Kontrola hlási piny mimo mriežky 1,27 mm.
+- Delete v bunke tabuľky knižnice vyprázdni bunku namiesto zmazania celého padu.
 
 ### Audit podľa KiCadu – drobnosti, ktoré brzdili prácu (docs/AUDIT-KICAD.md)
 - Výber súčiastky: „R“ + Enter dá rezistor – výsledky sa radia ako v KiCade, šípky idú zoznamom aj z poľa hľadania.

@@ -63,8 +63,13 @@ public:
     // The one selected thing; nothing when several are selected.
     Selection selection() const { return m_selected.size() == 1 ? m_selected.front() : Selection{}; }
     const std::vector<Selection>& selected() const { return m_selected; }
+    // KiCad's Move Exactly and the arrow keys: what is selected moves by the step (on the grid), wires stretch.
+    bool moveSelectedBy(ctrlboard::core::Point step);
     void select(Selection selection);
     void selectAll();
+    bool zoomToSelection();  // KiCad's Zoom to Selection
+    // As KiCad's Select Connection: the wires joined to the selected wires (end on end, or an end on a wire), on and on.
+    void selectConnection();
     // These symbols of the sheet that is shown, selected; the first brought into the window when it is outside.
     void selectSymbols(const std::vector<int>& indices);
     void copySelected();
@@ -180,6 +185,7 @@ private:
     QRectF symbolTextBox(int symbol, bool value) const;
     void tidy();
     void findLooseEnds();
+    bool transformBlock(bool mirror);
     QPoint m_mouseAt{-1, -1};  // where the mouse was last seen over the view
     bool m_floating = false;  // what was pasted or is moved with M hangs on the cursor until a click
     void startFloating(bool checkpoint);
@@ -189,7 +195,8 @@ private:
     std::vector<ctrlboard::core::Point> m_looseWireEnds, m_loosePins;
     void beginDrag();
     void dragBy(ctrlboard::core::Point delta);
-    void selectInside(QRectF box, bool add);
+    // touching: a frame drawn from right to left takes what it touches, as KiCad; else what is wholly inside.
+    void selectInside(QRectF box, bool add, bool touching = false);
     void pruneSelection();
     void wireClick(ctrlboard::core::Point point);
     void wireFinish();
@@ -209,6 +216,9 @@ private:
     Tool m_tool = Tool::Select;
     std::vector<Selection> m_selected;
     ctrlboard::core::Point m_cursor;
+public:
+    ctrlboard::core::Point cursorPoint() const { return m_cursor; }
+private:
     Clipboard m_clipboard;
 
     // Selecting with a frame.
@@ -242,7 +252,8 @@ private:
     std::vector<ctrlboard::core::Point> m_dragAnchors, m_dragFixed;
 
     bool m_wiring = false;
-    bool m_postureSet = false;  // the way of the next piece of wire is chosen (by the mouse or by the key)
+    bool m_postureSet = false;
+    bool m_autoWire = false;  // the wire was started by a click on an open end: then back to selecting  // the way of the next piece of wire is chosen (by the mouse or by the key)
     bool m_drawing = false;                 // a line or a frame is being drawn: its first point is set
     ctrlboard::core::Point m_drawFrom;
     std::vector<ctrlboard::core::Point> m_corners;  // a polygon is being drawn: the corners clicked so far
