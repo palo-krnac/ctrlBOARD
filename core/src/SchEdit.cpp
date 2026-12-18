@@ -172,7 +172,7 @@ SymbolTexts symbolTexts(const SchSymbol& symbol) {
         texts.hasReference = false;
         texts.centred = true;
         texts.box = false;
-        texts.value = symbol.symbol.name == "GND" ? Point{symbol.position.x, bottom - 1'600'000} : Point{symbol.position.x, top + 500'000};
+        texts.value = isGroundSymbol(symbol.symbol) ? Point{symbol.position.x, bottom - 1'600'000} : Point{symbol.position.x, top + 500'000};
     } else if (texts.box) {
         texts.reference = {left, top + 600'000};
         texts.value = {left, bottom - 1'800'000};

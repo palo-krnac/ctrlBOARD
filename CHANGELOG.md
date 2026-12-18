@@ -4,6 +4,18 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ## Nevydané
 
+### Krížové označovanie medzi schémou a doskou
+- Súčiastka označená v schéme sa označí aj na doske – v 2D aj v okne 3D – a naopak; ak je mimo okna, posunie sa
+  do neho. Súčiastka z dosky, ktorá je na inom liste schémy, otvorí ten list. Funguje aj vtedy, keď sú schéma,
+  doska či 3D vytrhnuté do vlastných okien na druhom monitore (Zobraziť → … vo vlastnom okne).
+
+### Schéma: zem, napájanie a písmo
+- GND je značka s jednou vodorovnou čiarou; doterajšia značka s tromi čiarami je teraz Earth (sieť „Earth“).
+  Pridať napájanie ponúka aj Earth; import z Altium dáva zemi typu Earth značku Earth.
+- Značky napájania sa kreslia rovnako hrubou čiarou ako vodiče (podľa šírky vodiča v štýle), nie hrubšou.
+- Písmo osifont: ostré rohy (M, N, A, V, W, v, w, <, >) už nemajú na špičkách dva háčiky, ktoré zostávali
+  po vyťahovaní stredových čiar z obrysov; hviezdička je nakreslená nanovo.
+
 ## 0.3.0 – 2026-12-18
 
 3D na grafickej karte s tieňmi a leskom (aj bez nej rovnako osvetlené), plynulé a rýchle priblíženie, rozliata meď

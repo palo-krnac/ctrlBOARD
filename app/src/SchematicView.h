@@ -65,6 +65,8 @@ public:
     const std::vector<Selection>& selected() const { return m_selected; }
     void select(Selection selection);
     void selectAll();
+    // These symbols of the sheet that is shown, selected; the first brought into the window when it is outside.
+    void selectSymbols(const std::vector<int>& indices);
     void copySelected();
     void paste();
     void duplicateSelected();

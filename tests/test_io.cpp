@@ -2109,3 +2109,13 @@ TEST_CASE("EAGLE's areas kept free of copper and of parts, and milled openings, 
     CHECK(back == 1);
     CHECK(std::any_of(report.notes.begin(), report.notes.end(), [](const std::string& note) { return note.find("vRestrict") != std::string::npos; }));
 }
+
+TEST_CASE("Osifont letters with sharp corners carry no spurs on their tips") {
+    // Taking the middle lines of osifont's outlines leaves short spurs at sharp corners (two hooks on top
+    // of an M); they are gone, and each of these letters is drawn in its few strokes.
+    const std::map<std::string, std::size_t> strokes = {{"M", 3}, {"N", 3}, {"W", 3}, {"V", 2}, {"A", 5}};
+    for (const auto& [letter, count] : strokes) {
+        INFO(letter);
+        REQUIRE(ctrlboard::core::emText(letter, ctrlboard::core::StrokeFace::Osifont).runs.size() <= count);
+    }
+}

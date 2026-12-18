@@ -442,6 +442,10 @@ std::string sheetPathName(const Schematic& schematic, const std::vector<int>& pa
 // Symbols that are always there: R, C, L, D, LED, GND and PWR (a power
 // symbol whose value names the net: +3V3, +5V, VBUS).
 std::map<std::string, SymbolDef> builtinSymbols();
+// The ground symbols (GND: one bar; EARTH: three bars): drawn below their pin, their net named by them.
+bool isGroundSymbol(const SymbolDef& symbol);
+// The net a new power symbol of this kind is on: "GND", "Earth"; empty for a supply, which is named when placed.
+std::string groundNetOf(const SymbolDef& symbol);
 
 // The pads a pin number stands for. KiCad writes one pin for several pads as
 // "[1,2,11,36-53]"; any other number stands for itself.
