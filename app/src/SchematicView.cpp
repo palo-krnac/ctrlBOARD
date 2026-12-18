@@ -1328,6 +1328,14 @@ void SchematicView::addLabel(Point at, const std::string& net, bool global) {
     addLabel(at, label);
 }
 
+void SchematicView::floatLastLabel() {
+    if (sheet().labels.empty() || m_floating) return;
+    m_selected = {{Selection::Kind::Label, static_cast<int>(sheet().labels.size()) - 1}};
+    emit selectionChanged();
+    startFloating(false);  // addLabel has made the step of undo already
+    update();
+}
+
 void SchematicView::addImage(Point at, SchImage image) {
     if (image.data.empty()) return;
     m_session.checkpoint();

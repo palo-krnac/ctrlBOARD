@@ -47,7 +47,7 @@ DrawingStyle ownStyle() {
     s.valueSize = 1.6;
     s.pinNameSize = 1.2;
     s.pinNumberSize = 1.0;
-    s.labelSize = 1.4;
+    s.labelSize = 1.6;  // as large as the references: a net name is read as often as they are
 
     s.canvas = "#12161d";
     s.board = "#202a36";

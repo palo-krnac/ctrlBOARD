@@ -1557,5 +1557,6 @@
  "Select All": "Označiť všetko",
  "Select Connection": "Označiť spojenie",
  "Zoom to Selection": "Priblížiť na výber",
- "Nothing is selected.": "Nič nie je vybrané."
+ "Nothing is selected.": "Nič nie je vybrané.",
+ "%1 new parts hang on the cursor: a click puts them down, Esc leaves them below the board.": "%1 nových súčiastok visí na kurzore: klik ich položí, Esc ich nechá pod doskou."
 }

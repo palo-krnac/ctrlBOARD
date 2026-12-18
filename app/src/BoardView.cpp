@@ -1921,6 +1921,35 @@ bool BoardView::getAndMove(int index) {
     return true;
 }
 
+bool BoardView::pickUpAtCursor(const std::vector<int>& indices) {
+    if (m_floating || m_dragging || m_routing || m_3d || indices.empty()) return false;
+    selectFootprints(indices);
+    if (m_group.empty()) return false;
+    Board& board = m_session.board;
+    double minX = 1e300, minY = 1e300, maxX = -1e300, maxY = -1e300;
+    for (int index : m_group) {
+        const QRectF room = padBox(board.footprints[static_cast<std::size_t>(index)]).normalized();
+        minX = std::min(minX, room.left()), maxX = std::max(maxX, room.right());
+        minY = std::min(minY, room.top()), maxY = std::max(maxY, room.bottom());
+    }
+    m_session.checkpoint();
+    const QPoint mouse = rect().contains(m_mouseAt) ? m_mouseAt : rect().center();
+    const Point to = snapped(toBoard(mouse));
+    const Point shift = snapped({to.x - static_cast<Coord>((minX + maxX) / 2), to.y - static_cast<Coord>((minY + maxY) / 2)});
+    for (int index : m_group) {
+        Footprint& footprint = board.footprints[static_cast<std::size_t>(index)];
+        if (!footprint.locked) footprint.position = {footprint.position.x + shift.x, footprint.position.y + shift.y};
+    }
+    beginFootprintDrag(mouse);
+    m_floating = true;
+    m_floatingMove = true;
+    m_dragMoved = true;
+    m_autoFit = false;
+    m_session.notify();
+    emit hint(tr("Click to put it down, R turns it, Esc takes it back."));
+    return true;
+}
+
 // As KiCad's M: the selected footprints hang on the cursor until a click puts them down; Esc takes them back.
 bool BoardView::startMove() {
     if (m_floating || m_dragging || m_routing || m_3d || m_selection.kind != Selection::Kind::Footprint ||

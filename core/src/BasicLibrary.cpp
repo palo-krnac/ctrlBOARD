@@ -191,13 +191,17 @@ void dressFootprint(Footprint& footprint, Coord bodyWidth, Coord bodyHeight, Coo
         line(layer, {x1, y1}, {x0, y1}, width);
         line(layer, {x0, y1}, {x0, y0}, width);
     };
-    // The body as it is, with the corner of pin 1 cut.
+    // The body as it is, with the corner of pin 1 cut: the corner on pin 1's side (top left when pin 1 is
+    // there, as on most packages; bottom left on a SOT-223 drawn with its pins below).
     const Coord cut = std::min({fromMm(1.0), bodyWidth / 4, bodyHeight / 4});
-    line(DrawLayer::Fabrication, {-bx + cut, by}, {bx, by}, fromMm(0.1));
-    line(DrawLayer::Fabrication, {bx, by}, {bx, -by}, fromMm(0.1));
-    line(DrawLayer::Fabrication, {bx, -by}, {-bx, -by}, fromMm(0.1));
-    line(DrawLayer::Fabrication, {-bx, -by}, {-bx, by - cut}, fromMm(0.1));
-    line(DrawLayer::Fabrication, {-bx, by - cut}, {-bx + cut, by}, fromMm(0.1));
+    const Coord fx = !footprint.pads.empty() && footprint.pads.front().offset.x > 0 ? -1 : 1;  // mirror left-right
+    const Coord fy = !footprint.pads.empty() && footprint.pads.front().offset.y < 0 ? -1 : 1;  // mirror up-down
+    const auto at = [&](Coord x, Coord y) { return Point{x * fx, y * fy}; };
+    line(DrawLayer::Fabrication, at(-bx + cut, by), at(bx, by), fromMm(0.1));
+    line(DrawLayer::Fabrication, at(bx, by), at(bx, -by), fromMm(0.1));
+    line(DrawLayer::Fabrication, at(bx, -by), at(-bx, -by), fromMm(0.1));
+    line(DrawLayer::Fabrication, at(-bx, -by), at(-bx, by - cut), fromMm(0.1));
+    line(DrawLayer::Fabrication, at(-bx, by - cut), at(-bx + cut, by), fromMm(0.1));
 
     // The silkscreen: the edge of the body 0.12 mm out, each side left out where a pad comes within 0.2 mm.
     const Coord pen = fromMm(0.12), out = fromMm(0.12), keep = fromMm(0.2) + pen / 2;
@@ -354,22 +358,33 @@ std::map<std::string, Footprint> basicFootprints() {
 
     Footprint sot23 = named("SOT-23");
     sot23.pads = {smd("1", -1.0, 0.95, 1.3, 0.6), smd("2", -1.0, -0.95, 1.3, 0.6), smd("3", 1.0, 0, 1.3, 0.6)};
+    // The packages wear their body (Fab), silkscreen beside the pads and a courtyard, as the chips do.
+    dressFootprint(sot23, fromMm(1.3), fromMm(2.9), fromMm(0.25));
     add(sot23);
     Footprint sot235 = named("SOT-23-5");
     sot235.pads = {smd("1", -1.1, 0.95, 1.1, 0.6), smd("2", -1.1, 0, 1.1, 0.6), smd("3", -1.1, -0.95, 1.1, 0.6),
                    smd("4", 1.1, -0.95, 1.1, 0.6), smd("5", 1.1, 0.95, 1.1, 0.6)};
+    dressFootprint(sot235, fromMm(1.6), fromMm(2.9), fromMm(0.25));
     add(sot235);
-    add(dualRow("SOT-23-6", 6, 0.95, 1.1, 1.1, 0.6));
+    Footprint sot236 = dualRow("SOT-23-6", 6, 0.95, 1.1, 1.1, 0.6);
+    dressFootprint(sot236, fromMm(1.6), fromMm(2.9), fromMm(0.25));
+    add(sot236);
     Footprint sot223 = named("SOT-223");
     sot223.pads = {smd("1", -2.3, -3.15, 0.95, 2.15), smd("2", 0, -3.15, 0.95, 2.15), smd("3", 2.3, -3.15, 0.95, 2.15),
                    smd("4", 0, 3.15, 3.25, 2.15)};
+    dressFootprint(sot223, fromMm(6.5), fromMm(3.5), fromMm(0.25));
     add(sot223);
 
-    for (int pins : {8, 14, 16}) {
-        add(dualRow("SOIC-" + std::to_string(pins) + "_3.9mm_P1.27mm", pins, 1.27, 2.7, 1.55, 0.6));
+    // Body lengths as the JEDEC drawings give them.
+    for (const auto& [pins, length] : std::initializer_list<std::pair<int, double>>{{8, 4.9}, {14, 8.65}, {16, 9.9}}) {
+        Footprint soic = dualRow("SOIC-" + std::to_string(pins) + "_3.9mm_P1.27mm", pins, 1.27, 2.7, 1.55, 0.6);
+        dressFootprint(soic, fromMm(3.9), fromMm(length), fromMm(0.25));
+        add(soic);
     }
-    for (int pins : {8, 14, 16, 20, 24, 28}) {
-        add(dualRow("TSSOP-" + std::to_string(pins) + "_4.4mm_P0.65mm", pins, 0.65, 2.85, 1.45, 0.4));
+    for (const auto& [pins, length] : std::initializer_list<std::pair<int, double>>{{8, 3.0}, {14, 5.0}, {16, 5.0}, {20, 6.5}, {24, 7.8}, {28, 9.7}}) {
+        Footprint tssop = dualRow("TSSOP-" + std::to_string(pins) + "_4.4mm_P0.65mm", pins, 0.65, 2.85, 1.45, 0.4);
+        dressFootprint(tssop, fromMm(4.4), fromMm(length), fromMm(0.25));
+        add(tssop);
     }
 
     for (const char* name : {"QFN-16-1EP_3x3mm_P0.5mm_EP1.7x1.7mm", "QFN-20-1EP_4x4mm_P0.5mm_EP2.6x2.6mm",
@@ -380,6 +395,10 @@ std::map<std::string, Footprint> basicFootprints() {
                              "QFN-56-1EP_7x7mm_P0.4mm_EP5.6x5.6mm", "QFN-64-1EP_9x9mm_P0.5mm_EP7.15x7.15mm"}) {
         Footprint footprint;
         if (makeQfnFootprint(name, footprint)) {
+            double a = 0, b = 0;
+            int pins = 0;
+            std::sscanf(name + std::string(name).find("QFN-"), "QFN-%d-1EP_%lfx%lfmm", &pins, &a, &b);
+            dressFootprint(footprint, fromMm(a), fromMm(b), fromMm(0.25));
             add(footprint);
         }
     }
@@ -393,6 +412,20 @@ std::map<std::string, Footprint> basicFootprints() {
             dual.pads.push_back(hole(std::to_string(2 * i + 1), 0, -2.54 * i, 1.7, 1.0, i == 0));
             dual.pads.push_back(hole(std::to_string(2 * i + 2), 2.54, -2.54 * i, 1.7, 1.0));
         }
+        // Their body is the plastic strip under the pins, which starts at pin 1 and not around the origin.
+        const auto dressed = [pins](Footprint& header, double width, Point middle) {
+            for (Pad& pad : header.pads) pad.offset = {pad.offset.x - middle.x, pad.offset.y - middle.y};
+            dressFootprint(header, fromMm(width), fromMm(2.54 * pins), fromMm(0.5));
+            const auto back = [&](Point& p) { p = {p.x + middle.x, p.y + middle.y}; };
+            for (Pad& pad : header.pads) back(pad.offset);
+            for (FootprintGraphic& g : header.graphics) {
+                back(g.a);
+                back(g.b);
+                for (Point& corner : g.points) back(corner);
+            }
+        };
+        dressed(single, 2.54, {0, fromMm(-1.27 * (pins - 1))});
+        dressed(dual, 5.08, {fromMm(1.27), fromMm(-1.27 * (pins - 1))});
         add(single);
         add(dual);
     }

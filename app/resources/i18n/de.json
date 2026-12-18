@@ -1488,5 +1488,6 @@
  "Select All": "Alles auswählen",
  "Select Connection": "Verbindung auswählen",
  "Zoom to Selection": "Auf Auswahl zoomen",
- "Nothing is selected.": "Nichts ist ausgewählt."
+ "Nothing is selected.": "Nichts ist ausgewählt.",
+ "%1 new parts hang on the cursor: a click puts them down, Esc leaves them below the board.": "%1 neue Bauteile hängen am Cursor: ein Klick legt sie ab, Esc lässt sie unter der Platine."
 }

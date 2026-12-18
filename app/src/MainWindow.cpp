@@ -3570,6 +3570,17 @@ void MainWindow::updateBoardFromSchematic() {
     showProblems(lines, {});
     statusBar()->showMessage(tr("Schematic: %1 parts added below the board, %2 updated, %3 nets.")
                                  .arg(report.added.size()).arg(report.updated.size()).arg(report.nets), 8000);
+    // As KiCad: the new parts hang on the cursor as one bunch; a click puts them down, Esc leaves them below.
+    std::vector<int> added;
+    for (int f = 0; f < static_cast<int>(m_session.board.footprints.size()); ++f) {
+        if (std::find(report.added.begin(), report.added.end(), m_session.board.footprints[static_cast<std::size_t>(f)].reference) != report.added.end()) {
+            added.push_back(f);
+        }
+    }
+    if (!added.empty() && m_view->pickUpAtCursor(added)) {
+        m_view->setFocus();
+        statusBar()->showMessage(tr("%1 new parts hang on the cursor: a click puts them down, Esc leaves them below the board.").arg(added.size()), 12000);
+    }
 }
 
 // Values, footprints and references changed on the board go back into the schematic.
@@ -5089,6 +5100,7 @@ void MainWindow::askLabel(core::Point at) {
         fields.read(label);
         if (!label.net.empty()) {
             m_schematic->addLabel(at, label);
+            m_schematic->floatLastLabel();
             m_lastLabel = label.net;
         }
     }
