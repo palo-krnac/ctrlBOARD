@@ -2073,6 +2073,15 @@ void MainWindow::buildActions() {
         m_session.notify();
         statusBar()->showMessage(tr("%1 things were put on the grid.").arg(moved), 8000);
     });
+    add(schematicMenu, nullptr, "", QT_TR_NOOP("Break Wire"), {}, [this] {
+        m_session.checkpoint();
+        if (!core::breakWire(m_schematic->sheet(), m_schematic->cursorPoint())) {
+            m_session.undoStack.pop_back();
+            statusBar()->showMessage(tr("No wire runs under the cursor to break."), 8000);
+            return;
+        }
+        m_session.notify();
+    });
     schematicMenu->addSeparator();
     schematicMenu->addAction(command("Check Rules"));
     add(schematicMenu, nullptr, "", QT_TR_NOOP("Simulate..."), {}, [this] {
@@ -2108,6 +2117,7 @@ void MainWindow::buildActions() {
     }
     only(command("Bus Aliases..."), S);
     only(command("Align Items to Grid"), S);
+    only(command("Break Wire"), S);
     only(command("Sheet and Frame..."), S);
     only(command("Simulate..."), S);
     // File: what is made for the maker of the board, or from the schematic.
@@ -3419,6 +3429,26 @@ void MainWindow::updateBoardFromSchematic() {
     if (m_session.board.schematic.empty()) {
         QMessageBox::information(this, tr("Update from Schematic"), tr("The schematic is empty."));
         return;
+    }
+    // As KiCad: parts not numbered yet (R?) cannot be told apart on the board; they are numbered first, when
+    // the user agrees, else nothing is updated.
+    {
+        int unnumbered = 0;
+        const std::function<void(const core::Schematic&)> count = [&](const core::Schematic& sheet) {
+            for (const core::SchSymbol& symbol : sheet.symbols) {
+                if (!symbol.symbol.power && !symbol.reference.empty() && symbol.reference.back() == '?') ++unnumbered;
+            }
+            for (const core::Schematic& child : sheet.children) count(child);
+        };
+        count(m_session.board.schematic);
+        if (unnumbered > 0) {
+            if (QMessageBox::question(this, tr("Update from Schematic"),
+                                      tr("%1 parts are not numbered yet (R?). Number them now?").arg(unnumbered)) != QMessageBox::Yes) {
+                return;
+            }
+            m_session.checkpoint();
+            core::annotateSchematic(m_session.board.schematic, false);
+        }
     }
     core::Board board = m_session.board;
     const io::NetlistReport report = io::applyNetlist(board, io::schematicNetlist(board.schematic), m_session.library);

@@ -1316,6 +1316,10 @@ void SchematicView::wireFinish() {
         tidy();
         finishEdit();
     }
+    if (m_autoWire) {
+        m_autoWire = false;
+        setTool(Tool::Select);
+    }
     update();
 }
 
@@ -1359,6 +1363,22 @@ void SchematicView::mousePressEvent(QMouseEvent* event) {
     Schematic& schematic = sheet();
     const Point raw = toSchematic(event->position());
     const Point point = snapped(raw);
+    // As KiCad: a click on the open end of a pin or of a wire (its circle or square) starts a wire there; when the
+    // wire is finished the tool goes back to selecting.
+    if (m_tool == Tool::Select && event->modifiers() == Qt::NoModifier) {
+        const double reach = std::max(4.0, 0.5 * m_scale);
+        for (const std::vector<Point>* ends : {&m_loosePins, &m_looseWireEnds}) {
+            for (Point end : *ends) {
+                if (QLineF(toScreen(end), event->position()).length() > reach) continue;
+                setTool(Tool::Wire);
+                m_autoWire = true;
+                m_wireBus = false;
+                wireClick(end);
+                update();
+                return;
+            }
+        }
+    }
     switch (m_tool) {
         case Tool::Wire:
         case Tool::Bus:

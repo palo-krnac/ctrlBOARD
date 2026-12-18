@@ -806,12 +806,20 @@ std::string renderSchematicSvg(const Schematic& schematic, const DrawingStyle& s
         svg << "<line x1=\"" << X(wire.a.x) << "\" y1=\"" << Y(wire.a.y) << "\" x2=\"" << X(wire.b.x) << "\" y2=\"" << Y(wire.b.y) << "\"/>\n";
     }
     svg << "</g>\n";
-    // A dot where three or more wire ends or pins meet.
+    // A dot where three or more wire ends or pins meet, as KiCad counts them: a wire end or a pin is one, a wire
+    // that goes on through the point is two. (Pins were left out: two wires ending on a pin had no dot.)
     std::map<std::pair<Coord, Coord>, int> ends;
     for (const SchWire& wire : schematic.wires) {
         if (wire.bus) continue;
         ++ends[{wire.a.x, wire.a.y}];
         ++ends[{wire.b.x, wire.b.y}];
+    }
+    for (const SchSymbol& symbol : schematic.symbols) {
+        for (const SymbolPin& pin : symbol.symbol.pins) {
+            if (pin.hidden) continue;
+            const Point at = pinPosition(symbol, pin);
+            ++ends[{at.x, at.y}];
+        }
     }
     for (const SchWire& wire : schematic.wires) {
         if (wire.bus) continue;

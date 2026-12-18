@@ -4,6 +4,14 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ## Nevydané
 
+### Prechod opráv KiCadu – číslovanie a drôty
+- F8 (prenos na dosku) sa najprv opýta, či očíslovať nečíslované súčiastky (R?).
+- Rovnaké označenie s inou veľkosťou písmen (U1 a u1) kontrola hlási ako zdvojené, ako KiCad.
+- Bodka spoja aj tam, kde na pin prídu dva drôty.
+- Klik nástrojom výberu na otvorený koniec pinu alebo drôtu začne kresliť drôt; po dokončení sa vráti výber.
+- Nový príkaz Schéma → Prerušiť drôt.
+- Kontrola hlási návestie siete položené na krížení dvoch drôtov.
+
 ### Prechod opráv KiCadu – Späť/Znova a Kopírovanie (docs/kicad-opravy.csv)
 - Ctrl+Z počas kreslenia drôtu, mnohouholníka alebo trasy vezme posledný kúsok (trasa na doske nemala krok späť vôbec);
   počas ťahania Ctrl+Z nerobí nič a Znova počas kreslenia čaká.

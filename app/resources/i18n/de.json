@@ -1474,5 +1474,8 @@
  "Align Items to Grid": "An Raster ausrichten",
  "Everything on this sheet is on the grid already.": "Alles auf diesem Blatt liegt schon im Raster.",
  "%1 things were put on the grid.": "%1 Elemente ins Raster gesetzt.",
- "Flip Board View": "Platine von unten"
+ "Flip Board View": "Platine von unten",
+ "%1 parts are not numbered yet (R?). Number them now?": "%1 Bauteile sind noch nicht nummeriert (R?). Jetzt nummerieren?",
+ "Break Wire": "Leitung auftrennen",
+ "No wire runs under the cursor to break.": "Unter dem Cursor liegt keine Leitung zum Auftrennen."
 }
