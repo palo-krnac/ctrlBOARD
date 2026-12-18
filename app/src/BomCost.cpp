@@ -1,3 +1,4 @@
+#include "Folders.h"
 #include "BomCost.h"
 
 #include <QApplication>
@@ -536,7 +537,7 @@ int BomCostDialog::fetchFromSuppliers() {
 }
 
 void BomCostDialog::importOffers() {
-    const QString path = QFileDialog::getOpenFileName(this, tr("Import Offers"), {}, tr("Tables (*.csv *.txt)"));
+    const QString path = QFileDialog::getOpenFileName(this, tr("Import Offers"), lastFolder(), tr("Tables (*.csv *.txt)"));
     if (path.isEmpty()) return;
     std::vector<int> skipped;
     std::vector<core::Offer> read;
@@ -567,7 +568,7 @@ void BomCostDialog::importOffers() {
 }
 
 void BomCostDialog::exportOffers() {
-    const QString path = QFileDialog::getSaveFileName(this, tr("Export Offers"), QStringLiteral("offers.csv"), tr("Tables (*.csv)"));
+    const QString path = QFileDialog::getSaveFileName(this, tr("Export Offers"), inLastFolder(QStringLiteral("offers.csv")), tr("Tables (*.csv)"));
     if (path.isEmpty()) return;
     // With no offers yet: a row for every part number, to fill in by hand.
     std::vector<core::Offer> offers = m_session.board.offers;
@@ -591,7 +592,7 @@ void BomCostDialog::exportOffers() {
 }
 
 void BomCostDialog::saveTable() {
-    const QString path = QFileDialog::getSaveFileName(this, tr("Save Table"), QStringLiteral("cost.xlsx"), tr("Workbooks (*.xlsx);;Tables (*.csv)"));
+    const QString path = QFileDialog::getSaveFileName(this, tr("Save Table"), inLastFolder(QStringLiteral("cost.xlsx")), tr("Workbooks (*.xlsx);;Tables (*.csv)"));
     if (path.isEmpty()) return;
     core::CostOptions options;
     options.boards = m_boards->value();

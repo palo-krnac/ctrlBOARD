@@ -1,3 +1,4 @@
+#include "Folders.h"
 #include "SimulationWindow.h"
 
 #include <QApplication>
@@ -348,7 +349,7 @@ SimulationWindow::SimulationWindow(ctrlboard::mcp::Session& session, QWidget* pa
     csv->setObjectName(QStringLiteral("csv"));
     connect(csv, &QPushButton::clicked, this, [this] {
         if (m_result.names.empty()) return;
-        const QString path = QFileDialog::getSaveFileName(this, tr("Save as CSV"), QStringLiteral("simulation.csv"), tr("CSV (*.csv)"));
+        const QString path = QFileDialog::getSaveFileName(this, tr("Save as CSV"), inLastFolder(QStringLiteral("simulation.csv")), tr("CSV (*.csv)"));
         QFile file(path);
         if (path.isEmpty() || !file.open(QIODevice::WriteOnly | QIODevice::Text)) return;
         QTextStream out(&file);

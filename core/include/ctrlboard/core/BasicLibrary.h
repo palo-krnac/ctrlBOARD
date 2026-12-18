@@ -104,6 +104,7 @@ struct PackageSpec {
 };
 Footprint makePackage(const PackageSpec& spec);
 // The drawings alone, around the pads a footprint already has; what it had on those layers is replaced.
-void dressFootprint(Footprint& footprint, Coord bodyWidth, Coord bodyHeight, Coord courtyardMargin = fromMm(0.25));
+// `firstPinMark`: a dot beside pad 1; parts that go either way round (resistors, capacitors) have none.
+void dressFootprint(Footprint& footprint, Coord bodyWidth, Coord bodyHeight, Coord courtyardMargin = fromMm(0.25), bool firstPinMark = true);
 
 }  // namespace ctrlboard::core

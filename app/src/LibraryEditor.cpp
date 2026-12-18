@@ -1,3 +1,4 @@
+#include "Folders.h"
 #include "LibraryEditor.h"
 
 #include <optional>
@@ -10,6 +11,10 @@
 #include <cmath>
 #include <tuple>
 
+#include <QKeyEvent>
+#include <QGuiApplication>
+#include <QClipboard>
+#include <QDateTime>
 #include <QApplication>
 #include <QComboBox>
 #include <QDialog>
@@ -203,7 +208,7 @@ LibraryEditor::LibraryEditor(ctrlboard::mcp::Session& session, QWidget* parent) 
     modelLayout->addWidget(pickModel);
     modelLayout->addWidget(dropModel);
     connect(pickModel, &QPushButton::clicked, this, [this] {
-        const QString path = QFileDialog::getOpenFileName(this, tr("3D Model"), QString(), tr("STEP models (*.step *.stp)"));
+        const QString path = QFileDialog::getOpenFileName(this, tr("3D Model"), lastFolder(), tr("STEP models (*.step *.stp)"));
         if (path.isEmpty()) {
             return;
         }
@@ -257,6 +262,7 @@ LibraryEditor::LibraryEditor(ctrlboard::mcp::Session& session, QWidget* parent) 
     m_footprintLabel = new QLabel(tr("Footprint"), right);
     m_valueLabel = new QLabel(tr("Value"), right);
     m_rows = new QTableWidget(right);
+    m_rows->installEventFilter(this);
     m_rows->setObjectName(QStringLiteral("rows"));
     m_rows->setSelectionBehavior(QAbstractItemView::SelectRows);
     m_rows->setSelectionMode(QAbstractItemView::SingleSelection);
@@ -275,6 +281,7 @@ LibraryEditor::LibraryEditor(ctrlboard::mcp::Session& session, QWidget* parent) 
     rowButtons->addWidget(m_ipc);
     m_graphicsLabel = new QLabel(tr("Drawing"), right);
     m_graphics = new QTableWidget(right);
+    m_graphics->installEventFilter(this);
     m_graphics->verticalHeader()->hide();
     m_graphics->setMinimumHeight(110);
     m_graphicsButtons = new QWidget(right);
@@ -405,6 +412,7 @@ LibraryEditor::LibraryEditor(ctrlboard::mcp::Session& session, QWidget* parent) 
     auto* dropGraphic = new QPushButton(tr("Remove"), m_graphicsButtons);
     graphicButtons->addWidget(dropGraphic);
     m_fields = new QTableWidget(0, 2, right);
+    m_fields->installEventFilter(this);
     m_fields->setHorizontalHeaderLabels({tr("Field"), tr("Content")});
     m_fields->horizontalHeader()->setStretchLastSection(true);
     m_fields->verticalHeader()->hide();
@@ -936,6 +944,15 @@ void LibraryEditor::startNew(const QString& name) {
 
 void LibraryEditor::markChanged() {
     m_changed = true;
+    if (m_restoring) return;  // the tables are filled again from an undone step: no new step
+    const qint64 now = QDateTime::currentMSecsSinceEpoch();
+    if (m_undo.empty() || now - m_lastStep > 700) {
+        m_undo.push_back(m_shown);
+        if (m_undo.size() > 100) m_undo.erase(m_undo.begin());
+    }
+    m_lastStep = now;
+    m_redo.clear();
+    m_shown = {m_footprint, m_symbol};
     const std::string& name = m_kind == Kind::Footprint ? m_footprint.name : m_symbol.name;
     const bool own = m_kind == Kind::Footprint ? m_session.ownFootprints.count(name) > 0 : m_session.ownSymbols.count(name) > 0;
     const bool known = m_kind == Kind::Footprint ? m_session.library.count(name) > 0 : m_session.symbols.count(name) > 0;
@@ -943,6 +960,35 @@ void LibraryEditor::markChanged() {
                                    : tr("Changed, not saved yet."));
     m_canvas->update();
     refreshPreview();
+}
+
+void LibraryEditor::restore(Shown shown) {
+    m_footprint = std::move(shown.footprint);
+    m_symbol = std::move(shown.symbol);
+    m_shown = {m_footprint, m_symbol};
+    m_changed = true;
+    m_restoring = true;
+    loadPart();
+    m_restoring = false;
+    m_lastStep = 0;
+}
+
+bool LibraryEditor::undo() {
+    if (m_undo.empty()) return false;
+    m_redo.push_back({m_footprint, m_symbol});
+    Shown back = std::move(m_undo.back());
+    m_undo.pop_back();
+    restore(std::move(back));
+    return true;
+}
+
+bool LibraryEditor::redo() {
+    if (m_redo.empty()) return false;
+    m_undo.push_back({m_footprint, m_symbol});
+    Shown again = std::move(m_redo.back());
+    m_redo.pop_back();
+    restore(std::move(again));
+    return true;
 }
 
 void LibraryEditor::loadPart() {
@@ -966,6 +1012,12 @@ void LibraryEditor::loadPart() {
         m_value->setText(QString::fromStdString(m_symbol.value));
     }
     m_loading = false;
+    if (!m_restoring) {
+        // Another part: its own history starts.
+        m_shown = {m_footprint, m_symbol};
+        m_undo.clear();
+        m_redo.clear();
+    }
     showPartState();
     fillRows();
     fillGraphics();
@@ -2017,7 +2069,71 @@ bool LibraryEditor::dropOn(QTreeWidgetItem* dragged, QTreeWidgetItem* over) {
 }
 
 // A part dropped on a category of the list, or on a part of it, goes into that category.
+// The pin, pad, drawing and field tables copy and paste cells as a spreadsheet does (tab between columns, a
+// line per row), as KiCad's pin table: rows pasted past the end become new pins or pads.
+bool LibraryEditor::tableKey(QTableWidget* table, QKeyEvent* key) {
+    if (key->matches(QKeySequence::Copy)) {
+        const QList<QTableWidgetSelectionRange> ranges = table->selectedRanges();
+        if (ranges.isEmpty()) return false;
+        const QTableWidgetSelectionRange range = ranges.front();
+        QStringList lines;
+        for (int row = range.topRow(); row <= range.bottomRow(); ++row) {
+            QStringList cells;
+            for (int column = range.leftColumn(); column <= range.rightColumn(); ++column) {
+                const QTableWidgetItem* item = table->item(row, column);
+                cells << (item ? item->text() : QString());
+            }
+            lines << cells.join(QLatin1Char('\t'));
+        }
+        QGuiApplication::clipboard()->setText(lines.join(QLatin1Char('\n')));
+        return true;
+    }
+    if (!key->matches(QKeySequence::Paste)) return false;
+    QString text = QGuiApplication::clipboard()->text();
+    if (text.isEmpty()) return true;
+    text.replace(QStringLiteral("\r\n"), QStringLiteral("\n"));
+    if (text.endsWith(QLatin1Char('\n'))) text.chop(1);
+    const QStringList lines = text.split(QLatin1Char('\n'));
+    const int top = std::max(0, table->currentRow()), left = std::max(0, table->currentColumn());
+    // More rows than the table has: new pins or pads first (the fields table grows by itself).
+    if (table == m_rows) {
+        while (table->rowCount() < top + static_cast<int>(lines.size())) addRow();
+    }
+    m_loading = true;
+    for (int i = 0; i < static_cast<int>(lines.size()); ++i) {
+        const int row = top + i;
+        if (row >= table->rowCount()) {
+            if (table != m_fields) break;
+            table->insertRow(row);
+        }
+        const QStringList cells = lines[i].split(QLatin1Char('\t'));
+        for (int j = 0; j < static_cast<int>(cells.size()) && left + j < table->columnCount(); ++j) {
+            QTableWidgetItem* item = table->item(row, left + j);
+            if (!item) table->setItem(row, left + j, item = new QTableWidgetItem);
+            if (!(item->flags() & Qt::ItemIsEditable) || table->isColumnHidden(left + j)) continue;
+            item->setText(cells[j]);
+        }
+    }
+    m_loading = false;
+    readTables();
+    markChanged();
+    fillRows();
+    fillGraphics();
+    fillFields();
+    return true;
+}
+
 bool LibraryEditor::eventFilter(QObject* watched, QEvent* event) {
+    if ((watched == m_rows || watched == m_graphics || watched == m_fields) && event->type() == QEvent::KeyPress) {
+        if (tableKey(static_cast<QTableWidget*>(watched), static_cast<QKeyEvent*>(event))) return true;
+    }
+    if ((watched == m_rows || watched == m_graphics || watched == m_fields) && event->type() == QEvent::ShortcutOverride) {
+        auto* key = static_cast<QKeyEvent*>(event);
+        if (key->matches(QKeySequence::Copy) || key->matches(QKeySequence::Paste)) {
+            event->accept();  // the table's own, not the window's Copy and Paste
+            return true;
+        }
+    }
     if (watched != m_tree->viewport() || m_grouping != Grouping::Category) return QWidget::eventFilter(watched, event);
     if (event->type() == QEvent::DragEnter || event->type() == QEvent::DragMove) {
         auto* move = static_cast<QDragMoveEvent*>(event);

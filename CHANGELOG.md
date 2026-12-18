@@ -4,6 +4,31 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ## Nevydané
 
+### Prechod opráv KiCadu – Späť/Znova a Kopírovanie (docs/kicad-opravy.csv)
+- Ctrl+Z počas kreslenia drôtu, mnohouholníka alebo trasy vezme posledný kúsok (trasa na doske nemala krok späť vôbec);
+  počas ťahania Ctrl+Z nerobí nič a Znova počas kreslenia čaká.
+- Editor knižnice má Späť a Znova (predtým žiadne).
+- Doska má Vystrihnúť, Kopírovať, Vložiť a Duplikovať (predtým nie): footprinty s cestami a prekovmi skupiny, cestu,
+  prekov alebo kresbu; vložené footprinty majú nové označenie, siete ostanú, visia na kurzore až do kliku.
+- Kópia ide aj do schránky systému: druhé okno programu ju vloží, siete sa nájdu podľa mena (schéma aj doska).
+- Tabuľky pinov, padov, kresieb a polí v knižnici kopírujú a vkladajú bunky ako tabuľkový procesor; riadky navyše
+  sú nové piny a pady.
+- Ponuka Úpravy má Vystrihnúť, Kopírovať, Vložiť, Duplikovať.
+
+### Audit podľa KiCadu – drobnosti, ktoré brzdili prácu (docs/AUDIT-KICAD.md)
+- Výber súčiastky: „R“ + Enter dá rezistor – výsledky sa radia ako v KiCade, šípky idú zoznamom aj z poľa hľadania.
+- Súčiastka bez hodnoty dostane názov symbolu; generické R, C, L, D, LED začínajú s footprintom 0603.
+- Čipové footprinty základnej knižnice majú obrys tela, potlač a courtyard (D a LED aj bodku pinu 1).
+- Drôt ide najprv tým smerom, ktorým sa pohla myš – už nejde cez súčiastku.
+- Voľný koniec drôtu má štvorček, nepripojený pin krúžok (len na obrazovke), ako v KiCade.
+- Vložené a duplikované visí na kurzore až do kliku, Esc ho vráti; M presúva vybrané.
+- Po otočení ležia texty dvojpinovej súčiastky nad ňou, nie cez pin.
+- Panel Vlastnosti bez výberu neukazuje polia s číslami predošlej veci.
+- V okne súčiastky sú najprv footprinty jej druhu a s rovnakým počtom padov; písanie hľadá v celom názve.
+- Doska: vybraná súčiastka je dobre vidno; prekryté courtyardy sa vyfarbia len počas presunu.
+- Okná na ukladanie a export sa otvárajú vedľa dosky, inak tam, kde sa naposledy ukladalo, inak v Dokumentoch.
+- Rámik výkresu má dookola čísla stĺpcov a písmená riadkov, ako v KiCade.
+
 ### Krížové označovanie medzi schémou a doskou
 - Súčiastka označená v schéme sa označí aj na doske – v 2D aj v okne 3D – a naopak; ak je mimo okna, posunie sa
   do neho. Súčiastka z dosky, ktorá je na inom liste schémy, otvorí ten list. Funguje aj vtedy, keď sú schéma,
@@ -21,11 +46,6 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 3D na grafickej karte s tieňmi a leskom (aj bez nej rovnako osvetlené), plynulé a rýchle priblíženie, rozliata meď
 ako mnohouholníky s hladkým okrajom (v Gerberi, ODB++, IPC-2581 aj v 3D ako plochy), autorouter s vyjednávaným
 preťažením (STMBL 5.0: 242 z 243 sietí), knižnica NXP MCX z katalógových listov (78 značiek), doplnky.
-
-### Inštalátor pre Windows v každom behu CI
-
-- Balík (zip) aj inštalátor pre Windows sa zostavujú pri každom behu CI (každá žiadosť o zlúčenie aj `main`), nie len
-  pri značke verzie; sú medzi artefaktmi behu 30 dní. Značka verzie ich ďalej zverejní ako vydanie.
 
 ### Autorouter: vyjednávané preťaženie (R-07)
 

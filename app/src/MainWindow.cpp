@@ -1,3 +1,4 @@
+#include "Folders.h"
 #include "MainWindow.h"
 
 #include "BomCost.h"
@@ -43,6 +44,7 @@
 #include <QScreen>
 #include <QWindow>
 #include <QSettings>
+#include <QStandardPaths>
 #include <QPainter>
 #include <QPageSize>
 #include <QPageLayout>
@@ -78,6 +80,7 @@
 #include <QRegularExpression>
 #include <QSpinBox>
 #include <QStatusBar>
+#include <QKeyEvent>
 #include <QTabWidget>
 #include <QScopedValueRollback>
 #include <QToolBar>
@@ -119,6 +122,30 @@ using core::fromMm;
 using core::toMm;
 
 namespace {
+
+// Up and Down typed in a search field move through the list under it, as in KiCad's chooser; the
+// categories are stepped over.
+class ListKeys : public QObject {
+public:
+    ListKeys(QTreeWidget* list, QObject* parent) : QObject(parent), m_list(list) {}
+
+protected:
+    bool eventFilter(QObject* watched, QEvent* event) override {
+        if (event->type() != QEvent::KeyPress) return QObject::eventFilter(watched, event);
+        const int key = static_cast<QKeyEvent*>(event)->key();
+        if (key != Qt::Key_Down && key != Qt::Key_Up) return QObject::eventFilter(watched, event);
+        QTreeWidgetItem* item = m_list->currentItem();
+        do {
+            item = item ? (key == Qt::Key_Down ? m_list->itemBelow(item) : m_list->itemAbove(item))
+                        : m_list->topLevelItem(0);
+        } while (item && !item->parent());
+        if (item) m_list->setCurrentItem(item);
+        return true;
+    }
+
+private:
+    QTreeWidget* m_list;
+};
 
 QDoubleSpinBox* lengthBox(double value, double low, double high, double step = 0.05) {
     auto* box = new LengthBox;
@@ -250,7 +277,7 @@ MainWindow::MainWindow() {
     connect(m_schematic, &SchematicView::labelRequested, this, &MainWindow::askLabel);
     connect(m_schematic, &SchematicView::textRequested, this, &MainWindow::askText);
     connect(m_schematic, &SchematicView::imageRequested, this, [this](core::Point at) {
-        const QString path = QFileDialog::getOpenFileName(this, tr("Picture"), QString(), tr("Pictures (*.png *.jpg *.jpeg)"));
+        const QString path = QFileDialog::getOpenFileName(this, tr("Picture"), startFolder(), tr("Pictures (*.png *.jpg *.jpeg)"));
         if (path.isEmpty()) return;
         const core::SchImage image = properties::readImageFile(this, path);
         if (!image.data.empty()) m_schematic->addImage(at, image);
@@ -628,7 +655,7 @@ void MainWindow::buildActions() {
         if (!confirmDiscard()) {
             return;
         }
-        const QString path = QFileDialog::getOpenFileName(this, tr("Import KiCad Project"), QString(),
+        const QString path = QFileDialog::getOpenFileName(this, tr("Import KiCad Project"), startFolder(),
                                                           tr("KiCad projects (*.kicad_pro *.kicad_sch *.kicad_pcb *.pro *.sch)"));
         if (!path.isEmpty()) {
             importKicadProject(path);
@@ -638,7 +665,7 @@ void MainWindow::buildActions() {
         if (!confirmDiscard()) {
             return;
         }
-        const QString path = QFileDialog::getOpenFileName(this, tr("Import EAGLE Project"), QString(), tr("EAGLE schematics and boards (*.sch *.brd)"));
+        const QString path = QFileDialog::getOpenFileName(this, tr("Import EAGLE Project"), startFolder(), tr("EAGLE schematics and boards (*.sch *.brd)"));
         if (!path.isEmpty()) {
             importKicadProject(path);   // the file's ending says whose project it is
         }
@@ -648,7 +675,7 @@ void MainWindow::buildActions() {
         if (!confirmDiscard()) {
             return;
         }
-        const QString path = QFileDialog::getOpenFileName(this, tr("Import Altium Project"), QString(),
+        const QString path = QFileDialog::getOpenFileName(this, tr("Import Altium Project"), startFolder(),
                                                           tr("Altium projects, schematics and boards (*.PrjPcb *.SchDoc *.PcbDoc *.prjpcb *.schdoc *.pcbdoc)"));
         if (!path.isEmpty()) {
             importKicadProject(path);
@@ -765,7 +792,7 @@ void MainWindow::buildActions() {
         }
         const QString suggested = (m_path.isEmpty() ? QString::fromStdString(m_session.board.name) : QFileInfo(m_path).completeBaseName()) +
                                   QStringLiteral("-panel-%1x%2.ctrlboard").arg(options.columns).arg(options.rows);
-        const QString path = QFileDialog::getSaveFileName(this, tr("Make a Panel"), suggested, tr("ctrlBOARD board (*.ctrlboard)"));
+        const QString path = QFileDialog::getSaveFileName(this, tr("Make a Panel"), startFolder() + QLatin1Char('/') + suggested, tr("ctrlBOARD board (*.ctrlboard)"));
         if (path.isEmpty()) return;
         try {
             io::saveBoard(panel, path.toStdString());
@@ -782,7 +809,7 @@ void MainWindow::buildActions() {
     });
     add(exportMenu, nullptr, "export", QT_TR_NOOP("Export STEP..."), {}, [this] {
         const QString suggested = m_path.isEmpty() ? QString::fromStdString(m_session.board.name) : QFileInfo(m_path).completeBaseName();
-        const QString path = QFileDialog::getSaveFileName(this, tr("Export STEP"), suggested + QStringLiteral(".step"), tr("STEP model (*.step *.stp)"));
+        const QString path = QFileDialog::getSaveFileName(this, tr("Export STEP"), startFolder() + QLatin1Char('/') + suggested + QStringLiteral(".step"), tr("STEP model (*.step *.stp)"));
         if (path.isEmpty()) return;
         try {
             QApplication::setOverrideCursor(Qt::WaitCursor);
@@ -797,7 +824,7 @@ void MainWindow::buildActions() {
     // An autorouter of another maker: the design goes out as Specctra DSN, its tracks come back as a session.
     add(exportMenu, nullptr, "export", QT_TR_NOOP("Export for an External Router (DSN)..."), {}, [this] {
         const QString suggested = m_path.isEmpty() ? QString::fromStdString(m_session.board.name) : QFileInfo(m_path).completeBaseName();
-        const QString path = QFileDialog::getSaveFileName(this, tr("Export for an External Router"), suggested + QStringLiteral(".dsn"), tr("Specctra design (*.dsn)"));
+        const QString path = QFileDialog::getSaveFileName(this, tr("Export for an External Router"), startFolder() + QLatin1Char('/') + suggested + QStringLiteral(".dsn"), tr("Specctra design (*.dsn)"));
         if (path.isEmpty()) return;
         try {
             io::writeTextFile(path.toStdString(), io::specctraDsn(m_session.board));
@@ -807,7 +834,7 @@ void MainWindow::buildActions() {
         }
     });
     add(fromRouter, nullptr, "import", QT_TR_NOOP("Import Tracks of an External Router (SES)..."), {}, [this] {
-        const QString path = QFileDialog::getOpenFileName(this, tr("Import Tracks of an External Router"), QString(), tr("Specctra session (*.ses)"));
+        const QString path = QFileDialog::getOpenFileName(this, tr("Import Tracks of an External Router"), startFolder(), tr("Specctra session (*.ses)"));
         if (path.isEmpty()) return;
         try {
             core::Board changed = m_session.board;
@@ -825,7 +852,7 @@ void MainWindow::buildActions() {
     });
     add(exportMenu, nullptr, "export", QT_TR_NOOP("Export DXF..."), {}, [this] {
         const QString suggested = m_path.isEmpty() ? QString::fromStdString(m_session.board.name) : QFileInfo(m_path).completeBaseName();
-        const QString path = QFileDialog::getSaveFileName(this, tr("Export DXF"), suggested + QStringLiteral(".dxf"), tr("DXF drawing (*.dxf)"));
+        const QString path = QFileDialog::getSaveFileName(this, tr("Export DXF"), startFolder() + QLatin1Char('/') + suggested + QStringLiteral(".dxf"), tr("DXF drawing (*.dxf)"));
         if (path.isEmpty()) return;
         try {
             io::writeTextFile(path.toStdString(), io::boardDxf(m_session.board));
@@ -835,7 +862,7 @@ void MainWindow::buildActions() {
         }
     });
     add(fromDxf, nullptr, "import", QT_TR_NOOP("Import Outline from DXF..."), {}, [this] {
-        const QString path = QFileDialog::getOpenFileName(this, tr("Import Outline from DXF"), QString(), tr("DXF drawing (*.dxf)"));
+        const QString path = QFileDialog::getOpenFileName(this, tr("Import Outline from DXF"), startFolder(), tr("DXF drawing (*.dxf)"));
         if (path.isEmpty()) return;
         try {
             io::DxfOutline drawing = io::readDxfOutline(io::readTextFile(path.toStdString()));
@@ -863,7 +890,7 @@ void MainWindow::buildActions() {
     });
     add(exportMenu, nullptr, "export", QT_TR_NOOP("Export SPICE Netlist..."), {}, [this] {
         const QString suggested = m_path.isEmpty() ? QString::fromStdString(m_session.board.name) : QFileInfo(m_path).completeBaseName();
-        const QString path = QFileDialog::getSaveFileName(this, tr("Export SPICE Netlist"), suggested + QStringLiteral(".cir"), tr("SPICE netlist (*.cir *.net *.sp)"));
+        const QString path = QFileDialog::getSaveFileName(this, tr("Export SPICE Netlist"), startFolder() + QLatin1Char('/') + suggested + QStringLiteral(".cir"), tr("SPICE netlist (*.cir *.net *.sp)"));
         if (path.isEmpty()) return;
         try {
             io::writeTextFile(path.toStdString(), io::spiceNetlist(m_session.board.schematic, m_session.board.name));
@@ -894,11 +921,28 @@ void MainWindow::buildActions() {
 
     QMenu* edit = menuBar()->addMenu(tr("Edit"));
     m_undo = add(edit, bar, "arrow-back-up", QT_TR_NOOP("Undo"), QKeySequence::Undo, [this] {
+        // In the middle of drawing or moving, as in KiCad: the last piece goes back, what is carried is put
+        // back, a drag is left alone. Only then the last edit is undone.
+        if (onLibrary()) {
+            m_library->undo();  // the part being edited has a history of its own
+            return;
+        }
+        if (onSchematic() && m_schematic->undoWhileBusy()) return;
+        if (!onSchematic() && !onLibrary()) {
+            BoardView* view = activeView();
+            if (view->isDragging() || view->stepBack()) return;
+        }
         if (m_session.undo()) {
             m_session.notify();
         }
     });
     m_redo = add(edit, bar, "arrow-forward-up", QT_TR_NOOP("Redo"), QKeySequence::Redo, [this] {
+        if (onLibrary()) {
+            m_library->redo();
+            return;
+        }
+        if (onSchematic() && m_schematic->busy()) return;
+        if (!onSchematic() && !onLibrary() && (activeView()->isDragging() || activeView()->isRouting())) return;
         if (m_session.redo()) {
             m_session.notify();
         }
@@ -920,6 +964,32 @@ void MainWindow::buildActions() {
         if (!onLibrary()) {
             onSchematic() ? m_schematic->mirrorSelected() : activeView()->flipSelected();
         }
+    });
+    // Cut, copy, paste and duplicate on the board as in the schematic (KiCad has them in both editors). In a
+    // text field the keys stay the field's own.
+    add(edit, nullptr, "", QT_TR_NOOP("Cut"), QKeySequence::Cut, [this] {
+        if (onLibrary()) return;
+        if (onSchematic()) {
+            m_schematic->copySelected();
+            m_schematic->deleteSelected();
+        } else {
+            activeView()->cutSelected();
+        }
+    });
+    add(edit, nullptr, "", QT_TR_NOOP("Copy"), QKeySequence::Copy, [this] {
+        if (onLibrary()) return;
+        if (onSchematic()) m_schematic->copySelected();
+        else activeView()->copySelected();
+    });
+    add(edit, nullptr, "", QT_TR_NOOP("Paste"), QKeySequence::Paste, [this] {
+        if (onLibrary()) return;
+        if (onSchematic()) m_schematic->paste();
+        else activeView()->paste();
+    });
+    add(edit, nullptr, "", QT_TR_NOOP("Duplicate"), QKeySequence(Qt::CTRL | Qt::Key_D), [this] {
+        if (onLibrary()) return;
+        if (onSchematic()) m_schematic->duplicateSelected();
+        else activeView()->duplicateSelected();
     });
     add(edit, nullptr, "trash", QT_TR_NOOP("Delete"), QKeySequence::Delete, [this] {
         if (onLibrary()) {
@@ -2151,6 +2221,8 @@ void MainWindow::buildPanels() {
     m_rotation->setRange(-360, 360);
     m_rotation->setSingleStep(45);
     m_rotation->setSuffix(QStringLiteral(" °"));
+    // At their lowest the place and the turn are shown blank: nothing is selected.
+    for (QDoubleSpinBox* field : {m_x, m_y, m_rotation}) field->setSpecialValueText(QStringLiteral(" "));
     m_z = lengthBox(0, -1000, 1000);
     m_model = new QLabel(properties);
     m_model->setWordWrap(true);
@@ -2259,8 +2331,10 @@ void MainWindow::sessionChanged() {
     refreshNets();
     refreshProperties();
     refreshTitle();
-    m_undo->setEnabled(!m_session.undoStack.empty());
-    m_redo->setEnabled(!m_session.redoStack.empty());
+    // Undo and redo stay at hand: while something is drawn undo takes the last piece back, even before the
+    // first edit is kept; with nothing to take back they do nothing.
+    m_undo->setEnabled(true);
+    m_redo->setEnabled(true);  // the library editor keeps a history of its own
     // Findings of the last check may no longer hold.
     if (m_problems->count() > 0) {
         m_problems->clear();
@@ -2378,6 +2452,16 @@ void MainWindow::refreshNets() {
 
 void MainWindow::refreshProperties() {
     const core::Board& board = m_session.board;
+    // With nothing to edit the fields are empty: grey fields with the numbers of something selected before
+    // read as if they were of something. (Rows are not hidden: Qt 6.4's form layout writes past its memory
+    // when rows come and go while it is laid out.)
+    const auto showFields = [this](bool on, bool solidToo) {
+        if (on) return;
+        m_value->clear();
+        m_doNotPlace->setChecked(false);
+        if (solidToo) return;
+        for (QDoubleSpinBox* field : {m_x, m_y, m_rotation}) field->setValue(field->minimum());  // shown blank
+    };
     // What only a part on the board has: its height, its 3D model, its side. A symbol has none of these.
     const bool schematicShown = onSchematic();
     if (m_propertyForm) {
@@ -2398,6 +2482,7 @@ void MainWindow::refreshProperties() {
         m_model->setText(QString());
         m_z->setValue(0);
         m_fields->setRowCount(0);
+        showFields(symbol, false);
         if (symbol) {
             const core::SchSymbol& part = m_schematic->sheet().symbols[picked.index];
             m_propertyTitle->setText(QStringLiteral("<b>%1</b>  %2 → %3")
@@ -2445,6 +2530,7 @@ void MainWindow::refreshProperties() {
     m_z->setValue(0);
     m_model->setText(QString());
     m_fields->setRowCount(0);
+    showFields(part, solid);
     if (part) {
         const core::Footprint& footprint = board.footprints[selection.index];
         m_propertyTitle->setText(QStringLiteral("<b>%1</b>  %2").arg(QString::fromStdString(footprint.reference).toHtmlEscaped(),
@@ -2772,7 +2858,8 @@ void MainWindow::open() {
     if (!confirmDiscard()) {
         return;
     }
-    const QString path = QFileDialog::getOpenFileName(this, tr("Open Board"), QString(), tr("ctrlBOARD boards (*.ctrlboard)"));
+    const QString path = QFileDialog::getOpenFileName(this, tr("Open Board"), startFolder(), tr("ctrlBOARD boards (*.ctrlboard)"));
+    if (!path.isEmpty()) keepFolder(path);
     if (!path.isEmpty()) {
         openFile(path);
     }
@@ -2812,11 +2899,23 @@ bool MainWindow::save() {
     return true;
 }
 
+// Where a file dialog opens: beside the open board, else where the last board was opened or saved, else the
+// documents. Never the folder the program was started in: on Windows that is where it is installed (or
+// System32), where nothing can be written.
+QString MainWindow::startFolder() const {
+    if (!m_path.isEmpty()) return QFileInfo(m_path).absolutePath();
+    return lastFolder();
+}
+
+void MainWindow::keepFolder(const QString& file) { QSettings().setValue(QStringLiteral("folders/last"), QFileInfo(file).absolutePath()); }
+
 bool MainWindow::saveAs() {
-    QString path = QFileDialog::getSaveFileName(this, tr("Save Board"), m_path, tr("ctrlBOARD boards (*.ctrlboard)"));
+    const QString suggested = m_path.isEmpty() ? startFolder() + QLatin1Char('/') + QString::fromStdString(m_session.board.name.empty() ? std::string("board") : m_session.board.name) + QStringLiteral(".ctrlboard") : m_path;
+    QString path = QFileDialog::getSaveFileName(this, tr("Save Board"), suggested, tr("ctrlBOARD boards (*.ctrlboard)"));
     if (path.isEmpty()) {
         return false;
     }
+    keepFolder(path);
     if (!path.endsWith(QStringLiteral(".ctrlboard"), Qt::CaseInsensitive)) {
         path += QStringLiteral(".ctrlboard");
     }
@@ -3244,7 +3343,7 @@ bool MainWindow::importKicadProject(const QString& path) {
 }
 
 void MainWindow::importNetlist() {
-    const QString path = QFileDialog::getOpenFileName(this, tr("Import KiCad Netlist"), QString(), tr("KiCad netlists (*.net)"));
+    const QString path = QFileDialog::getOpenFileName(this, tr("Import KiCad Netlist"), startFolder(), tr("KiCad netlists (*.net)"));
     if (path.isEmpty()) {
         return;
     }
@@ -3276,7 +3375,7 @@ void MainWindow::importNetlist() {
 }
 
 void MainWindow::importSymbols() {
-    const QString path = QFileDialog::getOpenFileName(this, tr("Import KiCad Symbols"), QString(), tr("KiCad symbol libraries (*.kicad_sym)"));
+    const QString path = QFileDialog::getOpenFileName(this, tr("Import KiCad Symbols"), startFolder(), tr("KiCad symbol libraries (*.kicad_sym)"));
     if (path.isEmpty()) {
         return;
     }
@@ -3932,7 +4031,7 @@ bool MainWindow::writePdf(const QString& path, QString* error) const {
 
 void MainWindow::exportPdf() {
     QString suggested = m_path.isEmpty() ? QString::fromStdString(m_session.board.name) : QFileInfo(m_path).completeBaseName();
-    const QString path = QFileDialog::getSaveFileName(this, tr("Export PDF"), suggested + QStringLiteral(".pdf"), tr("PDF (*.pdf)"));
+    const QString path = QFileDialog::getSaveFileName(this, tr("Export PDF"), startFolder() + QLatin1Char('/') + suggested + QStringLiteral(".pdf"), tr("PDF (*.pdf)"));
     if (path.isEmpty()) {
         return;
     }
@@ -4687,6 +4786,9 @@ void MainWindow::placeSymbol() {
         bool cut = false;
         std::map<std::string, QTreeWidgetItem*> groups;
         std::map<std::string, int> counts;
+        QTreeWidgetItem* best = nullptr;
+        int bestRank = 99;
+        QString bestName;
         for (const auto& [name, symbol] : m_session.symbols) {
             QString haystack = QString::fromStdString(name + " " + symbol.value + " " + symbol.footprint);
             for (const auto& [key, content] : symbol.fields) {
@@ -4706,6 +4808,20 @@ void MainWindow::placeSymbol() {
             if (++counts[category] <= limit) {
                 auto* item = new QTreeWidgetItem(group);
                 item->setText(0, QString::fromStdString(name));
+                // How well it matches what was typed, as KiCad ranks it: the name itself, the name starting
+                // with it, the value, then anything else. Enter takes the best.
+                if (!words.isEmpty()) {
+                    const QString typed = words.join(' ');
+                    const QString lowName = QString::fromStdString(name).toLower();
+                    const QString lowValue = QString::fromStdString(symbol.value).toLower();
+                    const int rank = lowName == typed ? 0 : lowValue == typed ? 1 : lowName.startsWith(typed) ? 2
+                                   : lowValue.startsWith(typed) ? 3 : lowName.contains(typed) ? 4 : 5;
+                    if (!best || rank < bestRank || (rank == bestRank && lowName.size() < bestName.size())) {
+                        best = item;
+                        bestRank = rank;
+                        bestName = lowName;
+                    }
+                }
             } else {
                 cut = true;
             }
@@ -4722,7 +4838,9 @@ void MainWindow::placeSymbol() {
         list->sortItems(0, Qt::AscendingOrder);
         note->setText(cut ? tr("%1 parts match; a category shows its first %2. Type more to narrow it down.").arg(matches).arg(limit)
                           : tr("%1 parts match.").arg(matches));
-        if (first) {
+        if (best) {
+            list->setCurrentItem(best);
+        } else if (first) {
             list->setCurrentItem(first);
         }
     };
@@ -4741,11 +4859,13 @@ void MainWindow::placeSymbol() {
                 model = m_session.findModel(footprint->second.modelName, footprint->second.name);
             }
             preview->show(&found->second, footprint != m_session.library.end() ? &footprint->second : nullptr, model);
-            value->setText(QString::fromStdString(found->second.power && !core::isGroundSymbol(found->second) ? std::string("+3V3") : found->second.value));
+            const std::string named = found->second.value.empty() ? found->second.name : found->second.value;
+            value->setText(QString::fromStdString(found->second.power && !core::isGroundSymbol(found->second) ? std::string("+3V3") : named));
             value->setPlaceholderText(found->second.power ? tr("Name of the net, for example +3V3") : QString());
         }
     });
     fill();
+    filter->installEventFilter(new ListKeys(list, &dialog));
     filter->setFocus();
     if (dialog.exec() != QDialog::Accepted || !list->currentItem() || !list->currentItem()->parent()) {
         return;
@@ -5265,7 +5385,7 @@ void MainWindow::insertEnclosure() {
 }
 
 void MainWindow::insertStl() {
-    const QString path = QFileDialog::getOpenFileName(this, tr("Insert Model"), QString(), tr("3D models (*.step *.stp *.stl)"));
+    const QString path = QFileDialog::getOpenFileName(this, tr("Insert Model"), startFolder(), tr("3D models (*.step *.stp *.stl)"));
     if (path.isEmpty()) {
         return;
     }
@@ -5330,7 +5450,7 @@ void MainWindow::pickModel() {
     if (selection.kind != BoardView::Selection::Kind::Footprint) {
         return;
     }
-    const QString path = QFileDialog::getOpenFileName(this, tr("3D Model"), QString(), tr("STEP models (*.step *.stp)"));
+    const QString path = QFileDialog::getOpenFileName(this, tr("3D Model"), startFolder(), tr("STEP models (*.step *.stp)"));
     if (path.isEmpty()) {
         return;
     }

@@ -1465,5 +1465,10 @@
  "Running %1...": "%1 läuft...",
  "Vias and tracks are found by the name of their net, tracks also by a copper layer named in full (B.Cu) or by their width in millimetres (0.25); drawings by what they are (line, arc, circle, polygon) or by their layer (F.SilkS, Dwgs.User)": "Durchkontaktierungen und Leiterbahnen werden über den Namen ihres Netzes gefunden, Leiterbahnen auch über den vollen Namen einer Kupferlage (B.Cu) oder über ihre Breite in Millimetern (0.25); Zeichnungen über ihre Art (line, arc, circle, polygon) oder ihre Lage (F.SilkS, Dwgs.User)",
  "Polygon pads: the corners around the middle of the pad, as x y; x y; x y. In the picture a corner is dragged to move it; Alt and a click on a side adds a corner, Alt and a click on a corner takes it away": "Polygon-Pads: die Ecken um die Padmitte, als x y; x y; x y. Im Bild wird eine Ecke durch Ziehen verschoben; Alt und ein Klick auf eine Seite fügt eine Ecke hinzu, Alt und ein Klick auf eine Ecke entfernt sie",
- "Of a polygon: its corners, as x y; x y; x y": "Bei einem Polygon: seine Ecken als x y; x y; x y"
+ "Of a polygon: its corners, as x y; x y; x y": "Bei einem Polygon: seine Ecken als x y; x y; x y",
+ "Click to put it down, R turns it, Esc takes it back.": "Klicken legt es ab, R dreht, Esc nimmt es zurück.",
+ "Cut": "Ausschneiden",
+ "Copy": "Kopieren",
+ "Paste": "Einfügen",
+ "Duplicate": "Duplizieren"
 }

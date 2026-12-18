@@ -1,5 +1,7 @@
 #pragma once
 
+#include <QKeyEvent>
+
 #include <QString>
 #include <QWidget>
 
@@ -60,6 +62,10 @@ public:
     const ctrlboard::core::Footprint& footprint() const { return m_footprint; }
     const ctrlboard::core::SymbolDef& symbol() const { return m_symbol; }
     bool changed() const { return m_changed; }
+    // Undo and redo of the part being edited, as in KiCad's footprint and symbol editors: each change of
+    // the tables, the fields or the drawing is a step (keys typed one after another are one).
+    bool undo();
+    bool redo();
 
     // Footprint: adds pads in a pattern. Symbol: replaces it by a box with these pins.
     void addPads(const ctrlboard::core::PadPattern& pattern);
@@ -94,6 +100,7 @@ public:
 
 protected:
     bool eventFilter(QObject* watched, QEvent* event) override;
+    bool tableKey(QTableWidget* table, QKeyEvent* key);
 
 signals:
     void saved(const QString& name);
@@ -118,6 +125,15 @@ private:
     ctrlboard::core::SymbolDef m_symbol;
     bool m_changed = false;
     bool m_loading = false;
+    struct Shown {
+        ctrlboard::core::Footprint footprint;
+        ctrlboard::core::SymbolDef symbol;
+    };
+    Shown m_shown;  // the part as it was after the last step
+    std::vector<Shown> m_undo, m_redo;
+    qint64 m_lastStep = 0;  // when (ms) the last step was kept: typing goes into one step
+    bool m_restoring = false;
+    void restore(Shown shown);
     std::size_t m_listedFootprints = 0, m_listedSymbols = 0;
 
     QComboBox* m_kindBox = nullptr;

@@ -1465,5 +1465,10 @@
  "Running %1...": "Działa %1...",
  "Vias and tracks are found by the name of their net, tracks also by a copper layer named in full (B.Cu) or by their width in millimetres (0.25); drawings by what they are (line, arc, circle, polygon) or by their layer (F.SilkS, Dwgs.User)": "Przelotki i ścieżki znajduje się po nazwie ich sieci, ścieżki także po pełnej nazwie warstwy miedzi (B.Cu) albo po szerokości w milimetrach (0.25); rysunki po tym, czym są (line, arc, circle, polygon), albo po warstwie (F.SilkS, Dwgs.User)",
  "Polygon pads: the corners around the middle of the pad, as x y; x y; x y. In the picture a corner is dragged to move it; Alt and a click on a side adds a corner, Alt and a click on a corner takes it away": "Pola wielokątne: narożniki wokół środka pola, jako x y; x y; x y. Na rysunku narożnik przesuwa się przeciągając; Alt i kliknięcie na bok dodaje narożnik, Alt i kliknięcie na narożnik go usuwa",
- "Of a polygon: its corners, as x y; x y; x y": "Wielokąta: jego narożniki jako x y; x y; x y"
+ "Of a polygon: its corners, as x y; x y; x y": "Wielokąta: jego narożniki jako x y; x y; x y",
+ "Click to put it down, R turns it, Esc takes it back.": "Kliknij, aby położyć, R obraca, Esc cofa.",
+ "Cut": "Wytnij",
+ "Copy": "Kopiuj",
+ "Paste": "Wklej",
+ "Duplicate": "Powiel"
 }
