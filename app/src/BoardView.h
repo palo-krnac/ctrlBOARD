@@ -36,6 +36,9 @@ public:
     bool layingPair() const { return m_pairing; }
     bool isRouting() const { return m_routing; }   // a track is being drawn
     bool isDragging() const { return m_dragging; } // the mouse is moving something
+    bool moveSelectedBy(ctrlboard::core::Point step);  // KiCad's Move Exactly and the arrow keys
+    bool startMove();  // KiCad's M: the selected footprints hang on the cursor
+    bool getAndMove(int index);  // KiCad's Get and Move Footprint: it comes to the cursor
     // What the Draw tool makes on a drawing layer: a line (click by click), a frame or a circle
     // (two clicks), or a dimension (two points, then where its line goes).
     // An arc is three clicks - its start, its end, a point it passes; a polygon is a click for each
@@ -195,6 +198,7 @@ protected:
     void wheelEvent(QWheelEvent* event) override;
     void mousePressEvent(QMouseEvent* event) override;
     void mouseMoveEvent(QMouseEvent* event) override;
+    void beginFootprintDrag(QPoint from);
 
 public:
     // The cursor chosen in View -> Cursor has changed.
@@ -388,6 +392,7 @@ private:
     };
     Clipboard m_clipboard;
     bool m_floating = false;   // pasted footprints hang on the cursor until a click
+    bool m_floatingMove = false;  // ... or footprints already on the board, picked up with M
     bool m_flipped = false, m_baseFlipped = false;
     double side() const { return m_flipped ? -1.0 : 1.0; }
     QPoint m_mouseAt{-1, -1};  // where the mouse was last seen over the view
