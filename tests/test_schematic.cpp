@@ -2097,3 +2097,29 @@ TEST_CASE("A global net name placed once is reported, as KiCad does") {
     sheet.labels.push_back(label);
     REQUIRE_FALSE(has(sheet, "global_label_single"));
 }
+
+TEST_CASE("A global net name says on which other sheets it is, as KiCad's intersheet references") {
+    Schematic root;
+    SchLabel sda;
+    sda.net = "SDA";
+    sda.global = true;
+    sda.at = {fromMm(10.16), fromMm(10.16)};
+    root.labels.push_back(sda);
+    Schematic child;
+    child.labels.push_back(sda);
+    root.children.push_back(child);
+    root.children.push_back(child);
+    SchSheetBox box;
+    box.name = "A";
+    box.position = {fromMm(50.8), fromMm(50.8)};
+    box.width = box.height = fromMm(20.32);
+    root.boxes.push_back(box);
+    box.name = "B";
+    box.position = {fromMm(101.6), fromMm(50.8)};
+    root.boxes.push_back(box);
+    const auto sheets = globalNameSheets(root);
+    REQUIRE(sheets.at("SDA") == std::vector<int>{1, 2, 3});
+    const std::string svg = io::renderSchematicSvg(root, io::drawingStyle(), "", 1, 3, &sheets);
+    REQUIRE(svg.find(">SDA [2,3]<") != std::string::npos);
+    REQUIRE(io::renderSchematicSvg(root).find(">SDA<") != std::string::npos);
+}

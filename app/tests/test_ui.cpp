@@ -2861,6 +2861,100 @@ private slots:
         QCOMPARE(schematic.labels.back().at, farEnd);  // the net name at the far end stays with it
     }
 
+    void severalPartsAreEditedAtOnceInThePanel() {
+        MainWindow window;
+        window.resize(1280, 800);
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        ctrlboard::mcp::Session& session = window.session();
+        auto* schematic = window.findChild<SchematicView*>();
+        window.showSchematic();
+        Schematic& sheet = session.board.schematic;
+        for (int i = 0; i < 3; ++i) {
+            SchSymbol r = makeSchSymbol(sheet, builtinSymbols().at("R"));
+            r.reference = "R" + std::to_string(i + 1);
+            r.value = i == 0 ? "10k" : "4k7";
+            r.footprint = "R_0603";
+            r.fields["mpn"] = i == 2 ? "B" : "A";
+            r.position = {fromMm(25.4 * (i + 1)), fromMm(50.8)};
+            sheet.symbols.push_back(r);
+        }
+        session.notify();
+        schematic->selectAll();
+        auto* value = window.findChild<QLineEdit*>("partValue");
+        auto* fields = window.findChild<QTableWidget*>("partFields");
+        QVERIFY(value && fields);
+        // The values differ: the field is blank; the footprint is shared, the mpn differs.
+        QVERIFY(value->text().isEmpty());
+        QVERIFY(!value->placeholderText().isEmpty());
+        QCOMPARE(fields->item(0, 1)->text(), QString("R_0603"));
+        // A value typed goes to all three, as one step of undo; the mpn that differed stays as it was.
+        value->setText("1k");
+        emit value->editingFinished();
+        for (const SchSymbol& r : sheet.symbols) QCOMPARE(r.value, std::string("1k"));
+        QCOMPARE(sheet.symbols[2].fields.at("mpn"), std::string("B"));
+        QCOMPARE(session.undoStack.size(), std::size_t{1});
+        // The footprint row changed: all get the new footprint.
+        fields->item(0, 1)->setText("R_0805");
+        for (const SchSymbol& r : sheet.symbols) QCOMPARE(r.footprint, std::string("R_0805"));
+        session.undo();
+        session.notify();
+        QCOMPARE(sheet.symbols[0].footprint, std::string("R_0603"));
+        QCOMPARE(sheet.symbols[1].value, std::string("1k"));
+        // One part selected: the panel is for that one again.
+        schematic->select({SchematicView::Selection::Kind::Symbol, 0});
+        QCOMPARE(value->text(), QString("1k"));
+        QVERIFY(value->placeholderText().isEmpty());
+
+        // On the board: two footprints selected, "do not place" given to both.
+        window.showBoard();
+        auto* board = window.findChild<BoardView*>();
+        Footprint part = session.library.at("R_0603");
+        for (int i = 0; i < 2; ++i) {
+            part.reference = "R" + std::to_string(10 + i);
+            part.position = {fromMm(10 + 5 * i), fromMm(10)};
+            session.board.footprints.push_back(part);
+        }
+        session.notify();
+        const int first = static_cast<int>(session.board.footprints.size()) - 2;
+        board->selectFootprints({first, first + 1});
+        auto* placed = window.findChild<QCheckBox*>("partDoNotPlace");
+        QVERIFY(placed && placed->isEnabled());
+        placed->setCheckState(Qt::Checked);
+        emit placed->clicked(true);
+        QVERIFY(session.board.footprints[static_cast<std::size_t>(first)].doNotPlace);
+        QVERIFY(session.board.footprints[static_cast<std::size_t>(first + 1)].doNotPlace);
+    }
+
+    void theSchematicCheckMarksItsFindingsAndFollowsTheEdits() {
+        MainWindow window;
+        window.resize(1280, 800);
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        ctrlboard::mcp::Session& session = window.session();
+        window.showSchematic();
+        Schematic& sheet = session.board.schematic;
+        // A wire that ends on nothing: a finding.
+        sheet.wires.push_back({{fromMm(25.4), fromMm(25.4)}, {fromMm(35.56), fromMm(25.4)}});
+        session.notify();
+        auto* problems = window.findChild<QListWidget*>("problems");
+        QAction* check = window.findChild<QAction*>("cmd:Check Rules");
+        QVERIFY(problems && check);
+        check->trigger();
+        const int before = problems->count();
+        QVERIFY(before >= 1);
+        // The wire taken away: the list follows without another check.
+        sheet.wires.clear();
+        session.notify();
+        QVERIFY(problems->count() < before);
+        // A board check ends it: the list is of the board then.
+        window.showBoard();
+        check->trigger();
+        sheet.wires.push_back({{fromMm(25.4), fromMm(25.4)}, {fromMm(35.56), fromMm(25.4)}});
+        session.notify();
+        QCOMPARE(problems->count(), 0);
+    }
+
     // Checks taken from KiCad's fixes of undo and redo (docs/kicad-opravy.csv, U1-U15).
     void undoAndRedoBehaveAsKiCadsFixesAsk() {
         MainWindow window;
@@ -3515,6 +3609,49 @@ private slots:
         const QImage picture = view.grab().toImage();
         QVERIFY(!picture.isNull());
         if (qEnvironmentVariableIsSet("CTRLBOARD_SAVE_PICTURES")) picture.save(qEnvironmentVariable("CTRLBOARD_SAVE_PICTURES") + QStringLiteral("/basic-packages.png"));
+    }
+
+    void tracksAreSelectedTogetherAndByTheirConnection() {
+        ctrlboard::mcp::Session session;
+        Board& board = session.board;
+        board.setRectangularOutline(fromMm(40), fromMm(30));
+        const int a = board.addNet("A"), b = board.addNet("B");
+        const auto track = [&](int net, int layer, Point p, Point q) {
+            Track t;
+            t.net = net, t.layer = layer, t.a = p, t.b = q, t.width = fromMm(0.25);
+            board.tracks.push_back(t);
+        };
+        // Net A: two pieces on the front, a via, a piece on the back. Net B touches the via's spot on its own layer
+        // but is another net; another piece of A lies apart.
+        track(a, 0, {fromMm(5), fromMm(5)}, {fromMm(10), fromMm(5)});
+        track(a, 0, {fromMm(10), fromMm(5)}, {fromMm(15), fromMm(10)});
+        Via via;
+        via.net = a, via.position = {fromMm(15), fromMm(10)}, via.diameter = fromMm(0.6), via.drill = fromMm(0.3);
+        board.vias.push_back(via);
+        track(a, board.copperLayers - 1, {fromMm(15), fromMm(10)}, {fromMm(25), fromMm(10)});
+        track(b, 0, {fromMm(15), fromMm(20)}, {fromMm(25), fromMm(20)});
+        track(a, 0, {fromMm(30), fromMm(25)}, {fromMm(35), fromMm(25)});
+        BoardView view(session);
+        view.resize(800, 600);
+        view.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&view));
+        view.fit();
+        // X3: U from the first piece takes the copper joined to it: 3 tracks and the via, not B, not the piece apart.
+        view.select({BoardView::Selection::Kind::Track, 0});
+        QTest::keyClick(&view, Qt::Key_U);
+        QCOMPARE(view.selectedTracks().size(), std::size_t{3});
+        QCOMPARE(view.selectedVias().size(), std::size_t{1});
+        // Shift+click adds the piece apart.
+        QTest::mouseClick(&view, Qt::LeftButton, Qt::ShiftModifier, view.toScreen({fromMm(32.5), fromMm(25)}).toPoint());
+        QCOMPARE(view.selectedTracks().size(), std::size_t{4});
+        // Delete takes them all, as one step of undo; B stays.
+        view.deleteSelected();
+        QCOMPARE(board.tracks.size(), std::size_t{1});
+        QCOMPARE(board.tracks[0].net, b);
+        QVERIFY(board.vias.empty());
+        QCOMPARE(session.undoStack.size(), std::size_t{1});
+        session.undo();
+        QCOMPARE(session.board.tracks.size(), std::size_t{5});
     }
 
     void aBoardDroppedOnTheWindowIsOpened() {

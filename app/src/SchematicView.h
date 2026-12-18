@@ -67,6 +67,9 @@ public:
     bool moveSelectedBy(ctrlboard::core::Point step);
     void select(Selection selection);
     void selectAll();
+    // The findings of the schematic check: each is marked on its sheet, as KiCad's ERC markers.
+    void setProblems(std::vector<ctrlboard::core::SchProblem> problems);
+    void showPoint(ctrlboard::core::Point at);  // the view comes to the point, closer
     // As KiCad: the net name just given hangs on the cursor until a click puts it down; Esc takes it back.
     void floatLastLabel();
     bool zoomToSelection();  // KiCad's Zoom to Selection
@@ -206,6 +209,7 @@ private:
 
     ctrlboard::mcp::Session& m_session;
     std::vector<int> m_path;  // the boxes to go through from the top sheet to the one shown
+    std::vector<ctrlboard::core::SchProblem> m_problems;
     std::string m_svg;
     QSvgRenderer m_renderer;
     ctrlboard::io::SchematicFrame m_frame;

@@ -38,6 +38,11 @@ public:
     bool isDragging() const { return m_dragging; } // the mouse is moving something
     bool moveSelectedBy(ctrlboard::core::Point step);  // KiCad's Move Exactly and the arrow keys
     void selectAll();  // every footprint on a side that is shown
+    // Several tracks and vias selected at once (Shift+click, or KiCad's Select Connection, U): they are
+    // deleted and locked together. The first one is selection() as well.
+    std::vector<int> selectedTracks() { trueUpCopperSet(); return m_trackSet; }
+    std::vector<int> selectedVias() { trueUpCopperSet(); return m_viaSet; }
+    bool selectConnection();  // the copper joined to the selected track or via, on its net
     bool zoomToSelection();  // KiCad's Zoom to Selection
     bool startMove();  // KiCad's M: the selected footprints hang on the cursor
     bool getAndMove(int index);
@@ -397,7 +402,9 @@ private:
     };
     Clipboard m_clipboard;
     bool m_floating = false;   // pasted footprints hang on the cursor until a click
-    bool m_floatingMove = false;  // ... or footprints already on the board, picked up with M
+    bool m_floatingMove = false;
+    std::vector<int> m_trackSet, m_viaSet;  // tracks and vias selected together
+    void trueUpCopperSet();  // ... or footprints already on the board, picked up with M
     bool m_flipped = false, m_baseFlipped = false;
     double side() const { return m_flipped ? -1.0 : 1.0; }
     QPoint m_mouseAt{-1, -1};  // where the mouse was last seen over the view
