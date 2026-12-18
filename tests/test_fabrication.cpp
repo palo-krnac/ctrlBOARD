@@ -1186,7 +1186,8 @@ TEST_CASE("The board as an ODB++ job: matrix, layers, profile, parts and nets th
     CHECK(count(files.at("sample_board/steps/pcb/layers/comp_+_bot/components"), "\nCMP ") == 1);
     CHECK(has(files.at("sample_board/steps/pcb/layers/comp_+_bot/components"), " 270 M R2 "));   // 90 counter-clockwise: 270 clockwise
     CHECK(has(files.at("sample_board/steps/pcb/eda/data"), "NET A ;;\nSNT VIA\nFID C 0 "));   // net A joins no pin here: its vias first, then its tracks
-    CHECK(count(files.at("sample_board/steps/pcb/layers/in2/features"), "\nL ") > 5);
+    CHECK(count(files.at("sample_board/steps/pcb/layers/in2/features"), "\nS P 0") >= 1);   // as a surface
+    CHECK(count(files.at("sample_board/steps/pcb/layers/in2/features"), "\nOB ") >= 1);
     // As one archive, the files under the job's folder.
     const std::string zip = io::odbArchive(board, "Sample Board");
     CHECK(zip.substr(0, 4) == std::string("PK\x03\x04", 4));

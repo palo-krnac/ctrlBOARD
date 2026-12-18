@@ -1,6 +1,7 @@
 #include "ctrlboard/io/Fabrication.h"
 
 #include "ctrlboard/core/Copper.h"
+#include "ctrlboard/core/Zones.h"
 
 #include <algorithm>
 #include <cmath>
@@ -251,10 +252,14 @@ std::map<std::string, std::string> fabricationFiles(const Board& board, const st
             if (viaOnLayer(board, via, layer)) gerber.circle(via.position, via.diameter);
         }
         for (const Zone& zone : board.zones) {
-            if (zone.layer == layer) {
-                for (const auto& [from, to] : zone.fill) {
-                    gerber.line(from, to, zone.minWidth);
-                }
+            if (zone.layer != layer) continue;
+            // As filled regions where the outlines of the copper are known, else as its strokes.
+            const std::vector<std::vector<Point>> surfaces = zoneSurfaces(zone);
+            for (const auto& surface : surfaces) {
+                if (surface.size() >= 3) gerber.region(surface);
+            }
+            if (surfaces.empty()) {
+                for (const auto& [from, to] : zone.fill) gerber.line(from, to, zone.minWidth);
             }
         }
         files[name + "-" + fileLayer(board.layerName(layer)) + ".gbr"] = gerber.text();

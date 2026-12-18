@@ -42,6 +42,9 @@ inline std::uint32_t pickId(Pick kind, int index) {
 inline Pick pickKind(std::uint32_t id) { return static_cast<Pick>(id >> 24); }
 inline int pickIndex(std::uint32_t id) { return static_cast<int>(id & 0xffffff); }
 
+// What a surface is made of, for how it shines when drawn by the graphics card.
+enum class Material : std::uint8_t { Matte = 0, Mask = 1, Metal = 2, Plastic = 3 };
+
 struct Triangle {
     Vec3 a, b, c;
     std::uint32_t colour = 0;  // 0xrrggbb
@@ -50,6 +53,7 @@ struct Triangle {
     // The way the surface faces at each corner, for a curved surface lit smoothly across its triangles;
     // all zero for a flat triangle, lit by its own face.
     Vec3 na, nb, nc;
+    Material material = Material::Matte;
 };
 
 struct Line {
@@ -97,6 +101,10 @@ struct DimensionDrawing {
 };
 DimensionDrawing dimensionDrawing(const core::Board& board, int index);
 
+// The directions of the camera in the board's millimetres: to the right of the picture, up in it, and
+// into it (the way it looks).
+void cameraAxes(const Camera& camera, Vec3& right, Vec3& up, Vec3& forward);
+
 // A camera that shows the whole scene.
 Camera fitCamera(const Scene& scene, int width, int height, double yaw = -30, double pitch = 50);
 
@@ -107,8 +115,10 @@ struct Frame {
     std::vector<float> depth;          // how far each point is (Camera::project), infinite where nothing is
 };
 
-// `samples` 2 smooths the edges (four times the work), 1 is for while the view moves.
-Frame render(const Scene& scene, const Camera& camera, std::uint32_t background, int samples = 2);
+// `samples` 2 smooths the edges (four times the work), 1 is for while the view moves. `lit`: lit as the
+// graphics card lights it (two lights, the shine of each material, shadows from the key light); without it
+// each surface is lit flat by one light (quicker, for what only needs the ids).
+Frame render(const Scene& scene, const Camera& camera, std::uint32_t background, int samples = 2, bool lit = true);
 
 std::string encodePng(const Frame& frame);
 

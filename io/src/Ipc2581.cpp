@@ -11,6 +11,7 @@
 #include <vector>
 
 #include "ctrlboard/core/Board.h"
+#include "ctrlboard/core/Zones.h"
 
 namespace ctrlboard::io {
 namespace {
@@ -237,7 +238,17 @@ std::string ipc2581(const Board& board, const std::string& name) {
     }
     for (const Zone& zone : board.zones) {
         if (zone.layer < 0 || zone.layer > last) continue;
-        for (const auto& [from, to] : zone.fill) lineFeature(features[layers.copper[static_cast<std::size_t>(zone.layer)]][zone.net], from, to, zone.minWidth);
+        std::ostream& out = features[layers.copper[static_cast<std::size_t>(zone.layer)]][zone.net];
+        // A contour with its cutouts for every area of the copper, where its outlines are known; else its strokes.
+        const std::vector<ZoneArea> areas = zoneAreas(zone);
+        for (const ZoneArea& area : areas) {
+            out << "<Contour>" << polygon(area.outline, {0, 0});
+            for (const auto& hole : area.holes) out << polygon(hole, {0, 0}, "Cutout");
+            out << "</Contour>\n";
+        }
+        if (areas.empty()) {
+            for (const auto& [from, to] : zone.fill) lineFeature(out, from, to, zone.minWidth);
+        }
     }
 
     // Mask and paste openings.

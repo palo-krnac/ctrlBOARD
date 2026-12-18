@@ -11,6 +11,7 @@
 #include <vector>
 
 #include "ctrlboard/core/Board.h"
+#include "ctrlboard/core/Zones.h"
 #include "ctrlboard/io/Outputs.h"
 
 namespace ctrlboard::io {
@@ -396,7 +397,12 @@ std::map<std::string, std::string> odbFiles(const Board& board, const std::strin
         const std::string& layerName = copper[static_cast<std::size_t>(zone.layer)];
         Subnet& trace = traces[netIndex(zone.net)];
         trace.head = "TRC";
-        for (const auto& [from, to] : zone.fill) trace.copper.push_back({layerName, layers[layerName].line(from, to, zone.minWidth)});
+        // A surface for every area of the copper, with its holes, where its outlines are known; else its strokes.
+        const std::vector<ZoneArea> areas = zoneAreas(zone);
+        for (const ZoneArea& area : areas) trace.copper.push_back({layerName, layers[layerName].surface({area.outline}, area.holes)});
+        if (areas.empty()) {
+            for (const auto& [from, to] : zone.fill) trace.copper.push_back({layerName, layers[layerName].line(from, to, zone.minWidth)});
+        }
     }
     for (auto& [net, trace] : traces) {
         if (!trace.copper.empty()) nets[static_cast<std::size_t>(net)].push_back(trace);

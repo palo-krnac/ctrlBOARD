@@ -1,6 +1,8 @@
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
+#include <chrono>
+
 #include "ctrlboard/core/Length.h"
 #include "ctrlboard/io/BoardFile.h"
 
@@ -49,7 +51,10 @@ std::string callExpectingToolError(Server& server, const std::string& tool, json
 struct TempFolder {
     std::filesystem::path path;
     TempFolder() {
-        path = std::filesystem::temp_directory_path() / "ctrlboard_test_mcp";
+        // A folder of its own: ctest runs the cases side by side, each in its own process.
+        static int made = 0;
+        const auto stamp = std::chrono::steady_clock::now().time_since_epoch().count();
+        path = std::filesystem::temp_directory_path() / ("ctrlboard_test_mcp_" + std::to_string(stamp) + "_" + std::to_string(++made));
         std::filesystem::remove_all(path);
         std::filesystem::create_directories(path);
     }
