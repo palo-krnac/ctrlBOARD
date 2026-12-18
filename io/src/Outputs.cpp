@@ -835,8 +835,9 @@ std::string renderSchematicSvg(const Schematic& schematic, const DrawingStyle& s
     svg << "<g id=\"symbols\" stroke=\"" << style.symbol << "\" stroke-width=\"" << number(style.symbolWidth) << "\" fill=\"none\" stroke-linecap=\"round\" stroke-linejoin=\"round\">\n";
     for (const SchSymbol& symbol : schematic.symbols) {
         const std::string tint = bodyTint(symbol, style);
+        // A power symbol goes on the wire it stands on: drawn as thick as that wire, so the two are one line.
         if (symbol.symbol.power) {
-            svg << "<g stroke=\"" << style.power << "\" stroke-width=\"0.4\">\n";
+            svg << "<g stroke=\"" << style.power << "\" stroke-width=\"" << number(style.wireWidth) << "\">\n";
         }
         for (const SymbolGraphic& graphic : symbol.symbol.graphics) {
             const Point a = symbolPoint(symbol, graphic.a);

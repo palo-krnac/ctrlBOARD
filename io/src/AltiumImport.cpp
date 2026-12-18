@@ -1098,7 +1098,7 @@ Schematic importAltiumSchematic(const std::string& bytes, KicadProjectReport* re
             std::string upper = text;
             std::transform(upper.begin(), upper.end(), upper.begin(), [](unsigned char c) { return static_cast<char>(std::toupper(c)); });
             const bool ground = style == 4 || style == 5 || style == 6 || upper.find("GND") != std::string::npos;
-            const SymbolDef def = builtinSymbols().at(ground ? "GND" : "PWR");
+            const SymbolDef def = builtinSymbols().at(style == 6 ? "EARTH" : ground ? "GND" : "PWR");  // 6: earth
             SchSymbol power = makeSchSymbol(sheet, def);
             power.value = text;
             power.reference = "#PWR" + std::to_string(i);

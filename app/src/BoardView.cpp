@@ -279,6 +279,15 @@ void BoardView::zoomTo(Point point) {
     update();
 }
 
+void BoardView::reveal(Point point) {
+    if (m_3d || rect().adjusted(20, 20, -20, -20).contains(toScreen(point).toPoint())) return;
+    m_centreX = toMm(point.x);
+    m_centreY = toMm(point.y);
+    m_autoFit = false;
+    m_frameStale = true;
+    update();
+}
+
 void BoardView::resizeEvent(QResizeEvent* event) {
     QWidget::resizeEvent(event);
     m_frameStale = true;

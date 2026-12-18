@@ -181,7 +181,7 @@ SchSymbol makeSchSymbol(const Schematic& schematic, const SymbolDef& symbol, int
     part.value = symbol.value;
     part.fields = symbol.fields;
     if (symbol.power) {
-        part.value = symbol.name == "GND" ? "GND" : "";
+        part.value = groundNetOf(symbol);
     }
     return part;
 }
@@ -1157,9 +1157,15 @@ std::map<std::string, SymbolDef> builtinSymbols() {
     ground.prefix = "#PWR";
     ground.power = true;
     ground.pins = {pin("1", "", 0, 0, 270, 0)};
-    ground.graphics = {line(0, 0, 0, -1.27), line(-1.27, -1.27, 1.27, -1.27), line(-0.762, -1.778, 0.762, -1.778),
-                       line(-0.254, -2.286, 0.254, -2.286)};
+    // Ground: one level bar (IEC 60617 S00200, as most schematics draw the ground of the circuit).
+    ground.graphics = {line(0, 0, 0, -1.27), line(-1.27, -1.27, 1.27, -1.27)};
     symbols["GND"] = ground;
+    // Earth: three bars, each shorter (IEC 60617 S00201); its net is called Earth.
+    SymbolDef earth = ground;
+    earth.name = "EARTH";
+    earth.graphics = {line(0, 0, 0, -1.27), line(-1.27, -1.27, 1.27, -1.27), line(-0.762, -1.778, 0.762, -1.778),
+                      line(-0.254, -2.286, 0.254, -2.286)};
+    symbols["EARTH"] = earth;
 
     SymbolDef power;
     power.name = "PWR";
@@ -1177,6 +1183,15 @@ std::map<std::string, SymbolDef> builtinSymbols() {
         }
     }
     return symbols;
+}
+
+bool isGroundSymbol(const SymbolDef& symbol) { return symbol.power && (symbol.name == "GND" || symbol.name == "EARTH"); }
+
+std::string groundNetOf(const SymbolDef& symbol) {
+    if (!symbol.power) return {};
+    if (symbol.name == "GND") return "GND";
+    if (symbol.name == "EARTH") return "Earth";
+    return {};
 }
 
 SymbolDef makeBoxSymbol(const std::string& name, const std::string& prefix, const std::vector<BoxPin>& pins) {

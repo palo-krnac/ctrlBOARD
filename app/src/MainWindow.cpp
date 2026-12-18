@@ -79,6 +79,7 @@
 #include <QSpinBox>
 #include <QStatusBar>
 #include <QTabWidget>
+#include <QScopedValueRollback>
 #include <QToolBar>
 #include <QTreeWidget>
 
@@ -207,6 +208,8 @@ MainWindow::MainWindow() {
     connect(m_view, &BoardView::hint, this, [this](const QString& text) { statusBar()->showMessage(text); });
     connect(m_view, &BoardView::selectionChanged, this, &MainWindow::refreshProperties);
     connect(m_schematic, &SchematicView::selectionChanged, this, &MainWindow::refreshProperties);
+    connect(m_view, &BoardView::selectionChanged, this, [this] { probeFromBoard(m_view); });
+    connect(m_schematic, &SchematicView::selectionChanged, this, &MainWindow::probeFromSchematic);
     connect(m_tabs, &QTabWidget::currentChanged, this, &MainWindow::refreshProperties);
     connect(m_view, &BoardView::view3dChanged, this, [this] {
         m_view3d->setChecked(m_view->is3d());
@@ -4217,6 +4220,78 @@ void MainWindow::detachPage(QWidget* page) {
     refreshProperties();
 }
 
+void MainWindow::probeFromSchematic() {
+    if (m_probing) return;
+    const QScopedValueRollback<bool> busy(m_probing, true);
+    const core::Schematic& sheet = m_schematic->sheet();
+    std::set<std::string> references;
+    for (const SchematicView::Selection& item : m_schematic->selected()) {
+        using Kind = SchematicView::Selection::Kind;
+        if ((item.kind != Kind::Symbol && item.kind != Kind::Reference && item.kind != Kind::Value) || item.index < 0 ||
+            item.index >= static_cast<int>(sheet.symbols.size())) {
+            continue;
+        }
+        const core::SchSymbol& symbol = sheet.symbols[static_cast<std::size_t>(item.index)];
+        if (!symbol.reference.empty() && symbol.reference.front() != '#' && !symbol.symbol.power) references.insert(symbol.reference);
+    }
+    if (references.empty()) return;
+    std::vector<int> footprints;
+    const auto& board = m_session.board;
+    for (std::size_t i = 0; i < board.footprints.size(); ++i) {
+        if (references.count(board.footprints[i].reference)) footprints.push_back(static_cast<int>(i));
+    }
+    if (footprints.empty()) return;
+    for (BoardView* view : {m_view, static_cast<BoardView*>(m_view3dWindow)}) {
+        if (!view) continue;
+        view->selectFootprints(footprints);
+        view->reveal(board.footprints[static_cast<std::size_t>(footprints.front())].position);
+    }
+}
+
+void MainWindow::probeFromBoard(BoardView* from) {
+    if (m_probing || !from) return;
+    const QScopedValueRollback<bool> busy(m_probing, true);
+    const auto& board = m_session.board;
+    std::vector<int> footprints = from->selectedFootprints();
+    if (footprints.empty() && from->selection().kind == BoardView::Selection::Kind::Footprint) footprints.push_back(from->selection().index);
+    std::set<std::string> references;
+    for (int index : footprints) {
+        if (index >= 0 && index < static_cast<int>(board.footprints.size()) && !board.footprints[static_cast<std::size_t>(index)].reference.empty()) {
+            references.insert(board.footprints[static_cast<std::size_t>(index)].reference);
+        }
+    }
+    if (references.empty()) return;
+    // The other picture of the board selects the same.
+    for (BoardView* view : {m_view, static_cast<BoardView*>(m_view3dWindow)}) {
+        if (view && view != from) view->selectFootprints(footprints);
+    }
+    // In the schematic: the sheet that is shown when a part is on it, else the first sheet that has one.
+    const auto onSheet = [&](const core::Schematic& sheet) {
+        std::vector<int> found;
+        for (std::size_t i = 0; i < sheet.symbols.size(); ++i) {
+            if (references.count(sheet.symbols[i].reference)) found.push_back(static_cast<int>(i));
+        }
+        return found;
+    };
+    std::vector<int> symbols = onSheet(m_schematic->sheet());
+    if (symbols.empty()) {
+        std::vector<int> path;
+        std::function<bool(const core::Schematic&)> search = [&](const core::Schematic& sheet) {
+            if (!onSheet(sheet).empty()) return true;
+            for (std::size_t i = 0; i < sheet.children.size(); ++i) {
+                path.push_back(static_cast<int>(i));
+                if (search(sheet.children[i])) return true;
+                path.pop_back();
+            }
+            return false;
+        };
+        if (!search(board.schematic)) return;
+        m_schematic->openSheet(path);
+        symbols = onSheet(m_schematic->sheet());
+    }
+    m_schematic->selectSymbols(symbols);
+}
+
 void MainWindow::attachPage(QWidget* page) {
     if (m_tabs->indexOf(page) >= 0) {
         return;
@@ -4252,6 +4327,7 @@ void MainWindow::open3dWindow() {
             if (action->objectName().startsWith(QLatin1String("cmd:"))) m_view3dWindow->addAction(action);
         }
         connect(m_view3dWindow, &BoardView::itemActivated, this, &MainWindow::editProperties);
+        connect(m_view3dWindow, &BoardView::selectionChanged, this, [this] { probeFromBoard(m_view3dWindow); });
         m_view3dWindow->installEventFilter(this);
         const QList<QScreen*> screens = QGuiApplication::screens();
         for (QScreen* candidate : screens) {
@@ -4452,7 +4528,7 @@ void MainWindow::placePower() {
     if (!onSchematic()) {
         return;
     }
-    QStringList names = {QStringLiteral("GND"), QStringLiteral("+3V3"), QStringLiteral("+5V"), QStringLiteral("+12V"), QStringLiteral("+24V"), QStringLiteral("VBUS"), QStringLiteral("VIN")};
+    QStringList names = {QStringLiteral("GND"), QStringLiteral("Earth"), QStringLiteral("+3V3"), QStringLiteral("+5V"), QStringLiteral("+12V"), QStringLiteral("+24V"), QStringLiteral("VBUS"), QStringLiteral("VIN")};
     for (const core::SchSymbol& symbol : m_session.board.schematic.symbols) {
         const QString name = QString::fromStdString(symbol.value);
         if (symbol.symbol.power && !name.isEmpty() && !names.contains(name)) {
@@ -4464,8 +4540,10 @@ void MainWindow::placePower() {
     if (!ok || name.isEmpty()) {
         return;
     }
-    const bool ground = name == QStringLiteral("GND");
-    const auto found = m_session.symbols.find(ground ? "GND" : "PWR");
+    // GND: one bar; Earth: three bars; any other net: a supply.
+    const bool earth = name.compare(QStringLiteral("Earth"), Qt::CaseInsensitive) == 0;
+    const bool ground = earth || name == QStringLiteral("GND");
+    const auto found = m_session.symbols.find(earth ? "EARTH" : ground ? "GND" : "PWR");
     if (found == m_session.symbols.end()) {
         return;
     }
@@ -4663,7 +4741,7 @@ void MainWindow::placeSymbol() {
                 model = m_session.findModel(footprint->second.modelName, footprint->second.name);
             }
             preview->show(&found->second, footprint != m_session.library.end() ? &footprint->second : nullptr, model);
-            value->setText(QString::fromStdString(found->second.power && found->second.name != "GND" ? std::string("+3V3") : found->second.value));
+            value->setText(QString::fromStdString(found->second.power && !core::isGroundSymbol(found->second) ? std::string("+3V3") : found->second.value));
             value->setPlaceholderText(found->second.power ? tr("Name of the net, for example +3V3") : QString());
         }
     });
@@ -4676,11 +4754,11 @@ void MainWindow::placeSymbol() {
     if (found == m_session.symbols.end()) {
         return;
     }
-    if (found->second.power && found->second.name != "GND" && value->text().trimmed().isEmpty()) {
+    if (found->second.power && !core::isGroundSymbol(found->second) && value->text().trimmed().isEmpty()) {
         QMessageBox::warning(this, tr("Place Part"), tr("A power symbol needs the name of its net as its value, for example +3V3."));
         return;
     }
-    m_schematic->startPlacing(found->second, found->second.power && found->second.name == "GND" ? std::string() : value->text().trimmed().toStdString());
+    m_schematic->startPlacing(found->second, found->second.power && core::isGroundSymbol(found->second) ? std::string() : value->text().trimmed().toStdString());
     m_schematic->setFocus();
 }
 
