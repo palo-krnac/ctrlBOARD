@@ -351,11 +351,7 @@ Paths64 areaPaths(const ZoneArea& area) {
 
 // Cuts the copper at the middle of its holes, the middle one first so that each half keeps about half of them,
 // until no piece has a hole.
-void cutHoles(const Paths64& paths, std::vector<std::vector<Point>>& out, int depth) {
-    Clipper2Lib::PolyTree64 tree;
-    Clipper2Lib::Clipper64 union_;
-    union_.AddSubject(paths);
-    union_.Execute(Clipper2Lib::ClipType::Union, Clipper2Lib::FillRule::EvenOdd, tree);
+void cutHoles(const Clipper2Lib::PolyTree64& tree, std::vector<std::vector<Point>>& out, int depth) {
     std::vector<ZoneArea> areas;
     collectAreas(tree, areas);
     for (const ZoneArea& area : areas) {
@@ -375,8 +371,12 @@ void cutHoles(const Paths64& paths, std::vector<std::vector<Point>>& out, int de
         for (const Clipper2Lib::Rect64 half : {Clipper2Lib::Rect64(box.left - 1, box.top - 1, cut, box.bottom + 1),
                                               Clipper2Lib::Rect64(cut, box.top - 1, box.right + 1, box.bottom + 1)}) {
             if (half.left >= half.right) continue;
-            const Paths64 piece = Clipper2Lib::Intersect(subject, Paths64{half.AsPath()}, Clipper2Lib::FillRule::EvenOdd);
-            if (!piece.empty()) cutHoles(piece, out, depth + 1);
+            Clipper2Lib::PolyTree64 piece;
+            Clipper2Lib::Clipper64 clip;
+            clip.AddSubject(subject);
+            clip.AddClip(Paths64{half.AsPath()});
+            clip.Execute(Clipper2Lib::ClipType::Intersection, Clipper2Lib::FillRule::EvenOdd, piece);
+            cutHoles(piece, out, depth + 1);
         }
     }
 }
@@ -398,16 +398,37 @@ std::vector<ZoneArea> zoneAreas(const Zone& zone) {
     return out;
 }
 
-std::vector<std::vector<Point>> zoneSurfaces(const Zone& zone) {
+std::vector<std::vector<Point>> zoneSurfaces(const Zone& zone, Coord strip) {
     std::vector<std::vector<Point>> out;
     for (const ZoneArea& area : zoneAreas(zone)) {
         if (area.holes.empty()) {
             out.push_back(area.outline);
         } else {
-            cutHoles(areaPaths(area), out, 0);
+            Clipper2Lib::PolyTree64 tree;
+            Clipper2Lib::Clipper64 union_;
+            union_.AddSubject(areaPaths(area));
+            union_.Execute(Clipper2Lib::ClipType::Union, Clipper2Lib::FillRule::EvenOdd, tree);
+            cutHoles(tree, out, 0);
         }
     }
-    return out;
+    if (strip <= 0) return out;
+    // A piece without holes cut by a strip gives pieces without holes again.
+    std::vector<std::vector<Point>> strips;
+    for (const auto& piece : out) {
+        const Path64 path = pathOf(piece);
+        const Clipper2Lib::Rect64 box = Clipper2Lib::GetBounds(path);
+        if (box.right - box.left <= strip) {
+            strips.push_back(piece);
+            continue;
+        }
+        for (int64_t x = box.left; x < box.right; x += strip) {
+            const Clipper2Lib::Rect64 band(x, box.top - 1, std::min<int64_t>(x + strip, box.right), box.bottom + 1);
+            for (const Path64& part : Clipper2Lib::Intersect(Paths64{path}, Paths64{band.AsPath()}, Clipper2Lib::FillRule::EvenOdd)) {
+                if (part.size() >= 3) strips.push_back(pointsOf(part));
+            }
+        }
+    }
+    return strips;
 }
 
 }  // namespace ctrlboard::core

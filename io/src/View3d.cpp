@@ -1,6 +1,9 @@
 #include "ctrlboard/io/View3d.h"
 
 #include <algorithm>
+#include <unordered_map>
+#include <mutex>
+#include <memory>
 #include <array>
 #include <cctype>
 #include <cmath>
@@ -9,6 +12,7 @@
 #include <limits>
 
 #include "ctrlboard/core/Copper.h"
+#include "ctrlboard/core/Zones.h"
 
 namespace ctrlboard::io {
 namespace {
@@ -166,9 +170,11 @@ std::vector<int> triangulate(const std::vector<Vec2>& p) {
     };
     std::vector<int> out;
     int guard = static_cast<int>(p.size() * p.size()) + 8;
+    std::size_t from = 0;  // go on round the outline where the last ear was cut, not from its start
     while (index.size() > 3 && guard-- > 0) {
         bool cut = false;
-        for (std::size_t i = 0; i < index.size(); ++i) {
+        for (std::size_t k = 0; k < index.size(); ++k) {
+            const std::size_t i = (from + k) % index.size();
             const int a = index[(i + index.size() - 1) % index.size()], b = index[i], c = index[(i + 1) % index.size()];
             if (turn(a, b, c) <= 0) {
                 continue;
@@ -186,6 +192,7 @@ std::vector<int> triangulate(const std::vector<Vec2>& p) {
             if (empty) {
                 out.insert(out.end(), {a, b, c});
                 index.erase(index.begin() + static_cast<std::ptrdiff_t>(i));
+                from = i == 0 ? 0 : i - 1;
                 cut = true;
                 break;
             }
@@ -198,6 +205,36 @@ std::vector<int> triangulate(const std::vector<Vec2>& p) {
         out.insert(out.end(), index.begin(), index.end());
     }
     return out;
+}
+
+// The triangles of a pour's surface (mm, three corners each). Worked out once for each fill: the scene is
+// built again on every change of the board, the copper of a pour changes only when it is poured again.
+std::shared_ptr<const std::vector<Vec2>> pourTriangles(const Zone& zone) {
+    if (zone.filled.empty()) return nullptr;
+    std::uint64_t key = 1469598103934665603ull;
+    const auto mix = [&](std::uint64_t v) { key = (key ^ v) * 1099511628211ull; };
+    for (const auto& ring : zone.filled) {
+        mix(ring.size());
+        for (const Point& p : ring) mix(static_cast<std::uint64_t>(p.x)), mix(static_cast<std::uint64_t>(p.y));
+    }
+    static std::mutex lock;
+    static std::unordered_map<std::uint64_t, std::shared_ptr<const std::vector<Vec2>>> made;
+    {
+        const std::lock_guard<std::mutex> hold(lock);
+        if (const auto found = made.find(key); found != made.end()) return found->second;
+    }
+    auto triangles = std::make_shared<std::vector<Vec2>>();
+    for (const auto& piece : zoneSurfaces(zone, fromMm(1.5))) {
+        std::vector<Vec2> corners;
+        corners.reserve(piece.size());
+        for (const Point& p : piece) corners.push_back({toMm(p.x), toMm(p.y)});
+        const std::vector<int> cut = triangulate(corners);
+        for (int k : cut) triangles->push_back(corners[static_cast<std::size_t>(k)]);
+    }
+    const std::lock_guard<std::mutex> hold(lock);
+    if (made.size() > 256) made.clear();
+    made[key] = triangles;
+    return triangles;
 }
 
 // ---- PNG ----
@@ -440,7 +477,30 @@ Scene buildScene(const Board& board, const SceneOptions& options) {
     // Copper of the two outer layers, a hair above the board.
     const int bottomLayer = board.copperLayers - 1;
     const std::uint32_t pad = colourOf(style.throughPad);
+    // Poured copper whose outlines are known is drawn as its surface (smooth edges, few triangles), not by
+    // its strokes.
+    std::vector<std::shared_ptr<const std::vector<Vec2>>> pours(board.zones.size());
+    for (std::size_t z = 0; z < board.zones.size(); ++z) {
+        const Zone& zone = board.zones[z];
+        if (zone.layer != 0 && zone.layer != bottomLayer) continue;
+        pours[z] = pourTriangles(zone);
+        if (!pours[z] || pours[z]->empty()) continue;
+        const int side = zone.layer == 0 ? 0 : 1;
+        if (side == 1 && bottomLayer == 0) continue;
+        std::uint32_t colour = colourOf(style.layer(zone.layer, board.copperLayers));
+        colour = options.realistic ? kMaskPour : scaled(colour, 0.72);
+        const double z0 = side == 0 ? top + 0.006 : -0.006;
+        const std::vector<Vec2>& corners = *pours[z];
+        for (std::size_t i = 0; i + 2 < corners.size(); i += 3) {
+            const Vec2 a = corners[i], b = corners[i + 1], c = corners[i + 2];
+            build.triangle({a.x, a.y, z0}, {b.x, b.y, z0}, {c.x, c.y, z0}, colour, 0);
+        }
+    }
     for (const CopperItem& item : collectCopper(board)) {
+        if (item.kind == CopperItem::Kind::Zone && item.index >= 0 && item.index < static_cast<int>(pours.size()) &&
+            pours[static_cast<std::size_t>(item.index)] && !pours[static_cast<std::size_t>(item.index)]->empty()) {
+            continue;
+        }
         std::uint32_t id = 0;
         if (item.kind == CopperItem::Kind::Pad) {
             id = pickId(Pick::Footprint, item.index);

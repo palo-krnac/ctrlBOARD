@@ -1,3 +1,4 @@
+#include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
 #include <algorithm>
@@ -12,6 +13,7 @@
 #include "ctrlboard/io/Fabrication.h"
 #include "ctrlboard/io/Ipc2581.h"
 #include "ctrlboard/io/Odb.h"
+#include "ctrlboard/io/View3d.h"
 #include "ctrlboard/route/Router.h"
 #include "helpers.h"
 
@@ -494,4 +496,33 @@ TEST_CASE("Poured copper goes to the factory as filled areas with holes, or as p
     REQUIRE(zoneSurfaces(board.zones[0]).empty());
     const std::string strokes = io::fabricationFiles(board, "t").at("t-F_Cu.gbr");
     REQUIRE(strokes.find("G36*") == std::string::npos);
+}
+
+TEST_CASE("In 3D poured copper is its surface: the area of its triangles is the area of the copper") {
+    Board board = poured();
+    board.footprints.push_back(test::testPoint("S1", 8, 14));
+    test::connect(board, "SIG", "S1", "1");
+    fillZones(board);
+    double copper = 0;
+    for (const ZoneArea& area : zoneAreas(board.zones[0])) {
+        copper += areaOf(area.outline);
+        for (const auto& hole : area.holes) copper -= areaOf(hole);
+    }
+    const auto pourArea = [](const io::Scene& scene) {
+        // The pour lies a hair above the board, lower than pads and tracks.
+        double sum = 0;
+        for (const io::Triangle& t : scene.triangles) {
+            if (t.id != 0 || std::abs(t.a.z - t.b.z) > 1e-9 || std::abs(t.a.z - t.c.z) > 1e-9) continue;
+            if (std::abs(t.a.z - (1.6 + 0.006)) > 1e-6) continue;
+            sum += std::abs((t.b.x - t.a.x) * (t.c.y - t.a.y) - (t.c.x - t.a.x) * (t.b.y - t.a.y)) / 2;
+        }
+        return sum;
+    };
+    const io::Scene surface = io::buildScene(board);
+    const double mm2 = copper / 1e12;
+    REQUIRE(pourArea(surface) == Catch::Approx(mm2).epsilon(1e-6));
+    // A pour without known outlines is drawn by its strokes, which lie over each other: far more triangles.
+    board.zones[0].filled.clear();
+    const io::Scene strokes = io::buildScene(board);
+    REQUIRE(strokes.triangles.size() > surface.triangles.size());
 }

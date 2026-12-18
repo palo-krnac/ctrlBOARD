@@ -4,6 +4,13 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ## Nevydané
 
+### Rozliata meď v 3D ako plocha
+
+- 3D pohľad (grafická karta aj procesor) kreslí rozliatu meď ako jej plochu s hladkým okrajom, nie ťahmi bez
+  zaoblených koncov: menej trojuholníkov a rýchlejšie zostavenie scény (STMBL 5.0: 150 ms namiesto 190 ms; prvé
+  zostavenie po naliatí raz o 0,4 s dlhšie, potom sa trojuholníky pamätajú).
+- Rozrezanie medi cez diery je rýchlejšie (bez zbytočného zjednotenia na každej úrovni).
+
 ### 3D bez grafickej karty svieti ako s ňou (T-07)
 
 - Keď OpenGL nie je, 3D pohľad v pokoji aj obrázky MCP `render_3d` majú to isté svetlo ako grafická karta: hlavné
