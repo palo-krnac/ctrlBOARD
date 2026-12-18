@@ -3,6 +3,8 @@
 
 #include <cmath>
 
+#include <QClipboard>
+#include <QMimeData>
 #include <QSignalSpy>
 #include <QInputDialog>
 #include <QTableWidgetItem>
@@ -2815,6 +2817,268 @@ private slots:
         QVERIFY(!schematic.wires.empty());
         QCOMPARE(schematic.wires.front().a, pin);
         QCOMPARE(schematic.wires.front().b.x, pin.x);  // the first piece runs upright
+    }
+
+    // Checks taken from KiCad's fixes of undo and redo (docs/kicad-opravy.csv, U1-U15).
+    void undoAndRedoBehaveAsKiCadsFixesAsk() {
+        MainWindow window;
+        window.resize(1280, 800);
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        ctrlboard::mcp::Session& session = window.session();
+        auto* schematic = window.findChild<SchematicView*>();
+        QVERIFY(schematic);
+        window.showSchematic();
+        QAction* undo = window.findChild<QAction*>("cmd:Undo");
+        QAction* redo = window.findChild<QAction*>("cmd:Redo");
+        QVERIFY(undo && redo);
+        Schematic& sheet = session.board.schematic;
+        SchSymbol r = makeSchSymbol(sheet, builtinSymbols().at("R"));
+        r.position = {fromMm(50.8), fromMm(101.6)};
+        sheet.symbols.push_back(r);
+        session.notify();
+        const auto at = [&](Point p) { return schematic->toScreen(p).toPoint(); };
+        const Point pin = pinPosition(sheet.symbols[0], sheet.symbols[0].symbol.pins[0]);
+
+        // U4: a wire with bends is one step of undo.
+        schematic->setTool(SchematicView::Tool::Wire);
+        QTest::mouseClick(schematic, Qt::LeftButton, Qt::NoModifier, at(pin));
+        const Point c1 = {pin.x, pin.y + 4 * kSchematicGrid}, c2 = {pin.x + 6 * kSchematicGrid, pin.y + 4 * kSchematicGrid},
+                    c3 = {pin.x + 6 * kSchematicGrid, pin.y + 8 * kSchematicGrid};
+        for (Point p : {c1, c2, c3}) {
+            QTest::mouseMove(schematic, at(p));
+            QTest::mouseClick(schematic, Qt::LeftButton, Qt::NoModifier, at(p));
+        }
+        // U9: Ctrl+Z while the wire is drawn takes back its last piece, not the whole wire nor the part.
+        const std::size_t drawn = sheet.wires.size();
+        QVERIFY(drawn >= 3);
+        undo->trigger();
+        QCOMPARE(session.board.schematic.symbols.size(), std::size_t{1});
+        QVERIFY(session.board.schematic.wires.size() < drawn && !session.board.schematic.wires.empty());
+        // U10: Redo waits while something is drawn.
+        redo->trigger();
+        QVERIFY(session.board.schematic.wires.size() < drawn);
+        QTest::keyClick(schematic, Qt::Key_Escape);
+        QTest::keyClick(schematic, Qt::Key_Escape);
+        QVERIFY(!session.board.schematic.wires.empty());
+        undo->trigger();  // the whole wire, in one step
+        QVERIFY(session.board.schematic.wires.empty());
+        QCOMPARE(session.board.schematic.symbols.size(), std::size_t{1});
+        redo->trigger();
+        QVERIFY(!session.board.schematic.wires.empty());
+
+        // U1: a drag that stretched the wire is undone with the wire as it was.
+        const std::vector<SchWire> before = session.board.schematic.wires;
+        schematic->setTool(SchematicView::Tool::Select);
+        const QPoint body = at(session.board.schematic.symbols[0].position);
+        QTest::mousePress(schematic, Qt::LeftButton, Qt::NoModifier, body);
+        QTest::mouseMove(schematic, body + QPoint(0, 30));
+        QTest::mouseMove(schematic, body + QPoint(0, 60));
+        // U10: Ctrl+Z in the middle of the drag does nothing.
+        undo->trigger();
+        QTest::mouseRelease(schematic, Qt::LeftButton, Qt::NoModifier, body + QPoint(0, 60));
+        QVERIFY(!(session.board.schematic.wires == before));
+        undo->trigger();
+        QVERIFY(session.board.schematic.wires == before);
+
+        // U3, U5: pasted, turned while it hangs on the cursor, then Esc: as if never pasted; one undo step remains
+        // for what was there before.
+        const std::size_t steps = session.undoStack.size();
+        schematic->select({SchematicView::Selection::Kind::Symbol, 0});
+        schematic->copySelected();
+        QTest::mouseMove(schematic, body + QPoint(120, 0));
+        schematic->paste();
+        QCOMPARE(session.board.schematic.symbols.size(), std::size_t{2});
+        schematic->rotateSelected();
+        QTest::keyClick(schematic, Qt::Key_Escape);
+        QCOMPARE(session.board.schematic.symbols.size(), std::size_t{1});
+        QCOMPARE(session.board.schematic.symbols[0].rotation, 0);
+        QCOMPARE(session.undoStack.size(), steps);
+
+        // U8: numbering the parts is one step of undo.
+        session.board.schematic.symbols[0].reference = "R?";
+        session.notify();
+        window.findChild<QAction*>("cmd:Number New Parts")->trigger();
+        QCOMPARE(QString::fromStdString(session.board.schematic.symbols[0].reference), QString("R1"));
+        undo->trigger();
+        QCOMPARE(QString::fromStdString(session.board.schematic.symbols[0].reference), QString("R?"));
+
+        // U9 on the board: Ctrl+Z while a track is drawn takes its last piece back and the track goes on.
+        window.showBoard();
+        Board& board = session.board;
+        board.setRectangularOutline(fromMm(40), fromMm(30));
+        for (int i = 0; i < 2; ++i) {
+            Footprint part = session.library.at("R_0603");
+            part.reference = "R" + std::to_string(i + 1);
+            part.position = {fromMm(8 + 20 * i), fromMm(15)};
+            board.footprints.push_back(part);
+        }
+        const int net = board.addNet("N1");
+        board.footprints[0].pads[1].net = net;
+        board.footprints[1].pads[0].net = net;
+        session.notify();
+        auto* view = window.findChild<BoardView*>();
+        view->fit();
+        const auto onBoard = [&](Point p) { return view->toScreen(p).toPoint(); };
+        const Point a = padPosition(board.footprints[0], board.footprints[0].pads[1]);
+        view->setTool(BoardView::Tool::Route);
+        QTest::mouseMove(view, onBoard(a));
+        QTest::mouseClick(view, Qt::LeftButton, Qt::NoModifier, onBoard(a));
+        const Point m1 = {a.x + fromMm(4), a.y + fromMm(4)}, m2 = {a.x + fromMm(10), a.y + fromMm(4)};
+        for (Point p : {m1, m2}) {
+            QTest::mouseMove(view, onBoard(p));
+            QTest::mouseClick(view, Qt::LeftButton, Qt::NoModifier, onBoard(p));
+        }
+        QVERIFY(view->isRouting());
+        const std::size_t laid = board.tracks.size();
+        QVERIFY(laid >= 2);
+        undo->trigger();
+        QVERIFY(view->isRouting());
+        QVERIFY(session.board.tracks.size() < laid && !session.board.tracks.empty());
+        undo->trigger();
+        undo->trigger();  // nothing laid any more: the track is given up
+        QVERIFY(!view->isRouting());
+        QVERIFY(session.board.tracks.empty());
+        QCOMPARE(session.board.footprints.size(), std::size_t{2});
+    }
+
+    // U14: the footprint and symbol editor has undo and redo, as KiCad's editors.
+    void thePartInTheLibraryEditorHasUndoAndRedo() {
+        MainWindow window;
+        window.resize(1280, 800);
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        window.showLibrary(QString());
+        auto* editor = window.findChild<LibraryEditor*>();
+        QVERIFY(editor);
+        editor->setKind(LibraryEditor::Kind::Footprint);
+        editor->startNew(QStringLiteral("UNDO_TEST"));
+        QAction* undo = window.findChild<QAction*>("cmd:Undo");
+        QAction* redo = window.findChild<QAction*>("cmd:Redo");
+        editor->addRow();
+        QTest::qWait(750);
+        editor->addRow();
+        QCOMPARE(editor->footprint().pads.size(), std::size_t{2});
+        undo->trigger();
+        QCOMPARE(editor->footprint().pads.size(), std::size_t{1});
+        undo->trigger();
+        QCOMPARE(editor->footprint().pads.size(), std::size_t{0});
+        redo->trigger();
+        QCOMPARE(editor->footprint().pads.size(), std::size_t{1});
+        QCOMPARE(editor->footprint().name, std::string("UNDO_TEST"));
+        // The board is not touched by undo in the library.
+        QVERIFY(window.session().undoStack.empty());
+    }
+
+    // Checks taken from KiCad's fixes of copy, paste and duplicate (docs/kicad-opravy.csv, P1-P11).
+    void copyPasteAndDuplicateBehaveAsKiCadsFixesAsk() {
+        MainWindow window;
+        window.resize(1280, 800);
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        ctrlboard::mcp::Session& session = window.session();
+        Board& board = session.board;
+        board.setRectangularOutline(fromMm(60), fromMm(40));
+        for (int i = 0; i < 2; ++i) {
+            Footprint part = session.library.at("R_0603");
+            part.reference = "R" + std::to_string(i + 1);
+            part.position = {fromMm(10 + 10 * i), fromMm(20)};
+            board.footprints.push_back(part);
+        }
+        const int net = board.addNet("SIG");
+        board.footprints[0].pads[1].net = net;
+        session.notify();
+        auto* view = window.findChild<BoardView*>();
+        view->fit();
+        const auto onBoard = [&](Point p) { return view->toScreen(p).toPoint(); };
+        QAction* copy = window.findChild<QAction*>("cmd:Copy");
+        QAction* paste = window.findChild<QAction*>("cmd:Paste");
+        QAction* cut = window.findChild<QAction*>("cmd:Cut");
+        QAction* duplicate = window.findChild<QAction*>("cmd:Duplicate");
+        QVERIFY(copy && paste && cut && duplicate);
+
+        // P5, P8: a footprint is copied and pasted on the board; it hangs on the cursor, gets a new reference
+        // and keeps its nets; a click puts it down.
+        view->select({BoardView::Selection::Kind::Footprint, 0});
+        copy->trigger();
+        const QPoint start = onBoard({fromMm(30), fromMm(10)});
+        QTest::mouseMove(view, start);
+        paste->trigger();
+        QCOMPARE(board.footprints.size(), std::size_t{3});
+        QCOMPARE(QString::fromStdString(session.board.footprints[2].reference), QString("R3"));
+        QCOMPARE(session.board.footprints[2].pads[1].net, net);
+        QVERIFY(view->carrying());
+        const Point hung = session.board.footprints[2].position;
+        QTest::mouseMove(view, start + QPoint(0, 30));
+        QTest::mouseMove(view, start + QPoint(0, 60));
+        QVERIFY(session.board.footprints[2].position.y < hung.y);
+        QTest::mouseClick(view, Qt::LeftButton, Qt::NoModifier, start + QPoint(0, 60));
+        QVERIFY(!view->carrying());
+        // Esc takes a paste back.
+        paste->trigger();
+        QCOMPARE(session.board.footprints.size(), std::size_t{4});
+        QTest::keyClick(view, Qt::Key_Escape);
+        QCOMPARE(session.board.footprints.size(), std::size_t{3});
+        // Duplicate: R4, without touching the clipboard of the system.
+        view->select({BoardView::Selection::Kind::Footprint, 1});
+        duplicate->trigger();
+        QCOMPARE(QString::fromStdString(session.board.footprints[3].reference), QString("R4"));
+        QTest::mouseClick(view, Qt::LeftButton, Qt::NoModifier, start + QPoint(80, 60));
+        // Cut takes it off the board, paste brings it back.
+        view->select({BoardView::Selection::Kind::Footprint, 3});
+        cut->trigger();
+        QCOMPARE(session.board.footprints.size(), std::size_t{3});
+
+        // P11: what was copied goes through the clipboard of the system: another board (here the same window
+        // after a new board) pastes it, its net found again by name.
+        view->select({BoardView::Selection::Kind::Footprint, 0});
+        copy->trigger();
+        QVERIFY(QGuiApplication::clipboard()->mimeData()->hasFormat("application/x-ctrlboard-board"));
+        session.board = Board{};
+        session.board.setRectangularOutline(fromMm(60), fromMm(40));
+        session.notify();
+        auto* fresh = window.findChild<BoardView*>();
+        QTest::mouseMove(fresh, fresh->toScreen({fromMm(20), fromMm(20)}).toPoint());
+        paste->trigger();
+        QCOMPARE(session.board.footprints.size(), std::size_t{1});
+        const int found = session.board.footprints[0].pads[1].net;
+        QVERIFY(found > 0);
+        QCOMPARE(QString::fromStdString(session.board.nets[static_cast<std::size_t>(found)].name), QString("SIG"));
+        QTest::keyClick(fresh, Qt::Key_Escape);
+
+        // P1, P11 in the schematic: copied parts get new references, also through the system clipboard.
+        window.showSchematic();
+        auto* schematic = window.findChild<SchematicView*>();
+        Schematic& sheet = session.board.schematic;
+        SchSymbol r = makeSchSymbol(sheet, builtinSymbols().at("R"));
+        r.position = {fromMm(50.8), fromMm(101.6)};
+        sheet.symbols.push_back(r);
+        session.notify();
+        schematic->select({SchematicView::Selection::Kind::Symbol, 0});
+        copy->trigger();
+        QVERIFY(QGuiApplication::clipboard()->mimeData()->hasFormat("application/x-ctrlboard-schematic"));
+        QTest::mouseMove(schematic, schematic->toScreen({fromMm(76.2), fromMm(101.6)}).toPoint());
+        paste->trigger();
+        QCOMPARE(session.board.schematic.symbols.size(), std::size_t{2});
+        QVERIFY(session.board.schematic.symbols[1].reference != session.board.schematic.symbols[0].reference);
+        QTest::keyClick(schematic, Qt::Key_Escape);
+
+        // P6: the pad table of the library editor takes rows pasted as from a spreadsheet; extra rows are new pads.
+        window.showLibrary(QString());
+        auto* editor = window.findChild<LibraryEditor*>();
+        editor->setKind(LibraryEditor::Kind::Footprint);
+        editor->startNew(QStringLiteral("PASTE_TEST"));
+        editor->addRow();
+        auto* rows = editor->findChildren<QTableWidget*>().front();
+        for (QTableWidget* table : editor->findChildren<QTableWidget*>()) {
+            if (table->rowCount() == 1 && table->columnCount() > 3) rows = table;
+        }
+        rows->setCurrentCell(0, 0);
+        QGuiApplication::clipboard()->setText(QStringLiteral("A1\nA2\nA3"));
+        rows->setFocus();
+        QTest::keySequence(rows, QKeySequence::Paste);
+        QCOMPARE(editor->footprint().pads.size(), std::size_t{3});
+        QCOMPARE(editor->footprint().pads[2].name, std::string("A3"));
     }
 
     void wiresNamesAndTextsOfPartsAreMovedWithTheMouse() {

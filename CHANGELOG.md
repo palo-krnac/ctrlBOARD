@@ -4,6 +4,17 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ## Nevydané
 
+### Prechod opráv KiCadu – Späť/Znova a Kopírovanie (docs/kicad-opravy.csv)
+- Ctrl+Z počas kreslenia drôtu, mnohouholníka alebo trasy vezme posledný kúsok (trasa na doske nemala krok späť vôbec);
+  počas ťahania Ctrl+Z nerobí nič a Znova počas kreslenia čaká.
+- Editor knižnice má Späť a Znova (predtým žiadne).
+- Doska má Vystrihnúť, Kopírovať, Vložiť a Duplikovať (predtým nie): footprinty s cestami a prekovmi skupiny, cestu,
+  prekov alebo kresbu; vložené footprinty majú nové označenie, siete ostanú, visia na kurzore až do kliku.
+- Kópia ide aj do schránky systému: druhé okno programu ju vloží, siete sa nájdu podľa mena (schéma aj doska).
+- Tabuľky pinov, padov, kresieb a polí v knižnici kopírujú a vkladajú bunky ako tabuľkový procesor; riadky navyše
+  sú nové piny a pady.
+- Ponuka Úpravy má Vystrihnúť, Kopírovať, Vložiť, Duplikovať.
+
 ### Audit podľa KiCadu – drobnosti, ktoré brzdili prácu (docs/AUDIT-KICAD.md)
 - Výber súčiastky: „R“ + Enter dá rezistor – výsledky sa radia ako v KiCade, šípky idú zoznamom aj z poľa hľadania.
 - Súčiastka bez hodnoty dostane názov symbolu; generické R, C, L, D, LED začínajú s footprintom 0603.

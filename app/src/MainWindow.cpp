@@ -921,11 +921,28 @@ void MainWindow::buildActions() {
 
     QMenu* edit = menuBar()->addMenu(tr("Edit"));
     m_undo = add(edit, bar, "arrow-back-up", QT_TR_NOOP("Undo"), QKeySequence::Undo, [this] {
+        // In the middle of drawing or moving, as in KiCad: the last piece goes back, what is carried is put
+        // back, a drag is left alone. Only then the last edit is undone.
+        if (onLibrary()) {
+            m_library->undo();  // the part being edited has a history of its own
+            return;
+        }
+        if (onSchematic() && m_schematic->undoWhileBusy()) return;
+        if (!onSchematic() && !onLibrary()) {
+            BoardView* view = activeView();
+            if (view->isDragging() || view->stepBack()) return;
+        }
         if (m_session.undo()) {
             m_session.notify();
         }
     });
     m_redo = add(edit, bar, "arrow-forward-up", QT_TR_NOOP("Redo"), QKeySequence::Redo, [this] {
+        if (onLibrary()) {
+            m_library->redo();
+            return;
+        }
+        if (onSchematic() && m_schematic->busy()) return;
+        if (!onSchematic() && !onLibrary() && (activeView()->isDragging() || activeView()->isRouting())) return;
         if (m_session.redo()) {
             m_session.notify();
         }
@@ -947,6 +964,32 @@ void MainWindow::buildActions() {
         if (!onLibrary()) {
             onSchematic() ? m_schematic->mirrorSelected() : activeView()->flipSelected();
         }
+    });
+    // Cut, copy, paste and duplicate on the board as in the schematic (KiCad has them in both editors). In a
+    // text field the keys stay the field's own.
+    add(edit, nullptr, "", QT_TR_NOOP("Cut"), QKeySequence::Cut, [this] {
+        if (onLibrary()) return;
+        if (onSchematic()) {
+            m_schematic->copySelected();
+            m_schematic->deleteSelected();
+        } else {
+            activeView()->cutSelected();
+        }
+    });
+    add(edit, nullptr, "", QT_TR_NOOP("Copy"), QKeySequence::Copy, [this] {
+        if (onLibrary()) return;
+        if (onSchematic()) m_schematic->copySelected();
+        else activeView()->copySelected();
+    });
+    add(edit, nullptr, "", QT_TR_NOOP("Paste"), QKeySequence::Paste, [this] {
+        if (onLibrary()) return;
+        if (onSchematic()) m_schematic->paste();
+        else activeView()->paste();
+    });
+    add(edit, nullptr, "", QT_TR_NOOP("Duplicate"), QKeySequence(Qt::CTRL | Qt::Key_D), [this] {
+        if (onLibrary()) return;
+        if (onSchematic()) m_schematic->duplicateSelected();
+        else activeView()->duplicateSelected();
     });
     add(edit, nullptr, "trash", QT_TR_NOOP("Delete"), QKeySequence::Delete, [this] {
         if (onLibrary()) {
@@ -2288,8 +2331,10 @@ void MainWindow::sessionChanged() {
     refreshNets();
     refreshProperties();
     refreshTitle();
-    m_undo->setEnabled(!m_session.undoStack.empty());
-    m_redo->setEnabled(!m_session.redoStack.empty());
+    // Undo and redo stay at hand: while something is drawn undo takes the last piece back, even before the
+    // first edit is kept; with nothing to take back they do nothing.
+    m_undo->setEnabled(true);
+    m_redo->setEnabled(true);  // the library editor keeps a history of its own
     // Findings of the last check may no longer hold.
     if (m_problems->count() > 0) {
         m_problems->clear();

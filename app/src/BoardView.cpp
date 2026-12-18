@@ -1,5 +1,10 @@
 #include "BoardView.h"
 
+#include <set>
+#include <cstdio>
+#include <QMimeData>
+#include <QClipboard>
+#include <QCursor>
 #include <QGuiApplication>
 #include "View3dGl.h"
 
@@ -7,6 +12,7 @@
 
 #include <cstring>
 
+#include "ctrlboard/io/BoardFile.h"
 #include "ctrlboard/drc/Drc.h"
 #include "ctrlboard/route/Shove.h"
 #include "ctrlboard/route/Walk.h"
@@ -932,6 +938,11 @@ std::vector<Point> BoardView::routePath(Point cursor, bool* blocked) const {
 
 void BoardView::mousePressEvent(QMouseEvent* event) {
     setFocus();
+    m_mouseAt = event->pos();
+    if (m_floating) {
+        endFloating(event->button() == Qt::LeftButton);
+        return;
+    }
     if (m_3d) {
         press3d(event);
         return;
@@ -1091,6 +1102,7 @@ void BoardView::mouseMoveEvent(QMouseEvent* event) {
         return;
     }
     m_cursor = toBoard(event->position());
+    m_mouseAt = event->pos();
     emit cursorMoved(toMm(m_cursor.x), toMm(m_cursor.y));
     m_cursorInside = true;
     if ((m_tool == Tool::Keepout && !m_keepoutCorners.empty()) || Appearance::cursor() != Appearance::Cursor::Pointer) {
@@ -1425,6 +1437,31 @@ void BoardView::keepoutFinish() {
 }
 
 bool BoardView::stepBack() {
+    // While a track is drawn, as KiCad's Backspace: the last piece (or via) laid goes, the track goes on from
+    // where it was; with nothing laid yet the track is given up.
+    if (m_routing) {
+        if (m_routeSteps.empty()) {
+            m_routing = false;
+            setHighlightedNet(0);
+            m_routePreview.clear();
+            if (m_routeChanged) finishEdit();
+            update();
+            return true;
+        }
+        RouteStep step = std::move(m_routeSteps.back());
+        m_routeSteps.pop_back();
+        Board& board = m_session.board;
+        board.tracks = std::move(step.tracks);
+        board.vias = std::move(step.vias);
+        m_routeLast = step.last;
+        setActiveLayer(step.layer);
+        m_routePreview.clear();
+        m_shoveValid = false;
+        finishEdit();
+        m_routing = true;  // finishEdit may tidy; the track is still being drawn
+        update();
+        return true;
+    }
     if (m_tool == Tool::Draw && m_drawKind == DrawKind::Polygon && !m_drawPoints.empty()) {
         m_drawPoints.pop_back();
         update();
@@ -1471,6 +1508,10 @@ void BoardView::keyPressEvent(QKeyEvent* event) {
         pairVia();
         return;
     }
+    if (event->key() == Qt::Key_Escape && m_floating) {
+        endFloating(false);
+        return;
+    }
     if (event->key() == Qt::Key_Escape) {
         if (m_pairing) {
             pairFinish();
@@ -1492,6 +1533,209 @@ void BoardView::keyPressEvent(QKeyEvent* event) {
 
 // ---- editing ------------------------------------------------------------------
 
+// ---- copy and paste ---------------------------------------------------------------
+
+bool BoardView::copySelected() {
+    const Board& board = m_session.board;
+    Clipboard copied;
+    if (m_selection.kind == Selection::Kind::Footprint && !m_group.empty()) {
+        std::set<int> groups;
+        for (int index : m_group) {
+            if (index < 0 || index >= static_cast<int>(board.footprints.size())) continue;
+            copied.footprints.push_back(board.footprints[static_cast<std::size_t>(index)]);
+            if (board.footprints[static_cast<std::size_t>(index)].group != 0) groups.insert(board.footprints[static_cast<std::size_t>(index)].group);
+        }
+        // The tracks and vias of their groups go along, as they are moved along.
+        for (const Track& track : board.tracks) {
+            if (track.group != 0 && groups.count(track.group)) copied.tracks.push_back(track);
+        }
+        for (const Via& via : board.vias) {
+            if (via.group != 0 && groups.count(via.group)) copied.vias.push_back(via);
+        }
+        copied.origin = copied.footprints.empty() ? Point{} : copied.footprints.front().position;
+    } else if (m_selection.kind == Selection::Kind::Track && m_selection.index < static_cast<int>(board.tracks.size())) {
+        copied.tracks.push_back(board.tracks[static_cast<std::size_t>(m_selection.index)]);
+        copied.origin = copied.tracks.front().a;
+    } else if (m_selection.kind == Selection::Kind::Via && m_selection.index < static_cast<int>(board.vias.size())) {
+        copied.vias.push_back(board.vias[static_cast<std::size_t>(m_selection.index)]);
+        copied.origin = copied.vias.front().position;
+    } else if (m_selection.kind == Selection::Kind::Drawing && m_selection.index < static_cast<int>(board.drawings.size())) {
+        copied.drawings.push_back(board.drawings[static_cast<std::size_t>(m_selection.index)]);
+        copied.origin = copied.drawings.front().a;
+    }
+    if (copied.empty()) return false;
+    for (Footprint& footprint : copied.footprints) footprint.group = 0, footprint.locked = false;
+    for (Track& track : copied.tracks) track.group = 0, track.locked = false;
+    for (Via& via : copied.vias) via.group = 0, via.locked = false;
+    for (FootprintGraphic& drawing : copied.drawings) drawing.group = 0;
+    m_clipboard = std::move(copied);
+    if (m_quietCopy) return true;
+    // Also on the clipboard of the system, with the names of the nets, so another window can paste it.
+    Board carrier;
+    carrier.name = std::to_string(m_clipboard.origin.x) + " " + std::to_string(m_clipboard.origin.y);
+    carrier.nets = board.nets;
+    carrier.footprints = m_clipboard.footprints;
+    carrier.tracks = m_clipboard.tracks;
+    carrier.vias = m_clipboard.vias;
+    carrier.drawings = m_clipboard.drawings;
+    try {
+        auto* data = new QMimeData;
+        data->setData(QStringLiteral("application/x-ctrlboard-board"), QByteArray::fromStdString(ctrlboard::io::writeBoard(carrier)));
+        QGuiApplication::clipboard()->setMimeData(data);
+    } catch (const std::exception&) {
+    }
+    return true;
+}
+
+// What a window of the program put on the clipboard of the system; its nets are found again by name.
+void BoardView::takeSystemClipboard() {
+    const QMimeData* data = QGuiApplication::clipboard()->mimeData();
+    if (!data || !data->hasFormat(QStringLiteral("application/x-ctrlboard-board"))) return;
+    try {
+        Board carrier = ctrlboard::io::readBoard(data->data(QStringLiteral("application/x-ctrlboard-board")).toStdString());
+        Board& board = m_session.board;
+        const auto net = [&](int index) {
+            if (index <= 0 || index >= static_cast<int>(carrier.nets.size())) return 0;
+            return board.addNet(carrier.nets[static_cast<std::size_t>(index)].name);
+        };
+        Clipboard taken;
+        for (Footprint footprint : carrier.footprints) {
+            for (Pad& pad : footprint.pads) pad.net = net(pad.net);
+            taken.footprints.push_back(std::move(footprint));
+        }
+        for (Track track : carrier.tracks) {
+            track.net = net(track.net);
+            taken.tracks.push_back(track);
+        }
+        for (Via via : carrier.vias) {
+            via.net = net(via.net);
+            taken.vias.push_back(via);
+        }
+        taken.drawings = carrier.drawings;
+        long long x = 0, y = 0;
+        if (std::sscanf(carrier.name.c_str(), "%lld %lld", &x, &y) == 2) taken.origin = {static_cast<Coord>(x), static_cast<Coord>(y)};
+        if (!taken.empty()) m_clipboard = std::move(taken);
+    } catch (const std::exception&) {
+    }
+}
+
+void BoardView::cutSelected() {
+    if (copySelected()) deleteSelected();
+}
+
+void BoardView::duplicateSelected() {
+    const Clipboard kept = m_clipboard;
+    m_quietCopy = true;
+    const bool copied = copySelected();
+    m_quietCopy = false;
+    if (!copied) return;
+    m_pasteOwn = true;
+    paste();
+    m_pasteOwn = false;
+    m_clipboard = kept;  // Duplicate leaves the clipboard as it was
+}
+
+void BoardView::paste() {
+    if (m_3d) return;
+    Board& board = m_session.board;
+    m_session.checkpoint();
+    if (!m_pasteOwn) takeSystemClipboard();  // may add nets: after the checkpoint, so undo takes them back too
+    if (m_clipboard.empty()) {
+        m_session.undoStack.pop_back();
+        return;
+    }
+    const Point at = snapped(rect().contains(m_mouseAt) ? toBoard(QPointF(m_mouseAt)) : m_cursor);
+    const Point shift{at.x - m_clipboard.origin.x, at.y - m_clipboard.origin.y};
+    const auto moved = [&](Point p) { return Point{p.x + shift.x, p.y + shift.y}; };
+    // A new reference for each part: its letters, then the number after the highest one on the board.
+    const auto nextReference = [&](const std::string& reference) {
+        std::string prefix;
+        for (char c : reference) {
+            if (std::isdigit(static_cast<unsigned char>(c))) break;
+            prefix += c;
+        }
+        int highest = 0;
+        for (const Footprint& footprint : board.footprints) {
+            if (footprint.reference.rfind(prefix, 0) != 0) continue;
+            const std::string rest = footprint.reference.substr(prefix.size());
+            if (!rest.empty() && std::all_of(rest.begin(), rest.end(), [](unsigned char c) { return std::isdigit(c); })) {
+                highest = std::max(highest, std::atoi(rest.c_str()));
+            }
+        }
+        return prefix + std::to_string(highest + 1);
+    };
+    std::vector<int> pasted;
+    for (Footprint footprint : m_clipboard.footprints) {
+        footprint.position = moved(footprint.position);
+        footprint.reference = nextReference(footprint.reference);
+        board.footprints.push_back(std::move(footprint));
+        pasted.push_back(static_cast<int>(board.footprints.size()) - 1);
+    }
+    m_groupTracks.clear();
+    m_groupVias.clear();
+    for (Track track : m_clipboard.tracks) {
+        track.a = moved(track.a);
+        track.b = moved(track.b);
+        board.tracks.push_back(track);
+        m_groupTracks.push_back({static_cast<int>(board.tracks.size()) - 1, track});
+    }
+    for (Via via : m_clipboard.vias) {
+        via.position = moved(via.position);
+        board.vias.push_back(via);
+        m_groupVias.push_back({static_cast<int>(board.vias.size()) - 1, via});
+    }
+    for (FootprintGraphic drawing : m_clipboard.drawings) {
+        drawing.a = moved(drawing.a);
+        drawing.b = moved(drawing.b);
+        for (Point& corner : drawing.points) corner = moved(corner);
+        board.drawings.push_back(drawing);
+    }
+    if (pasted.empty()) {
+        // A track, via or drawing alone: put where the mouse is, selected.
+        if (!m_clipboard.tracks.empty()) m_selection = {Selection::Kind::Track, static_cast<int>(board.tracks.size()) - 1};
+        else if (!m_clipboard.vias.empty()) m_selection = {Selection::Kind::Via, static_cast<int>(board.vias.size()) - 1};
+        else m_selection = {Selection::Kind::Drawing, static_cast<int>(board.drawings.size()) - 1};
+        m_group.clear();
+        m_groupTracks.clear();
+        m_groupVias.clear();
+        emit selectionChanged();
+        finishEdit();
+        return;
+    }
+    // Footprints hang on the cursor until a click.
+    m_group = pasted;
+    m_selection = {Selection::Kind::Footprint, pasted.front()};
+    m_floating = true;
+    m_dragging = true;
+    m_dragMoved = true;
+    m_autoFit = false;
+    m_dragFrom = rect().contains(m_mouseAt) ? m_mouseAt : mapFromGlobal(QCursor::pos());
+    m_dragOrigin = board.footprints[static_cast<std::size_t>(pasted.front())].position;
+    m_groupOrigin.clear();
+    for (int index : m_group) m_groupOrigin.push_back(board.footprints[static_cast<std::size_t>(index)].position);
+    emit selectionChanged();
+    emit hint(tr("Click to put it down, R turns it, Esc takes it back."));
+    m_session.notify();
+}
+
+void BoardView::endFloating(bool keep) {
+    if (!m_floating) return;
+    m_floating = false;
+    m_dragging = false;
+    m_groupTracks.clear();
+    m_groupVias.clear();
+    if (keep) {
+        finishEdit();
+    } else {
+        m_session.undo();
+        m_group.clear();
+        m_selection = {};
+        emit selectionChanged();
+        m_session.notify();
+    }
+    update();
+}
+
 void BoardView::rotateSelected() {
     if (m_selection.kind == Selection::Kind::Part) {
         m_session.checkpoint();
@@ -1504,7 +1748,7 @@ void BoardView::rotateSelected() {
     if (m_selection.kind != Selection::Kind::Footprint) {
         return;
     }
-    m_session.checkpoint();
+    if (!m_floating) m_session.checkpoint();  // what hangs on the cursor turns within its paste
     // A group that is selected whole turns as one block around the footprint that was picked, with the
     // tracks and vias that belong to it. Footprints picked one by one each turn where they stand.
     Board& board = m_session.board;
@@ -1519,6 +1763,16 @@ void BoardView::rotateSelected() {
                 footprint.rotation = std::fmod(footprint.rotation + 90.0, 360.0);
             }
         }
+    }
+    if (m_floating) {
+        // It goes on hanging on the cursor from where it is now.
+        m_dragFrom = rect().contains(m_mouseAt) ? m_mouseAt : mapFromGlobal(QCursor::pos());
+        m_dragOrigin = board.footprints[static_cast<std::size_t>(m_selection.index)].position;
+        m_groupOrigin.clear();
+        for (int index : m_group) m_groupOrigin.push_back(board.footprints[static_cast<std::size_t>(index)].position);
+        emit selectionChanged();
+        update();
+        return;
     }
     emit selectionChanged();
     finishEdit();
@@ -1654,6 +1908,7 @@ void BoardView::routeClick(Point cursor) {
             return;
         }
         m_routing = true;
+        m_routeSteps.clear();
         m_routeNet = anchor.net;
         m_routeLast = anchor.point;
         if (anchor.layer >= 0) {
@@ -1682,6 +1937,7 @@ void BoardView::routeClick(Point cursor) {
         m_session.checkpoint();
         m_routeChanged = true;
     }
+    m_routeSteps.push_back({board.tracks, board.vias, m_routeLast, m_activeLayer});
     const bool necked = m_neckFound && path.size() == 3;   // as routePath has just said
     if (m_shoveValid) {
         board.tracks = m_shoved;   // the tracks in the way, pushed aside
@@ -1969,6 +2225,7 @@ void BoardView::routeVia(bool toNextLayer) {
         m_session.checkpoint();
         m_routeChanged = true;
     }
+    m_routeSteps.push_back({board.tracks, board.vias, m_routeLast, m_activeLayer});
     Via via{m_routeNet, m_routeLast, board.viaDiameterOf(m_routeNet), board.viaDrillOf(m_routeNet)};
     if (toNextLayer && board.copperLayers > 2) {
         // Only to the layer below (from the back to the one above it): a blind or buried via.

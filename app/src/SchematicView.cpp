@@ -1,11 +1,16 @@
 #include "SchematicView.h"
 
+#include "ctrlboard/io/BoardFile.h"
 #include "ctrlboard/core/SchEdit.h"
 
 #include <algorithm>
 #include <functional>
 #include <cmath>
 
+#include <cstdio>
+#include <QMimeData>
+#include <QGuiApplication>
+#include <QClipboard>
 #include <QKeyEvent>
 #include <QLineF>
 #include <QMouseEvent>
@@ -923,11 +928,58 @@ void SchematicView::copySelected() {
         }
     }
     m_clipboard.origin = snapped({minX, maxY});
+    if (m_quietCopy) return;  // Duplicate: the clipboard of the system is left alone
+    // Also on the clipboard of the system, so another window of the program can paste it (as KiCad does).
+    Board carrier;
+    carrier.name = std::to_string(m_clipboard.origin.x) + " " + std::to_string(m_clipboard.origin.y);
+    Schematic& kept = carrier.schematic;
+    kept.symbols = m_clipboard.symbols;
+    kept.wires = m_clipboard.wires;
+    kept.labels = m_clipboard.labels;
+    kept.texts = m_clipboard.texts;
+    kept.noConnects = m_clipboard.noConnects;
+    kept.drawings = m_clipboard.drawings;
+    kept.images = m_clipboard.images;
+    kept.tables = m_clipboard.tables;
+    kept.boxes = m_clipboard.boxes;
+    kept.children = m_clipboard.sheets;
+    try {
+        auto* data = new QMimeData;
+        data->setData(QStringLiteral("application/x-ctrlboard-schematic"), QByteArray::fromStdString(ctrlboard::io::writeBoard(carrier)));
+        QGuiApplication::clipboard()->setMimeData(data);
+    } catch (const std::exception&) {
+    }
     emit hint(tr("Copied. Ctrl+V puts the copy at the cursor."));
+}
+
+// What another window of the program (or this one) put on the clipboard of the system.
+void SchematicView::takeSystemClipboard() {
+    const QMimeData* data = QGuiApplication::clipboard()->mimeData();
+    if (!data || !data->hasFormat(QStringLiteral("application/x-ctrlboard-schematic"))) return;
+    try {
+        const Board carrier = ctrlboard::io::readBoard(data->data(QStringLiteral("application/x-ctrlboard-schematic")).toStdString());
+        Clipboard taken;
+        const Schematic& kept = carrier.schematic;
+        taken.symbols = kept.symbols;
+        taken.wires = kept.wires;
+        taken.labels = kept.labels;
+        taken.texts = kept.texts;
+        taken.noConnects = kept.noConnects;
+        taken.drawings = kept.drawings;
+        taken.images = kept.images;
+        taken.tables = kept.tables;
+        taken.boxes = kept.boxes;
+        taken.sheets = kept.children;
+        long long x = 0, y = 0;
+        if (std::sscanf(carrier.name.c_str(), "%lld %lld", &x, &y) == 2) taken.origin = {static_cast<Coord>(x), static_cast<Coord>(y)};
+        if (!taken.empty()) m_clipboard = std::move(taken);
+    } catch (const std::exception&) {
+    }
 }
 
 // The copy goes where the cursor is; parts get the next free references.
 void SchematicView::paste() {
+    if (!m_pasteOwn) takeSystemClipboard();
     if (m_clipboard.empty()) {
         return;
     }
@@ -1050,9 +1102,13 @@ void SchematicView::duplicateSelected() {
     }
     const Clipboard kept = m_clipboard;
     const Point cursor = m_cursor;
+    m_quietCopy = true;
     copySelected();
+    m_quietCopy = false;
     m_cursor = {m_clipboard.origin.x + 4 * kGrid, m_clipboard.origin.y - 4 * kGrid};
+    m_pasteOwn = true;  // the copy just made, not what is on the clipboard of the system
     paste();
+    m_pasteOwn = false;
     m_cursor = cursor;
     m_clipboard = kept;
 }
@@ -1807,6 +1863,25 @@ void SchematicView::mouseDoubleClickEvent(QMouseEvent* event) {
             enterSheet(found.index);
         }
     }
+}
+
+bool SchematicView::busy() const { return m_floating || m_dragging || m_resizing || m_banding || m_drawing || m_wiring || !m_corners.empty(); }
+
+// Ctrl+Z in the middle of something, as KiCad takes it: while drawing, the last piece or corner goes back;
+// what hangs on the cursor is put back; in the middle of a drag nothing happens.
+bool SchematicView::undoWhileBusy() {
+    if (m_floating) {
+        endFloating(false);
+        return true;
+    }
+    if (m_dragging || m_resizing || m_banding) return true;
+    if (stepBack()) return true;
+    if (m_drawing) {
+        m_drawing = false;
+        update();
+        return true;
+    }
+    return false;
 }
 
 bool SchematicView::stepBack() {
