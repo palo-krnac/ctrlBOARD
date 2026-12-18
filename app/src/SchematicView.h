@@ -190,7 +190,8 @@ private:
     std::vector<ctrlboard::core::Point> m_looseWireEnds, m_loosePins;
     void beginDrag();
     void dragBy(ctrlboard::core::Point delta);
-    void selectInside(QRectF box, bool add);
+    // touching: a frame drawn from right to left takes what it touches, as KiCad; else what is wholly inside.
+    void selectInside(QRectF box, bool add, bool touching = false);
     void pruneSelection();
     void wireClick(ctrlboard::core::Point point);
     void wireFinish();

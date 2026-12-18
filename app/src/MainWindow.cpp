@@ -32,6 +32,9 @@
 #include <QApplication>
 #include <QCheckBox>
 #include <QCloseEvent>
+#include <QDragEnterEvent>
+#include <QDropEvent>
+#include <QMimeData>
 #include <QComboBox>
 #include <QDesktopServices>
 #include <QDialog>
@@ -158,6 +161,7 @@ QDoubleSpinBox* lengthBox(double value, double low, double high, double step = 0
 }  // namespace
 
 MainWindow::MainWindow() {
+    setAcceptDrops(true);  // a board or a project of another program dropped on the window is opened, as in KiCad
     m_session.board.name = tr("Untitled").toStdString();
     m_session.board.setRectangularOutline(fromMm(100), fromMm(80));
     m_session.board.schematic.sheet.paper = "A4";   // a new project: an A4 sheet with a title block as KiCad draws it
@@ -2997,6 +3001,34 @@ void MainWindow::defaultPanelSizes() {
     if (!left.isEmpty()) {
         resizeDocks(left, leftHeights, Qt::Vertical);
         resizeDocks({left.first()}, {250}, Qt::Horizontal);
+    }
+}
+
+// What a dropped file is: a board of ctrlBOARD, a project of another program, or nothing to open.
+static QString droppedFile(const QMimeData* data) {
+    if (!data || !data->hasUrls() || data->urls().size() != 1) return {};
+    const QString path = data->urls().front().toLocalFile();
+    const QString ending = QFileInfo(path).suffix().toLower();
+    static const QStringList known = {QStringLiteral("ctrlboard"), QStringLiteral("kicad_pro"), QStringLiteral("kicad_sch"), QStringLiteral("kicad_pcb"),
+                                      QStringLiteral("pro"),       QStringLiteral("sch"),       QStringLiteral("brd"),       QStringLiteral("prjpcb"),
+                                      QStringLiteral("schdoc"),    QStringLiteral("pcbdoc")};
+    return known.contains(ending) ? path : QString();
+}
+
+void MainWindow::dragEnterEvent(QDragEnterEvent* event) {
+    if (!droppedFile(event->mimeData()).isEmpty()) event->acceptProposedAction();
+}
+
+void MainWindow::dropEvent(QDropEvent* event) {
+    const QString path = droppedFile(event->mimeData());
+    if (path.isEmpty()) return;
+    event->acceptProposedAction();
+    if (!confirmDiscard()) return;
+    keepFolder(path);
+    if (QFileInfo(path).suffix().toLower() == QStringLiteral("ctrlboard")) {
+        openFile(path);
+    } else {
+        importKicadProject(path);  // the file's ending says whose project it is
     }
 }
 

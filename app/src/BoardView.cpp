@@ -1291,14 +1291,16 @@ void BoardView::mouseReleaseEvent(QMouseEvent* event) {
         m_banding = false;
         const QRect frame = QRect(m_bandFrom, m_bandTo).normalized();
         if (frame.width() > 3 || frame.height() > 3) {
-            // Every footprint whose pads the frame touches.
+            // As KiCad: drawn to the right, every footprint whose pads lie wholly inside; drawn to the left,
+            // every footprint whose pads it touches.
+            const bool touching = m_bandTo.x() < m_bandFrom.x();
             const Point a = toBoard(frame.topLeft()), b = toBoard(frame.bottomRight());
             const QRectF area(QPointF(std::min(a.x, b.x), std::min(a.y, b.y)), QPointF(std::max(a.x, b.x), std::max(a.y, b.y)));
             std::vector<int> group = m_bandAdds ? m_group : std::vector<int>{};
             const Board& board = m_session.board;
             for (int f = 0; f < static_cast<int>(board.footprints.size()); ++f) {
                 const bool front = board.footprints[f].side == Side::Front;
-                if (layerVisible(front ? 0 : board.copperLayers - 1) && padBox(board.footprints[f]).intersects(area)) {
+                if (layerVisible(front ? 0 : board.copperLayers - 1) && (touching ? padBox(board.footprints[f]).intersects(area) : area.contains(padBox(board.footprints[f])))) {
                     group.push_back(f);
                 }
             }
@@ -1594,6 +1596,22 @@ void BoardView::keyPressEvent(QKeyEvent* event) {
     }
     if (event->key() == Qt::Key_Escape && m_floating) {
         endFloating(false);
+        return;
+    }
+    // As KiCad: Esc in the middle of a drag puts everything back where it was.
+    if (event->key() == Qt::Key_Escape && m_dragging) {
+        m_dragging = false;
+        m_dragCorner = -1;
+        m_dragTrackIndex = -1;
+        m_dragTrackCorner = false;
+        m_dragTracks.clear();
+        m_dragVias.clear();
+        if (m_dragMoved) {
+            m_dragMoved = false;
+            if (m_session.undo()) m_session.redoStack.pop_back();  // given up, not a step to redo
+            m_session.notify();
+        }
+        update();
         return;
     }
     if (event->key() == Qt::Key_Escape) {
@@ -3246,7 +3264,7 @@ void BoardView::paintEvent(QPaintEvent*) {
         painter.drawEllipse(toScreen(point), 9, 9);
     }
     if (m_banding) {
-        painter.setPen(QPen(QColor(255, 255, 255, 200), 1, Qt::DashLine));
+        painter.setPen(QPen(QColor(255, 255, 255, 200), 1, m_bandTo.x() < m_bandFrom.x() ? Qt::DashLine : Qt::SolidLine));
         painter.setBrush(QColor(255, 255, 255, 30));
         painter.drawRect(QRect(m_bandFrom, m_bandTo).normalized());
     }

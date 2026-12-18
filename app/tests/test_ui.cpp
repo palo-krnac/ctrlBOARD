@@ -77,6 +77,9 @@
 #include "Theme.h"
 #include "Icons.h"
 #include <QDir>
+#include <QDragEnterEvent>
+#include <QDropEvent>
+#include <QUrl>
 #include <QFontMetricsF>
 #include <QMenuBar>
 #include <QScreen>
@@ -3212,6 +3215,122 @@ private slots:
     }
 
     // Checks taken from KiCad's fixes of snapping and the grid (docs/kicad-opravy.csv, S1-S6).
+    void escapeInTheMiddleOfADragPutsItBack() {
+        // As KiCad: Esc while dragging gives the drag up; nothing is left to undo or redo.
+        ctrlboard::mcp::Session session;
+        Board& board = session.board;
+        board.setRectangularOutline(fromMm(40), fromMm(30));
+        Footprint part = session.library.at("R_0603");
+        part.reference = "R1";
+        part.position = {fromMm(20), fromMm(15)};
+        board.footprints.push_back(part);
+        BoardView view(session);
+        view.resize(800, 600);
+        view.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&view));
+        view.fit();
+        const auto at = [&](Point p) { return view.toScreen(p).toPoint(); };
+        const Point was = board.footprints[0].position;
+        QTest::mousePress(&view, Qt::LeftButton, Qt::NoModifier, at(was));
+        QTest::mouseMove(&view, at({was.x + fromMm(2), was.y}));
+        QTest::mouseMove(&view, at({was.x + fromMm(5), was.y + fromMm(3)}));
+        QVERIFY(!(board.footprints[0].position == was));
+        QTest::keyClick(&view, Qt::Key_Escape);
+        QCOMPARE(session.board.footprints[0].position, was);
+        QTest::mouseRelease(&view, Qt::LeftButton, Qt::NoModifier, at({was.x + fromMm(5), was.y + fromMm(3)}));
+        QCOMPARE(session.board.footprints[0].position, was);
+        QVERIFY(session.undoStack.empty());
+        QVERIFY(session.redoStack.empty());
+
+        // The same in the schematic.
+        ctrlboard::mcp::Session drawn;
+        Schematic& schematic = drawn.board.schematic;
+        SchSymbol symbol = makeSchSymbol(schematic, builtinSymbols().at("R"));
+        symbol.position = {fromMm(50.8), fromMm(50.8)};
+        schematic.symbols.push_back(symbol);
+        SchematicView sheetView(drawn);
+        sheetView.resize(1000, 700);
+        sheetView.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&sheetView));
+        const auto on = [&](Point p) { return sheetView.toScreen(p).toPoint(); };
+        const Point body = schematic.symbols[0].position;
+        QTest::mousePress(&sheetView, Qt::LeftButton, Qt::NoModifier, on(body));
+        QTest::mouseMove(&sheetView, on({body.x, body.y + 4 * kSchematicGrid}));
+        QTest::mouseMove(&sheetView, on({body.x, body.y + 8 * kSchematicGrid}));
+        QVERIFY(!(drawn.board.schematic.symbols[0].position == body));
+        QTest::keyClick(&sheetView, Qt::Key_Escape);
+        QTest::mouseRelease(&sheetView, Qt::LeftButton, Qt::NoModifier, on({body.x, body.y + 8 * kSchematicGrid}));
+        QCOMPARE(drawn.board.schematic.symbols[0].position, body);
+        QVERIFY(drawn.undoStack.empty());
+        QVERIFY(drawn.redoStack.empty());
+
+        // D8: a frame over half of the part, drawn to the right, takes nothing (the part is not wholly inside);
+        // the same frame drawn to the left takes it, as it touches it.
+        const QPoint corner = on({body.x - 4 * kSchematicGrid, body.y + 6 * kSchematicGrid});
+        const QPoint across = on({body.x, body.y - 6 * kSchematicGrid});
+        const auto frame = [&](QPoint from, QPoint to) {
+            sheetView.select({});
+            QTest::mousePress(&sheetView, Qt::LeftButton, Qt::NoModifier, from);
+            QTest::mouseMove(&sheetView, (from + to) / 2);
+            QTest::mouseMove(&sheetView, to);
+            QTest::mouseRelease(&sheetView, Qt::LeftButton, Qt::NoModifier, to);
+            return sheetView.selected().size();
+        };
+        QCOMPARE(frame(corner, across), std::size_t{0});
+        QCOMPARE(frame(QPoint(across.x(), corner.y()), QPoint(corner.x(), across.y())), std::size_t{1});
+
+        // D4: a locked footprint is not dragged.
+        view.select({BoardView::Selection::Kind::Footprint, 0});
+        view.toggleLockSelected();
+        QVERIFY(session.board.footprints[0].locked);
+        QTest::mousePress(&view, Qt::LeftButton, Qt::NoModifier, at(was));
+        QTest::mouseMove(&view, at({was.x + fromMm(2), was.y}));
+        QTest::mouseMove(&view, at({was.x + fromMm(5), was.y}));
+        QTest::mouseRelease(&view, Qt::LeftButton, Qt::NoModifier, at({was.x + fromMm(5), was.y}));
+        QCOMPARE(session.board.footprints[0].position, was);
+
+        // D8 on the board: half of the pads in a frame drawn to the right is not enough; drawn to the left it is.
+        const auto band = [&](Point from, Point to) {
+            view.select({});
+            QTest::mousePress(&view, Qt::LeftButton, Qt::NoModifier, at(from));
+            QTest::mouseMove(&view, (at(from) + at(to)) / 2);
+            QTest::mouseMove(&view, at(to));
+            QTest::mouseRelease(&view, Qt::LeftButton, Qt::NoModifier, at(to));
+            return view.selection().kind == BoardView::Selection::Kind::Footprint;
+        };
+        QVERIFY(!band({was.x - fromMm(4), was.y + fromMm(4)}, {was.x, was.y - fromMm(4)}));
+        QVERIFY(band({was.x, was.y + fromMm(4)}, {was.x - fromMm(4), was.y - fromMm(4)}));
+        QVERIFY(band({was.x - fromMm(4), was.y + fromMm(4)}, {was.x + fromMm(4), was.y - fromMm(4)}));
+    }
+
+    void aBoardDroppedOnTheWindowIsOpened() {
+        // As KiCad: a file dragged from the file manager onto the window is opened.
+        Board saved;
+        saved.name = "dropped";
+        saved.setRectangularOutline(fromMm(30), fromMm(20));
+        const QString path = QDir::temp().filePath(QStringLiteral("ctrlboard-drop-test.ctrlboard"));
+        ctrlboard::io::saveBoard(saved, path.toStdString());
+        MainWindow window;
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        QMimeData data;
+        data.setUrls({QUrl::fromLocalFile(path)});
+        QDragEnterEvent enter(QPoint(50, 50), Qt::CopyAction, &data, Qt::LeftButton, Qt::NoModifier);
+        QApplication::sendEvent(&window, &enter);
+        QVERIFY(enter.isAccepted());
+        QDropEvent drop(QPointF(50, 50), Qt::CopyAction, &data, Qt::LeftButton, Qt::NoModifier);
+        QApplication::sendEvent(&window, &drop);
+        QCOMPARE(window.session().board.name, std::string("dropped"));
+        // Anything else is not taken.
+        QMimeData other;
+        other.setUrls({QUrl::fromLocalFile(QDir::temp().filePath(QStringLiteral("notes.txt")))});
+        QDragEnterEvent refused(QPoint(50, 50), Qt::CopyAction, &other, Qt::LeftButton, Qt::NoModifier);
+        refused.setAccepted(false);
+        QApplication::sendEvent(&window, &refused);
+        QVERIFY(!refused.isAccepted());
+        QFile::remove(path);
+    }
+
     void drawingSnapsToThingsAndToEighthsAndArrowsNudge() {
         ctrlboard::mcp::Session session;
         Board& board = session.board;
