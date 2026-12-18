@@ -37,6 +37,8 @@ public:
     bool isRouting() const { return m_routing; }   // a track is being drawn
     bool isDragging() const { return m_dragging; } // the mouse is moving something
     bool moveSelectedBy(ctrlboard::core::Point step);  // KiCad's Move Exactly and the arrow keys
+    void selectAll();  // every footprint on a side that is shown
+    bool zoomToSelection();  // KiCad's Zoom to Selection
     bool startMove();  // KiCad's M: the selected footprints hang on the cursor
     bool getAndMove(int index);  // KiCad's Get and Move Footprint: it comes to the cursor
     // What the Draw tool makes on a drawing layer: a line (click by click), a frame or a circle

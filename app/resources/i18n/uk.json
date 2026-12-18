@@ -1484,5 +1484,9 @@
  "Nothing selected that can move.": "Нічого з вибраного не можна перемістити.",
  "Get and Move Footprint...": "Принести й перемістити корпус...",
  "Get and Move Footprint": "Принести й перемістити корпус",
- "No footprint %1 that can move.": "Немає корпусу %1, який можна перемістити."
+ "No footprint %1 that can move.": "Немає корпусу %1, який можна перемістити.",
+ "Select All": "Вибрати все",
+ "Select Connection": "Вибрати з’єднання",
+ "Zoom to Selection": "Наблизити до вибраного",
+ "Nothing is selected.": "Нічого не вибрано."
 }

@@ -29,6 +29,7 @@
 
 #include <QAction>
 #include <QActionGroup>
+#include <QAbstractItemView>
 #include <QApplication>
 #include <QCheckBox>
 #include <QCloseEvent>
@@ -1001,6 +1002,23 @@ void MainWindow::buildActions() {
         } else {
             onSchematic() ? m_schematic->deleteSelected() : activeView()->deleteSelected();
         }
+    });
+    add(edit, nullptr, "", QT_TR_NOOP("Select All"), QKeySequence::SelectAll, [this] {
+        if (auto* table = qobject_cast<QAbstractItemView*>(QApplication::focusWidget())) {
+            table->selectAll();  // in a table of the library editor: its cells
+            return;
+        }
+        if (onLibrary()) return;
+        if (onSchematic()) m_schematic->selectAll();
+        else activeView()->selectAll();
+    });
+    add(edit, nullptr, "", QT_TR_NOOP("Zoom to Selection"), {}, [this] {
+        if (onLibrary()) return;
+        if (onSchematic() ? m_schematic->zoomToSelection() : activeView()->zoomToSelection()) return;
+        statusBar()->showMessage(tr("Nothing is selected."), 8000);
+    });
+    add(edit, nullptr, "", QT_TR_NOOP("Select Connection"), QKeySequence(Qt::CTRL | Qt::Key_4), [this] {
+        if (onSchematic()) m_schematic->selectConnection();
     });
     // As KiCad's Move Exactly: what is selected moves by a distance typed in.
     add(edit, nullptr, "", QT_TR_NOOP("Move Exactly..."), QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_M), [this] {
@@ -2167,6 +2185,7 @@ void MainWindow::buildActions() {
     only(command("Bus Aliases..."), S);
     only(command("Align Items to Grid"), S);
     only(command("Break Wire"), S);
+    only(command("Select Connection"), S);
     only(command("Get and Move Footprint..."), B);
     only(command("Sheet and Frame..."), S);
     only(command("Simulate..."), S);

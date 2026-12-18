@@ -3396,6 +3396,54 @@ private slots:
         QVERIFY(!sheetView.busy());
     }
 
+    void selectConnectionAndSelectAll() {
+        // S3: from one wire, Select Connection takes every wire joined to it, and not a wire elsewhere.
+        ctrlboard::mcp::Session drawn;
+        Schematic& schematic = drawn.board.schematic;
+        const Coord g = kSchematicGrid;
+        schematic.wires = {{{0, 0}, {4 * g, 0}}, {{4 * g, 0}, {4 * g, 4 * g}}, {{2 * g, 0}, {2 * g, -3 * g}}, {{10 * g, 0}, {14 * g, 0}}};
+        SchematicView sheetView(drawn);
+        sheetView.select({SchematicView::Selection::Kind::Wire, 0});
+        sheetView.selectConnection();
+        QCOMPARE(sheetView.selected().size(), std::size_t{3});
+        for (const auto& item : sheetView.selected()) QVERIFY(item.index != 3);
+        // S4: Select All on the board takes every footprint.
+        ctrlboard::mcp::Session session;
+        Footprint part = session.library.at("R_0603");
+        for (int i = 0; i < 3; ++i) {
+            part.reference = "R" + std::to_string(i + 1);
+            part.position = {fromMm(5 + 5 * i), fromMm(5)};
+            session.board.footprints.push_back(part);
+        }
+        session.board.footprints[2].side = Side::Back;
+        BoardView view(session);
+        view.selectAll();
+        QCOMPARE(view.selectedFootprints().size(), std::size_t{3});
+        // S1: with the back copper hidden, a part on the back is neither clicked nor taken by Select All.
+        session.board.setRectangularOutline(fromMm(25), fromMm(10));
+        view.resize(800, 600);
+        view.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&view));
+        view.fit();
+        view.setLayerVisible(session.board.copperLayers - 1, false);
+        view.select({});
+        QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, view.toScreen(session.board.footprints[2].position).toPoint());
+        QCOMPARE(view.selection().kind, BoardView::Selection::Kind::None);
+        QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, view.toScreen(session.board.footprints[0].position).toPoint());
+        QCOMPARE(view.selection().kind, BoardView::Selection::Kind::Footprint);
+        view.selectAll();
+        QCOMPARE(view.selectedFootprints().size(), std::size_t{2});
+        // Zoom to Selection: the selected part comes to the middle of the view, bigger than before.
+        view.select({BoardView::Selection::Kind::Footprint, 1});
+        const double before = QLineF(view.toScreen({fromMm(0), 0}), view.toScreen({fromMm(1), 0})).length();
+        QVERIFY(view.zoomToSelection());
+        const QPointF middle = view.toScreen(session.board.footprints[1].position);
+        QVERIFY(std::abs(middle.x() - view.width() / 2.0) < 30 && std::abs(middle.y() - view.height() / 2.0) < 30);
+        QVERIFY(QLineF(view.toScreen({fromMm(0), 0}), view.toScreen({fromMm(1), 0})).length() > before);
+        view.select({});
+        QVERIFY(!view.zoomToSelection());
+    }
+
     void aBoardDroppedOnTheWindowIsOpened() {
         // As KiCad: a file dragged from the file manager onto the window is opened.
         Board saved;

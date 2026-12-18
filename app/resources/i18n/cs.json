@@ -1484,5 +1484,9 @@
  "Nothing selected that can move.": "Nic vybraného nelze přesunout.",
  "Get and Move Footprint...": "Přinést a přesunout pouzdro...",
  "Get and Move Footprint": "Přinést a přesunout pouzdro",
- "No footprint %1 that can move.": "Pouzdro %1, které lze přesunout, není."
+ "No footprint %1 that can move.": "Pouzdro %1, které lze přesunout, není.",
+ "Select All": "Označit vše",
+ "Select Connection": "Označit spojení",
+ "Zoom to Selection": "Přiblížit na výběr",
+ "Nothing is selected.": "Nic není vybráno."
 }

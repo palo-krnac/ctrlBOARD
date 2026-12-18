@@ -379,6 +379,73 @@ bool SchematicView::isSelected(Selection item) const {
     return std::find(m_selected.begin(), m_selected.end(), item) != m_selected.end();
 }
 
+bool SchematicView::zoomToSelection() {
+    const Schematic& schematic = sheet();
+    QRectF all;
+    const auto include = [&](QRectF room) { all = all.isNull() ? room : all.united(room); };
+    const auto point = [&](Point p) { include(QRectF(static_cast<double>(p.x), static_cast<double>(p.y), 1, 1)); };
+    for (const Selection& item : m_selected) {
+        const auto valid = [&](std::size_t size) { return item.index >= 0 && item.index < static_cast<int>(size); };
+        switch (item.kind) {
+            case Selection::Kind::Symbol: if (valid(schematic.symbols.size())) include(symbolBox(schematic.symbols[item.index])); break;
+            case Selection::Kind::Wire: if (valid(schematic.wires.size())) point(schematic.wires[item.index].a), point(schematic.wires[item.index].b); break;
+            case Selection::Kind::Label: if (valid(schematic.labels.size())) point(schematic.labels[item.index].at); break;
+            case Selection::Kind::Text: if (valid(schematic.texts.size())) point(schematic.texts[item.index].at); break;
+            case Selection::Kind::NoConnect: if (valid(schematic.noConnects.size())) point(schematic.noConnects[item.index]); break;
+            case Selection::Kind::Sheet:
+                if (valid(schematic.boxes.size())) {
+                    const SchSheetBox& box = schematic.boxes[item.index];
+                    point(box.position);
+                    point({box.position.x + box.width, box.position.y + box.height});
+                }
+                break;
+            default: {
+                const QRectF room = objectBox(item);
+                if (!room.isNull()) include(room);
+            }
+        }
+    }
+    if (all.isNull()) return false;
+    all = all.normalized();
+    m_centreX = all.center().x() / 1e6;
+    m_centreY = all.center().y() / 1e6;
+    const double w = std::max(5.0, all.width() / 1e6 * 1.4), h = std::max(5.0, all.height() / 1e6 * 1.4);
+    m_scale = std::min(40.0, std::min(width() / w, height() / h));
+    m_autoFit = false;
+    update();
+    return true;
+}
+
+void SchematicView::selectConnection() {
+    const Schematic& schematic = sheet();
+    std::vector<char> taken(schematic.wires.size(), 0);
+    std::vector<int> todo;
+    for (const Selection& item : m_selected) {
+        if (item.kind == Selection::Kind::Wire && item.index < static_cast<int>(taken.size()) && !taken[item.index]) {
+            taken[item.index] = 1;
+            todo.push_back(item.index);
+        }
+    }
+    if (todo.empty()) return;
+    const auto joined = [&](const SchWire& a, const SchWire& b) {
+        if (a.bus != b.bus) return false;
+        return a.a == b.a || a.a == b.b || a.b == b.a || a.b == b.b || onSegment(a.a, b.a, b.b) || onSegment(a.b, b.a, b.b) ||
+               onSegment(b.a, a.a, a.b) || onSegment(b.b, a.a, a.b);
+    };
+    while (!todo.empty()) {
+        const int w = todo.back();
+        todo.pop_back();
+        for (std::size_t o = 0; o < schematic.wires.size(); ++o) {
+            if (taken[o] || !joined(schematic.wires[w], schematic.wires[o])) continue;
+            taken[o] = 1;
+            todo.push_back(static_cast<int>(o));
+            m_selected.push_back({Selection::Kind::Wire, static_cast<int>(o)});
+        }
+    }
+    emit selectionChanged();
+    update();
+}
+
 void SchematicView::selectAll() {
     if (m_floating) endFloating(true);  // what hangs on the cursor is put down first: it is no longer what moves
     const Schematic& schematic = sheet();

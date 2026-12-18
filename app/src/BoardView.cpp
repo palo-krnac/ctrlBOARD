@@ -277,6 +277,39 @@ void BoardView::fit() {
     update();
 }
 
+bool BoardView::zoomToSelection() {
+    if (m_3d) return false;
+    const Board& board = m_session.board;
+    QRectF all;
+    const auto include = [&](QRectF room) { all = all.isNull() ? room : all.united(room); };
+    const auto point = [&](Point p) { include(QRectF(static_cast<double>(p.x), static_cast<double>(p.y), 1, 1)); };
+    if (m_selection.kind == Selection::Kind::Footprint) {
+        for (int index : m_group) {
+            if (index >= 0 && index < static_cast<int>(board.footprints.size())) include(padBox(board.footprints[static_cast<std::size_t>(index)]).normalized());
+        }
+    } else if (m_selection.kind == Selection::Kind::Track && m_selection.index < static_cast<int>(board.tracks.size())) {
+        point(board.tracks[static_cast<std::size_t>(m_selection.index)].a);
+        point(board.tracks[static_cast<std::size_t>(m_selection.index)].b);
+    } else if (m_selection.kind == Selection::Kind::Via && m_selection.index < static_cast<int>(board.vias.size())) {
+        point(board.vias[static_cast<std::size_t>(m_selection.index)].position);
+    } else if (m_selection.kind == Selection::Kind::Drawing && m_selection.index < static_cast<int>(board.drawings.size())) {
+        const FootprintGraphic& drawing = board.drawings[static_cast<std::size_t>(m_selection.index)];
+        point(drawing.a);
+        point(drawing.b);
+        for (Point p : drawing.points) point(p);
+    }
+    if (all.isNull()) return false;
+    all = all.normalized();
+    m_centreX = all.center().x() / 1e6;
+    m_centreY = all.center().y() / 1e6;
+    const double w = std::max(2.0, all.width() / 1e6 * 1.4), h = std::max(2.0, all.height() / 1e6 * 1.4);
+    m_scale = std::min(400.0, std::min(width() / w, height() / h));
+    m_autoFit = false;
+    m_frameStale = true;
+    update();
+    return true;
+}
+
 void BoardView::zoomTo(Point point) {
     m_centreX = toMm(point.x);
     m_centreY = toMm(point.y);
@@ -695,8 +728,10 @@ BoardView::Selection BoardView::hit(Point point) const {
     if (found >= 0) {
         return {Selection::Kind::Track, found};
     }
+    // By its body: only on a side that is shown, as KiCad (a part under the board is not taken from above).
     for (std::size_t f = 0; f < board.footprints.size(); ++f) {
-        if (padBox(board.footprints[f]).contains(QPointF(p.x, p.y))) {
+        const bool front = board.footprints[f].side == Side::Front;
+        if (layerVisible(front ? 0 : board.copperLayers - 1) && padBox(board.footprints[f]).contains(QPointF(p.x, p.y))) {
             return {Selection::Kind::Footprint, static_cast<int>(f)};
         }
     }
@@ -1855,6 +1890,17 @@ void BoardView::endFloating(bool keep) {
     }
     m_floatingMove = false;
     update();
+}
+
+void BoardView::selectAll() {
+    if (m_floating) endFloating(true);
+    std::vector<int> all;
+    const Board& board = m_session.board;
+    for (int f = 0; f < static_cast<int>(board.footprints.size()); ++f) {
+        const bool front = board.footprints[static_cast<std::size_t>(f)].side == Side::Front;
+        if (layerVisible(front ? 0 : board.copperLayers - 1)) all.push_back(f);
+    }
+    selectFootprints(all);
 }
 
 // As KiCad's Get and Move Footprint: the footprint comes to the cursor and hangs on it until a click.
