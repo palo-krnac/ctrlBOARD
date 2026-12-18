@@ -3303,6 +3303,99 @@ private slots:
         QVERIFY(band({was.x - fromMm(4), was.y + fromMm(4)}, {was.x + fromMm(4), was.y - fromMm(4)}));
     }
 
+    void moveExactlyAndDeleteInTheMiddleOfAMove() {
+        ctrlboard::mcp::Session session;
+        Board& board = session.board;
+        board.setRectangularOutline(fromMm(40), fromMm(30));
+        Footprint part = session.library.at("R_0603");
+        part.reference = "R1";
+        part.position = {fromMm(20), fromMm(15)};
+        board.footprints.push_back(part);
+        BoardView view(session);
+        view.resize(800, 600);
+        view.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&view));
+        view.fit();
+        const auto at = [&](Point p) { return view.toScreen(p).toPoint(); };
+        // V2: Move Exactly moves by the distance typed, in one step of undo.
+        view.select({BoardView::Selection::Kind::Footprint, 0});
+        QVERIFY(view.moveSelectedBy({fromMm(1.25), fromMm(-2)}));
+        QCOMPARE(session.board.footprints[0].position, (Point{fromMm(21.25), fromMm(13)}));
+        QCOMPARE(session.undoStack.size(), std::size_t{1});
+        session.undo();
+        QCOMPARE(session.board.footprints[0].position, (Point{fromMm(20), fromMm(15)}));
+        session.undoStack.clear();
+        session.redoStack.clear();
+        // V1: Delete in the middle of a drag deletes the part; one undo brings it back where it was.
+        const Point was = session.board.footprints[0].position;
+        view.select({BoardView::Selection::Kind::Footprint, 0});
+        QTest::mousePress(&view, Qt::LeftButton, Qt::NoModifier, at(was));
+        QTest::mouseMove(&view, at({was.x + fromMm(2), was.y}));
+        QTest::mouseMove(&view, at({was.x + fromMm(4), was.y}));
+        view.deleteSelected();
+        QTest::mouseRelease(&view, Qt::LeftButton, Qt::NoModifier, at({was.x + fromMm(4), was.y}));
+        QVERIFY(session.board.footprints.empty());
+        QCOMPARE(session.undoStack.size(), std::size_t{1});
+        session.undo();
+        QCOMPARE(session.board.footprints.size(), std::size_t{1});
+        QCOMPARE(session.board.footprints[0].position, was);
+
+        // V1: M picks the selected part up, it follows the mouse without a button, a click puts it down;
+        // Esc instead puts it back and it stays selected.
+        session.undoStack.clear();
+        session.redoStack.clear();
+        view.select({BoardView::Selection::Kind::Footprint, 0});
+        QTest::mouseMove(&view, at(was));
+        QTest::keyClick(&view, Qt::Key_M);
+        QTest::mouseMove(&view, at({was.x + fromMm(1), was.y}));
+        QTest::mouseMove(&view, at({was.x + fromMm(3), was.y}));
+        QVERIFY(std::abs(session.board.footprints[0].position.x - (was.x + fromMm(3))) <= fromMm(0.6));
+        QTest::keyClick(&view, Qt::Key_Escape);
+        QCOMPARE(session.board.footprints[0].position, was);
+        QCOMPARE(view.selection().kind, BoardView::Selection::Kind::Footprint);
+        QVERIFY(session.undoStack.empty());
+        QTest::mouseMove(&view, at(was));
+        QTest::keyClick(&view, Qt::Key_M);
+        QTest::mouseMove(&view, at({was.x + fromMm(1), was.y}));
+        QTest::mouseMove(&view, at({was.x + fromMm(3), was.y}));
+        QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at({was.x + fromMm(3), was.y}));
+        QTest::mouseMove(&view, at({was.x + fromMm(6), was.y}));
+        QVERIFY(session.board.footprints[0].position.x > was.x + fromMm(2));
+        QVERIFY(session.board.footprints[0].position.x < was.x + fromMm(4));  // put down: it no longer follows
+        QCOMPARE(session.undoStack.size(), std::size_t{1});
+
+        // V5: Get and Move brings the footprint to the cursor; a click puts it there.
+        const Point target = {fromMm(8), fromMm(8)};
+        QTest::mouseMove(&view, at(target));
+        QVERIFY(view.getAndMove(0));
+        QVERIFY(std::abs(session.board.footprints[0].position.x - target.x) <= fromMm(0.6));
+        QVERIFY(std::abs(session.board.footprints[0].position.y - target.y) <= fromMm(0.6));
+        QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at(target));
+        QVERIFY(std::abs(session.board.footprints[0].position.x - target.x) <= fromMm(0.6));
+        QCOMPARE(session.undoStack.size(), std::size_t{2});
+
+        // In the schematic the distance is rounded to the grid; Delete while a copy hangs on the cursor drops it.
+        ctrlboard::mcp::Session drawn;
+        Schematic& schematic = drawn.board.schematic;
+        SchSymbol symbol = makeSchSymbol(schematic, builtinSymbols().at("R"));
+        symbol.position = {fromMm(50.8), fromMm(50.8)};
+        schematic.symbols.push_back(symbol);
+        SchematicView sheetView(drawn);
+        sheetView.resize(1000, 700);
+        sheetView.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&sheetView));
+        sheetView.select({SchematicView::Selection::Kind::Symbol, 0});
+        QVERIFY(sheetView.moveSelectedBy({fromMm(2.6), 0}));
+        QCOMPARE(drawn.board.schematic.symbols[0].position, (Point{fromMm(50.8 + 2.54), fromMm(50.8)}));
+        sheetView.select({SchematicView::Selection::Kind::Symbol, 0});
+        sheetView.copySelected();
+        sheetView.paste();
+        QCOMPARE(drawn.board.schematic.symbols.size(), std::size_t{2});
+        sheetView.deleteSelected();
+        QCOMPARE(drawn.board.schematic.symbols.size(), std::size_t{1});
+        QVERIFY(!sheetView.busy());
+    }
+
     void aBoardDroppedOnTheWindowIsOpened() {
         // As KiCad: a file dragged from the file manager onto the window is opened.
         Board saved;

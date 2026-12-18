@@ -1477,5 +1477,12 @@
  "Flip Board View": "Вигляд знизу",
  "%1 parts are not numbered yet (R?). Number them now?": "%1 деталей ще не пронумеровано (R?). Пронумерувати зараз?",
  "Break Wire": "Розірвати провід",
- "No wire runs under the cursor to break.": "Під курсором немає проводу, який можна розірвати."
+ "No wire runs under the cursor to break.": "Під курсором немає проводу, який можна розірвати.",
+ "Move Exactly...": "Перемістити точно...",
+ "Move Exactly": "Перемістити точно",
+ "In the schematic the distance is rounded to the grid.": "На схемі відстань округлюється до сітки.",
+ "Nothing selected that can move.": "Нічого з вибраного не можна перемістити.",
+ "Get and Move Footprint...": "Принести й перемістити корпус...",
+ "Get and Move Footprint": "Принести й перемістити корпус",
+ "No footprint %1 that can move.": "Немає корпусу %1, який можна перемістити."
 }

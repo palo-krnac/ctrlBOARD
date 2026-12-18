@@ -1477,5 +1477,12 @@
  "Flip Board View": "Widok od spodu",
  "%1 parts are not numbered yet (R?). Number them now?": "%1 części nie ma jeszcze numeru (R?). Ponumerować je teraz?",
  "Break Wire": "Przerwij przewód",
- "No wire runs under the cursor to break.": "Pod kursorem nie ma przewodu do przerwania."
+ "No wire runs under the cursor to break.": "Pod kursorem nie ma przewodu do przerwania.",
+ "Move Exactly...": "Przesuń dokładnie...",
+ "Move Exactly": "Przesuń dokładnie",
+ "In the schematic the distance is rounded to the grid.": "Na schemacie odległość jest zaokrąglana do siatki.",
+ "Nothing selected that can move.": "Nic z zaznaczonych nie da się przesunąć.",
+ "Get and Move Footprint...": "Pobierz i przesuń obudowę...",
+ "Get and Move Footprint": "Pobierz i przesuń obudowę",
+ "No footprint %1 that can move.": "Brak obudowy %1, którą można przesunąć."
 }

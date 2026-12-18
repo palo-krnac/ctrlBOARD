@@ -1477,5 +1477,12 @@
  "Flip Board View": "Ver la placa desde abajo",
  "%1 parts are not numbered yet (R?). Number them now?": "%1 piezas aún no están numeradas (R?). ¿Numerarlas ahora?",
  "Break Wire": "Partir cable",
- "No wire runs under the cursor to break.": "No hay ningún cable bajo el cursor para partir."
+ "No wire runs under the cursor to break.": "No hay ningún cable bajo el cursor para partir.",
+ "Move Exactly...": "Mover exactamente...",
+ "Move Exactly": "Mover exactamente",
+ "In the schematic the distance is rounded to the grid.": "En el esquema la distancia se redondea a la rejilla.",
+ "Nothing selected that can move.": "Nada seleccionado se puede mover.",
+ "Get and Move Footprint...": "Traer y mover huella...",
+ "Get and Move Footprint": "Traer y mover huella",
+ "No footprint %1 that can move.": "No hay huella %1 que se pueda mover."
 }

@@ -380,6 +380,7 @@ bool SchematicView::isSelected(Selection item) const {
 }
 
 void SchematicView::selectAll() {
+    if (m_floating) endFloating(true);  // what hangs on the cursor is put down first: it is no longer what moves
     const Schematic& schematic = sheet();
     m_selected.clear();
     for (std::size_t i = 0; i < schematic.symbols.size(); ++i) m_selected.push_back({Selection::Kind::Symbol, static_cast<int>(i)});
@@ -984,7 +985,16 @@ void SchematicView::deleteSelected() {
     if (m_selected.empty()) {
         return;
     }
-    m_session.checkpoint();
+    // As KiCad: Delete in the middle of a move or a paste deletes what is moved; it is one step of undo with
+    // the move, back to before it.
+    const bool inMove = m_floating || (m_dragging && m_dragMoved);
+    m_floating = false;
+    if (m_dragging) {
+        m_dragging = false;
+        m_dragMoved = false;
+        m_dragEnds = 15;
+    }
+    if (!inMove) m_session.checkpoint();
     // From the highest index down, so the others keep their place.
     std::vector<Selection> items = m_selected;
     std::sort(items.begin(), items.end(), [](const Selection& a, const Selection& b) { return a.index > b.index; });
@@ -2001,6 +2011,20 @@ void SchematicView::mouseDoubleClickEvent(QMouseEvent* event) {
     }
 }
 
+bool SchematicView::moveSelectedBy(Point step) {
+    if (m_selected.empty() || m_dragging || m_wiring || m_floating) return false;
+    const auto onGrid = [](Coord v) { return static_cast<Coord>(std::llround(static_cast<double>(v) / kGrid)) * kGrid; };
+    step = {onGrid(step.x), onGrid(step.y)};
+    if (step.x == 0 && step.y == 0) return false;
+    m_session.checkpoint();
+    beginDrag();
+    dragBy(step);
+    m_dragging = false;
+    tidy();
+    finishEdit();
+    return true;
+}
+
 bool SchematicView::busy() const { return m_floating || m_dragging || m_resizing || m_banding || m_drawing || m_wiring || !m_corners.empty(); }
 
 // Ctrl+Z in the middle of something, as KiCad takes it: while drawing, the last piece or corner goes back;
@@ -2071,11 +2095,7 @@ void SchematicView::keyPressEvent(QKeyEvent* event) {
     if ((arrow == Qt::Key_Left || arrow == Qt::Key_Right || arrow == Qt::Key_Up || arrow == Qt::Key_Down) && m_tool == Tool::Select &&
         !m_selected.empty() && !m_dragging && !m_wiring) {
         const Point step = arrow == Qt::Key_Left ? Point{-kGrid, 0} : arrow == Qt::Key_Right ? Point{kGrid, 0} : arrow == Qt::Key_Up ? Point{0, kGrid} : Point{0, -kGrid};
-        m_session.checkpoint();
-        beginDrag();
-        dragBy(step);
-        tidy();
-        finishEdit();
+        moveSelectedBy(step);
         return;
     }
     if (m_tool == Tool::BusEntry && event->key() == Qt::Key_R) {

@@ -1112,10 +1112,15 @@ void BoardView::mousePressEvent(QMouseEvent* event) {
             }
         }
     }
-    if (m_selection.kind == Selection::Kind::Footprint) {
+    if (m_selection.kind == Selection::Kind::Footprint) beginFootprintDrag(event->pos());
+}
+
+// The selected footprints start to go with the mouse from this point; the tracks and vias of their group too.
+void BoardView::beginFootprintDrag(QPoint from) {
+    {
         m_dragging = true;
         m_dragMoved = false;
-        m_dragFrom = event->pos();
+        m_dragFrom = from;
         m_dragOrigin = m_session.board.footprints[m_selection.index].position;
         m_groupOrigin.clear();
         for (int index : m_group) {
@@ -1540,6 +1545,48 @@ bool BoardView::finishDrawing() {
     return false;
 }
 
+// What is selected moves by the step, as one step of undo: footprints with the tracks and vias of their
+// group, a track, a via or a drawing. Locked things stay. False when nothing selected can move.
+bool BoardView::moveSelectedBy(Point step) {
+    if (m_dragging || m_routing) return false;
+    Board& board = m_session.board;
+    const auto by = [&](Point p) { return Point{p.x + step.x, p.y + step.y}; };
+    m_session.checkpoint();
+    if (m_selection.kind == Selection::Kind::Footprint) {
+        std::set<int> groups;
+        for (int index : m_group) {
+            if (index < 0 || index >= static_cast<int>(board.footprints.size())) continue;
+            Footprint& footprint = board.footprints[static_cast<std::size_t>(index)];
+            if (footprint.locked) continue;
+            footprint.position = by(footprint.position);
+            if (footprint.group != 0) groups.insert(footprint.group);
+        }
+        for (Track& track : board.tracks) {
+            if (track.group != 0 && groups.count(track.group) && !track.locked) track.a = by(track.a), track.b = by(track.b);
+        }
+        for (Via& via : board.vias) {
+            if (via.group != 0 && groups.count(via.group) && !via.locked) via.position = by(via.position);
+        }
+    } else if (m_selection.kind == Selection::Kind::Track && m_selection.index < static_cast<int>(board.tracks.size())) {
+        Track& track = board.tracks[static_cast<std::size_t>(m_selection.index)];
+        if (!track.locked) track.a = by(track.a), track.b = by(track.b);
+    } else if (m_selection.kind == Selection::Kind::Via && m_selection.index < static_cast<int>(board.vias.size())) {
+        Via& via = board.vias[static_cast<std::size_t>(m_selection.index)];
+        if (!via.locked) via.position = by(via.position);
+    } else if (m_selection.kind == Selection::Kind::Drawing && m_selection.index < static_cast<int>(board.drawings.size())) {
+        FootprintGraphic& drawing = board.drawings[static_cast<std::size_t>(m_selection.index)];
+        drawing.a = by(drawing.a);
+        drawing.b = by(drawing.b);
+        for (Point& corner : drawing.points) corner = by(corner);
+    } else {
+        m_session.undoStack.pop_back();  // nothing that moves
+        return false;
+    }
+    emit selectionChanged();
+    finishEdit();
+    return true;
+}
+
 void BoardView::keyPressEvent(QKeyEvent* event) {
     // Arrows move what is selected one step of the grid, as in KiCad: footprints (with the tracks and vias of
     // their group), a track, a via or a drawing. Locked things stay.
@@ -1549,41 +1596,7 @@ void BoardView::keyPressEvent(QKeyEvent* event) {
         const Coord g = m_grid;
         Point step = arrow == Qt::Key_Left ? Point{-g, 0} : arrow == Qt::Key_Right ? Point{g, 0} : arrow == Qt::Key_Up ? Point{0, g} : Point{0, -g};
         if (m_flipped) step.x = -step.x;   // seen from below, left is the other way
-        Board& board = m_session.board;
-        const auto by = [&](Point p) { return Point{p.x + step.x, p.y + step.y}; };
-        m_session.checkpoint();
-        if (m_selection.kind == Selection::Kind::Footprint) {
-            std::set<int> groups;
-            for (int index : m_group) {
-                if (index < 0 || index >= static_cast<int>(board.footprints.size())) continue;
-                Footprint& footprint = board.footprints[static_cast<std::size_t>(index)];
-                if (footprint.locked) continue;
-                footprint.position = by(footprint.position);
-                if (footprint.group != 0) groups.insert(footprint.group);
-            }
-            for (Track& track : board.tracks) {
-                if (track.group != 0 && groups.count(track.group) && !track.locked) track.a = by(track.a), track.b = by(track.b);
-            }
-            for (Via& via : board.vias) {
-                if (via.group != 0 && groups.count(via.group) && !via.locked) via.position = by(via.position);
-            }
-        } else if (m_selection.kind == Selection::Kind::Track && m_selection.index < static_cast<int>(board.tracks.size())) {
-            Track& track = board.tracks[static_cast<std::size_t>(m_selection.index)];
-            if (!track.locked) track.a = by(track.a), track.b = by(track.b);
-        } else if (m_selection.kind == Selection::Kind::Via && m_selection.index < static_cast<int>(board.vias.size())) {
-            Via& via = board.vias[static_cast<std::size_t>(m_selection.index)];
-            if (!via.locked) via.position = by(via.position);
-        } else if (m_selection.kind == Selection::Kind::Drawing && m_selection.index < static_cast<int>(board.drawings.size())) {
-            FootprintGraphic& drawing = board.drawings[static_cast<std::size_t>(m_selection.index)];
-            drawing.a = by(drawing.a);
-            drawing.b = by(drawing.b);
-            for (Point& corner : drawing.points) corner = by(corner);
-        } else {
-            m_session.undoStack.pop_back();  // nothing that moves
-            return;
-        }
-        emit selectionChanged();
-        finishEdit();
+        moveSelectedBy(step);
         return;
     }
     // The keys of these are commands of the window (Tools -> While Drawing), which can be given other keys;
@@ -1598,6 +1611,7 @@ void BoardView::keyPressEvent(QKeyEvent* event) {
         endFloating(false);
         return;
     }
+    if (event->key() == Qt::Key_M && event->modifiers() == Qt::NoModifier && m_tool == Tool::Select && startMove()) return;
     // As KiCad: Esc in the middle of a drag puts everything back where it was.
     if (event->key() == Qt::Key_Escape && m_dragging) {
         m_dragging = false;
@@ -1828,6 +1842,10 @@ void BoardView::endFloating(bool keep) {
     m_groupVias.clear();
     if (keep) {
         finishEdit();
+    } else if (m_floatingMove) {
+        // A move given up: everything back where it was, still selected, nothing to redo.
+        if (m_session.undo()) m_session.redoStack.pop_back();
+        m_session.notify();
     } else {
         m_session.undo();
         m_group.clear();
@@ -1835,7 +1853,42 @@ void BoardView::endFloating(bool keep) {
         emit selectionChanged();
         m_session.notify();
     }
+    m_floatingMove = false;
     update();
+}
+
+// As KiCad's Get and Move Footprint: the footprint comes to the cursor and hangs on it until a click.
+bool BoardView::getAndMove(int index) {
+    if (m_floating || m_dragging || m_routing || m_3d || index < 0 || index >= static_cast<int>(m_session.board.footprints.size())) return false;
+    if (m_session.board.footprints[static_cast<std::size_t>(index)].locked) return false;
+    selectFootprints({index});
+    m_session.checkpoint();
+    const QPoint mouse = rect().contains(m_mouseAt) ? m_mouseAt : rect().center();
+    m_session.board.footprints[static_cast<std::size_t>(index)].position = snapped(toBoard(mouse));
+    beginFootprintDrag(mouse);
+    m_floating = true;
+    m_floatingMove = true;
+    m_dragMoved = true;
+    m_autoFit = false;
+    m_session.notify();
+    emit hint(tr("Click to put it down, R turns it, Esc takes it back."));
+    return true;
+}
+
+// As KiCad's M: the selected footprints hang on the cursor until a click puts them down; Esc takes them back.
+bool BoardView::startMove() {
+    if (m_floating || m_dragging || m_routing || m_3d || m_selection.kind != Selection::Kind::Footprint ||
+        m_selection.index >= static_cast<int>(m_session.board.footprints.size())) {
+        return false;
+    }
+    m_session.checkpoint();
+    beginFootprintDrag(rect().contains(m_mouseAt) ? m_mouseAt : mapFromGlobal(QCursor::pos()));
+    m_floating = true;
+    m_floatingMove = true;
+    m_dragMoved = true;
+    m_autoFit = false;
+    emit hint(tr("Click to put it down, R turns it, Esc takes it back."));
+    return true;
 }
 
 void BoardView::rotateSelected() {
@@ -1945,7 +1998,27 @@ void BoardView::deleteSelected() {
         (m_selection.kind == Selection::Kind::Via && board.vias[m_selection.index].locked)) {
         return;  // locked: it stays
     }
-    m_session.checkpoint();
+    // As KiCad: Delete in the middle of a move or a paste deletes what is moved; it is one step of undo with
+    // the move, back to before it.
+    bool inMove = false;
+    if (m_floating) {
+        m_floating = false;
+        inMove = true;
+    } else if (m_dragging) {
+        inMove = m_dragMoved;
+    }
+    if (m_dragging) {
+        m_dragging = false;
+        m_dragMoved = false;
+        m_dragCorner = -1;
+        m_dragTrackIndex = -1;
+        m_dragTrackCorner = false;
+        m_dragTracks.clear();
+        m_dragVias.clear();
+        m_groupTracks.clear();
+        m_groupVias.clear();
+    }
+    if (!inMove) m_session.checkpoint();
     if (m_selection.kind == Selection::Kind::Footprint) {
         // From the highest index down, so that the others keep theirs. Locked ones stay.
         std::vector<int> group = m_group;

@@ -1477,5 +1477,12 @@
  "Flip Board View": "Voir la carte par dessous",
  "%1 parts are not numbered yet (R?). Number them now?": "%1 composants ne sont pas encore numérotés (R?). Les numéroter maintenant ?",
  "Break Wire": "Couper le fil",
- "No wire runs under the cursor to break.": "Aucun fil sous le curseur à couper."
+ "No wire runs under the cursor to break.": "Aucun fil sous le curseur à couper.",
+ "Move Exactly...": "Déplacer exactement...",
+ "Move Exactly": "Déplacer exactement",
+ "In the schematic the distance is rounded to the grid.": "Dans le schéma, la distance est arrondie à la grille.",
+ "Nothing selected that can move.": "Rien de sélectionné ne peut être déplacé.",
+ "Get and Move Footprint...": "Prendre et déplacer l’empreinte...",
+ "Get and Move Footprint": "Prendre et déplacer l’empreinte",
+ "No footprint %1 that can move.": "Aucune empreinte %1 déplaçable."
 }

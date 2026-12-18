@@ -63,6 +63,8 @@ public:
     // The one selected thing; nothing when several are selected.
     Selection selection() const { return m_selected.size() == 1 ? m_selected.front() : Selection{}; }
     const std::vector<Selection>& selected() const { return m_selected; }
+    // KiCad's Move Exactly and the arrow keys: what is selected moves by the step (on the grid), wires stretch.
+    bool moveSelectedBy(ctrlboard::core::Point step);
     void select(Selection selection);
     void selectAll();
     // These symbols of the sheet that is shown, selected; the first brought into the window when it is outside.

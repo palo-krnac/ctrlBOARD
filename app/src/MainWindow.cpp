@@ -1002,6 +1002,51 @@ void MainWindow::buildActions() {
             onSchematic() ? m_schematic->deleteSelected() : activeView()->deleteSelected();
         }
     });
+    // As KiCad's Move Exactly: what is selected moves by a distance typed in.
+    add(edit, nullptr, "", QT_TR_NOOP("Move Exactly..."), QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_M), [this] {
+        if (onLibrary()) return;
+        QDialog dialog(this);
+        dialog.setObjectName(QStringLiteral("moveExactly"));
+        dialog.setWindowTitle(tr("Move Exactly"));
+        auto* form = new QFormLayout(&dialog);
+        const auto field = [&](const char* name) {
+            auto* box = new QDoubleSpinBox(&dialog);
+            box->setObjectName(QString::fromLatin1(name));
+            box->setRange(-2000, 2000);
+            box->setDecimals(3);
+            box->setSuffix(QStringLiteral(" mm"));
+            return box;
+        };
+        QDoubleSpinBox* right = field("right");
+        QDoubleSpinBox* up = field("up");
+        form->addRow(tr("To the right"), right);
+        form->addRow(tr("Up"), up);
+        if (onSchematic()) form->addRow(new QLabel(tr("In the schematic the distance is rounded to the grid."), &dialog));
+        auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
+        form->addRow(buttons);
+        connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
+        connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+        if (dialog.exec() != QDialog::Accepted) return;
+        const core::Point step{fromMm(right->value()), fromMm(up->value())};
+        const bool moved = onSchematic() ? m_schematic->moveSelectedBy(step) : activeView()->moveSelectedBy(step);
+        if (!moved) statusBar()->showMessage(tr("Nothing selected that can move."), 8000);
+    });
+    // As KiCad's Get and Move Footprint: a footprint chosen by its reference comes to the cursor.
+    add(edit, nullptr, "", QT_TR_NOOP("Get and Move Footprint..."), {}, [this] {
+        if (onLibrary() || onSchematic()) return;
+        QStringList references;
+        for (const core::Footprint& footprint : m_session.board.footprints) references << QString::fromStdString(footprint.reference);
+        if (references.isEmpty()) return;
+        bool ok = false;
+        const QString chosen = QInputDialog::getItem(this, tr("Get and Move Footprint"), tr("Reference"), references, 0, true, &ok);
+        if (!ok) return;
+        const int index = static_cast<int>(references.indexOf(chosen.trimmed()));
+        if (index < 0 || !activeView()->getAndMove(index)) {
+            statusBar()->showMessage(tr("No footprint %1 that can move.").arg(chosen), 8000);
+            return;
+        }
+        activeView()->setFocus();
+    });
     edit->addSeparator();
     // Putting footprints on the board in order. Several are selected with Shift or with a frame.
     {
@@ -2122,6 +2167,7 @@ void MainWindow::buildActions() {
     only(command("Bus Aliases..."), S);
     only(command("Align Items to Grid"), S);
     only(command("Break Wire"), S);
+    only(command("Get and Move Footprint..."), B);
     only(command("Sheet and Frame..."), S);
     only(command("Simulate..."), S);
     // File: what is made for the maker of the board, or from the schematic.

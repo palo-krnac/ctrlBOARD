@@ -1546,5 +1546,12 @@
  "Flip Board View": "Pohľad zospodu",
  "%1 parts are not numbered yet (R?). Number them now?": "%1 súčiastok ešte nemá číslo (R?). Očíslovať ich teraz?",
  "Break Wire": "Prerušiť drôt",
- "No wire runs under the cursor to break.": "Pod kurzorom nie je drôt, ktorý by sa dal prerušiť."
+ "No wire runs under the cursor to break.": "Pod kurzorom nie je drôt, ktorý by sa dal prerušiť.",
+ "Move Exactly...": "Presunúť presne...",
+ "Move Exactly": "Presunúť presne",
+ "In the schematic the distance is rounded to the grid.": "V schéme sa vzdialenosť zaokrúhli na mriežku.",
+ "Nothing selected that can move.": "Nič vybrané sa nedá presunúť.",
+ "Get and Move Footprint...": "Priniesť a presunúť púzdro...",
+ "Get and Move Footprint": "Priniesť a presunúť púzdro",
+ "No footprint %1 that can move.": "Púzdro %1, ktoré sa dá presunúť, nie je."
 }

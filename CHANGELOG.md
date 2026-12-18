@@ -21,6 +21,12 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 - Súbor pretiahnutý do okna sa otvorí alebo naimportuje.
 - Výber rámikom ako v KiCade: doprava len celé vnútri, doľava aj to, čoho sa dotkne.
 
+### Prechod opráv KiCadu – presun
+- Na doske kláves M: vybrané púzdra visia na kurzore do kliknutia, Esc ich vráti.
+- Úpravy → Presunúť presne... (Ctrl+Shift+M) v schéme aj na doske.
+- Úpravy → Priniesť a presunúť púzdro... podľa označenia.
+- Delete počas presunu zmaže to, čo sa hýbe, jedným krokom späť.
+
 ### Prechod opráv KiCadu – Späť/Znova a Kopírovanie (docs/kicad-opravy.csv)
 - Ctrl+Z počas kreslenia drôtu, mnohouholníka alebo trasy vezme posledný kúsok (trasa na doske nemala krok späť vôbec);
   počas ťahania Ctrl+Z nerobí nič a Znova počas kreslenia čaká.

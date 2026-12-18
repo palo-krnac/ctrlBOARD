@@ -1477,5 +1477,12 @@
  "Flip Board View": "Vista dal basso",
  "%1 parts are not numbered yet (R?). Number them now?": "%1 componenti non sono ancora numerati (R?). Numerarli ora?",
  "Break Wire": "Spezza filo",
- "No wire runs under the cursor to break.": "Nessun filo sotto il cursore da spezzare."
+ "No wire runs under the cursor to break.": "Nessun filo sotto il cursore da spezzare.",
+ "Move Exactly...": "Sposta esattamente...",
+ "Move Exactly": "Sposta esattamente",
+ "In the schematic the distance is rounded to the grid.": "Nello schema la distanza viene arrotondata alla griglia.",
+ "Nothing selected that can move.": "Nulla di selezionato può essere spostato.",
+ "Get and Move Footprint...": "Prendi e sposta impronta...",
+ "Get and Move Footprint": "Prendi e sposta impronta",
+ "No footprint %1 that can move.": "Nessuna impronta %1 spostabile."
 }
