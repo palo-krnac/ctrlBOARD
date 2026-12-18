@@ -127,6 +127,9 @@ public:
     void cursorStyleChanged();
     // While drawing a wire or a polygon: the last piece or corner is taken back. False when nothing was being drawn.
     bool stepBack();
+    // Something is being drawn, dragged or carried: Ctrl+Z works on that (undoWhileBusy) and Redo waits.
+    bool busy() const;
+    bool undoWhileBusy();
     // The polygon is closed, the wire finished. False when nothing was being drawn.
     bool finishDrawing();
     // The corner of the wire being drawn goes to the other side. False when no wire is being drawn.
@@ -180,6 +183,8 @@ private:
     QPoint m_mouseAt{-1, -1};  // where the mouse was last seen over the view
     bool m_floating = false;  // what was pasted or is moved with M hangs on the cursor until a click
     void startFloating(bool checkpoint);
+    bool m_quietCopy = false, m_pasteOwn = false;
+    void takeSystemClipboard();
     void endFloating(bool keep);
     std::vector<ctrlboard::core::Point> m_looseWireEnds, m_loosePins;
     void beginDrag();
