@@ -10,6 +10,11 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 ako mnohouholníky s hladkým okrajom (v Gerberi, ODB++, IPC-2581 aj v 3D ako plochy), autorouter s vyjednávaným
 preťažením (STMBL 5.0: 242 z 243 sietí), knižnica NXP MCX z katalógových listov (78 značiek), doplnky.
 
+### Inštalátor pre Windows v každom behu CI
+
+- Balík (zip) aj inštalátor pre Windows sa zostavujú pri každom behu CI (každá žiadosť o zlúčenie aj `main`), nie len
+  pri značke verzie; sú medzi artefaktmi behu 30 dní. Značka verzie ich ďalej zverejní ako vydanie.
+
 ### Autorouter: vyjednávané preťaženie (R-07)
 
 - Signálové siete sa najprv smerujú spolu: smú ležať cez seba za malú cenu, siete v prekryve sa smerujú znova a cena
