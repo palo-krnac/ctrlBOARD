@@ -4,11 +4,11 @@
 #include "ctrlboard/core/Length.h"
 
 #include <algorithm>
+#include <cstdlib>
 #include <array>
 #include <chrono>
 #include <cmath>
 #include <cstdint>
-#include <cstdio>
 #include <deque>
 #include <limits>
 #include <map>
@@ -41,6 +41,10 @@ constexpr float kAslant = 1.25f;  // a diagonal step on such a layer
 constexpr float kPourLayerCost = 2.5f;  // a track on a layer with another net's pour costs this much more
 constexpr float kHistoryStep = 3.0f;   // added to a cell each time nets fight over it
 constexpr float kHistoryMax = 30.0f;
+constexpr float kNegotiateGrowth = 1.4f;  // the price of overlapping another net grows so much each round
+constexpr float kNegotiateMax = 2000.0f;
+constexpr float kReservePenalty = 6.0f;  // a step through the way out of another net's pad between close neighbours
+constexpr double kReserveLength = 0.8e6;  // that way out reaches this far from the end of the pad, nm
 constexpr float kTurn45 = 0.3f;
 constexpr float kTurn90 = 1.0f;
 constexpr double kSlack = 2.0;
@@ -102,6 +106,7 @@ public:
         if (!keepPours) core::clearZoneFills(board);
         setExtent();
         m_history.assign(static_cast<std::size_t>(m_cells) * m_layers, 0.0f);
+        reserveWaysOut();
     }
 
     Result run() {
@@ -144,6 +149,10 @@ public:
         std::deque<int> queue(signals.begin(), signals.end());
         std::map<int, std::string> failed;
         m_total = static_cast<int>(signals.size());
+        if (m_options.negotiateRounds > 0) {
+            // The nets that still overlap after the rounds go to the queue, taken out, the rest stays.
+            queue = negotiate(signals, failed, result);
+        }
         routeQueue(queue, failed, result);
 
         // Nets that failed get one more try: the board may have changed since.
@@ -272,6 +281,143 @@ private:
             }
             failed[net] = reason;
         }
+    }
+
+    // A pad between neighbours too close for a track to pass (the pins of a fine-pitch QFP or SOIC) can only
+    // be left along its length, out from the part or in under it. The cells of those two ways, as far as
+    // kReserveLength from its ends, are kept for its net: other nets may cross them, at a price, so that they
+    // do not run along the row of pads and wall the pins in. Where two pads' ways overlap, neither is kept.
+    void reserveWaysOut() {
+        const double needed = 2 * static_cast<double>(m_board.rules.clearance) + static_cast<double>(m_board.rules.minTrackWidth);
+        std::map<int, std::vector<const CopperItem*>> byPart;
+        const std::vector<CopperItem> copper = core::collectCopper(m_board);
+        for (const CopperItem& item : copper) {
+            if (item.kind == CopperItem::Kind::Pad && item.net > 0 && item.layer >= 0) byPart[item.index].push_back(&item);
+        }
+        std::vector<int> owner(static_cast<std::size_t>(m_cells) * m_layers, 0);
+        bool any = false;
+        const double g = static_cast<double>(m_grid);
+        for (const auto& [part, pads] : byPart) {
+            if (pads.size() < 8) continue;
+            for (const CopperItem* pad : pads) {
+                const Vec2 lo = pad->shape.min(), hi = pad->shape.max();
+                const double w = hi.x - lo.x, h = hi.y - lo.y;
+                const bool alongX = w > h;
+                if (std::max(w, h) < 1.8 * std::min(w, h)) continue;  // not a long pad
+                // The nearest pad beside it, across its length.
+                double gap = 1e300;
+                for (const CopperItem* other : pads) {
+                    if (other == pad || other->layer != pad->layer) continue;
+                    const Vec2 olo = other->shape.min(), ohi = other->shape.max();
+                    const bool overlapAlong = alongX ? (olo.x < hi.x && ohi.x > lo.x) : (olo.y < hi.y && ohi.y > lo.y);
+                    if (!overlapAlong) continue;
+                    gap = std::min(gap, alongX ? std::max(olo.y - hi.y, lo.y - ohi.y) : std::max(olo.x - hi.x, lo.x - ohi.x));
+                }
+                if (gap >= needed) continue;
+                any = true;
+                const double r = kReserveLength;
+                const std::array<std::array<double, 4>, 2> ways = alongX
+                    ? std::array<std::array<double, 4>, 2>{{{hi.x, lo.y, hi.x + r, hi.y}, {lo.x - r, lo.y, lo.x, hi.y}}}
+                    : std::array<std::array<double, 4>, 2>{{{lo.x, hi.y, hi.x, hi.y + r}, {lo.x, lo.y - r, hi.x, lo.y}}};
+                for (const auto& way : ways) {
+                    const int x0 = std::max(0, static_cast<int>(std::ceil((way[0] - static_cast<double>(m_originX)) / g)));
+                    const int x1 = std::min(m_width - 1, static_cast<int>(std::floor((way[2] - static_cast<double>(m_originX)) / g)));
+                    const int y0 = std::max(0, static_cast<int>(std::ceil((way[1] - static_cast<double>(m_originY)) / g)));
+                    const int y1 = std::min(m_height - 1, static_cast<int>(std::floor((way[3] - static_cast<double>(m_originY)) / g)));
+                    for (int y = y0; y <= y1; ++y) {
+                        for (int x = x0; x <= x1; ++x) {
+                            int& at = owner[static_cast<std::size_t>(pad->layer) * m_cells + y * m_width + x];
+                            at = at == 0 || at == pad->net ? pad->net : -1;
+                        }
+                    }
+                }
+            }
+        }
+        if (any) m_reserve = std::move(owner);
+    }
+
+    // Negotiated congestion (Options::negotiateRounds). Returns the nets to route one by one afterwards:
+    // those that still overlap another net (their copper taken out) and those that found no way at all.
+    std::deque<int> negotiate(const std::vector<int>& signals, std::map<int, std::string>& failed, Result& result) {
+        std::vector<int> todo = signals;
+        std::set<int> overlapping;
+        m_softPenalty = 1.0f;
+        for (int round = 0; round < m_options.negotiateRounds && !todo.empty() && !result.stopped; ++round) {
+            for (std::size_t done = 0; done < todo.size(); ++done) {
+                const int net = todo[done];
+                if (m_options.progress && !m_options.progress(static_cast<int>(done), static_cast<int>(todo.size()))) {
+                    result.stopped = true;
+                    break;
+                }
+                removeMade(net);
+                std::string reason;
+                // The way that costs least, overlaps counted at their price; a net that has none even so
+                // waits for the queue.
+                if (!routeNet(net, true, reason)) {
+                    failed[net] = reason;
+                } else {
+                    failed.erase(net);
+                }
+            }
+            overlapping = overlappingNets();
+            if (overlapping.empty()) break;
+            todo.assign(overlapping.begin(), overlapping.end());
+            // Routed again in the order of the first round: short nets first.
+            std::sort(todo.begin(), todo.end(), [&](int a, int b) {
+                return std::find(signals.begin(), signals.end(), a) < std::find(signals.begin(), signals.end(), b);
+            });
+            m_softPenalty = std::min(kNegotiateMax, m_softPenalty * kNegotiateGrowth);
+        }
+        m_softPenalty = kSoftPenalty;
+        std::deque<int> queue;
+        for (int net : overlapping) {
+            removeMade(net);
+            queue.push_back(net);
+        }
+        for (const auto& [net, reason] : failed) {
+            if (!overlapping.count(net)) queue.push_back(net);
+        }
+        return queue;
+    }
+
+    // Nets of this run whose copper lies closer to another net's than the rules allow.
+    std::set<int> overlappingNets() const {
+        const std::vector<CopperItem> copper = core::collectCopper(m_board);
+        std::vector<const CopperItem*> made;
+        for (const CopperItem& item : copper) {
+            if (isSoft(item)) made.push_back(&item);
+        }
+        // Pieces by the 1 mm squares they reach into, with the widest gap of the rules around them.
+        Coord widest = m_board.rules.clearance;
+        for (const core::NetClass& netClass : m_board.rules.classes) widest = std::max(widest, netClass.clearance);
+        const double square = 1e6, reach = static_cast<double>(widest);
+        std::unordered_map<long long, std::vector<std::size_t>> squares;
+        const auto key = [](long long x, long long y) { return (x << 32) ^ (y & 0xffffffffLL); };
+        for (std::size_t i = 0; i < made.size(); ++i) {
+            const Vec2 lo = made[i]->shape.min(), hi = made[i]->shape.max();
+            for (long long y = static_cast<long long>(std::floor((lo.y - reach) / square)); y <= static_cast<long long>(std::floor((hi.y + reach) / square)); ++y) {
+                for (long long x = static_cast<long long>(std::floor((lo.x - reach) / square)); x <= static_cast<long long>(std::floor((hi.x + reach) / square)); ++x) {
+                    squares[key(x, y)].push_back(i);
+                }
+            }
+        }
+        std::set<int> out;
+        std::set<std::pair<std::size_t, std::size_t>> checked;
+        for (const auto& [where, items] : squares) {
+            for (std::size_t a = 0; a < items.size(); ++a) {
+                for (std::size_t b = a + 1; b < items.size(); ++b) {
+                    const CopperItem& one = *made[items[a]];
+                    const CopperItem& two = *made[items[b]];
+                    if (one.net == two.net || (out.count(one.net) && out.count(two.net)) || !one.sharesLayer(two)) continue;
+                    if (!checked.insert({std::min(items[a], items[b]), std::max(items[a], items[b])}).second) continue;
+                    if (core::distance(one.shape, two.shape) < static_cast<double>(gapTo(one.net, two, two.layer)) - kSlack) {
+                        out.insert(one.net);
+                        out.insert(two.net);
+                    }
+                }
+            }
+        }
+        return out;
     }
 
     // ---- grid ------------------------------------------------------------
@@ -456,6 +602,7 @@ private:
 
     // Fills the grids with everything the tracks and vias of `net` must keep away from.
     void buildGrids(int net) {
+        m_net = net;
         const double g = static_cast<double>(m_grid);
         // A net whose class asks for an impedance is as wide on each layer as that takes there.
         std::vector<double> halfOn(static_cast<std::size_t>(m_layers));
@@ -996,7 +1143,10 @@ private:
                 if (m_layerUse[layer] == core::LayerUse::Horizontal && kDy[d] != 0) step *= kDx[d] != 0 ? kAslant : kAcross;
                 else if (m_layerUse[layer] == core::LayerUse::Vertical && kDx[d] != 0) step *= kDy[d] != 0 ? kAslant : kAcross;
                 if (level == kSoft) {
-                    step += kSoftPenalty;
+                    step += m_softPenalty;
+                }
+                if (!m_reserve.empty() && m_reserve[next] > 0 && m_reserve[next] != m_net) {
+                    step += kReservePenalty;
                 }
                 step += m_history[next];
                 if (came >= 0 && came != d) {
@@ -1515,9 +1665,17 @@ private:
         if (m_zoneNets.empty()) {
             return;
         }
+        // Signal nets with open connections.
+        const auto openSignals = [&] {
+            std::set<int> open;
+            for (const core::Airwire& wire : core::findAirwires(m_board)) {
+                if (!m_zoneNets.count(wire.net)) open.insert(wire.net);
+            }
+            return static_cast<int>(open.size());
+        };
         for (int pass = 0; pass < 4; ++pass) {
             bool added = false;
-            std::deque<int> again;
+            bool rerouted = false;
             for (int net : m_zoneNets) {
                 // Pour with the loose pieces kept: they are what the pads join to.
                 core::fillZones(m_board, true);
@@ -1527,17 +1685,41 @@ private:
                 joinPadsToPour(net, reason);
                 bool complete = routeNet(net, false, reason, true);
                 if (!complete && result.ripups < m_budget) {
+                    // Forced through signals, which are routed again at once. Should that leave more signals
+                    // open than before, the board goes back as it was: a pad of a pour left unjoined is one
+                    // open connection, a handful of signals cut off for it are more.
+                    const std::vector<core::Track> savedTracks = m_board.tracks;
+                    const std::vector<core::Via> savedVias = m_board.vias;
+                    const std::vector<char> savedMadeTracks = m_madeTrack, savedMadeVias = m_madeVia;
+                    const std::map<int, std::string> savedFailed = failed;
+                    const int openBefore = openSignals();
                     const std::size_t firstTrack = m_board.tracks.size();
                     const std::size_t firstVia = m_board.vias.size();
                     std::string softReason;
                     complete = routeNet(net, true, softReason, true);
+                    std::deque<int> pushed;
                     for (int victim : victimsOf(net, firstTrack, firstVia)) {
                         removeMade(victim);
                         ++result.ripups;
-                        again.push_back(victim);
+                        pushed.push_back(victim);
                     }
-                    if (!complete) {
-                        reason = softReason;
+                    const std::size_t pushedCount = pushed.size();
+                    core::clearZoneFills(m_board);
+                    const int budget = m_budget;
+                    m_budget = std::min(m_budget, result.ripups + 25 * static_cast<int>(pushed.size()) + 25);
+                    routeQueue(pushed, failed, result);
+                    m_budget = budget;
+                    const int openAfter = openSignals();
+                    if (openAfter > openBefore) {
+                        m_board.tracks = savedTracks;
+                        m_board.vias = savedVias;
+                        m_madeTrack = savedMadeTracks;
+                        m_madeVia = savedMadeVias;
+                        failed = savedFailed;
+                        complete = false;
+                    } else {
+                        rerouted = rerouted || pushedCount > 0;
+                        if (!complete) reason = softReason;
                     }
                 }
                 if (complete) {
@@ -1548,8 +1730,6 @@ private:
                 added = added || tracks != m_board.tracks.size() || vias != m_board.vias.size();
             }
             core::clearZoneFills(m_board);
-            const bool rerouted = !again.empty();
-            routeQueue(again, failed, result);
             core::fillZones(m_board);
             if (!added && !rerouted) {
                 break;
@@ -1956,6 +2136,9 @@ private:
     bool m_windowFailed = false;     // the last routeNetIn failed in its window
     std::vector<core::LayerUse> m_layerUse;  // per layer: what the rules say it is for
     std::vector<float> m_layerCost;  // per layer: how much dearer a track is there for the current net
+    std::vector<int> m_reserve;      // per node: the net whose pad's way out this is (reserveWaysOut), 0 none, -1 two
+    int m_net = 0;                   // the net being routed
+    float m_softPenalty = kSoftPenalty;  // what a step over another net's copper costs (negotiate raises it)
     std::vector<std::uint8_t> m_pour;                 // per node: another net's pour covers this cell (empty when none does in part)
     std::vector<std::vector<int>> m_zoneCells;        // the cells each pour with an outline of its own covers
     mutable std::map<std::pair<int, int>, core::Coord> m_widthOn;  // by net and layer
