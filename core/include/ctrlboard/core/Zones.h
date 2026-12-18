@@ -19,4 +19,19 @@ void fillZones(Board& board, bool keepLoosePieces = false);
 // Removes the fill of every zone; the zones themselves stay.
 void clearZoneFills(Board& board);
 
+// The copper of a poured zone as areas: each an outline with its holes (an island inside a hole is an area
+// of its own). Empty where the zone has no worked-out outlines (Zone::filled); then its strokes are all.
+struct ZoneArea {
+    std::vector<Point> outline;
+    std::vector<std::vector<Point>> holes;
+};
+std::vector<ZoneArea> zoneAreas(const Zone& zone);
+
+// The same copper as polygons without holes, for formats whose filled shapes cannot have them (Gerber
+// regions): every area with holes is cut across through its holes until none is left. The pieces meet
+// along their cuts exactly, and together cover what the areas cover. With `strip` the pieces are also cut
+// into upright strips that wide, so that none has many corners (for the 3D view, which cuts them into
+// triangles).
+std::vector<std::vector<Point>> zoneSurfaces(const Zone& zone, Coord strip = 0);
+
 }  // namespace ctrlboard::core

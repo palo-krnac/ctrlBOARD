@@ -9,6 +9,7 @@
 #include <QWidget>
 
 #include <QImage>
+#include <memory>
 #include <QPainterPath>
 #include <QTimer>
 
@@ -17,6 +18,7 @@
 #include "ctrlboard/core/Board.h"
 #include "ctrlboard/core/Copper.h"
 #include "ctrlboard/io/View3d.h"
+#include "View3dGl.h"
 #include "ctrlboard/mcp/Session.h"
 
 // The picture of the board: pan, zoom, select, move parts, draw tracks.
@@ -26,6 +28,7 @@ class BoardView : public QWidget {
     Q_OBJECT
 
 public:
+    double scale() const { return m_scale; }  // pixels per millimetre
     enum class Tool { Select, Route, Dimension, Keepout, Draw, Pair };
     // The Pair tool lays both tracks of a differential pair in one stroke: a click on a pad or a
     // track end of one of its nets starts between the two, every further click is a corner of the
@@ -201,6 +204,7 @@ private:
             QPolygonF outline;
             QRectF box;
             bool convex = true;
+            QPainterPath path;  // poured copper: its outlines and holes at once, drawn in place of the outline
         };
         std::map<int, std::array<std::vector<Piece>, 4>> layers;
         std::vector<ctrlboard::core::Airwire> airwires;
@@ -319,6 +323,11 @@ private:
     double m_yaw = -30, m_pitch = 50;
     ctrlboard::io::Frame m_frame;
     QImage m_image;
+    QSize m_frameSize;                    // the size of the view m_image was drawn for
+    bool m_pickStale = true;              // m_frame does not hold the picture shown (it came from the card)
+    unsigned m_sceneGeneration = 0;       // counts the scenes built, for the card to know when to take a new one
+    std::unique_ptr<GlRenderer> m_gl = GlRenderer::wanted() ? std::make_unique<GlRenderer>() : nullptr;
+    void ensurePickFrame();
     bool m_frameStale = true;
     int m_frameSamples = 0;
     bool m_orbiting = false;
@@ -334,6 +343,12 @@ private:
     ctrlboard::io::Scene m_scene;
     bool m_sceneStale = true;
     std::vector<QRect> m_dimensionLabels; // where the values of the dimensions are written
+    QTimer m_zoomTimer;                   // the glide of a notch of the wheel
+    double m_zoomTarget = 0;              // the scale the glide goes to; 0 = none
+    QPointF m_zoomAnchor;
+    void zoomStep();
+    void zoomAbout(QPointF anchor, double scale);
+    static bool smoothZoom();
     QTimer m_sharpen;                     // draws the smooth picture once the view rests
     ctrlboard::core::Vec3 m_dragStart3d;  // where on the board plane the drag began
     ctrlboard::core::Coord m_dragOriginZ = 0;

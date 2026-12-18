@@ -1,5 +1,8 @@
 #include "BoardView.h"
 
+#include <QGuiApplication>
+#include "View3dGl.h"
+
 #include <array>
 
 #include <cstring>
@@ -177,6 +180,8 @@ QRectF padBox(const Footprint& footprint) {
 }  // namespace
 
 BoardView::BoardView(ctrlboard::mcp::Session& session, QWidget* parent) : QWidget(parent), m_session(session) {
+    m_zoomTimer.setInterval(15);
+    connect(&m_zoomTimer, &QTimer::timeout, this, [this] { zoomStep(); });
     m_sharpen.setSingleShot(true);
     m_sharpen.setInterval(160);
     connect(&m_sharpen, &QTimer::timeout, this, [this] {
@@ -307,10 +312,51 @@ void BoardView::wheelEvent(QWheelEvent* event) {
     // The point under the cursor stays where it is, or the middle of the view.
     m_autoFit = false;
     const QPointF anchor = m_nav.zoomToCursor ? event->position() : QPointF(width() / 2.0, height() / 2.0);
+    const double from = m_zoomTarget > 0 && m_zoomTimer.isActive() ? m_zoomTarget : m_scale;
+    const double target = std::clamp(from * wheelFactor(event->angleDelta().y()), 0.5, 2000.0);
+    if (!smoothZoom()) {
+        zoomAbout(anchor, target);
+        return;
+    }
+    // A notch of the wheel is spread over a few pictures, so the view glides instead of jumping.
+    m_zoomTarget = target;
+    m_zoomAnchor = anchor;
+    if (!m_zoomTimer.isActive()) {
+        m_zoomTimer.start();
+        zoomStep();
+    }
+}
+
+// Whether a notch of the wheel glides: not where nobody looks (the tests' offscreen platform), not when
+// CTRLBOARD_NO_SMOOTH_ZOOM is set.
+bool BoardView::smoothZoom() {
+    if (qEnvironmentVariableIsSet("CTRLBOARD_NO_SMOOTH_ZOOM")) return false;
+    if (qEnvironmentVariableIsSet("CTRLBOARD_SMOOTH_ZOOM")) return true;
+    return QGuiApplication::platformName() != QLatin1String("offscreen") && QGuiApplication::platformName() != QLatin1String("minimal");
+}
+
+// One picture of the glide: a good part of the way that is left, the last bit at once.
+void BoardView::zoomStep() {
+    if (m_zoomTarget <= 0) {
+        m_zoomTimer.stop();
+        return;
+    }
+    const double left = std::log(m_zoomTarget / m_scale);
+    if (std::abs(left) < 0.01) {
+        zoomAbout(m_zoomAnchor, m_zoomTarget);
+        m_zoomTarget = 0;
+        m_zoomTimer.stop();
+        return;
+    }
+    zoomAbout(m_zoomAnchor, m_scale * std::exp(left * 0.45));
+}
+
+// Zooms to `scale` with the point under `anchor` staying where it is.
+void BoardView::zoomAbout(QPointF anchor, double scale) {
     if (m_3d) {
         const double top = toMm(m_session.board.thickness);
         const Vec3 before = camera().unproject(anchor.x(), anchor.y(), top);
-        m_scale = std::clamp(m_scale * wheelFactor(event->angleDelta().y()), 0.5, 2000.0);
+        m_scale = scale;
         const Vec3 after = camera().unproject(anchor.x(), anchor.y(), top);
         m_centreX += before.x - after.x;
         m_centreY += before.y - after.y;
@@ -320,7 +366,7 @@ void BoardView::wheelEvent(QWheelEvent* event) {
         return;
     }
     const Point before = toBoard(anchor);
-    m_scale = std::clamp(m_scale * wheelFactor(event->angleDelta().y()), 0.5, 2000.0);
+    m_scale = scale;
     const Point after = toBoard(anchor);
     m_centreX += toMm(before.x - after.x);
     m_centreY += toMm(before.y - after.y);
@@ -1998,14 +2044,33 @@ const BoardView::CopperPicture& BoardView::copperPicture(const Board& board, con
     m_copperPicture.key = key;
     m_copperPicture.highlighted = m_highlightedNet;
     m_copperPicture.layers.clear();
+    // Poured copper whose outlines are known is drawn as one surface; strokes laid over each other would show.
+    const auto outlined = [&](const CopperItem& item) {
+        return item.kind == CopperItem::Kind::Zone && item.index >= 0 && item.index < static_cast<int>(board.zones.size()) &&
+               !board.zones[static_cast<std::size_t>(item.index)].filled.empty();
+    };
     for (const CopperItem& item : copper) {
-        if (item.layer < 0 || item.kind == CopperItem::Kind::Via) continue;   // through-hole copper is drawn by itself
+        if (item.layer < 0 || item.kind == CopperItem::Kind::Via || outlined(item)) continue;   // through-hole copper is drawn by itself
         const int group = (item.kind == CopperItem::Kind::Zone ? 0 : 2) + (m_highlightedNet > 0 && item.net == m_highlightedNet ? 1 : 0);
         CopperPicture::Piece piece;
         piece.outline = outlineOf(item.shape);
         piece.box = piece.outline.boundingRect();
         piece.convex = item.shape.kind != Shape::Kind::Polygon || isConvex(piece.outline);
         m_copperPicture.layers[item.layer][static_cast<std::size_t>(group)].push_back(std::move(piece));
+    }
+    for (const Zone& zone : board.zones) {
+        if (zone.filled.empty() || zone.fill.empty() || zone.layer < 0 || zone.layer >= board.copperLayers) continue;
+        CopperPicture::Piece piece;
+        piece.path.setFillRule(Qt::OddEvenFill);
+        for (const std::vector<Point>& ring : zone.filled) {
+            QPolygonF polygon;
+            for (Point p : ring) polygon << QPointF(toMm(p.x), toMm(p.y));
+            if (!polygon.isEmpty()) polygon << polygon.front();
+            piece.path.addPolygon(polygon);
+        }
+        piece.box = piece.path.boundingRect();
+        const int group = m_highlightedNet > 0 && zone.net == m_highlightedNet ? 1 : 0;
+        m_copperPicture.layers[zone.layer][static_cast<std::size_t>(group)].push_back(std::move(piece));
     }
     return m_copperPicture;
 }
@@ -2362,7 +2427,12 @@ void BoardView::paintEvent(QPaintEvent*) {
             base.setBrush(colourOf(group % 2 == 1, layer, group < 2 ? 90 : 225));
             for (const CopperPicture::Piece& piece : pieces) {
                 if (!seen.intersects(piece.box)) continue;   // outside the window
-                if (piece.convex) {
+                if (!piece.path.isEmpty()) {
+                    // One surface where strokes lay over each other: a little stronger, to look as before.
+                    base.setBrush(colourOf(group % 2 == 1, layer, 150));
+                    base.drawPath(piece.path);
+                    base.setBrush(colourOf(group % 2 == 1, layer, group < 2 ? 90 : 225));
+                } else if (piece.convex) {
                     base.drawConvexPolygon(piece.outline);
                 } else {
                     base.drawPolygon(piece.outline);
@@ -2898,16 +2968,41 @@ void BoardView::renderFrame(int samples) {
         const Board& shown = m_session.board;
         m_scene = shown.findVariant(shown.shownVariant) >= 0 ? buildScene(shown.withVariant(shown.shownVariant), options) : buildScene(shown, options);
         m_sceneStale = false;
+        ++m_sceneGeneration;
     }
-    m_frame = ctrlboard::io::render(m_scene, camera(), colourOf(Appearance::style().canvas), samples);
+    m_frameSize = size();
+    m_frameStale = false;
+    // Drawn by the graphics card when it can; what is where for the mouse is then found when it is asked for.
+    if (m_gl && GlRenderer::wanted()) {
+        QImage picture = m_gl->render(m_scene, m_sceneGeneration, camera(), colourOf(Appearance::style().canvas), devicePixelRatioF());
+        if (!picture.isNull()) {
+            m_image = std::move(picture);
+            m_pickStale = true;
+            return;
+        }
+        qWarning("ctrlBOARD: the 3D view is drawn without the graphics card (%s)", qPrintable(m_gl->problem()));
+        m_gl.reset();
+    }
+    // Without the card: lit flat while the view moves, lit fully with shadows when it rests.
+    m_frame = ctrlboard::io::render(m_scene, camera(), colourOf(Appearance::style().canvas), samples, samples > 1);
     m_frameSamples = samples;
     m_image = QImage(m_frame.rgb.data(), m_frame.width, m_frame.height, m_frame.width * 3, QImage::Format_RGB888);
-    m_frameStale = false;
+    m_pickStale = false;
+}
+
+// What is where in the 3D view, point by point, for the mouse: drawn by io::render, also when the picture
+// itself comes from the graphics card.
+void BoardView::ensurePickFrame() {
+    if (m_frameStale || m_frameSize != size()) renderFrame(m_fast ? 1 : 2);
+    if (m_pickStale || m_frame.width != width() || m_frame.height != height()) {
+        m_frame = ctrlboard::io::render(m_scene, camera(), ctrlboard::io::colourOf(Appearance::style().canvas), 1, false);
+        m_pickStale = false;
+    }
 }
 
 void BoardView::paint3d() {
     const Board& board = m_session.board;
-    if (m_frameStale || m_frame.width != width() || m_frame.height != height()) {
+    if (m_frameStale || m_frameSize != size()) {
         renderFrame(m_fast ? 1 : 2);
     }
     QPainter painter(this);
@@ -2966,9 +3061,7 @@ void BoardView::paint3d() {
 
 BoardView::Selection BoardView::pick3d(QPoint point) {
     using namespace ctrlboard::io;
-    if (m_frameStale || m_frame.width != width() || m_frame.height != height()) {
-        renderFrame(m_fast ? 1 : 2);
-    }
+    ensurePickFrame();
     for (std::size_t i = 0; i < m_dimensionLabels.size(); ++i) {
         if (m_dimensionLabels[i].contains(point)) {
             return {Selection::Kind::Dimension, static_cast<int>(i)};
@@ -3094,9 +3187,7 @@ void BoardView::move3d(QMouseEvent* event) {
 void BoardView::dimensionClick(QPoint point, bool height) {
     using namespace ctrlboard::io;
     Board& board = m_session.board;
-    if (m_frameStale || m_frame.width != width() || m_frame.height != this->height()) {
-        renderFrame(2);
-    }
+    ensurePickFrame();
     if (point.x() < 0 || point.y() < 0 || point.x() >= m_frame.width || point.y() >= m_frame.height) {
         return;
     }

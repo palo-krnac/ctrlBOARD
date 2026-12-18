@@ -63,6 +63,7 @@
 #include "GerberViewer.h"
 #include "LibraryPacks.h"
 #include "Plugins.h"
+#include "View3dGl.h"
 #include "ctrlboard/io/Fabrication.h"
 #include "PartPreview.h"
 #include "McpHttpServer.h"
@@ -6433,6 +6434,64 @@ private slots:
         const QImage panned = fresh();
         QTest::qWait(400);
         QCOMPARE(view.grab().toImage(), panned);
+    }
+
+    void the3dViewIsDrawnByTheGraphicsCardWhenThereIsOne() {
+        GlRenderer card;
+        if (!card.ready()) QSKIP("no OpenGL here");
+        ctrlboard::mcp::Session session;
+        session.board = sample();
+        ctrlboard::io::SceneOptions options;
+        options.labels = false;
+        const ctrlboard::io::Scene scene = ctrlboard::io::buildScene(session.board, options);
+        const ctrlboard::io::Camera camera = ctrlboard::io::fitCamera(scene, 640, 400, -30, 50);
+        const QImage picture = card.render(scene, 1, camera, 0x101418);
+        QVERIFY(!picture.isNull());
+        QCOMPARE(picture.size(), QSize(640, 400));
+        // The background at the corner, the green board in the middle, as io::render draws them.
+        QCOMPARE(QColor(picture.pixel(2, 2)), QColor(0x10, 0x14, 0x18));
+        const QColor middle(picture.pixel(320, 200));
+        QVERIFY(middle.green() > middle.red() && middle.green() > middle.blue());
+        const ctrlboard::io::Frame frame = ctrlboard::io::render(scene, camera, 0x101418, 1);
+        const unsigned char* own = &frame.rgb[(200 * 640 + 320) * 3];
+        QVERIFY(own[1] > own[0] && own[1] > own[2]);
+        // A second picture of the same scene is the same; the scene is not sent again.
+        QCOMPARE(card.render(scene, 1, camera, 0x101418), picture);
+        // Twice as many pixels on a screen of a high resolution.
+        QCOMPARE(card.render(scene, 1, camera, 0x101418, 2).size(), QSize(1280, 800));
+    }
+
+    void aNotchOfTheWheelGlidesAndKeepsThePointUnderTheMouse() {
+        qputenv("CTRLBOARD_SMOOTH_ZOOM", "1");
+        ctrlboard::mcp::Session session;
+        session.board = sample();
+        BoardView view(session);
+        view.resize(900, 600);
+        view.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&view));
+        const QPoint mouse(300, 200);
+        const Point under = view.toBoard(mouse);
+        const double before = view.scale();
+        QWheelEvent wheel(mouse, view.mapToGlobal(mouse), QPoint(), QPoint(0, 120), Qt::NoButton, Qt::NoModifier, Qt::NoScrollPhase, false);
+        QCoreApplication::sendEvent(&view, &wheel);
+        // The first picture is part of the way, not all of it.
+        const double first = view.scale();
+        QVERIFY(first > before);
+        QTRY_VERIFY_WITH_TIMEOUT(view.scale() > first, 1000);
+        QTest::qWait(500);
+        const double end = view.scale();
+        const double notch = end / before;  // one notch, all of it
+        QVERIFY(notch > 1.05);
+        // Two notches quickly after each other go on from where the first would end.
+        QCoreApplication::sendEvent(&view, &wheel);
+        QCoreApplication::sendEvent(&view, &wheel);
+        QTest::qWait(600);
+        QVERIFY(std::abs(view.scale() / end - notch * notch) < 0.02);
+        // The point under the mouse stayed there all along.
+        const Point still = view.toBoard(mouse);
+        QVERIFY(std::abs(toMm(still.x - under.x)) < 0.02);
+        QVERIFY(std::abs(toMm(still.y - under.y)) < 0.02);
+        qunsetenv("CTRLBOARD_SMOOTH_ZOOM");
     }
 
     void aPluginIsInstalledAndWorksOnTheOpenBoard() {

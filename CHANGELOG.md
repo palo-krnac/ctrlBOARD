@@ -4,6 +4,38 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ## Nevydané
 
+### Rozliata meď v 3D ako plocha
+
+- 3D pohľad (grafická karta aj procesor) kreslí rozliatu meď ako jej plochu s hladkým okrajom, nie ťahmi bez
+  zaoblených koncov: menej trojuholníkov a rýchlejšie zostavenie scény (STMBL 5.0: 150 ms namiesto 190 ms; prvé
+  zostavenie po naliatí raz o 0,4 s dlhšie, potom sa trojuholníky pamätajú).
+- Rozrezanie medi cez diery je rýchlejšie (bez zbytočného zjednotenia na každej úrovni).
+
+### 3D bez grafickej karty svieti ako s ňou (T-07)
+
+- Keď OpenGL nie je, 3D pohľad v pokoji aj obrázky MCP `render_3d` majú to isté svetlo ako grafická karta: hlavné
+  a doplnkové svetlo, lesk podľa materiálu (kov, maska, plast, matné), tiene od hlavného svetla s mäkkými okrajmi,
+  výpočet v lineárnom svetle. Počas pohybu pohľadu zostáva rýchle ploché svetlo; hľadanie, čo je pod myšou, sa nemení.
+
+### Rozliata meď v súboroch pre výrobu ako plochy (D-17)
+
+- Gerber: rozliata meď je zapísaná ako vyplnené oblasti G36/G37, nie tisíce ťahov – plochy s dierami sa rozrežú cez
+  diery na časti bez dier, ktoré sa presne dotýkajú; súbor je menší a výrobca vidí hladký okraj.
+- ODB++: plocha s dierami (S … OB I / OB H), IPC-2581: obrys s výrezmi (Contour / Cutout).
+- Meď prevzatá z iného programu (bez vypočítaných obrysov) ide naďalej ako ťahy.
+- Testy MCP majú každý svoj dočasný priečinok: pri behu vedľa seba sa už nebijú (test kusovníka občas zlyhal).
+
+### Knižnica NXP MCX z katalógových listov (K-09)
+
+- `fab_NXP_MCX` má 78 značiek (predtým 20): pribudli MCX N537, N536, N527, N526, N247, typy T (N947T … N247T, N557T, N556T),
+  MCX N236/N235 a MCX A345/A346/A355/A356/A365/A366 vo WFBGA169, LQFP144, LQFP100 a LQFP64.
+- Tabuľky vývodov rady MCX N sa berú z katalógového listu NXP (Rev. 9), nie z ECAD značky: HLQFP100 má pre N54x/N53x/
+  N52x/N24x vlastné rozloženie (doteraz mali N547/N546 rozloženie N947) a vývod 83 je VDD (ECAD značka mala VSS).
+  Typy HLQFP100 sa volajú …VKLT ako v katalógovom liste (NXP nimi nahradilo …VNLT).
+- Mená vývodov nesú funkcie ALT a analógové funkcie z tabuľky NXP; vývody NC sú typu „nezapojený“.
+- Nové stopy: WFBGA169 7 × 7 mm (plná mriežka 13 × 13, 0,5 mm) s 3D modelom, LQFP144 a LQFP100 KiCadu s modelmi.
+- `tools/nxp/mcx_pinouts.py` číta tabuľky z PDF (a priloženej tabuľky .xlsx pri N23x) do `tools/nxp/mcx_pinouts.json`.
+
 ### Rohy mnohouholníka v tabuľke kresieb (K-01)
 
 - V editore knižnice sa rohy kresleného mnohouholníka puzdra aj značky píšu v tabuľke kresieb ako „x y; x y; x y“.
@@ -20,6 +52,20 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 - Hľadanie na doske (a MCP `board_find`) nájde spoje aj podľa šírky v milimetroch: „0.25“, „0,25 mm“.
 
+### Rozliata meď ako mnohouholníky
+
+- Rozliata meď sa počíta ako v KiCade: obrys zóny mínus prekážky zväčšené o odstup (knižnica Clipper2),
+  oblúky z úsekov s odchýlkou do 5 µm, potom zúžená o polovicu najužšej medi. Okraj je hladký – už nie
+  schodíky z vodorovných ťahov. Ťahy idú po obryse každého kusu a riadkami cez neho; v okne sa kreslí ako
+  jedna plocha.
+- Odstupy dodržiava s rezervou 6 µm; ostrovy bez spojenia so sieťou sa vynechajú ako doteraz.
+
+### 3D pohľad na grafickej karte (T-07)
+
+- 3D pohľad kreslí grafická karta (OpenGL): kovové vývody a plôšky sa lesknú, maska je lesklá, púzdra
+  majú mäkký lesk plastu, súčiastky vrhajú tiene na dosku a hrany sú vyhladené.
+- Kde OpenGL nie je (vzdialená plocha, starý ovládač), kreslí procesor ako doteraz.
+
 ### Rýchlejšie kreslenie dosky (T-07)
 
 - Doska, meď, mriežka, potlač a prekryté dvory sa kreslia do obrázka, ktorý sa drží, kým sa nezmenia.
@@ -28,6 +74,8 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 - Ťahanie súčiastky na veľkej doske je asi 7× rýchlejšie (STMBL 5.0: 27 ms namiesto 204 ms na pohyb):
   zvyšok dosky sa nakreslí raz a ťahané súčiastky nad ním. Ich chýbajúce spoje vedú počas ťahania
   k najbližšej plôške siete; presné sa ukážu po pustení.
+- Jeden krok kolieska sa rozloží do niekoľkých snímok (asi 0,1 s), pohľad sa približuje plynule a bod pod
+  myšou ostáva na mieste; ďalší krok počas toho pokračuje odtiaľ, kam mal ísť predošlý.
 - Posun a zväčšovanie kolieskom sú plynulejšie: obrázok dosky sa posúva a naťahuje s pohľadom a ostro sa
   nakreslí, keď sa pohľad zastaví (STMBL 5.0: posun 12 ms namiesto 74 ms, koliesko 18 ms namiesto 98 ms).
 

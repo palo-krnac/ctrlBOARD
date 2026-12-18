@@ -195,9 +195,9 @@ struct Via {
 
 // Poured copper: an area of one layer filled with copper of one net, kept
 // clear of everything else. The fill is worked out by fillZones (Zones.h)
-// and is made of overlapping horizontal strokes with round ends, so the
-// design rule check, connectivity and the manufacturing files treat it like
-// any other copper.
+// and is made of overlapping strokes with round ends, so the design rule
+// check and connectivity treat it like any other copper. The manufacturing
+// files take its outlines (filled) as filled areas where they are known.
 struct Zone {
     int net = 0;
     int layer = 0;
@@ -218,6 +218,9 @@ struct Zone {
     // Where it comes too close to them the rule check says so, as it would for a track.
     bool solid = false;
     std::vector<std::pair<Point, Point>> fill;  // worked out, not edited by hand
+    // Worked out with the fill: the outlines of its copper, pieces and their holes (even-odd), for drawing it
+    // as one smooth surface. Empty where the fill came from somewhere else; the strokes are what counts.
+    std::vector<std::vector<Point>> filled;
 };
 
 // An area where copper is not allowed: zone fills stay out of it, the
