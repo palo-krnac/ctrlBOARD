@@ -4,6 +4,12 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ## Nevydané
 
+## 0.3.0 – 2026-12-18
+
+3D na grafickej karte s tieňmi a leskom (aj bez nej rovnako osvetlené), plynulé a rýchle priblíženie, rozliata meď
+ako mnohouholníky s hladkým okrajom (v Gerberi, ODB++, IPC-2581 aj v 3D ako plochy), autorouter s vyjednávaným
+preťažením (STMBL 5.0: 242 z 243 sietí), knižnica NXP MCX z katalógových listov (78 značiek), doplnky.
+
 ### Autorouter: vyjednávané preťaženie (R-07)
 
 - Signálové siete sa najprv smerujú spolu: smú ležať cez seba za malú cenu, siete v prekryve sa smerujú znova a cena
