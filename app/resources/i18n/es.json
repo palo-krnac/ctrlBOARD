@@ -1489,5 +1489,9 @@
  "Select Connection": "Seleccionar conexión",
  "Zoom to Selection": "Ampliar a la selección",
  "Nothing is selected.": "No hay nada seleccionado.",
- "%1 new parts hang on the cursor: a click puts them down, Esc leaves them below the board.": "%1 piezas nuevas cuelgan del cursor: un clic las coloca, Esc las deja debajo de la placa."
+ "%1 new parts hang on the cursor: a click puts them down, Esc leaves them below the board.": "%1 piezas nuevas cuelgan del cursor: un clic las coloca, Esc las deja debajo de la placa.",
+ "<b>%1 parts</b> selected: a change goes to all of them": "<b>%1 piezas</b> seleccionadas: un cambio se aplica a todas",
+ "(different)": "(distinto)",
+ "Different on the parts; a footprint typed here goes to all of them.": "Distinto en las piezas; la huella escrita aquí se aplica a todas.",
+ "Different on the parts; what is typed here goes to all of them.": "Distinto en las piezas; lo que se escriba aquí se aplica a todas."
 }

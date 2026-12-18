@@ -9,6 +9,10 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 - Nové meno siete po zadaní visí na kurzore, klik ho položí, Esc ho vráti.
 - Po F8 nové súčiastky visia na kurzore ako jedna skupina; klik ich položí, Esc ich nechá pod doskou.
 - Mená sietí sú veľké ako označenia súčiastok.
+- Panel vlastností pre viac vybraných súčiastok: spoločná hodnota, puzdro a polia, zmena ide do všetkých.
+- Na doske Shift+klik vyberie viac ciest a priechodov, U (Označiť spojenie) vyberie meď spojenú s cestou; Delete a zamknúť pre všetky.
+- Globálne mená sietí ukazujú čísla ostatných listov (SDA [2,3]) na obrazovke, pri tlači aj v PDF.
+- Kontrola schémy kreslí výstražné značky vo výkrese a po každej úprave sa sama obnoví; klik na nález otvorí jeho list.
 
 ### Prechod opráv KiCadu – číslovanie a drôty
 - F8 (prenos na dosku) sa najprv opýta, či očíslovať nečíslované súčiastky (R?).

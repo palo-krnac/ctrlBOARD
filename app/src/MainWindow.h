@@ -1,5 +1,9 @@
 #pragma once
 
+#include <optional>
+
+#include "MultiEdit.h"
+
 #include <memory>
 #include <utility>
 #include <vector>
@@ -176,6 +180,9 @@ private:
     QStringList netNamesOffered() const;
     std::string m_lastLabel;  // the name given last; the next one offered is the one after it (D0, D1, ...)
     void checkSchematic();
+    void checkSchematicQuietly();  // the findings again after an edit, once the schematic has been checked
+    bool m_schematicChecked = false;
+    std::vector<ctrlboard::core::SchProblem> m_schematicProblems;
     void insertEnclosure();
     void insertStl();
     void pickModel();
@@ -235,6 +242,9 @@ private:
     QAction* m_variantAction = nullptr;  // its place in the toolbar; hidden while the board has no variants
     QCheckBox* m_doNotPlace = nullptr;
     QTableWidget* m_fields = nullptr;
+    std::optional<multiedit::Shared> m_multi;  // several parts selected: what they shared when the panel was filled
+    bool showSeveral();    // fills the panel for several selected parts; false when there are not several
+    bool applySeveral();   // writes what was changed to all of them; false when there are not several
 
     QLabel* m_position = nullptr;
     // The unit lengths are shown in at the cursor: "mm", "mil" or "in". Files and rules stay in millimetres.

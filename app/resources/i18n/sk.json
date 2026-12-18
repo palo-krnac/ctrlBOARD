@@ -1558,5 +1558,9 @@
  "Select Connection": "Označiť spojenie",
  "Zoom to Selection": "Priblížiť na výber",
  "Nothing is selected.": "Nič nie je vybrané.",
- "%1 new parts hang on the cursor: a click puts them down, Esc leaves them below the board.": "%1 nových súčiastok visí na kurzore: klik ich položí, Esc ich nechá pod doskou."
+ "%1 new parts hang on the cursor: a click puts them down, Esc leaves them below the board.": "%1 nových súčiastok visí na kurzore: klik ich položí, Esc ich nechá pod doskou.",
+ "<b>%1 parts</b> selected: a change goes to all of them": "Vybraných <b>%1 súčiastok</b>: zmena platí pre všetky",
+ "(different)": "(rôzne)",
+ "Different on the parts; a footprint typed here goes to all of them.": "Na súčiastkach je rôzne; puzdro zadané tu dostanú všetky.",
+ "Different on the parts; what is typed here goes to all of them.": "Na súčiastkach je rôzne; čo sa zadá tu, dostanú všetky."
 }

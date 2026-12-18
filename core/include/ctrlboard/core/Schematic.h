@@ -409,6 +409,10 @@ bool breakWire(Schematic& sheet, Point at);
 // ("D7" -> "D8", "A9_N" -> "A10_N"); a name without a number is given back as it is.
 std::string nextName(const std::string& name);
 
+// The sheets each global net name is placed on, by their numbers (1 = the top sheet, in the order of
+// sheetPaths): KiCad's intersheet references.
+std::map<std::string, std::vector<int>> globalNameSheets(const Schematic& root);
+
 // Keeps the sheets that repeat another one the same as it: what is drawn on one is on all of them,
 // each with its own references. `edited` is the sheet that was just changed (the boxes to go through
 // from the top); the others of its group follow it. Call after every edit of the schematic.

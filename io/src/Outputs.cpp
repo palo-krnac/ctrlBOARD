@@ -596,7 +596,8 @@ bool onSheetFrame(const Schematic& schematic, Point point, Coord slack) {
     return onPaper && !inside;
 }
 
-std::string renderSchematicSvg(const Schematic& schematic, const DrawingStyle& style, const std::string& title, int sheetNumber, int sheetCount) {
+std::string renderSchematicSvg(const Schematic& schematic, const DrawingStyle& style, const std::string& title, int sheetNumber, int sheetCount,
+                               const std::map<std::string, std::vector<int>>* globalSheets) {
     const SchematicFrame frame = schematicFrame(schematic);
     const double minX = frame.minX, minY = frame.minY, maxX = frame.maxX, maxY = frame.maxY;
     const auto X = [&](Coord x) { return number((static_cast<double>(x) - minX) / 1e6); };
@@ -1021,7 +1022,20 @@ std::string renderSchematicSvg(const Schematic& schematic, const DrawingStyle& s
     const std::string& plainColour = DrawingStyle::orElse(style.netName, style.label);
     const std::string& hierColour = DrawingStyle::orElse(style.hierLabel, DrawingStyle::orElse(style.sheet, style.symbol));
     svg << "<g id=\"labels\" font-size=\"" << number(style.labelSize) << "\" stroke-linejoin=\"miter\">\n";
-    for (const SchLabel& label : schematic.labels) {
+    for (const SchLabel& shown : schematic.labels) {
+        // A global name on other sheets too says on which, inside its flag.
+        SchLabel label = shown;
+        if (label.global && globalSheets) {
+            const auto found = globalSheets->find(label.net);
+            std::string others;
+            if (found != globalSheets->end()) {
+                for (int page : found->second) {
+                    if (page == sheetNumber) continue;
+                    others += (others.empty() ? "" : ",") + std::to_string(page);
+                }
+            }
+            if (!others.empty()) label.net += " [" + others + "]";
+        }
         const LabelLayout layout = labelLayout(schematic, label, labelHeight);
         std::string letters = plainColour;
         if (!layout.outline.empty()) {
