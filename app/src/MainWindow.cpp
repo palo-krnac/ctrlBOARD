@@ -29,9 +29,13 @@
 
 #include <QAction>
 #include <QActionGroup>
+#include <QAbstractItemView>
 #include <QApplication>
 #include <QCheckBox>
 #include <QCloseEvent>
+#include <QDragEnterEvent>
+#include <QDropEvent>
+#include <QMimeData>
 #include <QComboBox>
 #include <QDesktopServices>
 #include <QDialog>
@@ -158,6 +162,7 @@ QDoubleSpinBox* lengthBox(double value, double low, double high, double step = 0
 }  // namespace
 
 MainWindow::MainWindow() {
+    setAcceptDrops(true);  // a board or a project of another program dropped on the window is opened, as in KiCad
     m_session.board.name = tr("Untitled").toStdString();
     m_session.board.setRectangularOutline(fromMm(100), fromMm(80));
     m_session.board.schematic.sheet.paper = "A4";   // a new project: an A4 sheet with a title block as KiCad draws it
@@ -997,6 +1002,68 @@ void MainWindow::buildActions() {
         } else {
             onSchematic() ? m_schematic->deleteSelected() : activeView()->deleteSelected();
         }
+    });
+    add(edit, nullptr, "", QT_TR_NOOP("Select All"), QKeySequence::SelectAll, [this] {
+        if (auto* table = qobject_cast<QAbstractItemView*>(QApplication::focusWidget())) {
+            table->selectAll();  // in a table of the library editor: its cells
+            return;
+        }
+        if (onLibrary()) return;
+        if (onSchematic()) m_schematic->selectAll();
+        else activeView()->selectAll();
+    });
+    add(edit, nullptr, "", QT_TR_NOOP("Zoom to Selection"), {}, [this] {
+        if (onLibrary()) return;
+        if (onSchematic() ? m_schematic->zoomToSelection() : activeView()->zoomToSelection()) return;
+        statusBar()->showMessage(tr("Nothing is selected."), 8000);
+    });
+    add(edit, nullptr, "", QT_TR_NOOP("Select Connection"), QKeySequence(Qt::CTRL | Qt::Key_4), [this] {
+        if (onSchematic()) m_schematic->selectConnection();
+    });
+    // As KiCad's Move Exactly: what is selected moves by a distance typed in.
+    add(edit, nullptr, "", QT_TR_NOOP("Move Exactly..."), QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_M), [this] {
+        if (onLibrary()) return;
+        QDialog dialog(this);
+        dialog.setObjectName(QStringLiteral("moveExactly"));
+        dialog.setWindowTitle(tr("Move Exactly"));
+        auto* form = new QFormLayout(&dialog);
+        const auto field = [&](const char* name) {
+            auto* box = new QDoubleSpinBox(&dialog);
+            box->setObjectName(QString::fromLatin1(name));
+            box->setRange(-2000, 2000);
+            box->setDecimals(3);
+            box->setSuffix(QStringLiteral(" mm"));
+            return box;
+        };
+        QDoubleSpinBox* right = field("right");
+        QDoubleSpinBox* up = field("up");
+        form->addRow(tr("To the right"), right);
+        form->addRow(tr("Up"), up);
+        if (onSchematic()) form->addRow(new QLabel(tr("In the schematic the distance is rounded to the grid."), &dialog));
+        auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
+        form->addRow(buttons);
+        connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
+        connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+        if (dialog.exec() != QDialog::Accepted) return;
+        const core::Point step{fromMm(right->value()), fromMm(up->value())};
+        const bool moved = onSchematic() ? m_schematic->moveSelectedBy(step) : activeView()->moveSelectedBy(step);
+        if (!moved) statusBar()->showMessage(tr("Nothing selected that can move."), 8000);
+    });
+    // As KiCad's Get and Move Footprint: a footprint chosen by its reference comes to the cursor.
+    add(edit, nullptr, "", QT_TR_NOOP("Get and Move Footprint..."), {}, [this] {
+        if (onLibrary() || onSchematic()) return;
+        QStringList references;
+        for (const core::Footprint& footprint : m_session.board.footprints) references << QString::fromStdString(footprint.reference);
+        if (references.isEmpty()) return;
+        bool ok = false;
+        const QString chosen = QInputDialog::getItem(this, tr("Get and Move Footprint"), tr("Reference"), references, 0, true, &ok);
+        if (!ok) return;
+        const int index = static_cast<int>(references.indexOf(chosen.trimmed()));
+        if (index < 0 || !activeView()->getAndMove(index)) {
+            statusBar()->showMessage(tr("No footprint %1 that can move.").arg(chosen), 8000);
+            return;
+        }
+        activeView()->setFocus();
     });
     edit->addSeparator();
     // Putting footprints on the board in order. Several are selected with Shift or with a frame.
@@ -1876,6 +1943,15 @@ void MainWindow::buildActions() {
             activeView()->fit();
         }
     });
+    // The board seen from below, as KiCad's Flip Board View: left and right change places, for work on the back.
+    {
+        QAction* flip = add(view, nullptr, "", QT_TR_NOOP("Flip Board View"), {}, [this] {
+            const bool flipped = !m_view->flipped();
+            m_view->setFlipped(flipped);
+            if (m_view3dWindow) m_view3dWindow->setFlipped(flipped);
+        });
+        flip->setCheckable(true);
+    }
     // One button turns the board into a solid thing and back.
     m_view3d = add(view, bar, "cube", QT_TR_NOOP("3D"), QKeySequence(Qt::Key_3), [this] {
         showPage(m_boardPage);
@@ -2052,6 +2128,27 @@ void MainWindow::buildActions() {
     schematicMenu->addSeparator();
     add(schematicMenu, nullptr, "sch-frame", QT_TR_NOOP("Sheet and Frame..."), {}, [this] { editSheet(); });
     for (const char* name : {"Place Part...", "Number New Parts", "Number All Parts Again", "Bus Aliases..."}) schematicMenu->addAction(command(name));
+    // As KiCad's Align Items to Grid: what came in off the grid (from another program) gets onto it.
+    add(schematicMenu, nullptr, "", QT_TR_NOOP("Align Items to Grid"), {}, [this] {
+        m_session.checkpoint();
+        const int moved = core::alignToGrid(m_schematic->sheet());
+        if (moved == 0) {
+            m_session.undoStack.pop_back();
+            statusBar()->showMessage(tr("Everything on this sheet is on the grid already."), 8000);
+            return;
+        }
+        m_session.notify();
+        statusBar()->showMessage(tr("%1 things were put on the grid.").arg(moved), 8000);
+    });
+    add(schematicMenu, nullptr, "", QT_TR_NOOP("Break Wire"), {}, [this] {
+        m_session.checkpoint();
+        if (!core::breakWire(m_schematic->sheet(), m_schematic->cursorPoint())) {
+            m_session.undoStack.pop_back();
+            statusBar()->showMessage(tr("No wire runs under the cursor to break."), 8000);
+            return;
+        }
+        m_session.notify();
+    });
     schematicMenu->addSeparator();
     schematicMenu->addAction(command("Check Rules"));
     add(schematicMenu, nullptr, "", QT_TR_NOOP("Simulate..."), {}, [this] {
@@ -2086,6 +2183,10 @@ void MainWindow::buildActions() {
         only(command(name), both);
     }
     only(command("Bus Aliases..."), S);
+    only(command("Align Items to Grid"), S);
+    only(command("Break Wire"), S);
+    only(command("Select Connection"), S);
+    only(command("Get and Move Footprint..."), B);
     only(command("Sheet and Frame..."), S);
     only(command("Simulate..."), S);
     // File: what is made for the maker of the board, or from the schematic.
@@ -2113,7 +2214,8 @@ void MainWindow::buildActions() {
     only(command("Route Around Obstacles"), B);
     only(command("Push Other Tracks Aside"), B);
     // View: the 3D picture is of the board.
-    for (const char* name : {"3D", "2D", "3D in Its Own Window"}) only(command(name), B);
+    for (const char* name : {"3D", "2D", "3D in Its Own Window", "Flip Board View"}) only(command(name), B);
+    for (const char* name : {"Cut", "Copy", "Paste", "Duplicate"}) only(command(name), both);
 
     applySettings();
 
@@ -2967,6 +3069,34 @@ void MainWindow::defaultPanelSizes() {
     }
 }
 
+// What a dropped file is: a board of ctrlBOARD, a project of another program, or nothing to open.
+static QString droppedFile(const QMimeData* data) {
+    if (!data || !data->hasUrls() || data->urls().size() != 1) return {};
+    const QString path = data->urls().front().toLocalFile();
+    const QString ending = QFileInfo(path).suffix().toLower();
+    static const QStringList known = {QStringLiteral("ctrlboard"), QStringLiteral("kicad_pro"), QStringLiteral("kicad_sch"), QStringLiteral("kicad_pcb"),
+                                      QStringLiteral("pro"),       QStringLiteral("sch"),       QStringLiteral("brd"),       QStringLiteral("prjpcb"),
+                                      QStringLiteral("schdoc"),    QStringLiteral("pcbdoc")};
+    return known.contains(ending) ? path : QString();
+}
+
+void MainWindow::dragEnterEvent(QDragEnterEvent* event) {
+    if (!droppedFile(event->mimeData()).isEmpty()) event->acceptProposedAction();
+}
+
+void MainWindow::dropEvent(QDropEvent* event) {
+    const QString path = droppedFile(event->mimeData());
+    if (path.isEmpty()) return;
+    event->acceptProposedAction();
+    if (!confirmDiscard()) return;
+    keepFolder(path);
+    if (QFileInfo(path).suffix().toLower() == QStringLiteral("ctrlboard")) {
+        openFile(path);
+    } else {
+        importKicadProject(path);  // the file's ending says whose project it is
+    }
+}
+
 void MainWindow::closeEvent(QCloseEvent* event) {
     if (confirmDiscard()) {
         boardInFile();   // saved, or given up on purpose: nothing to recover
@@ -3396,6 +3526,26 @@ void MainWindow::updateBoardFromSchematic() {
     if (m_session.board.schematic.empty()) {
         QMessageBox::information(this, tr("Update from Schematic"), tr("The schematic is empty."));
         return;
+    }
+    // As KiCad: parts not numbered yet (R?) cannot be told apart on the board; they are numbered first, when
+    // the user agrees, else nothing is updated.
+    {
+        int unnumbered = 0;
+        const std::function<void(const core::Schematic&)> count = [&](const core::Schematic& sheet) {
+            for (const core::SchSymbol& symbol : sheet.symbols) {
+                if (!symbol.symbol.power && !symbol.reference.empty() && symbol.reference.back() == '?') ++unnumbered;
+            }
+            for (const core::Schematic& child : sheet.children) count(child);
+        };
+        count(m_session.board.schematic);
+        if (unnumbered > 0) {
+            if (QMessageBox::question(this, tr("Update from Schematic"),
+                                      tr("%1 parts are not numbered yet (R?). Number them now?").arg(unnumbered)) != QMessageBox::Yes) {
+                return;
+            }
+            m_session.checkpoint();
+            core::annotateSchematic(m_session.board.schematic, false);
+        }
     }
     core::Board board = m_session.board;
     const io::NetlistReport report = io::applyNetlist(board, io::schematicNetlist(board.schematic), m_session.library);
@@ -4924,6 +5074,12 @@ void MainWindow::askLabel(core::Point at) {
     const properties::LabelForm fields = properties::labelForm(form, &dialog, label, netNamesOffered());
     fields.name->setObjectName(QStringLiteral("name"));
     fields.name->setCurrentIndex(-1);
+    // As KiCad: the name after the one placed last is offered, ready to be typed over.
+    const std::string offered = core::nextName(m_lastLabel);
+    if (!m_lastLabel.empty() && offered != m_lastLabel && fields.name->lineEdit()) {
+        fields.name->setEditText(QString::fromStdString(offered));
+        fields.name->lineEdit()->selectAll();
+    }
     auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
     form->addRow(buttons);
     connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
@@ -4931,7 +5087,10 @@ void MainWindow::askLabel(core::Point at) {
     fields.name->setFocus();
     if (dialog.exec() == QDialog::Accepted) {
         fields.read(label);
-        if (!label.net.empty()) m_schematic->addLabel(at, label);
+        if (!label.net.empty()) {
+            m_schematic->addLabel(at, label);
+            m_lastLabel = label.net;
+        }
     }
 }
 
@@ -5318,7 +5477,8 @@ void MainWindow::editProperties() {
 }
 
 void MainWindow::checkSchematic() {
-    const core::SchConnectivity result = core::findSchematicNets(m_session.board.schematic);
+    core::SchConnectivity result = core::findSchematicNets(m_session.board.schematic);
+    for (core::SchProblem& problem : core::offGridPins(m_session.board.schematic)) result.problems.push_back(std::move(problem));
     QStringList lines;
     for (const core::SchProblem& problem : result.problems) {
         // With the sheet it is on, when that is not the top one.

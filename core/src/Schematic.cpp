@@ -461,6 +461,20 @@ SchConnectivity flatNets(const Schematic& schematic) {
         }
     }
 
+    // A net name lying where two wires cross (neither ending there): which wire it names cannot be told; KiCad
+    // warns of it.
+    for (int l = 0; l < labelCount; ++l) {
+        const Point at = schematic.labels[l].at;
+        int through = 0;
+        for (int w = 0; w < wireCount; ++w) {
+            const SchWire& wire = schematic.wires[w];
+            if (!wire.bus && onSegment(at, wire.a, wire.b) && !(wire.a == at) && !(wire.b == at)) ++through;
+        }
+        if (through >= 2) {
+            result.problems.push_back({"label_multiple_wires", "the net name " + schematic.labels[l].net + " lies where wires cross", at});
+        }
+    }
+
     // Wire ends that touch nothing.
     for (int w = 0; w < wireCount; ++w) {
         if (schematic.wires[w].bus) {
@@ -491,12 +505,15 @@ SchConnectivity flatNets(const Schematic& schematic) {
         if (symbol.symbol.power) {
             continue;
         }
-        const auto found = seen.find(symbol.reference);
+        // As KiCad: U1 and u1 are one reference (the board and the fabrication files cannot tell them apart).
+        std::string key = symbol.reference;
+        std::transform(key.begin(), key.end(), key.begin(), [](unsigned char c) { return static_cast<char>(std::toupper(c)); });
+        const auto found = seen.find(key);
         if (found == seen.end()) {
-            seen[symbol.reference] = {symbol.symbol.name, {symbol.unit}};
+            seen[key] = {symbol.symbol.name, {symbol.unit}};
         } else {
             const bool otherUnit = symbol.symbol.units > 1 && found->second.first == symbol.symbol.name && found->second.second.insert(symbol.unit).second;
-            if (!otherUnit && reported.insert(symbol.reference).second) {
+            if (!otherUnit && reported.insert(key).second) {
                 result.problems.push_back({"duplicate_reference", "the reference " + symbol.reference + " is used more than once", symbol.position});
             }
         }
@@ -1001,6 +1018,37 @@ Schematic flattenSchematic(const Schematic& schematic) {
     return flat;
 }
 
+// Two findings of KiCad about global names over the whole schematic: a global name placed only once leads
+// nowhere, and a plain name on a sheet spelled as a global name looks joined but is not.
+void globalNameProblems(const Schematic& schematic, std::vector<SchProblem>& problems) {
+    const std::vector<std::vector<int>> paths = sheetPaths(schematic);
+    std::map<std::string, int> globals;
+    std::set<std::string> powers;
+    for (const std::vector<int>& path : paths) {
+        const Schematic* sheet = schematic.sheetAt(path);
+        if (!sheet) continue;
+        for (const SchLabel& label : sheet->labels) {
+            if (label.global) ++globals[label.net];
+        }
+        for (const SchSymbol& symbol : sheet->symbols) {
+            if (symbol.symbol.power && !symbol.value.empty()) powers.insert(symbol.value);
+        }
+    }
+    for (const std::vector<int>& path : paths) {
+        const Schematic* sheet = schematic.sheetAt(path);
+        if (!sheet) continue;
+        const std::string name = sheetPathName(schematic, path);
+        for (const SchLabel& label : sheet->labels) {
+            if (label.global && globals[label.net] == 1 && !powers.count(label.net)) {
+                problems.push_back({"global_label_single", "the global net name " + label.net + " is placed only once", label.at, name});
+            }
+            if (!label.global && !label.hierarchical && globals.count(label.net) && paths.size() > 1) {
+                problems.push_back({"label_local_global", "the net name " + label.net + " is plain here but global elsewhere", label.at, name});
+            }
+        }
+    }
+}
+
 SchConnectivity findSchematicNets(const Schematic& schematic) {
     Schematic plain;
     if (writtenOut(schematic, plain)) {
@@ -1008,6 +1056,7 @@ SchConnectivity findSchematicNets(const Schematic& schematic) {
     }
     if (schematic.children.empty()) {
         SchConnectivity result = flatNets(schematic);
+        globalNameProblems(schematic, result.problems);
         // A drawing of one sheet has no box for a hierarchical name to lead to.
         for (const SchLabel& label : schematic.labels) {
             if (label.hierarchical) {
@@ -1032,6 +1081,7 @@ SchConnectivity findSchematicNets(const Schematic& schematic) {
         }
     }
     result.problems.insert(result.problems.end(), ownProblems.begin(), ownProblems.end());
+    globalNameProblems(schematic, result.problems);
     return result;
 }
 
@@ -1501,6 +1551,113 @@ std::map<std::string, std::string> annotateSchematic(Schematic& schematic, bool 
         }
     }
     return changed;
+}
+
+}  // namespace ctrlboard::core
+
+namespace ctrlboard::core {
+
+namespace {
+
+constexpr Coord kWireGrid = 1'270'000;
+
+Coord onGrid(Coord v) {
+    const Coord r = ((v % kWireGrid) + kWireGrid) % kWireGrid;
+    return r * 2 < kWireGrid ? v - r : v - r + kWireGrid;
+}
+
+bool isOnGrid(Point p) { return p.x % kWireGrid == 0 && p.y % kWireGrid == 0; }
+
+void collectOffGrid(const Schematic& sheet, const std::string& name, std::vector<SchProblem>& found) {
+    for (const SchSymbol& symbol : sheet.symbols) {
+        for (const SymbolPin& pin : symbol.symbol.pins) {
+            if (pin.hidden) continue;
+            const Point at = pinPosition(symbol, pin);
+            if (isOnGrid(at)) continue;
+            found.push_back({"off_grid", "pin " + pin.number + " of " + symbol.reference + " is off the 1.27 mm grid: a wire drawn to it stops beside it", at, name});
+        }
+    }
+    for (std::size_t i = 0; i < sheet.children.size() && i < sheet.boxes.size(); ++i) {
+        collectOffGrid(sheet.children[i], name.empty() ? sheet.boxes[i].name : name + "/" + sheet.boxes[i].name, found);
+    }
+}
+
+}  // namespace
+
+std::vector<SchProblem> offGridPins(const Schematic& schematic) {
+    std::vector<SchProblem> found;
+    collectOffGrid(schematic, "", found);
+    return found;
+}
+
+std::string nextName(const std::string& name) {
+    // Bytes, not letters: a UTF-8 letter never holds an ASCII digit byte, so other scripts are safe.
+    std::size_t end = name.size();
+    while (end > 0 && !(name[end - 1] >= '0' && name[end - 1] <= '9')) --end;
+    if (end == 0) return name;
+    std::size_t start = end;
+    while (start > 0 && name[start - 1] >= '0' && name[start - 1] <= '9') --start;
+    std::string digits = name.substr(start, end - start);
+    int at = static_cast<int>(digits.size()) - 1;
+    while (at >= 0 && digits[at] == '9') digits[at--] = '0';
+    if (at < 0) digits.insert(digits.begin(), '1');
+    else ++digits[at];
+    return name.substr(0, start) + digits + name.substr(end);
+}
+
+bool breakWire(Schematic& sheet, Point at) {
+    for (std::size_t w = 0; w < sheet.wires.size(); ++w) {
+        SchWire wire = sheet.wires[w];
+        if (!onSegment(at, wire.a, wire.b) || wire.a == at || wire.b == at) continue;
+        SchWire second = wire;
+        second.a = at;
+        sheet.wires[w].b = at;
+        sheet.wires.insert(sheet.wires.begin() + static_cast<std::ptrdiff_t>(w) + 1, second);
+        return true;
+    }
+    return false;
+}
+
+int alignToGrid(Schematic& sheet) {
+    int moved = 0;
+    for (SchSymbol& symbol : sheet.symbols) {
+        if (symbol.symbol.pins.empty()) continue;
+        std::vector<Point> before;
+        for (const SymbolPin& pin : symbol.symbol.pins) before.push_back(pinPosition(symbol, pin));
+        const Point first = before.front();
+        const Point shift{onGrid(first.x) - first.x, onGrid(first.y) - first.y};
+        if (shift.x == 0 && shift.y == 0) continue;
+        symbol.position = {symbol.position.x + shift.x, symbol.position.y + shift.y};
+        ++moved;
+        // The wires that ended on its pins end on them where they are now.
+        for (SchWire& wire : sheet.wires) {
+            for (std::size_t p = 0; p < before.size(); ++p) {
+                const Point now{before[p].x + shift.x, before[p].y + shift.y};
+                if (wire.a == before[p]) wire.a = now;
+                if (wire.b == before[p]) wire.b = now;
+            }
+        }
+        for (SchLabel& label : sheet.labels) {
+            for (Point pin : before) {
+                if (label.at == pin) label.at = {pin.x + shift.x, pin.y + shift.y};
+            }
+        }
+    }
+    const auto snap = [&](Point& p) {
+        const Point to{onGrid(p.x), onGrid(p.y)};
+        if (!(to == p)) {
+            p = to;
+            ++moved;
+        }
+    };
+    for (SchWire& wire : sheet.wires) {
+        snap(wire.a);
+        snap(wire.b);
+    }
+    for (SchLabel& label : sheet.labels) snap(label.at);
+    for (SchText& text : sheet.texts) snap(text.at);
+    for (Point& mark : sheet.noConnects) snap(mark);
+    return moved;
 }
 
 }  // namespace ctrlboard::core

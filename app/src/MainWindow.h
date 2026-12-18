@@ -81,6 +81,8 @@ signals:
 
 protected:
     void closeEvent(QCloseEvent* event) override;
+    void dragEnterEvent(QDragEnterEvent* event) override;
+    void dropEvent(QDropEvent* event) override;
     bool eventFilter(QObject* watched, QEvent* event) override;
 
 private:
@@ -172,6 +174,7 @@ private:
     QWidget* m_boardPage = nullptr;
     QToolBar* m_boardBar = nullptr;
     QStringList netNamesOffered() const;
+    std::string m_lastLabel;  // the name given last; the next one offered is the one after it (D0, D1, ...)
     void checkSchematic();
     void insertEnclosure();
     void insertStl();
