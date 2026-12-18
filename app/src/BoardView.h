@@ -83,6 +83,7 @@ public:
     void reveal(ctrlboard::core::Point point);
     // Where a dimension catches on: the corner of the outline, the middle or a corner of a pad, a via
     // within a few pixels of the point; else the point on the grid.
+    ctrlboard::core::Point drawPoint(ctrlboard::core::Point cursor, bool freeAngle) const;
     ctrlboard::core::Point caught(ctrlboard::core::Point point) const;
     // The areas closed to parts that a selected footprint stands in; they light up while it is dragged.
     std::vector<int> keepoutsUnderSelection() const;
@@ -171,6 +172,9 @@ public:
 
     // Between board coordinates and pixels of this widget.
     QPointF toScreen(ctrlboard::core::Point point) const;
+    // The board seen from below, as KiCad's View -> Flip Board View: left and right change places.
+    void setFlipped(bool flipped) { m_flipped = flipped; update(); }
+    bool flipped() const { return m_flipped; }
     ctrlboard::core::Point toBoard(QPointF screen) const;
 
 signals:
@@ -384,6 +388,8 @@ private:
     };
     Clipboard m_clipboard;
     bool m_floating = false;   // pasted footprints hang on the cursor until a click
+    bool m_flipped = false, m_baseFlipped = false;
+    double side() const { return m_flipped ? -1.0 : 1.0; }
     QPoint m_mouseAt{-1, -1};  // where the mouse was last seen over the view
     void endFloating(bool keep);
     bool m_quietCopy = false, m_pasteOwn = false;

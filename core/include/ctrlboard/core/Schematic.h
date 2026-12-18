@@ -391,6 +391,14 @@ struct SchConnectivity {
 // the pins of a sheet box carry nets between a sheet and the one above it.
 SchConnectivity findSchematicNets(const Schematic& schematic);
 
+// Pins whose ends are not on the 1.27 mm grid the wires are drawn on (KiCad's off-grid ERC warning): a wire drawn
+// to such a pin stops beside it. "off_grid" problems, with the sheet each is on.
+std::vector<SchProblem> offGridPins(const Schematic& schematic);
+// Puts what is on the sheet on the 1.27 mm grid, as KiCad's Align Items to Grid: each part so that its first pin
+// lands on the grid (the wires on its pins go along), then the ends of wires, net names, notes and marks.
+// Returns how many things moved.
+int alignToGrid(Schematic& sheet);
+
 // Keeps the sheets that repeat another one the same as it: what is drawn on one is on all of them,
 // each with its own references. `edited` is the sheet that was just changed (the boxes to go through
 // from the top); the others of its group follow it. Call after every edit of the schematic.

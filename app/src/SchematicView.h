@@ -180,6 +180,7 @@ private:
     QRectF symbolTextBox(int symbol, bool value) const;
     void tidy();
     void findLooseEnds();
+    bool transformBlock(bool mirror);
     QPoint m_mouseAt{-1, -1};  // where the mouse was last seen over the view
     bool m_floating = false;  // what was pasted or is moved with M hangs on the cursor until a click
     void startFloating(bool checkpoint);

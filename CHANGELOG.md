@@ -15,6 +15,17 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
   sú nové piny a pady.
 - Ponuka Úpravy má Vystrihnúť, Kopírovať, Vložiť, Duplikovať.
 
+### Prechod opráv KiCadu – Otáčanie a Mriežka
+- Viac vybraných vecí v schéme (aj s drôtmi) sa otáča a zrkadlí ako jeden blok okolo stredu na mriežke; drôty ostanú
+  na pinoch. Predtým sa každá súčiastka otočila na mieste a drôty ostali.
+- R počas ťahania otočí a ťahá sa ďalej.
+- Zobraziť → Pohľad zospodu (Flip Board View).
+- Kreslenie na doske sa prichytí na pady, rohy obrysu, prekovy, konce ciest a kresieb; čiary idú pod 0/45/90°,
+  Ctrl dovolí ľubovoľný uhol; klik na prvý roh uzavrie mnohouholník.
+- Šípky posunú vybrané o krok mriežky (doska aj schéma).
+- Schéma → Zarovnať na mriežku; Kontrola hlási piny mimo mriežky 1,27 mm.
+- Delete v bunke tabuľky knižnice vyprázdni bunku namiesto zmazania celého padu.
+
 ### Audit podľa KiCadu – drobnosti, ktoré brzdili prácu (docs/AUDIT-KICAD.md)
 - Výber súčiastky: „R“ + Enter dá rezistor – výsledky sa radia ako v KiCade, šípky idú zoznamom aj z poľa hľadania.
 - Súčiastka bez hodnoty dostane názov symbolu; generické R, C, L, D, LED začínajú s footprintom 0603.

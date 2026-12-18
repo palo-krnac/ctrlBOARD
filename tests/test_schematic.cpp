@@ -1996,3 +1996,20 @@ TEST_CASE("The standard frame has numbers along the top and letters down the sid
     // Written in the stroke font: each letter carries its text as a title.
     for (const char* name : {"<title>1</title>", "<title>2</title>", "<title>A</title>", "<title>B</title>"}) REQUIRE(svg.find(name) != std::string::npos);
 }
+
+TEST_CASE("Pins off the grid are found and Align Items to Grid puts them on it with their wires") {
+    Schematic sheet;
+    SchSymbol part = makeSchSymbol(sheet, builtinSymbols().at("R"));
+    part.position = {fromMm(50.8) + 300'000, fromMm(50.8) + 200'000};  // as from another program
+    sheet.symbols.push_back(part);
+    const Point pin = pinPosition(sheet.symbols[0], sheet.symbols[0].symbol.pins[0]);
+    sheet.wires.push_back({pin, {pin.x, pin.y + fromMm(10)}});
+    const std::vector<SchProblem> off = offGridPins(sheet);
+    REQUIRE(off.size() == 2);
+    REQUIRE(off[0].type == "off_grid");
+    REQUIRE(alignToGrid(sheet) > 0);
+    REQUIRE(offGridPins(sheet).empty());
+    // The wire still ends on the pin.
+    REQUIRE(sheet.wires[0].a == pinPosition(sheet.symbols[0], sheet.symbols[0].symbol.pins[0]));
+    REQUIRE(alignToGrid(sheet) == 0);
+}

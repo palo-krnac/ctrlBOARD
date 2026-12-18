@@ -707,12 +707,110 @@ QRectF SchematicView::symbolTextBox(int index, bool value) const {
 
 // ---- editing ------------------------------------------------------------------
 
+// Several things selected together (or wires among them) turn or mirror as one block around the middle of the
+// block, on the grid, as in KiCad: a piece of circuit keeps its shape. Wires that are not selected but end on a
+// pin that moved follow the pin.
+bool SchematicView::transformBlock(bool mirror) {
+    Schematic& schematic = sheet();
+    int placed = 0;
+    bool wires = false;
+    std::vector<Point> points;
+    for (const Selection& item : m_selected) {
+        switch (item.kind) {
+            case Selection::Kind::Symbol: ++placed; points.push_back(schematic.symbols[item.index].position); for (Point pin : pinsOf(item.index)) points.push_back(pin); break;
+            case Selection::Kind::Wire: ++placed; wires = true; points.push_back(schematic.wires[item.index].a); points.push_back(schematic.wires[item.index].b); break;
+            case Selection::Kind::Label: ++placed; points.push_back(schematic.labels[item.index].at); break;
+            case Selection::Kind::Text: ++placed; points.push_back(schematic.texts[item.index].at); break;
+            case Selection::Kind::NoConnect: ++placed; points.push_back(schematic.noConnects[item.index]); break;
+            default: break;
+        }
+    }
+    if (placed < 2 && !wires) return false;
+    if (points.empty()) return false;
+    Coord left = points.front().x, right = left, bottom = points.front().y, top = bottom;
+    for (Point p : points) {
+        left = std::min(left, p.x);
+        right = std::max(right, p.x);
+        bottom = std::min(bottom, p.y);
+        top = std::max(top, p.y);
+    }
+    const Point centre = snapped({(left + right) / 2, (bottom + top) / 2});
+    const auto moved = [&](Point p) {
+        return mirror ? Point{2 * centre.x - p.x, p.y} : Point{centre.x - (p.y - centre.y), centre.y + (p.x - centre.x)};
+    };
+    if (!m_floating) m_session.checkpoint();
+    std::vector<std::pair<int, std::vector<Point>>> before;
+    for (const Selection& item : m_selected) {
+        if (item.kind == Selection::Kind::Symbol) before.push_back({item.index, pinsOf(item.index)});
+    }
+    for (const Selection& item : m_selected) {
+        switch (item.kind) {
+            case Selection::Kind::Symbol: {
+                SchSymbol& symbol = schematic.symbols[item.index];
+                symbol.position = moved(symbol.position);
+                if (mirror) symbol.mirror = !symbol.mirror;
+                else symbol.rotation = (symbol.rotation + 90) % 360;
+                break;
+            }
+            case Selection::Kind::Wire: {
+                SchWire& wire = schematic.wires[item.index];
+                wire.a = moved(wire.a);
+                wire.b = moved(wire.b);
+                break;
+            }
+            case Selection::Kind::Label: {
+                SchLabel& label = schematic.labels[item.index];
+                const int now = labelDirection(schematic, label);
+                label.at = moved(label.at);
+                label.rotation = mirror ? (now == 0 ? 180 : now == 180 ? 0 : now) : (now + 90) % 360;
+                break;
+            }
+            case Selection::Kind::Text: {
+                SchText& text = schematic.texts[item.index];
+                text.at = moved(text.at);
+                if (!mirror) text.rotation = text.rotation == 90 ? 0 : 90;
+                break;
+            }
+            case Selection::Kind::NoConnect: schematic.noConnects[item.index] = moved(schematic.noConnects[item.index]); break;
+            default: break;
+        }
+    }
+    // A pin of the block now stands where it was turned to: the wires of the block are there already; others
+    // that ended on it follow.
+    for (const auto& [index, pins] : before) {
+        std::vector<Point> expected;
+        for (Point pin : pins) expected.push_back(moved(pin));
+        if (pinsOf(index) != expected) repin(index, pins);  // a symbol whose pins do not turn as points (should not happen)
+        else {
+            std::vector<Point> unmoved;
+            for (std::size_t i = 0; i < pins.size(); ++i) unmoved.push_back(pins[i]);
+            // Unselected wires still on the old places of the pins are carried to the new ones.
+            for (SchWire& wire : schematic.wires) {
+                for (std::size_t i = 0; i < unmoved.size(); ++i) {
+                    if (wire.a == unmoved[i] && !(wire.b == expected[i])) wire.a = expected[i];
+                    else if (wire.b == unmoved[i] && !(wire.a == expected[i])) wire.b = expected[i];
+                }
+            }
+        }
+    }
+    if (m_floating || m_dragging) {
+        m_dragFrom = rect().contains(m_mouseAt) ? m_mouseAt : mapFromGlobal(QCursor::pos());
+        beginDrag();
+        refresh();
+        return true;
+    }
+    tidy();
+    finishEdit();
+    return true;
+}
+
 void SchematicView::rotateSelected() {
     if (m_tool == Tool::Place) {
         m_placingRotation = (m_placingRotation + 90) % 360;
         update();
         return;
     }
+    if (transformBlock(false)) return;
     Schematic& schematic = sheet();
     bool any = false;
     for (const Selection& item : m_selected) {
@@ -769,8 +867,8 @@ void SchematicView::rotateSelected() {
             moveGraphic(drawing, {low.x - now.x, low.y - now.y});
         }
     }
-    if (m_floating) {
-        // It goes on hanging on the cursor from where it is now.
+    if (m_floating || m_dragging) {
+        // It goes on hanging on the cursor (or being dragged) from where it is now.
         m_dragFrom = rect().contains(m_mouseAt) ? m_mouseAt : mapFromGlobal(QCursor::pos());
         beginDrag();
     }
@@ -813,6 +911,7 @@ std::pair<Point, Point> SchematicView::drawingsBox(const std::vector<int>& drawi
 }
 
 void SchematicView::mirrorSelected() {
+    if (transformBlock(true)) return;
     Schematic& schematic = sheet();
     bool any = false;
     for (const Selection& item : m_selected) {
@@ -1930,6 +2029,18 @@ bool SchematicView::switchCorner() {
 }
 
 void SchematicView::keyPressEvent(QKeyEvent* event) {
+    // Arrows move what is selected one step of the grid, as in KiCad; the wires on its pins go along.
+    const int arrow = event->key();
+    if ((arrow == Qt::Key_Left || arrow == Qt::Key_Right || arrow == Qt::Key_Up || arrow == Qt::Key_Down) && m_tool == Tool::Select &&
+        !m_selected.empty() && !m_dragging && !m_wiring) {
+        const Point step = arrow == Qt::Key_Left ? Point{-kGrid, 0} : arrow == Qt::Key_Right ? Point{kGrid, 0} : arrow == Qt::Key_Up ? Point{0, kGrid} : Point{0, -kGrid};
+        m_session.checkpoint();
+        beginDrag();
+        dragBy(step);
+        tidy();
+        finishEdit();
+        return;
+    }
     if (m_tool == Tool::BusEntry && event->key() == Qt::Key_R) {
         m_entryTurn = (m_entryTurn + 1) % 4;
         update();
