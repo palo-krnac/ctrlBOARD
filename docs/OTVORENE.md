@@ -123,6 +123,7 @@ Stav k 9. 12. 2026.
 | O-07 | S | Všetko z 8. 12. 2026 ručne preklikať myšou; overené je testami a snímkami okna. |
 | O-08 | M | Správca doplnkov je od 17. 12. (Nástroje → Doplnky: doplnok je priečinok s `plugin.json`, program sa s doskou rozpráva cez MCP na stdin/stdout, inštalácia z priečinka, otázka pred prvým spustením, príklad `examples/plugins/board-stamp`, docs/PLUGINS.md). Chýba: katalóg doplnkov na sieti (ako balíky knižníc) a inštalácia zo zip súboru; doplnok sa spúšťa len nad doskou, nie nad schémou zvlášť. |
 | O-09 | M | Automatické ukladanie a obnova po páde sú pre dosku so schémou; okno knižnice a rámčekov ukladá hneď, kópie nepotrebuje. Cesty s diakritikou na Windows zaisťuje manifest UTF-8 – Windows 10 staršie než 1903 ho nepoznajú (tam ostáva kódová stránka systému). Obnovu po páde preklikať na Windows (O-07). |
+| O-10 | M | Krížové označovanie schéma ↔ doska ↔ 3D je od 18. 12. (označenie súčiastky, posun k nej, otvorenie listu). Chýba ako v KiCade: zvýraznenie siete (klik na vodič označí meď siete na doske a naopak) a označenie pinu cez pad. Na Windows s dvoma monitormi preklikať (O-07). |
 
 ## Projekt ctrl32 eval
 

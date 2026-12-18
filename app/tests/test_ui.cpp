@@ -3238,6 +3238,53 @@ private slots:
         QVERIFY(schematic.noConnects.empty());
     }
 
+    void aPartSelectedInTheSchematicIsSelectedOnTheBoardAndTheOtherWayRound() {
+        // R1 on the top sheet, R2 on a sheet inside it; both have their footprints on the board.
+        Board board = sample();
+        const std::map<std::string, SymbolDef> symbols = builtinSymbols();
+        SchSymbol r1;
+        r1.symbol = symbols.at("R");
+        r1.reference = "R1";
+        r1.position = {fromMm(25.4), fromMm(50.8)};
+        board.schematic.symbols.push_back(r1);
+        SchSheetBox box;
+        box.name = "power";
+        box.position = {fromMm(80), fromMm(40)};
+        board.schematic.boxes.push_back(box);
+        Schematic inner;
+        SchSymbol r2 = r1;
+        r2.reference = "R2";
+        inner.symbols.push_back(r2);
+        board.schematic.children.push_back(inner);
+        QTemporaryDir folder;
+        const QString path = folder.filePath("probe.ctrlboard");
+        ctrlboard::io::saveBoard(board, path.toStdString());
+
+        MainWindow window;
+        window.resize(1280, 800);
+        QVERIFY(window.openFile(path));
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        auto* schematic = window.findChild<SchematicView*>();
+        auto* view = window.findChild<BoardView*>();
+        QVERIFY(schematic && view);
+
+        // From the schematic to the board.
+        schematic->select({SchematicView::Selection::Kind::Symbol, 0});
+        QCOMPARE(view->selectedFootprints(), std::vector<int>{0});
+        // From the board to the schematic: R2 is on the inner sheet, which is opened.
+        view->selectFootprints({1});
+        QCOMPARE(schematic->sheetPath(), std::vector<int>{0});
+        QCOMPARE(static_cast<int>(schematic->selected().size()), 1);
+        QCOMPARE(schematic->selected().front().index, 0);
+        QCOMPARE(window.session().board.schematic.children[0].symbols[0].reference, std::string("R2"));
+        // The board keeps what was selected on it.
+        QCOMPARE(view->selectedFootprints(), std::vector<int>{1});
+        // A power symbol or a wire selected in the schematic leaves the board as it is.
+        schematic->select({});
+        QCOMPARE(view->selectedFootprints(), std::vector<int>{1});
+    }
+
     void theSchematicTabShowsTheSchematicAndFeedsTheBoard() {
         // A schematic of two resistors in a row between +5V and GND.
         Board board = sample();

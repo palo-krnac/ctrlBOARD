@@ -1941,3 +1941,27 @@ TEST_CASE("ngspice beside the program is found before any other") {
     fs::remove(program);
     if (!there) fs::remove_all(self.parent_path() / "spice");
 }
+
+TEST_CASE("Ground is one bar and earth three, each naming its net") {
+    const auto symbols = builtinSymbols();
+    const SymbolDef& ground = symbols.at("GND");
+    const SymbolDef& earth = symbols.at("EARTH");
+    REQUIRE(ground.graphics.size() == 2);  // the pin's line and one bar
+    REQUIRE(earth.graphics.size() == 4);   // the pin's line and three bars, each shorter
+    REQUIRE(isGroundSymbol(ground));
+    REQUIRE(isGroundSymbol(earth));
+    REQUIRE_FALSE(isGroundSymbol(symbols.at("PWR")));
+    Schematic sheet;
+    REQUIRE(makeSchSymbol(sheet, ground).value == "GND");
+    REQUIRE(makeSchSymbol(sheet, earth).value == "Earth");
+    REQUIRE(makeSchSymbol(sheet, symbols.at("PWR")).value.empty());
+}
+
+TEST_CASE("Power symbols are drawn with the pen of the wires") {
+    Schematic sheet;
+    sheet.symbols.push_back(makeSchSymbol(sheet, builtinSymbols().at("GND")));
+    io::DrawingStyle style = io::drawingStyle();
+    style.wireWidth = 0.27;
+    const std::string svg = io::renderSchematicSvg(sheet, style);
+    REQUIRE(svg.find("stroke=\"" + style.power + "\" stroke-width=\"0.27\"") != std::string::npos);
+}

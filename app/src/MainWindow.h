@@ -40,6 +40,7 @@ public:
     void defaultPanelSizes();
     static void keepOnScreen(QWidget* window);
     bool m_panelsRestored = false;
+    bool m_probing = false;  // a selection is being passed on: the views it reaches do not pass it back
     // The window of a drawing or a text of the board itself: a new one, or the one with this index.
     void editBoardDrawing(int index = -1);
     // The finding in this row of the Problems list is in order: the rule check leaves it out from now on.
@@ -158,6 +159,10 @@ private:
     bool pageActive(const QWidget* page) const;
     void showPage(QWidget* page);
     void detachPage(QWidget* page);
+    // Cross-probing, as KiCad does it: a part selected in the schematic is selected on the board (2D and the
+    // 3D window) too, and one selected on the board in the schematic, on its sheet.
+    void probeFromSchematic();
+    void probeFromBoard(BoardView* from);
     void attachPage(QWidget* page);
     void open3dWindow();
     BoardView* m_view3dWindow = nullptr;
