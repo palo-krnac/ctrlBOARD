@@ -1504,3 +1504,82 @@ std::map<std::string, std::string> annotateSchematic(Schematic& schematic, bool 
 }
 
 }  // namespace ctrlboard::core
+
+namespace ctrlboard::core {
+
+namespace {
+
+constexpr Coord kWireGrid = 1'270'000;
+
+Coord onGrid(Coord v) {
+    const Coord r = ((v % kWireGrid) + kWireGrid) % kWireGrid;
+    return r * 2 < kWireGrid ? v - r : v - r + kWireGrid;
+}
+
+bool isOnGrid(Point p) { return p.x % kWireGrid == 0 && p.y % kWireGrid == 0; }
+
+void collectOffGrid(const Schematic& sheet, const std::string& name, std::vector<SchProblem>& found) {
+    for (const SchSymbol& symbol : sheet.symbols) {
+        for (const SymbolPin& pin : symbol.symbol.pins) {
+            if (pin.hidden) continue;
+            const Point at = pinPosition(symbol, pin);
+            if (isOnGrid(at)) continue;
+            found.push_back({"off_grid", "pin " + pin.number + " of " + symbol.reference + " is off the 1.27 mm grid: a wire drawn to it stops beside it", at, name});
+        }
+    }
+    for (std::size_t i = 0; i < sheet.children.size() && i < sheet.boxes.size(); ++i) {
+        collectOffGrid(sheet.children[i], name.empty() ? sheet.boxes[i].name : name + "/" + sheet.boxes[i].name, found);
+    }
+}
+
+}  // namespace
+
+std::vector<SchProblem> offGridPins(const Schematic& schematic) {
+    std::vector<SchProblem> found;
+    collectOffGrid(schematic, "", found);
+    return found;
+}
+
+int alignToGrid(Schematic& sheet) {
+    int moved = 0;
+    for (SchSymbol& symbol : sheet.symbols) {
+        if (symbol.symbol.pins.empty()) continue;
+        std::vector<Point> before;
+        for (const SymbolPin& pin : symbol.symbol.pins) before.push_back(pinPosition(symbol, pin));
+        const Point first = before.front();
+        const Point shift{onGrid(first.x) - first.x, onGrid(first.y) - first.y};
+        if (shift.x == 0 && shift.y == 0) continue;
+        symbol.position = {symbol.position.x + shift.x, symbol.position.y + shift.y};
+        ++moved;
+        // The wires that ended on its pins end on them where they are now.
+        for (SchWire& wire : sheet.wires) {
+            for (std::size_t p = 0; p < before.size(); ++p) {
+                const Point now{before[p].x + shift.x, before[p].y + shift.y};
+                if (wire.a == before[p]) wire.a = now;
+                if (wire.b == before[p]) wire.b = now;
+            }
+        }
+        for (SchLabel& label : sheet.labels) {
+            for (Point pin : before) {
+                if (label.at == pin) label.at = {pin.x + shift.x, pin.y + shift.y};
+            }
+        }
+    }
+    const auto snap = [&](Point& p) {
+        const Point to{onGrid(p.x), onGrid(p.y)};
+        if (!(to == p)) {
+            p = to;
+            ++moved;
+        }
+    };
+    for (SchWire& wire : sheet.wires) {
+        snap(wire.a);
+        snap(wire.b);
+    }
+    for (SchLabel& label : sheet.labels) snap(label.at);
+    for (SchText& text : sheet.texts) snap(text.at);
+    for (Point& mark : sheet.noConnects) snap(mark);
+    return moved;
+}
+
+}  // namespace ctrlboard::core

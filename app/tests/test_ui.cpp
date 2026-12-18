@@ -3079,6 +3079,143 @@ private slots:
         QTest::keySequence(rows, QKeySequence::Paste);
         QCOMPARE(editor->footprint().pads.size(), std::size_t{3});
         QCOMPARE(editor->footprint().pads[2].name, std::string("A3"));
+        // S6: Delete on a cell empties the cell, not the whole pad.
+        rows->setCurrentCell(2, 0);
+        rows->setRangeSelected(QTableWidgetSelectionRange(2, 0, 2, 0), true);
+        QTest::keyClick(rows, Qt::Key_Delete);
+        QCOMPARE(editor->footprint().pads.size(), std::size_t{3});
+        QCOMPARE(editor->footprint().pads[2].name, std::string());
+    }
+
+    // Checks taken from KiCad's fixes of rotating and mirroring (docs/kicad-opravy.csv, R1-R12).
+    void aBlockTurnsAndMirrorsAsOneAndTheBoardIsSeenFromBelow() {
+        ctrlboard::mcp::Session session;
+        Schematic& schematic = session.board.schematic;
+        for (int i = 0; i < 2; ++i) {
+            SchSymbol part = makeSchSymbol(schematic, builtinSymbols().at("R"));
+            part.position = {fromMm(50.8 + 15.24 * i), fromMm(101.6)};
+            schematic.symbols.push_back(part);
+        }
+        const auto pin = [&](int s, int p) { return pinPosition(schematic.symbols[static_cast<std::size_t>(s)], schematic.symbols[static_cast<std::size_t>(s)].symbol.pins[static_cast<std::size_t>(p)]); };
+        // A wire from the top pin of the first to the top pin of the second, with a bend up.
+        const Point a = pin(0, 0), b = pin(1, 0);
+        const Point up = {a.x, a.y + 5 * kSchematicGrid}, over = {b.x, a.y + 5 * kSchematicGrid};
+        schematic.wires = {{a, up}, {up, over}, {over, b}};
+        SchematicView view(session);
+        view.resize(1000, 700);
+        view.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&view));
+        const auto joined = [&] {
+            // Both parts are still on the ends of the wire: one net.
+            const SchConnectivity nets = findSchematicNets(session.board.schematic);
+            for (const SchNet& net : nets.nets) {
+                int on = 0;
+                for (const auto& [ref, number] : net.pins) on += (ref == "R1" || ref == "R2") ? 1 : 0;
+                if (on == 2) return true;
+            }
+            return false;
+        };
+        QVERIFY(joined());
+        const double apart = std::hypot(static_cast<double>(schematic.symbols[1].position.x - schematic.symbols[0].position.x),
+                                        static_cast<double>(schematic.symbols[1].position.y - schematic.symbols[0].position.y));
+        // R1, R3: all of it turned: one block, the parts still as far apart, the wire still on both pins.
+        view.selectAll();
+        view.rotateSelected();
+        QCOMPARE(session.board.schematic.symbols[0].rotation, 90);
+        QCOMPARE(session.board.schematic.symbols[0].position.x, session.board.schematic.symbols[1].position.x);  // now one above the other
+        QCOMPARE(std::hypot(static_cast<double>(session.board.schematic.symbols[1].position.x - session.board.schematic.symbols[0].position.x),
+                            static_cast<double>(session.board.schematic.symbols[1].position.y - session.board.schematic.symbols[0].position.y)), apart);
+        QVERIFY(joined());
+        for (const SchSymbol& symbol : session.board.schematic.symbols) {
+            QCOMPARE(symbol.position.x % 1'270'000, Coord{0});  // on the 1.27 mm grid everything sits on
+            QCOMPARE(symbol.position.y % 1'270'000, Coord{0});
+        }
+        // Mirrored as a block: still joined. Four turns bring it back.
+        view.mirrorSelected();
+        QVERIFY(joined());
+        view.mirrorSelected();
+        for (int i = 0; i < 3; ++i) view.rotateSelected();
+        QCOMPARE(session.board.schematic.symbols[0].rotation, 0);
+        QVERIFY(joined());
+        // R7: with nothing selected, turning does nothing.
+        const std::size_t steps = session.undoStack.size();
+        view.select({});
+        view.rotateSelected();
+        view.mirrorSelected();
+        QCOMPARE(session.undoStack.size(), steps);
+
+        // R6: the board seen from below: left and right change places, a point under the mouse is still that point.
+        Board& board = session.board;
+        board.setRectangularOutline(fromMm(40), fromMm(30));
+        BoardView boardView(session);
+        boardView.resize(800, 600);
+        boardView.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&boardView));
+        boardView.fit();
+        const Point leftPoint{fromMm(5), fromMm(15)}, rightPoint{fromMm(35), fromMm(15)};
+        QVERIFY(boardView.toScreen(leftPoint).x() < boardView.toScreen(rightPoint).x());
+        boardView.setFlipped(true);
+        QVERIFY(boardView.toScreen(leftPoint).x() > boardView.toScreen(rightPoint).x());
+        const Point back = boardView.toBoard(boardView.toScreen(leftPoint));
+        QVERIFY(std::abs(back.x - leftPoint.x) < fromMm(0.01) && std::abs(back.y - leftPoint.y) < fromMm(0.01));
+        // The command of the window turns the board of the window over, and back.
+        MainWindow window;
+        window.resize(1000, 700);
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        auto* shown = window.findChild<BoardView*>();
+        QAction* flip = window.findChild<QAction*>("cmd:Flip Board View");
+        QVERIFY(flip && shown);
+        flip->trigger();
+        QVERIFY(shown->flipped() && flip->isChecked());
+        flip->trigger();
+        QVERIFY(!shown->flipped() && !flip->isChecked());
+    }
+
+    // Checks taken from KiCad's fixes of snapping and the grid (docs/kicad-opravy.csv, S1-S6).
+    void drawingSnapsToThingsAndToEighthsAndArrowsNudge() {
+        ctrlboard::mcp::Session session;
+        Board& board = session.board;
+        board.setRectangularOutline(fromMm(40), fromMm(30));
+        Footprint part = session.library.at("R_0603");
+        part.reference = "R1";
+        part.position = {fromMm(20), fromMm(15)};
+        board.footprints.push_back(part);
+        BoardView view(session);
+        view.resize(800, 600);
+        view.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&view));
+        view.fit();
+        const auto at = [&](Point p) { return view.toScreen(p).toPoint(); };
+        // S1: a line drawn from near a pad starts on the pad's centre, not on the grid beside it.
+        view.setDrawing(BoardView::DrawKind::Line, DrawLayer::Drawings, false);
+        view.setTool(BoardView::Tool::Draw);
+        const Point pad = padPosition(board.footprints[0], board.footprints[0].pads[0]);
+        const std::size_t before = board.drawings.size();
+        QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at(pad) + QPoint(2, 1));
+        // S2: the second point keeps to 45 degrees: a slightly slanted pull gives a level line ...
+        const Point far = {pad.x + fromMm(8), pad.y + fromMm(0.6)};
+        QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at(far));
+        QCOMPARE(board.drawings.size(), before + 1);
+        QCOMPARE(board.drawings.back().a, pad);
+        QCOMPARE(board.drawings.back().b.y, pad.y);
+        // ... and with Ctrl the line goes where the mouse is.
+        const Point start = {fromMm(5), fromMm(5)}, slant = {fromMm(13), fromMm(6)};
+        QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at(start));
+        QTest::mouseClick(&view, Qt::LeftButton, Qt::ControlModifier, at(slant));
+        QVERIFY(board.drawings.back().b.y != board.drawings.back().a.y);
+        // S3: arrows move the selected footprint one step of the grid.
+        view.setTool(BoardView::Tool::Select);
+        view.select({BoardView::Selection::Kind::Footprint, 0});
+        const Point was = board.footprints[0].position;
+        QTest::keyClick(&view, Qt::Key_Right);
+        QVERIFY(session.board.footprints[0].position.x > was.x);
+        QCOMPARE(session.board.footprints[0].position.y, was.y);
+        QTest::keyClick(&view, Qt::Key_Up);
+        QVERIFY(session.board.footprints[0].position.y > was.y);
+        QVERIFY(session.undo());
+        QVERIFY(session.undo());
+        QCOMPARE(session.board.footprints[0].position, was);
     }
 
     void wiresNamesAndTextsOfPartsAreMovedWithTheMouse() {

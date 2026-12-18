@@ -1470,5 +1470,9 @@
  "Cut": "Wytnij",
  "Copy": "Kopiuj",
  "Paste": "Wklej",
- "Duplicate": "Powiel"
+ "Duplicate": "Powiel",
+ "Align Items to Grid": "Wyrównaj do siatki",
+ "Everything on this sheet is on the grid already.": "Wszystko na tym arkuszu jest już na siatce.",
+ "%1 things were put on the grid.": "Na siatkę przesunięto: %1.",
+ "Flip Board View": "Widok od spodu"
 }

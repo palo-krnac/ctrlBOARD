@@ -1470,5 +1470,9 @@
  "Cut": "Vyjmout",
  "Copy": "Kopírovat",
  "Paste": "Vložit",
- "Duplicate": "Duplikovat"
+ "Duplicate": "Duplikovat",
+ "Align Items to Grid": "Zarovnat na mřížku",
+ "Everything on this sheet is on the grid already.": "Vše na tomto listu už je na mřížce.",
+ "%1 things were put on the grid.": "Na mřížku se posunulo: %1.",
+ "Flip Board View": "Pohled zespodu"
 }

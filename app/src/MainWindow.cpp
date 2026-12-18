@@ -1876,6 +1876,15 @@ void MainWindow::buildActions() {
             activeView()->fit();
         }
     });
+    // The board seen from below, as KiCad's Flip Board View: left and right change places, for work on the back.
+    {
+        QAction* flip = add(view, nullptr, "", QT_TR_NOOP("Flip Board View"), {}, [this] {
+            const bool flipped = !m_view->flipped();
+            m_view->setFlipped(flipped);
+            if (m_view3dWindow) m_view3dWindow->setFlipped(flipped);
+        });
+        flip->setCheckable(true);
+    }
     // One button turns the board into a solid thing and back.
     m_view3d = add(view, bar, "cube", QT_TR_NOOP("3D"), QKeySequence(Qt::Key_3), [this] {
         showPage(m_boardPage);
@@ -2052,6 +2061,18 @@ void MainWindow::buildActions() {
     schematicMenu->addSeparator();
     add(schematicMenu, nullptr, "sch-frame", QT_TR_NOOP("Sheet and Frame..."), {}, [this] { editSheet(); });
     for (const char* name : {"Place Part...", "Number New Parts", "Number All Parts Again", "Bus Aliases..."}) schematicMenu->addAction(command(name));
+    // As KiCad's Align Items to Grid: what came in off the grid (from another program) gets onto it.
+    add(schematicMenu, nullptr, "", QT_TR_NOOP("Align Items to Grid"), {}, [this] {
+        m_session.checkpoint();
+        const int moved = core::alignToGrid(m_schematic->sheet());
+        if (moved == 0) {
+            m_session.undoStack.pop_back();
+            statusBar()->showMessage(tr("Everything on this sheet is on the grid already."), 8000);
+            return;
+        }
+        m_session.notify();
+        statusBar()->showMessage(tr("%1 things were put on the grid.").arg(moved), 8000);
+    });
     schematicMenu->addSeparator();
     schematicMenu->addAction(command("Check Rules"));
     add(schematicMenu, nullptr, "", QT_TR_NOOP("Simulate..."), {}, [this] {
@@ -2086,6 +2107,7 @@ void MainWindow::buildActions() {
         only(command(name), both);
     }
     only(command("Bus Aliases..."), S);
+    only(command("Align Items to Grid"), S);
     only(command("Sheet and Frame..."), S);
     only(command("Simulate..."), S);
     // File: what is made for the maker of the board, or from the schematic.
@@ -2113,7 +2135,8 @@ void MainWindow::buildActions() {
     only(command("Route Around Obstacles"), B);
     only(command("Push Other Tracks Aside"), B);
     // View: the 3D picture is of the board.
-    for (const char* name : {"3D", "2D", "3D in Its Own Window"}) only(command(name), B);
+    for (const char* name : {"3D", "2D", "3D in Its Own Window", "Flip Board View"}) only(command(name), B);
+    for (const char* name : {"Cut", "Copy", "Paste", "Duplicate"}) only(command(name), both);
 
     applySettings();
 
@@ -5318,7 +5341,8 @@ void MainWindow::editProperties() {
 }
 
 void MainWindow::checkSchematic() {
-    const core::SchConnectivity result = core::findSchematicNets(m_session.board.schematic);
+    core::SchConnectivity result = core::findSchematicNets(m_session.board.schematic);
+    for (core::SchProblem& problem : core::offGridPins(m_session.board.schematic)) result.problems.push_back(std::move(problem));
     QStringList lines;
     for (const core::SchProblem& problem : result.problems) {
         // With the sheet it is on, when that is not the top one.

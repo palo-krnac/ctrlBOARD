@@ -1470,5 +1470,9 @@
  "Cut": "Вирізати",
  "Copy": "Копіювати",
  "Paste": "Вставити",
- "Duplicate": "Дублювати"
+ "Duplicate": "Дублювати",
+ "Align Items to Grid": "Вирівняти по сітці",
+ "Everything on this sheet is on the grid already.": "Усе на цьому аркуші вже на сітці.",
+ "%1 things were put on the grid.": "На сітку поставлено: %1.",
+ "Flip Board View": "Вигляд знизу"
 }

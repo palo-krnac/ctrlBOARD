@@ -207,11 +207,11 @@ QColor BoardView::layerColour(int layer, int layers) {
 // ---- view ---------------------------------------------------------------------
 
 QPointF BoardView::toScreen(Point point) const {
-    return {(toMm(point.x) - m_centreX) * m_scale + width() / 2.0, height() / 2.0 - (toMm(point.y) - m_centreY) * m_scale};
+    return {(toMm(point.x) - m_centreX) * m_scale * side() + width() / 2.0, height() / 2.0 - (toMm(point.y) - m_centreY) * m_scale};
 }
 
 Point BoardView::toBoard(QPointF screen) const {
-    return {fromMm((screen.x() - width() / 2.0) / m_scale + m_centreX),
+    return {fromMm((screen.x() - width() / 2.0) / m_scale * side() + m_centreX),
             fromMm((height() / 2.0 - screen.y()) / m_scale + m_centreY)};
 }
 
@@ -817,6 +817,32 @@ Point BoardView::snapped(Point point) const {
             static_cast<Coord>(std::llround(static_cast<double>(point.y) / step) * step)};
 }
 
+// Where a click of a drawing tool lands, as KiCad's grid helper decides: on a point of something near (a pad,
+// a corner of the outline, the end of a track or drawing) when there is one within a few pixels, else on the
+// grid; a line or polygon goes on from its last point at 0, 45 or 90 degrees unless Ctrl is held.
+Point BoardView::drawPoint(Point cursor, bool freeAngle) const {
+    const Point onGrid = snapped(cursor);
+    // The corners drawn so far: a click on the first one closes a polygon.
+    const double reach = m_scale > 0 ? 8.0 / m_scale * 1e6 : 0;
+    for (Point corner : m_drawPoints) {
+        if (std::hypot(static_cast<double>(corner.x - cursor.x), static_cast<double>(corner.y - cursor.y)) < reach) return corner;
+    }
+    const Point found = caught(cursor);
+    if (!(found == onGrid)) return found;   // something there to land on
+    if (m_drawKind == DrawKind::Dimension && m_drawPoints.size() >= 2) return onGrid;   // the height of a dimension
+    const bool angled = (m_drawKind == DrawKind::Line || m_drawKind == DrawKind::Polygon) && !m_drawPoints.empty() && !freeAngle;
+    if (!angled) return onGrid;
+    // Along the nearest of the eight directions, its end on the grid where the direction meets it.
+    const Point from = m_drawPoints.back();
+    const double dx = static_cast<double>(onGrid.x - from.x), dy = static_cast<double>(onGrid.y - from.y);
+    if (std::abs(dx) >= 2 * std::abs(dy)) return {onGrid.x, from.y};
+    if (std::abs(dy) >= 2 * std::abs(dx)) return {from.x, onGrid.y};
+    const double span = std::max(std::abs(dx), std::abs(dy));
+    const double step = static_cast<double>(m_grid);
+    const Coord along = static_cast<Coord>(std::llround(span / step) * step);
+    return {from.x + (dx < 0 ? -along : along), from.y + (dy < 0 ? -along : along)};
+}
+
 Point BoardView::caught(Point point) const {
     const Board& board = m_session.board;
     // Eight pixels of the window, in nanometres.
@@ -835,6 +861,19 @@ Point BoardView::caught(Point point) const {
         for (Point corner : cutout) offer(corner);
     }
     for (const ctrlboard::core::Via& via : board.vias) offer(via.position);
+    // The ends of tracks and of the drawings of the board, the corners of its polygons.
+    for (const ctrlboard::core::Track& track : board.tracks) {
+        offer(track.a);
+        offer(track.b);
+    }
+    for (const FootprintGraphic& drawing : board.drawings) {
+        if (drawing.kind == FootprintGraphic::Kind::Polygon) {
+            for (Point corner : drawing.points) offer(corner);
+        } else {
+            offer(drawing.a);
+            if (drawing.kind != FootprintGraphic::Kind::Circle) offer(drawing.b);
+        }
+    }
     for (const Footprint& footprint : board.footprints) {
         for (const Pad& pad : footprint.pads) {
             offer(ctrlboard::core::padPosition(footprint, pad));
@@ -978,7 +1017,7 @@ void BoardView::mousePressEvent(QMouseEvent* event) {
     }
     if (m_tool == Tool::Draw) {
         // The two ends of a dimension catch on what is measured; its third point and other drawings keep to the grid.
-        drawClick(m_drawKind == DrawKind::Dimension && m_drawPoints.size() < 2 ? caught(point) : snapped(point));
+        drawClick(drawPoint(point, event->modifiers() & Qt::ControlModifier));
         return;
     }
     // A corner of the selected area is taken by its handle and dragged.
@@ -1112,7 +1151,7 @@ void BoardView::mouseMoveEvent(QMouseEvent* event) {
         const QPoint delta = event->pos() - m_panFrom;
         m_panFrom = event->pos();
         m_autoFit = false;
-        m_centreX -= delta.x() / m_scale;
+        m_centreX -= delta.x() / m_scale * side();
         m_centreY += delta.y() / m_scale;
         m_fast = true;  // the kept picture is moved until the view rests
         m_sharpen.start();
@@ -1143,7 +1182,7 @@ void BoardView::mouseMoveEvent(QMouseEvent* event) {
         }
         // Its first point snaps to the grid; the rest keeps its place relative to it.
         const Point first = m_dragDrawing.kind == FootprintGraphic::Kind::Polygon && !m_dragDrawing.points.empty() ? m_dragDrawing.points.front() : m_dragDrawing.a;
-        const Point to = snapped({first.x + fromMm(delta.x() / m_scale), first.y - fromMm(delta.y() / m_scale)});
+        const Point to = snapped({first.x + fromMm(delta.x() / m_scale * side()), first.y - fromMm(delta.y() / m_scale)});
         const Point shift{to.x - first.x, to.y - first.y};
         for (const auto& [index, was] : m_dragDrawings) {
             if (index >= static_cast<int>(m_session.board.drawings.size())) continue;
@@ -1167,7 +1206,7 @@ void BoardView::mouseMoveEvent(QMouseEvent* event) {
         // A corner goes where the mouse is, on the grid; a track moves across itself, by a step of the grid.
         const ctrlboard::route::Drag drag =
             m_dragTrackCorner ? ctrlboard::route::dragCorner(start, m_dragTrackIndex, m_dragCornerAtB, snapped(toBoard(event->pos())), m_shove)
-                              : ctrlboard::route::dragTrack(start, m_dragTrackIndex, snapped({fromMm(delta.x() / m_scale), -fromMm(delta.y() / m_scale)}), m_shove);
+                              : ctrlboard::route::dragTrack(start, m_dragTrackIndex, snapped({fromMm(delta.x() / m_scale * side()), -fromMm(delta.y() / m_scale)}), m_shove);
         if (!drag.ok) {
             emit hint(tr("The track cannot go there: it would break the rules, or what is in the way cannot be pushed."));
             return;   // it stays where it was last allowed
@@ -1194,7 +1233,7 @@ void BoardView::mouseMoveEvent(QMouseEvent* event) {
             m_dragMoved = true;
         }
         // The one under the mouse snaps to the grid; the others keep their place relative to it. Locked ones stay.
-        const Point to = snapped({m_dragOrigin.x + fromMm(delta.x() / m_scale), m_dragOrigin.y - fromMm(delta.y() / m_scale)});
+        const Point to = snapped({m_dragOrigin.x + fromMm(delta.x() / m_scale * side()), m_dragOrigin.y - fromMm(delta.y() / m_scale)});
         const Point shift{to.x - m_dragOrigin.x, to.y - m_dragOrigin.y};
         for (std::size_t i = 0; i < m_group.size() && i < m_groupOrigin.size(); ++i) {
             Footprint& footprint = m_session.board.footprints[m_group[i]];
@@ -1500,6 +1539,51 @@ bool BoardView::finishDrawing() {
 }
 
 void BoardView::keyPressEvent(QKeyEvent* event) {
+    // Arrows move what is selected one step of the grid, as in KiCad: footprints (with the tracks and vias of
+    // their group), a track, a via or a drawing. Locked things stay.
+    const int arrow = event->key();
+    if ((arrow == Qt::Key_Left || arrow == Qt::Key_Right || arrow == Qt::Key_Up || arrow == Qt::Key_Down) && !m_3d && m_tool == Tool::Select &&
+        !m_dragging && !m_routing && m_selection.kind != Selection::Kind::None) {
+        const Coord g = m_grid;
+        Point step = arrow == Qt::Key_Left ? Point{-g, 0} : arrow == Qt::Key_Right ? Point{g, 0} : arrow == Qt::Key_Up ? Point{0, g} : Point{0, -g};
+        if (m_flipped) step.x = -step.x;   // seen from below, left is the other way
+        Board& board = m_session.board;
+        const auto by = [&](Point p) { return Point{p.x + step.x, p.y + step.y}; };
+        m_session.checkpoint();
+        if (m_selection.kind == Selection::Kind::Footprint) {
+            std::set<int> groups;
+            for (int index : m_group) {
+                if (index < 0 || index >= static_cast<int>(board.footprints.size())) continue;
+                Footprint& footprint = board.footprints[static_cast<std::size_t>(index)];
+                if (footprint.locked) continue;
+                footprint.position = by(footprint.position);
+                if (footprint.group != 0) groups.insert(footprint.group);
+            }
+            for (Track& track : board.tracks) {
+                if (track.group != 0 && groups.count(track.group) && !track.locked) track.a = by(track.a), track.b = by(track.b);
+            }
+            for (Via& via : board.vias) {
+                if (via.group != 0 && groups.count(via.group) && !via.locked) via.position = by(via.position);
+            }
+        } else if (m_selection.kind == Selection::Kind::Track && m_selection.index < static_cast<int>(board.tracks.size())) {
+            Track& track = board.tracks[static_cast<std::size_t>(m_selection.index)];
+            if (!track.locked) track.a = by(track.a), track.b = by(track.b);
+        } else if (m_selection.kind == Selection::Kind::Via && m_selection.index < static_cast<int>(board.vias.size())) {
+            Via& via = board.vias[static_cast<std::size_t>(m_selection.index)];
+            if (!via.locked) via.position = by(via.position);
+        } else if (m_selection.kind == Selection::Kind::Drawing && m_selection.index < static_cast<int>(board.drawings.size())) {
+            FootprintGraphic& drawing = board.drawings[static_cast<std::size_t>(m_selection.index)];
+            drawing.a = by(drawing.a);
+            drawing.b = by(drawing.b);
+            for (Point& corner : drawing.points) corner = by(corner);
+        } else {
+            m_session.undoStack.pop_back();  // nothing that moves
+            return;
+        }
+        emit selectionChanged();
+        finishEdit();
+        return;
+    }
     // The keys of these are commands of the window (Tools -> While Drawing), which can be given other keys;
     // these are for when the command has none.
     if ((event->key() == Qt::Key_Return || event->key() == Qt::Key_Enter) && finishDrawing()) return;
@@ -2582,7 +2666,7 @@ void BoardView::paintEvent(QPaintEvent*) {
     const qreal ratio = devicePixelRatioF();
     const QSize pixels(qRound(width() * ratio), qRound(height() * ratio));
     const std::size_t baseKey = baseDrawingKey(kept, keptCopper) ^ (dragging ? 0x9e3779b97f4a7c15ull : 0);
-    const bool sameView = m_baseScale == m_scale && m_baseCentreX == m_centreX && m_baseCentreY == m_centreY;
+    const bool sameView = m_baseScale == m_scale && m_baseCentreX == m_centreX && m_baseCentreY == m_centreY && m_baseFlipped == m_flipped;
     const bool sameContent = baseKey == m_baseKey && m_base.size() == pixels && !qEnvironmentVariableIsSet("CTRLBOARD_NO_PAINT_CACHE");
     // While the view is panned or zoomed, the kept picture is moved and stretched with it; it is drawn anew
     // when the view rests (m_sharpen).
@@ -2596,11 +2680,12 @@ void BoardView::paintEvent(QPaintEvent*) {
         m_baseScale = m_scale;
         m_baseCentreX = m_centreX;
         m_baseCentreY = m_centreY;
+        m_baseFlipped = m_flipped;
         base.begin(&m_base);
         base.fillRect(rect(), canvas);
         base.setRenderHint(QPainter::Antialiasing);
         base.translate(width() / 2.0, height() / 2.0);
-        base.scale(m_scale, -m_scale);
+        base.scale(m_scale * side(), -m_scale);
         base.translate(-m_centreX, -m_centreY);
     }
     QPainter painter(this);
@@ -2609,7 +2694,7 @@ void BoardView::paintEvent(QPaintEvent*) {
     // Board coordinates: millimetres, Y up.
     painter.save();
     painter.translate(width() / 2.0, height() / 2.0);
-    painter.scale(m_scale, -m_scale);
+    painter.scale(m_scale * side(), -m_scale);
     painter.translate(-m_centreX, -m_centreY);
 
     if (rebuild && kept.outline.size() >= 3) {
@@ -2770,7 +2855,7 @@ void BoardView::paintEvent(QPaintEvent*) {
         // Where the board was in the kept picture, to where it is now.
         painter.fillRect(rect(), canvas);
         const double k = m_scale / m_baseScale;
-        painter.translate(width() / 2.0 + (m_baseCentreX - m_centreX) * m_scale, height() / 2.0 - (m_baseCentreY - m_centreY) * m_scale);
+        painter.translate(width() / 2.0 + (m_baseCentreX - m_centreX) * m_scale * side(), height() / 2.0 - (m_baseCentreY - m_centreY) * m_scale);
         painter.scale(k, k);
         painter.translate(-width() / 2.0, -height() / 2.0);
         painter.setRenderHint(QPainter::SmoothPixmapTransform, false);
@@ -2988,7 +3073,7 @@ void BoardView::paintEvent(QPaintEvent*) {
         painter.setBrush(Qt::NoBrush);
     }
     if (m_tool == Tool::Draw && !m_drawPoints.empty()) {
-        const QPointF first = mm(m_drawPoints[0]), now = mm(m_drawKind == DrawKind::Dimension && m_drawPoints.size() < 2 ? caught(m_cursor) : snapped(m_cursor));
+        const QPointF first = mm(m_drawPoints[0]), now = mm(drawPoint(m_cursor, QGuiApplication::keyboardModifiers() & Qt::ControlModifier));
         painter.setPen(QPen(QColor(255, 255, 255, 200), 0, Qt::DashLine));
         painter.setBrush(Qt::NoBrush);
         if (m_drawKind == DrawKind::Rect) {

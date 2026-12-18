@@ -1470,5 +1470,9 @@
  "Cut": "Couper",
  "Copy": "Copier",
  "Paste": "Coller",
- "Duplicate": "Dupliquer"
+ "Duplicate": "Dupliquer",
+ "Align Items to Grid": "Aligner sur la grille",
+ "Everything on this sheet is on the grid already.": "Tout sur cette feuille est déjà sur la grille.",
+ "%1 things were put on the grid.": "%1 éléments mis sur la grille.",
+ "Flip Board View": "Voir la carte par dessous"
 }

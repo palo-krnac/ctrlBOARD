@@ -1470,5 +1470,9 @@
  "Cut": "Taglia",
  "Copy": "Copia",
  "Paste": "Incolla",
- "Duplicate": "Duplica"
+ "Duplicate": "Duplica",
+ "Align Items to Grid": "Allinea alla griglia",
+ "Everything on this sheet is on the grid already.": "Tutto su questo foglio è già sulla griglia.",
+ "%1 things were put on the grid.": "%1 elementi messi sulla griglia.",
+ "Flip Board View": "Vista dal basso"
 }

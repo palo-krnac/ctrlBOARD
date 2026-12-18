@@ -2088,6 +2088,35 @@ bool LibraryEditor::tableKey(QTableWidget* table, QKeyEvent* key) {
         QGuiApplication::clipboard()->setText(lines.join(QLatin1Char('\n')));
         return true;
     }
+    if (key->key() == Qt::Key_Delete) {
+        // Cells picked out of rows are emptied, as KiCad's table does; whole rows picked go away.
+        const QList<QTableWidgetSelectionRange> ranges = table->selectedRanges();
+        if (ranges.isEmpty()) return false;
+        bool wholeRows = true;
+        for (const QTableWidgetSelectionRange& range : ranges) {
+            wholeRows = wholeRows && range.leftColumn() == 0 && range.rightColumn() == table->columnCount() - 1;
+        }
+        if (wholeRows && table == m_rows) {
+            removeSelectedRow();
+            return true;
+        }
+        m_loading = true;
+        for (const QTableWidgetSelectionRange& range : ranges) {
+            for (int row = range.topRow(); row <= range.bottomRow(); ++row) {
+                for (int column = range.leftColumn(); column <= range.rightColumn(); ++column) {
+                    QTableWidgetItem* item = table->item(row, column);
+                    if (item && (item->flags() & Qt::ItemIsEditable)) item->setText(QString());
+                }
+            }
+        }
+        m_loading = false;
+        readTables();
+        markChanged();
+        fillRows();
+        fillGraphics();
+        fillFields();
+        return true;
+    }
     if (!key->matches(QKeySequence::Paste)) return false;
     QString text = QGuiApplication::clipboard()->text();
     if (text.isEmpty()) return true;
@@ -2129,7 +2158,7 @@ bool LibraryEditor::eventFilter(QObject* watched, QEvent* event) {
     }
     if ((watched == m_rows || watched == m_graphics || watched == m_fields) && event->type() == QEvent::ShortcutOverride) {
         auto* key = static_cast<QKeyEvent*>(event);
-        if (key->matches(QKeySequence::Copy) || key->matches(QKeySequence::Paste)) {
+        if (key->matches(QKeySequence::Copy) || key->matches(QKeySequence::Paste) || key->key() == Qt::Key_Delete) {
             event->accept();  // the table's own, not the window's Copy and Paste
             return true;
         }
