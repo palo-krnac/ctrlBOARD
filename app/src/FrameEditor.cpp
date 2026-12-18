@@ -1,3 +1,4 @@
+#include "Folders.h"
 #include "FrameEditor.h"
 
 #include <QCheckBox>
@@ -327,7 +328,7 @@ FrameEditor::FrameEditor(const SheetInfo& sheet, const FrameTemplate& frame, con
         }
     });
     connect(loadButton, &QPushButton::clicked, this, [this] {
-        const QString path = QFileDialog::getOpenFileName(this, tr("Frame from File"), QString(), tr("Frames (*.ctrlframe)"));
+        const QString path = QFileDialog::getOpenFileName(this, tr("Frame from File"), lastFolder(), tr("Frames (*.ctrlframe)"));
         if (path.isEmpty()) {
             return;
         }
@@ -338,7 +339,7 @@ FrameEditor::FrameEditor(const SheetInfo& sheet, const FrameTemplate& frame, con
         }
     });
     connect(saveButton, &QPushButton::clicked, this, [this] {
-        QString path = QFileDialog::getSaveFileName(this, tr("Frame to File"), fileNameOf(m_name->text()) + QStringLiteral(".ctrlframe"), tr("Frames (*.ctrlframe)"));
+        QString path = QFileDialog::getSaveFileName(this, tr("Frame to File"), inLastFolder(fileNameOf(m_name->text()) + QStringLiteral(".ctrlframe")), tr("Frames (*.ctrlframe)"));
         if (path.isEmpty()) {
             return;
         }
@@ -522,7 +523,7 @@ bool FrameEditor::addImage(const QString& path) {
 
 void FrameEditor::addRow(QTableWidget* table) {
     if (table == m_images) {
-        const QString path = QFileDialog::getOpenFileName(this, tr("Picture for the Title Block"), QString(), tr("Pictures (*.png *.jpg *.jpeg *.svg)"));
+        const QString path = QFileDialog::getOpenFileName(this, tr("Picture for the Title Block"), lastFolder(), tr("Pictures (*.png *.jpg *.jpeg *.svg)"));
         if (!path.isEmpty() && !addImage(path)) {
             QMessageBox::information(this, tr("Picture for the Title Block"), tr("The picture cannot be read, or it is larger than 2 MB."));
         }

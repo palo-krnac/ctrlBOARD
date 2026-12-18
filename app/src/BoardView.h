@@ -35,6 +35,7 @@ public:
     // line between the tracks, a click on a pad of the pair or Esc ends.
     bool layingPair() const { return m_pairing; }
     bool isRouting() const { return m_routing; }   // a track is being drawn
+    bool isDragging() const { return m_dragging; } // the mouse is moving something
     // What the Draw tool makes on a drawing layer: a line (click by click), a frame or a circle
     // (two clicks), or a dimension (two points, then where its line goes).
     // An arc is three clicks - its start, its end, a point it passes; a polygon is a click for each
@@ -154,6 +155,14 @@ public:
     void rotateSelected();
     void flipSelected();
     void deleteSelected();
+    // Copy, cut, paste and duplicate, as in KiCad: footprints with the tracks and vias of their group, or the
+    // one track, via or drawing selected. Pasted footprints get new references and keep their nets; they hang
+    // on the cursor until a click puts them down, Esc takes them back.
+    bool copySelected();
+    void cutSelected();
+    void paste();
+    void duplicateSelected();
+    bool carrying() const { return m_floating; }
 
     // The board was replaced or changed from outside: drop what no longer exists.
     void boardChanged();
@@ -365,6 +374,20 @@ private:
     int m_activeLayer = 0;
     Selection m_selection;
     std::vector<int> m_group;                       // footprints selected together
+    struct Clipboard {
+        std::vector<ctrlboard::core::Footprint> footprints;
+        std::vector<ctrlboard::core::Track> tracks;
+        std::vector<ctrlboard::core::Via> vias;
+        std::vector<ctrlboard::core::FootprintGraphic> drawings;
+        ctrlboard::core::Point origin;
+        bool empty() const { return footprints.empty() && tracks.empty() && vias.empty() && drawings.empty(); }
+    };
+    Clipboard m_clipboard;
+    bool m_floating = false;   // pasted footprints hang on the cursor until a click
+    QPoint m_mouseAt{-1, -1};  // where the mouse was last seen over the view
+    void endFloating(bool keep);
+    bool m_quietCopy = false, m_pasteOwn = false;
+    void takeSystemClipboard();
     std::vector<ctrlboard::core::Point> m_groupOrigin;  // where they stood when the drag began
     bool m_banding = false;                         // a selection frame is being drawn
     bool m_bandAdds = false;                        // the frame adds to what is selected
@@ -394,6 +417,14 @@ private:
     void drawClick(ctrlboard::core::Point point);
     AreaKind m_areaKind = AreaKind::Keepout;
     bool m_routing = false;
+    // What the board was before each piece of the track being drawn: Backspace (or Ctrl+Z) takes one back.
+    struct RouteStep {
+        std::vector<ctrlboard::core::Track> tracks;
+        std::vector<ctrlboard::core::Via> vias;
+        ctrlboard::core::Point last;
+        int layer = 0;
+    };
+    std::vector<RouteStep> m_routeSteps;
     bool m_routeChanged = false;
     int m_routeNet = 0;
     ctrlboard::core::Point m_routeLast;

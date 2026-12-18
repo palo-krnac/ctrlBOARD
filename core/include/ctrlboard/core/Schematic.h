@@ -121,6 +121,7 @@ struct SchWire {
     // A bus: a group of wires drawn as one thick line. It carries no net
     // itself; the signals that belong to it are named with labels.
     bool bus = false;
+    bool operator==(const SchWire&) const = default;
 };
 
 // A note written on the sheet. It has no part in the nets.

@@ -1,3 +1,4 @@
+#include "Folders.h"
 #include "GerberViewer.h"
 
 #include <QFile>
@@ -364,7 +365,7 @@ int GerberViewer::layerCount() const { return static_cast<int>(m_canvas->layers(
 int GerberViewer::notUnderstood() const { return m_note->property("notUnderstood").toInt(); }
 
 void GerberViewer::openFiles() {
-    const QStringList paths = QFileDialog::getOpenFileNames(this, tr("Open Gerber and Drill Files"), QString(),
+    const QStringList paths = QFileDialog::getOpenFileNames(this, tr("Open Gerber and Drill Files"), lastFolder(),
                                                             tr("Manufacturing files (*.gbr *.gtl *.gbl *.gto *.gbo *.gts *.gbs *.gtp *.gbp *.gko *.gm1 *.g1 *.g2 *.g3 *.g4 *.drl *.xln *.txt);;All files (*)"));
     if (paths.isEmpty()) return;
     std::map<std::string, std::string> files;

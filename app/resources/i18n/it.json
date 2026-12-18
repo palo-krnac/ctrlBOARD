@@ -1465,5 +1465,10 @@
  "Running %1...": "%1 in esecuzione...",
  "Vias and tracks are found by the name of their net, tracks also by a copper layer named in full (B.Cu) or by their width in millimetres (0.25); drawings by what they are (line, arc, circle, polygon) or by their layer (F.SilkS, Dwgs.User)": "I via e le piste si trovano dal nome della loro net, le piste anche dal nome completo di un layer di rame (B.Cu) o dalla loro larghezza in millimetri (0.25); i disegni da ciò che sono (line, arc, circle, polygon) o dal loro layer (F.SilkS, Dwgs.User)",
  "Polygon pads: the corners around the middle of the pad, as x y; x y; x y. In the picture a corner is dragged to move it; Alt and a click on a side adds a corner, Alt and a click on a corner takes it away": "Piazzole poligonali: gli angoli attorno al centro della piazzola, come x y; x y; x y. Nell'immagine un angolo si sposta trascinandolo; Alt e un clic su un lato aggiunge un angolo, Alt e un clic su un angolo lo toglie",
- "Of a polygon: its corners, as x y; x y; x y": "Di un poligono: i suoi angoli, come x y; x y; x y"
+ "Of a polygon: its corners, as x y; x y; x y": "Di un poligono: i suoi angoli, come x y; x y; x y",
+ "Click to put it down, R turns it, Esc takes it back.": "Clic per posarlo, R lo ruota, Esc lo annulla.",
+ "Cut": "Taglia",
+ "Copy": "Copia",
+ "Paste": "Incolla",
+ "Duplicate": "Duplica"
 }
