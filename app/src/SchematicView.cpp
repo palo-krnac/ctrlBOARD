@@ -527,8 +527,8 @@ QRectF SchematicView::objectBox(Selection item) const {
     return {};
 }
 
-// Everything that lies wholly inside the frame.
-void SchematicView::selectInside(QRectF box, bool add) {
+// Everything that lies wholly inside the frame; drawn from right to left, everything it touches.
+void SchematicView::selectInside(QRectF box, bool add, bool touching) {
     const Schematic& schematic = sheet();
     if (!add) {
         m_selected.clear();
@@ -537,11 +537,25 @@ void SchematicView::selectInside(QRectF box, bool add) {
         if (!isSelected(item)) m_selected.push_back(item);
     };
     const auto inside = [&](Point p) { return box.contains(QPointF(static_cast<double>(p.x), static_cast<double>(p.y))); };
+    const auto point = [](Point p) { return QPointF(static_cast<double>(p.x), static_cast<double>(p.y)); };
+    // Does the straight piece from a to b run through the frame?
+    const auto crosses = [&](Point a, Point b) {
+        if (inside(a) || inside(b)) return true;
+        const QLineF piece(point(a), point(b));
+        const QLineF sides[4] = {{box.topLeft(), box.topRight()}, {box.topRight(), box.bottomRight()},
+                                 {box.bottomRight(), box.bottomLeft()}, {box.bottomLeft(), box.topLeft()}};
+        for (const QLineF& side : sides) {
+            if (piece.intersects(side, nullptr) == QLineF::BoundedIntersection) return true;
+        }
+        return false;
+    };
     for (std::size_t i = 0; i < schematic.symbols.size(); ++i) {
-        if (box.contains(symbolBox(schematic.symbols[i]))) take({Selection::Kind::Symbol, static_cast<int>(i)});
+        const QRectF room = symbolBox(schematic.symbols[i]);
+        if (touching ? box.intersects(room) : box.contains(room)) take({Selection::Kind::Symbol, static_cast<int>(i)});
     }
     for (std::size_t i = 0; i < schematic.wires.size(); ++i) {
-        if (inside(schematic.wires[i].a) && inside(schematic.wires[i].b)) take({Selection::Kind::Wire, static_cast<int>(i)});
+        const SchWire& wire = schematic.wires[i];
+        if (touching ? crosses(wire.a, wire.b) : inside(wire.a) && inside(wire.b)) take({Selection::Kind::Wire, static_cast<int>(i)});
     }
     for (std::size_t i = 0; i < schematic.labels.size(); ++i) {
         if (inside(schematic.labels[i].at)) take({Selection::Kind::Label, static_cast<int>(i)});
@@ -552,7 +566,9 @@ void SchematicView::selectInside(QRectF box, bool add) {
     for (std::size_t i = 0; i < schematic.drawings.size(); ++i) {
         const SymbolGraphic& drawing = schematic.drawings[i];
         const std::vector<Point> corners = graphicCorners(drawing);
-        if (!corners.empty() && std::all_of(corners.begin(), corners.end(), inside)) take({Selection::Kind::Drawing, static_cast<int>(i)});
+        bool hit = !corners.empty() && std::all_of(corners.begin(), corners.end(), inside);
+        for (std::size_t c = 0; touching && !hit && c + 1 < corners.size(); ++c) hit = crosses(corners[c], corners[c + 1]);
+        if (hit) take({Selection::Kind::Drawing, static_cast<int>(i)});
     }
     for (std::size_t i = 0; i < schematic.noConnects.size(); ++i) {
         if (inside(schematic.noConnects[i])) take({Selection::Kind::NoConnect, static_cast<int>(i)});
@@ -561,14 +577,15 @@ void SchematicView::selectInside(QRectF box, bool add) {
         const std::size_t count = kind == Selection::Kind::Image ? schematic.images.size() : schematic.tables.size();
         for (std::size_t i = 0; i < count; ++i) {
             const QRectF room = objectBox({kind, static_cast<int>(i)});
-            if (inside({static_cast<Coord>(room.left()), static_cast<Coord>(room.top())}) && inside({static_cast<Coord>(room.right()), static_cast<Coord>(room.bottom())})) {
+            if (touching ? box.intersects(room) : inside({static_cast<Coord>(room.left()), static_cast<Coord>(room.top())}) && inside({static_cast<Coord>(room.right()), static_cast<Coord>(room.bottom())})) {
                 take({kind, static_cast<int>(i)});
             }
         }
     }
     for (std::size_t i = 0; i < schematic.boxes.size(); ++i) {
         const SchSheetBox& sheetBox = schematic.boxes[i];
-        if (inside(sheetBox.position) && inside({sheetBox.position.x + sheetBox.width, sheetBox.position.y + sheetBox.height})) {
+        const QRectF room(point(sheetBox.position), point({sheetBox.position.x + sheetBox.width, sheetBox.position.y + sheetBox.height}));
+        if (touching ? box.intersects(room.normalized()) : inside(sheetBox.position) && inside({sheetBox.position.x + sheetBox.width, sheetBox.position.y + sheetBox.height})) {
             take({Selection::Kind::Sheet, static_cast<int>(i)});
         }
     }
@@ -1903,7 +1920,7 @@ void SchematicView::mouseReleaseEvent(QMouseEvent* event) {
         const Point a = toSchematic(m_bandFrom), b = toSchematic(m_bandTo);
         if ((m_bandTo - m_bandFrom).manhattanLength() >= 4) {
             selectInside(QRectF(QPointF(static_cast<double>(a.x), static_cast<double>(a.y)), QPointF(static_cast<double>(b.x), static_cast<double>(b.y))).normalized(),
-                         m_bandAdds);
+                         m_bandAdds, m_bandTo.x() < m_bandFrom.x());
         } else if (m_bandOnFrame) {
             // A click on the frame or the title block, not a drag from there: its settings.
             m_bandOnFrame = false;
@@ -2079,6 +2096,18 @@ void SchematicView::keyPressEvent(QKeyEvent* event) {
         startFloating(true);
         return;
     }
+    // As KiCad: Esc in the middle of a drag puts everything back where it was.
+    if (event->key() == Qt::Key_Escape && m_dragging) {
+        m_dragging = false;
+        m_dragEnds = 15;
+        if (m_dragMoved) {
+            m_dragMoved = false;
+            if (m_session.undo()) m_session.redoStack.pop_back();  // given up, not a step to redo
+            m_session.notify();
+        }
+        update();
+        return;
+    }
     if (event->key() == Qt::Key_Escape) {
         if (m_wiring) {
             wireFinish();
@@ -2234,7 +2263,8 @@ void SchematicView::paintEvent(QPaintEvent*) {
     if (m_banding) {
         QColor fill = kAccent;
         fill.setAlpha(30);
-        painter.setPen(QPen(kAccent, 1, Qt::DashLine));
+        // As KiCad: a solid frame takes what is wholly inside, a dashed one (drawn to the left) what it touches.
+        painter.setPen(QPen(kAccent, 1, m_bandTo.x() < m_bandFrom.x() ? Qt::DashLine : Qt::SolidLine));
         painter.setBrush(fill);
         painter.drawRect(QRect(m_bandFrom, m_bandTo).normalized());
         painter.setBrush(Qt::NoBrush);
