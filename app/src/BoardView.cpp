@@ -2983,7 +2983,8 @@ void BoardView::renderFrame(int samples) {
         qWarning("ctrlBOARD: the 3D view is drawn without the graphics card (%s)", qPrintable(m_gl->problem()));
         m_gl.reset();
     }
-    m_frame = ctrlboard::io::render(m_scene, camera(), colourOf(Appearance::style().canvas), samples);
+    // Without the card: lit flat while the view moves, lit fully with shadows when it rests.
+    m_frame = ctrlboard::io::render(m_scene, camera(), colourOf(Appearance::style().canvas), samples, samples > 1);
     m_frameSamples = samples;
     m_image = QImage(m_frame.rgb.data(), m_frame.width, m_frame.height, m_frame.width * 3, QImage::Format_RGB888);
     m_pickStale = false;
@@ -2994,7 +2995,7 @@ void BoardView::renderFrame(int samples) {
 void BoardView::ensurePickFrame() {
     if (m_frameStale || m_frameSize != size()) renderFrame(m_fast ? 1 : 2);
     if (m_pickStale || m_frame.width != width() || m_frame.height != height()) {
-        m_frame = ctrlboard::io::render(m_scene, camera(), ctrlboard::io::colourOf(Appearance::style().canvas), 1);
+        m_frame = ctrlboard::io::render(m_scene, camera(), ctrlboard::io::colourOf(Appearance::style().canvas), 1, false);
         m_pickStale = false;
     }
 }

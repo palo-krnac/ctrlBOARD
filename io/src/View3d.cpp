@@ -1,6 +1,7 @@
 #include "ctrlboard/io/View3d.h"
 
 #include <algorithm>
+#include <array>
 #include <cctype>
 #include <cmath>
 #include <cstdio>
@@ -676,7 +677,7 @@ Camera fitCamera(const Scene& scene, int width, int height, double yaw, double p
     return camera;
 }
 
-Frame render(const Scene& scene, const Camera& camera, std::uint32_t background, int samples) {
+Frame render(const Scene& scene, const Camera& camera, std::uint32_t background, int samples, bool lit) {
     const int ss = std::clamp(samples, 1, 3);
     const int w = std::max(1, camera.width) * ss, h = std::max(1, camera.height) * ss;
     std::vector<unsigned char> colour(static_cast<std::size_t>(w) * h * 3);
@@ -772,13 +773,184 @@ Frame render(const Scene& scene, const Camera& camera, std::uint32_t background,
         }
     };
 
+    // Lit as the graphics card lights it (View3dGl.cpp, kFragment): a key light high above the board from the
+    // left of the view, which casts the shadows, a weaker fill from the right, a sky above and the shine of each
+    // material, in linear light; the shadows from a picture of the depths seen from the key light.
+    const Basis view = basisOf(camera);
+    const Bounds3& box = scene.bounds;
+    const Vec3 centre = mul(add(box.min, box.max), 0.5);
+    const auto unit = [](Vec3 v) {
+        const double l = std::sqrt(dot(v, v));
+        return l > 0 ? mul(v, 1 / l) : v;
+    };
+    Vec3 away{view.forward.x, view.forward.y, 0};
+    if (dot(away, away) < 1e-9) away = view.up;
+    away = unit(Vec3{away.x, away.y, 0});
+    const Vec3 toLight = unit(Vec3{-0.60 * view.right.x + 0.35 * away.x, -0.60 * view.right.y + 0.35 * away.y, 0.62});
+    const Vec3 lf = mul(toLight, -1);
+    Vec3 lr = cross(lf, Vec3{0, 0, 1});
+    if (dot(lr, lr) < 1e-6) lr = cross(lf, Vec3{0, 1, 0});
+    lr = unit(lr);
+    const Vec3 lu = unit(cross(lr, lf));
+    double reachR = 1e-3, reachU = 1e-3, reachF = 1e-3;
+    for (int i = 0; i < 8; ++i) {
+        const Vec3 corner = sub(Vec3{i & 1 ? box.max.x : box.min.x, i & 2 ? box.max.y : box.min.y, i & 4 ? box.max.z : box.min.z}, centre);
+        reachR = std::max(reachR, std::abs(dot(corner, lr)));
+        reachU = std::max(reachU, std::abs(dot(corner, lu)));
+        reachF = std::max(reachF, std::abs(dot(corner, lf)));
+    }
+    constexpr int kShadow = 1024;
+    // A point in the picture of the key light: across, down in pixels, and its depth 0 ... 1.
+    const auto lightOf = [&](Vec3 p) {
+        const Vec3 d = sub(p, centre);
+        return Vec3{(dot(d, lr) / reachR * 0.5 + 0.5) * kShadow, (dot(d, lu) / reachU * 0.5 + 0.5) * kShadow,
+                    dot(d, lf) / (reachF * 1.02) * 0.5 + 0.5};
+    };
+    std::vector<float> shadow;
+    if (lit) {
+        shadow.assign(static_cast<std::size_t>(kShadow) * kShadow, std::numeric_limits<float>::infinity());
+        for (const Triangle& t : scene.triangles) {
+            if (t.opacity < 0.999f) continue;
+            const Vec3 a = lightOf(t.a), b = lightOf(t.b), c = lightOf(t.c);
+            const double area = (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
+            if (std::abs(area) < 1e-12) continue;
+            const int x0 = std::max(0, static_cast<int>(std::floor(std::min({a.x, b.x, c.x}))));
+            const int x1 = std::min(kShadow - 1, static_cast<int>(std::ceil(std::max({a.x, b.x, c.x}))));
+            const int y0 = std::max(0, static_cast<int>(std::floor(std::min({a.y, b.y, c.y}))));
+            const int y1 = std::min(kShadow - 1, static_cast<int>(std::ceil(std::max({a.y, b.y, c.y}))));
+            const double inv = 1 / area, step0 = -(c.y - b.y) * inv, step1 = -(a.y - c.y) * inv;
+            for (int y = y0; y <= y1; ++y) {
+                const double px = x0 + 0.5, py = y + 0.5;
+                double w0 = ((b.x - px) * (c.y - py) - (b.y - py) * (c.x - px)) * inv;
+                double w1 = ((c.x - px) * (a.y - py) - (c.y - py) * (a.x - px)) * inv;
+                float* row = &shadow[static_cast<std::size_t>(y) * kShadow];
+                for (int x = x0; x <= x1; ++x, w0 += step0, w1 += step1) {
+                    if (w0 < 0 || w1 < 0 || w0 + w1 > 1) continue;
+                    row[x] = std::min(row[x], static_cast<float>(w0 * a.z + w1 * b.z + (1 - w0 - w1) * c.z));
+                }
+            }
+        }
+    }
+    const auto sunAt = [&](Vec3 l) {
+        // Soft edges: nine looks around the point.
+        if (l.x < 0 || l.y < 0 || l.x >= kShadow || l.y >= kShadow) return 1.0;
+        int seen = 0;
+        for (int i = -1; i <= 1; ++i) {
+            for (int j = -1; j <= 1; ++j) {
+                const int x = std::clamp(static_cast<int>(l.x + i * 1.5), 0, kShadow - 1), y = std::clamp(static_cast<int>(l.y + j * 1.5), 0, kShadow - 1);
+                seen += l.z - 0.0015 <= shadow[static_cast<std::size_t>(y) * kShadow + x] ? 1 : 0;
+            }
+        }
+        return 0.25 + 0.75 * seen / 9.0;
+    };
+    const auto toView = [&](Vec3 n) { return Vec3{dot(n, view.right), dot(n, view.up), -dot(n, view.forward)}; };
+    const Vec3 key = unit(toView(toLight)), fillLight = unit(Vec3{0.62, -0.25, 0.74});
+    const Vec3 keyHalf = unit(add(key, Vec3{0, 0, 1})), fillHalf = unit(add(fillLight, Vec3{0, 0, 1}));
+    std::array<unsigned char, 4096> gamma{};
+    for (std::size_t i = 0; i < gamma.size(); ++i) gamma[i] = static_cast<unsigned char>(std::lround(std::pow(i / 4095.0, 1 / 2.2) * 255));
+    std::array<double, 256> linear{};
+    for (std::size_t i = 0; i < linear.size(); ++i) linear[i] = std::pow(i / 255.0, 2.2);
+    // One point: its colour from its normal (seen from the camera), its material and the key light it gets.
+    const auto shadePoint = [&](Vec3 n, double r, double g, double b, Material m, double sun, unsigned char* out, float opacity) {
+        n = unit(n);
+        if (n.z < 0) n = mul(n, -1);
+        double ks = 0.04, shine = 10;
+        if (m == Material::Mask) ks = 0.35, shine = 90;
+        else if (m == Material::Metal) ks = 1.0, shine = 42;
+        else if (m == Material::Plastic) ks = 0.30, shine = 40;
+        const bool metal = m == Material::Metal;
+        const double sky = 0.5 + 0.5 * n.y;
+        const double diffuse = 0.80 * std::max(dot(n, key), 0.0) * sun + 0.22 * std::max(dot(n, fillLight), 0.0);
+        const double ambient = 0.10 + (0.22 - 0.10) * sky;
+        const double hk = std::max(dot(n, keyHalf), 0.0), hf = std::max(dot(n, fillHalf), 0.0);
+        const double spec = (hk > 0.5 ? std::pow(hk, shine) * sun : 0.0) + (hf > 0.5 ? 0.30 * std::pow(hf, shine) : 0.0);
+        const double light = ambient + diffuse * (metal ? 0.75 : 1.0);
+        const double base[3] = {r, g, b};
+        for (int k = 0; k < 3; ++k) {
+            const double shineColour = metal ? base[k] + (1 - base[k]) * 0.35 : 1.0;
+            double v = base[k] * light + ks * spec * shineColour;
+            if (metal) v += base[k] * 0.28 * sky;
+            if (m == Material::Mask) v += 0.05 * (1 - n.z) * (1 - n.z) * (1 - n.z) * (1 - n.z);
+            const unsigned char c = gamma[static_cast<std::size_t>(std::clamp(v, 0.0, 1.0) * 4095)];
+            out[k] = opacity >= 1 ? c : static_cast<unsigned char>(out[k] + (c - out[k]) * opacity);
+        }
+    };
+    struct Seen {
+        std::array<float, 3> normal{}, light{};
+        std::uint32_t colour = 0;
+        Material material = Material::Matte;
+        bool set = false;
+    };
+    std::vector<Seen> gbuffer(lit ? static_cast<std::size_t>(w) * h : 0);
+    const auto drawLit = [&](const Triangle& t, float opacity, bool solid) {
+        const Vec3 a = screen(t.a), b = screen(t.b), c = screen(t.c);
+        const double area = (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
+        if (std::abs(area) < 1e-9) return;
+        const Vec3 face = cross(sub(t.b, t.a), sub(t.c, t.a));
+        const bool round = smooth(t);
+        const Vec3 na = toView(round ? t.na : face), nb = toView(round ? t.nb : face), nc = toView(round ? t.nc : face);
+        const Vec3 la = lightOf(t.a), lb = lightOf(t.b), lc = lightOf(t.c);
+        const double r = linear[(t.colour >> 16) & 0xff], g = linear[(t.colour >> 8) & 0xff], bl = linear[t.colour & 0xff];
+        const int x0 = std::max(0, static_cast<int>(std::floor(std::min({a.x, b.x, c.x}))));
+        const int x1 = std::min(w - 1, static_cast<int>(std::ceil(std::max({a.x, b.x, c.x}))));
+        const int y0 = std::max(0, static_cast<int>(std::floor(std::min({a.y, b.y, c.y}))));
+        const int y1 = std::min(h - 1, static_cast<int>(std::ceil(std::max({a.y, b.y, c.y}))));
+        const double inv = 1.0 / area;
+        const double step0 = -(c.y - b.y) * inv, step1 = -(a.y - c.y) * inv;
+        for (int y = y0; y <= y1; ++y) {
+            bool entered = false;
+            const double px0 = x0 + 0.5, py = y + 0.5;
+            double w0 = ((b.x - px0) * (c.y - py) - (b.y - py) * (c.x - px0)) * inv - step0;
+            double w1 = ((c.x - px0) * (a.y - py) - (c.y - py) * (a.x - px0)) * inv - step1;
+            for (int x = x0; x <= x1; ++x) {
+                w0 += step0, w1 += step1;
+                const double w2 = 1 - w0 - w1;
+                if (w0 < 0 || w1 < 0 || w2 < 0) {
+                    if (entered) break;
+                    continue;
+                }
+                entered = true;
+                const std::size_t at = static_cast<std::size_t>(y) * w + x;
+                const float z = static_cast<float>(w0 * a.z + w1 * b.z + w2 * c.z);
+                if (z >= depth[at]) continue;
+                const Vec3 n = add(add(mul(na, w0), mul(nb, w1)), mul(nc, w2));
+                const Vec3 l = add(add(mul(la, w0), mul(lb, w1)), mul(lc, w2));
+                if (solid) {
+                    // Kept and lit once the nearest surface of the point is known.
+                    depth[at] = z;
+                    ids[at] = t.id;
+                    Seen& seen = gbuffer[at];
+                    seen.normal = {static_cast<float>(n.x), static_cast<float>(n.y), static_cast<float>(n.z)};
+                    seen.light = {static_cast<float>(l.x), static_cast<float>(l.y), static_cast<float>(l.z)};
+                    seen.colour = t.colour;
+                    seen.material = t.material;
+                    seen.set = true;
+                } else {
+                    shadePoint(n, r, g, bl, t.material, sunAt(l), &colour[at * 3], opacity);
+                    if (ids[at] == 0) ids[at] = t.id;
+                }
+            }
+        }
+    };
+
     std::vector<const Triangle*> glass;
     for (const Triangle& t : scene.triangles) {
         if (t.opacity < 0.999f) {
             glass.push_back(&t);
             continue;
         }
-        draw(t, 1, true);
+        if (lit) {
+            drawLit(t, 1, true);
+        } else {
+            draw(t, 1, true);
+        }
+    }
+    for (std::size_t at = 0; at < gbuffer.size(); ++at) {
+        const Seen& seen = gbuffer[at];
+        if (!seen.set) continue;
+        const std::uint32_t c = seen.colour;
+        shadePoint(Vec3{seen.normal[0], seen.normal[1], seen.normal[2]}, linear[(c >> 16) & 0xff], linear[(c >> 8) & 0xff], linear[c & 0xff],
+                   seen.material, sunAt(Vec3{seen.light[0], seen.light[1], seen.light[2]}), &colour[at * 3], 1.0f);
     }
     const auto drawLine = [&](const Line& line) {
         Vec3 a = screen(line.a), b = screen(line.b);
@@ -801,11 +973,14 @@ Frame render(const Scene& scene, const Camera& camera, std::uint32_t background,
         }
     }
     // See-through parts go last, the farthest first.
-    const Basis basis = basisOf(camera);
-    const auto far = [&](const Triangle* t) { return dot(add(add(t->a, t->b), t->c), basis.forward); };
+    const auto far = [&](const Triangle* t) { return dot(add(add(t->a, t->b), t->c), view.forward); };
     std::sort(glass.begin(), glass.end(), [&](const Triangle* a, const Triangle* b) { return far(a) > far(b); });
     for (const Triangle* t : glass) {
-        draw(*t, t->opacity, false);
+        if (lit) {
+            drawLit(*t, t->opacity, false);
+        } else {
+            draw(*t, t->opacity, false);
+        }
     }
     for (const Line& line : scene.lines) {
         if (pickKind(line.id) == Pick::Dimension) {

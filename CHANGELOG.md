@@ -4,6 +4,12 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ## Nevydané
 
+### 3D bez grafickej karty svieti ako s ňou (T-07)
+
+- Keď OpenGL nie je, 3D pohľad v pokoji aj obrázky MCP `render_3d` majú to isté svetlo ako grafická karta: hlavné
+  a doplnkové svetlo, lesk podľa materiálu (kov, maska, plast, matné), tiene od hlavného svetla s mäkkými okrajmi,
+  výpočet v lineárnom svetle. Počas pohybu pohľadu zostáva rýchle ploché svetlo; hľadanie, čo je pod myšou, sa nemení.
+
 ### Rozliata meď v súboroch pre výrobu ako plochy (D-17)
 
 - Gerber: rozliata meď je zapísaná ako vyplnené oblasti G36/G37, nie tisíce ťahov – plochy s dierami sa rozrežú cez
