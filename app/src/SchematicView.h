@@ -67,6 +67,8 @@ public:
     bool moveSelectedBy(ctrlboard::core::Point step);
     void select(Selection selection);
     void selectAll();
+    // As KiCad: the net name just given hangs on the cursor until a click puts it down; Esc takes it back.
+    void floatLastLabel();
     bool zoomToSelection();  // KiCad's Zoom to Selection
     // As KiCad's Select Connection: the wires joined to the selected wires (end on end, or an end on a wire), on and on.
     void selectConnection();

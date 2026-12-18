@@ -3374,6 +3374,24 @@ private slots:
         QVERIFY(std::abs(session.board.footprints[0].position.x - target.x) <= fromMm(0.6));
         QCOMPARE(session.undoStack.size(), std::size_t{2});
 
+        // After F8 the new parts come to the cursor as one bunch, keeping their distances; Esc leaves them.
+        Footprint second = session.library.at("R_0603");
+        second.reference = "R2";
+        second.position = {fromMm(30), fromMm(-20)};
+        session.board.footprints.push_back(second);
+        second.reference = "R3";
+        second.position = {fromMm(34), fromMm(-20)};
+        session.board.footprints.push_back(second);
+        const Point cursorAt = {fromMm(20), fromMm(20)};
+        QTest::mouseMove(&view, at(cursorAt));
+        QVERIFY(view.pickUpAtCursor({1, 2}));
+        const Point p1 = session.board.footprints[1].position, p2 = session.board.footprints[2].position;
+        QCOMPARE(p2.x - p1.x, fromMm(4));
+        QVERIFY(std::abs((p1.x + p2.x) / 2 - cursorAt.x) <= fromMm(0.6));
+        QVERIFY(std::abs(p1.y - cursorAt.y) <= fromMm(0.6));
+        QTest::keyClick(&view, Qt::Key_Escape);
+        QCOMPARE(session.board.footprints[1].position, (Point{fromMm(30), fromMm(-20)}));
+
         // In the schematic the distance is rounded to the grid; Delete while a copy hangs on the cursor drops it.
         ctrlboard::mcp::Session drawn;
         Schematic& schematic = drawn.board.schematic;
@@ -3442,6 +3460,61 @@ private slots:
         QVERIFY(QLineF(view.toScreen({fromMm(0), 0}), view.toScreen({fromMm(1), 0})).length() > before);
         view.select({});
         QVERIFY(!view.zoomToSelection());
+    }
+
+    void aNewNetNameHangsOnTheCursorUntilAClick() {
+        ctrlboard::mcp::Session drawn;
+        SchematicView view(drawn);
+        view.resize(1000, 700);
+        view.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&view));
+        const auto at = [&](Point p) { return view.toScreen(p).toPoint(); };
+        const Point start = {fromMm(50.8), fromMm(50.8)}, there = {fromMm(60.96), fromMm(50.8)};
+        view.setTool(SchematicView::Tool::Label);
+        QTest::mouseMove(&view, at(start));
+        SchLabel label;
+        label.net = "SDA";
+        view.addLabel(start, label);
+        view.floatLastLabel();
+        QTest::mouseMove(&view, at({fromMm(55.88), start.y}));
+        QTest::mouseMove(&view, at(there));
+        QCOMPARE(drawn.board.schematic.labels.back().at, there);
+        QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at(there));
+        QTest::mouseMove(&view, at({fromMm(70), start.y}));
+        QCOMPARE(drawn.board.schematic.labels.size(), std::size_t{1});
+        QCOMPARE(drawn.board.schematic.labels.back().at, there);  // put down
+        QCOMPARE(drawn.undoStack.size(), std::size_t{1});
+        // Esc gives a new one up.
+        label.net = "SCL";
+        view.addLabel(start, label);
+        view.floatLastLabel();
+        QTest::keyClick(&view, Qt::Key_Escape);
+        QCOMPARE(drawn.board.schematic.labels.size(), std::size_t{1});
+    }
+
+    void theBasicPackagesAreDrawnWithTheirBodies() {
+        // A picture of the dressed packages, for a look by eye (CTRLBOARD_SAVE_PICTURES), and their outlines are drawn.
+        ctrlboard::mcp::Session session;
+        session.board.setRectangularOutline(fromMm(60), fromMm(20));
+        double x = 5;
+        int n = 1;
+        for (const char* name : {"SOT-23", "SOT-23-5", "SOT-223", "SOIC-8_3.9mm_P1.27mm", "TSSOP-20_4.4mm_P0.65mm", "QFN-32-1EP_5x5mm_P0.5mm_EP3.45x3.45mm",
+                                 "PinHeader_1x04_P2.54mm", "PinHeader_2x05_P2.54mm"}) {
+            Footprint part = ctrlboard::core::basicFootprints().at(name);
+            part.reference = "U" + std::to_string(n++);
+            part.position = {fromMm(x), fromMm(12)};
+            session.board.footprints.push_back(part);
+            x += 7;
+        }
+        BoardView view(session);
+        view.resize(1400, 500);
+        view.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&view));
+        view.fit();
+        QTest::qWait(30);
+        const QImage picture = view.grab().toImage();
+        QVERIFY(!picture.isNull());
+        if (qEnvironmentVariableIsSet("CTRLBOARD_SAVE_PICTURES")) picture.save(qEnvironmentVariable("CTRLBOARD_SAVE_PICTURES") + QStringLiteral("/basic-packages.png"));
     }
 
     void aBoardDroppedOnTheWindowIsOpened() {

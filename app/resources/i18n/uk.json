@@ -1488,5 +1488,6 @@
  "Select All": "Вибрати все",
  "Select Connection": "Вибрати з’єднання",
  "Zoom to Selection": "Наблизити до вибраного",
- "Nothing is selected.": "Нічого не вибрано."
+ "Nothing is selected.": "Нічого не вибрано.",
+ "%1 new parts hang on the cursor: a click puts them down, Esc leaves them below the board.": "%1 нових деталей висять на курсорі: клік кладе їх, Esc залишає під платою."
 }

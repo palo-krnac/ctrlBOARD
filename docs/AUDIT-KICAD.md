@@ -67,14 +67,13 @@ Na Windows overené ručne nie je – testy bežia na Linuxe (offscreen a virtu�
 
 ## Ešte otvorené (z porovnania s KiCadom)
 
+Vyriešené neskôr: návestie po zadaní mena visí na kurzore; nové súčiastky po F8 visia na kurzore ako skupina;
+púzdra SOT, SOIC, TSSOP, QFN a lišty majú telo, potlač a courtyard; mená sietí sú veľké ako označenia.
+
+
 - **Klávesy.** Predvolené klávesy nie sú KiCadove: F = prispôsobiť (v KiCade Home), B = prevrátiť (v
   KiCade F). Predvoľba „KiCad“ v nastaveniach to prepne. Treba rozhodnúť, či má byť KiCad predvolený.
 - **Kontrola schémy (ERC) počas kreslenia.** Chyby (skrat dvoch mien siete, voľný drôt) sa ukážu až pri F8.
   KiCad má Kontrolu elektrických pravidiel so značkami priamo vo výkrese.
-- **Návestie siete.** KiCad: najprv meno, potom návestie visí na kurzore. Tu: klik na drôt, potom dialóg,
-  ktorý zakryje výkres.
-- **F8 na dosku.** Nové súčiastky idú pod dosku; KiCad ich dá na kurzor ako skupinu na položenie.
-- **Ostatné footprinty základnej knižnice** (SOT, SOIC, …) sú stále len pady.
-- **Farba návestí** je bledá a malá oproti referenciám.
 - Ďalšie oblasti z tabuľky vyššie (texty polí, skupiny pri späť/znova, vkladanie s anotáciou,
   hierarchické piny) prejsť rovnakým spôsobom – myšou, nie len testami.

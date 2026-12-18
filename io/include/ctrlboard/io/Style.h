@@ -75,7 +75,7 @@ struct DrawingStyle {
     double valueSize = 1.8;       // as large as the references
     double pinNameSize = 1.2;
     double pinNumberSize = 1.0;
-    double labelSize = 1.4;
+    double labelSize = 1.8;
 
     // The colour, or the one it falls back on when it is not set.
     static const std::string& orElse(const std::string& own, const std::string& otherwise) { return own.empty() ? otherwise : own; }

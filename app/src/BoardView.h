@@ -40,7 +40,10 @@ public:
     void selectAll();  // every footprint on a side that is shown
     bool zoomToSelection();  // KiCad's Zoom to Selection
     bool startMove();  // KiCad's M: the selected footprints hang on the cursor
-    bool getAndMove(int index);  // KiCad's Get and Move Footprint: it comes to the cursor
+    bool getAndMove(int index);
+    // As KiCad after Update PCB: these footprints come to the cursor as one bunch, keeping their places among
+    // themselves, and hang on it until a click; Esc leaves them where they were.
+    bool pickUpAtCursor(const std::vector<int>& indices);  // KiCad's Get and Move Footprint: it comes to the cursor
     // What the Draw tool makes on a drawing layer: a line (click by click), a frame or a circle
     // (two clicks), or a dimension (two points, then where its line goes).
     // An arc is three clicks - its start, its end, a point it passes; a polygon is a click for each
