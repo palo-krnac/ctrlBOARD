@@ -138,3 +138,9 @@ Stav k 9. 12. 2026.
 | E-06 | M | Flash WSON 6×5 a cievky 0402 sú predbežné; vybrať podľa miesta a prúdu. |
 | E-07 | M | THVD1420 znesie na zbernici ±16 V (pôvodný THVD2410 ±70 V); tolerancia a záťaž kryštálov; objednávacie číslo ADS1115IRUGR. |
 | E-08 | M | Určiť meraním: prispôsobenie antén a záťažové kondenzátory kryštálov. |
+
+## Z prechodu opráv KiCadu (docs/kicad-opravy.csv)
+- Krížové odkazy listov pri globálnych návestiach (Intersheet refs) – chýbajú.
+- Aliasy zberníc z KiCadu – chýbajú.
+- Zrkadlenie ciest a priechodov s blokom na doske, otáčanie boxu listu, obrázkov a tabuliek – otvorené.
+- Vlastný počiatok mriežky; číslovanie od zvoleného čísla a len vybraných súčiastok – otvorené.

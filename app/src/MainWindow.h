@@ -172,6 +172,7 @@ private:
     QWidget* m_boardPage = nullptr;
     QToolBar* m_boardBar = nullptr;
     QStringList netNamesOffered() const;
+    std::string m_lastLabel;  // the name given last; the next one offered is the one after it (D0, D1, ...)
     void checkSchematic();
     void insertEnclosure();
     void insertStl();

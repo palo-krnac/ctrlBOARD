@@ -1018,6 +1018,37 @@ Schematic flattenSchematic(const Schematic& schematic) {
     return flat;
 }
 
+// Two findings of KiCad about global names over the whole schematic: a global name placed only once leads
+// nowhere, and a plain name on a sheet spelled as a global name looks joined but is not.
+void globalNameProblems(const Schematic& schematic, std::vector<SchProblem>& problems) {
+    const std::vector<std::vector<int>> paths = sheetPaths(schematic);
+    std::map<std::string, int> globals;
+    std::set<std::string> powers;
+    for (const std::vector<int>& path : paths) {
+        const Schematic* sheet = schematic.sheetAt(path);
+        if (!sheet) continue;
+        for (const SchLabel& label : sheet->labels) {
+            if (label.global) ++globals[label.net];
+        }
+        for (const SchSymbol& symbol : sheet->symbols) {
+            if (symbol.symbol.power && !symbol.value.empty()) powers.insert(symbol.value);
+        }
+    }
+    for (const std::vector<int>& path : paths) {
+        const Schematic* sheet = schematic.sheetAt(path);
+        if (!sheet) continue;
+        const std::string name = sheetPathName(schematic, path);
+        for (const SchLabel& label : sheet->labels) {
+            if (label.global && globals[label.net] == 1 && !powers.count(label.net)) {
+                problems.push_back({"global_label_single", "the global net name " + label.net + " is placed only once", label.at, name});
+            }
+            if (!label.global && !label.hierarchical && globals.count(label.net) && paths.size() > 1) {
+                problems.push_back({"label_local_global", "the net name " + label.net + " is plain here but global elsewhere", label.at, name});
+            }
+        }
+    }
+}
+
 SchConnectivity findSchematicNets(const Schematic& schematic) {
     Schematic plain;
     if (writtenOut(schematic, plain)) {
@@ -1025,6 +1056,7 @@ SchConnectivity findSchematicNets(const Schematic& schematic) {
     }
     if (schematic.children.empty()) {
         SchConnectivity result = flatNets(schematic);
+        globalNameProblems(schematic, result.problems);
         // A drawing of one sheet has no box for a hierarchical name to lead to.
         for (const SchLabel& label : schematic.labels) {
             if (label.hierarchical) {
@@ -1049,6 +1081,7 @@ SchConnectivity findSchematicNets(const Schematic& schematic) {
         }
     }
     result.problems.insert(result.problems.end(), ownProblems.begin(), ownProblems.end());
+    globalNameProblems(schematic, result.problems);
     return result;
 }
 
@@ -1555,6 +1588,21 @@ std::vector<SchProblem> offGridPins(const Schematic& schematic) {
     std::vector<SchProblem> found;
     collectOffGrid(schematic, "", found);
     return found;
+}
+
+std::string nextName(const std::string& name) {
+    // Bytes, not letters: a UTF-8 letter never holds an ASCII digit byte, so other scripts are safe.
+    std::size_t end = name.size();
+    while (end > 0 && !(name[end - 1] >= '0' && name[end - 1] <= '9')) --end;
+    if (end == 0) return name;
+    std::size_t start = end;
+    while (start > 0 && name[start - 1] >= '0' && name[start - 1] <= '9') --start;
+    std::string digits = name.substr(start, end - start);
+    int at = static_cast<int>(digits.size()) - 1;
+    while (at >= 0 && digits[at] == '9') digits[at--] = '0';
+    if (at < 0) digits.insert(digits.begin(), '1');
+    else ++digits[at];
+    return name.substr(0, start) + digits + name.substr(end);
 }
 
 bool breakWire(Schematic& sheet, Point at) {

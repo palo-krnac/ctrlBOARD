@@ -2070,3 +2070,30 @@ TEST_CASE("Break Wire makes two wires meeting at the point") {
     REQUIRE(sheet.wires[1].a == Point{fromMm(5.08), 0});
     REQUIRE(sheet.wires[1].b == Point{fromMm(10.16), 0});
 }
+
+TEST_CASE("The next net name of a row goes up by one, as KiCad's increment") {
+    REQUIRE(nextName("D7") == "D8");
+    REQUIRE(nextName("D9") == "D10");
+    REQUIRE(nextName("A9_N") == "A10_N");
+    REQUIRE(nextName("CLK") == "CLK");
+    REQUIRE(nextName("Č9ž") == "Č10ž");
+    REQUIRE(nextName("") == "");
+}
+
+TEST_CASE("A global net name placed once is reported, as KiCad does") {
+    Schematic sheet;
+    sheet.wires = {{{0, 0}, {fromMm(10.16), 0}}};
+    SchLabel label;
+    label.net = "SDA";
+    label.global = true;
+    label.at = {0, 0};
+    sheet.labels.push_back(label);
+    const auto has = [](const Schematic& s, const char* type) {
+        const auto problems = findSchematicNets(s).problems;
+        return std::any_of(problems.begin(), problems.end(), [&](const SchProblem& p) { return p.type == type; });
+    };
+    REQUIRE(has(sheet, "global_label_single"));
+    label.at = {fromMm(10.16), 0};
+    sheet.labels.push_back(label);
+    REQUIRE_FALSE(has(sheet, "global_label_single"));
+}
