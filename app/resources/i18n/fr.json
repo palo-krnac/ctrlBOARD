@@ -1484,5 +1484,9 @@
  "Nothing selected that can move.": "Rien de sélectionné ne peut être déplacé.",
  "Get and Move Footprint...": "Prendre et déplacer l’empreinte...",
  "Get and Move Footprint": "Prendre et déplacer l’empreinte",
- "No footprint %1 that can move.": "Aucune empreinte %1 déplaçable."
+ "No footprint %1 that can move.": "Aucune empreinte %1 déplaçable.",
+ "Select All": "Tout sélectionner",
+ "Select Connection": "Sélectionner la connexion",
+ "Zoom to Selection": "Zoomer sur la sélection",
+ "Nothing is selected.": "Rien n’est sélectionné."
 }

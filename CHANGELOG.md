@@ -27,6 +27,11 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 - Úpravy → Priniesť a presunúť púzdro... podľa označenia.
 - Delete počas presunu zmaže to, čo sa hýbe, jedným krokom späť.
 
+### Prechod opráv KiCadu – výber
+- Úpravy → Označiť všetko (Ctrl+A) aj na doske; v tabuľkách knižnice označí bunky.
+- Úpravy → Označiť spojenie (Ctrl+4) v schéme a Priblížiť na výber v schéme aj na doske.
+- Súčiastka na skrytej strane dosky sa už nedá vybrať klikom.
+
 ### Prechod opráv KiCadu – Späť/Znova a Kopírovanie (docs/kicad-opravy.csv)
 - Ctrl+Z počas kreslenia drôtu, mnohouholníka alebo trasy vezme posledný kúsok (trasa na doske nemala krok späť vôbec);
   počas ťahania Ctrl+Z nerobí nič a Znova počas kreslenia čaká.

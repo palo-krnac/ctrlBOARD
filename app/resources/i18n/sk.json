@@ -1553,5 +1553,9 @@
  "Nothing selected that can move.": "Nič vybrané sa nedá presunúť.",
  "Get and Move Footprint...": "Priniesť a presunúť púzdro...",
  "Get and Move Footprint": "Priniesť a presunúť púzdro",
- "No footprint %1 that can move.": "Púzdro %1, ktoré sa dá presunúť, nie je."
+ "No footprint %1 that can move.": "Púzdro %1, ktoré sa dá presunúť, nie je.",
+ "Select All": "Označiť všetko",
+ "Select Connection": "Označiť spojenie",
+ "Zoom to Selection": "Priblížiť na výber",
+ "Nothing is selected.": "Nič nie je vybrané."
 }

@@ -48,6 +48,23 @@ riešil vo svojich verziách.
 | 13 | Ukladanie/export sa otváral v priečinku programu (na Windows Program Files – nedá sa zapísať) | Vedľa otvorenej dosky, inak kde sa naposledy ukladalo, inak Dokumenty |
 | 14 | Rámik výkresu bez čísel a písmen okolo | Štandardný rámik má čísla stĺpcov hore a dole, písmená riadkov po stranách (každých 50 mm), ako KiCad |
 
+## Prechod všetkých 2431 opráv bežného kreslenia (docs/kicad-opravy.csv)
+
+Z 15 330 opráv sme vybrali 2431, ktoré sa týkajú každodennej práce (výber, vkladanie, prichytávanie,
+otáčanie, presun, drôty, ťahanie, návestia, späť/znova, číslovanie). Každá má v tabuľke riadok: čo KiCad
+opravil, čo sme overili v ctrlBOARD a výsledok. Opravy KiCadu, ktoré riešia to isté správanie, sme
+zlúčili do jednej kontroly (spolu 87 kontrol).
+
+| Výsledok | Opráv KiCadu | Kontrol |
+| --- | ---: | ---: |
+| netýka sa ctrlBOARD (vnútorný kód, dialógy, ktoré nemáme) | 827 | – |
+| v ctrlBOARD už bolo správne (overené testom alebo ručne) | 810 | 49 |
+| v ctrlBOARD chybné alebo chýbalo – opravené, s testom | 755 | 34 |
+| chýba, zatiaľ otvorené | 39 | 4 |
+
+Každá oprava má automatický test (jadro, Qt alebo UI test), okrem tých, kde to riadok výslovne hovorí.
+Na Windows overené ručne nie je – testy bežia na Linuxe (offscreen a virtuálna obrazovka).
+
 ## Ešte otvorené (z porovnania s KiCadom)
 
 - **Klávesy.** Predvolené klávesy nie sú KiCadove: F = prispôsobiť (v KiCade Home), B = prevrátiť (v

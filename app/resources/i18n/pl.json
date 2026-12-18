@@ -1484,5 +1484,9 @@
  "Nothing selected that can move.": "Nic z zaznaczonych nie da się przesunąć.",
  "Get and Move Footprint...": "Pobierz i przesuń obudowę...",
  "Get and Move Footprint": "Pobierz i przesuń obudowę",
- "No footprint %1 that can move.": "Brak obudowy %1, którą można przesunąć."
+ "No footprint %1 that can move.": "Brak obudowy %1, którą można przesunąć.",
+ "Select All": "Zaznacz wszystko",
+ "Select Connection": "Zaznacz połączenie",
+ "Zoom to Selection": "Powiększ do zaznaczenia",
+ "Nothing is selected.": "Nic nie jest zaznaczone."
 }

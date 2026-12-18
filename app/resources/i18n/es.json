@@ -1484,5 +1484,9 @@
  "Nothing selected that can move.": "Nada seleccionado se puede mover.",
  "Get and Move Footprint...": "Traer y mover huella...",
  "Get and Move Footprint": "Traer y mover huella",
- "No footprint %1 that can move.": "No hay huella %1 que se pueda mover."
+ "No footprint %1 that can move.": "No hay huella %1 que se pueda mover.",
+ "Select All": "Seleccionar todo",
+ "Select Connection": "Seleccionar conexión",
+ "Zoom to Selection": "Ampliar a la selección",
+ "Nothing is selected.": "No hay nada seleccionado."
 }

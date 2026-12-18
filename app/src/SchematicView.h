@@ -67,6 +67,9 @@ public:
     bool moveSelectedBy(ctrlboard::core::Point step);
     void select(Selection selection);
     void selectAll();
+    bool zoomToSelection();  // KiCad's Zoom to Selection
+    // As KiCad's Select Connection: the wires joined to the selected wires (end on end, or an end on a wire), on and on.
+    void selectConnection();
     // These symbols of the sheet that is shown, selected; the first brought into the window when it is outside.
     void selectSymbols(const std::vector<int>& indices);
     void copySelected();
