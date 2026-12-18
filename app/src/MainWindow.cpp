@@ -4977,6 +4977,12 @@ void MainWindow::askLabel(core::Point at) {
     const properties::LabelForm fields = properties::labelForm(form, &dialog, label, netNamesOffered());
     fields.name->setObjectName(QStringLiteral("name"));
     fields.name->setCurrentIndex(-1);
+    // As KiCad: the name after the one placed last is offered, ready to be typed over.
+    const std::string offered = core::nextName(m_lastLabel);
+    if (!m_lastLabel.empty() && offered != m_lastLabel && fields.name->lineEdit()) {
+        fields.name->setEditText(QString::fromStdString(offered));
+        fields.name->lineEdit()->selectAll();
+    }
     auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
     form->addRow(buttons);
     connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
@@ -4984,7 +4990,10 @@ void MainWindow::askLabel(core::Point at) {
     fields.name->setFocus();
     if (dialog.exec() == QDialog::Accepted) {
         fields.read(label);
-        if (!label.net.empty()) m_schematic->addLabel(at, label);
+        if (!label.net.empty()) {
+            m_schematic->addLabel(at, label);
+            m_lastLabel = label.net;
+        }
     }
 }
 

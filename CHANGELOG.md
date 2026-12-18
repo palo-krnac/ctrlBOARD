@@ -12,6 +12,10 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 - Nový príkaz Schéma → Prerušiť drôt.
 - Kontrola hlási návestie siete položené na krížení dvoch drôtov.
 
+### Prechod opráv KiCadu – návestia sietí
+- Okno mena siete ponúkne meno o jedno vyššie ako posledné (D7 → D8), ako KiCad.
+- Kontrola hlási globálne meno položené len raz a obyčajné meno, ktoré je inde globálne.
+
 ### Prechod opráv KiCadu – Späť/Znova a Kopírovanie (docs/kicad-opravy.csv)
 - Ctrl+Z počas kreslenia drôtu, mnohouholníka alebo trasy vezme posledný kúsok (trasa na doske nemala krok späť vôbec);
   počas ťahania Ctrl+Z nerobí nič a Znova počas kreslenia čaká.

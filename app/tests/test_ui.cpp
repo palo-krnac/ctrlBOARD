@@ -2837,6 +2837,10 @@ private slots:
 
         // W2: the part is dragged; the wire on its pin stays on the pin, its far end stays where it was.
         const Point farEnd = schematic.wires.front().b;
+        SchLabel name;
+        name.net = "SIG";
+        name.at = farEnd;
+        schematic.labels.push_back(name);
         const Point body = schematic.symbols[0].position;
         QTest::mousePress(&view, Qt::LeftButton, Qt::NoModifier, at(body));
         QTest::mouseMove(&view, at({body.x, body.y + 4 * kSchematicGrid}));
@@ -2851,6 +2855,7 @@ private slots:
         }
         QVERIFY(onPin);
         QVERIFY(farStays);
+        QCOMPARE(schematic.labels.back().at, farEnd);  // the net name at the far end stays with it
     }
 
     // Checks taken from KiCad's fixes of undo and redo (docs/kicad-opravy.csv, U1-U15).
