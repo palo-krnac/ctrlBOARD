@@ -2,7 +2,9 @@
 
 Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR znamená nové funkcie a PATCH opravy; formát súborov sa môže medzi verziami MINOR zmeniť.
 
-## Nevydané
+## 0.4.0 – 2026-12-19
+
+Prvé vydanie po 0.2.0: obsahuje aj všetky zmeny z 0.3.0 nižšie, ktorá ako inštalátor nevyšla.
 
 ### Ďalšie otvorené body z porovnania s KiCadom
 - Číslovať súčiastky...: od zvoleného čísla, po listoch (101, 201, …) a len vybrané súčiastky.
