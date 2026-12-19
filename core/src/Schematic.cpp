@@ -1619,6 +1619,28 @@ std::map<std::string, std::vector<int>> globalNameSheets(const Schematic& root) 
     return sheets;
 }
 
+void turnImage(SchImage& image) {
+    const Point middle{image.at.x + image.width / 2, image.at.y + image.height / 2};
+    std::swap(image.width, image.height);
+    image.at = {middle.x - image.width / 2, middle.y - image.height / 2};
+    image.rotation = (image.rotation + 90) % 360;
+}
+
+void turnSheetBox(SchSheetBox& box) {
+    const auto onGrid = [](Coord v) { return static_cast<Coord>(std::llround(static_cast<double>(v) / kSchematicGrid)) * kSchematicGrid; };
+    const Coord w = box.width, h = box.height;
+    const Point middle{box.position.x + w / 2, box.position.y + h / 2};
+    const Point corner{onGrid(middle.x - h / 2), onGrid(middle.y - w / 2)};
+    // From the old lower left corner (x, y) to the new one: (h - y, x).
+    for (SheetPin& pin : box.pins) {
+        const Coord x = pin.at.x - box.position.x, y = pin.at.y - box.position.y;
+        pin.at = {corner.x + (h - y), corner.y + x};
+    }
+    box.position = corner;
+    box.width = h;
+    box.height = w;
+}
+
 std::string nextName(const std::string& name) {
     // Bytes, not letters: a UTF-8 letter never holds an ASCII digit byte, so other scripts are safe.
     std::size_t end = name.size();

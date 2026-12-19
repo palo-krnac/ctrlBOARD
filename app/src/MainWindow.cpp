@@ -1076,6 +1076,47 @@ void MainWindow::buildActions() {
         const bool moved = onSchematic() ? m_schematic->moveSelectedBy(step) : activeView()->moveSelectedBy(step);
         if (!moved) statusBar()->showMessage(tr("Nothing selected that can move."), 8000);
     });
+    // As KiCad's Position Relative To: the selected part goes to a place given from the grid origin (or the corner
+    // of the board), what goes with it keeping its distances.
+    add(edit, nullptr, "", QT_TR_NOOP("Position Relative to the Grid Origin..."), {}, [this] {
+        if (onLibrary() || onSchematic()) return;
+        const BoardView::Selection picked = m_view->selection();
+        core::Point now;
+        const core::Board& board = m_session.board;
+        if (picked.kind == BoardView::Selection::Kind::Footprint && picked.index < static_cast<int>(board.footprints.size())) {
+            now = board.footprints[static_cast<std::size_t>(picked.index)].position;
+        } else if (picked.kind == BoardView::Selection::Kind::Via && picked.index < static_cast<int>(board.vias.size())) {
+            now = board.vias[static_cast<std::size_t>(picked.index)].position;
+        } else {
+            statusBar()->showMessage(tr("Select a part or a via first."), 8000);
+            return;
+        }
+        QDialog dialog(this);
+        dialog.setObjectName(QStringLiteral("positionRelative"));
+        dialog.setWindowTitle(tr("Position Relative to the Grid Origin"));
+        auto* form = new QFormLayout(&dialog);
+        const auto field = [&](const char* name, double value) {
+            auto* box = new QDoubleSpinBox(&dialog);
+            box->setObjectName(QString::fromLatin1(name));
+            box->setRange(-2000, 2000);
+            box->setDecimals(3);
+            box->setSuffix(QStringLiteral(" mm"));
+            box->setValue(value);
+            return box;
+        };
+        const core::Point origin = board.gridOrigin;
+        QDoubleSpinBox* x = field("x", toMm(now.x - origin.x));
+        QDoubleSpinBox* y = field("y", toMm(now.y - origin.y));
+        form->addRow(tr("To the right of the origin"), x);
+        form->addRow(tr("Above the origin"), y);
+        auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
+        form->addRow(buttons);
+        connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
+        connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+        if (dialog.exec() != QDialog::Accepted) return;
+        const core::Point to{origin.x + fromMm(x->value()), origin.y + fromMm(y->value())};
+        if (!m_view->moveSelectedBy({to.x - now.x, to.y - now.y})) statusBar()->showMessage(tr("Nothing selected that can move."), 8000);
+    });
     // As KiCad's Get and Move Footprint: a footprint chosen by its reference comes to the cursor.
     add(edit, nullptr, "", QT_TR_NOOP("Get and Move Footprint..."), {}, [this] {
         if (onLibrary() || onSchematic()) return;
@@ -2266,6 +2307,7 @@ void MainWindow::buildActions() {
     only(command("Align Items to Grid"), S);
     only(command("Break Wire"), S);
     only(command("Get and Move Footprint..."), B);
+    only(command("Position Relative to the Grid Origin..."), B);
     only(command("Grid Origin Here"), B);
     only(command("Grid Origin Back to the Corner"), B);
     only(command("Sheet and Frame..."), S);

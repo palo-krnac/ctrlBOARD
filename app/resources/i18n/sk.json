@@ -1605,5 +1605,10 @@
  "Rule Areas": "Oblasti s pravidlami",
  "Cutouts": "Výrezy",
  "The selection filter leaves something out.": "Filter výberu niečo vynecháva.",
- "Only in the selection": "Len vo vybranom"
+ "Only in the selection": "Len vo vybranom",
+ "Position Relative to the Grid Origin...": "Poloha od počiatku mriežky...",
+ "Position Relative to the Grid Origin": "Poloha od počiatku mriežky",
+ "Select a part or a via first.": "Najprv vyber súčiastku alebo priechod.",
+ "To the right of the origin": "Vpravo od počiatku",
+ "Above the origin": "Nad počiatkom"
 }

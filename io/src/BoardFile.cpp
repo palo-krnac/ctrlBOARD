@@ -659,7 +659,9 @@ json schematicJson(const Schematic& schematic) {
     if (!schematic.images.empty()) {
         json images = json::array();
         for (const SchImage& image : schematic.images) {
-            images.push_back({{"at", point(image.at)}, {"width", image.width}, {"height", image.height}, {"data", toBase64(image.data)}});
+            json entry = {{"at", point(image.at)}, {"width", image.width}, {"height", image.height}, {"data", toBase64(image.data)}};
+            if (image.rotation != 0) entry["rotation"] = image.rotation;
+            images.push_back(entry);
         }
         result["images"] = images;
     }
@@ -751,6 +753,7 @@ Schematic schematicFrom(const json& j) {
         image.width = entry.value("width", Coord{0});
         image.height = entry.value("height", Coord{0});
         image.data = fromBase64(entry.value("data", std::string()));
+        image.rotation = ((entry.value("rotation", 0) % 360) + 360) % 360 / 90 * 90;
         if (!image.data.empty() && image.width > 0 && image.height > 0) schematic.images.push_back(image);
     }
     for (const json& entry : j.value("tables", json::array())) {

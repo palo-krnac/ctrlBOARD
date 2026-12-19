@@ -2170,3 +2170,42 @@ TEST_CASE("Parts are numbered from a chosen number, by sheet, or only those sele
     REQUIRE(c.symbols[1].reference == "R2");
     REQUIRE(c.children[0].symbols[0].reference == "R3");
 }
+
+TEST_CASE("A sheet box turns with its pins and a picture turns about its middle, as in KiCad") {
+    SchSheetBox box;
+    box.position = {fromMm(25.4), fromMm(25.4)};
+    box.width = 8 * kSchematicGrid;
+    box.height = 4 * kSchematicGrid;
+    box.pins = {{"IN", {box.position.x, box.position.y + 2 * kSchematicGrid}, LabelShape::Input},          // on the left edge
+                {"OUT", {box.position.x + 8 * kSchematicGrid, box.position.y + kSchematicGrid}, LabelShape::Output}};  // on the right
+    const SchSheetBox before = box;
+    turnSheetBox(box);
+    REQUIRE(box.width == before.height);
+    REQUIRE(box.height == before.width);
+    // The left edge became the bottom edge, the right edge the top; all on the grid.
+    REQUIRE(box.pins[0].at.y == box.position.y);
+    REQUIRE(box.pins[1].at.y == box.position.y + box.height);
+    for (const SheetPin& pin : box.pins) {
+        REQUIRE(pin.at.x % kSchematicGrid == 0);
+        REQUIRE(pin.at.y % kSchematicGrid == 0);
+    }
+    for (int i = 0; i < 3; ++i) turnSheetBox(box);
+    REQUIRE(box == before);  // four turns: as it was
+
+    SchImage image;
+    image.at = {0, 0};
+    image.width = fromMm(20);
+    image.height = fromMm(10);
+    image.data = pngHead(200, 100, 0);
+    turnImage(image);
+    REQUIRE(image.rotation == 90);
+    REQUIRE(image.width == fromMm(10));
+    REQUIRE(image.at == Point{fromMm(5), fromMm(-5)});
+    // Kept in the file; drawn turned in the picture of the sheet.
+    Board saved;
+    saved.schematic.images.push_back(image);
+    const Board loaded = io::readBoard(io::writeBoard(saved));
+    REQUIRE(loaded.schematic.images.size() == 1);
+    REQUIRE(loaded.schematic.images[0].rotation == 90);
+    REQUIRE(io::renderSchematicSvg(loaded.schematic).find("transform=\"rotate(-90 ") != std::string::npos);
+}

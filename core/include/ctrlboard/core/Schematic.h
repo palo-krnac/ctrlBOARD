@@ -270,13 +270,19 @@ struct SchSheetBox {
 // kept as it was given (PNG or JPEG bytes), placed by its lower left corner and as big as it is on paper.
 struct SchImage {
     Point at;
-    Coord width = 0, height = 0;
+    Coord width = 0, height = 0;  // the room it takes on the sheet, as it lies (turned or not)
     std::string data;
+    int rotation = 0;              // a quarter turn to the left for each 90: 0, 90, 180, 270
     bool operator==(const SchImage&) const = default;
 };
 // "png", "jpeg" or "" for bytes that are neither; and the size in pixels and the dots per inch the file
 // says (0 when it says none). False when the size cannot be read.
 std::string imageFormat(const std::string& data);
+// A quarter turn to the left about its middle, as KiCad turns pictures.
+void turnImage(SchImage& image);
+// A quarter turn to the left of a sheet box with its pins, about its middle, all on the grid: the pins go
+// round with the edges they are on.
+void turnSheetBox(SchSheetBox& box);
 bool imagePixels(const std::string& data, int& width, int& height, double& dpi);
 // A picture of these bytes as big as the file says (300 dots per inch when it says nothing, as KiCad),
 // times `scale`; empty data when the bytes are no picture.

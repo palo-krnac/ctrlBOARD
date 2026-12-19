@@ -2883,10 +2883,52 @@ private slots:
             menu->setActiveAction(wireRow);
             QTest::keyClick(menu, Qt::Key_Return);
         });
+        // R turns a sheet box with its pins (KiCad's fix R8).
+        {
+            SchSheetBox box;
+            box.name = "power";
+            box.position = {fromMm(76.2), fromMm(76.2)};
+            box.pins.push_back({"IN", {box.position.x, box.position.y + 2 * kSchematicGrid}, LabelShape::Input});
+            const int at = sheet.addSheet(box);
+            view.select({SchematicView::Selection::Kind::Sheet, at});
+            view.rotateSelected();
+            QCOMPARE(sheet.boxes[static_cast<std::size_t>(at)].width, box.height);
+            QCOMPARE(sheet.boxes[static_cast<std::size_t>(at)].pins[0].at.y, sheet.boxes[static_cast<std::size_t>(at)].position.y);
+            drawn.undo();
+            view.select({});
+        }
         // A plain click takes the net name; Alt+click lets the wire under it be taken.
         QTest::mouseClick(&view, Qt::LeftButton, Qt::AltModifier, view.toScreen(label.at).toPoint());
         QCOMPARE(view.selected().size(), std::size_t{1});
         QCOMPARE(view.selected().front().kind, SchematicView::Selection::Kind::Wire);
+    }
+
+    void aPartIsPutAtAPlaceGivenFromTheGridOrigin() {
+        MainWindow window;
+        window.resize(1280, 800);
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        ctrlboard::mcp::Session& session = window.session();
+        session.board.setRectangularOutline(fromMm(40), fromMm(30));
+        session.board.gridOrigin = {fromMm(5), fromMm(5)};
+        Footprint part = session.library.at("R_0603");
+        part.reference = "R1";
+        part.position = {fromMm(20), fromMm(15)};
+        session.board.footprints.push_back(part);
+        session.notify();
+        window.showBoard();
+        auto* board = window.findChild<BoardView*>();
+        board->select({BoardView::Selection::Kind::Footprint, 0});
+        QTimer::singleShot(0, &window, [&] {
+            auto* dialog = window.findChild<QDialog*>("positionRelative");
+            QVERIFY(dialog);
+            QCOMPARE(dialog->findChild<QDoubleSpinBox*>("x")->value(), 15.0);   // where it is now, from the origin
+            dialog->findChild<QDoubleSpinBox*>("x")->setValue(2.5);
+            dialog->findChild<QDoubleSpinBox*>("y")->setValue(-1);
+            dialog->accept();
+        });
+        window.findChild<QAction*>("cmd:Position Relative to the Grid Origin...")->trigger();
+        QCOMPARE(session.board.footprints[0].position, (Point{fromMm(7.5), fromMm(4)}));
     }
 
     void findLooksOnlyInTheSelectionWhenAsked() {
