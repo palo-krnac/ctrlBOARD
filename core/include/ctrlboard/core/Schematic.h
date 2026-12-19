@@ -297,9 +297,14 @@ struct SchTable {
     std::vector<std::vector<std::string>> cells;
     Coord textSize = 1'270'000;   // height of the letters
     bool header = true;           // the first row in bold
+    int rotation = 0;             // a quarter turn to the left about its middle for each 90, as KiCad turns tables
     bool operator==(const SchTable&) const = default;
     Coord width() const;
     Coord height() const;
+    // The room it takes on the sheet, turned as it is: lower left and upper right corner. `at` stays the upper
+    // left corner of the table as it would lie unturned.
+    std::pair<Point, Point> room() const;
+    void turn() { rotation = (rotation + 90) % 360; }
     // Makes it `r` rows by `c` columns: new cells are empty, new columns 20 mm, new rows 5.08 mm.
     void resize(int r, int c);
 };

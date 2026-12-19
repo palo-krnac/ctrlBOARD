@@ -1541,5 +1541,8 @@
  "Position Relative to the Grid Origin": "Положення від початку сітки",
  "Select a part or a via first.": "Спершу виберіть деталь або перехідний отвір.",
  "To the right of the origin": "Праворуч від початку",
- "Above the origin": "Над початком"
+ "Above the origin": "Над початком",
+ "Move Corner To...": "Перемістити кут до...",
+ "Move Corner To": "Перемістити кут до",
+ "Select an outline, an area or a drawing with corners first.": "Спершу виберіть контур, зону або креслення з кутами."
 }

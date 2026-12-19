@@ -474,8 +474,8 @@ SchematicFrame schematicFrame(const Schematic& schematic) {
         include({image.at.x + image.width, image.at.y + image.height});
     }
     for (const SchTable& table : schematic.tables) {
-        include(table.at);
-        include({table.at.x + table.width(), table.at.y - table.height()});
+        include(table.room().first);
+        include(table.room().second);
     }
     for (const SymbolGraphic& drawing : schematic.drawings) {
         if (drawing.kind == SymbolGraphic::Kind::Arc) include(arcMiddle(drawing.a, drawing.b, drawing.radius));
@@ -745,7 +745,14 @@ std::string renderSchematicSvg(const Schematic& schematic, const DrawingStyle& s
     for (const SchTable& table : schematic.tables) {
         const std::string& colour = DrawingStyle::orElse(style.notes, style.text);
         const double size = toMm(table.textSize);
-        svg << "<g class=\"table\" font-size=\"" << number(size) << "\">\n<rect fill=\"none\" stroke=\"" << colour << "\" stroke-width=\"0.25\" x=\""
+        // Turned: the whole table about its middle (to the left: a negative angle, as the picture's Y runs down).
+        std::string turn;
+        if (table.rotation % 360 != 0) {
+            const double cx = (static_cast<double>(table.at.x + table.width() / 2) - minX) / 1e6;
+            const double cy = (maxY - static_cast<double>(table.at.y - table.height() / 2)) / 1e6;
+            turn = " transform=\"rotate(" + std::to_string(-table.rotation) + " " + number(cx) + " " + number(cy) + ")\"";
+        }
+        svg << "<g class=\"table\" font-size=\"" << number(size) << "\"" << turn << ">\n<rect fill=\"none\" stroke=\"" << colour << "\" stroke-width=\"0.25\" x=\""
             << X(table.at.x) << "\" y=\"" << Y(table.at.y) << "\" width=\"" << number(toMm(table.width())) << "\" height=\"" << number(toMm(table.height())) << "\"/>\n";
         Coord x = table.at.x;
         for (std::size_t c = 0; c + 1 < table.columns.size(); ++c) {

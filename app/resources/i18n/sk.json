@@ -1610,5 +1610,8 @@
  "Position Relative to the Grid Origin": "Poloha od počiatku mriežky",
  "Select a part or a via first.": "Najprv vyber súčiastku alebo priechod.",
  "To the right of the origin": "Vpravo od počiatku",
- "Above the origin": "Nad počiatkom"
+ "Above the origin": "Nad počiatkom",
+ "Move Corner To...": "Presunúť roh na...",
+ "Move Corner To": "Presunúť roh na",
+ "Select an outline, an area or a drawing with corners first.": "Najprv vyber obrys, oblasť alebo kresbu s rohmi."
 }
