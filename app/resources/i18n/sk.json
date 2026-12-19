@@ -1562,5 +1562,12 @@
  "<b>%1 parts</b> selected: a change goes to all of them": "Vybraných <b>%1 súčiastok</b>: zmena platí pre všetky",
  "(different)": "(rôzne)",
  "Different on the parts; a footprint typed here goes to all of them.": "Na súčiastkach je rôzne; puzdro zadané tu dostanú všetky.",
- "Different on the parts; what is typed here goes to all of them.": "Na súčiastkach je rôzne; čo sa zadá tu, dostanú všetky."
+ "Different on the parts; what is typed here goes to all of them.": "Na súčiastkach je rôzne; čo sa zadá tu, dostanú všetky.",
+ "Project": "Projekt",
+ "Variants": "Varianty",
+ "Outputs": "Výstupy",
+ "Files in %1": "Súbory v %1",
+ "Not saved yet": "Zatiaľ neuložené",
+ "%1 parts, %2 tracks, %3 copper layers": "%1 súčiastok, %2 ciest, %3 vrstiev medi",
+ "Double click opens it": "Dvojklik ho otvorí"
 }

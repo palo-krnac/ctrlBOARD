@@ -1493,5 +1493,12 @@
  "<b>%1 parts</b> selected: a change goes to all of them": "<b>%1 pièces</b> sélectionnées : une modification s’applique à toutes",
  "(different)": "(différent)",
  "Different on the parts; a footprint typed here goes to all of them.": "Différent selon les pièces ; l’empreinte saisie ici s’applique à toutes.",
- "Different on the parts; what is typed here goes to all of them.": "Différent selon les pièces ; ce qui est saisi ici s’applique à toutes."
+ "Different on the parts; what is typed here goes to all of them.": "Différent selon les pièces ; ce qui est saisi ici s’applique à toutes.",
+ "Project": "Projet",
+ "Variants": "Variantes",
+ "Outputs": "Sorties",
+ "Files in %1": "Fichiers dans %1",
+ "Not saved yet": "Pas encore enregistré",
+ "%1 parts, %2 tracks, %3 copper layers": "%1 pièces, %2 pistes, %3 couches de cuivre",
+ "Double click opens it": "Un double clic l’ouvre"
 }

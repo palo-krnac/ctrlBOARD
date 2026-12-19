@@ -70,6 +70,8 @@
 #include <QPointer>
 #include <QGuiApplication>
 #include <QScrollArea>
+#include <QSet>
+#include <QTreeWidgetItemIterator>
 #include <QUrl>
 #include <QFormLayout>
 #include <QHBoxLayout>
@@ -243,7 +245,9 @@ MainWindow::MainWindow() {
     connect(m_view, &BoardView::selectionChanged, this, [this] { probeFromBoard(m_view); });
     connect(m_schematic, &SchematicView::selectionChanged, this, &MainWindow::probeFromSchematic);
     connect(m_tabs, &QTabWidget::currentChanged, this, &MainWindow::refreshProperties);
+    connect(m_tabs, &QTabWidget::currentChanged, this, &MainWindow::refreshSheets);  // what is open is shown in bold
     connect(m_view, &BoardView::view3dChanged, this, [this] {
+        refreshSheets();
         m_view3d->setChecked(m_view->is3d());
         m_routeTool->setEnabled(onSchematic() || !m_view->is3d());
     });
@@ -2248,19 +2252,52 @@ void MainWindow::buildPanels() {
         return panel;
     };
 
-    // On the left, the sheets of the schematic as a tree: a click opens the sheet.
+    // On the left, as Altium's Projects panel, on every page: the project with its documents (the sheets of the
+    // schematic as a tree, the board, 3D, the library, the outputs) and the files of its folder. A click opens a
+    // document; a double click opens a file of the folder.
     m_sheets = new QTreeWidget(this);
     m_sheets->setObjectName(QStringLiteral("sheetTree"));
     m_sheets->setHeaderHidden(true);
     m_sheets->setMinimumSize(120, 40);
-    m_pagePanels.push_back({dock(tr("Sheets"), m_sheets, Qt::LeftDockWidgetArea), OnSchematic});
+    m_sheets->setIconSize(QSize(16, 16));
+    m_pagePanels.push_back({dock(tr("Project"), m_sheets, Qt::LeftDockWidgetArea), OnAll});
     connect(m_sheets, &QTreeWidget::itemClicked, this, [this](QTreeWidgetItem* item) {
-        std::vector<int> path;
-        for (const QVariant& step : item->data(0, Qt::UserRole).toList()) {
-            path.push_back(step.toInt());
+        switch (static_cast<ProjectItem>(item->data(0, Qt::UserRole + 1).toInt())) {
+            case ProjectItem::Sheet: {
+                std::vector<int> path;
+                for (const QVariant& step : item->data(0, Qt::UserRole).toList()) path.push_back(step.toInt());
+                showSchematic();
+                m_schematic->openSheet(path);
+                break;
+            }
+            case ProjectItem::Board:
+                showBoard();
+                m_view->set3d(false);
+                break;
+            case ProjectItem::View3d:
+                showBoard();
+                m_view->set3d(true);
+                break;
+            case ProjectItem::Library:
+                showPage(m_library);
+                break;
+            case ProjectItem::Output:
+                if (QAction* command = findChild<QAction*>(item->data(0, Qt::UserRole).toString())) command->trigger();
+                break;
+            default:
+                break;
         }
-        showSchematic();
-        m_schematic->openSheet(path);
+        refreshSheets();
+    });
+    connect(m_sheets, &QTreeWidget::itemDoubleClicked, this, [this](QTreeWidgetItem* item) {
+        if (static_cast<ProjectItem>(item->data(0, Qt::UserRole + 1).toInt()) != ProjectItem::File) return;
+        const QString path = item->data(0, Qt::UserRole).toString();
+        if (QFileInfo(path).suffix().toLower() == QStringLiteral("ctrlboard")) {
+            if (QFileInfo(path) == QFileInfo(m_path) || !confirmDiscard()) return;
+            openFile(path);
+        } else {
+            QDesktopServices::openUrl(QUrl::fromLocalFile(path));  // a PDF, a picture, a table: in its own program
+        }
     });
 
     // First column: the eye shows or hides the layer. The selected row is
@@ -2468,39 +2505,112 @@ void MainWindow::refreshSheets() {
     if (!m_sheets) {
         return;
     }
-    // The whole tree anew: sheets are few. The one shown is selected.
+    // The whole tree anew: it is short. What is open is in bold and selected.
     const std::vector<int> shown = m_schematic->sheetPath();
+    const bool onSheets = onSchematic(), onLib = onLibrary(), in3d = !onSheets && !onLib && m_view->is3d();
+    QSet<QString> closed;  // groups the user folded stay folded
+    for (QTreeWidgetItemIterator it(m_sheets); *it; ++it) {
+        if (!(*it)->isExpanded() && (*it)->childCount() > 0) closed.insert((*it)->data(0, Qt::UserRole + 2).toString());
+    }
+    const QSignalBlocker quiet(m_sheets);
     m_sheets->clear();
     QTreeWidgetItem* current = nullptr;
+    const auto item = [&](QTreeWidgetItem* parent, const QString& text, const QString& icon, ProjectItem kind, const QString& key) {
+        auto* made = parent ? new QTreeWidgetItem(parent) : new QTreeWidgetItem(m_sheets);
+        made->setText(0, text);
+        if (!icon.isEmpty()) made->setIcon(0, Icons::forTree(icon));
+        made->setData(0, Qt::UserRole + 1, static_cast<int>(kind));
+        made->setData(0, Qt::UserRole + 2, key);
+        return made;
+    };
+    const auto bold = [&](QTreeWidgetItem* it) {
+        QFont font = it->font(0);
+        font.setBold(true);
+        it->setFont(0, font);
+        current = it;
+    };
+    const QString name = m_path.isEmpty() ? QString::fromStdString(m_session.board.name) : QFileInfo(m_path).completeBaseName();
+    QTreeWidgetItem* project = item(nullptr, m_path.isEmpty() ? name : QFileInfo(m_path).fileName(), QStringLiteral("stack-2"), ProjectItem::Group, QStringLiteral("project"));
+    project->setToolTip(0, m_path.isEmpty() ? tr("Not saved yet") : QDir::toNativeSeparators(m_path));
+
+    // The schematic: its sheets as they are inside one another.
+    QTreeWidgetItem* schematic = item(project, tr("Schematic"), QStringLiteral("sch-sheet"), ProjectItem::Group, QStringLiteral("schematic"));
     const std::function<void(const core::Schematic&, QTreeWidgetItem*, std::vector<int>)> fill =
-        [&](const core::Schematic& sheet, QTreeWidgetItem* item, std::vector<int> path) {
+        [&](const core::Schematic& sheet, QTreeWidgetItem* it, std::vector<int> path) {
             QVariantList steps;
-            for (int step : path) {
-                steps << step;
-            }
-            item->setData(0, Qt::UserRole, steps);
-            if (path == shown) {
-                current = item;
-            }
+            for (int step : path) steps << step;
+            it->setData(0, Qt::UserRole, steps);
+            if (onSheets && path == shown) bold(it);
             for (std::size_t i = 0; i < sheet.boxes.size() && i < sheet.children.size(); ++i) {
-                auto* child = new QTreeWidgetItem(item);
                 // A sheet that repeats another one says so: what is drawn on one is drawn on the other.
                 const std::string& original = sheet.boxes[i].copyOf;
-                child->setText(0, original.empty() ? QString::fromStdString(sheet.boxes[i].name)
-                                                   : tr("%1 (repeats %2)").arg(QString::fromStdString(sheet.boxes[i].name), QString::fromStdString(original)));
+                QTreeWidgetItem* child = item(it, original.empty() ? QString::fromStdString(sheet.boxes[i].name)
+                                                                   : tr("%1 (repeats %2)").arg(QString::fromStdString(sheet.boxes[i].name), QString::fromStdString(original)),
+                                              QStringLiteral("sch-sheet"), ProjectItem::Sheet, QString());
                 if (!original.empty()) child->setToolTip(0, tr("This sheet repeats %1: what is drawn on one of them is drawn on the other.").arg(QString::fromStdString(original)));
                 std::vector<int> deeper = path;
                 deeper.push_back(static_cast<int>(i));
+                QString key = QStringLiteral("sheet");
+                for (int step : deeper) key += QLatin1Char(':') + QString::number(step);
+                child->setData(0, Qt::UserRole + 2, key);
                 fill(sheet.children[i], child, deeper);
             }
         };
-    auto* top = new QTreeWidgetItem(m_sheets);
-    top->setText(0, QString::fromStdString(m_session.board.name));
+    QTreeWidgetItem* top = item(schematic, name, QStringLiteral("sch-sheet"), ProjectItem::Sheet, QStringLiteral("sheet:top"));
     fill(m_session.board.schematic, top, {});
-    m_sheets->expandAll();
-    if (current) {
-        m_sheets->setCurrentItem(current);
+
+    // The board, as 2D and as 3D.
+    QTreeWidgetItem* pcb = item(project, tr("Board"), QStringLiteral("brd-track"), ProjectItem::Board, QStringLiteral("board"));
+    pcb->setToolTip(0, tr("%1 parts, %2 tracks, %3 copper layers").arg(m_session.board.footprints.size()).arg(m_session.board.tracks.size()).arg(m_session.board.copperLayers));
+    if (!onSheets && !onLib && !in3d) bold(pcb);
+    QTreeWidgetItem* solid = item(project, tr("3D"), QStringLiteral("cube"), ProjectItem::View3d, QStringLiteral("3d"));
+    if (in3d) bold(solid);
+
+    // The library the parts come from, and the variants of the board.
+    QTreeWidgetItem* library = item(project, tr("Library"), QStringLiteral("books"), ProjectItem::Library, QStringLiteral("library"));
+    library->setToolTip(0, QDir::toNativeSeparators(LibraryEditor::ownLibraryPath()));
+    if (onLib) bold(library);
+    if (!m_session.board.variants.empty()) {
+        QTreeWidgetItem* variants = item(project, tr("Variants"), QStringLiteral("versions"), ProjectItem::Group, QStringLiteral("variants"));
+        for (const core::Board::Variant& variant : m_session.board.variants) item(variants, QString::fromStdString(variant.name), QString(), ProjectItem::Group, QString());
     }
+
+    // What is made from it: a click gives the dialog of that output.
+    QTreeWidgetItem* outputs = item(project, tr("Outputs"), QStringLiteral("file-export"), ProjectItem::Group, QStringLiteral("outputs"));
+    for (const auto& [command, icon] : std::initializer_list<std::pair<const char*, const char*>>{
+             {"Fabrication Files...", "file-export"}, {"Export PDF...", "pdf"}, {"Print the Schematic...", "printer"}}) {
+        QAction* action = findChild<QAction*>(QStringLiteral("cmd:") + QLatin1String(command));
+        if (!action) continue;
+        QTreeWidgetItem* output = item(outputs, action->text().remove(QLatin1Char('&')), QString::fromLatin1(icon), ProjectItem::Output, QString());
+        output->setData(0, Qt::UserRole, action->objectName());
+    }
+
+    // The files beside the project in its folder, as Altium lists the files of a project.
+    if (!m_path.isEmpty()) {
+        const QDir folder = QFileInfo(m_path).absoluteDir();
+        const QFileInfoList files = folder.entryInfoList(QDir::Files | QDir::NoDotAndDotDot, QDir::Name | QDir::IgnoreCase);
+        QTreeWidgetItem* group = item(nullptr, tr("Files in %1").arg(folder.dirName()), QStringLiteral("folder-open"), ProjectItem::Group, QStringLiteral("files"));
+        group->setToolTip(0, QDir::toNativeSeparators(folder.absolutePath()));
+        int listed = 0;
+        for (const QFileInfo& file : files) {
+            if (file.fileName().startsWith(QLatin1Char('.')) || listed >= 200) continue;
+            QTreeWidgetItem* entry = item(group, file.fileName(), QString(), ProjectItem::File, QString());
+            entry->setIcon(0, m_fileIcons.icon(file));
+            entry->setData(0, Qt::UserRole, file.absoluteFilePath());
+            entry->setToolTip(0, tr("Double click opens it"));
+            if (file == QFileInfo(m_path)) {
+                QFont font = entry->font(0);
+                font.setBold(true);
+                entry->setFont(0, font);
+            }
+            ++listed;
+        }
+    }
+    m_sheets->expandAll();
+    for (QTreeWidgetItemIterator it(m_sheets); *it; ++it) {
+        if (closed.contains((*it)->data(0, Qt::UserRole + 2).toString()) && !(*it)->data(0, Qt::UserRole + 2).toString().isEmpty()) (*it)->setExpanded(false);
+    }
+    if (current) m_sheets->setCurrentItem(current);
 }
 
 void MainWindow::refreshLayers(bool rebuild) {
