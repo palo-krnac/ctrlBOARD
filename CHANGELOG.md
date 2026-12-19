@@ -2,6 +2,17 @@
 
 Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR znamená nové funkcie a PATCH opravy; formát súborov sa môže medzi verziami MINOR zmeniť.
 
+## Nevydané
+
+### Plošný spoj
+- Posúvanie a zväčšovanie dosky kolieskom už nečaká na prekreslenie: kým sa pohľad hýbe, ukazuje sa natiahnutý obraz a okolo neho zmenšený obraz celej dosky (pri oddialení nie sú prázdne okraje); ostrý obraz po zastavení kreslí druhé vlákno a okno medzitým nestojí (veľká doska ~150 ms).
+
+### Okno
+- Panel Projekt je vždy hore v ľavom stĺpci, siete pod ním – aj keď staršie uložené rozloženie dalo siete navrch (rozloženie panelov sa po aktualizácii raz nastaví nanovo).
+
+### Knižnica
+- Nová knižnica `fab_ETH_SW`: Realtek RTL8367RB-CG (ethernetový prepínač 5+2 porty, 5 gigabitových PHY) – značka v 10 častiach, puzdro LQFP-128 s plôškou zospodu, 3D model.
+
 ## 0.4.0 – 2026-12-19
 
 Prvé vydanie po 0.2.0: obsahuje aj všetky zmeny z 0.3.0 nižšie, ktorá ako inštalátor nevyšla.

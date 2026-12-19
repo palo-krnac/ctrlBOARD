@@ -3996,6 +3996,101 @@ private slots:
         QCOMPARE(pages->count(), 3);
     }
 
+    void aLibraryPartIsDrawnForALook() {
+        // For a look by eye: CTRLBOARD_PICTURE_LIB names a .ctrllib, its first part is drawn on the board and every
+        // unit of its first symbol on a sheet, as pictures in CTRLBOARD_SAVE_PICTURES. Without them: nothing.
+        if (!qEnvironmentVariableIsSet("CTRLBOARD_PICTURE_LIB") || !qEnvironmentVariableIsSet("CTRLBOARD_SAVE_PICTURES")) QSKIP("only for pictures");
+        const QString out = qEnvironmentVariable("CTRLBOARD_SAVE_PICTURES");
+        std::vector<Footprint> footprints;
+        std::vector<SymbolDef> symbols;
+        ctrlboard::io::readLibraryParts(ctrlboard::io::readTextFile(qEnvironmentVariable("CTRLBOARD_PICTURE_LIB").toStdString()), footprints, symbols);
+        QVERIFY(!footprints.empty() && !symbols.empty());
+        ctrlboard::mcp::Session session;
+        session.board.setRectangularOutline(fromMm(24), fromMm(24));
+        Footprint part = footprints[0];
+        part.reference = "U1";
+        part.position = {fromMm(12), fromMm(12)};
+        session.board.footprints.push_back(part);
+        BoardView view(session);
+        view.resize(900, 900);
+        view.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&view));
+        view.fit();
+        QTest::qWait(50);
+        view.grab().save(out + "/library-footprint.png");
+        Schematic& sheet = session.board.schematic;
+        const int units = std::max(1, symbols[0].units);
+        for (int u = 1; u <= units; ++u) {
+            SchSymbol unit = makeSchSymbol(sheet, symbols[0], u);
+            unit.reference = "U1";
+            unit.position = {fromMm(50.8 * ((u - 1) % 4) + 25.4), fromMm(-76.2 * ((u - 1) / 4))};
+            sheet.symbols.push_back(unit);
+        }
+        SchematicView drawn(session);
+        drawn.resize(1600, 1100);
+        drawn.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&drawn));
+        drawn.fit();
+        QTest::qWait(50);
+        drawn.grab().save(out + "/library-symbol.png");
+    }
+
+    void theBoardIsDrawnAnewByAnotherThreadWhenTheViewRests() {
+        // Zooming only stretches the kept picture; once the wheel rests it is drawn anew by another thread, and the
+        // window does not wait for it. What comes back is the same picture as one drawn straight away.
+        qputenv("CTRLBOARD_SMOOTH_ZOOM", "1");
+        ctrlboard::mcp::Session session;
+        session.board = sample();
+        BoardView view(session);
+        view.resize(700, 500);
+        view.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&view));
+        view.fit();
+        QTest::qWait(50);
+        for (int notch = 0; notch < 3; ++notch) {
+            QWheelEvent wheel(QPointF(300, 200), view.mapToGlobal(QPointF(300, 200)), {}, {0, 120}, Qt::NoButton, Qt::NoModifier, Qt::NoScrollPhase, false);
+            QApplication::sendEvent(&view, &wheel);
+            QTest::qWait(20);
+        }
+        QTest::qWait(1500);   // the glide, the rest and the picture of the other thread
+        const QImage later = view.grab().toImage();
+        qunsetenv("CTRLBOARD_SMOOTH_ZOOM");
+        qputenv("CTRLBOARD_NO_PAINT_CACHE", "1");
+        const QImage straight = view.grab().toImage();
+        qunsetenv("CTRLBOARD_NO_PAINT_CACHE");
+        QCOMPARE(later.size(), straight.size());
+        int differ = 0;
+        for (int y = 0; y < later.height(); ++y)
+            for (int x = 0; x < later.width(); ++x)
+                if (later.pixel(x, y) != straight.pixel(x, y)) ++differ;
+        QVERIFY2(differ < later.width() * later.height() / 200, qPrintable(QString::number(differ)));
+    }
+
+    void theProjectStaysAtTheTopOfTheLeftColumn() {
+        // An older layout put the nets above the project: the project goes back to the top, the nets under it.
+        MainWindow window;
+        window.resize(1280, 800);
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        QDockWidget *project = nullptr, *nets = nullptr;
+        for (QDockWidget* dock : window.findChildren<QDockWidget*>()) {
+            if (dock->windowTitle() == QStringLiteral("Project")) project = dock;
+            if (dock->windowTitle() == QStringLiteral("Nets")) nets = dock;
+        }
+        QVERIFY(project && nets);
+        window.removeDockWidget(project);
+        window.splitDockWidget(nets, project, Qt::Vertical);
+        project->show();
+        QTest::qWait(50);
+        QVERIFY(nets->geometry().top() < project->geometry().top());
+        window.showSchematic();
+        window.showBoard();
+        QTest::qWait(50);
+        QVERIFY(nets->isVisible() && project->isVisible());
+        QVERIFY(project->geometry().top() < nets->geometry().top());
+        QCOMPARE(project->geometry().left(), nets->geometry().left());
+    }
+
     void aBoardDroppedOnTheWindowIsOpened() {
         // As KiCad: a file dragged from the file manager onto the window is opened.
         Board saved;

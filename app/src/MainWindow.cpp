@@ -231,6 +231,7 @@ MainWindow::MainWindow() {
     // Once the window is up: the sizes of the panels, unless those of the last time were put back.
     QTimer::singleShot(0, this, [this] {
         if (!m_panelsRestored) defaultPanelSizes();
+        keepProjectOnTop();
     });
 
     m_position = new QLabel(this);
@@ -3468,7 +3469,7 @@ void MainWindow::restoreWindow() {
     }
     // The panels as they were left. The first time (and once after the panels became freely sizable): the
     // layers tall enough to show all of them, the findings low, the properties what is left.
-    m_panelsRestored = restoreState(settings.value(QStringLiteral("window/state3")).toByteArray(), 3);
+    m_panelsRestored = restoreState(settings.value(QStringLiteral("window/state4")).toByteArray(), 4);
     showPageItems();   // the panels put back are those of the page shown
 }
 
@@ -3533,7 +3534,7 @@ void MainWindow::closeEvent(QCloseEvent* event) {
         // The size of the window and where the panels are, for the next start.
         QSettings settings;
         settings.setValue(QStringLiteral("window/geometry2"), saveGeometry());
-        settings.setValue(QStringLiteral("window/state3"), saveState(3));
+        settings.setValue(QStringLiteral("window/state4"), saveState(4));
         event->accept();
     } else {
         event->ignore();
@@ -5101,6 +5102,24 @@ void MainWindow::showPageItems() {
     const int commands = pageOfActions(), panels = pageOfPanels();
     for (const auto& [action, pages] : m_pageActions) action->setVisible((pages & commands) != 0);
     for (const auto& [panel, pages] : m_pagePanels) panel->setVisible((pages & panels) != 0);
+    keepProjectOnTop();
+}
+
+// The project with its documents is always at the top of the left column, as in Altium; the nets and any
+// other panel of that side go under it, whatever an older layout put back.
+void MainWindow::keepProjectOnTop() {
+    QDockWidget* project = m_sheets ? qobject_cast<QDockWidget*>(m_sheets->parentWidget()) : nullptr;
+    if (!project || project->isFloating() || dockWidgetArea(project) != Qt::LeftDockWidgetArea || !isVisible()) return;
+    for (QDockWidget* panel : findChildren<QDockWidget*>()) {
+        if (panel == project || panel->isHidden() || panel->isFloating() || dockWidgetArea(panel) != Qt::LeftDockWidgetArea) continue;
+        const bool sameColumn = panel->geometry().left() < project->geometry().right() && project->geometry().left() < panel->geometry().right();
+        if (!tabifiedDockWidgets(panel).contains(project) && (!sameColumn || panel->geometry().top() >= project->geometry().top())) continue;
+        const int below = panel->height(), above = project->height();
+        removeDockWidget(panel);
+        splitDockWidget(project, panel, Qt::Vertical);
+        panel->show();
+        resizeDocks({project, panel}, {std::max(above, 120), std::max(below, 120)}, Qt::Vertical);
+    }
 }
 
 // The buttons down the left side of the schematic: one for each thing that

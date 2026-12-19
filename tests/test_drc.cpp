@@ -7,6 +7,7 @@
 #include "ctrlboard/drc/Drc.h"
 #include "ctrlboard/core/Length.h"
 #include "ctrlboard/io/BoardFile.h"
+#include <set>
 #include "ctrlboard/core/Arrange.h"
 #include "ctrlboard/core/BasicLibrary.h"
 #include "helpers.h"
@@ -1000,4 +1001,27 @@ TEST_CASE("The silkscreen of the basic packages stays off their pads") {
         board.rules.severity["silk_over_pad"] = Severity::Error;
         REQUIRE(count(drc::check(board), "silk_over_pad") == 0);
     }
+}
+
+TEST_CASE("The RTL8367RB of fab_ETH_SW: every pin of the symbol has its pad, the silkscreen stays off them") {
+    std::vector<Footprint> footprints;
+    std::vector<SymbolDef> symbols;
+    io::readLibraryParts(io::readTextFile(CTRLBOARD_TEST_DATA "/../../libraries/ctrlLIBRARY/fab_ETH_SW.ctrllib"), footprints, symbols);
+    REQUIRE(footprints.size() == 1);
+    REQUIRE(symbols.size() == 1);
+    const SymbolDef& rtl = symbols[0];
+    REQUIRE(rtl.footprint == footprints[0].name);
+    std::set<std::string> pads, pins;
+    for (const Pad& pad : footprints[0].pads) pads.insert(pad.name);
+    for (const SymbolPin& pin : rtl.pins) pins.insert(pin.number);
+    REQUIRE(pins.size() == 129);   // 128 leads and the exposed pad
+    REQUIRE(pads == pins);
+    Board board;
+    board.setRectangularOutline(fromMm(40), fromMm(40));
+    Footprint part = footprints[0];
+    part.reference = "U1";
+    part.position = {fromMm(20), fromMm(20)};
+    board.footprints.push_back(part);
+    board.rules.severity["silk_over_pad"] = Severity::Error;
+    REQUIRE(count(drc::check(board), "silk_over_pad") == 0);
 }
