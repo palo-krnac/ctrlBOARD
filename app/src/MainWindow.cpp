@@ -1029,6 +1029,24 @@ void MainWindow::buildActions() {
         if (onSchematic()) m_schematic->selectConnection();
         else if (!onLibrary()) activeView()->selectConnection();
     });
+    // As KiCad's Selection Filter: what a click or a frame on the board may take.
+    QMenu* filter = edit->addMenu(tr("Selection Filter"));
+    filter->setObjectName(QStringLiteral("selectionFilter"));
+    for (const auto& [name, kind] : std::initializer_list<std::pair<const char*, BoardView::Selection::Kind>>{
+             {QT_TR_NOOP("Footprints"), BoardView::Selection::Kind::Footprint}, {QT_TR_NOOP("Tracks"), BoardView::Selection::Kind::Track},
+             {QT_TR_NOOP("Vias"), BoardView::Selection::Kind::Via}, {QT_TR_NOOP("Drawings and Texts"), BoardView::Selection::Kind::Drawing},
+             {QT_TR_NOOP("Keepout Areas"), BoardView::Selection::Kind::Keepout}, {QT_TR_NOOP("Rule Areas"), BoardView::Selection::Kind::RuleArea},
+             {QT_TR_NOOP("Cutouts"), BoardView::Selection::Kind::Cutout}}) {
+        QAction* toggle = filter->addAction(tr(name));
+        toggle->setObjectName(QStringLiteral("filter:") + QLatin1String(name));
+        toggle->setCheckable(true);
+        toggle->setChecked(true);
+        connect(toggle, &QAction::toggled, this, [this, kind = kind](bool on) {
+            m_view->setPickable(kind, on);
+            statusBar()->showMessage(on ? QString() : tr("The selection filter leaves something out."), 6000);
+        });
+    }
+    m_pageActions.emplace_back(filter->menuAction(), OnBoard);
     // As KiCad's Move Exactly: what is selected moves by a distance typed in.
     add(edit, nullptr, "", QT_TR_NOOP("Move Exactly..."), QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_M), [this] {
         if (onLibrary()) return;
@@ -5489,6 +5507,17 @@ void MainWindow::findInSchematic() {
     where = new QHBoxLayout;
     QCheckBox* matchCase = tick("matchCase", tr("Match case"), false);
     QCheckBox* whole = tick("whole", tr("Whole text only"), false);
+    // As KiCad's search in the selection: what was selected when the window opened.
+    QCheckBox* inSelection = tick("inSelection", tr("Only in the selection"), false);
+    const std::vector<int> selectedSheet = m_schematic->sheetPath();
+    std::set<std::pair<int, int>> selectedItems;  // (what it is: 0 part, 1 net name, 2 note; its index)
+    for (const SchematicView::Selection& item : m_schematic->selected()) {
+        if (item.kind == SchematicView::Selection::Kind::Symbol) selectedItems.insert({0, item.index});
+        if (item.kind == SchematicView::Selection::Kind::Label) selectedItems.insert({1, item.index});
+        if (item.kind == SchematicView::Selection::Kind::Text) selectedItems.insert({2, item.index});
+    }
+    inSelection->setEnabled(!selectedItems.empty());
+    inSelection->setChecked(selectedItems.size() > 1);  // several selected: they are what is meant, as in KiCad
     where->addStretch(1);
     form->addRow(where);
     auto* results = new QTreeWidget(dialog);
@@ -5518,7 +5547,18 @@ void MainWindow::findInSchematic() {
     };
     const auto search = [=, this] {
         results->clear();
-        const std::vector<core::SchFound> found = core::findInSchematic(m_session.board.schematic, what->text().toStdString(), options());
+        std::vector<core::SchFound> found = core::findInSchematic(m_session.board.schematic, what->text().toStdString(), options());
+        if (inSelection->isChecked()) {
+            const core::Schematic* shown = m_session.board.schematic.sheetAt(selectedSheet);
+            std::erase_if(found, [&](const core::SchFound& item) {
+                if (item.sheet != selectedSheet || !shown) return true;
+                const bool part = item.kind == core::SchFound::Kind::Reference || item.kind == core::SchFound::Kind::Value || item.kind == core::SchFound::Kind::Field;
+                const bool label = item.kind == core::SchFound::Kind::NetName && item.index < static_cast<int>(shown->labels.size()) &&
+                                   shown->labels[static_cast<std::size_t>(item.index)].net == item.text;
+                const int what = item.kind == core::SchFound::Kind::Text ? 2 : label ? 1 : part || item.kind == core::SchFound::Kind::NetName ? 0 : -1;
+                return !selectedItems.count({what, item.index});
+            });
+        }
         for (const core::SchFound& item : found) {
             const QString sheet = QString::fromStdString(core::sheetPathName(m_session.board.schematic, item.sheet));
             auto* row = new QTreeWidgetItem(results, {sheet.isEmpty() ? tr("Top sheet") : sheet,
@@ -5533,10 +5573,11 @@ void MainWindow::findInSchematic() {
             row->setData(0, Qt::UserRole + 1, QPointF(static_cast<double>(item.at.x), static_cast<double>(item.at.y)));
         }
         count->setText(what->text().isEmpty() ? QString() : tr("Found: %1").arg(found.size()));
-        replaceAll->setEnabled(!found.empty());
+        // Replacing works on the whole schematic; in the selection only finding.
+        replaceAll->setEnabled(!found.empty() && !inSelection->isChecked());
     };
     connect(what, &QLineEdit::textChanged, dialog, search);
-    for (QCheckBox* box : {references, values, netNames, texts, fieldsToo, matchCase, whole}) {
+    for (QCheckBox* box : {references, values, netNames, texts, fieldsToo, matchCase, whole, inSelection}) {
         connect(box, &QCheckBox::toggled, dialog, search);
     }
     // A row is shown on its sheet: selected, in the middle of the window.

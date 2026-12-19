@@ -2889,6 +2889,40 @@ private slots:
         QCOMPARE(view.selected().front().kind, SchematicView::Selection::Kind::Wire);
     }
 
+    void findLooksOnlyInTheSelectionWhenAsked() {
+        MainWindow window;
+        window.resize(1280, 800);
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        ctrlboard::mcp::Session& session = window.session();
+        window.showSchematic();
+        Schematic& sheet = session.board.schematic;
+        for (int i = 0; i < 4; ++i) {
+            SchSymbol r = makeSchSymbol(sheet, builtinSymbols().at("R"));
+            r.reference = "R" + std::to_string(i + 1);
+            r.value = "10k";
+            r.position = {fromMm(25.4 * (i + 1)), fromMm(50.8)};
+            sheet.symbols.push_back(r);
+        }
+        session.notify();
+        auto* schematic = window.findChild<SchematicView*>();
+        QTest::mouseClick(schematic, Qt::LeftButton, Qt::NoModifier, schematic->toScreen(sheet.symbols[1].position).toPoint());
+        QTest::mouseClick(schematic, Qt::LeftButton, Qt::ShiftModifier, schematic->toScreen(sheet.symbols[2].position).toPoint());
+        QCOMPARE(schematic->selected().size(), std::size_t{2});
+        window.findChild<QAction*>("cmd:Find...")->trigger();
+        auto* dialog = window.findChild<QDialog*>("find");
+        QVERIFY(dialog);
+        auto* inSelection = dialog->findChild<QCheckBox*>("inSelection");
+        QVERIFY(inSelection->isChecked());   // several selected: the search is in them
+        dialog->findChild<QLineEdit*>("what")->setText("10k");
+        auto* results = dialog->findChild<QTreeWidget*>("results");
+        QCOMPARE(results->topLevelItemCount(), 2);
+        QVERIFY(!dialog->findChild<QPushButton*>("replaceAll")->isEnabled());
+        inSelection->setChecked(false);
+        QCOMPARE(results->topLevelItemCount(), 4);
+        dialog->close();
+    }
+
     void theNumberPartsDialogNumbersFromAChosenNumberAndOnlyTheSelected() {
         MainWindow window;
         window.resize(1280, 800);
@@ -3624,6 +3658,19 @@ private slots:
         QCOMPARE(view.selection().kind, BoardView::Selection::Kind::Footprint);
         view.selectAll();
         QCOMPARE(view.selectedFootprints().size(), std::size_t{2});
+        // The lasso (Alt+drag on empty board): a free shape around the first two parts takes them, not the third.
+        view.setLayerVisible(session.board.copperLayers - 1, true);
+        view.select({});
+        {
+            const std::vector<Point> shape = {{fromMm(2), fromMm(9)}, {fromMm(13), fromMm(9)}, {fromMm(13), fromMm(2)}, {fromMm(2), fromMm(2)}};
+            QTest::mousePress(&view, Qt::LeftButton, Qt::AltModifier, view.toScreen(shape[0]).toPoint());
+            for (std::size_t i = 1; i < shape.size(); ++i) {
+                const QPoint from = view.toScreen(shape[i - 1]).toPoint(), to = view.toScreen(shape[i]).toPoint();
+                for (int k = 1; k <= 8; ++k) QTest::mouseMove(&view, from + (to - from) * k / 8);
+            }
+            QTest::mouseRelease(&view, Qt::LeftButton, Qt::AltModifier, view.toScreen(shape.back()).toPoint());
+        }
+        QCOMPARE(view.selectedFootprints(), (std::vector<int>{0, 1}));
         // Zoom to Selection: the selected part comes to the middle of the view, bigger than before.
         view.select({BoardView::Selection::Kind::Footprint, 1});
         const double before = QLineF(view.toScreen({fromMm(0), 0}), view.toScreen({fromMm(1), 0})).length();
@@ -3755,6 +3802,18 @@ private slots:
         QCOMPARE(session.undoStack.size(), std::size_t{1});
         session.undo();
         QCOMPARE(session.board.tracks.size(), std::size_t{5});
+
+        // The selection filter: with vias left out, a click on the via takes the track under it.
+        session.notify();
+        view.select({});
+        const QPoint onVia = view.toScreen({fromMm(15), fromMm(10)}).toPoint();
+        QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, onVia);
+        QCOMPARE(view.selection().kind, BoardView::Selection::Kind::Via);
+        view.setPickable(BoardView::Selection::Kind::Via, false);
+        QCOMPARE(view.selection().kind, BoardView::Selection::Kind::None);  // what is left out is let go
+        QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, onVia);
+        QCOMPARE(view.selection().kind, BoardView::Selection::Kind::Track);
+        view.setPickable(BoardView::Selection::Kind::Via, true);
     }
 
     void theProjectPanelListsTheFilesOfTheFolder() {

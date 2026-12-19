@@ -1597,5 +1597,13 @@
  "Value of %1": "Hodnota %1",
  "Net name %1": "Meno siete %1",
  "No connection": "Bez pripojenia",
- "Sheet %1": "List %1"
+ "Sheet %1": "List %1",
+ "Selection Filter": "Filter výberu",
+ "Tracks": "Cesty",
+ "Drawings and Texts": "Kresby a texty",
+ "Keepout Areas": "Zakázané oblasti",
+ "Rule Areas": "Oblasti s pravidlami",
+ "Cutouts": "Výrezy",
+ "The selection filter leaves something out.": "Filter výberu niečo vynecháva.",
+ "Only in the selection": "Len vo vybranom"
 }
