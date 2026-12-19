@@ -3654,6 +3654,36 @@ private slots:
         QCOMPARE(session.board.tracks.size(), std::size_t{5});
     }
 
+    void theProjectPanelListsTheFilesOfTheFolder() {
+        // A saved project: beside its documents, the files of its folder, as Altium lists them.
+        QTemporaryDir folder;
+        Board saved;
+        saved.name = "sensor";
+        saved.setRectangularOutline(fromMm(30), fromMm(20));
+        const QString path = folder.filePath(QStringLiteral("sensor.ctrlboard"));
+        ctrlboard::io::saveBoard(saved, path.toStdString());
+        for (const char* other : {"sensor.pdf", "sensor-gerber.zip", "notes.txt"}) {
+            QFile file(folder.filePath(QString::fromLatin1(other)));
+            QVERIFY(file.open(QIODevice::WriteOnly));
+        }
+        MainWindow window;
+        window.resize(1280, 800);
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        QVERIFY(window.openFile(path));
+        auto* tree = window.findChild<QTreeWidget*>(QStringLiteral("sheetTree"));
+        QCOMPARE(tree->topLevelItemCount(), 2);
+        QCOMPARE(tree->topLevelItem(0)->text(0), QStringLiteral("sensor.ctrlboard"));
+        QTreeWidgetItem* files = tree->topLevelItem(1);
+        QStringList names;
+        for (int i = 0; i < files->childCount(); ++i) names << files->child(i)->text(0);
+        QCOMPARE(names, (QStringList{"notes.txt", "sensor-gerber.zip", "sensor.ctrlboard", "sensor.pdf"}));
+        QVERIFY(files->child(2)->font(0).bold());  // the project that is open
+        window.showSchematic();
+        QTest::qWait(50);
+        if (qEnvironmentVariableIsSet("CTRLBOARD_SAVE_PICTURES")) window.grab().save(qEnvironmentVariable("CTRLBOARD_SAVE_PICTURES") + QStringLiteral("/project-panel.png"));
+    }
+
     void aBoardDroppedOnTheWindowIsOpened() {
         // As KiCad: a file dragged from the file manager onto the window is opened.
         Board saved;
@@ -5700,7 +5730,7 @@ private slots:
         QDockWidget *layers = nullptr, *sheets = nullptr, *nets = nullptr, *properties = nullptr;
         for (QDockWidget* dock : window.findChildren<QDockWidget*>()) {
             if (dock->windowTitle() == QStringLiteral("Layers")) layers = dock;
-            if (dock->windowTitle() == QStringLiteral("Sheets")) sheets = dock;
+            if (dock->windowTitle() == QStringLiteral("Project")) sheets = dock;
             if (dock->windowTitle() == QStringLiteral("Nets")) nets = dock;
             if (dock->windowTitle() == QStringLiteral("Properties")) properties = dock;
         }
@@ -5715,7 +5745,7 @@ private slots:
         for (const char* name : {"Print the Schematic...", "Net Name", "Bus Aliases...", "Sheet and Frame...", "Export SPICE Netlist..."}) {
             QVERIFY2(!command(name)->isVisible(), name);
         }
-        QVERIFY(layers->isVisible() && nets->isVisible() && properties->isVisible() && !sheets->isVisible());
+        QVERIFY(layers->isVisible() && nets->isVisible() && properties->isVisible() && sheets->isVisible());  // the project panel is on every page
 
         // The schematic: its own menu, no board, no 3D, the sheets instead of the layers.
         window.showSchematic();
@@ -5749,13 +5779,13 @@ private slots:
         QVERIFY(!menu("Board")->isVisible() && !menu("Schematic")->isVisible() && !menu("3D")->isVisible() && !menu("Tools")->isVisible());
         QVERIFY(menu("File")->isVisible() && menu("Edit")->isVisible() && menu("View")->isVisible());
         QVERIFY(command("Fit")->isVisible() && command("Undo")->isVisible() && !command("Find...")->isVisible());
-        QVERIFY(!layers->isVisible() && !sheets->isVisible() && !properties->isVisible());
+        QVERIFY(!layers->isVisible() && sheets->isVisible() && !properties->isVisible());  // the project stays at hand
 
         // And back on the board, all of it as it was.
         window.showBoard();
         QVERIFY(menu("Board")->isVisible() && !menu("Schematic")->isVisible());
         QVERIFY(command("Lock / Unlock")->isVisible() && !command("Net Name")->isVisible());
-        QVERIFY(layers->isVisible() && !sheets->isVisible());
+        QVERIFY(layers->isVisible() && sheets->isVisible());
         QVERIFY(modelButton->isVisible());
     }
 
@@ -5859,21 +5889,37 @@ private slots:
 
         auto* tree = window.findChild<QTreeWidget*>(QStringLiteral("sheetTree"));
         QVERIFY(tree);
-        QCOMPARE(tree->topLevelItemCount(), 1);
-        QTreeWidgetItem* powerItem = tree->topLevelItem(0)->child(0);
+        // As Altium's Projects panel: the project, its schematic with the sheets inside one another, the board,
+        // 3D, the library and the outputs.
+        QCOMPARE(tree->topLevelItemCount(), 1);  // not saved: no folder to list
+        QTreeWidgetItem* project = tree->topLevelItem(0);
+        QStringList parts;
+        for (int i = 0; i < project->childCount(); ++i) parts << project->child(i)->text(0);
+        QCOMPARE(parts, (QStringList{"Schematic", "Board", "3D", "Library", "Outputs"}));
+        QTreeWidgetItem* topSheet = project->child(0)->child(0);
+        QTreeWidgetItem* powerItem = topSheet->child(0);
         QCOMPARE(powerItem->text(0), QStringLiteral("power"));
         QCOMPARE(powerItem->child(0)->text(0), QStringLiteral("filter"));
 
-        // The tree belongs to the schematic: it is shown there, not beside the board.
-        QVERIFY(tree->parentWidget()->isHidden());
+        // The panel is there on every page; what is open is in bold.
+        QVERIFY(!tree->parentWidget()->isHidden());
+        QVERIFY(project->child(1)->font(0).bold());
         window.showSchematic();
         QVERIFY(!tree->parentWidget()->isHidden());
         // A click opens the sheet, and the tree shows where one is.
         QCoreApplication::processEvents();
+        powerItem = tree->topLevelItem(0)->child(0)->child(0)->child(0);
         QTest::mouseClick(tree->viewport(), Qt::LeftButton, Qt::NoModifier, tree->visualItemRect(powerItem->child(0)).center());
         auto* schematic = window.findChild<SchematicView*>();
         QCOMPARE(schematic->sheetPath(), (std::vector<int>{0, 0}));
         QCOMPARE(tree->currentItem()->text(0), QStringLiteral("filter"));
+        QVERIFY(tree->currentItem()->font(0).bold());
+        // A click on the board opens the board.
+        QTreeWidgetItem* boardItem = tree->topLevelItem(0)->child(1);
+        QTest::mouseClick(tree->viewport(), Qt::LeftButton, Qt::NoModifier, tree->visualItemRect(boardItem).center());
+        QVERIFY(!window.findChild<SchematicView*>()->isVisible());
+        QVERIFY(tree->topLevelItem(0)->child(1)->font(0).bold());
+        QVERIFY(!tree->parentWidget()->isHidden());
 
         // The panels: sheets on the left, layers on the right.
         QCOMPARE(window.dockWidgetArea(qobject_cast<QDockWidget*>(tree->parentWidget())), Qt::LeftDockWidgetArea);
@@ -5885,6 +5931,8 @@ private slots:
         }
         QVERIFY(layers);
         QCOMPARE(window.dockWidgetArea(layers), Qt::RightDockWidgetArea);
+        QVERIFY(!layers->isHidden());   // the board is shown after the click on it: its layers are there
+        window.showSchematic();
         QVERIFY(layers->isHidden());   // the layers are of the board
     }
 
@@ -6732,7 +6780,7 @@ private slots:
         for (QDockWidget* dock : window.findChildren<QDockWidget*>()) {
             if (dock->windowTitle() == QStringLiteral("Layers")) layers = dock;
             if (dock->windowTitle() == QStringLiteral("Properties")) properties = dock;
-            if (dock->windowTitle() == QStringLiteral("Sheets")) sheets = dock;
+            if (dock->windowTitle() == QStringLiteral("Project")) sheets = dock;
             if (dock->windowTitle() == QStringLiteral("Nets")) nets = dock;
         }
         QVERIFY(layers && properties && sheets && nets);
@@ -6759,7 +6807,7 @@ private slots:
             QVERIFY(right->isVisible() && left->isVisible() && properties->isVisible());
             QCOMPARE(layers->isVisible(), page == 0);
             QCOMPARE(nets->isVisible(), page == 0);
-            QCOMPARE(sheets->isVisible(), page == 1);
+            QVERIFY(sheets->isVisible());  // the project panel: on every page
             // The right column: wider by its left edge, then narrower again.
             int before = right->width();
             drag({right->x() - 2, right->y() + 40}, {-120, 0});

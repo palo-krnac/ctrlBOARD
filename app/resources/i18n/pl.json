@@ -1493,5 +1493,12 @@
  "<b>%1 parts</b> selected: a change goes to all of them": "Zaznaczono <b>%1 elementów</b>: zmiana dotyczy wszystkich",
  "(different)": "(różne)",
  "Different on the parts; a footprint typed here goes to all of them.": "Różne w elementach; obudowa wpisana tutaj trafi do wszystkich.",
- "Different on the parts; what is typed here goes to all of them.": "Różne w elementach; to, co tu wpiszesz, trafi do wszystkich."
+ "Different on the parts; what is typed here goes to all of them.": "Różne w elementach; to, co tu wpiszesz, trafi do wszystkich.",
+ "Project": "Projekt",
+ "Variants": "Warianty",
+ "Outputs": "Wyjścia",
+ "Files in %1": "Pliki w %1",
+ "Not saved yet": "Jeszcze nie zapisano",
+ "%1 parts, %2 tracks, %3 copper layers": "%1 elementów, %2 ścieżek, %3 warstw miedzi",
+ "Double click opens it": "Dwuklik otwiera"
 }
