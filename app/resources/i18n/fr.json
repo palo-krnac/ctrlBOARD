@@ -1536,5 +1536,10 @@
  "Rule Areas": "Zones de règles",
  "Cutouts": "Découpes",
  "The selection filter leaves something out.": "Le filtre de sélection laisse quelque chose de côté.",
- "Only in the selection": "Seulement dans la sélection"
+ "Only in the selection": "Seulement dans la sélection",
+ "Position Relative to the Grid Origin...": "Position par rapport à l’origine de la grille...",
+ "Position Relative to the Grid Origin": "Position par rapport à l’origine de la grille",
+ "Select a part or a via first.": "Sélectionnez d’abord une pièce ou une via.",
+ "To the right of the origin": "À droite de l’origine",
+ "Above the origin": "Au-dessus de l’origine"
 }

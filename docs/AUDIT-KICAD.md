@@ -59,8 +59,11 @@ zlúčili do jednej kontroly (spolu 87 kontrol). Čísla sú po doplnení panelu
 | --- | ---: | ---: |
 | netýka sa ctrlBOARD (vnútorný kód, dialógy, ktoré nemáme) | 827 | – |
 | v ctrlBOARD už bolo správne (overené testom alebo ručne) | 810 | 49 |
-| v ctrlBOARD chybné alebo chýbalo – opravené, s testom | 775 | 36 |
-| chýba, zatiaľ otvorené | 19 | 2 |
+| v ctrlBOARD chybné alebo chýbalo – opravené, s testom | 794 | 38 |
+| chýba, zatiaľ otvorené | 0 | 0 |
+
+Drobnosti, ktoré pri opravených kontrolách ešte zostávajú (sú v docs/OTVORENE.md): otáčanie tabuliek v schéme,
+zrkadlenie ciest a priechodov s blokom na doske, Move Corner To.
 
 Každá oprava má automatický test (jadro, Qt alebo UI test), okrem tých, kde to riadok výslovne hovorí.
 Na Windows overené ručne nie je – testy bežia na Linuxe (offscreen a virtuálna obrazovka).

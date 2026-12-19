@@ -1536,5 +1536,10 @@
  "Rule Areas": "Зони правил",
  "Cutouts": "Вирізи",
  "The selection filter leaves something out.": "Фільтр вибору щось пропускає.",
- "Only in the selection": "Лише у вибраному"
+ "Only in the selection": "Лише у вибраному",
+ "Position Relative to the Grid Origin...": "Положення від початку сітки...",
+ "Position Relative to the Grid Origin": "Положення від початку сітки",
+ "Select a part or a via first.": "Спершу виберіть деталь або перехідний отвір.",
+ "To the right of the origin": "Праворуч від початку",
+ "Above the origin": "Над початком"
 }

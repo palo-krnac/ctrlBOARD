@@ -941,7 +941,8 @@ void SchematicView::rotateSelected() {
     bool any = false;
     for (const Selection& item : m_selected) {
         any = any || item.kind == Selection::Kind::Symbol || item.kind == Selection::Kind::Text || item.kind == Selection::Kind::Reference ||
-              item.kind == Selection::Kind::Value || item.kind == Selection::Kind::Drawing || item.kind == Selection::Kind::Label;
+              item.kind == Selection::Kind::Value || item.kind == Selection::Kind::Drawing || item.kind == Selection::Kind::Label ||
+              item.kind == Selection::Kind::Sheet || item.kind == Selection::Kind::Image;
     }
     if (!any) {
         return;
@@ -975,6 +976,10 @@ void SchematicView::rotateSelected() {
             label.rotation = (labelDirection(schematic, label) + 90) % 360;
         } else if (item.kind == Selection::Kind::Text) {
             schematic.texts[item.index].rotation = schematic.texts[item.index].rotation == 90 ? 0 : 90;
+        } else if (item.kind == Selection::Kind::Sheet) {
+            turnSheetBox(schematic.boxes[static_cast<std::size_t>(item.index)]);
+        } else if (item.kind == Selection::Kind::Image) {
+            turnImage(schematic.images[static_cast<std::size_t>(item.index)]);
         } else if (item.kind == Selection::Kind::Reference) {
             schematic.symbols[item.index].referenceUpright = !schematic.symbols[item.index].referenceUpright;
         } else if (item.kind == Selection::Kind::Value) {

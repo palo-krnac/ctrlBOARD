@@ -11,6 +11,8 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 - Úpravy → Filter výberu na doske: púzdra, cesty, priechody, kresby, oblasti a výrezy sa dajú z výberu vynechať.
 - Výber lasom na doske: Alt+ťahanie na prázdnom mieste.
 - Hľadať v schéme „Len vo vybranom“ (pri viacerých vybraných zapnuté samo).
+- R otočí aj box listu (s pinmi) a obrázok v schéme.
+- Úpravy → Poloha od počiatku mriežky... (KiCad Position Relative) pre súčiastku alebo priechod.
 
 ### Panel Projekt ako v Altiu
 - Ľavý panel „Projekt“ je na každej stránke (doska, schéma, knižnica): projekt so schémou a stromom listov, doska, 3D, knižnica, varianty a výstupy; klik otvorí, čo je otvorené, je tučne.

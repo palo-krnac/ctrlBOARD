@@ -725,8 +725,20 @@ std::string renderSchematicSvg(const Schematic& schematic, const DrawingStyle& s
     for (const SchImage& image : schematic.images) {
         const std::string format = imageFormat(image.data);
         if (format.empty()) continue;
-        svg << "<image x=\"" << X(image.at.x) << "\" y=\"" << Y(image.at.y + image.height) << "\" width=\"" << number(toMm(image.width)) << "\" height=\""
-            << number(toMm(image.height)) << "\" preserveAspectRatio=\"none\" href=\"data:image/" << format << ";base64," << toBase64(image.data)
+        if (image.rotation % 360 == 0) {
+            svg << "<image x=\"" << X(image.at.x) << "\" y=\"" << Y(image.at.y + image.height) << "\" width=\"" << number(toMm(image.width)) << "\" height=\""
+                << number(toMm(image.height)) << "\" preserveAspectRatio=\"none\" href=\"data:image/" << format << ";base64," << toBase64(image.data)
+                << "\" xlink:href=\"data:image/" << format << ";base64," << toBase64(image.data) << "\"/>\n";
+            continue;
+        }
+        // Turned: drawn as it was, about the middle of its room, then turned (to the left: a negative angle,
+        // as the picture's Y runs down).
+        const bool sideways = image.rotation % 180 != 0;
+        const Coord w = sideways ? image.height : image.width, h = sideways ? image.width : image.height;
+        const double cx = (static_cast<double>(image.at.x + image.width / 2) - minX) / 1e6, cy = (maxY - static_cast<double>(image.at.y + image.height / 2)) / 1e6;
+        svg << "<image x=\"" << number(cx - toMm(w) / 2) << "\" y=\"" << number(cy - toMm(h) / 2) << "\" width=\"" << number(toMm(w)) << "\" height=\""
+            << number(toMm(h)) << "\" transform=\"rotate(" << -image.rotation << " " << number(cx) << " " << number(cy)
+            << ")\" preserveAspectRatio=\"none\" href=\"data:image/" << format << ";base64," << toBase64(image.data)
             << "\" xlink:href=\"data:image/" << format << ";base64," << toBase64(image.data) << "\"/>\n";
     }
     // Tables: their lines in the colour of the notes, the letters of each cell from its left side, the first row bold.
