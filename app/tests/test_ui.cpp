@@ -3679,9 +3679,19 @@ private slots:
         for (int i = 0; i < files->childCount(); ++i) names << files->child(i)->text(0);
         QCOMPARE(names, (QStringList{"notes.txt", "sensor-gerber.zip", "sensor.ctrlboard", "sensor.pdf"}));
         QVERIFY(files->child(2)->font(0).bold());  // the project that is open
+        // Pictures of the panel on each page, to be looked at.
+        const auto picture = [&](const char* name) {
+            QTest::qWait(80);
+            if (qEnvironmentVariableIsSet("CTRLBOARD_SAVE_PICTURES")) {
+                window.grab().save(qEnvironmentVariable("CTRLBOARD_SAVE_PICTURES") + QStringLiteral("/project-panel-%1.png").arg(QLatin1String(name)));
+            }
+        };
         window.showSchematic();
-        QTest::qWait(50);
-        if (qEnvironmentVariableIsSet("CTRLBOARD_SAVE_PICTURES")) window.grab().save(qEnvironmentVariable("CTRLBOARD_SAVE_PICTURES") + QStringLiteral("/project-panel.png"));
+        picture("schematic");
+        window.showBoard();
+        picture("board");
+        window.showLibrary(QString());
+        picture("library");
     }
 
     void aBoardDroppedOnTheWindowIsOpened() {

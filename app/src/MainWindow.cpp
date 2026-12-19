@@ -3302,7 +3302,7 @@ void MainWindow::defaultPanelSizes() {
             rightHeights << (layers ? std::min(room * 55 / 100, rows * rowHeight + 34) : problems ? room * 15 / 100 : room * 30 / 100);
         } else if (dockWidgetArea(panel) == Qt::LeftDockWidgetArea) {
             left << panel;
-            leftHeights << (panel->widget() == m_sheets ? room * 25 / 100 : room * 75 / 100);
+            leftHeights << (panel->widget() == m_sheets ? room * 50 / 100 : room * 50 / 100);  // the project and the nets half each
         }
     }
     if (!right.isEmpty()) {
