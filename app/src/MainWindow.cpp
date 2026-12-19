@@ -1019,6 +1019,7 @@ void MainWindow::buildActions() {
     });
     add(edit, nullptr, "", QT_TR_NOOP("Select Connection"), QKeySequence(Qt::CTRL | Qt::Key_4), [this] {
         if (onSchematic()) m_schematic->selectConnection();
+        else if (!onLibrary()) activeView()->selectConnection();
     });
     // As KiCad's Move Exactly: what is selected moves by a distance typed in.
     add(edit, nullptr, "", QT_TR_NOOP("Move Exactly..."), QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_M), [this] {
@@ -2185,7 +2186,6 @@ void MainWindow::buildActions() {
     only(command("Bus Aliases..."), S);
     only(command("Align Items to Grid"), S);
     only(command("Break Wire"), S);
-    only(command("Select Connection"), S);
     only(command("Get and Move Footprint..."), B);
     only(command("Sheet and Frame..."), S);
     only(command("Simulate..."), S);
@@ -2317,6 +2317,7 @@ void MainWindow::buildPanels() {
     auto* form = new QFormLayout(properties);
     m_propertyTitle = new QLabel(properties);
     m_value = new QLineEdit(properties);
+    m_value->setObjectName(QStringLiteral("partValue"));
     m_x = lengthBox(0, -10000, 10000);
     m_y = lengthBox(0, -10000, 10000);
     m_rotation = new QDoubleSpinBox(properties);
@@ -2333,9 +2334,11 @@ void MainWindow::buildPanels() {
     m_side = new QComboBox(properties);
     m_side->addItems({tr("Front"), tr("Back")});
     m_doNotPlace = new QCheckBox(tr("Do not place"), properties);
+    m_doNotPlace->setObjectName(QStringLiteral("partDoNotPlace"));
     // Every parameter of the part: manufacturer, mpn, datasheet, license...
     // The empty last row adds a new one; an empty value removes one.
     m_fields = new QTableWidget(0, 2, properties);
+    m_fields->setObjectName(QStringLiteral("partFields"));
     m_fields->setHorizontalHeaderLabels({tr("Field"), tr("Content")});
     m_fields->horizontalHeader()->setSectionResizeMode(0, QHeaderView::Interactive);
     m_fields->horizontalHeader()->setStretchLastSection(true);
@@ -2390,6 +2393,7 @@ void MainWindow::buildPanels() {
     connect(m_doNotPlace, &QCheckBox::clicked, this, &MainWindow::applyProperties);
 
     m_problems = new QListWidget(this);
+    m_problems->setObjectName(QStringLiteral("problems"));
     m_problems->setWordWrap(true);
     m_problems->setMinimumSize(120, 40);
     m_pagePanels.push_back({dock(tr("Problems"), m_problems, Qt::RightDockWidgetArea), OnBoard | OnSchematic});
@@ -2413,6 +2417,18 @@ void MainWindow::buildPanels() {
         }
     });
     connect(m_problems, &QListWidget::currentRowChanged, this, [this](int row) {
+        if (m_schematicChecked && row >= 0 && row < static_cast<int>(m_schematicProblems.size())) {
+            // A finding of the schematic: its sheet is opened and the view comes to it.
+            const core::SchProblem& problem = m_schematicProblems[static_cast<std::size_t>(row)];
+            for (const std::vector<int>& path : core::sheetPaths(m_session.board.schematic)) {
+                if (core::sheetPathName(m_session.board.schematic, path) != problem.sheet) continue;
+                showSchematic();
+                if (m_schematic->sheetPath() != path) m_schematic->openSheet(path);
+                m_schematic->showPoint(problem.at);
+                break;
+            }
+            return;
+        }
         if (row >= 0 && row < static_cast<int>(m_problemPlaces.size())) {
             m_view->zoomTo(m_problemPlaces[row]);
         }
@@ -2437,8 +2453,11 @@ void MainWindow::sessionChanged() {
     // first edit is kept; with nothing to take back they do nothing.
     m_undo->setEnabled(true);
     m_redo->setEnabled(true);  // the library editor keeps a history of its own
-    // Findings of the last check may no longer hold.
-    if (m_problems->count() > 0) {
+    // Findings of the last check may no longer hold: those of the schematic are found again, as KiCad's marks
+    // stay where they are; those of the board go.
+    if (m_schematicChecked) {
+        checkSchematicQuietly();
+    } else if (m_problems->count() > 0) {
         m_problems->clear();
         m_problemPlaces.clear();
         m_view->setMarkers({});
@@ -2552,7 +2571,122 @@ void MainWindow::refreshNets() {
     m_open->setText(total == 0 ? tr("All connected") : tr("Open connections: %1").arg(total));
 }
 
+// The parts selected now, when there are several: symbols of the sheet shown, or footprints of the board.
+static std::vector<int> severalSelected(bool schematic, SchematicView* sheetView, BoardView* boardView) {
+    std::vector<int> picked;
+    if (schematic) {
+        for (const SchematicView::Selection& item : sheetView->selected()) {
+            if (item.kind == SchematicView::Selection::Kind::Symbol && item.index < static_cast<int>(sheetView->sheet().symbols.size())) picked.push_back(item.index);
+        }
+    } else if (boardView->selection().kind == BoardView::Selection::Kind::Footprint) {
+        picked = boardView->selectedFootprints();
+    }
+    return picked.size() >= 2 ? picked : std::vector<int>{};
+}
+
+bool MainWindow::showSeveral() {
+    const bool schematic = onSchematic();
+    const std::vector<int> picked = severalSelected(schematic, m_schematic, m_view);
+    m_multi.reset();
+    m_value->setPlaceholderText(QString());
+    m_doNotPlace->setTristate(false);
+    if (picked.empty()) return false;
+    multiedit::Shared shared;
+    if (schematic) {
+        std::vector<const core::SchSymbol*> items;
+        for (int index : picked) items.push_back(&m_schematic->sheet().symbols[static_cast<std::size_t>(index)]);
+        shared = multiedit::shared(items, [](const core::SchSymbol& s) { return s.footprint; });
+    } else {
+        std::vector<const core::Footprint*> items;
+        for (int index : picked) items.push_back(&m_session.board.footprints[static_cast<std::size_t>(index)]);
+        shared = multiedit::shared(items, [](const core::Footprint& f) { return f.name; });
+    }
+    m_refreshing = true;
+    // Several at once: what they share can be changed for all; where they are and how they turn cannot.
+    for (QWidget* field : std::initializer_list<QWidget*>{m_x, m_y, m_rotation, m_z, m_modelPick, m_modelDrop, m_side}) field->setEnabled(false);
+    for (QWidget* field : std::initializer_list<QWidget*>{m_value, m_doNotPlace, m_fields}) field->setEnabled(true);
+    for (QDoubleSpinBox* field : {m_x, m_y, m_rotation}) field->setValue(field->minimum());
+    m_model->setText(QString());
+    m_propertyTitle->setText(tr("<b>%1 parts</b> selected: a change goes to all of them").arg(picked.size()));
+    m_value->setText(shared.value ? QString::fromStdString(*shared.value) : QString());
+    m_value->setPlaceholderText(shared.value ? QString() : tr("(different)"));
+    m_doNotPlace->setTristate(!shared.doNotPlace.has_value());
+    m_doNotPlace->setCheckState(!shared.doNotPlace ? Qt::PartiallyChecked : *shared.doNotPlace ? Qt::Checked : Qt::Unchecked);
+    const int extra = schematic ? 1 : 0;   // the footprint, in the schematic only
+    m_fields->setRowCount(static_cast<int>(shared.fields.size()) + extra + 1);
+    int row = 0;
+    if (schematic) {
+        auto* key = new QTableWidgetItem(tr("Footprint"));
+        key->setFlags(key->flags() & ~Qt::ItemIsEditable);
+        key->setData(Qt::UserRole, true);
+        m_fields->setItem(row, 0, key);
+        auto* content = new QTableWidgetItem(shared.footprint ? QString::fromStdString(*shared.footprint) : QString());
+        if (!shared.footprint) content->setToolTip(tr("Different on the parts; a footprint typed here goes to all of them."));
+        m_fields->setItem(row++, 1, content);
+    }
+    for (const auto& [key, content] : shared.fields) {
+        m_fields->setItem(row, 0, new QTableWidgetItem(QString::fromStdString(key)));
+        auto* cell = new QTableWidgetItem(QString::fromStdString(content));
+        if (shared.mixed.count(key)) cell->setToolTip(tr("Different on the parts; what is typed here goes to all of them."));
+        m_fields->setItem(row++, 1, cell);
+    }
+    m_fields->setItem(row, 0, new QTableWidgetItem);
+    m_fields->setItem(row, 1, new QTableWidgetItem);
+    m_multi = shared;
+    m_refreshing = false;
+    return true;
+}
+
+bool MainWindow::applySeveral() {
+    if (!m_multi) return false;
+    const bool schematic = onSchematic();
+    const std::vector<int> picked = severalSelected(schematic, m_schematic, m_view);
+    if (picked.empty()) return false;
+    multiedit::Typed typed;
+    typed.value = m_value->text().trimmed().toStdString();
+    if (m_doNotPlace->checkState() != Qt::PartiallyChecked) typed.doNotPlace = m_doNotPlace->checkState() == Qt::Checked;
+    for (int row = 0; row < m_fields->rowCount(); ++row) {
+        const QTableWidgetItem* key = m_fields->item(row, 0);
+        const QString content = m_fields->item(row, 1) ? m_fields->item(row, 1)->text().trimmed() : QString();
+        if (key && key->data(Qt::UserRole).toBool()) {
+            typed.footprint = content.toStdString();
+            continue;
+        }
+        const QString name = key ? key->text().trimmed() : QString();
+        if (!name.isEmpty()) typed.fields[name.toStdString()] = content.toStdString();
+    }
+    core::Board copy = m_session.board;
+    bool changed = false;
+    if (schematic) {
+        core::Schematic& sheet = m_schematic->sheet();
+        const auto setFootprint = [](core::SchSymbol& s, const std::string& name) {
+            if (s.footprint == name) return false;
+            s.footprint = name;
+            return true;
+        };
+        std::vector<core::SchSymbol> before;
+        for (int index : picked) before.push_back(sheet.symbols[static_cast<std::size_t>(index)]);
+        for (int index : picked) changed = multiedit::apply(sheet.symbols[static_cast<std::size_t>(index)], *m_multi, typed, setFootprint) || changed;
+        if (changed) {
+            // The step of undo is the board as it was before the change.
+            for (std::size_t i = 0; i < picked.size(); ++i) std::swap(before[i], sheet.symbols[static_cast<std::size_t>(picked[i])]);
+            m_session.checkpoint();
+            for (std::size_t i = 0; i < picked.size(); ++i) std::swap(before[i], sheet.symbols[static_cast<std::size_t>(picked[i])]);
+        }
+    } else {
+        const auto noFootprint = [](core::Footprint&, const std::string&) { return false; };
+        for (int index : picked) changed = multiedit::apply(copy.footprints[static_cast<std::size_t>(index)], *m_multi, typed, noFootprint) || changed;
+        if (changed) {
+            m_session.checkpoint();
+            m_session.board.footprints = copy.footprints;
+        }
+    }
+    if (changed) m_session.notify();
+    return true;
+}
+
 void MainWindow::refreshProperties() {
+    if (showSeveral()) return;
     const core::Board& board = m_session.board;
     // With nothing to edit the fields are empty: grey fields with the numbers of something selected before
     // read as if they were of something. (Rows are not hidden: Qt 6.4's form layout writes past its memory
@@ -2694,6 +2828,8 @@ void MainWindow::refreshProperties() {
 }
 
 void MainWindow::applyProperties() {
+    if (m_refreshing) return;
+    if (applySeveral()) return;
     core::Board& board = m_session.board;
     if (onSchematic()) {
         const SchematicView::Selection picked = m_schematic->selection();
@@ -3570,6 +3706,17 @@ void MainWindow::updateBoardFromSchematic() {
     showProblems(lines, {});
     statusBar()->showMessage(tr("Schematic: %1 parts added below the board, %2 updated, %3 nets.")
                                  .arg(report.added.size()).arg(report.updated.size()).arg(report.nets), 8000);
+    // As KiCad: the new parts hang on the cursor as one bunch; a click puts them down, Esc leaves them below.
+    std::vector<int> added;
+    for (int f = 0; f < static_cast<int>(m_session.board.footprints.size()); ++f) {
+        if (std::find(report.added.begin(), report.added.end(), m_session.board.footprints[static_cast<std::size_t>(f)].reference) != report.added.end()) {
+            added.push_back(f);
+        }
+    }
+    if (!added.empty() && m_view->pickUpAtCursor(added)) {
+        m_view->setFocus();
+        statusBar()->showMessage(tr("%1 new parts hang on the cursor: a click puts them down, Esc leaves them below the board.").arg(added.size()), 12000);
+    }
 }
 
 // Values, footprints and references changed on the board go back into the schematic.
@@ -4053,6 +4200,9 @@ void MainWindow::unrouteAll() {
 }
 
 void MainWindow::checkRules() {
+    m_schematicChecked = false;
+    m_schematicProblems.clear();
+    m_schematic->setProblems({});
     const drc::Report report = drc::check(m_session.board);
     QStringList lines;
     std::vector<core::Point> places;
@@ -4101,12 +4251,13 @@ int MainWindow::printSchematic(QPrinter& printer) const {
     // On paper the drawing is black on white whatever the colours of the screen.
     ctrlboard::io::DrawingStyle style = ctrlboard::io::drawingStyle("classic");
     style.paper = "#ffffff";
+    const auto globals = ctrlboard::core::globalNameSheets(root);
     for (const std::vector<int>& sheetPath : paths) {
         const ctrlboard::core::Schematic* sheet = root.sheetAt(sheetPath);
         ++number;
         if (!sheet) continue;
         QSvgRenderer renderer(QByteArray::fromStdString(
-            ctrlboard::io::renderSchematicSvg(*sheet, style, m_session.board.name, number, static_cast<int>(paths.size()))));
+            ctrlboard::io::renderSchematicSvg(*sheet, style, m_session.board.name, number, static_cast<int>(paths.size()), &globals)));
         if (!renderer.isValid()) continue;
         if (printed == 0) {
             if (!painter.begin(&printer)) return 0;
@@ -4131,11 +4282,12 @@ bool MainWindow::writePdf(const QString& path, QString* error) const {
     const ctrlboard::core::Schematic& root = m_session.board.schematic;
     const std::vector<std::vector<int>> paths = ctrlboard::core::sheetPaths(root);
     int number = 0;
+    const auto globals = ctrlboard::core::globalNameSheets(root);
     for (const std::vector<int>& sheetPath : paths) {
         const ctrlboard::core::Schematic* sheet = root.sheetAt(sheetPath);
         ++number;
         if (sheet && !(sheet->symbols.empty() && sheet->wires.empty() && paths.size() == 1)) {
-            pages.push_back(ctrlboard::io::renderSchematicSvg(*sheet, Appearance::style(), m_session.board.name, number, static_cast<int>(paths.size())));
+            pages.push_back(ctrlboard::io::renderSchematicSvg(*sheet, Appearance::style(), m_session.board.name, number, static_cast<int>(paths.size()), &globals));
         }
     }
     ctrlboard::io::SvgOptions options;
@@ -5089,6 +5241,7 @@ void MainWindow::askLabel(core::Point at) {
         fields.read(label);
         if (!label.net.empty()) {
             m_schematic->addLabel(at, label);
+            m_schematic->floatLastLabel();
             m_lastLabel = label.net;
         }
     }
@@ -5477,6 +5630,14 @@ void MainWindow::editProperties() {
 }
 
 void MainWindow::checkSchematic() {
+    m_schematicChecked = true;  // from now on the marks follow every edit, until the board is checked
+    checkSchematicQuietly();
+    const int nets = static_cast<int>(core::findSchematicNets(m_session.board.schematic).nets.size());
+    statusBar()->showMessage(m_schematicProblems.empty() ? tr("The schematic has no problems: %1 nets.").arg(nets)
+                                                         : tr("Problems found: %1").arg(m_schematicProblems.size()), 10000);
+}
+
+void MainWindow::checkSchematicQuietly() {
     core::SchConnectivity result = core::findSchematicNets(m_session.board.schematic);
     for (core::SchProblem& problem : core::offGridPins(m_session.board.schematic)) result.problems.push_back(std::move(problem));
     QStringList lines;
@@ -5485,9 +5646,10 @@ void MainWindow::checkSchematic() {
         lines << (problem.sheet.empty() ? QString() : QStringLiteral("[%1] ").arg(QString::fromStdString(problem.sheet))) +
                      QString::fromStdString(problem.message);
     }
+    const QSignalBlocker quiet(m_problems);  // filling the list is not a choice of a row
     showProblems(lines, {});
-    statusBar()->showMessage(lines.isEmpty() ? tr("The schematic has no problems: %1 nets.").arg(result.nets.size())
-                                             : tr("Problems found: %1").arg(lines.size()), 10000);
+    m_schematicProblems = result.problems;
+    m_schematic->setProblems(result.problems);
 }
 
 // ---- 3D: enclosure, models, dimensions, collisions -------------------------------

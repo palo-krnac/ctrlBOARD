@@ -8,6 +8,7 @@
 #include "ctrlboard/core/Length.h"
 #include "ctrlboard/io/BoardFile.h"
 #include "ctrlboard/core/Arrange.h"
+#include "ctrlboard/core/BasicLibrary.h"
 #include "helpers.h"
 
 using namespace ctrlboard::core;
@@ -983,4 +984,20 @@ TEST_CASE("A slot is judged by its narrow side and by its whole length") {
     REQUIRE(count("hole_to_hole") == 1);
     board.vias[0].position.x += fromMm(1.0);
     REQUIRE(count("hole_to_hole") == 0);
+}
+
+TEST_CASE("The silkscreen of the basic packages stays off their pads") {
+    for (const char* name : {"SOT-23", "SOT-23-5", "SOT-23-6", "SOT-223", "SOIC-8_3.9mm_P1.27mm", "SOIC-16_3.9mm_P1.27mm", "TSSOP-20_4.4mm_P0.65mm",
+                             "QFN-32-1EP_5x5mm_P0.5mm_EP3.45x3.45mm", "QFN-16-1EP_3x3mm_P0.5mm_EP1.7x1.7mm", "PinHeader_1x04_P2.54mm",
+                             "PinHeader_2x05_P2.54mm"}) {
+        INFO(name);
+        Board board;
+        board.setRectangularOutline(fromMm(40), fromMm(40));
+        Footprint part = basicFootprints().at(name);
+        part.reference = "U1";
+        part.position = {fromMm(20), fromMm(20)};
+        board.footprints.push_back(part);
+        board.rules.severity["silk_over_pad"] = Severity::Error;
+        REQUIRE(count(drc::check(board), "silk_over_pad") == 0);
+    }
 }

@@ -1590,6 +1590,21 @@ std::vector<SchProblem> offGridPins(const Schematic& schematic) {
     return found;
 }
 
+std::map<std::string, std::vector<int>> globalNameSheets(const Schematic& root) {
+    std::map<std::string, std::vector<int>> sheets;
+    const std::vector<std::vector<int>> paths = sheetPaths(root);
+    for (std::size_t p = 0; p < paths.size(); ++p) {
+        const Schematic* sheet = root.sheetAt(paths[p]);
+        if (!sheet) continue;
+        for (const SchLabel& label : sheet->labels) {
+            if (!label.global) continue;
+            std::vector<int>& on = sheets[label.net];
+            if (on.empty() || on.back() != static_cast<int>(p) + 1) on.push_back(static_cast<int>(p) + 1);
+        }
+    }
+    return sheets;
+}
+
 std::string nextName(const std::string& name) {
     // Bytes, not letters: a UTF-8 letter never holds an ASCII digit byte, so other scripts are safe.
     std::size_t end = name.size();
