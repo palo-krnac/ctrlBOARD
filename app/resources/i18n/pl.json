@@ -1488,5 +1488,10 @@
  "Select All": "Zaznacz wszystko",
  "Select Connection": "Zaznacz połączenie",
  "Zoom to Selection": "Powiększ do zaznaczenia",
- "Nothing is selected.": "Nic nie jest zaznaczone."
+ "Nothing is selected.": "Nic nie jest zaznaczone.",
+ "%1 new parts hang on the cursor: a click puts them down, Esc leaves them below the board.": "%1 nowych elementów wisi na kursorze: kliknięcie je kładzie, Esc zostawia je pod płytką.",
+ "<b>%1 parts</b> selected: a change goes to all of them": "Zaznaczono <b>%1 elementów</b>: zmiana dotyczy wszystkich",
+ "(different)": "(różne)",
+ "Different on the parts; a footprint typed here goes to all of them.": "Różne w elementach; obudowa wpisana tutaj trafi do wszystkich.",
+ "Different on the parts; what is typed here goes to all of them.": "Różne w elementach; to, co tu wpiszesz, trafi do wszystkich."
 }

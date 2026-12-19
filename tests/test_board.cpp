@@ -2131,3 +2131,32 @@ TEST_CASE("A text in a font drawn as outlines is filled with strokes of a fine p
     board.drawings[0].font.clear();
     REQUIRE(ctrlboard::io::writeBoard(board).find("\"font\"") == std::string::npos);
 }
+
+TEST_CASE("The packages of the basic library wear a body, silkscreen and a courtyard around their pads") {
+    for (const char* name : {"SOT-23", "SOT-23-5", "SOT-23-6", "SOT-223", "SOIC-8_3.9mm_P1.27mm", "TSSOP-20_4.4mm_P0.65mm",
+                             "QFN-32-1EP_5x5mm_P0.5mm_EP3.45x3.45mm", "PinHeader_1x04_P2.54mm", "PinHeader_2x05_P2.54mm"}) {
+        INFO(name);
+        const Footprint footprint = basicFootprints().at(name);
+        Coord left = 0, right = 0, bottom = 0, top = 0;
+        int courtyard = 0, fab = 0, silk = 0;
+        for (const FootprintGraphic& g : footprint.graphics) {
+            if (g.kind != FootprintGraphic::Kind::Line) continue;
+            if (g.layer == DrawLayer::Courtyard) {
+                ++courtyard;
+                left = std::min({left, g.a.x, g.b.x}), right = std::max({right, g.a.x, g.b.x});
+                bottom = std::min({bottom, g.a.y, g.b.y}), top = std::max({top, g.a.y, g.b.y});
+            }
+            fab += g.layer == DrawLayer::Fabrication;
+            silk += g.layer == DrawLayer::Silkscreen;
+        }
+        REQUIRE(courtyard == 4);
+        REQUIRE(fab >= 4);
+        REQUIRE(silk >= 1);
+        for (const Pad& pad : footprint.pads) {  // every pad inside the courtyard
+            REQUIRE(pad.offset.x - pad.width / 2 >= left);
+            REQUIRE(pad.offset.x + pad.width / 2 <= right);
+            REQUIRE(pad.offset.y - pad.height / 2 >= bottom);
+            REQUIRE(pad.offset.y + pad.height / 2 <= top);
+        }
+    }
+}

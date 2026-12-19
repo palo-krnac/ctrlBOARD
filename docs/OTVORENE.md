@@ -140,12 +140,8 @@ Stav k 9. 12. 2026.
 | E-08 | M | Určiť meraním: prispôsobenie antén a záťažové kondenzátory kryštálov. |
 
 ## Z prechodu opráv KiCadu (docs/kicad-opravy.csv)
-- Krížové odkazy listov pri globálnych návestiach (Intersheet refs) – chýbajú.
-- Aliasy zberníc z KiCadu – chýbajú.
 - Zrkadlenie ciest a priechodov s blokom na doske, otáčanie boxu listu, obrázkov a tabuliek – otvorené.
 - Vlastný počiatok mriežky; číslovanie od zvoleného čísla a len vybraných súčiastok – otvorené.
 - Move Corner To a Position Relative z KiCadu – chýbajú.
-- Panel vlastností pre viac vybraných naraz (spoločné hodnoty) – chýba.
 - Hľadanie len vo vybranom (Find on Selection), lasso výber, filter výberu – chýbajú.
-- Na doske sa vyberá len jedna cesta naraz; označenie celej siete ciest (KiCad U) chýba.
 - Menu na rozlíšenie prekrytých vecí (Clarify Selection) – chýba.

@@ -557,6 +557,10 @@ void BoardView::select(Selection selection) {
     }
     m_selection = selection;
     m_group.clear();
+    m_trackSet.clear();
+    m_viaSet.clear();
+    if (selection.kind == Selection::Kind::Track) m_trackSet.push_back(selection.index);
+    if (selection.kind == Selection::Kind::Via) m_viaSet.push_back(selection.index);
     if (selection.kind == Selection::Kind::Footprint) {
         m_group.push_back(selection.index);
     }
@@ -564,7 +568,72 @@ void BoardView::select(Selection selection) {
     update();
 }
 
+// The tracks and vias selected together. The set is kept only while the selection is one of them: a track or
+// via selected some other way (a new track, a drag) stands alone.
+void BoardView::trueUpCopperSet() {
+    const bool track = m_selection.kind == Selection::Kind::Track, via = m_selection.kind == Selection::Kind::Via;
+    const std::vector<int>& own = track ? m_trackSet : m_viaSet;
+    if ((!track && !via) || std::find(own.begin(), own.end(), m_selection.index) == own.end()) {
+        m_trackSet.clear();
+        m_viaSet.clear();
+        if (track) m_trackSet.push_back(m_selection.index);
+        if (via) m_viaSet.push_back(m_selection.index);
+    }
+    const auto valid = [](std::vector<int>& set, std::size_t size) {
+        set.erase(std::remove_if(set.begin(), set.end(), [&](int i) { return i < 0 || i >= static_cast<int>(size); }), set.end());
+    };
+    valid(m_trackSet, m_session.board.tracks.size());
+    valid(m_viaSet, m_session.board.vias.size());
+}
+
+bool BoardView::selectConnection() {
+    trueUpCopperSet();
+    const Board& board = m_session.board;
+    if (m_trackSet.empty() && m_viaSet.empty()) return false;
+    std::vector<char> tracks(board.tracks.size(), 0), vias(board.vias.size(), 0);
+    std::vector<std::pair<bool, int>> todo;  // (is a via, index)
+    for (int t : m_trackSet) if (t < static_cast<int>(tracks.size())) tracks[t] = 1, todo.push_back({false, t});
+    for (int v : m_viaSet) if (v < static_cast<int>(vias.size())) vias[v] = 1, todo.push_back({true, v});
+    if (todo.empty()) return false;
+    // Copper joins end on end on one layer, and through a via on every layer; it goes no further than the net.
+    while (!todo.empty()) {
+        const auto [isVia, index] = todo.back();
+        todo.pop_back();
+        const int net = isVia ? board.vias[index].net : board.tracks[index].net;
+        std::vector<std::pair<Point, int>> ends;  // the point and its layer (-1: every layer)
+        if (isVia) ends.push_back({board.vias[index].position, -1});
+        else ends.push_back({board.tracks[index].a, board.tracks[index].layer}), ends.push_back({board.tracks[index].b, board.tracks[index].layer});
+        for (const auto& [at, layer] : ends) {
+            for (std::size_t t = 0; t < board.tracks.size(); ++t) {
+                const Track& track = board.tracks[t];
+                if (tracks[t] || track.net != net || (layer >= 0 && track.layer != layer) || !(track.a == at || track.b == at)) continue;
+                tracks[t] = 1;
+                todo.push_back({false, static_cast<int>(t)});
+            }
+            for (std::size_t v = 0; v < board.vias.size(); ++v) {
+                if (vias[v] || board.vias[v].net != net || !(board.vias[v].position == at)) continue;
+                vias[v] = 1;
+                todo.push_back({true, static_cast<int>(v)});
+            }
+        }
+    }
+    const auto keepFirst = [](std::vector<int>& set, const std::vector<char>& taken) {
+        const int first = set.empty() ? -1 : set.front();
+        set.clear();
+        if (first >= 0) set.push_back(first);
+        for (int i = 0; i < static_cast<int>(taken.size()); ++i) if (taken[i] && i != first) set.push_back(i);
+    };
+    keepFirst(m_trackSet, tracks);
+    keepFirst(m_viaSet, vias);
+    m_sceneStale = m_frameStale = true;
+    emit selectionChanged();
+    update();
+    return true;
+}
+
 void BoardView::selectFootprints(std::vector<int> indices) {
+    m_trackSet.clear();
+    m_viaSet.clear();
     const int count = static_cast<int>(m_session.board.footprints.size());
     std::vector<int> group;
     for (int index : indices) {
@@ -601,6 +670,19 @@ void BoardView::distributeSelected(bool horizontal) {
 
 void BoardView::toggleLockSelected() {
     Board& board = m_session.board;
+    // Several tracks and vias: anything unlocked among them, lock all; all locked, unlock all.
+    trueUpCopperSet();
+    if (m_trackSet.size() + m_viaSet.size() > 1) {
+        bool lock = false;
+        for (int t : m_trackSet) lock = lock || (t < static_cast<int>(board.tracks.size()) && !board.tracks[t].locked);
+        for (int v : m_viaSet) lock = lock || (v < static_cast<int>(board.vias.size()) && !board.vias[v].locked);
+        m_session.checkpoint();
+        for (int t : m_trackSet) if (t < static_cast<int>(board.tracks.size())) board.tracks[t].locked = lock;
+        for (int v : m_viaSet) if (v < static_cast<int>(board.vias.size())) board.vias[v].locked = lock;
+        emit selectionChanged();
+        finishEdit();
+        return;
+    }
     // A track or a via: locked, it is not deleted here and stays when the board is unrouted.
     if (m_selection.kind == Selection::Kind::Track && m_selection.index < static_cast<int>(board.tracks.size())) {
         m_session.checkpoint();
@@ -1078,6 +1160,24 @@ void BoardView::mousePressEvent(QMouseEvent* event) {
         m_banding = true;
         m_bandAdds = shift;
         m_bandFrom = m_bandTo = event->pos();
+        return;
+    }
+    if ((under.kind == Selection::Kind::Track || under.kind == Selection::Kind::Via) && shift &&
+        (m_selection.kind == Selection::Kind::Track || m_selection.kind == Selection::Kind::Via)) {
+        // Shift adds a track or a via to the tracks and vias selected, or takes it out.
+        trueUpCopperSet();
+        std::vector<int>& set = under.kind == Selection::Kind::Track ? m_trackSet : m_viaSet;
+        const auto found = std::find(set.begin(), set.end(), under.index);
+        if (found == set.end()) set.push_back(under.index);
+        else set.erase(found);
+        if (m_trackSet.empty() && m_viaSet.empty()) {
+            select({});
+        } else {
+            m_selection = !m_trackSet.empty() ? Selection{Selection::Kind::Track, m_trackSet.front()} : Selection{Selection::Kind::Via, m_viaSet.front()};
+            m_sceneStale = m_frameStale = true;
+            emit selectionChanged();
+            update();
+        }
         return;
     }
     if (under.kind == Selection::Kind::Footprint && shift) {
@@ -1647,6 +1747,7 @@ void BoardView::keyPressEvent(QKeyEvent* event) {
         return;
     }
     if (event->key() == Qt::Key_M && event->modifiers() == Qt::NoModifier && m_tool == Tool::Select && startMove()) return;
+    if (event->key() == Qt::Key_U && event->modifiers() == Qt::NoModifier && m_tool == Tool::Select && selectConnection()) return;
     // As KiCad: Esc in the middle of a drag puts everything back where it was.
     if (event->key() == Qt::Key_Escape && m_dragging) {
         m_dragging = false;
@@ -1921,6 +2022,35 @@ bool BoardView::getAndMove(int index) {
     return true;
 }
 
+bool BoardView::pickUpAtCursor(const std::vector<int>& indices) {
+    if (m_floating || m_dragging || m_routing || m_3d || indices.empty()) return false;
+    selectFootprints(indices);
+    if (m_group.empty()) return false;
+    Board& board = m_session.board;
+    double minX = 1e300, minY = 1e300, maxX = -1e300, maxY = -1e300;
+    for (int index : m_group) {
+        const QRectF room = padBox(board.footprints[static_cast<std::size_t>(index)]).normalized();
+        minX = std::min(minX, room.left()), maxX = std::max(maxX, room.right());
+        minY = std::min(minY, room.top()), maxY = std::max(maxY, room.bottom());
+    }
+    m_session.checkpoint();
+    const QPoint mouse = rect().contains(m_mouseAt) ? m_mouseAt : rect().center();
+    const Point to = snapped(toBoard(mouse));
+    const Point shift = snapped({to.x - static_cast<Coord>((minX + maxX) / 2), to.y - static_cast<Coord>((minY + maxY) / 2)});
+    for (int index : m_group) {
+        Footprint& footprint = board.footprints[static_cast<std::size_t>(index)];
+        if (!footprint.locked) footprint.position = {footprint.position.x + shift.x, footprint.position.y + shift.y};
+    }
+    beginFootprintDrag(mouse);
+    m_floating = true;
+    m_floatingMove = true;
+    m_dragMoved = true;
+    m_autoFit = false;
+    m_session.notify();
+    emit hint(tr("Click to put it down, R turns it, Esc takes it back."));
+    return true;
+}
+
 // As KiCad's M: the selected footprints hang on the cursor until a click puts them down; Esc takes them back.
 bool BoardView::startMove() {
     if (m_floating || m_dragging || m_routing || m_3d || m_selection.kind != Selection::Kind::Footprint ||
@@ -2038,6 +2168,22 @@ void BoardView::flipSelected() {
 void BoardView::deleteSelected() {
     Board& board = m_session.board;
     if (m_selection.kind == Selection::Kind::None) {
+        return;
+    }
+    // Several tracks and vias: all that are not locked go, as one step of undo.
+    trueUpCopperSet();
+    if (m_trackSet.size() + m_viaSet.size() > 1 && !m_floating && !m_dragging) {
+        std::vector<int> tracks = m_trackSet, vias = m_viaSet;
+        std::sort(tracks.rbegin(), tracks.rend());
+        std::sort(vias.rbegin(), vias.rend());
+        m_session.checkpoint();
+        for (int t : tracks) if (t < static_cast<int>(board.tracks.size()) && !board.tracks[t].locked) board.tracks.erase(board.tracks.begin() + t);
+        for (int v : vias) if (v < static_cast<int>(board.vias.size()) && !board.vias[v].locked) board.vias.erase(board.vias.begin() + v);
+        m_selection = {};
+        m_trackSet.clear();
+        m_viaSet.clear();
+        emit selectionChanged();
+        finishEdit();
         return;
     }
     if ((m_selection.kind == Selection::Kind::Track && board.tracks[m_selection.index].locked) ||
@@ -3265,16 +3411,22 @@ void BoardView::paintEvent(QPaintEvent*) {
                                     box.height() / 1e6 + 2 * grow));
             painter.setBrush(Qt::NoBrush);
         }
-    } else if (m_selection.kind == Selection::Kind::Track && m_selection.index < static_cast<int>(board.tracks.size())) {
-        const Track& track = board.tracks[m_selection.index];
-        // A locked track is shown in the colour of locked parts.
-        QPen pen(track.locked ? QColor(255, 190, 80, 220) : QColor(255, 255, 255, 200), toMm(track.width), Qt::SolidLine, Qt::RoundCap);
-        painter.setPen(pen);
-        painter.drawLine(mm(track.a), mm(track.b));
-    } else if (m_selection.kind == Selection::Kind::Via && m_selection.index < static_cast<int>(board.vias.size())) {
-        const Via& via = board.vias[m_selection.index];
-        painter.setPen(marker);
-        painter.drawEllipse(mm(via.position), toMm(via.diameter) / 2 + 0.1, toMm(via.diameter) / 2 + 0.1);
+    } else if (m_selection.kind == Selection::Kind::Track || m_selection.kind == Selection::Kind::Via) {
+        // Every track and via selected; a locked one in the colour of locked parts.
+        trueUpCopperSet();
+        for (int t : m_trackSet) {
+            if (t >= static_cast<int>(board.tracks.size())) continue;
+            const Track& track = board.tracks[t];
+            QPen pen(track.locked ? QColor(255, 190, 80, 220) : QColor(255, 255, 255, 200), toMm(track.width), Qt::SolidLine, Qt::RoundCap);
+            painter.setPen(pen);
+            painter.drawLine(mm(track.a), mm(track.b));
+        }
+        for (int v : m_viaSet) {
+            if (v >= static_cast<int>(board.vias.size())) continue;
+            const Via& via = board.vias[v];
+            painter.setPen(marker);
+            painter.drawEllipse(mm(via.position), toMm(via.diameter) / 2 + 0.1, toMm(via.diameter) / 2 + 0.1);
+        }
     }
     // The openings in the solder mask and in the paste stencil, when their layers are switched on:
     // each pad's own, as the fabrication files will have them.

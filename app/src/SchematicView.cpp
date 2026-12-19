@@ -226,7 +226,8 @@ void SchematicView::refresh() {
         ofVariant = m_session.board.schematicOfVariant(m_session.board.shownVariant);
         if (const Schematic* same = ofVariant.sheetAt(m_path)) drawn = same;
     }
-    const std::string svg = ctrlboard::io::renderSchematicSvg(*drawn, Appearance::style(), m_session.board.name, number, static_cast<int>(paths.size()));
+    const auto globals = globalNameSheets(m_session.board.schematic);
+    const std::string svg = ctrlboard::io::renderSchematicSvg(*drawn, Appearance::style(), m_session.board.name, number, static_cast<int>(paths.size()), &globals);
     if (svg != m_svg) {
         m_svg = svg;
         m_renderer.load(QByteArray::fromStdString(svg));
@@ -414,6 +415,19 @@ bool SchematicView::zoomToSelection() {
     m_autoFit = false;
     update();
     return true;
+}
+
+void SchematicView::setProblems(std::vector<SchProblem> problems) {
+    m_problems = std::move(problems);
+    update();
+}
+
+void SchematicView::showPoint(Point at) {
+    m_centreX = static_cast<double>(at.x) / 1e6;
+    m_centreY = static_cast<double>(at.y) / 1e6;
+    m_scale = std::max(m_scale, 8.0);
+    m_autoFit = false;
+    update();
 }
 
 void SchematicView::selectConnection() {
@@ -1326,6 +1340,14 @@ void SchematicView::addLabel(Point at, const std::string& net, bool global) {
     label.net = net;
     label.global = global;
     addLabel(at, label);
+}
+
+void SchematicView::floatLastLabel() {
+    if (sheet().labels.empty() || m_floating) return;
+    m_selected = {{Selection::Kind::Label, static_cast<int>(sheet().labels.size()) - 1}};
+    emit selectionChanged();
+    startFloating(false);  // addLabel has made the step of undo already
+    update();
 }
 
 void SchematicView::addImage(Point at, SchImage image) {
@@ -2453,6 +2475,21 @@ void SchematicView::paintEvent(QPaintEvent*) {
                 painter.drawLine(toScreen(symbolPoint(ghost, pin.at)), toScreen(symbolPoint(ghost, pinInner(pin))));
             }
         }
+    }
+    // The findings of the last check on this sheet: a warning sign where each is.
+    if (!m_problems.empty()) {
+        const std::string here = sheetPathName(m_session.board.schematic, m_path);
+        painter.setPen(QPen(QColor(0xd9, 0x6a, 0x00), 1.6));
+        for (const SchProblem& problem : m_problems) {
+            if (problem.sheet != here) continue;
+            const QPointF p = toScreen(problem.at);
+            const QPolygonF sign({p + QPointF(0, -16), p + QPointF(9, 0), p + QPointF(-9, 0)});
+            painter.setBrush(QColor(0xff, 0xb0, 0x20, 220));
+            painter.drawPolygon(sign);
+            painter.drawLine(p + QPointF(0, -11), p + QPointF(0, -5));
+            painter.drawPoint(p + QPointF(0, -2.5));
+        }
+        painter.setBrush(Qt::NoBrush);
     }
     // The cross of the cursor, where the next click lands on the grid.
     if (m_cursorInside) {

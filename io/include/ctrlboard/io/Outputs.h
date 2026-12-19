@@ -42,8 +42,11 @@ bool drawingFitsSheet(const core::Schematic& schematic);
 // `title` is written into the title block of the sheet.
 // The picture shows one sheet; the sheets inside it are drawn as boxes.
 // `sheetNumber` of `sheetCount` is written where the frame asks for it.
+// `globalSheets` (core::globalNameSheets of the whole schematic), when given, writes after each global net name
+// the numbers of the other sheets it is on, as KiCad's intersheet references: "SDA [2,3]".
 std::string renderSchematicSvg(const core::Schematic& schematic, const DrawingStyle& style = drawingStyle(),
-                               const std::string& title = {}, int sheetNumber = 1, int sheetCount = 1);
+                               const std::string& title = {}, int sheetNumber = 1, int sheetCount = 1,
+                               const std::map<std::string, std::vector<int>>* globalSheets = nullptr);
 
 // Bill of materials as CSV: one row per group of equal parts (same value,
 // footprint and part number), with manufacturer, part number, supplier,
