@@ -1500,5 +1500,10 @@
  "Files in %1": "File in %1",
  "Not saved yet": "Non ancora salvato",
  "%1 parts, %2 tracks, %3 copper layers": "%1 componenti, %2 piste, %3 strati di rame",
- "Double click opens it": "Doppio clic lo apre"
+ "Double click opens it": "Doppio clic lo apre",
+ "Go to the Board": "Vai alla scheda",
+ "Go to the Schematic": "Vai allo schema",
+ "Go to the Library": "Vai alla libreria",
+ "Open in Its Own Window": "Apri in una finestra propria",
+ "Back into the Main Window": "Torna nella finestra principale"
 }

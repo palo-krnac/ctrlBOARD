@@ -1500,5 +1500,10 @@
  "Files in %1": "Файли в %1",
  "Not saved yet": "Ще не збережено",
  "%1 parts, %2 tracks, %3 copper layers": "%1 деталей, %2 доріжок, %3 шарів міді",
- "Double click opens it": "Подвійний клік відкриває"
+ "Double click opens it": "Подвійний клік відкриває",
+ "Go to the Board": "Перейти до плати",
+ "Go to the Schematic": "Перейти до схеми",
+ "Go to the Library": "Перейти до бібліотеки",
+ "Open in Its Own Window": "Відкрити в окремому вікні",
+ "Back into the Main Window": "Назад у головне вікно"
 }

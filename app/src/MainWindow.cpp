@@ -87,6 +87,7 @@
 #include <QSpinBox>
 #include <QStatusBar>
 #include <QKeyEvent>
+#include <QTabBar>
 #include <QTabWidget>
 #include <QScopedValueRollback>
 #include <QToolBar>
@@ -220,6 +221,9 @@ MainWindow::MainWindow() {
     m_tabs->addTab(m_schematicPage, tr("Schematic"));
     m_library = new LibraryEditor(m_session, this);
     m_tabs->addTab(m_library, tr("Library"));
+    // No tabs above: the board, the schematic and the library are opened from the Project panel on the left, as
+    // in Altium, from the View menu or by Ctrl+Alt+1, 2, 3.
+    m_tabs->tabBar()->hide();
     setCentralWidget(m_tabs);
     buildActions();
     buildPanels();
@@ -2033,6 +2037,11 @@ void MainWindow::buildActions() {
         }
     }
     view->addSeparator();
+    // With the tabs gone: the pages from the menu and by keys.
+    add(view, nullptr, "brd-track", QT_TR_NOOP("Go to the Board"), QKeySequence(Qt::CTRL | Qt::ALT | Qt::Key_1), [this] { showBoard(); });
+    add(view, nullptr, "sch-sheet", QT_TR_NOOP("Go to the Schematic"), QKeySequence(Qt::CTRL | Qt::ALT | Qt::Key_2), [this] { showSchematic(); });
+    add(view, nullptr, "books", QT_TR_NOOP("Go to the Library"), QKeySequence(Qt::CTRL | Qt::ALT | Qt::Key_3), [this] { showPage(m_library); });
+    view->addSeparator();
     // For several monitors: the schematic on one, the board on another, the 3D picture on a third.
     add(view, nullptr, "window", QT_TR_NOOP("Schematic in Its Own Window"), {}, [this] { detachPage(m_schematicPage); });
     add(view, nullptr, "window", QT_TR_NOOP("Board in Its Own Window"), {}, [this] { detachPage(m_boardPage); });
@@ -2288,6 +2297,36 @@ void MainWindow::buildPanels() {
                 break;
         }
         refreshSheets();
+    });
+    // As Altium's right click on a document: it can go into a window of its own (another monitor) and back.
+    m_sheets->setContextMenuPolicy(Qt::CustomContextMenu);
+    connect(m_sheets, &QTreeWidget::customContextMenuRequested, this, [this](const QPoint& where) {
+        QTreeWidgetItem* item = m_sheets->itemAt(where);
+        if (!item) return;
+        QWidget* page = nullptr;
+        switch (static_cast<ProjectItem>(item->data(0, Qt::UserRole + 1).toInt())) {
+            case ProjectItem::Sheet: page = m_schematicPage; break;
+            case ProjectItem::Board: page = m_boardPage; break;
+            case ProjectItem::Library: page = m_library; break;
+            case ProjectItem::View3d: {
+                QMenu menu(this);
+                QAction* own = menu.addAction(Icons::get(QStringLiteral("window")), tr("Open in Its Own Window"));
+                if (menu.exec(m_sheets->viewport()->mapToGlobal(where)) == own) open3dWindow();
+                return;
+            }
+            default: return;
+        }
+        QMenu menu(this);
+        const bool apart = m_tabs->indexOf(page) < 0;
+        QAction* open = menu.addAction(tr("Open"));
+        QAction* own = menu.addAction(Icons::get(QStringLiteral("window")), apart ? tr("Back into the Main Window") : tr("Open in Its Own Window"));
+        const QAction* chosen = menu.exec(m_sheets->viewport()->mapToGlobal(where));
+        if (chosen == open) {
+            emit m_sheets->itemClicked(item, 0);
+        } else if (chosen == own) {
+            if (apart) attachPage(page);
+            else detachPage(page);
+        }
     });
     connect(m_sheets, &QTreeWidget::itemDoubleClicked, this, [this](QTreeWidgetItem* item) {
         if (static_cast<ProjectItem>(item->data(0, Qt::UserRole + 1).toInt()) != ProjectItem::File) return;
@@ -4821,6 +4860,7 @@ void MainWindow::attachPage(QWidget* page) {
     page->setWindowFlags(Qt::Widget);
     m_tabs->insertTab(at, page, page->property("tabTitle").toString());
     m_tabs->setCurrentWidget(page);
+    m_tabs->tabBar()->hide();  // the pages are opened from the Project panel
 }
 
 // The 3D picture of the board in a window of its own: it follows every change, and parts can be moved in it.

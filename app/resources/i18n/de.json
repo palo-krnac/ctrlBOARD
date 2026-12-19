@@ -1500,5 +1500,10 @@
  "Files in %1": "Dateien in %1",
  "Not saved yet": "Noch nicht gespeichert",
  "%1 parts, %2 tracks, %3 copper layers": "%1 Bauteile, %2 Leiterbahnen, %3 Kupferlagen",
- "Double click opens it": "Doppelklick öffnet sie"
+ "Double click opens it": "Doppelklick öffnet sie",
+ "Go to the Board": "Zur Platine",
+ "Go to the Schematic": "Zum Schaltplan",
+ "Go to the Library": "Zur Bibliothek",
+ "Open in Its Own Window": "In eigenem Fenster öffnen",
+ "Back into the Main Window": "Zurück ins Hauptfenster"
 }

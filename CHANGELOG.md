@@ -7,6 +7,7 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 ### Panel Projekt ako v Altiu
 - Ľavý panel „Projekt“ je na každej stránke (doska, schéma, knižnica): projekt so schémou a stromom listov, doska, 3D, knižnica, varianty a výstupy; klik otvorí, čo je otvorené, je tučne.
 - Pod projektom súbory jeho priečinka; dvojklik otvorí projekt alebo súbor v jeho programe.
+- Karty Doska / Schéma / Knižnica nad výkresom zrušené: prepína sa v paneli Projekt, v menu Zobraziť alebo Ctrl+Alt+1/2/3; pravý klik v paneli dá stránku do vlastného okna a späť.
 
 ### Otvorené body z auditu
 - Púzdra základnej knižnice SOT-23, SOT-223, SOIC, TSSOP, QFN a lišty kolíkov majú telo, potlač, courtyard a značku pinu 1 (predtým len pady).
