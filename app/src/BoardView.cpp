@@ -23,6 +23,7 @@
 
 #include <QKeyEvent>
 #include <QMouseEvent>
+#include <QMenu>
 #include <QPainter>
 #include <QPainterPath>
 #include <QWheelEvent>
@@ -778,7 +779,14 @@ void BoardView::finishEdit() {
 
 // ---- picking ------------------------------------------------------------------
 
-BoardView::Selection BoardView::hit(Point point) const {
+// Everything under the point, the one a click takes first: pads (their part), vias, tracks (on the active layer
+// first), bodies of parts, drawings, then the edges of areas and cutouts.
+std::vector<BoardView::Selection> BoardView::hitsAt(Point point) const {
+    std::vector<Selection> hits;
+    const auto take = [&](Selection::Kind kind, int index) {
+        for (const Selection& had : hits) if (had.kind == kind && had.index == index) return;
+        hits.push_back({kind, index});
+    };
     const Board& board = m_session.board;
     const Vec2 p = toVec(point);
     const double reach = pixelsToNm(4);
@@ -787,34 +795,32 @@ BoardView::Selection BoardView::hit(Point point) const {
         const Footprint& footprint = board.footprints[f];
         for (const Pad& pad : footprint.pads) {
             if (layerVisible(padLayer(board, footprint, pad)) && distance(p, padShape(footprint, pad)) <= reach) {
-                return {Selection::Kind::Footprint, static_cast<int>(f)};
+                take(Selection::Kind::Footprint, static_cast<int>(f));
+                break;
             }
         }
     }
     for (std::size_t v = 0; v < board.vias.size(); ++v) {
         const Vec2 centre = toVec(board.vias[v].position);
         if (std::hypot(p.x - centre.x, p.y - centre.y) <= static_cast<double>(board.vias[v].diameter) / 2 + reach) {
-            return {Selection::Kind::Via, static_cast<int>(v)};
+            take(Selection::Kind::Via, static_cast<int>(v));
         }
     }
-    // A track on the active layer wins over one below it.
-    int found = -1;
-    for (std::size_t t = 0; t < board.tracks.size(); ++t) {
-        const Track& track = board.tracks[t];
-        if (layerVisible(track.layer) &&
-            pointSegmentDistance(p, toVec(track.a), toVec(track.b)) <= static_cast<double>(track.width) / 2 + reach &&
-            (found < 0 || track.layer == m_activeLayer)) {
-            found = static_cast<int>(t);
+    // A track on the active layer comes before one below it.
+    for (const bool active : {true, false}) {
+        for (std::size_t t = 0; t < board.tracks.size(); ++t) {
+            const Track& track = board.tracks[t];
+            if ((track.layer == m_activeLayer) == active && layerVisible(track.layer) &&
+                pointSegmentDistance(p, toVec(track.a), toVec(track.b)) <= static_cast<double>(track.width) / 2 + reach) {
+                take(Selection::Kind::Track, static_cast<int>(t));
+            }
         }
-    }
-    if (found >= 0) {
-        return {Selection::Kind::Track, found};
     }
     // By its body: only on a side that is shown, as KiCad (a part under the board is not taken from above).
     for (std::size_t f = 0; f < board.footprints.size(); ++f) {
         const bool front = board.footprints[f].side == Side::Front;
         if (layerVisible(front ? 0 : board.copperLayers - 1) && padBox(board.footprints[f]).contains(QPointF(p.x, p.y))) {
-            return {Selection::Kind::Footprint, static_cast<int>(f)};
+            take(Selection::Kind::Footprint, static_cast<int>(f));
         }
     }
     // What is drawn on the board itself: a line, a circle or a polygon by its stroke, a text by its letters.
@@ -845,16 +851,15 @@ BoardView::Selection BoardView::hit(Point point) const {
                 on = on || pointSegmentDistance(p, toVec(from), toVec(to)) <= reach + static_cast<double>(drawing.size) / 4;
             }
         }
-        if (on) {
-            return {Selection::Kind::Drawing, static_cast<int>(d)};
-        }
+        if (on) take(Selection::Kind::Drawing, static_cast<int>(d));
     }
     // A keepout area is taken by its edge, so that what lies inside it can still be picked.
     for (std::size_t k = 0; k < board.keepouts.size(); ++k) {
         const std::vector<Point>& outline = board.keepouts[k].outline;
         for (std::size_t i = 0; i < outline.size(); ++i) {
             if (pointSegmentDistance(p, toVec(outline[i]), toVec(outline[(i + 1) % outline.size()])) <= reach) {
-                return {Selection::Kind::Keepout, static_cast<int>(k)};
+                take(Selection::Kind::Keepout, static_cast<int>(k));
+                break;
             }
         }
     }
@@ -863,7 +868,8 @@ BoardView::Selection BoardView::hit(Point point) const {
         const std::vector<Point>& outline = board.ruleAreas[k].outline;
         for (std::size_t i = 0; i < outline.size(); ++i) {
             if (pointSegmentDistance(p, toVec(outline[i]), toVec(outline[(i + 1) % outline.size()])) <= reach) {
-                return {Selection::Kind::RuleArea, static_cast<int>(k)};
+                take(Selection::Kind::RuleArea, static_cast<int>(k));
+                break;
             }
         }
     }
@@ -871,11 +877,55 @@ BoardView::Selection BoardView::hit(Point point) const {
         const std::vector<Point>& outline = board.cutouts[k];
         for (std::size_t i = 0; i < outline.size(); ++i) {
             if (pointSegmentDistance(p, toVec(outline[i]), toVec(outline[(i + 1) % outline.size()])) <= reach) {
-                return {Selection::Kind::Cutout, static_cast<int>(k)};
+                take(Selection::Kind::Cutout, static_cast<int>(k));
+                break;
             }
         }
     }
+    return hits;
+}
+
+QString BoardView::describe(Selection item) const {
+    const Board& board = m_session.board;
+    const auto net = [&](int index) { return index >= 0 && index < static_cast<int>(board.nets.size()) ? QString::fromStdString(board.nets[static_cast<std::size_t>(index)].name) : QString(); };
+    const auto i = static_cast<std::size_t>(item.index);
+    switch (item.kind) {
+        case Selection::Kind::Footprint: return tr("Part %1 (%2)").arg(QString::fromStdString(board.footprints[i].reference), QString::fromStdString(board.footprints[i].name));
+        case Selection::Kind::Track: return tr("Track %1 on %2").arg(net(board.tracks[i].net), QString::fromStdString(board.layerName(board.tracks[i].layer)));
+        case Selection::Kind::Via: return tr("Via %1").arg(net(board.vias[i].net));
+        case Selection::Kind::Drawing: return board.drawings[i].text.empty() ? tr("Drawing") : tr("Text \"%1\"").arg(QString::fromStdString(board.drawings[i].text));
+        case Selection::Kind::Keepout: return tr("Keepout area");
+        case Selection::Kind::RuleArea: return tr("Rule area");
+        case Selection::Kind::Cutout: return tr("Cutout");
+        default: return QString();
+    }
+}
+
+BoardView::Selection BoardView::clarify(const std::vector<Selection>& choices, QPoint where) {
+    QMenu menu(this);
+    menu.setObjectName(QStringLiteral("clarify"));
+    menu.addSection(tr("Select"));
+    std::vector<QAction*> rows;
+    for (const Selection& choice : choices) rows.push_back(menu.addAction(describe(choice)));
+    // Pointing at a row shows which one it is.
+    for (std::size_t r = 0; r < rows.size(); ++r) {
+        connect(rows[r], &QAction::hovered, this, [this, choice = choices[r]] {
+            m_hoverPick = choice;
+            m_frameStale = true;
+            update();
+        });
+    }
+    QAction* chosen = menu.exec(where);
+    m_hoverPick = {};
+    m_frameStale = true;
+    update();
+    for (std::size_t r = 0; r < rows.size(); ++r) if (rows[r] == chosen) return choices[r];
     return {};
+}
+
+BoardView::Selection BoardView::hit(Point point) const {
+    const std::vector<Selection> hits = hitsAt(point);
+    return hits.empty() ? Selection{} : hits.front();
 }
 
 BoardView::Anchor BoardView::anchorAt(Point point) const {
@@ -929,9 +979,17 @@ int BoardView::giveNetToPadAt(Point point, int net) {
 }
 
 Point BoardView::snapped(Point point) const {
+    // The grid runs through the board's grid origin.
     const double step = static_cast<double>(m_grid);
-    return {static_cast<Coord>(std::llround(static_cast<double>(point.x) / step) * step),
-            static_cast<Coord>(std::llround(static_cast<double>(point.y) / step) * step)};
+    const Point o = m_session.board.gridOrigin;
+    return {o.x + static_cast<Coord>(std::llround(static_cast<double>(point.x - o.x) / step) * step),
+            o.y + static_cast<Coord>(std::llround(static_cast<double>(point.y - o.y) / step) * step)};
+}
+
+void BoardView::setGridOriginAtCursor(bool reset) {
+    m_session.checkpoint();
+    m_session.board.gridOrigin = reset ? Point{} : toBoard(rect().contains(m_mouseAt) ? m_mouseAt : rect().center());
+    m_session.notify();
 }
 
 // Where a click of a drawing tool lands, as KiCad's grid helper decides: on a point of something near (a pad,
@@ -1148,6 +1206,15 @@ void BoardView::mousePressEvent(QMouseEvent* event) {
                 m_dragFrom = event->pos();
                 return;
             }
+        }
+    }
+    // As KiCad's Clarify Selection: Alt+click lists everything under the cursor to pick from.
+    if (event->modifiers().testFlag(Qt::AltModifier)) {
+        const std::vector<Selection> all = hitsAt(point);
+        if (all.size() > 1) {
+            const Selection picked = clarify(all, event->globalPosition().toPoint());
+            if (picked.kind != Selection::Kind::None) select(picked);
+            return;
         }
     }
     const Selection under = hit(point);
@@ -2867,6 +2934,8 @@ std::size_t BoardView::baseDrawingKey(const Board& board, const std::vector<Copp
     mix(m_activeLayer);
     mix(m_gridVisible ? 1 : 0);
     mix(static_cast<double>(m_grid));
+    mix(static_cast<double>(m_session.board.gridOrigin.x));
+    mix(static_cast<double>(m_session.board.gridOrigin.y));
     for (bool hidden : m_hidden) mix(hidden ? 1 : 0);
     mix(-1);
     for (bool hidden : m_hiddenDrawRows) mix(hidden ? 1 : 0);
@@ -3014,13 +3083,27 @@ void BoardView::paintEvent(QPaintEvent*) {
         base.setPen(pen);
         const double left = m_centreX - width() / 2.0 / m_scale, right = m_centreX + width() / 2.0 / m_scale;
         const double low = m_centreY - height() / 2.0 / m_scale, high = m_centreY + height() / 2.0 / m_scale;
+        // Through the grid origin of the board.
+        const double ox = toMm(board.gridOrigin.x), oy = toMm(board.gridOrigin.y);
         QVector<QPointF> points;
-        for (double x = std::floor(left / step) * step; x <= right; x += step) {
-            for (double y = std::floor(low / step) * step; y <= high; y += step) {
+        for (double x = ox + std::floor((left - ox) / step) * step; x <= right; x += step) {
+            for (double y = oy + std::floor((low - oy) / step) * step; y <= high; y += step) {
                 points << QPointF(x, y);
             }
         }
         base.drawPoints(points.constData(), static_cast<int>(points.size()));
+    }
+    // The grid origin, when it is not the corner of the board: a cross in a circle, as KiCad marks it.
+    if (rebuild && (board.gridOrigin.x != 0 || board.gridOrigin.y != 0)) {
+        QColor mark = Appearance::colour(style.boardText);
+        mark.setAlpha(200);
+        base.setPen(QPen(mark, 1.2 / m_scale));
+        base.setBrush(Qt::NoBrush);
+        const QPointF o(toMm(board.gridOrigin.x), toMm(board.gridOrigin.y));
+        const double r = 6.0 / m_scale;
+        base.drawEllipse(o, r, r);
+        base.drawLine(o - QPointF(r * 1.6, 0), o + QPointF(r * 1.6, 0));
+        base.drawLine(o - QPointF(0, r * 1.6), o + QPointF(0, r * 1.6));
     }
 
     // What the window shows, in millimetres (Y up), with a margin.
@@ -3426,6 +3509,23 @@ void BoardView::paintEvent(QPaintEvent*) {
             const Via& via = board.vias[v];
             painter.setPen(marker);
             painter.drawEllipse(mm(via.position), toMm(via.diameter) / 2 + 0.1, toMm(via.diameter) / 2 + 0.1);
+        }
+    }
+    // The row of the Alt+click menu pointed at: shown in yellow on the board.
+    if (m_hoverPick.kind != Selection::Kind::None) {
+        const QColor pick(255, 220, 60, 230);
+        const auto i = static_cast<std::size_t>(m_hoverPick.index);
+        painter.setBrush(Qt::NoBrush);
+        if (m_hoverPick.kind == Selection::Kind::Track && i < board.tracks.size()) {
+            painter.setPen(QPen(pick, toMm(board.tracks[i].width) + 0.1, Qt::SolidLine, Qt::RoundCap));
+            painter.drawLine(mm(board.tracks[i].a), mm(board.tracks[i].b));
+        } else if (m_hoverPick.kind == Selection::Kind::Via && i < board.vias.size()) {
+            painter.setPen(QPen(pick, 2.0 / m_scale));
+            painter.drawEllipse(mm(board.vias[i].position), toMm(board.vias[i].diameter) / 2 + 0.15, toMm(board.vias[i].diameter) / 2 + 0.15);
+        } else if (m_hoverPick.kind == Selection::Kind::Footprint && i < board.footprints.size()) {
+            const QRectF box = padBox(board.footprints[i]).normalized();
+            painter.setPen(QPen(pick, 2.0 / m_scale));
+            painter.drawRect(QRectF(box.left() / 1e6, box.top() / 1e6, box.width() / 1e6, box.height() / 1e6));
         }
     }
     // The openings in the solder mask and in the paste stencil, when their layers are switched on:

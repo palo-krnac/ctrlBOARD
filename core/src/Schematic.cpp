@@ -1469,38 +1469,51 @@ std::pair<std::string, int> lettersAndNumber(const std::string& reference) {
     return {letters, digits.empty() || digits.size() > 8 ? -1 : std::stoi(digits)};
 }
 
-void collectSymbols(Schematic& sheet, std::vector<SchSymbol*>& into) {
-    std::vector<SchSymbol*> own;
+void collectSymbols(Schematic& sheet, std::vector<SchSymbol*>& into, std::vector<int>* sheets = nullptr, int* number = nullptr) {
+    int own = 1;
+    if (!number) number = &own;
+    const int here = *number;
+    std::vector<SchSymbol*> mine;
     for (SchSymbol& symbol : sheet.symbols) {
         if (!symbol.symbol.power) {
-            own.push_back(&symbol);
+            mine.push_back(&symbol);
         }
     }
     // Top to bottom in bands of a few grid steps, then left to right; Y grows upwards.
-    std::stable_sort(own.begin(), own.end(), [](const SchSymbol* a, const SchSymbol* b) {
+    std::stable_sort(mine.begin(), mine.end(), [](const SchSymbol* a, const SchSymbol* b) {
         const Coord band = kSchematicGrid * 4;
         const Coord rowA = -a->position.y / band - (a->position.y > 0 ? 1 : 0), rowB = -b->position.y / band - (b->position.y > 0 ? 1 : 0);
         return rowA != rowB ? rowA < rowB : a->position.x < b->position.x;
     });
-    into.insert(into.end(), own.begin(), own.end());
+    into.insert(into.end(), mine.begin(), mine.end());
+    if (sheets) sheets->insert(sheets->end(), mine.size(), here);
     for (Schematic& child : sheet.children) {
-        collectSymbols(child, into);
+        ++*number;  // the sheets are numbered in this order: the top one, then each one inside the one before
+        collectSymbols(child, into, sheets, number);
     }
 }
 
 }  // namespace
 
 std::map<std::string, std::string> annotateSchematic(Schematic& schematic, bool all) {
+    AnnotateOptions options;
+    options.all = all;
+    return annotateSchematic(schematic, options);
+}
+
+std::map<std::string, std::string> annotateSchematic(Schematic& schematic, const AnnotateOptions& options) {
     std::vector<SchSymbol*> symbols;
-    collectSymbols(schematic, symbols);
+    std::vector<int> sheetOf;
+    collectSymbols(schematic, symbols, &sheetOf);
+    const auto chosen = [&](const SchSymbol* symbol) { return options.only.empty() || options.only.count(symbol) > 0; };
+    // A part is numbered anew when it is chosen and either all are asked for or it ends in "?".
+    const auto renumbered = [&](const SchSymbol* symbol) {
+        return chosen(symbol) && (options.all || lettersAndNumber(symbol->reference).second < 0);
+    };
     std::map<std::string, std::set<int>> used;
-    if (!all) {
-        for (const SchSymbol* symbol : symbols) {
-            const auto [letters, number] = lettersAndNumber(symbol->reference);
-            if (number >= 0) {
-                used[letters].insert(number);
-            }
-        }
+    for (const SchSymbol* symbol : symbols) {
+        const auto [letters, number] = lettersAndNumber(symbol->reference);
+        if (number >= 0 && !renumbered(symbol)) used[letters].insert(number);  // kept: its number is taken
     }
     std::map<std::string, std::string> changed;
     // The units of one part stay together: those that had one number get one number again, and
@@ -1511,9 +1524,10 @@ std::map<std::string, std::string> annotateSchematic(Schematic& schematic, bool 
         std::set<int> units;
     };
     std::map<std::string, Open> open;  // by letters and symbol name
-    for (SchSymbol* symbol : symbols) {
+    for (std::size_t s = 0; s < symbols.size(); ++s) {
+        SchSymbol* symbol = symbols[s];
         const auto [letters, number] = lettersAndNumber(symbol->reference);
-        if (!all && number >= 0) {
+        if (!renumbered(symbol)) {
             continue;
         }
         const bool several = symbol->symbol.units > 1 && !symbol->symbol.power;
@@ -1533,7 +1547,7 @@ std::map<std::string, std::string> annotateSchematic(Schematic& schematic, bool 
         }
         const std::string old = symbol->reference;
         std::set<int>& taken = used[letters];
-        int next = 1;
+        int next = std::max(1, (options.perSheet ? sheetOf[s] * 100 : 0) + options.start);
         while (taken.count(next)) {
             ++next;
         }

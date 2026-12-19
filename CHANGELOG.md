@@ -4,6 +4,11 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ## Nevydané
 
+### Ďalšie otvorené body z porovnania s KiCadom
+- Číslovať súčiastky...: od zvoleného čísla, po listoch (101, 201, …) a len vybrané súčiastky.
+- Počiatok mriežky na doske (Zobraziť → Počiatok mriežky sem / späť do rohu); ukladá sa v súbore, prenesie sa z KiCadu.
+- Alt+klik ukáže zoznam všetkého pod kurzorom (Clarify Selection) na doske aj v schéme; na doske sa ukazovaná vec zvýrazní.
+
 ### Panel Projekt ako v Altiu
 - Ľavý panel „Projekt“ je na každej stránke (doska, schéma, knižnica): projekt so schémou a stromom listov, doska, 3D, knižnica, varianty a výstupy; klik otvorí, čo je otvorené, je tučne.
 - Pod projektom súbory jeho priečinka; dvojklik otvorí projekt alebo súbor v jeho programe.

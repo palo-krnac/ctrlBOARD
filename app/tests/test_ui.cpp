@@ -2862,6 +2862,64 @@ private slots:
         QCOMPARE(schematic.labels.back().at, farEnd);  // the net name at the far end stays with it
     }
 
+    void altClickInTheSchematicListsWhatIsUnderTheCursor() {
+        ctrlboard::mcp::Session drawn;
+        Schematic& sheet = drawn.board.schematic;
+        sheet.wires.push_back({{fromMm(25.4), fromMm(25.4)}, {fromMm(50.8), fromMm(25.4)}});
+        SchLabel label;
+        label.net = "SDA";
+        label.at = {fromMm(38.1), fromMm(25.4)};
+        sheet.labels.push_back(label);
+        SchematicView view(drawn);
+        view.resize(1000, 700);
+        view.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&view));
+        QTimer::singleShot(50, &view, [&] {
+            auto* menu = qobject_cast<QMenu*>(QApplication::activePopupWidget());
+            QVERIFY(menu);
+            QAction* wireRow = nullptr;
+            for (QAction* action : menu->actions()) if (action->text() == "Wire") wireRow = action;
+            QVERIFY(wireRow);
+            menu->setActiveAction(wireRow);
+            QTest::keyClick(menu, Qt::Key_Return);
+        });
+        // A plain click takes the net name; Alt+click lets the wire under it be taken.
+        QTest::mouseClick(&view, Qt::LeftButton, Qt::AltModifier, view.toScreen(label.at).toPoint());
+        QCOMPARE(view.selected().size(), std::size_t{1});
+        QCOMPARE(view.selected().front().kind, SchematicView::Selection::Kind::Wire);
+    }
+
+    void theNumberPartsDialogNumbersFromAChosenNumberAndOnlyTheSelected() {
+        MainWindow window;
+        window.resize(1280, 800);
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        ctrlboard::mcp::Session& session = window.session();
+        window.showSchematic();
+        Schematic& sheet = session.board.schematic;
+        for (int i = 0; i < 3; ++i) {
+            SchSymbol r = makeSchSymbol(sheet, builtinSymbols().at("R"));
+            r.reference = "R" + std::to_string(i + 1);
+            r.position = {fromMm(25.4 * (i + 1)), fromMm(50.8)};
+            sheet.symbols.push_back(r);
+        }
+        session.notify();
+        auto* schematic = window.findChild<SchematicView*>();
+        schematic->select({SchematicView::Selection::Kind::Symbol, 2});
+        QTimer::singleShot(0, &window, [&] {
+            auto* dialog = window.findChild<QDialog*>("numberParts");
+            QVERIFY(dialog);
+            QCOMPARE(dialog->findChild<QComboBox*>("scope")->currentIndex(), 1);  // a part is selected: the selected only
+            dialog->findChild<QComboBox*>("which")->setCurrentIndex(1);
+            dialog->findChild<QSpinBox*>("first")->setValue(10);
+            dialog->accept();
+        });
+        window.findChild<QAction*>("cmd:Number Parts...")->trigger();
+        QCOMPARE(sheet.symbols[0].reference, std::string("R1"));
+        QCOMPARE(sheet.symbols[1].reference, std::string("R2"));
+        QCOMPARE(sheet.symbols[2].reference, std::string("R10"));
+    }
+
     void severalPartsAreEditedAtOnceInThePanel() {
         MainWindow window;
         window.resize(1280, 800);
@@ -3469,6 +3527,26 @@ private slots:
         QVERIFY(std::abs(session.board.footprints[0].position.x - target.x) <= fromMm(0.6));
         QCOMPARE(session.undoStack.size(), std::size_t{2});
 
+        // The grid through an origin of its own: what comes to the cursor lands on that grid.
+        {
+            view.setGrid(fromMm(1));
+            QTest::mouseMove(&view, at({fromMm(10.3), fromMm(10.3)}));
+            view.setGridOriginAtCursor(false);
+            const Point origin = session.board.gridOrigin;
+            QVERIFY(origin.x % fromMm(1) != 0);  // off the plain grid
+            QTest::mouseMove(&view, at({fromMm(14.9), fromMm(12.1)}));
+            QVERIFY(view.getAndMove(0));
+            const Point brought = session.board.footprints[0].position;
+            QCOMPARE((brought.x - origin.x) % fromMm(1), Coord{0});   // on the grid through the origin
+            QCOMPARE((brought.y - origin.y) % fromMm(1), Coord{0});
+            QTest::keyClick(&view, Qt::Key_Escape);
+            view.setGridOriginAtCursor(true);
+            QCOMPARE(session.board.gridOrigin, Point{});
+            session.undo();
+            QCOMPARE(session.board.gridOrigin, origin);
+            session.undo();
+        }
+
         // After F8 the new parts come to the cursor as one bunch, keeping their distances; Esc leaves them.
         Footprint second = session.library.at("R_0603");
         second.reference = "R2";
@@ -3645,6 +3723,30 @@ private slots:
         // Shift+click adds the piece apart.
         QTest::mouseClick(&view, Qt::LeftButton, Qt::ShiftModifier, view.toScreen({fromMm(32.5), fromMm(25)}).toPoint());
         QCOMPARE(view.selectedTracks().size(), std::size_t{4});
+        // Alt+click where a via sits on a track: a menu of both; the track is chosen from it.
+        view.select({});
+        QTimer::singleShot(50, &view, [&] {
+            auto* menu = qobject_cast<QMenu*>(QApplication::activePopupWidget());
+            QVERIFY(menu);
+            QStringList rows;
+            QAction* trackRow = nullptr;
+            for (QAction* action : menu->actions()) {
+                if (action->isSeparator() || action->text() == "Select") continue;
+                rows << action->text();
+                if (action->text().startsWith("Track")) trackRow = action;
+            }
+            QCOMPARE(rows.size(), 3);   // the via and the two tracks that meet in it
+            QVERIFY(rows.front().startsWith("Via"));
+            QVERIFY(trackRow);
+            menu->setActiveAction(trackRow);
+            QTest::keyClick(menu, Qt::Key_Return);
+        });
+        QTest::mouseClick(&view, Qt::LeftButton, Qt::AltModifier, view.toScreen({fromMm(15), fromMm(10)}).toPoint());
+        QCOMPARE(view.selection().kind, BoardView::Selection::Kind::Track);
+        view.select({BoardView::Selection::Kind::Track, 0});
+        QTest::keyClick(&view, Qt::Key_U);
+        QTest::mouseClick(&view, Qt::LeftButton, Qt::ShiftModifier, view.toScreen({fromMm(32.5), fromMm(25)}).toPoint());
+
         // Delete takes them all, as one step of undo; B stays.
         view.deleteSelected();
         QCOMPARE(board.tracks.size(), std::size_t{1});

@@ -2123,3 +2123,50 @@ TEST_CASE("A global net name says on which other sheets it is, as KiCad's inters
     REQUIRE(svg.find(">SDA [2,3]<") != std::string::npos);
     REQUIRE(io::renderSchematicSvg(root).find(">SDA<") != std::string::npos);
 }
+
+TEST_CASE("Parts are numbered from a chosen number, by sheet, or only those selected, as KiCad's Annotate") {
+    Schematic root;
+    const auto part = [](Schematic& sheet, const char* reference, double x) {
+        SchSymbol r = makeSchSymbol(sheet, builtinSymbols().at("R"));
+        r.reference = reference;
+        r.position = {fromMm(x), fromMm(50.8)};
+        sheet.symbols.push_back(r);
+    };
+    part(root, "R?", 25.4);
+    part(root, "R?", 50.8);
+    Schematic child;
+    part(child, "R?", 25.4);
+    root.children.push_back(child);
+    SchSheetBox box;
+    box.name = "power";
+    root.boxes.push_back(box);
+
+    Schematic a = root;
+    AnnotateOptions start;
+    start.start = 10;
+    annotateSchematic(a, start);
+    REQUIRE(a.symbols[0].reference == "R10");
+    REQUIRE(a.symbols[1].reference == "R11");
+    REQUIRE(a.children[0].symbols[0].reference == "R12");
+
+    Schematic b = root;
+    AnnotateOptions bySheet;
+    bySheet.perSheet = true;
+    annotateSchematic(b, bySheet);
+    REQUIRE(b.symbols[0].reference == "R101");
+    REQUIRE(b.symbols[1].reference == "R102");
+    REQUIRE(b.children[0].symbols[0].reference == "R201");
+
+    // Only the selected one gets a number anew; the others keep theirs, and their numbers are taken.
+    Schematic c = root;
+    c.symbols[0].reference = "R1";
+    c.symbols[1].reference = "R2";
+    c.children[0].symbols[0].reference = "R2";
+    AnnotateOptions only;
+    only.all = true;
+    only.only = {&c.children[0].symbols[0]};
+    annotateSchematic(c, only);
+    REQUIRE(c.symbols[0].reference == "R1");
+    REQUIRE(c.symbols[1].reference == "R2");
+    REQUIRE(c.children[0].symbols[0].reference == "R3");
+}

@@ -2,6 +2,7 @@
 
 #include <array>
 #include <map>
+#include <set>
 #include <string>
 #include <utility>
 #include <vector>
@@ -451,6 +452,15 @@ void setBusAliases(Schematic& schematic, const std::map<std::string, std::string
 // sheet, from the top left to the bottom right. Power symbols keep theirs.
 // Returns old reference -> new reference for the parts that changed.
 std::map<std::string, std::string> annotateSchematic(Schematic& schematic, bool all);
+
+// As KiCad's Annotate dialog.
+struct AnnotateOptions {
+    bool all = false;        // every part anew, not only those ending in "?"
+    int start = 1;           // the first number given
+    bool perSheet = false;   // sheet 1 from 101, sheet 2 from 201, ...: start is added to the sheet number × 100
+    std::set<const SchSymbol*> only;  // when not empty: only these parts are numbered, the others keep theirs
+};
+std::map<std::string, std::string> annotateSchematic(Schematic& schematic, const AnnotateOptions& options);
 
 // All sheets as one flat drawing, each moved to a place of its own: every
 // part of the design, for lists and for numbering references.
