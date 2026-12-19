@@ -2209,3 +2209,22 @@ TEST_CASE("A sheet box turns with its pins and a picture turns about its middle,
     REQUIRE(loaded.schematic.images[0].rotation == 90);
     REQUIRE(io::renderSchematicSvg(loaded.schematic).find("transform=\"rotate(-90 ") != std::string::npos);
 }
+
+TEST_CASE("A table turns about its middle, as KiCad turns tables") {
+    SchTable table;
+    table.at = {fromMm(10), fromMm(50)};
+    table.resize(2, 2);   // 40 mm wide, 10.16 mm high
+    const auto before = table.room();
+    table.turn();
+    REQUIRE(table.rotation == 90);
+    const auto after = table.room();
+    REQUIRE(after.second.x - after.first.x == before.second.y - before.first.y);   // its sides swap
+    REQUIRE(after.first.x + after.second.x == before.first.x + before.second.x);   // its middle stays
+    Board saved;
+    saved.schematic.tables.push_back(table);
+    const Board loaded = io::readBoard(io::writeBoard(saved));
+    REQUIRE(loaded.schematic.tables[0].rotation == 90);
+    REQUIRE(io::renderSchematicSvg(loaded.schematic).find("class=\"table\" font-size=\"1.27\" transform=\"rotate(-90 ") != std::string::npos);
+    for (int i = 0; i < 3; ++i) table.turn();
+    REQUIRE(table.rotation == 0);
+}

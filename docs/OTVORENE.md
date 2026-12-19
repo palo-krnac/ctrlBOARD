@@ -140,5 +140,4 @@ Stav k 9. 12. 2026.
 | E-08 | M | Určiť meraním: prispôsobenie antén a záťažové kondenzátory kryštálov. |
 
 ## Z prechodu opráv KiCadu (docs/kicad-opravy.csv)
-- Zrkadlenie ciest a priechodov s blokom na doske a otáčanie tabuliek v schéme – otvorené (box listu a obrázky sa už otáčajú).
-- Move Corner To z KiCadu – chýba (Position Relative je ako Poloha od počiatku mriežky).
+- Všetky body sú hotové.

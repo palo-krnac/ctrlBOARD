@@ -2101,6 +2101,32 @@ void BoardView::selectAll() {
     selectFootprints(all);
 }
 
+bool BoardView::nearestCorner(Point& at) {
+    std::vector<Point>* corners = selectedCorners();
+    if (!corners || corners->empty()) return false;
+    double best = std::numeric_limits<double>::max();
+    for (Point corner : *corners) {
+        const double away = std::hypot(static_cast<double>(corner.x - m_cursor.x), static_cast<double>(corner.y - m_cursor.y));
+        if (away < best) best = away, at = corner;
+    }
+    return true;
+}
+
+bool BoardView::moveCornerTo(Point fromOrigin) {
+    Point was;
+    if (!nearestCorner(was)) return false;
+    m_session.checkpoint();
+    std::vector<Point>* corners = selectedCorners();   // again: the checkpoint may have copied the board
+    for (Point& corner : *corners) {
+        if (corner == was) {
+            corner = {m_session.board.gridOrigin.x + fromOrigin.x, m_session.board.gridOrigin.y + fromOrigin.y};
+            break;
+        }
+    }
+    m_session.notify();
+    return true;
+}
+
 // As KiCad's Get and Move Footprint: the footprint comes to the cursor and hangs on it until a click.
 bool BoardView::getAndMove(int index) {
     if (m_floating || m_dragging || m_routing || m_3d || index < 0 || index >= static_cast<int>(m_session.board.footprints.size())) return false;
@@ -2239,6 +2265,20 @@ std::vector<int> BoardView::keepoutsUnderSelection() const {
 }
 
 void BoardView::flipSelected() {
+    Board& copper = m_session.board;
+    // Tracks and vias selected together (Shift+click, U): to the other side as one block, about their middle.
+    if (m_selection.kind == Selection::Kind::Track || m_selection.kind == Selection::Kind::Via) {
+        trueUpCopperSet();
+        Coord low = std::numeric_limits<Coord>::max(), high = std::numeric_limits<Coord>::min();
+        for (int t : m_trackSet) low = std::min({low, copper.tracks[t].a.x, copper.tracks[t].b.x}), high = std::max({high, copper.tracks[t].a.x, copper.tracks[t].b.x});
+        for (int v : m_viaSet) low = std::min(low, copper.vias[v].position.x), high = std::max(high, copper.vias[v].position.x);
+        if (low > high) return;
+        m_session.checkpoint();
+        if (copper.flipBlock({}, m_trackSet, m_viaSet, snapped({(low + high) / 2, 0})) == 0) m_session.undoStack.pop_back();
+        emit selectionChanged();
+        finishEdit();
+        return;
+    }
     if (m_selection.kind != Selection::Kind::Footprint) {
         return;
     }
@@ -2250,7 +2290,17 @@ void BoardView::flipSelected() {
     const auto members = std::count_if(board.footprints.begin(), board.footprints.end(), [&](const Footprint& f) { return f.group == group; });
     const bool whole = group != 0 && static_cast<std::size_t>(members) == m_group.size() &&
                        std::all_of(m_group.begin(), m_group.end(), [&](int index) { return board.footprints[index].group == group; });
-    if (!whole || board.flipGroup(group, board.footprints[m_selection.index].position) == 0) {
+    if (!whole && m_group.size() > 1) {
+        // Several footprints picked: as KiCad, one block mirrored about the middle of their pads, with the tracks
+        // and vias that lie wholly among them, so a routed block keeps its routing.
+        QRectF room;
+        for (int index : m_group) room = room.isNull() ? padBox(board.footprints[index]).normalized() : room.united(padBox(board.footprints[index]).normalized());
+        const auto inside = [&](Point p) { return room.contains(QPointF(static_cast<double>(p.x), static_cast<double>(p.y))); };
+        std::vector<int> tracks, vias;
+        for (int t = 0; t < static_cast<int>(board.tracks.size()); ++t) if (inside(board.tracks[t].a) && inside(board.tracks[t].b)) tracks.push_back(t);
+        for (int v = 0; v < static_cast<int>(board.vias.size()); ++v) if (inside(board.vias[v].position)) vias.push_back(v);
+        board.flipBlock(m_group, tracks, vias, snapped({static_cast<Coord>(room.center().x()), 0}));
+    } else if (!whole || board.flipGroup(group, board.footprints[m_selection.index].position) == 0) {
         for (int index : m_group) {
             Footprint& footprint = board.footprints[index];
             if (!footprint.locked) {
