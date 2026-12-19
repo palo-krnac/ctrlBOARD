@@ -1493,5 +1493,12 @@
  "<b>%1 parts</b> selected: a change goes to all of them": "Вибрано <b>%1 деталей</b>: зміна стосується всіх",
  "(different)": "(різне)",
  "Different on the parts; a footprint typed here goes to all of them.": "У деталей різне; корпус, введений тут, отримають усі.",
- "Different on the parts; what is typed here goes to all of them.": "У деталей різне; те, що введено тут, отримають усі."
+ "Different on the parts; what is typed here goes to all of them.": "У деталей різне; те, що введено тут, отримають усі.",
+ "Project": "Проєкт",
+ "Variants": "Варіанти",
+ "Outputs": "Вихідні файли",
+ "Files in %1": "Файли в %1",
+ "Not saved yet": "Ще не збережено",
+ "%1 parts, %2 tracks, %3 copper layers": "%1 деталей, %2 доріжок, %3 шарів міді",
+ "Double click opens it": "Подвійний клік відкриває"
 }
