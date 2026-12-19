@@ -10,6 +10,9 @@
 #include <QWidget>
 
 #include <QImage>
+#include <QPicture>
+#include <memory>
+#include <functional>
 #include <memory>
 #include <QPainterPath>
 #include <QTimer>
@@ -247,6 +250,33 @@ private:
     mutable CopperPicture m_copperPicture;
     // The picture of what changes seldom, drawn by paintEvent and kept while baseDrawingKey stays the same.
     QImage m_base;
+    // What lies on the board, written down once while it stays the same (see drawBoardOver); the kept picture is
+    // drawn from it, by another thread when only the view moved.
+    struct BoardDrawing {
+        QPicture under, over;
+    };
+    std::shared_ptr<const BoardDrawing> m_boardDrawing;
+    std::size_t m_boardDrawingKey = 0;
+    struct BaseJob {
+        QSize size;
+        qreal ratio = 1;
+        QColor canvas, dots;
+        double scale = 1, centreX = 0, centreY = 0, side = 1, grid = 0;
+        QPointF origin;
+        std::shared_ptr<const BoardDrawing> drawing;
+    };
+    BaseJob baseJob() const;
+    static QImage drawBase(const BaseJob& job, const std::function<void(QPainter&)>& under, const std::function<void(QPainter&)>& over);
+    void drawBaseLater();
+    void drawOverviewLater();
+    static void drawBoardUnder(QPainter& under, const ctrlboard::core::Board& kept);
+    void drawBoardOver(QPainter& over, const ctrlboard::core::Board& kept, const std::vector<ctrlboard::core::CopperItem>& keptCopper, const CopperPicture& picture,
+                       const std::vector<int>& order, const std::vector<ctrlboard::core::PlacedGraphic>& drawings, const QRectF& seen) const;
+    bool m_baseBusy = false, m_overviewBusy = false, m_overviewFlipped = false;
+    // The whole board, smaller: shown around the stretched picture while the view moves.
+    QImage m_overview;
+    std::size_t m_overviewKey = 0;
+    double m_overviewScale = 1, m_overviewCentreX = 0, m_overviewCentreY = 0;
     std::size_t m_baseKey = 0;
     double m_baseScale = 0, m_baseCentreX = 0, m_baseCentreY = 0;  // the view the kept picture was drawn in
     std::size_t baseDrawingKey(const ctrlboard::core::Board& board, const std::vector<ctrlboard::core::CopperItem>& copper) const;
