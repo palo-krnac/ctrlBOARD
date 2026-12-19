@@ -4,9 +4,20 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ## Nevydané
 
+### Ďalšie otvorené body z porovnania s KiCadom
+- Číslovať súčiastky...: od zvoleného čísla, po listoch (101, 201, …) a len vybrané súčiastky.
+- Počiatok mriežky na doske (Zobraziť → Počiatok mriežky sem / späť do rohu); ukladá sa v súbore, prenesie sa z KiCadu.
+- Alt+klik ukáže zoznam všetkého pod kurzorom (Clarify Selection) na doske aj v schéme; na doske sa ukazovaná vec zvýrazní.
+- Úpravy → Filter výberu na doske: púzdra, cesty, priechody, kresby, oblasti a výrezy sa dajú z výberu vynechať.
+- Výber lasom na doske: Alt+ťahanie na prázdnom mieste.
+- Hľadať v schéme „Len vo vybranom“ (pri viacerých vybraných zapnuté samo).
+- R otočí aj box listu (s pinmi) a obrázok v schéme.
+- Úpravy → Poloha od počiatku mriežky... (KiCad Position Relative) pre súčiastku alebo priechod.
+
 ### Panel Projekt ako v Altiu
 - Ľavý panel „Projekt“ je na každej stránke (doska, schéma, knižnica): projekt so schémou a stromom listov, doska, 3D, knižnica, varianty a výstupy; klik otvorí, čo je otvorené, je tučne.
 - Pod projektom súbory jeho priečinka; dvojklik otvorí projekt alebo súbor v jeho programe.
+- Karty Doska / Schéma / Knižnica nad výkresom zrušené: prepína sa v paneli Projekt, v menu Zobraziť alebo Ctrl+Alt+1/2/3; pravý klik v paneli dá stránku do vlastného okna a späť.
 
 ### Otvorené body z auditu
 - Púzdra základnej knižnice SOT-23, SOT-223, SOIC, TSSOP, QFN a lišty kolíkov majú telo, potlač, courtyard a značku pinu 1 (predtým len pady).

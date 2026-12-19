@@ -2123,3 +2123,89 @@ TEST_CASE("A global net name says on which other sheets it is, as KiCad's inters
     REQUIRE(svg.find(">SDA [2,3]<") != std::string::npos);
     REQUIRE(io::renderSchematicSvg(root).find(">SDA<") != std::string::npos);
 }
+
+TEST_CASE("Parts are numbered from a chosen number, by sheet, or only those selected, as KiCad's Annotate") {
+    Schematic root;
+    const auto part = [](Schematic& sheet, const char* reference, double x) {
+        SchSymbol r = makeSchSymbol(sheet, builtinSymbols().at("R"));
+        r.reference = reference;
+        r.position = {fromMm(x), fromMm(50.8)};
+        sheet.symbols.push_back(r);
+    };
+    part(root, "R?", 25.4);
+    part(root, "R?", 50.8);
+    Schematic child;
+    part(child, "R?", 25.4);
+    root.children.push_back(child);
+    SchSheetBox box;
+    box.name = "power";
+    root.boxes.push_back(box);
+
+    Schematic a = root;
+    AnnotateOptions start;
+    start.start = 10;
+    annotateSchematic(a, start);
+    REQUIRE(a.symbols[0].reference == "R10");
+    REQUIRE(a.symbols[1].reference == "R11");
+    REQUIRE(a.children[0].symbols[0].reference == "R12");
+
+    Schematic b = root;
+    AnnotateOptions bySheet;
+    bySheet.perSheet = true;
+    annotateSchematic(b, bySheet);
+    REQUIRE(b.symbols[0].reference == "R101");
+    REQUIRE(b.symbols[1].reference == "R102");
+    REQUIRE(b.children[0].symbols[0].reference == "R201");
+
+    // Only the selected one gets a number anew; the others keep theirs, and their numbers are taken.
+    Schematic c = root;
+    c.symbols[0].reference = "R1";
+    c.symbols[1].reference = "R2";
+    c.children[0].symbols[0].reference = "R2";
+    AnnotateOptions only;
+    only.all = true;
+    only.only = {&c.children[0].symbols[0]};
+    annotateSchematic(c, only);
+    REQUIRE(c.symbols[0].reference == "R1");
+    REQUIRE(c.symbols[1].reference == "R2");
+    REQUIRE(c.children[0].symbols[0].reference == "R3");
+}
+
+TEST_CASE("A sheet box turns with its pins and a picture turns about its middle, as in KiCad") {
+    SchSheetBox box;
+    box.position = {fromMm(25.4), fromMm(25.4)};
+    box.width = 8 * kSchematicGrid;
+    box.height = 4 * kSchematicGrid;
+    box.pins = {{"IN", {box.position.x, box.position.y + 2 * kSchematicGrid}, LabelShape::Input},          // on the left edge
+                {"OUT", {box.position.x + 8 * kSchematicGrid, box.position.y + kSchematicGrid}, LabelShape::Output}};  // on the right
+    const SchSheetBox before = box;
+    turnSheetBox(box);
+    REQUIRE(box.width == before.height);
+    REQUIRE(box.height == before.width);
+    // The left edge became the bottom edge, the right edge the top; all on the grid.
+    REQUIRE(box.pins[0].at.y == box.position.y);
+    REQUIRE(box.pins[1].at.y == box.position.y + box.height);
+    for (const SheetPin& pin : box.pins) {
+        REQUIRE(pin.at.x % kSchematicGrid == 0);
+        REQUIRE(pin.at.y % kSchematicGrid == 0);
+    }
+    for (int i = 0; i < 3; ++i) turnSheetBox(box);
+    REQUIRE(box == before);  // four turns: as it was
+
+    SchImage image;
+    image.at = {0, 0};
+    image.width = fromMm(20);
+    image.height = fromMm(10);
+    image.data = pngHead(200, 100, 0);
+    turnImage(image);
+    REQUIRE(image.rotation == 90);
+    REQUIRE(image.width == fromMm(10));
+    REQUIRE(image.at == Point{fromMm(5), fromMm(-5)});
+    // Kept in the file; drawn turned in the picture of the sheet.
+    Board saved;
+    saved.schematic.images.push_back(image);
+    const Board loaded = io::readBoard(io::writeBoard(saved));
+    REQUIRE(loaded.schematic.images.size() == 1);
+    REQUIRE(loaded.schematic.images[0].rotation == 90);
+    REQUIRE(io::renderSchematicSvg(loaded.schematic).find("transform=\"rotate(-90 ") != std::string::npos);
+}

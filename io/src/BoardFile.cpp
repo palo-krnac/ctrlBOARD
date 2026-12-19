@@ -659,7 +659,9 @@ json schematicJson(const Schematic& schematic) {
     if (!schematic.images.empty()) {
         json images = json::array();
         for (const SchImage& image : schematic.images) {
-            images.push_back({{"at", point(image.at)}, {"width", image.width}, {"height", image.height}, {"data", toBase64(image.data)}});
+            json entry = {{"at", point(image.at)}, {"width", image.width}, {"height", image.height}, {"data", toBase64(image.data)}};
+            if (image.rotation != 0) entry["rotation"] = image.rotation;
+            images.push_back(entry);
         }
         result["images"] = images;
     }
@@ -751,6 +753,7 @@ Schematic schematicFrom(const json& j) {
         image.width = entry.value("width", Coord{0});
         image.height = entry.value("height", Coord{0});
         image.data = fromBase64(entry.value("data", std::string()));
+        image.rotation = ((entry.value("rotation", 0) % 360) + 360) % 360 / 90 * 90;
         if (!image.data.empty() && image.width > 0 && image.height > 0) schematic.images.push_back(image);
     }
     for (const json& entry : j.value("tables", json::array())) {
@@ -921,6 +924,7 @@ std::string writeBoard(const Board& board) {
     j["units"] = "nm";
     j["name"] = board.name;
     j["copper_layers"] = board.copperLayers;
+    if (board.gridOrigin.x != 0 || board.gridOrigin.y != 0) j["grid_origin"] = {board.gridOrigin.x, board.gridOrigin.y};
     j["thickness"] = board.thickness;
     for (const Board::StackLayer& layer : board.stackup) {
         json entry = {{"name", layer.name}, {"thickness", layer.thickness}};
@@ -1170,6 +1174,9 @@ Board readBoard(const std::string& text) {
         table.read(j);
         board.name = j.value("name", "");
         board.copperLayers = j.value("copper_layers", 2);
+        if (j.contains("grid_origin") && j["grid_origin"].is_array() && j["grid_origin"].size() == 2) {
+            board.gridOrigin = {j["grid_origin"][0].get<Coord>(), j["grid_origin"][1].get<Coord>()};
+        }
         board.thickness = j.value("thickness", board.thickness);
         {
             // A build that does not fit the board (written by hand, or for another number of layers) is left out.

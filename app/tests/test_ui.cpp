@@ -36,6 +36,7 @@
 #include <QTcpSocket>
 #include <QSettings>
 #include <QLabel>
+#include <QTabBar>
 #include <QTabWidget>
 
 #include "LengthBox.h"
@@ -2861,6 +2862,140 @@ private slots:
         QCOMPARE(schematic.labels.back().at, farEnd);  // the net name at the far end stays with it
     }
 
+    void altClickInTheSchematicListsWhatIsUnderTheCursor() {
+        ctrlboard::mcp::Session drawn;
+        Schematic& sheet = drawn.board.schematic;
+        sheet.wires.push_back({{fromMm(25.4), fromMm(25.4)}, {fromMm(50.8), fromMm(25.4)}});
+        SchLabel label;
+        label.net = "SDA";
+        label.at = {fromMm(38.1), fromMm(25.4)};
+        sheet.labels.push_back(label);
+        SchematicView view(drawn);
+        view.resize(1000, 700);
+        view.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&view));
+        QTimer::singleShot(50, &view, [&] {
+            auto* menu = qobject_cast<QMenu*>(QApplication::activePopupWidget());
+            QVERIFY(menu);
+            QAction* wireRow = nullptr;
+            for (QAction* action : menu->actions()) if (action->text() == "Wire") wireRow = action;
+            QVERIFY(wireRow);
+            menu->setActiveAction(wireRow);
+            QTest::keyClick(menu, Qt::Key_Return);
+        });
+        // R turns a sheet box with its pins (KiCad's fix R8).
+        {
+            SchSheetBox box;
+            box.name = "power";
+            box.position = {fromMm(76.2), fromMm(76.2)};
+            box.pins.push_back({"IN", {box.position.x, box.position.y + 2 * kSchematicGrid}, LabelShape::Input});
+            const int at = sheet.addSheet(box);
+            view.select({SchematicView::Selection::Kind::Sheet, at});
+            view.rotateSelected();
+            QCOMPARE(sheet.boxes[static_cast<std::size_t>(at)].width, box.height);
+            QCOMPARE(sheet.boxes[static_cast<std::size_t>(at)].pins[0].at.y, sheet.boxes[static_cast<std::size_t>(at)].position.y);
+            drawn.undo();
+            view.select({});
+        }
+        // A plain click takes the net name; Alt+click lets the wire under it be taken.
+        QTest::mouseClick(&view, Qt::LeftButton, Qt::AltModifier, view.toScreen(label.at).toPoint());
+        QCOMPARE(view.selected().size(), std::size_t{1});
+        QCOMPARE(view.selected().front().kind, SchematicView::Selection::Kind::Wire);
+    }
+
+    void aPartIsPutAtAPlaceGivenFromTheGridOrigin() {
+        MainWindow window;
+        window.resize(1280, 800);
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        ctrlboard::mcp::Session& session = window.session();
+        session.board.setRectangularOutline(fromMm(40), fromMm(30));
+        session.board.gridOrigin = {fromMm(5), fromMm(5)};
+        Footprint part = session.library.at("R_0603");
+        part.reference = "R1";
+        part.position = {fromMm(20), fromMm(15)};
+        session.board.footprints.push_back(part);
+        session.notify();
+        window.showBoard();
+        auto* board = window.findChild<BoardView*>();
+        board->select({BoardView::Selection::Kind::Footprint, 0});
+        QTimer::singleShot(0, &window, [&] {
+            auto* dialog = window.findChild<QDialog*>("positionRelative");
+            QVERIFY(dialog);
+            QCOMPARE(dialog->findChild<QDoubleSpinBox*>("x")->value(), 15.0);   // where it is now, from the origin
+            dialog->findChild<QDoubleSpinBox*>("x")->setValue(2.5);
+            dialog->findChild<QDoubleSpinBox*>("y")->setValue(-1);
+            dialog->accept();
+        });
+        window.findChild<QAction*>("cmd:Position Relative to the Grid Origin...")->trigger();
+        QCOMPARE(session.board.footprints[0].position, (Point{fromMm(7.5), fromMm(4)}));
+    }
+
+    void findLooksOnlyInTheSelectionWhenAsked() {
+        MainWindow window;
+        window.resize(1280, 800);
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        ctrlboard::mcp::Session& session = window.session();
+        window.showSchematic();
+        Schematic& sheet = session.board.schematic;
+        for (int i = 0; i < 4; ++i) {
+            SchSymbol r = makeSchSymbol(sheet, builtinSymbols().at("R"));
+            r.reference = "R" + std::to_string(i + 1);
+            r.value = "10k";
+            r.position = {fromMm(25.4 * (i + 1)), fromMm(50.8)};
+            sheet.symbols.push_back(r);
+        }
+        session.notify();
+        auto* schematic = window.findChild<SchematicView*>();
+        QTest::mouseClick(schematic, Qt::LeftButton, Qt::NoModifier, schematic->toScreen(sheet.symbols[1].position).toPoint());
+        QTest::mouseClick(schematic, Qt::LeftButton, Qt::ShiftModifier, schematic->toScreen(sheet.symbols[2].position).toPoint());
+        QCOMPARE(schematic->selected().size(), std::size_t{2});
+        window.findChild<QAction*>("cmd:Find...")->trigger();
+        auto* dialog = window.findChild<QDialog*>("find");
+        QVERIFY(dialog);
+        auto* inSelection = dialog->findChild<QCheckBox*>("inSelection");
+        QVERIFY(inSelection->isChecked());   // several selected: the search is in them
+        dialog->findChild<QLineEdit*>("what")->setText("10k");
+        auto* results = dialog->findChild<QTreeWidget*>("results");
+        QCOMPARE(results->topLevelItemCount(), 2);
+        QVERIFY(!dialog->findChild<QPushButton*>("replaceAll")->isEnabled());
+        inSelection->setChecked(false);
+        QCOMPARE(results->topLevelItemCount(), 4);
+        dialog->close();
+    }
+
+    void theNumberPartsDialogNumbersFromAChosenNumberAndOnlyTheSelected() {
+        MainWindow window;
+        window.resize(1280, 800);
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        ctrlboard::mcp::Session& session = window.session();
+        window.showSchematic();
+        Schematic& sheet = session.board.schematic;
+        for (int i = 0; i < 3; ++i) {
+            SchSymbol r = makeSchSymbol(sheet, builtinSymbols().at("R"));
+            r.reference = "R" + std::to_string(i + 1);
+            r.position = {fromMm(25.4 * (i + 1)), fromMm(50.8)};
+            sheet.symbols.push_back(r);
+        }
+        session.notify();
+        auto* schematic = window.findChild<SchematicView*>();
+        schematic->select({SchematicView::Selection::Kind::Symbol, 2});
+        QTimer::singleShot(0, &window, [&] {
+            auto* dialog = window.findChild<QDialog*>("numberParts");
+            QVERIFY(dialog);
+            QCOMPARE(dialog->findChild<QComboBox*>("scope")->currentIndex(), 1);  // a part is selected: the selected only
+            dialog->findChild<QComboBox*>("which")->setCurrentIndex(1);
+            dialog->findChild<QSpinBox*>("first")->setValue(10);
+            dialog->accept();
+        });
+        window.findChild<QAction*>("cmd:Number Parts...")->trigger();
+        QCOMPARE(sheet.symbols[0].reference, std::string("R1"));
+        QCOMPARE(sheet.symbols[1].reference, std::string("R2"));
+        QCOMPARE(sheet.symbols[2].reference, std::string("R10"));
+    }
+
     void severalPartsAreEditedAtOnceInThePanel() {
         MainWindow window;
         window.resize(1280, 800);
@@ -3468,6 +3603,26 @@ private slots:
         QVERIFY(std::abs(session.board.footprints[0].position.x - target.x) <= fromMm(0.6));
         QCOMPARE(session.undoStack.size(), std::size_t{2});
 
+        // The grid through an origin of its own: what comes to the cursor lands on that grid.
+        {
+            view.setGrid(fromMm(1));
+            QTest::mouseMove(&view, at({fromMm(10.3), fromMm(10.3)}));
+            view.setGridOriginAtCursor(false);
+            const Point origin = session.board.gridOrigin;
+            QVERIFY(origin.x % fromMm(1) != 0);  // off the plain grid
+            QTest::mouseMove(&view, at({fromMm(14.9), fromMm(12.1)}));
+            QVERIFY(view.getAndMove(0));
+            const Point brought = session.board.footprints[0].position;
+            QCOMPARE((brought.x - origin.x) % fromMm(1), Coord{0});   // on the grid through the origin
+            QCOMPARE((brought.y - origin.y) % fromMm(1), Coord{0});
+            QTest::keyClick(&view, Qt::Key_Escape);
+            view.setGridOriginAtCursor(true);
+            QCOMPARE(session.board.gridOrigin, Point{});
+            session.undo();
+            QCOMPARE(session.board.gridOrigin, origin);
+            session.undo();
+        }
+
         // After F8 the new parts come to the cursor as one bunch, keeping their distances; Esc leaves them.
         Footprint second = session.library.at("R_0603");
         second.reference = "R2";
@@ -3545,6 +3700,19 @@ private slots:
         QCOMPARE(view.selection().kind, BoardView::Selection::Kind::Footprint);
         view.selectAll();
         QCOMPARE(view.selectedFootprints().size(), std::size_t{2});
+        // The lasso (Alt+drag on empty board): a free shape around the first two parts takes them, not the third.
+        view.setLayerVisible(session.board.copperLayers - 1, true);
+        view.select({});
+        {
+            const std::vector<Point> shape = {{fromMm(2), fromMm(9)}, {fromMm(13), fromMm(9)}, {fromMm(13), fromMm(2)}, {fromMm(2), fromMm(2)}};
+            QTest::mousePress(&view, Qt::LeftButton, Qt::AltModifier, view.toScreen(shape[0]).toPoint());
+            for (std::size_t i = 1; i < shape.size(); ++i) {
+                const QPoint from = view.toScreen(shape[i - 1]).toPoint(), to = view.toScreen(shape[i]).toPoint();
+                for (int k = 1; k <= 8; ++k) QTest::mouseMove(&view, from + (to - from) * k / 8);
+            }
+            QTest::mouseRelease(&view, Qt::LeftButton, Qt::AltModifier, view.toScreen(shape.back()).toPoint());
+        }
+        QCOMPARE(view.selectedFootprints(), (std::vector<int>{0, 1}));
         // Zoom to Selection: the selected part comes to the middle of the view, bigger than before.
         view.select({BoardView::Selection::Kind::Footprint, 1});
         const double before = QLineF(view.toScreen({fromMm(0), 0}), view.toScreen({fromMm(1), 0})).length();
@@ -3644,6 +3812,30 @@ private slots:
         // Shift+click adds the piece apart.
         QTest::mouseClick(&view, Qt::LeftButton, Qt::ShiftModifier, view.toScreen({fromMm(32.5), fromMm(25)}).toPoint());
         QCOMPARE(view.selectedTracks().size(), std::size_t{4});
+        // Alt+click where a via sits on a track: a menu of both; the track is chosen from it.
+        view.select({});
+        QTimer::singleShot(50, &view, [&] {
+            auto* menu = qobject_cast<QMenu*>(QApplication::activePopupWidget());
+            QVERIFY(menu);
+            QStringList rows;
+            QAction* trackRow = nullptr;
+            for (QAction* action : menu->actions()) {
+                if (action->isSeparator() || action->text() == "Select") continue;
+                rows << action->text();
+                if (action->text().startsWith("Track")) trackRow = action;
+            }
+            QCOMPARE(rows.size(), 3);   // the via and the two tracks that meet in it
+            QVERIFY(rows.front().startsWith("Via"));
+            QVERIFY(trackRow);
+            menu->setActiveAction(trackRow);
+            QTest::keyClick(menu, Qt::Key_Return);
+        });
+        QTest::mouseClick(&view, Qt::LeftButton, Qt::AltModifier, view.toScreen({fromMm(15), fromMm(10)}).toPoint());
+        QCOMPARE(view.selection().kind, BoardView::Selection::Kind::Track);
+        view.select({BoardView::Selection::Kind::Track, 0});
+        QTest::keyClick(&view, Qt::Key_U);
+        QTest::mouseClick(&view, Qt::LeftButton, Qt::ShiftModifier, view.toScreen({fromMm(32.5), fromMm(25)}).toPoint());
+
         // Delete takes them all, as one step of undo; B stays.
         view.deleteSelected();
         QCOMPARE(board.tracks.size(), std::size_t{1});
@@ -3652,6 +3844,18 @@ private slots:
         QCOMPARE(session.undoStack.size(), std::size_t{1});
         session.undo();
         QCOMPARE(session.board.tracks.size(), std::size_t{5});
+
+        // The selection filter: with vias left out, a click on the via takes the track under it.
+        session.notify();
+        view.select({});
+        const QPoint onVia = view.toScreen({fromMm(15), fromMm(10)}).toPoint();
+        QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, onVia);
+        QCOMPARE(view.selection().kind, BoardView::Selection::Kind::Via);
+        view.setPickable(BoardView::Selection::Kind::Via, false);
+        QCOMPARE(view.selection().kind, BoardView::Selection::Kind::None);  // what is left out is let go
+        QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, onVia);
+        QCOMPARE(view.selection().kind, BoardView::Selection::Kind::Track);
+        view.setPickable(BoardView::Selection::Kind::Via, true);
     }
 
     void theProjectPanelListsTheFilesOfTheFolder() {
@@ -3679,9 +3883,32 @@ private slots:
         for (int i = 0; i < files->childCount(); ++i) names << files->child(i)->text(0);
         QCOMPARE(names, (QStringList{"notes.txt", "sensor-gerber.zip", "sensor.ctrlboard", "sensor.pdf"}));
         QVERIFY(files->child(2)->font(0).bold());  // the project that is open
+        // Pictures of the panel on each page, to be looked at.
+        const auto picture = [&](const char* name) {
+            QTest::qWait(80);
+            if (qEnvironmentVariableIsSet("CTRLBOARD_SAVE_PICTURES")) {
+                window.grab().save(qEnvironmentVariable("CTRLBOARD_SAVE_PICTURES") + QStringLiteral("/project-panel-%1.png").arg(QLatin1String(name)));
+            }
+        };
         window.showSchematic();
-        QTest::qWait(50);
-        if (qEnvironmentVariableIsSet("CTRLBOARD_SAVE_PICTURES")) window.grab().save(qEnvironmentVariable("CTRLBOARD_SAVE_PICTURES") + QStringLiteral("/project-panel.png"));
+        picture("schematic");
+        window.showBoard();
+        picture("board");
+        window.showLibrary(QString());
+        picture("library");
+
+        // No tabs above the pages: they are opened from the panel, the View menu or Ctrl+Alt+1/2/3.
+        auto* pages = window.findChild<QTabWidget*>();
+        QVERIFY(pages && !pages->tabBar()->isVisible());
+        window.findChild<QAction*>("cmd:Go to the Schematic")->trigger();
+        QVERIFY(window.findChild<SchematicView*>()->isVisible());
+        window.findChild<QAction*>("cmd:Go to the Board")->trigger();
+        QVERIFY(window.findChild<BoardView*>()->isVisible());
+        // A page taken into its own window and back: still no tabs.
+        window.findChild<QAction*>("cmd:Schematic in Its Own Window")->trigger();
+        window.findChild<QAction*>("cmd:All Windows Back into One")->trigger();
+        QVERIFY(!pages->tabBar()->isVisible());
+        QCOMPARE(pages->count(), 3);
     }
 
     void aBoardDroppedOnTheWindowIsOpened() {

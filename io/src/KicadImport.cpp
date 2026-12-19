@@ -1745,6 +1745,10 @@ void importKicadBoard(const std::string& text, Board& board, KicadProjectReport*
         if (minX > 1e299) minX = 0, maxY = 0;
     }
     const auto place = [&](Vec2 p) { return Point{static_cast<Coord>(std::llround(p.x - minX)), static_cast<Coord>(std::llround(maxY - p.y))}; };
+    // KiCad's grid origin, where the grid of the board runs through.
+    if (const Node* setup = root.child("setup")) {
+        if (const Node* origin = setup->child("grid_origin")) board.gridOrigin = place(plain(*origin));
+    }
     board.outline.clear();
     if (!closed.empty()) {
         for (Vec2 p : closed.front()) board.outline.push_back(place(p));
