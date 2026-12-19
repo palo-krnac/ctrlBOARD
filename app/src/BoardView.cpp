@@ -26,6 +26,10 @@
 #include <QMenu>
 #include <QPainter>
 #include <QPainterPath>
+#include <QPicture>
+#include <QPointer>
+#include <QThreadPool>
+#include <QApplication>
 #include <QWheelEvent>
 
 #include "Appearance.h"
@@ -190,7 +194,7 @@ BoardView::BoardView(ctrlboard::mcp::Session& session, QWidget* parent) : QWidge
     m_zoomTimer.setInterval(15);
     connect(&m_zoomTimer, &QTimer::timeout, this, [this] { zoomStep(); });
     m_sharpen.setSingleShot(true);
-    m_sharpen.setInterval(160);
+    m_sharpen.setInterval(120);
     connect(&m_sharpen, &QTimer::timeout, this, [this] {
         m_fast = false;
         m_frameStale = true;
@@ -3074,6 +3078,246 @@ std::size_t BoardView::baseDrawingKey(const Board& board, const std::vector<Copp
     return key == 0 ? 1 : key;
 }
 
+// What lies on the board, in millimetres (Y up), without the grid that goes between: the board itself, then
+// the copper and the drawings of the footprints. The kept picture of the view is drawn with them, straight or
+// from what they wrote down into a BoardDrawing.
+void BoardView::drawBoardUnder(QPainter& under, const Board& kept) {
+    const ctrlboard::io::DrawingStyle& style = Appearance::style();
+    if (kept.outline.size() >= 3) {
+        QPolygonF outline;
+        for (Point p : kept.outline) outline << mm(p);
+        under.setBrush(Appearance::colour(style.board));
+        under.setPen(QPen(Appearance::colour(style.outline), 0));
+        under.drawPolygon(outline);
+        // Where the board is cut through, the background shows.
+        under.setBrush(Appearance::colour(style.canvas));
+        for (const std::vector<Point>& cutout : kept.cutouts) {
+            QPolygonF opening;
+            for (Point p : cutout) opening << mm(p);
+            under.drawPolygon(opening);
+        }
+    }
+}
+
+// Only what lies in `seen` (millimetres), when it is given.
+void BoardView::drawBoardOver(QPainter& over, const Board& kept, const std::vector<CopperItem>& keptCopper, const CopperPicture& picture,
+                              const std::vector<int>& order, const std::vector<PlacedGraphic>& drawings, const QRectF& seen) const {
+    const ctrlboard::io::DrawingStyle& style = Appearance::style();
+    const QColor canvas = Appearance::colour(style.canvas);
+    const bool all = seen.isNull();
+    // The net picked is lighter; with one picked, the others fade.
+    const auto colourOf = [&](bool picked, int layer, int alpha) {
+        QColor colour = layerColour(layer, kept.copperLayers);
+        if (picked) {
+            colour = colour.lighter(170);
+        } else if (m_highlightedNet > 0) {
+            alpha = alpha / 2;
+        }
+        colour.setAlpha(alpha);
+        return colour;
+    };
+    for (int layer : order) {
+        const auto found = picture.layers.find(layer);
+        if (found == picture.layers.end()) continue;
+        // Pour first, then pads and tracks; of each the other nets, then the net picked on top.
+        for (int group = 0; group < 4; ++group) {
+            const auto& pieces = found->second[static_cast<std::size_t>(group)];
+            if (pieces.empty()) continue;
+            over.setPen(Qt::NoPen);
+            over.setBrush(colourOf(group % 2 == 1, layer, group < 2 ? 90 : 225));
+            for (const CopperPicture::Piece& piece : pieces) {
+                if (!all && !seen.intersects(piece.box)) continue;   // outside the window
+                if (!piece.path.isEmpty()) {
+                    // One surface where strokes lay over each other: a little stronger, to look as before.
+                    over.setBrush(colourOf(group % 2 == 1, layer, 150));
+                    over.drawPath(piece.path);
+                    over.setBrush(colourOf(group % 2 == 1, layer, group < 2 ? 90 : 225));
+                } else if (piece.convex) {
+                    over.drawConvexPolygon(piece.outline);
+                } else {
+                    over.drawPolygon(piece.outline);
+                }
+            }
+        }
+        over.setBrush(Qt::NoBrush);
+    }
+
+    // Copper on every layer: through-hole pads and vias, with their holes.
+    for (const CopperItem& item : keptCopper) {
+        if (item.layer >= 0) {
+            continue;
+        }
+        const Vec2 low = item.shape.min(), high = item.shape.max();
+        if (!all && !seen.intersects(QRectF(QPointF(low.x / 1e6, low.y / 1e6), QPointF(high.x / 1e6, high.y / 1e6)))) continue;   // outside the window
+        const bool via = item.kind == CopperItem::Kind::Via;
+        QColor colour = Appearance::colour(via ? style.via : style.throughPad);
+        if (m_highlightedNet > 0 && item.net != m_highlightedNet) {
+            colour.setAlpha(120);
+        }
+        drawShape(over, item.shape, colour);
+        if (via && item.lastLayer >= 0) {
+            // A blind or buried via shows the two layers it joins: a half in the colour of each.
+            const Vec2 middle = {(item.shape.min().x + item.shape.max().x) / 2, (item.shape.min().y + item.shape.max().y) / 2};
+            const double radius = (item.shape.max().x - item.shape.min().x) / 2;
+            const QRectF box(mm(Vec2{middle.x - radius, middle.y + radius}), mm(Vec2{middle.x + radius, middle.y - radius}));
+            over.setPen(Qt::NoPen);
+            for (int half = 0; half < 2; ++half) {
+                QColor part = layerColour(half == 0 ? item.firstLayer : item.lastLayer, kept.copperLayers);
+                part.setAlpha(colour.alpha());
+                over.setBrush(part);
+                over.drawPie(box.normalized(), (half == 0 ? 90 : 270) * 16, 180 * 16);
+            }
+            over.setBrush(Qt::NoBrush);
+        }
+        const double drill = via ? static_cast<double>(kept.vias[item.index].drill)
+                                 : static_cast<double>(kept.footprints[item.index].pads[item.padIndex].drill);
+        if (!via && drill > 0 && padSlot(kept.footprints[item.index].pads[item.padIndex])) {
+            const PadHole hole = padHole(kept.footprints[item.index], kept.footprints[item.index].pads[item.padIndex]);
+            drawShape(over, Shape::capsule(toVec(hole.a), toVec(hole.b), static_cast<double>(hole.width) / 2), canvas);
+        } else if (drill > 0) {
+            const Vec2 centre = {(item.shape.min().x + item.shape.max().x) / 2, (item.shape.min().y + item.shape.max().y) / 2};
+            drawShape(over, Shape::circle(centre, drill / 2), canvas);
+        }
+    }
+    for (const Shape& hole : mechanicalHoles(kept)) {
+        drawShape(over, hole, canvas);
+    }
+
+    for (const PlacedGraphic& placed : drawings) drawPlacedGraphic(over, placed);
+    over.setBrush(Qt::NoBrush);
+}
+
+// The view's job of drawing the kept picture: everything it needs, taken from the view, so it can be drawn by
+// another thread while the view goes on.
+BoardView::BaseJob BoardView::baseJob() const {
+    const ctrlboard::io::DrawingStyle& style = Appearance::style();
+    BaseJob job;
+    job.ratio = devicePixelRatioF();
+    job.size = size();
+    job.canvas = Appearance::colour(style.canvas);
+    job.scale = m_scale;
+    job.centreX = m_centreX;
+    job.centreY = m_centreY;
+    job.side = side();
+    job.grid = m_gridVisible ? toMm(m_grid) : 0;
+    job.dots = Appearance::colour(style.boardText);
+    job.origin = QPointF(toMm(m_session.board.gridOrigin.x), toMm(m_session.board.gridOrigin.y));
+    job.drawing = m_boardDrawing;
+    return job;
+}
+
+// The picture of the board as `job` sees it: the board, the grid over it, then the copper and the drawings.
+QImage BoardView::drawBase(const BaseJob& job, const std::function<void(QPainter&)>& under, const std::function<void(QPainter&)>& over) {
+    QImage image(QSize(qRound(job.size.width() * job.ratio), qRound(job.size.height() * job.ratio)), QImage::Format_ARGB32_Premultiplied);
+    image.setDevicePixelRatio(job.ratio);
+    QPainter base(&image);
+    base.fillRect(QRectF(QPointF(0, 0), QSizeF(job.size)), job.canvas);
+    base.setRenderHint(QPainter::Antialiasing);
+    base.translate(job.size.width() / 2.0, job.size.height() / 2.0);
+    base.scale(job.scale * job.side, -job.scale);
+    base.translate(-job.centreX, -job.centreY);
+    under(base);
+    // The grid: dots, thinned out until they stand far enough apart to be of use.
+    if (job.grid > 0) {
+        double step = job.grid;
+        for (const double factor : {2.0, 2.5, 2.0}) {
+            if (step * job.scale >= 12) break;
+            step *= factor;
+        }
+        while (step * job.scale < 12) step *= 10;
+        QColor dots = job.dots;
+        dots.setAlpha(70);
+        QPen pen(dots, 0);
+        pen.setWidthF(1.5 / job.scale);
+        pen.setCapStyle(Qt::RoundCap);
+        base.setPen(pen);
+        const double left = job.centreX - job.size.width() / 2.0 / job.scale, right = job.centreX + job.size.width() / 2.0 / job.scale;
+        const double low = job.centreY - job.size.height() / 2.0 / job.scale, high = job.centreY + job.size.height() / 2.0 / job.scale;
+        // Through the grid origin of the board.
+        const double ox = job.origin.x(), oy = job.origin.y();
+        QVector<QPointF> points;
+        for (double x = ox + std::floor((left - ox) / step) * step; x <= right; x += step) {
+            for (double y = oy + std::floor((low - oy) / step) * step; y <= high; y += step) {
+                points << QPointF(x, y);
+            }
+        }
+        base.drawPoints(points.constData(), static_cast<int>(points.size()));
+    }
+    // The grid origin, when it is not the corner of the board: a cross in a circle, as KiCad marks it.
+    if (job.origin != QPointF(0, 0)) {
+        QColor mark = job.dots;
+        mark.setAlpha(200);
+        base.setPen(QPen(mark, 1.2 / job.scale));
+        base.setBrush(Qt::NoBrush);
+        const double r = 6.0 / job.scale;
+        base.drawEllipse(job.origin, r, r);
+        base.drawLine(job.origin - QPointF(r * 1.6, 0), job.origin + QPointF(r * 1.6, 0));
+        base.drawLine(job.origin - QPointF(0, r * 1.6), job.origin + QPointF(0, r * 1.6));
+    }
+    over(base);
+    return image;
+}
+
+// Draws the kept picture of the view as it is now by another thread; it takes the place of the stretched one
+// when it is done. One at a time: when the view has moved on meanwhile, the next one is begun then.
+void BoardView::drawBaseLater() {
+    if (m_baseBusy) return;
+    if (m_baseScale == m_scale && m_baseCentreX == m_centreX && m_baseCentreY == m_centreY) return;
+    m_baseBusy = true;
+    const BaseJob job = baseJob();
+    const std::size_t key = m_baseKey;
+    const bool flipped = m_flipped;
+    QPointer<BoardView> self(this);
+    QThreadPool::globalInstance()->start([job, key, flipped, self] {
+        QImage image = drawBase(job, [&](QPainter& p) { p.drawPicture(0, 0, job.drawing->under); }, [&](QPainter& p) { p.drawPicture(0, 0, job.drawing->over); });
+        QMetaObject::invokeMethod(qApp, [image = std::move(image), job, key, flipped, self]() mutable {
+            if (!self) return;
+            self->m_baseBusy = false;
+            if (key == self->m_baseKey && flipped == self->m_flipped && job.size == self->size() && job.ratio == self->devicePixelRatioF()) {
+                self->m_base = std::move(image);
+                self->m_baseScale = job.scale;
+                self->m_baseCentreX = job.centreX;
+                self->m_baseCentreY = job.centreY;
+                self->m_baseFlipped = flipped;
+            }
+            self->update();   // when the view has moved on, the next picture is begun from paintEvent
+        }, Qt::QueuedConnection);
+    });
+}
+
+// A picture of the whole board, drawn by another thread whenever the board changes: while the view is zoomed
+// out or panned, it fills what the kept picture of the window does not reach.
+void BoardView::drawOverviewLater() {
+    if (m_overviewBusy || !m_boardDrawing) return;
+    QRectF box = m_boardDrawing->under.boundingRect().isEmpty() ? QRectF(m_boardDrawing->over.boundingRect())
+                                                                : QRectF(m_boardDrawing->under.boundingRect()).united(m_boardDrawing->over.boundingRect());
+    if (box.isEmpty()) return;
+    box.adjust(-box.width() * 0.5, -box.height() * 0.5, box.width() * 0.5, box.height() * 0.5);   // the empty room around it too
+    BaseJob job = baseJob();
+    job.ratio = 1;
+    job.scale = std::min(2400.0 / box.width(), 2400.0 / box.height());
+    job.size = QSize(std::max(1, qRound(box.width() * job.scale)), std::max(1, qRound(box.height() * job.scale)));
+    job.centreX = box.center().x();
+    job.centreY = box.center().y();
+    m_overviewBusy = true;
+    const std::size_t key = m_boardDrawingKey;
+    const bool flipped = m_flipped;
+    QPointer<BoardView> self(this);
+    QThreadPool::globalInstance()->start([job, key, flipped, self] {
+        QImage image = drawBase(job, [&](QPainter& p) { p.drawPicture(0, 0, job.drawing->under); }, [&](QPainter& p) { p.drawPicture(0, 0, job.drawing->over); });
+        QMetaObject::invokeMethod(qApp, [image = std::move(image), job, key, flipped, self]() mutable {
+            if (!self) return;
+            self->m_overviewBusy = false;
+            self->m_overview = std::move(image);
+            self->m_overviewKey = key;
+            self->m_overviewScale = job.scale;
+            self->m_overviewCentreX = job.centreX;
+            self->m_overviewCentreY = job.centreY;
+            self->m_overviewFlipped = flipped;
+        }, Qt::QueuedConnection);
+    });
+}
+
 void BoardView::paintEvent(QPaintEvent*) {
     if (m_3d) {
         paint3d();
@@ -3101,107 +3345,13 @@ void BoardView::paintEvent(QPaintEvent*) {
     const bool sameView = m_baseScale == m_scale && m_baseCentreX == m_centreX && m_baseCentreY == m_centreY && m_baseFlipped == m_flipped;
     const bool sameContent = baseKey == m_baseKey && m_base.size() == pixels && !qEnvironmentVariableIsSet("CTRLBOARD_NO_PAINT_CACHE");
     // While the view is panned or zoomed, the kept picture is moved and stretched with it; it is drawn anew
-    // when the view rests (m_sharpen).
-    const bool stretched = sameContent && !sameView && m_fast;
+    // when the view rests (m_sharpen). On screen that new picture is drawn beside, by another thread, and the
+    // stretched one stays until it is there: the window never waits for a large board to be drawn.
+    const bool later = sameContent && !sameView && m_baseFlipped == m_flipped && smoothZoom();
+    const bool stretched = sameContent && !sameView && (m_fast || later);
     const bool rebuild = !sameContent || (!sameView && !stretched);
-    QPainter base;
-    if (rebuild) {
-        m_base = QImage(pixels, QImage::Format_ARGB32_Premultiplied);
-        m_base.setDevicePixelRatio(ratio);
-        m_baseKey = baseKey;
-        m_baseScale = m_scale;
-        m_baseCentreX = m_centreX;
-        m_baseCentreY = m_centreY;
-        m_baseFlipped = m_flipped;
-        base.begin(&m_base);
-        base.fillRect(rect(), canvas);
-        base.setRenderHint(QPainter::Antialiasing);
-        base.translate(width() / 2.0, height() / 2.0);
-        base.scale(m_scale * side(), -m_scale);
-        base.translate(-m_centreX, -m_centreY);
-    }
-    QPainter painter(this);
-    painter.setRenderHint(QPainter::Antialiasing);
 
-    // Board coordinates: millimetres, Y up.
-    painter.save();
-    painter.translate(width() / 2.0, height() / 2.0);
-    painter.scale(m_scale * side(), -m_scale);
-    painter.translate(-m_centreX, -m_centreY);
-
-    if (rebuild && kept.outline.size() >= 3) {
-        QPolygonF outline;
-        for (Point p : kept.outline) {
-            outline << mm(p);
-        }
-        base.setBrush(Appearance::colour(style.board));
-        QPen pen(Appearance::colour(style.outline), 0);
-        base.setPen(pen);
-        base.drawPolygon(outline);
-        // Where the board is cut through, the background shows.
-        base.setBrush(Appearance::colour(style.canvas));
-        for (const std::vector<Point>& cutout : kept.cutouts) {
-            QPolygonF opening;
-            for (Point p : cutout) opening << mm(p);
-            base.drawPolygon(opening);
-        }
-    }
-
-    // The grid: dots, thinned out until they stand far enough apart to be of use.
-    if (rebuild && m_gridVisible) {
-        double step = toMm(m_grid);
-        for (const double factor : {2.0, 2.5, 2.0}) {
-            if (step * m_scale >= 12) break;
-            step *= factor;
-        }
-        while (step * m_scale < 12) step *= 10;
-        QColor dots = Appearance::colour(style.boardText);
-        dots.setAlpha(70);
-        QPen pen(dots, 0);
-        pen.setWidthF(1.5 / m_scale);
-        pen.setCapStyle(Qt::RoundCap);
-        base.setPen(pen);
-        const double left = m_centreX - width() / 2.0 / m_scale, right = m_centreX + width() / 2.0 / m_scale;
-        const double low = m_centreY - height() / 2.0 / m_scale, high = m_centreY + height() / 2.0 / m_scale;
-        // Through the grid origin of the board.
-        const double ox = toMm(board.gridOrigin.x), oy = toMm(board.gridOrigin.y);
-        QVector<QPointF> points;
-        for (double x = ox + std::floor((left - ox) / step) * step; x <= right; x += step) {
-            for (double y = oy + std::floor((low - oy) / step) * step; y <= high; y += step) {
-                points << QPointF(x, y);
-            }
-        }
-        base.drawPoints(points.constData(), static_cast<int>(points.size()));
-    }
-    // The grid origin, when it is not the corner of the board: a cross in a circle, as KiCad marks it.
-    if (rebuild && (board.gridOrigin.x != 0 || board.gridOrigin.y != 0)) {
-        QColor mark = Appearance::colour(style.boardText);
-        mark.setAlpha(200);
-        base.setPen(QPen(mark, 1.2 / m_scale));
-        base.setBrush(Qt::NoBrush);
-        const QPointF o(toMm(board.gridOrigin.x), toMm(board.gridOrigin.y));
-        const double r = 6.0 / m_scale;
-        base.drawEllipse(o, r, r);
-        base.drawLine(o - QPointF(r * 1.6, 0), o + QPointF(r * 1.6, 0));
-        base.drawLine(o - QPointF(0, r * 1.6), o + QPointF(0, r * 1.6));
-    }
-
-    // What the window shows, in millimetres (Y up), with a margin.
-    const QRectF seen(QPointF(m_centreX - width() / 2.0 / m_scale - 1, m_centreY - height() / 2.0 / m_scale - 1),
-                      QPointF(m_centreX + width() / 2.0 / m_scale + 1, m_centreY + height() / 2.0 / m_scale + 1));
     const CopperPicture& picture = dragging ? copperPicture(kept, keptCopper, m_still.picture, false) : copperPicture(keptCopper);
-    // The net picked is lighter; with one picked, the others fade.
-    const auto colourOf = [&](bool picked, int layer, int alpha) {
-        QColor colour = layerColour(layer, kept.copperLayers);
-        if (picked) {
-            colour = colour.lighter(170);
-        } else if (m_highlightedNet > 0) {
-            alpha = alpha / 2;
-        }
-        colour.setAlpha(alpha);
-        return colour;
-    };
-
     // Back to front, the active layer last so it lies on top.
     std::vector<int> order;
     for (int layer = kept.copperLayers - 1; layer >= 0; --layer) {
@@ -3212,94 +3362,62 @@ void BoardView::paintEvent(QPaintEvent*) {
     if (layerVisible(m_activeLayer)) {
         order.push_back(m_activeLayer);
     }
-    for (int layer : order) {
-        if (!rebuild) break;
-        const auto found = picture.layers.find(layer);
-        if (found == picture.layers.end()) continue;
-        // Pour first, then pads and tracks; of each the other nets, then the net picked on top.
-        for (int group = 0; group < 4; ++group) {
-            const auto& pieces = found->second[static_cast<std::size_t>(group)];
-            if (pieces.empty()) continue;
-            base.setPen(Qt::NoPen);
-            base.setBrush(colourOf(group % 2 == 1, layer, group < 2 ? 90 : 225));
-            for (const CopperPicture::Piece& piece : pieces) {
-                if (!seen.intersects(piece.box)) continue;   // outside the window
-                if (!piece.path.isEmpty()) {
-                    // One surface where strokes lay over each other: a little stronger, to look as before.
-                    base.setBrush(colourOf(group % 2 == 1, layer, 150));
-                    base.drawPath(piece.path);
-                    base.setBrush(colourOf(group % 2 == 1, layer, group < 2 ? 90 : 225));
-                } else if (piece.convex) {
-                    base.drawConvexPolygon(piece.outline);
-                } else {
-                    base.drawPolygon(piece.outline);
-                }
-            }
-        }
-        base.setBrush(Qt::NoBrush);
-    }
-
-    // Copper on every layer: through-hole pads and vias, with their holes.
-    for (const CopperItem& item : keptCopper) {
-        if (!rebuild) break;
-        if (item.layer >= 0) {
-            continue;
-        }
-        const Vec2 low = item.shape.min(), high = item.shape.max();
-        if (!seen.intersects(QRectF(QPointF(low.x / 1e6, low.y / 1e6), QPointF(high.x / 1e6, high.y / 1e6)))) continue;   // outside the window
-        const bool via = item.kind == CopperItem::Kind::Via;
-        QColor colour = Appearance::colour(via ? style.via : style.throughPad);
-        if (m_highlightedNet > 0 && item.net != m_highlightedNet) {
-            colour.setAlpha(120);
-        }
-        drawShape(base, item.shape, colour);
-        if (via && item.lastLayer >= 0) {
-            // A blind or buried via shows the two layers it joins: a half in the colour of each.
-            const Vec2 middle = {(item.shape.min().x + item.shape.max().x) / 2, (item.shape.min().y + item.shape.max().y) / 2};
-            const double radius = (item.shape.max().x - item.shape.min().x) / 2;
-            const QRectF box(mm(Vec2{middle.x - radius, middle.y + radius}), mm(Vec2{middle.x + radius, middle.y - radius}));
-            base.setPen(Qt::NoPen);
-            for (int half = 0; half < 2; ++half) {
-                QColor part = layerColour(half == 0 ? item.firstLayer : item.lastLayer, kept.copperLayers);
-                part.setAlpha(colour.alpha());
-                base.setBrush(part);
-                base.drawPie(box.normalized(), (half == 0 ? 90 : 270) * 16, 180 * 16);
-            }
-            base.setBrush(Qt::NoBrush);
-        }
-        const double drill = via ? static_cast<double>(kept.vias[item.index].drill)
-                                 : static_cast<double>(kept.footprints[item.index].pads[item.padIndex].drill);
-        if (!via && drill > 0 && padSlot(kept.footprints[item.index].pads[item.padIndex])) {
-            const PadHole hole = padHole(kept.footprints[item.index], kept.footprints[item.index].pads[item.padIndex]);
-            drawShape(base, Shape::capsule(toVec(hole.a), toVec(hole.b), static_cast<double>(hole.width) / 2), canvas);
-        } else if (drill > 0) {
-            const Vec2 centre = {(item.shape.min().x + item.shape.max().x) / 2, (item.shape.min().y + item.shape.max().y) / 2};
-            drawShape(base, Shape::circle(centre, drill / 2), canvas);
-        }
-    }
-    for (const Shape& hole : rebuild ? mechanicalHoles(kept) : std::vector<Shape>{}) {
-        drawShape(base, hole, canvas);
-    }
-
-    // Missing connections.
     // Silkscreen, fabrication outlines and courtyards of the footprints.
     const std::vector<PlacedGraphic> drawings = placedGraphics(board);
+    const std::vector<PlacedGraphic> keptDrawings = dragging ? placedGraphics(kept) : std::vector<PlacedGraphic>{};
     if (rebuild) {
-        const std::vector<PlacedGraphic> keptDrawings = dragging ? placedGraphics(kept) : std::vector<PlacedGraphic>{};
-        for (const PlacedGraphic& placed : dragging ? keptDrawings : drawings) drawPlacedGraphic(base, placed);
-        base.setBrush(Qt::NoBrush);
+        // What the window shows, in millimetres (Y up), with a margin: nothing else is drawn.
+        const QRectF seen(QPointF(m_centreX - width() / 2.0 / m_scale - 1, m_centreY - height() / 2.0 / m_scale - 1),
+                          QPointF(m_centreX + width() / 2.0 / m_scale + 1, m_centreY + height() / 2.0 / m_scale + 1));
+        m_base = drawBase(baseJob(), [&](QPainter& p) { drawBoardUnder(p, kept); },
+                          [&](QPainter& p) { drawBoardOver(p, kept, keptCopper, picture, order, dragging ? keptDrawings : drawings, seen); });
+        m_baseKey = baseKey;
+        m_baseScale = m_scale;
+        m_baseCentreX = m_centreX;
+        m_baseCentreY = m_centreY;
+        m_baseFlipped = m_flipped;
     }
+    // For the pictures drawn by another thread: what lies on the board, written down once while it stays the same.
+    // Made when the view begins to move, not on every change of the board.
+    const bool wanted = smoothZoom() && !dragging && stretched;
+    if (wanted && (!m_boardDrawing || m_boardDrawingKey != baseKey)) {
+        auto drawing = std::make_shared<BoardDrawing>();
+        {
+            QPainter under(&drawing->under), over(&drawing->over);
+            under.setRenderHint(QPainter::Antialiasing);
+            over.setRenderHint(QPainter::Antialiasing);
+            drawBoardUnder(under, kept);
+            drawBoardOver(over, kept, keptCopper, picture, order, drawings, QRectF());
+        }
+        m_boardDrawing = std::move(drawing);
+        m_boardDrawingKey = baseKey;
+    }
+    if (wanted && stretched && !m_fast) drawBaseLater();
+    if (wanted && m_overviewKey != baseKey) drawOverviewLater();
+    QPainter painter(this);
+    painter.setRenderHint(QPainter::Antialiasing);
 
-    // Parts that stand in each other's room: both rooms are filled, see-through, in the colour of the courtyards
-    // - as KiCad does it, only while parts are moved (over the picture: the rooms change with every step). At
-    // rest a crowded board would be pink all over; the rule check lists the clashes.
-    if (rebuild) base.end();
+    // Board coordinates: millimetres, Y up.
+    painter.save();
+    painter.translate(width() / 2.0, height() / 2.0);
+    painter.scale(m_scale * side(), -m_scale);
+    painter.translate(-m_centreX, -m_centreY);
     // The picture under everything else, in pixels of the widget.
     painter.save();
     painter.resetTransform();
     if (stretched) {
-        // Where the board was in the kept picture, to where it is now.
+        // Where the board was in the kept picture, to where it is now; around it, what the picture of the whole
+        // board shows, so that zooming out does not show empty edges.
         painter.fillRect(rect(), canvas);
+        if (!m_overview.isNull() && m_overviewKey == m_baseKey && m_overviewFlipped == m_flipped) {
+            painter.save();
+            const double o = m_scale / m_overviewScale;
+            painter.translate(width() / 2.0 + (m_overviewCentreX - m_centreX) * m_scale * side(), height() / 2.0 - (m_overviewCentreY - m_centreY) * m_scale);
+            painter.scale(o, o);
+            painter.translate(-m_overview.width() / m_overview.devicePixelRatio() / 2.0, -m_overview.height() / m_overview.devicePixelRatio() / 2.0);
+            painter.drawImage(QPointF(0, 0), m_overview);
+            painter.restore();
+        }
         const double k = m_scale / m_baseScale;
         painter.translate(width() / 2.0 + (m_baseCentreX - m_centreX) * m_scale * side(), height() / 2.0 - (m_baseCentreY - m_centreY) * m_scale);
         painter.scale(k, k);

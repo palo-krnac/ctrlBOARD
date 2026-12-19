@@ -142,6 +142,7 @@ private:
     int pageOfActions() const;   // the page the commands work on: the one in the window being worked in
     int pageOfPanels() const;    // the page shown beside the panels of this window
     void showPageItems();
+    void keepProjectOnTop();
     std::vector<std::pair<QAction*, int>> m_pageActions;
     std::vector<std::pair<QDockWidget*, int>> m_pagePanels;
     void readLibraries();
