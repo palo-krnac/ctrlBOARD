@@ -13,6 +13,9 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 - Hľadať v schéme „Len vo vybranom“ (pri viacerých vybraných zapnuté samo).
 - R otočí aj box listu (s pinmi) a obrázok v schéme.
 - Úpravy → Poloha od počiatku mriežky... (KiCad Position Relative) pre súčiastku alebo priechod.
+- R otočí aj tabuľku v schéme.
+- Prevrátenie viacerých púzdier na doske ide ako jeden blok aj s cestami a priechodmi medzi nimi; cesty a priechody vybrané spolu sa dajú prevrátiť.
+- Úpravy → Presunúť roh na... (KiCad Move Corner To) pre zakázané oblasti, oblasti s pravidlami a výrezy.
 
 ### Panel Projekt ako v Altiu
 - Ľavý panel „Projekt“ je na každej stránke (doska, schéma, knižnica): projekt so schémou a stromom listov, doska, 3D, knižnica, varianty a výstupy; klik otvorí, čo je otvorené, je tučne.

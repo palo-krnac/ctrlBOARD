@@ -90,6 +90,14 @@ Coord SchTable::height() const {
     return sum;
 }
 
+std::pair<Point, Point> SchTable::room() const {
+    const Coord w = width(), h = height();
+    const Point middle{at.x + w / 2, at.y - h / 2};
+    const bool sideways = rotation % 180 != 0;
+    const Coord rw = sideways ? h : w, rh = sideways ? w : h;
+    return {{middle.x - rw / 2, middle.y - rh / 2}, {middle.x + rw / 2, middle.y + rh / 2}};
+}
+
 void SchTable::resize(int r, int c) {
     r = std::max(1, r);
     c = std::max(1, c);

@@ -668,8 +668,10 @@ json schematicJson(const Schematic& schematic) {
     if (!schematic.tables.empty()) {
         json tables = json::array();
         for (const SchTable& table : schematic.tables) {
-            tables.push_back({{"at", point(table.at)}, {"columns", table.columns}, {"rows", table.rows}, {"cells", table.cells},
-                              {"text_size", table.textSize}, {"header", table.header}});
+            json entry = {{"at", point(table.at)}, {"columns", table.columns}, {"rows", table.rows}, {"cells", table.cells},
+                          {"text_size", table.textSize}, {"header", table.header}};
+            if (table.rotation != 0) entry["rotation"] = table.rotation;
+            tables.push_back(entry);
         }
         result["tables"] = tables;
     }
@@ -764,6 +766,7 @@ Schematic schematicFrom(const json& j) {
         table.cells = entry.value("cells", std::vector<std::vector<std::string>>());
         table.textSize = entry.value("text_size", table.textSize);
         table.header = entry.value("header", true);
+        table.rotation = ((entry.value("rotation", 0) % 360) + 360) % 360 / 90 * 90;
         table.resize(static_cast<int>(table.rows.size()), static_cast<int>(table.columns.size()));   // every row as wide as the table
         schematic.tables.push_back(table);
     }

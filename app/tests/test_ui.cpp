@@ -2903,6 +2903,39 @@ private slots:
         QCOMPARE(view.selected().front().kind, SchematicView::Selection::Kind::Wire);
     }
 
+    void aCornerOfAnAreaGoesToAPlaceTypedIn() {
+        MainWindow window;
+        window.resize(1280, 800);
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        ctrlboard::mcp::Session& session = window.session();
+        session.board.setRectangularOutline(fromMm(40), fromMm(30));
+        Keepout area;
+        area.outline = {{fromMm(5), fromMm(5)}, {fromMm(15), fromMm(5)}, {fromMm(15), fromMm(15)}, {fromMm(5), fromMm(15)}};
+        session.board.keepouts.push_back(area);
+        session.notify();
+        window.showBoard();
+        auto* board = window.findChild<BoardView*>();
+        QTest::qWait(50);   // the board fitted into the window first
+        board->select({BoardView::Selection::Kind::Keepout, 0});
+        QTest::mouseMove(board, board->toScreen({fromMm(14), fromMm(14)}).toPoint());   // near the corner at (15, 15)
+        double shown = 0;
+        QTimer::singleShot(0, &window, [&] {
+            auto* dialog = window.findChild<QDialog*>("moveCornerTo");
+            if (!dialog) return;
+            shown = dialog->findChild<QDoubleSpinBox*>("x")->value();
+            dialog->findChild<QDoubleSpinBox*>("x")->setValue(20.5);
+            dialog->findChild<QDoubleSpinBox*>("y")->setValue(18);
+            dialog->accept();
+        });
+        window.findChild<QAction*>("cmd:Move Corner To...")->trigger();
+        QCOMPARE(shown, 15.0);   // the corner nearest the cursor, from the origin
+        QCOMPARE(session.board.keepouts[0].outline[2], (Point{fromMm(20.5), fromMm(18)}));
+        QCOMPARE(session.board.keepouts[0].outline[0], (Point{fromMm(5), fromMm(5)}));
+        session.undo();
+        QCOMPARE(session.board.keepouts[0].outline[2], (Point{fromMm(15), fromMm(15)}));
+    }
+
     void aPartIsPutAtAPlaceGivenFromTheGridOrigin() {
         MainWindow window;
         window.resize(1280, 800);
@@ -3779,6 +3812,42 @@ private slots:
         if (qEnvironmentVariableIsSet("CTRLBOARD_SAVE_PICTURES")) picture.save(qEnvironmentVariable("CTRLBOARD_SAVE_PICTURES") + QStringLiteral("/basic-packages.png"));
     }
 
+    void aBlockOfPartsFlipsWithTheTracksAmongThem() {
+        // R5: two parts picked together go to the other side as one block, the track between them with them.
+        ctrlboard::mcp::Session session;
+        Board& board = session.board;
+        board.setRectangularOutline(fromMm(40), fromMm(30));
+        const int net = board.addNet("N");
+        Footprint part = session.library.at("R_0603");
+        part.reference = "R1";
+        part.position = {fromMm(10), fromMm(10)};
+        board.footprints.push_back(part);
+        part.reference = "R2";
+        part.position = {fromMm(16), fromMm(10)};
+        board.footprints.push_back(part);
+        board.footprints[0].pads[1].net = board.footprints[1].pads[0].net = net;
+        Track between;
+        between.net = net, between.layer = 0, between.width = fromMm(0.25);
+        between.a = padPosition(board.footprints[0], board.footprints[0].pads[1]);
+        between.b = padPosition(board.footprints[1], board.footprints[1].pads[0]);
+        board.tracks.push_back(between);
+        Track away = between;
+        away.a = {fromMm(30), fromMm(20)}, away.b = {fromMm(35), fromMm(20)};
+        board.tracks.push_back(away);
+        BoardView view(session);
+        view.selectFootprints({0, 1});
+        view.flipSelected();
+        QCOMPARE(board.footprints[0].side, Side::Back);
+        QCOMPARE(board.footprints[1].side, Side::Back);
+        QVERIFY(board.footprints[0].position.x > board.footprints[1].position.x);   // mirrored: their order swaps
+        QCOMPARE(board.tracks[0].layer, board.copperLayers - 1);
+        // The track still joins the pads where they are now.
+        const Point p1 = padPosition(board.footprints[0], board.footprints[0].pads[1]), p2 = padPosition(board.footprints[1], board.footprints[1].pads[0]);
+        QVERIFY((board.tracks[0].a == p1 && board.tracks[0].b == p2) || (board.tracks[0].a == p2 && board.tracks[0].b == p1));
+        QCOMPARE(board.tracks[1].layer, 0);   // the track elsewhere stays
+        QCOMPARE(session.undoStack.size(), std::size_t{1});
+    }
+
     void tracksAreSelectedTogetherAndByTheirConnection() {
         ctrlboard::mcp::Session session;
         Board& board = session.board;
@@ -3844,6 +3913,22 @@ private slots:
         QCOMPARE(session.undoStack.size(), std::size_t{1});
         session.undo();
         QCOMPARE(session.board.tracks.size(), std::size_t{5});
+
+        // R5: the tracks and vias selected together go to the other side as one block, mirrored about their middle.
+        {
+            view.select({BoardView::Selection::Kind::Track, 0});
+            QTest::keyClick(&view, Qt::Key_U);   // the 3 tracks and the via of net A
+            const Board before = session.board;
+            view.flipSelected();
+            QCOMPARE(board.tracks[0].layer, before.copperLayers - 1);          // front to back
+            QCOMPARE(board.tracks[2].layer, 0);                                // back to front
+            QCOMPARE(board.tracks[0].a.x, fromMm(25));                         // mirrored about x = 15 mm
+            QCOMPARE(board.vias[0].position.x, fromMm(15));
+            QCOMPARE(board.tracks[3].layer, before.tracks[3].layer);           // net B was not selected
+            QCOMPARE(board.tracks[4].a, before.tracks[4].a);                   // nor the piece apart
+            session.undo();
+            session.notify();
+        }
 
         // The selection filter: with vias left out, a click on the via takes the track under it.
         session.notify();

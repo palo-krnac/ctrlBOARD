@@ -629,9 +629,8 @@ QRectF SchematicView::objectBox(Selection item) const {
         return QRectF(static_cast<double>(image.at.x), static_cast<double>(image.at.y), static_cast<double>(image.width), static_cast<double>(image.height));
     }
     if (item.kind == Selection::Kind::Table && item.index >= 0 && item.index < static_cast<int>(schematic.tables.size())) {
-        const SchTable& table = schematic.tables[static_cast<std::size_t>(item.index)];
-        return QRectF(static_cast<double>(table.at.x), static_cast<double>(table.at.y - table.height()), static_cast<double>(table.width()),
-                      static_cast<double>(table.height()));
+        const auto [low, high] = schematic.tables[static_cast<std::size_t>(item.index)].room();  // as it lies, turned or not
+        return QRectF(static_cast<double>(low.x), static_cast<double>(low.y), static_cast<double>(high.x - low.x), static_cast<double>(high.y - low.y));
     }
     return {};
 }
@@ -942,7 +941,7 @@ void SchematicView::rotateSelected() {
     for (const Selection& item : m_selected) {
         any = any || item.kind == Selection::Kind::Symbol || item.kind == Selection::Kind::Text || item.kind == Selection::Kind::Reference ||
               item.kind == Selection::Kind::Value || item.kind == Selection::Kind::Drawing || item.kind == Selection::Kind::Label ||
-              item.kind == Selection::Kind::Sheet || item.kind == Selection::Kind::Image;
+              item.kind == Selection::Kind::Sheet || item.kind == Selection::Kind::Image || item.kind == Selection::Kind::Table;
     }
     if (!any) {
         return;
@@ -980,6 +979,8 @@ void SchematicView::rotateSelected() {
             turnSheetBox(schematic.boxes[static_cast<std::size_t>(item.index)]);
         } else if (item.kind == Selection::Kind::Image) {
             turnImage(schematic.images[static_cast<std::size_t>(item.index)]);
+        } else if (item.kind == Selection::Kind::Table) {
+            schematic.tables[static_cast<std::size_t>(item.index)].turn();
         } else if (item.kind == Selection::Kind::Reference) {
             schematic.symbols[item.index].referenceUpright = !schematic.symbols[item.index].referenceUpright;
         } else if (item.kind == Selection::Kind::Value) {
