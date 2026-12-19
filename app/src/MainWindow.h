@@ -4,6 +4,8 @@
 
 #include "MultiEdit.h"
 
+#include <QFileIconProvider>
+
 #include <memory>
 #include <utility>
 #include <vector>
@@ -134,6 +136,9 @@ private:
     // What belongs to which page: a command, a menu or a panel is shown on its pages only, as in KiCad
     // where the schematic, the board and the library each have their own menus.
     enum PageMask { OnBoard = 1, OnSchematic = 2, OnLibrary = 4, OnAll = 7 };
+    // What a row of the project panel stands for.
+    enum class ProjectItem { Group, Sheet, Board, View3d, Library, Output, File };
+    QFileIconProvider m_fileIcons;
     int pageOfActions() const;   // the page the commands work on: the one in the window being worked in
     int pageOfPanels() const;    // the page shown beside the panels of this window
     void showPageItems();
