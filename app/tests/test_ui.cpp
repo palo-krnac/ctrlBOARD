@@ -36,6 +36,7 @@
 #include <QTcpSocket>
 #include <QSettings>
 #include <QLabel>
+#include <QTabBar>
 #include <QTabWidget>
 
 #include "LengthBox.h"
@@ -3692,6 +3693,19 @@ private slots:
         picture("board");
         window.showLibrary(QString());
         picture("library");
+
+        // No tabs above the pages: they are opened from the panel, the View menu or Ctrl+Alt+1/2/3.
+        auto* pages = window.findChild<QTabWidget*>();
+        QVERIFY(pages && !pages->tabBar()->isVisible());
+        window.findChild<QAction*>("cmd:Go to the Schematic")->trigger();
+        QVERIFY(window.findChild<SchematicView*>()->isVisible());
+        window.findChild<QAction*>("cmd:Go to the Board")->trigger();
+        QVERIFY(window.findChild<BoardView*>()->isVisible());
+        // A page taken into its own window and back: still no tabs.
+        window.findChild<QAction*>("cmd:Schematic in Its Own Window")->trigger();
+        window.findChild<QAction*>("cmd:All Windows Back into One")->trigger();
+        QVERIFY(!pages->tabBar()->isVisible());
+        QCOMPARE(pages->count(), 3);
     }
 
     void aBoardDroppedOnTheWindowIsOpened() {

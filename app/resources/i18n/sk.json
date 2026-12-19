@@ -1569,5 +1569,10 @@
  "Files in %1": "Súbory v %1",
  "Not saved yet": "Zatiaľ neuložené",
  "%1 parts, %2 tracks, %3 copper layers": "%1 súčiastok, %2 ciest, %3 vrstiev medi",
- "Double click opens it": "Dvojklik ho otvorí"
+ "Double click opens it": "Dvojklik ho otvorí",
+ "Go to the Board": "Prejsť na dosku",
+ "Go to the Schematic": "Prejsť na schému",
+ "Go to the Library": "Prejsť do knižnice",
+ "Open in Its Own Window": "Otvoriť vo vlastnom okne",
+ "Back into the Main Window": "Späť do hlavného okna"
 }

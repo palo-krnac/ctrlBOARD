@@ -1500,5 +1500,10 @@
  "Files in %1": "Soubory v %1",
  "Not saved yet": "Zatím neuloženo",
  "%1 parts, %2 tracks, %3 copper layers": "%1 součástek, %2 cest, %3 vrstev mědi",
- "Double click opens it": "Dvojklik jej otevře"
+ "Double click opens it": "Dvojklik jej otevře",
+ "Go to the Board": "Přejít na desku",
+ "Go to the Schematic": "Přejít na schéma",
+ "Go to the Library": "Přejít do knihovny",
+ "Open in Its Own Window": "Otevřít ve vlastním okně",
+ "Back into the Main Window": "Zpět do hlavního okna"
 }
