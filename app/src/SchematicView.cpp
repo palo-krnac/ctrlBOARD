@@ -15,6 +15,7 @@
 #include <QLineF>
 #include <QMouseEvent>
 #include <QCursor>
+#include <QMenu>
 #include <QPainter>
 #include <QWheelEvent>
 
@@ -511,7 +512,9 @@ static QRectF textBox(const SchText& text) {
     return text.rotation == 90 ? QRectF(x - h, y, h, length) : QRectF(x, y, length, h);
 }
 
-SchematicView::Selection SchematicView::hit(Point point) const {
+// Everything under the point, the one a click takes first.
+std::vector<SchematicView::Selection> SchematicView::hitsAt(Point point) const {
+    std::vector<Selection> hits;
     const Schematic& schematic = sheet();
     const double reach = 5 / m_scale * 1e6;
     const QPointF where(static_cast<double>(point.x), static_cast<double>(point.y));
@@ -519,18 +522,18 @@ SchematicView::Selection SchematicView::hit(Point point) const {
         const Point at = schematic.labels[i].at;
         if (std::hypot(static_cast<double>(point.x - at.x), static_cast<double>(point.y - at.y)) <= reach + 0.6e6 ||
             labelBox(static_cast<int>(i)).contains(where)) {
-            return {Selection::Kind::Label, static_cast<int>(i)};
+            hits.push_back({Selection::Kind::Label, static_cast<int>(i)});
         }
     }
     for (std::size_t i = 0; i < schematic.noConnects.size(); ++i) {
         const Point at = schematic.noConnects[i];
         if (std::hypot(static_cast<double>(point.x - at.x), static_cast<double>(point.y - at.y)) <= reach + 0.5e6) {
-            return {Selection::Kind::NoConnect, static_cast<int>(i)};
+            hits.push_back({Selection::Kind::NoConnect, static_cast<int>(i)});
         }
     }
     for (std::size_t i = 0; i < schematic.texts.size(); ++i) {
         if (textBox(schematic.texts[i]).adjusted(-0.3e6, -0.3e6, 0.3e6, 0.3e6).contains(where)) {
-            return {Selection::Kind::Text, static_cast<int>(i)};
+            hits.push_back({Selection::Kind::Text, static_cast<int>(i)});
         }
     }
     // Drawings are taken by their lines, not by what they enclose.
@@ -554,7 +557,7 @@ SchematicView::Selection SchematicView::hit(Point point) const {
             away = std::abs(std::hypot(p.x - static_cast<double>(drawing.a.x), p.y - static_cast<double>(drawing.a.y)) - static_cast<double>(drawing.radius));
         }
         if (away <= reach + 0.3e6) {
-            return {Selection::Kind::Drawing, static_cast<int>(i)};
+            hits.push_back({Selection::Kind::Drawing, static_cast<int>(i)});
         }
     }
     // The reference and the value of a part are taken on their own.
@@ -562,36 +565,60 @@ SchematicView::Selection SchematicView::hit(Point point) const {
         for (const bool value : {false, true}) {
             const QRectF box = symbolTextBox(static_cast<int>(i), value);
             if (!box.isEmpty() && box.adjusted(-0.2e6, -0.2e6, 0.2e6, 0.2e6).contains(where)) {
-                return {value ? Selection::Kind::Value : Selection::Kind::Reference, static_cast<int>(i)};
+                hits.push_back({value ? Selection::Kind::Value : Selection::Kind::Reference, static_cast<int>(i)});
             }
         }
     }
     for (std::size_t i = 0; i < schematic.symbols.size(); ++i) {
         const QRectF box = symbolBox(schematic.symbols[i]).adjusted(-0.5e6, -0.5e6, 0.5e6, 0.5e6);
         if (box.contains(where)) {
-            return {Selection::Kind::Symbol, static_cast<int>(i)};
+            hits.push_back({Selection::Kind::Symbol, static_cast<int>(i)});
         }
     }
     for (std::size_t i = 0; i < schematic.wires.size(); ++i) {
         if (pointSegmentDistance(toVec(point), toVec(schematic.wires[i].a), toVec(schematic.wires[i].b)) <= reach) {
-            return {Selection::Kind::Wire, static_cast<int>(i)};
+            hits.push_back({Selection::Kind::Wire, static_cast<int>(i)});
         }
     }
     for (std::size_t i = 0; i < schematic.boxes.size(); ++i) {
         const SchSheetBox& box = schematic.boxes[i];
         if (QRectF(static_cast<double>(box.position.x), static_cast<double>(box.position.y), static_cast<double>(box.width),
                    static_cast<double>(box.height)).contains(where)) {
-            return {Selection::Kind::Sheet, static_cast<int>(i)};
+            hits.push_back({Selection::Kind::Sheet, static_cast<int>(i)});
         }
     }
     // Pictures and tables lie under everything: they are taken where nothing else is, the last drawn first.
     for (std::size_t i = schematic.tables.size(); i-- > 0;) {
-        if (objectBox({Selection::Kind::Table, static_cast<int>(i)}).contains(where)) return {Selection::Kind::Table, static_cast<int>(i)};
+        if (objectBox({Selection::Kind::Table, static_cast<int>(i)}).contains(where)) hits.push_back({Selection::Kind::Table, static_cast<int>(i)});
     }
     for (std::size_t i = schematic.images.size(); i-- > 0;) {
-        if (objectBox({Selection::Kind::Image, static_cast<int>(i)}).contains(where)) return {Selection::Kind::Image, static_cast<int>(i)};
+        if (objectBox({Selection::Kind::Image, static_cast<int>(i)}).contains(where)) hits.push_back({Selection::Kind::Image, static_cast<int>(i)});
     }
-    return {};
+    return hits;
+}
+
+QString SchematicView::describe(Selection item) const {
+    const Schematic& schematic = sheet();
+    const auto i = static_cast<std::size_t>(item.index);
+    switch (item.kind) {
+        case Selection::Kind::Symbol: return tr("Part %1 (%2)").arg(QString::fromStdString(schematic.symbols[i].reference), QString::fromStdString(schematic.symbols[i].value));
+        case Selection::Kind::Reference: return tr("Reference of %1").arg(QString::fromStdString(schematic.symbols[i].reference));
+        case Selection::Kind::Value: return tr("Value of %1").arg(QString::fromStdString(schematic.symbols[i].reference));
+        case Selection::Kind::Wire: return schematic.wires[i].bus ? tr("Bus") : tr("Wire");
+        case Selection::Kind::Label: return tr("Net name %1").arg(QString::fromStdString(schematic.labels[i].net));
+        case Selection::Kind::NoConnect: return tr("No connection");
+        case Selection::Kind::Text: return tr("Text \"%1\"").arg(QString::fromStdString(schematic.texts[i].text));
+        case Selection::Kind::Drawing: return tr("Drawing");
+        case Selection::Kind::Sheet: return tr("Sheet %1").arg(QString::fromStdString(schematic.boxes[i].name));
+        case Selection::Kind::Table: return tr("Table");
+        case Selection::Kind::Image: return tr("Picture");
+        default: return QString();
+    }
+}
+
+SchematicView::Selection SchematicView::hit(Point point) const {
+    const std::vector<Selection> hits = hitsAt(point);
+    return hits.empty() ? Selection{} : hits.front();
 }
 
 // The room a picture or a table takes, in nanometres; empty for anything else.
@@ -1723,6 +1750,25 @@ void SchematicView::mousePressEvent(QMouseEvent* event) {
                 beginDrag();
                 return;
             }
+        }
+    }
+    // As KiCad's Clarify Selection: Alt+click lists everything under the cursor to pick from.
+    if (event->modifiers().testFlag(Qt::AltModifier)) {
+        const std::vector<Selection> all = hitsAt(raw);
+        if (all.size() > 1) {
+            QMenu menu(this);
+            menu.setObjectName(QStringLiteral("clarify"));
+            menu.addSection(tr("Select"));
+            std::vector<QAction*> rows;
+            for (const Selection& choice : all) rows.push_back(menu.addAction(describe(choice)));
+            const QAction* chosen = menu.exec(event->globalPosition().toPoint());
+            for (std::size_t r = 0; r < rows.size(); ++r) {
+                if (rows[r] == chosen) {
+                    select(all[r]);
+                    break;
+                }
+            }
+            return;
         }
     }
     const Selection found = hit(raw);

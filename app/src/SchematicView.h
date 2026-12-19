@@ -178,6 +178,8 @@ private:
     };
 
     Selection hit(ctrlboard::core::Point point) const;
+    std::vector<Selection> hitsAt(ctrlboard::core::Point point) const;
+    QString describe(Selection item) const;  // "Net name SDA", for the menu of Alt+click
     int boxEdgeAt(ctrlboard::core::Point point) const;
     bool isSelected(Selection item) const;
     bool connectsAt(ctrlboard::core::Point point) const;

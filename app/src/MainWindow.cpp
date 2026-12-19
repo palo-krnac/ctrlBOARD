@@ -1315,9 +1315,9 @@ void MainWindow::buildActions() {
     add(board, nullptr, "sch-to-brd", QT_TR_NOOP("Update from Schematic"), QKeySequence(Qt::Key_F8), [this] { updateBoardFromSchematic(); });
     add(board, nullptr, "brd-to-sch", QT_TR_NOOP("Update the Schematic from the Board"), {}, [this] { updateSchematicFromBoard(); });
     // Numbering the parts of the schematic; the footprints on the board follow their parts.
-    const auto number = [this](bool all) {
+    const auto number = [this](core::AnnotateOptions options) {
         m_session.checkpoint();
-        const std::map<std::string, std::string> changed = core::annotateSchematic(m_session.board.schematic, all);
+        const std::map<std::string, std::string> changed = core::annotateSchematic(m_session.board.schematic, options);
         std::vector<std::string> next;
         for (const core::Footprint& footprint : m_session.board.footprints) {
             const auto found = changed.find(footprint.reference);
@@ -1329,8 +1329,53 @@ void MainWindow::buildActions() {
         m_session.notify();
         statusBar()->showMessage(tr("%1 parts got a new number.").arg(changed.size()), 8000);
     };
-    add(board, nullptr, "", QT_TR_NOOP("Number New Parts"), {}, [number] { number(false); });
-    add(board, nullptr, "", QT_TR_NOOP("Number All Parts Again"), {}, [number] { number(true); });
+    add(board, nullptr, "", QT_TR_NOOP("Number New Parts"), {}, [number] { number({}); });
+    add(board, nullptr, "", QT_TR_NOOP("Number All Parts Again"), {}, [number] {
+        core::AnnotateOptions all;
+        all.all = true;
+        number(all);
+    });
+    // As KiCad's Annotate dialog: which parts, from which number, by sheet.
+    add(board, nullptr, "", QT_TR_NOOP("Number Parts..."), {}, [this, number] {
+        QDialog dialog(this);
+        dialog.setObjectName(QStringLiteral("numberParts"));
+        dialog.setWindowTitle(tr("Number Parts"));
+        auto* form = new QFormLayout(&dialog);
+        auto* which = new QComboBox(&dialog);
+        which->setObjectName(QStringLiteral("which"));
+        which->addItems({tr("Only those not numbered yet (R?)"), tr("All of them anew")});
+        auto* scope = new QComboBox(&dialog);
+        scope->setObjectName(QStringLiteral("scope"));
+        scope->addItems({tr("The whole schematic"), tr("The selected parts only")});
+        std::set<const core::SchSymbol*> selected;
+        if (onSchematic()) {
+            for (const SchematicView::Selection& item : m_schematic->selected()) {
+                if (item.kind == SchematicView::Selection::Kind::Symbol) selected.insert(&m_schematic->sheet().symbols[static_cast<std::size_t>(item.index)]);
+            }
+        }
+        if (selected.empty()) scope->setEnabled(false);
+        else scope->setCurrentIndex(1);
+        auto* first = new QSpinBox(&dialog);
+        first->setObjectName(QStringLiteral("first"));
+        first->setRange(1, 99999);
+        auto* bySheet = new QCheckBox(tr("By sheet: sheet 1 from 101, sheet 2 from 201, ..."), &dialog);
+        bySheet->setObjectName(QStringLiteral("bySheet"));
+        form->addRow(tr("Parts"), which);
+        form->addRow(tr("Where"), scope);
+        form->addRow(tr("First number"), first);
+        form->addRow(bySheet);
+        auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
+        form->addRow(buttons);
+        connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
+        connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+        if (dialog.exec() != QDialog::Accepted) return;
+        core::AnnotateOptions options;
+        options.all = which->currentIndex() == 1;
+        options.start = first->value();
+        options.perSheet = bySheet->isChecked();
+        if (scope->currentIndex() == 1) options.only = selected;
+        number(options);
+    });
     add(board, nullptr, "", QT_TR_NOOP("Bus Aliases..."), {}, [this] {
         if (properties::editBusAliases(this, m_session)) {
             statusBar()->showMessage(tr("The schematic has %1 bus aliases.").arg(core::busAliases(m_session.board.schematic).size()), 8000);
@@ -2036,6 +2081,9 @@ void MainWindow::buildActions() {
             });
         }
     }
+    // As KiCad's Grid Origin: the grid of the board runs through the point under the cursor.
+    add(view, nullptr, "focus-centered", QT_TR_NOOP("Grid Origin Here"), {}, [this] { m_view->setGridOriginAtCursor(false); });
+    add(view, nullptr, "", QT_TR_NOOP("Grid Origin Back to the Corner"), {}, [this] { m_view->setGridOriginAtCursor(true); });
     view->addSeparator();
     // With the tabs gone: the pages from the menu and by keys.
     add(view, nullptr, "brd-track", QT_TR_NOOP("Go to the Board"), QKeySequence(Qt::CTRL | Qt::ALT | Qt::Key_1), [this] { showBoard(); });
@@ -2141,7 +2189,7 @@ void MainWindow::buildActions() {
     for (const char* name : {"Update from Schematic", "Update the Schematic from the Board"}) schematicMenu->addAction(command(name));
     schematicMenu->addSeparator();
     add(schematicMenu, nullptr, "sch-frame", QT_TR_NOOP("Sheet and Frame..."), {}, [this] { editSheet(); });
-    for (const char* name : {"Place Part...", "Number New Parts", "Number All Parts Again", "Bus Aliases..."}) schematicMenu->addAction(command(name));
+    for (const char* name : {"Place Part...", "Number New Parts", "Number All Parts Again", "Number Parts...", "Bus Aliases..."}) schematicMenu->addAction(command(name));
     // As KiCad's Align Items to Grid: what came in off the grid (from another program) gets onto it.
     add(schematicMenu, nullptr, "", QT_TR_NOOP("Align Items to Grid"), {}, [this] {
         m_session.checkpoint();
@@ -2181,7 +2229,7 @@ void MainWindow::buildActions() {
     };
     // The menus of a page: everything in them is of that page, but for what the two pages share.
     const std::set<QString> shared = {"Update from Schematic", "Update the Schematic from the Board", "Place Part...", "Number New Parts",
-                                      "Number All Parts Again", "Bus Aliases...", "Check Rules"};
+                                      "Number All Parts Again", "Number Parts...", "Bus Aliases...", "Check Rules"};
     for (QMenu* menu : {board, solid}) {
         for (QAction* action : menu->actions()) {
             if (action->isSeparator()) continue;
@@ -2193,13 +2241,15 @@ void MainWindow::buildActions() {
     only(solid->menuAction(), B);
     only(schematicMenu->menuAction(), S);
     for (const char* name : {"Update from Schematic", "Update the Schematic from the Board", "Place Part...", "Number New Parts",
-                             "Number All Parts Again", "Check Rules"}) {
+                             "Number All Parts Again", "Number Parts...", "Check Rules"}) {
         only(command(name), both);
     }
     only(command("Bus Aliases..."), S);
     only(command("Align Items to Grid"), S);
     only(command("Break Wire"), S);
     only(command("Get and Move Footprint..."), B);
+    only(command("Grid Origin Here"), B);
+    only(command("Grid Origin Back to the Corner"), B);
     only(command("Sheet and Frame..."), S);
     only(command("Simulate..."), S);
     // File: what is made for the maker of the board, or from the schematic.

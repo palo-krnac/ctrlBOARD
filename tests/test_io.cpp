@@ -2119,3 +2119,21 @@ TEST_CASE("Osifont letters with sharp corners carry no spurs on their tips") {
         REQUIRE(ctrlboard::core::emText(letter, ctrlboard::core::StrokeFace::Osifont).runs.size() <= count);
     }
 }
+
+TEST_CASE("The grid origin is kept in the file and comes from KiCad's setup") {
+    Board board;
+    board.setRectangularOutline(fromMm(30), fromMm(20));
+    board.gridOrigin = {fromMm(1.27), fromMm(0.635)};
+    REQUIRE(io::readBoard(io::writeBoard(board)).gridOrigin == board.gridOrigin);
+    REQUIRE(io::writeBoard(Board{}).find("grid_origin") == std::string::npos);  // none written while it is the corner
+
+    // KiCad: the board's corner is (100, 80), the grid origin 5 mm right and 3 mm up of it (Y grows down there).
+    const std::string text = R"((kicad_pcb (version 20240108)
+      (setup (grid_origin 105 77))
+      (net 0 "")
+      (gr_rect (start 100 60) (end 130 80) (layer "Edge.Cuts") (stroke (width 0.1) (type default)))))";
+    Board imported;
+    io::KicadProjectReport report;
+    io::importKicadBoard(text, imported, &report);
+    REQUIRE(imported.gridOrigin == Point{fromMm(5), fromMm(3)});
+}

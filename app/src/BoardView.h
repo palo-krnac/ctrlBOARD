@@ -46,6 +46,7 @@ public:
     bool zoomToSelection();  // KiCad's Zoom to Selection
     bool startMove();  // KiCad's M: the selected footprints hang on the cursor
     bool getAndMove(int index);
+    void setGridOriginAtCursor(bool reset);  // KiCad's Grid Origin: here, or back to the corner of the board
     // As KiCad after Update PCB: these footprints come to the cursor as one bunch, keeping their places among
     // themselves, and hang on it until a click; Esc leaves them where they were.
     bool pickUpAtCursor(const std::vector<int>& indices);  // KiCad's Get and Move Footprint: it comes to the cursor
@@ -275,6 +276,10 @@ private:
     double pixelsToNm(double pixels) const;
 
     Selection hit(ctrlboard::core::Point point) const;
+    std::vector<Selection> hitsAt(ctrlboard::core::Point point) const;
+    QString describe(Selection item) const;                                      // "Track GND on F.Cu"
+    Selection clarify(const std::vector<Selection>& choices, QPoint where);       // the menu of Alt+click
+    Selection m_hoverPick;                                                         // the row of that menu pointed at
     Anchor anchorAt(ctrlboard::core::Point point) const;
     // A pad under the point that belongs to no net gets one: a new net named after the pad, or `net`
     // when that is given. So a track can be drawn between parts placed without a schematic, as in KiCad.

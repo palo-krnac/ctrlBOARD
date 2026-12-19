@@ -921,6 +921,7 @@ std::string writeBoard(const Board& board) {
     j["units"] = "nm";
     j["name"] = board.name;
     j["copper_layers"] = board.copperLayers;
+    if (board.gridOrigin.x != 0 || board.gridOrigin.y != 0) j["grid_origin"] = {board.gridOrigin.x, board.gridOrigin.y};
     j["thickness"] = board.thickness;
     for (const Board::StackLayer& layer : board.stackup) {
         json entry = {{"name", layer.name}, {"thickness", layer.thickness}};
@@ -1170,6 +1171,9 @@ Board readBoard(const std::string& text) {
         table.read(j);
         board.name = j.value("name", "");
         board.copperLayers = j.value("copper_layers", 2);
+        if (j.contains("grid_origin") && j["grid_origin"].is_array() && j["grid_origin"].size() == 2) {
+            board.gridOrigin = {j["grid_origin"][0].get<Coord>(), j["grid_origin"][1].get<Coord>()};
+        }
         board.thickness = j.value("thickness", board.thickness);
         {
             // A build that does not fit the board (written by hand, or for another number of layers) is left out.
