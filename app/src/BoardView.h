@@ -2,6 +2,7 @@
 
 #include <array>
 #include <map>
+#include <set>
 #include <vector>
 
 #include <QColor>
@@ -46,6 +47,7 @@ public:
     bool zoomToSelection();  // KiCad's Zoom to Selection
     bool startMove();  // KiCad's M: the selected footprints hang on the cursor
     bool getAndMove(int index);
+    void setGridOriginAtCursor(bool reset);  // KiCad's Grid Origin: here, or back to the corner of the board
     // As KiCad after Update PCB: these footprints come to the cursor as one bunch, keeping their places among
     // themselves, and hang on it until a click; Esc leaves them where they were.
     bool pickUpAtCursor(const std::vector<int>& indices);  // KiCad's Get and Move Footprint: it comes to the cursor
@@ -275,6 +277,16 @@ private:
     double pixelsToNm(double pixels) const;
 
     Selection hit(ctrlboard::core::Point point) const;
+    std::vector<Selection> hitsAt(ctrlboard::core::Point point) const;
+public:
+    // As KiCad's Selection Filter: kinds of things that a click or a frame does not take.
+    void setPickable(Selection::Kind kind, bool pickable);
+    bool pickable(Selection::Kind kind) const { return !m_unpickable.count(kind); }
+private:
+    std::set<Selection::Kind> m_unpickable;
+    QString describe(Selection item) const;                                      // "Track GND on F.Cu"
+    Selection clarify(const std::vector<Selection>& choices, QPoint where);       // the menu of Alt+click
+    Selection m_hoverPick;                                                         // the row of that menu pointed at
     Anchor anchorAt(ctrlboard::core::Point point) const;
     // A pad under the point that belongs to no net gets one: a new net named after the pad, or `net`
     // when that is given. So a track can be drawn between parts placed without a schematic, as in KiCad.
@@ -415,6 +427,7 @@ private:
     bool m_banding = false;                         // a selection frame is being drawn
     bool m_bandAdds = false;                        // the frame adds to what is selected
     QPoint m_bandFrom, m_bandTo;
+    QPolygon m_lasso;                               // Alt+drag on empty board: a free shape instead of a frame
     int m_highlightedNet = 0;
     std::vector<ctrlboard::core::Point> m_markers;
 

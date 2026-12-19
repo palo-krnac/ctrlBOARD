@@ -140,8 +140,5 @@ Stav k 9. 12. 2026.
 | E-08 | M | Určiť meraním: prispôsobenie antén a záťažové kondenzátory kryštálov. |
 
 ## Z prechodu opráv KiCadu (docs/kicad-opravy.csv)
-- Zrkadlenie ciest a priechodov s blokom na doske, otáčanie boxu listu, obrázkov a tabuliek – otvorené.
-- Vlastný počiatok mriežky; číslovanie od zvoleného čísla a len vybraných súčiastok – otvorené.
-- Move Corner To a Position Relative z KiCadu – chýbajú.
-- Hľadanie len vo vybranom (Find on Selection), lasso výber, filter výberu – chýbajú.
-- Menu na rozlíšenie prekrytých vecí (Clarify Selection) – chýba.
+- Zrkadlenie ciest a priechodov s blokom na doske a otáčanie tabuliek v schéme – otvorené (box listu a obrázky sa už otáčajú).
+- Move Corner To z KiCadu – chýba (Position Relative je ako Poloha od počiatku mriežky).

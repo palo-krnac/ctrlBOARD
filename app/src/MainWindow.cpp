@@ -87,6 +87,7 @@
 #include <QSpinBox>
 #include <QStatusBar>
 #include <QKeyEvent>
+#include <QTabBar>
 #include <QTabWidget>
 #include <QScopedValueRollback>
 #include <QToolBar>
@@ -220,6 +221,9 @@ MainWindow::MainWindow() {
     m_tabs->addTab(m_schematicPage, tr("Schematic"));
     m_library = new LibraryEditor(m_session, this);
     m_tabs->addTab(m_library, tr("Library"));
+    // No tabs above: the board, the schematic and the library are opened from the Project panel on the left, as
+    // in Altium, from the View menu or by Ctrl+Alt+1, 2, 3.
+    m_tabs->tabBar()->hide();
     setCentralWidget(m_tabs);
     buildActions();
     buildPanels();
@@ -1025,6 +1029,24 @@ void MainWindow::buildActions() {
         if (onSchematic()) m_schematic->selectConnection();
         else if (!onLibrary()) activeView()->selectConnection();
     });
+    // As KiCad's Selection Filter: what a click or a frame on the board may take.
+    QMenu* filter = edit->addMenu(tr("Selection Filter"));
+    filter->setObjectName(QStringLiteral("selectionFilter"));
+    for (const auto& [name, kind] : std::initializer_list<std::pair<const char*, BoardView::Selection::Kind>>{
+             {QT_TR_NOOP("Footprints"), BoardView::Selection::Kind::Footprint}, {QT_TR_NOOP("Tracks"), BoardView::Selection::Kind::Track},
+             {QT_TR_NOOP("Vias"), BoardView::Selection::Kind::Via}, {QT_TR_NOOP("Drawings and Texts"), BoardView::Selection::Kind::Drawing},
+             {QT_TR_NOOP("Keepout Areas"), BoardView::Selection::Kind::Keepout}, {QT_TR_NOOP("Rule Areas"), BoardView::Selection::Kind::RuleArea},
+             {QT_TR_NOOP("Cutouts"), BoardView::Selection::Kind::Cutout}}) {
+        QAction* toggle = filter->addAction(tr(name));
+        toggle->setObjectName(QStringLiteral("filter:") + QLatin1String(name));
+        toggle->setCheckable(true);
+        toggle->setChecked(true);
+        connect(toggle, &QAction::toggled, this, [this, kind = kind](bool on) {
+            m_view->setPickable(kind, on);
+            statusBar()->showMessage(on ? QString() : tr("The selection filter leaves something out."), 6000);
+        });
+    }
+    m_pageActions.emplace_back(filter->menuAction(), OnBoard);
     // As KiCad's Move Exactly: what is selected moves by a distance typed in.
     add(edit, nullptr, "", QT_TR_NOOP("Move Exactly..."), QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_M), [this] {
         if (onLibrary()) return;
@@ -1053,6 +1075,47 @@ void MainWindow::buildActions() {
         const core::Point step{fromMm(right->value()), fromMm(up->value())};
         const bool moved = onSchematic() ? m_schematic->moveSelectedBy(step) : activeView()->moveSelectedBy(step);
         if (!moved) statusBar()->showMessage(tr("Nothing selected that can move."), 8000);
+    });
+    // As KiCad's Position Relative To: the selected part goes to a place given from the grid origin (or the corner
+    // of the board), what goes with it keeping its distances.
+    add(edit, nullptr, "", QT_TR_NOOP("Position Relative to the Grid Origin..."), {}, [this] {
+        if (onLibrary() || onSchematic()) return;
+        const BoardView::Selection picked = m_view->selection();
+        core::Point now;
+        const core::Board& board = m_session.board;
+        if (picked.kind == BoardView::Selection::Kind::Footprint && picked.index < static_cast<int>(board.footprints.size())) {
+            now = board.footprints[static_cast<std::size_t>(picked.index)].position;
+        } else if (picked.kind == BoardView::Selection::Kind::Via && picked.index < static_cast<int>(board.vias.size())) {
+            now = board.vias[static_cast<std::size_t>(picked.index)].position;
+        } else {
+            statusBar()->showMessage(tr("Select a part or a via first."), 8000);
+            return;
+        }
+        QDialog dialog(this);
+        dialog.setObjectName(QStringLiteral("positionRelative"));
+        dialog.setWindowTitle(tr("Position Relative to the Grid Origin"));
+        auto* form = new QFormLayout(&dialog);
+        const auto field = [&](const char* name, double value) {
+            auto* box = new QDoubleSpinBox(&dialog);
+            box->setObjectName(QString::fromLatin1(name));
+            box->setRange(-2000, 2000);
+            box->setDecimals(3);
+            box->setSuffix(QStringLiteral(" mm"));
+            box->setValue(value);
+            return box;
+        };
+        const core::Point origin = board.gridOrigin;
+        QDoubleSpinBox* x = field("x", toMm(now.x - origin.x));
+        QDoubleSpinBox* y = field("y", toMm(now.y - origin.y));
+        form->addRow(tr("To the right of the origin"), x);
+        form->addRow(tr("Above the origin"), y);
+        auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
+        form->addRow(buttons);
+        connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
+        connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+        if (dialog.exec() != QDialog::Accepted) return;
+        const core::Point to{origin.x + fromMm(x->value()), origin.y + fromMm(y->value())};
+        if (!m_view->moveSelectedBy({to.x - now.x, to.y - now.y})) statusBar()->showMessage(tr("Nothing selected that can move."), 8000);
     });
     // As KiCad's Get and Move Footprint: a footprint chosen by its reference comes to the cursor.
     add(edit, nullptr, "", QT_TR_NOOP("Get and Move Footprint..."), {}, [this] {
@@ -1311,9 +1374,9 @@ void MainWindow::buildActions() {
     add(board, nullptr, "sch-to-brd", QT_TR_NOOP("Update from Schematic"), QKeySequence(Qt::Key_F8), [this] { updateBoardFromSchematic(); });
     add(board, nullptr, "brd-to-sch", QT_TR_NOOP("Update the Schematic from the Board"), {}, [this] { updateSchematicFromBoard(); });
     // Numbering the parts of the schematic; the footprints on the board follow their parts.
-    const auto number = [this](bool all) {
+    const auto number = [this](core::AnnotateOptions options) {
         m_session.checkpoint();
-        const std::map<std::string, std::string> changed = core::annotateSchematic(m_session.board.schematic, all);
+        const std::map<std::string, std::string> changed = core::annotateSchematic(m_session.board.schematic, options);
         std::vector<std::string> next;
         for (const core::Footprint& footprint : m_session.board.footprints) {
             const auto found = changed.find(footprint.reference);
@@ -1325,8 +1388,53 @@ void MainWindow::buildActions() {
         m_session.notify();
         statusBar()->showMessage(tr("%1 parts got a new number.").arg(changed.size()), 8000);
     };
-    add(board, nullptr, "", QT_TR_NOOP("Number New Parts"), {}, [number] { number(false); });
-    add(board, nullptr, "", QT_TR_NOOP("Number All Parts Again"), {}, [number] { number(true); });
+    add(board, nullptr, "", QT_TR_NOOP("Number New Parts"), {}, [number] { number({}); });
+    add(board, nullptr, "", QT_TR_NOOP("Number All Parts Again"), {}, [number] {
+        core::AnnotateOptions all;
+        all.all = true;
+        number(all);
+    });
+    // As KiCad's Annotate dialog: which parts, from which number, by sheet.
+    add(board, nullptr, "", QT_TR_NOOP("Number Parts..."), {}, [this, number] {
+        QDialog dialog(this);
+        dialog.setObjectName(QStringLiteral("numberParts"));
+        dialog.setWindowTitle(tr("Number Parts"));
+        auto* form = new QFormLayout(&dialog);
+        auto* which = new QComboBox(&dialog);
+        which->setObjectName(QStringLiteral("which"));
+        which->addItems({tr("Only those not numbered yet (R?)"), tr("All of them anew")});
+        auto* scope = new QComboBox(&dialog);
+        scope->setObjectName(QStringLiteral("scope"));
+        scope->addItems({tr("The whole schematic"), tr("The selected parts only")});
+        std::set<const core::SchSymbol*> selected;
+        if (onSchematic()) {
+            for (const SchematicView::Selection& item : m_schematic->selected()) {
+                if (item.kind == SchematicView::Selection::Kind::Symbol) selected.insert(&m_schematic->sheet().symbols[static_cast<std::size_t>(item.index)]);
+            }
+        }
+        if (selected.empty()) scope->setEnabled(false);
+        else scope->setCurrentIndex(1);
+        auto* first = new QSpinBox(&dialog);
+        first->setObjectName(QStringLiteral("first"));
+        first->setRange(1, 99999);
+        auto* bySheet = new QCheckBox(tr("By sheet: sheet 1 from 101, sheet 2 from 201, ..."), &dialog);
+        bySheet->setObjectName(QStringLiteral("bySheet"));
+        form->addRow(tr("Parts"), which);
+        form->addRow(tr("Where"), scope);
+        form->addRow(tr("First number"), first);
+        form->addRow(bySheet);
+        auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
+        form->addRow(buttons);
+        connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
+        connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+        if (dialog.exec() != QDialog::Accepted) return;
+        core::AnnotateOptions options;
+        options.all = which->currentIndex() == 1;
+        options.start = first->value();
+        options.perSheet = bySheet->isChecked();
+        if (scope->currentIndex() == 1) options.only = selected;
+        number(options);
+    });
     add(board, nullptr, "", QT_TR_NOOP("Bus Aliases..."), {}, [this] {
         if (properties::editBusAliases(this, m_session)) {
             statusBar()->showMessage(tr("The schematic has %1 bus aliases.").arg(core::busAliases(m_session.board.schematic).size()), 8000);
@@ -2032,6 +2140,14 @@ void MainWindow::buildActions() {
             });
         }
     }
+    // As KiCad's Grid Origin: the grid of the board runs through the point under the cursor.
+    add(view, nullptr, "focus-centered", QT_TR_NOOP("Grid Origin Here"), {}, [this] { m_view->setGridOriginAtCursor(false); });
+    add(view, nullptr, "", QT_TR_NOOP("Grid Origin Back to the Corner"), {}, [this] { m_view->setGridOriginAtCursor(true); });
+    view->addSeparator();
+    // With the tabs gone: the pages from the menu and by keys.
+    add(view, nullptr, "brd-track", QT_TR_NOOP("Go to the Board"), QKeySequence(Qt::CTRL | Qt::ALT | Qt::Key_1), [this] { showBoard(); });
+    add(view, nullptr, "sch-sheet", QT_TR_NOOP("Go to the Schematic"), QKeySequence(Qt::CTRL | Qt::ALT | Qt::Key_2), [this] { showSchematic(); });
+    add(view, nullptr, "books", QT_TR_NOOP("Go to the Library"), QKeySequence(Qt::CTRL | Qt::ALT | Qt::Key_3), [this] { showPage(m_library); });
     view->addSeparator();
     // For several monitors: the schematic on one, the board on another, the 3D picture on a third.
     add(view, nullptr, "window", QT_TR_NOOP("Schematic in Its Own Window"), {}, [this] { detachPage(m_schematicPage); });
@@ -2132,7 +2248,7 @@ void MainWindow::buildActions() {
     for (const char* name : {"Update from Schematic", "Update the Schematic from the Board"}) schematicMenu->addAction(command(name));
     schematicMenu->addSeparator();
     add(schematicMenu, nullptr, "sch-frame", QT_TR_NOOP("Sheet and Frame..."), {}, [this] { editSheet(); });
-    for (const char* name : {"Place Part...", "Number New Parts", "Number All Parts Again", "Bus Aliases..."}) schematicMenu->addAction(command(name));
+    for (const char* name : {"Place Part...", "Number New Parts", "Number All Parts Again", "Number Parts...", "Bus Aliases..."}) schematicMenu->addAction(command(name));
     // As KiCad's Align Items to Grid: what came in off the grid (from another program) gets onto it.
     add(schematicMenu, nullptr, "", QT_TR_NOOP("Align Items to Grid"), {}, [this] {
         m_session.checkpoint();
@@ -2172,7 +2288,7 @@ void MainWindow::buildActions() {
     };
     // The menus of a page: everything in them is of that page, but for what the two pages share.
     const std::set<QString> shared = {"Update from Schematic", "Update the Schematic from the Board", "Place Part...", "Number New Parts",
-                                      "Number All Parts Again", "Bus Aliases...", "Check Rules"};
+                                      "Number All Parts Again", "Number Parts...", "Bus Aliases...", "Check Rules"};
     for (QMenu* menu : {board, solid}) {
         for (QAction* action : menu->actions()) {
             if (action->isSeparator()) continue;
@@ -2184,13 +2300,16 @@ void MainWindow::buildActions() {
     only(solid->menuAction(), B);
     only(schematicMenu->menuAction(), S);
     for (const char* name : {"Update from Schematic", "Update the Schematic from the Board", "Place Part...", "Number New Parts",
-                             "Number All Parts Again", "Check Rules"}) {
+                             "Number All Parts Again", "Number Parts...", "Check Rules"}) {
         only(command(name), both);
     }
     only(command("Bus Aliases..."), S);
     only(command("Align Items to Grid"), S);
     only(command("Break Wire"), S);
     only(command("Get and Move Footprint..."), B);
+    only(command("Position Relative to the Grid Origin..."), B);
+    only(command("Grid Origin Here"), B);
+    only(command("Grid Origin Back to the Corner"), B);
     only(command("Sheet and Frame..."), S);
     only(command("Simulate..."), S);
     // File: what is made for the maker of the board, or from the schematic.
@@ -2288,6 +2407,36 @@ void MainWindow::buildPanels() {
                 break;
         }
         refreshSheets();
+    });
+    // As Altium's right click on a document: it can go into a window of its own (another monitor) and back.
+    m_sheets->setContextMenuPolicy(Qt::CustomContextMenu);
+    connect(m_sheets, &QTreeWidget::customContextMenuRequested, this, [this](const QPoint& where) {
+        QTreeWidgetItem* item = m_sheets->itemAt(where);
+        if (!item) return;
+        QWidget* page = nullptr;
+        switch (static_cast<ProjectItem>(item->data(0, Qt::UserRole + 1).toInt())) {
+            case ProjectItem::Sheet: page = m_schematicPage; break;
+            case ProjectItem::Board: page = m_boardPage; break;
+            case ProjectItem::Library: page = m_library; break;
+            case ProjectItem::View3d: {
+                QMenu menu(this);
+                QAction* own = menu.addAction(Icons::get(QStringLiteral("window")), tr("Open in Its Own Window"));
+                if (menu.exec(m_sheets->viewport()->mapToGlobal(where)) == own) open3dWindow();
+                return;
+            }
+            default: return;
+        }
+        QMenu menu(this);
+        const bool apart = m_tabs->indexOf(page) < 0;
+        QAction* open = menu.addAction(tr("Open"));
+        QAction* own = menu.addAction(Icons::get(QStringLiteral("window")), apart ? tr("Back into the Main Window") : tr("Open in Its Own Window"));
+        const QAction* chosen = menu.exec(m_sheets->viewport()->mapToGlobal(where));
+        if (chosen == open) {
+            emit m_sheets->itemClicked(item, 0);
+        } else if (chosen == own) {
+            if (apart) attachPage(page);
+            else detachPage(page);
+        }
     });
     connect(m_sheets, &QTreeWidget::itemDoubleClicked, this, [this](QTreeWidgetItem* item) {
         if (static_cast<ProjectItem>(item->data(0, Qt::UserRole + 1).toInt()) != ProjectItem::File) return;
@@ -3302,7 +3451,7 @@ void MainWindow::defaultPanelSizes() {
             rightHeights << (layers ? std::min(room * 55 / 100, rows * rowHeight + 34) : problems ? room * 15 / 100 : room * 30 / 100);
         } else if (dockWidgetArea(panel) == Qt::LeftDockWidgetArea) {
             left << panel;
-            leftHeights << (panel->widget() == m_sheets ? room * 25 / 100 : room * 75 / 100);
+            leftHeights << (panel->widget() == m_sheets ? room * 50 / 100 : room * 50 / 100);  // the project and the nets half each
         }
     }
     if (!right.isEmpty()) {
@@ -4821,6 +4970,7 @@ void MainWindow::attachPage(QWidget* page) {
     page->setWindowFlags(Qt::Widget);
     m_tabs->insertTab(at, page, page->property("tabTitle").toString());
     m_tabs->setCurrentWidget(page);
+    m_tabs->tabBar()->hide();  // the pages are opened from the Project panel
 }
 
 // The 3D picture of the board in a window of its own: it follows every change, and parts can be moved in it.
@@ -5399,6 +5549,17 @@ void MainWindow::findInSchematic() {
     where = new QHBoxLayout;
     QCheckBox* matchCase = tick("matchCase", tr("Match case"), false);
     QCheckBox* whole = tick("whole", tr("Whole text only"), false);
+    // As KiCad's search in the selection: what was selected when the window opened.
+    QCheckBox* inSelection = tick("inSelection", tr("Only in the selection"), false);
+    const std::vector<int> selectedSheet = m_schematic->sheetPath();
+    std::set<std::pair<int, int>> selectedItems;  // (what it is: 0 part, 1 net name, 2 note; its index)
+    for (const SchematicView::Selection& item : m_schematic->selected()) {
+        if (item.kind == SchematicView::Selection::Kind::Symbol) selectedItems.insert({0, item.index});
+        if (item.kind == SchematicView::Selection::Kind::Label) selectedItems.insert({1, item.index});
+        if (item.kind == SchematicView::Selection::Kind::Text) selectedItems.insert({2, item.index});
+    }
+    inSelection->setEnabled(!selectedItems.empty());
+    inSelection->setChecked(selectedItems.size() > 1);  // several selected: they are what is meant, as in KiCad
     where->addStretch(1);
     form->addRow(where);
     auto* results = new QTreeWidget(dialog);
@@ -5428,7 +5589,18 @@ void MainWindow::findInSchematic() {
     };
     const auto search = [=, this] {
         results->clear();
-        const std::vector<core::SchFound> found = core::findInSchematic(m_session.board.schematic, what->text().toStdString(), options());
+        std::vector<core::SchFound> found = core::findInSchematic(m_session.board.schematic, what->text().toStdString(), options());
+        if (inSelection->isChecked()) {
+            const core::Schematic* shown = m_session.board.schematic.sheetAt(selectedSheet);
+            std::erase_if(found, [&](const core::SchFound& item) {
+                if (item.sheet != selectedSheet || !shown) return true;
+                const bool part = item.kind == core::SchFound::Kind::Reference || item.kind == core::SchFound::Kind::Value || item.kind == core::SchFound::Kind::Field;
+                const bool label = item.kind == core::SchFound::Kind::NetName && item.index < static_cast<int>(shown->labels.size()) &&
+                                   shown->labels[static_cast<std::size_t>(item.index)].net == item.text;
+                const int what = item.kind == core::SchFound::Kind::Text ? 2 : label ? 1 : part || item.kind == core::SchFound::Kind::NetName ? 0 : -1;
+                return !selectedItems.count({what, item.index});
+            });
+        }
         for (const core::SchFound& item : found) {
             const QString sheet = QString::fromStdString(core::sheetPathName(m_session.board.schematic, item.sheet));
             auto* row = new QTreeWidgetItem(results, {sheet.isEmpty() ? tr("Top sheet") : sheet,
@@ -5443,10 +5615,11 @@ void MainWindow::findInSchematic() {
             row->setData(0, Qt::UserRole + 1, QPointF(static_cast<double>(item.at.x), static_cast<double>(item.at.y)));
         }
         count->setText(what->text().isEmpty() ? QString() : tr("Found: %1").arg(found.size()));
-        replaceAll->setEnabled(!found.empty());
+        // Replacing works on the whole schematic; in the selection only finding.
+        replaceAll->setEnabled(!found.empty() && !inSelection->isChecked());
     };
     connect(what, &QLineEdit::textChanged, dialog, search);
-    for (QCheckBox* box : {references, values, netNames, texts, fieldsToo, matchCase, whole}) {
+    for (QCheckBox* box : {references, values, netNames, texts, fieldsToo, matchCase, whole, inSelection}) {
         connect(box, &QCheckBox::toggled, dialog, search);
     }
     // A row is shown on its sheet: selected, in the middle of the window.

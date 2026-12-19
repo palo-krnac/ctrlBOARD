@@ -366,6 +366,7 @@ public:
 
     std::string name;
     int copperLayers = 2;
+    Point gridOrigin;  // the grid of the board runs through this point, as KiCad's grid origin
     std::vector<Point> outline;  // closed polygon; empty = no outline yet
     // Openings cut through the board inside its outline: slots, windows. Closed polygons. Copper keeps
     // the edge clearance from them as from the outline.
