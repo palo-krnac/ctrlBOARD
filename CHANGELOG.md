@@ -2,6 +2,11 @@
 
 Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR znamená nové funkcie a PATCH opravy; formát súborov sa môže medzi verziami MINOR zmeniť.
 
+## Nevydané
+
+### Knižnica
+- Nová knižnica `fab_ETH_SW`: Realtek RTL8367RB-CG (ethernetový prepínač 5+2 porty, 5 gigabitových PHY) – značka v 10 častiach, puzdro LQFP-128 s plôškou zospodu, 3D model.
+
 ## 0.4.0 – 2026-12-19
 
 Prvé vydanie po 0.2.0: obsahuje aj všetky zmeny z 0.3.0 nižšie, ktorá ako inštalátor nevyšla.

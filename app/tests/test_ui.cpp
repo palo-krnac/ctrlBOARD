@@ -3996,6 +3996,45 @@ private slots:
         QCOMPARE(pages->count(), 3);
     }
 
+    void aLibraryPartIsDrawnForALook() {
+        // For a look by eye: CTRLBOARD_PICTURE_LIB names a .ctrllib, its first part is drawn on the board and every
+        // unit of its first symbol on a sheet, as pictures in CTRLBOARD_SAVE_PICTURES. Without them: nothing.
+        if (!qEnvironmentVariableIsSet("CTRLBOARD_PICTURE_LIB") || !qEnvironmentVariableIsSet("CTRLBOARD_SAVE_PICTURES")) QSKIP("only for pictures");
+        const QString out = qEnvironmentVariable("CTRLBOARD_SAVE_PICTURES");
+        std::vector<Footprint> footprints;
+        std::vector<SymbolDef> symbols;
+        ctrlboard::io::readLibraryParts(ctrlboard::io::readTextFile(qEnvironmentVariable("CTRLBOARD_PICTURE_LIB").toStdString()), footprints, symbols);
+        QVERIFY(!footprints.empty() && !symbols.empty());
+        ctrlboard::mcp::Session session;
+        session.board.setRectangularOutline(fromMm(24), fromMm(24));
+        Footprint part = footprints[0];
+        part.reference = "U1";
+        part.position = {fromMm(12), fromMm(12)};
+        session.board.footprints.push_back(part);
+        BoardView view(session);
+        view.resize(900, 900);
+        view.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&view));
+        view.fit();
+        QTest::qWait(50);
+        view.grab().save(out + "/library-footprint.png");
+        Schematic& sheet = session.board.schematic;
+        const int units = std::max(1, symbols[0].units);
+        for (int u = 1; u <= units; ++u) {
+            SchSymbol unit = makeSchSymbol(sheet, symbols[0], u);
+            unit.reference = "U1";
+            unit.position = {fromMm(50.8 * ((u - 1) % 4) + 25.4), fromMm(-76.2 * ((u - 1) / 4))};
+            sheet.symbols.push_back(unit);
+        }
+        SchematicView drawn(session);
+        drawn.resize(1600, 1100);
+        drawn.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&drawn));
+        drawn.fit();
+        QTest::qWait(50);
+        drawn.grab().save(out + "/library-symbol.png");
+    }
+
     void aBoardDroppedOnTheWindowIsOpened() {
         // As KiCad: a file dragged from the file manager onto the window is opened.
         Board saved;
