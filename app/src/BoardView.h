@@ -47,6 +47,10 @@ public:
     bool zoomToSelection();  // KiCad's Zoom to Selection
     bool startMove();  // KiCad's M: the selected footprints hang on the cursor
     bool getAndMove(int index);
+    // As KiCad's Move Corner To: the corner of the selected outline, area or drawing nearest the cursor goes to
+    // this place (from the grid origin). False when nothing selected has corners.
+    bool moveCornerTo(ctrlboard::core::Point fromOrigin);
+    bool nearestCorner(ctrlboard::core::Point& at);  // where that corner is now
     void setGridOriginAtCursor(bool reset);  // KiCad's Grid Origin: here, or back to the corner of the board
     // As KiCad after Update PCB: these footprints come to the cursor as one bunch, keeping their places among
     // themselves, and hang on it until a click; Esc leaves them where they were.

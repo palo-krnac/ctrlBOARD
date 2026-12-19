@@ -1541,5 +1541,8 @@
  "Position Relative to the Grid Origin": "Posición respecto al origen de la rejilla",
  "Select a part or a via first.": "Seleccione primero una pieza o una vía.",
  "To the right of the origin": "A la derecha del origen",
- "Above the origin": "Por encima del origen"
+ "Above the origin": "Por encima del origen",
+ "Move Corner To...": "Mover esquina a...",
+ "Move Corner To": "Mover esquina a",
+ "Select an outline, an area or a drawing with corners first.": "Seleccione primero un contorno, una zona o un dibujo con esquinas."
 }

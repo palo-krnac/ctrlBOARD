@@ -1117,6 +1117,40 @@ void MainWindow::buildActions() {
         const core::Point to{origin.x + fromMm(x->value()), origin.y + fromMm(y->value())};
         if (!m_view->moveSelectedBy({to.x - now.x, to.y - now.y})) statusBar()->showMessage(tr("Nothing selected that can move."), 8000);
     });
+    // As KiCad's Move Corner To: the corner of the selected outline, area or drawing nearest the cursor, to a
+    // place typed in from the grid origin.
+    add(edit, nullptr, "", QT_TR_NOOP("Move Corner To..."), {}, [this] {
+        if (onLibrary() || onSchematic()) return;
+        core::Point now;
+        if (!m_view->nearestCorner(now)) {
+            statusBar()->showMessage(tr("Select an outline, an area or a drawing with corners first."), 8000);
+            return;
+        }
+        const core::Point origin = m_session.board.gridOrigin;
+        QDialog dialog(this);
+        dialog.setObjectName(QStringLiteral("moveCornerTo"));
+        dialog.setWindowTitle(tr("Move Corner To"));
+        auto* form = new QFormLayout(&dialog);
+        const auto field = [&](const char* name, double value) {
+            auto* box = new QDoubleSpinBox(&dialog);
+            box->setObjectName(QString::fromLatin1(name));
+            box->setRange(-2000, 2000);
+            box->setDecimals(3);
+            box->setSuffix(QStringLiteral(" mm"));
+            box->setValue(value);
+            return box;
+        };
+        QDoubleSpinBox* x = field("x", toMm(now.x - origin.x));
+        QDoubleSpinBox* y = field("y", toMm(now.y - origin.y));
+        form->addRow(tr("To the right of the origin"), x);
+        form->addRow(tr("Above the origin"), y);
+        auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
+        form->addRow(buttons);
+        connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
+        connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+        if (dialog.exec() != QDialog::Accepted) return;
+        m_view->moveCornerTo({fromMm(x->value()), fromMm(y->value())});
+    });
     // As KiCad's Get and Move Footprint: a footprint chosen by its reference comes to the cursor.
     add(edit, nullptr, "", QT_TR_NOOP("Get and Move Footprint..."), {}, [this] {
         if (onLibrary() || onSchematic()) return;
@@ -2307,6 +2341,7 @@ void MainWindow::buildActions() {
     only(command("Align Items to Grid"), S);
     only(command("Break Wire"), S);
     only(command("Get and Move Footprint..."), B);
+    only(command("Move Corner To..."), B);
     only(command("Position Relative to the Grid Origin..."), B);
     only(command("Grid Origin Here"), B);
     only(command("Grid Origin Back to the Corner"), B);

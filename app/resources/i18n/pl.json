@@ -1541,5 +1541,8 @@
  "Position Relative to the Grid Origin": "Pozycja względem początku siatki",
  "Select a part or a via first.": "Najpierw zaznacz element lub przelotkę.",
  "To the right of the origin": "Na prawo od początku",
- "Above the origin": "Nad początkiem"
+ "Above the origin": "Nad początkiem",
+ "Move Corner To...": "Przesuń narożnik do...",
+ "Move Corner To": "Przesuń narożnik do",
+ "Select an outline, an area or a drawing with corners first.": "Najpierw zaznacz obrys, obszar lub rysunek z narożnikami."
 }

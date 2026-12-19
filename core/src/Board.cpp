@@ -291,6 +291,42 @@ int Board::flipGroup(int group, Point around) {
     return count;
 }
 
+int Board::flipBlock(const std::vector<int>& footprintIndices, const std::vector<int>& trackIndices, const std::vector<int>& viaIndices, Point around) {
+    const auto mirrored = [&](Point p) { return Point{2 * around.x - p.x, p.y}; };
+    int count = 0;
+    for (int index : footprintIndices) {
+        if (index < 0 || index >= static_cast<int>(footprints.size())) continue;
+        Footprint& footprint = footprints[static_cast<std::size_t>(index)];
+        if (footprint.locked) continue;
+        footprint.position = mirrored(footprint.position);
+        footprint.side = footprint.side == Side::Front ? Side::Back : Side::Front;
+        footprint.rotation = std::fmod(360.0 - std::fmod(footprint.rotation, 360.0), 360.0);
+        ++count;
+    }
+    for (int index : trackIndices) {
+        if (index < 0 || index >= static_cast<int>(tracks.size())) continue;
+        Track& track = tracks[static_cast<std::size_t>(index)];
+        if (track.locked) continue;
+        track.a = mirrored(track.a);
+        track.b = mirrored(track.b);
+        track.layer = copperLayers - 1 - track.layer;
+        ++count;
+    }
+    for (int index : viaIndices) {
+        if (index < 0 || index >= static_cast<int>(vias.size())) continue;
+        Via& via = vias[static_cast<std::size_t>(index)];
+        if (via.locked) continue;
+        via.position = mirrored(via.position);
+        if (!viaIsThrough(*this, via)) {
+            const int first = copperLayers - 1 - viaLastLayer(*this, via), last = copperLayers - 1 - viaFirstLayer(*this, via);
+            via.from = first;
+            via.to = last;
+        }
+        ++count;
+    }
+    return count;
+}
+
 void Board::addGroupedDrawings(std::vector<FootprintGraphic> made) {
     const int group = made.size() > 1 ? freeGroup() : 0;
     for (FootprintGraphic& drawing : made) {

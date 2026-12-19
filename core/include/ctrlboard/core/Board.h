@@ -506,6 +506,10 @@ public:
     // from the other face, its vias follow. Twice brings all back. The same rules for locked ones as
     // rotateGroup(). Returns how many things were flipped.
     int flipGroup(int group, Point around);
+    // As KiCad flips a selection: these footprints, tracks and vias go to the other side as one block, mirrored
+    // left to right about `around`; a footprint turns the other way round, a track goes to the mirrored copper
+    // layer, a blind via to the mirrored layers. Locked ones stay. How many went over.
+    int flipBlock(const std::vector<int>& footprintIndices, const std::vector<int>& trackIndices, const std::vector<int>& viaIndices, Point around);
     // Adds drawings that belong together (a dimension) as one group.
     void addGroupedDrawings(std::vector<FootprintGraphic> made);
     // The dimensions on layers that hold on to a footprint or to the outline: see refreshLayerDimensions().
