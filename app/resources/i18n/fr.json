@@ -1528,5 +1528,13 @@
  "Value of %1": "Valeur de %1",
  "Net name %1": "Nom de net %1",
  "No connection": "Pas de connexion",
- "Sheet %1": "Feuille %1"
+ "Sheet %1": "Feuille %1",
+ "Selection Filter": "Filtre de sélection",
+ "Tracks": "Pistes",
+ "Drawings and Texts": "Dessins et textes",
+ "Keepout Areas": "Zones interdites",
+ "Rule Areas": "Zones de règles",
+ "Cutouts": "Découpes",
+ "The selection filter leaves something out.": "Le filtre de sélection laisse quelque chose de côté.",
+ "Only in the selection": "Seulement dans la sélection"
 }

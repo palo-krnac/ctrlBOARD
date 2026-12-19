@@ -142,4 +142,3 @@ Stav k 9. 12. 2026.
 ## Z prechodu opráv KiCadu (docs/kicad-opravy.csv)
 - Zrkadlenie ciest a priechodov s blokom na doske, otáčanie boxu listu, obrázkov a tabuliek – otvorené.
 - Move Corner To a Position Relative z KiCadu – chýbajú.
-- Hľadanie len vo vybranom (Find on Selection), lasso výber, filter výberu – chýbajú.

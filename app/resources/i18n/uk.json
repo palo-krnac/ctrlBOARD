@@ -1528,5 +1528,13 @@
  "Value of %1": "Значення %1",
  "Net name %1": "Ім’я кола %1",
  "No connection": "Без з’єднання",
- "Sheet %1": "Аркуш %1"
+ "Sheet %1": "Аркуш %1",
+ "Selection Filter": "Фільтр вибору",
+ "Tracks": "Доріжки",
+ "Drawings and Texts": "Креслення й тексти",
+ "Keepout Areas": "Заборонені зони",
+ "Rule Areas": "Зони правил",
+ "Cutouts": "Вирізи",
+ "The selection filter leaves something out.": "Фільтр вибору щось пропускає.",
+ "Only in the selection": "Лише у вибраному"
 }

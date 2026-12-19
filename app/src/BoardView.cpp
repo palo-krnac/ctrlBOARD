@@ -784,6 +784,7 @@ void BoardView::finishEdit() {
 std::vector<BoardView::Selection> BoardView::hitsAt(Point point) const {
     std::vector<Selection> hits;
     const auto take = [&](Selection::Kind kind, int index) {
+        if (m_unpickable.count(kind)) return;  // left out by the selection filter
         for (const Selection& had : hits) if (had.kind == kind && had.index == index) return;
         hits.push_back({kind, index});
     };
@@ -883,6 +884,12 @@ std::vector<BoardView::Selection> BoardView::hitsAt(Point point) const {
         }
     }
     return hits;
+}
+
+void BoardView::setPickable(Selection::Kind kind, bool pickable) {
+    if (pickable) m_unpickable.erase(kind);
+    else m_unpickable.insert(kind);
+    if (!pickable && m_selection.kind == kind) select({});
 }
 
 QString BoardView::describe(Selection item) const {
@@ -1227,6 +1234,9 @@ void BoardView::mousePressEvent(QMouseEvent* event) {
         m_banding = true;
         m_bandAdds = shift;
         m_bandFrom = m_bandTo = event->pos();
+        // As KiCad's lasso: with Alt the frame is a free shape drawn by the mouse.
+        m_lasso.clear();
+        if (event->modifiers().testFlag(Qt::AltModifier)) m_lasso << event->pos();
         return;
     }
     if ((under.kind == Selection::Kind::Track || under.kind == Selection::Kind::Via) && shift &&
@@ -1464,6 +1474,7 @@ void BoardView::mouseMoveEvent(QMouseEvent* event) {
     }
     if (m_banding) {
         m_bandTo = event->pos();
+        if (!m_lasso.isEmpty() && (event->pos() - m_lasso.last()).manhattanLength() >= 3) m_lasso << event->pos();
         update();
         return;
     }
@@ -1494,6 +1505,25 @@ void BoardView::mouseReleaseEvent(QMouseEvent* event) {
             finishEdit();
         }
     }
+    if (event->button() == Qt::LeftButton && m_banding && m_lasso.size() >= 3) {
+        // The lasso: every footprint whose middle lies inside the shape drawn.
+        m_banding = false;
+        std::vector<int> group = m_bandAdds ? m_group : std::vector<int>{};
+        const Board& board = m_session.board;
+        for (int f = 0; f < static_cast<int>(board.footprints.size()); ++f) {
+            const bool front = board.footprints[f].side == Side::Front;
+            const QRectF box = padBox(board.footprints[f]).normalized();
+            const QPoint middle = toScreen(Point{static_cast<Coord>(box.center().x()), static_cast<Coord>(box.center().y())}).toPoint();
+            if (layerVisible(front ? 0 : board.copperLayers - 1) && !m_unpickable.count(Selection::Kind::Footprint) && m_lasso.containsPoint(middle, Qt::OddEvenFill)) {
+                group.push_back(f);
+            }
+        }
+        m_lasso.clear();
+        selectFootprints(group);
+        update();
+        return;
+    }
+    m_lasso.clear();
     if (event->button() == Qt::LeftButton && m_banding) {
         m_banding = false;
         const QRect frame = QRect(m_bandFrom, m_bandTo).normalized();
@@ -1507,7 +1537,7 @@ void BoardView::mouseReleaseEvent(QMouseEvent* event) {
             const Board& board = m_session.board;
             for (int f = 0; f < static_cast<int>(board.footprints.size()); ++f) {
                 const bool front = board.footprints[f].side == Side::Front;
-                if (layerVisible(front ? 0 : board.copperLayers - 1) && (touching ? padBox(board.footprints[f]).intersects(area) : area.contains(padBox(board.footprints[f])))) {
+                if (layerVisible(front ? 0 : board.copperLayers - 1) && !m_unpickable.count(Selection::Kind::Footprint) && (touching ? padBox(board.footprints[f]).intersects(area) : area.contains(padBox(board.footprints[f])))) {
                     group.push_back(f);
                 }
             }
@@ -3634,7 +3664,11 @@ void BoardView::paintEvent(QPaintEvent*) {
     for (Point point : m_markers) {
         painter.drawEllipse(toScreen(point), 9, 9);
     }
-    if (m_banding) {
+    if (m_banding && !m_lasso.isEmpty()) {
+        painter.setPen(QPen(QColor(255, 255, 255, 200), 1, Qt::DashLine));
+        painter.setBrush(QColor(255, 255, 255, 30));
+        painter.drawPolygon(m_lasso);
+    } else if (m_banding) {
         painter.setPen(QPen(QColor(255, 255, 255, 200), 1, m_bandTo.x() < m_bandFrom.x() ? Qt::DashLine : Qt::SolidLine));
         painter.setBrush(QColor(255, 255, 255, 30));
         painter.drawRect(QRect(m_bandFrom, m_bandTo).normalized());
