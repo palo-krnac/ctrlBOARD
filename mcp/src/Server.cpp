@@ -3018,7 +3018,7 @@ struct Server::Impl {
                            "connections as dashed lines. Returns the SVG text, or writes it to a file.",
             {{"path", str("File to write. Leave out to get the SVG text back.")},
              {"airwires", boolean("Draw the missing connections. Default true.")},
-             {"colours", {{"type", "string"}, {"enum", {"ctrlboard", "kicad", "classic"}}, {"description", "Colours of the picture: ctrlboard (own), kicad (as KiCad has them) or classic. Default ctrlboard."}}},
+             {"colours", {{"type", "string"}, {"enum", io::drawingStyleIds()}, {"description", "Colours of the picture: ctrlboard (own), kicad (as KiCad has them), classic, workshop (the look of the window) and its schematic colours workshop-dark, blueprint, paper, graphite. Default ctrlboard."}}},
              {"font", str("Font of the texts: osifont (default; ISO 3098, drawn as strokes), KiCad (KiCad's stroke lettering) or a font of the system.")}},
             {}, false, [this](const json& args) {
                 io::SvgOptions options;
@@ -4350,19 +4350,21 @@ struct Server::Impl {
                     if (index < 0) {
                         throw ToolError("'" + full + "' is not a pin. Write reference.pin, for example U1.28");
                     }
-                    const SchSymbol& symbol = schematic.symbols[index];
                     bool found = false;
-                    for (const SymbolPin& pin : symbol.symbol.pins) {
-                        if (pin.number != full.substr(dot + 1)) continue;
-                        found = true;
-                        const Point at = pinPosition(symbol, pin);
-                        if (std::find(schematic.noConnects.begin(), schematic.noConnects.end(), at) == schematic.noConnects.end()) {
-                            schematic.noConnects.push_back(at);
-                            ++marked;
+                    for (const SchSymbol& symbol : schematic.symbols) {
+                        if (symbol.reference != full.substr(0, dot)) continue;   // every unit of the part
+                        for (const SymbolPin& pin : symbol.symbol.pins) {
+                            if (pin.number != full.substr(dot + 1)) continue;
+                            found = true;
+                            const Point at = pinPosition(symbol, pin);
+                            if (std::find(schematic.noConnects.begin(), schematic.noConnects.end(), at) == schematic.noConnects.end()) {
+                                schematic.noConnects.push_back(at);
+                                ++marked;
+                            }
                         }
                     }
                     if (!found) {
-                        throw ToolError(symbol.reference + " has no pin '" + full.substr(dot + 1) + "'");
+                        throw ToolError(full.substr(0, dot) + " has no pin '" + full.substr(dot + 1) + "' on the units placed");
                     }
                 }
                 return json{{"marked", marked}, {"no_connects", schematic.noConnects.size()}};
@@ -4658,18 +4660,20 @@ struct Server::Impl {
                     if (dot == std::string::npos) {
                         throw ToolError("'" + full + "' is not a pin. Write reference.pin, for example R1.1");
                     }
-                    const SchSymbol& symbol = schSymbolOf(full.substr(0, dot));
+                    // The pin is on whichever unit of the part holds it.
                     bool found = false;
-                    for (const SymbolPin& pin : symbol.symbol.pins) {
-                        // A pin that stands for several pads answers to each of them.
-                        const std::vector<std::string> pads = expandPinNumber(pin.number);
-                        if (pin.number == full.substr(dot + 1) || std::find(pads.begin(), pads.end(), full.substr(dot + 1)) != pads.end()) {
-                            places.push_back(pinPosition(symbol, pin));
-                            found = true;
+                    for (const SchSymbol* symbol : schUnitsOf(full.substr(0, dot))) {
+                        for (const SymbolPin& pin : symbol->symbol.pins) {
+                            // A pin that stands for several pads answers to each of them.
+                            const std::vector<std::string> pads = expandPinNumber(pin.number);
+                            if (pin.number == full.substr(dot + 1) || std::find(pads.begin(), pads.end(), full.substr(dot + 1)) != pads.end()) {
+                                places.push_back(pinPosition(*symbol, pin));
+                                found = true;
+                            }
                         }
                     }
                     if (!found) {
-                        throw ToolError(symbol.reference + " has no pin '" + full.substr(dot + 1) + "'");
+                        throw ToolError(full.substr(0, dot) + " has no pin '" + full.substr(dot + 1) + "' on the units placed");
                     }
                 }
                 int added = 0;
@@ -4819,7 +4823,7 @@ struct Server::Impl {
 
         add("render_schematic_svg", {"A picture of the schematic as SVG. Returns the SVG text, or writes it to a file.",
             {{"path", str("File to write. Leave out to get the SVG text back.")},
-             {"colours", {{"type", "string"}, {"enum", {"ctrlboard", "kicad", "classic"}}, {"description", "Colours of the picture: ctrlboard (own), kicad (as KiCad has them) or classic. Default ctrlboard."}}},
+             {"colours", {{"type", "string"}, {"enum", io::drawingStyleIds()}, {"description", "Colours of the picture: ctrlboard (own), kicad (as KiCad has them), classic, workshop (the look of the window) and its schematic colours workshop-dark, blueprint, paper, graphite. Default ctrlboard."}}},
              {"font", str("Font of the texts: osifont (default; ISO 3098, drawn as strokes), KiCad (KiCad's stroke lettering) or a font of the system.")}},
             {}, false,
             [this](const json& args) {
@@ -5069,7 +5073,7 @@ struct Server::Impl {
              {"pitch", num("Degrees above the board, 5 to 90. Default 50.")},
              {"width", num("Pixels. Default 800.")}, {"height", num("Pixels. Default 500.")},
              {"parts", boolean("Draw the mechanical parts. Default true.")},
-             {"colours", {{"type", "string"}, {"enum", {"ctrlboard", "kicad", "classic"}}}}},
+             {"colours", {{"type", "string"}, {"enum", io::drawingStyleIds()}}}},
             {}, false, [this](const json& args) {
                 io::SceneOptions options;
                 options.style = styleOf(args);
@@ -5120,6 +5124,16 @@ struct Server::Impl {
         const Coord grid = kSchematicGrid / 2;
         const auto snap = [&](double mm) { return static_cast<Coord>(std::llround(mm * 1e6 / static_cast<double>(grid))) * grid; };
         return {snap(xMm), snap(yMm)};
+    }
+
+    // Every unit of a part drawn in several units, in the order they were placed.
+    std::vector<const SchSymbol*> schUnitsOf(const std::string& reference) {
+        std::vector<const SchSymbol*> units;
+        for (const SchSymbol& symbol : sch().symbols) {
+            if (symbol.reference == reference) units.push_back(&symbol);
+        }
+        if (units.empty()) throw ToolError("There is no part with the reference '" + reference + "' in the schematic");
+        return units;
     }
 
     SchSymbol& schSymbolOf(const std::string& reference) {

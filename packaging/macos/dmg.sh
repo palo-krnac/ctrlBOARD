@@ -26,7 +26,8 @@ for size in 16 32 128 256 512; do
   double=$((size * 2))
   sips -s format png -z $double $double packaging/ctrlBOARD-1024.png --out "$iconset/icon_${size}x${size}@2x.png" >/dev/null
 done
-iconutil -c icns "$iconset" -o "$app/Contents/Resources/ctrlBOARD.icns"
+# Packed here: the iconutil of newer macOS refuses sets it took before ("Failed to generate ICNS").
+python3 packaging/macos/icns.py "$iconset" "$app/Contents/Resources/ctrlBOARD.icns"
 plist="$app/Contents/Info.plist"
 /usr/libexec/PlistBuddy -c "Delete :CFBundleIconFile" "$plist" 2>/dev/null || true
 /usr/libexec/PlistBuddy -c "Add :CFBundleIconFile string ctrlBOARD.icns" "$plist"
