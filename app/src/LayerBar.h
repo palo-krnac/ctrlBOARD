@@ -9,7 +9,7 @@
 class QHBoxLayout;
 class QToolButton;
 
-// The row of copper layers along the bottom of the board, as OrCAD X has it: "All", then one button for
+// The row of copper layers along the bottom of the board: "All", then one button for
 // each layer with its colour. A click makes that layer the one tracks go on; a click with the right button
 // shows or hides it; "All" shows every one. It sits over the board, in the middle of its lower edge, and
 // keeps there when the view changes size.

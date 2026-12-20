@@ -1592,5 +1592,8 @@
  "Folder": "Složka",
  "Clone": "Klonovat",
  "Commit and Push": "Commit a odeslat",
- "What changed:": "Co se změnilo:"
+ "What changed:": "Co se změnilo:",
+ "Workshop": "Dílna",
+ "Workshop Dark": "Dílna tmavá",
+ "Everything may be selected again": "Znovu lze vybrat vše"
 }

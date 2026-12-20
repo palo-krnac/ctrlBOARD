@@ -424,6 +424,7 @@ void MainWindow::setUnits(const QString& units) {
     if (auto* menu = findChild<QMenu*>(QStringLiteral("unitsMenu"))) {
         for (QAction* action : menu->actions()) action->setChecked(action->data().toString() == m_units);
     }
+    for (QPushButton* button : m_unitButtons) button->setChecked(button->objectName() == QStringLiteral("unit:") + m_units);
 }
 
 QString MainWindow::positionText(double xMm, double yMm) const {
@@ -2618,7 +2619,7 @@ void MainWindow::buildPanels() {
     m_fields->setColumnWidth(0, 96);
     m_fields->verticalHeader()->hide();
     m_fields->setMinimumHeight(120);
-    // At the top, as OrCAD X has it: how far the board is - parts placed, nets and connections routed, and
+    // At the top: how far the board is - parts placed, nets and connections routed, and
     // what the last check found.
     m_status = new QWidget(properties);
     m_status->setObjectName(QStringLiteral("boardStatus"));
@@ -2644,6 +2645,59 @@ void MainWindow::buildPanels() {
     m_statusProblems = new QLabel(m_status);
     m_statusProblems->setObjectName(QStringLiteral("statusProblems"));
     status->addWidget(m_statusProblems, 4, 1, 1, 2);
+    // The selection filter as buttons: an orange one for each kind a click may take, the same as
+    // Edit > Selection Filter; and the units as a row of buttons.
+    auto* filterHeader = new QLabel(tr("Selection Filter"), m_status);
+    filterHeader->setObjectName(QStringLiteral("statusHeader"));
+    status->addWidget(filterHeader, 5, 0, 1, 3);
+    auto* chips = new QWidget(m_status);
+    auto* chipGrid = new QGridLayout(chips);
+    chipGrid->setContentsMargins(0, 0, 0, 0);
+    chipGrid->setSpacing(2);
+    int chipIndex = 0;
+    if (QMenu* filterMenu = findChild<QMenu*>(QStringLiteral("selectionFilter"))) {
+        for (QAction* toggle : filterMenu->actions()) {
+            auto* chip = new QPushButton(toggle->text(), chips);
+            chip->setObjectName(QStringLiteral("chip:") + toggle->objectName().mid(7));
+            chip->setCheckable(true);
+            chip->setChecked(toggle->isChecked());
+            chip->setProperty("chip", true);
+            connect(chip, &QPushButton::toggled, toggle, &QAction::setChecked);
+            connect(toggle, &QAction::toggled, chip, [chip](bool on) {
+                const QSignalBlocker quiet(chip);
+                chip->setChecked(on);
+            });
+            chipGrid->addWidget(chip, chipIndex / 2, chipIndex % 2);
+            ++chipIndex;
+        }
+        auto* every = new QPushButton(tr("All"), chips);
+        every->setObjectName(QStringLiteral("chip:all"));
+        every->setProperty("chip", true);
+        every->setToolTip(tr("Everything may be selected again"));
+        connect(every, &QPushButton::clicked, this, [filterMenu] {
+            for (QAction* toggle : filterMenu->actions()) toggle->setChecked(true);
+        });
+        chipGrid->addWidget(every, chipIndex / 2, chipIndex % 2);
+    }
+    status->addWidget(chips, 6, 0, 1, 3);
+    auto* unitsHeader = new QLabel(tr("Units"), m_status);
+    unitsHeader->setObjectName(QStringLiteral("statusHeader"));
+    status->addWidget(unitsHeader, 7, 0, 1, 3);
+    auto* unitRow = new QWidget(m_status);
+    auto* unitLayout = new QHBoxLayout(unitRow);
+    unitLayout->setContentsMargins(0, 0, 0, 0);
+    unitLayout->setSpacing(2);
+    for (const auto& [id, name] : std::initializer_list<std::pair<const char*, const char*>>{{"mm", "mm"}, {"mil", "mils"}, {"in", "inches"}}) {
+        auto* button = new QPushButton(QString::fromLatin1(name), unitRow);
+        button->setObjectName(QStringLiteral("unit:") + QLatin1String(id));
+        button->setCheckable(true);
+        button->setProperty("chip", true);
+        button->setChecked(m_units == QLatin1String(id));
+        connect(button, &QPushButton::clicked, this, [this, unit = QString::fromLatin1(id)] { setUnits(unit); });
+        unitLayout->addWidget(button);
+        m_unitButtons.push_back(button);
+    }
+    status->addWidget(unitRow, 8, 0, 1, 3);
     status->setColumnStretch(1, 1);
     form->addRow(m_status);
     form->addRow(m_propertyTitle);

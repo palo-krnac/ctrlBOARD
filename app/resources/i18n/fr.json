@@ -1592,5 +1592,8 @@
  "Folder": "Dossier",
  "Clone": "Cloner",
  "Commit and Push": "Commit et envoyer",
- "What changed:": "Ce qui a changé :"
+ "What changed:": "Ce qui a changé :",
+ "Workshop": "Atelier",
+ "Workshop Dark": "Atelier sombre",
+ "Everything may be selected again": "Tout peut de nouveau être sélectionné"
 }

@@ -1592,5 +1592,8 @@
  "Folder": "Carpeta",
  "Clone": "Clonar",
  "Commit and Push": "Commit y enviar",
- "What changed:": "Qué cambió:"
+ "What changed:": "Qué cambió:",
+ "Workshop": "Taller",
+ "Workshop Dark": "Taller oscuro",
+ "Everything may be selected again": "Todo puede volver a seleccionarse"
 }
