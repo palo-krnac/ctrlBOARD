@@ -69,6 +69,10 @@
     <file alias="maximize.svg">icons/maximize.svg</file>
     <file alias="pointer.svg">icons/pointer.svg</file>
     <file alias="refresh.svg">icons/refresh.svg</file>
+    <file alias="git-branch.svg">icons/git-branch.svg</file>
+    <file alias="arrow-down.svg">icons/arrow-down.svg</file>
+    <file alias="arrow-up.svg">icons/arrow-up.svg</file>
+    <file alias="folder.svg">icons/folder.svg</file>
     <file alias="rotate-360.svg">icons/rotate-360.svg</file>
     <file alias="ruler-measure.svg">icons/ruler-measure.svg</file>
     <file alias="settings.svg">icons/settings.svg</file>

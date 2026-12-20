@@ -99,13 +99,13 @@ const Scheme kSchemes[] = {
      "#dfe6f2", "#34425a", "#6c7b93", "#4aa3c7", "#0d1118"},
     {"sand", QT_TRANSLATE_NOOP("Theme", "Sand"), false, "#fbf9f4", "#efebe2", "#ffffff",
      "#2a2520", "#cbc4b6", "#9c9486", "#a8672c", "#ffffff"},
-    // As OrCAD X: mid grey panels on a near-black frame, a black menu bar with Cadence's red line under it,
+    // As OrCAD X: mid grey panels on a near-black frame, a black menu bar with an orange line under it,
     // panel titles in thin dark bars, headers of sections in lighter grey, and one clear blue for what is
     // chosen - the selected button of a row, the selected line of a list, the bars of the status.
     {"orcad", QT_TRANSLATE_NOOP("Theme", "OrCAD X"), true, "#353535", "#3d3d3d", "#4b4b4b",
      "#e6e6e6", "#262626", "#8a8a8a", "#1e78d7", "#ffffff", R"(
         QMainWindow { background: #262626; }
-        QMenuBar { background: #121212; color: #e6e6e6; border: 0; border-bottom: 2px solid #c8102e; padding: 1px 4px; }
+        QMenuBar { background: #121212; color: #e6e6e6; border: 0; border-bottom: 2px solid #f28c1e; padding: 1px 4px; }
         QMenuBar::item { padding: 4px 9px; }
         QDockWidget::title { background: #2b2b2b; color: #d8d8d8; padding: 4px 8px; border: 0; }
         QHeaderView::section { background: #4d4d4d; color: #e6e6e6; border: 0; border-right: 1px solid #3a3a3a;
