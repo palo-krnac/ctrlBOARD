@@ -100,6 +100,13 @@ using namespace ctrlboard::core;
 
 namespace {
 
+// With CTRLBOARD_SAVE_PICTURES set, the picture of a window goes to that folder: to look at it.
+void picture(QWidget* widget, const char* name) {
+    if (widget && qEnvironmentVariableIsSet("CTRLBOARD_SAVE_PICTURES")) {
+        widget->grab().save(qEnvironmentVariable("CTRLBOARD_SAVE_PICTURES") + QLatin1Char('/') + QLatin1String(name));
+    }
+}
+
 Footprint chip(const std::string& reference, double x, double y) {
     Footprint footprint;
     footprint.reference = reference;
@@ -290,6 +297,7 @@ private slots:
             QCOMPARE(dialog->findChild<IconChoice*>("valign")->currentIndex(), 1);
             dialog->findChild<IconChoice*>("valign")->setCurrentIndex(0);
             dialog->findChild<IconChoice*>("align")->setCurrentIndex(2);
+            picture(dialog, "board-text-dialog.png");
             // In the font that comes with ctrlBOARD, bold.
             auto* font = dialog->findChild<QComboBox*>("font");
             QVERIFY(font);
@@ -4289,6 +4297,40 @@ private slots:
         QTRY_VERIFY(!box->isVisible());
     }
 
+    void picturesOfTheBarAndTheRouterAtWork() {
+        // Only for looking at: the bar at the top over a board, and the router half way.
+        if (!qEnvironmentVariableIsSet("CTRLBOARD_SAVE_PICTURES")) QSKIP("pictures only");
+        MainWindow window;
+        window.resize(1400, 850);
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        QVERIFY(window.openFile(QStringLiteral(CTRLBOARD_EXAMPLES "/drony/openesc-20x20.ctrlboard")));
+        QTest::qWait(500);
+        picture(&window, "board-bar.png");
+        if (auto* bar = window.findChild<QToolBar*>(QStringLiteral("mainBar"))) picture(bar, "board-bar-top.png");
+        window.session().board.tracks.clear();
+        window.session().board.vias.clear();
+        window.session().notify();
+        QElapsedTimer clock;
+        clock.start();
+        bool taken = false;
+        QTimer watch;
+        QObject::connect(&watch, &QTimer::timeout, &window, [&] {
+            auto* dialog = window.findChild<QProgressDialog*>(QStringLiteral("autorouteProgress"));
+            if (!dialog || !dialog->isVisible()) return;
+            if (!taken && clock.elapsed() > 7000 && window.session().board.tracks.size() > 10) {
+                taken = true;
+                picture(&window, "autoroute-live.png");
+                picture(dialog, "autoroute-dialog.png");
+            }
+            if (taken && !dialog->wasCanceled()) dialog->cancel();
+            if (clock.elapsed() > 40000 && !dialog->wasCanceled()) dialog->cancel();
+        });
+        watch.start(50);
+        window.findChild<QAction*>(QStringLiteral("cmd:Autoroute"))->trigger();
+        QVERIFY(taken);
+    }
+
     void theChangesOfABoardAreListedByPart() {
         Board before = sample();
         Board now = before;
@@ -5441,6 +5483,15 @@ private slots:
             QCOMPARE(dialog->findChild<QTabWidget*>(QStringLiteral("propertyTabs"))->currentIndex(), int(properties::Texts));
             dialog->findChild<QLineEdit*>(QStringLiteral("value"))->setText(QStringLiteral("4k7"));
             dialog->findChild<IconChoice*>(QStringLiteral("rotation"))->setCurrentIndex(1);
+            if (qEnvironmentVariableIsSet("CTRLBOARD_SAVE_PICTURES")) {
+                auto* tabs = dialog->findChild<QTabWidget*>(QStringLiteral("propertyTabs"));
+                const int was = tabs->currentIndex();
+                for (int tab = 0; tab < tabs->count(); ++tab) {
+                    tabs->setCurrentIndex(tab);
+                    picture(dialog, qPrintable(QStringLiteral("part-properties-%1.png").arg(tab)));
+                }
+                tabs->setCurrentIndex(was);
+            }
             dialog->findChild<QCheckBox*>(QStringLiteral("showReference"))->setChecked(false);
             dialog->findChild<QDoubleSpinBox*>(QStringLiteral("valueX"))->setValue(2.54);
             auto* fields = dialog->findChild<QTableWidget*>(QStringLiteral("fields"));
@@ -5476,6 +5527,7 @@ private slots:
             shape->setCurrentIndex(shape->findData(static_cast<int>(LabelShape::Output)));
             auto* direction = dialog->findChild<IconChoice*>(QStringLiteral("direction"));
             QTest::mouseClick(direction->button(2), Qt::LeftButton);   // the arrow up: 90°
+            picture(dialog, "label-dialog.png");
         });
         QVERIFY(properties::editLabel(nullptr, session, schematic, 0, {QStringLiteral("OLD")}));
         QVERIFY(schematic.labels[0].hierarchical);
