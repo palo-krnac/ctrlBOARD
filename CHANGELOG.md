@@ -4,6 +4,10 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ## Nevydané
 
+### Schéma
+- Rýchlejší editor schémy: list sa pre daný pohľad nakreslí raz a pohyb myši ho len znova ukáže (veľký list HADES: z ~80 ms na ~7 ms pri každom pohybe myši). Pri zväčšovaní a posúvaní sa obraz natiahne a po zastavení ho ostro nakreslí druhé vlákno.
+- Úpravy schémy sú rýchlejšie: písanie čísel do obrázka listu (SVG) už nejde cez printf – tvorba obrázka listu z ~21 ms na ~4 ms.
+
 ### Inštalátory
 - macOS: skladanie ikony padlo, lebo balík ešte nemal priečinok `Contents/Resources` (iconutil si ho vytváral sám); `icns.py` ho teraz vytvorí. Obraz disku pre 0.4.1 preto nevznikol.
 
