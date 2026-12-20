@@ -11,6 +11,7 @@
 #include "ctrlboard/core/Arrange.h"
 #include "ctrlboard/core/BasicLibrary.h"
 #include "helpers.h"
+#include "ctrlboard/core/Schematic.h"
 
 using namespace ctrlboard::core;
 using namespace ctrlboard;
@@ -1024,4 +1025,23 @@ TEST_CASE("The RTL8367RB of fab_ETH_SW: every pin of the symbol has its pad, the
     board.footprints.push_back(part);
     board.rules.severity["silk_over_pad"] = Severity::Error;
     REQUIRE(count(drc::check(board), "silk_over_pad") == 0);
+}
+
+TEST_CASE("The switch example around the RTL8367RB: its schematic has no problem, every pin of the chip is used or marked open") {
+    const Board board = io::loadBoard(std::string(CTRLBOARD_TEST_DATA) + "/../../examples/inoswitch/rtl8367rb-5port.ctrlboard");
+    const SchConnectivity found = findSchematicNets(board.schematic);
+    CHECK(found.problems.empty());
+    for (const SchProblem& problem : found.problems) INFO(problem.type + ": " + problem.message);
+    // The ten units of the chip are on the sheet; the parts all on the board, parked below it.
+    int units = 0;
+    for (const SchSymbol& symbol : board.schematic.symbols) units += symbol.reference == "U1";
+    CHECK(units == 10);
+    CHECK(board.footprints.size() > 90);
+    // The pairs of port 0 go to the first jack.
+    bool pair = false;
+    for (const SchNet& net : found.nets) {
+        if (net.name != "P0_MDIA_P") continue;
+        pair = std::any_of(net.pins.begin(), net.pins.end(), [](const auto& pin) { return pin.first == "J1" && pin.second == "1"; });
+    }
+    CHECK(pair);
 }
