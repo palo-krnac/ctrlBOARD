@@ -34,6 +34,7 @@
 #include <QDialogButtonBox>
 #include <QTcpServer>
 #include <QTcpSocket>
+#include <QScopeGuard>
 #include <QSettings>
 #include <QLabel>
 #include <QTabBar>
@@ -55,6 +56,7 @@
 #include <QtTest>
 #include <QToolButton>
 #include <QProgressBar>
+#include <QProgressDialog>
 
 #include "Appearance.h"
 #include "ctrlboard/core/Length.h"
@@ -66,6 +68,7 @@
 #include "BomCost.h"
 #include "MainWindow.h"
 #include "Git.h"
+#include "IconChoice.h"
 #include "GerberViewer.h"
 #include "LibraryPacks.h"
 #include "Plugins.h"
@@ -284,9 +287,9 @@ private slots:
             QVERIFY(dialog);
             dialog->findChild<QComboBox*>("kind")->setCurrentIndex(0);
             dialog->findChild<QLineEdit*>("text")->setText("REV A");
-            QCOMPARE(dialog->findChild<QComboBox*>("valign")->currentIndex(), 1);
-            dialog->findChild<QComboBox*>("valign")->setCurrentIndex(0);
-            dialog->findChild<QComboBox*>("align")->setCurrentIndex(2);
+            QCOMPARE(dialog->findChild<IconChoice*>("valign")->currentIndex(), 1);
+            dialog->findChild<IconChoice*>("valign")->setCurrentIndex(0);
+            dialog->findChild<IconChoice*>("align")->setCurrentIndex(2);
             // In the font that comes with ctrlBOARD, bold.
             auto* font = dialog->findChild<QComboBox*>("font");
             QVERIFY(font);
@@ -4250,6 +4253,42 @@ private slots:
         qunsetenv("CTRLBOARD_QUIET_GIT");
     }
 
+    void theGridAndTheAlignmentAreInTheBarAtTheTop() {
+        // The grid of the board is chosen from a list in the bar while working, the same as View > Grid; the
+        // parts are lined up from icons in the bar, as in a drawing program.
+        // The step chosen is kept in the settings: given back afterwards, the other tests draw on their grid.
+        const QVariant kept = QSettings().value(QStringLiteral("board/grid"));
+        const auto giveBack = qScopeGuard([kept] {
+            if (kept.isValid()) QSettings().setValue(QStringLiteral("board/grid"), kept);
+            else QSettings().remove(QStringLiteral("board/grid"));
+        });
+        MainWindow window;
+        window.resize(1280, 800);
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        auto* box = window.findChild<QComboBox*>(QStringLiteral("gridBox"));
+        QVERIFY(box && box->isVisible());
+        const int other = box->currentIndex() == 0 ? 1 : 0;
+        box->setCurrentIndex(other);
+        emit box->activated(other);
+        QCOMPARE(static_cast<qlonglong>(window.boardView()->grid()), box->itemData(other).toLongLong());
+        QAction* checked = nullptr;
+        for (QAction* action : window.findChild<QMenu*>(QStringLiteral("gridMenu"))->actions()) {
+            if (action->isChecked() && action->data().isValid()) checked = action;
+        }
+        QVERIFY(checked && checked->data().toLongLong() == box->itemData(other).toLongLong());
+        auto* bar = window.findChild<QToolBar*>(QStringLiteral("mainBar"));
+        for (const char* name : {"cmd:Align Left Edges", "cmd:Align Middles in a Column", "cmd:Align Right Edges", "cmd:Align Top Edges",
+                                 "cmd:Align Middles in a Row", "cmd:Align Bottom Edges", "cmd:Distribute Evenly Left to Right", "cmd:Distribute Evenly Top to Bottom"}) {
+            QAction* action = window.findChild<QAction*>(QLatin1String(name));
+            QVERIFY2(action && bar->actions().contains(action) && !action->icon().isNull() && action->isVisible(), name);
+        }
+        window.showSchematic();
+        QTest::qWait(50);
+        QVERIFY(!window.findChild<QAction*>(QStringLiteral("cmd:Align Left Edges"))->isVisible());
+        QTRY_VERIFY(!box->isVisible());
+    }
+
     void theChangesOfABoardAreListedByPart() {
         Board before = sample();
         Board now = before;
@@ -5401,7 +5440,7 @@ private slots:
             QCOMPARE(dialog->findChild<QTabWidget*>(QStringLiteral("propertyTabs"))->count(), 5);
             QCOMPARE(dialog->findChild<QTabWidget*>(QStringLiteral("propertyTabs"))->currentIndex(), int(properties::Texts));
             dialog->findChild<QLineEdit*>(QStringLiteral("value"))->setText(QStringLiteral("4k7"));
-            dialog->findChild<QComboBox*>(QStringLiteral("rotation"))->setCurrentIndex(1);
+            dialog->findChild<IconChoice*>(QStringLiteral("rotation"))->setCurrentIndex(1);
             dialog->findChild<QCheckBox*>(QStringLiteral("showReference"))->setChecked(false);
             dialog->findChild<QDoubleSpinBox*>(QStringLiteral("valueX"))->setValue(2.54);
             auto* fields = dialog->findChild<QTableWidget*>(QStringLiteral("fields"));
@@ -5435,8 +5474,8 @@ private slots:
             kind->setCurrentIndex(kind->findData(2));
             QVERIFY(shape->isEnabled());
             shape->setCurrentIndex(shape->findData(static_cast<int>(LabelShape::Output)));
-            auto* direction = dialog->findChild<QComboBox*>(QStringLiteral("direction"));
-            direction->setCurrentIndex(direction->findData(90));
+            auto* direction = dialog->findChild<IconChoice*>(QStringLiteral("direction"));
+            QTest::mouseClick(direction->button(2), Qt::LeftButton);   // the arrow up: 90°
         });
         QVERIFY(properties::editLabel(nullptr, session, schematic, 0, {QStringLiteral("OLD")}));
         QVERIFY(schematic.labels[0].hierarchical);
@@ -5447,7 +5486,7 @@ private slots:
         fill([](QDialog* dialog) {
             dialog->findChild<QLineEdit*>(QStringLiteral("text"))->setText(QStringLiteral("changed"));
             dialog->findChild<QDoubleSpinBox*>(QStringLiteral("size"))->setValue(3);
-            dialog->findChild<QCheckBox*>(QStringLiteral("upright"))->setChecked(true);
+            dialog->findChild<QAbstractButton*>(QStringLiteral("upright"))->setChecked(true);
         });
         QVERIFY(properties::editText(nullptr, session, schematic, 0));
         QCOMPARE(QString::fromStdString(schematic.texts[0].text), QStringLiteral("changed"));
@@ -6223,6 +6262,46 @@ private slots:
         QVERIFY(route);
         route->trigger();  // comes back when the thread of the router is done
         QVERIFY(ctrlboard::core::findAirwires(window.session().board).empty());
+        QVERIFY(!window.session().board.tracks.empty());
+        QVERIFY(window.session().undo());
+        QVERIFY(window.session().board.tracks.empty());
+    }
+
+    void theAutorouterShowsItsTracksAndHowFarItIsAsItGoes() {
+        // As Eagle did: while the router works, the tracks it has laid are on the board and the window says
+        // how many of the connections are made, in per cent. Stopped, it keeps what it has; undone, all goes.
+        MainWindow window;
+        window.resize(1200, 800);
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        QVERIFY(window.openFile(QStringLiteral(CTRLBOARD_EXAMPLES "/drony/openesc-20x20.ctrlboard")));
+        window.session().board.tracks.clear();
+        window.session().board.vias.clear();
+        window.session().notify();
+        std::size_t seen = 0;
+        QString label;
+        QElapsedTimer clock, stopped;
+        clock.start();
+        QTimer watch;
+        QObject::connect(&watch, &QTimer::timeout, &window, [&] {
+            if (auto* dialog = window.findChild<QProgressDialog*>(QStringLiteral("autorouteProgress")); dialog && dialog->isVisible()) {
+                seen = std::max(seen, window.session().board.tracks.size());
+                if (dialog->labelText().contains(QLatin1Char('%'))) label = dialog->labelText();
+                // Stop: what is routed stays. Asked once some tracks are seen, on a slow machine later.
+                if ((clock.elapsed() > 4000 && seen > 0) || clock.elapsed() > 20000) {
+                    if (!dialog->wasCanceled()) {
+                        stopped.start();
+                        dialog->cancel();
+                    }
+                }
+            }
+        });
+        watch.start(10);
+        window.findChild<QAction*>(QStringLiteral("cmd:Autoroute"))->trigger();
+        watch.stop();
+        QVERIFY2(stopped.isValid() && stopped.elapsed() < 8000, "Stop was not felt soon");
+        QVERIFY2(seen > 0, "no tracks were shown while routing");
+        QVERIFY2(label.contains(QLatin1Char('%')), qPrintable(label));
         QVERIFY(!window.session().board.tracks.empty());
         QVERIFY(window.session().undo());
         QVERIFY(window.session().board.tracks.empty());

@@ -1629,5 +1629,19 @@
  "Switch": "Passa",
  "New Branch...": "Nuovo branch...",
  "New Branch": "Nuovo branch",
- "Name of the branch:": "Nome del branch:"
+ "Name of the branch:": "Nome del branch:",
+ "Align: %1": "Allinea: %1",
+ "Distribute: %1": "Distribuisci: %1",
+ "Grid of the board": "Griglia della scheda",
+ "Alignment": "Allineamento",
+ "net %1 of %2": "rete %1 di %2",
+ "Routing: %1 % of the connections made": "Sbroglio: %1 % delle connessioni fatte",
+ "Routing: %1 %": "Sbroglio: %1 %",
+ "Not turned": "Non ruotato",
+ "Turned by 90°": "Ruotato di 90°",
+ "Turned by 180°": "Ruotato di 180°",
+ "Turned by 270°": "Ruotato di 270°",
+ "Mirrored left to right": "Specchiato da sinistra a destra",
+ "Upright": "Sempre leggibile",
+ "First row": "Prima riga"
 }

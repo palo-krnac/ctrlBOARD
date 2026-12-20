@@ -4,6 +4,14 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ## Nevydané
 
+### Doska
+- Mriežka sa dá prepnúť z rozbaľovacieho okna v hornom paneli, aj počas práce; vedľa je tlačidlo na jej zobrazenie.
+- V hornom paneli sú ikony na zarovnanie súčiastok (ľavé, stredy, pravé, horné, dolné okraje) a ich rovnomerné rozloženie, ako v grafických programoch.
+- Autorouter ukazuje percentá hotových spojov a sieť, na ktorej práve robí, a trasy kreslí priebežne, ako ich kladie. Stop zaberie do chvíle – aj počas napájania pinov na rozliatu meď a hľadania jednej cesty.
+
+### Okná vlastností
+- Zarovnanie písma, zvislá poloha, zrkadlenie, otočenie súčiastky, smer menovky, čitateľné písmo a tučný prvý riadok tabuľky sú ikony ako v textovom editore, nie rozbaľovacie zoznamy.
+
 ### Schéma
 - Rýchlejší editor schémy: list sa pre daný pohľad nakreslí raz a pohyb myši ho len znova ukáže (veľký list HADES: z ~80 ms na ~7 ms pri každom pohybe myši). Pri zväčšovaní a posúvaní sa obraz natiahne a po zastavení ho ostro nakreslí druhé vlákno.
 - Úpravy schémy sú rýchlejšie: písanie čísel do obrázka listu (SVG) už nejde cez printf – tvorba obrázka listu z ~21 ms na ~4 ms.

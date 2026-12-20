@@ -35,6 +35,8 @@ add_library(ctrlboard_ui STATIC
   src/Properties.cpp
   src/McpHttpServer.h
   src/McpHttpServer.cpp
+  src/IconChoice.h
+  src/IconChoice.cpp
   src/Git.h
   src/Git.cpp
   src/LayerBar.h

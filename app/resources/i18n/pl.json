@@ -1629,5 +1629,19 @@
  "Switch": "Przełącz",
  "New Branch...": "Nowa gałąź...",
  "New Branch": "Nowa gałąź",
- "Name of the branch:": "Nazwa gałęzi:"
+ "Name of the branch:": "Nazwa gałęzi:",
+ "Align: %1": "Wyrównaj: %1",
+ "Distribute: %1": "Rozmieść: %1",
+ "Grid of the board": "Siatka płytki",
+ "Alignment": "Wyrównanie",
+ "net %1 of %2": "sieć %1 z %2",
+ "Routing: %1 % of the connections made": "Trasowanie: %1 % połączeń gotowych",
+ "Routing: %1 %": "Trasowanie: %1 %",
+ "Not turned": "Nieobrócony",
+ "Turned by 90°": "Obrócony o 90°",
+ "Turned by 180°": "Obrócony o 180°",
+ "Turned by 270°": "Obrócony o 270°",
+ "Mirrored left to right": "Odbity z lewej na prawo",
+ "Upright": "Zawsze czytelny",
+ "First row": "Pierwszy wiersz"
 }

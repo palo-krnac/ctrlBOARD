@@ -1698,5 +1698,19 @@
  "Switch": "Prepnúť",
  "New Branch...": "Nová vetva...",
  "New Branch": "Nová vetva",
- "Name of the branch:": "Názov vetvy:"
+ "Name of the branch:": "Názov vetvy:",
+ "Align: %1": "Zarovnať: %1",
+ "Distribute: %1": "Rozložiť: %1",
+ "Grid of the board": "Mriežka dosky",
+ "Alignment": "Zarovnanie",
+ "net %1 of %2": "sieť %1 z %2",
+ "Routing: %1 % of the connections made": "Smerovanie: %1 % spojov hotových",
+ "Routing: %1 %": "Smerovanie: %1 %",
+ "Not turned": "Neotočené",
+ "Turned by 90°": "Otočené o 90°",
+ "Turned by 180°": "Otočené o 180°",
+ "Turned by 270°": "Otočené o 270°",
+ "Mirrored left to right": "Zrkadlené zľava doprava",
+ "Upright": "Vždy čitateľný",
+ "First row": "Prvý riadok"
 }
