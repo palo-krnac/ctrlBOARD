@@ -34,6 +34,7 @@
 #include <QDialogButtonBox>
 #include <QTcpServer>
 #include <QTcpSocket>
+#include <QDirIterator>
 #include <QScopeGuard>
 #include <QSettings>
 #include <QLabel>
@@ -4329,6 +4330,34 @@ private slots:
         watch.start(50);
         window.findChild<QAction*>(QStringLiteral("cmd:Autoroute"))->trigger();
         QVERIFY(taken);
+    }
+
+    void picturesOfEveryExample() {
+        // Only for looking at: every example opened, its board and its schematic, in the window.
+        if (!qEnvironmentVariableIsSet("CTRLBOARD_SAVE_PICTURES")) QSKIP("pictures only");
+        QDirIterator files(QStringLiteral(CTRLBOARD_EXAMPLES), {QStringLiteral("*.ctrlboard")}, QDir::Files, QDirIterator::Subdirectories);
+        QStringList paths;
+        while (files.hasNext()) paths << files.next();
+        paths.sort();
+        for (const QString& path : paths) {
+            MainWindow window;
+            window.resize(1400, 850);
+            window.show();
+            QVERIFY(QTest::qWaitForWindowExposed(&window));
+            QElapsedTimer clock;
+            clock.start();
+            QVERIFY2(window.openFile(path), qPrintable(path));
+            const qint64 opened = clock.elapsed();
+            QTest::qWait(400);
+            const QString name = QFileInfo(path).completeBaseName();
+            picture(&window, qPrintable(QStringLiteral("example-%1-board.png").arg(name)));
+            clock.restart();
+            window.showSchematic();
+            QTest::qWait(400);
+            const qint64 schematic = clock.elapsed();
+            picture(&window, qPrintable(QStringLiteral("example-%1-schematic.png").arg(name)));
+            qInfo() << name << "opened in" << opened << "ms, schematic shown in" << schematic << "ms";
+        }
     }
 
     void theChangesOfABoardAreListedByPart() {
