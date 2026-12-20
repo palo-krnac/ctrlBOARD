@@ -143,6 +143,7 @@ private:
     int pageOfPanels() const;    // the page shown beside the panels of this window
     void showPageItems();
     void keepProjectOnTop();
+    void refreshStatusProblems();
     std::vector<std::pair<QAction*, int>> m_pageActions;
     std::vector<std::pair<QDockWidget*, int>> m_pagePanels;
     void readLibraries();
@@ -232,6 +233,11 @@ private:
     QTreeWidget* m_layers = nullptr;
     QTreeWidget* m_sheets = nullptr;
     QTreeWidget* m_nets = nullptr;
+    class LayerBar* m_layerBar = nullptr;
+    QWidget* m_status = nullptr;
+    class QProgressBar* m_statusBars[3] = {};
+    QLabel* m_statusCounts[3] = {};
+    QLabel* m_statusProblems = nullptr;
     QListWidget* m_problems = nullptr;
     std::vector<ctrlboard::core::Point> m_problemPlaces;
     std::vector<std::string> m_problemTypes;  // of the findings of the rule check, row by row

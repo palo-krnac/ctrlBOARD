@@ -1544,5 +1544,13 @@
  "Above the origin": "Sopra l’origine",
  "Move Corner To...": "Sposta angolo a...",
  "Move Corner To": "Sposta angolo a",
- "Select an outline, an area or a drawing with corners first.": "Seleziona prima un contorno, un’area o un disegno con angoli."
+ "Select an outline, an area or a drawing with corners first.": "Seleziona prima un contorno, un’area o un disegno con angoli.",
+ "All": "Tutti",
+ "Show every layer": "Mostra tutti i layer",
+ "%1: a click puts tracks on it, the right button shows or hides it": "%1: un clic vi mette le piste, il tasto destro la mostra o nasconde",
+ "Status": "Stato",
+ "Placed parts": "Componenti piazzati",
+ "Routed nets": "Net sbrogliate",
+ "Routed connections": "Connessioni sbrogliate",
+ "OrCAD X": "OrCAD X"
 }

@@ -1544,5 +1544,13 @@
  "Above the origin": "Au-dessus de l’origine",
  "Move Corner To...": "Déplacer le coin vers...",
  "Move Corner To": "Déplacer le coin vers",
- "Select an outline, an area or a drawing with corners first.": "Sélectionnez d’abord un contour, une zone ou un dessin avec des coins."
+ "Select an outline, an area or a drawing with corners first.": "Sélectionnez d’abord un contour, une zone ou un dessin avec des coins.",
+ "All": "Toutes",
+ "Show every layer": "Afficher toutes les couches",
+ "%1: a click puts tracks on it, the right button shows or hides it": "%1 : un clic y place les pistes, le bouton droit l'affiche ou la masque",
+ "Status": "État",
+ "Placed parts": "Composants placés",
+ "Routed nets": "Équipotentielles routées",
+ "Routed connections": "Connexions routées",
+ "OrCAD X": "OrCAD X"
 }

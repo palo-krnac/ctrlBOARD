@@ -28,9 +28,9 @@ struct Settings {
     // sequence means the command has none. Commands not listed keep their own.
     std::map<QString, QKeySequence> shortcuts;
 
-    QString scheme = QStringLiteral("dark");    // colour scheme id, see Theme
+    QString scheme = QStringLiteral("orcad");    // colour scheme id, see Theme
     QString language = QStringLiteral("auto");  // "auto" or a language code such as "en"
-    QString drawingColours = QStringLiteral("ctrlboard");  // colours of the schematic and the board, see io/Style.h
+    QString drawingColours = QStringLiteral("orcad");  // colours of the schematic and the board, see io/Style.h
     QString drawingFont = QStringLiteral("osifont");          // font of the drawings: ISO 3098, built in
     // Colours, lines and sizes changed from the drawing colours chosen, as JSON (see io::styleChanges); empty: none.
     QString drawingChanges;

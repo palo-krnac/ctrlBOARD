@@ -149,8 +149,63 @@ DrawingStyle classicStyle() {
     return s;
 }
 
+// As OrCAD X draws: the schematic as Capture, on white paper, with dark blue wires and buses, symbols and
+// their pins in Cadence's dark magenta, black names and values; the board as the PCB editor, everything on
+// black - the top copper blue, the bottom orange, the inner layers green, violet, pink and yellow, the
+// outline of the board yellow, silkscreen white.
+DrawingStyle orcadStyle() {
+    DrawingStyle s;
+    s.id = "orcad";
+    s.name = "OrCAD X";
+    s.font = "osifont";
+    s.paper = "#ffffff";
+    s.wire = "#00009c";
+    s.junction = "#00009c";
+    s.bus = "#00009c";
+    s.symbol = "#8b0a50";
+    s.symbolFill = "#ffffff";
+    s.pin = "#8b0a50";
+    s.pinName = "#8b0a50";
+    s.pinNumber = "#8b0a50";
+    s.reference = "#000000";
+    s.value = "#000000";
+    s.text = "#000000";
+    s.label = "#8b0a50";
+    s.labelText = "#ffffff";
+    s.netName = "#00009c";
+    s.hierLabel = "#8b0a50";
+    s.power = "#8b0a50";
+    s.frame = "#000000";
+    s.noConnect = "#00009c";
+    s.sheet = "#8b0a50";
+    s.notes = "#00009c";
+    s.tintByKind = false;
+    s.wireWidth = 0.2;
+    s.busWidth = 0.6;
+    s.symbolWidth = 0.2;
+    s.referenceSize = 1.6;
+    s.valueSize = 1.6;
+    s.pinNameSize = 1.2;
+    s.pinNumberSize = 1.0;
+    s.labelSize = 1.6;
+
+    s.canvas = "#000000";
+    s.board = "#000000";
+    s.outline = "#e3e300";
+    s.front = "#2f86e0";
+    s.back = "#e8902c";
+    s.inner[0] = "#36b04a", s.inner[1] = "#9b5de5", s.inner[2] = "#e0569a", s.inner[3] = "#d9c23a";
+    s.via = "#c8c8c8";
+    s.throughPad = "#e5b94a";
+    s.airwire = "#ffffff";
+    s.boardText = "#f0f0f0";
+    s.silk = "#ffffff";
+    s.silkBack = "#d6d6d6";
+    return s;
+}
+
 const std::vector<DrawingStyle>& styles() {
-    static const std::vector<DrawingStyle> all = {ownStyle(), kicadStyle(), classicStyle()};
+    static const std::vector<DrawingStyle> all = {ownStyle(), kicadStyle(), classicStyle(), orcadStyle()};
     return all;
 }
 

@@ -1212,7 +1212,7 @@ TEST_CASE("Pictures follow the chosen colours and font") {
     // An unknown id gives ctrlBOARD's own style; the two styles differ.
     REQUIRE(io::drawingStyle("nothing").id == "ctrlboard");
     REQUIRE(io::drawingStyle("classic").front != io::drawingStyle("ctrlboard").front);
-    REQUIRE(io::drawingStyleIds() == std::vector<std::string>{"ctrlboard", "kicad", "classic"});
+    REQUIRE(io::drawingStyleIds() == std::vector<std::string>{"ctrlboard", "kicad", "classic", "orcad"});
     // KiCad's colours, as KiCad comes: dark red bodies on pale yellow, green wires.
     const io::DrawingStyle& kicad = io::drawingStyle("kicad");
     REQUIRE(kicad.symbol == "#840000");
@@ -1221,6 +1221,12 @@ TEST_CASE("Pictures follow the chosen colours and font") {
     const std::string drawn = io::renderSchematicSvg(schematic, kicad);
     REQUIRE(drawn.find("#ffffc2") != std::string::npos);
     REQUIRE(drawn.find("stroke-width=\"0.1524\"") != std::string::npos);   // KiCad's wires of 6 mil
+    // OrCAD X: Capture's dark blue wires and magenta symbols on white, the board on black with blue top copper.
+    const io::DrawingStyle& orcad = io::drawingStyle("orcad");
+    REQUIRE(orcad.paper == "#ffffff");
+    REQUIRE(orcad.wire == "#00009c");
+    REQUIRE(orcad.canvas == "#000000");
+    REQUIRE(orcad.front != orcad.back);
 
     // Every colour and size may be changed; what was changed is kept as a short list and read back.
     io::DrawingStyle mine = io::drawingStyle("ctrlboard");

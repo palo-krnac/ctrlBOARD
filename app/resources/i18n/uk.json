@@ -1544,5 +1544,13 @@
  "Above the origin": "Над початком",
  "Move Corner To...": "Перемістити кут до...",
  "Move Corner To": "Перемістити кут до",
- "Select an outline, an area or a drawing with corners first.": "Спершу виберіть контур, зону або креслення з кутами."
+ "Select an outline, an area or a drawing with corners first.": "Спершу виберіть контур, зону або креслення з кутами.",
+ "All": "Усі",
+ "Show every layer": "Показати всі шари",
+ "%1: a click puts tracks on it, the right button shows or hides it": "%1: клацання прокладає на ньому доріжки, права кнопка показує або ховає його",
+ "Status": "Стан",
+ "Placed parts": "Розміщені компоненти",
+ "Routed nets": "Розведені кола",
+ "Routed connections": "Розведені з'єднання",
+ "OrCAD X": "OrCAD X"
 }
