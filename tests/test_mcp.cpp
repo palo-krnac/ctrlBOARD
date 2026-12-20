@@ -1652,6 +1652,10 @@ TEST_CASE("A part of several units is defined and placed through the server") {
     for (const json& problem : info["problems"]) {
         CHECK(problem["type"] != "duplicate_reference");
     }
+    // A pin is found on whichever unit holds it: names and open marks reach the second unit too.
+    CHECK(call(server, "sch_connect", {{"net", "A"}, {"pins", {"U1.1", "U1.7"}}})["labels_added"] == 2);
+    CHECK(call(server, "sch_no_connect", {{"pins", {"U1.5", "U1.3"}}})["marked"] == 2);
+    CHECK(callExpectingToolError(server, "sch_connect", {{"net", "B"}, {"pins", {"U1.9"}}}).find("no pin") != std::string::npos);
     // The same unit twice under one reference is refused.
     CHECK(callExpectingToolError(server, "sch_place", {{"symbol", "DUAL"}, {"x", 80}, {"y", 0}, {"reference", "U1"}, {"unit", 2}}).find("already used") != std::string::npos);
     // A gap in the numbers of the units is told.

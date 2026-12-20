@@ -2,7 +2,7 @@
 
 Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR znamená nové funkcie a PATCH opravy; formát súborov sa môže medzi verziami MINOR zmeniť.
 
-## Nevydané
+## 0.4.1 – 2026-12-20
 
 ### Nový vzhľad: Dielňa
 - Nová farebná schéma okna **Dielňa** (predvolená): sivé panely na tmavom ráme, čierny riadok ponúk s oranžovou čiarou, tmavé záhlavia panelov, oranžová pre vybrané. Po aktualizácii sa raz nastaví sama; iná zvolená v nastaveniach potom ostane.
@@ -12,6 +12,11 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 - Projekt ostáva vľavo hore.
 - Vo vlastnostiach dosky je aj **Doska**: rozmery, plocha, počet medených vrstiev, hrúbka, meď, počet súčiastok, spojov (aj ich dĺžka), priechodov a vŕtaných otvorov.
 - Ďalšie štyri predvoľby farieb výkresov s doskou Dielne a inou schémou: **Dielňa tmavá**, **Modrotlač**, **Papier**, **Grafit** (Nastavenia > Farby a čiary).
+
+### Príklady a MCP
+- Nový príklad **inoswitch**: schéma 5-portového gigabitového prepínača s RTL8367RB (porty s magnetikami a LED, kryštál, straps pre riadenie cez MDC/MDIO, napájanie 3,3 V a 1,0 V, konektor do hornej dosky); kreslí ju `tools/realtek/rtl8367_switch_example.py` cez MCP.
+- Knižnica `fab_ETH_SW`: opravená poznámka k zapojeniu RTL8367RB – vývod 40 cez 1 kΩ a P1LED0, P3LED0 cez 4,7 kΩ na GND (nie nezapojené).
+- MCP: `sch_connect` a `sch_no_connect` nájdu vývod na ktorejkoľvek umiestnenej časti súčiastky s viacerými časťami (predtým len na prvej); `render_schematic_svg` a obrázky ponúkajú všetky farby výkresov.
 
 ### Inštalátory
 - macOS: obraz disku (.dmg) zlyhal pri vydaní 0.4.0, lebo `iconutil` nového macOS odmietol sadu ikon („Failed to generate ICNS“). Súbor ikony `.icns` teraz skladá `packaging/macos/icns.py` sám.
