@@ -4,13 +4,13 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ## Nevydané
 
-### Vzhľad podľa OrCAD X
-- Nová farebná schéma okna **OrCAD X** (predvolená): sivé panely na tmavom ráme, čierny riadok ponúk s oranžovou čiarou, tmavé záhlavia panelov, modrá pre vybrané. Po aktualizácii sa raz nastaví sama; iná zvolená v nastaveniach potom ostane.
-- Nové farby výkresov **OrCAD X** (predvolené): schéma ako Capture (biely papier, tmavomodré vodiče, purpurové značky), doska na čiernom (horná meď modrá, spodná oranžová, obrys žltý).
-- Pod doskou je ako v OrCAD X lišta vrstiev: „Všetky“ a tlačidlo pre každú medenú vrstvu s jej farbou; kliknutie ju vyberie na kreslenie spojov, pravé tlačidlo ju zobrazí alebo skryje.
-- Hore vo vlastnostiach je na doske **Stav**: umiestnené súčiastky, prepojené siete a prepojené spoje s modrými pruhmi a počet problémov z poslednej kontroly.
-- Projekt ostáva vľavo hore (na rozdiel od OrCAD X).
-- Ďalšie štyri predvoľby farieb výkresov s doskou OrCAD X a inou schémou: **OrCAD X tmavá**, **Modrotlač**, **Papier**, **Grafit** (Nastavenia > Farby a čiary).
+### Nový vzhľad: Dielňa
+- Nová farebná schéma okna **Dielňa** (predvolená): sivé panely na tmavom ráme, čierny riadok ponúk s oranžovou čiarou, tmavé záhlavia panelov, oranžová pre vybrané. Po aktualizácii sa raz nastaví sama; iná zvolená v nastaveniach potom ostane.
+- Nové farby výkresov **Dielňa** (predvolené): schéma na bielom papieri (tmavomodré vodiče, súčiastky pálenou oranžovou), doska na čiernom (horná meď modrá, spodná oranžová, obrys žltý).
+- Pod doskou je lišta vrstiev: „Všetky“ a tlačidlo pre každú medenú vrstvu s jej farbou; kliknutie ju vyberie na kreslenie spojov, pravé tlačidlo ju zobrazí alebo skryje.
+- Hore vo vlastnostiach je na doske **Stav**: umiestnené súčiastky, prepojené siete a prepojené spoje s oranžovými pruhmi a počet problémov z poslednej kontroly; pod ním **Výberový filter** ako prepínače (to isté ako Úpravy > Výberový filter) a **Jednotky** ako rad tlačidiel mm / mils / inches.
+- Projekt ostáva vľavo hore.
+- Ďalšie štyri predvoľby farieb výkresov s doskou Dielne a inou schémou: **Dielňa tmavá**, **Modrotlač**, **Papier**, **Grafit** (Nastavenia > Farby a čiary).
 
 ### Git
 - Súbor > Git > **Klonovať z Gitu...**: adresa repozitára a priečinok (predvolene Dokumenty/ctrlBOARD/<názov>); repozitár sa stiahne a otvorí sa doska v ňom.

@@ -1592,5 +1592,8 @@
  "Folder": "Cartella",
  "Clone": "Clona",
  "Commit and Push": "Commit e invia",
- "What changed:": "Cosa è cambiato:"
+ "What changed:": "Cosa è cambiato:",
+ "Workshop": "Officina",
+ "Workshop Dark": "Officina scura",
+ "Everything may be selected again": "Tutto può essere di nuovo selezionato"
 }

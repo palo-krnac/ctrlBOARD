@@ -99,11 +99,11 @@ const Scheme kSchemes[] = {
      "#dfe6f2", "#34425a", "#6c7b93", "#4aa3c7", "#0d1118"},
     {"sand", QT_TRANSLATE_NOOP("Theme", "Sand"), false, "#fbf9f4", "#efebe2", "#ffffff",
      "#2a2520", "#cbc4b6", "#9c9486", "#a8672c", "#ffffff"},
-    // As OrCAD X: mid grey panels on a near-black frame, a black menu bar with an orange line under it,
-    // panel titles in thin dark bars, headers of sections in lighter grey, and one clear blue for what is
+    // ctrlBOARD's workshop: mid grey panels on a near-black frame, a black menu bar with an orange line under
+    // it, panel titles in thin dark bars, headers of sections in lighter grey, and one orange for what is
     // chosen - the selected button of a row, the selected line of a list, the bars of the status.
-    {"orcad", QT_TRANSLATE_NOOP("Theme", "OrCAD X"), true, "#353535", "#3d3d3d", "#4b4b4b",
-     "#e6e6e6", "#262626", "#8a8a8a", "#1e78d7", "#ffffff", R"(
+    {"workshop", QT_TRANSLATE_NOOP("Theme", "Workshop"), true, "#353535", "#3d3d3d", "#4b4b4b",
+     "#e6e6e6", "#262626", "#8a8a8a", "#f28c1e", "#1a1a1a", R"(
         QMainWindow { background: #262626; }
         QMenuBar { background: #121212; color: #e6e6e6; border: 0; border-bottom: 2px solid #f28c1e; padding: 1px 4px; }
         QMenuBar::item { padding: 4px 9px; }
@@ -116,14 +116,16 @@ const Scheme kSchemes[] = {
         QTreeWidget, QListWidget, QTableWidget { background: #3a3a3a; alternate-background-color: #404040; }
         QLineEdit, QAbstractSpinBox, QComboBox, QKeySequenceEdit { background: #2a2a2a; border-color: #555555; }
         QPushButton { background: #555555; border-color: #555555; }
-        QPushButton:checked { background: #1e78d7; border-color: #1e78d7; color: #ffffff; }
+        QPushButton:checked { background: #f28c1e; border-color: #f28c1e; color: #1a1a1a; }
         QProgressBar { background: #2a2a2a; border: 0; height: 12px; text-align: right; color: #e6e6e6; }
-        QProgressBar::chunk { background: #1e78d7; }
+        QProgressBar::chunk { background: #f28c1e; }
         QMainWindow::separator { background: #262626; }
         QFrame#layerBar { background: rgba(43, 43, 43, 230); border: 1px solid #1c1c1c; }
         QFrame#layerBar QToolButton { background: #4b4b4b; color: #e6e6e6; border: 0; padding: 2px 7px; font-size: 11px; }
         QFrame#layerBar QToolButton:hover { background: #5a5a5a; }
-        QFrame#layerBar QToolButton:checked { background: #1e78d7; color: #ffffff; }
+        QFrame#layerBar QToolButton:checked { background: #f28c1e; color: #1a1a1a; }
+        QPushButton[chip="true"] { background: #4b4b4b; border: 0; padding: 2px 6px; font-size: 11px; }
+        QPushButton[chip="true"]:checked { background: #f28c1e; color: #1a1a1a; }
         QLabel#statusHeader { background: #4d4d4d; color: #e6e6e6; font-weight: 600; padding: 3px 6px; }
     )"},
 };

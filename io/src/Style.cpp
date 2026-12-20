@@ -149,36 +149,35 @@ DrawingStyle classicStyle() {
     return s;
 }
 
-// As OrCAD X draws: the schematic as Capture, on white paper, with dark blue wires and buses, symbols and
-// their pins in Cadence's dark magenta, black names and values; the board as the PCB editor, everything on
-// black - the top copper blue, the bottom orange, the inner layers green, violet, pink and yellow, the
-// outline of the board yellow, silkscreen white.
-DrawingStyle orcadStyle() {
+// The workshop: the schematic on white paper, dark blue wires and buses, symbols and their pins in a burnt
+// orange, black names and values; the board on black - the top copper blue, the bottom orange, the inner
+// layers green, violet, pink and yellow, the outline of the board yellow, silkscreen white.
+DrawingStyle workshopStyle() {
     DrawingStyle s;
-    s.id = "orcad";
-    s.name = "OrCAD X";
+    s.id = "workshop";
+    s.name = "Workshop";
     s.font = "osifont";
     s.paper = "#ffffff";
-    s.wire = "#00009c";
-    s.junction = "#00009c";
-    s.bus = "#00009c";
-    s.symbol = "#8b0a50";
+    s.wire = "#1f3c88";
+    s.junction = "#1f3c88";
+    s.bus = "#1f3c88";
+    s.symbol = "#b4500f";
     s.symbolFill = "#ffffff";
-    s.pin = "#8b0a50";
-    s.pinName = "#8b0a50";
-    s.pinNumber = "#8b0a50";
+    s.pin = "#b4500f";
+    s.pinName = "#b4500f";
+    s.pinNumber = "#b4500f";
     s.reference = "#000000";
     s.value = "#000000";
     s.text = "#000000";
-    s.label = "#8b0a50";
+    s.label = "#b4500f";
     s.labelText = "#ffffff";
-    s.netName = "#00009c";
-    s.hierLabel = "#8b0a50";
-    s.power = "#8b0a50";
+    s.netName = "#1f3c88";
+    s.hierLabel = "#b4500f";
+    s.power = "#b4500f";
     s.frame = "#000000";
-    s.noConnect = "#00009c";
-    s.sheet = "#8b0a50";
-    s.notes = "#00009c";
+    s.noConnect = "#1f3c88";
+    s.sheet = "#b4500f";
+    s.notes = "#1f3c88";
     s.tintByKind = false;
     s.wireWidth = 0.2;
     s.busWidth = 0.6;
@@ -204,13 +203,13 @@ DrawingStyle orcadStyle() {
     return s;
 }
 
-// The other schematic colours of the OrCAD X look, with its board on black.
+// The other schematic colours of the workshop, with its board on black.
 struct SheetColours {
     const char *id, *name, *paper, *wire, *symbol, *fill, *text, *pinText, *label, *labelText, *power, *frame;
 };
 
-DrawingStyle orcadWith(const SheetColours& c) {
-    DrawingStyle s = orcadStyle();
+DrawingStyle workshopWith(const SheetColours& c) {
+    DrawingStyle s = workshopStyle();
     s.id = c.id;
     s.name = c.name;
     s.paper = c.paper;
@@ -227,27 +226,27 @@ DrawingStyle orcadWith(const SheetColours& c) {
 }
 
 // Dark: a dark grey sheet as the board around it, green wires, orange parts and names.
-DrawingStyle orcadDarkStyle() {
-    return orcadWith({"orcad-dark", "OrCAD X Dark", "#1c1c1c", "#4ec94e", "#f28c1e", "#262626", "#e8e8e8", "#f2b46e", "#f28c1e", "#1c1c1c", "#ff5a4f", "#8a8a8a"});
+DrawingStyle workshopDarkStyle() {
+    return workshopWith({"workshop-dark", "Workshop Dark", "#1c1c1c", "#4ec94e", "#f28c1e", "#262626", "#e8e8e8", "#f2b46e", "#f28c1e", "#1c1c1c", "#ff5a4f", "#8a8a8a"});
 }
 
 // Blueprint: white wires and light blue parts on dark blue, the names yellow.
 DrawingStyle blueprintStyle() {
-    return orcadWith({"blueprint", "Blueprint", "#0f2a4a", "#ffffff", "#7fd3ff", "#14365e", "#ffffff", "#bfe7ff", "#ffd166", "#0f2a4a", "#ff8c69", "#7fa6cf"});
+    return workshopWith({"blueprint", "Blueprint", "#0f2a4a", "#ffffff", "#7fd3ff", "#14365e", "#ffffff", "#bfe7ff", "#ffd166", "#0f2a4a", "#ff8c69", "#7fa6cf"});
 }
 
 // Paper: a cream sheet, green wires, dark red parts filled light.
 DrawingStyle paperStyle() {
-    return orcadWith({"paper", "Paper", "#fbf8f0", "#1b7f3a", "#8a1c1c", "#fff3d6", "#2a2520", "#8a1c1c", "#1b7f3a", "#ffffff", "#c0392b", "#6b6257"});
+    return workshopWith({"paper", "Paper", "#fbf8f0", "#1b7f3a", "#8a1c1c", "#fff3d6", "#2a2520", "#8a1c1c", "#1b7f3a", "#ffffff", "#c0392b", "#6b6257"});
 }
 
 // Graphite: a light grey sheet, blue wires, dark grey parts, orange names.
 DrawingStyle graphiteStyle() {
-    return orcadWith({"graphite", "Graphite", "#f2f2f2", "#1e78d7", "#333333", "#ffffff", "#111111", "#555555", "#f28c1e", "#ffffff", "#d0021b", "#888888"});
+    return workshopWith({"graphite", "Graphite", "#f2f2f2", "#2a6fb0", "#333333", "#ffffff", "#111111", "#555555", "#f28c1e", "#ffffff", "#d0021b", "#888888"});
 }
 
 const std::vector<DrawingStyle>& styles() {
-    static const std::vector<DrawingStyle> all = {ownStyle(), kicadStyle(), classicStyle(), orcadStyle(), orcadDarkStyle(), blueprintStyle(), paperStyle(), graphiteStyle()};
+    static const std::vector<DrawingStyle> all = {ownStyle(), kicadStyle(), classicStyle(), workshopStyle(), workshopDarkStyle(), blueprintStyle(), paperStyle(), graphiteStyle()};
     return all;
 }
 

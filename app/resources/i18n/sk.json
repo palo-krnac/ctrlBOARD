@@ -1661,5 +1661,8 @@
  "Folder": "Priečinok",
  "Clone": "Klonovať",
  "Commit and Push": "Commit a odoslať",
- "What changed:": "Čo sa zmenilo:"
+ "What changed:": "Čo sa zmenilo:",
+ "Workshop": "Dielňa",
+ "Workshop Dark": "Dielňa tmavá",
+ "Everything may be selected again": "Znova sa dá vybrať všetko"
 }

@@ -4095,7 +4095,7 @@ private slots:
     }
 
     void theLayerBarUnderTheBoardChoosesAndHidesLayers() {
-        // As OrCAD X: "All" and a button for each copper layer along the bottom of the board.
+        // "All" and a button for each copper layer along the bottom of the board.
         MainWindow window;
         window.resize(1280, 800);
         window.show();
@@ -4132,6 +4132,25 @@ private slots:
         QCOMPARE(bars.size(), 3);
         for (QProgressBar* bar : bars) QVERIFY(bar->maximum() > 0 && bar->value() >= 0 && bar->value() <= bar->maximum());
         QVERIFY(bars[0]->maximum() > 10);   // the parts of the board
+        // The selection filter as buttons: the same as the menu, both ways.
+        auto* tracks = status->findChild<QPushButton*>(QStringLiteral("chip:Tracks"));
+        QAction* trackFilter = window.findChild<QAction*>(QStringLiteral("filter:Tracks"));
+        QVERIFY(tracks && trackFilter && tracks->isChecked());
+        QTest::mouseClick(tracks, Qt::LeftButton);
+        QVERIFY(!trackFilter->isChecked() && !tracks->isChecked());
+        trackFilter->setChecked(true);
+        QVERIFY(tracks->isChecked());
+        QTest::mouseClick(tracks, Qt::LeftButton);
+        QTest::mouseClick(status->findChild<QPushButton*>(QStringLiteral("chip:all")), Qt::LeftButton);
+        QVERIFY(trackFilter->isChecked());
+        // The units as a row of buttons: one at a time, the same as View > Units.
+        auto* mils = status->findChild<QPushButton*>(QStringLiteral("unit:mil"));
+        auto* mm = status->findChild<QPushButton*>(QStringLiteral("unit:mm"));
+        QTest::mouseClick(mils, Qt::LeftButton);
+        QVERIFY(mils->isChecked() && !mm->isChecked());
+        QCOMPARE(QSettings().value(QStringLiteral("units")).toString(), QStringLiteral("mil"));
+        QTest::mouseClick(mm, Qt::LeftButton);
+        QVERIFY(mm->isChecked() && !mils->isChecked());
         window.showSchematic();
         QVERIFY(!status->isVisible());   // a status of the board only
     }

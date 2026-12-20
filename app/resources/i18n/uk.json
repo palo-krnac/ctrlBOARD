@@ -1592,5 +1592,8 @@
  "Folder": "Тека",
  "Clone": "Клонувати",
  "Commit and Push": "Commit і надіслати",
- "What changed:": "Що змінилося:"
+ "What changed:": "Що змінилося:",
+ "Workshop": "Майстерня",
+ "Workshop Dark": "Майстерня темна",
+ "Everything may be selected again": "Знову можна вибрати все"
 }

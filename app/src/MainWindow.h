@@ -262,6 +262,7 @@ private:
     class QProgressBar* m_statusBars[3] = {};
     QLabel* m_statusCounts[3] = {};
     QLabel* m_statusProblems = nullptr;
+    std::vector<class QPushButton*> m_unitButtons;
     QListWidget* m_problems = nullptr;
     std::vector<ctrlboard::core::Point> m_problemPlaces;
     std::vector<std::string> m_problemTypes;  // of the findings of the rule check, row by row
