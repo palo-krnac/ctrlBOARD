@@ -89,6 +89,23 @@ public:
     void refreshGit();
     QString gitRoot() const { return m_gitRoot; }
     static QList<GitRepository> gitRepositories();
+    // The commits of a file, newest first.
+    struct GitCommit {
+        QString hash, date, author, subject;
+    };
+    QList<GitCommit> gitHistory(const QString& path) const;
+    // What differs between the open board and the board of its file at commit `revision`.
+    struct BoardChange {
+        enum class Kind { Added, Removed, Moved, Changed, Other };
+        Kind kind = Kind::Other;
+        QString reference, text;
+    };
+    static std::vector<BoardChange> boardChanges(const ctrlboard::core::Board& before, const ctrlboard::core::Board& now);
+    bool boardAt(const QString& revision, ctrlboard::core::Board& board) const;
+    QStringList gitBranches() const;   // local first, then remote ones not yet checked out
+    bool gitSwitch(const QString& branch, bool create);
+    // Size, build and contents of a board, as the rows of a small table.
+    static QString boardInfoText(const ctrlboard::core::Board& board);
     void showSchematic();
     void showBoard();
     // Opens the library tab on a footprint (or, failing that, a symbol) of this name.
@@ -160,6 +177,9 @@ private:
     void keepProjectOnTop();
     void cloneDialog();
     void commitDialog();
+    void historyDialog(const QString& path);
+    void compareDialog(const QString& revision, const QString& title);
+    void branchesDialog();
     void rememberRepository(const QString& url, const QString& folder);
     void forgetRepository(const QString& folder);
     bool gitProblem(const QString& title, const QString& what);
@@ -168,6 +188,7 @@ private:
     QHash<QString, QString> m_gitStatus;
     int m_gitAhead = 0, m_gitBehind = 0;
     void refreshStatusProblems();
+    void refreshBoardInfo();
     std::vector<std::pair<QAction*, int>> m_pageActions;
     std::vector<std::pair<QDockWidget*, int>> m_pagePanels;
     void readLibraries();
@@ -262,6 +283,7 @@ private:
     class QProgressBar* m_statusBars[3] = {};
     QLabel* m_statusCounts[3] = {};
     QLabel* m_statusProblems = nullptr;
+    QLabel* m_boardInfo = nullptr;
     std::vector<class QPushButton*> m_unitButtons;
     QListWidget* m_problems = nullptr;
     std::vector<ctrlboard::core::Point> m_problemPlaces;
