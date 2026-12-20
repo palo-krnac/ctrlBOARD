@@ -5,11 +5,19 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 ## Nevydané
 
 ### Vzhľad podľa OrCAD X
-- Nová farebná schéma okna **OrCAD X** (predvolená): sivé panely na tmavom ráme, čierny riadok ponúk s červenou čiarou, tmavé záhlavia panelov, modrá pre vybrané. Po aktualizácii sa raz nastaví sama; iná zvolená v nastaveniach potom ostane.
+- Nová farebná schéma okna **OrCAD X** (predvolená): sivé panely na tmavom ráme, čierny riadok ponúk s oranžovou čiarou, tmavé záhlavia panelov, modrá pre vybrané. Po aktualizácii sa raz nastaví sama; iná zvolená v nastaveniach potom ostane.
 - Nové farby výkresov **OrCAD X** (predvolené): schéma ako Capture (biely papier, tmavomodré vodiče, purpurové značky), doska na čiernom (horná meď modrá, spodná oranžová, obrys žltý).
 - Pod doskou je ako v OrCAD X lišta vrstiev: „Všetky“ a tlačidlo pre každú medenú vrstvu s jej farbou; kliknutie ju vyberie na kreslenie spojov, pravé tlačidlo ju zobrazí alebo skryje.
 - Hore vo vlastnostiach je na doske **Stav**: umiestnené súčiastky, prepojené siete a prepojené spoje s modrými pruhmi a počet problémov z poslednej kontroly.
 - Projekt ostáva vľavo hore (na rozdiel od OrCAD X).
+- Ďalšie štyri predvoľby farieb výkresov s doskou OrCAD X a inou schémou: **OrCAD X tmavá**, **Modrotlač**, **Papier**, **Grafit** (Nastavenia > Farby a čiary).
+
+### Git
+- Súbor > Git > **Klonovať z Gitu...**: adresa repozitára a priečinok (predvolene Dokumenty/ctrlBOARD/<názov>); repozitár sa stiahne a otvorí sa doska v ňom.
+- V ľavom strome je repozitár s vetvou a jeho priečinky a súbory ako v gite: zmenené oranžovo (M), nové zeleno (A), zmazané preškrtnuté, konflikt červeno; ↑/↓ koľko commitov čaká na push/pull. Dvojklik otvorí súbor.
+- **Pull** stiahne zmeny a otvorenú dosku načíta znova; **Commit a odoslať (Push)...** uloží dosku, spraví commit všetkých zmien so zadaným popisom a odošle ich.
+- **Git projekty**: zoznam naklonovaných repozitárov (adresa a priečinok) v strome; dvojklik ho otvorí, pravé tlačidlo: pull, push, priečinok, odstrániť zo zoznamu.
+- Používa git nainštalovaný v počítači (Git for Windows); prihlásenie rieši jeho Credential Manager.
 
 ### Plošný spoj
 - Posúvanie a zväčšovanie dosky kolieskom už nečaká na prekreslenie: kým sa pohľad hýbe, ukazuje sa natiahnutý obraz a okolo neho zmenšený obraz celej dosky (pri oddialení nie sú prázdne okraje); ostrý obraz po zastavení kreslí druhé vlákno a okno medzitým nestojí (veľká doska ~150 ms).
