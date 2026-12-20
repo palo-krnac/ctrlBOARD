@@ -4,6 +4,13 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ## Nevydané
 
+### Vzhľad podľa OrCAD X
+- Nová farebná schéma okna **OrCAD X** (predvolená): sivé panely na tmavom ráme, čierny riadok ponúk s červenou čiarou, tmavé záhlavia panelov, modrá pre vybrané. Po aktualizácii sa raz nastaví sama; iná zvolená v nastaveniach potom ostane.
+- Nové farby výkresov **OrCAD X** (predvolené): schéma ako Capture (biely papier, tmavomodré vodiče, purpurové značky), doska na čiernom (horná meď modrá, spodná oranžová, obrys žltý).
+- Pod doskou je ako v OrCAD X lišta vrstiev: „Všetky“ a tlačidlo pre každú medenú vrstvu s jej farbou; kliknutie ju vyberie na kreslenie spojov, pravé tlačidlo ju zobrazí alebo skryje.
+- Hore vo vlastnostiach je na doske **Stav**: umiestnené súčiastky, prepojené siete a prepojené spoje s modrými pruhmi a počet problémov z poslednej kontroly.
+- Projekt ostáva vľavo hore (na rozdiel od OrCAD X).
+
 ### Plošný spoj
 - Posúvanie a zväčšovanie dosky kolieskom už nečaká na prekreslenie: kým sa pohľad hýbe, ukazuje sa natiahnutý obraz a okolo neho zmenšený obraz celej dosky (pri oddialení nie sú prázdne okraje); ostrý obraz po zastavení kreslí druhé vlákno a okno medzitým nestojí (veľká doska ~150 ms).
 

@@ -53,6 +53,8 @@
 #include <QSysInfo>
 #include "Recovery.h"
 #include <QtTest>
+#include <QToolButton>
+#include <QProgressBar>
 
 #include "Appearance.h"
 #include "ctrlboard/core/Length.h"
@@ -4091,6 +4093,48 @@ private slots:
         QCOMPARE(project->geometry().left(), nets->geometry().left());
     }
 
+    void theLayerBarUnderTheBoardChoosesAndHidesLayers() {
+        // As OrCAD X: "All" and a button for each copper layer along the bottom of the board.
+        MainWindow window;
+        window.resize(1280, 800);
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        BoardView* view = window.findChild<BoardView*>();
+        QFrame* bar = window.findChild<QFrame*>(QStringLiteral("layerBar"));
+        QVERIFY(view && bar && bar->isVisible());
+        QCOMPARE(bar->parentWidget(), static_cast<QWidget*>(view));
+        QVERIFY(bar->geometry().bottom() < view->height() && bar->geometry().bottom() > view->height() - 60);
+        QList<QToolButton*> chips = bar->findChildren<QToolButton*>(QStringLiteral("layerChip"));
+        QCOMPARE(chips.size(), 2);   // a new board: front and back
+        QVERIFY(chips[0]->isChecked() && !chips[1]->isChecked());
+        QTest::mouseClick(chips[1], Qt::LeftButton);
+        QCOMPARE(view->activeLayer(), 1);
+        chips = bar->findChildren<QToolButton*>(QStringLiteral("layerChip"));
+        QVERIFY(chips[1]->isChecked() && !chips[0]->isChecked());
+        emit chips[0]->customContextMenuRequested(QPoint(2, 2));   // the right button: shown or hidden
+        QVERIFY(!view->layerVisible(0));
+        QTest::mouseClick(bar->findChild<QToolButton*>(QStringLiteral("layerAll")), Qt::LeftButton);
+        QVERIFY(view->layerVisible(0) && view->layerVisible(1));
+    }
+
+    void theStatusShowsHowFarTheBoardIs() {
+        // Placed parts, routed nets and connections, and what the check found, at the top of the properties.
+        MainWindow window;
+        window.resize(1280, 800);
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        QVERIFY(window.openFile(QStringLiteral(CTRLBOARD_EXAMPLES "/drony/openesc-20x20.ctrlboard")));
+        QTest::qWait(50);
+        QWidget* status = window.findChild<QWidget*>(QStringLiteral("boardStatus"));
+        QVERIFY(status && status->isVisible());
+        const QList<QProgressBar*> bars = status->findChildren<QProgressBar*>();
+        QCOMPARE(bars.size(), 3);
+        for (QProgressBar* bar : bars) QVERIFY(bar->maximum() > 0 && bar->value() >= 0 && bar->value() <= bar->maximum());
+        QVERIFY(bars[0]->maximum() > 10);   // the parts of the board
+        window.showSchematic();
+        QVERIFY(!status->isVisible());   // a status of the board only
+    }
+
     void aBoardDroppedOnTheWindowIsOpened() {
         // As KiCad: a file dragged from the file manager onto the window is opened.
         Board saved;
@@ -6042,7 +6086,7 @@ private slots:
             const QString key = QString::fromLatin1(setting.key);
             QVERIFY2(dialog.findChild<QPushButton*>("colour:" + key) || dialog.findChild<QDoubleSpinBox*>("size:" + key), setting.key);
         }
-        QCOMPARE(dialog.colour("wire"), QColor(QString::fromStdString(ctrlboard::io::drawingStyle("ctrlboard").wire)));
+        QCOMPARE(dialog.colour("wire"), QColor(QString::fromStdString(ctrlboard::io::drawingStyle(Settings{}.drawingColours.toStdString()).wire)));
         QSignalSpy looks(&dialog, &SettingsDialog::appearanceChosen);
         const QImage before = preview->pixmap().toImage();
         dialog.setColour("symbolFill", QColor("#ff00ff"));
@@ -6057,7 +6101,7 @@ private slots:
         QCOMPARE(style.symbolFill, std::string("#ff00ff"));
         QCOMPARE(style.wireWidth, 0.5);
         QCOMPARE(style.inner[1], std::string("#123456"));
-        QCOMPARE(style.wire, ctrlboard::io::drawingStyle("ctrlboard").wire);   // what was not touched stays
+        QCOMPARE(style.wire, ctrlboard::io::drawingStyle(Settings{}.drawingColours.toStdString()).wire);   // what was not touched stays
         // A colour that falls back on another shows the one it is drawn with.
         QCOMPARE(dialog.colour("junction"), QColor(QString::fromStdString(style.junction)));
 
@@ -6076,7 +6120,7 @@ private slots:
         QCOMPARE(dialog.settings().drawingColours, QStringLiteral("kicad"));
         QVERIFY(dialog.useProfile("Office"));        // everything as it was kept
         chosen = dialog.settings();
-        QCOMPARE(chosen.drawingColours, QStringLiteral("ctrlboard"));
+        QCOMPARE(chosen.drawingColours, Settings{}.drawingColours);
         style = Appearance::styleOf(chosen.drawingColours, chosen.drawingChanges);
         QCOMPARE(style.symbolFill, std::string("#ff00ff"));
         QCOMPARE(style.wireWidth, 0.5);

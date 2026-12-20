@@ -4,6 +4,9 @@
 #include "BomCost.h"
 #include <QLocale>
 #include "LengthBox.h"
+#include "LayerBar.h"
+#include <QProgressBar>
+#include <QGridLayout>
 #include "GerberViewer.h"
 #include "SimulationWindow.h"
 #include "TransistorLoss.h"
@@ -2508,6 +2511,20 @@ void MainWindow::buildPanels() {
             refreshLayers();
         }
     });
+    m_layerBar = new LayerBar(m_view);
+    connect(m_layerBar, &LayerBar::activeChosen, this, [this](int layer) {
+        m_view->setActiveLayer(layer);
+        if (!m_view->layerVisible(layer)) m_view->setLayerVisible(layer, true);
+        refreshLayers();
+    });
+    connect(m_layerBar, &LayerBar::visibilityToggled, this, [this](int layer) {
+        m_view->setLayerVisible(layer, !m_view->layerVisible(layer));
+        refreshLayers();
+    });
+    connect(m_layerBar, &LayerBar::allShown, this, [this] {
+        for (int layer = 0; layer < m_session.board.copperLayers; ++layer) m_view->setLayerVisible(layer, true);
+        refreshLayers();
+    });
     connect(m_layers, &QTreeWidget::currentItemChanged, this, [this](QTreeWidgetItem* item) {
         // Tracks are drawn on copper only: a drawing layer does not become the active one.
         if (!m_refreshing && item && m_layers->indexOfTopLevelItem(item) < m_session.board.copperLayers) {
@@ -2567,6 +2584,34 @@ void MainWindow::buildPanels() {
     m_fields->setColumnWidth(0, 96);
     m_fields->verticalHeader()->hide();
     m_fields->setMinimumHeight(120);
+    // At the top, as OrCAD X has it: how far the board is - parts placed, nets and connections routed, and
+    // what the last check found.
+    m_status = new QWidget(properties);
+    m_status->setObjectName(QStringLiteral("boardStatus"));
+    auto* status = new QGridLayout(m_status);
+    status->setContentsMargins(0, 0, 0, 6);
+    status->setHorizontalSpacing(6);
+    status->setVerticalSpacing(3);
+    auto* statusHeader = new QLabel(tr("Status"), m_status);
+    statusHeader->setObjectName(QStringLiteral("statusHeader"));
+    status->addWidget(statusHeader, 0, 0, 1, 3);
+    const QString statusNames[3] = {tr("Placed parts"), tr("Routed nets"), tr("Routed connections")};
+    for (int row = 0; row < 3; ++row) {
+        status->addWidget(new QLabel(statusNames[row], m_status), row + 1, 0);
+        m_statusBars[row] = new QProgressBar(m_status);
+        m_statusBars[row]->setTextVisible(false);
+        m_statusBars[row]->setMaximumHeight(12);
+        status->addWidget(m_statusBars[row], row + 1, 1);
+        m_statusCounts[row] = new QLabel(m_status);
+        m_statusCounts[row]->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
+        status->addWidget(m_statusCounts[row], row + 1, 2);
+    }
+    status->addWidget(new QLabel(tr("Problems"), m_status), 4, 0);
+    m_statusProblems = new QLabel(m_status);
+    m_statusProblems->setObjectName(QStringLiteral("statusProblems"));
+    status->addWidget(m_statusProblems, 4, 1, 1, 2);
+    status->setColumnStretch(1, 1);
+    form->addRow(m_status);
     form->addRow(m_propertyTitle);
     form->addRow(tr("Value"), m_value);
     form->addRow(tr("X"), m_x);
@@ -2681,6 +2726,7 @@ void MainWindow::sessionChanged() {
         checkSchematicQuietly();
     } else if (m_problems->count() > 0) {
         m_problems->clear();
+        refreshStatusProblems();
         m_problemPlaces.clear();
         m_view->setMarkers({});
     }
@@ -2820,6 +2866,13 @@ void MainWindow::refreshLayers(bool rebuild) {
         m_layers->topLevelItem(row)->setIcon(0, Icons::forTree(visible ? "eye" : "circle"));
     }
     m_layers->setCurrentItem(m_layers->topLevelItem(m_view->activeLayer()));
+    if (m_layerBar) {
+        std::vector<LayerBar::Layer> chips;
+        for (int layer = 0; layer < board.copperLayers; ++layer) {
+            chips.push_back({QString::fromStdString(board.layerName(layer)), BoardView::layerColour(layer, board.copperLayers), m_view->layerVisible(layer)});
+        }
+        m_layerBar->setLayers(chips, m_view->activeLayer());
+    }
     m_refreshing = false;
 }
 
@@ -2864,6 +2917,35 @@ void MainWindow::refreshNets() {
     }
     m_refreshing = false;
     m_open->setText(total == 0 ? tr("All connected") : tr("Open connections: %1").arg(total));
+    // The status: a part is placed when it stands on the board; a net of two pads or more is routed when
+    // nothing of it is left open; it has one connection fewer than pads.
+    QPolygonF outline;
+    for (const core::Point& p : board.outline) outline << QPointF(static_cast<double>(p.x), static_cast<double>(p.y));
+    int placed = 0;
+    for (const core::Footprint& footprint : board.footprints) {
+        if (outline.size() < 3 || outline.containsPoint(QPointF(static_cast<double>(footprint.position.x), static_cast<double>(footprint.position.y)), Qt::OddEvenFill)) ++placed;
+    }
+    int nets = 0, routedNets = 0, connections = 0;
+    for (const auto& [net, count] : pads) {
+        if (net <= 0 || count < 2) continue;
+        ++nets;
+        connections += count - 1;
+        if (open[net] == 0) ++routedNets;
+    }
+    const int counts[3][2] = {{placed, static_cast<int>(board.footprints.size())}, {routedNets, nets}, {std::max(0, connections - total), connections}};
+    for (int row = 0; row < 3; ++row) {
+        m_statusBars[row]->setRange(0, std::max(1, counts[row][1]));
+        m_statusBars[row]->setValue(counts[row][1] == 0 ? 1 : counts[row][0]);
+        m_statusCounts[row]->setText(QStringLiteral("%1/%2").arg(counts[row][0]).arg(counts[row][1]));
+    }
+    refreshStatusProblems();
+}
+
+void MainWindow::refreshStatusProblems() {
+    if (!m_statusProblems) return;
+    const int found = m_problems ? m_problems->count() : 0;
+    m_statusProblems->setText(found == 0 ? tr("none") : QString::number(found));
+    m_statusProblems->setStyleSheet(found == 0 ? QString() : QStringLiteral("color: #ff5a4f; font-weight: 600;"));
 }
 
 // The parts selected now, when there are several: symbols of the sheet shown, or footprints of the board.
@@ -4533,6 +4615,7 @@ void MainWindow::excludeFinding(int row) {
 void MainWindow::showProblems(const QStringList& lines, const std::vector<core::Point>& places) {
     m_problems->clear();
     m_problems->addItems(lines);
+    refreshStatusProblems();
     m_problemPlaces = places;
     m_problemTypes.clear();  // filled by the rule check only: other lists have nothing to exclude
     m_view->setMarkers(places);
@@ -5102,6 +5185,7 @@ void MainWindow::showPageItems() {
     const int commands = pageOfActions(), panels = pageOfPanels();
     for (const auto& [action, pages] : m_pageActions) action->setVisible((pages & commands) != 0);
     for (const auto& [panel, pages] : m_pagePanels) panel->setVisible((pages & panels) != 0);
+    if (m_status) m_status->setVisible((panels & OnBoard) != 0);
     keepProjectOnTop();
 }
 

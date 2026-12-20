@@ -1544,5 +1544,13 @@
  "Above the origin": "Über dem Ursprung",
  "Move Corner To...": "Ecke verschieben nach...",
  "Move Corner To": "Ecke verschieben nach",
- "Select an outline, an area or a drawing with corners first.": "Zuerst einen Umriss, eine Fläche oder eine Zeichnung mit Ecken auswählen."
+ "Select an outline, an area or a drawing with corners first.": "Zuerst einen Umriss, eine Fläche oder eine Zeichnung mit Ecken auswählen.",
+ "All": "Alle",
+ "Show every layer": "Alle Lagen anzeigen",
+ "%1: a click puts tracks on it, the right button shows or hides it": "%1: Klick legt Leiterbahnen darauf, rechte Maustaste blendet sie ein oder aus",
+ "Status": "Status",
+ "Placed parts": "Platzierte Bauteile",
+ "Routed nets": "Verlegte Netze",
+ "Routed connections": "Verlegte Verbindungen",
+ "OrCAD X": "OrCAD X"
 }

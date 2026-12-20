@@ -1544,5 +1544,13 @@
  "Above the origin": "Nad początkiem",
  "Move Corner To...": "Przesuń narożnik do...",
  "Move Corner To": "Przesuń narożnik do",
- "Select an outline, an area or a drawing with corners first.": "Najpierw zaznacz obrys, obszar lub rysunek z narożnikami."
+ "Select an outline, an area or a drawing with corners first.": "Najpierw zaznacz obrys, obszar lub rysunek z narożnikami.",
+ "All": "Wszystkie",
+ "Show every layer": "Pokaż wszystkie warstwy",
+ "%1: a click puts tracks on it, the right button shows or hides it": "%1: kliknięcie rysuje na niej ścieżki, prawy przycisk ją pokazuje lub ukrywa",
+ "Status": "Stan",
+ "Placed parts": "Rozmieszczone elementy",
+ "Routed nets": "Poprowadzone sieci",
+ "Routed connections": "Poprowadzone połączenia",
+ "OrCAD X": "OrCAD X"
 }

@@ -1544,5 +1544,13 @@
  "Above the origin": "Nad počátkem",
  "Move Corner To...": "Přesunout roh na...",
  "Move Corner To": "Přesunout roh na",
- "Select an outline, an area or a drawing with corners first.": "Nejprve vyberte obrys, oblast nebo kresbu s rohy."
+ "Select an outline, an area or a drawing with corners first.": "Nejprve vyberte obrys, oblast nebo kresbu s rohy.",
+ "All": "Všechny",
+ "Show every layer": "Zobrazit všechny vrstvy",
+ "%1: a click puts tracks on it, the right button shows or hides it": "%1: kliknutím se na ni kreslí spoje, pravým tlačítkem se zobrazí nebo skryje",
+ "Status": "Stav",
+ "Placed parts": "Umístěné součástky",
+ "Routed nets": "Propojené sítě",
+ "Routed connections": "Propojená spojení",
+ "OrCAD X": "OrCAD X"
 }

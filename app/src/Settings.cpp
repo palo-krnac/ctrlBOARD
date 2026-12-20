@@ -26,6 +26,13 @@ Settings Settings::load() {
         settings.drawingFont = Settings{}.drawingFont;
     }
     settings.drawingChanges = stored.value(QStringLiteral("drawing/changes"), settings.drawingChanges).toString();
+    // OrCAD X became the look of the program: the window and the drawings take it once, whatever was chosen
+    // before; chosen again afterwards, another stays.
+    if (!stored.value(QStringLiteral("look/orcad")).toBool()) {
+        settings.scheme = Settings{}.scheme;
+        settings.drawingColours = Settings{}.drawingColours;
+        QSettings().setValue(QStringLiteral("look/orcad"), true);
+    }
     settings.libraryFolders = stored.value(QStringLiteral("libraries/folders"), settings.libraryFolders).toStringList();
     settings.autosaveMinutes = std::clamp(stored.value(QStringLiteral("saving/autosaveMinutes"), settings.autosaveMinutes).toInt(), 0, 60);
     settings.mcpPort = stored.value(QStringLiteral("mcp/port"), settings.mcpPort).toInt();
