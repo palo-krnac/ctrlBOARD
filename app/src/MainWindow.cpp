@@ -628,6 +628,9 @@ void MainWindow::buildActions() {
         add(gitMenu, nullptr, "arrow-down", QT_TR_NOOP("Pull"), QKeySequence(), [this] { gitPull(); });
         add(gitMenu, nullptr, "arrow-up", QT_TR_NOOP("Commit and Push..."), QKeySequence(), [this] { commitDialog(); });
         add(gitMenu, nullptr, "refresh", QT_TR_NOOP("Refresh Git Status"), QKeySequence(), [this] { refreshGit(); });
+        add(gitMenu, nullptr, "git-branch", QT_TR_NOOP("Branches..."), QKeySequence(), [this] { branchesDialog(); });
+        add(gitMenu, nullptr, "", QT_TR_NOOP("History of the Board..."), QKeySequence(), [this] { if (!m_path.isEmpty()) historyDialog(m_path); });
+        add(gitMenu, nullptr, "", QT_TR_NOOP("Compare the Board with the Last Commit"), QKeySequence(), [this] { compareDialog(QStringLiteral("HEAD"), tr("The board against the last commit")); });
     }
     // The example projects that come with the program, from the folder beside it.
     {
@@ -2474,6 +2477,10 @@ void MainWindow::buildPanels() {
                 QAction* pull = menu.addAction(Icons::get(QStringLiteral("arrow-down")), tr("Pull"));
                 QAction* push = menu.addAction(Icons::get(QStringLiteral("arrow-up")), tr("Commit and Push..."));
                 QAction* refresh = menu.addAction(Icons::get(QStringLiteral("refresh")), tr("Refresh Git Status"));
+                menu.addSeparator();
+                QAction* branches = menu.addAction(Icons::get(QStringLiteral("git-branch")), tr("Branches..."));
+                QAction* history = menu.addAction(tr("History..."));
+                QAction* againstLast = menu.addAction(tr("Compare the Board with the Last Commit"));
                 QAction* folderAction = menu.addAction(Icons::get(QStringLiteral("folder-open")), tr("Show the Folder"));
                 menu.addSeparator();
                 QAction* forget = menu.addAction(tr("Remove from the List"));
@@ -2485,7 +2492,23 @@ void MainWindow::buildPanels() {
                 if (chosen == pull) gitPull();
                 else if (chosen == push) commitDialog();
                 else if (chosen == refresh) refreshGit();
+                else if (chosen == branches) branchesDialog();
+                else if (chosen == history) historyDialog(m_gitRoot);
+                else if (chosen == againstLast) compareDialog(QStringLiteral("HEAD"), tr("The board against the last commit"));
                 (void)openIt;
+                return;
+            }
+            case ProjectItem::File: {
+                if (m_gitRoot.isEmpty()) return;
+                const QString path = item->data(0, Qt::UserRole).toString();
+                if (!QDir::cleanPath(path).startsWith(m_gitRoot + QLatin1Char('/'))) return;
+                QMenu menu(this);
+                QAction* history = menu.addAction(tr("History..."));
+                const bool openBoard = QFileInfo(path) == QFileInfo(m_path);
+                QAction* againstLast = openBoard ? menu.addAction(tr("Compare the Board with the Last Commit")) : nullptr;
+                const QAction* chosen = menu.exec(m_sheets->viewport()->mapToGlobal(where));
+                if (chosen && chosen == history) historyDialog(path);
+                else if (chosen && chosen == againstLast) compareDialog(QStringLiteral("HEAD"), tr("The board against the last commit"));
                 return;
             }
             case ProjectItem::View3d: {
@@ -2645,6 +2668,15 @@ void MainWindow::buildPanels() {
     m_statusProblems = new QLabel(m_status);
     m_statusProblems->setObjectName(QStringLiteral("statusProblems"));
     status->addWidget(m_statusProblems, 4, 1, 1, 2);
+    // What the board is: its size and build, and how much is on it.
+    auto* infoHeader = new QLabel(tr("Board"), m_status);
+    infoHeader->setObjectName(QStringLiteral("statusHeader"));
+    status->addWidget(infoHeader, 9, 0, 1, 3);
+    m_boardInfo = new QLabel(m_status);
+    m_boardInfo->setObjectName(QStringLiteral("boardInfo"));
+    m_boardInfo->setTextFormat(Qt::RichText);
+    m_boardInfo->setTextInteractionFlags(Qt::TextSelectableByMouse);
+    status->addWidget(m_boardInfo, 10, 0, 1, 3);
     // The selection filter as buttons: an orange one for each kind a click may take, the same as
     // Edit > Selection Filter; and the units as a row of buttons.
     auto* filterHeader = new QLabel(tr("Selection Filter"), m_status);
@@ -3094,6 +3126,63 @@ void MainWindow::refreshNets() {
         m_statusCounts[row]->setText(QStringLiteral("%1/%2").arg(counts[row][0]).arg(counts[row][1]));
     }
     refreshStatusProblems();
+    refreshBoardInfo();
+}
+
+QString MainWindow::boardInfoText(const core::Board& board) {
+    const auto mm = [](double value, int decimals = 2) { return QLocale().toString(value, 'f', decimals); };
+    QStringList rows;
+    const auto row = [&rows](const QString& name, const QString& value) {
+        rows << QStringLiteral("<tr><td>%1</td><td align=\"right\">&nbsp;&nbsp;%2</td></tr>").arg(name.toHtmlEscaped(), value);
+    };
+    if (board.outline.size() >= 3) {
+        double minX = 1e300, minY = 1e300, maxX = -1e300, maxY = -1e300;
+        for (const core::Point& p : board.outline) {
+            minX = std::min(minX, core::toMm(p.x)), maxX = std::max(maxX, core::toMm(p.x));
+            minY = std::min(minY, core::toMm(p.y)), maxY = std::max(maxY, core::toMm(p.y));
+        }
+        // The area by the shoelace sum, the cutouts taken away.
+        const auto area = [](const std::vector<core::Point>& polygon) {
+            double twice = 0;
+            for (std::size_t i = 0; i < polygon.size(); ++i) {
+                const core::Point& a = polygon[i];
+                const core::Point& b = polygon[(i + 1) % polygon.size()];
+                twice += core::toMm(a.x) * core::toMm(b.y) - core::toMm(b.x) * core::toMm(a.y);
+            }
+            return std::abs(twice) / 2;
+        };
+        double surface = area(board.outline);
+        for (const std::vector<core::Point>& cutout : board.cutouts) surface -= area(cutout);
+        row(tr("Size"), QStringLiteral("%1 \u00d7 %2 mm").arg(mm(maxX - minX), mm(maxY - minY)));
+        row(tr("Area"), QStringLiteral("%1 mm\u00b2").arg(mm(surface, 1)));
+    } else {
+        row(tr("Size"), tr("no outline yet"));
+    }
+    row(tr("Copper layers"), QString::number(board.copperLayers));
+    row(tr("Thickness"), QStringLiteral("%1 mm").arg(mm(core::toMm(board.thickness))));
+    const std::vector<core::Board::StackLayer> stack = core::stackupOf(board);
+    for (const core::Board::StackLayer& layer : stack) {
+        if (!layer.copper) continue;
+        row(tr("Copper"), QStringLiteral("%1 \u00b5m").arg(mm(core::toMm(layer.thickness) * 1000, 0)));
+        break;
+    }
+    double length = 0;
+    for (const core::Track& track : board.tracks) {
+        length += std::hypot(core::toMm(track.b.x - track.a.x), core::toMm(track.b.y - track.a.y));
+    }
+    int drilled = static_cast<int>(board.vias.size());
+    for (const core::Footprint& footprint : board.footprints) {
+        for (const core::Pad& pad : footprint.pads) drilled += pad.drill > 0 ? 1 : 0;
+    }
+    row(tr("Parts"), QString::number(board.footprints.size()));
+    row(tr("Tracks"), QStringLiteral("%1 (%2 mm)").arg(board.tracks.size()).arg(mm(length, 0)));
+    row(tr("Vias"), QString::number(board.vias.size()));
+    row(tr("Drilled holes"), QString::number(drilled + static_cast<int>(core::mechanicalHoles(board).size())));
+    return QStringLiteral("<table width=\"100%\" cellspacing=\"0\" cellpadding=\"1\">") + rows.join(QString()) + QStringLiteral("</table>");
+}
+
+void MainWindow::refreshBoardInfo() {
+    if (m_boardInfo) m_boardInfo->setText(boardInfoText(m_session.board));
 }
 
 void MainWindow::refreshStatusProblems() {
@@ -3829,6 +3918,247 @@ bool MainWindow::gitCommitAndPush(const QString& message) {
     if (!result.ok()) return gitProblem(tr("Push"), result.problem());
     statusBar()->showMessage(tr("Pushed to git"), 6000);
     return true;
+}
+
+QList<MainWindow::GitCommit> MainWindow::gitHistory(const QString& path) const {
+    QList<GitCommit> commits;
+    if (m_gitRoot.isEmpty()) return commits;
+    QStringList args{QStringLiteral("log"), QStringLiteral("--date=short"), QStringLiteral("--format=%h%x1f%ad%x1f%an%x1f%s"), QStringLiteral("-n"), QStringLiteral("200")};
+    if (!path.isEmpty() && QDir::cleanPath(path) != m_gitRoot) args << QStringLiteral("--follow") << QStringLiteral("--") << QDir(m_gitRoot).relativeFilePath(path);
+    const git::Result result = git::run(args, m_gitRoot, nullptr, {}, 30000);
+    if (!result.ok()) return commits;
+    for (const QString& line : result.out.split(QLatin1Char('\n'), Qt::SkipEmptyParts)) {
+        const QStringList parts = line.split(QChar(0x1f));
+        if (parts.size() == 4) commits.push_back({parts[0], parts[1], parts[2], parts[3]});
+    }
+    return commits;
+}
+
+bool MainWindow::boardAt(const QString& revision, core::Board& board) const {
+    if (m_gitRoot.isEmpty() || m_path.isEmpty()) return false;
+    const QString relative = QDir(m_gitRoot).relativeFilePath(QFileInfo(m_path).canonicalFilePath().isEmpty() ? m_path : QFileInfo(m_path).canonicalFilePath());
+    const git::Result result = git::run({QStringLiteral("show"), revision + QLatin1Char(':') + relative}, m_gitRoot, nullptr, {}, 60000);
+    if (!result.ok()) return false;
+    try {
+        board = io::readBoard(result.out.toStdString());
+    } catch (const std::exception&) {
+        return false;
+    }
+    return true;
+}
+
+// Parts by their reference: added, removed, moved (or turned, or put on the other side), changed (value
+// or footprint); then the rest in numbers - tracks, vias, outline, layers.
+std::vector<MainWindow::BoardChange> MainWindow::boardChanges(const core::Board& before, const core::Board& now) {
+    std::vector<BoardChange> changes;
+    std::map<std::string, const core::Footprint*> old, current;
+    for (const core::Footprint& footprint : before.footprints) old[footprint.reference] = &footprint;
+    for (const core::Footprint& footprint : now.footprints) current[footprint.reference] = &footprint;
+    const auto mm = [](core::Coord value) { return QLocale().toString(core::toMm(value), 'f', 2); };
+    for (const auto& [reference, footprint] : current) {
+        const QString name = QString::fromStdString(reference);
+        const auto was = old.find(reference);
+        if (was == old.end()) {
+            changes.push_back({BoardChange::Kind::Added, name, tr("%1 added (%2)").arg(name, QString::fromStdString(footprint->value))});
+            continue;
+        }
+        const core::Footprint& before = *was->second;
+        if (before.value != footprint->value || before.name != footprint->name) {
+            changes.push_back({BoardChange::Kind::Changed, name, tr("%1: %2 → %3").arg(name, QString::fromStdString(before.value + " " + before.name), QString::fromStdString(footprint->value + " " + footprint->name))});
+        }
+        if (before.position != footprint->position || std::abs(before.rotation - footprint->rotation) > 1e-6 || before.side != footprint->side) {
+            QString what = tr("%1 moved by %2, %3 mm").arg(name, mm(footprint->position.x - before.position.x), mm(footprint->position.y - before.position.y));
+            if (std::abs(before.rotation - footprint->rotation) > 1e-6) what += tr(", turned to %1°").arg(footprint->rotation);
+            if (before.side != footprint->side) what += tr(", on the other side");
+            changes.push_back({BoardChange::Kind::Moved, name, what});
+        }
+    }
+    for (const auto& [reference, footprint] : old) {
+        if (!current.count(reference)) {
+            changes.push_back({BoardChange::Kind::Removed, QString::fromStdString(reference), tr("%1 removed (%2)").arg(QString::fromStdString(reference), QString::fromStdString(footprint->value))});
+        }
+    }
+    const auto count = [&](const QString& what, std::size_t a, std::size_t b) {
+        if (a != b) changes.push_back({BoardChange::Kind::Other, QString(), tr("%1: %2 → %3").arg(what).arg(a).arg(b)});
+    };
+    count(tr("Tracks"), before.tracks.size(), now.tracks.size());
+    count(tr("Vias"), before.vias.size(), now.vias.size());
+    count(tr("Copper layers"), static_cast<std::size_t>(before.copperLayers), static_cast<std::size_t>(now.copperLayers));
+    if (before.outline != now.outline || before.cutouts != now.cutouts) changes.push_back({BoardChange::Kind::Other, QString(), tr("The outline of the board changed")});
+    const auto sameTracks = [&] {
+        for (std::size_t i = 0; i < now.tracks.size(); ++i) {
+            const core::Track &x = before.tracks[i], &y = now.tracks[i];
+            if (x.a != y.a || x.b != y.b || x.width != y.width || x.layer != y.layer || x.net != y.net) return false;
+        }
+        return true;
+    };
+    if (before.tracks.size() == now.tracks.size() && !sameTracks()) changes.push_back({BoardChange::Kind::Other, QString(), tr("Tracks were changed")});
+    return changes;
+}
+
+QStringList MainWindow::gitBranches() const {
+    QStringList local, remote;
+    if (m_gitRoot.isEmpty()) return local;
+    const git::Result result = git::run({QStringLiteral("branch"), QStringLiteral("-a"), QStringLiteral("--format=%(refname:short)")}, m_gitRoot, nullptr, {}, 30000);
+    for (const QString& line : result.out.split(QLatin1Char('\n'), Qt::SkipEmptyParts)) {
+        const QString name = line.trimmed();
+        if (name.isEmpty() || name.endsWith(QStringLiteral("/HEAD")) || name == QStringLiteral("origin")) continue;
+        if (name.startsWith(QStringLiteral("origin/"))) remote << name;
+        else local << name;
+    }
+    for (const QString& name : remote) {
+        if (!local.contains(name.mid(7))) local << name;
+    }
+    return local;
+}
+
+// To another branch, or a new one from where the work is now; a remote one is checked out as a local one
+// that follows it. The open board is read again from the branch.
+bool MainWindow::gitSwitch(const QString& branch, bool create) {
+    if (m_gitRoot.isEmpty() || branch.trimmed().isEmpty()) return false;
+    if (!confirmDiscard()) return false;
+    QString name = branch.trimmed();
+    if (!create && name.startsWith(QStringLiteral("origin/"))) name = name.mid(7);
+    const git::Result result = git::run(create ? QStringList{QStringLiteral("switch"), QStringLiteral("-c"), name} : QStringList{QStringLiteral("switch"), name}, m_gitRoot, this, tr("Switching to %1...").arg(name));
+    if (!result.ok()) {
+        refreshGit();
+        return gitProblem(tr("Branches"), result.problem());
+    }
+    if (!m_path.isEmpty() && QFileInfo::exists(m_path)) {
+        const QString path = m_path;
+        openFile(path);
+    } else {
+        openRepository(m_gitRoot);
+    }
+    refreshGit();
+    statusBar()->showMessage(tr("On the branch %1").arg(name), 6000);
+    return true;
+}
+
+void MainWindow::historyDialog(const QString& path) {
+    const QList<GitCommit> commits = gitHistory(path);
+    QDialog dialog(this);
+    dialog.setObjectName(QStringLiteral("gitHistory"));
+    dialog.setWindowTitle(tr("History of %1").arg(QFileInfo(path).fileName()));
+    dialog.resize(720, 420);
+    auto* layout = new QVBoxLayout(&dialog);
+    auto* table = new QTableWidget(static_cast<int>(commits.size()), 4, &dialog);
+    table->setHorizontalHeaderLabels({tr("Commit"), tr("Date"), tr("Author"), tr("Description")});
+    table->horizontalHeader()->setStretchLastSection(true);
+    table->verticalHeader()->hide();
+    table->setSelectionBehavior(QAbstractItemView::SelectRows);
+    table->setEditTriggers(QAbstractItemView::NoEditTriggers);
+    for (int row = 0; row < commits.size(); ++row) {
+        const GitCommit& commit = commits[row];
+        const QString cells[4] = {commit.hash, commit.date, commit.author, commit.subject};
+        for (int column = 0; column < 4; ++column) table->setItem(row, column, new QTableWidgetItem(cells[column]));
+    }
+    table->resizeColumnsToContents();
+    layout->addWidget(table);
+    const bool board = path.endsWith(QStringLiteral(".ctrlboard"), Qt::CaseInsensitive) && QFileInfo(path) == QFileInfo(m_path);
+    auto* buttons = new QDialogButtonBox(QDialogButtonBox::Close, &dialog);
+    QPushButton* compare = board ? buttons->addButton(tr("Compare the Board with This Version"), QDialogButtonBox::ActionRole) : nullptr;
+    layout->addWidget(buttons);
+    connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+    const auto compareChosen = [&] {
+        const int row = table->currentRow();
+        if (row < 0) return;
+        dialog.accept();
+        compareDialog(commits[row].hash, tr("The board against %1 (%2)").arg(commits[row].hash, commits[row].subject));
+    };
+    if (compare) {
+        connect(compare, &QPushButton::clicked, &dialog, compareChosen);
+        connect(table, &QTableWidget::cellDoubleClicked, &dialog, compareChosen);
+    }
+    dialog.exec();
+}
+
+void MainWindow::compareDialog(const QString& revision, const QString& title) {
+    core::Board before;
+    if (!boardAt(revision, before)) {
+        gitProblem(tr("Compare"), tr("The board is not in git at %1 yet.").arg(revision));
+        return;
+    }
+    const std::vector<BoardChange> changes = boardChanges(before, m_session.board);
+    QDialog dialog(this);
+    dialog.setObjectName(QStringLiteral("boardChanges"));
+    dialog.setWindowTitle(title);
+    dialog.setWindowModality(Qt::NonModal);
+    dialog.resize(560, 440);
+    auto* layout = new QVBoxLayout(&dialog);
+    auto* list = new QListWidget(&dialog);
+    const QColor colours[] = {QColor(80, 200, 90), QColor(255, 90, 79), QColor(242, 140, 30), QColor(120, 170, 255), QColor()};
+    for (const BoardChange& change : changes) {
+        auto* item = new QListWidgetItem(change.text, list);
+        item->setData(Qt::UserRole, change.reference);
+        const QColor colour = colours[static_cast<int>(change.kind)];
+        if (colour.isValid()) item->setForeground(colour);
+    }
+    if (changes.empty()) new QListWidgetItem(tr("Nothing differs."), list);
+    layout->addWidget(new QLabel(tr("Changes: %1; a double click shows the part on the board.").arg(changes.size()), &dialog));
+    layout->addWidget(list);
+    const auto show = [this](const QStringList& references) {
+        std::vector<int> indices;
+        for (int i = 0; i < static_cast<int>(m_session.board.footprints.size()); ++i) {
+            if (references.contains(QString::fromStdString(m_session.board.footprints[static_cast<std::size_t>(i)].reference))) indices.push_back(i);
+        }
+        if (indices.empty()) return;
+        showBoard();
+        m_view->selectFootprints(indices);
+        m_view->zoomToSelection();
+    };
+    connect(list, &QListWidget::itemDoubleClicked, &dialog, [show](QListWidgetItem* item) {
+        if (!item->data(Qt::UserRole).toString().isEmpty()) show({item->data(Qt::UserRole).toString()});
+    });
+    auto* buttons = new QDialogButtonBox(QDialogButtonBox::Close, &dialog);
+    QPushButton* all = buttons->addButton(tr("Select All Changed Parts"), QDialogButtonBox::ActionRole);
+    connect(all, &QPushButton::clicked, &dialog, [&] {
+        QStringList references;
+        for (const BoardChange& change : changes) {
+            if (change.kind != BoardChange::Kind::Removed && !change.reference.isEmpty()) references << change.reference;
+        }
+        show(references);
+    });
+    connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+    layout->addWidget(buttons);
+    dialog.exec();
+}
+
+void MainWindow::branchesDialog() {
+    if (m_gitRoot.isEmpty()) return;
+    QDialog dialog(this);
+    dialog.setObjectName(QStringLiteral("gitBranches"));
+    dialog.setWindowTitle(tr("Branches of %1").arg(QFileInfo(m_gitRoot).fileName()));
+    dialog.resize(380, 360);
+    auto* layout = new QVBoxLayout(&dialog);
+    auto* list = new QListWidget(&dialog);
+    for (const QString& branch : gitBranches()) {
+        auto* item = new QListWidgetItem(branch, list);
+        if (branch == m_gitBranch) {
+            QFont font = item->font();
+            font.setBold(true);
+            item->setFont(font);
+            list->setCurrentItem(item);
+        }
+    }
+    layout->addWidget(list);
+    auto* buttons = new QDialogButtonBox(QDialogButtonBox::Close, &dialog);
+    QPushButton* change = buttons->addButton(tr("Switch"), QDialogButtonBox::ActionRole);
+    QPushButton* made = buttons->addButton(tr("New Branch..."), QDialogButtonBox::ActionRole);
+    layout->addWidget(buttons);
+    connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+    const auto switchChosen = [&] {
+        if (!list->currentItem() || list->currentItem()->text() == m_gitBranch) return;
+        if (gitSwitch(list->currentItem()->text(), false)) dialog.accept();
+    };
+    connect(change, &QPushButton::clicked, &dialog, switchChosen);
+    connect(list, &QListWidget::itemDoubleClicked, &dialog, switchChosen);
+    connect(made, &QPushButton::clicked, &dialog, [&] {
+        bool ok = false;
+        const QString name = QInputDialog::getText(&dialog, tr("New Branch"), tr("Name of the branch:"), QLineEdit::Normal, QString(), &ok).trimmed();
+        if (ok && !name.isEmpty() && gitSwitch(name, true)) dialog.accept();
+    });
+    dialog.exec();
 }
 
 void MainWindow::cloneDialog() {

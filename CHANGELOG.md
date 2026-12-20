@@ -2,7 +2,7 @@
 
 Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR znamená nové funkcie a PATCH opravy; formát súborov sa môže medzi verziami MINOR zmeniť.
 
-## Nevydané
+## 0.4.1 – 2026-12-20
 
 ### Nový vzhľad: Dielňa
 - Nová farebná schéma okna **Dielňa** (predvolená): sivé panely na tmavom ráme, čierny riadok ponúk s oranžovou čiarou, tmavé záhlavia panelov, oranžová pre vybrané. Po aktualizácii sa raz nastaví sama; iná zvolená v nastaveniach potom ostane.
@@ -10,13 +10,24 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 - Pod doskou je lišta vrstiev: „Všetky“ a tlačidlo pre každú medenú vrstvu s jej farbou; kliknutie ju vyberie na kreslenie spojov, pravé tlačidlo ju zobrazí alebo skryje.
 - Hore vo vlastnostiach je na doske **Stav**: umiestnené súčiastky, prepojené siete a prepojené spoje s oranžovými pruhmi a počet problémov z poslednej kontroly; pod ním **Výberový filter** ako prepínače (to isté ako Úpravy > Výberový filter) a **Jednotky** ako rad tlačidiel mm / mils / inches.
 - Projekt ostáva vľavo hore.
+- Vo vlastnostiach dosky je aj **Doska**: rozmery, plocha, počet medených vrstiev, hrúbka, meď, počet súčiastok, spojov (aj ich dĺžka), priechodov a vŕtaných otvorov.
 - Ďalšie štyri predvoľby farieb výkresov s doskou Dielne a inou schémou: **Dielňa tmavá**, **Modrotlač**, **Papier**, **Grafit** (Nastavenia > Farby a čiary).
+
+### Príklady a MCP
+- Nový príklad **inoswitch**: schéma 5-portového gigabitového prepínača s RTL8367RB (porty s magnetikami a LED, kryštál, straps pre riadenie cez MDC/MDIO, napájanie 3,3 V a 1,0 V, konektor do hornej dosky); kreslí ju `tools/realtek/rtl8367_switch_example.py` cez MCP.
+- Knižnica `fab_ETH_SW`: opravená poznámka k zapojeniu RTL8367RB – vývod 40 cez 1 kΩ a P1LED0, P3LED0 cez 4,7 kΩ na GND (nie nezapojené).
+- MCP: `sch_connect` a `sch_no_connect` nájdu vývod na ktorejkoľvek umiestnenej časti súčiastky s viacerými časťami (predtým len na prvej); `render_schematic_svg` a obrázky ponúkajú všetky farby výkresov.
+
+### Inštalátory
+- macOS: obraz disku (.dmg) zlyhal pri vydaní 0.4.0, lebo `iconutil` nového macOS odmietol sadu ikon („Failed to generate ICNS“). Súbor ikony `.icns` teraz skladá `packaging/macos/icns.py` sám.
 
 ### Git
 - Súbor > Git > **Klonovať z Gitu...**: adresa repozitára a priečinok (predvolene Dokumenty/ctrlBOARD/<názov>); repozitár sa stiahne a otvorí sa doska v ňom.
 - V ľavom strome je repozitár s vetvou a jeho priečinky a súbory ako v gite: zmenené oranžovo (M), nové zeleno (A), zmazané preškrtnuté, konflikt červeno; ↑/↓ koľko commitov čaká na push/pull. Dvojklik otvorí súbor.
 - **Pull** stiahne zmeny a otvorenú dosku načíta znova; **Commit a odoslať (Push)...** uloží dosku, spraví commit všetkých zmien so zadaným popisom a odošle ich.
 - **Git projekty**: zoznam naklonovaných repozitárov (adresa a priečinok) v strome; dvojklik ho otvorí, pravé tlačidlo: pull, push, priečinok, odstrániť zo zoznamu.
+- **Vetvy...**: zoznam vetiev (aj vzdialených), prepnutie dvojklikom a nová vetva; doska sa po prepnutí načíta z vetvy.
+- **História...** súboru alebo repozitára (commit, dátum, autor, popis) a **porovnanie dosky** s ľubovoľnou verziou alebo s posledným commitom: pridané, odstránené, posunuté a zmenené súčiastky a zmeny spojov, priechodov a obrysu; dvojklik ukáže súčiastku na doske, jedno tlačidlo vyberie všetky zmenené.
 - Používa git nainštalovaný v počítači (Git for Windows); prihlásenie rieši jeho Credential Manager.
 
 ### Plošný spoj

@@ -228,8 +228,9 @@ def main():
             'Clock': 'XTALI/XTALO 25 MHz +/-50 ppm crystal or oscillator (Table 11)',
             'Pin note': 'Pin 118 is PLLGND0 in Table 1 of the datasheet and PLLVDDL0 in Table 13; Table 1 is used here',
             'Design note': 'Exposed pad to ground with vias; MDI pairs 100 ohm differential to the magnetics; '
-                           '2.49 kohm 1 % from MDIREF to GND; RTT1, RTT2 and RESERVED left floating; '
-                           'LED pins are also straps read at reset',
+                           '2.49 kohm 1 % from MDIREF to GND; RTT1, RTT2, ATESTCK0 and RESERVED 35, 37, 38 '
+                           'floating; pin 40 (E2_CRS/RESERVED) to GND through 1 kohm; P1LED0 (82) and P3LED0 (77) '
+                           'to GND through 4.7 kohm; LED pins are also straps read at reset (Tables 3, 8)',
             'source': SOURCE, 'Case': fp, 'license': 'GPL-3.0 (drawn by ctrlBOARD from the datasheet)'}
         lib['symbols'] = [sym]
         for f in lib['footprints']:

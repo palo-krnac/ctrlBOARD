@@ -4151,6 +4151,16 @@ private slots:
         QCOMPARE(QSettings().value(QStringLiteral("units")).toString(), QStringLiteral("mil"));
         QTest::mouseClick(mm, Qt::LeftButton);
         QVERIFY(mm->isChecked() && !mils->isChecked());
+        // What the board is: size, area, build and contents.
+        auto* info = status->findChild<QLabel*>(QStringLiteral("boardInfo"));
+        QVERIFY(info);
+        const QString text = info->text();
+        double low = 1e300, high = -1e300;
+        for (const ctrlboard::core::Point& p : window.session().board.outline) low = std::min(low, ctrlboard::core::toMm(p.x)), high = std::max(high, ctrlboard::core::toMm(p.x));
+        QVERIFY2(text.contains(QLocale().toString(high - low, 'f', 2) + QStringLiteral(" \u00d7 ")), qPrintable(text));
+        QVERIFY(text.contains(QStringLiteral(" mm\u00b2")));
+        QVERIFY(text.contains(QStringLiteral("Copper layers")) && text.contains(QStringLiteral("Drilled holes")));
+        QVERIFY(text.contains(QString::number(window.session().board.footprints.size())));
         window.showSchematic();
         QVERIFY(!status->isVisible());   // a status of the board only
     }
@@ -4222,8 +4232,44 @@ private slots:
         for (QTreeWidgetItemIterator it(tree); *it; ++it) texts << (*it)->text(0);
         QVERIFY2(texts.contains("notes.txt  A"), qPrintable(texts.join(", ")));
         if (qEnvironmentVariableIsSet("CTRLBOARD_SAVE_PICTURES")) window.grab().save(qEnvironmentVariable("CTRLBOARD_SAVE_PICTURES") + "/git-tree.png");
+        // The history of the board, the board of an older commit against the open one, and branches.
+        const QList<MainWindow::GitCommit> history = window.gitHistory(window.session().board.name.empty() ? QString() : QFileInfo(mine).canonicalFilePath() + "/hw/board.ctrlboard");
+        QCOMPARE(history.size(), 3);
+        QCOMPARE(history.first().subject, QStringLiteral("other"));
+        Board older;
+        QVERIFY(window.boardAt(history.last().hash, older));
+        QCOMPARE(older.name, std::string("from git"));
+        window.session().board.footprints[0].position.x += ctrlboard::core::fromMm(2);
+        const auto changes = MainWindow::boardChanges(older, window.session().board);
+        QVERIFY(std::any_of(changes.begin(), changes.end(), [](const MainWindow::BoardChange& c) { return c.kind == MainWindow::BoardChange::Kind::Moved; }));
+        window.session().board.footprints[0].position.x -= ctrlboard::core::fromMm(2);
+        QVERIFY(window.gitSwitch("feature", true));
+        QVERIFY(window.gitBranches().contains("feature") && window.gitBranches().contains("main"));
+        QVERIFY(window.gitSwitch("main", false));
         QSettings().remove(QStringLiteral("git/repositories"));
         qunsetenv("CTRLBOARD_QUIET_GIT");
+    }
+
+    void theChangesOfABoardAreListedByPart() {
+        Board before = sample();
+        Board now = before;
+        now.footprints[0].position.x += ctrlboard::core::fromMm(1);
+        now.footprints[0].value = "47k";
+        now.footprints.pop_back();
+        ctrlboard::core::Footprint added = before.footprints[0];
+        added.reference = "R99";
+        now.footprints.push_back(added);
+        now.vias.clear();
+        const auto changes = MainWindow::boardChanges(before, now);
+        const auto has = [&](MainWindow::BoardChange::Kind kind, const QString& reference) {
+            return std::any_of(changes.begin(), changes.end(), [&](const MainWindow::BoardChange& c) { return c.kind == kind && c.reference == reference; });
+        };
+        QVERIFY(has(MainWindow::BoardChange::Kind::Moved, QString::fromStdString(before.footprints[0].reference)));
+        QVERIFY(has(MainWindow::BoardChange::Kind::Changed, QString::fromStdString(before.footprints[0].reference)));
+        QVERIFY(has(MainWindow::BoardChange::Kind::Removed, QString::fromStdString(before.footprints.back().reference)));
+        QVERIFY(has(MainWindow::BoardChange::Kind::Added, QStringLiteral("R99")));
+        QCOMPARE(before.vias.empty(), !has(MainWindow::BoardChange::Kind::Other, QString()));
+        QVERIFY(MainWindow::boardChanges(before, before).empty());
     }
 
     void aBoardDroppedOnTheWindowIsOpened() {
