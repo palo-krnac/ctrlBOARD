@@ -83309,19 +83309,43 @@
   ]
  ],
  "rules": {
-  "clearance": 200000,
+  "classes": [
+   {
+    "clearance": 500000,
+    "name": "UVW",
+    "nets": [
+     "/hv/back-emf/U",
+     "/hv/back-emf/V",
+     "/hv/back-emf/W"
+    ],
+    "track_width": 250000,
+    "via_diameter": 600000,
+    "via_drill": 300000
+   },
+   {
+    "clearance": 1500000,
+    "name": "VPP",
+    "nets": [
+     "VPP"
+    ],
+    "track_width": 4000000,
+    "via_diameter": 600000,
+    "via_drill": 300000
+   }
+  ],
+  "clearance": 150000,
   "courtyard_clearance": 0,
   "diff_pair_skew": 500000,
   "edge_clearance": 300000,
   "hole_clearance": 300000,
   "hole_to_hole": 250000,
   "min_annular_ring": 100000,
-  "min_hole": 200000,
-  "min_track_width": 100000,
-  "min_via_diameter": 400000,
-  "min_via_drill": 200000,
+  "min_hole": 300000,
+  "min_track_width": 150000,
+  "min_via_diameter": 600000,
+  "min_via_drill": 300000,
   "silk_clearance": 100000,
-  "track_width": 250000,
+  "track_width": 200000,
   "via_diameter": 600000,
   "via_drill": 300000
  },

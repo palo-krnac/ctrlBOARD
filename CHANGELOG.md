@@ -9,6 +9,12 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 - V hornom paneli sú ikony na zarovnanie súčiastok (ľavé, stredy, pravé, horné, dolné okraje) a ich rovnomerné rozloženie, ako v grafických programoch.
 - Autorouter ukazuje percentá hotových spojov a sieť, na ktorej práve robí, a trasy kreslí priebežne, ako ich kladie. Stop zaberie do chvíle – aj počas napájania pinov na rozliatu meď a hľadania jednej cesty.
 
+### Import z KiCadu
+- Plôšky bez medi (len na F.Paste alebo F.Mask – okná šablóny pod veľkou plôškou, otvory v maske) sa prenášali ako medené plôšky: meď navyše v Gerberoch, skraty a tisíce falošných chýb DRC. Teraz sú z nich otvory v paste a maske, ako ich autor nakreslil.
+- Prenášajú sa pravidlá návrhu: z .kicad_pro (KiCad 6+) najmenšie šírky, prechody, prstenec, diery, vôle a triedy sietí; z dosky KiCadu 5 nastavenia a triedy (net_class).
+- Medené vrstvy, ktoré KiCad 5 dovolil premenovať (napr. „GND“, „GND2“), sa spoznajú podľa druhu; predtým mala doska menej vrstiev a vnútorné spoje a rozliatia skončili na F.Cu.
+- Príklady opravené: openesc-20x20, openesc-30x30 a openfc-lite (okná šablóny), vesc-4.12 má znova 4 vrstvy, všetkých 7 prenesených dosiek má pravidlá z KiCadu. Chyby DRC napr. vesc-4.12 1936 → 9, openesc-20x20 4465 → 250, hades 406 → 49.
+
 ### Okná vlastností
 - Zarovnanie písma, zvislá poloha, zrkadlenie, otočenie súčiastky, smer menovky, čitateľné písmo a tučný prvý riadok tabuľky sú ikony ako v textovom editore, nie rozbaľovacie zoznamy.
 

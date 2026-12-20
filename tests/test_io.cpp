@@ -1,3 +1,4 @@
+#include <array>
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
@@ -1726,6 +1727,121 @@ TEST_CASE("A KiCad footprint keeps the margins of its pads and the openings it d
     CHECK(*footprint.pads[1].maskExpansion <= -fromMm(0.4));
     CHECK(std::count_if(footprint.graphics.begin(), footprint.graphics.end(), [](const FootprintGraphic& g) { return g.layer == DrawLayer::Mask; }) == 1);
     CHECK(std::count_if(footprint.graphics.begin(), footprint.graphics.end(), [](const FootprintGraphic& g) { return g.layer == DrawLayer::Paste; }) == 1);
+}
+
+TEST_CASE("A KiCad pad without copper is the opening it stands for, not copper", "[io][layers]") {
+    // OpenESC: the stencil under a large pad split into four windows, pads on F.Paste alone; and a mask
+    // opening as a pad on F.Mask alone. Kept as pads they were copper - shorts and thousands of DRC errors.
+    const Footprint footprint = io::importKicadFootprint(R"((footprint "PowerDI"
+  (pad "3" smd rect (at 0.455 0) (size 1.71 2.37) (layers "F.Cu" "F.Mask"))
+  (pad "" smd roundrect (at 0.02 -0.565 90) (size 0.6 1) (layers "F.Paste") (roundrect_rratio 0.25) (solder_paste_margin_ratio -0.2))
+  (pad "" smd rect (at 2 0) (size 1 1) (layers "F.Mask") (solder_mask_margin 0.05))
+  (pad "" smd rect (at -2 0) (size 1 1) (layers "*.Paste"))
+))");
+    REQUIRE(footprint.pads.size() == 1);
+    CHECK(footprint.pads[0].name == "3");
+    const auto on = [&](DrawLayer layer, bool back) {
+        std::vector<const FootprintGraphic*> found;
+        for (const FootprintGraphic& g : footprint.graphics) {
+            if (g.layer == layer && g.back == back && g.kind == FootprintGraphic::Kind::Polygon && g.filled) found.push_back(&g);
+        }
+        return found;
+    };
+    REQUIRE(on(DrawLayer::Paste, false).size() == 2);
+    CHECK(on(DrawLayer::Paste, true).size() == 1);
+    REQUIRE(on(DrawLayer::Mask, false).size() == 1);
+    // The window: turned by 90 degrees and smaller by a fifth of its short side all round (0.6 - 2 * 0.12).
+    const auto box = [](const FootprintGraphic& g) {
+        Coord left = g.points[0].x, right = left, low = g.points[0].y, high = low;
+        for (Point p : g.points) left = std::min(left, p.x), right = std::max(right, p.x), low = std::min(low, p.y), high = std::max(high, p.y);
+        return std::array<Coord, 4>{left, right, low, high};
+    };
+    const auto window = box(*on(DrawLayer::Paste, false)[0]);
+    CHECK(std::abs((window[1] - window[0]) - fromMm(1 - 0.24)) <= 2);
+    CHECK(std::abs((window[3] - window[2]) - fromMm(0.6 - 0.24)) <= 2);
+    CHECK(std::abs((window[0] + window[1]) / 2 - fromMm(0.02)) <= 2);
+    CHECK(std::abs((window[2] + window[3]) / 2 - fromMm(0.565)) <= 2);
+    const auto opening = box(*on(DrawLayer::Mask, false)[0]);
+    CHECK(std::abs((opening[1] - opening[0]) - fromMm(1.1)) <= 2);
+}
+
+TEST_CASE("The design rules of a KiCad board come over: KiCad 5 in the board, KiCad 6 and later in the project", "[io]") {
+    // Without them a drone board of 0.09 mm tracks and 0.35 mm vias had thousands of findings against
+    // the rules of ctrlBOARD.
+    const std::string five = R"((kicad_pcb (version 20171130)
+      (setup (trace_min 0.15) (via_min_size 0.45) (via_min_drill 0.25) (uvias_allowed no) (uvia_size 0.3) (uvia_drill 0.1))
+      (net 0 "") (net 1 "VBUS") (net 2 "GND")
+      (net_class Default "" (clearance 0.15) (trace_width 0.2) (via_dia 0.6) (via_drill 0.3) (add_net GND))
+      (net_class Power "" (clearance 0.3) (trace_width 0.8) (via_dia 0.9) (via_drill 0.5) (add_net VBUS))
+      (gr_rect (start 0 0) (end 20 10) (layer "Edge.Cuts"))))";
+    Board old;
+    io::importKicadBoard(five, old);
+    CHECK(old.rules.minTrackWidth == fromMm(0.15));
+    CHECK(old.rules.minViaDiameter == fromMm(0.45));
+    CHECK(old.rules.minViaDrill == fromMm(0.25));
+    CHECK(old.rules.minAnnularRing == fromMm(0.1));
+    CHECK(old.rules.microViaDiameter == 0);
+    CHECK(old.rules.clearance == fromMm(0.15));
+    CHECK(old.rules.trackWidth == fromMm(0.2));
+    CHECK(old.rules.viaDiameter == fromMm(0.6));
+    REQUIRE(old.rules.classes.size() == 1);
+    CHECK(old.rules.classes[0].name == "Power");
+    CHECK(old.rules.classes[0].trackWidth == fromMm(0.8));
+    CHECK(old.rules.classes[0].patterns == std::vector<std::string>{"VBUS"});
+
+    namespace fs = std::filesystem;
+    const fs::path folder = fs::temp_directory_path() / "ctrlboard-kicad-rules";
+    fs::remove_all(folder);
+    fs::create_directories(folder);
+    std::ofstream(folder / "esc.kicad_pcb") << R"((kicad_pcb (version 20240108) (net 0 "") (net 1 "VBUS") (net 2 "MOTOR_A")
+      (gr_rect (start 0 0) (end 20 20) (layer "Edge.Cuts"))))";
+    std::ofstream(folder / "esc.kicad_pro") << R"({"board": {"design_settings": {"rules": {
+        "min_clearance": 0.09, "min_track_width": 0.09, "min_via_diameter": 0.35, "min_via_annular_width": 0.075,
+        "min_through_hole_diameter": 0.2, "min_hole_to_hole": 0.2, "min_hole_clearance": 0.2, "min_copper_edge_clearance": 0.2,
+        "min_silk_clearance": 0.0}}},
+      "net_settings": {"classes": [
+        {"name": "Default", "clearance": 0.09, "track_width": 0.09, "via_diameter": 0.45, "via_drill": 0.3},
+        {"name": "Motor", "clearance": 0.2, "track_width": 0.5, "via_diameter": 0.6, "via_drill": 0.3}],
+        "netclass_patterns": [{"netclass": "Motor", "pattern": "MOTOR_*"}]}})";
+    const Board board = io::importKicadProject((folder / "esc.kicad_pro").string());
+    CHECK(board.rules.clearance == fromMm(0.09));
+    CHECK(board.rules.trackWidth == fromMm(0.09));
+    CHECK(board.rules.viaDiameter == fromMm(0.45));
+    CHECK(board.rules.minViaDiameter == fromMm(0.35));
+    CHECK(board.rules.minAnnularRing == fromMm(0.075));
+    CHECK(board.rules.minHole == fromMm(0.2));
+    CHECK(board.rules.holeToHole == fromMm(0.2));
+    CHECK(board.rules.edgeClearance == fromMm(0.2));
+    CHECK(board.rules.silkClearance == 0);
+    REQUIRE(board.rules.classes.size() == 1);
+    CHECK(board.rules.classes[0].patterns == std::vector<std::string>{"MOTOR_*"});
+    CHECK(board.rules.classes[0].trackWidth == fromMm(0.5));
+    fs::remove_all(folder);
+}
+
+TEST_CASE("Copper layers that KiCad 5 let the maker rename keep their tracks and pours", "[io][layers]") {
+    // VESC 4.12: (1 GND signal) and (2 GND2 signal) are the inner layers. Taken by a name ending in
+    // .Cu alone, the board had two layers and the inner tracks lay on the top - 1261 shorts.
+    const std::string text = R"((kicad_pcb (version 4)
+      (layers (0 F.Cu signal) (1 GND signal hide) (2 GND2 power) (31 B.Cu signal) (44 Edge.Cuts user))
+      (net 0 "") (net 1 GND) (net 2 VCC)
+      (gr_line (start 0 0) (end 20 0) (layer Edge.Cuts) (width 0.1))
+      (gr_line (start 20 0) (end 20 10) (layer Edge.Cuts) (width 0.1))
+      (gr_line (start 20 10) (end 0 10) (layer Edge.Cuts) (width 0.1))
+      (gr_line (start 0 10) (end 0 0) (layer Edge.Cuts) (width 0.1))
+      (segment (start 2 2) (end 8 2) (width 0.25) (layer GND) (net 1))
+      (segment (start 2 4) (end 8 4) (width 0.25) (layer GND2) (net 2))
+      (segment (start 2 6) (end 8 6) (width 0.25) (layer B.Cu) (net 2))
+      (zone (net 1) (net_name GND) (layer GND2) (hatch edge 0.5) (polygon (pts (xy 1 1) (xy 19 1) (xy 19 9) (xy 1 9))))))";
+    Board board;
+    io::importKicadBoard(text, board);
+    CHECK(board.copperLayers == 4);
+    REQUIRE(board.tracks.size() == 3);
+    CHECK(board.tracks[0].layer == 1);
+    CHECK(board.tracks[1].layer == 2);
+    CHECK(board.tracks[2].layer == 3);
+    REQUIRE(board.zones.size() == 1);
+    CHECK(board.zones[0].layer == 2);
 }
 
 TEST_CASE("a file is saved whole or not at all, also in a folder named with diacritics") {
