@@ -3,10 +3,14 @@
 
 #include "BomCost.h"
 #include <QLocale>
+#include <mutex>
+#include <chrono>
 #include "LengthBox.h"
 #include "LayerBar.h"
 #include "Git.h"
+#include "IconChoice.h"
 #include <QProgressBar>
+#include <QToolButton>
 #include <QGridLayout>
 #include "GerberViewer.h"
 #include "SimulationWindow.h"
@@ -1190,18 +1194,40 @@ void MainWindow::buildActions() {
         using ctrlboard::core::Align;
         const auto onBoard = [this] { return !onLibrary() && !onSchematic(); };
         QMenu* align = edit->addMenu(tr("Align"));
-        const std::pair<QString, Align> edges[] = {{tr("Left Edges"), Align::Left}, {tr("Right Edges"), Align::Right}, {tr("Top Edges"), Align::Top},
-            {tr("Bottom Edges"), Align::Bottom}, {tr("Middles in a Column"), Align::CentreX}, {tr("Middles in a Row"), Align::CentreY}};
-        for (const auto& [name, edge] : edges) {
-            align->addAction(name, this, [this, onBoard, edge = edge] {
+        // The same as icons in the bar at the top, as a drawing program has them: edges, middles, spread evenly.
+        QToolBar* mainBar = findChild<QToolBar*>(QStringLiteral("mainBar"));
+        m_pageActions.emplace_back(mainBar->addSeparator(), OnBoard);
+        struct Edge {
+            const char* name;
+            const char* icon;
+            Align edge;
+        };
+        const Edge edges[] = {{QT_TR_NOOP("Left Edges"), "layout-align-left", Align::Left}, {QT_TR_NOOP("Middles in a Column"), "layout-align-center", Align::CentreX},
+                              {QT_TR_NOOP("Right Edges"), "layout-align-right", Align::Right}, {QT_TR_NOOP("Top Edges"), "layout-align-top", Align::Top},
+                              {QT_TR_NOOP("Middles in a Row"), "layout-align-middle", Align::CentreY}, {QT_TR_NOOP("Bottom Edges"), "layout-align-bottom", Align::Bottom}};
+        for (const Edge& edge : edges) {
+            QAction* action = align->addAction(Icons::get(QString::fromLatin1(edge.icon)), tr(edge.name), this, [this, onBoard, which = edge.edge] {
                 if (onBoard()) {
-                    activeView()->alignSelected(edge);
+                    activeView()->alignSelected(which);
                 }
             });
+            action->setObjectName(QStringLiteral("cmd:Align ") + QLatin1String(edge.name));
+            action->setToolTip(tr("Align: %1").arg(tr(edge.name)));
+            mainBar->addAction(action);
+            m_pageActions.emplace_back(action, OnBoard);
         }
         QMenu* spread = edit->addMenu(tr("Distribute"));
-        spread->addAction(tr("Evenly Left to Right"), this, [this, onBoard] { if (onBoard()) activeView()->distributeSelected(true); });
-        spread->addAction(tr("Evenly Top to Bottom"), this, [this, onBoard] { if (onBoard()) activeView()->distributeSelected(false); });
+        QAction* across = spread->addAction(Icons::get(QStringLiteral("layout-distribute-horizontal")), tr("Evenly Left to Right"), this,
+                                            [this, onBoard] { if (onBoard()) activeView()->distributeSelected(true); });
+        QAction* down = spread->addAction(Icons::get(QStringLiteral("layout-distribute-vertical")), tr("Evenly Top to Bottom"), this,
+                                          [this, onBoard] { if (onBoard()) activeView()->distributeSelected(false); });
+        across->setObjectName(QStringLiteral("cmd:Distribute Evenly Left to Right"));
+        down->setObjectName(QStringLiteral("cmd:Distribute Evenly Top to Bottom"));
+        for (QAction* action : {across, down}) {
+            action->setToolTip(tr("Distribute: %1").arg(action->text()));
+            mainBar->addAction(action);
+            m_pageActions.emplace_back(action, OnBoard);
+        }
         add(edit, nullptr, "lock", QT_TR_NOOP("Lock / Unlock"), QKeySequence(Qt::Key_L), [this, onBoard] {
             if (onBoard()) {
                 activeView()->toggleLockSelected();
@@ -2177,19 +2203,40 @@ void MainWindow::buildActions() {
         });
         grid->addSeparator();
         auto* steps = new QActionGroup(grid);
+        // The same steps in the bar at the top, to change while working: an eye that shows the grid and a list.
+        QToolBar* mainBar = findChild<QToolBar*>(QStringLiteral("mainBar"));
+        auto* gridShown = new QToolButton(mainBar);
+        gridShown->setObjectName(QStringLiteral("gridShown"));
+        gridShown->setDefaultAction(shown);
+        shown->setIcon(Icons::get(QStringLiteral("layout-grid")));
+        shown->setToolTip(tr("Show Grid"));
+        auto* gridBox = new QComboBox(mainBar);
+        gridBox->setObjectName(QStringLiteral("gridBox"));
+        gridBox->setToolTip(tr("Grid of the board"));
+        gridBox->setSizeAdjustPolicy(QComboBox::AdjustToContents);
+        m_pageActions.emplace_back(mainBar->addWidget(gridShown), OnBoard);
+        m_pageActions.emplace_back(mainBar->addWidget(gridBox), OnBoard);
         for (core::Coord step : BoardView::grids()) {
             const double mils = toMm(step) / 0.0254;
-            QAction* action = grid->addAction(QStringLiteral("%1 mm  (%2 mil)").arg(toMm(step), 0, 'g', 6).arg(mils, 0, 'g', 4));
+            const QString name = QStringLiteral("%1 mm  (%2 mil)").arg(toMm(step), 0, 'g', 6).arg(mils, 0, 'g', 4);
+            QAction* action = grid->addAction(name);
             action->setCheckable(true);
             action->setChecked(step == m_view->grid());
             action->setData(static_cast<qlonglong>(step));
             steps->addAction(action);
-            connect(action, &QAction::triggered, this, [this, step] {
+            gridBox->addItem(name, static_cast<qlonglong>(step));
+            connect(action, &QAction::triggered, this, [this, step, gridBox] {
                 m_view->setGrid(step);
                 QSettings().setValue(QStringLiteral("board/grid"), static_cast<qlonglong>(step));
+                const QSignalBlocker quiet(gridBox);
+                gridBox->setCurrentIndex(gridBox->findData(static_cast<qlonglong>(step)));
                 statusBar()->showMessage(tr("Grid %1 mm").arg(toMm(step)), 4000);
             });
         }
+        gridBox->setCurrentIndex(std::max(0, gridBox->findData(static_cast<qlonglong>(m_view->grid()))));
+        connect(gridBox, &QComboBox::activated, this, [steps](int index) {
+            if (index >= 0 && index < steps->actions().size()) steps->actions()[index]->trigger();   // as from the menu
+        });
     }
     // As KiCad's Grid Origin: the grid of the board runs through the point under the cursor.
     add(view, nullptr, "focus-centered", QT_TR_NOOP("Grid Origin Here"), {}, [this] { m_view->setGridOriginAtCursor(false); });
@@ -5028,20 +5075,29 @@ void MainWindow::editBoardDrawing(int index) {
     }
     form->addRow(tr("Lettering"), font);
     form->addRow(tr("Rotation"), rotation);
-    auto* align = new QComboBox(&dialog);
+    // How the text stands against its place, as a text editor has it: three icons for left, centre and right,
+    // three for up and down, one for mirrored.
+    auto* align = new IconChoice({{QStringLiteral("text-align-left"), tr("Begins at its place")},
+                                  {QStringLiteral("text-align-center"), tr("Around its place")},
+                                  {QStringLiteral("text-align-right"), tr("Ends at its place")}}, &dialog);
     align->setObjectName(QStringLiteral("align"));
-    align->addItems({tr("Begins at its place"), tr("Around its place"), tr("Ends at its place")});
     align->setCurrentIndex(drawing.align < 0 ? 0 : drawing.align > 0 ? 2 : 1);
-    auto* mirrored = new QCheckBox(tr("Written mirrored (reads right through the board)"), &dialog);
-    mirrored->setObjectName(QStringLiteral("mirrored"));
-    mirrored->setChecked(drawing.mirrored);
-    form->addRow(tr("Text stands"), align);
-    auto* valign = new QComboBox(&dialog);
+    auto* valign = new IconChoice({{QStringLiteral("text-on-line"), tr("Stands on its place")},
+                                   {QStringLiteral("text-on-middle"), tr("Around its place")},
+                                   {QStringLiteral("text-under-line"), tr("Hangs under its place")}}, &dialog);
     valign->setObjectName(QStringLiteral("valign"));
-    valign->addItems({tr("Stands on its place"), tr("Around its place"), tr("Hangs under its place")});
     valign->setCurrentIndex(drawing.valign < 0 ? 0 : drawing.valign > 0 ? 2 : 1);
-    form->addRow(tr("Up and down"), valign);
-    form->addRow(mirrored);
+    auto* mirrored = iconToggle(QStringLiteral("flip-horizontal"), tr("Written mirrored (reads right through the board)"), drawing.mirrored, &dialog);
+    mirrored->setObjectName(QStringLiteral("mirrored"));
+    auto* placing = new QWidget(&dialog);
+    auto* placingRow = new QHBoxLayout(placing);
+    placingRow->setContentsMargins(0, 0, 0, 0);
+    placingRow->setSpacing(10);
+    placingRow->addWidget(align);
+    placingRow->addWidget(valign);
+    placingRow->addWidget(mirrored);
+    placingRow->addStretch(1);
+    form->addRow(tr("Alignment"), placing);
     form->addRow(tr("X (start, corner, middle)"), x1);
     form->addRow(tr("Y (start, corner, middle)"), y1);
     form->addRow(tr("X (end, opposite corner)"), x2);
@@ -5051,7 +5107,7 @@ void MainWindow::editBoardDrawing(int index) {
     // Only the rows the chosen kind uses can be filled in.
     const auto show = [&] {
         const int chosen = kind->currentIndex();
-        for (QWidget* field : {static_cast<QWidget*>(text), static_cast<QWidget*>(size), static_cast<QWidget*>(rotation), static_cast<QWidget*>(align), static_cast<QWidget*>(mirrored), static_cast<QWidget*>(font)}) field->setEnabled(chosen == 0);
+        for (QWidget* field : {static_cast<QWidget*>(text), static_cast<QWidget*>(size), static_cast<QWidget*>(rotation), static_cast<QWidget*>(align), static_cast<QWidget*>(valign), static_cast<QWidget*>(mirrored), static_cast<QWidget*>(font)}) field->setEnabled(chosen == 0);
         x2->setEnabled(chosen == 1 || chosen == 2 || chosen == 4);
         y2->setEnabled(chosen == 1 || chosen == 2 || chosen == 4);
         radius->setEnabled(chosen == 3 || chosen == 4);
@@ -5192,25 +5248,48 @@ void MainWindow::editRules() {
 }
 
 void MainWindow::autoroute() {
-    // The router works on a copy of the board in a thread of its own; the window shows how far it is
-    // and stays alive. Stop keeps what is routed so far.
+    // The router works on a copy of the board in a thread of its own. As Eagle did, the window shows the
+    // tracks as they are laid and how many of the connections are made, in per cent; Stop keeps what is
+    // routed so far.
     statusBar()->showMessage(tr("Routing..."));
     core::Board board = m_session.board;
+    const std::vector<core::Track> tracksBefore = m_session.board.tracks;
+    const std::vector<core::Via> viasBefore = m_session.board.vias;
     route::Result result;
     QString failure;
     std::atomic<int> done{0}, total{0};
     std::atomic<bool> stop{false}, finished{false};
+    // What is laid so far, taken from the router's copy between two nets (in its own thread) now and then.
+    std::mutex shotLock;
+    std::vector<core::Track> shotTracks;
+    std::vector<core::Via> shotVias;
+    bool shotNew = false;
+    auto lastShot = std::chrono::steady_clock::now();
     route::Options options;
     options.progress = [&](int routed, int all) {
         done = routed;
         total = all;
+        const auto now = std::chrono::steady_clock::now();
+        if (now - lastShot > std::chrono::milliseconds(120)) {
+            const std::lock_guard<std::mutex> hold(shotLock);
+            shotTracks = board.tracks;
+            shotVias = board.vias;
+            shotNew = true;
+            lastShot = now;
+        }
         return !stop.load();
     };
-    QProgressDialog progress(tr("Routing..."), tr("Stop"), 0, 0, this);
+    const int connections = std::max<int>(1, static_cast<int>(core::findAirwires(m_session.board).size()));
+    QProgressDialog progress(tr("Routing..."), tr("Stop"), 0, 100, this);
     progress.setObjectName(QStringLiteral("autorouteProgress"));
     progress.setWindowTitle(tr("Autoroute"));
     progress.setWindowModality(Qt::WindowModal);
-    progress.setMinimumDuration(400);
+    progress.setMinimumDuration(0);
+    progress.setAutoReset(false);
+    progress.setAutoClose(false);
+    // In the lower right corner, so the board is seen behind it.
+    progress.adjustSize();
+    progress.move(mapToGlobal(QPoint(width() - progress.width() - 24, height() - progress.height() - 48)));
     std::thread worker([&] {
         try {
             result = route::autoroute(board, options);
@@ -5219,13 +5298,35 @@ void MainWindow::autoroute() {
         }
         finished = true;
     });
+    int percent = 0;
+    auto lastCount = std::chrono::steady_clock::now() - std::chrono::seconds(1);
     while (!finished.load()) {
         QApplication::processEvents(QEventLoop::AllEvents, 50);
-        if (total.load() > 0) {
-            progress.setMaximum(total.load());
-            progress.setValue(std::min(done.load(), total.load() - 1));
-            progress.setLabelText(tr("Routing: net %1 of %2").arg(done.load() + 1).arg(total.load()));
+        bool fresh = false;
+        {
+            const std::lock_guard<std::mutex> hold(shotLock);
+            if (shotNew) {
+                m_session.board.tracks = shotTracks;
+                m_session.board.vias = shotVias;
+                shotNew = false;
+                fresh = true;
+            }
         }
+        if (fresh) {
+            m_view->update();
+            // The share of the connections that are made, counted on what is shown (not more often than
+            // three times a second: on a large board the count takes a while).
+            const auto now = std::chrono::steady_clock::now();
+            if (now - lastCount > std::chrono::milliseconds(300)) {
+                const int open = static_cast<int>(core::findAirwires(m_session.board).size());
+                percent = std::clamp(100 - open * 100 / connections, 0, 99);
+                lastCount = now;
+            }
+        }
+        progress.setValue(percent);
+        const QString pass = total.load() > 0 ? tr("net %1 of %2").arg(std::min(done.load() + 1, total.load())).arg(total.load()) : QString();
+        progress.setLabelText(tr("Routing: %1 % of the connections made").arg(percent) + (pass.isEmpty() ? QString() : QStringLiteral("\n") + pass));
+        statusBar()->showMessage(tr("Routing: %1 %").arg(percent));
         if (progress.wasCanceled()) {
             stop = true;
         }
@@ -5233,7 +5334,11 @@ void MainWindow::autoroute() {
     }
     worker.join();
     progress.reset();
+    // The board as it was before the pictures of the routing: the undo step starts from there.
+    m_session.board.tracks = tracksBefore;
+    m_session.board.vias = viasBefore;
     if (!failure.isEmpty()) {
+        m_session.notify();
         statusBar()->clearMessage();
         QMessageBox::warning(this, tr("Autoroute"), failure);
         return;

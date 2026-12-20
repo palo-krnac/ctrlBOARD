@@ -16,6 +16,8 @@ class QComboBox;
 class QFormLayout;
 class QWidget;
 
+class IconChoice;
+
 namespace properties {
 
 enum SymbolTab { General = 0, Fields = 1, Pins = 2, Texts = 3, Preview = 4 };
@@ -28,7 +30,7 @@ struct LabelForm {
     QComboBox* name = nullptr;
     QComboBox* kind = nullptr;
     QComboBox* shape = nullptr;
-    QComboBox* direction = nullptr;
+    ::IconChoice* direction = nullptr;
     void read(ctrlboard::core::SchLabel& label) const;
 };
 LabelForm labelForm(QFormLayout* form, QWidget* parent, const ctrlboard::core::SchLabel& label, const QStringList& names);
