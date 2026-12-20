@@ -1629,5 +1629,19 @@
  "Switch": "Перемкнути",
  "New Branch...": "Нова гілка...",
  "New Branch": "Нова гілка",
- "Name of the branch:": "Назва гілки:"
+ "Name of the branch:": "Назва гілки:",
+ "Align: %1": "Вирівняти: %1",
+ "Distribute: %1": "Розподілити: %1",
+ "Grid of the board": "Сітка плати",
+ "Alignment": "Вирівнювання",
+ "net %1 of %2": "мережа %1 з %2",
+ "Routing: %1 % of the connections made": "Трасування: %1 % з'єднань зроблено",
+ "Routing: %1 %": "Трасування: %1 %",
+ "Not turned": "Не повернуто",
+ "Turned by 90°": "Повернуто на 90°",
+ "Turned by 180°": "Повернуто на 180°",
+ "Turned by 270°": "Повернуто на 270°",
+ "Mirrored left to right": "Віддзеркалено зліва направо",
+ "Upright": "Завжди читабельний",
+ "First row": "Перший рядок"
 }

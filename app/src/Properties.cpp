@@ -8,6 +8,8 @@
 #include <QCheckBox>
 #include <QColorDialog>
 #include <QComboBox>
+#include <QToolButton>
+#include "IconChoice.h"
 #include <QCoreApplication>
 #include <QDialog>
 #include <QDialogButtonBox>
@@ -215,13 +217,15 @@ bool editSymbol(QWidget* parent, ctrlboard::mcp::Session& session, Schematic& sh
     footprint->setCurrentText(text(part.footprint));
     auto* x = length(&window.dialog, "x", part.position.x);
     auto* y = length(&window.dialog, "y", part.position.y);
-    auto* rotation = new QComboBox(&window.dialog);
+    // The turn and the mirror as a row of buttons, as a drawing program has them.
+    auto* rotation = new IconChoice({{QString(), tr("Not turned"), QStringLiteral("0°")}, {QString(), tr("Turned by 90°"), QStringLiteral("90°")},
+                                     {QString(), tr("Turned by 180°"), QStringLiteral("180°")}, {QString(), tr("Turned by 270°"), QStringLiteral("270°")}},
+                                    &window.dialog);
     rotation->setObjectName(QStringLiteral("rotation"));
-    for (int angle : {0, 90, 180, 270}) rotation->addItem(QStringLiteral("%1°").arg(angle), angle);
     rotation->setCurrentIndex(((part.rotation % 360) + 360) % 360 / 90);
-    auto* mirror = new QCheckBox(tr("Mirrored"), &window.dialog);
+    auto* mirror = iconToggle(QStringLiteral("flip-horizontal"), tr("Mirrored left to right"), part.mirror, &window.dialog);
     mirror->setObjectName(QStringLiteral("mirror"));
-    mirror->setChecked(part.mirror);
+    static_cast<QHBoxLayout*>(rotation->layout())->insertWidget(4, mirror);
     auto* skip = new QCheckBox(tr("Do not place"), &window.dialog);
     skip->setObjectName(QStringLiteral("doNotPlace"));
     skip->setChecked(part.doNotPlace);
@@ -254,7 +258,6 @@ bool editSymbol(QWidget* parent, ctrlboard::mcp::Session& session, Schematic& sh
     general->addRow(tr("X"), x);
     general->addRow(tr("Y"), y);
     general->addRow(tr("Rotation"), rotation);
-    general->addRow(mirror);
     if (!power) {
         general->addRow(skip);
     } else {
@@ -380,7 +383,7 @@ bool editSymbol(QWidget* parent, ctrlboard::mcp::Session& session, Schematic& sh
     changed.reference = name;
     changed.value = value->text().trimmed().toStdString();
     changed.position = {fromMm(x->value()), fromMm(y->value())};
-    changed.rotation = rotation->currentData().toInt();
+    changed.rotation = rotation->currentIndex() * 90;
     changed.mirror = mirror->isChecked();
     if (!power) {
         changed.footprint = footprint->currentText().trimmed().toStdString();
@@ -431,14 +434,12 @@ LabelForm labelForm(QFormLayout* form, QWidget* parent, const SchLabel& label, c
     fields.shape->addItem(tr("Passive"), static_cast<int>(LabelShape::Passive));
     fields.shape->setCurrentIndex(fields.shape->findData(static_cast<int>(label.shape)));
     fields.shape->setToolTip(tr("What the signal does, shown by the ends of the flag: an input points at the wire, an output away from it."));
-    fields.direction = new QComboBox(parent);
+    fields.direction = new IconChoice({{QStringLiteral("arrow-auto"), tr("Automatic: away from the part, along the wire")},
+                                       {QStringLiteral("arrow-right"), tr("To the right")}, {QStringLiteral("arrow-up"), tr("Up")},
+                                       {QStringLiteral("arrow-left"), tr("To the left")}, {QStringLiteral("arrow-down"), tr("Down")}},
+                                      parent);
     fields.direction->setObjectName(QStringLiteral("direction"));
-    fields.direction->addItem(tr("Automatic: away from the part, along the wire"), -1);
-    fields.direction->addItem(tr("To the right"), 0);
-    fields.direction->addItem(tr("Up"), 90);
-    fields.direction->addItem(tr("To the left"), 180);
-    fields.direction->addItem(tr("Down"), 270);
-    fields.direction->setCurrentIndex(std::max(0, fields.direction->findData(label.rotation)));
+    fields.direction->setCurrentIndex(label.rotation < 0 ? 0 : 1 + ((label.rotation % 360) + 360) % 360 / 90);
     const auto kindChanged = [shape = fields.shape, kind = fields.kind] { shape->setEnabled(kind->currentData().toInt() != 0); };
     QObject::connect(fields.kind, &QComboBox::currentIndexChanged, fields.shape, kindChanged);
     kindChanged();
@@ -454,7 +455,7 @@ void LabelForm::read(SchLabel& label) const {
     label.global = kind->currentData().toInt() == 1;
     label.hierarchical = kind->currentData().toInt() == 2;
     label.shape = static_cast<LabelShape>(shape->currentData().toInt());
-    label.rotation = direction->currentData().toInt();
+    label.rotation = direction->currentIndex() <= 0 ? -1 : (direction->currentIndex() - 1) * 90;
 }
 
 bool editLabel(QWidget* parent, ctrlboard::mcp::Session& session, Schematic& sheet, int index, const QStringList& names) {
@@ -511,14 +512,13 @@ bool editText(QWidget* parent, ctrlboard::mcp::Session& session, Schematic& shee
     content->setMinimumWidth(320);
     auto* size = length(&window.dialog, "size", note.size, 0.5, 50);
     size->setSingleStep(0.1);
-    auto* upright = new QCheckBox(tr("Upright (turned by 90°)"), &window.dialog);
+    auto* upright = iconToggle(QStringLiteral("text-upright"), tr("Upright (turned by 90°)"), note.rotation == 90, &window.dialog);
     upright->setObjectName(QStringLiteral("upright"));
-    upright->setChecked(note.rotation == 90);
     auto* x = length(&window.dialog, "x", note.at.x);
     auto* y = length(&window.dialog, "y", note.at.y);
     general->addRow(tr("Text"), content);
     general->addRow(tr("Height of the letters"), size);
-    general->addRow(upright);
+    general->addRow(tr("Upright"), upright);
     general->addRow(tr("X"), x);
     general->addRow(tr("Y"), y);
     if (!window.run() || content->text().trimmed().isEmpty()) {
@@ -806,9 +806,8 @@ bool editTable(QWidget* parent, ctrlboard::mcp::Session& session, Schematic& she
     auto* rowHeight = length(&window.dialog, "rowHeight", table.rows.front(), 1, 100);
     auto* size = length(&window.dialog, "size", table.textSize, 0.5, 20);
     size->setSingleStep(0.1);
-    auto* header = new QCheckBox(tr("The first row in bold"), &window.dialog);
+    auto* header = iconToggle(QStringLiteral("bold"), tr("The first row in bold"), table.header, &window.dialog);
     header->setObjectName(QStringLiteral("header"));
-    header->setChecked(table.header);
     auto* x = length(&window.dialog, "x", table.at.x);
     auto* y = length(&window.dialog, "y", table.at.y);
     general->addRow(tr("Rows"), rows);
@@ -817,7 +816,7 @@ bool editTable(QWidget* parent, ctrlboard::mcp::Session& session, Schematic& she
     general->addRow(tr("Widths of the columns (mm)"), columnWidths);
     general->addRow(tr("Height of the rows"), rowHeight);
     general->addRow(tr("Height of the letters"), size);
-    general->addRow(header);
+    general->addRow(tr("First row"), header);
     general->addRow(tr("X"), x);
     general->addRow(tr("Y"), y);
     if (!window.run()) return false;
