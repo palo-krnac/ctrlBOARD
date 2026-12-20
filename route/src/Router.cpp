@@ -136,6 +136,8 @@ public:
         // and via into the pour while there is still room next to it.
         if (!m_zoneNets.empty()) {
             for (int net : m_zoneNets) {
+                // Stop is felt here too: on a large board this takes a good while.
+                if (!progressSays(0, static_cast<int>(signals.size()))) break;
                 core::fillZones(m_board, true);
                 std::string ignored;
                 joinPadsToPour(net, ignored);
@@ -154,6 +156,7 @@ public:
             queue = negotiate(signals, failed, result);
         }
         routeQueue(queue, failed, result);
+        if (m_stopped) result.stopped = true;
 
         // Nets that failed get one more try: the board may have changed since.
         for (auto it = failed.begin(); it != failed.end() && !result.stopped;) {
@@ -239,12 +242,27 @@ public:
 
 private:
     int m_total = 0;  // nets in the queue at the start, for the progress call
+    int m_lastDone = 0, m_lastAll = 0;   // what the progress call was last told
+    bool m_stopped = false;              // the progress call asked to stop
+
+    // Asks through the progress call with what it was told last; once asked to stop, stays stopped.
+    bool stopAsked() {
+        if (!m_stopped && m_options.progress && !m_options.progress(m_lastDone, m_lastAll)) m_stopped = true;
+        return m_stopped;
+    }
+    bool progressSays(int done, int all) {
+        m_lastDone = done;
+        m_lastAll = all;
+        if (m_stopped) return false;
+        if (m_options.progress && !m_options.progress(done, all)) m_stopped = true;
+        return !m_stopped;
+    }
 
     // Routes the nets in the queue. A net that finds no way is routed through
     // other nets' tracks; those nets are taken out and queued again.
     void routeQueue(std::deque<int>& queue, std::map<int, std::string>& failed, Result& result) {
         while (!queue.empty()) {
-            if (m_options.progress && !m_options.progress(std::max(0, m_total - static_cast<int>(queue.size())), m_total)) {
+            if (!progressSays(std::max(0, m_total - static_cast<int>(queue.size())), m_total)) {
                 result.stopped = true;
                 for (int left : queue) failed[left] = "routing was stopped";
                 return;
@@ -345,7 +363,7 @@ private:
         for (int round = 0; round < m_options.negotiateRounds && !todo.empty() && !result.stopped; ++round) {
             for (std::size_t done = 0; done < todo.size(); ++done) {
                 const int net = todo[done];
-                if (m_options.progress && !m_options.progress(static_cast<int>(done), static_cast<int>(todo.size()))) {
+                if (!progressSays(static_cast<int>(done), static_cast<int>(todo.size()))) {
                     result.stopped = true;
                     break;
                 }
@@ -1102,7 +1120,11 @@ private:
                                                     : std::numeric_limits<float>::infinity();
 
         int found = -1;
+        int popped = 0;
         while (!open.empty()) {
+            // A long search asks the window now and then whether to go on: Stop is felt within a moment,
+            // not only between two nets.
+            if ((++popped & 0xFFFF) == 0 && stopAsked()) break;
             const auto [priority, entry] = open.top();
             open.pop();
             if (entry < 0) {
@@ -1665,6 +1687,11 @@ private:
         if (m_zoneNets.empty()) {
             return;
         }
+        // Stopped: the pours are poured again around what is routed, and nothing more is joined to them.
+        if (result.stopped) {
+            core::fillZones(m_board);
+            return;
+        }
         // Signal nets with open connections.
         const auto openSignals = [&] {
             std::set<int> open;
@@ -1676,7 +1703,14 @@ private:
         for (int pass = 0; pass < 4; ++pass) {
             bool added = false;
             bool rerouted = false;
+            int asked = 0;
             for (int net : m_zoneNets) {
+                // The window may stop it here too: joining the pours takes a while on a large board.
+                if (!progressSays(asked++, static_cast<int>(m_zoneNets.size()))) {
+                    result.stopped = true;
+                    core::fillZones(m_board);
+                    return;
+                }
                 // Pour with the loose pieces kept: they are what the pads join to.
                 core::fillZones(m_board, true);
                 const std::size_t tracks = m_board.tracks.size();
