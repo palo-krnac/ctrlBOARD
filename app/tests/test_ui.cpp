@@ -65,6 +65,7 @@
 #include "LibraryEditor.h"
 #include "BomCost.h"
 #include "MainWindow.h"
+#include "Git.h"
 #include "GerberViewer.h"
 #include "LibraryPacks.h"
 #include "Plugins.h"
@@ -4133,6 +4134,77 @@ private slots:
         QVERIFY(bars[0]->maximum() > 10);   // the parts of the board
         window.showSchematic();
         QVERIFY(!status->isVisible());   // a status of the board only
+    }
+
+    void aBoardIsClonedFromGitPulledAndPushed() {
+        // An address and a folder: the repository comes down, its files fill the project tree, the board in
+        // it opens; a change is committed and pushed, and what another clone pushed comes with a pull.
+        if (git::executable().isEmpty()) QSKIP("no git on this computer");
+        qputenv("CTRLBOARD_QUIET_GIT", "1");
+        QSettings().remove(QStringLiteral("git/repositories"));
+        QTemporaryDir place;
+        const QString remote = place.filePath("remote.git"), first = place.filePath("first"), mine = place.filePath("work/board");
+        const auto gitIn = [](const QString& folder, const QStringList& args) {
+            const git::Result result = git::run(QStringList{"-c", "user.name=Test", "-c", "user.email=test@example.com"} + args, folder);
+            if (!result.ok()) qWarning() << args << result.problem();
+            return result.ok();
+        };
+        QVERIFY(gitIn(place.path(), {"init", "--bare", "-b", "main", remote}));
+        QVERIFY(gitIn(place.path(), {"clone", remote, first}));
+        Board board = sample();
+        board.name = "from git";
+        QDir().mkpath(first + "/hw");
+        ctrlboard::io::saveBoard(board, (first + "/hw/board.ctrlboard").toStdString());
+        QFile readme(first + "/README.md");
+        QVERIFY(readme.open(QIODevice::WriteOnly));
+        readme.write("# board\n");
+        readme.close();
+        QVERIFY(gitIn(first, {"add", "--all"}));
+        QVERIFY(gitIn(first, {"commit", "-m", "first"}));
+        QVERIFY(gitIn(first, {"push", "-u", "origin", "main"}));
+
+        MainWindow window;
+        window.resize(1280, 800);
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        QVERIFY(window.cloneRepository(remote, mine));
+        QCOMPARE(window.gitRoot(), QDir::cleanPath(QFileInfo(mine).canonicalFilePath()));
+        QCOMPARE(window.session().board.name, std::string("from git"));   // the board in it is open
+        // In the tree: the repository with its folder and files, and the list of repositories.
+        auto* tree = window.findChild<QTreeWidget*>(QStringLiteral("sheetTree"));
+        QStringList texts;
+        for (QTreeWidgetItemIterator it(tree); *it; ++it) texts << (*it)->text(0);
+        QVERIFY2(texts.contains("hw") && texts.contains("board.ctrlboard") && texts.contains("README.md"), qPrintable(texts.join(", ")));
+        QVERIFY(std::any_of(texts.begin(), texts.end(), [](const QString& t) { return t.startsWith("Git: board (main)"); }));
+        QVERIFY(texts.contains("Git Projects"));
+        QCOMPARE(MainWindow::gitRepositories().size(), 1);
+        QCOMPARE(MainWindow::gitRepositories().first().url, remote);
+
+        // A change: marked in the tree, then committed and pushed.
+        window.session().board.name = "changed here";
+        QVERIFY(window.gitCommitAndPush("Renamed"));
+        const git::Result log = git::run({"log", "--oneline", "main"}, remote);
+        QVERIFY2(log.out.contains("Renamed") && log.out.contains("first"), qPrintable(log.out));
+        // Another clone changes the board and pushes it: a pull brings it, and the open board is read again.
+        QVERIFY(gitIn(first, {"pull"}));
+        board.name = "from the other clone";
+        ctrlboard::io::saveBoard(board, (first + "/hw/board.ctrlboard").toStdString());
+        QVERIFY(gitIn(first, {"commit", "-am", "other"}));
+        QVERIFY(gitIn(first, {"push"}));
+        QVERIFY(window.gitPull());
+        QCOMPARE(window.session().board.name, std::string("from the other clone"));
+        // A new file shows as new until it is pushed.
+        QFile note(QFileInfo(mine).canonicalFilePath() + "/notes.txt");
+        QVERIFY(note.open(QIODevice::WriteOnly));
+        note.write("x");
+        note.close();
+        window.refreshGit();
+        texts.clear();
+        for (QTreeWidgetItemIterator it(tree); *it; ++it) texts << (*it)->text(0);
+        QVERIFY2(texts.contains("notes.txt  A"), qPrintable(texts.join(", ")));
+        if (qEnvironmentVariableIsSet("CTRLBOARD_SAVE_PICTURES")) window.grab().save(qEnvironmentVariable("CTRLBOARD_SAVE_PICTURES") + "/git-tree.png");
+        QSettings().remove(QStringLiteral("git/repositories"));
+        qunsetenv("CTRLBOARD_QUIET_GIT");
     }
 
     void aBoardDroppedOnTheWindowIsOpened() {

@@ -1212,7 +1212,7 @@ TEST_CASE("Pictures follow the chosen colours and font") {
     // An unknown id gives ctrlBOARD's own style; the two styles differ.
     REQUIRE(io::drawingStyle("nothing").id == "ctrlboard");
     REQUIRE(io::drawingStyle("classic").front != io::drawingStyle("ctrlboard").front);
-    REQUIRE(io::drawingStyleIds() == std::vector<std::string>{"ctrlboard", "kicad", "classic", "orcad"});
+    REQUIRE(io::drawingStyleIds() == std::vector<std::string>{"ctrlboard", "kicad", "classic", "orcad", "orcad-dark", "blueprint", "paper", "graphite"});
     // KiCad's colours, as KiCad comes: dark red bodies on pale yellow, green wires.
     const io::DrawingStyle& kicad = io::drawingStyle("kicad");
     REQUIRE(kicad.symbol == "#840000");
@@ -1227,6 +1227,14 @@ TEST_CASE("Pictures follow the chosen colours and font") {
     REQUIRE(orcad.wire == "#00009c");
     REQUIRE(orcad.canvas == "#000000");
     REQUIRE(orcad.front != orcad.back);
+    // Its four other schematic colours keep its board.
+    for (const char* id : {"orcad-dark", "blueprint", "paper", "graphite"}) {
+        const io::DrawingStyle& other = io::drawingStyle(id);
+        REQUIRE(other.id == id);
+        REQUIRE(other.paper != orcad.paper);
+        REQUIRE(other.canvas == orcad.canvas);
+        REQUIRE(other.front == orcad.front);
+    }
 
     // Every colour and size may be changed; what was changed is kept as a short list and read back.
     io::DrawingStyle mine = io::drawingStyle("ctrlboard");

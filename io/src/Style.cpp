@@ -204,8 +204,50 @@ DrawingStyle orcadStyle() {
     return s;
 }
 
+// The other schematic colours of the OrCAD X look, with its board on black.
+struct SheetColours {
+    const char *id, *name, *paper, *wire, *symbol, *fill, *text, *pinText, *label, *labelText, *power, *frame;
+};
+
+DrawingStyle orcadWith(const SheetColours& c) {
+    DrawingStyle s = orcadStyle();
+    s.id = c.id;
+    s.name = c.name;
+    s.paper = c.paper;
+    s.wire = s.junction = s.bus = s.noConnect = s.netName = c.wire;
+    s.symbol = s.pin = s.sheet = c.symbol;
+    s.symbolFill = c.fill;
+    s.pinName = s.pinNumber = c.pinText;
+    s.reference = s.value = s.text = s.notes = c.text;
+    s.label = s.hierLabel = c.label;
+    s.labelText = c.labelText;
+    s.power = c.power;
+    s.frame = c.frame;
+    return s;
+}
+
+// Dark: a dark grey sheet as the board around it, green wires, orange parts and names.
+DrawingStyle orcadDarkStyle() {
+    return orcadWith({"orcad-dark", "OrCAD X Dark", "#1c1c1c", "#4ec94e", "#f28c1e", "#262626", "#e8e8e8", "#f2b46e", "#f28c1e", "#1c1c1c", "#ff5a4f", "#8a8a8a"});
+}
+
+// Blueprint: white wires and light blue parts on dark blue, the names yellow.
+DrawingStyle blueprintStyle() {
+    return orcadWith({"blueprint", "Blueprint", "#0f2a4a", "#ffffff", "#7fd3ff", "#14365e", "#ffffff", "#bfe7ff", "#ffd166", "#0f2a4a", "#ff8c69", "#7fa6cf"});
+}
+
+// Paper: a cream sheet, green wires, dark red parts filled light.
+DrawingStyle paperStyle() {
+    return orcadWith({"paper", "Paper", "#fbf8f0", "#1b7f3a", "#8a1c1c", "#fff3d6", "#2a2520", "#8a1c1c", "#1b7f3a", "#ffffff", "#c0392b", "#6b6257"});
+}
+
+// Graphite: a light grey sheet, blue wires, dark grey parts, orange names.
+DrawingStyle graphiteStyle() {
+    return orcadWith({"graphite", "Graphite", "#f2f2f2", "#1e78d7", "#333333", "#ffffff", "#111111", "#555555", "#f28c1e", "#ffffff", "#d0021b", "#888888"});
+}
+
 const std::vector<DrawingStyle>& styles() {
-    static const std::vector<DrawingStyle> all = {ownStyle(), kicadStyle(), classicStyle(), orcadStyle()};
+    static const std::vector<DrawingStyle> all = {ownStyle(), kicadStyle(), classicStyle(), orcadStyle(), orcadDarkStyle(), blueprintStyle(), paperStyle(), graphiteStyle()};
     return all;
 }
 
