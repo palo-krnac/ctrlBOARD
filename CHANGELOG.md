@@ -12,6 +12,9 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 - Projekt ostáva vľavo hore.
 - Ďalšie štyri predvoľby farieb výkresov s doskou Dielne a inou schémou: **Dielňa tmavá**, **Modrotlač**, **Papier**, **Grafit** (Nastavenia > Farby a čiary).
 
+### Inštalátory
+- macOS: obraz disku (.dmg) zlyhal pri vydaní 0.4.0, lebo `iconutil` nového macOS odmietol sadu ikon („Failed to generate ICNS“). Súbor ikony `.icns` teraz skladá `packaging/macos/icns.py` sám.
+
 ### Git
 - Súbor > Git > **Klonovať z Gitu...**: adresa repozitára a priečinok (predvolene Dokumenty/ctrlBOARD/<názov>); repozitár sa stiahne a otvorí sa doska v ňom.
 - V ľavom strome je repozitár s vetvou a jeho priečinky a súbory ako v gite: zmenené oranžovo (M), nové zeleno (A), zmazané preškrtnuté, konflikt červeno; ↑/↓ koľko commitov čaká na push/pull. Dvojklik otvorí súbor.
