@@ -35,6 +35,10 @@ add_library(ctrlboard_ui STATIC
   src/Properties.cpp
   src/McpHttpServer.h
   src/McpHttpServer.cpp
+  src/Git.h
+  src/Git.cpp
+  src/LayerBar.h
+  src/LayerBar.cpp
   src/Theme.h
   src/Theme.cpp
   src/Icons.h
@@ -104,6 +108,7 @@ if(CTRLBOARD_BUILD_TESTS)
       ${CTRLBOARD_FONTS_QRC}
     )
     target_link_libraries(ctrlboard_ui_tests PRIVATE ctrlboard_ui Qt6::Test)
+    target_compile_definitions(ctrlboard_ui_tests PRIVATE CTRLBOARD_EXAMPLES="${PROJECT_SOURCE_DIR}/examples")
     ctrlboard_utf8_paths(ctrlboard_ui_tests)
     add_test(NAME ctrlboard_ui_tests COMMAND ctrlboard_ui_tests)
     # No screen is needed: Qt draws into memory.

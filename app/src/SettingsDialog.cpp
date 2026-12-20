@@ -6,6 +6,7 @@
 #include "ctrlboard/io/Outputs.h"
 #include "ctrlboard/io/Style.h"
 
+#include <QCoreApplication>
 #include <algorithm>
 #include <map>
 
@@ -89,7 +90,7 @@ QWidget* SettingsDialog::appearancePage() {
     m_colours = new QComboBox(page);
     m_colours->setObjectName(QStringLiteral("drawingColours"));
     for (const std::string& id : ctrlboard::io::drawingStyleIds()) {
-        m_colours->addItem(QString::fromStdString(ctrlboard::io::drawingStyle(id).name), QString::fromStdString(id));
+        m_colours->addItem(QCoreApplication::translate("Style", ctrlboard::io::drawingStyle(id).name.c_str()), QString::fromStdString(id));
     }
     m_colours->setCurrentIndex(std::max(0, m_colours->findData(m_settings.drawingColours)));
     // The two letterings of strokes, as KiCad writes its texts, then every font of the system.

@@ -2,6 +2,32 @@
 
 Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR znamená nové funkcie a PATCH opravy; formát súborov sa môže medzi verziami MINOR zmeniť.
 
+## Nevydané
+
+### Nový vzhľad: Dielňa
+- Nová farebná schéma okna **Dielňa** (predvolená): sivé panely na tmavom ráme, čierny riadok ponúk s oranžovou čiarou, tmavé záhlavia panelov, oranžová pre vybrané. Po aktualizácii sa raz nastaví sama; iná zvolená v nastaveniach potom ostane.
+- Nové farby výkresov **Dielňa** (predvolené): schéma na bielom papieri (tmavomodré vodiče, súčiastky pálenou oranžovou), doska na čiernom (horná meď modrá, spodná oranžová, obrys žltý).
+- Pod doskou je lišta vrstiev: „Všetky“ a tlačidlo pre každú medenú vrstvu s jej farbou; kliknutie ju vyberie na kreslenie spojov, pravé tlačidlo ju zobrazí alebo skryje.
+- Hore vo vlastnostiach je na doske **Stav**: umiestnené súčiastky, prepojené siete a prepojené spoje s oranžovými pruhmi a počet problémov z poslednej kontroly; pod ním **Výberový filter** ako prepínače (to isté ako Úpravy > Výberový filter) a **Jednotky** ako rad tlačidiel mm / mils / inches.
+- Projekt ostáva vľavo hore.
+- Ďalšie štyri predvoľby farieb výkresov s doskou Dielne a inou schémou: **Dielňa tmavá**, **Modrotlač**, **Papier**, **Grafit** (Nastavenia > Farby a čiary).
+
+### Git
+- Súbor > Git > **Klonovať z Gitu...**: adresa repozitára a priečinok (predvolene Dokumenty/ctrlBOARD/<názov>); repozitár sa stiahne a otvorí sa doska v ňom.
+- V ľavom strome je repozitár s vetvou a jeho priečinky a súbory ako v gite: zmenené oranžovo (M), nové zeleno (A), zmazané preškrtnuté, konflikt červeno; ↑/↓ koľko commitov čaká na push/pull. Dvojklik otvorí súbor.
+- **Pull** stiahne zmeny a otvorenú dosku načíta znova; **Commit a odoslať (Push)...** uloží dosku, spraví commit všetkých zmien so zadaným popisom a odošle ich.
+- **Git projekty**: zoznam naklonovaných repozitárov (adresa a priečinok) v strome; dvojklik ho otvorí, pravé tlačidlo: pull, push, priečinok, odstrániť zo zoznamu.
+- Používa git nainštalovaný v počítači (Git for Windows); prihlásenie rieši jeho Credential Manager.
+
+### Plošný spoj
+- Posúvanie a zväčšovanie dosky kolieskom už nečaká na prekreslenie: kým sa pohľad hýbe, ukazuje sa natiahnutý obraz a okolo neho zmenšený obraz celej dosky (pri oddialení nie sú prázdne okraje); ostrý obraz po zastavení kreslí druhé vlákno a okno medzitým nestojí (veľká doska ~150 ms).
+
+### Okno
+- Panel Projekt je vždy hore v ľavom stĺpci, siete pod ním – aj keď staršie uložené rozloženie dalo siete navrch (rozloženie panelov sa po aktualizácii raz nastaví nanovo).
+
+### Knižnica
+- Nová knižnica `fab_ETH_SW`: Realtek RTL8367RB-CG (ethernetový prepínač 5+2 porty, 5 gigabitových PHY) – značka v 10 častiach, puzdro LQFP-128 s plôškou zospodu, 3D model.
+
 ## 0.4.0 – 2026-12-19
 
 Prvé vydanie po 0.2.0: obsahuje aj všetky zmeny z 0.3.0 nižšie, ktorá ako inštalátor nevyšla.

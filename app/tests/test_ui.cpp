@@ -53,6 +53,8 @@
 #include <QSysInfo>
 #include "Recovery.h"
 #include <QtTest>
+#include <QToolButton>
+#include <QProgressBar>
 
 #include "Appearance.h"
 #include "ctrlboard/core/Length.h"
@@ -63,6 +65,7 @@
 #include "LibraryEditor.h"
 #include "BomCost.h"
 #include "MainWindow.h"
+#include "Git.h"
 #include "GerberViewer.h"
 #include "LibraryPacks.h"
 #include "Plugins.h"
@@ -3996,6 +3999,233 @@ private slots:
         QCOMPARE(pages->count(), 3);
     }
 
+    void aLibraryPartIsDrawnForALook() {
+        // For a look by eye: CTRLBOARD_PICTURE_LIB names a .ctrllib, its first part is drawn on the board and every
+        // unit of its first symbol on a sheet, as pictures in CTRLBOARD_SAVE_PICTURES. Without them: nothing.
+        if (!qEnvironmentVariableIsSet("CTRLBOARD_PICTURE_LIB") || !qEnvironmentVariableIsSet("CTRLBOARD_SAVE_PICTURES")) QSKIP("only for pictures");
+        const QString out = qEnvironmentVariable("CTRLBOARD_SAVE_PICTURES");
+        std::vector<Footprint> footprints;
+        std::vector<SymbolDef> symbols;
+        ctrlboard::io::readLibraryParts(ctrlboard::io::readTextFile(qEnvironmentVariable("CTRLBOARD_PICTURE_LIB").toStdString()), footprints, symbols);
+        QVERIFY(!footprints.empty() && !symbols.empty());
+        ctrlboard::mcp::Session session;
+        session.board.setRectangularOutline(fromMm(24), fromMm(24));
+        Footprint part = footprints[0];
+        part.reference = "U1";
+        part.position = {fromMm(12), fromMm(12)};
+        session.board.footprints.push_back(part);
+        BoardView view(session);
+        view.resize(900, 900);
+        view.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&view));
+        view.fit();
+        QTest::qWait(50);
+        view.grab().save(out + "/library-footprint.png");
+        Schematic& sheet = session.board.schematic;
+        const int units = std::max(1, symbols[0].units);
+        for (int u = 1; u <= units; ++u) {
+            SchSymbol unit = makeSchSymbol(sheet, symbols[0], u);
+            unit.reference = "U1";
+            unit.position = {fromMm(50.8 * ((u - 1) % 4) + 25.4), fromMm(-76.2 * ((u - 1) / 4))};
+            sheet.symbols.push_back(unit);
+        }
+        SchematicView drawn(session);
+        drawn.resize(1600, 1100);
+        drawn.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&drawn));
+        drawn.fit();
+        QTest::qWait(50);
+        drawn.grab().save(out + "/library-symbol.png");
+    }
+
+    void theBoardIsDrawnAnewByAnotherThreadWhenTheViewRests() {
+        // Zooming only stretches the kept picture; once the wheel rests it is drawn anew by another thread, and the
+        // window does not wait for it. What comes back is the same picture as one drawn straight away.
+        qputenv("CTRLBOARD_SMOOTH_ZOOM", "1");
+        ctrlboard::mcp::Session session;
+        session.board = sample();
+        BoardView view(session);
+        view.resize(700, 500);
+        view.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&view));
+        view.fit();
+        QTest::qWait(50);
+        for (int notch = 0; notch < 3; ++notch) {
+            QWheelEvent wheel(QPointF(300, 200), view.mapToGlobal(QPointF(300, 200)), {}, {0, 120}, Qt::NoButton, Qt::NoModifier, Qt::NoScrollPhase, false);
+            QApplication::sendEvent(&view, &wheel);
+            QTest::qWait(20);
+        }
+        QTest::qWait(1500);   // the glide, the rest and the picture of the other thread
+        const QImage later = view.grab().toImage();
+        qunsetenv("CTRLBOARD_SMOOTH_ZOOM");
+        qputenv("CTRLBOARD_NO_PAINT_CACHE", "1");
+        const QImage straight = view.grab().toImage();
+        qunsetenv("CTRLBOARD_NO_PAINT_CACHE");
+        QCOMPARE(later.size(), straight.size());
+        int differ = 0;
+        for (int y = 0; y < later.height(); ++y)
+            for (int x = 0; x < later.width(); ++x)
+                if (later.pixel(x, y) != straight.pixel(x, y)) ++differ;
+        QVERIFY2(differ < later.width() * later.height() / 200, qPrintable(QString::number(differ)));
+    }
+
+    void theProjectStaysAtTheTopOfTheLeftColumn() {
+        // An older layout put the nets above the project: the project goes back to the top, the nets under it.
+        MainWindow window;
+        window.resize(1280, 800);
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        QDockWidget *project = nullptr, *nets = nullptr;
+        for (QDockWidget* dock : window.findChildren<QDockWidget*>()) {
+            if (dock->windowTitle() == QStringLiteral("Project")) project = dock;
+            if (dock->windowTitle() == QStringLiteral("Nets")) nets = dock;
+        }
+        QVERIFY(project && nets);
+        window.removeDockWidget(project);
+        window.splitDockWidget(nets, project, Qt::Vertical);
+        project->show();
+        QTest::qWait(50);
+        QVERIFY(nets->geometry().top() < project->geometry().top());
+        window.showSchematic();
+        window.showBoard();
+        QTest::qWait(50);
+        QVERIFY(nets->isVisible() && project->isVisible());
+        QVERIFY(project->geometry().top() < nets->geometry().top());
+        QCOMPARE(project->geometry().left(), nets->geometry().left());
+    }
+
+    void theLayerBarUnderTheBoardChoosesAndHidesLayers() {
+        // "All" and a button for each copper layer along the bottom of the board.
+        MainWindow window;
+        window.resize(1280, 800);
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        BoardView* view = window.findChild<BoardView*>();
+        QFrame* bar = window.findChild<QFrame*>(QStringLiteral("layerBar"));
+        QVERIFY(view && bar && bar->isVisible());
+        QCOMPARE(bar->parentWidget(), static_cast<QWidget*>(view));
+        QVERIFY(bar->geometry().bottom() < view->height() && bar->geometry().bottom() > view->height() - 60);
+        QList<QToolButton*> chips = bar->findChildren<QToolButton*>(QStringLiteral("layerChip"));
+        QCOMPARE(chips.size(), 2);   // a new board: front and back
+        QVERIFY(chips[0]->isChecked() && !chips[1]->isChecked());
+        QTest::mouseClick(chips[1], Qt::LeftButton);
+        QCOMPARE(view->activeLayer(), 1);
+        chips = bar->findChildren<QToolButton*>(QStringLiteral("layerChip"));
+        QVERIFY(chips[1]->isChecked() && !chips[0]->isChecked());
+        emit chips[0]->customContextMenuRequested(QPoint(2, 2));   // the right button: shown or hidden
+        QVERIFY(!view->layerVisible(0));
+        QTest::mouseClick(bar->findChild<QToolButton*>(QStringLiteral("layerAll")), Qt::LeftButton);
+        QVERIFY(view->layerVisible(0) && view->layerVisible(1));
+    }
+
+    void theStatusShowsHowFarTheBoardIs() {
+        // Placed parts, routed nets and connections, and what the check found, at the top of the properties.
+        MainWindow window;
+        window.resize(1280, 800);
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        QVERIFY(window.openFile(QStringLiteral(CTRLBOARD_EXAMPLES "/drony/openesc-20x20.ctrlboard")));
+        QTest::qWait(50);
+        QWidget* status = window.findChild<QWidget*>(QStringLiteral("boardStatus"));
+        QVERIFY(status && status->isVisible());
+        const QList<QProgressBar*> bars = status->findChildren<QProgressBar*>();
+        QCOMPARE(bars.size(), 3);
+        for (QProgressBar* bar : bars) QVERIFY(bar->maximum() > 0 && bar->value() >= 0 && bar->value() <= bar->maximum());
+        QVERIFY(bars[0]->maximum() > 10);   // the parts of the board
+        // The selection filter as buttons: the same as the menu, both ways.
+        auto* tracks = status->findChild<QPushButton*>(QStringLiteral("chip:Tracks"));
+        QAction* trackFilter = window.findChild<QAction*>(QStringLiteral("filter:Tracks"));
+        QVERIFY(tracks && trackFilter && tracks->isChecked());
+        QTest::mouseClick(tracks, Qt::LeftButton);
+        QVERIFY(!trackFilter->isChecked() && !tracks->isChecked());
+        trackFilter->setChecked(true);
+        QVERIFY(tracks->isChecked());
+        QTest::mouseClick(tracks, Qt::LeftButton);
+        QTest::mouseClick(status->findChild<QPushButton*>(QStringLiteral("chip:all")), Qt::LeftButton);
+        QVERIFY(trackFilter->isChecked());
+        // The units as a row of buttons: one at a time, the same as View > Units.
+        auto* mils = status->findChild<QPushButton*>(QStringLiteral("unit:mil"));
+        auto* mm = status->findChild<QPushButton*>(QStringLiteral("unit:mm"));
+        QTest::mouseClick(mils, Qt::LeftButton);
+        QVERIFY(mils->isChecked() && !mm->isChecked());
+        QCOMPARE(QSettings().value(QStringLiteral("units")).toString(), QStringLiteral("mil"));
+        QTest::mouseClick(mm, Qt::LeftButton);
+        QVERIFY(mm->isChecked() && !mils->isChecked());
+        window.showSchematic();
+        QVERIFY(!status->isVisible());   // a status of the board only
+    }
+
+    void aBoardIsClonedFromGitPulledAndPushed() {
+        // An address and a folder: the repository comes down, its files fill the project tree, the board in
+        // it opens; a change is committed and pushed, and what another clone pushed comes with a pull.
+        if (git::executable().isEmpty()) QSKIP("no git on this computer");
+        qputenv("CTRLBOARD_QUIET_GIT", "1");
+        QSettings().remove(QStringLiteral("git/repositories"));
+        QTemporaryDir place;
+        const QString remote = place.filePath("remote.git"), first = place.filePath("first"), mine = place.filePath("work/board");
+        const auto gitIn = [](const QString& folder, const QStringList& args) {
+            const git::Result result = git::run(QStringList{"-c", "user.name=Test", "-c", "user.email=test@example.com"} + args, folder);
+            if (!result.ok()) qWarning() << args << result.problem();
+            return result.ok();
+        };
+        QVERIFY(gitIn(place.path(), {"init", "--bare", "-b", "main", remote}));
+        QVERIFY(gitIn(place.path(), {"clone", remote, first}));
+        Board board = sample();
+        board.name = "from git";
+        QDir().mkpath(first + "/hw");
+        ctrlboard::io::saveBoard(board, (first + "/hw/board.ctrlboard").toStdString());
+        QFile readme(first + "/README.md");
+        QVERIFY(readme.open(QIODevice::WriteOnly));
+        readme.write("# board\n");
+        readme.close();
+        QVERIFY(gitIn(first, {"add", "--all"}));
+        QVERIFY(gitIn(first, {"commit", "-m", "first"}));
+        QVERIFY(gitIn(first, {"push", "-u", "origin", "main"}));
+
+        MainWindow window;
+        window.resize(1280, 800);
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        QVERIFY(window.cloneRepository(remote, mine));
+        QCOMPARE(window.gitRoot(), QDir::cleanPath(QFileInfo(mine).canonicalFilePath()));
+        QCOMPARE(window.session().board.name, std::string("from git"));   // the board in it is open
+        // In the tree: the repository with its folder and files, and the list of repositories.
+        auto* tree = window.findChild<QTreeWidget*>(QStringLiteral("sheetTree"));
+        QStringList texts;
+        for (QTreeWidgetItemIterator it(tree); *it; ++it) texts << (*it)->text(0);
+        QVERIFY2(texts.contains("hw") && texts.contains("board.ctrlboard") && texts.contains("README.md"), qPrintable(texts.join(", ")));
+        QVERIFY(std::any_of(texts.begin(), texts.end(), [](const QString& t) { return t.startsWith("Git: board (main)"); }));
+        QVERIFY(texts.contains("Git Projects"));
+        QCOMPARE(MainWindow::gitRepositories().size(), 1);
+        QCOMPARE(MainWindow::gitRepositories().first().url, remote);
+
+        // A change: marked in the tree, then committed and pushed.
+        window.session().board.name = "changed here";
+        QVERIFY(window.gitCommitAndPush("Renamed"));
+        const git::Result log = git::run({"log", "--oneline", "main"}, remote);
+        QVERIFY2(log.out.contains("Renamed") && log.out.contains("first"), qPrintable(log.out));
+        // Another clone changes the board and pushes it: a pull brings it, and the open board is read again.
+        QVERIFY(gitIn(first, {"pull"}));
+        board.name = "from the other clone";
+        ctrlboard::io::saveBoard(board, (first + "/hw/board.ctrlboard").toStdString());
+        QVERIFY(gitIn(first, {"commit", "-am", "other"}));
+        QVERIFY(gitIn(first, {"push"}));
+        QVERIFY(window.gitPull());
+        QCOMPARE(window.session().board.name, std::string("from the other clone"));
+        // A new file shows as new until it is pushed.
+        QFile note(QFileInfo(mine).canonicalFilePath() + "/notes.txt");
+        QVERIFY(note.open(QIODevice::WriteOnly));
+        note.write("x");
+        note.close();
+        window.refreshGit();
+        texts.clear();
+        for (QTreeWidgetItemIterator it(tree); *it; ++it) texts << (*it)->text(0);
+        QVERIFY2(texts.contains("notes.txt  A"), qPrintable(texts.join(", ")));
+        if (qEnvironmentVariableIsSet("CTRLBOARD_SAVE_PICTURES")) window.grab().save(qEnvironmentVariable("CTRLBOARD_SAVE_PICTURES") + "/git-tree.png");
+        QSettings().remove(QStringLiteral("git/repositories"));
+        qunsetenv("CTRLBOARD_QUIET_GIT");
+    }
+
     void aBoardDroppedOnTheWindowIsOpened() {
         // As KiCad: a file dragged from the file manager onto the window is opened.
         Board saved;
@@ -5947,7 +6177,7 @@ private slots:
             const QString key = QString::fromLatin1(setting.key);
             QVERIFY2(dialog.findChild<QPushButton*>("colour:" + key) || dialog.findChild<QDoubleSpinBox*>("size:" + key), setting.key);
         }
-        QCOMPARE(dialog.colour("wire"), QColor(QString::fromStdString(ctrlboard::io::drawingStyle("ctrlboard").wire)));
+        QCOMPARE(dialog.colour("wire"), QColor(QString::fromStdString(ctrlboard::io::drawingStyle(Settings{}.drawingColours.toStdString()).wire)));
         QSignalSpy looks(&dialog, &SettingsDialog::appearanceChosen);
         const QImage before = preview->pixmap().toImage();
         dialog.setColour("symbolFill", QColor("#ff00ff"));
@@ -5962,7 +6192,7 @@ private slots:
         QCOMPARE(style.symbolFill, std::string("#ff00ff"));
         QCOMPARE(style.wireWidth, 0.5);
         QCOMPARE(style.inner[1], std::string("#123456"));
-        QCOMPARE(style.wire, ctrlboard::io::drawingStyle("ctrlboard").wire);   // what was not touched stays
+        QCOMPARE(style.wire, ctrlboard::io::drawingStyle(Settings{}.drawingColours.toStdString()).wire);   // what was not touched stays
         // A colour that falls back on another shows the one it is drawn with.
         QCOMPARE(dialog.colour("junction"), QColor(QString::fromStdString(style.junction)));
 
@@ -5981,7 +6211,7 @@ private slots:
         QCOMPARE(dialog.settings().drawingColours, QStringLiteral("kicad"));
         QVERIFY(dialog.useProfile("Office"));        // everything as it was kept
         chosen = dialog.settings();
-        QCOMPARE(chosen.drawingColours, QStringLiteral("ctrlboard"));
+        QCOMPARE(chosen.drawingColours, Settings{}.drawingColours);
         style = Appearance::styleOf(chosen.drawingColours, chosen.drawingChanges);
         QCOMPARE(style.symbolFill, std::string("#ff00ff"));
         QCOMPARE(style.wireWidth, 0.5);
