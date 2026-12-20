@@ -4272,6 +4272,39 @@ private slots:
         QVERIFY(MainWindow::boardChanges(before, before).empty());
     }
 
+    void theSchematicIsDrawnOnceForAViewAndAnewByAnotherThreadWhenItRests() {
+        // The sheet is painted for a view once: moving the mouse only shows that picture again. Zooming
+        // stretches it; once the wheel rests it is drawn anew by another thread, the same as drawn straight away.
+        qputenv("CTRLBOARD_SMOOTH_ZOOM", "1");
+        ctrlboard::mcp::Session session;
+        session.board = sample();
+        SchematicView view(session);
+        view.resize(700, 500);
+        view.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&view));
+        QTest::qWait(50);
+        for (int notch = 0; notch < 3; ++notch) {
+            QWheelEvent wheel(QPointF(300, 200), view.mapToGlobal(QPointF(300, 200)), {}, {0, 120}, Qt::NoButton, Qt::NoModifier, Qt::NoScrollPhase, false);
+            QApplication::sendEvent(&view, &wheel);
+            QTest::qWait(20);
+        }
+        QTest::qWait(1500);
+        const QImage later = view.grab().toImage();
+        qunsetenv("CTRLBOARD_SMOOTH_ZOOM");
+        qputenv("CTRLBOARD_NO_PAINT_CACHE", "1");
+        const QImage straight = view.grab().toImage();
+        qunsetenv("CTRLBOARD_NO_PAINT_CACHE");
+        QCOMPARE(later.size(), straight.size());
+        int differ = 0;
+        for (int y = 0; y < later.height(); ++y)
+            for (int x = 0; x < later.width(); ++x) {
+                const QColor a = later.pixelColor(x, y), b = straight.pixelColor(x, y);
+                if (std::abs(a.red() - b.red()) + std::abs(a.green() - b.green()) + std::abs(a.blue() - b.blue()) > 60) ++differ;
+            }
+        QVERIFY2(differ < later.width() * later.height() / 100, qPrintable(QString::number(differ)));
+        QVERIFY(later != QImage(later.size(), later.format()));
+    }
+
     void aBoardDroppedOnTheWindowIsOpened() {
         // As KiCad: a file dragged from the file manager onto the window is opened.
         Board saved;

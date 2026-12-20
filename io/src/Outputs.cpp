@@ -26,15 +26,40 @@ namespace {
 
 using namespace ctrlboard::core;
 
+// Four decimals at most, trailing zeros left out: "12.5", "-0.0254", "3". Written by hand - pictures hold
+// hundreds of thousands of numbers and printf was most of the time spent on them; snprintf only for what is
+// out of the range of whole ten-thousandths.
 std::string number(double value) {
-    char buffer[32];
-    std::snprintf(buffer, sizeof buffer, "%.4f", value);
-    std::string text = buffer;
-    text.erase(text.find_last_not_of('0') + 1);
-    if (!text.empty() && text.back() == '.') {
-        text.pop_back();
+    const double scaled = value * 10000.0;
+    if (!(std::abs(scaled) < 9.0e15)) {
+        char buffer[48];
+        std::snprintf(buffer, sizeof buffer, "%.4f", value);
+        std::string text = buffer;
+        text.erase(text.find_last_not_of('0') + 1);
+        if (!text.empty() && text.back() == '.') text.pop_back();
+        return text == "-0" ? "0" : text;
     }
-    return text == "-0" ? "0" : text;
+    long long units = std::llround(scaled);
+    if (units == 0) return "0";
+    char buffer[32];
+    char* end = buffer + sizeof buffer;
+    char* at = end;
+    const bool negative = units < 0;
+    unsigned long long magnitude = negative ? static_cast<unsigned long long>(-units) : static_cast<unsigned long long>(units);
+    int fraction = static_cast<int>(magnitude % 10000);
+    unsigned long long whole = magnitude / 10000;
+    if (fraction != 0) {
+        int digits = 4;
+        while (fraction % 10 == 0) fraction /= 10, --digits;
+        for (int i = 0; i < digits; ++i) *--at = static_cast<char>('0' + fraction % 10), fraction /= 10;
+        *--at = '.';
+    }
+    do {
+        *--at = static_cast<char>('0' + whole % 10);
+        whole /= 10;
+    } while (whole != 0);
+    if (negative) *--at = '-';
+    return std::string(at, end);
 }
 
 // The texts of a picture written with a stroke lettering: each <text> becomes the strokes of a round

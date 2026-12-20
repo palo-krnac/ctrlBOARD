@@ -5,6 +5,10 @@
 
 #include <QPoint>
 #include <QSvgRenderer>
+#include <QImage>
+#include <QPicture>
+#include <QTimer>
+#include <memory>
 #include <QWidget>
 
 #include "ctrlboard/core/Schematic.h"
@@ -214,6 +218,17 @@ private:
     std::vector<ctrlboard::core::SchProblem> m_problems;
     std::string m_svg;
     QSvgRenderer m_renderer;
+    // The sheet as drawn for the view: painted again only when the sheet or the view changes, so moving the
+    // mouse costs nothing. While the view is zoomed or panned the picture is stretched with it, and drawn
+    // anew by another thread once it rests, from a recording of the sheet (m_sheetPicture).
+    void drawSheet(QPainter& painter);
+    void sharpenSheet();
+    QImage m_sheetImage;
+    int m_svgSerial = 0, m_sheetSerial = -1;
+    double m_sheetScale = 0, m_sheetCentreX = 0, m_sheetCentreY = 0;
+    std::shared_ptr<QPicture> m_sheetPicture;
+    bool m_sheetBusy = false;
+    QTimer m_sheetRest;
     ctrlboard::io::SchematicFrame m_frame;
     double m_scale = 6;                   // pixels per millimetre
     double m_centreX = 0, m_centreY = 0;  // schematic point at the middle of the widget, in mm
