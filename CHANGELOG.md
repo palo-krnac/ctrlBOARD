@@ -2,6 +2,11 @@
 
 Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR znamená nové funkcie a PATCH opravy; formát súborov sa môže medzi verziami MINOR zmeniť.
 
+## Nevydané
+
+### Inštalátory
+- macOS: skladanie ikony padlo, lebo balík ešte nemal priečinok `Contents/Resources` (iconutil si ho vytváral sám); `icns.py` ho teraz vytvorí. Obraz disku pre 0.4.1 preto nevznikol.
+
 ## 0.4.1 – 2026-12-20
 
 ### Nový vzhľad: Dielňa

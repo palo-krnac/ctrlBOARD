@@ -43,4 +43,6 @@ def pack(iconset: Path) -> bytes:
 if __name__ == "__main__":
     if len(sys.argv) != 3:
         raise SystemExit(__doc__)
-    Path(sys.argv[2]).write_bytes(pack(Path(sys.argv[1])))
+    target = Path(sys.argv[2])
+    target.parent.mkdir(parents=True, exist_ok=True)   # the bundle may have no Resources yet
+    target.write_bytes(pack(Path(sys.argv[1])))
