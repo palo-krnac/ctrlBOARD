@@ -1212,7 +1212,7 @@ TEST_CASE("Pictures follow the chosen colours and font") {
     // An unknown id gives ctrlBOARD's own style; the two styles differ.
     REQUIRE(io::drawingStyle("nothing").id == "ctrlboard");
     REQUIRE(io::drawingStyle("classic").front != io::drawingStyle("ctrlboard").front);
-    REQUIRE(io::drawingStyleIds() == std::vector<std::string>{"ctrlboard", "kicad", "classic"});
+    REQUIRE(io::drawingStyleIds() == std::vector<std::string>{"ctrlboard", "kicad", "classic", "workshop", "workshop-dark", "blueprint", "paper", "graphite"});
     // KiCad's colours, as KiCad comes: dark red bodies on pale yellow, green wires.
     const io::DrawingStyle& kicad = io::drawingStyle("kicad");
     REQUIRE(kicad.symbol == "#840000");
@@ -1221,6 +1221,20 @@ TEST_CASE("Pictures follow the chosen colours and font") {
     const std::string drawn = io::renderSchematicSvg(schematic, kicad);
     REQUIRE(drawn.find("#ffffc2") != std::string::npos);
     REQUIRE(drawn.find("stroke-width=\"0.1524\"") != std::string::npos);   // KiCad's wires of 6 mil
+    // The workshop: dark blue wires and burnt orange symbols on white, the board on black with blue top copper.
+    const io::DrawingStyle& workshop = io::drawingStyle("workshop");
+    REQUIRE(workshop.paper == "#ffffff");
+    REQUIRE(workshop.wire == "#1f3c88");
+    REQUIRE(workshop.canvas == "#000000");
+    REQUIRE(workshop.front != workshop.back);
+    // Its four other schematic colours keep its board.
+    for (const char* id : {"workshop-dark", "blueprint", "paper", "graphite"}) {
+        const io::DrawingStyle& other = io::drawingStyle(id);
+        REQUIRE(other.id == id);
+        REQUIRE(other.paper != workshop.paper);
+        REQUIRE(other.canvas == workshop.canvas);
+        REQUIRE(other.front == workshop.front);
+    }
 
     // Every colour and size may be changed; what was changed is kept as a short list and read back.
     io::DrawingStyle mine = io::drawingStyle("ctrlboard");

@@ -1,5 +1,7 @@
 #pragma once
 
+#include <QHash>
+
 #include <optional>
 
 #include "MultiEdit.h"
@@ -74,6 +76,19 @@ public:
     bool recoverCopy(const Recovery::Entry& entry);
 
     bool openFile(const QString& path);
+
+    // Git: a repository cloned from its address into a folder; its files in the project tree; pull, and a
+    // commit of everything changed pushed back. The repositories used are kept in a list.
+    struct GitRepository {
+        QString url, folder;
+    };
+    bool cloneRepository(const QString& url, const QString& folder);
+    bool openRepository(const QString& folder);
+    bool gitPull();
+    bool gitCommitAndPush(const QString& message);
+    void refreshGit();
+    QString gitRoot() const { return m_gitRoot; }
+    static QList<GitRepository> gitRepositories();
     void showSchematic();
     void showBoard();
     // Opens the library tab on a footprint (or, failing that, a symbol) of this name.
@@ -137,11 +152,22 @@ private:
     // where the schematic, the board and the library each have their own menus.
     enum PageMask { OnBoard = 1, OnSchematic = 2, OnLibrary = 4, OnAll = 7 };
     // What a row of the project panel stands for.
-    enum class ProjectItem { Group, Sheet, Board, View3d, Library, Output, File };
+    enum class ProjectItem { Group, Sheet, Board, View3d, Library, Output, File, Repository };
     QFileIconProvider m_fileIcons;
     int pageOfActions() const;   // the page the commands work on: the one in the window being worked in
     int pageOfPanels() const;    // the page shown beside the panels of this window
     void showPageItems();
+    void keepProjectOnTop();
+    void cloneDialog();
+    void commitDialog();
+    void rememberRepository(const QString& url, const QString& folder);
+    void forgetRepository(const QString& folder);
+    bool gitProblem(const QString& title, const QString& what);
+    QString m_gitRoot, m_gitBranch;
+    QStringList m_gitFiles;
+    QHash<QString, QString> m_gitStatus;
+    int m_gitAhead = 0, m_gitBehind = 0;
+    void refreshStatusProblems();
     std::vector<std::pair<QAction*, int>> m_pageActions;
     std::vector<std::pair<QDockWidget*, int>> m_pagePanels;
     void readLibraries();
@@ -231,6 +257,12 @@ private:
     QTreeWidget* m_layers = nullptr;
     QTreeWidget* m_sheets = nullptr;
     QTreeWidget* m_nets = nullptr;
+    class LayerBar* m_layerBar = nullptr;
+    QWidget* m_status = nullptr;
+    class QProgressBar* m_statusBars[3] = {};
+    QLabel* m_statusCounts[3] = {};
+    QLabel* m_statusProblems = nullptr;
+    std::vector<class QPushButton*> m_unitButtons;
     QListWidget* m_problems = nullptr;
     std::vector<ctrlboard::core::Point> m_problemPlaces;
     std::vector<std::string> m_problemTypes;  // of the findings of the rule check, row by row

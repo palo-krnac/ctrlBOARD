@@ -4,6 +4,10 @@
 #include "BomCost.h"
 #include <QLocale>
 #include "LengthBox.h"
+#include "LayerBar.h"
+#include "Git.h"
+#include <QProgressBar>
+#include <QGridLayout>
 #include "GerberViewer.h"
 #include "SimulationWindow.h"
 #include "TransistorLoss.h"
@@ -231,6 +235,7 @@ MainWindow::MainWindow() {
     // Once the window is up: the sizes of the panels, unless those of the last time were put back.
     QTimer::singleShot(0, this, [this] {
         if (!m_panelsRestored) defaultPanelSizes();
+        keepProjectOnTop();
     });
 
     m_position = new QLabel(this);
@@ -419,6 +424,7 @@ void MainWindow::setUnits(const QString& units) {
     if (auto* menu = findChild<QMenu*>(QStringLiteral("unitsMenu"))) {
         for (QAction* action : menu->actions()) action->setChecked(action->data().toString() == m_units);
     }
+    for (QPushButton* button : m_unitButtons) button->setChecked(button->objectName() == QStringLiteral("unit:") + m_units);
 }
 
 QString MainWindow::positionText(double xMm, double yMm) const {
@@ -615,6 +621,14 @@ void MainWindow::buildActions() {
     add(file, bar, "folder-open", QT_TR_NOOP("Open"), QKeySequence::Open, [this] { open(); });
     add(file, bar, "device-floppy", QT_TR_NOOP("Save"), QKeySequence::Save, [this] { save(); });
     add(file, nullptr, "file-save-as", QT_TR_NOOP("Save As..."), QKeySequence::SaveAs, [this] { saveAs(); });
+    {
+        QMenu* gitMenu = file->addMenu(Icons::get(QStringLiteral("git-branch")), tr("Git"));
+        gitMenu->setObjectName(QStringLiteral("gitMenu"));
+        add(gitMenu, nullptr, "git-branch", QT_TR_NOOP("Clone from Git..."), QKeySequence(), [this] { cloneDialog(); });
+        add(gitMenu, nullptr, "arrow-down", QT_TR_NOOP("Pull"), QKeySequence(), [this] { gitPull(); });
+        add(gitMenu, nullptr, "arrow-up", QT_TR_NOOP("Commit and Push..."), QKeySequence(), [this] { commitDialog(); });
+        add(gitMenu, nullptr, "refresh", QT_TR_NOOP("Refresh Git Status"), QKeySequence(), [this] { refreshGit(); });
+    }
     // The example projects that come with the program, from the folder beside it.
     {
         QMenu* examples = file->addMenu(tr("Examples"));
@@ -2453,6 +2467,27 @@ void MainWindow::buildPanels() {
             case ProjectItem::Sheet: page = m_schematicPage; break;
             case ProjectItem::Board: page = m_boardPage; break;
             case ProjectItem::Library: page = m_library; break;
+            case ProjectItem::Repository: {
+                const QString folder = QDir::cleanPath(item->data(0, Qt::UserRole).toString());
+                QMenu menu(this);
+                QAction* openIt = folder == m_gitRoot ? nullptr : menu.addAction(tr("Open"));
+                QAction* pull = menu.addAction(Icons::get(QStringLiteral("arrow-down")), tr("Pull"));
+                QAction* push = menu.addAction(Icons::get(QStringLiteral("arrow-up")), tr("Commit and Push..."));
+                QAction* refresh = menu.addAction(Icons::get(QStringLiteral("refresh")), tr("Refresh Git Status"));
+                QAction* folderAction = menu.addAction(Icons::get(QStringLiteral("folder-open")), tr("Show the Folder"));
+                menu.addSeparator();
+                QAction* forget = menu.addAction(tr("Remove from the List"));
+                const QAction* chosen = menu.exec(m_sheets->viewport()->mapToGlobal(where));
+                if (!chosen) return;
+                if (chosen == forget) { forgetRepository(folder); return; }
+                if (chosen == folderAction) { QDesktopServices::openUrl(QUrl::fromLocalFile(folder)); return; }
+                if (folder != m_gitRoot && !openRepository(folder)) return;
+                if (chosen == pull) gitPull();
+                else if (chosen == push) commitDialog();
+                else if (chosen == refresh) refreshGit();
+                (void)openIt;
+                return;
+            }
             case ProjectItem::View3d: {
                 QMenu menu(this);
                 QAction* own = menu.addAction(Icons::get(QStringLiteral("window")), tr("Open in Its Own Window"));
@@ -2474,6 +2509,10 @@ void MainWindow::buildPanels() {
         }
     });
     connect(m_sheets, &QTreeWidget::itemDoubleClicked, this, [this](QTreeWidgetItem* item) {
+        if (static_cast<ProjectItem>(item->data(0, Qt::UserRole + 1).toInt()) == ProjectItem::Repository) {
+            if (QDir::cleanPath(item->data(0, Qt::UserRole).toString()) != m_gitRoot) openRepository(item->data(0, Qt::UserRole).toString());
+            return;
+        }
         if (static_cast<ProjectItem>(item->data(0, Qt::UserRole + 1).toInt()) != ProjectItem::File) return;
         const QString path = item->data(0, Qt::UserRole).toString();
         if (QFileInfo(path).suffix().toLower() == QStringLiteral("ctrlboard")) {
@@ -2506,6 +2545,20 @@ void MainWindow::buildPanels() {
             }
             refreshLayers();
         }
+    });
+    m_layerBar = new LayerBar(m_view);
+    connect(m_layerBar, &LayerBar::activeChosen, this, [this](int layer) {
+        m_view->setActiveLayer(layer);
+        if (!m_view->layerVisible(layer)) m_view->setLayerVisible(layer, true);
+        refreshLayers();
+    });
+    connect(m_layerBar, &LayerBar::visibilityToggled, this, [this](int layer) {
+        m_view->setLayerVisible(layer, !m_view->layerVisible(layer));
+        refreshLayers();
+    });
+    connect(m_layerBar, &LayerBar::allShown, this, [this] {
+        for (int layer = 0; layer < m_session.board.copperLayers; ++layer) m_view->setLayerVisible(layer, true);
+        refreshLayers();
     });
     connect(m_layers, &QTreeWidget::currentItemChanged, this, [this](QTreeWidgetItem* item) {
         // Tracks are drawn on copper only: a drawing layer does not become the active one.
@@ -2566,6 +2619,87 @@ void MainWindow::buildPanels() {
     m_fields->setColumnWidth(0, 96);
     m_fields->verticalHeader()->hide();
     m_fields->setMinimumHeight(120);
+    // At the top: how far the board is - parts placed, nets and connections routed, and
+    // what the last check found.
+    m_status = new QWidget(properties);
+    m_status->setObjectName(QStringLiteral("boardStatus"));
+    auto* status = new QGridLayout(m_status);
+    status->setContentsMargins(0, 0, 0, 6);
+    status->setHorizontalSpacing(6);
+    status->setVerticalSpacing(3);
+    auto* statusHeader = new QLabel(tr("Status"), m_status);
+    statusHeader->setObjectName(QStringLiteral("statusHeader"));
+    status->addWidget(statusHeader, 0, 0, 1, 3);
+    const QString statusNames[3] = {tr("Placed parts"), tr("Routed nets"), tr("Routed connections")};
+    for (int row = 0; row < 3; ++row) {
+        status->addWidget(new QLabel(statusNames[row], m_status), row + 1, 0);
+        m_statusBars[row] = new QProgressBar(m_status);
+        m_statusBars[row]->setTextVisible(false);
+        m_statusBars[row]->setMaximumHeight(12);
+        status->addWidget(m_statusBars[row], row + 1, 1);
+        m_statusCounts[row] = new QLabel(m_status);
+        m_statusCounts[row]->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
+        status->addWidget(m_statusCounts[row], row + 1, 2);
+    }
+    status->addWidget(new QLabel(tr("Problems"), m_status), 4, 0);
+    m_statusProblems = new QLabel(m_status);
+    m_statusProblems->setObjectName(QStringLiteral("statusProblems"));
+    status->addWidget(m_statusProblems, 4, 1, 1, 2);
+    // The selection filter as buttons: an orange one for each kind a click may take, the same as
+    // Edit > Selection Filter; and the units as a row of buttons.
+    auto* filterHeader = new QLabel(tr("Selection Filter"), m_status);
+    filterHeader->setObjectName(QStringLiteral("statusHeader"));
+    status->addWidget(filterHeader, 5, 0, 1, 3);
+    auto* chips = new QWidget(m_status);
+    auto* chipGrid = new QGridLayout(chips);
+    chipGrid->setContentsMargins(0, 0, 0, 0);
+    chipGrid->setSpacing(2);
+    int chipIndex = 0;
+    if (QMenu* filterMenu = findChild<QMenu*>(QStringLiteral("selectionFilter"))) {
+        for (QAction* toggle : filterMenu->actions()) {
+            auto* chip = new QPushButton(toggle->text(), chips);
+            chip->setObjectName(QStringLiteral("chip:") + toggle->objectName().mid(7));
+            chip->setCheckable(true);
+            chip->setChecked(toggle->isChecked());
+            chip->setProperty("chip", true);
+            connect(chip, &QPushButton::toggled, toggle, &QAction::setChecked);
+            connect(toggle, &QAction::toggled, chip, [chip](bool on) {
+                const QSignalBlocker quiet(chip);
+                chip->setChecked(on);
+            });
+            chipGrid->addWidget(chip, chipIndex / 2, chipIndex % 2);
+            ++chipIndex;
+        }
+        auto* every = new QPushButton(tr("All"), chips);
+        every->setObjectName(QStringLiteral("chip:all"));
+        every->setProperty("chip", true);
+        every->setToolTip(tr("Everything may be selected again"));
+        connect(every, &QPushButton::clicked, this, [filterMenu] {
+            for (QAction* toggle : filterMenu->actions()) toggle->setChecked(true);
+        });
+        chipGrid->addWidget(every, chipIndex / 2, chipIndex % 2);
+    }
+    status->addWidget(chips, 6, 0, 1, 3);
+    auto* unitsHeader = new QLabel(tr("Units"), m_status);
+    unitsHeader->setObjectName(QStringLiteral("statusHeader"));
+    status->addWidget(unitsHeader, 7, 0, 1, 3);
+    auto* unitRow = new QWidget(m_status);
+    auto* unitLayout = new QHBoxLayout(unitRow);
+    unitLayout->setContentsMargins(0, 0, 0, 0);
+    unitLayout->setSpacing(2);
+    for (const auto& [id, name] : std::initializer_list<std::pair<const char*, const char*>>{{"mm", "mm"}, {"mil", "mils"}, {"in", "inches"}}) {
+        auto* button = new QPushButton(QString::fromLatin1(name), unitRow);
+        button->setObjectName(QStringLiteral("unit:") + QLatin1String(id));
+        button->setCheckable(true);
+        button->setProperty("chip", true);
+        button->setChecked(m_units == QLatin1String(id));
+        connect(button, &QPushButton::clicked, this, [this, unit = QString::fromLatin1(id)] { setUnits(unit); });
+        unitLayout->addWidget(button);
+        m_unitButtons.push_back(button);
+    }
+    status->addWidget(unitRow, 8, 0, 1, 3);
+    status->setColumnStretch(1, 1);
+    form->addRow(m_status);
     form->addRow(m_propertyTitle);
     form->addRow(tr("Value"), m_value);
     form->addRow(tr("X"), m_x);
@@ -2680,6 +2814,7 @@ void MainWindow::sessionChanged() {
         checkSchematicQuietly();
     } else if (m_problems->count() > 0) {
         m_problems->clear();
+        refreshStatusProblems();
         m_problemPlaces.clear();
         m_view->setMarkers({});
     }
@@ -2769,8 +2904,75 @@ void MainWindow::refreshSheets() {
         output->setData(0, Qt::UserRole, action->objectName());
     }
 
+    // The repository the project is in, as it is in git: its folders and files, what changed marked.
+    if (!m_gitRoot.isEmpty()) {
+        QString title = tr("Git: %1").arg(QFileInfo(m_gitRoot).fileName());
+        if (!m_gitBranch.isEmpty()) title += QStringLiteral(" (%1)").arg(m_gitBranch);
+        if (m_gitAhead > 0) title += QStringLiteral("  \u2191%1").arg(m_gitAhead);
+        if (m_gitBehind > 0) title += QStringLiteral("  \u2193%1").arg(m_gitBehind);
+        QTreeWidgetItem* repo = item(nullptr, title, QStringLiteral("git-branch"), ProjectItem::Repository, QStringLiteral("git"));
+        repo->setData(0, Qt::UserRole, m_gitRoot);
+        repo->setToolTip(0, tr("%1\nRight click: pull, commit and push").arg(QDir::toNativeSeparators(m_gitRoot)));
+        QHash<QString, QTreeWidgetItem*> folders;
+        const std::function<QTreeWidgetItem*(const QString&)> folderOf = [&](const QString& relative) -> QTreeWidgetItem* {
+            if (relative.isEmpty()) return repo;
+            if (QTreeWidgetItem* known = folders.value(relative)) return known;
+            const int cut = relative.lastIndexOf(QLatin1Char('/'));
+            QTreeWidgetItem* parent = folderOf(cut < 0 ? QString() : relative.left(cut));
+            QTreeWidgetItem* made = item(parent, relative.mid(cut + 1), QStringLiteral("folder"), ProjectItem::Group, QStringLiteral("git:") + relative);
+            folders.insert(relative, made);
+            return made;
+        };
+        QStringList listed = m_gitFiles;
+        for (auto it = m_gitStatus.cbegin(); it != m_gitStatus.cend(); ++it) {
+            if (it.value() == QStringLiteral("D") && !listed.contains(it.key())) listed << it.key();   // deleted: still shown, struck out
+        }
+        listed.sort(Qt::CaseInsensitive);
+        // Folders first, then files, as a file manager.
+        for (const QString& relative : listed) {
+            const int cut = relative.lastIndexOf(QLatin1Char('/'));
+            if (cut > 0) folderOf(relative.left(cut));
+        }
+        const QColor changedColour(242, 140, 30), newColour(80, 200, 90), goneColour(255, 90, 79);
+        for (const QString& relative : listed) {
+            const int cut = relative.lastIndexOf(QLatin1Char('/'));
+            const QString path = m_gitRoot + QLatin1Char('/') + relative;
+            const QString kind = m_gitStatus.value(relative);
+            QTreeWidgetItem* entry = item(folderOf(cut < 0 ? QString() : relative.left(cut)), relative.mid(cut + 1), QString(), ProjectItem::File, QString());
+            entry->setIcon(0, m_fileIcons.icon(QFileInfo(path)));
+            entry->setData(0, Qt::UserRole, path);
+            QString note = tr("Double click opens it");
+            if (kind == QStringLiteral("M")) { entry->setForeground(0, changedColour); note = tr("Changed since the last commit"); }
+            else if (kind == QStringLiteral("A") || kind == QStringLiteral("?")) { entry->setForeground(0, newColour); note = tr("New: not in git yet"); }
+            else if (kind == QStringLiteral("D")) { entry->setForeground(0, goneColour); QFont font = entry->font(0); font.setStrikeOut(true); entry->setFont(0, font); note = tr("Deleted"); }
+            else if (kind == QStringLiteral("U")) { entry->setForeground(0, goneColour); note = tr("In conflict: changed here and in git"); }
+            if (!kind.isEmpty()) entry->setText(0, entry->text(0) + QStringLiteral("  ") + (kind == QStringLiteral("?") ? QStringLiteral("A") : kind));
+            entry->setToolTip(0, note);
+            if (QFileInfo(path) == QFileInfo(m_path)) {
+                QFont font = entry->font(0);
+                font.setBold(true);
+                entry->setFont(0, font);
+            }
+        }
+    }
+    // The repositories used, to open again with a double click.
+    const QList<GitRepository> repositories = gitRepositories();
+    if (!repositories.isEmpty()) {
+        QTreeWidgetItem* list = item(nullptr, tr("Git Projects"), QStringLiteral("git-branch"), ProjectItem::Group, QStringLiteral("gitprojects"));
+        list->setToolTip(0, tr("The repositories cloned here; a double click opens one"));
+        for (const GitRepository& repository : repositories) {
+            QTreeWidgetItem* entry = item(list, QFileInfo(repository.folder).fileName(), QString(), ProjectItem::Repository, QString());
+            entry->setData(0, Qt::UserRole, repository.folder);
+            entry->setToolTip(0, QStringLiteral("%1\n%2").arg(repository.url, QDir::toNativeSeparators(repository.folder)));
+            if (QDir::cleanPath(repository.folder) == m_gitRoot) {
+                QFont font = entry->font(0);
+                font.setBold(true);
+                entry->setFont(0, font);
+            }
+        }
+    }
     // The files beside the project in its folder, as Altium lists the files of a project.
-    if (!m_path.isEmpty()) {
+    if (!m_path.isEmpty() && m_gitRoot.isEmpty()) {
         const QDir folder = QFileInfo(m_path).absoluteDir();
         const QFileInfoList files = folder.entryInfoList(QDir::Files | QDir::NoDotAndDotDot, QDir::Name | QDir::IgnoreCase);
         QTreeWidgetItem* group = item(nullptr, tr("Files in %1").arg(folder.dirName()), QStringLiteral("folder-open"), ProjectItem::Group, QStringLiteral("files"));
@@ -2819,6 +3021,13 @@ void MainWindow::refreshLayers(bool rebuild) {
         m_layers->topLevelItem(row)->setIcon(0, Icons::forTree(visible ? "eye" : "circle"));
     }
     m_layers->setCurrentItem(m_layers->topLevelItem(m_view->activeLayer()));
+    if (m_layerBar) {
+        std::vector<LayerBar::Layer> chips;
+        for (int layer = 0; layer < board.copperLayers; ++layer) {
+            chips.push_back({QString::fromStdString(board.layerName(layer)), BoardView::layerColour(layer, board.copperLayers), m_view->layerVisible(layer)});
+        }
+        m_layerBar->setLayers(chips, m_view->activeLayer());
+    }
     m_refreshing = false;
 }
 
@@ -2863,6 +3072,35 @@ void MainWindow::refreshNets() {
     }
     m_refreshing = false;
     m_open->setText(total == 0 ? tr("All connected") : tr("Open connections: %1").arg(total));
+    // The status: a part is placed when it stands on the board; a net of two pads or more is routed when
+    // nothing of it is left open; it has one connection fewer than pads.
+    QPolygonF outline;
+    for (const core::Point& p : board.outline) outline << QPointF(static_cast<double>(p.x), static_cast<double>(p.y));
+    int placed = 0;
+    for (const core::Footprint& footprint : board.footprints) {
+        if (outline.size() < 3 || outline.containsPoint(QPointF(static_cast<double>(footprint.position.x), static_cast<double>(footprint.position.y)), Qt::OddEvenFill)) ++placed;
+    }
+    int nets = 0, routedNets = 0, connections = 0;
+    for (const auto& [net, count] : pads) {
+        if (net <= 0 || count < 2) continue;
+        ++nets;
+        connections += count - 1;
+        if (open[net] == 0) ++routedNets;
+    }
+    const int counts[3][2] = {{placed, static_cast<int>(board.footprints.size())}, {routedNets, nets}, {std::max(0, connections - total), connections}};
+    for (int row = 0; row < 3; ++row) {
+        m_statusBars[row]->setRange(0, std::max(1, counts[row][1]));
+        m_statusBars[row]->setValue(counts[row][1] == 0 ? 1 : counts[row][0]);
+        m_statusCounts[row]->setText(QStringLiteral("%1/%2").arg(counts[row][0]).arg(counts[row][1]));
+    }
+    refreshStatusProblems();
+}
+
+void MainWindow::refreshStatusProblems() {
+    if (!m_statusProblems) return;
+    const int found = m_problems ? m_problems->count() : 0;
+    m_statusProblems->setText(found == 0 ? tr("none") : QString::number(found));
+    m_statusProblems->setStyleSheet(found == 0 ? QString() : QStringLiteral("color: #ff5a4f; font-weight: 600;"));
 }
 
 // The parts selected now, when there are several: symbols of the sheet shown, or footprints of the board.
@@ -3410,6 +3648,8 @@ bool MainWindow::openFile(const QString& path) {
     m_saved = io::writeBoard(m_session.board);
     boardInFile();
     m_view->select({});
+    m_gitRoot = git::topLevel(path);
+    refreshGit();
     m_session.notify();
     m_view->fit();
     return true;
@@ -3428,7 +3668,224 @@ bool MainWindow::save() {
     m_saved = io::writeBoard(m_session.board);
     boardInFile();
     refreshTitle();
+    if (m_gitRoot.isEmpty() || !QDir::cleanPath(QFileInfo(m_path).absoluteFilePath()).startsWith(m_gitRoot + QLatin1Char('/'))) m_gitRoot = git::topLevel(m_path);
+    refreshGit();
     return true;
+}
+
+// ---- git ------------------------------------------------------------------------
+
+QList<MainWindow::GitRepository> MainWindow::gitRepositories() {
+    QList<GitRepository> all;
+    QSettings settings;
+    const int count = settings.beginReadArray(QStringLiteral("git/repositories"));
+    for (int i = 0; i < count; ++i) {
+        settings.setArrayIndex(i);
+        all.push_back({settings.value(QStringLiteral("url")).toString(), settings.value(QStringLiteral("folder")).toString()});
+    }
+    settings.endArray();
+    return all;
+}
+
+static void keepRepositories(const QList<MainWindow::GitRepository>& all) {
+    QSettings settings;
+    settings.beginWriteArray(QStringLiteral("git/repositories"), static_cast<int>(all.size()));
+    for (int i = 0; i < all.size(); ++i) {
+        settings.setArrayIndex(i);
+        settings.setValue(QStringLiteral("url"), all[i].url);
+        settings.setValue(QStringLiteral("folder"), all[i].folder);
+    }
+    settings.endArray();
+}
+
+// The last one used first.
+void MainWindow::rememberRepository(const QString& url, const QString& folder) {
+    QList<GitRepository> all = gitRepositories();
+    all.removeIf([&](const GitRepository& known) { return QDir::cleanPath(known.folder) == QDir::cleanPath(folder); });
+    all.prepend({url, QDir::cleanPath(folder)});
+    keepRepositories(all);
+}
+
+void MainWindow::forgetRepository(const QString& folder) {
+    QList<GitRepository> all = gitRepositories();
+    all.removeIf([&](const GitRepository& known) { return QDir::cleanPath(known.folder) == QDir::cleanPath(folder); });
+    keepRepositories(all);
+    refreshSheets();
+}
+
+bool MainWindow::gitProblem(const QString& title, const QString& what) {
+    QString text = what;
+    if (git::executable().isEmpty()) {
+        text = tr("Git is not installed on this computer. Install it from git-scm.com (Git for Windows) and try again.");
+    } else if (what.contains(QStringLiteral("Authentication failed"), Qt::CaseInsensitive) || what.contains(QStringLiteral("could not read Username"), Qt::CaseInsensitive) ||
+               what.contains(QStringLiteral("Permission denied"), Qt::CaseInsensitive)) {
+        text = tr("Git could not sign in to the repository. Sign in once with git (on Windows the Git Credential Manager asks in its own window), then try again.") + QStringLiteral("\n\n") + what;
+    }
+    statusBar()->showMessage(title + QStringLiteral(": ") + what.section(QLatin1Char('\n'), -1), 10000);
+    if (!qEnvironmentVariableIsSet("CTRLBOARD_QUIET_GIT")) QMessageBox::warning(this, title, text);
+    return false;
+}
+
+void MainWindow::refreshGit() {
+    if (!m_gitRoot.isEmpty() && !QDir(m_gitRoot).exists()) m_gitRoot.clear();
+    if (m_gitRoot.isEmpty()) {
+        m_gitFiles.clear();
+        m_gitStatus.clear();
+        m_gitBranch.clear();
+        m_gitAhead = m_gitBehind = 0;
+    } else {
+        m_gitFiles = git::files(m_gitRoot);
+        m_gitStatus = git::status(m_gitRoot);
+        m_gitBranch = git::branch(m_gitRoot);
+        git::aheadBehind(m_gitRoot, m_gitAhead, m_gitBehind);
+    }
+    refreshSheets();
+}
+
+// Opens what is in the repository: its board (the first one, when there are several), or only its files.
+bool MainWindow::openRepository(const QString& folder) {
+    const QString root = git::topLevel(folder);
+    if (root.isEmpty()) return gitProblem(tr("Git"), tr("%1 is not a git repository (any more).").arg(QDir::toNativeSeparators(folder)));
+    QStringList boards;
+    for (const QString& relative : git::files(root)) {
+        if (relative.endsWith(QStringLiteral(".ctrlboard"), Qt::CaseInsensitive)) boards << relative;
+    }
+    std::sort(boards.begin(), boards.end(), [](const QString& a, const QString& b) { return a.count(QLatin1Char('/')) != b.count(QLatin1Char('/')) ? a.count(QLatin1Char('/')) < b.count(QLatin1Char('/')) : a < b; });
+    if (!boards.isEmpty() && QFileInfo(root + QLatin1Char('/') + boards.first()) != QFileInfo(m_path)) {
+        if (!confirmDiscard() || !openFile(root + QLatin1Char('/') + boards.first())) return false;
+    }
+    m_gitRoot = root;
+    refreshGit();
+    return true;
+}
+
+bool MainWindow::cloneRepository(const QString& url, const QString& folder) {
+    if (url.trimmed().isEmpty() || folder.isEmpty()) return false;
+    if (QDir(folder).exists() && !QDir(folder).isEmpty()) {
+        // Cloned before: it is opened as it is.
+        if (!git::topLevel(folder).isEmpty()) {
+            rememberRepository(url.trimmed(), folder);
+            return openRepository(folder);
+        }
+        return gitProblem(tr("Clone from Git"), tr("The folder %1 is not empty.").arg(QDir::toNativeSeparators(folder)));
+    }
+    QDir().mkpath(QFileInfo(folder).absolutePath());
+    const git::Result result = git::run({QStringLiteral("clone"), url.trimmed(), folder}, QFileInfo(folder).absolutePath(), this, tr("Cloning %1...").arg(url.trimmed()));
+    if (!result.ok()) return gitProblem(tr("Clone from Git"), result.problem());
+    rememberRepository(url.trimmed(), folder);
+    return openRepository(folder);
+}
+
+bool MainWindow::gitPull() {
+    if (m_gitRoot.isEmpty()) return gitProblem(tr("Pull"), tr("The open board is not in a git repository. Clone one first (File > Git > Clone from Git...)."));
+    if (!confirmDiscard()) return false;
+    const QString before = m_path.isEmpty() ? QString() : QString::fromStdString(m_saved);
+    const git::Result result = git::run({QStringLiteral("pull"), QStringLiteral("--no-rebase"), QStringLiteral("--no-edit")}, m_gitRoot, this, tr("Pulling..."));
+    if (!result.ok()) {
+        refreshGit();
+        return gitProblem(tr("Pull"), result.problem());
+    }
+    // What came changes the open board: it is read again.
+    if (!m_path.isEmpty() && QFileInfo::exists(m_path)) {
+        QFile file(m_path);
+        if (file.open(QIODevice::ReadOnly)) {
+            const QByteArray now = file.readAll();
+            file.close();
+            if (QString::fromUtf8(now) != before) {
+                const QString path = m_path;
+                openFile(path);
+            }
+        }
+    }
+    refreshGit();
+    statusBar()->showMessage(result.out.contains(QStringLiteral("Already up to date")) ? tr("Already up to date") : tr("Pulled from git"), 6000);
+    return true;
+}
+
+bool MainWindow::gitCommitAndPush(const QString& message) {
+    if (m_gitRoot.isEmpty()) return gitProblem(tr("Push"), tr("The open board is not in a git repository. Clone one first (File > Git > Clone from Git...)."));
+    if (io::writeBoard(m_session.board) != m_saved && !save()) return false;
+    git::Result result = git::run({QStringLiteral("add"), QStringLiteral("--all")}, m_gitRoot, nullptr, {}, 60000);
+    if (!result.ok()) return gitProblem(tr("Push"), result.problem());
+    if (!git::status(m_gitRoot).isEmpty()) {
+        const QString text = message.trimmed().isEmpty() ? tr("Changes from ctrlBOARD") : message.trimmed();
+        result = git::run({QStringLiteral("commit"), QStringLiteral("-m"), text}, m_gitRoot, nullptr, {}, 60000);
+        if (!result.ok() && result.problem().contains(QStringLiteral("user.email"))) {
+            // A computer where git does not know who commits yet: the name of the account of the computer.
+            const QString who = qEnvironmentVariable("USERNAME", qEnvironmentVariable("USER", QStringLiteral("ctrlBOARD")));
+            result = git::run({QStringLiteral("-c"), QStringLiteral("user.name=") + who, QStringLiteral("-c"), QStringLiteral("user.email=") + who + QStringLiteral("@ctrlboard.local"),
+                               QStringLiteral("commit"), QStringLiteral("-m"), text}, m_gitRoot, nullptr, {}, 60000);
+        }
+        if (!result.ok()) {
+            refreshGit();
+            return gitProblem(tr("Commit"), result.problem());
+        }
+    }
+    result = git::run({QStringLiteral("push")}, m_gitRoot, this, tr("Pushing..."));
+    if (!result.ok() && result.problem().contains(QStringLiteral("no upstream branch"))) {
+        result = git::run({QStringLiteral("push"), QStringLiteral("--set-upstream"), QStringLiteral("origin"), QStringLiteral("HEAD")}, m_gitRoot, this, tr("Pushing..."));
+    }
+    refreshGit();
+    if (!result.ok()) return gitProblem(tr("Push"), result.problem());
+    statusBar()->showMessage(tr("Pushed to git"), 6000);
+    return true;
+}
+
+void MainWindow::cloneDialog() {
+    if (git::executable().isEmpty()) {
+        gitProblem(tr("Clone from Git"), QString());
+        return;
+    }
+    QDialog dialog(this);
+    dialog.setWindowTitle(tr("Clone from Git"));
+    auto* form = new QFormLayout(&dialog);
+    auto* address = new QComboBox(&dialog);
+    address->setObjectName(QStringLiteral("gitAddress"));
+    address->setEditable(true);
+    address->setMinimumWidth(460);
+    for (const GitRepository& repository : gitRepositories()) {
+        if (address->findText(repository.url) < 0) address->addItem(repository.url);
+    }
+    address->setCurrentText(QString());
+    address->lineEdit()->setPlaceholderText(QStringLiteral("https://github.com/user/board.git"));
+    auto* folder = new QLineEdit(&dialog);
+    auto* browse = new QPushButton(tr("Browse..."), &dialog);
+    auto* row = new QHBoxLayout;
+    row->addWidget(folder, 1);
+    row->addWidget(browse);
+    const QString parent = QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation) + QStringLiteral("/ctrlBOARD");
+    bool typed = false;
+    connect(folder, &QLineEdit::textEdited, &dialog, [&typed] { typed = true; });
+    connect(address, &QComboBox::currentTextChanged, &dialog, [&](const QString& url) {
+        if (!typed) folder->setText(QDir::toNativeSeparators(parent + QLatin1Char('/') + git::nameFromUrl(url)));
+    });
+    connect(browse, &QPushButton::clicked, &dialog, [&] {
+        const QString chosen = QFileDialog::getExistingDirectory(&dialog, tr("Clone into"), parent);
+        if (!chosen.isEmpty()) {
+            typed = true;
+            folder->setText(QDir::toNativeSeparators(chosen + QLatin1Char('/') + git::nameFromUrl(address->currentText())));
+        }
+    });
+    form->addRow(tr("Address"), address);
+    form->addRow(tr("Folder"), row);
+    auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
+    buttons->button(QDialogButtonBox::Ok)->setText(tr("Clone"));
+    form->addRow(buttons);
+    connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
+    connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+    if (dialog.exec() != QDialog::Accepted || address->currentText().trimmed().isEmpty()) return;
+    if (!confirmDiscard()) return;
+    cloneRepository(address->currentText().trimmed(), QDir::fromNativeSeparators(folder->text().trimmed()));
+}
+
+void MainWindow::commitDialog() {
+    if (m_gitRoot.isEmpty()) {
+        gitProblem(tr("Push"), tr("The open board is not in a git repository. Clone one first (File > Git > Clone from Git...)."));
+        return;
+    }
+    bool ok = false;
+    const QString message = QInputDialog::getMultiLineText(this, tr("Commit and Push"), tr("What changed:"), QString(), &ok);
+    if (ok) gitCommitAndPush(message);
 }
 
 // Where a file dialog opens: beside the open board, else where the last board was opened or saved, else the
@@ -3468,7 +3925,7 @@ void MainWindow::restoreWindow() {
     }
     // The panels as they were left. The first time (and once after the panels became freely sizable): the
     // layers tall enough to show all of them, the findings low, the properties what is left.
-    m_panelsRestored = restoreState(settings.value(QStringLiteral("window/state3")).toByteArray(), 3);
+    m_panelsRestored = restoreState(settings.value(QStringLiteral("window/state4")).toByteArray(), 4);
     showPageItems();   // the panels put back are those of the page shown
 }
 
@@ -3533,7 +3990,7 @@ void MainWindow::closeEvent(QCloseEvent* event) {
         // The size of the window and where the panels are, for the next start.
         QSettings settings;
         settings.setValue(QStringLiteral("window/geometry2"), saveGeometry());
-        settings.setValue(QStringLiteral("window/state3"), saveState(3));
+        settings.setValue(QStringLiteral("window/state4"), saveState(4));
         event->accept();
     } else {
         event->ignore();
@@ -4532,6 +4989,7 @@ void MainWindow::excludeFinding(int row) {
 void MainWindow::showProblems(const QStringList& lines, const std::vector<core::Point>& places) {
     m_problems->clear();
     m_problems->addItems(lines);
+    refreshStatusProblems();
     m_problemPlaces = places;
     m_problemTypes.clear();  // filled by the rule check only: other lists have nothing to exclude
     m_view->setMarkers(places);
@@ -5101,6 +5559,25 @@ void MainWindow::showPageItems() {
     const int commands = pageOfActions(), panels = pageOfPanels();
     for (const auto& [action, pages] : m_pageActions) action->setVisible((pages & commands) != 0);
     for (const auto& [panel, pages] : m_pagePanels) panel->setVisible((pages & panels) != 0);
+    if (m_status) m_status->setVisible((panels & OnBoard) != 0);
+    keepProjectOnTop();
+}
+
+// The project with its documents is always at the top of the left column, as in Altium; the nets and any
+// other panel of that side go under it, whatever an older layout put back.
+void MainWindow::keepProjectOnTop() {
+    QDockWidget* project = m_sheets ? qobject_cast<QDockWidget*>(m_sheets->parentWidget()) : nullptr;
+    if (!project || project->isFloating() || dockWidgetArea(project) != Qt::LeftDockWidgetArea || !isVisible()) return;
+    for (QDockWidget* panel : findChildren<QDockWidget*>()) {
+        if (panel == project || panel->isHidden() || panel->isFloating() || dockWidgetArea(panel) != Qt::LeftDockWidgetArea) continue;
+        const bool sameColumn = panel->geometry().left() < project->geometry().right() && project->geometry().left() < panel->geometry().right();
+        if (!tabifiedDockWidgets(panel).contains(project) && (!sameColumn || panel->geometry().top() >= project->geometry().top())) continue;
+        const int below = panel->height(), above = project->height();
+        removeDockWidget(panel);
+        splitDockWidget(project, panel, Qt::Vertical);
+        panel->show();
+        resizeDocks({project, panel}, {std::max(above, 120), std::max(below, 120)}, Qt::Vertical);
+    }
 }
 
 // The buttons down the left side of the schematic: one for each thing that
