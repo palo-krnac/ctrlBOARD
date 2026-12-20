@@ -5279,7 +5279,18 @@ void MainWindow::autoroute() {
         }
         return !stop.load();
     };
-    const int connections = std::max<int>(1, static_cast<int>(core::findAirwires(m_session.board).size()));
+    // All connections of the board, as the status counts them: a net of n pads has n - 1.
+    int connections = 0;
+    {
+        std::map<int, int> pads;
+        for (const core::Footprint& footprint : m_session.board.footprints) {
+            for (const core::Pad& pad : footprint.pads) ++pads[pad.net];
+        }
+        for (const auto& [net, count] : pads) {
+            if (net > 0 && count >= 2) connections += count - 1;
+        }
+        connections = std::max(1, connections);
+    }
     QProgressDialog progress(tr("Routing..."), tr("Stop"), 0, 100, this);
     progress.setObjectName(QStringLiteral("autorouteProgress"));
     progress.setWindowTitle(tr("Autoroute"));
@@ -5319,7 +5330,7 @@ void MainWindow::autoroute() {
             const auto now = std::chrono::steady_clock::now();
             if (now - lastCount > std::chrono::milliseconds(300)) {
                 const int open = static_cast<int>(core::findAirwires(m_session.board).size());
-                percent = std::clamp(100 - open * 100 / connections, 0, 99);
+                percent = std::clamp((connections - open) * 100 / connections, 0, 99);
                 lastCount = now;
             }
         }
