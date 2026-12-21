@@ -544,7 +544,7 @@ std::string addTabsAround(Board& panel, PanelResult& result, const PanelOptions&
         for (Point p : points) out.emplace_back(p.x + by.x, p.y + by.y);
         return out;
     };
-    const Coord g = options.gap, half = options.tabWidth / 2;
+    const Coord g = options.gap;
     Paths64 boards;
     for (Point by : offsets) boards.push_back(path(board.outline, by));
     boards = Clipper2Lib::Union(boards, Clipper2Lib::FillRule::NonZero);
@@ -553,8 +553,6 @@ std::string addTabsAround(Board& panel, PanelResult& result, const PanelOptions&
                               {result.width - options.rail, result.height - options.rail}, {options.rail, result.height - options.rail}}, {0, 0})};
     const Paths64 slots = Clipper2Lib::Difference(Clipper2Lib::Intersect(grown, inner, Clipper2Lib::FillRule::NonZero), boards, Clipper2Lib::FillRule::NonZero);
 
-    const int count = static_cast<int>((options.tabWidth - options.biteDrill) / options.biteSpacing) + 1;
-    const Coord first = -static_cast<Coord>(count - 1) * options.biteSpacing / 2;
     const double reach = static_cast<double>(board.rules.holeClearance) + static_cast<double>(options.biteDrill) / 2 + 2.0;
     // The copper near the side being tried: holes are no deeper in than `deepest`, so only that band counts.
     std::vector<const Shape*> nearSide;
@@ -609,21 +607,37 @@ std::string addTabsAround(Board& panel, PanelResult& result, const PanelOptions&
             Coord lastEnd = -fromMm(1);
             for (int k = 0; k < wantedCount; ++k) {
                 const Coord wanted = static_cast<Coord>(std::llround(static_cast<double>(side.length) * (k + 0.5) / wantedCount));
+                // The width of this tab: as asked, or narrower (fewer holes) where copper comes near the edge
+                // everywhere along the side, before it is put on the copper.
+                Coord tabHalf = options.tabWidth / 2, tabFirst = 0;
+                int tabCount = 0;
+                const auto useWidth = [&](Coord width) {
+                    tabHalf = width / 2;
+                    tabCount = static_cast<int>((width - options.biteDrill) / options.biteSpacing) + 1;
+                    tabFirst = -static_cast<Coord>(tabCount - 1) * options.biteSpacing / 2;
+                };
+                std::vector<Coord> widths{options.tabWidth};
+                const Coord narrowest = std::max<Coord>(fromMm(2), options.biteDrill + 2 * options.biteSpacing);
+                for (const double part : {0.75, 0.5}) {
+                    const Coord width = static_cast<Coord>(std::llround(static_cast<double>(options.tabWidth) * part));
+                    if (width >= narrowest && width < widths.back()) widths.push_back(width);
+                }
+                useWidth(options.tabWidth);
                 // Where along the side the tab can go: hits the board everywhere across its width, not deep, holes clear.
                 const auto tryAt = [&](Coord middle, bool needClear, std::vector<Point>& near, Coord& depth) {
-                    if (middle - half < lastEnd + fromMm(1) || middle - half < fromMm(0.5) || middle + half > side.length - fromMm(0.5)) return false;
+                    if (middle - tabHalf < lastEnd + fromMm(1) || middle - tabHalf < fromMm(0.5) || middle + tabHalf > side.length - fromMm(0.5)) return false;
                     near.clear();
                     depth = 0;
                     Coord shallow = deepest;
-                    for (int q = -1; q <= count; ++q) {
+                    for (int q = -1; q <= tabCount; ++q) {
                         // the two sides of the tab, then each hole
-                        const Coord lateral = q < 0 ? -half : q == count ? half : first + static_cast<Coord>(q) * options.biteSpacing;
+                        const Coord lateral = q < 0 ? -tabHalf : q == tabCount ? tabHalf : tabFirst + static_cast<Coord>(q) * options.biteSpacing;
                         const Point from{side.start.x + side.alongX * (middle + lateral), side.start.y + side.alongY * (middle + lateral)};
                         const Coord d = rayToOutline(board.outline, from, side.inX, side.inY, deepest);
                         if (d < 0) return false;
                         depth = std::max(depth, d);
                         shallow = std::min(shallow, d);
-                        if (q >= 0 && q < count) {
+                        if (q >= 0 && q < tabCount) {
                             const Point hole{from.x + side.inX * d + by.x, from.y + side.inY * d + by.y};
                             if (needClear && !clearOfCopper(hole, by)) return false;
                             near.push_back(hole);
@@ -633,16 +647,25 @@ std::string addTabsAround(Board& panel, PanelResult& result, const PanelOptions&
                 };
                 std::vector<Point> near;
                 Coord depth = 0, chosen = wanted;
-                bool found = tryAt(wanted, true, near, depth);
-                for (Coord shift = fromMm(0.25); !found && shift < side.length; shift += fromMm(0.25)) {
-                    for (const Coord tried : {wanted - shift, wanted + shift}) {
-                        if (tryAt(tried, true, near, depth)) {
-                            chosen = tried, found = true;
-                            break;
+                bool found = false;
+                for (const Coord width : widths) {
+                    useWidth(width);
+                    found = tryAt(wanted, true, near, depth);
+                    for (Coord shift = fromMm(0.25); !found && shift < side.length; shift += fromMm(0.25)) {
+                        for (const Coord tried : {wanted - shift, wanted + shift}) {
+                            if (tryAt(tried, true, near, depth)) {
+                                chosen = tried, found = true;
+                                break;
+                            }
                         }
+                    }
+                    if (found) {
+                        if (width < options.tabWidth) ++result.narrowTabs;
+                        break;
                     }
                 }
                 if (!found) {
+                    useWidth(options.tabWidth);
                     // No place with the holes clear: the nearest where the tab meets the board, told as on copper.
                     for (Coord shift = 0; !found && shift < side.length; shift += fromMm(0.25)) {
                         for (const Coord tried : {wanted - shift, wanted + shift}) {
@@ -655,7 +678,7 @@ std::string addTabsAround(Board& panel, PanelResult& result, const PanelOptions&
                     }
                 }
                 if (!found) continue;
-                lastEnd = chosen + half;
+                lastEnd = chosen + tabHalf;
                 // Out from the box across the slot to what stays.
                 const Point middleOnBox{side.start.x + side.alongX * chosen + by.x, side.start.y + side.alongY * chosen + by.y};
                 // From the board edge at the middle of the tab, outwards while in the slot; `out` is from the box.
@@ -668,7 +691,7 @@ std::string addTabsAround(Board& panel, PanelResult& result, const PanelOptions&
                 const auto at = [&](Coord lateral, Coord in) {
                     return Point{middleOnBox.x + side.alongX * lateral + side.inX * in, middleOnBox.y + side.alongY * lateral + side.inY * in};
                 };
-                tabs.push_back(path({at(-half, inEnd), at(half, inEnd), at(half, -outEnd), at(-half, -outEnd)}, {0, 0}));
+                tabs.push_back(path({at(-tabHalf, inEnd), at(tabHalf, inEnd), at(tabHalf, -outEnd), at(-tabHalf, -outEnd)}, {0, 0}));
                 held[c] = true;
                 // The holes: on this board's edge, and on the next copy's if the tab holds on to it.
                 Footprint bites;
@@ -680,8 +703,8 @@ std::string addTabsAround(Board& panel, PanelResult& result, const PanelOptions&
                 if (other >= 0 && other != static_cast<int>(c)) {
                     held[static_cast<std::size_t>(other)] = true;
                     const Point otherBy = offsets[static_cast<std::size_t>(other)];
-                    for (int q = 0; q < count; ++q) {
-                        const Coord lateral = first + static_cast<Coord>(q) * options.biteSpacing;
+                    for (int q = 0; q < tabCount; ++q) {
+                        const Coord lateral = tabFirst + static_cast<Coord>(q) * options.biteSpacing;
                         const Point from{middleOnBox.x + side.alongX * lateral - side.inX * (out - g - fromMm(1)) - otherBy.x,
                                          middleOnBox.y + side.alongY * lateral - side.inY * (out - g - fromMm(1)) - otherBy.y};
                         const Coord d = rayToOutline(board.outline, {from.x, from.y}, -side.inX, -side.inY, g + fromMm(12));
@@ -740,7 +763,28 @@ std::string addTabsAround(Board& panel, PanelResult& result, const PanelOptions&
 
 }  // namespace
 
+namespace {
+PanelResult makePanelWith(const Board& board, const PanelOptions& options, Board& panel, bool aroundOutline);
+}
+
 PanelResult makePanel(const Board& board, const PanelOptions& options, Board& panel) {
+    PanelResult result = makePanelWith(board, options, panel, false);
+    // A rectangle whose edges have copper near them all along: the slot milled along the outline lets every
+    // tab go its own way and be narrower where it must. Taken when it puts fewer tabs on the copper.
+    if (result.done && options.parting == PanelOptions::Parting::Tabs && result.tabsOnCopper > 0) {
+        Board other;
+        const PanelResult around = makePanelWith(board, options, other, true);
+        if (around.done && around.tabsOnCopper < result.tabsOnCopper) {
+            panel = std::move(other);
+            return around;
+        }
+    }
+    return result;
+}
+
+namespace {
+
+PanelResult makePanelWith(const Board& board, const PanelOptions& options, Board& panel, bool aroundOutline) {
     PanelResult result;
     if (options.columns < 1 || options.rows < 1 || options.columns * options.rows > 400 || options.gap < 0 || options.rail < 0) {
         result.reason = "columns and rows must be 1 at least, 400 boards at most, gap and rail not negative";
@@ -757,6 +801,7 @@ PanelResult makePanel(const Board& board, const PanelOptions& options, Board& pa
     for (Point p : board.outline) {
         if ((p.x != left && p.x != right) || (p.y != bottom && p.y != top)) rectangular = false;
     }
+    if (aroundOutline) rectangular = false;
     if (!rectangular && options.parting == PanelOptions::Parting::VCut) {
         result.reason = "V-cuts run straight across the whole panel, so only a rectangular board can be parted so; put this one on tabs";
         return result;
@@ -1074,6 +1119,8 @@ PanelResult makePanel(const Board& board, const PanelOptions& options, Board& pa
     result.done = true;
     return result;
 }
+
+}  // namespace
 
 int tidySilkTexts(Board& board, int* stuck) {
     int moved = 0, noRoom = 0;

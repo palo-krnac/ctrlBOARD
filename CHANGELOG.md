@@ -11,11 +11,13 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ### Úvodná stránka a okná
 - Pri každom spustení (keď sa neotvára konkrétny súbor) sa otvorí úvodná stránka: zoznam projektov z GitHubu uložených v programe na výber (dvojklik alebo Otvoriť; projekt, ktorý už nie je v počítači, sa pri otvorení stiahne znova), stiahnutie nového projektu podľa adresy, Nová doska a Otvoriť dosku. Projekt sa dá odstrániť zo zoznamu (priečinok na disku zostane). Znova sa otvorí cez Súbor > Úvodná stránka.
+- Na úvodnej stránke je aj zoznam naposledy otvorených dosiek (do 10, príklady nie); dvojklik dosku otvorí.
 - Priečinok, kam sa projekty sťahujú, sa nastaví na úvodnej stránke (Zmeniť...) alebo cez Súbor > Git > Priečinok pre stiahnuté projekty; používa ho aj okno Clone from Git.
 - Schéma, doska, knižnica a 3D, ktoré boli pri zatvorení programu vo vlastných oknách, sa pri ďalšom spustení otvoria znova vo vlastných oknách tam, kde boli (aj na druhom monitore; ak monitor chýba, okno ostane na tom, ktorý je).
 
 ### Panel
 - Panel aj z dosky iného tvaru než obdĺžnik (okrúhla, s výrezmi, do L…): frézovaný kanál ide po obryse každej dosky, mostíky začínajú na jej hrane a siahajú k rámu, k susednej doske alebo k materiálu medzi doskami. Každá dierka mostíka sedí na hrane tam, kde ju pretína jej vlastná čiara. Odpad, ktorý by nič nedržalo, sa vyfrézuje tiež. V-drážky ostávajú pre obdĺžnikové dosky; pri inom tvare okno vyberie mostíky samo.
+- Kde meď ide blízko hrany, mostík sa najprv zúži (na ¾ a ½ šírky, aspoň 2 mm) a hľadá miesto s dierkami mimo medi; až potom ostane na medi. Obdĺžniková doska s meďou popri hranách dostane frézovaný kanál po obryse, ak tak menej mostíkov padne na meď. openesc-30x30: mostíky na medi 12 → 8, ctrl32-eval-s3 3 → 0. Okno a MCP (`narrow_tabs`) hlásia, koľko sa ich zúžilo.
 - Kresby a meď bez siete mimo dosky (poznámky k vrstvám, logá) sa do panelu nekopírujú – boli by mimo neho.
 
 ### Kontrola pravidiel (DRC)
@@ -25,7 +27,20 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 - Plôšky bez medi (len na F.Paste alebo F.Mask – okná šablóny pod veľkou plôškou, otvory v maske) sa prenášali ako medené plôšky: meď navyše v Gerberoch, skraty a tisíce falošných chýb DRC. Teraz sú z nich otvory v paste a maske, ako ich autor nakreslil.
 - Prenášajú sa pravidlá návrhu: z .kicad_pro (KiCad 6+) najmenšie šírky, prechody, prstenec, diery, vôle a triedy sietí; z dosky KiCadu 5 nastavenia a triedy (net_class).
 - Medené vrstvy, ktoré KiCad 5 dovolil premenovať (napr. „GND“, „GND2“), sa spoznajú podľa druhu; predtým mala doska menej vrstiev a vnútorné spoje a rozliatia skončili na F.Cu.
+- Plôšky súčiastky s rovnakým číslom, z ktorých KiCad dal sieť len jednej (napr. viac plôšok GND pod puzdrom), dostanú tú istú sieť. hades: 32 plôšok, chyby DRC 49 → 17.
 - Príklady opravené: openesc-20x20, openesc-30x30 a openfc-lite (okná šablóny), vesc-4.12 má znova 4 vrstvy, všetkých 7 prenesených dosiek má pravidlá z KiCadu. Chyby DRC napr. vesc-4.12 1936 → 9, openesc-20x20 4465 → 250, hades 406 → 49.
+
+### Import z Altia
+- Vrstvy podľa poradia v doske (Board6), vrátane vnútorných rovín (PLANE): rovina sa prenesie ako rozliata meď s jej sieťou, rozdelená rovina (Split Plane) po častiach. Čiary na rovinách sú deliace čiary, nie spoje.
+- Prenášajú sa pravidlá návrhu (vôľa, šírky, prechody, diery, prstenec, okraj dosky, maska, pasta, potlač, courtyard), triedy sietí s ich pravidlami a spôsob pripojenia na rozliatu meď (priamo, termálne mostíky, bez pripojenia).
+- Rozliatia sa lejú v poradí z Altia (POURINDEX), plné pred šrafovanými.
+- Ak projekt (.PrjPcb) odkazuje na dosku s iným menom, vezme sa doska s menom projektu alebo jediná v priečinku, s poznámkou.
+- Skúšané dosky: miniFOC 4 vrstvy ako v Gerberoch, chyby DRC 280 → 2; PiDP11 80 → 0; eDP 1492 → 0; ElkPi sa už dá otvoriť.
+
+### Import z EAGLE
+- Prenášajú sa pravidlá návrhu z `<designrules>` (vôle, okraj dosky, šírky, diery, prstenec, maska).
+- Zakázané plochy puzdier (vrstvy tRestrict/bRestrict 39/40) sú courtyard súčiastky, nie zákaz pre celú dosku.
+- Obrys sa skladá ako graf: konce sa spoja do 0,02 mm a odbočky, ktoré nikam nevedú, sa odstránia; predtým jedna odbočka zhodila celý obrys. SparkFun RTK Surveyor: chyby DRC 2711 → 84, nespojené 137 → 3; Adafruit Metro M4 80 → 27; usb64 4 → 0.
 
 ### Okná vlastností
 - Zarovnanie písma, zvislá poloha, zrkadlenie, otočenie súčiastky, smer menovky, čitateľné písmo a tučný prvý riadok tabuľky sú ikony ako v textovom editore, nie rozbaľovacie zoznamy.

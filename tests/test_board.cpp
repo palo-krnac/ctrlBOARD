@@ -1408,6 +1408,38 @@ TEST_CASE("A board that is not a rectangle is put on a panel with a slot milled 
     }
 }
 
+TEST_CASE("A tab is made narrower where copper runs near the edge, before it is put on the copper") {
+    // Copper 0.3 mm from the lower edge all along but for a gap 3 mm wide in the middle: a tab of 5 mm does not
+    // fit there with its holes clear, one of 2.5 mm does.
+    Board board;
+    board.setRectangularOutline(fromMm(30), fromMm(20));
+    board.nets.push_back({"GND"});
+    board.tracks.push_back({1, 0, {fromMm(0.5), fromMm(0.425)}, {fromMm(13.5), fromMm(0.425)}, fromMm(0.25)});
+    board.tracks.push_back({1, 0, {fromMm(16.5), fromMm(0.425)}, {fromMm(29.5), fromMm(0.425)}, fromMm(0.25)});
+    PanelOptions options;
+    options.columns = 1;
+    options.rows = 1;
+    options.parting = PanelOptions::Parting::Tabs;
+    options.gap = fromMm(2);
+    Board panel;
+    const PanelResult made = makePanel(board, options, panel);
+    INFO(made.reason);
+    REQUIRE(made.done);
+    CHECK(made.tabsOnCopper == 0);
+    CHECK(made.narrowTabs >= 1);
+    // Every hole keeps the clearance from the copper.
+    for (const Footprint& part : panel.footprints) {
+        if (part.reference.rfind("MB", 0) != 0) continue;
+        for (const Pad& pad : part.pads) {
+            const Vec2 hole = toVec(padPosition(part, pad));
+            for (const Track& track : panel.tracks) {
+                CHECK(distance(hole, Shape::capsule(toVec(track.a), toVec(track.b), static_cast<double>(track.width) / 2)) >=
+                      static_cast<double>(board.rules.holeClearance + options.biteDrill / 2) - 1);
+            }
+        }
+    }
+}
+
 TEST_CASE("A panel of a board to be parted along V-cuts") {
     Board board;
     board.name = "small";

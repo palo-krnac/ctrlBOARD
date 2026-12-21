@@ -91,6 +91,8 @@ struct PanelResult {
     // Tab places (one for each edge, not for each copy) where no place along the edge kept the holes clear
     // of the copper of the board; the rule check will name the pads.
     int tabsOnCopper = 0;
+    // Tabs made narrower than asked (fewer holes) to keep their holes clear of the copper.
+    int narrowTabs = 0;
 };
 PanelResult makePanel(const Board& board, const PanelOptions& options, Board& panel);
 

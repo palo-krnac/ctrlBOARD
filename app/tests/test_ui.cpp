@@ -4295,6 +4295,30 @@ private slots:
         QVERIFY(seen);
         QCOMPARE(MainWindow::gitRepositories().size(), 1);
         QVERIFY(QFileInfo::exists(gone + "/board.ctrlboard"));
+
+        // The boards last opened from the disk: listed first the latest, one gone from the disk left out.
+        const auto recentKept = qScopeGuard([] { QSettings().remove(QStringLiteral("files/recent")); });
+        QSettings().remove(QStringLiteral("files/recent"));
+        Board other = sample();
+        other.name = "on the disk";
+        const QString local = place.filePath("local/esc.ctrlboard");
+        QDir().mkpath(place.filePath("local"));
+        ctrlboard::io::saveBoard(other, local.toStdString());
+        MainWindow::rememberRecentBoard(place.filePath("local/missing.ctrlboard"));
+        MainWindow::rememberRecentBoard(local);
+        QCOMPARE(MainWindow::recentBoards().first(), QDir::cleanPath(local));
+        seen = false;
+        onWelcome(&window, [&](QDialog* dialog) {
+            auto* recent = dialog->findChild<QListWidget*>(QStringLiteral("welcomeRecent"));
+            QVERIFY(recent);
+            QCOMPARE(recent->count(), 1);
+            QCOMPARE(recent->item(0)->text(), QStringLiteral("esc"));
+            seen = true;
+            emit recent->itemActivated(recent->item(0));
+        });
+        window.showWelcome();
+        QVERIFY(seen);
+        QCOMPARE(window.session().board.name, std::string("on the disk"));
     }
 
     void theWindowsOfTheirOwnComeBackWhereTheyWere() {

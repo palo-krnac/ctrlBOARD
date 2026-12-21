@@ -857,8 +857,11 @@ void MainWindow::buildActions() {
                                          .arg(core::toMm(made.height), 0, 'f', 2).arg(QDir::toNativeSeparators(path)), 12000);
             if (made.tabsOnCopper > 0) {
                 QMessageBox::warning(this, tr("Make a Panel"),
-                                     tr("On %1 board edges no place along the edge kept the holes of a tab clear of the copper.\n"
-                                        "The rule check of the panel names the pads; fewer or narrower tabs may fit.").arg(made.tabsOnCopper));
+                                     tr("On %1 board edges no place along the edge kept the holes of a tab clear of the copper, even with a narrower tab.\n"
+                                        "The rule check of the panel names the pads; the copper runs near the edge all along there.").arg(made.tabsOnCopper));
+            } else if (made.narrowTabs > 0) {
+                statusBar()->showMessage(statusBar()->currentMessage() + QStringLiteral(" — ") +
+                                             tr("tabs made narrower to keep their holes clear of the copper: %1").arg(made.narrowTabs), 12000);
             }
         } catch (const std::exception& error) {
             QMessageBox::warning(this, tr("Make a Panel"), QString::fromUtf8(error.what()));
@@ -3811,7 +3814,21 @@ bool MainWindow::openFile(const QString& path) {
     refreshGit();
     m_session.notify();
     m_view->fit();
+    rememberRecentBoard(path);
     return true;
+}
+
+QStringList MainWindow::recentBoards() { return QSettings().value(QStringLiteral("files/recent")).toStringList(); }
+
+void MainWindow::rememberRecentBoard(const QString& path) {
+    // Not the examples that come with the program: they open as new boards.
+    const QString file = QDir::cleanPath(QFileInfo(path).absoluteFilePath());
+    if (file.startsWith(QDir::cleanPath(QCoreApplication::applicationDirPath()) + QStringLiteral("/examples/"))) return;
+    QStringList all = recentBoards();
+    all.removeAll(file);
+    all.prepend(file);
+    while (all.size() > 10) all.removeLast();
+    QSettings().setValue(QStringLiteral("files/recent"), all);
 }
 
 bool MainWindow::save() {
@@ -3827,6 +3844,7 @@ bool MainWindow::save() {
     m_saved = io::writeBoard(m_session.board);
     boardInFile();
     refreshTitle();
+    rememberRecentBoard(m_path);
     if (m_gitRoot.isEmpty() || !QDir::cleanPath(QFileInfo(m_path).absoluteFilePath()).startsWith(m_gitRoot + QLatin1Char('/'))) m_gitRoot = git::topLevel(m_path);
     refreshGit();
     return true;
@@ -4379,7 +4397,18 @@ void MainWindow::showWelcome() {
     };
     QPushButton* fresh = button(QStringLiteral("file-plus"), tr("New Board"), QStringLiteral("welcomeNew"));
     QPushButton* openOne = button(QStringLiteral("folder-open"), tr("Open a Board..."), QStringLiteral("welcomeOpen"));
-    start->addStretch(1);
+    // The boards last worked on from the disk.
+    start->addSpacing(14);
+    start->addWidget(new QLabel(QStringLiteral("<b>%1</b>").arg(tr("Recent Boards")), &dialog));
+    auto* recent = new QListWidget(&dialog);
+    recent->setObjectName(QStringLiteral("welcomeRecent"));
+    for (const QString& file : recentBoards()) {
+        if (!QFileInfo::exists(file)) continue;
+        auto* row = new QListWidgetItem(Icons::get(QStringLiteral("file-board")), QFileInfo(file).completeBaseName(), recent);
+        row->setToolTip(QDir::toNativeSeparators(file));
+        row->setData(Qt::UserRole, file);
+    }
+    start->addWidget(recent, 1);
     auto* left = new QWidget(&dialog);
     left->setLayout(start);
     left->setFixedWidth(220);
@@ -4457,6 +4486,10 @@ void MainWindow::showWelcome() {
         const QString before = m_path;
         open();
         if (m_path != before) dialog.accept();
+    });
+    connect(recent, &QListWidget::itemActivated, &dialog, [&](QListWidgetItem* row) {
+        if (!confirmDiscard()) return;
+        if (openFile(row->data(Qt::UserRole).toString())) dialog.accept();
     });
     const auto openRow = [&](QTreeWidgetItem* row) {
         if (!row) return;
