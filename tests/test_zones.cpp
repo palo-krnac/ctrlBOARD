@@ -618,7 +618,7 @@ TEST_CASE("A pour keeps its own clearance, overlapping pours go by priority, and
     for (const ZoneArea& area : zoneAreas(grid.zones[0])) {
         for (const auto& hole : area.holes) {
             for (std::size_t i = 0; i < hole.size(); ++i) {
-                const Vec2 d{hole[(i + 1) % hole.size()].x - hole[i].x, hole[(i + 1) % hole.size()].y - hole[i].y};
+                const Vec2 d{static_cast<double>(hole[(i + 1) % hole.size()].x - hole[i].x), static_cast<double>(hole[(i + 1) % hole.size()].y - hole[i].y)};
                 if (std::hypot(d.x, d.y) < 2e5) continue;
                 if (std::abs(std::abs(d.x) - std::abs(d.y)) < 0.05 * std::hypot(d.x, d.y)) ++diagonal;
                 else if (std::abs(d.x) < 1e3 || std::abs(d.y) < 1e3) ++square;
