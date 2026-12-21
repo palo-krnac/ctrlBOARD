@@ -27,6 +27,10 @@ double cornerSaving(Corners corners) {
 }  // namespace
 
 TuneResult tuneLength(core::Board& board, int index, Coord target, Coord amplitude, Coord spacing, Corners corners) {
+    return tuneLengthAt(board, index, target, amplitude, spacing, corners, 0, -1);
+}
+
+TuneResult tuneLengthAt(core::Board& board, int index, Coord target, Coord amplitude, Coord spacing, Corners corners, int onSide, double around) {
     TuneResult result;
     if (index < 0 || index >= static_cast<int>(board.tracks.size())) {
         result.reason = "there is no such track";
@@ -35,6 +39,10 @@ TuneResult tuneLength(core::Board& board, int index, Coord target, Coord amplitu
     const core::Track track = board.tracks[static_cast<std::size_t>(index)];
     const double now = core::netLength(board, track.net);
     result.lengthMm = now / 1e6;
+    if (track.bow != 0) {
+        result.reason = "the track is an arc: pick a straight one";
+        return result;
+    }
     const double extra = static_cast<double>(target) - now;
     if (extra < 1'000) {
         result.reason = "the net is as long as asked for already";
@@ -69,7 +77,9 @@ TuneResult tuneLength(core::Board& board, int index, Coord target, Coord amplitu
     const auto build = [&](double side) {
         // side: +1 to the left of the direction of the track, -1 to the right.
         const double nx = -uy * side, ny = ux * side;
-        const double first = (length - needed) / 2 + gap;
+        // Around the point asked for (the middle of the track when none), as far as the track reaches.
+        const double middle = around >= 0 ? std::clamp(around, needed / 2, length - needed / 2) : length / 2;
+        const double first = middle - needed / 2 + gap;
         std::vector<Point> path = {track.a};
         const auto put = [&](double along, double up) {
             path.push_back({track.a.x + static_cast<Coord>(std::llround(ux * along + nx * up)), track.a.y + static_cast<Coord>(std::llround(uy * along + ny * up))});
@@ -116,6 +126,7 @@ TuneResult tuneLength(core::Board& board, int index, Coord target, Coord amplitu
     core::Board without = board;
     without.tracks.erase(without.tracks.begin() + index);
     for (const double side : {1.0, -1.0}) {
+        if (onSide != 0 && side != static_cast<double>(onSide)) continue;
         const std::vector<Point> path = build(side);
         bool clear = true;
         for (std::size_t i = 1; i < path.size() && clear; ++i) {
@@ -139,6 +150,7 @@ TuneResult tuneLength(core::Board& board, int index, Coord target, Coord amplitu
         }
         if (!clear) continue;
         core::Track piece = track;
+        piece.bow = 0;
         board.tracks.erase(board.tracks.begin() + index);
         for (std::size_t i = 1; i < path.size(); ++i) {
             if (path[i - 1] == path[i]) continue;
@@ -151,7 +163,7 @@ TuneResult tuneLength(core::Board& board, int index, Coord target, Coord amplitu
         result.lengthMm = core::netLength(board, track.net) / 1e6;
         return result;
     }
-    result.reason = "there is no room for the meander on either side of the track";
+    result.reason = onSide != 0 ? "there is no room for the meander on this side of the track" : "there is no room for the meander on either side of the track";
     return result;
 }
 
@@ -162,6 +174,10 @@ TuneResult tunePairLength(core::Board& board, int index, Coord target, Coord amp
         return result;
     }
     const core::Track first = board.tracks[static_cast<std::size_t>(index)];
+    if (first.bow != 0) {
+        result.reason = "the track is an arc: pick a straight one";
+        return result;
+    }
     core::DiffPair pair;
     bool inPair = false;
     for (const core::DiffPair& known : core::findDiffPairs(board)) {
@@ -307,6 +323,7 @@ TuneResult tunePairLength(core::Board& board, int index, Coord target, Coord amp
             points.insert(points.end(), path.begin(), path.end());
             points.push_back(highEnd);
             core::Track piece = track;
+            piece.bow = 0;
             for (std::size_t i = 1; i < points.size(); ++i) {
                 if (points[i - 1] == points[i]) continue;
                 piece.a = points[i - 1];
@@ -423,7 +440,7 @@ MatchResult matchLengths(core::Board& board, const std::vector<int>& nets, Coord
             std::vector<std::pair<double, int>> tracks;
             for (std::size_t i = 0; i < board.tracks.size(); ++i) {
                 const core::Track& track = board.tracks[i];
-                if (track.net != net || track.teardrop || track.locked) continue;
+                if (track.net != net || track.teardrop || track.locked || track.bow != 0) continue;
                 tracks.emplace_back(std::hypot(static_cast<double>(track.b.x - track.a.x), static_cast<double>(track.b.y - track.a.y)), static_cast<int>(i));
             }
             std::sort(tracks.begin(), tracks.end(), [](const auto& a, const auto& b) { return a.first > b.first; });

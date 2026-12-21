@@ -1,6 +1,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <algorithm>
+#include <cstring>
 #include <filesystem>
 #include <fstream>
 #include <map>
@@ -2241,4 +2242,86 @@ TEST_CASE("A table turns about its middle, as KiCad turns tables") {
     REQUIRE(io::renderSchematicSvg(loaded.schematic).find("class=\"table\" font-size=\"1.27\" transform=\"rotate(-90 ") != std::string::npos);
     for (int i = 0; i < 3; ++i) table.turn();
     REQUIRE(table.rotation == 0);
+}
+
+TEST_CASE("Cells of a table are joined and line up their text to the left, the middle or the right") {
+    Schematic sheet;
+    SchTable table;
+    table.at = {fromMm(10), fromMm(100)};
+    table.resize(3, 3);
+    table.columns = {fromMm(20), fromMm(20), fromMm(20)};
+    table.cells = {{"Title over three", "", ""}, {"A", "Middle", "Right"}, {"x", "y", "z"}};
+    table.align = {"c", "lcr"};
+    REQUIRE(table.merge(0, 0, 1, 3));
+    CHECK(table.mergeAt(0, 2) == &table.merged[0]);
+    CHECK(table.hidden(0, 1));
+    CHECK(!table.hidden(0, 0));
+    CHECK(!table.hidden(1, 1));
+    CHECK(table.alignOf(0, 0) == 'c');
+    CHECK(table.alignOf(1, 2) == 'r');
+    CHECK(table.alignOf(2, 2) == 'l');
+    CHECK(!table.merge(2, 2, 2, 1));   // out of the table
+    // A join over another replaces it; 1 x 1 splits.
+    REQUIRE(table.merge(1, 1, 2, 2));
+    CHECK(table.merged.size() == 2);
+    REQUIRE(table.merge(1, 1, 1, 1));
+    CHECK(table.merged.size() == 1);
+    // Made smaller, a join is cut to the table.
+    SchTable smaller = table;
+    smaller.resize(3, 2);
+    REQUIRE(smaller.merged.size() == 1);
+    CHECK(smaller.merged[0].columns == 2);
+    smaller.resize(3, 1);
+    CHECK(smaller.merged.empty());
+    sheet.tables.push_back(table);
+
+    // The picture: the title in the middle of the three cells, no line between them; the second row as asked.
+    // Letters are drawn as strokes: the room of the strokes of a text tells where it stands.
+    const std::string svg = io::renderSchematicSvg(sheet, io::drawingStyle("ctrlboard"));
+    const auto spread = [&](const std::string& words) {
+        const std::size_t title = svg.find("<title>" + words + "</title>");
+        REQUIRE(title != std::string::npos);
+        const std::size_t d = svg.rfind(" d=\"", title) + 4;
+        const std::string path = svg.substr(d, svg.find('"', d) - d);
+        double low = 1e9, high = -1e9;
+        for (std::size_t i = 0; i < path.size();) {
+            if (path[i] == 'M' || path[i] == 'L') {
+                char* end = nullptr;
+                const double x = std::strtod(path.c_str() + i + 1, &end);
+                low = std::min(low, x), high = std::max(high, x);
+                i = static_cast<std::size_t>(end - path.c_str());
+            } else {
+                ++i;
+            }
+        }
+        return std::pair{low, high};
+    };
+    // The table's left edge in the picture.
+    const std::size_t box = svg.find("<rect", svg.find("class=\"table\""));
+    const std::size_t xAt = svg.find(" x=\"", box) + 4;
+    const double left = std::strtod(svg.c_str() + xAt, nullptr);
+    const auto [titleLow, titleHigh] = spread("Title over three");
+    CHECK(std::abs((titleLow + titleHigh) / 2 - (left + 30)) < 0.3);   // the middle of the three cells
+    const auto [rightLow, rightHigh] = spread("Right");
+    CHECK(std::abs(rightHigh - (left + 60 - 0.635)) < 0.3);            // to the right of the third cell
+    const auto [middleLow, middleHigh] = spread("Middle");
+    CHECK(std::abs((middleLow + middleHigh) / 2 - (left + 30)) < 0.3);
+    const auto [aLow, aHigh] = spread("A");
+    CHECK(std::abs(aLow - (left + 0.635)) < 0.3);
+    // No upright line through the first row between its cells; the others have theirs.
+    int uprights = 0;
+    for (std::size_t at = svg.find("<line", box); at != std::string::npos && at < svg.find("</g>", box); at = svg.find("<line", at + 1)) {
+        const std::string line = svg.substr(at, svg.find("/>", at) - at);
+        const auto value = [&](const char* name) { return std::strtod(line.c_str() + line.find(name) + std::strlen(name) + 2, nullptr); };
+        if (std::abs(value("x1") - value("x2")) < 1e-6) ++uprights;
+    }
+    CHECK(uprights == 2 * 2);   // two lines between columns, in the two rows that are not joined
+    // Kept in the file.
+    Board board;
+    board.schematic = sheet;
+    const Board again = io::readBoard(io::writeBoard(board));
+    REQUIRE(again.schematic.tables.size() == 1);
+    CHECK(again.schematic.tables[0].merged == table.merged);
+    CHECK(again.schematic.tables[0].alignOf(1, 1) == 'c');
+    CHECK(again.schematic.tables[0].alignOf(0, 0) == 'c');
 }

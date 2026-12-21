@@ -460,6 +460,46 @@ TEST_CASE("Texts of different parts printed over each other are reported when th
     twoSides.footprints = {named("R1", 10, 10), named("R2", 10.5, 10)};
     twoSides.footprints[1].side = Side::Back;
     REQUIRE(tidySilkTexts(twoSides, &stuck) == 0);
+
+    // A line and a circle printed on the board, and the outline of another part: a name lying across
+    // them moves off them; one clear of them stays.
+    Board lines;
+    lines.setRectangularOutline(fromMm(60), fromMm(40));
+    lines.footprints = {named("R1", 10, 10), named("R2", 30, 10), named("R3", 45, 20)};
+    FootprintGraphic line;
+    line.kind = FootprintGraphic::Kind::Line;
+    line.layer = DrawLayer::Silkscreen;
+    line.width = fromMm(0.15);
+    line.a = {fromMm(5), fromMm(12)};
+    line.b = {fromMm(15), fromMm(12)};   // straight through the name of R1 (at y = 12)
+    FootprintGraphic ring = line;
+    ring.kind = FootprintGraphic::Kind::Circle;
+    ring.a = {fromMm(30), fromMm(12)};
+    ring.radius = fromMm(0.6);           // round the middle of the name of R2
+    lines.drawings = {line, ring};
+    // R3's own body outline is drawn on its part; a square of silkscreen beside it on the board, over R3's name.
+    FootprintGraphic box = line;
+    box.kind = FootprintGraphic::Kind::Polygon;
+    box.points = {{fromMm(43), fromMm(21.6)}, {fromMm(47), fromMm(21.6)}, {fromMm(47), fromMm(22.4)}, {fromMm(43), fromMm(22.4)}};
+    lines.drawings.push_back(box);
+    lines.footprints.push_back(named("R4", 10, 30));
+    const Point r4Name = footprintPoint(lines.footprints[3], lines.footprints[3].graphics.back().a);
+    REQUIRE(tidySilkTexts(lines, &stuck) == 3);
+    REQUIRE(stuck == 0);
+    // Each moved name is now clear of the drawings: printed as strokes, none of them touches a line of the board.
+    for (const PlacedGraphic& placed : placedGraphics(lines)) {
+        if (placed.graphic->kind != FootprintGraphic::Kind::Text || placed.footprint < 0) continue;
+        const double half = static_cast<double>(textPenWidth(*placed.graphic)) / 2;
+        for (const auto& [from, to] : placedTextStrokes(placed)) {
+            const Shape stroke = Shape::capsule(toVec(from), toVec(to), half);
+            REQUIRE(distance(stroke, Shape::capsule(toVec(line.a), toVec(line.b), static_cast<double>(line.width) / 2)) > 0);
+            for (std::size_t k = 0; k < box.points.size(); ++k) {
+                REQUIRE(distance(stroke, Shape::capsule(toVec(box.points[k]), toVec(box.points[(k + 1) % 4]), static_cast<double>(box.width) / 2)) > 0);
+            }
+        }
+    }
+    REQUIRE(footprintPoint(lines.footprints[3], lines.footprints[3].graphics.back().a) == r4Name);   // R4 had nothing in its way
+    REQUIRE(tidySilkTexts(lines, &stuck) == 0);
 }
 
 TEST_CASE("Parts in each other's room, silkscreen over pads and loose track ends") {

@@ -267,6 +267,7 @@ MainWindow::MainWindow() {
     });
     connect(m_view, &BoardView::dimensionActivated, this, &MainWindow::editDimension);
     connect(m_view, &BoardView::itemActivated, this, &MainWindow::editProperties);
+    connect(m_view, &BoardView::pourDrawn, this, [this](int index) { properties::editZone(this, m_session, index, true); });
     const auto showTool = [this] {
         if (onSchematic()) {
             const SchematicView::Tool tool = m_schematic->tool();
@@ -1083,7 +1084,7 @@ void MainWindow::buildActions() {
              {QT_TR_NOOP("Footprints"), BoardView::Selection::Kind::Footprint}, {QT_TR_NOOP("Tracks"), BoardView::Selection::Kind::Track},
              {QT_TR_NOOP("Vias"), BoardView::Selection::Kind::Via}, {QT_TR_NOOP("Drawings and Texts"), BoardView::Selection::Kind::Drawing},
              {QT_TR_NOOP("Keepout Areas"), BoardView::Selection::Kind::Keepout}, {QT_TR_NOOP("Rule Areas"), BoardView::Selection::Kind::RuleArea},
-             {QT_TR_NOOP("Cutouts"), BoardView::Selection::Kind::Cutout}}) {
+             {QT_TR_NOOP("Cutouts"), BoardView::Selection::Kind::Cutout}, {QT_TR_NOOP("Copper Pours"), BoardView::Selection::Kind::Zone}}) {
         QAction* toggle = filter->addAction(tr(name));
         toggle->setObjectName(QStringLiteral("filter:") + QLatin1String(name));
         toggle->setCheckable(true);
@@ -1266,9 +1267,20 @@ void MainWindow::buildActions() {
                 statusBar()->showMessage(tr("Select two or more footprints first (Shift adds, or draw a frame)."), 5000);
                 return;
             }
+            // Footprints that are in groups already: those groups go into the new one as they are (a group in a group).
+            std::set<int> tops;
+            bool loose = false;
+            for (int index : chosen) {
+                const int top = m_session.board.topGroup(m_session.board.footprints[static_cast<std::size_t>(index)].group);
+                if (top == 0) loose = true;
+                else tops.insert(top);
+            }
+            if (!loose && tops.size() == 1) {
+                statusBar()->showMessage(tr("These footprints are one group already."), 5000);
+                return;
+            }
             m_session.checkpoint();
-            const int group = m_session.board.freeGroup();
-            for (int index : chosen) m_session.board.footprints[static_cast<std::size_t>(index)].group = group;
+            const int group = m_session.board.groupAround(chosen);
             // The tracks and vias between them join: the group is moved with its routing.
             const int copper = m_session.board.groupCopper(group);
             m_session.notify();
@@ -1282,6 +1294,21 @@ void MainWindow::buildActions() {
             const BoardView::Selection picked = activeView()->selection();
             const int drawingGroup = picked.kind == BoardView::Selection::Kind::Drawing && picked.index < static_cast<int>(board.drawings.size())
                                          ? board.drawings[static_cast<std::size_t>(picked.index)].group : 0;
+            // A group with groups in it: only its outermost level goes; the groups inside stay groups.
+            {
+                std::set<int> nested;
+                for (int index : chosen) {
+                    const int top = board.topGroup(board.footprints[static_cast<std::size_t>(index)].group);
+                    if (std::any_of(board.groupParents.begin(), board.groupParents.end(), [&](const auto& link) { return link.second == top; })) nested.insert(top);
+                }
+                if (!nested.empty()) {
+                    m_session.checkpoint();
+                    for (int top : nested) board.ungroupLevel(top);
+                    m_session.notify();
+                    statusBar()->showMessage(tr("The outer group is gone; the groups inside it stay."), 5000);
+                    return;
+                }
+            }
             // A selected track leaves its group with its route, a selected via alone.
             if (chosen.empty() && picked.kind == BoardView::Selection::Kind::Track && picked.index >= 0 && picked.index < static_cast<int>(board.tracks.size())) {
                 if (board.tracks[static_cast<std::size_t>(picked.index)].group == 0) return;
@@ -1298,6 +1325,18 @@ void MainWindow::buildActions() {
                 board.vias[static_cast<std::size_t>(picked.index)].group = 0;
                 m_session.notify();
                 statusBar()->showMessage(tr("%1 tracks and vias are out of the group.").arg(1), 5000);
+                return;
+            }
+            // A selected keepout or area with rules leaves its group alone.
+            if (chosen.empty() && (picked.kind == BoardView::Selection::Kind::Keepout || picked.kind == BoardView::Selection::Kind::RuleArea) && picked.index >= 0) {
+                const bool keepout = picked.kind == BoardView::Selection::Kind::Keepout;
+                if (picked.index >= static_cast<int>(keepout ? board.keepouts.size() : board.ruleAreas.size())) return;
+                int& group = keepout ? board.keepouts[static_cast<std::size_t>(picked.index)].group : board.ruleAreas[static_cast<std::size_t>(picked.index)].group;
+                if (group == 0) return;
+                m_session.checkpoint();
+                (keepout ? board.keepouts[static_cast<std::size_t>(picked.index)].group : board.ruleAreas[static_cast<std::size_t>(picked.index)].group) = 0;
+                m_session.notify();
+                statusBar()->showMessage(tr("The area is out of the group."), 5000);
                 return;
             }
             const bool any = drawingGroup != 0 || std::any_of(chosen.begin(), chosen.end(), [&](int index) { return board.footprints[static_cast<std::size_t>(index)].group != 0; });
@@ -1555,6 +1594,12 @@ void MainWindow::buildActions() {
         m_view->setFocus();
     });
     add(board, nullptr, "brd-pair", QT_TR_NOOP("Route Differential Pair Automatically..."), {}, [this] { autorouteDiffPair(); });
+    add(board, nullptr, "brd-meander", QT_TR_NOOP("Tune Length with the Mouse"), {}, [this] {
+        showPage(m_boardPage);
+        if (m_view->is3d()) m_view->set3d(false);
+        m_view->setTool(BoardView::Tool::Tune);
+        m_view->setFocus();
+    });
     add(board, nullptr, "brd-via", QT_TR_NOOP("Fan Out Selected Part"), {}, [this] { fanoutSelectedPart(); });
     add(board, nullptr, "brd-track", QT_TR_NOOP("Straighten Tracks"), {}, [this] { straightenTracks(); });
     add(board, nullptr, "brd-track", QT_TR_NOOP("Round Track Corners..."), {}, [this] { roundTrackCorners(); });
@@ -1573,6 +1618,14 @@ void MainWindow::buildActions() {
         m_view->setTool(BoardView::Tool::Keepout);
         m_view->setFocus();
     });
+    add(board, nullptr, "brd-pour", QT_TR_NOOP("Draw a Copper Pour"), {}, [this] {
+        showPage(m_boardPage);
+        if (m_view->is3d()) m_view->set3d(false);
+        m_view->setAreaKind(BoardView::AreaKind::Pour);
+        m_view->setTool(BoardView::Tool::Keepout);
+        m_view->setFocus();
+    });
+    add(board, nullptr, "brd-pour", QT_TR_NOOP("Copper Pours..."), {}, [this] { listPours(); });
     add(board, nullptr, "brd-rule-area", QT_TR_NOOP("Draw an Area with Its Own Rules"), {}, [this] {
         showPage(m_boardPage);
         if (m_view->is3d()) m_view->set3d(false);
@@ -2479,7 +2532,7 @@ void MainWindow::buildActions() {
         }
         m_boardBar->addSeparator();
     };
-    put({tr("Select"), tr("Track / Wire"), tr("Place Part..."), tr("Add Copper Pour..."), tr("Draw Keepout Area"), tr("Add Teardrops"), tr("Dimension")});
+    put({tr("Select"), tr("Track / Wire"), tr("Tune Length with the Mouse"), tr("Place Part..."), tr("Add Copper Pour..."), tr("Draw Keepout Area"), tr("Add Teardrops"), tr("Dimension")});
     put({tr("Properties..."), tr("Rotate"), tr("Flip / Mirror"), tr("Lock / Unlock"), tr("Create Array..."), tr("Delete")});
     put({tr("Update from Schematic"), tr("Autoroute"), tr("Check Rules"), tr("Board Setup..."), tr("3D")});
 }
@@ -2627,6 +2680,7 @@ void MainWindow::buildPanels() {
     // First column: the eye shows or hides the layer. The selected row is
     // the layer new tracks are drawn on.
     m_layers = new QTreeWidget(this);
+    m_layers->setObjectName(QStringLiteral("layerList"));
     m_layers->setColumnCount(2);
     m_layers->setHeaderHidden(true);
     m_layers->setRootIsDecorated(false);
@@ -2649,7 +2703,7 @@ void MainWindow::buildPanels() {
     });
     m_layerBar = new LayerBar(m_view);
     connect(m_layerBar, &LayerBar::activeChosen, this, [this](int layer) {
-        m_view->setActiveLayer(layer);
+        m_view->changeLayer(layer);   // while a track is drawn: a via to that layer
         if (!m_view->layerVisible(layer)) m_view->setLayerVisible(layer, true);
         refreshLayers();
     });
@@ -2664,7 +2718,7 @@ void MainWindow::buildPanels() {
     connect(m_layers, &QTreeWidget::currentItemChanged, this, [this](QTreeWidgetItem* item) {
         // Tracks are drawn on copper only: a drawing layer does not become the active one.
         if (!m_refreshing && item && m_layers->indexOfTopLevelItem(item) < m_session.board.copperLayers) {
-            m_view->setActiveLayer(m_layers->indexOfTopLevelItem(item));
+            m_view->changeLayer(m_layers->indexOfTopLevelItem(item));   // while a track is drawn: a via to that layer
         }
     });
 
@@ -3272,7 +3326,7 @@ QString MainWindow::boardInfoText(const core::Board& board) {
     }
     double length = 0;
     for (const core::Track& track : board.tracks) {
-        length += std::hypot(core::toMm(track.b.x - track.a.x), core::toMm(track.b.y - track.a.y));
+        length += core::trackLength(track) / 1e6;
     }
     int drilled = static_cast<int>(board.vias.size());
     for (const core::Footprint& footprint : board.footprints) {
@@ -4803,8 +4857,10 @@ void MainWindow::addCopperToGroup() {
     const BoardView::Selection picked = activeView()->selection();
     const bool track = picked.kind == BoardView::Selection::Kind::Track && picked.index >= 0 && picked.index < static_cast<int>(board.tracks.size());
     const bool via = picked.kind == BoardView::Selection::Kind::Via && picked.index >= 0 && picked.index < static_cast<int>(board.vias.size());
-    if (!track && !via) {
-        statusBar()->showMessage(tr("Select a track or a via first; a track goes with its whole route up to the pads."), 6000);
+    const bool keepout = picked.kind == BoardView::Selection::Kind::Keepout && picked.index >= 0 && picked.index < static_cast<int>(board.keepouts.size());
+    const bool ruleArea = picked.kind == BoardView::Selection::Kind::RuleArea && picked.index >= 0 && picked.index < static_cast<int>(board.ruleAreas.size());
+    if (!track && !via && !keepout && !ruleArea) {
+        statusBar()->showMessage(tr("Select a track, a via, a keepout or an area with rules first; a track goes with its whole route up to the pads."), 6000);
         return;
     }
     // The groups of footprints, each named by its first few references.
@@ -4831,6 +4887,12 @@ void MainWindow::addCopperToGroup() {
         group = numbers[static_cast<std::size_t>(std::max<qsizetype>(0, names.indexOf(name)))];
     }
     m_session.checkpoint();
+    if (keepout || ruleArea) {
+        (keepout ? board.keepouts[static_cast<std::size_t>(picked.index)].group : board.ruleAreas[static_cast<std::size_t>(picked.index)].group) = group;
+        m_session.notify();
+        statusBar()->showMessage(tr("The area belongs to the group of %1 now.").arg(names[static_cast<qsizetype>(std::find(numbers.begin(), numbers.end(), group) - numbers.begin())]), 6000);
+        return;
+    }
     core::Board::Route route;
     if (track) route = board.routeOf(static_cast<std::size_t>(picked.index));
     else route.vias = {static_cast<std::size_t>(picked.index)};
@@ -5188,63 +5250,110 @@ void MainWindow::addPour() {
         QMessageBox::information(this, tr("Add Copper Pour"), tr("The board needs an outline and at least one net."));
         return;
     }
-    QDialog dialog(this);
-    dialog.setWindowTitle(tr("Add Copper Pour"));
-    auto* form = new QFormLayout(&dialog);
-    auto* net = new QComboBox(&dialog);
-    for (std::size_t i = 1; i < board.nets.size(); ++i) {
-        net->addItem(QString::fromStdString(board.nets[i].name), static_cast<int>(i));
-    }
-    const int ground = net->findText(QStringLiteral("GND"));
-    if (ground >= 0) {
-        net->setCurrentIndex(ground);
-    }
-    auto* layer = new QComboBox(&dialog);
-    for (int i = 0; i < board.copperLayers; ++i) {
-        layer->addItem(QString::fromStdString(board.layerName(i)));
-    }
-    layer->setCurrentIndex(board.copperLayers - 1);
-    // How the copper meets the pads of its net.
-    auto* pads = new QComboBox(&dialog);
-    pads->addItem(tr("Solid over the pads"));
-    pads->addItem(tr("Thermal relief: four spokes"));
-    pads->addItem(tr("Keeps away from the pads"));
-    auto* gap = new LengthBox(&dialog);
-    auto* spoke = new LengthBox(&dialog);
-    for (QDoubleSpinBox* box : {gap, spoke}) {
-        box->setRange(0.1, 5.0);
-        box->setSingleStep(0.05);
-        box->setValue(0.3);
-        box->setEnabled(false);
-    }
-    connect(pads, &QComboBox::currentIndexChanged, &dialog, [gap, spoke](int index) {
-        gap->setEnabled(index == 1);
-        spoke->setEnabled(index == 1);
-    });
-    form->addRow(tr("Net"), net);
-    form->addRow(tr("Layer"), layer);
-    form->addRow(tr("Pads of the net"), pads);
-    form->addRow(tr("Gap around a pad"), gap);
-    form->addRow(tr("Width of a spoke"), spoke);
-    form->addRow(new QLabel(tr("The copper covers the whole board. Autoroute joins the pads of the net to it."), &dialog));
-    auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
-    form->addRow(buttons);
-    connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
-    connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
-    if (dialog.exec() != QDialog::Accepted) {
-        return;
-    }
+    // Over the whole board, GND on the back to start with; everything is set in its window.
     m_session.checkpoint();
     core::Zone zone;
-    zone.net = net->currentData().toInt();
-    zone.layer = layer->currentIndex();
-    zone.padConnection = pads->currentIndex() == 1 ? core::Zone::PadConnection::Thermal
-                         : pads->currentIndex() == 2 ? core::Zone::PadConnection::None : core::Zone::PadConnection::Solid;
-    zone.thermalGap = fromMm(gap->value());
-    zone.spokeWidth = fromMm(spoke->value());
+    zone.net = 1;
+    for (std::size_t n = 1; n < board.nets.size(); ++n) {
+        if (board.nets[n].name == "GND") zone.net = static_cast<int>(n);
+    }
+    zone.layer = board.copperLayers - 1;
     board.zones.push_back(zone);
-    core::fillZones(board);
-    m_session.notify();
+    properties::editZone(this, m_session, static_cast<int>(board.zones.size()) - 1, true);
+}
+
+// Every copper pour of the board in a list: opened, removed, put higher or lower in priority, poured again.
+void MainWindow::listPours() {
+    if (onSchematic() || onLibrary()) showPage(m_boardPage);
+    core::Board& board = m_session.board;
+    QDialog dialog(this);
+    dialog.setObjectName(QStringLiteral("pours"));
+    dialog.setWindowTitle(tr("Copper Pours"));
+    dialog.resize(640, 380);
+    auto* layout = new QVBoxLayout(&dialog);
+    auto* list = new QTableWidget(0, 5, &dialog);
+    list->setObjectName(QStringLiteral("pourList"));
+    list->setHorizontalHeaderLabels({tr("Name"), tr("Net"), tr("Layer"), tr("Priority"), tr("Outline")});
+    list->horizontalHeader()->setStretchLastSection(true);
+    list->setSelectionBehavior(QAbstractItemView::SelectRows);
+    list->setSelectionMode(QAbstractItemView::SingleSelection);
+    list->setEditTriggers(QAbstractItemView::NoEditTriggers);
+    list->verticalHeader()->hide();
+    const auto fill = [&, list] {
+        const int keep = list->currentRow();
+        list->setRowCount(static_cast<int>(board.zones.size()));
+        for (int row = 0; row < list->rowCount(); ++row) {
+            const core::Zone& zone = board.zones[static_cast<std::size_t>(row)];
+            const QString net = zone.net > 0 && zone.net < static_cast<int>(board.nets.size()) ? QString::fromStdString(board.nets[static_cast<std::size_t>(zone.net)].name) : QString();
+            list->setItem(row, 0, new QTableWidgetItem(QString::fromStdString(zone.name)));
+            list->setItem(row, 1, new QTableWidgetItem(net));
+            list->setItem(row, 2, new QTableWidgetItem(QString::fromStdString(board.layerName(zone.layer))));
+            list->setItem(row, 3, new QTableWidgetItem(QString::number(zone.priority)));
+            list->setItem(row, 4, new QTableWidgetItem(zone.outline.size() < 3 ? tr("the whole board") : tr("corners: %1").arg(zone.outline.size())
+                                                       + (zone.hatched ? QStringLiteral(", ") + tr("hatched") : QString())));
+        }
+        list->resizeColumnsToContents();
+        if (keep >= 0 && keep < list->rowCount()) list->selectRow(keep);
+    };
+    fill();
+    layout->addWidget(list, 1);
+    auto* buttons = new QHBoxLayout;
+    const auto button = [&](const QString& text, const char* name) {
+        auto* made = new QPushButton(text, &dialog);
+        made->setObjectName(QLatin1String(name));
+        buttons->addWidget(made);
+        return made;
+    };
+    QPushButton* open = button(tr("Properties..."), "pourOpen");
+    QPushButton* added = button(tr("New..."), "pourNew");
+    QPushButton* removed = button(tr("Remove"), "pourRemove");
+    QPushButton* higher = button(tr("Higher Priority"), "pourHigher");
+    QPushButton* lower = button(tr("Lower Priority"), "pourLower");
+    QPushButton* again = button(tr("Pour All Again"), "pourAgain");
+    buttons->addStretch(1);
+    auto* close = new QDialogButtonBox(QDialogButtonBox::Close, &dialog);
+    buttons->addWidget(close);
+    layout->addLayout(buttons);
+    connect(close, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+    const auto row = [list] { return list->currentRow(); };
+    connect(open, &QPushButton::clicked, &dialog, [&, row] {
+        if (row() >= 0) properties::editZone(&dialog, m_session, row());
+        fill();
+    });
+    connect(list, &QTableWidget::cellDoubleClicked, &dialog, [open] { open->click(); });
+    connect(added, &QPushButton::clicked, &dialog, [&] {
+        addPour();
+        fill();
+        list->selectRow(list->rowCount() - 1);
+    });
+    connect(removed, &QPushButton::clicked, &dialog, [&, row] {
+        if (row() < 0) return;
+        m_session.checkpoint();
+        board.zones.erase(board.zones.begin() + row());
+        core::fillZones(board);
+        m_session.notify();
+        fill();
+    });
+    for (const auto& [push, step] : {std::pair{higher, 1}, std::pair{lower, -1}}) {
+        const int by = step;
+        connect(push, &QPushButton::clicked, &dialog, [&, row, by] {
+            if (row() < 0) return;
+            core::Zone& zone = board.zones[static_cast<std::size_t>(row())];
+            if (zone.priority + by < 0) return;
+            m_session.checkpoint();
+            zone.priority += by;
+            core::fillZones(board);
+            m_session.notify();
+            fill();
+        });
+    }
+    connect(again, &QPushButton::clicked, &dialog, [&] {
+        m_session.checkpoint();
+        core::fillZones(board);
+        m_session.notify();
+        statusBar()->showMessage(tr("Every copper pour is poured again."), 5000);
+    });
+    dialog.exec();
 }
 
 // A text, a line, a rectangle or a circle drawn on the board itself, on any layer that is not copper:
@@ -6104,6 +6213,33 @@ void MainWindow::probeFromSchematic() {
     if (m_probing) return;
     const QScopedValueRollback<bool> busy(m_probing, true);
     const core::Schematic& sheet = m_schematic->sheet();
+    // Probes for the simulation, while its window picks on the schematic.
+    if (auto* simulation = findChild<SimulationWindow*>(QStringLiteral("simulation")); simulation && simulation->picking()) {
+        std::vector<std::string> probes;
+        const core::SchConnectivity nets = core::findSchematicNets(m_session.board.schematic);
+        for (const SchematicView::Selection& item : m_schematic->selected()) {
+            using Kind = SchematicView::Selection::Kind;
+            if (item.kind == Kind::Label && item.index >= 0 && item.index < static_cast<int>(sheet.labels.size())) {
+                probes.push_back(io::spiceNode(sheet.labels[static_cast<std::size_t>(item.index)].net));
+            } else if ((item.kind == Kind::Symbol || item.kind == Kind::Reference || item.kind == Kind::Value) && item.index >= 0 &&
+                       item.index < static_cast<int>(sheet.symbols.size())) {
+                // The nets on the part's pins, and the current through a source.
+                const core::SchSymbol& symbol = sheet.symbols[static_cast<std::size_t>(item.index)];
+                for (const core::SchNet& net : nets.nets) {
+                    for (const auto& [reference, pin] : net.pins) {
+                        if (reference == symbol.reference) {
+                            probes.push_back(io::spiceNode(net.name));
+                            break;
+                        }
+                    }
+                }
+                const char first = symbol.reference.empty() ? ' ' : static_cast<char>(std::toupper(static_cast<unsigned char>(symbol.reference.front())));
+                if (first == 'V') probes.push_back("i(" + symbol.reference + ")");
+            }
+        }
+        probes.erase(std::remove(probes.begin(), probes.end(), std::string("0")), probes.end());
+        if (!probes.empty()) simulation->addProbes(probes);
+    }
     std::set<std::string> references;
     for (const SchematicView::Selection& item : m_schematic->selected()) {
         using Kind = SchematicView::Selection::Kind;
@@ -6962,7 +7098,7 @@ void MainWindow::findOnBoard() {
             QStringList layers;
             for (int index : route) {
                 const core::Track& track = m_session.board.tracks[static_cast<std::size_t>(index)];
-                length += std::hypot(static_cast<double>(track.b.x - track.a.x), static_cast<double>(track.b.y - track.a.y));
+                length += core::trackLength(track);
                 const QString layer = QString::fromStdString(m_session.board.layerName(track.layer));
                 if (!layers.contains(layer)) layers << layer;
             }
@@ -7146,6 +7282,7 @@ void MainWindow::editProperties() {
             if (!properties::editEnclosure(this, m_session, picked.index)) statusBar()->showMessage(tr("Only an enclosure has properties of its own; the rest is in the panel on the right."), 6000);
             break;
         case BoardView::Selection::Kind::RuleArea: properties::editRuleArea(this, m_session, picked.index); break;
+        case BoardView::Selection::Kind::Zone: properties::editZone(this, m_session, picked.index); break;
         case BoardView::Selection::Kind::Drawing: editBoardDrawing(picked.index); break;
         default: statusBar()->showMessage(tr("Select one thing to see its properties."), 4000); break;
     }

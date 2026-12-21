@@ -159,6 +159,7 @@ private:
     void updateBoardFromSchematic();
     void placeFootprint();
     void addPour();
+    void listPours();   // Board -> Copper Pours: every pour in a list
     void editRules();
     void editAppearance();
     void autoroute();

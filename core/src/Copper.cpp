@@ -100,9 +100,18 @@ std::vector<CopperItem> collectCopper(const Board& board) {
         item.kind = CopperItem::Kind::Track;
         item.net = track.net;
         item.layer = track.layer;
-        item.shape = Shape::capsule(toVec(track.a), toVec(track.b), static_cast<double>(track.width) / 2);
         item.index = static_cast<int>(t);
-        items.push_back(item);
+        if (track.bow == 0) {
+            item.shape = Shape::capsule(toVec(track.a), toVec(track.b), static_cast<double>(track.width) / 2);
+            items.push_back(item);
+            continue;
+        }
+        // An arc: a piece of copper for each short chord of it, all of the same track.
+        const std::vector<Point> way = trackPoints(track);
+        for (std::size_t i = 1; i < way.size(); ++i) {
+            item.shape = Shape::capsule(toVec(way[i - 1]), toVec(way[i]), static_cast<double>(track.width) / 2);
+            items.push_back(item);
+        }
     }
     for (std::size_t v = 0; v < board.vias.size(); ++v) {
         const Via& via = board.vias[v];

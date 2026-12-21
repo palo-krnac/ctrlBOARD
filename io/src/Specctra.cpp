@@ -274,9 +274,10 @@ std::string specctraDsn(const Board& board) {
     out << "  )\n  (wiring\n";
     for (const Track& track : board.tracks) {
         if (track.net <= 0 || poured.count(track.net)) continue;
-        out << "    (wire (path " << layer(track.layer) << ' ' << um(static_cast<double>(track.width)) << ' ' << um(static_cast<double>(track.a.x)) << ' '
-            << um(static_cast<double>(track.a.y)) << ' ' << um(static_cast<double>(track.b.x)) << ' ' << um(static_cast<double>(track.b.y)) << ") (net "
-            << quoted(board.nets[static_cast<std::size_t>(track.net)].name) << ") (type protect))\n";
+        // An arc as the row of its points: one path.
+        out << "    (wire (path " << layer(track.layer) << ' ' << um(static_cast<double>(track.width));
+        for (const Point p : trackPoints(track)) out << ' ' << um(static_cast<double>(p.x)) << ' ' << um(static_cast<double>(p.y));
+        out << ") (net " << quoted(board.nets[static_cast<std::size_t>(track.net)].name) << ") (type protect))\n";
     }
     for (const Via& via : board.vias) {
         if (via.net <= 0 || poured.count(via.net)) continue;

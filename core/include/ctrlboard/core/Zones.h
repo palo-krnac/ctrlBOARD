@@ -4,12 +4,13 @@
 
 namespace ctrlboard::core {
 
-// Works out the copper of every zone again, in the order the zones are in
-// the board. The fill
+// Works out the copper of every zone again, the higher priority first, equal ones in the order the zones
+// are in the board. The fill
 //   - stays inside the zone outline and the board, away from the board edge
 //     and from holes without copper by the edge clearance,
-//   - keeps the clearance rule from copper of every other net on its layer,
-//     earlier zones included,
+//   - keeps the clearance rule (or the zone's own, when larger) from copper of every other net on its
+//     layer, zones poured before it included,
+//   - is hatched when the zone asks for it,
 //   - runs solid over pads, tracks and vias of its own net,
 //   - has no piece that is not joined to a pad, track or via of its net,
 //     unless `keepLoosePieces` is set (the autorouter uses that to see where

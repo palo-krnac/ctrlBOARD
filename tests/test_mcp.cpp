@@ -1882,3 +1882,28 @@ TEST_CASE("An agent keeps supplier offers with the board and prices it for a bat
     CHECK(bad["error"]["code"] == -32602);
     CHECK(bad["error"]["message"].get<std::string>().find("[quantity, unit price]") != std::string::npos);
 }
+
+TEST_CASE("A pour is named, given its own clearance, priority and hatching, and changed through the server") {
+    Server server;
+    TempFolder folder;
+    setUp(server, folder);
+    json zones = call(server, "zone_add", {{"net", "GND"}, {"layer", "B.Cu"}, {"name", "GND back"}, {"priority", 2}, {"clearance", 0.5},
+                                           {"hatched", true}, {"hatch_width", 0.4}, {"hatch_gap", 0.8}, {"keep_islands", true}});
+    REQUIRE(zones.size() == 1);
+    CHECK(zones[0]["name"] == "GND back");
+    CHECK(zones[0]["priority"] == 2);
+    CHECK(zones[0]["clearance"].get<double>() == 0.5);
+    CHECK(zones[0]["hatched"]["gap"].get<double>() == 0.8);
+    CHECK(zones[0]["keep_islands"] == true);
+    // Changed: solid again, an outline of its own, another net; then the whole board again.
+    zones = call(server, "zone_set", {{"index", 0}, {"hatched", false}, {"outline", {{2, 2}, {20, 2}, {20, 15}}}, {"net", "VCC"}});
+    CHECK(!zones[0].contains("hatched"));
+    CHECK(zones[0]["outline"].size() == 3);
+    CHECK(zones[0]["net"] == "VCC");
+    CHECK(zones[0]["name"] == "GND back");   // what was not given stays
+    zones = call(server, "zone_set", {{"index", 0}, {"whole_board", true}, {"layer", "F.Cu"}});
+    CHECK(zones[0]["outline"].empty());
+    CHECK(zones[0]["layer"] == "F.Cu");
+    CHECK(callExpectingToolError(server, "zone_set", {{"index", 3}}).find("no zone") != std::string::npos);
+    CHECK(rpc(server, "tools/call", {{"name", "zone_set"}, {"arguments", {{"index", 0}, {"priority", 1.5}}}})["error"]["code"] == -32602);
+}

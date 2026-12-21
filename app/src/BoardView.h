@@ -33,7 +33,14 @@ class BoardView : public QWidget {
 
 public:
     double scale() const { return m_scale; }  // pixels per millimetre
-    enum class Tool { Select, Route, Dimension, Keepout, Draw, Pair };
+    enum class Tool { Select, Route, Dimension, Keepout, Draw, Pair, Tune };
+    // The Tune tool folds a track into a meander with the mouse: a click on a track starts, the mouse sets
+    // where the bumps stand and how high they go (its distance from the track, on its side), a second click
+    // keeps them, Esc drops them. The net is made as long as its length group asks, or as the target
+    // length set for it (asked for at the first click on a net with no group; Shift+click asks again).
+    bool isTuning() const { return m_tuning; }
+    void setTuneTarget(int net, ctrlboard::core::Coord length) { m_tuneTargets[net] = length; }
+    ctrlboard::core::Coord tuneTarget(int net) const;   // of the net's length group, else the one set; 0 = none
     // The Pair tool lays both tracks of a differential pair in one stroke: a click on a pad or a
     // track end of one of its nets starts between the two, every further click is a corner of the
     // line between the tracks, a click on a pad of the pair or Esc ends.
@@ -74,12 +81,12 @@ public:
     void drawFinish();
     // What the corners clicked with the Keepout tool become: a keepout area, a hole cut out of the
     // board, or an area with rules of its own.
-    enum class AreaKind { Keepout, Cutout, RuleArea };
+    enum class AreaKind { Keepout, Cutout, RuleArea, Pour };
     void setAreaKind(AreaKind kind) { m_areaKind = kind; }
     AreaKind areaKind() const { return m_areaKind; }
 
     struct Selection {
-        enum class Kind { None, Footprint, Track, Via, Part, Dimension, Keepout, Drawing, Cutout, RuleArea };
+        enum class Kind { None, Footprint, Track, Via, Part, Dimension, Keepout, Drawing, Cutout, RuleArea, Zone };
         Kind kind = Kind::None;
         int index = -1;
     };
@@ -210,6 +217,8 @@ signals:
     void dimensionActivated(int index);
     // A footprint, a track or a via was double-clicked: show what it is.
     void itemActivated();
+    // A copper pour was just drawn with the mouse (its index): its window is to open.
+    void pourDrawn(int index);
 
 protected:
     void paintEvent(QPaintEvent* event) override;
@@ -336,6 +345,9 @@ private:
     void routeVia(bool toNextLayer = false);
     void routeFinish();
     void pairClick(ctrlboard::core::Point cursor);
+    void tuneClick(ctrlboard::core::Point cursor, bool askTarget);
+    void tuneMove(ctrlboard::core::Point cursor);
+    void tuneFinish(bool keep);
     void pairFinish();
     void pairBack();
     // Two vias side by side at the end of the pair; it goes on on `toLayer` (-1: from the front to the back
@@ -363,6 +375,13 @@ private:
     // The tracks and vias of the group being dragged, as they were when the drag began.
     std::vector<std::pair<int, ctrlboard::core::Track>> m_groupTracks;
     std::vector<std::pair<int, ctrlboard::core::Via>> m_groupVias;
+    // The areas of the group being dragged: which list (0 poured copper, 1 keepouts, 2 rule areas), the index, the outline before.
+    struct GroupArea {
+        int kind = 0;
+        int index = 0;
+        std::vector<ctrlboard::core::Point> outline;
+    };
+    std::vector<GroupArea> m_groupAreas;
     // A laid track being dragged across itself: its place, and the tracks and vias as they were.
     int m_dragTrackIndex = -1;
     // Pressed on a corner of the track (where it meets exactly one other of its net): that corner is dragged.
@@ -384,6 +403,14 @@ private:
     mutable ctrlboard::core::Coord m_neckWidth = 0;
     // The pair being laid: its nets, the line between its tracks, the pads it started from
     // (positive, negative) and where in the list of tracks this stroke begins.
+    // The meander being folded: the track (its index in m_tuneBase), the tracks as they were and the length aimed at.
+    bool m_newPour = false;   // keepoutFinish made a pour: pourDrawn follows
+    bool m_tuning = false;
+    bool m_tuneFolded = false;   // the tracks now hold a meander that a click would keep
+    int m_tuneTrack = -1;
+    ctrlboard::core::Coord m_tuneLength = 0;
+    std::vector<ctrlboard::core::Track> m_tuneBase;
+    std::map<int, ctrlboard::core::Coord> m_tuneTargets;   // set by the user, by net
     bool m_pairing = false;
     bool m_pairChanged = false;
     bool m_pairFromPads = false;
