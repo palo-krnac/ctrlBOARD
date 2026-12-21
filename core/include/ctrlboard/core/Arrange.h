@@ -53,7 +53,8 @@ struct PlaceResult {
 PlaceResult autoPlace(Board& board, const PlaceOptions& options = {});
 
 // A panel: the board repeated in columns and rows on one piece of material, to be parted along
-// V-cuts or broken off tabs after assembly. Only a board with a rectangular outline can be parted so. `rail` adds a
+// V-cuts or broken off tabs after assembly. V-cuts need a rectangular board; a board of another shape hangs on tabs
+// across a slot milled along its outline (see Parting::Tabs). `rail` adds a
 // strip along the bottom and the top for the machines to hold; `gap` leaves a waste strip between
 // the boards. The V-cut lines are drawn on the layer Dwgs.User. The copies keep their references;
 // the nets of every copy but the first get "#2", "#3"... after their names, so the copies are not

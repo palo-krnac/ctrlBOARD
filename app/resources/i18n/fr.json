@@ -1643,5 +1643,6 @@
  "Turned by 270°": "Tourné de 270°",
  "Mirrored left to right": "Miroir de gauche à droite",
  "Upright": "Toujours lisible",
- "First row": "Première ligne"
+ "First row": "Première ligne",
+ "V-cuts run straight across the panel; this board is not a rectangle": "Les rainures en V traversent le panneau en ligne droite ; cette carte n’est pas un rectangle"
 }

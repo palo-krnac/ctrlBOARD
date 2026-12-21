@@ -1643,5 +1643,6 @@
  "Turned by 270°": "Um 270° gedreht",
  "Mirrored left to right": "Von links nach rechts gespiegelt",
  "Upright": "Immer lesbar",
- "First row": "Erste Zeile"
+ "First row": "Erste Zeile",
+ "V-cuts run straight across the panel; this board is not a rectangle": "V-Nuten laufen gerade über den ganzen Nutzen; diese Platine ist kein Rechteck"
 }

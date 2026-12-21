@@ -10,6 +10,7 @@
 #include "Git.h"
 #include "IconChoice.h"
 #include <QProgressBar>
+#include <QStandardItemModel>
 #include <QToolButton>
 #include <QGridLayout>
 #include "GerberViewer.h"
@@ -801,6 +802,23 @@ void MainWindow::buildActions() {
         };
         connect(parting, &QComboBox::currentIndexChanged, &dialog, showParting);
         showParting(0);
+        // V-cuts run straight across the panel: a board of any other shape than a rectangle hangs on tabs.
+        {
+            const std::vector<core::Point>& outline = m_session.board.outline;
+            bool rectangular = outline.size() == 4;
+            if (rectangular) {
+                core::Coord left = outline[0].x, right = left, low = outline[0].y, high = low;
+                for (core::Point p : outline) left = std::min(left, p.x), right = std::max(right, p.x), low = std::min(low, p.y), high = std::max(high, p.y);
+                for (core::Point p : outline) rectangular = rectangular && (p.x == left || p.x == right) && (p.y == low || p.y == high);
+            }
+            if (!rectangular) {
+                parting->setCurrentIndex(1);
+                if (auto* model = qobject_cast<QStandardItemModel*>(parting->model())) {
+                    model->item(0)->setEnabled(false);
+                    model->item(0)->setToolTip(tr("V-cuts run straight across the panel; this board is not a rectangle"));
+                }
+            }
+        }
         auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
         form->addRow(buttons);
         connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);

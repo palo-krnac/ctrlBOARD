@@ -1643,5 +1643,6 @@
  "Turned by 270°": "Girado 270°",
  "Mirrored left to right": "Reflejado de izquierda a derecha",
  "Upright": "Siempre legible",
- "First row": "Primera fila"
+ "First row": "Primera fila",
+ "V-cuts run straight across the panel; this board is not a rectangle": "Los cortes en V cruzan el panel en línea recta; esta placa no es un rectángulo"
 }

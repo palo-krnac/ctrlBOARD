@@ -9,6 +9,13 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 - V hornom paneli sú ikony na zarovnanie súčiastok (ľavé, stredy, pravé, horné, dolné okraje) a ich rovnomerné rozloženie, ako v grafických programoch.
 - Autorouter ukazuje percentá hotových spojov a sieť, na ktorej práve robí, a trasy kreslí priebežne, ako ich kladie. Stop zaberie do chvíle – aj počas napájania pinov na rozliatu meď a hľadania jednej cesty.
 
+### Panel
+- Panel aj z dosky iného tvaru než obdĺžnik (okrúhla, s výrezmi, do L…): frézovaný kanál ide po obryse každej dosky, mostíky začínajú na jej hrane a siahajú k rámu, k susednej doske alebo k materiálu medzi doskami. Každá dierka mostíka sedí na hrane tam, kde ju pretína jej vlastná čiara. Odpad, ktorý by nič nedržalo, sa vyfrézuje tiež. V-drážky ostávajú pre obdĺžnikové dosky; pri inom tvare okno vyberie mostíky samo.
+- Kresby a meď bez siete mimo dosky (poznámky k vrstvám, logá) sa do panelu nekopírujú – boli by mimo neho.
+
+### Kontrola pravidiel (DRC)
+- Výrazne rýchlejšia na veľkých doskách a paneloch: dvojice kusov medi, dier a plôšok pre masku sa hľadajú podľa polohy, nie každý s každým; hrany obrysu a výrezov sa merajú len tie blízke. Panel 2×2 openfc-lite 263 s → 19 s, samotná doska 12,8 s → 3,2 s. Výsledky sú rovnaké.
+
 ### Import z KiCadu
 - Plôšky bez medi (len na F.Paste alebo F.Mask – okná šablóny pod veľkou plôškou, otvory v maske) sa prenášali ako medené plôšky: meď navyše v Gerberoch, skraty a tisíce falošných chýb DRC. Teraz sú z nich otvory v paste a maske, ako ich autor nakreslil.
 - Prenášajú sa pravidlá návrhu: z .kicad_pro (KiCad 6+) najmenšie šírky, prechody, prstenec, diery, vôle a triedy sietí; z dosky KiCadu 5 nastavenia a triedy (net_class).
