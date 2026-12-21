@@ -1619,7 +1619,7 @@ TEST_CASE("An Altium board keeps its layer stack with internal planes, its rules
     const fs::path folder = fs::temp_directory_path() / "ctrlboard-altium-renamed";
     fs::remove_all(folder);
     fs::create_directories(folder);
-    std::ofstream(folder / "ElkPi.PrjPcb") << "[Document1]\r\nDocumentPath=SikaRevC.PcbDoc\r\n";
+    std::ofstream(folder / "ElkPi.PrjPcb", std::ios::binary) << "[Document1]\r\nDocumentPath=SikaRevC.PcbDoc\r\n";
     std::ofstream(folder / "ElkPi.PcbDoc", std::ios::binary) << file;
     io::KicadProjectReport report;
     const Board renamed = io::importAltiumProject((folder / "ElkPi.PrjPcb").string(), &report);

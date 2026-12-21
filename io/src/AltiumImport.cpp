@@ -1351,7 +1351,7 @@ Board importAltiumProject(const std::string& path, KicadProjectReport* report) {
         bool inParameter = false;
         std::string parameterName;
         for (std::string line; std::getline(lines, line);) {
-            if (!line.empty() && line.back() == '\r') line.pop_back();
+            while (!line.empty() && std::isspace(static_cast<unsigned char>(line.back()))) line.pop_back();
             if (!line.empty() && line.front() == '[') {
                 inParameter = line.rfind("[Parameter", 0) == 0;
                 parameterName.clear();
