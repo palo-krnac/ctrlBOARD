@@ -463,7 +463,8 @@ void BoardView::setTool(Tool tool) {
     cursorStyleChanged();
     emit toolChanged();
     emit hint(tool == Tool::Tune        ? tr("Tune length: click the track to fold into a meander. The mouse sets where its bumps stand and how high (their side and distance), "
-                                             "a second click keeps it, Esc drops it. The net is made as long as its length group asks, or as you set; Shift+click sets another length.")
+                                             "a second click keeps it, Esc drops it. The net is made as long as its length group asks, or as you set; Shift+click sets another length.") +
+                                              QStringLiteral(" ") + tr("A track of a differential pair is folded together with its partner, Ctrl+click takes it alone. With pushing on, other tracks step aside.")
               : tool == Tool::Pair        ? tr("Differential pair: click a pad or a track end of one of its two nets, then each corner of the way; both tracks are laid side by side. "
                                              "A click on a pad of the pair ends, Backspace takes a corner back, Esc ends. "
                                              "V places a via for each of the two tracks and goes on on the other side.")
@@ -1241,7 +1242,7 @@ void BoardView::mousePressEvent(QMouseEvent* event) {
         return;
     }
     if (m_tool == Tool::Tune) {
-        tuneClick(point, event->modifiers() & Qt::ShiftModifier);
+        tuneClick(point, event->modifiers() & Qt::ShiftModifier, event->modifiers() & Qt::ControlModifier);
         return;
     }
     if (m_tool == Tool::Keepout) {
@@ -2898,7 +2899,13 @@ Coord BoardView::tuneTarget(int net) const {
     return set == m_tuneTargets.end() ? 0 : set->second;
 }
 
-void BoardView::tuneClick(Point cursor, bool askTarget) {
+double BoardView::tunedLength() const {
+    const Board& board = m_session.board;
+    const double own = netLength(board, m_tuneBase[static_cast<std::size_t>(m_tuneTrack)].net);
+    return m_tunePair > 0 ? (own + netLength(board, m_tunePair)) / 2 : own;
+}
+
+void BoardView::tuneClick(Point cursor, bool askTarget, bool alone) {
     Board& board = m_session.board;
     if (m_tuning) {
         tuneFinish(m_tuneFolded);
@@ -2917,8 +2924,12 @@ void BoardView::tuneClick(Point cursor, bool askTarget) {
         return;
     }
     const Track& track = board.tracks[static_cast<std::size_t>(index)];
-    const double now = netLength(board, track.net);
-    const QString net = QString::fromStdString(board.nets[static_cast<std::size_t>(track.net)].name);
+    // A track of a differential pair with its partner beside it: both are folded together; with Ctrl it alone.
+    const int partner = alone ? -1 : ctrlboard::route::pairPartner(board, index);
+    m_tunePair = partner >= 0 ? board.tracks[static_cast<std::size_t>(partner)].net : 0;
+    const double now = m_tunePair > 0 ? (netLength(board, track.net) + netLength(board, m_tunePair)) / 2 : netLength(board, track.net);
+    QString net = QString::fromStdString(board.nets[static_cast<std::size_t>(track.net)].name);
+    if (m_tunePair > 0) net += QStringLiteral(" + ") + QString::fromStdString(board.nets[static_cast<std::size_t>(m_tunePair)].name);
     Coord target = askTarget ? 0 : tuneTarget(track.net);
     if (target <= 0) {
         bool ok = false;
@@ -2942,6 +2953,7 @@ void BoardView::tuneClick(Point cursor, bool askTarget) {
     m_tuneTrack = index;
     m_tuneLength = target;
     m_tuneBase = board.tracks;
+    m_tuneVias = board.vias;
     setHighlightedNet(track.net);
     tuneMove(cursor);
 }
@@ -2949,17 +2961,23 @@ void BoardView::tuneClick(Point cursor, bool askTarget) {
 void BoardView::tuneMove(Point cursor) {
     Board& board = m_session.board;
     board.tracks = m_tuneBase;
+    board.vias = m_tuneVias;
     m_tuneFolded = false;
     const Track track = m_tuneBase[static_cast<std::size_t>(m_tuneTrack)];
-    const QString net = QString::fromStdString(board.nets[static_cast<std::size_t>(track.net)].name);
-    const double now = netLength(board, track.net);
+    QString net = QString::fromStdString(board.nets[static_cast<std::size_t>(track.net)].name);
+    if (m_tunePair > 0) net += QStringLiteral(" + ") + QString::fromStdString(board.nets[static_cast<std::size_t>(m_tunePair)].name);
+    const double now = tunedLength();
     // Where along the track the mouse is, and how far to which side of it.
     const double dx = static_cast<double>(track.b.x - track.a.x), dy = static_cast<double>(track.b.y - track.a.y), length = std::hypot(dx, dy);
     if (length <= 0) return;
     const double px = static_cast<double>(cursor.x - track.a.x), py = static_cast<double>(cursor.y - track.a.y);
     const double along = (px * dx + py * dy) / length, across = (-px * dy + py * dx) / length;
     const Coord height = std::max<Coord>(static_cast<Coord>(std::llround(std::abs(across))), 2 * track.width);
-    const ctrlboard::route::TuneResult result = ctrlboard::route::tuneLengthAt(board, m_tuneTrack, m_tuneLength, height, 0, ctrlboard::route::Corners::Cut, across >= 0 ? 1 : -1, along);
+    const auto cutCorners = ctrlboard::route::Corners::Cut;
+    const int onSide = across >= 0 ? 1 : -1;
+    const ctrlboard::route::TuneResult result =
+        m_tunePair > 0 ? ctrlboard::route::tunePairLengthAt(board, m_tuneTrack, m_tuneLength, height, 0, cutCorners, onSide, std::clamp(along, 0.0, length), m_shove)
+                       : ctrlboard::route::tuneLengthAt(board, m_tuneTrack, m_tuneLength, height, 0, cutCorners, onSide, std::clamp(along, 0.0, length), m_shove);
     if (result.done) {
         m_tuneFolded = true;
         emit hint(tr("%1: %2 mm of %3 mm, %4 bumps up to %5 mm high. Click keeps it, Esc drops it.")
@@ -2979,14 +2997,19 @@ void BoardView::tuneFinish(bool keep) {
     Board& board = m_session.board;
     if (keep) {
         std::vector<Track> folded = std::move(board.tracks);
+        std::vector<Via> vias = std::move(board.vias);
         board.tracks = m_tuneBase;
+        board.vias = m_tuneVias;
         m_session.checkpoint();
         board.tracks = std::move(folded);
+        board.vias = std::move(vias);
         finishEdit();
     } else {
         board.tracks = m_tuneBase;
+        board.vias = m_tuneVias;
     }
     m_tuneBase.clear();
+    m_tuneVias.clear();
     m_tuneFolded = false;
     setHighlightedNet(0);
     update();

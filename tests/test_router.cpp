@@ -1907,6 +1907,88 @@ TEST_CASE("Stairs and jogs of a track are straightened without coming closer to 
     CHECK(std::count_if(board.tracks.begin(), board.tracks.end(), [&](const Track& track) { return track.net == b; }) == 1);
 }
 
+TEST_CASE("A pair is folded where the mouse asks, its length shared by several stretches, and others are pushed aside") {
+    const auto lengthOf = [](const Board& on, int p, int n) { return (netLength(on, p) + netLength(on, n)) / 2; };
+    const auto clean = [](const Board& checked) {
+        for (const drc::Violation& violation : drc::check(checked).violations) {
+            INFO(violation.message);
+            CHECK(violation.type != "clearance");
+            CHECK(violation.type != "short");
+        }
+    };
+    Board board;
+    board.setRectangularOutline(fromMm(80), fromMm(40));
+    const int p = board.addNet("CLK_P"), n = board.addNet("CLK_N"), other = board.addNet("X");
+    const auto lay = [&](Board& on, int net, double x1, double y1, double x2, double y2) {
+        on.tracks.push_back({net, 0, {fromMm(x1), fromMm(y1)}, {fromMm(x2), fromMm(y2)}, fromMm(0.2)});
+    };
+    lay(board, p, 5, 20, 45, 20);
+    lay(board, n, 5, 19.6, 45, 19.6);
+    CHECK(route::pairPartner(board, 0) == 1);
+    const Coord target = static_cast<Coord>(std::llround(lengthOf(board, p, n) + 6e6));
+    // Above the pair near its left end, then below near its right end: the bumps stand there.
+    for (const int side : {1, -1}) {
+        Board asked = board;
+        const double at = side > 0 ? 8e6 : 32e6;
+        const route::TuneResult tuned = route::tunePairLengthAt(asked, 0, target, fromMm(3), 0, route::Corners::Cut, side, at);
+        INFO(tuned.reason);
+        REQUIRE(tuned.done);
+        CHECK(std::abs(lengthOf(asked, p, n) - static_cast<double>(target)) < 5000);
+        double low = 1e300, high = -1e300;
+        for (const Track& track : asked.tracks) {
+            for (const Point end : {track.a, track.b}) {
+                if (side > 0 ? end.y > fromMm(20.5) : end.y < fromMm(19.1)) low = std::min(low, toMm(end.x)), high = std::max(high, toMm(end.x));
+                CHECK((side > 0 ? end.y >= fromMm(19.5) : end.y <= fromMm(20.1)));
+            }
+        }
+        CHECK((side > 0 ? high < 20 : low > 25));
+        clean(asked);
+    }
+    // A track of another net above it: no room without pushing, room with it.
+    Board tight = board;
+    lay(tight, other, 2, 21.2, 60, 21.2);
+    Board stays = tight;
+    CHECK_FALSE(route::tunePairLengthAt(stays, 0, target, fromMm(3), 0, route::Corners::Cut, 1, 20e6, false).done);
+    CHECK(stays.tracks.size() == tight.tracks.size());
+    const route::TuneResult pushed = route::tunePairLengthAt(tight, 0, target, fromMm(3), 0, route::Corners::Cut, 1, 20e6, true);
+    INFO(pushed.reason);
+    REQUIRE(pushed.done);
+    CHECK(pushed.pushed >= 1);
+    CHECK(findAirwires(tight).empty());
+    clean(tight);
+    // The same for one track alone.
+    Board single;
+    single.setRectangularOutline(fromMm(80), fromMm(40));
+    const int a = single.addNet("A"), b = single.addNet("B");
+    lay(single, a, 5, 20, 45, 20);
+    lay(single, b, 2, 20.8, 60, 20.8);
+    CHECK_FALSE(route::tuneLengthAt(single, 0, fromMm(45), fromMm(2), 0, route::Corners::Cut, 1, 20e6).done);
+    const route::TuneResult one = route::tuneLengthAt(single, 0, fromMm(45), fromMm(2), 0, route::Corners::Cut, 1, 20e6, true);
+    REQUIRE(one.done);
+    CHECK(one.pushed >= 1);
+    CHECK(std::abs(netLength(single, a) - 45e6) < 5000);
+    clean(single);
+    // More than one stretch holds: a pair round a corner shares it between both.
+    Board bent;
+    bent.setRectangularOutline(fromMm(80), fromMm(60));
+    const int bp = bent.addNet("D_P"), bn = bent.addNet("D_N");
+    lay(bent, bp, 10, 10, 20, 10);
+    lay(bent, bp, 20, 10, 20, 20);
+    lay(bent, bn, 10, 9.6, 20.4, 9.6);
+    lay(bent, bn, 20.4, 9.6, 20.4, 20);
+    const Coord more = static_cast<Coord>(std::llround(lengthOf(bent, bp, bn) + 13e6));
+    CHECK_FALSE(Board(bent).tracks.empty());
+    {
+        Board once = bent;
+        CHECK_FALSE(route::tunePairLengthAt(once, 0, more, fromMm(2), 0, route::Corners::Cut, 0, -1).done);
+    }
+    const route::TuneResult shared = route::tunePairLength(bent, 0, more, fromMm(2));
+    INFO(shared.reason);
+    REQUIRE(shared.done);
+    CHECK(std::abs(lengthOf(bent, bp, bn) - static_cast<double>(more)) < 5000);
+    clean(bent);
+}
+
 TEST_CASE("Straightening moves a via that only joins two tracks, and leaves arcs, locked and pair vias alone") {
     const auto make = [](const std::string& net) {
         Board board;

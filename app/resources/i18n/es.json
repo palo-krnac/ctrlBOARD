@@ -1765,5 +1765,6 @@
  "op-amp": "amplificador operacional",
  "%1: nominal over %2 runs": "%1: curva nominal, %2 pasadas en total",
  "Show the Net in the Schematic and on the Board": "Mostrar la red en el esquema y en la placa",
- "Tracks straightened: %1 fewer pieces, %2 vias moved.": "Pistas enderezadas: %1 tramos menos, %2 vías movidas."
+ "Tracks straightened: %1 fewer pieces, %2 vias moved.": "Pistas enderezadas: %1 tramos menos, %2 vías movidas.",
+ "A track of a differential pair is folded together with its partner, Ctrl+click takes it alone. With pushing on, other tracks step aside.": "Una pista de un par diferencial se pliega junto con su pareja, Ctrl+clic toma solo una. Con el empuje activado, las demás pistas se apartan."
 }

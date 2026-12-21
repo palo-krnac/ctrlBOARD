@@ -2259,7 +2259,9 @@ struct Server::Impl {
              {"spacing", num("Width of a bump and the room between two, in mm. Default: three track widths.")},
              {"corners", {{"type", "string"}, {"enum", {"square", "45", "round"}}, {"description", "Corners of the bumps: square, cut at 45 degrees, or round (quarter circles laid as short straight pieces). Default square."}}},
              {"pair", boolean("Fold the track together with the track of the other net of its differential pair beside it, so the two stay "
-                              "side by side; 'target' is then the length of the pair, the mean of its two nets. Default false.")}},
+                              "side by side; 'target' is then the length of the pair, the mean of its two nets. Default false.")},
+             {"here", boolean("Lay the bumps around the point given instead of in the middle of the track. Default false.")},
+             {"push", boolean("When there is no room, push tracks and vias of other nets aside. Default false.")}},
             {"net", "x", "y", "target"}, true, [this](const json& args) {
                 const int net = netOf(text(args, "net"));
                 const Vec2 at = {number(args, "x") * 1e6, number(args, "y") * 1e6};
@@ -2275,13 +2277,24 @@ struct Server::Impl {
                 }
                 const Coord amplitude = args.contains("amplitude") ? length(args, "amplitude") : fromMm(1.5);
                 const Coord spacing = args.contains("spacing") ? length(args, "spacing") : 0;
-                const route::TuneResult result = args.value("pair", false)
-                                                     ? route::tunePairLength(board, best, length(args, "target"), amplitude, spacing, cornersOf(text(args, "corners", "square")))
-                                                     : route::tuneLength(board, best, length(args, "target"), amplitude, spacing, cornersOf(text(args, "corners", "square")));
+                const bool pair = args.value("pair", false), here = args.value("here", false), push = args.value("push", false);
+                const route::Corners corners = cornersOf(text(args, "corners", "square"));
+                double around = -1;
+                if (here) {
+                    const Track& track = board.tracks[static_cast<std::size_t>(best)];
+                    const double dx = static_cast<double>(track.b.x - track.a.x), dy = static_cast<double>(track.b.y - track.a.y), all = std::hypot(dx, dy);
+                    if (all > 0) around = std::clamp(((at.x - static_cast<double>(track.a.x)) * dx + (at.y - static_cast<double>(track.a.y)) * dy) / all, 0.0, all);
+                }
+                const Coord target = length(args, "target");
+                const route::TuneResult result = pair && !here && !push ? route::tunePairLength(board, best, target, amplitude, spacing, corners)
+                                                 : pair                 ? route::tunePairLengthAt(board, best, target, amplitude, spacing, corners, 0, around, push)
+                                                                        : route::tuneLengthAt(board, best, target, amplitude, spacing, corners, 0, around, push);
                 if (!result.done) {
                     throw ToolError("The track was not changed: " + result.reason);
                 }
-                return json{{"length", result.lengthMm}, {"bumps", result.bumps}};
+                json tuned = {{"length", result.lengthMm}, {"bumps", result.bumps}};
+                if (result.pushed > 0) tuned["pushed"] = result.pushed;
+                return tuned;
             }});
 
         add("nets_match_length", {"Bring a group of nets to one length: every net shorter than the longest of them (or than 'target') "

@@ -1765,5 +1765,6 @@
  "op-amp": "wzmacniacz operacyjny",
  "%1: nominal over %2 runs": "%1: krzywa nominalna, przebiegów razem %2",
  "Show the Net in the Schematic and on the Board": "Pokazuj sieć na schemacie i na płytce",
- "Tracks straightened: %1 fewer pieces, %2 vias moved.": "Ścieżki wyprostowane: o %1 odcinków mniej, przesuniętych przelotek: %2."
+ "Tracks straightened: %1 fewer pieces, %2 vias moved.": "Ścieżki wyprostowane: o %1 odcinków mniej, przesuniętych przelotek: %2.",
+ "A track of a differential pair is folded together with its partner, Ctrl+click takes it alone. With pushing on, other tracks step aside.": "Ścieżka pary różnicowej jest składana razem z drugą, Ctrl+klik bierze tylko jedną. Przy włączonym odpychaniu inne ścieżki ustępują."
 }

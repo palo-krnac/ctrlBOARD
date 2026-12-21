@@ -1935,6 +1935,49 @@ private slots:
         QVERIFY(!view->stepBack());
     }
 
+    void aPairIsFoldedWithTheMouseAndPushesOthersAside() {
+        ctrlboard::mcp::Session session;
+        Board& board = session.board;
+        board.setRectangularOutline(fromMm(50), fromMm(30));
+        const int p = board.addNet("USB_P"), n = board.addNet("USB_N"), other = board.addNet("X");
+        board.tracks.push_back({p, 0, {fromMm(5), fromMm(15)}, {fromMm(45), fromMm(15)}, fromMm(0.2)});
+        board.tracks.push_back({n, 0, {fromMm(5), fromMm(14.6)}, {fromMm(45), fromMm(14.6)}, fromMm(0.2)});
+        board.tracks.push_back({other, 0, {fromMm(3), fromMm(16.2)}, {fromMm(47), fromMm(16.2)}, fromMm(0.2)});
+        BoardView view(session);
+        view.resize(1000, 700);
+        view.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&view));
+        view.setFocus();
+        QStringList hints;
+        connect(&view, &BoardView::hint, [&](const QString& text) { hints << text; });
+        view.setTool(BoardView::Tool::Tune);
+        view.setTuneTarget(p, fromMm(43));
+        const auto pairLength = [&] { return (ctrlboard::core::netLength(board, p) + ctrlboard::core::netLength(board, n)) / 2; };
+        // Below, where there is room: both follow the mouse and the other track stays.
+        QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at(view, 20, 15));
+        QVERIFY(view.isTuning());
+        QTest::mouseMove(&view, at(view, 20, 12.5));
+        QVERIFY(std::abs(pairLength() - 43e6) < 5000);
+        QVERIFY(hints.back().contains(QStringLiteral("USB_P + USB_N")));
+        QCOMPARE(std::count_if(board.tracks.begin(), board.tracks.end(), [&](const auto& t) { return t.net == other; }), std::ptrdiff_t(1));
+        // Above, where the other track runs: it is lifted over the bumps, and Esc puts everything back.
+        QTest::mouseMove(&view, at(view, 20, 17));
+        QVERIFY(std::abs(pairLength() - 43e6) < 5000);
+        QVERIFY(std::count_if(board.tracks.begin(), board.tracks.end(), [&](const auto& t) { return t.net == other; }) > 1);
+        QTest::keyClick(&view, Qt::Key_Escape);
+        QCOMPARE(board.tracks.size(), std::size_t(3));
+        QVERIFY(session.undoStack.empty());
+        // With Ctrl the track alone: its partner keeps its length.
+        QTest::mouseClick(&view, Qt::LeftButton, Qt::ControlModifier, at(view, 20, 15));
+        QTest::mouseMove(&view, at(view, 20, 17));
+        QCOMPARE(ctrlboard::core::netLength(board, n), 40e6);
+        QVERIFY(std::abs(ctrlboard::core::netLength(board, p) - 43e6) < 5000);
+        QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at(view, 20, 17));
+        QCOMPARE(session.undoStack.size(), std::size_t(1));
+        QVERIFY(session.undo());
+        QCOMPARE(board.tracks.size(), std::size_t(3));
+    }
+
     void bothTracksOfAPairAreTunedTogetherFromTheDialog() {
         MainWindow window;
         Board& board = window.session().board;
@@ -2217,7 +2260,8 @@ private slots:
         QCOMPARE(session.undoStack.size(), std::size_t(1));
         QVERIFY(session.undo());
         QCOMPARE(board.tracks.size(), std::size_t(2));
-        // A track of D0 1 mm below CLK all along: bumps below would reach it, so none are laid there, and it is said why.
+        // A track of D0 1 mm below CLK all along, pushing switched off: bumps below would reach it, so none are laid there, and it is said why.
+        view.setShoveTracks(false);
         board.tracks.push_back({2, 0, {fromMm(3), fromMm(9)}, {fromMm(37), fromMm(9)}, fromMm(0.2)});
         QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at(view, 20, 10));
         QTest::mouseMove(&view, at(view, 20, 6));

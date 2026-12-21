@@ -16,6 +16,7 @@ struct TuneResult {
     double lengthMm = 0;   // of the net afterwards (or as it is, when nothing was done)
     int bumps = 0;
     std::string reason;    // why not, for the user or the agent
+    int pushed = 0;        // tracks and vias of other nets pushed aside for it
 };
 
 // Makes the net of a track longer by folding that track into a meander: square bumps to one
@@ -29,17 +30,24 @@ TuneResult tuneLength(core::Board& board, int track, core::Coord target, core::C
 // The same, folded where the mouse asks for it: only on one side (`side` +1 left of the track seen from
 // its first end to its second, -1 right, 0 whichever has room) and around a point `around` nm along the
 // track from its first end (-1: the middle); the bumps stay on the track when the point is near an end.
+// With `shove`, tracks and vias of other nets in the way are pushed aside, as when a track is laid.
 TuneResult tuneLengthAt(core::Board& board, int track, core::Coord target, core::Coord amplitude, core::Coord spacing, Corners corners, int side,
-                        double around);
+                        double around, bool shove = false);
 
 // The same for both tracks of a differential pair at once: `track` (of either net) and the track of the
 // other net that runs beside it are folded together, the line between them into bumps and each track
 // at its distance from it, so the two stay side by side all the way. Both nets grow alike (each bump
 // turns as often to the left as to the right); `target` is the length the pair should have, the mean
 // of its two nets. The bumps are `spacing` wide (0: room for both tracks and the gap, and the
-// clearance between neighbouring bumps) and take the stretch where the two run beside each other.
+// clearance between neighbouring bumps) and take the stretch where the two run beside each other. What that
+// stretch cannot hold is shared out among the others where the two run side by side.
 TuneResult tunePairLength(core::Board& board, int track, core::Coord target, core::Coord amplitude = core::fromMm(1.5), core::Coord spacing = 0,
                           Corners corners = Corners::Cut);
+// The same on this one stretch, where the mouse asks for it: `side`, `around` and `shove` as for tuneLengthAt().
+TuneResult tunePairLengthAt(core::Board& board, int track, core::Coord target, core::Coord amplitude, core::Coord spacing, Corners corners, int side,
+                            double around, bool shove = false);
+// The track of the other net of its differential pair that runs beside a track; -1 when there is none.
+int pairPartner(const core::Board& board, int track);
 
 // A group of nets brought to one length: every net shorter than the longest of them (or than `target`,
 // when that is given and longer) is folded as above, on its longest straight track that has room -
