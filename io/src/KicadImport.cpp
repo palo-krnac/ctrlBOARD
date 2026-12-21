@@ -1394,10 +1394,27 @@ struct SchReader {
                     for (std::size_t n = 0; n + 1 < heights->items.size(); ++n) table.rows.push_back(fromMm(heights->number(n)));
                 }
                 std::vector<std::string> texts;
+                std::vector<char> aligns;
+                std::vector<std::pair<int, int>> spans;   // columns, rows of each cell; 0 0 under a joined one
                 bool first = true;
                 for (const Node& cell : item.child("cells")->items) {
                     if (cell.head() != "table_cell") continue;
                     texts.push_back(cell.value(0));
+                    char align = 'c';   // KiCad: neither left nor right is the middle
+                    if (const Node* effects = cell.child("effects")) {
+                        if (const Node* justify = effects->child("justify")) {
+                            for (std::size_t k = 0; k < justify->items.size(); ++k) {
+                                if (justify->value(k) == "left") align = 'l';
+                                if (justify->value(k) == "right") align = 'r';
+                            }
+                        }
+                    }
+                    aligns.push_back(align);
+                    if (const Node* span = cell.child("span"); span && span->items.size() >= 3) {
+                        spans.push_back({static_cast<int>(span->number(0)), static_cast<int>(span->number(1))});
+                    } else {
+                        spans.push_back({1, 1});
+                    }
                     if (first && cell.child("at")) table.at = schPoint(*cell.child("at"));
                     if (first) {
                         if (const Node* effects = cell.child("effects")) {
@@ -1411,6 +1428,12 @@ struct SchReader {
                 const int rows = std::max(static_cast<int>(table.rows.size()), (static_cast<int>(texts.size()) + columns - 1) / columns);
                 table.resize(rows, columns);
                 for (std::size_t n = 0; n < texts.size(); ++n) table.cells[n / static_cast<std::size_t>(columns)][n % static_cast<std::size_t>(columns)] = texts[n];
+                table.align.assign(static_cast<std::size_t>(rows), std::string(static_cast<std::size_t>(columns), 'l'));
+                for (std::size_t n = 0; n < aligns.size(); ++n) {
+                    const int r = static_cast<int>(n) / columns, c = static_cast<int>(n) % columns;
+                    table.align[static_cast<std::size_t>(r)][static_cast<std::size_t>(c)] = aligns[n];
+                    if (spans[n].first > 1 || spans[n].second > 1) table.merge(r, c, std::max(1, spans[n].second), std::max(1, spans[n].first));
+                }
                 if (const Node* border = item.child("border")) {
                     if (const Node* header = border->child("header")) table.header = header->value(0) != "no";
                 }

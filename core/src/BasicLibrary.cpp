@@ -81,7 +81,7 @@ std::vector<Pad> makePads(const PadPattern& pattern) {
     int number = pattern.firstNumber;
     // `acrossX`: the lead points along X (pads of a left or right row).
     int place = 0;
-    Coord widthNow = pattern.padWidth;
+    Coord widthNow = pattern.padWidth, lengthNow = pattern.padLength;
     const auto add = [&](double x, double y, bool acrossX) {
         if (std::find(pattern.skip.begin(), pattern.skip.end(), ++place) != pattern.skip.end()) return;
         Pad pad;
@@ -94,8 +94,8 @@ std::vector<Pad> makePads(const PadPattern& pattern) {
             pad.width = pad.height = pattern.padWidth;
             pad.drill = pattern.drill;
         } else {
-            pad.width = acrossX ? pattern.padLength : widthNow;
-            pad.height = acrossX ? widthNow : pattern.padLength;
+            pad.width = acrossX ? lengthNow : widthNow;
+            pad.height = acrossX ? widthNow : lengthNow;
             if (pattern.roundedCorners && pattern.kind != PadPattern::Kind::Grid) {
                 pad.shape = PadShape::RoundRect;
                 pad.cornerRatio = ipcCornerRatio(pad.width, pad.height);
@@ -114,7 +114,12 @@ std::vector<Pad> makePads(const PadPattern& pattern) {
         const double reach = (first - 1) / 2.0 * pitch, reachSecond = (second - 1) / 2.0 * pitch;
         for (int i = 0; i < first; ++i) add(-half, reach - i * pitch, true);
         if (pattern.secondPadWidth > 0) widthNow = pattern.secondPadWidth;
-        for (int i = 0; i < second; ++i) add(half, -reachSecond + i * pitch, true);
+        double centre = half;
+        if (pattern.secondPadLength > 0) {
+            lengthNow = pattern.secondPadLength;
+            centre = half + static_cast<double>(pattern.padLength) / 2 - static_cast<double>(pattern.secondPadLength) / 2;
+        }
+        for (int i = 0; i < second; ++i) add(centre, -reachSecond + i * pitch, true);
     } else if (pattern.kind == PadPattern::Kind::Grid) {
         const int columns = std::max(1, pattern.columns > 0 ? pattern.columns : static_cast<int>(std::lround(std::sqrt(static_cast<double>(pattern.pins)))));
         const int rows = (pattern.pins + columns - 1) / columns;

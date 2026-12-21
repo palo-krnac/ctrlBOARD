@@ -1,5 +1,7 @@
 #include "ctrlboard/core/Ipc7351.h"
 
+#include <tuple>
+
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -165,6 +167,86 @@ double bgaLand(double ball, bool collapsing, std::string* note) {
     return row->most;
 }
 
+const std::vector<StandardPackage>& standardPackages() {
+    static const std::vector<StandardPackage> list = [] {
+        std::vector<StandardPackage> made;
+        // Gull-wing rows: pins, pitch, span E, lead length L, lead width b, body across E1, body along D, height A.
+        const auto rows = [&](const char* name, Family family, int pins, double pitch, Dim span, Dim length, Dim width, Dim across, Dim along, double height) {
+            Package p;
+            p.family = family;
+            p.pins = pins;
+            p.pitch = pitch;
+            p.span = span;
+            p.length = length;
+            p.width = width;
+            p.bodyX = across.nominal();
+            p.bodyY = along.nominal();
+            p.height = height;
+            made.push_back({name, p});
+        };
+        // JEDEC MS-012: SOIC 3.9 mm.
+        for (const auto& [pins, d, name] : {std::tuple{8, Dim{4.80, 5.00}, "SOIC-8 (MS-012 AA)"}, std::tuple{14, Dim{8.55, 8.75}, "SOIC-14 (MS-012 AB)"},
+                                           std::tuple{16, Dim{9.80, 10.00}, "SOIC-16 (MS-012 AC)"}}) {
+            rows(name, Family::Soic, pins, 1.27, {5.80, 6.20}, {0.40, 1.27}, {0.31, 0.51}, {3.80, 4.00}, d, 1.75);
+        }
+        // JEDEC MS-013: SOIC 7.5 mm.
+        for (const auto& [pins, d, name] : {std::tuple{16, Dim{10.10, 10.50}, "SOIC-16W (MS-013 AA)"}, std::tuple{20, Dim{12.60, 13.00}, "SOIC-20W (MS-013 AC)"},
+                                           std::tuple{24, Dim{15.20, 15.60}, "SOIC-24W (MS-013 AD)"}, std::tuple{28, Dim{17.70, 18.10}, "SOIC-28W (MS-013 AE)"}}) {
+            rows(name, Family::Soic, pins, 1.27, {10.00, 10.65}, {0.40, 1.27}, {0.31, 0.51}, {7.40, 7.60}, d, 2.65);
+        }
+        // JEDEC MO-153: TSSOP 4.4 mm, 0.65 mm pitch.
+        for (const auto& [pins, d, name] : {std::tuple{8, Dim{2.90, 3.10}, "TSSOP-8 (MO-153 AA)"}, std::tuple{14, Dim{4.90, 5.10}, "TSSOP-14 (MO-153 AB-1)"},
+                                           std::tuple{16, Dim{4.90, 5.10}, "TSSOP-16 (MO-153 AB)"}, std::tuple{20, Dim{6.40, 6.60}, "TSSOP-20 (MO-153 AC)"},
+                                           std::tuple{24, Dim{7.70, 7.90}, "TSSOP-24 (MO-153 AD)"}, std::tuple{28, Dim{9.60, 9.80}, "TSSOP-28 (MO-153 AE)"}}) {
+            rows(name, Family::Sop, pins, 0.65, {6.20, 6.60}, {0.45, 0.75}, {0.19, 0.30}, {4.30, 4.50}, d, 1.20);
+        }
+        // JEDEC MO-187: MSOP 3 mm.
+        rows("MSOP-8 (MO-187 AA)", Family::Sop, 8, 0.65, {4.75, 5.05}, {0.40, 0.70}, {0.22, 0.38}, {2.90, 3.10}, {2.90, 3.10}, 1.10);
+        rows("MSOP-10 (MO-187 BA)", Family::Sop, 10, 0.50, {4.75, 5.05}, {0.40, 0.70}, {0.17, 0.27}, {2.90, 3.10}, {2.90, 3.10}, 1.10);
+        // SOT: rows of unlike sides.
+        const auto sot = [&](const char* name, int places, std::vector<int> skip, int second, double pitch, Dim span, Dim length, Dim width, Dim across, Dim along,
+                             double height, Dim tab) {
+            Package p;
+            p.family = Family::Sot;
+            p.pins = places;
+            p.skip = std::move(skip);
+            p.secondRow = second;
+            p.pitch = pitch;
+            p.span = span;
+            p.length = length;
+            p.width = width;
+            p.bodyX = across.nominal();
+            p.bodyY = along.nominal();
+            p.height = height;
+            p.secondWidth = tab;
+            made.push_back({name, p});
+        };
+        sot("SOT-23 (TO-236 AB)", 4, {2}, 1, 0.95, {2.10, 2.64}, {0.30, 0.60}, {0.30, 0.50}, {1.20, 1.40}, {2.80, 3.04}, 1.12, {});
+        sot("SOT-23-5 (MO-178 AA)", 6, {5}, -1, 0.95, {2.60, 3.00}, {0.30, 0.60}, {0.30, 0.50}, {1.50, 1.70}, {2.80, 3.00}, 1.45, {});
+        sot("SOT-23-6 (MO-178 AB)", 6, {}, -1, 0.95, {2.60, 3.00}, {0.30, 0.60}, {0.30, 0.50}, {1.50, 1.70}, {2.80, 3.00}, 1.45, {});
+        sot("SOT-223 (TO-261 AA)", 4, {}, 1, 2.30, {6.70, 7.30}, {0.75, 1.10}, {0.66, 0.84}, {3.30, 3.70}, {6.30, 6.70}, 1.80, {2.90, 3.15});
+        // SOD: two leads; span HE, lead length L, lead width b, body width D (and length E across).
+        const auto sod = [&](const char* name, Dim span, Dim length, Dim width, Dim bodyWidth, Dim bodyLength, double height) {
+            Package p;
+            p.family = Family::Sod;
+            p.pins = 2;
+            p.pitch = 0;
+            p.span = span;
+            p.length = length;
+            p.width = width;
+            p.bodyX = bodyLength.nominal();
+            p.bodyY = bodyWidth.nominal();
+            p.height = height;
+            made.push_back({name, p});
+        };
+        sod("SOD-123", {3.55, 3.85}, {0.25, 0.55}, {0.50, 0.70}, {1.40, 1.80}, {2.55, 2.85}, 1.35);
+        sod("SOD-323", {2.30, 2.70}, {0.20, 0.45}, {0.25, 0.40}, {1.15, 1.35}, {1.60, 1.80}, 1.10);
+        sod("SOD-523", {1.50, 1.70}, {0.15, 0.35}, {0.25, 0.35}, {0.70, 0.90}, {1.10, 1.30}, 0.70);
+        return made;
+    }();
+    return list;
+}
+
 Lead leadOf(Family family) {
     switch (family) {
         case Family::Resistor: case Family::Capacitor: case Family::Inductor: case Family::Diode: return Lead::Chip;
@@ -173,7 +255,7 @@ Lead leadOf(Family family) {
         case Family::Soic: case Family::Sop: case Family::Qfp: return Lead::GullWing;
         case Family::Soj: case Family::Plcc: return Lead::JLead;
         case Family::Son: case Family::Qfn: return Lead::FlatNoLead;
-        case Family::Sot: return Lead::GullWing;
+        case Family::Sot: case Family::Sod: case Family::Dpak: return Lead::GullWing;
         case Family::Bga: return Lead::GullWing;   // not used: balls have a table of their own
     }
     return Lead::GullWing;
@@ -234,6 +316,13 @@ std::string ipcName(const Package& p) {
         case Family::Sot: prefix = "SOT"; break;
         default: break;
     }
+    // SOD: lead span and body width, as IPC-7351B names them: SOD3716X135N is SOD-123.
+    if (p.family == Family::Sod) {
+        const auto inTenths = [](double mm) { return std::to_string(std::lround(mm * 10)); };
+        return "SOD" + inTenths(p.span.nominal()) + inTenths(p.bodyY > 0 ? p.bodyY : p.bodyX) + height + density;
+    }
+    // DPAK, D2PAK: TO + pitch P + lead span X height - pads (the tab counted): TO228P970X238-3N is DPAK.
+    if (p.family == Family::Dpak) return "TO" + hundredths(p.pitch) + "P" + hundredths(p.span.nominal()) + height + "-" + std::to_string(padCount(p) + 1) + density;
     if (p.family == Family::Bga) {
         // BGA + balls + C (collapsing) or N + pitch P + columns X rows _ body X X body Y X height.
         const int columns = bgaColumns(p), rows = (p.pins + columns - 1) / columns;
@@ -282,6 +371,53 @@ PackageSpec ipcPackage(const Package& p, std::vector<Land>* lands) {
         spec.bodyHeight = fromMm(p.bodyY);
         spec.courtyardMargin = fromMm(l.courtyard);
         if (lands) *lands = {l};
+        return spec;
+    }
+    if (p.family == Family::Sod) {
+        // Two leads, one on each side: a gull-wing pair of one place each.
+        Package pair = p;
+        pair.family = Family::Sot;
+        pair.pins = 2;
+        pair.pitch = p.pitch > 0 ? p.pitch : 1;   // one pad a row: the pitch does not count
+        pair.skip.clear();
+        pair.secondRow = 1;
+        if (pair.bodyX <= 0) pair.bodyX = pair.bodyY;
+        PackageSpec spec = ipcPackage(pair, lands);
+        spec.name = ipcName(p);
+        return spec;
+    }
+    if (p.family == Family::Dpak) {
+        if (p.pins < 2 || p.pins > 9) throw std::invalid_argument("DPAK and D2PAK have 2 to 9 lead places");
+        if (!p.secondWidth.given()) throw std::invalid_argument("the width of the heat tab is missing");
+        if (!p.tabLength.given()) throw std::invalid_argument("the length of the heat tab on the pad is missing");
+        // The leads as a gull-wing row; the tab in the second row, as wide as it is and as long as it lies, its
+        // outer end where a lead's would be.
+        Package leads = p;
+        leads.family = Family::Sot;
+        leads.pins = p.pins + 1;
+        leads.secondRow = 1;
+        leads.secondWidth = {};
+        if (leads.bodyX <= 0) leads.bodyX = p.span.nominal() - 2 * p.length.nominal();
+        if (leads.bodyY <= 0) leads.bodyY = std::max(p.secondWidth.max, (p.pins - 1) * p.pitch + p.width.max);
+        std::vector<Land> found;
+        PackageSpec spec = ipcPackage(leads, &found);
+        LandInput tab;
+        tab.lead = Lead::GullWing;
+        tab.density = p.density;
+        tab.span = p.span;
+        tab.width = p.secondWidth;
+        tab.length = p.tabLength;
+        tab.fabrication = p.fabrication;
+        tab.placement = p.placement;
+        const Land wide = land(tab);
+        spec.pads.secondPadWidth = fromMm(wide.x);
+        spec.pads.secondPadLength = fromMm(wide.padLength());
+        spec.name = ipcName(p);
+        if (lands) {
+            *lands = found;
+            if (lands->size() > 1) lands->resize(1);
+            lands->push_back(wide);
+        }
         return spec;
     }
     const Lead lead = leadOf(p.family);

@@ -1367,12 +1367,30 @@ void BoardView::beginFootprintDrag(QPoint from) {
         // The tracks and vias of its group go with it.
         m_groupTracks.clear();
         m_groupVias.clear();
+        m_groupAreas.clear();
         if (const int group = m_session.board.footprints[m_selection.index].group; group != 0) {
             for (std::size_t i = 0; i < m_session.board.tracks.size(); ++i) {
                 if (m_session.board.tracks[i].group == group) m_groupTracks.push_back({static_cast<int>(i), m_session.board.tracks[i]});
             }
             for (std::size_t i = 0; i < m_session.board.vias.size(); ++i) {
                 if (m_session.board.vias[i].group == group) m_groupVias.push_back({static_cast<int>(i), m_session.board.vias[i]});
+            }
+        }
+        // And its areas; poured copper is poured again where it is put down.
+        m_groupAreas.clear();
+        if (const int group = m_session.board.footprints[m_selection.index].group; group != 0) {
+            Board& board = m_session.board;
+            for (std::size_t i = 0; i < board.zones.size(); ++i) {
+                if (board.zones[i].group != group || board.zones[i].outline.empty()) continue;
+                m_groupAreas.push_back({0, static_cast<int>(i), board.zones[i].outline});
+                board.zones[i].fill.clear();
+                board.zones[i].filled.clear();
+            }
+            for (std::size_t i = 0; i < board.keepouts.size(); ++i) {
+                if (board.keepouts[i].group == group) m_groupAreas.push_back({1, static_cast<int>(i), board.keepouts[i].outline});
+            }
+            for (std::size_t i = 0; i < board.ruleAreas.size(); ++i) {
+                if (board.ruleAreas[i].group == group) m_groupAreas.push_back({2, static_cast<int>(i), board.ruleAreas[i].outline});
             }
         }
     }
@@ -1494,6 +1512,14 @@ void BoardView::mouseMoveEvent(QMouseEvent* event) {
         for (const auto& [index, was] : m_groupVias) {
             if (index >= static_cast<int>(m_session.board.vias.size()) || was.locked) continue;
             m_session.board.vias[static_cast<std::size_t>(index)].position = {was.position.x + shift.x, was.position.y + shift.y};
+        }
+        for (const GroupArea& area : m_groupAreas) {
+            Board& board = m_session.board;
+            std::vector<Point>* outline = area.kind == 0 ? (area.index < static_cast<int>(board.zones.size()) ? &board.zones[static_cast<std::size_t>(area.index)].outline : nullptr)
+                                        : area.kind == 1 ? (area.index < static_cast<int>(board.keepouts.size()) ? &board.keepouts[static_cast<std::size_t>(area.index)].outline : nullptr)
+                                                         : (area.index < static_cast<int>(board.ruleAreas.size()) ? &board.ruleAreas[static_cast<std::size_t>(area.index)].outline : nullptr);
+            if (!outline || outline->size() != area.outline.size()) continue;
+            for (std::size_t k = 0; k < area.outline.size(); ++k) (*outline)[k] = {area.outline[k].x + shift.x, area.outline[k].y + shift.y};
         }
         emit selectionChanged();
         update();
@@ -2051,6 +2077,7 @@ void BoardView::paste() {
     }
     m_groupTracks.clear();
     m_groupVias.clear();
+    m_groupAreas.clear();
     for (Track track : m_clipboard.tracks) {
         track.a = moved(track.a);
         track.b = moved(track.b);
@@ -2076,6 +2103,7 @@ void BoardView::paste() {
         m_group.clear();
         m_groupTracks.clear();
         m_groupVias.clear();
+        m_groupAreas.clear();
         emit selectionChanged();
         finishEdit();
         return;
@@ -2102,6 +2130,7 @@ void BoardView::endFloating(bool keep) {
     m_dragging = false;
     m_groupTracks.clear();
     m_groupVias.clear();
+    m_groupAreas.clear();
     if (keep) {
         finishEdit();
     } else if (m_floatingMove) {
@@ -2385,6 +2414,7 @@ void BoardView::deleteSelected() {
         m_dragVias.clear();
         m_groupTracks.clear();
         m_groupVias.clear();
+        m_groupAreas.clear();
     }
     if (!inMove) m_session.checkpoint();
     if (m_selection.kind == Selection::Kind::Footprint) {

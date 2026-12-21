@@ -1673,5 +1673,22 @@
  "Track: click a pad, a via or the end of a track to start. V places a via, Shift+V one only to the next layer, a click on a copper layer in the layers panel one to that layer, Esc ends.": "Ścieżka: kliknij pad, przelotkę lub koniec ścieżki. V stawia przelotkę, Shift+V tylko do sąsiedniej warstwy, kliknięcie warstwy miedzi w panelu warstw przelotkę do tej warstwy, Esc kończy.",
  "Tune Length with the Mouse": "Wyrównaj długość myszą",
  "Tune length: click a track of the net to make longer.": "Wyrównanie długości: kliknij ścieżkę sieci, którą trzeba wydłużyć.",
- "Tune length: click the track to fold into a meander. The mouse sets where its bumps stand and how high (their side and distance), a second click keeps it, Esc drops it. The net is made as long as its length group asks, or as you set; Shift+click sets another length.": "Wyrównanie długości: kliknij ścieżkę do złożenia w meander. Mysz wyznacza, gdzie stoją fale i jak są wysokie (stronę i odległość), drugie kliknięcie je zostawia, Esc odrzuca. Sieć będzie tak długa, jak chce jej grupa długości, lub jak podasz; Shift+klik podaje inną długość."
+ "Tune length: click the track to fold into a meander. The mouse sets where its bumps stand and how high (their side and distance), a second click keeps it, Esc drops it. The net is made as long as its length group asks, or as you set; Shift+click sets another length.": "Wyrównanie długości: kliknij ścieżkę do złożenia w meander. Mysz wyznacza, gdzie stoją fale i jak są wysokie (stronę i odległość), drugie kliknięcie je zostawia, Esc odrzuca. Sieć będzie tak długa, jak chce jej grupa długości, lub jak podasz; Shift+klik podaje inną długość.",
+ "(own dimensions)": "(własne wymiary)",
+ "Cells": "Komórki",
+ "DPAK, D2PAK (TO-252, TO-263: leads and a heat tab)": "DPAK, D2PAK (TO-252, TO-263: wyprowadzenia i radiator)",
+ "DPAK: length of the tab on the pad": "DPAK: długość radiatora na padzie",
+ "Each curve in its own graph": "Każda krzywa na osobnym wykresie",
+ "Join the selected cells into one": "Połącz zaznaczone komórki w jedną",
+ "Otherwise voltages and currents each have a graph. A click puts cursor A, Shift+click or the right button B; Esc takes them away.": "Inaczej napięcia i prądy mają po jednym wykresie. Kliknięcie stawia kursor A, Shift+klik lub prawy przycisk B; Esc je usuwa.",
+ "SOD-123, SOD-323, SOD-523 (two gull-wing leads)": "SOD-123, SOD-323, SOD-523 (dwa wyprowadzenia gull-wing)",
+ "SOT, DPAK: width of the tab": "SOT, DPAK: szerokość radiatora",
+ "Select a track, a via, a keepout or an area with rules first; a track goes with its whole route up to the pads.": "Najpierw wybierz ścieżkę, przelotkę, obszar zakazany lub obszar z regułami; ścieżka idzie z całą drogą aż do padów.",
+ "Split the joined cell again": "Podziel połączoną komórkę",
+ "Standard outline": "Obudowa standardowa",
+ "Text in the middle": "Tekst na środku",
+ "Text to the left": "Tekst do lewej",
+ "Text to the right": "Tekst do prawej",
+ "The area belongs to the group of %1 now.": "Obszar należy teraz do grupy %1.",
+ "The area is out of the group.": "Obszar jest poza grupą."
 }

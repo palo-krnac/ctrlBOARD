@@ -1673,5 +1673,22 @@
  "Track: click a pad, a via or the end of a track to start. V places a via, Shift+V one only to the next layer, a click on a copper layer in the layers panel one to that layer, Esc ends.": "Pista: fai clic su una piazzola, un via o l’estremità di una pista. V mette un via, Maiusc+V solo allo strato vicino, un clic su uno strato di rame nel pannello degli strati un via verso quello strato, Esc termina.",
  "Tune Length with the Mouse": "Accorda la lunghezza con il mouse",
  "Tune length: click a track of the net to make longer.": "Accordo di lunghezza: fai clic su una pista della rete da allungare.",
- "Tune length: click the track to fold into a meander. The mouse sets where its bumps stand and how high (their side and distance), a second click keeps it, Esc drops it. The net is made as long as its length group asks, or as you set; Shift+click sets another length.": "Accordo di lunghezza: fai clic sulla pista da piegare in un meandro. Il mouse stabilisce dove stanno le onde e quanto sono alte (lato e distanza), un secondo clic le tiene, Esc le scarta. La rete diventa lunga quanto chiede il suo gruppo di lunghezza, o quanto indicato; Maiusc+clic ne indica un’altra."
+ "Tune length: click the track to fold into a meander. The mouse sets where its bumps stand and how high (their side and distance), a second click keeps it, Esc drops it. The net is made as long as its length group asks, or as you set; Shift+click sets another length.": "Accordo di lunghezza: fai clic sulla pista da piegare in un meandro. Il mouse stabilisce dove stanno le onde e quanto sono alte (lato e distanza), un secondo clic le tiene, Esc le scarta. La rete diventa lunga quanto chiede il suo gruppo di lunghezza, o quanto indicato; Maiusc+clic ne indica un’altra.",
+ "(own dimensions)": "(dimensioni proprie)",
+ "Cells": "Celle",
+ "DPAK, D2PAK (TO-252, TO-263: leads and a heat tab)": "DPAK, D2PAK (TO-252, TO-263: piedini e aletta)",
+ "DPAK: length of the tab on the pad": "DPAK: lunghezza dell’aletta sulla piazzola",
+ "Each curve in its own graph": "Ogni curva nel suo grafico",
+ "Join the selected cells into one": "Unisci le celle selezionate in una",
+ "Otherwise voltages and currents each have a graph. A click puts cursor A, Shift+click or the right button B; Esc takes them away.": "Altrimenti tensioni e correnti hanno ciascuna un grafico. Un clic mette il cursore A, Maiusc+clic o il tasto destro il B; Esc li toglie.",
+ "SOD-123, SOD-323, SOD-523 (two gull-wing leads)": "SOD-123, SOD-323, SOD-523 (due piedini gull-wing)",
+ "SOT, DPAK: width of the tab": "SOT, DPAK: larghezza dell’aletta",
+ "Select a track, a via, a keepout or an area with rules first; a track goes with its whole route up to the pads.": "Seleziona prima una pista, un via, un’area vietata o un’area con regole; una pista va con tutto il suo percorso fino alle piazzole.",
+ "Split the joined cell again": "Dividi di nuovo la cella unita",
+ "Standard outline": "Contenitore normalizzato",
+ "Text in the middle": "Testo al centro",
+ "Text to the left": "Testo a sinistra",
+ "Text to the right": "Testo a destra",
+ "The area belongs to the group of %1 now.": "L’area ora appartiene al gruppo di %1.",
+ "The area is out of the group.": "L’area è fuori dal gruppo."
 }

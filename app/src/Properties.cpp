@@ -9,6 +9,7 @@
 #include <QColorDialog>
 #include <QComboBox>
 #include <QToolButton>
+#include "Icons.h"
 #include "IconChoice.h"
 #include <QCoreApplication>
 #include <QDialog>
@@ -796,6 +797,54 @@ bool editTable(QWidget* parent, ctrlboard::mcp::Session& session, Schematic& she
     for (int r = 0; r < grid->rowCount(); ++r) {
         for (int c = 0; c < grid->columnCount(); ++c) grid->setItem(r, c, new QTableWidgetItem(text(table.cells[static_cast<std::size_t>(r)][static_cast<std::size_t>(c)])));
     }
+    // Joined cells and how each cell lines up its text, as they are; changed with the buttons over the cells.
+    const auto alignmentOf = [](char a) { return Qt::AlignVCenter | (a == 'c' ? Qt::AlignHCenter : a == 'r' ? Qt::AlignRight : Qt::AlignLeft); };
+    for (int r = 0; r < grid->rowCount(); ++r) {
+        for (int c = 0; c < grid->columnCount(); ++c) grid->item(r, c)->setTextAlignment(alignmentOf(table.alignOf(r, c)));
+    }
+    for (const SchTable::Merge& m : table.merged) grid->setSpan(m.row, m.column, m.rows, m.columns);
+    auto* cellTools = new QWidget(&window.dialog);
+    auto* cellRow = new QHBoxLayout(cellTools);
+    cellRow->setContentsMargins(0, 0, 0, 0);
+    const auto tool = [&](const QString& icon, const QString& tip, const char* name) {
+        auto* button = new QToolButton(cellTools);
+        button->setIcon(Icons::get(icon));
+        button->setToolTip(tip);
+        button->setObjectName(QLatin1String(name));
+        button->setAutoRaise(true);
+        cellRow->addWidget(button);
+        return button;
+    };
+    QToolButton* join = tool(QStringLiteral("table-merge"), tr("Join the selected cells into one"), "mergeCells");
+    QToolButton* part = tool(QStringLiteral("table-split"), tr("Split the joined cell again"), "splitCells");
+    cellRow->addSpacing(12);
+    QToolButton* toLeft = tool(QStringLiteral("text-align-left"), tr("Text to the left"), "alignLeft");
+    QToolButton* toMiddle = tool(QStringLiteral("text-align-center"), tr("Text in the middle"), "alignCenter");
+    QToolButton* toRight = tool(QStringLiteral("text-align-right"), tr("Text to the right"), "alignRight");
+    cellRow->addStretch(1);
+    QObject::connect(join, &QToolButton::clicked, grid, [grid] {
+        const QList<QTableWidgetSelectionRange> ranges = grid->selectedRanges();
+        if (ranges.isEmpty()) return;
+        int top = ranges.front().topRow(), left = ranges.front().leftColumn(), bottom = ranges.front().bottomRow(), right = ranges.front().rightColumn();
+        for (const QTableWidgetSelectionRange& range : ranges) {
+            top = std::min(top, range.topRow()), left = std::min(left, range.leftColumn());
+            bottom = std::max(bottom, range.bottomRow()), right = std::max(right, range.rightColumn());
+        }
+        if (top == bottom && left == right) return;
+        grid->setSpan(top, left, bottom - top + 1, right - left + 1);
+    });
+    QObject::connect(part, &QToolButton::clicked, grid, [grid] {
+        const int r = grid->currentRow(), c = grid->currentColumn();
+        if (r < 0 || c < 0) return;
+        if (grid->rowSpan(r, c) > 1 || grid->columnSpan(r, c) > 1) grid->setSpan(r, c, 1, 1);
+    });
+    for (const auto& [button, align] : {std::pair{toLeft, 'l'}, std::pair{toMiddle, 'c'}, std::pair{toRight, 'r'}}) {
+        const char a = align;
+        QObject::connect(button, &QToolButton::clicked, grid, [grid, a, alignmentOf] {
+            for (QTableWidgetItem* item : grid->selectedItems()) item->setTextAlignment(alignmentOf(a));
+            if (grid->selectedItems().isEmpty() && grid->currentItem()) grid->currentItem()->setTextAlignment(alignmentOf(a));
+        });
+    }
     QObject::connect(rows, &QSpinBox::valueChanged, grid, [grid](int n) { grid->setRowCount(n); });
     QObject::connect(columns, &QSpinBox::valueChanged, grid, [grid](int n) { grid->setColumnCount(n); });
     // The widths of the columns in millimetres, separated by spaces; the last one is used for new columns.
@@ -812,6 +861,7 @@ bool editTable(QWidget* parent, ctrlboard::mcp::Session& session, Schematic& she
     auto* y = length(&window.dialog, "y", table.at.y);
     general->addRow(tr("Rows"), rows);
     general->addRow(tr("Columns"), columns);
+    general->addRow(tr("Cells"), cellTools);
     general->addRow(grid);
     general->addRow(tr("Widths of the columns (mm)"), columnWidths);
     general->addRow(tr("Height of the rows"), rowHeight);
@@ -828,6 +878,18 @@ bool editTable(QWidget* parent, ctrlboard::mcp::Session& session, Schematic& she
             changed.cells[static_cast<std::size_t>(r)][static_cast<std::size_t>(c)] = item ? item->text().toStdString() : std::string();
         }
     }
+    changed.align.assign(static_cast<std::size_t>(grid->rowCount()), std::string(static_cast<std::size_t>(grid->columnCount()), 'l'));
+    changed.merged.clear();
+    for (int r = 0; r < grid->rowCount(); ++r) {
+        for (int c = 0; c < grid->columnCount(); ++c) {
+            const QTableWidgetItem* item = grid->item(r, c);
+            const int a = item ? item->textAlignment() : 0;
+            changed.align[static_cast<std::size_t>(r)][static_cast<std::size_t>(c)] = (a & Qt::AlignHCenter) ? 'c' : (a & Qt::AlignRight) ? 'r' : 'l';
+            const int spanRows = grid->rowSpan(r, c), spanColumns = grid->columnSpan(r, c);
+            if ((spanRows > 1 || spanColumns > 1) && !changed.mergeAt(r, c)) changed.merge(r, c, spanRows, spanColumns);
+        }
+    }
+    if (std::all_of(changed.align.begin(), changed.align.end(), [](const std::string& row) { return row.find_first_of("cr") == std::string::npos; })) changed.align.clear();
     const QStringList typed = columnWidths->text().split(QLatin1Char(' '), Qt::SkipEmptyParts);
     for (int c = 0; c < static_cast<int>(changed.columns.size()); ++c) {
         if (typed.isEmpty()) break;

@@ -1673,5 +1673,22 @@
  "Track: click a pad, a via or the end of a track to start. V places a via, Shift+V one only to the next layer, a click on a copper layer in the layers panel one to that layer, Esc ends.": "Leiterbahn: auf ein Pad, eine Durchkontaktierung oder ein Bahnende klicken. V setzt eine Durchkontaktierung, Shift+V nur zur nächsten Lage, ein Klick auf eine Kupferlage in der Lagenliste eine zu dieser Lage, Esc beendet.",
  "Tune Length with the Mouse": "Länge mit der Maus abgleichen",
  "Tune length: click a track of the net to make longer.": "Längenabgleich: auf eine Leiterbahn des zu verlängernden Netzes klicken.",
- "Tune length: click the track to fold into a meander. The mouse sets where its bumps stand and how high (their side and distance), a second click keeps it, Esc drops it. The net is made as long as its length group asks, or as you set; Shift+click sets another length.": "Längenabgleich: auf die Leiterbahn klicken, die zu einem Mäander gefaltet wird. Die Maus bestimmt, wo die Wellen stehen und wie hoch sie sind (Seite und Abstand), ein zweiter Klick behält sie, Esc verwirft sie. Das Netz wird so lang, wie seine Längengruppe verlangt, oder wie angegeben; Shift+Klick gibt eine andere Länge an."
+ "Tune length: click the track to fold into a meander. The mouse sets where its bumps stand and how high (their side and distance), a second click keeps it, Esc drops it. The net is made as long as its length group asks, or as you set; Shift+click sets another length.": "Längenabgleich: auf die Leiterbahn klicken, die zu einem Mäander gefaltet wird. Die Maus bestimmt, wo die Wellen stehen und wie hoch sie sind (Seite und Abstand), ein zweiter Klick behält sie, Esc verwirft sie. Das Netz wird so lang, wie seine Längengruppe verlangt, oder wie angegeben; Shift+Klick gibt eine andere Länge an.",
+ "(own dimensions)": "(eigene Maße)",
+ "Cells": "Zellen",
+ "DPAK, D2PAK (TO-252, TO-263: leads and a heat tab)": "DPAK, D2PAK (TO-252, TO-263: Anschlüsse und Kühlfahne)",
+ "DPAK: length of the tab on the pad": "DPAK: Länge der Kühlfahne auf dem Pad",
+ "Each curve in its own graph": "Jede Kurve in eigenem Diagramm",
+ "Join the selected cells into one": "Ausgewählte Zellen zu einer verbinden",
+ "Otherwise voltages and currents each have a graph. A click puts cursor A, Shift+click or the right button B; Esc takes them away.": "Sonst haben Spannungen und Ströme je ein Diagramm. Ein Klick setzt Cursor A, Shift+Klick oder die rechte Taste B; Esc entfernt sie.",
+ "SOD-123, SOD-323, SOD-523 (two gull-wing leads)": "SOD-123, SOD-323, SOD-523 (zwei Gull-Wing-Anschlüsse)",
+ "SOT, DPAK: width of the tab": "SOT, DPAK: Breite der Kühlfahne",
+ "Select a track, a via, a keepout or an area with rules first; a track goes with its whole route up to the pads.": "Zuerst eine Leiterbahn, Durchkontaktierung, Sperrfläche oder Regelfläche wählen; eine Leiterbahn kommt mit ihrem ganzen Weg bis zu den Pads.",
+ "Split the joined cell again": "Verbundene Zelle wieder teilen",
+ "Standard outline": "Normgehäuse",
+ "Text in the middle": "Text in der Mitte",
+ "Text to the left": "Text links",
+ "Text to the right": "Text rechts",
+ "The area belongs to the group of %1 now.": "Die Fläche gehört jetzt zur Gruppe von %1.",
+ "The area is out of the group.": "Die Fläche ist aus der Gruppe."
 }

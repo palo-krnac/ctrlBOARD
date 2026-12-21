@@ -225,6 +225,9 @@ struct Zone {
     // Worked out with the fill: the outlines of its copper, pieces and their holes (even-odd), for drawing it
     // as one smooth surface. Empty where the fill came from somewhere else; the strokes are what counts.
     std::vector<std::vector<Point>> filled;
+    // The group of footprints it belongs to (see Footprint::group); 0 = none. It moves, turns and goes
+    // to the other side with the group, and is poured again there.
+    int group = 0;
 };
 
 // An area where copper is not allowed: zone fills stay out of it, the
@@ -243,6 +246,7 @@ struct Keepout {
     bool vias = true;
     bool keepsTracks() const { return copper && tracks; }
     bool keepsVias() const { return copper && vias; }
+    int group = 0;   // of footprints, as Zone::group
     bool operator==(const Keepout&) const = default;
 };
 
@@ -258,6 +262,7 @@ struct RuleArea {
     Coord clearance = 0;
     Coord minTrackWidth = 0;
     Coord trackWidth = 0;        // the width new tracks are drawn with inside the area; 0 = as elsewhere
+    int group = 0;               // of footprints, as Zone::group
     bool operator==(const RuleArea&) const = default;
 };
 

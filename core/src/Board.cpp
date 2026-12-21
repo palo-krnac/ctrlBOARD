@@ -82,6 +82,42 @@ int Board::freeGroup() const {
     return highest + 1;
 }
 
+namespace {
+
+// Every corner of the areas of a group (poured copper, keepouts, areas with rules of their own) put through
+// `move`; with `mirror` they go to the mirrored layer as well. Poured copper is emptied, to be poured again.
+template <typename Move>
+int moveAreas(Board& board, int group, Move move, bool mirror) {
+    int count = 0;
+    const auto layer = [&](int was) { return was < 0 || !mirror ? was : board.copperLayers - 1 - was; };
+    for (Zone& zone : board.zones) {
+        if (zone.group != group || zone.outline.empty()) continue;
+        for (Point& p : zone.outline) p = move(p);
+        if (mirror) std::reverse(zone.outline.begin(), zone.outline.end());
+        zone.layer = layer(zone.layer);
+        zone.fill.clear();
+        zone.filled.clear();
+        ++count;
+    }
+    for (Keepout& keepout : board.keepouts) {
+        if (keepout.group != group) continue;
+        for (Point& p : keepout.outline) p = move(p);
+        if (mirror) std::reverse(keepout.outline.begin(), keepout.outline.end());
+        keepout.layer = layer(keepout.layer);
+        ++count;
+    }
+    for (RuleArea& area : board.ruleAreas) {
+        if (area.group != group) continue;
+        for (Point& p : area.outline) p = move(p);
+        if (mirror) std::reverse(area.outline.begin(), area.outline.end());
+        area.layer = layer(area.layer);
+        ++count;
+    }
+    return count;
+}
+
+}  // namespace
+
 int Board::groupCopper(int group) {
     if (group == 0) return 0;
     // The box around the pads of the footprints of the group.
@@ -116,6 +152,19 @@ int Board::groupCopper(int group) {
             ++joined;
         }
     }
+    // Areas that lie wholly within the box: the pour under a part, its keepout, its rules.
+    const auto within = [&](const std::vector<Point>& outline) {
+        return !outline.empty() && std::all_of(outline.begin(), outline.end(), inside);
+    };
+    for (Zone& zone : zones) {
+        if (zone.group == 0 && within(zone.outline)) zone.group = group, ++joined;
+    }
+    for (Keepout& keepout : keepouts) {
+        if (keepout.group == 0 && within(keepout.outline)) keepout.group = group, ++joined;
+    }
+    for (RuleArea& area : ruleAreas) {
+        if (area.group == 0 && within(area.outline)) area.group = group, ++joined;
+    }
     return joined;
 }
 
@@ -127,6 +176,15 @@ int Board::ungroupCopper(int group) {
     }
     for (Via& via : vias) {
         if (via.group == group) via.group = 0, ++left;
+    }
+    for (Zone& zone : zones) {
+        if (zone.group == group) zone.group = 0, ++left;
+    }
+    for (Keepout& keepout : keepouts) {
+        if (keepout.group == group) keepout.group = 0, ++left;
+    }
+    for (RuleArea& area : ruleAreas) {
+        if (area.group == group) area.group = 0, ++left;
     }
     return left;
 }
@@ -219,6 +277,7 @@ int Board::moveGroup(int group, Point by) {
             ++moved;
         }
     }
+    moved += moveAreas(*this, group, [&](Point p) { return Point{p.x + by.x, p.y + by.y}; }, false);
     return moved;
 }
 
@@ -249,6 +308,7 @@ int Board::rotateGroup(int group, Point around) {
             ++count;
         }
     }
+    count += moveAreas(*this, group, turned, false);
     return count;
 }
 
@@ -289,6 +349,7 @@ int Board::flipGroup(int group, Point around) {
             ++count;
         }
     }
+    count += moveAreas(*this, group, mirrored, true);
     return count;
 }
 

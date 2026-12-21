@@ -781,30 +781,50 @@ std::string renderSchematicSvg(const Schematic& schematic, const DrawingStyle& s
         }
         svg << "<g class=\"table\" font-size=\"" << number(size) << "\"" << turn << ">\n<rect fill=\"none\" stroke=\"" << colour << "\" stroke-width=\"0.25\" x=\""
             << X(table.at.x) << "\" y=\"" << Y(table.at.y) << "\" width=\"" << number(toMm(table.width())) << "\" height=\"" << number(toMm(table.height())) << "\"/>\n";
-        Coord x = table.at.x;
-        for (std::size_t c = 0; c + 1 < table.columns.size(); ++c) {
-            x += table.columns[c];
-            svg << "<line stroke=\"" << colour << "\" stroke-width=\"0.15\" x1=\"" << X(x) << "\" y1=\"" << Y(table.at.y) << "\" x2=\"" << X(x) << "\" y2=\""
-                << Y(table.at.y - table.height()) << "\"/>\n";
-        }
-        Coord y = table.at.y;
-        for (std::size_t r = 0; r < table.rows.size(); ++r) {
-            const Coord top = y;
-            y -= table.rows[r];
-            if (r + 1 < table.rows.size()) {
-                svg << "<line stroke=\"" << colour << "\" stroke-width=\"" << (r == 0 && table.header ? "0.25" : "0.15") << "\" x1=\"" << X(table.at.x) << "\" y1=\"" << Y(y)
-                    << "\" x2=\"" << X(table.at.x + table.width()) << "\" y2=\"" << Y(y) << "\"/>\n";
+        // Where each row and column starts; a line between two cells unless they are joined into one.
+        const int rowCount = static_cast<int>(table.rows.size()), columnCount = static_cast<int>(table.columns.size());
+        std::vector<Coord> xs = {table.at.x}, ys = {table.at.y};
+        for (Coord w : table.columns) xs.push_back(xs.back() + w);
+        for (Coord h : table.rows) ys.push_back(ys.back() - h);
+        const auto same = [&](int r1, int c1, int r2, int c2) {
+            const SchTable::Merge* a = table.mergeAt(r1, c1);
+            return a && a == table.mergeAt(r2, c2);
+        };
+        for (int c = 0; c + 1 < columnCount; ++c) {
+            for (int r = 0; r < rowCount; ++r) {
+                if (same(r, c, r, c + 1)) continue;
+                const std::size_t k = static_cast<std::size_t>(c + 1);
+                svg << "<line stroke=\"" << colour << "\" stroke-width=\"0.15\" x1=\"" << X(xs[k]) << "\" y1=\"" << Y(ys[static_cast<std::size_t>(r)]) << "\" x2=\"" << X(xs[k])
+                    << "\" y2=\"" << Y(ys[static_cast<std::size_t>(r + 1)]) << "\"/>\n";
             }
-            Coord left = table.at.x;
-            for (std::size_t c = 0; c < table.columns.size(); ++c) {
-                const std::string& cell = r < table.cells.size() && c < table.cells[r].size() ? table.cells[r][c] : std::string();
-                if (!cell.empty()) {
-                    // The base line a third of a letter under the middle of the row.
-                    const double base = (maxY - static_cast<double>(top + y) / 2) / 1e6 + size * 0.45;
-                    svg << "<text fill=\"" << DrawingStyle::orElse(style.text, colour) << "\"" << (r == 0 && table.header ? " font-weight=\"bold\"" : "") << " x=\""
-                        << number((static_cast<double>(left) - minX) / 1e6 + size * 0.5) << "\" y=\"" << number(base) << "\">" << xml(cell) << "</text>\n";
-                }
-                left += table.columns[c];
+        }
+        for (int r = 0; r + 1 < rowCount; ++r) {
+            for (int c = 0; c < columnCount; ++c) {
+                if (same(r, c, r + 1, c)) continue;
+                const std::size_t k = static_cast<std::size_t>(r + 1);
+                svg << "<line stroke=\"" << colour << "\" stroke-width=\"" << (r == 0 && table.header ? "0.25" : "0.15") << "\" x1=\"" << X(xs[static_cast<std::size_t>(c)])
+                    << "\" y1=\"" << Y(ys[k]) << "\" x2=\"" << X(xs[static_cast<std::size_t>(c + 1)]) << "\" y2=\"" << Y(ys[k]) << "\"/>\n";
+            }
+        }
+        for (int r = 0; r < rowCount; ++r) {
+            for (int c = 0; c < columnCount; ++c) {
+                const std::string& cell = r < static_cast<int>(table.cells.size()) && c < static_cast<int>(table.cells[static_cast<std::size_t>(r)].size())
+                                              ? table.cells[static_cast<std::size_t>(r)][static_cast<std::size_t>(c)] : std::string();
+                if (cell.empty() || table.hidden(r, c)) continue;
+                // A joined cell: the room of all its cells.
+                const SchTable::Merge* m = table.mergeAt(r, c);
+                const int lastRow = m ? r + m->rows : r + 1, lastColumn = m ? c + m->columns : c + 1;
+                const Coord top = ys[static_cast<std::size_t>(r)], bottom = ys[static_cast<std::size_t>(lastRow)];
+                const Coord left = xs[static_cast<std::size_t>(c)], right = xs[static_cast<std::size_t>(lastColumn)];
+                // The base line a third of a letter under the middle of the cell.
+                const double base = (maxY - static_cast<double>(top + bottom) / 2) / 1e6 + size * 0.45;
+                const char align = table.alignOf(r, c);
+                const double tx = align == 'c'   ? (static_cast<double>(left + right) / 2 - minX) / 1e6
+                                  : align == 'r' ? (static_cast<double>(right) - minX) / 1e6 - size * 0.5
+                                                 : (static_cast<double>(left) - minX) / 1e6 + size * 0.5;
+                const char* anchor = align == 'c' ? " text-anchor=\"middle\"" : align == 'r' ? " text-anchor=\"end\"" : "";
+                svg << "<text fill=\"" << DrawingStyle::orElse(style.text, colour) << "\"" << (r == 0 && table.header ? " font-weight=\"bold\"" : "") << anchor << " x=\""
+                    << number(tx) << "\" y=\"" << number(base) << "\">" << xml(cell) << "</text>\n";
             }
         }
         svg << "</g>\n";

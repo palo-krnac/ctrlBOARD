@@ -1673,5 +1673,22 @@
  "Track: click a pad, a via or the end of a track to start. V places a via, Shift+V one only to the next layer, a click on a copper layer in the layers panel one to that layer, Esc ends.": "Доріжка: клацніть контакт, перехідний отвір або кінець доріжки. V ставить перехідний отвір, Shift+V лише до сусіднього шару, клацання мідного шару в панелі шарів отвір до цього шару, Esc завершує.",
  "Tune Length with the Mouse": "Вирівняти довжину мишею",
  "Tune length: click a track of the net to make longer.": "Вирівнювання довжини: клацніть доріжку кола, яке треба подовжити.",
- "Tune length: click the track to fold into a meander. The mouse sets where its bumps stand and how high (their side and distance), a second click keeps it, Esc drops it. The net is made as long as its length group asks, or as you set; Shift+click sets another length.": "Вирівнювання довжини: клацніть доріжку, яку буде складено в меандр. Миша визначає, де стоять хвилі та яка їхня висота (бік і відстань), друге клацання залишає їх, Esc відкидає. Коло стане таким довгим, як вимагає його група довжин, або як ви задасте; Shift+клацання задає іншу довжину."
+ "Tune length: click the track to fold into a meander. The mouse sets where its bumps stand and how high (their side and distance), a second click keeps it, Esc drops it. The net is made as long as its length group asks, or as you set; Shift+click sets another length.": "Вирівнювання довжини: клацніть доріжку, яку буде складено в меандр. Миша визначає, де стоять хвилі та яка їхня висота (бік і відстань), друге клацання залишає їх, Esc відкидає. Коло стане таким довгим, як вимагає його група довжин, або як ви задасте; Shift+клацання задає іншу довжину.",
+ "(own dimensions)": "(власні розміри)",
+ "Cells": "Комірки",
+ "DPAK, D2PAK (TO-252, TO-263: leads and a heat tab)": "DPAK, D2PAK (TO-252, TO-263: виводи й тепловідвід)",
+ "DPAK: length of the tab on the pad": "DPAK: довжина тепловідводу на контакті",
+ "Each curve in its own graph": "Кожна крива на власному графіку",
+ "Join the selected cells into one": "Об’єднати виділені комірки в одну",
+ "Otherwise voltages and currents each have a graph. A click puts cursor A, Shift+click or the right button B; Esc takes them away.": "Інакше напруги й струми мають кожні свій графік. Клацання ставить курсор A, Shift+клацання або права кнопка B; Esc їх прибирає.",
+ "SOD-123, SOD-323, SOD-523 (two gull-wing leads)": "SOD-123, SOD-323, SOD-523 (два виводи gull-wing)",
+ "SOT, DPAK: width of the tab": "SOT, DPAK: ширина тепловідводу",
+ "Select a track, a via, a keepout or an area with rules first; a track goes with its whole route up to the pads.": "Спершу виберіть доріжку, перехідний отвір, заборонену область або область з правилами; доріжка йде з усім шляхом аж до контактів.",
+ "Split the joined cell again": "Розділити об’єднану комірку",
+ "Standard outline": "Стандартний корпус",
+ "Text in the middle": "Текст посередині",
+ "Text to the left": "Текст ліворуч",
+ "Text to the right": "Текст праворуч",
+ "The area belongs to the group of %1 now.": "Область тепер належить до групи %1.",
+ "The area is out of the group.": "Область поза групою."
 }

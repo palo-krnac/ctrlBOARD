@@ -1300,6 +1300,18 @@ void MainWindow::buildActions() {
                 statusBar()->showMessage(tr("%1 tracks and vias are out of the group.").arg(1), 5000);
                 return;
             }
+            // A selected keepout or area with rules leaves its group alone.
+            if (chosen.empty() && (picked.kind == BoardView::Selection::Kind::Keepout || picked.kind == BoardView::Selection::Kind::RuleArea) && picked.index >= 0) {
+                const bool keepout = picked.kind == BoardView::Selection::Kind::Keepout;
+                if (picked.index >= static_cast<int>(keepout ? board.keepouts.size() : board.ruleAreas.size())) return;
+                int& group = keepout ? board.keepouts[static_cast<std::size_t>(picked.index)].group : board.ruleAreas[static_cast<std::size_t>(picked.index)].group;
+                if (group == 0) return;
+                m_session.checkpoint();
+                (keepout ? board.keepouts[static_cast<std::size_t>(picked.index)].group : board.ruleAreas[static_cast<std::size_t>(picked.index)].group) = 0;
+                m_session.notify();
+                statusBar()->showMessage(tr("The area is out of the group."), 5000);
+                return;
+            }
             const bool any = drawingGroup != 0 || std::any_of(chosen.begin(), chosen.end(), [&](int index) { return board.footprints[static_cast<std::size_t>(index)].group != 0; });
             if (!any) return;
             m_session.checkpoint();
@@ -4810,8 +4822,10 @@ void MainWindow::addCopperToGroup() {
     const BoardView::Selection picked = activeView()->selection();
     const bool track = picked.kind == BoardView::Selection::Kind::Track && picked.index >= 0 && picked.index < static_cast<int>(board.tracks.size());
     const bool via = picked.kind == BoardView::Selection::Kind::Via && picked.index >= 0 && picked.index < static_cast<int>(board.vias.size());
-    if (!track && !via) {
-        statusBar()->showMessage(tr("Select a track or a via first; a track goes with its whole route up to the pads."), 6000);
+    const bool keepout = picked.kind == BoardView::Selection::Kind::Keepout && picked.index >= 0 && picked.index < static_cast<int>(board.keepouts.size());
+    const bool ruleArea = picked.kind == BoardView::Selection::Kind::RuleArea && picked.index >= 0 && picked.index < static_cast<int>(board.ruleAreas.size());
+    if (!track && !via && !keepout && !ruleArea) {
+        statusBar()->showMessage(tr("Select a track, a via, a keepout or an area with rules first; a track goes with its whole route up to the pads."), 6000);
         return;
     }
     // The groups of footprints, each named by its first few references.
@@ -4838,6 +4852,12 @@ void MainWindow::addCopperToGroup() {
         group = numbers[static_cast<std::size_t>(std::max<qsizetype>(0, names.indexOf(name)))];
     }
     m_session.checkpoint();
+    if (keepout || ruleArea) {
+        (keepout ? board.keepouts[static_cast<std::size_t>(picked.index)].group : board.ruleAreas[static_cast<std::size_t>(picked.index)].group) = group;
+        m_session.notify();
+        statusBar()->showMessage(tr("The area belongs to the group of %1 now.").arg(names[static_cast<qsizetype>(std::find(numbers.begin(), numbers.end(), group) - numbers.begin())]), 6000);
+        return;
+    }
     core::Board::Route route;
     if (track) route = board.routeOf(static_cast<std::size_t>(picked.index));
     else route.vias = {static_cast<std::size_t>(picked.index)};

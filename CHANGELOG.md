@@ -20,6 +20,18 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 - Dorovnanie dĺžky myšou (nová ikona v ľavej lište, Doska → Dorovnať dĺžku myšou): klik na spoj, pohyb myši určí, na ktorej strane a kde budú vlny meandra a aké vysoké môžu byť, druhý klik ich nechá, Esc zahodí; v stavovom riadku je dĺžka siete voči cieľu. Cieľ je dĺžka dĺžkovej skupiny siete, inak sa raz opýta (Shift+klik znova).
 - Skutočné oblúkové spoje: spoj môže byť oblúk (jeden prvok, v súbore `bow`). Zaobliť rohy spojov kladie oblúky namiesto úsekov po 15°; v Gerberi je oblúk jeden kruhový ťah (G02/G03); dĺžka siete, DRC, výber myšou aj kreslenie idú po oblúku; zrkadlenie na druhú stranu oblúk otočí. Import z KiCadu berie oblúkové spoje ako oblúky (doska vme-wren: 1792 oblúkov). MCP `track_add` s `arc_middle` položí oblúk.
 
+### Kreslenie na doske
+- Odsunúť texty z plôšok odsunie texty súčiastok aj z kresieb potlače: čiar, oblúkov, kruhov, mnohouholníkov a obrysov iných súčiastok i dosky.
+- Do skupiny súčiastok patria aj oblasti: rozliata meď, zakázané oblasti a oblasti s vlastnými pravidlami. Pri zoskupení sa pridajú tie, čo ležia celé medzi súčiastkami; zakázaná oblasť a oblasť s pravidlami sa dá pridať (Úpravy → Pridať do skupiny…) aj vybrať (Zrušiť skupinu). Ťahanie, otočenie a preklopenie skupiny ich berie so sebou, meď sa rozleje znova na novom mieste. MCP `group_add_area`.
+
+### Schéma
+- Bunky tabuľky sa dajú spojiť a rozdeliť (ikony nad bunkami v okne tabuľky) a ich text zarovnať vľavo, na stred alebo vpravo. Čiary medzi spojenými bunkami sa nekreslia. Import z KiCadu berie spojenie aj zarovnanie buniek. MCP `sch_table` s `merge` a `align`.
+- Simulácia: napätia a prúdy majú každé svoj graf pod sebou (voľba Každá krivka vo vlastnom grafe), dva kurzory A a B (klik, Shift+klik alebo pravé tlačidlo) ukazujú hodnoty všetkých kriviek, ich rozdiel, Δ času a 1/Δ; Esc ich zruší.
+
+### Editor knižnice
+- Sprievodca IPC-7351 má puzdrá SOD-123/323/523 a DPAK/D2PAK (TO-252, TO-263) s chladiacou plôškou a výber z 24 normalizovaných puzdier (SOIC MS-012/MS-013, TSSOP MO-153, MSOP MO-187, SOT-23/-5/-6, SOT-223, SOD), ktorý vyplní rozmery.
+- Čiara, obdĺžnik, kruh a oblúk sa zmenia na mnohouholník prepísaním druhu v tabuľke kresieb; rohy sa ukážu na úpravu.
+
 ### Strom projektu a prehliadač Gerberov
 - Gerbery, vŕtacie súbory a ZIP pre výrobu v strome projektu sa dajú prehliadať: dvojklik (alebo pravé tlačidlo > Ukázať v prehliadači Gerberov) otvorí prehliadač s celou sadou – pri Gerberi so všetkými výrobnými súbormi jeho priečinka, pri ZIP so všetkým, čo obsahuje. Majú vlastnú ikonu; ostatné súbory sa otvárajú ako doteraz vo svojom programe.
 - Bez gitu sú v strome aj podpriečinky projektu (napr. gerber/), zbalené; otvorený priečinok ostane otvorený.
