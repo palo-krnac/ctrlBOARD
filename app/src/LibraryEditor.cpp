@@ -1985,7 +1985,7 @@ void LibraryEditor::askIpc() {
                            bodyX, bodyY, height, thermalX, thermalY, tabMin, tabMax, tabLengthMin, tabLengthMax, ball}) {
         connect(box, &QDoubleSpinBox::valueChanged, &dialog, work);
     }
-    connect(standard, &QComboBox::currentIndexChanged, &dialog, [&, families](int index) {
+    connect(standard, &QComboBox::currentIndexChanged, &dialog, [&](int index) {
         if (index < 1 || index > static_cast<int>(ipc::standardPackages().size())) return;
         const ipc::Package& known = ipc::standardPackages()[static_cast<std::size_t>(index - 1)].package;
         const auto put = [](QDoubleSpinBox* low, QDoubleSpinBox* high, const ipc::Dim& d) {
