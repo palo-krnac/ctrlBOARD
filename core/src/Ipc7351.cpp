@@ -253,10 +253,8 @@ const std::vector<StandardPackage>& standardPackages() {
         }
         // JEDEC MO-220: QFN 0.5 mm pitch, 1 mm thick. The exposed pad differs from maker to maker; these are the
         // usual ones, to be checked against the part's data sheet.
-        for (const auto& [pins, body, exposed, name] :
-             {std::tuple{16, 3.0, 1.70, "QFN-16 3x3 (MO-220, EP 1.70)"}, std::tuple{20, 4.0, 2.70, "QFN-20 4x4 (MO-220, EP 2.70)"},
-              std::tuple{24, 4.0, 2.70, "QFN-24 4x4 (MO-220, EP 2.70)"}, std::tuple{32, 5.0, 3.45, "QFN-32 5x5 (MO-220, EP 3.45)"},
-              std::tuple{48, 7.0, 5.30, "QFN-48 7x7 (MO-220, EP 5.30)"}, std::tuple{64, 9.0, 7.30, "QFN-64 9x9 (MO-220, EP 7.30)"}}) {
+        // VQFN is at most 1.00 mm high, WQFN 0.80 mm (MO-220 W); the terminals the same.
+        const auto qfn = [&](const std::string& name, int pins, double body, double exposed, double height, Dim pullBack) {
             Package p;
             p.family = Family::Qfn;
             p.pins = pins;
@@ -265,10 +263,25 @@ const std::vector<StandardPackage>& standardPackages() {
             p.length = {0.30, 0.50};
             p.width = {0.18, 0.30};
             p.bodyX = p.bodyY = body;
-            p.height = 1.00;
+            p.height = height;
             p.thermalX = p.thermalY = exposed;
+            p.pullBack = pullBack;
             made.push_back({name, p});
+        };
+        for (const auto& [pins, body, exposed, size] :
+             {std::tuple{16, 3.0, 1.70, "3x3"}, std::tuple{20, 4.0, 2.70, "4x4"}, std::tuple{24, 4.0, 2.70, "4x4"},
+              std::tuple{32, 5.0, 3.45, "5x5"}, std::tuple{48, 7.0, 5.30, "7x7"}, std::tuple{64, 9.0, 7.30, "9x9"}}) {
+            char ep[16];
+            std::snprintf(ep, sizeof ep, "%.2f", exposed);
+            const std::string tail = std::string(" (MO-220, EP ") + ep + ")";
+            qfn("QFN-" + std::to_string(pins) + " " + size + tail, pins, body, exposed, 1.00, {});
+            qfn("WQFN-" + std::to_string(pins) + " " + size + tail, pins, body, exposed, 0.80, {});
         }
+        // Terminals pulled back from the edge of the body (MO-220 with L1 0.05-0.15 mm, as in many data sheets):
+        // the pad does not reach out past the body as far.
+        qfn("QFN-16 3x3 pulled back (MO-220, EP 1.70)", 16, 3.0, 1.70, 1.00, {0.05, 0.15});
+        qfn("QFN-20 4x4 pulled back (MO-220, EP 2.70)", 20, 4.0, 2.70, 1.00, {0.05, 0.15});
+        qfn("QFN-24 4x4 pulled back (MO-220, EP 2.70)", 24, 4.0, 2.70, 1.00, {0.05, 0.15});
         // DPAK and D2PAK: three lead places with the middle one cut off, the heat tab on the other side.
         const auto dpak = [&](const char* name, double pitch, Dim span, Dim length, Dim width, Dim tab, Dim tabLength, double height) {
             Package p;
@@ -285,7 +298,8 @@ const std::vector<StandardPackage>& standardPackages() {
             made.push_back({name, p});
         };
         dpak("DPAK (TO-252 AA)", 2.28, {9.40, 10.41}, {1.40, 1.78}, {0.63, 0.89}, {4.95, 5.46}, {5.00, 5.60}, 2.38);
-        dpak("D2PAK (TO-263 AB)", 2.54, {14.61, 15.88}, {1.78, 2.79}, {0.51, 0.99}, {6.22, 8.38}, {6.86, 8.00}, 4.83);
+        // D2PAK: the thermal pad underneath E1 x D1 by JEDEC TO-263 AB (the widest any maker's drawing allows).
+        dpak("D2PAK (TO-263 AB)", 2.54, {14.61, 15.88}, {1.78, 2.79}, {0.51, 0.99}, {6.22, 8.37}, {6.86, 8.37}, 4.83);
         return made;
     }();
     return list;
@@ -355,8 +369,9 @@ std::string ipcName(const Package& p) {
         case Family::Qfp: prefix = "QFP"; break;
         case Family::Soj: prefix = "SOJ"; break;
         case Family::Plcc: prefix = "PLCC"; break;
-        case Family::Son: prefix = "SON"; break;
-        case Family::Qfn: prefix = "QFN"; break;
+        // Terminations pulled back from the body edge: IPC-7351B's PSON and PQFN.
+        case Family::Son: prefix = p.pullBack.given() ? "PSON" : "SON"; break;
+        case Family::Qfn: prefix = p.pullBack.given() ? "PQFN" : "QFN"; break;
         case Family::Sot: prefix = "SOT"; break;
         default: break;
     }

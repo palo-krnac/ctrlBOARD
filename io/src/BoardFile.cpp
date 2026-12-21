@@ -1065,7 +1065,9 @@ std::string writeBoard(const Board& board) {
                 entry["hatched"] = true;
                 entry["hatch_width"] = zone.hatchWidth;
                 entry["hatch_gap"] = zone.hatchGap;
+                if (zone.hatchAngle != 0) entry["hatch_angle"] = zone.hatchAngle;
             }
+            if (zone.edgeClearance > 0) entry["edge_clearance"] = zone.edgeClearance;
             j["zones"].push_back(entry);
         }
     }
@@ -1363,6 +1365,8 @@ Board readBoard(const std::string& text) {
             zone.hatched = z.value("hatched", json(false)).is_boolean() && z.value("hatched", false);
             if (z.value("hatch_width", json(0)).is_number_integer() && z.value("hatch_width", Coord{0}) > 0) zone.hatchWidth = z.value("hatch_width", Coord{0});
             if (z.value("hatch_gap", json(0)).is_number_integer() && z.value("hatch_gap", Coord{0}) > 0) zone.hatchGap = z.value("hatch_gap", Coord{0});
+            if (z.value("hatch_angle", json(0)).is_number()) zone.hatchAngle = std::fmod(z.value("hatch_angle", 0.0), 360.0);
+            if (z.value("edge_clearance", json(0)).is_number_integer()) zone.edgeClearance = std::max<Coord>(0, z.value("edge_clearance", Coord{0}));
             board.zones.push_back(zone);
         }
         if (j.contains("drawings")) {

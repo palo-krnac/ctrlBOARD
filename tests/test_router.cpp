@@ -1494,6 +1494,84 @@ TEST_CASE("A laid track is dragged across itself: its neighbours slide along, a 
     CHECK_FALSE(route::dragTrack(board, 1, {0, fromMm(2)}).ok);
 }
 
+TEST_CASE("An arc track is dragged by its middle, follows a dragged corner, and a pushed run keeps its arcs") {
+    Board board;
+    board.setRectangularOutline(fromMm(40), fromMm(30));
+    const int a = board.addNet("A"), b = board.addNet("B");
+    const auto clean = [](const Board& checked) {
+        for (const drc::Violation& violation : drc::check(checked).violations) {
+            INFO(violation.message);
+            CHECK(violation.type != "clearance");
+            CHECK(violation.type != "short");
+        }
+    };
+    // A: straight, an arc, straight.
+    board.tracks.push_back({a, 0, {fromMm(5), fromMm(10)}, {fromMm(10), fromMm(10)}, fromMm(0.25)});
+    Track arc{a, 0, {fromMm(10), fromMm(10)}, {fromMm(20), fromMm(10)}, fromMm(0.25)};
+    arc.bow = fromMm(2);
+    arc.id = 7;
+    board.tracks.push_back(arc);
+    board.tracks.push_back({a, 0, {fromMm(20), fromMm(10)}, {fromMm(25), fromMm(10)}, fromMm(0.25)});
+    const Point middle = arcMiddle(arc.a, arc.b, arc.bow);
+    // Dragged by its middle 1 mm further out: its ends stay, it bows out 3 mm.
+    const Coord sign = middle.y > fromMm(10) ? 1 : -1;
+    route::Drag drag = route::dragTrack(board, 1, {fromMm(0.3), sign * fromMm(1)});
+    REQUIRE(drag.ok);
+    const Track& bent = drag.tracks.back();
+    CHECK(bent.a == arc.a);
+    CHECK(bent.b == arc.b);
+    CHECK(std::abs(bent.bow) == fromMm(3));
+    CHECK(bent.id == 7);
+    CHECK(drag.tracks.size() == board.tracks.size());
+    // Dragged across to the other side: it bows the other way; never past a half circle.
+    drag = route::dragTrack(board, 1, {0, -sign * fromMm(3)});
+    REQUIRE(drag.ok);
+    CHECK((drag.tracks.back().bow > 0) != (arc.bow > 0));
+    drag = route::dragTrack(board, 1, {0, sign * fromMm(30)});
+    REQUIRE(drag.ok);
+    CHECK(std::abs(drag.tracks.back().bow) == fromMm(5));
+    // The corner between the first straight track and the arc dragged: the arc stretches with its bow, no bend.
+    drag = route::dragCorner(board, 0, true, {fromMm(9), fromMm(12)});
+    REQUIRE(drag.ok);
+    {
+        const auto found = std::find_if(drag.tracks.begin(), drag.tracks.end(), [&](const Track& t) { return t.bow != 0; });
+        REQUIRE(found != drag.tracks.end());
+        CHECK(found->a == Point{fromMm(9), fromMm(12)});
+        CHECK(found->b == arc.b);
+        CHECK(found->bow == arc.bow);
+        CHECK(drag.tracks.size() == board.tracks.size() + 1);   // the straight one takes a bend, the arc none
+    }
+    // B runs past the arc; a track of A laid near it pushes B, and B's arc away from the push stays an arc.
+    Board pushed;
+    pushed.setRectangularOutline(fromMm(60), fromMm(40));
+    const int p = pushed.addNet("P"), q = pushed.addNet("Q");
+    pushed.tracks.push_back({q, 0, {fromMm(5), fromMm(20)}, {fromMm(20), fromMm(20)}, fromMm(0.25)});
+    Track far{q, 0, {fromMm(20), fromMm(20)}, {fromMm(30), fromMm(20)}, fromMm(0.25)};
+    far.bow = fromMm(2);
+    pushed.tracks.push_back(far);
+    pushed.tracks.push_back({q, 0, {fromMm(30), fromMm(20)}, {fromMm(45), fromMm(20)}, fromMm(0.25)});
+    const route::Shove shove = route::shoveTracks(pushed, p, 0, {fromMm(8), fromMm(19.6)}, {fromMm(14), fromMm(19.6)}, fromMm(0.25));
+    REQUIRE(shove.ok);
+    CHECK(shove.moved >= 1);
+    const auto arcs = std::count_if(shove.tracks.begin(), shove.tracks.end(), [&](const Track& t) { return t.net == q && t.bow == far.bow; });
+    CHECK(arcs == 1);
+    Board after = pushed;
+    after.tracks = shove.tracks;
+    after.tracks.push_back({p, 0, {fromMm(8), fromMm(19.6)}, {fromMm(14), fromMm(19.6)}, fromMm(0.25)});
+    clean(after);
+    // A push right at the arc: the arc itself is the bent part; nothing of B is left crossing.
+    const Point top = arcMiddle(far.a, far.b, far.bow);
+    const route::Shove atArc = route::shoveTracks(pushed, p, 0, {top.x - fromMm(1), top.y + (far.bow > 0 ? -1 : 1) * fromMm(0.3)},
+                                                  {top.x + fromMm(1), top.y + (far.bow > 0 ? -1 : 1) * fromMm(0.3)}, fromMm(0.25));
+    if (atArc.ok) {
+        Board done = pushed;
+        done.tracks = atArc.tracks;
+        done.tracks.push_back({p, 0, {top.x - fromMm(1), top.y + (far.bow > 0 ? -1 : 1) * fromMm(0.3)}, {top.x + fromMm(1), top.y + (far.bow > 0 ? -1 : 1) * fromMm(0.3)}, fromMm(0.25)});
+        clean(done);
+    }
+    (void)b;
+}
+
 namespace {
 
 // A ball grid of n x n balls at this pitch, each ball its own net (names A1, B2 ...).

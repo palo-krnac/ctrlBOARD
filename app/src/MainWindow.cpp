@@ -1270,8 +1270,9 @@ void MainWindow::buildActions() {
             // Footprints that are in groups already: those groups go into the new one as they are (a group in a group).
             std::set<int> tops;
             bool loose = false;
+            const int open = activeView()->enteredGroup();
             for (int index : chosen) {
-                const int top = m_session.board.topGroup(m_session.board.footprints[static_cast<std::size_t>(index)].group);
+                const int top = m_session.board.groupWithin(m_session.board.footprints[static_cast<std::size_t>(index)].group, open);
                 if (top == 0) loose = true;
                 else tops.insert(top);
             }
@@ -1280,7 +1281,7 @@ void MainWindow::buildActions() {
                 return;
             }
             m_session.checkpoint();
-            const int group = m_session.board.groupAround(chosen);
+            const int group = m_session.board.groupAround(chosen, open);
             // The tracks and vias between them join: the group is moved with its routing.
             const int copper = m_session.board.groupCopper(group);
             m_session.notify();
@@ -1298,7 +1299,7 @@ void MainWindow::buildActions() {
             {
                 std::set<int> nested;
                 for (int index : chosen) {
-                    const int top = board.topGroup(board.footprints[static_cast<std::size_t>(index)].group);
+                    const int top = board.groupWithin(board.footprints[static_cast<std::size_t>(index)].group, activeView()->enteredGroup());
                     if (std::any_of(board.groupParents.begin(), board.groupParents.end(), [&](const auto& link) { return link.second == top; })) nested.insert(top);
                 }
                 if (!nested.empty()) {
@@ -1344,10 +1345,23 @@ void MainWindow::buildActions() {
             m_session.checkpoint();
             std::set<int> left;
             for (int index : chosen) left.insert(board.footprints[static_cast<std::size_t>(index)].group);
-            for (int index : chosen) board.footprints[static_cast<std::size_t>(index)].group = 0;
-            // A group that has no footprint left lets its tracks and vias go too.
+            // Out of its group into the group around it, if there is one.
+            const auto around = [&](int group) {
+                const auto parent = board.groupParents.find(group);
+                return parent == board.groupParents.end() ? 0 : parent->second;
+            };
+            for (int index : chosen) board.footprints[static_cast<std::size_t>(index)].group = around(board.footprints[static_cast<std::size_t>(index)].group);
+            // A group that has no footprint left lets its tracks and vias go too (into the group around it).
             for (int was : left) {
-                if (was != 0 && std::none_of(board.footprints.begin(), board.footprints.end(), [&](const core::Footprint& f) { return f.group == was; })) board.ungroupCopper(was);
+                if (was != 0 && std::none_of(board.footprints.begin(), board.footprints.end(), [&](const core::Footprint& f) { return f.group == was; }) &&
+                    std::none_of(board.groupParents.begin(), board.groupParents.end(), [&](const auto& link) { return link.second == was; })) {
+                    board.ungroupLevel(was);
+                }
+            }
+            if (activeView()->enteredGroup() != 0 && std::none_of(board.footprints.begin(), board.footprints.end(), [&](const core::Footprint& f) {
+                    return board.inGroup(f.group, activeView()->enteredGroup());
+                })) {
+                activeView()->leaveGroup();
             }
             if (drawingGroup != 0) {
                 for (core::FootprintGraphic& drawing : board.drawings) {
@@ -1355,6 +1369,18 @@ void MainWindow::buildActions() {
                 }
             }
             m_session.notify();
+        });
+        add(edit, nullptr, "group-enter", QT_TR_NOOP("Enter Group"), {}, [this, onBoard] {
+            // As KiCad: what lies inside the group of the selected footprint can be picked on its own.
+            if (!onBoard()) return;
+            if (!activeView()->enterGroup()) {
+                statusBar()->showMessage(tr("Select a footprint of a group first."), 5000);
+                return;
+            }
+            statusBar()->showMessage(tr("In the group: a click picks what is inside it. Esc or a double-click beside it goes out."), 8000);
+        });
+        add(edit, nullptr, "group-leave", QT_TR_NOOP("Leave Group"), {}, [this, onBoard] {
+            if (onBoard() && activeView()->leaveGroup() && activeView()->enteredGroup() == 0) statusBar()->showMessage(tr("Out of the group."), 4000);
         });
         add(edit, nullptr, "group-add", QT_TR_NOOP("Add to a Group..."), {}, [this, onBoard] {
             if (onBoard()) addCopperToGroup();
@@ -1419,6 +1445,23 @@ void MainWindow::buildActions() {
         connect(shove, &QAction::toggled, this, [this](bool on) {
             m_view->setShoveTracks(on);
             QSettings().setValue(QStringLiteral("board/shove"), on);
+        });
+    }
+    {
+        // As KiCad's arc corner mode (Ctrl+/ while routing): each corner of a track being laid becomes an arc.
+        QAction* rounded = add(tools, nullptr, "", QT_TR_NOOP("Round Corners While Routing"), {}, [] {});
+        rounded->setObjectName(QStringLiteral("roundWhileRouting"));
+        rounded->setCheckable(true);
+        rounded->setChecked(QSettings().value(QStringLiteral("board/arcCorners"), false).toBool());
+        m_view->setArcCorners(rounded->isChecked());
+        connect(rounded, &QAction::toggled, this, [this](bool on) {
+            m_view->setArcCorners(on);
+            QSettings().setValue(QStringLiteral("board/arcCorners"), on);
+        });
+        connect(m_view, &BoardView::arcCornersChanged, rounded, [rounded](bool on) {
+            const QSignalBlocker quiet(rounded);
+            rounded->setChecked(on);
+            QSettings().setValue(QStringLiteral("board/arcCorners"), on);
         });
     }
     {
@@ -2457,6 +2500,23 @@ void MainWindow::buildActions() {
         window->show();
         window->raise();
     });
+    add(schematicMenu, nullptr, "", QT_TR_NOOP("SPICE Model from the Library..."), {}, [this] {
+        // For the part selected on the sheet, a model the program knows (diode, transistor, MOSFET, op-amp).
+        auto* window = findChild<SimulationWindow*>(QStringLiteral("simulation"));
+        if (!window) window = new SimulationWindow(m_session, this);
+        window->refreshNets();
+        QString reference;
+        const core::Schematic& sheet = m_schematic->sheet();
+        for (const SchematicView::Selection& item : m_schematic->selected()) {
+            using Kind = SchematicView::Selection::Kind;
+            if ((item.kind == Kind::Symbol || item.kind == Kind::Reference || item.kind == Kind::Value) && item.index >= 0 &&
+                item.index < static_cast<int>(sheet.symbols.size())) {
+                reference = QString::fromStdString(sheet.symbols[static_cast<std::size_t>(item.index)].reference);
+                break;
+            }
+        }
+        window->chooseModel(reference);
+    });
 
     // Which page each command belongs to; one not named here is for every page.
     const int B = OnBoard, S = OnSchematic, both = OnBoard | OnSchematic;
@@ -2490,6 +2550,7 @@ void MainWindow::buildActions() {
     only(command("Grid Origin Back to the Corner"), B);
     only(command("Sheet and Frame..."), S);
     only(command("Simulate..."), S);
+    only(command("SPICE Model from the Library..."), S);
     // File: what is made for the maker of the board, or from the schematic.
     for (const char* name : {"Fabrication Files...", "Export STEP...", "Export for an External Router (DSN)...", "Export DXF...", "Gerber Viewer...",
                              "Make a Panel...", "Import Tracks of an External Router (SES)...", "Import Outline from DXF..."}) {
@@ -2503,7 +2564,7 @@ void MainWindow::buildActions() {
     only(fromDxf->menuAction(), B);
     // Edit: the selection of a drawing; arranging parts is for the board.
     for (const char* name : {"Find...", "Properties...", "Rotate", "Flip / Mirror", "Delete"}) only(command(name), both);
-    for (const char* name : {"Lock / Unlock", "Group", "Ungroup", "Add to a Group...", "Create Array..."}) only(command(name), B);
+    for (const char* name : {"Lock / Unlock", "Group", "Ungroup", "Enter Group", "Leave Group", "Add to a Group...", "Create Array..."}) only(command(name), B);
     for (QAction* action : edit->actions()) {
         if (action->menu()) only(action, B);   // Align, Distribute
     }

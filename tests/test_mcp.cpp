@@ -252,6 +252,19 @@ TEST_CASE("Moving a part, hand-drawn copper and the outputs for manufacturing") 
     REQUIRE(call(server, "footprint_group", {{"references", {"R1", "R2"}}})["group"].get<int>() > 0);
     callExpectingToolError(server, "footprint_group", {{"references", {"R1"}}});
     REQUIRE(call(server, "footprint_group", {{"references", {"R1"}}, {"ungroup", true}})["group"] == 0);
+    // A group in a group: with "inside" the inner one is moved alone.
+    {
+        const int pair = call(server, "footprint_group", {{"references", {"R1", "R2"}}, {"with_copper", false}})["group"].get<int>();
+        const int all = call(server, "footprint_group", {{"references", {"R1", "R3"}}, {"with_copper", false}})["group"].get<int>();
+        REQUIRE(all != pair);
+        REQUIRE(call(server, "group_move", {{"reference", "R1"}, {"dx", 1}})["group"] == all);
+        const json inner = call(server, "group_move", {{"reference", "R1"}, {"dx", 1}, {"inside", all}});
+        REQUIRE(inner["group"] == pair);
+        REQUIRE(inner["moved"] == 2);
+        // R3 lies in the outer one directly: inside it, it is no group of its own.
+        callExpectingToolError(server, "group_move", {{"reference", "R3"}, {"dx", 1}, {"inside", all}});
+        for (int i = 0; i < 4; ++i) call(server, "undo");
+    }
     // A footprint from the dimensions of a package goes into the library with its drawings.
     const json package = call(server, "footprint_package", {{"name", "SOIC-8_made"}, {"pattern", "two_rows"}, {"pins", 8}, {"pitch", 1.27}, {"span", 5.4},
                                                             {"pad_length", 1.55}, {"pad_width", 0.6}, {"body_width", 3.9}, {"body_height", 4.9}});
@@ -1145,7 +1158,30 @@ TEST_CASE("From a schematic to a routed board through the MCP tools") {
             const json rest = call(server, "sch_simulate", {{"analysis", "op"}});
             REQUIRE(rest["points"] == 1);
             REQUIRE(rest["values"].is_object());
+            // R2 swept: a value for each run; Monte Carlo: as many runs as asked, the first nominal.
+            const json swept = call(server, "sch_simulate", {{"analysis", "op"}, {"sweep", {{"part", "R2"}, {"start", "1k"}, {"stop", "3k"}, {"step", "1k"}}}});
+            REQUIRE(swept["runs"].size() == 3);
+            REQUIRE(swept["runs"][1]["label"] == "R2=2000");
+            bool named = false;
+            for (const auto& [name, values] : swept["values"].items()) named = named || name.find("[R2=3000]") != std::string::npos;
+            REQUIRE(named);
+            const json spread = call(server, "sch_simulate", {{"analysis", "op"}, {"monte_carlo", {{"runs", 4}, {"tolerance", 0.1}, {"seed", 3}}}});
+            REQUIRE(spread["runs"].size() == 4);
+            REQUIRE(spread["runs"][0]["label"] == "nominal");
         }
+        CHECK(rpc(server, "tools/call", {{"name", "sch_simulate"}, {"arguments", {{"analysis", "op"}, {"sweep", {{"part", "R2"}, {"start", 1}, {"stop", 3}, {"step", -1}}}}}})["error"]["code"] == -32602);
+    }
+    // The models of the library: listed, one given to a part.
+    {
+        const json models = call(server, "sch_spice_model");
+        REQUIRE(models["models"].size() >= 20);
+        const json given = call(server, "sch_spice_model", {{"reference", "R1"}, {"model", "1N4148"}});
+        REQUIRE(given["model"] == "1N4148");
+        REQUIRE(given["units"] == 1);
+        REQUIRE(given["spice_primitive"] == "D");   // R1 is no diode by its name
+        callExpectingToolError(server, "sch_spice_model", {{"reference", "R1"}, {"model", "NOTHING"}});
+        callExpectingToolError(server, "sch_spice_model", {{"reference", "NONE"}, {"model", "1N4148"}});
+        call(server, "undo");
     }
 
     REQUIRE(call(server, "render_schematic_svg")["svg"].get<std::string>().find(">R2<") != std::string::npos);
@@ -1888,12 +1924,14 @@ TEST_CASE("A pour is named, given its own clearance, priority and hatching, and 
     TempFolder folder;
     setUp(server, folder);
     json zones = call(server, "zone_add", {{"net", "GND"}, {"layer", "B.Cu"}, {"name", "GND back"}, {"priority", 2}, {"clearance", 0.5},
-                                           {"hatched", true}, {"hatch_width", 0.4}, {"hatch_gap", 0.8}, {"keep_islands", true}});
+                                           {"hatched", true}, {"hatch_width", 0.4}, {"hatch_gap", 0.8}, {"hatch_angle", 45}, {"edge_clearance", 1}, {"keep_islands", true}});
     REQUIRE(zones.size() == 1);
     CHECK(zones[0]["name"] == "GND back");
     CHECK(zones[0]["priority"] == 2);
     CHECK(zones[0]["clearance"].get<double>() == 0.5);
     CHECK(zones[0]["hatched"]["gap"].get<double>() == 0.8);
+    CHECK(zones[0]["hatched"]["angle"].get<double>() == 45);
+    CHECK(zones[0]["edge_clearance"].get<double>() == 1);
     CHECK(zones[0]["keep_islands"] == true);
     // Changed: solid again, an outline of its own, another net; then the whole board again.
     zones = call(server, "zone_set", {{"index", 0}, {"hatched", false}, {"outline", {{2, 2}, {20, 2}, {20, 15}}}, {"net", "VCC"}});

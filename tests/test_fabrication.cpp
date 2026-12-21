@@ -599,6 +599,21 @@ TEST_CASE("The board goes out to another autorouter as a Specctra design and its
     CHECK(board.vias[0].position == Point{fromMm(15), fromMm(12)});
     CHECK(board.vias[0].net == board.findNet("SIG"));
     CHECK_THROWS(io::applySpecctraSession(board, "(pcb x)"));
+    // Wires that are there already (sent as protected, an arc as its chords) come back without being laid twice.
+    {
+        Track bend{board.findNet("SIG"), 0, {fromMm(30), fromMm(10)}, {fromMm(34), fromMm(10)}, fromMm(0.25)};
+        bend.bow = fromMm(1);
+        board.tracks.push_back(bend);
+        const std::size_t before = board.tracks.size();
+        std::string wire = "(wire (path F.Cu 2500";
+        for (const Point p : trackPoints(bend)) wire += " " + std::to_string(p.x / 100) + " " + std::to_string(p.y / 100);
+        wire += "))";
+        const std::string again = "(session s (routes (resolution um 10) (network_out (net SIG " + wire +
+                                  " (wire (path F.Cu 2500 58000 100000 150000 100000)) (wire (path F.Cu 2500 0 50000 10000 50000))))))";
+        CHECK(io::applySpecctraSession(board, again).tracks == 1);   // only the new one
+        CHECK(board.tracks.size() == before + 1);
+        CHECK(board.tracks[before - 1].bow == fromMm(1));
+    }
 }
 
 TEST_CASE("The manufacturing files read back show what was written") {
@@ -957,8 +972,13 @@ TEST_CASE("The board as one IPC-2581 file: layers, packages, nets, copper, holes
     const int net = board.findNet("A");
     board.footprints[0].pads[1].net = net;
 
+    Track bend{net, 0, {fromMm(20), fromMm(4)}, {fromMm(24), fromMm(4)}, fromMm(0.25)};
+    bend.bow = fromMm(1);
+    board.tracks.push_back(bend);
     const std::string xml = io::ipc2581(board, "sample");
     CHECK(has(xml, "<IPC-2581 revision=\"C\" xmlns=\"http://webstds.ipc.org/2581\""));
+    // The arc track as one Arc around its centre.
+    CHECK(count(xml, "<Arc startX=\"20\" startY=\"4\" endX=\"24\" endY=\"4\" centerX=\"22\"") == 1);
     CHECK(xml.substr(xml.size() - 12) == "</IPC-2581>\n");
     // Copper on two layers, mask, paste and the drill through the board.
     CHECK(has(xml, "<Layer name=\"F.Cu\" layerFunction=\"SIGNAL\" side=\"TOP\""));
@@ -1116,6 +1136,12 @@ void checkOdbJob(const std::map<std::string, std::string>& files, const std::str
                 ++records;
                 REQUIRE(w.size() == 8);
                 CHECK(std::stoi(w[5]) < symbols);
+            } else if (w[0] == "A") {
+                // An arc: start, end, centre, symbol, polarity, dcode, clockwise.
+                ++records;
+                REQUIRE(w.size() == 11);
+                CHECK(std::stoi(w[7]) < symbols);
+                CHECK((w[10] == "Y" || w[10] == "N"));
             } else if (w[0] == "P") {
                 ++records;
                 REQUIRE(w.size() == 8);
@@ -1130,7 +1156,7 @@ void checkOdbJob(const std::map<std::string, std::string>& files, const std::str
             }
             // The attributes of a feature name only attributes of the file.
             const auto semicolon = line.find(';');
-            if (semicolon != std::string::npos && (w[0] == "L" || w[0] == "P" || w[0] == "S")) {
+            if (semicolon != std::string::npos && (w[0] == "L" || w[0] == "A" || w[0] == "P" || w[0] == "S")) {
                 std::istringstream list(line.substr(semicolon + 1));
                 for (std::string item; std::getline(list, item, ',');) {
                     if (item.empty() || item == ";") continue;
@@ -1251,8 +1277,17 @@ TEST_CASE("The board as an ODB++ job: matrix, layers, profile, parts and nets th
     pour.outline = {{fromMm(1), fromMm(1)}, {fromMm(10), fromMm(1)}, {fromMm(10), fromMm(8)}, {fromMm(1), fromMm(8)}};
     board.zones.push_back(pour);
     fillZones(board);
+    // An arc track: one arc feature, not a row of chords.
+    Track bend{board.findNet("A"), 0, {fromMm(20), fromMm(4)}, {fromMm(24), fromMm(4)}, fromMm(0.25)};
+    bend.bow = fromMm(1);
+    board.tracks.push_back(bend);
     const auto files = io::odbFiles(board, "Sample Board");
     checkOdbJob(files, "sample_board");
+    {
+        int arcs = 0;
+        for (const std::string& line : odbLines(files.at("sample_board/steps/pcb/layers/top/features"))) arcs += line.rfind("A 20 4 24 4 ", 0) == 0;
+        CHECK(arcs == 1);
+    }
     const std::string matrix = files.at("sample_board/matrix/matrix");
     // Four copper layers between the masks, the drill through the board and the one of the blind via.
     CHECK(has(matrix, "NAME=top\n"));
