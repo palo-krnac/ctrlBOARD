@@ -52,6 +52,9 @@ public:
     // a new board, a board from a file; and the folder where downloaded projects go.
     void showWelcome();
     // Where projects downloaded from git go, each in a folder of its name: kept in the settings.
+    // The boards last opened or saved from the disk, the latest first (ten at most); kept in the settings.
+    static QStringList recentBoards();
+    static void rememberRecentBoard(const QString& path);
     static QString projectsFolder();
     static void setProjectsFolder(const QString& folder);
     void defaultPanelSizes();

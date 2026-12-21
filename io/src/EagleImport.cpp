@@ -308,6 +308,31 @@ void importEagleBoard(const std::string& text, Board& board, KicadProjectReport*
         if (report && said.insert(words).second) report->notes.push_back(words);
     };
     const Element* rules = brd->child("designrules");
+    // The design rules of the board (EAGLE keeps them in the file): its clearances, sizes and drills.
+    if (rules) {
+        Rules& r = board.rules;
+        const auto set = [&](Coord& into, const char* name) {
+            const double value = ruleValue(rules, name, -1);
+            if (value >= 0) into = mm(value);
+        };
+        // One clearance for copper of different nets: the least EAGLE asks between any two kinds.
+        double least = 1e9;
+        for (const char* name : {"mdWireWire", "mdWirePad", "mdWireVia", "mdPadPad", "mdPadVia", "mdViaVia", "mdSmdPad", "mdSmdVia", "mdSmdSmd"}) {
+            const double value = ruleValue(rules, name, -1);
+            if (value > 0) least = std::min(least, value);
+        }
+        if (least < 1e9) r.clearance = mm(least);
+        set(r.edgeClearance, "mdCopperDimension");
+        set(r.holeToHole, "mdDrill");
+        set(r.minTrackWidth, "msWidth");
+        set(r.minViaDrill, "msDrill");
+        set(r.minHole, "msDrill");
+        set(r.minAnnularRing, "rlMinViaOuter");
+        set(r.maskExpansion, "mlMinStopFrame");
+        if (r.minViaDrill > 0) r.minViaDiameter = r.minViaDrill + 2 * r.minAnnularRing;
+        r.trackWidth = std::max(r.trackWidth, r.minTrackWidth);
+        note("The design rules came over from the board (clearance: the least of EAGLE's clearances).");
+    }
     // A pad or a via without a size of its own: as the design rules make it round its drill.
     const auto ring = [&](double drill, const char* part, const char* least, const char* most) {
         const double width = std::clamp(drill * ruleValue(rules, part, 0.25), ruleValue(rules, least, 0.254), ruleValue(rules, most, 0.508));
@@ -464,10 +489,13 @@ void importEagleBoard(const std::string& text, Board& board, KicadProjectReport*
                         hole.offset = at(item);
                         hole.drill = hole.width = hole.height = mm(item.number("drill"));
                         part.pads.push_back(hole);
-                    } else if (layer == "21" || layer == "22" || layer == "51" || layer == "52" || layer == "25" || layer == "26" || layer == "27" || layer == "28") {
+                    } else if (layer == "21" || layer == "22" || layer == "51" || layer == "52" || layer == "25" || layer == "26" || layer == "27" || layer == "28" ||
+                               layer == "39" || layer == "40") {
                         FootprintGraphic graphic;
-                        graphic.layer = layer == "51" || layer == "52" || layer == "27" || layer == "28" ? DrawLayer::Fabrication : DrawLayer::Silkscreen;
-                        graphic.back = layer == "22" || layer == "52" || layer == "26" || layer == "28";
+                        // tKeepout / bKeepout of a package: the room the part takes, its courtyard.
+                        graphic.layer = layer == "39" || layer == "40" ? DrawLayer::Courtyard
+                                        : layer == "51" || layer == "52" || layer == "27" || layer == "28" ? DrawLayer::Fabrication : DrawLayer::Silkscreen;
+                        graphic.back = layer == "22" || layer == "52" || layer == "26" || layer == "28" || layer == "40";
                         graphic.width = mm(std::max(item.number("width"), 0.1));
                         if (item.name == "wire") {
                             graphic.a = at(item, "x1", "y1");
@@ -590,6 +618,8 @@ void importEagleBoard(const std::string& text, Board& board, KicadProjectReport*
                     if (package.attr("name") != element.attr("package")) continue;
                     for (const Element& item : package.children) {
                         onDimension(item, [&](Point p) { return footprintPoint(part, p); });
+                        // The keep-outs of parts in a package (39, 40) are its courtyard, taken above.
+                        if (item.attr("layer") == "39" || item.attr("layer") == "40") continue;
                         onRestrict(item, [&](Point p) { return footprintPoint(part, p); }, part.side == Side::Back);
                     }
                 }
@@ -668,29 +698,80 @@ void importEagleBoard(const std::string& text, Board& board, KicadProjectReport*
     if (arcs) note("Arcs of tracks were laid as short straight pieces.");
 
     // The outline: the pieces joined end to end into rings; the largest is the board, the others cut-outs.
-    std::vector<char> taken(pieces.size(), 0);
-    const auto near = [](Point p, Point q) { return std::abs(p.x - q.x) < 20'000 && std::abs(p.y - q.y) < 20'000; };
-    for (std::size_t first = 0; first < pieces.size(); ++first) {
-        if (taken[first]) continue;
-        taken[first] = 1;
-        std::vector<Point> ringPoints = {pieces[first].first, pieces[first].second};
-        for (bool grown = true; grown && !near(ringPoints.front(), ringPoints.back());) {
-            grown = false;
-            for (std::size_t i = 0; i < pieces.size(); ++i) {
-                if (taken[i]) continue;
-                if (near(pieces[i].first, ringPoints.back())) ringPoints.push_back(pieces[i].second);
-                else if (near(pieces[i].second, ringPoints.back())) ringPoints.push_back(pieces[i].first);
-                else continue;
-                taken[i] = 1;
-                grown = true;
-                break;
+    // Ends within 0.02 mm are one point. A piece with a loose end (a stub drawn past a corner, a line to
+    // nowhere) closes nothing: such pieces are taken off first, else a ring would run into one and be lost.
+    {
+        std::vector<Point> points;
+        std::map<std::pair<Coord, Coord>, std::vector<int>> grid;
+        const Coord cell = 20'000;
+        const auto pointOf = [&](Point p) {
+            const Coord gx = p.x / cell, gy = p.y / cell;
+            for (Coord dx = -1; dx <= 1; ++dx) {
+                for (Coord dy = -1; dy <= 1; ++dy) {
+                    const auto found = grid.find({gx + dx, gy + dy});
+                    if (found == grid.end()) continue;
+                    for (int index : found->second) {
+                        const Point q = points[static_cast<std::size_t>(index)];
+                        if (std::abs(p.x - q.x) < cell && std::abs(p.y - q.y) < cell) return index;
+                    }
+                }
+            }
+            points.push_back(p);
+            grid[{gx, gy}].push_back(static_cast<int>(points.size()) - 1);
+            return static_cast<int>(points.size()) - 1;
+        };
+        std::vector<std::pair<int, int>> edges;
+        for (const auto& [a, b] : pieces) {
+            const int from = pointOf(a), to = pointOf(b);
+            if (from != to) edges.emplace_back(from, to);
+        }
+        std::vector<std::vector<int>> at(points.size());
+        for (std::size_t e = 0; e < edges.size(); ++e) at[static_cast<std::size_t>(edges[e].first)].push_back(static_cast<int>(e)), at[static_cast<std::size_t>(edges[e].second)].push_back(static_cast<int>(e));
+        std::vector<char> gone(edges.size(), 0);
+        std::vector<int> degree(points.size());
+        for (std::size_t v = 0; v < points.size(); ++v) degree[v] = static_cast<int>(at[v].size());
+        bool loose = false;
+        for (bool pruned = true; pruned;) {
+            pruned = false;
+            for (std::size_t v = 0; v < points.size(); ++v) {
+                if (degree[v] != 1) continue;
+                for (int e : at[v]) {
+                    if (gone[static_cast<std::size_t>(e)]) continue;
+                    gone[static_cast<std::size_t>(e)] = 1;
+                    --degree[static_cast<std::size_t>(edges[static_cast<std::size_t>(e)].first)];
+                    --degree[static_cast<std::size_t>(edges[static_cast<std::size_t>(e)].second)];
+                    loose = pruned = true;
+                }
             }
         }
-        if (ringPoints.size() >= 4 && near(ringPoints.front(), ringPoints.back())) {
-            ringPoints.pop_back();
-            closed.push_back(ringPoints);
-        } else {
-            note("A part of the board outline is not a closed line and was left out.");
+        if (loose) note("A part of the board outline is not a closed line and was left out.");
+        // Walked ring by ring: from a piece, on along a piece not yet taken until the start comes back.
+        for (std::size_t first = 0; first < edges.size(); ++first) {
+            if (gone[first]) continue;
+            gone[first] = 1;
+            const int start = edges[first].first;
+            int here = edges[first].second;
+            std::vector<Point> ringPoints = {points[static_cast<std::size_t>(start)], points[static_cast<std::size_t>(here)]};
+            while (here != start) {
+                int next = -1;
+                for (int e : at[static_cast<std::size_t>(here)]) {
+                    if (!gone[static_cast<std::size_t>(e)]) {
+                        next = e;
+                        break;
+                    }
+                }
+                if (next < 0) break;
+                gone[static_cast<std::size_t>(next)] = 1;
+                const auto& edge = edges[static_cast<std::size_t>(next)];
+                here = edge.first == here ? edge.second : edge.first;
+                ringPoints.push_back(points[static_cast<std::size_t>(here)]);
+            }
+            if (here == start && ringPoints.size() >= 4) {
+                ringPoints.pop_back();
+                closed.push_back(ringPoints);
+            } else {
+                note("A part of the board outline is not a closed line and was left out.");
+            }
         }
     }
     const auto area = [](const std::vector<Point>& r) {

@@ -3312,6 +3312,7 @@ struct Server::Impl {
                     answer["bites"] = made.bites;
                     // Places where the holes could not keep clear of the copper: the rule check of the panel names the pads.
                     answer["tabs_on_copper"] = made.tabsOnCopper;
+                    answer["narrow_tabs"] = made.narrowTabs;
                 }
                 return answer;
             }});

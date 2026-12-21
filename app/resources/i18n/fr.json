@@ -1657,5 +1657,8 @@
  "Download a New Project": "Télécharger un nouveau projet",
  "Download and Open": "Télécharger et ouvrir",
  "Projects are downloaded to: %1": "Les projets sont téléchargés dans : %1",
- "Change...": "Changer..."
+ "Change...": "Changer...",
+ "Recent Boards": "Cartes récentes",
+ "On %1 board edges no place along the edge kept the holes of a tab clear of the copper, even with a narrower tab.\nThe rule check of the panel names the pads; the copper runs near the edge all along there.": "Sur %1 bords de carte, aucun endroit ne garde les trous d’une attache loin du cuivre, même avec une attache plus étroite.\nLa vérification des règles du panneau nomme les pastilles ; le cuivre longe le bord sur toute sa longueur.",
+ "tabs made narrower to keep their holes clear of the copper: %1": "attaches rétrécies pour garder leurs trous loin du cuivre : %1"
 }

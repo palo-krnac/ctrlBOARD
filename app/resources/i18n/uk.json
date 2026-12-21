@@ -1657,5 +1657,8 @@
  "Download a New Project": "Завантажити новий проєкт",
  "Download and Open": "Завантажити й відкрити",
  "Projects are downloaded to: %1": "Проєкти завантажуються до: %1",
- "Change...": "Змінити..."
+ "Change...": "Змінити...",
+ "Recent Boards": "Нещодавні плати",
+ "On %1 board edges no place along the edge kept the holes of a tab clear of the copper, even with a narrower tab.\nThe rule check of the panel names the pads; the copper runs near the edge all along there.": "На %1 краях плати не знайшлося місця, де отвори перемички були б далеко від міді, навіть із вужчою перемичкою.\nПеревірка правил панелі називає контакти; мідь там іде вздовж усього краю.",
+ "tabs made narrower to keep their holes clear of the copper: %1": "перемички звужено, щоб отвори були далеко від міді: %1"
 }

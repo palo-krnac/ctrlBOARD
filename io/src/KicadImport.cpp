@@ -2169,6 +2169,19 @@ void importKicadBoard(const std::string& text, Board& board, KicadProjectReport*
             if (!name->value(0).empty()) board.name = name->value(0);
         }
     }
+    // Pads of one footprint with the same number are one pin: a mounting hole with a ring of small holes round
+    // it, its pads all "1", only one of them given the net in the file. KiCad's netlist gives the net to all;
+    // so here, or the others are copper of no net on that net's copper.
+    for (Footprint& footprint : board.footprints) {
+        std::map<std::string, int> netOf;
+        for (const Pad& pad : footprint.pads) {
+            if (!pad.name.empty() && pad.net > 0) netOf.emplace(pad.name, pad.net);
+        }
+        for (Pad& pad : footprint.pads) {
+            if (pad.net != 0 || pad.name.empty() || pad.type == PadType::Mechanical) continue;
+            if (const auto found = netOf.find(pad.name); found != netOf.end()) pad.net = found->second;
+        }
+    }
     fillZones(board);
 }
 
