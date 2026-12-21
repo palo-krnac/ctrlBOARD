@@ -1312,10 +1312,20 @@ bool editZone(QWidget* parent, ctrlboard::mcp::Session& session, int index, bool
     hatched->setChecked(zone.hatched);
     auto* hatchWidth = length(&window.dialog, "hatchWidth", zone.hatchWidth, 0.1, 10);
     auto* hatchGap = length(&window.dialog, "hatchGap", zone.hatchGap, 0.1, 10);
-    for (QDoubleSpinBox* box : {gap, spoke, minWidth, clearance, hatchWidth, hatchGap}) box->setSingleStep(0.05);
-    const auto hatching = [hatchWidth, hatchGap](bool on) {
+    auto* hatchAngle = new QDoubleSpinBox(&window.dialog);
+    hatchAngle->setObjectName(QStringLiteral("hatchAngle"));
+    hatchAngle->setRange(-90, 90);
+    hatchAngle->setDecimals(1);
+    hatchAngle->setSingleStep(15);
+    hatchAngle->setSuffix(QStringLiteral(" °"));
+    hatchAngle->setValue(zone.hatchAngle > 90 ? zone.hatchAngle - 180 : zone.hatchAngle < -90 ? zone.hatchAngle + 180 : zone.hatchAngle);
+    auto* edgeClearance = length(&window.dialog, "edgeClearance", zone.edgeClearance, 0, 10);
+    edgeClearance->setSpecialValueText(tr("as the rules say"));
+    for (QDoubleSpinBox* box : {gap, spoke, minWidth, clearance, hatchWidth, hatchGap, edgeClearance}) box->setSingleStep(0.05);
+    const auto hatching = [hatchWidth, hatchGap, hatchAngle](bool on) {
         hatchWidth->setEnabled(on);
         hatchGap->setEnabled(on);
+        hatchAngle->setEnabled(on);
     };
     hatching(zone.hatched);
     QObject::connect(hatched, &QCheckBox::toggled, hatchWidth, hatching);
@@ -1324,11 +1334,13 @@ bool editZone(QWidget* parent, ctrlboard::mcp::Session& session, int index, bool
     fill->addRow(tr("Width of a spoke"), spoke);
     fill->addRow(tr("Narrowest copper"), minWidth);
     fill->addRow(tr("Clearance from other nets"), clearance);
+    fill->addRow(tr("Clearance from the board edge"), edgeClearance);
     fill->addRow(islands);
     fill->addRow(solid);
     fill->addRow(hatched);
     fill->addRow(tr("Width of the hatch strokes"), hatchWidth);
     fill->addRow(tr("Openings between them"), hatchGap);
+    fill->addRow(tr("Angle of the grid"), hatchAngle);
 
     QFormLayout* cornerPage = window.page(tr("Outline"));
     auto* whole = new QCheckBox(tr("The whole board"), &window.dialog);
@@ -1397,6 +1409,8 @@ bool editZone(QWidget* parent, ctrlboard::mcp::Session& session, int index, bool
     changed.hatched = hatched->isChecked();
     changed.hatchWidth = fromMm(hatchWidth->value());
     changed.hatchGap = fromMm(hatchGap->value());
+    changed.hatchAngle = hatchAngle->value();
+    changed.edgeClearance = fromMm(edgeClearance->value());
     changed.outline = outline;
     fillZones(board);
     session.notify();

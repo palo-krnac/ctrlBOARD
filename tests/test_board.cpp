@@ -818,12 +818,22 @@ TEST_CASE("A dimension on a layer holds on to a via and follows it when it is mo
     REQUIRE(read.vias[1].id == 1);
     read.vias[1].position = {fromMm(12), fromMm(9)};
     REQUIRE(refreshLayerDimensions(read) == 1);
-    // A deleted via lets go: the end stays where it was.
+    // A deleted via (ripped up by the router): the end stays where it was and waits for a via there.
+    const Via gone = read.vias[1];
     read.vias.erase(read.vias.begin() + 1);
     refreshLayerDimensions(read);
     REQUIRE(read.layerDimensions.size() == 2);
-    REQUIRE_FALSE(read.layerDimensions[0].b.held());
     REQUIRE(read.layerDimensions[0].b.at == Point{fromMm(12), fromMm(9)});
+    // Laid anew in the same place, as a new via without a number: it is taken and followed.
+    Via again = gone;
+    again.id = 0;
+    read.vias.push_back(again);
+    refreshLayerDimensions(read);
+    REQUIRE(read.vias.back().id > 0);
+    REQUIRE(read.layerDimensions[0].b.via == read.vias.back().id);
+    read.vias.back().position = {fromMm(12), fromMm(10)};
+    REQUIRE(refreshLayerDimensions(read) == 1);
+    REQUIRE(read.layerDimensions[0].b.at == Point{fromMm(12), fromMm(10)});
 }
 
 TEST_CASE("A dimension on a layer holds on to a track and follows it when the track is moved") {
@@ -860,11 +870,69 @@ TEST_CASE("A dimension on a layer holds on to a track and follows it when the tr
     REQUIRE(read.tracks[0].id == 1);
     REQUIRE(read.layerDimensions[0].b.track == 1);
     REQUIRE(read.layerDimensions[0].b.along == Catch::Approx(0.4));
-    // Deleted, the end lets go and stays where it was.
+    // Deleted (ripped up), the end stays where it was and waits; a track laid anew through it is taken.
     board.tracks.erase(board.tracks.begin());
     refreshLayerDimensions(board);
-    REQUIRE_FALSE(board.layerDimensions[0].b.held());
     REQUIRE(board.layerDimensions[0].b.at == Point{fromMm(11.8), fromMm(10)});
+    board.tracks.push_back({net, 0, {fromMm(6), fromMm(10)}, {fromMm(16), fromMm(10)}, fromMm(0.3)});
+    refreshLayerDimensions(board);
+    REQUIRE(board.tracks.back().id > 0);
+    REQUIRE(board.layerDimensions[0].b.track == board.tracks.back().id);
+    REQUIRE(board.layerDimensions[0].b.along == Catch::Approx(0.58));
+    board.tracks.back().a.y = board.tracks.back().b.y = fromMm(12);
+    REQUIRE(refreshLayerDimensions(board) == 1);
+    REQUIRE(board.layerDimensions[0].b.at == Point{fromMm(11.8), fromMm(12)});
+}
+
+TEST_CASE("A dimension turned or mirrored as a whole keeps holding on to its ends") {
+    Board board;
+    board.setRectangularOutline(fromMm(40), fromMm(30));
+    board.footprints = {test::chip("R1", 10, 10), test::chip("R2", 20, 10)};
+    REQUIRE(addLayerDimension(board, board.footprints[0].position, board.footprints[1].position, fromMm(3), DrawLayer::Drawings, false) > 0);
+    const int group = board.layerDimensions[0].group;
+    const auto own = [&] {
+        std::vector<FootprintGraphic*> found;
+        for (FootprintGraphic& drawing : board.drawings) {
+            if (drawing.group == group) found.push_back(&drawing);
+        }
+        return found;
+    };
+    const auto turnAll = [&](Point about, bool mirror) {
+        for (FootprintGraphic* drawing : own()) {
+            for (Point* p : {&drawing->a, &drawing->b}) {
+                const Coord x = p->x - about.x, y = p->y - about.y;
+                *p = mirror ? Point{about.x + x, about.y - y} : Point{about.x - y, about.y + x};
+            }
+        }
+    };
+    // Turned a quarter about the middle of R1: the drawings come back between R1 and R2 at the distance the line now has.
+    turnAll(board.footprints[0].position, false);
+    REQUIRE(refreshLayerDimensions(board) == 1);
+    REQUIRE(board.layerDimensions.size() == 1);
+    REQUIRE(board.layerDimensions[0].a.footprint == "R1");
+    REQUIRE(board.layerDimensions[0].b.footprint == "R2");
+    REQUIRE(board.layerDimensions[0].a.at == board.footprints[0].position);
+    // Mirrored top to bottom about R1: the line goes to the other side of the measured way.
+    const Coord before = board.layerDimensions[0].offset;
+    turnAll(board.footprints[0].position, true);
+    REQUIRE(refreshLayerDimensions(board) == 1);
+    REQUIRE(board.layerDimensions.size() == 1);
+    REQUIRE(board.layerDimensions[0].b.footprint == "R2");
+    REQUIRE((board.layerDimensions[0].offset > 0) != (before > 0));
+    // Turned with the footprints it measures (a group turned as a whole): it still measures them.
+    for (Footprint& footprint : board.footprints) {
+        const Coord x = footprint.position.x - fromMm(15), y = footprint.position.y - fromMm(10);
+        footprint.position = {fromMm(15) - y, fromMm(10) + x};
+    }
+    turnAll({fromMm(15), fromMm(10)}, false);
+    refreshLayerDimensions(board);
+    REQUIRE(board.layerDimensions.size() == 1);
+    REQUIRE(board.layerDimensions[0].a.at == board.footprints[0].position);
+    REQUIRE(board.layerDimensions[0].b.at == board.footprints[1].position);
+    // One line moved alone is no longer a dimension: plain drawings.
+    own()[0]->b.x += fromMm(1);
+    refreshLayerDimensions(board);
+    REQUIRE(board.layerDimensions.empty());
 }
 
 TEST_CASE("A dimension holds on to a corner of a cutout and keeps it when the ring gets another corner") {
@@ -2399,6 +2467,14 @@ TEST_CASE("IPC-7351B: SOD, DPAK with its heat tab, and the standard outlines to 
     CHECK(ipc::ipcName(find("DPAK")) == "TO228P991X238-3N");
     CHECK(makePackage(ipc::ipcPackage(find("D2PAK"))).pads.size() == 3);
     CHECK(makePackage(ipc::ipcPackage(find("QFN-48"))).pads.size() == 49);
+    // WQFN: the same terminals, 0.8 mm high, so another name; pulled back: the pads reach out less far.
+    CHECK(ipc::ipcName(find("WQFN-32")) == "QFN50P500X500X80-33N");
+    CHECK(ipc::ipcName(find("QFN-20 4x4 pulled")) == "PQFN50P400X400X100-21N");
+    const std::vector<Pad> flush = makePackage(ipc::ipcPackage(find("QFN-20 4x4 ("))).pads;
+    const std::vector<Pad> back = makePackage(ipc::ipcPackage(find("QFN-20 4x4 pulled"))).pads;
+    REQUIRE(flush.size() == back.size());
+    CHECK(-back[0].offset.x + back[0].width / 2 < -flush[0].offset.x + flush[0].width / 2);
+    CHECK(ipc::standardPackages().size() == 44);
     // SOD-123: named in tenths as IPC-7351B does, two pads facing each other on X.
     const ipc::Package sod = find("SOD-123");
     CHECK(ipc::ipcName(sod) == "SOD3716X135N");
@@ -2490,4 +2566,33 @@ TEST_CASE("A group in a group moves, turns and flips with the outer one, and com
     CHECK(board.footprints[2].group == 0);
     CHECK(board.tracks[1].group == 0);
     CHECK(board.tracks[0].group == inner);
+}
+
+TEST_CASE("An open group picks what is inside it, takes new groups into itself, and an inner level comes apart into it") {
+    Board board;
+    board.footprints = {test::chip("R1", 10, 10), test::chip("R2", 20, 10), test::chip("C1", 30, 10), test::chip("C2", 40, 10)};
+    const int net = board.addNet("A");
+    board.tracks.push_back({net, 0, {fromMm(10.8), fromMm(10)}, {fromMm(19.2), fromMm(10)}, fromMm(0.2)});
+    const int inner = board.groupAround({0, 1});
+    REQUIRE(board.groupCopper(inner) == 1);
+    const int outer = board.groupAround({0, 2, 3});
+    // Nothing open: the outermost group. Outer open: the group just inside it, or the footprint alone.
+    CHECK(board.groupWithin(board.footprints[0].group, 0) == outer);
+    CHECK(board.groupWithin(board.footprints[0].group, outer) == inner);
+    CHECK(board.groupWithin(board.footprints[2].group, outer) == 0);
+    CHECK(board.groupWithin(board.footprints[0].group, inner) == 0);
+    CHECK(board.groupWithin(0, outer) == 0);
+    // A group made while the outer one is open goes inside it.
+    const int made = board.groupAround({2, 3}, outer);
+    CHECK(board.groupParents.at(made) == outer);
+    CHECK(board.footprints[2].group == made);
+    CHECK(board.topGroup(made) == outer);
+    CHECK(board.groupWithin(board.footprints[3].group, outer) == made);
+    // The inner level undone: its footprints and track go to the outer group, not to none.
+    CHECK(board.ungroupLevel(inner) == 3);
+    CHECK(board.footprints[0].group == outer);
+    CHECK(board.footprints[1].group == outer);
+    CHECK(board.tracks[0].group == outer);
+    CHECK(board.groupParents.count(inner) == 0);
+    CHECK(board.groupParents.at(made) == outer);
 }

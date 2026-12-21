@@ -93,33 +93,63 @@ bool Board::inGroup(int itemGroup, int group) const {
     return false;
 }
 
-int Board::groupAround(const std::vector<int>& footprintIndices) {
+int Board::groupWithin(int itemGroup, int entered) const {
+    if (entered == 0 || !inGroup(itemGroup, entered)) return topGroup(itemGroup);
+    if (itemGroup == entered) return 0;
+    for (int steps = 0; steps < 1000; ++steps) {
+        const auto parent = groupParents.find(itemGroup);
+        if (parent == groupParents.end() || parent->second == entered) break;
+        itemGroup = parent->second;
+    }
+    return itemGroup;
+}
+
+int Board::groupAround(const std::vector<int>& footprintIndices, int within) {
     const int around = freeGroup();
     for (int index : footprintIndices) {
         if (index < 0 || index >= static_cast<int>(footprints.size())) continue;
         Footprint& footprint = footprints[static_cast<std::size_t>(index)];
-        const int top = topGroup(footprint.group);
+        const int top = groupWithin(footprint.group, within);
         if (top == 0) footprint.group = around;
         else if (top != around) groupParents[top] = around;
     }
+    if (within != 0) groupParents[around] = within;
     return around;
 }
 
 int Board::ungroupLevel(int group) {
     if (group == 0) return 0;
+    const auto own = groupParents.find(group);
+    const int up = own == groupParents.end() ? 0 : own->second;
     int touched = 0;
     for (auto it = groupParents.begin(); it != groupParents.end();) {
-        if (it->second == group) {
-            it = groupParents.erase(it);
+        if (it->second == group && it->first != group) {
             ++touched;
-        } else {
-            ++it;
+            if (up == 0) {
+                it = groupParents.erase(it);
+                continue;
+            }
+            it->second = up;
         }
+        ++it;
     }
     for (Footprint& footprint : footprints) {
-        if (footprint.group == group) footprint.group = 0, ++touched;
+        if (footprint.group == group) footprint.group = up, ++touched;
     }
-    touched += ungroupCopper(group);
+    if (up == 0) {
+        touched += ungroupCopper(group);
+    } else {
+        const auto lift = [&](auto& items) {
+            for (auto& item : items) {
+                if (item.group == group) item.group = up, ++touched;
+            }
+        };
+        lift(tracks);
+        lift(vias);
+        lift(zones);
+        lift(keepouts);
+        lift(ruleAreas);
+    }
     groupParents.erase(group);
     return touched;
 }
@@ -647,10 +677,46 @@ int refreshLayerDimensions(Board& board) {
             same = now.kind == was[i].kind && now.a.x - was[i].a.x == moved.x && now.a.y - was[i].a.y == moved.y &&
                    (now.kind != FootprintGraphic::Kind::Line || (now.b.x - was[i].b.x == moved.x && now.b.y - was[i].b.y == moved.y));
         }
-        if (!same) {
-            drop();  // deleted, taken apart, turned or redrawn by hand: plain drawings from now on
+        // Turned or mirrored as a whole (alone, or with what it measures): the drawings are the old ones under
+        // one turn, maybe with a mirror. The ends keep holding; the dimension line goes to the side of the ends
+        // and at the distance where its middle was put.
+        bool turned = false;
+        Vec2 lineMiddle{0, 0};
+        if (!same && !own.empty() && own.size() == was.size() && was.size() > 2) {
+            const FootprintGraphic& before = was[2];
+            const FootprintGraphic& after = board.drawings[own[2]];
+            const Vec2 wasWay{static_cast<double>(before.b.x - before.a.x), static_cast<double>(before.b.y - before.a.y)};
+            const Vec2 nowWay{static_cast<double>(after.b.x - after.a.x), static_cast<double>(after.b.y - after.a.y)};
+            for (const bool mirror : {false, true}) {
+                if (turned || after.kind != FootprintGraphic::Kind::Line) break;
+                const double sx = mirror ? -1.0 : 1.0;
+                const double turn = std::atan2(nowWay.y, nowWay.x) - std::atan2(wasWay.y, sx * wasWay.x);
+                const double c = std::cos(turn), sn = std::sin(turn);
+                const auto map = [&](Point p) {
+                    const double x = sx * static_cast<double>(p.x), y = static_cast<double>(p.y);
+                    return Vec2{x * c - y * sn, x * sn + y * c};
+                };
+                const Vec2 shift{static_cast<double>(after.a.x) - map(before.a).x, static_cast<double>(after.a.y) - map(before.a).y};
+                const auto near = [&](Point from, Point to) {
+                    const Vec2 m = map(from);
+                    return std::hypot(m.x + shift.x - static_cast<double>(to.x), m.y + shift.y - static_cast<double>(to.y)) <= 20.0;
+                };
+                bool fits = std::abs(std::hypot(wasWay.x, wasWay.y) - std::hypot(nowWay.x, nowWay.y)) <= 20.0;
+                for (std::size_t i = 0; fits && i < own.size(); ++i) {
+                    const FootprintGraphic& now = board.drawings[own[i]];
+                    fits = now.kind == was[i].kind && near(was[i].a, now.a) && (now.kind != FootprintGraphic::Kind::Line || near(was[i].b, now.b));
+                }
+                if (fits) {
+                    turned = true;
+                    lineMiddle = {(static_cast<double>(after.a.x) + static_cast<double>(after.b.x)) / 2.0, (static_cast<double>(after.a.y) + static_cast<double>(after.b.y)) / 2.0};
+                }
+            }
+        }
+        if (!same && !turned) {
+            drop();  // deleted, taken apart or redrawn by hand: plain drawings from now on
             continue;
         }
+        if (turned) moved = {0, 0};
         // The layer and the size of the number may have been changed in the window: they stay.
         dimension.layer = board.drawings[own.front()].layer;
         dimension.back = board.drawings[own.front()].back;
@@ -685,10 +751,50 @@ int refreshLayerDimensions(Board& board) {
                 end->corners = static_cast<int>(ring.size());
             }
         }
+        // A via or track that is gone (ripped up and laid anew by the router gets a new one): one laid where the
+        // end was is taken in its place. When there is none yet, the end waits where it was for one.
+        for (DimensionEnd* end : {&dimension.a, &dimension.b}) {
+            if (end->via > 0 && std::none_of(board.vias.begin(), board.vias.end(), [&](const Via& via) { return via.id == end->via; })) {
+                for (Via& via : board.vias) {
+                    if (std::hypot(static_cast<double>(via.position.x - end->at.x), static_cast<double>(via.position.y - end->at.y)) > static_cast<double>(via.diameter) / 2.0 + 1.0) continue;
+                    if (via.id <= 0) {
+                        int highest = 0;
+                        for (const Via& other : board.vias) highest = std::max(highest, other.id);
+                        via.id = highest + 1;
+                    }
+                    end->via = via.id;
+                    break;
+                }
+            }
+            if (end->track > 0 && std::none_of(board.tracks.begin(), board.tracks.end(), [&](const Track& track) { return track.id == end->track; })) {
+                for (Track& track : board.tracks) {
+                    if (track.teardrop || track.a == track.b || track.bow != 0) continue;
+                    if (trackDistance(toVec(end->at), track) > static_cast<double>(track.width) / 2.0 + 1.0) continue;
+                    if (track.id <= 0) {
+                        int highest = 0;
+                        for (const Track& other : board.tracks) highest = std::max(highest, other.id);
+                        track.id = highest + 1;
+                    }
+                    const double dx = static_cast<double>(track.b.x - track.a.x), dy = static_cast<double>(track.b.y - track.a.y);
+                    end->track = track.id;
+                    end->along = std::clamp((static_cast<double>(end->at.x - track.a.x) * dx + static_cast<double>(end->at.y - track.a.y) * dy) / (dx * dx + dy * dy), 0.0, 1.0);
+                    break;
+                }
+            }
+        }
+        const auto waiting = [&](const DimensionEnd& end) {
+            return (end.via > 0 && std::none_of(board.vias.begin(), board.vias.end(), [&](const Via& via) { return via.id == end.via; })) ||
+                   (end.track > 0 && std::none_of(board.tracks.begin(), board.tracks.end(), [&](const Track& track) { return track.id == end.track; }));
+        };
         Point a = dimension.a.at, b = dimension.b.at;
-        if (!endNow(board, dimension.a, a)) dimension.a = DimensionEnd{{}, {}, -1, dimension.a.at};
-        if (!endNow(board, dimension.b, b)) dimension.b = DimensionEnd{{}, {}, -1, dimension.b.at};
-        const bool changed = !(a == dimension.a.at) || !(b == dimension.b.at) || moved.x != 0 || moved.y != 0;
+        if (!endNow(board, dimension.a, a) && !waiting(dimension.a)) dimension.a = DimensionEnd{{}, {}, -1, dimension.a.at};
+        if (!endNow(board, dimension.b, b) && !waiting(dimension.b)) dimension.b = DimensionEnd{{}, {}, -1, dimension.b.at};
+        if (turned && !(a == b)) {
+            // The side and the distance of the dimension line from where its middle went.
+            const double dx = static_cast<double>(b.x - a.x), dy = static_cast<double>(b.y - a.y), length = std::hypot(dx, dy);
+            offset = static_cast<Coord>(std::llround((-(lineMiddle.x - static_cast<double>(a.x)) * dy + (lineMiddle.y - static_cast<double>(a.y)) * dx) / length));
+        }
+        const bool changed = !(a == dimension.a.at) || !(b == dimension.b.at) || moved.x != 0 || moved.y != 0 || turned;
         if (changed && !(a == b)) {
             std::vector<FootprintGraphic> made = dimensionDrawings(a, b, offset, dimension.layer, dimension.back, dimension.textSize);
             for (std::size_t i = 0; i < made.size(); ++i) {

@@ -161,7 +161,8 @@ std::string inflateRaw(const std::string& data);
 // reference says what the part is (R, C, L, D, Q, M, V, I ...); the value is written as SPICE reads
 // it (4k7 becomes 4.7k, 1M becomes 1Meg). Fields of a part steer it: "spice_model" is written in
 // place of the value (a model or a source such as "DC 5"), "spice_pins" gives the order of the pin
-// numbers ("3 1 2"), "spice" = "skip" leaves the part out. A part that is no SPICE element
+// numbers ("3 1 2"), "spice_primitive" the kind of element when the reference does not tell it ("X" for a
+// subcircuit, written as XQ1), "spice" = "skip" leaves the part out. A part that is no SPICE element
 // (U, J ...) is a subcircuit X when it has a spice_model, else a comment. Ground (GND, 0, VSS)
 // is node 0. `extra` is added before .end: models, .tran, .ac.
 std::string spiceNetlist(const core::Schematic& schematic, const std::string& title, const std::string& extra = {});

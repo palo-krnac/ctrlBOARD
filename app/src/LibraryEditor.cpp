@@ -2001,6 +2001,7 @@ void LibraryEditor::askIpc() {
         put(widthMin, widthMax, known.width);
         put(tabMin, tabMax, known.secondWidth);
         put(tabLengthMin, tabLengthMax, known.tabLength);
+        put(pullMin, pullMax, known.pullBack);
         bodyX->setValue(known.bodyX);
         bodyY->setValue(known.bodyY);
         height->setValue(known.height);

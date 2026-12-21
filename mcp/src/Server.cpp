@@ -740,7 +740,8 @@ struct Server::Impl {
             if (zone.priority != 0) zones.back()["priority"] = zone.priority;
             if (zone.clearance > 0) zones.back()["clearance"] = toMm(zone.clearance);
             if (zone.keepIslands) zones.back()["keep_islands"] = true;
-            if (zone.hatched) zones.back()["hatched"] = json{{"width", toMm(zone.hatchWidth)}, {"gap", toMm(zone.hatchGap)}};
+            if (zone.hatched) zones.back()["hatched"] = json{{"width", toMm(zone.hatchWidth)}, {"gap", toMm(zone.hatchGap)}, {"angle", zone.hatchAngle}};
+            if (zone.edgeClearance > 0) zones.back()["edge_clearance"] = toMm(zone.edgeClearance);
         }
         json keepouts = json::array();
         for (std::size_t i = 0; i < board.keepouts.size(); ++i) {
@@ -1947,7 +1948,7 @@ struct Server::Impl {
         add("footprint_group", {"Make placed footprints a group: in the window, picking one of them picks them all, so they "
                                 "are moved, turned and deleted together. The tracks, vias and areas (poured copper, keepouts, areas with rules of their own) "
                                 "that lie between them (wholly within the box around their pads) join the group and are moved with it. With ungroup=true they are single parts again.",
-            {{"references", {{"type", "array"}, {"items", {{"type", "string"}}}, {"description", "References of the footprints"}}},
+            {{"inside", integer("Number of an open group (as Enter Group in the window): the group just inside it is meant, not the outermost one. Default 0 = the outermost group.")}, {"references", {{"type", "array"}, {"items", {{"type", "string"}}}, {"description", "References of the footprints"}}},
              {"with_copper", boolean("The tracks and vias between the footprints join the group. Default true.")},
              {"ungroup", boolean("Take these footprints out of their groups. Default false.")}},
             {"references"}, true, [this](const json& args) {
@@ -1958,15 +1959,22 @@ struct Server::Impl {
                 std::set<int> left;
                 for (int index : indices) left.insert(board.footprints[static_cast<std::size_t>(index)].group);
                 // Put together: footprints already in groups bring their groups along, as groups in the new one.
-                const int group = apart ? 0 : board.groupAround(indices);
+                const int open = args.value("inside", 0);
+                const int group = apart ? 0 : board.groupAround(indices, open);
                 if (apart) {
-                    for (int index : indices) board.footprints[static_cast<std::size_t>(index)].group = 0;
+                    // Out of its group into the group around it, if any.
+                    for (int index : indices) {
+                        int& in = board.footprints[static_cast<std::size_t>(index)].group;
+                        const auto parent = board.groupParents.find(in);
+                        in = parent == board.groupParents.end() ? 0 : parent->second;
+                    }
                 }
                 int copper = 0;
                 if (apart) {
                     for (int was : left) {
                         const auto members = std::count_if(board.footprints.begin(), board.footprints.end(), [&](const Footprint& f) { return f.group == was; });
-                        if (was != 0 && members == 0) copper += board.ungroupCopper(was);
+                        const bool holds = std::any_of(board.groupParents.begin(), board.groupParents.end(), [&](const auto& link) { return link.second == was; });
+                        if (was != 0 && members == 0 && !holds) copper += board.ungroupLevel(was);
                     }
                 } else if (args.value("with_copper", true)) {
                     copper = board.groupCopper(group);
@@ -1976,11 +1984,11 @@ struct Server::Impl {
 
         add("group_move", {"Move a group as a whole: its footprints with the tracks, vias and areas that belong to it (poured copper is "
                            "poured again where it lands). Locked ones stay.",
-            {{"reference", str("Reference of one footprint of the group")}, {"dx", num("How far along X, in mm")}, {"dy", num("How far along Y, in mm")}},
+            {{"inside", integer("Number of an open group (as Enter Group in the window): the group just inside it is meant, not the outermost one. Default 0 = the outermost group.")}, {"reference", str("Reference of one footprint of the group")}, {"dx", num("How far along X, in mm")}, {"dy", num("How far along Y, in mm")}},
             {"reference"}, true, [this](const json& args) {
                 const int index = board.findFootprint(text(args, "reference"));
                 if (index < 0) throw ToolError("There is no footprint '" + text(args, "reference") + "'");
-                const int group = board.topGroup(board.footprints[static_cast<std::size_t>(index)].group);
+                const int group = board.groupWithin(board.footprints[static_cast<std::size_t>(index)].group, args.value("inside", 0));
                 if (group == 0) throw ToolError("'" + text(args, "reference") + "' is in no group; footprint_group makes one");
                 const int moved = board.moveGroup(group, {fromMm(number(args, "dx", 0)), fromMm(number(args, "dy", 0))});
                 refillGroupZones(group);
@@ -1989,11 +1997,11 @@ struct Server::Impl {
 
         add("group_rotate", {"Turn a group a quarter counter-clockwise as one block around one of its footprints: the others go round "
                              "it, and the tracks and vias of the group with them. Refused when a footprint of the group is locked.",
-            {{"reference", str("Reference of the footprint of the group to turn around")}},
+            {{"inside", integer("Number of an open group (as Enter Group in the window): the group just inside it is meant, not the outermost one. Default 0 = the outermost group.")}, {"reference", str("Reference of the footprint of the group to turn around")}},
             {"reference"}, true, [this](const json& args) {
                 const int index = board.findFootprint(text(args, "reference"));
                 if (index < 0) throw ToolError("There is no footprint '" + text(args, "reference") + "'");
-                const int group = board.topGroup(board.footprints[static_cast<std::size_t>(index)].group);
+                const int group = board.groupWithin(board.footprints[static_cast<std::size_t>(index)].group, args.value("inside", 0));
                 if (group == 0) throw ToolError("'" + text(args, "reference") + "' is in no group; footprint_group makes one");
                 const int turned = board.rotateGroup(group, board.footprints[static_cast<std::size_t>(index)].position);
                 if (turned == 0) throw ToolError("A footprint of the group is locked; the group is not turned");
@@ -2003,11 +2011,11 @@ struct Server::Impl {
 
         add("group_flip", {"Put a group on the other side of the board as one block, mirrored left to right about one of its footprints: "
                            "the tracks of the group go to the mirrored layer and its vias follow. Refused when a footprint of the group is locked.",
-            {{"reference", str("Reference of the footprint of the group to mirror about")}},
+            {{"inside", integer("Number of an open group (as Enter Group in the window): the group just inside it is meant, not the outermost one. Default 0 = the outermost group.")}, {"reference", str("Reference of the footprint of the group to mirror about")}},
             {"reference"}, true, [this](const json& args) {
                 const int index = board.findFootprint(text(args, "reference"));
                 if (index < 0) throw ToolError("There is no footprint '" + text(args, "reference") + "'");
-                const int group = board.topGroup(board.footprints[static_cast<std::size_t>(index)].group);
+                const int group = board.groupWithin(board.footprints[static_cast<std::size_t>(index)].group, args.value("inside", 0));
                 if (group == 0) throw ToolError("'" + text(args, "reference") + "' is in no group; footprint_group makes one");
                 const int flipped = board.flipGroup(group, board.footprints[static_cast<std::size_t>(index)].position);
                 if (flipped == 0) throw ToolError("A footprint of the group is locked; the group is not flipped");
@@ -2018,7 +2026,7 @@ struct Server::Impl {
         add("group_add_route", {"Put a route by hand into a group of footprints, so it is moved, turned and flipped with it: the "
                                 "track of the net nearest to the point (within 1 mm) and the tracks and vias it goes on through, up to "
                                 "pads and branches. With remove=true the route is taken out of its group instead (reference not needed).",
-            {{"reference", str("Reference of a footprint of the group")}, {"net", str("Name of the net of the track")},
+            {{"inside", integer("Number of an open group (as Enter Group in the window): the group just inside it is meant, not the outermost one. Default 0 = the outermost group.")}, {"reference", str("Reference of a footprint of the group")}, {"net", str("Name of the net of the track")},
              {"x", num("X of a point on the track, in mm")}, {"y", num("Y of a point on the track, in mm")},
              {"single", boolean("Only that one track, not the whole route. Default false.")},
              {"remove", boolean("Take the route out of its group. Default false.")}},
@@ -2038,7 +2046,7 @@ struct Server::Impl {
                 if (!args.value("remove", false)) {
                     const int index = board.findFootprint(text(args, "reference"));
                     if (index < 0) throw ToolError("There is no footprint '" + text(args, "reference") + "'");
-                    group = board.topGroup(board.footprints[static_cast<std::size_t>(index)].group);
+                    group = board.groupWithin(board.footprints[static_cast<std::size_t>(index)].group, args.value("inside", 0));
                     if (group == 0) throw ToolError("'" + text(args, "reference") + "' is in no group; footprint_group makes one");
                 }
                 Board::Route route;
@@ -2051,7 +2059,7 @@ struct Server::Impl {
         add("group_add_area", {"Put an area into a group of footprints, so it is moved, turned and flipped with it: poured copper (by its "
                                "index in board_info's zones), a keepout or an area with rules of its own (by index). With remove=true it "
                                "is taken out of its group instead (reference not needed).",
-            {{"reference", str("Reference of a footprint of the group")},
+            {{"inside", integer("Number of an open group (as Enter Group in the window): the group just inside it is meant, not the outermost one. Default 0 = the outermost group.")}, {"reference", str("Reference of a footprint of the group")},
              {"kind", {{"type", "string"}, {"enum", {"zone", "keepout", "rule_area"}}, {"description", "What kind of area"}}},
              {"index", {{"type", "integer"}, {"description", "Its index among the areas of that kind, from 0"}}},
              {"remove", boolean("Take it out of its group. Default false.")}},
@@ -2062,7 +2070,7 @@ struct Server::Impl {
                 if (!args.value("remove", false)) {
                     const int part = board.findFootprint(text(args, "reference"));
                     if (part < 0) throw ToolError("There is no footprint '" + text(args, "reference") + "'");
-                    group = board.topGroup(board.footprints[static_cast<std::size_t>(part)].group);
+                    group = board.groupWithin(board.footprints[static_cast<std::size_t>(part)].group, args.value("inside", 0));
                     if (group == 0) throw ToolError("'" + text(args, "reference") + "' is in no group; footprint_group makes one");
                 }
                 const auto take = [&](auto& list) {
@@ -2579,7 +2587,9 @@ struct Server::Impl {
             {"keep_islands", boolean("Keep pieces joined to nothing of the net (a logo, a shield). Default false.")},
             {"hatched", boolean("A grid of strokes instead of solid copper")},
             {"hatch_width", num("Width of the hatch strokes in mm. Default 0.5.")},
-            {"hatch_gap", num("Openings between the hatch strokes in mm. Default 0.5.")}};
+            {"hatch_gap", num("Openings between the hatch strokes in mm. Default 0.5.")},
+            {"hatch_angle", num("Degrees the hatch grid is turned, e.g. 45. Default 0.")},
+            {"edge_clearance", num("Clearance from the board edge and cutouts in mm, at least; 0 = as the rules say.")}};
         const auto setZone = [this](Zone& zone, const json& args) {
             if (args.contains("min_width")) zone.minWidth = length(args, "min_width");
             if (args.contains("pads")) {
@@ -2600,6 +2610,8 @@ struct Server::Impl {
             if (args.contains("hatched")) zone.hatched = args["hatched"].get<bool>();
             if (args.contains("hatch_width")) zone.hatchWidth = std::max<Coord>(fromMm(0.05), length(args, "hatch_width"));
             if (args.contains("hatch_gap")) zone.hatchGap = std::max<Coord>(fromMm(0.05), length(args, "hatch_gap"));
+            if (args.contains("hatch_angle")) zone.hatchAngle = std::fmod(number(args, "hatch_angle"), 360.0);
+            if (args.contains("edge_clearance")) zone.edgeClearance = std::max<Coord>(0, fromMm(number(args, "edge_clearance")));
             if (args.value("whole_board", false)) zone.outline.clear();
             if (args.contains("outline")) {
                 const json& points = args["outline"];
@@ -4069,6 +4081,12 @@ struct Server::Impl {
              {"points", integer("ac: points per decade. Default 20.")},
              {"probes", {{"type", "array"}, {"items", {{"type", "string"}}}, {"description", "Nets (OUT) or what ngspice writes (i(V1)). Default: all."}}},
              {"max_points", integer("At most this many points come back. Default 200.")},
+             {"sweep", {{"type", "object"},
+                        {"description", "Run again for each value of one part: {part: R1, start, stop, step} or {part, start, stop, per_decade}. "
+                                        "Every probe comes back once for each run, named '<probe> [R1=1k]'."}}},
+             {"monte_carlo", {{"type", "object"},
+                              {"description", "Run again with the resistors, capacitors and inductors varied within their tolerance (field "
+                                              "'tolerance', else this one): {runs: 20, tolerance: 0.05, seed: 1, gaussian: false}. The first run is nominal."}}},
              {"ngspice", str("Path of ngspice when it is not found on its own")}},
             {"analysis"}, false, [this](const json& args) {
                 io::SimAnalysis analysis;
@@ -4092,7 +4110,31 @@ struct Server::Impl {
                 if (analysis.kind == io::SimAnalysis::Kind::Tran && (analysis.step <= 0 || analysis.stop <= analysis.step)) throw ParamError("tran needs 'step' and a longer 'stop'");
                 std::vector<std::string> probes;
                 for (const json& probe : args.value("probes", json::array())) probes.push_back(probe.get<std::string>());
-                const io::SimResult result = io::runSimulation(board.schematic, analysis, probes, args.value("ngspice", std::string()), board.name);
+                std::vector<io::SimRun> runs;
+                try {
+                    if (args.contains("sweep")) {
+                        const json& sweep = args["sweep"];
+                        if (!sweep.is_object()) throw ParamError("'sweep' is an object");
+                        const auto in = [&](const char* key, double otherwise) {
+                            if (!sweep.contains(key)) return otherwise;
+                            double read = 0;
+                            const std::string written = sweep[key].is_string() ? sweep[key].get<std::string>() : sweep[key].dump();
+                            if (!io::spiceNumber(written, read)) throw ParamError(std::string("'sweep.") + key + "' is no number");
+                            return read;
+                        };
+                        const std::string part = sweep.value("part", std::string());
+                        if (part.empty()) throw ParamError("'sweep' needs 'part'");
+                        runs = io::parameterSweep(part, in("start", 0), in("stop", 0), in("step", 0), sweep.value("per_decade", 0));
+                    } else if (args.contains("monte_carlo")) {
+                        const json& mc = args["monte_carlo"];
+                        if (!mc.is_object()) throw ParamError("'monte_carlo' is an object");
+                        runs = io::monteCarlo(board.schematic, mc.value("runs", 20), mc.value("tolerance", 0.05), mc.value("seed", 1u), mc.value("gaussian", false));
+                    }
+                } catch (const std::invalid_argument& wrong) {
+                    throw ParamError(wrong.what());
+                }
+                const io::SimResult result = runs.empty() ? io::runSimulation(board.schematic, analysis, probes, args.value("ngspice", std::string()), board.name)
+                                                          : io::runSimulations(board.schematic, analysis, probes, runs, args.value("ngspice", std::string()), board.name);
                 if (!result.error.empty()) {
                     std::string said;
                     std::istringstream lines(result.log);
@@ -4116,7 +4158,52 @@ struct Server::Impl {
                     }
                     values[result.names[v]] = column;
                 }
-                return json{{"plot", result.plot}, {"points", result.points()}, {"values", values}};
+                json answer{{"plot", result.plot}, {"points", result.points()}, {"values", values}};
+                if (!runs.empty()) {
+                    json list = json::array();
+                    for (const io::SimRun& run : runs) list.push_back({{"label", run.label}, {"values", run.values}});
+                    answer["runs"] = list;
+                }
+                return answer;
+            }});
+
+        add("sch_spice_model", {"The SPICE models the program knows (diodes, LEDs, Zener diodes, transistors, MOSFETs, an op-amp), or one of "
+                                "them given to a part of the schematic: its fields spice_model and spice_lib are set, and spice_pins from "
+                                "the names of its pins (A K, C B E, D G S, + - OUT V+ V-) when they tell the order.",
+            {{"reference", str("The part to give the model; without it the models are listed")},
+             {"model", str("The name of the model, as the list gives it (1N4148, 2N7002, OPAMP_IDEAL ...)")}},
+            {}, true, [this](const json& args) {
+                if (!args.contains("reference")) {
+                    json list = json::array();
+                    for (const io::SpiceLibraryModel& model : io::spiceLibrary())
+                        list.push_back({{"name", model.name}, {"kind", model.kind}, {"nodes", model.pins}, {"note", model.note}});
+                    return json{{"models", list}};
+                }
+                const io::SpiceLibraryModel* model = io::findSpiceModel(text(args, "model"));
+                if (!model) throw ToolError("There is no model '" + text(args, "model") + "'; call without a reference for the list");
+                const std::string reference = text(args, "reference");
+                int given = 0;
+                const std::function<void(Schematic&)> give = [&](Schematic& sheet) {
+                    for (SchSymbol& symbol : sheet.symbols) {
+                        if (symbol.reference == reference) io::useSpiceModel(symbol, *model), ++given;
+                    }
+                    for (Schematic& child : sheet.children) give(child);
+                };
+                give(board.schematic);
+                if (given == 0) throw ToolError("There is no part '" + reference + "' on the schematic");
+                const SchSymbol* first = nullptr;
+                const std::function<void(const Schematic&)> find = [&](const Schematic& sheet) {
+                    for (const SchSymbol& symbol : sheet.symbols) {
+                        if (!first && symbol.reference == reference) first = &symbol;
+                    }
+                    for (const Schematic& child : sheet.children) find(child);
+                };
+                find(board.schematic);
+                const auto field = [&](const char* name) {
+                    const auto found = first->fields.find(name);
+                    return found == first->fields.end() ? std::string() : found->second;
+                };
+                return json{{"reference", reference}, {"model", model->name}, {"units", given}, {"spice_pins", field("spice_pins")}, {"spice_primitive", field("spice_primitive")}};
             }});
 
         add("transistor_losses", {"The losses of a transistor switching in a half bridge and the temperature of its junction, from the "

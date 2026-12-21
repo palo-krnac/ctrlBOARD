@@ -238,6 +238,8 @@ struct Zone {
     bool hatched = false;
     Coord hatchWidth = fromMm(0.5);
     Coord hatchGap = fromMm(0.5);
+    double hatchAngle = 0;             // degrees the grid is turned (45 as KiCad's diagonal hatch)
+    Coord edgeClearance = 0;           // from the edge of the board and its cutouts, at least: 0 = as the rules say
     std::vector<std::pair<Point, Point>> fill;  // worked out, not edited by hand
     // Worked out with the fill: the outlines of its copper, pieces and their holes (even-odd), for drawing it
     // as one smooth surface. Empty where the fill came from somewhere else; the strokes are what counts.
@@ -510,11 +512,16 @@ public:
     std::map<int, int> groupParents;
     int topGroup(int group) const;                       // the outermost group around it (itself when in none)
     bool inGroup(int itemGroup, int group) const;        // the item's group is `group` or lies in it
+    // The group an item is picked with while `entered` is open (as KiCad's Enter Group): the group just inside
+    // `entered` that holds it, 0 when it lies in `entered` directly (picked alone), and the outermost one
+    // when it lies outside `entered` (or `entered` is 0).
+    int groupWithin(int itemGroup, int entered) const;
     // Puts groups and loose footprints into one new group around them: the outermost groups of the
     // footprints given become its inner groups, footprints in none join it themselves. Returns its number.
-    int groupAround(const std::vector<int>& footprintIndices);
-    // Undoes the outermost level of a group: its inner groups stand alone again, what was in it directly
-    // is in no group. Returns how many things it touched.
+    // With `within` (an open group), the new group goes inside it and is made of the groups just inside it.
+    int groupAround(const std::vector<int>& footprintIndices, int within = 0);
+    // Undoes one level of a group: its inner groups and what was in it directly go to the group around it
+    // (none for an outermost one). Returns how many things it touched.
     int ungroupLevel(int group);
     // The tracks and vias between the footprints of a group join it: those that lie wholly within the
     // box around the pads of its footprints and are in no other group. Returns how many joined.
@@ -719,8 +726,10 @@ DimensionEnd dimensionEndAt(const Board& board, Point point);
 // 0 when the two points are the same.
 int addLayerDimension(Board& board, Point a, Point b, Coord offset, DrawLayer layer, bool back, Coord textSize = 1'000'000, bool follow = true);
 // Draws anew the dimensions whose ends have moved with their footprint or with the outline. A
-// dimension moved as a whole keeps its ends and lies as far from them as it was moved; one that
-// was deleted, taken apart or changed in shape no longer follows. Called after every edit.
+// dimension moved, turned or mirrored as a whole keeps its ends, and its line goes to the side and
+// distance where its middle was put; one that was deleted, taken apart or changed in shape no longer
+// follows. An end on a via or track that is gone waits where it was and takes a via or track laid
+// anew there (as the router does when it rips up and lays a route again). Called after every edit.
 // Returns how many were drawn anew.
 int refreshLayerDimensions(Board& board);
 // Rotation of a pad on the board, degrees in [0, 360).

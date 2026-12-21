@@ -127,6 +127,11 @@ public:
     // A track drawn by hand pushes tracks of other nets aside (before it looks for a way around them).
     bool shoveTracks() const { return m_shove; }
     void setShoveTracks(bool on) { m_shove = on; }
+    // Corners of a track being laid become arcs of `radius` (0: three times the width of the track), as KiCad's
+    // arc corner mode; Ctrl+/ switches it while routing.
+    bool arcCorners() const { return m_arcCorners; }
+    void setArcCorners(bool on) { m_arcCorners = on; }
+    void setArcRadius(ctrlboard::core::Coord radius) { m_arcRadius = radius; }
 
     // The grid parts and track corners land on, in nanometres, and whether it is drawn.
     ctrlboard::core::Coord grid() const { return m_grid; }
@@ -171,6 +176,11 @@ public:
     // All the footprints selected: the one of selection() and those added with Shift or with a frame.
     std::vector<int> selectedFootprints() const { return m_group; }
     void selectFootprints(std::vector<int> indices);
+    // As KiCad's Enter Group: the group of the selected footprint is opened, and a click then picks what lies
+    // just inside it (an inner group, or a footprint alone). Leaving goes one level out. False when nothing changes.
+    bool enterGroup();
+    bool leaveGroup();
+    int enteredGroup() const { return m_enteredGroup; }
     // Lining up, spreading, locking and repeating what is selected.
     void alignSelected(ctrlboard::core::Align align);
     void distributeSelected(bool horizontal);
@@ -207,6 +217,8 @@ public:
     ctrlboard::core::Point toBoard(QPointF screen) const;
 
 signals:
+    void groupEntered(int group);  // 0 = none open
+    void arcCornersChanged(bool on);
     void selectionChanged();
     void cursorMoved(double xMm, double yMm);
     void toolChanged();
@@ -392,6 +404,8 @@ private:
     bool m_cursorInside = false;  // the mouse is over the view: the drawn cross is shown
     bool m_walk = true;
     bool m_shove = true;
+    bool m_arcCorners = false;
+    ctrlboard::core::Coord m_arcRadius = 0;
     // What the tracks would be after the push of the track being drawn, as routePath has just worked out.
     mutable bool m_shoveValid = false;
     mutable std::vector<ctrlboard::core::Track> m_shoved;
@@ -465,6 +479,8 @@ private:
     int m_activeLayer = 0;
     Selection m_selection;
     std::vector<int> m_group;                       // footprints selected together
+    int m_enteredGroup = 0;                         // the group opened with enterGroup(); 0 = none
+    int pickGroup(int itemGroup) const;             // the group a click picks along with an item
     struct Clipboard {
         std::vector<ctrlboard::core::Footprint> footprints;
         std::vector<ctrlboard::core::Track> tracks;
