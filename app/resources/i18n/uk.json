@@ -1660,5 +1660,10 @@
  "Change...": "Змінити...",
  "Recent Boards": "Нещодавні плати",
  "On %1 board edges no place along the edge kept the holes of a tab clear of the copper, even with a narrower tab.\nThe rule check of the panel names the pads; the copper runs near the edge all along there.": "На %1 краях плати не знайшлося місця, де отвори перемички були б далеко від міді, навіть із вужчою перемичкою.\nПеревірка правил панелі називає контакти; мідь там іде вздовж усього краю.",
- "tabs made narrower to keep their holes clear of the copper: %1": "перемички звужено, щоб отвори були далеко від міді: %1"
+ "tabs made narrower to keep their holes clear of the copper: %1": "перемички звужено, щоб отвори були далеко від міді: %1",
+ "Manufacturing files (*.gbr *.ger *.gtl *.gbl *.gto *.gbo *.gts *.gbs *.gtp *.gbp *.gko *.gm1 *.gml *.g1 *.g2 *.g3 *.g4 *.gp1 *.gp2 *.cmp *.sol *.drl *.xln *.exc *.drd *.txt *.zip);;All files (*)": "Виробничі файли (*.gbr *.ger *.gtl *.gbl *.gto *.gbo *.gts *.gbs *.gtp *.gbp *.gko *.gm1 *.gml *.g1 *.g2 *.g3 *.g4 *.gp1 *.gp2 *.cmp *.sol *.drl *.xln *.exc *.drd *.txt *.zip);;Усі файли (*)",
+ "%1 holds no Gerber or drill file that could be read.": "%1 не містить жодного файлу Gerber чи свердління, який можна прочитати.",
+ "Double click shows it with the other manufacturing files of its folder in the Gerber viewer": "Подвійне клацання показує його з іншими виробничими файлами його теки в переглядачі Gerber",
+ "Show in the Gerber Viewer": "Показати в переглядачі Gerber",
+ "Gerber Viewer - %1": "Переглядач Gerber – %1"
 }

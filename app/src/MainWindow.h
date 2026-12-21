@@ -164,6 +164,9 @@ private:
     void autoroute();
     void unrouteAll();
     void exportFabrication();
+    // The Gerber viewer with the file at `path` and the other manufacturing files of its folder, or with
+    // what a ZIP archive holds.
+    void showManufacturingFiles(const QString& path);
     void editVariants();
     void exportPdf();
     void addKeepout();

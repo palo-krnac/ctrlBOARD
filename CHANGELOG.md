@@ -15,6 +15,12 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 - Priečinok, kam sa projekty sťahujú, sa nastaví na úvodnej stránke (Zmeniť...) alebo cez Súbor > Git > Priečinok pre stiahnuté projekty; používa ho aj okno Clone from Git.
 - Schéma, doska, knižnica a 3D, ktoré boli pri zatvorení programu vo vlastných oknách, sa pri ďalšom spustení otvoria znova vo vlastných oknách tam, kde boli (aj na druhom monitore; ak monitor chýba, okno ostane na tom, ktorý je).
 
+### Strom projektu a prehliadač Gerberov
+- Gerbery, vŕtacie súbory a ZIP pre výrobu v strome projektu sa dajú prehliadať: dvojklik (alebo pravé tlačidlo > Ukázať v prehliadači Gerberov) otvorí prehliadač s celou sadou – pri Gerberi so všetkými výrobnými súbormi jeho priečinka, pri ZIP so všetkým, čo obsahuje. Majú vlastnú ikonu; ostatné súbory sa otvárajú ako doteraz vo svojom programe.
+- Bez gitu sú v strome aj podpriečinky projektu (napr. gerber/), zbalené; otvorený priečinok ostane otvorený.
+- Prehliadač číta ZIP aj komprimovaný (deflate), ako ho píšu KiCad, Altium, EasyEDA či výrobcovia; „Otvoriť súbory…“ berie aj ZIP.
+- Vŕtacie súbory s číslami bez desatinnej bodky (KiCad 5, Altium: formát z hlavičky, TZ/LZ, METRIC,TZ,000.000) a frézované drážky G00/M15/G01/M16 sa čítajú; predtým v nich chýbali všetky diery (napr. HadesMicro 264).
+
 ### Panel
 - Panel aj z dosky iného tvaru než obdĺžnik (okrúhla, s výrezmi, do L…): frézovaný kanál ide po obryse každej dosky, mostíky začínajú na jej hrane a siahajú k rámu, k susednej doske alebo k materiálu medzi doskami. Každá dierka mostíka sedí na hrane tam, kde ju pretína jej vlastná čiara. Odpad, ktorý by nič nedržalo, sa vyfrézuje tiež. V-drážky ostávajú pre obdĺžnikové dosky; pri inom tvare okno vyberie mostíky samo.
 - Kde meď ide blízko hrany, mostík sa najprv zúži (na ¾ a ½ šírky, aspoň 2 mm) a hľadá miesto s dierkami mimo medi; až potom ostane na medi. Obdĺžniková doska s meďou popri hranách dostane frézovaný kanál po obryse, ak tak menej mostíkov padne na meď. openesc-30x30: mostíky na medi 12 → 8, ctrl32-eval-s3 3 → 0. Okno a MCP (`narrow_tabs`) hlásia, koľko sa ich zúžilo.

@@ -2572,15 +2572,18 @@ void MainWindow::buildPanels() {
                 return;
             }
             case ProjectItem::File: {
-                if (m_gitRoot.isEmpty()) return;
                 const QString path = item->data(0, Qt::UserRole).toString();
-                if (!QDir::cleanPath(path).startsWith(m_gitRoot + QLatin1Char('/'))) return;
+                const bool inGit = !m_gitRoot.isEmpty() && QDir::cleanPath(path).startsWith(m_gitRoot + QLatin1Char('/'));
+                const bool manufacturing = GerberViewer::isManufacturingFile(path) || GerberViewer::isManufacturingArchive(path);
+                if (!inGit && !manufacturing) return;
                 QMenu menu(this);
-                QAction* history = menu.addAction(tr("History..."));
-                const bool openBoard = QFileInfo(path) == QFileInfo(m_path);
+                QAction* view = manufacturing ? menu.addAction(Icons::get(QStringLiteral("stack-2")), tr("Show in the Gerber Viewer")) : nullptr;
+                QAction* history = inGit ? menu.addAction(tr("History...")) : nullptr;
+                const bool openBoard = inGit && QFileInfo(path) == QFileInfo(m_path);
                 QAction* againstLast = openBoard ? menu.addAction(tr("Compare the Board with the Last Commit")) : nullptr;
                 const QAction* chosen = menu.exec(m_sheets->viewport()->mapToGlobal(where));
-                if (chosen && chosen == history) historyDialog(path);
+                if (chosen && chosen == view) showManufacturingFiles(path);
+                else if (chosen && chosen == history) historyDialog(path);
                 else if (chosen && chosen == againstLast) compareDialog(QStringLiteral("HEAD"), tr("The board against the last commit"));
                 return;
             }
@@ -2614,6 +2617,8 @@ void MainWindow::buildPanels() {
         if (QFileInfo(path).suffix().toLower() == QStringLiteral("ctrlboard")) {
             if (QFileInfo(path) == QFileInfo(m_path) || !confirmDiscard()) return;
             openFile(path);
+        } else if (GerberViewer::isManufacturingFile(path) || GerberViewer::isManufacturingArchive(path)) {
+            showManufacturingFiles(path);
         } else {
             QDesktopServices::openUrl(QUrl::fromLocalFile(path));  // a PDF, a picture, a table: in its own program
         }
@@ -2933,8 +2938,10 @@ void MainWindow::refreshSheets() {
     const std::vector<int> shown = m_schematic->sheetPath();
     const bool onSheets = onSchematic(), onLib = onLibrary(), in3d = !onSheets && !onLib && m_view->is3d();
     QSet<QString> closed;  // groups the user folded stay folded
+    QSet<QString> opened;  // folders beside the project start folded; those the user opened stay open
     for (QTreeWidgetItemIterator it(m_sheets); *it; ++it) {
         if (!(*it)->isExpanded() && (*it)->childCount() > 0) closed.insert((*it)->data(0, Qt::UserRole + 2).toString());
+        if ((*it)->isExpanded()) opened.insert((*it)->data(0, Qt::UserRole + 2).toString());
     }
     const QSignalBlocker quiet(m_sheets);
     m_sheets->clear();
@@ -3047,6 +3054,10 @@ void MainWindow::refreshSheets() {
             entry->setIcon(0, m_fileIcons.icon(QFileInfo(path)));
             entry->setData(0, Qt::UserRole, path);
             QString note = tr("Double click opens it");
+            if (GerberViewer::isManufacturingFile(path)) {
+                entry->setIcon(0, Icons::get(QStringLiteral("stack-2")));
+                note = tr("Double click shows it with the other manufacturing files of its folder in the Gerber viewer");
+            }
             if (kind == QStringLiteral("M")) { entry->setForeground(0, changedColour); note = tr("Changed since the last commit"); }
             else if (kind == QStringLiteral("A") || kind == QStringLiteral("?")) { entry->setForeground(0, newColour); note = tr("New: not in git yet"); }
             else if (kind == QStringLiteral("D")) { entry->setForeground(0, goneColour); QFont font = entry->font(0); font.setStrikeOut(true); entry->setFont(0, font); note = tr("Deleted"); }
@@ -3079,27 +3090,47 @@ void MainWindow::refreshSheets() {
     // The files beside the project in its folder, as Altium lists the files of a project.
     if (!m_path.isEmpty() && m_gitRoot.isEmpty()) {
         const QDir folder = QFileInfo(m_path).absoluteDir();
-        const QFileInfoList files = folder.entryInfoList(QDir::Files | QDir::NoDotAndDotDot, QDir::Name | QDir::IgnoreCase);
         QTreeWidgetItem* group = item(nullptr, tr("Files in %1").arg(folder.dirName()), QStringLiteral("folder-open"), ProjectItem::Group, QStringLiteral("files"));
         group->setToolTip(0, QDir::toNativeSeparators(folder.absolutePath()));
+        // Folders first, then files, as a file manager; a few levels deep, so the Gerbers in gerber/ are there too.
         int listed = 0;
-        for (const QFileInfo& file : files) {
-            if (file.fileName().startsWith(QLatin1Char('.')) || listed >= 200) continue;
-            QTreeWidgetItem* entry = item(group, file.fileName(), QString(), ProjectItem::File, QString());
-            entry->setIcon(0, m_fileIcons.icon(file));
-            entry->setData(0, Qt::UserRole, file.absoluteFilePath());
-            entry->setToolTip(0, tr("Double click opens it"));
-            if (file == QFileInfo(m_path)) {
-                QFont font = entry->font(0);
-                font.setBold(true);
-                entry->setFont(0, font);
+        const std::function<void(const QDir&, QTreeWidgetItem*, const QString&, int)> list = [&](const QDir& here, QTreeWidgetItem* parent, const QString& relative, int depth) {
+            if (depth < 3) {
+                for (const QFileInfo& sub : here.entryInfoList(QDir::Dirs | QDir::NoDotAndDotDot, QDir::Name | QDir::IgnoreCase)) {
+                    if (sub.fileName().startsWith(QLatin1Char('.')) || listed >= 400) continue;
+                    const QString inside = relative.isEmpty() ? sub.fileName() : relative + QLatin1Char('/') + sub.fileName();
+                    QTreeWidgetItem* made = item(parent, sub.fileName(), QStringLiteral("folder"), ProjectItem::Group, QStringLiteral("dir:") + inside);
+                    made->setToolTip(0, QDir::toNativeSeparators(sub.absoluteFilePath()));
+                    ++listed;
+                    list(QDir(sub.absoluteFilePath()), made, inside, depth + 1);
+                    if (made->childCount() == 0) delete made;
+                }
             }
-            ++listed;
-        }
+            for (const QFileInfo& file : here.entryInfoList(QDir::Files | QDir::NoDotAndDotDot, QDir::Name | QDir::IgnoreCase)) {
+                if (file.fileName().startsWith(QLatin1Char('.')) || listed >= 400) continue;
+                QTreeWidgetItem* entry = item(parent, file.fileName(), QString(), ProjectItem::File, QString());
+                entry->setIcon(0, m_fileIcons.icon(file));
+                entry->setData(0, Qt::UserRole, file.absoluteFilePath());
+                entry->setToolTip(0, tr("Double click opens it"));
+                if (GerberViewer::isManufacturingFile(file.fileName())) {
+                    entry->setIcon(0, Icons::get(QStringLiteral("stack-2")));
+                    entry->setToolTip(0, tr("Double click shows it with the other manufacturing files of its folder in the Gerber viewer"));
+                }
+                if (file == QFileInfo(m_path)) {
+                    QFont font = entry->font(0);
+                    font.setBold(true);
+                    entry->setFont(0, font);
+                }
+                ++listed;
+            }
+        };
+        list(folder, group, QString(), 0);
     }
     m_sheets->expandAll();
     for (QTreeWidgetItemIterator it(m_sheets); *it; ++it) {
-        if (closed.contains((*it)->data(0, Qt::UserRole + 2).toString()) && !(*it)->data(0, Qt::UserRole + 2).toString().isEmpty()) (*it)->setExpanded(false);
+        const QString key = (*it)->data(0, Qt::UserRole + 2).toString();
+        if (closed.contains(key) && !key.isEmpty()) (*it)->setExpanded(false);
+        if (key.startsWith(QStringLiteral("dir:")) && !opened.contains(key)) (*it)->setExpanded(false);
     }
     if (current) m_sheets->setCurrentItem(current);
 }
@@ -5923,6 +5954,28 @@ void MainWindow::editVariants() {
         m_session.board.shownVariant = showNow;
         m_session.notify();
     }
+}
+
+void MainWindow::showManufacturingFiles(const QString& path) {
+    // A Gerber or drill file comes with the others of its folder, as they go to the factory together; a ZIP
+    // archive alone, with all it holds.
+    QStringList paths;
+    if (GerberViewer::isManufacturingFile(path)) {
+        const QFileInfoList beside = QFileInfo(path).absoluteDir().entryInfoList(QDir::Files, QDir::Name | QDir::IgnoreCase);
+        for (const QFileInfo& file : beside) {
+            if (GerberViewer::isManufacturingFile(file.fileName())) paths << file.absoluteFilePath();
+        }
+    }
+    if (paths.isEmpty()) paths << path;
+    auto* viewer = new GerberViewer(this);
+    viewer->setAttribute(Qt::WA_DeleteOnClose);
+    viewer->setObjectName(QStringLiteral("gerberViewer"));
+    if (!viewer->openPaths(paths)) {
+        delete viewer;
+        QMessageBox::information(this, tr("Gerber Viewer"), tr("%1 holds no Gerber or drill file that could be read.").arg(QFileInfo(path).fileName()));
+        return;
+    }
+    viewer->show();
 }
 
 void MainWindow::exportFabrication() {
