@@ -1753,5 +1753,15 @@
  "%1 has the model %2 now.": "%1 a maintenant le modèle %2.",
  "SPICE Model from the Library": "Modèle SPICE de la bibliothèque",
  "Model": "Modèle",
- "There is no part %1 on the schematic.": "Il n'y a pas de composant %1 sur le schéma."
+ "There is no part %1 on the schematic.": "Il n'y a pas de composant %1 sur le schéma.",
+ "diode": "diode",
+ "Schottky diode": "diode Schottky",
+ "LED": "LED",
+ "Zener diode": "diode Zener",
+ "NPN transistor": "transistor NPN",
+ "PNP transistor": "transistor PNP",
+ "N-channel MOSFET": "MOSFET canal N",
+ "P-channel MOSFET": "MOSFET canal P",
+ "op-amp": "amplificateur opérationnel",
+ "%1: nominal over %2 runs": "%1 : courbe nominale, %2 passes au total"
 }

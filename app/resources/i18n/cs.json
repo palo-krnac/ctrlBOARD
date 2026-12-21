@@ -1753,5 +1753,15 @@
  "%1 has the model %2 now.": "%1 má nyní model %2.",
  "SPICE Model from the Library": "SPICE model z knihovny",
  "Model": "Model",
- "There is no part %1 on the schematic.": "Ve schématu není součástka %1."
+ "There is no part %1 on the schematic.": "Ve schématu není součástka %1.",
+ "diode": "dioda",
+ "Schottky diode": "Schottkyho dioda",
+ "LED": "LED",
+ "Zener diode": "Zenerova dioda",
+ "NPN transistor": "tranzistor NPN",
+ "PNP transistor": "tranzistor PNP",
+ "N-channel MOSFET": "MOSFET s kanálem N",
+ "P-channel MOSFET": "MOSFET s kanálem P",
+ "op-amp": "operační zesilovač",
+ "%1: nominal over %2 runs": "%1: jmenovitá křivka, běhů celkem %2"
 }

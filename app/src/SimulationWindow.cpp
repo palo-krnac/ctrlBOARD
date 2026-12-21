@@ -30,6 +30,7 @@
 #include <functional>
 #include <stdexcept>
 #include <limits>
+#include <map>
 
 #include "Theme.h"
 
@@ -39,6 +40,7 @@ using ctrlboard::io::SimResult;
 namespace {
 
 // Colours of the curves, one after the other.
+constexpr int kMostLines = 16;   // of values in a box over the curves
 const QColor kCurves[] = {QColor(0x2f, 0x80, 0xed), QColor(0xe0, 0x40, 0x3a), QColor(0x22, 0x9a, 0x4a), QColor(0xd9, 0x8b, 0x1c),
                           QColor(0x8e, 0x4f, 0xd6), QColor(0x18, 0xa5, 0xa5), QColor(0xc2, 0x3b, 0x8c), QColor(0x6b, 0x72, 0x80)};
 
@@ -180,7 +182,13 @@ QStringList SimulationPlot::cursorLines() const {
         if (!m_result.names.empty() && m_result.names[0] == "time" && dx != 0) head += QStringLiteral("   1/Δ %1").arg(engineering(1 / std::abs(dx), QStringLiteral("Hz")));
     }
     lines << head;
+    const bool several = spread();
     for (int c = 0; c + 1 < static_cast<int>(m_result.names.size()); ++c) {
+        if (several && !nominal(c)) continue;   // of Monte Carlo the nominal run
+        if (lines.size() > kMostLines) {
+            lines << QStringLiteral("…");
+            break;
+        }
         const QString unit = yUnitOf(c);
         QString line = QString::fromStdString(m_result.names[static_cast<std::size_t>(c + 1)]) + QStringLiteral(":");
         const double a = valueAt(c, m_cursorA), b = valueAt(c, m_cursorB);
@@ -236,6 +244,34 @@ std::vector<std::pair<std::vector<double>, std::vector<double>>> SimulationPlot:
     return all;
 }
 
+bool SimulationPlot::nominal(int c) const {
+    const std::size_t at = static_cast<std::size_t>(c + 1);
+    return at < m_result.names.size() && QString::fromStdString(m_result.names[at]).endsWith(QStringLiteral(" [nominal]"));
+}
+
+bool SimulationPlot::spread() const {
+    for (int c = 0; c + 1 < static_cast<int>(m_result.names.size()); ++c) {
+        if (nominal(c)) return true;
+    }
+    return false;
+}
+
+QString SimulationPlot::probeOf(int c) const {
+    const QString name = QString::fromStdString(m_result.names[static_cast<std::size_t>(c + 1)]);
+    const auto run = name.lastIndexOf(QStringLiteral(" ["));
+    return run < 0 ? name : name.left(run);
+}
+
+std::pair<double, double> SimulationPlot::spreadAt(int c, double x) const {
+    double low = 1e300, high = -1e300;
+    const QString probe = probeOf(c);
+    for (int k = 0; k + 1 < static_cast<int>(m_result.names.size()); ++k) {
+        const double y = probeOf(k) == probe ? valueAt(k, x) : std::numeric_limits<double>::quiet_NaN();
+        if (std::isfinite(y)) low = std::min(low, y), high = std::max(high, y);
+    }
+    return {low, high};
+}
+
 void SimulationPlot::paintEvent(QPaintEvent*) {
     QPainter painter(this);
     painter.setRenderHint(QPainter::Antialiasing);
@@ -255,6 +291,13 @@ void SimulationPlot::paintEvent(QPaintEvent*) {
     grid.setAlpha(40);
     painter.setFont(QFont(font().family(), 8));
     const QString xUnit = unitOf(m_result.names[0]);
+    // Monte Carlo: a colour for each probe, not for each run.
+    const bool several = spread();
+    QStringList probes;
+    for (int c = 0; several && c < static_cast<int>(all.size()); ++c) {
+        if (!probes.contains(probeOf(c))) probes << probeOf(c);
+    }
+    const auto colourOf = [&](int c) { return QColor(kCurves[(several ? static_cast<int>(probes.indexOf(probeOf(c))) : c) % 8]); };
     const std::vector<std::vector<int>> groups = panes();
     const double gap = groups.size() > 1 ? 10 : 0;
     const double paneHeight = (area.height() - gap * static_cast<double>(groups.size() - 1)) / static_cast<double>(groups.size());
@@ -303,7 +346,9 @@ void SimulationPlot::paintEvent(QPaintEvent*) {
                 painter.drawLine(QPointF(sx(x), pane.top()), QPointF(sx(x), pane.bottom()));
                 if (lowest) {
                     painter.setPen(Theme::foreground());
-                    painter.drawText(QRectF(sx(x) - 40, pane.bottom() + 4, 80, 16), Qt::AlignCenter, engineering(x, xUnit));
+                    const QString text = engineering(x, xUnit);
+                    const double wide = painter.fontMetrics().horizontalAdvance(text) + 2.0;   // the last one stays inside the window
+                    painter.drawText(QRectF(std::min(sx(x) - wide / 2, width() - wide), pane.bottom() + 4, wide, 16), Qt::AlignCenter, text);
                 }
             }
         }
@@ -312,7 +357,9 @@ void SimulationPlot::paintEvent(QPaintEvent*) {
         // Its curves.
         painter.save();
         painter.setClipRect(pane.adjusted(-1, -1, 1, 1));
-        for (int c : groups[g]) {
+        std::vector<int> order = groups[g];
+        std::stable_partition(order.begin(), order.end(), [&](int c) { return !nominal(c); });   // the nominal run over the others
+        for (int c : order) {
             const auto& [xs, values] = all[static_cast<std::size_t>(c)];
             QPainterPath path;
             bool started = false;
@@ -322,7 +369,10 @@ void SimulationPlot::paintEvent(QPaintEvent*) {
                 const QPointF p(sx(toX(xs[i])), sy(y));
                 if (started) path.lineTo(p); else path.moveTo(p), started = true;
             }
-            painter.setPen(QPen(kCurves[c % 8], 1.8));
+            QColor colour = colourOf(c);
+            const bool pale = several && !nominal(c);
+            if (pale) colour.setAlpha(70);
+            painter.setPen(QPen(colour, pale ? 1.0 : several ? 2.4 : 1.8));
             painter.drawPath(path);
         }
         painter.restore();
@@ -330,10 +380,23 @@ void SimulationPlot::paintEvent(QPaintEvent*) {
     // The names in their colours, under the graphs.
     double lx = area.left();
     for (std::size_t c = 0; c < all.size(); ++c) {
-        painter.setPen(QPen(kCurves[c % 8], 3));
+        if (several && !nominal(static_cast<int>(c))) continue;
+        QString name = QString::fromStdString(m_result.names[c + 1]);
+        if (several) {
+            int runs = 0;
+            for (int k = 0; k < static_cast<int>(all.size()); ++k) runs += probeOf(k) == probeOf(static_cast<int>(c)) ? 1 : 0;
+            name = tr("%1: nominal over %2 runs").arg(probeOf(static_cast<int>(c))).arg(runs);
+        }
+        painter.setPen(Theme::foreground());
+        // Names that find no room are counted instead of being cut off.
+        const bool last = c + 1 == all.size();
+        if (lx + 30 + painter.fontMetrics().horizontalAdvance(name) > width() - (last ? 0 : 40)) {
+            if (!several) painter.drawText(QPointF(lx, height() - 6), QStringLiteral("+%1").arg(all.size() - c));
+            break;
+        }
+        painter.setPen(QPen(colourOf(static_cast<int>(c)), 3));
         painter.drawLine(QPointF(lx, height() - 10), QPointF(lx + 14, height() - 10));
         painter.setPen(Theme::foreground());
-        const QString name = QString::fromStdString(m_result.names[c + 1]);
         painter.drawText(QPointF(lx + 18, height() - 6), name);
         lx += 30 + painter.fontMetrics().horizontalAdvance(name);
     }
@@ -371,9 +434,20 @@ void SimulationPlot::paintEvent(QPaintEvent*) {
         painter.drawLine(QPointF(m_mouseX, area.top()), QPointF(m_mouseX, area.bottom()));
         QStringList lines{engineering(x, xUnit)};
         for (std::size_t c = 0; c < all.size(); ++c) {
+            if (several && !nominal(static_cast<int>(c))) continue;
+            if (lines.size() > kMostLines) {
+                lines << QStringLiteral("…");
+                break;
+            }
             const QString yUnit = m_result.complex ? (m_phase ? QStringLiteral("°") : QStringLiteral("dB")) : unitOf(m_result.names[c + 1]);
             const double y = valueAt(static_cast<int>(c), x);
-            lines << QString::fromStdString(m_result.names[c + 1]) + QStringLiteral(" = ") + (m_result.complex ? QString::number(y, 'f', 2) + yUnit : engineering(y, yUnit));
+            const auto written = [&](double v) { return m_result.complex ? QString::number(v, 'f', 2) + yUnit : engineering(v, yUnit); };
+            QString line = (several ? probeOf(static_cast<int>(c)) : QString::fromStdString(m_result.names[c + 1])) + QStringLiteral(" = ") + written(y);
+            if (several) {
+                const auto [low, high] = spreadAt(static_cast<int>(c), x);
+                line += QStringLiteral("  (%1 … %2)").arg(written(low), written(high));
+            }
+            lines << line;
         }
         if (measured.isEmpty()) box(lines.join(QLatin1Char('\n')), m_mouseX, nextTop);
     }
@@ -728,8 +802,15 @@ void SimulationWindow::chooseModel(const QString& reference) {
     form->addRow(tr("Part"), part);
     auto* list = new QListWidget(&dialog);
     list->setObjectName(QStringLiteral("modelList"));
+    // What each is, in the language of the program.
+    const std::map<std::string, QString> kinds = {{"diode", tr("diode")}, {"Schottky diode", tr("Schottky diode")}, {"LED", tr("LED")},
+                                                  {"Zener diode", tr("Zener diode")}, {"NPN transistor", tr("NPN transistor")},
+                                                  {"PNP transistor", tr("PNP transistor")}, {"N-channel MOSFET", tr("N-channel MOSFET")},
+                                                  {"P-channel MOSFET", tr("P-channel MOSFET")}, {"op-amp", tr("op-amp")}};
     for (const auto& model : ctrlboard::io::spiceLibrary()) {
-        auto* item = new QListWidgetItem(QStringLiteral("%1  —  %2").arg(QString::fromStdString(model.name), QString::fromStdString(model.note)), list);
+        const auto kind = kinds.find(model.kind);
+        auto* item = new QListWidgetItem(QStringLiteral("%1  —  %2, %3").arg(QString::fromStdString(model.name), kind == kinds.end() ? QString::fromStdString(model.kind) : kind->second,
+                                                                              QString::fromStdString(model.rating)), list);
         item->setData(Qt::UserRole, QString::fromStdString(model.name));
     }
     list->setCurrentRow(0);

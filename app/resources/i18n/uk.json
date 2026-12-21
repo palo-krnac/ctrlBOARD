@@ -1753,5 +1753,15 @@
  "%1 has the model %2 now.": "%1 тепер має модель %2.",
  "SPICE Model from the Library": "Модель SPICE з бібліотеки",
  "Model": "Модель",
- "There is no part %1 on the schematic.": "На схемі немає компонента %1."
+ "There is no part %1 on the schematic.": "На схемі немає компонента %1.",
+ "diode": "діод",
+ "Schottky diode": "діод Шотткі",
+ "LED": "світлодіод",
+ "Zener diode": "стабілітрон",
+ "NPN transistor": "транзистор NPN",
+ "PNP transistor": "транзистор PNP",
+ "N-channel MOSFET": "MOSFET з каналом N",
+ "P-channel MOSFET": "MOSFET з каналом P",
+ "op-amp": "операційний підсилювач",
+ "%1: nominal over %2 runs": "%1: номінальна крива, усього прогонів %2"
 }

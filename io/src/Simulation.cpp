@@ -505,6 +505,13 @@ const std::vector<SpiceLibraryModel>& spiceLibrary() {
                         ".subckt OPAMP_IDEAL INP INN OUT VCC VEE\nRin INP INN 10meg\nG1 0 N1 INP INN 1m\nR1 N1 0 100meg\nC1 N1 0 16p\n"
                         "D1 N1 VCC DCLAMP_OPAMP\nD2 VEE N1 DCLAMP_OPAMP\nE1 OUT 0 N1 0 1\n.model DCLAMP_OPAMP D(Is=1e-15 N=0.05)\n.ends OPAMP_IDEAL",
                         "INP INN OUT VCC VEE", "op-amp: gain 100 000, 10 MHz gain bandwidth, output from rail to rail"});
+        static const std::map<std::string, std::string> ratings = {
+            {"1N4148", "100 V, 200 mA"}, {"1N4007", "1000 V, 1 A"}, {"1N5819", "40 V, 1 A"}, {"1N5822", "40 V, 3 A"}, {"BAT54", "30 V, 200 mA"},
+            {"LED_RED", "1.9 V / 20 mA"}, {"LED_YELLOW", "2.0 V / 20 mA"}, {"LED_GREEN", "2.1 V / 20 mA"}, {"LED_BLUE", "3.1 V / 20 mA"},
+            {"ZENER_3V3", "3.3 V / 5 mA"}, {"ZENER_5V1", "5.1 V / 5 mA"}, {"ZENER_12V", "12 V / 5 mA"},
+            {"2N3904", "40 V, 200 mA"}, {"2N3906", "40 V, 200 mA"}, {"BC547B", "45 V, 100 mA"}, {"BC557B", "45 V, 100 mA"},
+            {"2N7002", "60 V, 300 mA"}, {"BSS138", "50 V, 200 mA"}, {"BSS84", "50 V, 130 mA"}, {"AO3400", "30 V, 5.7 A"}, {"OPAMP_IDEAL", "100 dB, 10 MHz"}};
+        for (SpiceLibraryModel& model : list) model.rating = ratings.at(model.name);
         return list;
     }();
     return models;

@@ -6,6 +6,7 @@
 #include <QClipboard>
 #include <QMimeData>
 #include <QSignalSpy>
+#include <limits>
 #include <QInputDialog>
 #include <QTableWidgetItem>
 #include <QTimer>
@@ -3155,6 +3156,20 @@ private slots:
         QVERIFY2(window.run(), qPrintable(window.findChild<QLabel*>("status")->text()));
         QCOMPARE(window.result().names.size(), std::size_t{1 + 2 * 2});
         QVERIFY(QString::fromStdString(window.result().names[3]).endsWith("[R1=2000]"));
+        auto* plot = window.findChild<SimulationPlot*>();
+        QVERIFY(!plot->spread());
+        // Monte Carlo: a colour and a line of values for each net, the least and the most of its runs around the nominal one.
+        runs->setCurrentIndex(2);
+        QVERIFY2(window.run(), qPrintable(window.findChild<QLabel*>("status")->text()));
+        QVERIFY(plot->spread());
+        plot->setCursors(1e-4, std::numeric_limits<double>::quiet_NaN());
+        QCOMPARE(plot->cursorLines().size(), qsizetype{1 + 2});   // the head, IN and OUT
+        for (int c = 0; c < static_cast<int>(window.result().names.size()) - 1; ++c) {
+            if (!plot->nominal(c) || plot->probeOf(c) != "v(out)") continue;
+            const auto [low, high] = plot->spreadAt(c, 1e-4);
+            QVERIFY(low < plot->valueAt(c, 1e-4) && plot->valueAt(c, 1e-4) < high);
+        }
+        QVERIFY(!plot->grab().isNull());
         runs->setCurrentIndex(0);
     }
 

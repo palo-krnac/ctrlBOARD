@@ -34,7 +34,7 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ### Schéma
 - Knižnica SPICE modelov (diódy, LED, Zenerove diódy, tranzistory, MOSFETy, operačný zosilňovač): Schéma → SPICE model z knižnice…; poradie vývodov sa určí podľa ich mien.
-- Simulácia viacerých behov: súčiastka cez rad hodnôt alebo Monte Carlo v tolerancii súčiastok; krivky všetkých behov v jednom grafe. MCP `sch_simulate` s `sweep` a `monte_carlo`, `sch_spice_model`.
+- Simulácia viacerých behov: súčiastka cez rad hodnôt alebo Monte Carlo v tolerancii súčiastok; krivky všetkých behov v jednom grafe; pri Monte Carle je menovitá krivka hrubá, ostatné behy bledé okolo nej a pod myšou je aj najmenšia a najväčšia hodnota. MCP `sch_simulate` s `sweep` a `monte_carlo`, `sch_spice_model`.
 - Bunky tabuľky sa dajú spojiť a rozdeliť (ikony nad bunkami v okne tabuľky) a ich text zarovnať vľavo, na stred alebo vpravo. Čiary medzi spojenými bunkami sa nekreslia. Import z KiCadu berie spojenie aj zarovnanie buniek. MCP `sch_table` s `merge` a `align`.
 - Simulácia: napätia a prúdy majú každé svoj graf pod sebou (voľba Každá krivka vo vlastnom grafe), dva kurzory A a B (klik, Shift+klik alebo pravé tlačidlo) ukazujú hodnoty všetkých kriviek, ich rozdiel, Δ času a 1/Δ; Esc ich zruší.
 - Sondy simulácie klikaním do schémy: v okne Simulovať tlačidlo Vybrať v schéme; kým je zapnuté, klik na názov siete pridá sieť, klik na súčiastku siete na jej vývodoch a pri zdroji napätia aj jeho prúd.
