@@ -66,6 +66,7 @@
 #include "BoardView.h"
 #include "FrameEditor.h"
 #include "ctrlboard/io/Outputs.h"
+#include "ctrlboard/io/GerberView.h"
 #include "LibraryEditor.h"
 #include "BomCost.h"
 #include "MainWindow.h"
@@ -3976,6 +3977,109 @@ private slots:
         QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, onVia);
         QCOMPARE(view.selection().kind, BoardView::Selection::Kind::Track);
         view.setPickable(BoardView::Selection::Kind::Via, true);
+    }
+
+    void gerberFilesAndArchivesInTheProjectTreeOpenInTheGerberViewer() {
+        // A board with its fabrication files beside it: in Gerbers and as one ZIP for the factory.
+        QTemporaryDir folder;
+        Board saved = sample();
+        const QString path = folder.filePath(QStringLiteral("sensor.ctrlboard"));
+        ctrlboard::io::saveBoard(saved, path.toStdString());
+        const std::map<std::string, std::string> made = ctrlboard::io::fabricationFiles(saved, "sensor");
+        QDir(folder.path()).mkdir(QStringLiteral("gerber"));
+        for (const auto& [name, text] : made) {
+            QFile file(folder.filePath(QStringLiteral("gerber/") + QString::fromStdString(name)));
+            QVERIFY(file.open(QIODevice::WriteOnly));
+            file.write(text.data(), static_cast<qint64>(text.size()));
+        }
+        {
+            const std::string zip = ctrlboard::io::zipArchive(made);
+            QFile file(folder.filePath(QStringLiteral("sensor-fab.zip")));
+            QVERIFY(file.open(QIODevice::WriteOnly));
+            file.write(zip.data(), static_cast<qint64>(zip.size()));
+            QFile other(folder.filePath(QStringLiteral("photos.zip")));
+            QVERIFY(other.open(QIODevice::WriteOnly));
+            const std::string pictures = ctrlboard::io::zipArchive({{"a.jpg", "not really"}});
+            other.write(pictures.data(), static_cast<qint64>(pictures.size()));
+        }
+        QVERIFY(GerberViewer::isManufacturingFile(QStringLiteral("x.GTL")));
+        QVERIFY(GerberViewer::isManufacturingFile(QStringLiteral("x.gm1")));
+        QVERIFY(GerberViewer::isManufacturingFile(QStringLiteral("x.G2")));
+        QVERIFY(GerberViewer::isManufacturingFile(QStringLiteral("x.drl")));
+        QVERIFY(!GerberViewer::isManufacturingFile(QStringLiteral("x.pdf")));
+        QVERIFY(!GerberViewer::isManufacturingFile(QStringLiteral("x.gif")));
+        QVERIFY(GerberViewer::isManufacturingArchive(folder.filePath(QStringLiteral("sensor-fab.zip"))));
+        QVERIFY(!GerberViewer::isManufacturingArchive(folder.filePath(QStringLiteral("photos.zip"))));
+
+        MainWindow window;
+        window.resize(1280, 800);
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        QVERIFY(window.openFile(path));
+        auto* tree = window.findChild<QTreeWidget*>(QStringLiteral("sheetTree"));
+        const auto entry = [&](const QString& name) -> QTreeWidgetItem* {
+            for (QTreeWidgetItemIterator it(tree); *it; ++it) {
+                if ((*it)->data(0, Qt::UserRole).toString().endsWith(name)) return *it;
+            }
+            return nullptr;
+        };
+        const auto viewers = [&] {
+            QList<GerberViewer*> open;
+            for (GerberViewer* viewer : window.findChildren<GerberViewer*>(QStringLiteral("gerberViewer"))) {
+                if (viewer->isVisible()) open << viewer;
+            }
+            return open;
+        };
+        // The archive: all it holds, each file a layer.
+        QTreeWidgetItem* archive = entry(QStringLiteral("/sensor-fab.zip"));
+        QVERIFY(archive);
+        QVERIFY(archive->toolTip(0).size() > 0);
+        emit tree->itemDoubleClicked(archive, 0);
+        QTRY_COMPARE(viewers().size(), 1);
+        int drawn = 0;
+        for (const auto& [name, text] : made) {
+            if (ctrlboard::io::looksLikeDrill(text) || text.find("%FS") != std::string::npos) ++drawn;
+        }
+        QVERIFY(drawn >= 9);
+        QCOMPARE(viewers().front()->layerCount(), drawn);
+        QVERIFY(viewers().front()->windowTitle().contains(QStringLiteral("sensor-fab.zip")));
+        auto* layerList = viewers().front()->findChild<QListWidget*>();
+        QVERIFY(layerList && layerList->count() == drawn);
+        QVERIFY(layerList->item(0)->text().startsWith(QStringLiteral("sensor-")));   // the names in the archive, without it
+        viewers().front()->close();
+        QTRY_COMPARE(viewers().size(), 0);
+        // The folder gerber/ is in the tree, folded; a Gerber in it brings the other files of the folder along.
+        QTreeWidgetItem* gerberFolder = nullptr;
+        for (QTreeWidgetItemIterator it(tree); *it; ++it) {
+            if ((*it)->data(0, Qt::UserRole + 2).toString() == QStringLiteral("dir:gerber")) gerberFolder = *it;
+        }
+        QVERIFY(gerberFolder);
+        QVERIFY(!gerberFolder->isExpanded());
+        QCOMPARE(gerberFolder->childCount(), static_cast<int>(made.size()));
+        QTreeWidgetItem* copper = entry(QStringLiteral("/gerber/sensor-F_Cu.gbr"));
+        QVERIFY(copper);
+        QVERIFY(copper->toolTip(0).contains(QStringLiteral("Gerber")));
+        emit tree->itemDoubleClicked(copper, 0);
+        QTRY_COMPARE(viewers().size(), 1);
+        QCOMPARE(viewers().front()->layerCount(), drawn);
+        viewers().front()->close();
+        QTRY_COMPARE(viewers().size(), 0);
+        // A folder the user opened stays open when the tree is made anew.
+        gerberFolder->setExpanded(true);
+        window.showSchematic();
+        window.showBoard();
+        for (QTreeWidgetItemIterator it(tree); *it; ++it) {
+            if ((*it)->data(0, Qt::UserRole + 2).toString() == QStringLiteral("dir:gerber")) QVERIFY((*it)->isExpanded());
+        }
+        // The ctrlBOARD board itself still opens as a board, a ZIP of pictures in its own program (not here).
+        QVERIFY(!GerberViewer::isManufacturingFile(path));
+        // The viewer opens files straight from their paths too.
+        GerberViewer direct;
+        QStringList gerbers;
+        for (const QFileInfo& file : QDir(folder.filePath(QStringLiteral("gerber"))).entryInfoList(QDir::Files)) gerbers << file.absoluteFilePath();
+        QVERIFY(direct.openPaths(gerbers));
+        QCOMPARE(direct.layerCount(), drawn);
+        QVERIFY(!direct.openPaths({folder.filePath(QStringLiteral("photos.zip"))}));
     }
 
     void theProjectPanelListsTheFilesOfTheFolder() {

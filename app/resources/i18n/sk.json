@@ -1729,5 +1729,10 @@
  "Change...": "Zmeniť...",
  "Recent Boards": "Nedávne dosky",
  "On %1 board edges no place along the edge kept the holes of a tab clear of the copper, even with a narrower tab.\nThe rule check of the panel names the pads; the copper runs near the edge all along there.": "Na %1 hranách dosky sa nenašlo miesto, kde by dierky mostíka boli mimo medi, ani pri užšom mostíku.\nKontrola pravidiel panelu menuje plôšky; meď tam ide popri hrane celou dĺžkou.",
- "tabs made narrower to keep their holes clear of the copper: %1": "mostíky zúžené, aby dierky boli mimo medi: %1"
+ "tabs made narrower to keep their holes clear of the copper: %1": "mostíky zúžené, aby dierky boli mimo medi: %1",
+ "Manufacturing files (*.gbr *.ger *.gtl *.gbl *.gto *.gbo *.gts *.gbs *.gtp *.gbp *.gko *.gm1 *.gml *.g1 *.g2 *.g3 *.g4 *.gp1 *.gp2 *.cmp *.sol *.drl *.xln *.exc *.drd *.txt *.zip);;All files (*)": "Výrobné súbory (*.gbr *.ger *.gtl *.gbl *.gto *.gbo *.gts *.gbs *.gtp *.gbp *.gko *.gm1 *.gml *.g1 *.g2 *.g3 *.g4 *.gp1 *.gp2 *.cmp *.sol *.drl *.xln *.exc *.drd *.txt *.zip);;Všetky súbory (*)",
+ "%1 holds no Gerber or drill file that could be read.": "%1 neobsahuje žiadny Gerber ani vŕtací súbor, ktorý by sa dal prečítať.",
+ "Double click shows it with the other manufacturing files of its folder in the Gerber viewer": "Dvojklik ho ukáže s ostatnými výrobnými súbormi jeho priečinka v prehliadači Gerberov",
+ "Show in the Gerber Viewer": "Ukázať v prehliadači Gerberov",
+ "Gerber Viewer - %1": "Prehliadač Gerberov – %1"
 }
