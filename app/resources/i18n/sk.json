@@ -1834,5 +1834,6 @@
  "op-amp": "operačný zosilňovač",
  "%1: nominal over %2 runs": "%1: menovitá krivka, behov spolu %2",
  "Show the Net in the Schematic and on the Board": "Ukazovať sieť v schéme aj na doske",
- "Tracks straightened: %1 fewer pieces, %2 vias moved.": "Spoje vyrovnané: o %1 úsekov menej, posunutých prekovov: %2."
+ "Tracks straightened: %1 fewer pieces, %2 vias moved.": "Spoje vyrovnané: o %1 úsekov menej, posunutých prekovov: %2.",
+ "A track of a differential pair is folded together with its partner, Ctrl+click takes it alone. With pushing on, other tracks step aside.": "Spoj diferenciálneho páru sa skladá spolu so svojím druhým spojom, Ctrl+klik vezme len jeden. So zapnutým odtláčaním ostatné spoje ustúpia."
 }

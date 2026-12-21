@@ -1765,5 +1765,6 @@
  "op-amp": "amplificatore operazionale",
  "%1: nominal over %2 runs": "%1: curva nominale, %2 corse in totale",
  "Show the Net in the Schematic and on the Board": "Mostra la rete nello schema e sulla scheda",
- "Tracks straightened: %1 fewer pieces, %2 vias moved.": "Piste raddrizzate: %1 tratti in meno, %2 via spostati."
+ "Tracks straightened: %1 fewer pieces, %2 vias moved.": "Piste raddrizzate: %1 tratti in meno, %2 via spostati.",
+ "A track of a differential pair is folded together with its partner, Ctrl+click takes it alone. With pushing on, other tracks step aside.": "Una pista di una coppia differenziale viene piegata insieme alla compagna, Ctrl+clic prende solo quella. Con la spinta attiva le altre piste si spostano."
 }

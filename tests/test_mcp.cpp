@@ -654,6 +654,14 @@ TEST_CASE("A meander with round corners through the MCP tools") {
     REQUIRE(pair["length"].get<double>() == Catch::Approx(44).margin(0.02));
     REQUIRE(ctrlboard::core::netLength(session.board, p) == Catch::Approx(ctrlboard::core::netLength(session.board, n)).margin(0.02e6));
     REQUIRE(callExpectingToolError(server, "track_tune_length", {{"net", "CLK"}, {"x", 6}, {"y", 15}, {"target", 60}, {"pair", true}}).find("pair") != std::string::npos);
+    // A track beside it is pushed aside when asked, the bumps around the point given.
+    for (const auto& [name, y] : {std::pair{"PUSHED", 7.0}, std::pair{"WALL", 7.8}, std::pair{"WALL2", 6.2}}) {
+        session.board.tracks.push_back({session.board.addNet(name), 0, {fromMm(5), fromMm(y)}, {fromMm(45), fromMm(y)}, fromMm(0.2)});
+    }
+    callExpectingToolError(server, "track_tune_length", {{"net", "PUSHED"}, {"x", 15}, {"y", 7}, {"target", 42}, {"corners", "45"}, {"here", true}});
+    const json aside = call(server, "track_tune_length", {{"net", "PUSHED"}, {"x", 15}, {"y", 7}, {"target", 42}, {"corners", "45"}, {"here", true}, {"push", true}});
+    REQUIRE(aside["pushed"].get<int>() >= 1);
+    REQUIRE(std::abs(aside["length"].get<double>() - 42) < 0.01);
 }
 
 TEST_CASE("A blind via is placed through the MCP tools") {

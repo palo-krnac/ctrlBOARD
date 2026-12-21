@@ -362,7 +362,7 @@ private:
     void routeVia(bool toNextLayer = false);
     void routeFinish();
     void pairClick(ctrlboard::core::Point cursor);
-    void tuneClick(ctrlboard::core::Point cursor, bool askTarget);
+    void tuneClick(ctrlboard::core::Point cursor, bool askTarget, bool alone);
     void tuneMove(ctrlboard::core::Point cursor);
     void tuneFinish(bool keep);
     void pairFinish();
@@ -429,6 +429,9 @@ private:
     int m_tuneTrack = -1;
     ctrlboard::core::Coord m_tuneLength = 0;
     std::vector<ctrlboard::core::Track> m_tuneBase;
+    std::vector<ctrlboard::core::Via> m_tuneVias;   // the vias as they were: pushing moves them
+    int m_tunePair = 0;          // the other net of the pair folded together with this one; 0 = the net alone
+    double tunedLength() const;  // of the net, or of the pair, as the board is now
     std::map<int, ctrlboard::core::Coord> m_tuneTargets;   // set by the user, by net
     bool m_pairing = false;
     bool m_pairChanged = false;
