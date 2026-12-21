@@ -281,6 +281,7 @@ LibraryEditor::LibraryEditor(ctrlboard::mcp::Session& session, QWidget* parent) 
     rowButtons->addWidget(m_ipc);
     m_graphicsLabel = new QLabel(tr("Drawing"), right);
     m_graphics = new QTableWidget(right);
+    m_graphics->setObjectName(QStringLiteral("graphicsTable"));
     m_graphics->installEventFilter(this);
     m_graphics->verticalHeader()->hide();
     m_graphics->setMinimumHeight(110);
@@ -572,7 +573,15 @@ LibraryEditor::LibraryEditor(ctrlboard::mcp::Session& session, QWidget* parent) 
     connect(m_pinNames, &QCheckBox::clicked, this, edited);
     connect(m_pinNumbers, &QCheckBox::clicked, this, edited);
     connect(m_pinNameOffset, &QDoubleSpinBox::valueChanged, this, edited);
-    connect(m_graphics, &QTableWidget::itemChanged, this, edited);
+    connect(m_graphics, &QTableWidget::itemChanged, this, [this, edited] {
+        if (m_loading) return;
+        m_reshaped = false;
+        edited();
+        if (m_reshaped) {
+            m_reshaped = false;
+            fillGraphics();   // the corners of the new polygon, to be written over
+        }
+    });
     connect(m_fields, &QTableWidget::itemChanged, this, [this, edited] {
         if (m_loading) {
             return;
@@ -1126,6 +1135,31 @@ std::optional<std::vector<Point>> cornersFrom(const QString& text) {
     return corners;
 }
 
+// A drawing made a polygon by changing its kind in the table: the corners of what it was. A line becomes the
+// side of a rectangle a quarter as deep as it is long; a rectangle, a circle (sixteen corners) and an arc
+// (closed along its chord) keep their outline.
+std::vector<Point> cornersOfShape(int kind, Point a, Point b, Coord radius) {
+    enum { Line, Rect, Circle, Arc };
+    std::vector<Point> corners;
+    if (kind == Rect) {
+        corners = {a, {b.x, a.y}, b, {a.x, b.y}};
+    } else if (kind == Circle && radius > 0) {
+        for (int k = 0; k < 16; ++k) {
+            const double angle = 2 * 3.14159265358979323846 * k / 16;
+            corners.push_back({a.x + static_cast<Coord>(std::llround(static_cast<double>(radius) * std::cos(angle))),
+                               a.y + static_cast<Coord>(std::llround(static_cast<double>(radius) * std::sin(angle)))});
+        }
+    } else if (kind == Arc && radius != 0 && !(a == b)) {
+        corners = arcPoints(a, b, radius);
+    } else if (kind == Line && !(a == b)) {
+        const double dx = static_cast<double>(b.x - a.x), dy = static_cast<double>(b.y - a.y);
+        const Point side{static_cast<Coord>(std::llround(-dy / 4)), static_cast<Coord>(std::llround(dx / 4))};
+        corners = {a, b, {b.x + side.x, b.y + side.y}, {a.x + side.x, a.y + side.y}};
+    }
+    if (corners.size() < 3) corners.clear();
+    return corners;
+}
+
 }  // namespace
 
 void LibraryEditor::fillGraphics() {
@@ -1265,8 +1299,15 @@ void LibraryEditor::readTables() {
             FootprintGraphic& graphic = m_footprint.graphics[row];
             parseDrawLayer(cell(m_graphics, row, 0).toStdString(), graphic.layer, graphic.back);
             const auto kind = static_cast<FootprintGraphic::Kind>(choice(m_graphics, row, 1, drawingKinds()));
-            if (kind == FootprintGraphic::Kind::Polygon && graphic.kind != FootprintGraphic::Kind::Polygon && graphic.points.size() < 3) {
-                continue;  // a line or a circle cannot be turned into a polygon here: it has no corners
+            if (kind == FootprintGraphic::Kind::Polygon && graphic.kind != FootprintGraphic::Kind::Polygon) {
+                // Made a polygon here: corners written in the table, else the outline of what it was.
+                std::vector<Point> corners;
+                if (const std::optional<std::vector<Point>> written = cornersFrom(cell(m_graphics, row, 8))) corners = *written;
+                else corners = cornersOfShape(graphic.kind == FootprintGraphic::Kind::Line ? 0 : graphic.kind == FootprintGraphic::Kind::Circle ? 2 : graphic.kind == FootprintGraphic::Kind::Arc ? 3 : -1,
+                                              graphic.a, graphic.b, graphic.radius);
+                if (corners.size() < 3) continue;   // a text has no outline to take
+                graphic.points = corners;
+                m_reshaped = true;
             }
             graphic.kind = kind;
             graphic.width = std::max<Coord>(0, mmValue(m_graphics, row, 7));
@@ -1322,8 +1363,21 @@ void LibraryEditor::readTables() {
             SymbolGraphic& graphic = m_symbol.graphics[row];
             // A polygon stays a polygon; its corners are written where the radius of others is. Nothing else
             // becomes a polygon by its name alone either.
-            const bool polygon = graphic.kind == SymbolGraphic::Kind::Polygon && graphic.points.size() >= 3;
+            bool polygon = graphic.kind == SymbolGraphic::Kind::Polygon && graphic.points.size() >= 3;
             const auto chosen = static_cast<SymbolGraphic::Kind>(choice(m_graphics, row, 0, graphicKinds()));
+            if (!polygon && chosen == SymbolGraphic::Kind::Polygon && graphic.kind != SymbolGraphic::Kind::Text) {
+                // Made a polygon here: from the outline of what it was.
+                const int was = graphic.kind == SymbolGraphic::Kind::Line ? 0 : graphic.kind == SymbolGraphic::Kind::Rect ? 1
+                              : graphic.kind == SymbolGraphic::Kind::Circle ? 2 : graphic.kind == SymbolGraphic::Kind::Arc ? 3 : -1;
+                const std::vector<Point> corners = cornersOfShape(was, graphic.a, graphic.b, graphic.radius);
+                if (corners.size() >= 3) {
+                    graphic.kind = SymbolGraphic::Kind::Polygon;
+                    graphic.points = corners;
+                    graphic.a = corners.front();
+                    polygon = true;
+                    m_reshaped = true;
+                }
+            }
             if (!polygon) {
                 graphic.kind = chosen == SymbolGraphic::Kind::Polygon ? SymbolGraphic::Kind::Line : chosen;
                 graphic.points.clear();
@@ -1712,12 +1766,18 @@ void LibraryEditor::askIpc() {
                       tr("MELF resistor (cylindrical end caps)"), tr("MELF diode (cylindrical end caps)"),
                       tr("SOIC (gull-wing, 1.27 mm)"), tr("SOP, SSOP, TSSOP, MSOP (gull-wing)"), tr("QFP (gull-wing, four sides)"),
                       tr("SOJ (J-lead)"), tr("PLCC (J-lead, four sides)"), tr("SON, DFN (no leads)"), tr("QFN (no leads, four sides)"),
-                      tr("SOT-23, SOT-223 (gull-wing, unlike sides)"), tr("BGA (ball grid)")});
+                      tr("SOT-23, SOT-223 (gull-wing, unlike sides)"), tr("BGA (ball grid)"),
+                      tr("SOD-123, SOD-323, SOD-523 (two gull-wing leads)"), tr("DPAK, D2PAK (TO-252, TO-263: leads and a heat tab)")});
     static const ipc::Family families[] = {ipc::Family::Resistor, ipc::Family::Capacitor, ipc::Family::Inductor, ipc::Family::Diode,
                                            ipc::Family::TantalumCapacitor, ipc::Family::MelfResistor, ipc::Family::MelfDiode,
                                            ipc::Family::Soic, ipc::Family::Sop, ipc::Family::Qfp,
                                            ipc::Family::Soj, ipc::Family::Plcc, ipc::Family::Son, ipc::Family::Qfn,
-                                           ipc::Family::Sot, ipc::Family::Bga};
+                                           ipc::Family::Sot, ipc::Family::Bga, ipc::Family::Sod, ipc::Family::Dpak};
+    // The standard outlines: one picked fills the fields with the values of its drawing.
+    auto* standard = new QComboBox(&dialog);
+    standard->setObjectName(QStringLiteral("standard"));
+    standard->addItem(tr("(own dimensions)"));
+    for (const ipc::StandardPackage& known : ipc::standardPackages()) standard->addItem(QString::fromStdString(known.name));
     family->setCurrentIndex(7);   // SOIC
     auto* density = new QComboBox(&dialog);
     density->setObjectName(QStringLiteral("density"));
@@ -1760,7 +1820,8 @@ void LibraryEditor::askIpc() {
     auto [widthRow, widthMin, widthMax] = pair("leadWidth", 0.31, 0.51);
     auto [pullRow, pullMin, pullMax] = pair("pullBack", 0, 0);
     auto [tabRow, tabMin, tabMax] = pair("tabWidth", 0, 0);
-    for (LengthBox* box : {spanYMin, spanYMax, pullMin, pullMax, tabMin, tabMax}) box->setSpecialValueText(tr("none"));
+    auto [tabLengthRow, tabLengthMin, tabLengthMax] = pair("tabLength", 0, 0);
+    for (LengthBox* box : {spanYMin, spanYMax, pullMin, pullMax, tabMin, tabMax, tabLengthMin, tabLengthMax}) box->setSpecialValueText(tr("none"));
     // SOT and BGA: places without a pad, the places of the right row, balls.
     auto* skip = new QLineEdit(&dialog);
     skip->setObjectName(QStringLiteral("skip"));
@@ -1794,6 +1855,7 @@ void LibraryEditor::askIpc() {
     result->setObjectName(QStringLiteral("result"));
     result->setWordWrap(true);
     result->setTextInteractionFlags(Qt::TextSelectableByMouse);
+    form->addRow(tr("Standard outline"), standard);
     form->addRow(tr("Package"), family);
     form->addRow(tr("Density level"), density);
     form->addRow(tr("Pads"), pins);
@@ -1806,7 +1868,8 @@ void LibraryEditor::askIpc() {
     form->addRow(tr("SON, QFN: pull back from the body edge"), pullRow);
     form->addRow(tr("Places without a pad"), skip);
     form->addRow(tr("SOT: places in the right row"), secondRow);
-    form->addRow(tr("SOT: lead width of the right row (tab)"), tabRow);
+    form->addRow(tr("SOT, DPAK: width of the tab"), tabRow);
+    form->addRow(tr("DPAK: length of the tab on the pad"), tabLengthRow);
     form->addRow(tr("BGA: balls in a row"), columns);
     form->addRow(tr("BGA: ball diameter (nominal)"), ball);
     form->addRow(collapsing);
@@ -1856,25 +1919,31 @@ void LibraryEditor::askIpc() {
         package.thermalX = thermalX->value();
         package.thermalY = thermalY->value();
         for (const QString& place : skip->text().split(QRegularExpression(QStringLiteral("[^0-9]+")), Qt::SkipEmptyParts)) package.skip.push_back(place.toInt());
-        const bool sot = package.family == ipc::Family::Sot, bga = package.family == ipc::Family::Bga;
+        const bool sot = package.family == ipc::Family::Sot, bga = package.family == ipc::Family::Bga, dpak = package.family == ipc::Family::Dpak;
         if (sot) {
             package.secondRow = secondRow->value();
             package.secondWidth = dim(tabMin, tabMax);
         }
+        if (dpak) {
+            package.secondWidth = dim(tabMin, tabMax);
+            package.tabLength = dim(tabLengthMin, tabLengthMax);
+        }
+        if (package.family == ipc::Family::Sod) package.pins = 2;
         if (bga) {
             package.columns = columns->value();
             package.ball = ball->value();
             package.collapsing = collapsing->isChecked();
         }
-        skip->setEnabled(sot || bga);
+        skip->setEnabled(sot || bga || dpak);
         secondRow->setEnabled(sot);
-        tabRow->setEnabled(sot);
+        tabRow->setEnabled(sot || dpak);
+        tabLengthRow->setEnabled(dpak);
         columns->setEnabled(bga);
         ball->setEnabled(bga);
         collapsing->setEnabled(bga);
         for (QWidget* w : {spanRow, lengthRow, widthRow}) w->setEnabled(!bga);
-        pins->setEnabled(!chip);
-        pitch->setEnabled(!chip);
+        pins->setEnabled(!chip && package.family != ipc::Family::Sod);
+        pitch->setEnabled(!chip && package.family != ipc::Family::Sod);
         const bool four = package.family == ipc::Family::Qfp || package.family == ipc::Family::Qfn || package.family == ipc::Family::Plcc;
         across->setEnabled(four);
         spanYRow->setEnabled(four);
@@ -1890,7 +1959,7 @@ void LibraryEditor::askIpc() {
                              .arg(QString::fromStdString(spec.name)).arg(lands[0].z).arg(lands[0].g).arg(lands[0].x)
                              .arg(lands[0].padLength()).arg(lands[0].x).arg(lands[0].span());
             }
-            if (lands.size() > 1 && sot) {
+            if (lands.size() > 1 && (sot || dpak)) {
                 lines << tr("tab: X %1 mm").arg(lands[1].x);
             } else if (lands.size() > 1 && (lands[1].z != lands[0].z || lands[1].g != lands[0].g || lands[1].x != lands[0].x)) {
                 lines << tr("along Y: Z %1, G %2, X %3 mm").arg(lands[1].z).arg(lands[1].g).arg(lands[1].x);
@@ -1913,9 +1982,36 @@ void LibraryEditor::askIpc() {
     connect(collapsing, &QCheckBox::toggled, &dialog, work);
     connect(rounded, &QCheckBox::toggled, &dialog, work);
     for (LengthBox* box : {pitch, spanMin, spanMax, spanYMin, spanYMax, lengthMin, lengthMax, widthMin, widthMax, pullMin, pullMax,
-                           bodyX, bodyY, height, thermalX, thermalY, tabMin, tabMax, ball}) {
+                           bodyX, bodyY, height, thermalX, thermalY, tabMin, tabMax, tabLengthMin, tabLengthMax, ball}) {
         connect(box, &QDoubleSpinBox::valueChanged, &dialog, work);
     }
+    connect(standard, &QComboBox::currentIndexChanged, &dialog, [&, families](int index) {
+        if (index < 1 || index > static_cast<int>(ipc::standardPackages().size())) return;
+        const ipc::Package& known = ipc::standardPackages()[static_cast<std::size_t>(index - 1)].package;
+        const auto put = [](QDoubleSpinBox* low, QDoubleSpinBox* high, const ipc::Dim& d) {
+            low->setValue(d.min);
+            high->setValue(d.max);
+        };
+        const auto at = std::find(std::begin(families), std::end(families), known.family);
+        if (at != std::end(families)) family->setCurrentIndex(static_cast<int>(at - std::begin(families)));
+        pins->setValue(known.pins);
+        pitch->setValue(known.pitch);
+        put(spanMin, spanMax, known.span);
+        put(lengthMin, lengthMax, known.length);
+        put(widthMin, widthMax, known.width);
+        put(tabMin, tabMax, known.secondWidth);
+        put(tabLengthMin, tabLengthMax, known.tabLength);
+        bodyX->setValue(known.bodyX);
+        bodyY->setValue(known.bodyY);
+        height->setValue(known.height);
+        thermalX->setValue(known.thermalX);
+        thermalY->setValue(known.thermalY);
+        secondRow->setValue(known.secondRow);
+        QStringList places;
+        for (int place : known.skip) places << QString::number(place);
+        skip->setText(places.join(QStringLiteral(", ")));
+        work();
+    });
     work();
     if (dialog.exec() != QDialog::Accepted) return;
     work();

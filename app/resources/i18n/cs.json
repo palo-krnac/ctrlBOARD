@@ -1673,5 +1673,22 @@
  "Track: click a pad, a via or the end of a track to start. V places a via, Shift+V one only to the next layer, a click on a copper layer in the layers panel one to that layer, Esc ends.": "Spoj: klikněte na plošku, prokov nebo konec spoje. V položí prokov, Shift+V jen do sousední vrstvy, klik na měděnou vrstvu v panelu vrstev prokov do té vrstvy, Esc skončí.",
  "Tune Length with the Mouse": "Dorovnat délku myší",
  "Tune length: click a track of the net to make longer.": "Dorovnání délky: klikněte na spoj sítě, kterou je třeba prodloužit.",
- "Tune length: click the track to fold into a meander. The mouse sets where its bumps stand and how high (their side and distance), a second click keeps it, Esc drops it. The net is made as long as its length group asks, or as you set; Shift+click sets another length.": "Dorovnání délky: klikněte na spoj, který se složí do meandru. Myš určí, kde budou vlny a jak vysoké (jejich stranu a vzdálenost), druhý klik je ponechá, Esc zahodí. Síť bude tak dlouhá, jak chce její délková skupina, nebo jak zadáte; Shift+klik zadá jinou délku."
+ "Tune length: click the track to fold into a meander. The mouse sets where its bumps stand and how high (their side and distance), a second click keeps it, Esc drops it. The net is made as long as its length group asks, or as you set; Shift+click sets another length.": "Dorovnání délky: klikněte na spoj, který se složí do meandru. Myš určí, kde budou vlny a jak vysoké (jejich stranu a vzdálenost), druhý klik je ponechá, Esc zahodí. Síť bude tak dlouhá, jak chce její délková skupina, nebo jak zadáte; Shift+klik zadá jinou délku.",
+ "(own dimensions)": "(vlastní rozměry)",
+ "Cells": "Buňky",
+ "DPAK, D2PAK (TO-252, TO-263: leads and a heat tab)": "DPAK, D2PAK (TO-252, TO-263: vývody a chladicí ploška)",
+ "DPAK: length of the tab on the pad": "DPAK: délka chladicí plošky na plošce",
+ "Each curve in its own graph": "Každá křivka ve vlastním grafu",
+ "Join the selected cells into one": "Spojit vybrané buňky do jedné",
+ "Otherwise voltages and currents each have a graph. A click puts cursor A, Shift+click or the right button B; Esc takes them away.": "Jinak mají napětí a proudy každé svůj graf. Klik položí kurzor A, Shift+klik nebo pravé tlačítko B; Esc je zruší.",
+ "SOD-123, SOD-323, SOD-523 (two gull-wing leads)": "SOD-123, SOD-323, SOD-523 (dva vývody gull-wing)",
+ "SOT, DPAK: width of the tab": "SOT, DPAK: šířka chladicí plošky",
+ "Select a track, a via, a keepout or an area with rules first; a track goes with its whole route up to the pads.": "Nejprve vyberte spoj, prokov, zakázanou oblast nebo oblast s pravidly; spoj jde s celou cestou až k ploškám.",
+ "Split the joined cell again": "Rozdělit spojenou buňku",
+ "Standard outline": "Normalizované pouzdro",
+ "Text in the middle": "Text uprostřed",
+ "Text to the left": "Text vlevo",
+ "Text to the right": "Text vpravo",
+ "The area belongs to the group of %1 now.": "Oblast teď patří do skupiny %1.",
+ "The area is out of the group.": "Oblast je mimo skupinu."
 }

@@ -898,6 +898,47 @@ private slots:
         QCOMPARE(editor.table()->item(1, 5)->text(), QString("1.5"));
     }
 
+    void aDrawingIsMadeAPolygonByItsKindInTheTable() {
+        QTemporaryDir folder;
+        qputenv("CTRLBOARD_USER_LIBRARY", folder.filePath("own.ctrllib").toLocal8Bit());
+        ctrlboard::mcp::Session session;
+        LibraryEditor editor(session);
+        editor.resize(1300, 700);
+        editor.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&editor));
+        editor.startNew("RING");
+        auto* table = editor.findChild<QTableWidget*>("graphicsTable");
+        QVERIFY(table);
+        // A circle of the footprint becomes a polygon of sixteen corners on its ring.
+        QPushButton* circle = nullptr;
+        for (QPushButton* button : editor.findChildren<QPushButton*>()) {
+            if (button->text() == QStringLiteral("+ ") + LibraryEditor::tr("Circle")) circle = button;
+        }
+        QVERIFY(circle);
+        circle->click();
+        QCOMPARE(editor.footprint().graphics.size(), std::size_t{1});
+        const FootprintGraphic ring = editor.footprint().graphics[0];
+        QCOMPARE(ring.kind, FootprintGraphic::Kind::Circle);
+        table->item(0, 1)->setText(LibraryEditor::tr("Polygon"));
+        const FootprintGraphic& made = editor.footprint().graphics[0];
+        QCOMPARE(made.kind, FootprintGraphic::Kind::Polygon);
+        QCOMPARE(made.points.size(), std::size_t{16});
+        for (const Point p : made.points) {
+            QVERIFY(std::abs(std::hypot(static_cast<double>(p.x - ring.a.x), static_cast<double>(p.y - ring.a.y)) - static_cast<double>(ring.radius)) < 2);
+        }
+        QVERIFY(table->item(0, 8)->text().count(QLatin1Char(';')) == 15);   // its corners, to be written over
+        // A rectangle of a symbol becomes its four corners.
+        editor.setKind(LibraryEditor::Kind::Symbol);
+        editor.startNew("BOX");
+        editor.addGraphic(ctrlboard::core::SymbolGraphic::Kind::Rect);
+        const ctrlboard::core::SymbolGraphic box = editor.symbol().graphics.back();
+        const int row = static_cast<int>(editor.symbol().graphics.size()) - 1;
+        table->item(row, 0)->setText(LibraryEditor::tr("Polygon"));
+        QCOMPARE(editor.symbol().graphics.back().kind, ctrlboard::core::SymbolGraphic::Kind::Polygon);
+        QCOMPARE(editor.symbol().graphics.back().points,
+                 (std::vector<Point>{box.a, {box.b.x, box.a.y}, box.b, {box.a.x, box.b.y}}));
+    }
+
     void aCornerOfAPolygonPadIsPulledWithTheMouse() {
         ctrlboard::mcp::Session session;
         LibraryEditor editor(session);
@@ -2330,6 +2371,51 @@ private slots:
         QCOMPARE(editor.footprint().pads.size(), std::size_t{2});
         QCOMPARE(editor.footprint().pads[0].shape, PadShape::RoundRect);
         QCOMPARE(editor.footprint().pads[0].width, fromMm(1.125));   // (Z - G) / 2 = (4.50 - 2.25) / 2
+        // A standard outline picked fills the fields: TSSOP-20 of JEDEC MO-153.
+        QTimer::singleShot(0, [&] {
+            auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget());
+            QVERIFY(dialog);
+            dialog->findChild<QCheckBox*>("rounded")->setChecked(false);
+            auto* standard = dialog->findChild<QComboBox*>("standard");
+            QVERIFY(standard->count() > 20);
+            standard->setCurrentIndex(standard->findText(QStringLiteral("TSSOP-20 (MO-153 AC)")));
+            QCOMPARE(dialog->findChild<QSpinBox*>("pins")->value(), 20);
+            QCOMPARE(dialog->findChild<QDoubleSpinBox*>("pitch")->value(), 0.65);
+            auto* result = dialog->findChild<QLabel*>("result");
+            QVERIFY2(result->text().startsWith("SOP65P640X120-20N"), qPrintable(result->text()));
+            dialog->accept();
+        });
+        button->click();
+        QCOMPARE(editor.footprint().pads.size(), std::size_t{20});
+        // A DPAK: two leads and the heat tab, the tab's sizes in their own fields.
+        QTimer::singleShot(0, [&] {
+            auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget());
+            QVERIFY(dialog);
+            auto* family = dialog->findChild<QComboBox*>("family");
+            family->setCurrentIndex(family->count() - 1);   // DPAK, D2PAK
+            const auto set = [&](const char* name, double value) { dialog->findChild<QDoubleSpinBox*>(name)->setValue(value); };
+            dialog->findChild<QSpinBox*>("pins")->setValue(3);
+            dialog->findChild<QLineEdit*>("skip")->setText("2");
+            set("pitch", 2.28);
+            set("spanMin", 9.40);
+            set("spanMax", 10.41);
+            set("leadLengthMin", 1.40);
+            set("leadLengthMax", 1.78);
+            set("leadWidthMin", 0.63);
+            set("leadWidthMax", 0.89);
+            set("tabWidthMin", 4.95);
+            set("tabWidthMax", 5.46);
+            set("tabLengthMin", 5.0);
+            set("tabLengthMax", 5.6);
+            set("height", 2.38);
+            auto* result = dialog->findChild<QLabel*>("result");
+            QVERIFY2(result->text().startsWith("TO228P991X238-3N"), qPrintable(result->text()));
+            QVERIFY(dialog->findChild<QDialogButtonBox*>()->button(QDialogButtonBox::Ok)->isEnabled());
+            dialog->accept();
+        });
+        button->click();
+        QCOMPARE(editor.footprint().pads.size(), std::size_t{3});
+        QVERIFY(editor.footprint().pads[2].width > editor.footprint().pads[0].width);
     }
 
     void footprintsAndSymbolsAreMadeInTheLibraryEditor() {
@@ -2881,6 +2967,59 @@ private slots:
         QVERIFY(window.findChild<QTableWidget*>("values")->rowCount() >= 2);
     }
 
+    void simulationCurvesHaveGraphsByUnitAndTwoCursors() {
+        // A charging RC as ngspice would give it: two voltages and a current over 1 ms.
+        ctrlboard::io::SimResult result;
+        result.names = {"time", "v(in)", "v(out)", "i(v1)"};
+        result.real.assign(4, {});
+        for (int i = 0; i <= 100; ++i) {
+            const double t = i * 1e-5;
+            result.real[0].push_back(t);
+            result.real[1].push_back(5.0);
+            result.real[2].push_back(5.0 * (1 - std::exp(-t / 1e-4)));
+            result.real[3].push_back(-5e-3 * std::exp(-t / 1e-4));
+        }
+        SimulationPlot plot;
+        plot.resize(900, 600);
+        plot.setResult(result);
+        plot.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&plot));
+        // Volts together, amperes apart; or each curve alone.
+        QCOMPARE(plot.panes(), (std::vector<std::vector<int>>{{0, 1}, {2}}));
+        plot.setSeparate(true);
+        QCOMPARE(plot.panes().size(), std::size_t{3});
+        plot.setSeparate(false);
+        // Between two points the value is laid on the line between them.
+        QVERIFY(std::abs(plot.valueAt(1, 1.5e-5) - (plot.valueAt(1, 1e-5) + plot.valueAt(1, 2e-5)) / 2) < 1e-9);
+        // A click puts A, Shift+click B, at the x under the mouse.
+        const QRectF area = QRectF(plot.rect()).adjusted(64, 14, -14, -40);
+        const auto pixel = [&](double t) { return QPoint(static_cast<int>(std::lround(area.left() + t / 1e-3 * area.width())), static_cast<int>(area.center().y())); };
+        QTest::mouseClick(&plot, Qt::LeftButton, Qt::NoModifier, pixel(1e-4));
+        QVERIFY(std::abs(plot.cursorA() - 1e-4) < 3e-6);
+        QVERIFY(!std::isfinite(plot.cursorB()));
+        QTest::mouseClick(&plot, Qt::LeftButton, Qt::ShiftModifier, pixel(5e-4));
+        QVERIFY(std::abs(plot.cursorB() - 5e-4) < 3e-6);
+        // Exactly where asked: at one time constant v(out) is 63 % of 5 V; the box says it, with the difference.
+        plot.setCursors(1e-4, 5e-4);
+        const QStringList lines = plot.cursorLines();
+        QCOMPARE(lines.size(), 4);
+        QVERIFY2(lines[0].contains(QStringLiteral("Δ 400µs")) && lines[0].contains(QStringLiteral("1/Δ 2.5kHz")), qPrintable(lines[0]));
+        QVERIFY2(lines[2].startsWith(QStringLiteral("v(out):")) && lines[2].contains(QStringLiteral("A 3.16")), qPrintable(lines[2]));
+        QVERIFY2(lines[3].contains(QStringLiteral("mA")), qPrintable(lines[3]));
+        if (qEnvironmentVariableIsSet("CTRLBOARD_SAVE_PICTURES")) {
+            QTest::qWait(50);
+            plot.grab().save(qEnvironmentVariable("CTRLBOARD_SAVE_PICTURES") + QStringLiteral("/simulation-cursors.png"));
+        }
+        // Esc takes them away; a new result keeps only cursors that lie in it.
+        plot.setFocus();
+        QTest::keyClick(&plot, Qt::Key_Escape);
+        QVERIFY(!std::isfinite(plot.cursorA()) && !std::isfinite(plot.cursorB()));
+        plot.setCursors(5e-4, 2e-3);
+        plot.setResult(result);
+        QVERIFY(std::isfinite(plot.cursorA()));
+        QVERIFY(!std::isfinite(plot.cursorB()));
+    }
+
     void picturesAndTablesArePutOnTheSheetMovedEditedAndRemoved() {
         ctrlboard::mcp::Session session;
         Schematic& schematic = session.board.schematic;
@@ -2936,6 +3075,37 @@ private slots:
         QCOMPARE(QString::fromStdString(schematic.tables[0].cells[0][0]), QString("Rev"));
         QCOMPARE(QString::fromStdString(schematic.tables[0].cells[2][1]), QString("B"));
         QCOMPARE(schematic.tables[0].columns, (std::vector<Coord>{fromMm(12.7), fromMm(30)}));
+        // The two cells of the first row joined into one and put in the middle; then split again.
+        QTimer::singleShot(0, [] {
+            auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget());
+            QVERIFY(dialog);
+            auto* cells = dialog->findChild<QTableWidget*>("cells");
+            cells->setRangeSelected(QTableWidgetSelectionRange(0, 0, 0, 1), true);
+            dialog->findChild<QToolButton*>("mergeCells")->click();
+            QCOMPARE(cells->columnSpan(0, 0), 2);
+            dialog->findChild<QToolButton*>("alignCenter")->click();
+            cells->clearSelection();
+            cells->setCurrentCell(2, 1);
+            dialog->findChild<QToolButton*>("alignRight")->click();
+            dialog->accept();
+        });
+        QVERIFY(properties::editTable(nullptr, session, schematic, 0));
+        QCOMPARE(schematic.tables[0].merged.size(), std::size_t{1});
+        QCOMPARE(schematic.tables[0].merged[0].columns, 2);
+        QCOMPARE(schematic.tables[0].alignOf(0, 0), 'c');
+        QCOMPARE(schematic.tables[0].alignOf(2, 1), 'r');
+        QCOMPARE(schematic.tables[0].alignOf(1, 0), 'l');
+        QTimer::singleShot(0, [] {
+            auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget());
+            QVERIFY(dialog);
+            auto* cells = dialog->findChild<QTableWidget*>("cells");
+            QCOMPARE(cells->columnSpan(0, 0), 2);   // as it was kept
+            cells->setCurrentCell(0, 0);
+            dialog->findChild<QToolButton*>("splitCells")->click();
+            dialog->accept();
+        });
+        QVERIFY(properties::editTable(nullptr, session, schematic, 0));
+        QVERIFY(schematic.tables[0].merged.empty());
         if (qEnvironmentVariableIsSet("CTRLBOARD_SAVE_PICTURES")) {
             view.refresh();
             view.fit();

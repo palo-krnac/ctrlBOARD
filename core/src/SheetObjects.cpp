@@ -105,6 +105,44 @@ void SchTable::resize(int r, int c) {
     rows.resize(static_cast<std::size_t>(r), 5'080'000);
     cells.resize(static_cast<std::size_t>(r));
     for (auto& row : cells) row.resize(static_cast<std::size_t>(c));
+    if (align.size() > static_cast<std::size_t>(r)) align.resize(static_cast<std::size_t>(r));
+    for (std::string& row : align) {
+        if (row.size() > static_cast<std::size_t>(c)) row.resize(static_cast<std::size_t>(c));
+    }
+    // Joins that no longer fit are cut to the table, and dropped when one cell is left.
+    for (Merge& m : merged) {
+        m.rows = std::min(m.rows, r - m.row);
+        m.columns = std::min(m.columns, c - m.column);
+    }
+    merged.erase(std::remove_if(merged.begin(), merged.end(), [](const Merge& m) { return m.rows < 1 || m.columns < 1 || m.rows * m.columns < 2; }), merged.end());
+}
+
+char SchTable::alignOf(int row, int column) const {
+    if (row < 0 || column < 0 || row >= static_cast<int>(align.size()) || column >= static_cast<int>(align[static_cast<std::size_t>(row)].size())) return 'l';
+    const char a = align[static_cast<std::size_t>(row)][static_cast<std::size_t>(column)];
+    return a == 'c' || a == 'r' ? a : 'l';
+}
+
+const SchTable::Merge* SchTable::mergeAt(int row, int column) const {
+    for (const Merge& m : merged) {
+        if (row >= m.row && row < m.row + m.rows && column >= m.column && column < m.column + m.columns) return &m;
+    }
+    return nullptr;
+}
+
+bool SchTable::hidden(int row, int column) const {
+    const Merge* m = mergeAt(row, column);
+    return m && (m->row != row || m->column != column);
+}
+
+bool SchTable::merge(int row, int column, int r, int c) {
+    if (row < 0 || column < 0 || r < 1 || c < 1 || row + r > static_cast<int>(rows.size()) || column + c > static_cast<int>(columns.size())) return false;
+    merged.erase(std::remove_if(merged.begin(), merged.end(), [&](const Merge& m) {
+                     return m.row < row + r && row < m.row + m.rows && m.column < column + c && column < m.column + m.columns;
+                 }),
+                 merged.end());
+    if (r * c > 1) merged.push_back({row, column, r, c});
+    return true;
 }
 
 std::string toBase64(const std::string& bytes) {

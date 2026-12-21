@@ -373,6 +373,13 @@ private:
     // The tracks and vias of the group being dragged, as they were when the drag began.
     std::vector<std::pair<int, ctrlboard::core::Track>> m_groupTracks;
     std::vector<std::pair<int, ctrlboard::core::Via>> m_groupVias;
+    // The areas of the group being dragged: which list (0 poured copper, 1 keepouts, 2 rule areas), the index, the outline before.
+    struct GroupArea {
+        int kind = 0;
+        int index = 0;
+        std::vector<ctrlboard::core::Point> outline;
+    };
+    std::vector<GroupArea> m_groupAreas;
     // A laid track being dragged across itself: its place, and the tracks and vias as they were.
     int m_dragTrackIndex = -1;
     // Pressed on a corner of the track (where it meets exactly one other of its net): that corner is dragged.

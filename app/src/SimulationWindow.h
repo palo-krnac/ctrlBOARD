@@ -17,7 +17,9 @@ class QCheckBox;
 
 // The curves of a simulation: time, frequency or the swept voltage across, each probe in its own colour.
 // An AC result shows the gain in dB (or the phase); the frequency is on a log scale. The mouse shows the
-// values under it.
+// values under it. Voltages and currents go into graphs of their own, one over the other, sharing the
+// x axis; or each curve in a graph of its own. Two cursors measure: a click puts A, Shift+click (or the
+// right button) B; the box lists every curve at A and at B and the difference, Esc takes them away.
 class SimulationPlot : public QWidget {
     Q_OBJECT
 public:
@@ -26,16 +28,37 @@ public:
     void setPhase(bool phase);
     // The values drawn, by curve: x and y (dB or degrees for AC).
     std::vector<std::pair<std::vector<double>, std::vector<double>>> curves() const;
+    // Each curve in a graph of its own; else one graph for each unit (volts, amperes).
+    void setSeparate(bool separate);
+    bool separate() const { return m_separate; }
+    // Which curves share a graph, top to bottom.
+    std::vector<std::vector<int>> panes() const;
+    // The cursors, at x values of the result (frequency in Hz, not its logarithm); NaN = not set.
+    void setCursors(double a, double b);
+    double cursorA() const { return m_cursorA; }
+    double cursorB() const { return m_cursorB; }
+    // The value of curve `c` at `x`, between the two nearest points.
+    double valueAt(int c, double x) const;
+    // What the box of the cursors says, line by line.
+    QStringList cursorLines() const;
 
 protected:
     void paintEvent(QPaintEvent* event) override;
     void mouseMoveEvent(QMouseEvent* event) override;
+    void mousePressEvent(QMouseEvent* event) override;
+    void keyPressEvent(QKeyEvent* event) override;
     void leaveEvent(QEvent* event) override;
 
 private:
+    // The x range drawn (log10 of it for AC) and the room the graphs take.
+    bool xRange(double& x0, double& x1) const;
+    QRectF plotArea() const;
+    double xOfPixel(double px) const;   // the x value under a pixel (frequency itself for AC)
     ctrlboard::io::SimResult m_result;
     bool m_phase = false;
+    bool m_separate = false;
     int m_mouseX = -1;
+    double m_cursorA, m_cursorB;
 };
 
 // Schematic -> Simulate: what to work out (operating point, DC sweep, AC, transient), which nets to look at,
@@ -67,6 +90,7 @@ private:
     QStackedWidget* m_results = nullptr;
     SimulationPlot* m_plot = nullptr;
     QCheckBox* m_phase = nullptr;
+    QCheckBox* m_separate = nullptr;
     QTableWidget* m_table = nullptr;
     QLabel* m_status = nullptr;
     ctrlboard::io::SimResult m_result;

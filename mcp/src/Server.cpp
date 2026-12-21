@@ -478,6 +478,11 @@ struct Server::Impl {
 
     // ---- lookups -----------------------------------------------------------
 
+    // Poured copper of a group that has just moved is poured again where it now lies.
+    void refillGroupZones(int group) {
+        if (std::any_of(board.zones.begin(), board.zones.end(), [&](const Zone& zone) { return zone.group == group && group != 0; })) fillZones(board);
+    }
+
     int netOf(const std::string& name) const {
         const int net = board.findNet(name);
         if (net < 0) {
@@ -1935,8 +1940,8 @@ struct Server::Impl {
             }});
 
         add("footprint_group", {"Make placed footprints a group: in the window, picking one of them picks them all, so they "
-                                "are moved, turned and deleted together. The tracks and vias that lie between them (wholly within the box around their "
-                                "pads) join the group and are moved with it. With ungroup=true they are single parts again.",
+                                "are moved, turned and deleted together. The tracks, vias and areas (poured copper, keepouts, areas with rules of their own) "
+                                "that lie between them (wholly within the box around their pads) join the group and are moved with it. With ungroup=true they are single parts again.",
             {{"references", {{"type", "array"}, {"items", {{"type", "string"}}}, {"description", "References of the footprints"}}},
              {"with_copper", boolean("The tracks and vias between the footprints join the group. Default true.")},
              {"ungroup", boolean("Take these footprints out of their groups. Default false.")}},
@@ -1961,7 +1966,8 @@ struct Server::Impl {
                 return json{{"group", group}, {"footprints", indices.size()}, {"tracks_and_vias", copper}};
             }});
 
-        add("group_move", {"Move a group as a whole: its footprints with the tracks and vias that belong to it. Locked ones stay.",
+        add("group_move", {"Move a group as a whole: its footprints with the tracks, vias and areas that belong to it (poured copper is "
+                           "poured again where it lands). Locked ones stay.",
             {{"reference", str("Reference of one footprint of the group")}, {"dx", num("How far along X, in mm")}, {"dy", num("How far along Y, in mm")}},
             {"reference"}, true, [this](const json& args) {
                 const int index = board.findFootprint(text(args, "reference"));
@@ -1969,6 +1975,7 @@ struct Server::Impl {
                 const int group = board.footprints[static_cast<std::size_t>(index)].group;
                 if (group == 0) throw ToolError("'" + text(args, "reference") + "' is in no group; footprint_group makes one");
                 const int moved = board.moveGroup(group, {fromMm(number(args, "dx", 0)), fromMm(number(args, "dy", 0))});
+                refillGroupZones(group);
                 return json{{"group", group}, {"moved", moved}};
             }});
 
@@ -1982,6 +1989,7 @@ struct Server::Impl {
                 if (group == 0) throw ToolError("'" + text(args, "reference") + "' is in no group; footprint_group makes one");
                 const int turned = board.rotateGroup(group, board.footprints[static_cast<std::size_t>(index)].position);
                 if (turned == 0) throw ToolError("A footprint of the group is locked; the group is not turned");
+                refillGroupZones(group);
                 return json{{"group", group}, {"turned", turned}};
             }});
 
@@ -1995,6 +2003,7 @@ struct Server::Impl {
                 if (group == 0) throw ToolError("'" + text(args, "reference") + "' is in no group; footprint_group makes one");
                 const int flipped = board.flipGroup(group, board.footprints[static_cast<std::size_t>(index)].position);
                 if (flipped == 0) throw ToolError("A footprint of the group is locked; the group is not flipped");
+                refillGroupZones(group);
                 return json{{"group", group}, {"flipped", flipped}};
             }});
 
@@ -2029,6 +2038,41 @@ struct Server::Impl {
                 else route = board.routeOf(static_cast<std::size_t>(track));
                 const int changed = board.setCopperGroup(route.tracks, route.vias, group);
                 return json{{"group", group}, {"tracks", route.tracks.size()}, {"vias", route.vias.size()}, {"changed", changed}};
+            }});
+
+        add("group_add_area", {"Put an area into a group of footprints, so it is moved, turned and flipped with it: poured copper (by its "
+                               "index in board_info's zones), a keepout or an area with rules of its own (by index). With remove=true it "
+                               "is taken out of its group instead (reference not needed).",
+            {{"reference", str("Reference of a footprint of the group")},
+             {"kind", {{"type", "string"}, {"enum", {"zone", "keepout", "rule_area"}}, {"description", "What kind of area"}}},
+             {"index", {{"type", "integer"}, {"description", "Its index among the areas of that kind, from 0"}}},
+             {"remove", boolean("Take it out of its group. Default false.")}},
+            {"kind", "index"}, true, [this](const json& args) {
+                const std::string kind = text(args, "kind");
+                const int index = args.value("index", -1);
+                int group = 0;
+                if (!args.value("remove", false)) {
+                    const int part = board.findFootprint(text(args, "reference"));
+                    if (part < 0) throw ToolError("There is no footprint '" + text(args, "reference") + "'");
+                    group = board.footprints[static_cast<std::size_t>(part)].group;
+                    if (group == 0) throw ToolError("'" + text(args, "reference") + "' is in no group; footprint_group makes one");
+                }
+                const auto take = [&](auto& list) {
+                    if (index < 0 || index >= static_cast<int>(list.size())) throw ToolError("There is no " + kind + " " + std::to_string(index));
+                    list[static_cast<std::size_t>(index)].group = group;
+                };
+                if (kind == "zone") {
+                    if (index >= 0 && index < static_cast<int>(board.zones.size()) && board.zones[static_cast<std::size_t>(index)].outline.empty())
+                        throw ToolError("Poured copper over the whole board cannot follow a group");
+                    take(board.zones);
+                } else if (kind == "keepout") {
+                    take(board.keepouts);
+                } else if (kind == "rule_area") {
+                    take(board.ruleAreas);
+                } else {
+                    throw ParamError("'kind' is zone, keepout or rule_area");
+                }
+                return json{{"group", group}, {"kind", kind}, {"index", index}};
             }});
 
         add("footprint_remove", {"Remove a footprint from the board.",
@@ -3892,6 +3936,11 @@ struct Server::Impl {
              {"row_height", num("Height of the rows in mm. Default 5.08.")},
              {"text_size", num("Height of the letters in mm. Default 1.27.")},
              {"header", boolean("The first row in bold. Default true.")},
+             {"align", {{"type", "array"}, {"items", {{"type", "string"}}},
+                        {"description", "How each row lines up its cells, a letter per cell: l left, c middle, r right (\"lcr\"). Default: all to the left."}}},
+             {"merge", {{"type", "array"}, {"items", {{"type", "array"}, {"items", {{"type", "integer"}}}}},
+                        {"description", "Cells to join, each [row, column, rows, columns] counted from 0: [[0, 0, 1, 3]] joins the first three cells of the first row. "
+                                        "[row, column, 1, 1] splits a joined cell again."}}},
              {"index", integer("Change the table with this index instead of putting a new one.")}},
             {}, true, [this](const json& args) {
                 Schematic& schematic = sch();
@@ -3939,6 +3988,20 @@ struct Server::Impl {
                         if (!widths[c].is_number() || widths[c].get<double>() <= 0) throw ParamError("each column width must be more than 0");
                         table.columns[c] = fromMm(widths[c].get<double>());
                     }
+                }
+                if (args.contains("align")) {
+                    if (!args["align"].is_array()) throw ParamError("'align' must be a list of strings");
+                    table.align.clear();
+                    for (const json& row : args["align"]) {
+                        if (!row.is_string() || row.get<std::string>().find_first_not_of("lcr") != std::string::npos) throw ParamError("each row of 'align' is made of l, c and r");
+                        table.align.push_back(row.get<std::string>());
+                    }
+                }
+                for (const json& m : args.value("merge", json::array())) {
+                    if (!m.is_array() || m.size() != 4 || !std::all_of(m.begin(), m.end(), [](const json& v) { return v.is_number_integer(); })) {
+                        throw ParamError("each join of 'merge' is [row, column, rows, columns]");
+                    }
+                    if (!table.merge(m[0].get<int>(), m[1].get<int>(), m[2].get<int>(), m[3].get<int>())) throw ParamError("a join of 'merge' reaches out of the table");
                 }
                 if (args.contains("row_height")) {
                     if (number(args, "row_height") <= 0) throw ParamError("'row_height' must be more than 0");

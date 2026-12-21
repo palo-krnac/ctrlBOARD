@@ -84,6 +84,8 @@ enum class Family {
     Soj, Plcc,                                      // J-lead
     Son, Qfn,                                       // no-lead
     Sot,                                            // SOT-23, SOT-223...: gull-wing rows of unlike sides
+    Sod,                                            // SOD-123, SOD-323, SOD-523: two gull-wing leads (span, body width)
+    Dpak,                                           // TO-252 (DPAK), TO-263 (D2PAK): leads on one side, the heat tab on the other
     Bga,                                            // ball grid
 };
 struct Package {
@@ -108,6 +110,10 @@ struct Package {
     std::vector<int> skip;
     int secondRow = -1;
     Dim secondWidth;
+    // DPAK, D2PAK: the heat tab, how long it lies on the pad (from its outer end in under the body, E1 or L3
+    // + the visible part); its width is `secondWidth`. The leads are `pins` places in the left row, the
+    // middle ones that are cut off left out by `skip`.
+    Dim tabLength;
     // Pads with rounded corners, as IPC-7351C asks of new land patterns: a radius of a quarter of the
     // shorter side, 0.25 mm at most. Off: sharp corners, as IPC-7351B draws them.
     bool rounded = false;
@@ -121,6 +127,14 @@ struct Package {
 // section 14.4.2 asks. A ball between two rows of the table takes the row of the smaller one.
 // `note` gets a line when the ball is not a row of the table. Throws outside the table.
 double bgaLand(double ball, bool collapsing, std::string* note = nullptr);
+// Packages of the standard outlines (JEDEC MS-012, MS-013, MO-153, MO-187, MO-178, TO-236, TO-261 and the usual
+// SOD sizes) with the least and most values of their drawings, to start from instead of copying a drawing.
+// The datasheet of the part still has the last word.
+struct StandardPackage {
+    std::string name;      // "SOIC-8 (MS-012 AA)"
+    Package package;
+};
+const std::vector<StandardPackage>& standardPackages();
 Lead leadOf(Family family);
 std::string ipcName(const Package& package);
 // The footprint spec with the IPC land pattern; `lands` gets the land along X (and along Y for

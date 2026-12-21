@@ -108,6 +108,7 @@ signals:
 private:
     void loadPart();     // working copy -> the fields and tables
     void readTables();   // the fields and tables -> working copy
+    bool m_reshaped = false;   // readTables made a drawing a polygon: the table shows its corners anew
     void labelColumns();
     void fillRows();
     void fillGraphics();

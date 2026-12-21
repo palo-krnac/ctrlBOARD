@@ -73,6 +73,9 @@ struct PadPattern {
     // second row, that one 3.3 mm wide.
     int secondRow = -1;
     Coord secondPadWidth = 0;
+    // And how long they are across the row, 0 = as the others: their outer ends line up with those of a pad of
+    // the usual length (the heat tab of DPAK, D2PAK reaches further in under the body).
+    Coord secondPadLength = 0;
     // Grid: how many pads stand in a row; the rows follow from `pins`. Pads are round, padWidth across.
     int columns = 0;
     // FourSides with unlike sides: pads on the bottom and the top side each (0 = a quarter of them,

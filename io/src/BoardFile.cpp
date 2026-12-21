@@ -671,6 +671,11 @@ json schematicJson(const Schematic& schematic) {
             json entry = {{"at", point(table.at)}, {"columns", table.columns}, {"rows", table.rows}, {"cells", table.cells},
                           {"text_size", table.textSize}, {"header", table.header}};
             if (table.rotation != 0) entry["rotation"] = table.rotation;
+            if (std::any_of(table.align.begin(), table.align.end(), [](const std::string& row) { return row.find_first_of("cr") != std::string::npos; })) entry["align"] = table.align;
+            if (!table.merged.empty()) {
+                entry["merged"] = json::array();
+                for (const SchTable::Merge& m : table.merged) entry["merged"].push_back({m.row, m.column, m.rows, m.columns});
+            }
             tables.push_back(entry);
         }
         result["tables"] = tables;
@@ -767,6 +772,14 @@ Schematic schematicFrom(const json& j) {
         table.textSize = entry.value("text_size", table.textSize);
         table.header = entry.value("header", true);
         table.rotation = ((entry.value("rotation", 0) % 360) + 360) % 360 / 90 * 90;
+        if (entry.contains("align") && entry["align"].is_array()) {
+            for (const json& row : entry["align"]) table.align.push_back(row.is_string() ? row.get<std::string>() : std::string());
+        }
+        for (const json& m : entry.value("merged", json::array())) {
+            if (m.is_array() && m.size() == 4 && m[0].is_number_integer() && m[1].is_number_integer() && m[2].is_number_integer() && m[3].is_number_integer()) {
+                table.merged.push_back({m[0].get<int>(), m[1].get<int>(), m[2].get<int>(), m[3].get<int>()});
+            }
+        }
         table.resize(static_cast<int>(table.rows.size()), static_cast<int>(table.columns.size()));   // every row as wide as the table
         schematic.tables.push_back(table);
     }
@@ -1043,6 +1056,7 @@ std::string writeBoard(const Board& board) {
             for (Point p : zone.outline) entry["outline"].push_back(point(p));
             if (zone.keepIslands) entry["keep_islands"] = true;
             if (zone.solid) entry["solid"] = true;
+            if (zone.group != 0) entry["group"] = zone.group;
             j["zones"].push_back(entry);
         }
     }
@@ -1122,6 +1136,7 @@ std::string writeBoard(const Board& board) {
                           {"clearance", area.clearance}, {"min_track_width", area.minTrackWidth}, {"outline", json::array()}};
             for (Point p : area.outline) entry["outline"].push_back(point(p));
             if (area.trackWidth > 0) entry["track_width"] = area.trackWidth;
+            if (area.group != 0) entry["group"] = area.group;
             j["rule_areas"].push_back(entry);
         }
     }
@@ -1134,6 +1149,7 @@ std::string writeBoard(const Board& board) {
             if (keepout.parts) entry["parts"] = true;
             if (!keepout.tracks) entry["tracks"] = false;
             if (!keepout.vias) entry["vias"] = false;
+            if (keepout.group != 0) entry["group"] = keepout.group;
             j["keepouts"].push_back(entry);
         }
     }
@@ -1323,6 +1339,7 @@ Board readBoard(const std::string& text) {
             zone.keepIslands = z.value("keep_islands", false);
             zone.solid = z.value("solid", json(false)).is_boolean() && z.value("solid", false);
             for (const json& p : z.value("outline", json::array())) zone.outline.push_back(toPoint(p));
+            zone.group = z.value("group", json(0)).is_number_integer() ? z.value("group", 0) : 0;
             board.zones.push_back(zone);
         }
         if (j.contains("drawings")) {
@@ -1432,6 +1449,7 @@ Board readBoard(const std::string& text) {
             area.minTrackWidth = entry.value("min_track_width", Coord{0});
             area.trackWidth = entry.value("track_width", json(0)).is_number_integer() ? std::max<Coord>(0, entry.value("track_width", Coord{0})) : 0;
             for (const json& p : entry.value("outline", json::array())) area.outline.push_back(toPoint(p));
+            area.group = entry.value("group", json(0)).is_number_integer() ? entry.value("group", 0) : 0;
             if (area.outline.size() >= 3) board.ruleAreas.push_back(area);
         }
         for (const json& k : j.value("keepouts", json::array())) {
@@ -1446,6 +1464,7 @@ Board readBoard(const std::string& text) {
             keepout.parts = k.value("parts", false);
             keepout.tracks = k.value("tracks", true);
             keepout.vias = k.value("vias", true);
+            keepout.group = k.value("group", json(0)).is_number_integer() ? k.value("group", 0) : 0;
             board.keepouts.push_back(keepout);
         }
         if (j.contains("schematic")) {

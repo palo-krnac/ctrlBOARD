@@ -1134,6 +1134,42 @@ int tidySilkTexts(Board& board, int* stuck) {
         Vec2 low{1e300, 1e300}, high{-1e300, -1e300};
     };
     std::vector<Lettering> others;
+    // The silkscreen drawings of each side - outlines of parts, lines, arcs, circles and polygons, of the
+    // footprints and of the board - as strokes: a text is not printed across them either.
+    std::vector<Lettering> drawn[2];
+    const auto collectDrawn = [&] {
+        drawn[0].clear();
+        drawn[1].clear();
+        for (const PlacedGraphic& placed : placedGraphics(board)) {
+            const FootprintGraphic& graphic = *placed.graphic;
+            if (graphic.layer != DrawLayer::Silkscreen || graphic.kind == FootprintGraphic::Kind::Text || placed.points.empty()) continue;
+            const double half = static_cast<double>(std::max<Coord>(graphic.width, 1000)) / 2;
+            std::vector<Point> ring = placed.points;
+            bool closed = graphic.kind == FootprintGraphic::Kind::Polygon;
+            if (graphic.kind == FootprintGraphic::Kind::Circle) {
+                // The ring of the circle as short pieces.
+                ring.clear();
+                const Point c = placed.points[0];
+                for (int k = 0; k < 48; ++k) {
+                    const double angle = 2 * 3.14159265358979323846 * k / 48;
+                    ring.push_back({c.x + static_cast<Coord>(std::llround(static_cast<double>(graphic.radius) * std::cos(angle))),
+                                    c.y + static_cast<Coord>(std::llround(static_cast<double>(graphic.radius) * std::sin(angle)))});
+                }
+                closed = true;
+            }
+            Lettering lines;
+            for (std::size_t k = 0; k + 1 < ring.size() || (closed && k < ring.size()); ++k) {
+                const Point from = ring[k], to = ring[(k + 1) % ring.size()];
+                lines.strokes.push_back(Shape::capsule(toVec(from), toVec(to), half));
+                for (const Vec2& p : {toVec(from), toVec(to)}) {
+                    lines.low = {std::min(lines.low.x, p.x - half), std::min(lines.low.y, p.y - half)};
+                    lines.high = {std::max(lines.high.x, p.x + half), std::max(lines.high.y, p.y + half)};
+                }
+            }
+            if (!lines.strokes.empty()) drawn[placed.back ? 1 : 0].push_back(std::move(lines));
+        }
+    };
+    collectDrawn();
     // Is the text, as it would be printed, clear of every pad of its side and of the other texts?
     const auto clear = [&](const PlacedGraphic& placed) {
         const double half = static_cast<double>(textPenWidth(*placed.graphic)) / 2;
@@ -1162,11 +1198,13 @@ int tidySilkTexts(Board& board, int* stuck) {
                 }
             }
         }
-        for (const Lettering& other : others) {
-            if (other.low.x > high.x + half || other.high.x < low.x - half || other.low.y > high.y + half || other.high.y < low.y - half) continue;
-            for (const Shape& stroke : strokes) {
-                for (const Shape& theirs : other.strokes) {
-                    if (distance(stroke, theirs) <= 0) return false;  // ink on ink
+        for (const std::vector<Lettering>* list : {&others, &drawn[placed.back ? 1 : 0]}) {
+            for (const Lettering& other : *list) {
+                if (other.low.x > high.x + half || other.high.x < low.x - half || other.low.y > high.y + half || other.high.y < low.y - half) continue;
+                for (const Shape& stroke : strokes) {
+                    for (const Shape& theirs : other.strokes) {
+                        if (distance(stroke, theirs) <= 0) return false;  // ink on ink
+                    }
                 }
             }
         }
