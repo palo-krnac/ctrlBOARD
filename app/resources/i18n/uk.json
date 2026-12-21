@@ -1763,5 +1763,7 @@
  "N-channel MOSFET": "MOSFET з каналом N",
  "P-channel MOSFET": "MOSFET з каналом P",
  "op-amp": "операційний підсилювач",
- "%1: nominal over %2 runs": "%1: номінальна крива, усього прогонів %2"
+ "%1: nominal over %2 runs": "%1: номінальна крива, усього прогонів %2",
+ "Show the Net in the Schematic and on the Board": "Показувати коло на схемі й на платі",
+ "Tracks straightened: %1 fewer pieces, %2 vias moved.": "Доріжки вирівняно: на %1 відрізків менше, переміщено перехідних отворів: %2."
 }

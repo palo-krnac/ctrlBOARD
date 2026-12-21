@@ -12,6 +12,7 @@
 #include <deque>
 #include <limits>
 #include <map>
+#include <optional>
 #include <queue>
 #include <set>
 #include <stdexcept>
@@ -183,6 +184,7 @@ public:
             };
             const std::map<int, int> before = openByNet();
             const std::vector<core::Track> tracks = m_board.tracks;
+            const std::vector<core::Via> vias = m_board.vias;
             const std::vector<char> made = m_madeTrack;
             if (smooth(signals, failed)) {
                 // A net that has more open connections than before (its pour was cut off) gets its tracks back.
@@ -205,6 +207,9 @@ public:
                             m_board.tracks.push_back(tracks[t]);
                             m_madeTrack.push_back(made[t]);
                         }
+                    }
+                    for (std::size_t v = 0; v < vias.size(); ++v) {
+                        if (worse.count(vias[v].net)) m_board.vias[v] = vias[v];
                     }
                 }
             }
@@ -1389,7 +1394,9 @@ private:
         // The box around each piece, so that what is far from a short track is passed over at once.
         m_copperLow.resize(m_copper.size());
         m_copperHigh.resize(m_copper.size());
+        m_zoneItems.clear();
         for (std::size_t i = 0; i < m_copper.size(); ++i) {
+            if (m_copper[i].kind == CopperItem::Kind::Zone) m_zoneItems.push_back(i);
             m_copperLow[i] = m_copper[i].shape.min();
             m_copperHigh[i] = m_copper[i].shape.max();
         }
@@ -1403,12 +1410,13 @@ private:
             m_binsAcross = std::max(1, static_cast<int>(std::ceil(static_cast<double>(m_width) * static_cast<double>(m_grid) / kBin)));
             m_binsDown = std::max(1, static_cast<int>(std::ceil(static_cast<double>(m_height) * static_cast<double>(m_grid) / kBin)));
             m_bins.assign(static_cast<std::size_t>(m_binsAcross) * m_binsDown, {});
+            m_zoneBins.assign(m_bins.size(), {});
             for (std::size_t i = 0; i < m_copper.size(); ++i) {
-                if (m_copper[i].kind == CopperItem::Kind::Zone) continue;
+                std::vector<std::vector<int>>& bins = m_copper[i].kind == CopperItem::Kind::Zone ? m_zoneBins : m_bins;
                 const int x0 = binOf(m_copperLow[i].x - reach, m_originX, m_binsAcross), x1 = binOf(m_copperHigh[i].x + reach, m_originX, m_binsAcross);
                 const int y0 = binOf(m_copperLow[i].y - reach, m_originY, m_binsDown), y1 = binOf(m_copperHigh[i].y + reach, m_originY, m_binsDown);
                 for (int y = y0; y <= y1; ++y) {
-                    for (int x = x0; x <= x1; ++x) m_bins[static_cast<std::size_t>(y) * m_binsAcross + x].push_back(static_cast<int>(i));
+                    for (int x = x0; x <= x1; ++x) bins[static_cast<std::size_t>(y) * m_binsAcross + x].push_back(static_cast<int>(i));
                 }
             }
             m_binned = m_copper.size();
@@ -1805,12 +1813,27 @@ private:
         if (m_copperLow.size() == m_copper.size()) {
             const Shape piece = Shape::capsule(a, b, half);
             const double lowX = std::min(a.x, b.x) - half, highX = std::max(a.x, b.x) + half, lowY = std::min(a.y, b.y) - half, highY = std::max(a.y, b.y) + half;
-            for (std::size_t i = 0; i < m_copper.size(); ++i) {
+            const auto inPour = [&](std::size_t i) {
                 const CopperItem& item = m_copper[i];
-                if (item.kind != CopperItem::Kind::Zone || item.net == net || !item.onLayer(layer)) continue;
+                if (item.net == net || !item.onLayer(layer)) return false;
                 const double gap = static_cast<double>(gapTo(net, item, layer)) + kSlack;
-                if (m_copperLow[i].x > highX + gap || m_copperHigh[i].x < lowX - gap || m_copperLow[i].y > highY + gap || m_copperHigh[i].y < lowY - gap) continue;
-                if (core::distance(piece, item.shape) < gap) return false;
+                if (m_copperLow[i].x > highX + gap || m_copperHigh[i].x < lowX - gap || m_copperLow[i].y > highY + gap || m_copperHigh[i].y < lowY - gap) return false;
+                return core::distance(piece, item.shape) < gap;
+            };
+            if (m_binned == m_copper.size() && m_binsAcross > 0) {
+                const int x0 = binOf(lowX, m_originX, m_binsAcross), x1 = binOf(highX, m_originX, m_binsAcross);
+                const int y0 = binOf(lowY, m_originY, m_binsDown), y1 = binOf(highY, m_originY, m_binsDown);
+                for (int y = y0; y <= y1; ++y) {
+                    for (int x = x0; x <= x1; ++x) {
+                        for (int i : m_zoneBins[static_cast<std::size_t>(y) * m_binsAcross + x]) {
+                            if (inPour(static_cast<std::size_t>(i))) return false;
+                        }
+                    }
+                }
+            } else {
+                for (const std::size_t i : m_zoneItems) {
+                    if (inPour(i)) return false;
+                }
             }
         }
         const auto crosses = [&](const std::vector<Point>& outline, double gap) {
@@ -1837,7 +1860,7 @@ private:
     // or with one bend - wherever that keeps the rules. It is never longer than before.
 public:
     // Straightens the given tracks of the board (straighten()): they are taken as the router's own.
-    int straightenTracks(const std::vector<std::size_t>& tracks) {
+    int straightenTracks(const std::vector<std::size_t>& tracks, int* viasMoved) {
         std::set<int> nets;
         for (std::size_t t : tracks) {
             if (t < m_madeTrack.size()) {
@@ -1849,6 +1872,8 @@ public:
         for (int net : nets) {
             islandsOf(net);
             smoothNet(net);
+            const int slid = slideVias(net);
+            if (viasMoved) *viasMoved += slid;
         }
         return static_cast<int>(before) - static_cast<int>(m_board.tracks.size());
     }
@@ -1864,8 +1889,245 @@ private:
             if (!any) continue;
             islandsOf(net);   // the copper as it is now, for the checks
             changed = smoothNet(net) || changed;
+            changed = slideVias(net) > 0 || changed;
         }
         return changed;
+    }
+
+    // Moves the vias of a net that only join two of its tracks to where the way through them is shorter: the
+    // tracks on both sides are laid anew at 0, 45 and 90 degrees from their next corners to the new place. A
+    // via that is locked, on a pad, on poured copper of its net or with a branch on it stays, and so do those
+    // of differential pairs and length groups. Returns how many were moved.
+    int slideVias(int net) {
+        if (!m_heldNets) {
+            m_heldNets.emplace();
+            for (const core::Zone& zone : m_board.zones) m_heldNets->insert(zone.net);
+            for (const Board::LengthGroup& group : m_board.lengthGroups) {
+                for (int held : core::lengthGroupNets(m_board, group)) m_heldNets->insert(held);
+            }
+            for (const core::DiffPair& pair : core::findDiffPairs(m_board)) m_heldNets->insert(pair.positive), m_heldNets->insert(pair.negative);
+        }
+        if (m_heldNets->count(net)) return 0;
+        std::set<std::size_t> movedVias;
+        for (int round = 0; round < 8; ++round) {
+            bool any = false;
+            for (std::size_t v = 0; v < m_board.vias.size(); ++v) {
+                if (m_board.vias[v].net != net || !slideVia(v)) continue;
+                any = true;
+                movedVias.insert(v);
+                islandsOf(net);
+            }
+            if (!any) break;
+            if (smoothNet(net)) islandsOf(net);   // the runs meet the via elsewhere now: what they left is tidied
+        }
+        return static_cast<int>(movedVias.size());
+    }
+
+    static double lengthOf(const std::vector<Point>& points) {
+        double sum = 0;
+        for (std::size_t k = 1; k < points.size(); ++k) sum += std::hypot(static_cast<double>(points[k].x - points[k - 1].x), static_cast<double>(points[k].y - points[k - 1].y));
+        return sum;
+    }
+
+    // The ways from a to b at 0, 45 and 90 degrees: straight, or with one bend, each way round.
+    static std::vector<std::vector<Point>> waysBetween(Point a, Point b) {
+        const Coord dx = b.x - a.x, dy = b.y - a.y, slant = std::min(std::abs(dx), std::abs(dy));
+        if (a == b) return {{a}};
+        if (dx == 0 || dy == 0 || std::abs(dx) == std::abs(dy)) return {{a, b}};
+        const Point diagonal{dx < 0 ? -slant : slant, dy < 0 ? -slant : slant};
+        return {{a, {a.x + diagonal.x, a.y + diagonal.y}, b}, {a, {b.x - diagonal.x, b.y - diagonal.y}, b}};
+    }
+
+    bool viaRoomAt(std::size_t index, Point at) const {
+        const core::Via& via = m_board.vias[index];
+        const core::Coord diameter = via.diameter > 0 ? via.diameter : m_board.viaDiameterOf(via.net);
+        const core::Coord drill = via.drill > 0 ? via.drill : m_board.viaDrillOf(via.net);
+        for (int layer = 0; layer < m_layers; ++layer) {
+            if (core::viaOnLayer(m_board, via, layer) && !pieceClear(via.net, layer, core::toVec(at), core::toVec(at), diameter)) return false;
+        }
+        const Shape ring = Shape::circle(core::toVec(at), static_cast<double>(diameter) / 2);
+        for (const core::Keepout& keepout : m_board.keepouts) {
+            if (!keepout.keepsVias() || keepout.outline.size() < 3 || (keepout.layer >= 0 && !core::viaOnLayer(m_board, via, keepout.layer))) continue;
+            if (core::insidePolygon(core::toVec(at), keepout.outline)) return false;
+            for (std::size_t i = 0; i < keepout.outline.size(); ++i) {
+                if (core::distance(ring, Shape::capsule(core::toVec(keepout.outline[i]), core::toVec(keepout.outline[(i + 1) % keepout.outline.size()]), 0)) < kSlack) return false;
+            }
+        }
+        // The wall between holes, to those of its own net too; not into a pad of its own net either.
+        const Shape hole = Shape::circle(core::toVec(at), static_cast<double>(drill) / 2);
+        const double wall = static_cast<double>(m_board.rules.holeToHole) + kSlack;
+        for (std::size_t v = 0; v < m_board.vias.size(); ++v) {
+            const core::Via& other = m_board.vias[v];
+            const double half = static_cast<double>(other.drill > 0 ? other.drill : m_board.viaDrillOf(other.net)) / 2;
+            if (v != index && core::distance(hole, Shape::circle(core::toVec(other.position), half)) < wall) return false;
+        }
+        for (const core::Footprint& footprint : m_board.footprints) {
+            for (const core::Pad& pad : footprint.pads) {
+                if (pad.drill > 0) {
+                    const core::PadHole bored = core::padHole(footprint, pad);
+                    if (core::distance(hole, Shape::capsule(core::toVec(bored.a), core::toVec(bored.b), static_cast<double>(bored.width) / 2)) < wall) return false;
+                }
+                if (pad.net == via.net && core::distance(ring, core::padShape(footprint, pad)) <= 0) return false;
+            }
+        }
+        return true;
+    }
+
+    // One via: from the next corners on both sides (up to four along each run), the shortest way through a new place.
+    bool slideVia(std::size_t index) {
+        const core::Via via = m_board.vias[index];
+        if (via.locked) return false;
+        for (const CopperItem& item : m_copper) {
+            if (item.net == via.net && item.kind == CopperItem::Kind::Pad && core::distance(Shape::circle(core::toVec(via.position), 0), item.shape) <= 1.0) return false;
+        }
+        const auto meeting = [&](int layer, Point p) {
+            std::vector<std::size_t> found;
+            for (std::size_t t = 0; t < m_board.tracks.size(); ++t) {
+                const core::Track& track = m_board.tracks[t];
+                if (track.net == via.net && (layer < 0 || track.layer == layer) && core::trackDistance(core::toVec(p), track) <= 1.0) found.push_back(t);
+            }
+            return found;
+        };
+        const auto movable = [&](std::size_t t) {
+            const core::Track& track = m_board.tracks[t];
+            return m_madeTrack[t] && track.bow == 0 && !track.locked && !track.teardrop;
+        };
+        const auto endsAt = [&](std::size_t t, Point p) { return m_board.tracks[t].a == p || m_board.tracks[t].b == p; };
+        const std::vector<std::size_t> here = meeting(-1, via.position);
+        if (here.size() != 2 || m_board.tracks[here[0]].layer == m_board.tracks[here[1]].layer) return false;
+        // The run on each side, corner by corner away from the via.
+        struct Side {
+            int layer = 0;
+            core::Coord width = 0;
+            std::vector<std::size_t> run;
+            std::vector<Point> corners;
+        };
+        Side sides[2];
+        for (int s = 0; s < 2; ++s) {
+            std::size_t track = here[static_cast<std::size_t>(s)];
+            if (!movable(track) || !endsAt(track, via.position)) return false;
+            Side& side = sides[s];
+            side.layer = m_board.tracks[track].layer;
+            side.width = m_board.tracks[track].width;
+            Point from = via.position;
+            while (side.run.size() < 4) {
+                const core::Track& piece = m_board.tracks[track];
+                const Point far = piece.a == from ? piece.b : piece.a;
+                side.run.push_back(track);
+                side.corners.push_back(far);
+                const std::vector<std::size_t> next = meeting(side.layer, far);
+                if (next.size() != 2) break;
+                const std::size_t on = next[0] == track ? next[1] : next[0];
+                const bool plain = movable(on) && endsAt(on, far) && m_board.tracks[on].width == side.width &&
+                                   std::none_of(m_board.vias.begin(), m_board.vias.end(), [&](const core::Via& other) {
+                                       return other.net == via.net && std::hypot(static_cast<double>(other.position.x - far.x), static_cast<double>(other.position.y - far.y)) <= 1.0;
+                                   }) &&
+                                   std::none_of(m_copper.begin(), m_copper.end(), [&](const CopperItem& item) {
+                                       return item.net == via.net && item.kind == CopperItem::Kind::Pad && item.onLayer(side.layer) &&
+                                              core::distance(Shape::circle(core::toVec(far), 0), item.shape) <= 1.0;
+                                   });
+                if (!plain || std::find(side.run.begin(), side.run.end(), on) != side.run.end()) break;
+                from = far;
+                track = on;
+            }
+        }
+        const auto wayClear = [&](const Side& side, const std::vector<Point>& way) {
+            for (std::size_t k = 1; k < way.size(); ++k) {
+                if (!(way[k] == way[k - 1]) && !pieceClear(via.net, side.layer, core::toVec(way[k - 1]), core::toVec(way[k]), side.width)) return false;
+            }
+            return true;
+        };
+        const auto reachOf = [&](const Side& side, std::size_t count) {
+            std::vector<Point> old{via.position};
+            old.insert(old.end(), side.corners.begin(), side.corners.begin() + static_cast<std::ptrdiff_t>(count));
+            return lengthOf(old);
+        };
+        // From the farthest corners inwards; the first pair of corners that gives a shorter way is taken.
+        for (std::size_t sum = sides[0].corners.size() + sides[1].corners.size(); sum >= 2; --sum) {
+            for (std::size_t i = std::min(sides[0].corners.size(), sum - 1); i >= 1 && sum - i <= sides[1].corners.size(); --i) {
+                const std::size_t j = sum - i;
+                const Point a = sides[0].corners[i - 1], b = sides[1].corners[j - 1];
+                const double was = reachOf(sides[0], i) + reachOf(sides[1], j);
+                // Places for the via: along the shortest ways between the corners, and (from the farthest corners)
+                // on a coarse lattice around them, for where the shortest way is taken. The shortest first, of
+                // equal ones the nearest to where the via was.
+                struct Place {
+                    double length, away;
+                    Point at;
+                };
+                std::vector<Place> places;
+                const auto offer = [&](Point at) {
+                    const double now = lengthOf(waysBetween(a, at).front()) + lengthOf(waysBetween(at, b).front());
+                    if (now > was - 50'000 || at == a || at == b) return;   // for less than 0.05 mm no via is moved
+                    places.push_back({std::round(now / 1000), std::hypot(static_cast<double>(at.x - via.position.x), static_cast<double>(at.y - via.position.y)), at});
+                };
+                for (const std::vector<Point>& way : waysBetween(a, b)) {
+                    for (std::size_t k = 1; k < way.size(); ++k) {
+                        const Coord dx = way[k].x - way[k - 1].x, dy = way[k].y - way[k - 1].y;
+                        for (int step = 0; step <= 16; ++step) {
+                            // Whole steps of the longer side, so that a slanted piece stays at 45 degrees.
+                            const Coord far = std::max(std::abs(dx), std::abs(dy)) * step / 16;
+                            offer({way[k - 1].x + (dx > 0 ? far : dx < 0 ? -far : 0), way[k - 1].y + (dy > 0 ? far : dy < 0 ? -far : 0)});
+                        }
+                    }
+                }
+                if (i == sides[0].corners.size() && j == sides[1].corners.size()) {
+                    const Coord lowX = std::min({a.x, b.x, via.position.x}), highX = std::max({a.x, b.x, via.position.x});
+                    const Coord lowY = std::min({a.y, b.y, via.position.y}), highY = std::max({a.y, b.y, via.position.y});
+                    const Coord step = std::max<Coord>(core::fromMm(0.1), std::max(highX - lowX, highY - lowY) / 16 / 50'000 * 50'000);
+                    for (Coord y = lowY; y <= highY; y += step) {
+                        for (Coord x = lowX; x <= highX; x += step) offer({x, y});
+                    }
+                }
+                std::sort(places.begin(), places.end(), [](const Place& x, const Place& y) { return x.length != y.length ? x.length < y.length : x.away < y.away; });
+                // On a full board most places have no room, and there are thousands of vias: of many places every
+                // few along the list are tried.
+                const std::size_t stride = std::max<std::size_t>(1, places.size() / 80);
+                for (std::size_t p = 0; p < places.size(); p += stride) {
+                    const Place& place = places[p];
+                    const Point at = place.at;
+                    std::vector<Point> first, second;
+                    for (const std::vector<Point>& way : waysBetween(a, at)) {
+                        if (first.empty() && wayClear(sides[0], way)) first = way;
+                    }
+                    if (first.empty()) continue;
+                    for (const std::vector<Point>& way : waysBetween(b, at)) {
+                        if (second.empty() && wayClear(sides[1], way)) second = way;
+                    }
+                    if (second.empty() || !viaRoomAt(index, at)) continue;
+                    {
+                        // Laid: the old pieces go, the new ones come at the end; group and number stay with the first.
+                        m_board.vias[index].position = at;
+                        std::vector<std::size_t> drop;
+                        std::vector<core::Track> laid;
+                        for (int s = 0; s < 2; ++s) {
+                            const std::vector<Point>& points = s == 0 ? first : second;
+                            const std::size_t count = s == 0 ? i : j;
+                            drop.insert(drop.end(), sides[s].run.begin(), sides[s].run.begin() + static_cast<std::ptrdiff_t>(count));
+                            core::Track piece = m_board.tracks[sides[s].run[count - 1]];
+                            for (std::size_t k = 1; k < points.size(); ++k) {
+                                if (points[k] == points[k - 1]) continue;
+                                piece.a = points[k - 1];
+                                piece.b = points[k];
+                                laid.push_back(piece);
+                                piece.id = 0;
+                            }
+                        }
+                        std::sort(drop.begin(), drop.end());
+                        for (std::size_t k = drop.size(); k-- > 0;) {
+                            m_board.tracks.erase(m_board.tracks.begin() + static_cast<std::ptrdiff_t>(drop[k]));
+                            m_madeTrack.erase(m_madeTrack.begin() + static_cast<std::ptrdiff_t>(drop[k]));
+                        }
+                        for (const core::Track& piece : laid) {
+                            m_board.tracks.push_back(piece);
+                            m_madeTrack.push_back(1);
+                        }
+                        return true;
+                    }
+                }
+            }
+        }
+        return false;
     }
 
     bool smoothNet(int net) {
@@ -1877,7 +2139,7 @@ private:
         for (std::size_t t = 0; t < m_board.tracks.size(); ++t) {
             const core::Track& track = m_board.tracks[t];
             if (track.net != net) continue;
-            if (m_madeTrack[t]) {
+            if (m_madeTrack[t] && track.bow == 0) {   // an arc stays as it is, its ends too
                 mine.push_back(t);
                 ++ends[key(track.layer, track.a)];
                 ++ends[key(track.layer, track.b)];
@@ -2048,7 +2310,11 @@ private:
             if (corners.size() >= path.size() && length(corners) >= length(path) - 1) continue;   // nothing gained
             drop.insert(drop.end(), run.begin(), run.end());
             for (std::size_t k = 1; k < corners.size(); ++k) {
-                if (corners[k] != corners[k - 1]) laid.push_back({net, first.layer, corners[k - 1], corners[k], first.width});
+                if (corners[k] == corners[k - 1]) continue;
+                core::Track piece{net, first.layer, corners[k - 1], corners[k], first.width};
+                piece.group = first.group;
+                if (k == 1) piece.id = first.id;
+                laid.push_back(piece);
             }
         }
         if (drop.empty()) return false;
@@ -2150,10 +2416,13 @@ private:
     std::vector<std::pair<int, int>> m_spans;   // the blind and buried vias of the rules, first and last layer
     static constexpr std::int8_t kByVia = -2;   // m_direction of a node reached through a via
     std::vector<CopperItem> m_copper;   // the copper of the board when the current net started
+    std::vector<std::size_t> m_zoneItems;   // the pieces of poured copper among m_copper
+    std::optional<std::set<int>> m_heldNets;   // nets whose vias slideVias() leaves: pairs, length groups, pours
     std::vector<Vec2> m_copperLow, m_copperHigh;  // the boxes around those pieces
     // Those pieces by the square of the board they reach into (with the largest clearance around them).
     static constexpr double kBin = 2'000'000;  // 2 mm
     std::vector<std::vector<int>> m_bins;
+    std::vector<std::vector<int>> m_zoneBins;   // the same for the pieces of poured copper
     int m_binsAcross = 0, m_binsDown = 0;
     std::size_t m_binned = 0;  // how many pieces were sorted; not all of m_copper when it has changed since
     static int binOf(double at, core::Coord origin, int count) {
@@ -2205,9 +2474,10 @@ private:
 
 }  // namespace
 
-int straighten(Board& board, const std::vector<std::size_t>& tracks) {
+int straighten(Board& board, const std::vector<std::size_t>& tracks, int* viasMoved) {
+    if (viasMoved) *viasMoved = 0;
     Router router(board, Options{}, true);
-    return router.straightenTracks(tracks);
+    return router.straightenTracks(tracks, viasMoved);
 }
 
 Result autoroute(Board& board, const Options& options) {

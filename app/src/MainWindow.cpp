@@ -258,6 +258,39 @@ MainWindow::MainWindow() {
     connect(m_schematic, &SchematicView::selectionChanged, this, &MainWindow::refreshProperties);
     connect(m_view, &BoardView::selectionChanged, this, [this] { probeFromBoard(m_view); });
     connect(m_schematic, &SchematicView::selectionChanged, this, &MainWindow::probeFromSchematic);
+    // The pin clicked in the schematic is marked on the pad, the pad clicked on the board on the pin.
+    connect(m_schematic, &SchematicView::pinPicked, this, [this](int symbol, int pin) {
+        m_schematic->setMarkedPin(-1, -1);
+        const core::Schematic& sheet = m_schematic->sheet();
+        int footprint = -1;
+        std::string number;
+        if (pin >= 0 && symbol >= 0 && symbol < static_cast<int>(sheet.symbols.size())) {
+            const core::SchSymbol& part = sheet.symbols[static_cast<std::size_t>(symbol)];
+            if (pin < static_cast<int>(part.symbol.pins.size())) number = part.symbol.pins[static_cast<std::size_t>(pin)].number;
+            footprint = m_session.board.findFootprint(part.reference);
+        }
+        for (BoardView* view : {m_view, static_cast<BoardView*>(m_view3dWindow)}) {
+            if (view) view->setMarkedPad(footprint, footprint < 0 ? std::string() : number);
+        }
+    });
+    connect(m_view, &BoardView::padPicked, this, [this](int footprint, int pad) {
+        m_view->setMarkedPad(-1);
+        const auto& board = m_session.board;
+        m_schematic->setMarkedPin(-1, -1);
+        if (footprint < 0 || footprint >= static_cast<int>(board.footprints.size()) || pad < 0) return;
+        const core::Footprint& part = board.footprints[static_cast<std::size_t>(footprint)];
+        const core::Schematic& sheet = m_schematic->sheet();   // probeFromBoard has opened the sheet of the part
+        for (std::size_t s = 0; s < sheet.symbols.size(); ++s) {
+            const core::SchSymbol& symbol = sheet.symbols[s];
+            if (symbol.reference != part.reference) continue;
+            for (std::size_t p = 0; p < symbol.symbol.pins.size(); ++p) {
+                const core::SymbolPin& pin = symbol.symbol.pins[p];
+                if (pin.number != part.pads[static_cast<std::size_t>(pad)].name || (pin.unit != 0 && symbol.symbol.units > 1 && pin.unit != symbol.unit)) continue;
+                m_schematic->setMarkedPin(static_cast<int>(s), static_cast<int>(p));
+                return;
+            }
+        }
+    });
     connect(m_tabs, &QTabWidget::currentChanged, this, &MainWindow::refreshProperties);
     connect(m_tabs, &QTabWidget::currentChanged, this, &MainWindow::refreshSheets);  // what is open is shown in bold
     connect(m_view, &BoardView::view3dChanged, this, [this] {
@@ -1077,6 +1110,20 @@ void MainWindow::buildActions() {
         if (onSchematic()) m_schematic->selectConnection();
         else if (!onLibrary()) activeView()->selectConnection();
     });
+    {
+        // As KiCad's Highlight Cross-probed Nets.
+        QAction* nets = add(edit, nullptr, "", QT_TR_NOOP("Show the Net in the Schematic and on the Board"), {}, [] {});
+        nets->setObjectName(QStringLiteral("probeNets"));
+        nets->setCheckable(true);
+        nets->setChecked(QSettings().value(QStringLiteral("probe/nets"), true).toBool());
+        connect(nets, &QAction::toggled, this, [this](bool on) {
+            QSettings().setValue(QStringLiteral("probe/nets"), on);
+            if (on) return;
+            m_schematic->clearShownNet();
+            if (m_probedNet > 0 && m_view->highlightedNet() == m_probedNet) m_view->setHighlightedNet(0);
+            m_probedNet = 0;
+        });
+    }
     // As KiCad's Selection Filter: what a click or a frame on the board may take.
     QMenu* filter = edit->addMenu(tr("Selection Filter"));
     filter->setObjectName(QStringLiteral("selectionFilter"));
@@ -2799,6 +2846,8 @@ void MainWindow::buildPanels() {
     connect(m_nets, &QTreeWidget::currentItemChanged, this, [this](QTreeWidgetItem* item) {
         if (!m_refreshing) {
             m_view->setHighlightedNet(item ? item->data(0, Qt::UserRole).toInt() : 0);
+            m_probedNet = 0;
+            probeNetToSchematic(item ? item->data(0, Qt::UserRole).toInt() : 0);
         }
     });
 
@@ -4899,16 +4948,21 @@ void MainWindow::straightenTracks() {
         if ((net < 0 || changed.tracks[t].net == net) && !changed.tracks[t].locked) tracks.push_back(t);
     }
     QApplication::setOverrideCursor(Qt::WaitCursor);
-    const int fewer = route::straighten(changed, tracks);
-    if (fewer != 0 && !changed.zones.empty()) core::fillZones(changed);
+    int vias = 0;
+    const int fewer = route::straighten(changed, tracks, &vias);
+    if ((fewer != 0 || vias > 0) && !changed.zones.empty()) core::fillZones(changed);
     QApplication::restoreOverrideCursor();
-    if (fewer <= 0) {
+    if (fewer <= 0 && vias == 0) {
         statusBar()->showMessage(tr("Nothing to straighten: the tracks are as short as the rules let them be."), 8000);
         return;
     }
     m_session.checkpoint();
     m_session.board = changed;
     m_session.notify();
+    if (vias > 0) {
+        statusBar()->showMessage(tr("Tracks straightened: %1 fewer pieces, %2 vias moved.").arg(std::max(0, fewer)).arg(vias), 10000);
+        return;
+    }
     statusBar()->showMessage(net < 0 ? tr("Tracks straightened: %1 fewer pieces.").arg(fewer)
                                      : tr("Tracks of %1 straightened: %2 fewer pieces.").arg(QString::fromStdString(changed.nets[static_cast<std::size_t>(net)].name)).arg(fewer), 10000);
 }
@@ -6270,9 +6324,95 @@ void MainWindow::detachPage(QWidget* page) {
     refreshProperties();
 }
 
+bool MainWindow::netProbing() const {
+    const QAction* nets = findChild<QAction*>(QStringLiteral("probeNets"));
+    return nets && nets->isChecked();
+}
+
+void MainWindow::probeNetToBoard() {
+    using Kind = SchematicView::Selection::Kind;
+    const SchematicView::Selection picked = m_schematic->selection();
+    const auto light = [&](int net) {
+        for (BoardView* view : {m_view, static_cast<BoardView*>(m_view3dWindow)}) {
+            if (view && (net > 0 || view->highlightedNet() == m_probedNet)) view->setHighlightedNet(net);
+        }
+        m_probedNet = net;
+    };
+    const core::Schematic& sheet = m_schematic->sheet();
+    const bool power = picked.kind == Kind::Symbol && picked.index >= 0 && picked.index < static_cast<int>(sheet.symbols.size()) &&
+                       sheet.symbols[static_cast<std::size_t>(picked.index)].symbol.power;
+    const core::SchNetOnSheet* shown = nullptr;
+    std::vector<core::SchNetOnSheet> nets;
+    if (netProbing() && (picked.kind == Kind::Wire || picked.kind == Kind::Label || power)) {
+        nets = core::netsOnSheet(m_session.board.schematic, m_schematic->sheetPath());
+        for (const core::SchNetOnSheet& net : nets) {
+            const std::vector<int>& of = picked.kind == Kind::Wire ? net.wires : net.labels;
+            const bool here = power ? std::any_of(net.symbolPins.begin(), net.symbolPins.end(), [&](const auto& pin) { return pin.first == picked.index; })
+                                    : std::find(of.begin(), of.end(), picked.index) != of.end();
+            if (here) shown = &net;
+        }
+    }
+    if (!shown) {
+        m_schematic->clearShownNet();
+        if (m_probedNet > 0) light(0);
+        return;
+    }
+    m_schematic->setShownNet(*shown);
+    // On the board the net may have another name (a board of its own): it is found by a pad of one of its pins.
+    const auto& board = m_session.board;
+    int net = 0;
+    for (const auto& [reference, number] : shown->pins) {
+        const int footprint = board.findFootprint(reference);
+        if (footprint < 0 || net > 0) continue;
+        for (const core::Pad& pad : board.footprints[static_cast<std::size_t>(footprint)].pads) {
+            if (pad.name == number && pad.net > 0) net = pad.net;
+        }
+    }
+    if (net == 0) net = std::max(0, board.findNet(shown->name));
+    if (net > 0 || m_probedNet > 0) light(net);
+}
+
+void MainWindow::probeNetToSchematic(int net) {
+    if (net <= 0 || !netProbing()) {
+        m_schematic->clearShownNet();
+        return;
+    }
+    std::set<std::pair<std::string, std::string>> pads;
+    for (const core::Footprint& footprint : m_session.board.footprints) {
+        for (const core::Pad& pad : footprint.pads) {
+            if (pad.net == net) pads.insert({footprint.reference, pad.name});
+        }
+    }
+    const core::Schematic& root = m_session.board.schematic;
+    const std::string& name = m_session.board.nets[static_cast<std::size_t>(net)].name;
+    // On the sheet that is open when the net is there, else on the first that has it.
+    std::vector<std::vector<int>> paths = core::sheetPaths(root);
+    std::stable_partition(paths.begin(), paths.end(), [&](const std::vector<int>& path) { return path == m_schematic->sheetPath(); });
+    const core::SchConnectivity found = core::findSchematicNets(root);
+    for (const std::vector<int>& path : paths) {
+        bool known = false;
+        for (const core::SchNetOnSheet& candidate : core::netsOnSheet(root, path, found)) {
+            const bool same = pads.empty() ? candidate.name == name : std::any_of(candidate.pins.begin(), candidate.pins.end(), [&](const auto& pin) { return pads.count(pin) != 0; });
+            if (!same) continue;
+            known = true;
+            if (candidate.wires.empty() && candidate.symbolPins.empty()) break;
+            m_schematic->openSheet(path);
+            m_schematic->setShownNet(candidate);
+            return;
+        }
+        if (!known) break;   // no such net in the schematic
+    }
+    m_schematic->clearShownNet();
+}
+
 void MainWindow::probeFromSchematic() {
     if (m_probing) return;
     const QScopedValueRollback<bool> busy(m_probing, true);
+    m_schematic->setMarkedPin(-1, -1);
+    for (BoardView* view : {m_view, static_cast<BoardView*>(m_view3dWindow)}) {
+        if (view) view->setMarkedPad(-1);
+    }
+    probeNetToBoard();
     const core::Schematic& sheet = m_schematic->sheet();
     // Probes for the simulation, while its window picks on the schematic.
     if (auto* simulation = findChild<SimulationWindow*>(QStringLiteral("simulation")); simulation && simulation->picking()) {
@@ -6282,6 +6422,10 @@ void MainWindow::probeFromSchematic() {
             using Kind = SchematicView::Selection::Kind;
             if (item.kind == Kind::Label && item.index >= 0 && item.index < static_cast<int>(sheet.labels.size())) {
                 probes.push_back(io::spiceNode(sheet.labels[static_cast<std::size_t>(item.index)].net));
+            } else if (item.kind == Kind::Wire) {
+                for (const core::SchNetOnSheet& net : core::netsOnSheet(m_session.board.schematic, m_schematic->sheetPath())) {
+                    if (std::find(net.wires.begin(), net.wires.end(), item.index) != net.wires.end()) probes.push_back(io::spiceNode(net.name));
+                }
             } else if ((item.kind == Kind::Symbol || item.kind == Kind::Reference || item.kind == Kind::Value) && item.index >= 0 &&
                        item.index < static_cast<int>(sheet.symbols.size())) {
                 // The nets on the part's pins, and the current through a source.
@@ -6329,6 +6473,21 @@ void MainWindow::probeFromBoard(BoardView* from) {
     if (m_probing || !from) return;
     const QScopedValueRollback<bool> busy(m_probing, true);
     const auto& board = m_session.board;
+    // The marks from before go; a net lit from the schematic too.
+    m_schematic->setMarkedPin(-1, -1);
+    for (BoardView* view : {m_view, static_cast<BoardView*>(m_view3dWindow)}) {
+        if (!view) continue;
+        view->setMarkedPad(-1);
+        if (m_probedNet > 0 && view->highlightedNet() == m_probedNet) view->setHighlightedNet(0);
+    }
+    m_probedNet = 0;
+    // The net of a track, a via or poured copper is shown in the schematic.
+    {
+        using Kind = BoardView::Selection::Kind;
+        const BoardView::Selection picked = from->selection();
+        const auto netOf = [&](const auto& list) { return picked.index >= 0 && picked.index < static_cast<int>(list.size()) ? list[static_cast<std::size_t>(picked.index)].net : 0; };
+        probeNetToSchematic(picked.kind == Kind::Track ? netOf(board.tracks) : picked.kind == Kind::Via ? netOf(board.vias) : picked.kind == Kind::Zone ? netOf(board.zones) : 0);
+    }
     std::vector<int> footprints = from->selectedFootprints();
     if (footprints.empty() && from->selection().kind == BoardView::Selection::Kind::Footprint) footprints.push_back(from->selection().index);
     std::set<std::string> references;

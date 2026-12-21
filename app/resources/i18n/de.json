@@ -1763,5 +1763,7 @@
  "N-channel MOSFET": "N-Kanal-MOSFET",
  "P-channel MOSFET": "P-Kanal-MOSFET",
  "op-amp": "Operationsverstärker",
- "%1: nominal over %2 runs": "%1: Nennkurve, %2 Läufe insgesamt"
+ "%1: nominal over %2 runs": "%1: Nennkurve, %2 Läufe insgesamt",
+ "Show the Net in the Schematic and on the Board": "Netz im Schaltplan und auf der Platine zeigen",
+ "Tracks straightened: %1 fewer pieces, %2 vias moved.": "Leiterbahnen begradigt: %1 Stücke weniger, %2 Durchkontaktierungen verschoben."
 }

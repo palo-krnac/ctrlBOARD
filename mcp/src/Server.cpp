@@ -2984,7 +2984,7 @@ struct Server::Impl {
         add("tracks_straighten", {"Straighten tracks: jogs and stairs are laid again from corner to corner the shortest way at "
                                   "0, 45 and 90 degrees, straight or with one bend, wherever that keeps the rules. Only runs of tracks "
                                   "of one width on one layer with nothing else of the net at their corners change; a run is never "
-                                  "made longer. Locked tracks stay as they are.",
+                                  "made longer. A via that only joins two tracks is moved where that makes the way shorter. Locked tracks and vias stay as they are.",
             {{"nets", strings("Names of the nets. Leave out for every net.")}}, {}, true,
             [this](const json& args) {
                 std::set<int> nets;
@@ -2996,9 +2996,10 @@ struct Server::Impl {
                 for (std::size_t t = 0; t < board.tracks.size(); ++t) {
                     if ((all || nets.count(board.tracks[t].net)) && !board.tracks[t].locked) tracks.push_back(t);
                 }
-                const int fewer = route::straighten(board, tracks);
-                if (fewer != 0) fillZones(board);
-                return json{{"tracks_fewer", fewer}, {"tracks", board.tracks.size()}};
+                int vias = 0;
+                const int fewer = route::straighten(board, tracks, &vias);
+                if (fewer != 0 || vias > 0) fillZones(board);
+                return json{{"tracks_fewer", fewer}, {"tracks", board.tracks.size()}, {"vias_moved", vias}};
             }});
 
         add("tracks_round_corners", {"Round the corners of tracks: where two tracks of one net, width and layer meet with no via, pad "

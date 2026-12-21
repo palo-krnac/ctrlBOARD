@@ -392,7 +392,12 @@ int replaceOn(Schematic& sheet, const std::string& what, const std::string& with
         if (options.references && !mark) changed += replaceIn(symbol.reference, what, with, options);
         if (mark ? options.netNames : options.values) changed += replaceIn(symbol.value, what, with, options);
         if (options.fields && !mark) {
-            // The name of the footprint is left alone: it ties the part to the library.
+            // Found by the name of the footprint too, so replaced in it; an empty name would take the footprint away.
+            std::string footprint = symbol.footprint;
+            if (replaceIn(footprint, what, with, options) && !footprint.empty()) {
+                symbol.footprint = footprint;
+                ++changed;
+            }
             for (auto& [name, value] : symbol.fields) changed += replaceIn(value, what, with, options);
         }
     }
