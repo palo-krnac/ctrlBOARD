@@ -14,7 +14,7 @@ double netLength(const Board& board, int net) {
     double length = 0;
     for (const Track& track : board.tracks) {
         if (track.net == net && !track.teardrop) {
-            length += std::hypot(static_cast<double>(track.b.x - track.a.x), static_cast<double>(track.b.y - track.a.y));
+            length += trackLength(track);
         }
     }
     return length;

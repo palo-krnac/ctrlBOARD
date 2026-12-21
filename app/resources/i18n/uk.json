@@ -1665,5 +1665,13 @@
  "%1 holds no Gerber or drill file that could be read.": "%1 не містить жодного файлу Gerber чи свердління, який можна прочитати.",
  "Double click shows it with the other manufacturing files of its folder in the Gerber viewer": "Подвійне клацання показує його з іншими виробничими файлами його теки в переглядачі Gerber",
  "Show in the Gerber Viewer": "Показати в переглядачі Gerber",
- "Gerber Viewer - %1": "Переглядач Gerber – %1"
+ "Gerber Viewer - %1": "Переглядач Gerber – %1",
+ "%1 is %2 mm, as long as %3 mm already. Esc ends.": "%1 має %2 мм, уже така довга, як %3 мм. Esc завершує.",
+ "%1: %2 mm of %3 mm - %4. Move the mouse further from the track (higher bumps) or to its other side.": "%1: %2 мм із %3 мм – %4. Відведіть мишу далі від доріжки (вищі хвилі) або на її інший бік.",
+ "%1: %2 mm of %3 mm, %4 bumps up to %5 mm high. Click keeps it, Esc drops it.": "%1: %2 мм із %3 мм, %4 хвиль заввишки до %5 мм. Клацання залишає їх, Esc відкидає.",
+ "Length of %1 (now %2 mm), mm:": "Довжина %1 (зараз %2 мм), мм:",
+ "Track: click a pad, a via or the end of a track to start. V places a via, Shift+V one only to the next layer, a click on a copper layer in the layers panel one to that layer, Esc ends.": "Доріжка: клацніть контакт, перехідний отвір або кінець доріжки. V ставить перехідний отвір, Shift+V лише до сусіднього шару, клацання мідного шару в панелі шарів отвір до цього шару, Esc завершує.",
+ "Tune Length with the Mouse": "Вирівняти довжину мишею",
+ "Tune length: click a track of the net to make longer.": "Вирівнювання довжини: клацніть доріжку кола, яке треба подовжити.",
+ "Tune length: click the track to fold into a meander. The mouse sets where its bumps stand and how high (their side and distance), a second click keeps it, Esc drops it. The net is made as long as its length group asks, or as you set; Shift+click sets another length.": "Вирівнювання довжини: клацніть доріжку, яку буде складено в меандр. Миша визначає, де стоять хвилі та яка їхня висота (бік і відстань), друге клацання залишає їх, Esc відкидає. Коло стане таким довгим, як вимагає його група довжин, або як ви задасте; Shift+клацання задає іншу довжину."
 }

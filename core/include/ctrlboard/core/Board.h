@@ -174,6 +174,10 @@ struct Track {
     // The group of footprints it belongs to (their number, see Footprint::group); 0 = none. It is
     // moved with the group.
     int group = 0;
+    // An arc instead of a straight piece: how far the middle of the arc stands from the line a-b, its sign
+    // telling the side as for an arc of a drawing (arcPoints() in Schematic.h); 0 = straight. Being
+    // measured from the line between the ends, it moves, turns and stretches with them.
+    Coord bow = 0;
 };
 
 // A plated hole through all copper layers.
@@ -599,6 +603,25 @@ bool viaOnLayer(const Board& board, const Via& via, int layer);
 // Makes a via join the layers from..to (either order); out of the board or one layer only throws
 // std::invalid_argument. The whole board gives a through via.
 void setViaLayers(const Board& board, Via& via, int from, int to);
+// The way a track takes: its two ends for a straight one, a row of points along an arc for an arc,
+// none of them more than a micrometre off the true arc. Its length (an arc's measured along the arc),
+// and its middle (of the arc, or of the line).
+std::vector<Point> trackPoints(const Track& track);
+double trackLength(const Track& track);
+Point trackMiddle(const Track& track);
+// How far a point is from the middle line of a track (along the arc for an arc), nm.
+double trackDistance(Vec2 point, const Track& track);
+// The arc of a track as a circle: its centre, radius and the angles (radians) at a and at b, the arc
+// running from the first to the second (`sweep` signed: positive counter-clockwise). False for a straight one.
+struct TrackArc {
+    double centreX = 0, centreY = 0, radius = 0, start = 0, sweep = 0;
+};
+bool trackArc(const Track& track, TrackArc& arc);
+
+// The layers a via must join to take a track from layer `a` to layer `b`: the shortest blind or
+// buried span of the rules that holds both, or the whole board (a through via) when the rules list
+// none or none holds them. First layer before last.
+std::pair<int, int> viaSpanBetween(const Board& board, int a, int b);
 // True for a via between two neighbouring layers of a board whose rules have a micro via. Such a via
 // is judged by the sizes of the micro via, not by the smallest via the maker drills otherwise.
 bool viaIsMicro(const Board& board, const Via& via);

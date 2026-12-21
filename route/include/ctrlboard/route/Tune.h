@@ -26,6 +26,12 @@ struct TuneResult {
 TuneResult tuneLength(core::Board& board, int track, core::Coord target, core::Coord amplitude = core::fromMm(1.5), core::Coord spacing = 0,
                       Corners corners = Corners::Square);
 
+// The same, folded where the mouse asks for it: only on one side (`side` +1 left of the track seen from
+// its first end to its second, -1 right, 0 whichever has room) and around a point `around` nm along the
+// track from its first end (-1: the middle); the bumps stay on the track when the point is near an end.
+TuneResult tuneLengthAt(core::Board& board, int track, core::Coord target, core::Coord amplitude, core::Coord spacing, Corners corners, int side,
+                        double around);
+
 // The same for both tracks of a differential pair at once: `track` (of either net) and the track of the
 // other net that runs beside it are folded together, the line between them into bumps and each track
 // at its distance from it, so the two stay side by side all the way. Both nets grow alike (each bump

@@ -24,7 +24,7 @@ int addTeardrops(Board& board) {
     for (std::size_t t = 0; t < count; ++t) {
         const Track track = board.tracks[t];
         const double length = std::hypot(static_cast<double>(track.b.x - track.a.x), static_cast<double>(track.b.y - track.a.y));
-        if (length < 1 || track.width <= 0) {
+        if (length < 1 || track.width <= 0 || track.bow != 0) {   // arcs get none
             continue;
         }
         for (int end = 0; end < 2; ++end) {

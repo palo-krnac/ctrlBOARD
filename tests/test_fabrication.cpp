@@ -20,6 +20,7 @@
 #include "ctrlboard/io/Dxf.h"
 #include "ctrlboard/io/Outputs.h"
 #include "ctrlboard/io/Specctra.h"
+#include "ctrlboard/drc/Drc.h"
 #include "ctrlboard/io/GerberView.h"
 #include "helpers.h"
 
@@ -1298,4 +1299,68 @@ TEST_CASE("Every example board makes an ODB++ job that holds together") {
         ++checked;
     }
     CHECK(checked >= 12);
+}
+
+TEST_CASE("A track that is an arc: kept in the file, one circular stroke in the Gerber, its copper checked along the arc") {
+    Board board;
+    board.name = "arc";
+    board.setRectangularOutline(fromMm(30), fromMm(30));
+    const int net = board.addNet("SIG"), other = board.addNet("GND");
+    // A half circle of radius 5 mm round (15, 10), from (10, 10) to (20, 10), bowing up to (15, 15).
+    Track arc{net, 0, {fromMm(10), fromMm(10)}, {fromMm(20), fromMm(10)}, fromMm(0.3)};
+    arc.bow = arcBow(arc.a, arc.b, {fromMm(15), fromMm(15)});
+    REQUIRE(arc.bow != 0);
+    board.tracks.push_back(arc);
+    TrackArc circle;
+    REQUIRE(trackArc(arc, circle));
+    CHECK(std::abs(circle.radius - 5e6) < 2);
+    CHECK(std::abs(circle.centreX - 15e6) < 2);
+    CHECK(std::abs(circle.centreY - 10e6) < 2);
+    CHECK(std::abs(trackLength(arc) - 3.14159265358979323846 * 5e6) < 10);
+    CHECK(trackMiddle(arc) == Point{fromMm(15), fromMm(15)});
+    for (const Point p : trackPoints(arc)) CHECK(std::abs(std::hypot(p.x - 15e6, p.y - 10e6) - 5e6) < 2);
+    CHECK(trackDistance({15e6, 15.1e6}, arc) == Catch::Approx(1e5).margin(5));
+    CHECK(trackDistance({15e6, 10e6}, arc) == Catch::Approx(5e6).margin(5));   // the centre: the chord would say 0
+
+    // The file keeps it as one arc.
+    const Board again = io::readBoard(io::writeBoard(board));
+    REQUIRE(again.tracks.size() == 1);
+    CHECK(again.tracks[0].bow == arc.bow);
+
+    // The Gerber: one counter-clockwise or clockwise stroke with its centre, read back on the circle.
+    const std::map<std::string, std::string> files = io::fabricationFiles(board, "arc");
+    const std::string& top = files.at("arc-F_Cu.gbr");
+    CHECK((has(top, "G02*") || has(top, "G03*")));
+    const io::GerberImage image = io::readGerber(top);
+    CHECK(image.notUnderstood == 0);
+    REQUIRE(image.strokes.size() >= 8);
+    double highest = 0;
+    for (const auto& stroke : image.strokes) {
+        CHECK(std::abs(std::hypot(stroke.a.x - 15e6, stroke.a.y - 10e6) - 5e6) < 1000);
+        highest = std::max(highest, static_cast<double>(std::max(stroke.a.y, stroke.b.y)));
+    }
+    CHECK(highest > 14.9e6);   // up, not down
+
+    // The rules see the arc, not its chord: a via of another net at the centre is far from it, one on the arc is not.
+    board.vias.push_back({other, {fromMm(15), fromMm(10)}, fromMm(0.6), fromMm(0.3)});
+    const auto shorts = [&] {
+        const drc::Report report = drc::check(board);
+        return std::count_if(report.violations.begin(), report.violations.end(), [](const drc::Violation& v) { return v.type == "clearance" || v.type == "short"; });
+    };
+    CHECK(shorts() == 0);
+    board.vias.back().position = {fromMm(15), fromMm(15)};
+    CHECK(shorts() > 0);
+
+    // Mirrored to the back with its group the arc bends the other way, still through the mirrored middle.
+    board.vias.clear();
+    board.tracks[0].group = 7;
+    Footprint part;
+    part.reference = "U1";
+    part.group = 7;
+    part.position = {fromMm(15), fromMm(20)};
+    board.footprints.push_back(part);
+    board.flipGroup(7, {fromMm(15), fromMm(20)});
+    CHECK(board.tracks[0].layer == board.copperLayers - 1);
+    const Point middle = trackMiddle(board.tracks[0]);
+    CHECK(middle.y == fromMm(15));
 }

@@ -59,7 +59,7 @@ double crossing(Vec2 p, Vec2 q, Vec2 e, Vec2 f) {
 }
 
 bool sameTrack(const Track& x, const Track& y) {
-    return x.net == y.net && x.layer == y.layer && x.a == y.a && x.b == y.b && x.width == y.width && x.locked == y.locked && x.teardrop == y.teardrop && x.group == y.group;
+    return x.net == y.net && x.layer == y.layer && x.a == y.a && x.b == y.b && x.bow == y.bow && x.width == y.width && x.locked == y.locked && x.teardrop == y.teardrop && x.group == y.group;
 }
 const auto findTrack = [](std::vector<Track>& list, const Track& t) {
     return std::find_if(list.begin(), list.end(), [&](const Track& x) { return sameTrack(x, t); });
@@ -100,7 +100,7 @@ bool pushOne(const Board& board, std::vector<Track>& tracks, std::vector<Via>& v
         for (std::size_t i = 0; i < tracks.size(); ++i) {
             Track& t2 = tracks[i];
             if (t2.net != via.net || (!(t2.a == via.position) && !(t2.b == via.position))) continue;
-            if (t2.locked) return false;
+            if (t2.locked || t2.bow != 0) return false;
             if (t2.a == via.position) t2.a = to;
             if (t2.b == via.position) t2.b = to;
             if (std::find(bent.begin(), bent.end(), i) == bent.end()) bent.push_back(i);
@@ -146,7 +146,7 @@ bool pushOne(const Board& board, std::vector<Track>& tracks, std::vector<Via>& v
         };
         if (!extend(true) || !extend(false)) return false;
         for (std::size_t i : run) {
-            if (tracks[i].locked || tracks[i].width != start.width) return false;
+            if (tracks[i].locked || tracks[i].bow != 0 || tracks[i].width != start.width) return false;
         }
         // The side of the pushing track the run is on: where the run comes nearest to it.
         double side = 0, nearest = 1e300;
@@ -321,7 +321,7 @@ void tidy(const Board& board, std::vector<Track>& tracks, const std::vector<Via>
                 const std::vector<std::size_t> there = meeting(start, corner);
                 if (there.size() != 2 || anchored(start, corner)) break;
                 const std::size_t next = there[0] == (atEnd ? run.back() : run.front()) ? there[1] : there[0];
-                if (seen.count(next) || tracks[next].width != start.width || tracks[next].locked) break;
+                if (seen.count(next) || tracks[next].width != start.width || tracks[next].locked || tracks[next].bow != 0) break;
                 if (pieces.count(next)) {
                     beyond = 0;
                 } else if (++beyond > 2) {
@@ -539,7 +539,7 @@ Drag dragTrack(const Board& board, int index, Point by, bool shove) {
     Drag result;
     if (index < 0 || index >= static_cast<int>(board.tracks.size())) return result;
     const Track t = board.tracks[static_cast<std::size_t>(index)];
-    if (t.locked) return result;
+    if (t.locked || t.bow != 0) return result;   // an arc is moved whole, not bent
     const Vec2 a = toVec(t.a), b = toVec(t.b);
     const double length = std::hypot(b.x - a.x, b.y - a.y);
     if (length < 1) return result;
@@ -578,7 +578,7 @@ Drag dragTrack(const Board& board, int index, Point by, bool shove) {
         }
         if (slide) {
             Track& other = tracks[meeting.front()];
-            if (other.locked) return result;
+            if (other.locked || other.bow != 0) return result;
             // Where the moved line crosses the line of the other track.
             const double k = ((shifted.x - f.x) * u.y - (shifted.y - f.y) * u.x) / (d.x * u.y - d.y * u.x);
             const Point p = snap({f.x + d.x * k, f.y + d.y * k});
@@ -665,7 +665,7 @@ Drag dragCorner(const Board& board, int index, bool atB, Point to, bool shove) {
     if (index < 0 || index >= static_cast<int>(board.tracks.size())) return result;
     const Track t = board.tracks[static_cast<std::size_t>(index)];
     const Point corner = atB ? t.b : t.a;
-    if (t.locked || to == corner) return result;
+    if (t.locked || t.bow != 0 || to == corner) return result;
     // The one other track of the net that meets the corner; no via, no pad there.
     int other = -1;
     for (std::size_t i = 0; i < board.tracks.size(); ++i) {
@@ -676,7 +676,7 @@ Drag dragCorner(const Board& board, int index, bool atB, Point to, bool shove) {
     }
     if (other < 0) return result;
     const Track u = board.tracks[static_cast<std::size_t>(other)];
-    if (u.locked || u.width != t.width) return result;
+    if (u.locked || u.bow != 0 || u.width != t.width) return result;
     for (const Via& via : board.vias) {
         if (via.position == corner) return result;
     }

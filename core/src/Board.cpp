@@ -272,6 +272,7 @@ int Board::flipGroup(int group, Point around) {
         if (track.group == group && !track.locked) {
             track.a = mirrored(track.a);
             track.b = mirrored(track.b);
+            track.bow = -track.bow;   // an arc mirrored bends the other way
             track.layer = copperLayers - 1 - track.layer;
             ++count;
         }
@@ -309,6 +310,7 @@ int Board::flipBlock(const std::vector<int>& footprintIndices, const std::vector
         if (track.locked) continue;
         track.a = mirrored(track.a);
         track.b = mirrored(track.b);
+        track.bow = -track.bow;
         track.layer = copperLayers - 1 - track.layer;
         ++count;
     }
@@ -968,6 +970,79 @@ bool viaIsThrough(const Board& board, const Via& via) {
 
 bool viaOnLayer(const Board& board, const Via& via, int layer) {
     return layer >= viaFirstLayer(board, via) && layer <= viaLastLayer(board, via);
+}
+
+bool trackArc(const Track& track, TrackArc& arc) {
+    const double cx = static_cast<double>(track.b.x - track.a.x), cy = static_cast<double>(track.b.y - track.a.y);
+    const double length = std::hypot(cx, cy), height = std::abs(static_cast<double>(track.bow));
+    if (track.bow == 0 || length <= 0) return false;
+    const double radius = (length * length / 4 + height * height) / (2 * height);
+    const double sign = track.bow > 0 ? 1.0 : -1.0;
+    const Point middle = arcMiddle(track.a, track.b, track.bow);
+    const double nx = -cy / length * sign, ny = cx / length * sign;
+    arc.centreX = static_cast<double>(middle.x) - nx * radius;
+    arc.centreY = static_cast<double>(middle.y) - ny * radius;
+    arc.radius = radius;
+    arc.start = std::atan2(static_cast<double>(track.a.y) - arc.centreY, static_cast<double>(track.a.x) - arc.centreX);
+    arc.sweep = -sign * 4 * std::atan(2 * height / length);   // to the left of the way: clockwise, as arcPoints
+    return true;
+}
+
+std::vector<Point> trackPoints(const Track& track) {
+    TrackArc arc;
+    if (!trackArc(track, arc)) return {track.a, track.b};
+    // Chords no further than a micrometre from the arc: each spans 2 acos(1 - 1 um / r).
+    const double step = 2 * std::acos(std::max(-1.0, 1 - 1000.0 / arc.radius));
+    const int steps = std::clamp(static_cast<int>(std::ceil(std::abs(arc.sweep) / std::max(step, 1e-6))), 2, 720);
+    std::vector<Point> points = {track.a};
+    for (int i = 1; i < steps; ++i) {
+        const double angle = arc.start + arc.sweep * i / steps;
+        points.push_back({static_cast<Coord>(std::llround(arc.centreX + arc.radius * std::cos(angle))),
+                          static_cast<Coord>(std::llround(arc.centreY + arc.radius * std::sin(angle)))});
+    }
+    points.push_back(track.b);
+    return points;
+}
+
+double trackLength(const Track& track) {
+    TrackArc arc;
+    if (trackArc(track, arc)) return arc.radius * std::abs(arc.sweep);
+    return std::hypot(static_cast<double>(track.b.x - track.a.x), static_cast<double>(track.b.y - track.a.y));
+}
+
+double trackDistance(Vec2 point, const Track& track) {
+    TrackArc arc;
+    if (!trackArc(track, arc)) return pointSegmentDistance(point, toVec(track.a), toVec(track.b));
+    // Within the angle the arc spans: how far from its circle; else from the nearer end.
+    const double pi = 3.14159265358979323846;
+    double turn = std::atan2(point.y - arc.centreY, point.x - arc.centreX) - arc.start;
+    if (arc.sweep >= 0) {
+        while (turn < 0) turn += 2 * pi;
+        while (turn >= 2 * pi) turn -= 2 * pi;
+    } else {
+        while (turn > 0) turn -= 2 * pi;
+        while (turn <= -2 * pi) turn += 2 * pi;
+    }
+    if (std::abs(turn) <= std::abs(arc.sweep)) return std::abs(std::hypot(point.x - arc.centreX, point.y - arc.centreY) - arc.radius);
+    return std::min(std::hypot(point.x - static_cast<double>(track.a.x), point.y - static_cast<double>(track.a.y)),
+                    std::hypot(point.x - static_cast<double>(track.b.x), point.y - static_cast<double>(track.b.y)));
+}
+
+Point trackMiddle(const Track& track) {
+    if (track.bow != 0) return arcMiddle(track.a, track.b, track.bow);
+    return {track.a.x + (track.b.x - track.a.x) / 2, track.a.y + (track.b.y - track.a.y) / 2};
+}
+
+std::pair<int, int> viaSpanBetween(const Board& board, int a, int b) {
+    const int last = std::max(1, board.copperLayers - 1);
+    const int low = std::min(a, b), high = std::max(a, b);
+    std::pair<int, int> best{0, last};
+    for (auto [from, to] : board.rules.viaSpans) {
+        if (from > to) std::swap(from, to);
+        if (from < 0 || to > last || from == to || from > low || to < high) continue;
+        if (to - from < best.second - best.first) best = {from, to};
+    }
+    return best;
 }
 
 void setViaLayers(const Board& board, Via& via, int from, int to) {

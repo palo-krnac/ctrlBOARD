@@ -821,7 +821,10 @@ PanelResult makePanelWith(const Board& board, const PanelOptions& options, Board
                 if (pad.type != PadType::Mechanical) copper.push_back(padShape(footprint, pad));
             }
         }
-        for (const Track& track : board.tracks) copper.push_back(Shape::capsule(toVec(track.a), toVec(track.b), static_cast<double>(track.width) / 2));
+        for (const Track& track : board.tracks) {
+            const std::vector<Point> way = trackPoints(track);
+            for (std::size_t i = 1; i < way.size(); ++i) copper.push_back(Shape::capsule(toVec(way[i - 1]), toVec(way[i]), static_cast<double>(track.width) / 2));
+        }
         for (const Via& via : board.vias) copper.push_back(Shape::capsule(toVec(via.position), toVec(via.position), static_cast<double>(via.diameter) / 2));
     }
     const int biteCount = options.biteSpacing > 0 ? static_cast<int>((options.tabWidth - options.biteDrill) / options.biteSpacing) + 1 : 0;

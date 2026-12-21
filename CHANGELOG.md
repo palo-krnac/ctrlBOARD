@@ -15,6 +15,11 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 - Priečinok, kam sa projekty sťahujú, sa nastaví na úvodnej stránke (Zmeniť...) alebo cez Súbor > Git > Priečinok pre stiahnuté projekty; používa ho aj okno Clone from Git.
 - Schéma, doska, knižnica a 3D, ktoré boli pri zatvorení programu vo vlastných oknách, sa pri ďalšom spustení otvoria znova vo vlastných oknách tam, kde boli (aj na druhom monitore; ak monitor chýba, okno ostane na tom, ktorý je).
 
+### Ťahanie spojov
+- Pri ťahaní spoja klik na medenú vrstvu v paneli vrstiev položí prekov rovno na ňu, aj cez viac vrstiev naraz: najkratší slepý alebo vnorený prekov z pravidiel, ktorý spojí obe vrstvy, inak priechodný. To isté pri PgUp/PgDn, + a − a pri diferenciálnom páre. Backspace vráti aj takýto prekov.
+- Dorovnanie dĺžky myšou (nová ikona v ľavej lište, Doska → Dorovnať dĺžku myšou): klik na spoj, pohyb myši určí, na ktorej strane a kde budú vlny meandra a aké vysoké môžu byť, druhý klik ich nechá, Esc zahodí; v stavovom riadku je dĺžka siete voči cieľu. Cieľ je dĺžka dĺžkovej skupiny siete, inak sa raz opýta (Shift+klik znova).
+- Skutočné oblúkové spoje: spoj môže byť oblúk (jeden prvok, v súbore `bow`). Zaobliť rohy spojov kladie oblúky namiesto úsekov po 15°; v Gerberi je oblúk jeden kruhový ťah (G02/G03); dĺžka siete, DRC, výber myšou aj kreslenie idú po oblúku; zrkadlenie na druhú stranu oblúk otočí. Import z KiCadu berie oblúkové spoje ako oblúky (doska vme-wren: 1792 oblúkov). MCP `track_add` s `arc_middle` položí oblúk.
+
 ### Strom projektu a prehliadač Gerberov
 - Gerbery, vŕtacie súbory a ZIP pre výrobu v strome projektu sa dajú prehliadať: dvojklik (alebo pravé tlačidlo > Ukázať v prehliadači Gerberov) otvorí prehliadač s celou sadou – pri Gerberi so všetkými výrobnými súbormi jeho priečinka, pri ZIP so všetkým, čo obsahuje. Majú vlastnú ikonu; ostatné súbory sa otvárajú ako doteraz vo svojom programe.
 - Bez gitu sú v strome aj podpriečinky projektu (napr. gerber/), zbalené; otvorený priečinok ostane otvorený.

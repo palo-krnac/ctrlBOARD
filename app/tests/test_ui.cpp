@@ -1523,7 +1523,8 @@ private slots:
             dialog->accept();
         });
         round->trigger();
-        QCOMPARE(board.tracks.size(), std::size_t(2 + 6));   // the two shortened, the arc in six pieces
+        QCOMPARE(board.tracks.size(), std::size_t(2 + 1));   // the two shortened, the arc one track
+        QCOMPARE(std::count_if(board.tracks.begin(), board.tracks.end(), [](const Track& t) { return t.bow != 0; }), 1);
         QVERIFY(std::none_of(board.tracks.begin(), board.tracks.end(), [](const Track& t) { return t.a == Point{fromMm(20), fromMm(5)} || t.b == Point{fromMm(20), fromMm(5)}; }));
         QCOMPARE(window.session().undoStack.size(), steps + 1);
     }
@@ -1800,6 +1801,163 @@ private slots:
         QVERIFY(ctrlboard::core::viaIsThrough(board, board.vias[1]));
         QTest::mouseClick(view, Qt::LeftButton, Qt::NoModifier, at(*view, 15, 10));
         QCOMPARE(board.tracks.back().layer, 3);
+    }
+
+    void aClickOnACopperLayerWhileDrawingSetsAViaAcrossSeveralLayers() {
+        // Six layers; the maker drills 1-3, 1-2 and 3-4 (front to In2, front to In1, In2 to In3).
+        MainWindow window;
+        window.session().board = sample();
+        window.session().board.copperLayers = 6;
+        window.session().board.rules.viaSpans = {{0, 2}, {0, 1}, {2, 3}};
+        window.session().notify();
+        window.resize(1300, 850);
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        Board& board = window.session().board;
+        QCOMPARE(ctrlboard::core::viaSpanBetween(board, 0, 2), (std::pair<int, int>{0, 2}));
+        QCOMPARE(ctrlboard::core::viaSpanBetween(board, 1, 0), (std::pair<int, int>{0, 1}));
+        QCOMPARE(ctrlboard::core::viaSpanBetween(board, 1, 2), (std::pair<int, int>{0, 2}));   // the shortest that holds both
+        QCOMPARE(ctrlboard::core::viaSpanBetween(board, 3, 5), (std::pair<int, int>{0, 5}));   // none: through
+        auto* view = window.findChild<BoardView*>();
+        auto* layers = window.findChild<QTreeWidget*>(QStringLiteral("layerList"));
+        QVERIFY(view && layers);
+        view->setTool(BoardView::Tool::Route);
+        QTest::mouseClick(view, Qt::LeftButton, Qt::NoModifier, at(*view, 8.8, 10));
+        QTest::mouseClick(view, Qt::LeftButton, Qt::NoModifier, at(*view, 11, 10));
+        QVERIFY(!board.tracks.empty());
+        // From the front straight to In2: one blind via 1-3.
+        layers->setCurrentItem(layers->topLevelItem(2));
+        QCOMPARE(view->activeLayer(), 2);
+        QCOMPARE(board.vias.size(), std::size_t(1));
+        QCOMPARE(ctrlboard::core::viaFirstLayer(board, board.vias[0]), 0);
+        QCOMPARE(ctrlboard::core::viaLastLayer(board, board.vias[0]), 2);
+        QTest::mouseClick(view, Qt::LeftButton, Qt::NoModifier, at(*view, 13, 10));
+        QCOMPARE(board.tracks.back().layer, 2);
+        // In2 to In3 by the buried 3-4, then to the back: no span holds it, a through via.
+        layers->setCurrentItem(layers->topLevelItem(3));
+        QCOMPARE(ctrlboard::core::viaFirstLayer(board, board.vias[1]), 2);
+        QCOMPARE(ctrlboard::core::viaLastLayer(board, board.vias[1]), 3);
+        QTest::mouseClick(view, Qt::LeftButton, Qt::NoModifier, at(*view, 15, 10));
+        layers->setCurrentItem(layers->topLevelItem(5));
+        QCOMPARE(board.vias.size(), std::size_t(3));
+        QVERIFY(ctrlboard::core::viaIsThrough(board, board.vias[2]));
+        QCOMPARE(view->activeLayer(), 5);
+        // Backspace takes the last via back and the layer before it.
+        QTest::keyClick(view, Qt::Key_Backspace);
+        QCOMPARE(board.vias.size(), std::size_t(2));
+        QCOMPARE(view->activeLayer(), 3);
+        QTest::keyClick(view, Qt::Key_Escape);
+        // Not drawing: a click on a layer only chooses it.
+        layers->setCurrentItem(layers->topLevelItem(4));
+        QCOMPARE(view->activeLayer(), 4);
+        QCOMPARE(board.vias.size(), std::size_t(2));
+    }
+
+    void aTrackIsFoldedIntoAMeanderWithTheMouse() {
+        ctrlboard::mcp::Session session;
+        Board& board = session.board;
+        board.setRectangularOutline(fromMm(40), fromMm(20));
+        board.nets = {{""}, {"CLK"}, {"D0"}};
+        board.tracks.push_back({1, 0, {fromMm(5), fromMm(10)}, {fromMm(35), fromMm(10)}, fromMm(0.2)});
+        board.tracks.push_back({2, 0, {fromMm(5), fromMm(4)}, {fromMm(35), fromMm(4)}, fromMm(0.2)});
+        BoardView view(session);
+        view.resize(900, 600);
+        view.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&view));
+        view.setFocus();
+        QStringList hints;
+        connect(&view, &BoardView::hint, [&](const QString& text) { hints << text; });
+        view.setTool(BoardView::Tool::Tune);
+        view.setTuneTarget(1, fromMm(34));
+        QCOMPARE(view.tuneTarget(1), fromMm(34));
+        // A click on the track, the mouse 1.5 mm above it near its middle: bumps up to that height, above it.
+        QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at(view, 20, 10));
+        QVERIFY(view.isTuning());
+        QTest::mouseMove(&view, at(view, 22, 11.5));
+        QVERIFY(std::abs(ctrlboard::core::netLength(board, 1) - 34e6) < 2000);
+        QVERIFY(hints.back().contains(QStringLiteral("34.000")));
+        Coord highest = 0, lowest = fromMm(10);
+        for (const ctrlboard::core::Track& t : board.tracks) {
+            if (t.net != 1) continue;
+            highest = std::max({highest, t.a.y, t.b.y});
+            lowest = std::min({lowest, t.a.y, t.b.y});
+        }
+        QCOMPARE(lowest, fromMm(10));
+        QVERIFY(highest > fromMm(10.5) && highest <= fromMm(11.5) + 1);
+        // Below the track: the bumps go there.
+        QTest::mouseMove(&view, at(view, 22, 8.8));
+        highest = 0, lowest = fromMm(10);
+        for (const ctrlboard::core::Track& t : board.tracks) {
+            if (t.net != 1) continue;
+            highest = std::max({highest, t.a.y, t.b.y});
+            lowest = std::min({lowest, t.a.y, t.b.y});
+        }
+        QCOMPARE(highest, fromMm(10));
+        QVERIFY(lowest < fromMm(9.5));
+        // Esc drops it, the track is as it was and nothing is to undo.
+        QTest::keyClick(&view, Qt::Key_Escape);
+        QVERIFY(!view.isTuning());
+        QCOMPARE(board.tracks.size(), std::size_t(2));
+        QVERIFY(session.undoStack.empty());
+        // Again, kept with a second click: one step to undo.
+        QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at(view, 20, 10));
+        QTest::mouseMove(&view, at(view, 15, 11.2));
+        QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at(view, 15, 11.2));
+        QVERIFY(!view.isTuning());
+        QVERIFY(std::abs(ctrlboard::core::netLength(board, 1) - 34e6) < 2000);
+        QCOMPARE(session.undoStack.size(), std::size_t(1));
+        QVERIFY(session.undo());
+        QCOMPARE(board.tracks.size(), std::size_t(2));
+        // A track of D0 1 mm below CLK all along: bumps below would reach it, so none are laid there, and it is said why.
+        board.tracks.push_back({2, 0, {fromMm(3), fromMm(9)}, {fromMm(37), fromMm(9)}, fromMm(0.2)});
+        QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at(view, 20, 10));
+        QTest::mouseMove(&view, at(view, 20, 6));
+        QCOMPARE(board.tracks.size(), std::size_t(3));
+        QVERIFY(hints.back().contains(QStringLiteral("no room")));
+        QTest::keyClick(&view, Qt::Key_Escape);
+        board.tracks.pop_back();
+        // A net of a length group goes to the group's length; no target needs to be set.
+        board.lengthGroups.push_back({"bus", {"D*"}, fromMm(0.1), fromMm(33)});
+        QCOMPARE(view.tuneTarget(2), fromMm(33));
+        // A net with neither: the length is asked for.
+        board.lengthGroups.clear();
+        bool asked = false;
+        QTimer::singleShot(0, [&] {
+            auto* dialog = view.findChild<QInputDialog*>(QStringLiteral("tuneTarget"));
+            QVERIFY(dialog);
+            asked = true;
+            dialog->setDoubleValue(32);
+            dialog->accept();
+        });
+        QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at(view, 20, 4));
+        QVERIFY(asked);
+        QVERIFY(view.isTuning());
+        QCOMPARE(view.tuneTarget(2), fromMm(32));
+        QTest::mouseMove(&view, at(view, 20, 5.5));
+        QVERIFY(std::abs(ctrlboard::core::netLength(board, 2) - 32e6) < 2000);
+        QTest::keyClick(&view, Qt::Key_Escape);
+    }
+
+    void anArcTrackIsPickedAlongTheArc() {
+        ctrlboard::mcp::Session session;
+        Board& board = session.board;
+        board.setRectangularOutline(fromMm(30), fromMm(30));
+        board.nets = {{""}, {"SIG"}};
+        ctrlboard::core::Track arc{1, 0, {fromMm(10), fromMm(10)}, {fromMm(20), fromMm(10)}, fromMm(0.3)};
+        arc.bow = ctrlboard::core::arcBow(arc.a, arc.b, {fromMm(15), fromMm(15)});
+        board.tracks.push_back(arc);
+        BoardView view(session);
+        view.resize(900, 700);
+        view.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&view));
+        // On the line between the ends there is nothing; on top of the arc there is the track.
+        QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at(view, 15, 10));
+        QVERIFY(view.selectedTracks().empty());
+        QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at(view, 15, 15));
+        QCOMPARE(view.selectedTracks(), std::vector<int>{0});
+        QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at(view, 15 + 5 * std::cos(0.6), 10 + 5 * std::sin(0.6)));
+        QCOMPARE(view.selectedTracks(), std::vector<int>{0});
+        if (qEnvironmentVariableIsSet("CTRLBOARD_SAVE_PICTURES")) view.grab().save(qEnvironmentVariable("CTRLBOARD_SAVE_PICTURES") + QStringLiteral("/arc-track.png"));
     }
 
     void shiftVPlacesAViaOnlyToTheNextLayer() {
@@ -6678,7 +6836,7 @@ private slots:
         QCOMPARE(bar->orientation(), Qt::Vertical);
         int tools = 0;
         for (QAction* action : bar->actions()) tools += action->isSeparator() ? 0 : 1;
-        QCOMPARE(tools, 18);  // the keepout tool took the place of the keepout dialog
+        QCOMPARE(tools, 19);  // the keepout tool took the place of the keepout dialog; tuning length with the mouse
     }
 
     void everyColourAndSizeOfTheDrawingsIsSetAndKeptInProfiles() {

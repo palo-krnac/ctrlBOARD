@@ -1010,6 +1010,7 @@ std::string writeBoard(const Board& board) {
     for (const Track& track : board.tracks) {
         j["tracks"].push_back({{"net", board.nets[track.net].name}, {"layer", board.layerName(track.layer)},
                                {"from", point(track.a)}, {"to", point(track.b)}, {"width", track.width}});
+        if (track.bow != 0) j["tracks"].back()["bow"] = track.bow;   // an arc
         if (track.teardrop) j["tracks"].back()["teardrop"] = true;
         if (track.locked) j["tracks"].back()["locked"] = true;
         if (track.group != 0) j["tracks"].back()["group"] = track.group;
@@ -1284,6 +1285,7 @@ Board readBoard(const std::string& text) {
             track.a = toPoint(t.at("from"));
             track.b = toPoint(t.at("to"));
             track.width = t.at("width").get<Coord>();
+            track.bow = t.value("bow", json(0)).is_number() ? t.value("bow", Coord(0)) : 0;
             track.teardrop = t.value("teardrop", false);
             track.locked = t.value("locked", false);
             track.group = t.value("group", json(0)).is_number_integer() ? t.value("group", 0) : 0;
