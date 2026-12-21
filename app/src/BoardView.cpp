@@ -468,6 +468,7 @@ void BoardView::setTool(Tool tool) {
                                              "V places a via for each of the two tracks and goes on on the other side.")
               : tool == Tool::Route     ? tr("Track: click a pad, a via or the end of a track to start. V places a via, Shift+V one only to the next layer, a click on a copper layer in the layers panel one to that layer, Esc ends.")
               : tool == Tool::Keepout && m_areaKind == AreaKind::Cutout ? tr("Cutout: click each corner of the hole in the board; a double-click or Enter closes it, Backspace takes a corner back, Esc ends.")
+              : tool == Tool::Keepout && m_areaKind == AreaKind::Pour ? tr("Copper pour: click each corner of its outline; a double-click or Enter closes it and its window opens. Backspace takes a corner back, Esc ends.")
               : tool == Tool::Keepout && m_areaKind == AreaKind::RuleArea ? tr("Area with its own rules: click each corner; a double-click or Enter closes it, then E sets its clearance and track width.")
               : tool == Tool::Keepout   ? tr("Keepout area: click each corner; a double-click or Enter closes it, Backspace takes a corner back, Esc ends. "
                                              "It keeps copper out on every layer.")
@@ -766,6 +767,7 @@ void BoardView::boardChanged() {
                       : m_selection.kind == Selection::Kind::Drawing ? static_cast<int>(board.drawings.size())
                       : m_selection.kind == Selection::Kind::Cutout  ? static_cast<int>(board.cutouts.size())
                       : m_selection.kind == Selection::Kind::RuleArea ? static_cast<int>(board.ruleAreas.size())
+                      : m_selection.kind == Selection::Kind::Zone    ? static_cast<int>(board.zones.size())
                                                                      : 0;
     m_sceneStale = m_frameStale = true;
     const std::size_t before = m_group.size();
@@ -886,6 +888,17 @@ std::vector<BoardView::Selection> BoardView::hitsAt(Point point) const {
             }
         }
     }
+    // Poured copper with an outline of its own, by its edge, on a layer that is shown.
+    for (std::size_t k = 0; k < board.zones.size(); ++k) {
+        const std::vector<Point>& outline = board.zones[k].outline;
+        if (outline.size() < 3 || !layerVisible(board.zones[k].layer)) continue;
+        for (std::size_t i = 0; i < outline.size(); ++i) {
+            if (pointSegmentDistance(p, toVec(outline[i]), toVec(outline[(i + 1) % outline.size()])) <= reach) {
+                take(Selection::Kind::Zone, static_cast<int>(k));
+                break;
+            }
+        }
+    }
     // The same for areas with rules of their own and for holes cut out of the board.
     for (std::size_t k = 0; k < board.ruleAreas.size(); ++k) {
         const std::vector<Point>& outline = board.ruleAreas[k].outline;
@@ -925,6 +938,8 @@ QString BoardView::describe(Selection item) const {
         case Selection::Kind::Drawing: return board.drawings[i].text.empty() ? tr("Drawing") : tr("Text \"%1\"").arg(QString::fromStdString(board.drawings[i].text));
         case Selection::Kind::Keepout: return tr("Keepout area");
         case Selection::Kind::RuleArea: return tr("Rule area");
+        case Selection::Kind::Zone: return board.zones[i].name.empty() ? tr("Copper pour %1 on %2").arg(net(board.zones[i].net), QString::fromStdString(board.layerName(board.zones[i].layer)))
+                                                                       : tr("Copper pour %1").arg(QString::fromStdString(board.zones[i].name));
         case Selection::Kind::Cutout: return tr("Cutout");
         default: return QString();
     }
@@ -1306,7 +1321,8 @@ void BoardView::mousePressEvent(QMouseEvent* event) {
         // A footprint of a group: the whole group, this one first.
         std::vector<int> group{under.index};
         for (std::size_t i = 0; i < m_session.board.footprints.size(); ++i) {
-            if (static_cast<int>(i) != under.index && m_session.board.footprints[i].group == m_session.board.footprints[under.index].group) group.push_back(static_cast<int>(i));
+            if (static_cast<int>(i) != under.index &&
+                m_session.board.inGroup(m_session.board.footprints[i].group, m_session.board.topGroup(m_session.board.footprints[under.index].group))) group.push_back(static_cast<int>(i));
         }
         selectFootprints(group);
     } else {
@@ -1368,29 +1384,29 @@ void BoardView::beginFootprintDrag(QPoint from) {
         m_groupTracks.clear();
         m_groupVias.clear();
         m_groupAreas.clear();
-        if (const int group = m_session.board.footprints[m_selection.index].group; group != 0) {
+        if (const int group = m_session.board.topGroup(m_session.board.footprints[m_selection.index].group); group != 0) {
             for (std::size_t i = 0; i < m_session.board.tracks.size(); ++i) {
-                if (m_session.board.tracks[i].group == group) m_groupTracks.push_back({static_cast<int>(i), m_session.board.tracks[i]});
+                if (m_session.board.inGroup(m_session.board.tracks[i].group, group)) m_groupTracks.push_back({static_cast<int>(i), m_session.board.tracks[i]});
             }
             for (std::size_t i = 0; i < m_session.board.vias.size(); ++i) {
-                if (m_session.board.vias[i].group == group) m_groupVias.push_back({static_cast<int>(i), m_session.board.vias[i]});
+                if (m_session.board.inGroup(m_session.board.vias[i].group, group)) m_groupVias.push_back({static_cast<int>(i), m_session.board.vias[i]});
             }
         }
         // And its areas; poured copper is poured again where it is put down.
         m_groupAreas.clear();
-        if (const int group = m_session.board.footprints[m_selection.index].group; group != 0) {
+        if (const int group = m_session.board.topGroup(m_session.board.footprints[m_selection.index].group); group != 0) {
             Board& board = m_session.board;
             for (std::size_t i = 0; i < board.zones.size(); ++i) {
-                if (board.zones[i].group != group || board.zones[i].outline.empty()) continue;
+                if (!board.inGroup(board.zones[i].group, group) || board.zones[i].outline.empty()) continue;
                 m_groupAreas.push_back({0, static_cast<int>(i), board.zones[i].outline});
                 board.zones[i].fill.clear();
                 board.zones[i].filled.clear();
             }
             for (std::size_t i = 0; i < board.keepouts.size(); ++i) {
-                if (board.keepouts[i].group == group) m_groupAreas.push_back({1, static_cast<int>(i), board.keepouts[i].outline});
+                if (board.inGroup(board.keepouts[i].group, group)) m_groupAreas.push_back({1, static_cast<int>(i), board.keepouts[i].outline});
             }
             for (std::size_t i = 0; i < board.ruleAreas.size(); ++i) {
-                if (board.ruleAreas[i].group == group) m_groupAreas.push_back({2, static_cast<int>(i), board.ruleAreas[i].outline});
+                if (board.inGroup(board.ruleAreas[i].group, group)) m_groupAreas.push_back({2, static_cast<int>(i), board.ruleAreas[i].outline});
             }
         }
     }
@@ -1746,6 +1762,19 @@ void BoardView::keepoutFinish() {
         if (m_areaKind == AreaKind::Cutout) {
             board.cutouts.push_back(m_keepoutCorners);
             m_selection = {Selection::Kind::Cutout, static_cast<int>(board.cutouts.size()) - 1};
+        } else if (m_areaKind == AreaKind::Pour) {
+            // Copper of the net that is lit (or GND, or the first net) on the layer worked on; its window opens next.
+            Zone zone;
+            zone.outline = m_keepoutCorners;
+            zone.layer = m_activeLayer;
+            int ground = 0;
+            for (std::size_t n = 1; n < board.nets.size(); ++n) {
+                if (board.nets[n].name == "GND") ground = static_cast<int>(n);
+            }
+            zone.net = m_highlightedNet > 0 ? m_highlightedNet : ground > 0 ? ground : (board.nets.size() > 1 ? 1 : 0);
+            board.zones.push_back(zone);
+            m_selection = {Selection::Kind::Zone, static_cast<int>(board.zones.size()) - 1};
+            m_newPour = true;
         } else if (m_areaKind == AreaKind::RuleArea) {
             RuleArea area;
             area.name = "area " + std::to_string(board.ruleAreas.size() + 1);
@@ -1765,6 +1794,10 @@ void BoardView::keepoutFinish() {
     }
     m_keepoutCorners.clear();
     update();
+    if (m_newPour) {
+        m_newPour = false;
+        emit pourDrawn(m_selection.index);
+    }
 }
 
 bool BoardView::stepBack() {
@@ -1844,7 +1877,8 @@ bool BoardView::moveSelectedBy(Point step) {
             Footprint& footprint = board.footprints[static_cast<std::size_t>(index)];
             if (footprint.locked) continue;
             footprint.position = by(footprint.position);
-            if (footprint.group != 0) groups.insert(footprint.group);
+            // Its group and every group around it: copper of an outer group goes along too.
+            for (int g = footprint.group, steps = 0; g != 0 && steps < 1000; g = board.groupParents.count(g) ? board.groupParents.at(g) : 0, ++steps) groups.insert(g);
         }
         for (Track& track : board.tracks) {
             if (track.group != 0 && groups.count(track.group) && !track.locked) track.a = by(track.a), track.b = by(track.b);
@@ -1947,7 +1981,7 @@ bool BoardView::copySelected() {
         for (int index : m_group) {
             if (index < 0 || index >= static_cast<int>(board.footprints.size())) continue;
             copied.footprints.push_back(board.footprints[static_cast<std::size_t>(index)]);
-            if (board.footprints[static_cast<std::size_t>(index)].group != 0) groups.insert(board.footprints[static_cast<std::size_t>(index)].group);
+            for (int g = board.footprints[static_cast<std::size_t>(index)].group, steps = 0; g != 0 && steps < 1000; g = board.groupParents.count(g) ? board.groupParents.at(g) : 0, ++steps) groups.insert(g);
         }
         // The tracks and vias of their groups go along, as they are moved along.
         for (const Track& track : board.tracks) {
@@ -2264,10 +2298,10 @@ void BoardView::rotateSelected() {
     // A group that is selected whole turns as one block around the footprint that was picked, with the
     // tracks and vias that belong to it. Footprints picked one by one each turn where they stand.
     Board& board = m_session.board;
-    const int group = board.footprints[m_selection.index].group;
-    const auto members = std::count_if(board.footprints.begin(), board.footprints.end(), [&](const Footprint& f) { return f.group == group; });
+    const int group = board.topGroup(board.footprints[m_selection.index].group);
+    const auto members = std::count_if(board.footprints.begin(), board.footprints.end(), [&](const Footprint& f) { return board.inGroup(f.group, group); });
     const bool whole = group != 0 && static_cast<std::size_t>(members) == m_group.size() &&
-                       std::all_of(m_group.begin(), m_group.end(), [&](int index) { return board.footprints[index].group == group; });
+                       std::all_of(m_group.begin(), m_group.end(), [&](int index) { return board.inGroup(board.footprints[index].group, group); });
     if (!whole || board.rotateGroup(group, board.footprints[m_selection.index].position) == 0) {
         for (int index : m_group) {
             Footprint& footprint = board.footprints[index];
@@ -2296,6 +2330,7 @@ std::vector<Point>* BoardView::selectedCorners() {
     if (m_selection.kind == Selection::Kind::Keepout && index < board.keepouts.size()) return &board.keepouts[index].outline;
     if (m_selection.kind == Selection::Kind::Cutout && index < board.cutouts.size()) return &board.cutouts[index];
     if (m_selection.kind == Selection::Kind::RuleArea && index < board.ruleAreas.size()) return &board.ruleAreas[index].outline;
+    if (m_selection.kind == Selection::Kind::Zone && index < board.zones.size() && board.zones[index].outline.size() >= 3) return &board.zones[index].outline;
     return nullptr;
 }
 
@@ -2344,10 +2379,10 @@ void BoardView::flipSelected() {
     // A group that is selected whole goes to the other side as one block, mirrored about the footprint
     // that was picked, with its tracks and vias. Footprints picked one by one each flip where they stand.
     Board& board = m_session.board;
-    const int group = board.footprints[m_selection.index].group;
-    const auto members = std::count_if(board.footprints.begin(), board.footprints.end(), [&](const Footprint& f) { return f.group == group; });
+    const int group = board.topGroup(board.footprints[m_selection.index].group);
+    const auto members = std::count_if(board.footprints.begin(), board.footprints.end(), [&](const Footprint& f) { return board.inGroup(f.group, group); });
     const bool whole = group != 0 && static_cast<std::size_t>(members) == m_group.size() &&
-                       std::all_of(m_group.begin(), m_group.end(), [&](int index) { return board.footprints[index].group == group; });
+                       std::all_of(m_group.begin(), m_group.end(), [&](int index) { return board.inGroup(board.footprints[index].group, group); });
     if (!whole && m_group.size() > 1) {
         // Several footprints picked: as KiCad, one block mirrored about the middle of their pads, with the tracks
         // and vias that lie wholly among them, so a routed block keeps its routing.
@@ -2446,6 +2481,9 @@ void BoardView::deleteSelected() {
         }
     } else if (m_selection.kind == Selection::Kind::RuleArea) {
         board.ruleAreas.erase(board.ruleAreas.begin() + m_selection.index);
+    } else if (m_selection.kind == Selection::Kind::Zone) {
+        board.zones.erase(board.zones.begin() + m_selection.index);
+        if (!board.zones.empty()) fillZones(board);
     } else if (m_selection.kind == Selection::Kind::Track) {
         board.tracks.erase(board.tracks.begin() + m_selection.index);
     } else if (m_selection.kind == Selection::Kind::Part) {
@@ -3729,6 +3767,18 @@ void BoardView::paintEvent(QPaintEvent*) {
         }
     }
 
+    // Copper pours with an outline of their own: a thin dashed frame in the colour of their layer, where
+    // their edge is taken to select them.
+    for (const Zone& zone : board.zones) {
+        if (zone.outline.size() < 3 || !layerVisible(zone.layer)) continue;
+        QPolygonF outline;
+        for (Point p : zone.outline) outline << mm(p);
+        QColor colour = layerColour(zone.layer, board.copperLayers);
+        colour.setAlpha(200);
+        painter.setPen(QPen(colour, 0, Qt::DashLine));
+        painter.setBrush(Qt::NoBrush);
+        painter.drawPolygon(outline);
+    }
     // Areas with rules of their own: dashed frames in the accent colour, with their name.
     for (const RuleArea& area : board.ruleAreas) {
         if (area.outline.size() < 3 || (area.layer >= 0 && !layerVisible(area.layer))) continue;
@@ -3764,9 +3814,11 @@ void BoardView::paintEvent(QPaintEvent*) {
         painter.drawPolygon(area);
     }
     if ((m_selection.kind == Selection::Kind::Cutout && m_selection.index < static_cast<int>(board.cutouts.size())) ||
-        (m_selection.kind == Selection::Kind::RuleArea && m_selection.index < static_cast<int>(board.ruleAreas.size()))) {
+        (m_selection.kind == Selection::Kind::RuleArea && m_selection.index < static_cast<int>(board.ruleAreas.size())) ||
+        (m_selection.kind == Selection::Kind::Zone && m_selection.index < static_cast<int>(board.zones.size()))) {
         QPolygonF area;
-        for (Point p : m_selection.kind == Selection::Kind::Cutout ? board.cutouts[m_selection.index] : board.ruleAreas[m_selection.index].outline) area << mm(p);
+        for (Point p : m_selection.kind == Selection::Kind::Cutout ? board.cutouts[m_selection.index]
+                       : m_selection.kind == Selection::Kind::Zone ? board.zones[m_selection.index].outline : board.ruleAreas[m_selection.index].outline) area << mm(p);
         painter.setPen(QPen(QColor(255, 255, 255, 220), 0, Qt::SolidLine));
         painter.setBrush(Qt::NoBrush);
         painter.drawPolygon(area);

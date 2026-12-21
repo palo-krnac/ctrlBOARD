@@ -526,3 +526,88 @@ TEST_CASE("In 3D poured copper is its surface: the area of its triangles is the 
     const io::Scene strokes = io::buildScene(board);
     REQUIRE(strokes.triangles.size() > surface.triangles.size());
 }
+
+TEST_CASE("A pour keeps its own clearance, overlapping pours go by priority, and a hatched pour has openings") {
+    // Own clearance: wider than the rules, around a pad of another net.
+    Board board = poured();
+    board.footprints.push_back(test::testPoint("S1", 12, 12));
+    test::connect(board, "SIG", "S1", "1");
+    fillZones(board);
+    const auto nearest = [](const Board& b, Point at) {
+        double gap = 1e18;
+        for (const ZoneArea& area : zoneAreas(b.zones[0])) {
+            for (std::size_t i = 0; i < area.outline.size(); ++i) {
+                gap = std::min(gap, pointSegmentDistance(toVec(at), toVec(area.outline[i]), toVec(area.outline[(i + 1) % area.outline.size()])));
+            }
+            for (const auto& hole : area.holes) {
+                for (std::size_t i = 0; i < hole.size(); ++i) gap = std::min(gap, pointSegmentDistance(toVec(at), toVec(hole[i]), toVec(hole[(i + 1) % hole.size()])));
+            }
+        }
+        return gap;
+    };
+    const Point pad = padPosition(board.footprints[1], board.footprints[1].pads[0]);
+    const double usual = nearest(board, pad);
+    board.zones[0].clearance = board.rules.clearance + fromMm(1);
+    fillZones(board);
+    CHECK(nearest(board, pad) > usual + 0.9e6);
+    requireClean(board);
+    // Never less than the rules: a smaller one leaves the rules' clearance.
+    board.zones[0].clearance = fromMm(0.01);
+    fillZones(board);
+    CHECK(std::abs(nearest(board, pad) - usual) < 0.02e6);
+
+    // Two overlapping pours of different nets on one layer: the one with the higher priority keeps the overlap.
+    Board both = poured();
+    both.footprints.push_back(test::testPoint("P1", 15, 15));
+    test::connect(both, "VCC", "P1", "1");
+    Zone power;
+    power.net = both.findNet("VCC");
+    power.layer = 0;
+    power.outline = {{fromMm(8), fromMm(8)}, {fromMm(19), fromMm(8)}, {fromMm(19), fromMm(19)}, {fromMm(8), fromMm(19)}};
+    both.zones.push_back(power);
+    const auto covers = [](const Zone& zone, Point at) {
+        for (const ZoneArea& area : zoneAreas(zone)) {
+            if (insidePolygon(toVec(at), area.outline)) {
+                bool inHole = false;
+                for (const auto& hole : area.holes) inHole = inHole || insidePolygon(toVec(at), hole);
+                if (!inHole) return true;
+            }
+        }
+        return false;
+    };
+    const Point overlap{fromMm(12), fromMm(12)};
+    fillZones(both);
+    CHECK(covers(both.zones[0], overlap));    // GND, first in the list
+    CHECK(!covers(both.zones[1], overlap));
+    both.zones[1].priority = 1;
+    fillZones(both);
+    CHECK(covers(both.zones[1], overlap));    // VCC now first
+    CHECK(!covers(both.zones[0], overlap));
+    requireClean(both);
+
+    // Hatched: openings of the gap's size inside, the border whole; still within the rules.
+    Board grid = poured();
+    grid.zones[0].hatched = true;
+    grid.zones[0].hatchWidth = fromMm(0.5);
+    grid.zones[0].hatchGap = fromMm(1.0);
+    fillZones(grid);
+    const std::vector<ZoneArea> areas = zoneAreas(grid.zones[0]);
+    REQUIRE(!areas.empty());
+    std::size_t holes = 0;
+    for (const ZoneArea& area : areas) holes += area.holes.size();
+    CHECK(holes > 50);
+    const Coord inEdge = grid.rules.edgeClearance + fromMm(0.25);   // inside the solid border along the edge
+    for (double y = 2; y < 18; y += 0.37) CHECK(covers(grid.zones[0], {inEdge, fromMm(y)}));
+    requireClean(grid);
+    // Kept in the file with its other settings.
+    grid.zones[0].name = "GND front";
+    grid.zones[0].priority = 3;
+    grid.zones[0].clearance = fromMm(0.4);
+    const Board again = io::readBoard(io::writeBoard(grid));
+    CHECK(again.zones[0].hatched);
+    CHECK(again.zones[0].hatchWidth == fromMm(0.5));
+    CHECK(again.zones[0].hatchGap == fromMm(1.0));
+    CHECK(again.zones[0].name == "GND front");
+    CHECK(again.zones[0].priority == 3);
+    CHECK(again.zones[0].clearance == fromMm(0.4));
+}

@@ -464,6 +464,12 @@ SimulationWindow::SimulationWindow(ctrlboard::mcp::Session& session, QWidget* pa
     m_more->setObjectName(QStringLiteral("moreProbes"));
     m_more->setPlaceholderText(tr("More, separated by spaces: i(V1) v(A,B)"));
     column->addWidget(m_more);
+    m_pick = new QPushButton(tr("Pick on the Schematic"), left);
+    m_pick->setObjectName(QStringLiteral("pickProbes"));
+    m_pick->setCheckable(true);
+    m_pick->setToolTip(tr("While it is on, a net name or a part clicked on the schematic becomes a probe: the net, the nets of the part's pins, "
+                          "and the current of a source"));
+    column->addWidget(m_pick);
     auto* programRow = new QHBoxLayout;
     m_program = new QLineEdit(QSettings().value(QStringLiteral("simulation/ngspice"), QString::fromStdString(ctrlboard::io::findNgspice())).toString(), left);
     m_program->setObjectName(QStringLiteral("ngspice"));
@@ -540,6 +546,33 @@ SimulationWindow::SimulationWindow(ctrlboard::mcp::Session& session, QWidget* pa
     split->setStretchFactor(1, 1);
     split->setSizes({300, 700});
     refreshNets();
+}
+
+bool SimulationWindow::picking() const { return m_pick && m_pick->isChecked() && isVisible(); }
+
+int SimulationWindow::addProbes(const std::vector<std::string>& wanted) {
+    int added = 0;
+    for (const std::string& probe : wanted) {
+        bool found = false;
+        for (int i = 0; i < m_nets->count(); ++i) {
+            QListWidgetItem* item = m_nets->item(i);
+            if (item->text().toStdString() != probe) continue;
+            found = true;
+            if (item->checkState() != Qt::Checked) {
+                item->setCheckState(Qt::Checked);
+                ++added;
+            }
+        }
+        if (found || probe.find('(') == std::string::npos) continue;
+        QStringList more = m_more->text().split(QLatin1Char(' '), Qt::SkipEmptyParts);
+        if (!more.contains(QString::fromStdString(probe))) {
+            more << QString::fromStdString(probe);
+            m_more->setText(more.join(QLatin1Char(' ')));
+            ++added;
+        }
+    }
+    if (added > 0) m_status->setText(tr("%1 probes added from the schematic.").arg(added));
+    return added;
 }
 
 void SimulationWindow::refreshNets() {

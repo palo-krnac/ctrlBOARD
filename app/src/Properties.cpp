@@ -10,6 +10,7 @@
 #include <QComboBox>
 #include <QToolButton>
 #include "Icons.h"
+#include "ctrlboard/core/Zones.h"
 #include "IconChoice.h"
 #include <QCoreApplication>
 #include <QDialog>
@@ -1252,6 +1253,152 @@ bool editKeepout(QWidget* parent, ctrlboard::mcp::Session& session, int index) {
     changed.vias = noVias->isChecked();
     changed.parts = parts->isChecked();
     changed.outline = outline;
+    session.notify();
+    return true;
+}
+
+bool editZone(QWidget* parent, ctrlboard::mcp::Session& session, int index, bool fresh) {
+    Board& board = session.board;
+    if (index < 0 || index >= static_cast<int>(board.zones.size())) return false;
+    const Zone zone = board.zones[static_cast<std::size_t>(index)];
+    Window window(parent, tr("Copper Pour"));
+    window.dialog.setObjectName(QStringLiteral("zone"));
+    QFormLayout* general = window.page(tr("General"));
+    auto* name = line(&window.dialog, "name", zone.name);
+    name->setPlaceholderText(tr("by its net and layer"));
+    auto* net = new QComboBox(&window.dialog);
+    net->setObjectName(QStringLiteral("net"));
+    net->setEditable(true);
+    for (std::size_t i = 1; i < board.nets.size(); ++i) net->addItem(text(board.nets[i].name), static_cast<int>(i));
+    net->setCurrentIndex(std::max(0, net->findData(zone.net)));
+    auto* layer = new QComboBox(&window.dialog);
+    layer->setObjectName(QStringLiteral("layer"));
+    for (int i = 0; i < board.copperLayers; ++i) layer->addItem(text(board.layerName(i)), i);
+    layer->setCurrentIndex(std::clamp(zone.layer, 0, std::max(0, board.copperLayers - 1)));
+    auto* priority = new QSpinBox(&window.dialog);
+    priority->setObjectName(QStringLiteral("priority"));
+    priority->setRange(0, 100);
+    priority->setValue(zone.priority);
+    priority->setToolTip(tr("Where pours on one layer overlap, the higher number is poured first and keeps its copper"));
+    general->addRow(tr("Name"), name);
+    general->addRow(tr("Net"), net);
+    general->addRow(tr("Layer"), layer);
+    general->addRow(tr("Priority"), priority);
+
+    QFormLayout* fill = window.page(tr("Fill"));
+    auto* pads = new QComboBox(&window.dialog);
+    pads->setObjectName(QStringLiteral("pads"));
+    pads->addItems({tr("Solid over the pads"), tr("Thermal relief: four spokes"), tr("Keeps away from the pads")});
+    pads->setCurrentIndex(zone.padConnection == Zone::PadConnection::Thermal ? 1 : zone.padConnection == Zone::PadConnection::None ? 2 : 0);
+    auto* gap = length(&window.dialog, "thermalGap", zone.thermalGap, 0.05, 5);
+    auto* spoke = length(&window.dialog, "spokeWidth", zone.spokeWidth, 0.05, 5);
+    const auto thermal = [gap, spoke](int index) {
+        gap->setEnabled(index == 1);
+        spoke->setEnabled(index == 1);
+    };
+    thermal(pads->currentIndex());
+    QObject::connect(pads, &QComboBox::currentIndexChanged, gap, thermal);
+    auto* minWidth = length(&window.dialog, "minWidth", zone.minWidth, 0.05, 5);
+    auto* clearance = length(&window.dialog, "clearance", zone.clearance, 0, 10);
+    clearance->setSpecialValueText(tr("as the rules say"));
+    auto* islands = new QCheckBox(tr("Keep pieces joined to nothing of the net (a logo, a shield)"), &window.dialog);
+    islands->setObjectName(QStringLiteral("keepIslands"));
+    islands->setChecked(zone.keepIslands);
+    auto* solid = new QCheckBox(tr("Copper drawn as it is: the whole outline, keeping no clearance"), &window.dialog);
+    solid->setObjectName(QStringLiteral("solid"));
+    solid->setChecked(zone.solid);
+    auto* hatched = new QCheckBox(tr("Hatched: a grid of strokes instead of solid copper"), &window.dialog);
+    hatched->setObjectName(QStringLiteral("hatched"));
+    hatched->setChecked(zone.hatched);
+    auto* hatchWidth = length(&window.dialog, "hatchWidth", zone.hatchWidth, 0.1, 10);
+    auto* hatchGap = length(&window.dialog, "hatchGap", zone.hatchGap, 0.1, 10);
+    for (QDoubleSpinBox* box : {gap, spoke, minWidth, clearance, hatchWidth, hatchGap}) box->setSingleStep(0.05);
+    const auto hatching = [hatchWidth, hatchGap](bool on) {
+        hatchWidth->setEnabled(on);
+        hatchGap->setEnabled(on);
+    };
+    hatching(zone.hatched);
+    QObject::connect(hatched, &QCheckBox::toggled, hatchWidth, hatching);
+    fill->addRow(tr("Pads of the net"), pads);
+    fill->addRow(tr("Gap around a pad"), gap);
+    fill->addRow(tr("Width of a spoke"), spoke);
+    fill->addRow(tr("Narrowest copper"), minWidth);
+    fill->addRow(tr("Clearance from other nets"), clearance);
+    fill->addRow(islands);
+    fill->addRow(solid);
+    fill->addRow(hatched);
+    fill->addRow(tr("Width of the hatch strokes"), hatchWidth);
+    fill->addRow(tr("Openings between them"), hatchGap);
+
+    QFormLayout* cornerPage = window.page(tr("Outline"));
+    auto* whole = new QCheckBox(tr("The whole board"), &window.dialog);
+    whole->setObjectName(QStringLiteral("wholeBoard"));
+    whole->setChecked(zone.outline.size() < 3);
+    auto* corners = new QTableWidget(static_cast<int>(zone.outline.size()), 2, &window.dialog);
+    corners->setObjectName(QStringLiteral("corners"));
+    corners->setHorizontalHeaderLabels({QStringLiteral("X (%1)").arg(LengthBox::units()), QStringLiteral("Y (%1)").arg(LengthBox::units())});
+    corners->horizontalHeader()->setStretchLastSection(true);
+    for (int row = 0; row < corners->rowCount(); ++row) {
+        const Point corner = zone.outline[static_cast<std::size_t>(row)];
+        corners->setItem(row, 0, new QTableWidgetItem(LengthBox::tableText(toMm(corner.x))));
+        corners->setItem(row, 1, new QTableWidgetItem(LengthBox::tableText(toMm(corner.y))));
+    }
+    corners->setEnabled(!whole->isChecked());
+    QObject::connect(whole, &QCheckBox::toggled, corners, [corners, &board](bool all) {
+        corners->setEnabled(!all);
+        if (!all && corners->rowCount() < 3) {
+            // From the board's outline, to be changed.
+            corners->setRowCount(0);
+            for (Point p : board.outline) {
+                const int row = corners->rowCount();
+                corners->insertRow(row);
+                corners->setItem(row, 0, new QTableWidgetItem(LengthBox::tableText(toMm(p.x))));
+                corners->setItem(row, 1, new QTableWidgetItem(LengthBox::tableText(toMm(p.y))));
+            }
+        }
+    });
+    cornerPage->addRow(whole);
+    cornerPage->addRow(corners);
+    cornerPage->addRow(new QLabel(tr("Corners are also dragged on the board, with the pour selected by its edge."), &window.dialog));
+
+    if (!window.run()) {
+        if (fresh && session.undo()) session.redoStack.pop_back();   // the pour just made goes again
+        return false;
+    }
+    std::vector<Point> outline;
+    if (!whole->isChecked()) {
+        for (int row = 0; row < corners->rowCount(); ++row) {
+            bool xFine = false, yFine = false;
+            const auto number = [&](int column, bool* ok) { return corners->item(row, column) ? LengthBox::tableValue(corners->item(row, column)->text(), ok) : 0.0; };
+            const double x = number(0, &xFine), y = number(1, &yFine);
+            if (xFine && yFine) outline.push_back({fromMm(x), fromMm(y)});
+        }
+        if (outline.size() < 3) outline.clear();
+    }
+    // A net typed that the board does not have yet is made.
+    int netIndex = net->currentData().toInt();
+    if (net->currentText() != net->itemText(net->currentIndex()) || netIndex <= 0) {
+        const std::string typed = net->currentText().trimmed().toStdString();
+        if (!typed.empty()) netIndex = board.addNet(typed);
+    }
+    if (!fresh) session.checkpoint();
+    Zone& changed = board.zones[static_cast<std::size_t>(index)];
+    changed.name = name->text().trimmed().toStdString();
+    if (netIndex > 0) changed.net = netIndex;
+    changed.layer = layer->currentData().toInt();
+    changed.priority = priority->value();
+    changed.padConnection = pads->currentIndex() == 1 ? Zone::PadConnection::Thermal : pads->currentIndex() == 2 ? Zone::PadConnection::None : Zone::PadConnection::Solid;
+    changed.thermalGap = fromMm(gap->value());
+    changed.spokeWidth = fromMm(spoke->value());
+    changed.minWidth = fromMm(minWidth->value());
+    changed.clearance = fromMm(clearance->value());
+    changed.keepIslands = islands->isChecked();
+    changed.solid = solid->isChecked();
+    changed.hatched = hatched->isChecked();
+    changed.hatchWidth = fromMm(hatchWidth->value());
+    changed.hatchGap = fromMm(hatchGap->value());
+    changed.outline = outline;
+    fillZones(board);
     session.notify();
     return true;
 }

@@ -105,7 +105,12 @@ struct DimensionEnd {
     int corners = 0;        // how many corners that outline or cutout had: when it has another number, the corner is looked for where it was
     int via = 0;            // the id of the via the end is on (Via::id), or 0
     int viaIndex = -1;      // from dimensionEndAt(): the via under the end, which may have no id yet
-    bool held() const { return !footprint.empty() || outline >= 0 || via > 0 || viaIndex >= 0; }
+    // On a track: its id (Track::id) and where along it, 0 at its first end, 1 at its second; the end goes
+    // along when the track is moved or its ends are.
+    int track = 0;
+    double along = 0;
+    int trackIndex = -1;    // from dimensionEndAt(): the track under the end, which may have no id yet
+    bool held() const { return !footprint.empty() || outline >= 0 || via > 0 || viaIndex >= 0 || track > 0 || trackIndex >= 0; }
 };
 
 // A dimension on a layer that follows what it measures. Its drawings are those of board.drawings
@@ -178,6 +183,8 @@ struct Track {
     // telling the side as for an arc of a drawing (arcPoints() in Schematic.h); 0 = straight. Being
     // measured from the line between the ends, it moves, turns and stretches with them.
     Coord bow = 0;
+    // A number that stays with the track while it is edited, given when a dimension holds on to it; 0 = none.
+    int id = 0;
 };
 
 // A plated hole through all copper layers.
@@ -221,6 +228,16 @@ struct Zone {
     // the whole outline, and keeps no clearance to other copper, to the edge of the board or to holes.
     // Where it comes too close to them the rule check says so, as it would for a track.
     bool solid = false;
+    std::string name;                  // as the user calls it ("GND bottom"); empty: by its net and layer
+    Coord clearance = 0;               // from copper of other nets, at least: 0 = as the rules say (it never goes under them)
+    // Zones on one layer that overlap: the higher number is poured first and keeps its copper; equal ones in the
+    // order of the list.
+    int priority = 0;
+    // Hatched instead of solid: a grid of copper strokes `hatchWidth` wide with square openings `hatchGap`
+    // wide between them; along its edges the copper stays solid for one stroke.
+    bool hatched = false;
+    Coord hatchWidth = fromMm(0.5);
+    Coord hatchGap = fromMm(0.5);
     std::vector<std::pair<Point, Point>> fill;  // worked out, not edited by hand
     // Worked out with the fill: the outlines of its copper, pieces and their holes (even-odd), for drawing it
     // as one smooth surface. Empty where the fill came from somewhere else; the strokes are what counts.
@@ -487,6 +504,18 @@ public:
     std::vector<RuleArea> ruleAreas;
     // A number no group of footprints or drawings has yet.
     int freeGroup() const;
+    // Groups in groups: a group whose number is here lies in the group it points to. A footprint, track,
+    // via or area of an inner group belongs to every group around it as well; picking one takes the
+    // outermost group, and that moves, turns and flips as one block.
+    std::map<int, int> groupParents;
+    int topGroup(int group) const;                       // the outermost group around it (itself when in none)
+    bool inGroup(int itemGroup, int group) const;        // the item's group is `group` or lies in it
+    // Puts groups and loose footprints into one new group around them: the outermost groups of the
+    // footprints given become its inner groups, footprints in none join it themselves. Returns its number.
+    int groupAround(const std::vector<int>& footprintIndices);
+    // Undoes the outermost level of a group: its inner groups stand alone again, what was in it directly
+    // is in no group. Returns how many things it touched.
+    int ungroupLevel(int group);
     // The tracks and vias between the footprints of a group join it: those that lie wholly within the
     // box around the pads of its footprints and are in no other group. Returns how many joined.
     int groupCopper(int group);
@@ -682,7 +711,8 @@ bool arcOfPath(const std::vector<Point>& path, Point& centre, Coord& radius, boo
 // written over it in millimetres. Drawings only: see addLayerDimension() for one that follows.
 std::vector<FootprintGraphic> dimensionDrawings(Point a, Point b, Coord offset, DrawLayer layer, bool back, Coord textSize = 1'000'000);
 // What a point of the board lies on, for an end of a dimension: a pad of a footprint (anywhere on it,
-// its corners too) or the middle of a footprint, else a corner of the outline, else nothing.
+// its corners too) or the middle of a footprint, else a corner of the outline, else a via, else a
+// track (the end keeps its share of the way along it), else nothing.
 DimensionEnd dimensionEndAt(const Board& board, Point point);
 // Draws a dimension between two points as one group of drawings. With `follow`, an end that lies on
 // a footprint or on a corner of the outline holds on to it. Returns how many drawings were made:

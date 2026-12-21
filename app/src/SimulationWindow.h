@@ -74,6 +74,10 @@ public:
     const ctrlboard::io::SimResult& result() const { return m_result; }
     ctrlboard::io::SimAnalysis analysis() const;
     std::vector<std::string> probes() const;
+    // Probes picked on the schematic while "Pick on the schematic" is on: a net is ticked in the list, anything
+    // else (a current) goes into the field of more probes. Returns how many were new.
+    int addProbes(const std::vector<std::string>& probes);
+    bool picking() const;
 
 private:
     ctrlboard::mcp::Session& m_session;
@@ -86,6 +90,7 @@ private:
     QLineEdit *m_tranStep = nullptr, *m_tranStop = nullptr;
     QListWidget* m_nets = nullptr;
     QLineEdit* m_more = nullptr;
+    class QPushButton* m_pick = nullptr;
     QLineEdit* m_program = nullptr;
     QStackedWidget* m_results = nullptr;
     SimulationPlot* m_plot = nullptr;
