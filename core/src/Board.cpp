@@ -1056,7 +1056,7 @@ Coord Board::trackWidthOn(int net, int layer) const {
     if (net > 0 && net < static_cast<int>(nets.size()) && nets[net].trackWidth > 0) return nets[net].trackWidth;
     const NetClass* netClass = classOf(net);
     if (netClass && netClass->trackWidth <= 0 && netClass->impedance > 0) {
-        const Coord fits = widthForImpedance(*this, layer, netClass->impedance);
+        const Coord fits = widthForImpedance(*this, layer, netClass->impedance, netClass->coplanarGap);
         if (fits > 0) return fits;
     }
     return trackWidthOf(net);
@@ -1087,6 +1087,101 @@ const NetClass* Board::classOf(int net) const {
 Coord Board::clearanceOf(int net) const {
     const NetClass* netClass = classOf(net);
     return netClass && netClass->clearance > 0 ? netClass->clearance : rules.clearance;
+}
+
+Coord Board::clearanceBetween(int a, int b) const {
+    if (!rules.pairClearances.empty() && a > 0 && b > 0 && a < static_cast<int>(nets.size()) && b < static_cast<int>(nets.size())) {
+        const auto fits = [&](const std::string& side, int net) {
+            if (side.empty() || side[0] != '@') return matchesPattern(nets[static_cast<std::size_t>(net)].name, side);
+            const NetClass* netClass = classOf(net);
+            return netClass && matchesPattern(netClass->name, side.substr(1));
+        };
+        for (const PairClearance& rule : rules.pairClearances) {
+            if (rule.clearance > 0 && ((fits(rule.a, a) && fits(rule.b, b)) || (fits(rule.a, b) && fits(rule.b, a)))) return rule.clearance;
+        }
+    }
+    return std::max(clearanceOf(a), clearanceOf(b));
+}
+
+Coord Board::widestClearance() const {
+    Coord widest = rules.clearance;
+    for (const NetClass& netClass : rules.classes) widest = std::max(widest, netClass.clearance);
+    for (const PairClearance& rule : rules.pairClearances) widest = std::max(widest, rule.clearance);
+    for (const RuleArea& area : ruleAreas) widest = std::max(widest, area.clearance);
+    return widest;
+}
+
+std::pair<Coord, Coord> Board::viaSizeAt(int net, Point at) const {
+    for (const RuleArea& area : ruleAreas) {
+        if (area.viaDiameter <= 0 || area.viaDrill <= 0 || area.outline.size() < 3) continue;
+        if (insidePolygon(toVec(at), area.outline)) return {area.viaDiameter, area.viaDrill};
+    }
+    return {viaDiameterOf(net), viaDrillOf(net)};
+}
+
+std::string pairClearanceText(const std::vector<PairClearance>& rules) {
+    std::string text;
+    for (const PairClearance& rule : rules) {
+        // In micrometres and finer, without zeros at the end and without the locale's comma.
+        std::string mm = std::to_string(rule.clearance / 1'000'000), part = std::to_string(1'000'000 + rule.clearance % 1'000'000).substr(1);
+        while (!part.empty() && part.back() == '0') part.pop_back();
+        text += rule.a + " : " + rule.b + " = " + mm + (part.empty() ? "" : "." + part) + "\n";
+    }
+    return text;
+}
+
+bool parsePairClearances(const std::string& text, std::vector<PairClearance>& rules, std::string* problem, int* badLine) {
+    std::vector<PairClearance> read;
+    const auto trimmed = [](const std::string& part) {
+        const std::size_t first = part.find_first_not_of(" \t\r"), last = part.find_last_not_of(" \t\r");
+        return first == std::string::npos ? std::string() : part.substr(first, last - first + 1);
+    };
+    int number = 0;
+    for (std::size_t at = 0; at <= text.size();) {
+        const std::size_t end = std::min(text.find('\n', at), text.size());
+        std::string line = text.substr(at, end - at);
+        at = end + 1;
+        ++number;
+        // '#' only at the start of a line or after a space: a net may be called CS#.
+        for (std::size_t hash = line.find('#'); hash != std::string::npos; hash = line.find('#', hash + 1)) {
+            if (hash == 0 || line[hash - 1] == ' ' || line[hash - 1] == '\t') {
+                line.resize(hash);
+                break;
+            }
+        }
+        line = trimmed(line);
+        if (line.empty()) continue;
+        const auto refuse = [&](const std::string& why) {
+            if (badLine) *badLine = number;
+            if (problem) *problem = "line " + std::to_string(number) + ": " + why;
+            return false;
+        };
+        const std::size_t equals = line.rfind('='), colon = line.find(" : ");
+        if (equals == std::string::npos || colon == std::string::npos || colon > equals) return refuse("write it as  NETS : NETS = clearance in mm");
+        PairClearance rule{trimmed(line.substr(0, colon)), trimmed(line.substr(colon + 3, equals - colon - 3)), 0};
+        std::string value = trimmed(line.substr(equals + 1));
+        if (value.size() > 2 && value.compare(value.size() - 2, 2, "mm") == 0) value = trimmed(value.substr(0, value.size() - 2));
+        // Read by hand: the same whatever decimal sign the system uses.
+        double mm = 0, scale = 0;
+        bool digits = false, fine = true;
+        for (const char c : value) {
+            if (c >= '0' && c <= '9') {
+                digits = true;
+                if (scale > 0) mm += (c - '0') * scale, scale /= 10;
+                else mm = mm * 10 + (c - '0');
+            } else if ((c == '.' || c == ',') && scale == 0) {
+                scale = 0.1;
+            } else {
+                fine = false;
+            }
+        }
+        if (rule.a.empty() || rule.b.empty()) return refuse("both sides need the name of a net, a pattern or @class");
+        if (!fine || !digits || mm <= 0 || mm > 100) return refuse("the clearance must be a number of mm above 0 and up to 100");
+        rule.clearance = fromMm(mm);
+        read.push_back(rule);
+    }
+    rules = std::move(read);
+    return true;
 }
 
 Coord Board::viaDiameterOf(int net) const {
@@ -1512,12 +1607,10 @@ TrackSurround trackSurround(const Board& board, int copperLayer) {
     return around;
 }
 
-int layTrack(Board& board, int net, int layer, Point a, Point b, Coord width) {
-    if (a == b) return 0;
-    const Coord usual = width > 0 ? width : board.trackWidthOn(net, layer);
-    const auto counts = [&](const RuleArea& area) {
-        return width <= 0 && area.trackWidth > 0 && area.outline.size() >= 3 && (area.layer < 0 || area.layer == layer);
-    };
+std::vector<Track> trackPieces(const Board& board, int net, int layer, Point a, Point b, Coord usual) {
+    std::vector<Track> pieces;
+    if (a == b) return pieces;
+    const auto counts = [&](const RuleArea& area) { return area.trackWidth > 0 && area.outline.size() >= 3 && (area.layer < 0 || area.layer == layer); };
     // Where the track crosses the edge of such an area: as parts of its length.
     const double dx = static_cast<double>(b.x - a.x), dy = static_cast<double>(b.y - a.y);
     std::vector<double> cuts{0.0, 1.0};
@@ -1547,7 +1640,6 @@ int layTrack(Board& board, int net, int layer, Point a, Point b, Coord width) {
         return usual;
     };
     // Pieces of one width that follow each other stay one track.
-    int added = 0;
     Point from = a;
     Coord wide = 0;
     for (std::size_t i = 1; i < cuts.size(); ++i) {
@@ -1555,37 +1647,43 @@ int layTrack(Board& board, int net, int layer, Point a, Point b, Coord width) {
         const Coord here = widthAt((cuts[i - 1] + cuts[i]) / 2);
         if (wide != 0 && here != wide) {
             const Point split = at(cuts[i - 1]);
-            if (!(from == split)) {
-                board.tracks.push_back({net, layer, from, split, wide});
-                ++added;
-            }
+            if (!(from == split)) pieces.push_back({net, layer, from, split, wide});
             from = split;
         }
         wide = here;
     }
-    if (!(from == b)) {
-        board.tracks.push_back({net, layer, from, b, wide != 0 ? wide : usual});
-        ++added;
-    }
-    return added;
+    if (!(from == b)) pieces.push_back({net, layer, from, b, wide != 0 ? wide : usual});
+    return pieces;
 }
 
-double trackImpedance(const Board& board, int copperLayer, Coord width) {
+int layTrack(Board& board, int net, int layer, Point a, Point b, Coord width) {
+    if (a == b) return 0;
+    if (width > 0) {
+        board.tracks.push_back({net, layer, a, b, width});
+        return 1;
+    }
+    const std::vector<Track> pieces = trackPieces(board, net, layer, a, b, board.trackWidthOn(net, layer));
+    board.tracks.insert(board.tracks.end(), pieces.begin(), pieces.end());
+    return static_cast<int>(pieces.size());
+}
+
+double trackImpedance(const Board& board, int copperLayer, Coord width, Coord coplanar) {
     const TrackSurround around = trackSurround(board, copperLayer);
     if (around.height <= 0 || width <= 0) return 0;
     const double w = toMm(width), t = toMm(around.copper);
+    if (!around.stripline && coplanar > 0) return calc::coplanar(w, toMm(coplanar), toMm(around.height), t, around.epsilon);
     if (!around.stripline) return calc::microstrip(w, toMm(around.height), t, around.epsilon);
     const double nearer = toMm(around.nearer), farther = toMm(around.height) - t - nearer;
     return farther > nearer ? calc::asymmetricStripline(w, nearer, farther, t, around.epsilon) : calc::stripline(w, toMm(around.height), t, around.epsilon);
 }
 
-Coord widthForImpedance(const Board& board, int copperLayer, double ohms) {
+Coord widthForImpedance(const Board& board, int copperLayer, double ohms, Coord coplanar) {
     // A wider track has less impedance: halve the range until a micrometre is left.
     Coord narrow = 20'000, wide = 20'000'000;
-    if (ohms <= 0 || trackImpedance(board, copperLayer, narrow) < ohms || trackImpedance(board, copperLayer, wide) > ohms) return 0;
+    if (ohms <= 0 || trackImpedance(board, copperLayer, narrow, coplanar) < ohms || trackImpedance(board, copperLayer, wide, coplanar) > ohms) return 0;
     while (wide - narrow > 1'000) {
         const Coord middle = (narrow + wide) / 2;
-        (trackImpedance(board, copperLayer, middle) > ohms ? narrow : wide) = middle;
+        (trackImpedance(board, copperLayer, middle, coplanar) > ohms ? narrow : wide) = middle;
     }
     return (narrow + wide) / 2 / 1'000 * 1'000;
 }
@@ -1618,6 +1716,11 @@ Coord pairGapOn(const Board& board, int positive, int negative, int copperLayer,
         if (fits > 0) return fits;
     }
     return board.rules.diffPairGap > 0 ? board.rules.diffPairGap : board.clearanceBetween(positive, negative);
+}
+
+Coord coplanarGapOf(const Board& board, int net) {
+    const NetClass* netClass = board.classOf(net);
+    return netClass ? netClass->coplanarGap : 0;
 }
 
 double impedanceOf(const Board& board, int net) {

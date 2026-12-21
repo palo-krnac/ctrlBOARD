@@ -1766,5 +1766,16 @@
  "%1: nominal over %2 runs": "%1: curva nominal, %2 pasadas en total",
  "Show the Net in the Schematic and on the Board": "Mostrar la red en el esquema y en la placa",
  "Tracks straightened: %1 fewer pieces, %2 vias moved.": "Pistas enderezadas: %1 tramos menos, %2 vías movidas.",
- "A track of a differential pair is folded together with its partner, Ctrl+click takes it alone. With pushing on, other tracks step aside.": "Una pista de un par diferencial se pliega junto con su pareja, Ctrl+clic toma solo una. Con el empuje activado, las demás pistas se apartan."
+ "A track of a differential pair is folded together with its partner, Ctrl+click takes it alone. With pushing on, other tracks step aside.": "Una pista de un par diferencial se pliega junto con su pareja, Ctrl+clic toma solo una. Con el empuje activado, las demás pistas se apartan.",
+ "On an outer layer over a plane, ground poured beside it (coplanar)": "En una capa exterior sobre un plano, con masa vertida al lado (coplanar)",
+ "Gap to the ground beside the track": "Separación a la masa junto a la pista",
+ "Coplanar gap": "Separación coplanar",
+ "The tracks of the class on the outer layers run between ground poured this far from their edges (a coplanar waveguide). The pours keep exactly this gap to them and the impedance is counted with it.": "Las pistas de la clase en las capas exteriores van entre masa vertida a esta distancia de sus bordes (guía de onda coplanar). Los vertidos mantienen exactamente esta separación y la impedancia se calcula con ella.",
+ "No ground is poured beside a track whose class asks for a coplanar gap": "No hay masa vertida junto a una pista cuya clase pide una separación coplanar",
+ "Area with its own rules: click each corner; a double-click or Enter closes it, then E sets its clearance, track width and vias.": "Área con reglas propias: haga clic en cada esquina; doble clic o Intro la cierra, luego E ajusta su separación, ancho de pista y vías.",
+ "Diameter of new vias": "Diámetro de las vías nuevas",
+ "Drill of new vias": "Taladro de las vías nuevas",
+ "A via of the area needs a diameter and a smaller drill; the area keeps the vias of the nets.": "Una vía del área necesita un diámetro y un taladro menor; el área conserva las vías de las redes.",
+ "Clearances between nets, one on a line: HV_* : GND = 2.5 (mm). A side is the name of a net, a pattern with * and ?, or a class as @NAME. Such a clearance stands in place of those of the classes, wider or tighter; the first line that fits counts.": "Separaciones entre redes, una por línea: HV_* : GND = 2.5 (mm). Un lado es el nombre de una red, un patrón con * y ?, o una clase como @NOMBRE. Esa separación sustituye a las de las clases, mayor o menor; cuenta la primera línea que encaja.",
+ "Clearances between nets: line %1 cannot be read. Write it like HV_* : GND = 2.5": "Separaciones entre redes: no se puede leer la línea %1. Escríbala como HV_* : GND = 2.5"
 }

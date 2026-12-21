@@ -411,8 +411,7 @@ private:
             if (isSoft(item)) made.push_back(&item);
         }
         // Pieces by the 1 mm squares they reach into, with the widest gap of the rules around them.
-        Coord widest = m_board.rules.clearance;
-        for (const core::NetClass& netClass : m_board.rules.classes) widest = std::max(widest, netClass.clearance);
+        const Coord widest = m_board.widestClearance();
         const double square = 1e6, reach = static_cast<double>(widest);
         std::unordered_map<long long, std::vector<std::size_t>> squares;
         const auto key = [](long long x, long long y) { return (x << 32) ^ (y & 0xffffffffLL); };
@@ -506,6 +505,7 @@ private:
                 }
             }
         }
+        findAreaCells();
     }
 
     double cellX(int x) const { return static_cast<double>(m_originX + static_cast<Coord>(x) * m_grid); }
@@ -530,6 +530,98 @@ private:
     // vias into the pour are placed first and stay.
     bool isSoft(const CopperItem& item) const { return isMade(item) && !m_zoneNets.count(item.net); }
 
+    // ---- areas with a track width or a via of their own ----------------------
+
+    // Which width a cell takes on each layer: 0 = that of the net, 2i + 1 = inside area width i, 2i + 2 = along the
+    // edge of such an area, where the track changes and the wider of the two is kept free. And which via.
+    void findAreaCells() {
+        for (const core::RuleArea& area : m_board.ruleAreas) {
+            if (area.outline.size() < 3) continue;
+            if (area.trackWidth > 0 && m_areaWidths.size() < 100 && std::find(m_areaWidths.begin(), m_areaWidths.end(), area.trackWidth) == m_areaWidths.end()) m_areaWidths.push_back(area.trackWidth);
+            const std::pair via{area.viaDiameter, area.viaDrill};
+            if (area.viaDiameter > 0 && area.viaDrill > 0 && m_areaVias.size() < 200 && std::find(m_areaVias.begin(), m_areaVias.end(), via) == m_areaVias.end()) m_areaVias.push_back(via);
+        }
+        if (!m_areaVias.empty()) {
+            m_viaClass.assign(static_cast<std::size_t>(m_cells), 0);
+            for (int cell = 0; cell < m_cells; ++cell) {
+                for (const core::RuleArea& area : m_board.ruleAreas) {
+                    if (area.viaDiameter <= 0 || area.viaDrill <= 0 || area.outline.size() < 3 || !core::insidePolygon({cellX(cell % m_width), cellY(cell / m_width)}, area.outline)) continue;
+                    m_viaClass[static_cast<std::size_t>(cell)] = static_cast<std::uint8_t>(1 + (std::find(m_areaVias.begin(), m_areaVias.end(), std::pair{area.viaDiameter, area.viaDrill}) - m_areaVias.begin()));
+                    break;
+                }
+            }
+        }
+        if (m_areaWidths.empty()) return;
+        m_widthClass.assign(static_cast<std::size_t>(m_cells) * m_layers, 0);
+        std::vector<std::uint8_t> own(static_cast<std::size_t>(m_cells));
+        for (int layer = 0; layer < m_layers; ++layer) {
+            for (int cell = 0; cell < m_cells; ++cell) {
+                own[static_cast<std::size_t>(cell)] = 0;
+                for (const core::RuleArea& area : m_board.ruleAreas) {
+                    if (area.trackWidth <= 0 || area.outline.size() < 3 || (area.layer >= 0 && area.layer != layer) || !core::insidePolygon({cellX(cell % m_width), cellY(cell / m_width)}, area.outline)) continue;
+                    own[static_cast<std::size_t>(cell)] = static_cast<std::uint8_t>(1 + (std::find(m_areaWidths.begin(), m_areaWidths.end(), area.trackWidth) - m_areaWidths.begin()));
+                    break;
+                }
+            }
+            for (int y = 0; y < m_height; ++y) {
+                for (int x = 0; x < m_width; ++x) {
+                    const std::uint8_t mine = own[static_cast<std::size_t>(y * m_width + x)];
+                    bool edge = false;
+                    std::uint8_t widest = mine;
+                    for (int ny = std::max(0, y - 1); ny <= std::min(m_height - 1, y + 1); ++ny) {
+                        for (int nx = std::max(0, x - 1); nx <= std::min(m_width - 1, x + 1); ++nx) {
+                            const std::uint8_t other = own[static_cast<std::size_t>(ny * m_width + nx)];
+                            if (other == mine) continue;
+                            edge = true;
+                            if (other != 0 && (widest == 0 || m_areaWidths[other - 1u] > m_areaWidths[widest - 1u])) widest = other;
+                        }
+                    }
+                    if (widest != 0) m_widthClass[static_cast<std::size_t>(layer) * m_cells + static_cast<std::size_t>(y * m_width + x)] = static_cast<std::uint8_t>(2 * (widest - 1) + (edge ? 2 : 1));
+                }
+            }
+        }
+    }
+
+    // Whether a cell belongs to the width (or via) being marked just now.
+    bool counts(int cell) const { return !m_only || m_only[cell] == m_onlyClass; }
+
+    // Calls put(half) for every half width tracks have on a layer, the marks of each going only to its cells.
+    template <typename Put>
+    void perTrack(int layer, double half, Put put) {
+        if (m_areaWidths.empty()) {
+            put(half);
+            return;
+        }
+        m_only = &m_widthClass[static_cast<std::size_t>(layer) * m_cells];
+        m_onlyClass = 0;
+        put(half);
+        for (std::size_t i = 0; i < m_areaWidths.size(); ++i) {
+            const double inside = static_cast<double>(m_areaWidths[i]) / 2;
+            m_onlyClass = static_cast<std::uint8_t>(2 * i + 1);
+            put(inside);
+            m_onlyClass = static_cast<std::uint8_t>(2 * i + 2);
+            put(std::max(inside, half));
+        }
+        m_only = nullptr;
+    }
+    // The same for vias: put(half its diameter, half its drill).
+    template <typename Put>
+    void perVia(int net, Put put) {
+        const double half = static_cast<double>(m_board.viaDiameterOf(net)) / 2, drill = static_cast<double>(m_board.viaDrillOf(net)) / 2;
+        if (m_areaVias.empty()) {
+            put(half, drill);
+            return;
+        }
+        m_only = m_viaClass.data();
+        m_onlyClass = 0;
+        put(half, drill);
+        for (std::size_t i = 0; i < m_areaVias.size(); ++i) {
+            m_onlyClass = static_cast<std::uint8_t>(i + 1);
+            put(static_cast<double>(m_areaVias[i].first) / 2, static_cast<double>(m_areaVias[i].second) / 2);
+        }
+        m_only = nullptr;
+    }
+
     // Raises every cell of `grid` whose centre is closer than `reach` to the shape.
     void mark(std::uint8_t* grid, const Shape& shape, double reach, std::uint8_t level) {
         const double g = static_cast<double>(m_grid);
@@ -540,7 +632,7 @@ private:
         for (int y = y0; y <= y1; ++y) {
             for (int x = x0; x <= x1; ++x) {
                 std::uint8_t& cell = grid[y * m_width + x];
-                if (cell < level && core::distance({cellX(x), cellY(y)}, shape) < reach) {
+                if (cell < level && counts(y * m_width + x) && core::distance({cellX(x), cellY(y)}, shape) < reach) {
                     cell = level;
                 }
             }
@@ -558,6 +650,12 @@ private:
     // once: finding the class of a net by its name for every pair of pieces was a good part of the run.
     core::Coord gapTo(int net, const CopperItem& item, int layer) const {
         if (!m_board.ruleAreas.empty()) return m_board.clearanceAround(net, item.net, item.shape, layer);
+        if (!m_board.rules.pairClearances.empty()) {
+            const auto key = std::minmax(net, item.net);
+            const auto found = m_pairGap.find(key);
+            if (found != m_pairGap.end()) return found->second;
+            return m_pairGap[key] = m_board.clearanceBetween(net, item.net);
+        }
         if (m_netClearance.size() != m_board.nets.size()) {
             m_netClearance.resize(m_board.nets.size());
             for (std::size_t i = 0; i < m_netClearance.size(); ++i) m_netClearance[i] = m_board.clearanceOf(static_cast<int>(i));
@@ -589,7 +687,7 @@ private:
     }
     void markPad(std::uint8_t* grid, std::size_t pad, const Shape& shape, double reach, std::uint8_t level) {
         for (int cell : padCells(pad, shape, reach)) {
-            if (grid[cell] < level) grid[cell] = level;
+            if (grid[cell] < level && counts(cell)) grid[cell] = level;
         }
     }
     // The same for a track or a via, known by where it lies and how wide it is: one taken out to let
@@ -619,7 +717,7 @@ private:
             found = m_laidCells.emplace(key, std::move(cells)).first;
         }
         for (int cell : found->second) {
-            if (grid[cell] < level) grid[cell] = level;
+            if (grid[cell] < level && counts(cell)) grid[cell] = level;
         }
     }
 
@@ -718,15 +816,15 @@ private:
                 const Shape side = Shape::capsule(core::toVec(m_board.outline[i]),
                     core::toVec(m_board.outline[(i + 1) % m_board.outline.size()]), 0);
                 for (int layer = 0; layer < m_layers; ++layer) {
-                    mark(&m_track[static_cast<std::size_t>(layer) * m_cells], side, widened(edge + halfOn[static_cast<std::size_t>(layer)]), kHard);
+                    perTrack(layer, halfOn[static_cast<std::size_t>(layer)], [&](double half) { mark(&m_track[static_cast<std::size_t>(layer) * m_cells], side, widened(edge + half), kHard); });
                 }
-                markVia(side, edge + halfVia + kSlack, kHard, -1);
+                perVia(net, [&](double halfVia, double) { markVia(side, edge + halfVia + kSlack, kHard, -1); });
             }
             for (const Shape& hole : core::mechanicalHoles(m_board)) {
                 for (int layer = 0; layer < m_layers; ++layer) {
-                    mark(&m_track[static_cast<std::size_t>(layer) * m_cells], hole, widened(holeGap + halfOn[static_cast<std::size_t>(layer)]), kHard);
+                    perTrack(layer, halfOn[static_cast<std::size_t>(layer)], [&](double half) { mark(&m_track[static_cast<std::size_t>(layer) * m_cells], hole, widened(holeGap + half), kHard); });
                 }
-                markVia(hole, holeGap + halfVia + kSlack, kHard, -1);
+                perVia(net, [&](double halfVia, double) { markVia(hole, holeGap + halfVia + kSlack, kHard, -1); });
             }
             // The openings cut through the board: nothing inside, and the edge clearance around them.
             for (const std::vector<Point>& cutout : m_board.cutouts) {
@@ -746,9 +844,9 @@ private:
                 for (std::size_t i = 0; i < cutout.size(); ++i) {
                     const Shape side = Shape::capsule(core::toVec(cutout[i]), core::toVec(cutout[(i + 1) % cutout.size()]), 0);
                     for (int layer = 0; layer < m_layers; ++layer) {
-                        mark(&m_track[static_cast<std::size_t>(layer) * m_cells], side, widened(edgeGap + halfOn[static_cast<std::size_t>(layer)]), kHard);
+                        perTrack(layer, halfOn[static_cast<std::size_t>(layer)], [&](double half) { mark(&m_track[static_cast<std::size_t>(layer) * m_cells], side, widened(edgeGap + half), kHard); });
                     }
-                    markVia(side, edgeGap + halfVia + kSlack, kHard, -1);
+                    perVia(net, [&](double halfVia, double) { markVia(side, edgeGap + halfVia + kSlack, kHard, -1); });
                 }
             }
             // Areas the user keeps free of copper.
@@ -772,12 +870,12 @@ private:
                     const Shape side = Shape::capsule(core::toVec(keepout.outline[i]), core::toVec(keepout.outline[(i + 1) % keepout.outline.size()]), 0);
                     for (int layer = 0; tracks && layer < m_layers; ++layer) {
                         if (keepout.layer < 0 || keepout.layer == layer) {
-                            mark(&m_track[static_cast<std::size_t>(layer) * m_cells], side, widened(halfOn[static_cast<std::size_t>(layer)]), kHard);
+                            perTrack(layer, halfOn[static_cast<std::size_t>(layer)], [&](double half) { mark(&m_track[static_cast<std::size_t>(layer) * m_cells], side, widened(half), kHard); });
                         }
                     }
-                    if (vias) mark(m_via.data(), side, halfVia + kSlack, kHard);
+                    if (vias) perVia(net, [&](double halfVia, double) { mark(m_via.data(), side, halfVia + kSlack, kHard); });
                     for (int layer = 0; spans && vias && layer < m_layers; ++layer) {
-                        if (keepout.layer < 0 || keepout.layer == layer) mark(viaOn(layer), side, halfVia + kSlack, kHard);
+                        if (keepout.layer < 0 || keepout.layer == layer) perVia(net, [&](double halfVia, double) { mark(viaOn(layer), side, halfVia + kSlack, kHard); });
                     }
                 }
             }
@@ -805,10 +903,10 @@ private:
         // The farthest any copper reaches into the grids of this net.
         double farthest = halfVia;
         for (double half : halfOn) farthest = std::max(farthest, half);
+        for (const auto& [diameter, drill] : m_areaVias) farthest = std::max(farthest, static_cast<double>(diameter) / 2);
+        for (const core::Coord width : m_areaWidths) farthest = std::max(farthest, static_cast<double>(width) / 2);
         if (windowed()) {
-            core::Coord widest = m_board.rules.clearance;
-            for (std::size_t n = 0; n < m_board.nets.size(); ++n) widest = std::max(widest, m_board.clearanceOf(static_cast<int>(n)));
-            for (const core::RuleArea& area : m_board.ruleAreas) widest = std::max(widest, area.clearance);
+            const core::Coord widest = m_board.widestClearance();
             farthest = widened(static_cast<double>(widest) + farthest + static_cast<double>(m_board.rules.holeToHole)) + g;
         }
         std::size_t padNumber = 0;   // pads come in one order every time: the footprints stay as they are
@@ -828,9 +926,9 @@ private:
                 // No via inside a surface-mount pad, not even of the same net:
                 // solder would run into the hole.
                 if (isPad && item.layer >= 0) {
-                    markPad(m_via.data(), pad, item.shape, halfVia + kSlack, kHard);
+                    perVia(net, [&](double halfVia, double) { markPad(m_via.data(), pad, item.shape, halfVia + kSlack, kHard); });
                     // A buried via under it is no via in the pad: only the pad's own layer.
-                    if (spans && item.layer < m_layers) markPad(viaOn(item.layer), pad, item.shape, halfVia + kSlack, kHard);
+                    if (spans && item.layer < m_layers) perVia(net, [&](double halfVia, double) { markPad(viaOn(item.layer), pad, item.shape, halfVia + kSlack, kHard); });
                 }
                 continue;
             }
@@ -841,23 +939,23 @@ private:
             for (int layer = 0; layer < m_layers; ++layer) {
                 if (item.onLayer(layer)) {
                     if (isPad) {
-                        markPad(&m_track[static_cast<std::size_t>(layer) * m_cells], pad, item.shape, widened(clearance + halfOn[static_cast<std::size_t>(layer)]), level);
+                        perTrack(layer, halfOn[static_cast<std::size_t>(layer)], [&](double half) { markPad(&m_track[static_cast<std::size_t>(layer) * m_cells], pad, item.shape, widened(clearance + half), level); });
                     } else {
-                        markLaid(&m_track[static_cast<std::size_t>(layer) * m_cells], item, widened(clearance + halfOn[static_cast<std::size_t>(layer)]), level);
+                        perTrack(layer, halfOn[static_cast<std::size_t>(layer)], [&](double half) { markLaid(&m_track[static_cast<std::size_t>(layer) * m_cells], item, widened(clearance + half), level); });
                     }
                 }
             }
             if (isPad) {
-                markPad(m_via.data(), pad, item.shape, clearance + halfVia + kSlack, level);
+                perVia(net, [&](double halfVia, double) { markPad(m_via.data(), pad, item.shape, clearance + halfVia + kSlack, level); });
             } else {
-                markLaid(m_via.data(), item, clearance + halfVia + kSlack, level);
+                perVia(net, [&](double halfVia, double) { markLaid(m_via.data(), item, clearance + halfVia + kSlack, level); });
             }
             for (int layer = 0; spans && layer < m_layers; ++layer) {
                 if (!item.onLayer(layer)) continue;
                 if (isPad) {
-                    markPad(viaOn(layer), pad, item.shape, clearance + halfVia + kSlack, level);
+                    perVia(net, [&](double halfVia, double) { markPad(viaOn(layer), pad, item.shape, clearance + halfVia + kSlack, level); });
                 } else {
-                    markLaid(viaOn(layer), item, clearance + halfVia + kSlack, level);
+                    perVia(net, [&](double halfVia, double) { markLaid(viaOn(layer), item, clearance + halfVia + kSlack, level); });
                 }
             }
         }
@@ -865,11 +963,12 @@ private:
         // the holes of vias and of through-hole pads.
         const double wall = static_cast<double>(m_board.rules.holeToHole);
         if (wall > 0) {
-            const double ownDrill = static_cast<double>(m_board.viaDrillOf(net)) / 2;
             // Holes are kept apart on every layer: a blind hole and a through one near it are drilled into one board.
             const auto markHole = [&](const Shape& hole) {
-                markCapsule(m_via.data(), hole, wall + ownDrill + kSlack, kHard);
-                for (int layer = 0; spans && layer < m_layers; ++layer) markCapsule(viaOn(layer), hole, wall + ownDrill + kSlack, kHard);
+                perVia(net, [&](double, double ownDrill) {
+                    markCapsule(m_via.data(), hole, wall + ownDrill + kSlack, kHard);
+                    for (int layer = 0; spans && layer < m_layers; ++layer) markCapsule(viaOn(layer), hole, wall + ownDrill + kSlack, kHard);
+                });
             };
             for (const core::Via& via : m_board.vias) {
                 markHole(Shape::circle(core::toVec(via.position), static_cast<double>(via.drill) / 2));
@@ -893,6 +992,15 @@ private:
     }
 
     bool stubClear(int net, int layer, Vec2 a, Vec2 b, bool soft, core::Coord width = 0) const {
+        if (width <= 0 && !m_areaWidths.empty()) {
+            // Parted where an area has a width of its own, as addTrack() lays it.
+            const auto rounded = [](Vec2 p) { return Point{static_cast<core::Coord>(std::llround(p.x)), static_cast<core::Coord>(std::llround(p.y))}; };
+            const std::vector<core::Track> pieces = core::trackPieces(m_board, net, layer, rounded(a), rounded(b), widthOn(net, layer));
+            for (const core::Track& piece : pieces) {
+                if (!stubClear(net, layer, core::toVec(piece.a), core::toVec(piece.b), soft, piece.width)) return false;
+            }
+            if (!pieces.empty()) return true;
+        }
         const double half = static_cast<double>(width > 0 ? width : widthOn(net, layer)) / 2;
         const Shape stub = Shape::capsule(a, b, half);
         const bool boxed = m_copperLow.size() == m_copper.size();
@@ -1264,6 +1372,13 @@ private:
         if (a == b) {
             return;
         }
+        if (width <= 0 && !m_areaWidths.empty()) {
+            for (const core::Track& piece : core::trackPieces(m_board, net, layer, a, b, widthOn(net, layer))) {
+                m_board.tracks.push_back(piece);
+                m_madeTrack.push_back(1);
+            }
+            return;
+        }
         m_board.tracks.push_back({net, layer, a, b, width > 0 ? width : widthOn(net, layer)});
         m_madeTrack.push_back(1);
     }
@@ -1294,7 +1409,8 @@ private:
                     return via.net == net && via.position == at && core::viaOnLayer(m_board, via, above) && core::viaOnLayer(m_board, via, below);
                 });
                 if (!there) {
-                    core::Via via{net, at, m_board.viaDiameterOf(net), m_board.viaDrillOf(net)};
+                    const auto [diameter, drilled] = m_board.viaSizeAt(net, at);
+                    core::Via via{net, at, diameter, drilled};
                     // The shortest blind or buried via of the rules that joins both layers and has room
                     // there, else a through via.
                     const int cell = path[i] % m_cells;
@@ -1316,12 +1432,12 @@ private:
                     // The next connection of this net keeps the wall between holes from this via too;
                     // the grids are built once for a net, before its first connection.
                     if (m_board.rules.holeToHole > 0) {
-                        const double drill = static_cast<double>(m_board.viaDrillOf(net)) / 2;
-                        const Shape hole = Shape::circle(core::toVec(at), drill);
-                        mark(m_via.data(), hole, static_cast<double>(m_board.rules.holeToHole) + drill + kSlack, kHard);
-                        for (int layer = 0; !m_spans.empty() && layer < m_layers; ++layer) {
-                            mark(&m_viaOn[static_cast<std::size_t>(layer) * m_cells], hole, static_cast<double>(m_board.rules.holeToHole) + drill + kSlack, kHard);
-                        }
+                        const double wall = static_cast<double>(m_board.rules.holeToHole);
+                        const Shape hole = Shape::circle(core::toVec(at), static_cast<double>(drilled) / 2);
+                        perVia(net, [&](double, double drill) {
+                            mark(m_via.data(), hole, wall + drill + kSlack, kHard);
+                            for (int layer = 0; !m_spans.empty() && layer < m_layers; ++layer) mark(&m_viaOn[static_cast<std::size_t>(layer) * m_cells], hole, wall + drill + kSlack, kHard);
+                        });
                     }
                 }
                 start = i;
@@ -1404,9 +1520,7 @@ private:
         // rules of their own: there a clearance can be wider than any the nets have.
         m_binned = 0;
         if (m_board.ruleAreas.empty()) {
-            core::Coord widest = m_board.rules.clearance;
-            for (std::size_t n = 0; n < m_board.nets.size(); ++n) widest = std::max(widest, m_board.clearanceOf(static_cast<int>(n)));
-            const double reach = static_cast<double>(widest) + kSlack;
+            const double reach = static_cast<double>(m_board.widestClearance()) + kSlack;
             m_binsAcross = std::max(1, static_cast<int>(std::ceil(static_cast<double>(m_width) * static_cast<double>(m_grid) / kBin)));
             m_binsDown = std::max(1, static_cast<int>(std::ceil(static_cast<double>(m_height) * static_cast<double>(m_grid) / kBin)));
             m_bins.assign(static_cast<std::size_t>(m_binsAcross) * m_binsDown, {});
@@ -1807,6 +1921,13 @@ private:
     // stays out of the keepouts.
     bool pieceClear(int net, int layer, Vec2 a, Vec2 b, core::Coord width) const {
         if (!stubClear(net, layer, a, b, false, width)) return false;
+        if (!m_areaWidths.empty()) {
+            // A track moved to a shorter way does not run into an area that asks for another width.
+            const auto rounded = [](Vec2 p) { return Point{static_cast<core::Coord>(std::llround(p.x)), static_cast<core::Coord>(std::llround(p.y))}; };
+            for (const core::Track& piece : core::trackPieces(m_board, net, layer, rounded(a), rounded(b), width)) {
+                if (piece.width != width) return false;
+            }
+        }
         const double half = static_cast<double>(width) / 2;
         // Not into the poured copper of another net as it lies now: a pour cut apart could leave its pads
         // without a way to each other. Where the old tracks were, the pour is poured again.
@@ -1940,6 +2061,7 @@ private:
 
     bool viaRoomAt(std::size_t index, Point at) const {
         const core::Via& via = m_board.vias[index];
+        if (!m_areaVias.empty() && m_board.viaSizeAt(via.net, at) != m_board.viaSizeAt(via.net, via.position)) return false;   // another size is asked there
         const core::Coord diameter = via.diameter > 0 ? via.diameter : m_board.viaDiameterOf(via.net);
         const core::Coord drill = via.drill > 0 ? via.drill : m_board.viaDrillOf(via.net);
         for (int layer = 0; layer < m_layers; ++layer) {
@@ -2445,6 +2567,12 @@ private:
     std::vector<std::uint8_t> m_pour;                 // per node: another net's pour covers this cell (empty when none does in part)
     std::vector<std::vector<int>> m_zoneCells;        // the cells each pour with an outline of its own covers
     mutable std::map<std::pair<int, int>, core::Coord> m_widthOn;  // by net and layer
+    mutable std::map<std::pair<int, int>, core::Coord> m_pairGap;  // the clearance of two nets, with rules between pairs of nets
+    std::vector<core::Coord> m_areaWidths;                          // the track widths areas ask for (findAreaCells)
+    std::vector<std::pair<core::Coord, core::Coord>> m_areaVias;    // and their vias: diameter, drill
+    std::vector<std::uint8_t> m_widthClass, m_viaClass;             // which of them a cell has
+    const std::uint8_t* m_only = nullptr;                           // marks go only to cells of this class
+    std::uint8_t m_onlyClass = 0;
     mutable std::vector<core::Coord> m_netClearance;  // of every net, by its class; the rules do not change while routing
     std::vector<std::map<double, std::vector<int>>> m_padCells;  // for each pad and reach, the cells it blocks
     struct KeyHash {

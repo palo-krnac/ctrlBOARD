@@ -884,6 +884,136 @@ TEST_CASE("A track leaves a pad narrowed when its neighbours leave no room for i
     REQUIRE_FALSE(route::neckDown(board, mid, 0, pad, far, true, false).found);
 }
 
+TEST_CASE("The autorouter keeps to the track width and the vias of an area with its own rules") {
+    // Two rows of pads leave a gap only a narrow track fits through; an area there asks for one.
+    Board board;
+    board.setRectangularOutline(fromMm(40), fromMm(20));
+    board.rules.trackWidth = fromMm(0.6);
+    board.rules.clearance = fromMm(0.2);
+    board.rules.minTrackWidth = fromMm(0.1);
+    const int net = board.addNet("SIG"), below = board.addNet("BELOW"), above = board.addNet("ABOVE");
+    const auto part = [&](const std::string& name, int of, double x, double y, double w, double h) {
+        Footprint footprint;
+        footprint.reference = name;
+        footprint.position = {fromMm(x), fromMm(y)};
+        Pad pad;
+        pad.name = "1";
+        pad.net = of;
+        pad.width = fromMm(w);
+        pad.height = fromMm(h);
+        pad.type = PadType::ThroughHole;   // on both layers: there is no other way round
+        pad.drill = fromMm(0.8);
+        footprint.pads = {pad};
+        board.footprints.push_back(footprint);
+    };
+    part("J1", net, 5, 10, 1.5, 1.5);
+    part("J2", net, 35, 10, 1.5, 1.5);
+    part("W1", below, 20, 5, 2, 8.8);      // up to y = 9.4 and, with the next, a gap of 0.8 mm
+    part("W2", above, 20, 14.8, 2, 9.2);   // from y = 10.2
+    Board closed = board;
+    CHECK(route::autoroute(closed).routed == 0);
+    board.ruleAreas.push_back({"tight", -1, {{fromMm(17), fromMm(7)}, {fromMm(23), fromMm(7)}, {fromMm(23), fromMm(13)}, {fromMm(17), fromMm(13)}}, 0, 0, fromMm(0.25)});
+    Board routed = board;
+    CHECK(route::autoroute(routed).routed == 1);
+    for (const Track& track : routed.tracks) {
+        const bool inside = track.a.x >= fromMm(17) && track.a.x <= fromMm(23) && track.b.x >= fromMm(17) && track.b.x <= fromMm(23);
+        INFO(toMm(track.a.x) << "," << toMm(track.a.y) << " - " << toMm(track.b.x) << "," << toMm(track.b.y));
+        CHECK(track.width == (inside ? fromMm(0.25) : fromMm(0.6)));
+    }
+    for (const drc::Violation& violation : drc::check(routed).violations) {
+        INFO(violation.message);
+        CHECK(violation.severity != Severity::Error);
+    }
+    // Vias: a net whose ends are on two faces goes through one inside the area, of its size.
+    Board faces;
+    faces.setRectangularOutline(fromMm(30), fromMm(20));
+    const int down = faces.addNet("DOWN");
+    for (const auto& [name, x, side] : {std::tuple{"A", 5.0, Side::Front}, std::tuple{"B", 25.0, Side::Back}}) {
+        Footprint footprint;
+        footprint.reference = name;
+        footprint.position = {fromMm(x), fromMm(10)};
+        footprint.side = side;
+        Pad pad;
+        pad.name = "1";
+        pad.net = down;
+        pad.width = pad.height = fromMm(1);
+        footprint.pads = {pad};
+        faces.footprints.push_back(footprint);
+    }
+    RuleArea small;
+    small.outline = {{fromMm(0), fromMm(0)}, {fromMm(30), fromMm(0)}, {fromMm(30), fromMm(20)}, {fromMm(0), fromMm(20)}};
+    small.viaDiameter = fromMm(0.45);
+    small.viaDrill = fromMm(0.2);
+    faces.ruleAreas.push_back(small);
+    CHECK(route::autoroute(faces).routed == 1);
+    REQUIRE(faces.vias.size() == 1);
+    CHECK(faces.vias[0].diameter == fromMm(0.45));
+    CHECK(faces.vias[0].drill == fromMm(0.2));
+    const Board loaded = io::readBoard(io::writeBoard(faces));
+    CHECK(loaded.ruleAreas == faces.ruleAreas);
+}
+
+TEST_CASE("Clearances between two sides stand in place of those of the classes, for the check, the pours and the routers") {
+    std::vector<PairClearance> rules;
+    std::string problem;
+    int line = 0;
+    REQUIRE(parsePairClearances("# mains\nHV_* : * = 2,5 mm\n@FAST : CS# = 0.125  # tight\n\n", rules, &problem, &line));
+    REQUIRE(rules.size() == 2);
+    CHECK(rules[0] == PairClearance{"HV_*", "*", fromMm(2.5)});
+    CHECK(rules[1] == PairClearance{"@FAST", "CS#", fromMm(0.125)});
+    CHECK(pairClearanceText(rules) == "HV_* : * = 2.5\n@FAST : CS# = 0.125\n");
+    std::vector<PairClearance> again;
+    REQUIRE(parsePairClearances(pairClearanceText(rules), again));
+    CHECK(again == rules);
+    for (const char* bad : {"A : B", "A = 2", " : B = 2", "A : B = 0", "A : B = -1", "A : B = x", "A : B = 1.2.3"}) {
+        CHECK_FALSE(parsePairClearances(std::string("OK : OK = 1\n") + bad, again, &problem, &line));
+        CHECK(line == 2);
+        CHECK(again == rules);   // left as it was
+    }
+    Board board;
+    board.setRectangularOutline(fromMm(40), fromMm(20));
+    const int hv = board.addNet("HV_L"), hv2 = board.addNet("HV_N"), sig = board.addNet("SIG"), cs = board.addNet("CS#");
+    NetClass fast;
+    fast.name = "FAST";
+    fast.patterns = {"SIG"};
+    fast.clearance = fromMm(0.3);
+    board.rules.classes.push_back(fast);
+    board.rules.pairClearances = {{"HV_*", "HV_*", fromMm(1)}, rules[0], rules[1]};
+    CHECK(board.clearanceBetween(hv, hv2) == fromMm(1));
+    CHECK(board.clearanceBetween(sig, hv) == fromMm(2.5));
+    CHECK(board.clearanceBetween(hv, sig) == fromMm(2.5));
+    CHECK(board.clearanceBetween(sig, cs) == fromMm(0.125));   // tighter than its class
+    CHECK(board.widestClearance() == fromMm(2.5));
+    // The check, 1 mm apart: too near for the mains, fine between the others.
+    board.tracks.push_back({hv, 0, {fromMm(5), fromMm(10)}, {fromMm(35), fromMm(10)}, fromMm(0.2)});
+    board.tracks.push_back({sig, 0, {fromMm(5), fromMm(11.2)}, {fromMm(35), fromMm(11.2)}, fromMm(0.2)});
+    board.tracks.push_back({cs, 0, {fromMm(5), fromMm(11.6)}, {fromMm(35), fromMm(11.6)}, fromMm(0.2)});
+    int near = 0;
+    for (const drc::Violation& violation : drc::check(board).violations) near += violation.type == "clearance";
+    CHECK(near == 2);
+    CHECK_FALSE(route::trackIsClear(board, sig, 0, {fromMm(5), fromMm(8)}, {fromMm(35), fromMm(8)}, fromMm(0.2)));
+    CHECK(route::trackIsClear(board, sig, 0, {fromMm(5), fromMm(7.2)}, {fromMm(35), fromMm(7.2)}, fromMm(0.2)));
+    // A net routed by itself goes round at that distance.
+    Board routed = board;
+    routed.tracks.resize(1);
+    routed.tracks[0] = {hv, 0, {fromMm(20), fromMm(5)}, {fromMm(20), fromMm(15)}, fromMm(0.4), true};
+    routed.rules.layerUse = {};
+    for (const auto& [name, x] : {std::pair{"A", 5.0}, std::pair{"B", 35.0}}) {
+        Footprint footprint;
+        footprint.reference = name;
+        footprint.position = {fromMm(x), fromMm(10)};
+        Pad pad;
+        pad.name = "1";
+        pad.net = sig;
+        pad.width = pad.height = fromMm(1);
+        footprint.pads = {pad};
+        routed.footprints.push_back(footprint);
+    }
+    CHECK(route::autoroute(routed).routed == 1);
+    for (const drc::Violation& violation : drc::check(routed).violations) CHECK(violation.type != "clearance");
+    CHECK(io::readBoard(io::writeBoard(board)).rules == board.rules);
+}
+
 TEST_CASE("Routers use the tighter clearance of an area for copper wholly inside it") {
     // Two pads 0.6 mm apart edge to edge; a track 0.2 wide between them needs 0.2 + 2 x clearance.
     Board board;

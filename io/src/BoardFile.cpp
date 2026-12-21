@@ -973,6 +973,10 @@ std::string writeBoard(const Board& board) {
         for (const auto& [first, last] : board.rules.viaSpans) spans.push_back({first, last});
         j["rules"]["via_spans"] = spans;
     }
+    if (!board.rules.pairClearances.empty()) {
+        j["rules"]["pair_clearances"] = json::array();
+        for (const PairClearance& rule : board.rules.pairClearances) j["rules"]["pair_clearances"].push_back({{"a", rule.a}, {"b", rule.b}, {"clearance", rule.clearance}});
+    }
     if (!board.rules.classes.empty()) {
         json classes = json::array();
         for (const NetClass& netClass : board.rules.classes) {
@@ -983,6 +987,7 @@ std::string writeBoard(const Board& board) {
             if (netClass.viaDrill > 0) entry["via_drill"] = netClass.viaDrill;
             if (netClass.impedance > 0) entry["impedance"] = netClass.impedance;
             if (netClass.diffImpedance > 0) entry["diff_impedance"] = netClass.diffImpedance;
+            if (netClass.coplanarGap > 0) entry["coplanar_gap"] = netClass.coplanarGap;
             classes.push_back(entry);
         }
         j["rules"]["classes"] = classes;
@@ -1160,6 +1165,8 @@ std::string writeBoard(const Board& board) {
                           {"clearance", area.clearance}, {"min_track_width", area.minTrackWidth}, {"outline", json::array()}};
             for (Point p : area.outline) entry["outline"].push_back(point(p));
             if (area.trackWidth > 0) entry["track_width"] = area.trackWidth;
+            if (area.viaDiameter > 0) entry["via_diameter"] = area.viaDiameter;
+            if (area.viaDrill > 0) entry["via_drill"] = area.viaDrill;
             if (area.group != 0) entry["group"] = area.group;
             j["rule_areas"].push_back(entry);
         }
@@ -1277,6 +1284,11 @@ Board readBoard(const std::string& text) {
                 if (first < 0 || last >= board.copperLayers || first == last) continue;
                 if (std::find(rules.viaSpans.begin(), rules.viaSpans.end(), std::pair{first, last}) == rules.viaSpans.end()) rules.viaSpans.push_back({first, last});
             }
+            for (const json& entry : r.value("pair_clearances", json::array())) {
+                if (!entry.is_object()) continue;
+                const PairClearance rule{entry.value("a", ""), entry.value("b", ""), entry.value("clearance", Coord{0})};
+                if (!rule.a.empty() && !rule.b.empty() && rule.clearance > 0) rules.pairClearances.push_back(rule);
+            }
             for (const json& entry : r.value("classes", json::array())) {
                 NetClass netClass;
                 netClass.name = entry.value("name", "");
@@ -1287,6 +1299,7 @@ Board readBoard(const std::string& text) {
                 netClass.viaDrill = entry.value("via_drill", Coord{0});
                 netClass.impedance = entry.value("impedance", json(0)).is_number() ? std::max(0.0, entry.value("impedance", 0.0)) : 0.0;
                 netClass.diffImpedance = entry.value("diff_impedance", json(0)).is_number() ? std::max(0.0, entry.value("diff_impedance", 0.0)) : 0.0;
+                netClass.coplanarGap = entry.value("coplanar_gap", json(0)).is_number_integer() ? std::max<Coord>(0, entry.value("coplanar_gap", Coord{0})) : 0;
                 rules.classes.push_back(netClass);
             }
             rules.maskExpansion = r.value("mask_expansion", rules.maskExpansion);
@@ -1493,6 +1506,9 @@ Board readBoard(const std::string& text) {
             area.clearance = entry.value("clearance", Coord{0});
             area.minTrackWidth = entry.value("min_track_width", Coord{0});
             area.trackWidth = entry.value("track_width", json(0)).is_number_integer() ? std::max<Coord>(0, entry.value("track_width", Coord{0})) : 0;
+            const Coord diameter = entry.value("via_diameter", json(0)).is_number_integer() ? entry.value("via_diameter", Coord{0}) : 0;
+            const Coord drill = entry.value("via_drill", json(0)).is_number_integer() ? entry.value("via_drill", Coord{0}) : 0;
+            if (drill > 0 && diameter > drill) area.viaDiameter = diameter, area.viaDrill = drill;
             for (const json& p : entry.value("outline", json::array())) area.outline.push_back(toPoint(p));
             area.group = entry.value("group", json(0)).is_number_integer() ? entry.value("group", 0) : 0;
             if (area.outline.size() >= 3) board.ruleAreas.push_back(area);

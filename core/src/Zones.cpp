@@ -133,9 +133,8 @@ void fillZone(Board& board, std::size_t index, bool keepLoosePieces, std::vector
     // What it keeps away from, each grown by its distance. Copper drawn as it is (solid) stops only at its own outline.
     // Only what comes near the zone counts: its box, widened by the widest distance kept.
     const Clipper2Lib::Rect64 zoneBox = Clipper2Lib::GetBounds(region);
-    Coord widest = std::max({board.rules.clearance, board.rules.holeClearance, board.rules.edgeClearance, zone.edgeClearance, zone.thermalGap});
-    for (const NetClass& rules : board.rules.classes) widest = std::max(widest, rules.clearance);
-    for (const RuleArea& rules : board.ruleAreas) widest = std::max(widest, rules.clearance);
+    Coord widest = std::max({board.widestClearance(), board.rules.holeClearance, board.rules.edgeClearance, zone.edgeClearance, zone.thermalGap});
+    for (const NetClass& rules : board.rules.classes) widest = std::max(widest, rules.coplanarGap);
     const double reachOut = 1e6 + 2 * static_cast<double>(widest) + 10 * radius;
     const auto near = [&](Vec2 low, Vec2 high) {
         return high.x >= static_cast<double>(zoneBox.left) - reachOut && low.x <= static_cast<double>(zoneBox.right) + reachOut &&
@@ -181,7 +180,11 @@ void fillZone(Board& board, std::size_t index, bool keepLoosePieces, std::vector
             if (!item.onLayer(zone.layer) || item.kind == CopperItem::Kind::Zone || !near(item.shape.min(), item.shape.max())) continue;
             if (item.net != zone.net) {
                 // An area with a wider clearance around this copper is kept; a tighter one is used for copper wholly inside it.
-                away.add(item.shape, static_cast<double>(std::max(zone.clearance, board.clearanceAround(zone.net, item.net, item.shape, zone.layer))));
+                const Coord rules = board.clearanceAround(zone.net, item.net, item.shape, zone.layer);
+                // Beside a track of a coplanar waveguide the pour stands exactly at its gap, whatever its own clearance is.
+                const bool outer = zone.layer == 0 || zone.layer == board.copperLayers - 1;
+                const Coord coplanar = outer && item.kind == CopperItem::Kind::Track ? coplanarGapOf(board, item.net) : 0;
+                away.add(item.shape, static_cast<double>(std::max(coplanar > 0 ? coplanar : zone.clearance, rules)));
             } else if (item.kind == CopperItem::Kind::Pad && zone.padConnection == Zone::PadConnection::None) {
                 away.add(item.shape, static_cast<double>(board.rules.clearance));
             }

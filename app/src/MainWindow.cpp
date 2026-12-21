@@ -1990,7 +1990,7 @@ void MainWindow::buildActions() {
         auto* zForm = new QFormLayout(zPage);
         auto* kind = new QComboBox(zPage);
         kind->setObjectName(QStringLiteral("kind"));
-        kind->addItems({tr("On an outer layer over a plane (microstrip)"), tr("Between two planes (stripline)")});
+        kind->addItems({tr("On an outer layer over a plane (microstrip)"), tr("Between two planes (stripline)"), tr("On an outer layer over a plane, ground poured beside it (coplanar)")});
         auto* w = box("width", 0.01, 50, 0.3, 3, tr(" mm"));
         auto* h = box("height", 0.01, 10, 0.2, 3, tr(" mm"));
         auto* nearer = box("nearer", 0, 10, 0, 3, tr(" mm"));
@@ -1998,6 +1998,7 @@ void MainWindow::buildActions() {
         auto* t = box("zcopper", 0, 500, copper, 0, tr(" µm"));
         auto* er = box("er", 1, 20, 4.3, 2, QString());
         auto* gap = box("gap", 0.01, 50, 0.2, 3, tr(" mm"));
+        auto* ground = box("coplanarGap", 0.01, 50, 0.2, 3, tr(" mm"));
         auto* zOut = new QLabel(zPage);
         zOut->setObjectName(QStringLiteral("impedanceResult"));
         zOut->setTextInteractionFlags(Qt::TextSelectableByMouse);
@@ -2010,7 +2011,7 @@ void MainWindow::buildActions() {
             if (index < 1) return;
             const core::TrackSurround around = core::trackSurround(m_session.board, index - 1);
             if (around.height <= 0) return;  // a board of one layer has no plane to count against
-            kind->setCurrentIndex(around.stripline ? 1 : 0);
+            if (around.stripline || kind->currentIndex() == 1) kind->setCurrentIndex(around.stripline ? 1 : 0);   // coplanar stays coplanar
             h->setValue(core::toMm(around.height));
             nearer->setValue(around.stripline ? core::toMm(around.nearer) : 0);
             t->setValue(core::toMm(around.copper) * 1000);
@@ -2023,6 +2024,7 @@ void MainWindow::buildActions() {
         zForm->addRow(tr("Between two planes: dielectric to the nearer one"), nearer);
         zForm->addRow(tr("Copper"), t);
         zForm->addRow(tr("Permittivity of the dielectric"), er);
+        zForm->addRow(tr("Gap to the ground beside the track"), ground);
         zForm->addRow(tr("Gap of a pair"), gap);
         zForm->addRow(zOut);
         // The other way round: the width for an impedance, with the same dielectric and copper.
@@ -2034,11 +2036,14 @@ void MainWindow::buildActions() {
         zForm->addRow(widthFor);
         const auto impedance = [=] {
             const bool strip = kind->currentIndex() == 1;
+            const bool coplanar = kind->currentIndex() == 2;
             nearer->setEnabled(strip);
+            ground->setEnabled(coplanar);
             // Off the middle only when the nearer plane is said and the farther one is really farther.
             const double farther = h->value() - t->value() / 1000 - nearer->value();
             const bool offMiddle = strip && nearer->value() > 0 && farther > nearer->value();
-            const double single = offMiddle ? calc::asymmetricStripline(w->value(), nearer->value(), farther, t->value() / 1000, er->value())
+            const double single = coplanar    ? calc::coplanar(w->value(), ground->value(), h->value(), t->value() / 1000, er->value())
+                                  : offMiddle ? calc::asymmetricStripline(w->value(), nearer->value(), farther, t->value() / 1000, er->value())
                                   : strip ? calc::stripline(w->value(), h->value(), t->value() / 1000, er->value())
                                           : calc::microstrip(w->value(), h->value(), t->value() / 1000, er->value());
             const double pair = strip ? calc::differentialStripline(single, gap->value(), h->value()) : calc::differentialMicrostrip(single, gap->value(), h->value());
@@ -2046,7 +2051,8 @@ void MainWindow::buildActions() {
                               .arg(single, 0, 'f', 1).arg(pair, 0, 'f', 1));
             // A wider track has less impedance: halve between 0.02 and 20 mm.
             const auto ohmsAt = [&](double width) {
-                return offMiddle ? calc::asymmetricStripline(width, nearer->value(), farther, t->value() / 1000, er->value())
+                return coplanar    ? calc::coplanar(width, ground->value(), h->value(), t->value() / 1000, er->value())
+                       : offMiddle ? calc::asymmetricStripline(width, nearer->value(), farther, t->value() / 1000, er->value())
                        : strip   ? calc::stripline(width, h->value(), t->value() / 1000, er->value())
                                  : calc::microstrip(width, h->value(), t->value() / 1000, er->value());
             };
@@ -2061,7 +2067,7 @@ void MainWindow::buildActions() {
                 widthFor->setText(tr("%1 Ω needs a track %2 mm wide.").arg(wanted->value(), 0, 'f', 1).arg((narrow + wide) / 2, 0, 'f', 3));
             }
         };
-        for (QDoubleSpinBox* spin : {w, h, nearer, t, er, gap, wanted}) connect(spin, &QDoubleSpinBox::valueChanged, dialog, impedance);
+        for (QDoubleSpinBox* spin : {w, h, nearer, t, er, gap, ground, wanted}) connect(spin, &QDoubleSpinBox::valueChanged, dialog, impedance);
         connect(kind, &QComboBox::currentIndexChanged, dialog, impedance);
         impedance();
         tabs->addTab(zPage, tr("Impedance"));

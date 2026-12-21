@@ -779,6 +779,10 @@ struct Server::Impl {
                       {"mask_expansion", toMm(r.maskExpansion)}, {"paste_shrink", toMm(r.pasteShrink)}, {"mask_bridge", toMm(r.maskBridge)},
                       {"stencil_thickness", toMm(r.stencilThickness)}, {"paste_area_ratio", r.pasteAreaRatio}, {"paste_aspect_ratio", r.pasteAspectRatio},
                       {"excluded", r.excluded.size()}};
+        if (!r.pairClearances.empty()) {
+            rules["pair_clearances"] = json::array();
+            for (const PairClearance& rule : r.pairClearances) rules["pair_clearances"].push_back({{"a", rule.a}, {"b", rule.b}, {"clearance", toMm(rule.clearance)}});
+        }
         if (!r.viaSpans.empty()) {
             rules["via_spans"] = json::array();
             for (const auto& [first, last] : r.viaSpans) rules["via_spans"].push_back({board.layerName(first), board.layerName(last)});
@@ -799,6 +803,7 @@ struct Server::Impl {
             if (netClass.viaDrill > 0) entry["via_drill"] = toMm(netClass.viaDrill);
             if (netClass.impedance > 0) entry["impedance"] = netClass.impedance;
             if (netClass.diffImpedance > 0) entry["diff_impedance"] = netClass.diffImpedance;
+            if (netClass.coplanarGap > 0) entry["coplanar_gap"] = toMm(netClass.coplanarGap);
             classes.push_back(entry);
         }
         rules["classes"] = classes;
@@ -961,7 +966,8 @@ struct Server::Impl {
                                 "formulas; the board maker's own calculation decides.",
             {{"layer", str("Copper layer, for example F.Cu")}, {"ohms", num("The impedance wanted, for example 50")},
              {"width", num("A width in mm, to be told its impedance")},
-             {"diff_ohms", num("With 'width': the differential impedance wanted of a pair of tracks that wide, for example 90; the gap between them is told")}},
+             {"diff_ohms", num("With 'width': the differential impedance wanted of a pair of tracks that wide, for example 90; the gap between them is told")},
+             {"coplanar_gap", num("Ground poured this far from both edges of the track, in mm (a coplanar waveguide, outer layers only)")}},
             {"layer"}, false, [this](const json& args) {
                 const int layer = layerOf(text(args, "layer"));
                 if (args.contains("diff_ohms")) {
@@ -979,16 +985,23 @@ struct Server::Impl {
                 const TrackSurround around = trackSurround(board, layer);
                 if (around.height <= 0) throw ToolError("A board of one copper layer has no plane to count the impedance against");
                 json result = {{"layer", board.layerName(layer)}, {"kind", around.stripline ? "stripline" : "microstrip"}};
+                const Coord coplanar = args.contains("coplanar_gap") ? length(args, "coplanar_gap") : 0;
+                if (coplanar < 0) throw ParamError("'coplanar_gap' must not be negative");
+                if (coplanar > 0) {
+                    if (around.stripline) throw ToolError("Coplanar ground is counted on the outer layers only");
+                    result["kind"] = "coplanar";
+                    result["coplanar_gap"] = toMm(coplanar);
+                }
                 if (args.contains("width")) {
                     const Coord width = length(args, "width");
                     result["width"] = toMm(width);
-                    result["ohms"] = round3(trackImpedance(board, layer, width));
+                    result["ohms"] = round3(trackImpedance(board, layer, width, coplanar));
                 } else {
                     const double ohms = number(args, "ohms");
-                    const Coord width = widthForImpedance(board, layer, ohms);
+                    const Coord width = widthForImpedance(board, layer, ohms, coplanar);
                     if (width <= 0) throw ToolError("No track between 0.02 and 20 mm wide has this impedance on " + board.layerName(layer) + " with this build of the board");
                     result["width"] = toMm(width);
-                    result["ohms"] = round3(trackImpedance(board, layer, width));
+                    result["ohms"] = round3(trackImpedance(board, layer, width, coplanar));
                 }
                 return result;
             }});
@@ -1058,6 +1071,9 @@ struct Server::Impl {
              {"stencil_thickness", num("Thickness of the paste stencil the paste openings are checked against; 0 = not checked. Default 0.12")},
              {"paste_area_ratio", num("Least area ratio of a paste opening (floor over walls). Default 0.66 (IPC-7525)")},
              {"paste_aspect_ratio", num("Least width of a paste opening over the stencil thickness. Default 1.5")},
+             {"pair_clearances", {{"type", "array"}, {"items", {{"type", "object"}}},
+                                  {"description", "Clearances between two sides that stand in place of those of the classes and the board, wider or tighter: "
+                                                  "a list of {a, b, clearance in mm}, a and b patterns of net names (HV_*, *) or a class as @NAME. The first that fits a pair of nets counts. An empty list takes them all away."}}},
              {"via_spans", {{"type", "array"}, {"items", {{"type", "array"}, {"items", {{"type", "string"}}}}},
                             {"description", "The blind and buried vias the maker drills, each as its first and last copper layer, e.g. [[\"F.Cu\", \"In1.Cu\"], [\"In1.Cu\", \"In2.Cu\"]]. "
                                             "The autorouter uses them besides through vias; the rule check reports a via that joins other layers. [] = any (the autorouter lays through vias only)."}}},
@@ -1120,6 +1136,18 @@ struct Server::Impl {
                             what == "horizontal" ? LayerUse::Horizontal : what == "vertical" ? LayerUse::Vertical : what == "power" ? LayerUse::Power : LayerUse::Any;
                     }
                 }
+                if (args.contains("pair_clearances")) {
+                    if (!args["pair_clearances"].is_array()) throw ParamError("'pair_clearances' must be a list of {a, b, clearance}");
+                    std::vector<PairClearance> read;
+                    for (const json& entry : args["pair_clearances"]) {
+                        if (!entry.is_object()) throw ParamError("Every entry of 'pair_clearances' must be {a, b, clearance}");
+                        const PairClearance rule{text(entry, "a"), text(entry, "b"), length(entry, "clearance")};
+                        if (rule.a.empty() || rule.b.empty()) throw ParamError("'a' and 'b' of a pair clearance must not be empty");
+                        if (rule.clearance <= 0) throw ParamError("The clearance of a pair must be above 0");
+                        read.push_back(rule);
+                    }
+                    r.pairClearances = std::move(read);
+                }
                 if (args.contains("via_spans")) {
                     if (!args["via_spans"].is_array()) throw ParamError("'via_spans' must be a list of [first layer, last layer]");
                     r.viaSpans.clear();
@@ -1171,7 +1199,10 @@ struct Server::Impl {
                                "track with the build of the board (stackup_get); impedance_width tells the width for a layer. 0 = not asked.")},
              {"diff_impedance", num("Differential impedance in ohms the pairs of the class should have, for example 90 for USB or 100. "
                                     "diff_pair_route and the pair tool then lay the two tracks with the gap that gives it on the layer, "
-                                    "and the rule check compares the gap. 0 = not asked.")}},
+                                    "and the rule check compares the gap. 0 = not asked.")},
+             {"coplanar_gap", num("Its tracks on the outer layers run between ground poured this far from their edges, in mm (a coplanar "
+                                  "waveguide): the pours keep exactly this gap to them, their width and impedance are counted with it, and "
+                                  "the rule check (coplanar) tells where no ground stands beside them. 0 = no.")}},
             {"name"}, true, [this](const json& args) {
                 if (args.contains("diff_impedance") && number(args, "diff_impedance") < 0) throw ParamError("'diff_impedance' must not be negative");
                 const std::string name = text(args, "name");
@@ -1206,6 +1237,7 @@ struct Server::Impl {
                 set("track_width", netClass.trackWidth);
                 set("via_diameter", netClass.viaDiameter);
                 set("via_drill", netClass.viaDrill);
+                set("coplanar_gap", netClass.coplanarGap);
                 if (args.contains("impedance")) {
                     if (number(args, "impedance") < 0) throw ParamError("'impedance' must not be negative");
                     netClass.impedance = number(args, "impedance");
@@ -2567,7 +2599,9 @@ struct Server::Impl {
              {"locked", boolean("Lock it: it stays when the board is unrouted. Default false.")}},
             {"net", "x", "y"}, true, [this](const json& args) {
                 const int net = netOf(text(args, "net"));
-                Via via{net, {fromMm(number(args, "x")), fromMm(number(args, "y"))}, board.viaDiameterOf(net), board.viaDrillOf(net), args.value("locked", false)};
+                const Point at{fromMm(number(args, "x")), fromMm(number(args, "y"))};
+                const auto [viaDiameter, viaDrill] = board.viaSizeAt(net, at);
+                Via via{net, at, viaDiameter, viaDrill, args.value("locked", false)};
                 if (args.contains("from_layer") != args.contains("to_layer")) throw ToolError("Give both from_layer and to_layer, or neither");
                 if (args.contains("from_layer")) {
                     try {
@@ -2877,7 +2911,9 @@ struct Server::Impl {
              {"layer", str("Copper layer, or all (default)")},
              {"clearance", num("Clearance inside the area in mm; leave out to keep the board's")},
              {"min_track_width", num("Narrowest track inside the area in mm; leave out to keep the board's")},
-             {"track_width", num("Width new tracks get inside the area in mm (track_add without a width, tracks drawn by hand): a track is parted at the edge of the area. Leave out to keep the width of the net.")}},
+             {"track_width", num("Width new tracks get inside the area in mm (track_add without a width, tracks drawn by hand): a track is parted at the edge of the area. Leave out to keep the width of the net. The autorouter keeps to it too.")},
+             {"via_diameter", num("Diameter new vias get inside the area in mm (by hand, by via_add, fanout and the autorouter), with via_drill; leave both out to keep those of the net")},
+             {"via_drill", num("Their drill in mm")}},
             {}, true, [this](const json& args) {
                 RuleArea area;
                 area.name = text(args, "name", "");
@@ -2895,7 +2931,10 @@ struct Server::Impl {
                 if (args.contains("clearance")) area.clearance = length(args, "clearance");
                 if (args.contains("min_track_width")) area.minTrackWidth = length(args, "min_track_width");
                 if (args.contains("track_width")) area.trackWidth = length(args, "track_width");
-                if (area.clearance <= 0 && area.minTrackWidth <= 0 && area.trackWidth <= 0) throw ToolError("Give the area a clearance, a narrowest track or a track width of its own");
+                if (args.contains("via_diameter")) area.viaDiameter = length(args, "via_diameter");
+                if (args.contains("via_drill")) area.viaDrill = length(args, "via_drill");
+                if ((area.viaDiameter > 0) != (area.viaDrill > 0) || (area.viaDrill > 0 && area.viaDrill >= area.viaDiameter)) throw ToolError("A via of the area needs via_diameter and a smaller via_drill");
+                if (area.clearance <= 0 && area.minTrackWidth <= 0 && area.trackWidth <= 0 && area.viaDiameter <= 0) throw ToolError("Give the area a clearance, a narrowest track, a track width or a via of its own");
                 board.ruleAreas.push_back(area);
                 return json{{"index", board.ruleAreas.size() - 1}, {"rule_areas", board.ruleAreas.size()}};
             }});

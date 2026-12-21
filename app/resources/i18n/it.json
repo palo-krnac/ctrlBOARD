@@ -1766,5 +1766,16 @@
  "%1: nominal over %2 runs": "%1: curva nominale, %2 corse in totale",
  "Show the Net in the Schematic and on the Board": "Mostra la rete nello schema e sulla scheda",
  "Tracks straightened: %1 fewer pieces, %2 vias moved.": "Piste raddrizzate: %1 tratti in meno, %2 via spostati.",
- "A track of a differential pair is folded together with its partner, Ctrl+click takes it alone. With pushing on, other tracks step aside.": "Una pista di una coppia differenziale viene piegata insieme alla compagna, Ctrl+clic prende solo quella. Con la spinta attiva le altre piste si spostano."
+ "A track of a differential pair is folded together with its partner, Ctrl+click takes it alone. With pushing on, other tracks step aside.": "Una pista di una coppia differenziale viene piegata insieme alla compagna, Ctrl+clic prende solo quella. Con la spinta attiva le altre piste si spostano.",
+ "On an outer layer over a plane, ground poured beside it (coplanar)": "Su uno strato esterno sopra un piano, con massa accanto (complanare)",
+ "Gap to the ground beside the track": "Distanza dalla massa accanto alla pista",
+ "Coplanar gap": "Distanza complanare",
+ "The tracks of the class on the outer layers run between ground poured this far from their edges (a coplanar waveguide). The pours keep exactly this gap to them and the impedance is counted with it.": "Le piste della classe sugli strati esterni corrono tra massa colata a questa distanza dai loro bordi (guida d’onda complanare). Le colate tengono esattamente questa distanza e l’impedenza è calcolata con essa.",
+ "No ground is poured beside a track whose class asks for a coplanar gap": "Non c’è massa colata accanto a una pista la cui classe chiede una distanza complanare",
+ "Area with its own rules: click each corner; a double-click or Enter closes it, then E sets its clearance, track width and vias.": "Area con regole proprie: fai clic su ogni angolo; doppio clic o Invio la chiude, poi E imposta la sua distanza, la larghezza delle piste e i via.",
+ "Diameter of new vias": "Diametro dei nuovi via",
+ "Drill of new vias": "Foro dei nuovi via",
+ "A via of the area needs a diameter and a smaller drill; the area keeps the vias of the nets.": "Un via dell’area richiede un diametro e un foro più piccolo; l’area mantiene i via delle reti.",
+ "Clearances between nets, one on a line: HV_* : GND = 2.5 (mm). A side is the name of a net, a pattern with * and ?, or a class as @NAME. Such a clearance stands in place of those of the classes, wider or tighter; the first line that fits counts.": "Distanze tra reti, una per riga: HV_* : GND = 2.5 (mm). Un lato è il nome di una rete, un modello con * e ?, o una classe come @NOME. Tale distanza vale al posto di quelle delle classi, maggiore o minore; conta la prima riga adatta.",
+ "Clearances between nets: line %1 cannot be read. Write it like HV_* : GND = 2.5": "Distanze tra reti: la riga %1 non è leggibile. Scrivila come HV_* : GND = 2.5"
 }

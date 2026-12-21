@@ -1766,5 +1766,16 @@
  "%1: nominal over %2 runs": "%1: jmenovitá křivka, běhů celkem %2",
  "Show the Net in the Schematic and on the Board": "Ukazovat síť ve schématu i na desce",
  "Tracks straightened: %1 fewer pieces, %2 vias moved.": "Spoje vyrovnány: o %1 úseků méně, posunutých prokovů: %2.",
- "A track of a differential pair is folded together with its partner, Ctrl+click takes it alone. With pushing on, other tracks step aside.": "Spoj diferenciálního páru se skládá spolu se svým druhým spojem, Ctrl+klik vezme jen jeden. Se zapnutým odtlačováním ostatní spoje ustoupí."
+ "A track of a differential pair is folded together with its partner, Ctrl+click takes it alone. With pushing on, other tracks step aside.": "Spoj diferenciálního páru se skládá spolu se svým druhým spojem, Ctrl+klik vezme jen jeden. Se zapnutým odtlačováním ostatní spoje ustoupí.",
+ "On an outer layer over a plane, ground poured beside it (coplanar)": "Na vnější vrstvě nad plochou, vedle rozlitá zem (koplanární)",
+ "Gap to the ground beside the track": "Mezera k zemi vedle spoje",
+ "Coplanar gap": "Koplanární mezera",
+ "The tracks of the class on the outer layers run between ground poured this far from their edges (a coplanar waveguide). The pours keep exactly this gap to them and the impedance is counted with it.": "Spoje třídy na vnějších vrstvách vedou mezi zemí rozlitou v této vzdálenosti od jejich okrajů (koplanární vedení). Rozlitá měď od nich drží přesně tuto mezeru a impedance se počítá s ní.",
+ "No ground is poured beside a track whose class asks for a coplanar gap": "Vedle spoje, jehož třída žádá koplanární mezeru, není rozlitá zem",
+ "Area with its own rules: click each corner; a double-click or Enter closes it, then E sets its clearance, track width and vias.": "Oblast s vlastními pravidly: klikněte na každý roh; dvojklik nebo Enter ji uzavře, pak E nastaví její odstup, šířku spojů a prokovy.",
+ "Diameter of new vias": "Průměr nových prokovů",
+ "Drill of new vias": "Vrták nových prokovů",
+ "A via of the area needs a diameter and a smaller drill; the area keeps the vias of the nets.": "Prokov oblasti potřebuje průměr a menší vrták; oblast si ponechá prokovy sítí.",
+ "Clearances between nets, one on a line: HV_* : GND = 2.5 (mm). A side is the name of a net, a pattern with * and ?, or a class as @NAME. Such a clearance stands in place of those of the classes, wider or tighter; the first line that fits counts.": "Odstupy mezi sítěmi, každý na řádku: HV_* : GND = 2.5 (mm). Strana je název sítě, vzor s * a ?, nebo třída jako @NÁZEV. Takový odstup platí místo odstupů tříd, širší i užší; počítá se první řádek, který sedí.",
+ "Clearances between nets: line %1 cannot be read. Write it like HV_* : GND = 2.5": "Odstupy mezi sítěmi: řádek %1 nelze přečíst. Napište ho jako HV_* : GND = 2.5"
 }

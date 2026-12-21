@@ -5,6 +5,8 @@
 #include <filesystem>
 
 #include "ctrlboard/drc/Drc.h"
+#include "ctrlboard/core/Zones.h"
+#include "ctrlboard/core/Calc.h"
 #include "ctrlboard/core/Length.h"
 #include "ctrlboard/io/BoardFile.h"
 #include <set>
@@ -629,7 +631,7 @@ TEST_CASE("Parts in each other's room, silkscreen over pads and loose track ends
     REQUIRE(count(report, "dangling_track") == 1);
     board.tracks[0].b = {fromMm(9.2), fromMm(7)};
     REQUIRE(count(drc::check(board), "dangling_track") == 0);
-    REQUIRE(drc::checkTypes().size() == 34);
+    REQUIRE(drc::checkTypes().size() == 35);
 }
 
 TEST_CASE("A pad beside a hole of its own footprint is the footprint's matter") {
@@ -842,6 +844,70 @@ TEST_CASE("Tracks of a class with an impedance are compared with the build of th
     REQUIRE(loaded.rules.classes.size() == 1);
     REQUIRE(loaded.rules.classes[0].impedance == 50);
     REQUIRE(loaded.rules == board.rules);
+}
+
+TEST_CASE("A coplanar waveguide: its impedance, the pour at its gap and the check for ground beside it") {
+    // Against field solutions of thin copper (finite differences, 5 um grid).
+    const double solved[][5] = {{0.35, 0.2, 0.2, 4.3, 50.40}, {0.3, 0.15, 0.2, 4.3, 53.33}, {1.0, 0.2, 1.5, 4.3, 53.47}, {0.2, 0.1, 0.11, 4.2, 49.21}, {0.5, 1.0, 0.2, 4.3, 42.25}};
+    for (const auto& [w, g, h, er, ohms] : solved) CHECK(calc::coplanar(w, g, h, 0, er) == Catch::Approx(ohms).epsilon(0.03));
+    // In air far from any plane: 30 pi K(k')/K(k), and K(k') = K(k) at k = 1/sqrt 2.
+    CHECK(calc::coplanar(1, (std::sqrt(2.0) - 1) / 2, 1000, 0, 1) == Catch::Approx(94.25).epsilon(0.001));
+    CHECK(calc::ellipticK(0) == Catch::Approx(1.5707963));
+    CHECK(calc::ellipticK(0.5) == Catch::Approx(1.6857504));
+    CHECK(calc::coplanar(0.3, 0.2, 0.2, 0.035, 4.3) < calc::coplanar(0.3, 0.2, 0.2, 0, 4.3));
+    CHECK(calc::coplanar(0.3, 0, 0.2, 0.035, 4.3) == 0);
+
+    Board board;
+    board.copperLayers = 2;
+    board.setRectangularOutline(fromMm(40), fromMm(20));
+    const int rf = board.addNet("RF"), gnd = board.addNet("GND");
+    // On two layers 1.5 mm apart a microstrip of 50 ohm is 3 mm wide; between ground it is far narrower.
+    const Coord alone = widthForImpedance(board, 0, 50), between = widthForImpedance(board, 0, 50, fromMm(0.2));
+    REQUIRE(between > fromMm(0.5));
+    REQUIRE(between < alone / 2);
+    CHECK(trackImpedance(board, 0, between, fromMm(0.2)) == Catch::Approx(50).margin(0.3));
+    NetClass radio;
+    radio.name = "RF";
+    radio.patterns = {"RF"};
+    radio.impedance = 50;
+    radio.coplanarGap = fromMm(0.25);
+    board.rules.classes.push_back(radio);
+    CHECK(coplanarGapOf(board, rf) == fromMm(0.25));
+    CHECK(coplanarGapOf(board, gnd) == 0);
+    const Coord width = board.trackWidthOn(rf, 0);
+    CHECK(width == widthForImpedance(board, 0, 50, fromMm(0.25)));
+    board.tracks.push_back({rf, 0, {fromMm(5), fromMm(10)}, {fromMm(35), fromMm(10)}, width});
+    const auto found = [&](const std::string& type) {
+        std::vector<drc::Violation> hits;
+        for (const drc::Violation& violation : drc::check(board).violations) {
+            if (violation.type == type) hits.push_back(violation);
+        }
+        return hits;
+    };
+    // No pour yet: no ground beside it.
+    REQUIRE(found("coplanar").size() == 1);
+    CHECK(found("impedance").empty());
+    // The pour has a wider clearance of its own, and still stands 0.25 mm from this track, on both sides.
+    Zone pour;
+    pour.net = gnd;
+    pour.clearance = fromMm(0.6);
+    pour.keepIslands = true;   // nothing of GND is on the board yet for it to join
+    board.zones.push_back(pour);
+    fillZones(board);
+    CHECK(found("coplanar").empty());
+    CHECK(found("clearance").empty());
+    double nearest = 1e300;
+    const Shape track = Shape::capsule(toVec(board.tracks[0].a), toVec(board.tracks[0].b), static_cast<double>(width) / 2);
+    for (const auto& [a, b] : board.zones[0].fill) {
+        nearest = std::min(nearest, distance(track, Shape::capsule(toVec(a), toVec(b), static_cast<double>(board.zones[0].minWidth) / 2)));
+    }
+    CHECK(nearest == Catch::Approx(0.25e6).margin(0.01e6));
+    // A keepout along one side takes the ground away there.
+    board.keepouts.push_back({-1, {{fromMm(5), fromMm(11)}, {fromMm(30), fromMm(11)}, {fromMm(30), fromMm(18)}, {fromMm(5), fromMm(18)}}});
+    fillZones(board);
+    REQUIRE(found("coplanar").size() == 1);
+    const Board loaded = io::readBoard(io::writeBoard(board));
+    CHECK(loaded.rules == board.rules);
 }
 
 TEST_CASE("A class asks for a differential impedance: the gap of its pairs comes from the build of the board") {

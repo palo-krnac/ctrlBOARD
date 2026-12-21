@@ -471,7 +471,7 @@ void BoardView::setTool(Tool tool) {
               : tool == Tool::Route     ? tr("Track: click a pad, a via or the end of a track to start. V places a via, Shift+V one only to the next layer, a click on a copper layer in the layers panel one to that layer, Esc ends.")
               : tool == Tool::Keepout && m_areaKind == AreaKind::Cutout ? tr("Cutout: click each corner of the hole in the board; a double-click or Enter closes it, Backspace takes a corner back, Esc ends.")
               : tool == Tool::Keepout && m_areaKind == AreaKind::Pour ? tr("Copper pour: click each corner of its outline; a double-click or Enter closes it and its window opens. Backspace takes a corner back, Esc ends.")
-              : tool == Tool::Keepout && m_areaKind == AreaKind::RuleArea ? tr("Area with its own rules: click each corner; a double-click or Enter closes it, then E sets its clearance and track width.")
+              : tool == Tool::Keepout && m_areaKind == AreaKind::RuleArea ? tr("Area with its own rules: click each corner; a double-click or Enter closes it, then E sets its clearance, track width and vias.")
               : tool == Tool::Keepout   ? tr("Keepout area: click each corner; a double-click or Enter closes it, Backspace takes a corner back, Esc ends. "
                                              "It keeps copper out on every layer.")
               : tool == Tool::Draw && m_drawKind == DrawKind::Dimension ? tr("Dimension on a layer: click the two points to measure between, then where the dimension line goes. An end put on a pad or on a corner of the board follows it. Esc ends.")
@@ -2836,8 +2836,10 @@ void BoardView::pairVia(int toLayer, bool blind) {
     const Point end = m_pairAxis.back();
     const Point before = m_pairAxis[m_pairAxis.size() - 2];
     const double dx = static_cast<double>(end.x - before.x), dy = static_cast<double>(end.y - before.y), length = std::hypot(dx, dy);
-    const Coord diameter = std::max(board.viaDiameterOf(m_pairNets[0]), board.viaDiameterOf(m_pairNets[1]));
-    const Coord drill = std::max(board.viaDrillOf(m_pairNets[0]), board.viaDrillOf(m_pairNets[1]));
+    // Of the area with rules of its own the pair ends in, else of the nets.
+    const std::pair<Coord, Coord> sizes[2] = {board.viaSizeAt(m_pairNets[0], end), board.viaSizeAt(m_pairNets[1], end)};
+    const Coord diameter = std::max(sizes[0].first, sizes[1].first);
+    const Coord drill = std::max(sizes[0].second, sizes[1].second);
     const Coord apart = std::max(diameter + board.clearanceBetween(m_pairNets[0], m_pairNets[1]), drill + board.rules.holeToHole);
     const double out = static_cast<double>(apart) / 2 + 500;   // half a micrometre spare for the rounding
     const double nx = -dy / length * out, ny = dx / length * out;
@@ -2846,7 +2848,7 @@ void BoardView::pairVia(int toLayer, bool blind) {
                      {end.x - static_cast<Coord>(std::llround(nx * sign)), end.y - static_cast<Coord>(std::llround(ny * sign))}};
     if (!pairLay(m_pairAxis, vias)) return;
     for (int half = 0; half < 2; ++half) {
-        Via via{m_pairNets[half], vias[half], board.viaDiameterOf(m_pairNets[half]), board.viaDrillOf(m_pairNets[half])};
+        Via via{m_pairNets[half], vias[half], sizes[half].first, sizes[half].second};
         if (partial) {
             setViaLayers(board, via, first, last);
             sizeIfMicro(board, via);
@@ -3025,7 +3027,8 @@ void BoardView::routeVia(bool toNextLayer) {
         m_routeChanged = true;
     }
     m_routeSteps.push_back({board.tracks, board.vias, m_routeLast, m_activeLayer});
-    Via via{m_routeNet, m_routeLast, board.viaDiameterOf(m_routeNet), board.viaDrillOf(m_routeNet)};
+    const auto [viaDiameter, viaDrill] = board.viaSizeAt(m_routeNet, m_routeLast);
+    Via via{m_routeNet, m_routeLast, viaDiameter, viaDrill};
     if (toNextLayer && board.copperLayers > 2) {
         // Only to the layer below (from the back to the one above it): a blind or buried via.
         const int next = m_activeLayer + 1 < board.copperLayers ? m_activeLayer + 1 : m_activeLayer - 1;
@@ -3069,7 +3072,8 @@ void BoardView::changeLayer(int layer) {
     }
     // To any layer at once: the shortest blind or buried via of the rules that joins both layers, else a
     // through via. A via of the net already standing there that joins both is used.
-    Via via{m_routeNet, m_routeLast, board.viaDiameterOf(m_routeNet), board.viaDrillOf(m_routeNet)};
+    const auto [viaDiameter, viaDrill] = board.viaSizeAt(m_routeNet, m_routeLast);
+    Via via{m_routeNet, m_routeLast, viaDiameter, viaDrill};
     const auto [spanFirst, spanLast] = viaSpanBetween(board, layer, m_activeLayer);
     if (!(spanFirst == 0 && spanLast == board.copperLayers - 1)) {
         setViaLayers(board, via, spanFirst, spanLast);

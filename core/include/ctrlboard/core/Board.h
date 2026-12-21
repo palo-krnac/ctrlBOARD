@@ -292,6 +292,8 @@ struct RuleArea {
     Coord minTrackWidth = 0;
     Coord trackWidth = 0;        // the width new tracks are drawn with inside the area; 0 = as elsewhere
     int group = 0;               // of footprints, as Zone::group
+    Coord viaDiameter = 0;       // of new vias placed inside the area, both or neither; 0 = as elsewhere. The
+    Coord viaDrill = 0;          // layer of the area does not matter for them: a via is on more than one
     bool operator==(const RuleArea&) const = default;
 };
 
@@ -310,8 +312,23 @@ struct NetClass {
     Coord viaDrill = 0;
     double impedance = 0;  // ohms its tracks should have against the plane next to them; 0 = not asked
     double diffImpedance = 0;  // ohms between the two tracks of a differential pair of the class; 0 = not asked
+    // Its tracks on the outer layers run between ground poured this far from their edges (a coplanar waveguide):
+    // the pours of other nets keep exactly this gap to them, and their impedance is counted with it. 0 = no.
+    Coord coplanarGap = 0;
     bool operator==(const NetClass&) const = default;
 };
+
+// A clearance between two sides, each a pattern of net names, or a class as "@NAME": it stands in place of the
+// clearances of the classes and the board, wider or tighter. The first one that fits a pair of nets counts.
+struct PairClearance {
+    std::string a, b;
+    Coord clearance = 0;
+    bool operator==(const PairClearance&) const = default;
+};
+// Such rules as text, one on a line: "HV_* : * = 2.5" (mm; a comma or a unit mm may be written; '#' starts a
+// remark). parse returns false and says why, naming the line, when one cannot be read.
+std::string pairClearanceText(const std::vector<PairClearance>& rules);
+bool parsePairClearances(const std::string& text, std::vector<PairClearance>& rules, std::string* problem = nullptr, int* badLine = nullptr);
 
 // What a copper layer is for when tracks are routed by themselves.
 enum class LayerUse { Any, Horizontal, Vertical, Power };
@@ -373,6 +390,7 @@ struct Rules {
         bool operator==(const Excluded&) const = default;
     };
     std::vector<Excluded> excluded;
+    std::vector<PairClearance> pairClearances;
     std::vector<NetClass> classes;
     // Findings whose weight differs from the usual one, by the type of finding.
     std::map<std::string, Severity> severity;
@@ -491,7 +509,11 @@ public:
     const NetClass* classOf(int net) const;
     // The gap copper of this net keeps from other copper; between two nets the larger one counts.
     Coord clearanceOf(int net) const;
-    Coord clearanceBetween(int a, int b) const { return std::max(clearanceOf(a), clearanceOf(b)); }
+    Coord clearanceBetween(int a, int b) const;
+    // The widest clearance any rule of the board asks for: nothing further apart needs measuring.
+    Coord widestClearance() const;
+    // The diameter and drill of a new via of a net at a place: of the area with rules of its own there, else those of the net.
+    std::pair<Coord, Coord> viaSizeAt(int net, Point at) const;
     // The same at a place of the board: an area with rules of its own there has the say.
     Coord clearanceAt(int a, int b, Point where, int layer) const;
     // The gap to keep from a piece of copper of net `b` when laying copper of net `a`: the clearance
@@ -694,13 +716,18 @@ TrackSurround trackSurround(const Board& board, int copperLayer);
 // width of its own, the piece inside is that wide: the track is parted at the edge of the area.
 // Returns how many tracks were added (0 when a and b are one point).
 int layTrack(Board& board, int net, int layer, Point a, Point b, Coord width = 0);
+// The pieces layTrack() lays, without laying them; `usual` is the width outside such areas.
+std::vector<Track> trackPieces(const Board& board, int net, int layer, Point a, Point b, Coord usual);
 // The impedance in ohms of a track of this width on a copper layer, from the build of the board:
 // a microstrip on an outer layer, a stripline on an inner one. 0 when it cannot be told (a board
 // of one layer, no such layer). An estimate by the usual formulas, as in the calculator.
-double trackImpedance(const Board& board, int copperLayer, Coord width);
+// With `coplanar` a track on an outer layer has ground poured that far from both its edges.
+double trackImpedance(const Board& board, int copperLayer, Coord width, Coord coplanar = 0);
 // The width a track on that layer needs for the impedance, to a micrometre; 0 when no width
 // between 0.02 and 20 mm gives it.
-Coord widthForImpedance(const Board& board, int copperLayer, double ohms);
+Coord widthForImpedance(const Board& board, int copperLayer, double ohms, Coord coplanar = 0);
+// The gap to the ground poured beside the tracks of a net, as its class asks; 0 when it has none.
+Coord coplanarGapOf(const Board& board, int net);
 // The impedance asked of a net by its class, 0 when none.
 double impedanceOf(const Board& board, int net);
 // The differential impedance in ohms of two tracks of this width side by side on a layer, the gap
