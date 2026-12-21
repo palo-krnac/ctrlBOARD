@@ -15,6 +15,8 @@
 #include <map>
 #include <set>
 #include <sstream>
+#include <stdexcept>
+#include <utility>
 #include <tuple>
 #include <vector>
 
@@ -2145,6 +2147,217 @@ std::string zipArchive(const std::map<std::string, std::string>& files) {
     put32(out, static_cast<std::uint32_t>(directory.size())); put32(out, start);
     put16(out, 0);
     return out;
+}
+
+namespace {
+
+std::uint32_t zipCrc(const std::string& data) {
+    static const auto table = [] {
+        std::array<std::uint32_t, 256> made{};
+        for (std::uint32_t i = 0; i < 256; ++i) {
+            std::uint32_t c = i;
+            for (int k = 0; k < 8; ++k) c = (c & 1) ? 0xEDB88320u ^ (c >> 1) : c >> 1;
+            made[i] = c;
+        }
+        return made;
+    }();
+    std::uint32_t c = 0xFFFFFFFFu;
+    for (unsigned char byte : data) c = table[(c ^ byte) & 0xFF] ^ (c >> 8);
+    return c ^ 0xFFFFFFFFu;
+}
+
+// Inflate as RFC 1951 tells it: bits taken from the low end of each byte, Huffman codes canonical.
+class Inflater {
+public:
+    explicit Inflater(const std::string& data) : m_data(data) {}
+    std::string run() {
+        bool last = false;
+        while (!last) {
+            last = bits(1) != 0;
+            const int type = bits(2);
+            if (type == 0) stored();
+            else if (type == 1) fixed();
+            else if (type == 2) dynamic();
+            else throw std::runtime_error("Broken deflate stream (block type 3)");
+        }
+        return m_out;
+    }
+
+private:
+    struct Huffman {
+        std::array<short, 16> count{};
+        std::vector<short> symbol;
+    };
+    const std::string& m_data;
+    std::size_t m_at = 0;
+    std::uint32_t m_bits = 0;
+    int m_have = 0;
+    std::string m_out;
+
+    int bits(int need) {
+        while (m_have < need) {
+            if (m_at >= m_data.size()) throw std::runtime_error("Broken deflate stream (it ends too soon)");
+            m_bits |= static_cast<std::uint32_t>(static_cast<unsigned char>(m_data[m_at++])) << m_have;
+            m_have += 8;
+        }
+        const int value = static_cast<int>(m_bits & ((1u << need) - 1));
+        m_bits >>= need;
+        m_have -= need;
+        return value;
+    }
+    static Huffman build(const short* lengths, int n) {
+        Huffman h;
+        h.symbol.assign(static_cast<std::size_t>(n), 0);
+        for (int i = 0; i < n; ++i) ++h.count[static_cast<std::size_t>(lengths[i])];
+        h.count[0] = 0;
+        std::array<short, 16> offset{};
+        for (int len = 1; len < 15; ++len) offset[static_cast<std::size_t>(len + 1)] = static_cast<short>(offset[static_cast<std::size_t>(len)] + h.count[static_cast<std::size_t>(len)]);
+        for (int i = 0; i < n; ++i) {
+            if (lengths[i] != 0) h.symbol[static_cast<std::size_t>(offset[static_cast<std::size_t>(lengths[i])]++)] = static_cast<short>(i);
+        }
+        return h;
+    }
+    int decode(const Huffman& h) {
+        int code = 0, first = 0, index = 0;
+        for (int len = 1; len <= 15; ++len) {
+            code |= bits(1);
+            const int count = h.count[static_cast<std::size_t>(len)];
+            if (code - count < first) return h.symbol[static_cast<std::size_t>(index + (code - first))];
+            index += count;
+            first += count;
+            first <<= 1;
+            code <<= 1;
+        }
+        throw std::runtime_error("Broken deflate stream (no such code)");
+    }
+    void stored() {
+        m_bits = 0;
+        m_have = 0;   // to the next whole byte
+        if (m_at + 4 > m_data.size()) throw std::runtime_error("Broken deflate stream (stored block)");
+        const auto byte = [&](std::size_t i) { return static_cast<unsigned>(static_cast<unsigned char>(m_data[i])); };
+        const unsigned length = byte(m_at) | (byte(m_at + 1) << 8), check = byte(m_at + 2) | (byte(m_at + 3) << 8);
+        if ((length ^ 0xFFFFu) != check) throw std::runtime_error("Broken deflate stream (stored length)");
+        m_at += 4;
+        if (m_at + length > m_data.size()) throw std::runtime_error("Broken deflate stream (stored block ends too soon)");
+        m_out.append(m_data, m_at, length);
+        m_at += length;
+    }
+    void codes(const Huffman& lengthCodes, const Huffman& distanceCodes) {
+        static const short base[] = {3, 4, 5, 6, 7, 8, 9, 10, 11, 13, 15, 17, 19, 23, 27, 31, 35, 43, 51, 59, 67, 83, 99, 115, 131, 163, 195, 227, 258};
+        static const short extra[] = {0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3, 4, 4, 4, 4, 5, 5, 5, 5, 0};
+        static const int distanceBase[] = {1, 2, 3, 4, 5, 7, 9, 13, 17, 25, 33, 49, 65, 97, 129, 193, 257, 385, 513, 769, 1025, 1537, 2049, 3073, 4097, 6145, 8193, 12289, 16385, 24577};
+        static const short distanceExtra[] = {0, 0, 0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6, 7, 7, 8, 8, 9, 9, 10, 10, 11, 11, 12, 12, 13, 13};
+        for (;;) {
+            int symbol = decode(lengthCodes);
+            if (symbol < 256) {
+                m_out.push_back(static_cast<char>(symbol));
+            } else if (symbol == 256) {
+                return;
+            } else {
+                symbol -= 257;
+                if (symbol >= 29) throw std::runtime_error("Broken deflate stream (length code)");
+                const int length = base[symbol] + bits(extra[symbol]);
+                const int d = decode(distanceCodes);
+                if (d >= 30) throw std::runtime_error("Broken deflate stream (distance code)");
+                const std::size_t distance = static_cast<std::size_t>(distanceBase[d] + bits(distanceExtra[d]));
+                if (distance > m_out.size()) throw std::runtime_error("Broken deflate stream (distance too far back)");
+                for (int i = 0; i < length; ++i) m_out.push_back(m_out[m_out.size() - distance]);
+            }
+        }
+    }
+    void fixed() {
+        static const auto tables = [] {
+            short lengths[288 + 30];
+            int i = 0;
+            for (; i < 144; ++i) lengths[i] = 8;
+            for (; i < 256; ++i) lengths[i] = 9;
+            for (; i < 280; ++i) lengths[i] = 7;
+            for (; i < 288; ++i) lengths[i] = 8;
+            for (int k = 0; k < 30; ++k) lengths[288 + k] = 5;
+            return std::make_pair(build(lengths, 288), build(lengths + 288, 30));
+        }();
+        codes(tables.first, tables.second);
+    }
+    void dynamic() {
+        static const short order[19] = {16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 1, 15};
+        const int literals = bits(5) + 257, distances = bits(5) + 1, codeLengths = bits(4) + 4;
+        if (literals > 286 || distances > 30) throw std::runtime_error("Broken deflate stream (too many codes)");
+        short lengths[320] = {};
+        for (int i = 0; i < codeLengths; ++i) lengths[order[i]] = static_cast<short>(bits(3));
+        const Huffman lengthCode = build(lengths, 19);
+        int index = 0;
+        while (index < literals + distances) {
+            int symbol = decode(lengthCode);
+            if (symbol < 16) {
+                lengths[index++] = static_cast<short>(symbol);
+                continue;
+            }
+            short value = 0;
+            int repeat;
+            if (symbol == 16) {
+                if (index == 0) throw std::runtime_error("Broken deflate stream (repeat with nothing before)");
+                value = lengths[index - 1];
+                repeat = 3 + bits(2);
+            } else if (symbol == 17) {
+                repeat = 3 + bits(3);
+            } else {
+                repeat = 11 + bits(7);
+            }
+            if (index + repeat > literals + distances) throw std::runtime_error("Broken deflate stream (too many lengths)");
+            while (repeat--) lengths[index++] = value;
+        }
+        if (lengths[256] == 0) throw std::runtime_error("Broken deflate stream (no end code)");
+        codes(build(lengths, literals), build(lengths + literals, distances));
+    }
+};
+
+}  // namespace
+
+std::string inflateRaw(const std::string& data) { return Inflater(data).run(); }
+
+std::map<std::string, std::string> readZipArchive(const std::string& archive) {
+    const auto u16 = [&](std::size_t at) -> std::uint32_t {
+        if (at + 2 > archive.size()) throw std::runtime_error("This ZIP archive is cut short");
+        return static_cast<unsigned char>(archive[at]) | (static_cast<std::uint32_t>(static_cast<unsigned char>(archive[at + 1])) << 8);
+    };
+    const auto u32 = [&](std::size_t at) { return u16(at) | (u16(at + 2) << 16); };
+    // The end record lies in the last 64 kB (after it only a comment).
+    std::size_t end = std::string::npos;
+    if (archive.size() >= 22) {
+        const std::size_t lowest = archive.size() > 22 + 65535 ? archive.size() - 22 - 65535 : 0;
+        for (std::size_t at = archive.size() - 22 + 1; at-- > lowest;) {
+            if (u32(at) == 0x06054b50) {
+                end = at;
+                break;
+            }
+        }
+    }
+    if (end == std::string::npos) throw std::runtime_error("This is no ZIP archive");
+    const std::uint32_t count = u16(end + 10);
+    std::size_t at = u32(end + 16);
+    std::map<std::string, std::string> files;
+    for (std::uint32_t i = 0; i < count; ++i) {
+        if (u32(at) != 0x02014b50) throw std::runtime_error("The list of files of this ZIP archive is broken");
+        const std::uint32_t flags = u16(at + 8), method = u16(at + 10), sum = u32(at + 16), packed = u32(at + 20), size = u32(at + 24);
+        const std::uint32_t nameLength = u16(at + 28), extraLength = u16(at + 30), commentLength = u16(at + 32), local = u32(at + 42);
+        if (at + 46 + nameLength > archive.size()) throw std::runtime_error("The list of files of this ZIP archive is broken");
+        std::string name = archive.substr(at + 46, nameLength);
+        at += 46 + nameLength + extraLength + commentLength;
+        std::replace(name.begin(), name.end(), '\\', '/');
+        if (name.empty() || name.back() == '/' || (flags & 1) || (method != 0 && method != 8)) continue;
+        if (u32(local) != 0x04034b50) continue;
+        const std::size_t data = local + 30 + u16(local + 26) + u16(local + 28);
+        if (data + packed > archive.size()) continue;
+        std::string content;
+        try {
+            content = method == 0 ? archive.substr(data, packed) : inflateRaw(archive.substr(data, packed));
+        } catch (const std::exception&) {
+            continue;
+        }
+        if (content.size() != size || zipCrc(content) != sum) continue;
+        files[name] = std::move(content);
+    }
+    return files;
 }
 
 std::string placementCsv(const Board& board) {

@@ -46,6 +46,27 @@ bool boxesNear(const Shape& a, const Shape& b, double gap) {
            a.min().y - gap <= b.max().y && b.min().y - gap <= a.max().y;
 }
 
+// The pairs i < j whose boxes (`low` to `high` across x, `lowY` to `highY` up) come within `reach` of each other, in the order two
+// nested loops over i and j would give them. On a large board - a panel of several - most pairs lie far apart;
+// sorted by x only the near ones are looked at, and the findings come out as before.
+std::vector<std::pair<std::size_t, std::size_t>> pairsNearInX(const std::vector<double>& low, const std::vector<double>& high, double reach,
+                                                              const std::vector<double>& lowY, const std::vector<double>& highY) {
+    std::vector<std::size_t> order(low.size());
+    for (std::size_t i = 0; i < order.size(); ++i) order[i] = i;
+    std::sort(order.begin(), order.end(), [&](std::size_t a, std::size_t b) { return low[a] < low[b] || (low[a] == low[b] && a < b); });
+    std::vector<std::pair<std::size_t, std::size_t>> pairs;
+    for (std::size_t k = 0; k < order.size(); ++k) {
+        const std::size_t a = order[k];
+        for (std::size_t m = k + 1; m < order.size() && low[order[m]] <= high[a] + reach; ++m) {
+            const std::size_t b = order[m];
+            if (lowY[b] - reach > highY[a] || lowY[a] - reach > highY[b]) continue;  // apart up and down
+            pairs.emplace_back(std::min(a, b), std::max(a, b));
+        }
+    }
+    std::sort(pairs.begin(), pairs.end());
+    return pairs;
+}
+
 // A drilled hole: of a via, of a pad with or without copper.
 struct Hole {
     Point at;
@@ -369,8 +390,13 @@ Report check(const core::Board& board) {
     }
 
     // Copper of different nets: too close, or touching.
+    std::vector<double> itemLow(items.size()), itemHigh(items.size()), itemLowY(items.size()), itemHighY(items.size());
     for (std::size_t i = 0; i < items.size(); ++i) {
-        for (std::size_t j = i + 1; j < items.size(); ++j) {
+        itemLow[i] = items[i].shape.min().x, itemHigh[i] = items[i].shape.max().x;
+        itemLowY[i] = items[i].shape.min().y, itemHighY[i] = items[i].shape.max().y;
+    }
+    for (const auto& [i, j] : pairsNearInX(itemLow, itemHigh, widest, itemLowY, itemHighY)) {
+        {
             const CopperItem& a = items[i];
             const CopperItem& b = items[j];
             if (a.net == b.net && a.net != 0) {
@@ -439,25 +465,46 @@ Report check(const core::Board& board) {
     // Copper against the board edge.
     if (board.outline.size() >= 3) {
         const double edge = static_cast<double>(board.rules.edgeClearance);
+        // Every edge, of the outline and of the openings, with its box: only those within the rule of an
+        // item are measured (a panel has thousands of edges, most of them far from any one item).
+        struct Side {
+            Vec2 a, b, low, high;
+        };
+        std::vector<Side> sides;
+        const auto addSides = [&](const std::vector<Point>& ring) {
+            for (std::size_t e = 0; e < ring.size(); ++e) {
+                const Vec2 a = core::toVec(ring[e]), b = core::toVec(ring[(e + 1) % ring.size()]);
+                sides.push_back({a, b, {std::min(a.x, b.x), std::min(a.y, b.y)}, {std::max(a.x, b.x), std::max(a.y, b.y)}});
+            }
+        };
+        addSides(board.outline);
+        for (const std::vector<Point>& cutout : board.cutouts) addSides(cutout);
+        std::vector<std::pair<Vec2, Vec2>> cutoutBoxes;
+        for (const std::vector<Point>& cutout : board.cutouts) {
+            Vec2 low{1e300, 1e300}, high{-1e300, -1e300};
+            for (Point p : cutout) low = {std::min(low.x, static_cast<double>(p.x)), std::min(low.y, static_cast<double>(p.y))}, high = {std::max(high.x, static_cast<double>(p.x)), std::max(high.y, static_cast<double>(p.y))};
+            cutoutBoxes.emplace_back(low, high);
+        }
+        const double reach = edge + kTolerance;
         for (const CopperItem& item : items) {
             const Point centre = centreOf(item.shape);
             if (!core::insidePolygon(core::toVec(centre), board.outline)) {
                 add("outside_board", core::describe(board, item) + " is outside the board outline", centre, item.layer, 0, 0);
                 continue;
             }
+            const Vec2 low = item.shape.min(), high = item.shape.max();
             double gap = 1e300;
-            for (std::size_t e = 0; e < board.outline.size(); ++e) {
-                const Shape side = Shape::capsule(core::toVec(board.outline[e]),
-                    core::toVec(board.outline[(e + 1) % board.outline.size()]), 0);
-                gap = std::min(gap, core::distance(item.shape, side));
+            for (const Side& side : sides) {
+                if (side.low.x - reach > high.x || low.x - reach > side.high.x || side.low.y - reach > high.y || low.y - reach > side.high.y) continue;
+                gap = std::min(gap, core::distance(item.shape, Shape::capsule(side.a, side.b, 0)));
             }
             // The openings cut through the board are edges too.
             bool cutAway = false;
-            for (const std::vector<Point>& cutout : board.cutouts) {
-                cutAway = cutAway || core::insidePolygon(core::toVec(centre), cutout);
-                for (std::size_t e = 0; e < cutout.size(); ++e) {
-                    gap = std::min(gap, core::distance(item.shape, Shape::capsule(core::toVec(cutout[e]), core::toVec(cutout[(e + 1) % cutout.size()]), 0)));
-                }
+            const Vec2 c = core::toVec(centre);
+            for (std::size_t k = 0; k < board.cutouts.size() && !cutAway; ++k) {
+                const auto& [cl, ch] = cutoutBoxes[k];
+                if (c.x < cl.x || c.x > ch.x || c.y < cl.y || c.y > ch.y) continue;
+                cutAway = core::insidePolygon(c, board.cutouts[k]);
             }
             if (cutAway) {
                 add("outside_board", core::describe(board, item) + " is where the board is cut out", centre, item.layer, 0, 0);
@@ -571,8 +618,15 @@ Report check(const core::Board& board) {
     // Holes of one footprint are left alone: their spacing belongs to the footprint.
     const std::vector<Hole> holes = drilledHoles(board);
     const double wall = static_cast<double>(rules.holeToHole);
+    std::vector<double> holeLow(holes.size()), holeHigh(holes.size()), holeLowY(holes.size()), holeHighY(holes.size());
     for (std::size_t i = 0; i < holes.size(); ++i) {
-        for (std::size_t j = i + 1; j < holes.size(); ++j) {
+        holeLow[i] = static_cast<double>(std::min(holes[i].at.x, holes[i].to.x)) - holes[i].radius;
+        holeHigh[i] = static_cast<double>(std::max(holes[i].at.x, holes[i].to.x)) + holes[i].radius;
+        holeLowY[i] = static_cast<double>(std::min(holes[i].at.y, holes[i].to.y)) - holes[i].radius;
+        holeHighY[i] = static_cast<double>(std::max(holes[i].at.y, holes[i].to.y)) + holes[i].radius;
+    }
+    for (const auto& [i, j] : pairsNearInX(holeLow, holeHigh, std::max(0.0, wall) + kTolerance, holeLowY, holeHighY)) {
+        {
             const Hole& a = holes[i];
             const Hole& b = holes[j];
             if ((a.footprint >= 0 && a.footprint == b.footprint) || !a.meets(b)) {
@@ -997,10 +1051,17 @@ Report check(const core::Board& board) {
             if (item.kind == CopperItem::Kind::Pad) widest = std::max(widest, opening(item));
         }
         const double grown = 2 * widest;
+        // Only the pads take part: the rest are put out of reach.
+        std::vector<double> padLow(items.size()), padHigh(items.size()), padLowY(items.size()), padHighY(items.size());
         for (std::size_t i = 0; i < items.size(); ++i) {
+            const bool pad = items[i].kind == CopperItem::Kind::Pad;
+            padLow[i] = pad ? items[i].shape.min().x : 1e300, padHigh[i] = pad ? items[i].shape.max().x : -1e300;
+            padLowY[i] = pad ? items[i].shape.min().y : 1e300, padHighY[i] = pad ? items[i].shape.max().y : -1e300;
+        }
+        for (const auto& [i, j] : pairsNearInX(padLow, padHigh, grown + least, padLowY, padHighY)) {
             if (items[i].kind != CopperItem::Kind::Pad) continue;
             const Vec2 lowA = items[i].shape.min(), highA = items[i].shape.max();
-            for (std::size_t j = i + 1; j < items.size(); ++j) {
+            {
                 if (items[j].kind != CopperItem::Kind::Pad || items[i].net == items[j].net || !items[i].sharesLayer(items[j])) continue;
                 const Vec2 lowB = items[j].shape.min(), highB = items[j].shape.max();
                 if (lowB.x - highA.x > grown + least || lowA.x - highB.x > grown + least || lowB.y - highA.y > grown + least || lowA.y - highB.y > grown + least) continue;

@@ -34,6 +34,8 @@
 #include <QDialogButtonBox>
 #include <QTcpServer>
 #include <QTcpSocket>
+#include <QDirIterator>
+#include <QStandardItemModel>
 #include <QScopeGuard>
 #include <QSettings>
 #include <QLabel>
@@ -64,11 +66,13 @@
 #include "BoardView.h"
 #include "FrameEditor.h"
 #include "ctrlboard/io/Outputs.h"
+#include "ctrlboard/io/GerberView.h"
 #include "LibraryEditor.h"
 #include "BomCost.h"
 #include "MainWindow.h"
 #include "Git.h"
 #include "IconChoice.h"
+#include "Translator.h"
 #include "GerberViewer.h"
 #include "LibraryPacks.h"
 #include "Plugins.h"
@@ -99,6 +103,13 @@
 using namespace ctrlboard::core;
 
 namespace {
+
+// With CTRLBOARD_SAVE_PICTURES set, the picture of a window goes to that folder: to look at it.
+void picture(QWidget* widget, const char* name) {
+    if (widget && qEnvironmentVariableIsSet("CTRLBOARD_SAVE_PICTURES")) {
+        widget->grab().save(qEnvironmentVariable("CTRLBOARD_SAVE_PICTURES") + QLatin1Char('/') + QLatin1String(name));
+    }
+}
 
 Footprint chip(const std::string& reference, double x, double y) {
     Footprint footprint;
@@ -290,6 +301,7 @@ private slots:
             QCOMPARE(dialog->findChild<IconChoice*>("valign")->currentIndex(), 1);
             dialog->findChild<IconChoice*>("valign")->setCurrentIndex(0);
             dialog->findChild<IconChoice*>("align")->setCurrentIndex(2);
+            picture(dialog, "board-text-dialog.png");
             // In the font that comes with ctrlBOARD, bold.
             auto* font = dialog->findChild<QComboBox*>("font");
             QVERIFY(font);
@@ -1713,6 +1725,24 @@ private slots:
             QCOMPARE(gap->value(), 2.0);       // a slot needs room for the cutter
             parting->setCurrentIndex(0);
             QVERIFY(!bites->isEnabled());
+            seen = true;
+            dialog->reject();
+        });
+        panel->trigger();
+        QVERIFY(seen);
+        // A round board: V-cuts cannot part it, tabs are chosen and V-cuts are not offered.
+        std::vector<Point> round;
+        for (int k = 0; k < 36; ++k) round.push_back({fromMm(10 + 10 * std::cos(k * M_PI / 18)), fromMm(10 + 10 * std::sin(k * M_PI / 18))});
+        window.session().board.outline = round;
+        seen = false;
+        QTimer::singleShot(0, &window, [&] {
+            auto* dialog = window.findChild<QDialog*>("panel");
+            QVERIFY(dialog);
+            auto* parting = dialog->findChild<QComboBox*>("parting");
+            QCOMPARE(parting->currentIndex(), 1);
+            QVERIFY(dialog->findChild<QDoubleSpinBox*>("tabWidth")->isEnabled());
+            auto* model = qobject_cast<QStandardItemModel*>(parting->model());
+            QVERIFY(model && !model->item(0)->isEnabled());
             seen = true;
             dialog->reject();
         });
@@ -3949,6 +3979,109 @@ private slots:
         view.setPickable(BoardView::Selection::Kind::Via, true);
     }
 
+    void gerberFilesAndArchivesInTheProjectTreeOpenInTheGerberViewer() {
+        // A board with its fabrication files beside it: in Gerbers and as one ZIP for the factory.
+        QTemporaryDir folder;
+        Board saved = sample();
+        const QString path = folder.filePath(QStringLiteral("sensor.ctrlboard"));
+        ctrlboard::io::saveBoard(saved, path.toStdString());
+        const std::map<std::string, std::string> made = ctrlboard::io::fabricationFiles(saved, "sensor");
+        QDir(folder.path()).mkdir(QStringLiteral("gerber"));
+        for (const auto& [name, text] : made) {
+            QFile file(folder.filePath(QStringLiteral("gerber/") + QString::fromStdString(name)));
+            QVERIFY(file.open(QIODevice::WriteOnly));
+            file.write(text.data(), static_cast<qint64>(text.size()));
+        }
+        {
+            const std::string zip = ctrlboard::io::zipArchive(made);
+            QFile file(folder.filePath(QStringLiteral("sensor-fab.zip")));
+            QVERIFY(file.open(QIODevice::WriteOnly));
+            file.write(zip.data(), static_cast<qint64>(zip.size()));
+            QFile other(folder.filePath(QStringLiteral("photos.zip")));
+            QVERIFY(other.open(QIODevice::WriteOnly));
+            const std::string pictures = ctrlboard::io::zipArchive({{"a.jpg", "not really"}});
+            other.write(pictures.data(), static_cast<qint64>(pictures.size()));
+        }
+        QVERIFY(GerberViewer::isManufacturingFile(QStringLiteral("x.GTL")));
+        QVERIFY(GerberViewer::isManufacturingFile(QStringLiteral("x.gm1")));
+        QVERIFY(GerberViewer::isManufacturingFile(QStringLiteral("x.G2")));
+        QVERIFY(GerberViewer::isManufacturingFile(QStringLiteral("x.drl")));
+        QVERIFY(!GerberViewer::isManufacturingFile(QStringLiteral("x.pdf")));
+        QVERIFY(!GerberViewer::isManufacturingFile(QStringLiteral("x.gif")));
+        QVERIFY(GerberViewer::isManufacturingArchive(folder.filePath(QStringLiteral("sensor-fab.zip"))));
+        QVERIFY(!GerberViewer::isManufacturingArchive(folder.filePath(QStringLiteral("photos.zip"))));
+
+        MainWindow window;
+        window.resize(1280, 800);
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        QVERIFY(window.openFile(path));
+        auto* tree = window.findChild<QTreeWidget*>(QStringLiteral("sheetTree"));
+        const auto entry = [&](const QString& name) -> QTreeWidgetItem* {
+            for (QTreeWidgetItemIterator it(tree); *it; ++it) {
+                if ((*it)->data(0, Qt::UserRole).toString().endsWith(name)) return *it;
+            }
+            return nullptr;
+        };
+        const auto viewers = [&] {
+            QList<GerberViewer*> open;
+            for (GerberViewer* viewer : window.findChildren<GerberViewer*>(QStringLiteral("gerberViewer"))) {
+                if (viewer->isVisible()) open << viewer;
+            }
+            return open;
+        };
+        // The archive: all it holds, each file a layer.
+        QTreeWidgetItem* archive = entry(QStringLiteral("/sensor-fab.zip"));
+        QVERIFY(archive);
+        QVERIFY(archive->toolTip(0).size() > 0);
+        emit tree->itemDoubleClicked(archive, 0);
+        QTRY_COMPARE(viewers().size(), 1);
+        int drawn = 0;
+        for (const auto& [name, text] : made) {
+            if (ctrlboard::io::looksLikeDrill(text) || text.find("%FS") != std::string::npos) ++drawn;
+        }
+        QVERIFY(drawn >= 9);
+        QCOMPARE(viewers().front()->layerCount(), drawn);
+        QVERIFY(viewers().front()->windowTitle().contains(QStringLiteral("sensor-fab.zip")));
+        auto* layerList = viewers().front()->findChild<QListWidget*>();
+        QVERIFY(layerList && layerList->count() == drawn);
+        QVERIFY(layerList->item(0)->text().startsWith(QStringLiteral("sensor-")));   // the names in the archive, without it
+        viewers().front()->close();
+        QTRY_COMPARE(viewers().size(), 0);
+        // The folder gerber/ is in the tree, folded; a Gerber in it brings the other files of the folder along.
+        QTreeWidgetItem* gerberFolder = nullptr;
+        for (QTreeWidgetItemIterator it(tree); *it; ++it) {
+            if ((*it)->data(0, Qt::UserRole + 2).toString() == QStringLiteral("dir:gerber")) gerberFolder = *it;
+        }
+        QVERIFY(gerberFolder);
+        QVERIFY(!gerberFolder->isExpanded());
+        QCOMPARE(gerberFolder->childCount(), static_cast<int>(made.size()));
+        QTreeWidgetItem* copper = entry(QStringLiteral("/gerber/sensor-F_Cu.gbr"));
+        QVERIFY(copper);
+        QVERIFY(copper->toolTip(0).contains(QStringLiteral("Gerber")));
+        emit tree->itemDoubleClicked(copper, 0);
+        QTRY_COMPARE(viewers().size(), 1);
+        QCOMPARE(viewers().front()->layerCount(), drawn);
+        viewers().front()->close();
+        QTRY_COMPARE(viewers().size(), 0);
+        // A folder the user opened stays open when the tree is made anew.
+        gerberFolder->setExpanded(true);
+        window.showSchematic();
+        window.showBoard();
+        for (QTreeWidgetItemIterator it(tree); *it; ++it) {
+            if ((*it)->data(0, Qt::UserRole + 2).toString() == QStringLiteral("dir:gerber")) QVERIFY((*it)->isExpanded());
+        }
+        // The ctrlBOARD board itself still opens as a board, a ZIP of pictures in its own program (not here).
+        QVERIFY(!GerberViewer::isManufacturingFile(path));
+        // The viewer opens files straight from their paths too.
+        GerberViewer direct;
+        QStringList gerbers;
+        for (const QFileInfo& file : QDir(folder.filePath(QStringLiteral("gerber"))).entryInfoList(QDir::Files)) gerbers << file.absoluteFilePath();
+        QVERIFY(direct.openPaths(gerbers));
+        QCOMPARE(direct.layerCount(), drawn);
+        QVERIFY(!direct.openPaths({folder.filePath(QStringLiteral("photos.zip"))}));
+    }
+
     void theProjectPanelListsTheFilesOfTheFolder() {
         // A saved project: beside its documents, the files of its folder, as Altium lists them.
         QTemporaryDir folder;
@@ -4168,6 +4301,165 @@ private slots:
         QVERIFY(!status->isVisible());   // a status of the board only
     }
 
+    void theStartPageListsTheProjectsFromGitAndDownloadsNewOnes() {
+        // The projects kept in the program to choose from - one not on this computer any more is downloaded
+        // again when opened - and a new one by its address, into the folder chosen for projects.
+        if (git::executable().isEmpty()) QSKIP("no git on this computer");
+        qputenv("CTRLBOARD_QUIET_GIT", "1");
+        // For a picture in a language: CTRLBOARD_PICTURE_LANGUAGE (sk, de...).
+        TableTranslator language;
+        if (qEnvironmentVariableIsSet("CTRLBOARD_PICTURE_LANGUAGE") && language.loadLanguage(qEnvironmentVariable("CTRLBOARD_PICTURE_LANGUAGE"))) QApplication::installTranslator(&language);
+        const auto english = qScopeGuard([&language] { QApplication::removeTranslator(&language); });
+        QTemporaryDir place;
+        const auto keep = qScopeGuard([] {
+            QSettings().remove(QStringLiteral("git/repositories"));
+            QSettings().remove(QStringLiteral("git/folder"));
+        });
+        const auto gitIn = [](const QString& folder, const QStringList& args) {
+            return git::run(QStringList{"-c", "user.name=Test", "-c", "user.email=test@example.com"} + args, folder).ok();
+        };
+        const QString remote = place.filePath("led-driver.git"), first = place.filePath("first");
+        QVERIFY(gitIn(place.path(), {"init", "--bare", "-b", "main", remote}));
+        QVERIFY(gitIn(place.path(), {"clone", remote, first}));
+        Board board = sample();
+        board.name = "on github";
+        ctrlboard::io::saveBoard(board, (first + "/board.ctrlboard").toStdString());
+        QVERIFY(gitIn(first, {"add", "--all"}));
+        QVERIFY(gitIn(first, {"commit", "-m", "first"}));
+        QVERIFY(gitIn(first, {"push", "-u", "origin", "main"}));
+        // Kept in the program, its folder gone; the projects go to a folder of their own.
+        QSettings().remove(QStringLiteral("git/repositories"));
+        const QString gone = place.filePath("gone/led-driver");
+        {
+            QSettings settings;
+            settings.beginWriteArray(QStringLiteral("git/repositories"), 1);
+            settings.setArrayIndex(0);
+            settings.setValue(QStringLiteral("url"), remote);
+            settings.setValue(QStringLiteral("folder"), gone);
+            settings.endArray();
+        }
+        MainWindow::setProjectsFolder(place.filePath("projects"));
+        // Once the start page is up, what is to be done in it.
+        const auto onWelcome = [](QWidget* owner, std::function<void(QDialog*)> act) {
+            auto* timer = new QTimer(owner);
+            QObject::connect(timer, &QTimer::timeout, owner, [owner, timer, act] {
+                auto* dialog = owner->findChild<QDialog*>(QStringLiteral("welcome"));
+                if (!dialog || !dialog->isVisible()) return;
+                timer->stop();
+                timer->deleteLater();
+                act(dialog);
+            });
+            timer->start(20);
+        };
+
+        MainWindow window;
+        window.resize(1280, 800);
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        bool seen = false;
+        onWelcome(&window, [&](QDialog* dialog) {
+            auto* list = dialog->findChild<QTreeWidget*>(QStringLiteral("welcomeProjects"));
+            QCOMPARE(list->topLevelItemCount(), 1);
+            QCOMPARE(list->topLevelItem(0)->text(0), QStringLiteral("led-driver"));
+            QVERIFY(dialog->findChild<QLabel*>(QStringLiteral("welcomeFolder"))->text().contains(QDir::toNativeSeparators(place.filePath("projects"))));
+            picture(dialog, "welcome.png");
+            seen = true;
+            dialog->findChild<QPushButton*>(QStringLiteral("welcomeOpenProject"))->click();   // downloaded again, opened
+        });
+        window.showWelcome();
+        QVERIFY(seen);
+        QCOMPARE(window.session().board.name, std::string("on github"));
+        QVERIFY(QFileInfo::exists(gone + "/board.ctrlboard"));
+
+        // A new one by its address: into the projects folder, kept in the list, first.
+        seen = false;
+        onWelcome(&window, [&](QDialog* dialog) {
+            dialog->findChild<QLineEdit*>(QStringLiteral("welcomeAddress"))->setText(remote);
+            seen = true;
+            dialog->findChild<QPushButton*>(QStringLiteral("welcomeDownload"))->click();
+        });
+        window.showWelcome();
+        QVERIFY(seen);
+        const QString downloaded = place.filePath("projects/led-driver");
+        QVERIFY(QFileInfo::exists(downloaded + "/board.ctrlboard"));
+        QCOMPARE(MainWindow::gitRepositories().size(), 2);
+        QCOMPARE(QDir::cleanPath(MainWindow::gitRepositories().first().folder), QDir::cleanPath(downloaded));
+
+        // Taken off the list: the folder stays.
+        seen = false;
+        onWelcome(&window, [&](QDialog* dialog) {
+            auto* list = dialog->findChild<QTreeWidget*>(QStringLiteral("welcomeProjects"));
+            list->setCurrentItem(list->topLevelItem(1));
+            dialog->findChild<QPushButton*>(QStringLiteral("welcomeForget"))->click();
+            QCOMPARE(list->topLevelItemCount(), 1);
+            seen = true;
+            dialog->reject();
+        });
+        window.showWelcome();
+        QVERIFY(seen);
+        QCOMPARE(MainWindow::gitRepositories().size(), 1);
+        QVERIFY(QFileInfo::exists(gone + "/board.ctrlboard"));
+
+        // The boards last opened from the disk: listed first the latest, one gone from the disk left out.
+        const auto recentKept = qScopeGuard([] { QSettings().remove(QStringLiteral("files/recent")); });
+        QSettings().remove(QStringLiteral("files/recent"));
+        Board other = sample();
+        other.name = "on the disk";
+        const QString local = place.filePath("local/esc.ctrlboard");
+        QDir().mkpath(place.filePath("local"));
+        ctrlboard::io::saveBoard(other, local.toStdString());
+        MainWindow::rememberRecentBoard(place.filePath("local/missing.ctrlboard"));
+        MainWindow::rememberRecentBoard(local);
+        QCOMPARE(MainWindow::recentBoards().first(), QDir::cleanPath(local));
+        seen = false;
+        onWelcome(&window, [&](QDialog* dialog) {
+            auto* recent = dialog->findChild<QListWidget*>(QStringLiteral("welcomeRecent"));
+            QVERIFY(recent);
+            QCOMPARE(recent->count(), 1);
+            QCOMPARE(recent->item(0)->text(), QStringLiteral("esc"));
+            seen = true;
+            emit recent->itemActivated(recent->item(0));
+        });
+        window.showWelcome();
+        QVERIFY(seen);
+        QCOMPARE(window.session().board.name, std::string("on the disk"));
+    }
+
+    void theWindowsOfTheirOwnComeBackWhereTheyWere() {
+        // The schematic and the 3D picture in windows of their own when the program closes: so again at the next start.
+        const auto keep = qScopeGuard([] { QSettings().remove(QStringLiteral("windows")); });
+        QRect where;
+        {
+            MainWindow window;
+            window.resize(1280, 800);
+            window.show();
+            QVERIFY(QTest::qWaitForWindowExposed(&window));
+            window.findChild<QAction*>("cmd:Schematic in Its Own Window")->trigger();
+            QWidget* sheet = window.findChild<SchematicView*>()->window();
+            QVERIFY(sheet != &window);
+            sheet->showNormal();
+            sheet->setGeometry(120, 90, 700, 500);
+            QTest::qWait(50);
+            where = sheet->geometry();
+            window.findChild<QAction*>("cmd:3D in Its Own Window")->trigger();
+            QVERIFY(window.close());
+        }
+        QVERIFY(QSettings().value("windows/schematic/apart").toBool());
+        QVERIFY(QSettings().value("windows/3d/apart").toBool());
+        QVERIFY(!QSettings().value("windows/board/apart").toBool());
+        MainWindow again;
+        again.resize(1280, 800);
+        again.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&again));
+        again.restoreSeparateWindows();
+        QWidget* sheet = again.findChild<SchematicView*>()->window();
+        QVERIFY(sheet != &again && sheet->isVisible());
+        QCOMPARE(sheet->size(), where.size());
+        auto* solid = again.findChild<BoardView*>(QStringLiteral("view3dWindow"));
+        QVERIFY(solid && solid->isVisible());
+        QVERIFY(again.findChild<BoardView*>()->window() == &again || again.findChildren<BoardView*>().size() == 2);
+    }
+
     void aBoardIsClonedFromGitPulledAndPushed() {
         // An address and a folder: the repository comes down, its files fill the project tree, the board in
         // it opens; a change is committed and pushed, and what another clone pushed comes with a pull.
@@ -4287,6 +4579,68 @@ private slots:
         QTest::qWait(50);
         QVERIFY(!window.findChild<QAction*>(QStringLiteral("cmd:Align Left Edges"))->isVisible());
         QTRY_VERIFY(!box->isVisible());
+    }
+
+    void picturesOfTheBarAndTheRouterAtWork() {
+        // Only for looking at: the bar at the top over a board, and the router half way.
+        if (!qEnvironmentVariableIsSet("CTRLBOARD_SAVE_PICTURES")) QSKIP("pictures only");
+        MainWindow window;
+        window.resize(1400, 850);
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        QVERIFY(window.openFile(QStringLiteral(CTRLBOARD_EXAMPLES "/drony/openesc-20x20.ctrlboard")));
+        QTest::qWait(500);
+        picture(&window, "board-bar.png");
+        if (auto* bar = window.findChild<QToolBar*>(QStringLiteral("mainBar"))) picture(bar, "board-bar-top.png");
+        window.session().board.tracks.clear();
+        window.session().board.vias.clear();
+        window.session().notify();
+        QElapsedTimer clock;
+        clock.start();
+        bool taken = false;
+        QTimer watch;
+        QObject::connect(&watch, &QTimer::timeout, &window, [&] {
+            auto* dialog = window.findChild<QProgressDialog*>(QStringLiteral("autorouteProgress"));
+            if (!dialog || !dialog->isVisible()) return;
+            if (!taken && clock.elapsed() > 7000 && window.session().board.tracks.size() > 10) {
+                taken = true;
+                picture(&window, "autoroute-live.png");
+                picture(dialog, "autoroute-dialog.png");
+            }
+            if (taken && !dialog->wasCanceled()) dialog->cancel();
+            if (clock.elapsed() > 40000 && !dialog->wasCanceled()) dialog->cancel();
+        });
+        watch.start(50);
+        window.findChild<QAction*>(QStringLiteral("cmd:Autoroute"))->trigger();
+        QVERIFY(taken);
+    }
+
+    void picturesOfEveryExample() {
+        // Only for looking at: every example opened, its board and its schematic, in the window.
+        if (!qEnvironmentVariableIsSet("CTRLBOARD_SAVE_PICTURES")) QSKIP("pictures only");
+        QDirIterator files(QStringLiteral(CTRLBOARD_EXAMPLES), {QStringLiteral("*.ctrlboard")}, QDir::Files, QDirIterator::Subdirectories);
+        QStringList paths;
+        while (files.hasNext()) paths << files.next();
+        paths.sort();
+        for (const QString& path : paths) {
+            MainWindow window;
+            window.resize(1400, 850);
+            window.show();
+            QVERIFY(QTest::qWaitForWindowExposed(&window));
+            QElapsedTimer clock;
+            clock.start();
+            QVERIFY2(window.openFile(path), qPrintable(path));
+            const qint64 opened = clock.elapsed();
+            QTest::qWait(400);
+            const QString name = QFileInfo(path).completeBaseName();
+            picture(&window, qPrintable(QStringLiteral("example-%1-board.png").arg(name)));
+            clock.restart();
+            window.showSchematic();
+            QTest::qWait(400);
+            const qint64 schematic = clock.elapsed();
+            picture(&window, qPrintable(QStringLiteral("example-%1-schematic.png").arg(name)));
+            qInfo() << name << "opened in" << opened << "ms, schematic shown in" << schematic << "ms";
+        }
     }
 
     void theChangesOfABoardAreListedByPart() {
@@ -5441,6 +5795,15 @@ private slots:
             QCOMPARE(dialog->findChild<QTabWidget*>(QStringLiteral("propertyTabs"))->currentIndex(), int(properties::Texts));
             dialog->findChild<QLineEdit*>(QStringLiteral("value"))->setText(QStringLiteral("4k7"));
             dialog->findChild<IconChoice*>(QStringLiteral("rotation"))->setCurrentIndex(1);
+            if (qEnvironmentVariableIsSet("CTRLBOARD_SAVE_PICTURES")) {
+                auto* tabs = dialog->findChild<QTabWidget*>(QStringLiteral("propertyTabs"));
+                const int was = tabs->currentIndex();
+                for (int tab = 0; tab < tabs->count(); ++tab) {
+                    tabs->setCurrentIndex(tab);
+                    picture(dialog, qPrintable(QStringLiteral("part-properties-%1.png").arg(tab)));
+                }
+                tabs->setCurrentIndex(was);
+            }
             dialog->findChild<QCheckBox*>(QStringLiteral("showReference"))->setChecked(false);
             dialog->findChild<QDoubleSpinBox*>(QStringLiteral("valueX"))->setValue(2.54);
             auto* fields = dialog->findChild<QTableWidget*>(QStringLiteral("fields"));
@@ -5476,6 +5839,7 @@ private slots:
             shape->setCurrentIndex(shape->findData(static_cast<int>(LabelShape::Output)));
             auto* direction = dialog->findChild<IconChoice*>(QStringLiteral("direction"));
             QTest::mouseClick(direction->button(2), Qt::LeftButton);   // the arrow up: 90°
+            picture(dialog, "label-dialog.png");
         });
         QVERIFY(properties::editLabel(nullptr, session, schematic, 0, {QStringLiteral("OLD")}));
         QVERIFY(schematic.labels[0].hierarchical);

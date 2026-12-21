@@ -1,5 +1,8 @@
 #include "Folders.h"
 #include "GerberViewer.h"
+#include "ctrlboard/io/Outputs.h"
+#include <QDir>
+#include <QRegularExpression>
 
 #include <QFile>
 #include <QFileDialog>
@@ -347,6 +350,7 @@ void GerberViewer::setFiles(const std::map<std::string, std::string>& files) {
     m_list->clear();
     for (const GerberCanvas::Layer& layer : layers) {
         auto* item = new QListWidgetItem(layer.name, m_list);
+        item->setToolTip(layer.name);
         item->setFlags(item->flags() | Qt::ItemIsUserCheckable);
         item->setCheckState(Qt::Checked);
         QPixmap swatch(14, 14);
@@ -366,12 +370,50 @@ int GerberViewer::notUnderstood() const { return m_note->property("notUnderstood
 
 void GerberViewer::openFiles() {
     const QStringList paths = QFileDialog::getOpenFileNames(this, tr("Open Gerber and Drill Files"), lastFolder(),
-                                                            tr("Manufacturing files (*.gbr *.gtl *.gbl *.gto *.gbo *.gts *.gbs *.gtp *.gbp *.gko *.gm1 *.g1 *.g2 *.g3 *.g4 *.drl *.xln *.txt);;All files (*)"));
+                                                            tr("Manufacturing files (*.gbr *.ger *.gtl *.gbl *.gto *.gbo *.gts *.gbs *.gtp *.gbp *.gko *.gm1 *.gml *.g1 *.g2 *.g3 *.g4 *.gp1 *.gp2 *.cmp *.sol *.drl *.xln *.exc *.drd *.txt *.zip);;All files (*)"));
     if (paths.isEmpty()) return;
+    openPaths(paths);
+}
+
+bool GerberViewer::isManufacturingFile(const QString& name) {
+    static const QRegularExpression known(QStringLiteral("^(gbr|ger|pho|art|g[tb][losp]|g[tb]s|gko|gml|gm\\d+|g\\d+|gp\\d+|gd\\d+|gg\\d+|"
+                                                         "cmp|sol|stc|sts|plc|pls|crc|crs|drl|drd|xln|exc|dri)$"),
+                                          QRegularExpression::CaseInsensitiveOption);
+    return known.match(QFileInfo(name).suffix()).hasMatch();
+}
+
+bool GerberViewer::isManufacturingArchive(const QString& path) {
+    if (QFileInfo(path).suffix().compare(QStringLiteral("zip"), Qt::CaseInsensitive) != 0) return false;
+    QFile file(path);
+    if (!file.open(QIODevice::ReadOnly) || file.size() > 512LL * 1024 * 1024) return false;
+    try {
+        for (const auto& [name, text] : ctrlboard::io::readZipArchive(file.readAll().toStdString())) {
+            if (isManufacturingFile(QString::fromStdString(name))) return true;
+        }
+    } catch (const std::exception&) {
+    }
+    return false;
+}
+
+bool GerberViewer::openPaths(const QStringList& paths) {
     std::map<std::string, std::string> files;
     for (const QString& path : paths) {
         QFile file(path);
-        if (file.open(QIODevice::ReadOnly)) files[QFileInfo(path).fileName().toStdString()] = file.readAll().toStdString();
+        if (!file.open(QIODevice::ReadOnly)) continue;
+        const QString name = QFileInfo(path).fileName();
+        if (name.endsWith(QStringLiteral(".zip"), Qt::CaseInsensitive)) {
+            try {
+                // One archive alone: its files by their own names, the archive is in the title.
+                const std::string prefix = paths.size() == 1 ? std::string() : name.toStdString() + "/";
+                for (auto& [inside, text] : ctrlboard::io::readZipArchive(file.readAll().toStdString())) files[prefix + inside] = std::move(text);
+            } catch (const std::exception&) {
+            }
+        } else {
+            files[name.toStdString()] = file.readAll().toStdString();
+        }
     }
     setFiles(files);
+    setWindowTitle(paths.size() == 1 ? tr("Gerber Viewer - %1").arg(QFileInfo(paths.front()).fileName())
+                                     : tr("Gerber Viewer - %1").arg(QFileInfo(paths.front()).absoluteDir().dirName()));
+    return layerCount() > 0;
 }

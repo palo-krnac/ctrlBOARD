@@ -1,3 +1,4 @@
+#include <array>
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
@@ -1545,6 +1546,88 @@ TEST_CASE("an Altium board comes over: outline, components with pads, tracks, vi
     CHECK_THROWS(io::importAltiumBoard("not a compound file", none));
 }
 
+TEST_CASE("An Altium board keeps its layer stack with internal planes, its rules and its order of pouring", "[io][layers]") {
+    // As miniFOC and eDP: top, plane GND, a middle layer, bottom. A line on the plane splits it and is no copper.
+    const std::string boardData = altiumRecords({"|RECORD=Board|KIND0=0|VX0=1000mil|VY0=1000mil|KIND1=0|VX1=2000mil|VY1=1000mil"
+                                                 "|KIND2=0|VX2=2000mil|VY2=1500mil|KIND3=0|VX3=1000mil|VY3=1500mil"
+                                                 "|LAYER1NEXT=39|LAYER39NEXT=2|LAYER2NEXT=32|LAYER32NEXT=0|PLANE1NETNAME=GND|PLANE2NETNAME=(No Net)"});
+    const std::string nets = altiumRecords({"|NAME=GND", "|NAME=VCC"});
+    const auto track = [](int layer, int net, double x1, double y1, double x2, double y2, double width) {
+        std::string d;
+        putBytes<std::uint8_t>(d, 0, static_cast<std::uint8_t>(layer));
+        putBytes<std::uint16_t>(d, 3, static_cast<std::uint16_t>(net));
+        putBytes<std::uint16_t>(d, 7, 0xFFFF);
+        putBytes<std::int32_t>(d, 13, mils(x1));
+        putBytes<std::int32_t>(d, 17, mils(y1));
+        putBytes<std::int32_t>(d, 21, mils(x2));
+        putBytes<std::int32_t>(d, 25, mils(y2));
+        putBytes<std::int32_t>(d, 29, mils(width));
+        d.resize(49, '\0');
+        return altiumBinary(4, {d});
+    };
+    // Rules: two bytes before each record.
+    std::string rules;
+    for (const std::string& r : {std::string("|RULEKIND=Clearance|NAME=Clearance|ENABLED=TRUE|PRIORITY=2|SCOPE1EXPRESSION=All|SCOPE2EXPRESSION=All|GAP=6mil"),
+                                 std::string("|RULEKIND=Clearance|NAME=Wide|ENABLED=TRUE|PRIORITY=1|SCOPE1EXPRESSION=All|SCOPE2EXPRESSION=All|GAP=5mil"),
+                                 std::string("|RULEKIND=Width|NAME=Width|ENABLED=TRUE|PRIORITY=2|SCOPE1EXPRESSION=All|SCOPE2EXPRESSION=All|MINLIMIT=5mil|PREFEREDWIDTH=8mil|MAXLIMIT=100mil"),
+                                 std::string("|RULEKIND=Width|NAME=PWR|ENABLED=TRUE|PRIORITY=1|SCOPE1EXPRESSION=InNetClass('PWR')|SCOPE2EXPRESSION=All|MINLIMIT=8mil|PREFEREDWIDTH=30mil"),
+                                 std::string("|RULEKIND=RoutingVias|NAME=Vias|ENABLED=TRUE|PRIORITY=1|SCOPE1EXPRESSION=All|SCOPE2EXPRESSION=All|WIDTH=20mil|HOLEWIDTH=10mil|MINWIDTH=16mil|MINHOLEWIDTH=8mil"),
+                                 std::string("|RULEKIND=PlaneConnect|NAME=Planes|ENABLED=TRUE|PRIORITY=1|SCOPE1EXPRESSION=All|SCOPE2EXPRESSION=All|PLANECONNECTSTYLE=Direct"),
+                                 std::string("|RULEKIND=HoleToHoleClearance|NAME=Holes|ENABLED=FALSE|PRIORITY=1|SCOPE1EXPRESSION=All|SCOPE2EXPRESSION=All|GAP=99mil")}) {
+        rules += std::string(2, '\0') + altiumRecords({r});
+    }
+    // Two pours on the top: VCC poured first (index 1), GND after it, though written the other way round.
+    const std::string polygons = altiumRecords({"|LAYER=TOP|POLYGONTYPE=Polygon|NET=0|POURINDEX=2|KIND0=0|VX0=1100mil|VY0=1100mil|KIND1=0|VX1=1900mil|VY1=1100mil|KIND2=0|VX2=1900mil|VY2=1400mil|KIND3=0|VX3=1100mil|VY3=1400mil",
+                                                "|LAYER=TOP|POLYGONTYPE=Polygon|NET=1|POURINDEX=1|KIND0=0|VX0=1200mil|VY0=1200mil|KIND1=0|VX1=1300mil|VY1=1200mil|KIND2=0|VX2=1300mil|VY2=1300mil|KIND3=0|VX3=1200mil|VY3=1300mil"});
+    const std::string file = compoundFile({{"Board6/Data", boardData},
+                                           {"Nets6/Data", nets},
+                                           {"Tracks6/Data", track(2, 1, 1100, 1200, 1500, 1200, 8) + track(39, 0xFFFF, 1500, 1000, 1500, 1500, 10)},
+                                           {"Rules6/Data", rules},
+                                           {"Classes6/Data", altiumRecords({"|KIND=0|NAME=PWR|M0=VCC"})},
+                                           {"Polygons6/Data", polygons}});
+    Board board;
+    io::importAltiumBoard(file, board);
+    CHECK(board.copperLayers == 4);
+    REQUIRE(board.tracks.size() == 1);        // the split line is no copper
+    CHECK(board.tracks[0].layer == 2);        // MID1 is the third layer from the top, under the plane
+    // The plane: copper of GND over the whole of its layer, on the pads straight (PlaneConnect Direct).
+    const auto plane = std::find_if(board.zones.begin(), board.zones.end(), [](const Zone& z) { return z.layer == 1; });
+    REQUIRE(plane != board.zones.end());
+    CHECK(board.nets[static_cast<std::size_t>(plane->net)].name == "GND");
+    CHECK(plane->outline.empty());
+    CHECK(plane->padConnection == Zone::PadConnection::Solid);
+    // The pours in the order Altium pours them.
+    REQUIRE(board.zones.size() == 3);
+    CHECK(board.nets[static_cast<std::size_t>(board.zones[0].net)].name == "VCC");
+    CHECK(board.nets[static_cast<std::size_t>(board.zones[1].net)].name == "GND");
+    // The rules: the first by priority; a rule switched off counts for nothing.
+    CHECK(board.rules.clearance == fromMm(0.127));
+    CHECK(board.rules.trackWidth == fromMm(0.2032));
+    CHECK(board.rules.minTrackWidth == fromMm(0.127));
+    CHECK(board.rules.viaDiameter == fromMm(0.508));
+    CHECK(board.rules.viaDrill == fromMm(0.254));
+    CHECK(board.rules.minViaDiameter == fromMm(0.4064));
+    CHECK(board.rules.minAnnularRing == 0);    // Altium has no ring rule here: no check
+    CHECK(board.rules.holeToHole != fromMm(99 * 0.0254));
+    REQUIRE(board.rules.classes.size() == 1);
+    CHECK(board.rules.classes[0].name == "PWR");
+    CHECK(board.rules.classes[0].trackWidth == fromMm(0.762));
+    CHECK(board.rules.classes[0].patterns == std::vector<std::string>{"VCC"});
+
+    // A project that names a board no longer there (renamed): the board beside it is taken, and said so.
+    namespace fs = std::filesystem;
+    const fs::path folder = fs::temp_directory_path() / "ctrlboard-altium-renamed";
+    fs::remove_all(folder);
+    fs::create_directories(folder);
+    std::ofstream(folder / "ElkPi.PrjPcb", std::ios::binary) << "[Document1]\r\nDocumentPath=SikaRevC.PcbDoc\r\n";
+    std::ofstream(folder / "ElkPi.PcbDoc", std::ios::binary) << file;
+    io::KicadProjectReport report;
+    const Board renamed = io::importAltiumProject((folder / "ElkPi.PrjPcb").string(), &report);
+    CHECK(renamed.copperLayers == 4);
+    CHECK(std::any_of(report.notes.begin(), report.notes.end(), [](const std::string& n) { return n.find("SikaRevC.PcbDoc") != std::string::npos; }));
+    fs::remove_all(folder);
+}
+
 TEST_CASE("an Altium schematic comes over: parts with pins, wires, net labels and power ports") {
     // A resistor R1 at (100, 100) (tens of mils: 1000 mil) with pins left and right, a wire from its
     // right pin to a net label, and a ground port under its left pin.
@@ -1726,6 +1809,139 @@ TEST_CASE("A KiCad footprint keeps the margins of its pads and the openings it d
     CHECK(*footprint.pads[1].maskExpansion <= -fromMm(0.4));
     CHECK(std::count_if(footprint.graphics.begin(), footprint.graphics.end(), [](const FootprintGraphic& g) { return g.layer == DrawLayer::Mask; }) == 1);
     CHECK(std::count_if(footprint.graphics.begin(), footprint.graphics.end(), [](const FootprintGraphic& g) { return g.layer == DrawLayer::Paste; }) == 1);
+}
+
+TEST_CASE("A KiCad pad without copper is the opening it stands for, not copper", "[io][layers]") {
+    // OpenESC: the stencil under a large pad split into four windows, pads on F.Paste alone; and a mask
+    // opening as a pad on F.Mask alone. Kept as pads they were copper - shorts and thousands of DRC errors.
+    const Footprint footprint = io::importKicadFootprint(R"((footprint "PowerDI"
+  (pad "3" smd rect (at 0.455 0) (size 1.71 2.37) (layers "F.Cu" "F.Mask"))
+  (pad "" smd roundrect (at 0.02 -0.565 90) (size 0.6 1) (layers "F.Paste") (roundrect_rratio 0.25) (solder_paste_margin_ratio -0.2))
+  (pad "" smd rect (at 2 0) (size 1 1) (layers "F.Mask") (solder_mask_margin 0.05))
+  (pad "" smd rect (at -2 0) (size 1 1) (layers "*.Paste"))
+))");
+    REQUIRE(footprint.pads.size() == 1);
+    CHECK(footprint.pads[0].name == "3");
+    const auto on = [&](DrawLayer layer, bool back) {
+        std::vector<const FootprintGraphic*> found;
+        for (const FootprintGraphic& g : footprint.graphics) {
+            if (g.layer == layer && g.back == back && g.kind == FootprintGraphic::Kind::Polygon && g.filled) found.push_back(&g);
+        }
+        return found;
+    };
+    REQUIRE(on(DrawLayer::Paste, false).size() == 2);
+    CHECK(on(DrawLayer::Paste, true).size() == 1);
+    REQUIRE(on(DrawLayer::Mask, false).size() == 1);
+    // The window: turned by 90 degrees and smaller by a fifth of its short side all round (0.6 - 2 * 0.12).
+    const auto box = [](const FootprintGraphic& g) {
+        Coord left = g.points[0].x, right = left, low = g.points[0].y, high = low;
+        for (Point p : g.points) left = std::min(left, p.x), right = std::max(right, p.x), low = std::min(low, p.y), high = std::max(high, p.y);
+        return std::array<Coord, 4>{left, right, low, high};
+    };
+    const auto window = box(*on(DrawLayer::Paste, false)[0]);
+    CHECK(std::abs((window[1] - window[0]) - fromMm(1 - 0.24)) <= 2);
+    CHECK(std::abs((window[3] - window[2]) - fromMm(0.6 - 0.24)) <= 2);
+    CHECK(std::abs((window[0] + window[1]) / 2 - fromMm(0.02)) <= 2);
+    CHECK(std::abs((window[2] + window[3]) / 2 - fromMm(0.565)) <= 2);
+    const auto opening = box(*on(DrawLayer::Mask, false)[0]);
+    CHECK(std::abs((opening[1] - opening[0]) - fromMm(1.1)) <= 2);
+}
+
+TEST_CASE("The design rules of a KiCad board come over: KiCad 5 in the board, KiCad 6 and later in the project", "[io]") {
+    // Without them a drone board of 0.09 mm tracks and 0.35 mm vias had thousands of findings against
+    // the rules of ctrlBOARD.
+    const std::string five = R"((kicad_pcb (version 20171130)
+      (setup (trace_min 0.15) (via_min_size 0.45) (via_min_drill 0.25) (uvias_allowed no) (uvia_size 0.3) (uvia_drill 0.1))
+      (net 0 "") (net 1 "VBUS") (net 2 "GND")
+      (net_class Default "" (clearance 0.15) (trace_width 0.2) (via_dia 0.6) (via_drill 0.3) (add_net GND))
+      (net_class Power "" (clearance 0.3) (trace_width 0.8) (via_dia 0.9) (via_drill 0.5) (add_net VBUS))
+      (gr_rect (start 0 0) (end 20 10) (layer "Edge.Cuts"))))";
+    Board old;
+    io::importKicadBoard(five, old);
+    CHECK(old.rules.minTrackWidth == fromMm(0.15));
+    CHECK(old.rules.minViaDiameter == fromMm(0.45));
+    CHECK(old.rules.minViaDrill == fromMm(0.25));
+    CHECK(old.rules.minAnnularRing == fromMm(0.1));
+    CHECK(old.rules.microViaDiameter == 0);
+    CHECK(old.rules.clearance == fromMm(0.15));
+    CHECK(old.rules.trackWidth == fromMm(0.2));
+    CHECK(old.rules.viaDiameter == fromMm(0.6));
+    REQUIRE(old.rules.classes.size() == 1);
+    CHECK(old.rules.classes[0].name == "Power");
+    CHECK(old.rules.classes[0].trackWidth == fromMm(0.8));
+    CHECK(old.rules.classes[0].patterns == std::vector<std::string>{"VBUS"});
+
+    namespace fs = std::filesystem;
+    const fs::path folder = fs::temp_directory_path() / "ctrlboard-kicad-rules";
+    fs::remove_all(folder);
+    fs::create_directories(folder);
+    std::ofstream(folder / "esc.kicad_pcb") << R"((kicad_pcb (version 20240108) (net 0 "") (net 1 "VBUS") (net 2 "MOTOR_A")
+      (gr_rect (start 0 0) (end 20 20) (layer "Edge.Cuts"))))";
+    std::ofstream(folder / "esc.kicad_pro") << R"({"board": {"design_settings": {"rules": {
+        "min_clearance": 0.09, "min_track_width": 0.09, "min_via_diameter": 0.35, "min_via_annular_width": 0.075,
+        "min_through_hole_diameter": 0.2, "min_hole_to_hole": 0.2, "min_hole_clearance": 0.2, "min_copper_edge_clearance": 0.2,
+        "min_silk_clearance": 0.0}}},
+      "net_settings": {"classes": [
+        {"name": "Default", "clearance": 0.09, "track_width": 0.09, "via_diameter": 0.45, "via_drill": 0.3},
+        {"name": "Motor", "clearance": 0.2, "track_width": 0.5, "via_diameter": 0.6, "via_drill": 0.3}],
+        "netclass_patterns": [{"netclass": "Motor", "pattern": "MOTOR_*"}]}})";
+    const Board board = io::importKicadProject((folder / "esc.kicad_pro").string());
+    CHECK(board.rules.clearance == fromMm(0.09));
+    CHECK(board.rules.trackWidth == fromMm(0.09));
+    CHECK(board.rules.viaDiameter == fromMm(0.45));
+    CHECK(board.rules.minViaDiameter == fromMm(0.35));
+    CHECK(board.rules.minAnnularRing == fromMm(0.075));
+    CHECK(board.rules.minHole == fromMm(0.2));
+    CHECK(board.rules.holeToHole == fromMm(0.2));
+    CHECK(board.rules.edgeClearance == fromMm(0.2));
+    CHECK(board.rules.silkClearance == 0);
+    REQUIRE(board.rules.classes.size() == 1);
+    CHECK(board.rules.classes[0].patterns == std::vector<std::string>{"MOTOR_*"});
+    CHECK(board.rules.classes[0].trackWidth == fromMm(0.5));
+    fs::remove_all(folder);
+}
+
+TEST_CASE("Copper layers that KiCad 5 let the maker rename keep their tracks and pours", "[io][layers]") {
+    // VESC 4.12: (1 GND signal) and (2 GND2 signal) are the inner layers. Taken by a name ending in
+    // .Cu alone, the board had two layers and the inner tracks lay on the top - 1261 shorts.
+    const std::string text = R"((kicad_pcb (version 4)
+      (layers (0 F.Cu signal) (1 GND signal hide) (2 GND2 power) (31 B.Cu signal) (44 Edge.Cuts user))
+      (net 0 "") (net 1 GND) (net 2 VCC)
+      (gr_line (start 0 0) (end 20 0) (layer Edge.Cuts) (width 0.1))
+      (gr_line (start 20 0) (end 20 10) (layer Edge.Cuts) (width 0.1))
+      (gr_line (start 20 10) (end 0 10) (layer Edge.Cuts) (width 0.1))
+      (gr_line (start 0 10) (end 0 0) (layer Edge.Cuts) (width 0.1))
+      (segment (start 2 2) (end 8 2) (width 0.25) (layer GND) (net 1))
+      (segment (start 2 4) (end 8 4) (width 0.25) (layer GND2) (net 2))
+      (segment (start 2 6) (end 8 6) (width 0.25) (layer B.Cu) (net 2))
+      (zone (net 1) (net_name GND) (layer GND2) (hatch edge 0.5) (polygon (pts (xy 1 1) (xy 19 1) (xy 19 9) (xy 1 9))))))";
+    Board board;
+    io::importKicadBoard(text, board);
+    CHECK(board.copperLayers == 4);
+    REQUIRE(board.tracks.size() == 3);
+    CHECK(board.tracks[0].layer == 1);
+    CHECK(board.tracks[1].layer == 2);
+    CHECK(board.tracks[2].layer == 3);
+    REQUIRE(board.zones.size() == 1);
+    CHECK(board.zones[0].layer == 2);
+}
+
+TEST_CASE("Pads of a footprint with the same number share the net KiCad gave one of them", "[io]") {
+    // Hades: a mounting hole with a ring of vias, all pads "1", the net GND written on one only.
+    const std::string text = R"((kicad_pcb (version 20171130)
+      (net 0 "") (net 1 GND)
+      (module MountingHole_3.2mm_M3_Pad_Via (layer F.Cu) (at 10 10)
+        (fp_text reference H1 (at 0 0) (layer F.SilkS))
+        (pad 1 thru_hole circle (at 0 0) (size 6.4 6.4) (drill 3.2) (layers *.Cu *.Mask) (net 1 GND))
+        (pad 1 thru_hole circle (at 2.4 0) (size 0.8 0.8) (drill 0.5) (layers *.Cu *.Mask))
+        (pad 2 thru_hole circle (at 0 2.4) (size 0.8 0.8) (drill 0.5) (layers *.Cu *.Mask)))))";
+    Board board;
+    io::importKicadBoard(text, board);
+    REQUIRE(board.footprints.size() == 1);
+    REQUIRE(board.footprints[0].pads.size() == 3);
+    CHECK(board.footprints[0].pads[1].net == board.footprints[0].pads[0].net);
+    CHECK(board.footprints[0].pads[0].net > 0);
+    CHECK(board.footprints[0].pads[2].net == 0);  // another number keeps no net
 }
 
 TEST_CASE("a file is saved whole or not at all, also in a folder named with diacritics") {
@@ -2108,6 +2324,52 @@ TEST_CASE("EAGLE's areas kept free of copper and of parts, and milled openings, 
     CHECK(front == 1);
     CHECK(back == 1);
     CHECK(std::any_of(report.notes.begin(), report.notes.end(), [](const std::string& note) { return note.find("vRestrict") != std::string::npos; }));
+}
+
+TEST_CASE("An EAGLE board brings its design rules, its outline past a loose stub, and package keep-outs as courtyards", "[io]") {
+    // RTK Surveyor: a short line drawn on past a corner of the outline lost the whole outline. Metro M4: the
+    // tKeepout of every package became an area of the board where the part itself might not stand.
+    const std::string brd = R"(<?xml version="1.0" encoding="utf-8"?>
+<eagle version="9.6.2"><drawing><board>
+<plain>
+<wire x1="0" y1="0" x2="40" y2="0" width="0" layer="20"/>
+<wire x1="40" y1="0" x2="40" y2="30" width="0" layer="20"/>
+<wire x1="40" y1="30" x2="0" y2="30" width="0" layer="20"/>
+<wire x1="0" y1="30" x2="0" y2="0" width="0" layer="20"/>
+<wire x1="40" y1="30" x2="40" y2="30.2" width="0" layer="20"/>
+<wire x1="5" y1="5" x2="10" y2="5" width="0" layer="20"/>
+<wire x1="10" y1="5" x2="10" y2="10" width="0" layer="20"/>
+<wire x1="10" y1="10" x2="5" y2="10" width="0" layer="20"/>
+<wire x1="5" y1="10" x2="5" y2="5" width="0" layer="20"/>
+</plain>
+<libraries><library name="lib"><packages>
+<package name="R0603"><smd name="1" x="-0.8" y="0" dx="0.9" dy="1" layer="1"/><smd name="2" x="0.8" y="0" dx="0.9" dy="1" layer="1"/>
+<rectangle x1="-1.5" y1="-0.8" x2="1.5" y2="0.8" layer="39"/></package>
+</packages></library></libraries>
+<designrules name="default">
+<param name="mdWireWire" value="6mil"/><param name="mdWirePad" value="7mil"/><param name="mdPadPad" value="8mil"/>
+<param name="mdCopperDimension" value="10mil"/><param name="mdDrill" value="9mil"/>
+<param name="msWidth" value="5mil"/><param name="msDrill" value="0.3mm"/><param name="rlMinViaOuter" value="4mil"/>
+</designrules>
+<elements><element name="R1" library="lib" package="R0603" value="1k" x="20" y="20"/></elements>
+<signals><signal name="A"><contactref element="R1" pad="1"/></signal></signals>
+</board></drawing></eagle>)";
+    Board board;
+    io::KicadProjectReport report;
+    io::importEagleBoard(brd, board, &report);
+    REQUIRE(board.outline.size() == 4);   // the stub at the top right corner taken off, the ring kept
+    CHECK(board.cutouts.size() == 1);
+    CHECK(board.keepouts.empty());        // the keep-out of the package is no area of the board
+    REQUIRE(board.footprints.size() == 1);
+    CHECK(std::any_of(board.footprints[0].graphics.begin(), board.footprints[0].graphics.end(),
+                      [](const FootprintGraphic& g) { return g.layer == DrawLayer::Courtyard; }));
+    CHECK(board.rules.clearance == fromMm(6 * 0.0254));   // the least of EAGLE's clearances
+    CHECK(board.rules.edgeClearance == fromMm(10 * 0.0254));
+    CHECK(board.rules.holeToHole == fromMm(9 * 0.0254));
+    CHECK(board.rules.minTrackWidth == fromMm(5 * 0.0254));
+    CHECK(board.rules.minViaDrill == fromMm(0.3));
+    CHECK(board.rules.minAnnularRing == fromMm(4 * 0.0254));
+    CHECK(board.rules.minViaDiameter == fromMm(0.3 + 8 * 0.0254));
 }
 
 TEST_CASE("Osifont letters with sharp corners carry no spurs on their tips") {

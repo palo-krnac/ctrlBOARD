@@ -3267,7 +3267,8 @@ struct Server::Impl {
         add("board_panel", {"Write a panel of this board to a new board file: the board repeated in columns and rows, to be "
                             "parted after assembly along V-cuts (lines on Dwgs.User) or, with parting=tabs, broken off tabs across "
                             "a milled slot round every board, each tab with a row of holes (mouse bites, footprints MB1...) along "
-                            "the board edges it joins; the rails then go round the panel as a frame. Only for a rectangular board. The board "
+                            "the board edges it joins; the rails then go round the panel as a frame. V-cuts need a rectangular board; a board of any "
+                            "other shape goes on tabs: the slot is milled along its outline and the holes sit on its edge. The board "
                             "in the session stays as it is; open the panel file to check it and to export its fabrication files. "
                             "The nets of every copy but the first get #2, #3... after their names.",
             {{"path", str("File to write the panel to (.ctrlboard)")},
@@ -3311,6 +3312,7 @@ struct Server::Impl {
                     answer["bites"] = made.bites;
                     // Places where the holes could not keep clear of the copper: the rule check of the panel names the pads.
                     answer["tabs_on_copper"] = made.tabsOnCopper;
+                    answer["narrow_tabs"] = made.narrowTabs;
                 }
                 return answer;
             }});
