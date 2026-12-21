@@ -390,7 +390,8 @@ std::map<std::string, std::string> odbFiles(const Board& board, const std::strin
         const std::string& layerName = copper[static_cast<std::size_t>(track.layer)];
         Subnet& trace = traces[netIndex(track.net)];
         trace.head = "TRC";
-        trace.copper.push_back({layerName, layers[layerName].line(track.a, track.b, track.width)});
+        const std::vector<Point> way = trackPoints(track);   // an arc as its short chords
+        for (std::size_t i = 1; i < way.size(); ++i) trace.copper.push_back({layerName, layers[layerName].line(way[i - 1], way[i], track.width)});
     }
     for (const Zone& zone : board.zones) {
         if (zone.layer < 0 || zone.layer > last) continue;

@@ -1555,6 +1555,12 @@ void MainWindow::buildActions() {
         m_view->setFocus();
     });
     add(board, nullptr, "brd-pair", QT_TR_NOOP("Route Differential Pair Automatically..."), {}, [this] { autorouteDiffPair(); });
+    add(board, nullptr, "brd-meander", QT_TR_NOOP("Tune Length with the Mouse"), {}, [this] {
+        showPage(m_boardPage);
+        if (m_view->is3d()) m_view->set3d(false);
+        m_view->setTool(BoardView::Tool::Tune);
+        m_view->setFocus();
+    });
     add(board, nullptr, "brd-via", QT_TR_NOOP("Fan Out Selected Part"), {}, [this] { fanoutSelectedPart(); });
     add(board, nullptr, "brd-track", QT_TR_NOOP("Straighten Tracks"), {}, [this] { straightenTracks(); });
     add(board, nullptr, "brd-track", QT_TR_NOOP("Round Track Corners..."), {}, [this] { roundTrackCorners(); });
@@ -2479,7 +2485,7 @@ void MainWindow::buildActions() {
         }
         m_boardBar->addSeparator();
     };
-    put({tr("Select"), tr("Track / Wire"), tr("Place Part..."), tr("Add Copper Pour..."), tr("Draw Keepout Area"), tr("Add Teardrops"), tr("Dimension")});
+    put({tr("Select"), tr("Track / Wire"), tr("Tune Length with the Mouse"), tr("Place Part..."), tr("Add Copper Pour..."), tr("Draw Keepout Area"), tr("Add Teardrops"), tr("Dimension")});
     put({tr("Properties..."), tr("Rotate"), tr("Flip / Mirror"), tr("Lock / Unlock"), tr("Create Array..."), tr("Delete")});
     put({tr("Update from Schematic"), tr("Autoroute"), tr("Check Rules"), tr("Board Setup..."), tr("3D")});
 }
@@ -2627,6 +2633,7 @@ void MainWindow::buildPanels() {
     // First column: the eye shows or hides the layer. The selected row is
     // the layer new tracks are drawn on.
     m_layers = new QTreeWidget(this);
+    m_layers->setObjectName(QStringLiteral("layerList"));
     m_layers->setColumnCount(2);
     m_layers->setHeaderHidden(true);
     m_layers->setRootIsDecorated(false);
@@ -2649,7 +2656,7 @@ void MainWindow::buildPanels() {
     });
     m_layerBar = new LayerBar(m_view);
     connect(m_layerBar, &LayerBar::activeChosen, this, [this](int layer) {
-        m_view->setActiveLayer(layer);
+        m_view->changeLayer(layer);   // while a track is drawn: a via to that layer
         if (!m_view->layerVisible(layer)) m_view->setLayerVisible(layer, true);
         refreshLayers();
     });
@@ -2664,7 +2671,7 @@ void MainWindow::buildPanels() {
     connect(m_layers, &QTreeWidget::currentItemChanged, this, [this](QTreeWidgetItem* item) {
         // Tracks are drawn on copper only: a drawing layer does not become the active one.
         if (!m_refreshing && item && m_layers->indexOfTopLevelItem(item) < m_session.board.copperLayers) {
-            m_view->setActiveLayer(m_layers->indexOfTopLevelItem(item));
+            m_view->changeLayer(m_layers->indexOfTopLevelItem(item));   // while a track is drawn: a via to that layer
         }
     });
 
@@ -3272,7 +3279,7 @@ QString MainWindow::boardInfoText(const core::Board& board) {
     }
     double length = 0;
     for (const core::Track& track : board.tracks) {
-        length += std::hypot(core::toMm(track.b.x - track.a.x), core::toMm(track.b.y - track.a.y));
+        length += core::trackLength(track) / 1e6;
     }
     int drilled = static_cast<int>(board.vias.size());
     for (const core::Footprint& footprint : board.footprints) {
@@ -6962,7 +6969,7 @@ void MainWindow::findOnBoard() {
             QStringList layers;
             for (int index : route) {
                 const core::Track& track = m_session.board.tracks[static_cast<std::size_t>(index)];
-                length += std::hypot(static_cast<double>(track.b.x - track.a.x), static_cast<double>(track.b.y - track.a.y));
+                length += core::trackLength(track);
                 const QString layer = QString::fromStdString(m_session.board.layerName(track.layer));
                 if (!layers.contains(layer)) layers << layer;
             }

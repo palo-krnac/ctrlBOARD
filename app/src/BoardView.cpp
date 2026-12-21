@@ -1,4 +1,5 @@
 #include "BoardView.h"
+#include <QInputDialog>
 
 #include <set>
 #include <cstdio>
@@ -35,10 +36,24 @@
 #include "Appearance.h"
 #include "ctrlboard/core/Copper.h"
 #include "ctrlboard/core/Length.h"
+#include "ctrlboard/route/Tune.h"
 #include "ctrlboard/core/Model3d.h"
 #include "ctrlboard/core/Zones.h"
 
 using namespace ctrlboard::core;
+
+namespace {
+
+// The way of a track in millimetres, an arc as its row of points.
+QPainterPath trackPath(const Track& track) {
+    QPainterPath path;
+    const std::vector<Point> way = trackPoints(track);
+    path.moveTo(toMm(way.front().x), toMm(way.front().y));
+    for (std::size_t i = 1; i < way.size(); ++i) path.lineTo(toMm(way[i].x), toMm(way[i].y));
+    return path;
+}
+
+}  // namespace
 
 namespace {
 
@@ -439,16 +454,19 @@ void BoardView::setTool(Tool tool) {
         set3d(true);  // dimensions live in the 3D view
     }
     if (m_pairing) pairFinish();
+    if (m_tuning) tuneFinish(false);
     m_tool = tool;
     m_keepoutCorners.clear();
     m_drawPoints.clear();
     m_dimensionStarted = false;
     cursorStyleChanged();
     emit toolChanged();
-    emit hint(tool == Tool::Pair        ? tr("Differential pair: click a pad or a track end of one of its two nets, then each corner of the way; both tracks are laid side by side. "
+    emit hint(tool == Tool::Tune        ? tr("Tune length: click the track to fold into a meander. The mouse sets where its bumps stand and how high (their side and distance), "
+                                             "a second click keeps it, Esc drops it. The net is made as long as its length group asks, or as you set; Shift+click sets another length.")
+              : tool == Tool::Pair        ? tr("Differential pair: click a pad or a track end of one of its two nets, then each corner of the way; both tracks are laid side by side. "
                                              "A click on a pad of the pair ends, Backspace takes a corner back, Esc ends. "
                                              "V places a via for each of the two tracks and goes on on the other side.")
-              : tool == Tool::Route     ? tr("Track: click a pad, a via or the end of a track to start. V places a via, Shift+V one only to the next layer, Esc ends.")
+              : tool == Tool::Route     ? tr("Track: click a pad, a via or the end of a track to start. V places a via, Shift+V one only to the next layer, a click on a copper layer in the layers panel one to that layer, Esc ends.")
               : tool == Tool::Keepout && m_areaKind == AreaKind::Cutout ? tr("Cutout: click each corner of the hole in the board; a double-click or Enter closes it, Backspace takes a corner back, Esc ends.")
               : tool == Tool::Keepout && m_areaKind == AreaKind::RuleArea ? tr("Area with its own rules: click each corner; a double-click or Enter closes it, then E sets its clearance and track width.")
               : tool == Tool::Keepout   ? tr("Keepout area: click each corner; a double-click or Enter closes it, Backspace takes a corner back, Esc ends. "
@@ -816,7 +834,7 @@ std::vector<BoardView::Selection> BoardView::hitsAt(Point point) const {
         for (std::size_t t = 0; t < board.tracks.size(); ++t) {
             const Track& track = board.tracks[t];
             if ((track.layer == m_activeLayer) == active && layerVisible(track.layer) &&
-                pointSegmentDistance(p, toVec(track.a), toVec(track.b)) <= static_cast<double>(track.width) / 2 + reach) {
+                trackDistance(p, track) <= static_cast<double>(track.width) / 2 + reach) {
                 take(Selection::Kind::Track, static_cast<int>(t));
             }
         }
@@ -1193,6 +1211,10 @@ void BoardView::mousePressEvent(QMouseEvent* event) {
         pairClick(point);
         return;
     }
+    if (m_tool == Tool::Tune) {
+        tuneClick(point, event->modifiers() & Qt::ShiftModifier);
+        return;
+    }
     if (m_tool == Tool::Keepout) {
         const Point corner = snapped(point);
         if (m_keepoutCorners.empty() || !(m_keepoutCorners.back() == corner)) {
@@ -1365,6 +1387,7 @@ void BoardView::mouseMoveEvent(QMouseEvent* event) {
     m_mouseAt = event->pos();
     emit cursorMoved(toMm(m_cursor.x), toMm(m_cursor.y));
     m_cursorInside = true;
+    if (m_tuning && !m_panning) tuneMove(m_cursor);
     if ((m_tool == Tool::Keepout && !m_keepoutCorners.empty()) || Appearance::cursor() != Appearance::Cursor::Pointer) {
         update();  // the drawn cross follows the mouse
     }
@@ -1866,7 +1889,9 @@ void BoardView::keyPressEvent(QKeyEvent* event) {
         return;
     }
     if (event->key() == Qt::Key_Escape) {
-        if (m_pairing) {
+        if (m_tuning) {
+            tuneFinish(false);
+        } else if (m_pairing) {
             pairFinish();
         } else if (m_routing) {
             routeFinish();
@@ -2672,9 +2697,9 @@ void BoardView::pairVia(int toLayer, bool blind) {
     if (board.copperLayers < 2) return;
     const int next = toLayer >= 0 ? toLayer : (m_activeLayer == 0 ? board.copperLayers - 1 : 0);
     if (next == m_activeLayer) return;
-    const int first = std::min(next, m_activeLayer), last = std::max(next, m_activeLayer);
-    const bool listed = std::find(board.rules.viaSpans.begin(), board.rules.viaSpans.end(), std::pair{first, last}) != board.rules.viaSpans.end();
-    const bool partial = (blind || listed) && !(first == 0 && last == board.copperLayers - 1);
+    // Shift+V: just these two layers; otherwise the shortest span of the rules that joins them.
+    const auto [first, last] = blind ? std::pair{std::min(next, m_activeLayer), std::max(next, m_activeLayer)} : viaSpanBetween(board, next, m_activeLayer);
+    const bool partial = !(first == 0 && last == board.copperLayers - 1);
     if (m_pairAxis.size() < 2) {
         emit hint(tr("Lay a piece of the pair first: the two vias go at its end."));
         return;
@@ -2734,6 +2759,113 @@ void BoardView::pairFinish() {
     update();
 }
 
+Coord BoardView::tuneTarget(int net) const {
+    const Board& board = m_session.board;
+    for (const Board::LengthGroup& group : board.lengthGroups) {
+        const std::vector<int> nets = lengthGroupNets(board, group);
+        if (std::find(nets.begin(), nets.end(), net) == nets.end()) continue;
+        if (group.target > 0) return group.target;
+        const LengthGroupState state = lengthGroupState(board, group);
+        if (state.reference > 0) return static_cast<Coord>(std::llround(state.reference));
+    }
+    const auto set = m_tuneTargets.find(net);
+    return set == m_tuneTargets.end() ? 0 : set->second;
+}
+
+void BoardView::tuneClick(Point cursor, bool askTarget) {
+    Board& board = m_session.board;
+    if (m_tuning) {
+        tuneFinish(m_tuneFolded);
+        return;
+    }
+    // The track under the mouse, on the layers shown.
+    int index = -1;
+    for (const Selection& hit : hitsAt(cursor)) {
+        if (hit.kind == Selection::Kind::Track) {
+            index = hit.index;
+            break;
+        }
+    }
+    if (index < 0 || index >= static_cast<int>(board.tracks.size())) {
+        emit hint(tr("Tune length: click a track of the net to make longer."));
+        return;
+    }
+    const Track& track = board.tracks[static_cast<std::size_t>(index)];
+    const double now = netLength(board, track.net);
+    const QString net = QString::fromStdString(board.nets[static_cast<std::size_t>(track.net)].name);
+    Coord target = askTarget ? 0 : tuneTarget(track.net);
+    if (target <= 0) {
+        bool ok = false;
+        const auto set = m_tuneTargets.find(track.net);
+        const double suggested = set != m_tuneTargets.end() ? toMm(set->second) : std::ceil(now / 1e6 + 1);
+        QInputDialog dialog(this);
+        dialog.setObjectName(QStringLiteral("tuneTarget"));
+        dialog.setWindowTitle(tr("Tune Length"));
+        dialog.setLabelText(tr("Length of %1 (now %2 mm), mm:").arg(net).arg(now / 1e6, 0, 'f', 3));
+        dialog.setInputMode(QInputDialog::DoubleInput);
+        dialog.setDoubleDecimals(3);
+        dialog.setDoubleRange(0.001, 100000);
+        dialog.setDoubleValue(suggested);
+        ok = dialog.exec() == QDialog::Accepted;
+        if (!ok) return;
+        target = fromMm(dialog.doubleValue());
+        m_tuneTargets[track.net] = target;
+    }
+    m_tuning = true;
+    m_tuneFolded = false;
+    m_tuneTrack = index;
+    m_tuneLength = target;
+    m_tuneBase = board.tracks;
+    setHighlightedNet(track.net);
+    tuneMove(cursor);
+}
+
+void BoardView::tuneMove(Point cursor) {
+    Board& board = m_session.board;
+    board.tracks = m_tuneBase;
+    m_tuneFolded = false;
+    const Track track = m_tuneBase[static_cast<std::size_t>(m_tuneTrack)];
+    const QString net = QString::fromStdString(board.nets[static_cast<std::size_t>(track.net)].name);
+    const double now = netLength(board, track.net);
+    // Where along the track the mouse is, and how far to which side of it.
+    const double dx = static_cast<double>(track.b.x - track.a.x), dy = static_cast<double>(track.b.y - track.a.y), length = std::hypot(dx, dy);
+    if (length <= 0) return;
+    const double px = static_cast<double>(cursor.x - track.a.x), py = static_cast<double>(cursor.y - track.a.y);
+    const double along = (px * dx + py * dy) / length, across = (-px * dy + py * dx) / length;
+    const Coord height = std::max<Coord>(static_cast<Coord>(std::llround(std::abs(across))), 2 * track.width);
+    const ctrlboard::route::TuneResult result = ctrlboard::route::tuneLengthAt(board, m_tuneTrack, m_tuneLength, height, 0, ctrlboard::route::Corners::Cut, across >= 0 ? 1 : -1, along);
+    if (result.done) {
+        m_tuneFolded = true;
+        emit hint(tr("%1: %2 mm of %3 mm, %4 bumps up to %5 mm high. Click keeps it, Esc drops it.")
+                      .arg(net).arg(result.lengthMm, 0, 'f', 3).arg(toMm(m_tuneLength), 0, 'f', 3).arg(result.bumps).arg(toMm(height), 0, 'f', 2));
+    } else if (now + 1000 >= static_cast<double>(m_tuneLength)) {
+        emit hint(tr("%1 is %2 mm, as long as %3 mm already. Esc ends.").arg(net).arg(now / 1e6, 0, 'f', 3).arg(toMm(m_tuneLength), 0, 'f', 3));
+    } else {
+        emit hint(tr("%1: %2 mm of %3 mm - %4. Move the mouse further from the track (higher bumps) or to its other side.")
+                      .arg(net).arg(now / 1e6, 0, 'f', 3).arg(toMm(m_tuneLength), 0, 'f', 3).arg(QString::fromStdString(result.reason)));
+    }
+    update();
+}
+
+void BoardView::tuneFinish(bool keep) {
+    if (!m_tuning) return;
+    m_tuning = false;
+    Board& board = m_session.board;
+    if (keep) {
+        std::vector<Track> folded = std::move(board.tracks);
+        board.tracks = m_tuneBase;
+        m_session.checkpoint();
+        board.tracks = std::move(folded);
+        finishEdit();
+    } else {
+        board.tracks = m_tuneBase;
+    }
+    m_tuneBase.clear();
+    m_tuneFolded = false;
+    setHighlightedNet(0);
+    update();
+}
+
 void BoardView::routeVia(bool toNextLayer) {
     Board& board = m_session.board;
     if (board.copperLayers < 2) {
@@ -2786,13 +2918,16 @@ void BoardView::changeLayer(int layer) {
         m_session.checkpoint();
         m_routeChanged = true;
     }
+    // To any layer at once: the shortest blind or buried via of the rules that joins both layers, else a
+    // through via. A via of the net already standing there that joins both is used.
     Via via{m_routeNet, m_routeLast, board.viaDiameterOf(m_routeNet), board.viaDrillOf(m_routeNet)};
-    const int first = std::min(layer, m_activeLayer), last = std::max(layer, m_activeLayer);
-    const bool listed = std::find(board.rules.viaSpans.begin(), board.rules.viaSpans.end(), std::pair{first, last}) != board.rules.viaSpans.end();
-    if (listed && !(first == 0 && last == board.copperLayers - 1)) {
-        setViaLayers(board, via, first, last);
+    const auto [spanFirst, spanLast] = viaSpanBetween(board, layer, m_activeLayer);
+    if (!(spanFirst == 0 && spanLast == board.copperLayers - 1)) {
+        setViaLayers(board, via, spanFirst, spanLast);
         sizeIfMicro(board, via);
     }
+    const int first = std::min(layer, m_activeLayer), last = std::max(layer, m_activeLayer);
+    m_routeSteps.push_back({board.tracks, board.vias, m_routeLast, m_activeLayer});
     // A via of the net already standing there that joins both layers is used.
     const bool there = std::any_of(board.vias.begin(), board.vias.end(), [&](const Via& v) {
         return v.net == m_routeNet && v.position == m_routeLast && viaOnLayer(board, v, first) && viaOnLayer(board, v, last);
@@ -3699,8 +3834,9 @@ void BoardView::paintEvent(QPaintEvent*) {
             if (t >= static_cast<int>(board.tracks.size())) continue;
             const Track& track = board.tracks[t];
             QPen pen(track.locked ? QColor(255, 190, 80, 220) : QColor(255, 255, 255, 200), toMm(track.width), Qt::SolidLine, Qt::RoundCap);
+            pen.setJoinStyle(Qt::RoundJoin);
             painter.setPen(pen);
-            painter.drawLine(mm(track.a), mm(track.b));
+            painter.drawPath(trackPath(track));
         }
         for (int v : m_viaSet) {
             if (v >= static_cast<int>(board.vias.size())) continue;
@@ -3715,8 +3851,8 @@ void BoardView::paintEvent(QPaintEvent*) {
         const auto i = static_cast<std::size_t>(m_hoverPick.index);
         painter.setBrush(Qt::NoBrush);
         if (m_hoverPick.kind == Selection::Kind::Track && i < board.tracks.size()) {
-            painter.setPen(QPen(pick, toMm(board.tracks[i].width) + 0.1, Qt::SolidLine, Qt::RoundCap));
-            painter.drawLine(mm(board.tracks[i].a), mm(board.tracks[i].b));
+            painter.setPen(QPen(pick, toMm(board.tracks[i].width) + 0.1, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+            painter.drawPath(trackPath(board.tracks[i]));
         } else if (m_hoverPick.kind == Selection::Kind::Via && i < board.vias.size()) {
             painter.setPen(QPen(pick, 2.0 / m_scale));
             painter.drawEllipse(mm(board.vias[i].position), toMm(board.vias[i].diameter) / 2 + 0.15, toMm(board.vias[i].diameter) / 2 + 0.15);

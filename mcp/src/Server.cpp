@@ -2101,6 +2101,9 @@ struct Server::Impl {
                          {"items", {{"type", "array"}, {"items", {{"type", "number"}}}}}}},
              {"width", num("Width in mm. Default: the width of the net; for a net whose class asks for an impedance, the width that has it on this layer.")},
              {"locked", boolean("Lock it: it stays when the board is unrouted. Default false.")},
+             {"arc_middle", {{"type", "array"}, {"items", {{"type", "number"}}},
+                             {"description", "With exactly two points: the track is an arc from the first to the second whose middle is "
+                                             "this point [x, y] in mm (as KiCad's mid); it is written to the Gerber as one circular stroke."}}},
              {"shove", boolean("Push tracks of other nets that are in the way aside, as KiCad's router does; vias of other nets "
                                "step aside with the tracks that end on them. Without it a track is laid where it is told even "
                                "when it breaks the rules. Refused when they cannot be pushed.")}},
@@ -2118,6 +2121,17 @@ struct Server::Impl {
                         throw ParamError("Every point must be [x, y]");
                     }
                     path.push_back({fromMm(p[0].get<double>()), fromMm(p[1].get<double>())});
+                }
+                if (args.contains("arc_middle")) {
+                    const json& m = args["arc_middle"];
+                    if (path.size() != 2) throw ParamError("An arc ('arc_middle') goes between exactly two points");
+                    if (!m.is_array() || m.size() != 2 || !m[0].is_number() || !m[1].is_number()) throw ParamError("'arc_middle' must be [x, y]");
+                    Track arc{net, layer, path[0], path[1], width};
+                    arc.bow = arcBow(path[0], path[1], {fromMm(m[0].get<double>()), fromMm(m[1].get<double>())});
+                    if (arc.bow == 0 || path[0] == path[1]) throw ParamError("The middle of the arc lies on the line between its ends: lay a straight track");
+                    arc.locked = args.value("locked", false);
+                    board.tracks.push_back(arc);
+                    return json{{"tracks_added", 1}, {"tracks_pushed", 0}, {"length", toMm(trackLength(arc))}};
                 }
                 int pushed = 0;
                 if (args.value("shove", false)) {
@@ -2193,7 +2207,7 @@ struct Server::Impl {
                 double nearest = 1e300;
                 for (std::size_t i = 0; i < board.tracks.size(); ++i) {
                     if (board.tracks[i].net != net || board.tracks[i].teardrop) continue;
-                    const double away = pointSegmentDistance(at, toVec(board.tracks[i].a), toVec(board.tracks[i].b));
+                    const double away = trackDistance(at, board.tracks[i]);
                     if (away < nearest) nearest = away, best = static_cast<int>(i);
                 }
                 if (best < 0 || nearest > static_cast<double>(board.tracks[static_cast<std::size_t>(best)].width) + 200'000) {
@@ -2359,7 +2373,7 @@ struct Server::Impl {
                 double nearest = 1e300;
                 for (std::size_t i = 0; i < board.tracks.size(); ++i) {
                     if (board.tracks[i].net != net || board.tracks[i].teardrop) continue;
-                    const double away = pointSegmentDistance(at, toVec(board.tracks[i].a), toVec(board.tracks[i].b));
+                    const double away = trackDistance(at, board.tracks[i]);
                     if (away < nearest) nearest = away, track = static_cast<int>(i);
                 }
                 if (track < 0 || nearest > static_cast<double>(board.tracks[static_cast<std::size_t>(track)].width) + 200'000) {
@@ -2890,8 +2904,8 @@ struct Server::Impl {
             }});
 
         add("tracks_round_corners", {"Round the corners of tracks: where two tracks of one net, width and layer meet with no via, pad "
-                                     "or third track there, the corner becomes an arc of the radius laid as short straight pieces (one "
-                                     "for every 15 degrees). An arc takes at most half of each track, so a short track gets a smaller "
+                                     "or third track there, the corner becomes an arc of the radius: one track that is an arc, written to the "
+                                     "Gerber as one circular stroke. An arc takes at most half of each track, so a short track gets a smaller "
                                      "radius; a corner whose arc would break the rules stays. Locked tracks stay as they are.",
             {{"radius", num("Radius of the arcs, mm")}, {"nets", strings("Names of the nets. Leave out for every net.")}}, {"radius"}, true,
             [this](const json& args) {
@@ -4244,7 +4258,7 @@ struct Server::Impl {
                     std::set<int> layers;
                     for (int index : route) {
                         const Track& track = board.tracks[static_cast<std::size_t>(index)];
-                        length += std::hypot(static_cast<double>(track.b.x - track.a.x), static_cast<double>(track.b.y - track.a.y));
+                        length += core::trackLength(track);
                         layers.insert(track.layer);
                     }
                     json names = json::array();

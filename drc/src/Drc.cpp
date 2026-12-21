@@ -704,7 +704,7 @@ Report check(const core::Board& board) {
                 std::get<0>(entry) = std::abs(has - asked);
                 std::get<1>(entry) = t;
             }
-            std::get<2>(entry) += std::hypot(static_cast<double>(track.b.x - track.a.x), static_cast<double>(track.b.y - track.a.y));
+            std::get<2>(entry) += core::trackLength(track);
         }
         for (const auto& [where, entry] : worst) {
             const core::Track& track = board.tracks[std::get<1>(entry)];
@@ -733,7 +733,7 @@ Report check(const core::Board& board) {
             for (const core::Track& track : board.tracks) {
                 if (track.layer != layer || track.teardrop || (track.net != pair.positive && track.net != pair.negative)) continue;
                 only.tracks.push_back(track);
-                if (track.net == pair.positive) widths[track.width] += std::hypot(static_cast<double>(track.b.x - track.a.x), static_cast<double>(track.b.y - track.a.y));
+                if (track.net == pair.positive) widths[track.width] += core::trackLength(track);
             }
             if (widths.empty()) continue;
             const core::Coord width = std::max_element(widths.begin(), widths.end(), [](const auto& a, const auto& b) { return a.second < b.second; })->first;
@@ -1012,10 +1012,13 @@ Report check(const core::Board& board) {
             if (keepout.layer >= 0 && keepout.layer != track.layer) {
                 continue;
             }
-            const Shape shape = Shape::capsule(core::toVec(track.a), core::toVec(track.b), static_cast<double>(track.width) / 2);
-            if (touches(shape, track.a) || touches(shape, track.b)) {
-                add("keepout", "track " + std::to_string(t) + " of " + board.nets[track.net].name + " is in a keepout area",
-                    {(track.a.x + track.b.x) / 2, (track.a.y + track.b.y) / 2}, track.layer, 0, 0);
+            const std::vector<Point> way = core::trackPoints(track);
+            for (std::size_t i = 1; i < way.size(); ++i) {
+                const Shape shape = Shape::capsule(core::toVec(way[i - 1]), core::toVec(way[i]), static_cast<double>(track.width) / 2);
+                if (touches(shape, way[i - 1]) || touches(shape, way[i])) {
+                    add("keepout", "track " + std::to_string(t) + " of " + board.nets[track.net].name + " is in a keepout area", core::trackMiddle(track), track.layer, 0, 0);
+                    break;
+                }
             }
         }
         for (std::size_t v = 0; keepout.vias && v < board.vias.size(); ++v) {

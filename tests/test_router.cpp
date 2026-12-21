@@ -1912,11 +1912,31 @@ TEST_CASE("Corners of tracks are rounded where the rules allow") {
     CHECK(touches({fromMm(20), fromMm(7)}));
     double nearest = 1e18;
     for (const Track& t : rounded.tracks) {
-        for (Point p : {t.a, t.b}) nearest = std::min(nearest, std::hypot(static_cast<double>(p.x - fromMm(20)), static_cast<double>(p.y - fromMm(5))));
+        for (Point p : trackPoints(t)) nearest = std::min(nearest, std::hypot(static_cast<double>(p.x - fromMm(20)), static_cast<double>(p.y - fromMm(5))));
     }
     CHECK(std::abs(nearest - static_cast<double>(fromMm(2)) * (std::sqrt(2.0) - 1)) < static_cast<double>(fromMm(0.02)));
-    // Pieces of at most 15 degrees: 90 degrees in 6.
-    CHECK(std::count_if(rounded.tracks.begin(), rounded.tracks.end(), [](const Track& t) { return t.net == 1; }) == 2 + 6 + 2 + 3 + 0);
+    // Each corner is one track that is an arc: the L's turns 90 degrees round a centre 2 mm from both tracks.
+    CHECK(std::count_if(rounded.tracks.begin(), rounded.tracks.end(), [](const Track& t) { return t.net == 1; }) == 2 + 1 + 2 + 1);
+    const auto bent = std::find_if(rounded.tracks.begin(), rounded.tracks.end(), [](const Track& t) { return t.bow != 0 && t.a.y < fromMm(10); });
+    REQUIRE(bent != rounded.tracks.end());
+    TrackArc arc;
+    REQUIRE(trackArc(*bent, arc));
+    CHECK(std::abs(arc.radius - 2e6) < 10);
+    CHECK(std::abs(arc.centreX - 18e6) < 10);
+    CHECK(std::abs(arc.centreY - 7e6) < 10);
+    CHECK(std::abs(std::abs(arc.sweep) - 3.14159265358979323846 / 2) < 1e-5);
+    CHECK(std::abs(trackLength(*bent) - 3.14159265358979323846 * 1e6) < 10);   // a quarter of a circle of 2 mm
+    // The net is as long as its straight pieces and the arcs, measured along them.
+    double sum = 0;
+    for (const Track& t : rounded.tracks) {
+        if (t.net == 1) sum += trackLength(t);
+    }
+    CHECK(std::abs(netLength(rounded, 1) - sum) < 1);
+    // Rounding again changes nothing: the arcs have no corners of their own.
+    Board twice = rounded;
+    std::vector<std::size_t> everything(twice.tracks.size());
+    std::iota(everything.begin(), everything.end(), 0);
+    CHECK(route::roundCorners(twice, everything, fromMm(2)) == 0);
     // The net still joins its ends; the tracks of B are as they were; nothing breaks the rules.
     CHECK(touches({fromMm(5), fromMm(5)}));
     CHECK(touches({fromMm(20), fromMm(20)}));
@@ -1941,4 +1961,44 @@ TEST_CASE("Corners of tracks are rounded where the rules allow") {
     Board shortOne = board;
     CHECK(route::roundCorners(shortOne, all, fromMm(50)) == 2);
     for (const drc::Violation& violation : drc::check(shortOne).violations) CHECK(violation.type != "clearance");
+}
+
+TEST_CASE("A meander is folded on the side and around the place asked for") {
+    Board board;
+    board.setRectangularOutline(fromMm(60), fromMm(20));
+    board.nets = {{""}, {"CLK"}};
+    board.tracks.push_back({1, 0, {fromMm(5), fromMm(10)}, {fromMm(55), fromMm(10)}, fromMm(0.2)});
+    const auto spread = [&](Coord& left, Coord& right, Coord& low, Coord& high) {
+        left = fromMm(60), right = 0, low = fromMm(20), high = 0;
+        for (const Track& t : board.tracks) {
+            for (const Point p : {t.a, t.b}) {
+                if (p.y == fromMm(10)) continue;   // on the line of the track
+                left = std::min(left, p.x), right = std::max(right, p.x), low = std::min(low, p.y), high = std::max(high, p.y);
+            }
+        }
+    };
+    const std::vector<Track> straight = board.tracks;
+    // To the right of the track (below it, seen from its first end going +x), near its first end.
+    route::TuneResult result = route::tuneLengthAt(board, 0, fromMm(54), fromMm(1), 0, route::Corners::Cut, -1, 8e6);
+    REQUIRE(result.done);
+    CHECK(std::abs(netLength(board, 1) - 54e6) < 2000);
+    Coord left, right, low, high;
+    spread(left, right, low, high);
+    CHECK(high <= fromMm(10));
+    CHECK(low >= fromMm(9) - 1);
+    CHECK(left >= fromMm(5));           // kept on the track although asked near its end
+    CHECK(right < fromMm(30));          // and near that end, not in the middle
+    // To the left, around 40 mm along.
+    board.tracks = straight;
+    result = route::tuneLengthAt(board, 0, fromMm(54), fromMm(1), 0, route::Corners::Cut, 1, 40e6);
+    REQUIRE(result.done);
+    spread(left, right, low, high);
+    CHECK(low >= fromMm(10));
+    CHECK(left > fromMm(30));
+    CHECK(right < fromMm(55));
+    // The plain call is the middle, whichever side.
+    board.tracks = straight;
+    REQUIRE(route::tuneLength(board, 0, fromMm(54), fromMm(1)).done);
+    spread(left, right, low, high);
+    CHECK(std::abs((left + right) / 2 - fromMm(30)) < fromMm(1));
 }

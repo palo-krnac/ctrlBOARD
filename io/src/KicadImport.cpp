@@ -2088,9 +2088,20 @@ void importKicadBoard(const std::string& text, Board& board, KicadProjectReport*
             track.net = netOf(item);
             track.layer = layerOf(item.child("layer") ? item.child("layer")->value(0) : "F.Cu");
             track.width = item.child("width") ? fromMm(item.child("width")->number(0)) : fromMm(0.25);
-            for (const auto& [from, to] : arcChords(place(raw(*item.child("start"))), place(raw(*item.child("mid"))), place(raw(*item.child("end"))))) {
-                track.a = from;
-                track.b = to;
+            // One track that is an arc, as KiCad has it: from its start to its end through its middle.
+            track.a = place(raw(*item.child("start")));
+            track.b = place(raw(*item.child("end")));
+            track.bow = arcBow(track.a, track.b, place(raw(*item.child("mid"))));
+            if (track.a == track.b) {
+                // A whole circle cannot be one arc: it is two halves.
+                for (const auto& [from, to] : arcChords(track.a, place(raw(*item.child("mid"))), track.b)) {
+                    Track piece = track;
+                    piece.bow = 0;
+                    piece.a = from;
+                    piece.b = to;
+                    board.tracks.push_back(piece);
+                }
+            } else {
                 board.tracks.push_back(track);
             }
             if (report) ++report->tracks;

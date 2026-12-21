@@ -1734,5 +1734,13 @@
  "%1 holds no Gerber or drill file that could be read.": "%1 neobsahuje žiadny Gerber ani vŕtací súbor, ktorý by sa dal prečítať.",
  "Double click shows it with the other manufacturing files of its folder in the Gerber viewer": "Dvojklik ho ukáže s ostatnými výrobnými súbormi jeho priečinka v prehliadači Gerberov",
  "Show in the Gerber Viewer": "Ukázať v prehliadači Gerberov",
- "Gerber Viewer - %1": "Prehliadač Gerberov – %1"
+ "Gerber Viewer - %1": "Prehliadač Gerberov – %1",
+ "%1 is %2 mm, as long as %3 mm already. Esc ends.": "%1 má %2 mm, už je dlhá ako %3 mm. Esc skončí.",
+ "%1: %2 mm of %3 mm - %4. Move the mouse further from the track (higher bumps) or to its other side.": "%1: %2 mm z %3 mm – %4. Posuňte myš ďalej od spoja (vyššie vlny) alebo na jeho druhú stranu.",
+ "%1: %2 mm of %3 mm, %4 bumps up to %5 mm high. Click keeps it, Esc drops it.": "%1: %2 mm z %3 mm, %4 vĺn vysokých najviac %5 mm. Klik ich nechá, Esc zahodí.",
+ "Length of %1 (now %2 mm), mm:": "Dĺžka %1 (teraz %2 mm), mm:",
+ "Track: click a pad, a via or the end of a track to start. V places a via, Shift+V one only to the next layer, a click on a copper layer in the layers panel one to that layer, Esc ends.": "Spoj: kliknite na plôšku, prekov alebo koniec spoja. V položí prekov, Shift+V len na susednú vrstvu, klik na medenú vrstvu v paneli vrstiev prekov na tú vrstvu, Esc skončí.",
+ "Tune Length with the Mouse": "Dorovnať dĺžku myšou",
+ "Tune length: click a track of the net to make longer.": "Dorovnanie dĺžky: kliknite na spoj siete, ktorú treba predĺžiť.",
+ "Tune length: click the track to fold into a meander. The mouse sets where its bumps stand and how high (their side and distance), a second click keeps it, Esc drops it. The net is made as long as its length group asks, or as you set; Shift+click sets another length.": "Dorovnanie dĺžky: kliknite na spoj, ktorý sa poskladá do meandra. Myš určí, kde budú vlny a aké vysoké (ich stranu a vzdialenosť), druhý klik ich nechá, Esc zahodí. Sieť bude taká dlhá, ako chce jej dĺžková skupina, alebo ako zadáte; Shift+klik zadá inú dĺžku."
 }

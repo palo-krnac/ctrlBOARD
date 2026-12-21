@@ -234,7 +234,8 @@ std::string ipc2581(const Board& board, const std::string& name) {
     };
     for (const Track& track : board.tracks) {
         if (track.layer < 0 || track.layer > last) continue;
-        lineFeature(features[layers.copper[static_cast<std::size_t>(track.layer)]][track.net], track.a, track.b, track.width);
+        const std::vector<Point> way = trackPoints(track);   // an arc as its short chords
+        for (std::size_t i = 1; i < way.size(); ++i) lineFeature(features[layers.copper[static_cast<std::size_t>(track.layer)]][track.net], way[i - 1], way[i], track.width);
     }
     for (const Zone& zone : board.zones) {
         if (zone.layer < 0 || zone.layer > last) continue;

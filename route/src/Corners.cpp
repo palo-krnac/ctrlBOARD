@@ -16,7 +16,6 @@ using namespace ctrlboard::core;
 int roundCorners(Board& board, const std::vector<std::size_t>& tracks, Coord radius) {
     if (radius <= 0) return 0;
     constexpr double kPi = 3.14159265358979323846;
-    constexpr double kStep = 15.0 * kPi / 180.0;   // one piece of the arc for every 15 degrees of turn at most
     // The tracks to round, by net: each net is worked against the others as they are then.
     std::map<int, std::vector<Track>> byNet;
     std::vector<Track> rest;
@@ -51,6 +50,7 @@ int roundCorners(Board& board, const std::vector<std::size_t>& tracks, Coord rad
         const ClearanceCheck check(others);
         std::vector<Track> pieces = mine;   // the net's tracks, changed as corners are rounded
         std::vector<bool> arc(pieces.size(), false);
+        for (std::size_t k = 0; k < pieces.size(); ++k) arc[k] = pieces[k].bow != 0;   // already an arc
         for (bool again = true; again;) {
             again = false;
             for (std::size_t i = 0; i < pieces.size() && !again; ++i) {
@@ -95,19 +95,15 @@ int roundCorners(Board& board, const std::vector<std::size_t>& tracks, Coord rad
                     const double cx = static_cast<double>(corner.x) + mx * reach, cy = static_cast<double>(corner.y) + my * reach;
                     const Point start{static_cast<Coord>(std::llround(static_cast<double>(corner.x) + ux * along)), static_cast<Coord>(std::llround(static_cast<double>(corner.y) + uy * along))};
                     const Point end{static_cast<Coord>(std::llround(static_cast<double>(corner.x) + vx * along)), static_cast<Coord>(std::llround(static_cast<double>(corner.y) + vy * along))};
-                    const double turn = kPi - between;
-                    const int steps = std::max(2, static_cast<int>(std::ceil(turn / kStep - 1e-9)));
-                    double a0 = std::atan2(static_cast<double>(start.y) - cy, static_cast<double>(start.x) - cx);
-                    double a1 = std::atan2(static_cast<double>(end.y) - cy, static_cast<double>(end.x) - cx);
-                    double sweep = a1 - a0;
-                    while (sweep > kPi) sweep -= 2 * kPi;
-                    while (sweep < -kPi) sweep += 2 * kPi;
-                    std::vector<Point> way = {start};
-                    for (int k = 1; k < steps; ++k) {
-                        const double a = a0 + sweep * k / steps;
-                        way.push_back({static_cast<Coord>(std::llround(cx + r * std::cos(a))), static_cast<Coord>(std::llround(cy + r * std::sin(a)))});
-                    }
-                    way.push_back(end);
+                    // One track that is an arc: from where it leaves the first track to where it meets the
+                    // second, its middle on the bisector one radius short of the centre.
+                    Track bent = first;
+                    bent.a = start;
+                    bent.b = end;
+                    const Point middle{static_cast<Coord>(std::llround(cx - mx * r)), static_cast<Coord>(std::llround(cy - my * r))};
+                    bent.bow = core::arcBow(start, end, middle);
+                    if (bent.bow == 0 || start == end) continue;
+                    const std::vector<Point> way = core::trackPoints(bent);
                     bool clear = true;
                     for (std::size_t k = 1; k < way.size() && clear; ++k) clear = check.track(net, first.layer, way[k - 1], way[k], first.width);
                     if (!clear) continue;
@@ -124,13 +120,8 @@ int roundCorners(Board& board, const std::vector<std::size_t>& tracks, Coord rad
                     arc.push_back(false);
                     pieces.push_back(shortSecond);
                     arc.push_back(false);
-                    for (std::size_t k = 1; k < way.size(); ++k) {
-                        Track piece = first;
-                        piece.a = way[k - 1];
-                        piece.b = way[k];
-                        pieces.push_back(piece);
-                        arc.push_back(true);
-                    }
+                    pieces.push_back(bent);
+                    arc.push_back(true);
                     ++rounded;
                     again = true;   // the list has changed: look again from the start
                     break;
