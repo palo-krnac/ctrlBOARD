@@ -5136,7 +5136,8 @@ void MainWindow::routeExternally() {
         state->setText(tr("The router is running..."));
         const QString program = parts.takeFirst();
         // From the folder of the board, so that a router lying beside it is found by its name.
-        process.setWorkingDirectory(startFolder());
+        // That folder may be gone or never made: then the temporary one.
+        process.setWorkingDirectory(QDir(startFolder()).exists() ? startFolder() : folder.path());
         process.start(program, parts);
     });
     connect(stop, &QPushButton::clicked, &dialog, [&] {
