@@ -242,6 +242,50 @@ const std::vector<StandardPackage>& standardPackages() {
         sod("SOD-123", {3.55, 3.85}, {0.25, 0.55}, {0.50, 0.70}, {1.40, 1.80}, {2.55, 2.85}, 1.35);
         sod("SOD-323", {2.30, 2.70}, {0.20, 0.45}, {0.25, 0.40}, {1.15, 1.35}, {1.60, 1.80}, 1.10);
         sod("SOD-523", {1.50, 1.70}, {0.15, 0.35}, {0.25, 0.35}, {0.70, 0.90}, {1.10, 1.30}, 0.70);
+        // JEDEC MS-026: LQFP 1.4 mm thick, pins on four sides, the span the same both ways.
+        for (const auto& [pins, pitch, body, span, width, name] :
+             {std::tuple{32, 0.80, 7.0, Dim{8.80, 9.20}, Dim{0.30, 0.45}, "LQFP-32 7x7 (MS-026 BBA)"},
+              std::tuple{48, 0.50, 7.0, Dim{8.80, 9.20}, Dim{0.17, 0.27}, "LQFP-48 7x7 (MS-026 BBC)"},
+              std::tuple{64, 0.50, 10.0, Dim{11.80, 12.20}, Dim{0.17, 0.27}, "LQFP-64 10x10 (MS-026 BCD)"},
+              std::tuple{100, 0.50, 14.0, Dim{15.80, 16.20}, Dim{0.17, 0.27}, "LQFP-100 14x14 (MS-026 BED)"},
+              std::tuple{144, 0.50, 20.0, Dim{21.80, 22.20}, Dim{0.17, 0.27}, "LQFP-144 20x20 (MS-026 BFB)"}}) {
+            rows(name, Family::Qfp, pins, pitch, span, {0.45, 0.75}, width, {body, body}, {body, body}, 1.60);
+        }
+        // JEDEC MO-220: QFN 0.5 mm pitch, 1 mm thick. The exposed pad differs from maker to maker; these are the
+        // usual ones, to be checked against the part's data sheet.
+        for (const auto& [pins, body, exposed, name] :
+             {std::tuple{16, 3.0, 1.70, "QFN-16 3x3 (MO-220, EP 1.70)"}, std::tuple{20, 4.0, 2.70, "QFN-20 4x4 (MO-220, EP 2.70)"},
+              std::tuple{24, 4.0, 2.70, "QFN-24 4x4 (MO-220, EP 2.70)"}, std::tuple{32, 5.0, 3.45, "QFN-32 5x5 (MO-220, EP 3.45)"},
+              std::tuple{48, 7.0, 5.30, "QFN-48 7x7 (MO-220, EP 5.30)"}, std::tuple{64, 9.0, 7.30, "QFN-64 9x9 (MO-220, EP 7.30)"}}) {
+            Package p;
+            p.family = Family::Qfn;
+            p.pins = pins;
+            p.pitch = 0.5;
+            p.span = {body - 0.10, body + 0.10};
+            p.length = {0.30, 0.50};
+            p.width = {0.18, 0.30};
+            p.bodyX = p.bodyY = body;
+            p.height = 1.00;
+            p.thermalX = p.thermalY = exposed;
+            made.push_back({name, p});
+        }
+        // DPAK and D2PAK: three lead places with the middle one cut off, the heat tab on the other side.
+        const auto dpak = [&](const char* name, double pitch, Dim span, Dim length, Dim width, Dim tab, Dim tabLength, double height) {
+            Package p;
+            p.family = Family::Dpak;
+            p.pins = 3;
+            p.skip = {2};
+            p.pitch = pitch;
+            p.span = span;
+            p.length = length;
+            p.width = width;
+            p.secondWidth = tab;
+            p.tabLength = tabLength;
+            p.height = height;
+            made.push_back({name, p});
+        };
+        dpak("DPAK (TO-252 AA)", 2.28, {9.40, 10.41}, {1.40, 1.78}, {0.63, 0.89}, {4.95, 5.46}, {5.00, 5.60}, 2.38);
+        dpak("D2PAK (TO-263 AB)", 2.54, {14.61, 15.88}, {1.78, 2.79}, {0.51, 0.99}, {6.22, 8.38}, {6.86, 8.00}, 4.83);
         return made;
     }();
     return list;

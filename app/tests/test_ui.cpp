@@ -939,6 +939,81 @@ private slots:
                  (std::vector<Point>{box.a, {box.b.x, box.a.y}, box.b, {box.a.x, box.b.y}}));
     }
 
+    void copperPoursAreDrawnSetListedAndSelected() {
+        MainWindow window;
+        window.session().board = sample();
+        window.resize(1400, 900);
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        window.showBoard();
+        Board& board = window.session().board;
+        auto* view = window.findChild<BoardView*>();
+        if (view->is3d()) view->set3d(false);
+        const std::size_t before = board.zones.size();
+        // New over the whole board: its window opens with every setting; Cancel takes it away again.
+        QTimer::singleShot(0, [] {
+            auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget());
+            QVERIFY(dialog && dialog->objectName() == "zone");
+            QVERIFY(dialog->findChild<QCheckBox*>("wholeBoard")->isChecked());
+            dialog->reject();
+        });
+        window.findChild<QAction*>("cmd:Add Copper Pour...")->trigger();
+        QCOMPARE(board.zones.size(), before);
+        // Drawn with the mouse: four corners and Enter, then its window: named, hatched, priority 2, own clearance.
+        window.findChild<QAction*>("cmd:Draw a Copper Pour")->trigger();
+        QCOMPARE(view->tool(), BoardView::Tool::Keepout);
+        for (const auto& [x, y] : {std::pair{2.0, 2.0}, std::pair{18.0, 2.0}, std::pair{18.0, 15.0}, std::pair{2.0, 15.0}}) {
+            QTest::mouseClick(view, Qt::LeftButton, Qt::NoModifier, at(*view, x, y));
+        }
+        bool seen = false;
+        QTimer::singleShot(0, [&] {
+            auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget());
+            QVERIFY(dialog && dialog->objectName() == "zone");
+            QVERIFY(!dialog->findChild<QCheckBox*>("wholeBoard")->isChecked());
+            QCOMPARE(dialog->findChild<QTableWidget*>("corners")->rowCount(), 4);
+            dialog->findChild<QLineEdit*>("name")->setText("pour A");
+            dialog->findChild<QCheckBox*>("hatched")->setChecked(true);
+            dialog->findChild<QSpinBox*>("priority")->setValue(2);
+            dialog->findChild<QDoubleSpinBox*>("clearance")->setValue(0.5);
+            seen = true;
+            dialog->accept();
+        });
+        QTest::keyClick(view, Qt::Key_Return);
+        QVERIFY(seen);
+        QCOMPARE(board.zones.size(), before + 1);
+        const Zone& made = board.zones.back();
+        QCOMPARE(made.name, std::string("pour A"));
+        QVERIFY(made.hatched);
+        QCOMPARE(made.priority, 2);
+        QCOMPARE(made.clearance, fromMm(0.5));
+        QCOMPARE(made.outline.size(), std::size_t{4});
+        // Picked by its edge; its corner dragged; Delete takes it.
+        view->setTool(BoardView::Tool::Select);
+        QTest::mouseClick(view, Qt::LeftButton, Qt::NoModifier, at(*view, 10, 2));
+        QCOMPARE(view->selection().kind, BoardView::Selection::Kind::Zone);
+        QCOMPARE(view->selection().index, static_cast<int>(before));
+        // The list: every pour, its priority changed there.
+        QTimer::singleShot(0, [&] {
+            auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget());
+            QVERIFY(dialog && dialog->objectName() == "pours");
+            auto* list = dialog->findChild<QTableWidget*>("pourList");
+            QCOMPARE(list->rowCount(), static_cast<int>(before + 1));
+            QCOMPARE(list->item(static_cast<int>(before), 0)->text(), QStringLiteral("pour A"));
+            list->selectRow(static_cast<int>(before));
+            dialog->findChild<QPushButton*>("pourHigher")->click();
+            QCOMPARE(list->item(static_cast<int>(before), 3)->text(), QStringLiteral("3"));
+            dialog->reject();
+        });
+        window.findChild<QAction*>("cmd:Copper Pours...")->trigger();
+        QCOMPARE(board.zones.back().priority, 3);
+        if (qEnvironmentVariableIsSet("CTRLBOARD_SAVE_PICTURES")) {
+            QTest::qWait(50);
+            window.grab().save(qEnvironmentVariable("CTRLBOARD_SAVE_PICTURES") + QStringLiteral("/pour-drawn.png"));
+        }
+        view->deleteSelected();
+        QCOMPARE(board.zones.size(), before);
+    }
+
     void aCornerOfAPolygonPadIsPulledWithTheMouse() {
         ctrlboard::mcp::Session session;
         LibraryEditor editor(session);
@@ -2926,6 +3001,14 @@ private slots:
         auto* nets = window.findChild<QListWidget*>("nets");
         QCOMPARE(nets->count(), 2);   // IN and OUT; ground is no probe
         QCOMPARE(window.findChild<QComboBox*>("source")->count(), 1);
+        // Probes picked on the schematic: a net is ticked, a current goes into the field of more probes.
+        QVERIFY(window.findChild<QPushButton*>("pickProbes"));
+        QCOMPARE(window.addProbes({"OUT", "i(V1)", "OUT"}), 2);
+        QCOMPARE(window.probes().size(), std::size_t{2});
+        QCOMPARE(window.findChild<QLineEdit*>("moreProbes")->text(), QStringLiteral("i(V1)"));
+        QCOMPARE(window.addProbes({"OUT"}), 0);
+        window.findChild<QLineEdit*>("moreProbes")->clear();
+        for (int i = 0; i < nets->count(); ++i) nets->item(i)->setCheckState(Qt::Unchecked);
         // What makes no sense is said before ngspice is asked.
         auto* kind = window.findChild<QComboBox*>("analysis");
         kind->setCurrentIndex(kind->findData(static_cast<int>(ctrlboard::io::SimAnalysis::Kind::Tran)));

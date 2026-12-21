@@ -2178,10 +2178,18 @@ void importKicadBoard(const std::string& text, Board& board, KicadProjectReport*
             if (const Node* connect = item.child("connect_pads")) {
                 if (connect->value(0) == "yes") zone.padConnection = Zone::PadConnection::Solid;
                 if (connect->value(0) == "no") zone.padConnection = Zone::PadConnection::None;
+                if (const Node* gap = connect->child("clearance")) zone.clearance = std::max<Coord>(0, fromMm(gap->number(0)));
             }
+            if (const Node* priority = item.child("priority")) zone.priority = static_cast<int>(priority->number(0));
+            if (const Node* name = item.child("name")) zone.name = name->value(0);
             if (const Node* fill = item.child("fill")) {
                 if (const Node* gap = fill->child("thermal_gap")) zone.thermalGap = fromMm(gap->number(0));
                 if (const Node* spoke = fill->child("thermal_bridge_width")) zone.spokeWidth = fromMm(spoke->number(0));
+                if (const Node* mode = fill->child("mode"); mode && mode->value(0) == "hatch") {
+                    zone.hatched = true;
+                    if (const Node* width = fill->child("hatch_thickness")) zone.hatchWidth = std::max<Coord>(zone.minWidth, fromMm(width->number(0)));
+                    if (const Node* gap = fill->child("hatch_gap")) zone.hatchGap = std::max<Coord>(fromMm(0.1), fromMm(gap->number(0)));
+                }
             }
             for (const std::string& layer : layers) {
                 if (!isCopper(layer) || layer == "*.Cu" || layer == "F&B.Cu") continue;

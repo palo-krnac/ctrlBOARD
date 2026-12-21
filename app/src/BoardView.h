@@ -81,12 +81,12 @@ public:
     void drawFinish();
     // What the corners clicked with the Keepout tool become: a keepout area, a hole cut out of the
     // board, or an area with rules of its own.
-    enum class AreaKind { Keepout, Cutout, RuleArea };
+    enum class AreaKind { Keepout, Cutout, RuleArea, Pour };
     void setAreaKind(AreaKind kind) { m_areaKind = kind; }
     AreaKind areaKind() const { return m_areaKind; }
 
     struct Selection {
-        enum class Kind { None, Footprint, Track, Via, Part, Dimension, Keepout, Drawing, Cutout, RuleArea };
+        enum class Kind { None, Footprint, Track, Via, Part, Dimension, Keepout, Drawing, Cutout, RuleArea, Zone };
         Kind kind = Kind::None;
         int index = -1;
     };
@@ -217,6 +217,8 @@ signals:
     void dimensionActivated(int index);
     // A footprint, a track or a via was double-clicked: show what it is.
     void itemActivated();
+    // A copper pour was just drawn with the mouse (its index): its window is to open.
+    void pourDrawn(int index);
 
 protected:
     void paintEvent(QPaintEvent* event) override;
@@ -402,6 +404,7 @@ private:
     // The pair being laid: its nets, the line between its tracks, the pads it started from
     // (positive, negative) and where in the list of tracks this stroke begins.
     // The meander being folded: the track (its index in m_tuneBase), the tracks as they were and the length aimed at.
+    bool m_newPour = false;   // keepoutFinish made a pour: pourDrawn follows
     bool m_tuning = false;
     bool m_tuneFolded = false;   // the tracks now hold a meander that a click would keep
     int m_tuneTrack = -1;

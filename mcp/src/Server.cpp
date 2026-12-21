@@ -736,6 +736,11 @@ struct Server::Impl {
                              {"min_width", toMm(zone.minWidth)}, {"outline", area},
                              {"pads", zone.padConnection == Zone::PadConnection::Thermal ? "thermal" : zone.padConnection == Zone::PadConnection::None ? "none" : "solid"},
                              {"filled", !zone.fill.empty()}});
+            if (!zone.name.empty()) zones.back()["name"] = zone.name;
+            if (zone.priority != 0) zones.back()["priority"] = zone.priority;
+            if (zone.clearance > 0) zones.back()["clearance"] = toMm(zone.clearance);
+            if (zone.keepIslands) zones.back()["keep_islands"] = true;
+            if (zone.hatched) zones.back()["hatched"] = json{{"width", toMm(zone.hatchWidth)}, {"gap", toMm(zone.hatchGap)}};
         }
         json keepouts = json::array();
         for (std::size_t i = 0; i < board.keepouts.size(); ++i) {
@@ -1949,11 +1954,14 @@ struct Server::Impl {
                 const std::vector<int> indices = footprintIndices(args);
                 const bool apart = args.value("ungroup", false);
                 if (!apart && indices.size() < 2) throw ToolError("A group needs at least two footprints");
-                const int group = apart ? 0 : board.freeGroup();
                 // Taken out of a group, the copper of a group that is left with one footprint or none goes too.
                 std::set<int> left;
                 for (int index : indices) left.insert(board.footprints[static_cast<std::size_t>(index)].group);
-                for (int index : indices) board.footprints[static_cast<std::size_t>(index)].group = group;
+                // Put together: footprints already in groups bring their groups along, as groups in the new one.
+                const int group = apart ? 0 : board.groupAround(indices);
+                if (apart) {
+                    for (int index : indices) board.footprints[static_cast<std::size_t>(index)].group = 0;
+                }
                 int copper = 0;
                 if (apart) {
                     for (int was : left) {
@@ -1972,7 +1980,7 @@ struct Server::Impl {
             {"reference"}, true, [this](const json& args) {
                 const int index = board.findFootprint(text(args, "reference"));
                 if (index < 0) throw ToolError("There is no footprint '" + text(args, "reference") + "'");
-                const int group = board.footprints[static_cast<std::size_t>(index)].group;
+                const int group = board.topGroup(board.footprints[static_cast<std::size_t>(index)].group);
                 if (group == 0) throw ToolError("'" + text(args, "reference") + "' is in no group; footprint_group makes one");
                 const int moved = board.moveGroup(group, {fromMm(number(args, "dx", 0)), fromMm(number(args, "dy", 0))});
                 refillGroupZones(group);
@@ -1985,7 +1993,7 @@ struct Server::Impl {
             {"reference"}, true, [this](const json& args) {
                 const int index = board.findFootprint(text(args, "reference"));
                 if (index < 0) throw ToolError("There is no footprint '" + text(args, "reference") + "'");
-                const int group = board.footprints[static_cast<std::size_t>(index)].group;
+                const int group = board.topGroup(board.footprints[static_cast<std::size_t>(index)].group);
                 if (group == 0) throw ToolError("'" + text(args, "reference") + "' is in no group; footprint_group makes one");
                 const int turned = board.rotateGroup(group, board.footprints[static_cast<std::size_t>(index)].position);
                 if (turned == 0) throw ToolError("A footprint of the group is locked; the group is not turned");
@@ -1999,7 +2007,7 @@ struct Server::Impl {
             {"reference"}, true, [this](const json& args) {
                 const int index = board.findFootprint(text(args, "reference"));
                 if (index < 0) throw ToolError("There is no footprint '" + text(args, "reference") + "'");
-                const int group = board.footprints[static_cast<std::size_t>(index)].group;
+                const int group = board.topGroup(board.footprints[static_cast<std::size_t>(index)].group);
                 if (group == 0) throw ToolError("'" + text(args, "reference") + "' is in no group; footprint_group makes one");
                 const int flipped = board.flipGroup(group, board.footprints[static_cast<std::size_t>(index)].position);
                 if (flipped == 0) throw ToolError("A footprint of the group is locked; the group is not flipped");
@@ -2030,7 +2038,7 @@ struct Server::Impl {
                 if (!args.value("remove", false)) {
                     const int index = board.findFootprint(text(args, "reference"));
                     if (index < 0) throw ToolError("There is no footprint '" + text(args, "reference") + "'");
-                    group = board.footprints[static_cast<std::size_t>(index)].group;
+                    group = board.topGroup(board.footprints[static_cast<std::size_t>(index)].group);
                     if (group == 0) throw ToolError("'" + text(args, "reference") + "' is in no group; footprint_group makes one");
                 }
                 Board::Route route;
@@ -2054,7 +2062,7 @@ struct Server::Impl {
                 if (!args.value("remove", false)) {
                     const int part = board.findFootprint(text(args, "reference"));
                     if (part < 0) throw ToolError("There is no footprint '" + text(args, "reference") + "'");
-                    group = board.footprints[static_cast<std::size_t>(part)].group;
+                    group = board.topGroup(board.footprints[static_cast<std::size_t>(part)].group);
                     if (group == 0) throw ToolError("'" + text(args, "reference") + "' is in no group; footprint_group makes one");
                 }
                 const auto take = [&](auto& list) {
@@ -2555,59 +2563,93 @@ struct Server::Impl {
                 return json{{"vias", board.vias.size()}};
             }});
 
+        // What zone_add and zone_set take of a pour, beyond its net and layer.
+        const json zoneOptions = {
+            {"outline", {{"type", "array"}, {"description", "Corners [x, y] in mm, at least three. Leave out for the whole board."},
+                         {"items", {{"type", "array"}, {"items", {{"type", "number"}}}}}}},
+            {"whole_board", boolean("zone_set: the pour covers the whole board again (its outline goes).")},
+            {"name", str("A name for the pour, as the window lists it")},
+            {"min_width", num("Narrowest copper the pour may have, in mm. Default 0.25.")},
+            {"pads", {{"type", "string"}, {"enum", {"solid", "thermal", "none"}},
+                      {"description", "How the pour meets pads of its net: solid over them (default), thermal = four spokes across a gap, none = keeps away"}}},
+            {"thermal_gap", num("Gap around a pad with thermal relief, in mm. Default 0.3.")},
+            {"spoke_width", num("Width of a thermal spoke, in mm. Default 0.3.")},
+            {"clearance", num("Clearance from copper of other nets in mm, at least; 0 = as the rules say (never less than they ask).")},
+            {"priority", integer("Pours on one layer that overlap: the higher number is poured first and keeps its copper. Default 0.")},
+            {"keep_islands", boolean("Keep pieces joined to nothing of the net (a logo, a shield). Default false.")},
+            {"hatched", boolean("A grid of strokes instead of solid copper")},
+            {"hatch_width", num("Width of the hatch strokes in mm. Default 0.5.")},
+            {"hatch_gap", num("Openings between the hatch strokes in mm. Default 0.5.")}};
+        const auto setZone = [this](Zone& zone, const json& args) {
+            if (args.contains("min_width")) zone.minWidth = length(args, "min_width");
+            if (args.contains("pads")) {
+                const std::string pads = text(args, "pads");
+                if (pads != "solid" && pads != "thermal" && pads != "none") throw ParamError("'pads' must be solid, thermal or none");
+                zone.padConnection = pads == "thermal" ? Zone::PadConnection::Thermal : pads == "none" ? Zone::PadConnection::None : Zone::PadConnection::Solid;
+            }
+            if (args.contains("thermal_gap")) zone.thermalGap = length(args, "thermal_gap");
+            if (args.contains("spoke_width")) zone.spokeWidth = length(args, "spoke_width");
+            if (args.contains("name")) zone.name = text(args, "name");
+            if (args.contains("clearance")) zone.clearance = std::max<Coord>(0, fromMm(number(args, "clearance")));
+            if (args.contains("priority")) {
+                const double priority = number(args, "priority");
+                if (priority < 0 || priority > 100 || priority != std::floor(priority)) throw ParamError("'priority' is a whole number from 0 to 100");
+                zone.priority = static_cast<int>(priority);
+            }
+            if (args.contains("keep_islands")) zone.keepIslands = args["keep_islands"].get<bool>();
+            if (args.contains("hatched")) zone.hatched = args["hatched"].get<bool>();
+            if (args.contains("hatch_width")) zone.hatchWidth = std::max<Coord>(fromMm(0.05), length(args, "hatch_width"));
+            if (args.contains("hatch_gap")) zone.hatchGap = std::max<Coord>(fromMm(0.05), length(args, "hatch_gap"));
+            if (args.value("whole_board", false)) zone.outline.clear();
+            if (args.contains("outline")) {
+                const json& points = args["outline"];
+                if (!points.is_array() || points.size() < 3) throw ParamError("'outline' must hold at least three points");
+                zone.outline.clear();
+                for (const json& p : points) {
+                    if (!p.is_array() || p.size() != 2 || !p[0].is_number() || !p[1].is_number()) throw ParamError("Every point must be [x, y]");
+                    zone.outline.push_back({fromMm(p[0].get<double>()), fromMm(p[1].get<double>())});
+                }
+            }
+            if (zone.outline.empty() && board.outline.size() < 3) throw ToolError("The board has no outline, so the zone needs its own 'outline'");
+        };
+        json zoneAddArgs = {{"net", str("Name of the net. It is made when it does not exist yet.")}, {"layer", str("Copper layer, for example B.Cu")}};
+        zoneAddArgs.update(zoneOptions);
         add("zone_add", {"Pour copper of one net over an area of one layer, for example GND over the whole "
                          "back. The copper keeps the clearance from everything else and is poured again "
                          "after every edit. autoroute joins the pads of the net to it with short tracks "
                          "and vias. A piece that touches no pad, track or via of the net is left out, so "
                          "a new zone may show as not filled until autoroute has run.",
-            {{"net", str("Name of the net. It is made when it does not exist yet.")},
-             {"layer", str("Copper layer, for example B.Cu")},
-             {"outline", {{"type", "array"}, {"description", "Corners [x, y] in mm, at least three. Leave out for the whole board."},
-                          {"items", {{"type", "array"}, {"items", {{"type", "number"}}}}}}},
-             {"min_width", num("Narrowest copper the pour may have, in mm. Default 0.25.")},
-             {"pads", {{"type", "string"}, {"enum", {"solid", "thermal", "none"}},
-                       {"description", "How the pour meets pads of its net: solid over them (default), thermal = four spokes across a gap, none = keeps away"}}},
-             {"thermal_gap", num("Gap around a pad with thermal relief, in mm. Default 0.3.")},
-             {"spoke_width", num("Width of a thermal spoke, in mm. Default 0.3.")}},
-            {"net", "layer"}, true, [this](const json& args) {
+            zoneAddArgs,
+            {"net", "layer"}, true, [this, setZone](const json& args) {
                 Zone zone;
                 zone.layer = layerOf(text(args, "layer"));
-                if (args.contains("min_width")) {
-                    zone.minWidth = length(args, "min_width");
-                }
-                if (args.contains("pads")) {
-                    const std::string pads = text(args, "pads");
-                    if (pads != "solid" && pads != "thermal" && pads != "none") {
-                        throw ParamError("'pads' must be solid, thermal or none");
-                    }
-                    zone.padConnection = pads == "thermal" ? Zone::PadConnection::Thermal : pads == "none" ? Zone::PadConnection::None : Zone::PadConnection::Solid;
-                }
-                if (args.contains("thermal_gap")) {
-                    zone.thermalGap = length(args, "thermal_gap");
-                }
-                if (args.contains("spoke_width")) {
-                    zone.spokeWidth = length(args, "spoke_width");
-                }
-                if (args.contains("outline")) {
-                    const json& points = args["outline"];
-                    if (!points.is_array() || points.size() < 3) {
-                        throw ParamError("'outline' must hold at least three points");
-                    }
-                    for (const json& p : points) {
-                        if (!p.is_array() || p.size() != 2 || !p[0].is_number() || !p[1].is_number()) {
-                            throw ParamError("Every point must be [x, y]");
-                        }
-                        zone.outline.push_back({fromMm(p[0].get<double>()), fromMm(p[1].get<double>())});
-                    }
-                } else if (board.outline.size() < 3) {
-                    throw ToolError("The board has no outline, so the zone needs its own 'outline'");
-                }
+                setZone(zone, args);
                 const std::string name = text(args, "net");
-                if (name.empty()) {
-                    throw ParamError("'net' must not be empty");
-                }
+                if (name.empty()) throw ParamError("'net' must not be empty");
                 zone.net = board.addNet(name);
                 board.zones.push_back(zone);
+                fillZones(board);
+                return summary()["zones"];
+            }});
+
+        json zoneSetArgs = {{"index", integer("Index of the zone, as board_info lists them")}, {"net", str("Another net (made when it does not exist)")},
+                            {"layer", str("Another copper layer")}};
+        zoneSetArgs.update(zoneOptions);
+        add("zone_set", {"Change a zone of poured copper: any of its settings, its net, layer or outline. It is poured again.",
+            zoneSetArgs, {"index"}, true, [this, setZone](const json& args) {
+                const double index = number(args, "index");
+                if (index < 0 || index >= static_cast<double>(board.zones.size()) || index != std::floor(index)) {
+                    throw ToolError("There is no zone with that index. board_info lists the zones.");
+                }
+                Zone zone = board.zones[static_cast<std::size_t>(index)];
+                if (args.contains("layer")) zone.layer = layerOf(text(args, "layer"));
+                setZone(zone, args);
+                if (args.contains("net")) {
+                    const std::string name = text(args, "net");
+                    if (name.empty()) throw ParamError("'net' must not be empty");
+                    zone.net = board.addNet(name);
+                }
+                board.zones[static_cast<std::size_t>(index)] = zone;
                 fillZones(board);
                 return summary()["zones"];
             }});

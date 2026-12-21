@@ -1024,6 +1024,7 @@ std::string writeBoard(const Board& board) {
         j["tracks"].push_back({{"net", board.nets[track.net].name}, {"layer", board.layerName(track.layer)},
                                {"from", point(track.a)}, {"to", point(track.b)}, {"width", track.width}});
         if (track.bow != 0) j["tracks"].back()["bow"] = track.bow;   // an arc
+        if (track.id > 0) j["tracks"].back()["id"] = track.id;
         if (track.teardrop) j["tracks"].back()["teardrop"] = true;
         if (track.locked) j["tracks"].back()["locked"] = true;
         if (track.group != 0) j["tracks"].back()["group"] = track.group;
@@ -1057,6 +1058,14 @@ std::string writeBoard(const Board& board) {
             if (zone.keepIslands) entry["keep_islands"] = true;
             if (zone.solid) entry["solid"] = true;
             if (zone.group != 0) entry["group"] = zone.group;
+            if (!zone.name.empty()) entry["name"] = zone.name;
+            if (zone.clearance > 0) entry["clearance"] = zone.clearance;
+            if (zone.priority != 0) entry["priority"] = zone.priority;
+            if (zone.hatched) {
+                entry["hatched"] = true;
+                entry["hatch_width"] = zone.hatchWidth;
+                entry["hatch_gap"] = zone.hatchGap;
+            }
             j["zones"].push_back(entry);
         }
     }
@@ -1072,6 +1081,9 @@ std::string writeBoard(const Board& board) {
                 out["local"] = point(e.local);
             } else if (e.via > 0) {
                 out["via"] = e.via;
+            } else if (e.track > 0) {
+                out["track"] = e.track;
+                out["along"] = e.along;
             } else if (e.outline >= 0) {
                 out["outline"] = e.outline;
                 if (e.cutout >= 0) out["cutout"] = e.cutout;
@@ -1088,6 +1100,10 @@ std::string writeBoard(const Board& board) {
         j["length_groups"].push_back(entry);
     }
     if (board.teardrops) j["teardrops"] = true;
+    if (!board.groupParents.empty()) {
+        j["group_parents"] = json::array();
+        for (const auto& [child, parent] : board.groupParents) j["group_parents"].push_back({child, parent});
+    }
     if (!board.variants.empty()) {
         j["variants"] = json::array();
     }
@@ -1302,6 +1318,7 @@ Board readBoard(const std::string& text) {
             track.b = toPoint(t.at("to"));
             track.width = t.at("width").get<Coord>();
             track.bow = t.value("bow", json(0)).is_number() ? t.value("bow", Coord(0)) : 0;
+            track.id = t.value("id", json(0)).is_number_integer() ? std::max(0, t.value("id", 0)) : 0;
             track.teardrop = t.value("teardrop", false);
             track.locked = t.value("locked", false);
             track.group = t.value("group", json(0)).is_number_integer() ? t.value("group", 0) : 0;
@@ -1340,6 +1357,12 @@ Board readBoard(const std::string& text) {
             zone.solid = z.value("solid", json(false)).is_boolean() && z.value("solid", false);
             for (const json& p : z.value("outline", json::array())) zone.outline.push_back(toPoint(p));
             zone.group = z.value("group", json(0)).is_number_integer() ? z.value("group", 0) : 0;
+            zone.name = z.value("name", json("")).is_string() ? z.value("name", std::string()) : std::string();
+            zone.clearance = z.value("clearance", json(0)).is_number_integer() ? std::max<Coord>(0, z.value("clearance", Coord{0})) : 0;
+            zone.priority = z.value("priority", json(0)).is_number_integer() ? z.value("priority", 0) : 0;
+            zone.hatched = z.value("hatched", json(false)).is_boolean() && z.value("hatched", false);
+            if (z.value("hatch_width", json(0)).is_number_integer() && z.value("hatch_width", Coord{0}) > 0) zone.hatchWidth = z.value("hatch_width", Coord{0});
+            if (z.value("hatch_gap", json(0)).is_number_integer() && z.value("hatch_gap", Coord{0}) > 0) zone.hatchGap = z.value("hatch_gap", Coord{0});
             board.zones.push_back(zone);
         }
         if (j.contains("drawings")) {
@@ -1362,7 +1385,10 @@ Board readBoard(const std::string& text) {
                 out.footprint = e.value("footprint", std::string());
                 if (!out.footprint.empty()) out.local = toPoint(e.at("local"));
                 else if (e.value("via", json(0)).is_number_integer() && e.value("via", 0) > 0) out.via = e.value("via", 0);
-                else {
+                else if (e.value("track", json(0)).is_number_integer() && e.value("track", 0) > 0) {
+                    out.track = e.value("track", 0);
+                    out.along = e.value("along", json(0.0)).is_number() ? std::clamp(e.value("along", 0.0), 0.0, 1.0) : 0.0;
+                } else {
                     out.outline = e.value("outline", -1);
                     out.cutout = e.value("cutout", json(-1)).is_number_integer() ? e.value("cutout", -1) : -1;
                     out.corners = e.value("corners", json(0)).is_number_integer() ? e.value("corners", 0) : 0;
@@ -1396,6 +1422,11 @@ Board readBoard(const std::string& text) {
             if (!group.name.empty() && !group.nets.empty() && board.findLengthGroup(group.name) < 0) board.lengthGroups.push_back(group);
         }
         board.teardrops = j.value("teardrops", false);
+        for (const json& link : j.value("group_parents", json::array())) {
+            if (link.is_array() && link.size() == 2 && link[0].is_number_integer() && link[1].is_number_integer() && link[0] != link[1]) {
+                board.groupParents[link[0].get<int>()] = link[1].get<int>();
+            }
+        }
         board.shownVariant = j.value("shown_variant", std::string());
         if (j.contains("placement_rotations")) board.placementRotations = j["placement_rotations"].get<std::map<std::string, double>>();
         if (j.contains("placement_offsets") && j["placement_offsets"].is_object()) {

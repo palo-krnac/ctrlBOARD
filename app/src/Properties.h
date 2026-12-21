@@ -51,6 +51,10 @@ bool editKeepout(QWidget* parent, ctrlboard::mcp::Session& session, int index);
 // An enclosure around the board: its lid and the openings in its walls.
 bool editEnclosure(QWidget* parent, ctrlboard::mcp::Session& session, int index);
 bool editRuleArea(QWidget* parent, ctrlboard::mcp::Session& session, int index);
+// Poured copper: its name, net, layer, how it meets the pads, its narrowest copper, its own clearance, its
+// priority, loose pieces, hatching, and its outline (the whole board, or corners in a table). `fresh`: a pour
+// just made; Cancel takes it away again. Pours again after OK.
+bool editZone(QWidget* parent, ctrlboard::mcp::Session& session, int index, bool fresh = false);
 // The names for sets of signals of a bus, for the whole schematic: CTRL = EN PG.
 bool editBusAliases(QWidget* parent, ctrlboard::mcp::Session& session);
 
