@@ -884,6 +884,79 @@ TEST_CASE("A dimension on a layer holds on to a track and follows it when the tr
     REQUIRE(board.layerDimensions[0].b.at == Point{fromMm(11.8), fromMm(12)});
 }
 
+TEST_CASE("A dimension on a layer holds on to drawings of the board and of footprints") {
+    Board board;
+    board.setRectangularOutline(fromMm(60), fromMm(40));
+    const auto draw = [&](FootprintGraphic::Kind kind, Point a, Point b, Coord radius) {
+        FootprintGraphic graphic;
+        graphic.kind = kind;
+        graphic.a = a;
+        graphic.b = b;
+        graphic.radius = radius;
+        graphic.width = fromMm(0.2);
+        board.drawings.push_back(graphic);
+    };
+    draw(FootprintGraphic::Kind::Line, {fromMm(10), fromMm(5)}, {fromMm(10), fromMm(15)}, 0);
+    draw(FootprintGraphic::Kind::Circle, {fromMm(30), fromMm(10)}, {}, fromMm(4));
+    draw(FootprintGraphic::Kind::Arc, {fromMm(40), fromMm(10)}, {fromMm(50), fromMm(10)}, fromMm(3));
+    FootprintGraphic shape;
+    shape.kind = FootprintGraphic::Kind::Polygon;
+    shape.width = fromMm(0.2);
+    shape.points = {{fromMm(10), fromMm(20)}, {fromMm(20), fromMm(20)}, {fromMm(20), fromMm(30)}, {fromMm(10), fromMm(30)}};
+    board.drawings.push_back(shape);
+    // On the stroke of the line; the middle and the edge of the circle; the top of the arc; a side of the polygon.
+    const DimensionEnd line = dimensionEndAt(board, {fromMm(10.05), fromMm(10)});
+    CHECK(line.drawingIndex == 0);
+    CHECK(line.at == Point{fromMm(10), fromMm(10)});
+    CHECK(dimensionEndAt(board, {fromMm(30), fromMm(10)}).side == 0);
+    CHECK(dimensionEndAt(board, {fromMm(30), fromMm(10)}).drawingIndex == 1);
+    CHECK(dimensionEndAt(board, {fromMm(26), fromMm(10)}).at == Point{fromMm(26), fromMm(10)});
+    const Point top = arcMiddle(board.drawings[2].a, board.drawings[2].b, board.drawings[2].radius);
+    CHECK(dimensionEndAt(board, top).drawingIndex == 2);
+    CHECK(std::abs(dimensionEndAt(board, top).along - 0.5) < 0.01);
+    CHECK(dimensionEndAt(board, {fromMm(20), fromMm(25)}).side == 1);
+    CHECK_FALSE(dimensionEndAt(board, {fromMm(12), fromMm(10)}).held());
+    // From the line to the near edge of the circle: 16 mm; the circle is moved and made larger.
+    REQUIRE(addLayerDimension(board, {fromMm(10), fromMm(10)}, {fromMm(26), fromMm(10)}, fromMm(-3), DrawLayer::Drawings, false) > 0);
+    REQUIRE(board.layerDimensions.size() == 1);
+    CHECK(board.drawings[0].id == 1);
+    CHECK(board.drawings[1].id == 2);
+    // Another dimension does not hold on to the strokes of this one.
+    CHECK_FALSE(dimensionEndAt(board, board.drawings.back().a).held());
+    board.drawings[1].a.x += fromMm(5);
+    board.drawings[1].radius = fromMm(5);
+    CHECK(refreshLayerDimensions(board) == 1);
+    CHECK(board.layerDimensions[0].b.at == Point{fromMm(30), fromMm(10)});
+    CHECK(board.drawings.back().text == "20.00");
+    // Kept in the file.
+    Board read = ctrlboard::io::readBoard(ctrlboard::io::writeBoard(board));
+    REQUIRE(read.layerDimensions.size() == 1);
+    CHECK(read.layerDimensions[0].b.drawing == 2);
+    CHECK(read.layerDimensions[0].b.side == 1);
+    read.drawings[0].a.x = read.drawings[0].b.x = fromMm(8);
+    CHECK(refreshLayerDimensions(read) == 1);
+    CHECK(read.layerDimensions[0].a.at == Point{fromMm(8), fromMm(10)});
+    // The line deleted: that end lets go and stays where it was.
+    read.drawings.erase(read.drawings.begin());
+    refreshLayerDimensions(read);
+    REQUIRE(read.layerDimensions.size() == 1);
+    CHECK_FALSE(read.layerDimensions[0].a.held());
+    CHECK(read.layerDimensions[0].a.at == Point{fromMm(8), fromMm(10)});
+    // On the silkscreen of a footprint: the end goes with the footprint, on the back mirrored too.
+    Board parts;
+    parts.footprints = {test::chip("R1", 20, 20)};
+    FootprintGraphic silk;
+    silk.a = {fromMm(3), fromMm(-2)};
+    silk.b = {fromMm(3), fromMm(2)};
+    silk.width = fromMm(0.15);
+    parts.footprints[0].graphics.push_back(silk);
+    const DimensionEnd onSilk = dimensionEndAt(parts, {fromMm(23), fromMm(21)});
+    CHECK(onSilk.footprint == "R1");
+    CHECK(onSilk.local == Point{fromMm(3), fromMm(1)});
+    parts.footprints[0].side = Side::Back;
+    CHECK(dimensionEndAt(parts, {fromMm(17), fromMm(21)}).footprint == "R1");
+}
+
 TEST_CASE("A dimension turned or mirrored as a whole keeps holding on to its ends") {
     Board board;
     board.setRectangularOutline(fromMm(40), fromMm(30));

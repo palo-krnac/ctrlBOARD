@@ -16,6 +16,7 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 - Schéma, doska, knižnica a 3D, ktoré boli pri zatvorení programu vo vlastných oknách, sa pri ďalšom spustení otvoria znova vo vlastných oknách tam, kde boli (aj na druhom monitore; ak monitor chýba, okno ostane na tom, ktorý je).
 
 ### Ťahanie spojov
+- Vyrovnať spoje posunie aj prekov, ktorý len spája dva spoje, keď je cesta cez iné miesto kratšia; robí to aj autorouter na konci. Oprava: vyrovnanie už nenarovná oblúkové spoje a spoje pri ňom nevypadnú zo skupiny.
 - Oblúkový spoj sa ťahá myšou: za stred mení vydutie, za roh sa natiahne; pri odtláčaní ostane oblúkom. Ctrl+/ pri ťahaní (alebo Nástroje → Zaobľovať rohy pri ťahaní) robí z rohov oblúky.
 - ODB++ a IPC-2581 píšu oblúkový spoj ako jeden oblúk. Spätné načítanie zo Specctra (SES) nepoloží druhýkrát spoje, ktoré na doske už sú.
 - Pri ťahaní spoja klik na medenú vrstvu v paneli vrstiev položí prekov rovno na ňu, aj cez viac vrstiev naraz: najkratší slepý alebo vnorený prekov z pravidiel, ktorý spojí obe vrstvy, inak priechodný. To isté pri PgUp/PgDn, + a − a pri diferenciálnom páre. Backspace vráti aj takýto prekov.
@@ -23,6 +24,7 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 - Skutočné oblúkové spoje: spoj môže byť oblúk (jeden prvok, v súbore `bow`). Zaobliť rohy spojov kladie oblúky namiesto úsekov po 15°; v Gerberi je oblúk jeden kruhový ťah (G02/G03); dĺžka siete, DRC, výber myšou aj kreslenie idú po oblúku; zrkadlenie na druhú stranu oblúk otočí. Import z KiCadu berie oblúkové spoje ako oblúky (doska vme-wren: 1792 oblúkov). MCP `track_add` s `arc_middle` položí oblúk.
 
 ### Kreslenie na doske
+- Kóta drží koniec aj na kresbe dosky (čiara, oblúk, kruh, mnohouholník) a na potlači púzdra; chytá sa aj krajných bodov kruhu. Skopírovaný spoj, prekov alebo kresba už neprevezme kótu originálu.
 - Vstúpiť do skupiny (Úpravy, alebo Ctrl+dvojklik na púzdro skupiny): klik potom vyberie skupinu tesne vnútri alebo samotné púzdro a dá sa s ním pohnúť samým; otvorená skupina má modrý prerušovaný rámik. Nová skupina sa urobí vnútri otvorenej, Zrušiť skupinu vráti obsah do skupiny okolo. Esc (bez výberu) alebo dvojklik vedľa, prípadne Opustiť skupinu, vyjde. MCP: voľba `inside` pri nástrojoch skupín.
 - Rozliata meď: mriežka sa dá otočiť (napr. 45°) a meď môže mať vlastný odstup od okraja dosky; v okne nastavení, v MCP `hatch_angle`, `edge_clearance` a z KiCadu.
 - Kóta na prekove alebo spoji, ktorý autorouter vytrhne a položí znova, ho znova chytí; otočená alebo zrkadlená kóta ďalej meria svoje konce.
@@ -33,6 +35,8 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 - Kóta na vrstve drží koniec aj na spoji: posunutý spoj ju vezme so sebou, na oblúku ostane na rovnakom podiele dĺžky.
 
 ### Schéma
+- Klik na vodič alebo názov siete v schéme rozsvieti sieť na doske a klik na spoj, prekov alebo rozliatu meď ju ukáže v schéme; klik na vývod označí plôšku a naopak (Úpravy → Ukazovať sieť v schéme aj na doske). Sonda simulácie sa dá vybrať aj klikom na vodič.
+- Nájsť a nahradiť v schéme s voľbou Polia a púzdra mení aj názov púzdra.
 - Knižnica SPICE modelov (diódy, LED, Zenerove diódy, tranzistory, MOSFETy, operačný zosilňovač): Schéma → SPICE model z knižnice…; poradie vývodov sa určí podľa ich mien.
 - Simulácia viacerých behov: súčiastka cez rad hodnôt alebo Monte Carlo v tolerancii súčiastok; krivky všetkých behov v jednom grafe; pri Monte Carle je menovitá krivka hrubá, ostatné behy bledé okolo nej a pod myšou je aj najmenšia a najväčšia hodnota. MCP `sch_simulate` s `sweep` a `monte_carlo`, `sch_spice_model`.
 - Bunky tabuľky sa dajú spojiť a rozdeliť (ikony nad bunkami v okne tabuľky) a ich text zarovnať vľavo, na stred alebo vpravo. Čiary medzi spojenými bunkami sa nekreslia. Import z KiCadu berie spojenie aj zarovnanie buniek. MCP `sch_table` s `merge` a `align`.
@@ -40,6 +44,7 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 - Sondy simulácie klikaním do schémy: v okne Simulovať tlačidlo Vybrať v schéme; kým je zapnuté, klik na názov siete pridá sieť, klik na súčiastku siete na jej vývodoch a pri zdroji napätia aj jeho prúd.
 
 ### Editor knižnice
+- Mnohouholník sa prepísaním druhu v tabuľke kresieb zmení späť na čiaru, obdĺžnik, kruh alebo oblúk.
 - Sprievodca IPC-7351 má puzdrá SOD-123/323/523 a DPAK/D2PAK (TO-252, TO-263) s chladiacou plôškou a výber z 22 normalizovaných puzdier (SOIC MS-012/MS-013, TSSOP MO-153, MSOP MO-187, SOT-23/-5/-6, SOT-223, SOD), ktorý vyplní rozmery. Pribudli hotové rozmery LQFP-32/48/64/100/144 (MS-026), QFN a WQFN (0,8 mm) 16 až 64 vývodov (MO-220, s obvyklou plôškou pod telom), QFN s odtiahnutými vývodmi (meno PQFN podľa IPC) a DPAK/D2PAK (TO-252 AA, TO-263 AB; chladiaca plôška D2PAK podľa JEDEC E1 × D1) – spolu 44 puzdier.
 - Čiara, obdĺžnik, kruh a oblúk sa zmenia na mnohouholník prepísaním druhu v tabuľke kresieb; rohy sa ukážu na úpravu.
 

@@ -958,6 +958,32 @@ private slots:
             QVERIFY(std::abs(std::hypot(static_cast<double>(p.x - ring.a.x), static_cast<double>(p.y - ring.a.y)) - static_cast<double>(ring.radius)) < 2);
         }
         QVERIFY(table->item(0, 8)->text().count(QLatin1Char(';')) == 15);   // its corners, to be written over
+        // Back again: the same circle. A text it cannot become; the table then says polygon still.
+        table->item(0, 1)->setText(LibraryEditor::tr("Circle"));
+        QCOMPARE(editor.footprint().graphics[0].kind, FootprintGraphic::Kind::Circle);
+        QVERIFY(std::abs(editor.footprint().graphics[0].a.x - ring.a.x) <= 1 && std::abs(editor.footprint().graphics[0].a.y - ring.a.y) <= 1);
+        QVERIFY(std::abs(editor.footprint().graphics[0].radius - ring.radius) <= 1);
+        QVERIFY(editor.footprint().graphics[0].points.empty());
+        table->item(0, 1)->setText(LibraryEditor::tr("Polygon"));
+        table->item(0, 1)->setText(LibraryEditor::tr("Text"));
+        QCOMPARE(editor.footprint().graphics[0].kind, FootprintGraphic::Kind::Polygon);
+        QCOMPARE(table->item(0, 1)->text(), LibraryEditor::tr("Polygon"));
+        // A line through a polygon and back is the same line, an arc the same arc.
+        table->item(0, 1)->setText(LibraryEditor::tr("Line"));
+        table->item(0, 2)->setText("1");
+        table->item(0, 3)->setText("2");
+        table->item(0, 4)->setText("5");
+        table->item(0, 5)->setText("2");
+        table->item(0, 1)->setText(LibraryEditor::tr("Polygon"));
+        table->item(0, 1)->setText(LibraryEditor::tr("Line"));
+        QCOMPARE(editor.footprint().graphics[0].a, (Point{fromMm(1), fromMm(2)}));
+        QCOMPARE(editor.footprint().graphics[0].b, (Point{fromMm(5), fromMm(2)}));
+        table->item(0, 1)->setText(LibraryEditor::tr("Arc"));
+        table->item(0, 6)->setText("1");
+        table->item(0, 1)->setText(LibraryEditor::tr("Polygon"));
+        table->item(0, 1)->setText(LibraryEditor::tr("Arc"));
+        QCOMPARE(editor.footprint().graphics[0].a, (Point{fromMm(1), fromMm(2)}));
+        QVERIFY(std::abs(editor.footprint().graphics[0].radius - fromMm(1)) < 2000);
         // A rectangle of a symbol becomes its four corners.
         editor.setKind(LibraryEditor::Kind::Symbol);
         editor.startNew("BOX");
@@ -968,6 +994,97 @@ private slots:
         QCOMPARE(editor.symbol().graphics.back().kind, ctrlboard::core::SymbolGraphic::Kind::Polygon);
         QCOMPARE(editor.symbol().graphics.back().points,
                  (std::vector<Point>{box.a, {box.b.x, box.a.y}, box.b, {box.a.x, box.b.y}}));
+        table->item(row, 0)->setText(LibraryEditor::tr("Rectangle"));
+        QCOMPARE(editor.symbol().graphics.back().kind, ctrlboard::core::SymbolGraphic::Kind::Rect);
+        QCOMPARE(std::min(editor.symbol().graphics.back().a.x, editor.symbol().graphics.back().b.x), std::min(box.a.x, box.b.x));
+        QCOMPARE(std::max(editor.symbol().graphics.back().a.y, editor.symbol().graphics.back().b.y), std::max(box.a.y, box.b.y));
+    }
+
+    void aNetAndAPinPickedInTheSchematicAreShownOnTheBoardAndTheOtherWayRound() {
+        MainWindow window;
+        window.resize(1400, 900);
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        Board board;
+        board.setRectangularOutline(fromMm(40), fromMm(20));
+        Schematic& drawing = board.schematic;
+        const auto put = [&](Schematic& sheet, const char* reference, double x) {
+            SchSymbol part = makeSchSymbol(drawing, builtinSymbols().at("R"));
+            part.reference = reference;
+            part.position = {fromMm(x), 0};
+            sheet.symbols.push_back(part);
+        };
+        put(drawing, "R1", 0);
+        put(drawing, "R2", 25.4);
+        const auto pinOf = [&](const SchSymbol& part, int pin) { return pinPosition(part, part.symbol.pins[static_cast<std::size_t>(pin)]); };
+        drawing.wires.push_back({pinOf(drawing.symbols[0], 0), pinOf(drawing.symbols[1], 0)});
+        // A sheet below with a net of its own.
+        Schematic below;
+        put(below, "R3", 0);
+        put(below, "R4", 25.4);
+        below.wires.push_back({pinOf(below.symbols[0], 0), pinOf(below.symbols[1], 0)});
+        ctrlboard::core::SchSheetBox box;
+        box.name = "sub";
+        box.position = {fromMm(50.8), 0};
+        drawing.boxes.push_back(box);
+        drawing.children.push_back(below);
+        const int top = board.addNet("TOP"), sub = board.addNet("SUB");
+        double x = 5;
+        for (const char* reference : {"R1", "R2", "R3", "R4"}) {
+            Footprint part;
+            part.reference = reference;
+            part.position = {fromMm(x), fromMm(10)};
+            for (int i = 0; i < 2; ++i) {
+                Pad pad;
+                pad.name = std::to_string(i + 1);
+                pad.offset = {fromMm(i == 0 ? -1.5 : 1.5), 0};
+                pad.width = pad.height = fromMm(1.2);
+                pad.net = i == 0 ? (x < 15 ? top : sub) : 0;
+                part.pads.push_back(pad);
+            }
+            board.footprints.push_back(part);
+            x += 9;
+        }
+        board.tracks.push_back({sub, 0, {fromMm(21.5), fromMm(13)}, {fromMm(30.5), fromMm(13)}, fromMm(0.3)});
+        window.session().board = board;
+        window.session().notify();
+        window.showSchematic();
+        auto* view = window.findChild<BoardView*>();
+        auto* schematic = window.findChild<SchematicView*>();
+        auto* on = window.findChild<QAction*>("probeNets");
+        QVERIFY(on && on->isChecked());
+        // The wire of the top sheet: its net lights up on the board, although it has another name there.
+        schematic->select({SchematicView::Selection::Kind::Wire, 0});
+        QCOMPARE(view->highlightedNet(), top);
+        QCOMPARE(schematic->shownNetWires(), std::vector<int>{0});
+        schematic->select({});
+        QCOMPARE(view->highlightedNet(), 0);
+        QVERIFY(!schematic->showsNet());
+        // A pin clicked: the part is selected and the pad marked.
+        const SchSymbol& r2 = window.session().board.schematic.symbols[1];
+        const Point pin = pinOf(r2, 1), body = r2.position;
+        QTest::mouseClick(schematic, Qt::LeftButton, Qt::NoModifier, schematic->toScreen({pin.x, pin.y + (body.y - pin.y) / 4}).toPoint());
+        QCOMPARE(view->markedPad(), (std::pair<int, std::string>{1, "2"}));
+        QVERIFY(!schematic->grab().isNull());
+        // A track of the other net on the board: its sheet opens and the wire there is shown.
+        window.showBoard();
+        if (view->is3d()) view->set3d(false);
+        view->select({BoardView::Selection::Kind::Track, 0});
+        QCOMPARE(schematic->sheetPath(), std::vector<int>{0});
+        QCOMPARE(schematic->shownNetWires(), std::vector<int>{0});
+        QCOMPARE(view->markedPad().first, -1);
+        // A pad clicked: its pin is marked on the sheet of the part.
+        QTest::mouseClick(view, Qt::LeftButton, Qt::NoModifier, at(*view, 5 - 1.5, 10));
+        QCOMPARE(schematic->sheetPath(), std::vector<int>{});
+        QCOMPARE(schematic->markedPin(), (std::pair<int, int>{0, 0}));
+        QVERIFY(!view->grab().isNull());
+        // Switched off, a wire lights nothing up.
+        on->setChecked(false);
+        window.showSchematic();
+        schematic->select({SchematicView::Selection::Kind::Wire, 0});
+        QCOMPARE(view->highlightedNet(), 0);
+        QVERIFY(!schematic->showsNet());
+        on->setChecked(true);
     }
 
     void copperPoursAreDrawnSetListedAndSelected() {

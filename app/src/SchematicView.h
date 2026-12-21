@@ -71,6 +71,14 @@ public:
     bool moveSelectedBy(ctrlboard::core::Point step);
     void select(Selection selection);
     void selectAll();
+    // The net shown on the sheet that is open (its wires and pins in a wide pale stroke), and one pin marked, as
+    // KiCad's highlighting from the board; both go when another sheet is opened or the drawing changes.
+    void setShownNet(const ctrlboard::core::SchNetOnSheet& net);
+    void clearShownNet();
+    bool showsNet() const { return !m_netWires.empty() || !m_netPins.empty(); }
+    const std::vector<int>& shownNetWires() const { return m_netWires; }
+    void setMarkedPin(int symbol, int pin);   // -1: none
+    std::pair<int, int> markedPin() const { return m_markedPin; }
     // The findings of the schematic check: each is marked on its sheet, as KiCad's ERC markers.
     void setProblems(std::vector<ctrlboard::core::SchProblem> problems);
     void showPoint(ctrlboard::core::Point at);  // the view comes to the point, closer
@@ -107,6 +115,8 @@ public:
 
 signals:
     void selectionChanged();
+    // A part was clicked: on this pin of it, or beside its pins (-1).
+    void pinPicked(int symbol, int pin);
     void toolChanged();
     void hint(const QString& text);
     void cursorMoved(double xMm, double yMm);
@@ -238,6 +248,9 @@ private:
 
     Tool m_tool = Tool::Select;
     std::vector<Selection> m_selected;
+    std::vector<int> m_netWires;
+    std::vector<ctrlboard::core::Point> m_netPins;
+    std::pair<int, int> m_markedPin{-1, -1};
     ctrlboard::core::Point m_cursor;
 public:
     ctrlboard::core::Point cursorPoint() const { return m_cursor; }

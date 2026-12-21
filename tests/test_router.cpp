@@ -1907,6 +1907,89 @@ TEST_CASE("Stairs and jogs of a track are straightened without coming closer to 
     CHECK(std::count_if(board.tracks.begin(), board.tracks.end(), [&](const Track& track) { return track.net == b; }) == 1);
 }
 
+TEST_CASE("Straightening moves a via that only joins two tracks, and leaves arcs, locked and pair vias alone") {
+    const auto make = [](const std::string& net) {
+        Board board;
+        board.setRectangularOutline(fromMm(40), fromMm(30));
+        board.footprints = {test::chip("R1", 5, 5), test::chip("R2", 35, 5)};
+        board.footprints[1].side = Side::Back;
+        test::connect(board, net, "R1", "2");
+        test::connect(board, net, "R2", "1");
+        const int a = board.findNet(net);
+        const Point start = padPosition(board.footprints[0], board.footprints[0].pads[1]), end = padPosition(board.footprints[1], board.footprints[1].pads[0]);
+        // Far up to a via and back down on the other side.
+        const Point via{fromMm(20), fromMm(20)};
+        board.tracks.push_back({a, 0, start, {start.x, via.y}, fromMm(0.25)});
+        board.tracks.push_back({a, 0, {start.x, via.y}, via, fromMm(0.25)});
+        board.tracks.push_back({a, 1, via, {end.x, via.y}, fromMm(0.25)});
+        board.tracks.push_back({a, 1, {end.x, via.y}, end, fromMm(0.25)});
+        board.vias.push_back({a, via, fromMm(0.6), fromMm(0.3)});
+        return board;
+    };
+    const auto length = [](const Board& on) {
+        double sum = 0;
+        for (const Track& track : on.tracks) sum += trackLength(track);
+        return sum;
+    };
+    const auto all = [](const Board& on) {
+        std::vector<std::size_t> list(on.tracks.size());
+        for (std::size_t i = 0; i < list.size(); ++i) list[i] = i;
+        return list;
+    };
+    Board board = make("A");
+    REQUIRE(findAirwires(board).empty());
+    const double before = length(board);
+    int moved = 0;
+    route::straighten(board, all(board), &moved);
+    CHECK(moved == 1);
+    CHECK(length(board) < before * 0.6);        // across instead of up and down (around the near pad of R2)
+    CHECK(findAirwires(board).empty());
+    CHECK(firstProblem(board).empty());
+    for (const Track& track : board.tracks) {
+        const Coord dx = std::abs(track.b.x - track.a.x), dy = std::abs(track.b.y - track.a.y);
+        CHECK((dx == 0 || dy == 0 || dx == dy));
+    }
+    // Once more there is nothing left to do.
+    route::straighten(board, all(board), &moved);
+    CHECK(moved == 0);
+    // Something in the straight way: the via goes to where there is room, and all rules are kept.
+    Board blocked = make("A");
+    const int b = blocked.addNet("B");
+    for (int layer : {0, 1}) blocked.tracks.push_back({b, layer, {fromMm(20), fromMm(1)}, {fromMm(20), fromMm(9)}, fromMm(0.25)});
+    std::vector<std::size_t> own = {0, 1, 2, 3};
+    route::straighten(blocked, own, &moved);
+    CHECK(moved == 1);
+    CHECK(length(blocked) < length(make("A")) + 2 * 8e6);
+    CHECK(findAirwires(blocked).empty());
+    CHECK(firstProblem(blocked).empty());
+    // Locked, or of a pair: it stays.
+    Board locked = make("A");
+    locked.vias[0].locked = true;
+    route::straighten(locked, all(locked), &moved);
+    CHECK(moved == 0);
+    Board pair = make("USB_P");
+    pair.addNet("USB_N");
+    route::straighten(pair, all(pair), &moved);
+    CHECK(moved == 0);
+    CHECK(pair.vias[0].position == Point{fromMm(20), fromMm(20)});
+    // An arc between straight tracks stays an arc, and its neighbours keep their group.
+    Board bent;
+    bent.setRectangularOutline(fromMm(40), fromMm(30));
+    const int n = bent.addNet("N");
+    bent.tracks.push_back({n, 0, {fromMm(5), fromMm(5)}, {fromMm(7), fromMm(5)}, fromMm(0.25)});
+    bent.tracks.push_back({n, 0, {fromMm(7), fromMm(5)}, {fromMm(9), fromMm(7)}, fromMm(0.25)});
+    bent.tracks.push_back({n, 0, {fromMm(9), fromMm(7)}, {fromMm(9), fromMm(5)}, fromMm(0.25)});
+    bent.tracks.push_back({n, 0, {fromMm(9), fromMm(5)}, {fromMm(15), fromMm(5)}, fromMm(0.25)});
+    for (Track& track : bent.tracks) track.group = 3;
+    Track arc{n, 0, {fromMm(15), fromMm(5)}, {fromMm(20), fromMm(10)}, fromMm(0.25)};
+    arc.bow = fromMm(-1);
+    bent.tracks.push_back(arc);
+    CHECK(route::straighten(bent, all(bent)) == 3);
+    REQUIRE(bent.tracks.size() == 2);
+    CHECK(std::count_if(bent.tracks.begin(), bent.tracks.end(), [&](const Track& t) { return t.bow == arc.bow && t.a == arc.a && t.b == arc.b; }) == 1);
+    CHECK(std::count_if(bent.tracks.begin(), bent.tracks.end(), [](const Track& t) { return t.group == 3; }) == 1);
+}
+
 TEST_CASE("The conductors of one net are the same whether found for that net or for the whole board") {
     const Board board = io::loadBoard(std::string(CTRLBOARD_TEST_DATA) + "/../../examples/ctrl32-eval/ctrl32-eval-s3.ctrlboard");
     const Connectivity all = findConnectivity(board);

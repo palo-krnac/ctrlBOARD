@@ -1763,5 +1763,7 @@
  "N-channel MOSFET": "MOSFET canal N",
  "P-channel MOSFET": "MOSFET canal P",
  "op-amp": "amplificateur opérationnel",
- "%1: nominal over %2 runs": "%1 : courbe nominale, %2 passes au total"
+ "%1: nominal over %2 runs": "%1 : courbe nominale, %2 passes au total",
+ "Show the Net in the Schematic and on the Board": "Montrer le réseau sur le schéma et sur la carte",
+ "Tracks straightened: %1 fewer pieces, %2 vias moved.": "Pistes redressées : %1 segments de moins, %2 vias déplacés."
 }

@@ -482,6 +482,100 @@ void Board::addGroupedDrawings(std::vector<FootprintGraphic> made) {
 
 namespace {
 
+// The point at a share of the way along a row of points, and the share at which a point lies nearest to it.
+Point pointOnWay(const std::vector<Point>& way, double share) {
+    if (way.empty()) return {};
+    const auto piece = [&](std::size_t i) { return std::hypot(static_cast<double>(way[i].x - way[i - 1].x), static_cast<double>(way[i].y - way[i - 1].y)); };
+    double total = 0;
+    for (std::size_t i = 1; i < way.size(); ++i) total += piece(i);
+    double left = total * std::clamp(share, 0.0, 1.0);
+    for (std::size_t i = 1; i < way.size(); ++i) {
+        const double length = piece(i);
+        if (left <= length || i + 1 == way.size()) {
+            const double u = length > 0 ? std::min(1.0, left / length) : 0;
+            return {way[i - 1].x + static_cast<Coord>(std::llround(static_cast<double>(way[i].x - way[i - 1].x) * u)),
+                    way[i - 1].y + static_cast<Coord>(std::llround(static_cast<double>(way[i].y - way[i - 1].y) * u))};
+        }
+        left -= length;
+    }
+    return way.back();
+}
+
+double shareOfWay(const std::vector<Point>& way, Point point) {
+    double total = 0, best = 0, nearest = 1e300;
+    for (std::size_t i = 1; i < way.size(); ++i) {
+        const double dx = static_cast<double>(way[i].x - way[i - 1].x), dy = static_cast<double>(way[i].y - way[i - 1].y), length = std::hypot(dx, dy);
+        if (length <= 0) continue;
+        const double u = std::clamp((static_cast<double>(point.x - way[i - 1].x) * dx + static_cast<double>(point.y - way[i - 1].y) * dy) / (length * length), 0.0, 1.0);
+        const double away = std::hypot(static_cast<double>(way[i - 1].x - point.x) + dx * u, static_cast<double>(way[i - 1].y - point.y) + dy * u);
+        if (away < nearest) nearest = away, best = total + length * u;
+        total += length;
+    }
+    return total > 0 ? best / total : 0;
+}
+
+// The point of a drawing a dimension holds on to (see DimensionEnd::drawing); false when it no longer has it.
+bool drawingPoint(const FootprintGraphic& drawing, int side, double along, Point& now) {
+    switch (drawing.kind) {
+        case FootprintGraphic::Kind::Line: now = pointOnWay({drawing.a, drawing.b}, along); return true;
+        case FootprintGraphic::Kind::Arc: now = pointOnWay(arcPoints(drawing.a, drawing.b, drawing.radius), along); return true;
+        case FootprintGraphic::Kind::Circle: {
+            now = drawing.a;
+            if (side != 0) {
+                const double angle = along * 2 * 3.14159265358979323846, radius = static_cast<double>(drawing.radius);
+                now.x += static_cast<Coord>(std::llround(radius * std::cos(angle)));
+                now.y += static_cast<Coord>(std::llround(radius * std::sin(angle)));
+            }
+            return true;
+        }
+        case FootprintGraphic::Kind::Polygon: {
+            const std::size_t count = drawing.points.size();
+            if (side < 0 || static_cast<std::size_t>(side) >= count) return false;   // it has fewer corners now
+            now = pointOnWay({drawing.points[static_cast<std::size_t>(side)], drawing.points[(static_cast<std::size_t>(side) + 1) % count]}, along);
+            return true;
+        }
+        case FootprintGraphic::Kind::Text: now = drawing.a; return true;
+    }
+    return false;
+}
+
+// Whether a point lies on a drawing, on what part of it, and the exact place there.
+bool drawingAt(const FootprintGraphic& drawing, Point point, int& side, double& along, Point& at) {
+    side = 0;
+    along = 0;
+    const double reach = static_cast<double>(drawing.width) / 2 + 1000.0;   // on its stroke, a micrometre more
+    const auto near = [&](Point p) { return std::hypot(static_cast<double>(p.x - point.x), static_cast<double>(p.y - point.y)); };
+    const auto onWay = [&](const std::vector<Point>& way) {
+        along = shareOfWay(way, point);
+        at = pointOnWay(way, along);
+        return near(at) <= reach;
+    };
+    switch (drawing.kind) {
+        case FootprintGraphic::Kind::Line: return !(drawing.a == drawing.b) && onWay({drawing.a, drawing.b});
+        case FootprintGraphic::Kind::Arc: return onWay(arcPoints(drawing.a, drawing.b, drawing.radius));
+        case FootprintGraphic::Kind::Circle: {
+            if (near(drawing.a) <= 1000.0) {
+                at = drawing.a;
+                return true;
+            }
+            if (std::abs(near(drawing.a) - static_cast<double>(drawing.radius)) > reach) return false;
+            along = std::atan2(static_cast<double>(point.y - drawing.a.y), static_cast<double>(point.x - drawing.a.x)) / (2 * 3.14159265358979323846);
+            if (along < 0) along += 1;
+            side = 1;
+            return drawingPoint(drawing, side, along, at);
+        }
+        case FootprintGraphic::Kind::Polygon:
+            for (std::size_t i = 0; i < drawing.points.size(); ++i) {
+                if (!onWay({drawing.points[i], drawing.points[(i + 1) % drawing.points.size()]})) continue;
+                side = static_cast<int>(i);
+                return true;
+            }
+            return false;
+        case FootprintGraphic::Kind::Text: at = drawing.a; return near(at) <= 1000.0;
+    }
+    return false;
+}
+
 // Where an end of a dimension is now; false when what it held on to is gone.
 bool endNow(const Board& board, const DimensionEnd& end, Point& now) {
     if (!end.footprint.empty()) {
@@ -504,27 +598,20 @@ bool endNow(const Board& board, const DimensionEnd& end, Point& now) {
             if (track.id != end.track) continue;
             const double t = std::clamp(end.along, 0.0, 1.0);
             if (track.bow != 0) {
-                // Along the arc: the point at that share of its way.
-                const std::vector<Point> way = trackPoints(track);
-                double total = 0;
-                for (std::size_t i = 1; i < way.size(); ++i) total += std::hypot(static_cast<double>(way[i].x - way[i - 1].x), static_cast<double>(way[i].y - way[i - 1].y));
-                double left = total * t;
-                for (std::size_t i = 1; i < way.size(); ++i) {
-                    const double piece = std::hypot(static_cast<double>(way[i].x - way[i - 1].x), static_cast<double>(way[i].y - way[i - 1].y));
-                    if (left <= piece || i + 1 == way.size()) {
-                        const double u = piece > 0 ? std::min(1.0, left / piece) : 0;
-                        now = {way[i - 1].x + static_cast<Coord>(std::llround(static_cast<double>(way[i].x - way[i - 1].x) * u)),
-                               way[i - 1].y + static_cast<Coord>(std::llround(static_cast<double>(way[i].y - way[i - 1].y) * u))};
-                        return true;
-                    }
-                    left -= piece;
-                }
+                now = pointOnWay(trackPoints(track), t);   // along the arc: the point at that share of its way
+                return true;
             }
             now = {track.a.x + static_cast<Coord>(std::llround(static_cast<double>(track.b.x - track.a.x) * t)),
                    track.a.y + static_cast<Coord>(std::llround(static_cast<double>(track.b.y - track.a.y) * t))};
             return true;
         }
         return false;  // deleted or laid anew: the end stays where it was
+    }
+    if (end.drawing > 0) {
+        for (const FootprintGraphic& drawing : board.drawings) {
+            if (drawing.id == end.drawing) return drawingPoint(drawing, end.side, end.along, now);
+        }
+        return false;  // deleted
     }
     if (end.outline >= 0) {
         if (end.cutout >= static_cast<int>(board.cutouts.size())) return false;
@@ -550,7 +637,52 @@ Point footprintLocal(const Footprint& footprint, Point onBoard) {
 
 }  // namespace
 
+namespace {
+DimensionEnd solidEndAt(const Board& board, Point point);
+}  // namespace
+
 DimensionEnd dimensionEndAt(const Board& board, Point point) {
+    DimensionEnd end = solidEndAt(board, point);
+    if (end.held()) return end;
+    // Drawings: of a footprint - the end holds on to that footprint -, then of the board.
+    int side = 0;
+    double along = 0;
+    Point at;
+    for (const PlacedGraphic& placed : placedGraphics(board)) {
+        const FootprintGraphic& drawing = *placed.graphic;
+        if (drawing.kind == FootprintGraphic::Kind::Text && placed.footprint >= 0) continue;
+        if (placed.footprint >= 0) {
+            const Footprint& footprint = board.footprints[static_cast<std::size_t>(placed.footprint)];
+            if (footprint.reference.empty() || board.findFootprint(footprint.reference) != placed.footprint) continue;
+            FootprintGraphic there = drawing;   // where it lies on the board
+            if (placed.points.empty()) continue;
+            there.a = placed.points.front();
+            there.b = placed.points.back();
+            if (drawing.kind == FootprintGraphic::Kind::Polygon) there.points = placed.points;
+            if (drawing.kind == FootprintGraphic::Kind::Arc && footprint.side == Side::Back) there.radius = -drawing.radius;
+            if (!drawingAt(there, point, side, along, at)) continue;
+            end.at = at;
+            end.footprint = footprint.reference;
+            end.local = footprintLocal(footprint, end.at);
+            return end;
+        }
+        const std::size_t index = static_cast<std::size_t>(&drawing - board.drawings.data());
+        const bool ofDimension = drawing.group != 0 && std::any_of(board.layerDimensions.begin(), board.layerDimensions.end(),
+                                                                   [&](const LayerDimension& other) { return other.group == drawing.group; });
+        if (ofDimension || !drawingAt(drawing, point, side, along, at)) continue;
+        end.at = at;
+        end.drawing = drawing.id;
+        end.drawingIndex = static_cast<int>(index);
+        end.side = side;
+        end.along = along;
+        return end;
+    }
+    return end;
+}
+
+namespace {
+
+DimensionEnd solidEndAt(const Board& board, Point point) {
     DimensionEnd end;
     end.at = point;
     for (const Footprint& footprint : board.footprints) {
@@ -581,17 +713,19 @@ DimensionEnd dimensionEndAt(const Board& board, Point point) {
             return end;
         }
     }
-    // On a track: where along it (a straight one; an arc by the share of its chord).
+    // On a track: where along it (an arc by the share of its length).
     for (std::size_t i = 0; i < board.tracks.size(); ++i) {
         const Track& track = board.tracks[i];
         if (track.teardrop || track.a == track.b) continue;
         if (trackDistance(toVec(point), track) > static_cast<double>(track.width) / 2.0 + 1.0) continue;
         const double dx = static_cast<double>(track.b.x - track.a.x), dy = static_cast<double>(track.b.y - track.a.y);
-        const double t = std::clamp((static_cast<double>(point.x - track.a.x) * dx + static_cast<double>(point.y - track.a.y) * dy) / (dx * dx + dy * dy), 0.0, 1.0);
+        const double t = track.bow != 0 ? shareOfWay(trackPoints(track), point)
+                                        : std::clamp((static_cast<double>(point.x - track.a.x) * dx + static_cast<double>(point.y - track.a.y) * dy) / (dx * dx + dy * dy), 0.0, 1.0);
         end.track = track.id;
         end.trackIndex = static_cast<int>(i);
         end.along = t;
-        if (track.bow == 0) end.at = {track.a.x + static_cast<Coord>(std::llround(dx * t)), track.a.y + static_cast<Coord>(std::llround(dy * t))};
+        if (track.bow != 0) end.at = pointOnWay(trackPoints(track), t);
+        else end.at = {track.a.x + static_cast<Coord>(std::llround(dx * t)), track.a.y + static_cast<Coord>(std::llround(dy * t))};
         return end;
     }
     for (std::size_t i = 0; i < board.outline.size(); ++i) {
@@ -614,6 +748,8 @@ DimensionEnd dimensionEndAt(const Board& board, Point point) {
     return end;
 }
 
+}  // namespace
+
 int addLayerDimension(Board& board, Point a, Point b, Coord offset, DrawLayer layer, bool back, Coord textSize, bool follow) {
     LayerDimension dimension;
     dimension.a = follow ? dimensionEndAt(board, a) : DimensionEnd{{}, {}, -1, a};
@@ -629,6 +765,17 @@ int addLayerDimension(Board& board, Point a, Point b, Coord offset, DrawLayer la
         }
         end->via = via.id;
         end->viaIndex = -1;
+    }
+    for (DimensionEnd* end : {&dimension.a, &dimension.b}) {
+        if (end->drawingIndex < 0 || end->drawingIndex >= static_cast<int>(board.drawings.size())) continue;
+        FootprintGraphic& drawing = board.drawings[static_cast<std::size_t>(end->drawingIndex)];
+        if (drawing.id <= 0) {
+            int highest = 0;
+            for (const FootprintGraphic& other : board.drawings) highest = std::max(highest, other.id);
+            drawing.id = highest + 1;
+        }
+        end->drawing = drawing.id;
+        end->drawingIndex = -1;
     }
     // A track held on to gets its number the same way.
     for (DimensionEnd* end : {&dimension.a, &dimension.b}) {

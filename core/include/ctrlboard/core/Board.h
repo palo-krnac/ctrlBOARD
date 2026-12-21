@@ -91,11 +91,13 @@ struct FootprintGraphic {
     // Drawings of the board with the same number other than 0 are one thing: a dimension with its
     // arrows and its number. They are moved and deleted together.
     int group = 0;
+    // A drawing of the board: a number that stays with it, given when a dimension holds on to it; 0 = none.
+    int id = 0;
 };
 
 // One end of a dimension drawn on a layer, and what it holds on to: a footprint (the end keeps its
 // place on the footprint when that is moved, turned or put on the other side), a via (the end keeps
-// to its centre), a corner of the outline, or nothing.
+// to its centre), a track, a drawing of the board, a corner of the outline, or nothing.
 struct DimensionEnd {
     std::string footprint;  // reference of the footprint; empty when the end is on no footprint
     Point local;            // on a footprint: the place in the footprint's own coordinates
@@ -110,7 +112,15 @@ struct DimensionEnd {
     int track = 0;
     double along = 0;
     int trackIndex = -1;    // from dimensionEndAt(): the track under the end, which may have no id yet
-    bool held() const { return !footprint.empty() || outline >= 0 || via > 0 || viaIndex >= 0 || track > 0 || trackIndex >= 0; }
+    // On a drawing of the board: its id (FootprintGraphic::id) and which part of it. A line or an arc: `along` it
+    // as on a track. A circle: side 0 its centre, side 1 the point of it at the share `along` of a turn. A polygon:
+    // `along` its side number `side`. A text: its place.
+    int drawing = 0;
+    int side = 0;
+    int drawingIndex = -1;  // from dimensionEndAt(): the drawing under the end, which may have no id yet
+    bool held() const {
+        return !footprint.empty() || outline >= 0 || via > 0 || viaIndex >= 0 || track > 0 || trackIndex >= 0 || drawing > 0 || drawingIndex >= 0;
+    }
 };
 
 // A dimension on a layer that follows what it measures. Its drawings are those of board.drawings
@@ -718,8 +728,9 @@ bool arcOfPath(const std::vector<Point>& path, Point& centre, Coord& radius, boo
 // written over it in millimetres. Drawings only: see addLayerDimension() for one that follows.
 std::vector<FootprintGraphic> dimensionDrawings(Point a, Point b, Coord offset, DrawLayer layer, bool back, Coord textSize = 1'000'000);
 // What a point of the board lies on, for an end of a dimension: a pad of a footprint (anywhere on it,
-// its corners too) or the middle of a footprint, else a corner of the outline, else a via, else a
-// track (the end keeps its share of the way along it), else nothing.
+// its corners too) or the middle of a footprint, else a via, else a track (the end keeps its share of the
+// way along it), else a corner of the outline or of a cutout, else a drawing of a footprint (the end holds on
+// to that footprint) or of the board - not of another dimension -, else nothing.
 DimensionEnd dimensionEndAt(const Board& board, Point point);
 // Draws a dimension between two points as one group of drawings. With `follow`, an end that lies on
 // a footprint or on a corner of the outline holds on to it. Returns how many drawings were made:

@@ -752,6 +752,12 @@ void BoardView::setHighlightedNet(int net) {
     update();
 }
 
+void BoardView::setMarkedPad(int footprint, const std::string& name) {
+    if (m_markedPad == std::pair{footprint, name}) return;
+    m_markedPad = {footprint, name};
+    update();
+}
+
 void BoardView::setMarkers(std::vector<Point> markers) {
     m_markers = std::move(markers);
     update();
@@ -1091,7 +1097,14 @@ Point BoardView::caught(Point point) const {
             for (Point corner : drawing.points) offer(corner);
         } else {
             offer(drawing.a);
-            if (drawing.kind != FootprintGraphic::Kind::Circle) offer(drawing.b);
+            if (drawing.kind == FootprintGraphic::Kind::Circle) {
+                // Its four outermost points, to measure across it.
+                for (const auto& [x, y] : {std::pair{1, 0}, std::pair{0, 1}, std::pair{-1, 0}, std::pair{0, -1}}) {
+                    offer({drawing.a.x + x * drawing.radius, drawing.a.y + y * drawing.radius});
+                }
+            } else if (drawing.kind != FootprintGraphic::Kind::Text) {
+                offer(drawing.b);
+            }
         }
     }
     for (const Footprint& footprint : board.footprints) {
@@ -1328,6 +1341,14 @@ void BoardView::mousePressEvent(QMouseEvent* event) {
         selectFootprints(group);
     } else {
         select(under);
+    }
+    if (under.kind == Selection::Kind::Footprint && under.index < static_cast<int>(m_session.board.footprints.size())) {
+        const Footprint& footprint = m_session.board.footprints[static_cast<std::size_t>(under.index)];
+        int on = -1;
+        for (std::size_t p = 0; p < footprint.pads.size() && on < 0; ++p) {
+            if (ctrlboard::core::distance(ctrlboard::core::toVec(point), padShape(footprint, footprint.pads[p])) <= 0) on = static_cast<int>(p);
+        }
+        emit padPicked(under.index, on);
     }
     if (m_selection.kind == Selection::Kind::Drawing) {
         m_dragging = true;
@@ -2135,11 +2156,13 @@ void BoardView::paste() {
     for (Track track : m_clipboard.tracks) {
         track.a = moved(track.a);
         track.b = moved(track.b);
+        track.id = 0;   // a dimension holds on to the one that was copied, not to the copy
         board.tracks.push_back(track);
         m_groupTracks.push_back({static_cast<int>(board.tracks.size()) - 1, track});
     }
     for (Via via : m_clipboard.vias) {
         via.position = moved(via.position);
+        via.id = 0;
         board.vias.push_back(via);
         m_groupVias.push_back({static_cast<int>(board.vias.size()) - 1, via});
     }
@@ -2147,6 +2170,7 @@ void BoardView::paste() {
         drawing.a = moved(drawing.a);
         drawing.b = moved(drawing.b);
         for (Point& corner : drawing.points) corner = moved(corner);
+        drawing.id = 0;
         board.drawings.push_back(drawing);
     }
     if (pasted.empty()) {
@@ -3951,6 +3975,22 @@ void BoardView::paintEvent(QPaintEvent*) {
         painter.drawPolyline(line);
     }
 
+    // The pad of the pin picked in the schematic: filled bright, with a ring around it.
+    if (m_markedPad.first >= 0 && m_markedPad.first < static_cast<int>(board.footprints.size())) {
+        const Footprint& footprint = board.footprints[static_cast<std::size_t>(m_markedPad.first)];
+        QPen ring(QColor(0xff, 0x9d, 0x3c), 2.5);
+        ring.setCosmetic(true);
+        for (const Pad& pad : footprint.pads) {
+            if (pad.name != m_markedPad.second) continue;
+            const Shape shape = padShape(footprint, pad);
+            drawShape(painter, shape, QColor(0xff, 0x9d, 0x3c, 200));
+            const Vec2 low = shape.min(), high = shape.max();
+            painter.setPen(ring);
+            painter.setBrush(Qt::NoBrush);
+            const double edge = 0.25;
+            painter.drawRect(QRectF(low.x / 1e6 - edge, low.y / 1e6 - edge, (high.x - low.x) / 1e6 + 2 * edge, (high.y - low.y) / 1e6 + 2 * edge));
+        }
+    }
     // An open group: a dashed frame around all of it, so it is plain what a click picks inside.
     if (m_enteredGroup != 0) {
         QRectF room;

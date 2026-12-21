@@ -124,6 +124,7 @@ json graphicsJson(const std::vector<FootprintGraphic>& list) {
         json entry = {{"layer", drawLayerName(g.layer, g.back)}};
         if (g.width != 0) entry["width"] = g.width;
         if (g.group != 0) entry["group"] = g.group;
+        if (g.id != 0) entry["id"] = g.id;
         switch (g.kind) {
             case FootprintGraphic::Kind::Line:
                 entry["line"] = json::array({g.a.x, g.a.y, g.b.x, g.b.y});
@@ -167,6 +168,7 @@ std::vector<FootprintGraphic> graphicsFrom(const json& list) {
         if (!parseDrawLayer(entry.value("layer", ""), g.layer, g.back)) continue;
         g.width = entry.value("width", Coord{0});
         g.group = entry.value("group", 0);
+        if (entry.contains("id") && entry["id"].is_number_integer()) g.id = std::max(0, entry["id"].get<int>());
         g.filled = entry.value("filled", false);
         if (entry.contains("line")) {
             const json& l = entry["line"];
@@ -1086,6 +1088,10 @@ std::string writeBoard(const Board& board) {
             } else if (e.track > 0) {
                 out["track"] = e.track;
                 out["along"] = e.along;
+            } else if (e.drawing > 0) {
+                out["drawing"] = e.drawing;
+                out["side"] = e.side;
+                out["along"] = e.along;
             } else if (e.outline >= 0) {
                 out["outline"] = e.outline;
                 if (e.cutout >= 0) out["cutout"] = e.cutout;
@@ -1391,6 +1397,10 @@ Board readBoard(const std::string& text) {
                 else if (e.value("via", json(0)).is_number_integer() && e.value("via", 0) > 0) out.via = e.value("via", 0);
                 else if (e.value("track", json(0)).is_number_integer() && e.value("track", 0) > 0) {
                     out.track = e.value("track", 0);
+                    out.along = e.value("along", json(0.0)).is_number() ? std::clamp(e.value("along", 0.0), 0.0, 1.0) : 0.0;
+                } else if (e.value("drawing", json(0)).is_number_integer() && e.value("drawing", 0) > 0) {
+                    out.drawing = e.value("drawing", 0);
+                    out.side = e.value("side", json(0)).is_number_integer() ? e.value("side", 0) : 0;
                     out.along = e.value("along", json(0.0)).is_number() ? std::clamp(e.value("along", 0.0), 0.0, 1.0) : 0.0;
                 } else {
                     out.outline = e.value("outline", -1);

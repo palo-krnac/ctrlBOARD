@@ -189,6 +189,9 @@ public:
     // The net drawn brighter than the rest; 0 = none.
     void setHighlightedNet(int net);
     int highlightedNet() const { return m_highlightedNet; }
+    // The pads of this name on a footprint marked, as the pin picked in the schematic; -1: none.
+    void setMarkedPad(int footprint, const std::string& name = {});
+    std::pair<int, std::string> markedPad() const { return m_markedPad; }
     // Places marked with a ring, for example the findings of a rule check.
     void setMarkers(std::vector<ctrlboard::core::Point> markers);
 
@@ -217,6 +220,8 @@ public:
     ctrlboard::core::Point toBoard(QPointF screen) const;
 
 signals:
+    // A footprint was clicked: on this pad of it, or beside its pads (-1).
+    void padPicked(int footprint, int pad);
     void groupEntered(int group);  // 0 = none open
     void arcCornersChanged(bool on);
     void selectionChanged();
@@ -506,6 +511,7 @@ private:
     QPoint m_bandFrom, m_bandTo;
     QPolygon m_lasso;                               // Alt+drag on empty board: a free shape instead of a frame
     int m_highlightedNet = 0;
+    std::pair<int, std::string> m_markedPad{-1, {}};
     std::vector<ctrlboard::core::Point> m_markers;
 
     QPoint m_panFrom;

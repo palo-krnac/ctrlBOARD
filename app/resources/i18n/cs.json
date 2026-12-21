@@ -1763,5 +1763,7 @@
  "N-channel MOSFET": "MOSFET s kanálem N",
  "P-channel MOSFET": "MOSFET s kanálem P",
  "op-amp": "operační zesilovač",
- "%1: nominal over %2 runs": "%1: jmenovitá křivka, běhů celkem %2"
+ "%1: nominal over %2 runs": "%1: jmenovitá křivka, běhů celkem %2",
+ "Show the Net in the Schematic and on the Board": "Ukazovat síť ve schématu i na desce",
+ "Tracks straightened: %1 fewer pieces, %2 vias moved.": "Spoje vyrovnány: o %1 úseků méně, posunutých prokovů: %2."
 }

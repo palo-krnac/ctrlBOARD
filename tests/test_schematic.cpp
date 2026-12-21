@@ -925,6 +925,14 @@ TEST_CASE("What was changed on the board goes back into the schematic") {
     everywhere.fields = true;
     REQUIRE(core::findInSchematic(board.schematic, "0722", everywhere).size() == 1);
     REQUIRE(core::findInSchematic(board.schematic, "r_0402", everywhere).size() == 1);
+    // Replaced where it is found: the name of the footprint with the fields, not without them, and never emptied.
+    {
+        core::Schematic changed = board.schematic;
+        REQUIRE(core::replaceInSchematic(changed, "0402", "0603") == 0);
+        REQUIRE(core::replaceInSchematic(changed, "R_0402", "", everywhere) == 0);
+        REQUIRE(core::replaceInSchematic(changed, "0402", "0603", everywhere) == 1);
+        REQUIRE(changed.symbols[1].footprint == "R_0603");
+    }
     REQUIRE(core::findFootprints(board, "0722") == std::vector<int>{board.findFootprint("R1")});
     REQUIRE(core::findFootprints(board, "header").size() == 1);
     REQUIRE(core::findFootprints(board, "nothing such").empty());
@@ -1925,6 +1933,44 @@ void nameNets(Schematic& schematic, const SchSymbol& symbol, const std::vector<s
     for (std::size_t i = 0; i < nets.size(); ++i) schematic.labels.push_back({nets[i], pinPosition(symbol, symbol.symbol.pins[i])});
 }
 }  // namespace
+
+TEST_CASE("The nets of a schematic are told sheet by sheet: which wires, names and pins of a sheet are of a net") {
+    Schematic top;
+    top.symbols = {part("R", "R1", 0, 0), part("R", "R2", 25.4, 0), part("GND", "#PWR1", 50.8, 0)};
+    const auto pinAt = [](const SchSymbol& symbol, int pin) { return pinPosition(symbol, symbol.symbol.pins[static_cast<std::size_t>(pin)]); };
+    top.wires.push_back({pinAt(top.symbols[0], 0), pinAt(top.symbols[1], 0)});
+    top.labels = {{"SIG", pinAt(top.symbols[0], 0)}, {"GND", pinAt(top.symbols[1], 1)}};
+    Schematic below;
+    below.symbols = {part("R", "R3", 0, 0), part("R", "R4", 25.4, 0)};
+    below.wires.push_back({pinAt(below.symbols[0], 0), pinAt(below.symbols[1], 0)});
+    SchSheetBox box;
+    box.name = "sub";
+    box.position = at(76.2, 0);
+    top.boxes = {box};
+    top.children = {below};
+    const auto find = [](const std::vector<SchNetOnSheet>& nets, const std::string& reference, const std::string& pin) {
+        for (const SchNetOnSheet& net : nets) {
+            if (std::find(net.pins.begin(), net.pins.end(), std::pair{reference, pin}) != net.pins.end()) return net;
+        }
+        return SchNetOnSheet{};
+    };
+    const std::vector<SchNetOnSheet> first = netsOnSheet(top, {}), second = netsOnSheet(top, {0});
+    const SchNetOnSheet signal = find(first, "R1", "1");
+    CHECK(signal.name == "SIG");
+    CHECK(signal.wires == std::vector<int>{0});
+    CHECK(signal.labels == std::vector<int>{0});
+    CHECK(signal.symbolPins.size() == 2);
+    // The power symbol belongs to its net although it is no pin of it.
+    const SchNetOnSheet ground = find(first, "R2", "2");
+    CHECK(std::find(ground.symbolPins.begin(), ground.symbolPins.end(), std::pair{2, 0}) != ground.symbolPins.end());
+    // On the sheet below: its own net with its own wire, and nothing of the net of the top sheet.
+    CHECK(find(second, "R3", "1").wires == std::vector<int>{0});
+    CHECK(find(second, "R3", "1").symbolPins.size() == 2);
+    CHECK(find(second, "R1", "1").wires.empty());
+    CHECK(find(second, "R1", "1").symbolPins.empty());
+    CHECK(find(first, "R3", "1").wires.empty());
+    CHECK(netsOnSheet(top, {5}).empty());
+}
 
 TEST_CASE("Runs of a simulation: a part swept through values, Monte Carlo, put together on one sweep") {
     // A sweep: linear, by decades, and what cannot be.
