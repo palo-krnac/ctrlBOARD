@@ -1559,16 +1559,38 @@ TEST_CASE("An arc track is dragged by its middle, follows a dragged corner, and 
     after.tracks = shove.tracks;
     after.tracks.push_back({p, 0, {fromMm(8), fromMm(19.6)}, {fromMm(14), fromMm(19.6)}, fromMm(0.25)});
     clean(after);
-    // A push right at the arc: the arc itself is the bent part; nothing of B is left crossing.
+    // A push right at the arc, from either side: the arc itself is the bent part, and nothing is left too near.
     const Point top = arcMiddle(far.a, far.b, far.bow);
-    const route::Shove atArc = route::shoveTracks(pushed, p, 0, {top.x - fromMm(1), top.y + (far.bow > 0 ? -1 : 1) * fromMm(0.3)},
-                                                  {top.x + fromMm(1), top.y + (far.bow > 0 ? -1 : 1) * fromMm(0.3)}, fromMm(0.25));
-    if (atArc.ok) {
+    for (const Coord away : {fromMm(0.3), fromMm(-0.3)}) {
+        const Point from{top.x - fromMm(1), top.y + away}, to{top.x + fromMm(1), top.y + away};
+        const route::Shove atArc = route::shoveTracks(pushed, p, 0, from, to, fromMm(0.25));
+        REQUIRE(atArc.ok);
         Board done = pushed;
         done.tracks = atArc.tracks;
-        done.tracks.push_back({p, 0, {top.x - fromMm(1), top.y + (far.bow > 0 ? -1 : 1) * fromMm(0.3)}, {top.x + fromMm(1), top.y + (far.bow > 0 ? -1 : 1) * fromMm(0.3)}, fromMm(0.25)});
+        done.tracks.push_back({p, 0, from, to, fromMm(0.25)});
         clean(done);
+        CHECK(std::none_of(done.tracks.begin(), done.tracks.end(), [&](const Track& t) { return t.bow != 0 && t.bow != far.bow; }));
     }
+    // A via at the end of an arc steps aside: the arc stretches to it and stays one arc.
+    Board stepped;
+    stepped.setRectangularOutline(fromMm(60), fromMm(40));
+    const int one = stepped.addNet("P"), two = stepped.addNet("Q");
+    Track toVia{two, 0, {fromMm(10), fromMm(20)}, {fromMm(20), fromMm(20)}, fromMm(0.25)};
+    toVia.bow = fromMm(-2);
+    stepped.tracks.push_back(toVia);
+    stepped.tracks.push_back({two, 1, {fromMm(20), fromMm(20)}, {fromMm(30), fromMm(20)}, fromMm(0.25)});
+    stepped.vias.push_back({two, {fromMm(20), fromMm(20)}, fromMm(0.6), fromMm(0.3)});
+    const route::Shove aside = route::shoveTracks(stepped, one, 0, {fromMm(19.5), fromMm(20.5)}, {fromMm(26), fromMm(20.5)}, fromMm(0.25));
+    REQUIRE(aside.ok);
+    CHECK_FALSE(aside.vias[0].position == Point{fromMm(20), fromMm(20)});
+    CHECK(std::count_if(aside.tracks.begin(), aside.tracks.end(), [&](const Track& t) { return t.layer == 0; }) == 1);
+    CHECK(aside.tracks[0].bow == toVia.bow);
+    CHECK(aside.tracks[0].a == toVia.a);
+    CHECK(aside.tracks[0].b == aside.vias[0].position);
+    stepped.tracks = aside.tracks;
+    stepped.vias = aside.vias;
+    stepped.tracks.push_back({one, 0, {fromMm(19.5), fromMm(20.5)}, {fromMm(26), fromMm(20.5)}, fromMm(0.25)});
+    clean(stepped);
     (void)b;
 }
 

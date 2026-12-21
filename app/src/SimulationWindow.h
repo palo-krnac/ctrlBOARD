@@ -41,6 +41,12 @@ public:
     double valueAt(int c, double x) const;
     // What the box of the cursors says, line by line.
     QStringList cursorLines() const;
+    // Runs of Monte Carlo ("v(out) [nominal]", "v(out) [#1]" ...): one colour for each probe, the runs pale and the
+    // nominal one over them; names and values once for each probe, with the least and the most of all runs.
+    bool spread() const;
+    bool nominal(int c) const;
+    QString probeOf(int c) const;                       // the name without its run
+    std::pair<double, double> spreadAt(int c, double x) const;   // of all runs of this curve's probe
 
 protected:
     void paintEvent(QPaintEvent* event) override;

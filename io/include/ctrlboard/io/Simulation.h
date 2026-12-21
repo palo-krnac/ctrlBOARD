@@ -85,6 +85,7 @@ SimResult mergeRuns(const std::vector<SimResult>& results, const std::vector<std
 // `pins` the order of the pins (field spice_pins) when it is not by number, as for a subcircuit.
 struct SpiceLibraryModel {
     std::string name, kind, prefix, model, text, pins, note;
+    std::string rating = {};   // its limits in figures only, the same in every language: "40 V, 200 mA"
 };
 const std::vector<SpiceLibraryModel>& spiceLibrary();
 const SpiceLibraryModel* findSpiceModel(const std::string& name);

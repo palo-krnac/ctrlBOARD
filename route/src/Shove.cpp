@@ -366,7 +366,7 @@ void tidy(const Board& board, std::vector<Track>& tracks, const std::vector<Via>
     std::set<std::size_t> seen, gone;
     std::vector<Track> added;
     for (std::size_t first : pieces) {
-        if (seen.count(first)) continue;
+        if (seen.count(first) || tracks[first].bow != 0) continue;   // an arc is no corner a push left
         // The run through this piece, followed both ways through plain corners of two bent pieces.
         const Track start = tracks[first];
         std::vector<std::size_t> run = {first};
@@ -442,6 +442,7 @@ void tidy(const Board& board, std::vector<Track>& tracks, const std::vector<Via>
         for (std::size_t k = 1; k < better.size(); ++k) {
             if (better[k - 1] == better[k]) continue;
             Track piece = start;
+            if (k > 1) piece.id = 0;   // the number stays with one piece only
             piece.a = better[k - 1];
             piece.b = better[k];
             added.push_back(piece);
@@ -489,10 +490,14 @@ Shove shoveFixed(const Board& board, int net, int layer, Point a, Point b, Coord
         for (std::size_t place : pieces) {
             if (place >= tracks.size()) continue;
             const Track piece = tracks[place];
-            if (aroundCheck.track(piece.net, piece.layer, piece.a, piece.b, piece.width)) continue;
+            // An arc is looked at, and pushes on, by the first of its short pieces that is in the way of something.
+            const std::vector<Point> way = trackPoints(piece);
+            std::size_t blocked = 1;
+            while (blocked < way.size() && aroundCheck.track(piece.net, piece.layer, way[blocked - 1], way[blocked], piece.width)) ++blocked;
+            if (blocked >= way.size()) continue;
             // The pushed piece pushes on; the new track itself is not a thing it may push.
             const int before = moved;
-            if (!pushOne(board, tracks, vias, bent, shifted, moved, piece.net, piece.layer, piece.a, piece.b, piece.width, fixed)) return result;
+            if (!pushOne(board, tracks, vias, bent, shifted, moved, piece.net, piece.layer, way[blocked - 1], way[blocked], piece.width, fixed)) return result;
             more = more || moved > before;
             break;   // the places have changed: looked at again from the start
         }
@@ -504,7 +509,7 @@ Shove shoveFixed(const Board& board, int net, int layer, Point a, Point b, Coord
         const Point at = vias[v].position;
         for (std::size_t i = 0; i < tracks.size(); ++i) {
             const Track t = tracks[i];
-            if (t.net != vias[v].net || (!(t.a == at) && !(t.b == at))) continue;
+            if (t.net != vias[v].net || t.bow != 0 || (!(t.a == at) && !(t.b == at))) continue;   // an arc has stretched: it stays one arc
             const Coord dx = t.b.x - t.a.x, dy = t.b.y - t.a.y;
             if (dx == 0 || dy == 0 || std::abs(std::abs(dx) - std::abs(dy)) < 10) continue;
             const Coord m = std::min(std::abs(dx), std::abs(dy)), sx = dx > 0 ? 1 : -1, sy = dy > 0 ? 1 : -1;
@@ -518,6 +523,7 @@ Shove shoveFixed(const Board& board, int net, int layer, Point a, Point b, Coord
                 Track first = t, second = t;
                 first.b = corner;
                 second.a = corner;
+                second.id = 0;
                 tracks[i] = first;
                 tracks.push_back(second);
                 bent.push_back(tracks.size() - 1);
@@ -536,7 +542,11 @@ Shove shoveFixed(const Board& board, int net, int layer, Point a, Point b, Coord
     for (std::size_t place : bent) {
         if (place >= tracks.size()) continue;
         const Track& t = tracks[place];
-        if (!afterCheck.track(t.net, t.layer, t.a, t.b, t.width)) return result;
+        // An arc all along its way, not along the line between its ends.
+        const std::vector<Point> way = trackPoints(t);
+        for (std::size_t k = 1; k < way.size(); ++k) {
+            if (!afterCheck.track(t.net, t.layer, way[k - 1], way[k], t.width)) return result;
+        }
     }
     for (std::size_t v : shifted) {
         const Via& via = vias[v];
