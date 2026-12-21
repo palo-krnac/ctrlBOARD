@@ -1644,5 +1644,18 @@
  "Mirrored left to right": "Von links nach rechts gespiegelt",
  "Upright": "Immer lesbar",
  "First row": "Erste Zeile",
- "V-cuts run straight across the panel; this board is not a rectangle": "V-Nuten laufen gerade über den ganzen Nutzen; diese Platine ist kein Rechteck"
+ "V-cuts run straight across the panel; this board is not a rectangle": "V-Nuten laufen gerade über den ganzen Nutzen; diese Platine ist kein Rechteck",
+ "Start Page...": "Startseite...",
+ "Folder for Downloaded Projects...": "Ordner für heruntergeladene Projekte...",
+ "Folder for Downloaded Projects": "Ordner für heruntergeladene Projekte",
+ "Welcome to ctrlBOARD": "Willkommen bei ctrlBOARD",
+ "Open a Board...": "Platine öffnen...",
+ "Projects from GitHub": "Projekte von GitHub",
+ "Downloaded: opens at once": "Heruntergeladen: öffnet sofort",
+ "Not on this computer: downloaded when opened": "Nicht auf diesem Computer: wird beim Öffnen heruntergeladen",
+ "The project is no longer listed; its folder on the disk stays as it is": "Das Projekt wird nicht mehr aufgeführt; sein Ordner auf der Festplatte bleibt",
+ "Download a New Project": "Neues Projekt herunterladen",
+ "Download and Open": "Herunterladen und öffnen",
+ "Projects are downloaded to: %1": "Projekte werden heruntergeladen nach: %1",
+ "Change...": "Ändern..."
 }

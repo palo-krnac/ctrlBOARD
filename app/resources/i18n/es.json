@@ -1644,5 +1644,18 @@
  "Mirrored left to right": "Reflejado de izquierda a derecha",
  "Upright": "Siempre legible",
  "First row": "Primera fila",
- "V-cuts run straight across the panel; this board is not a rectangle": "Los cortes en V cruzan el panel en línea recta; esta placa no es un rectángulo"
+ "V-cuts run straight across the panel; this board is not a rectangle": "Los cortes en V cruzan el panel en línea recta; esta placa no es un rectángulo",
+ "Start Page...": "Página de inicio...",
+ "Folder for Downloaded Projects...": "Carpeta para proyectos descargados...",
+ "Folder for Downloaded Projects": "Carpeta para proyectos descargados",
+ "Welcome to ctrlBOARD": "Bienvenido a ctrlBOARD",
+ "Open a Board...": "Abrir una placa...",
+ "Projects from GitHub": "Proyectos de GitHub",
+ "Downloaded: opens at once": "Descargado: se abre al instante",
+ "Not on this computer: downloaded when opened": "No está en este equipo: se descarga al abrirlo",
+ "The project is no longer listed; its folder on the disk stays as it is": "El proyecto deja de figurar en la lista; su carpeta en el disco se queda",
+ "Download a New Project": "Descargar un proyecto nuevo",
+ "Download and Open": "Descargar y abrir",
+ "Projects are downloaded to: %1": "Los proyectos se descargan en: %1",
+ "Change...": "Cambiar..."
 }

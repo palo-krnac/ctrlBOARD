@@ -75,9 +75,17 @@ int main(int argc, char* argv[]) {
     if (parser.isSet(solid)) {
         window.boardView()->set3d(true);
     }
-    // Work left unsaved by a start that crashed: offered once the window is up.
+    // Work left unsaved by a start that crashed: offered once the window is up. Then the windows of their
+    // own as they were left, and - when no file was given to open - the start page.
     if (!parser.isSet(screenshot) && !parser.isSet(pdf)) {
-        QTimer::singleShot(0, &window, [&window] { window.offerRecovery(); });
+        const bool fileGiven = !parser.positionalArguments().isEmpty();
+        QTimer::singleShot(0, &window, [&window, fileGiven] {
+            window.offerRecovery();
+            window.restoreSeparateWindows();
+            // Not over work just recovered.
+            const auto& board = window.session().board;
+            if (!fileGiven && board.footprints.empty() && board.tracks.empty() && board.schematic.symbols.empty()) window.showWelcome();
+        });
     }
 
     if (parser.isSet(pdf)) {

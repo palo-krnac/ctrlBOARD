@@ -9,6 +9,11 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 - V hornom paneli sú ikony na zarovnanie súčiastok (ľavé, stredy, pravé, horné, dolné okraje) a ich rovnomerné rozloženie, ako v grafických programoch.
 - Autorouter ukazuje percentá hotových spojov a sieť, na ktorej práve robí, a trasy kreslí priebežne, ako ich kladie. Stop zaberie do chvíle – aj počas napájania pinov na rozliatu meď a hľadania jednej cesty.
 
+### Úvodná stránka a okná
+- Pri každom spustení (keď sa neotvára konkrétny súbor) sa otvorí úvodná stránka: zoznam projektov z GitHubu uložených v programe na výber (dvojklik alebo Otvoriť; projekt, ktorý už nie je v počítači, sa pri otvorení stiahne znova), stiahnutie nového projektu podľa adresy, Nová doska a Otvoriť dosku. Projekt sa dá odstrániť zo zoznamu (priečinok na disku zostane). Znova sa otvorí cez Súbor > Úvodná stránka.
+- Priečinok, kam sa projekty sťahujú, sa nastaví na úvodnej stránke (Zmeniť...) alebo cez Súbor > Git > Priečinok pre stiahnuté projekty; používa ho aj okno Clone from Git.
+- Schéma, doska, knižnica a 3D, ktoré boli pri zatvorení programu vo vlastných oknách, sa pri ďalšom spustení otvoria znova vo vlastných oknách tam, kde boli (aj na druhom monitore; ak monitor chýba, okno ostane na tom, ktorý je).
+
 ### Panel
 - Panel aj z dosky iného tvaru než obdĺžnik (okrúhla, s výrezmi, do L…): frézovaný kanál ide po obryse každej dosky, mostíky začínajú na jej hrane a siahajú k rámu, k susednej doske alebo k materiálu medzi doskami. Každá dierka mostíka sedí na hrane tam, kde ju pretína jej vlastná čiara. Odpad, ktorý by nič nedržalo, sa vyfrézuje tiež. V-drážky ostávajú pre obdĺžnikové dosky; pri inom tvare okno vyberie mostíky samo.
 - Kresby a meď bez siete mimo dosky (poznámky k vrstvám, logá) sa do panelu nekopírujú – boli by mimo neho.

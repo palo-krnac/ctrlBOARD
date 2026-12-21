@@ -94,6 +94,8 @@
     <file alias="arrow-down.svg">icons/arrow-down.svg</file>
     <file alias="arrow-up.svg">icons/arrow-up.svg</file>
     <file alias="folder.svg">icons/folder.svg</file>
+    <file alias="home.svg">icons/home.svg</file>
+    <file alias="download.svg">icons/download.svg</file>
     <file alias="rotate-360.svg">icons/rotate-360.svg</file>
     <file alias="ruler-measure.svg">icons/ruler-measure.svg</file>
     <file alias="settings.svg">icons/settings.svg</file>
