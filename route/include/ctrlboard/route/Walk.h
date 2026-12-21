@@ -41,7 +41,7 @@ struct Neck {
     core::Point split;
     core::Coord width = 0; // of the narrow piece
 };
-Neck neckDown(const core::Board& board, int net, int layer, core::Point a, core::Point b, bool padAtA, bool padAtB, core::Coord reach = core::fromMm(3));
+Neck neckDown(const core::Board& board, int net, int layer, core::Point a, core::Point b, bool padAtA, bool padAtB, core::Coord reach = 0);
 
 // A way for a track of this net on this layer from `from` to `to` that goes around what is
 // in its way: the corners of a line of level, upright and 45 degree pieces, `from` first.

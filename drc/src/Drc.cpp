@@ -325,6 +325,7 @@ const std::vector<CheckType>& checkTypes() {
         {"silk_over_pad", "Silkscreen runs over a pad", Severity::Warning},
         {"silk_text_over_pad", "The reference or value of a part is printed over a pad", Severity::Ignore},
         {"silk_text_overlap", "Two texts on the silkscreen are printed over each other", Severity::Ignore},
+        {"silk_text_over_drawing", "A text on the silkscreen is printed over a line or shape of the silkscreen", Severity::Ignore},
         {"dangling_track", "A track ends on nothing", Severity::Warning},
         {"keepout", "A track or via is in an area where copper is not allowed", Severity::Error},
         {"keepout_part", "A part stands in an area where parts are not allowed", Severity::Error},
@@ -929,8 +930,10 @@ Report check(const core::Board& board) {
     }
 
     // Texts on the silkscreen printed over each other: the reference of one part across that of its
-    // neighbour, or across a text of the board. Not reported unless the rules ask for it.
-    if (severityOf(board, "silk_text_overlap") != core::Severity::Ignore) {
+    // neighbour, or across a text of the board; and texts across the lines and shapes of the silkscreen.
+    // Not reported unless the rules ask for it.
+    const bool overTexts = severityOf(board, "silk_text_overlap") != core::Severity::Ignore, overDrawings = severityOf(board, "silk_text_over_drawing") != core::Severity::Ignore;
+    if (overTexts || overDrawings) {
         struct Lettering {
             const core::PlacedGraphic* placed;
             std::vector<Shape> strokes;
@@ -955,7 +958,53 @@ Report check(const core::Board& board) {
         const auto named = [&](const Lettering& text) {
             return "the text " + text.placed->text + (text.placed->footprint >= 0 ? " of " + board.footprints[static_cast<std::size_t>(text.placed->footprint)].reference : std::string(" of the board"));
         };
-        for (std::size_t i = 0; i < texts.size(); ++i) {
+        for (const core::PlacedGraphic& placed : all) {
+            const core::FootprintGraphic& graphic = *placed.graphic;
+            if (!overDrawings || graphic.kind == core::FootprintGraphic::Kind::Text || graphic.layer != core::DrawLayer::Silkscreen || placed.points.empty()) continue;
+            const double half = static_cast<double>(graphic.width) / 2;
+            std::vector<Shape> strokes;
+            const auto closed = graphic.kind == core::FootprintGraphic::Kind::Polygon;
+            if (graphic.kind == core::FootprintGraphic::Kind::Circle) {
+                const Vec2 centre = core::toVec(placed.points[0]);
+                const double radius = static_cast<double>(graphic.radius);
+                if (graphic.filled) {
+                    strokes.push_back(Shape::circle(centre, radius + half));
+                } else {
+                    const int sides = 48;   // the ring as short lines: within a quarter of a percent of the radius
+                    for (int k = 0; k < sides; ++k) {
+                        const double from = 2 * 3.14159265358979323846 * k / sides, to = 2 * 3.14159265358979323846 * (k + 1) / sides;
+                        strokes.push_back(Shape::capsule({centre.x + radius * std::cos(from), centre.y + radius * std::sin(from)}, {centre.x + radius * std::cos(to), centre.y + radius * std::sin(to)}, half));
+                    }
+                }
+            } else {
+                const std::size_t count = placed.points.size();
+                for (std::size_t k = 0; k + 1 < count || (closed && k < count); ++k) {
+                    strokes.push_back(Shape::capsule(core::toVec(placed.points[k]), core::toVec(placed.points[(k + 1) % count]), half));
+                }
+            }
+            if (strokes.empty()) continue;
+            Vec2 low = strokes[0].min(), high = strokes[0].max();
+            for (const Shape& stroke : strokes) {
+                const Vec2 a = stroke.min(), b = stroke.max();
+                low = {std::min(low.x, a.x), std::min(low.y, a.y)};
+                high = {std::max(high.x, b.x), std::max(high.y, b.y)};
+            }
+            for (const Lettering& text : texts) {
+                if (text.placed->back != placed.back || text.low.x > high.x || low.x > text.high.x || text.low.y > high.y || low.y > text.high.y) continue;
+                const Shape* hit = nullptr;
+                for (const Shape& letter : text.strokes) {
+                    for (const Shape& stroke : strokes) {
+                        if (core::distance(letter, stroke) <= 0) hit = &letter;
+                    }
+                    if (!hit && closed && graphic.filled && core::insidePolygon(letter.a, placed.points)) hit = &letter;
+                    if (hit) break;
+                }
+                if (!hit) continue;
+                add("silk_text_over_drawing", named(text) + " is printed over " + (placed.footprint >= 0 ? "the silkscreen of " + board.footprints[static_cast<std::size_t>(placed.footprint)].reference : std::string("a drawing of the board")),
+                    {static_cast<core::Coord>(std::llround((hit->a.x + hit->b.x) / 2)), static_cast<core::Coord>(std::llround((hit->a.y + hit->b.y) / 2))}, placed.back ? board.copperLayers - 1 : 0, 0, 0);
+            }
+        }
+        for (std::size_t i = 0; overTexts && i < texts.size(); ++i) {
             for (std::size_t j = i + 1; j < texts.size(); ++j) {
                 const Lettering& a = texts[i];
                 const Lettering& b = texts[j];

@@ -1777,5 +1777,18 @@
  "Drill of new vias": "Perçage des nouveaux vias",
  "A via of the area needs a diameter and a smaller drill; the area keeps the vias of the nets.": "Un via de la zone a besoin d’un diamètre et d’un perçage plus petit ; la zone garde les vias des équipotentielles.",
  "Clearances between nets, one on a line: HV_* : GND = 2.5 (mm). A side is the name of a net, a pattern with * and ?, or a class as @NAME. Such a clearance stands in place of those of the classes, wider or tighter; the first line that fits counts.": "Isolements entre équipotentielles, un par ligne : HV_* : GND = 2.5 (mm). Un côté est le nom d’une équipotentielle, un motif avec * et ?, ou une classe écrite @NOM. Cet isolement remplace ceux des classes, plus grand ou plus petit ; la première ligne qui convient compte.",
- "Clearances between nets: line %1 cannot be read. Write it like HV_* : GND = 2.5": "Isolements entre équipotentielles : la ligne %1 est illisible. Écrivez-la comme HV_* : GND = 2.5"
+ "Clearances between nets: line %1 cannot be read. Write it like HV_* : GND = 2.5": "Isolements entre équipotentielles : la ligne %1 est illisible. Écrivez-la comme HV_* : GND = 2.5",
+ "Route with an External Router": "Router avec un routeur externe",
+ "Route with an External Router...": "Router avec un routeur externe...",
+ "The command that starts the router. {dsn} stands for the design the program writes for it, {ses} for the session file it is to write with the result. The router is a program of your own (for example FreeRouting); ctrlBOARD does not bring one.": "La commande qui lance le routeur. {dsn} désigne le projet que le programme écrit pour lui, {ses} le fichier de session où il doit écrire le résultat. Le routeur est un programme à vous (par exemple FreeRouting) ; ctrlBOARD n’en fournit pas.",
+ "Write the command that starts the router.": "Écrivez la commande qui lance le routeur.",
+ "There is no temporary folder to write the design into.": "Il n’y a pas de dossier temporaire où écrire le projet.",
+ "The router is running...": "Le routeur travaille...",
+ "The router could not be started: %1": "Le routeur n’a pas pu être lancé : %1",
+ "Stopped. The board is as it was.": "Arrêté. La carte est comme avant.",
+ "The router ended (code %1) and wrote no session file. The board is as it was.": "Le routeur s’est terminé (code %1) sans écrire de fichier de session. La carte est comme avant.",
+ "Narrowed track at tight pads: width (0 = narrowest track)": "Piste rétrécie aux pastilles serrées : largeur (0 = piste la plus étroite)",
+ "Narrowed track at tight pads: length at most (0 = 3 mm)": "Piste rétrécie aux pastilles serrées : longueur maximale (0 = 3 mm)",
+ "A text on the silkscreen is printed over a line or shape of the silkscreen": "Un texte de la sérigraphie est imprimé sur une ligne ou une forme de la sérigraphie",
+ "Route": "Router"
 }

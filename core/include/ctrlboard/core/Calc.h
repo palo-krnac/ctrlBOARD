@@ -81,24 +81,19 @@ inline double ellipticK(double k) {
 }
 
 // A track on an outer layer with ground poured on both sides of it, the gap away, over a plane
-// (coplanar waveguide with ground), by the conformal mapping of Ghione and Naldi; the thickness of the
-// copper widens the track into the gaps. Ground beside a track can only take impedance away, so with a wide gap,
-// where the mapping reads too high, it is that of the microstrip. Within 3 % of a field solution for thin copper.
+// (coplanar waveguide with ground), by the conformal mapping of Ghione and Naldi. The walls of the copper
+// facing each other over the gaps are counted as plates in air, a third more for the field round their edges.
+// Ground beside a track can only take impedance away, so with a wide gap, where the mapping reads too high, it
+// is that of the microstrip. Within 3 % of field solutions for gaps up to the height and copper of 0 to 70 um.
 inline double coplanar(double widthMm, double gapMm, double heightMm, double copperMm, double er) {
     if (widthMm <= 0 || gapMm <= 0 || heightMm <= 0 || er < 1) return 0;
     const double pi = 3.14159265358979323846;
-    double grown = copperMm > 0 ? 1.25 * copperMm / pi * (1 + std::log(4 * pi * widthMm / copperMm)) : 0;
-    grown = std::clamp(grown, 0.0, gapMm / 2);
-    const double a = widthMm + grown, b = widthMm + 2 * gapMm;   // the track, and from ground to ground
+    const double a = widthMm, b = widthMm + 2 * gapMm;   // the track, and from ground to ground
     const auto ratio = [](double k) { return ellipticK(k) / ellipticK(std::sqrt(1 - k * k)); };
-    const double k = a / b;
-    // tanh(x) / tanh(y) runs to 1 for a board thick against the gaps' opposite: kept off it, where K has no value.
+    // tanh / tanh runs to 1 for tracks wide against the board's thickness: kept off it, where K has no value.
     const double under = std::min(std::tanh(pi * a / (4 * heightMm)) / std::tanh(pi * b / (4 * heightMm)), 1 - 1e-12);
-    const double air = ratio(k), filled = ratio(under);
-    double eff = (air + er * filled) / (air + filled);
-    // The copper's thickness holds a part of the field in air, between the walls of the gaps.
-    if (copperMm > 0) eff -= 0.7 * (eff - 1) * (copperMm / gapMm) / (air + 0.7 * copperMm / gapMm);
-    return std::min(60 * pi / std::sqrt(eff) / (air + filled), microstrip(widthMm, heightMm, copperMm, er));
+    const double air = ratio(a / b) + 1.3 * std::max(0.0, copperMm) / gapMm, filled = ratio(under);
+    return std::min(60 * pi / std::sqrt((air + er * filled) * (air + filled)), microstrip(widthMm, heightMm, copperMm, er));
 }
 
 // A track in the middle between two planes (stripline), IPC-2141; height is the whole distance

@@ -1887,6 +1887,12 @@ const std::vector<RuleProfile>& ruleProfiles() {
         // copper 0.2 mm, ring 0.15 mm, drill 0.2 mm without extra charge, via hole to hole 11 mil.
         {"pcbway", "PCBWay", "pcbway.com manufacturing tolerances and capabilities (12/2026), 1 oz copper, normal values",
          fromMm(0.12), fromMm(0.12), fromMm(0.50), fromMm(0.20), fromMm(0.15), fromMm(0.20), fromMm(0.28), fromMm(0.20), fromMm(0.30), fromMm(0.15), fromMm(0.05)},
+        // The same table of PCBWay for thicker outer copper: track and gap 0.15 mm at 2 oz, 0.2 mm at 3 oz. The
+        // rest is not given by copper weight and is as for 1 oz.
+        {"pcbway-2oz", "PCBWay, 2 oz copper", "pcbway.com manufacturing tolerances (12/2026), 70 um outer copper, normal values",
+         fromMm(0.15), fromMm(0.15), fromMm(0.50), fromMm(0.20), fromMm(0.15), fromMm(0.20), fromMm(0.28), fromMm(0.20), fromMm(0.30), fromMm(0.15), fromMm(0.05)},
+        {"pcbway-3oz", "PCBWay, 3 oz copper", "pcbway.com manufacturing tolerances (12/2026), 105 um outer copper, normal values",
+         fromMm(0.20), fromMm(0.20), fromMm(0.50), fromMm(0.20), fromMm(0.15), fromMm(0.20), fromMm(0.28), fromMm(0.20), fromMm(0.30), fromMm(0.15), fromMm(0.05)},
         // community.aisler.net, "2 Layer 1.6mm HASL Design Rules" and "PCB Design Rules": track 0.2 mm,
         // gap 0.15 mm, via drill 0.3 mm with a ring of 0.2 mm, holes for leads from 0.5 mm, drills
         // 0.3 mm apart, copper 0.25 mm from a hole without copper and 0.3 mm from the edge, mask

@@ -987,7 +987,7 @@ private:
     // The width a track may narrow to where it leaves a pad between close neighbours (neck-down):
     // the narrowest track of the rules, when the net is drawn wider than that; 0 = no narrowing.
     core::Coord neckWidth(int net) const {
-        const core::Coord narrowest = m_board.rules.minTrackWidth;
+        const core::Coord narrowest = m_board.rules.neckWidthUsed();
         return narrowest > 0 && narrowest < m_board.trackWidthOf(net) ? narrowest : 0;
     }
 
@@ -1128,7 +1128,7 @@ private:
                     bool neck = false;
                     if (neckOnly || !stubClear(net, layer, at, {cellX(x), cellY(y)}, soft)) {
                         const core::Coord narrow = attach.isPad ? neckWidth(net) : 0;
-                        if (narrow <= 0 || !stubClear(net, layer, at, {cellX(x), cellY(y)}, soft, narrow)) {
+                        if (narrow <= 0 || std::hypot(at.x - cellX(x), at.y - cellY(y)) > static_cast<double>(m_board.rules.neckLengthUsed()) || !stubClear(net, layer, at, {cellX(x), cellY(y)}, soft, narrow)) {
                             continue;
                         }
                         neck = true;

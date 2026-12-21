@@ -1777,5 +1777,18 @@
  "Drill of new vias": "Свердло нових перехідних отворів",
  "A via of the area needs a diameter and a smaller drill; the area keeps the vias of the nets.": "Перехідний отвір області потребує діаметра й меншого свердла; область зберігає отвори мереж.",
  "Clearances between nets, one on a line: HV_* : GND = 2.5 (mm). A side is the name of a net, a pattern with * and ?, or a class as @NAME. Such a clearance stands in place of those of the classes, wider or tighter; the first line that fits counts.": "Зазори між мережами, кожен у рядку: HV_* : GND = 2.5 (мм). Сторона — це назва мережі, шаблон із * і ? або клас як @НАЗВА. Такий зазор діє замість зазорів класів, більший чи менший; рахується перший відповідний рядок.",
- "Clearances between nets: line %1 cannot be read. Write it like HV_* : GND = 2.5": "Зазори між мережами: рядок %1 не читається. Напишіть його як HV_* : GND = 2.5"
+ "Clearances between nets: line %1 cannot be read. Write it like HV_* : GND = 2.5": "Зазори між мережами: рядок %1 не читається. Напишіть його як HV_* : GND = 2.5",
+ "Route with an External Router": "Трасувати зовнішнім трасувальником",
+ "Route with an External Router...": "Трасувати зовнішнім трасувальником...",
+ "The command that starts the router. {dsn} stands for the design the program writes for it, {ses} for the session file it is to write with the result. The router is a program of your own (for example FreeRouting); ctrlBOARD does not bring one.": "Команда, що запускає трасувальник. {dsn} — проєкт, який програма для нього запише, {ses} — файл сесії, куди він має записати результат. Трасувальник — ваша власна програма (наприклад FreeRouting); ctrlBOARD його не постачає.",
+ "Write the command that starts the router.": "Напишіть команду, що запускає трасувальник.",
+ "There is no temporary folder to write the design into.": "Немає тимчасової теки для запису проєкту.",
+ "The router is running...": "Трасувальник працює...",
+ "The router could not be started: %1": "Не вдалося запустити трасувальник: %1",
+ "Stopped. The board is as it was.": "Зупинено. Плата така, як була.",
+ "The router ended (code %1) and wrote no session file. The board is as it was.": "Трасувальник завершився (код %1) і не записав файл сесії. Плата така, як була.",
+ "Narrowed track at tight pads: width (0 = narrowest track)": "Звужена доріжка біля тісних площинок: ширина (0 = найвужча доріжка)",
+ "Narrowed track at tight pads: length at most (0 = 3 mm)": "Звужена доріжка біля тісних площинок: довжина щонайбільше (0 = 3 мм)",
+ "A text on the silkscreen is printed over a line or shape of the silkscreen": "Текст шовкографії надруковано поверх лінії або фігури шовкографії",
+ "Route": "Трасувати"
 }

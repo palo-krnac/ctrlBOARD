@@ -1777,5 +1777,18 @@
  "Drill of new vias": "Foro dei nuovi via",
  "A via of the area needs a diameter and a smaller drill; the area keeps the vias of the nets.": "Un via dell’area richiede un diametro e un foro più piccolo; l’area mantiene i via delle reti.",
  "Clearances between nets, one on a line: HV_* : GND = 2.5 (mm). A side is the name of a net, a pattern with * and ?, or a class as @NAME. Such a clearance stands in place of those of the classes, wider or tighter; the first line that fits counts.": "Distanze tra reti, una per riga: HV_* : GND = 2.5 (mm). Un lato è il nome di una rete, un modello con * e ?, o una classe come @NOME. Tale distanza vale al posto di quelle delle classi, maggiore o minore; conta la prima riga adatta.",
- "Clearances between nets: line %1 cannot be read. Write it like HV_* : GND = 2.5": "Distanze tra reti: la riga %1 non è leggibile. Scrivila come HV_* : GND = 2.5"
+ "Clearances between nets: line %1 cannot be read. Write it like HV_* : GND = 2.5": "Distanze tra reti: la riga %1 non è leggibile. Scrivila come HV_* : GND = 2.5",
+ "Route with an External Router": "Sbroglia con un router esterno",
+ "Route with an External Router...": "Sbroglia con un router esterno...",
+ "The command that starts the router. {dsn} stands for the design the program writes for it, {ses} for the session file it is to write with the result. The router is a program of your own (for example FreeRouting); ctrlBOARD does not bring one.": "Il comando che avvia il router. {dsn} indica il progetto che il programma scrive per lui, {ses} il file di sessione in cui deve scrivere il risultato. Il router è un vostro programma (per esempio FreeRouting); ctrlBOARD non ne fornisce uno.",
+ "Write the command that starts the router.": "Scrivere il comando che avvia il router.",
+ "There is no temporary folder to write the design into.": "Non c’è una cartella temporanea in cui scrivere il progetto.",
+ "The router is running...": "Il router è in funzione...",
+ "The router could not be started: %1": "Impossibile avviare il router: %1",
+ "Stopped. The board is as it was.": "Fermato. La scheda è com’era.",
+ "The router ended (code %1) and wrote no session file. The board is as it was.": "Il router è terminato (codice %1) senza scrivere un file di sessione. La scheda è com’era.",
+ "Narrowed track at tight pads: width (0 = narrowest track)": "Pista ristretta alle piazzole vicine: larghezza (0 = pista più stretta)",
+ "Narrowed track at tight pads: length at most (0 = 3 mm)": "Pista ristretta alle piazzole vicine: lunghezza massima (0 = 3 mm)",
+ "A text on the silkscreen is printed over a line or shape of the silkscreen": "Un testo della serigrafia è stampato sopra una linea o una forma della serigrafia",
+ "Route": "Sbroglia"
 }

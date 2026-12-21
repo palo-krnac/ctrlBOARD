@@ -222,6 +222,7 @@ private:
     void findOnBoard();
     void updateSchematicFromBoard();
     void tuneSelectedTrack();
+    void routeExternally();   // another program routes the board: out as DSN, back as SES
     void autorouteDiffPair();
     void fanoutSelectedPart();
     void straightenTracks();

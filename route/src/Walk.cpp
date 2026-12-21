@@ -33,7 +33,8 @@ bool ClearanceCheck::track(int net, int layer, Point a, Point b, core::Coord wid
 
 Neck neckDown(const core::Board& board, int net, int layer, Point a, Point b, bool padAtA, bool padAtB, core::Coord reach) {
     Neck neck;
-    const core::Coord full = board.trackWidthOn(net, layer), narrow = board.rules.minTrackWidth;
+    const core::Coord full = board.trackWidthOn(net, layer), narrow = board.rules.neckWidthUsed();
+    if (reach <= 0) reach = board.rules.neckLengthUsed();
     const double dx = static_cast<double>(b.x - a.x), dy = static_cast<double>(b.y - a.y), length = std::hypot(dx, dy);
     if (narrow <= 0 || narrow >= full || length <= 0 || (!padAtA && !padAtB)) return neck;
     const Field wide = fieldOf(board, net, layer, 0), thin = fieldOf(board, net, layer, 0, narrow);

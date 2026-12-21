@@ -360,6 +360,12 @@ struct Rules {
     // How long the tracks of a differential pair may run apart (not side by side), out of the pads
     // included; 0 = not checked.
     Coord diffPairUncoupled = 0;
+    // A track that leaves a pad between close neighbours narrows there (neck-down): to this width, never under
+    // minTrackWidth, and for this long at most from the middle of the pad. 0 = minTrackWidth, and 3 mm.
+    Coord neckWidth = 0;
+    Coord neckLength = 0;
+    Coord neckWidthUsed() const { return std::max(neckWidth, minTrackWidth); }
+    Coord neckLengthUsed() const { return neckLength > 0 ? neckLength : fromMm(3); }
     // A micro via: one between two neighbouring layers of a board of more than two, drilled by laser
     // and smaller than the maker's other vias. Both 0: the board has none, such a via is a via as any.
     Coord microViaDiameter = 0;

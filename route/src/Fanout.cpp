@@ -214,8 +214,8 @@ FanoutResult fanout(core::Board& board, int footprint, const FanoutOptions& opti
                 return true;
             }
             // Between close pads at the narrowest width the rules allow.
-            if (board.rules.minTrackWidth <= 0 || board.rules.minTrackWidth >= width) break;
-            width = board.rules.minTrackWidth;
+            if (board.rules.neckWidthUsed() <= 0 || board.rules.neckWidthUsed() >= width) break;
+            width = board.rules.neckWidthUsed();
         }
         return false;
     };
