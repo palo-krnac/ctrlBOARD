@@ -1643,5 +1643,6 @@
  "Turned by 270°": "Otočeno o 270°",
  "Mirrored left to right": "Zrcadleno zleva doprava",
  "Upright": "Vždy čitelný",
- "First row": "První řádek"
+ "First row": "První řádek",
+ "V-cuts run straight across the panel; this board is not a rectangle": "V-drážky vedou rovně přes celý panel; tato deska není obdélník"
 }

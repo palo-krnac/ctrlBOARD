@@ -1340,6 +1340,74 @@ TEST_CASE("A panel of a board to be broken off tabs with mouse bites") {
     }
 }
 
+TEST_CASE("A board that is not a rectangle is put on a panel with a slot milled along its outline") {
+    // A round board (a drone flight controller) and an L: tabs from the box round the board to its edge,
+    // the holes of each tab on the edge where their own lines meet it.
+    std::vector<Point> circle;
+    for (int k = 0; k < 72; ++k) {
+        const double a = k * 3.14159265358979323846 / 36;
+        circle.push_back({fromMm(15 + 15 * std::cos(a)), fromMm(15 + 15 * std::sin(a))});
+    }
+    const std::vector<Point> ell{{0, 0}, {fromMm(30), 0}, {fromMm(30), fromMm(10)}, {fromMm(12), fromMm(10)}, {fromMm(12), fromMm(25)}, {0, fromMm(25)}};
+    for (const std::vector<Point>& outline : {circle, ell}) {
+        Board board;
+        board.outline = outline;
+        board.footprints = {test::chip("R1", 6, 6)};
+        PanelOptions options;
+        options.columns = 2;
+        options.rows = 2;
+        options.parting = PanelOptions::Parting::Tabs;
+        options.gap = fromMm(2);
+        Board panel;
+        const PanelResult made = makePanel(board, options, panel);
+        INFO(made.reason);
+        REQUIRE(made.done);
+        REQUIRE(made.boards == 4);
+        REQUIRE(made.tabs >= 4);
+        REQUIRE(made.bites >= made.tabs * 7);
+        REQUIRE_FALSE(panel.cutouts.empty());
+        // Every hole on the edge of a copy, within a hundredth of a millimetre (the edge cut into straight pieces).
+        const auto onEdge = [&](Point p) {
+            double best = 1e300;
+            for (int c = 0; c < 4; ++c) {
+                const Coord bx = fromMm(5 + 2) + (c % 2) * (fromMm(30) + fromMm(2)), by = fromMm(5 + 2) + (c / 2) * ((outline == ell ? fromMm(25) : fromMm(30)) + fromMm(2));
+                for (std::size_t i = 0; i < outline.size(); ++i) {
+                    const Vec2 a = toVec({outline[i].x + bx, outline[i].y + by}), b = toVec({outline[(i + 1) % outline.size()].x + bx, outline[(i + 1) % outline.size()].y + by});
+                    best = std::min(best, distance(toVec(p), Shape::capsule(a, b, 0)));
+                }
+            }
+            return best < static_cast<double>(fromMm(0.01));
+        };
+        int holes = 0;
+        for (const Footprint& part : panel.footprints) {
+            if (part.reference.rfind("MB", 0) != 0) continue;
+            for (const Pad& pad : part.pads) {
+                ++holes;
+                REQUIRE(onEdge(padPosition(part, pad)));
+            }
+        }
+        REQUIRE(holes == made.bites);
+        // The slots never cut a board: no corner of a cut-out lies inside a copy.
+        for (const std::vector<Point>& cut : panel.cutouts) {
+            for (Point p : cut) {
+                for (int c = 0; c < 4; ++c) {
+                    const Point by = panel.footprints[static_cast<std::size_t>(c)].position;
+                    const Point local{p.x - by.x + fromMm(6), p.y - by.y + fromMm(6)};
+                    // inside by more than the arc tolerance
+                    if (insidePolygon(toVec(local), outline)) {
+                        double edge = 1e300;
+                        for (std::size_t i = 0; i < outline.size(); ++i) edge = std::min(edge, distance(toVec(local), Shape::capsule(toVec(outline[i]), toVec(outline[(i + 1) % outline.size()]), 0)));
+                        REQUIRE(edge < static_cast<double>(fromMm(0.01)));
+                    }
+                }
+            }
+        }
+        // V-cuts cannot part it.
+        options.parting = PanelOptions::Parting::VCut;
+        REQUIRE_FALSE(makePanel(board, options, panel).done);
+    }
+}
+
 TEST_CASE("A panel of a board to be parted along V-cuts") {
     Board board;
     board.name = "small";

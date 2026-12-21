@@ -35,6 +35,7 @@
 #include <QTcpServer>
 #include <QTcpSocket>
 #include <QDirIterator>
+#include <QStandardItemModel>
 #include <QScopeGuard>
 #include <QSettings>
 #include <QLabel>
@@ -1722,6 +1723,24 @@ private slots:
             QCOMPARE(gap->value(), 2.0);       // a slot needs room for the cutter
             parting->setCurrentIndex(0);
             QVERIFY(!bites->isEnabled());
+            seen = true;
+            dialog->reject();
+        });
+        panel->trigger();
+        QVERIFY(seen);
+        // A round board: V-cuts cannot part it, tabs are chosen and V-cuts are not offered.
+        std::vector<Point> round;
+        for (int k = 0; k < 36; ++k) round.push_back({fromMm(10 + 10 * std::cos(k * M_PI / 18)), fromMm(10 + 10 * std::sin(k * M_PI / 18))});
+        window.session().board.outline = round;
+        seen = false;
+        QTimer::singleShot(0, &window, [&] {
+            auto* dialog = window.findChild<QDialog*>("panel");
+            QVERIFY(dialog);
+            auto* parting = dialog->findChild<QComboBox*>("parting");
+            QCOMPARE(parting->currentIndex(), 1);
+            QVERIFY(dialog->findChild<QDoubleSpinBox*>("tabWidth")->isEnabled());
+            auto* model = qobject_cast<QStandardItemModel*>(parting->model());
+            QVERIFY(model && !model->item(0)->isEnabled());
             seen = true;
             dialog->reject();
         });

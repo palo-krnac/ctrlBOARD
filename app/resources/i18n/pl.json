@@ -1643,5 +1643,6 @@
  "Turned by 270°": "Obrócony o 270°",
  "Mirrored left to right": "Odbity z lewej na prawo",
  "Upright": "Zawsze czytelny",
- "First row": "Pierwszy wiersz"
+ "First row": "Pierwszy wiersz",
+ "V-cuts run straight across the panel; this board is not a rectangle": "Nacięcia V biegną prosto przez cały panel; ta płytka nie jest prostokątem"
 }

@@ -1643,5 +1643,6 @@
  "Turned by 270°": "Ruotato di 270°",
  "Mirrored left to right": "Specchiato da sinistra a destra",
  "Upright": "Sempre leggibile",
- "First row": "Prima riga"
+ "First row": "Prima riga",
+ "V-cuts run straight across the panel; this board is not a rectangle": "I tagli a V attraversano il pannello in linea retta; questa scheda non è un rettangolo"
 }

@@ -1643,5 +1643,6 @@
  "Turned by 270°": "Повернуто на 270°",
  "Mirrored left to right": "Віддзеркалено зліва направо",
  "Upright": "Завжди читабельний",
- "First row": "Перший рядок"
+ "First row": "Перший рядок",
+ "V-cuts run straight across the panel; this board is not a rectangle": "V-надрізи йдуть прямо через усю панель; ця плата не прямокутна"
 }
