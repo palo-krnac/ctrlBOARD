@@ -339,7 +339,8 @@ SessionReport applySpecctraSession(Board& board, const std::string& session) {
                 const Point at{length(item.value(1)), length(item.value(2))};
                 const bool there = std::any_of(board.vias.begin(), board.vias.end(), [&](const Via& via) { return via.position == at; });
                 if (!there) {
-                    board.vias.push_back({index, at, board.viaDiameterOf(index), board.viaDrillOf(index)});
+                    const auto [diameter, drill] = board.viaSizeAt(index, at);
+                    board.vias.push_back({index, at, diameter, drill});
                     ++report.vias;
                 }
             }

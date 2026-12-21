@@ -1146,8 +1146,20 @@ bool editRuleArea(QWidget* parent, ctrlboard::mcp::Session& session, int index) 
     drawn->setSingleStep(0.05);
     drawn->setSpecialValueText(tr("as on the rest of the board"));
     general->addRow(tr("Width of new tracks"), drawn);
+    auto* viaDiameter = length(&window.dialog, "viaDiameter", area.viaDiameter, 0, 20);
+    auto* viaDrill = length(&window.dialog, "viaDrill", area.viaDrill, 0, 20);
+    for (QDoubleSpinBox* spin : {viaDiameter, viaDrill}) {
+        spin->setSingleStep(0.05);
+        spin->setSpecialValueText(tr("as on the rest of the board"));
+    }
+    general->addRow(tr("Diameter of new vias"), viaDiameter);
+    general->addRow(tr("Drill of new vias"), viaDrill);
     if (!window.run()) {
         return false;
+    }
+    const bool ownVia = viaDrill->value() > 0 && viaDiameter->value() > viaDrill->value();
+    if (!ownVia && (viaDrill->value() > 0 || viaDiameter->value() > 0)) {
+        QMessageBox::warning(parent, tr("Area with Its Own Rules"), tr("A via of the area needs a diameter and a smaller drill; the area keeps the vias of the nets."));
     }
     session.checkpoint();
     RuleArea& changed = board.ruleAreas[static_cast<std::size_t>(index)];
@@ -1156,6 +1168,8 @@ bool editRuleArea(QWidget* parent, ctrlboard::mcp::Session& session, int index) 
     changed.clearance = fromMm(clearance->value());
     changed.minTrackWidth = fromMm(width->value());
     changed.trackWidth = fromMm(drawn->value());
+    changed.viaDiameter = ownVia ? fromMm(viaDiameter->value()) : 0;
+    changed.viaDrill = ownVia ? fromMm(viaDrill->value()) : 0;
     session.notify();
     return true;
 }

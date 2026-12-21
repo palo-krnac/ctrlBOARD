@@ -1766,5 +1766,16 @@
  "%1: nominal over %2 runs": "%1 : courbe nominale, %2 passes au total",
  "Show the Net in the Schematic and on the Board": "Montrer le réseau sur le schéma et sur la carte",
  "Tracks straightened: %1 fewer pieces, %2 vias moved.": "Pistes redressées : %1 segments de moins, %2 vias déplacés.",
- "A track of a differential pair is folded together with its partner, Ctrl+click takes it alone. With pushing on, other tracks step aside.": "Une piste d’une paire différentielle est pliée avec sa partenaire, Ctrl+clic la prend seule. Avec la poussée activée, les autres pistes s’écartent."
+ "A track of a differential pair is folded together with its partner, Ctrl+click takes it alone. With pushing on, other tracks step aside.": "Une piste d’une paire différentielle est pliée avec sa partenaire, Ctrl+clic la prend seule. Avec la poussée activée, les autres pistes s’écartent.",
+ "On an outer layer over a plane, ground poured beside it (coplanar)": "Sur une couche externe au-dessus d’un plan, masse coulée à côté (coplanaire)",
+ "Gap to the ground beside the track": "Écart à la masse à côté de la piste",
+ "Coplanar gap": "Écart coplanaire",
+ "The tracks of the class on the outer layers run between ground poured this far from their edges (a coplanar waveguide). The pours keep exactly this gap to them and the impedance is counted with it.": "Les pistes de la classe sur les couches externes passent entre de la masse coulée à cette distance de leurs bords (guide d’onde coplanaire). Les plans gardent exactement cet écart et l’impédance est calculée avec lui.",
+ "No ground is poured beside a track whose class asks for a coplanar gap": "Aucune masse n’est coulée à côté d’une piste dont la classe demande un écart coplanaire",
+ "Area with its own rules: click each corner; a double-click or Enter closes it, then E sets its clearance, track width and vias.": "Zone avec ses propres règles : cliquez chaque coin ; un double-clic ou Entrée la ferme, puis E règle son isolement, sa largeur de piste et ses vias.",
+ "Diameter of new vias": "Diamètre des nouveaux vias",
+ "Drill of new vias": "Perçage des nouveaux vias",
+ "A via of the area needs a diameter and a smaller drill; the area keeps the vias of the nets.": "Un via de la zone a besoin d’un diamètre et d’un perçage plus petit ; la zone garde les vias des équipotentielles.",
+ "Clearances between nets, one on a line: HV_* : GND = 2.5 (mm). A side is the name of a net, a pattern with * and ?, or a class as @NAME. Such a clearance stands in place of those of the classes, wider or tighter; the first line that fits counts.": "Isolements entre équipotentielles, un par ligne : HV_* : GND = 2.5 (mm). Un côté est le nom d’une équipotentielle, un motif avec * et ?, ou une classe écrite @NOM. Cet isolement remplace ceux des classes, plus grand ou plus petit ; la première ligne qui convient compte.",
+ "Clearances between nets: line %1 cannot be read. Write it like HV_* : GND = 2.5": "Isolements entre équipotentielles : la ligne %1 est illisible. Écrivez-la comme HV_* : GND = 2.5"
 }

@@ -1766,5 +1766,16 @@
  "%1: nominal over %2 runs": "%1: номінальна крива, усього прогонів %2",
  "Show the Net in the Schematic and on the Board": "Показувати коло на схемі й на платі",
  "Tracks straightened: %1 fewer pieces, %2 vias moved.": "Доріжки вирівняно: на %1 відрізків менше, переміщено перехідних отворів: %2.",
- "A track of a differential pair is folded together with its partner, Ctrl+click takes it alone. With pushing on, other tracks step aside.": "Доріжка диференційної пари складається разом зі своєю парою, Ctrl+клацання бере лише одну. З увімкненим відштовхуванням інші доріжки відступають."
+ "A track of a differential pair is folded together with its partner, Ctrl+click takes it alone. With pushing on, other tracks step aside.": "Доріжка диференційної пари складається разом зі своєю парою, Ctrl+клацання бере лише одну. З увімкненим відштовхуванням інші доріжки відступають.",
+ "On an outer layer over a plane, ground poured beside it (coplanar)": "На зовнішньому шарі над площиною, поруч залита земля (копланарна)",
+ "Gap to the ground beside the track": "Зазор до землі біля доріжки",
+ "Coplanar gap": "Копланарний зазор",
+ "The tracks of the class on the outer layers run between ground poured this far from their edges (a coplanar waveguide). The pours keep exactly this gap to them and the impedance is counted with it.": "Доріжки класу на зовнішніх шарах ідуть між землею, залитою на цій відстані від їхніх країв (копланарний хвилевід). Заливки тримають саме цей зазор, і імпеданс рахується з ним.",
+ "No ground is poured beside a track whose class asks for a coplanar gap": "Поруч із доріжкою, клас якої вимагає копланарного зазору, немає залитої землі",
+ "Area with its own rules: click each corner; a double-click or Enter closes it, then E sets its clearance, track width and vias.": "Область із власними правилами: клацніть кожен кут; подвійне клацання або Enter замикає її, потім E задає її зазор, ширину доріжок і перехідні отвори.",
+ "Diameter of new vias": "Діаметр нових перехідних отворів",
+ "Drill of new vias": "Свердло нових перехідних отворів",
+ "A via of the area needs a diameter and a smaller drill; the area keeps the vias of the nets.": "Перехідний отвір області потребує діаметра й меншого свердла; область зберігає отвори мереж.",
+ "Clearances between nets, one on a line: HV_* : GND = 2.5 (mm). A side is the name of a net, a pattern with * and ?, or a class as @NAME. Such a clearance stands in place of those of the classes, wider or tighter; the first line that fits counts.": "Зазори між мережами, кожен у рядку: HV_* : GND = 2.5 (мм). Сторона — це назва мережі, шаблон із * і ? або клас як @НАЗВА. Такий зазор діє замість зазорів класів, більший чи менший; рахується перший відповідний рядок.",
+ "Clearances between nets: line %1 cannot be read. Write it like HV_* : GND = 2.5": "Зазори між мережами: рядок %1 не читається. Напишіть його як HV_* : GND = 2.5"
 }

@@ -7832,6 +7832,15 @@ private slots:
         QVERIFY(widthFor->text() != first);
         dialog->findChild<QDoubleSpinBox*>("wanted")->setValue(50);
         QCOMPARE(widthFor->text(), first);
+        // Ground poured beside the track: less impedance, so a narrower track for 50 ohm; the choice stays when the layer changes.
+        auto* ground = dialog->findChild<QDoubleSpinBox*>("coplanarGap");
+        QVERIFY(ground && !ground->isEnabled());
+        dialog->findChild<QComboBox*>("kind")->setCurrentIndex(2);
+        QVERIFY(ground->isEnabled());
+        ground->setValue(0.1);
+        QVERIFY(widthFor->text() != first);
+        from->setCurrentIndex(4);
+        QCOMPARE(dialog->findChild<QComboBox*>("kind")->currentIndex(), 2);
         dialog->close();
     }
 

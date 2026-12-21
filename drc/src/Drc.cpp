@@ -333,6 +333,7 @@ const std::vector<CheckType>& checkTypes() {
         {"diff_pair_gap", "The two tracks of a differential pair do not keep their gap", Severity::Warning},
         {"diff_pair_uncoupled", "The two tracks of a differential pair run apart for too long", Severity::Warning},
         {"impedance", "Tracks of a net do not have the impedance its class asks for", Severity::Warning},
+        {"coplanar", "No ground is poured beside a track whose class asks for a coplanar gap", Severity::Warning},
         {"mask_bridge", "The strip of solder mask between two pads is thinner than the maker can leave", Severity::Warning},
         {"missing_mpn", "A part that is placed has no manufacturer part number (field mpn)", Severity::Ignore},
         {"mpn_not_offered", "No supplier's offer kept with the board is for the part, or none has it in stock", Severity::Ignore},
@@ -381,13 +382,7 @@ Report check(const core::Board& board) {
     };
     const std::vector<CopperItem> items = core::collectCopper(board);
     // The widest clearance any two nets ask for: beyond it nothing needs measuring.
-    double widest = static_cast<double>(board.rules.clearance);
-    for (const core::NetClass& netClass : board.rules.classes) {
-        widest = std::max(widest, static_cast<double>(netClass.clearance));
-    }
-    for (const core::RuleArea& area : board.ruleAreas) {
-        widest = std::max(widest, static_cast<double>(area.clearance));
-    }
+    const double widest = static_cast<double>(board.widestClearance());
 
     // Copper of different nets: too close, or touching.
     std::vector<double> itemLow(items.size()), itemHigh(items.size()), itemLowY(items.size()), itemHighY(items.size());
@@ -697,7 +692,7 @@ Report check(const core::Board& board) {
             const core::Track& track = board.tracks[t];
             const double asked = core::impedanceOf(board, track.net);
             if (asked <= 0 || track.teardrop) continue;
-            const double has = core::trackImpedance(board, track.layer, track.width);
+            const double has = core::trackImpedance(board, track.layer, track.width, core::coplanarGapOf(board, track.net));
             if (has <= 0 || std::abs(has - asked) <= asked * 0.1) continue;
             auto& entry = worst.try_emplace({track.net, track.layer}, 0.0, t, 0.0).first->second;
             if (std::abs(has - asked) > std::get<0>(entry)) {
@@ -708,14 +703,79 @@ Report check(const core::Board& board) {
         }
         for (const auto& [where, entry] : worst) {
             const core::Track& track = board.tracks[std::get<1>(entry)];
-            const double asked = core::impedanceOf(board, track.net), has = core::trackImpedance(board, track.layer, track.width);
-            const core::Coord fits = core::widthForImpedance(board, track.layer, asked);
+            const double asked = core::impedanceOf(board, track.net), has = core::trackImpedance(board, track.layer, track.width, core::coplanarGapOf(board, track.net));
+            const core::Coord fits = core::widthForImpedance(board, track.layer, asked, core::coplanarGapOf(board, track.net));
             char ohms[96];
             std::snprintf(ohms, sizeof ohms, "%.1f ohm, its class asks for %.1f ohm", has, asked);
             add("impedance", board.nets[static_cast<std::size_t>(track.net)].name + " on " + board.layerName(track.layer) + ": " + mm(std::get<2>(entry)) +
                 " of track " + mm(static_cast<double>(track.width)) + " wide has " + ohms +
                 (fits > 0 ? "; " + mm(static_cast<double>(fits)) + " would fit" : "; no width gives it on this layer"),
                 {(track.a.x + track.b.x) / 2, (track.a.y + track.b.y) / 2}, track.layer, core::toMm(track.width), core::toMm(fits));
+        }
+    }
+
+    // Nets whose class asks for ground beside their tracks: every half millimetre along them, on both sides, a
+    // pour of another net must stand just beyond the gap. Some of the way is always without it (at pads, vias
+    // and bends), so a quarter of it is let go. One finding for a net and a layer.
+    {
+        std::map<int, std::vector<const core::Zone*>> poured;   // by layer
+        const auto coveredAt = [&](core::Vec2 at, int layer, int net) {
+            if (poured.empty()) {
+                for (const core::Zone& zone : board.zones) poured[zone.layer].push_back(&zone);
+            }
+            for (const core::Zone* zone : poured[layer]) {
+                if (zone->net == net) continue;
+                if (!zone->filled.empty()) {
+                    bool inside = false;
+                    for (const std::vector<core::Point>& ring : zone->filled) inside = inside != core::insidePolygon(at, ring);
+                    if (inside) return true;
+                    continue;
+                }
+                const double reach = static_cast<double>(zone->minWidth) / 2;
+                for (const auto& [a, b] : zone->fill) {
+                    if (core::distance(at, core::Shape::capsule(core::toVec(a), core::toVec(b), reach)) <= 0) return true;
+                }
+            }
+            return false;
+        };
+        // The inner side of a track of a differential pair looks at its partner, not at ground: one side is enough there.
+        std::set<int> paired;
+        for (const core::DiffPair& pair : core::findDiffPairs(board)) paired.insert(pair.positive), paired.insert(pair.negative);
+        struct Bare {
+            double all = 0, without = 0;
+            core::Point at;
+        };
+        std::map<std::pair<int, int>, Bare> bare;
+        for (const core::Track& track : board.tracks) {
+            const core::Coord gap = core::coplanarGapOf(board, track.net);
+            if (gap <= 0 || track.teardrop || (track.layer != 0 && track.layer != board.copperLayers - 1)) continue;
+            const std::vector<core::Point> way = core::trackPoints(track);
+            const double off = static_cast<double>(track.width) / 2 + static_cast<double>(gap) + 50'000;
+            Bare& entry = bare[{track.net, track.layer}];
+            for (std::size_t k = 1; k < way.size(); ++k) {
+                const core::Vec2 a = core::toVec(way[k - 1]), b = core::toVec(way[k]);
+                const double length = std::hypot(b.x - a.x, b.y - a.y);
+                if (length <= 0) continue;
+                const int places = std::max(1, static_cast<int>(length / 500'000));
+                const double ux = (b.x - a.x) / length, uy = (b.y - a.y) / length;
+                for (int i = 0; i < places; ++i) {
+                    const double along = length * (i + 0.5) / places;
+                    const core::Vec2 middle{a.x + ux * along, a.y + uy * along};
+                    entry.all += length / places;
+                    const int sides = (coveredAt({middle.x - uy * off, middle.y + ux * off}, track.layer, track.net) ? 1 : 0) +
+                                      (coveredAt({middle.x + uy * off, middle.y - ux * off}, track.layer, track.net) ? 1 : 0);
+                    if (sides >= (paired.count(track.net) ? 1 : 2)) continue;
+                    if (entry.without <= 0) entry.at = {static_cast<core::Coord>(middle.x), static_cast<core::Coord>(middle.y)};
+                    entry.without += length / places;
+                }
+            }
+        }
+        for (const auto& [where, entry] : bare) {
+            if (entry.without <= entry.all / 4 || entry.without < 1e6) continue;
+            const core::Coord gap = core::coplanarGapOf(board, where.first);
+            add("coplanar", board.nets[static_cast<std::size_t>(where.first)].name + " on " + board.layerName(where.second) + ": along " + mm(entry.without) + " of " + mm(entry.all) +
+                " no ground is poured on both sides at the coplanar gap of " + mm(static_cast<double>(gap)), entry.at, where.second,
+                core::toMm(static_cast<core::Coord>(entry.without)), 0);
         }
     }
 

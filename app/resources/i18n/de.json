@@ -1766,5 +1766,16 @@
  "%1: nominal over %2 runs": "%1: Nennkurve, %2 Läufe insgesamt",
  "Show the Net in the Schematic and on the Board": "Netz im Schaltplan und auf der Platine zeigen",
  "Tracks straightened: %1 fewer pieces, %2 vias moved.": "Leiterbahnen begradigt: %1 Stücke weniger, %2 Durchkontaktierungen verschoben.",
- "A track of a differential pair is folded together with its partner, Ctrl+click takes it alone. With pushing on, other tracks step aside.": "Eine Leiterbahn eines Differenzpaars wird zusammen mit ihrer Partnerin gefaltet, Strg+Klick nimmt sie allein. Bei eingeschaltetem Verdrängen weichen andere Leiterbahnen aus."
+ "A track of a differential pair is folded together with its partner, Ctrl+click takes it alone. With pushing on, other tracks step aside.": "Eine Leiterbahn eines Differenzpaars wird zusammen mit ihrer Partnerin gefaltet, Strg+Klick nimmt sie allein. Bei eingeschaltetem Verdrängen weichen andere Leiterbahnen aus.",
+ "On an outer layer over a plane, ground poured beside it (coplanar)": "Auf einer Außenlage über einer Fläche, Masse daneben (koplanar)",
+ "Gap to the ground beside the track": "Abstand zur Masse neben der Leiterbahn",
+ "Coplanar gap": "Koplanarer Abstand",
+ "The tracks of the class on the outer layers run between ground poured this far from their edges (a coplanar waveguide). The pours keep exactly this gap to them and the impedance is counted with it.": "Die Leiterbahnen der Klasse auf den Außenlagen verlaufen zwischen Masse in diesem Abstand von ihren Kanten (koplanarer Wellenleiter). Die Kupferflächen halten genau diesen Abstand, und die Impedanz wird damit berechnet.",
+ "No ground is poured beside a track whose class asks for a coplanar gap": "Neben einer Leiterbahn, deren Klasse einen koplanaren Abstand verlangt, liegt keine Massefläche",
+ "Area with its own rules: click each corner; a double-click or Enter closes it, then E sets its clearance, track width and vias.": "Bereich mit eigenen Regeln: jede Ecke anklicken; Doppelklick oder Enter schließt ihn, dann stellt E Abstand, Leiterbahnbreite und Durchkontaktierungen ein.",
+ "Diameter of new vias": "Durchmesser neuer Durchkontaktierungen",
+ "Drill of new vias": "Bohrung neuer Durchkontaktierungen",
+ "A via of the area needs a diameter and a smaller drill; the area keeps the vias of the nets.": "Eine Durchkontaktierung des Bereichs braucht einen Durchmesser und eine kleinere Bohrung; der Bereich behält die der Netze.",
+ "Clearances between nets, one on a line: HV_* : GND = 2.5 (mm). A side is the name of a net, a pattern with * and ?, or a class as @NAME. Such a clearance stands in place of those of the classes, wider or tighter; the first line that fits counts.": "Abstände zwischen Netzen, je Zeile einer: HV_* : GND = 2.5 (mm). Eine Seite ist ein Netzname, ein Muster mit * und ? oder eine Klasse als @NAME. Ein solcher Abstand gilt anstelle der Klassenabstände, größer oder kleiner; die erste passende Zeile zählt.",
+ "Clearances between nets: line %1 cannot be read. Write it like HV_* : GND = 2.5": "Abstände zwischen Netzen: Zeile %1 ist nicht lesbar. Schreiben Sie sie wie HV_* : GND = 2.5"
 }
