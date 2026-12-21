@@ -190,11 +190,120 @@ bool runMacro(const std::vector<std::string>& body, const std::vector<double>& g
                 }
                 outlines.push_back({turned(piece, at(6)), true});
             }
+        } else if (code == 6) {     // moire: x, y, outer diameter, ring thickness, gap, rings at most, cross thickness, cross length, rotation
+            const double thick = at(4), step = 2 * (at(4) + at(5));
+            if (thick <= 0 || at(5) < 0) return false;
+            double outer = at(3);
+            for (int ring = 0; ring < std::min(100, static_cast<int>(at(6))) && outer > 0; ++ring, outer -= step) {
+                const double inner = outer - 2 * thick;
+                if (inner <= 0) {
+                    outlines.push_back({turned(circleOf(at(1), at(2), outer / 2), at(9)), true});
+                    break;
+                }
+                for (const double from : {0.0, 180.0}) {   // two halves of the ring, each an outline without a hole
+                    std::vector<Vec2> piece = circleOf(at(1), at(2), outer / 2, from, from + 180);
+                    std::vector<Vec2> back = circleOf(at(1), at(2), inner / 2, from, from + 180);
+                    piece.insert(piece.end(), back.rbegin(), back.rend());
+                    outlines.push_back({turned(piece, at(9)), true});
+                }
+            }
+            const double w = at(7) / 2, l = at(8) / 2;
+            if (w > 0 && l > 0) {
+                for (const auto& [h, v] : {std::pair{l, w}, std::pair{w, l}}) {
+                    outlines.push_back({turned({{at(1) - h, at(2) - v}, {at(1) + h, at(2) - v}, {at(1) + h, at(2) + v}, {at(1) - h, at(2) + v}}, at(9)), true});
+                }
+            }
         } else {
-            return false;  // moire (6) and what is not in the standard
+            return false;  // what is not in the standard
         }
     }
     return true;
+}
+
+// How an aperture is put down: mirrored, then turned, then grown (LM, LR and LS of the file).
+struct Placing {
+    bool mirrorX = false, mirrorY = false;   // the x (y) values change their sign
+    double degrees = 0, scale = 1;
+    bool plain() const { return !mirrorX && !mirrorY && degrees == 0 && scale == 1; }
+    Vec2 of(Vec2 p) const {
+        if (mirrorX) p.x = -p.x;
+        if (mirrorY) p.y = -p.y;
+        const double angle = degrees * kPi / 180, c = std::cos(angle), s = std::sin(angle);
+        return {(p.x * c - p.y * s) * scale, (p.x * s + p.y * c) * scale};
+    }
+};
+
+// A flash of the three plain shapes put down so. One that is turned askew becomes an outline.
+void putFlash(GerberImage& image, GerberImage::Flash flash, const Placing& placing) {
+    flash.width = static_cast<Coord>(std::llround(static_cast<double>(flash.width) * placing.scale));
+    flash.height = static_cast<Coord>(std::llround(static_cast<double>(flash.height) * placing.scale));
+    const double quarter = std::remainder(placing.degrees, 180);
+    if (flash.kind == GerberImage::Flash::Kind::Circle || std::abs(quarter) < 1e-9) {
+        image.flashes.push_back(flash);
+        return;
+    }
+    if (std::abs(std::abs(quarter) - 90) < 1e-9) {
+        std::swap(flash.width, flash.height);
+        image.flashes.push_back(flash);
+        return;
+    }
+    const double w = static_cast<double>(flash.width) / 2, h = static_cast<double>(flash.height) / 2;
+    std::vector<Vec2> corners;
+    if (flash.kind == GerberImage::Flash::Kind::Rect) {
+        corners = {{-w, -h}, {w, -h}, {w, h}, {-w, h}};
+    } else {
+        const double r = std::min(w, h), x = w - r, y = h - r;   // two half circles at the ends of the longer way
+        corners = circleOf(x, y, r, x > 0 ? -90 : 0, x > 0 ? 90 : 180);
+        const std::vector<Vec2> other = circleOf(-x, -y, r, x > 0 ? 90 : 180, x > 0 ? 270 : 360);
+        corners.insert(corners.end(), other.begin(), other.end());
+    }
+    Placing turn = placing;
+    turn.scale = 1;   // grown already
+    GerberImage::Region region;
+    for (const Vec2& corner : corners) {
+        const Vec2 p = turn.of(corner);
+        region.corners.push_back({flash.at.x + static_cast<Coord>(std::llround(p.x)), flash.at.y + static_cast<Coord>(std::llround(p.y))});
+    }
+    region.clear = flash.clear;
+    image.regions.push_back(region);
+}
+
+// How many pieces of each kind a picture has: what comes after belongs to a block or a repeated part.
+struct Mark {
+    std::size_t strokes = 0, flashes = 0, regions = 0;
+};
+Mark markOf(const GerberImage& image) { return {image.strokes.size(), image.flashes.size(), image.regions.size()}; }
+GerberImage since(const GerberImage& image, const Mark& mark) {
+    GerberImage part;
+    part.strokes.assign(image.strokes.begin() + static_cast<std::ptrdiff_t>(mark.strokes), image.strokes.end());
+    part.flashes.assign(image.flashes.begin() + static_cast<std::ptrdiff_t>(mark.flashes), image.flashes.end());
+    part.regions.assign(image.regions.begin() + static_cast<std::ptrdiff_t>(mark.regions), image.regions.end());
+    return part;
+}
+
+// Puts a part down once more; `swap` turns what it draws and what it takes away about (a block on a clear layer).
+void putPart(GerberImage& image, const GerberImage& part, Vec2 at, const Placing& placing, bool swap) {
+    const auto moved = [&](Point p) {
+        const Vec2 q = placing.of(core::toVec(p));
+        return Point{static_cast<Coord>(std::llround(q.x + at.x)), static_cast<Coord>(std::llround(q.y + at.y))};
+    };
+    for (GerberImage::Stroke stroke : part.strokes) {
+        stroke.a = moved(stroke.a);
+        stroke.b = moved(stroke.b);
+        stroke.width = static_cast<Coord>(std::llround(static_cast<double>(stroke.width) * placing.scale));
+        stroke.clear = stroke.clear != swap;
+        image.strokes.push_back(stroke);
+    }
+    for (GerberImage::Flash flash : part.flashes) {
+        flash.at = moved(flash.at);
+        flash.clear = flash.clear != swap;
+        putFlash(image, flash, placing);
+    }
+    for (GerberImage::Region region : part.regions) {
+        for (Point& corner : region.corners) corner = moved(corner);
+        region.clear = region.clear != swap;
+        image.regions.push_back(std::move(region));
+    }
 }
 
 void bounds(GerberImage& image) {
@@ -230,6 +339,32 @@ GerberImage readGerber(const std::string& text) {
     std::map<std::string, std::vector<std::string>> macros;   // by name: the statements of each
     int current = 0;
     bool clear = false, region = false;
+    Placing placing;
+    std::map<int, GerberImage> blocks;                        // block apertures: a picture round the origin
+    std::vector<std::pair<int, Mark>> openBlocks;             // being described, one inside another
+    // A part repeated in rows and columns (SR): where it began, how often and how far apart.
+    struct Repeat {
+        bool open = false;
+        Mark from;
+        int across = 1, up = 1;
+        double stepX = 0, stepY = 0;
+    } repeat;
+    constexpr std::size_t kMost = 5'000'000;                  // pieces: a broken file must not fill the memory
+    const auto closeRepeat = [&] {
+        if (!repeat.open) return;
+        repeat.open = false;
+        const GerberImage part = since(image, repeat.from);
+        const std::size_t size = part.strokes.size() + part.flashes.size() + part.regions.size();
+        if (size * static_cast<std::size_t>(repeat.across) * static_cast<std::size_t>(repeat.up) > kMost) {
+            ++image.notUnderstood;
+            return;
+        }
+        for (int row = 0; row < repeat.up; ++row) {
+            for (int column = 0; column < repeat.across; ++column) {
+                if (row > 0 || column > 0) putPart(image, part, {column * repeat.stepX, row * repeat.stepY}, {}, false);
+            }
+        }
+    };
     int interpolation = 1;                   // 1 line, 2 clockwise arc, 3 counter-clockwise arc
     double x = 0, y = 0;                     // where the pen is, in nanometres
     std::vector<Point> contour;
@@ -311,6 +446,7 @@ GerberImage readGerber(const std::string& text) {
                 ++image.notUnderstood;
             }
             apertures[code] = aperture;
+            blocks.erase(code);
         } else if (command.rfind("LP", 0) == 0) {
             clear = command.size() > 2 && command[2] == 'C';
         } else if (command.rfind("TF", 0) == 0 || command.rfind("TA", 0) == 0 || command.rfind("TO", 0) == 0 || command.rfind("TD", 0) == 0 ||
@@ -332,9 +468,43 @@ GerberImage readGerber(const std::string& text) {
                 if (star == std::string::npos) break;
                 from = star + 1;
             }
-        } else if (command.rfind("AB", 0) == 0 || command.rfind("SR", 0) == 0 || command.rfind("LM", 0) == 0 ||
-                   command.rfind("LR", 0) == 0 || command.rfind("LS", 0) == 0) {
-            ++image.notUnderstood;
+        } else if (command.rfind("LM", 0) == 0) {
+            placing.mirrorX = command.find('X', 2) != std::string::npos;
+            placing.mirrorY = command.find('Y', 2) != std::string::npos;
+        } else if (command.rfind("LR", 0) == 0) {
+            placing.degrees = std::strtod(command.c_str() + 2, nullptr);
+        } else if (command.rfind("LS", 0) == 0) {
+            const double scale = std::strtod(command.c_str() + 2, nullptr);
+            if (scale > 0) placing.scale = scale;
+            else ++image.notUnderstood;
+        } else if (command.rfind("ABD", 0) == 0) {
+            closeContour();
+            openBlocks.emplace_back(static_cast<int>(std::strtol(command.c_str() + 3, nullptr, 10)), markOf(image));
+        } else if (command == "AB") {
+            closeContour();
+            if (openBlocks.empty()) {
+                ++image.notUnderstood;
+                continue;
+            }
+            const auto [code, mark] = openBlocks.back();
+            openBlocks.pop_back();
+            blocks[code] = since(image, mark);
+            image.strokes.resize(mark.strokes);
+            image.flashes.resize(mark.flashes);
+            image.regions.resize(mark.regions);
+        } else if (command.rfind("SR", 0) == 0) {
+            closeContour();
+            closeRepeat();   // a new one, or SR alone, ends the one before
+            const auto number = [&](char letter, double fallback) {
+                const std::size_t place = command.find(letter, 2);
+                return place == std::string::npos ? fallback : std::strtod(command.c_str() + place + 1, nullptr);
+            };
+            repeat.across = static_cast<int>(std::clamp(number('X', 1), 1.0, 1e6));
+            repeat.up = static_cast<int>(std::clamp(number('Y', 1), 1.0, 1e6));
+            repeat.stepX = number('I', 0) * unit;
+            repeat.stepY = number('J', 0) * unit;
+            repeat.from = markOf(image);
+            repeat.open = repeat.across > 1 || repeat.up > 1;
         } else {
             // Words of a drawing command: G.., X.., Y.., I.., J.., D..
             double nx = x, ny = y, ci = 0, cj = 0;
@@ -379,7 +549,8 @@ GerberImage readGerber(const std::string& text) {
             if (d < 0 && !moved) continue;
             if (d < 0) d = 1;  // a coordinate alone repeats the last operation; drawing is the usual one
             const Aperture aperture = apertures.count(current) ? apertures[current] : Aperture{};
-            const Coord width = static_cast<Coord>(std::llround(aperture.width * unit));
+            const Coord plainWidth = static_cast<Coord>(std::llround(aperture.width * unit));
+            const Coord width = static_cast<Coord>(std::llround(aperture.width * unit * placing.scale));   // of a line: apertures grow with LS
             if (d == 2) {
                 if (region) closeContour();
                 if (region) contour.push_back(point(nx, ny));
@@ -410,12 +581,22 @@ GerberImage readGerber(const std::string& text) {
                         image.strokes.push_back({way[s], way[s + 1], width, clear});
                     }
                 }
+            } else if (d == 3 && blocks.count(current)) {
+                const GerberImage block = blocks[current];
+                if (image.strokes.size() + image.flashes.size() + image.regions.size() + block.strokes.size() + block.flashes.size() + block.regions.size() > kMost) {
+                    ++image.notUnderstood;
+                } else {
+                    putPart(image, block, {nx, ny}, placing, clear);
+                }
             } else if (d == 3 && !aperture.outlines.empty()) {
                 // A macro or polygon aperture: its outlines put down here. One of its own that takes away
                 // is drawn as taking away; on a clear layer the two change places.
                 for (const auto& [corners, on] : aperture.outlines) {
                     GerberImage::Region piece;
-                    for (const Vec2& corner : corners) piece.corners.push_back(point(nx + corner.x * unit, ny + corner.y * unit));
+                    for (const Vec2& corner : corners) {
+                        const Vec2 p = placing.of(corner);
+                        piece.corners.push_back(point(nx + p.x * unit, ny + p.y * unit));
+                    }
                     piece.clear = on == clear;
                     if (piece.corners.size() >= 3) image.regions.push_back(piece);
                 }
@@ -423,15 +604,16 @@ GerberImage readGerber(const std::string& text) {
                 GerberImage::Flash flash;
                 flash.kind = aperture.kind;
                 flash.at = point(nx, ny);
-                flash.width = width;
+                flash.width = plainWidth;
                 flash.height = static_cast<Coord>(std::llround(aperture.height * unit));
                 flash.clear = clear;
-                image.flashes.push_back(flash);
+                putFlash(image, flash, placing);
             }
             x = nx, y = ny;
         }
     }
     closeContour();
+    closeRepeat();
     bounds(image);
     return image;
 }

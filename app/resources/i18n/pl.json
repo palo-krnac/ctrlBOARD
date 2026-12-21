@@ -1777,5 +1777,18 @@
  "Drill of new vias": "Otwór nowych przelotek",
  "A via of the area needs a diameter and a smaller drill; the area keeps the vias of the nets.": "Przelotka obszaru wymaga średnicy i mniejszego otworu; obszar zachowuje przelotki sieci.",
  "Clearances between nets, one on a line: HV_* : GND = 2.5 (mm). A side is the name of a net, a pattern with * and ?, or a class as @NAME. Such a clearance stands in place of those of the classes, wider or tighter; the first line that fits counts.": "Odstępy między sieciami, każdy w wierszu: HV_* : GND = 2.5 (mm). Strona to nazwa sieci, wzorzec z * i ? albo klasa jako @NAZWA. Taki odstęp obowiązuje zamiast odstępów klas, większy lub mniejszy; liczy się pierwszy pasujący wiersz.",
- "Clearances between nets: line %1 cannot be read. Write it like HV_* : GND = 2.5": "Odstępy między sieciami: nie można odczytać wiersza %1. Zapisz go jak HV_* : GND = 2.5"
+ "Clearances between nets: line %1 cannot be read. Write it like HV_* : GND = 2.5": "Odstępy między sieciami: nie można odczytać wiersza %1. Zapisz go jak HV_* : GND = 2.5",
+ "Route with an External Router": "Prowadź zewnętrznym routerem",
+ "Route with an External Router...": "Prowadź zewnętrznym routerem...",
+ "The command that starts the router. {dsn} stands for the design the program writes for it, {ses} for the session file it is to write with the result. The router is a program of your own (for example FreeRouting); ctrlBOARD does not bring one.": "Polecenie uruchamiające router. {dsn} oznacza projekt, który program dla niego zapisze, {ses} plik sesji, do którego ma zapisać wynik. Router to Twój własny program (na przykład FreeRouting); ctrlBOARD żadnego nie dostarcza.",
+ "Write the command that starts the router.": "Wpisz polecenie uruchamiające router.",
+ "There is no temporary folder to write the design into.": "Nie ma folderu tymczasowego na projekt.",
+ "The router is running...": "Router pracuje...",
+ "The router could not be started: %1": "Nie udało się uruchomić routera: %1",
+ "Stopped. The board is as it was.": "Zatrzymano. Płytka jest bez zmian.",
+ "The router ended (code %1) and wrote no session file. The board is as it was.": "Router zakończył pracę (kod %1) i nie zapisał pliku sesji. Płytka jest bez zmian.",
+ "Narrowed track at tight pads: width (0 = narrowest track)": "Zwężona ścieżka przy ciasnych polach: szerokość (0 = najwęższa ścieżka)",
+ "Narrowed track at tight pads: length at most (0 = 3 mm)": "Zwężona ścieżka przy ciasnych polach: długość najwyżej (0 = 3 mm)",
+ "A text on the silkscreen is printed over a line or shape of the silkscreen": "Tekst opisu jest wydrukowany na linii lub kształcie opisu",
+ "Route": "Prowadź"
 }

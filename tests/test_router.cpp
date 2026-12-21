@@ -877,6 +877,17 @@ TEST_CASE("A track leaves a pad narrowed when its neighbours leave no room for i
     // and not when the narrow piece would have to be longer than allowed.
     REQUIRE_FALSE(route::neckDown(board, mid, 0, pad, far, false, false).found);
     REQUIRE_FALSE(route::neckDown(board, mid, 0, pad, far, true, false, fromMm(0.5)).found);
+    // A width and a length of their own in the rules, the width never under the narrowest track.
+    REQUIRE(route::neckDown(board, mid, 0, pad, far, true, false).width == board.rules.minTrackWidth);
+    const Coord narrowest = board.rules.minTrackWidth;
+    board.rules.neckWidth = narrowest + fromMm(0.02);
+    REQUIRE(route::neckDown(board, mid, 0, pad, far, true, false).width == narrowest + fromMm(0.02));
+    board.rules.neckWidth = narrowest / 2;
+    REQUIRE(route::neckDown(board, mid, 0, pad, far, true, false).width == narrowest);
+    board.rules.neckLength = fromMm(0.2);
+    REQUIRE_FALSE(route::neckDown(board, mid, 0, pad, far, true, false).found);
+    REQUIRE(io::readBoard(io::writeBoard(board)).rules == board.rules);
+    board.rules.neckWidth = board.rules.neckLength = 0;
     board.rules.minTrackWidth = fromMm(0.6);
     REQUIRE_FALSE(route::neckDown(board, mid, 0, pad, far, true, false).found);
     board.rules.minTrackWidth = fromMm(0.1);

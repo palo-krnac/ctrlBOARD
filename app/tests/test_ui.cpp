@@ -3,6 +3,7 @@
 
 #include <cmath>
 
+#include <QPlainTextEdit>
 #include <QClipboard>
 #include <QMimeData>
 #include <QSignalSpy>
@@ -1933,6 +1934,63 @@ private slots:
         QCOMPARE(board.cutouts.size(), std::size_t{2});
         QVERIFY(!view->finishDrawing());   // nothing drawn now
         QVERIFY(!view->stepBack());
+    }
+
+    void anotherProgramRoutesTheBoard() {
+#ifdef Q_OS_WIN
+        QSKIP("the stand-in for the router is a shell script");
+#endif
+        MainWindow window;
+        Board& board = window.session().board;
+        board = Board{};
+        board.setRectangularOutline(fromMm(40), fromMm(20));
+        board.addNet("SIG");
+        window.session().notify();
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        // A stand-in for a router: reads the design, prints a line and writes a session with one track.
+        QTemporaryDir folder;
+        const QString script = folder.filePath("router.sh");
+        QFile file(script);
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        file.write("grep -q '(pcb' \"$1\" || exit 3\necho routing SIG\n[ \"$2\" = none ] && exit 5\n"
+                   "echo '(session b (routes (resolution um 10) (network_out (net SIG (wire (path F.Cu 2500 50000 100000 300000 100000))))))' > \"$2\"\n");
+        file.close();
+        QAction* route = window.findChild<QAction*>("cmd:Route with an External Router...");
+        QVERIFY(route);
+        QString taken, refused, missing, printed;
+        QTimer::singleShot(0, &window, [&] {
+            auto* dialog = window.findChild<QDialog*>("externalRouter");
+            QVERIFY(dialog);
+            auto* command = dialog->findChild<QLineEdit*>("command");
+            auto* start = dialog->findChild<QPushButton*>("start");
+            auto* state = dialog->findChild<QLabel*>("state");
+            command->setText(QStringLiteral("no-such-router-here {dsn}"));
+            start->click();
+            QTRY_VERIFY(start->isEnabled());
+            missing = state->text();
+            command->setText(QStringLiteral("sh \"%1\" {dsn} none").arg(script));
+            start->click();
+            QTRY_VERIFY(start->isEnabled());
+            refused = state->text();
+            QCOMPARE(board.tracks.size(), std::size_t(0));
+            command->setText(QStringLiteral("sh \"%1\" {dsn} {ses}").arg(script));
+            start->click();
+            QTRY_VERIFY(start->isEnabled());
+            taken = state->text();
+            printed = dialog->findChild<QPlainTextEdit*>("log")->toPlainText();
+            dialog->accept();
+        });
+        route->trigger();
+        QVERIFY2(missing.contains("could not be started"), qPrintable(missing));
+        QVERIFY2(refused.contains("(code 5)"), qPrintable(refused));
+        QVERIFY2(taken.contains("1 tracks"), qPrintable(taken));
+        QVERIFY(printed.contains("routing SIG"));
+        QCOMPARE(board.tracks.size(), std::size_t(1));
+        QCOMPARE(board.tracks[0].b.x, fromMm(30));
+        QVERIFY(window.session().undo());
+        QCOMPARE(board.tracks.size(), std::size_t(0));
+        QSettings().remove("externalRouter/command");
     }
 
     void aPairIsFoldedWithTheMouseAndPushesOthersAside() {

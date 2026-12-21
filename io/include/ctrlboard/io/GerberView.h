@@ -31,11 +31,12 @@ struct GerberImage {
     std::vector<Flash> flashes;
     std::vector<Region> regions;
     core::Point min, max;       // the room the picture takes
-    int notUnderstood = 0;      // commands this reader does not know (aperture macros, block apertures...)
+    int notUnderstood = 0;      // commands this reader does not know
     bool empty() const { return strokes.empty() && flashes.empty() && regions.empty(); }
 };
 
-// A Gerber file: format and units from the file, apertures C, R and O, lines, arcs (as chords),
+// A Gerber file: format and units from the file, apertures C, R, O and P, macros and blocks (AB), turned, mirrored
+// and grown apertures (LR, LM, LS), repeated parts (SR), lines, arcs (as chords),
 // flashes, regions and both polarities.
 GerberImage readGerber(const std::string& text);
 // An Excellon drill file with tools in the header (T1C0.300) and coordinates in millimetres or

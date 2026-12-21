@@ -774,7 +774,7 @@ struct Server::Impl {
                       {"min_via_diameter", toMm(r.minViaDiameter)}, {"min_annular_ring", toMm(r.minAnnularRing)},
                       {"min_hole", toMm(r.minHole)}, {"hole_to_hole", toMm(r.holeToHole)},
                       {"silk_clearance", toMm(r.silkClearance)}, {"courtyard_clearance", toMm(r.courtyardClearance)},
-                      {"diff_pair_skew", toMm(r.diffPairSkew)}, {"diff_pair_gap", toMm(r.diffPairGap)}, {"diff_pair_uncoupled", toMm(r.diffPairUncoupled)},
+                      {"diff_pair_skew", toMm(r.diffPairSkew)}, {"diff_pair_gap", toMm(r.diffPairGap)}, {"diff_pair_uncoupled", toMm(r.diffPairUncoupled)}, {"neck_width", toMm(r.neckWidth)}, {"neck_length", toMm(r.neckLength)},
                       {"micro_via_diameter", toMm(r.microViaDiameter)}, {"micro_via_drill", toMm(r.microViaDrill)}, {"vias_covered", r.viasCovered},
                       {"mask_expansion", toMm(r.maskExpansion)}, {"paste_shrink", toMm(r.pasteShrink)}, {"mask_bridge", toMm(r.maskBridge)},
                       {"stencil_thickness", toMm(r.stencilThickness)}, {"paste_area_ratio", r.pasteAreaRatio}, {"paste_aspect_ratio", r.pasteAspectRatio},
@@ -1059,6 +1059,8 @@ struct Server::Impl {
              {"silk_clearance", num("Smallest gap between silkscreen and a pad of another part")},
              {"courtyard_clearance", num("Room between the courtyards of two parts; 0 = they may touch")},
              {"diff_pair_skew", num("By how much the two nets of a differential pair may differ in length; 0 = not checked")},
+             {"neck_width", num("A track that leaves a pad between close neighbours narrows to this width there, never under min_track_width; 0 = min_track_width")},
+             {"neck_length", num("For how long at most, from the middle of the pad; 0 = 3 mm")},
              {"diff_pair_gap", num("The gap the two tracks of a differential pair keep where they run side by side; 0 = not checked")},
              {"diff_pair_uncoupled", num("How long the tracks of a differential pair may run apart, not side by side (pieces out of the pads included); 0 = not checked")},
              {"micro_via_diameter", num("Diameter of a micro via: a via between two neighbouring layers gets it and is judged by it. With micro_via_drill; both 0 = the board has no micro vias")},
@@ -1067,7 +1069,7 @@ struct Server::Impl {
              {"mask_expansion", num("By how much the opening in the solder mask is larger than the pad on every side, default 0.05")},
              {"paste_shrink", num("By how much the opening in the paste stencil is smaller than the pad on every side, default 0")},
              {"mask_bridge", num("Narrowest strip of solder mask the maker leaves between two pads; 0 = not checked. Default 0.1")},
-             {"profile", str("Take the limits of a board maker first: jlcpcb, jlcpcb-4l, pcbway, elecrow, eurocircuits, aisler-hasl, aisler-enig or aisler-4l-enig. Values given beside it are set after.")},
+             {"profile", str("Take the limits of a board maker first: jlcpcb, jlcpcb-4l, pcbway, pcbway-2oz, pcbway-3oz, elecrow, eurocircuits, aisler-hasl, aisler-enig or aisler-4l-enig. Values given beside it are set after.")},
              {"stencil_thickness", num("Thickness of the paste stencil the paste openings are checked against; 0 = not checked. Default 0.12")},
              {"paste_area_ratio", num("Least area ratio of a paste opening (floor over walls). Default 0.66 (IPC-7525)")},
              {"paste_aspect_ratio", num("Least width of a paste opening over the stencil thickness. Default 1.5")},
@@ -1082,7 +1084,7 @@ struct Server::Impl {
             {}, true, [this](const json& args) {
                 Rules r = board.rules;
                 if (args.contains("profile") && !applyRuleProfile(r, text(args, "profile"))) {
-                    throw ToolError("There is no rule profile '" + text(args, "profile") + "'. Known: jlcpcb, jlcpcb-4l, pcbway, elecrow, eurocircuits, aisler-hasl, aisler-enig, aisler-4l-enig.");
+                    throw ToolError("There is no rule profile '" + text(args, "profile") + "'. Known: jlcpcb, jlcpcb-4l, pcbway, pcbway-2oz, pcbway-3oz, elecrow, eurocircuits, aisler-hasl, aisler-enig, aisler-4l-enig.");
                 }
                 const auto set = [&](const char* key, Coord& value, bool zeroAllowed = false) {
                     if (!args.contains(key)) {
@@ -1111,6 +1113,8 @@ struct Server::Impl {
                 set("diff_pair_skew", r.diffPairSkew, true);
                 set("diff_pair_gap", r.diffPairGap, true);
                 set("diff_pair_uncoupled", r.diffPairUncoupled, true);
+                set("neck_width", r.neckWidth, true);
+                set("neck_length", r.neckLength, true);
                 set("micro_via_diameter", r.microViaDiameter, true);
                 set("micro_via_drill", r.microViaDrill, true);
                 if ((r.microViaDiameter > 0) != (r.microViaDrill > 0) || (r.microViaDrill > 0 && r.microViaDrill >= r.microViaDiameter)) {

@@ -16,12 +16,25 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 - Schéma, doska, knižnica a 3D, ktoré boli pri zatvorení programu vo vlastných oknách, sa pri ďalšom spustení otvoria znova vo vlastných oknách tam, kde boli (aj na druhom monitore; ak monitor chýba, okno ostane na tom, ktorý je).
 
 ### Ťahanie spojov
+- Dorovnanie dĺžky myšou skladá aj diferenciálny pár: oba spoje spolu, vedľa seba (Ctrl+klik len jeden). So zapnutým odtláčaním sa cudzie spoje a prekovy odsunú, aby bolo na vlny miesto. Čo sa nezmestí do jedného úseku páru, rozdelí sa medzi viac.
+- Zúženie spoja pri tesných plôškach má v Nastavení dosky vlastnú šírku a najväčšiu dĺžku.
+- Doska → Viesť externým routerom…: program zapíše návrh, spustí váš router (napríklad FreeRouting), ukáže jeho výpis a prevezme výsledok.
 - Vyrovnať spoje posunie aj prekov, ktorý len spája dva spoje, keď je cesta cez iné miesto kratšia; robí to aj autorouter na konci. Oprava: vyrovnanie už nenarovná oblúkové spoje a spoje pri ňom nevypadnú zo skupiny.
 - Oblúkový spoj sa ťahá myšou: za stred mení vydutie, za roh sa natiahne; pri odtláčaní ostane oblúkom. Ctrl+/ pri ťahaní (alebo Nástroje → Zaobľovať rohy pri ťahaní) robí z rohov oblúky.
 - ODB++ a IPC-2581 píšu oblúkový spoj ako jeden oblúk. Spätné načítanie zo Specctra (SES) nepoloží druhýkrát spoje, ktoré na doske už sú.
 - Pri ťahaní spoja klik na medenú vrstvu v paneli vrstiev položí prekov rovno na ňu, aj cez viac vrstiev naraz: najkratší slepý alebo vnorený prekov z pravidiel, ktorý spojí obe vrstvy, inak priechodný. To isté pri PgUp/PgDn, + a − a pri diferenciálnom páre. Backspace vráti aj takýto prekov.
 - Dorovnanie dĺžky myšou (nová ikona v ľavej lište, Doska → Dorovnať dĺžku myšou): klik na spoj, pohyb myši určí, na ktorej strane a kde budú vlny meandra a aké vysoké môžu byť, druhý klik ich nechá, Esc zahodí; v stavovom riadku je dĺžka siete voči cieľu. Cieľ je dĺžka dĺžkovej skupiny siete, inak sa raz opýta (Shift+klik znova).
 - Skutočné oblúkové spoje: spoj môže byť oblúk (jeden prvok, v súbore `bow`). Zaobliť rohy spojov kladie oblúky namiesto úsekov po 15°; v Gerberi je oblúk jeden kruhový ťah (G02/G03); dĺžka siete, DRC, výber myšou aj kreslenie idú po oblúku; zrkadlenie na druhú stranu oblúk otočí. Import z KiCadu berie oblúkové spoje ako oblúky (doska vme-wren: 1792 oblúkov). MCP `track_add` s `arc_middle` položí oblúk.
+
+### Pravidlá a impedancia
+- Koplanárne vedenie: trieda sietí má koplanárnu medzeru. Rozliata zem stojí presne v nej, šírka spoja a impedancia sa s ňou počítajú, kontrola nájde spoj bez zeme vedľa seba. Počíta s ním aj kalkulačka.
+- Oblasť s vlastnými pravidlami: autorouter drží jej šírku spoja a oblasť má aj vlastný prekov.
+- Odstupy medzi sieťami textom (Nastavenie dosky → Triedy sietí): `HV_* : GND = 2.5`, trieda ako `@MENO`; platia v kontrole, rozliatej medi aj pri vedení spojov.
+- Kontrola textov potlače vytlačených cez čiaru alebo tvar potlače (predvolene vypnutá). Profily PCBWay pre meď 70 a 105 µm.
+
+### Prehliadače
+- Prehliadač Gerberov rozumie blokovým clonám, opakovaniu, moiré a otočeným, zrkadleným a zväčšeným clonám.
+- Slepý prekov má v 3D otvor a meď len na strane, kde začína.
 
 ### Kreslenie na doske
 - Kóta drží koniec aj na kresbe dosky (čiara, oblúk, kruh, mnohouholník) a na potlači púzdra; chytá sa aj krajných bodov kruhu. Skopírovaný spoj, prekov alebo kresba už neprevezme kótu originálu.

@@ -77,6 +77,9 @@
 #include <QThread>
 #include <QTimer>
 #include <QPointer>
+#include <QPlainTextEdit>
+#include <QProcess>
+#include <QTemporaryDir>
 #include <QGuiApplication>
 #include <QScrollArea>
 #include <QSet>
@@ -1684,6 +1687,7 @@ void MainWindow::buildActions() {
         m_view->setFocus();
     });
     add(board, nullptr, "brd-pair", QT_TR_NOOP("Route Differential Pair Automatically..."), {}, [this] { autorouteDiffPair(); });
+    add(board, nullptr, "brd-autoroute", QT_TR_NOOP("Route with an External Router..."), {}, [this] { routeExternally(); });
     add(board, nullptr, "brd-meander", QT_TR_NOOP("Tune Length with the Mouse"), {}, [this] {
         showPage(m_boardPage);
         if (m_view->is3d()) m_view->set3d(false);
@@ -5052,6 +5056,132 @@ void MainWindow::roundTrackCorners() {
     m_session.board = changed;
     m_session.notify();
     statusBar()->showMessage(tr("Corners rounded: %1.").arg(rounded), 10000);
+}
+
+// The board goes out as a Specctra design into a folder of its own, the program the user names routes it, and the
+// session it writes is put on the board. What the program prints is shown while it runs.
+void MainWindow::routeExternally() {
+    if (onSchematic() || onLibrary()) showPage(m_boardPage);
+    QDialog dialog(this);
+    dialog.setObjectName(QStringLiteral("externalRouter"));
+    dialog.setWindowTitle(tr("Route with an External Router"));
+    dialog.resize(720, 460);
+    auto* all = new QVBoxLayout(&dialog);
+    auto* note = new QLabel(tr("The command that starts the router. {dsn} stands for the design the program writes for it, {ses} for the session file it is to write with the result. "
+                               "The router is a program of your own (for example FreeRouting); ctrlBOARD does not bring one."), &dialog);
+    note->setWordWrap(true);
+    all->addWidget(note);
+    QSettings settings;
+    auto* command = new QLineEdit(settings.value(QStringLiteral("externalRouter/command"), QStringLiteral("java -jar freerouting.jar -de {dsn} -do {ses}")).toString(), &dialog);
+    command->setObjectName(QStringLiteral("command"));
+    all->addWidget(command);
+    auto* log = new QPlainTextEdit(&dialog);
+    log->setObjectName(QStringLiteral("log"));
+    log->setReadOnly(true);
+    log->setMaximumBlockCount(5000);
+    all->addWidget(log, 1);
+    auto* state = new QLabel(&dialog);
+    state->setObjectName(QStringLiteral("state"));
+    state->setWordWrap(true);
+    all->addWidget(state);
+    auto* buttons = new QHBoxLayout;
+    auto* start = new QPushButton(tr("Route"), &dialog);
+    start->setObjectName(QStringLiteral("start"));
+    auto* stop = new QPushButton(tr("Stop"), &dialog);
+    stop->setObjectName(QStringLiteral("stop"));
+    stop->setEnabled(false);
+    auto* close = new QPushButton(tr("Close"), &dialog);
+    buttons->addStretch(1);
+    buttons->addWidget(start);
+    buttons->addWidget(stop);
+    buttons->addWidget(close);
+    all->addLayout(buttons);
+    connect(close, &QPushButton::clicked, &dialog, &QDialog::accept);
+
+    QTemporaryDir folder;
+    QProcess process;
+    process.setProcessChannelMode(QProcess::MergedChannels);
+    const QString design = folder.filePath(QStringLiteral("board.dsn")), session = folder.filePath(QStringLiteral("board.ses"));
+    bool stopped = false;
+    const auto done = [&](const QString& text) {
+        start->setEnabled(true);
+        stop->setEnabled(false);
+        command->setEnabled(true);
+        state->setText(text);
+    };
+    connect(start, &QPushButton::clicked, &dialog, [&] {
+        QStringList parts = QProcess::splitCommand(command->text().trimmed());
+        if (parts.isEmpty()) {
+            state->setText(tr("Write the command that starts the router."));
+            return;
+        }
+        if (!folder.isValid()) {
+            state->setText(tr("There is no temporary folder to write the design into."));
+            return;
+        }
+        QFile::remove(session);
+        try {
+            io::writeTextFile(design.toStdString(), io::specctraDsn(m_session.board));
+        } catch (const std::exception& error) {
+            state->setText(QString::fromUtf8(error.what()));
+            return;
+        }
+        settings.setValue(QStringLiteral("externalRouter/command"), command->text().trimmed());
+        for (QString& part : parts) part.replace(QStringLiteral("{dsn}"), QDir::toNativeSeparators(design)).replace(QStringLiteral("{ses}"), QDir::toNativeSeparators(session));
+        log->clear();
+        stopped = false;
+        start->setEnabled(false);
+        stop->setEnabled(true);
+        command->setEnabled(false);
+        state->setText(tr("The router is running..."));
+        const QString program = parts.takeFirst();
+        // From the folder of the board, so that a router lying beside it is found by its name.
+        process.setWorkingDirectory(startFolder());
+        process.start(program, parts);
+    });
+    connect(stop, &QPushButton::clicked, &dialog, [&] {
+        stopped = true;
+        process.kill();
+    });
+    connect(&process, &QProcess::readyReadStandardOutput, &dialog, [&] {
+        const QString text = QString::fromLocal8Bit(process.readAllStandardOutput());
+        log->moveCursor(QTextCursor::End);
+        log->insertPlainText(text);
+        log->moveCursor(QTextCursor::End);
+    });
+    connect(&process, &QProcess::errorOccurred, &dialog, [&](QProcess::ProcessError error) {
+        if (error == QProcess::FailedToStart) done(tr("The router could not be started: %1").arg(process.errorString()));
+    });
+    connect(&process, &QProcess::finished, &dialog, [&](int code, QProcess::ExitStatus) {
+        if (stopped) {
+            done(tr("Stopped. The board is as it was."));
+            return;
+        }
+        if (!QFileInfo::exists(session)) {
+            done(tr("The router ended (code %1) and wrote no session file. The board is as it was.").arg(code));
+            return;
+        }
+        try {
+            core::Board changed = m_session.board;
+            const io::SessionReport report = io::applySpecctraSession(changed, io::readTextFile(session.toStdString()));
+            if (!changed.zones.empty()) core::fillZones(changed);
+            m_session.checkpoint();
+            m_session.board = changed;
+            m_session.notify();
+            QString message = tr("%1 tracks and %2 vias taken over. Check the rules (F10).").arg(report.tracks).arg(report.vias);
+            if (!report.unknownNets.empty()) message += QLatin1Char(' ') + tr("Nets the board does not have: %1.").arg(report.unknownNets.size());
+            done(message);
+        } catch (const std::exception& error) {
+            done(QString::fromUtf8(error.what()));
+        }
+    });
+    dialog.exec();
+    // Closed while it still runs: the router is ended and its result is not taken over.
+    process.disconnect();
+    if (process.state() != QProcess::NotRunning) {
+        process.kill();
+        process.waitForFinished(3000);
+    }
 }
 
 void MainWindow::tuneSelectedTrack() {

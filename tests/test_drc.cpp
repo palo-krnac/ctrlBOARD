@@ -631,7 +631,7 @@ TEST_CASE("Parts in each other's room, silkscreen over pads and loose track ends
     REQUIRE(count(report, "dangling_track") == 1);
     board.tracks[0].b = {fromMm(9.2), fromMm(7)};
     REQUIRE(count(drc::check(board), "dangling_track") == 0);
-    REQUIRE(drc::checkTypes().size() == 35);
+    REQUIRE(drc::checkTypes().size() == 36);
 }
 
 TEST_CASE("A pad beside a hole of its own footprint is the footprint's matter") {
@@ -729,7 +729,13 @@ TEST_CASE("The limits of every board maker can be put into the rules") {
     REQUIRE(applyRuleProfile(crow, "elecrow"));
     CHECK(crow.minTrackWidth == fromMm(0.15));
     CHECK(crow.minViaDrill == fromMm(0.3));
-    CHECK(ruleProfiles().size() == 8);
+    CHECK(ruleProfiles().size() == 10);
+    {
+        Rules thick;
+        REQUIRE(applyRuleProfile(thick, "pcbway-3oz"));
+        CHECK(thick.clearance == fromMm(0.2));
+        CHECK(thick.minTrackWidth == fromMm(0.2));
+    }
 }
 
 TEST_CASE("Blind and buried vias are checked only against what shares their layers") {
@@ -846,10 +852,51 @@ TEST_CASE("Tracks of a class with an impedance are compared with the build of th
     REQUIRE(loaded.rules == board.rules);
 }
 
+TEST_CASE("A text printed over a drawing of the silkscreen is reported when the rules ask for it") {
+    Board board;
+    board.setRectangularOutline(fromMm(40), fromMm(20));
+    FootprintGraphic text;
+    text.kind = FootprintGraphic::Kind::Text;
+    text.layer = DrawLayer::Silkscreen;
+    text.text = "HELLO";
+    text.a = {fromMm(20), fromMm(10)};
+    text.size = fromMm(2);
+    text.width = fromMm(0.2);
+    FootprintGraphic line;
+    line.layer = DrawLayer::Silkscreen;
+    line.a = {fromMm(5), fromMm(10)};
+    line.b = {fromMm(35), fromMm(10)};
+    line.width = fromMm(0.15);
+    FootprintGraphic ring;
+    ring.kind = FootprintGraphic::Kind::Circle;
+    ring.layer = DrawLayer::Silkscreen;
+    ring.a = {fromMm(20), fromMm(10)};
+    ring.radius = fromMm(8);   // round the text, not through it
+    ring.width = fromMm(0.15);
+    board.drawings = {text, line, ring};
+    const auto count = [&] {
+        int hits = 0;
+        for (const drc::Violation& violation : drc::check(board).violations) hits += violation.type == "silk_text_over_drawing";
+        return hits;
+    };
+    CHECK(count() == 0);
+    board.rules.severity["silk_text_over_drawing"] = Severity::Warning;
+    CHECK(count() == 1);
+    board.drawings[1].a.y = board.drawings[1].b.y = fromMm(14);   // beside it
+    CHECK(count() == 0);
+    board.drawings[2].radius = fromMm(1.5);   // through the letters
+    CHECK(count() == 1);
+    board.drawings[2].radius = fromMm(8);
+    board.drawings[2].filled = true;          // the letters inside the ink
+    CHECK(count() == 1);
+}
+
 TEST_CASE("A coplanar waveguide: its impedance, the pour at its gap and the check for ground beside it") {
     // Against field solutions of thin copper (finite differences, 5 um grid).
     const double solved[][5] = {{0.35, 0.2, 0.2, 4.3, 50.40}, {0.3, 0.15, 0.2, 4.3, 53.33}, {1.0, 0.2, 1.5, 4.3, 53.47}, {0.2, 0.1, 0.11, 4.2, 49.21}, {0.5, 1.0, 0.2, 4.3, 42.25}};
     for (const auto& [w, g, h, er, ohms] : solved) CHECK(calc::coplanar(w, g, h, 0, er) == Catch::Approx(ohms).epsilon(0.03));
+    const double thick[][6] = {{0.15, 0.1, 0.11, 0.07, 4.2, 45.53}, {0.35, 0.2, 0.2, 0.035, 4.3, 47.08}, {0.9, 0.2, 1.5, 0.035, 4.3, 51.93}, {0.3, 0.15, 0.2, 0.035, 4.3, 48.88}, {0.3, 0.2, 0.2, 0.07, 4.3, 48.13}};
+    for (const auto& [w, g, h, t, er, ohms] : thick) CHECK(calc::coplanar(w, g, h, t, er) == Catch::Approx(ohms).epsilon(0.03));
     // In air far from any plane: 30 pi K(k')/K(k), and K(k') = K(k) at k = 1/sqrt 2.
     CHECK(calc::coplanar(1, (std::sqrt(2.0) - 1) / 2, 1000, 0, 1) == Catch::Approx(94.25).epsilon(0.001));
     CHECK(calc::ellipticK(0) == Catch::Approx(1.5707963));

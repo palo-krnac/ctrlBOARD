@@ -80,6 +80,8 @@ BoardSetup::BoardSetup(const Board& board, QWidget* parent)
     row(drawing, tr("Via drill"), "via_drill", rules.viaDrill, 0.1);
     row(drawing, tr("Micro via diameter (between neighbouring layers; 0 = none)"), "micro_via_diameter", rules.microViaDiameter, 0);
     row(drawing, tr("Micro via drill"), "micro_via_drill", rules.microViaDrill, 0);
+    row(drawing, tr("Narrowed track at tight pads: width (0 = narrowest track)"), "neck_width", rules.neckWidth, 0);
+    row(drawing, tr("Narrowed track at tight pads: length at most (0 = 3 mm)"), "neck_length", rules.neckLength, 0);
     QFormLayout* gaps = group(tr("Clearances"));
     row(gaps, tr("Copper to copper"), "clearance", rules.clearance, 0.05);
     row(gaps, tr("Copper to board edge"), "edge_clearance", rules.edgeClearance, 0);
@@ -378,6 +380,8 @@ Rules BoardSetup::rules(QString* problem) const {
     rules.diffPairSkew = value("diff_pair_skew");
     rules.diffPairGap = value("diff_pair_gap");
     rules.diffPairUncoupled = value("diff_pair_uncoupled");
+    rules.neckWidth = value("neck_width");
+    rules.neckLength = value("neck_length");
     rules.microViaDiameter = value("micro_via_diameter");
     rules.microViaDrill = value("micro_via_drill");
     if (problem && ((rules.microViaDiameter > 0) != (rules.microViaDrill > 0) || (rules.microViaDrill > 0 && rules.microViaDrill >= rules.microViaDiameter))) {
