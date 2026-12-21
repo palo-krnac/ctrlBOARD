@@ -10,6 +10,7 @@
 #include "Git.h"
 #include "IconChoice.h"
 #include <QProgressBar>
+#include <QStandardItemModel>
 #include <QToolButton>
 #include <QGridLayout>
 #include "GerberViewer.h"
@@ -621,6 +622,7 @@ void MainWindow::buildActions() {
     bar->setToolButtonStyle(Qt::ToolButtonIconOnly);
 
     QMenu* file = menuBar()->addMenu(tr("File"));
+    add(file, nullptr, "home", QT_TR_NOOP("Start Page..."), QKeySequence(), [this] { showWelcome(); });
     add(file, bar, "file-plus", QT_TR_NOOP("New"), QKeySequence::New, [this] { newBoard(); });
     add(file, bar, "folder-open", QT_TR_NOOP("Open"), QKeySequence::Open, [this] { open(); });
     add(file, bar, "device-floppy", QT_TR_NOOP("Save"), QKeySequence::Save, [this] { save(); });
@@ -629,6 +631,10 @@ void MainWindow::buildActions() {
         QMenu* gitMenu = file->addMenu(Icons::get(QStringLiteral("git-branch")), tr("Git"));
         gitMenu->setObjectName(QStringLiteral("gitMenu"));
         add(gitMenu, nullptr, "git-branch", QT_TR_NOOP("Clone from Git..."), QKeySequence(), [this] { cloneDialog(); });
+        add(gitMenu, nullptr, "folder", QT_TR_NOOP("Folder for Downloaded Projects..."), QKeySequence(), [this] {
+            const QString chosen = QFileDialog::getExistingDirectory(this, tr("Folder for Downloaded Projects"), projectsFolder());
+            if (!chosen.isEmpty()) setProjectsFolder(chosen);
+        });
         add(gitMenu, nullptr, "arrow-down", QT_TR_NOOP("Pull"), QKeySequence(), [this] { gitPull(); });
         add(gitMenu, nullptr, "arrow-up", QT_TR_NOOP("Commit and Push..."), QKeySequence(), [this] { commitDialog(); });
         add(gitMenu, nullptr, "refresh", QT_TR_NOOP("Refresh Git Status"), QKeySequence(), [this] { refreshGit(); });
@@ -801,6 +807,23 @@ void MainWindow::buildActions() {
         };
         connect(parting, &QComboBox::currentIndexChanged, &dialog, showParting);
         showParting(0);
+        // V-cuts run straight across the panel: a board of any other shape than a rectangle hangs on tabs.
+        {
+            const std::vector<core::Point>& outline = m_session.board.outline;
+            bool rectangular = outline.size() == 4;
+            if (rectangular) {
+                core::Coord left = outline[0].x, right = left, low = outline[0].y, high = low;
+                for (core::Point p : outline) left = std::min(left, p.x), right = std::max(right, p.x), low = std::min(low, p.y), high = std::max(high, p.y);
+                for (core::Point p : outline) rectangular = rectangular && (p.x == left || p.x == right) && (p.y == low || p.y == high);
+            }
+            if (!rectangular) {
+                parting->setCurrentIndex(1);
+                if (auto* model = qobject_cast<QStandardItemModel*>(parting->model())) {
+                    model->item(0)->setEnabled(false);
+                    model->item(0)->setToolTip(tr("V-cuts run straight across the panel; this board is not a rectangle"));
+                }
+            }
+        }
         auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
         form->addRow(buttons);
         connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
@@ -834,8 +857,11 @@ void MainWindow::buildActions() {
                                          .arg(core::toMm(made.height), 0, 'f', 2).arg(QDir::toNativeSeparators(path)), 12000);
             if (made.tabsOnCopper > 0) {
                 QMessageBox::warning(this, tr("Make a Panel"),
-                                     tr("On %1 board edges no place along the edge kept the holes of a tab clear of the copper.\n"
-                                        "The rule check of the panel names the pads; fewer or narrower tabs may fit.").arg(made.tabsOnCopper));
+                                     tr("On %1 board edges no place along the edge kept the holes of a tab clear of the copper, even with a narrower tab.\n"
+                                        "The rule check of the panel names the pads; the copper runs near the edge all along there.").arg(made.tabsOnCopper));
+            } else if (made.narrowTabs > 0) {
+                statusBar()->showMessage(statusBar()->currentMessage() + QStringLiteral(" — ") +
+                                             tr("tabs made narrower to keep their holes clear of the copper: %1").arg(made.narrowTabs), 12000);
             }
         } catch (const std::exception& error) {
             QMessageBox::warning(this, tr("Make a Panel"), QString::fromUtf8(error.what()));
@@ -2546,15 +2572,18 @@ void MainWindow::buildPanels() {
                 return;
             }
             case ProjectItem::File: {
-                if (m_gitRoot.isEmpty()) return;
                 const QString path = item->data(0, Qt::UserRole).toString();
-                if (!QDir::cleanPath(path).startsWith(m_gitRoot + QLatin1Char('/'))) return;
+                const bool inGit = !m_gitRoot.isEmpty() && QDir::cleanPath(path).startsWith(m_gitRoot + QLatin1Char('/'));
+                const bool manufacturing = GerberViewer::isManufacturingFile(path) || GerberViewer::isManufacturingArchive(path);
+                if (!inGit && !manufacturing) return;
                 QMenu menu(this);
-                QAction* history = menu.addAction(tr("History..."));
-                const bool openBoard = QFileInfo(path) == QFileInfo(m_path);
+                QAction* view = manufacturing ? menu.addAction(Icons::get(QStringLiteral("stack-2")), tr("Show in the Gerber Viewer")) : nullptr;
+                QAction* history = inGit ? menu.addAction(tr("History...")) : nullptr;
+                const bool openBoard = inGit && QFileInfo(path) == QFileInfo(m_path);
                 QAction* againstLast = openBoard ? menu.addAction(tr("Compare the Board with the Last Commit")) : nullptr;
                 const QAction* chosen = menu.exec(m_sheets->viewport()->mapToGlobal(where));
-                if (chosen && chosen == history) historyDialog(path);
+                if (chosen && chosen == view) showManufacturingFiles(path);
+                else if (chosen && chosen == history) historyDialog(path);
                 else if (chosen && chosen == againstLast) compareDialog(QStringLiteral("HEAD"), tr("The board against the last commit"));
                 return;
             }
@@ -2588,6 +2617,8 @@ void MainWindow::buildPanels() {
         if (QFileInfo(path).suffix().toLower() == QStringLiteral("ctrlboard")) {
             if (QFileInfo(path) == QFileInfo(m_path) || !confirmDiscard()) return;
             openFile(path);
+        } else if (GerberViewer::isManufacturingFile(path) || GerberViewer::isManufacturingArchive(path)) {
+            showManufacturingFiles(path);
         } else {
             QDesktopServices::openUrl(QUrl::fromLocalFile(path));  // a PDF, a picture, a table: in its own program
         }
@@ -2907,8 +2938,10 @@ void MainWindow::refreshSheets() {
     const std::vector<int> shown = m_schematic->sheetPath();
     const bool onSheets = onSchematic(), onLib = onLibrary(), in3d = !onSheets && !onLib && m_view->is3d();
     QSet<QString> closed;  // groups the user folded stay folded
+    QSet<QString> opened;  // folders beside the project start folded; those the user opened stay open
     for (QTreeWidgetItemIterator it(m_sheets); *it; ++it) {
         if (!(*it)->isExpanded() && (*it)->childCount() > 0) closed.insert((*it)->data(0, Qt::UserRole + 2).toString());
+        if ((*it)->isExpanded()) opened.insert((*it)->data(0, Qt::UserRole + 2).toString());
     }
     const QSignalBlocker quiet(m_sheets);
     m_sheets->clear();
@@ -3021,6 +3054,10 @@ void MainWindow::refreshSheets() {
             entry->setIcon(0, m_fileIcons.icon(QFileInfo(path)));
             entry->setData(0, Qt::UserRole, path);
             QString note = tr("Double click opens it");
+            if (GerberViewer::isManufacturingFile(path)) {
+                entry->setIcon(0, Icons::get(QStringLiteral("stack-2")));
+                note = tr("Double click shows it with the other manufacturing files of its folder in the Gerber viewer");
+            }
             if (kind == QStringLiteral("M")) { entry->setForeground(0, changedColour); note = tr("Changed since the last commit"); }
             else if (kind == QStringLiteral("A") || kind == QStringLiteral("?")) { entry->setForeground(0, newColour); note = tr("New: not in git yet"); }
             else if (kind == QStringLiteral("D")) { entry->setForeground(0, goneColour); QFont font = entry->font(0); font.setStrikeOut(true); entry->setFont(0, font); note = tr("Deleted"); }
@@ -3053,27 +3090,47 @@ void MainWindow::refreshSheets() {
     // The files beside the project in its folder, as Altium lists the files of a project.
     if (!m_path.isEmpty() && m_gitRoot.isEmpty()) {
         const QDir folder = QFileInfo(m_path).absoluteDir();
-        const QFileInfoList files = folder.entryInfoList(QDir::Files | QDir::NoDotAndDotDot, QDir::Name | QDir::IgnoreCase);
         QTreeWidgetItem* group = item(nullptr, tr("Files in %1").arg(folder.dirName()), QStringLiteral("folder-open"), ProjectItem::Group, QStringLiteral("files"));
         group->setToolTip(0, QDir::toNativeSeparators(folder.absolutePath()));
+        // Folders first, then files, as a file manager; a few levels deep, so the Gerbers in gerber/ are there too.
         int listed = 0;
-        for (const QFileInfo& file : files) {
-            if (file.fileName().startsWith(QLatin1Char('.')) || listed >= 200) continue;
-            QTreeWidgetItem* entry = item(group, file.fileName(), QString(), ProjectItem::File, QString());
-            entry->setIcon(0, m_fileIcons.icon(file));
-            entry->setData(0, Qt::UserRole, file.absoluteFilePath());
-            entry->setToolTip(0, tr("Double click opens it"));
-            if (file == QFileInfo(m_path)) {
-                QFont font = entry->font(0);
-                font.setBold(true);
-                entry->setFont(0, font);
+        const std::function<void(const QDir&, QTreeWidgetItem*, const QString&, int)> list = [&](const QDir& here, QTreeWidgetItem* parent, const QString& relative, int depth) {
+            if (depth < 3) {
+                for (const QFileInfo& sub : here.entryInfoList(QDir::Dirs | QDir::NoDotAndDotDot, QDir::Name | QDir::IgnoreCase)) {
+                    if (sub.fileName().startsWith(QLatin1Char('.')) || listed >= 400) continue;
+                    const QString inside = relative.isEmpty() ? sub.fileName() : relative + QLatin1Char('/') + sub.fileName();
+                    QTreeWidgetItem* made = item(parent, sub.fileName(), QStringLiteral("folder"), ProjectItem::Group, QStringLiteral("dir:") + inside);
+                    made->setToolTip(0, QDir::toNativeSeparators(sub.absoluteFilePath()));
+                    ++listed;
+                    list(QDir(sub.absoluteFilePath()), made, inside, depth + 1);
+                    if (made->childCount() == 0) delete made;
+                }
             }
-            ++listed;
-        }
+            for (const QFileInfo& file : here.entryInfoList(QDir::Files | QDir::NoDotAndDotDot, QDir::Name | QDir::IgnoreCase)) {
+                if (file.fileName().startsWith(QLatin1Char('.')) || listed >= 400) continue;
+                QTreeWidgetItem* entry = item(parent, file.fileName(), QString(), ProjectItem::File, QString());
+                entry->setIcon(0, m_fileIcons.icon(file));
+                entry->setData(0, Qt::UserRole, file.absoluteFilePath());
+                entry->setToolTip(0, tr("Double click opens it"));
+                if (GerberViewer::isManufacturingFile(file.fileName())) {
+                    entry->setIcon(0, Icons::get(QStringLiteral("stack-2")));
+                    entry->setToolTip(0, tr("Double click shows it with the other manufacturing files of its folder in the Gerber viewer"));
+                }
+                if (file == QFileInfo(m_path)) {
+                    QFont font = entry->font(0);
+                    font.setBold(true);
+                    entry->setFont(0, font);
+                }
+                ++listed;
+            }
+        };
+        list(folder, group, QString(), 0);
     }
     m_sheets->expandAll();
     for (QTreeWidgetItemIterator it(m_sheets); *it; ++it) {
-        if (closed.contains((*it)->data(0, Qt::UserRole + 2).toString()) && !(*it)->data(0, Qt::UserRole + 2).toString().isEmpty()) (*it)->setExpanded(false);
+        const QString key = (*it)->data(0, Qt::UserRole + 2).toString();
+        if (closed.contains(key) && !key.isEmpty()) (*it)->setExpanded(false);
+        if (key.startsWith(QStringLiteral("dir:")) && !opened.contains(key)) (*it)->setExpanded(false);
     }
     if (current) m_sheets->setCurrentItem(current);
 }
@@ -3788,7 +3845,21 @@ bool MainWindow::openFile(const QString& path) {
     refreshGit();
     m_session.notify();
     m_view->fit();
+    rememberRecentBoard(path);
     return true;
+}
+
+QStringList MainWindow::recentBoards() { return QSettings().value(QStringLiteral("files/recent")).toStringList(); }
+
+void MainWindow::rememberRecentBoard(const QString& path) {
+    // Not the examples that come with the program: they open as new boards.
+    const QString file = QDir::cleanPath(QFileInfo(path).absoluteFilePath());
+    if (file.startsWith(QDir::cleanPath(QCoreApplication::applicationDirPath()) + QStringLiteral("/examples/"))) return;
+    QStringList all = recentBoards();
+    all.removeAll(file);
+    all.prepend(file);
+    while (all.size() > 10) all.removeLast();
+    QSettings().setValue(QStringLiteral("files/recent"), all);
 }
 
 bool MainWindow::save() {
@@ -3804,6 +3875,7 @@ bool MainWindow::save() {
     m_saved = io::writeBoard(m_session.board);
     boardInFile();
     refreshTitle();
+    rememberRecentBoard(m_path);
     if (m_gitRoot.isEmpty() || !QDir::cleanPath(QFileInfo(m_path).absoluteFilePath()).startsWith(m_gitRoot + QLatin1Char('/'))) m_gitRoot = git::topLevel(m_path);
     refreshGit();
     return true;
@@ -4230,7 +4302,7 @@ void MainWindow::cloneDialog() {
     auto* row = new QHBoxLayout;
     row->addWidget(folder, 1);
     row->addWidget(browse);
-    const QString parent = QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation) + QStringLiteral("/ctrlBOARD");
+    const QString parent = projectsFolder();
     bool typed = false;
     connect(folder, &QLineEdit::textEdited, &dialog, [&typed] { typed = true; });
     connect(address, &QComboBox::currentTextChanged, &dialog, [&](const QString& url) {
@@ -4306,6 +4378,185 @@ void MainWindow::restoreWindow() {
     showPageItems();   // the panels put back are those of the page shown
 }
 
+void MainWindow::restoreSeparateWindows() {
+    QSettings settings;
+    const std::pair<const char*, QWidget*> pages[] = {{"schematic", m_schematicPage}, {"board", m_boardPage}, {"library", m_library}, {"3d", nullptr}};
+    for (const auto& [name, page] : pages) {
+        const QString key = QStringLiteral("windows/") + QLatin1String(name);
+        if (!settings.value(key + QStringLiteral("/apart"), false).toBool()) continue;
+        QWidget* window = page;
+        if (page) {
+            detachPage(page);
+        } else {
+            open3dWindow();
+            window = m_view3dWindow;
+        }
+        if (!window) continue;
+        // Where it was; restoreGeometry keeps it on a screen that is there (a monitor taken away since).
+        const QByteArray geometry = settings.value(key + QStringLiteral("/geometry")).toByteArray();
+        if (!geometry.isEmpty()) window->restoreGeometry(geometry);
+        keepOnScreen(window);
+    }
+    activateWindow();
+}
+
+QString MainWindow::projectsFolder() {
+    const QString kept = QSettings().value(QStringLiteral("git/folder")).toString();
+    return kept.isEmpty() ? QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation) + QStringLiteral("/ctrlBOARD") : kept;
+}
+
+void MainWindow::setProjectsFolder(const QString& folder) { QSettings().setValue(QStringLiteral("git/folder"), QDir::cleanPath(folder)); }
+
+void MainWindow::showWelcome() {
+    QDialog dialog(this);
+    dialog.setObjectName(QStringLiteral("welcome"));
+    dialog.setWindowTitle(tr("Welcome to ctrlBOARD"));
+    dialog.resize(860, 560);
+    auto* layout = new QHBoxLayout(&dialog);
+    // On the left what to start with.
+    auto* start = new QVBoxLayout;
+    auto* heading = new QLabel(QStringLiteral("<span style='font-size:20pt;font-weight:600'>ctrlBOARD</span>"), &dialog);
+    start->addWidget(heading);
+    start->addSpacing(12);
+    const auto button = [&](const QString& icon, const QString& text, const QString& name) {
+        auto* b = new QPushButton(Icons::get(icon), text, &dialog);
+        b->setObjectName(name);
+        b->setMinimumHeight(34);
+        b->setStyleSheet(QStringLiteral("text-align:left;padding-left:10px"));
+        start->addWidget(b);
+        return b;
+    };
+    QPushButton* fresh = button(QStringLiteral("file-plus"), tr("New Board"), QStringLiteral("welcomeNew"));
+    QPushButton* openOne = button(QStringLiteral("folder-open"), tr("Open a Board..."), QStringLiteral("welcomeOpen"));
+    // The boards last worked on from the disk.
+    start->addSpacing(14);
+    start->addWidget(new QLabel(QStringLiteral("<b>%1</b>").arg(tr("Recent Boards")), &dialog));
+    auto* recent = new QListWidget(&dialog);
+    recent->setObjectName(QStringLiteral("welcomeRecent"));
+    for (const QString& file : recentBoards()) {
+        if (!QFileInfo::exists(file)) continue;
+        auto* row = new QListWidgetItem(Icons::get(QStringLiteral("file-board")), QFileInfo(file).completeBaseName(), recent);
+        row->setToolTip(QDir::toNativeSeparators(file));
+        row->setData(Qt::UserRole, file);
+    }
+    start->addWidget(recent, 1);
+    auto* left = new QWidget(&dialog);
+    left->setLayout(start);
+    left->setFixedWidth(220);
+    layout->addWidget(left);
+
+    // On the right the projects from GitHub kept in the program.
+    auto* right = new QVBoxLayout;
+    right->addWidget(new QLabel(QStringLiteral("<b>%1</b>").arg(tr("Projects from GitHub")), &dialog));
+    auto* list = new QTreeWidget(&dialog);
+    list->setObjectName(QStringLiteral("welcomeProjects"));
+    list->setHeaderLabels({tr("Project"), tr("Address"), tr("Folder")});
+    list->setRootIsDecorated(false);
+    list->setAlternatingRowColors(true);
+    list->setColumnWidth(0, 170);
+    list->setColumnWidth(1, 280);
+    const auto fill = [&] {
+        list->clear();
+        for (const GitRepository& repository : gitRepositories()) {
+            // Looked at without running git: the list fills at once, also with many projects.
+            const bool here = QFileInfo::exists(repository.folder + QStringLiteral("/.git"));
+            auto* row = new QTreeWidgetItem(list, {git::nameFromUrl(repository.url).isEmpty() ? QFileInfo(repository.folder).fileName() : git::nameFromUrl(repository.url),
+                                                   repository.url, QDir::toNativeSeparators(repository.folder)});
+            row->setIcon(0, Icons::get(here ? QStringLiteral("git-branch") : QStringLiteral("download")));
+            row->setToolTip(0, here ? tr("Downloaded: opens at once") : tr("Not on this computer: downloaded when opened"));
+            row->setData(0, Qt::UserRole, repository.url);
+            row->setData(0, Qt::UserRole + 1, repository.folder);
+        }
+        if (list->topLevelItemCount() > 0) list->setCurrentItem(list->topLevelItem(0));
+    };
+    fill();
+    right->addWidget(list, 1);
+    auto* rowButtons = new QHBoxLayout;
+    auto* openProject = new QPushButton(Icons::get(QStringLiteral("folder-open")), tr("Open"), &dialog);
+    openProject->setObjectName(QStringLiteral("welcomeOpenProject"));
+    openProject->setDefault(true);
+    auto* forget = new QPushButton(Icons::get(QStringLiteral("trash")), tr("Remove from the List"), &dialog);
+    forget->setObjectName(QStringLiteral("welcomeForget"));
+    forget->setToolTip(tr("The project is no longer listed; its folder on the disk stays as it is"));
+    rowButtons->addWidget(openProject);
+    rowButtons->addWidget(forget);
+    rowButtons->addStretch(1);
+    right->addLayout(rowButtons);
+    right->addSpacing(10);
+    // A new project from GitHub, downloaded into the projects folder.
+    right->addWidget(new QLabel(QStringLiteral("<b>%1</b>").arg(tr("Download a New Project")), &dialog));
+    auto* newRow = new QHBoxLayout;
+    auto* address = new QLineEdit(&dialog);
+    address->setObjectName(QStringLiteral("welcomeAddress"));
+    address->setPlaceholderText(QStringLiteral("https://github.com/user/board.git"));
+    auto* download = new QPushButton(Icons::get(QStringLiteral("download")), tr("Download and Open"), &dialog);
+    download->setObjectName(QStringLiteral("welcomeDownload"));
+    newRow->addWidget(address, 1);
+    newRow->addWidget(download);
+    right->addLayout(newRow);
+    auto* folderRow = new QHBoxLayout;
+    auto* folderLabel = new QLabel(&dialog);
+    folderLabel->setObjectName(QStringLiteral("welcomeFolder"));
+    folderLabel->setTextInteractionFlags(Qt::TextSelectableByMouse);
+    const auto showFolder = [&] { folderLabel->setText(tr("Projects are downloaded to: %1").arg(QDir::toNativeSeparators(projectsFolder()))); };
+    showFolder();
+    auto* change = new QPushButton(tr("Change..."), &dialog);
+    change->setObjectName(QStringLiteral("welcomeChangeFolder"));
+    folderRow->addWidget(folderLabel, 1);
+    folderRow->addWidget(change);
+    right->addLayout(folderRow);
+    layout->addLayout(right, 1);
+
+    connect(fresh, &QPushButton::clicked, &dialog, [&] {
+        const std::string before = m_saved;
+        const QString path = m_path;
+        newBoard();  // asks about unsaved work and for the size of the board
+        if (m_saved != before || m_path != path) dialog.accept();
+    });
+    connect(openOne, &QPushButton::clicked, &dialog, [&] {
+        const QString before = m_path;
+        open();
+        if (m_path != before) dialog.accept();
+    });
+    connect(recent, &QListWidget::itemActivated, &dialog, [&](QListWidgetItem* row) {
+        if (!confirmDiscard()) return;
+        if (openFile(row->data(Qt::UserRole).toString())) dialog.accept();
+    });
+    const auto openRow = [&](QTreeWidgetItem* row) {
+        if (!row) return;
+        const QString url = row->data(0, Qt::UserRole).toString(), folder = row->data(0, Qt::UserRole + 1).toString();
+        if (!confirmDiscard()) return;
+        // Downloaded: opened as it is. Not (any more): downloaded again to where it was.
+        const bool done = !git::topLevel(folder).isEmpty() ? (rememberRepository(url, folder), openRepository(folder)) : cloneRepository(url, folder);
+        if (done) dialog.accept();
+        else fill();
+    };
+    connect(openProject, &QPushButton::clicked, &dialog, [&] { openRow(list->currentItem()); });
+    connect(list, &QTreeWidget::itemActivated, &dialog, [&](QTreeWidgetItem* row) { openRow(row); });
+    connect(forget, &QPushButton::clicked, &dialog, [&] {
+        if (QTreeWidgetItem* row = list->currentItem()) {
+            forgetRepository(row->data(0, Qt::UserRole + 1).toString());
+            fill();
+        }
+    });
+    connect(download, &QPushButton::clicked, &dialog, [&] {
+        const QString url = address->text().trimmed();
+        if (url.isEmpty()) return;
+        if (!confirmDiscard()) return;
+        if (cloneRepository(url, projectsFolder() + QLatin1Char('/') + git::nameFromUrl(url))) dialog.accept();
+        else fill();
+    });
+    connect(address, &QLineEdit::returnPressed, download, &QPushButton::click);
+    connect(change, &QPushButton::clicked, &dialog, [&] {
+        const QString chosen = QFileDialog::getExistingDirectory(&dialog, tr("Folder for Downloaded Projects"), projectsFolder());
+        if (chosen.isEmpty()) return;
+        setProjectsFolder(chosen);
+        showFolder();
+    });
+    if (list->topLevelItemCount() == 0) address->setFocus();
+    dialog.exec();
+}
+
 void MainWindow::defaultPanelSizes() {
     QList<QDockWidget*> right, left;
     QList<int> rightHeights, leftHeights;
@@ -4368,6 +4619,14 @@ void MainWindow::closeEvent(QCloseEvent* event) {
         QSettings settings;
         settings.setValue(QStringLiteral("window/geometry2"), saveGeometry());
         settings.setValue(QStringLiteral("window/state4"), saveState(4));
+        // The pages in windows of their own, and where those are, to be put back so at the next start.
+        const std::pair<const char*, QWidget*> pages[] = {{"board", m_boardPage}, {"schematic", m_schematicPage}, {"library", m_library}, {"3d", m_view3dWindow}};
+        for (const auto& [name, page] : pages) {
+            const QString key = QStringLiteral("windows/") + QLatin1String(name);
+            const bool apart = page && page->isWindow() && page->isVisible();
+            settings.setValue(key + QStringLiteral("/apart"), apart);
+            if (apart) settings.setValue(key + QStringLiteral("/geometry"), page->saveGeometry());
+        }
         event->accept();
     } else {
         event->ignore();
@@ -5279,7 +5538,18 @@ void MainWindow::autoroute() {
         }
         return !stop.load();
     };
-    const int connections = std::max<int>(1, static_cast<int>(core::findAirwires(m_session.board).size()));
+    // All connections of the board, as the status counts them: a net of n pads has n - 1.
+    int connections = 0;
+    {
+        std::map<int, int> pads;
+        for (const core::Footprint& footprint : m_session.board.footprints) {
+            for (const core::Pad& pad : footprint.pads) ++pads[pad.net];
+        }
+        for (const auto& [net, count] : pads) {
+            if (net > 0 && count >= 2) connections += count - 1;
+        }
+        connections = std::max(1, connections);
+    }
     QProgressDialog progress(tr("Routing..."), tr("Stop"), 0, 100, this);
     progress.setObjectName(QStringLiteral("autorouteProgress"));
     progress.setWindowTitle(tr("Autoroute"));
@@ -5319,7 +5589,7 @@ void MainWindow::autoroute() {
             const auto now = std::chrono::steady_clock::now();
             if (now - lastCount > std::chrono::milliseconds(300)) {
                 const int open = static_cast<int>(core::findAirwires(m_session.board).size());
-                percent = std::clamp(100 - open * 100 / connections, 0, 99);
+                percent = std::clamp((connections - open) * 100 / connections, 0, 99);
                 lastCount = now;
             }
         }
@@ -5684,6 +5954,28 @@ void MainWindow::editVariants() {
         m_session.board.shownVariant = showNow;
         m_session.notify();
     }
+}
+
+void MainWindow::showManufacturingFiles(const QString& path) {
+    // A Gerber or drill file comes with the others of its folder, as they go to the factory together; a ZIP
+    // archive alone, with all it holds.
+    QStringList paths;
+    if (GerberViewer::isManufacturingFile(path)) {
+        const QFileInfoList beside = QFileInfo(path).absoluteDir().entryInfoList(QDir::Files, QDir::Name | QDir::IgnoreCase);
+        for (const QFileInfo& file : beside) {
+            if (GerberViewer::isManufacturingFile(file.fileName())) paths << file.absoluteFilePath();
+        }
+    }
+    if (paths.isEmpty()) paths << path;
+    auto* viewer = new GerberViewer(this);
+    viewer->setAttribute(Qt::WA_DeleteOnClose);
+    viewer->setObjectName(QStringLiteral("gerberViewer"));
+    if (!viewer->openPaths(paths)) {
+        delete viewer;
+        QMessageBox::information(this, tr("Gerber Viewer"), tr("%1 holds no Gerber or drill file that could be read.").arg(QFileInfo(path).fileName()));
+        return;
+    }
+    viewer->show();
 }
 
 void MainWindow::exportFabrication() {

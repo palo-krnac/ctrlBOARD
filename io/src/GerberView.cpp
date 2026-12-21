@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cctype>
 #include <cmath>
+#include <cstdio>
 #include <cstdlib>
 #include <map>
 #include <string>
@@ -442,6 +443,37 @@ GerberImage readDrill(const std::string& text) {
     int current = 0;
     bool header = true;
     double x = 0, y = 0;
+    // Numbers without a decimal point: so many digits before and after it, and which zeros are left out.
+    // METRIC,TZ (trailing zeros kept): the digits stand at the right end; LZ: at the left end.
+    int whole = 3, fraction = 3;
+    bool formatGiven = false, leadingKept = false;
+    bool routing = false;   // the bit is down (M15) and G01 cuts
+    const auto setFormat = [&](int before, int after) {
+        if (before > 0 && before <= 6 && after > 0 && after <= 6) {
+            whole = before;
+            fraction = after;
+            formatGiven = true;
+        }
+    };
+    // A number from `at`: with a decimal point as it is written, without one by the format.
+    const auto number = [&](const std::string& line, std::size_t at) {
+        std::size_t endAt = at;
+        if (endAt < line.size() && (line[endAt] == '-' || line[endAt] == '+')) ++endAt;
+        while (endAt < line.size() && (std::isdigit(static_cast<unsigned char>(line[endAt])) || line[endAt] == '.')) ++endAt;
+        const std::string part = line.substr(at, endAt - at);
+        if (part.find('.') != std::string::npos) return std::strtod(part.c_str(), nullptr) * unit;
+        std::string digits = part;
+        double sign = 1;
+        if (!digits.empty() && (digits[0] == '-' || digits[0] == '+')) {
+            if (digits[0] == '-') sign = -1;
+            digits.erase(0, 1);
+        }
+        if (digits.empty()) return 0.0;
+        if (leadingKept) {
+            while (static_cast<int>(digits.size()) < whole + fraction) digits.push_back('0');
+        }
+        return sign * std::strtod(digits.c_str(), nullptr) / std::pow(10.0, fraction) * unit;
+    };
     std::size_t i = 0;
     while (i < text.size()) {
         std::size_t end = text.find('\n', i);
@@ -449,31 +481,55 @@ GerberImage readDrill(const std::string& text) {
         std::string line = text.substr(i, end - i);
         i = end + 1;
         while (!line.empty() && (line.back() == '\r' || line.back() == ' ')) line.pop_back();
-        if (line.empty() || line[0] == ';') continue;
+        if (line.empty()) continue;
+        if (line[0] == ';') {
+            // ; FORMAT={3:3/ absolute / metric / suppress leading zeros}   (KiCad)
+            // ;FILE_FORMAT=2:5                                              (Altium)
+            std::size_t f = line.find("FORMAT={");
+            if (f != std::string::npos) f += 8;
+            else if ((f = line.find("FILE_FORMAT=")) != std::string::npos) f += 12;
+            if (f != std::string::npos && !formatGiven) {
+                int before = 0, after = 0;
+                if (std::sscanf(line.c_str() + f, "%d:%d", &before, &after) == 2) setFormat(before, after);
+            }
+            continue;
+        }
         if (line == "%" || line == "M95") {
             header = false;
-        } else if (line.rfind("METRIC", 0) == 0) {
-            unit = 1e6;
-        } else if (line.rfind("INCH", 0) == 0) {
-            unit = 25.4e6;
+        } else if (line.rfind("METRIC", 0) == 0 || line.rfind("INCH", 0) == 0) {
+            const bool inch = line[0] == 'I';
+            unit = inch ? 25.4e6 : 1e6;
+            if (!formatGiven) {
+                whole = inch ? 2 : 3;
+                fraction = inch ? 4 : 3;
+            }
+            if (line.find(",LZ") != std::string::npos) leadingKept = true;
+            if (line.find(",TZ") != std::string::npos) leadingKept = false;
+            // METRIC,TZ,000.000: the pattern of the digits
+            const std::size_t dot = line.find('.');
+            if (dot != std::string::npos) {
+                const std::size_t comma = line.rfind(',', dot);
+                if (comma != std::string::npos) setFormat(static_cast<int>(dot - comma - 1), static_cast<int>(line.size() - dot - 1));
+            }
+        } else if (line == "LZ" || line == "TZ") {
+            leadingKept = line == "LZ";
+        } else if (line == "M71" || line == "M72") {
+            unit = line == "M72" ? 25.4e6 : 1e6;
         } else if (line[0] == 'T') {
             char* rest = nullptr;
             const int tool = static_cast<int>(std::strtol(line.c_str() + 1, &rest, 10));
-            if (rest && *rest == 'C') tools[tool] = std::strtod(rest + 1, nullptr);
-            else if (!header) current = tool;
-            if (rest && *rest != 'C' && header) current = tool;
+            const std::size_t c = line.find('C');
+            if (c != std::string::npos) tools[tool] = std::strtod(line.c_str() + c + 1, nullptr);
+            else current = tool;
+            if (c != std::string::npos && !header) current = tool;
         } else if ((line[0] == 'X' || line[0] == 'Y') && line.find("G85") != std::string::npos) {
             // A slot: from one point to the other with the current bit (X..Y..G85X..Y..).
             const std::size_t g = line.find("G85");
             const auto read = [&](const std::string& part, double& px, double& py) {
                 const std::size_t ax = part.find('X'), ay = part.find('Y');
-                if (ax != std::string::npos) px = std::strtod(part.c_str() + ax + 1, nullptr) * unit;
-                if (ay != std::string::npos) py = std::strtod(part.c_str() + ay + 1, nullptr) * unit;
+                if (ax != std::string::npos) px = number(part, ax + 1);
+                if (ay != std::string::npos) py = number(part, ay + 1);
             };
-            if (line.find('.') == std::string::npos) {
-                ++image.notUnderstood;
-                continue;
-            }
             read(line.substr(0, g), x, y);
             const double x0 = x, y0 = y;
             read(line.substr(g + 3), x, y);
@@ -482,20 +538,31 @@ GerberImage readDrill(const std::string& text) {
             slot.b = {static_cast<Coord>(std::llround(x)), static_cast<Coord>(std::llround(y))};
             slot.width = static_cast<Coord>(std::llround((tools.count(current) ? tools[current] : 0.3) * unit));
             image.strokes.push_back(slot);
+        } else if ((line.rfind("G00", 0) == 0 || line.rfind("G01", 0) == 0) && line.size() > 3) {
+            // A routed slot: G00 to its start, M15 down, G01 along it, M16 up.
+            const double x0 = x, y0 = y;
+            const std::size_t ax = line.find('X'), ay = line.find('Y');
+            if (ax != std::string::npos) x = number(line, ax + 1);
+            if (ay != std::string::npos) y = number(line, ay + 1);
+            if (line[2] == '1' && routing) {
+                GerberImage::Stroke slot;
+                slot.a = {static_cast<Coord>(std::llround(x0)), static_cast<Coord>(std::llround(y0))};
+                slot.b = {static_cast<Coord>(std::llround(x)), static_cast<Coord>(std::llround(y))};
+                slot.width = static_cast<Coord>(std::llround((tools.count(current) ? tools[current] : 0.3) * unit));
+                image.strokes.push_back(slot);
+            }
+        } else if (line == "M15" || line == "M16" || line == "M17") {
+            routing = line == "M15";
         } else if (line[0] == 'X' || line[0] == 'Y') {
             const std::size_t py = line.find('Y');
-            if (line[0] == 'X') x = std::strtod(line.c_str() + 1, nullptr) * unit;
-            if (py != std::string::npos) y = std::strtod(line.c_str() + py + 1, nullptr) * unit;
-            // Without a decimal point the numbers have a fixed format this reader does not guess.
-            if (line.find('.') == std::string::npos) {
-                ++image.notUnderstood;
-                continue;
-            }
+            if (line[0] == 'X') x = number(line, 1);
+            if (py != std::string::npos) y = number(line, py + 1);
             GerberImage::Flash hole;
             hole.at = {static_cast<Coord>(std::llround(x)), static_cast<Coord>(std::llround(y))};
             hole.width = hole.height = static_cast<Coord>(std::llround((tools.count(current) ? tools[current] : 0.3) * unit));
             image.flashes.push_back(hole);
-        } else if (line == "M48" || line == "M30" || line.rfind("FMAT", 0) == 0 || line.rfind("G90", 0) == 0 || line.rfind("G05", 0) == 0) {
+        } else if (line == "M48" || line == "M30" || line == "M00" || line.rfind("FMAT", 0) == 0 || line.rfind("G90", 0) == 0 ||
+                   line.rfind("G05", 0) == 0 || line.rfind("ICI", 0) == 0 || line.rfind("VER", 0) == 0 || line == "G00") {
             // the frame of the file
         } else {
             ++image.notUnderstood;

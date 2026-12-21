@@ -67,6 +67,13 @@ public:
     explicit GerberViewer(QWidget* parent = nullptr);
     // The files by name; what is neither a Gerber nor a drill file is left out.
     void setFiles(const std::map<std::string, std::string>& files);
+    // Gerber and drill files and ZIP archives read from disk; what a ZIP holds counts as files of its own
+    // ("board.zip/board.gtl"). False when none of them could be read.
+    bool openPaths(const QStringList& paths);
+    // A Gerber or drill file by its name as CAD programs write them (.gbr, .gtl, .g2, .gm1, .drl, .xln...).
+    static bool isManufacturingFile(const QString& name);
+    // A ZIP archive with at least one Gerber or drill file in it.
+    static bool isManufacturingArchive(const QString& path);
     int layerCount() const;
     int notUnderstood() const;
     GerberCanvas* canvas() const { return m_canvas; }

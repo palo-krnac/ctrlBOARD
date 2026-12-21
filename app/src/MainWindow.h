@@ -45,6 +45,18 @@ public:
     // Every sheet of the schematic and then the board, one page each, as a PDF file.
     // Puts the window where and as large as it was when the program was last closed.
     void restoreWindow();
+    // The schematic, the board, the library and the 3D picture that were in windows of their own when the
+    // program was closed: in their own windows again, where they were. Called once the main window is shown.
+    void restoreSeparateWindows();
+    // The start page: the projects from GitHub kept in the program to choose from, a new one to download,
+    // a new board, a board from a file; and the folder where downloaded projects go.
+    void showWelcome();
+    // Where projects downloaded from git go, each in a folder of its name: kept in the settings.
+    // The boards last opened or saved from the disk, the latest first (ten at most); kept in the settings.
+    static QStringList recentBoards();
+    static void rememberRecentBoard(const QString& path);
+    static QString projectsFolder();
+    static void setProjectsFolder(const QString& folder);
     void defaultPanelSizes();
     static void keepOnScreen(QWidget* window);
     bool m_panelsRestored = false;
@@ -152,6 +164,9 @@ private:
     void autoroute();
     void unrouteAll();
     void exportFabrication();
+    // The Gerber viewer with the file at `path` and the other manufacturing files of its folder, or with
+    // what a ZIP archive holds.
+    void showManufacturingFiles(const QString& path);
     void editVariants();
     void exportPdf();
     void addKeepout();

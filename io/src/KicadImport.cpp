@@ -12,12 +12,14 @@
 #include <cmath>
 #include <algorithm>
 #include <iterator>
+#include <map>
 #include <set>
 #include <sstream>
 #include <fstream>
 #include <filesystem>
 #include <functional>
 #include "KicadLegacy.h"
+#include <nlohmann/json.hpp>
 #include <cctype>
 #include <cstdlib>
 #include <stdexcept>
@@ -375,7 +377,7 @@ KicadModel kicadFootprintModel(const std::string& text) {
 }
 
 namespace {
-Footprint footprintFromNode(const Node& root, bool onBack = false);
+Footprint footprintFromNode(const Node& root, bool onBack = false, double placedAt = 0);
 }
 
 Footprint importKicadFootprint(const std::string& text) {
@@ -388,8 +390,44 @@ Footprint importKicadFootprint(const std::string& text) {
 
 namespace {
 
+// The outline of a pad in its footprint, its shape turned by `angle` degrees and every side moved out
+// by `grow` (in by a negative one): a box with round corners, a circle, a stadium or its polygon.
+std::vector<Point> padOutlineInFootprint(const Pad& pad, double angle, Coord grow) {
+    const double pi = 3.14159265358979323846;
+    const double w = static_cast<double>(pad.width) / 2 + static_cast<double>(grow);
+    const double h = static_cast<double>(pad.height) / 2 + static_cast<double>(grow);
+    std::vector<std::pair<double, double>> local;
+    if (pad.shape == PadShape::Polygon && pad.outline.size() >= 3) {
+        for (Point p : pad.outline) local.emplace_back(static_cast<double>(p.x), static_cast<double>(p.y));
+    } else if (w > 0 && h > 0) {
+        // Round corners: the stadium and the circle are boxes whose corners are as round as they can be.
+        double r = pad.shape == PadShape::Circle || pad.shape == PadShape::Oval ? std::min(w, h)
+                   : pad.shape == PadShape::RoundRect ? std::clamp(pad.cornerRatio, 0.0, 0.5) * std::min(pad.width, pad.height) + static_cast<double>(grow)
+                                                       : 0.0;
+        r = std::clamp(r, 0.0, std::min(w, h));
+        const double cx[4] = {w - r, -(w - r), -(w - r), w - r}, cy[4] = {h - r, h - r, -(h - r), -(h - r)};
+        for (int corner = 0; corner < 4; ++corner) {
+            if (r <= 0) {
+                local.emplace_back(cx[corner], cy[corner]);
+                continue;
+            }
+            for (int step = 0; step <= 6; ++step) {
+                const double a = (corner * 90.0 + step * 15.0) * pi / 180.0;
+                local.emplace_back(cx[corner] + r * std::cos(a), cy[corner] + r * std::sin(a));
+            }
+        }
+    }
+    const double c = std::cos(angle * pi / 180.0), s = std::sin(angle * pi / 180.0);
+    std::vector<Point> placed;
+    for (const auto& [x, y] : local) {
+        placed.push_back({pad.offset.x + static_cast<Coord>(std::llround(x * c - y * s)), pad.offset.y + static_cast<Coord>(std::llround(x * s + y * c))});
+    }
+    return placed;
+}
+
 // `onBack`: a footprint placed on the back of a board; its own side is then the B layers.
-Footprint footprintFromNode(const Node& root, bool onBack) {
+// `placedAt`: in a board file, the angle of the footprint there (its pads' angles are those on the board).
+Footprint footprintFromNode(const Node& root, bool onBack, double placedAt) {
     Footprint footprint;
     footprint.name = root.value(0);
 
@@ -527,6 +565,45 @@ Footprint footprintFromNode(const Node& root, bool onBack) {
                 const Node* options = item.child("options");
                 const Node* anchor = options ? options->child("anchor") : nullptr;
                 pad.shape = anchor && anchor->value(0) == "circle" ? PadShape::Circle : PadShape::Rect;
+            }
+        }
+        // A pad without copper - KiCad has them on F.Paste or F.Mask alone, for the windows of a stencil
+        // split under a large pad or an opening in the mask - is no pad: it becomes that opening, drawn
+        // on its layer, as the maker meant it. Kept as a pad it would be copper.
+        if (const Node* layers = item.child("layers"); layers && pad.type != PadType::Mechanical) {
+            bool copper = false;
+            for (std::size_t i = 1; i < layers->items.size(); ++i) {
+                const std::string& name = layers->items[i].text;
+                copper = copper || (name.size() >= 3 && name.compare(name.size() - 3, 3, ".Cu") == 0);
+            }
+            if (!copper) {
+                const double minimum = static_cast<double>(std::min(pad.width, pad.height));
+                for (std::size_t i = 1; i < layers->items.size(); ++i) {
+                    const std::string& name = layers->items[i].text;
+                    const bool paste = name.find(".Paste") != std::string::npos, mask = name.find(".Mask") != std::string::npos;
+                    if (!paste && !mask) continue;
+                    Coord grow = 0;
+                    if (paste) {
+                        const Node* margin = item.child("solder_paste_margin");
+                        const Node* ratio = item.child("solder_paste_margin_ratio");
+                        grow = (margin ? fromMm(margin->number(0)) : 0) + static_cast<Coord>(std::llround((ratio ? ratio->number(0) : 0.0) * minimum));
+                    } else if (const Node* margin = item.child("solder_mask_margin")) {
+                        grow = fromMm(margin->number(0));
+                    }
+                    FootprintGraphic opening;
+                    opening.kind = FootprintGraphic::Kind::Polygon;
+                    opening.filled = true;
+                    opening.points = padOutlineInFootprint(pad, pad.rotation - placedAt, grow);
+                    if (opening.points.size() < 3) continue;
+                    const std::string sides = name[0] == '*' ? "FB" : name.substr(0, 1);
+                    for (char side : sides) {
+                        bool back = false;
+                        if (!parseDrawLayer(std::string(1, side) + (paste ? ".Paste" : ".Mask"), opening.layer, back)) continue;
+                        opening.back = back;
+                        footprint.graphics.push_back(opening);
+                    }
+                }
+                continue;
             }
         }
         footprint.pads.push_back(pad);
@@ -1556,25 +1633,42 @@ void importKicadBoard(const std::string& text, Board& board, KicadProjectReport*
     if (const Node* general = root.child("general")) {
         if (const Node* thickness = general->child("thickness")) board.thickness = fromMm(thickness->number(0));
     }
-    // The copper layers, in the order they lie in the board.
+    // The copper layers, in the order they lie in the board: F.Cu, the inner ones by their number, B.Cu.
+    // A copper layer is known by its kind (signal, power, mixed, jumper), not only by a name ending in
+    // .Cu: KiCad 5 and before let the maker rename them - (1 GND signal) - and the tracks then name the
+    // layer so. KiCad 6 and later keep the name In1.Cu and give the maker's name after the kind.
     std::vector<std::pair<int, std::string>> copper;
+    std::map<std::string, std::string> copperAlias;  // the maker's name -> the layer's own name
     if (const Node* layers = root.child("layers")) {
         for (const Node& layer : layers->items) {
             if (!layer.isList || layer.items.size() < 2 || layer.items[0].isList || layer.items[1].isList) continue;
             const std::string& name = layer.items[1].text;
-            if (name.size() > 3 && name.compare(name.size() - 3, 3, ".Cu") == 0) {
-                const int order = name == "F.Cu" ? 0 : name == "B.Cu" ? 1000 : std::atoi(name.c_str() + 2);
-                copper.emplace_back(order, name);
+            const std::string kind = layer.items.size() > 2 && !layer.items[2].isList ? layer.items[2].text : std::string();
+            const bool cu = (name.size() > 3 && name.compare(name.size() - 3, 3, ".Cu") == 0) ||
+                            kind == "signal" || kind == "power" || kind == "mixed" || kind == "jumper";
+            if (!cu) continue;
+            const int ordinal = std::atoi(layer.items[0].text.c_str());
+            const int order = name == "F.Cu" ? -1 : name == "B.Cu" ? 1000000 : ordinal;
+            copper.emplace_back(order, name);
+            if (layer.items.size() > 3 && !layer.items[3].isList && layer.items[3].text != "hide" && !layer.items[3].text.empty()) {
+                copperAlias[layer.items[3].text] = name;
             }
         }
     }
     std::sort(copper.begin(), copper.end());
     board.copperLayers = std::max<int>(2, static_cast<int>(copper.size()));
-    const auto layerOf = [&](const std::string& name) {
+    const auto layerOf = [&](const std::string& given) {
+        const auto alias = copperAlias.find(given);
+        const std::string& name = alias == copperAlias.end() ? given : alias->second;
         for (std::size_t i = 0; i < copper.size(); ++i) {
             if (copper[i].second == name) return static_cast<int>(i);
         }
         return name == "B.Cu" ? board.copperLayers - 1 : 0;
+    };
+    const auto isCopper = [&](const std::string& name) {
+        if (name.size() >= 3 && name.compare(name.size() - 3, 3, ".Cu") == 0) return true;
+        if (copperAlias.count(name)) return true;
+        return std::any_of(copper.begin(), copper.end(), [&](const auto& layer) { return layer.second == name; });
     };
     // Nets by number (KiCad up to 9) or by name (KiCad 10).
     std::map<std::string, std::string> netNames;
@@ -1748,6 +1842,46 @@ void importKicadBoard(const std::string& text, Board& board, KicadProjectReport*
     // KiCad's grid origin, where the grid of the board runs through.
     if (const Node* setup = root.child("setup")) {
         if (const Node* origin = setup->child("grid_origin")) board.gridOrigin = place(plain(*origin));
+        // KiCad 5 and before keep the design rules in the board file (KiCad 6 in the .kicad_pro, read
+        // by importKicadProject): the smallest track, via and drill, the micro vias.
+        const auto mm = [&](const char* name, Coord& into) {
+            if (const Node* rule = setup->child(name); rule && !rule->value(0).empty()) into = fromMm(rule->number(0));
+        };
+        mm("trace_min", board.rules.minTrackWidth);
+        mm("via_min_size", board.rules.minViaDiameter);
+        mm("via_min_drill", board.rules.minViaDrill);
+        mm("via_min_drill", board.rules.minHole);
+        mm("edge_clearance", board.rules.edgeClearance);
+        mm("hole_to_hole_min", board.rules.holeToHole);
+        if (const Node* micro = setup->child("uvias_allowed"); micro && micro->value(0) == "yes") {
+            mm("uvia_size", board.rules.microViaDiameter);
+            mm("uvia_drill", board.rules.microViaDrill);
+        }
+        if (board.rules.minViaDiameter > 0 && board.rules.minViaDrill > 0) {
+            board.rules.minAnnularRing = std::min(board.rules.minAnnularRing, (board.rules.minViaDiameter - board.rules.minViaDrill) / 2);
+        }
+    }
+    // KiCad 5: (net_class Default "..." (clearance 0.2) (trace_width 0.25) (via_dia 0.8) (via_drill 0.4) (add_net X)...).
+    for (const Node& item : root.items) {
+        if (item.head() != "net_class") continue;
+        const auto mm = [&](const char* name) { const Node* n = item.child(name); return n && !n->value(0).empty() ? fromMm(n->number(0)) : Coord{0}; };
+        if (item.value(0) == "Default") {
+            if (mm("clearance") > 0) board.rules.clearance = mm("clearance");
+            if (mm("trace_width") > 0) board.rules.trackWidth = mm("trace_width");
+            if (mm("via_dia") > 0) board.rules.viaDiameter = mm("via_dia");
+            if (mm("via_drill") > 0) board.rules.viaDrill = mm("via_drill");
+            continue;
+        }
+        NetClass netClass;
+        netClass.name = item.value(0);
+        netClass.clearance = mm("clearance");
+        netClass.trackWidth = mm("trace_width");
+        netClass.viaDiameter = mm("via_dia");
+        netClass.viaDrill = mm("via_drill");
+        for (const Node& add : item.items) {
+            if (add.head() == "add_net" && !add.value(0).empty()) netClass.patterns.push_back(add.value(0));
+        }
+        if (!netClass.patterns.empty()) board.rules.classes.push_back(netClass);
     }
     board.outline.clear();
     if (!closed.empty()) {
@@ -1799,7 +1933,7 @@ void importKicadBoard(const std::string& text, Board& board, KicadProjectReport*
                 if (child.head() == "layer") layer = &child;
             }
             const std::string name = layer->value(0);
-            if (name.size() <= 3 || name.compare(name.size() - 3, 3, ".Cu") != 0) {
+            if (!isCopper(name)) {
                 others.items.push_back(item);
                 continue;
             }
@@ -1878,7 +2012,7 @@ void importKicadBoard(const std::string& text, Board& board, KicadProjectReport*
         const std::string& kind = item.head();
         if ((kind == "footprint" || kind == "module") && item.child("at")) {
             const bool back = item.child("layer") && item.child("layer")->value(0) == "B.Cu";
-            Footprint part = footprintFromNode(item, back);
+            Footprint part = footprintFromNode(item, back, item.child("at")->number(2));
             part.name = afterColon(item.value(0));
             const Node& at = *item.child("at");
             part.position = place(raw(at));
@@ -2016,7 +2150,7 @@ void importKicadBoard(const std::string& text, Board& board, KicadProjectReport*
                 if (const Node* spoke = fill->child("thermal_bridge_width")) zone.spokeWidth = fromMm(spoke->number(0));
             }
             for (const std::string& layer : layers) {
-                if (layer.size() < 3 || layer.compare(layer.size() - 3, 3, ".Cu") != 0 || layer == "*.Cu" || layer == "F&B.Cu") continue;
+                if (!isCopper(layer) || layer == "*.Cu" || layer == "F&B.Cu") continue;
                 zone.layer = layerOf(layer);
                 board.zones.push_back(zone);
                 if (report) ++report->zones;
@@ -2035,8 +2169,94 @@ void importKicadBoard(const std::string& text, Board& board, KicadProjectReport*
             if (!name->value(0).empty()) board.name = name->value(0);
         }
     }
+    // Pads of one footprint with the same number are one pin: a mounting hole with a ring of small holes round
+    // it, its pads all "1", only one of them given the net in the file. KiCad's netlist gives the net to all;
+    // so here, or the others are copper of no net on that net's copper.
+    for (Footprint& footprint : board.footprints) {
+        std::map<std::string, int> netOf;
+        for (const Pad& pad : footprint.pads) {
+            if (!pad.name.empty() && pad.net > 0) netOf.emplace(pad.name, pad.net);
+        }
+        for (Pad& pad : footprint.pads) {
+            if (pad.net != 0 || pad.name.empty() || pad.type == PadType::Mechanical) continue;
+            if (const auto found = netOf.find(pad.name); found != netOf.end()) pad.net = found->second;
+        }
+    }
     fillZones(board);
 }
+
+namespace {
+
+// The design rules of a KiCad 6 project and later, in its .kicad_pro (JSON): the board's smallest
+// sizes and the net classes - Default for the board, the others with the nets they hold.
+void readKicadProjectRules(const std::string& text, Board& board, KicadProjectReport* report) {
+    nlohmann::json project;
+    try {
+        project = nlohmann::json::parse(text);
+    } catch (const std::exception&) {
+        if (report) report->notes.push_back("The .kicad_pro could not be read; the board has the design rules of ctrlBOARD.");
+        return;
+    }
+    const auto mm = [](const nlohmann::json& from, const char* name, Coord& into) {
+        if (from.is_object() && from.contains(name) && from[name].is_number()) into = fromMm(from[name].get<double>());
+    };
+    Rules& rules = board.rules;
+    const nlohmann::json design = project.contains("board") ? project["board"].value("design_settings", nlohmann::json::object()) : nlohmann::json::object();
+    const nlohmann::json limits = design.value("rules", nlohmann::json::object());
+    Coord smallestClearance = 0;
+    mm(limits, "min_clearance", smallestClearance);
+    mm(limits, "min_track_width", rules.minTrackWidth);
+    mm(limits, "min_via_diameter", rules.minViaDiameter);
+    mm(limits, "min_via_annular_width", rules.minAnnularRing);
+    mm(limits, "min_through_hole_diameter", rules.minHole);
+    mm(limits, "min_through_hole_diameter", rules.minViaDrill);
+    mm(limits, "min_hole_to_hole", rules.holeToHole);
+    mm(limits, "min_hole_clearance", rules.holeClearance);
+    mm(limits, "min_copper_edge_clearance", rules.edgeClearance);
+    mm(limits, "min_silk_clearance", rules.silkClearance);
+
+    const nlohmann::json settings = project.value("net_settings", nlohmann::json::object());
+    std::map<std::string, NetClass> others;
+    for (const nlohmann::json& kicad : settings.value("classes", nlohmann::json::array())) {
+        const std::string name = kicad.value("name", std::string());
+        NetClass netClass;
+        netClass.name = name;
+        mm(kicad, "clearance", netClass.clearance);
+        mm(kicad, "track_width", netClass.trackWidth);
+        mm(kicad, "via_diameter", netClass.viaDiameter);
+        mm(kicad, "via_drill", netClass.viaDrill);
+        if (name == "Default") {
+            if (netClass.clearance > 0) rules.clearance = netClass.clearance;
+            if (netClass.trackWidth > 0) rules.trackWidth = netClass.trackWidth;
+            if (netClass.viaDiameter > 0) rules.viaDiameter = netClass.viaDiameter;
+            if (netClass.viaDrill > 0) rules.viaDrill = netClass.viaDrill;
+            continue;
+        }
+        // KiCad 6 lists the nets in the class itself.
+        for (const nlohmann::json& net : kicad.value("nets", nlohmann::json::array())) {
+            if (net.is_string()) netClass.patterns.push_back(net.get<std::string>());
+        }
+        others[name] = netClass;
+    }
+    // KiCad 7 and later: the nets by name or by pattern, kept beside the classes.
+    if (settings.contains("netclass_assignments") && settings["netclass_assignments"].is_object()) {
+        for (const auto& [net, name] : settings["netclass_assignments"].items()) {
+            const std::string className = name.is_string() ? name.get<std::string>() : name.is_array() && !name.empty() && name[0].is_string() ? name[0].get<std::string>() : std::string();
+            if (others.count(className)) others[className].patterns.push_back(net);
+        }
+    }
+    for (const nlohmann::json& rule : settings.value("netclass_patterns", nlohmann::json::array())) {
+        const std::string className = rule.value("netclass", std::string());
+        if (others.count(className) && rule.contains("pattern") && rule["pattern"].is_string()) others[className].patterns.push_back(rule["pattern"].get<std::string>());
+    }
+    for (auto& [name, netClass] : others) {
+        if (!netClass.patterns.empty()) rules.classes.push_back(netClass);
+    }
+    // No clearance on the board under the smallest KiCad allows anywhere.
+    rules.clearance = std::max(rules.clearance, smallestClearance);
+}
+
+}  // namespace
 
 Board importKicadProject(const std::string& path, KicadProjectReport* report) {
     namespace fs = std::filesystem;
@@ -2054,6 +2274,7 @@ Board importKicadProject(const std::string& path, KicadProjectReport* report) {
     board.name = given.stem().string();
     if (fs::exists(pcb)) {
         importKicadBoard(readFile(pcb), board, report);
+        if (fs::exists(base.string() + ".kicad_pro")) readKicadProjectRules(readFile(base.string() + ".kicad_pro"), board, report);
     } else if (report) {
         report->notes.push_back("The project has no board file; the board is empty.");
     }

@@ -228,10 +228,29 @@ int layerNamed(const std::string& name) {
     if (name == "TOP") return kTop;
     if (name == "BOTTOM") return kBottom;
     if (name.rfind("MID", 0) == 0) return 1 + std::atoi(name.c_str() + 3);
+    if (name.rfind("PLANE", 0) == 0) return 38 + std::atoi(name.c_str() + 5);  // internal planes 1..16: 39..54
     if (name == "TOPOVERLAY") return kTopOverlay;
     if (name == "BOTTOMOVERLAY") return kBottomOverlay;
     if (name == "MULTILAYER") return kMultiLayer;
     return 0;
+}
+
+bool isPlane(int layer) { return layer >= 39 && layer <= 54; }
+
+// The rules of a board: Rules6 holds text records, each after two bytes of its own.
+std::vector<std::map<std::string, std::string>> ruleRecords(const std::string& data) {
+    std::vector<std::map<std::string, std::string>> out;
+    for (std::size_t at = 0; at + 6 <= data.size();) {
+        at += 2;
+        const std::uint32_t n = u32(data, at) & 0xFFFFFF;
+        at += 4;
+        if (at + n > data.size()) break;
+        std::string text = data.substr(at, n);
+        while (!text.empty() && text.back() == '\0') text.pop_back();
+        out.push_back(properties(text));
+        at += n;
+    }
+    return out;
 }
 
 // Binary records: a type byte, then sub-records each with its length before it.
@@ -369,7 +388,25 @@ void importAltiumBoard(const std::string& bytes, Board& board, KicadProjectRepor
             if (layer >= kTop && layer <= kBottom) used.insert(layer);
         }
     }
-    const std::vector<int> copper(used.begin(), used.end());
+    // The layer stack as the file gives it, from the top: LAYERnNEXT runs from the top layer (1) through the
+    // middle layers (2..31) and the internal planes (39..54) to the bottom (32). Without it, the layers the
+    // copper is on, in their order.
+    std::vector<int> copper;
+    if (!boardRecords.empty()) {
+        const auto& record = boardRecords.front();
+        std::set<int> visited;
+        for (int layer = kTop; layer != 0 && visited.insert(layer).second;) {
+            if ((layer >= kTop && layer <= kBottom) || isPlane(layer)) copper.push_back(layer);
+            if (layer == kBottom) break;
+            layer = std::atoi(get(record, "LAYER" + std::to_string(layer) + "NEXT", "0").c_str());
+        }
+        if (copper.empty() || copper.front() != kTop || copper.back() != kBottom) copper.clear();
+        // A layer a track is on that the stack does not name is kept too (a file written oddly).
+        for (int layer : used) {
+            if (!copper.empty() && std::find(copper.begin(), copper.end(), layer) == copper.end()) copper.clear();
+        }
+    }
+    if (copper.empty()) copper.assign(used.begin(), used.end());
     board.copperLayers = static_cast<int>(copper.size());
     const auto copperIndex = [&](int layer) {
         const auto found = std::find(copper.begin(), copper.end(), layer);
@@ -468,7 +505,12 @@ void importAltiumBoard(const std::string& bytes, Board& board, KicadProjectRepor
     }
 
     // Tracks and arcs: copper with a net, lines of the overlay of a component, of the board.
+    int splitLines = 0;
     const auto layTrack = [&](int layer, int netIndex, Point a, Point b, Coord width, std::uint16_t component) {
+        if (isPlane(layer)) {
+            ++splitLines;  // on a plane a line is a gap that splits it, not copper
+            return;
+        }
         if (layer >= kTop && layer <= kBottom) {
             if (!(a == b)) board.tracks.push_back({netIndex, copperIndex(layer), a, b, width});
             return;
@@ -522,9 +564,100 @@ void importAltiumBoard(const std::string& bytes, Board& board, KicadProjectRepor
     }
 
     // Polygons: copper poured on a layer for a net.
-    for (const auto& p : textRecords(stream("Polygons6/Data"))) {
+    // The rules that hold for all: the lowest number of priority wins (1 is first). Rules for a net class
+    // become net classes; Classes6 says which nets are in a class.
+    std::map<std::string, std::map<std::string, std::string>> rule;
+    std::map<std::string, std::map<std::string, std::map<std::string, std::string>>> classRule;  // class -> kind -> rule
+    {
+        std::map<std::string, int> bestPriority;
+        std::map<std::string, int> bestClassPriority;
+        for (const auto& r : ruleRecords(stream("Rules6/Data"))) {
+            if (get(r, "ENABLED", "TRUE") != "TRUE") continue;
+            const std::string kind = get(r, "RULEKIND"), first = get(r, "SCOPE1EXPRESSION", "All"), second = get(r, "SCOPE2EXPRESSION", "All");
+            const int priority = std::atoi(get(r, "PRIORITY", "1").c_str());
+            if (first == "All" && second == "All") {
+                if (!bestPriority.count(kind) || priority < bestPriority[kind]) bestPriority[kind] = priority, rule[kind] = r;
+            } else if (first.rfind("InNetClass('", 0) == 0 && first.size() > 14 && first.substr(first.size() - 2) == "')" && second == "All") {
+                const std::string name = first.substr(12, first.size() - 14);
+                const std::string key = name + "\n" + kind;
+                if (!bestClassPriority.count(key) || priority < bestClassPriority[key]) bestClassPriority[key] = priority, classRule[name][kind] = r;
+            }
+        }
+    }
+    const auto ruled = [&](const char* kind, const char* key, Coord& into) {
+        const auto found = rule.find(kind);
+        if (found != rule.end() && !get(found->second, key).empty()) into = length(get(found->second, key));
+    };
+    if (!rule.empty()) {
+        Rules& rules = board.rules;
+        ruled("Clearance", "GAP", rules.clearance);
+        ruled("Width", "PREFEREDWIDTH", rules.trackWidth);
+        ruled("Width", "MINLIMIT", rules.minTrackWidth);
+        ruled("RoutingVias", "WIDTH", rules.viaDiameter);
+        ruled("RoutingVias", "HOLEWIDTH", rules.viaDrill);
+        ruled("RoutingVias", "MINWIDTH", rules.minViaDiameter);
+        ruled("RoutingVias", "MINHOLEWIDTH", rules.minViaDrill);
+        ruled("HoleSize", "MINLIMIT", rules.minHole);
+        ruled("HoleToHoleClearance", "GAP", rules.holeToHole);
+        ruled("BoardOutlineClearance", "GAP", rules.edgeClearance);
+        ruled("SolderMaskExpansion", "EXPANSION", rules.maskExpansion);
+        ruled("MinimumSolderMaskSliver", "MINSOLDERMASKWIDTH", rules.maskBridge);
+        ruled("SilkToSolderMaskClearance", "GAP", rules.silkClearance);
+        ruled("ComponentClearance", "GAP", rules.courtyardClearance);
+        // Altium checks the ring round a hole only when the maker asks for it.
+        if (rule.count("MinimumAnnularRing")) ruled("MinimumAnnularRing", "MINIMUMRING", rules.minAnnularRing);
+        else rules.minAnnularRing = 0;
+        Coord paste = 0;
+        ruled("PasteMaskExpansion", "EXPANSION", paste);
+        if (paste < 0) rules.pasteShrink = -paste;
+        note("The design rules for all nets came over from the board's rules; rules with other scopes than a net class were left out.");
+    }
+    if (!classRule.empty()) {
+        std::map<std::string, std::vector<std::string>> members;
+        for (const auto& c : textRecords(stream("Classes6/Data"))) {
+            if (get(c, "KIND", "0") != "0") continue;  // net classes only
+            std::vector<std::string>& nets = members[get(c, "NAME")];
+            for (int m = 0;; ++m) {
+                const std::string member = get(c, "M" + std::to_string(m));
+                if (member.empty()) break;
+                nets.push_back(member);
+            }
+        }
+        for (const auto& [name, kinds] : classRule) {
+            NetClass netClass;
+            netClass.name = name;
+            const auto value = [&](const char* kind, const char* key) {
+                const auto found = kinds.find(kind);
+                return found == kinds.end() ? Coord{0} : length(get(found->second, key));
+            };
+            netClass.clearance = value("Clearance", "GAP");
+            netClass.trackWidth = value("Width", "PREFEREDWIDTH");
+            netClass.viaDiameter = value("RoutingVias", "WIDTH");
+            netClass.viaDrill = value("RoutingVias", "HOLEWIDTH");
+            netClass.patterns = members[name];
+            if (!netClass.patterns.empty() && (netClass.clearance > 0 || netClass.trackWidth > 0 || netClass.viaDiameter > 0)) board.rules.classes.push_back(netClass);
+        }
+    }
+    // How pours and planes meet the pads of their net: straight on (Direct) or by spokes (Relief).
+    const auto connectBy = [&](const char* kind, Zone& zone) {
+        const auto found = rule.find(kind);
+        const std::string style = found == rule.end() ? "Relief" : get(found->second, kind == std::string("PlaneConnect") ? "PLANECONNECTSTYLE" : "CONNECTSTYLE", "Relief");
+        zone.padConnection = style == "Direct" ? Zone::PadConnection::Solid : style == "NoConnect" ? Zone::PadConnection::None : Zone::PadConnection::Thermal;
+        if (found != rule.end()) {
+            if (const Coord spoke = length(get(found->second, "RELIEFCONDUCTORWIDTH")); spoke > 0) zone.spokeWidth = spoke;
+            if (const Coord gap = length(get(found->second, "RELIEFAIRGAP")); gap > 0) zone.thermalGap = gap;
+        }
+    };
+
+    // Polygons: copper poured on a layer for a net, in Altium's order of pouring (POURINDEX): a later one
+    // keeps clear of the copper of those before it. Split planes come with the planes below.
+    std::vector<std::map<std::string, std::string>> polygons = textRecords(stream("Polygons6/Data"));
+    std::stable_sort(polygons.begin(), polygons.end(), [](const auto& a, const auto& b) {
+        return std::atoi(get(a, "POURINDEX", "0").c_str()) < std::atoi(get(b, "POURINDEX", "0").c_str());
+    });
+    for (const auto& p : polygons) {
         const int layer = copperIndex(layerNamed(get(p, "LAYER")));
-        if (layer < 0 || get(p, "POLYGONTYPE", "Polygon") != "Polygon") continue;
+        if (layer < 0 || get(p, "POLYGONTYPE", "Polygon") != "Polygon" || isPlane(layerNamed(get(p, "LAYER")))) continue;
         Zone zone;
         zone.layer = layer;
         const std::string netText = get(p, "NET");
@@ -533,9 +666,42 @@ void importAltiumBoard(const std::string& bytes, Board& board, KicadProjectRepor
         if (zone.outline.size() < 3) continue;
         zone.minWidth = std::max<Coord>(length(get(p, "TRACKWIDTH", "10mil")), fromMm(0.1));
         zone.keepIslands = !yes(p, "REMOVEDEAD");
-        zone.padConnection = Zone::PadConnection::Thermal;
+        connectBy("PolygonConnect", zone);
         board.zones.push_back(zone);
     }
+    // Internal planes: copper over the whole board for the net of the plane, or the split planes drawn on it,
+    // each for its net. Pads and vias of other nets keep the clearance of the rules from it.
+    for (int index = 0; index < static_cast<int>(copper.size()); ++index) {
+        const int layer = copper[static_cast<std::size_t>(index)];
+        if (!isPlane(layer)) continue;
+        const std::string planeName = "PLANE" + std::to_string(layer - 38);
+        bool split = false;
+        for (const auto& p : polygons) {
+            if (layerNamed(get(p, "LAYER")) != layer || get(p, "POLYGONTYPE") != "Split Plane") continue;
+            Zone zone;
+            zone.layer = index;
+            zone.net = net(static_cast<std::uint16_t>(std::atoi(get(p, "NET", "65535").c_str())));
+            zone.outline = outlineOf(p);
+            if (zone.outline.size() < 3 || zone.net == 0) continue;
+            zone.minWidth = fromMm(0.2);
+            connectBy("PlaneConnect", zone);
+            board.zones.push_back(zone);
+            split = true;
+        }
+        if (split) continue;
+        const std::string netName = boardRecords.empty() ? std::string() : get(boardRecords.front(), planeName + "NETNAME");
+        if (netName.empty() || netName.front() == '(') {
+            note("An internal plane without a net was left without copper.");
+            continue;
+        }
+        Zone zone;
+        zone.layer = index;
+        zone.net = board.addNet(netName);
+        zone.minWidth = fromMm(0.2);
+        connectBy("PlaneConnect", zone);
+        board.zones.push_back(zone);  // no outline: the whole board
+    }
+    if (splitLines > 0) note("Lines that split an internal plane were left out where the file has no split planes for them: the plane is one net.");
     // Fills: rectangles, turned about their middle. On copper they are copper of their net (poured copper of
     // their outline), on the overlay drawings, on the keep-out layer areas kept free of copper.
     for (const Binary& r : binaryRecords(stream("Fills6/Data"), 1)) {
@@ -903,6 +1069,9 @@ void importAltiumBoard(const std::string& bytes, Board& board, KicadProjectRepor
         report->vias += static_cast<int>(board.vias.size());
         report->zones += static_cast<int>(board.zones.size());
     }
+    // Fills and solid regions are copper as drawn; the polygons are poured round them. The pours go after
+    // them, so each keeps its clearance from them (and from the pours before it).
+    std::stable_partition(board.zones.begin(), board.zones.end(), [](const Zone& zone) { return zone.solid; });
     fillZones(board);
 }
 
@@ -1182,7 +1351,7 @@ Board importAltiumProject(const std::string& path, KicadProjectReport* report) {
         bool inParameter = false;
         std::string parameterName;
         for (std::string line; std::getline(lines, line);) {
-            if (!line.empty() && line.back() == '\r') line.pop_back();
+            while (!line.empty() && std::isspace(static_cast<unsigned char>(line.back()))) line.pop_back();
             if (!line.empty() && line.front() == '[') {
                 inParameter = line.rfind("[Parameter", 0) == 0;
                 parameterName.clear();
@@ -1208,6 +1377,23 @@ Board importAltiumProject(const std::string& path, KicadProjectReport* report) {
     }
     Board board;
     board.name = given.stem().string();
+    if (!pcb.empty() && !fs::exists(pcb)) {
+        // A project renamed with its board but not the line naming it: the board of the project's own name
+        // beside it, or the only board there.
+        fs::path found;
+        int boards = 0;
+        for (const auto& entry : fs::directory_iterator(given.parent_path())) {
+            std::string kind = entry.path().extension().string();
+            std::transform(kind.begin(), kind.end(), kind.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+            if (kind != ".pcbdoc") continue;
+            ++boards;
+            if (entry.path().stem() == given.stem() || found.empty()) found = entry.path();
+        }
+        if (!found.empty() && (boards == 1 || found.stem() == given.stem())) {
+            if (report) report->notes.push_back("The board the project names (" + pcb.filename().string() + ") is not there; " + found.filename().string() + " beside it was taken.");
+            pcb = found;
+        }
+    }
     if (!pcb.empty()) {
         if (fs::exists(pcb)) importAltiumBoard(readFile(pcb), board, report, parameters);
         else if (report) report->notes.push_back("The board of the project was not found.");
