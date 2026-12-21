@@ -86,8 +86,8 @@ Result autoroute(core::Board& board, const Options& options = {});
 int straighten(core::Board& board, const std::vector<std::size_t>& tracks);
 
 // Rounds the corners of the given tracks: where two of them of one net, width and layer meet, with no via,
-// pad or third track there, the corner becomes an arc of that radius laid as short straight pieces (one
-// for every 15 degrees of turn at most). The arc touches both tracks and needs at most half of each; a
+// pad or third track there, the corner becomes an arc of that radius: one track that is an arc (Track::bow),
+// written to the Gerber as one circular stroke. The arc touches both tracks and needs at most half of each; a
 // shorter track gets a smaller radius. A corner whose arc would break the clearance, edge, cutout or
 // keepout rules stays as it is. Tracks not given are left as they are; the tracks of the board are
 // renumbered. Returns how many corners were rounded. Poured copper is not poured again.

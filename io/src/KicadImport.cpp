@@ -1394,10 +1394,27 @@ struct SchReader {
                     for (std::size_t n = 0; n + 1 < heights->items.size(); ++n) table.rows.push_back(fromMm(heights->number(n)));
                 }
                 std::vector<std::string> texts;
+                std::vector<char> aligns;
+                std::vector<std::pair<int, int>> spans;   // columns, rows of each cell; 0 0 under a joined one
                 bool first = true;
                 for (const Node& cell : item.child("cells")->items) {
                     if (cell.head() != "table_cell") continue;
                     texts.push_back(cell.value(0));
+                    char align = 'c';   // KiCad: neither left nor right is the middle
+                    if (const Node* effects = cell.child("effects")) {
+                        if (const Node* justify = effects->child("justify")) {
+                            for (std::size_t k = 0; k < justify->items.size(); ++k) {
+                                if (justify->value(k) == "left") align = 'l';
+                                if (justify->value(k) == "right") align = 'r';
+                            }
+                        }
+                    }
+                    aligns.push_back(align);
+                    if (const Node* span = cell.child("span"); span && span->items.size() >= 3) {
+                        spans.push_back({static_cast<int>(span->number(0)), static_cast<int>(span->number(1))});
+                    } else {
+                        spans.push_back({1, 1});
+                    }
                     if (first && cell.child("at")) table.at = schPoint(*cell.child("at"));
                     if (first) {
                         if (const Node* effects = cell.child("effects")) {
@@ -1411,6 +1428,12 @@ struct SchReader {
                 const int rows = std::max(static_cast<int>(table.rows.size()), (static_cast<int>(texts.size()) + columns - 1) / columns);
                 table.resize(rows, columns);
                 for (std::size_t n = 0; n < texts.size(); ++n) table.cells[n / static_cast<std::size_t>(columns)][n % static_cast<std::size_t>(columns)] = texts[n];
+                table.align.assign(static_cast<std::size_t>(rows), std::string(static_cast<std::size_t>(columns), 'l'));
+                for (std::size_t n = 0; n < aligns.size(); ++n) {
+                    const int r = static_cast<int>(n) / columns, c = static_cast<int>(n) % columns;
+                    table.align[static_cast<std::size_t>(r)][static_cast<std::size_t>(c)] = aligns[n];
+                    if (spans[n].first > 1 || spans[n].second > 1) table.merge(r, c, std::max(1, spans[n].second), std::max(1, spans[n].first));
+                }
                 if (const Node* border = item.child("border")) {
                     if (const Node* header = border->child("header")) table.header = header->value(0) != "no";
                 }
@@ -2088,9 +2111,20 @@ void importKicadBoard(const std::string& text, Board& board, KicadProjectReport*
             track.net = netOf(item);
             track.layer = layerOf(item.child("layer") ? item.child("layer")->value(0) : "F.Cu");
             track.width = item.child("width") ? fromMm(item.child("width")->number(0)) : fromMm(0.25);
-            for (const auto& [from, to] : arcChords(place(raw(*item.child("start"))), place(raw(*item.child("mid"))), place(raw(*item.child("end"))))) {
-                track.a = from;
-                track.b = to;
+            // One track that is an arc, as KiCad has it: from its start to its end through its middle.
+            track.a = place(raw(*item.child("start")));
+            track.b = place(raw(*item.child("end")));
+            track.bow = arcBow(track.a, track.b, place(raw(*item.child("mid"))));
+            if (track.a == track.b) {
+                // A whole circle cannot be one arc: it is two halves.
+                for (const auto& [from, to] : arcChords(track.a, place(raw(*item.child("mid"))), track.b)) {
+                    Track piece = track;
+                    piece.bow = 0;
+                    piece.a = from;
+                    piece.b = to;
+                    board.tracks.push_back(piece);
+                }
+            } else {
                 board.tracks.push_back(track);
             }
             if (report) ++report->tracks;
@@ -2144,10 +2178,18 @@ void importKicadBoard(const std::string& text, Board& board, KicadProjectReport*
             if (const Node* connect = item.child("connect_pads")) {
                 if (connect->value(0) == "yes") zone.padConnection = Zone::PadConnection::Solid;
                 if (connect->value(0) == "no") zone.padConnection = Zone::PadConnection::None;
+                if (const Node* gap = connect->child("clearance")) zone.clearance = std::max<Coord>(0, fromMm(gap->number(0)));
             }
+            if (const Node* priority = item.child("priority")) zone.priority = static_cast<int>(priority->number(0));
+            if (const Node* name = item.child("name")) zone.name = name->value(0);
             if (const Node* fill = item.child("fill")) {
                 if (const Node* gap = fill->child("thermal_gap")) zone.thermalGap = fromMm(gap->number(0));
                 if (const Node* spoke = fill->child("thermal_bridge_width")) zone.spokeWidth = fromMm(spoke->number(0));
+                if (const Node* mode = fill->child("mode"); mode && mode->value(0) == "hatch") {
+                    zone.hatched = true;
+                    if (const Node* width = fill->child("hatch_thickness")) zone.hatchWidth = std::max<Coord>(zone.minWidth, fromMm(width->number(0)));
+                    if (const Node* gap = fill->child("hatch_gap")) zone.hatchGap = std::max<Coord>(fromMm(0.1), fromMm(gap->number(0)));
+                }
             }
             for (const std::string& layer : layers) {
                 if (!isCopper(layer) || layer == "*.Cu" || layer == "F&B.Cu") continue;

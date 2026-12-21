@@ -244,7 +244,12 @@ std::map<std::string, std::string> fabricationFiles(const Board& board, const st
             }
         }
         for (const Track& track : board.tracks) {
-            if (track.layer == layer) {
+            if (track.layer != layer) continue;
+            TrackArc arc;
+            if (trackArc(track, arc)) {
+                // One circular stroke (G02/G03) around its centre.
+                gerber.arc(track.a, track.b, {static_cast<Coord>(std::llround(arc.centreX)), static_cast<Coord>(std::llround(arc.centreY))}, arc.sweep < 0, track.width);
+            } else {
                 gerber.line(track.a, track.b, track.width);
             }
         }

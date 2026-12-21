@@ -21,6 +21,7 @@
 #include "ctrlboard/core/Length.h"
 #include "ctrlboard/drc/Drc.h"
 #include "ctrlboard/io/BoardFile.h"
+#include "ctrlboard/core/Zones.h"
 #include "ctrlboard/io/Outputs.h"
 #include "helpers.h"
 
@@ -823,6 +824,47 @@ TEST_CASE("A dimension on a layer holds on to a via and follows it when it is mo
     REQUIRE(read.layerDimensions.size() == 2);
     REQUIRE_FALSE(read.layerDimensions[0].b.held());
     REQUIRE(read.layerDimensions[0].b.at == Point{fromMm(12), fromMm(9)});
+}
+
+TEST_CASE("A dimension on a layer holds on to a track and follows it when the track is moved") {
+    Board board;
+    board.setRectangularOutline(fromMm(30), fromMm(20));
+    const int net = board.addNet("SIG");
+    board.tracks.push_back({net, 0, {fromMm(5), fromMm(10)}, {fromMm(15), fromMm(10)}, fromMm(0.3)});
+    board.tracks.push_back({net, 0, {fromMm(15), fromMm(10)}, {fromMm(15), fromMm(18)}, fromMm(0.3)});
+    // On the copper of the first track, 4 mm along it: the end is on its middle line there.
+    const DimensionEnd onTrack = dimensionEndAt(board, {fromMm(9), fromMm(10.1)});
+    REQUIRE(onTrack.held());
+    REQUIRE(onTrack.trackIndex == 0);
+    REQUIRE(onTrack.along == Catch::Approx(0.4));
+    REQUIRE(onTrack.at == Point{fromMm(9), fromMm(10)});
+    REQUIRE(addLayerDimension(board, {0, fromMm(10)}, {fromMm(9), fromMm(10)}, fromMm(-3), DrawLayer::Drawings, false) == 8);
+    REQUIRE(board.tracks[0].id == 1);
+    REQUIRE(board.tracks[1].id == 0);
+    REQUIRE(board.layerDimensions[0].b.track == 1);
+    const int group = board.layerDimensions[0].group;
+    const auto number = [&](const Board& b) {
+        for (const FootprintGraphic& drawing : b.drawings) {
+            if (drawing.group == group && drawing.kind == FootprintGraphic::Kind::Text) return drawing.text;
+        }
+        return std::string("none");
+    };
+    REQUIRE(number(board) == "9.00");
+    // The track is moved 2 mm to the right and stretched: the end keeps its share of the way.
+    board.tracks[0].a.x += fromMm(2);
+    board.tracks[0].b.x += fromMm(4);
+    REQUIRE(refreshLayerDimensions(board) == 1);
+    REQUIRE(number(board) == "11.80");   // 7 + 0.4 * 12
+    // Kept in the file.
+    const Board read = ctrlboard::io::readBoard(ctrlboard::io::writeBoard(board));
+    REQUIRE(read.tracks[0].id == 1);
+    REQUIRE(read.layerDimensions[0].b.track == 1);
+    REQUIRE(read.layerDimensions[0].b.along == Catch::Approx(0.4));
+    // Deleted, the end lets go and stays where it was.
+    board.tracks.erase(board.tracks.begin());
+    refreshLayerDimensions(board);
+    REQUIRE_FALSE(board.layerDimensions[0].b.held());
+    REQUIRE(board.layerDimensions[0].b.at == Point{fromMm(11.8), fromMm(10)});
 }
 
 TEST_CASE("A dimension holds on to a corner of a cutout and keeps it when the ring gets another corner") {
@@ -2259,4 +2301,193 @@ TEST_CASE("The packages of the basic library wear a body, silkscreen and a court
             REQUIRE(pad.offset.y + pad.height / 2 <= top);
         }
     }
+}
+
+TEST_CASE("Areas between the footprints of a group join it and move, turn and flip with it") {
+    Board board;
+    board.setRectangularOutline(fromMm(60), fromMm(40));
+    board.copperLayers = 4;
+    board.footprints = {test::chip("R1", 10, 10), test::chip("R2", 20, 10), test::chip("R3", 40, 30)};
+    const int gnd = board.addNet("GND");
+    const auto square = [](double x, double y, double size) {
+        return std::vector<Point>{{fromMm(x), fromMm(y)}, {fromMm(x + size), fromMm(y)}, {fromMm(x + size), fromMm(y + size)}, {fromMm(x), fromMm(y + size)}};
+    };
+    Zone under;
+    under.net = gnd;
+    under.layer = 1;
+    under.outline = square(13, 9.7, 0.5);   // between R1 and R2
+    under.keepIslands = true;             // nothing of GND there: kept for the test
+    Zone whole;                            // over the whole board: never part of a group
+    whole.net = gnd;
+    whole.layer = 3;
+    Zone away = under;
+    away.outline = square(30, 25, 2);
+    board.zones = {under, whole, away};
+    Keepout keep;
+    keep.layer = 0;
+    keep.outline = square(15, 9.6, 0.5);
+    board.keepouts = {keep};
+    RuleArea rules;
+    rules.name = "fine";
+    rules.outline = square(12, 9.7, 0.4);
+    board.ruleAreas = {rules};
+    fillZones(board);
+    REQUIRE(!board.zones[0].fill.empty());
+    const int group = board.freeGroup();
+    board.footprints[0].group = board.footprints[1].group = group;
+    REQUIRE(board.groupCopper(group) == 3);   // the small pour, the keepout and the area with rules
+    REQUIRE(board.zones[0].group == group);
+    REQUIRE(board.zones[1].group == 0);
+    REQUIRE(board.zones[2].group == 0);
+    REQUIRE(board.keepouts[0].group == group);
+    REQUIRE(board.ruleAreas[0].group == group);
+    // Kept in the file.
+    const Board loaded = ctrlboard::io::readBoard(ctrlboard::io::writeBoard(board));
+    REQUIRE(loaded.zones[0].group == group);
+    REQUIRE(loaded.keepouts[0].group == group);
+    REQUIRE(loaded.ruleAreas[0].group == group);
+    // Moved: the outlines go along, the pour is emptied to be poured again.
+    REQUIRE(board.moveGroup(group, {fromMm(5), fromMm(2)}) == 2 + 3);
+    REQUIRE(board.zones[0].outline[0] == Point{fromMm(18), fromMm(11.7)});
+    REQUIRE(board.zones[0].fill.empty());
+    REQUIRE(board.zones[2].outline == away.outline);
+    REQUIRE(board.keepouts[0].outline[0] == Point{fromMm(20), fromMm(11.6)});
+    REQUIRE(board.ruleAreas[0].outline[0] == Point{fromMm(17), fromMm(11.7)});
+    // Turned a quarter round R1 (now at 15, 12): (18, 11.7) is 3 mm right, 0.3 mm down of it -> 0.3 mm right, 3 mm up.
+    const Point pivot = board.footprints[0].position;
+    REQUIRE(board.rotateGroup(group, pivot) == 2 + 3);
+    REQUIRE(board.zones[0].outline[0] == Point{pivot.x + fromMm(0.3), pivot.y + fromMm(3)});
+    // Flipped: to the mirrored layer (In1 of four -> In2), a keepout on the front to the back.
+    REQUIRE(board.flipGroup(group, pivot) == 2 + 3);
+    REQUIRE(board.zones[0].layer == 2);
+    REQUIRE(board.keepouts[0].layer == 3);
+    REQUIRE(board.ruleAreas[0].layer == -1);   // all layers stay all layers
+    // Poured again where it is now.
+    fillZones(board);
+    REQUIRE(!board.zones[0].fill.empty());
+    // Ungrouped when the group goes.
+    REQUIRE(board.ungroupCopper(group) >= 3);
+    REQUIRE(board.zones[0].group == 0);
+    REQUIRE(board.keepouts[0].group == 0);
+}
+
+TEST_CASE("IPC-7351B: SOD, DPAK with its heat tab, and the standard outlines to start from") {
+    namespace ipc = ctrlboard::core::ipc;
+    using Catch::Approx;
+    // Every standard outline gives a land pattern, each under its own name.
+    std::set<std::string> names;
+    for (const ipc::StandardPackage& standard : ipc::standardPackages()) {
+        INFO(standard.name);
+        const PackageSpec spec = ipc::ipcPackage(standard.package);
+        CHECK(!makePackage(spec).pads.empty());
+        CHECK(names.insert(spec.name).second);
+    }
+    CHECK(ipc::standardPackages().size() >= 20);
+    const auto find = [](const std::string& name) {
+        for (const ipc::StandardPackage& standard : ipc::standardPackages()) {
+            if (standard.name.rfind(name, 0) == 0) return standard.package;
+        }
+        FAIL("no " + name);
+        return ipc::Package{};
+    };
+    CHECK(ipc::ipcName(find("SOIC-8")) == "SOIC127P600X175-8N");
+    CHECK(ipc::ipcName(find("SOT-23 (")) == "SOT95P237X112-3N");
+    CHECK(ipc::ipcName(find("TSSOP-20")) == "SOP65P640X120-20N");
+    // Four sides, the pad under the body, and the heat tab: ready too.
+    CHECK(ipc::ipcName(find("LQFP-64")) == "QFP50P1200X1200X160-64N");
+    CHECK(ipc::ipcName(find("QFN-32")) == "QFN50P500X500X100-33N");
+    CHECK(ipc::ipcName(find("DPAK")) == "TO228P991X238-3N");
+    CHECK(makePackage(ipc::ipcPackage(find("D2PAK"))).pads.size() == 3);
+    CHECK(makePackage(ipc::ipcPackage(find("QFN-48"))).pads.size() == 49);
+    // SOD-123: named in tenths as IPC-7351B does, two pads facing each other on X.
+    const ipc::Package sod = find("SOD-123");
+    CHECK(ipc::ipcName(sod) == "SOD3716X135N");
+    const std::vector<Pad> diode = makePackage(ipc::ipcPackage(sod)).pads;
+    REQUIRE(diode.size() == 2);
+    CHECK(diode[0].offset.y == 0);
+    CHECK(diode[1].offset.y == 0);
+    CHECK(diode[0].offset.x == -diode[1].offset.x);
+    CHECK(diode[0].width == diode[1].width);
+
+    // DPAK (TO-252): three lead places, the middle one cut off, and the heat tab on the other side.
+    ipc::Package dpak;
+    dpak.family = ipc::Family::Dpak;
+    dpak.pins = 3;
+    dpak.skip = {2};
+    dpak.pitch = 2.28;
+    dpak.span = {9.40, 10.41};
+    dpak.length = {1.40, 1.78};
+    dpak.width = {0.63, 0.89};
+    dpak.secondWidth = {4.95, 5.46};
+    dpak.tabLength = {5.00, 5.60};
+    dpak.height = 2.38;
+    CHECK(ipc::ipcName(dpak) == "TO228P991X238-3N");
+    std::vector<ipc::Land> lands;
+    const PackageSpec spec = ipc::ipcPackage(dpak, &lands);
+    REQUIRE(lands.size() == 2);
+    const std::vector<Pad> pads = makePackage(spec).pads;
+    REQUIRE(pads.size() == 3);
+    const Pad& tab = pads[2];
+    // The leads at +-2.28 mm on the left, the tab in the middle of the right; outer ends at the same distance.
+    CHECK(pads[0].offset.x < 0);
+    CHECK(std::abs(pads[0].offset.y) == fromMm(2.28));
+    CHECK(tab.offset.x > 0);
+    CHECK(tab.offset.y == 0);
+    CHECK(tab.height == fromMm(lands[1].x));
+    CHECK(tab.width > pads[0].width);   // longer across the row
+    const Coord leadOuter = -pads[0].offset.x + pads[0].width / 2, tabOuter = tab.offset.x + tab.width / 2;
+    CHECK(std::abs(leadOuter - tabOuter) <= 1);
+    CHECK(tabOuter == fromMm(lands[0].z / 2));
+    // Without the tab's sizes it cannot be worked out.
+    ipc::Package missing = dpak;
+    missing.tabLength = {};
+    CHECK_THROWS_AS(ipc::ipcPackage(missing), std::invalid_argument);
+}
+
+TEST_CASE("A group in a group moves, turns and flips with the outer one, and comes apart level by level") {
+    Board board;
+    board.setRectangularOutline(fromMm(60), fromMm(40));
+    board.footprints = {test::chip("R1", 10, 10), test::chip("R2", 20, 10), test::chip("C1", 30, 10), test::chip("C2", 40, 10)};
+    const int net = board.addNet("A");
+    board.tracks.push_back({net, 0, {fromMm(10.8), fromMm(10)}, {fromMm(19.2), fromMm(10)}, fromMm(0.2)});   // R1-R2
+    board.tracks.push_back({net, 0, {fromMm(20.8), fromMm(10)}, {fromMm(29.2), fromMm(10)}, fromMm(0.2)});   // R2-C1: between the groups
+    // R1 and R2 a group, with their track.
+    const int inner = board.groupAround({0, 1});
+    REQUIRE(board.groupCopper(inner) == 1);
+    CHECK(board.tracks[0].group == inner);
+    // That group and C1 in one around them: the inner one stays, C1 joins directly; the track between joins the outer.
+    const int outer = board.groupAround({0, 2});
+    CHECK(outer != inner);
+    CHECK(board.groupParents.at(inner) == outer);
+    CHECK(board.footprints[0].group == inner);
+    CHECK(board.footprints[2].group == outer);
+    CHECK(board.topGroup(inner) == outer);
+    CHECK(board.inGroup(inner, outer));
+    CHECK(!board.inGroup(outer, inner));
+    CHECK(board.groupCopper(outer) == 1);
+    CHECK(board.tracks[1].group == outer);
+    // Kept in the file.
+    const Board loaded = ctrlboard::io::readBoard(ctrlboard::io::writeBoard(board));
+    CHECK(loaded.groupParents == board.groupParents);
+    // The outer group moves everything; C2 stays.
+    REQUIRE(board.moveGroup(outer, {fromMm(1), fromMm(2)}) == 3 + 2);
+    CHECK(board.footprints[0].position == Point{fromMm(11), fromMm(12)});
+    CHECK(board.footprints[2].position == Point{fromMm(31), fromMm(12)});
+    CHECK(board.footprints[3].position == Point{fromMm(40), fromMm(10)});
+    CHECK(board.tracks[0].a == Point{fromMm(11.8), fromMm(12)});
+    CHECK(board.tracks[1].a == Point{fromMm(21.8), fromMm(12)});
+    // The inner one alone moves only itself.
+    REQUIRE(board.moveGroup(inner, {fromMm(-1), 0}) == 2 + 1);
+    CHECK(board.footprints[2].position == Point{fromMm(31), fromMm(12)});
+    // Turned and flipped as one block.
+    CHECK(board.rotateGroup(outer, board.footprints[0].position) == 3 + 2);
+    CHECK(board.flipGroup(outer, board.footprints[0].position) == 3 + 2);
+    CHECK(board.footprints[2].side == Side::Back);
+    // Undone level by level: the outer level goes, the inner group stays.
+    CHECK(board.ungroupLevel(outer) >= 2);
+    CHECK(board.groupParents.empty());
+    CHECK(board.footprints[0].group == inner);
+    CHECK(board.footprints[2].group == 0);
+    CHECK(board.tracks[1].group == 0);
+    CHECK(board.tracks[0].group == inner);
 }

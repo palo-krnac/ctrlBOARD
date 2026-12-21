@@ -298,7 +298,23 @@ struct SchTable {
     Coord textSize = 1'270'000;   // height of the letters
     bool header = true;           // the first row in bold
     int rotation = 0;             // a quarter turn to the left about its middle for each 90, as KiCad turns tables
+    // How each cell lines up its text: align[row][column] is 'l', 'c' or 'r'; a cell not given is to the left.
+    std::vector<std::string> align;
+    // Cells joined into one: from the cell at row, column over so many rows and columns. Its text is that of
+    // the first cell; the others are hidden under it.
+    struct Merge {
+        int row = 0, column = 0, rows = 1, columns = 1;
+        bool operator==(const Merge&) const = default;
+    };
+    std::vector<Merge> merged;
     bool operator==(const SchTable&) const = default;
+    char alignOf(int row, int column) const;
+    // The join a cell lies in, or nullptr; and whether the cell is hidden under the first cell of one.
+    const Merge* mergeAt(int row, int column) const;
+    bool hidden(int row, int column) const;
+    // Joins the cells from (row, column) over rows x columns into one, taking the place of joins it overlaps;
+    // 1 x 1 just undoes the join there. False when it reaches out of the table.
+    bool merge(int row, int column, int rows, int columns);
     Coord width() const;
     Coord height() const;
     // The room it takes on the sheet, turned as it is: lower left and upper right corner. `at` stays the upper

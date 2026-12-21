@@ -73,8 +73,60 @@ Coord Board::clearanceAround(int a, int b, const Shape& shape, int layer) const 
     return wider > 0 ? wider : tighter > 0 ? tighter : usual;
 }
 
+int Board::topGroup(int group) const {
+    for (int steps = 0; group != 0 && steps < 1000; ++steps) {
+        const auto parent = groupParents.find(group);
+        if (parent == groupParents.end() || parent->second == 0 || parent->second == group) break;
+        group = parent->second;
+    }
+    return group;
+}
+
+bool Board::inGroup(int itemGroup, int group) const {
+    if (itemGroup == 0 || group == 0) return false;
+    for (int steps = 0; itemGroup != 0 && steps < 1000; ++steps) {
+        if (itemGroup == group) return true;
+        const auto parent = groupParents.find(itemGroup);
+        if (parent == groupParents.end()) return false;
+        itemGroup = parent->second;
+    }
+    return false;
+}
+
+int Board::groupAround(const std::vector<int>& footprintIndices) {
+    const int around = freeGroup();
+    for (int index : footprintIndices) {
+        if (index < 0 || index >= static_cast<int>(footprints.size())) continue;
+        Footprint& footprint = footprints[static_cast<std::size_t>(index)];
+        const int top = topGroup(footprint.group);
+        if (top == 0) footprint.group = around;
+        else if (top != around) groupParents[top] = around;
+    }
+    return around;
+}
+
+int Board::ungroupLevel(int group) {
+    if (group == 0) return 0;
+    int touched = 0;
+    for (auto it = groupParents.begin(); it != groupParents.end();) {
+        if (it->second == group) {
+            it = groupParents.erase(it);
+            ++touched;
+        } else {
+            ++it;
+        }
+    }
+    for (Footprint& footprint : footprints) {
+        if (footprint.group == group) footprint.group = 0, ++touched;
+    }
+    touched += ungroupCopper(group);
+    groupParents.erase(group);
+    return touched;
+}
+
 int Board::freeGroup() const {
     int highest = 0;
+    for (const auto& [child, parent] : groupParents) highest = std::max({highest, child, parent});
     for (const Footprint& footprint : footprints) highest = std::max(highest, footprint.group);
     for (const Track& track : tracks) highest = std::max(highest, track.group);
     for (const Via& via : vias) highest = std::max(highest, via.group);
@@ -82,13 +134,49 @@ int Board::freeGroup() const {
     return highest + 1;
 }
 
+namespace {
+
+// Every corner of the areas of a group (poured copper, keepouts, areas with rules of their own) put through
+// `move`; with `mirror` they go to the mirrored layer as well. Poured copper is emptied, to be poured again.
+template <typename Move>
+int moveAreas(Board& board, int group, Move move, bool mirror) {
+    int count = 0;
+    const auto layer = [&](int was) { return was < 0 || !mirror ? was : board.copperLayers - 1 - was; };
+    for (Zone& zone : board.zones) {
+        if (!board.inGroup(zone.group, group) || zone.outline.empty()) continue;
+        for (Point& p : zone.outline) p = move(p);
+        if (mirror) std::reverse(zone.outline.begin(), zone.outline.end());
+        zone.layer = layer(zone.layer);
+        zone.fill.clear();
+        zone.filled.clear();
+        ++count;
+    }
+    for (Keepout& keepout : board.keepouts) {
+        if (!board.inGroup(keepout.group, group)) continue;
+        for (Point& p : keepout.outline) p = move(p);
+        if (mirror) std::reverse(keepout.outline.begin(), keepout.outline.end());
+        keepout.layer = layer(keepout.layer);
+        ++count;
+    }
+    for (RuleArea& area : board.ruleAreas) {
+        if (!board.inGroup(area.group, group)) continue;
+        for (Point& p : area.outline) p = move(p);
+        if (mirror) std::reverse(area.outline.begin(), area.outline.end());
+        area.layer = layer(area.layer);
+        ++count;
+    }
+    return count;
+}
+
+}  // namespace
+
 int Board::groupCopper(int group) {
     if (group == 0) return 0;
     // The box around the pads of the footprints of the group.
     bool any = false;
     double minX = 0, minY = 0, maxX = 0, maxY = 0;
     for (const Footprint& footprint : footprints) {
-        if (footprint.group != group) continue;
+        if (!inGroup(footprint.group, group)) continue;
         for (const Pad& pad : footprint.pads) {
             const Shape shape = padShape(footprint, pad);
             const Vec2 low = shape.min(), high = shape.max();
@@ -116,6 +204,19 @@ int Board::groupCopper(int group) {
             ++joined;
         }
     }
+    // Areas that lie wholly within the box: the pour under a part, its keepout, its rules.
+    const auto within = [&](const std::vector<Point>& outline) {
+        return !outline.empty() && std::all_of(outline.begin(), outline.end(), inside);
+    };
+    for (Zone& zone : zones) {
+        if (zone.group == 0 && within(zone.outline)) zone.group = group, ++joined;
+    }
+    for (Keepout& keepout : keepouts) {
+        if (keepout.group == 0 && within(keepout.outline)) keepout.group = group, ++joined;
+    }
+    for (RuleArea& area : ruleAreas) {
+        if (area.group == 0 && within(area.outline)) area.group = group, ++joined;
+    }
     return joined;
 }
 
@@ -127,6 +228,15 @@ int Board::ungroupCopper(int group) {
     }
     for (Via& via : vias) {
         if (via.group == group) via.group = 0, ++left;
+    }
+    for (Zone& zone : zones) {
+        if (zone.group == group) zone.group = 0, ++left;
+    }
+    for (Keepout& keepout : keepouts) {
+        if (keepout.group == group) keepout.group = 0, ++left;
+    }
+    for (RuleArea& area : ruleAreas) {
+        if (area.group == group) area.group = 0, ++left;
     }
     return left;
 }
@@ -201,66 +311,68 @@ int Board::moveGroup(int group, Point by) {
     if (group == 0 || (by.x == 0 && by.y == 0)) return 0;
     int moved = 0;
     for (Footprint& footprint : footprints) {
-        if (footprint.group == group && !footprint.locked) {
+        if (inGroup(footprint.group, group) && !footprint.locked) {
             footprint.position = {footprint.position.x + by.x, footprint.position.y + by.y};
             ++moved;
         }
     }
     for (Track& track : tracks) {
-        if (track.group == group && !track.locked) {
+        if (inGroup(track.group, group) && !track.locked) {
             track.a = {track.a.x + by.x, track.a.y + by.y};
             track.b = {track.b.x + by.x, track.b.y + by.y};
             ++moved;
         }
     }
     for (Via& via : vias) {
-        if (via.group == group && !via.locked) {
+        if (inGroup(via.group, group) && !via.locked) {
             via.position = {via.position.x + by.x, via.position.y + by.y};
             ++moved;
         }
     }
+    moved += moveAreas(*this, group, [&](Point p) { return Point{p.x + by.x, p.y + by.y}; }, false);
     return moved;
 }
 
 int Board::rotateGroup(int group, Point around) {
     if (group == 0) return 0;
     for (const Footprint& footprint : footprints) {
-        if (footprint.group == group && footprint.locked) return 0;
+        if (inGroup(footprint.group, group) && footprint.locked) return 0;
     }
     const auto turned = [&](Point p) { return Point{around.x - (p.y - around.y), around.y + (p.x - around.x)}; };
     int count = 0;
     for (Footprint& footprint : footprints) {
-        if (footprint.group != group) continue;
+        if (!inGroup(footprint.group, group)) continue;
         footprint.position = turned(footprint.position);
         footprint.rotation = std::fmod(footprint.rotation + 90.0, 360.0);
         ++count;
     }
     if (count == 0) return 0;
     for (Track& track : tracks) {
-        if (track.group == group && !track.locked) {
+        if (inGroup(track.group, group) && !track.locked) {
             track.a = turned(track.a);
             track.b = turned(track.b);
             ++count;
         }
     }
     for (Via& via : vias) {
-        if (via.group == group && !via.locked) {
+        if (inGroup(via.group, group) && !via.locked) {
             via.position = turned(via.position);
             ++count;
         }
     }
+    count += moveAreas(*this, group, turned, false);
     return count;
 }
 
 int Board::flipGroup(int group, Point around) {
     if (group == 0) return 0;
     for (const Footprint& footprint : footprints) {
-        if (footprint.group == group && footprint.locked) return 0;
+        if (inGroup(footprint.group, group) && footprint.locked) return 0;
     }
     const auto mirrored = [&](Point p) { return Point{2 * around.x - p.x, p.y}; };
     int count = 0;
     for (Footprint& footprint : footprints) {
-        if (footprint.group != group) continue;
+        if (!inGroup(footprint.group, group)) continue;
         footprint.position = mirrored(footprint.position);
         footprint.side = footprint.side == Side::Front ? Side::Back : Side::Front;
         // Seen in a mirror a turn goes the other way round.
@@ -269,15 +381,16 @@ int Board::flipGroup(int group, Point around) {
     }
     if (count == 0) return 0;
     for (Track& track : tracks) {
-        if (track.group == group && !track.locked) {
+        if (inGroup(track.group, group) && !track.locked) {
             track.a = mirrored(track.a);
             track.b = mirrored(track.b);
+            track.bow = -track.bow;   // an arc mirrored bends the other way
             track.layer = copperLayers - 1 - track.layer;
             ++count;
         }
     }
     for (Via& via : vias) {
-        if (via.group == group && !via.locked) {
+        if (inGroup(via.group, group) && !via.locked) {
             via.position = mirrored(via.position);
             if (!viaIsThrough(*this, via)) {
                 // A blind or buried via goes to the other side with the tracks it joins.
@@ -288,6 +401,7 @@ int Board::flipGroup(int group, Point around) {
             ++count;
         }
     }
+    count += moveAreas(*this, group, mirrored, true);
     return count;
 }
 
@@ -309,6 +423,7 @@ int Board::flipBlock(const std::vector<int>& footprintIndices, const std::vector
         if (track.locked) continue;
         track.a = mirrored(track.a);
         track.b = mirrored(track.b);
+        track.bow = -track.bow;
         track.layer = copperLayers - 1 - track.layer;
         ++count;
     }
@@ -353,6 +468,33 @@ bool endNow(const Board& board, const DimensionEnd& end, Point& now) {
             }
         }
         return false;  // deleted, or ripped up and laid anew by the router: the end stays where it was
+    }
+    if (end.track > 0) {
+        for (const Track& track : board.tracks) {
+            if (track.id != end.track) continue;
+            const double t = std::clamp(end.along, 0.0, 1.0);
+            if (track.bow != 0) {
+                // Along the arc: the point at that share of its way.
+                const std::vector<Point> way = trackPoints(track);
+                double total = 0;
+                for (std::size_t i = 1; i < way.size(); ++i) total += std::hypot(static_cast<double>(way[i].x - way[i - 1].x), static_cast<double>(way[i].y - way[i - 1].y));
+                double left = total * t;
+                for (std::size_t i = 1; i < way.size(); ++i) {
+                    const double piece = std::hypot(static_cast<double>(way[i].x - way[i - 1].x), static_cast<double>(way[i].y - way[i - 1].y));
+                    if (left <= piece || i + 1 == way.size()) {
+                        const double u = piece > 0 ? std::min(1.0, left / piece) : 0;
+                        now = {way[i - 1].x + static_cast<Coord>(std::llround(static_cast<double>(way[i].x - way[i - 1].x) * u)),
+                               way[i - 1].y + static_cast<Coord>(std::llround(static_cast<double>(way[i].y - way[i - 1].y) * u))};
+                        return true;
+                    }
+                    left -= piece;
+                }
+            }
+            now = {track.a.x + static_cast<Coord>(std::llround(static_cast<double>(track.b.x - track.a.x) * t)),
+                   track.a.y + static_cast<Coord>(std::llround(static_cast<double>(track.b.y - track.a.y) * t))};
+            return true;
+        }
+        return false;  // deleted or laid anew: the end stays where it was
     }
     if (end.outline >= 0) {
         if (end.cutout >= static_cast<int>(board.cutouts.size())) return false;
@@ -409,6 +551,19 @@ DimensionEnd dimensionEndAt(const Board& board, Point point) {
             return end;
         }
     }
+    // On a track: where along it (a straight one; an arc by the share of its chord).
+    for (std::size_t i = 0; i < board.tracks.size(); ++i) {
+        const Track& track = board.tracks[i];
+        if (track.teardrop || track.a == track.b) continue;
+        if (trackDistance(toVec(point), track) > static_cast<double>(track.width) / 2.0 + 1.0) continue;
+        const double dx = static_cast<double>(track.b.x - track.a.x), dy = static_cast<double>(track.b.y - track.a.y);
+        const double t = std::clamp((static_cast<double>(point.x - track.a.x) * dx + static_cast<double>(point.y - track.a.y) * dy) / (dx * dx + dy * dy), 0.0, 1.0);
+        end.track = track.id;
+        end.trackIndex = static_cast<int>(i);
+        end.along = t;
+        if (track.bow == 0) end.at = {track.a.x + static_cast<Coord>(std::llround(dx * t)), track.a.y + static_cast<Coord>(std::llround(dy * t))};
+        return end;
+    }
     for (std::size_t i = 0; i < board.outline.size(); ++i) {
         if (board.outline[i] == point) {
             end.outline = static_cast<int>(i);
@@ -444,6 +599,18 @@ int addLayerDimension(Board& board, Point a, Point b, Coord offset, DrawLayer la
         }
         end->via = via.id;
         end->viaIndex = -1;
+    }
+    // A track held on to gets its number the same way.
+    for (DimensionEnd* end : {&dimension.a, &dimension.b}) {
+        if (end->trackIndex < 0 || end->trackIndex >= static_cast<int>(board.tracks.size())) continue;
+        Track& track = board.tracks[static_cast<std::size_t>(end->trackIndex)];
+        if (track.id <= 0) {
+            int highest = 0;
+            for (const Track& other : board.tracks) highest = std::max(highest, other.id);
+            track.id = highest + 1;
+        }
+        end->track = track.id;
+        end->trackIndex = -1;
     }
     const std::vector<FootprintGraphic> made = dimensionDrawings(dimension.a.at, dimension.b.at, offset, layer, back, textSize);
     if (made.empty()) {
@@ -968,6 +1135,79 @@ bool viaIsThrough(const Board& board, const Via& via) {
 
 bool viaOnLayer(const Board& board, const Via& via, int layer) {
     return layer >= viaFirstLayer(board, via) && layer <= viaLastLayer(board, via);
+}
+
+bool trackArc(const Track& track, TrackArc& arc) {
+    const double cx = static_cast<double>(track.b.x - track.a.x), cy = static_cast<double>(track.b.y - track.a.y);
+    const double length = std::hypot(cx, cy), height = std::abs(static_cast<double>(track.bow));
+    if (track.bow == 0 || length <= 0) return false;
+    const double radius = (length * length / 4 + height * height) / (2 * height);
+    const double sign = track.bow > 0 ? 1.0 : -1.0;
+    const Point middle = arcMiddle(track.a, track.b, track.bow);
+    const double nx = -cy / length * sign, ny = cx / length * sign;
+    arc.centreX = static_cast<double>(middle.x) - nx * radius;
+    arc.centreY = static_cast<double>(middle.y) - ny * radius;
+    arc.radius = radius;
+    arc.start = std::atan2(static_cast<double>(track.a.y) - arc.centreY, static_cast<double>(track.a.x) - arc.centreX);
+    arc.sweep = -sign * 4 * std::atan(2 * height / length);   // to the left of the way: clockwise, as arcPoints
+    return true;
+}
+
+std::vector<Point> trackPoints(const Track& track) {
+    TrackArc arc;
+    if (!trackArc(track, arc)) return {track.a, track.b};
+    // Chords no further than a micrometre from the arc: each spans 2 acos(1 - 1 um / r).
+    const double step = 2 * std::acos(std::max(-1.0, 1 - 1000.0 / arc.radius));
+    const int steps = std::clamp(static_cast<int>(std::ceil(std::abs(arc.sweep) / std::max(step, 1e-6))), 2, 720);
+    std::vector<Point> points = {track.a};
+    for (int i = 1; i < steps; ++i) {
+        const double angle = arc.start + arc.sweep * i / steps;
+        points.push_back({static_cast<Coord>(std::llround(arc.centreX + arc.radius * std::cos(angle))),
+                          static_cast<Coord>(std::llround(arc.centreY + arc.radius * std::sin(angle)))});
+    }
+    points.push_back(track.b);
+    return points;
+}
+
+double trackLength(const Track& track) {
+    TrackArc arc;
+    if (trackArc(track, arc)) return arc.radius * std::abs(arc.sweep);
+    return std::hypot(static_cast<double>(track.b.x - track.a.x), static_cast<double>(track.b.y - track.a.y));
+}
+
+double trackDistance(Vec2 point, const Track& track) {
+    TrackArc arc;
+    if (!trackArc(track, arc)) return pointSegmentDistance(point, toVec(track.a), toVec(track.b));
+    // Within the angle the arc spans: how far from its circle; else from the nearer end.
+    const double pi = 3.14159265358979323846;
+    double turn = std::atan2(point.y - arc.centreY, point.x - arc.centreX) - arc.start;
+    if (arc.sweep >= 0) {
+        while (turn < 0) turn += 2 * pi;
+        while (turn >= 2 * pi) turn -= 2 * pi;
+    } else {
+        while (turn > 0) turn -= 2 * pi;
+        while (turn <= -2 * pi) turn += 2 * pi;
+    }
+    if (std::abs(turn) <= std::abs(arc.sweep)) return std::abs(std::hypot(point.x - arc.centreX, point.y - arc.centreY) - arc.radius);
+    return std::min(std::hypot(point.x - static_cast<double>(track.a.x), point.y - static_cast<double>(track.a.y)),
+                    std::hypot(point.x - static_cast<double>(track.b.x), point.y - static_cast<double>(track.b.y)));
+}
+
+Point trackMiddle(const Track& track) {
+    if (track.bow != 0) return arcMiddle(track.a, track.b, track.bow);
+    return {track.a.x + (track.b.x - track.a.x) / 2, track.a.y + (track.b.y - track.a.y) / 2};
+}
+
+std::pair<int, int> viaSpanBetween(const Board& board, int a, int b) {
+    const int last = std::max(1, board.copperLayers - 1);
+    const int low = std::min(a, b), high = std::max(a, b);
+    std::pair<int, int> best{0, last};
+    for (auto [from, to] : board.rules.viaSpans) {
+        if (from > to) std::swap(from, to);
+        if (from < 0 || to > last || from == to || from > low || to < high) continue;
+        if (to - from < best.second - best.first) best = {from, to};
+    }
+    return best;
 }
 
 void setViaLayers(const Board& board, Via& via, int from, int to) {

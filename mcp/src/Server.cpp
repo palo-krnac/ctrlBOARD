@@ -478,6 +478,11 @@ struct Server::Impl {
 
     // ---- lookups -----------------------------------------------------------
 
+    // Poured copper of a group that has just moved is poured again where it now lies.
+    void refillGroupZones(int group) {
+        if (std::any_of(board.zones.begin(), board.zones.end(), [&](const Zone& zone) { return zone.group == group && group != 0; })) fillZones(board);
+    }
+
     int netOf(const std::string& name) const {
         const int net = board.findNet(name);
         if (net < 0) {
@@ -731,6 +736,11 @@ struct Server::Impl {
                              {"min_width", toMm(zone.minWidth)}, {"outline", area},
                              {"pads", zone.padConnection == Zone::PadConnection::Thermal ? "thermal" : zone.padConnection == Zone::PadConnection::None ? "none" : "solid"},
                              {"filled", !zone.fill.empty()}});
+            if (!zone.name.empty()) zones.back()["name"] = zone.name;
+            if (zone.priority != 0) zones.back()["priority"] = zone.priority;
+            if (zone.clearance > 0) zones.back()["clearance"] = toMm(zone.clearance);
+            if (zone.keepIslands) zones.back()["keep_islands"] = true;
+            if (zone.hatched) zones.back()["hatched"] = json{{"width", toMm(zone.hatchWidth)}, {"gap", toMm(zone.hatchGap)}};
         }
         json keepouts = json::array();
         for (std::size_t i = 0; i < board.keepouts.size(); ++i) {
@@ -1935,8 +1945,8 @@ struct Server::Impl {
             }});
 
         add("footprint_group", {"Make placed footprints a group: in the window, picking one of them picks them all, so they "
-                                "are moved, turned and deleted together. The tracks and vias that lie between them (wholly within the box around their "
-                                "pads) join the group and are moved with it. With ungroup=true they are single parts again.",
+                                "are moved, turned and deleted together. The tracks, vias and areas (poured copper, keepouts, areas with rules of their own) "
+                                "that lie between them (wholly within the box around their pads) join the group and are moved with it. With ungroup=true they are single parts again.",
             {{"references", {{"type", "array"}, {"items", {{"type", "string"}}}, {"description", "References of the footprints"}}},
              {"with_copper", boolean("The tracks and vias between the footprints join the group. Default true.")},
              {"ungroup", boolean("Take these footprints out of their groups. Default false.")}},
@@ -1944,11 +1954,14 @@ struct Server::Impl {
                 const std::vector<int> indices = footprintIndices(args);
                 const bool apart = args.value("ungroup", false);
                 if (!apart && indices.size() < 2) throw ToolError("A group needs at least two footprints");
-                const int group = apart ? 0 : board.freeGroup();
                 // Taken out of a group, the copper of a group that is left with one footprint or none goes too.
                 std::set<int> left;
                 for (int index : indices) left.insert(board.footprints[static_cast<std::size_t>(index)].group);
-                for (int index : indices) board.footprints[static_cast<std::size_t>(index)].group = group;
+                // Put together: footprints already in groups bring their groups along, as groups in the new one.
+                const int group = apart ? 0 : board.groupAround(indices);
+                if (apart) {
+                    for (int index : indices) board.footprints[static_cast<std::size_t>(index)].group = 0;
+                }
                 int copper = 0;
                 if (apart) {
                     for (int was : left) {
@@ -1961,14 +1974,16 @@ struct Server::Impl {
                 return json{{"group", group}, {"footprints", indices.size()}, {"tracks_and_vias", copper}};
             }});
 
-        add("group_move", {"Move a group as a whole: its footprints with the tracks and vias that belong to it. Locked ones stay.",
+        add("group_move", {"Move a group as a whole: its footprints with the tracks, vias and areas that belong to it (poured copper is "
+                           "poured again where it lands). Locked ones stay.",
             {{"reference", str("Reference of one footprint of the group")}, {"dx", num("How far along X, in mm")}, {"dy", num("How far along Y, in mm")}},
             {"reference"}, true, [this](const json& args) {
                 const int index = board.findFootprint(text(args, "reference"));
                 if (index < 0) throw ToolError("There is no footprint '" + text(args, "reference") + "'");
-                const int group = board.footprints[static_cast<std::size_t>(index)].group;
+                const int group = board.topGroup(board.footprints[static_cast<std::size_t>(index)].group);
                 if (group == 0) throw ToolError("'" + text(args, "reference") + "' is in no group; footprint_group makes one");
                 const int moved = board.moveGroup(group, {fromMm(number(args, "dx", 0)), fromMm(number(args, "dy", 0))});
+                refillGroupZones(group);
                 return json{{"group", group}, {"moved", moved}};
             }});
 
@@ -1978,10 +1993,11 @@ struct Server::Impl {
             {"reference"}, true, [this](const json& args) {
                 const int index = board.findFootprint(text(args, "reference"));
                 if (index < 0) throw ToolError("There is no footprint '" + text(args, "reference") + "'");
-                const int group = board.footprints[static_cast<std::size_t>(index)].group;
+                const int group = board.topGroup(board.footprints[static_cast<std::size_t>(index)].group);
                 if (group == 0) throw ToolError("'" + text(args, "reference") + "' is in no group; footprint_group makes one");
                 const int turned = board.rotateGroup(group, board.footprints[static_cast<std::size_t>(index)].position);
                 if (turned == 0) throw ToolError("A footprint of the group is locked; the group is not turned");
+                refillGroupZones(group);
                 return json{{"group", group}, {"turned", turned}};
             }});
 
@@ -1991,10 +2007,11 @@ struct Server::Impl {
             {"reference"}, true, [this](const json& args) {
                 const int index = board.findFootprint(text(args, "reference"));
                 if (index < 0) throw ToolError("There is no footprint '" + text(args, "reference") + "'");
-                const int group = board.footprints[static_cast<std::size_t>(index)].group;
+                const int group = board.topGroup(board.footprints[static_cast<std::size_t>(index)].group);
                 if (group == 0) throw ToolError("'" + text(args, "reference") + "' is in no group; footprint_group makes one");
                 const int flipped = board.flipGroup(group, board.footprints[static_cast<std::size_t>(index)].position);
                 if (flipped == 0) throw ToolError("A footprint of the group is locked; the group is not flipped");
+                refillGroupZones(group);
                 return json{{"group", group}, {"flipped", flipped}};
             }});
 
@@ -2021,7 +2038,7 @@ struct Server::Impl {
                 if (!args.value("remove", false)) {
                     const int index = board.findFootprint(text(args, "reference"));
                     if (index < 0) throw ToolError("There is no footprint '" + text(args, "reference") + "'");
-                    group = board.footprints[static_cast<std::size_t>(index)].group;
+                    group = board.topGroup(board.footprints[static_cast<std::size_t>(index)].group);
                     if (group == 0) throw ToolError("'" + text(args, "reference") + "' is in no group; footprint_group makes one");
                 }
                 Board::Route route;
@@ -2029,6 +2046,41 @@ struct Server::Impl {
                 else route = board.routeOf(static_cast<std::size_t>(track));
                 const int changed = board.setCopperGroup(route.tracks, route.vias, group);
                 return json{{"group", group}, {"tracks", route.tracks.size()}, {"vias", route.vias.size()}, {"changed", changed}};
+            }});
+
+        add("group_add_area", {"Put an area into a group of footprints, so it is moved, turned and flipped with it: poured copper (by its "
+                               "index in board_info's zones), a keepout or an area with rules of its own (by index). With remove=true it "
+                               "is taken out of its group instead (reference not needed).",
+            {{"reference", str("Reference of a footprint of the group")},
+             {"kind", {{"type", "string"}, {"enum", {"zone", "keepout", "rule_area"}}, {"description", "What kind of area"}}},
+             {"index", {{"type", "integer"}, {"description", "Its index among the areas of that kind, from 0"}}},
+             {"remove", boolean("Take it out of its group. Default false.")}},
+            {"kind", "index"}, true, [this](const json& args) {
+                const std::string kind = text(args, "kind");
+                const int index = args.value("index", -1);
+                int group = 0;
+                if (!args.value("remove", false)) {
+                    const int part = board.findFootprint(text(args, "reference"));
+                    if (part < 0) throw ToolError("There is no footprint '" + text(args, "reference") + "'");
+                    group = board.topGroup(board.footprints[static_cast<std::size_t>(part)].group);
+                    if (group == 0) throw ToolError("'" + text(args, "reference") + "' is in no group; footprint_group makes one");
+                }
+                const auto take = [&](auto& list) {
+                    if (index < 0 || index >= static_cast<int>(list.size())) throw ToolError("There is no " + kind + " " + std::to_string(index));
+                    list[static_cast<std::size_t>(index)].group = group;
+                };
+                if (kind == "zone") {
+                    if (index >= 0 && index < static_cast<int>(board.zones.size()) && board.zones[static_cast<std::size_t>(index)].outline.empty())
+                        throw ToolError("Poured copper over the whole board cannot follow a group");
+                    take(board.zones);
+                } else if (kind == "keepout") {
+                    take(board.keepouts);
+                } else if (kind == "rule_area") {
+                    take(board.ruleAreas);
+                } else {
+                    throw ParamError("'kind' is zone, keepout or rule_area");
+                }
+                return json{{"group", group}, {"kind", kind}, {"index", index}};
             }});
 
         add("footprint_remove", {"Remove a footprint from the board.",
@@ -2101,6 +2153,9 @@ struct Server::Impl {
                          {"items", {{"type", "array"}, {"items", {{"type", "number"}}}}}}},
              {"width", num("Width in mm. Default: the width of the net; for a net whose class asks for an impedance, the width that has it on this layer.")},
              {"locked", boolean("Lock it: it stays when the board is unrouted. Default false.")},
+             {"arc_middle", {{"type", "array"}, {"items", {{"type", "number"}}},
+                             {"description", "With exactly two points: the track is an arc from the first to the second whose middle is "
+                                             "this point [x, y] in mm (as KiCad's mid); it is written to the Gerber as one circular stroke."}}},
              {"shove", boolean("Push tracks of other nets that are in the way aside, as KiCad's router does; vias of other nets "
                                "step aside with the tracks that end on them. Without it a track is laid where it is told even "
                                "when it breaks the rules. Refused when they cannot be pushed.")}},
@@ -2118,6 +2173,17 @@ struct Server::Impl {
                         throw ParamError("Every point must be [x, y]");
                     }
                     path.push_back({fromMm(p[0].get<double>()), fromMm(p[1].get<double>())});
+                }
+                if (args.contains("arc_middle")) {
+                    const json& m = args["arc_middle"];
+                    if (path.size() != 2) throw ParamError("An arc ('arc_middle') goes between exactly two points");
+                    if (!m.is_array() || m.size() != 2 || !m[0].is_number() || !m[1].is_number()) throw ParamError("'arc_middle' must be [x, y]");
+                    Track arc{net, layer, path[0], path[1], width};
+                    arc.bow = arcBow(path[0], path[1], {fromMm(m[0].get<double>()), fromMm(m[1].get<double>())});
+                    if (arc.bow == 0 || path[0] == path[1]) throw ParamError("The middle of the arc lies on the line between its ends: lay a straight track");
+                    arc.locked = args.value("locked", false);
+                    board.tracks.push_back(arc);
+                    return json{{"tracks_added", 1}, {"tracks_pushed", 0}, {"length", toMm(trackLength(arc))}};
                 }
                 int pushed = 0;
                 if (args.value("shove", false)) {
@@ -2193,7 +2259,7 @@ struct Server::Impl {
                 double nearest = 1e300;
                 for (std::size_t i = 0; i < board.tracks.size(); ++i) {
                     if (board.tracks[i].net != net || board.tracks[i].teardrop) continue;
-                    const double away = pointSegmentDistance(at, toVec(board.tracks[i].a), toVec(board.tracks[i].b));
+                    const double away = trackDistance(at, board.tracks[i]);
                     if (away < nearest) nearest = away, best = static_cast<int>(i);
                 }
                 if (best < 0 || nearest > static_cast<double>(board.tracks[static_cast<std::size_t>(best)].width) + 200'000) {
@@ -2359,7 +2425,7 @@ struct Server::Impl {
                 double nearest = 1e300;
                 for (std::size_t i = 0; i < board.tracks.size(); ++i) {
                     if (board.tracks[i].net != net || board.tracks[i].teardrop) continue;
-                    const double away = pointSegmentDistance(at, toVec(board.tracks[i].a), toVec(board.tracks[i].b));
+                    const double away = trackDistance(at, board.tracks[i]);
                     if (away < nearest) nearest = away, track = static_cast<int>(i);
                 }
                 if (track < 0 || nearest > static_cast<double>(board.tracks[static_cast<std::size_t>(track)].width) + 200'000) {
@@ -2497,59 +2563,93 @@ struct Server::Impl {
                 return json{{"vias", board.vias.size()}};
             }});
 
+        // What zone_add and zone_set take of a pour, beyond its net and layer.
+        const json zoneOptions = {
+            {"outline", {{"type", "array"}, {"description", "Corners [x, y] in mm, at least three. Leave out for the whole board."},
+                         {"items", {{"type", "array"}, {"items", {{"type", "number"}}}}}}},
+            {"whole_board", boolean("zone_set: the pour covers the whole board again (its outline goes).")},
+            {"name", str("A name for the pour, as the window lists it")},
+            {"min_width", num("Narrowest copper the pour may have, in mm. Default 0.25.")},
+            {"pads", {{"type", "string"}, {"enum", {"solid", "thermal", "none"}},
+                      {"description", "How the pour meets pads of its net: solid over them (default), thermal = four spokes across a gap, none = keeps away"}}},
+            {"thermal_gap", num("Gap around a pad with thermal relief, in mm. Default 0.3.")},
+            {"spoke_width", num("Width of a thermal spoke, in mm. Default 0.3.")},
+            {"clearance", num("Clearance from copper of other nets in mm, at least; 0 = as the rules say (never less than they ask).")},
+            {"priority", integer("Pours on one layer that overlap: the higher number is poured first and keeps its copper. Default 0.")},
+            {"keep_islands", boolean("Keep pieces joined to nothing of the net (a logo, a shield). Default false.")},
+            {"hatched", boolean("A grid of strokes instead of solid copper")},
+            {"hatch_width", num("Width of the hatch strokes in mm. Default 0.5.")},
+            {"hatch_gap", num("Openings between the hatch strokes in mm. Default 0.5.")}};
+        const auto setZone = [this](Zone& zone, const json& args) {
+            if (args.contains("min_width")) zone.minWidth = length(args, "min_width");
+            if (args.contains("pads")) {
+                const std::string pads = text(args, "pads");
+                if (pads != "solid" && pads != "thermal" && pads != "none") throw ParamError("'pads' must be solid, thermal or none");
+                zone.padConnection = pads == "thermal" ? Zone::PadConnection::Thermal : pads == "none" ? Zone::PadConnection::None : Zone::PadConnection::Solid;
+            }
+            if (args.contains("thermal_gap")) zone.thermalGap = length(args, "thermal_gap");
+            if (args.contains("spoke_width")) zone.spokeWidth = length(args, "spoke_width");
+            if (args.contains("name")) zone.name = text(args, "name");
+            if (args.contains("clearance")) zone.clearance = std::max<Coord>(0, fromMm(number(args, "clearance")));
+            if (args.contains("priority")) {
+                const double priority = number(args, "priority");
+                if (priority < 0 || priority > 100 || priority != std::floor(priority)) throw ParamError("'priority' is a whole number from 0 to 100");
+                zone.priority = static_cast<int>(priority);
+            }
+            if (args.contains("keep_islands")) zone.keepIslands = args["keep_islands"].get<bool>();
+            if (args.contains("hatched")) zone.hatched = args["hatched"].get<bool>();
+            if (args.contains("hatch_width")) zone.hatchWidth = std::max<Coord>(fromMm(0.05), length(args, "hatch_width"));
+            if (args.contains("hatch_gap")) zone.hatchGap = std::max<Coord>(fromMm(0.05), length(args, "hatch_gap"));
+            if (args.value("whole_board", false)) zone.outline.clear();
+            if (args.contains("outline")) {
+                const json& points = args["outline"];
+                if (!points.is_array() || points.size() < 3) throw ParamError("'outline' must hold at least three points");
+                zone.outline.clear();
+                for (const json& p : points) {
+                    if (!p.is_array() || p.size() != 2 || !p[0].is_number() || !p[1].is_number()) throw ParamError("Every point must be [x, y]");
+                    zone.outline.push_back({fromMm(p[0].get<double>()), fromMm(p[1].get<double>())});
+                }
+            }
+            if (zone.outline.empty() && board.outline.size() < 3) throw ToolError("The board has no outline, so the zone needs its own 'outline'");
+        };
+        json zoneAddArgs = {{"net", str("Name of the net. It is made when it does not exist yet.")}, {"layer", str("Copper layer, for example B.Cu")}};
+        zoneAddArgs.update(zoneOptions);
         add("zone_add", {"Pour copper of one net over an area of one layer, for example GND over the whole "
                          "back. The copper keeps the clearance from everything else and is poured again "
                          "after every edit. autoroute joins the pads of the net to it with short tracks "
                          "and vias. A piece that touches no pad, track or via of the net is left out, so "
                          "a new zone may show as not filled until autoroute has run.",
-            {{"net", str("Name of the net. It is made when it does not exist yet.")},
-             {"layer", str("Copper layer, for example B.Cu")},
-             {"outline", {{"type", "array"}, {"description", "Corners [x, y] in mm, at least three. Leave out for the whole board."},
-                          {"items", {{"type", "array"}, {"items", {{"type", "number"}}}}}}},
-             {"min_width", num("Narrowest copper the pour may have, in mm. Default 0.25.")},
-             {"pads", {{"type", "string"}, {"enum", {"solid", "thermal", "none"}},
-                       {"description", "How the pour meets pads of its net: solid over them (default), thermal = four spokes across a gap, none = keeps away"}}},
-             {"thermal_gap", num("Gap around a pad with thermal relief, in mm. Default 0.3.")},
-             {"spoke_width", num("Width of a thermal spoke, in mm. Default 0.3.")}},
-            {"net", "layer"}, true, [this](const json& args) {
+            zoneAddArgs,
+            {"net", "layer"}, true, [this, setZone](const json& args) {
                 Zone zone;
                 zone.layer = layerOf(text(args, "layer"));
-                if (args.contains("min_width")) {
-                    zone.minWidth = length(args, "min_width");
-                }
-                if (args.contains("pads")) {
-                    const std::string pads = text(args, "pads");
-                    if (pads != "solid" && pads != "thermal" && pads != "none") {
-                        throw ParamError("'pads' must be solid, thermal or none");
-                    }
-                    zone.padConnection = pads == "thermal" ? Zone::PadConnection::Thermal : pads == "none" ? Zone::PadConnection::None : Zone::PadConnection::Solid;
-                }
-                if (args.contains("thermal_gap")) {
-                    zone.thermalGap = length(args, "thermal_gap");
-                }
-                if (args.contains("spoke_width")) {
-                    zone.spokeWidth = length(args, "spoke_width");
-                }
-                if (args.contains("outline")) {
-                    const json& points = args["outline"];
-                    if (!points.is_array() || points.size() < 3) {
-                        throw ParamError("'outline' must hold at least three points");
-                    }
-                    for (const json& p : points) {
-                        if (!p.is_array() || p.size() != 2 || !p[0].is_number() || !p[1].is_number()) {
-                            throw ParamError("Every point must be [x, y]");
-                        }
-                        zone.outline.push_back({fromMm(p[0].get<double>()), fromMm(p[1].get<double>())});
-                    }
-                } else if (board.outline.size() < 3) {
-                    throw ToolError("The board has no outline, so the zone needs its own 'outline'");
-                }
+                setZone(zone, args);
                 const std::string name = text(args, "net");
-                if (name.empty()) {
-                    throw ParamError("'net' must not be empty");
-                }
+                if (name.empty()) throw ParamError("'net' must not be empty");
                 zone.net = board.addNet(name);
                 board.zones.push_back(zone);
+                fillZones(board);
+                return summary()["zones"];
+            }});
+
+        json zoneSetArgs = {{"index", integer("Index of the zone, as board_info lists them")}, {"net", str("Another net (made when it does not exist)")},
+                            {"layer", str("Another copper layer")}};
+        zoneSetArgs.update(zoneOptions);
+        add("zone_set", {"Change a zone of poured copper: any of its settings, its net, layer or outline. It is poured again.",
+            zoneSetArgs, {"index"}, true, [this, setZone](const json& args) {
+                const double index = number(args, "index");
+                if (index < 0 || index >= static_cast<double>(board.zones.size()) || index != std::floor(index)) {
+                    throw ToolError("There is no zone with that index. board_info lists the zones.");
+                }
+                Zone zone = board.zones[static_cast<std::size_t>(index)];
+                if (args.contains("layer")) zone.layer = layerOf(text(args, "layer"));
+                setZone(zone, args);
+                if (args.contains("net")) {
+                    const std::string name = text(args, "net");
+                    if (name.empty()) throw ParamError("'net' must not be empty");
+                    zone.net = board.addNet(name);
+                }
+                board.zones[static_cast<std::size_t>(index)] = zone;
                 fillZones(board);
                 return summary()["zones"];
             }});
@@ -2890,8 +2990,8 @@ struct Server::Impl {
             }});
 
         add("tracks_round_corners", {"Round the corners of tracks: where two tracks of one net, width and layer meet with no via, pad "
-                                     "or third track there, the corner becomes an arc of the radius laid as short straight pieces (one "
-                                     "for every 15 degrees). An arc takes at most half of each track, so a short track gets a smaller "
+                                     "or third track there, the corner becomes an arc of the radius: one track that is an arc, written to the "
+                                     "Gerber as one circular stroke. An arc takes at most half of each track, so a short track gets a smaller "
                                      "radius; a corner whose arc would break the rules stays. Locked tracks stay as they are.",
             {{"radius", num("Radius of the arcs, mm")}, {"nets", strings("Names of the nets. Leave out for every net.")}}, {"radius"}, true,
             [this](const json& args) {
@@ -3878,6 +3978,11 @@ struct Server::Impl {
              {"row_height", num("Height of the rows in mm. Default 5.08.")},
              {"text_size", num("Height of the letters in mm. Default 1.27.")},
              {"header", boolean("The first row in bold. Default true.")},
+             {"align", {{"type", "array"}, {"items", {{"type", "string"}}},
+                        {"description", "How each row lines up its cells, a letter per cell: l left, c middle, r right (\"lcr\"). Default: all to the left."}}},
+             {"merge", {{"type", "array"}, {"items", {{"type", "array"}, {"items", {{"type", "integer"}}}}},
+                        {"description", "Cells to join, each [row, column, rows, columns] counted from 0: [[0, 0, 1, 3]] joins the first three cells of the first row. "
+                                        "[row, column, 1, 1] splits a joined cell again."}}},
              {"index", integer("Change the table with this index instead of putting a new one.")}},
             {}, true, [this](const json& args) {
                 Schematic& schematic = sch();
@@ -3925,6 +4030,20 @@ struct Server::Impl {
                         if (!widths[c].is_number() || widths[c].get<double>() <= 0) throw ParamError("each column width must be more than 0");
                         table.columns[c] = fromMm(widths[c].get<double>());
                     }
+                }
+                if (args.contains("align")) {
+                    if (!args["align"].is_array()) throw ParamError("'align' must be a list of strings");
+                    table.align.clear();
+                    for (const json& row : args["align"]) {
+                        if (!row.is_string() || row.get<std::string>().find_first_not_of("lcr") != std::string::npos) throw ParamError("each row of 'align' is made of l, c and r");
+                        table.align.push_back(row.get<std::string>());
+                    }
+                }
+                for (const json& m : args.value("merge", json::array())) {
+                    if (!m.is_array() || m.size() != 4 || !std::all_of(m.begin(), m.end(), [](const json& v) { return v.is_number_integer(); })) {
+                        throw ParamError("each join of 'merge' is [row, column, rows, columns]");
+                    }
+                    if (!table.merge(m[0].get<int>(), m[1].get<int>(), m[2].get<int>(), m[3].get<int>())) throw ParamError("a join of 'merge' reaches out of the table");
                 }
                 if (args.contains("row_height")) {
                     if (number(args, "row_height") <= 0) throw ParamError("'row_height' must be more than 0");
@@ -4244,7 +4363,7 @@ struct Server::Impl {
                     std::set<int> layers;
                     for (int index : route) {
                         const Track& track = board.tracks[static_cast<std::size_t>(index)];
-                        length += std::hypot(static_cast<double>(track.b.x - track.a.x), static_cast<double>(track.b.y - track.a.y));
+                        length += core::trackLength(track);
                         layers.insert(track.layer);
                     }
                     json names = json::array();

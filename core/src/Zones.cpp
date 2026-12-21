@@ -164,7 +164,7 @@ void fillZone(Board& board, std::size_t index, bool keepLoosePieces, std::vector
         for (const CopperItem& item : copper) {
             if (item.kind != CopperItem::Kind::Zone || item.net == zone.net || !item.onLayer(zone.layer)) continue;
             Coord& gap = pouredGap[item.index];
-            gap = std::max(gap, board.clearanceAround(zone.net, item.net, item.shape, zone.layer));
+            gap = std::max({gap, zone.clearance, board.clearanceAround(zone.net, item.net, item.shape, zone.layer)});
         }
         for (const auto& [other, gap] : pouredGap) {
             if (other >= 0 && other < static_cast<int>(poured.size()) && !poured[static_cast<std::size_t>(other)].empty()) {
@@ -181,7 +181,7 @@ void fillZone(Board& board, std::size_t index, bool keepLoosePieces, std::vector
             if (!item.onLayer(zone.layer) || item.kind == CopperItem::Kind::Zone || !near(item.shape.min(), item.shape.max())) continue;
             if (item.net != zone.net) {
                 // An area with a wider clearance around this copper is kept; a tighter one is used for copper wholly inside it.
-                away.add(item.shape, static_cast<double>(board.clearanceAround(zone.net, item.net, item.shape, zone.layer)));
+                away.add(item.shape, static_cast<double>(std::max(zone.clearance, board.clearanceAround(zone.net, item.net, item.shape, zone.layer))));
             } else if (item.kind == CopperItem::Kind::Pad && zone.padConnection == Zone::PadConnection::None) {
                 away.add(item.shape, static_cast<double>(board.rules.clearance));
             }
@@ -205,7 +205,24 @@ void fillZone(Board& board, std::size_t index, bool keepLoosePieces, std::vector
             kept.insert(kept.end(), gap.begin(), gap.end());
         }
     }
-    const Paths64 free = Clipper2Lib::Difference(region, kept, Clipper2Lib::FillRule::NonZero);
+    Paths64 free = Clipper2Lib::Difference(region, kept, Clipper2Lib::FillRule::NonZero);
+    // Hatched: square openings on a grid, kept one stroke inside the edges so the border stays whole.
+    if (zone.hatched && !zone.solid && zone.hatchGap > 0 && zone.hatchWidth > 0) {
+        const double width = static_cast<double>(std::max(zone.hatchWidth, zone.minWidth)), gap = static_cast<double>(zone.hatchGap);
+        const double step = width + gap;
+        const Paths64 inner = inset(free, width);
+        if (!inner.empty()) {
+            const Clipper2Lib::Rect64 box = Clipper2Lib::GetBounds(inner);
+            Paths64 openings;
+            for (double y = std::floor(static_cast<double>(box.top) / step) * step + width / 2; y < static_cast<double>(box.bottom); y += step) {
+                for (double x = std::floor(static_cast<double>(box.left) / step) * step + width / 2; x < static_cast<double>(box.right); x += step) {
+                    openings.push_back({at({x, y}), at({x + gap, y}), at({x + gap, y + gap}), at({x, y + gap})});
+                }
+            }
+            const Paths64 cut = Clipper2Lib::Intersect(openings, inner, Clipper2Lib::FillRule::NonZero);
+            free = Clipper2Lib::Difference(free, cut, Clipper2Lib::FillRule::NonZero);
+        }
+    }
 
     // The middle lines of the strokes: the free copper shrunk by half the narrowest copper. What is too
     // narrow for it is gone; every stroke of that width along it stays inside the free copper.
@@ -316,7 +333,12 @@ void clearZoneFills(Board& board) {
 void fillZones(Board& board, bool keepLoosePieces) {
     clearZoneFills(board);
     std::vector<Paths64> poured(board.zones.size());
-    for (std::size_t i = 0; i < board.zones.size(); ++i) {
+    // The higher priority first; equal ones in the order of the list.
+    std::vector<std::size_t> order(board.zones.size());
+    for (std::size_t i = 0; i < order.size(); ++i) order[i] = i;
+    std::stable_sort(order.begin(), order.end(), [&](std::size_t a, std::size_t b) { return board.zones[a].priority > board.zones[b].priority; });
+    for (std::size_t i : order) {
+        // Zones not poured yet count as nothing for this one (their fill is cleared): only those before it in the order.
         fillZone(board, i, keepLoosePieces, poured);
     }
 }
