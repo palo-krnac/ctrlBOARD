@@ -45,6 +45,15 @@ public:
     // Every sheet of the schematic and then the board, one page each, as a PDF file.
     // Puts the window where and as large as it was when the program was last closed.
     void restoreWindow();
+    // The schematic, the board, the library and the 3D picture that were in windows of their own when the
+    // program was closed: in their own windows again, where they were. Called once the main window is shown.
+    void restoreSeparateWindows();
+    // The start page: the projects from GitHub kept in the program to choose from, a new one to download,
+    // a new board, a board from a file; and the folder where downloaded projects go.
+    void showWelcome();
+    // Where projects downloaded from git go, each in a folder of its name: kept in the settings.
+    static QString projectsFolder();
+    static void setProjectsFolder(const QString& folder);
     void defaultPanelSizes();
     static void keepOnScreen(QWidget* window);
     bool m_panelsRestored = false;

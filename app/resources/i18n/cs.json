@@ -1644,5 +1644,18 @@
  "Mirrored left to right": "Zrcadleno zleva doprava",
  "Upright": "Vždy čitelný",
  "First row": "První řádek",
- "V-cuts run straight across the panel; this board is not a rectangle": "V-drážky vedou rovně přes celý panel; tato deska není obdélník"
+ "V-cuts run straight across the panel; this board is not a rectangle": "V-drážky vedou rovně přes celý panel; tato deska není obdélník",
+ "Start Page...": "Úvodní stránka...",
+ "Folder for Downloaded Projects...": "Složka pro stažené projekty...",
+ "Folder for Downloaded Projects": "Složka pro stažené projekty",
+ "Welcome to ctrlBOARD": "Vítejte v ctrlBOARD",
+ "Open a Board...": "Otevřít desku...",
+ "Projects from GitHub": "Projekty z GitHubu",
+ "Downloaded: opens at once": "Stažený: otevře se hned",
+ "Not on this computer: downloaded when opened": "Není v tomto počítači: stáhne se při otevření",
+ "The project is no longer listed; its folder on the disk stays as it is": "Projekt se už nezobrazí v seznamu; jeho složka na disku zůstane",
+ "Download a New Project": "Stáhnout nový projekt",
+ "Download and Open": "Stáhnout a otevřít",
+ "Projects are downloaded to: %1": "Projekty se stahují do: %1",
+ "Change...": "Změnit..."
 }

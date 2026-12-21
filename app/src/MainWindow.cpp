@@ -622,6 +622,7 @@ void MainWindow::buildActions() {
     bar->setToolButtonStyle(Qt::ToolButtonIconOnly);
 
     QMenu* file = menuBar()->addMenu(tr("File"));
+    add(file, nullptr, "home", QT_TR_NOOP("Start Page..."), QKeySequence(), [this] { showWelcome(); });
     add(file, bar, "file-plus", QT_TR_NOOP("New"), QKeySequence::New, [this] { newBoard(); });
     add(file, bar, "folder-open", QT_TR_NOOP("Open"), QKeySequence::Open, [this] { open(); });
     add(file, bar, "device-floppy", QT_TR_NOOP("Save"), QKeySequence::Save, [this] { save(); });
@@ -630,6 +631,10 @@ void MainWindow::buildActions() {
         QMenu* gitMenu = file->addMenu(Icons::get(QStringLiteral("git-branch")), tr("Git"));
         gitMenu->setObjectName(QStringLiteral("gitMenu"));
         add(gitMenu, nullptr, "git-branch", QT_TR_NOOP("Clone from Git..."), QKeySequence(), [this] { cloneDialog(); });
+        add(gitMenu, nullptr, "folder", QT_TR_NOOP("Folder for Downloaded Projects..."), QKeySequence(), [this] {
+            const QString chosen = QFileDialog::getExistingDirectory(this, tr("Folder for Downloaded Projects"), projectsFolder());
+            if (!chosen.isEmpty()) setProjectsFolder(chosen);
+        });
         add(gitMenu, nullptr, "arrow-down", QT_TR_NOOP("Pull"), QKeySequence(), [this] { gitPull(); });
         add(gitMenu, nullptr, "arrow-up", QT_TR_NOOP("Commit and Push..."), QKeySequence(), [this] { commitDialog(); });
         add(gitMenu, nullptr, "refresh", QT_TR_NOOP("Refresh Git Status"), QKeySequence(), [this] { refreshGit(); });
@@ -4248,7 +4253,7 @@ void MainWindow::cloneDialog() {
     auto* row = new QHBoxLayout;
     row->addWidget(folder, 1);
     row->addWidget(browse);
-    const QString parent = QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation) + QStringLiteral("/ctrlBOARD");
+    const QString parent = projectsFolder();
     bool typed = false;
     connect(folder, &QLineEdit::textEdited, &dialog, [&typed] { typed = true; });
     connect(address, &QComboBox::currentTextChanged, &dialog, [&](const QString& url) {
@@ -4324,6 +4329,170 @@ void MainWindow::restoreWindow() {
     showPageItems();   // the panels put back are those of the page shown
 }
 
+void MainWindow::restoreSeparateWindows() {
+    QSettings settings;
+    const std::pair<const char*, QWidget*> pages[] = {{"schematic", m_schematicPage}, {"board", m_boardPage}, {"library", m_library}, {"3d", nullptr}};
+    for (const auto& [name, page] : pages) {
+        const QString key = QStringLiteral("windows/") + QLatin1String(name);
+        if (!settings.value(key + QStringLiteral("/apart"), false).toBool()) continue;
+        QWidget* window = page;
+        if (page) {
+            detachPage(page);
+        } else {
+            open3dWindow();
+            window = m_view3dWindow;
+        }
+        if (!window) continue;
+        // Where it was; restoreGeometry keeps it on a screen that is there (a monitor taken away since).
+        const QByteArray geometry = settings.value(key + QStringLiteral("/geometry")).toByteArray();
+        if (!geometry.isEmpty()) window->restoreGeometry(geometry);
+        keepOnScreen(window);
+    }
+    activateWindow();
+}
+
+QString MainWindow::projectsFolder() {
+    const QString kept = QSettings().value(QStringLiteral("git/folder")).toString();
+    return kept.isEmpty() ? QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation) + QStringLiteral("/ctrlBOARD") : kept;
+}
+
+void MainWindow::setProjectsFolder(const QString& folder) { QSettings().setValue(QStringLiteral("git/folder"), QDir::cleanPath(folder)); }
+
+void MainWindow::showWelcome() {
+    QDialog dialog(this);
+    dialog.setObjectName(QStringLiteral("welcome"));
+    dialog.setWindowTitle(tr("Welcome to ctrlBOARD"));
+    dialog.resize(860, 560);
+    auto* layout = new QHBoxLayout(&dialog);
+    // On the left what to start with.
+    auto* start = new QVBoxLayout;
+    auto* heading = new QLabel(QStringLiteral("<span style='font-size:20pt;font-weight:600'>ctrlBOARD</span>"), &dialog);
+    start->addWidget(heading);
+    start->addSpacing(12);
+    const auto button = [&](const QString& icon, const QString& text, const QString& name) {
+        auto* b = new QPushButton(Icons::get(icon), text, &dialog);
+        b->setObjectName(name);
+        b->setMinimumHeight(34);
+        b->setStyleSheet(QStringLiteral("text-align:left;padding-left:10px"));
+        start->addWidget(b);
+        return b;
+    };
+    QPushButton* fresh = button(QStringLiteral("file-plus"), tr("New Board"), QStringLiteral("welcomeNew"));
+    QPushButton* openOne = button(QStringLiteral("folder-open"), tr("Open a Board..."), QStringLiteral("welcomeOpen"));
+    start->addStretch(1);
+    auto* left = new QWidget(&dialog);
+    left->setLayout(start);
+    left->setFixedWidth(220);
+    layout->addWidget(left);
+
+    // On the right the projects from GitHub kept in the program.
+    auto* right = new QVBoxLayout;
+    right->addWidget(new QLabel(QStringLiteral("<b>%1</b>").arg(tr("Projects from GitHub")), &dialog));
+    auto* list = new QTreeWidget(&dialog);
+    list->setObjectName(QStringLiteral("welcomeProjects"));
+    list->setHeaderLabels({tr("Project"), tr("Address"), tr("Folder")});
+    list->setRootIsDecorated(false);
+    list->setAlternatingRowColors(true);
+    list->setColumnWidth(0, 170);
+    list->setColumnWidth(1, 280);
+    const auto fill = [&] {
+        list->clear();
+        for (const GitRepository& repository : gitRepositories()) {
+            // Looked at without running git: the list fills at once, also with many projects.
+            const bool here = QFileInfo::exists(repository.folder + QStringLiteral("/.git"));
+            auto* row = new QTreeWidgetItem(list, {git::nameFromUrl(repository.url).isEmpty() ? QFileInfo(repository.folder).fileName() : git::nameFromUrl(repository.url),
+                                                   repository.url, QDir::toNativeSeparators(repository.folder)});
+            row->setIcon(0, Icons::get(here ? QStringLiteral("git-branch") : QStringLiteral("download")));
+            row->setToolTip(0, here ? tr("Downloaded: opens at once") : tr("Not on this computer: downloaded when opened"));
+            row->setData(0, Qt::UserRole, repository.url);
+            row->setData(0, Qt::UserRole + 1, repository.folder);
+        }
+        if (list->topLevelItemCount() > 0) list->setCurrentItem(list->topLevelItem(0));
+    };
+    fill();
+    right->addWidget(list, 1);
+    auto* rowButtons = new QHBoxLayout;
+    auto* openProject = new QPushButton(Icons::get(QStringLiteral("folder-open")), tr("Open"), &dialog);
+    openProject->setObjectName(QStringLiteral("welcomeOpenProject"));
+    openProject->setDefault(true);
+    auto* forget = new QPushButton(Icons::get(QStringLiteral("trash")), tr("Remove from the List"), &dialog);
+    forget->setObjectName(QStringLiteral("welcomeForget"));
+    forget->setToolTip(tr("The project is no longer listed; its folder on the disk stays as it is"));
+    rowButtons->addWidget(openProject);
+    rowButtons->addWidget(forget);
+    rowButtons->addStretch(1);
+    right->addLayout(rowButtons);
+    right->addSpacing(10);
+    // A new project from GitHub, downloaded into the projects folder.
+    right->addWidget(new QLabel(QStringLiteral("<b>%1</b>").arg(tr("Download a New Project")), &dialog));
+    auto* newRow = new QHBoxLayout;
+    auto* address = new QLineEdit(&dialog);
+    address->setObjectName(QStringLiteral("welcomeAddress"));
+    address->setPlaceholderText(QStringLiteral("https://github.com/user/board.git"));
+    auto* download = new QPushButton(Icons::get(QStringLiteral("download")), tr("Download and Open"), &dialog);
+    download->setObjectName(QStringLiteral("welcomeDownload"));
+    newRow->addWidget(address, 1);
+    newRow->addWidget(download);
+    right->addLayout(newRow);
+    auto* folderRow = new QHBoxLayout;
+    auto* folderLabel = new QLabel(&dialog);
+    folderLabel->setObjectName(QStringLiteral("welcomeFolder"));
+    folderLabel->setTextInteractionFlags(Qt::TextSelectableByMouse);
+    const auto showFolder = [&] { folderLabel->setText(tr("Projects are downloaded to: %1").arg(QDir::toNativeSeparators(projectsFolder()))); };
+    showFolder();
+    auto* change = new QPushButton(tr("Change..."), &dialog);
+    change->setObjectName(QStringLiteral("welcomeChangeFolder"));
+    folderRow->addWidget(folderLabel, 1);
+    folderRow->addWidget(change);
+    right->addLayout(folderRow);
+    layout->addLayout(right, 1);
+
+    connect(fresh, &QPushButton::clicked, &dialog, [&] {
+        const std::string before = m_saved;
+        const QString path = m_path;
+        newBoard();  // asks about unsaved work and for the size of the board
+        if (m_saved != before || m_path != path) dialog.accept();
+    });
+    connect(openOne, &QPushButton::clicked, &dialog, [&] {
+        const QString before = m_path;
+        open();
+        if (m_path != before) dialog.accept();
+    });
+    const auto openRow = [&](QTreeWidgetItem* row) {
+        if (!row) return;
+        const QString url = row->data(0, Qt::UserRole).toString(), folder = row->data(0, Qt::UserRole + 1).toString();
+        if (!confirmDiscard()) return;
+        // Downloaded: opened as it is. Not (any more): downloaded again to where it was.
+        const bool done = !git::topLevel(folder).isEmpty() ? (rememberRepository(url, folder), openRepository(folder)) : cloneRepository(url, folder);
+        if (done) dialog.accept();
+        else fill();
+    };
+    connect(openProject, &QPushButton::clicked, &dialog, [&] { openRow(list->currentItem()); });
+    connect(list, &QTreeWidget::itemActivated, &dialog, [&](QTreeWidgetItem* row) { openRow(row); });
+    connect(forget, &QPushButton::clicked, &dialog, [&] {
+        if (QTreeWidgetItem* row = list->currentItem()) {
+            forgetRepository(row->data(0, Qt::UserRole + 1).toString());
+            fill();
+        }
+    });
+    connect(download, &QPushButton::clicked, &dialog, [&] {
+        const QString url = address->text().trimmed();
+        if (url.isEmpty()) return;
+        if (!confirmDiscard()) return;
+        if (cloneRepository(url, projectsFolder() + QLatin1Char('/') + git::nameFromUrl(url))) dialog.accept();
+        else fill();
+    });
+    connect(address, &QLineEdit::returnPressed, download, &QPushButton::click);
+    connect(change, &QPushButton::clicked, &dialog, [&] {
+        const QString chosen = QFileDialog::getExistingDirectory(&dialog, tr("Folder for Downloaded Projects"), projectsFolder());
+        if (chosen.isEmpty()) return;
+        setProjectsFolder(chosen);
+        showFolder();
+    });
+    if (list->topLevelItemCount() == 0) address->setFocus();
+    dialog.exec();
+}
+
 void MainWindow::defaultPanelSizes() {
     QList<QDockWidget*> right, left;
     QList<int> rightHeights, leftHeights;
@@ -4386,6 +4555,14 @@ void MainWindow::closeEvent(QCloseEvent* event) {
         QSettings settings;
         settings.setValue(QStringLiteral("window/geometry2"), saveGeometry());
         settings.setValue(QStringLiteral("window/state4"), saveState(4));
+        // The pages in windows of their own, and where those are, to be put back so at the next start.
+        const std::pair<const char*, QWidget*> pages[] = {{"board", m_boardPage}, {"schematic", m_schematicPage}, {"library", m_library}, {"3d", m_view3dWindow}};
+        for (const auto& [name, page] : pages) {
+            const QString key = QStringLiteral("windows/") + QLatin1String(name);
+            const bool apart = page && page->isWindow() && page->isVisible();
+            settings.setValue(key + QStringLiteral("/apart"), apart);
+            if (apart) settings.setValue(key + QStringLiteral("/geometry"), page->saveGeometry());
+        }
         event->accept();
     } else {
         event->ignore();

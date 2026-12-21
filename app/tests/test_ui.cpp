@@ -71,6 +71,7 @@
 #include "MainWindow.h"
 #include "Git.h"
 #include "IconChoice.h"
+#include "Translator.h"
 #include "GerberViewer.h"
 #include "LibraryPacks.h"
 #include "Plugins.h"
@@ -4194,6 +4195,141 @@ private slots:
         QVERIFY(text.contains(QString::number(window.session().board.footprints.size())));
         window.showSchematic();
         QVERIFY(!status->isVisible());   // a status of the board only
+    }
+
+    void theStartPageListsTheProjectsFromGitAndDownloadsNewOnes() {
+        // The projects kept in the program to choose from - one not on this computer any more is downloaded
+        // again when opened - and a new one by its address, into the folder chosen for projects.
+        if (git::executable().isEmpty()) QSKIP("no git on this computer");
+        qputenv("CTRLBOARD_QUIET_GIT", "1");
+        // For a picture in a language: CTRLBOARD_PICTURE_LANGUAGE (sk, de...).
+        TableTranslator language;
+        if (qEnvironmentVariableIsSet("CTRLBOARD_PICTURE_LANGUAGE") && language.loadLanguage(qEnvironmentVariable("CTRLBOARD_PICTURE_LANGUAGE"))) QApplication::installTranslator(&language);
+        const auto english = qScopeGuard([&language] { QApplication::removeTranslator(&language); });
+        QTemporaryDir place;
+        const auto keep = qScopeGuard([] {
+            QSettings().remove(QStringLiteral("git/repositories"));
+            QSettings().remove(QStringLiteral("git/folder"));
+        });
+        const auto gitIn = [](const QString& folder, const QStringList& args) {
+            return git::run(QStringList{"-c", "user.name=Test", "-c", "user.email=test@example.com"} + args, folder).ok();
+        };
+        const QString remote = place.filePath("led-driver.git"), first = place.filePath("first");
+        QVERIFY(gitIn(place.path(), {"init", "--bare", "-b", "main", remote}));
+        QVERIFY(gitIn(place.path(), {"clone", remote, first}));
+        Board board = sample();
+        board.name = "on github";
+        ctrlboard::io::saveBoard(board, (first + "/board.ctrlboard").toStdString());
+        QVERIFY(gitIn(first, {"add", "--all"}));
+        QVERIFY(gitIn(first, {"commit", "-m", "first"}));
+        QVERIFY(gitIn(first, {"push", "-u", "origin", "main"}));
+        // Kept in the program, its folder gone; the projects go to a folder of their own.
+        QSettings().remove(QStringLiteral("git/repositories"));
+        const QString gone = place.filePath("gone/led-driver");
+        {
+            QSettings settings;
+            settings.beginWriteArray(QStringLiteral("git/repositories"), 1);
+            settings.setArrayIndex(0);
+            settings.setValue(QStringLiteral("url"), remote);
+            settings.setValue(QStringLiteral("folder"), gone);
+            settings.endArray();
+        }
+        MainWindow::setProjectsFolder(place.filePath("projects"));
+        // Once the start page is up, what is to be done in it.
+        const auto onWelcome = [](QWidget* owner, std::function<void(QDialog*)> act) {
+            auto* timer = new QTimer(owner);
+            QObject::connect(timer, &QTimer::timeout, owner, [owner, timer, act] {
+                auto* dialog = owner->findChild<QDialog*>(QStringLiteral("welcome"));
+                if (!dialog || !dialog->isVisible()) return;
+                timer->stop();
+                timer->deleteLater();
+                act(dialog);
+            });
+            timer->start(20);
+        };
+
+        MainWindow window;
+        window.resize(1280, 800);
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        bool seen = false;
+        onWelcome(&window, [&](QDialog* dialog) {
+            auto* list = dialog->findChild<QTreeWidget*>(QStringLiteral("welcomeProjects"));
+            QCOMPARE(list->topLevelItemCount(), 1);
+            QCOMPARE(list->topLevelItem(0)->text(0), QStringLiteral("led-driver"));
+            QVERIFY(dialog->findChild<QLabel*>(QStringLiteral("welcomeFolder"))->text().contains(QDir::toNativeSeparators(place.filePath("projects"))));
+            picture(dialog, "welcome.png");
+            seen = true;
+            dialog->findChild<QPushButton*>(QStringLiteral("welcomeOpenProject"))->click();   // downloaded again, opened
+        });
+        window.showWelcome();
+        QVERIFY(seen);
+        QCOMPARE(window.session().board.name, std::string("on github"));
+        QVERIFY(QFileInfo::exists(gone + "/board.ctrlboard"));
+
+        // A new one by its address: into the projects folder, kept in the list, first.
+        seen = false;
+        onWelcome(&window, [&](QDialog* dialog) {
+            dialog->findChild<QLineEdit*>(QStringLiteral("welcomeAddress"))->setText(remote);
+            seen = true;
+            dialog->findChild<QPushButton*>(QStringLiteral("welcomeDownload"))->click();
+        });
+        window.showWelcome();
+        QVERIFY(seen);
+        const QString downloaded = place.filePath("projects/led-driver");
+        QVERIFY(QFileInfo::exists(downloaded + "/board.ctrlboard"));
+        QCOMPARE(MainWindow::gitRepositories().size(), 2);
+        QCOMPARE(QDir::cleanPath(MainWindow::gitRepositories().first().folder), QDir::cleanPath(downloaded));
+
+        // Taken off the list: the folder stays.
+        seen = false;
+        onWelcome(&window, [&](QDialog* dialog) {
+            auto* list = dialog->findChild<QTreeWidget*>(QStringLiteral("welcomeProjects"));
+            list->setCurrentItem(list->topLevelItem(1));
+            dialog->findChild<QPushButton*>(QStringLiteral("welcomeForget"))->click();
+            QCOMPARE(list->topLevelItemCount(), 1);
+            seen = true;
+            dialog->reject();
+        });
+        window.showWelcome();
+        QVERIFY(seen);
+        QCOMPARE(MainWindow::gitRepositories().size(), 1);
+        QVERIFY(QFileInfo::exists(gone + "/board.ctrlboard"));
+    }
+
+    void theWindowsOfTheirOwnComeBackWhereTheyWere() {
+        // The schematic and the 3D picture in windows of their own when the program closes: so again at the next start.
+        const auto keep = qScopeGuard([] { QSettings().remove(QStringLiteral("windows")); });
+        QRect where;
+        {
+            MainWindow window;
+            window.resize(1280, 800);
+            window.show();
+            QVERIFY(QTest::qWaitForWindowExposed(&window));
+            window.findChild<QAction*>("cmd:Schematic in Its Own Window")->trigger();
+            QWidget* sheet = window.findChild<SchematicView*>()->window();
+            QVERIFY(sheet != &window);
+            sheet->showNormal();
+            sheet->setGeometry(120, 90, 700, 500);
+            QTest::qWait(50);
+            where = sheet->geometry();
+            window.findChild<QAction*>("cmd:3D in Its Own Window")->trigger();
+            QVERIFY(window.close());
+        }
+        QVERIFY(QSettings().value("windows/schematic/apart").toBool());
+        QVERIFY(QSettings().value("windows/3d/apart").toBool());
+        QVERIFY(!QSettings().value("windows/board/apart").toBool());
+        MainWindow again;
+        again.resize(1280, 800);
+        again.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&again));
+        again.restoreSeparateWindows();
+        QWidget* sheet = again.findChild<SchematicView*>()->window();
+        QVERIFY(sheet != &again && sheet->isVisible());
+        QCOMPARE(sheet->size(), where.size());
+        auto* solid = again.findChild<BoardView*>(QStringLiteral("view3dWindow"));
+        QVERIFY(solid && solid->isVisible());
+        QVERIFY(again.findChild<BoardView*>()->window() == &again || again.findChildren<BoardView*>().size() == 2);
     }
 
     void aBoardIsClonedFromGitPulledAndPushed() {

@@ -1644,5 +1644,18 @@
  "Mirrored left to right": "Віддзеркалено зліва направо",
  "Upright": "Завжди читабельний",
  "First row": "Перший рядок",
- "V-cuts run straight across the panel; this board is not a rectangle": "V-надрізи йдуть прямо через усю панель; ця плата не прямокутна"
+ "V-cuts run straight across the panel; this board is not a rectangle": "V-надрізи йдуть прямо через усю панель; ця плата не прямокутна",
+ "Start Page...": "Стартова сторінка...",
+ "Folder for Downloaded Projects...": "Тека для завантажених проєктів...",
+ "Folder for Downloaded Projects": "Тека для завантажених проєктів",
+ "Welcome to ctrlBOARD": "Ласкаво просимо до ctrlBOARD",
+ "Open a Board...": "Відкрити плату...",
+ "Projects from GitHub": "Проєкти з GitHub",
+ "Downloaded: opens at once": "Завантажено: відкривається одразу",
+ "Not on this computer: downloaded when opened": "Немає на цьому комп’ютері: завантажиться під час відкриття",
+ "The project is no longer listed; its folder on the disk stays as it is": "Проєкт більше не показується у списку; його тека на диску залишається",
+ "Download a New Project": "Завантажити новий проєкт",
+ "Download and Open": "Завантажити й відкрити",
+ "Projects are downloaded to: %1": "Проєкти завантажуються до: %1",
+ "Change...": "Змінити..."
 }
