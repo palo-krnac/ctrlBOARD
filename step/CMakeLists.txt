@@ -1,4 +1,4 @@
-add_library(ctrlboard_step STATIC src/Step.cpp)
+add_library(ctrlboard_step STATIC src/Step.cpp src/Vrml.cpp)
 add_library(ctrlboard::step ALIAS ctrlboard_step)
 target_include_directories(ctrlboard_step PUBLIC include)
 target_link_libraries(ctrlboard_step PUBLIC ctrlboard::core)

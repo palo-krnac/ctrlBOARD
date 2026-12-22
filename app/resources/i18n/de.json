@@ -1827,5 +1827,7 @@
  "No boards yet": "Noch keine Platinen",
  "Takes the project off the list, and its folder to the trash when you say so": "Nimmt das Projekt aus der Liste und verschiebt auf Wunsch seinen Ordner in den Papierkorb",
  "Import a Board": "Platine importieren",
- "Projects of KiCad, EAGLE and Altium (*.kicad_pro *.kicad_pcb *.kicad_sch *.pro *.sch *.brd *.PrjPcb *.PcbDoc *.SchDoc *.prjpcb *.pcbdoc *.schdoc)": "Projekte aus KiCad, EAGLE und Altium (*.kicad_pro *.kicad_pcb *.kicad_sch *.pro *.sch *.brd *.PrjPcb *.PcbDoc *.SchDoc *.prjpcb *.pcbdoc *.schdoc)"
+ "Projects of KiCad, EAGLE and Altium (*.kicad_pro *.kicad_pcb *.kicad_sch *.pro *.sch *.brd *.PrjPcb *.PcbDoc *.SchDoc *.prjpcb *.pcbdoc *.schdoc)": "Projekte aus KiCad, EAGLE und Altium (*.kicad_pro *.kicad_pcb *.kicad_sch *.pro *.sch *.brd *.PrjPcb *.PcbDoc *.SchDoc *.prjpcb *.pcbdoc *.schdoc)",
+ "A click shows it on a tab of its own": "Ein Klick zeigt es auf einem eigenen Tab",
+ "A click shows it with the other manufacturing files of its folder in the Gerber viewer": "Ein Klick zeigt es mit den anderen Fertigungsdateien seines Ordners im Gerber-Betrachter"
 }

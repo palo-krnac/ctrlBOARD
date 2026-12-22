@@ -4,6 +4,13 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ## Nevydané
 
+### Projekty a 3D
+- Oprava: súbory v strome projektu (obrázky, PDF, Gerbery a ďalšie) sa myšou nedali otvoriť, strom po kliknutí skočil na začiatok. Teraz sa súbor otvorí jedným kliknutím a strom ostane na mieste. Dosky sa otvárajú dvojklikom.
+- V strome je zvýraznené to, čo je práve otvorené (doska, list schémy, 3D, knižnica alebo súbor), aj po prepnutí karty.
+- Priečinky veľkého projektu sú na začiatku zbalené.
+- 3D modely dosky z KiCadu sa hľadajú v celom stiahnutom projekte, aj pri iných revíziách, a berú sa aj súbory WRL. Súčiastka bez vlastného modelu dostane model rovnakého puzdra z knižnice. OLIMEX ESP32-POE Rev M2: model majú všetky skutočné súčiastky (126), bez modelu sú len logá a značky.
+- Projekty skonvertované verziou 0.6.0 si modely doplnia pri najbližšom otvorení.
+
 ## 0.6.0 – 2026-12-22
 
 ### Úvodná stránka, projekty a súbory na kartách
