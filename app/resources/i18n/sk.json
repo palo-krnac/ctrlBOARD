@@ -1898,5 +1898,7 @@
  "Import a Board": "Importovať dosku",
  "Projects of KiCad, EAGLE and Altium (*.kicad_pro *.kicad_pcb *.kicad_sch *.pro *.sch *.brd *.PrjPcb *.PcbDoc *.SchDoc *.prjpcb *.pcbdoc *.schdoc)": "Projekty KiCadu, EAGLE a Altia (*.kicad_pro *.kicad_pcb *.kicad_sch *.pro *.sch *.brd *.PrjPcb *.PcbDoc *.SchDoc *.prjpcb *.pcbdoc *.schdoc)",
  "A click shows it on a tab of its own": "Kliknutím sa zobrazí na vlastnej karte",
- "A click shows it with the other manufacturing files of its folder in the Gerber viewer": "Kliknutím sa zobrazí s ostatnými výrobnými súbormi svojho priečinka v prehliadači Gerberov"
+ "A click shows it with the other manufacturing files of its folder in the Gerber viewer": "Kliknutím sa zobrazí s ostatnými výrobnými súbormi svojho priečinka v prehliadači Gerberov",
+ "/ switches which piece comes first, V sets a via under the mouse, Ctrl leaves the grid, Backspace takes the last piece back.": "/ prepne, ktorý úsek ide prvý, V položí prekov pod myšou, Ctrl uvoľní mriežku, Backspace zruší posledný úsek.",
+ "There is no way to there within the rules of the board: another layer (V sets a via), or something has to move.": "Tam sa podľa pravidiel dosky dostať nedá: skúste inú vrstvu (V položí prekov) alebo niečo posuňte."
 }

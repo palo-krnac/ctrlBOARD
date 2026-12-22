@@ -1829,5 +1829,7 @@
  "Import a Board": "Імпортувати плату",
  "Projects of KiCad, EAGLE and Altium (*.kicad_pro *.kicad_pcb *.kicad_sch *.pro *.sch *.brd *.PrjPcb *.PcbDoc *.SchDoc *.prjpcb *.pcbdoc *.schdoc)": "Проєкти KiCad, EAGLE та Altium (*.kicad_pro *.kicad_pcb *.kicad_sch *.pro *.sch *.brd *.PrjPcb *.PcbDoc *.SchDoc *.prjpcb *.pcbdoc *.schdoc)",
  "A click shows it on a tab of its own": "Клацання показує його на окремій вкладці",
- "A click shows it with the other manufacturing files of its folder in the Gerber viewer": "Клацання показує його з іншими виробничими файлами теки в переглядачі Gerber"
+ "A click shows it with the other manufacturing files of its folder in the Gerber viewer": "Клацання показує його з іншими виробничими файлами теки в переглядачі Gerber",
+ "/ switches which piece comes first, V sets a via under the mouse, Ctrl leaves the grid, Backspace takes the last piece back.": "/ змінює, який відрізок іде першим, V ставить перехідний отвір під мишею, Ctrl звільняє від сітки, Backspace скасовує останній відрізок.",
+ "There is no way to there within the rules of the board: another layer (V sets a via), or something has to move.": "За правилами плати туди немає шляху: спробуйте інший шар (V ставить перехідний отвір) або щось пересуньте."
 }

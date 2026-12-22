@@ -18,6 +18,7 @@
 #include <QTimer>
 
 #include "Settings.h"
+#include "ctrlboard/route/Hand.h"
 #include "ctrlboard/core/Arrange.h"
 #include "ctrlboard/core/Board.h"
 #include "ctrlboard/core/Copper.h"
@@ -127,6 +128,10 @@ public:
     // A track drawn by hand pushes tracks of other nets aside (before it looks for a way around them).
     bool shoveTracks() const { return m_shove; }
     void setShoveTracks(bool on) { m_shove = on; }
+    // While a track is drawn: the straight piece first or the slanted one, as KiCad's "/". Until the next corner.
+    bool switchPosture();
+    // The way a click would lay now, the last corner first (empty when no track is drawn).
+    std::vector<ctrlboard::core::Point> routeShown() const { return m_routing ? routePath(m_cursor) : std::vector<ctrlboard::core::Point>{}; }
     // Corners of a track being laid become arcs of `radius` (0: three times the width of the track), as KiCad's
     // arc corner mode; Ctrl+/ switches it while routing.
     bool arcCorners() const { return m_arcCorners; }
@@ -355,7 +360,20 @@ private:
     ctrlboard::core::Point snapped(ctrlboard::core::Point point) const;
     // The corners of the track from the last corner to this cursor position, the last corner first.
     std::vector<ctrlboard::core::Point> routePath(ctrlboard::core::Point cursor, bool* blocked = nullptr) const;
-    ctrlboard::core::Point routeEnd(ctrlboard::core::Point cursor) const;
+    // Where the track being drawn ends for this cursor position: on a pad, a via or a track of its net under the
+    // cursor; else on the grid, caught by the lines through the last corner and through the pads of the net near by.
+    struct RouteTarget {
+        ctrlboard::core::Point point;
+        bool landing = false;                                  // on copper of the net: the track is done there
+        int footprint = -1, pad = -1;                          // the pad it lands on
+        std::vector<ctrlboard::core::Point> aligned;           // what it is in line with, for the guides
+    };
+    RouteTarget routeTarget(ctrlboard::core::Point cursor) const;
+    // How far the track being dragged goes across itself for this cursor position.
+    ctrlboard::core::Point trackDragBy(const ctrlboard::core::Board& start, ctrlboard::core::Point cursor) const;
+    void routePosture(ctrlboard::core::Point cursor, ctrlboard::core::Point corner);          // which piece comes first follows the hand
+    bool routeToCursor();                                      // lays what is shown up to the cursor, for a via there
+    void drawRouteGuides(QPainter& painter, const std::vector<ctrlboard::core::Point>& path, bool blocked) const;
 
     void finishEdit();
     void routeClick(ctrlboard::core::Point cursor);
@@ -372,7 +390,8 @@ private:
     // join only the two layers.
     void pairVia(int toLayer = -1, bool blind = false);
     // The line between the two tracks with the place under the cursor as its next corner.
-    std::vector<ctrlboard::core::Point> pairAxisTo(ctrlboard::core::Point cursor) const;
+    std::vector<ctrlboard::core::Point> pairAxisTo(ctrlboard::core::Point cursor, const ctrlboard::core::Point* endPads = nullptr) const;
+    bool pairEnds(ctrlboard::core::Point cursor, ctrlboard::core::Point pads[2]) const;   // the two pads the pair would end on here
     // Lays the pair along the line anew; false (and nothing changed) when it cannot turn like that.
     // `pushedAll`: false when shoving was on and could not clear the way for both tracks (they are laid anyway).
     bool pairLay(const std::vector<ctrlboard::core::Point>& axis, const ctrlboard::core::Point* endPads, bool* pushedAll = nullptr);
@@ -418,8 +437,11 @@ private:
     std::vector<ctrlboard::core::Point> m_routePreview;  // what a click would lay now
     bool m_routeBlocked = false;                         // no way within the rules: shown in red
     // Set by routePath: the piece leaves or reaches a pad narrowed, between neighbours too close for its width.
-    mutable bool m_neckFound = false, m_neckAtStart = true;
-    mutable ctrlboard::core::Coord m_neckWidth = 0;
+    mutable std::vector<ctrlboard::core::Coord> m_routeWidths;   // of each piece routePath gave; 0: the net's own
+    ctrlboard::route::Posture m_posture = ctrlboard::route::Posture::Any;
+    bool m_postureFixed = false;   // switched with /
+    bool m_routeMoved = false;     // the mouse moved since the last click: a via goes where it is
+    ctrlboard::core::Vec2 m_routeBefore{0, 0};   // the direction of the piece laid last
     // The pair being laid: its nets, the line between its tracks, the pads it started from
     // (positive, negative) and where in the list of tracks this stroke begins.
     // The meander being folded: the track (its index in m_tuneBase), the tracks as they were and the length aimed at.
@@ -545,6 +567,7 @@ private:
         std::vector<ctrlboard::core::Via> vias;
         ctrlboard::core::Point last;
         int layer = 0;
+        ctrlboard::core::Vec2 before{0, 0};
     };
     std::vector<RouteStep> m_routeSteps;
     bool m_routeChanged = false;

@@ -1574,6 +1574,7 @@ void MainWindow::buildActions() {
         }));
         inView(add(drawing, nullptr, "", QT_TR_NOOP("Switch the Corner of the Wire"), QKeySequence(Qt::Key_Slash), [this] {
             if (onSchematic()) m_schematic->switchCorner();
+            else if (!onLibrary()) m_view->switchPosture();
         }));
     }
     for (QAction* action : {m_selectTool, m_routeTool, m_labelTool}) {

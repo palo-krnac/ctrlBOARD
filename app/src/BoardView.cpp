@@ -1139,72 +1139,229 @@ void BoardView::setGridVisible(bool visible) {
     update();
 }
 
-// Where a track from the last corner ends for this cursor position: on a pad
-// or via of the net when the cursor is over one, else along the nearest of
-// the eight directions.
-Point BoardView::routeEnd(Point cursor) const {
-    const Anchor anchor = anchorAt(cursor);
-    if (anchor.found && anchor.net == m_routeNet) {
-        return anchor.point;
+namespace {
+
+// The long axis of a pad on the board, (0, 0) for a pad about as wide as high.
+Vec2 longAxis(const Footprint& footprint, const Pad& pad, double* half) {
+    const double w = static_cast<double>(pad.width), h = static_cast<double>(pad.height);
+    if (half) *half = std::max(w, h) / 2;
+    if (std::max(w, h) < 1.2 * std::min(w, h)) return {0, 0};
+    // Where a point on that axis of the pad comes to lie on the board: the turns and the side of the part are in it.
+    const double angle = pad.rotation * 3.14159265358979323846 / 180 + (h > w ? 3.14159265358979323846 / 2 : 0);
+    Pad further = pad;
+    further.offset.x += static_cast<Coord>(std::llround(1e6 * std::cos(angle)));
+    further.offset.y += static_cast<Coord>(std::llround(1e6 * std::sin(angle)));
+    const Point a = padPosition(footprint, pad), b = padPosition(footprint, further);
+    const double x = static_cast<double>(b.x - a.x), y = static_cast<double>(b.y - a.y), l = std::hypot(x, y);
+    return l > 0 ? Vec2{x / l, y / l} : Vec2{0, 0};
+}
+
+}  // namespace
+
+BoardView::RouteTarget BoardView::routeTarget(Point cursor) const {
+    const Board& board = m_session.board;
+    const Vec2 p = toVec(cursor);
+    const double reach = pixelsToNm(6);
+    RouteTarget target;
+    // Copper of the net under the cursor, on the layer of the track: the pad whose middle is nearest, a via, the
+    // end of a track, any point along one. Not the corner the track is being drawn from.
+    double nearest = 1e300;
+    const auto land = [&](Point at, double away, int footprint, int pad) {
+        if (away >= nearest || at == m_routeLast) return;
+        nearest = away;
+        target.point = at;
+        target.landing = true;
+        target.footprint = footprint;
+        target.pad = pad;
+    };
+    const auto offBy = [&](Point at) { return std::hypot(p.x - static_cast<double>(at.x), p.y - static_cast<double>(at.y)); };
+    for (std::size_t f = 0; f < board.footprints.size(); ++f) {
+        const Footprint& footprint = board.footprints[f];
+        for (std::size_t i = 0; i < footprint.pads.size(); ++i) {
+            const Pad& pad = footprint.pads[i];
+            if (pad.net != m_routeNet || pad.type == PadType::Mechanical) continue;
+            const int layer = padLayer(board, footprint, pad);
+            if (layer >= 0 && layer != m_activeLayer) continue;
+            const Point at = padPosition(footprint, pad);
+            if (distance(p, padShape(footprint, pad)) <= reach) land(at, offBy(at), static_cast<int>(f), static_cast<int>(i));
+        }
     }
-    const double dx = static_cast<double>(cursor.x - m_routeLast.x);
-    const double dy = static_cast<double>(cursor.y - m_routeLast.y);
-    const double angle = std::round(std::atan2(dy, dx) / (3.14159265358979323846 / 4)) * (3.14159265358979323846 / 4);
-    const double length = dx * std::cos(angle) + dy * std::sin(angle);
-    const double step = static_cast<double>(m_grid) * ((std::abs(std::cos(angle)) > 0.01 && std::abs(std::sin(angle)) > 0.01) ? 1.41421356237 : 1.0);
-    const double snappedLength = std::round(length / step) * step;
-    return {m_routeLast.x + static_cast<Coord>(std::llround(std::cos(angle) * snappedLength)),
-            m_routeLast.y + static_cast<Coord>(std::llround(std::sin(angle) * snappedLength))};
+    if (!target.landing) {
+        for (const Via& via : board.vias) {
+            if (via.net == m_routeNet && viaOnLayer(board, via, m_activeLayer) && offBy(via.position) <= static_cast<double>(via.diameter) / 2 + reach) land(via.position, offBy(via.position), -1, -1);
+        }
+    }
+    if (!target.landing) {
+        // What was there before this track was begun: its own pieces are no place to end on.
+        const std::vector<Track>& laid = m_routeSteps.empty() ? board.tracks : m_routeSteps.front().tracks;
+        for (const Track& track : laid) {
+            if (track.net != m_routeNet || track.layer != m_activeLayer) continue;
+            for (Point end : {track.a, track.b}) {
+                if (offBy(end) <= static_cast<double>(track.width) / 2 + reach) land(end, offBy(end), -1, -1);
+            }
+        }
+        if (!target.landing) {
+            for (const Track& track : laid) {
+                if (track.net != m_routeNet || track.layer != m_activeLayer || track.bow != 0 || track.a == m_routeLast || track.b == m_routeLast) continue;
+                const Vec2 a = toVec(track.a), b = toVec(track.b);
+                const double length = std::hypot(b.x - a.x, b.y - a.y);
+                if (length < 1) continue;
+                const double along = ((p.x - a.x) * (b.x - a.x) + (p.y - a.y) * (b.y - a.y)) / length;
+                if (along <= 0 || along >= length) continue;
+                const Point on{static_cast<Coord>(std::llround(a.x + (b.x - a.x) * along / length)), static_cast<Coord>(std::llround(a.y + (b.y - a.y) * along / length))};
+                if (offBy(on) <= static_cast<double>(track.width) / 2 + reach / 2) land(on, offBy(on), -1, -1);
+            }
+        }
+    }
+    if (target.landing) return target;
+
+    const bool free = QGuiApplication::keyboardModifiers().testFlag(Qt::ControlModifier);   // as KiCad: Ctrl leaves the grid
+    target.point = free ? cursor : snapped(cursor);
+    if (free) return target;
+    // In line with the last corner (level, upright or at 45 degrees), so that a straight track needs no aim; and
+    // with the pads of the net near by, so that the next piece runs straight into one.
+    double bestX = reach, bestY = reach;
+    Point alignedX{}, alignedY{};
+    bool hasX = false, hasY = false;
+    const auto line = [&](Point at) {
+        const double x = std::abs(p.x - static_cast<double>(at.x)), y = std::abs(p.y - static_cast<double>(at.y));
+        if (x < bestX) bestX = x, alignedX = at, hasX = true;
+        if (y < bestY) bestY = y, alignedY = at, hasY = true;
+    };
+    line(m_routeLast);
+    const double near = std::min(pixelsToNm(400), 20e6);
+    for (const Footprint& footprint : board.footprints) {
+        for (const Pad& pad : footprint.pads) {
+            if (pad.net != m_routeNet || pad.type == PadType::Mechanical) continue;
+            const Point at = padPosition(footprint, pad);
+            if (offBy(at) <= near) line(at);
+        }
+    }
+    for (const Via& via : board.vias) {
+        if (via.net == m_routeNet && offBy(via.position) <= near) line(via.position);
+    }
+    if (hasX) target.point.x = alignedX.x, target.aligned.push_back(alignedX);
+    if (hasY) target.point.y = alignedY.y, target.aligned.push_back(alignedY);
+    if (!hasX || !hasY) {
+        // On the slanted line through the last corner, with the coordinate that is on the grid (or in line) kept.
+        const double dx = p.x - static_cast<double>(m_routeLast.x), dy = p.y - static_cast<double>(m_routeLast.y);
+        if (std::abs(std::abs(dx) - std::abs(dy)) / 1.41421356237 < reach && std::hypot(dx, dy) > 2 * reach) {
+            if (hasY) {
+                const Coord m = std::abs(target.point.y - m_routeLast.y);
+                target.point.x = m_routeLast.x + (dx < 0 ? -m : m);
+            } else {
+                const Coord m = std::abs(target.point.x - m_routeLast.x);
+                target.point.y = m_routeLast.y + (dy < 0 ? -m : m);
+            }
+            target.aligned.push_back(m_routeLast);
+        }
+    }
+    return target;
+}
+
+Point BoardView::trackDragBy(const Board& start, Point cursor) const {
+    const Track& track = start.tracks[static_cast<std::size_t>(m_dragTrackIndex)];
+    if (track.bow != 0) {
+        // An arc: as far as the mouse went.
+        const Point from = toBoard(m_dragFrom);
+        return snapped({cursor.x - from.x, cursor.y - from.y});
+    }
+    // The line of the track goes through the grid point under the mouse - or, near one, through the middle of a
+    // pad or a via of its net or the line of another of its tracks, so that no small step is left there.
+    const Vec2 a = toVec(track.a), b = toVec(track.b);
+    const double length = std::max(1.0, std::hypot(b.x - a.x, b.y - a.y));
+    const Vec2 n{-(b.y - a.y) / length, (b.x - a.x) / length};
+    const auto across = [&](Point p) { return (static_cast<double>(p.x) - a.x) * n.x + (static_cast<double>(p.y) - a.y) * n.y; };
+    const double wanted = across(cursor);
+    double best = across(snapped(cursor)), nearest = pixelsToNm(6);
+    const auto offer = [&](Point p) {
+        const double at = across(p);
+        if (std::abs(at - wanted) < nearest) nearest = std::abs(at - wanted), best = at;
+    };
+    for (const Footprint& footprint : start.footprints) {
+        for (const Pad& pad : footprint.pads) {
+            if (pad.net == track.net) offer(padPosition(footprint, pad));
+        }
+    }
+    for (const Via& via : start.vias) {
+        if (via.net == track.net) offer(via.position);
+    }
+    for (std::size_t i = 0; i < start.tracks.size(); ++i) {
+        const Track& other = start.tracks[i];
+        // Parallel ones of the net on the layer: in one line with them.
+        if (static_cast<int>(i) == m_dragTrackIndex || other.net != track.net || other.layer != track.layer) continue;
+        const Vec2 d{static_cast<double>(other.b.x - other.a.x), static_cast<double>(other.b.y - other.a.y)};
+        if (std::abs(d.x * n.x + d.y * n.y) < 1e-3 * std::hypot(d.x, d.y)) offer(other.a);
+    }
+    return {static_cast<Coord>(std::llround(n.x * best)), static_cast<Coord>(std::llround(n.y * best))};
+}
+
+void BoardView::routePosture(Point cursor, Point corner) {
+    // As KiCad: the way the mouse leaves the corner says which piece comes first. Told while it is near the
+    // corner; back there, it can be told anew.
+    if (m_postureFixed) return;
+    const double x = static_cast<double>(cursor.x - corner.x), y = static_cast<double>(cursor.y - corner.y);
+    const double away = std::hypot(x, y) / std::max(1.0, pixelsToNm(1));
+    if (away < 10) {
+        m_posture = ctrlboard::route::Posture::Any;
+    } else if (away < 45 || m_posture == ctrlboard::route::Posture::Any) {
+        const int eighth = static_cast<int>(std::llround(std::atan2(y, x) / (3.14159265358979323846 / 4)));
+        m_posture = eighth % 2 == 0 ? ctrlboard::route::Posture::Straight : ctrlboard::route::Posture::Diagonal;
+    }
+}
+
+bool BoardView::switchPosture() {
+    using ctrlboard::route::Posture;
+    if (m_pairing) {
+        const std::vector<Point> axis = pairAxisTo(m_cursor);
+        const std::size_t at = m_pairAxis.size();
+        const bool straight = axis.size() <= at || at == 0 || axis[at - 1].x == axis[at].x || axis[at - 1].y == axis[at].y;
+        m_posture = straight ? Posture::Diagonal : Posture::Straight;
+        m_postureFixed = true;
+        update();
+        return true;
+    }
+    if (!m_routing) return false;
+    const std::vector<Point> now = routePath(m_cursor);
+    const bool straight = now.size() < 2 || now[0].x == now[1].x || now[0].y == now[1].y;
+    m_posture = straight ? Posture::Diagonal : Posture::Straight;
+    m_postureFixed = true;
+    m_routePreview = routePath(m_cursor, &m_routeBlocked);
+    update();
+    return true;
 }
 
 std::vector<Point> BoardView::routePath(Point cursor, bool* blocked) const {
     const Board& board = m_session.board;
-    if (blocked) *blocked = false;
-    m_neckFound = false;
-    m_shoveValid = false;
-    const Point straight = routeEnd(cursor);
-    if (ctrlboard::route::trackIsClear(board, m_routeNet, m_activeLayer, m_routeLast, straight)) {
-        return {m_routeLast, straight};
-    }
-    if (m_shove && !(straight == m_routeLast)) {
-        // Straight on, the tracks in the way pushed aside.
-        const ctrlboard::route::Shove pushed = ctrlboard::route::shoveTracks(board, m_routeNet, m_activeLayer, m_routeLast, straight);
-        if (pushed.ok) {
-            m_shoveValid = true;
-            m_shoved = pushed.tracks;
-            m_shovedVias = pushed.vias;
-            return {m_routeLast, straight};
+    const RouteTarget target = routeTarget(cursor);
+    ctrlboard::route::HandOptions options;
+    options.posture = m_posture;
+    options.fixed = m_postureFixed;
+    options.before = m_routeBefore;
+    options.landing = target.landing;
+    options.shove = m_shove;
+    options.walk = m_walk;
+    for (const Footprint& footprint : board.footprints) {
+        for (const Pad& pad : footprint.pads) {
+            if (pad.net != m_routeNet || !(padPosition(footprint, pad) == m_routeLast)) continue;
+            options.startAxis = longAxis(footprint, pad, &options.startHalf);
+            options.padAtStart = true;
         }
     }
-    if (m_walk) {
-        // Around what is in the way, to the pad under the cursor or to the cursor itself.
-        const Anchor anchor = anchorAt(cursor);
-        const Point target = anchor.found && anchor.net == m_routeNet ? anchor.point : cursor;
-        const std::vector<Point> path = ctrlboard::route::walkAround(board, m_routeNet, m_activeLayer, m_routeLast, target);
-        if (path.size() >= 2) {
-            return path;
-        }
+    if (target.pad >= 0) {
+        const Footprint& footprint = board.footprints[static_cast<std::size_t>(target.footprint)];
+        options.endAxis = longAxis(footprint, footprint.pads[static_cast<std::size_t>(target.pad)], &options.endHalf);
+        options.padAtEnd = true;
     }
-    {
-        // Out of a pad (or on to one) between neighbours too close for the track: narrowed there, as far as it must be.
-        const auto onPad = [&](Point point) {
-            for (const Footprint& footprint : board.footprints) {
-                for (const Pad& pad : footprint.pads) {
-                    if (pad.net == m_routeNet && padPosition(footprint, pad) == point) return true;
-                }
-            }
-            return false;
-        };
-        const ctrlboard::route::Neck neck = ctrlboard::route::neckDown(board, m_routeNet, m_activeLayer, m_routeLast, straight, onPad(m_routeLast), onPad(straight));
-        if (neck.found) {
-            m_neckFound = true;
-            m_neckAtStart = neck.atStart;
-            m_neckWidth = neck.width;
-            return {m_routeLast, neck.split, straight};
-        }
+    ctrlboard::route::HandWay way = ctrlboard::route::handWay(board, m_routeNet, m_activeLayer, m_routeLast, target.point, options);
+    m_routeWidths = way.widths;
+    m_shoveValid = way.pushed;
+    if (way.pushed) {
+        m_shoved = std::move(way.tracks);
+        m_shovedVias = std::move(way.vias);
     }
-    if (blocked) *blocked = true;
-    return {m_routeLast, straight};
+    if (blocked) *blocked = !way.clear;
+    return way.points;
 }
 
 // ---- mouse and keys -----------------------------------------------------------
@@ -1234,7 +1391,9 @@ void BoardView::mousePressEvent(QMouseEvent* event) {
     }
     const Point point = toBoard(event->position());
     if (m_tool == Tool::Route) {
+        m_cursor = point;
         routeClick(point);
+        m_routeMoved = false;
         return;
     }
     if (m_tool == Tool::Pair) {
@@ -1507,7 +1666,7 @@ void BoardView::mouseMoveEvent(QMouseEvent* event) {
         // A corner goes where the mouse is, on the grid; a track moves across itself, by a step of the grid.
         const ctrlboard::route::Drag drag =
             m_dragTrackCorner ? ctrlboard::route::dragCorner(start, m_dragTrackIndex, m_dragCornerAtB, snapped(toBoard(event->pos())), m_shove)
-                              : ctrlboard::route::dragTrack(start, m_dragTrackIndex, snapped({fromMm(delta.x() / m_scale * side()), -fromMm(delta.y() / m_scale)}), m_shove);
+                              : ctrlboard::route::dragTrack(start, m_dragTrackIndex, trackDragBy(start, toBoard(event->pos())), m_shove);
         if (!drag.ok) {
             emit hint(tr("The track cannot go there: it would break the rules, or what is in the way cannot be pushed."));
             return;   // it stays where it was last allowed
@@ -1571,10 +1730,13 @@ void BoardView::mouseMoveEvent(QMouseEvent* event) {
         return;
     }
     if (m_routing) {
+        m_routeMoved = true;
+        routePosture(m_cursor, m_routeLast);
         m_routePreview = routePath(m_cursor, &m_routeBlocked);
         update();
     }
     if (m_pairing) {
+        if (!m_pairAxis.empty()) routePosture(m_cursor, m_pairAxis.back());
         update();
     }
 }
@@ -1852,6 +2014,7 @@ bool BoardView::stepBack() {
         board.tracks = std::move(step.tracks);
         board.vias = std::move(step.vias);
         m_routeLast = step.last;
+        m_routeBefore = step.before;
         setActiveLayer(step.layer);
         m_routePreview.clear();
         m_shoveValid = false;
@@ -2567,10 +2730,14 @@ void BoardView::routeClick(Point cursor) {
         m_routeSteps.clear();
         m_routeNet = anchor.net;
         m_routeLast = anchor.point;
+        m_routeBefore = {0, 0};
+        m_posture = ctrlboard::route::Posture::Any;
+        m_postureFixed = false;
         if (anchor.layer >= 0) {
             setActiveLayer(anchor.layer);
         }
         setHighlightedNet(m_routeNet);
+        emit hint(tr("/ switches which piece comes first, V sets a via under the mouse, Ctrl leaves the grid, Backspace takes the last piece back."));
         return;
     }
     // A click on a pad of no net brings that pad into the net of the track, and the track ends there.
@@ -2582,19 +2749,27 @@ void BoardView::routeClick(Point cursor) {
         giveNetToPadAt(cursor, m_routeNet);
     }
     // Looked up before the new track exists: its own end is not a place to land on.
-    const Anchor target = anchorAt(cursor);
+    const RouteTarget target = routeTarget(cursor);
     bool blocked = false;
     const std::vector<Point> path = routePath(cursor, &blocked);
     const Point end = path.back();
     if (end == m_routeLast) {
         return;
     }
+    if (blocked && m_walk) {
+        // As KiCad: what breaks a rule is shown in red and not laid. With walking around off it is laid as drawn.
+        m_routePreview = path;
+        m_routeBlocked = true;
+        emit hint(tr("There is no way to there within the rules of the board: another layer (V sets a via), or something has to move."));
+        update();
+        return;
+    }
     if (!m_routeChanged) {
         m_session.checkpoint();
         m_routeChanged = true;
     }
-    m_routeSteps.push_back({board.tracks, board.vias, m_routeLast, m_activeLayer});
-    const bool necked = m_neckFound && path.size() == 3;   // as routePath has just said
+    m_routeSteps.push_back({board.tracks, board.vias, m_routeLast, m_activeLayer, m_routeBefore});
+    const std::vector<Coord> widths = m_routeWidths;   // as routePath has just said
     if (m_shoveValid) {
         board.tracks = m_shoved;   // the tracks in the way, pushed aside
         board.vias = m_shovedVias; // and the vias, stepped aside
@@ -2602,9 +2777,9 @@ void BoardView::routeClick(Point cursor) {
     }
     for (std::size_t i = 1; i < path.size(); ++i) {
         if (!(path[i - 1] == path[i])) {
-            const bool narrow = necked && (i == 1) == m_neckAtStart;
-            if (narrow) {
-                board.tracks.push_back({m_routeNet, m_activeLayer, path[i - 1], path[i], m_neckWidth});
+            if (i <= widths.size() && widths[i - 1] > 0) {
+                // Narrowed beside a pad, between neighbours too close for its width.
+                board.tracks.push_back({m_routeNet, m_activeLayer, path[i - 1], path[i], widths[i - 1]});
             } else {
                 layTrack(board, m_routeNet, m_activeLayer, path[i - 1], path[i]);   // parted where an area has a track width of its own
             }
@@ -2624,13 +2799,21 @@ void BoardView::routeClick(Point cursor) {
         const Coord width = board.trackWidthOn(m_routeNet, m_activeLayer);
         ctrlboard::route::roundCorners(board, touching, m_arcRadius > 0 ? m_arcRadius : std::max<Coord>(3 * width, fromMm(0.5)));
     }
+    for (std::size_t i = path.size() - 1; i > 0; --i) {
+        if (path[i - 1] == path[i]) continue;
+        const double x = static_cast<double>(path[i].x - path[i - 1].x), y = static_cast<double>(path[i].y - path[i - 1].y), l = std::hypot(x, y);
+        m_routeBefore = {x / l, y / l};
+        break;
+    }
+    m_posture = ctrlboard::route::Posture::Any;
+    m_postureFixed = false;
     m_routeLast = end;
     m_routePreview.clear();
     if (blocked) {
         emit hint(tr("This piece of track breaks a rule of the board: there is no way around here. Ctrl+Z takes it back."));
     }
     // Ending on a pad, via or track end of the net finishes the track.
-    if (target.found && target.net == m_routeNet && target.point == end) {
+    if (target.landing && target.point == end) {
         routeFinish();
     } else {
         update();
@@ -2682,13 +2865,64 @@ bool BoardView::pairPads(const Anchor& anchor, Point pads[2]) const {
     return true;
 }
 
-std::vector<Point> BoardView::pairAxisTo(Point cursor) const {
+std::vector<Point> BoardView::pairAxisTo(Point cursor, const Point* endPads) const {
     std::vector<Point> axis = m_pairAxis;
     if (!axis.empty()) {
-        const Point next = alongEighth(axis.back(), snapped(cursor));
-        if (!(next == axis.back())) axis.push_back(next);
+        // As with one track: a straight and a slanted piece up to the mouse, or up to between the two pads the
+        // pair ends on, which it reaches (and leaves) square to the line between them.
+        const Point from = axis.back();
+        Point to = snapped(cursor);
+        ctrlboard::route::HandOptions options;
+        options.posture = m_posture;
+        options.fixed = m_postureFixed;
+        const auto square = [](const Point pads[2], ctrlboard::core::Vec2& direction, double& half) {
+            const double x = static_cast<double>(pads[1].x - pads[0].x), y = static_cast<double>(pads[1].y - pads[0].y), l = std::hypot(x, y);
+            if (l > 0) direction = {-y / l, x / l};
+            half = l;   // room for the two to come together
+        };
+        if (axis.size() >= 2) {
+            const Point before = axis[axis.size() - 2];
+            const double x = static_cast<double>(from.x - before.x), y = static_cast<double>(from.y - before.y), l = std::hypot(x, y);
+            options.before = {x / l, y / l};
+        } else if (m_pairFromPads) {
+            square(m_pairPads, options.startAxis, options.startHalf);
+        }
+        if (endPads) {
+            to = {(endPads[0].x + endPads[1].x) / 2, (endPads[0].y + endPads[1].y) / 2};
+            square(endPads, options.endAxis, options.endHalf);
+        } else {
+            // Nearly in line with the last corner: exactly.
+            const double reach = pixelsToNm(6);
+            if (std::abs(static_cast<double>(cursor.x - from.x)) < reach) to.x = from.x;
+            if (std::abs(static_cast<double>(cursor.y - from.y)) < reach) to.y = from.y;
+        }
+        if (to == from) return axis;
+        // The first shape whose corners leave room for both tracks.
+        const Board& board = m_session.board;
+        const Coord width = board.trackWidthOn(m_pairNets[0], m_activeLayer);
+        const Coord out = (pairGapOn(board, m_pairNets[0], m_pairNets[1], m_activeLayer, width) + width) / 2;
+        for (const std::vector<Point>& shape : ctrlboard::route::handShapes(from, to, options)) {
+            std::vector<Point> whole = axis;
+            whole.insert(whole.end(), shape.begin() + 1, shape.end());
+            try {
+                offsetPair(whole, out);
+                return whole;
+            } catch (const std::invalid_argument&) {
+                // too sharp or too short for two
+            }
+        }
+        if (endPads) {
+            axis.push_back(to);
+        } else if (const Point next = alongEighth(from, to); !(next == from)) {
+            axis.push_back(next);
+        }
     }
     return axis;
+}
+
+bool BoardView::pairEnds(Point cursor, Point pads[2]) const {
+    const Anchor anchor = anchorAt(cursor);
+    return anchor.found && (anchor.net == m_pairNets[0] || anchor.net == m_pairNets[1]) && pairPads(anchor, pads) && !(m_pairFromPads && pads[0] == m_pairPads[0]);
 }
 
 bool BoardView::pairLay(const std::vector<Point>& axis, const Point* endPads, bool* pushedAll) {
@@ -2756,6 +2990,8 @@ void BoardView::pairClick(Point cursor) {
             return;
         }
         m_pairing = true;
+        m_posture = ctrlboard::route::Posture::Any;
+        m_postureFixed = false;
         m_pairChanged = false;
         m_pairNets[0] = pair->positive;
         m_pairNets[1] = pair->negative;
@@ -2769,16 +3005,11 @@ void BoardView::pairClick(Point cursor) {
     }
     // A click on a pad of the pair with the other pad beside it ends the stroke between the two.
     Point endPads[2];
-    const bool ends = anchor.found && (anchor.net == m_pairNets[0] || anchor.net == m_pairNets[1]) && pairPads(anchor, endPads) &&
-                      !(m_pairFromPads && endPads[0] == m_pairPads[0]);
-    std::vector<Point> axis = m_pairAxis;
-    if (ends) {
-        const Point middle{(endPads[0].x + endPads[1].x) / 2, (endPads[0].y + endPads[1].y) / 2};
-        if (!(middle == axis.back())) axis.push_back(middle);
-    } else {
-        axis = pairAxisTo(cursor);
-    }
+    const bool ends = pairEnds(cursor, endPads);
+    std::vector<Point> axis = pairAxisTo(cursor, ends ? endPads : nullptr);
     if (axis.size() == m_pairAxis.size()) return;
+    m_posture = ctrlboard::route::Posture::Any;
+    m_postureFixed = false;
     // A piece that runs into something: as with one track, what is in the way is pushed aside when that
     // is on and goes; else, with walking around on, the piece goes round it, both tracks together.
     if (m_walk) {
@@ -2792,12 +3023,37 @@ void BoardView::pairClick(Point cursor) {
             before.vias = m_pairBaseVias;
         }
         bool pushedAll = false;
-        if (!ctrlboard::route::pairIsClear(before, m_pairNets[0], m_pairNets[1], m_activeLayer, from, to, fat) &&
+        bool clear = true;
+        for (std::size_t i = m_pairAxis.size(); clear && i < axis.size(); ++i) {
+            clear = ctrlboard::route::pairIsClear(before, m_pairNets[0], m_pairNets[1], m_activeLayer, axis[i - 1], axis[i], fat);
+        }
+        if (!clear &&
             !(m_shove && pairLay(axis, ends ? endPads : nullptr, &pushedAll) && pushedAll)) {
-            const std::vector<Point> around = ctrlboard::route::walkAroundPair(before, m_pairNets[0], m_pairNets[1], m_activeLayer, from, to, fat);
-            if (around.size() >= 2) {
+            // Out of the pads and on to them square to the line between the two, so that each track comes to its own
+            // pad without running past the other; the way around lies between.
+            const auto squareTo = [](const Point pads[2], Point middle, Point other) {
+                const double x = static_cast<double>(pads[1].x - pads[0].x), y = static_cast<double>(pads[1].y - pads[0].y), l = std::max(1.0, std::hypot(x, y));
+                const double sign = -y * static_cast<double>(other.x - middle.x) + x * static_cast<double>(other.y - middle.y) < 0 ? -1 : 1;
+                const double out = l + 250'000;
+                return Point{middle.x + static_cast<Coord>(std::llround(-y / l * out * sign)), middle.y + static_cast<Coord>(std::llround(x / l * out * sign))};
+            };
+            const Point leave = m_pairFromPads && m_pairAxis.size() == 1 ? squareTo(m_pairPads, from, to) : from;
+            const Point arrive = ends ? squareTo(endPads, to, from) : to;
+            for (const auto& [first, last] : {std::pair{leave, arrive}, std::pair{from, arrive}, std::pair{leave, to}, std::pair{from, to}}) {
+                const std::vector<Point> around = ctrlboard::route::walkAroundPair(before, m_pairNets[0], m_pairNets[1], m_activeLayer, first, last, fat);
+                if (around.size() < 2) continue;
                 std::vector<Point> walked = m_pairAxis;
-                walked.insert(walked.end(), around.begin() + 1, around.end());
+                walked.insert(walked.end(), around.begin(), around.end());
+                walked.push_back(to);
+                // Corners on a straight run and points twice are no corners.
+                for (std::size_t i = 1; i < walked.size();) {
+                    const Point p = walked[i - 1], q = walked[i];
+                    const bool twice = p == q;
+                    const bool on = !twice && i + 1 < walked.size() && !(q == walked[i + 1]) && (q.x - p.x) * (walked[i + 1].y - q.y) == (q.y - p.y) * (walked[i + 1].x - q.x) &&
+                                    static_cast<double>(q.x - p.x) * static_cast<double>(walked[i + 1].x - q.x) + static_cast<double>(q.y - p.y) * static_cast<double>(walked[i + 1].y - q.y) > 0;
+                    if (twice || on) walked.erase(walked.begin() + static_cast<std::ptrdiff_t>(i));
+                    else ++i;
+                }
                 if (pairLay(walked, ends ? endPads : nullptr)) {
                     m_pairAxis = walked;
                     if (ends) pairFinish();
@@ -3017,16 +3273,27 @@ void BoardView::tuneFinish(bool keep) {
     update();
 }
 
+bool BoardView::routeToCursor() {
+    // As KiCad: the via goes where the mouse is, the track up to there is laid with it. Not when the mouse has
+    // not moved since the last corner, or is somewhere else (on the list of layers).
+    if (!m_routing || !m_routeMoved || !m_cursorInside) return m_routing;
+    routeClick(m_cursor);
+    m_routeMoved = false;
+    return m_routing;   // the click may have ended the track on a pad of its net
+}
+
 void BoardView::routeVia(bool toNextLayer) {
     Board& board = m_session.board;
     if (board.copperLayers < 2) {
         return;
     }
+    if (!routeToCursor()) return;
+    m_routeBefore = {0, 0};   // on the new layer it may leave in any direction
     if (!m_routeChanged) {
         m_session.checkpoint();
         m_routeChanged = true;
     }
-    m_routeSteps.push_back({board.tracks, board.vias, m_routeLast, m_activeLayer});
+    m_routeSteps.push_back({board.tracks, board.vias, m_routeLast, m_activeLayer, m_routeBefore});
     const auto [viaDiameter, viaDrill] = board.viaSizeAt(m_routeNet, m_routeLast);
     Via via{m_routeNet, m_routeLast, viaDiameter, viaDrill};
     if (toNextLayer && board.copperLayers > 2) {
@@ -3066,6 +3333,11 @@ void BoardView::changeLayer(int layer) {
         setActiveLayer(layer);
         return;
     }
+    if (!routeToCursor()) {
+        setActiveLayer(layer);
+        return;
+    }
+    m_routeBefore = {0, 0};
     if (!m_routeChanged) {
         m_session.checkpoint();
         m_routeChanged = true;
@@ -3080,7 +3352,7 @@ void BoardView::changeLayer(int layer) {
         sizeIfMicro(board, via);
     }
     const int first = std::min(layer, m_activeLayer), last = std::max(layer, m_activeLayer);
-    m_routeSteps.push_back({board.tracks, board.vias, m_routeLast, m_activeLayer});
+    m_routeSteps.push_back({board.tracks, board.vias, m_routeLast, m_activeLayer, m_routeBefore});
     // A via of the net already standing there that joins both layers is used.
     const bool there = std::any_of(board.vias.begin(), board.vias.end(), [&](const Via& v) {
         return v.net == m_routeNet && v.position == m_routeLast && viaOnLayer(board, v, first) && viaOnLayer(board, v, last);
@@ -3088,6 +3360,53 @@ void BoardView::changeLayer(int layer) {
     if (!there) board.vias.push_back(via);
     setActiveLayer(layer);
     update();
+}
+
+void BoardView::drawRouteGuides(QPainter& painter, const std::vector<Point>& path, bool blocked) const {
+    const Board& board = m_session.board;
+    painter.save();
+    painter.setBrush(Qt::NoBrush);
+    const auto thin = [](QColor colour, double pixels, Qt::PenStyle style = Qt::SolidLine) {
+        QPen pen(colour, pixels, style);
+        pen.setCosmetic(true);
+        return pen;
+    };
+    const QColor ink = Appearance::colour(Appearance::style().canvas).lightness() < 128 ? QColor(255, 255, 255) : QColor(0, 0, 0);
+    const auto inked = [&](int alpha) { return QColor(ink.red(), ink.green(), ink.blue(), alpha); };
+    if (path.size() >= 2 && !(path.front() == path.back())) {
+        // The clearance the track asks for, as a frame around it.
+        QPainterPath middle(mm(path.front()));
+        for (std::size_t i = 1; i < path.size(); ++i) middle.lineTo(mm(path[i]));
+        QPainterPathStroker stroker;
+        stroker.setWidth(toMm(board.trackWidthOn(m_routeNet, m_activeLayer) + 2 * board.clearanceOf(m_routeNet)));
+        stroker.setCapStyle(Qt::RoundCap);
+        stroker.setJoinStyle(Qt::RoundJoin);
+        stroker.setCurveThreshold(0.01);
+        painter.setPen(thin(blocked ? QColor(0xe5, 0x48, 0x4d) : inked(150), 1));
+        painter.drawPath(stroker.createStroke(middle).simplified());
+    }
+    const RouteTarget target = routeTarget(m_cursor);
+    if (target.landing) {
+        // Where a click ends it: the pad in a frame, or a ring around the via or the track.
+        painter.setPen(thin(inked(255), 2));
+        if (target.pad >= 0) {
+            const Footprint& footprint = board.footprints[static_cast<std::size_t>(target.footprint)];
+            const Shape shape = padShape(footprint, footprint.pads[static_cast<std::size_t>(target.pad)]);
+            const Vec2 low = shape.min(), high = shape.max();
+            const double room = pixelsToNm(3) / 1e6;
+            painter.drawRect(QRectF(QPointF(low.x / 1e6 - room, low.y / 1e6 - room), QPointF(high.x / 1e6 + room, high.y / 1e6 + room)));
+        } else {
+            const double radius = pixelsToNm(9) / 1e6;
+            painter.drawEllipse(mm(target.point), radius, radius);
+        }
+    } else {
+        // What the end is in line with.
+        painter.setPen(thin(QColor(0x4c, 0xc2, 0xff, 200), 1, Qt::DashLine));
+        for (Point at : target.aligned) {
+            if (!(at == m_routeLast)) painter.drawLine(mm(at), mm(target.point));
+        }
+    }
+    painter.restore();
 }
 
 void BoardView::routeFinish() {
@@ -3858,22 +4177,33 @@ void BoardView::paintEvent(QPaintEvent*) {
                 painter.drawLine(mm(was.a), mm(was.b));
             }
         }
-        QPen pen(colour, toMm(board.trackWidthOn(m_routeNet, m_activeLayer)), Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin);
-        painter.setPen(pen);
-        QPolygonF line;
-        for (Point p : path) line << mm(p);
-        painter.drawPolyline(line);
+        const double width = toMm(board.trackWidthOn(m_routeNet, m_activeLayer));
+        const bool even = std::all_of(m_routeWidths.begin(), m_routeWidths.end(), [](Coord w) { return w == 0; });
+        if (even || m_routeWidths.size() + 1 != path.size()) {
+            painter.setPen(QPen(colour, width, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+            QPolygonF line;
+            for (Point p : path) line << mm(p);
+            painter.drawPolyline(line);
+        } else {
+            for (std::size_t i = 1; i < path.size(); ++i) {
+                painter.setPen(QPen(colour, m_routeWidths[i - 1] > 0 ? toMm(m_routeWidths[i - 1]) : width, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+                painter.drawLine(mm(path[i - 1]), mm(path[i]));
+            }
+        }
+        drawRouteGuides(painter, path, blocked);
     }
 
     // The pair being laid: what the next click would add, both tracks.
     if (m_pairing) {
-        const std::vector<Point> axis = pairAxisTo(m_cursor);
+        Point endPads[2];
+        const bool ends = pairEnds(m_cursor, endPads);
+        const std::vector<Point> axis = pairAxisTo(m_cursor, ends ? endPads : nullptr);
         if (axis.size() > m_pairAxis.size()) {
             QColor colour = layerColour(m_activeLayer, board.copperLayers);
             colour.setAlpha(170);
             const Coord width = board.trackWidthOn(m_pairNets[0], m_activeLayer);
             try {
-                const PairPaths paths = offsetPair({axis[axis.size() - 2], axis.back()}, (pairGapOn(board, m_pairNets[0], m_pairNets[1], m_activeLayer, width) + width) / 2);
+                const PairPaths paths = offsetPair(std::vector<Point>(axis.begin() + static_cast<std::ptrdiff_t>(m_pairAxis.size()) - 1, axis.end()), (pairGapOn(board, m_pairNets[0], m_pairNets[1], m_activeLayer, width) + width) / 2);
                 painter.setPen(QPen(colour, toMm(width), Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
                 for (const std::vector<Point>* path : {&paths.left, &paths.right}) {
                     QPolygonF line;

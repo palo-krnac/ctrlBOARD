@@ -1,4 +1,5 @@
 #include "ctrlboard/route/Walk.h"
+#include "ctrlboard/route/Hand.h"
 
 #include <algorithm>
 #include <cmath>
@@ -231,7 +232,9 @@ std::vector<Point> walkAround(const core::Board& board, int net, int layer, Poin
             return {};
         }
     }
-    return path;
+    // The shortest way over the grid is full of small bends; as few pieces as will do, and on to an end beside
+    // the grid along the eight directions too.
+    return tidyWay(board, net, layer, path, trackWidth);
 }
 
 }  // namespace ctrlboard::route

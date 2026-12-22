@@ -4,6 +4,18 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ## Nevydané
 
+### Ručné ťahanie spojov ako v KiCade
+- Spoj ide vždy vodorovne, zvislo alebo pod 45°, dvoma úsekmi až po kurzor. K plôške sa už nepripojí šikmo pod ľubovoľným uhlom; na podlhovastú plôšku prichádza pozdĺž nej.
+- Ktorý úsek ide prvý, určí pohyb myši; klávesa / ho prepne.
+- Koniec spoja sa zarovnáva na posledný roh a na osi plôšok tej istej siete, s vodiacou čiarou. Ctrl vypne mriežku aj zarovnanie.
+- Okolo ťahaného spoja je rám s izolačným odstupom, cieľová plôška je v rámčeku.
+- Obchádzanie prekážok robí menej zalomení. Nad prekážkou sa spoj zastaví čo najbližšie k nej.
+- Spoj, ktorý by porušil pravidlá, je červený a nepoloží sa. Kto chce ťahať bez pravidiel, vypne v Nástrojoch „Obchádzať prekážky pri kreslení spoja“.
+- Diferenciálny pár ide tiež dvoma úsekmi po kurzor a k plôškam prichádza kolmo na ich spojnicu.
+- V položí prekov pod kurzor spolu so spojom k nemu.
+- Spoj sa dá ukončiť aj na inom spoji tej istej siete. Plôšky na druhej strane dosky ho už nepriťahujú.
+- Posúvaný hotový spoj sadá na mriežku a do osi plôšok a spojov svojej siete.
+
 ### Projekty a 3D
 - Oprava: súbory v strome projektu (obrázky, PDF, Gerbery a ďalšie) sa myšou nedali otvoriť, strom po kliknutí skočil na začiatok. Teraz sa súbor otvorí jedným kliknutím a strom ostane na mieste. Dosky sa otvárajú dvojklikom.
 - V strome je zvýraznené to, čo je práve otvorené (doska, list schémy, 3D, knižnica alebo súbor), aj po prepnutí karty.

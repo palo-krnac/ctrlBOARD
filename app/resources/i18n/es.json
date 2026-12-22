@@ -1829,5 +1829,7 @@
  "Import a Board": "Importar una placa",
  "Projects of KiCad, EAGLE and Altium (*.kicad_pro *.kicad_pcb *.kicad_sch *.pro *.sch *.brd *.PrjPcb *.PcbDoc *.SchDoc *.prjpcb *.pcbdoc *.schdoc)": "Proyectos de KiCad, EAGLE y Altium (*.kicad_pro *.kicad_pcb *.kicad_sch *.pro *.sch *.brd *.PrjPcb *.PcbDoc *.SchDoc *.prjpcb *.pcbdoc *.schdoc)",
  "A click shows it on a tab of its own": "Un clic lo muestra en su propia pestaña",
- "A click shows it with the other manufacturing files of its folder in the Gerber viewer": "Un clic lo muestra con los demás archivos de fabricación de su carpeta en el visor Gerber"
+ "A click shows it with the other manufacturing files of its folder in the Gerber viewer": "Un clic lo muestra con los demás archivos de fabricación de su carpeta en el visor Gerber",
+ "/ switches which piece comes first, V sets a via under the mouse, Ctrl leaves the grid, Backspace takes the last piece back.": "/ cambia qué tramo va primero, V pone una vía bajo el ratón, Ctrl libera la rejilla, Retroceso quita el último tramo.",
+ "There is no way to there within the rules of the board: another layer (V sets a via), or something has to move.": "No hay camino hasta ahí dentro de las reglas de la placa: use otra capa (V pone una vía) o mueva algo."
 }

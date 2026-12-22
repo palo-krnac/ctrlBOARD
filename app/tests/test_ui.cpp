@@ -68,6 +68,7 @@
 #include <QProgressDialog>
 
 #include "Appearance.h"
+#include "ctrlboard/io/KicadImport.h"
 #include "ctrlboard/core/Length.h"
 #include "BoardSetup.h"
 #include "BoardView.h"
@@ -1474,6 +1475,24 @@ private slots:
         QVERIFY(!view.layingPair());
         QCOMPARE(board.tracks.size(), std::size_t(4));
         QCOMPARE(view.tool(), BoardView::Tool::Pair);
+        // From pads to pads with a single click: straight, slanted, straight, square to the pads at both ends.
+        QTest::keyClick(&view, Qt::Key_Escape);
+        board.tracks.clear();
+        board.vias.clear();
+        view.boardChanged();
+        view.setTool(BoardView::Tool::Pair);
+        QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at(view, 8, 6.5));
+        QVERIFY(view.layingPair());
+        QTest::mouseMove(&view, at(view, 20, 8));
+        QTest::mouseMove(&view, at(view, 30, 10.5));
+        QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at(view, 30, 10.5));
+        QVERIFY(!view.layingPair());
+        QVERIFY(findAirwires(board).empty());
+        QVERIFY(std::any_of(board.tracks.begin(), board.tracks.end(), [](const Track& t) { return t.a.y != t.b.y && t.a.x != t.b.x; }));
+        QVERIFY(board.tracks.size() >= 10);   // a stub, three pieces and a stub each
+        for (const ctrlboard::drc::Violation& violation : ctrlboard::drc::check(board).violations) {
+            QVERIFY2(violation.type != "clearance" && violation.type != "short", violation.message.c_str());
+        }
     }
 
     void aPairDrawnByHandGoesRoundWhatIsInItsWayAndTakesBlindVias() {
@@ -2453,6 +2472,65 @@ private slots:
         QCOMPARE(two.board.vias.size(), std::size_t(1));
         QVERIFY(ctrlboard::core::viaIsThrough(two.board, two.board.vias[0]));
         QCOMPARE(plain.activeLayer(), 1);
+    }
+
+    void aTrackFollowsTheMouseInStraightAndSlantedPiecesAndMeetsThePadSquarely() {
+        ctrlboard::mcp::Session session;
+        session.board = sample();
+        Board& board = session.board;
+        BoardView view(session);
+        view.resize(900, 600);
+        view.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&view));
+        view.activateWindow();
+        view.setFocus();
+        view.setTool(BoardView::Tool::Route);
+        const auto even = [&] {
+            const std::vector<Point> way = view.routeShown();
+            for (std::size_t i = 1; i < way.size(); ++i) {
+                if (!ctrlboard::route::alongEight(way[i - 1], way[i])) return false;
+            }
+            return way.size() >= 2;
+        };
+        const Point start = padPosition(board.footprints[0], board.footprints[0].pads[1]);
+        QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at(view, toMm(start.x), toMm(start.y)));
+        QVERIFY(view.isRouting());
+        // Out to the right first: straight, then slanted, all the way to the mouse.
+        QTest::mouseMove(&view, at(view, toMm(start.x) + 1, toMm(start.y)));
+        QTest::mouseMove(&view, at(view, toMm(start.x) + 6, toMm(start.y) + 3.4));
+        std::vector<Point> way = view.routeShown();
+        QCOMPARE(way.size(), std::size_t(3));
+        QCOMPARE(way[1].y, start.y);
+        QVERIFY(even());
+        QVERIFY(std::abs(toMm(way.back().y - start.y) - 3.4) < 0.3);   // it reaches the mouse, not only its own direction
+        // "/": the slanted piece first.
+        QVERIFY(view.switchPosture());
+        way = view.routeShown();
+        QCOMPARE(way[1].x - start.x, way[1].y - start.y);
+        QVERIFY(view.switchPosture());
+        QCOMPARE(view.routeShown()[1].y, start.y);
+        picture(&view, "route-posture.png");
+        // Nearly level with the start: exactly level, one piece.
+        QTest::mouseMove(&view, at(view, toMm(start.x) + 5, toMm(start.y) + 2 / 25.0));
+        QCOMPARE(view.routeShown().size(), std::size_t(2));
+        QCOMPARE(view.routeShown().back().y, start.y);
+        // Everywhere on the board every piece lies along the eight directions.
+        for (double x = 3; x < 27; x += 1.37) {
+            for (double y = 3; y < 17; y += 2.13) {
+                QTest::mouseMove(&view, at(view, x, y));
+                QVERIFY2(even(), qPrintable(QStringLiteral("%1 %2").arg(x).arg(y)));
+            }
+        }
+        // V sets the via under the mouse, with the track up to it.
+        QTest::keyClick(&view, Qt::Key_Escape);
+        QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, at(view, toMm(start.x), toMm(start.y)));
+        const std::size_t before = board.tracks.size(), vias = board.vias.size();
+        QTest::mouseMove(&view, at(view, toMm(start.x) + 3, toMm(start.y) + 5));
+        QTest::keyClick(&view, Qt::Key_V);
+        QCOMPARE(board.vias.size(), vias + 1);
+        QVERIFY(board.tracks.size() > before);
+        QVERIFY(std::abs(toMm(board.vias.back().position.x - start.x) - 3) < 0.4);
+        for (const Track& track : board.tracks) QVERIFY(ctrlboard::route::alongEight(track.a, track.b));
     }
 
     void aTrackIsDrawnFromPadToPadWithAVia() {
@@ -5546,6 +5624,67 @@ private slots:
         QTest::qWait(50);
         QVERIFY(!window.findChild<QAction*>(QStringLiteral("cmd:Align Left Edges"))->isVisible());
         QTRY_VERIFY(!box->isVisible());
+    }
+
+    void picturesOfTracksDrawnOnABoard() {
+        // Only for looking at: CTRLBOARD_PICTURE_BOARD names a KiCad board. Its tracks are taken off net by net
+        // and the first connection of each drawn again with the mouse, in many small moves, as a hand does.
+        if (!qEnvironmentVariableIsSet("CTRLBOARD_PICTURE_BOARD") || !qEnvironmentVariableIsSet("CTRLBOARD_SAVE_PICTURES")) QSKIP("only for pictures");
+        ctrlboard::mcp::Session session;
+        QFile file(qEnvironmentVariable("CTRLBOARD_PICTURE_BOARD"));
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        ctrlboard::io::importKicadBoard(file.readAll().toStdString(), session.board);
+        const Board whole = session.board;
+        BoardView view(session);
+        view.resize(1400, 900);
+        view.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&view));
+        view.setFocus();
+        int drawn = 0, done = 0, askew = 0, moves = 0, shown = 0;
+        double worst = 0, sum = 0;
+        for (int net = 1; net < static_cast<int>(whole.nets.size()) && drawn < 60; ++net) {
+            session.board = whole;
+            std::erase_if(session.board.tracks, [&](const Track& t) { return t.net == net; });
+            std::erase_if(session.board.vias, [&](const Via& v) { return v.net == net; });
+            std::vector<Point> pads;
+            for (const Footprint& part : session.board.footprints) {
+                for (const Pad& pad : part.pads) {
+                    const int layer = padLayer(session.board, part, pad);
+                    if (pad.net == net && layer <= 0) pads.push_back(padPosition(part, pad));
+                }
+            }
+            if (pads.size() < 2 || pads.size() > 6) continue;
+            const Point a = pads[0], b = pads[1];
+            const double span = std::hypot(toMm(b.x - a.x), toMm(b.y - a.y));
+            if (span < 1 || span > 20) continue;
+            ++drawn;
+            view.boardChanged();
+            view.setTool(BoardView::Tool::Route);
+            view.zoomTo({(a.x + b.x) / 2, (a.y + b.y) / 2});
+            const auto to = [&](double k, double off) {
+                return view.toScreen(Point{a.x + static_cast<Coord>((b.x - a.x) * k - (b.y - a.y) * off), a.y + static_cast<Coord>((b.y - a.y) * k + (b.x - a.x) * off)}).toPoint();
+            };
+            view.setActiveLayer(0);
+            QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, to(0, 0));
+            if (!view.isRouting()) continue;
+            for (int step = 1; step <= 25; ++step) {
+                const double k = step / 25.0;
+                QElapsedTimer clock;
+                clock.start();
+                QMouseEvent move(QEvent::MouseMove, QPointF(to(k, 0.15 * std::sin(k * 3.14159))), view.mapToGlobal(QPointF(to(k, 0))), Qt::NoButton, Qt::NoButton, Qt::NoModifier);
+                QApplication::sendEvent(&view, &move);
+                const double took = clock.nsecsElapsed() / 1e6;
+                worst = std::max(worst, took), sum += took, ++moves;
+                const std::vector<Point> way = view.routeShown();
+                for (std::size_t i = 1; i < way.size(); ++i) askew += !ctrlboard::route::alongEight(way[i - 1], way[i]);
+                if (shown < 12 && step == 25 && way.size() > 2) picture(&view, qPrintable(QStringLiteral("hand-%1.png").arg(shown++)));
+            }
+            const std::size_t before = session.board.tracks.size();
+            QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, to(1, 0));
+            done += !view.isRouting() && session.board.tracks.size() != before;
+            view.setTool(BoardView::Tool::Select);
+        }
+        qInfo() << drawn << "connections drawn," << done << "finished on their pad," << askew << "pieces askew; a move takes" << sum / std::max(1, moves) << "ms, at most" << worst;
     }
 
     void picturesOfADownloadedProject() {
