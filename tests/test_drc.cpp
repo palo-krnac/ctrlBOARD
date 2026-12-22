@@ -897,6 +897,11 @@ TEST_CASE("A coplanar waveguide: its impedance, the pour at its gap and the chec
     for (const auto& [w, g, h, er, ohms] : solved) CHECK(calc::coplanar(w, g, h, 0, er) == Catch::Approx(ohms).epsilon(0.03));
     const double thick[][6] = {{0.15, 0.1, 0.11, 0.07, 4.2, 45.53}, {0.35, 0.2, 0.2, 0.035, 4.3, 47.08}, {0.9, 0.2, 1.5, 0.035, 4.3, 51.93}, {0.3, 0.15, 0.2, 0.035, 4.3, 48.88}, {0.3, 0.2, 0.2, 0.07, 4.3, 48.13}};
     for (const auto& [w, g, h, t, er, ohms] : thick) CHECK(calc::coplanar(w, g, h, t, er) == Catch::Approx(ohms).epsilon(0.03));
+    // A pair between ground, against field solutions of half of it: width, gap of the pair, gap to ground, height, copper.
+    const double pairs[][7] = {{0.2, 0.15, 0.2, 0.2, 0, 4.3, 113.13}, {0.3, 0.2, 0.15, 0.2, 0, 4.3, 96.88}, {0.8, 0.2, 0.2, 1.5, 0, 4.3, 86.80}, {0.2, 0.15, 0.2, 0.2, 0.035, 4.3, 100.06}, {0.15, 0.15, 0.1, 0.11, 0.07, 4.2, 83.44}, {0.8, 0.2, 0.2, 1.5, 0.035, 4.3, 80.46}, {0.2, 0.15, 0.5, 0.2, 0.035, 4.3, 102.22}};
+    for (const auto& [w, s, g, h, t, er, ohms] : pairs) CHECK(calc::differentialCoplanar(w, s, g, h, t, er) == Catch::Approx(ohms).epsilon(0.03));
+    CHECK(calc::differentialCoplanar(20, 0.2, 0.2, 0.1, 0.035, 4.3) > 0);   // a track very wide against the board
+    CHECK(calc::differentialCoplanar(0.3, 50, 0.2, 0.2, 0.035, 4.3) <= 2 * calc::coplanar(0.3, 0.2, 0.2, 0.035, 4.3));
     // In air far from any plane: 30 pi K(k')/K(k), and K(k') = K(k) at k = 1/sqrt 2.
     CHECK(calc::coplanar(1, (std::sqrt(2.0) - 1) / 2, 1000, 0, 1) == Catch::Approx(94.25).epsilon(0.001));
     CHECK(calc::ellipticK(0) == Catch::Approx(1.5707963));
@@ -923,6 +928,13 @@ TEST_CASE("A coplanar waveguide: its impedance, the pour at its gap and the chec
     CHECK(coplanarGapOf(board, gnd) == 0);
     const Coord width = board.trackWidthOn(rf, 0);
     CHECK(width == widthForImpedance(board, 0, 50, fromMm(0.25)));
+    {
+        // The gap of a pair of such a class is counted with the ground beside it.
+        const Coord gap = pairGapForImpedance(board, 0, fromMm(0.8), 90, fromMm(0.2));
+        REQUIRE(gap > 0);
+        CHECK(pairImpedance(board, 0, fromMm(0.8), gap, fromMm(0.2)) == Catch::Approx(90).margin(0.3));
+        CHECK(gap != pairGapForImpedance(board, 0, fromMm(0.8), 90));
+    }
     board.tracks.push_back({rf, 0, {fromMm(5), fromMm(10)}, {fromMm(35), fromMm(10)}, width});
     const auto found = [&](const std::string& type) {
         std::vector<drc::Violation> hits;
