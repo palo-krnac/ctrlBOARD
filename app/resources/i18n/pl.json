@@ -1829,5 +1829,7 @@
  "Import a Board": "Importuj płytkę",
  "Projects of KiCad, EAGLE and Altium (*.kicad_pro *.kicad_pcb *.kicad_sch *.pro *.sch *.brd *.PrjPcb *.PcbDoc *.SchDoc *.prjpcb *.pcbdoc *.schdoc)": "Projekty KiCad, EAGLE i Altium (*.kicad_pro *.kicad_pcb *.kicad_sch *.pro *.sch *.brd *.PrjPcb *.PcbDoc *.SchDoc *.prjpcb *.pcbdoc *.schdoc)",
  "A click shows it on a tab of its own": "Kliknięcie pokazuje go na osobnej karcie",
- "A click shows it with the other manufacturing files of its folder in the Gerber viewer": "Kliknięcie pokazuje go z innymi plikami produkcyjnymi folderu w przeglądarce Gerber"
+ "A click shows it with the other manufacturing files of its folder in the Gerber viewer": "Kliknięcie pokazuje go z innymi plikami produkcyjnymi folderu w przeglądarce Gerber",
+ "/ switches which piece comes first, V sets a via under the mouse, Ctrl leaves the grid, Backspace takes the last piece back.": "/ zmienia, który odcinek jest pierwszy, V stawia przelotkę pod myszą, Ctrl zwalnia siatkę, Backspace cofa ostatni odcinek.",
+ "There is no way to there within the rules of the board: another layer (V sets a via), or something has to move.": "Zgodnie z regułami płytki nie da się tam dojść: użyj innej warstwy (V stawia przelotkę) albo coś przesuń."
 }

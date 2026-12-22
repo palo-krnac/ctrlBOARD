@@ -11,6 +11,7 @@
 #include "ctrlboard/core/Copper.h"
 #include "ctrlboard/drc/Drc.h"
 #include "ctrlboard/io/BoardFile.h"
+#include "ctrlboard/route/Hand.h"
 #include "ctrlboard/route/Router.h"
 #include "ctrlboard/route/Walk.h"
 #include "ctrlboard/route/Shove.h"
@@ -722,6 +723,76 @@ TEST_CASE("A track drawn by hand finds its way around what is in its way") {
     const int c = shut.addNet("C"), d = shut.addNet("D");
     shut.tracks.push_back({d, 0, {fromMm(15), fromMm(-5)}, {fromMm(15), fromMm(25)}, fromMm(0.3)});
     CHECK(route::walkAround(shut, c, 0, from, to).empty());
+}
+
+TEST_CASE("A track under the mouse runs along the eight directions to its very end", "[hand]") {
+    Board board;
+    board.setRectangularOutline(fromMm(40), fromMm(30));
+    const int a = board.addNet("A"), b = board.addNet("B");
+    const Point from = {fromMm(5), fromMm(5)};
+    const auto even = [](const std::vector<Point>& way) {
+        for (std::size_t i = 1; i < way.size(); ++i) {
+            if (!route::alongEight(way[i - 1], way[i])) return false;
+        }
+        return true;
+    };
+    // Any end, however odd: a straight and a slanted piece, exactly to it, the hand saying which is first.
+    route::HandOptions options;
+    options.posture = route::Posture::Straight;
+    const Point odd = {17'123'457, 9'876'543};
+    route::HandWay way = route::handWay(board, a, 0, from, odd, options);
+    REQUIRE(way.points.size() == 3);
+    CHECK(way.clear);
+    CHECK(way.points.back() == odd);
+    CHECK(way.points[1].y == from.y);
+    CHECK(even(way.points));
+    options.posture = route::Posture::Diagonal;
+    way = route::handWay(board, a, 0, from, odd, options);
+    REQUIRE(way.points.size() == 3);
+    CHECK(way.points[1].x - from.x == way.points[1].y - from.y);
+    CHECK(way.points[2].y == way.points[1].y);
+    // No sharp corner with the piece before, whatever the posture says.
+    options.before = {0, -1};
+    way = route::handWay(board, a, 0, from, odd, options);
+    CHECK(way.points[1].y == from.y);
+    // On to a pad that lies level: the last piece runs along it.
+    route::HandOptions pad;
+    pad.posture = route::Posture::Straight;
+    pad.landing = pad.padAtEnd = true;
+    pad.endAxis = {1, 0};
+    pad.endHalf = 750'000;
+    way = route::handWay(board, a, 0, from, odd, pad);
+    REQUIRE(way.points.size() == 4);
+    CHECK(way.points[2].y == odd.y);
+    CHECK(odd.x - way.points[2].x == 1'000'000);
+    CHECK(even(way.points));
+    // A pad that stands upright is reached from below.
+    pad.endAxis = {0, 1};
+    way = route::handWay(board, a, 0, from, odd, pad);
+    CHECK(way.points[way.points.size() - 2].x == odd.x);
+    CHECK(even(way.points));
+
+    // Something on the straight piece: the other posture; asked for by key the wanted one still gives way to the rules.
+    board.tracks.push_back({b, 0, {fromMm(9), fromMm(4)}, {fromMm(9), fromMm(6)}, fromMm(0.3)});
+    route::HandOptions free;
+    free.posture = route::Posture::Straight;
+    way = route::handWay(board, a, 0, from, {fromMm(20), fromMm(10)}, free);
+    CHECK(way.clear);
+    CHECK(way.points[1].y > from.y);
+    // A wall: around it with few corners, along the eight directions, ending exactly at an odd place.
+    board.tracks.push_back({b, 0, {fromMm(15), fromMm(2)}, {fromMm(15), fromMm(20)}, fromMm(0.3)});
+    free.walk = true;
+    way = route::handWay(board, a, 0, from, {25'123'456, 5'054'321}, free);
+    CHECK(way.clear);
+    CHECK(way.points.back() == Point{25'123'456, 5'054'321});
+    CHECK(even(way.points));
+    CHECK(way.points.size() <= 7);
+    for (std::size_t i = 1; i < way.points.size(); ++i) CHECK(route::trackIsClear(board, a, 0, way.points[i - 1], way.points[i]));
+    // The mouse on the wall itself: up to it, as near as the rules let.
+    way = route::handWay(board, a, 0, from, {fromMm(15), fromMm(12)}, free);
+    CHECK(way.clear);
+    CHECK(way.points.back().x < fromMm(15));
+    CHECK(way.points.back().x > fromMm(14));
 }
 
 TEST_CASE("Differential pairs are known by their names and a track is folded to match lengths") {

@@ -1829,5 +1829,7 @@
  "Import a Board": "Platine importieren",
  "Projects of KiCad, EAGLE and Altium (*.kicad_pro *.kicad_pcb *.kicad_sch *.pro *.sch *.brd *.PrjPcb *.PcbDoc *.SchDoc *.prjpcb *.pcbdoc *.schdoc)": "Projekte aus KiCad, EAGLE und Altium (*.kicad_pro *.kicad_pcb *.kicad_sch *.pro *.sch *.brd *.PrjPcb *.PcbDoc *.SchDoc *.prjpcb *.pcbdoc *.schdoc)",
  "A click shows it on a tab of its own": "Ein Klick zeigt es auf einem eigenen Tab",
- "A click shows it with the other manufacturing files of its folder in the Gerber viewer": "Ein Klick zeigt es mit den anderen Fertigungsdateien seines Ordners im Gerber-Betrachter"
+ "A click shows it with the other manufacturing files of its folder in the Gerber viewer": "Ein Klick zeigt es mit den anderen Fertigungsdateien seines Ordners im Gerber-Betrachter",
+ "/ switches which piece comes first, V sets a via under the mouse, Ctrl leaves the grid, Backspace takes the last piece back.": "/ wechselt, welches Stück zuerst kommt, V setzt ein Via unter der Maus, Strg löst vom Raster, Rücktaste nimmt das letzte Stück zurück.",
+ "There is no way to there within the rules of the board: another layer (V sets a via), or something has to move.": "Dorthin führt nach den Regeln der Platine kein Weg: andere Lage wählen (V setzt ein Via) oder etwas verschieben."
 }
