@@ -72,6 +72,7 @@
 #include "ctrlboard/core/Length.h"
 #include "BoardSetup.h"
 #include "BoardView.h"
+#include "DrawingList.h"
 #include "FrameEditor.h"
 #include "ctrlboard/io/Outputs.h"
 #include "ctrlboard/io/GerberView.h"
@@ -5275,6 +5276,97 @@ private slots:
         QVERIFY2(differ < later.width() * later.height() / 200, qPrintable(QString::number(differ)));
     }
 
+    void whatIsWrittenDownIsDrawnTheSame() {
+        // A drawing written into a list and played in bands by several threads is the drawing itself: every kind of
+        // shape a board or a sheet is made of.
+        const auto paint = [](QPainter& p) {
+            p.setPen(QPen(Qt::darkGreen, 6, Qt::SolidLine, Qt::RoundCap));
+            p.drawPoint(QPointF(30, 30));
+            p.drawLine(QPointF(60, 30), QPointF(160, 50));
+            p.setPen(Qt::NoPen);
+            p.setBrush(QColor(200, 40, 40, 150));
+            p.drawRect(QRectF(20, 60, 80, 40));
+            p.drawEllipse(QPointF(140, 80), 25, 15);
+            p.drawRoundedRect(QRectF(180, 60, 60, 50), 8, 8);
+            p.drawPie(QRectF(250, 60, 50, 50), 90 * 16, 180 * 16);
+            p.fillRect(QRectF(20, 110, 30, 30), Qt::blue);
+            QPainterPath ring;
+            ring.addEllipse(QPointF(100, 150), 30, 30);
+            ring.addEllipse(QPointF(100, 150), 12, 12);
+            p.drawPath(ring);
+            p.save();
+            p.translate(220, 170);
+            p.rotate(30);
+            p.scale(2, 2);
+            p.setPen(QPen(Qt::black, 1.5));
+            p.setBrush(Qt::NoBrush);
+            p.drawPolygon(QPolygonF({{0, 0}, {30, 0}, {15, 20}}));
+            QImage picture(10, 10, QImage::Format_RGB32);
+            picture.fill(Qt::magenta);
+            p.drawImage(QRectF(-20, 0, 15, 15), picture);
+            p.restore();
+        };
+        const DrawingList list = DrawingList::record(paint);
+        for (const double zoom : {1.0, 3.0}) {
+            QImage straight(static_cast<int>(320 * zoom), static_cast<int>(260 * zoom), QImage::Format_RGB32), played = straight;
+            straight.fill(Qt::white);
+            {
+                QPainter p(&straight);
+                p.setRenderHint(QPainter::Antialiasing);
+                p.scale(zoom, zoom);
+                paint(p);
+            }
+            DrawingList::inBands(played, [&](QPainter& p, const QRectF& band) {
+                p.fillRect(band, Qt::white);
+                p.scale(zoom, zoom);
+                list.play(p, QRectF(band.left() / zoom, band.top() / zoom, band.width() / zoom, band.height() / zoom), 1 / zoom);
+            });
+            int differ = 0;
+            for (int y = 0; y < straight.height(); ++y) {
+                for (int x = 0; x < straight.width(); ++x) {
+                    const QColor a = straight.pixelColor(x, y), b = played.pixelColor(x, y);
+                    differ += std::abs(a.red() - b.red()) + std::abs(a.green() - b.green()) + std::abs(a.blue() - b.blue()) > 120;
+                }
+            }
+            QVERIFY2(differ < 40 * zoom, qPrintable(QStringLiteral("%1 at %2").arg(differ).arg(zoom)));
+        }
+    }
+
+    void aChangeOfTheBoardWhileTheViewGlidesIsShown() {
+        // While the view moves the board is not looked at for each picture: a change made just then still appears.
+        qputenv("CTRLBOARD_SMOOTH_ZOOM", "1");
+        const auto off = qScopeGuard([] { qunsetenv("CTRLBOARD_SMOOTH_ZOOM"); });
+        ctrlboard::mcp::Session session;
+        session.board = sample();
+        BoardView view(session);
+        view.resize(700, 500);
+        view.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&view));
+        view.fit();
+        QTest::qWait(50);
+        const auto turn = [&](int by) {
+            QWheelEvent wheel(QPointF(350, 250), view.mapToGlobal(QPointF(350, 250)), {}, {0, by}, Qt::NoButton, Qt::NoModifier, Qt::NoScrollPhase, false);
+            QApplication::sendEvent(&view, &wheel);
+        };
+        turn(120);
+        QTest::qWait(30);
+        turn(-120);
+        session.board.footprints.clear();
+        session.board.tracks.clear();
+        session.board.vias.clear();
+        session.board.zones.clear();
+        view.update();   // together with the picture of the glide
+        QTest::qWait(1500);
+        const QImage later = view.grab().toImage();
+        qputenv("CTRLBOARD_NO_PAINT_CACHE", "1");
+        const QImage straight = view.grab().toImage();
+        qunsetenv("CTRLBOARD_NO_PAINT_CACHE");
+        int differ = 0;
+        for (int y = 0; y < later.height(); ++y)
+            for (int x = 0; x < later.width(); ++x) differ += later.pixel(x, y) != straight.pixel(x, y);
+        QVERIFY2(differ < later.width() * later.height() / 200, qPrintable(QString::number(differ)));
+    }
+
     void theProjectStaysAtTheTopOfTheLeftColumn() {
         // An older layout put the nets above the project: the project goes back to the top, the nets under it.
         MainWindow window;
@@ -5850,6 +5942,77 @@ private slots:
         QTest::qWait(50);
         QVERIFY(!window.findChild<QAction*>(QStringLiteral("cmd:Align Left Edges"))->isVisible());
         QTRY_VERIFY(!box->isVisible());
+    }
+
+    void timesOfZoomingAProject() {
+        // Only for measuring: CTRLBOARD_PICTURE_PROJECT names a KiCad project (.kicad_pro, .pro or its board). The
+        // wheel is turned over the board and over the sheets; how long a picture takes and until it is sharp.
+        if (!qEnvironmentVariableIsSet("CTRLBOARD_PICTURE_PROJECT")) QSKIP("only for measuring");
+        qputenv("CTRLBOARD_SMOOTH_ZOOM", "1");
+        const auto off = qScopeGuard([] { qunsetenv("CTRLBOARD_SMOOTH_ZOOM"); });
+        ctrlboard::mcp::Session session;
+        session.board = ctrlboard::io::importKicadProject(qEnvironmentVariable("CTRLBOARD_PICTURE_PROJECT").toStdString());
+        const auto measure = [](auto& view, const char* what) {
+            view.resize(1900, 1000);
+            view.show();
+            QVERIFY(QTest::qWaitForWindowExposed(&view));
+            QElapsedTimer clock;
+            clock.start();
+            view.fit();
+            view.grab();
+            qInfo() << what << "first picture" << clock.elapsed() << "ms";
+            for (const int direction : {1, -1}) {
+                double worst = 0, sum = 0, sharpest = 0, sharp = 0;
+                int pictures = 0;
+                QStringList each;
+                for (int notch = 0; notch < 10; ++notch) {
+                    QWheelEvent wheel(QPointF(900, 480), view.mapToGlobal(QPointF(900, 480)), QPoint(), QPoint(0, 120 * direction), Qt::NoButton, Qt::NoModifier, Qt::NoScrollPhase, false);
+                    QApplication::sendEvent(&view, &wheel);
+                    for (int i = 0; i < 6; ++i) {
+                        clock.restart();
+                        view.repaint();
+                        const double took = clock.nsecsElapsed() / 1e6;
+                        worst = std::max(worst, took), sum += took, ++pictures;
+                        QTest::qWait(12);
+                    }
+                    clock.restart();
+                    for (int i = 0; i < 1000 && !view.isSharp(); ++i) QTest::qWait(5);
+                    const double took = clock.nsecsElapsed() / 1e6;
+                    each << QString::number(took, 'f', 0);
+                    sharpest = std::max(sharpest, took), sharp += took;
+                }
+                qInfo() << what << (direction > 0 ? "in: " : "out:") << "a picture" << sum / pictures << "ms, at most" << worst << "; sharp after" << sharp / 10 << "ms, at most" << sharpest << each.join(' ');
+            }
+            // The picture of the other threads against one drawn straight away, at three sizes.
+            for (int size = 0; size < 3; ++size) {
+                QTest::qWait(400);
+                for (int i = 0; i < 400 && !view.isSharp(); ++i) QTest::qWait(10);
+                const QImage later = view.grab().toImage();
+                qputenv("CTRLBOARD_NO_PAINT_CACHE", "1");
+                const QImage straight = view.grab().toImage();
+                qunsetenv("CTRLBOARD_NO_PAINT_CACHE");
+                int differ = 0, much = 0;
+                for (int y = 0; y < later.height(); ++y) {
+                    for (int x = 0; x < later.width(); ++x) {
+                        const QRgb p = later.pixel(x, y), q = straight.pixel(x, y);
+                        const int by = std::max({std::abs(qRed(p) - qRed(q)), std::abs(qGreen(p) - qGreen(q)), std::abs(qBlue(p) - qBlue(q))});
+                        differ += by > 0, much += by > 48;
+                    }
+                }
+                qInfo() << what << "points that differ from a picture drawn straight away" << differ << "much" << much << "of" << later.width() * later.height();
+                if (qEnvironmentVariableIsSet("CTRLBOARD_PICTURES")) {
+                    const QString name = qEnvironmentVariable("CTRLBOARD_PICTURES") + "/zoom-" + what + QString::number(size);
+                    later.save(name + "-later.png");
+                    straight.save(name + "-straight.png");
+                }
+                QWheelEvent wheel(QPointF(900, 480), view.mapToGlobal(QPointF(900, 480)), QPoint(), QPoint(0, 480), Qt::NoButton, Qt::NoModifier, Qt::NoScrollPhase, false);
+                QApplication::sendEvent(&view, &wheel);
+            }
+        };
+        BoardView board(session);
+        measure(board, "board");
+        SchematicView sheet(session);
+        measure(sheet, "schematic");
     }
 
     void picturesOfTracksDrawnOnABoard() {
@@ -9921,7 +10084,9 @@ private slots:
         QTest::mouseRelease(&view, Qt::LeftButton, Qt::NoModifier, at(view, 13, 13));
         const QImage after = view.grab().toImage();
         // The pad is where the part is now, and gone from where it was, while dragging as after.
-        QCOMPARE(during.pixel(newPad), after.pixel(newPad));
+        // The number of the pad is there too, a shade darker once let go: it is then in the kept picture as well.
+        const QColor moved = during.pixelColor(newPad), rests = after.pixelColor(newPad);
+        QVERIFY(std::abs(moved.red() - rests.red()) + std::abs(moved.green() - rests.green()) + std::abs(moved.blue() - rests.blue()) < 24);
         QVERIFY(during.pixel(newPad) != before.pixel(newPad));
         QCOMPARE(during.pixel(oldPad), after.pixel(oldPad));
         QVERIFY(during.pixel(oldPad) != before.pixel(oldPad));

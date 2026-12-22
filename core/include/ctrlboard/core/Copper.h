@@ -35,7 +35,8 @@ struct CopperItem {
 
 Shape padShape(const Footprint& footprint, const Pad& pad);
 
-std::vector<CopperItem> collectCopper(const Board& board);
+// Without `pours`: without the strokes of the poured copper, which are most of it on a large board.
+std::vector<CopperItem> collectCopper(const Board& board, bool pours = true);
 
 // Holes without copper (mounting holes), as circles. Copper keeps the edge
 // clearance from them.

@@ -4,6 +4,11 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ## Nevydané
 
+### Rýchle približovanie a posúvanie dosky aj schémy
+- Doska aj schéma sa pri otáčaní kolieskom a posúvaní dokresľujú priebežne, nie až po zastavení. Kreslí sa len to, čo je v okne, na všetkých jadrách procesora naraz.
+- Okno už nečaká na kreslenie na pozadí a počas pohybu neprechádza celú dosku pri každej snímke. Na veľkej doske s množstvom rozliatej medi trvá snímka 30 ms namiesto 240 ms.
+- Schéma sa pri otočení kolieskom približuje plynulo ako doska.
+
 ### Ručné ťahanie spojov ako v KiCade
 - Spoj ide vždy vodorovne, zvislo alebo pod 45°, dvoma úsekmi až po kurzor. K plôške sa už nepripojí šikmo pod ľubovoľným uhlom; na podlhovastú plôšku prichádza pozdĺž nej.
 - Ktorý úsek ide prvý, určí pohyb myši; klávesa / ho prepne.
