@@ -41,6 +41,32 @@ done
 
 # Qt and everything else from outside the system into the bundle.
 macdeployqt "$app" -executable="$app/Contents/MacOS/ctrlboard-cli" -always-overwrite
+# macdeployqt leaves out libraries that only another library asks for (brotli's common part, in 0.6.0): each one
+# still named outside the bundle is copied in and named inside it, until none is left.
+frameworks="$app/Contents/Frameworks"
+outside='^[[:space:]]+(/opt/homebrew|/usr/local|'"$HOME"')'
+binaries() { find "$app/Contents" -type f \( -perm -u+x -o -name '*.dylib' \) ! -path '*/libraries/*' ! -path '*/examples/*'; }
+for round in 1 2 3 4 5 6 7 8; do
+  again=no
+  while IFS= read -r binary; do
+    named=$(otool -L "$binary" 2>/dev/null | grep -E "$outside" | awk '{print $1}' | sort -u || true)
+    [ -n "$named" ] || continue
+    chmod u+w "$binary"
+    while IFS= read -r library; do
+      name=$(basename "$library")
+      if [ ! -e "$frameworks/$name" ]; then
+        cp -L "$library" "$frameworks/$name"
+        chmod u+w "$frameworks/$name"
+      fi
+      if [ "$(basename "$binary")" = "$name" ]; then
+        install_name_tool -id "@executable_path/../Frameworks/$name" "$binary"
+      fi
+      install_name_tool -change "$library" "@executable_path/../Frameworks/$name" "$binary"
+    done <<< "$named"
+    again=yes
+  done < <(binaries)
+  [ "$again" = yes ] || break
+done
 # Nothing may still point outside the bundle (Homebrew, the Qt of the build).
 leftover=$(find "$app/Contents" -type f \( -perm -u+x -o -name '*.dylib' \) -print0 |
   xargs -0 otool -L 2>/dev/null | grep -E '^\s+(/opt/homebrew|/usr/local|'"$HOME"')' | sort -u || true)
