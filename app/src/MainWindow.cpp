@@ -1886,7 +1886,7 @@ void MainWindow::buildActions() {
         auto* cut = new QComboBox(&dialog);
         cut->setObjectName(QStringLiteral("corners"));
         cut->addItems({tr("Right-angled"), tr("Cut at 45°"), tr("Rounded")});
-        cut->setCurrentIndex(1);
+        cut->setCurrentIndex(static_cast<int>(BoardView::meanderCorners()));
         // The length all are brought to; nothing: that of the longest of them.
         auto* target = lengthBox(0, 0, 5000);
         target->setObjectName(QStringLiteral("target"));
@@ -1973,6 +1973,7 @@ void MainWindow::buildActions() {
                 changed.lengthGroups.push_back(group);
             }
         }
+        BoardView::setMeanderCorners(static_cast<route::Corners>(cut->currentIndex()));
         const route::MatchResult matched = route::matchLengths(changed, nets, fromMm(tolerance->value()), wanted, fromMm(amplitude->value()), static_cast<route::Corners>(cut->currentIndex()));
         if (matched.tuned > 0 || !keptAs.empty()) {
             m_session.checkpoint();
@@ -5750,7 +5751,7 @@ void MainWindow::tuneSelectedTrack() {
     auto* cutCorners = new QComboBox(&dialog);
     cutCorners->setObjectName(QStringLiteral("corners"));
     cutCorners->addItems({tr("Right-angled"), tr("Cut at 45°"), tr("Rounded")});
-    cutCorners->setCurrentIndex(1);
+    cutCorners->setCurrentIndex(static_cast<int>(BoardView::meanderCorners()));
     form->addRow(tr("Corners of the meander"), cutCorners);
     // A pair as a whole: both tracks folded together, the length that of the pair.
     auto* together = new QCheckBox(tr("Both tracks of the pair together, side by side (length of the pair)"), &dialog);
@@ -5767,6 +5768,7 @@ void MainWindow::tuneSelectedTrack() {
     }
     core::Board changed = board;
     const route::Corners corners = static_cast<route::Corners>(cutCorners->currentIndex());
+    BoardView::setMeanderCorners(corners);
     const route::TuneResult result = together->isChecked() ? route::tunePairLength(changed, picked.index, fromMm(target->value()), fromMm(amplitude->value()), 0, corners)
                                                            : route::tuneLength(changed, picked.index, fromMm(target->value()), fromMm(amplitude->value()), 0, corners);
     if (!result.done) {

@@ -28,6 +28,7 @@
 #include <QMouseEvent>
 #include <QMenu>
 #include <QPainter>
+#include <QSettings>
 #include <QPainterPath>
 #include <QPointer>
 #include <QApplication>
@@ -482,7 +483,8 @@ void BoardView::setTool(Tool tool) {
     emit toolChanged();
     emit hint(tool == Tool::Tune        ? tr("Tune length: click the track to fold into a meander. The mouse sets where its bumps stand and how high (their side and distance), "
                                              "a second click keeps it, Esc drops it. The net is made as long as its length group asks, or as you set; Shift+click sets another length.") +
-                                              QStringLiteral(" ") + tr("A track of a differential pair is folded together with its partner, Ctrl+click takes it alone. With pushing on, other tracks step aside.")
+                                              QStringLiteral(" ") + tr("A track of a differential pair is folded together with its partner, Ctrl+click takes it alone. With pushing on, other tracks step aside.") +
+                                              QStringLiteral(" ") + tr("/ changes the corners of the bumps: rounded, cut at 45°, right-angled.")
               : tool == Tool::Pair        ? tr("Differential pair: click a pad or a track end of one of its two nets, then each corner of the way; both tracks are laid side by side. "
                                              "A click on a pad of the pair ends, Backspace takes a corner back, Esc ends. "
                                              "V places a via for each of the two tracks and goes on on the other side.")
@@ -2282,6 +2284,14 @@ void BoardView::keyPressEvent(QKeyEvent* event) {
         }
         return;
     }
+    // The corners of the bumps: rounded, cut at 45 degrees, right-angled, and round again.
+    if (event->key() == Qt::Key_Slash && m_tuning) {
+        using ctrlboard::route::Corners;
+        m_tuneCorners = m_tuneCorners == Corners::Round ? Corners::Cut : m_tuneCorners == Corners::Cut ? Corners::Square : Corners::Round;
+        setMeanderCorners(m_tuneCorners);
+        tuneMove(m_cursor);
+        return;
+    }
     // As KiCad: Ctrl+/ switches arc corners on and off while routing (or with the route tool).
     if (event->key() == Qt::Key_Slash && (event->modifiers() & Qt::ControlModifier) && (m_routing || m_tool == Tool::Route)) {
         m_arcCorners = !m_arcCorners;
@@ -3356,11 +3366,19 @@ void BoardView::tuneClick(Point cursor, bool askTarget, bool alone) {
     m_tuneFolded = false;
     m_tuneTrack = index;
     m_tuneLength = target;
+    m_tuneCorners = meanderCorners();
     m_tuneBase = board.tracks;
     m_tuneVias = board.vias;
     setHighlightedNet(track.net);
     tuneMove(cursor);
 }
+
+ctrlboard::route::Corners BoardView::meanderCorners() {
+    using ctrlboard::route::Corners;
+    return static_cast<Corners>(std::clamp(QSettings().value(QStringLiteral("board/meanderCorners"), static_cast<int>(Corners::Round)).toInt(), 0, 2));
+}
+
+void BoardView::setMeanderCorners(ctrlboard::route::Corners corners) { QSettings().setValue(QStringLiteral("board/meanderCorners"), static_cast<int>(corners)); }
 
 void BoardView::tuneMove(Point cursor) {
     Board& board = m_session.board;
@@ -3377,11 +3395,10 @@ void BoardView::tuneMove(Point cursor) {
     const double px = static_cast<double>(cursor.x - track.a.x), py = static_cast<double>(cursor.y - track.a.y);
     const double along = (px * dx + py * dy) / length, across = (-px * dy + py * dx) / length;
     const Coord height = std::max<Coord>(static_cast<Coord>(std::llround(std::abs(across))), 2 * track.width);
-    const auto cutCorners = ctrlboard::route::Corners::Cut;
     const int onSide = across >= 0 ? 1 : -1;
     const ctrlboard::route::TuneResult result =
-        m_tunePair > 0 ? ctrlboard::route::tunePairLengthAt(board, m_tuneTrack, m_tuneLength, height, 0, cutCorners, onSide, std::clamp(along, 0.0, length), m_shove)
-                       : ctrlboard::route::tuneLengthAt(board, m_tuneTrack, m_tuneLength, height, 0, cutCorners, onSide, std::clamp(along, 0.0, length), m_shove);
+        m_tunePair > 0 ? ctrlboard::route::tunePairLengthAt(board, m_tuneTrack, m_tuneLength, height, 0, m_tuneCorners, onSide, std::clamp(along, 0.0, length), m_shove)
+                       : ctrlboard::route::tuneLengthAt(board, m_tuneTrack, m_tuneLength, height, 0, m_tuneCorners, onSide, std::clamp(along, 0.0, length), m_shove);
     if (result.done) {
         m_tuneFolded = true;
         emit hint(tr("%1: %2 mm of %3 mm, %4 bumps up to %5 mm high. Click keeps it, Esc drops it.")
@@ -3580,6 +3597,61 @@ const BoardView::CopperPicture& BoardView::copperPicture(std::size_t key) const 
     return copperPicture(m_session.board, key, m_copperPicture, true);
 }
 
+namespace {
+
+// Tracks that follow each other end to end with an arc among them - a meander, a rounded way - each row as one shape.
+// Drawn piece by piece their copper lies over itself at every joint and all along the arcs, which shows as soon as it
+// is half transparent. `taken`: the tracks that are in a row.
+struct TrackRow {
+    int first = -1;   // one of its tracks: net, layer
+    QPainterPath shape;
+};
+std::vector<TrackRow> rowsWithArcs(const Board& board, std::vector<char>& taken) {
+    std::vector<TrackRow> rows;
+    taken.assign(board.tracks.size(), 0);
+    if (std::none_of(board.tracks.begin(), board.tracks.end(), [](const Track& track) { return track.bow != 0; })) return rows;
+    std::map<std::tuple<int, int, Coord, Coord>, std::vector<int>> ends;
+    for (std::size_t i = 0; i < board.tracks.size(); ++i) {
+        const Track& track = board.tracks[i];
+        for (const Point end : {track.a, track.b}) ends[{track.net, track.layer, end.x, end.y}].push_back(static_cast<int>(i));
+    }
+    for (std::size_t i = 0; i < board.tracks.size(); ++i) {
+        const Track& arc = board.tracks[i];
+        if (arc.bow == 0 || arc.teardrop || taken[i]) continue;
+        taken[i] = 1;
+        std::vector<Point> way = trackPoints(arc);
+        for (int direction = 0; direction < 2; ++direction) {
+            for (;;) {
+                const std::vector<int>& here = ends[{arc.net, arc.layer, way.back().x, way.back().y}];
+                if (here.size() != 2) break;   // an end, or a branch
+                const int next = taken[static_cast<std::size_t>(here[0])] ? here[1] : here[0];
+                const Track& track = board.tracks[static_cast<std::size_t>(next)];
+                if (taken[static_cast<std::size_t>(next)] || track.teardrop || track.width != arc.width) break;
+                taken[static_cast<std::size_t>(next)] = 1;
+                std::vector<Point> more = trackPoints(track);
+                if (!(more.front() == way.back())) std::reverse(more.begin(), more.end());
+                way.insert(way.end(), more.begin() + 1, more.end());
+            }
+            std::reverse(way.begin(), way.end());
+        }
+        QPainterPath line(mm(way.front()));
+        for (std::size_t k = 1; k < way.size(); ++k) line.lineTo(mm(way[k]));
+        QPainterPathStroker stroker;
+        stroker.setWidth(toMm(arc.width));
+        stroker.setCapStyle(Qt::RoundCap);
+        stroker.setJoinStyle(Qt::RoundJoin);
+        stroker.setCurveThreshold(0.001);
+        TrackRow row;
+        row.first = static_cast<int>(i);
+        row.shape = stroker.createStroke(line);
+        row.shape.setFillRule(Qt::WindingFill);
+        rows.push_back(std::move(row));
+    }
+    return rows;
+}
+
+}  // namespace
+
 const BoardView::CopperPicture& BoardView::copperPicture(const Board& board, std::size_t key, CopperPicture& m_copperPicture,
                                                          bool withAirwires) const {
     if (key == m_copperPicture.key && m_highlightedNet == m_copperPicture.highlighted) return m_copperPicture;
@@ -3592,7 +3664,16 @@ const BoardView::CopperPicture& BoardView::copperPicture(const Board& board, std
         return item.kind == CopperItem::Kind::Zone && item.index >= 0 && item.index < static_cast<int>(board.zones.size()) &&
                !board.zones[static_cast<std::size_t>(item.index)].filled.empty();
     };
+    std::vector<char> inRow;
+    for (TrackRow& row : rowsWithArcs(board, inRow)) {
+        const Track& track = board.tracks[static_cast<std::size_t>(row.first)];
+        CopperPicture::Piece piece;
+        piece.path = std::move(row.shape);
+        piece.box = piece.path.boundingRect();
+        m_copperPicture.layers[track.layer][m_highlightedNet > 0 && track.net == m_highlightedNet ? 3 : 2].push_back(std::move(piece));
+    }
     for (const CopperItem& item : collectCopper(board)) {
+        if (item.kind == CopperItem::Kind::Track && item.index >= 0 && item.index < static_cast<int>(inRow.size()) && inRow[static_cast<std::size_t>(item.index)]) continue;
         if (item.layer < 0 || item.kind == CopperItem::Kind::Via || outlined(item)) continue;   // through-hole copper is drawn by itself
         const int group = (item.kind == CopperItem::Kind::Zone ? 0 : 2) + (m_highlightedNet > 0 && item.net == m_highlightedNet ? 1 : 0);
         CopperPicture::Piece piece;
@@ -3910,7 +3991,7 @@ void BoardView::drawBoardOver(QPainter& over, const Board& kept, const std::vect
                 if (!all && !seen.intersects(piece.box)) continue;   // outside the window
                 if (!piece.path.isEmpty()) {
                     // One surface where strokes lay over each other: a little stronger, to look as before.
-                    over.setBrush(colourOf(group % 2 == 1, layer, 150));
+                    if (group < 2) over.setBrush(colourOf(group % 2 == 1, layer, 150));
                     over.drawPath(piece.path);
                     over.setBrush(colourOf(group % 2 == 1, layer, group < 2 ? 90 : 225));
                 } else if (piece.convex) {

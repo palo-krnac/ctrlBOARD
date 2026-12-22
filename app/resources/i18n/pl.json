@@ -1876,5 +1876,6 @@
  "Let go to lay it along the line drawn": "Puść przycisk, a ścieżka ułoży się wzdłuż narysowanej linii",
  "Beside what is near the mouse": "Wzdłuż tego, co jest blisko myszy",
  "Made equally long where they end": "Na końcu wyrównane długości",
- "/ switches which piece comes first, V sets a via under the mouse, F finishes the track, W makes it wider, H runs it beside another one, Ctrl leaves the grid. With the button held the way is drawn freely.": "/ zmienia, który odcinek jest pierwszy, V stawia przelotkę pod myszą, F kończy ścieżkę, W ją poszerza, H prowadzi ją wzdłuż innej, Ctrl zwalnia siatkę. Z wciśniętym przyciskiem drogę rysuje się odręcznie."
+ "/ switches which piece comes first, V sets a via under the mouse, F finishes the track, W makes it wider, H runs it beside another one, Ctrl leaves the grid. With the button held the way is drawn freely.": "/ zmienia, który odcinek jest pierwszy, V stawia przelotkę pod myszą, F kończy ścieżkę, W ją poszerza, H prowadzi ją wzdłuż innej, Ctrl zwalnia siatkę. Z wciśniętym przyciskiem drogę rysuje się odręcznie.",
+ "/ changes the corners of the bumps: rounded, cut at 45°, right-angled.": "/ zmienia narożniki fal: zaokrąglone, ścięte pod 45°, proste."
 }

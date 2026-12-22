@@ -1876,5 +1876,6 @@
  "Let go to lay it along the line drawn": "Rilascia per tracciarla lungo la linea disegnata",
  "Beside what is near the mouse": "Accanto a ciò che è vicino al mouse",
  "Made equally long where they end": "Lunghezze pareggiate alla fine",
- "/ switches which piece comes first, V sets a via under the mouse, F finishes the track, W makes it wider, H runs it beside another one, Ctrl leaves the grid. With the button held the way is drawn freely.": "/ cambia quale tratto viene prima, V mette un via sotto il mouse, F completa la pista, W la allarga, H la fa correre accanto a un'altra, Ctrl libera la griglia. Con il tasto premuto il percorso si disegna a mano libera."
+ "/ switches which piece comes first, V sets a via under the mouse, F finishes the track, W makes it wider, H runs it beside another one, Ctrl leaves the grid. With the button held the way is drawn freely.": "/ cambia quale tratto viene prima, V mette un via sotto il mouse, F completa la pista, W la allarga, H la fa correre accanto a un'altra, Ctrl libera la griglia. Con il tasto premuto il percorso si disegna a mano libera.",
+ "/ changes the corners of the bumps: rounded, cut at 45°, right-angled.": "/ cambia gli angoli delle onde: arrotondati, tagliati a 45°, retti."
 }
