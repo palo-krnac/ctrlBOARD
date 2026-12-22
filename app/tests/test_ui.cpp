@@ -2044,6 +2044,22 @@ private slots:
         QVERIFY(std::abs(pairLength() - 43e6) < 5000);
         QVERIFY(hints.back().contains(QStringLiteral("USB_P + USB_N")));
         QCOMPARE(std::count_if(board.tracks.begin(), board.tracks.end(), [&](const auto& t) { return t.net == other; }), std::ptrdiff_t(1));
+        // Its bumps are arcs; / makes them cut and square ones, then arcs again, and the choice is kept.
+        const auto arcs = [&] { return std::count_if(board.tracks.begin(), board.tracks.end(), [](const auto& t) { return t.bow != 0; }); };
+        const auto rounded = arcs();
+        QVERIFY(rounded > 0);
+        if (qEnvironmentVariableIsSet("CTRLBOARD_PICTURES")) {
+            view.grab().save(qEnvironmentVariable("CTRLBOARD_PICTURES") + "/meander-pair.png");
+        }
+        for (int i = 0; i < 2; ++i) {
+            QTest::keyClick(&view, Qt::Key_Slash);
+            QCOMPARE(arcs(), std::ptrdiff_t(0));
+            QVERIFY(std::abs(pairLength() - 43e6) < 5000);
+        }
+        QVERIFY(BoardView::meanderCorners() == ctrlboard::route::Corners::Square);
+        QTest::keyClick(&view, Qt::Key_Slash);
+        QCOMPARE(arcs(), rounded);
+        QVERIFY(BoardView::meanderCorners() == ctrlboard::route::Corners::Round);
         // Above, where the other track runs: it is lifted over the bumps, and Esc puts everything back.
         QTest::mouseMove(&view, at(view, 20, 17));
         QVERIFY(std::abs(pairLength() - 43e6) < 5000);

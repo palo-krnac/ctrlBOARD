@@ -2479,7 +2479,7 @@ struct Server::Impl {
              {"target", num("Length the net should have, in mm")},
              {"amplitude", num("Greatest height of a bump in mm. Default 1.5.")},
              {"spacing", num("Width of a bump and the room between two, in mm. Default: three track widths.")},
-             {"corners", {{"type", "string"}, {"enum", {"square", "45", "round"}}, {"description", "Corners of the bumps: square, cut at 45 degrees, or round (quarter circles laid as short straight pieces). Default square."}}},
+             {"corners", {{"type", "string"}, {"enum", {"square", "45", "round"}}, {"description", "Corners of the bumps: round (arcs, a bump turns in half a circle), cut at 45 degrees, or square. Default round."}}},
              {"pair", boolean("Fold the track together with the track of the other net of its differential pair beside it, so the two stay "
                               "side by side; 'target' is then the length of the pair, the mean of its two nets. Default false.")},
              {"here", boolean("Lay the bumps around the point given instead of in the middle of the track. Default false.")},
@@ -2500,7 +2500,7 @@ struct Server::Impl {
                 const Coord amplitude = args.contains("amplitude") ? length(args, "amplitude") : fromMm(1.5);
                 const Coord spacing = args.contains("spacing") ? length(args, "spacing") : 0;
                 const bool pair = args.value("pair", false), here = args.value("here", false), push = args.value("push", false);
-                const route::Corners corners = cornersOf(text(args, "corners", "square"));
+                const route::Corners corners = cornersOf(text(args, "corners", "round"));
                 double around = -1;
                 if (here) {
                     const Track& track = board.tracks[static_cast<std::size_t>(best)];
@@ -2527,7 +2527,7 @@ struct Server::Impl {
              {"target", num("Length all should have, in mm. Default: the longest of them.")},
              {"tolerance", num("Nets this near to the length are left alone, in mm. Default 0.1.")},
              {"amplitude", num("Greatest height of a bump in mm. Default 1.5.")},
-             {"corners", {{"type", "string"}, {"enum", {"square", "45", "round"}}, {"description", "Corners of the bumps. Default 45."}}}},
+             {"corners", {{"type", "string"}, {"enum", {"square", "45", "round"}}, {"description", "Corners of the bumps. Default round."}}}},
             {}, true, [this](const json& args) {
                 std::vector<int> nets;
                 Coord groupTolerance = fromMm(0.1), groupTarget = 0;
@@ -2547,7 +2547,7 @@ struct Server::Impl {
                 const route::MatchResult matched = route::matchLengths(board, nets, args.contains("tolerance") ? length(args, "tolerance") : groupTolerance,
                                                                        args.contains("target") ? length(args, "target") : groupTarget,
                                                                        args.contains("amplitude") ? length(args, "amplitude") : fromMm(1.5),
-                                                                       cornersOf(text(args, "corners", "45")));
+                                                                       cornersOf(text(args, "corners", "round")));
                 json list = json::array();
                 for (const route::MatchResult::Net& net : matched.nets) {
                     json entry = {{"net", board.nets[static_cast<std::size_t>(net.net)].name}, {"before", net.beforeMm}, {"length", net.lengthMm}, {"bumps", net.bumps}};

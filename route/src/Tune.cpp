@@ -6,6 +6,7 @@
 #include <vector>
 
 #include "ctrlboard/core/Length.h"
+#include "ctrlboard/core/Schematic.h"
 #include "ctrlboard/route/Shove.h"
 #include "ctrlboard/route/Walk.h"
 
@@ -16,12 +17,12 @@ using core::Point;
 
 namespace {
 
-const int kArcPieces = 6;  // straight pieces of a round corner
+const double kQuarter = 3.14159265358979323846 / 2;
 
 // What a corner of size 1 takes off the way of a square one.
 double cornerSaving(Corners corners) {
     if (corners == Corners::Cut) return 2 - std::sqrt(2.0);
-    if (corners == Corners::Round) return 2 - 2 * kArcPieces * std::sin(3.14159265358979323846 / (4 * kArcPieces));
+    if (corners == Corners::Round) return 2 - kQuarter;
     return 0;
 }
 
@@ -38,6 +39,143 @@ std::vector<core::Track> piecesOf(const core::Track& track, const std::vector<Po
         piece.id = 0;
     }
     return pieces;
+}
+
+// How large the corners of a bump are that is `gap` wide and up to `high` high. Round ones are as large as they can be:
+// the bump turns round in half a circle.
+double cornerSize(Corners corners, double gap, double high) {
+    if (corners == Corners::Square) return 0;
+    return std::min(gap / 2, corners == Corners::Round ? high / 2 : high / 4);
+}
+
+// The shape of the bumps: how high, their corners, and for round ones how far each of these turns. Every bump adds
+// `each` to the way. One that adds less than four quarter circles do is a gentle wave: arcs of the same radius that
+// turn by less than a right angle (4 r (a - sin a) longer than the straight way).
+struct Bump {
+    double height = 0, cut = 0, turn = kQuarter;
+};
+Bump bumpFor(Corners corners, double each, double gap, double high) {
+    Bump bump;
+    bump.cut = cornerSize(corners, gap, high);
+    const double shorter = 4 * cornerSaving(corners);
+    bump.height = (each + shorter * bump.cut) / 2;
+    if (bump.height >= 2 * bump.cut) return bump;
+    if (corners == Corners::Round) {
+        double low = 0, up = kQuarter;
+        for (int i = 0; i < 60; ++i) {
+            const double middle = (low + up) / 2;
+            (4 * bump.cut * (middle - std::sin(middle)) < each ? low : up) = middle;
+        }
+        bump.turn = up;
+        bump.height = 2 * bump.cut * (1 - std::cos(up));
+    } else {
+        // Corners as large as a bump of that length can have.
+        bump.cut = each / (4 - shorter);
+        bump.height = 2 * bump.cut;
+    }
+    return bump;
+}
+
+// A row of round bumps laid as straight tracks and arcs, from `begin` to `end`, the first bump rising at
+// `first`; `off`: how far above the line the track runs all the way (for the two of a pair), its arcs round the same
+// centres. `at` gives the point of the board for a distance along the line and a height over it.
+template <typename At>
+std::vector<core::Track> roundBumps(const core::Track& like, Point begin, Point end, int bumps, double first, double gap, const Bump& bump, double off, At at) {
+    std::vector<core::Track> pieces;
+    core::Track piece = like;
+    Point last = begin;
+    const auto near = [](Point a, Point b) { return std::abs(a.x - b.x) <= 4 && std::abs(a.y - b.y) <= 4; };
+    const auto line = [&](Point to) {
+        if (near(last, to)) return;   // where two arcs meet there is only rounding between them
+        piece.a = last;
+        piece.b = last = to;
+        piece.bow = 0;
+        pieces.push_back(piece);
+        piece.id = 0;
+    };
+    const auto arc = [&](double along, double up, double fromAngle, double toAngle) {
+        const double radius = toAngle > fromAngle ? bump.cut - off : bump.cut + off;
+        const auto point = [&](double angle) { return at(along + radius * std::cos(angle), up + radius * std::sin(angle)); };
+        line(point(fromAngle));
+        const Point to = point(toAngle);
+        if (near(last, to)) return;
+        piece.a = last;
+        piece.b = to;
+        piece.bow = core::arcBow(last, to, point((fromAngle + toAngle) / 2));
+        last = to;
+        pieces.push_back(piece);
+        piece.id = 0;
+    };
+    const double r = bump.cut, up = bump.height, q = kQuarter;
+    for (int i = 0; i < bumps; ++i) {
+        const double start = first + i * 2 * gap;
+        if (bump.turn < q) {
+            const double middle = start + gap / 2, reach = 2 * r * std::sin(bump.turn);
+            arc(middle - reach, r, -q, -q + bump.turn);
+            arc(middle, up - r, q + bump.turn, q - bump.turn);
+            arc(middle + reach, r, -q - bump.turn, -q);
+        } else {
+            arc(start - r, r, -q, 0);                   // up from the track
+            arc(start + r, up - r, 2 * q, q);           // over to the top
+            arc(start + gap - r, up - r, q, 0);         // down again
+            arc(start + gap + r, r, 2 * q, 3 * q);      // back on to the track
+        }
+    }
+    line(end);
+    if (!pieces.empty()) pieces.back().b = end;
+    return pieces;
+}
+
+// The corners of a row of square or cut bumps, one after the other.
+template <typename Put>
+void cornered(int bumps, double first, double gap, const Bump& bump, Put put) {
+    const double cut = bump.cut, height = bump.height;
+    for (int i = 0; i < bumps; ++i) {
+        const double start = first + i * 2 * gap;
+        if (cut > 0) {
+            put(start - cut, 0);
+            put(start, cut);
+            put(start, height - cut);
+            put(start + cut, height);
+            put(start + gap - cut, height);
+            put(start + gap, height - cut);
+            put(start + gap, cut);
+            put(start + gap + cut, 0);
+        } else {
+            put(start, 0);
+            put(start, height);
+            put(start + gap, height);
+            put(start + gap, 0);
+        }
+    }
+}
+
+// Whether a piece keeps the rules, along its arc when it is one.
+bool pieceIsClear(const ClearanceCheck& check, const core::Track& piece) {
+    const std::vector<Point> way = core::trackPoints(piece);
+    for (std::size_t i = 1; i < way.size(); ++i) {
+        if (!(way[i - 1] == way[i]) && !check.track(piece.net, piece.layer, way[i - 1], way[i], piece.width)) return false;
+    }
+    return true;
+}
+
+// Whether a piece of a meander keeps away from the other tracks of its own net: a bump that touched one would be a way
+// round the meander, and the net no longer than before. Tracks that meet it end to end are its neighbours.
+bool clearOfItsNet(const core::Board& board, const core::Track& piece) {
+    const double own = static_cast<double>(board.clearanceOf(piece.net));
+    const std::vector<Point> way = core::trackPoints(piece);
+    for (const core::Track& other : board.tracks) {
+        if (other.net != piece.net || other.layer != piece.layer) continue;
+        if (other.a == piece.a || other.a == piece.b || other.b == piece.a || other.b == piece.b) continue;
+        const std::vector<Point> along = core::trackPoints(other);
+        for (std::size_t i = 1; i < way.size(); ++i) {
+            const core::Shape shape = core::Shape::capsule(core::toVec(way[i - 1]), core::toVec(way[i]), static_cast<double>(piece.width) / 2);
+            for (std::size_t k = 1; k < along.size(); ++k) {
+                if (core::distance(shape, core::Shape::capsule(core::toVec(along[k - 1]), core::toVec(along[k]), static_cast<double>(other.width) / 2)) < own) return false;
+            }
+        }
+    }
+    return true;
 }
 
 // Makes room for the bumps of a meander on a board without its track: a line across all of them rises from the
@@ -82,8 +220,11 @@ bool pushAside(core::Board& board, const std::vector<core::Track>& pieces, doubl
         }
         if (up >= top) break;
     }
-    for (const core::Track& piece : pieces) {
-        if (!trackIsClear(after, piece.net, piece.layer, piece.a, piece.b, piece.width)) return false;
+    {
+        const ClearanceCheck check(after);
+        for (const core::Track& piece : pieces) {
+            if (!pieceIsClear(check, piece)) return false;
+        }
     }
     board = std::move(after);
     pushed = moved;
@@ -121,11 +262,9 @@ TuneResult tuneLengthAt(core::Board& board, int index, Coord target, Coord ampli
     // Each bump stands on a piece of the track one gap long, with a gap before the next, and adds twice its height.
     // A corner cut at 45 degrees takes `cut` off both of its sides and lays a slanted piece in their
     // place: each of the four corners of a bump makes the way shorter by (2 - sqrt 2) * cut.
-    // A round corner of that size is a quarter circle laid as kArcPieces chords: shorter than the square one by
-    // (2 - 2 n sin(pi / 4n)) * cut.
+    // A round corner of that size is a quarter circle, an arc: shorter than the square one by (2 - pi / 2) * cut.
     const double shorter = 4 * cornerSaving(corners);
-    double cut = corners != Corners::Square ? std::min(gap / 2, high / 4) : 0;
-    const int bumps = static_cast<int>(std::ceil(extra / (2 * high - shorter * cut)));
+    const int bumps = static_cast<int>(std::ceil(extra / (2 * high - shorter * cornerSize(corners, gap, high))));
     const double needed = (2 * bumps + 1) * gap;
     if (length < needed) {
         const int room = std::max(0, static_cast<int>((length / gap - 1) / 2));
@@ -133,12 +272,8 @@ TuneResult tuneLengthAt(core::Board& board, int index, Coord target, Coord ampli
                         std::to_string(room * 2 * high / 1e6).substr(0, 5) + " mm at most; pick a longer track or a larger height";
         return result;
     }
-    double height = (extra / bumps + shorter * cut) / 2;
-    if (height < 2 * cut) {
-        // Bumps too low for corners of that size: smaller ones, as large as a bump of that length can have.
-        cut = extra / bumps / (4 - shorter);
-        height = 2 * cut;
-    }
+    const Bump bump = bumpFor(corners, extra / bumps, gap, high);
+    const double cut = bump.cut, height = bump.height;
     const double ux = dx / length, uy = dy / length;
     const auto build = [&](double side) {
         // side: +1 to the left of the direction of the track, -1 to the right.
@@ -146,88 +281,37 @@ TuneResult tuneLengthAt(core::Board& board, int index, Coord target, Coord ampli
         // Around the point asked for (the middle of the track when none), as far as the track reaches.
         const double middle = around0 >= 0 ? std::clamp(around0, needed / 2, length - needed / 2) : length / 2;
         const double first = middle - needed / 2 + gap;
+        const auto at = [&](double along, double up) {
+            return Point{track.a.x + static_cast<Coord>(std::llround(ux * along + nx * up)), track.a.y + static_cast<Coord>(std::llround(uy * along + ny * up))};
+        };
+        if (corners == Corners::Round) return roundBumps(track, track.a, track.b, bumps, first, gap, bump, 0, at);
         std::vector<Point> path = {track.a};
-        const auto put = [&](double along, double up) {
-            path.push_back({track.a.x + static_cast<Coord>(std::llround(ux * along + nx * up)), track.a.y + static_cast<Coord>(std::llround(uy * along + ny * up))});
-        };
-        // A quarter circle from (fromAlong, fromUp) round the centre to its end, the first point left out.
-        const auto arc = [&](double centreAlong, double centreUp, double fromAngle, double toAngle) {
-            for (int piece = 1; piece <= kArcPieces; ++piece) {
-                const double angle = fromAngle + (toAngle - fromAngle) * piece / kArcPieces;
-                put(centreAlong + cut * std::cos(angle), centreUp + cut * std::sin(angle));
-            }
-        };
-        const double quarter = 3.14159265358979323846 / 2;
-        for (int i = 0; i < bumps; ++i) {
-            const double start = first + i * 2 * gap;
-            if (cut > 0 && corners == Corners::Round) {
-                put(start - cut, 0);
-                arc(start - cut, cut, -quarter, 0);                       // up from the track
-                put(start, height - cut);
-                arc(start + cut, height - cut, 2 * quarter, quarter);     // over to the top
-                put(start + gap - cut, height);
-                arc(start + gap - cut, height - cut, quarter, 0);         // down again
-                put(start + gap, cut);
-                arc(start + gap + cut, cut, 2 * quarter, 3 * quarter);    // back on to the track
-            } else if (cut > 0) {
-                put(start - cut, 0);
-                put(start, cut);
-                put(start, height - cut);
-                put(start + cut, height);
-                put(start + gap - cut, height);
-                put(start + gap, height - cut);
-                put(start + gap, cut);
-                put(start + gap + cut, 0);
-            } else {
-                put(start, 0);
-                put(start, height);
-                put(start + gap, height);
-                put(start + gap, 0);
-            }
-        }
+        cornered(bumps, first, gap, bump, [&](double along, double up) { path.push_back(at(along, up)); });
         path.push_back(track.b);
-        return path;
+        return piecesOf(track, path);
     };
     // The side that has room; the track itself is taken out while its replacement is looked at.
     core::Board without = board;
     without.tracks.erase(without.tracks.begin() + index);
+    const ClearanceCheck check(without);
     // First a side with room as it is; then, when asked, one where the others can be pushed aside.
     for (const auto& [side, push] : {std::pair{1.0, false}, std::pair{-1.0, false}, std::pair{1.0, true}, std::pair{-1.0, true}}) {
         if ((onSide != 0 && side != static_cast<double>(onSide)) || (push && !shove)) continue;
-        const std::vector<Point> path = build(side);
+        const std::vector<core::Track> pieces = build(side);
         core::Board around = without;
-        bool clear = true;
-        for (std::size_t i = 1; i < path.size() && clear; ++i) {
-            clear = path[i - 1] == path[i] || trackIsClear(without, track.net, track.layer, path[i - 1], path[i], track.width);
-        }
+        bool clear = std::all_of(pieces.begin(), pieces.end(), [&](const core::Track& piece) { return pieceIsClear(check, piece); });
         int pushed = 0;
         if (!clear && push) {
             const double middle = around0 >= 0 ? std::clamp(around0, needed / 2, length - needed / 2) : length / 2;
-            clear = pushAside(around, piecesOf(track, path), height, [&](double up) {
+            clear = pushAside(around, pieces, height, [&](double up) {
                 const auto at = [&](double along) {
                     return Point{track.a.x + static_cast<Coord>(std::llround(ux * along - uy * side * up)), track.a.y + static_cast<Coord>(std::llround(uy * along + ux * side * up))};
                 };
                 return std::pair{at(middle - needed / 2 + gap - cut), at(middle + needed / 2 - gap + cut)};
             }, pushed);
         }
-        // Clear of the other copper of its own net as well: a bump that touched another track of the net
-        // would be a way round the meander, and the net no longer than before. Tracks that meet a piece
-        // end to end are its neighbours.
-        const double own = static_cast<double>(board.clearanceOf(track.net));
-        for (std::size_t i = 1; i < path.size() && clear; ++i) {
-            if (path[i - 1] == path[i]) continue;
-            const core::Shape piece = core::Shape::capsule(core::toVec(path[i - 1]), core::toVec(path[i]), static_cast<double>(track.width) / 2);
-            for (const core::Track& other : without.tracks) {
-                if (other.net != track.net || other.layer != track.layer) continue;
-                if (other.a == path[i - 1] || other.a == path[i] || other.b == path[i - 1] || other.b == path[i]) continue;
-                if (core::distance(piece, core::Shape::capsule(core::toVec(other.a), core::toVec(other.b), static_cast<double>(other.width) / 2)) < own) {
-                    clear = false;
-                    break;
-                }
-            }
-        }
-        if (!clear) continue;
-        const std::vector<core::Track> pieces = piecesOf(track, path);
+        // Clear of the other copper of its own net as well.
+        if (!clear || !std::all_of(pieces.begin(), pieces.end(), [&](const core::Track& piece) { return clearOfItsNet(without, piece); })) continue;
         board.tracks = around.tracks;
         board.vias = around.vias;
         board.tracks.insert(board.tracks.end(), pieces.begin(), pieces.end());
@@ -392,9 +476,7 @@ TuneResult tunePairLengthAt(core::Board& board, int index, Coord target, Coord a
     }
     const double high = static_cast<double>(std::max<Coord>(amplitude, static_cast<Coord>(std::llround(2 * fat))));
     const double shorter = 4 * cornerSaving(corners);
-    // Corners large enough for the inner track to get round them.
-    double cut = corners != Corners::Square ? std::max(std::min(gap / 2, high / 4), 0.0) : 0;
-    const int bumps = static_cast<int>(std::ceil(extra / (2 * high - shorter * cut)));
+    const int bumps = static_cast<int>(std::ceil(extra / (2 * high - shorter * cornerSize(corners, gap, high))));
     const double needed = (2 * bumps + 1) * gap;
     const double stretch = to - from;
     if (stretch < needed) {
@@ -403,57 +485,19 @@ TuneResult tunePairLengthAt(core::Board& board, int index, Coord target, Coord a
                         std::to_string(room * 2 * high / 1e6).substr(0, 5) + " mm at most; pick a longer stretch or a larger height";
         return result;
     }
-    double height = (extra / bumps + shorter * cut) / 2;
-    if (height < 2 * cut) {
-        cut = extra / bumps / (4 - shorter);
-        height = 2 * cut;
-    }
+    const Bump bump = bumpFor(corners, extra / bumps, gap, high);
+    const double cut = bump.cut, height = bump.height;
     // Points of the line between the two, by how far along the first track and how far up from the line.
     const double mx = nx * across / 2, my = ny * across / 2;
     const auto centre = [&](double along, double up, double side) {
         return Point{first.a.x + static_cast<Coord>(std::llround(ux * along + mx + nx * up * side)), first.a.y + static_cast<Coord>(std::llround(uy * along + my + ny * up * side))};
     };
+    // Around the point asked for, as far as the stretch reaches.
+    const double start = (around >= 0 ? std::clamp(around, from + needed / 2, to - needed / 2) : (from + to) / 2) - needed / 2 + gap;
     const auto build = [&](double side) {
         std::vector<Point> path = {centre(from, 0, side)};
-        const auto put = [&](double along, double up) { path.push_back(centre(along, up, side)); };
-        const double quarter = 3.14159265358979323846 / 2;
-        const auto arc = [&](double centreAlong, double centreUp, double fromAngle, double toAngle) {
-            for (int piece = 1; piece <= kArcPieces; ++piece) {
-                const double angle = fromAngle + (toAngle - fromAngle) * piece / kArcPieces;
-                put(centreAlong + cut * std::cos(angle), centreUp + cut * std::sin(angle));
-            }
-        };
-        // Around the point asked for, as far as the stretch reaches.
-        const double middle = around >= 0 ? std::clamp(around, from + needed / 2, to - needed / 2) : (from + to) / 2;
-        const double start0 = middle - needed / 2 + gap;
-        for (int i = 0; i < bumps; ++i) {
-            const double start = start0 + i * 2 * gap;
-            if (cut > 0 && corners == Corners::Round) {
-                put(start - cut, 0);
-                arc(start - cut, cut, -quarter, 0);
-                put(start, height - cut);
-                arc(start + cut, height - cut, 2 * quarter, quarter);
-                put(start + gap - cut, height);
-                arc(start + gap - cut, height - cut, quarter, 0);
-                put(start + gap, cut);
-                arc(start + gap + cut, cut, 2 * quarter, 3 * quarter);
-            } else if (cut > 0) {
-                put(start - cut, 0);
-                put(start, cut);
-                put(start, height - cut);
-                put(start + cut, height);
-                put(start + gap - cut, height);
-                put(start + gap, height - cut);
-                put(start + gap, cut);
-                put(start + gap + cut, 0);
-            } else {
-                put(start, 0);
-                put(start, height);
-                put(start + gap, height);
-                put(start + gap, 0);
-            }
-        }
-        put(to, 0);
+        cornered(bumps, start, gap, bump, [&](double along, double up) { path.push_back(centre(along, up, side)); });
+        path.push_back(centre(to, 0, side));
         return path;
     };
     core::Board without = board;
@@ -463,7 +507,7 @@ TuneResult tunePairLengthAt(core::Board& board, int index, Coord target, Coord a
         if ((onSide != 0 && side != static_cast<double>(onSide)) || (push && !shove)) continue;
         core::PairPaths paths;
         try {
-            paths = core::offsetPair(build(side), static_cast<Coord>(std::llround(half)));
+            if (corners != Corners::Round) paths = core::offsetPair(build(side), static_cast<Coord>(std::llround(half)));
         } catch (const std::invalid_argument&) {
             trouble = "the two tracks cannot turn so tightly: give the bumps more height or width";
             continue;
@@ -473,16 +517,19 @@ TuneResult tunePairLengthAt(core::Board& board, int index, Coord target, Coord a
         const std::vector<Point>& mine = firstLeft ? paths.left : paths.right;
         const std::vector<Point>& theirs = firstLeft ? paths.right : paths.left;
         // Each track: from its own start to the meander, the meander, on to its own end.
-        const auto laid = [&](const core::Track& track, const std::vector<Point>& path) {
+        const auto laid = [&](const core::Track& track, const std::vector<Point>& path, double off) {
             const double sa = static_cast<double>(track.a.x - first.a.x) * ux + static_cast<double>(track.a.y - first.a.y) * uy;
             const double sb = static_cast<double>(track.b.x - first.a.x) * ux + static_cast<double>(track.b.y - first.a.y) * uy;
             const Point low = sa <= sb ? track.a : track.b, highEnd = sa <= sb ? track.b : track.a;
+            if (corners == Corners::Round) {
+                return roundBumps(track, low, highEnd, bumps, start, gap, bump, off, [&](double along, double up) { return centre(along, up, side); });
+            }
             std::vector<Point> points = {low};
             points.insert(points.end(), path.begin(), path.end());
             points.push_back(highEnd);
             return piecesOf(track, points);
         };
-        const std::vector<core::Track> newFirst = laid(first, mine), newSecond = laid(second, theirs);
+        const std::vector<core::Track> newFirst = laid(first, mine, -across / 2 * side), newSecond = laid(second, theirs, across / 2 * side);
         bool clear = true;
         core::Board room = without;
         int pushed = 0;
@@ -500,23 +547,10 @@ TuneResult tunePairLengthAt(core::Board& board, int index, Coord target, Coord a
                 return std::pair{centre(middle - needed / 2 + gap - half - cut, up, side), centre(middle + needed / 2 - gap + half + cut, up, side)};
             }, pushed);
         }
+        const ClearanceCheck check(room);
         for (const std::vector<core::Track>* pieces : {&newFirst, &newSecond}) {
-            for (const core::Track& piece : *pieces) {
-                if (!clear) break;
-                // Against everything but the pair's own new copper, which is laid at its gap.
-                clear = trackIsClear(room, piece.net, piece.layer, piece.a, piece.b, piece.width);
-                if (!clear) break;
-                const double own = static_cast<double>(board.clearanceOf(piece.net));
-                const core::Shape shape = core::Shape::capsule(core::toVec(piece.a), core::toVec(piece.b), static_cast<double>(piece.width) / 2);
-                for (const core::Track& other : without.tracks) {
-                    if (other.net != piece.net || other.layer != piece.layer) continue;
-                    if (other.a == piece.a || other.a == piece.b || other.b == piece.a || other.b == piece.b) continue;
-                    if (core::distance(shape, core::Shape::capsule(core::toVec(other.a), core::toVec(other.b), static_cast<double>(other.width) / 2)) < own) {
-                        clear = false;
-                        break;
-                    }
-                }
-            }
+            // Against everything but the pair's own new copper, which is laid at its gap.
+            clear = clear && std::all_of(pieces->begin(), pieces->end(), [&](const core::Track& piece) { return pieceIsClear(check, piece) && clearOfItsNet(without, piece); });
         }
         if (!clear) continue;
         board.tracks = room.tracks;
@@ -540,7 +574,7 @@ double foldRoom(const core::Board& board, const core::Track& track, Coord amplit
     const double length = std::hypot(static_cast<double>(track.b.x - track.a.x), static_cast<double>(track.b.y - track.a.y));
     const double gap = static_cast<double>(std::max<Coord>(3 * track.width, track.width + 2 * board.clearanceOf(track.net)));
     const double high = static_cast<double>(std::max<Coord>(amplitude, track.width));
-    const double cut = corners != Corners::Square ? std::min(gap / 2, high / 4) : 0;
+    const double cut = cornerSize(corners, gap, high);
     const int bumps = std::max(0, static_cast<int>((length / gap - 1) / 2));
     return bumps * (2 * high - 4 * cornerSaving(corners) * cut);
 }

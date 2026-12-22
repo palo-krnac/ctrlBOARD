@@ -53,6 +53,27 @@ std::string firstProblem(const Board& board) {
 
 }  // namespace
 
+// How many arcs a net has; checks that no two of its tracks that meet make a corner and that no arc is tighter than its width.
+static int smoothMeander(const Board& board, int net) {
+    int arcs = 0;
+    for (const Track& one : board.tracks) {
+        if (one.net != net) continue;
+        TrackArc arc;
+        if (trackArc(one, arc)) {
+            ++arcs;
+            CHECK(arc.radius >= static_cast<double>(one.width) / 2);
+        }
+        for (const Track& two : board.tracks) {
+            if (two.net != net || !(one.b == two.a)) continue;
+            const std::vector<Point> first = trackPoints(one), second = trackPoints(two);
+            const Point a = first[first.size() - 2], b = first.back(), c = second[1];
+            const double ux = static_cast<double>(b.x - a.x), uy = static_cast<double>(b.y - a.y), vx = static_cast<double>(c.x - b.x), vy = static_cast<double>(c.y - b.y);
+            CHECK(std::abs(std::atan2(ux * vy - uy * vx, ux * vx + uy * vy)) * 180 / 3.14159265358979323846 < 16);
+        }
+    }
+    return arcs;
+}
+
 TEST_CASE("Two pads are joined by a straight track") {
     Board board;
     board.setRectangularOutline(fromMm(30), fromMm(20));
@@ -532,6 +553,24 @@ TEST_CASE("Both tracks of a differential pair are folded together and stay side 
                 ++ends[{track.b.x, track.b.y}];
             }
             REQUIRE(std::count_if(ends.begin(), ends.end(), [](const auto& end) { return end.second == 1; }) == 2);
+        }
+        // Round ones: both tracks turn without a corner, round the same centres.
+        if (corners == route::Corners::Round) {
+            CHECK(smoothMeander(board, p) == 4 * tuned.bumps);
+            CHECK(smoothMeander(board, n) == 4 * tuned.bumps);
+            CHECK(diffPairUncoupled(board, pair, fromMm(0.2)).length < 5.02e6);   // only before the pair meets
+            // A little longer: a wave both can follow.
+            Board wave = board;
+            wave.tracks.resize(0);
+            wave.tracks.push_back({p, 0, {fromMm(10), fromMm(10)}, {fromMm(50), fromMm(10)}, width});
+            wave.tracks.push_back({n, 0, {fromMm(10), fromMm(10.35)}, {fromMm(50), fromMm(10.35)}, width});
+            const route::TuneResult gentle = route::tunePairLength(wave, 0, fromMm(40.05));
+            INFO(gentle.reason);
+            REQUIRE(gentle.done);
+            CHECK(std::abs(netLength(wave, p) - 40.05e6) < 100);
+            CHECK(std::abs(netLength(wave, n) - 40.05e6) < 100);
+            CHECK(diffPairUncoupled(wave, pair, fromMm(0.2)).length < 1e4);
+            CHECK(smoothMeander(wave, p) == 3);
         }
         // Up, away from GND.
         for (const Track& track : board.tracks) {
@@ -1180,7 +1219,7 @@ TEST_CASE("Differential pairs are known by their names and a track is folded to 
 
     // The shorter half is folded away from the longer one until both are 40 mm.
     const Board folded = board;  // as it is before the folding, for the second way of folding below
-    const route::TuneResult result = route::tuneLength(board, 1, fromMm(40), fromMm(1.0));
+    const route::TuneResult result = route::tuneLength(board, 1, fromMm(40), fromMm(1.0), 0, route::Corners::Square);
     REQUIRE(result.done);
     CHECK(result.bumps == 2);
     CHECK(std::abs(netLength(board, dm) - 40e6) < 10);
@@ -1215,38 +1254,27 @@ TEST_CASE("Differential pairs are known by their names and a track is folded to 
             CHECK(violation.type != "short");
         }
     }
-    // Round corners: the length is met as exactly, each corner is a quarter circle of six short pieces,
-    // and the meander keeps the rules.
+    // Round, as when nothing is said: the length is met as exactly, each corner is one arc, the bumps turn round in half
+    // a circle, and the meander keeps the rules.
     {
         Board round = folded;
-        const route::TuneResult rounded = route::tuneLength(round, 1, fromMm(40), fromMm(1.0), 0, route::Corners::Round);
+        const route::TuneResult rounded = route::tuneLength(round, 1, fromMm(40), fromMm(1.0));
         REQUIRE(rounded.done);
         CHECK(std::abs(netLength(round, dm) - 40e6) < 60);
-        int slants = 0;
-        for (const Track& track : round.tracks) {
-            if (track.net != dm) continue;
-            const Coord dx = std::abs(track.b.x - track.a.x), dy = std::abs(track.b.y - track.a.y);
-            slants += dx != 0 && dy != 0;
-        }
-        CHECK(slants == 4 * 6 * rounded.bumps);
-        // No piece turns by more than a sixth of a right angle from the one before it.
-        std::vector<Track> own;
-        for (const Track& track : round.tracks) {
-            if (track.net == dm) own.push_back(track);
-        }
-        for (const Track& first : own) {
-            for (const Track& second : own) {
-                if (!(first.b == second.a)) continue;
-                const double ax = static_cast<double>(first.b.x - first.a.x), ay = static_cast<double>(first.b.y - first.a.y);
-                const double bx = static_cast<double>(second.b.x - second.a.x), by = static_cast<double>(second.b.y - second.a.y);
-                const double turn = std::abs(std::atan2(ax * by - ay * bx, ax * bx + ay * by)) * 180 / 3.14159265358979323846;
-                CHECK(turn < 15.5);
-            }
-        }
+        CHECK(smoothMeander(round, dm) == 4 * rounded.bumps);
         for (const drc::Violation& violation : drc::check(round).violations) {
             CHECK(violation.type != "clearance");
             CHECK(violation.type != "short");
         }
+    }
+    // Only a little longer: a gentle wave, of three arcs, no lower radius.
+    {
+        Board wave = folded;
+        const double before = netLength(wave, dm);
+        const route::TuneResult gentle = route::tuneLength(wave, 1, static_cast<Coord>(std::llround(before + 0.1e6)), fromMm(1.0));
+        REQUIRE(gentle.done);
+        CHECK(std::abs(netLength(wave, dm) - before - 0.1e6) < 60);
+        CHECK(smoothMeander(wave, dm) == 3);
     }
     // Asked for more than the track can hold, it says so and leaves the board alone.
     const std::size_t before = board.tracks.size();

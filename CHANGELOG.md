@@ -4,6 +4,12 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ## Nevydané
 
+### Oblé vlnky na dorovnanie dĺžky
+- Vlnky sú z oblúkov: na vrchu sa otočia polkruhom, a keď treba pridať len málo, je z nich mierna vlna. Predtým mali zrezané rohy a zaoblenie bolo z krátkych rovných úsekov.
+- Platí to pre jeden spoj, diferenciálny pár (oba spoje idú okolo spoločných stredov), zväzok (M), zrovnanie skupiny sietí aj MCP, kde bolo predtým predvolené 45° alebo pravý uhol.
+- Pri ladení myšou mení / rohy: zaoblené, 45°, pravé. Voľba sa pamätá aj pre okná.
+- Kontrola páru meria súbeh aj na oblúkoch. Spoje s oblúkmi sa kreslia ako jeden tvar, bez svetlejších miest v ohyboch.
+
 ### Rýchle približovanie a posúvanie dosky aj schémy
 - Doska aj schéma sa pri otáčaní kolieskom a posúvaní dokresľujú priebežne, nie až po zastavení. Kreslí sa len to, čo je v okne, na všetkých jadrách procesora naraz.
 - Okno už nečaká na kreslenie na pozadí a počas pohybu neprechádza celú dosku pri každej snímke. Na veľkej doske s množstvom rozliatej medi trvá snímka 30 ms namiesto 240 ms.

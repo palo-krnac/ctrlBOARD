@@ -491,7 +491,7 @@ bool BoardView::bundleEvened(Point cursor) {
                 if (!(way.ways[i][k - 1] == way.ways[i][k])) layTrack(with, m_bundleLanes[i].net, m_activeLayer, way.ways[i][k - 1], way.ways[i][k]);
             }
         }
-        const route::MatchResult matched = route::matchLengths(with, nets, fromMm(0.1));
+        const route::MatchResult matched = route::matchLengths(with, nets, fromMm(0.1), 0, fromMm(1.5), meanderCorners());
         if (matched.failed < bestFailed) {
             bestFailed = matched.failed;
             best = std::move(with);

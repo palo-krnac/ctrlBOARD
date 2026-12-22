@@ -20,6 +20,7 @@
 #include <QTimer>
 
 #include "Settings.h"
+#include "ctrlboard/route/Tune.h"
 #include "ctrlboard/route/Bundle.h"
 #include "ctrlboard/route/Hand.h"
 #include "ctrlboard/core/Arrange.h"
@@ -38,6 +39,10 @@ class BoardView : public QWidget {
 public:
     double scale() const { return m_scale; }  // pixels per millimetre
     enum class Tool { Select, Route, Dimension, Keepout, Draw, Pair, Tune, Bundle };
+    // The corners a meander gets - rounded unless the user chose others -, the same for the tool and the windows, and kept.
+    static ctrlboard::route::Corners meanderCorners();
+    static void setMeanderCorners(ctrlboard::route::Corners corners);
+
     // The Tune tool folds a track into a meander with the mouse: a click on a track starts, the mouse sets
     // where the bumps stand and how high they go (its distance from the track, on its side), a second click
     // keeps them, Esc drops them. The net is made as long as its length group asks, or as the target
@@ -303,7 +308,7 @@ private:
             QPolygonF outline;
             QRectF box;
             bool convex = true;
-            QPainterPath path;  // poured copper: its outlines and holes at once, drawn in place of the outline
+            QPainterPath path;  // poured copper with its holes, or a row of tracks with arcs: drawn in place of the outline
         };
         std::map<int, std::array<std::vector<Piece>, 4>> layers;
         std::vector<ctrlboard::core::Airwire> airwires;
@@ -547,6 +552,7 @@ private:
     bool m_tuneFolded = false;   // the tracks now hold a meander that a click would keep
     int m_tuneTrack = -1;
     ctrlboard::core::Coord m_tuneLength = 0;
+    ctrlboard::route::Corners m_tuneCorners = ctrlboard::route::Corners::Round;   // of its bumps; / changes them
     std::vector<ctrlboard::core::Track> m_tuneBase;
     std::vector<ctrlboard::core::Via> m_tuneVias;   // the vias as they were: pushing moves them
     int m_tunePair = 0;          // the other net of the pair folded together with this one; 0 = the net alone
