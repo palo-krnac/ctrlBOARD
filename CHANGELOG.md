@@ -4,6 +4,8 @@ Verzie sa číslujú MAJOR.MINOR.PATCH. Kým je program pred verziou 1.0, MINOR 
 
 ## Nevydané
 
+## 0.6.0 – 2026-12-22
+
 ### Úvodná stránka, projekty a súbory na kartách
 - Úvodná stránka je karta vedľa dosky, schémy a knižnice, nie okno nad programom. Dá sa zavrieť a znova otvoriť cez Súbor → Úvodná stránka.
 - Stiahnutý projekt z KiCadu, EAGLE alebo Altia sa sám skonvertuje: z každej dosky v ňom vznikne súbor `.ctrlboard` vedľa originálu a otvorí sa najnovšia revízia. Nabudúce sa otvorí tá, na ktorej ste robili naposledy.
